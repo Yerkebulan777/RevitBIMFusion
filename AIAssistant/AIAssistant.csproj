@@ -20,6 +20,7 @@
     <ItemGroup>
         <ProjectReference Include="..\..\RevitBoost\CommonUtils\CommonUtils.csproj" />
         <ProjectReference Include="..\AIFramework\AIFramework.csproj" />
+        <ProjectReference Include="..\CommonUtils\CommonUtils.csproj" />
     </ItemGroup>
 
 </Project>

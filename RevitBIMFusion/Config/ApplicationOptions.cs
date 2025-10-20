@@ -1,7 +1,7 @@
 ﻿using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
-namespace RevitBIMFusion.Config.Options
+namespace RevitBIMFusion.Config
 {
     public static class ApplicationOptions
     {

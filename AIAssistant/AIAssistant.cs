@@ -4,6 +4,7 @@ using AIAssistant.Models;
 using AIAssistant.Settings;
 using AIFramework.Settings;
 using AIFramework.Telemetry;
+using CommonUtils.Logger;
 
 namespace AIAssistant
 {

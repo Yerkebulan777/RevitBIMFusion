@@ -1,6 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
-using RevitBIMFusion.Config.Options;
+using RevitBIMFusion.Config;
 using System.IO;
 using System.Reflection;
 

@@ -1,4 +1,5 @@
 ﻿using AIFramework.Settings;
+using CommonUtils.Logger;
 
 namespace AIAssistant.Settings
 {
@@ -8,8 +9,7 @@ namespace AIAssistant.Settings
 
         public static SettingsManager Instance => _instance.Value;
 
-        private SettingsManager()
-            : base("AIAssistant", ModuleLogger.Create<SettingsManager>())
+        private SettingsManager() : base("AIAssistant", ModuleLogger.Create<SettingsManager>())
         {
         }
     }
