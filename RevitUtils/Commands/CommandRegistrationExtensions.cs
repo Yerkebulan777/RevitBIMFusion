@@ -25,13 +25,11 @@ public static class CommandRegistrationExtensions
         {
             RevitCommandAttribute attribute = type.GetCustomAttribute<RevitCommandAttribute>();
 
-            if (attribute == null)
+            if (attribute != null)
             {
-                continue;
+                _ = services.AddTransient(type);
+                _ = services.AddSingleton(new RevitCommandDescriptor(attribute.CommandId, type));
             }
-
-            _ = services.AddTransient(type);
-            _ = services.AddSingleton(new RevitCommandDescriptor(attribute.CommandId, type));
         }
 
         return services;
@@ -51,10 +49,10 @@ public static class CommandRegistrationExtensions
         }
 
         return types
-            .Where(t => t is not null)
-            .Select(t => t!)
+            .Where(t => t is not null).Select(t => t!)
             .Where(t => !t.IsAbstract && !t.IsInterface && typeof(IRevitCommandHandler).IsAssignableFrom(t));
     }
+
 
 
 }

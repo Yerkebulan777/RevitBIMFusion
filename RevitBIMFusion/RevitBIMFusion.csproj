@@ -64,8 +64,17 @@
     </ItemGroup>
 
     <ItemGroup>
-        <Resource Include="Resources\Icons\RibbonIcon16.png"/>
-        <Resource Include="Resources\Icons\RibbonIcon32.png"/>
+        <Resource Include="Resources\Icons\RibbonIcon16.png" />
+        <Resource Include="Resources\Icons\RibbonIcon32.png" />
+    </ItemGroup>
+
+    <ItemGroup>
+      <Folder Include="Infrastructure\Modularity\" />
+    </ItemGroup>
+
+    <ItemGroup>
+      <ProjectReference Include="..\..\RevitBoost\CommonUtils\CommonUtils.csproj" />
+      <ProjectReference Include="..\RevitUtils\RevitUtils.csproj" />
     </ItemGroup>
 
 </Project>
