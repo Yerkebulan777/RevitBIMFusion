@@ -1,0 +1,20 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <UseWPF>true</UseWPF>
+        <Nullable>enable</Nullable>
+    </PropertyGroup>
+
+    <ItemGroup>
+		<PackageReference Include="ClosedXML" />
+		<PackageReference Include="CommunityToolkit.Mvvm" />
+		<PackageReference Include="Newtonsoft.Json" />
+		<PackageReference Include="Tabula" />
+	</ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\CommonUtils\CommonUtils.csproj" />
+        <ProjectReference Include="..\RevitUtils\RevitUtils.csproj" />
+    </ItemGroup>
+
+</Project>

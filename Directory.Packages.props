@@ -1,0 +1,38 @@
+<Project>
+  <!-- Global NuGet configuration -->
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <CentralPackageFloatingVersionsEnabled>true</CentralPackageFloatingVersionsEnabled>
+    <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Core packages used in multiple projects -->
+    <PackageVersion Include="Newtonsoft.Json" Version="13.0.3" />
+    <PackageVersion Include="CommunityToolkit.Mvvm" Version="8.4.0" />
+	  <!-- Revit References -->
+	<PackageVersion Include="Nice3point.Revit.Build.Tasks" Version="3.0.1"/>
+	<PackageVersion Include="Nice3point.Revit.Toolkit" Version="$(RevitVersion).*"/>
+	<PackageVersion Include="Nice3point.Revit.Extensions" Version="$(RevitVersion).*"/>
+    <PackageVersion Include="Revit_All_Main_Versions_API_x64" Version="$(RevitVersion).*" Condition="$(RevitVersion) != ''"/>
+    <!-- Microsoft Extensions -->
+    <PackageVersion Include="Microsoft.Extensions.Hosting" Version="9.0.7"/>
+    <!-- Logging and utilities -->
+    <PackageVersion Include="NLog" Version="6.0.5" />
+    <PackageVersion Include="PolySharp" Version="1.15.0" />
+    <PackageVersion Include="TextCopy" Version="6.2.1" />
+    <!-- Data access -->
+    <PackageVersion Include="Dapper" Version="2.1.66" />
+    <PackageVersion Include="System.Data.Odbc" Version="8.0.1" />
+    <PackageVersion Include="System.Configuration.ConfigurationManager" Version="8.0.1" />
+    <!-- Excel/PDF processing -->
+    <PackageVersion Include="ClosedXML" Version="0.105.0" />
+    <PackageVersion Include="Tabula" Version="0.1.5" />
+    <!-- System libraries (required for cross-framework compatibility) -->
+    <PackageVersion Include="System.Drawing.Common" Version="[8.0.0,)" />
+    <PackageVersion Include="System.Security.Cryptography.ProtectedData" Version="9.0.10" />
+
+    <!-- Build tools -->
+    <PackageVersion Include="ILRepack" Version="2.0.41" />
+
+  </ItemGroup>
+</Project>

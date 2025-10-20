@@ -1,0 +1,18 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+	<ItemGroup>
+		<!-- Revit References -->
+		<PackageReference Include="Revit_All_Main_Versions_API_x64" />
+
+	</ItemGroup>
+
+	<!-- WPF references for .NET Framework -->
+	<ItemGroup Condition="$(Configuration.Contains('R23')) Or $(Configuration.Contains('R24'))">
+        <Reference Include="PresentationCore" />
+        <Reference Include="WindowsBase" />
+	</ItemGroup>
+	<ItemGroup>
+	  <ProjectReference Include="..\..\RevitBoost\CommonUtils\CommonUtils.csproj" />
+	</ItemGroup>
+
+</Project>

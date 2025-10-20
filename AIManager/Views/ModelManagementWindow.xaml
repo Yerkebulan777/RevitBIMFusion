@@ -1,0 +1,112 @@
+﻿<Window x:Class="AIModelManager.Views.ModelManagementWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="clr-namespace:AIModelManager.ViewModels"
+        Title="Model Management - RevitBoost"
+        Width="700"
+        Height="500"
+        Background="{DynamicResource ApplicationBackgroundBrush}"
+        Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+        WindowStartupLocation="CenterOwner">
+    <Window.DataContext>
+        <vm:ModelManagementViewModel />
+    </Window.DataContext>
+
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="pack://application:,,,/CommonUtils;component/Styles/AppTheme.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </Window.Resources>
+
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <TextBlock Grid.Row="0"
+                   FontSize="18"
+                   FontWeight="SemiBold"
+                   Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                   Text="AI models" />
+
+        <DataGrid Grid.Row="1"
+                  Margin="0,12,0,12"
+                  AutoGenerateColumns="False"
+                  CanUserAddRows="False"
+                  ItemsSource="{Binding Models}"
+                  SelectedItem="{Binding SelectedModel}">
+            <DataGrid.Columns>
+                <DataGridCheckBoxColumn Width="80"
+                                        Binding="{Binding IsEnabled, UpdateSourceTrigger=PropertyChanged}"
+                                        Header="Active" />
+                <DataGridTextColumn Width="160"
+                                    Binding="{Binding Name}"
+                                    Header="Name"
+                                    IsReadOnly="True" />
+                <DataGridTextColumn Width="120"
+                                    Binding="{Binding Provider}"
+                                    Header="Provider"
+                                    IsReadOnly="True" />
+                <DataGridTextColumn Width="*"
+                                    Binding="{Binding ModelIdentifier}"
+                                    Header="Model"
+                                    IsReadOnly="True" />
+            </DataGrid.Columns>
+        </DataGrid>
+
+        <StackPanel Grid.Row="2"
+                    Orientation="Horizontal"
+                    HorizontalAlignment="Right">
+            <Button Command="{Binding ConfigureApiKeyCommand}"
+                    Style="{StaticResource PrimaryButtonStyle}"
+                    Margin="0,0,8,0">
+                <StackPanel Orientation="Horizontal"
+                            HorizontalAlignment="Center">
+                    <TextBlock FontFamily="{DynamicResource IconFontFamily}"
+                               Text="&#xE72E;"
+                               Margin="0,0,6,0" />
+                    <TextBlock Text="API key" />
+                </StackPanel>
+            </Button>
+
+            <Button Command="{Binding AddModelCommand}"
+                    Style="{StaticResource PrimaryButtonStyle}"
+                    Margin="0,0,8,0">
+                <StackPanel Orientation="Horizontal"
+                            HorizontalAlignment="Center">
+                    <TextBlock FontFamily="{DynamicResource IconFontFamily}"
+                               Text="&#xE710;"
+                               Margin="0,0,6,0" />
+                    <TextBlock Text="Add model" />
+                </StackPanel>
+            </Button>
+
+            <Button Command="{Binding DeleteModelCommand}"
+                    Style="{StaticResource SecondaryButtonStyle}"
+                    Margin="0,0,8,0">
+                <StackPanel Orientation="Horizontal"
+                            HorizontalAlignment="Center">
+                    <TextBlock FontFamily="{DynamicResource IconFontFamily}"
+                               Text="&#xE74D;"
+                               Margin="0,0,6,0" />
+                    <TextBlock Text="Delete" />
+                </StackPanel>
+            </Button>
+
+            <Button Command="{Binding SaveChangesCommand}"
+                    Style="{StaticResource PrimaryButtonStyle}">
+                <StackPanel Orientation="Horizontal"
+                            HorizontalAlignment="Center">
+                    <TextBlock FontFamily="{DynamicResource IconFontFamily}"
+                               Text="&#xE74E;"
+                               Margin="0,0,6,0" />
+                    <TextBlock Text="Save" />
+                </StackPanel>
+            </Button>
+        </StackPanel>
+    </Grid>
+</Window>

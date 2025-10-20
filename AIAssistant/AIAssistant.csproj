@@ -1,0 +1,25 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <UseWPF>true</UseWPF>
+        <Nullable>enable</Nullable>
+    </PropertyGroup>
+
+    <ItemGroup>
+
+        <PackageReference Include="CommunityToolkit.Mvvm" />
+        <PackageReference Include="Newtonsoft.Json" />
+
+    </ItemGroup>
+
+    <ItemGroup Condition="'$(TargetFramework)' == 'net48'">
+        <Reference Include="System.Net.Http" />
+        <Reference Include="System.Security" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\..\RevitBoost\CommonUtils\CommonUtils.csproj" />
+        <ProjectReference Include="..\AIFramework\AIFramework.csproj" />
+    </ItemGroup>
+
+</Project>
