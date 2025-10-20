@@ -21,13 +21,19 @@ namespace AIFramework.Helpers
         public static async Task<T> ExecuteWithRetryAsync<T>(Func<Task<T>> action, int maxRetries, int delayMs)
         {
             if (action == null)
+            {
                 throw new ArgumentNullException(nameof(action));
+            }
 
             if (maxRetries < 1)
+            {
                 throw new ArgumentException("Max retries must be at least 1.", nameof(maxRetries));
+            }
 
             if (delayMs < 0)
+            {
                 throw new ArgumentException("Delay cannot be negative.", nameof(delayMs));
+            }
 
             HttpRequestException? lastException = null;
 
