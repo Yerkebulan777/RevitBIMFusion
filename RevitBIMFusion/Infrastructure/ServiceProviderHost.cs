@@ -13,7 +13,7 @@ namespace RevitBIMFusion.Infrastructure;
 public static class ServiceProviderHost
 {
     private static readonly object SyncRoot = new();
-    private static volatile IHost _host;
+    private static volatile IHost? _host;
 
     /// <summary>
     /// Allowed assembly name prefixes for module discovery.

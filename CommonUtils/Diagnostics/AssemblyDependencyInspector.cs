@@ -112,7 +112,7 @@ namespace CommonUtils.Diagnostics
             try
             {
                 Assembly loaded = Assembly.Load(refName);
-                string loadedVer = loaded.GetName().Version?.ToString();
+                string? loadedVer = loaded.GetName().Version?.ToString();
                 bool hasConflict = loaded.GetName().Version != refName.Version;
 
                 if (hasConflict)
@@ -120,7 +120,7 @@ namespace CommonUtils.Diagnostics
                     _logger.Warning("Conflict: {0} expects {1}, loaded {2}", refName.Name, refName.Version, loadedVer);
                 }
 
-                return new DependencyAnalysisResult(refName, true, loadedVer, false, hasConflict, null);
+                return new DependencyAnalysisResult(refName, true, loadedVer ?? string.Empty, false, hasConflict, null);
             }
             catch (FileNotFoundException)
             {
@@ -155,7 +155,7 @@ namespace CommonUtils.Diagnostics
         {
             return !string.IsNullOrEmpty(name) && (name.StartsWith("System.") || name.StartsWith("Microsoft.") || name.IndexOf("mscorlib", StringComparison.OrdinalIgnoreCase) >= 0);
         }
-    }
 
+    }
 
 }
