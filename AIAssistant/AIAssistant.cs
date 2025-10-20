@@ -78,10 +78,7 @@ namespace AIAssistant
 
             Task<string> CachedCall(string input)
             {
-                return _responseCache.GetOrAddAsync(
-                key: $"{model.Id}_{input}",
-                factory: () => RetryHelper.ExecuteWithRetryAsync(() => newFunc(input), settings.MaxRetryCount, settings.RetryDelayMs)
-            );
+                return _responseCache.GetOrAddAsync(key: $"{model.Id}_{input}", factory: () => RetryHelper.ExecuteWithRetryAsync(() => newFunc(input), settings.MaxRetryCount, settings.RetryDelayMs));
             }
 
             Func<string, Task<string>> finalFunc = CachedCall;
