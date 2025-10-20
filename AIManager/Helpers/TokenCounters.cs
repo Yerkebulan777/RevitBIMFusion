@@ -1,6 +1,6 @@
 ﻿using System.Diagnostics;
 
-namespace AIModelManager.Helpers
+namespace AIManager.Helpers
 {
     public static class TokenCounters
     {

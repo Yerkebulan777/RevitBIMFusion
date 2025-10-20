@@ -9,7 +9,7 @@ namespace AIManager.ViewModels
 {
     public partial class ModelManagementViewModel : ObservableObject
     {
-        private readonly ModelManager _modelManager;
+        private readonly AIModelRepository _modelRepository;
 
         [ObservableProperty]
         private ObservableCollection<AIModel> _models;
@@ -19,8 +19,8 @@ namespace AIManager.ViewModels
 
         public ModelManagementViewModel()
         {
-            _modelManager = ModelManager.Instance;
-            _models = _modelManager.Models;
+            _modelRepository = AIModelRepository.Instance;
+            _models = _modelRepository.Models;
         }
 
         [RelayCommand]
@@ -42,7 +42,7 @@ namespace AIManager.ViewModels
                 return;
             }
 
-            _modelManager.DeleteModel(SelectedModel.Id);
+            _modelRepository.DeleteModel(SelectedModel.Id);
         }
 
         [RelayCommand(CanExecute = nameof(CanConfigureApiKey))]
@@ -62,7 +62,7 @@ namespace AIManager.ViewModels
         [RelayCommand]
         private void SaveChanges()
         {
-            _modelManager.SaveModels();
+            _modelRepository.SaveModels();
             RequestClose?.Invoke(this, EventArgs.Empty);
         }
 

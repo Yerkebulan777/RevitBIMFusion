@@ -8,11 +8,11 @@ namespace AIManager.Views
 {
     public partial class AddModelDialog : Window
     {
-        private readonly ModelManager _modelManager;
+        private readonly AIModelRepository _modelRepository;
 
         public AddModelDialog()
         {
-            _modelManager = ModelManager.Instance;
+            _modelRepository = AIModelRepository.Instance;
             InitializeComponent();
 
             ProviderComboBox.ItemsSource = Enum.GetValues(typeof(ModelProvider)).Cast<ModelProvider>();
@@ -74,7 +74,7 @@ namespace AIManager.Views
                 newModel.ModelPath = identifier;
             }
 
-            _modelManager.AddOrUpdateModel(newModel);
+            _modelRepository.AddOrUpdateModel(newModel);
 
             DialogResult = true;
             Close();

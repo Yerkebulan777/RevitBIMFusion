@@ -3,8 +3,8 @@ using AIFramework.Models;
 using AIFramework.Settings;
 using AIFramework.Telemetry;
 using AIManager.ApiClients;
-using AIModelManager.Helpers;
-using AIModelManager.Views;
+using AIManager.Helpers;
+using AIManager.Views;
 using CommonUtils.Logger;
 
 namespace AIManager.Services
@@ -26,17 +26,17 @@ namespace AIManager.Services
 
         public IEnumerable<AIModel> GetAllModels()
         {
-            return ModelManager.Instance.Models;
+            return AIModelRepository.Instance.Models;
         }
 
         public IEnumerable<AIModel> GetAvailableModels()
         {
-            return ModelManager.Instance.Models.Where(m => m.IsEnabled);
+            return AIModelRepository.Instance.Models.Where(m => m.IsEnabled);
         }
 
         public AIModel? GetSelectedModel()
         {
-            return ModelManager.Instance.Models.FirstOrDefault(m => m.IsEnabled);
+            return AIModelRepository.Instance.Models.FirstOrDefault(m => m.IsEnabled);
         }
 
         public async Task<string> GetResponseAsync(string input, AIModel model)
@@ -78,7 +78,7 @@ namespace AIManager.Services
             // Check API key only for cloud models
             if (model.Type == ModelType.Cloud)
             {
-                string? apiKey = ModelManager.Instance.GetDecryptedApiKey(model);
+                string? apiKey = AIModelRepository.Instance.GetDecryptedApiKey(model);
 
                 if (string.IsNullOrEmpty(apiKey))
                 {

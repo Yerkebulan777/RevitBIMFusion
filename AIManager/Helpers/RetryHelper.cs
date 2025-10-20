@@ -1,6 +1,6 @@
 ﻿using System.Net.Http;
 
-namespace AIModelManager.Helpers
+namespace AIManager.Helpers
 {
     public static class RetryHelper
     {

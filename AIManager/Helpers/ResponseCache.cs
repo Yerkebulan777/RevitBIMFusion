@@ -1,16 +1,11 @@
 ﻿using System.Collections.Concurrent;
 
-namespace AIModelManager.Helpers
+namespace AIManager.Helpers
 {
-    public sealed class ResponseCache
+    public sealed class ResponseCache(TimeSpan expiration)
     {
-        private readonly TimeSpan _expiration;
+        private readonly TimeSpan _expiration = expiration <= TimeSpan.Zero ? TimeSpan.FromMinutes(5) : expiration;
         private readonly ConcurrentDictionary<string, (DateTime created, Task<string> task)> _cache = new();
-
-        public ResponseCache(TimeSpan expiration)
-        {
-            _expiration = expiration <= TimeSpan.Zero ? TimeSpan.FromMinutes(5) : expiration;
-        }
 
         public Task<string> GetOrAddAsync(string key, Func<Task<string>> factory)
         {

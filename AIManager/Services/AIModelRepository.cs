@@ -8,21 +8,25 @@ using System.IO;
 
 namespace AIManager.Services
 {
-    public class ModelManager
+    /// <summary>
+    /// Repository for managing AI model configurations and persistence.
+    /// Renamed from ModelManager to avoid conflicts with AIAssistant.Models.ModelManager.
+    /// </summary>
+    public class AIModelRepository
     {
         private readonly IModuleLogger _logger;
         private readonly string _modelsFilePath;
         private readonly string _modelsBackupFilePath;
         private readonly SecureStorage _secureStorage;
-        public static ModelManager Instance => LazyInstance.Value;
+        public static AIModelRepository Instance => LazyInstance.Value;
         public ObservableCollection<AIModel> Models { get; set; } = [];
 
-        public static readonly Lazy<ModelManager> LazyInstance = new(() => new ModelManager());
+        public static readonly Lazy<AIModelRepository> LazyInstance = new(() => new AIModelRepository());
 
-        private ModelManager()
+        private AIModelRepository()
         {
             _secureStorage = new SecureStorage();
-            _logger = ModuleLogger.Create<ModelManager>();
+            _logger = ModuleLogger.Create<AIModelRepository>();
 
             string logDirectoryPath = Path.GetDirectoryName(_logger.LogFilePath)!;
             string directoryPath = Path.Combine(logDirectoryPath, "AIModelManager");

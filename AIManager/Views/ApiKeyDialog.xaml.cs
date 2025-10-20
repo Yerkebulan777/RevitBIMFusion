@@ -17,7 +17,7 @@ namespace AIManager.Views
 
             DataContext = new { ModelInfo = $"API Key for {_model.Name} ({_model.Provider})" };
 
-            string? existingKey = ModelManager.Instance.GetDecryptedApiKey(_model);
+            string? existingKey = AIModelRepository.Instance.GetDecryptedApiKey(_model);
 
             if (!string.IsNullOrEmpty(existingKey))
             {
@@ -35,8 +35,8 @@ namespace AIManager.Views
                 return;
             }
 
-            ModelManager.Instance.SetEncryptedApiKey(_model, apiKey);
-            ModelManager.Instance.SaveModels();
+            AIModelRepository.Instance.SetEncryptedApiKey(_model, apiKey);
+            AIModelRepository.Instance.SaveModels();
 
             DialogResult = true;
             Close();
