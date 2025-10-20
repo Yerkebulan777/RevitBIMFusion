@@ -1,4 +1,5 @@
-﻿using AIFramework.Models;
+﻿using AIAssistant.Settings;
+using AIFramework.Models;
 using AIFramework.Settings;
 using AIFramework.Telemetry;
 using AIManager.ApiClients;

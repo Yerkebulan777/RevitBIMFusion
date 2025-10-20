@@ -1,5 +1,6 @@
 using AIAssistant.ApiClients;
 using AIAssistant.Helpers;
+using AIAssistant.Models;
 using AIAssistant.Settings;
 using AIFramework.Models;
 using AIFramework.Settings;

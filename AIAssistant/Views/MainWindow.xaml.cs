@@ -1,3 +1,4 @@
+using AIAssistant.Models;
 using AIFramework.Models;
 using System.Windows;
 using System.Windows.Input;
