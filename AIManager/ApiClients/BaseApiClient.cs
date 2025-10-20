@@ -1,7 +1,9 @@
-﻿using AIFramework.Api;
+﻿using AIAssistant.Models;
+using AIFramework.Api;
 using AIFramework.Settings;
 using AIFramework.Telemetry;
 using AIModelManager.Helpers;
+using CommonUtils.Logger;
 using Newtonsoft.Json;
 using System.Diagnostics;
 using System.Net;

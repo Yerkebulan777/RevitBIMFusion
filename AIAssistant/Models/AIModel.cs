@@ -12,7 +12,8 @@
         Gemini,
         DeepSeek,
         Qwen,
-        Local
+        Local,
+        Claude
     }
 
     public record AIModel

@@ -1,8 +1,7 @@
 ﻿using AIManager.Services;
-using AIModelManager.Services;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace AIModelManager.Config
+namespace AIManager.Config
 {
     public static class ServiceCollectionExtensions
     {

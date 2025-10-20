@@ -1,10 +1,12 @@
-﻿using AIFramework.Settings;
+﻿using AIAssistant.Models;
+using AIAssistant.Settings;
+using AIFramework.Settings;
 using AIFramework.Telemetry;
 using AIManager.ApiClients;
-using AIModelManager.ApiClients;
+using AIManager.Models;
 using AIModelManager.Helpers;
-using AIModelManager.Services;
 using AIModelManager.Views;
+using CommonUtils.Logger;
 
 namespace AIManager.Services
 {
@@ -25,18 +27,15 @@ namespace AIManager.Services
 
         public IEnumerable<AIModel> GetAllModels()
         {
-            return ModelManager.Instance.Models;
+            return (IEnumerable<AIModel>)ModelManager.Instance.Models;
         }
 
-        public IEnumerable<AIModel> GetAvailableModels()
+        public IEnumerable<AIAssistant.Models.AIModel> GetAvailableModels()
         {
-            return ModelManager.Instance.Models.Where(m => m.IsEnabled);
+            return (IEnumerable<AIModel>)ModelManager.Instance.Models.Where(m => m.IsEnabled);
         }
 
-        public AIModel? GetSelectedModel()
-        {
-            return ModelManager.Instance.Models.FirstOrDefault(m => m.IsEnabled);
-        }
+        public AIModel? GetSelectedModel() => ModelManager.Instance.Models.FirstOrDefault(m => m.IsEnabled);
 
         public async Task<string> GetResponseAsync(string input, AIModel model)
         {
@@ -75,9 +74,10 @@ namespace AIManager.Services
             AppSettings settings = SettingsManager.Instance.Settings;
 
             // Check API key only for cloud models
-            if (model.Type == ModelType.Cloud)
+            if (model.Type == AIAssistant.Models.ModelType.Cloud)
             {
                 string? apiKey = ModelManager.Instance.GetDecryptedApiKey(model);
+
                 if (string.IsNullOrEmpty(apiKey))
                 {
                     throw new InvalidOperationException($"API key for model '{model.Name}' not found or not set.");

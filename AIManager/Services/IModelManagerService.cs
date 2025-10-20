@@ -1,6 +1,7 @@
-﻿using AIFramework.Telemetry;
+﻿using AIAssistant.Models;
+using AIFramework.Telemetry;
 
-namespace AIModelManager.Services
+namespace AIManager.Services
 {
     /// <summary>
     /// Public interface for consuming AI model services from other modules

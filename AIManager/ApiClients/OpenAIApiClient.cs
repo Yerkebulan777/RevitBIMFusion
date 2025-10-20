@@ -1,10 +1,12 @@
-﻿using AIFramework.Api;
+﻿using AIAssistant.Models;
+using AIFramework.Api;
 using AIFramework.Settings;
+using AIModelManager.ApiClients;
 using Newtonsoft.Json;
 using System.Net.Http;
 using System.Text;
 
-namespace AIModelManager.ApiClients
+namespace AIManager.ApiClients
 {
     public class OpenAIApiClient(AIModel model, AppSettings settings) : BaseApiClient(model, settings)
     {
@@ -15,6 +17,7 @@ namespace AIModelManager.ApiClients
             request.Headers.Add("Authorization", $"Bearer {_apiKey}");
 
             ChatMessage chatMessage = new("user", input);
+
             OpenAIRequest requestData = new(_model.ModelIdentifier, new[] { chatMessage });
 
             request.Content = new StringContent(JsonConvert.SerializeObject(requestData), Encoding.UTF8, "application/json");
