@@ -1,12 +1,11 @@
 ﻿using AIFramework.Security;
-using AIModelManager.Models;
-using CommonUtils.FileSystem;
+using AIManager.Models;
 using CommonUtils.Logger;
 using Newtonsoft.Json;
 using System.Collections.ObjectModel;
 using System.IO;
 
-namespace AIModelManager.Services
+namespace AIManager.Services
 {
     public class ModelManager
     {

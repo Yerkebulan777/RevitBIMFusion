@@ -69,11 +69,7 @@
     </ItemGroup>
 
     <ItemGroup>
-      <Folder Include="Infrastructure\Modularity\" />
-    </ItemGroup>
-
-    <ItemGroup>
-      <ProjectReference Include="..\..\RevitBoost\CommonUtils\CommonUtils.csproj" />
+      <ProjectReference Include="..\CommonUtils\CommonUtils.csproj" />
       <ProjectReference Include="..\RevitUtils\RevitUtils.csproj" />
     </ItemGroup>
 

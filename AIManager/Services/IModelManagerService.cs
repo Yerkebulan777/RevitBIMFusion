@@ -1,5 +1,4 @@
 ﻿using AIFramework.Telemetry;
-using AIModelManager.Models;
 
 namespace AIModelManager.Services
 {

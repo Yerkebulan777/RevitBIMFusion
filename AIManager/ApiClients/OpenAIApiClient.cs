@@ -1,6 +1,5 @@
 ﻿using AIFramework.Api;
 using AIFramework.Settings;
-using AIModelManager.Models;
 using Newtonsoft.Json;
 using System.Net.Http;
 using System.Text;

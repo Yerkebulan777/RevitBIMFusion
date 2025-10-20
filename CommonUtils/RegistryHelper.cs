@@ -28,16 +28,16 @@ namespace CommonUtils
             }
             var normalizedPath = path.Replace('/', '\\').Trim();
             if (normalizedPath.Contains("..") || normalizedPath.Contains(":\\"))
-    {
-        return false;
-    }
-    foreach (var allowedPath in AllowedPaths)
-    {
-        if (normalizedPath.StartsWith(allowedPath, StringComparison.OrdinalIgnoreCase))
-        {
-            return true;
-        }
-    }
+            {
+                return false;
+            }
+            foreach (var allowedPath in AllowedPaths)
+            {
+                if (normalizedPath.StartsWith(allowedPath, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
 
             return false;
         }

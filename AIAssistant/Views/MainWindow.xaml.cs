@@ -1,8 +1,6 @@
-using System.Linq;
-using System.Threading.Tasks;
+using AIAssistant.Models;
 using System.Windows;
 using System.Windows.Input;
-using AIAssistant.Models;
 using MessageBox = System.Windows.MessageBox;
 
 namespace AIAssistant.UI

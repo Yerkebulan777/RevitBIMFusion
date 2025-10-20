@@ -1,4 +1,4 @@
-﻿using AIlManager.Services;
+﻿using AIManager.Services;
 using AIModelManager.Services;
 using Microsoft.Extensions.DependencyInjection;
 

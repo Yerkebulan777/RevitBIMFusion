@@ -1,5 +1,3 @@
-﻿using System;
-
-namespace CommonUtils.Commands;
+﻿namespace CommonUtils.Commands;
 
 public sealed record RevitCommandDescriptor(string CommandId, Type HandlerType);

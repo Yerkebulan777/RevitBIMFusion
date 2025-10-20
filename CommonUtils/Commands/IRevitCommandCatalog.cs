@@ -1,6 +1,4 @@
-﻿using System.Collections.Generic;
-
-namespace CommonUtils.Commands;
+﻿namespace CommonUtils.Commands;
 
 public interface IRevitCommandCatalog
 {

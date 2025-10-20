@@ -4,7 +4,6 @@ using AIAssistant.Models;
 using AIAssistant.Settings;
 using AIFramework.Settings;
 using AIFramework.Telemetry;
-using CommonUtils.Logger;
 
 namespace AIAssistant
 {
@@ -71,7 +70,7 @@ namespace AIAssistant
 
             newFunc = model.Provider switch
             {
-                ModelProvider.OpenAI => new OpenAIApiClient(model, settings).GenerateResponseAsync, 
+                ModelProvider.OpenAI => new OpenAIApiClient(model, settings).GenerateResponseAsync,
                 ModelProvider.Gemini or ModelProvider.Qwen or ModelProvider.DeepSeek or ModelProvider.Local => new NotImplementedApiClient(model, settings).GenerateResponseAsync,
                 _ => throw new NotSupportedException($"Провайдер {model.Provider} не поддерживается.")
             };

@@ -1,11 +1,11 @@
-﻿using AIModelManager.Models;
-using AIModelManager.Services;
-using AIModelManager.Views;
+﻿using AIManager.Models;
+using AIManager.Services;
+using AIManager.Views;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using System.Collections.ObjectModel;
 
-namespace AIModelManager.ViewModels
+namespace AIManager.ViewModels
 {
     public partial class ModelManagementViewModel : ObservableObject
     {

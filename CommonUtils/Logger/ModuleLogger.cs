@@ -1,13 +1,9 @@
+using CommonUtils.FileSystem;
 using NLog;
 using NLog.Config;
 using NLog.Targets;
-using System;
 using System.Collections.Concurrent;
 using System.IO;
-using System.Linq;
-using System.Threading;
-using CommonUtils;
-using CommonUtils.FileSystem;
 
 namespace CommonUtils.Logger
 {

@@ -2,9 +2,8 @@
 using AIFramework.Telemetry;
 using AIModelManager.ApiClients;
 using AIModelManager.Helpers;
-using AIModelManager.Models;
 
-namespace AIlManager.ApiClients
+namespace AIManager.ApiClients
 {
     /// <summary>
     /// Generic API client for all not-yet-implemented providers

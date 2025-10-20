@@ -1,5 +1,5 @@
-﻿using System.Windows;
-using AIFramework.Telemetry;
+﻿using AIFramework.Telemetry;
+using System.Windows;
 
 namespace AIAssistant.UI
 {

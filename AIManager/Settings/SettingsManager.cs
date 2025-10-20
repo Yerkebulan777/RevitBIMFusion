@@ -1,7 +1,7 @@
 ﻿using AIFramework.Settings;
 using CommonUtils.Logger;
 
-namespace AIModelManager.Settings
+namespace AIManager.Settings
 {
     public sealed class SettingsManager : ModuleSettingsManager<AppSettings>
     {
@@ -9,8 +9,7 @@ namespace AIModelManager.Settings
 
         public static SettingsManager Instance => _instance.Value;
 
-        private SettingsManager()
-            : base("AIModelManager", ModuleLogger.Create<SettingsManager>())
+        private SettingsManager() : base("AIModelManager", ModuleLogger.Create<SettingsManager>())
         {
         }
     }

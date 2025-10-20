@@ -1,8 +1,7 @@
-﻿using AIModelManager.Config;
-using CommonUtils.Modularity;
-using Microsoft.Extensions.DependencyInjection;
+﻿using Microsoft.Extensions.DependencyInjection;
+using RevitBIMFusion.Infrastructure;
 
-namespace AIlManager.Config;
+namespace AIManager.Config;
 
 /// <summary>
 /// Registers services required by the AI Model Manager feature set.

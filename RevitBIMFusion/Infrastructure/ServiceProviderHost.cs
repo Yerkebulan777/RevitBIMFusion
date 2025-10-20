@@ -1,6 +1,4 @@
-﻿using CommonUtils.Logger;
-using CommonUtils.Modularity;
-using Microsoft.Extensions.DependencyInjection;
+﻿using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using System.Diagnostics;
 using System.IO;

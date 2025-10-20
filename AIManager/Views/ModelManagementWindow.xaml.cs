@@ -1,7 +1,7 @@
-﻿using System.Windows;
-using AIModelManager.ViewModels;
+﻿using AIManager.ViewModels;
+using System.Windows;
 
-namespace AIModelManager.Views
+namespace AIManager.Views
 {
     public partial class ModelManagementWindow : Window
     {

@@ -4,7 +4,7 @@ using System.IO;
 using System.Reflection;
 using System.Text;
 
-namespace RevitBoost.Infrastructure;
+namespace RevitBIMFusion.Infrastructure;
 
 /// <summary>
 /// Обрабатывает автоматическое разрешение зависимостей сборок для плагина Revit.

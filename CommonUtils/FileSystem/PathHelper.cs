@@ -232,15 +232,15 @@ namespace CommonUtils.FileSystem
 
             while (counter < duration)
             {
-                    counter++;
+                counter++;
 
-                    Thread.Sleep(1000);
+                Thread.Sleep(1000);
 
-                    if (File.Exists(filePath))
-                    {
-                        Debug.Print($"Waiting: {counter} seconds");
-                        return true;
-                    }
+                if (File.Exists(filePath))
+                {
+                    Debug.Print($"Waiting: {counter} seconds");
+                    return true;
+                }
             }
 
             return false;

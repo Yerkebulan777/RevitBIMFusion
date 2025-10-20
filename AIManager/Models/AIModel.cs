@@ -1,4 +1,4 @@
-﻿namespace AIModelManager.Models
+﻿namespace AIManager.Models
 {
     public enum ModelType
     {

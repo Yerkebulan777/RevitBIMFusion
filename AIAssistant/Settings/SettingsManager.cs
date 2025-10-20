@@ -1,5 +1,4 @@
 ﻿using AIFramework.Settings;
-using CommonUtils.Logger;
 
 namespace AIAssistant.Settings
 {

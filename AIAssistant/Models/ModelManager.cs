@@ -1,6 +1,4 @@
 using AIFramework.Security;
-using CommonUtils.FileSystem;
-using CommonUtils.Logger;
 using Newtonsoft.Json;
 using System.Collections.ObjectModel;
 using System.IO;
@@ -142,7 +140,7 @@ namespace AIAssistant.Models
             string? deepseekApiKey = Environment.GetEnvironmentVariable("DEEPSEEK_API_KEY");
 
             // Преднастроенные модели OpenAI
-            AIModel gpt4o = new() 
+            AIModel gpt4o = new()
             {
                 Name = "GPT-4o",
                 ModelIdentifier = "gpt-4o",
@@ -152,7 +150,7 @@ namespace AIAssistant.Models
             SetEncryptedApiKeyIfValid(gpt4o, openaiApiKey);
             defaultModels.Add(gpt4o);
 
-            AIModel gpt4oMini = new() 
+            AIModel gpt4oMini = new()
             {
                 Name = "GPT-4o Mini",
                 ModelIdentifier = "gpt-4o-mini",
@@ -162,7 +160,7 @@ namespace AIAssistant.Models
             SetEncryptedApiKeyIfValid(gpt4oMini, openaiApiKey);
             defaultModels.Add(gpt4oMini);
 
-            AIModel gpt4 = new() 
+            AIModel gpt4 = new()
             {
                 Name = "GPT-4",
                 ModelIdentifier = "gpt-4",
@@ -172,7 +170,7 @@ namespace AIAssistant.Models
             SetEncryptedApiKeyIfValid(gpt4, openaiApiKey);
             defaultModels.Add(gpt4);
 
-            AIModel gpt4Turbo = new() 
+            AIModel gpt4Turbo = new()
             {
                 Name = "GPT-4 Turbo",
                 ModelIdentifier = "gpt-4-turbo-preview",
@@ -182,7 +180,7 @@ namespace AIAssistant.Models
             SetEncryptedApiKeyIfValid(gpt4Turbo, openaiApiKey);
             defaultModels.Add(gpt4Turbo);
 
-            AIModel gpt35Turbo = new() 
+            AIModel gpt35Turbo = new()
             {
                 Name = "GPT-3.5 Turbo",
                 ModelIdentifier = "gpt-3.5-turbo",
@@ -194,7 +192,7 @@ namespace AIAssistant.Models
 
 
             // Преднастроенные модели Gemini
-            AIModel geminiPro = new() 
+            AIModel geminiPro = new()
             {
                 Name = "Gemini Pro",
                 ModelIdentifier = "gemini-pro",
@@ -205,7 +203,7 @@ namespace AIAssistant.Models
             defaultModels.Add(geminiPro);
 
             // Преднастроенные модели Qwen
-            AIModel qwen = new() 
+            AIModel qwen = new()
             {
                 Name = "Qwen",
                 ModelIdentifier = "qwen-max",
@@ -216,7 +214,7 @@ namespace AIAssistant.Models
             defaultModels.Add(qwen);
 
             // Преднастроенные модели DeepSeek
-            AIModel deepSeek = new() 
+            AIModel deepSeek = new()
             {
                 Name = "DeepSeek",
                 ModelIdentifier = "deepseek-chat",
@@ -227,7 +225,7 @@ namespace AIAssistant.Models
             defaultModels.Add(deepSeek);
 
             // Заглушка для локальной модели
-            AIModel localModel = new() 
+            AIModel localModel = new()
             {
                 Name = "Локальная модель",
                 Provider = ModelProvider.Local,

@@ -3,7 +3,6 @@ using AIAssistant.Models;
 using AIFramework.Api;
 using AIFramework.Settings;
 using AIFramework.Telemetry;
-using CommonUtils.Logger;
 using Newtonsoft.Json;
 using System.Diagnostics;
 using System.Net;

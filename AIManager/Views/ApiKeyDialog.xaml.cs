@@ -1,10 +1,10 @@
-﻿using System.Windows;
-using AIModelManager.Models;
-using AIModelManager.Services;
+﻿using AIManager.Models;
+using AIManager.Services;
+using System.Windows;
 using MessageBox = System.Windows.MessageBox;
 using MessageBoxButton = System.Windows.MessageBoxButton;
 
-namespace AIModelManager.Views
+namespace AIManager.Views
 {
     public partial class ApiKeyDialog : Window
     {

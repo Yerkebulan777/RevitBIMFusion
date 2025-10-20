@@ -1,6 +1,4 @@
 ﻿using CommonUtils.Logger;
-using Microsoft.Win32.SafeHandles;
-using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 
@@ -34,7 +32,7 @@ namespace CommonUtils.FileSystem
             {
                 Logger.Error($"Error while trying to unlock a file '{filePath}': {ex.Message}");
                 return false;
-            } 
+            }
         }
 
 

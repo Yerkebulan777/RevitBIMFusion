@@ -1,15 +1,12 @@
 ﻿using AIFramework.Settings;
 using AIFramework.Telemetry;
-using AIlManager.ApiClients;
+using AIManager.ApiClients;
 using AIModelManager.ApiClients;
 using AIModelManager.Helpers;
-using AIModelManager.Models;
 using AIModelManager.Services;
-using AIModelManager.Settings;
 using AIModelManager.Views;
-using CommonUtils.Logger;
 
-namespace AIlManager.Services
+namespace AIManager.Services
 {
     public class ModelManagerService : IModelManagerService
     {
