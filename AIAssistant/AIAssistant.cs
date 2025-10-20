@@ -71,9 +71,8 @@ namespace AIAssistant
 
             newFunc = model.Provider switch
             {
-                ModelProvider.OpenAI => new OpenAIApiClient(model, settings).GenerateResponseAsync,
-                ModelProvider.Gemini or ModelProvider.Qwen or ModelProvider.DeepSeek or ModelProvider.Local =>
-                    new NotImplementedApiClient(model, settings).GenerateResponseAsync,
+                ModelProvider.OpenAI => new OpenAIApiClient(model, settings).GenerateResponseAsync, 
+                ModelProvider.Gemini or ModelProvider.Qwen or ModelProvider.DeepSeek or ModelProvider.Local => new NotImplementedApiClient(model, settings).GenerateResponseAsync,
                 _ => throw new NotSupportedException($"Провайдер {model.Provider} не поддерживается.")
             };
 
