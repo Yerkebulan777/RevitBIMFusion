@@ -2,7 +2,7 @@
 using Autodesk.Revit.UI;
 using RevitBoost.Infrastructure.Commands;
 
-namespace RevitBoost.Commands.Dispatching;
+namespace RevitUtils.Commands;
 
 public abstract class DispatchedRevitCommand : IExternalCommand
 {

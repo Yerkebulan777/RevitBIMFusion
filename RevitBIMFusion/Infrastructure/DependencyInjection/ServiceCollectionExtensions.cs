@@ -10,7 +10,7 @@ public static class ServiceCollectionExtensions
     public static IServiceCollection ConfigureServices(this IServiceCollection services)
     {
         string documentsFolder = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
-        string logDirectory = Path.Combine(documentsFolder, "RevitBoost");
+        string logDirectory = Path.Combine(documentsFolder, "RevitBIMFusion");
 
         PathHelper.EnsureDirectory(logDirectory);
 
@@ -31,9 +31,9 @@ public static class ServiceCollectionExtensions
 
     public static IServiceCollection ConfigureDataAccess(this IServiceCollection services)
     {
-        DatabaseConfig config = DatabaseConfig.FromEnvironment();
+        //DatabaseConfig config = DatabaseConfig.FromEnvironment();
 
-        _ = services.AddSingleton(config);
+        //_ = services.AddSingleton(config);
         //services.AddScoped<IUnitOfWork, UnitOfWork>();
         //services.AddScoped(typeof(IRepository<>), typeof(BaseRepository<>));
 

@@ -8,7 +8,7 @@ using System.Reflection;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 
-namespace RevitBoost.Infrastructure;
+namespace RevitBIMFusion.Infrastructure;
 
 public static class ServiceProviderHost
 {
@@ -21,7 +21,7 @@ public static class ServiceProviderHost
     /// </summary>
     private static readonly HashSet<string> AllowedAssemblyPrefixes = new(StringComparer.OrdinalIgnoreCase)
     {
-        "RevitBoost",
+        "RevitBIMFusion",
         "CommonUtils"
     };
 
@@ -152,17 +152,17 @@ public static class ServiceProviderHost
 
     private static void RegisterModules(IServiceCollection services)
     {
-        foreach (IRevitBoostModule module in DiscoverModules())
+        foreach (IRevitBIMFusionModule module in DiscoverModules())
         {
             module.RegisterServices(services);
         }
     }
 
-    private static IEnumerable<IRevitBoostModule> DiscoverModules()
+    private static IEnumerable<IRevitBIMFusionModule> DiscoverModules()
     {
         foreach (Type moduleType in DiscoverModuleTypes())
         {
-            if (Activator.CreateInstance(moduleType) is IRevitBoostModule module)
+            if (Activator.CreateInstance(moduleType) is IRevitBIMFusionModule module)
             {
                 yield return module;
             }
@@ -339,7 +339,7 @@ public static class ServiceProviderHost
 
     private static IEnumerable<Type> GetModuleTypes(Assembly assembly)
     {
-        Type moduleType = typeof(IRevitBoostModule);
+        Type moduleType = typeof(IRevitBIMFusionModule);
 
         foreach (Type? type in GetLoadableTypes(assembly))
         {

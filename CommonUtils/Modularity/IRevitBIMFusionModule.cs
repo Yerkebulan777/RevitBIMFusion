@@ -1,8 +1,8 @@
-﻿using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace CommonUtils.Modularity;
 
-public interface IRevitBoostModule
+public interface IRevitBIMFusionModule
 {
     /// <summary>
     /// Register module-specific services.
