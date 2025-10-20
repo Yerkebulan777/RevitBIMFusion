@@ -2,7 +2,7 @@
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using System.Reflection;
 
-namespace CommonUtils.Commands;
+namespace RevitUtils.Commands;
 
 public static class CommandRegistrationExtensions
 {

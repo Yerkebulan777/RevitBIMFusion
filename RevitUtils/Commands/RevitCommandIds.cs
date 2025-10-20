@@ -1,4 +1,4 @@
-﻿namespace CommonUtils.Commands;
+﻿namespace RevitUtils.Commands;
 
 public static class RevitCommandIds
 {

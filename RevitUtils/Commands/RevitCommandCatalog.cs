@@ -1,6 +1,6 @@
 ﻿using Microsoft.Extensions.Logging;
 
-namespace CommonUtils.Commands;
+namespace RevitUtils.Commands;
 
 public sealed class RevitCommandCatalog : IRevitCommandCatalog
 {

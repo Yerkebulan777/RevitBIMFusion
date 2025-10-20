@@ -1,6 +1,6 @@
 ﻿using Autodesk.Revit.UI;
 
-namespace CommonUtils.Commands;
+namespace RevitUtils.Commands;
 
 /// <summary>
 /// Defines a handler that can be resolved and executed through the command dispatcher.

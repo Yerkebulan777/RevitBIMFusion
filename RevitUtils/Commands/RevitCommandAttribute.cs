@@ -1,6 +1,4 @@
-﻿using System;
-
-namespace CommonUtils.Commands;
+﻿namespace RevitUtils.Commands;
 
 /// <summary>
 /// Marks a class as a Revit command handler that can be resolved through the dispatcher.

@@ -1,7 +1,7 @@
 ﻿using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 
-namespace CommonUtils.Commands;
+namespace RevitUtils.Commands;
 
 /// <summary>
 /// Provides execution context for Revit command handlers resolved through the dispatcher.
@@ -37,5 +37,5 @@ public sealed class RevitCommandContext(string commandId, ExternalCommandData co
     /// <summary>
     /// Provides easy access to the active UI document if it exists.
     /// </summary>
-    public UIDocument? UiDocument => CommandData.Application?.ActiveUIDocument;
+    public UIDocument UiDocument => CommandData.Application?.ActiveUIDocument;
 }

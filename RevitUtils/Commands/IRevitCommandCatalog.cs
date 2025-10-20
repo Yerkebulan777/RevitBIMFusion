@@ -1,6 +1,4 @@
-﻿using System.Collections.Generic;
-
-namespace CommonUtils.Commands;
+﻿namespace RevitUtils.Commands;
 
 public interface IRevitCommandCatalog
 {
