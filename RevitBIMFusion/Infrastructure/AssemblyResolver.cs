@@ -1,12 +1,8 @@
-using System;
-using System.Collections.Generic;
-using System.IO;
-using System.Linq;
-using System.Reflection;
-using System.Security.Cryptography;
-using System.Text;
 using Autodesk.Revit.UI;
 using NLog;
+using System.IO;
+using System.Reflection;
+using System.Text;
 
 namespace RevitBoost.Infrastructure;
 
@@ -18,7 +14,7 @@ public sealed class AssemblyResolver : IDisposable
 {
     private static readonly ILogger Logger = LogManager.GetCurrentClassLogger();
     private static readonly Lazy<AssemblyResolver> LazyInstance = new(() => new AssemblyResolver());
-    
+
     private readonly List<string> _searchPaths;
     private readonly Dictionary<string, Assembly?> _assemblyCache;
     private readonly HashSet<string> _loadedAssemblies;

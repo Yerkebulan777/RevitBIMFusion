@@ -1,8 +1,8 @@
-using System.IO;
-using System.Reflection;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using RevitBIMFusion.Config.Options;
+using System.IO;
+using System.Reflection;
 
 namespace RevitBIMFusion
 {

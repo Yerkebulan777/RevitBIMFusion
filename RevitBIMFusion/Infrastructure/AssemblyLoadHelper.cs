@@ -1,9 +1,8 @@
 #nullable enable
 
-using System;
+using NLog;
 using System.IO;
 using System.Reflection;
-using NLog;
 
 namespace RevitBoost.Infrastructure;
 

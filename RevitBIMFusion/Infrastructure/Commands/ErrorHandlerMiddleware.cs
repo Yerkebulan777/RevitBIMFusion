@@ -1,9 +1,6 @@
-
-using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 using Microsoft.Extensions.Logging;
 using RevitUtils;
-using System;
 using System.Text;
 
 namespace RevitBIMFusion.Infrastructure.Commands;
@@ -18,25 +15,14 @@ public class ErrorHandlerMiddleware(ILogger<ErrorHandlerMiddleware> logger) : IE
         }
         catch (Exception ex)
         {
-            logger.LogError(ex, "Unhandled exception during execution of command '{CommandId}'.", commandId);
-
-            var errorMessage = new StringBuilder();
-            errorMessage.AppendLine($"An unexpected error occurred while executing the command: {commandId}");
-            errorMessage.AppendLine();
+            StringBuilder errorMessage = new();
+            errorMessage.AppendLine($"Ñommand: {commandId}");
             errorMessage.AppendLine($"Error: {ex.Message}");
-            errorMessage.AppendLine();
-            errorMessage.AppendLine("For more details, please check the logs.");
-
             message.Value = errorMessage.ToString();
 
-            try
-            {
-                DialogHelper.ShowError("Command Execution Error", message.Value);
-            }
-            catch
-            {
-                // Ignore if dialog cannot be shown
-            }
+            logger.LogError(ex, message.Value);
+
+            DialogHelper.ShowError("Command Execution Error", message.Value);
 
             return Result.Failed;
         }

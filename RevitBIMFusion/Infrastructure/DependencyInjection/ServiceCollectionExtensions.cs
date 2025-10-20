@@ -26,9 +26,7 @@ public static class ServiceCollectionExtensions
                 shared: true)
             .CreateLogger();*/
 
-        return services
-            .AddRevitCommandDispatcher()
-            .RegisterRevitCommandsFromAssembly(typeof(LevelAssignmentCommandHandler).Assembly);
+        return services.AddRevitCommandDispatcher();
     }
 
     public static IServiceCollection ConfigureDataAccess(this IServiceCollection services)
