@@ -1,5 +1,5 @@
-﻿using AIFramework.Security;
-using AIManager.Models;
+﻿using AIFramework.Models;
+using AIFramework.Security;
 using CommonUtils.FileSystem;
 using CommonUtils.Logger;
 using Newtonsoft.Json;

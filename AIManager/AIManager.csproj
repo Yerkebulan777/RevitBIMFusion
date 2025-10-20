@@ -18,9 +18,12 @@
     <ItemGroup>
       <ProjectReference Include="..\AIAssistant\AIAssistant.csproj" />
       <ProjectReference Include="..\AIFramework\AIFramework.csproj" />
-      <ProjectReference Include="..\CommonUtils\CommonUtils.csproj" />
       <ProjectReference Include="..\RevitBIMFusion\RevitBIMFusion.csproj" />
       <ProjectReference Include="..\RevitUtils\RevitUtils.csproj" />
+    </ItemGroup>
+
+    <ItemGroup>
+      <Folder Include="Models\" />
     </ItemGroup>
 
 </Project>

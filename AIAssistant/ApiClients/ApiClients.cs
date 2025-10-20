@@ -1,6 +1,6 @@
 using AIAssistant.Helpers;
-using AIAssistant.Models;
 using AIFramework.Api;
+using AIFramework.Models;
 using AIFramework.Settings;
 using AIFramework.Telemetry;
 using CommonUtils.Logger;

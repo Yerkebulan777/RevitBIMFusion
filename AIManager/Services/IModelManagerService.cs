@@ -1,4 +1,4 @@
-﻿using AIAssistant.Models;
+﻿using AIFramework.Models;
 using AIFramework.Telemetry;
 
 namespace AIManager.Services

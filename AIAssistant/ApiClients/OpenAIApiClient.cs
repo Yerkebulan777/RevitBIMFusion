@@ -1,5 +1,5 @@
-﻿using AIAssistant.Models;
-using AIFramework.Api;
+﻿using AIFramework.Api;
+using AIFramework.Models;
 using AIFramework.Settings;
 using Newtonsoft.Json;
 using System.Net.Http;
@@ -34,4 +34,6 @@ namespace AIAssistant.ApiClients
 
 
 }
+
+
 

@@ -1,4 +1,4 @@
-﻿using AIManager.Models;
+﻿using AIFramework.Models;
 using AIManager.Services;
 using System.Windows;
 using MessageBox = System.Windows.MessageBox;

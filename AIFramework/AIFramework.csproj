@@ -14,7 +14,6 @@
     <PackageReference Include="System.Security.Cryptography.ProtectedData" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="..\..\RevitBoost\CommonUtils\CommonUtils.csproj" />
     <ProjectReference Include="..\CommonUtils\CommonUtils.csproj" />
   </ItemGroup>
 
