@@ -9,7 +9,7 @@ namespace AIManager.Settings
 
         public static SettingsManager Instance => _instance.Value;
 
-        private SettingsManager() : base("AIModelManager", ModuleLogger.Create<SettingsManager>())
+        private SettingsManager() : base("AIManager", ModuleLogger.Create<SettingsManager>())
         {
         }
     }

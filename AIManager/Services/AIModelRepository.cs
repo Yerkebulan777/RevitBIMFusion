@@ -29,7 +29,7 @@ namespace AIManager.Services
             _logger = ModuleLogger.Create<AIModelRepository>();
 
             string logDirectoryPath = Path.GetDirectoryName(_logger.LogFilePath)!;
-            string directoryPath = Path.Combine(logDirectoryPath, "AIModelManager");
+            string directoryPath = Path.Combine(logDirectoryPath, "AIManager");
 
             PathHelper.EnsureDirectory(directoryPath);
 

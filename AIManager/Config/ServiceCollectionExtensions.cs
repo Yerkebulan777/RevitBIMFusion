@@ -6,7 +6,7 @@ namespace AIManager.Config
     public static class ServiceCollectionExtensions
     {
         /// <summary>
-        /// Register AIModelManager services with dependency injection container
+        /// Register AIManager services with dependency injection container
         /// </summary>
         public static IServiceCollection AddAIModelManager(this IServiceCollection services)
         {
