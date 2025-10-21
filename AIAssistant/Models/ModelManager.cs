@@ -91,7 +91,7 @@ namespace AIAssistant.Models
             return isValidCloudModel ? _secureStorage.DecryptValue(model.EncryptedApiKey) : null;
         }
 
-        public void SetEncryptedApiKey(AIModel model, string plainTextApiKey)
+        public void SetEncryptedApiKey(AIModel model, string? plainTextApiKey)
         {
             if (model.Type == ModelType.Cloud && !string.IsNullOrEmpty(plainTextApiKey))
             {

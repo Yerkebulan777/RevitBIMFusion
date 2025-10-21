@@ -15,7 +15,8 @@ namespace RevitUtils
 
             if (parameter != null)
             {
-                Debug.Assert(!parameter.IsReadOnly, $"Parameter '{paramName}' is read-only on element {element.Id}");
+                // If parameter is not null, element is guaranteed to be non-null
+                Debug.Assert(!parameter.IsReadOnly, $"Parameter '{paramName}' is read-only on element {element!.Id}");
 
                 if (!parameter.IsReadOnly)
                 {

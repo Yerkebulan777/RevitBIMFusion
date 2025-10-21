@@ -232,7 +232,7 @@ namespace CommonUtils.FileSystem
         /// <summary>
         /// Ищет в указанной папке PDF-файлы, не находящиеся в списке существующих файлов, и возвращает первый соответствующий предикату.
         /// </summary>
-        private static string FindMatch(string folder, List<string> existingFiles, Func<string, bool> matchPredicate)
+        private static string? FindMatch(string folder, List<string> existingFiles, Func<string, bool> matchPredicate)
         {
             return Directory.GetFiles(folder, "*.pdf").Except(existingFiles).FirstOrDefault(matchPredicate);
         }
@@ -244,7 +244,7 @@ namespace CommonUtils.FileSystem
         /// <param name="sourcePath">Исходный путь к файлу</param>
         /// <param name="targetPath">Целевой путь для переименования</param>
         /// <returns>Путь к успешно переименованному файлу, или null если операция не удалась</returns>
-        private static string RenameFileWithLock(string sourcePath, string targetPath)
+        private static string? RenameFileWithLock(string sourcePath, string targetPath)
         {
             if (string.IsNullOrEmpty(sourcePath) || string.IsNullOrEmpty(targetPath))
             {
@@ -258,7 +258,7 @@ namespace CommonUtils.FileSystem
                 return sourcePath;
             }
 
-            FileStream sourceStream = null;
+            FileStream? sourceStream = null;
             bool lockAcquired = false;
 
             try
@@ -386,7 +386,7 @@ namespace CommonUtils.FileSystem
         /// Метод сохранён для обратной совместимости, но содержит состояния гонки.
         /// </summary>
         [Obsolete("This method has race conditions. Use RenameFileWithLock instead for thread-safe operations.")]
-        public static string RenameFile(string sourcePath, string targetPath)
+        public static string? RenameFile(string sourcePath, string targetPath)
         {
             Logger.Warning("Using deprecated RenameFile method. Consider using RenameFileWithLock for thread safety.");
 

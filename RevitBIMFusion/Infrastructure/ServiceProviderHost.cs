@@ -71,7 +71,7 @@ public static class ServiceProviderHost
             return;
         }
 
-        IHost host = null;
+        IHost? host = null;
         try
         {
             lock (SyncRoot)
@@ -211,7 +211,7 @@ public static class ServiceProviderHost
                 continue;
             }
 
-            Assembly assembly = TryLoadAssembly(assemblyName);
+            Assembly? assembly = TryLoadAssembly(assemblyName);
             if (assembly != null)
             {
                 foreach (Type type in GetModuleTypes(assembly))
