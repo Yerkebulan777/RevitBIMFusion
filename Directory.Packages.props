@@ -7,17 +7,17 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- Core packages used in multiple projects -->
-    <PackageVersion Include="Newtonsoft.Json" Version="13.0.3" />
-    <PackageVersion Include="CommunityToolkit.Mvvm" Version="8.2.2" />
-	  <!-- Revit References -->
-	<PackageVersion Include="Nice3point.Revit.Build.Tasks" Version="3.0.1"/>
-	<PackageVersion Include="Nice3point.Revit.Toolkit" Version="$(RevitVersion).*"/>
-	<PackageVersion Include="Nice3point.Revit.Extensions" Version="$(RevitVersion).*"/>
-    <PackageVersion Include="Revit_All_Main_Versions_API_x64" Version="$(RevitVersion).*" Condition="$(RevitVersion) != ''"/>
+    <PackageVersion Include="Newtonsoft.Json" Version="13.0.4" />
+    <PackageVersion Include="CommunityToolkit.Mvvm" Version="8.4.0" />
+    <!-- Revit References -->
+    <PackageVersion Include="Nice3point.Revit.Build.Tasks" Version="3.0.1" />
+    <PackageVersion Include="Nice3point.Revit.Toolkit" Version="$(RevitVersion).*" />
+    <PackageVersion Include="Nice3point.Revit.Extensions" Version="$(RevitVersion).*" />
+    <PackageVersion Include="Revit_All_Main_Versions_API_x64" Version="$(RevitVersion).*" Condition="$(RevitVersion) != ''" />
     <!-- Microsoft Extensions -->
-    <PackageVersion Include="Microsoft.Extensions.Hosting" Version="8.0.0"/>
+    <PackageVersion Include="Microsoft.Extensions.Hosting" Version="9.0.0" />
     <!-- Logging and utilities -->
-    <PackageVersion Include="NLog" Version="5.2.4" />
+    <PackageVersion Include="NLog" Version="6.0.5" />
     <PackageVersion Include="PolySharp" Version="1.15.0" />
     <PackageVersion Include="TextCopy" Version="6.2.1" />
     <!-- Data access -->
@@ -30,9 +30,7 @@
     <!-- System libraries (required for cross-framework compatibility) -->
     <PackageVersion Include="System.Drawing.Common" Version="7.0.0" />
     <PackageVersion Include="System.Security.Cryptography.ProtectedData" Version="8.0.0" />
-
     <!-- Build tools -->
-    <PackageVersion Include="ILRepack" Version="2.0.41" />
-
+    <PackageVersion Include="ILRepack" Version="2.0.44" />
   </ItemGroup>
 </Project>

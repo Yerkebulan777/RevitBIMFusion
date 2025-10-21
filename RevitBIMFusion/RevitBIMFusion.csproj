@@ -58,7 +58,10 @@
         <PackageReference Include="Microsoft.Extensions.Hosting" />
 
         <!-- Build -->
-        <PackageReference Include="ILRepack" />
+        <PackageReference Include="ILRepack">
+          <PrivateAssets>all</PrivateAssets>
+          <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+        </PackageReference>
 
     </ItemGroup>
 
