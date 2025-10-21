@@ -11,12 +11,12 @@ namespace RevitUtils
         /// </summary>
         public static bool SetParamValue(Element element, string paramName, object value)
         {
-            Parameter? parameter = element?.LookupParameter(paramName);
+            Parameter? parameter = element.LookupParameter(paramName);
 
             if (parameter != null)
             {
-                // If parameter is not null, element is guaranteed to be non-null
-                Debug.Assert(!parameter.IsReadOnly, $"Parameter '{paramName}' is read-only on element {element!.Id}");
+                // Parameter exists and element is guaranteed to be non-null
+                Debug.Assert(!parameter.IsReadOnly, $"Parameter '{paramName}' is read-only on element {element.Id}");
 
                 if (!parameter.IsReadOnly)
                 {

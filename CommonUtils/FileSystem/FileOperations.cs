@@ -189,7 +189,7 @@ namespace CommonUtils.FileSystem
 
                         // Критическая секция: получаем эксклюзивную блокировку и выполняем переименование атомарно.
                         // Это предотвращает гонки, когда несколько потоков пытаются переименовать один и тот же файл.
-                        string resultPath = RenameFileWithLock(matchedFile, expectedFilePath);
+                        string? resultPath = RenameFileWithLock(matchedFile, expectedFilePath);
 
                         if (!string.IsNullOrEmpty(resultPath))
                         {

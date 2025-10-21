@@ -127,7 +127,7 @@ namespace RevitUtils
 
         public static void CreateDirectShape(this Solid solid, Document doc, BuiltInCategory builtIn = BuiltInCategory.OST_GenericModel)
         {
-            if (solid?.Volume < 0.5)
+            if (solid == null || solid.Volume < 0.5)
             {
                 return;
             }

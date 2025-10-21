@@ -71,7 +71,7 @@ public static class ServiceProviderHost
             return;
         }
 
-        IHost? host = null;
+        IHost? host = default;
         try
         {
             lock (SyncRoot)
@@ -333,7 +333,7 @@ public static class ServiceProviderHost
         {
             //ModuleLogger.LogWarning($"Failed to load assembly '{assemblyName}': {ex.GetType().Name} - {ex.Message}");
             Debug.WriteLine($"Failed to load assembly '{assemblyName}': {ex.GetType().Name} - {ex.Message}");
-            return null;
+            return default;
         }
     }
 
