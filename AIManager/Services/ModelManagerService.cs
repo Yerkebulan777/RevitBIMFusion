@@ -16,10 +16,10 @@ namespace AIManager.Services
         private readonly TokenUsageTracker _tokenTracker;
         private readonly Dictionary<Guid, Func<string, Task<string>>> _providerFuncCache = [];
 
-        public ModelManagerService()
+        public ModelManagerService(IModuleLogger logger)
         {
             _tokenTracker = TokenUsageTracker.Instance;
-            _logger = ModuleLogger.Create<ModelManagerService>();
+            _logger = logger ?? throw new ArgumentNullException(nameof(logger));
             _responseCache = new ResponseCache(TimeSpan.FromHours(SettingsManager.Instance.Settings.CacheExpirationHours));
             _logger.Information("Model Manager Service initialized.");
         }
