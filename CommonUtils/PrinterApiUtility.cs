@@ -135,7 +135,6 @@ namespace CommonUtils
 
                     PrinterApiWrapper.PrinterDefaults defaults = new()
                     {
-                        pDatatype = null,
                         pDevMode = IntPtr.Zero,
                         DesiredAccess =
                             PrinterApiWrapper.PRINTER_ACCESS_ADMINISTER |

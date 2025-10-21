@@ -140,19 +140,22 @@ namespace CommonUtils.Diagnostics
 
                 if (hasConflict)
                 {
-                    _logger.Warning("Conflict: {0} expects {1}, loaded {2}", refName.Name ?? "Unknown", refName.Version?.ToString() ?? "Unknown", loadedVer ?? "Unknown");
+                    string name = refName.Name ?? "Unknown";
+                    string expectedVer = refName.Version?.ToString() ?? "Unknown";
+                    string actualVer = loadedVer ?? "Unknown";
+                    _logger.Warning("Conflict: {0} expects {1}, loaded {2}", name, expectedVer, actualVer);
                 }
 
-                return new DependencyAnalysisResult(refName, true, loadedVer, false, hasConflict, null);
+                return new DependencyAnalysisResult(refName, true, loadedVer, false, hasConflict, default(string?));
             }
             catch (FileNotFoundException)
             {
                 _logger.Error("Missing: {0}", refName.Name);
-                return new DependencyAnalysisResult(refName, false, null, true, false, null);
+                return new DependencyAnalysisResult(refName, false, default(string?), true, false, default(string?));
             }
             catch (Exception ex)
             {
-                return new DependencyAnalysisResult(refName, false, null, false, false, ex.Message);
+                return new DependencyAnalysisResult(refName, false, default(string?), false, false, ex.Message);
             }
         }
 
