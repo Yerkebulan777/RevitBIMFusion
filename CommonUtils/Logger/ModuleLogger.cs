@@ -115,10 +115,10 @@ namespace CommonUtils.Logger
                     if (_loggerCache.TryRemove(oldestKey, out WeakReference<Lazy<NLog.Logger>> weakRef) && weakRef is not null && weakRef.TryGetTarget(out Lazy<NLog.Logger> removed) && removed is not null && removed.IsValueCreated)
                     {
                         var loggerName = oldestKey;
-                        var target = LogManager.Configuration.FindTargetByName<FileTarget>(loggerName);
+                        var target = LogManager.Configuration?.FindTargetByName<FileTarget>(loggerName);
                         if (target != null)
                         {
-                            LogManager.Configuration.RemoveTarget(loggerName);
+                            LogManager.Configuration?.RemoveTarget(loggerName);
                             LogManager.ReconfigExistingLoggers();
                         }
                         _ = Interlocked.Increment(ref _evictionsCount);
@@ -205,10 +205,10 @@ namespace CommonUtils.Logger
                 {
                     if (_loggerCache.TryRemove(key, out WeakReference<Lazy<NLog.Logger>> weakRef) && weakRef is not null && weakRef.TryGetTarget(out Lazy<NLog.Logger> logger) && logger is not null && logger.IsValueCreated)
                     {
-                        var target = LogManager.Configuration.FindTargetByName<FileTarget>(key);
+                        var target = LogManager.Configuration?.FindTargetByName<FileTarget>(key);
                         if (target != null)
                         {
-                            LogManager.Configuration.RemoveTarget(key);
+                            LogManager.Configuration?.RemoveTarget(key);
                         }
                     }
                 }
