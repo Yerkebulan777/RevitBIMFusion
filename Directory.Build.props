@@ -18,6 +18,9 @@
         <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
         <GenerateBindingRedirectsOutputType>true</GenerateBindingRedirectsOutputType>
 
+        <!-- PolySharp configuration: exclude System.Index and System.Range to avoid ILRepack warnings -->
+        <PolySharpExcludeGeneratedTypes>System.Index;System.Range</PolySharpExcludeGeneratedTypes>
+
     </PropertyGroup>
 
     <!-- ============================================== -->
