@@ -1,6 +1,6 @@
 ﻿using CommonUtils.FileSystem;
 using Microsoft.Extensions.DependencyInjection;
-using RevitBIMFusion.Infrastructure.Commands;
+using RevitBIMFusion.Commands;
 using System.IO;
 
 namespace RevitBIMFusion.Infrastructure.DependencyInjection;
@@ -13,18 +13,6 @@ public static class ServiceCollectionExtensions
         string logDirectory = Path.Combine(documentsFolder, "RevitBIMFusion");
 
         PathHelper.EnsureDirectory(logDirectory);
-
-        _ = TimeSpan.FromSeconds(5);
-
-        /*Log.Logger = new LoggerConfiguration()
-            .MinimumLevel.Debug()
-            .WriteTo.File(
-                Path.Combine(logDirectory, "general.log"),
-                rollingInterval: RollingInterval.Day,
-                flushToDiskInterval: interval,
-                retainedFileCountLimit: 5,
-                shared: true)
-            .CreateLogger();*/
 
         return services.AddRevitCommandDispatcher();
     }
@@ -39,4 +27,6 @@ public static class ServiceCollectionExtensions
 
         return services;
     }
+
+
 }
