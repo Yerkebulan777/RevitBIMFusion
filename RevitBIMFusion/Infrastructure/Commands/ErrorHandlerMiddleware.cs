@@ -1,9 +1,11 @@
+using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 using Microsoft.Extensions.Logging;
+using CommonUtils.Commands;
 using RevitUtils;
 using System.Text;
 
-namespace RevitBIMFusion.Infrastructure.Commands;
+namespace RevitBIMFusion.Commands;
 
 public class ErrorHandlerMiddleware(ILogger<ErrorHandlerMiddleware> logger) : IErrorHandlerMiddleware
 {
@@ -16,7 +18,7 @@ public class ErrorHandlerMiddleware(ILogger<ErrorHandlerMiddleware> logger) : IE
         catch (Exception ex)
         {
             StringBuilder errorMessage = new();
-            errorMessage.AppendLine($"Ñommand: {commandId}");
+            errorMessage.AppendLine($"Command: {commandId}");
             errorMessage.AppendLine($"Error: {ex.Message}");
             message.Value = errorMessage.ToString();
 

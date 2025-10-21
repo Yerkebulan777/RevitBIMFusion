@@ -1,8 +1,8 @@
 ﻿using Autodesk.Revit.UI;
+using CommonUtils.Commands;
 using RevitBIMFusion.Infrastructure;
-using RevitBoost.Infrastructure.Commands;
 
-namespace RevitUtils.Commands;
+namespace RevitBIMFusion.Commands;
 
 public abstract class DispatchedRevitCommand : IExternalCommand
 {

@@ -1,6 +1,7 @@
+using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 
-namespace RevitBIMFusion.Infrastructure.Commands;
+namespace CommonUtils.Commands;
 
 public interface IErrorHandlerMiddleware
 {

@@ -1,8 +1,8 @@
-﻿using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using System.Reflection;
 
-namespace RevitUtils.Commands;
+namespace CommonUtils.Commands;
 
 public static class CommandRegistrationExtensions
 {

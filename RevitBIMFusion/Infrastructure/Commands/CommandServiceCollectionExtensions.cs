@@ -1,8 +1,8 @@
 ﻿using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using RevitUtils.Commands;
+using CommonUtils.Commands;
 
-namespace RevitBIMFusion.Infrastructure.Commands;
+namespace RevitBIMFusion.Commands;
 
 public static class CommandServiceCollectionExtensions
 {

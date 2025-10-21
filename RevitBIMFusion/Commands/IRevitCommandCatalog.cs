@@ -1,8 +1,0 @@
-﻿namespace RevitUtils.Commands;
-
-public interface IRevitCommandCatalog
-{
-    bool TryGetDescriptor(string commandId, out RevitCommandDescriptor descriptor);
-
-    IEnumerable<RevitCommandDescriptor> GetDescriptors();
-}

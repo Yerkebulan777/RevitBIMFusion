@@ -1,6 +1,6 @@
 #nullable enable
 
-namespace RevitBIMFusion.Infrastructure.Commands;
+namespace CommonUtils.Commands;
 
 public class MessageWrapper
 {
