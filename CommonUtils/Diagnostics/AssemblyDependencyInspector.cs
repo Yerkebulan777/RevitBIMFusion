@@ -6,12 +6,35 @@ using System.Text;
 
 namespace CommonUtils.Diagnostics
 {
-    public sealed record DependencyAnalysisResult(AssemblyName Reference, bool IsLoaded, string LoadedVersion, bool IsMissing, bool HasConflict, string Error);
-
-
-    public sealed class AssemblyDependencyInspector(IModuleLogger logger)
+    public sealed class DependencyAnalysisResult
     {
-        private readonly IModuleLogger _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        public AssemblyName Reference { get; }
+        public bool IsLoaded { get; }
+        public string LoadedVersion { get; }
+        public bool IsMissing { get; }
+        public bool HasConflict { get; }
+        public string Error { get; }
+
+        public DependencyAnalysisResult(AssemblyName reference, bool isLoaded, string loadedVersion, bool isMissing, bool hasConflict, string error)
+        {
+            Reference = reference;
+            IsLoaded = isLoaded;
+            LoadedVersion = loadedVersion;
+            IsMissing = isMissing;
+            HasConflict = hasConflict;
+            Error = error;
+        }
+    }
+
+
+    public sealed class AssemblyDependencyInspector
+    {
+        private readonly IModuleLogger _logger;
+
+        public AssemblyDependencyInspector(IModuleLogger logger)
+        {
+            _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        }
 
         /// <summary>
         /// Выполняет анализ зависимостей сборок и выводит найденные проблемы.
@@ -32,9 +55,9 @@ namespace CommonUtils.Diagnostics
                 _ = sb.AppendLine();
 
                 // Отбрасываем только системные зависимости
-                AssemblyName[] refs = [.. assembly.GetReferencedAssemblies().Where(r => !IsSystemAssembly(r.Name))];
+                AssemblyName[] refs = assembly.GetReferencedAssemblies().Where(r => !IsSystemAssembly(r.Name)).ToArray();
 
-                DependencyAnalysisResult[] results = [.. refs.Select(CheckDependency)];
+                DependencyAnalysisResult[] results = refs.Select(CheckDependency).ToArray();
 
                 _logger.Information("Analyzing {0} dependencies", refs.Length);
 
@@ -47,7 +70,7 @@ namespace CommonUtils.Diagnostics
                 _ = sb.AppendLine(string.Format("Total: {0} | Loaded: {1} | Missing: {2} | Conflicts: {3}", total, loaded, missing, conflicts));
 
                 // Проблемные зависимости
-                List<DependencyAnalysisResult> problematic = [.. results.Where(r => r.IsMissing || r.HasConflict || !string.IsNullOrEmpty(r.Error))];
+                List<DependencyAnalysisResult> problematic = results.Where(r => r.IsMissing || r.HasConflict || !string.IsNullOrEmpty(r.Error)).ToList();
 
                 if (problematic.Any())
                 {
@@ -81,7 +104,7 @@ namespace CommonUtils.Diagnostics
                 if (conflictsList.Any())
                 {
                     _ = sb.AppendLine("Version Conflicts:");
-                    foreach ((string name, List<string> versions) c in conflictsList)
+                    foreach (var c in conflictsList)
                     {
                         _ = sb.AppendLine("  " + c.name + ": " + string.Join(", ", c.versions));
                     }
@@ -138,14 +161,16 @@ namespace CommonUtils.Diagnostics
         /// </summary>
         private List<(string name, List<string> versions)> FindVersionConflicts()
         {
-            return [.. AppDomain.CurrentDomain
+            return AppDomain.CurrentDomain
                 .GetAssemblies()
                 .Select(a => a.GetName())
                 .Where(n => !IsSystemAssembly(n.Name))
                 .GroupBy(n => n.Name, n => n.Version?.ToString() ?? "Unknown")
-                .Select(g => (name: g.Key, versions: g.Distinct().OrderBy(v => v).ToList()))
+                .Select(g => new { name = g.Key, versions = g.Distinct().OrderBy(v => v).ToList() })
                 .Where(t => t.versions.Count > 1)
-                .OrderBy(t => t.name)];
+                .OrderBy(t => t.name)
+                .Select(t => (t.name, t.versions))
+                .ToList();
         }
 
         /// <summary>

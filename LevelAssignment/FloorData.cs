@@ -25,7 +25,7 @@ namespace LevelAssignment
 
         public FloorData(int floorNumber, List<Level> sortedLevels)
         {
-            ContainedLevelIds = [.. sortedLevels.Select(l => l.Id)];
+            ContainedLevelIds = sortedLevels.Select(l => l.Id).ToList();
             Level baseLevel = sortedLevels.FirstOrDefault();
             ProjectElevation = baseLevel.ProjectElevation;
             BaseElevation = baseLevel.Elevation;
@@ -40,7 +40,7 @@ namespace LevelAssignment
         public void AggregateLevelFilter()
         {
             FilterNumericEquals evaluator = new();
-            IList<ElementFilter> allLevelFilters = [];
+            IList<ElementFilter> allLevelFilters = new List<ElementFilter>();
 
             foreach (ElementId levelId in ContainedLevelIds)
             {
@@ -102,7 +102,7 @@ namespace LevelAssignment
 
             ElementParameterFilter paramFilter = new(new SharedParameterApplicableRule(LevelSharedParameter.Name));
 
-            ElementFilter[] elementFilters = [ModelCategoryFilter, BoundingRegionFilter, CombinedLevelFilter, paramFilter, valueFilter];
+            ElementFilter[] elementFilters = new ElementFilter[] { ModelCategoryFilter, BoundingRegionFilter, CombinedLevelFilter, paramFilter, valueFilter };
 
             (_, string output) = CollectorHelper.DiagnoseWithFilters(document, elementFilters);
 

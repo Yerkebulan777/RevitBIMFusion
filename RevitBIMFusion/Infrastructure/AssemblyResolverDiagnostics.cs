@@ -1,10 +1,9 @@
 using NLog;
-using RevitBIMFusion.Infrastructure;
 using System.Diagnostics;
 using System.IO;
 using System.Text;
 
-namespace RevitBoost.Infrastructure;
+namespace RevitBIMFusion.Infrastructure;
 
 /// <summary>
 /// Утилита для диагностики и отладки системы разрешения зависимостей.

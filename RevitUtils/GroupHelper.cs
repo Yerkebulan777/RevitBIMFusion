@@ -10,13 +10,13 @@ namespace RevitUtils
         /// </summary>
         public static Dictionary<string, List<string>> UngroupAllAndSaveInfo(Document doc)
         {
-            Dictionary<string, List<string>> groupInfos = [];
+            Dictionary<string, List<string>> groupInfos = new Dictionary<string, List<string>>();
 
             CleanupUnusedGroupTypes(doc);
 
             TransactionHelper.CreateTransaction(doc, "UngroupAllGroups", () =>
             {
-                List<Group> groups = [.. new FilteredElementCollector(doc).OfClass(typeof(Group)).OfType<Group>()];
+                List<Group> groups = new FilteredElementCollector(doc).OfClass(typeof(Group)).OfType<Group>().ToList();
 
                 foreach (Group group in groups.Where(el => el.IsValidObject))
                 {
@@ -49,9 +49,9 @@ namespace RevitUtils
             TransactionHelper.CreateTransaction(doc, "DeleteUnusedGroupTypes", () =>
             {
                 List<GroupType> unusedGroupTypes =
-                    [.. new FilteredElementCollector(doc)
+                    new FilteredElementCollector(doc)
                     .OfClass(typeof(GroupType)).OfType<GroupType>()
-                    .Where(gt => gt.IsValidObject)];
+                    .Where(gt => gt.IsValidObject).ToList();
 
                 foreach (GroupType grt in unusedGroupTypes)
                 {
@@ -88,7 +88,7 @@ namespace RevitUtils
                 {
                     try
                     {
-                        List<ElementId> memberIds = [];
+                        List<ElementId> memberIds = new List<ElementId>();
 
                         foreach (string uniqueId in kvp.Value)
                         {

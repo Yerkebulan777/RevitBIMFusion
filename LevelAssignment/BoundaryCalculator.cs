@@ -8,6 +8,7 @@ namespace LevelAssignment
     internal sealed class BoundaryCalculator(IModuleLogger logger)
     {
         private readonly IModuleLogger _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+
         private double MinX { get; set; } = double.MaxValue;
         private double MaxX { get; set; } = double.MinValue;
         private double MinY { get; set; } = double.MaxValue;
@@ -21,13 +22,14 @@ namespace LevelAssignment
         public Outline ComputeProjectBoundary(Document doc, List<FloorData> floorDataList)
         {
             StringBuilder logBuilder = new();
-            List<Outline> boundaryOutlines = [];
 
-            _ = logBuilder.AppendLine($"🔍 Computing project boundary...");
+            List<Outline> boundaryOutlines = new List<Outline>();
+
+            logBuilder.AppendLine($"🔍 Computing project boundary...");
 
             HashSet<ElementId> viewsOnSheets = GetViewsOnValidSheets(doc);
 
-            List<FloorData> sortedFloors = [.. floorDataList.OrderBy(x => x.BaseElevation)];
+            List<FloorData> sortedFloors = floorDataList.OrderBy(x => x.BaseElevation).ToList();
 
             foreach (FloorData floorInfo in sortedFloors)
             {
@@ -61,7 +63,7 @@ namespace LevelAssignment
         /// </summary>
         private static List<Outline> ExtractFloorBoundaries(Document doc, FloorData floorData, HashSet<ElementId> viewsOnSheets)
         {
-            List<Outline> outlines = [];
+            List<Outline> outlines = new List<Outline>();
 
             foreach (ElementId levelId in floorData.ContainedLevelIds)
             {
@@ -75,7 +77,7 @@ namespace LevelAssignment
                         {
                             Outline boundary = ExtractViewPlanBoundary(floorPlan, floorData.BaseElevation);
 
-                            if (boundary != null)
+                            if (boundary is not null)
                             {
                                 outlines.Add(boundary);
                             }
@@ -93,19 +95,19 @@ namespace LevelAssignment
         internal static Outline ExtractViewPlanBoundary(ViewPlan floorPlan, double elevation)
         {
             // Стратегия 1: использование рамки обрезки (CropBox) 
-            if (floorPlan.CropBoxActive && floorPlan.CropBox != null)
+            if (floorPlan.CropBoxActive && floorPlan.CropBox is not null)
             {
                 return TransformCropBox(floorPlan, elevation);
             }
 
             // Стратегия 2: контур вида (View Outline)
-            if (floorPlan.Outline != null)
+            if (floorPlan.Outline is not null)
             {
                 return TransformViewOutline(floorPlan, elevation);
             }
 
             // Стратегия 3: трансформация границ модели (Model Boundary Transform)
-            List<XYZ> boundaryPoints = [];
+            List<XYZ> boundaryPoints = new List<XYZ>();
 
             foreach (TransformWithBoundary twb in floorPlan.GetModelToProjectionTransforms())
             {
@@ -164,7 +166,7 @@ namespace LevelAssignment
             FloorData aboveFloor = sortedFloors.FirstOrDefault(x => x.BaseElevation > current.BaseElevation);
             FloorData belowFloor = sortedFloors.LastOrDefault(x => x.BaseElevation < current.BaseElevation);
 
-            if (aboveFloor != null && belowFloor != null)
+            if (aboveFloor is not null && belowFloor is not null)
             {
                 return Math.Abs(aboveFloor.BaseElevation - current.BaseElevation);
             }
@@ -189,7 +191,7 @@ namespace LevelAssignment
         private static HashSet<ElementId> GetViewsOnValidSheets(Document doc)
         {
             FilteredElementCollector collector;
-            HashSet<ElementId> validViews = [];
+            HashSet<ElementId> validViews = new HashSet<ElementId>();
 
             collector = new FilteredElementCollector(doc)
                         .OfClass(typeof(ViewSheet))
@@ -212,10 +214,10 @@ namespace LevelAssignment
         /// </summary>
         private static List<ViewPlan> GetViewPlansByLevel(Document doc, Level level)
         {
-            return [.. new FilteredElementCollector(doc)
+            return new FilteredElementCollector(doc)
                 .OfClass(typeof(ViewPlan))
                 .OfType<ViewPlan>()
-                .Where(pln => !pln.IsTemplate && pln.GenLevel.Id == level.Id)];
+                .Where(pln => !pln.IsTemplate && pln.GenLevel.Id == level.Id).ToList();
         }
 
         /// <summary>
@@ -273,11 +275,10 @@ namespace LevelAssignment
         /// </summary>
         private static List<XYZ> ExtractPoints(Curve curve, Transform trans)
         {
-            return
-            [
-                trans.OfPoint(curve.GetEndPoint(0)),
-                trans.OfPoint(curve.GetEndPoint(1)),
-            ];
+            List<XYZ> points = new List<XYZ>();
+            points.Add(trans.OfPoint(curve.GetEndPoint(0)));
+            points.Add(trans.OfPoint(curve.GetEndPoint(1)));
+            return points;
         }
 
 

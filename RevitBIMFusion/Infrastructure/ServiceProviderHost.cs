@@ -191,7 +191,7 @@ public static class ServiceProviderHost
 
         foreach (string file in assemblyFiles)
         {
-            string assemblyName = Path.GetFileNameWithoutExtension(file);
+            string? assemblyName = Path.GetFileNameWithoutExtension(file);
             if (assemblyName == null || loadedAssemblies.Contains(assemblyName))
             {
                 continue;

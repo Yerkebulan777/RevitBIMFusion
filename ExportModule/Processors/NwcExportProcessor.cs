@@ -211,7 +211,7 @@ namespace ExportModule.Processors
             {
                 List<ElementId> elementsToHide = new FilteredElementCollector(doc, view.Id)
                     .WhereElementIsNotElementType()
-                    .Where(e => e.Name != null && System.Text.RegularExpressions.Regex.IsMatch(e.Name, pattern))
+                    .Where(e => e.Name is not null && System.Text.RegularExpressions.Regex.IsMatch(e.Name, pattern))
                     .Select(e => e.Id)
                     .ToList();
 

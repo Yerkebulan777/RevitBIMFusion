@@ -261,7 +261,7 @@ public sealed class TabulaPdfTableExtractor : IPdfTableExtractor
         const double RowGapStdDevThreshold = 0.4;
 
         List<double> rowYCenters = table.Rows
-            .Where(row => row != null && row.Count > 0)
+            .Where(row => row is not null && row.Count > 0)
             .Select(row => row.Average(c => (c.BoundingBox.Top + c.BoundingBox.Bottom) / 2.0))
             .ToList();
 
@@ -308,8 +308,8 @@ public sealed class TabulaPdfTableExtractor : IPdfTableExtractor
         for (int colIdx = 0; colIdx < colCount; colIdx++)
         {
             List<double> colXCenters = table.Rows
-                .Where(row => row != null && colIdx < row.Count && row[colIdx]?.Width > 0)
-                .Select(row => row[colIdx].BoundingBox.Left + (row[colIdx].BoundingBox.Width / 2.0))
+                .Where(row => row is not null && colIdx < row.Count && row[colIdx]?.Width > 0)
+                .Select(row => row[colIdx]!.BoundingBox.Left + (row[colIdx]!.BoundingBox.Width / 2.0))
                 .ToList();
 
             if (colXCenters.Count > 1)

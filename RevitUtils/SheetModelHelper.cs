@@ -99,9 +99,9 @@ namespace RevitUtils
                     sheetModels = sheetModels.Where(sm => !string.IsNullOrWhiteSpace(sm.OrganizationGroupName));
                 }
 
-                return [.. sheetModels
+                return sheetModels
                     .OrderBy(sm => sm.OrganizationGroupName)
-                    .ThenBy(sm => sm.DigitalSheetNumber)];
+                    .ThenBy(sm => sm.DigitalSheetNumber).ToList();
             }
 
             throw new ArgumentNullException(nameof(sheetModels), "Sheet models collection cannot be null.");

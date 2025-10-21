@@ -32,7 +32,7 @@ namespace RevitUtils
 
         public static void DeleteElements(Document doc, ICollection<ElementId> elemtIds)
         {
-            List<ElementId> idsToDelete = [.. elemtIds];
+            List<ElementId> idsToDelete = new List<ElementId>(elemtIds);
             using Transaction trx = new(doc, "DeleteElements");
             if (trx.Start() == TransactionStatus.Started)
             {

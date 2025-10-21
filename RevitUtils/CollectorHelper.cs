@@ -17,9 +17,9 @@ namespace RevitUtils
             double maximum = UnitManager.MmToFoot((elevationLimitMeters * 1000) - 1000);
             FilterDoubleRule rule = new(provider, evaluator, maximum, 5E-3);
 
-            return [.. new FilteredElementCollector(doc).OfClass(typeof(Level))
+            return new FilteredElementCollector(doc).OfClass(typeof(Level))
                 .WherePasses(new ElementParameterFilter(rule)).Cast<Level>()
-                .OrderBy(x => x.Elevation)];
+                .OrderBy(x => x.Elevation).ToList();
         }
 
         /// <summary>
@@ -48,7 +48,7 @@ namespace RevitUtils
         /// </summary>
         public static FilteredElementCollector CollectInstancesByFamilyName(Document doc, BuiltInCategory bic, string familyName)
         {
-            List<ElementFilter> filters = [];
+            List<ElementFilter> filters = new List<ElementFilter>();
             filters.Add(new Autodesk.Revit.DB.Architecture.RoomFilter());
             FilteredElementCollector collector = new FilteredElementCollector(doc).OfClass(typeof(Family));
 
@@ -100,7 +100,7 @@ namespace RevitUtils
         /// </summary>
         public static ICollection<ElementId> GetCADIds(Document doс)
         {
-            ElementMulticlassFilter cadFilter = new([typeof(CADLinkType), typeof(ImportInstance)]);
+            ElementMulticlassFilter cadFilter = new(new List<Type> { typeof(CADLinkType), typeof(ImportInstance) });
             return new FilteredElementCollector(doс).WherePasses(cadFilter).ToElementIds();
         }
 

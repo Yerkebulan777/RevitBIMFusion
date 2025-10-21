@@ -33,7 +33,7 @@ namespace RevitUtils
         public static List<Element> GetElementsInRoom(IList<Element> elements, Room room)
         {
             Document document = room.Document;
-            List<Element> elementsInRoom = [];
+            List<Element> elementsInRoom = new List<Element>();
 
             foreach (Element element in elements)
             {
@@ -63,7 +63,7 @@ namespace RevitUtils
                                                        Math.Round(locationPoint.X) ascending
                                                select elem;
 
-            return [.. sortedQuery];
+            return sortedQuery.ToList();
         }
 
 
@@ -75,11 +75,11 @@ namespace RevitUtils
             {
                 centroid = locationPoint.Point;
 
-                List<XYZ> boundaryPoints = [];
+                List<XYZ> boundaryPoints = new List<XYZ>();
 
                 if (room.Perimeter > 0)
                 {
-                    SpatialElementBoundaryOptions options = new()
+                    SpatialElementBoundaryOptions options = new SpatialElementBoundaryOptions()
                     {
                         SpatialElementBoundaryLocation = SpatialElementBoundaryLocation.Finish
                     };

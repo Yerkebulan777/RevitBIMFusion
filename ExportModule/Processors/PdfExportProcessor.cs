@@ -41,7 +41,7 @@ namespace ExportModule.Processors
                     request.UseColorForPdf ? ColorDepthType.Color : ColorDepthType.GrayScale);
 
                 // Выполняем экспорт
-                List<ElementId> sheetIds = [.. sheets.Select(s => s.SheetId)];
+                List<ElementId> sheetIds = sheets.Select(s => s.SheetId).ToList();
                 bool success = uidoc.Document.Export(exportDirectory, sheetIds, pdfOptions);
 
                 if (success)

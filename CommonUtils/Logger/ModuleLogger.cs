@@ -185,7 +185,7 @@ namespace CommonUtils.Logger
             string finalName;
             if (matchedSuffix is not null)
             {
-                finalName = typeName[..^matchedSuffix.Length];
+                finalName = typeName.Substring(0, typeName.Length - matchedSuffix.Length);
             }
             else
             {

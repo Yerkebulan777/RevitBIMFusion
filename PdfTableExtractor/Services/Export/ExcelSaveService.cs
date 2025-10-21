@@ -7,17 +7,23 @@ using System.Diagnostics;
 
 namespace PdfTableExtractor.Services.Export
 {
-    public sealed class ExcelSaveService(IModuleLogger logger, ExtractionOptions config)
+    public sealed class ExcelSaveService
     {
-        private readonly IModuleLogger _logger = logger ?? throw new ArgumentNullException(nameof(logger));
-        private readonly ExtractionOptions _config = config ?? throw new ArgumentNullException(nameof(config));
+        private readonly IModuleLogger _logger;
+        private readonly ExtractionOptions _config;
+
+        public ExcelSaveService(IModuleLogger logger, ExtractionOptions config)
+        {
+            _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+            _config = config ?? throw new ArgumentNullException(nameof(config));
+        }
 
         /// <summary>
         /// Сохраняет список таблиц в XLSX файл с поддержкой отмены.
         /// </summary>
         public void SaveTablesToExcel(List<TableRegion> tables, string excelPath)
         {
-            List<TableRegion> validTables = [.. tables.Where(t => t.Rows?.Count > 0)];
+            List<TableRegion> validTables = tables.Where(t => t.Rows?.Count > 0).ToList();
 
             if (validTables.Count > 0)
             {
@@ -169,7 +175,7 @@ namespace PdfTableExtractor.Services.Export
                     string suffixStr = $"_{suffix}";
                     int available = 31 - suffixStr.Length;
                     baseName = originalBaseName.Length > available
-                        ? originalBaseName[..available] + suffixStr
+                        ? originalBaseName.Substring(0, available) + suffixStr
                         : originalBaseName + suffixStr;
                     suffix++;
                 }

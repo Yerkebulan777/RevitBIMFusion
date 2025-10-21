@@ -7,14 +7,19 @@ using System.Text.RegularExpressions;
 
 namespace LevelAssignment
 {
-    public sealed class FloorInfoGenerator(IModuleLogger logger)
+    public sealed class FloorInfoGenerator
     {
         private const int TOP_OFFSET = 3; // Кол-во "верхниx" уровней
         private const double DEVIATION = 1000;  // Допустимое отклонение (мм)
         private const double MIN_HEIGHT = 1500; // Минимальная высота этажа (мм)
-        private static readonly int[] specialFloorNumbers = [99, 100, 101]; // Специальные номера этажей
+        private static readonly int[] specialFloorNumbers = new int[] { 99, 100, 101 }; // Специальные номера этажей
         private static readonly Regex levelNumberRegex = new(@"^\d{1,3}.", RegexOptions.Compiled);
-        private readonly IModuleLogger _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        private readonly IModuleLogger _logger;
+
+        public FloorInfoGenerator(IModuleLogger logger)
+        {
+            _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        }
 
         /// <summary>
         /// Вычисляет модели этажей на основе уровней проекта
@@ -23,7 +28,7 @@ namespace LevelAssignment
         {
             List<Level> levels = CollectorHelper.GetSortedLevels(doc);
 
-            List<FloorData> floorModels = [];
+            List<FloorData> floorModels = new List<FloorData>();
 
             if (levels.Count > 0)
             {
@@ -31,7 +36,7 @@ namespace LevelAssignment
 
                 foreach (IGrouping<int, Level> group in levelNumMap.GroupBy(kvp => kvp.Key, kvp => kvp.Value))
                 {
-                    List<Level> sortedLevels = [.. group.OrderBy(x => x.Elevation)];
+                    List<Level> sortedLevels = group.OrderBy(x => x.Elevation).ToList();
                     floorModels.Add(new FloorData(group.Key, sortedLevels));
                 }
             }
@@ -48,7 +53,7 @@ namespace LevelAssignment
             double previousElevation = 0;
             int levelTotalCount = sortedLevels.Count;
 
-            Dictionary<int, Level> levelDictionary = [];
+            Dictionary<int, Level> levelDictionary = new Dictionary<int, Level>();
 
             _logger.Debug("CalculateFloorNumber: {Count} levels...", levelTotalCount);
 
@@ -66,7 +71,7 @@ namespace LevelAssignment
                     continue;
                 }
 
-                LevelContext context = new()
+                LevelContext context = new LevelContext()
                 {
                     Index = idx,
                     LevelName = level.Name,

@@ -102,9 +102,9 @@
         /// </summary>
         private GroupAnalysis AnalyzeGroups(Dictionary<SizeKey, List<LintelData>> groups)
         {
-            List<SizeKey> smallGroups = [];
-            Dictionary<SizeKey, int> sizes = [];
-            List<SizeKey> allKeys = [];
+            List<SizeKey> smallGroups = new List<SizeKey>();
+            Dictionary<SizeKey, int> sizes = new Dictionary<SizeKey, int>();
+            List<SizeKey> allKeys = new List<SizeKey>();
             int totalElements = 0;
 
             // Анализируем каждую группу
@@ -142,7 +142,7 @@
             UnionSize unionFind = new(analysis.GroupKeyList);
 
             // Группы, ожидающие обработки
-            HashSet<SizeKey> pendingGroups = [.. analysis.GroupsToMerge];
+            HashSet<SizeKey> pendingGroups = new HashSet<SizeKey>(analysis.GroupsToMerge);
 
             // Флаг наличия объединений на текущей итерации
             bool mergesPerformed = true;
@@ -158,7 +158,7 @@
                     .ToList();
 
                 // Группы для удаления из ожидающих после этой итерации
-                List<SizeKey> groupsToRemove = [];
+                List<SizeKey> groupsToRemove = new List<SizeKey>();
 
                 // Обрабатываем каждую группу
                 foreach (SizeKey sourceKey in sortedGroups)
@@ -317,7 +317,7 @@
         private void UpdateGroupSizes(UnionSize unionFind, Dictionary<SizeKey, int> sizes)
         {
             // Кэш размеров для быстрого доступа
-            Dictionary<SizeKey, int> effectiveSizes = [];
+            Dictionary<SizeKey, int> effectiveSizes = new Dictionary<SizeKey, int>();
 
             foreach (SizeKey key in sizes.Keys.ToList())
             {
@@ -337,8 +337,8 @@
             Dictionary<SizeKey, List<LintelData>> originalGroups,
             UnionSize unionFind)
         {
-            Dictionary<SizeKey, List<LintelData>> mergedGroups = [];
-            Dictionary<SizeKey, SizeKey> keyToRoot = [];
+            Dictionary<SizeKey, List<LintelData>> mergedGroups = new Dictionary<SizeKey, List<LintelData>>();
+            Dictionary<SizeKey, SizeKey> keyToRoot = new Dictionary<SizeKey, SizeKey>();
 
             // Определяем корневую группу для каждого ключа
             foreach (SizeKey key in originalGroups.Keys)
@@ -355,7 +355,7 @@
                 // Инициализируем группу
                 if (!mergedGroups.TryGetValue(rootKey, out List<LintelData> group))
                 {
-                    group = [];
+                    group = new List<LintelData>();
                     mergedGroups[rootKey] = group;
                 }
 

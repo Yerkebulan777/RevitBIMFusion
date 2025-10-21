@@ -110,7 +110,7 @@ namespace CommonUtils.FileSystem
             {
                 if (key != null)
                 {
-                    inputPath = key.GetValue("RemotePath").ToString() + inputPath[2..].ToString();
+                    inputPath = key.GetValue("RemotePath").ToString() + inputPath.Substring(2).ToString();
                 }
             }
 
@@ -175,7 +175,7 @@ namespace CommonUtils.FileSystem
             {
                 int counter = 1;
                 string candidate;
-                List<string> existingFiles = [];
+                List<string> existingFiles = new List<string>();
                 string ext = Path.GetExtension(path);
                 string dir = Path.GetDirectoryName(path);
                 string name = Path.GetFileNameWithoutExtension(path);

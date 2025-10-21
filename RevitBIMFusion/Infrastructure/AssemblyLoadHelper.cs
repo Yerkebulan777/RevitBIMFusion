@@ -3,7 +3,7 @@ using RevitBIMFusion.Infrastructure;
 using System.IO;
 using System.Reflection;
 
-namespace RevitBoost.Infrastructure;
+namespace RevitBIMFusion.Infrastructure;
 
 /// <summary>
 /// Вспомогательный класс для загрузки сборок с дополнительной обработкой.
