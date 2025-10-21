@@ -1,5 +1,3 @@
-#nullable enable
-
 namespace CommonUtils.Commands;
 
 public class MessageWrapper

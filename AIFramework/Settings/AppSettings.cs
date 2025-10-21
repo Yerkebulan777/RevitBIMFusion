@@ -1,6 +1,4 @@
-﻿#nullable enable
-
-namespace AIFramework.Settings
+﻿namespace AIFramework.Settings
 {
     public class ProxySettings
     {

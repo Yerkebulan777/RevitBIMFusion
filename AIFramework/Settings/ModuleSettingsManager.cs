@@ -1,6 +1,4 @@
-﻿#nullable enable
-
-using CommonUtils.Logger;
+﻿using CommonUtils.Logger;
 using Newtonsoft.Json;
 
 namespace AIFramework.Settings

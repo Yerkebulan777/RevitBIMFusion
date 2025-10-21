@@ -1,5 +1,3 @@
-#nullable enable
-
 using NLog;
 using RevitBIMFusion.Infrastructure;
 using System.IO;
