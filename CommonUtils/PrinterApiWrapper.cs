@@ -18,7 +18,7 @@ namespace CommonUtils
         internal struct PrinterDefaults
         {
             public IntPtr pDevMode;
-            [MarshalAs(UnmanagedType.LPTStr)] public string pDatatype;
+            [MarshalAs(UnmanagedType.LPTStr)] public string? pDatatype;
             [MarshalAs(UnmanagedType.I4)] public int DesiredAccess;
         };
 

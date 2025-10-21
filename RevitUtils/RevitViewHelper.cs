@@ -185,7 +185,7 @@ namespace RevitUtils
 
         #region Categories
 
-        public static void SetCategoriesToVisible(Document doc, View view, IList<BuiltInCategory> toHide = null)
+        public static void SetCategoriesToVisible(Document doc, View view, IList<BuiltInCategory>? toHide = null)
         {
             using Transaction trx = new(doc, "CategoriesVisible");
 

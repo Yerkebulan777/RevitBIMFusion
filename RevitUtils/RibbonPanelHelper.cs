@@ -35,7 +35,7 @@ namespace RevitUtils
 
         public static RibbonPanel CreatePanel(UIControlledApplication application, string panelName, string tabName)
         {
-            RibbonPanel resultPanel = null;
+            RibbonPanel? resultPanel = null;
             application.CreateRibbonTab(tabName);
 
             foreach (RibbonPanel ribbonPanel in application.GetRibbonPanels(tabName))

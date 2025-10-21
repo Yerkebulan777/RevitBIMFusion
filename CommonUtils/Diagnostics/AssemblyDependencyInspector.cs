@@ -10,12 +10,12 @@ namespace CommonUtils.Diagnostics
     {
         public AssemblyName Reference { get; }
         public bool IsLoaded { get; }
-        public string LoadedVersion { get; }
+        public string? LoadedVersion { get; }
         public bool IsMissing { get; }
         public bool HasConflict { get; }
-        public string Error { get; }
+        public string? Error { get; }
 
-        public DependencyAnalysisResult(AssemblyName reference, bool isLoaded, string loadedVersion, bool isMissing, bool hasConflict, string error)
+        public DependencyAnalysisResult(AssemblyName reference, bool isLoaded, string? loadedVersion, bool isMissing, bool hasConflict, string? error)
         {
             Reference = reference;
             IsLoaded = isLoaded;
@@ -140,10 +140,10 @@ namespace CommonUtils.Diagnostics
 
                 if (hasConflict)
                 {
-                    _logger.Warning("Conflict: {0} expects {1}, loaded {2}", refName.Name, refName.Version, loadedVer);
+                    _logger.Warning("Conflict: {0} expects {1}, loaded {2}", refName.Name ?? "Unknown", refName.Version?.ToString() ?? "Unknown", loadedVer ?? "Unknown");
                 }
 
-                return new DependencyAnalysisResult(refName, true, loadedVer ?? string.Empty, false, hasConflict, null);
+                return new DependencyAnalysisResult(refName, true, loadedVer, false, hasConflict, null);
             }
             catch (FileNotFoundException)
             {

@@ -139,7 +139,7 @@ namespace RevitUtils
                 try
                 {
                     DirectShape ds = DirectShape.CreateElement(doc, new ElementId(builtIn));
-                    ds.ApplicationDataId = doc.ProjectInformation.UniqueId;
+                    ds.ApplicationDataId = doc.ProjectInformation?.UniqueId ?? string.Empty;
                     ds.SetShape(new GeometryObject[] { solid });
                     ds.Name = "DirectShapeBySolid";
                     _ = trx.Commit();

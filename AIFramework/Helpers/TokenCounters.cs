@@ -23,7 +23,8 @@ namespace AIFramework.Helpers
                 return 0;
             }
 
-            int len = text.Length;
+            // After IsNullOrEmpty check, text is guaranteed to be non-null and non-empty
+            int len = text!.Length;
             Debug.WriteLine($"Estimating tokens for provider: {provider}, text length: {len}");
 
             // Estimate: 1 token ≈ 4 characters
