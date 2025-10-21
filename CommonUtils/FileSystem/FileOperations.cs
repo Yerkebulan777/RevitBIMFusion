@@ -189,7 +189,7 @@ namespace CommonUtils.FileSystem
 
                         // Критическая секция: получаем эксклюзивную блокировку и выполняем переименование атомарно.
                         // Это предотвращает гонки, когда несколько потоков пытаются переименовать один и тот же файл.
-                        string? resultPath = RenameFileWithLock(matchedFile, expectedFilePath);
+                        string? resultPath = RenameFileWithLock(matchedFile!, expectedFilePath);
 
                         if (!string.IsNullOrEmpty(resultPath))
                         {
@@ -198,13 +198,13 @@ namespace CommonUtils.FileSystem
                             {
                                 if (!existingFiles.Contains(resultPath!))
                                 {
-                                    existingFiles.Add(resultPath);
-                                    Logger.Information("Successfully verified and renamed file: {ResultPath}", resultPath);
+                                    existingFiles.Add(resultPath!);
+                                    Logger.Information("Successfully verified and renamed file: {ResultPath}", resultPath!);
                                     return true;
                                 }
                                 else
                                 {
-                                    Logger.Warning("File already exists in tracking list: {ResultPath}", resultPath);
+                                    Logger.Warning("File already exists in tracking list: {ResultPath}", resultPath!);
                                 }
                             }
                         }
