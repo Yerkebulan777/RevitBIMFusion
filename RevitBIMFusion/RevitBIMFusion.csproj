@@ -57,13 +57,10 @@
         <!-- IOC -->
         <PackageReference Include="Microsoft.Extensions.Hosting" />
 
-        <!-- Build -->
-        <PackageReference Include="ILRepack">
-          <PrivateAssets>all</PrivateAssets>
-          <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
-        </PackageReference>
+		<!-- Build -->
+		<PackageReference Include="ILRepack" ExcludeAssets="Runtime" />
 
-    </ItemGroup>
+	</ItemGroup>
 
     <ItemGroup>
         <Resource Include="Resources\Icons\RibbonIcon16.png" />
