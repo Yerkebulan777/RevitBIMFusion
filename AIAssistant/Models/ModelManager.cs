@@ -103,7 +103,7 @@ namespace AIAssistant.Models
         {
             if (!string.IsNullOrWhiteSpace(plainTextApiKey))
             {
-                SetEncryptedApiKey(model, plainTextApiKey);
+                SetEncryptedApiKey(model, plainTextApiKey!);
             }
         }
 
