@@ -40,7 +40,6 @@
     <PropertyGroup>
         <IsRepackable>true</IsRepackable>
         <DeployRevitAddin>true</DeployRevitAddin>
-        <RepackBinariesExcludes>RevitAPI.dll;RevitAPIUI.dll;UIFramework.dll;AdWindows.dll;System.Text.Json.dll</RepackBinariesExcludes>
     </PropertyGroup>
 
     <ItemGroup>
