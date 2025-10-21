@@ -40,7 +40,8 @@
     <PropertyGroup>
         <IsRepackable>true</IsRepackable>
         <DeployRevitAddin>true</DeployRevitAddin>
-        <RepackBinariesExcludes>RevitAPI.dll;RevitAPIUI.dll;UIFramework.dll;AdWindows.dll;System.Text.Json.dll</RepackBinariesExcludes>
+        <!-- Exclude Revit API assemblies and System.Text.Json dependencies to avoid ILRepack conflicts -->
+        <RepackBinariesExcludes>RevitAPI.dll;RevitAPIUI.dll;UIFramework.dll;AdWindows.dll;System.Text.Json.dll;System.Text.Encodings.Web.dll</RepackBinariesExcludes>
     </PropertyGroup>
 
     <ItemGroup>
