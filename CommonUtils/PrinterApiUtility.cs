@@ -10,7 +10,7 @@ namespace CommonUtils
         /// </summary>
         public static void ResetDefaultPrinter(string printerName)
         {
-            PrintDocument printDocument = new();
+            using PrintDocument printDocument = new();
 
             if (!printDocument.PrinterSettings.PrinterName.Equals(printerName))
             {
@@ -18,8 +18,6 @@ namespace CommonUtils
                 {
                     printDocument.PrinterSettings.PrinterName = printerName;
                 }
-
-                printDocument.Dispose();
             }
         }
 

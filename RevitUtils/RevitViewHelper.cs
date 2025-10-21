@@ -287,6 +287,13 @@ namespace RevitUtils
             OverrideGraphicSettings ogSettings = new();
             IList<ElementId> categories = CheckFilterableCategoryByElement(elem);
             ParameterFilterElement prmFilter = ParameterFilterElement.Create(doc, filterName, categories, filter);
+
+            // Ensure filter is added to the view before applying overrides
+            if (!view.GetFilters().Contains(prmFilter.Id))
+            {
+                view.AddFilter(prmFilter.Id);
+            }
+
             ogSettings = ogSettings.SetProjectionLineColor(new Color(255, 0, 0));
             view.SetFilterOverrides(prmFilter.Id, ogSettings);
         }

@@ -83,11 +83,19 @@ public sealed class TokenUsageTracker
 
     public void SaveStatistics(string filePath)
     {
+        // Create a consistent snapshot to avoid race conditions while serializing
+        List<TokenUsageInfo> snapshot;
         TokenUsageStatistics statistics = GetStatistics();
+
+        lock (_lock)
+        {
+            snapshot = _usageHistory.ToList();
+        }
+
         string json = JsonConvert.SerializeObject(new
         {
             Statistics = statistics,
-            DetailedHistory = _usageHistory
+            DetailedHistory = snapshot
         }, Formatting.Indented);
 
         File.WriteAllText(filePath, json);

@@ -75,7 +75,8 @@ namespace CommonUtils.FileSystem
         {
             string sectionPath = LocateSectionDirectory(filePath);
             string targetDirectory = Path.Combine(sectionPath, folderName);
-            EnsureDirectory(Path.Combine(targetDirectory, folderName));
+            // Ensure the target directory itself exists
+            EnsureDirectory(targetDirectory);
             return targetDirectory;
         }
 
@@ -169,38 +170,38 @@ namespace CommonUtils.FileSystem
         /// <summary>
         /// Ensures uniqueness of file path
         /// </summary>
-        public static string EnsureUniquePath(string path, int max = 3)
+        public static string EnsureUniquePath(string path, int max =3)
         {
             if (File.Exists(path))
             {
-                int counter = 1;
-                string candidate;
-                List<string> existingFiles = new List<string>();
+                int counter =1;
                 string ext = Path.GetExtension(path);
                 string dir = Path.GetDirectoryName(path);
                 string name = Path.GetFileNameWithoutExtension(path);
 
                 while (true)
                 {
-                    candidate = Path.Combine(dir, $"{name}({counter++}){ext}");
+                    string candidate = Path.Combine(dir, $"{name}({counter}){ext}");
 
-                    if (File.Exists(candidate))
+                    if (!File.Exists(candidate))
                     {
-                        existingFiles.Add(candidate);
-
-                        if (counter > max)
-                        {
-                            foreach (string filePath in existingFiles)
-                            {
-                                DeleteExistsFile(filePath);
-                                DeleteExistsFile(path);
-                            }
-
-                            return path;
-                        }
+                        return candidate;
                     }
 
-                    return candidate;
+                    counter++;
+
+                    if (counter > max)
+                    {
+                        // Cleanup previous candidates and the original file, then keep original name
+                        for (int i =1; i < counter; i++)
+                        {
+                            string oldCandidate = Path.Combine(dir, $"{name}({i}){ext}");
+                            DeleteExistsFile(oldCandidate);
+                        }
+
+                        DeleteExistsFile(path);
+                        return path;
+                    }
                 }
             }
 
@@ -217,18 +218,19 @@ namespace CommonUtils.FileSystem
 
             foreach (FileInfo info in directory.EnumerateFiles())
             {
-                string path = Path.Combine(destination, info.Name);
-                File.Move(info.FullName, path);
-                DeleteExistsFile(path);
+                string targetPath = Path.Combine(destination, info.Name);
+                // Remove existing target before move to avoid IOException
+                DeleteExistsFile(targetPath);
+                File.Move(info.FullName, targetPath);
             }
         }
 
         /// <summary>
         /// Waits for file existence within the specified duration
         /// </summary>
-        public static bool AwaitExistsFile(string filePath, int duration = 300)
+        public static bool AwaitExistsFile(string filePath, int duration =300)
         {
-            int counter = 0;
+            int counter =0;
 
             while (counter < duration)
             {
