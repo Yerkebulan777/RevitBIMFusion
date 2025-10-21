@@ -1,4 +1,5 @@
-﻿using AIFramework.Api;
+﻿using AIAssistant.Models;
+using AIFramework.Api;
 using AIFramework.Helpers;
 using AIFramework.Models;
 using AIFramework.Settings;

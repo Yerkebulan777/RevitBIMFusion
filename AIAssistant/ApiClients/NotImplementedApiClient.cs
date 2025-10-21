@@ -1,4 +1,4 @@
-﻿using AIAssistant.Helpers;
+﻿using AIFramework.Helpers;
 using AIFramework.Models;
 using AIFramework.Settings;
 using AIFramework.Telemetry;

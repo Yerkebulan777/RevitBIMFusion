@@ -1,4 +1,5 @@
-﻿using AIFramework.Helpers;
+﻿using AIAssistant.Settings;
+using AIFramework.Helpers;
 using AIFramework.Models;
 using AIFramework.Settings;
 using AIFramework.Telemetry;
@@ -17,8 +18,8 @@ namespace AIManager.Services
 
         public ModelManagerService()
         {
-            _logger = ModuleLogger.Create<ModelManagerService>();
             _tokenTracker = TokenUsageTracker.Instance;
+            _logger = ModuleLogger.Create<ModelManagerService>();
             _responseCache = new ResponseCache(TimeSpan.FromHours(SettingsManager.Instance.Settings.CacheExpirationHours));
             _logger.Information("Model Manager Service initialized.");
         }
