@@ -181,11 +181,11 @@ namespace CommonUtils.FileSystem
                 {
                     Thread.Sleep(timeout);
 
-                    string matchedFile = FindMatch(folderPath, existingFiles, matchPredicate);
+                    string? matchedFile = folderPath != null ? FindMatch(folderPath, existingFiles, matchPredicate) : null;
 
                     if (!string.IsNullOrEmpty(matchedFile))
                     {
-                        Logger.Debug("Found potential match: {MatchedFile}", matchedFile);
+                        Logger.Debug("Found potential match: {MatchedFile}", matchedFile!);
 
                         // Критическая секция: получаем эксклюзивную блокировку и выполняем переименование атомарно.
                         // Это предотвращает гонки, когда несколько потоков пытаются переименовать один и тот же файл.
@@ -196,7 +196,7 @@ namespace CommonUtils.FileSystem
                             // Потокобезопасно добавляет элемент в список, если его там ещё нет.
                             lock (existingFiles)
                             {
-                                if (!existingFiles.Contains(resultPath))
+                                if (!existingFiles.Contains(resultPath!))
                                 {
                                     existingFiles.Add(resultPath);
                                     Logger.Information("Successfully verified and renamed file: {ResultPath}", resultPath);
