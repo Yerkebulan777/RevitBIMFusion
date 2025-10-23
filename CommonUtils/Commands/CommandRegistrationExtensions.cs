@@ -6,12 +6,6 @@ namespace CommonUtils.Commands;
 
 public static class CommandRegistrationExtensions
 {
-    public static IServiceCollection AddRevitCommandCatalog(this IServiceCollection services)
-    {
-        services.TryAddSingleton<IRevitCommandCatalog, RevitCommandCatalog>();
-        return services;
-    }
-
     public static IServiceCollection RegisterRevitCommandsFromAssembly(this IServiceCollection services, Assembly assembly)
     {
         if (assembly is null)
@@ -19,7 +13,8 @@ public static class CommandRegistrationExtensions
             throw new ArgumentNullException(nameof(assembly));
         }
 
-        services.AddRevitCommandCatalog();
+        // Регистрируем сам диспетчер как синглтон
+        services.TryAddSingleton<ICommandDispatcher, CommandDispatcher>();
 
         foreach (Type type in GetCandidateTypes(assembly))
         {
@@ -28,6 +23,7 @@ public static class CommandRegistrationExtensions
             if (attribute != null)
             {
                 _ = services.AddTransient(type);
+                // Регистрируем дескриптор, который будет собран в IEnumerable<RevitCommandDescriptor> и передан в конструктор CommandDispatcher
                 _ = services.AddSingleton(new RevitCommandDescriptor(attribute.CommandId, type));
             }
         }
@@ -52,7 +48,4 @@ public static class CommandRegistrationExtensions
             .Where(t => t is not null).Select(t => t!)
             .Where(t => !t.IsAbstract && !t.IsInterface && typeof(IRevitCommandHandler).IsAssignableFrom(t));
     }
-
-
-
 }
