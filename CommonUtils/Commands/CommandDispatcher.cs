@@ -28,10 +28,7 @@ public sealed class CommandDispatcher(IServiceScopeFactory scopeFactory, IErrorH
             throw new ArgumentNullException(nameof(elements));
         }
 
-        MessageWrapper messageWrapper = new()
-        {
-            Value = message ?? string.Empty
-        };
+        string localMessage = message ?? string.Empty;
 
         Result result = _errorHandler.Execute(() =>
         {
@@ -43,21 +40,21 @@ public sealed class CommandDispatcher(IServiceScopeFactory scopeFactory, IErrorH
             {
                 string notRegisteredMessage = $"Command '{commandId}' is not registered.";
                 _logger.LogError(notRegisteredMessage);
-                messageWrapper.Value = notRegisteredMessage;
+                localMessage = notRegisteredMessage;
                 return Result.Failed;
             }
 
             RevitCommandContext context = new(commandId, commandData, elements, scope.ServiceProvider)
             {
-                Message = messageWrapper.Value
+                Message = localMessage
             };
 
             Result handlerResult = handler.Execute(context);
-            messageWrapper.Value = context.Message ?? string.Empty;
+            localMessage = context.Message ?? string.Empty;
             return handlerResult;
-        }, commandId, messageWrapper, elements);
+        }, commandId, ref localMessage, elements);
 
-        message = messageWrapper.Value;
+        message = localMessage;
         return result;
     }
 }

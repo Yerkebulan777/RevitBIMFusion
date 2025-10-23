@@ -8,7 +8,7 @@ namespace RevitBIMFusion.Commands;
 
 public class ErrorHandlerMiddleware(ILogger<ErrorHandlerMiddleware> logger) : IErrorHandlerMiddleware
 {
-    public Result Execute(Func<Result> action, string commandId, MessageWrapper message, ElementSet elements)
+    public Result Execute(Func<Result> action, string commandId, ref string message, ElementSet elements)
     {
         try
         {
@@ -19,11 +19,11 @@ public class ErrorHandlerMiddleware(ILogger<ErrorHandlerMiddleware> logger) : IE
             StringBuilder errorMessage = new();
             errorMessage.AppendLine($"Command: {commandId}");
             errorMessage.AppendLine($"Error: {ex.Message}");
-            message.Value = errorMessage.ToString();
+            message = errorMessage.ToString();
 
-            logger.LogError(ex, message.Value);
+            logger.LogError(ex, message);
 
-            DialogHelper.ShowError("Command Execution Error", message.Value);
+            DialogHelper.ShowError("Command Execution Error", message);
 
             return Result.Failed;
         }
