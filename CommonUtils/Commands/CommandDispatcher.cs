@@ -29,7 +29,7 @@ public sealed class CommandDispatcher(IServiceProvider serviceProvider, ILogger<
 
                 CommandContext context = new(commandKey, commandData, elements, scope.ServiceProvider, moduleLogger)
                 {
-                    Message = message ?? string.Empty
+                    Message = string.Empty
                 };
 
                 Result result = handler.Execute(context);
