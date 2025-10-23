@@ -110,6 +110,7 @@ public sealed class AssemblyResolver : IDisposable
         return null;
     }
 
+
     private bool IsVersionCompatible(Version? loaded, Version? requested)
     {
         return requested == null || (loaded != null && loaded.Major == requested.Major && loaded.Minor >= requested.Minor);
