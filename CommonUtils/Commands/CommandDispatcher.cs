@@ -13,21 +13,22 @@ public sealed class CommandDispatcher(IServiceProvider serviceProvider) : IComma
         try
         {
             using IServiceScope scope = _serviceProvider.CreateScope();
-            
+
             // Получение обработчика через фабрику
-            var handler = GetHandler(scope.ServiceProvider, commandId);
+            ICommandHandler handler = GetHandler(scope.ServiceProvider, commandId);
+
             if (handler == null)
             {
                 message = $"Command '{commandId}' is not registered.";
                 return Result.Failed;
             }
 
-            var context = new RevitCommandContext(commandId, commandData, elements, scope.ServiceProvider)
+            RevitCommandContext context = new(commandId, commandData, elements, scope.ServiceProvider)
             {
                 Message = message ?? string.Empty
             };
 
-            var result = handler.Execute(context);
+            Result result = handler.Execute(context);
             message = context.Message;
             return result;
         }
