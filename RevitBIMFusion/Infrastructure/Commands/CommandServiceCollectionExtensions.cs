@@ -11,8 +11,6 @@ public static class CommandServiceCollectionExtensions
     /// </summary>
     public static IServiceCollection AddRevitCommandDispatcher(this IServiceCollection services)
     {
-        services.TryAddSingleton<IErrorHandlerMiddleware, ErrorHandlerMiddleware>();
-        services.TryAddSingleton<IRevitCommandCatalog, RevitCommandCatalog>();
         services.TryAddSingleton<ICommandDispatcher, CommandDispatcher>();
         return services;
     }
