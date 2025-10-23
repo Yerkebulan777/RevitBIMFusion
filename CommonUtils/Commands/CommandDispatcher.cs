@@ -1,5 +1,6 @@
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
+using CommonUtils.Compatibility;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -13,20 +14,9 @@ public sealed class CommandDispatcher(IServiceScopeFactory scopeFactory, IErrorH
 
     public Result Execute(string commandId, ExternalCommandData commandData, ref string message, ElementSet elements)
     {
-        if (commandId is null)
-        {
-            throw new ArgumentNullException(nameof(commandId));
-        }
-
-        if (commandData is null)
-        {
-            throw new ArgumentNullException(nameof(commandData));
-        }
-
-        if (elements is null)
-        {
-            throw new ArgumentNullException(nameof(elements));
-        }
+        elements.ThrowIfNull(nameof(elements));
+        commandId.ThrowIfNull(nameof(commandId));
+        commandData.ThrowIfNull(nameof(commandData));
 
         string localMessage = message ?? string.Empty;
 

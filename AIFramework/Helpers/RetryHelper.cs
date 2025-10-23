@@ -25,7 +25,7 @@ namespace AIFramework.Helpers
                 throw new ArgumentException("Delay cannot be negative.", nameof(delayMs));
             }
 
-            HttpRequestException? lastException = null;
+            Exception? lastException = null;
 
             for (int i = 0; i < maxRetries; i++)
             {
@@ -33,7 +33,7 @@ namespace AIFramework.Helpers
                 {
                     return await action();
                 }
-                catch (HttpRequestException ex)
+                catch (Exception ex)
                 {
                     lastException = ex;
 
