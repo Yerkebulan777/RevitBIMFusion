@@ -1,6 +1,6 @@
-﻿using Microsoft.Extensions.DependencyInjection;
+﻿using CommonUtils.Commands;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using CommonUtils.Commands;
 
 namespace RevitBIMFusion.Commands;
 
@@ -11,7 +11,6 @@ public static class CommandServiceCollectionExtensions
     /// </summary>
     public static IServiceCollection AddRevitCommandDispatcher(this IServiceCollection services)
     {
-        services.AddRevitCommandCatalog();
         services.TryAddSingleton<IErrorHandlerMiddleware, ErrorHandlerMiddleware>();
         services.TryAddSingleton<ICommandDispatcher, CommandDispatcher>();
         return services;

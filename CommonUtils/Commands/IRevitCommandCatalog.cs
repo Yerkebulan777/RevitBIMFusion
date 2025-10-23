@@ -2,7 +2,7 @@
 
 public interface IRevitCommandCatalog
 {
-    bool TryGetDescriptor(string commandId, out RevitCommandDescriptor descriptor);
+    bool TryGetDescriptor(string commandId, out CommandDescriptor descriptor);
 
-    IEnumerable<RevitCommandDescriptor> GetDescriptors();
+    IEnumerable<CommandDescriptor> GetDescriptors();
 }

@@ -170,11 +170,11 @@ namespace CommonUtils.FileSystem
         /// <summary>
         /// Ensures uniqueness of file path
         /// </summary>
-        public static string EnsureUniquePath(string path, int max =3)
+        public static string EnsureUniquePath(string path, int max = 3)
         {
             if (File.Exists(path))
             {
-                int counter =1;
+                int counter = 1;
                 string ext = Path.GetExtension(path);
                 string dir = Path.GetDirectoryName(path);
                 string name = Path.GetFileNameWithoutExtension(path);
@@ -193,7 +193,7 @@ namespace CommonUtils.FileSystem
                     if (counter > max)
                     {
                         // Cleanup previous candidates and the original file, then keep original name
-                        for (int i =1; i < counter; i++)
+                        for (int i = 1; i < counter; i++)
                         {
                             string oldCandidate = Path.Combine(dir, $"{name}({i}){ext}");
                             DeleteExistsFile(oldCandidate);
@@ -228,9 +228,9 @@ namespace CommonUtils.FileSystem
         /// <summary>
         /// Waits for file existence within the specified duration
         /// </summary>
-        public static bool AwaitExistsFile(string filePath, int duration =300)
+        public static bool AwaitExistsFile(string filePath, int duration = 300)
         {
-            int counter =0;
+            int counter = 0;
 
             while (counter < duration)
             {

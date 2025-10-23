@@ -23,8 +23,8 @@ public static class CommandRegistrationExtensions
             if (attribute != null)
             {
                 _ = services.AddTransient(type);
-                // Регистрируем дескриптор, который будет собран в IEnumerable<RevitCommandDescriptor> и передан в конструктор CommandDispatcher
-                _ = services.AddSingleton(new RevitCommandDescriptor(attribute.CommandId, type));
+                // Регистрируем дескриптор, который будет собран в IEnumerable<CommandDescriptor> и передан в конструктор CommandDispatcher
+                _ = services.AddSingleton(new CommandDescriptor(attribute.CommandId, type));
             }
         }
 
@@ -46,6 +46,6 @@ public static class CommandRegistrationExtensions
 
         return types
             .Where(t => t is not null).Select(t => t!)
-            .Where(t => !t.IsAbstract && !t.IsInterface && typeof(IRevitCommandHandler).IsAssignableFrom(t));
+            .Where(t => !t.IsAbstract && !t.IsInterface && typeof(ICommandHandler).IsAssignableFrom(t));
     }
 }
