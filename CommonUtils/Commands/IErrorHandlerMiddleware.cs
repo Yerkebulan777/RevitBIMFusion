@@ -5,5 +5,5 @@ namespace CommonUtils.Commands;
 
 public interface IErrorHandlerMiddleware
 {
-    Result Execute(Func<Result> action, string commandId, string message, ElementSet elements);
+    Result Execute(Func<Result> action, string commandId, MessageWrapper message, ElementSet elements);
 }

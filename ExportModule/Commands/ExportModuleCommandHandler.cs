@@ -4,7 +4,7 @@ using CommonUtils.Commands;
 namespace ExportModule.Commands;
 
 [RevitCommand(RevitCommandIds.ExportModule)]
-public sealed class ExportModuleCommandHandler : IRevitCommandHandler
+public sealed class ExportModuleCommandHandler : ICommandHandler
 {
     public Result Execute(RevitCommandContext context)
     {

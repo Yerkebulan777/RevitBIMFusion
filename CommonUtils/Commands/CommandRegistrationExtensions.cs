@@ -15,6 +15,7 @@ public static class CommandRegistrationExtensions
 
         // Регистрируем сам диспетчер как синглтон
         services.TryAddSingleton<ICommandDispatcher, CommandDispatcher>();
+        services.TryAddSingleton<IRevitCommandCatalog, RevitCommandCatalog>();
 
         foreach (Type type in GetCandidateTypes(assembly))
         {
@@ -23,6 +24,7 @@ public static class CommandRegistrationExtensions
             if (attribute != null)
             {
                 _ = services.AddTransient(type);
+                _ = services.AddKeyedTransient(typeof(ICommandHandler), attribute.CommandId, type);
                 // Регистрируем дескриптор, который будет собран в IEnumerable<CommandDescriptor> и передан в конструктор CommandDispatcher
                 _ = services.AddSingleton(new CommandDescriptor(attribute.CommandId, type));
             }
