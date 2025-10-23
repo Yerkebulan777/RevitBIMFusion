@@ -3,16 +3,13 @@ using Autodesk.Revit.UI;
 
 namespace CommonUtils.Commands;
 
-/// <summary>
-/// Provides execution context for Revit command handlers resolved through the dispatcher.
-/// </summary>
-public sealed class RevitCommandContext(string commandId, ExternalCommandData commandData, ElementSet elements, IServiceProvider services)
+public sealed class CommandContext(string commandId, ExternalCommandData commandData, ElementSet elements, IServiceProvider services)
 {
 
     /// <summary>
     /// The identifier of the command being executed.
     /// </summary>
-    public string CommandId { get; } = commandId ?? throw new ArgumentNullException(nameof(commandId));
+    public string CommandName { get; } = commandId ?? throw new ArgumentNullException(nameof(commandId));
 
     /// <summary>
     /// External data provided by Revit when the command is invoked.

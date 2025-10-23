@@ -7,5 +7,5 @@ public interface ICommandHandler
     /// <summary>
     /// Executes the command using the provided context.
     /// </summary>
-    Result Execute(RevitCommandContext context);
+    Result Execute(CommandContext context);
 }

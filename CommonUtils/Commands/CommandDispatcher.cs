@@ -44,7 +44,7 @@ public sealed class CommandDispatcher(IServiceProvider serviceProvider, ILogger<
             _logger?.LogInformation("Executing command: {commandId}", commandId);
 
             // Создание контекста команды
-            RevitCommandContext context = new(commandId, commandData, elements, scope.ServiceProvider)
+            CommandContext context = new(commandId, commandData, elements, scope.ServiceProvider)
             {
                 Message = message ?? string.Empty
             };
