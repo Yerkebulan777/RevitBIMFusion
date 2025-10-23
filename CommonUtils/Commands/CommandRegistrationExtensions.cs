@@ -15,7 +15,6 @@ public static class CommandRegistrationExtensions
         assembly.ThrowIfNull(nameof(assembly));
 
         services.TryAddSingleton<ICommandDispatcher, CommandDispatcher>();
-        services.TryAddSingleton<IRevitCommandCatalog, RevitCommandCatalog>();
 
         foreach (Type? item in GetCandidateTypes(assembly))
         {
@@ -60,7 +59,6 @@ public static class CommandRegistrationExtensions
             {
                 _ = services.AddTransient(type);
                 _ = services.AddKeyedTransient(typeof(ICommandHandler), attribute.CommandName, type);
-                _ = services.AddSingleton(new CommandDescriptor(attribute.CommandName, type));
             }
             catch (Exception ex)
             {
@@ -68,8 +66,5 @@ public static class CommandRegistrationExtensions
             }
         }
     }
-
-
-
 }
 
