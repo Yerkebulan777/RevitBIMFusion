@@ -3,16 +3,15 @@ using Autodesk.Revit.UI;
 
 namespace CommonUtils.Commands;
 
-public sealed class CommandContext(string commandId, ExternalCommandData commandData, ElementSet elements, IServiceProvider services)
+public sealed class CommandContext(string commandName, ExternalCommandData commandData, ElementSet elements, IServiceProvider services)
 {
-
     /// <summary>
     /// The identifier of the command being executed.
     /// </summary>
-    public string CommandName { get; } = commandId ?? throw new ArgumentNullException(nameof(commandId));
+    public string CommandName { get; } = commandName ?? throw new ArgumentNullException(nameof(commandName));
 
     /// <summary>
-    /// External data provided by Revit when the command is invoked.
+    /// Внешние данные, предоставляемые Revit при вызове команды.
     /// </summary>
     public ExternalCommandData CommandData { get; } = commandData ?? throw new ArgumentNullException(nameof(commandData));
 
