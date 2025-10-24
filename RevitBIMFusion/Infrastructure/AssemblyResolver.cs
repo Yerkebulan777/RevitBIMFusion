@@ -42,46 +42,46 @@ public sealed class AssemblyResolver : IDisposable
     {
         string? simpleName = assemblyName.Name;
 
-        if (string.IsNullOrEmpty(simpleName))
+        if (!string.IsNullOrEmpty(simpleName))
         {
-            return null;
+            Logger.Debug("Разрешение сборки: {0}", assemblyName.FullName);
+
+            // Проверяем кеш
+            if (_assemblyCache.TryGetValue(simpleName, out Assembly? cached))
+            {
+                return cached;
+            }
+
+            // Ищем среди уже загруженных
+            Assembly? loaded = FindLoadedAssembly(simpleName, assemblyName.Version);
+
+            if (loaded != null)
+            {
+                _assemblyCache[simpleName] = loaded;
+                return loaded;
+            }
+
+            // Ищем в директориях поиска
+            Assembly? assembly = SearchAndLoadAssembly(assemblyName);
+
+            _assemblyCache[simpleName] = assembly;
+
+            if (assembly != null)
+            {
+                Logger.Info("Сборка загружена: {0}", simpleName);
+            }
+            else
+            {
+                HandleLoadFailure(assemblyName);
+            }
+
+            return assembly;
         }
 
-        Logger.Debug("Разрешение сборки: {0}", assemblyName.FullName);
-
-        // Проверяем кеш
-        if (_assemblyCache.TryGetValue(simpleName, out Assembly? cached))
-        {
-            return cached;
-        }
-
-        // Ищем среди уже загруженных
-        Assembly? loaded = FindLoadedAssembly(simpleName, assemblyName.Version);
-
-        if (loaded != null)
-        {
-            _assemblyCache[simpleName] = loaded;
-            return loaded;
-        }
-
-        // Ищем в директориях поиска
-        Assembly? assembly = SearchAndLoadAssembly(assemblyName);
-
-        _assemblyCache[simpleName] = assembly;
-
-        if (assembly != null)
-        {
-            Logger.Info("Сборка загружена: {0}", simpleName);
-        }
-        else
-        {
-            HandleLoadFailure(assemblyName);
-        }
-
-        return assembly;
+        return null;
     }
 
-    private Assembly? FindLoadedAssembly(string simpleName, Version? requestedVersion)
+    private static Assembly? FindLoadedAssembly(string simpleName, Version? requestedVersion)
     {
         foreach (Assembly assembly in AppDomain.CurrentDomain.GetAssemblies())
         {
@@ -99,8 +99,7 @@ public sealed class AssemblyResolver : IDisposable
         return null;
     }
 
-
-    private bool IsVersionCompatible(Version? loaded, Version? requested)
+    private static bool IsVersionCompatible(Version? loaded, Version? requested)
     {
         return requested == null || (loaded != null && loaded.Major == requested.Major && loaded.Minor >= requested.Minor);
     }
@@ -109,20 +108,20 @@ public sealed class AssemblyResolver : IDisposable
     {
         string? simpleName = assemblyName.Name;
 
-        if (string.IsNullOrEmpty(simpleName))
+        if (!string.IsNullOrEmpty(simpleName))
         {
-            return null;
-        }
-
-        foreach (string searchDirectory in GetSearchDirectories())
-        {
-            foreach (string fileName in new[] { $"{simpleName}.dll", $"{simpleName}.exe" })
+            // Рекурсивный поиск .dll и .exe файлов в директории плагина и ее подпапках
+            foreach (string file in Directory.EnumerateFiles(_pluginDirectory, "*.dll", SearchOption.AllDirectories))
             {
-                string assemblyPath = Path.Combine(searchDirectory, fileName);
+                // Проверяем, соответствует ли имя файла искомой сборке
+                string fileName = Path.GetFileNameWithoutExtension(file);
 
-                if (File.Exists(assemblyPath) && TryLoadAssembly(assemblyPath, assemblyName, out Assembly? assembly))
+                if (string.Equals(fileName, simpleName, StringComparison.OrdinalIgnoreCase))
                 {
-                    return assembly;
+                    if (TryLoadAssembly(file, assemblyName, out Assembly? assembly))
+                    {
+                        return assembly;
+                    }
                 }
             }
         }
@@ -130,39 +129,7 @@ public sealed class AssemblyResolver : IDisposable
         return null;
     }
 
-    private IEnumerable<string> GetSearchDirectories()
-    {
-        List<string> directories = [];
-
-        // Основной каталог плагина
-        if (Directory.Exists(_pluginDirectory))
-        {
-            directories.Add(_pluginDirectory);
-        }
-
-        // Поддиректории
-        foreach (string subdir in new[] { "lib", "dependencies", "bin", "Libraries" })
-        {
-            string path = Path.Combine(_pluginDirectory, subdir);
-
-            if (Directory.Exists(path))
-            {
-                directories.Add(path);
-            }
-        }
-
-        // Базовый каталог AppDomain, если он отличается
-        string basePath = AppDomain.CurrentDomain.BaseDirectory;
-
-        if (_pluginDirectory != basePath && Directory.Exists(basePath))
-        {
-            directories.Add(basePath);
-        }
-
-        return directories;
-    }
-
-    private bool TryLoadAssembly(string assemblyPath, AssemblyName requested, out Assembly? assembly)
+    private static bool TryLoadAssembly(string assemblyPath, AssemblyName requested, out Assembly? assembly)
     {
         assembly = null;
 
@@ -213,15 +180,10 @@ public sealed class AssemblyResolver : IDisposable
         }
 
         _ = sb.AppendLine("\n Пути поиска: ");
-
-        foreach (string path in GetSearchDirectories())
-        {
-            _ = sb.AppendLine($"  - {path}");
-        }
+        _ = sb.AppendLine($"  - {_pluginDirectory} (и все поддиректории)");
 
         return sb.ToString();
     }
-
 
     public void Dispose()
     {
@@ -235,4 +197,7 @@ public sealed class AssemblyResolver : IDisposable
         Logger.Info("AssemblyResolver освобождён");
         AppDomain.CurrentDomain.AssemblyResolve -= OnAssemblyResolve;
     }
+
+
+
 }

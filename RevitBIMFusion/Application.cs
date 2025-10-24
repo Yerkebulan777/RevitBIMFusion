@@ -1,6 +1,7 @@
-﻿using Nice3point.Revit.Toolkit.External;
-using RevitBIMFusion.Commands;
+﻿using Autodesk.Revit.UI;
+using Nice3point.Revit.Toolkit.External;
 using RevitBIMFusion.Infrastructure;
+using RevitBIMFusion.Commands;
 
 namespace RevitBIMFusion
 {
@@ -22,7 +23,7 @@ namespace RevitBIMFusion
 
         private void CreateRibbon()
         {
-            Autodesk.Revit.UI.RibbonPanel panel = Application.CreatePanel("Commands", "RevitBIMFusion");
+            RibbonPanel panel = Application.CreatePanel("Commands", "RevitBIMFusion");
 
             panel.AddPushButton<StartupCommand>("Execute")
                 .SetImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon16.png")
