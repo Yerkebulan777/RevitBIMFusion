@@ -59,8 +59,8 @@ public static class AssemblyLoadHelper
     {
         string[] criticalAssemblies =
         [
-            "Microsoft.Extensions.Hosting",
             "Microsoft.Extensions.DependencyInjection",
+            "Microsoft.Extensions.Hosting",
             "CommunityToolkit.Mvvm",
             "Newtonsoft.Json",
             "NLog",
