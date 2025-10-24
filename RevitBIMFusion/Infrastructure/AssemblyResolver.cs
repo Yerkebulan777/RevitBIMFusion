@@ -66,6 +66,7 @@ public sealed class AssemblyResolver : IDisposable
 
         // Ищем в директориях поиска
         Assembly? assembly = SearchAndLoadAssembly(assemblyName);
+
         _assemblyCache[simpleName] = assembly;
 
         if (assembly != null)
