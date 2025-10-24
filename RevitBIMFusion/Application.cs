@@ -3,9 +3,6 @@ using RevitBIMFusion.Commands;
 
 namespace RevitBIMFusion
 {
-    /// <summary>
-    ///     Application entry point
-    /// </summary>
     [UsedImplicitly]
     public class Application : ExternalApplication
     {

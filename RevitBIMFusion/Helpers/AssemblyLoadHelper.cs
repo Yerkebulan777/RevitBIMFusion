@@ -4,59 +4,50 @@ using System.Reflection;
 
 namespace RevitBIMFusion.Helpers;
 
-/// <summary>
-/// Вспомогательный класс для загрузки сборок с дополнительной обработкой.
-/// Предоставляет удобные методы для программной загрузки зависимостей.
-/// </summary>
 public static class AssemblyLoadHelper
 {
     private static readonly ILogger Logger = LogManager.GetCurrentClassLogger();
 
- /// <summary>
-  /// Пытается загрузить сборку по имени с использованием AssemblyResolver.
+    /// <summary>
+    /// Пытается загрузить сборку по имени с использованием AssemblyResolver.
     /// </summary>
-    /// <param name="assemblyName">Имя сборки (например, "System.Text.Json").</param>
-    /// <returns>Загруженная сборка или null, если загрузка не удалась.</returns>
     public static Assembly? TryLoadAssembly(string assemblyName)
     {
-      try
+        try
         {
-  Logger.Debug("Попытка загрузки сборки: {0}", assemblyName);
-            var assembly = Assembly.Load(assemblyName);
+            Assembly assembly = Assembly.Load(assemblyName);
             Logger.Info("Сборка успешно загружена: {0}", assemblyName);
-    return assembly;
-    }
+            return assembly;
+        }
         catch (Exception ex)
         {
             Logger.Error(ex, "Не удалось загрузить сборку: {0}", assemblyName);
-        return null;
+            return null;
         }
     }
 
     /// <summary>
     /// Пытается загрузить сборку из файла с использованием полного пути.
     /// </summary>
-    /// <param name="assemblyPath">Полный путь к файлу сборки.</param>
-    /// <returns>Загруженная сборка или null, если загрузка не удалась.</returns>
     public static Assembly? TryLoadAssemblyFrom(string assemblyPath)
     {
         try
-   {
-          if (!File.Exists(assemblyPath))
-   {
-     Logger.Warn("Файл сборки не найден: {0}", assemblyPath);
-   return null;
-  }
+        {
+            if (!File.Exists(assemblyPath))
+            {
+                Logger.Warn("Файл сборки не найден: {0}", assemblyPath);
+                return null;
+            }
 
             Logger.Debug("Попытка загрузки сборки из файла: {0}", assemblyPath);
-            var assembly = Assembly.LoadFrom(assemblyPath);
-          Logger.Info("Сборка успешно загружена из файла: {0}", assemblyPath);
-        return assembly;
+            Assembly assembly = Assembly.LoadFrom(assemblyPath);
+            Logger.Info("Сборка успешно загружена из файла: {0}", assemblyPath);
+            return assembly;
         }
         catch (Exception ex)
         {
-          Logger.Error(ex, "Не удалось загрузить сборку из файла: {0}", assemblyPath);
-    return null;
+            Logger.Error(ex, "Не удалось загрузить сборку из файла: {0}", assemblyPath);
+            return null;
         }
     }
 
@@ -66,37 +57,37 @@ public static class AssemblyLoadHelper
     /// </summary>
     public static void PreloadCriticalDependencies()
     {
-Logger.Info("Предзагрузка критических зависимостей...");
+        Logger.Info("Предзагрузка критических зависимостей...");
 
         // Список критических зависимостей, которые нужно загрузить заранее
-        var criticalAssemblies = new[]
-        {
+        string[] criticalAssemblies =
+        [
             "Microsoft.Extensions.Hosting",
-       "Microsoft.Extensions.DependencyInjection",
-  "Newtonsoft.Json",
-          "NLog",
-     "CommunityToolkit.Mvvm"
-        };
+            "Microsoft.Extensions.DependencyInjection",
+            "CommunityToolkit.Mvvm",
+            "Newtonsoft.Json",
+            "NLog",
+        ];
 
         int loadedCount = 0;
-     int failedCount = 0;
+        int failedCount = 0;
 
-        foreach (var assemblyName in criticalAssemblies)
+        foreach (string? assemblyName in criticalAssemblies)
         {
             try
-          {
-     var assembly = Assembly.Load(assemblyName);
-  if (assembly != null)
             {
-       Logger.Debug("Критическая сборка предзагружена: {0}", assemblyName);
-   loadedCount++;
-     }
+                Assembly assembly = Assembly.Load(assemblyName);
+                if (assembly != null)
+                {
+                    Logger.Debug("Критическая сборка предзагружена: {0}", assemblyName);
+                    loadedCount++;
+                }
             }
             catch (Exception ex)
-       {
-         Logger.Warn(ex, "Не удалось предзагрузить критическую сборку: {0}", assemblyName);
-            failedCount++;
-       }
+            {
+                Logger.Warn(ex, "Не удалось предзагрузить критическую сборку: {0}", assemblyName);
+                failedCount++;
+            }
         }
 
         Logger.Info("Предзагрузка завершена. Загружено: {0}, Не удалось: {1}", loadedCount, failedCount);
@@ -105,20 +96,20 @@ Logger.Info("Предзагрузка критических зависимостей...");
     /// <summary>
     /// Получает версию указанной сборки.
     /// </summary>
-  /// <param name="assemblyName">Имя сборки.</param>
+    /// <param name="assemblyName">Имя сборки.</param>
     /// <returns>Версия сборки или null, если не удалось получить.</returns>
     public static Version? GetAssemblyVersion(string assemblyName)
     {
         try
         {
-            var assembly = Assembly.Load(assemblyName);
-     return assembly.GetName().Version;
+            Assembly assembly = Assembly.Load(assemblyName);
+            return assembly.GetName().Version;
         }
         catch (Exception ex)
-     {
+        {
             Logger.Error(ex, "Не удалось получить версию сборки: {0}", assemblyName);
             return null;
-      }
+        }
     }
 
     /// <summary>
@@ -130,77 +121,77 @@ Logger.Info("Предзагрузка критических зависимостей...");
     {
         try
         {
-    var assemblies = AppDomain.CurrentDomain.GetAssemblies();
-         foreach (var assembly in assemblies)
+            Assembly[] assemblies = AppDomain.CurrentDomain.GetAssemblies();
+            foreach (Assembly? assembly in assemblies)
             {
-     if (assembly.GetName().Name?.Equals(assemblyName, StringComparison.OrdinalIgnoreCase) == true)
-         {
-           return true;
-       }
+                if (assembly.GetName().Name?.Equals(assemblyName, StringComparison.OrdinalIgnoreCase) == true)
+                {
+                    return true;
+                }
             }
-       return false;
-     }
+            return false;
+        }
         catch (Exception ex)
-    {
-       Logger.Error(ex, "Ошибка при проверке загрузки сборки: {0}", assemblyName);
-       return false;
+        {
+            Logger.Error(ex, "Ошибка при проверке загрузки сборки: {0}", assemblyName);
+            return false;
         }
     }
 
     /// <summary>
     /// Выводит информацию обо всех загруженных сборках в лог.
     /// Полезно для диагностики проблем с зависимостями.
-  /// </summary>
+    /// </summary>
     public static void LogLoadedAssemblies()
     {
         try
         {
-         Logger.Info("Вывод списка всех загруженных сборок...");
-       var assemblies = AppDomain.CurrentDomain.GetAssemblies();
+            Logger.Info("Вывод списка всех загруженных сборок...");
+            Assembly[] assemblies = AppDomain.CurrentDomain.GetAssemblies();
 
-          foreach (var assembly in assemblies)
-         {
-         var name = assembly.GetName();
-      Logger.Debug("  - {0}, Version={1}, Location={2}",
-       name.Name,
-     name.Version,
-     assembly.IsDynamic ? "<dynamic>" : assembly.Location);
-         }
+            foreach (Assembly? assembly in assemblies)
+            {
+                AssemblyName name = assembly.GetName();
+                Logger.Debug("  - {0}, Version={1}, Location={2}",
+                 name.Name,
+               name.Version,
+               assembly.IsDynamic ? "<dynamic>" : assembly.Location);
+            }
 
-     Logger.Info("Всего загружено сборок: {0}", assemblies.Length);
+            Logger.Info("Всего загружено сборок: {0}", assemblies.Length);
         }
- catch (Exception ex)
+        catch (Exception ex)
         {
             Logger.Error(ex, "Ошибка при выводе списка загруженных сборок");
- }
+        }
     }
 
     /// <summary>
-  /// Добавляет пользовательский путь поиска в AssemblyResolver.
+    /// Добавляет пользовательский путь поиска в AssemblyResolver.
     /// </summary>
     /// <param name="path">Путь к каталогу с зависимостями.</param>
     [Obsolete("Метод больше не требуется. AssemblyResolver автоматически ищет в стандартных директориях.")]
     public static void AddSearchPath(string path)
     {
-      try
-    {
-      if (string.IsNullOrWhiteSpace(path))
-{
-    Logger.Warn("Попытка добавить пустой путь поиска");
-  return;
-     }
-
- if (!Directory.Exists(path))
+        try
+        {
+            if (string.IsNullOrWhiteSpace(path))
             {
-     Logger.Warn("Попытка добавить несуществующий путь: {0}", path);
-      return;
-       }
+                Logger.Warn("Попытка добавить пустой путь поиска");
+                return;
+            }
+
+            if (!Directory.Exists(path))
+            {
+                Logger.Warn("Попытка добавить несуществующий путь: {0}", path);
+                return;
+            }
 
             Logger.Info("Пользовательский путь больше не поддерживается: {0}", path);
-   }
+        }
         catch (Exception ex)
         {
-   Logger.Error(ex, "Ошибка при попытке добавить путь: {0}", path);
+            Logger.Error(ex, "Ошибка при попытке добавить путь: {0}", path);
         }
     }
 
@@ -210,15 +201,15 @@ Logger.Info("Предзагрузка критических зависимостей...");
     /// <returns>Коллекция имен неудачно загруженных сборок.</returns>
     public static IReadOnlyCollection<string> GetFailedAssemblies()
     {
-     try
-{
-     var resolver = Infrastructure.AssemblyResolver.Instance;
- return resolver.GetFailedAssemblies();
-  }
-   catch (Exception ex)
- {
+        try
+        {
+            Infrastructure.AssemblyResolver resolver = Infrastructure.AssemblyResolver.Instance;
+            return resolver.GetFailedAssemblies();
+        }
+        catch (Exception ex)
+        {
             Logger.Error(ex, "Ошибка при получении списка неудачных загрузок");
-    return Array.Empty<string>();
+            return Array.Empty<string>();
         }
     }
 
@@ -230,12 +221,12 @@ Logger.Info("Предзагрузка критических зависимостей...");
     {
         try
         {
-   var resolver = Infrastructure.AssemblyResolver.Instance;
+            Infrastructure.AssemblyResolver resolver = Infrastructure.AssemblyResolver.Instance;
             resolver.SetShowErrorDialogs(show);
-   }
-     catch (Exception ex)
+        }
+        catch (Exception ex)
         {
-       Logger.Error(ex, "Ошибка при установке флага показа диалогов");
+            Logger.Error(ex, "Ошибка при установке флага показа диалогов");
         }
     }
 }

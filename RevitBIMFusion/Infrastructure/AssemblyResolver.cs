@@ -29,9 +29,8 @@ public sealed class AssemblyResolver : IDisposable
         _pluginDirectory = AppDomain.CurrentDomain.BaseDirectory;
         _failedAssemblies = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         _assemblyCache = new Dictionary<string, Assembly?>(StringComparer.OrdinalIgnoreCase);
-
-        AppDomain.CurrentDomain.AssemblyResolve += OnAssemblyResolve;
         Logger.Info("AssemblyResolver инициализирован. Каталог: {0}", _pluginDirectory);
+        AppDomain.CurrentDomain.AssemblyResolve += OnAssemblyResolve;
     }
 
     public void SetShowErrorDialogs(bool show)
@@ -55,6 +54,7 @@ public sealed class AssemblyResolver : IDisposable
     private Assembly? ResolveAssembly(AssemblyName assemblyName)
     {
         string? simpleName = assemblyName.Name;
+
         if (string.IsNullOrEmpty(simpleName))
         {
             return null;
@@ -70,6 +70,7 @@ public sealed class AssemblyResolver : IDisposable
 
         // Ищем среди уже загруженных
         Assembly? loaded = FindLoadedAssembly(simpleName, assemblyName.Version);
+
         if (loaded != null)
         {
             _assemblyCache[simpleName] = loaded;
