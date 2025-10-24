@@ -167,35 +167,6 @@ public static class AssemblyLoadHelper
     }
 
     /// <summary>
-    /// Добавляет пользовательский путь поиска в AssemblyResolver.
-    /// </summary>
-    /// <param name="path">Путь к каталогу с зависимостями.</param>
-    [Obsolete("Метод больше не требуется. AssemblyResolver автоматически ищет в стандартных директориях.")]
-    public static void AddSearchPath(string path)
-    {
-        try
-        {
-            if (string.IsNullOrWhiteSpace(path))
-            {
-                Logger.Warn("Попытка добавить пустой путь поиска");
-                return;
-            }
-
-            if (!Directory.Exists(path))
-            {
-                Logger.Warn("Попытка добавить несуществующий путь: {0}", path);
-                return;
-            }
-
-            Logger.Info("Пользовательский путь больше не поддерживается: {0}", path);
-        }
-        catch (Exception ex)
-        {
-            Logger.Error(ex, "Ошибка при попытке добавить путь: {0}", path);
-        }
-    }
-
-    /// <summary>
     /// Получает список всех сборок, которые не удалось загрузить.
     /// </summary>
     /// <returns>Коллекция имен неудачно загруженных сборок.</returns>
@@ -210,23 +181,6 @@ public static class AssemblyLoadHelper
         {
             Logger.Error(ex, "Ошибка при получении списка неудачных загрузок");
             return Array.Empty<string>();
-        }
-    }
-
-    /// <summary>
-    /// Устанавливает, показывать ли диалоги ошибок при неудачной загрузке сборок.
-    /// </summary>
-    /// <param name="show">True для показа диалогов, False для отключения.</param>
-    public static void SetShowErrorDialogs(bool show)
-    {
-        try
-        {
-            Infrastructure.AssemblyResolver resolver = Infrastructure.AssemblyResolver.Instance;
-            resolver.SetShowErrorDialogs(show);
-        }
-        catch (Exception ex)
-        {
-            Logger.Error(ex, "Ошибка при установке флага показа диалогов");
         }
     }
 }

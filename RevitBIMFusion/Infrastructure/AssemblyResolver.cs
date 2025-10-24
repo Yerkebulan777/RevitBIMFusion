@@ -6,23 +6,15 @@ using System.Text;
 
 namespace RevitBIMFusion.Infrastructure;
 
-/// <summary>
-/// Разрешает зависимости сборок для плагина Revit.
-/// Ищет и загружает DLL из указанных каталогов с кешированием.
-/// </summary>
 public sealed class AssemblyResolver : IDisposable
 {
-    private static readonly ILogger Logger = LogManager.GetCurrentClassLogger();
     private static readonly Lazy<AssemblyResolver> LazyInstance = new(() => new AssemblyResolver());
-
-    private readonly HashSet<string> _failedAssemblies;
+    private static readonly ILogger Logger = LogManager.GetCurrentClassLogger();
     private readonly Dictionary<string, Assembly?> _assemblyCache;
+    private readonly HashSet<string> _failedAssemblies;
 
     private readonly string _pluginDirectory;
-    private bool _showErrorDialogs = true;
     private bool _disposed;
-
-    public static AssemblyResolver Instance => LazyInstance.Value;
 
     private AssemblyResolver()
     {
@@ -33,10 +25,7 @@ public sealed class AssemblyResolver : IDisposable
         AppDomain.CurrentDomain.AssemblyResolve += OnAssemblyResolve;
     }
 
-    public void SetShowErrorDialogs(bool show)
-    {
-        _showErrorDialogs = show;
-    }
+    public static AssemblyResolver Instance => LazyInstance.Value;
 
     private Assembly? OnAssemblyResolve(object? sender, ResolveEventArgs args)
     {
@@ -211,11 +200,7 @@ public sealed class AssemblyResolver : IDisposable
         string errorMessage = BuildErrorMessage(assemblyName);
 
         Logger.Error("Не загружена сборка: {0}", assemblyName.FullName);
-
-        if (_showErrorDialogs)
-        {
-            ShowErrorDialog(simpleName, errorMessage);
-        }
+        ShowErrorDialog(simpleName, errorMessage);
     }
 
     private string BuildErrorMessage(AssemblyName assemblyName)
