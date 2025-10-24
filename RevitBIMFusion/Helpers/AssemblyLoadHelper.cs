@@ -57,9 +57,6 @@ public static class AssemblyLoadHelper
     /// </summary>
     public static void PreloadCriticalDependencies()
     {
-        Logger.Info("Предзагрузка критических зависимостей...");
-
-        // Список критических зависимостей, которые нужно загрузить заранее
         string[] criticalAssemblies =
         [
             "Microsoft.Extensions.Hosting",
@@ -69,35 +66,29 @@ public static class AssemblyLoadHelper
             "NLog",
         ];
 
-        int loadedCount = 0;
-        int failedCount = 0;
+        Logger.Info("Предзагрузка критических зависимостей...");
 
         foreach (string? assemblyName in criticalAssemblies)
         {
             try
             {
                 Assembly assembly = Assembly.Load(assemblyName);
+
                 if (assembly != null)
                 {
-                    Logger.Debug("Критическая сборка предзагружена: {0}", assemblyName);
-                    loadedCount++;
+                    Logger.Debug("Предзагружена: {0}", assemblyName);
                 }
             }
             catch (Exception ex)
             {
-                Logger.Warn(ex, "Не удалось предзагрузить критическую сборку: {0}", assemblyName);
-                failedCount++;
+                Logger.Warn(ex, "Не удалось предзагрузить сборку: {0}", assemblyName);
             }
         }
-
-        Logger.Info("Предзагрузка завершена. Загружено: {0}, Не удалось: {1}", loadedCount, failedCount);
     }
 
     /// <summary>
     /// Получает версию указанной сборки.
     /// </summary>
-    /// <param name="assemblyName">Имя сборки.</param>
-    /// <returns>Версия сборки или null, если не удалось получить.</returns>
     public static Version? GetAssemblyVersion(string assemblyName)
     {
         try
