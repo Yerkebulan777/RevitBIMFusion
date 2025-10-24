@@ -1,5 +1,6 @@
 ﻿using Nice3point.Revit.Toolkit.External;
 using RevitBIMFusion.Commands;
+using RevitBIMFusion.Infrastructure;
 
 namespace RevitBIMFusion
 {
@@ -8,12 +9,14 @@ namespace RevitBIMFusion
     {
         public override void OnStartup()
         {
+            _ = AssemblyResolver.Instance;
             Host.Start();
             CreateRibbon();
         }
 
         public override void OnShutdown()
         {
+            AssemblyResolver.Instance.Dispose();
             Host.Stop();
         }
 

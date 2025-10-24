@@ -1,5 +1,5 @@
-using Autodesk.Revit.UI;
 using NLog;
+using RevitUtils;
 using System.IO;
 using System.Reflection;
 using System.Text;
@@ -11,7 +11,6 @@ public sealed class AssemblyResolver : IDisposable
     private static readonly Lazy<AssemblyResolver> LazyInstance = new(() => new AssemblyResolver());
     private static readonly ILogger Logger = LogManager.GetCurrentClassLogger();
     private readonly Dictionary<string, Assembly?> _assemblyCache;
-    private readonly HashSet<string> _failedAssemblies;
 
     private readonly string _pluginDirectory;
     private bool _disposed;
@@ -19,7 +18,6 @@ public sealed class AssemblyResolver : IDisposable
     private AssemblyResolver()
     {
         _pluginDirectory = AppDomain.CurrentDomain.BaseDirectory;
-        _failedAssemblies = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         _assemblyCache = new Dictionary<string, Assembly?>(StringComparer.OrdinalIgnoreCase);
         Logger.Info("AssemblyResolver инициализирован. Каталог: {0}", _pluginDirectory);
         AppDomain.CurrentDomain.AssemblyResolve += OnAssemblyResolve;
@@ -154,6 +152,7 @@ public sealed class AssemblyResolver : IDisposable
 
         // Базовый каталог AppDomain, если он отличается
         string basePath = AppDomain.CurrentDomain.BaseDirectory;
+
         if (_pluginDirectory != basePath && Directory.Exists(basePath))
         {
             directories.Add(basePath);
@@ -190,22 +189,21 @@ public sealed class AssemblyResolver : IDisposable
     private void HandleLoadFailure(AssemblyName assemblyName)
     {
         string? simpleName = assemblyName.Name;
-        if (string.IsNullOrEmpty(simpleName))
+
+        if (!string.IsNullOrEmpty(simpleName))
         {
-            return;
+            string errorMessage = BuildErrorMessage(assemblyName);
+
+            Logger.Error("Не загружена сборка: {0}", assemblyName.FullName);
+
+            DialogHelper.ShowError(simpleName, errorMessage);
         }
-
-        _ = _failedAssemblies.Add(simpleName);
-
-        string errorMessage = BuildErrorMessage(assemblyName);
-
-        Logger.Error("Не загружена сборка: {0}", assemblyName.FullName);
-        ShowErrorDialog(simpleName, errorMessage);
     }
 
     private string BuildErrorMessage(AssemblyName assemblyName)
     {
         StringBuilder sb = new(256);
+
         _ = sb.AppendLine($"Не найдена сборка: {assemblyName.Name}");
 
         if (assemblyName.Version != null)
@@ -213,45 +211,16 @@ public sealed class AssemblyResolver : IDisposable
             _ = sb.AppendLine($"Требуемая версия: {assemblyName.Version}");
         }
 
-        _ = sb.AppendLine().AppendLine("Пути поиска:");
+        _ = sb.AppendLine("\n Пути поиска: ");
+
         foreach (string path in GetSearchDirectories())
         {
             _ = sb.AppendLine($"  - {path}");
         }
 
-        _ = sb.AppendLine().AppendLine("Решения:")
-              .AppendLine("1. Проверьте наличие DLL в путях поиска")
-              .AppendLine("2. Убедитесь в совместимости версий")
-              .AppendLine("3. Запустите: dotnet restore");
-
         return sb.ToString();
     }
 
-    private void ShowErrorDialog(string assemblyName, string message)
-    {
-        try
-        {
-            TaskDialog dialog = new("Ошибка загрузки зависимости")
-            {
-                MainInstruction = $"Не найдена: {assemblyName}",
-                MainContent = "RevitBoost не может продолжить работу.",
-                ExpandedContent = message,
-                CommonButtons = TaskDialogCommonButtons.Close,
-                MainIcon = TaskDialogIcon.TaskDialogIconError
-            };
-
-            _ = dialog.Show();
-        }
-        catch (Exception ex)
-        {
-            Logger.Error(ex, "Ошибка диалога: {0}", assemblyName);
-        }
-    }
-
-    public IReadOnlyCollection<string> GetFailedAssemblies()
-    {
-        return _failedAssemblies.Count == 0 ? Array.Empty<string>() : _failedAssemblies.ToList().AsReadOnly();
-    }
 
     public void Dispose()
     {
@@ -262,7 +231,6 @@ public sealed class AssemblyResolver : IDisposable
 
         _disposed = true;
         _assemblyCache.Clear();
-        _failedAssemblies.Clear();
         Logger.Info("AssemblyResolver освобождён");
         AppDomain.CurrentDomain.AssemblyResolve -= OnAssemblyResolve;
     }
