@@ -4,7 +4,7 @@ using Nice3point.Revit.Toolkit.External;
 namespace RevitBIMFusion.Commands
 {
     /// <summary>
-    ///     External command entry point
+    /// External command entry point
     /// </summary>
     [UsedImplicitly]
     [Transaction(TransactionMode.Manual)]

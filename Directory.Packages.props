@@ -11,8 +11,8 @@
     <PackageVersion Include="CommunityToolkit.Mvvm" Version="8.4.0" />
     <!-- Revit References -->
     <PackageVersion Include="Nice3point.Revit.Build.Tasks" Version="3.0.1" />
-    <PackageVersion Include="Nice3point.Revit.Toolkit" Version="$(RevitVersion).*" />
-    <PackageVersion Include="Nice3point.Revit.Extensions" Version="$(RevitVersion).*" />
+    <PackageVersion Include="Nice3point.Revit.Toolkit" Version="2026.0.0" />
+    <PackageVersion Include="Nice3point.Revit.Extensions" Version="2026.0.1" />
     <PackageVersion Include="Revit_All_Main_Versions_API_x64" Version="$(RevitVersion).*" Condition="$(RevitVersion) != ''" />
     <!-- Microsoft Extensions -->
     <PackageVersion Include="Microsoft.Extensions.Hosting" Version="9.0.0" />
