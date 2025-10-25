@@ -171,8 +171,8 @@ public static class ServiceProviderHost
 
     private static IEnumerable<Type> DiscoverModuleTypes()
     {
-        HashSet<string> loadedAssemblies = AppDomain.CurrentDomain.GetAssemblies()
-            .Where(a => !a.IsDynamic)
+        HashSet<string?> loadedAssemblies = AppDomain.CurrentDomain.GetAssemblies()
+            .Where(static a => !a.IsDynamic)
             .Select(a => a.GetName().Name)
             .Where(n => n is not null)
             .Select(n => n)
@@ -187,11 +187,11 @@ public static class ServiceProviderHost
         }
 
         string baseDirectory = AppContext.BaseDirectory;
-        IEnumerable<string> assemblyFiles = Directory.EnumerateFiles(baseDirectory, "*.dll", SearchOption.TopDirectoryOnly);
 
-        foreach (string file in assemblyFiles)
+        foreach (string file in Directory.EnumerateFiles(baseDirectory, "*.dll", SearchOption.TopDirectoryOnly))
         {
-            string? assemblyName = Path.GetFileNameWithoutExtension(file);
+            string assemblyName = Path.GetFileNameWithoutExtension(file);
+
             if (assemblyName == null || loadedAssemblies.Contains(assemblyName))
             {
                 continue;
@@ -200,7 +200,7 @@ public static class ServiceProviderHost
             // Security check: validate assembly name before loading
             if (!IsAssemblySafe(assemblyName))
             {
-                Debug.WriteLine($"Skipping assembly '{assemblyName}': does not match allowed prefixes or matches excluded patterns");
+                Debug.WriteLine($"Skipping assembly '{assemblyName}'");
                 continue;
             }
 
@@ -276,10 +276,10 @@ public static class ServiceProviderHost
 
             using (certificate)
             {
-                X509Certificate2 cert2 = new X509Certificate2(certificate);
+                X509Certificate2 cert2 = new(certificate);
 
                 // Verify certificate chain
-                using (X509Chain chain = new X509Chain())
+                using (X509Chain chain = new())
                 {
                     chain.ChainPolicy.RevocationMode = X509RevocationMode.Online;
                     chain.ChainPolicy.RevocationFlag = X509RevocationFlag.EntireChain;
