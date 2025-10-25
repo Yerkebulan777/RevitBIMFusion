@@ -207,11 +207,12 @@ public static class ServiceProviderHost
             // Optional: validate digital signature
             if (EnableSignatureValidation && !IsAssemblySigned(file))
             {
-                Debug.WriteLine($"Skipping assembly '{assemblyName}': signature validation failed");
+                Debug.WriteLine($"Skipping assembly '{assemblyName}'");
                 continue;
             }
 
             Assembly? assembly = TryLoadAssembly(assemblyName);
+
             if (assembly != null)
             {
                 foreach (Type type in GetModuleTypes(assembly))
