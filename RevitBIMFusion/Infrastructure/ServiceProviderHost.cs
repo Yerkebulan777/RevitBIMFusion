@@ -5,56 +5,27 @@ using Microsoft.Extensions.Hosting;
 using System.Diagnostics;
 using System.IO;
 using System.Reflection;
-using System.Security.Cryptography;
-using System.Security.Cryptography.X509Certificates;
 
 namespace RevitBIMFusion.Infrastructure;
 
 public static class ServiceProviderHost
 {
-    private static readonly object SyncRoot = new();
     private static volatile IHost? _host;
+    private static readonly object SyncRoot = new();
 
     /// <summary>
-    /// Allowed assembly name prefixes for module discovery.
-    /// Only assemblies with these prefixes will be scanned for modules.
-    /// </summary>
-    private static readonly HashSet<string> AllowedAssemblyPrefixes = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "RevitBIMFusion",
-        "CommonUtils"
-    };
-
-    /// <summary>
-    /// Excluded assembly name patterns that should never be loaded.
-    /// These patterns help prevent loading of system, third-party, or potentially malicious assemblies.
+    /// Исключенные шаблоны имен сборок, которые никогда не должны загружаться.
+    /// Эти шаблоны помогают предотвратить загрузку системных, сторонних или потенциально вредоносных сборок.
     /// </summary>
     private static readonly HashSet<string> ExcludedAssemblyPatterns = new(StringComparer.OrdinalIgnoreCase)
     {
-        "System.",
-        "Microsoft.",
-        "netstandard",
-        "mscorlib",
+        "System",
+        "Autodesk",
+        "Microsoft",
         "WindowsBase",
+        "netstandard",
         "PresentationCore",
         "PresentationFramework",
-        "Autodesk."
-    };
-
-    /// <summary>
-    /// Flag to enable/disable digital signature validation.
-    /// Set to true to enforce strong name or Authenticode signature verification.
-    /// </summary>
-    private const bool EnableSignatureValidation = true;
-
-    /// <summary>
-    /// Expected publisher names for signed assemblies.
-    /// Only used when EnableSignatureValidation is true.
-    /// </summary>
-    private static readonly HashSet<string> TrustedPublishers = new(StringComparer.OrdinalIgnoreCase)
-    {
-        // Add your organization's certificate subject names here
-        // Example: "CN=Your Company Name"
     };
 
     public static IServiceProvider Services => _host?.Services ?? throw new InvalidOperationException("The service host has not been started.");
@@ -188,137 +159,50 @@ public static class ServiceProviderHost
 
         string baseDirectory = AppContext.BaseDirectory;
 
-        foreach (string file in Directory.EnumerateFiles(baseDirectory, "*.dll", SearchOption.TopDirectoryOnly))
+        foreach (string filePath in Directory.EnumerateFiles(baseDirectory, "*.dll", SearchOption.TopDirectoryOnly))
         {
-            string assemblyName = Path.GetFileNameWithoutExtension(file);
+            string assemblyName = Path.GetFileNameWithoutExtension(filePath);
 
-            if (assemblyName == null || loadedAssemblies.Contains(assemblyName))
+            if (assemblyName is not null && !loadedAssemblies.Contains(assemblyName))
             {
-                continue;
-            }
-
-            // Security check: validate assembly name before loading
-            if (!IsAssemblySafe(assemblyName))
-            {
-                Debug.WriteLine($"Skipping assembly '{assemblyName}'");
-                continue;
-            }
-
-            // Optional: validate digital signature
-            if (EnableSignatureValidation && !IsAssemblySigned(file))
-            {
-                Debug.WriteLine($"Skipping assembly '{assemblyName}'");
-                continue;
-            }
-
-            Assembly? assembly = TryLoadAssembly(assemblyName);
-
-            if (assembly != null)
-            {
-                foreach (Type type in GetModuleTypes(assembly))
+                if (IsAssemblySafe(assemblyName))
                 {
-                    yield return type;
+                    Assembly? assembly = TryLoadAssembly(assemblyName);
+
+                    if (assembly != null)
+                    {
+                        foreach (Type type in GetModuleTypes(assembly))
+                        {
+                            yield return type;
+                        }
+                    }
                 }
             }
         }
     }
 
     /// <summary>
-    /// Validates whether an assembly is safe to load based on naming conventions.
+    /// Проверяет, безопасна ли загрузка сборки на основе соглашений об именовании.
     /// </summary>
     private static bool IsAssemblySafe(string assemblyName)
     {
-        if (string.IsNullOrWhiteSpace(assemblyName))
+        if (!string.IsNullOrWhiteSpace(assemblyName))
         {
-            return false;
-        }
+            StringComparison options = StringComparison.OrdinalIgnoreCase;
 
-        // Check if assembly matches any excluded patterns
-        foreach (string excludedPattern in ExcludedAssemblyPatterns)
-        {
-            if (assemblyName.StartsWith(excludedPattern, StringComparison.OrdinalIgnoreCase))
+            foreach (string excludedPattern in ExcludedAssemblyPatterns)
             {
-                return false;
+                if (assemblyName.StartsWith(excludedPattern, options))
+                {
+                    return false;
+                }
             }
+            return true;
         }
 
-        // Check if assembly matches any allowed prefixes
-        foreach (string allowedPrefix in AllowedAssemblyPrefixes)
-        {
-            if (assemblyName.StartsWith(allowedPrefix, StringComparison.OrdinalIgnoreCase))
-            {
-                return true;
-            }
-        }
-
-        // Assembly doesn't match any allowed prefix
         return false;
     }
 
-    /// <summary>
-    /// Validates the digital signature of an assembly file.
-    /// Checks for Authenticode signature and verifies against trusted publishers.
-    /// </summary>
-    private static bool IsAssemblySigned(string assemblyPath)
-    {
-        try
-        {
-            // Check for Authenticode signature
-            X509Certificate certificate = X509Certificate.CreateFromSignedFile(assemblyPath);
-            if (certificate == null)
-            {
-                Debug.WriteLine($"Assembly '{Path.GetFileName(assemblyPath)}' is not signed");
-                return false;
-            }
-
-            using (certificate)
-            {
-                X509Certificate2 cert2 = new(certificate);
-
-                // Verify certificate chain
-                using (X509Chain chain = new())
-                {
-                    chain.ChainPolicy.RevocationMode = X509RevocationMode.Online;
-                    chain.ChainPolicy.RevocationFlag = X509RevocationFlag.EntireChain;
-                    chain.ChainPolicy.VerificationFlags = X509VerificationFlags.NoFlag;
-
-                    bool isChainValid = chain.Build(cert2);
-                    if (!isChainValid)
-                    {
-                        Debug.WriteLine($"Assembly '{Path.GetFileName(assemblyPath)}' has invalid certificate chain");
-                        return false;
-                    }
-                }
-
-                // Check if publisher is trusted (if TrustedPublishers is configured)
-                if (TrustedPublishers.Count > 0)
-                {
-                    string subject = cert2.Subject;
-                    bool isTrusted = TrustedPublishers.Any(publisher =>
-                        subject.IndexOf(publisher, StringComparison.OrdinalIgnoreCase) >= 0);
-
-                    if (!isTrusted)
-                    {
-                        Debug.WriteLine($"Assembly '{Path.GetFileName(assemblyPath)}' signed by untrusted publisher: {subject}");
-                        return false;
-                    }
-                }
-
-                Debug.WriteLine($"Assembly '{Path.GetFileName(assemblyPath)}' signature validated successfully");
-                return true;
-            }
-        }
-        catch (CryptographicException ex)
-        {
-            Debug.WriteLine($"Assembly '{Path.GetFileName(assemblyPath)}' signature validation failed: {ex.Message}");
-            return false;
-        }
-        catch (Exception ex)
-        {
-            Debug.WriteLine($"Unexpected error validating signature for '{Path.GetFileName(assemblyPath)}': {ex.Message}");
-            return false;
-        }
-    }
 
     private static Assembly? TryLoadAssembly(string assemblyName)
     {
@@ -349,17 +233,18 @@ public static class ServiceProviderHost
         }
     }
 
-    private static IEnumerable<Type?> GetLoadableTypes(Assembly assembly)
+    private static IEnumerable<Type> GetLoadableTypes(Assembly assembly)
     {
         try
         {
             return assembly.GetTypes();
         }
-        catch (ReflectionTypeLoadException ex)
+        catch (ReflectionTypeLoadException)
         {
-            return ex.Types;
+            throw;
         }
     }
+
 
 
 }
