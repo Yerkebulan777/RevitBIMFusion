@@ -226,8 +226,6 @@ public static class ServiceProviderHost
     /// <summary>
     /// Validates whether an assembly is safe to load based on naming conventions.
     /// </summary>
-    /// <param name="assemblyName">The name of the assembly to validate.</param>
-    /// <returns>True if the assembly is safe to load, false otherwise.</returns>
     private static bool IsAssemblySafe(string assemblyName)
     {
         if (string.IsNullOrWhiteSpace(assemblyName))
@@ -261,8 +259,6 @@ public static class ServiceProviderHost
     /// Validates the digital signature of an assembly file.
     /// Checks for Authenticode signature and verifies against trusted publishers.
     /// </summary>
-    /// <param name="assemblyPath">The full path to the assembly file.</param>
-    /// <returns>True if the assembly has a valid signature from a trusted publisher, false otherwise.</returns>
     private static bool IsAssemblySigned(string assemblyPath)
     {
         try
@@ -364,4 +360,7 @@ public static class ServiceProviderHost
             return ex.Types;
         }
     }
+
+
+
 }
