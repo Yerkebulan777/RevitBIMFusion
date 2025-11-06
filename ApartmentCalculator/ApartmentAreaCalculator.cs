@@ -19,7 +19,6 @@ namespace ApartmentCalculator
         private const double SQFT_TO_SQM = 0.09290304;  // Коэффициент перевода кв.футов в кв.метры
         private const double MIN_AREA_THRESHOLD = 0.01;   // Минимальная площадь для учета помещения 
 
-
         public List<RoomInfo> ProcessRooms(List<Room> rooms)
         {
             Dictionary<string, List<RoomInfo>> apartmentRooms = [];
