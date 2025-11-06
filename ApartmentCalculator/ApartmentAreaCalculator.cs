@@ -1,4 +1,5 @@
-﻿using Autodesk.Revit.DB.Architecture;
+﻿using Autodesk.Revit.DB;
+using Autodesk.Revit.DB.Architecture;
 
 namespace ApartmentCalculator
 {
@@ -14,21 +15,134 @@ namespace ApartmentCalculator
     /// <summary>
     /// Калькулятор площадей квартир
     /// </summary>
-    public sealed class ApartmentAreaCalculator
+    public sealed class ApartmentAreaCalculator(int roundingPrecision = 2)
     {
+        private readonly int rounding = roundingPrecision;
         private const double SQFT_TO_SQM = 0.09290304;  // Коэффициент перевода кв.футов в кв.метры
         private const double MIN_AREA_THRESHOLD = 0.01;   // Минимальная площадь для учета помещения 
 
-        private readonly int _roundingPrecision;
-
-        public ApartmentAreaCalculator(int roundingPrecision = 2)
+        /// <summary>
+        /// Обработать помещения и рассчитать площади квартир (использует округление экземпляра)
+        /// </summary>
+        public List<RoomInfo> ProcessRooms(List<Room> rooms)
         {
-            _roundingPrecision = roundingPrecision;
+            return ProcessRoomsInternal(rooms, rounding);
         }
 
         /// <summary>
-        /// Получить коэффициент для типа помещения
+        /// Обработать помещения и рассчитать площади квартир (c заданной точностью округления)
+        /// Сигнатура добавлена для обратной совместимости с существующими вызовами.
         /// </summary>
+        public List<RoomInfo> ProcessRooms(List<Room> rooms, int roundingPrecision)
+        {
+            return ProcessRoomsInternal(rooms, roundingPrecision);
+        }
+
+        // Внутренняя реализация в один проход
+        private List<RoomInfo> ProcessRoomsInternal(List<Room> rooms, int roundingPrecision)
+        {
+            // Хранилища: агрегаты по квартирам и список комнат по каждой квартире
+            Dictionary<string, ApartmentInfo> apartments = [];
+            Dictionary<string, List<RoomInfo>> apartmentRooms = [];
+
+            List<RoomInfo> outputRooms = [];
+
+            for (int idx = 0; idx < rooms.Count; idx++)
+            {
+                Room room = rooms[idx];
+
+                double area = Math.Round(GetRoomArea(room) * SQFT_TO_SQM, roundingPrecision);
+
+                if (area > MIN_AREA_THRESHOLD)
+                {
+                    RoomType roomType = GetRoomType(room);
+                    string roomNumber = GetRoomNumber(room);
+                    double coefficient = GetCoefficient(roomType);
+                    double areaWithCoeff = Math.Round(coefficient * area, roundingPrecision);
+
+                    if (!apartments.TryGetValue(roomNumber, out ApartmentInfo apartment))
+                    {
+                        apartment = new ApartmentInfo(roomNumber);
+                        apartments[roomNumber] = apartment;
+                        apartmentRooms[roomNumber] = [];
+                    }
+
+                    // Обновляем агрегаты квартиры по типу помещения
+                    switch (roomType)
+                    {
+                        case RoomType.LivingRoom:
+                            apartment.RoomCount++;
+                            apartment.LivingArea += area;
+                            apartment.TotalArea += area;
+                            break;
+
+                        case RoomType.ServiceRoom:
+                            apartment.TotalArea += area;
+                            break;
+
+                            // Balcony, Terrace, Excluded не влияют на Total/Living, только на AreaWithCoeff
+                    }
+
+                    apartment.AreaWithCoeff += areaWithCoeff;
+
+                    // Формируем информацию по помещению
+                    RoomInfo roomInfo = new()
+                    {
+                        Room = room,
+                        RoomId = $"{roomNumber}_{(int)roomType}",
+                        ApartmentRoomCount = apartment.RoomCount,
+                        ApartmentAreaWithCoeff = apartment.AreaWithCoeff,
+                        ApartmentLivingArea = apartment.LivingArea,
+                        ApartmentTotalArea = apartment.TotalArea,
+                        RoomCoefficient = coefficient,
+                        RoomAreaWithCoeff = areaWithCoeff,
+                        RoomArea = area
+                    };
+
+                    outputRooms.Add(roomInfo);
+                    apartmentRooms[roomNumber].Add(roomInfo);
+
+                    // Чтобы все помещения квартиры имели актуальные итоговые значения,
+                    // обновляем их после изменения агрегатов (один проход по входным данным сохранен)
+                    List<RoomInfo> roomsOfApartment = apartmentRooms[roomNumber];
+                    for (int i = 0; i < roomsOfApartment.Count; i++)
+                    {
+                        RoomInfo r = roomsOfApartment[i];
+                        r.ApartmentRoomCount = apartment.RoomCount;
+                        r.ApartmentAreaWithCoeff = apartment.AreaWithCoeff;
+                        r.ApartmentLivingArea = apartment.LivingArea;
+                        r.ApartmentTotalArea = apartment.TotalArea;
+                    }
+                }
+            }
+
+            return outputRooms;
+        }
+
+
+        private string GetRoomNumber(Room room)
+        {
+            return room.Number ?? "Unknown";
+        }
+
+        private RoomType GetRoomType(Room room)
+        {
+            Parameter roomTypeParam = room.LookupParameter("Тип помещения");
+
+            if (roomTypeParam != null && roomTypeParam.HasValue)
+            {
+                int typeValue = roomTypeParam.AsInteger();
+                return (RoomType)typeValue;
+            }
+
+            return RoomType.ServiceRoom; // Тип по умолчанию
+        }
+
+        private double GetRoomArea(Room room)
+        {
+            return room.Area;
+        }
+
         private double GetCoefficient(RoomType roomType)
         {
             return roomType switch
@@ -40,124 +154,5 @@ namespace ApartmentCalculator
             };
         }
 
-        /// <summary>
-        /// Обработать помещения и рассчитать площади квартир
-        /// </summary>
-        public List<RoomInfo> ProcessRooms(List<Room> rooms, List<string> roomNumbers, List<int> roomTypes, int rounding = 2)
-        {
-            // Словарь для хранения информации о квартирах
-            Dictionary<string, ApartmentInfo> apartments = [];
-
-            // Списки для хранения промежуточных данных
-            List<double> roomAreas = [];
-            List<double> roomCoefficients = [];
-            List<double> roomAreasWithCoeff = [];
-
-            // Первый проход - группировка помещений по квартирам и расчет площадей
-            for (int idx = 0; idx < rooms.Count; idx++)
-            {
-                if (rooms[idx] is Room room)
-                {
-                    string roomNumber = roomNumbers[idx];
-                    RoomType roomType = (RoomType)roomTypes[idx];
-
-                    // Получаем площадь помещения
-                    double area = Math.Round(GetRoomArea(room) * SQFT_TO_SQM, rounding);
-
-                    double coefficient = GetCoefficient(roomType);
-                    double areaWithCoeff = Math.Round(coefficient * area, rounding);
-
-                    // Сохраняем данные о помещении
-                    roomAreas.Add(area);
-                    roomCoefficients.Add(coefficient);
-                    roomAreasWithCoeff.Add(areaWithCoeff);
-
-                    // Обрабатываем только помещения с площадью больше порога
-                    if (area > MIN_AREA_THRESHOLD)
-                    {
-                        if (!apartments.ContainsKey(roomNumber))
-                        {
-                            // Создаем новую квартиру
-                            apartments[roomNumber] = new ApartmentInfo(roomNumber);
-                        }
-
-                        ApartmentInfo apartment = apartments[roomNumber];
-
-                        // Обновляем данные квартиры в зависимости от типа помещения
-                        switch (roomType)
-                        {
-                            case RoomType.LivingRoom:
-                                apartment.RoomCount++;
-                                apartment.LivingArea += area;
-                                apartment.TotalArea += area;
-                                break;
-
-                            case RoomType.ServiceRoom:
-                                apartment.TotalArea += area;
-                                break;
-                        }
-
-                        // Общая площадь с коэффициентами всегда обновляется
-                        apartment.AreaWithCoeff += areaWithCoeff;
-                    }
-                }
-            }
-
-            // Второй проход - формирование выходных данных
-            List<RoomInfo> outputRooms = [];
-
-            for (int idx = 0; idx < rooms.Count; idx++)
-            {
-                if (rooms[idx] is not Room room)
-                {
-                    continue;
-                }
-
-                string roomNumber = roomNumbers[idx];
-                int roomType = roomTypes[idx];
-
-                // Проверяем, что помещение принадлежит квартире и имеет площадь
-                if (apartments.ContainsKey(roomNumber) && GetRoomArea(room) > 0)
-                {
-                    ApartmentInfo apartment = apartments[roomNumber];
-
-                    RoomInfo roomInfo = new()
-                    {
-                        Room = room,
-                        RoomId = $"{roomNumber}_{roomType}",
-                        ApartmentRoomCount = apartment.RoomCount,
-                        ApartmentTotalAreaWithCoeff = apartment.AreaWithCoeff,
-                        ApartmentLivingArea = apartment.LivingArea,
-                        ApartmentTotalArea = apartment.TotalArea,
-                        RoomCoefficient = roomCoefficients[idx],
-                        RoomAreaWithCoeff = roomAreasWithCoeff[idx],
-                        RoomArea = roomAreas[idx]
-                    };
-
-                    outputRooms.Add(roomInfo);
-                }
-            }
-
-            return outputRooms;
-        }
-
-        /// <summary>
-        /// Метод для развертывания элемента Revit (заглушка)
-        /// В реальном коде здесь будет обращение к Revit API
-        /// </summary>
-        private dynamic UnwrapElement(dynamic element)
-        {
-            // Этот метод больше не нужен при прямой работе с Revit API
-            return element;
-        }
-
-        /// <summary>
-        /// Получить площадь помещения
-        /// </summary>
-        private double GetRoomArea(Room room)
-        {
-            // Прямое обращение к свойству Area объекта Revit
-            return room.Area;
-        }
     }
-}}
+}

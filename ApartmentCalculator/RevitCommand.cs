@@ -16,29 +16,23 @@ namespace ApartmentCalculator
             ICollection<Element> revitRooms = new FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_Rooms).WhereElementIsNotElementType().ToElements();
 
             List<Room> rooms = [];
-            List<string> roomNumbers = [];
-            List<int> roomTypes = [];
 
             foreach (Element roomElem in revitRooms)
             {
-                if (roomElem is Room room)
+                if (roomElem is Room room && room.LevelId != ElementId.InvalidElementId)
                 {
                     rooms.Add(room);
-                    roomNumbers.Add(room.Number);
-
-                    Parameter roomTypeParam = room.LookupParameter("Тип помещения");
-                    roomTypes.Add(roomTypeParam != null && roomTypeParam.HasValue ? roomTypeParam.AsInteger() : 0);
                 }
             }
 
-            // 3. Установка точности округления (можно сделать настраиваемой)
-            int roundingPrecision = 2;
+            // Установка точности округления (можно сделать настраиваемой)
+            int rounding = 2;
 
-            // 4. Выполнение расчетов
-            ApartmentAreaCalculator calculator = new(roundingPrecision);
-            List<RoomInfo> processedRooms = calculator.ProcessRooms(rooms, roomNumbers, roomTypes, roundingPrecision);
+            // Выполнение расчетов
+            ApartmentAreaCalculator calculator = new(rounding);
+            List<RoomInfo> processedRooms = calculator.ProcessRooms(rooms, rounding);
 
-            // 5. Обновление параметров помещений в Revit
+            // Обновление параметров помещений в Revit
             using (Transaction tx = new(doc, "Обновить площади квартир"))
             {
                 _ = tx.Start();
@@ -48,7 +42,7 @@ namespace ApartmentCalculator
                     if (roomInfo.Room is Room room)
                     {
                         SetRoomParameter(room, "BI_ApartmentRoomCount", roomInfo.ApartmentRoomCount);
-                        SetRoomParameter(room, "BI_ApartmentTotalAreaWithCoeff", roomInfo.ApartmentTotalAreaWithCoeff);
+                        SetRoomParameter(room, "BI_ApartmentTotalAreaWithCoeff", roomInfo.ApartmentAreaWithCoeff);
                         SetRoomParameter(room, "BI_ApartmentLivingArea", roomInfo.ApartmentLivingArea);
                         SetRoomParameter(room, "BI_ApartmentTotalArea", roomInfo.ApartmentTotalArea);
                         SetRoomParameter(room, "BI_RoomCoefficient", roomInfo.RoomCoefficient);
