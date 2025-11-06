@@ -17,6 +17,7 @@ namespace ApartmentCalculator
 
     public sealed class ApartmentAreaCalculator(int roundingPrecision = 2)
     {
+        readonly string ParameterName = "BI_индекс_помещения";
         private readonly int rounding = roundingPrecision;
         private const double MIN_AREA_THRESHOLD = 0.001;   // Минимальная площадь для учета помещения 
         private const double SQFT_TO_SQM = 0.09290304;  // Коэффициент перевода кв.футов в кв.метры

@@ -76,7 +76,7 @@ namespace ApartmentCalculator
 
             if (param is null)
             {
-                throw new InvalidOperationException($"Не найден параметр: {paramName}");
+                throw new InvalidOperationException($"Не найден параметр: {paramName} ({room.Id})");
             }
             else if (param.IsReadOnly)
             {
@@ -95,5 +95,9 @@ namespace ApartmentCalculator
                 Debug.Assert(param.Set(doubleVal), "Не установлено значение");
             }
         }
+
+
+
+
     }
 }
