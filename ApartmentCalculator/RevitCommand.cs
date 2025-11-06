@@ -1,7 +1,8 @@
 using Autodesk.Revit.Attributes;
-using Autodesk.Revit.DB.Architecture;
 using Autodesk.Revit.DB;
+using Autodesk.Revit.DB.Architecture;
 using Autodesk.Revit.UI;
+using System.Diagnostics;
 
 namespace ApartmentCalculator
 {
@@ -30,6 +31,7 @@ namespace ApartmentCalculator
 
             // Выполнение расчетов
             ApartmentAreaCalculator calculator = new(rounding);
+
             Dictionary<string, ApartmentInfo> apartments = calculator.ProcessRooms(rooms);
 
             // Обновление параметров помещений в Revit
@@ -37,21 +39,22 @@ namespace ApartmentCalculator
             {
                 _ = tx.Start();
 
+                //"BI_номер_квартиры";
+                //"BI_индекс_помещения";
+                //"BI_площадь_квартиры";
+
                 foreach (ApartmentInfo apartment in apartments.Values)
                 {
                     foreach (RoomInfo roomInfo in apartment.ApartmentRooms)
                     {
                         if (roomInfo.Room is Room room)
                         {
-                            // Параметры квартиры
-                            SetRoomParameter(room, "BI_ApartmentRoomCount", apartment.RoomCount);
-                            SetRoomParameter(room, "BI_ApartmentTotalAreaWithCoeff", apartment.TotalAreaWithCoeff);
-                            SetRoomParameter(room, "BI_ApartmentLivingArea", apartment.LivingArea);
-                            SetRoomParameter(room, "BI_ApartmentTotalArea", apartment.TotalArea);
-
-                            // Параметры помещения
-                            SetRoomParameter(room, "BI_RoomCoefficient", roomInfo.RoomCoefficient);
-                            SetRoomParameter(room, "BI_RoomAreaWithCoeff", roomInfo.RoomAreaWithCoeff);
+                            SetRoomParameter(room, "BI_количество_комнат", apartment.RoomCount);
+                            SetRoomParameter(room, "BI_площадь_квартиры_общая", apartment.TotalArea);
+                            SetRoomParameter(room, "BI_площадь_квартиры_жилая", apartment.LivingArea);
+                            SetRoomParameter(room, "BI_площадь_с_коэффициентом", apartment.TotalAreaWithCoeff);
+                            SetRoomParameter(room, "BI_площадь_с_коэффициентом", roomInfo.RoomAreaWithCoeff);
+                            SetRoomParameter(room, "BI_коэффициент_площади", roomInfo.RoomCoefficient);
                         }
                     }
                 }
@@ -67,23 +70,29 @@ namespace ApartmentCalculator
         /// <summary>
         /// Устанавливает значение параметра для помещения.
         /// </summary>
-        private void SetRoomParameter(Autodesk.Revit.DB.Architecture.Room room, string paramName, object value)
+        private void SetRoomParameter(Room room, string paramName, object value)
         {
             Parameter param = room.LookupParameter(paramName);
-            if (param != null && !param.IsReadOnly)
+
+            if (param is null)
             {
-                if (value is double)
-                {
-                    _ = param.Set((double)value);
-                }
-                else if (value is int)
-                {
-                    _ = param.Set((int)value);
-                }
-                else if (value is string)
-                {
-                    _ = param.Set((string)value);
-                }
+                throw new InvalidOperationException($"Не найден параметр: {paramName}");
+            }
+            else if (param.IsReadOnly)
+            {
+                throw new InvalidOperationException($"{paramName} только для чтения");
+            }
+            else if (value is int intVal)
+            {
+                Debug.Assert(param.Set(intVal), "Не установлено значение");
+            }
+            else if (value is string stringVal)
+            {
+                Debug.Assert(param.Set(stringVal), "Не установлено значение");
+            }
+            else if (value is double doubleVal)
+            {
+                Debug.Assert(param.Set(doubleVal), "Не установлено значение");
             }
         }
     }
