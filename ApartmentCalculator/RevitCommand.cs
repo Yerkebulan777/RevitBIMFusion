@@ -80,7 +80,7 @@ namespace ApartmentCalculator
             }
             else if (param.IsReadOnly)
             {
-                throw new InvalidOperationException($"{paramName} только для чтения");
+                throw new InvalidOperationException($"{paramName} параметр только для чтения ({room.Id})");
             }
             else if (value is int intVal)
             {
