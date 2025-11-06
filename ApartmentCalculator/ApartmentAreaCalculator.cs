@@ -42,8 +42,8 @@ namespace ApartmentCalculator
         private List<RoomInfo> ProcessRoomsInternal(List<Room> rooms, int roundingPrecision)
         {
             // Хранилища: агрегаты по квартирам и список комнат по каждой квартире
-            Dictionary<string, ApartmentInfo> apartments = [];
             Dictionary<string, List<RoomInfo>> apartmentRooms = [];
+            Dictionary<string, ApartmentInfo> apartments = [];
 
             List<RoomInfo> outputRooms = [];
 
@@ -67,21 +67,7 @@ namespace ApartmentCalculator
                         apartmentRooms[roomNumber] = [];
                     }
 
-                    // Обновляем агрегаты квартиры по типу помещения
-                    switch (roomType)
-                    {
-                        case RoomType.LivingRoom:
-                            apartment.RoomCount++;
-                            apartment.LivingArea += area;
-                            apartment.TotalArea += area;
-                            break;
-
-                        case RoomType.ServiceRoom:
-                            apartment.TotalArea += area;
-                            break;
-
-                            // Balcony, Terrace, Excluded не влияют на Total/Living, только на AreaWithCoeff
-                    }
+                    AccumulateApartmentArea(area, roomType, apartment);
 
                     apartment.AreaWithCoeff += areaWithCoeff;
 
@@ -102,16 +88,14 @@ namespace ApartmentCalculator
                     outputRooms.Add(roomInfo);
                     apartmentRooms[roomNumber].Add(roomInfo);
 
-                    // Чтобы все помещения квартиры имели актуальные итоговые значения,
-                    // обновляем их после изменения агрегатов (один проход по входным данным сохранен)
                     List<RoomInfo> roomsOfApartment = apartmentRooms[roomNumber];
-                    for (int i = 0; i < roomsOfApartment.Count; i++)
+
+                    foreach (RoomInfo rInfo in roomsOfApartment)
                     {
-                        RoomInfo r = roomsOfApartment[i];
-                        r.ApartmentRoomCount = apartment.RoomCount;
-                        r.ApartmentAreaWithCoeff = apartment.AreaWithCoeff;
-                        r.ApartmentLivingArea = apartment.LivingArea;
-                        r.ApartmentTotalArea = apartment.TotalArea;
+                        rInfo.ApartmentRoomCount = apartment.RoomCount;
+                        rInfo.ApartmentAreaWithCoeff = apartment.AreaWithCoeff;
+                        rInfo.ApartmentLivingArea = apartment.LivingArea;
+                        rInfo.ApartmentTotalArea = apartment.TotalArea;
                     }
                 }
             }
@@ -119,6 +103,21 @@ namespace ApartmentCalculator
             return outputRooms;
         }
 
+        private static void AccumulateApartmentArea(double area, RoomType roomType, ApartmentInfo apartment)
+        {
+            switch (roomType)
+            {
+                case RoomType.LivingRoom:
+                    apartment.RoomCount++;
+                    apartment.LivingArea += area;
+                    apartment.TotalArea += area;
+                    break;
+
+                case RoomType.ServiceRoom:
+                    apartment.TotalArea += area;
+                    break;
+            }
+        }
 
         private string GetRoomNumber(Room room)
         {
