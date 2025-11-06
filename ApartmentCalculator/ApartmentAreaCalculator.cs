@@ -12,36 +12,16 @@ namespace ApartmentCalculator
         Excluded = 5         // Исключаемая площадь (коэффициент 0)
     }
 
-    /// <summary>
-    /// Калькулятор площадей квартир
-    /// </summary>
+
     public sealed class ApartmentAreaCalculator(int roundingPrecision = 2)
     {
         private readonly int rounding = roundingPrecision;
         private const double SQFT_TO_SQM = 0.09290304;  // Коэффициент перевода кв.футов в кв.метры
         private const double MIN_AREA_THRESHOLD = 0.01;   // Минимальная площадь для учета помещения 
 
-        /// <summary>
-        /// Обработать помещения и рассчитать площади квартир (использует округление экземпляра)
-        /// </summary>
+
         public List<RoomInfo> ProcessRooms(List<Room> rooms)
         {
-            return ProcessRoomsInternal(rooms, rounding);
-        }
-
-        /// <summary>
-        /// Обработать помещения и рассчитать площади квартир (c заданной точностью округления)
-        /// Сигнатура добавлена для обратной совместимости с существующими вызовами.
-        /// </summary>
-        public List<RoomInfo> ProcessRooms(List<Room> rooms, int roundingPrecision)
-        {
-            return ProcessRoomsInternal(rooms, roundingPrecision);
-        }
-
-        // Внутренняя реализация в один проход
-        private List<RoomInfo> ProcessRoomsInternal(List<Room> rooms, int roundingPrecision)
-        {
-            // Хранилища: агрегаты по квартирам и список комнат по каждой квартире
             Dictionary<string, List<RoomInfo>> apartmentRooms = [];
             Dictionary<string, ApartmentInfo> apartments = [];
 
@@ -51,14 +31,15 @@ namespace ApartmentCalculator
             {
                 Room room = rooms[idx];
 
-                double area = Math.Round(GetRoomArea(room) * SQFT_TO_SQM, roundingPrecision);
+                double area = GetRoomArea(room);
 
                 if (area > MIN_AREA_THRESHOLD)
                 {
                     RoomType roomType = GetRoomType(room);
                     string roomNumber = GetRoomNumber(room);
                     double coefficient = GetCoefficient(roomType);
-                    double areaWithCoeff = Math.Round(coefficient * area, roundingPrecision);
+                    double roomArea = Math.Round(area * SQFT_TO_SQM, rounding);
+                    double areaWithCoeff = Math.Round(coefficient * roomArea, rounding);
 
                     if (!apartments.TryGetValue(roomNumber, out ApartmentInfo apartment))
                     {
@@ -67,7 +48,7 @@ namespace ApartmentCalculator
                         apartmentRooms[roomNumber] = [];
                     }
 
-                    AccumulateApartmentArea(area, roomType, apartment);
+                    AccumulateApartmentArea(roomArea, roomType, apartment);
 
                     apartment.AreaWithCoeff += areaWithCoeff;
 
@@ -82,7 +63,7 @@ namespace ApartmentCalculator
                         ApartmentTotalArea = apartment.TotalArea,
                         RoomCoefficient = coefficient,
                         RoomAreaWithCoeff = areaWithCoeff,
-                        RoomArea = area
+                        RoomArea = roomArea
                     };
 
                     outputRooms.Add(roomInfo);
