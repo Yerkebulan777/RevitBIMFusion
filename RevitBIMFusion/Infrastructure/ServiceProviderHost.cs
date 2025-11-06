@@ -53,7 +53,7 @@ public static class ServiceProviderHost
                 }
 
                 IHostBuilder builder = new HostBuilder();
-                _ = builder.ConfigureServices((context, services) =>
+                builder.ConfigureServices((context, services) =>
                 {
                     RegisterModules(services);
                 });
@@ -142,48 +142,66 @@ public static class ServiceProviderHost
 
     private static IEnumerable<Type> DiscoverModuleTypes()
     {
-        HashSet<string?> loadedAssemblies = AppDomain.CurrentDomain.GetAssemblies()
-            .Where(static a => !a.IsDynamic)
-            .Select(a => a.GetName().Name)
-            .Where(n => n is not null)
-            .Select(n => n)
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        HashSet<string> loadedAssemblies = GetLoadedAssemblies(out string baseDirectory);
 
-        foreach (Assembly assembly in AppDomain.CurrentDomain.GetAssemblies().Where(a => !a.IsDynamic))
+        IEnumerable<string> assemblyFiles = Directory.EnumerateFiles(baseDirectory, "*.dll", SearchOption.TopDirectoryOnly);
+
+        foreach (string filePath in assemblyFiles)
         {
+            string? assemblyName = Path.GetFileNameWithoutExtension(filePath);
+
+            if (string.IsNullOrWhiteSpace(assemblyName))
+            {
+                continue;
+            }
+
+            if (loadedAssemblies.Contains(assemblyName))
+            {
+                continue;
+            }
+
+            if (!IsAssemblySafe(assemblyName))
+            {
+                continue;
+            }
+
+            Assembly? assembly = TryLoadAssembly(assemblyName);
+
+            if (assembly is null)
+            {
+                continue;
+            }
+
             foreach (Type type in GetModuleTypes(assembly))
             {
                 yield return type;
             }
         }
-
-        string baseDirectory = AppContext.BaseDirectory;
-
-        foreach (string filePath in Directory.EnumerateFiles(baseDirectory, "*.dll", SearchOption.TopDirectoryOnly))
-        {
-            string assemblyName = Path.GetFileNameWithoutExtension(filePath);
-
-            if (assemblyName is not null && !loadedAssemblies.Contains(assemblyName))
-            {
-                if (IsAssemblySafe(assemblyName))
-                {
-                    Assembly? assembly = TryLoadAssembly(assemblyName);
-
-                    if (assembly != null)
-                    {
-                        foreach (Type type in GetModuleTypes(assembly))
-                        {
-                            yield return type;
-                        }
-                    }
-                }
-            }
-        }
     }
 
-    /// <summary>
-    /// Проверяет, безопасна ли загрузка сборки на основе соглашений об именовании.
-    /// </summary>
+
+    private static HashSet<string> GetLoadedAssemblies(out string baseDirectory)
+    {
+        baseDirectory = AppContext.BaseDirectory;
+        Debug.WriteLine($"Base Directory: {baseDirectory}");
+        HashSet<string> loadedAssemblies = new(StringComparer.OrdinalIgnoreCase);
+        Assembly[] currentAssemblies = AppDomain.CurrentDomain.GetAssemblies();
+
+        for (int idx = 0; idx < currentAssemblies.Length; idx++)
+        {
+            Assembly asm = currentAssemblies[idx];
+            AssemblyName? asmName = asm.GetName();
+            string? simpleName = asmName?.Name;
+
+            if (!string.IsNullOrEmpty(simpleName))
+            {
+                _ = loadedAssemblies.Add(simpleName!);
+            }
+        }
+
+        return loadedAssemblies;
+    }
+
     private static bool IsAssemblySafe(string assemblyName)
     {
         if (!string.IsNullOrWhiteSpace(assemblyName))
@@ -203,7 +221,6 @@ public static class ServiceProviderHost
         return false;
     }
 
-
     private static Assembly? TryLoadAssembly(string assemblyName)
     {
         try
@@ -212,7 +229,6 @@ public static class ServiceProviderHost
         }
         catch (Exception ex) when (ex is BadImageFormatException or FileLoadException or FileNotFoundException)
         {
-            //ModuleLogger.LogWarning($"Failed to load assembly '{assemblyName}': {ex.GetType().Name} - {ex.Message}");
             Debug.WriteLine($"Failed to load assembly '{assemblyName}': {ex.GetType().Name} - {ex.Message}");
             return default;
         }

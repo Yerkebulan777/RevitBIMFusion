@@ -1,36 +1,36 @@
 ﻿using Autodesk.Revit.UI;
 using Nice3point.Revit.Toolkit.External;
-using RevitBIMFusion.Infrastructure;
 using RevitBIMFusion.Commands;
+using RevitBIMFusion.Infrastructure;
 
 namespace RevitBIMFusion
 {
     [UsedImplicitly]
     public class Application : ExternalApplication
     {
+        private IDisposable? _assemblyResolver;
+
         public override void OnStartup()
         {
-            _ = AssemblyResolver.Instance;
+            _assemblyResolver = AssemblyResolver.Instance;
+
             Host.Start();
             CreateRibbon();
         }
 
         public override void OnShutdown()
         {
-            AssemblyResolver.Instance.Dispose();
             Host.Stop();
+            _assemblyResolver?.Dispose();
         }
 
         private void CreateRibbon()
         {
             RibbonPanel panel = Application.CreatePanel("Commands", "RevitBIMFusion");
 
-            panel.AddPushButton<StartupCommand>("Execute")
+            _ = panel.AddPushButton<StartupCommand>("Execute")
                 .SetImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon16.png")
                 .SetLargeImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon32.png");
         }
-
-
-
     }
 }

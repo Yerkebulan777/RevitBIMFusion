@@ -36,7 +36,6 @@
     </PropertyGroup>
 
     <!-- Build configuration -->
-    <!-- https://github.com/Nice3point/Revit.Build.Tasks -->
     <PropertyGroup>
         <IsRepackable>true</IsRepackable>
         <DeployRevitAddin>true</DeployRevitAddin>
@@ -44,12 +43,6 @@
 
     <ItemGroup>
 		
-        <!-- Revit References -->
-        <PackageReference Include="Nice3point.Revit.Toolkit" />
-        <PackageReference Include="Nice3point.Revit.Extensions" />
-		<PackageReference Include="Nice3point.Revit.Build.Tasks" />
-		<PackageReference Include="Revit_All_Main_Versions_API_x64" />
-
         <!-- MVVM -->
         <PackageReference Include="CommunityToolkit.Mvvm" />
 
@@ -58,6 +51,12 @@
 
 		<!-- Build -->
 		<PackageReference Include="ILRepack" ExcludeAssets="Runtime" />
+
+		<!-- Revit References -->
+		<PackageReference Include="Nice3point.Revit.Toolkit" />
+		<PackageReference Include="Nice3point.Revit.Extensions" />
+		<PackageReference Include="Nice3point.Revit.Build.Tasks" />
+		<PackageReference Include="Revit_All_Main_Versions_API_x64" />
 
 	</ItemGroup>
 
