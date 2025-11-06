@@ -1,23 +1,24 @@
-﻿namespace ApartmentCalculator
+﻿using System.Collections.Generic;
+
+namespace ApartmentCalculator
 {
-    /// <summary>
-    /// Информация о квартире и её площадях
-    /// </summary>
     public record ApartmentInfo
     {
-        public string ApartmentNumber { get; set; }     // Номер квартиры
-        public double AreaWithCoeff { get; set; }       // Общая площадь с коэффициентами
-        public double LivingArea { get; set; }          // Жилая площадь
-        public double TotalArea { get; set; }           // Полная площадь без коэффициентов
-        public int RoomCount { get; set; }              // Количество жилых комнат
-
+        public readonly string ApartmentNumber;
         public ApartmentInfo(string apartmentNumber)
         {
             ApartmentNumber = apartmentNumber;
-            RoomCount = 0;
-            AreaWithCoeff = 0;
-            LivingArea = 0;
-            TotalArea = 0;
         }
+
+        public double TotalAreaWithCoeff { get; set; }
+        public double LivingArea { get; set; }
+        public double TotalArea { get; set; }
+        public int RoomCount { get; set; }
+
+        // Коллекция помещений квартиры
+        public List<RoomInfo> ApartmentRooms { get; } = new();
     }
+
+
+
 }

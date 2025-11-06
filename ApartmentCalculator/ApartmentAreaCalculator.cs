@@ -1,10 +1,12 @@
 ﻿using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Architecture;
+using System.Diagnostics;
 
 namespace ApartmentCalculator
 {
     public enum RoomType
     {
+        Unspecified = 0,
         LivingRoom = 1,      // Жилая комната
         ServiceRoom = 2,     // Вспомогательное помещение (кухня, коридор)
         Balcony = 3,         // Балкон/лоджия (коэффициент 0.5)
@@ -16,15 +18,12 @@ namespace ApartmentCalculator
     public sealed class ApartmentAreaCalculator(int roundingPrecision = 2)
     {
         private readonly int rounding = roundingPrecision;
+        private const double MIN_AREA_THRESHOLD = 0.001;   // Минимальная площадь для учета помещения 
         private const double SQFT_TO_SQM = 0.09290304;  // Коэффициент перевода кв.футов в кв.метры
-        private const double MIN_AREA_THRESHOLD = 0.01;   // Минимальная площадь для учета помещения 
 
-        public List<RoomInfo> ProcessRooms(List<Room> rooms)
+        public Dictionary<string, ApartmentInfo> ProcessRooms(List<Room> rooms)
         {
-            Dictionary<string, List<RoomInfo>> apartmentRooms = [];
             Dictionary<string, ApartmentInfo> apartments = [];
-
-            List<RoomInfo> outputRooms = [];
 
             for (int idx = 0; idx < rooms.Count; idx++)
             {
@@ -34,87 +33,83 @@ namespace ApartmentCalculator
 
                 if (area > MIN_AREA_THRESHOLD)
                 {
-                    RoomType roomType = GetRoomType(room);
                     string roomNumber = GetRoomNumber(room);
-                    double coefficient = GetCoefficient(roomType);
-                    double roomArea = Math.Round(area * SQFT_TO_SQM, rounding);
-                    double areaWithCoeff = Math.Round(coefficient * roomArea, rounding);
 
                     if (!apartments.TryGetValue(roomNumber, out ApartmentInfo apartment))
                     {
                         apartment = new ApartmentInfo(roomNumber);
                         apartments[roomNumber] = apartment;
-                        apartmentRooms[roomNumber] = [];
                     }
 
-                    AccumulateApartmentArea(roomArea, roomType, apartment);
+                    RoomInfo roomInfo = AccumulateApartmentArea(room, area, ref apartment);
 
-                    apartment.AreaWithCoeff += areaWithCoeff;
-
-                    // Формируем информацию по помещению
-                    RoomInfo roomInfo = new()
-                    {
-                        Room = room,
-                        RoomId = $"{roomNumber}_{(int)roomType}",
-                        ApartmentRoomCount = apartment.RoomCount,
-                        ApartmentAreaWithCoeff = apartment.AreaWithCoeff,
-                        ApartmentLivingArea = apartment.LivingArea,
-                        ApartmentTotalArea = apartment.TotalArea,
-                        RoomCoefficient = coefficient,
-                        RoomAreaWithCoeff = areaWithCoeff,
-                        RoomArea = roomArea
-                    };
-
-                    outputRooms.Add(roomInfo);
-                    apartmentRooms[roomNumber].Add(roomInfo);
-
-                    List<RoomInfo> roomsOfApartment = apartmentRooms[roomNumber];
-
-                    foreach (RoomInfo rInfo in roomsOfApartment)
-                    {
-                        rInfo.ApartmentRoomCount = apartment.RoomCount;
-                        rInfo.ApartmentAreaWithCoeff = apartment.AreaWithCoeff;
-                        rInfo.ApartmentLivingArea = apartment.LivingArea;
-                        rInfo.ApartmentTotalArea = apartment.TotalArea;
-                    }
+                    apartment.ApartmentRooms.Add(roomInfo);
                 }
             }
 
-            return outputRooms;
+            return apartments;
         }
 
-        private static void AccumulateApartmentArea(double area, RoomType roomType, ApartmentInfo apartment)
+        private RoomInfo AccumulateApartmentArea(Room room, double area, ref ApartmentInfo apartment)
         {
+            RoomType roomType = GetRoomType(room);
+            double coefficient = GetCoefficient(roomType);
+            double roundAreaSqm = Math.Round(area * SQFT_TO_SQM, rounding);
+            double areaWithCoeff = Math.Round(coefficient * roundAreaSqm, rounding);
+
+            apartment.TotalAreaWithCoeff += areaWithCoeff;
+
             switch (roomType)
             {
                 case RoomType.LivingRoom:
                     apartment.RoomCount++;
-                    apartment.LivingArea += area;
-                    apartment.TotalArea += area;
+                    apartment.LivingArea += roundAreaSqm;
+                    apartment.TotalArea += roundAreaSqm;
                     break;
 
                 case RoomType.ServiceRoom:
-                    apartment.TotalArea += area;
+                    apartment.TotalArea += roundAreaSqm;
                     break;
             }
+
+            RoomInfo roomInfo = new(room)
+            {
+                RoomAreaWithCoeff = areaWithCoeff,
+                RoomCoefficient = coefficient,
+                RoomArea = roundAreaSqm
+            };
+
+            return roomInfo;
         }
 
         private string GetRoomNumber(Room room)
         {
-            return room.Number ?? "Unknown";
+            if (string.IsNullOrEmpty(room.Number))
+            {
+                Debug.WriteLine($"Номер не задан: {room.Name} ({room.Level.Name})");
+                throw new InvalidOperationException($"Номер не задан: {room.Name} ({room.Level.Name})");
+            }
+
+            return room.Number;
         }
 
         private RoomType GetRoomType(Room room)
         {
             Parameter roomTypeParam = room.LookupParameter("Тип помещения");
 
-            if (roomTypeParam != null && roomTypeParam.HasValue)
+            if (roomTypeParam is null)
             {
-                int typeValue = roomTypeParam.AsInteger();
-                return (RoomType)typeValue;
+                Debug.WriteLine($"Параметр не найден в комнате: {room.Name} ({room.Level.Name})");
+                throw new InvalidOperationException($"Параметр не найден: {room.Name} ({room.Level.Name})");
             }
 
-            return RoomType.ServiceRoom; // Тип по умолчанию
+            if (!roomTypeParam.HasValue)
+            {
+                Debug.WriteLine($"Параметр не задан: {room.Name} ({room.Level.Name})");
+                throw new InvalidOperationException($"Параметр не задан: {room.Name} ({room.Level.Name})");
+            }
+
+            return (RoomType)roomTypeParam.AsInteger();
         }
 
         private double GetRoomArea(Room room)

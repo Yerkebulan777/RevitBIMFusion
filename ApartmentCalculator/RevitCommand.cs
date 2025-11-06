@@ -30,30 +30,36 @@ namespace ApartmentCalculator
 
             // Выполнение расчетов
             ApartmentAreaCalculator calculator = new(rounding);
-            List<RoomInfo> processedRooms = calculator.ProcessRooms(rooms, rounding);
+            Dictionary<string, ApartmentInfo> apartments = calculator.ProcessRooms(rooms);
 
             // Обновление параметров помещений в Revit
             using (Transaction tx = new(doc, "Обновить площади квартир"))
             {
                 _ = tx.Start();
 
-                foreach (RoomInfo roomInfo in processedRooms)
+                foreach (ApartmentInfo apartment in apartments.Values)
                 {
-                    if (roomInfo.Room is Room room)
+                    foreach (RoomInfo roomInfo in apartment.ApartmentRooms)
                     {
-                        SetRoomParameter(room, "BI_ApartmentRoomCount", roomInfo.ApartmentRoomCount);
-                        SetRoomParameter(room, "BI_ApartmentTotalAreaWithCoeff", roomInfo.ApartmentAreaWithCoeff);
-                        SetRoomParameter(room, "BI_ApartmentLivingArea", roomInfo.ApartmentLivingArea);
-                        SetRoomParameter(room, "BI_ApartmentTotalArea", roomInfo.ApartmentTotalArea);
-                        SetRoomParameter(room, "BI_RoomCoefficient", roomInfo.RoomCoefficient);
-                        SetRoomParameter(room, "BI_RoomAreaWithCoeff", roomInfo.RoomAreaWithCoeff);
+                        if (roomInfo.Room is Room room)
+                        {
+                            // Параметры квартиры
+                            SetRoomParameter(room, "BI_ApartmentRoomCount", apartment.RoomCount);
+                            SetRoomParameter(room, "BI_ApartmentTotalAreaWithCoeff", apartment.TotalAreaWithCoeff);
+                            SetRoomParameter(room, "BI_ApartmentLivingArea", apartment.LivingArea);
+                            SetRoomParameter(room, "BI_ApartmentTotalArea", apartment.TotalArea);
+
+                            // Параметры помещения
+                            SetRoomParameter(room, "BI_RoomCoefficient", roomInfo.RoomCoefficient);
+                            SetRoomParameter(room, "BI_RoomAreaWithCoeff", roomInfo.RoomAreaWithCoeff);
+                        }
                     }
                 }
 
                 _ = tx.Commit();
             }
 
-            _ = TaskDialog.Show("Готово", $"Расчеты выполнены для {processedRooms.Count} помещений.");
+            _ = TaskDialog.Show("Готово", $"Расчеты выполнены для {rooms.Count} помещений.");
 
             return Result.Succeeded;
         }
