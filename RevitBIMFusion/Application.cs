@@ -20,8 +20,8 @@ namespace RevitBIMFusion
 
         public override void OnShutdown()
         {
-            Host.Stop();
             _assemblyResolver?.Dispose();
+            Host.Stop();
         }
 
         private void CreateRibbon()
@@ -32,5 +32,8 @@ namespace RevitBIMFusion
                 .SetImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon16.png")
                 .SetLargeImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon32.png");
         }
+
+
+
     }
 }
