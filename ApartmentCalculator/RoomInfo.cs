@@ -10,6 +10,8 @@ namespace ApartmentCalculator
             Room = room;
         }
 
+        public string? Type { get; set; }
+        public string? Index { get; set; }
         public double RoomArea { get; set; }            
         public double RoomCoefficient { get; set; }     
         public double RoomAreaWithCoeff { get; set; }  

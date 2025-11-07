@@ -42,7 +42,7 @@ namespace ApartmentCalculator
                         apartments[roomNumber] = apartment;
                     }
 
-                    RoomInfo roomInfo = AccumulateApartmentArea(room, area, ref apartment);
+                    RoomMapItem roomInfo = AccumulateApartmentArea(room, area, ref apartment);
 
                     apartment.ApartmentRooms.Add(roomInfo);
                 }
@@ -51,7 +51,7 @@ namespace ApartmentCalculator
             return apartments;
         }
 
-        private RoomInfo AccumulateApartmentArea(Room room, double area, ref ApartmentInfo apartment)
+        private RoomMapItem AccumulateApartmentArea(Room room, double area, ref ApartmentInfo apartment)
         {
             RoomType roomType = GetRoomType(room);
             double coefficient = GetCoefficient(roomType);
@@ -73,7 +73,7 @@ namespace ApartmentCalculator
                     break;
             }
 
-            RoomInfo roomInfo = new(room)
+            RoomMapItem roomInfo = new(room)
             {
                 RoomAreaWithCoeff = areaWithCoeff,
                 RoomCoefficient = coefficient,

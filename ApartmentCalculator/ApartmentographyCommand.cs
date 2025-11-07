@@ -1,6 +1,6 @@
-using Autodesk.Revit.DB.Architecture;
 using Autodesk.Revit.Attributes;
 using Autodesk.Revit.DB;
+using Autodesk.Revit.DB.Architecture;
 using Autodesk.Revit.UI;
 using System.Diagnostics;
 
@@ -15,9 +15,9 @@ namespace ApartmentCalculator
             Document doc = uidoc.Document;
             int roundingDigits = 2;
 
-            ICollection<Element> revitRooms = new FilteredElementCollector(doc).OfClass(typeof(Room)).WherePasses(new RoomFilter()).ToElements();
-
             List<Room> rooms = [];
+
+            ICollection<Element> revitRooms = new FilteredElementCollector(doc).OfClass(typeof(Room)).WherePasses(new RoomFilter()).ToElements();
 
             foreach (Element roomElem in revitRooms)
             {
@@ -25,7 +25,10 @@ namespace ApartmentCalculator
                 {
                     if (room.LevelId != ElementId.InvalidElementId)
                     {
-                        rooms.Add(room);
+                        if (Math.Round(room.Volume) > 0)
+                        {
+                            rooms.Add(room);
+                        }
                     }
                 }
             }
@@ -59,7 +62,7 @@ namespace ApartmentCalculator
                 _ = tx.Commit();
             }
 
-            _ = TaskDialog.Show("Готово", $"Расчеты выполнены для {rooms.Count} помещений.");
+            TaskDialog.Show("Готово", $"Расчеты выполнены для {rooms.Count} помещений.");
 
             return Result.Succeeded;
         }

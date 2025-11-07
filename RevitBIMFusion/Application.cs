@@ -21,6 +21,7 @@ namespace RevitBIMFusion
         public override void OnShutdown()
         {
             _assemblyResolver?.Dispose();
+
             Host.Stop();
         }
 
