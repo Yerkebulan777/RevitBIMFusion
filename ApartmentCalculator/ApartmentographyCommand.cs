@@ -19,13 +19,13 @@ namespace ApartmentCalculator
 
         public Result Execute(ExternalCommandData commandData, ref string message, ElementSet elements)
         {
+            RoomIndexAssigner.LoadMappingsFromXml(XmlMappingFilePath);
+
             UIDocument uidoc = commandData.Application.ActiveUIDocument;
             Document doc = uidoc.Document;
             int roundingDigits = 2;
 
             List<Room> rooms = [];
-
-            RoomIndexAssigner.LoadMappingsFromXml(XmlMappingFilePath);
 
             ICollection<Element> revitRooms = new FilteredElementCollector(doc).OfClass(typeof(Room)).WherePasses(new RoomFilter()).ToElements();
 
