@@ -4,19 +4,19 @@ namespace ApartmentCalculator
 {
     public record RoomInfo : IEquatable<RoomInfo>
     {
-        public readonly Room Room;
+        public readonly Room Instance;
         public RoomInfo(Room room)
         {
-            Room = room;
+            Instance = room;
         }
 
         public RoomInfo(Room room, string index, string type) : this(room)
         {
             Index = index;
-            Type = type;
+            RoomType = type;
         }
 
-        public string? Type { get; set; }
+        public string? RoomType { get; set; }
         public string? Index { get; set; }
         public double RoomArea { get; set; }            
         public double RoomCoefficient { get; set; }     

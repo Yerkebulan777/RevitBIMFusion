@@ -30,7 +30,7 @@ namespace ApartmentCalculator
             for (int idx = 0; idx < roomInfos.Count; idx++)
             {
                 RoomInfo roomInfo = roomInfos[idx];
-                Room room = roomInfo.Room;
+                Room room = roomInfo.Instance;
 
                 double area = GetRoomArea(room);
 
@@ -56,7 +56,7 @@ namespace ApartmentCalculator
 
         private void AccumulateApartmentArea(RoomInfo roomInfo, double area, ref ApartmentInfo apartment)
         {
-            RoomType roomType = GetRoomType(roomInfo.Room);
+            RoomType roomType = GetRoomType(roomInfo.Instance);
 
             double coefficient = GetCoefficient(roomType);
             double roundAreaSqm = Math.Round(area * SQFT_TO_SQM, rounding);

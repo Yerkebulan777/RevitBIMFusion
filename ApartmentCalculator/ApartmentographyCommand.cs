@@ -9,13 +9,7 @@ namespace ApartmentCalculator
     [Transaction(TransactionMode.Manual)]
     public class ApartmentographyCommand : IExternalCommand
     {
-        private static readonly string XmlMappingFilePath = GetXmlMappingPath();
-
-        private static string GetXmlMappingPath()
-        {
-            string assemblyDirectory = AppDomain.CurrentDomain.BaseDirectory;
-            return Path.Combine(assemblyDirectory, "Data", "RoomMappings.xml");
-        }
+        private static readonly string XmlMappingFilePath = RoomIndexAssigner.GetXmlMappingPath();
 
         public Result Execute(ExternalCommandData commandData, ref string message, ElementSet elements)
         {
@@ -58,20 +52,15 @@ namespace ApartmentCalculator
                 {
                     foreach (RoomInfo roomInfo in apartment.ApartmentRooms)
                     {
-                        if (roomInfo.Room is Room room)
+                        if (roomInfo.Instance is Room room)
                         {
-                            // Устанавливаем индекс и тип из RoomInfo
-                            SetRoomParameter(room, "BI_индекс_помещения", roomInfo.Index);
-                            SetRoomParameter(room, "BI_тип_помещения", roomInfo.Type);
-
-                            // Устанавливаем параметры квартиры
                             SetRoomParameter(room, "BI_количество_комнат", apartment.RoomCount);
                             SetRoomParameter(room, "BI_площадь_квартиры_общая", apartment.TotalArea);
                             SetRoomParameter(room, "BI_площадь_квартиры_жилая", apartment.LivingArea);
-
-                            // Устанавливаем параметры помещения
                             SetRoomParameter(room, "BI_площадь_с_коэффициентом", roomInfo.RoomAreaWithCoeff);
                             SetRoomParameter(room, "BI_коэффициент_площади", roomInfo.RoomCoefficient);
+                            SetRoomParameter(room, "BI_индекс_помещения", roomInfo.Index);
+                            SetRoomParameter(room, "BI_тип_помещения", roomInfo.RoomType);
                         }
                     }
                 }
@@ -79,34 +68,30 @@ namespace ApartmentCalculator
                 _ = tx.Commit();
             }
 
-            _ = TaskDialog.Show("Готово", $"Расчеты выполнены для {roomInfos.Count} помещений.");
+            _ = TaskDialog.Show("Готово", $"Расчеты выполнены для {roomInfos.Count} помещений!");
 
             return Result.Succeeded;
         }
 
-        /// <summary>
-        /// Устанавливает значение параметра для помещения, с безопасной проверкой как в RoomIndexAssigner.
-        /// </summary>
-        private void SetRoomParameter(Room room, string paramName, object value)
+
+        private void SetRoomParameter(Room room, string paramName, object? value)
         {
             Parameter param = room.LookupParameter(paramName);
 
-            if (param == null || param.IsReadOnly)
+            if (param != null && !param.IsReadOnly)
             {
-                return;
-            }
-
-            if (value is int intVal)
-            {
-                _ = param.Set(intVal);
-            }
-            else if (value is string stringVal)
-            {
-                _ = param.Set(stringVal);
-            }
-            else if (value is double doubleVal)
-            {
-                _ = param.Set(doubleVal);
+                if (value is int intVal)
+                {
+                    _ = param.Set(intVal);
+                }
+                else if (value is string stringVal)
+                {
+                    _ = param.Set(stringVal);
+                }
+                else if (value is double doubleVal)
+                {
+                    _ = param.Set(doubleVal);
+                }
             }
         }
     }

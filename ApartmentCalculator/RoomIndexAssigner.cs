@@ -1,19 +1,20 @@
 ﻿using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Architecture;
+using System.IO;
 using System.Xml.Linq;
 
 namespace ApartmentCalculator
 {
-    public sealed class RoomMapItem(string index, string type)
-    {
-        public string Index { get; set; } = index;
-        public string RoomType { get; set; } = type;
-    }
-
-
     public sealed class RoomIndexAssigner
     {
         private static Dictionary<string, RoomMapItem>? RoomMappingData;
+
+        public static string GetXmlMappingPath()
+        {
+            string assemblyDirectory = AppDomain.CurrentDomain.BaseDirectory;
+            return Path.Combine(assemblyDirectory, "Data", "RoomMappings.xml");
+        }
+
 
         public static void LoadMappingsFromXml(string xmlFilePath)
         {
@@ -32,7 +33,7 @@ namespace ApartmentCalculator
 
                         if (!string.IsNullOrEmpty(index) && !string.IsNullOrEmpty(type))
                         {
-                            foreach (XElement? room in category.Elements("Room"))
+                            foreach (XElement? room in category.Elements("Instance"))
                             {
                                 string? roomName = room.Value?.Trim();
 
@@ -51,9 +52,7 @@ namespace ApartmentCalculator
             }
         }
 
-        /// <summary>
-        /// Получает индекс и тип помещения по имени без записи в Room
-        /// </summary>
+
         public static RoomMapItem? GetRoomMappingByName(string roomName)
         {
             try
@@ -65,6 +64,7 @@ namespace ApartmentCalculator
                 return null;
             }
         }
+
 
         public static bool SetIndexAndType(Room room, string roomName)
         {
@@ -117,5 +117,7 @@ namespace ApartmentCalculator
             RoomMappingData?.Clear();
             RoomMappingData = null;
         }
+
+
     }
 }
