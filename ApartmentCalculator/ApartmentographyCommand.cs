@@ -29,7 +29,6 @@ namespace ApartmentCalculator
 
             ICollection<Element> revitRooms = new FilteredElementCollector(doc).OfClass(typeof(Room)).WherePasses(new RoomFilter()).ToElements();
 
-            // Фаза 1: Сбор данных без транзакций
             foreach (Element roomElem in revitRooms)
             {
                 if (roomElem is Room room && room.IsValidObject)
@@ -48,11 +47,9 @@ namespace ApartmentCalculator
                 }
             }
 
-            // Фаза 2: Обработка данных (без транзакций)
             ApartmentAreaCalculator calculator = new("BI_тип_помещения", roundingDigits);
             Dictionary<string, ApartmentInfo> apartments = calculator.ProcessRooms(roomInfos);
 
-            // Фаза 3: Запись всех параметров в одной транзакции
             using (Transaction tx = new(doc, "Установка параметров помещений и квартир"))
             {
                 _ = tx.Start();
