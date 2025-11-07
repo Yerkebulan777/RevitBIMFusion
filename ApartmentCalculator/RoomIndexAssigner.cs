@@ -11,118 +11,71 @@ namespace ApartmentCalculator
     }
 
 
-    public class RoomIndexAssigner
+    public sealed class RoomIndexAssigner
     {
-        private static Dictionary<string, RoomMapItem> _roomMapping = [];
+        private static Dictionary<string, RoomMapItem>? RoomMappingData;
 
         public static void LoadMappingsFromXml(string xmlFilePath)
         {
-            try
+            if (RoomMappingData is null || RoomMappingData.Count == 0)
             {
-                XDocument doc = XDocument.Load(xmlFilePath);
-                IEnumerable<XElement> categories = doc.Root.Elements("Category");
-                _roomMapping = new Dictionary<string, RoomMapItem>(StringComparer.OrdinalIgnoreCase);
-
-                foreach (XElement? category in categories)
+                try
                 {
-                    string? type = category.Attribute("type")?.Value;
-                    string? index = category.Attribute("index")?.Value;
+                    XDocument doc = XDocument.Load(xmlFilePath);
+                    IEnumerable<XElement> categories = doc.Root.Elements("Category");
+                    RoomMappingData = new Dictionary<string, RoomMapItem>(StringComparer.OrdinalIgnoreCase);
 
-                    if (!string.IsNullOrEmpty(index) && !string.IsNullOrEmpty(type))
+                    foreach (XElement? category in categories)
                     {
-                        foreach (XElement? room in category.Elements("Room"))
-                        {
-                            string? roomName = room.Value?.Trim();
+                        string? type = category.Attribute("type")?.Value;
+                        string? index = category.Attribute("index")?.Value;
 
-                            if (!string.IsNullOrEmpty(roomName))
+                        if (!string.IsNullOrEmpty(index) && !string.IsNullOrEmpty(type))
+                        {
+                            foreach (XElement? room in category.Elements("Room"))
                             {
-                                _roomMapping[roomName!.ToLower()] = new RoomMapItem(index!, type!);
+                                string? roomName = room.Value?.Trim();
+
+                                if (!string.IsNullOrEmpty(roomName))
+                                {
+                                    RoomMappingData[roomName!.ToLower()] = new RoomMapItem(index!, type!);
+                                }
                             }
                         }
                     }
                 }
-            }
-            catch (Exception ex)
-            {
-                throw new Exception($"Ошибка при загрузке XML: {ex.Message}", ex);
-            }
-        }
-
-
-
-        public static void SetAllRoomParameters(Document doc, List<Room> allRooms, string xmlFilePath)
-        {
-            if (_roomMapping.Count == 0)
-            {
-                LoadMappingsFromXml(xmlFilePath);
-            }
-
-            using Transaction trans = new(doc, "Установка параметров помещений");
-
-            _ = trans.Start();
-
-            int failedCount = 0;
-            int successCount = 0;
-
-            foreach (Room room in allRooms)
-            {
-                try
+                catch (Exception ex)
                 {
-                    SetRoomParameters(room);
-                    successCount++;
-                }
-                catch
-                {
-                    failedCount++;
+                    throw new Exception($"Ошибка при загрузке XML: {ex.Message}", ex);
                 }
             }
-
-            _ = trans.Commit();
-
-            _ = System.Windows.MessageBox.Show(
-                $"Обработано помещений: {successCount}\nОшибок: {failedCount}",
-                "Установка параметров завершена");
         }
 
 
-        public static void SetRoomParameters(Room room)
+        public static bool SetRoomIndexAndType(Room room, string roomName)
         {
-            string roomName = room.Name.ToLower().Trim();
-            RoomMapItem? roomInfo = GetRoomInfoByName(roomName);
+            RoomMapItem? roomInfo = GetRoomInfoByName(roomName.Trim());
 
-            if (roomInfo != null)
-            {
-                SetRoomIndex(room, roomInfo.Index);
-                SetRoomType(room, roomInfo.RoomType);
-            }
+            bool indexSet = SetRoomIndex(room, roomInfo.Index);
+            bool typeSet = SetRoomType(room, roomInfo.RoomType);
+
+            return roomInfo is not null && indexSet && typeSet;
         }
 
-        private static void SetRoomIndex(Room room, string index)
-        {
-            Parameter param = room.LookupParameter("BI_индекс_помещения");
-            if (param != null && !param.IsReadOnly)
-            {
-                _ = param.Set(index);
-            }
-        }
-
-        private static void SetRoomType(Room room, string type)
-        {
-            Parameter param = room.LookupParameter("BI_тип_помещения");
-            if (param != null && !param.IsReadOnly)
-            {
-                _ = param.Set(type);
-            }
-        }
 
         private static RoomMapItem GetRoomInfoByName(string roomName)
         {
-            if (_roomMapping.TryGetValue(roomName, out RoomMapItem? roomInfo))
+            if (RoomMappingData is null || RoomMappingData.Count == 0)
+            {
+                throw new InvalidOperationException("Данные сопоставления помещений не загружены");
+            }
+
+            if (RoomMappingData.TryGetValue(roomName, out RoomMapItem? roomInfo))
             {
                 return roomInfo;
             }
 
-            foreach (KeyValuePair<string, RoomMapItem> kvp in _roomMapping)
+            foreach (KeyValuePair<string, RoomMapItem> kvp in RoomMappingData)
             {
                 if (roomName.Contains(kvp.Key) || kvp.Key.Contains(roomName))
                 {
@@ -133,22 +86,22 @@ namespace ApartmentCalculator
             throw new KeyNotFoundException($"Помещение с именем {roomName} не найдено!");
         }
 
-        public static void AddRoomMapping(string roomName, string index, string type)
+        private static bool SetRoomIndex(Room room, string index)
         {
-            _roomMapping ??= new Dictionary<string, RoomMapItem>(StringComparer.OrdinalIgnoreCase);
-            _roomMapping[roomName.ToLower().Trim()] = new RoomMapItem(index, type);
+            Parameter param = room.LookupParameter("BI_индекс_помещения");
+            return param != null && !param.IsReadOnly && param.Set(index);
         }
 
-        public static Dictionary<string, RoomMapItem> GetAllMappings()
+        private static bool SetRoomType(Room room, string type)
         {
-            return _roomMapping == null
-                ? throw new InvalidOperationException("Словарь не загружен")
-                : new Dictionary<string, RoomMapItem>(_roomMapping);
+            Parameter param = room.LookupParameter("BI_тип_помещения");
+            return param != null && !param.IsReadOnly && param.Set(type);
         }
 
         public static void ClearCache()
         {
-            _roomMapping.Clear();
+            RoomMappingData?.Clear();
+            RoomMappingData = null;
         }
 
 

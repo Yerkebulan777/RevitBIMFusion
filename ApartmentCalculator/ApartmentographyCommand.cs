@@ -2,7 +2,6 @@ using Autodesk.Revit.Attributes;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Architecture;
 using Autodesk.Revit.UI;
-using System.Diagnostics;
 
 namespace ApartmentCalculator
 {
@@ -17,7 +16,13 @@ namespace ApartmentCalculator
 
             List<Room> rooms = [];
 
+            RoomIndexAssigner.LoadMappingsFromXml("");
+
             ICollection<Element> revitRooms = new FilteredElementCollector(doc).OfClass(typeof(Room)).WherePasses(new RoomFilter()).ToElements();
+
+            using Transaction trans = new(doc, "Установка параметров помещений");
+
+            _ = trans.Start();
 
             foreach (Element roomElem in revitRooms)
             {
@@ -27,11 +32,18 @@ namespace ApartmentCalculator
                     {
                         if (Math.Round(room.Volume) > 0)
                         {
-                            rooms.Add(room);
+                            string roomNameLower = room.Name.ToLower();
+
+                            if (RoomIndexAssigner.SetRoomIndexAndType(room, roomNameLower) )
+                            {
+                                rooms.Add(room);
+                            }
                         }
                     }
                 }
             }
+
+            _ = trans.Commit();
 
             ApartmentAreaCalculator calculator = new("BI_индекс_помещения", roundingDigits);
             Dictionary<string, ApartmentInfo> apartments = calculator.ProcessRooms(rooms);
@@ -39,9 +51,6 @@ namespace ApartmentCalculator
             using (Transaction tx = new(doc, "Renovate apartment space"))
             {
                 _ = tx.Start();
-
-                //"BI_номер_квартиры";
-                //"BI_площадь_квартиры";
 
                 foreach (ApartmentInfo apartment in apartments.Values)
                 {
@@ -52,7 +61,6 @@ namespace ApartmentCalculator
                             SetRoomParameter(room, "BI_количество_комнат", apartment.RoomCount);
                             SetRoomParameter(room, "BI_площадь_квартиры_общая", apartment.TotalArea);
                             SetRoomParameter(room, "BI_площадь_квартиры_жилая", apartment.LivingArea);
-                            SetRoomParameter(room, "BI_площадь_с_коэффициентом", apartment.TotalAreaWithCoeff);
                             SetRoomParameter(room, "BI_площадь_с_коэффициентом", roomInfo.RoomAreaWithCoeff);
                             SetRoomParameter(room, "BI_коэффициент_площади", roomInfo.RoomCoefficient);
                         }
@@ -62,42 +70,35 @@ namespace ApartmentCalculator
                 _ = tx.Commit();
             }
 
-            TaskDialog.Show("Готово", $"Расчеты выполнены для {rooms.Count} помещений.");
+            _ = TaskDialog.Show("Готово", $"Расчеты выполнены для {rooms.Count} помещений.");
 
             return Result.Succeeded;
         }
 
         /// <summary>
-        /// Устанавливает значение параметра для помещения.
+        /// Устанавливает значение параметра для помещения, с безопасной проверкой как в RoomIndexAssigner.
         /// </summary>
         private void SetRoomParameter(Room room, string paramName, object value)
         {
             Parameter param = room.LookupParameter(paramName);
 
-            if (param is null)
+            if (param == null || param.IsReadOnly)
             {
-                throw new InvalidOperationException($"Не найден параметр: {paramName} ({room.Id})");
+                return;
             }
-            else if (param.IsReadOnly)
+
+            if (value is int intVal)
             {
-                throw new InvalidOperationException($"{paramName} параметр только для чтения ({room.Id})");
-            }
-            else if (value is int intVal)
-            {
-                Debug.Assert(param.Set(intVal), "Не установлено значение");
+                _ = param.Set(intVal);
             }
             else if (value is string stringVal)
             {
-                Debug.Assert(param.Set(stringVal), "Не установлено значение");
+                _ = param.Set(stringVal);
             }
             else if (value is double doubleVal)
             {
-                Debug.Assert(param.Set(doubleVal), "Не установлено значение");
+                _ = param.Set(doubleVal);
             }
         }
-
-
-
-
     }
 }

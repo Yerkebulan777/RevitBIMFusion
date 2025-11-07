@@ -22,6 +22,7 @@ namespace ApartmentCalculator
         private const double MIN_AREA_THRESHOLD = 0.001;   // Минимальная площадь для учета помещения 
         private const double SQFT_TO_SQM = 0.09290304;  // Коэффициент перевода кв.футов в кв.метры
 
+
         public Dictionary<string, ApartmentInfo> ProcessRooms(List<Room> rooms)
         {
             Dictionary<string, ApartmentInfo> apartments = [];
@@ -42,7 +43,7 @@ namespace ApartmentCalculator
                         apartments[roomNumber] = apartment;
                     }
 
-                    RoomMapItem roomInfo = AccumulateApartmentArea(room, area, ref apartment);
+                    RoomInfo roomInfo = AccumulateApartmentArea(room, area, ref apartment);
 
                     apartment.ApartmentRooms.Add(roomInfo);
                 }
@@ -51,7 +52,8 @@ namespace ApartmentCalculator
             return apartments;
         }
 
-        private RoomMapItem AccumulateApartmentArea(Room room, double area, ref ApartmentInfo apartment)
+
+        private RoomInfo AccumulateApartmentArea(Room room, double area, ref ApartmentInfo apartment)
         {
             RoomType roomType = GetRoomType(room);
             double coefficient = GetCoefficient(roomType);
@@ -73,7 +75,7 @@ namespace ApartmentCalculator
                     break;
             }
 
-            RoomMapItem roomInfo = new(room)
+            RoomInfo roomInfo = new(room)
             {
                 RoomAreaWithCoeff = areaWithCoeff,
                 RoomCoefficient = coefficient,
@@ -82,6 +84,7 @@ namespace ApartmentCalculator
 
             return roomInfo;
         }
+
 
         private string GetRoomNumber(Room room)
         {
@@ -93,6 +96,7 @@ namespace ApartmentCalculator
 
             return room.Number;
         }
+
 
         private RoomType GetRoomType(Room room)
         {
@@ -119,14 +123,16 @@ namespace ApartmentCalculator
             return (RoomType)roomTypeParam.AsInteger();
         }
 
+
         private double GetRoomArea(Room room)
         {
             return room.Area;
         }
 
-        private double GetCoefficient(RoomType roomType)
+
+        private double GetCoefficient(RoomType type)
         {
-            return roomType switch
+            return type switch
             {
                 RoomType.Balcony => 0.5,
                 RoomType.Terrace => 0.3,
@@ -138,6 +144,4 @@ namespace ApartmentCalculator
 
 
     }
-
-
 }
