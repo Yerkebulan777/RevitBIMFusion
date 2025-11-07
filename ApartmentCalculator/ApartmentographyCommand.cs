@@ -49,7 +49,7 @@ namespace ApartmentCalculator
             }
 
             // Фаза 2: Обработка данных (без транзакций)
-            ApartmentAreaCalculator calculator = new("BI_индекс_помещения", roundingDigits);
+            ApartmentAreaCalculator calculator = new("BI_тип_помещения", roundingDigits);
             Dictionary<string, ApartmentInfo> apartments = calculator.ProcessRooms(roomInfos);
 
             // Фаза 3: Запись всех параметров в одной транзакции

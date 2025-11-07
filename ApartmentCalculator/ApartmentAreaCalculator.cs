@@ -57,6 +57,7 @@ namespace ApartmentCalculator
         private void AccumulateApartmentArea(RoomInfo roomInfo, double area, ref ApartmentInfo apartment)
         {
             RoomType roomType = GetRoomType(roomInfo.Room);
+
             double coefficient = GetCoefficient(roomType);
             double roundAreaSqm = Math.Round(area * SQFT_TO_SQM, rounding);
             double areaWithCoeff = Math.Round(coefficient * roundAreaSqm, rounding);
