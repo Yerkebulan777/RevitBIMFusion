@@ -13,6 +13,7 @@ namespace ApartmentCalculator
         {
             UIDocument uidoc = commandData.Application.ActiveUIDocument;
             Document doc = uidoc.Document;
+            int roundingDigits = 2;
 
             ICollection<Element> revitRooms = new FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_Rooms).WhereElementIsNotElementType().ToElements();
 
@@ -20,27 +21,23 @@ namespace ApartmentCalculator
 
             foreach (Element roomElem in revitRooms)
             {
-                if (roomElem is Room room && room.LevelId != ElementId.InvalidElementId)
+                if (roomElem is Room room && room.IsValidObject)
                 {
-                    rooms.Add(room);
+                    if (room.LevelId != ElementId.InvalidElementId)
+                    {
+                        rooms.Add(room);
+                    }
                 }
             }
 
-            // Установка точности округления (можно сделать настраиваемой)
-            int rounding = 2;
-
-            // Выполнение расчетов
-            ApartmentAreaCalculator calculator = new(rounding);
-
+            ApartmentAreaCalculator calculator = new("BI_индекс_помещения", roundingDigits);
             Dictionary<string, ApartmentInfo> apartments = calculator.ProcessRooms(rooms);
 
-            // Обновление параметров помещений в Revit
-            using (Transaction tx = new(doc, "Обновить площади квартир"))
+            using (Transaction tx = new(doc, "Renovate apartment space"))
             {
                 _ = tx.Start();
 
                 //"BI_номер_квартиры";
-                //"BI_индекс_помещения";
                 //"BI_площадь_квартиры";
 
                 foreach (ApartmentInfo apartment in apartments.Values)
