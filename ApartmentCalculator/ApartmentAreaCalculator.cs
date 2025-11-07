@@ -58,11 +58,9 @@ namespace ApartmentCalculator
         {
             RoomType roomType = GetRoomType(roomInfo.Instance);
 
-            double coefficient = GetCoefficient(roomType);
+            double coefficient = GetRoomCoefficient(roomType);
             double roundAreaSqm = Math.Round(area * SQFT_TO_SQM, rounding);
             double areaWithCoeff = Math.Round(coefficient * roundAreaSqm, rounding);
-
-            apartment.TotalAreaWithCoeff += areaWithCoeff;
 
             switch (roomType)
             {
@@ -77,6 +75,7 @@ namespace ApartmentCalculator
                     break;
             }
 
+            apartment.TotalAreaWithCoeff += areaWithCoeff;
             roomInfo.RoomAreaWithCoeff = areaWithCoeff;
             roomInfo.RoomCoefficient = coefficient;
             roomInfo.RoomArea = roundAreaSqm;
@@ -127,7 +126,7 @@ namespace ApartmentCalculator
         }
 
 
-        private double GetCoefficient(RoomType type)
+        private double GetRoomCoefficient(RoomType type)
         {
             return type switch
             {

@@ -9,6 +9,7 @@ namespace ApartmentCalculator
     {
         private static Dictionary<string, RoomMapItem>? RoomMappingData;
 
+
         public static string GetXmlMappingPath()
         {
             string assemblyDirectory = AppDomain.CurrentDomain.BaseDirectory;
@@ -117,7 +118,6 @@ namespace ApartmentCalculator
             RoomMappingData?.Clear();
             RoomMappingData = null;
         }
-
 
     }
 }
