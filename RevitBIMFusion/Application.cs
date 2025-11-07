@@ -1,6 +1,6 @@
-﻿using Autodesk.Revit.UI;
+﻿using ApartmentCalculator;
+using Autodesk.Revit.UI;
 using Nice3point.Revit.Toolkit.External;
-using RevitBIMFusion.Commands;
 using RevitBIMFusion.Infrastructure;
 
 namespace RevitBIMFusion
@@ -28,7 +28,7 @@ namespace RevitBIMFusion
         {
             RibbonPanel panel = Application.CreatePanel("Commands", "RevitBIMFusion");
 
-            _ = panel.AddPushButton<StartupCommand>("Execute")
+            _ = panel.AddPushButton<ApartmentographyCommand>("Execute")
                 .SetImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon16.png")
                 .SetLargeImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon32.png");
         }

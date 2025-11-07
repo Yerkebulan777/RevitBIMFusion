@@ -1,13 +1,13 @@
+using Autodesk.Revit.DB.Architecture;
 using Autodesk.Revit.Attributes;
 using Autodesk.Revit.DB;
-using Autodesk.Revit.DB.Architecture;
 using Autodesk.Revit.UI;
 using System.Diagnostics;
 
 namespace ApartmentCalculator
 {
     [Transaction(TransactionMode.Manual)]
-    public class RevitCommand : IExternalCommand
+    public class ApartmentographyCommand : IExternalCommand
     {
         public Result Execute(ExternalCommandData commandData, ref string message, ElementSet elements)
         {
