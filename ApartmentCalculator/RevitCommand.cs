@@ -15,7 +15,7 @@ namespace ApartmentCalculator
             Document doc = uidoc.Document;
             int roundingDigits = 2;
 
-            ICollection<Element> revitRooms = new FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_Rooms).WhereElementIsNotElementType().ToElements();
+            ICollection<Element> revitRooms = new FilteredElementCollector(doc).OfClass(typeof(Room)).WherePasses(new RoomFilter()).ToElements();
 
             List<Room> rooms = [];
 
