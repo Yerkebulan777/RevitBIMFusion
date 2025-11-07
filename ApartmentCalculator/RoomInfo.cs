@@ -10,6 +10,12 @@ namespace ApartmentCalculator
             Room = room;
         }
 
+        public RoomInfo(Room room, string index, string type) : this(room)
+        {
+            Index = index;
+            Type = type;
+        }
+
         public string? Type { get; set; }
         public string? Index { get; set; }
         public double RoomArea { get; set; }            

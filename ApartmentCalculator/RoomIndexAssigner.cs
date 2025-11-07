@@ -51,6 +51,20 @@ namespace ApartmentCalculator
             }
         }
 
+        /// <summary>
+        /// Получает индекс и тип помещения по имени без записи в Room
+        /// </summary>
+        public static RoomMapItem? GetRoomMappingByName(string roomName)
+        {
+            try
+            {
+                return GetRoomInfoByName(roomName.Trim());
+            }
+            catch
+            {
+                return null;
+            }
+        }
 
         public static bool SetIndexAndType(Room room, string roomName)
         {
@@ -103,8 +117,5 @@ namespace ApartmentCalculator
             RoomMappingData?.Clear();
             RoomMappingData = null;
         }
-
-
-
     }
 }

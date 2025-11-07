@@ -25,14 +25,11 @@ namespace ApartmentCalculator
             Document doc = uidoc.Document;
             int roundingDigits = 2;
 
-            List<Room> rooms = [];
+            List<RoomInfo> roomInfos = [];
 
             ICollection<Element> revitRooms = new FilteredElementCollector(doc).OfClass(typeof(Room)).WherePasses(new RoomFilter()).ToElements();
 
-            using Transaction trans = new(doc, "Установка параметров помещений");
-
-            _ = trans.Start();
-
+            // Фаза 1: Сбор данных без транзакций
             foreach (Element roomElem in revitRooms)
             {
                 if (roomElem is Room room && room.IsValidObject)
@@ -40,22 +37,23 @@ namespace ApartmentCalculator
                     if (room.LevelId != ElementId.InvalidElementId)
                     {
                         string roomNameLower = room.Name.ToLower();
+                        RoomMapItem? mapping = RoomIndexAssigner.GetRoomMappingByName(roomNameLower);
 
-                        if (RoomIndexAssigner.SetIndexAndType(room, roomNameLower))
+                        if (mapping != null)
                         {
-                            rooms.Add(room);
+                            RoomInfo roomInfo = new(room, mapping.Index, mapping.RoomType);
+                            roomInfos.Add(roomInfo);
                         }
-
                     }
                 }
             }
 
-            _ = trans.Commit();
-
+            // Фаза 2: Обработка данных (без транзакций)
             ApartmentAreaCalculator calculator = new("BI_индекс_помещения", roundingDigits);
-            Dictionary<string, ApartmentInfo> apartments = calculator.ProcessRooms(rooms);
+            Dictionary<string, ApartmentInfo> apartments = calculator.ProcessRooms(roomInfos);
 
-            using (Transaction tx = new(doc, "Renovate apartment space"))
+            // Фаза 3: Запись всех параметров в одной транзакции
+            using (Transaction tx = new(doc, "Установка параметров помещений и квартир"))
             {
                 _ = tx.Start();
 
@@ -65,9 +63,16 @@ namespace ApartmentCalculator
                     {
                         if (roomInfo.Room is Room room)
                         {
+                            // Устанавливаем индекс и тип из RoomInfo
+                            SetRoomParameter(room, "BI_индекс_помещения", roomInfo.Index);
+                            SetRoomParameter(room, "BI_тип_помещения", roomInfo.Type);
+
+                            // Устанавливаем параметры квартиры
                             SetRoomParameter(room, "BI_количество_комнат", apartment.RoomCount);
                             SetRoomParameter(room, "BI_площадь_квартиры_общая", apartment.TotalArea);
                             SetRoomParameter(room, "BI_площадь_квартиры_жилая", apartment.LivingArea);
+
+                            // Устанавливаем параметры помещения
                             SetRoomParameter(room, "BI_площадь_с_коэффициентом", roomInfo.RoomAreaWithCoeff);
                             SetRoomParameter(room, "BI_коэффициент_площади", roomInfo.RoomCoefficient);
                         }
@@ -77,7 +82,7 @@ namespace ApartmentCalculator
                 _ = tx.Commit();
             }
 
-            _ = TaskDialog.Show("Готово", $"Расчеты выполнены для {rooms.Count} помещений.");
+            _ = TaskDialog.Show("Готово", $"Расчеты выполнены для {roomInfos.Count} помещений.");
 
             return Result.Succeeded;
         }

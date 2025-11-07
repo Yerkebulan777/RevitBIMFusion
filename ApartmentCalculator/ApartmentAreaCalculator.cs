@@ -23,13 +23,14 @@ namespace ApartmentCalculator
         private const double SQFT_TO_SQM = 0.09290304;  // Коэффициент перевода кв.футов в кв.метры
 
 
-        public Dictionary<string, ApartmentInfo> ProcessRooms(List<Room> rooms)
+        public Dictionary<string, ApartmentInfo> ProcessRooms(List<RoomInfo> roomInfos)
         {
             Dictionary<string, ApartmentInfo> apartments = [];
 
-            for (int idx = 0; idx < rooms.Count; idx++)
+            for (int idx = 0; idx < roomInfos.Count; idx++)
             {
-                Room room = rooms[idx];
+                RoomInfo roomInfo = roomInfos[idx];
+                Room room = roomInfo.Room;
 
                 double area = GetRoomArea(room);
 
@@ -43,7 +44,7 @@ namespace ApartmentCalculator
                         apartments[roomNumber] = apartment;
                     }
 
-                    RoomInfo roomInfo = AccumulateApartmentArea(room, area, ref apartment);
+                    AccumulateApartmentArea(roomInfo, area, ref apartment);
 
                     apartment.ApartmentRooms.Add(roomInfo);
                 }
@@ -53,9 +54,9 @@ namespace ApartmentCalculator
         }
 
 
-        private RoomInfo AccumulateApartmentArea(Room room, double area, ref ApartmentInfo apartment)
+        private void AccumulateApartmentArea(RoomInfo roomInfo, double area, ref ApartmentInfo apartment)
         {
-            RoomType roomType = GetRoomType(room);
+            RoomType roomType = GetRoomType(roomInfo.Room);
             double coefficient = GetCoefficient(roomType);
             double roundAreaSqm = Math.Round(area * SQFT_TO_SQM, rounding);
             double areaWithCoeff = Math.Round(coefficient * roundAreaSqm, rounding);
@@ -75,14 +76,9 @@ namespace ApartmentCalculator
                     break;
             }
 
-            RoomInfo roomInfo = new(room)
-            {
-                RoomAreaWithCoeff = areaWithCoeff,
-                RoomCoefficient = coefficient,
-                RoomArea = roundAreaSqm
-            };
-
-            return roomInfo;
+            roomInfo.RoomAreaWithCoeff = areaWithCoeff;
+            roomInfo.RoomCoefficient = coefficient;
+            roomInfo.RoomArea = roundAreaSqm;
         }
 
 
