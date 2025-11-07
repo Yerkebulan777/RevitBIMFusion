@@ -1,21 +1,171 @@
 <?xml version="1.0" encoding="utf-8"?>
 <RoomMappings>
-    <Category type="�����" index="1">
-     <Room>�������</Room>
-        <Room>��������</Room>
-        <Room>����� �������</Room>
-    </Category>
-    <Category type="���������" index="2">
-        <Room>�����</Room>
-    <Room>������</Room>
-        <Room>������</Room>
-   <Room>�������</Room>
-      <Room>��������</Room>
-        <Room>��������</Room>
-    </Category>
-    <Category type="��������������" index="3">
-     <Room>������</Room>
- <Room>������</Room>
-        <Room>�������</Room>
-    </Category>
+	<!-- ========== КВАРТИРА (1) ========== -->
+	<Category index="1" type="Квартира">
+		<!-- Жилые комнаты -->
+		<Room>Гостиная</Room>
+		<Room>Гостиная-столовая</Room>
+		<Room>Спальня</Room>
+		<Room>Мастер спальня</Room>
+		<Room>Детская</Room>
+		<Room>Детская спальня</Room>
+		<Room>Кабинет</Room>
+		<Room>Столовая</Room>
+		<Room>Игровая</Room>
+		<Room>Библиотека</Room>
+		<Room>Студия</Room>
+		<!-- Нежилые помещения в квартире -->
+		<Room>Кухня</Room>
+		<Room>Кухня-ниша</Room>
+		<Room>Прихожая</Room>
+		<Room>Коридор</Room>
+		<Room>Ванная</Room>
+		<Room>Ванная комната</Room>
+		<Room>Санузел</Room>
+		<Room>С/у</Room>
+		<Room>Туалет</Room>
+		<Room>Гардероб</Room>
+		<Room>Гардеробная</Room>
+		<Room>Кладовая в квартире</Room>
+		<Room>Прачечная</Room>
+		<Room>Панель</Room>
+		<Room>Буфетная</Room>
+		<!-- Балконы, лоджии, террасы -->
+		<Room>Балкон</Room>
+		<Room>Лоджия</Room>
+		<Room>Терраса</Room>
+		<Room>Веранда</Room>
+		<Room>Мансарда</Room>
+	</Category>
+
+	<!-- ========== ПЕНТХАУС (2) ========== -->
+	<Category index="2" type="Пентхаус">
+		<Room>Пентхаус</Room>
+	</Category>
+
+	<!-- ========== ОФИС (3) ========== -->
+	<Category index="3" type="Офис">
+		<Room>Офис</Room>
+		<Room>Коммерческое помещение</Room>
+		<Room>Магазин</Room>
+		<Room>Ресторан</Room>
+		<Room>Кафе</Room>
+		<Room>Салон красоты</Room>
+		<Room>Парикмахерская</Room>
+		<Room>Конференц-зал</Room>
+		<Room>Переговорная</Room>
+		<Room>Зал ожидания</Room>
+		<Room>Ресепшн</Room>
+		<Room>Администрация</Room>
+		<Room>Директорский кабинет</Room>
+		<Room>Спортивный зал</Room>
+		<Room>Тренажёрный зал</Room>
+		<Room>Бассейн</Room>
+		<Room>Массажный кабинет</Room>
+		<Room>Кабинет врача</Room>
+		<Room>Аптека</Room>
+		<Room>Учебное помещение</Room>
+		<Room>Класс</Room>
+		<Room>Аудитория</Room>
+		<Room>Лаборатория</Room>
+		<Room>Мастерская</Room>
+	</Category>
+
+	<!-- ========== КЛАДОВКА (5) ========== -->
+	<Category index="5" type="Кладовка">
+		<Room>Кладовка</Room>
+		<Room>Кладовая</Room>
+		<Room>Хранилище</Room>
+		<Room>Склад</Room>
+	</Category>
+
+	<!-- ========== ГАРАЖ (6) ========== -->
+	<Category index="6" type="Гараж">
+		<Room>Гараж</Room>
+		<Room>Гаражное место</Room>
+	</Category>
+
+	<!-- ========== ЦОКОЛЬ (7) ========== -->
+	<Category index="7" type="Цоколь">
+		<Room>Цоколь</Room>
+		<Room>Подвальное помещение</Room>
+	</Category>
+
+	<!-- ========== КОТТЕДЖ (8) ========== -->
+	<Category index="8" type="Коттедж">
+		<Room>Коттедж</Room>
+	</Category>
+
+	<!-- ========== ТАУНХАУС (9) ========== -->
+	<Category index="9" type="Таунхаус">
+		<Room>Таунхаус</Room>
+	</Category>
+
+	<!-- ========== ТЕХНИЧЕСКОЕ ПОМЕЩЕНИЕ И ПАРКИНГ (00) ========== -->
+	<Category index="00" type="Техническое помещение">
+		<!-- Техническое -->
+		<Room>Электрощитовая</Room>
+		<Room>Щитовая</Room>
+		<Room>Помещение клининга</Room>
+		<Room>Помещение техперсонала</Room>
+		<Room>Кладовая техническая</Room>
+		<Room>Мусоропровод</Room>
+		<Room>Джет-шахта</Room>
+		<Room>ИТП</Room>
+		<Room>Насосная</Room>
+		<Room>Венткамера</Room>
+		<Room>АПТ</Room>
+		<Room>Технический коридор</Room>
+		<Room>Техническое помещение</Room>
+		<Room>Котельная</Room>
+		<Room>Генераторная</Room>
+		<Room>Узел связи</Room>
+		<Room>Узел учёта</Room>
+		<Room>Распределительное устройство</Room>
+		<Room>Трансформаторная подстанция</Room>
+		<Room>Резервуар воды</Room>
+		<Room>Приточная установка</Room>
+		<Room>Вытяжная установка</Room>
+		<!-- Парковки -->
+		<Room>Парковка</Room>
+		<Room>Паркинг</Room>
+		<Room>Машино-место</Room>
+		<Room>Парковочное место</Room>
+		<Room>Стояночное место</Room>
+		<Room>Автостоянка</Room>
+		<Room>Мойка авто</Room>
+	</Category>
+
+	<!-- ========== МОП (0) ========== -->
+	<Category index="0" type="МОП">
+		<Room>Тамбур</Room>
+		<Room>Входной тамбур</Room>
+		<Room>Тамбур-шлюз</Room>
+		<Room>Шлюз</Room>
+		<Room>ПУИ</Room>
+		<Room>Колясочная</Room>
+		<Room>Вестибюль</Room>
+		<Room>Холл</Room>
+		<Room>Холл входной</Room>
+		<Room>Холл лифта</Room>
+		<Room>Межквартирный коридор</Room>
+		<Room>Лестничная клетка</Room>
+		<Room>Лестница</Room>
+		<Room>Воздушная зона</Room>
+		<Room>Лифтовой холл</Room>
+		<Room>Лифтовая</Room>
+		<Room>Помещение менеджера объекта</Room>
+		<Room>Служебное помещение</Room>
+		<Room>Подвал</Room>
+		<Room>Выход из подвала</Room>
+	</Category>
+
+	<!-- ========== ДРУГИЕ (99) ========== -->
+	<Category index="99" type="Не учитывается">
+		<Room>Лифтовая шахта</Room>
+		<Room>Шахта лифта</Room>
+		<Room>Вентиляционная шахта</Room>
+		<Room>Дымовая шахта</Room>
+	</Category>
+
 </RoomMappings>
