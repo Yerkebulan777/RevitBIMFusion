@@ -3,7 +3,6 @@ using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Architecture;
 using Autodesk.Revit.UI;
 using System.IO;
-using System.Reflection;
 
 namespace ApartmentCalculator
 {
