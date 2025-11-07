@@ -5,7 +5,7 @@ using System.Xml.Linq;
 
 namespace ApartmentCalculator
 {
-    public sealed class RoomIndexAssigner
+    public sealed class RoomAssigner
     {
         private static Dictionary<string, RoomMapItem>? RoomMappingData;
 
@@ -54,22 +54,9 @@ namespace ApartmentCalculator
         }
 
 
-        public static RoomMapItem? GetRoomMappingByName(string roomName)
-        {
-            try
-            {
-                return GetRoomInfoByName(roomName.Trim());
-            }
-            catch
-            {
-                return null;
-            }
-        }
-
-
         public static bool SetIndexAndType(Room room, string roomName)
         {
-            RoomMapItem? roomInfo = GetRoomInfoByName(roomName.Trim());
+            RoomMapItem? roomInfo = GetData(roomName.Trim());
 
             bool indexSet = SetRoomIndex(room, roomInfo.Index);
             bool typeSet = SetRoomType(room, roomInfo.RoomType);
@@ -78,27 +65,33 @@ namespace ApartmentCalculator
         }
 
 
-        private static RoomMapItem GetRoomInfoByName(string roomName)
+        public static RoomMapItem GetData(string roomName)
         {
+            string normalizedRoomName = roomName.Trim();
+
             if (RoomMappingData is null || RoomMappingData.Count == 0)
             {
-                throw new InvalidOperationException("Данные сопоставления помещений не загружены");
+                throw new InvalidOperationException("Данные сопоставления не загружены");
             }
 
-            if (RoomMappingData.TryGetValue(roomName, out RoomMapItem? roomInfo))
+            if (RoomMappingData.TryGetValue(normalizedRoomName, out RoomMapItem mapItem))
             {
-                return roomInfo;
+                return mapItem;
             }
 
             foreach (KeyValuePair<string, RoomMapItem> kvp in RoomMappingData)
             {
-                if (roomName.Contains(kvp.Key) || kvp.Key.Contains(roomName))
+                if (normalizedRoomName.Contains(kvp.Key))
+                {
+                    return kvp.Value;
+                }
+                if (kvp.Key.Contains(normalizedRoomName))
                 {
                     return kvp.Value;
                 }
             }
 
-            throw new KeyNotFoundException($"Помещение с именем {roomName} не найдено!");
+            throw new KeyNotFoundException($"Помещение {roomName} не определенно");
         }
 
         private static bool SetRoomIndex(Room room, string index)

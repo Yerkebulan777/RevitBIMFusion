@@ -2,19 +2,17 @@ using Autodesk.Revit.Attributes;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Architecture;
 using Autodesk.Revit.UI;
-using System.IO;
 
 namespace ApartmentCalculator
 {
     [Transaction(TransactionMode.Manual)]
     public class ApartmentographyCommand : IExternalCommand
     {
-        private static readonly string XmlMappingFilePath = RoomIndexAssigner.GetXmlMappingPath();
+        private static readonly string XmlMappingFilePath = RoomAssigner.GetXmlMappingPath();
 
         public Result Execute(ExternalCommandData commandData, ref string message, ElementSet elements)
         {
-            RoomIndexAssigner.LoadMappingsFromXml(XmlMappingFilePath);
-
+            RoomAssigner.LoadMappingsFromXml(XmlMappingFilePath);
             UIDocument uidoc = commandData.Application.ActiveUIDocument;
             Document doc = uidoc.Document;
             int roundingDigits = 2;
@@ -29,14 +27,17 @@ namespace ApartmentCalculator
                 {
                     if (room.LevelId != ElementId.InvalidElementId)
                     {
-                        string roomNameLower = room.Name.ToLower();
-                        RoomMapItem? mapping = RoomIndexAssigner.GetRoomMappingByName(roomNameLower);
+                        RoomMapItem? mapping = RoomAssigner.GetData(room.Name.ToLower());
 
-                        if (mapping != null)
+                        if (mapping is null)
                         {
-                            RoomInfo roomInfo = new(room, mapping.Index, mapping.RoomType);
-                            roomInfos.Add(roomInfo);
+                            message = $"Помещение '{room.Name}' не определенно!";
+                            uidoc.Selection.SetElementIds([room.Id]);
+                            return Result.Failed;
                         }
+
+                        RoomInfo roomInfo = new(room, mapping.Index, mapping.RoomType);
+                        roomInfos.Add(roomInfo);
                     }
                 }
             }
