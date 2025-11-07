@@ -6,7 +6,7 @@ namespace ApartmentCalculator
 {
     public enum RoomType
     {
-        Unspecified = 0,
+        Unknown = 0,
         LivingRoom = 1,      // Жилая комната
         ServiceRoom = 2,     // Вспомогательное помещение (кухня, коридор)
         Balcony = 3,         // Балкон/лоджия (коэффициент 0.5)
@@ -96,18 +96,24 @@ namespace ApartmentCalculator
 
         private RoomType GetRoomType(Room room)
         {
-            Parameter roomTypeParam = room.LookupParameter("Тип помещения");
+            Parameter roomTypeParam = room.LookupParameter(ParameterName);
 
             if (roomTypeParam is null)
             {
-                Debug.WriteLine($"Параметр не найден в комнате: {room.Name} ({room.Level.Name})");
+                Debug.WriteLine($"{ParameterName} параметр не найден ({room.Name} - {room.Level.Name})");
                 throw new InvalidOperationException($"Параметр не найден: {room.Name} ({room.Level.Name})");
             }
 
             if (!roomTypeParam.HasValue)
             {
-                Debug.WriteLine($"Параметр не задан: {room.Name} ({room.Level.Name})");
+                Debug.WriteLine($"{ParameterName} параметр не задан ({room.Name} - {room.Level.Name})");
                 throw new InvalidOperationException($"Параметр не задан: {room.Name} ({room.Level.Name})");
+            }
+
+            if (roomTypeParam.StorageType != StorageType.Integer)
+            {
+                Debug.WriteLine($"Неверный тип параметра {ParameterName} ({room.Name} - {room.Level.Name})");
+                throw new InvalidOperationException($"Неверный тип параметра: {room.Name} ({room.Level.Name})");
             }
 
             return (RoomType)roomTypeParam.AsInteger();
