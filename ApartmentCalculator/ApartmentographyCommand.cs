@@ -30,15 +30,13 @@ namespace ApartmentCalculator
                 {
                     if (room.LevelId != ElementId.InvalidElementId)
                     {
-                        if (Math.Round(room.Volume) > 0)
-                        {
-                            string roomNameLower = room.Name.ToLower();
+                        string roomNameLower = room.Name.ToLower();
 
-                            if (RoomIndexAssigner.SetRoomIndexAndType(room, roomNameLower) )
-                            {
-                                rooms.Add(room);
-                            }
+                        if (RoomIndexAssigner.SetRoomIndexAndType(room, roomNameLower))
+                        {
+                            rooms.Add(room);
                         }
+
                     }
                 }
             }
