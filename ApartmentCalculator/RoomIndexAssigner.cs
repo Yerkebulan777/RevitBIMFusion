@@ -52,7 +52,7 @@ namespace ApartmentCalculator
         }
 
 
-        public static bool SetRoomIndexAndType(Room room, string roomName)
+        public static bool SetIndexAndType(Room room, string roomName)
         {
             RoomMapItem? roomInfo = GetRoomInfoByName(roomName.Trim());
 

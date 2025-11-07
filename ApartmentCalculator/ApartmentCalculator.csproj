@@ -34,4 +34,10 @@
  
     </ItemGroup>
 
+	<ItemGroup>
+		<None Update="Data\RoomMappings.xml">
+			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+		</None>
+	</ItemGroup>
+
 </Project>

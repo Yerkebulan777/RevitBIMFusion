@@ -2,12 +2,22 @@ using Autodesk.Revit.Attributes;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Architecture;
 using Autodesk.Revit.UI;
+using System.IO;
+using System.Reflection;
 
 namespace ApartmentCalculator
 {
     [Transaction(TransactionMode.Manual)]
     public class ApartmentographyCommand : IExternalCommand
     {
+        private static readonly string XmlMappingFilePath = GetXmlMappingPath();
+
+        private static string GetXmlMappingPath()
+        {
+            string assemblyDirectory = AppDomain.CurrentDomain.BaseDirectory;
+            return Path.Combine(assemblyDirectory, "Data", "RoomMappings.xml");
+        }
+
         public Result Execute(ExternalCommandData commandData, ref string message, ElementSet elements)
         {
             UIDocument uidoc = commandData.Application.ActiveUIDocument;
@@ -16,7 +26,7 @@ namespace ApartmentCalculator
 
             List<Room> rooms = [];
 
-            RoomIndexAssigner.LoadMappingsFromXml("");
+            RoomIndexAssigner.LoadMappingsFromXml(XmlMappingFilePath);
 
             ICollection<Element> revitRooms = new FilteredElementCollector(doc).OfClass(typeof(Room)).WherePasses(new RoomFilter()).ToElements();
 
@@ -32,7 +42,7 @@ namespace ApartmentCalculator
                     {
                         string roomNameLower = room.Name.ToLower();
 
-                        if (RoomIndexAssigner.SetRoomIndexAndType(room, roomNameLower))
+                        if (RoomIndexAssigner.SetIndexAndType(room, roomNameLower))
                         {
                             rooms.Add(room);
                         }

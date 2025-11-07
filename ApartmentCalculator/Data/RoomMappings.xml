@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RoomMappings>
+    <Category type="Жилая" index="1">
+     <Room>спальня</Room>
+        <Room>гостиная</Room>
+        <Room>жилая комната</Room>
+    </Category>
+    <Category type="Подсобная" index="2">
+        <Room>кухня</Room>
+    <Room>ванная</Room>
+        <Room>туалет</Room>
+   <Room>коридор</Room>
+      <Room>прихожая</Room>
+        <Room>кладовая</Room>
+    </Category>
+    <Category type="Дополнительная" index="3">
+     <Room>балкон</Room>
+ <Room>лоджия</Room>
+        <Room>веранда</Room>
+    </Category>
+</RoomMappings>
