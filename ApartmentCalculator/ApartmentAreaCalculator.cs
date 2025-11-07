@@ -101,19 +101,19 @@ namespace ApartmentCalculator
             if (roomTypeParam is null)
             {
                 Debug.WriteLine($"{ParameterName} параметр не найден ({room.Name} - {room.Level.Name})");
-                throw new InvalidOperationException($"Параметр не найден: {room.Name} ({room.Level.Name})");
+                throw new InvalidOperationException($"{ParameterName} не найден ({room.Name} - {room.Level.Name})");
             }
 
             if (!roomTypeParam.HasValue)
             {
                 Debug.WriteLine($"{ParameterName} параметр не задан ({room.Name} - {room.Level.Name})");
-                throw new InvalidOperationException($"Параметр не задан: {room.Name} ({room.Level.Name})");
+                throw new InvalidOperationException($"{ParameterName} не задан ({room.Name} - {room.Level.Name})");
             }
 
             if (roomTypeParam.StorageType != StorageType.Integer)
             {
                 Debug.WriteLine($"Неверный тип параметра {ParameterName} ({room.Name} - {room.Level.Name})");
-                throw new InvalidOperationException($"Неверный тип параметра: {room.Name} ({room.Level.Name})");
+                throw new InvalidOperationException($"Неверный тип {ParameterName} ({room.Name} - {room.Level.Name})");
             }
 
             return (RoomType)roomTypeParam.AsInteger();
