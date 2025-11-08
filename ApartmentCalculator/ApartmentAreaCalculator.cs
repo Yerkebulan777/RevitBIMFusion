@@ -1,12 +1,11 @@
-﻿using Autodesk.Revit.DB;
-using Autodesk.Revit.DB.Architecture;
+﻿using Autodesk.Revit.DB.Architecture;
 using System.Diagnostics;
 
 namespace ApartmentCalculator
 {
     public enum RoomType
     {
-        Unknown = 0,
+        Unknown = 0,         // Неизвестно
         LivingRoom = 1,      // Жилая комната
         ServiceRoom = 2,     // Вспомогательное помещение (кухня, коридор)
         Balcony = 3,         // Балкон/лоджия (коэффициент 0.5)
@@ -15,13 +14,11 @@ namespace ApartmentCalculator
     }
 
 
-    public sealed class ApartmentAreaCalculator(string paramname, int roundingPrecision = 2)
+    public sealed class ApartmentAreaCalculator(int rounding = 2)
     {
-        private readonly string ParameterName = paramname;
-        private readonly int rounding = roundingPrecision;
-        private const double MIN_AREA_THRESHOLD = 0.001;   // Минимальная площадь для учета помещения 
+        private readonly int rounding = rounding;
+        private const double AREA_THRESHOLD = 0.001;   // Минимальная площадь для учета помещения 
         private const double SQFT_TO_SQM = 0.09290304;  // Коэффициент перевода кв.футов в кв.метры
-
 
         public Dictionary<string, ApartmentInfo> ProcessRooms(List<RoomInfo> roomInfos)
         {
@@ -31,10 +28,9 @@ namespace ApartmentCalculator
             {
                 RoomInfo roomInfo = roomInfos[idx];
                 Room room = roomInfo.Instance;
+                double area = room.Area;
 
-                double area = GetRoomArea(room);
-
-                if (area > MIN_AREA_THRESHOLD)
+                if (area > AREA_THRESHOLD)
                 {
                     string roomNumber = GetRoomNumber(room);
 
@@ -93,38 +89,10 @@ namespace ApartmentCalculator
             return room.Number;
         }
 
-
-        private RoomType GetRoomType(Room room)
+        private RoomType GetRoomType(Room instance)
         {
-            Parameter roomTypeParam = room.LookupParameter(ParameterName);
-
-            if (roomTypeParam is null)
-            {
-                Debug.WriteLine($"{ParameterName} параметр не найден ({room.Name} - {room.Level.Name})");
-                throw new InvalidOperationException($"{ParameterName} не найден ({room.Name} - {room.Level.Name})");
-            }
-
-            if (!roomTypeParam.HasValue)
-            {
-                Debug.WriteLine($"{ParameterName} параметр не задан ({room.Name} - {room.Level.Name})");
-                throw new InvalidOperationException($"{ParameterName} не задан ({room.Name} - {room.Level.Name})");
-            }
-
-            if (roomTypeParam.StorageType != StorageType.Integer)
-            {
-                Debug.WriteLine($"Неверный тип параметра {ParameterName} ({room.Name} - {room.Level.Name})");
-                throw new InvalidOperationException($"Неверный тип {ParameterName} ({room.Name} - {room.Level.Name})");
-            }
-
-            return (RoomType)roomTypeParam.AsInteger();
+            throw new NotImplementedException();
         }
-
-
-        private double GetRoomArea(Room room)
-        {
-            return room.Area;
-        }
-
 
         private double GetRoomCoefficient(RoomType type)
         {

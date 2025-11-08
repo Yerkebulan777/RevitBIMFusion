@@ -2,6 +2,7 @@ using Autodesk.Revit.Attributes;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Architecture;
 using Autodesk.Revit.UI;
+using System.Diagnostics;
 
 namespace ApartmentCalculator
 {
@@ -19,7 +20,7 @@ namespace ApartmentCalculator
 
             List<RoomInfo> roomInfos = [];
 
-            ICollection<Element> revitRooms = new FilteredElementCollector(doc).OfClass(typeof(Room)).WherePasses(new RoomFilter()).ToElements();
+            ICollection<Element> revitRooms = new FilteredElementCollector(doc).WherePasses(new RoomFilter()).ToElements();
 
             foreach (Element roomElem in revitRooms)
             {
@@ -27,12 +28,11 @@ namespace ApartmentCalculator
                 {
                     if (room.LevelId != ElementId.InvalidElementId)
                     {
-                        RoomMapItem? mapping = RoomAssigner.GetData(room.Name.ToLower());
-
-                        if (mapping is null)
+                        if (!RoomAssigner.TryGetMapping(room, out RoomMapItem mapping))
                         {
                             message = $"Помещение '{room.Name}' не определенно!";
                             uidoc.Selection.SetElementIds([room.Id]);
+                            uidoc.ShowElements(room);
                             return Result.Failed;
                         }
 
@@ -55,13 +55,13 @@ namespace ApartmentCalculator
                     {
                         if (roomInfo.Instance is Room room)
                         {
-                            SetRoomParameter(room, "BI_количество_комнат", apartment.RoomCount);
-                            SetRoomParameter(room, "BI_площадь_квартиры_общая", apartment.TotalArea);
-                            SetRoomParameter(room, "BI_площадь_квартиры_жилая", apartment.LivingArea);
-                            SetRoomParameter(room, "BI_площадь_с_коэффициентом", roomInfo.RoomAreaWithCoeff);
-                            SetRoomParameter(room, "BI_коэффициент_площади", roomInfo.RoomCoefficient);
-                            SetRoomParameter(room, "BI_индекс_помещения", roomInfo.Index);
-                            SetRoomParameter(room, "BI_тип_помещения", roomInfo.RoomType);
+                            SetParameterValue(room, "BI_тип_помещения", roomInfo.RoomType, StorageType.String);
+                            SetParameterValue(room, "BI_индекс_помещения", roomInfo.Index, StorageType.Double);
+                            SetParameterValue(room, "BI_количество_комнат", apartment.RoomCount, StorageType.Integer);
+                            SetParameterValue(room, "BI_площадь_квартиры_общая", apartment.TotalArea, StorageType.Double);
+                            SetParameterValue(room, "BI_площадь_квартиры_жилая", apartment.LivingArea, StorageType.Double);
+                            SetParameterValue(room, "BI_площадь_с_коэффициентом", roomInfo.RoomAreaWithCoeff, StorageType.Double);
+                            SetParameterValue(room, "BI_коэффициент_площади", roomInfo.RoomCoefficient, StorageType.Double);
                         }
                     }
                 }
@@ -74,26 +74,51 @@ namespace ApartmentCalculator
             return Result.Succeeded;
         }
 
-
-        private void SetRoomParameter(Room room, string paramName, object? value)
+        private void SetParameterValue(Element element, string parameterKey, object? value, StorageType storage)
         {
-            Parameter param = room.LookupParameter(paramName);
-
-            if (param != null && !param.IsReadOnly)
+            Parameter parameter = element.LookupParameter(parameterKey);
+            //var sharedParam = SharedParameterElement.Lookup();
+            if (ValidateParameter(parameter, storage))
             {
                 if (value is int intVal)
                 {
-                    _ = param.Set(intVal);
+                    Debug.Assert(parameter.Set(intVal));
                 }
                 else if (value is string stringVal)
                 {
-                    _ = param.Set(stringVal);
+                    Debug.Assert(parameter.Set(stringVal));
                 }
                 else if (value is double doubleVal)
                 {
-                    _ = param.Set(doubleVal);
+                    Debug.Assert(parameter.Set(doubleVal));
                 }
             }
         }
+
+        private bool ValidateParameter(Parameter parameter, StorageType storageType)
+        {
+            if (parameter is null)
+            {
+                Debug.WriteLine($"Элемент не содержит параметр");
+                throw new InvalidOperationException($"Элемент не содержит параметр");
+            }
+
+            if (parameter.IsReadOnly)
+            {
+                Debug.WriteLine($"{parameter!.Definition.Name} только для чтения");
+                throw new InvalidOperationException($"{parameter!.Definition.Name} только для чтения");
+            }
+
+            if (parameter.StorageType != storageType)
+            {
+                Debug.WriteLine($" {parameter!.Definition.Name} имеет неверный тип {parameter.StorageType}");
+                throw new InvalidOperationException($"Неверный тип {parameter!.Definition.Name}");
+            }
+
+            return parameter.ClearValue();
+        }
+
+
+
     }
 }

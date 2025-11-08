@@ -54,6 +54,41 @@ namespace ApartmentCalculator
         }
 
 
+        public static bool TryGetMapping(Room room, out RoomMapItem mapping)
+        {
+            if (room is null)
+            {
+                mapping = null!;
+                return false;
+            }
+
+            string normalizedRoomName = room.Name.Trim().ToLower();
+
+            if (RoomMappingData is null || RoomMappingData.Count == 0)
+            {
+                mapping = null!;
+                return false;
+            }
+
+            if (RoomMappingData.TryGetValue(normalizedRoomName, out mapping))
+            {
+                return true;
+            }
+
+            foreach (KeyValuePair<string, RoomMapItem> kvp in RoomMappingData)
+            {
+                if (normalizedRoomName.Contains(kvp.Key) || kvp.Key.Contains(normalizedRoomName))
+                {
+                    mapping = kvp.Value;
+                    return true;
+                }
+            }
+
+            mapping = null!;
+            return false;
+        }
+
+
         public static bool SetIndexAndType(Room room, string roomName)
         {
             RoomMapItem? roomInfo = GetData(roomName.Trim());
@@ -94,6 +129,7 @@ namespace ApartmentCalculator
             throw new KeyNotFoundException($"Помещение {roomName} не определенно");
         }
 
+
         private static bool SetRoomIndex(Room room, string index)
         {
             Parameter param = room.LookupParameter("BI_индекс_помещения");
@@ -111,6 +147,7 @@ namespace ApartmentCalculator
             RoomMappingData?.Clear();
             RoomMappingData = null;
         }
+
 
     }
 }
