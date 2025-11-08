@@ -4,7 +4,7 @@ using System.Diagnostics;
 namespace ApartmentCalculator
 {
 
-    public enum RoomType
+    public enum ApartmentRoomType
     {
         Unknown = 0,         // Неизвестно
         LivingRoom = 1,      // Жилая комната
@@ -53,7 +53,7 @@ namespace ApartmentCalculator
 
         private void AccumulateApartmentArea(RoomInfo roomInfo, double area, ref ApartmentInfo apartment)
         {
-            RoomType roomType = GetRoomType(roomInfo);
+            ApartmentRoomType roomType = GetRoomType(roomInfo);
 
             double coefficient = GetRoomCoefficient(roomType);
             double roundAreaSqm = Math.Round(area * SQFT_TO_SQM, rounding);
@@ -61,13 +61,13 @@ namespace ApartmentCalculator
 
             switch (roomType)
             {
-                case RoomType.LivingRoom:
+                case ApartmentRoomType.LivingRoom:
                     apartment.RoomCount++;
                     apartment.LivingArea += roundAreaSqm;
                     apartment.TotalArea += roundAreaSqm;
                     break;
 
-                case RoomType.ServiceRoom:
+                case ApartmentRoomType.ServiceRoom:
                     apartment.TotalArea += roundAreaSqm;
                     break;
             }
@@ -89,20 +89,20 @@ namespace ApartmentCalculator
             return room.Number;
         }
 
-        private RoomType GetRoomType(RoomInfo roomInfo)
+        private ApartmentRoomType GetRoomType(RoomInfo roomInfo)
         {
             
 
             throw new NotImplementedException();
         }
 
-        private double GetRoomCoefficient(RoomType type)
+        private double GetRoomCoefficient(ApartmentRoomType type)
         {
             return type switch
             {
-                RoomType.Balcony => 0.5,
-                RoomType.Terrace => 0.3,
-                RoomType.Excluded => 0.0,
+                ApartmentRoomType.Balcony => 0.5,
+                ApartmentRoomType.Terrace => 0.3,
+                ApartmentRoomType.Excluded => 0.0,
                 _ => 1.0
             };
         }
