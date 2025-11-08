@@ -16,7 +16,7 @@ namespace ApartmentCalculator
             RoomAssigner.LoadMappingsFromXml(XmlMappingFilePath);
             UIDocument uidoc = commandData.Application.ActiveUIDocument;
             Document doc = uidoc.Document;
-            int roundingDigits = 2;
+            int roundingDigits = 3;
 
             List<RoomInfo> roomInfos = [];
 
@@ -55,13 +55,14 @@ namespace ApartmentCalculator
                     {
                         if (roomInfo.Instance is Room room)
                         {
+                            SetParameterValue(room, "Назначение", roomInfo.RoomType, StorageType.String);
                             SetParameterValue(room, "BI_тип_помещения", roomInfo.RoomType, StorageType.String);
-                            SetParameterValue(room, "BI_индекс_помещения", roomInfo.Index, StorageType.Double);
                             SetParameterValue(room, "BI_количество_комнат", apartment.RoomCount, StorageType.Integer);
                             SetParameterValue(room, "BI_площадь_квартиры_общая", apartment.TotalArea, StorageType.Double);
                             SetParameterValue(room, "BI_площадь_квартиры_жилая", apartment.LivingArea, StorageType.Double);
                             SetParameterValue(room, "BI_площадь_с_коэффициентом", roomInfo.RoomAreaWithCoeff, StorageType.Double);
                             SetParameterValue(room, "BI_коэффициент_площади", roomInfo.RoomCoefficient, StorageType.Double);
+                            //SetParameterValue(room, "BI_индекс_помещения", roomInfo.RoomCoefficient, StorageType.Double);
                         }
                     }
                 }
