@@ -63,6 +63,7 @@ namespace ApartmentCalculator
                             SetParameterValue(room, "BI_площадь_с_коэффициентом", roomInfo.RoomAreaWithCoeff, StorageType.Double);
                             SetParameterValue(room, "BI_коэффициент_площади", roomInfo.RoomCoefficient, StorageType.Double);
                             //SetParameterValue(room, "BI_индекс_помещения", roomInfo.RoomCoefficient, StorageType.Double);
+                            //SetParameterValue(room, "BI_квартира", roomInfo.RoomCoefficient, StorageType.Double);
                         }
                     }
                 }
