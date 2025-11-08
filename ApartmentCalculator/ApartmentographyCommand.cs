@@ -16,9 +16,8 @@ namespace ApartmentCalculator
             RoomAssigner.LoadMappingsFromXml(XmlMappingFilePath);
             UIDocument uidoc = commandData.Application.ActiveUIDocument;
             Document doc = uidoc.Document;
-            int roundingDigits = 3;
-
             List<RoomInfo> roomInfos = [];
+            int roundingDigits = 3;
 
             ICollection<Element> revitRooms = new FilteredElementCollector(doc).WherePasses(new RoomFilter()).ToElements();
 
