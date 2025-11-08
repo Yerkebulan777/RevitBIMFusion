@@ -42,7 +42,7 @@ namespace ApartmentCalculator
                 }
             }
 
-            ApartmentAreaCalculator calculator = new("BI_тип_помещения", roundingDigits);
+            ApartmentAreaCalculator calculator = new(roundingDigits);
             Dictionary<string, ApartmentInfo> apartments = calculator.ProcessRooms(roomInfos);
 
             using (Transaction tx = new(doc, "Установка параметров помещений и квартир"))

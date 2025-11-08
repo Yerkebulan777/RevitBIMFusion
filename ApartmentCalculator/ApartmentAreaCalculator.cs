@@ -3,6 +3,7 @@ using System.Diagnostics;
 
 namespace ApartmentCalculator
 {
+
     public enum RoomType
     {
         Unknown = 0,         // Неизвестно
@@ -52,7 +53,7 @@ namespace ApartmentCalculator
 
         private void AccumulateApartmentArea(RoomInfo roomInfo, double area, ref ApartmentInfo apartment)
         {
-            RoomType roomType = GetRoomType(roomInfo.Instance);
+            RoomType roomType = GetRoomType(roomInfo);
 
             double coefficient = GetRoomCoefficient(roomType);
             double roundAreaSqm = Math.Round(area * SQFT_TO_SQM, rounding);
@@ -77,7 +78,6 @@ namespace ApartmentCalculator
             roomInfo.RoomArea = roundAreaSqm;
         }
 
-
         private string GetRoomNumber(Room room)
         {
             if (string.IsNullOrEmpty(room.Number))
@@ -89,8 +89,10 @@ namespace ApartmentCalculator
             return room.Number;
         }
 
-        private RoomType GetRoomType(Room instance)
+        private RoomType GetRoomType(RoomInfo roomInfo)
         {
+            
+
             throw new NotImplementedException();
         }
 
