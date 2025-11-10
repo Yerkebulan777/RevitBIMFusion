@@ -1,4 +1,5 @@
-﻿using Autodesk.Revit.DB.Architecture;
+﻿using ApartmentCalculator.Model;
+using Autodesk.Revit.DB.Architecture;
 using System.Diagnostics;
 
 namespace ApartmentCalculator

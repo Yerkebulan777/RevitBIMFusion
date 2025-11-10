@@ -1,4 +1,4 @@
-﻿namespace ApartmentCalculator
+﻿namespace ApartmentCalculator.Model
 {
     public record ApartmentInfo
     {

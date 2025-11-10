@@ -3,7 +3,7 @@ using System.Globalization;
 using System.IO;
 using System.Xml.Linq;
 
-namespace ApartmentCalculator
+namespace ApartmentCalculator.Model
 {
     public sealed class RoomAssigner
     {
