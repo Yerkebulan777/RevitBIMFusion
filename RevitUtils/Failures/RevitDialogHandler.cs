@@ -2,7 +2,7 @@
 using Autodesk.Revit.UI.Events;
 using System.Text;
 
-namespace RevitUtils.UI;
+namespace RevitUtils.Failures;
 
 public static class RevitDialogHandler
 {
@@ -59,6 +59,7 @@ public static class RevitDialogHandler
         void dialogShowingEventHandler(object? sender, DialogBoxShowingEventArgs e)
         {
             string output = HandleDialogShowingEvent(sender, e);
+
             if (!string.IsNullOrWhiteSpace(output))
             {
                 result += "\n DialogEventHandler: " + output;
@@ -66,6 +67,7 @@ public static class RevitDialogHandler
         }
 
         uiapp.DialogBoxShowing += dialogShowingEventHandler;
+
         try
         {
             result = action();
