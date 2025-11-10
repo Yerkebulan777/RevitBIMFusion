@@ -1,80 +1,85 @@
 ﻿using Autodesk.Revit.DB;
 using System.Diagnostics;
-using System.Text;
 
-namespace RevitUtils.RevitHelpers
+namespace RevitUtils.Helpers
 {
     public static class ParameterHelper
     {
-        /// <summary>
-        /// Sets parameter value
-        /// </summary>
-        public static bool SetParamValue(Element element, string paramName, object value)
+        public static void SetParameterValue(Element element, string parameterKey, object? value, StorageType storage)
         {
-            Parameter? parameter = element.LookupParameter(paramName);
-
-            if (parameter != null)
+            if (value != null)
             {
-                // Parameter exists and element is guaranteed to be non-null
-                Debug.Assert(!parameter.IsReadOnly, $"Parameter '{paramName}' is read-only on element {element.Id}");
+                Parameter parameter = element.LookupParameter(parameterKey);
 
-                if (!parameter.IsReadOnly)
+                if (ValidateParameter(parameter, storage))
                 {
-                    switch (parameter.StorageType)
-                    {
-                        case StorageType.Double:
-                            if (value is double doubleVal)
-                            {
-                                return parameter!.Set(doubleVal);
-                            }
-                            return parameter!.Set(Convert.ToDouble(value));
-
-                        case StorageType.Integer:
-                            if (value is int intVal)
-                            {
-                                return parameter!.Set(intVal);
-                            }
-                            return parameter!.Set(Convert.ToInt32(value));
-
-                        case StorageType.String:
-                            if (value is string strVal)
-                            {
-                                return parameter!.Set(strVal);
-                            }
-                            return parameter!.Set(Convert.ToString(value));
-                    }
+                    Debug.Assert(SetValue(parameter, value));
                 }
+
+            }
+
+            throw new InvalidOperationException($"Значение для параметра {parameterKey} не может быть null");
+        }
+
+
+        private static bool ValidateParameter(Parameter parameter, StorageType storageType)
+        {
+            if (parameter is null)
+            {
+                Debug.WriteLine($"Элемент не содержит параметр");
+                throw new InvalidOperationException($"Элемент не содержит параметр");
+            }
+
+            if (parameter.IsReadOnly)
+            {
+                Debug.WriteLine($"{parameter!.Definition.Name} только для чтения");
+                throw new InvalidOperationException($"{parameter!.Definition.Name} только для чтения");
+            }
+
+            if (parameter.StorageType != storageType)
+            {
+                Debug.WriteLine($" {parameter!.Definition.Name} имеет неверный тип {parameter.StorageType}");
+                throw new InvalidOperationException($"Неверный тип {parameter!.Definition.Name}");
+            }
+
+            return parameter.ClearValue();
+        }
+
+
+        private static bool SetValue(Parameter parameter, object value)
+        {
+            switch (parameter.StorageType)
+            {
+                case StorageType.Double:
+
+                    if (value is double doubleVal)
+                    {
+                        return parameter.Set(doubleVal);
+                    }
+                    return parameter!.Set(Convert.ToDouble(value));
+
+                case StorageType.Integer:
+
+                    if (value is int intVal)
+                    {
+                        return parameter.Set(intVal);
+                    }
+
+                    return parameter.Set(Convert.ToInt32(value));
+
+                case StorageType.String:
+
+                    if (value is string strVal)
+                    {
+                        return parameter.Set(strVal);
+                    }
+
+                    return parameter.Set(Convert.ToString(value));
             }
 
             return false;
         }
 
-        /// <summary>
-        /// Gets numeric parameter value by BuiltInParameter
-        /// </summary>
-        public static double GetValueAsDouble(Element element, BuiltInParameter paramId)
-        {
-            Parameter parameter = element.get_Parameter(paramId);
-            return parameter.HasValue ? parameter.AsDouble() : 0;
-        }
-
-        /// <summary>
-        /// Validates presence of shared parameter in project
-        /// </summary>
-        public static bool ValidateSharedParameter(Document doc, Guid guid, StringBuilder messageBuilder)
-        {
-            SharedParameterElement sharedParam = SharedParameterElement.Lookup(doc, guid);
-
-            if (sharedParam is null)
-            {
-                _ = messageBuilder.AppendLine("Shared parameter not found in the project");
-                _ = messageBuilder.AppendLine("Add the parameter via Manage > Shared Parameters");
-                return false;
-            }
-
-            _ = messageBuilder.AppendLine($"Parameter found: {sharedParam.Name}");
-            return true;
-        }
 
 
     }

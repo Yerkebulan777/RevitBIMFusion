@@ -2,6 +2,7 @@ using Autodesk.Revit.Attributes;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Architecture;
 using Autodesk.Revit.UI;
+using RevitUtils.Helpers;
 using System.Diagnostics;
 
 namespace ApartmentCalculator
@@ -54,13 +55,13 @@ namespace ApartmentCalculator
                     {
                         if (roomInfo.Instance is Room room)
                         {
-                            SetParameterValue(room, "Назначение", roomInfo.RoomType, StorageType.String);
-                            SetParameterValue(room, "BI_тип_помещения", roomInfo.RoomType, StorageType.String);
-                            SetParameterValue(room, "BI_количество_комнат", apartment.RoomCount, StorageType.Integer);
-                            SetParameterValue(room, "BI_площадь_квартиры_общая", apartment.TotalArea, StorageType.Double);
-                            SetParameterValue(room, "BI_площадь_квартиры_жилая", apartment.LivingArea, StorageType.Double);
-                            SetParameterValue(room, "BI_площадь_с_коэффициентом", roomInfo.RoomAreaWithCoeff, StorageType.Double);
-                            SetParameterValue(room, "BI_коэффициент_площади", roomInfo.RoomCoefficient, StorageType.Double);
+                            ParameterHelper.SetParameterValue(room, "Назначение", roomInfo.RoomType, StorageType.String);
+                            ParameterHelper.SetParameterValue(room, "BI_тип_помещения", roomInfo.RoomType, StorageType.String);
+                            ParameterHelper.SetParameterValue(room, "BI_количество_комнат", apartment.RoomCount, StorageType.Integer);
+                            ParameterHelper.SetParameterValue(room, "BI_площадь_квартиры_общая", apartment.TotalArea, StorageType.Double);
+                            ParameterHelper.SetParameterValue(room, "BI_площадь_квартиры_жилая", apartment.LivingArea, StorageType.Double);
+                            ParameterHelper.SetParameterValue(room, "BI_площадь_с_коэффициентом", roomInfo.RoomAreaWithCoeff, StorageType.Double);
+                            ParameterHelper.SetParameterValue(room, "BI_коэффициент_площади", roomInfo.RoomCoefficient, StorageType.Double);
                             //SetParameterValue(room, "BI_индекс_помещения", roomInfo.RoomCoefficient, StorageType.Double);
                             //SetParameterValue(room, "BI_квартира", roomInfo.RoomCoefficient, StorageType.Double);
                         }
@@ -75,49 +76,6 @@ namespace ApartmentCalculator
             return Result.Succeeded;
         }
 
-        private void SetParameterValue(Element element, string parameterKey, object? value, StorageType storage)
-        {
-            Parameter parameter = element.LookupParameter(parameterKey);
-            //var sharedParam = SharedParameterElement.Lookup();
-            if (ValidateParameter(parameter, storage))
-            {
-                if (value is int intVal)
-                {
-                    Debug.Assert(parameter.Set(intVal));
-                }
-                else if (value is string stringVal)
-                {
-                    Debug.Assert(parameter.Set(stringVal));
-                }
-                else if (value is double doubleVal)
-                {
-                    Debug.Assert(parameter.Set(doubleVal));
-                }
-            }
-        }
-
-        private bool ValidateParameter(Parameter parameter, StorageType storageType)
-        {
-            if (parameter is null)
-            {
-                Debug.WriteLine($"Элемент не содержит параметр");
-                throw new InvalidOperationException($"Элемент не содержит параметр");
-            }
-
-            if (parameter.IsReadOnly)
-            {
-                Debug.WriteLine($"{parameter!.Definition.Name} только для чтения");
-                throw new InvalidOperationException($"{parameter!.Definition.Name} только для чтения");
-            }
-
-            if (parameter.StorageType != storageType)
-            {
-                Debug.WriteLine($" {parameter!.Definition.Name} имеет неверный тип {parameter.StorageType}");
-                throw new InvalidOperationException($"Неверный тип {parameter!.Definition.Name}");
-            }
-
-            return parameter.ClearValue();
-        }
 
 
 

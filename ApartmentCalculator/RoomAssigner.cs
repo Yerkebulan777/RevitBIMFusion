@@ -8,10 +8,10 @@ namespace ApartmentCalculator
 {
     public sealed class RoomAssigner
     {
-        // Основной словарь: имя помещения → данные маппинга
+        private static readonly HashSet<char> Vowels = ['а', 'е', 'ё', 'и', 'о', 'у', 'ы', 'э', 'ю', 'я'];
+        private static readonly TextInfo textInfo = CultureInfo.CurrentCulture.TextInfo;
         private static Dictionary<string, RoomMapItem>? RoomMappingData;
-
-
+        
         /// <summary>
         /// Получает путь к XML файлу с маппингами помещений
         /// </summary>
@@ -89,35 +89,37 @@ namespace ApartmentCalculator
         /// </summary>
         public static bool TryGetMapping(Room room, out RoomMapItem mapping)
         {
-            if (room is null)
-            {
-                throw new ArgumentNullException(nameof(room));
-            }
 
             if (RoomMappingData?.Count > 0)
             {
                 string roomName = room.Name.Trim();
-                string normalizedRoomName = roomName.ToLower();
 
-                if (RoomMappingData.TryGetValue(normalizedRoomName, out mapping))
+                if (RoomMappingData.TryGetValue(roomName, out mapping))
                 {
                     return true;
                 }
 
+                string shortenedName = TrimTrailingVowels(roomName.ToLower());
+
                 foreach (KeyValuePair<string, RoomMapItem> kvp in RoomMappingData)
                 {
-                    if (normalizedRoomName.Contains(kvp.Key) || kvp.Key.Contains(normalizedRoomName))
+                    string keyNormalized = kvp.Key.ToLower();
+
+                    if (shortenedName.Contains(keyNormalized))
+                    {
+                        mapping = kvp.Value;
+                        return true;
+                    }
+
+                    if (keyNormalized.Contains(shortenedName))
                     {
                         mapping = kvp.Value;
                         return true;
                     }
                 }
-
-                mapping = null!;
-                return false;
             }
 
-            throw new InvalidOperationException("Данные сопоставления не загружены");
+            throw new KeyNotFoundException($"Помещение '{room.Name}' не определено в маппингах");
         }
 
         /// <summary>
@@ -189,6 +191,29 @@ namespace ApartmentCalculator
         {
             RoomMappingData?.Clear();
             RoomMappingData = null;
+        }
+
+
+        private static string TrimTrailingVowels(string value)
+        {
+            if (!string.IsNullOrWhiteSpace(value))
+            {
+                int remove = 0;
+                int characters = 3;
+                int idx = value.Length;
+                while (idx > characters && remove < characters)
+                {
+                    if (Vowels.Contains(value[idx]))
+                    {
+                        idx--;
+                        remove++;
+                        continue;
+                    }
+                    return value.Substring(0, idx);
+                }
+            }
+
+            return value;
         }
 
 

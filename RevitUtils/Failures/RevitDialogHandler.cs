@@ -19,10 +19,13 @@ public static class RevitDialogHandler
         try
         {
             string dialogId = args.DialogId;
+
             _ = messageBuilder.AppendLine($"DialogId: {dialogId}");
+
             if (args is TaskDialogShowingEventArgs taskEventArgs)
             {
                 _ = messageBuilder.AppendLine("\tMessage: " + taskEventArgs.Message);
+
                 if (taskEventArgs.DialogId == "TaskDialog_Missing_Third_Party_Updater")
                 {
                     dialogResult = 1001;
