@@ -5,18 +5,21 @@ namespace ApartmentCalculator
     public record RoomInfo : IEquatable<RoomInfo>
     {
         public readonly Room Instance;
-        public RoomInfo(Room room, string index, string type)  
+        public readonly double SpaceIndex;
+        public RoomInfo(Room room, string index, string type)
         {
-            Index = index;
-            Designation = type;
             Instance = room;
+            Designation = type ?? string.Empty;
+            if (!double.TryParse(index, out SpaceIndex))
+            {
+                throw new ArgumentException("Index is not valid", nameof(index));
+            }
         }
 
-        public string? Index { get; set; }
         public double RoomArea { get; set; }
-        public string? Designation { get; set; }
-        public double RoomCoefficient { get; set; }     
-        public double RoomAreaWithCoeff { get; set; }  
+        public string Designation { get; set; }
+        public double RoomCoefficient { get; set; }
+        public double RoomAreaWithCoeff { get; set; }
     }
 
 

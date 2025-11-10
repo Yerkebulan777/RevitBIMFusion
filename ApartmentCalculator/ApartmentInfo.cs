@@ -2,10 +2,16 @@
 {
     public record ApartmentInfo
     {
+        public readonly int ApartmentNumberInt;
         public readonly string ApartmentNumber;
         public ApartmentInfo(string apartmentNumber)
         {
             ApartmentNumber = apartmentNumber;
+
+            if (!int.TryParse(apartmentNumber, out ApartmentNumberInt))
+            {
+                throw new ArgumentException("Apartment number is not a valid", nameof(apartmentNumber));
+            }
         }
 
         public double TotalAreaWithCoeff { get; set; }

@@ -62,13 +62,17 @@ namespace ApartmentCalculator
                         {
                             ParameterHelper.SetParameterValue(room, "Назначение", roomInfo.Designation, StorageType.String);
                             ParameterHelper.SetParameterValue(room, "BI_тип_помещения", roomInfo.Designation, StorageType.String);
-                            ParameterHelper.SetParameterValue(room, "BI_количество_комнат", apartment.RoomCount, StorageType.Integer);
-                            ParameterHelper.SetParameterValue(room, "BI_площадь_квартиры_общая", apartment.TotalArea, StorageType.Double);
-                            ParameterHelper.SetParameterValue(room, "BI_площадь_квартиры_жилая", apartment.LivingArea, StorageType.Double);
-                            ParameterHelper.SetParameterValue(room, "BI_площадь_с_коэффициентом", roomInfo.RoomAreaWithCoeff, StorageType.Double);
-                            ParameterHelper.SetParameterValue(room, "BI_коэффициент_площади", roomInfo.RoomCoefficient, StorageType.Double);
-                            ParameterHelper.SetParameterValue(room, "BI_индекс_помещения", roomInfo.RoomCoefficient, StorageType.Double);
-                            //SetParameterValue(room, "BI_квартира", roomInfo.RoomCoefficient, StorageType.Double);
+                            ParameterHelper.SetParameterValue(room, "BI_индекс_помещения", roomInfo.SpaceIndex, StorageType.Double);
+
+                            if (Math.Round(roomInfo.SpaceIndex) == 1)
+                            {
+                                ParameterHelper.SetParameterValue(room, "BI_квартира", apartment.ApartmentNumberInt, StorageType.Double);
+                                ParameterHelper.SetParameterValue(room, "BI_количество_комнат", apartment.RoomCount, StorageType.Integer);
+                                ParameterHelper.SetParameterValue(room, "BI_площадь_квартиры_общая", apartment.TotalArea, StorageType.Double);
+                                ParameterHelper.SetParameterValue(room, "BI_площадь_квартиры_жилая", apartment.LivingArea, StorageType.Double);
+                                ParameterHelper.SetParameterValue(room, "BI_площадь_с_коэффициентом", roomInfo.RoomAreaWithCoeff, StorageType.Double);
+                                ParameterHelper.SetParameterValue(room, "BI_коэффициент_площади", roomInfo.RoomCoefficient, StorageType.Double);
+                            }
                         }
                     }
                 }

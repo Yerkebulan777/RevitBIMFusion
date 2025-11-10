@@ -1,4 +1,3 @@
-using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Architecture;
 using System.Globalization;
 using System.IO;
@@ -9,7 +8,6 @@ namespace ApartmentCalculator
     public sealed class RoomAssigner
     {
         private static readonly HashSet<char> Vowels = ['а', 'е', 'ё', 'и', 'о', 'у', 'ы', 'э', 'ю', 'я'];
-        private static readonly TextInfo textInfo = CultureInfo.CurrentCulture.TextInfo;
         private static Dictionary<string, RoomMapItem>? RoomMappingData;
 
         /// <summary>
@@ -83,7 +81,6 @@ namespace ApartmentCalculator
 
         /// <summary>
         /// Пытается получить маппинг для помещения
-        /// Поиск выполняется в следующем порядке:
         /// </summary>
         public static bool TryGetMapping(Room room, out RoomMapItem mapping)
         {
@@ -120,16 +117,6 @@ namespace ApartmentCalculator
             throw new KeyNotFoundException($"Помещение '{room.Name}' не определено в маппингах");
         }
 
- 
-
- 
-
-        public static void ClearCache()
-        {
-            RoomMappingData?.Clear();
-            RoomMappingData = null;
-        }
-
 
         private static string TrimTrailingVowels(string value)
         {
@@ -153,6 +140,12 @@ namespace ApartmentCalculator
             return value;
         }
 
+
+        public static void ClearCache()
+        {
+            RoomMappingData?.Clear();
+            RoomMappingData = null;
+        }
 
 
     }

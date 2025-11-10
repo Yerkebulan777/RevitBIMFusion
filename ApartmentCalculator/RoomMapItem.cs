@@ -31,7 +31,7 @@ namespace ApartmentCalculator
         ///// </summary>
         //public RoomMapItem(string index, string designation)
         //{
-        //    Index = index;
+        //    SpaceIndex = index;
         //    Designation = designation;
         //    KeyName = string.Empty;
         //    Coefficient = 1.0;
