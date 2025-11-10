@@ -3,7 +3,6 @@ using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Architecture;
 using Autodesk.Revit.UI;
 using RevitUtils.Helpers;
-using System.Diagnostics;
 
 namespace ApartmentCalculator
 {
@@ -11,6 +10,12 @@ namespace ApartmentCalculator
     public class ApartmentographyCommand : IExternalCommand
     {
         private static readonly string XmlMappingFilePath = RoomAssigner.GetXmlMappingPath();
+
+        // Правило задания параметра «BI_квартира»:
+        //1. Нумерация квартир начинается с входной группы со двора слева направо по часовой стрелке(на первых жилых этажах).
+        //2. Нумерация квартир продолжается с лестницы слева направо по часовой стрелке(как правило на типовых этажах).
+        //3. Нумерация сквозная начинается с первого подъезда по порядку.
+        //4. Нумерация офисов проводится с лицевого фасада (не со двора) слева направо начиная с последнего подъезда по порядку.
 
         public Result Execute(ExternalCommandData commandData, ref string message, ElementSet elements)
         {
@@ -55,14 +60,14 @@ namespace ApartmentCalculator
                     {
                         if (roomInfo.Instance is Room room)
                         {
-                            ParameterHelper.SetParameterValue(room, "Назначение", roomInfo.RoomType, StorageType.String);
-                            ParameterHelper.SetParameterValue(room, "BI_тип_помещения", roomInfo.RoomType, StorageType.String);
+                            ParameterHelper.SetParameterValue(room, "Назначение", roomInfo.Designation, StorageType.String);
+                            ParameterHelper.SetParameterValue(room, "BI_тип_помещения", roomInfo.Designation, StorageType.String);
                             ParameterHelper.SetParameterValue(room, "BI_количество_комнат", apartment.RoomCount, StorageType.Integer);
                             ParameterHelper.SetParameterValue(room, "BI_площадь_квартиры_общая", apartment.TotalArea, StorageType.Double);
                             ParameterHelper.SetParameterValue(room, "BI_площадь_квартиры_жилая", apartment.LivingArea, StorageType.Double);
                             ParameterHelper.SetParameterValue(room, "BI_площадь_с_коэффициентом", roomInfo.RoomAreaWithCoeff, StorageType.Double);
                             ParameterHelper.SetParameterValue(room, "BI_коэффициент_площади", roomInfo.RoomCoefficient, StorageType.Double);
-                            //SetParameterValue(room, "BI_индекс_помещения", roomInfo.RoomCoefficient, StorageType.Double);
+                            ParameterHelper.SetParameterValue(room, "BI_индекс_помещения", roomInfo.RoomCoefficient, StorageType.Double);
                             //SetParameterValue(room, "BI_квартира", roomInfo.RoomCoefficient, StorageType.Double);
                         }
                     }

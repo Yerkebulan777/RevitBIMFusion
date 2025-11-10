@@ -11,7 +11,7 @@ namespace ApartmentCalculator
         private static readonly HashSet<char> Vowels = ['а', 'е', 'ё', 'и', 'о', 'у', 'ы', 'э', 'ю', 'я'];
         private static readonly TextInfo textInfo = CultureInfo.CurrentCulture.TextInfo;
         private static Dictionary<string, RoomMapItem>? RoomMappingData;
-        
+
         /// <summary>
         /// Получает путь к XML файлу с маппингами помещений
         /// </summary>
@@ -23,20 +23,18 @@ namespace ApartmentCalculator
 
         /// <summary>
         /// Загружает маппинги помещений из XML файла
-        /// 
+        /// </summary>
         public static void LoadMappingsFromXml(string xmlFilePath)
         {
             if (RoomMappingData is null || RoomMappingData.Count == 0)
             {
                 try
                 {
-                    XDocument doc = XDocument.Load(xmlFilePath);
-                    XElement root = doc.Root!;
-
-                    IEnumerable<XElement> categories = root.Elements()
-                        .Where(e => e.Name.LocalName == "Category");
+                    XElement root = XDocument.Load(xmlFilePath).Root!;
 
                     RoomMappingData = new Dictionary<string, RoomMapItem>(StringComparer.OrdinalIgnoreCase);
+
+                    IEnumerable<XElement> categories = root.Elements().Where(e => e.Name.LocalName == "Category");
 
                     foreach (XElement? category in categories)
                     {
@@ -122,70 +120,9 @@ namespace ApartmentCalculator
             throw new KeyNotFoundException($"Помещение '{room.Name}' не определено в маппингах");
         }
 
-        /// <summary>
-        /// Устанавливает индекс и назначение для помещения в параметры Revit
-        /// </summary>
-        public static bool SetIndexAndDesignation(Room room, RoomMapItem roomInfo)
-        {
-            bool designationSet = SetRoomDesignation(room, roomInfo.Designation);
-            bool indexSet = SetRoomIndex(room, roomInfo.Index);
+ 
 
-            return designationSet && indexSet;
-        }
-
-        /// <summary>
-        /// Получает данные маппинга по имени помещения
-        /// </summary>
-        public static RoomMapItem GetData(string roomName)
-        {
-            string normalizedRoomName = roomName.Trim().ToLower();
-
-            if (RoomMappingData?.Count > 0)
-            {
-                if (RoomMappingData.TryGetValue(normalizedRoomName, out RoomMapItem mapItem))
-                {
-                    return mapItem;
-                }
-
-                foreach (KeyValuePair<string, RoomMapItem> kvp in RoomMappingData)
-                {
-                    if (normalizedRoomName.Contains(kvp.Key))
-                    {
-                        return kvp.Value;
-                    }
-                    if (kvp.Key.Contains(normalizedRoomName))
-                    {
-                        return kvp.Value;
-                    }
-                }
-            }
-
-            throw new KeyNotFoundException($"Помещение '{roomName}' не определено в маппингах");
-        }
-
-        /// <summary>
-        /// Устанавливает индекс помещения в параметр Revit
-        /// </summary>
-        private static bool SetRoomIndex(Room room, string index)
-        {
-            Parameter param = room.LookupParameter("BI_индекс_помещения");
-            return param != null && !param.IsReadOnly && param.Set(index);
-        }
-
-        /// <summary>
-        /// Устанавливает назначение помещения в параметр Revit
-        /// </summary>
-        private static bool SetRoomDesignation(Room room, string designation)
-        {
-            Parameter param = room.LookupParameter("BI_назначение_помещения");
-
-            if (param == null || param.IsReadOnly)
-            {
-                param = room.LookupParameter("BI_тип_помещения");
-            }
-
-            return param != null && !param.IsReadOnly && param.Set(designation);
-        }
+ 
 
         public static void ClearCache()
         {

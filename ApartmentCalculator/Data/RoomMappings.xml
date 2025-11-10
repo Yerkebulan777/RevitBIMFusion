@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<RoomMappings xmlns="http://apartment-calculator.schema" version="3.0">
+<RoomMappings xmlns="http://apartment-calculator.schema">
 	<Category index="0" designation="Не учитывается">
 		<Room key_name="ВС_Второй свет" name="Второй свет" coefficient="0"/>
 		<Room key_name="ВС_Неэксплуатируемая кровля" name="Кровля" coefficient="0"/>
@@ -146,7 +146,6 @@
 		<Room key_name="Тех_Инженерные ниши" name="Инженерные ниши" coefficient="1"/>
 		<Room key_name="Тех_Кроссовая" name="Кроссовая" coefficient="1"/>
 		<Room key_name="Тех_Лестничная клетка" name="Лестничная клетка" coefficient="1"/>
-		<Room key_name="Пар_Насосная" name="Насосная" coefficient="1"/>
 		<Room key_name="Тех_Насосная АТП" name="Насосная АТП" coefficient="1"/>
 		<Room key_name="Тех_Насосная для полива" name="Насосная для полива" coefficient="1"/>
 		<Room key_name="Тех_Насосная хоз. пит." name="Насосная хоз. пит." coefficient="1"/>
@@ -154,7 +153,6 @@
 		<Room key_name="Тех_Подвальное помещение" name="Подвальное помещение" coefficient="1"/>
 		<Room key_name="Тех_Помещение выхода на кровлю" name="Помещение выхода на кровлю" coefficient="1"/>
 		<Room key_name="Тех_Помещение связи" name="Помещение связи" coefficient="1"/>
-		<Room key_name="Пар_С/у" name="С/у" coefficient="1"/>
 		<Room key_name="Тех_Стат.камера" name="Стат.камера" coefficient="1"/>
 		<Room key_name="Тех_Тамбур-шлюз" name="Тамбур-шлюз" coefficient="1"/>
 		<Room key_name="Тех_Тепловой пункт" name="Тепловой пункт" coefficient="1"/>
