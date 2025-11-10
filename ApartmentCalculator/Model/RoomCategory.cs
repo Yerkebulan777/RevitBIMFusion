@@ -1,6 +1,6 @@
 ﻿namespace ApartmentCalculator.Model
 {
-    public enum AreaCategory
+    public enum RoomCategory
     {
         Unknown = 0,         // Неизвестно
         LivingRoom = 1,      // Жилая комната

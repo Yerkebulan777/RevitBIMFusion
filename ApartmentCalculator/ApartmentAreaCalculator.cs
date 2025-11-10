@@ -42,21 +42,21 @@ namespace ApartmentCalculator
 
         private void AccumulateApartmentArea(RoomInfo roomInfo, double area, ref ApartmentInfo apartment)
         {
-            AreaCategory roomType = GetRoomType(roomInfo);
+            RoomCategory roomType =  roomInfo.RoomCategory;
 
-            double coefficient = GetRoomCoefficient(roomType);
+            double coefficient = roomInfo.RoomCoefficient;
             double roundAreaSqm = Math.Round(area * SQFT_TO_SQM, rounding);
             double areaWithCoeff = Math.Round(coefficient * roundAreaSqm, rounding);
 
             switch (roomType)
             {
-                case AreaCategory.LivingRoom:
+                case RoomCategory.LivingRoom:
                     apartment.RoomCount++;
                     apartment.LivingArea += roundAreaSqm;
                     apartment.TotalArea += roundAreaSqm;
                     break;
 
-                case AreaCategory.ServiceRoom:
+                case RoomCategory.ServiceRoom:
                     apartment.TotalArea += roundAreaSqm;
                     break;
             }
@@ -77,25 +77,6 @@ namespace ApartmentCalculator
 
             return room.Number;
         }
-
-        private AreaCategory GetRoomType(RoomInfo roomInfo)
-        {
-            
-
-            throw new NotImplementedException();
-        }
-
-        private double GetRoomCoefficient(AreaCategory type)
-        {
-            return type switch
-            {
-                AreaCategory.Balcony => 0.5,
-                AreaCategory.Terrace => 0.3,
-                AreaCategory.Excluded => 0.0,
-                _ => 1.0
-            };
-        }
-
 
 
     }

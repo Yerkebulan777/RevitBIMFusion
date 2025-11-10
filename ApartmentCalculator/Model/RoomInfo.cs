@@ -1,4 +1,5 @@
-﻿using Autodesk.Revit.DB.Architecture;
+﻿using ApartmentCalculator.Model;
+using Autodesk.Revit.DB.Architecture;
 
 namespace ApartmentCalculator
 {
@@ -10,9 +11,9 @@ namespace ApartmentCalculator
         {
             Instance = room;
             Designation = type ?? string.Empty;
-            if (!double.TryParse(index, out SpaceIndex))
+            if (double.TryParse(index, out SpaceIndex))
             {
-                throw new ArgumentException("Index is not valid", nameof(index));
+                RoomCategory = RoomCategory.Unknown;
             }
         }
 
@@ -20,6 +21,7 @@ namespace ApartmentCalculator
         public string Designation { get; set; }
         public double RoomCoefficient { get; set; }
         public double RoomAreaWithCoeff { get; set; }
+        public RoomCategory RoomCategory { get; internal set; }
     }
 
 
