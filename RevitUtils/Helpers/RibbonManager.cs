@@ -2,7 +2,7 @@ using Autodesk.Revit.UI;
 using System.Diagnostics;
 using System.Windows.Media;
 
-namespace RevitUtils
+namespace RevitUtils.RevitHelpers
 {
     public static class RibbonManager
     {

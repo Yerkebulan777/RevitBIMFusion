@@ -2,7 +2,7 @@
 using System.Diagnostics;
 
 
-namespace RevitUtils
+namespace RevitUtils.RevitHelpers
 {
     /// <summary>
     /// Статический класс для работы с вложенными семействами в редакторе семейств

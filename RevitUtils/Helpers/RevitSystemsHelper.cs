@@ -3,7 +3,7 @@ using Autodesk.Revit.DB.Mechanical;
 using Autodesk.Revit.DB.Plumbing;
 using System.Diagnostics;
 
-namespace RevitUtils
+namespace RevitUtils.RevitHelpers
 {
     internal static class RevitSystemsHelper
     {

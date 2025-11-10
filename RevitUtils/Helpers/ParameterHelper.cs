@@ -2,7 +2,7 @@
 using System.Diagnostics;
 using System.Text;
 
-namespace RevitUtils
+namespace RevitUtils.RevitHelpers
 {
     public static class ParameterHelper
     {

@@ -1,6 +1,6 @@
 ﻿using Autodesk.Revit.DB;
 
-namespace RevitUtils
+namespace RevitUtils.RevitHelpers
 {
     public static class TransactionHelper
     {

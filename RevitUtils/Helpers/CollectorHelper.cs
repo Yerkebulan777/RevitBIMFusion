@@ -3,7 +3,7 @@ using System.Text;
 using Document = Autodesk.Revit.DB.Document;
 
 
-namespace RevitUtils
+namespace RevitUtils.RevitHelpers
 {
     public static class CollectorHelper
     {
@@ -14,7 +14,7 @@ namespace RevitUtils
         {
             FilterNumericLess evaluator = new();
             ParameterValueProvider provider = new(new ElementId(BuiltInParameter.LEVEL_ELEV));
-            double maximum = UnitManager.MmToFoot((elevationLimitMeters * 1000) - 1000);
+            double maximum = UnitManager.MmToFoot(elevationLimitMeters * 1000 - 1000);
             FilterDoubleRule rule = new(provider, evaluator, maximum, 5E-3);
 
             return new FilteredElementCollector(doc).OfClass(typeof(Level))

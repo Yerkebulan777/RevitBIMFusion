@@ -5,7 +5,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace RevitUtils
+namespace RevitUtils.RevitHelpers
 {
     public static class SheetModelHelper
     {
@@ -118,7 +118,7 @@ namespace RevitUtils
                 ? $"{projectName} - Лист-{normalizedNumber} - {viewSheetName}"
                 : $"{projectName} - Лист-{groupName}-{normalizedNumber} - {viewSheetName}";
 
-            return StringHelper.ReplaceInvalidChars(StringHelper.NormalizeLength(sheetTitle));
+            return sheetTitle.NormalizeLength().ReplaceInvalidChars();
         }
 
         /// <summary>
@@ -170,7 +170,7 @@ namespace RevitUtils
                     }
                 }
 
-                return StringHelper.ReplaceInvalidChars(builder.ToString());
+                return builder.ToString().ReplaceInvalidChars();
             }
 
             return string.Empty;
@@ -202,7 +202,7 @@ namespace RevitUtils
         /// </summary>
         private static string NormalizeSheetNumber(string inputSheetNumber)
         {
-            return StringHelper.ReplaceInvalidChars(inputSheetNumber).TrimStart('0').TrimEnd('.');
+            return inputSheetNumber.ReplaceInvalidChars().TrimStart('0').TrimEnd('.');
         }
 
 

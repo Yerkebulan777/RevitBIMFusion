@@ -35,7 +35,7 @@ namespace ApartmentCalculator
                             return Result.Failed;
                         }
 
-                        RoomInfo roomInfo = new(room, mapping.Index, mapping.RoomType);
+                        RoomInfo roomInfo = new(room, mapping.Index, mapping.Designation);
                         roomInfos.Add(roomInfo);
                     }
                 }

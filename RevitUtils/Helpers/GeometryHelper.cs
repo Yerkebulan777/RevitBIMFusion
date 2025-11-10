@@ -1,7 +1,7 @@
 ﻿using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Architecture;
 
-namespace RevitUtils
+namespace RevitUtils.RevitHelpers
 {
     public static class GeometryHelper
     {

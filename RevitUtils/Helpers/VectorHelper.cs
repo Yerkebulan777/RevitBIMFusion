@@ -1,6 +1,6 @@
 ﻿using Autodesk.Revit.DB;
 
-namespace RevitUtils
+namespace RevitUtils.RevitHelpers
 {
     public class VectorHelper
     {
@@ -37,9 +37,9 @@ namespace RevitUtils
 
             for (int idx = 0; idx < directions.Count(); idx++)
             {
-                double newX = (mxx * eigenvector.X) + (mxy * eigenvector.Y) + (mxz * eigenvector.Z);
-                double newY = (mxy * eigenvector.X) + (myy * eigenvector.Y) + (myz * eigenvector.Z);
-                double newZ = (mxz * eigenvector.X) + (myz * eigenvector.Y) + (mzz * eigenvector.Z);
+                double newX = mxx * eigenvector.X + mxy * eigenvector.Y + mxz * eigenvector.Z;
+                double newY = mxy * eigenvector.X + myy * eigenvector.Y + myz * eigenvector.Z;
+                double newZ = mxz * eigenvector.X + myz * eigenvector.Y + mzz * eigenvector.Z;
 
                 XYZ newEigenvector = new XYZ(newX, newY, newZ).Normalize();
 

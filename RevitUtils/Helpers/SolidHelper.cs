@@ -1,7 +1,7 @@
 ﻿using Autodesk.Revit.DB;
 using System.Diagnostics;
 
-namespace RevitUtils
+namespace RevitUtils.RevitHelpers
 {
     public static class SolidHelper
     {
