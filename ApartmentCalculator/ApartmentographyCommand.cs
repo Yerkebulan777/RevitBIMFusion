@@ -50,7 +50,7 @@ namespace ApartmentCalculator
             ApartmentAreaCalculator calculator = new(roundingDigits);
             Dictionary<string, ApartmentInfo> apartments = calculator.ProcessRooms(roomInfos);
 
-            using (Transaction tx = new(doc, "Установка параметров помещений и квартир"))
+            using (Transaction tx = new(doc, "Установка параметров помещений"))
             {
                 _ = tx.Start();
 
