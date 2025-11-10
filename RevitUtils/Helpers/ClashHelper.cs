@@ -5,7 +5,6 @@ namespace RevitUtils
 {
     internal static class ClashHelper
     {
-
         /// <summary>
         ///  Получение воздуховодов и труб, пересекающихся с заданным узлом.
         /// </summary>
