@@ -4,10 +4,9 @@
     {
         Unknown = 0,         // Неизвестно
         LivingRoom = 1,      // Жилая комната
-        PublicArea = 3,       // Общая площадь
+        PublicArea = 3,      // Общая площадь
         ServiceRoom = 2,     // Служебное помещение
     }
-
 
 
 }
