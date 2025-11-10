@@ -84,7 +84,6 @@ namespace ApartmentCalculator
         /// </summary>
         public static bool TryGetMapping(Room room, out RoomMapItem mapping)
         {
-
             if (RoomMappingData?.Count > 0)
             {
                 string roomName = room.Name.Trim();
