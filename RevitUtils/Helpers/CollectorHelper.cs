@@ -3,7 +3,7 @@ using System.Text;
 using Document = Autodesk.Revit.DB.Document;
 
 
-namespace RevitUtils.RevitHelpers
+namespace RevitUtils.Helpers
 {
     public static class CollectorHelper
     {
@@ -48,8 +48,7 @@ namespace RevitUtils.RevitHelpers
         /// </summary>
         public static FilteredElementCollector CollectInstancesByFamilyName(Document doc, BuiltInCategory bic, string familyName)
         {
-            List<ElementFilter> filters = new List<ElementFilter>();
-            filters.Add(new Autodesk.Revit.DB.Architecture.RoomFilter());
+            List<ElementFilter> filters = [new Autodesk.Revit.DB.Architecture.RoomFilter()];
             FilteredElementCollector collector = new FilteredElementCollector(doc).OfClass(typeof(Family));
 
             foreach (Family family in collector.OfType<Family>().Where(family => family.Name.Contains(familyName)))
@@ -100,9 +99,10 @@ namespace RevitUtils.RevitHelpers
         /// </summary>
         public static ICollection<ElementId> GetCADIds(Document doс)
         {
-            ElementMulticlassFilter cadFilter = new(new List<Type> { typeof(CADLinkType), typeof(ImportInstance) });
+            ElementMulticlassFilter cadFilter = new([typeof(CADLinkType), typeof(ImportInstance)]);
             return new FilteredElementCollector(doс).WherePasses(cadFilter).ToElementIds();
         }
+
 
         #region Extensions
 

@@ -11,23 +11,16 @@ namespace ApartmentCalculator
         private static Dictionary<string, RoomMapItem>? RoomMappingData;
 
         /// <summary>
-        /// Получает путь к XML файлу с маппингами помещений
-        /// </summary>
-        public static string GetXmlMappingPath()
-        {
-            string assemblyDirectory = AppDomain.CurrentDomain.BaseDirectory;
-            return Path.Combine(assemblyDirectory, "Data", "RoomMappings.xml");
-        }
-
-        /// <summary>
         /// Загружает маппинги помещений из XML файла
         /// </summary>
-        public static void LoadMappingsFromXml(string xmlFilePath)
+        public static void LoadMappingsFromXml()
         {
             if (RoomMappingData is null || RoomMappingData.Count == 0)
             {
                 try
                 {
+                    string xmlFilePath = GetXmlMappingPath();
+
                     XElement root = XDocument.Load(xmlFilePath).Root!;
 
                     RoomMappingData = new Dictionary<string, RoomMapItem>(StringComparer.OrdinalIgnoreCase);
@@ -114,6 +107,13 @@ namespace ApartmentCalculator
             }
 
             throw new KeyNotFoundException($"Помещение '{room.Name}' не определено в маппингах");
+        }
+
+
+        private static string GetXmlMappingPath()
+        {
+            string assemblyDirectory = AppDomain.CurrentDomain.BaseDirectory;
+            return Path.Combine(assemblyDirectory, "Data", "RoomMappings.xml");
         }
 
 

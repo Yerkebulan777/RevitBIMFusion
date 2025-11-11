@@ -7,13 +7,13 @@ namespace ApartmentCalculator
     {
         public readonly Room Instance;
         public readonly double SpaceIndex;
-        public RoomInfo(Room room, string index, string type)
+        public RoomInfo(Room room, string index, string designation)
         {
             Instance = room;
-            Designation = type ?? string.Empty;
+            Designation = designation ?? string.Empty;
             if (double.TryParse(index, out SpaceIndex))
             {
-                RoomCategory = RoomCategory.Unknown;
+                Category = SpaceCategory.Unknown;
             }
         }
 
@@ -21,7 +21,12 @@ namespace ApartmentCalculator
         public string Designation { get; set; }
         public double RoomCoefficient { get; set; }
         public double RoomAreaWithCoeff { get; set; }
-        public RoomCategory RoomCategory { get; internal set; }
+        public SpaceCategory Category { get; internal set; }
+
+        public void AssignCategory(SpaceCategory category)
+        {
+            Category = category;
+        }
     }
 
 

@@ -10,8 +10,6 @@ namespace ApartmentCalculator
     [Transaction(TransactionMode.Manual)]
     public class ApartmentographyCommand : IExternalCommand
     {
-        private static readonly string XmlMappingFilePath = RoomAssigner.GetXmlMappingPath();
-
         // Правило задания параметра «BI_квартира»:
         //1. Нумерация квартир начинается с входной группы со двора слева направо по часовой стрелке(на первых жилых этажах).
         //2. Нумерация квартир продолжается с лестницы слева направо по часовой стрелке(как правило на типовых этажах).
@@ -20,8 +18,8 @@ namespace ApartmentCalculator
 
         public Result Execute(ExternalCommandData commandData, ref string message, ElementSet elements)
         {
-            RoomAssigner.LoadMappingsFromXml(XmlMappingFilePath);
             UIDocument uidoc = commandData.Application.ActiveUIDocument;
+            RoomAssigner.LoadMappingsFromXml();
             Document doc = uidoc.Document;
             List<RoomInfo> roomInfos = [];
             int roundingDigits = 3;

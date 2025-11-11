@@ -1,12 +1,14 @@
 ﻿namespace ApartmentCalculator.Model
 {
-    public enum RoomCategory
+    public enum SpaceCategory
     {
-        Unknown = 0,         // Неизвестно
-        LivingRoom = 1,      // Жилая комната
-        PublicArea = 3,      // Общая площадь
-        ServiceRoom = 2,     // Служебное помещение
+        Unknown = 0,          // Неизвестно 
+        Residential = 1,      // Жжилые
+        Service = 2,          // Служебные, Инженерные
+        Public = 3,           // Общественные 
+        Evacuation = 4,       // Эвакуационные пути
     }
+
 
 
 }
