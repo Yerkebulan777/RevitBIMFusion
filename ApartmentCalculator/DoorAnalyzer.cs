@@ -4,10 +4,6 @@ using RevitUtils;
 
 namespace ApartmentCalculator
 {
-    // ============================================================================
-    // DOOR ANALYZER
-    // ============================================================================
-
     public class DoorAnalyzer
     {
         private const double MIN_DOOR_WIDTH_MM = 700.0;
