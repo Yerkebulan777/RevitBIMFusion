@@ -2,11 +2,7 @@ using Autodesk.Revit.DB.Architecture;
 
 namespace ApartmentCalculator
 {
-    // ============================================================================
-    // MODELS
-    // ============================================================================
-
-    public class RoomNode
+    public record RoomNode
     {
         public required Room Room { get; set; }
         public required RoomMapItem Mapping { get; set; }

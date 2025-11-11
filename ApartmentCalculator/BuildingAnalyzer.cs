@@ -22,17 +22,17 @@ namespace ApartmentCalculator
 
             List<Room> revitRooms = [.. new FilteredElementCollector(doc).WherePasses(new RoomFilter()).OfType<Room>()];
 
-            List<DoorInfo> allDoors = DoorAnalyzer.ExtractDoors(document, revitRooms);
+            List<DoorInfo> doors = DoorAnalyzer.ExtractDoors(document, revitRooms);
 
-            Dictionary<ElementId, RoomNode> graph = RoomGraphBuilder.BuildGraph(revitRooms, allDoors);
+            Dictionary<ElementId, RoomNode> graph = RoomGraphBuilder.BuildGraph(revitRooms, doors);
 
-            List<RoomNode> corridors = CorridorDetector.DetectCorridors(graph, allDoors);
+            List<RoomNode> corridors = CorridorDetector.DetectCorridors(graph, doors);
 
             List<RoomGroup> groups = RoomGroupingService.GroupRooms(graph, corridors);
 
             GroupClassifier.ClassifyGroups(groups);
 
-            XYZ entrancePoint = FindEntrancePoint(allDoors);
+            XYZ entrancePoint = FindEntrancePoint(doors);
             XYZ stairPoint = FindStairPoint(corridors);
 
             ApartmentNumberingService.AssignNumbers(groups, entrancePoint, stairPoint);
@@ -109,5 +109,6 @@ namespace ApartmentCalculator
                 ? defaultLoc.Point
                 : XYZ.Zero;
         }
+
     }
 }

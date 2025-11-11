@@ -10,8 +10,7 @@ namespace ApartmentCalculator
 
     public class DoorAnalyzer
     {
-        private const double MM_TO_FEET = 0.00328084;
-        private const double MIN_DOOR_WIDTH_MM = 800.0;
+        private const double MIN_DOOR_WIDTH_MM = 700.0;
 
         public static List<DoorInfo> ExtractDoors(Document doc, List<Room> rooms)
         {
@@ -26,28 +25,25 @@ namespace ApartmentCalculator
 
             foreach (FamilyInstance door in doorInstances.Cast<FamilyInstance>())
             {
-                double width = GetDoorWidth(door);
+                int width = GetDoorWidth(door);
 
-                if (width < MIN_DOOR_WIDTH_MM * MM_TO_FEET)
+                if (width > MIN_DOOR_WIDTH_MM)
                 {
-                    continue;
+                    Phase phase = doc.Phases.get_Item(doc.Phases.Size - 1);
+                    Room fromRoom = door.get_FromRoom(phase);
+                    Room toRoom = door.get_ToRoom(phase);
+
+                    DoorInfo doorInfo = new()
+                    {
+                        Door = door,
+                        Width = width,
+                        ToRoom = toRoom,
+                        FromRoom = fromRoom,
+                        IsExterior = false,
+                    };
+
+                    doors.Add(doorInfo);
                 }
-
-                Phase phase = doc.Phases.get_Item(doc.Phases.Size - 1);
-                Room fromRoom = door.get_FromRoom(phase);
-                Room toRoom = door.get_ToRoom(phase);
-
-                DoorInfo doorInfo = new()
-                {
-                    Door = door,
-
-                    FromRoom = fromRoom,
-                    ToRoom = toRoom,
-                    IsExterior = fromRoom == null || toRoom == null,
-                    Width = Convert.ToInt32(width / MM_TO_FEET),
-                };
-
-                doors.Add(doorInfo);
             }
 
             return doors;
