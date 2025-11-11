@@ -18,7 +18,7 @@ namespace ApartmentCalculator
         {
             RoomAssigner.LoadMappingsFromXml();
 
-            List<Level> levels = CollectorHelper.GetSortedLevels(document);
+            //List<Level> levels = CollectorHelper.GetSortedLevels(document);
 
             List<Room> revitRooms = [.. new FilteredElementCollector(doc).WherePasses(new RoomFilter()).OfType<Room>()];
 
