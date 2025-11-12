@@ -1,16 +1,5 @@
-﻿using AIFramework.Settings;
-using CommonUtils.Logger;
-
-namespace AIManager.Settings
-{
-    public sealed class SettingsManager : ModuleSettingsManager<AppSettings>
-    {
-        private static readonly Lazy<SettingsManager> _instance = new(() => new SettingsManager());
-
-        public static SettingsManager Instance => _instance.Value;
-
-        private SettingsManager() : base("AIManager", ModuleLogger.Create<SettingsManager>())
-        {
-        }
-    }
-}
+﻿// FILE REMOVED - This file was a duplicate of AIAssistant.Settings.SettingsManager
+// AIAssistant is now the primary module for settings management
+// Use: using AIAssistant.Settings; instead of using AIManager.Settings;
+// Created: 2025-11-12
+// Task: cleanup_duplicates
