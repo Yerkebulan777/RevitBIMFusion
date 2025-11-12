@@ -114,13 +114,23 @@ namespace ApartmentCalculator
             return bestSimilarity > threshold;
         }
 
+        /// <summary>
+        /// Отчистака кэша маппингов
+        /// </summary>
+        public static void ClearCache()
+        {
+            RoomMappingData?.Clear();
+            RoomMappingData = null;
+        }
+
+
+        #region Private
 
         private static string GetXmlMappingPath()
         {
             string assemblyDirectory = AppDomain.CurrentDomain.BaseDirectory;
             return Path.Combine(assemblyDirectory, "Data", "RoomMappings.xml");
         }
-
 
         private static string TrimTrailingVowels(string text)
         {
@@ -147,12 +157,7 @@ namespace ApartmentCalculator
             return normalizedString;
         }
 
-
-        public static void ClearCache()
-        {
-            RoomMappingData?.Clear();
-            RoomMappingData = null;
-        }
+        #endregion
 
 
     }
