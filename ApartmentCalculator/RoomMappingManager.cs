@@ -56,9 +56,9 @@ namespace ApartmentCalculator
 
                             if (double.TryParse(coeffStr, NumberStyles.Float, CultureInfo.InvariantCulture, out double coefficient))
                             {
-                                RoomMapItem mapItem = new(categoryIndex!, designation!, keyName!, coefficient!);
-                                string normalizedName = roomName!.ToLower();
-                                RoomMappingData[normalizedName] = mapItem;
+                                RoomMapItem mapItem = new(categoryIndex!, designation!, keyName!, roomName!, coefficient!);
+                                RoomMappingData[roomName!.ToLower()] = mapItem;
+
                             }
                         }
 

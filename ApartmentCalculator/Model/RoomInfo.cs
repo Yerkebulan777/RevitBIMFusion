@@ -1,4 +1,5 @@
 ﻿using Autodesk.Revit.DB.Architecture;
+using System.Globalization;
 
 namespace ApartmentCalculator.Model
 {
@@ -11,7 +12,7 @@ namespace ApartmentCalculator.Model
             Instance = room ?? throw new ArgumentNullException(nameof(room));
             Mapping = mapping ?? throw new ArgumentNullException(nameof(mapping));
 
-            if (double.TryParse(mapping.Index, out double index))
+            if (double.TryParse(mapping.Index, NumberStyles.Float, CultureInfo.InvariantCulture, out double index))
             {
                 RoomCategory = RoomCategoryType.Unknown;
                 Designation = mapping.Designation;
@@ -20,6 +21,7 @@ namespace ApartmentCalculator.Model
         }
 
         public Room Room => Instance;
+        public int Name { get; set; }
         public double RoomArea { get; set; }
         public double SpaceIndex { get; set; }
         public double RoomCoefficient { get; set; }

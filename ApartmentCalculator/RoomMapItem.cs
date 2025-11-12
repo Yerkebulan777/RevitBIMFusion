@@ -1,9 +1,6 @@
 namespace ApartmentCalculator
 {
-    /// <summary>
-    /// Полный конструктор со всеми параметрами
-    /// </summary>
-    public sealed class RoomMapItem(string index, string designation, string keyName, double coefficient)
+    public sealed class RoomMapItem(string index, string designation, string key, string name, double coefficient)
     {
         /// <summary>
         /// Индекс категории помещения (например: "1.1", "1.2", "2.4" и т.д.)
@@ -18,10 +15,15 @@ namespace ApartmentCalculator
         public string Designation { get; set; } = designation;
 
         /// <summary>
-        /// Ключевое (стандартизированное) имя помещения для быстрой идентификации
+        /// Ключевое имя помещения для быстрой идентификации
         /// Формат: [Префикс]_[Название] (например: "Жил_Гостиная", "Тех_ИТП")
         /// </summary>
-        public string KeyName { get; set; } = keyName;
+        public string KeyName { get; set; } = key;
+
+        /// <summary>
+        /// Название помещения
+        /// </summary>
+        public string Name { get; set; } = name;
 
         /// <summary>
         /// Коэффициент площади для расчета приведенной площади
@@ -30,7 +32,7 @@ namespace ApartmentCalculator
 
         public override string ToString()
         {
-            return $"[{Index}] {Designation}";
+            return $"[{Index}] {Name}";
         }
 
 
