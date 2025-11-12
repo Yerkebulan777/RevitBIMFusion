@@ -12,13 +12,13 @@ namespace ApartmentCalculator
 
         public Dictionary<string, ApartmentInfo> Analyze(Document doc)
         {
+            List<RoomGroup> allGroups = [];
+
             RoomAssigner.LoadMappingsFromXml();
 
             Phase activePhase = GetActivePhase(doc);
 
             List<Level> sortedLevels = CollectorHelper.GetSortedLevels(doc);
-
-            List<RoomGroup> allGroups = [];
 
             foreach (Level level in sortedLevels)
             {

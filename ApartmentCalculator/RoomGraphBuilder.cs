@@ -8,39 +8,25 @@ namespace ApartmentCalculator
     {
         public static Dictionary<ElementId, RoomInfo> BuildGraph(IList<Room> rooms, IList<DoorInfo> doors)
         {
-            Dictionary<ElementId, RoomInfo> graph = new();
+            Dictionary<ElementId, RoomInfo> graph = [];
 
             foreach (Room room in rooms)
             {
                 if (RoomAssigner.TryGetMapping(room, out RoomMapItem mapping))
                 {
-                    RoomInfo node = new(room, mapping.Index, mapping.Designation)
-                    {
-                        Mapping = mapping
-                    };
-                    graph[room.Id] = node;
+                    RoomInfo roomInfo = new(room, mapping);
+                    graph[room.Id] = roomInfo;
                 }
             }
 
             foreach (DoorInfo door in doors)
             {
-                RoomInfo fromNode = null;
-                RoomInfo toNode = null;
-
-                if (door.FromRoomId != null && graph.TryGetValue(door.FromRoomId, out fromNode))
+                if (door.FromRoomId != null && graph.TryGetValue(door.FromRoomId, out RoomInfo? fromNode))
                 {
                     fromNode.Doors.Add(door);
                 }
-                if (door.ToRoomId != null && graph.TryGetValue(door.ToRoomId, out toNode))
+                if (door.ToRoomId != null && graph.TryGetValue(door.ToRoomId, out RoomInfo? toNode))
                 {
-                    toNode.Doors.Add(door);
-                }
-
-                if (fromNode != null && toNode != null)
-                {
-                    fromNode.Neighbors.Add(toNode);
-                    toNode.Neighbors.Add(fromNode);
-                    fromNode.Doors.Add(door);
                     toNode.Doors.Add(door);
                 }
             }
