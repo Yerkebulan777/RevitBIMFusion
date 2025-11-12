@@ -4,11 +4,11 @@ namespace ApartmentCalculator.Model
 {
     public record DoorInfo(FamilyInstance Door, int Width)
     {
-        public required bool HasToRoom { get; set; }
-        public required bool HasFromRoom { get; set; }
-
-        private const int MIN_EXTERIOR_DOOR_WIDTH_MM = 1000;
-        public bool IsExterior => HasToRoom != HasFromRoom && Width > MIN_EXTERIOR_DOOR_WIDTH_MM;
-
+        private const int MAJOR_DOOR_WIDTH_MM = 1000;
+        public ElementId? ToRoomId { get; set; }
+        public ElementId? FromRoomId { get; set; }
+        public bool IsInterior => ToRoomId != null && FromRoomId != null;
+        public bool IsMajorDoor => Width >= MAJOR_DOOR_WIDTH_MM;
+        public bool IsExterior => !IsInterior && IsMajorDoor;
     }
 }

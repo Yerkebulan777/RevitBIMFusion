@@ -2,25 +2,21 @@ using ApartmentCalculator.Model;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Architecture;
 using RevitUtils;
+using RevitUtils.Helpers;
 
 namespace ApartmentCalculator
 {
     public class DoorAnalyzer
     {
-        private const int MIN_DOOR_WIDTH_MM = 700;
-        
-
-        public static List<DoorInfo> ExtractDoors(Document doc, List<Room> rooms, Phase phase)
+        public static List<DoorInfo> ExtractDoors(Document doc, Level level, Phase phase)
         {
             List<DoorInfo> doors = [];
+            const int MIN_DOOR_WIDTH_MM = 700;
+            ElementLevelFilter levelFilter = new(level.Id);
+            BuiltInCategory bic = BuiltInCategory.OST_Doors;
+            Type familyInstanceType = typeof(FamilyInstance);
 
-            IList<Element> doorInstances = new FilteredElementCollector(doc)
-                .OfCategory(BuiltInCategory.OST_Doors)
-                .OfClass(typeof(FamilyInstance))
-                .ToElements();
-
-
-            Dictionary<ElementId, Room> roomDict = rooms.ToDictionary(room => room.Id);
+            IList<Element> doorInstances = CollectorHelper.GetElements(doc, bic, familyInstanceType, levelFilter);
 
             foreach (FamilyInstance door in doorInstances.Cast<FamilyInstance>())
             {
@@ -28,21 +24,18 @@ namespace ApartmentCalculator
 
                 if (width > MIN_DOOR_WIDTH_MM)
                 {
-                    Room fromRoom = door.get_FromRoom(phase);
                     Room toRoom = door.get_ToRoom(phase);
+                    Room fromRoom = door.get_FromRoom(phase);
 
-                    bool isToRoom = (toRoom != null && roomDict.ContainsKey(toRoom.Id));
-                    bool isFromRoom = (fromRoom != null && roomDict.ContainsKey(fromRoom.Id));
-
-                    if (!isFromRoom && !isToRoom)
+                    if (toRoom is null && fromRoom is null)
                     {
-                        throw new InvalidOperationException("Door does not connect to any known rooms.");
+                        throw new InvalidOperationException("Door does not connect");
                     }
 
                     DoorInfo doorInfo = new(door, width)
                     {
-                        HasFromRoom = isFromRoom,
-                        HasToRoom = isToRoom,
+                        FromRoomId = fromRoom?.Id,
+                        ToRoomId = toRoom?.Id,
                     };
 
                     doors.Add(doorInfo);
@@ -60,9 +53,6 @@ namespace ApartmentCalculator
         }
 
 
-        public static bool IsMajorDoor(DoorInfo door, double thresholdMm = 1000.0)
-        {
-            return door.Width >= thresholdMm;
-        }
+
     }
 }

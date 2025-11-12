@@ -8,6 +8,14 @@ namespace RevitUtils.Helpers
     public static class CollectorHelper
     {
         /// <summary>
+        /// Получает элементы по категории и классу
+        /// </summary>
+        public static IList<Element> GetElements(Document doc, BuiltInCategory bic, Type revitClass, ElementFilter filter)
+        {
+             return new FilteredElementCollector(doc).OfCategory(bic).OfClass(revitClass).WherePasses(filter).ToElements();
+        }
+
+        /// <summary>
         /// Получает список уровней, которые имеют высоту меньше заданного максимума
         /// </summary>
         public static List<Level> GetSortedLevels(Document doc, double elevationLimitMeters = 100)

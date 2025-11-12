@@ -10,15 +10,15 @@ namespace ApartmentCalculator
     public class RoomGroupingService
     {
         public static List<RoomGroup> GroupRooms(
-            Dictionary<ElementId, RoomNode> graph,
-            List<RoomNode> corridors)
+            Dictionary<ElementId, RoomInfo> graph,
+            List<RoomInfo> corridors)
         {
-            List<RoomGroup> groups = [];
+            List<RoomGroup> groups = new();
             int groupId = 0;
 
-            HashSet<ElementId> corridorIds = [.. corridors.Select(c => c.Room.Id)];
+            HashSet<ElementId> corridorIds = new(corridors.Select(c => c.Room.Id));
 
-            foreach (RoomNode node in graph.Values)
+            foreach (RoomInfo node in graph.Values)
             {
                 if (corridorIds.Contains(node.Room.Id))
                 {
@@ -27,7 +27,7 @@ namespace ApartmentCalculator
                 }
             }
 
-            foreach (RoomNode startNode in graph.Values)
+            foreach (RoomInfo startNode in graph.Values)
             {
                 if (startNode.GroupId != -1 || corridorIds.Contains(startNode.Room.Id))
                 {
@@ -35,16 +35,16 @@ namespace ApartmentCalculator
                 }
 
                 RoomGroup group = new() { GroupId = groupId++, Centroid = XYZ.Zero };
-                Queue<RoomNode> queue = new();
+                Queue<RoomInfo> queue = new();
                 queue.Enqueue(startNode);
                 startNode.GroupId = group.GroupId;
 
                 while (queue.Count > 0)
                 {
-                    RoomNode current = queue.Dequeue();
+                    RoomInfo current = queue.Dequeue();
                     group.Rooms.Add(current);
 
-                    foreach (RoomNode neighbor in current.Neighbors)
+                    foreach (RoomInfo neighbor in current.Neighbors)
                     {
                         if (neighbor.GroupId == -1 && !corridorIds.Contains(neighbor.Room.Id))
                         {
@@ -70,7 +70,7 @@ namespace ApartmentCalculator
             return groups;
         }
 
-        private static XYZ CalculateCentroid(List<RoomNode> rooms)
+        private static XYZ CalculateCentroid(List<RoomInfo> rooms)
         {
             if (rooms.Count == 0)
             {
@@ -78,7 +78,7 @@ namespace ApartmentCalculator
             }
 
             double sumX = 0, sumY = 0, sumZ = 0;
-            foreach (RoomNode node in rooms)
+            foreach (RoomInfo node in rooms)
             {
                 if (node.Room.Location is LocationPoint loc)
                 {

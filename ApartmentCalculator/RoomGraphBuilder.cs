@@ -6,34 +6,42 @@ namespace ApartmentCalculator
 {
     public class RoomGraphBuilder
     {
-        public static Dictionary<ElementId, RoomNode> BuildGraph(IList<Room> rooms, IList<DoorInfo> doors)
+        public static Dictionary<ElementId, RoomInfo> BuildGraph(IList<Room> rooms, IList<DoorInfo> doors)
         {
-            Dictionary<ElementId, RoomNode> graph = [];
+            Dictionary<ElementId, RoomInfo> graph = new();
 
             foreach (Room room in rooms)
             {
                 if (RoomAssigner.TryGetMapping(room, out RoomMapItem mapping))
                 {
-                    RoomNode node = new() { Room = room, Mapping = mapping };
+                    RoomInfo node = new(room, mapping.Index, mapping.Designation)
+                    {
+                        Mapping = mapping
+                    };
                     graph[room.Id] = node;
                 }
             }
 
             foreach (DoorInfo door in doors)
             {
-                RoomNode node;
+                RoomInfo fromNode = null;
+                RoomInfo toNode = null;
 
-                if (door.HasToRoom != null && graph.TryGetValue(door.HasToRoom.Id, out node))
+                if (door.FromRoomId != null && graph.TryGetValue(door.FromRoomId, out fromNode))
                 {
-                    node.Doors.Add(door);
+                    fromNode.Doors.Add(door);
                 }
-                if (door.HasFromRoom != null && graph.TryGetValue(door.HasFromRoom.Id, out node))
+                if (door.ToRoomId != null && graph.TryGetValue(door.ToRoomId, out toNode))
+                {
+                    toNode.Doors.Add(door);
+                }
+
+                if (fromNode != null && toNode != null)
                 {
                     fromNode.Neighbors.Add(toNode);
                     toNode.Neighbors.Add(fromNode);
                     fromNode.Doors.Add(door);
                     toNode.Doors.Add(door);
-
                 }
             }
 

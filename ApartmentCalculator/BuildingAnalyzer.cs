@@ -18,6 +18,8 @@ namespace ApartmentCalculator
 
             List<Level> sortedLevels = CollectorHelper.GetSortedLevels(doc);
 
+            List<RoomGroup> allGroups = new();
+
             foreach (Level level in sortedLevels)
             {
                 double elevation = UnitManager.FootToMm(level.ProjectElevation);
@@ -26,11 +28,11 @@ namespace ApartmentCalculator
                 {
                     List<Room> roomsOnLevel = GetRoomsOnLevel(level);
 
-                    List<DoorInfo> doors = DoorAnalyzer.ExtractDoors(doc, roomsOnLevel, activePhase);
+                    List<DoorInfo> doors = DoorAnalyzer.ExtractDoors(doc, level, activePhase);
 
-                    Dictionary<ElementId, RoomNode> graph = RoomGraphBuilder.BuildGraph(roomsOnLevel, doors);
+                    Dictionary<ElementId, RoomInfo> graph = RoomGraphBuilder.BuildGraph(roomsOnLevel, doors);
 
-                    List<RoomNode> corridors = CorridorDetector.DetectCorridors(graph, doors);
+                    List<RoomInfo> corridors = CorridorDetector.DetectCorridors(graph, doors);
 
                     List<RoomGroup> groups = RoomGroupingService.GroupRooms(graph, corridors);
 
@@ -40,19 +42,22 @@ namespace ApartmentCalculator
                     XYZ stairPoint = FindStairPoint(corridors);
 
                     ApartmentNumberingService.AssignNumbers(groups, entrancePoint, stairPoint);
+
+                    allGroups.AddRange(groups);
                 }
             }
 
-            return ProcessGroupsToApartments(groups);
+            return ProcessGroupsToApartments(allGroups);
         }
 
         private List<Room> GetRoomsOnLevel(Level level)
         {
             ElementLevelFilter levelFilter = new(level.Id);
-            List<Room> roomsOnLevel = [.. new FilteredElementCollector(doc)
+            List<Room> roomsOnLevel = new FilteredElementCollector(doc)
                         .WherePasses(new RoomFilter())
                         .WherePasses(levelFilter)
-                        .OfType<Room>()];
+                        .OfType<Room>()
+                        .ToList();
             return roomsOnLevel;
         }
 
@@ -79,11 +84,11 @@ namespace ApartmentCalculator
 
         private Dictionary<string, ApartmentInfo> ProcessGroupsToApartments(List<RoomGroup> groups)
         {
-            List<RoomInfo> allRoomInfos = [];
+            List<RoomInfo> allRoomInfos = new();
 
             foreach (RoomGroup group in groups.Where(g => g.Type == SpaceCategory.Residential))
             {
-                foreach (RoomNode node in group.Rooms)
+                foreach (RoomInfo node in group.Rooms)
                 {
                     string apartmentNumberStr = group.ApartmentNumber.ToString();
 
@@ -100,7 +105,7 @@ namespace ApartmentCalculator
                     )
                     {
                         RoomCoefficient = node.Mapping?.Coefficient ?? 1.0,
-                        Category = DetermineCategory(node.Mapping!)
+                        Category = DetermineCategory(node.Mapping)
                     };
 
                     allRoomInfos.Add(roomInfo);
@@ -134,9 +139,9 @@ namespace ApartmentCalculator
             return entranceDoor?.Door?.Location is LocationPoint loc ? loc.Point : XYZ.Zero;
         }
 
-        private XYZ FindStairPoint(List<RoomNode> corridors)
+        private XYZ FindStairPoint(List<RoomInfo> corridors)
         {
-            RoomNode stairCorridor = corridors
+            RoomInfo stairCorridor = corridors
                 .FirstOrDefault(c => c.Room.Name.ToLower().Contains("лк") ||
                                      c.Room.Name.ToLower().Contains("лестн"));
 

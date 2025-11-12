@@ -3,22 +3,16 @@ using Autodesk.Revit.DB;
 
 namespace ApartmentCalculator
 {
-    // ============================================================================
-    // CORRIDOR DETECTOR
-    // ============================================================================
-
     public class CorridorDetector
     {
-        private const double MAJOR_DOOR_THRESHOLD_MM = 1000.0;
         private const int MIN_DOORS_COUNT = 3;
+        private const int MAJOR_DOOR_THRESHOLD_MM = 1000;
 
-        public static List<RoomNode> DetectCorridors(
-            Dictionary<ElementId, RoomNode> graph,
-            List<DoorInfo> allDoors)
+        public static List<RoomInfo> DetectCorridors(Dictionary<ElementId, RoomInfo> graph, List<DoorInfo> allDoors)
         {
-            List<RoomNode> corridors = [];
+            List<RoomInfo> corridors = new();
 
-            foreach (RoomNode node in graph.Values)
+            foreach (RoomInfo node in graph.Values)
             {
                 if (IsCorridorByName(node) && IsCorridorByTopology(node, allDoors))
                 {
@@ -29,7 +23,7 @@ namespace ApartmentCalculator
             return corridors;
         }
 
-        private static bool IsCorridorByName(RoomNode node)
+        private static bool IsCorridorByName(RoomInfo node)
         {
             if (node.Mapping == null)
             {
@@ -39,24 +33,22 @@ namespace ApartmentCalculator
             string designation = node.Mapping.Designation.ToLower();
             return designation.Contains("коридор") ||
                    designation.Contains("холл") ||
-                   designation.Contains("лк") ||
-                   designation.Contains("моп");
+                   designation.Contains("лк");
         }
 
-        private static bool IsCorridorByTopology(RoomNode node, List<DoorInfo> allDoors)
+        private static bool IsCorridorByTopology(RoomInfo node, List<DoorInfo> allDoors)
         {
-            List<DoorInfo> nodeDoors = allDoors
-                .Where(d => d.HasFromRoom?.Id == node.Room.Id || d.HasToRoom?.Id == node.Room.Id)
+            List<DoorInfo> nodeDoors = allDoors.Where(d => d.FromRoomId == node.Room.Id || d.ToRoomId == node.Room.Id)
                 .ToList();
 
-            int majorDoorsCount = nodeDoors.Count(d => DoorAnalyzer.IsMajorDoor(d, MAJOR_DOOR_THRESHOLD_MM));
+            int majorDoorsCount = nodeDoors.Count(d => d.IsMajorDoor);
             bool hasExteriorDoor = nodeDoors.Any(d => d.IsExterior);
             bool hasStairs = HasNearbyStairs(node);
 
             return majorDoorsCount >= MIN_DOORS_COUNT || (majorDoorsCount >= 2 && (hasExteriorDoor || hasStairs));
         }
 
-        private static bool HasNearbyStairs(RoomNode node)
+        private static bool HasNearbyStairs(RoomInfo node)
         {
             string roomName = node.Room.Name.ToLower();
             return roomName.Contains("лестн") || roomName.Contains("лк");

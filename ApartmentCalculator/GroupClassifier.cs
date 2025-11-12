@@ -35,7 +35,7 @@ namespace ApartmentCalculator
             bool hasKitchen = false;
             bool hasBathroom = false;
 
-            foreach (RoomNode node in group.Rooms)
+            foreach (RoomInfo node in group.Rooms)
             {
                 if (node.Mapping == null)
                 {
