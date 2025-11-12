@@ -30,6 +30,7 @@ namespace ApartmentCalculator.Model
         public List<DoorInfo> Doors { get; } = [];
         public bool Visited { get; set; }
         public int GroupId { get; set; }
+        public object ApartmentNumber { get; internal set; }
 
         public void DetermineCategory(RoomMapItem mapping)
         {

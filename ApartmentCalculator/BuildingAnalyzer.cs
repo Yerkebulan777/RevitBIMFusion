@@ -6,17 +6,17 @@ using RevitUtils.Helpers;
 
 namespace ApartmentCalculator
 {
-    public sealed class BuildingAnalyzer(Document doc)
+    public sealed class BuildingAnalyzer()
     {
-        private const int ElevationOffsetMm = -1200;
+        private const int ElevationOffsetMm = -1000;
 
-        public Dictionary<string, ApartmentInfo> Analyze(Document doc)
+        public List<RoomInfo> Analyze(Document doc)
         {
             List<RoomGroup> allGroups = [];
 
-            RoomMappingManager.LoadMappingsFromXml();
-
             Phase activePhase = GetActivePhase(doc);
+
+            RoomMappingManager.LoadMappingsFromXml();
 
             List<Level> sortedLevels = CollectorHelper.GetSortedLevels(doc);
 
@@ -47,17 +47,7 @@ namespace ApartmentCalculator
                 }
             }
 
-            return ProcessGroupsToApartments(allGroups);
-        }
-
-        private List<Room> GetRoomsOnLevel(Level level)
-        {
-            ElementLevelFilter levelFilter = new(level.Id);
-            List<Room> roomsOnLevel = [.. new FilteredElementCollector(doc)
-                .WherePasses(new RoomFilter())
-                .WherePasses(levelFilter)
-                .OfType<Room>()];
-            return roomsOnLevel;
+            return ProcessGroups(allGroups);
         }
 
         private Phase GetActivePhase(Document doc)
@@ -81,7 +71,17 @@ namespace ApartmentCalculator
             throw new Exception("Active activePhase could not be determined from the active view.");
         }
 
-        private Dictionary<string, ApartmentInfo> ProcessGroupsToApartments(List<RoomGroup> groups)
+        private List<Room> GetRoomsOnLevel(Level level)
+        {
+            ElementLevelFilter levelFilter = new(level.Id);
+            List<Room> roomsOnLevel = [.. new FilteredElementCollector(doc)
+                .WherePasses(new RoomFilter())
+                .WherePasses(levelFilter)
+                .OfType<Room>()];
+            return roomsOnLevel;
+        }
+
+        private List<RoomInfo> ProcessGroups(List<RoomGroup> groups)
         {
             List<RoomInfo> allRoomInfos = [];
 
@@ -89,39 +89,24 @@ namespace ApartmentCalculator
             {
                 foreach (RoomInfo roomInfo in group.Rooms)
                 {
-                    string apartmentNumberStr = group.ApartmentNumber.ToString();
-
-                    Parameter numberParam = roomInfo.Room.get_Parameter(BuiltInParameter.ROOM_NUMBER);
-                    if (numberParam != null && !numberParam.IsReadOnly)
-                    {
-                        _ = numberParam.Set(apartmentNumberStr);
-                    }
-
+                    roomInfo.ApartmentNumber = group.ApartmentNumber;
                     allRoomInfos.Add(roomInfo);
                 }
             }
 
-            ApartmentAreaCalculator calculator = new();
-            return calculator.ProcessRooms(allRoomInfos);
+            return allRoomInfos;
         }
-
-
 
         private XYZ FindEntrancePoint(List<DoorInfo> doors)
         {
-            DoorInfo entranceDoor = doors
-                .Where(d => d.IsExterior)
-                .OrderByDescending(d => d.Width)
-                .FirstOrDefault();
+            DoorInfo entranceDoor = doors.Where(d => d.IsExterior).OrderByDescending(d => d.Width).FirstOrDefault();
 
             return entranceDoor?.Door?.Location is LocationPoint loc ? loc.Point : XYZ.Zero;
         }
 
         private XYZ FindStairPoint(List<RoomInfo> corridors)
         {
-            RoomInfo stairCorridor = corridors
-                .FirstOrDefault(c => c.Room.Name.ToLower().Contains("лк") ||
-                                     c.Room.Name.ToLower().Contains("лестн"));
+            RoomInfo stairCorridor = corridors.FirstOrDefault(c => c.Room.Name.ToLower().Contains("лк") || c.Room.Name.ToLower().Contains("лестн"));
 
             return stairCorridor?.Room?.Location is LocationPoint loc
                 ? loc.Point
@@ -129,6 +114,8 @@ namespace ApartmentCalculator
                 ? defaultLoc.Point
                 : XYZ.Zero;
         }
+
+
 
     }
 }

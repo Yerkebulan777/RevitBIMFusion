@@ -46,6 +46,10 @@ namespace ApartmentCalculator
                 }
             }
 
+            var analyzer = new BuildingAnalyzer();
+
+            analyzer.Analyze(doc);
+
             ApartmentAreaCalculator calculator = new(roundingDigits);
             Dictionary<string, ApartmentInfo> apartments = calculator.ProcessRooms(roomInfos);
 
