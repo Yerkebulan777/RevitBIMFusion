@@ -18,7 +18,7 @@ namespace ApartmentCalculator
 
             List<Level> sortedLevels = CollectorHelper.GetSortedLevels(doc);
 
-            List<RoomGroup> allGroups = new();
+            List<RoomGroup> allGroups = [];
 
             foreach (Level level in sortedLevels)
             {
@@ -84,7 +84,7 @@ namespace ApartmentCalculator
 
         private Dictionary<string, ApartmentInfo> ProcessGroupsToApartments(List<RoomGroup> groups)
         {
-            List<RoomInfo> allRoomInfos = new();
+            List<RoomInfo> allRoomInfos = [];
 
             foreach (RoomGroup group in groups.Where(g => g.Type == RoomCategoryType.Residential))
             {
