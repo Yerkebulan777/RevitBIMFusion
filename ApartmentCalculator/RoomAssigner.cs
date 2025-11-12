@@ -24,46 +24,44 @@ namespace ApartmentCalculator
 
                     XElement root = XDocument.Load(xmlFilePath).Root!;
 
+                    IEnumerable<XElement> categories = root.Elements();
+
                     RoomMappingData = new Dictionary<string, RoomMapItem>(StringComparer.OrdinalIgnoreCase);
 
-                    IEnumerable<XElement> categories = root.Elements().Where(e => e.Name.LocalName == "RoomCategory");
-
-                    foreach (XElement? category in categories)
+                    foreach (XElement? category in categories.Where(e => e.Name.LocalName == "RoomCategory"))
                     {
-                        string? index = category.Attribute("index")?.Value;
-                        string? designation = category.Attribute("designation")?.Value;
+                        string designation = category.Attribute("designation").Value;
+                        string categoryIndex = category.Attribute("index").Value;
 
-                        if (!string.IsNullOrEmpty(index) && !string.IsNullOrEmpty(designation))
+                        foreach (XElement? roomElement in category.Elements())
                         {
-                            foreach (XElement? roomElement in category.Elements())
+                            string? roomName = roomElement.Attribute("name")?.Value;
+                            string? keyName = roomElement.Attribute("key_name")?.Value;
+                            string? coeffStr = roomElement.Attribute("coefficient")?.Value;
+
+                            if (string.IsNullOrEmpty(roomName))
                             {
-                                string? roomName = roomElement.Attribute("name")?.Value;
-                                string? keyName = roomElement.Attribute("key_name")?.Value;
-                                string? coeffStr = roomElement.Attribute("coefficient")?.Value;
+                                continue;
+                            }
 
-                                if (string.IsNullOrEmpty(roomName))
-                                {
-                                    continue;
-                                }
+                            if (string.IsNullOrEmpty(keyName))
+                            {
+                                continue;
+                            }
 
-                                if (string.IsNullOrEmpty(keyName))
-                                {
-                                    continue;
-                                }
+                            if (string.IsNullOrEmpty(coeffStr))
+                            {
+                                continue;
+                            }
 
-                                if (string.IsNullOrEmpty(coeffStr))
-                                {
-                                    continue;
-                                }
-
-                                if (double.TryParse(coeffStr, NumberStyles.Float, CultureInfo.InvariantCulture, out double coefficient))
-                                {
-                                    RoomMapItem mapItem = new(index!, designation!, keyName!, coefficient!);
-                                    string normalizedName = roomName!.ToLower();
-                                    RoomMappingData[normalizedName] = mapItem;
-                                }
+                            if (double.TryParse(coeffStr, NumberStyles.Float, CultureInfo.InvariantCulture, out double coefficient))
+                            {
+                                RoomMapItem mapItem = new(categoryIndex!, designation!, keyName!, coefficient!);
+                                string normalizedName = roomName!.ToLower();
+                                RoomMappingData[normalizedName] = mapItem;
                             }
                         }
+
                     }
                 }
                 catch (Exception ex)
