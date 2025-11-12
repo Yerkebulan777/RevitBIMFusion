@@ -16,12 +16,13 @@ namespace ApartmentCalculator.Model
             {
                 RoomCategory = RoomCategoryType.Unknown;
                 Designation = mapping.Designation;
+                Name = mapping.Name;
                 SpaceIndex = index;
             }
         }
 
         public Room Room => Instance;
-        public int Name { get; set; }
+        public string Name { get; set; }
         public double RoomArea { get; set; }
         public double SpaceIndex { get; set; }
         public double RoomCoefficient { get; set; }
