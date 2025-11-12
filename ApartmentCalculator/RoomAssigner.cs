@@ -1,4 +1,5 @@
 using Autodesk.Revit.DB.Architecture;
+using CommonUtils.Helpers;
 using System.Globalization;
 using System.IO;
 using System.Xml.Linq;
@@ -75,8 +76,12 @@ namespace ApartmentCalculator
         /// <summary>
         /// Пытается получить маппинг для помещения
         /// </summary>
-        public static bool TryGetMapping(Room room, out RoomMapItem mapping)
+        public static bool TryGetMapping(Room room, out RoomMapItem? mapping)
         {
+            mapping = null;
+            double threshold = 0.75;
+            double bestSimilarity = 0;
+
             if (RoomMappingData?.Count > 0)
             {
                 string roomName = room.Name.Trim();
@@ -90,25 +95,32 @@ namespace ApartmentCalculator
 
                 foreach (KeyValuePair<string, RoomMapItem> kvp in RoomMappingData)
                 {
-                    string keyNormalized = kvp.Key.ToLower();
+                    string keyNormalized = TrimTrailingVowels(kvp.Key.ToLower());
 
-                    if (shortenedName.Contains(keyNormalized))
+                    double similarity = StingSimilarityHelper.ComputeSimilarity(shortenedName, keyNormalized);
+
+                    if (keyNormalized.Contains(shortenedName) && similarity > bestSimilarity)
                     {
+                        bestSimilarity = similarity + 0.3;
                         mapping = kvp.Value;
-                        return true;
                     }
 
-                    if (keyNormalized.Contains(shortenedName))
+                    if (similarity > bestSimilarity)
                     {
+                        bestSimilarity = similarity;
                         mapping = kvp.Value;
-                        return true;
                     }
+
+                    if (bestSimilarity >= 1)
+                    {
+                        break;
+                    }
+
                 }
             }
 
-            throw new KeyNotFoundException($"Помещение '{room.Name}' не определено в маппингах");
+            return bestSimilarity > threshold;
         }
-
 
         private static string GetXmlMappingPath()
         {
@@ -117,26 +129,29 @@ namespace ApartmentCalculator
         }
 
 
-        private static string TrimTrailingVowels(string value)
+        private static string TrimTrailingVowels(string text)
         {
-            if (!string.IsNullOrWhiteSpace(value))
+            string normalizedString = text.Normalize();
+
+            if (!string.IsNullOrWhiteSpace(normalizedString))
             {
                 int remove = 0;
                 int characters = 3;
-                int idx = value.Length;
+                int idx = normalizedString.Length;
+
                 while (idx > characters && remove < characters)
                 {
-                    if (Vowels.Contains(value[idx]))
+                    if (Vowels.Contains(normalizedString[idx]))
                     {
                         idx--;
                         remove++;
                         continue;
                     }
-                    return value.Substring(0, idx);
+                    return normalizedString.Substring(0, idx);
                 }
             }
 
-            return value;
+            return normalizedString;
         }
 
 

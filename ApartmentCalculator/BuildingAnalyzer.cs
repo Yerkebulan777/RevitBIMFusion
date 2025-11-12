@@ -53,11 +53,10 @@ namespace ApartmentCalculator
         private List<Room> GetRoomsOnLevel(Level level)
         {
             ElementLevelFilter levelFilter = new(level.Id);
-            List<Room> roomsOnLevel = new FilteredElementCollector(doc)
-                        .WherePasses(new RoomFilter())
-                        .WherePasses(levelFilter)
-                        .OfType<Room>()
-                        .ToList();
+            List<Room> roomsOnLevel = [.. new FilteredElementCollector(doc)
+                .WherePasses(new RoomFilter())
+                .WherePasses(levelFilter)
+                .OfType<Room>()];
             return roomsOnLevel;
         }
 

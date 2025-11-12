@@ -38,7 +38,7 @@ namespace CommonUtils.Helpers
                     return true;
                 }
 
-                double currentSimilarity = ComputeSimilarityInternal(normalizedInput, normalized!);
+                double currentSimilarity = ComputeSimilarity(normalizedInput, normalized!);
 
                 if (currentSimilarity > bestSimilarity && currentSimilarity > threshold)
                 {
@@ -54,7 +54,7 @@ namespace CommonUtils.Helpers
         /// <summary>
         /// Вычисляет схожесть для уже нормализованных строк
         /// </summary>
-        private static double ComputeSimilarityInternal(string normalizedSource, string normalizedTarget)
+        public static double ComputeSimilarity(string normalizedSource, string normalizedTarget)
         {
             int maxLen = Math.Max(normalizedSource.Length, normalizedTarget.Length);
             if (maxLen == 0)
@@ -109,7 +109,6 @@ namespace CommonUtils.Helpers
 
             return previousRow[source.Length];
         }
-
 
 
     }
