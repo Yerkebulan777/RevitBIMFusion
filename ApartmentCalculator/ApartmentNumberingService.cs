@@ -3,11 +3,7 @@ using Autodesk.Revit.DB;
 
 namespace ApartmentCalculator
 {
-    // ============================================================================
-    // APARTMENT NUMBERING SERVICE
-    // ============================================================================
-
-    public class ApartmentNumberingService
+    public sealed class ApartmentNumberingService
     {
         public static void AssignNumbers(List<RoomGroup> groups, XYZ entrancePoint, XYZ stairPoint)
         {
@@ -18,6 +14,7 @@ namespace ApartmentCalculator
                 apartments.Sort((a, b) => CompareByClockwise(a, b, entrancePoint, stairPoint));
 
                 int apartmentNumber = 1;
+
                 foreach (RoomGroup apartment in apartments)
                 {
                     apartment.ApartmentNumber = apartmentNumber++;
@@ -55,5 +52,6 @@ namespace ApartmentCalculator
 
             return angle;
         }
+
     }
 }

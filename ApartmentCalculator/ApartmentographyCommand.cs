@@ -21,35 +21,11 @@ namespace ApartmentCalculator
             UIDocument uidoc = commandData.Application.ActiveUIDocument;
             RoomMappingManager.LoadMappingsFromXml();
             Document doc = uidoc.Document;
-            List<RoomInfo> roomInfos = [];
+
             int roundingDigits = 3;
 
-            ICollection<Element> revitRooms = new FilteredElementCollector(doc).WherePasses(new RoomFilter()).ToElements();
-
-            foreach (Element roomElem in revitRooms)
-            {
-                if (roomElem is Room room && room.IsValidObject)
-                {
-                    if (room.LevelId != ElementId.InvalidElementId)
-                    {
-                        if (!RoomMappingManager.TryGetMapping(room, out RoomMapItem? mapping))
-                        {
-                            message = $"Помещение {room.Name} не определенно!";
-                            uidoc.Selection.SetElementIds([room.Id]);
-                            uidoc.ShowElements(room);
-                            return Result.Failed;
-                        }
-
-                        RoomInfo roomInfo = new(room, mapping);
-                        roomInfos.Add(roomInfo);
-                    }
-                }
-            }
-
-            var analyzer = new BuildingAnalyzer();
-
-            analyzer.Analyze(doc);
-
+            BuildingAnalyzer analyzer = new();
+            List<RoomInfo> roomInfos = analyzer.Analyze(doc);
             ApartmentAreaCalculator calculator = new(roundingDigits);
             Dictionary<string, ApartmentInfo> apartments = calculator.ProcessRooms(roomInfos);
 

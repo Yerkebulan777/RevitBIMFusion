@@ -18,9 +18,7 @@ namespace ApartmentCalculator
 
             RoomMappingManager.LoadMappingsFromXml();
 
-            List<Level> sortedLevels = CollectorHelper.GetSortedLevels(doc);
-
-            foreach (Level level in sortedLevels)
+            foreach (Level level in CollectorHelper.GetSortedLevels(doc))
             {
                 double elevation = UnitManager.FootToMm(level.ProjectElevation);
 
@@ -50,6 +48,7 @@ namespace ApartmentCalculator
             return ProcessGroups(allGroups);
         }
 
+
         private Phase GetActivePhase(Document doc)
         {
             View activeView = doc.ActiveView;
@@ -74,7 +73,7 @@ namespace ApartmentCalculator
         private List<Room> GetRoomsOnLevel(Level level)
         {
             ElementLevelFilter levelFilter = new(level.Id);
-            List<Room> roomsOnLevel = [.. new FilteredElementCollector(doc)
+            List<Room> roomsOnLevel = [.. new FilteredElementCollector(level.Document)
                 .WherePasses(new RoomFilter())
                 .WherePasses(levelFilter)
                 .OfType<Room>()];
