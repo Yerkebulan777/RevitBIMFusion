@@ -37,8 +37,7 @@ namespace ApartmentCalculator
 
         private static bool IsCorridorByTopology(RoomInfo node, List<DoorInfo> allDoors)
         {
-            List<DoorInfo> nodeDoors = allDoors.Where(d => d.FromRoomId == node.Room.Id || d.ToRoomId == node.Room.Id)
-                .ToList();
+            List<DoorInfo> nodeDoors = [.. allDoors.Where(d => d.FromRoomId == node.Room.Id || d.ToRoomId == node.Room.Id)];
 
             int majorDoorsCount = nodeDoors.Count(d => d.IsMajorDoor);
             bool hasExteriorDoor = nodeDoors.Any(d => d.IsExterior);

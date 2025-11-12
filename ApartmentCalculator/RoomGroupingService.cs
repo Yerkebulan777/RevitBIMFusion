@@ -9,7 +9,7 @@ namespace ApartmentCalculator
         {
             int groupId = 0;
             List<RoomGroup> groups = [];
-            HashSet<ElementId> corridorIds = new(corridors.Select(c => c.Room.Id));
+            HashSet<ElementId> corridorIds = [.. corridors.Select(c => c.Room.Id)];
 
             foreach (RoomInfo node in graph.Values)
             {
@@ -28,7 +28,6 @@ namespace ApartmentCalculator
                     startNode.GroupId = group.GroupId;
                     Queue<RoomInfo> queue = new();
                     queue.Enqueue(startNode);
-
 
                     while (queue.Count > 0)
                     {
@@ -53,9 +52,10 @@ namespace ApartmentCalculator
             RoomGroup corridorGroup = new()
             {
                 GroupId = -1,
+                Centroid = XYZ.Zero,
                 Type = RoomCategoryType.Evacuation,
-                Centroid = XYZ.Zero
             };
+
             corridorGroup.Rooms.AddRange(corridors);
             groups.Add(corridorGroup);
 
