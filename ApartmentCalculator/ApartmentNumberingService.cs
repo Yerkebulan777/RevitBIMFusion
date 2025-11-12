@@ -11,7 +11,7 @@ namespace ApartmentCalculator
     {
         public static void AssignNumbers(List<RoomGroup> groups, XYZ entrancePoint, XYZ stairPoint)
         {
-            List<RoomGroup> apartments = [.. groups.Where(g => g.Type == SpaceCategory.Residential)];
+            List<RoomGroup> apartments = [.. groups.Where(g => g.Type == RoomCategoryType.Residential)];
 
             if (apartments.Count > 0)
             {

@@ -42,7 +42,7 @@ namespace ApartmentCalculator
 
         private void AccumulateApartmentArea(RoomInfo roomInfo, double area, ref ApartmentInfo apartment)
         {
-            SpaceCategory roomType = roomInfo.Category;
+            RoomCategoryType roomType = roomInfo.RoomCategory;
 
             double coefficient = roomInfo.RoomCoefficient;
             double roundAreaSqm = Math.Round(area * SQFT_TO_SQM, rounding);
@@ -50,13 +50,13 @@ namespace ApartmentCalculator
 
             switch (roomType)
             {
-                case SpaceCategory.Residential:
+                case RoomCategoryType.Residential:
                     apartment.RoomCount++;
                     apartment.LivingArea += roundAreaSqm;
                     apartment.TotalArea += roundAreaSqm;
                     break;
 
-                case SpaceCategory.Service:
+                case RoomCategoryType.Service:
                     apartment.TotalArea += roundAreaSqm;
                     break;
             }

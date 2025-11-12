@@ -8,34 +8,41 @@ namespace ApartmentCalculator.Model
         public readonly RoomMapItem Mapping;
         public RoomInfo(Room room, RoomMapItem mapping)
         {
-            Instance = room;
-            Designation = mapping.Designation;
-            if (double.TryParse(mapping.Index, out double parsedIndex))
+            Instance = room ?? throw new ArgumentNullException(nameof(room));
+            Mapping = mapping ?? throw new ArgumentNullException(nameof(mapping));
+
+            if (double.TryParse(mapping.Index, out double index))
             {
-                Category = SpaceCategory.Unknown;
-                SpaceIndex = parsedIndex;
+                RoomCategory = RoomCategoryType.Unknown;
+                Designation = mapping.Designation;
+                SpaceIndex = index;
             }
         }
 
         public Room Room => Instance;
         public double RoomArea { get; set; }
-        public string Designation { get; set; }
         public double SpaceIndex { get; set; }
         public double RoomCoefficient { get; set; }
         public double RoomAreaWithCoeff { get; set; }
-        public SpaceCategory Category { get; internal set; }
-
-        
+        public RoomCategoryType RoomCategory { get; internal set; }
+        public string Designation { get; set; } = string.Empty;
         public List<RoomInfo> Neighbors { get; } = [];
-        public List<DoorInfo> Doors { get; }= [];
+        public List<DoorInfo> Doors { get; } = [];
         public bool Visited { get; set; }
         public int GroupId { get; set; }
-        public void AssignCategory(SpaceCategory category)
+
+        public void DetermineCategory(RoomMapItem mapping)
         {
-            Category = category;
+            RoomCategory = mapping is null
+                ? RoomCategoryType.Unknown
+                : mapping.Designation.Contains("жилое")
+                ? RoomCategoryType.Residential
+                : mapping.Designation.Contains("нежилое")
+                ? RoomCategoryType.Residential
+                : mapping.Designation.Contains("МОП") || mapping.Designation.Contains("коридор")
+                ? RoomCategoryType.Residential
+                : RoomCategoryType.Unknown;
         }
+
     }
-
-
-
 }

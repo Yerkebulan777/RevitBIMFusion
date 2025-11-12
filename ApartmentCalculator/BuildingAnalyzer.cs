@@ -86,7 +86,7 @@ namespace ApartmentCalculator
         {
             List<RoomInfo> allRoomInfos = new();
 
-            foreach (RoomGroup group in groups.Where(g => g.Type == SpaceCategory.Residential))
+            foreach (RoomGroup group in groups.Where(g => g.Type == RoomCategoryType.Residential))
             {
                 foreach (RoomInfo node in group.Rooms)
                 {
@@ -98,16 +98,6 @@ namespace ApartmentCalculator
                         _ = numberParam.Set(apartmentNumberStr);
                     }
 
-                    RoomInfo roomInfo = new(
-                        node.Room,
-                        node.Mapping?.Index ?? "0",
-                        node.Mapping?.Designation ?? "Unknown"
-                    )
-                    {
-                        RoomCoefficient = node.Mapping?.Coefficient ?? 1.0,
-                        Category = DetermineCategory(node.Mapping)
-                    };
-
                     allRoomInfos.Add(roomInfo);
                 }
             }
@@ -116,18 +106,7 @@ namespace ApartmentCalculator
             return calculator.ProcessRooms(allRoomInfos);
         }
 
-        private SpaceCategory DetermineCategory(RoomMapItem mapping)
-        {
-            return mapping is null
-                ? SpaceCategory.Unknown
-                : mapping.Designation.Contains("жилое")
-                ? SpaceCategory.Residential
-                : mapping.Designation.Contains("нежилое")
-                ? SpaceCategory.Residential
-                : mapping.Designation.Contains("МОП") || mapping.Designation.Contains("коридор")
-                ? SpaceCategory.Residential
-                : SpaceCategory.Unknown;
-        }
+
 
         private XYZ FindEntrancePoint(List<DoorInfo> doors)
         {

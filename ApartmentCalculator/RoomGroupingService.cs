@@ -61,7 +61,7 @@ namespace ApartmentCalculator
             RoomGroup corridorGroup = new()
             {
                 GroupId = -1,
-                Type = SpaceCategory.Evacuation,
+                Type = RoomCategoryType.Evacuation,
                 Centroid = XYZ.Zero
             };
             corridorGroup.Rooms.AddRange(corridors);

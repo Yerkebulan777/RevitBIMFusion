@@ -25,7 +25,7 @@ namespace ApartmentCalculator
 
                     RoomMappingData = new Dictionary<string, RoomMapItem>(StringComparer.OrdinalIgnoreCase);
 
-                    IEnumerable<XElement> categories = root.Elements().Where(e => e.Name.LocalName == "Category");
+                    IEnumerable<XElement> categories = root.Elements().Where(e => e.Name.LocalName == "RoomCategory");
 
                     foreach (XElement? category in categories)
                     {

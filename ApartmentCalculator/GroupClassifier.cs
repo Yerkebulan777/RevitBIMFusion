@@ -14,7 +14,7 @@ namespace ApartmentCalculator
         {
             foreach (RoomGroup group in groups)
             {
-                if (group.Type == SpaceCategory.Evacuation)
+                if (group.Type == RoomCategoryType.Evacuation)
                 {
                     continue;
                 }
@@ -23,11 +23,11 @@ namespace ApartmentCalculator
             }
         }
 
-        private static SpaceCategory DetermineGroupType(RoomGroup group)
+        private static RoomCategoryType DetermineGroupType(RoomGroup group)
         {
             if (group.Rooms.Count < 3)
             {
-                return SpaceCategory.Unknown;
+                return RoomCategoryType.Unknown;
             }
 
             int apartmentRoomsCount = 0;
@@ -71,13 +71,13 @@ namespace ApartmentCalculator
             if (apartmentRatio >= APARTMENT_DESIGNATION_THRESHOLD &&
                 hasEntrance && hasKitchen && hasBathroom)
             {
-                return SpaceCategory.Residential;
+                return RoomCategoryType.Residential;
             }
 
             int officeRoomsCount = group.Rooms.Count(r =>
                 r.Mapping?.Designation.ToLower().Contains("офис") == true);
 
-            return (double)officeRoomsCount / group.Rooms.Count >= 0.5 ? SpaceCategory.Public : SpaceCategory.Unknown;
+            return (double)officeRoomsCount / group.Rooms.Count >= 0.5 ? RoomCategoryType.Public : RoomCategoryType.Unknown;
         }
     }
 }
