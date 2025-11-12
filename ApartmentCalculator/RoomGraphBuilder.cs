@@ -6,7 +6,7 @@ namespace ApartmentCalculator
 {
     public class RoomGraphBuilder
     {
-        public static Dictionary<ElementId, RoomInfo> BuildGraph(IList<Room> rooms, IList<DoorInfo> doors)
+        public static Dictionary<ElementId, RoomInfo> BuildGraph(IList<Room> rooms)
         {
             Dictionary<ElementId, RoomInfo> graph = [];
 

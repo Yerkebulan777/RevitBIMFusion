@@ -6,9 +6,9 @@ namespace ApartmentCalculator
     public class CorridorDetector
     {
         private const int CORRIDOR_AREA = 15;
-        private const int CORRIDOR_DOOR_WIDTH = 1200;
         private const int CORRIDOR_DOOR_COUNT = 5;
-
+        private const int CORRIDOR_DOOR_WIDTH = 1200;
+        
         public static List<RoomInfo> DetectCorridors(Dictionary<ElementId, RoomInfo> graph, List<DoorInfo> doors)
         {
             List<RoomInfo> corridors = [];

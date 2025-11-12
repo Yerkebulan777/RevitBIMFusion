@@ -26,9 +26,9 @@ namespace ApartmentCalculator
                 {
                     List<Room> roomsOnLevel = GetRoomsOnLevel(level);
 
-                    List<DoorInfo> doors = DoorAnalyzer.ExtractDoors(doc, level, activePhase);
+                    Dictionary<ElementId, RoomInfo> graph = RoomGraphBuilder.BuildGraph(roomsOnLevel);
 
-                    Dictionary<ElementId, RoomInfo> graph = RoomGraphBuilder.BuildGraph(roomsOnLevel, doors);
+                    List<DoorInfo> doors = DoorAnalyzer.ExtractDoors(doc, level, activePhase);
 
                     List<RoomInfo> corridors = CorridorDetector.DetectCorridors(graph, doors);
 
