@@ -1,83 +1,147 @@
 using ApartmentCalculator.Model;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Architecture;
+using CommonUtils.Logger;
 using RevitUtils;
 using RevitUtils.Helpers;
 
 namespace ApartmentCalculator
 {
-    public sealed class BuildingAnalyzer()
+    public sealed class BuildingAnalyzer
     {
         private const int ElevationOffsetMm = -1000;
+        private readonly IModuleLogger? _logger;
+
+        public BuildingAnalyzer(IModuleLogger? logger = null)
+        {
+            _logger = logger ?? LoggerFactory.CreateLogger<BuildingAnalyzer>();
+        }
 
         public List<RoomInfo> Analyze(Document doc)
         {
-            List<RoomGroup> allGroups = [];
-
-            Phase activePhase = GetActivePhase(doc);
-
-            RoomMappingManager.LoadMappingsFromXml();
-
-            foreach (Level level in CollectorHelper.GetSortedLevels(doc))
+            try
             {
-                double elevation = UnitManager.FootToMm(level.ProjectElevation);
+                _logger?.Information("Начало анализа здания: {DocTitle}", doc.Title);
+                
+                if (doc == null)
+                    throw new ArgumentNullException(nameof(doc));
+                if (!doc.IsModifiable)
+                    throw new InvalidOperationException("Документ должен быть доступен для редактирования");
 
-                if (elevation > ElevationOffsetMm)
+                List<RoomGroup> allGroups = [];
+
+                Phase activePhase = GetActivePhase(doc);
+                _logger?.Information("Получена активная фаза: {PhaseName}", activePhase.Name);
+
+                RoomMappingManager.LoadMappingsFromXml();
+                _logger?.Information("Маппинги помещений загружены");
+
+                foreach (Level level in CollectorHelper.GetSortedLevels(doc))
                 {
-                    List<Room> roomsOnLevel = GetRoomsOnLevel(level);
+                    try
+                    {
+                        double elevation = UnitManager.FootToMm(level.ProjectElevation);
+                        _logger?.Debug("Обработка уровня: {LevelName}, высота: {Elevation}мм", level.Name, elevation);
 
-                    List<DoorInfo> doors = DoorAnalyzer.ExtractDoors(doc, level, activePhase);
+                        if (elevation > ElevationOffsetMm)
+                        {
+                            List<Room> roomsOnLevel = GetRoomsOnLevel(level);
+                            _logger?.Debug("Найдено {RoomCount} помещений на уровне {LevelName}", roomsOnLevel.Count, level.Name);
 
-                    Dictionary<ElementId, RoomInfo> graph = RoomGraphBuilder.BuildGraph(roomsOnLevel, doors);
+                            List<DoorInfo> doors = DoorAnalyzer.ExtractDoors(doc, level, activePhase);
+                            _logger?.Debug("Найдено {DoorCount} дверей на уровне {LevelName}", doors.Count, level.Name);
 
-                    List<RoomInfo> corridors = CorridorDetector.DetectCorridors(graph, doors);
+                            Dictionary<ElementId, RoomInfo> graph = RoomGraphBuilder.BuildGraph(roomsOnLevel, doors);
+                            _logger?.Debug("Построен граф с {NodeCount} узлами", graph.Count);
 
-                    List<RoomGroup> groups = RoomGroupingService.GroupRooms(graph, corridors);
+                            List<RoomInfo> corridors = CorridorDetector.DetectCorridors(graph, doors);
+                            _logger?.Debug("Обнаружено {CorridorCount} коридоров", corridors.Count);
 
-                    GroupClassifier.ClassifyGroups(groups);
+                            List<RoomGroup> groups = RoomGroupingService.GroupRooms(graph, corridors);
+                            _logger?.Debug("Создано {GroupCount} групп помещений", groups.Count);
 
-                    XYZ entrancePoint = FindEntrancePoint(doors);
-                    XYZ stairPoint = FindStairPoint(corridors);
+                            GroupClassifier.ClassifyGroups(groups);
 
-                    ApartmentNumberingService.AssignNumbers(groups, entrancePoint, stairPoint);
+                            XYZ entrancePoint = FindEntrancePoint(doors);
+                            XYZ stairPoint = FindStairPoint(corridors);
 
-                    allGroups.AddRange(groups);
+                            ApartmentNumberingService.AssignNumbers(groups, entrancePoint, stairPoint);
+
+                            allGroups.AddRange(groups);
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger?.Error("Ошибка при обработке уровня {LevelName}: {Error}", level.Name, ex.Message);
+                        // Продолжаем обработку других уровней
+                    }
                 }
-            }
 
-            return ProcessGroups(allGroups);
+                var result = ProcessGroups(allGroups);
+                _logger?.Information("Анализ здания завершён. Найдено {ApartmentCount} квартир с {RoomCount} помещениями",
+                    result.Select(r => r.ApartmentNumber).Distinct().Count(), result.Count);
+                
+                return result;
+            }
+            catch (Exception ex)
+            {
+                _logger?.Fatal(ex, "Критическая ошибка при анализе здания {DocTitle}", doc?.Title ?? "Unknown");
+                throw new InvalidOperationException("Анализ здания завершился неудачно", ex);
+            }
         }
 
 
         private Phase GetActivePhase(Document doc)
         {
-            View activeView = doc.ActiveView;
-
-            Parameter phaseParameter = activeView.get_Parameter(BuiltInParameter.VIEW_PHASE);
-
-            if (phaseParameter != null)
+            try
             {
-                ElementId phaseId = phaseParameter.AsElementId();
+                View activeView = doc.ActiveView;
+                
+                if (activeView == null)
+                    throw new InvalidOperationException("Активное представление не найдено");
 
-                Element phase = doc.GetElement(phaseId);
+                Parameter phaseParameter = activeView.get_Parameter(BuiltInParameter.VIEW_PHASE);
 
-                if (phase is Phase result)
+                if (phaseParameter != null)
                 {
-                    return result;
-                }
-            }
+                    ElementId phaseId = phaseParameter.AsElementId();
 
-            throw new Exception("Active activePhase could not be determined from the active view.");
+                    if (phaseId != null && phaseId != ElementId.InvalidElementId)
+                    {
+                        Element phase = doc.GetElement(phaseId);
+
+                        if (phase is Phase result)
+                        {
+                            return result;
+                        }
+                    }
+                }
+
+                throw new Exception("Активная фаза не может быть определена из активного представления.");
+            }
+            catch (Exception ex)
+            {
+                _logger?.Error("Ошибка при получении активной фазы: {Error}", ex.Message);
+                throw;
+            }
         }
 
         private List<Room> GetRoomsOnLevel(Level level)
         {
-            ElementLevelFilter levelFilter = new(level.Id);
-            List<Room> roomsOnLevel = [.. new FilteredElementCollector(level.Document)
-                .WherePasses(new RoomFilter())
-                .WherePasses(levelFilter)
-                .OfType<Room>()];
-            return roomsOnLevel;
+            try
+            {
+                ElementLevelFilter levelFilter = new(level.Id);
+                List<Room> roomsOnLevel = [.. new FilteredElementCollector(level.Document)
+                    .WherePasses(new RoomFilter())
+                    .WherePasses(levelFilter)
+                    .OfType<Room>()];
+                return roomsOnLevel;
+            }
+            catch (Exception ex)
+            {
+                _logger?.Error("Ошибка при получении помещений на уровне {LevelName}: {Error}", level.Name, ex.Message);
+                throw;
+            }
         }
 
         private List<RoomInfo> ProcessGroups(List<RoomGroup> groups)
@@ -98,20 +162,38 @@ namespace ApartmentCalculator
 
         private XYZ FindEntrancePoint(List<DoorInfo> doors)
         {
-            DoorInfo entranceDoor = doors.Where(d => d.IsExterior).OrderByDescending(d => d.Width).FirstOrDefault();
+            try
+            {
+                DoorInfo entranceDoor = doors.Where(d => d.IsExterior).OrderByDescending(d => d.Width).FirstOrDefault();
 
-            return entranceDoor?.Door?.Location is LocationPoint loc ? loc.Point : XYZ.Zero;
+                return entranceDoor?.Door?.Location is LocationPoint loc ? loc.Point : XYZ.Zero;
+            }
+            catch (Exception ex)
+            {
+                _logger?.Warning("Не удалось найти точку входа: {Error}", ex.Message);
+                return XYZ.Zero;
+            }
         }
 
         private XYZ FindStairPoint(List<RoomInfo> corridors)
         {
-            RoomInfo stairCorridor = corridors.FirstOrDefault(c => c.Room.Name.ToLower().Contains("лк") || c.Room.Name.ToLower().Contains("лестн"));
+            try
+            {
+                RoomInfo stairCorridor = corridors.FirstOrDefault(c =>
+                    c.Room?.Name?.ToLower().Contains("лк") == true ||
+                    c.Room?.Name?.ToLower().Contains("лестн") == true);
 
-            return stairCorridor?.Room?.Location is LocationPoint loc
-                ? loc.Point
-                : corridors.FirstOrDefault()?.Room?.Location is LocationPoint defaultLoc
-                ? defaultLoc.Point
-                : XYZ.Zero;
+                return stairCorridor?.Room?.Location is LocationPoint loc
+                    ? loc.Point
+                    : corridors.FirstOrDefault()?.Room?.Location is LocationPoint defaultLoc
+                    ? defaultLoc.Point
+                    : XYZ.Zero;
+            }
+            catch (Exception ex)
+            {
+                _logger?.Warning("Не удалось найти точку лестницы: {Error}", ex.Message);
+                return XYZ.Zero;
+            }
         }
 
 

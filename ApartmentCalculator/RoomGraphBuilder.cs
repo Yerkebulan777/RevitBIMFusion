@@ -9,9 +9,6 @@ namespace ApartmentCalculator
         /// <summary>
         /// Построение графа помещений с связями через двери
         /// </summary>
-        /// <param name="rooms">Список помещений для анализа</param>
-        /// <param name="doors">Список дверей для определения связей между помещениями</param>
-        /// <returns>Словарь помещений с установленными связями</returns>
         public static Dictionary<ElementId, RoomInfo> BuildGraph(IList<Room> rooms, List<DoorInfo>? doors = null)
         {
             Dictionary<ElementId, RoomInfo> graph = [];
