@@ -6,11 +6,10 @@ namespace ApartmentCalculator
     public class CorridorDetector
     {
         private const int MIN_DOORS_COUNT = 3;
-        private const int MAJOR_DOOR_THRESHOLD_MM = 1000;
 
         public static List<RoomInfo> DetectCorridors(Dictionary<ElementId, RoomInfo> graph, List<DoorInfo> allDoors)
         {
-            List<RoomInfo> corridors = new();
+            List<RoomInfo> corridors = [];
 
             foreach (RoomInfo node in graph.Values)
             {

@@ -3,19 +3,12 @@ using Autodesk.Revit.DB;
 
 namespace ApartmentCalculator
 {
-    // ============================================================================
-    // ROOM GROUPING SERVICE (BFS)
-    // ============================================================================
-
     public class RoomGroupingService
     {
-        public static List<RoomGroup> GroupRooms(
-            Dictionary<ElementId, RoomInfo> graph,
-            List<RoomInfo> corridors)
+        public static List<RoomGroup> GroupRooms(Dictionary<ElementId, RoomInfo> graph, List<RoomInfo> corridors)
         {
-            List<RoomGroup> groups = new();
             int groupId = 0;
-
+            List<RoomGroup> groups = [];
             HashSet<ElementId> corridorIds = new(corridors.Select(c => c.Room.Id));
 
             foreach (RoomInfo node in graph.Values)
@@ -29,33 +22,32 @@ namespace ApartmentCalculator
 
             foreach (RoomInfo startNode in graph.Values)
             {
-                if (startNode.GroupId != -1 || corridorIds.Contains(startNode.Room.Id))
+                if (startNode.GroupId == -1 && !corridorIds.Contains(startNode.Room.Id))
                 {
-                    continue;
-                }
+                    RoomGroup group = new() { GroupId = groupId++, Centroid = XYZ.Zero };
+                    startNode.GroupId = group.GroupId;
+                    Queue<RoomInfo> queue = new();
+                    queue.Enqueue(startNode);
 
-                RoomGroup group = new() { GroupId = groupId++, Centroid = XYZ.Zero };
-                Queue<RoomInfo> queue = new();
-                queue.Enqueue(startNode);
-                startNode.GroupId = group.GroupId;
 
-                while (queue.Count > 0)
-                {
-                    RoomInfo current = queue.Dequeue();
-                    group.Rooms.Add(current);
-
-                    foreach (RoomInfo neighbor in current.Neighbors)
+                    while (queue.Count > 0)
                     {
-                        if (neighbor.GroupId == -1 && !corridorIds.Contains(neighbor.Room.Id))
+                        RoomInfo current = queue.Dequeue();
+                        group.Rooms.Add(current);
+
+                        foreach (RoomInfo neighbor in current.Neighbors)
                         {
-                            neighbor.GroupId = group.GroupId;
-                            queue.Enqueue(neighbor);
+                            if (neighbor.GroupId == -1 && !corridorIds.Contains(neighbor.Room.Id))
+                            {
+                                neighbor.GroupId = group.GroupId;
+                                queue.Enqueue(neighbor);
+                            }
                         }
                     }
-                }
 
-                group.Centroid = CalculateCentroid(group.Rooms);
-                groups.Add(group);
+                    group.Centroid = CalculateCentroid(group.Rooms);
+                    groups.Add(group);
+                }
             }
 
             RoomGroup corridorGroup = new()
