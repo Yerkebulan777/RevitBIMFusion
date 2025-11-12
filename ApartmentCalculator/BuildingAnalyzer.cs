@@ -6,7 +6,7 @@ using RevitUtils.Helpers;
 
 namespace ApartmentCalculator
 {
-    public class BuildingAnalyzer(Document doc)
+    public sealed class BuildingAnalyzer(Document doc)
     {
         private const int ElevationOffsetMm = -1200;
 
