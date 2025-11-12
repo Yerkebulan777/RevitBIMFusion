@@ -6,7 +6,7 @@ using System.Xml.Linq;
 
 namespace ApartmentCalculator
 {
-    public sealed class RoomAssigner
+    public sealed class RoomMappingManager
     {
         private static Dictionary<string, RoomMapItem>? RoomMappingData;
         private static readonly HashSet<char> Vowels = ['а', 'е', 'ё', 'и', 'о', 'у', 'ы', 'э', 'ю', 'я'];
@@ -115,7 +115,7 @@ namespace ApartmentCalculator
         }
 
         /// <summary>
-        /// Отчистака кэша маппингов
+        /// Отчистка кэша маппингов
         /// </summary>
         public static void ClearCache()
         {

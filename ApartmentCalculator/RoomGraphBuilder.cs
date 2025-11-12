@@ -12,9 +12,9 @@ namespace ApartmentCalculator
 
             foreach (Room room in rooms)
             {
-                if (RoomAssigner.TryGetMapping(room, out RoomMapItem mapping))
+                if (RoomMappingManager.TryGetMapping(room, out RoomMapItem? mapping))
                 {
-                    RoomInfo roomInfo = new(room, mapping);
+                    RoomInfo roomInfo = new(room, mapping!);
                     graph[room.Id] = roomInfo;
                 }
             }

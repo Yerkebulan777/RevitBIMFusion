@@ -19,7 +19,7 @@ namespace ApartmentCalculator
         public Result Execute(ExternalCommandData commandData, ref string message, ElementSet elements)
         {
             UIDocument uidoc = commandData.Application.ActiveUIDocument;
-            RoomAssigner.LoadMappingsFromXml();
+            RoomMappingManager.LoadMappingsFromXml();
             Document doc = uidoc.Document;
             List<RoomInfo> roomInfos = [];
             int roundingDigits = 3;
@@ -32,7 +32,7 @@ namespace ApartmentCalculator
                 {
                     if (room.LevelId != ElementId.InvalidElementId)
                     {
-                        if (!RoomAssigner.TryGetMapping(room, out RoomMapItem? mapping))
+                        if (!RoomMappingManager.TryGetMapping(room, out RoomMapItem? mapping))
                         {
                             message = $"Помещение {room.Name} не определенно!";
                             uidoc.Selection.SetElementIds([room.Id]);

@@ -14,7 +14,7 @@ namespace ApartmentCalculator
         {
             List<RoomGroup> allGroups = [];
 
-            RoomAssigner.LoadMappingsFromXml();
+            RoomMappingManager.LoadMappingsFromXml();
 
             Phase activePhase = GetActivePhase(doc);
 
