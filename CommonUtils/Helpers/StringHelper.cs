@@ -6,7 +6,22 @@ namespace CommonUtils.Helpers
 {
     public static class StringHelper
     {
-        private static readonly HashSet<char> InvalidChars = new HashSet<char>(Path.GetInvalidFileNameChars());
+        private static readonly HashSet<char> InvalidChars = [.. Path.GetInvalidFileNameChars()];
+
+        public static string NormalizeLength(this string textLine, int lenght = 100)
+        {
+            if (!string.IsNullOrEmpty(textLine) && textLine.Length > lenght)
+            {
+                int emptyIndex = textLine.LastIndexOf(string.Empty, lenght);
+
+                if (emptyIndex != -1)
+                {
+                    textLine = $"{textLine.Substring(0, emptyIndex).Trim()}...";
+                }
+            }
+
+            return textLine;
+        }
 
         public static string ReplaceInvalidChars(this string text)
         {
@@ -28,21 +43,6 @@ namespace CommonUtils.Helpers
             }
 
             return string.Empty;
-        }
-
-        public static string NormalizeLength(this string textLine, int lenght = 100)
-        {
-            if (!string.IsNullOrEmpty(textLine) && textLine.Length > lenght)
-            {
-                int emptyIndex = textLine.LastIndexOf(string.Empty, lenght);
-
-                if (emptyIndex != -1)
-                {
-                    textLine = $"{textLine.Substring(0, emptyIndex).Trim()}...";
-                }
-            }
-
-            return textLine;
         }
 
         public static void CopyToClipboard(this string text)
