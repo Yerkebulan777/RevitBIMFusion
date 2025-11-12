@@ -30,8 +30,8 @@ namespace ApartmentCalculator
 
                     foreach (XElement? category in categories.Where(e => e.Name.LocalName == "RoomCategory"))
                     {
-                        string designation = category.Attribute("designation").Value;
                         string categoryIndex = category.Attribute("index").Value;
+                        string designation = category.Attribute("designation").Value;
 
                         foreach (XElement? roomElement in category.Elements())
                         {
@@ -56,9 +56,8 @@ namespace ApartmentCalculator
 
                             if (double.TryParse(coeffStr, NumberStyles.Float, CultureInfo.InvariantCulture, out double coefficient))
                             {
-                                RoomMapItem mapItem = new(categoryIndex!, designation!, keyName!, roomName!, coefficient!);
+                                RoomMapItem mapItem = new(categoryIndex!, designation!, roomName!, keyName!, coefficient!);
                                 RoomMappingData[roomName!.ToLower()] = mapItem;
-
                             }
                         }
 

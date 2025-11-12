@@ -14,39 +14,38 @@ namespace ApartmentCalculator.Model
 
             if (double.TryParse(mapping.Index, NumberStyles.Float, CultureInfo.InvariantCulture, out double index))
             {
-                RoomCategory = RoomCategoryType.Unknown;
                 Designation = mapping.Designation;
-                Name = mapping.Name;
+                Name = mapping.DisplayName;
                 SpaceIndex = index;
             }
         }
 
         public Room Room => Instance;
-        public string Name { get; set; }
         public double RoomArea { get; set; }
         public double SpaceIndex { get; set; }
         public double RoomCoefficient { get; set; }
         public double RoomAreaWithCoeff { get; set; }
+        public int ApartmentNumber { get; internal set; }
         public RoomCategoryType RoomCategory { get; internal set; }
         public string Designation { get; set; } = string.Empty;
-        public List<RoomInfo> Neighbors { get; } = [];
-        public List<DoorInfo> Doors { get; } = [];
+        public string Name { get; set; } = string.Empty;
+        public List<RoomInfo> Neighbors { get; set; } = [];
+        public List<DoorInfo> Doors { get; set; } = [];
         public bool Visited { get; set; }
         public int GroupId { get; set; }
-        public object ApartmentNumber { get; internal set; }
 
         public void DetermineCategory(RoomMapItem mapping)
         {
-            RoomCategory = mapping is null
-                ? RoomCategoryType.Unknown
-                : mapping.Designation.Contains("жилое")
-                ? RoomCategoryType.Residential
-                : mapping.Designation.Contains("нежилое")
-                ? RoomCategoryType.Residential
-                : mapping.Designation.Contains("МОП") || mapping.Designation.Contains("коридор")
-                ? RoomCategoryType.Residential
-                : RoomCategoryType.Unknown;
+            RoomCategory = mapping.Designation switch
+            {
+                var d when d.Contains("жилое") => RoomCategoryType.Residential,
+                var d when d.Contains("нежилое") => RoomCategoryType.Residential,
+                var d when d.Contains("коридор") => RoomCategoryType.Residential,
+                _ => RoomCategoryType.Unknown
+            };
         }
+
+
 
     }
 }

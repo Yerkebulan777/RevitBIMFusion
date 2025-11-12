@@ -100,6 +100,7 @@
 		<Room key_name="Пар_Паркинг" name="Паркинг" coefficient="1"/>
 	</RoomCategory>
 	<RoomCategory index="4" designation="МОП">
+		<Room key_name="МОП_Лобби" name="Лобби" coefficient="1"/>
 		<Room key_name="МОП_Веранда" name="Веранда" coefficient="1"/>
 		<Room key_name="МОП_Вестибюль" name="Вестибюль" coefficient="1"/>
 		<Room key_name="МОП_Внеквартирный коридор" name="Внеквартирный коридор" coefficient="1"/>
@@ -115,7 +116,6 @@
 		<Room key_name="МОП_Лестнично-лифтовой холл" name="Лестнично-лифтовой холл" coefficient="1"/>
 		<Room key_name="МОП_Лифтовой холл" name="Лифтовой холл" coefficient="1"/>
 		<Room key_name="МОП_Лифтовой холл с подпором" name="Лифтовой холл с подпором" coefficient="1"/>
-		<Room key_name="МОП_Лобби" name="Лобби" coefficient="1"/>
 		<Room key_name="МОП_Межквартирный коридор" name="Межквартирный коридор" coefficient="1"/>
 		<Room key_name="ДП_Игровая(детская) комната" name="Нежилое помещение (Детская игровая комната)" coefficient="1"/>
 		<Room key_name="ДП_Досуговое помещение / комната отдыха" name="Нежилое помещение (Досуговое помещение/ комната отдыха)" coefficient="1"/>

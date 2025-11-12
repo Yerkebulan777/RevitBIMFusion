@@ -84,7 +84,7 @@ namespace ApartmentCalculator
         {
             List<RoomInfo> allRoomInfos = [];
 
-            foreach (RoomGroup group in groups.Where(g => g.Type == RoomCategoryType.Residential))
+            foreach (RoomGroup group in groups.Where(grp => grp.Type == RoomCategoryType.Residential))
             {
                 foreach (RoomInfo roomInfo in group.Rooms)
                 {

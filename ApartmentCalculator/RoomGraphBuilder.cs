@@ -19,18 +19,6 @@ namespace ApartmentCalculator
                 }
             }
 
-            foreach (DoorInfo door in doors)
-            {
-                if (door.FromRoomId != null && graph.TryGetValue(door.FromRoomId, out RoomInfo? fromNode))
-                {
-                    fromNode.Doors.Add(door);
-                }
-                if (door.ToRoomId != null && graph.TryGetValue(door.ToRoomId, out RoomInfo? toNode))
-                {
-                    toNode.Doors.Add(door);
-                }
-            }
-
             return graph;
         }
     }
