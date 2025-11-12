@@ -88,11 +88,11 @@ namespace ApartmentCalculator
 
             foreach (RoomGroup group in groups.Where(g => g.Type == RoomCategoryType.Residential))
             {
-                foreach (RoomInfo node in group.Rooms)
+                foreach (RoomInfo roomInfo in group.Rooms)
                 {
                     string apartmentNumberStr = group.ApartmentNumber.ToString();
 
-                    Parameter numberParam = node.Room.get_Parameter(BuiltInParameter.ROOM_NUMBER);
+                    Parameter numberParam = roomInfo.Room.get_Parameter(BuiltInParameter.ROOM_NUMBER);
                     if (numberParam != null && !numberParam.IsReadOnly)
                     {
                         _ = numberParam.Set(apartmentNumberStr);
