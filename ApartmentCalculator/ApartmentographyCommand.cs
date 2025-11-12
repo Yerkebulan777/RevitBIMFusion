@@ -32,7 +32,7 @@ namespace ApartmentCalculator
                 {
                     if (room.LevelId != ElementId.InvalidElementId)
                     {
-                        if (!RoomAssigner.TryGetMapping(room, out RoomMapItem mapping))
+                        if (!RoomAssigner.TryGetMapping(room, out RoomMapItem? mapping))
                         {
                             message = $"Помещение {room.Name} не определенно!";
                             uidoc.Selection.SetElementIds([room.Id]);

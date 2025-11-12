@@ -8,8 +8,8 @@ namespace ApartmentCalculator
 {
     public sealed class RoomAssigner
     {
-        private static readonly HashSet<char> Vowels = ['а', 'е', 'ё', 'и', 'о', 'у', 'ы', 'э', 'ю', 'я'];
         private static Dictionary<string, RoomMapItem>? RoomMappingData;
+        private static readonly HashSet<char> Vowels = ['а', 'е', 'ё', 'и', 'о', 'у', 'ы', 'э', 'ю', 'я'];
 
         /// <summary>
         /// Загружает маппинги помещений из XML файла
@@ -86,11 +86,6 @@ namespace ApartmentCalculator
             {
                 string roomName = room.Name.Trim();
 
-                if (RoomMappingData.TryGetValue(roomName, out mapping))
-                {
-                    return true;
-                }
-
                 string shortenedName = TrimTrailingVowels(roomName.ToLower());
 
                 foreach (KeyValuePair<string, RoomMapItem> kvp in RoomMappingData)
@@ -115,12 +110,12 @@ namespace ApartmentCalculator
                     {
                         break;
                     }
-
                 }
             }
 
             return bestSimilarity > threshold;
         }
+
 
         private static string GetXmlMappingPath()
         {
