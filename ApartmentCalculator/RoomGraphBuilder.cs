@@ -1,3 +1,4 @@
+using ApartmentCalculator.Model;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Architecture;
 
@@ -22,11 +23,11 @@ namespace ApartmentCalculator
             {
                 RoomNode node;
 
-                if (door.ToRoom != null && graph.TryGetValue(door.ToRoom.Id, out node))
+                if (door.HasToRoom != null && graph.TryGetValue(door.HasToRoom.Id, out node))
                 {
                     node.Doors.Add(door);
                 }
-                if (door.FromRoom != null && graph.TryGetValue(door.FromRoom.Id, out node))
+                if (door.HasFromRoom != null && graph.TryGetValue(door.HasFromRoom.Id, out node))
                 {
                     fromNode.Neighbors.Add(toNode);
                     toNode.Neighbors.Add(fromNode);

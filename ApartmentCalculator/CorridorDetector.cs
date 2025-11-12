@@ -1,3 +1,4 @@
+using ApartmentCalculator.Model;
 using Autodesk.Revit.DB;
 
 namespace ApartmentCalculator
@@ -45,7 +46,7 @@ namespace ApartmentCalculator
         private static bool IsCorridorByTopology(RoomNode node, List<DoorInfo> allDoors)
         {
             List<DoorInfo> nodeDoors = allDoors
-                .Where(d => d.FromRoom?.Id == node.Room.Id || d.ToRoom?.Id == node.Room.Id)
+                .Where(d => d.HasFromRoom?.Id == node.Room.Id || d.HasToRoom?.Id == node.Room.Id)
                 .ToList();
 
             int majorDoorsCount = nodeDoors.Count(d => DoorAnalyzer.IsMajorDoor(d, MAJOR_DOOR_THRESHOLD_MM));

@@ -1,43 +1,80 @@
 using ApartmentCalculator.Model;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Architecture;
+using RevitUtils;
 using RevitUtils.Helpers;
 
 namespace ApartmentCalculator
 {
-
-    // ============================================================================
-    // BUILDING ANALYZER (MAIN ORCHESTRATOR)
-    // ============================================================================
-
     public class BuildingAnalyzer(Document doc)
     {
-        private readonly Document document = doc ?? throw new ArgumentNullException(nameof(doc));
+        private const int ElevationOffsetMm = -1200;
 
-        public Dictionary<string, ApartmentInfo> Analyze()
+        public Dictionary<string, ApartmentInfo> Analyze(Document doc)
         {
             RoomAssigner.LoadMappingsFromXml();
 
-            //List<Level> levels = CollectorHelper.GetSortedLevels(document);
+            Phase activePhase = GetActivePhase(doc);
 
-            List<Room> revitRooms = [.. new FilteredElementCollector(doc).WherePasses(new RoomFilter()).OfType<Room>()];
+            List<Level> sortedLevels = CollectorHelper.GetSortedLevels(doc);
 
-            List<DoorInfo> doors = DoorAnalyzer.ExtractDoors(document, revitRooms);
+            foreach (Level level in sortedLevels)
+            {
+                double elevation = UnitManager.FootToMm(level.ProjectElevation);
 
-            Dictionary<ElementId, RoomNode> graph = RoomGraphBuilder.BuildGraph(revitRooms, doors);
+                if (elevation > ElevationOffsetMm)
+                {
+                    List<Room> roomsOnLevel = GetRoomsOnLevel(level);
 
-            List<RoomNode> corridors = CorridorDetector.DetectCorridors(graph, doors);
+                    List<DoorInfo> doors = DoorAnalyzer.ExtractDoors(doc, roomsOnLevel, activePhase);
 
-            List<RoomGroup> groups = RoomGroupingService.GroupRooms(graph, corridors);
+                    Dictionary<ElementId, RoomNode> graph = RoomGraphBuilder.BuildGraph(roomsOnLevel, doors);
 
-            GroupClassifier.ClassifyGroups(groups);
+                    List<RoomNode> corridors = CorridorDetector.DetectCorridors(graph, doors);
 
-            XYZ entrancePoint = FindEntrancePoint(doors);
-            XYZ stairPoint = FindStairPoint(corridors);
+                    List<RoomGroup> groups = RoomGroupingService.GroupRooms(graph, corridors);
 
-            ApartmentNumberingService.AssignNumbers(groups, entrancePoint, stairPoint);
+                    GroupClassifier.ClassifyGroups(groups);
+
+                    XYZ entrancePoint = FindEntrancePoint(doors);
+                    XYZ stairPoint = FindStairPoint(corridors);
+
+                    ApartmentNumberingService.AssignNumbers(groups, entrancePoint, stairPoint);
+                }
+            }
 
             return ProcessGroupsToApartments(groups);
+        }
+
+        private List<Room> GetRoomsOnLevel(Level level)
+        {
+            ElementLevelFilter levelFilter = new(level.Id);
+            List<Room> roomsOnLevel = [.. new FilteredElementCollector(doc)
+                        .WherePasses(new RoomFilter())
+                        .WherePasses(levelFilter)
+                        .OfType<Room>()];
+            return roomsOnLevel;
+        }
+
+        private Phase GetActivePhase(Document doc)
+        {
+            View activeView = doc.ActiveView;
+
+            Parameter phaseParameter = activeView.get_Parameter(BuiltInParameter.VIEW_PHASE);
+
+            if (phaseParameter != null)
+            {
+                ElementId phaseId = phaseParameter.AsElementId();
+
+                Element phase = doc.GetElement(phaseId);
+
+                if (phase is Phase result)
+                {
+                    return result;
+                }
+            }
+
+            throw new Exception("Active activePhase could not be determined from the active view.");
         }
 
         private Dictionary<string, ApartmentInfo> ProcessGroupsToApartments(List<RoomGroup> groups)

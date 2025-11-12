@@ -1,3 +1,4 @@
+using ApartmentCalculator.Model;
 using Autodesk.Revit.DB.Architecture;
 
 namespace ApartmentCalculator

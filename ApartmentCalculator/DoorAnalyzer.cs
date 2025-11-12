@@ -1,3 +1,4 @@
+using ApartmentCalculator.Model;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Architecture;
 using RevitUtils;
@@ -6,9 +7,10 @@ namespace ApartmentCalculator
 {
     public class DoorAnalyzer
     {
-        private const double MIN_DOOR_WIDTH_MM = 700.0;
+        private const int MIN_DOOR_WIDTH_MM = 700;
+        
 
-        public static List<DoorInfo> ExtractDoors(Document doc, List<Room> rooms)
+        public static List<DoorInfo> ExtractDoors(Document doc, List<Room> rooms, Phase phase)
         {
             List<DoorInfo> doors = [];
 
@@ -16,6 +18,7 @@ namespace ApartmentCalculator
                 .OfCategory(BuiltInCategory.OST_Doors)
                 .OfClass(typeof(FamilyInstance))
                 .ToElements();
+
 
             Dictionary<ElementId, Room> roomDict = rooms.ToDictionary(room => room.Id);
 
@@ -25,17 +28,21 @@ namespace ApartmentCalculator
 
                 if (width > MIN_DOOR_WIDTH_MM)
                 {
-                    Phase phase = doc.Phases.get_Item(doc.Phases.Size - 1);
                     Room fromRoom = door.get_FromRoom(phase);
                     Room toRoom = door.get_ToRoom(phase);
 
-                    DoorInfo doorInfo = new()
+                    bool isToRoom = (toRoom != null && roomDict.ContainsKey(toRoom.Id));
+                    bool isFromRoom = (fromRoom != null && roomDict.ContainsKey(fromRoom.Id));
+
+                    if (!isFromRoom && !isToRoom)
                     {
-                        Door = door,
-                        Width = width,
-                        ToRoom = toRoom,
-                        FromRoom = fromRoom,
-                        IsExterior = false,
+                        throw new InvalidOperationException("Door does not connect to any known rooms.");
+                    }
+
+                    DoorInfo doorInfo = new(door, width)
+                    {
+                        HasFromRoom = isFromRoom,
+                        HasToRoom = isToRoom,
                     };
 
                     doors.Add(doorInfo);
@@ -45,11 +52,13 @@ namespace ApartmentCalculator
             return doors;
         }
 
+
         private static int GetDoorWidth(FamilyInstance door)
         {
             Parameter widthParam = door.get_Parameter(BuiltInParameter.DOOR_WIDTH);
             return Convert.ToInt32(UnitManager.FootToMm(widthParam.AsDouble()));
         }
+
 
         public static bool IsMajorDoor(DoorInfo door, double thresholdMm = 1000.0)
         {

@@ -1,14 +1,14 @@
 using Autodesk.Revit.DB;
-using Autodesk.Revit.DB.Architecture;
 
-namespace ApartmentCalculator
+namespace ApartmentCalculator.Model
 {
-    public class DoorInfo
+    public record DoorInfo(FamilyInstance Door, int Width)
     {
-        public int Width { get; set; }
-        public required FamilyInstance Door { get; set; }
-        public required Room FromRoom { get; set; }
-        public required Room ToRoom { get; set; }
-        public bool IsExterior { get; set; }
+        public required bool HasToRoom { get; set; }
+        public required bool HasFromRoom { get; set; }
+
+        private const int MIN_EXTERIOR_DOOR_WIDTH_MM = 1000;
+        public bool IsExterior => HasToRoom != HasFromRoom && Width > MIN_EXTERIOR_DOOR_WIDTH_MM;
+
     }
 }
