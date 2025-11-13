@@ -7,7 +7,6 @@ namespace ApartmentCalculator
 {
     public class CorridorDetector
     {
-        private static readonly CorridorDetectionConfig _config = CorridorDetectionConfig.GetValidatedConfig();
         private const int CORRIDOR_AREA = 15;
         private const int CORRIDOR_DOOR_COUNT = 5;
         private const int CORRIDOR_DOOR_WIDTH = 1200;
