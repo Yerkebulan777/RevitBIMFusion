@@ -1,4 +1,5 @@
 using ApartmentCalculator.Model;
+using ApartmentCalculator.Interfaces;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Architecture;
 using CommonUtils.Logger;
@@ -7,7 +8,7 @@ using RevitUtils.Helpers;
 
 namespace ApartmentCalculator
 {
-    public sealed class BuildingAnalyzer
+    public sealed class BuildingAnalyzer : IBuildingAnalyzer
     {
         private const int ElevationOffsetMm = -1000;
         private readonly IModuleLogger? _logger;

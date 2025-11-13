@@ -8,10 +8,12 @@ namespace ApartmentCalculator
     public class CorridorDetector
     {
         private static readonly CorridorDetectionConfig _config = CorridorDetectionConfig.GetValidatedConfig();
+        private const int CORRIDOR_AREA = 15;
         private const int CORRIDOR_DOOR_COUNT = 5;
         private const int CORRIDOR_DOOR_WIDTH = 1200;
         private static readonly IModuleLogger _logger = LoggerFactory.CreateLogger<CorridorDetector>();
         
+
         public static List<RoomInfo> DetectCorridors(Dictionary<ElementId, RoomInfo> graph, List<DoorInfo> doors)
         {
             try
@@ -140,7 +142,7 @@ namespace ApartmentCalculator
 
                 bool isCorridor = hasMajorDoors && (hasExteriorDoor || hasDoorWideEnough);
                 
-                _logger?.Debug("Анализ топологии для {RoomName}: LargeEnough={Large}, MajorDoors={Major}, WideDoor={Wide}, Exterior={Ext}, Result={Result}",
+                _logger?.Debug("Анализ топологии для {RoomName}: LargeEnough={Large}, MajorDoors={Major}, WideDoor={Wide}, Exterior={Ext}, ResultHelpers={ResultHelpers}",
                     roomInfo.Room?.Name, isLargeEnough, hasMajorDoors, hasDoorWideEnough, hasExteriorDoor, isCorridor);
                 
                 return isCorridor;

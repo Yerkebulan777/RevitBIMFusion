@@ -17,14 +17,16 @@ namespace ApartmentCalculator
         public static IServiceCollection AddApartmentCalculatorServices(this IServiceCollection services)
         {
             // Регистрируем интерфейсы и реализации
-            services.AddScoped<IBuildingAnalyzer, BuildingAnalyzer>();
+            services.AddScoped<IBuildingAnalyzer>(provider => 
+                new BuildingAnalyzer(provider.GetService<IModuleLogger>()));
             
             // RoomMappingService будет реализован как обёртка над статическим RoomMappingManager
             services.AddScoped<IRoomMappingService>(provider => 
                 new RoomMappingServiceWrapper(provider.GetService<IModuleLogger>()));
             
             // Регистрируем конфигурации
-            services.AddSingleton<CorridorDetectionConfig>(CorridorDetectionConfig.GetValidatedConfig);
+            services.AddSingleton<CorridorDetectionConfig>(provider =>
+                CorridorDetectionConfig.GetValidatedConfig());
             
             // Логгеры
             services.AddScoped<IModuleLogger>(provider => 
@@ -37,14 +39,9 @@ namespace ApartmentCalculator
     /// <summary>
     /// Обертка для статического RoomMappingManager, реализующая интерфейс IRoomMappingService
     /// </summary>
-    internal class RoomMappingServiceWrapper : IRoomMappingService
+    internal class RoomMappingServiceWrapper(IModuleLogger? logger) : IRoomMappingService
     {
-        private readonly IModuleLogger? _logger;
-
-        public RoomMappingServiceWrapper(IModuleLogger? logger)
-        {
-            _logger = logger;
-        }
+        private readonly IModuleLogger? _logger = logger;
 
         public void LoadMappingsFromXml()
         {
@@ -60,7 +57,7 @@ namespace ApartmentCalculator
             }
         }
 
-        public bool TryGetMapping(Autodesk.Revit.DB.Architecture.Room room, out ApartmentCalculator.Model.RoomMapItem? mapping)
+        public bool TryGetMapping(Autodesk.Revit.DB.Architecture.Room room, out RoomMapItem? mapping)
         {
             try
             {
