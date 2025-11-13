@@ -1,41 +1,8 @@
-using Microsoft.Extensions.DependencyInjection;
 using ApartmentCalculator.Interfaces;
 using CommonUtils.Logger;
 
 namespace ApartmentCalculator
 {
-    /// <summary>
-    /// Расширения для регистрации сервисов в DI контейнере
-    /// </summary>
-    public static class ServiceCollectionExtensions
-    {
-        /// <summary>
-        /// Регистрирует сервисы ApartmentCalculator
-        /// </summary>
-        /// <param name="services">Коллекция сервисов</param>
-        /// <returns>Коллекция сервисов для цепочки вызовов</returns>
-        public static IServiceCollection AddApartmentCalculatorServices(this IServiceCollection services)
-        {
-            // Регистрируем интерфейсы и реализации
-            services.AddScoped<IBuildingAnalyzer>(provider => 
-                new BuildingAnalyzer(provider.GetService<IModuleLogger>()));
-            
-            // RoomMappingService будет реализован как обёртка над статическим RoomMappingManager
-            services.AddScoped<IRoomMappingService>(provider => 
-                new RoomMappingServiceWrapper(provider.GetService<IModuleLogger>()));
-            
-            // Регистрируем конфигурации
-            services.AddSingleton<CorridorDetectionConfig>(provider =>
-                CorridorDetectionConfig.GetValidatedConfig());
-            
-            // Логгеры
-            services.AddScoped<IModuleLogger>(provider => 
-                LoggerFactory.CreateLogger<BuildingAnalyzer>());
-            
-            return services;
-        }
-    }
-
     /// <summary>
     /// Обертка для статического RoomMappingManager, реализующая интерфейс IRoomMappingService
     /// </summary>

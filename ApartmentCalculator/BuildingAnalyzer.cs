@@ -1,5 +1,5 @@
-using ApartmentCalculator.Model;
 using ApartmentCalculator.Interfaces;
+using ApartmentCalculator.Model;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Architecture;
 using CommonUtils.Logger;
@@ -8,58 +8,46 @@ using RevitUtils.Helpers;
 
 namespace ApartmentCalculator
 {
-    public sealed class BuildingAnalyzer : IBuildingAnalyzer
+    public sealed class BuildingAnalyzer(IModuleLogger? logger = null) : IBuildingAnalyzer
     {
+        private readonly IModuleLogger? _logger = logger ?? LoggerFactory.CreateLogger<BuildingAnalyzer>();
         private const int ElevationOffsetMm = -1000;
-        private readonly IModuleLogger? _logger;
 
-        public BuildingAnalyzer(IModuleLogger? logger = null)
-        {
-            _logger = logger ?? LoggerFactory.CreateLogger<BuildingAnalyzer>();
-        }
 
         public List<RoomInfo> Analyze(Document doc)
         {
             try
             {
-                _logger?.Information("Начало анализа здания: {DocTitle}", doc.Title);
-                
                 if (doc == null)
+                {
                     throw new ArgumentNullException(nameof(doc));
+                }
+
                 if (!doc.IsModifiable)
+                {
                     throw new InvalidOperationException("Документ должен быть доступен для редактирования");
+                }
 
                 List<RoomGroup> allGroups = [];
 
                 Phase activePhase = GetActivePhase(doc);
-                _logger?.Information("Получена активная фаза: {PhaseName}", activePhase.Name);
+                _logger?.Information("Активная фаза: {PhaseName}", activePhase.Name);
 
                 RoomMappingManager.LoadMappingsFromXml();
-                _logger?.Information("Маппинги помещений загружены");
 
                 foreach (Level level in CollectorHelper.GetSortedLevels(doc))
                 {
                     try
                     {
                         double elevation = UnitManager.FootToMm(level.ProjectElevation);
-                        _logger?.Debug("Обработка уровня: {LevelName}, высота: {Elevation}мм", level.Name, elevation);
 
                         if (elevation > ElevationOffsetMm)
                         {
                             List<Room> roomsOnLevel = GetRoomsOnLevel(level);
-                            _logger?.Debug("Найдено {RoomCount} помещений на уровне {LevelName}", roomsOnLevel.Count, level.Name);
-
                             List<DoorInfo> doors = DoorAnalyzer.ExtractDoors(doc, level, activePhase);
-                            _logger?.Debug("Найдено {DoorCount} дверей на уровне {LevelName}", doors.Count, level.Name);
-
                             Dictionary<ElementId, RoomInfo> graph = RoomGraphBuilder.BuildGraph(roomsOnLevel, doors);
-                            _logger?.Debug("Построен граф с {NodeCount} узлами", graph.Count);
-
                             List<RoomInfo> corridors = CorridorDetector.DetectCorridors(graph, doors);
-                            _logger?.Debug("Обнаружено {CorridorCount} коридоров", corridors.Count);
-
                             List<RoomGroup> groups = RoomGroupingService.GroupRooms(graph, corridors);
-                            _logger?.Debug("Создано {GroupCount} групп помещений", groups.Count);
 
                             GroupClassifier.ClassifyGroups(groups);
 
@@ -69,24 +57,25 @@ namespace ApartmentCalculator
                             ApartmentNumberingService.AssignNumbers(groups, entrancePoint, stairPoint);
 
                             allGroups.AddRange(groups);
+                            
+                            _logger?.Debug("{LevelName}: {RoomCount} помещений, {GroupCount} групп", level.Name, roomsOnLevel.Count, groups.Count);
                         }
                     }
                     catch (Exception ex)
                     {
-                        _logger?.Error("Ошибка при обработке уровня {LevelName}: {Error}", level.Name, ex.Message);
-                        // Продолжаем обработку других уровней
+                        _logger?.Error("Уровень {LevelName}: {Error}", level.Name, ex.Message);
                     }
                 }
 
-                var result = ProcessGroups(allGroups);
-                _logger?.Information("Анализ здания завершён. Найдено {ApartmentCount} квартир с {RoomCount} помещениями",
-                    result.Select(r => r.ApartmentNumber).Distinct().Count(), result.Count);
-                
+                List<RoomInfo> result = ProcessGroups(allGroups);
+                int apartmentCount = result.Select(r => r.ApartmentNumber).Distinct().Count();
+                _logger?.Information("Завершено: {ApartmentCount} кв., {RoomCount} помещений", apartmentCount, result.Count);
+
                 return result;
             }
             catch (Exception ex)
             {
-                _logger?.Fatal(ex, "Критическая ошибка при анализе здания {DocTitle}", doc?.Title ?? "Unknown");
+                _logger?.Fatal(ex, "Ошибка анализа: {DocTitle}", doc?.Title ?? "Unknown");
                 throw new InvalidOperationException("Анализ здания завершился неудачно", ex);
             }
         }
@@ -97,9 +86,11 @@ namespace ApartmentCalculator
             try
             {
                 View activeView = doc.ActiveView;
-                
+
                 if (activeView == null)
+                {
                     throw new InvalidOperationException("Активное представление не найдено");
+                }
 
                 Parameter phaseParameter = activeView.get_Parameter(BuiltInParameter.VIEW_PHASE);
 
@@ -122,7 +113,7 @@ namespace ApartmentCalculator
             }
             catch (Exception ex)
             {
-                _logger?.Error("Ошибка при получении активной фазы: {Error}", ex.Message);
+                _logger?.Error("Ошибка фазы: {Error}", ex.Message);
                 throw;
             }
         }
@@ -140,7 +131,7 @@ namespace ApartmentCalculator
             }
             catch (Exception ex)
             {
-                _logger?.Error("Ошибка при получении помещений на уровне {LevelName}: {Error}", level.Name, ex.Message);
+                _logger?.Error("Помещения {LevelName}: {Error}", level.Name, ex.Message);
                 throw;
             }
         }
@@ -171,7 +162,7 @@ namespace ApartmentCalculator
             }
             catch (Exception ex)
             {
-                _logger?.Warning("Не удалось найти точку входа: {Error}", ex.Message);
+                _logger?.Warning("Точка входа: {Error}", ex.Message);
                 return XYZ.Zero;
             }
         }
@@ -192,7 +183,7 @@ namespace ApartmentCalculator
             }
             catch (Exception ex)
             {
-                _logger?.Warning("Не удалось найти точку лестницы: {Error}", ex.Message);
+                _logger?.Warning("Точка лестницы: {Error}", ex.Message);
                 return XYZ.Zero;
             }
         }

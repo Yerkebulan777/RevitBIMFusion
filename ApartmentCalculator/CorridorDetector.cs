@@ -1,7 +1,6 @@
 using ApartmentCalculator.Model;
 using Autodesk.Revit.DB;
 using CommonUtils.Logger;
-using RevitUtils;
 
 namespace ApartmentCalculator
 {
@@ -11,19 +10,17 @@ namespace ApartmentCalculator
         private const int CORRIDOR_DOOR_COUNT = 5;
         private const int CORRIDOR_DOOR_WIDTH = 1200;
         private static readonly IModuleLogger _logger = LoggerFactory.CreateLogger<CorridorDetector>();
-        
+
 
         public static List<RoomInfo> DetectCorridors(Dictionary<ElementId, RoomInfo> graph, List<DoorInfo> doors)
         {
             try
             {
-                _logger?.Debug("Начинаем детекцию коридоров. Граф: {GraphSize} узлов, Двери: {DoorCount}", graph.Count, doors.Count);
-                
                 List<RoomInfo> corridors = [];
 
-                // Создаем индекс дверей по помещениям для оптимизации
                 Dictionary<ElementId, List<DoorInfo>> doorIndex = BuildDoorIndex(doors);
                 _logger?.Debug("Создан индекс дверей: {IndexSize} записей", doorIndex.Count);
+                _logger?.Debug("Граф: {GraphSize} узлов, Двери: {DoorCount}", graph.Count, doors.Count);
 
                 foreach (RoomInfo node in graph.Values)
                 {
@@ -32,12 +29,12 @@ namespace ApartmentCalculator
                         if (IsNamedCommonArea(node) && IsCorridorByTopology(node, doorIndex))
                         {
                             corridors.Add(node);
-                            _logger?.Debug("Обнаружен коридор: {RoomName} (ID: {RoomId})", node.Room?.Name ?? "Unknown", node.Room?.Id);
+                            _logger?.Debug("Обнаружен: {RoomName}", node.Room?.Name ?? "Unknown");
                         }
                     }
                     catch (Exception ex)
                     {
-                        _logger?.Warning("Ошибка при анализе помещения {RoomName}: {Error}", node.Room?.Name ?? "Unknown", ex.Message);
+                        _logger?.Warning(ex.Message);
                     }
                 }
 
@@ -56,8 +53,8 @@ namespace ApartmentCalculator
         /// </summary>
         private static Dictionary<ElementId, List<DoorInfo>> BuildDoorIndex(List<DoorInfo> doors)
         {
-            var doorIndex = new Dictionary<ElementId, List<DoorInfo>>();
-            
+            Dictionary<ElementId, List<DoorInfo>> doorIndex = [];
+
             foreach (DoorInfo door in doors)
             {
                 try
@@ -67,17 +64,16 @@ namespace ApartmentCalculator
                     {
                         if (!doorIndex.ContainsKey(door.FromRoomId))
                         {
-                            doorIndex[door.FromRoomId] = new List<DoorInfo>();
+                            doorIndex[door.FromRoomId] = [];
                         }
                         doorIndex[door.FromRoomId].Add(door);
                     }
-
                     // Добавляем дверь в индекс для помещения "to"
                     if (door.ToRoomId != null)
                     {
                         if (!doorIndex.ContainsKey(door.ToRoomId))
                         {
-                            doorIndex[door.ToRoomId] = new List<DoorInfo>();
+                            doorIndex[door.ToRoomId] = [];
                         }
                         doorIndex[door.ToRoomId].Add(door);
                     }
@@ -87,7 +83,7 @@ namespace ApartmentCalculator
                     _logger?.Warning("Ошибка при добавлении двери в индекс DoorId {DoorId}: {Error}", door.Door?.Id, ex.Message);
                 }
             }
-            
+
             return doorIndex;
         }
 
@@ -96,18 +92,12 @@ namespace ApartmentCalculator
             try
             {
                 string? roomName = roomInfo.Room?.Name?.ToLower();
-                if (string.IsNullOrEmpty(roomName))
-                {
-                    _logger?.Warning("Помещение с пустым именем: RoomId {RoomId}", roomInfo.Room?.Id);
-                    return false;
-                }
-
-                return roomName.Contains("вестибюль") ||
+                return !string.IsNullOrEmpty(roomName) && (roomName!.Contains("вестибюль") ||
                        roomName.Contains("коридор") ||
                        roomName.Contains("тамбур") ||
                        roomName.Contains("лестн") ||
                        roomName.Contains("холл") ||
-                       roomName.Contains("лк");
+                       roomName.Contains("лк"));
             }
             catch (Exception ex)
             {
@@ -140,10 +130,10 @@ namespace ApartmentCalculator
                 bool hasMajorDoors = roomDoors.Count(d => d.IsMajorDoor) >= CORRIDOR_DOOR_COUNT;
 
                 bool isCorridor = hasMajorDoors && (hasExteriorDoor || hasDoorWideEnough);
-                
+
                 _logger?.Debug("Анализ топологии для {RoomName}: LargeEnough={Large}, MajorDoors={Major}, WideDoor={Wide}, Exterior={Ext}, ResultHelpers={ResultHelpers}",
                     roomInfo.Room?.Name, isLargeEnough, hasMajorDoors, hasDoorWideEnough, hasExteriorDoor, isCorridor);
-                
+
                 return isCorridor;
             }
             catch (Exception ex)
