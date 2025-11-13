@@ -8,7 +8,7 @@ namespace ApartmentCalculator
     /// </summary>
     internal class RoomMappingServiceWrapper(IModuleLogger? logger) : IRoomMappingService
     {
-        private readonly IModuleLogger? _logger = logger;
+        private readonly IModuleLogger? _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 
         public void LoadMappingsFromXml()
         {
