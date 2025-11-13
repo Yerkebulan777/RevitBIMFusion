@@ -1,8 +1,5 @@
 namespace ApartmentCalculator.Interfaces
 {
-    /// <summary>
-    /// Интерфейс для результата операции с безопасной обработкой ошибок
-    /// </summary>
     public interface IResult<T>
     {
         /// <summary>
@@ -25,4 +22,5 @@ namespace ApartmentCalculator.Interfaces
         /// </summary>
         void Match(Action<T> onSuccess, Action<string> onError);
     }
+
 }

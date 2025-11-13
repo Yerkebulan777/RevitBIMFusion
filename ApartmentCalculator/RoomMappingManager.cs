@@ -1,11 +1,9 @@
-using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Architecture;
 using CommonUtils.Helpers;
 using CommonUtils.Logger;
 using System.Collections.Concurrent;
 using System.Globalization;
 using System.IO;
-using System.Linq;
 using System.Xml.Linq;
 
 namespace ApartmentCalculator
@@ -81,32 +79,29 @@ namespace ApartmentCalculator
 
                                     if (string.IsNullOrEmpty(keyName))
                                     {
-                                        _logger?.Debug("Пропуск элемента {RoomName} без атрибута key_name", roomName);
+                                        _logger?.Debug("Пропуск элемента без атрибута key_name");
                                         continue;
                                     }
 
                                     if (string.IsNullOrEmpty(coeffStr))
                                     {
-                                        _logger?.Debug("Пропуск элемента {RoomName} без атрибута coefficient", roomName);
+                                        _logger?.Debug("Пропуск элемента без атрибута coefficient");
                                         continue;
                                     }
 
                                     if (double.TryParse(coeffStr, NumberStyles.Float, CultureInfo.InvariantCulture, out double coefficient))
                                     {
                                         RoomMapItem mapItem = new(categoryIndex!, designation!, roomName!, keyName!, coefficient!);
-                                        string normalizedKey = roomName!.ToLower();
-                                        
-                                        if (RoomMappingData.ContainsKey(normalizedKey))
+
+                                        string normalizedName = roomName!.ToLower();
+
+                                        if (RoomMappingData.ContainsKey(normalizedName))
                                         {
                                             _logger?.Warning("Дублирование ключа маппинга: {RoomName}", roomName);
                                             continue;
                                         }
-                                        
-                                        RoomMappingData[normalizedKey] = mapItem;
-                                    }
-                                    else
-                                    {
-                                        _logger?.Warning("Некорректный коэффициент {CoeffStr} для помещения {RoomName}", coeffStr, roomName);
+
+                                        RoomMappingData[normalizedName] = mapItem;
                                     }
                                 }
                                 catch (Exception ex)
@@ -141,7 +136,7 @@ namespace ApartmentCalculator
         public static bool TryGetMapping(Room room, out RoomMapItem? mapping)
         {
             mapping = null;
-            
+
             try
             {
                 if (room == null)
@@ -160,7 +155,7 @@ namespace ApartmentCalculator
                 if (RoomMappingData?.Count > 0)
                 {
                     string roomName = room.Name?.Trim() ?? "";
-                    
+
                     if (string.IsNullOrEmpty(roomName))
                     {
                         _mappingCache[room.Id] = null;
@@ -171,7 +166,7 @@ namespace ApartmentCalculator
                     string shortenedName = TrimTrailingVowels(roomName.ToLower());
 
                     // Предварительная фильтрация по длине имени для ускорения поиска
-                    var filteredMappings = RoomMappingData.Where(kvp => 
+                    List<KeyValuePair<string, RoomMapItem>> filteredMappings = RoomMappingData.Where(kvp =>
                         Math.Abs(kvp.Key.Length - shortenedName.Length) <= 3).ToList();
 
                     foreach (KeyValuePair<string, RoomMapItem> kvp in filteredMappings)
@@ -186,7 +181,7 @@ namespace ApartmentCalculator
                             {
                                 double bestSimilarity = similarity + 0.3;
                                 mapping = kvp.Value;
-                                
+
                                 if (bestSimilarity >= 1)
                                 {
                                     _logger?.Debug("Найден точный маппинг для {RoomName}: {Designation}", roomName, mapping.Designation);
@@ -249,7 +244,7 @@ namespace ApartmentCalculator
             {
                 string assemblyDirectory = AppDomain.CurrentDomain.BaseDirectory;
                 string path = Path.Combine(assemblyDirectory, "Data", "RoomMappings.xml");
-                
+
                 _logger?.Debug("Путь к XML файлу маппингов: {Path}", path);
                 return path;
             }
@@ -265,7 +260,9 @@ namespace ApartmentCalculator
             try
             {
                 if (string.IsNullOrWhiteSpace(text))
+                {
                     return text;
+                }
 
                 string normalizedString = text.Normalize();
                 int remove = 0;

@@ -11,73 +11,56 @@ namespace ApartmentCalculator
     public sealed class BuildingAnalyzer(IModuleLogger? logger = null) : IBuildingAnalyzer
     {
         private readonly IModuleLogger? _logger = logger ?? LoggerFactory.CreateLogger<BuildingAnalyzer>();
-        private const int ElevationOffsetMm = -1000;
 
+        private const int ElevationOffsetMm = -1000;
 
         public List<RoomInfo> Analyze(Document doc)
         {
-            try
+            List<RoomGroup> allGroups = [];
+
+            Phase activePhase = GetActivePhase(doc);
+
+            RoomMappingManager.LoadMappingsFromXml();
+
+            List<Level> levels = CollectorHelper.GetSortedLevels(doc);
+
+            foreach (Level level in levels.Where(l => l.IsValidObject))
             {
-                if (doc == null)
+                try
                 {
-                    throw new ArgumentNullException(nameof(doc));
-                }
+                    double elevation = UnitManager.FootToMm(level.ProjectElevation);
 
-                if (!doc.IsModifiable)
-                {
-                    throw new InvalidOperationException("Документ должен быть доступен для редактирования");
-                }
-
-                List<RoomGroup> allGroups = [];
-
-                Phase activePhase = GetActivePhase(doc);
-                _logger?.Information("Активная фаза: {PhaseName}", activePhase.Name);
-
-                RoomMappingManager.LoadMappingsFromXml();
-
-                foreach (Level level in CollectorHelper.GetSortedLevels(doc))
-                {
-                    try
+                    if (elevation > ElevationOffsetMm)
                     {
-                        double elevation = UnitManager.FootToMm(level.ProjectElevation);
+                        List<Room> roomsOnLevel = GetRoomsOnLevel(level);
+                        List<DoorInfo> doors = DoorAnalyzer.ExtractDoors(doc, level, activePhase);
+                        Dictionary<ElementId, RoomInfo> graph = RoomGraphBuilder.BuildGraph(roomsOnLevel, doors);
+                        List<RoomInfo> corridors = CorridorDetector.DetectCorridors(graph, doors);
+                        List<RoomGroup> groups = RoomGroupingService.GroupRooms(graph, corridors);
 
-                        if (elevation > ElevationOffsetMm)
-                        {
-                            List<Room> roomsOnLevel = GetRoomsOnLevel(level);
-                            List<DoorInfo> doors = DoorAnalyzer.ExtractDoors(doc, level, activePhase);
-                            Dictionary<ElementId, RoomInfo> graph = RoomGraphBuilder.BuildGraph(roomsOnLevel, doors);
-                            List<RoomInfo> corridors = CorridorDetector.DetectCorridors(graph, doors);
-                            List<RoomGroup> groups = RoomGroupingService.GroupRooms(graph, corridors);
+                        GroupClassifier.ClassifyGroups(groups);
 
-                            GroupClassifier.ClassifyGroups(groups);
+                        XYZ entrancePoint = FindEntrancePoint(doors);
+                        XYZ stairPoint = FindStairPoint(corridors);
 
-                            XYZ entrancePoint = FindEntrancePoint(doors);
-                            XYZ stairPoint = FindStairPoint(corridors);
+                        ApartmentNumberingService.AssignNumbers(groups, entrancePoint, stairPoint);
 
-                            ApartmentNumberingService.AssignNumbers(groups, entrancePoint, stairPoint);
+                        allGroups.AddRange(groups);
 
-                            allGroups.AddRange(groups);
-                            
-                            _logger?.Debug("{LevelName}: {RoomCount} помещений, {GroupCount} групп", level.Name, roomsOnLevel.Count, groups.Count);
-                        }
-                    }
-                    catch (Exception ex)
-                    {
-                        _logger?.Error("Уровень {LevelName}: {Error}", level.Name, ex.Message);
+                        _logger?.Debug("{LevelName}: {RoomCount} помещений, {GroupCount} групп", level.Name, roomsOnLevel.Count, groups.Count);
                     }
                 }
-
-                List<RoomInfo> result = ProcessGroups(allGroups);
-                int apartmentCount = result.Select(r => r.ApartmentNumber).Distinct().Count();
-                _logger?.Information("Завершено: {ApartmentCount} кв., {RoomCount} помещений", apartmentCount, result.Count);
-
-                return result;
+                catch (Exception ex)
+                {
+                    _logger?.Error("Уровень {LevelName}: {Error}", level.Name, ex.Message);
+                }
             }
-            catch (Exception ex)
-            {
-                _logger?.Fatal(ex, "Ошибка анализа: {DocTitle}", doc?.Title ?? "Unknown");
-                throw new InvalidOperationException("Анализ здания завершился неудачно", ex);
-            }
+
+            List<RoomInfo> result = ProcessGroups(allGroups);
+            int apartmentCount = result.Select(r => r.ApartmentNumber).Distinct().Count();
+            _logger?.Information("Завершено: {ApartmentCount} кв., {RoomCount} помещений", apartmentCount, result.Count);
+
+            return result;
         }
 
 
@@ -86,12 +69,6 @@ namespace ApartmentCalculator
             try
             {
                 View activeView = doc.ActiveView;
-
-                if (activeView == null)
-                {
-                    throw new InvalidOperationException("Активное представление не найдено");
-                }
-
                 Parameter phaseParameter = activeView.get_Parameter(BuiltInParameter.VIEW_PHASE);
 
                 if (phaseParameter != null)
