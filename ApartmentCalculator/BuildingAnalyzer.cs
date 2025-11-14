@@ -8,9 +8,9 @@ using RevitUtils.Helpers;
 
 namespace ApartmentCalculator
 {
-    public sealed class BuildingAnalyzer(IModuleLogger? logger = null) : IBuildingAnalyzer
+    public sealed class BuildingAnalyzer(IModuleLogger logger) : IBuildingAnalyzer
     {
-        private readonly IModuleLogger? _logger = logger ?? LoggerFactory.CreateLogger<BuildingAnalyzer>();
+        private readonly IModuleLogger? _logger = logger;
 
         private const int ElevationOffsetMm = -1000;
 
