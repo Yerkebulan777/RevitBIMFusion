@@ -1,12 +1,80 @@
 <?xml version="1.0" encoding="utf-8"?>
 <RoomMappings xmlns="http://apartment-calculator.schema">
-	<RoomCategory index="0" designation="Не учитывается">
-		<Room key_name="ВС_Второй свет" name="Второй свет" coefficient="0"/>
-		<Room key_name="ВС_Неэксплуатируемая кровля" name="Кровля" coefficient="0"/>
-		<Room key_name="ВС_Лифтовая шахта" name="Лифтовая шахта" coefficient="0"/>
-		<Room key_name="ВС_Шахты" name="Шахты" coefficient="0"/>
+
+	<RoomCategory index="0" designation="МОП">
+		<Room key_name="МОП_Лобби" name="Лобби" coefficient="1"/>
+		<Room key_name="МОП_Веранда" name="Веранда" coefficient="1"/>
+		<Room key_name="МОП_Вестибюль" name="Вестибюль" coefficient="1"/>
+		<Room key_name="МОП_Внеквартирный коридор" name="Внеквартирный коридор" coefficient="1"/>
+		<Room key_name="МОП_Воздушная зона" name="Воздушная зона" coefficient="1"/>
+		<Room key_name="МОП_Грузо-пассажирский лифт" name="Грузо-пассажирский лифт" coefficient="1"/>
+		<Room key_name="МОП_Грузовой лифт" name="Грузовой лифт" coefficient="1"/>
+		<Room key_name="МОП_Зона безопасности" name="Зона безопасности" coefficient="1"/>
+		<Room key_name="МОП_Инж. помещение (Коллекторная)" name="Инж. пом." coefficient="1"/>
+		<Room key_name="МОП_Колясочная" name="Колясочная" coefficient="1"/>
+		<Room key_name="МОП_Консьерж+cанузел" name="Консьерж, С/у" coefficient="1"/>
+		<Room key_name="МОП_Лестничная клетка" name="ЛК" coefficient="1"/>
+		<Room key_name="МОП_Лифтовой холл" name="Лифтовой холл" coefficient="1"/>
+		<Room key_name="МОП_Общий коридор" name="Общий коридор" coefficient="1"/>
+		<Room key_name="МОП_Тамбур" name="Тамбур" coefficient="1"/>
+		<Room key_name="МОП_Тамбур-шлюз" name="Тамбур-шлюз" coefficient="1"/>
+		<Room key_name="МОП_Лестничная площадка" name="Лестничная площадка" coefficient="1"/>
+		<Room key_name="МОП_Лестнично-лифтовой холл" name="Лестнично-лифтовой холл" coefficient="1"/>
+		<Room key_name="МОП_Лифтовой холл с подпором" name="Лифтовой холл с подпором" coefficient="1"/>
+		<Room key_name="МОП_Эксплуатируемая кровля" name="Эксплуатируемая кровля" coefficient="1"/>
+		<Room key_name="МОП_Межквартирный коридор" name="Межквартирный коридор" coefficient="1"/>
+		<Room key_name="МОП_Пассажирский лифт" name="Пассажирский лифт" coefficient="1"/>
+		<Room key_name="МОП_Пожарный лифт" name="Пожарный лифт" coefficient="1"/>
+		<Room key_name="МОП_Приемная" name="Приемная" coefficient="1"/>
+		<Room key_name="МОП_Ресепшен" name="Ресепшен" coefficient="1"/>
+		<Room key_name="МОП_Терраса" name="Терраса" coefficient="0.3"/>
+		<Room key_name="МОП_Фойе" name="Фойе" coefficient="1"/>
+		<Room key_name="МОП_Холл" name="Холл" coefficient="1"/>
 	</RoomCategory>
-	<RoomCategory index="1.1" designation="Квартира жилое">
+	
+	<RoomCategory index="00" designation="Паркинг">
+		<Room key_name="Пар_Комната охраны" name="Комната охраны" coefficient="1"/>
+		<Room key_name="Пар_Место под Велопарковки" name="Велопарковки" coefficient="1"/>
+		<Room key_name="Пар_Пост охраны" name="Пост охраны" coefficient="1"/>
+		<Room key_name="Пар_Насосная" name="Насосная" coefficient="1"/>
+		<Room key_name="Пар_С/у МГН" name="С/у МГН" coefficient="1"/>
+		<Room key_name="Пар_Паркинг" name="Паркинг" coefficient="1"/>
+	</RoomCategory>
+	
+	<RoomCategory index="00" designation="Техническое помещение">
+		<Room key_name="Тех_ПУИ" name="ПУИ" coefficient="1"/>
+		<Room key_name="Тех_Помещение JET-вентиляции" name="Jet-вентиляция" coefficient="1"/>
+		<Room key_name="Тех_Вент.камера" name="Вент.камера" coefficient="1"/>
+		<Room key_name="Тех_Водомерный узел" name="Водомерный узел" coefficient="1"/>
+		<Room key_name="Тех_Воздухозаборная камера" name="Воздухозаборная камера" coefficient="1"/>
+		<Room key_name="Тех_Диспетчерская пункта контроля" name="Диспетчерская" coefficient="1"/>
+		<Room key_name="Тех_ИТП" name="ИТП" coefficient="1"/>
+		<Room key_name="Тех_ИТП и Насосная" name="ИТП и Насосная" coefficient="1"/>
+		<Room key_name="Тех_Инженерные ниши" name="Инженерные ниши" coefficient="1"/>
+		<Room key_name="Тех_Кроссовая" name="Кроссовая" coefficient="1"/>
+		<Room key_name="Тех_Лестничная клетка" name="Лестничная клетка" coefficient="1"/>
+		<Room key_name="Тех_Насосная АТП" name="Насосная АТП" coefficient="1"/>
+		<Room key_name="Тех_Насосная для полива" name="Насосная для полива" coefficient="1"/>
+		<Room key_name="Тех_Насосная хоз. пит." name="Насосная хоз. пит." coefficient="1"/>
+		<Room key_name="Тех_Подвальное помещение" name="Подвальное помещение" coefficient="1"/>
+		<Room key_name="Тех_Помещение выхода на кровлю" name="Помещение выхода на кровлю" coefficient="1"/>
+		<Room key_name="Тех_Помещение связи" name="Помещение связи" coefficient="1"/>
+		<Room key_name="Тех_Стат.камера" name="Стат.камера" coefficient="1"/>
+		<Room key_name="Тех_Тамбур-шлюз" name="Тамбур-шлюз" coefficient="1"/>
+		<Room key_name="Тех_Тепловой пункт" name="Тепловой пункт" coefficient="1"/>
+		<Room key_name="Тех_Тех.коридор" name="Тех.коридор" coefficient="1"/>
+		<Room key_name="Тех_Тех.подполье" name="Тех.подполье" coefficient="1"/>
+		<Room key_name="Тех_Тех.помещение" name="Тех.помещение" coefficient="1"/>
+		<Room key_name="Тех_Узел управления" name="Узел управления" coefficient="1"/>
+		<Room key_name="Тех_Электрощитовая" name="Электрощитовая" coefficient="1"/>
+		<Room key_name="Тех_Душевая клининга" name="Душевая клининга" coefficient="1"/>
+		<Room key_name="Тех_Помещение инвентарной" name="Помещение инвентарной" coefficient="1"/>
+		<Room key_name="Тех_Трансформаторная подстанция" name="Трансформаторная подстанция" coefficient="1"/>
+		<Room key_name="ТП_Помещение технического персонала" name="Помещение технического персонала" coefficient="1"/>
+		<Room key_name="ТП_Помещение уборщика технических помещений" name="Помещение уборщика технических помещений" coefficient="1"/>
+	</RoomCategory>
+	
+	<RoomCategory index="1" designation="Квартира">
 		<Room key_name="Жил_Библиотека" name="Библиотека" coefficient="1"/>
 		<Room key_name="Жил_Будуарная" name="Будуарная" coefficient="1"/>
 		<Room key_name="Жил_Гостевая спальня" name="Гостевая спальня" coefficient="1"/>
@@ -17,8 +85,6 @@
 		<Room key_name="Жил_Мастер спальня" name="Мастер спальня" coefficient="1"/>
 		<Room key_name="Жил_Спальня" name="Спальня" coefficient="1"/>
 		<Room key_name="Жил_Столовая" name="Столовая" coefficient="1"/>
-	</RoomCategory>
-	<RoomCategory index="1.2" designation="Квартира нежилое">
 		<Room key_name="Жил_С/у" name="С/у" coefficient="1"/>
 		<Room key_name="Жил_Ванная" name="Ванная" coefficient="1"/>
 		<Room key_name="Жил_Гардероб" name="Гардероб" coefficient="1"/>
@@ -37,152 +103,25 @@
 		<Room key_name="Жил_Веранда" name="Веранда" coefficient="0.8"/>
 		<Room key_name="Жил_Холл" name="Холл" coefficient="1"/>
 	</RoomCategory>
-	<RoomCategory index="2.1" designation="Офис без перегородок">
-		<Room key_name="Ком_Офис без перегородок" name="Офис без перегородок" coefficient="1"/>
-	</RoomCategory>
-	<RoomCategory index="2.2" designation="Офис">
+	
+	<RoomCategory index="3" designation="Офис">
 		<Room key_name="Ком_Встроенное помещение" name="Встроенное помещение" coefficient="1"/>
+		<Room key_name="Ком_Подсобное помещение" name="Подсобное помещение" coefficient="1"/>
+		<Room key_name="Ком_С/у МГН" name="С/у МГН" coefficient="1"/>
 		<Room key_name="Ком_Офис" name="Офис" coefficient="1"/>
 		<Room key_name="Ком_ПУИ" name="ПУИ" coefficient="1"/>
-		<Room key_name="Ком_Подсобное помещение" name="Подсобное помещение" coefficient="1"/>
 		<Room key_name="Ком_С/у" name="С/у" coefficient="1"/>
-		<Room key_name="Ком_С/у МГН" name="С/у МГН" coefficient="1"/>
 	</RoomCategory>
-	<RoomCategory index="2.3" designation="Офис вспомогательное">
-		<Room key_name="Ком_Тамбур" name="Тамбур" coefficient="1"/>
-		<Room key_name="Ком_Тамбур-шлюз" name="Тамбур-шлюз" coefficient="1"/>
-		<Room key_name="Ком_Шлюз" name="Шлюз" coefficient="1"/>
+
+	<RoomCategory index="5" designation="Кладовая">
+		<Room key_name="Кладовая" name="Кладовая" coefficient="1"/>
 	</RoomCategory>
-	<RoomCategory index="2.4" designation="Детский сад">
-		<Room key_name="ДС_Буфетная" name="Буфетная" coefficient="1"/>
-		<Room key_name="ДС_Гладильная" name="Гладильная" coefficient="1"/>
-		<Room key_name="ДС_Групповая ячейка" name="Групповая ячейка" coefficient="1"/>
-		<Room key_name="ДС_Душевая" name="Душевая" coefficient="1"/>
-		<Room key_name="ДС_Заготовочный цех" name="Заготовочный цех" coefficient="1"/>
-		<Room key_name="ДС_Загрузочная" name="Загрузочная" coefficient="1"/>
-		<Room key_name="ДС_Кабинет заведующего" name="Кабинет заведующего" coefficient="1"/>
-		<Room key_name="ДС_Кладовая" name="Кладовая" coefficient="1"/>
-		<Room key_name="ДС_Кладовая овощей" name="Кладовая овощей" coefficient="1"/>
-		<Room key_name="ДС_Кладовая сухих продуктов" name="Кладовая сухих продуктов" coefficient="1"/>
-		<Room key_name="ДС_Кладовая чистого белья" name="Кладовая чистого белья" coefficient="1"/>
-		<Room key_name="ДС_Комната преподавателя" name="Комната преподавателя" coefficient="1"/>
-		<Room key_name="ДС_Комната психолога" name="Комната психолога" coefficient="1"/>
-		<Room key_name="ДС_Коридор" name="Коридор" coefficient="1"/>
-		<Room key_name="ДС_Кухня" name="Кухня" coefficient="1"/>
-		<Room key_name="ДС_Медицинские помещения" name="Медицинские помещения" coefficient="1"/>
-		<Room key_name="ДС_Медицинский кабинет" name="Медицинский кабинет" coefficient="1"/>
-		<Room key_name="ДС_Методический кабинет" name="Методический кабинет" coefficient="1"/>
-		<Room key_name="ДС_Моечная кухонной посуды" name="Моечная кухонной посуды" coefficient="1"/>
-		<Room key_name="ДС_Охлаждающая камера" name="Охлаждающая камера" coefficient="1"/>
-		<Room key_name="ДС_Палата" name="Палата" coefficient="1"/>
-		<Room key_name="ДС_Помещение для приготовления дезинфицирующих средств" name="Помещение для приготовления дезинфицирующих средств" coefficient="1"/>
-		<Room key_name="ДС_Помещение персонала" name="Помещение персонала" coefficient="1"/>
-		<Room key_name="ДС_Приемная" name="Приемная" coefficient="1"/>
-		<Room key_name="ДС_Раздаточная" name="Раздаточная" coefficient="1"/>
-		<Room key_name="ДС_Раздевальная" name="Раздевальная" coefficient="1"/>
-		<Room key_name="ДС_Сортировочная" name="Сортировочная" coefficient="1"/>
-		<Room key_name="ДС_Спальная зона" name="Спальная зона" coefficient="1"/>
-		<Room key_name="ДС_Стиральная" name="Стиральная" coefficient="1"/>
-		<Room key_name="ДС_Туалетная" name="Туалетная" coefficient="1"/>
-		<Room key_name="ДС_Уборная для персонала" name="Уборная для персонала" coefficient="1"/>
-		<Room key_name="ДС_Универсальный зал для музыкальных и гимнастических занятий" name="Универсальный зал для музыкальных и гимнастических занятий" coefficient="1"/>
-		<Room key_name="ДС_Универсальный кружковое помещение" name="Универсальный кружковое помещение" coefficient="1"/>
-		<Room key_name="ДС_Физиотерапевтический кабинет" name="Физиотерапевтический кабинет" coefficient="1"/>
-		<Room key_name="ДС_Хозяйственная кладовая" name="Хозяйственная кладовая" coefficient="1"/>
-		<Room key_name="ДС_Холл" name="Холл" coefficient="1"/>
-	</RoomCategory>
-	<RoomCategory index="2.5" designation="Детский сад вспомогательное">
-		<Room key_name="ДС_Тамбур" name="Тамбур" coefficient="1"/>
-		<Room key_name="ДС_Тамбур-Шлюз" name="Тамбур-Шлюз" coefficient="1"/>
-	</RoomCategory>
-	<RoomCategory index="3" designation="Паркинг">
-		<Room key_name="Пар_Место под Велопарковки" name="Велопарковки" coefficient="1"/>
-		<Room key_name="Пар_Паркинг" name="Паркинг" coefficient="1"/>
-	</RoomCategory>
-	<RoomCategory index="4" designation="МОП">
-		<Room key_name="МОП_Лобби" name="Лобби" coefficient="1"/>
-		<Room key_name="МОП_Веранда" name="Веранда" coefficient="1"/>
-		<Room key_name="МОП_Вестибюль" name="Вестибюль" coefficient="1"/>
-		<Room key_name="МОП_Внеквартирный коридор" name="Внеквартирный коридор" coefficient="1"/>
-		<Room key_name="МОП_Воздушная зона" name="Воздушная зона" coefficient="1"/>
-		<Room key_name="МОП_Грузо-пассажирский лифт" name="Грузо-пассажирский лифт" coefficient="1"/>
-		<Room key_name="МОП_Грузовой лифт" name="Грузовой лифт" coefficient="1"/>
-		<Room key_name="МОП_Зона безопасности" name="Зона безопасности" coefficient="1"/>
-		<Room key_name="МОП_Инж. помещение (Коллекторная)" name="Инж. пом." coefficient="1"/>
-		<Room key_name="МОП_Колясочная" name="Колясочная" coefficient="1"/>
-		<Room key_name="МОП_Консьерж+cанузел" name="Консьерж, С/у" coefficient="1"/>
-		<Room key_name="МОП_Лестничная клетка" name="ЛК" coefficient="1"/>
-		<Room key_name="МОП_Лестничная площадка" name="Лестничная площадка" coefficient="1"/>
-		<Room key_name="МОП_Лестнично-лифтовой холл" name="Лестнично-лифтовой холл" coefficient="1"/>
-		<Room key_name="МОП_Лифтовой холл" name="Лифтовой холл" coefficient="1"/>
-		<Room key_name="МОП_Лифтовой холл с подпором" name="Лифтовой холл с подпором" coefficient="1"/>
-		<Room key_name="МОП_Межквартирный коридор" name="Межквартирный коридор" coefficient="1"/>
-		<Room key_name="ДП_Игровая(детская) комната" name="Нежилое помещение (Детская игровая комната)" coefficient="1"/>
-		<Room key_name="ДП_Досуговое помещение / комната отдыха" name="Нежилое помещение (Досуговое помещение/ комната отдыха)" coefficient="1"/>
-		<Room key_name="ДП_Зимний сад" name="Нежилое помещение (Зимний сад)" coefficient="1"/>
-		<Room key_name="ДП_Кинорум" name="Нежилое помещение (Кинорум)" coefficient="1"/>
-		<Room key_name="ДП_Коворкинг" name="Нежилое помещение (Коворкинг)" coefficient="1"/>
-		<Room key_name="ДП_Кофешоп" name="Нежилое помещение (Кофешоп)" coefficient="1"/>
-		<Room key_name="ДП_Спорт-рум" name="Нежилое помещение (Спорт-рум)" coefficient="1"/>
-		<Room key_name="МОП_Общий коридор" name="Общий коридор" coefficient="1"/>
-		<Room key_name="МОП_Пассажирский лифт" name="Пассажирский лифт" coefficient="1"/>
-		<Room key_name="МОП_Пожарный лифт" name="Пожарный лифт" coefficient="1"/>
-		<Room key_name="МОП_Приемная" name="Приемная" coefficient="1"/>
-		<Room key_name="МОП_Ресепшен" name="Ресепшен" coefficient="1"/>
-		<Room key_name="МОП_Тамбур" name="Тамбур" coefficient="1"/>
-		<Room key_name="МОП_Тамбур-шлюз" name="Тамбур-шлюз" coefficient="1"/>
-		<Room key_name="МОП_Терраса" name="Терраса" coefficient="0.3"/>
-		<Room key_name="МОП_Фойе" name="Фойе" coefficient="1"/>
-		<Room key_name="МОП_Холл" name="Холл" coefficient="1"/>
-	</RoomCategory>
-	<RoomCategory index="5" designation="Техническое помещение">
-		<Room key_name="Тех_Помещение JET-вентиляции" name="Jet-вентиляция" coefficient="1"/>
-		<Room key_name="Тех_Вент.камера" name="Вент.камера" coefficient="1"/>
-		<Room key_name="Тех_Водомерный узел" name="Водомерный узел" coefficient="1"/>
-		<Room key_name="Тех_Воздухозаборная камера" name="Воздухозаборная камера" coefficient="1"/>
-		<Room key_name="Тех_Диспетчерская пункта контроля" name="Диспетчерская" coefficient="1"/>
-		<Room key_name="Тех_ИТП" name="ИТП" coefficient="1"/>
-		<Room key_name="Тех_ИТП и Насосная" name="ИТП и Насосная" coefficient="1"/>
-		<Room key_name="Тех_Инженерные ниши" name="Инженерные ниши" coefficient="1"/>
-		<Room key_name="Тех_Кроссовая" name="Кроссовая" coefficient="1"/>
-		<Room key_name="Тех_Лестничная клетка" name="Лестничная клетка" coefficient="1"/>
-		<Room key_name="Тех_Насосная АТП" name="Насосная АТП" coefficient="1"/>
-		<Room key_name="Тех_Насосная для полива" name="Насосная для полива" coefficient="1"/>
-		<Room key_name="Тех_Насосная хоз. пит." name="Насосная хоз. пит." coefficient="1"/>
-		<Room key_name="Тех_ПУИ" name="ПУИ" coefficient="1"/>
-		<Room key_name="Тех_Подвальное помещение" name="Подвальное помещение" coefficient="1"/>
-		<Room key_name="Тех_Помещение выхода на кровлю" name="Помещение выхода на кровлю" coefficient="1"/>
-		<Room key_name="Тех_Помещение связи" name="Помещение связи" coefficient="1"/>
-		<Room key_name="Тех_Стат.камера" name="Стат.камера" coefficient="1"/>
-		<Room key_name="Тех_Тамбур-шлюз" name="Тамбур-шлюз" coefficient="1"/>
-		<Room key_name="Тех_Тепловой пункт" name="Тепловой пункт" coefficient="1"/>
-		<Room key_name="Тех_Тех.коридор" name="Тех.коридор" coefficient="1"/>
-		<Room key_name="Тех_Тех.подполье" name="Тех.подполье" coefficient="1"/>
-		<Room key_name="Тех_Тех.помещение" name="Тех.помещение" coefficient="1"/>
-		<Room key_name="Тех_Трансформаторная подстанция" name="Трансформаторная подстанция" coefficient="1"/>
-		<Room key_name="Тех_Узел управления" name="Узел управления" coefficient="1"/>
-		<Room key_name="Тех_Электрощитовая" name="Электрощитовая" coefficient="1"/>
-	</RoomCategory>
-	<RoomCategory index="6" designation="Сервисное помещение">
-		<Room key_name="Пар_Комната охраны" name="Комната охраны" coefficient="1"/>
-		<Room key_name="ТП_Душевая клининга" name="Нежилое помещение (Душевая клининга)" coefficient="1"/>
-		<Room key_name="СЭ_Помещение менеджера объекта" name="Нежилое помещение (Помещение менеджера объекта)" coefficient="1"/>
-		<Room key_name="ТП_Помещение для дворников, клинеров паркинга, садовника" name="Нежилое помещение (Помещение технического персонала и службы клининга)" coefficient="1"/>
-		<Room key_name="ТП_Помещение электрика, сантехника" name="Нежилое помещение (Помещение технического персонала и службы клининга)" coefficient="1"/>
-		<Room key_name="ТП_Помещение уборщика технических помещений" name="Нежилое помещение (Помещение уборщика технических помещений)" coefficient="1"/>
-		<Room key_name="СЭ_С/у МО" name="Нежилое помещение (Санузел МО)" coefficient="1"/>
-		<Room key_name="ТП_С/у клининга" name="Нежилое помещение (Санузел клининга)" coefficient="1"/>
-		<Room key_name="ТП_ПУИ" name="ПУИ" coefficient="1"/>
-		<Room key_name="ТП_Помещение инвентарной" name="Помещение инвентарной" coefficient="1"/>
-		<Room key_name="Пар_Пост охраны" name="Пост охраны" coefficient="1"/>
-		<Room key_name="Пар_С/у МГН" name="С/у МГН" coefficient="1"/>
-		<Room key_name="СЭ_Тамбур" name="Тамбур" coefficient="1"/>
-	</RoomCategory>
-	<RoomCategory index="7" designation="Кладовая">
-		<Room key_name="Кладовая" name="Нежилое помещение (Кладовки)" coefficient="1"/>
-	</RoomCategory>
-	<RoomCategory index="8" designation="Эксплуатируемая кровля">
-		<Room key_name="МОП_Эксплуатируемая кровля" name="Эксплуатируемая кровля" coefficient="0.3"/>
+	
+	<RoomCategory index="99" designation="Вспомогательные">
+		<Room key_name="ВС_Второй свет" name="Второй свет" coefficient="0"/>
+		<Room key_name="ВС_Неэксплуатируемая кровля" name="Кровля" coefficient="0"/>
+		<Room key_name="ВС_Лифтовая шахта" name="Лифтовая шахта" coefficient="0"/>
+		<Room key_name="ВС_Шахты" name="Шахты" coefficient="0"/>
 	</RoomCategory>
 	
 </RoomMappings>

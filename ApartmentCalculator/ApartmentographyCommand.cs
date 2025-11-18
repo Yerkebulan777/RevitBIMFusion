@@ -4,6 +4,7 @@ using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Architecture;
 using Autodesk.Revit.UI;
 using RevitUtils.Helpers;
+using CommonUtils.Logger;
 
 namespace ApartmentCalculator
 {
@@ -18,13 +19,14 @@ namespace ApartmentCalculator
 
         public Result Execute(ExternalCommandData commandData, ref string message, ElementSet elements)
         {
+            var logger = LoggerFactory.CreateLogger<ApartmentographyCommand>();
             UIDocument uidoc = commandData.Application.ActiveUIDocument;
             RoomMappingManager.LoadMappingsFromXml();
             Document doc = uidoc.Document;
 
             int roundingDigits = 3;
 
-            BuildingAnalyzer analyzer = new();
+            BuildingAnalyzer analyzer = new(logger);
             List<RoomInfo> roomInfos = analyzer.Analyze(doc);
             ApartmentAreaCalculator calculator = new(roundingDigits);
             Dictionary<string, ApartmentInfo> apartments = calculator.ProcessRooms(roomInfos);

@@ -10,7 +10,7 @@ namespace ApartmentCalculator
 {
     public sealed class BuildingAnalyzer(IModuleLogger logger) : IBuildingAnalyzer
     {
-        private readonly IModuleLogger? _logger = logger;
+        private readonly IModuleLogger _logger = logger;
 
         private const int ElevationOffsetMm = -1000;
 

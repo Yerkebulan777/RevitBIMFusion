@@ -1,0 +1,744 @@
+using ApartmentCalculator.Model;
+using Autodesk.Revit.DB;
+
+namespace ApartmentCalculator
+{
+    /// <summary>
+    /// ЭТАП 2 СПЕЦИФИКАЦИИ: Вычисление весов коридорности для каждого помещения
+    /// 
+    /// КОНЦЕПЦИЯ:
+    /// Коридор = ТРАНЗИТНОЕ пространство (через него проходят, а не находятся в нем).
+    /// Квартира/Офис = КЛАСТЕР помещений, изолированных от коридоров.
+    /// 
+    /// ВЕС КОРИДОРНОСТИ:
+    /// Числовая оценка (double), показывающая вероятность того, что помещение - коридор.
+    /// Чем ВЫШЕ вес → тем больше вероятность, что это коридор.
+    /// 
+    /// ФОРМУЛА:
+    /// CorridorWeight = A + B + C + D + F + G
+    /// 
+    /// Где:
+    /// A = Инфраструктурная близость (лестницы, лифты, центр плана)
+    /// B = Анализ дверей и окон (ширина, количество)
+    /// C = Геометрия помещения (соотношение сторон, площадь, форма)
+    /// D = Название помещения (ключевые слова)
+    /// F = Топология графа (степень узла, "мост", кластеризация соседей)
+    /// G = Анализ соседей (разнородность типов помещений)
+    /// 
+    /// ПРИМЕРЫ:
+    /// 
+    /// Типичный коридор:
+    ///   A: +0.45 (рядом с лестницей, лифтом, в центре плана)
+    ///   B: +0.65 (5 широких дверей, 0 окон)
+    ///   C: +0.15 (вытянутая форма, узкий)
+    ///   D: +0.30 (название содержит "коридор")
+    ///   F: +0.50 (много соседей, является "мостом", соседи не связаны)
+    ///   G: +0.25 (все соседи разных типов)
+    ///   → ИТОГО: 2.30 (явный коридор)
+    /// 
+    /// Комната в квартире:
+    ///   A: -0.25 (на периметре)
+    ///   B: -0.15 (1 узкая дверь, 2 окна)
+    ///   C: -0.15 (компактная форма)
+    ///   D: 0.00 (название "спальня")
+    ///   F: -0.25 (1 сосед, соседи образуют кластер)
+    ///   G: -0.25 (все соседи одного типа)
+    ///   → ИТОГО: -1.05 (точно НЕ коридор)
+    /// </summary>
+    public class CorridorWeightCalculator
+    {
+        // ===================================================================
+        // КАТЕГОРИЯ A: ИНФРАСТРУКТУРНАЯ БЛИЗОСТЬ (спецификация п. 2, A1-A4)
+        // ===================================================================
+
+        private const double WEIGHT_A1_NEAR_STAIRS = 0.15;  // Рядом с лестницей
+        private const double WEIGHT_A2_NEAR_LIFT = 0.15;    // Рядом с лифтом
+        private const double WEIGHT_A3_NEAR_TAMBOUR = 0.15; // Рядом с тамбуром
+        private const double WEIGHT_A4_CENTER = 0.25;       // В центре плана
+        private const double WEIGHT_A4_PERIMETER = -0.25;   // На периметре
+        private const double INFRASTRUCTURE_RADIUS_M = 3.0; // Радиус "рядом" (м)
+
+        // ===================================================================
+        // КАТЕГОРИЯ B: ДВЕРИ И ОКНА (спецификация п. 2, B1-B6)
+        // ===================================================================
+
+        private const double WEIGHT_B1_WIDE_DOOR = 0.25;    // За каждую дверь ≥ 1200 мм
+        private const double WEIGHT_B2_MEDIUM_DOOR = 0.1;   // За каждую дверь 1000-1200 мм
+        private const double WEIGHT_B3_NARROW_DOOR = -0.25; // За каждую дверь ≤ 900 мм
+        private const double WEIGHT_B4_MANY_DOORS = 0.25;   // Много дверей (≥ 5)
+        private const double WEIGHT_B5_FEW_DOORS = -0.25;   // Мало дверей (≤ 2)
+        private const double WEIGHT_B6_WINDOW = -0.1;       // За каждое окно
+        private const int DOOR_THRESHOLD_MANY = 5;
+        private const int DOOR_THRESHOLD_FEW = 2;
+        private const int DOOR_WIDTH_WIDE = 1200;           // мм
+        private const int DOOR_WIDTH_MEDIUM_MIN = 1000;     // мм
+        private const int DOOR_WIDTH_NARROW = 900;          // мм
+
+        // ===================================================================
+        // КАТЕГОРИЯ C: ГЕОМЕТРИЯ ПОМЕЩЕНИЯ (спецификация п. 2, C1-C5)
+        // ===================================================================
+
+        private const double WEIGHT_C1_ELONGATED = 0.15;    // Вытянутая форма (> 3:1)
+        private const double WEIGHT_C1_SQUARE = -0.15;      // Квадратная форма (< 1.5:1)
+        private const double WEIGHT_C2_TOO_LARGE = -0.15;   // Слишком большая (> 30 м²)
+        private const double WEIGHT_C2_TOO_SMALL = -0.15;   // Слишком маленькая (< 10 м²)
+        private const double WEIGHT_C3_ELONGATED_SHAPE = 0.15;  // Вытянутая по диагонали
+        private const double WEIGHT_C3_COMPACT = -0.15;     // Компактная
+        private const double WEIGHT_C4_NARROW = 0.15;       // Узкая (1.5-2.5 м)
+        private const double WEIGHT_C4_WIDE = -0.15;        // Широкая (> 2.5 м) или очень узкая (< 1.5 м)
+        private const double RATIO_ELONGATED = 3.0;
+        private const double RATIO_SQUARE = 1.5;
+        private const double AREA_LARGE = 30.0;             // м²
+        private const double AREA_SMALL = 10.0;             // м²
+        private const double WIDTH_MIN_NARROW = 1.5;        // м
+        private const double WIDTH_MAX_NARROW = 2.5;        // м
+
+        // ===================================================================
+        // КАТЕГОРИЯ D: НАЗВАНИЕ ПОМЕЩЕНИЯ (спецификация п. 2, D)
+        // ===================================================================
+
+        private const double WEIGHT_D_KEYWORD = 0.15;       // За каждое ключевое слово
+
+        // Ключевые слова коридоров (case-insensitive)
+        private static readonly string[] CORRIDOR_KEYWORDS =
+        [
+            "лестничная", "клетка", "лестн",
+            "межквартирный", "общий", "коридор",
+            "вестибюль", "тамбур", "лифт", "холл"
+        ];
+
+        // ===================================================================
+        // КАТЕГОРИЯ F: ТОПОЛОГИЯ ГРАФА (спецификация п. 2, F1-F3)
+        // ===================================================================
+
+        private const double WEIGHT_F1_MANY_NEIGHBORS = 0.25;  // Много соседей (≥ 5)
+        private const double WEIGHT_F1_DEAD_END = -0.25;       // Тупик (1 сосед)
+        private const double WEIGHT_F2_BRIDGE = 0.25;          // Является "мостом"
+        private const double WEIGHT_F3_NO_CLUSTERING = 0.25;   // Соседи не связаны (= 0)
+        private const double WEIGHT_F3_HIGH_CLUSTERING = -0.25;// Соседи образуют кластер (> 0.5)
+        private const int NEIGHBOR_THRESHOLD_MANY = 5;
+        private const double CLUSTERING_THRESHOLD = 0.5;
+
+        // ===================================================================
+        // КАТЕГОРИЯ G: АНАЛИЗ СОСЕДЕЙ (спецификация п. 2, G1)
+        // ===================================================================
+
+        private const double WEIGHT_G1_DIVERSE_NEIGHBORS = 0.25;  // Соседи разных типов
+        private const double WEIGHT_G1_UNIFORM_NEIGHBORS = -0.25; // Соседи одного типа
+
+        /// <summary>
+        /// Контекст графа для вычисления весов
+        /// 
+        /// Содержит глобальную информацию о плане этажа:
+        /// - Граф помещений
+        /// - Координаты инфраструктурных объектов (лестницы, лифты)
+        /// - Размеры плана
+        /// </summary>
+        public class GraphContext
+        {
+            public Dictionary<ElementId, RoomInfo> Graph { get; set; } = [];
+            public List<XYZ> StairPoints { get; set; } = [];
+            public List<XYZ> LiftPoints { get; set; } = [];
+            public List<XYZ> TambourPoints { get; set; } = [];
+            public XYZ PlanCenter { get; set; } = XYZ.Zero;
+            public double PlanWidth { get; set; }
+            public double PlanHeight { get; set; }
+        }
+
+        /// <summary>
+        /// ГЛАВНЫЙ МЕТОД: Вычисляет итоговый вес коридорности
+        /// 
+        /// АЛГОРИТМ (спецификация п. 2):
+        /// 1. Вычислить частные веса по категориям A, B, C, D, F, G
+        /// 2. Суммировать все веса
+        /// 3. Вернуть итоговый вес
+        /// 
+        /// ИНТЕРПРЕТАЦИЯ РЕЗУЛЬТАТА:
+        /// weight > 1.0  → Явный коридор (высокая вероятность)
+        /// weight > 0.0  → Возможно коридор (нужна дополнительная проверка)
+        /// weight ≤ 0.0  → НЕ коридор (квартира/офис)
+        /// </summary>
+        public double CalculateWeight(RoomInfo room, GraphContext context)
+        {
+            double weight = 0;
+
+            // КАТЕГОРИЯ A: Инфраструктурная близость
+            weight += CalculateInfrastructureWeight(room, context);
+
+            // КАТЕГОРИЯ B: Двери и окна
+            weight += CalculateDoorWindowWeight(room);
+
+            // КАТЕГОРИЯ C: Геометрия помещения
+            weight += CalculateGeometryWeight(room);
+
+            // КАТЕГОРИЯ D: Название помещения
+            weight += CalculateNameWeight(room);
+
+            // КАТЕГОРИЯ F: Топология графа
+            weight += CalculateTopologyWeight(room, context);
+
+            // КАТЕГОРИЯ G: Соседи
+            weight += CalculateNeighborWeight(room);
+
+            return weight;
+        }
+
+        /// <summary>
+        /// КАТЕГОРИЯ A: Инфраструктурная близость (спецификация п. 2, A1-A4)
+        /// 
+        /// ЛОГИКА:
+        /// Коридоры обычно находятся:
+        /// - Рядом с лестницами (доступ на этаж)
+        /// - Рядом с лифтами (транспорт)
+        /// - Рядом с тамбурами (вход)
+        /// - В ЦЕНТРЕ плана (а не на периметре)
+        /// 
+        /// Квартиры/офисы:
+        /// - На ПЕРИМЕТРЕ (окна)
+        /// - Вдали от инфраструктуры
+        /// </summary>
+        private double CalculateInfrastructureWeight(RoomInfo room, GraphContext context)
+        {
+            double weight = 0;
+            XYZ roomCenter = GetRoomCenter(room);
+
+            // A1: Расстояние до ближайшей лестницы
+            double distToStairs = FindNearestDistance(roomCenter, context.StairPoints);
+            if (distToStairs < INFRASTRUCTURE_RADIUS_M)
+            {
+                weight += WEIGHT_A1_NEAR_STAIRS;
+            }
+
+            // A2: Расстояние до ближайшего лифта
+            double distToLift = FindNearestDistance(roomCenter, context.LiftPoints);
+            if (distToLift < INFRASTRUCTURE_RADIUS_M)
+            {
+                weight += WEIGHT_A2_NEAR_LIFT;
+            }
+
+            // A3: Расстояние до ближайшего тамбура
+            double distToTambour = FindNearestDistance(roomCenter, context.TambourPoints);
+            if (distToTambour < INFRASTRUCTURE_RADIUS_M)
+            {
+                weight += WEIGHT_A3_NEAR_TAMBOUR;
+            }
+
+            // A4: Положение относительно центра плана
+            // Коридоры обычно в центре, квартиры на периметре
+            double distToCenter = roomCenter.DistanceTo(context.PlanCenter);
+            double planSize = Math.Max(context.PlanWidth, context.PlanHeight);
+
+            if (distToCenter < planSize * 0.3)
+            {
+                // В центре → признак коридора
+                weight += WEIGHT_A4_CENTER;
+            }
+            else if (distToCenter > planSize * 0.7)
+            {
+                // На периметре → признак квартиры
+                weight += WEIGHT_A4_PERIMETER;
+            }
+
+            return weight;
+        }
+
+        /// <summary>
+        /// КАТЕГОРИЯ B: Анализ дверей и окон (спецификация п. 2, B1-B6)
+        /// 
+        /// ЛОГИКА:
+        /// Коридоры:
+        /// - МНОГО широких дверей (≥ 1200 мм) - доступ в разные помещения
+        /// - МНОГО дверей (≥ 5) - транзит
+        /// - МАЛО окон (0-1) - внутреннее пространство
+        /// 
+        /// Квартиры/офисы:
+        /// - МАЛО узких дверей (≤ 900 мм) - приватность
+        /// - МНОГО окон - естественное освещение
+        /// </summary>
+        private double CalculateDoorWindowWeight(RoomInfo room)
+        {
+            double weight = 0;
+            int doorCount = room.Doors.Count;
+
+            // B1-B3: Анализ ширины каждой двери
+            foreach (DoorInfo door in room.Doors)
+            {
+                if (door.Width >= DOOR_WIDTH_WIDE)
+                {
+                    // Широкая дверь (≥ 1200 мм) → признак коридора
+                    weight += WEIGHT_B1_WIDE_DOOR;
+                }
+                else if (door.Width >= DOOR_WIDTH_MEDIUM_MIN)
+                {
+                    // Средняя дверь (1000-1200 мм) → слабый признак коридора
+                    weight += WEIGHT_B2_MEDIUM_DOOR;
+                }
+                else if (door.Width <= DOOR_WIDTH_NARROW)
+                {
+                    // Узкая дверь (≤ 900 мм) → признак квартиры
+                    weight += WEIGHT_B3_NARROW_DOOR;
+                }
+            }
+
+            // B4: Много дверей (≥ 5) → транзитное пространство
+            if (doorCount >= DOOR_THRESHOLD_MANY)
+            {
+                weight += WEIGHT_B4_MANY_DOORS;
+            }
+
+            // B5: Мало дверей (≤ 2) → приватное пространство
+            if (doorCount <= DOOR_THRESHOLD_FEW)
+            {
+                weight += WEIGHT_B5_FEW_DOORS;
+            }
+
+            // B6: За каждое окно → признак квартиры/офиса
+            // Коридоры обычно без окон (внутреннее пространство)
+            weight += room.WindowCount * WEIGHT_B6_WINDOW;
+
+            return weight;
+        }
+
+        /// <summary>
+        /// КАТЕГОРИЯ C: Геометрия помещения (спецификация п. 2, C1-C5)
+        /// 
+        /// ЛОГИКА:
+        /// Коридоры:
+        /// - ВЫТЯНУТАЯ форма (длина >> ширины) - для прохода
+        /// - УЗКИЕ (1.5-2.5 м) - минимальная ширина для прохода
+        /// - Средняя площадь (10-30 м²)
+        /// 
+        /// Квартиры/офисы:
+        /// - КОМПАКТНАЯ форма (близка к квадрату)
+        /// - ШИРОКИЕ (> 2.5 м) - для мебели
+        /// - Либо очень маленькие (< 10 м²), либо большие (> 30 м²)
+        /// </summary>
+        private double CalculateGeometryWeight(RoomInfo room)
+        {
+            double weight = 0;
+
+            // Получаем BoundingBox помещения
+            BoundingBoxXYZ bbox = room.Room.get_BoundingBox(null);
+            if (bbox == null)
+            {
+                return 0; // Нет геометрии
+            }
+
+            // Размеры в футах → переводим в метры
+            double length = (bbox.Max.X - bbox.Min.X) * 0.3048;
+            double width = (bbox.Max.Y - bbox.Min.Y) * 0.3048;
+
+            // Определяем max и min
+            double maxDim = Math.Max(length, width);
+            double minDim = Math.Min(length, width);
+
+            // C1: Соотношение сторон (aspect ratio)
+            if (minDim > 1e-6) // Защита от деления на 0
+            {
+                double ratio = maxDim / minDim;
+
+                if (ratio > RATIO_ELONGATED)
+                {
+                    // Вытянутая форма (> 3:1) → признак коридора
+                    weight += WEIGHT_C1_ELONGATED;
+                }
+                else if (ratio < RATIO_SQUARE)
+                {
+                    // Квадратная форма (< 1.5:1) → признак комнаты
+                    weight += WEIGHT_C1_SQUARE;
+                }
+            }
+
+            // C2: Площадь помещения
+            double area = room.RoomArea;
+
+            if (area > AREA_LARGE)
+            {
+                // Слишком большая (> 30 м²) → скорее НЕ коридор
+                weight += WEIGHT_C2_TOO_LARGE;
+            }
+            else if (area < AREA_SMALL)
+            {
+                // Слишком маленькая (< 10 м²) → скорее НЕ коридор
+                weight += WEIGHT_C2_TOO_SMALL;
+            }
+
+            // C3: Коэффициент вытянутости (diagonal / √area)
+            // Чем больше диагональ относительно площади, тем более вытянутое
+            double diagonal = Math.Sqrt(length * length + width * width);
+            double sqrtArea = Math.Sqrt(area);
+
+            if (sqrtArea > 1e-6)
+            {
+                double elongationCoeff = diagonal / sqrtArea;
+
+                if (elongationCoeff > 0.5)
+                {
+                    weight += WEIGHT_C3_ELONGATED_SHAPE;
+                }
+                else
+                {
+                    weight += WEIGHT_C3_COMPACT;
+                }
+            }
+
+            // C4: Ширина помещения
+            // Коридоры обычно узкие (1.5-2.5 м)
+            if (minDim >= WIDTH_MIN_NARROW && minDim <= WIDTH_MAX_NARROW)
+            {
+                weight += WEIGHT_C4_NARROW;
+            }
+            else
+            {
+                // Слишком широкие (> 2.5 м) или очень узкие (< 1.5 м)
+                weight += WEIGHT_C4_WIDE;
+            }
+
+            // C5: Коэффициент проходимости
+            // (Σ ширина дверей) / площадь
+            // Если > 0.1 → высокая проходимость (признак коридора)
+            double totalDoorWidth = room.Doors.Sum(d => d.Width / 1000.0); // мм → м
+            if (area > 1e-6)
+            {
+                double passabilityCoeff = totalDoorWidth / area;
+
+                if (passabilityCoeff > 0.1)
+                {
+                    weight += passabilityCoeff; // Добавляем сам коэффициент как вес
+                }
+            }
+
+            return weight;
+        }
+
+        /// <summary>
+        /// КАТЕГОРИЯ D: Название помещения (спецификация п. 2, D)
+        /// 
+        /// ЛОГИКА:
+        /// Проверяем название на наличие ключевых слов:
+        /// - "коридор", "холл", "вестибюль" и т.д. → признак коридора
+        /// 
+        /// ВЕС:
+        /// За каждое найденное ключевое слово → +0.15
+        /// 
+        /// ПРИМЕЧАНИЕ:
+        /// В спецификации п. 2, D указано условие:
+        /// "Все эти помещения должны быть взаимосвязаны между собой"
+        /// 
+        /// Это проверяется позже, при определении коридорной группы.
+        /// Здесь мы просто даем бонус за название.
+        /// </summary>
+        private double CalculateNameWeight(RoomInfo room)
+        {
+            double weight = 0;
+            string roomName = room.Room?.Name?.ToLower() ?? "";
+
+            if (string.IsNullOrEmpty(roomName))
+            {
+                return 0;
+            }
+
+            // Подсчитываем количество ключевых слов в названии
+            foreach (string keyword in CORRIDOR_KEYWORDS)
+            {
+                if (roomName.Contains(keyword))
+                {
+                    weight += WEIGHT_D_KEYWORD;
+                }
+            }
+
+            return weight;
+        }
+
+        /// <summary>
+        /// КАТЕГОРИЯ F: Топология графа (спецификация п. 2, F1-F3)
+        /// 
+        /// ЛОГИКА:
+        /// Коридоры в графе связанности имеют особые свойства:
+        /// 
+        /// F1: Степень узла (количество соседей)
+        ///     - Коридоры → МНОГО соседей (≥ 5) - соединяют разные помещения
+        ///     - Комнаты → МАЛО соседей (1-2) - тупики
+        /// 
+        /// F2: "Мост" (bridge)
+        ///     - Удаление коридора → граф распадается на части
+        ///     - Удаление комнаты → граф остается связным
+        /// 
+        /// F3: Коэффициент кластеризации соседей
+        ///     - Коридоры → соседи НЕ связаны между собой (= 0)
+        ///     - Комнаты → соседи образуют кластер (> 0.5)
+        /// </summary>
+        private double CalculateTopologyWeight(RoomInfo room, GraphContext context)
+        {
+            double weight = 0;
+
+            // F1: Степень узла
+            int neighborCount = room.Neighbors.Count;
+
+            if (neighborCount >= NEIGHBOR_THRESHOLD_MANY)
+            {
+                // Много соседей → признак коридора
+                weight += WEIGHT_F1_MANY_NEIGHBORS;
+            }
+            else if (neighborCount == 1)
+            {
+                // Тупик (1 сосед) → признак комнаты
+                weight += WEIGHT_F1_DEAD_END;
+            }
+
+            // F2: Является ли "мостом"
+            // ПРИМЕЧАНИЕ: Дорогая операция (O(V+E)), кэшировать результат!
+            if (IsBridge(room, context.Graph))
+            {
+                // Является мостом → признак коридора
+                weight += WEIGHT_F2_BRIDGE;
+            }
+
+            // F3: Коэффициент кластеризации соседей
+            double clustering = CalculateClusteringCoefficient(room);
+
+            if (clustering == 0)
+            {
+                // Соседи не связаны → признак коридора
+                weight += WEIGHT_F3_NO_CLUSTERING;
+            }
+            else if (clustering > CLUSTERING_THRESHOLD)
+            {
+                // Соседи образуют кластер → признак комнаты
+                weight += WEIGHT_F3_HIGH_CLUSTERING;
+            }
+
+            return weight;
+        }
+
+        /// <summary>
+        /// КАТЕГОРИЯ G: Анализ соседей (спецификация п. 2, G1)
+        /// 
+        /// ЛОГИКА:
+        /// Коридоры соединяют РАЗНЫЕ типы помещений:
+        /// - Квартиры, офисы, технические помещения
+        /// - Все соседи разных типов (Designation из маппинга)
+        /// 
+        /// Комнаты в квартире соединяются с другими комнатами квартиры:
+        /// - Все соседи одного типа ("Квартира жилое", "Квартира нежилое")
+        /// </summary>
+        private double CalculateNeighborWeight(RoomInfo room)
+        {
+            double weight = 0;
+
+            if (room.Neighbors.Count == 0)
+            {
+                return 0;
+            }
+
+            // Получаем типы соседних помещений (Designation)
+            HashSet<string> neighborTypes = [];
+
+            foreach (RoomInfo neighbor in room.Neighbors)
+            {
+                string designation = neighbor.Designation?.ToLower() ?? "unknown";
+                neighborTypes.Add(designation);
+            }
+
+            // Проверяем разнородность
+            if (neighborTypes.Count == room.Neighbors.Count)
+            {
+                // Все соседи разных типов → признак коридора
+                weight += WEIGHT_G1_DIVERSE_NEIGHBORS;
+            }
+            else if (neighborTypes.Count == 1)
+            {
+                // Все соседи одного типа → признак комнаты
+                weight += WEIGHT_G1_UNIFORM_NEIGHBORS;
+            }
+
+            return weight;
+        }
+
+        // ===================================================================
+        // ВСПОМОГАТЕЛЬНЫЕ МЕТОДЫ
+        // ===================================================================
+
+        /// <summary>
+        /// Получить центр помещения
+        /// </summary>
+        private XYZ GetRoomCenter(RoomInfo room)
+        {
+            if (room.Room.Location is LocationPoint loc)
+            {
+                return loc.Point;
+            }
+
+            // Альтернатива: центр BoundingBox
+            BoundingBoxXYZ bbox = room.Room.get_BoundingBox(null);
+            if (bbox != null)
+            {
+                return (bbox.Min + bbox.Max) / 2.0;
+            }
+
+            return XYZ.Zero;
+        }
+
+        /// <summary>
+        /// Найти минимальное расстояние до ближайшей точки из списка
+        /// </summary>
+        private double FindNearestDistance(XYZ point, List<XYZ> targets)
+        {
+            if (targets.Count == 0)
+            {
+                return double.MaxValue;
+            }
+
+            double minDist = double.MaxValue;
+
+            foreach (XYZ target in targets)
+            {
+                double dist = point.DistanceTo(target) * 0.3048; // футы → метры
+                if (dist < minDist)
+                {
+                    minDist = dist;
+                }
+            }
+
+            return minDist;
+        }
+
+        /// <summary>
+        /// Проверяет, является ли узел "мостом" в графе
+        /// 
+        /// АЛГОРИТМ (спецификация п. 2, F2):
+        /// 1. Подсчитать связные компоненты ДО удаления узла
+        /// 2. Временно удалить узел из графа
+        /// 3. Подсчитать связные компоненты ПОСЛЕ удаления
+        /// 4. Восстановить узел
+        /// 5. Если количество компонент увеличилось → узел является "мостом"
+        /// 
+        /// СЛОЖНОСТЬ: O(V + E), где V = вершины, E = ребра
+        /// ПРИМЕЧАНИЕ: Дорогая операция! Рекомендуется кэшировать результат.
+        /// </summary>
+        private bool IsBridge(RoomInfo room, Dictionary<ElementId, RoomInfo> graph)
+        {
+            // Шаг 1: Подсчитать компоненты ДО удаления
+            int componentsBefore = CountConnectedComponents(graph);
+
+            // Шаг 2: Временно удалить узел
+            HashSet<RoomInfo> neighbors = new(room.Neighbors);
+            foreach (RoomInfo neighbor in neighbors)
+            {
+                neighbor.Neighbors.Remove(room);
+            }
+            room.Neighbors.Clear();
+
+            // Шаг 3: Подсчитать компоненты ПОСЛЕ удаления
+            int componentsAfter = CountConnectedComponents(graph);
+
+            // Шаг 4: Восстановить узел
+            foreach (RoomInfo neighbor in neighbors)
+            {
+                neighbor.Neighbors.Add(room);
+                room.Neighbors.Add(neighbor);
+            }
+
+            // Шаг 5: Проверка
+            return componentsAfter > componentsBefore;
+        }
+
+        /// <summary>
+        /// Подсчитывает количество связных компонент в графе (DFS)
+        /// 
+        /// АЛГОРИТМ:
+        /// 1. Пометить все узлы как непосещенные
+        /// 2. Для каждого непосещенного узла:
+        ///    - Запустить DFS (обход в глубину)
+        ///    - Увеличить счетчик компонент
+        /// 3. Вернуть счетчик
+        /// 
+        /// СЛОЖНОСТЬ: O(V + E)
+        /// </summary>
+        private int CountConnectedComponents(Dictionary<ElementId, RoomInfo> graph)
+        {
+            HashSet<RoomInfo> visited = [];
+            int count = 0;
+
+            foreach (RoomInfo room in graph.Values)
+            {
+                if (!visited.Contains(room))
+                {
+                    DFS(room, visited);
+                    count++;
+                }
+            }
+
+            return count;
+        }
+
+        /// <summary>
+        /// Обход в глубину (Depth-First Search)
+        /// </summary>
+        private void DFS(RoomInfo room, HashSet<RoomInfo> visited)
+        {
+            visited.Add(room);
+
+            foreach (RoomInfo neighbor in room.Neighbors)
+            {
+                if (!visited.Contains(neighbor))
+                {
+                    DFS(neighbor, visited);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Вычисляет коэффициент кластеризации соседей
+        /// 
+        /// ОПРЕДЕЛЕНИЕ (спецификация п. 2, F3):
+        /// Коэффициент = (количество связей между соседями) / (максимально возможных)
+        /// 
+        /// ФОРМУЛА:
+        /// max_links = n × (n - 1) / 2, где n = количество соседей
+        /// 
+        /// ИНТЕРПРЕТАЦИЯ:
+        /// - 0.0 → соседи не связаны между собой (признак коридора)
+        /// - 1.0 → все соседи связаны (полный граф, редко встречается)
+        /// - 0.5-1.0 → соседи образуют кластер (признак комнаты в квартире)
+        /// 
+        /// ПРИМЕР 1 (Коридор):
+        /// Соседи: [Квартира1, Квартира2, Квартира3]
+        /// Связи между соседями: 0 (квартиры не соединены напрямую)
+        /// Коэффициент = 0 / 3 = 0.0 → ВЕС +0.25
+        /// 
+        /// ПРИМЕР 2 (Гостиная в квартире):
+        /// Соседи: [Кухня, Спальня, Прихожая]
+        /// Связи: Кухня-Прихожая, Спальня-Прихожая (2 связи)
+        /// Коэффициент = 2 / 3 = 0.67 > 0.5 → ВЕС -0.25
+        /// </summary>
+        private double CalculateClusteringCoefficient(RoomInfo room)
+        {
+            List<RoomInfo> neighbors = room.Neighbors;
+            int n = neighbors.Count;
+
+            if (n < 2)
+            {
+                return 0; // Нет смысла считать для 0-1 соседа
+            }
+
+            // Подсчитать связи между соседями
+            int actualLinks = 0;
+            for (int i = 0; i < n; i++)
+            {
+                for (int j = i + 1; j < n; j++)
+                {
+                    if (neighbors[i].Neighbors.Contains(neighbors[j]))
+                    {
+                        actualLinks++;
+                    }
+                }
+            }
+
+            // Максимально возможное количество связей
+            int maxLinks = n * (n - 1) / 2;
+
+            return (double)actualLinks / maxLinks;
+        }
+    }
+}

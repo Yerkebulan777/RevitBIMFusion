@@ -11,7 +11,6 @@ namespace ApartmentCalculator
         private const int CORRIDOR_DOOR_WIDTH = 1200;
         private static readonly IModuleLogger _logger = LoggerFactory.CreateLogger<CorridorDetector>();
 
-
         public static List<RoomInfo> DetectCorridors(Dictionary<ElementId, RoomInfo> graph, List<DoorInfo> doors)
         {
             try
