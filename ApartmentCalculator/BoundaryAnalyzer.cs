@@ -143,7 +143,7 @@ namespace ApartmentCalculator
 
             // Угол между векторами (в радианах)
             // arccos принимает значения от -1 до 1, поэтому используем Clamp
-            double angleRadians = Math.Acos(Math.Clamp(dotProduct, -1.0, 1.0));
+            double angleRadians = Math.Acos(Math.Max(-1.0, Math.Min(1.0, dotProduct)));
 
             // Переводим в градусы
             double angleDegrees = angleRadians * 180.0 / Math.PI;
@@ -211,7 +211,7 @@ namespace ApartmentCalculator
         /// 
         /// АЛГОРИТМ:
         /// 1. Проецируем концы line1 на line2
-        /// 2. Вычисляем параметры t1, t2 на line2 (от 0 до 1)
+        /// 2. Вычисляем параметры т1, т2 на line2 (от 0 до 1)
         /// 3. Находим пересечение отрезков [0, 1] и [t1, t2]
         /// 4. Длина пересечения × длина line2 = длина перекрытия
         /// 
