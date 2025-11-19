@@ -11,7 +11,7 @@ namespace ApartmentCalculator
     {
         private readonly IModuleLogger _logger = logger;
 
-        private const int ElevationOffsetMm = -1000;
+        private const int ElevationOffsetMm = -3000;
 
         public List<RoomInfo> Analyze(Document doc)
         {

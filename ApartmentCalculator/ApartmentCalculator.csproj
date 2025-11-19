@@ -35,6 +35,12 @@
     </ItemGroup>
 
     <ItemGroup>
+      <None Include="Data\RoomMappings.xml">
+        <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      </None>
+    </ItemGroup>
+
+    <ItemGroup>
       <ProjectReference Include="..\RevitUtils\RevitUtils.csproj" />
     </ItemGroup>
 

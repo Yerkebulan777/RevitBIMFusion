@@ -18,8 +18,6 @@ namespace ApartmentCalculator
             IModuleLogger logger = LoggerFactory.CreateLogger<ApartmentographyCommand>();
             UIDocument uidoc = commandData.Application.ActiveUIDocument;
 
-            WallAnalyzer wallAnalyzer = new();
-            wallAnalyzer.FindExteriorWallsByRayTracing(uidoc);
             RoomMappingManager.LoadMappingsFromXml();
             Document doc = uidoc.Document;
 

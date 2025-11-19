@@ -4,6 +4,7 @@ using CommonUtils.Logger;
 using System.Collections.Concurrent;
 using System.Globalization;
 using System.IO;
+using System.Reflection;
 using System.Xml.Linq;
 
 namespace ApartmentCalculator
@@ -242,7 +243,7 @@ namespace ApartmentCalculator
         {
             try
             {
-                string assemblyDirectory = AppDomain.CurrentDomain.BaseDirectory;
+                string assemblyDirectory = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location) ?? string.Empty;
                 string path = Path.Combine(assemblyDirectory, "Data", "RoomMappings.xml");
 
                 _logger?.Debug("Путь к XML файлу маппингов: {Path}", path);
