@@ -141,5 +141,39 @@ namespace ApartmentCalculator
                 return false;
             }
         }
+
+
+        // ✅ ДОБАВИТЬ НОВЫЙ МЕТОД (с весами):
+        public static List<RoomInfo> DetectCorridorsWithWeights(Dictionary<ElementId, RoomInfo> graph, CorridorWeightCalculator calculator, CorridorWeightCalculator.GraphContext context)
+        {
+            // Вычислить веса
+            foreach (RoomInfo room in graph.Values)
+            {
+                room.CorridorWeight = calculator.CalculateWeight(room, context);
+            }
+
+            // Выбрать явные коридоры
+            List<RoomInfo> explicitCorridors = [.. graph.Values.Where(r => r.CorridorWeight > 1.0)];
+
+            if (explicitCorridors.Count == 0)
+            {
+                // Fallback на старый метод
+                return DetectCorridors(graph, doors);
+            }
+
+            // Адаптивный порог (см. IntegrationGuide.md)
+            double threshold = CalculateAdaptiveThreshold(graph, explicitCorridors);
+
+            return graph.Values.Where(r => r.CorridorWeight >= threshold).ToList();
+        }
+
+
+        private static double CalculateAdaptiveThreshold(Dictionary<ElementId, RoomInfo> graph, List<RoomInfo> explicitCorridors)
+        {
+            throw new NotImplementedException();
+        }
+
+
+
     }
 }

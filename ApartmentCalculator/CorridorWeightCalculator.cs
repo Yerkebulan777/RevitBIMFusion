@@ -3,20 +3,9 @@ using Autodesk.Revit.DB;
 
 namespace ApartmentCalculator
 {
-    /// <summary>
-    /// ЭТАП 2 СПЕЦИФИКАЦИИ: Вычисление весов коридорности для каждого помещения
-    /// 
-    /// КОНЦЕПЦИЯ:
+    /// ЭТАП 2 Вычисление весов коридорности для каждого помещения
     /// Коридор = ТРАНЗИТНОЕ пространство (через него проходят, а не находятся в нем).
     /// Квартира/Офис = КЛАСТЕР помещений, изолированных от коридоров.
-    /// 
-    /// ВЕС КОРИДОРНОСТИ:
-    /// Числовая оценка (double), показывающая вероятность того, что помещение - коридор.
-    /// Чем ВЫШЕ вес → тем больше вероятность, что это коридор.
-    /// 
-    /// ФОРМУЛА:
-    /// CorridorWeight = A + B + C + D + F + G
-    /// 
     /// Где:
     /// A = Инфраструктурная близость (лестницы, лифты, центр плана)
     /// B = Анализ дверей и окон (ширина, количество)
@@ -25,49 +14,30 @@ namespace ApartmentCalculator
     /// F = Топология графа (степень узла, "мост", кластеризация соседей)
     /// G = Анализ соседей (разнородность типов помещений)
     /// 
-    /// ПРИМЕРЫ:
-    /// 
-    /// Типичный коридор:
-    ///   A: +0.45 (рядом с лестницей, лифтом, в центре плана)
-    ///   B: +0.65 (5 широких дверей, 0 окон)
-    ///   C: +0.15 (вытянутая форма, узкий)
-    ///   D: +0.30 (название содержит "коридор")
-    ///   F: +0.50 (много соседей, является "мостом", соседи не связаны)
-    ///   G: +0.25 (все соседи разных типов)
-    ///   → ИТОГО: 2.30 (явный коридор)
-    /// 
-    /// Комната в квартире:
-    ///   A: -0.25 (на периметре)
-    ///   B: -0.15 (1 узкая дверь, 2 окна)
-    ///   C: -0.15 (компактная форма)
-    ///   D: 0.00 (название "спальня")
-    ///   F: -0.25 (1 сосед, соседи образуют кластер)
-    ///   G: -0.25 (все соседи одного типа)
-    ///   → ИТОГО: -1.05 (точно НЕ коридор)
-    /// </summary>
+
     public class CorridorWeightCalculator
     {
         // ===================================================================
         // КАТЕГОРИЯ A: ИНФРАСТРУКТУРНАЯ БЛИЗОСТЬ (спецификация п. 2, A1-A4)
         // ===================================================================
 
-        private const double WEIGHT_A1_NEAR_STAIRS = 0.15;  // Рядом с лестницей
-        private const double WEIGHT_A2_NEAR_LIFT = 0.15;    // Рядом с лифтом
-        private const double WEIGHT_A3_NEAR_TAMBOUR = 0.15; // Рядом с тамбуром
-        private const double WEIGHT_A4_CENTER = 0.25;       // В центре плана
-        private const double WEIGHT_A4_PERIMETER = -0.25;   // На периметре
+        private const double WEIGHT_NEAR_STAIRS = 0.15;  // Рядом с лестницей
+        private const double WEIGHT_NEAR_LIFT = 0.15;    // Рядом с лифтом
+        private const double WEIGHT_NEAR_TAMBOUR = 0.15; // Рядом с тамбуром
+        private const double WEIGHT_CENTER = 0.25;       // В центре плана
+        private const double WEIGHT_PERIMETER = -0.25;   // На периметре
         private const double INFRASTRUCTURE_RADIUS_M = 3.0; // Радиус "рядом" (м)
 
         // ===================================================================
         // КАТЕГОРИЯ B: ДВЕРИ И ОКНА (спецификация п. 2, B1-B6)
         // ===================================================================
 
-        private const double WEIGHT_B1_WIDE_DOOR = 0.25;    // За каждую дверь ≥ 1200 мм
-        private const double WEIGHT_B2_MEDIUM_DOOR = 0.1;   // За каждую дверь 1000-1200 мм
-        private const double WEIGHT_B3_NARROW_DOOR = -0.25; // За каждую дверь ≤ 900 мм
-        private const double WEIGHT_B4_MANY_DOORS = 0.25;   // Много дверей (≥ 5)
-        private const double WEIGHT_B5_FEW_DOORS = -0.25;   // Мало дверей (≤ 2)
-        private const double WEIGHT_B6_WINDOW = -0.1;       // За каждое окно
+        private const double WEIGHT_WIDE_DOOR = 0.25;    // За каждую дверь ≥ 1200 мм
+        private const double WEIGHT_MEDIUM_DOOR = 0.1;   // За каждую дверь 1000-1200 мм
+        private const double WEIGHT_NARROW_DOOR = -0.25; // За каждую дверь ≤ 900 мм
+        private const double WEIGHT_MANY_DOORS = 0.25;   // Много дверей (≥ 5)
+        private const double WEIGHT_FEW_DOORS = -0.25;   // Мало дверей (≤ 2)
+        private const double WEIGHT_WINDOW = -0.1;       // За каждое окно
         private const int DOOR_THRESHOLD_MANY = 5;
         private const int DOOR_THRESHOLD_FEW = 2;
         private const int DOOR_WIDTH_WIDE = 1200;           // мм
@@ -78,14 +48,14 @@ namespace ApartmentCalculator
         // КАТЕГОРИЯ C: ГЕОМЕТРИЯ ПОМЕЩЕНИЯ (спецификация п. 2, C1-C5)
         // ===================================================================
 
-        private const double WEIGHT_C1_ELONGATED = 0.15;    // Вытянутая форма (> 3:1)
-        private const double WEIGHT_C1_SQUARE = -0.15;      // Квадратная форма (< 1.5:1)
-        private const double WEIGHT_C2_TOO_LARGE = -0.15;   // Слишком большая (> 30 м²)
-        private const double WEIGHT_C2_TOO_SMALL = -0.15;   // Слишком маленькая (< 10 м²)
-        private const double WEIGHT_C3_ELONGATED_SHAPE = 0.15;  // Вытянутая по диагонали
-        private const double WEIGHT_C3_COMPACT = -0.15;     // Компактная
-        private const double WEIGHT_C4_NARROW = 0.15;       // Узкая (1.5-2.5 м)
-        private const double WEIGHT_C4_WIDE = -0.15;        // Широкая (> 2.5 м) или очень узкая (< 1.5 м)
+        private const double WEIGHT_ELONGATED = 0.15;    // Вытянутая форма (> 3:1)
+        private const double WEIGHT_SQUARE = -0.15;      // Квадратная форма (< 1.5:1)
+        private const double WEIGHT_TOO_LARGE = -0.15;   // Слишком большая (> 30 м²)
+        private const double WEIGHT_TOO_SMALL = -0.15;   // Слишком маленькая (< 10 м²)
+        private const double WEIGHT_ELONGATED_SHAPE = 0.15;  // Вытянутая по диагонали
+        private const double WEIGHT_COMPACT = -0.15;     // Компактная
+        private const double WEIGHT_NARROW = 0.15;       // Узкая (1.5-2.5 м)
+        private const double WEIGHT_WIDE = -0.15;        // Широкая (> 2.5 м) или очень узкая (< 1.5 м)
         private const double RATIO_ELONGATED = 3.0;
         private const double RATIO_SQUARE = 1.5;
         private const double AREA_LARGE = 30.0;             // м²
@@ -111,11 +81,11 @@ namespace ApartmentCalculator
         // КАТЕГОРИЯ F: ТОПОЛОГИЯ ГРАФА (спецификация п. 2, F1-F3)
         // ===================================================================
 
-        private const double WEIGHT_F1_MANY_NEIGHBORS = 0.25;  // Много соседей (≥ 5)
-        private const double WEIGHT_F1_DEAD_END = -0.25;       // Тупик (1 сосед)
-        private const double WEIGHT_F2_BRIDGE = 0.25;          // Является "мостом"
-        private const double WEIGHT_F3_NO_CLUSTERING = 0.25;   // Соседи не связаны (= 0)
-        private const double WEIGHT_F3_HIGH_CLUSTERING = -0.25;// Соседи образуют кластер (> 0.5)
+        private const double WEIGHT_MANY_NEIGHBORS = 0.25;  // Много соседей (≥ 5)
+        private const double WEIGHT_DEAD_END = -0.25;       // Тупик (1 сосед)
+        private const double WEIGHT_BRIDGE = 0.25;          // Является "мостом"
+        private const double WEIGHT_NO_CLUSTERING = 0.25;   // Соседи не связаны (= 0)
+        private const double WEIGHT_HIGH_CLUSTERING = -0.25;// Соседи образуют кластер (> 0.5)
         private const int NEIGHBOR_THRESHOLD_MANY = 5;
         private const double CLUSTERING_THRESHOLD = 0.5;
 
@@ -206,21 +176,21 @@ namespace ApartmentCalculator
             double distToStairs = FindNearestDistance(roomCenter, context.StairPoints);
             if (distToStairs < INFRASTRUCTURE_RADIUS_M)
             {
-                weight += WEIGHT_A1_NEAR_STAIRS;
+                weight += WEIGHT_NEAR_STAIRS;
             }
 
             // A2: Расстояние до ближайшего лифта
             double distToLift = FindNearestDistance(roomCenter, context.LiftPoints);
             if (distToLift < INFRASTRUCTURE_RADIUS_M)
             {
-                weight += WEIGHT_A2_NEAR_LIFT;
+                weight += WEIGHT_NEAR_LIFT;
             }
 
             // A3: Расстояние до ближайшего тамбура
             double distToTambour = FindNearestDistance(roomCenter, context.TambourPoints);
             if (distToTambour < INFRASTRUCTURE_RADIUS_M)
             {
-                weight += WEIGHT_A3_NEAR_TAMBOUR;
+                weight += WEIGHT_NEAR_TAMBOUR;
             }
 
             // A4: Положение относительно центра плана
@@ -231,12 +201,12 @@ namespace ApartmentCalculator
             if (distToCenter < planSize * 0.3)
             {
                 // В центре → признак коридора
-                weight += WEIGHT_A4_CENTER;
+                weight += WEIGHT_CENTER;
             }
             else if (distToCenter > planSize * 0.7)
             {
                 // На периметре → признак квартиры
-                weight += WEIGHT_A4_PERIMETER;
+                weight += WEIGHT_PERIMETER;
             }
 
             return weight;
@@ -266,35 +236,35 @@ namespace ApartmentCalculator
                 if (door.Width >= DOOR_WIDTH_WIDE)
                 {
                     // Широкая дверь (≥ 1200 мм) → признак коридора
-                    weight += WEIGHT_B1_WIDE_DOOR;
+                    weight += WEIGHT_WIDE_DOOR;
                 }
                 else if (door.Width >= DOOR_WIDTH_MEDIUM_MIN)
                 {
                     // Средняя дверь (1000-1200 мм) → слабый признак коридора
-                    weight += WEIGHT_B2_MEDIUM_DOOR;
+                    weight += WEIGHT_MEDIUM_DOOR;
                 }
                 else if (door.Width <= DOOR_WIDTH_NARROW)
                 {
                     // Узкая дверь (≤ 900 мм) → признак квартиры
-                    weight += WEIGHT_B3_NARROW_DOOR;
+                    weight += WEIGHT_NARROW_DOOR;
                 }
             }
 
             // B4: Много дверей (≥ 5) → транзитное пространство
             if (doorCount >= DOOR_THRESHOLD_MANY)
             {
-                weight += WEIGHT_B4_MANY_DOORS;
+                weight += WEIGHT_MANY_DOORS;
             }
 
             // B5: Мало дверей (≤ 2) → приватное пространство
             if (doorCount <= DOOR_THRESHOLD_FEW)
             {
-                weight += WEIGHT_B5_FEW_DOORS;
+                weight += WEIGHT_FEW_DOORS;
             }
 
             // B6: За каждое окно → признак квартиры/офиса
             // Коридоры обычно без окон (внутреннее пространство)
-            weight += room.WindowCount * WEIGHT_B6_WINDOW;
+            weight += room.WindowCount * WEIGHT_WINDOW;
 
             return weight;
         }
@@ -319,6 +289,7 @@ namespace ApartmentCalculator
 
             // Получаем BoundingBox помещения
             BoundingBoxXYZ bbox = room.Room.get_BoundingBox(null);
+
             if (bbox == null)
             {
                 return 0; // Нет геометрии
@@ -340,12 +311,12 @@ namespace ApartmentCalculator
                 if (ratio > RATIO_ELONGATED)
                 {
                     // Вытянутая форма (> 3:1) → признак коридора
-                    weight += WEIGHT_C1_ELONGATED;
+                    weight += WEIGHT_ELONGATED;
                 }
                 else if (ratio < RATIO_SQUARE)
                 {
                     // Квадратная форма (< 1.5:1) → признак комнаты
-                    weight += WEIGHT_C1_SQUARE;
+                    weight += WEIGHT_SQUARE;
                 }
             }
 
@@ -355,12 +326,12 @@ namespace ApartmentCalculator
             if (area > AREA_LARGE)
             {
                 // Слишком большая (> 30 м²) → скорее НЕ коридор
-                weight += WEIGHT_C2_TOO_LARGE;
+                weight += WEIGHT_TOO_LARGE;
             }
             else if (area < AREA_SMALL)
             {
                 // Слишком маленькая (< 10 м²) → скорее НЕ коридор
-                weight += WEIGHT_C2_TOO_SMALL;
+                weight += WEIGHT_TOO_SMALL;
             }
 
             // C3: Коэффициент вытянутости (diagonal / √area)
@@ -374,11 +345,11 @@ namespace ApartmentCalculator
 
                 if (elongationCoeff > 0.5)
                 {
-                    weight += WEIGHT_C3_ELONGATED_SHAPE;
+                    weight += WEIGHT_ELONGATED_SHAPE;
                 }
                 else
                 {
-                    weight += WEIGHT_C3_COMPACT;
+                    weight += WEIGHT_COMPACT;
                 }
             }
 
@@ -386,12 +357,12 @@ namespace ApartmentCalculator
             // Коридоры обычно узкие (1.5-2.5 м)
             if (minDim >= WIDTH_MIN_NARROW && minDim <= WIDTH_MAX_NARROW)
             {
-                weight += WEIGHT_C4_NARROW;
+                weight += WEIGHT_NARROW;
             }
             else
             {
                 // Слишком широкие (> 2.5 м) или очень узкие (< 1.5 м)
-                weight += WEIGHT_C4_WIDE;
+                weight += WEIGHT_WIDE;
             }
 
             // C5: Коэффициент проходимости
@@ -478,12 +449,12 @@ namespace ApartmentCalculator
             if (neighborCount >= NEIGHBOR_THRESHOLD_MANY)
             {
                 // Много соседей → признак коридора
-                weight += WEIGHT_F1_MANY_NEIGHBORS;
+                weight += WEIGHT_MANY_NEIGHBORS;
             }
             else if (neighborCount == 1)
             {
                 // Тупик (1 сосед) → признак комнаты
-                weight += WEIGHT_F1_DEAD_END;
+                weight += WEIGHT_DEAD_END;
             }
 
             // F2: Является ли "мостом"
@@ -491,7 +462,7 @@ namespace ApartmentCalculator
             if (IsBridge(room, context.Graph))
             {
                 // Является мостом → признак коридора
-                weight += WEIGHT_F2_BRIDGE;
+                weight += WEIGHT_BRIDGE;
             }
 
             // F3: Коэффициент кластеризации соседей
@@ -500,12 +471,12 @@ namespace ApartmentCalculator
             if (clustering == 0)
             {
                 // Соседи не связаны → признак коридора
-                weight += WEIGHT_F3_NO_CLUSTERING;
+                weight += WEIGHT_NO_CLUSTERING;
             }
             else if (clustering > CLUSTERING_THRESHOLD)
             {
                 // Соседи образуют кластер → признак комнаты
-                weight += WEIGHT_F3_HIGH_CLUSTERING;
+                weight += WEIGHT_HIGH_CLUSTERING;
             }
 
             return weight;
