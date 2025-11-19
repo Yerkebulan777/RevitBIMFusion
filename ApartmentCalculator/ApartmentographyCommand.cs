@@ -32,7 +32,7 @@ namespace ApartmentCalculator
 
             using (Transaction tx = new(doc, "Установка параметров помещений"))
             {
-                _ = tx.Start();
+                tx.Start();
 
                 foreach (ApartmentInfo apartment in apartments.Values)
                 {
