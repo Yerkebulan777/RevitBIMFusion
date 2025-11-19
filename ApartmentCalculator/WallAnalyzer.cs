@@ -1,17 +1,16 @@
 ﻿using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 using RevitUtils;
-using System.Diagnostics;
 
 namespace ApartmentCalculator
 {
-    public class WallAnalyzer
+    public sealed class WallAnalyzer
     {
         public void FindExteriorWallsByRayTracing(UIDocument uidoc)
         {
             Document doc = uidoc.Document;
             View activeView = doc.ActiveView;
-            List< ElementId> exteriorWallIds = [];
+            List<ElementId> exteriorWallIds = [];
 
             if (activeView is View3D view3D)
             {
@@ -31,51 +30,47 @@ namespace ApartmentCalculator
 
                 Element firstLevel = new FilteredElementCollector(doc).OfClass(typeof(Level)).WherePasses(filter).FirstOrDefault();
 
-                if (firstLevel is not Level level)
+                if (firstLevel is Level level)
                 {
-                    Debug.WriteLine("В документе отсутствует уровень с отметкой 0!");
-                    throw new ArgumentException("В документе отсутствует уровень с отметкой 0!");
-                }
+                    ElementLevelFilter levelFilter = new(level.Id);
+                    double elevation = level.Elevation + heightOffset;
 
-                ElementLevelFilter levelFilter = new(level.Id);
-                double elevation = level.Elevation + heightOffset;
+                    FilteredElementCollector collector = new FilteredElementCollector(doc)
+                        .OfClass(typeof(Wall)).WherePasses(levelFilter)
+                        .OfCategory(BuiltInCategory.OST_Walls)
+                        .WhereElementIsNotElementType();
 
-                FilteredElementCollector collector = new FilteredElementCollector(doc)
-                    .OfClass(typeof(Wall)).WherePasses(levelFilter)
-                    .OfCategory(BuiltInCategory.OST_Walls)
-                    .WhereElementIsNotElementType();
-
-                foreach (Wall wall in collector.Cast<Wall>())
-                {
-                    // Исключаем тонкие стены
-                    if (wall.Width > treshold)
+                    foreach (Wall wall in collector.Cast<Wall>())
                     {
-                        // 3. Получаем точку для старта луча (Центр стены)
-                        if (wall.Location is LocationCurve locCurve)
+                        // Исключаем тонкие стены
+                        if (wall.Width > treshold)
                         {
-                            Curve curve = locCurve.Curve;
-
-                            if (curve is Line line)
+                            if (wall.Location is LocationCurve locCurve)
                             {
-                                XYZ midPoint = curve.Evaluate(0.5, true); // Середина линии привязки
-                                XYZ rayStartPoint = new(midPoint.X, midPoint.Y, elevation);
+                                Curve curve = locCurve.Curve;
 
-                                XYZ direction = line.Direction.CrossProduct(XYZ.BasisZ).Normalize();
-
-                                bool hitPositive = CheckRayHit(intersector, rayStartPoint, direction, proximityLimit);
-                                bool hitNegative = CheckRayHit(intersector, rayStartPoint, direction.Negate(), proximityLimit);
-
-                                if (!hitPositive || !hitNegative)
+                                if (curve is Line line)
                                 {
-                                    exteriorWallIds.Add(wall.Id);
+                                    XYZ midPoint = curve.Evaluate(0.5, true); // Середина линии привязки
+                                    XYZ rayStartPoint = new(midPoint.X, midPoint.Y, elevation);
+
+                                    XYZ direction = line.Direction.CrossProduct(XYZ.BasisZ).Normalize();
+
+                                    bool hitPositive = CheckRayHit(intersector, rayStartPoint, direction, proximityLimit);
+                                    bool hitNegative = CheckRayHit(intersector, rayStartPoint, direction.Negate(), proximityLimit);
+
+                                    if (!hitPositive || !hitNegative)
+                                    {
+                                        exteriorWallIds.Add(wall.Id);
+                                    }
                                 }
                             }
                         }
                     }
-                }
 
-                uidoc.Selection.SetElementIds(exteriorWallIds);
-                uidoc.ShowElements(exteriorWallIds);
+                    uidoc.Selection.SetElementIds(exteriorWallIds);
+                    uidoc.ShowElements(exteriorWallIds);
+                }
             }
 
             throw new ArgumentException("Требуется план для анализа стен!");
