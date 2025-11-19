@@ -40,6 +40,12 @@
         <IsRepackable>true</IsRepackable>
         <DeployRevitAddin>true</DeployRevitAddin>
     </PropertyGroup>
+    <ItemGroup>
+      <Compile Remove="Helpers\**" />
+      <EmbeddedResource Remove="Helpers\**" />
+      <None Remove="Helpers\**" />
+      <Page Remove="Helpers\**" />
+    </ItemGroup>
 
     <ItemGroup>
 		
@@ -69,10 +75,6 @@
       <ProjectReference Include="..\ApartmentCalculator\ApartmentCalculator.csproj" />
       <ProjectReference Include="..\CommonUtils\CommonUtils.csproj" />
       <ProjectReference Include="..\RevitUtils\RevitUtils.csproj" />
-    </ItemGroup>
-
-    <ItemGroup>
-      <Folder Include="Helpers\" />
     </ItemGroup>
 
 </Project>
