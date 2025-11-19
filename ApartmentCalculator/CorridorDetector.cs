@@ -6,34 +6,68 @@ namespace ApartmentCalculator
 {
     public class CorridorDetector
     {
-        private const int CORRIDOR_AREA = 15;
-        private const int CORRIDOR_DOOR_COUNT = 5;
-        private const int CORRIDOR_DOOR_WIDTH = 1200;
         private static readonly IModuleLogger _logger = LoggerFactory.CreateLogger<CorridorDetector>();
 
-        public static List<RoomInfo> DetectCorridors(Dictionary<ElementId, RoomInfo> graph, List<DoorInfo> doors)
+        /// <summary>
+        /// ЭТАП 2 и 3: Детекция коридоров на основе весов
+        /// </summary>
+        public static List<RoomInfo> DetectCorridors(CorridorWeightCalculator.GraphContext context)
         {
             try
             {
                 List<RoomInfo> corridors = [];
+                CorridorWeightCalculator calculator = new();
 
-                Dictionary<ElementId, List<DoorInfo>> doorIndex = BuildDoorIndex(doors);
-                _logger?.Debug("Индекс дверей: {IndexSize} записей, Граф: {GraphSize}, Двери: {DoorCount}", 
-                    doorIndex.Count, graph.Count, doors.Count);
+                _logger?.Debug("Начало расчета весов коридорности для {Count} помещений", context.Graph.Count);
 
-                foreach (RoomInfo node in graph.Values)
+                // 1. Вычисляем веса для всех помещений
+                Dictionary<RoomInfo, double> weights = [];
+                foreach (RoomInfo room in context.Graph.Values)
                 {
-                    try
+                    double weight = calculator.CalculateWeight(room, context);
+                    room.CorridorWeight = weight; // Сохраняем вес в RoomInfo (если добавим туда поле) или просто используем локально
+                    weights[room] = weight;
+                    
+                    // Логируем для отладки
+                    // _logger?.Debug("Помещение {Name}: Вес = {Weight:F2}", room.Room.Name, weight);
+                }
+
+                // 2. Адаптивный порог (ЭТАП 3.1)
+                
+                // Шаг 1: Выбрать "с наиболее высоким весом" (порог > 1)
+                var obviousCorridors = weights.Where(p => p.Value > 1.0).ToList();
+                
+                // Шаг 2: Отфильтровать помещения с весом <= 0 (точно не коридоры)
+                var potentialCorridors = weights.Where(p => p.Value > 0).ToList();
+
+                // Шаг 3: Вычислить порог
+                double threshold = 0.5; // Дефолтный порог
+                
+                if (obviousCorridors.Count > 0)
+                {
+                    // Средний вес явных коридоров
+                    double avgObviousWeight = obviousCorridors.Average(p => p.Value);
+                    // Можно использовать долю от среднего, но спецификация говорит просто "вычислить порог"
+                    // Используем консервативный подход: если есть явные, берем их и те, что близки к ним
+                    threshold = Math.Min(0.5, avgObviousWeight * 0.5); 
+                }
+
+                _logger?.Information("Порог коридорности: {Threshold:F2}. Явных коридоров (>1.0): {Count}", threshold, obviousCorridors.Count);
+
+                // 3. Классификация (ЭТАП 3.2)
+                foreach (var pair in weights)
+                {
+                    RoomInfo room = pair.Key;
+                    double weight = pair.Value;
+
+                    if (weight > threshold)
                     {
-                        if (IsNamedCommonArea(node) && IsCorridorByTopology(node, doorIndex))
-                        {
-                            corridors.Add(node);
-                            _logger?.Debug("Обнаружен: {RoomName}", node.Room?.Name ?? "Unknown");
-                        }
+                        corridors.Add(room);
+                        _logger?.Debug("КОРИДОР: {Name} (Вес: {Weight:F2})", room.Room.Name, weight);
                     }
-                    catch (Exception ex)
+                    else
                     {
-                        _logger?.Warning("Ошибка анализа помещения: {Error}", ex.Message);
+                         // _logger?.Debug("НЕ КОРИДОР: {Name} (Вес: {Weight:F2})", room.Room.Name, weight);
                     }
                 }
 
@@ -46,104 +80,5 @@ namespace ApartmentCalculator
                 throw new InvalidOperationException("Ошибка при детекции коридоров", ex);
             }
         }
-
-        /// <summary>
-        /// Создает индекс дверей для быстрого доступа по помещениям
-        /// </summary>
-        private static Dictionary<ElementId, List<DoorInfo>> BuildDoorIndex(List<DoorInfo> doors)
-        {
-            Dictionary<ElementId, List<DoorInfo>> doorIndex = [];
-
-            foreach (DoorInfo door in doors)
-            {
-                try
-                {
-                    // Добавляем дверь в индекс для помещения "from"
-                    if (door.FromRoomId != null)
-                    {
-                        if (!doorIndex.ContainsKey(door.FromRoomId))
-                        {
-                            doorIndex[door.FromRoomId] = [];
-                        }
-                        doorIndex[door.FromRoomId].Add(door);
-                    }
-                    // Добавляем дверь в индекс для помещения "to"
-                    if (door.ToRoomId != null)
-                    {
-                        if (!doorIndex.ContainsKey(door.ToRoomId))
-                        {
-                            doorIndex[door.ToRoomId] = [];
-                        }
-                        doorIndex[door.ToRoomId].Add(door);
-                    }
-                }
-                catch (Exception ex)
-                {
-                    _logger?.Warning("Ошибка при добавлении двери в индекс DoorId {DoorId}: {Error}", door.Door.Id, ex.Message);
-                }
-            }
-
-            return doorIndex;
-        }
-
-        private static bool IsNamedCommonArea(RoomInfo roomInfo)
-        {
-            try
-            {
-                string? roomName = roomInfo.Room?.Name?.ToLower();
-                return !string.IsNullOrEmpty(roomName) && (roomName!.Contains("вестибюль") ||
-                       roomName.Contains("коридор") ||
-                       roomName.Contains("тамбур") ||
-                       roomName.Contains("лестн") ||
-                       roomName.Contains("холл") ||
-                       roomName.Contains("лк"));
-            }
-            catch (Exception ex)
-            {
-                _logger?.Warning("Ошибка при проверке имени помещения {RoomId}: {Error}", roomInfo.Room.Id, ex.Message);
-                return false;
-            }
-        }
-
-        private static bool IsCorridorByTopology(RoomInfo roomInfo, Dictionary<ElementId, List<DoorInfo>> doorIndex)
-        {
-            try
-            {
-                ElementId? roomId = roomInfo.Room?.Id;
-                if (roomId == null)
-                {
-                    _logger?.Warning("Помещение без ID");
-                    return false;
-                }
-
-                // Используем индекс для быстрого доступа к дверям
-                if (!doorIndex.TryGetValue(roomId, out List<DoorInfo>? roomDoors))
-                {
-                    _logger?.Debug("Дверей не найдено");
-                    return false;
-                }
-
-                bool hasExteriorDoor = roomDoors.Any(d => d.IsExterior);
-                bool isLargeEnough = roomInfo.RoomArea >= CORRIDOR_AREA;
-                bool hasDoorWideEnough = roomDoors.Count > 0 && roomDoors.Max(d => d.Width) >= CORRIDOR_DOOR_WIDTH;
-                bool hasMajorDoors = roomDoors.Count(d => d.IsMajorDoor) >= CORRIDOR_DOOR_COUNT;
-
-                bool isCorridor = hasMajorDoors && (hasExteriorDoor || hasDoorWideEnough);
-
-                if (!isCorridor)
-                {
-                    _logger?.Debug("Не коридор: Крупные двери={Major}, Внешняя/Широкая={ExtOrWide}", hasMajorDoors, hasExteriorDoor || hasDoorWideEnough);
-                }
-
-                return isCorridor;
-            }
-            catch (Exception ex)
-            {
-                _logger?.Warning("Ошибка анализа топологии: {Error}", ex.Message);
-                return false;
-            }
-        }
-
-
     }
 }

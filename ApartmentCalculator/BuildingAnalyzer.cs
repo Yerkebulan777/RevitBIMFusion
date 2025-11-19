@@ -23,6 +23,11 @@ namespace ApartmentCalculator
 
             List<Level> levels = CollectorHelper.GetSortedLevels(doc);
 
+            // 0.4. Найти координаты инфраструктурных объектов (по всему зданию)
+            // Лестницы (FamilyInstance "Лестница")
+            List<XYZ> stairPoints = FindStairInstances(doc);
+            _logger?.Debug("Найдено лестниц (семейства): {Count}", stairPoints.Count);
+
             foreach (Level level in levels.Where(l => l.IsValidObject))
             {
                 try
@@ -31,16 +36,49 @@ namespace ApartmentCalculator
 
                     if (elevation > ElevationOffsetMm)
                     {
+                        _logger?.Information("Анализ уровня: {LevelName}", level.Name);
+
                         List<Room> roomsOnLevel = GetRoomsOnLevel(level);
+                        if (roomsOnLevel.Count == 0) continue;
+
+                        // 0.3. Извлечь двери
                         List<DoorInfo> doors = DoorAnalyzer.ExtractDoors(doc, level, activePhase);
+                        
+                        // 1. Построение графа (с геометрией)
                         Dictionary<ElementId, RoomInfo> graph = RoomGraphBuilder.BuildGraph(roomsOnLevel, doors);
-                        List<RoomInfo> corridors = CorridorDetector.DetectCorridors(graph, doors);
+                        
+                        // 0.4. Дополнительные инфраструктурные объекты на этаже (Лифты, Тамбуры по имени)
+                        List<XYZ> liftPoints = FindRoomsByName(graph.Values, "лифт");
+                        List<XYZ> tambourPoints = FindRoomsByName(graph.Values, "тамбур");
+                        
+                        // 0.5. Вычислить геометрический центр плана
+                        XYZ planCenter = CalculatePlanCenter(graph.Values);
+                        (double planWidth, double planHeight) = CalculatePlanDimensions(graph.Values);
+
+                        // Создаем контекст графа для калькулятора весов
+                        CorridorWeightCalculator.GraphContext context = new()
+                        {
+                            Graph = graph,
+                            StairPoints = stairPoints,
+                            LiftPoints = liftPoints,
+                            TambourPoints = tambourPoints,
+                            PlanCenter = planCenter,
+                            PlanWidth = planWidth,
+                            PlanHeight = planHeight
+                        };
+
+                        // 2 & 3. Детекция коридоров (через веса)
+                        List<RoomInfo> corridors = CorridorDetector.DetectCorridors(context);
+                        
+                        // 4. Группировка
                         List<RoomGroup> groups = RoomGroupingService.GroupRooms(graph, corridors);
 
+                        // 5. Классификация
                         GroupClassifier.ClassifyGroups(groups);
 
+                        // 6. Нумерация
                         XYZ entrancePoint = FindEntrancePoint(doors);
-                        XYZ stairPoint = FindStairPoint(corridors);
+                        XYZ stairPoint = FindStairPoint(corridors, stairPoints); // Используем и коридоры, и инстансы
 
                         ApartmentNumberingService.AssignNumbers(groups, entrancePoint, stairPoint);
 
@@ -143,17 +181,29 @@ namespace ApartmentCalculator
             }
         }
 
-        private XYZ FindStairPoint(List<RoomInfo> corridors)
+        private XYZ FindStairPoint(List<RoomInfo> corridors, List<XYZ> stairInstances)
         {
             try
             {
+                // 1. Ищем в коридорах (ЛК)
                 RoomInfo stairCorridor = corridors.FirstOrDefault(c =>
                     c.Room?.Name?.ToLower().Contains("лк") == true ||
                     c.Room?.Name?.ToLower().Contains("лестн") == true);
 
-                return stairCorridor?.Room?.Location is LocationPoint loc
-                    ? loc.Point
-                    : corridors.FirstOrDefault()?.Room?.Location is LocationPoint defaultLoc
+                if (stairCorridor?.Room?.Location is LocationPoint loc)
+                {
+                    return loc.Point;
+                }
+
+                // 2. Если не нашли, берем ближайшую лестницу-инстанс
+                if (stairInstances.Count > 0)
+                {
+                    // Берем первую попавшуюся или можно искать ближайшую к центру (но центра тут нет)
+                    return stairInstances[0];
+                }
+
+                // 3. Дефолт
+                return corridors.FirstOrDefault()?.Room?.Location is LocationPoint defaultLoc
                     ? defaultLoc.Point
                     : XYZ.Zero;
             }
@@ -164,7 +214,98 @@ namespace ApartmentCalculator
             }
         }
 
+        // --- Новые вспомогательные методы ---
 
+        private List<XYZ> FindStairInstances(Document doc)
+        {
+            List<XYZ> points = [];
+            try
+            {
+                // Ищем все экземпляры категории "Лестницы" (Stairs)
+                var stairs = new FilteredElementCollector(doc)
+                    .OfCategory(BuiltInCategory.OST_Stairs)
+                    .WhereElementIsNotElementType()
+                    .ToElements();
 
+                foreach (var stair in stairs)
+                {
+                    // Получаем BoundingBox для определения центра
+                    BoundingBoxXYZ bbox = stair.get_BoundingBox(null);
+                    if (bbox != null)
+                    {
+                        points.Add((bbox.Min + bbox.Max) / 2.0);
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger?.Warning("Ошибка поиска лестниц: {Error}", ex.Message);
+            }
+            return points;
+        }
+
+        private List<XYZ> FindRoomsByName(IEnumerable<RoomInfo> rooms, string keyword)
+        {
+            List<XYZ> points = [];
+            foreach (var room in rooms)
+            {
+                if (room.Room?.Name?.ToLower().Contains(keyword) == true)
+                {
+                    if (room.Room.Location is LocationPoint loc)
+                    {
+                        points.Add(loc.Point);
+                    }
+                }
+            }
+            return points;
+        }
+
+        private XYZ CalculatePlanCenter(IEnumerable<RoomInfo> rooms)
+        {
+            double sumX = 0, sumY = 0, sumZ = 0;
+            int count = 0;
+
+            foreach (var room in rooms)
+            {
+                if (room.Room.Location is LocationPoint loc)
+                {
+                    sumX += loc.Point.X;
+                    sumY += loc.Point.Y;
+                    sumZ += loc.Point.Z;
+                    count++;
+                }
+            }
+
+            if (count == 0) return XYZ.Zero;
+            return new XYZ(sumX / count, sumY / count, sumZ / count);
+        }
+
+        private (double width, double height) CalculatePlanDimensions(IEnumerable<RoomInfo> rooms)
+        {
+            double minX = double.MaxValue, maxX = double.MinValue;
+            double minY = double.MaxValue, maxY = double.MinValue;
+            bool hasData = false;
+
+            foreach (var room in rooms)
+            {
+                BoundingBoxXYZ bbox = room.Room.get_BoundingBox(null);
+                if (bbox != null)
+                {
+                    if (bbox.Min.X < minX) minX = bbox.Min.X;
+                    if (bbox.Max.X > maxX) maxX = bbox.Max.X;
+                    if (bbox.Min.Y < minY) minY = bbox.Min.Y;
+                    if (bbox.Max.Y > maxY) maxY = bbox.Max.Y;
+                    hasData = true;
+                }
+            }
+
+            if (!hasData) return (0, 0);
+
+            // Размеры в футах -> метры
+            double width = (maxX - minX) * 0.3048;
+            double height = (maxY - minY) * 0.3048;
+
+            return (width, height);
+        }
     }
 }
