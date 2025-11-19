@@ -67,8 +67,16 @@ namespace ApartmentCalculator
                         }
                     }
 
-                    uidoc.Selection.SetElementIds(exteriorWallIds);
-                    uidoc.ShowElements(exteriorWallIds);
+                    if (exteriorWallIds.Count > 0)
+                    {
+                        uidoc.ShowElements(exteriorWallIds);
+                        uidoc.Selection.SetElementIds(exteriorWallIds);
+                        TaskDialog.Show("Результат", $"Найдено {exteriorWallIds.Count} наружных стен.");
+                    }
+                    else
+                    {
+                        TaskDialog.Show("Результат", "Наружные стены не найдены.");
+                    }
                     return;
                 }
             }
