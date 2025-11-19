@@ -3,8 +3,8 @@ using Autodesk.Revit.Attributes;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Architecture;
 using Autodesk.Revit.UI;
-using RevitUtils.Helpers;
 using CommonUtils.Logger;
+using RevitUtils.Helpers;
 
 namespace ApartmentCalculator
 {
@@ -19,8 +19,11 @@ namespace ApartmentCalculator
 
         public Result Execute(ExternalCommandData commandData, ref string message, ElementSet elements)
         {
-            var logger = LoggerFactory.CreateLogger<ApartmentographyCommand>();
+            IModuleLogger logger = LoggerFactory.CreateLogger<ApartmentographyCommand>();
             UIDocument uidoc = commandData.Application.ActiveUIDocument;
+
+            WallAnalyzer wallAnalyzer = new();
+            wallAnalyzer.FindExteriorWallsByRayTracing(uidoc);
             RoomMappingManager.LoadMappingsFromXml();
             Document doc = uidoc.Document;
 
