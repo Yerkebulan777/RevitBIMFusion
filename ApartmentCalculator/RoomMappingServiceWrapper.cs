@@ -1,4 +1,3 @@
-using ApartmentCalculator.Interfaces;
 using CommonUtils.Logger;
 
 namespace ApartmentCalculator
@@ -6,7 +5,7 @@ namespace ApartmentCalculator
     /// <summary>
     /// Обертка для статического RoomMappingManager, реализующая интерфейс IRoomMappingService
     /// </summary>
-    internal class RoomMappingServiceWrapper(IModuleLogger? logger) : IRoomMappingService
+    internal class RoomMappingServiceWrapper(IModuleLogger? logger)
     {
         private readonly IModuleLogger? _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 
@@ -29,7 +28,7 @@ namespace ApartmentCalculator
             try
             {
                 _logger?.Debug("Поиск маппинга для помещения {RoomName}", room?.Name ?? "Unknown");
-                bool result = RoomMappingManager.TryGetMapping(room, out mapping);
+                bool result = RoomMappingManager.TryGetMapping(room!, out mapping);
                 _logger?.Debug("Маппинг найден: {Found}, Designation: {Designation}", result, mapping?.Designation ?? "null");
                 return result;
             }

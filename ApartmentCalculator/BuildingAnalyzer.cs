@@ -1,4 +1,3 @@
-using ApartmentCalculator.Interfaces;
 using ApartmentCalculator.Model;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Architecture;
@@ -8,7 +7,7 @@ using RevitUtils.Helpers;
 
 namespace ApartmentCalculator
 {
-    public sealed class BuildingAnalyzer(IModuleLogger logger) : IBuildingAnalyzer
+    public sealed class BuildingAnalyzer(IModuleLogger logger)
     {
         private readonly IModuleLogger _logger = logger;
 
