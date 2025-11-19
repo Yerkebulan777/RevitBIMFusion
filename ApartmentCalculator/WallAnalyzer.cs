@@ -69,6 +69,7 @@ namespace ApartmentCalculator
 
                     uidoc.Selection.SetElementIds(exteriorWallIds);
                     uidoc.ShowElements(exteriorWallIds);
+                    return;
                 }
             }
 
