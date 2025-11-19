@@ -10,10 +10,10 @@ namespace ApartmentCalculator
         {
             Document doc = uidoc.Document;
             View activeView = doc.ActiveView;
-            List<ElementId> exteriorWallIds = [];
-
+            
             if (activeView is View3D view3D)
             {
+                List<ElementId> exteriorWallIds = [];
                 double treshold = UnitManager.MmToFoot(150);
                 double heightOffset = UnitManager.MmToFoot(1500);
                 double proximityLimit = UnitManager.MmToFoot(15000);
@@ -72,7 +72,7 @@ namespace ApartmentCalculator
                 }
             }
 
-            throw new ArgumentException("Требуется план для анализа стен!");
+            throw new ArgumentException("Требуется вид 3D для анализа стен!");
         }
 
 
