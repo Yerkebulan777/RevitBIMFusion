@@ -17,9 +17,8 @@ namespace ApartmentCalculator
                 double treshold = UnitManager.MmToFoot(150);
                 double heightOffset = UnitManager.MmToFoot(1500);
                 double proximityLimit = UnitManager.MmToFoot(15000);
-
-                ElementClassFilter wallFilter = new(typeof(Wall));
                 ElementId paramId = new(BuiltInParameter.LEVEL_ELEV);
+                ElementClassFilter wallFilter = new(typeof(Wall));
 
                 ReferenceIntersector intersector = new(wallFilter, FindReferenceTarget.Element, view3D)
                 {
@@ -75,6 +74,7 @@ namespace ApartmentCalculator
 
             throw new ArgumentException("Требуется план для анализа стен!");
         }
+
 
         private bool CheckRayHit(ReferenceIntersector intersector, XYZ origin, XYZ direction, double proximityLimit)
         {
