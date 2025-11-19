@@ -25,7 +25,7 @@ namespace ApartmentCalculator
                     FindReferencesInRevitLinks = false // Если нужно учитывать линки, поставьте true
                 };
 
-                ElementParameterFilter filter = new(ParameterFilterRuleFactory.CreateEqualsRule(paramId, 0, 3.0));
+                ElementParameterFilter filter = new(ParameterFilterRuleFactory.CreateEqualsRule(paramId, 0, 1));
 
                 Element firstLevel = new FilteredElementCollector(doc).OfClass(typeof(Level)).WherePasses(filter).FirstOrDefault();
 
