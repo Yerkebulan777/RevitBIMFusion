@@ -15,7 +15,7 @@ namespace ApartmentCalculator
         /// <summary>
         /// Название помещения
         /// </summary>
-        public string DisplayName { get; set; } = name;
+        public string FriendlyName { get; set; } = name;
 
         /// <summary>
         /// Ключевое имя помещения для быстрой идентификации [Префикс]_[Название]
@@ -29,7 +29,7 @@ namespace ApartmentCalculator
 
         public override string ToString()
         {
-            return $"[{Index}] {DisplayName}";
+            return $"[{Index}] {FriendlyName}";
         }
 
 

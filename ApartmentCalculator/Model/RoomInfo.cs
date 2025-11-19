@@ -15,7 +15,7 @@ namespace ApartmentCalculator.Model
             if (double.TryParse(mapping.Index, NumberStyles.Float, CultureInfo.InvariantCulture, out double index))
             {
                 Designation = mapping.Designation;
-                Name = mapping.DisplayName;
+                Name = mapping.FriendlyName;
                 SpaceIndex = index;
             }
         }
