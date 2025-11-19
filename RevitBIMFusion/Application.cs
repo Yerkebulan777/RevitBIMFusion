@@ -29,7 +29,7 @@ namespace RevitBIMFusion
         {
             RibbonPanel panel = Application.CreatePanel("Commands", "RevitBIMFusion");
 
-            _ = panel.AddPushButton<ApartmentographyCommand>("Execute")
+            _ = panel.AddPushButton<ApartmentographyCommand>("RunHybridWallCheck")
                 .SetImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon16.png")
                 .SetLargeImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon32.png");
         }
