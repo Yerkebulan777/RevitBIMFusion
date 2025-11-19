@@ -446,13 +446,13 @@ namespace ApartmentCalculator
                     if (analyzer.AreRoomsConnectedByBoundaries(roomA.Room, roomB.Room, hasDoor))
                     {
                         // Добавить связь (если еще не добавлена)
-                        if (!roomA.Neighbors.Contains(roomB))
+                        if (!roomA.ConnectedRooms.Contains(roomB))
                         {
-                            roomA.Neighbors.Add(roomB);
+                            roomA.ConnectedRooms.Add(roomB);
                         }
-                        if (!roomB.Neighbors.Contains(roomA))
+                        if (!roomB.ConnectedRooms.Contains(roomA))
                         {
-                            roomB.Neighbors.Add(roomA);
+                            roomB.ConnectedRooms.Add(roomA);
                         }
                     }
                 }

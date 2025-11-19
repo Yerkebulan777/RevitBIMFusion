@@ -34,7 +34,7 @@ namespace ApartmentCalculator
                         RoomInfo current = queue.Dequeue();
                         group.Rooms.Add(current);
 
-                        foreach (RoomInfo neighbor in current.Neighbors)
+                        foreach (RoomInfo neighbor in current.ConnectedRooms)
                         {
                             if (neighbor.GroupId == -1 && !corridorIds.Contains(neighbor.Room.Id))
                             {

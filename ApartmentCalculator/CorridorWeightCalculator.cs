@@ -444,7 +444,7 @@ namespace ApartmentCalculator
             double weight = 0;
 
             // F1: Степень узла
-            int neighborCount = room.Neighbors.Count;
+            int neighborCount = room.ConnectedRooms.Count;
 
             if (neighborCount >= NEIGHBOR_THRESHOLD_MANY)
             {
@@ -497,7 +497,7 @@ namespace ApartmentCalculator
         {
             double weight = 0;
 
-            if (room.Neighbors.Count == 0)
+            if (room.ConnectedRooms.Count == 0)
             {
                 return 0;
             }
@@ -505,14 +505,14 @@ namespace ApartmentCalculator
             // Получаем типы соседних помещений (Designation)
             HashSet<string> neighborTypes = [];
 
-            foreach (RoomInfo neighbor in room.Neighbors)
+            foreach (RoomInfo neighbor in room.ConnectedRooms)
             {
                 string designation = neighbor.Designation?.ToLower() ?? "unknown";
                 neighborTypes.Add(designation);
             }
 
             // Проверяем разнородность
-            if (neighborTypes.Count == room.Neighbors.Count)
+            if (neighborTypes.Count == room.ConnectedRooms.Count)
             {
                 // Все соседи разных типов → признак коридора
                 weight += WEIGHT_G1_DIVERSE_NEIGHBORS;
@@ -593,12 +593,12 @@ namespace ApartmentCalculator
             int componentsBefore = CountConnectedComponents(graph);
 
             // Шаг 2: Временно удалить узел
-            HashSet<RoomInfo> neighbors = new(room.Neighbors);
+            HashSet<RoomInfo> neighbors = new(room.ConnectedRooms);
             foreach (RoomInfo neighbor in neighbors)
             {
-                neighbor.Neighbors.Remove(room);
+                neighbor.ConnectedRooms.Remove(room);
             }
-            room.Neighbors.Clear();
+            room.ConnectedRooms.Clear();
 
             // Шаг 3: Подсчитать компоненты ПОСЛЕ удаления
             int componentsAfter = CountConnectedComponents(graph);
@@ -606,8 +606,8 @@ namespace ApartmentCalculator
             // Шаг 4: Восстановить узел
             foreach (RoomInfo neighbor in neighbors)
             {
-                neighbor.Neighbors.Add(room);
-                room.Neighbors.Add(neighbor);
+                neighbor.ConnectedRooms.Add(room);
+                room.ConnectedRooms.Add(neighbor);
             }
 
             // Шаг 5: Проверка
@@ -650,7 +650,7 @@ namespace ApartmentCalculator
         {
             visited.Add(room);
 
-            foreach (RoomInfo neighbor in room.Neighbors)
+            foreach (RoomInfo neighbor in room.ConnectedRooms)
             {
                 if (!visited.Contains(neighbor))
                 {
@@ -685,7 +685,7 @@ namespace ApartmentCalculator
         /// </summary>
         private double CalculateClusteringCoefficient(RoomInfo room)
         {
-            List<RoomInfo> neighbors = room.Neighbors;
+            List<RoomInfo> neighbors = room.ConnectedRooms;
             int n = neighbors.Count;
 
             if (n < 2)
@@ -699,7 +699,7 @@ namespace ApartmentCalculator
             {
                 for (int j = i + 1; j < n; j++)
                 {
-                    if (neighbors[i].Neighbors.Contains(neighbors[j]))
+                    if (neighbors[i].ConnectedRooms.Contains(neighbors[j]))
                     {
                         actualLinks++;
                     }

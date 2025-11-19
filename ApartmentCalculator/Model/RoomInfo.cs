@@ -29,8 +29,9 @@ namespace ApartmentCalculator.Model
         public RoomCategoryType RoomCategory { get; internal set; }
         public string Designation { get; set; } = string.Empty;
         public string Name { get; set; } = string.Empty;
-        public List<RoomInfo> Neighbors { get; set; } = [];
+        public List<RoomInfo> ConnectedRooms { get; set; } = [];
         public List<DoorInfo> Doors { get; set; } = [];
+
         public bool Visited { get; set; }
         public int GroupId { get; set; }
         public int WindowCount { get; set; }

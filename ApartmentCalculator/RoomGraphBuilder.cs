@@ -56,15 +56,15 @@ namespace ApartmentCalculator
                     RoomInfo toRoom = graph[door.ToRoomId];
 
                     // Добавляем связь в обе стороны
-                    if (!fromRoom.Neighbors.Contains(toRoom))
+                    if (!fromRoom.ConnectedRooms.Contains(toRoom))
                     {
-                        fromRoom.Neighbors.Add(toRoom);
+                        fromRoom.ConnectedRooms.Add(toRoom);
                         fromRoom.Doors.Add(door);
                     }
 
-                    if (!toRoom.Neighbors.Contains(fromRoom))
+                    if (!toRoom.ConnectedRooms.Contains(fromRoom))
                     {
-                        toRoom.Neighbors.Add(fromRoom);
+                        toRoom.ConnectedRooms.Add(fromRoom);
                         toRoom.Doors.Add(door);
                     }
                 }
