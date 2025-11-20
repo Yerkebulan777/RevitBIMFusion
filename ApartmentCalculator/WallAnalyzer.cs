@@ -27,7 +27,7 @@ namespace ApartmentCalculator
 
                 ElementParameterFilter filter = new(ParameterFilterRuleFactory.CreateEqualsRule(paramId, 0, 0.5));
 
-                Element firstLevel = new FilteredElementCollector(doc).OfClass(typeof(Level)).WherePasses(filter).FirstOrDefault();
+                Element? firstLevel = new FilteredElementCollector(doc).OfClass(typeof(Level)).WherePasses(filter).FirstOrDefault();
 
                 if (firstLevel is Level level)
                 {

@@ -21,14 +21,13 @@ namespace ApartmentCalculator
 
             RoomMappingManager.LoadMappingsFromXml();
 
+            List<XYZ> stairPoints = FindStairInstances(doc);
+
             List<Level> levels = CollectorHelper.GetSortedLevels(doc);
 
-            // 0.4. Найти координаты инфраструктурных объектов (по всему зданию)
-            // Лестницы (FamilyInstance "Лестница")
-            List<XYZ> stairPoints = FindStairInstances(doc);
             _logger?.Debug("Найдено лестниц (семейства): {Count}", stairPoints.Count);
 
-            foreach (Level level in levels.Where(l => l.IsValidObject))
+            foreach (Level level in levels.Where(lvl => lvl.IsValidObject))
             {
                 try
                 {
@@ -39,52 +38,54 @@ namespace ApartmentCalculator
                         _logger?.Information("Анализ уровня: {LevelName}", level.Name);
 
                         List<Room> roomsOnLevel = GetRoomsOnLevel(level);
-                        if (roomsOnLevel.Count == 0) continue;
 
-                        // 0.3. Извлечь двери
-                        List<DoorInfo> doors = DoorAnalyzer.ExtractDoors(doc, level, activePhase);
-                        
-                        // 1. Построение графа (с геометрией)
-                        Dictionary<ElementId, RoomInfo> graph = RoomGraphBuilder.BuildGraph(roomsOnLevel, doors);
-                        
-                        // 0.4. Дополнительные инфраструктурные объекты на этаже (Лифты, Тамбуры по имени)
-                        List<XYZ> liftPoints = FindRoomsByName(graph.Values, "лифт");
-                        List<XYZ> tambourPoints = FindRoomsByName(graph.Values, "тамбур");
-                        
-                        // 0.5. Вычислить геометрический центр плана
-                        XYZ planCenter = CalculatePlanCenter(graph.Values);
-                        (double planWidth, double planHeight) = CalculatePlanDimensions(graph.Values);
-
-                        // Создаем контекст графа для калькулятора весов
-                        CorridorWeightCalculator.GraphContext context = new()
+                        if (roomsOnLevel.Count > 0)
                         {
-                            Graph = graph,
-                            StairPoints = stairPoints,
-                            LiftPoints = liftPoints,
-                            TambourPoints = tambourPoints,
-                            PlanCenter = planCenter,
-                            PlanWidth = planWidth,
-                            PlanHeight = planHeight
-                        };
+                            // 0.3. Извлечь двери
+                            List<DoorInfo> doors = DoorAnalyzer.ExtractDoors(doc, level, activePhase);
 
-                        // 2 & 3. Детекция коридоров (через веса)
-                        List<RoomInfo> corridors = CorridorDetector.DetectCorridors(context);
-                        
-                        // 4. Группировка
-                        List<RoomGroup> groups = RoomGroupingService.GroupRooms(graph, corridors);
+                            // 1. Построение графа (с геометрией)
+                            Dictionary<ElementId, RoomInfo> graph = RoomGraphBuilder.BuildGraph(roomsOnLevel, doors);
 
-                        // 5. Классификация
-                        GroupClassifier.ClassifyGroups(groups);
+                            // 0.4. Дополнительные инфраструктурные объекты на этаже (Лифты, Тамбуры по имени)
+                            List<XYZ> liftPoints = FindRoomsByName(graph.Values, "лифт");
+                            List<XYZ> tambourPoints = FindRoomsByName(graph.Values, "тамбур");
 
-                        // 6. Нумерация
-                        XYZ entrancePoint = FindEntrancePoint(doors);
-                        XYZ stairPoint = FindStairPoint(corridors, stairPoints); // Используем и коридоры, и инстансы
+                            // 0.5. Вычислить геометрический центр плана
+                            XYZ planCenter = CalculatePlanCenter(graph.Values);
+                            (double planWidth, double planHeight) = CalculatePlanDimensions(graph.Values);
 
-                        ApartmentNumberingService.AssignNumbers(groups, entrancePoint, stairPoint);
+                            // Создаем контекст графа для калькулятора весов
+                            CorridorWeightCalculator.GraphContext context = new()
+                            {
+                                Graph = graph,
+                                StairPoints = stairPoints,
+                                LiftPoints = liftPoints,
+                                TambourPoints = tambourPoints,
+                                PlanCenter = planCenter,
+                                PlanWidth = planWidth,
+                                PlanHeight = planHeight
+                            };
 
-                        allGroups.AddRange(groups);
+                            // 2 & 3. Детекция коридоров (через веса)
+                            List<RoomInfo> corridors = CorridorDetector.DetectCorridors(context);
 
-                        _logger?.Debug("{LevelName}: {RoomCount} помещений, {GroupCount} групп", level.Name, roomsOnLevel.Count, groups.Count);
+                            // 4. Группировка
+                            List<RoomGroup> groups = RoomGroupingService.GroupRooms(graph, corridors);
+
+                            // 5. Классификация
+                            GroupClassifier.ClassifyGroups(groups);
+
+                            // 6. Нумерация
+                            XYZ entrancePoint = FindEntrancePoint(doors);
+                            XYZ stairPoint = FindStairPoint(corridors, stairPoints); // Используем и коридоры, и инстансы
+
+                            ApartmentNumberingService.AssignNumbers(groups, entrancePoint, stairPoint);
+
+                            allGroups.AddRange(groups);
+
+                            _logger?.Debug("{LevelName}: {RoomCount} помещений, {GroupCount} групп", level.Name, roomsOnLevel.Count, groups.Count);
+                        }
                     }
                 }
                 catch (Exception ex)
@@ -170,7 +171,7 @@ namespace ApartmentCalculator
         {
             try
             {
-                DoorInfo entranceDoor = doors.Where(d => d.IsExterior).OrderByDescending(d => d.Width).FirstOrDefault();
+                DoorInfo? entranceDoor = doors.Where(d => d.IsExterior).OrderByDescending(d => d.Width).FirstOrDefault();
 
                 return entranceDoor?.Door?.Location is LocationPoint loc ? loc.Point : XYZ.Zero;
             }
@@ -186,7 +187,7 @@ namespace ApartmentCalculator
             try
             {
                 // 1. Ищем в коридорах (ЛК)
-                RoomInfo stairCorridor = corridors.FirstOrDefault(c =>
+                RoomInfo? stairCorridor = corridors.FirstOrDefault(c =>
                     c.Room?.Name?.ToLower().Contains("лк") == true ||
                     c.Room?.Name?.ToLower().Contains("лестн") == true);
 

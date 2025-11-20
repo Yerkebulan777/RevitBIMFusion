@@ -12,7 +12,6 @@ namespace ApartmentCalculator
     public class ApartmentographyCommand : IExternalCommand
     {
         // Правило задания параметра «BI_квартира»:
-
         public Result Execute(ExternalCommandData commandData, ref string message, ElementSet elements)
         {
             IModuleLogger logger = LoggerFactory.CreateLogger<ApartmentographyCommand>();

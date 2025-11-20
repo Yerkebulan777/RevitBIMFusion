@@ -47,20 +47,28 @@ namespace ApartmentCalculator
             {
                 // Пропускаем двери, которые не связывают два помещения
                 if (!door.IsInterior || door.FromRoomId == null || door.ToRoomId == null)
+                {
                     continue;
+                }
 
                 // Проверяем, что оба помещения есть в графе
-                if (door.FromRoomId != null && door.ToRoomId != null &&
-                    graph.ContainsKey(door.FromRoomId) && graph.ContainsKey(door.ToRoomId))
+                if (door.FromRoomId != null && door.ToRoomId != null && graph.ContainsKey(door.FromRoomId) && graph.ContainsKey(door.ToRoomId))
                 {
                     RoomInfo fromRoom = graph[door.FromRoomId];
                     RoomInfo toRoom = graph[door.ToRoomId];
 
                     ConnectRooms(fromRoom, toRoom);
-                    
+
                     // Добавляем информацию о двери
-                    if (!fromRoom.Doors.Contains(door)) fromRoom.Doors.Add(door);
-                    if (!toRoom.Doors.Contains(door)) toRoom.Doors.Add(door);
+                    if (!fromRoom.Doors.Contains(door))
+                    {
+                        fromRoom.Doors.Add(door);
+                    }
+
+                    if (!toRoom.Doors.Contains(door))
+                    {
+                        toRoom.Doors.Add(door);
+                    }
                 }
             }
         }
@@ -75,12 +83,12 @@ namespace ApartmentCalculator
 
             // Перебираем все пары помещений
             // O(N^2) - для 100 помещений это 5000 проверок, что приемлемо
-            for (int i = 0; i < roomList.Count; i++)
+            for (int outerIndex = 0; outerIndex < roomList.Count; outerIndex++)
             {
-                for (int j = i + 1; j < roomList.Count; j++)
+                for (int innerIndex = outerIndex + 1; innerIndex < roomList.Count; innerIndex++)
                 {
-                    RoomInfo roomA = roomList[i];
-                    RoomInfo roomB = roomList[j];
+                    RoomInfo roomA = roomList[outerIndex];
+                    RoomInfo roomB = roomList[innerIndex];
 
                     // Если уже связаны (например, дверью), пропускаем тяжелую проверку
                     if (roomA.ConnectedRooms.Contains(roomB))
@@ -118,7 +126,7 @@ namespace ApartmentCalculator
         private static bool HasSharedDoor(RoomInfo roomA, RoomInfo roomB)
         {
             // Простая проверка пересечения списков дверей
-            return roomA.Doors.Any(d => roomB.Doors.Contains(d));
+            return roomA.Doors.Any(roomB.Doors.Contains);
         }
     }
 }
