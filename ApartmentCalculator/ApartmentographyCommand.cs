@@ -16,7 +16,6 @@ namespace ApartmentCalculator
         {
             IModuleLogger logger = LoggerFactory.CreateLogger<ApartmentographyCommand>();
             UIDocument uidoc = commandData.Application.ActiveUIDocument;
-
             RoomMappingManager.LoadMappingsFromXml();
             Document doc = uidoc.Document;
 
@@ -61,7 +60,6 @@ namespace ApartmentCalculator
 
             return Result.Succeeded;
         }
-
 
 
 
