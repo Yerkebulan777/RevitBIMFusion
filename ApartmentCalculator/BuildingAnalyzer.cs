@@ -41,18 +41,19 @@ namespace ApartmentCalculator
 
                         if (roomsOnLevel.Count > 0)
                         {
-                            // 0.3. Извлечь двери
+                            // Извлечь двери
                             List<DoorInfo> doors = DoorAnalyzer.ExtractDoors(doc, level, activePhase);
 
-                            // 1. Построение графа (с геометрией)
+                            // Построение графа
                             Dictionary<ElementId, RoomInfo> graph = RoomGraphBuilder.BuildGraph(roomsOnLevel, doors);
 
-                            // 0.4. Дополнительные инфраструктурные объекты на этаже (Лифты, Тамбуры по имени)
+                            // Дополнительные инфраструктурные объекты на этаже (Лифты, Тамбуры по имени)
                             List<XYZ> liftPoints = FindRoomsByName(graph.Values, "лифт");
                             List<XYZ> tambourPoints = FindRoomsByName(graph.Values, "тамбур");
 
-                            // 0.5. Вычислить геометрический центр плана
+                            // Вычислить геометрический центр плана
                             XYZ planCenter = CalculatePlanCenter(graph.Values);
+
                             (double planWidth, double planHeight) = CalculatePlanDimensions(graph.Values);
 
                             // Создаем контекст графа для калькулятора весов
