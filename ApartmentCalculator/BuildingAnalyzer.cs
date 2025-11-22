@@ -68,18 +68,18 @@ namespace ApartmentCalculator
                                 PlanHeight = planHeight
                             };
 
-                            // 2 & 3. Детекция коридоров (через веса)
+                            // Детекция коридоров (через веса)
                             List<RoomInfo> corridors = CorridorDetector.DetectCorridors(context);
 
-                            // 4. Группировка
+                            // Группировка
                             List<RoomGroup> groups = RoomGroupingService.GroupRooms(graph, corridors);
 
-                            // 5. Классификация
+                            // Классификация
                             GroupClassifier.ClassifyGroups(groups);
 
-                            // 6. Нумерация
+                            // Нумерация
                             XYZ entrancePoint = FindEntrancePoint(doors);
-                            XYZ stairPoint = FindStairPoint(corridors, stairPoints); // Используем и коридоры, и инстансы
+                            XYZ stairPoint = FindStairPoint(corridors, stairPoints);
 
                             ApartmentNumberingService.AssignNumbers(groups, entrancePoint, stairPoint);
 
