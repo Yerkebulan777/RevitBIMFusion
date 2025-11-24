@@ -9,11 +9,10 @@ namespace ApartmentCalculator
         /// <summary>
         /// Построение графа помещений с связями через двери и геометрию
         /// </summary>
-        public static Dictionary<ElementId, RoomInfo> BuildGraph(IList<Room> rooms, List<DoorInfo>? doors = null)
+        public static Dictionary<ElementId, RoomInfo> BuildGraph(IList<Room> rooms, List<DoorInfo> doors)
         {
             Dictionary<ElementId, RoomInfo> graph = [];
 
-            // Создаем RoomInfo для каждого помещения
             foreach (Room room in rooms)
             {
                 if (RoomMappingManager.TryGetMapping(room, out RoomMapItem? mapping))
@@ -26,13 +25,13 @@ namespace ApartmentCalculator
                 }
             }
 
-            // 1. Строим связи через двери
+            // Строим связи через двери
             if (doors != null && doors.Any())
             {
                 BuildRoomConnectionsByDoors(graph, doors);
             }
 
-            // 2. Строим связи через геометрию (BoundaryAnalyzer)
+            // Строим связи через геометрию (BoundaryAnalyzer)
             BuildRoomConnectionsByGeometry(graph);
 
             return graph;
