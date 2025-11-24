@@ -1,16 +1,16 @@
 using AIFramework.Models;
 using AIFramework.Security;
 using CommonUtils.FileSystem;
-using CommonUtils.Logger;
-using Newtonsoft.Json;
+using Microsoft.Extensions.Logging;
 using System.Collections.ObjectModel;
 using System.IO;
+using Newtonsoft.Json;
 
 namespace AIAssistant.Models
 {
     public class ModelManager
     {
-        private readonly IModuleLogger _logger;
+        private readonly ILogger<ModelManager> _logger;
         private readonly string _modelsFilePath;
         private readonly string _modelsBackupFilePath;
         private readonly SecureStorage _secureStorage;
@@ -22,10 +22,10 @@ namespace AIAssistant.Models
         private ModelManager()
         {
             _secureStorage = new SecureStorage();
-            _logger = ModuleLogger.Create<ModelManager>();
+            _logger = LoggerFactory.Create(b => b.AddDebug().SetMinimumLevel(LogLevel.Information)).CreateLogger<ModelManager>();
 
-            string logDirectoryPath = Path.GetDirectoryName(_logger.LogFilePath)!;
-            string directoryPath = Path.Combine(logDirectoryPath, "AIAssistant");
+            string baseDirectoryPath = Path.GetDirectoryName(AppContext.BaseDirectory)!;
+            string directoryPath = Path.Combine(baseDirectoryPath, "AIAssistant");
 
             PathHelper.EnsureDirectory(directoryPath);
 
@@ -39,7 +39,7 @@ namespace AIAssistant.Models
         {
             if (!File.Exists(_modelsFilePath) && File.Exists(_modelsBackupFilePath))
             {
-                _logger.Warning("Основной файл моделей не найден, восстанавливаем резервную копию.");
+                _logger.LogWarning("Основной файл моделей не найден, восстанавливаем резервную копию.");
                 File.Copy(_modelsBackupFilePath, _modelsFilePath);
             }
 
@@ -50,18 +50,18 @@ namespace AIAssistant.Models
                     string json = File.ReadAllText(_modelsFilePath);
                     List<AIModel> loadedModels = JsonConvert.DeserializeObject<List<AIModel>>(json) ?? [];
                     Models = new ObservableCollection<AIModel>(loadedModels);
-                    _logger.Information("Загружено {ModelsCount} моделей.", Models.Count);
+                    _logger.LogInformation("Загружено {ModelsCount} моделей.", Models.Count);
                 }
                 else
                 {
                     Models = new ObservableCollection<AIModel>(CreateDefaultModels());
                     SaveModels();
-                    _logger.Information("Создан и сохранён список моделей по умолчанию.");
+                    _logger.LogInformation("Создан и сохранён список моделей по умолчанию.");
                 }
             }
             catch (Exception ex)
             {
-                _logger.Error(ex, "Не удалось загрузить состояния моделей. Создаём список по умолчанию.");
+                _logger.LogError(ex, "Не удалось загрузить состояния моделей. Создаём список по умолчанию.");
                 Models = new ObservableCollection<AIModel>(CreateDefaultModels());
             }
         }
@@ -77,11 +77,11 @@ namespace AIAssistant.Models
 
                 string json = JsonConvert.SerializeObject(Models, Formatting.Indented);
                 File.WriteAllText(_modelsFilePath, json);
-                _logger.Information("Состояние моделей сохранено.");
+                _logger.LogInformation("Состояние моделей сохранено.");
             }
             catch (Exception ex)
             {
-                _logger.Error(ex, "Не удалось сохранить состояние моделей.");
+                _logger.LogError(ex, "Не удалось сохранить состояние моделей.");
             }
         }
 
@@ -239,8 +239,5 @@ namespace AIAssistant.Models
 
             return defaultModels;
         }
-
-
-
     }
 }

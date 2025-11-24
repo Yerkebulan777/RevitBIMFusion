@@ -5,23 +5,23 @@ using AIFramework.Telemetry;
 using AIAssistant.ApiClients;
 using AIAssistant.Settings;
 using AIManager.Views;
-using CommonUtils.Logger;
+using Microsoft.Extensions.Logging;
 
 namespace AIManager.Services
 {
     public class ModelManagerService : IModelManagerService
     {
-        private readonly IModuleLogger _logger;
+        private readonly ILogger<ModelManagerService> _logger;
         private readonly ResponseCache _responseCache;
         private readonly TokenUsageTracker _tokenTracker;
         private readonly Dictionary<Guid, Func<string, Task<string>>> _providerFuncCache = [];
 
-        public ModelManagerService(IModuleLogger logger)
+        public ModelManagerService(ILogger<ModelManagerService> logger)
         {
             _tokenTracker = TokenUsageTracker.Instance;
             _logger = logger ?? throw new ArgumentNullException(nameof(logger));
             _responseCache = new ResponseCache(TimeSpan.FromHours(SettingsManager.Instance.Settings.CacheExpirationHours));
-            _logger.Information("Model Manager Service initialized.");
+            _logger.LogInformation("Model Manager Service initialized.");
         }
 
         public IEnumerable<AIModel> GetAllModels()
@@ -51,7 +51,7 @@ namespace AIManager.Services
                 return $"Model '{model.Name}' is disabled.";
             }
 
-            _logger.Information("Request to model: {ModelName}, Provider: {Provider}", model.Name, model.Provider);
+            _logger.LogInformation("Request to model: {ModelName}, Provider: {Provider}", model.Name, model.Provider);
 
             try
             {
@@ -60,7 +60,7 @@ namespace AIManager.Services
             }
             catch (Exception ex)
             {
-                _logger.Error(ex, "Error working with model {ModelName}", model.Name);
+                _logger.LogError(ex, "Error working with model {ModelName}", model.Name);
                 return $"Error: {ex.Message}";
             }
         }

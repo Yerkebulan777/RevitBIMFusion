@@ -1,5 +1,4 @@
-﻿using CommonUtils.Logger;
-using CommonUtils.Modularity;
+﻿using CommonUtils.Modularity;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using System.Diagnostics;
@@ -95,8 +94,6 @@ public static class ServiceProviderHost
 
     public static void Stop()
     {
-        ModuleLogger.ClearCache();
-
         if (_host is null)
         {
             return;
