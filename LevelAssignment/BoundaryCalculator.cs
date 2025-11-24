@@ -1,13 +1,13 @@
 ﻿using Autodesk.Revit.DB;
-using CommonUtils.Logger;
+using Microsoft.Extensions.Logging;
 using RevitUtils;
 using System.Text;
 
 namespace LevelAssignment
 {
-    internal sealed class BoundaryCalculator(IModuleLogger logger)
+    internal sealed class BoundaryCalculator(ILogger logger)
     {
-        private readonly IModuleLogger _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        private readonly ILogger _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 
         private double MinX { get; set; } = double.MaxValue;
         private double MaxX { get; set; } = double.MinValue;
@@ -45,7 +45,7 @@ namespace LevelAssignment
 
             if (boundaryOutlines.Count == 0)
             {
-                _logger.Warning("⚠️ No boundaries found !");
+                _logger.LogWarning("⚠️ No boundaries found !");
                 throw new InvalidOperationException("⚠️ No boundaries found!");
             }
 
@@ -53,7 +53,7 @@ namespace LevelAssignment
             _ = logBuilder.AppendLine($"📐 Total boundaries collected: {boundaryOutlines.Count}");
             _ = logBuilder.AppendLine("🎯 Project boundary computed successfully");
 
-            _logger.Information(logBuilder.ToString());
+            _logger.LogInformation(logBuilder.ToString());
 
             return MergeOutlines(boundaryOutlines);
         }

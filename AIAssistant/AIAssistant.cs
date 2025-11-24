@@ -9,7 +9,7 @@ using Microsoft.Extensions.Logging;
 
 namespace AIAssistant
 {
-    public class AIAssistant(ILogger<AIAssistant>? logger = null)
+    public class AIAssistant(ILogger<AIAssistant> logger)
     {
         private readonly ILogger<AIAssistant> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         private readonly ResponseCache _responseCache = new(TimeSpan.FromHours(SettingsManager.Instance.Settings.CacheExpirationHours));

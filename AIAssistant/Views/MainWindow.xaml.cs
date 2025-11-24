@@ -1,5 +1,6 @@
 using AIAssistant.Models;
 using AIFramework.Models;
+using CommonUtils.Logger;
 using System.Windows;
 using System.Windows.Input;
 using MessageBox = System.Windows.MessageBox;
@@ -14,7 +15,8 @@ namespace AIAssistant.UI
         public MainWindow()
         {
             _modelManager = ModelManager.Instance;
-            _assistant = new AIAssistant();
+            ILogger<AIAssistant> logger = LoggerFactory.CreateLogger<AIAssistant>();
+            _assistant = new AIAssistant(logger);
             InitializeComponent();
         }
 
@@ -70,4 +72,4 @@ namespace AIAssistant.UI
             // TODO: загрузить данные диалога
         }
     }
-}
+}}
