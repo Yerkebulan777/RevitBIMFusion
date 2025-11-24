@@ -3,8 +3,9 @@ using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 using CommonUtils.FileSystem;
 using CommonUtils.Helpers;
-using CommonUtils.Logger;
 using ExportModule.Core;
+using Microsoft.Extensions.Logging;
+using RevitBIMFusion.Infrastructure;
 
 namespace ExportModule.Commands
 {
@@ -36,13 +37,21 @@ namespace ExportModule.Commands
                     return Result.Cancelled;
                 }
 
-                // Создаем экземпляр logger для текущего модуля
-                IModuleLogger logger = LoggerFactory.CreateLogger<ExportModuleCommand>(doc.PathName);
+                ILogger<ExportModuleCommand> logger;
+                try
+                {
+                    // Пытаемся получить из DI
+                    logger = ServiceProviderHost.GetRequiredService<ILogger<ExportModuleCommand>>();
+                }
+                catch
+                {
+                    // Fallback если DI не запущен
+                    using ILoggerFactory factory = LoggerFactory.Create(b => b.AddDebug().AddConsole());
+                    logger = factory.CreateLogger<ExportModuleCommand>();
+                }
 
-                // Создаем координатор экспорта
-                ExportCoordinator exportCoordinator = new(logger);
+                ExportCoordinator exportCoordinator = new(logger as ILogger<ExportCoordinator> ?? ServiceProviderHost.GetService<ILogger<ExportCoordinator>>() ?? logger is ILogger<ExportCoordinator> l ? l : new LoggerFactory().CreateLogger<ExportCoordinator>());
 
-                // Создаем запрос на экспорт
                 ExportRequest request = ExportRequest.FromDocument(doc);
 
                 // Показываем диалог выбора форматов экспорта

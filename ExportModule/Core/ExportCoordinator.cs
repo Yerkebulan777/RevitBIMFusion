@@ -1,6 +1,6 @@
 ﻿using Autodesk.Revit.UI;
-using CommonUtils.Logger;
 using ExportModule.Processors;
+using Microsoft.Extensions.Logging;
 using System.Diagnostics;
 
 namespace ExportModule.Core
@@ -10,12 +10,12 @@ namespace ExportModule.Core
     /// </summary>
     public class ExportCoordinator
     {
-        private readonly IModuleLogger _logger;
+        private readonly ILogger<ExportCoordinator> _logger;
         private readonly Dictionary<ExportType, IExportProcessor> _processors;
 
-        public ExportCoordinator(IModuleLogger logger)
+        public ExportCoordinator(ILogger<ExportCoordinator> logger)
         {
-            _logger = logger;
+            _logger = logger ?? throw new ArgumentNullException(nameof(logger));
             _processors = new Dictionary<ExportType, IExportProcessor>
             {
                 { ExportType.Pdf, new PdfExportProcessor() },
@@ -34,7 +34,7 @@ namespace ExportModule.Core
                 return ExportResult.Failure($"Processor for {type} not found");
             }
 
-            _logger.Information($"Starting {type} export for {request.RevitFileName}");
+            _logger.LogInformation("Starting {ExportType} export for {FileName}", type, request.RevitFileName);
 
             Stopwatch stopwatch = Stopwatch.StartNew();
 
@@ -44,19 +44,16 @@ namespace ExportModule.Core
 
                 stopwatch.Stop();
 
-                _logger.Information($"{type} export completed in {stopwatch.Elapsed.TotalMinutes:F2} min");
+                _logger.LogInformation("{ExportType} export completed in {ElapsedMinutes:F2} min", type, stopwatch.Elapsed.TotalMinutes);
 
                 return result;
             }
             catch (Exception ex)
             {
                 stopwatch.Stop();
-                _logger.Error(ex, $"Failed to export {type}");
+                _logger.LogError(ex, "Failed to export {ExportType}", type);
                 return ExportResult.Failure($"{type} export failed: {ex.Message}");
             }
         }
-
-
-
     }
 }

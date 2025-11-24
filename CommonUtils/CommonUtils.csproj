@@ -48,4 +48,8 @@
         <PackageReference Include="System.Security.Cryptography.ProtectedData" />
     </ItemGroup>
 
+    <ItemGroup>
+      <Folder Include="Logger\" />
+    </ItemGroup>
+
 </Project>
