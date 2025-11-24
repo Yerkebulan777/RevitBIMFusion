@@ -1,17 +1,11 @@
 using ApartmentCalculator.Model;
-using Autodesk.Revit.DB;
 using Microsoft.Extensions.Logging;
 
 namespace ApartmentCalculator
 {
-    public class CorridorDetector
+    public class CorridorDetector(ILogger logger)
     {
-        private readonly ILogger _logger;
-
-        public CorridorDetector(ILogger logger)
-        {
-            _logger = logger ?? throw new ArgumentNullException(nameof(logger));
-        }
+        private readonly ILogger _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 
         /// <summary>
         /// ЭТАП 2 и 3: Детекция коридоров на основе весов
@@ -32,29 +26,29 @@ namespace ApartmentCalculator
                     double weight = calculator.CalculateWeight(room, context);
                     room.CorridorWeight = weight; // Сохраняем вес в RoomInfo (если добавим туда поле) или просто используем локально
                     weights[room] = weight;
-                    
+
                     // Логируем для отладки
                     // _logger?.LogDebug("Помещение {Name}: Вес = {Weight:F2}", room.Room.Name, weight);
                 }
 
                 // 2. Адаптивный порог (ЭТАП 3.1)
-                
+
                 // Шаг 1: Выбрать "с наиболее высоким весом" (порог > 1)
                 var obviousCorridors = weights.Where(p => p.Value > 1.0).ToList();
-                
+
                 // Шаг 2: Отфильтровать помещения с весом <= 0 (точно не коридоры)
                 var potentialCorridors = weights.Where(p => p.Value > 0).ToList();
 
                 // Шаг 3: Вычислить порог
                 double threshold = 0.5; // Дефолтный порог
-                
+
                 if (obviousCorridors.Count > 0)
                 {
                     // Средний вес явных коридоров
                     double avgObviousWeight = obviousCorridors.Average(p => p.Value);
                     // Можно использовать долю от среднего, но спецификация говорит просто "вычислить порог"
                     // Используем консервативный подход: если есть явные, берем их и те, что близки к ним
-                    threshold = Math.Min(0.5, avgObviousWeight * 0.5); 
+                    threshold = Math.Min(0.5, avgObviousWeight * 0.5);
                 }
 
                 _logger?.LogInformation("Порог коридорности: {Threshold:F2}. Явных коридоров (>1.0): {Count}", threshold, obviousCorridors.Count);
@@ -72,7 +66,7 @@ namespace ApartmentCalculator
                     }
                     else
                     {
-                         // _logger?.LogDebug("НЕ КОРИДОР: {Name} (Вес: {Weight:F2})", room.Room.Name, weight);
+                        // _logger?.LogDebug("НЕ КОРИДОР: {Name} (Вес: {Weight:F2})", room.Room.Name, weight);
                     }
                 }
 

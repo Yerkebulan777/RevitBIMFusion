@@ -11,12 +11,13 @@ namespace AIAssistant.UI
     {
         private readonly AIAssistant _assistant;
         private readonly ModelManager _modelManager;
+        private readonly IModuleLogger _logger;
 
         public MainWindow()
         {
+            _logger = ModuleLogger.Create<MainWindow>();
             _modelManager = ModelManager.Instance;
-            ILogger<AIAssistant> logger = LoggerFactory.CreateLogger<AIAssistant>();
-            _assistant = new AIAssistant(logger);
+            _assistant = new AIAssistant(_logger.CreateGeneric<AIAssistant>());
             InitializeComponent();
         }
 
@@ -72,4 +73,4 @@ namespace AIAssistant.UI
             // TODO: загрузить данные диалога
         }
     }
-}}
+}
