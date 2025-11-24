@@ -1,6 +1,6 @@
 using AIAssistant.Models;
 using AIFramework.Models;
-using CommonUtils.Logger;
+using Microsoft.Extensions.Logging;
 using System.Windows;
 using System.Windows.Input;
 using MessageBox = System.Windows.MessageBox;
@@ -11,13 +11,13 @@ namespace AIAssistant.UI
     {
         private readonly AIAssistant _assistant;
         private readonly ModelManager _modelManager;
-        private readonly IModuleLogger _logger;
+        private readonly ILogger _logger;
 
-        public MainWindow()
+        public MainWindow(ILogger<MainWindow> logger)
         {
-            _logger = ModuleLogger.Create<MainWindow>();
+            _logger = logger;
             _modelManager = ModelManager.Instance;
-            _assistant = new AIAssistant(_logger.CreateGeneric<AIAssistant>());
+            _assistant = new AIAssistant(logger);
             InitializeComponent();
         }
 

@@ -8,8 +8,5 @@ namespace AIAssistant.Settings
 
         public static SettingsManager Instance => _instance.Value;
 
-        private SettingsManager() : base("AIAssistant", ModuleLogger.Create<SettingsManager>())
-        {
-        }
     }
 }
