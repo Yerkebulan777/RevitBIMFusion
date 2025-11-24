@@ -7,9 +7,9 @@ using RevitUtils.Helpers;
 
 namespace ApartmentCalculator
 {
-    public sealed class BuildingAnalyzer(IModuleLogger logger)
+    public sealed class BuildingAnalyzer()
     {
-        private readonly IModuleLogger _logger = logger;
+
 
         private const int ElevationOffsetMm = -3000;
 
@@ -25,7 +25,7 @@ namespace ApartmentCalculator
 
             List<Level> levels = CollectorHelper.GetSortedLevels(doc);
 
-            _logger?.Debug("Найдено лестниц (семейства): {Count}", stairPoints.Count);
+            Logger.Debug("Найдено лестниц (семейства): {Count}", stairPoints.Count);
 
             foreach (Level level in levels.Where(lvl => lvl.IsValidObject))
             {
@@ -35,7 +35,7 @@ namespace ApartmentCalculator
 
                     if (elevation > ElevationOffsetMm)
                     {
-                        _logger?.Information("Анализ уровня: {LevelName}", level.Name);
+                        Logger.Information("Анализ уровня: {LevelName}", level.Name);
 
                         List<Room> roomsOnLevel = GetRoomsOnLevel(level);
 
@@ -85,19 +85,19 @@ namespace ApartmentCalculator
 
                             allGroups.AddRange(groups);
 
-                            _logger?.Debug("{LevelName}: {RoomCount} помещений, {GroupCount} групп", level.Name, roomsOnLevel.Count, groups.Count);
+                            Logger.Debug("{LevelName}: {RoomCount} помещений, {GroupCount} групп", level.Name, roomsOnLevel.Count, groups.Count);
                         }
                     }
                 }
                 catch (Exception ex)
                 {
-                    _logger?.Error("Уровень {LevelName}: {Error}", level.Name, ex.Message);
+                    Logger.Error("Уровень {LevelName}: {Error}", level.Name, ex.Message);
                 }
             }
 
             List<RoomInfo> result = ProcessGroups(allGroups);
             int apartmentCount = result.Select(r => r.ApartmentNumber).Distinct().Count();
-            _logger?.Information("Завершено: {ApartmentCount} кв., {RoomCount} помещений", apartmentCount, result.Count);
+            Logger.Information("Завершено: {ApartmentCount} кв., {RoomCount} помещений", apartmentCount, result.Count);
 
             return result;
         }
@@ -129,7 +129,7 @@ namespace ApartmentCalculator
             }
             catch (Exception ex)
             {
-                _logger?.Error("Ошибка фазы: {Error}", ex.Message);
+                Logger.Error("Ошибка фазы: {Error}", ex.Message);
                 throw;
             }
         }
@@ -147,7 +147,7 @@ namespace ApartmentCalculator
             }
             catch (Exception ex)
             {
-                _logger?.Error("Помещения {LevelName}: {Error}", level.Name, ex.Message);
+                Logger.Error("Помещения {LevelName}: {Error}", level.Name, ex.Message);
                 throw;
             }
         }
@@ -178,7 +178,7 @@ namespace ApartmentCalculator
             }
             catch (Exception ex)
             {
-                _logger?.Warning("Точка входа: {Error}", ex.Message);
+                Logger.Warning("Точка входа: {Error}", ex.Message);
                 return XYZ.Zero;
             }
         }
@@ -211,7 +211,7 @@ namespace ApartmentCalculator
             }
             catch (Exception ex)
             {
-                _logger?.Warning("Точка лестницы: {Error}", ex.Message);
+                Logger.Warning("Точка лестницы: {Error}", ex.Message);
                 return XYZ.Zero;
             }
         }
@@ -241,7 +241,7 @@ namespace ApartmentCalculator
             }
             catch (Exception ex)
             {
-                _logger?.Warning("Ошибка поиска лестниц: {Error}", ex.Message);
+                Logger.Warning("Ошибка поиска лестниц: {Error}", ex.Message);
             }
             return points;
         }

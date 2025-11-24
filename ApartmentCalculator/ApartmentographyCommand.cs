@@ -11,22 +11,23 @@ namespace ApartmentCalculator
     [Transaction(TransactionMode.Manual)]
     public class ApartmentographyCommand : IExternalCommand
     {
-        // Правило задания параметра «BI_квартира»:
+        // РџСЂР°РІРёР»Рѕ Р·Р°РґР°РЅРёСЏ РїР°СЂР°РјРµС‚СЂР° В«BI_РєРІР°СЂС‚РёСЂР°В»:
         public Result Execute(ExternalCommandData commandData, ref string message, ElementSet elements)
         {
-            IModuleLogger logger = LoggerFactory.CreateLogger<ApartmentographyCommand>();
             UIDocument uidoc = commandData.Application.ActiveUIDocument;
-            RoomMappingManager.LoadMappingsFromXml();
             Document doc = uidoc.Document;
+            Logger.Initialize(doc.PathName);
+
+            RoomMappingManager.LoadMappingsFromXml();
 
             int roundingDigits = 3;
 
-            BuildingAnalyzer analyzer = new(logger);
+            BuildingAnalyzer analyzer = new();
             List<RoomInfo> roomInfos = analyzer.Analyze(doc);
             ApartmentAreaCalculator calculator = new(roundingDigits);
-            Dictionary<string, ApartmentInfo> apartments = calculator.ProcessRooms(roomInfos);
+            Dictionary<string, ApartmentInfo> apartments = calculator.ProcessRooms(roomInfos);   
 
-            using (Transaction tx = new(doc, "Установка параметров помещений"))
+            using (Transaction tx = new(doc, "РЈСЃС‚Р°РЅРѕРІРєР° РїР°СЂР°РјРµС‚СЂРѕРІ РїРѕРјРµС‰РµРЅРёР№"))
             {
                 tx.Start();
 
@@ -36,18 +37,18 @@ namespace ApartmentCalculator
                     {
                         if (roomInfo.Instance is Room room)
                         {
-                            ParameterHelper.SetParameterValue(room, "Назначение", roomInfo.Designation, StorageType.String);
-                            ParameterHelper.SetParameterValue(room, "BI_тип_помещения", roomInfo.Designation, StorageType.String);
-                            ParameterHelper.SetParameterValue(room, "BI_индекс_помещения", roomInfo.SpaceIndex, StorageType.Double);
+                            ParameterHelper.SetParameterValue(room, "РќР°Р·РЅР°С‡РµРЅРёРµ", roomInfo.Designation, StorageType.String);
+                            ParameterHelper.SetParameterValue(room, "BI_С‚РёРї_РїРѕРјРµС‰РµРЅРёСЏ", roomInfo.Designation, StorageType.String);
+                            ParameterHelper.SetParameterValue(room, "BI_РёРЅРґРµРєСЃ_РїРѕРјРµС‰РµРЅРёСЏ", roomInfo.SpaceIndex, StorageType.Double);
 
                             if (Math.Round(roomInfo.SpaceIndex) == 1)
                             {
-                                ParameterHelper.SetParameterValue(room, "BI_квартира", apartment.ApartmentNumberInt, StorageType.Double);
-                                ParameterHelper.SetParameterValue(room, "BI_количество_комнат", apartment.RoomCount, StorageType.Integer);
-                                ParameterHelper.SetParameterValue(room, "BI_площадь_квартиры_общая", apartment.TotalArea, StorageType.Double);
-                                ParameterHelper.SetParameterValue(room, "BI_площадь_квартиры_жилая", apartment.LivingArea, StorageType.Double);
-                                ParameterHelper.SetParameterValue(room, "BI_коэффициент_площади", roomInfo.RoomCoefficient, StorageType.Double);
-                                ParameterHelper.SetParameterValue(room, "BI_площадь_с_коэффициентом", roomInfo.RoomAreaWithCoeff, StorageType.Double);
+                                ParameterHelper.SetParameterValue(room, "BI_РєРІР°СЂС‚РёСЂР°", apartment.ApartmentNumberInt, StorageType.Double);
+                                ParameterHelper.SetParameterValue(room, "BI_РєРѕР»РёС‡РµСЃС‚РІРѕ_РєРѕРјРЅР°С‚", apartment.RoomCount, StorageType.Integer);
+                                ParameterHelper.SetParameterValue(room, "BI_РїР»РѕС‰Р°РґСЊ_РєРІР°СЂС‚РёСЂС‹_РѕР±С‰Р°СЏ", apartment.TotalArea, StorageType.Double);
+                                ParameterHelper.SetParameterValue(room, "BI_РїР»РѕС‰Р°РґСЊ_РєРІР°СЂС‚РёСЂС‹_Р¶РёР»Р°СЏ", apartment.LivingArea, StorageType.Double);
+                                ParameterHelper.SetParameterValue(room, "BI_РєРѕСЌС„С„РёС†РёРµРЅС‚_РїР»РѕС‰Р°РґРё", roomInfo.RoomCoefficient, StorageType.Double);
+                                ParameterHelper.SetParameterValue(room, "BI_РїР»РѕС‰Р°РґСЊ_СЃ_РєРѕСЌС„С„РёС†РёРµРЅС‚РѕРј", roomInfo.RoomAreaWithCoeff, StorageType.Double);
                             }
                         }
                     }
@@ -56,12 +57,9 @@ namespace ApartmentCalculator
                 _ = tx.Commit();
             }
 
-            _ = TaskDialog.Show("Готово", $"Расчеты выполнены для {roomInfos.Count} помещений!");
+            _ = TaskDialog.Show("Р“РѕС‚РѕРІРѕ", $"Р Р°СЃС‡РµС‚С‹ РІС‹РїРѕР»РЅРµРЅС‹ РґР»СЏ {roomInfos.Count} РїРѕРјРµС‰РµРЅРёР№!");
 
             return Result.Succeeded;
         }
-
-
-
     }
 }

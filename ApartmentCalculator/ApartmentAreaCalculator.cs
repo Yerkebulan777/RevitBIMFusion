@@ -51,9 +51,9 @@ namespace ApartmentCalculator
             switch (roomType)
             {
                 case RoomCategoryType.Residential:
-                    apartment.RoomCount++;
                     apartment.LivingArea += roundAreaSqm;
                     apartment.TotalArea += roundAreaSqm;
+                    apartment.RoomCount++;
                     break;
 
                 case RoomCategoryType.Service:
