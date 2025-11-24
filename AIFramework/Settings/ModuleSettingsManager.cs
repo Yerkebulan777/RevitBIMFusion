@@ -3,12 +3,14 @@ using Newtonsoft.Json;
 
 namespace AIFramework.Settings
 {
-    public abstract class ModuleSettingsManager<TSettings> where TSettings : class, new()
+    public abstract class ModuleSettingsManager<TSettings>(string moduleName, ILogger logger) where TSettings : class, new()
     {
-        private readonly ILogger _logger;
-        private readonly string _settingsFilePath;
+        private readonly ILogger _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        private readonly string _settingsFilePath = InitializeSettingsPath(moduleName, logger);
 
-        protected ModuleSettingsManager(string moduleName, ILogger logger)
+        public TSettings Settings { get; protected set; }
+
+        private static string InitializeSettingsPath(string moduleName, ILogger logger)
         {
             if (string.IsNullOrWhiteSpace(moduleName))
             {
@@ -16,17 +18,14 @@ namespace AIFramework.Settings
             }
 
             string appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-
-            _logger = logger ?? throw new ArgumentNullException(nameof(logger));
-
-            _settingsFilePath = Path.Combine(appData, moduleName, "settings.json");
-
-            EnsureDirectoryExists();
-
-            Settings = LoadSettingsInternal();
+            return Path.Combine(appData, moduleName, "settings.json");
         }
 
-        public TSettings Settings { get; protected set; }
+        protected void Initialize()
+        {
+            EnsureDirectoryExists();
+            Settings = LoadSettingsInternal();
+        }
 
         protected virtual void EnsureDirectoryExists()
         {

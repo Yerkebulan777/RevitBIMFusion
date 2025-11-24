@@ -7,19 +7,14 @@ using System.Text.RegularExpressions;
 
 namespace LevelAssignment
 {
-    public sealed class FloorInfoGenerator
+    public sealed class FloorInfoGenerator(IModuleLogger logger)
     {
         private const int TOP_OFFSET = 3; // Кол-во "верхниx" уровней
         private const double DEVIATION = 1000;  // Допустимое отклонение (мм)
         private const double MIN_HEIGHT = 1500; // Минимальная высота этажа (мм)
         private static readonly int[] specialFloorNumbers = new int[] { 99, 100, 101 }; // Специальные номера этажей
         private static readonly Regex levelNumberRegex = new(@"^\d{1,3}.", RegexOptions.Compiled);
-        private readonly IModuleLogger _logger;
-
-        public FloorInfoGenerator(IModuleLogger logger)
-        {
-            _logger = logger ?? throw new ArgumentNullException(nameof(logger));
-        }
+        private readonly IModuleLogger _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 
         /// <summary>
         /// Вычисляет модели этажей на основе уровней проекта

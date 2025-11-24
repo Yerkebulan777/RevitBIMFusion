@@ -5,21 +5,12 @@ using System.Text;
 
 namespace LevelAssignment
 {
-    public sealed class AssignmentProcessor
+    public sealed class AssignmentProcessor(Document document, IModuleLogger logger)
     {
-        private readonly Document _document;
-        private readonly IModuleLogger _logger;
-        private readonly FloorInfoGenerator _floorInfoGenerator;
-        private readonly BoundaryCalculator _boundaryCalculator;
-
-        public AssignmentProcessor(Document document, IModuleLogger logger)
-        {
-            _document = document ?? throw new ArgumentNullException(nameof(document));
-            _logger = logger ?? throw new ArgumentNullException(nameof(logger));
-
-            _floorInfoGenerator = new FloorInfoGenerator(_logger);
-            _boundaryCalculator = new BoundaryCalculator(_logger);
-        }
+        private readonly Document _document = document ?? throw new ArgumentNullException(nameof(document));
+        private readonly IModuleLogger _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        private readonly FloorInfoGenerator _floorInfoGenerator = new(logger);
+        private readonly BoundaryCalculator _boundaryCalculator = new(logger);
 
         private ElementMulticategoryFilter ModelCategoryFilter { get; set; }
         private SharedParameterElement LevelSharedParameter { get; set; }
@@ -150,8 +141,5 @@ namespace LevelAssignment
 
             return output.ToString();
         }
-
-
-
     }
 }

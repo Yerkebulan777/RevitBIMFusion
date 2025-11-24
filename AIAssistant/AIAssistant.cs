@@ -11,16 +11,13 @@ namespace AIAssistant
 {
     public class AIAssistant
     {
-        private readonly IModuleLogger _logger;
-        private readonly ResponseCache _responseCache;
-        private readonly TokenUsageTracker _tokenTracker;
+        private readonly IModuleLogger _logger = ModuleLogger.Create<AIAssistant>();
+        private readonly ResponseCache _responseCache = new(TimeSpan.FromHours(SettingsManager.Instance.Settings.CacheExpirationHours));
+        private readonly TokenUsageTracker _tokenTracker = TokenUsageTracker.Instance;
         private readonly Dictionary<Guid, Func<string, Task<string>>> _providerFuncCache = [];
 
         public AIAssistant()
         {
-            _logger = ModuleLogger.Create<AIAssistant>();
-            _tokenTracker = TokenUsageTracker.Instance;
-            _responseCache = new ResponseCache(TimeSpan.FromHours(SettingsManager.Instance.Settings.CacheExpirationHours));
             _logger.Information("AI Assistant initialized.");
         }
 

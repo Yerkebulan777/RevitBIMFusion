@@ -41,7 +41,7 @@ namespace ApartmentCalculator
     /// - Не подходит для очень неравномерного распределения помещений
     /// - Размер ячейки критичен для производительности
     /// </summary>
-    public class SpatialIndex
+    public class SpatialIndex(double cellSizeMm = 10000)
     {
         // ===================================================================
         // ПАРАМЕТРЫ ИНДЕКСА
@@ -64,7 +64,7 @@ namespace ApartmentCalculator
         /// Типичная квартира ≈ 50-100 м² → размер ≈ 7-10 м
         /// Соседние помещения обычно в пределах 10 м
         /// </summary>
-        private readonly double _cellSize;
+        private readonly double _cellSize = cellSizeMm;
 
         /// <summary>
         /// Словарь: (x, y) координата ячейки → список помещений в этой ячейке
@@ -74,19 +74,6 @@ namespace ApartmentCalculator
         /// Альтернатива: Хэш-функция для комбинации (x, y) → int
         /// </summary>
         private readonly Dictionary<(int, int), List<RoomInfo>> _grid = [];
-
-        // ===================================================================
-        // КОНСТРУКТОР
-        // ===================================================================
-
-        /// <summary>
-        /// Создает пространственный индекс с заданным размером ячейки
-        /// </summary>
-        /// <param name="cellSizeMm">Размер ячейки в миллиметрах (по умолчанию 10 м)</param>
-        public SpatialIndex(double cellSizeMm = 10000)
-        {
-            _cellSize = cellSizeMm;
-        }
 
         // ===================================================================
         // ИНДЕКСАЦИЯ
