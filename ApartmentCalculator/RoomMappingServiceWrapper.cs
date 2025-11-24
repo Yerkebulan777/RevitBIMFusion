@@ -1,20 +1,22 @@
 using CommonUtils.Logger;
+using Autodesk.Revit.DB.Architecture;
 
 namespace ApartmentCalculator
 {
     /// <summary>
-    /// Обертка для статического RoomMappingManager, реализующая интерфейс IRoomMappingService
+    /// Обертка для RoomMappingManager, реализующая интерфейс IRoomMappingService
     /// </summary>
     internal class RoomMappingServiceWrapper(IModuleLogger? logger)
     {
         private readonly IModuleLogger? _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        private readonly RoomMappingManager _manager = new(logger);
 
         public void LoadMappingsFromXml()
         {
             try
             {
                 _logger?.Information("Загрузка маппингов помещений");
-                RoomMappingManager.LoadMappingsFromXml();
+                _manager.LoadMappingsFromXml();
             }
             catch (Exception ex)
             {
@@ -23,12 +25,12 @@ namespace ApartmentCalculator
             }
         }
 
-        public bool TryGetMapping(Autodesk.Revit.DB.Architecture.Room room, out RoomMapItem? mapping)
+        public bool TryGetMapping(Room room, out RoomMapItem? mapping)
         {
             try
             {
                 _logger?.Debug("Поиск маппинга для помещения {RoomName}", room?.Name ?? "Unknown");
-                bool result = RoomMappingManager.TryGetMapping(room!, out mapping);
+                bool result = _manager.TryGetMapping(room!, out mapping);
                 _logger?.Debug("Маппинг найден: {Found}, Designation: {Designation}", result, mapping?.Designation ?? "null");
                 return result;
             }
@@ -45,7 +47,7 @@ namespace ApartmentCalculator
             try
             {
                 _logger?.Information("Очистка кэша маппингов");
-                RoomMappingManager.ClearCache();
+                _manager.ClearCache();
             }
             catch (Exception ex)
             {

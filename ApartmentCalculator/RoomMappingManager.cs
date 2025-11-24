@@ -9,23 +9,23 @@ using System.Xml.Linq;
 
 namespace ApartmentCalculator
 {
-    public sealed class RoomMappingManager
+    public sealed class RoomMappingManager(IModuleLogger logger)
     {
         private static Dictionary<string, RoomMapItem>? RoomMappingData;
         private static readonly ConcurrentDictionary<Autodesk.Revit.DB.ElementId, RoomMapItem?> _mappingCache = new();
         private static readonly HashSet<char> Vowels = ['а', 'е', 'ё', 'и', 'о', 'у', 'ы', 'э', 'ю', 'я'];
-
+        private readonly IModuleLogger _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 
         /// <summary>
         /// Загружает маппинги помещений из XML файла
         /// </summary>
-        public static void LoadMappingsFromXml()
+        public void LoadMappingsFromXml()
         {
             if (RoomMappingData is null || RoomMappingData.Count == 0)
             {
                 try
                 {
-                    Logger.Information("Загрузка маппингов помещений из XML");
+                    _logger?.Information("Загрузка маппингов помещений из XML");
                     string xmlFilePath = GetXmlMappingPath();
 
                     if (!File.Exists(xmlFilePath))
@@ -54,13 +54,13 @@ namespace ApartmentCalculator
 
                             if (string.IsNullOrEmpty(categoryIndex))
                             {
-                                Logger.Warning("Отсутствует атрибут index для категории");
+                                _logger?.Warning("Отсутствует атрибут index для категории");
                                 continue;
                             }
 
                             if (string.IsNullOrEmpty(designation))
                             {
-                                Logger.Warning("Отсутствует атрибут designation для категории {Index}", categoryIndex);
+                                _logger?.Warning("Отсутствует атрибут designation для категории {Index}", categoryIndex);
                                 continue;
                             }
 
@@ -74,19 +74,19 @@ namespace ApartmentCalculator
 
                                     if (string.IsNullOrEmpty(roomName))
                                     {
-                                        Logger.Debug("Пропуск элемента без атрибута name");
+                                        _logger?.Debug("Пропуск элемента без атрибута name");
                                         continue;
                                     }
 
                                     if (string.IsNullOrEmpty(keyName))
                                     {
-                                        Logger.Debug("Пропуск элемента без атрибута key_name");
+                                        _logger?.Debug("Пропуск элемента без атрибута key_name");
                                         continue;
                                     }
 
                                     if (string.IsNullOrEmpty(coeffStr))
                                     {
-                                        Logger.Debug("Пропуск элемента без атрибута coefficient");
+                                        _logger?.Debug("Пропуск элемента без атрибута coefficient");
                                         continue;
                                     }
 
@@ -98,7 +98,7 @@ namespace ApartmentCalculator
 
                                         if (RoomMappingData.ContainsKey(normalizedName))
                                         {
-                                            Logger.Warning("Дублирование ключа маппинга: {RoomName}", roomName);
+                                            _logger?.Warning("Дублирование ключа маппинга: {RoomName}", roomName);
                                             continue;
                                         }
 
@@ -107,34 +107,34 @@ namespace ApartmentCalculator
                                 }
                                 catch (Exception ex)
                                 {
-                                    Logger.Warning("Ошибка при обработке элемента помещения: {Error}", ex.Message);
+                                    _logger?.Warning("Ошибка при обработке элемента помещения: {Error}", ex.Message);
                                 }
                             }
                         }
                         catch (Exception ex)
                         {
-                            Logger.Warning("Ошибка при обработке категории: {Error}", ex.Message);
+                            _logger?.Warning("Ошибка при обработке категории: {Error}", ex.Message);
                         }
                     }
 
-                    Logger.Information("Загружено {MappingCount} маппингов помещений", RoomMappingData?.Count ?? 0);
+                    _logger?.Information("Загружено {MappingCount} маппингов помещений", RoomMappingData?.Count ?? 0);
                 }
                 catch (Exception ex)
                 {
-                    Logger.Error(ex, "Критическая ошибка при загрузке XML маппингов");
+                    _logger?.Error(ex, "Критическая ошибка при загрузке XML маппингов");
                     throw new InvalidOperationException($"Ошибка при загрузке XML: {ex.Message}", ex);
                 }
             }
             else
             {
-                Logger.Debug("Маппинги уже загружены ({Count} элементов)", RoomMappingData.Count);
+                _logger?.Debug("Маппинги уже загружены ({Count} элементов)", RoomMappingData.Count);
             }
         }
 
         /// <summary>
         /// Т пытается получить маппинг для помещения
         /// </summary>
-        public static bool TryGetMapping(Room room, out RoomMapItem? mapping)
+        public bool TryGetMapping(Room room, out RoomMapItem? mapping)
         {
             mapping = null;
 
@@ -142,7 +142,7 @@ namespace ApartmentCalculator
             {
                 if (room == null)
                 {
-                    Logger.Warning("Попытка получения маппинга для null помещения");
+                    _logger?.Warning("Попытка получения маппинга для null помещения");
                     return false;
                 }
 
@@ -160,7 +160,7 @@ namespace ApartmentCalculator
                     if (string.IsNullOrEmpty(roomName))
                     {
                         _mappingCache[room.Id] = null;
-                        Logger.Warning("Попытка получения маппинга для помещения с пустым именем");
+                        _logger?.Warning("Попытка получения маппинга для помещения с пустым именем");
                         return false;
                     }
 
@@ -185,7 +185,7 @@ namespace ApartmentCalculator
 
                                 if (bestSimilarity >= 1)
                                 {
-                                    Logger.Debug("Найден точный маппинг для {RoomName}: {Designation}", roomName, mapping.Designation);
+                                    _logger?.Debug("Найден точный маппинг для {RoomName}: {Designation}", roomName, mapping.Designation);
                                     break;
                                 }
                             }
@@ -197,13 +197,13 @@ namespace ApartmentCalculator
                         }
                         catch (Exception ex)
                         {
-                            Logger.Warning("Ошибка при сравнении имен {RoomName} vs {Key}: {Error}", roomName, kvp.Key, ex.Message);
+                            _logger?.Warning("Ошибка при сравнении имен {RoomName} vs {Key}: {Error}", roomName, kvp.Key, ex.Message);
                         }
                     }
                 }
                 else
                 {
-                    Logger.Warning("Данные маппингов не загружены");
+                    _logger?.Warning("Данные маппингов не загружены");
                 }
 
                 // Кэшируем результат
@@ -211,7 +211,7 @@ namespace ApartmentCalculator
             }
             catch (Exception ex)
             {
-                Logger.Error(ex, "Ошибка при получении маппинга для помещения {RoomName}", room?.Name ?? "Unknown");
+                _logger?.Error(ex, "Ошибка при получении маппинга для помещения {RoomName}", room?.Name ?? "Unknown");
                 _mappingCache[room.Id] = null;
             }
 
@@ -221,42 +221,42 @@ namespace ApartmentCalculator
         /// <summary>
         /// Очистка кэша маппингов
         /// </summary>
-        public static void ClearCache()
+        public void ClearCache()
         {
             try
             {
                 RoomMappingData?.Clear();
                 RoomMappingData = null;
                 _mappingCache.Clear();
-                Logger.Information("Кэш маппингов очищен");
+                _logger?.Information("Кэш маппингов очищен");
             }
             catch (Exception ex)
             {
-                Logger.Error(ex, "Ошибка при очистке кэша маппингов");
+                _logger?.Error(ex, "Ошибка при очистке кэша маппингов");
             }
         }
 
 
         #region Private
 
-        private static string GetXmlMappingPath()
+        private string GetXmlMappingPath()
         {
             try
             {
                 string assemblyDirectory = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location) ?? string.Empty;
                 string path = Path.Combine(assemblyDirectory, "Data", "RoomMappings.xml");
 
-                Logger.Debug("Путь к XML файлу маппингов: {Path}", path);
+                _logger?.Debug("Путь к XML файлу маппингов: {Path}", path);
                 return path;
             }
             catch (Exception ex)
             {
-                Logger.Error(ex, "Ошибка при определении пути к XML файлу");
+                _logger?.Error(ex, "Ошибка при определении пути к XML файлу");
                 throw;
             }
         }
 
-        private static string TrimTrailingVowels(string text)
+        private string TrimTrailingVowels(string text)
         {
             try
             {
@@ -285,7 +285,7 @@ namespace ApartmentCalculator
             }
             catch (Exception ex)
             {
-                Logger.Warning("Ошибка при обрезке гласных для текста {Text}: {Error}", text, ex.Message);
+                _logger?.Warning("Ошибка при обрезке гласных для текста {Text}: {Error}", text, ex.Message);
                 return text ?? "";
             }
         }

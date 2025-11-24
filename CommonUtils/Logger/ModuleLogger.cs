@@ -45,7 +45,7 @@ namespace CommonUtils.Logger
         }
 
 
-        public static IModuleLogger CreateLogger(string moduleName, string? revitFilePath = null)
+        private static IModuleLogger CreateLogger(string moduleName, string? revitFilePath = null)
         {
             bool isService = string.IsNullOrEmpty(revitFilePath);
 

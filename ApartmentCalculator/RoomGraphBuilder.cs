@@ -9,13 +9,13 @@ namespace ApartmentCalculator
         /// <summary>
         /// Построение графа помещений с связями через двери и геометрию
         /// </summary>
-        public static Dictionary<ElementId, RoomInfo> BuildGraph(IList<Room> rooms, List<DoorInfo> doors)
+        public static Dictionary<ElementId, RoomInfo> BuildGraph(IList<Room> rooms, List<DoorInfo> doors, RoomMappingManager mappingManager)
         {
             Dictionary<ElementId, RoomInfo> graph = [];
 
             foreach (Room room in rooms)
             {
-                if (RoomMappingManager.TryGetMapping(room, out RoomMapItem? mapping))
+                if (mappingManager.TryGetMapping(room, out RoomMapItem? mapping))
                 {
                     RoomInfo roomInfo = new(room, mapping!)
                     {

@@ -1,18 +1,4 @@
-﻿using ApartmentCalculator.Model;
-using Autodesk.Revit.DB.Architecture;
-using System.Diagnostics;
-
-namespace ApartmentCalculator
-{
-    public sealed class ApartmentAreaCalculator(int rounding = 2)
-    {
-        private readonly int rounding = rounding;
-        private const double AREA_THRESHOLD = 0.001;   // Минимальная площадь для учета помещения 
-        private const double SQFT_TO_SQM = 0.09290304;  // Коэффициент перевода кв.футов в кв.метры
-
-        public Dictionary<string, ApartmentInfo> ProcessRooms(List<RoomInfo> roomInfos)
-        {
-            Dictionary<string, ApartmentInfo> apartments = [];
+﻿            Dictionary<string, ApartmentInfo> apartments = [];
 
             for (int idx = 0; idx < roomInfos.Count; idx++)
             {
@@ -72,7 +58,7 @@ namespace ApartmentCalculator
         {
             if (string.IsNullOrEmpty(room.Number))
             {
-                Debug.WriteLine($"Номер не задан: {room.Name} ({room.Level.Name})");
+                _logger.Debug("Номер не задан: {RoomName} ({LevelName})", room.Name, room.Level.Name);
                 throw new InvalidOperationException($"Номер не задан: {room.Name} ({room.Level.Name})");
             }
 

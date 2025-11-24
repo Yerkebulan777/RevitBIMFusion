@@ -7,9 +7,9 @@ using RevitUtils.Helpers;
 
 namespace ApartmentCalculator
 {
-    public sealed class BuildingAnalyzer()
+    public sealed class BuildingAnalyzer(IModuleLogger logger)
     {
-
+        private readonly IModuleLogger _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 
         private const int ElevationOffsetMm = -3000;
 
@@ -19,13 +19,14 @@ namespace ApartmentCalculator
 
             Phase activePhase = GetActivePhase(doc);
 
-            RoomMappingManager.LoadMappingsFromXml();
+            RoomMappingManager mappingManager = new(_logger);
+            mappingManager.LoadMappingsFromXml();
 
             List<XYZ> stairPoints = FindStairInstances(doc);
 
             List<Level> levels = CollectorHelper.GetSortedLevels(doc);
 
-            Logger.Debug("Найдено лестниц (семейства): {Count}", stairPoints.Count);
+            _logger?.Debug("Найдено лестниц (семейства): {Count}", stairPoints.Count);
 
             foreach (Level level in levels.Where(lvl => lvl.IsValidObject))
             {
@@ -35,17 +36,30 @@ namespace ApartmentCalculator
 
                     if (elevation > ElevationOffsetMm)
                     {
-                        Logger.Information("Анализ уровня: {LevelName}", level.Name);
+                        _logger?.Information("Анализ уровня: {LevelName}", level.Name);
 
                         List<Room> roomsOnLevel = GetRoomsOnLevel(level);
 
                         if (roomsOnLevel.Count > 0)
                         {
                             // Извлечь двери
-                            List<DoorInfo> doors = DoorAnalyzer.ExtractDoors(doc, level, activePhase);
+                            DoorAnalyzer doorAnalyzer = new(_logger);
+                            List<DoorInfo> doors = doorAnalyzer.ExtractDoors(doc, level, activePhase);
 
                             // Построение графа
-                            Dictionary<ElementId, RoomInfo> graph = RoomGraphBuilder.BuildGraph(roomsOnLevel, doors);
+                            // RoomGraphBuilder.BuildGraph is likely static or needs refactoring too? 
+                            // Assuming it's static for now as it wasn't in the list, but checking it would be good.
+                            // Wait, RoomGraphBuilder probably uses RoomMappingManager.TryGetMapping which is now instance method.
+                            // I need to check RoomGraphBuilder.
+                            
+                            // Let's assume RoomGraphBuilder needs refactoring too if it uses RoomMappingManager.
+                            // But for now, let's instantiate what we can.
+                            
+                            // Actually, RoomGraphBuilder likely calls RoomMappingManager.TryGetMapping. 
+                            // Since I changed TryGetMapping to instance method, RoomGraphBuilder will break if it calls it statically.
+                            // I need to check RoomGraphBuilder.
+                            
+                            Dictionary<ElementId, RoomInfo> graph = RoomGraphBuilder.BuildGraph(roomsOnLevel, doors, mappingManager);
 
                             // Дополнительные инфраструктурные объекты на этаже (Лифты, Тамбуры по имени)
                             List<XYZ> liftPoints = FindRoomsByName(graph.Values, "лифт");
@@ -69,7 +83,8 @@ namespace ApartmentCalculator
                             };
 
                             // Детекция коридоров (через веса)
-                            List<RoomInfo> corridors = CorridorDetector.DetectCorridors(context);
+                            CorridorDetector corridorDetector = new(_logger);
+                            List<RoomInfo> corridors = corridorDetector.DetectCorridors(context);
 
                             // Группировка
                             List<RoomGroup> groups = RoomGroupingService.GroupRooms(graph, corridors);
@@ -85,19 +100,19 @@ namespace ApartmentCalculator
 
                             allGroups.AddRange(groups);
 
-                            Logger.Debug("{LevelName}: {RoomCount} помещений, {GroupCount} групп", level.Name, roomsOnLevel.Count, groups.Count);
+                            _logger?.Debug("{LevelName}: {RoomCount} помещений, {GroupCount} групп", level.Name, roomsOnLevel.Count, groups.Count);
                         }
                     }
                 }
                 catch (Exception ex)
                 {
-                    Logger.Error("Уровень {LevelName}: {Error}", level.Name, ex.Message);
+                    _logger?.Error("Уровень {LevelName}: {Error}", level.Name, ex.Message);
                 }
             }
 
             List<RoomInfo> result = ProcessGroups(allGroups);
             int apartmentCount = result.Select(r => r.ApartmentNumber).Distinct().Count();
-            Logger.Information("Завершено: {ApartmentCount} кв., {RoomCount} помещений", apartmentCount, result.Count);
+            _logger?.Information("Завершено: {ApartmentCount} кв., {RoomCount} помещений", apartmentCount, result.Count);
 
             return result;
         }
@@ -129,7 +144,7 @@ namespace ApartmentCalculator
             }
             catch (Exception ex)
             {
-                Logger.Error("Ошибка фазы: {Error}", ex.Message);
+                _logger?.Error("Ошибка фазы: {Error}", ex.Message);
                 throw;
             }
         }
@@ -147,7 +162,7 @@ namespace ApartmentCalculator
             }
             catch (Exception ex)
             {
-                Logger.Error("Помещения {LevelName}: {Error}", level.Name, ex.Message);
+                _logger?.Error("Помещения {LevelName}: {Error}", level.Name, ex.Message);
                 throw;
             }
         }
@@ -178,7 +193,7 @@ namespace ApartmentCalculator
             }
             catch (Exception ex)
             {
-                Logger.Warning("Точка входа: {Error}", ex.Message);
+                _logger?.Warning("Точка входа: {Error}", ex.Message);
                 return XYZ.Zero;
             }
         }
@@ -211,7 +226,7 @@ namespace ApartmentCalculator
             }
             catch (Exception ex)
             {
-                Logger.Warning("Точка лестницы: {Error}", ex.Message);
+                _logger?.Warning("Точка лестницы: {Error}", ex.Message);
                 return XYZ.Zero;
             }
         }
@@ -241,7 +256,7 @@ namespace ApartmentCalculator
             }
             catch (Exception ex)
             {
-                Logger.Warning("Ошибка поиска лестниц: {Error}", ex.Message);
+                _logger?.Warning("Ошибка поиска лестниц: {Error}", ex.Message);
             }
             return points;
         }

@@ -4,21 +4,21 @@ using CommonUtils.Logger;
 
 namespace ApartmentCalculator
 {
-    public class CorridorDetector
+    public class CorridorDetector(IModuleLogger logger)
     {
-
+        private readonly IModuleLogger _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 
         /// <summary>
         /// ЭТАП 2 и 3: Детекция коридоров на основе весов
         /// </summary>
-        public static List<RoomInfo> DetectCorridors(CorridorWeightCalculator.GraphContext context)
+        public List<RoomInfo> DetectCorridors(CorridorWeightCalculator.GraphContext context)
         {
             try
             {
                 List<RoomInfo> corridors = [];
                 CorridorWeightCalculator calculator = new();
 
-                Logger.Debug("Начало расчета весов коридорности для {Count} помещений", context.Graph.Count);
+                _logger?.Debug("Начало расчета весов коридорности для {Count} помещений", context.Graph.Count);
 
                 // 1. Вычисляем веса для всех помещений
                 Dictionary<RoomInfo, double> weights = [];
@@ -29,7 +29,7 @@ namespace ApartmentCalculator
                     weights[room] = weight;
                     
                     // Логируем для отладки
-                    // Logger.Debug("Помещение {Name}: Вес = {Weight:F2}", room.Room.Name, weight);
+                    // _logger?.Debug("Помещение {Name}: Вес = {Weight:F2}", room.Room.Name, weight);
                 }
 
                 // 2. Адаптивный порог (ЭТАП 3.1)
@@ -52,7 +52,7 @@ namespace ApartmentCalculator
                     threshold = Math.Min(0.5, avgObviousWeight * 0.5); 
                 }
 
-                Logger.Information("Порог коридорности: {Threshold:F2}. Явных коридоров (>1.0): {Count}", threshold, obviousCorridors.Count);
+                _logger?.Information("Порог коридорности: {Threshold:F2}. Явных коридоров (>1.0): {Count}", threshold, obviousCorridors.Count);
 
                 // 3. Классификация (ЭТАП 3.2)
                 foreach (var pair in weights)
@@ -63,20 +63,20 @@ namespace ApartmentCalculator
                     if (weight > threshold)
                     {
                         corridors.Add(room);
-                        Logger.Debug("КОРИДОР: {Name} (Вес: {Weight:F2})", room.Room.Name, weight);
+                        _logger?.Debug("КОРИДОР: {Name} (Вес: {Weight:F2})", room.Room.Name, weight);
                     }
                     else
                     {
-                         // Logger.Debug("НЕ КОРИДОР: {Name} (Вес: {Weight:F2})", room.Room.Name, weight);
+                         // _logger?.Debug("НЕ КОРИДОР: {Name} (Вес: {Weight:F2})", room.Room.Name, weight);
                     }
                 }
 
-                Logger.Information("Детекция завершена: найдено {CorridorCount} коридоров", corridors.Count);
+                _logger?.Information("Детекция завершена: найдено {CorridorCount} коридоров", corridors.Count);
                 return corridors;
             }
             catch (Exception ex)
             {
-                Logger.Error(ex, "Ошибка при детекции коридоров");
+                _logger?.Error(ex, "Ошибка при детекции коридоров");
                 throw new InvalidOperationException("Ошибка при детекции коридоров", ex);
             }
         }

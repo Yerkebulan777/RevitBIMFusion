@@ -7,15 +7,15 @@ using RevitUtils.Helpers;
 
 namespace ApartmentCalculator
 {
-    public class DoorAnalyzer
+    public class DoorAnalyzer(IModuleLogger logger)
     {
+        private readonly IModuleLogger _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 
-
-        public static List<DoorInfo> ExtractDoors(Document doc, Level level, Phase phase)
+        public List<DoorInfo> ExtractDoors(Document doc, Level level, Phase phase)
         {
             try
             {
-                Logger.Debug("Начинаем извлечение дверей для уровня {LevelName}", level.Name);
+                _logger?.Debug("Начинаем извлечение дверей для уровня {LevelName}", level.Name);
                 
                 List<DoorInfo> doors = [];
                 const int MIN_DOOR_WIDTH_MM = 700;
@@ -39,7 +39,7 @@ namespace ApartmentCalculator
                             // Если дверь не привязана к помещениям (нормально для наружных дверей)
                             if (toRoom is null && fromRoom is null)
                             {
-                                Logger.Warning("Дверь {DoorId} не привязана к помещениям - возможно это наружная дверь", door.Id);
+                                _logger?.Warning("Дверь {DoorId} не привязана к помещениям - возможно это наружная дверь", door.Id);
                                 continue; // Продолжаем обработку других дверей
                             }
 
@@ -54,22 +54,22 @@ namespace ApartmentCalculator
                     }
                     catch (Exception ex)
                     {
-                        Logger.Warning("Ошибка при обработке двери {DoorId}: {Error}", door.Id, ex.Message);
+                        _logger?.Warning("Ошибка при обработке двери {DoorId}: {Error}", door.Id, ex.Message);
                         // Продолжаем обработку других дверей
                     }
                 }
 
-                Logger.Debug("Завершено извлечение дверей. Найдено {DoorCount} дверей", doors.Count);
+                _logger?.Debug("Завершено извлечение дверей. Найдено {DoorCount} дверей", doors.Count);
                 return doors;
             }
             catch (Exception ex)
             {
-                Logger.Error(ex, "Критическая ошибка при извлечении дверей с уровня {LevelName}", level.Name);
+                _logger?.Error(ex, "Критическая ошибка при извлечении дверей с уровня {LevelName}", level.Name);
                 throw new InvalidOperationException($"Не удалось извлечь двери с уровня {level.Name}", ex);
             }
         }
 
-        private static int GetDoorWidth(FamilyInstance door)
+        private int GetDoorWidth(FamilyInstance door)
         {
             try
             {
@@ -77,7 +77,7 @@ namespace ApartmentCalculator
                 
                 if (widthParam == null)
                 {
-                    Logger.Warning("Не удалось получить ширину двери {DoorId}", door.Id);
+                    _logger?.Warning("Не удалось получить ширину двери {DoorId}", door.Id);
                     return 0;
                 }
 
@@ -85,7 +85,7 @@ namespace ApartmentCalculator
             }
             catch (Exception ex)
             {
-                Logger.Warning("Ошибка при получении ширины двери {DoorId}: {Error}", door.Id, ex.Message);
+                _logger?.Warning("Ошибка при получении ширины двери {DoorId}: {Error}", door.Id, ex.Message);
                 return 0;
             }
         }
