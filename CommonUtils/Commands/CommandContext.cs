@@ -1,19 +1,13 @@
 ﻿using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
-using CommonUtils.Logger;
+using Microsoft.Extensions.Logging;
 
 namespace CommonUtils.Commands;
 
 /// <summary>
 /// Represents the context for command execution in Revit.
 /// </summary>
-public sealed record CommandContext(
-    string CommandName,
-    ExternalCommandData CommandData,
-    ElementSet Elements,
-    IServiceProvider Services,
-    IModuleLogger Logger,
-    string Message = "")
+public sealed record CommandContext(string CommandName, ExternalCommandData CommandData, ElementSet Elements, IServiceProvider Services, ILogger Logger, string Message = "")
 {
     /// <summary>
     /// The identifier of the command being executed.
@@ -38,7 +32,7 @@ public sealed record CommandContext(
     /// <summary>
     /// Logger instance for command execution logging.
     /// </summary>
-    public IModuleLogger Logger { get; } = Logger ?? throw new ArgumentNullException(nameof(Logger));
+    public ILogger Logger { get; } = Logger ?? throw new ArgumentNullException(nameof(Logger));
 
     /// <summary>
     /// Gets or sets the error message that will be returned to Revit when a command fails.

@@ -1,14 +1,16 @@
 using Autodesk.Revit.Attributes;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
-using CommonUtils.Logger;
+using Microsoft.Extensions.Logging;
 
 namespace ApartmentCalculator
 {
     [Transaction(TransactionMode.Manual)]
     [Regeneration(RegenerationOption.Manual)]
-    public class ApartmentographyCommand : IExternalCommand
+    public class ApartmentographyCommand(ILogger<ApartmentographyCommand> logger) : IExternalCommand
     {
+        private readonly ILogger<ApartmentographyCommand> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+
         public Result Execute(ExternalCommandData commandData, ref string message, ElementSet elements)
         {
             try
@@ -16,13 +18,10 @@ namespace ApartmentCalculator
                 UIDocument uidoc = commandData.Application.ActiveUIDocument;
                 Document doc = uidoc.Document;
 
-                // Создаем логгер
-                IModuleLogger logger = LoggerFactory.CreateLogger<ApartmentographyCommand>(doc.PathName);
-                
-                logger.Information("Запуск команды квартирографии");
+                _logger.LogInformation("Запуск команды квартирографии");
 
-                // Создаем анализатор с логгером
-                BuildingAnalyzer analyzer = new(logger);
+                // Создаем анализатор с логгером из DI
+                BuildingAnalyzer analyzer = new(_logger);
 
                 using (Transaction t = new(doc, "Квартирография"))
                 {
@@ -31,7 +30,7 @@ namespace ApartmentCalculator
                     // Запуск анализа
                     var results = analyzer.Analyze(doc);
                     
-                    logger.Information("Анализ завершен. Найдено помещений: {Count}", results.Count);
+                    _logger.LogInformation("Анализ завершен. Найдено помещений: {Count}", results.Count);
                     
                     t.Commit();
                 }
@@ -40,6 +39,7 @@ namespace ApartmentCalculator
             }
             catch (Exception ex)
             {
+                _logger.LogError(ex, "Ошибка выполнения команды квартирографии");
                 message = ex.Message;
                 return Result.Failed;
             }

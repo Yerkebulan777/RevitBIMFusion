@@ -1,6 +1,6 @@
 using ApartmentCalculator.Model;
 using Autodesk.Revit.DB;
-using Autodesk.Revit.DB.Architecture;
+using Room = Autodesk.Revit.DB.Architecture.Room;
 
 namespace ApartmentCalculator
 {

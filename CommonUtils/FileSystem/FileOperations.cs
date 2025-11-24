@@ -1,4 +1,4 @@
-﻿using CommonUtils.Logger;
+﻿using Microsoft.Extensions.Logging;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
@@ -11,12 +11,17 @@ namespace CommonUtils.FileSystem
     /// </summary>
     public static class FileOperations
     {
-        private static readonly IModuleLogger Logger = LoggerFactory.CreateLogger<FileOperationsClass>();
+        // Note: For static class, consider using a factory pattern or service locator to get logger
+        // For now, making it nullable to allow initialization from outside
+        private static ILogger? _logger;
 
         /// <summary>
-        /// Вспомогательный класс для логгера (обход ограничения статических классов).
+        /// Initialize logger for FileOperations
         /// </summary>
-        private sealed class FileOperationsClass { }
+        public static void Initialize(ILogger logger)
+        {
+            _logger = logger;
+        }
 
         /// <summary>
         /// Предметные константы, задающие временные и размерные пороги для файловых операций.
@@ -173,7 +178,7 @@ namespace CommonUtils.FileSystem
 
             string folderPath = Path.GetDirectoryName(expectedFilePath);
 
-            Logger.Information("Starting file verification for: {ExpectedPath}", expectedFilePath);
+            _logger?.LogInformation("Starting file verification for: {ExpectedPath}", expectedFilePath);
 
             while (stopwatch.Elapsed.TotalSeconds < maxWaitTimeSeconds)
             {
@@ -185,7 +190,7 @@ namespace CommonUtils.FileSystem
 
                     if (!string.IsNullOrEmpty(matchedFile))
                     {
-                        Logger.Debug("Found potential match: {MatchedFile}", matchedFile!);
+                        _logger?.LogDebug("Found potential match: {MatchedFile}", matchedFile!);
 
                         // Критическая секция: получаем эксклюзивную блокировку и выполняем переименование атомарно.
                         // Это предотвращает гонки, когда несколько потоков пытаются переименовать один и тот же файл.
@@ -199,12 +204,12 @@ namespace CommonUtils.FileSystem
                                 if (!existingFiles.Contains(resultPath!))
                                 {
                                     existingFiles.Add(resultPath!);
-                                    Logger.Information("Successfully verified and renamed file: {ResultPath}", resultPath!);
+                                    _logger?.LogInformation("Successfully verified and renamed file: {ResultPath}", resultPath!);
                                     return true;
                                 }
                                 else
                                 {
-                                    Logger.Warning("File already exists in tracking list: {ResultPath}", resultPath!);
+                                    _logger?.LogWarning("File already exists in tracking list: {ResultPath}", resultPath!);
                                 }
                             }
                         }
@@ -212,19 +217,19 @@ namespace CommonUtils.FileSystem
                 }
                 catch (IOException ioEx)
                 {
-                    Logger.Warning("IO error during file verification (possibly race condition): {Message}", ioEx.Message);
+                    _logger?.LogWarning("IO error during file verification (possibly race condition): {Message}", ioEx.Message);
                 }
                 catch (UnauthorizedAccessException uaEx)
                 {
-                    Logger.Warning("Access denied during file verification: {Message}", uaEx.Message);
+                    _logger?.LogWarning("Access denied during file verification: {Message}", uaEx.Message);
                 }
                 catch (Exception ex)
                 {
-                    Logger.Error(ex, "Unexpected error during file verification: {Message}", ex.Message);
+                    _logger?.LogError(ex, "Unexpected error during file verification: {Message}", ex.Message);
                 }
             }
 
-            Logger.Warning("File verification timeout after {Elapsed} seconds for: {ExpectedPath}",
+            _logger?.LogWarning("File verification timeout after {Elapsed} seconds for: {ExpectedPath}",
                 stopwatch.Elapsed.TotalSeconds, expectedFilePath);
             return false;
         }
@@ -248,13 +253,13 @@ namespace CommonUtils.FileSystem
         {
             if (string.IsNullOrEmpty(sourcePath) || string.IsNullOrEmpty(targetPath))
             {
-                Logger.Warning("Invalid source or target path in RenameFileWithLock");
+                _logger?.LogWarning("Invalid source or target path in RenameFileWithLock");
                 return null;
             }
 
             if (sourcePath.Equals(targetPath, StringComparison.OrdinalIgnoreCase))
             {
-                Logger.Debug("Source and target paths are identical, no rename needed: {Path}", sourcePath);
+                _logger?.LogDebug("Source and target paths are identical, no rename needed: {Path}", sourcePath);
                 return sourcePath;
             }
 
@@ -263,7 +268,7 @@ namespace CommonUtils.FileSystem
 
             try
             {
-                Logger.Debug("Attempting to acquire exclusive lock on: {SourcePath}", sourcePath);
+                _logger?.LogDebug("Attempting to acquire exclusive lock on: {SourcePath}", sourcePath);
 
                 // ВАЖНО: получаем эксклюзивную блокировку исходного файла.
                 // FileShare.None запрещает другим процессам и потокам обращаться к файлу.
@@ -278,44 +283,44 @@ namespace CommonUtils.FileSystem
 
                 sourceStream.Lock(0, long.MaxValue);
                 lockAcquired = true;
-                Logger.Information("Acquired exclusive lock on: {SourcePath}", sourcePath);
+                _logger?.LogInformation("Acquired exclusive lock on: {SourcePath}", sourcePath);
 
                 // Перед переименованием сбрасываем ожидающие запись данные, чтобы гарантировать сохранность.
                 sourceStream.Flush();
 
                 // Переименовываем файл, пока удерживается блокировка.
-                Logger.Information("Renaming file from {Source} to {Target}", sourcePath, targetPath);
+                _logger?.LogInformation("Renaming file from {Source} to {Target}", sourcePath, targetPath);
                 PerformAtomicRename(sourcePath, targetPath);
 
-                Logger.Information("Successfully renamed file to: {TargetPath}", targetPath);
+                _logger?.LogInformation("Successfully renamed file to: {TargetPath}", targetPath);
                 return targetPath;
             }
             catch (FileNotFoundException fnfEx)
             {
-                Logger.Error(fnfEx, "File not found when trying to rename (race condition - file deleted): {SourcePath}", sourcePath);
+                _logger?.LogError(fnfEx, "File not found when trying to rename (race condition - file deleted): {SourcePath}", sourcePath);
                 return null;
             }
             catch (IOException ioEx)
             {
                 if (lockAcquired)
                 {
-                    Logger.Error(ioEx, "IO error during rename operation: {Message}", ioEx.Message);
+                    _logger?.LogError(ioEx, "IO error during rename operation: {Message}", ioEx.Message);
                 }
                 else
                 {
                     // Файл заблокирован другим процессом или потоком.
-                    Logger.Debug("Could not acquire exclusive lock (file in use by another thread/process): {SourcePath} - {Message}", sourcePath, ioEx.Message);
+                    _logger?.LogDebug("Could not acquire exclusive lock (file in use by another thread/process): {SourcePath} - {Message}", sourcePath, ioEx.Message);
                 }
                 return null;
             }
             catch (UnauthorizedAccessException uaEx)
             {
-                Logger.Error(uaEx, "Access denied when trying to rename file: {SourcePath}", sourcePath);
+                _logger?.LogError(uaEx, "Access denied when trying to rename file: {SourcePath}", sourcePath);
                 return null;
             }
             catch (Exception ex)
             {
-                Logger.Error(ex, "Unexpected error renaming file from {Source} to {Target}", sourcePath, targetPath);
+                _logger?.LogError(ex, "Unexpected error renaming file from {Source} to {Target}", sourcePath, targetPath);
                 return null;
             }
             finally
@@ -331,7 +336,7 @@ namespace CommonUtils.FileSystem
                         }
                         catch (IOException unlockEx)
                         {
-                            Logger.Debug("Unlock failed during cleanup: {Message}", unlockEx.Message);
+                            _logger?.LogDebug("Unlock failed during cleanup: {Message}", unlockEx.Message);
                         }
                     }
 
@@ -380,38 +385,38 @@ namespace CommonUtils.FileSystem
 #endif
         }
 
-        /// <summary>
-        /// Пытается переименовать файл и возвращает путь к файлу после попытки.
-        /// УСТАРЕЛО: используйте RenameFileWithLock для потокобезопасной работы.
-        /// Метод сохранён для обратной совместимости, но содержит состояния гонки.
-        /// </summary>
-        [Obsolete("This method has race conditions. Use RenameFileWithLock instead for thread-safe operations.")]
-        public static string? RenameFile(string sourcePath, string targetPath)
-        {
-            Logger.Warning("Using deprecated RenameFile method. Consider using RenameFileWithLock for thread safety.");
-
-            if (sourcePath != targetPath)
-            {
-                try
-                {
-                    File.Move(sourcePath, targetPath);
-                    return targetPath; // Переименование удалось
-                }
-                catch (Exception ex)
-                {
-                    Logger.Error(ex, "Failed to rename file from {Source} to {Target}", sourcePath, targetPath);
-                    return sourcePath;
-                }
-            }
-
-            return sourcePath;
-        }
-
         #endregion
 
     }
 
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 

@@ -1,4 +1,25 @@
-п»ї            Dictionary<string, ApartmentInfo> apartments = [];
+using ApartmentCalculator.Model;
+using Autodesk.Revit.DB.Architecture;
+using Microsoft.Extensions.Logging;
+
+namespace ApartmentCalculator
+{
+    /// <summary>
+    /// Калькулятор площадей квартир
+    /// </summary>
+    public class ApartmentAreaCalculator(ILogger logger)
+    {
+        private readonly ILogger _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        private const double SQFT_TO_SQM = 0.09290304; // Квадратные футы в квадратные метры
+        private const double AREA_THRESHOLD = 0.5; // Минимальная площадь помещения в квадратных футах
+        private const int rounding = 2; // Точность округления
+
+        /// <summary>
+        /// Обработка помещений и группировка их в квартиры
+        /// </summary>
+        public Dictionary<string, ApartmentInfo> ProcessRooms(List<RoomInfo> roomInfos)
+        {
+            Dictionary<string, ApartmentInfo> apartments = [];
 
             for (int idx = 0; idx < roomInfos.Count; idx++)
             {
@@ -58,13 +79,11 @@
         {
             if (string.IsNullOrEmpty(room.Number))
             {
-                _logger.Debug("РќРѕРјРµСЂ РЅРµ Р·Р°РґР°РЅ: {RoomName} ({LevelName})", room.Name, room.Level.Name);
-                throw new InvalidOperationException($"РќРѕРјРµСЂ РЅРµ Р·Р°РґР°РЅ: {room.Name} ({room.Level.Name})");
+                _logger.LogDebug("Номер не задан: {RoomName} ({LevelName})", room.Name, room.Level.Name);
+                throw new InvalidOperationException($"Номер не задан: {room.Name} ({room.Level.Name})");
             }
 
             return room.Number;
         }
-
-
     }
 }

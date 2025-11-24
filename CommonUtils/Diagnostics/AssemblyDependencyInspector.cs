@@ -1,4 +1,4 @@
-using CommonUtils.Logger;
+using Microsoft.Extensions.Logging;
 using System.Diagnostics;
 using System.IO;
 using System.Reflection;
@@ -29,9 +29,9 @@ namespace CommonUtils.Diagnostics
 
     public sealed class AssemblyDependencyInspector
     {
-        private readonly IModuleLogger _logger;
+        private readonly ILogger _logger;
 
-        public AssemblyDependencyInspector(IModuleLogger logger)
+        public AssemblyDependencyInspector(ILogger logger)
         {
             _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         }
@@ -59,7 +59,7 @@ namespace CommonUtils.Diagnostics
 
                 DependencyAnalysisResult[] results = refs.Select(CheckDependency).ToArray();
 
-                _logger.Information("Analyzing {0} dependencies", refs.Length);
+                _logger.LogInformation("Analyzing {Count} dependencies", refs.Length);
 
                 // Сводка
                 int total = results.Length;
@@ -115,14 +115,14 @@ namespace CommonUtils.Diagnostics
 
                 _ = sb.AppendLine("Analysis time: " + sw.ElapsedMilliseconds + "ms");
 
-                _logger.Information("Analysis completed in {0}ms", sw.ElapsedMilliseconds);
+                _logger.LogInformation("Analysis completed in {ElapsedMs}ms", sw.ElapsedMilliseconds);
 
                 return sb;
             }
             catch (Exception ex)
             {
                 _ = sb.AppendLine("Analysis failed: " + ex.Message);
-                _logger.Error(ex, "Analysis failed");
+                _logger.LogError(ex, "Analysis failed");
                 return sb;
             }
         }
@@ -143,14 +143,14 @@ namespace CommonUtils.Diagnostics
                     string name = refName.Name ?? "Unknown";
                     string expectedVer = refName.Version?.ToString() ?? "Unknown";
                     string actualVer = loadedVer ?? "Unknown";
-                    _logger.Warning("Conflict: {0} expects {1}, loaded {2}", name, expectedVer, actualVer);
+                    _logger.LogWarning("Conflict: {Name} expects {ExpectedVersion}, loaded {ActualVersion}", name, expectedVer, actualVer);
                 }
 
                 return new DependencyAnalysisResult(refName, true, loadedVer, false, hasConflict, default(string?));
             }
             catch (FileNotFoundException)
             {
-                _logger.Error("Missing: {0}", refName.Name);
+                _logger.LogError("Missing: {Name}", refName.Name);
                 return new DependencyAnalysisResult(refName, false, default(string?), true, false, default(string?));
             }
             catch (Exception ex)

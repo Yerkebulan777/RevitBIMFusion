@@ -1,17 +1,22 @@
 using ApartmentCalculator.Model;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Architecture;
-using CommonUtils.Logger;
+using Microsoft.Extensions.Logging;
 using RevitUtils;
 using RevitUtils.Helpers;
 
 namespace ApartmentCalculator
 {
-    public sealed class BuildingAnalyzer(IModuleLogger logger)
+    public sealed class BuildingAnalyzer
     {
-        private readonly IModuleLogger _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        private readonly ILogger _logger;
 
         private const int ElevationOffsetMm = -3000;
+
+        public BuildingAnalyzer(ILogger logger)
+        {
+            _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        }
 
         public List<RoomInfo> Analyze(Document doc)
         {
@@ -26,7 +31,7 @@ namespace ApartmentCalculator
 
             List<Level> levels = CollectorHelper.GetSortedLevels(doc);
 
-            _logger?.Debug("Найдено лестниц (семейства): {Count}", stairPoints.Count);
+            _logger?.LogDebug("Найдено лестниц (семейства): {Count}", stairPoints.Count);
 
             foreach (Level level in levels.Where(lvl => lvl.IsValidObject))
             {
@@ -36,7 +41,7 @@ namespace ApartmentCalculator
 
                     if (elevation > ElevationOffsetMm)
                     {
-                        _logger?.Information("Анализ уровня: {LevelName}", level.Name);
+                        _logger?.LogInformation("Анализ уровня: {LevelName}", level.Name);
 
                         List<Room> roomsOnLevel = GetRoomsOnLevel(level);
 
@@ -47,18 +52,6 @@ namespace ApartmentCalculator
                             List<DoorInfo> doors = doorAnalyzer.ExtractDoors(doc, level, activePhase);
 
                             // Построение графа
-                            // RoomGraphBuilder.BuildGraph is likely static or needs refactoring too? 
-                            // Assuming it's static for now as it wasn't in the list, but checking it would be good.
-                            // Wait, RoomGraphBuilder probably uses RoomMappingManager.TryGetMapping which is now instance method.
-                            // I need to check RoomGraphBuilder.
-                            
-                            // Let's assume RoomGraphBuilder needs refactoring too if it uses RoomMappingManager.
-                            // But for now, let's instantiate what we can.
-                            
-                            // Actually, RoomGraphBuilder likely calls RoomMappingManager.TryGetMapping. 
-                            // Since I changed TryGetMapping to instance method, RoomGraphBuilder will break if it calls it statically.
-                            // I need to check RoomGraphBuilder.
-                            
                             Dictionary<ElementId, RoomInfo> graph = RoomGraphBuilder.BuildGraph(roomsOnLevel, doors, mappingManager);
 
                             // Дополнительные инфраструктурные объекты на этаже (Лифты, Тамбуры по имени)
@@ -100,19 +93,19 @@ namespace ApartmentCalculator
 
                             allGroups.AddRange(groups);
 
-                            _logger?.Debug("{LevelName}: {RoomCount} помещений, {GroupCount} групп", level.Name, roomsOnLevel.Count, groups.Count);
+                            _logger?.LogDebug("{LevelName}: {RoomCount} помещений, {GroupCount} групп", level.Name, roomsOnLevel.Count, groups.Count);
                         }
                     }
                 }
                 catch (Exception ex)
                 {
-                    _logger?.Error("Уровень {LevelName}: {Error}", level.Name, ex.Message);
+                    _logger?.LogError(ex, "Уровень {LevelName}: {Error}", level.Name, ex.Message);
                 }
             }
 
             List<RoomInfo> result = ProcessGroups(allGroups);
             int apartmentCount = result.Select(r => r.ApartmentNumber).Distinct().Count();
-            _logger?.Information("Завершено: {ApartmentCount} кв., {RoomCount} помещений", apartmentCount, result.Count);
+            _logger?.LogInformation("Завершено: {ApartmentCount} кв., {RoomCount} помещений", apartmentCount, result.Count);
 
             return result;
         }
@@ -144,7 +137,7 @@ namespace ApartmentCalculator
             }
             catch (Exception ex)
             {
-                _logger?.Error("Ошибка фазы: {Error}", ex.Message);
+                _logger?.LogError(ex, "Ошибка фазы: {Error}", ex.Message);
                 throw;
             }
         }
@@ -162,7 +155,7 @@ namespace ApartmentCalculator
             }
             catch (Exception ex)
             {
-                _logger?.Error("Помещения {LevelName}: {Error}", level.Name, ex.Message);
+                _logger?.LogError(ex, "Помещения {LevelName}: {Error}", level.Name, ex.Message);
                 throw;
             }
         }
@@ -193,7 +186,7 @@ namespace ApartmentCalculator
             }
             catch (Exception ex)
             {
-                _logger?.Warning("Точка входа: {Error}", ex.Message);
+                _logger?.LogWarning("Точка входа: {Error}", ex.Message);
                 return XYZ.Zero;
             }
         }
@@ -226,7 +219,7 @@ namespace ApartmentCalculator
             }
             catch (Exception ex)
             {
-                _logger?.Warning("Точка лестницы: {Error}", ex.Message);
+                _logger?.LogWarning("Точка лестницы: {Error}", ex.Message);
                 return XYZ.Zero;
             }
         }
@@ -256,7 +249,7 @@ namespace ApartmentCalculator
             }
             catch (Exception ex)
             {
-                _logger?.Warning("Ошибка поиска лестниц: {Error}", ex.Message);
+                _logger?.LogWarning("Ошибка поиска лестниц: {Error}", ex.Message);
             }
             return points;
         }
@@ -271,58 +264,58 @@ namespace ApartmentCalculator
                     if (room.Room.Location is LocationPoint loc)
                     {
                         points.Add(loc.Point);
-                    }
-                }
-            }
-            return points;
-        }
+                      }
+                  }
+              }
+              return points;
+          }
 
-        private XYZ CalculatePlanCenter(IEnumerable<RoomInfo> rooms)
-        {
-            double sumX = 0, sumY = 0, sumZ = 0;
-            int count = 0;
+          private XYZ CalculatePlanCenter(IEnumerable<RoomInfo> rooms)
+          {
+              double sumX = 0, sumY = 0, sumZ = 0;
+              int count = 0;
 
-            foreach (var room in rooms)
-            {
-                if (room.Room.Location is LocationPoint loc)
-                {
-                    sumX += loc.Point.X;
-                    sumY += loc.Point.Y;
-                    sumZ += loc.Point.Z;
-                    count++;
-                }
-            }
+              foreach (var room in rooms)
+              {
+                  if (room.Room.Location is LocationPoint loc)
+                  {
+                      sumX += loc.Point.X;
+                      sumY += loc.Point.Y;
+                      sumZ += loc.Point.Z;
+                      count++;
+                  }
+              }
 
-            if (count == 0) return XYZ.Zero;
-            return new XYZ(sumX / count, sumY / count, sumZ / count);
-        }
+              if (count == 0) return XYZ.Zero;
+              return new XYZ(sumX / count, sumY / count, sumZ / count);
+          }
 
-        private (double width, double height) CalculatePlanDimensions(IEnumerable<RoomInfo> rooms)
-        {
-            double minX = double.MaxValue, maxX = double.MinValue;
-            double minY = double.MaxValue, maxY = double.MinValue;
-            bool hasData = false;
+          private (double width, double height) CalculatePlanDimensions(IEnumerable<RoomInfo> rooms)
+          {
+              double minX = double.MaxValue, maxX = double.MinValue;
+              double minY = double.MaxValue, maxY = double.MinValue;
+              bool hasData = false;
 
-            foreach (var room in rooms)
-            {
-                BoundingBoxXYZ bbox = room.Room.get_BoundingBox(null);
-                if (bbox != null)
-                {
-                    if (bbox.Min.X < minX) minX = bbox.Min.X;
-                    if (bbox.Max.X > maxX) maxX = bbox.Max.X;
-                    if (bbox.Min.Y < minY) minY = bbox.Min.Y;
-                    if (bbox.Max.Y > maxY) maxY = bbox.Max.Y;
-                    hasData = true;
-                }
-            }
+              foreach (var room in rooms)
+              {
+                  BoundingBoxXYZ bbox = room.Room.get_BoundingBox(null);
+                  if (bbox != null)
+                  {
+                      if (bbox.Min.X < minX) minX = bbox.Min.X;
+                      if (bbox.Max.X > maxX) maxX = bbox.Max.X;
+                      if (bbox.Min.Y < minY) minY = bbox.Min.Y;
+                      if (bbox.Max.Y > maxY) maxY = bbox.Max.Y;
+                      hasData = true;
+                  }
+              }
 
-            if (!hasData) return (0, 0);
+              if (!hasData) return (0, 0);
 
-            // Размеры в футах -> метры
-            double width = (maxX - minX) * 0.3048;
-            double height = (maxY - minY) * 0.3048;
+              // Размеры в футах -> метры
+              double width = (maxX - minX) * 0.3048;
+              double height = (maxY - minY) * 0.3048;
 
-            return (width, height);
-        }
+              return (width, height);
+          }
+      }
     }
-}

@@ -1,4 +1,4 @@
-﻿using CommonUtils.Logger;
+﻿using Microsoft.Extensions.Logging;
 using System.IO;
 using System.Runtime.InteropServices;
 
@@ -11,7 +11,17 @@ namespace CommonUtils.FileSystem
 
     public static class FileUnlockHelper
     {
-        private static readonly IModuleLogger Logger = LoggerFactory.CreateLogger<FileUnlockHelperClass>();
+        // Note: For static class, consider using a factory pattern or service locator to get logger
+        // For now, making it nullable to allow initialization from outside
+        private static ILogger? _logger;
+
+        /// <summary>
+        /// Initialize logger for FileUnlockHelper
+        /// </summary>
+        public static void Initialize(ILogger logger)
+        {
+            _logger = logger;
+        }
 
         [DllImport("kernel32.dll", SetLastError = true)]
         private static extern bool GetProcessId(IntPtr processHandle);
@@ -30,12 +40,10 @@ namespace CommonUtils.FileSystem
             }
             catch (Exception ex)
             {
-                Logger.Error($"Error while trying to unlock a file '{filePath}': {ex.Message}");
+                _logger?.LogError(ex, "Error while trying to unlock a file '{FilePath}': {Message}", filePath, ex.Message);
                 return false;
             }
         }
-
-
     }
 }
 
