@@ -4,7 +4,7 @@ using AIFramework.Helpers;
 using AIFramework.Models;
 using AIFramework.Settings;
 using AIFramework.Telemetry;
-using CommonUtils.Logger;
+using Microsoft.Extensions.Logging;
 using Newtonsoft.Json;
 using System.Diagnostics;
 using System.Net;
@@ -24,18 +24,18 @@ namespace AIAssistant.ApiClients
         });
 
         protected readonly HttpClient _httpClient;
-        protected readonly IModuleLogger _logger;
+        protected readonly ILogger _logger;
         protected readonly string _providerName;
         protected readonly string? _apiKey;
         protected readonly AIModel _model;
         private readonly HttpClientHandler? _customHandler;
         private readonly bool _usesCustomClient;
 
-        public BaseApiClient(AIModel model, AppSettings settings)
+        public BaseApiClient(AIModel model, AppSettings settings, ILogger? logger = null)
         {
             _model = model;
             _apiKey = GetDecryptedApiKey(model);
-            _logger = ModuleLogger.Create<BaseApiClient>();
+            _logger = logger ?? throw new ArgumentNullException(nameof(logger));
             _providerName = model.Provider.ToString();
 
             // Используем shared HttpClient если прокси не настроен
@@ -66,7 +66,7 @@ namespace AIAssistant.ApiClients
                 // Применяем timeout через CancellationToken в SendRequestAsync
                 if (settings?.RequestTimeoutSeconds != null && settings.RequestTimeoutSeconds != 60)
                 {
-                    _logger.Warning("Custom timeout ignored when using shared HttpClient. Use CancellationToken for custom timeouts.");
+                    _logger.LogWarning("Custom timeout ignored when using shared HttpClient. Use CancellationToken for custom timeouts.");
                 }
             }
         }
@@ -110,7 +110,7 @@ namespace AIAssistant.ApiClients
             }
             catch (Exception ex)
             {
-                _logger.Error(ex, "Error tracking token usage from API response.");
+                _logger.LogError(ex, "Error tracking token usage from API response.");
             }
         }
 

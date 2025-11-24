@@ -1,5 +1,5 @@
 ﻿using Autodesk.Revit.DB;
-using CommonUtils.Logger;
+using Microsoft.Extensions.Logging;
 using RevitUtils;
 using System.Diagnostics;
 using System.Text;
@@ -7,14 +7,14 @@ using System.Text.RegularExpressions;
 
 namespace LevelAssignment
 {
-    public sealed class FloorInfoGenerator(IModuleLogger logger)
+    public sealed class FloorInfoGenerator(ILogger logger)
     {
         private const int TOP_OFFSET = 3; // Кол-во "верхниx" уровней
         private const double DEVIATION = 1000;  // Допустимое отклонение (мм)
         private const double MIN_HEIGHT = 1500; // Минимальная высота этажа (мм)
         private static readonly int[] specialFloorNumbers = new int[] { 99, 100, 101 }; // Специальные номера этажей
         private static readonly Regex levelNumberRegex = new(@"^\d{1,3}.", RegexOptions.Compiled);
-        private readonly IModuleLogger _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        private readonly ILogger _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 
         /// <summary>
         /// Вычисляет модели этажей на основе уровней проекта
@@ -50,7 +50,7 @@ namespace LevelAssignment
 
             Dictionary<int, Level> levelDictionary = new Dictionary<int, Level>();
 
-            _logger.Debug("CalculateFloorNumber: {Count} levels...", levelTotalCount);
+            _logger.LogDebug("CalculateFloorNumber: {Count} levels...", levelTotalCount);
 
             for (int idx = 0; idx < levelTotalCount; idx++)
             {
@@ -60,7 +60,7 @@ namespace LevelAssignment
 
                 if (IsDuplicateLevel(elevation, previousElevation, out double difference))
                 {
-                    _logger.Warning("Skip duplicate level {LevelName}", level.Name);
+                    _logger.LogWarning("Skip duplicate level {LevelName}", level.Name);
                     levelDictionary[currentNumber] = level;
                     previousElevation = elevation;
                     continue;
@@ -82,7 +82,7 @@ namespace LevelAssignment
                 previousElevation = elevation;
             }
 
-            _logger.Debug("Result: {Count} floor mappings", levelDictionary.Count);
+            _logger.LogDebug("Result: {Count} floor mappings", levelDictionary.Count);
 
             return levelDictionary;
         }
@@ -127,7 +127,7 @@ namespace LevelAssignment
 
             _ = logBuilder.AppendLine($" ▶ Number change {context.FloorNumber} ⇒ {resultNumber}");
 
-            _logger.Debug(logBuilder.ToString());
+            _logger.LogDebug(logBuilder.ToString());
 
             return resultNumber;
         }

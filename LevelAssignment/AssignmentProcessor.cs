@@ -1,14 +1,14 @@
 ﻿using Autodesk.Revit.DB;
-using CommonUtils.Logger;
+using Microsoft.Extensions.Logging;
 using RevitUtils;
 using System.Text;
 
 namespace LevelAssignment
 {
-    public sealed class AssignmentProcessor(Document document, IModuleLogger logger)
+    public sealed class AssignmentProcessor(Document document, ILogger logger)
     {
         private readonly Document _document = document ?? throw new ArgumentNullException(nameof(document));
-        private readonly IModuleLogger _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        private readonly ILogger _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         private readonly FloorInfoGenerator _floorInfoGenerator = new(logger);
         private readonly BoundaryCalculator _boundaryCalculator = new(logger);
 
@@ -33,7 +33,7 @@ namespace LevelAssignment
 
             if (LevelSharedParameter is null)
             {
-                _logger.Warning("Shared parameter {ParameterGuid} not found", sharedParameterGuid);
+                _logger.LogWarning("Shared parameter {ParameterGuid} not found", sharedParameterGuid);
                 throw new InvalidOperationException($"Shared parameter {sharedParameterGuid} not found");
             }
 

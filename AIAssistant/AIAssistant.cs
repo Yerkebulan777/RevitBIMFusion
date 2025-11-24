@@ -5,21 +5,16 @@ using AIFramework.Helpers;
 using AIFramework.Models;
 using AIFramework.Settings;
 using AIFramework.Telemetry;
-using CommonUtils.Logger;
+using Microsoft.Extensions.Logging;
 
 namespace AIAssistant
 {
-    public class AIAssistant
+    public class AIAssistant(ILogger<AIAssistant>? logger = null)
     {
-        private readonly IModuleLogger _logger = ModuleLogger.Create<AIAssistant>();
+        private readonly ILogger<AIAssistant> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         private readonly ResponseCache _responseCache = new(TimeSpan.FromHours(SettingsManager.Instance.Settings.CacheExpirationHours));
-        private readonly TokenUsageTracker _tokenTracker = TokenUsageTracker.Instance;
         private readonly Dictionary<Guid, Func<string, Task<string>>> _providerFuncCache = [];
-
-        public AIAssistant()
-        {
-            _logger.Information("AI Assistant initialized.");
-        }
+        private readonly TokenUsageTracker _tokenTracker = TokenUsageTracker.Instance;
 
         public async Task<string> GetResponseAsync(string input, AIModel model)
         {
@@ -33,7 +28,7 @@ namespace AIAssistant
                 return $"Модель '{model.Name}' отключена.";
             }
 
-            _logger.Information("Запрос к модели: {ModelName}, Провайдер: {Provider}", model.Name, model.Provider);
+            _logger.LogInformation("Запрос к модели: {ModelName}, Провайдер: {Provider}", model.Name, model.Provider);
 
             try
             {
@@ -42,7 +37,7 @@ namespace AIAssistant
             }
             catch (Exception ex)
             {
-                _logger.Error(ex, "Ошибка при работе с моделью {ModelName}", model.Name);
+                _logger.LogError(ex, "Ошибка при работе с моделью {ModelName}", model.Name);
                 return $"Ошибка: {ex.Message}";
             }
         }
