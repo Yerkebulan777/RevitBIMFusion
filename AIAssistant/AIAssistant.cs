@@ -18,7 +18,7 @@ namespace AIAssistant
 
         public async Task<string> GetResponseAsync(string input, AIModel model)
         {
-            if (model == null)
+            if (model is null)
             {
                 return "Модель не выбрана.";
             }
@@ -28,11 +28,10 @@ namespace AIAssistant
                 return $"Модель '{model.Name}' отключена.";
             }
 
-            _logger.LogInformation("Запрос к модели: {ModelName}, Провайдер: {Provider}", model.Name, model.Provider);
-
             try
             {
                 Func<string, Task<string>> providerFunc = GetProviderFuncForModel(model);
+                _logger.LogInformation("Запрос к модели: {ModelName}, Провайдер: {Provider}", model.Name, model.Provider);
                 return await providerFunc(input);
             }
             catch (Exception ex)
