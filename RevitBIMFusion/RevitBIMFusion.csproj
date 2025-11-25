@@ -55,6 +55,10 @@
         <!-- IOC -->
         <PackageReference Include="Microsoft.Extensions.Hosting" />
 
+        <!-- Logging -->
+        <PackageReference Include="NLog" />
+        <PackageReference Include="NLog.Extensions.Logging" />
+
 		<!-- Build -->
 		<PackageReference Include="ILRepack" ExcludeAssets="Runtime" />
 

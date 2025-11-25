@@ -6,11 +6,10 @@ namespace AIFramework.Settings
     public abstract class ModuleSettingsManager<TSettings>(string moduleName, ILogger logger) where TSettings : class, new()
     {
         private readonly ILogger _logger = logger ?? throw new ArgumentNullException(nameof(logger));
-        private readonly string _settingsFilePath = InitializeSettingsPath(moduleName, logger);
+        private readonly string _settingsFilePath = InitializeSettingsPath(moduleName);
+        public TSettings Settings { get; protected set; } = new TSettings();
 
-        public TSettings Settings { get; protected set; }
-
-        private static string InitializeSettingsPath(string moduleName, ILogger logger)
+        private static string InitializeSettingsPath(string moduleName)
         {
             if (string.IsNullOrWhiteSpace(moduleName))
             {

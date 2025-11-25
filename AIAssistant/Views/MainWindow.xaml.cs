@@ -13,7 +13,7 @@ namespace AIAssistant.UI
         private readonly ModelManager _modelManager;
         private readonly ILogger _logger;
 
-        public MainWindow(ILogger<MainWindow> logger)
+        public MainWindow(ILogger<AIAssistant> logger)
         {
             _logger = logger;
             _modelManager = ModelManager.Instance;

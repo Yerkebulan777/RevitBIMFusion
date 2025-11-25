@@ -1,8 +1,10 @@
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
-using NLog;
+using Microsoft.Extensions.Logging; // bring logging extensions into scope
 using NLog.Config;
+using NLog.Extensions.Logging; // For AddNLog + NLogProviderOptions
 using NLog.Targets;
+
+using MSILogger = Microsoft.Extensions.Logging.ILogger;
 
 namespace RevitBIMFusion
 {
@@ -18,21 +20,44 @@ namespace RevitBIMFusion
         /// <param name="services">Service collection.</param>
         /// <param name="logDirectory">Optional custom log directory. Default: {BaseDirectory}/Logs</param>
         /// <returns>Service collection for chaining.</returns>
-        public static IServiceCollection AddNLogLogging(
-            this IServiceCollection services, 
-            string? logDirectory = null)
+        public static IServiceCollection AddNLogLogging(this IServiceCollection services, string? logDirectory = null)
         {
-            var logDir = logDirectory ?? System.IO.Path.Combine(
-                AppDomain.CurrentDomain.BaseDirectory, 
-                "Logs");
-
-            ConfigureNLog(logDir);
-
-            services.AddLogging(builder =>
+            if (services == null)
             {
-                builder.ClearProviders();
-                builder.SetMinimumLevel(Microsoft.Extensions.Logging.LogLevel.Debug);
-                builder.AddNLog(new NLogProviderOptions
+                throw new ArgumentNullException(nameof(services));
+            }
+
+            string logDir = logDirectory ?? System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Logs");
+
+            // Ensure directory exists
+            try
+            {
+                if (!System.IO.Directory.Exists(logDir))
+                {
+                    _ = System.IO.Directory.CreateDirectory(logDir);
+                }
+            }
+            catch (Exception ex)
+            {
+                // If directory cannot be created, fallback to base directory
+                logDir = AppDomain.CurrentDomain.BaseDirectory;
+                InternalFallbackLog(ex, logDir);
+            }
+
+            try
+            {
+                ConfigureNLog(logDir);
+                NLog.LogManager.ReconfigExistingLoggers();
+            }
+            catch (Exception ex)
+            {
+                InternalFallbackLog(ex, logDir);
+            }
+
+            _ = services.AddLogging(builder =>
+            {
+                // Avoid ClearProviders/SetMinimumLevel to prevent ambiguity across Microsoft.Extensions packages
+                _ = builder.AddNLog(new NLogProviderOptions
                 {
                     CaptureMessageTemplates = true,
                     CaptureMessageProperties = true,
@@ -49,21 +74,27 @@ namespace RevitBIMFusion
         /// <param name="services">Service collection.</param>
         /// <param name="configureNLog">Action to configure NLog.</param>
         /// <returns>Service collection for chaining.</returns>
-        public static IServiceCollection AddNLogLogging(
-            this IServiceCollection services,
-            Action<LoggingConfiguration> configureNLog)
+        public static IServiceCollection AddNLogLogging(this IServiceCollection services, Action<LoggingConfiguration> configureNLog)
         {
-            if (configureNLog == null) throw new ArgumentNullException(nameof(configureNLog));
-
-            var config = new LoggingConfiguration();
-            configureNLog(config);
-            LogManager.Configuration = config;
-
-            services.AddLogging(builder =>
+            if (services == null)
             {
-                builder.ClearProviders();
-                builder.SetMinimumLevel(Microsoft.Extensions.Logging.LogLevel.Debug);
-                builder.AddNLog();
+                throw new ArgumentNullException(nameof(services));
+            }
+
+            if (configureNLog == null)
+            {
+                throw new ArgumentNullException(nameof(configureNLog));
+            }
+
+            LoggingConfiguration config = new();
+            configureNLog(config);
+            NLog.LogManager.Configuration = config;
+            NLog.LogManager.ReconfigExistingLoggers();
+
+            _ = services.AddLogging(builder =>
+            {
+                // Avoid ClearProviders/SetMinimumLevel to prevent ambiguity across Microsoft.Extensions packages
+                _ = builder.AddNLog();
             });
 
             return services;
@@ -75,54 +106,63 @@ namespace RevitBIMFusion
         /// <param name="logger">Logger instance.</param>
         /// <param name="operationName">Name of the operation.</param>
         /// <returns>Disposable scope.</returns>
-        public static IDisposable BeginTimedScope(this ILogger logger, string operationName)
+        public static IDisposable BeginTimedScope(this MSILogger logger, string operationName)
         {
-            if (logger == null) throw new ArgumentNullException(nameof(logger));
-            if (string.IsNullOrWhiteSpace(operationName))
-                throw new ArgumentException("Operation name cannot be empty", nameof(operationName));
-
-            return new TimedScope(logger, operationName);
+            return logger == null
+                ? throw new ArgumentNullException(nameof(logger))
+                : string.IsNullOrWhiteSpace(operationName)
+                ? throw new ArgumentException("Operation name cannot be empty", nameof(operationName))
+                : (IDisposable)new TimedScope(logger, operationName);
         }
 
         private static void ConfigureNLog(string logDirectory)
         {
-            var config = new LoggingConfiguration();
+            LoggingConfiguration config = new();
 
-            var fileTarget = new FileTarget("allfile")
+            FileTarget fileTarget = new("allfile")
             {
                 FileName = System.IO.Path.Combine(logDirectory, "${logger:shortName=true}.log"),
                 Layout = "${longdate} | ${level:uppercase=true:padding=-5} | ${message} ${exception:format=tostring}",
-                ArchiveFileName = System.IO.Path.Combine(logDirectory, "${logger:shortName=true}_{#}.log"),
+                ArchiveFileName = System.IO.Path.Combine(logDirectory, "${logger:shortName=true}_${{#}}.log"),
                 ArchiveEvery = FileArchivePeriod.Day,
-                ArchiveNumbering = ArchiveNumberingMode.Date,
-                ArchiveDateFormat = "yyyy-MM-dd",
+                ArchiveSuffixFormat = "yyyy-MM-dd",
                 MaxArchiveFiles = 7,
                 ArchiveAboveSize = 10 * 1024 * 1024, // 10 MB
                 Encoding = System.Text.Encoding.UTF8,
-                ConcurrentWrites = true,
-                KeepFileOpen = false,
                 AutoFlush = true
             };
 
             config.AddTarget(fileTarget);
-            config.AddRule(LogLevel.Debug, LogLevel.Fatal, fileTarget);
+            config.AddRule(NLog.LogLevel.Debug, NLog.LogLevel.Fatal, fileTarget);
 
-            LogManager.Configuration = config;
+            NLog.LogManager.Configuration = config;
+        }
+
+        private static void InternalFallbackLog(Exception ex, string directory)
+        {
+            try
+            {
+                string path = System.IO.Path.Combine(directory, "LoggingInitializationErrors.log");
+                System.IO.File.AppendAllText(path, $"{DateTime.UtcNow:O} INIT_ERROR {ex}\n");
+            }
+            catch
+            {
+                // swallow: last resort, avoid throwing during DI setup
+            }
         }
 
         private sealed class TimedScope : IDisposable
         {
-            private readonly ILogger _logger;
+            private readonly MSILogger _logger;
             private readonly string _operationName;
             private readonly System.Diagnostics.Stopwatch _stopwatch;
             private bool _disposed;
 
-            public TimedScope(ILogger logger, string operationName)
+            public TimedScope(MSILogger logger, string operationName)
             {
                 _logger = logger;
                 _operationName = operationName;
                 _stopwatch = System.Diagnostics.Stopwatch.StartNew();
-
                 _logger.LogInformation("Begin: {OperationName}", operationName);
             }
 
@@ -131,10 +171,8 @@ namespace RevitBIMFusion
                 if (!_disposed)
                 {
                     _stopwatch.Stop();
-                    _logger.LogInformation(
-                        "End: {OperationName} (Duration: {DurationMs}ms)",
-                        _operationName,
-                        _stopwatch.ElapsedMilliseconds);
+                    string msg = $"End: {_operationName} (Duration: {_stopwatch.ElapsedMilliseconds}ms)";
+                    _logger.LogInformation(msg);
                     _disposed = true;
                 }
             }

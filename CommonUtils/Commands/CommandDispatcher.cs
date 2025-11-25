@@ -24,10 +24,7 @@ public sealed class CommandDispatcher(IServiceProvider serviceProvider, ILogger<
             {
                 _logger?.LogInformation("Executing command: {commandKey}", commandKey);
 
-                // Use the logger from DI
-                ILogger moduleLogger = _logger;
-
-                CommandContext context = new(commandKey, commandData, elements, scope.ServiceProvider, moduleLogger)
+                CommandContext context = new(commandKey, commandData, elements, scope.ServiceProvider, logger)
                 {
                     Message = string.Empty
                 };

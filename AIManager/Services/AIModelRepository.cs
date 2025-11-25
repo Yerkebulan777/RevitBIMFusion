@@ -1,7 +1,7 @@
 ﻿using AIFramework.Models;
 using AIFramework.Security;
 using CommonUtils.FileSystem;
-using CommonUtils.Logger;
+using Microsoft.Extensions.Logging;
 using Newtonsoft.Json;
 using System.Collections.ObjectModel;
 using System.IO;
@@ -14,21 +14,21 @@ namespace AIManager.Services
     /// </summary>
     public class AIModelRepository
     {
-        private readonly IModuleLogger _logger;
+        private readonly ILogger _logger;
         private readonly string _modelsFilePath;
         private readonly string _modelsBackupFilePath;
         private readonly SecureStorage _secureStorage;
         public static AIModelRepository Instance => LazyInstance.Value;
         public ObservableCollection<AIModel> Models { get; set; } = [];
+        public string LogFilePath { get; }
 
         public static readonly Lazy<AIModelRepository> LazyInstance = new(() => new AIModelRepository());
 
         private AIModelRepository()
         {
             _secureStorage = new SecureStorage();
-            _logger = ModuleLogger.Create<AIModelRepository>();
 
-            string logDirectoryPath = Path.GetDirectoryName(_logger.LogFilePath)!;
+            string logDirectoryPath = Path.GetDirectoryName(LogFilePath)!;
             string directoryPath = Path.Combine(logDirectoryPath, "AIManager");
 
             PathHelper.EnsureDirectory(directoryPath);
@@ -43,7 +43,7 @@ namespace AIManager.Services
         {
             if (!File.Exists(_modelsFilePath) && File.Exists(_modelsBackupFilePath))
             {
-                _logger.Warning("Main models file not found, restoring from backup.");
+                _logger.LogWarning("Main models file not found, restoring from backup.");
                 File.Copy(_modelsBackupFilePath, _modelsFilePath);
             }
 
@@ -54,18 +54,18 @@ namespace AIManager.Services
                     string json = File.ReadAllText(_modelsFilePath);
                     List<AIModel> loadedModels = JsonConvert.DeserializeObject<List<AIModel>>(json) ?? [];
                     Models = new ObservableCollection<AIModel>(loadedModels);
-                    _logger.Information("Loaded {ModelsCount} models.", Models.Count);
+                    _logger.LogInformation("Loaded {ModelsCount} models.", Models.Count);
                 }
                 else
                 {
                     Models = new ObservableCollection<AIModel>(CreateDefaultModels());
                     SaveModels();
-                    _logger.Information("Created and saved default model list.");
+                    _logger.LogInformation("Created and saved default model list.");
                 }
             }
             catch (Exception ex)
             {
-                _logger.Error(ex, "Failed to load models. Creating default list.");
+                _logger.LogError(ex, "Failed to load models. Creating default list.");
                 Models = new ObservableCollection<AIModel>(CreateDefaultModels());
             }
         }
@@ -81,11 +81,11 @@ namespace AIManager.Services
 
                 string json = JsonConvert.SerializeObject(Models, Formatting.Indented);
                 File.WriteAllText(_modelsFilePath, json);
-                _logger.Information("Models successfully saved.");
+                _logger.LogInformation("Models successfully saved.");
             }
             catch (Exception ex)
             {
-                _logger.Error(ex, "Failed to save models.");
+                _logger.LogError(ex, "Failed to save models.");
             }
         }
 
