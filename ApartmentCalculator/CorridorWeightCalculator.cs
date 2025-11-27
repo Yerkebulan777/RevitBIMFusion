@@ -578,44 +578,87 @@ namespace ApartmentCalculator
         /// Проверяет, является ли узел "мостом" в графе
         /// 
         /// АЛГОРИТМ (спецификация п. 2, F2):
-        /// 1. Подсчитать связные компоненты ДО удаления узла
-        /// 2. Временно удалить узел из графа
-        /// 3. Подсчитать связные компоненты ПОСЛЕ удаления
-        /// 4. Восстановить узел
+        /// 1. Создать копию структуры связей
+        /// 2. Подсчитать связные компоненты ДО удаления узла
+        /// 3. Временно удалить узел из КОПИИ графа
+        /// 4. Подсчитать связные компоненты ПОСЛЕ удаления
         /// 5. Если количество компонент увеличилось → узел является "мостом"
         /// 
         /// СЛОЖНОСТЬ: O(V + E), где V = вершины, E = ребра
         /// ПРИМЕЧАНИЕ: Дорогая операция! Рекомендуется кэшировать результат.
+        /// ВАЖНО: Метод не модифицирует исходный граф (pure function)
         /// </summary>
         private bool IsBridge(RoomInfo room, Dictionary<ElementId, RoomInfo> graph)
         {
-            // Шаг 1: Подсчитать компоненты ДО удаления
-            int componentsBefore = CountConnectedComponents(graph);
+            // Шаг 1: Создать копию структуры связей
+            Dictionary<ElementId, HashSet<ElementId>> connectionsCopy = CreateConnectionsCopy(graph);
 
-            // Шаг 2: Временно удалить узел
-            HashSet<RoomInfo> neighbors = new(room.ConnectedRooms);
-            foreach (RoomInfo neighbor in neighbors)
+            // Шаг 2: Подсчитать компоненты ДО удаления
+            int componentsBefore = CountConnectedComponents(connectionsCopy, graph);
+
+            // Шаг 3: Временно удалить узел из копии
+            ElementId roomId = room.Room.Id;
+            
+            if (!connectionsCopy.ContainsKey(roomId))
             {
-                neighbor.ConnectedRooms.Remove(room);
+                return false;
             }
-            room.ConnectedRooms.Clear();
 
-            // Шаг 3: Подсчитать компоненты ПОСЛЕ удаления
-            int componentsAfter = CountConnectedComponents(graph);
-
-            // Шаг 4: Восстановить узел
-            foreach (RoomInfo neighbor in neighbors)
+            // Сохранить соседей узла для удаления обратных связей
+            HashSet<ElementId> neighbors = new(connectionsCopy[roomId]);
+            
+            // Удалить все связи узла
+            connectionsCopy[roomId].Clear();
+            
+            // Удалить обратные связи от соседей к узлу
+            foreach (ElementId neighborId in neighbors)
             {
-                neighbor.ConnectedRooms.Add(room);
-                room.ConnectedRooms.Add(neighbor);
+                if (connectionsCopy.ContainsKey(neighborId))
+                {
+                    connectionsCopy[neighborId].Remove(roomId);
+                }
             }
+
+            // Шаг 4: Подсчитать компоненты ПОСЛЕ удаления
+            int componentsAfter = CountConnectedComponents(connectionsCopy, graph);
 
             // Шаг 5: Проверка
             return componentsAfter > componentsBefore;
         }
 
         /// <summary>
+        /// Создает копию структуры связей графа
+        /// 
+        /// Возвращает Dictionary<ElementId, HashSet<ElementId>>, где:
+        /// - Ключ: ID помещения
+        /// - Значение: Множество ID соседних помещений
+        /// </summary>
+        private Dictionary<ElementId, HashSet<ElementId>> CreateConnectionsCopy(Dictionary<ElementId, RoomInfo> graph)
+        {
+            Dictionary<ElementId, HashSet<ElementId>> copy = [];
+
+            foreach (var kvp in graph)
+            {
+                ElementId roomId = kvp.Key;
+                RoomInfo roomInfo = kvp.Value;
+
+                // Создаем новый HashSet для связей этого помещения
+                HashSet<ElementId> neighborIds = [];
+                
+                foreach (RoomInfo neighbor in roomInfo.ConnectedRooms)
+                {
+                    neighborIds.Add(neighbor.Room.Id);
+                }
+
+                copy[roomId] = neighborIds;
+            }
+
+            return copy;
+        }
+
+        /// <summary>
         /// Подсчитывает количество связных компонент в графе (DFS)
+        /// Работает с временной структурой связей
         /// 
         /// АЛГОРИТМ:
         /// 1. Пометить все узлы как непосещенные
@@ -626,16 +669,16 @@ namespace ApartmentCalculator
         /// 
         /// СЛОЖНОСТЬ: O(V + E)
         /// </summary>
-        private int CountConnectedComponents(Dictionary<ElementId, RoomInfo> graph)
+        private int CountConnectedComponents(Dictionary<ElementId, HashSet<ElementId>> connections, Dictionary<ElementId, RoomInfo> graph)
         {
-            HashSet<RoomInfo> visited = [];
+            HashSet<ElementId> visited = [];
             int count = 0;
 
-            foreach (RoomInfo room in graph.Values)
+            foreach (ElementId roomId in connections.Keys)
             {
-                if (!visited.Contains(room))
+                if (!visited.Contains(roomId))
                 {
-                    DFS(room, visited);
+                    DFS(roomId, connections, visited);
                     count++;
                 }
             }
@@ -645,16 +688,20 @@ namespace ApartmentCalculator
 
         /// <summary>
         /// Обход в глубину (Depth-First Search)
+        /// Работает с временной структурой связей
         /// </summary>
-        private void DFS(RoomInfo room, HashSet<RoomInfo> visited)
+        private void DFS(ElementId roomId, Dictionary<ElementId, HashSet<ElementId>> connections, HashSet<ElementId> visited)
         {
-            visited.Add(room);
+            visited.Add(roomId);
 
-            foreach (RoomInfo neighbor in room.ConnectedRooms)
+            if (connections.ContainsKey(roomId))
             {
-                if (!visited.Contains(neighbor))
+                foreach (ElementId neighborId in connections[roomId])
                 {
-                    DFS(neighbor, visited);
+                    if (!visited.Contains(neighborId))
+                    {
+                        DFS(neighborId, connections, visited);
+                    }
                 }
             }
         }
