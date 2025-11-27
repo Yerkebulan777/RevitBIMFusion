@@ -23,17 +23,15 @@ namespace ApartmentCalculator
                 // Создаем анализатор с логгером из DI
                 BuildingAnalyzer analyzer = new(_logger);
 
-                using (Transaction t = new(doc, "Квартирография"))
-                {
-                    t.Start();
-                    
-                    // Запуск анализа
-                    var results = analyzer.Analyze(doc);
-                    
-                    _logger.LogInformation("Анализ завершен. Найдено помещений: {Count}", results.Count);
-                    
-                    t.Commit();
-                }
+                using Transaction t = new(doc, "Квартирография");
+
+                t.Start();
+
+                var results = analyzer.Analyze(doc);
+
+                _logger.LogInformation("Анализ завершен. Найдено помещений: {Count}", results.Count);
+
+                t.Commit();
 
                 return Result.Succeeded;
             }
@@ -44,5 +42,8 @@ namespace ApartmentCalculator
                 return Result.Failed;
             }
         }
+
+
+
     }
 }

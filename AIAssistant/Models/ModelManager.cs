@@ -137,9 +137,9 @@ namespace AIAssistant.Models
         {
             List<AIModel> defaultModels = [];
 
+            string? qwenApiKey = Environment.GetEnvironmentVariable("QWEN_API_KEY");
             string? openaiApiKey = Environment.GetEnvironmentVariable("OPENAI_API_KEY");
             string? geminiApiKey = Environment.GetEnvironmentVariable("GEMINI_API_KEY");
-            string? qwenApiKey = Environment.GetEnvironmentVariable("QWEN_API_KEY");
             string? deepseekApiKey = Environment.GetEnvironmentVariable("DEEPSEEK_API_KEY");
 
             // Преднастроенные модели OpenAI

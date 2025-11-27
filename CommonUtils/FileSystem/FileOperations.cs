@@ -29,6 +29,11 @@ namespace CommonUtils.FileSystem
         public static class Thresholds
         {
             /// <summary>
+            /// Максимальный возраст кэшированного файла (в днях), после которого он считается устаревшим.
+            /// </summary>
+            public const int DEFAULT_MAX_FILE_AGE_DAYS = 100;
+
+            /// <summary>
             /// Минимальный размер файла (в байтах), который считается корректным результатом экспорта.
             /// </summary>
             public const long DEFAULT_MIN_FILE_SIZE_BYTES = 100;
@@ -37,11 +42,6 @@ namespace CommonUtils.FileSystem
             /// Временное окно актуальности в минутах при проверке, что файл новее контрольного образца.
             /// </summary>
             public const int DEFAULT_RECENCY_WINDOW_MINUTES = 30;
-
-            /// <summary>
-            /// Максимальный возраст кэшированного файла (в днях), после которого он считается устаревшим.
-            /// </summary>
-            public const int DEFAULT_MAX_FILE_AGE_DAYS = 100;
 
             /// <summary>
             /// Интервал между повторными проверками в миллисекундах.
