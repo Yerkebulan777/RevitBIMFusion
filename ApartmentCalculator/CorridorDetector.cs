@@ -17,60 +17,62 @@ namespace ApartmentCalculator
                 List<RoomInfo> corridors = [];
                 CorridorWeightCalculator calculator = new();
 
-                _logger?.LogDebug("Начало расчета весов коридорности для {Count} помещений", context.Graph.Count);
+                _logger?.LogDebug("Начало детекции коридоров для {Count} помещений", context.Graph.Count);
 
-                // 1. Вычисляем веса для всех помещений
-                Dictionary<RoomInfo, double> weights = [];
+                // 1. Вычисляем общую площадь этажа
+                double totalArea = context.Graph.Values.Sum(r => r.RoomArea);
+                double maxCorridorArea = totalArea * 0.10; // Лимит 10%
+
+                _logger?.LogInformation("Общая площадь: {TotalArea:F2} м². Лимит коридоров (10%): {MaxArea:F2} м²", totalArea, maxCorridorArea);
+
+                // 2. Вычисляем веса и собираем список кандидатов
+                var candidates = new List<(RoomInfo Room, double Weight)>();
+
                 foreach (RoomInfo room in context.Graph.Values)
                 {
                     double weight = calculator.CalculateWeight(room, context);
-                    room.CorridorWeight = weight; // Сохраняем вес в RoomInfo (если добавим туда поле) или просто используем локально
-                    weights[room] = weight;
-
-                    // Логируем для отладки
-                    // _logger?.LogDebug("Помещение {Name}: Вес = {Weight:F2}", room.Room.Name, weight);
+                    room.CorridorWeight = weight; // Сохраняем вес
+                    candidates.Add((room, weight));
                 }
 
-                // 2. Адаптивный порог (ЭТАП 3.1)
+                // 3. Сортируем по весу (убывание)
+                candidates.Sort((a, b) => b.Weight.CompareTo(a.Weight));
 
-                // Шаг 1: Выбрать "с наиболее высоким весом" (порог > 1)
-                var obviousCorridors = weights.Where(p => p.Value > 1.0).ToList();
+                // 4. Набираем коридоры
+                double currentCorridorArea = 0;
 
-                // Шаг 2: Отфильтровать помещения с весом <= 0 (точно не коридоры)
-                var potentialCorridors = weights.Where(p => p.Value > 0).ToList();
-
-                // Шаг 3: Вычислить порог
-                double threshold = 0.5; // Дефолтный порог
-
-                if (obviousCorridors.Count > 0)
+                foreach (var candidate in candidates)
                 {
-                    // Средний вес явных коридоров
-                    double avgObviousWeight = obviousCorridors.Average(p => p.Value);
-                    // Можно использовать долю от среднего, но спецификация говорит просто "вычислить порог"
-                    // Используем консервативный подход: если есть явные, берем их и те, что близки к ним
-                    threshold = Math.Min(0.5, avgObviousWeight * 0.5);
-                }
-
-                _logger?.LogInformation("Порог коридорности: {Threshold:F2}. Явных коридоров (>1.0): {Count}", threshold, obviousCorridors.Count);
-
-                // 3. Классификация (ЭТАП 3.2)
-                foreach (var pair in weights)
-                {
-                    RoomInfo room = pair.Key;
-                    double weight = pair.Value;
-
-                    if (weight > threshold)
+                    // Условие выхода: вес <= 0
+                    if (candidate.Weight <= 0)
                     {
-                        corridors.Add(room);
-                        _logger?.LogDebug("КОРИДОР: {Name} (Вес: {Weight:F2})", room.Room.Name, weight);
+                        _logger?.LogDebug("Остановка: вес {Weight:F2} <= 0 для {Name}", candidate.Weight, candidate.Room.Room.Name);
+                        break;
+                    }
+
+                    // Если лимит уже исчерпан (на всякий случай)
+                    if (currentCorridorArea >= maxCorridorArea)
+                    {
+                        _logger?.LogInformation("Лимит площади исчерпан.");
+                        break;
+                    }
+
+                    // Проверка: влезает ли помещение в лимит
+                    if (currentCorridorArea + candidate.Room.RoomArea <= maxCorridorArea)
+                    {
+                        corridors.Add(candidate.Room);
+                        currentCorridorArea += candidate.Room.RoomArea;
+                        _logger?.LogDebug("КОРИДОР: {Name} (Вес: {Weight:F2}, Площадь: {Area:F2}). Итого: {Sum:F2}/{Max:F2}", 
+                            candidate.Room.Room.Name, candidate.Weight, candidate.Room.RoomArea, currentCorridorArea, maxCorridorArea);
                     }
                     else
                     {
-                        // _logger?.LogDebug("НЕ КОРИДОР: {Name} (Вес: {Weight:F2})", room.Room.Name, weight);
+                        _logger?.LogDebug("ПРОПУСК: {Name} (Вес: {Weight:F2}, Площадь: {Area:F2}) - превысит лимит", 
+                            candidate.Room.Room.Name, candidate.Weight, candidate.Room.RoomArea);
                     }
                 }
 
-                _logger?.LogInformation("Детекция завершена: найдено {CorridorCount} коридоров", corridors.Count);
+                _logger?.LogInformation("Детекция завершена: найдено {CorridorCount} коридоров. Общая площадь коридоров: {CurrentArea:F2} м²", corridors.Count, currentCorridorArea);
                 return corridors;
             }
             catch (Exception ex)
