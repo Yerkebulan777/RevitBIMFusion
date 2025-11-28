@@ -8,6 +8,18 @@ namespace ApartmentCalculator
 
     public class GroupClassifier
     {
+        public record RoomAreaLimits
+        {
+            public const double LivingRoomOneRoom = 9.0;
+            public const double LivingRoomMultiRoom = 12.0;
+            public const double KitchenNiche = 5.0;
+            public const double KitchenFull = 8.0;
+            public const double BathroomCombined = 2.5;
+            public const double Toilet = 1.5;
+            public const double ApartmentTotal = 28.0;
+            public const double Tolerance = 0.9;
+        }
+
         public static void ClassifyGroups(List<RoomGroup> groups)
         {
             foreach (RoomGroup group in groups)
@@ -33,6 +45,7 @@ namespace ApartmentCalculator
             bool hasEntrance = false;
             bool hasBathroom = false;
             bool hasLivingRoom = false;
+            bool hasKitchenLiving = false;
             
             double totalGroupRoomsArea = 0;
             double apartmentAreaRooms = 0;
@@ -59,10 +72,25 @@ namespace ApartmentCalculator
                 if (name.Contains("офис") || designation.Contains("офис")) officeAreaRooms += area;
 
                 // Признаки помещений
+                
+                // Проверка на объединенные помещения (студия)
+                if (name.Contains("кухня-гостиная") || name.Contains("кухня-столовая") || 
+                    keyName.Contains("кухня-гостиная") || keyName.Contains("гостиная-столовая"))
+                {
+                    hasKitchenLiving = true;
+                }
+
                 if (keyName.Contains("кухня") || keyName.Contains("кухонная зона") || name.Contains("кухня")) hasKitchen = true;
                 if (keyName.Contains("прихожая") || name.Contains("прихожая")) hasEntrance = true;
                 if (keyName.Contains("с/у") || keyName.Contains("ванная") || name.Contains("с/у")) hasBathroom = true;
                 if (keyName.Contains("гостиная") || keyName.Contains("спальня") || name.Contains("гостиная") || name.Contains("спальня")) hasLivingRoom = true;
+            }
+
+            // Если есть объединенная кухня-гостиная, считаем что есть и кухня и гостиная
+            if (hasKitchenLiving)
+            {
+                hasKitchen = true;
+                hasLivingRoom = true;
             }
 
             // 5.2. ПРАВИЛА КЛАССИФИКАЦИИ
@@ -73,24 +101,31 @@ namespace ApartmentCalculator
             double officeRatio = officeAreaRooms / totalGroupRoomsArea;
             double parkingRatio = parkingAreaRooms / totalGroupRoomsArea;
 
+            // СТУДИЯ (STUDIO)
+            // Правило: totalRooms <= 3 И hasKitchen И hasBathroom И площадь 20-50 м²
+            if (totalRooms <= 3 && hasKitchen && hasBathroom && totalGroupRoomsArea >= 20.0 && totalGroupRoomsArea <= 50.0)
+            {
+                return CheckResidential(group);
+            }
+
             // ЖИЛАЯ КВАРТИРА (RESIDENTIAL)
             
             // Правило 1: > 0.7 + Kitchen + Bathroom + Entrance + LivingRoom
             if (apartmentRatio > 0.7 && hasKitchen && hasBathroom && hasEntrance && hasLivingRoom)
             {
-                return RoomCategoryType.Residential;
+                return CheckResidential(group);
             }
 
             // Правило 2: > 0.5 + Kitchen + Bathroom + LivingRoom
             if (apartmentRatio > 0.5 && hasKitchen && hasBathroom && hasLivingRoom)
             {
-                return RoomCategoryType.Residential;
+                return CheckResidential(group);
             }
 
             // Правило 3: > 0.3 + Kitchen + Bathroom + Entrance
             if (apartmentRatio > 0.3 && hasKitchen && hasBathroom && hasEntrance)
             {
-                return RoomCategoryType.Residential;
+                return CheckResidential(group);
             }
 
             // КОММЕРЦИЯ / ОФИС (COMMERCIAL)
@@ -131,6 +166,131 @@ namespace ApartmentCalculator
             }
 
             return RoomCategoryType.Unknown;
+        }
+
+        private static RoomCategoryType CheckResidential(RoomGroup group)
+        {
+            var warnings = ValidateApartmentAreas(group);
+            
+            if (warnings.Count > 0)
+            {
+                // Логирование предупреждений (можно заменить на логгер)
+                foreach (var w in warnings)
+                {
+                    Console.WriteLine($"[Group {group.GroupId}] {w}");
+                }
+            }
+
+            if (warnings.Any(w => w.StartsWith("CRITICAL")))
+            {
+                return RoomCategoryType.Unknown;
+            }
+
+            return RoomCategoryType.Residential;
+        }
+
+        private static List<string> ValidateApartmentAreas(RoomGroup group)
+        {
+            var warnings = new List<string>();
+            
+            var livingRooms = new List<RoomInfo>();
+            var kitchens = new List<RoomInfo>();
+            var bathrooms = new List<RoomInfo>();
+            
+            double totalArea = 0;
+
+            foreach (var room in group.Rooms)
+            {
+                totalArea += room.RoomArea;
+                
+                if (room.Mapping == null) continue;
+
+                string name = room.Room?.Name?.ToLower() ?? "";
+                string keyName = room.Mapping.KeyName.ToLower();
+                string designation = room.Mapping.Designation.ToLower();
+
+                bool isKitchen = keyName.Contains("кухня") || name.Contains("кухня") || keyName.Contains("кухонная зона");
+                bool isLiving = keyName.Contains("гостиная") || keyName.Contains("спальня") || name.Contains("гостиная") || name.Contains("спальня") || designation.Contains("жилое");
+                bool isBathroom = keyName.Contains("с/у") || keyName.Contains("ванная") || keyName.Contains("туалет") || name.Contains("с/у") || name.Contains("ванная") || name.Contains("туалет") || name.Contains("уборная");
+                bool isKitchenLiving = name.Contains("кухня-гостиная") || name.Contains("кухня-столовая") || keyName.Contains("кухня-гостиная") || keyName.Contains("гостиная-столовая");
+
+                if (isKitchenLiving)
+                {
+                    isKitchen = true;
+                    isLiving = true;
+                }
+
+                if (isKitchen) kitchens.Add(room);
+                if (isLiving) 
+                {
+                    if (!livingRooms.Contains(room)) livingRooms.Add(room);
+                }
+                if (isBathroom) bathrooms.Add(room);
+            }
+
+            // 1. Living Room Check
+            if (livingRooms.Count > 0)
+            {
+                double limit = (livingRooms.Count == 1) ? RoomAreaLimits.LivingRoomOneRoom : RoomAreaLimits.LivingRoomMultiRoom;
+                double maxLivingArea = livingRooms.Max(r => r.RoomArea);
+                
+                if (maxLivingArea < limit * RoomAreaLimits.Tolerance)
+                {
+                    warnings.Add($"CRITICAL: Living room area {maxLivingArea:F2} < {limit} m²");
+                }
+                else if (maxLivingArea < limit)
+                {
+                    warnings.Add($"WARNING: Living room area {maxLivingArea:F2} < {limit} m²");
+                }
+            }
+
+            // 2. Kitchen Check
+            foreach (var k in kitchens)
+            {
+                string name = k.Room?.Name?.ToLower() ?? "";
+                string keyName = k.Mapping?.KeyName?.ToLower() ?? "";
+                bool isNiche = name.Contains("ниша") || keyName.Contains("ниша") || 
+                               name.Contains("кухня-гостиная") || keyName.Contains("кухня-гостиная") ||
+                               name.Contains("кухня-столовая") || keyName.Contains("гостиная-столовая");
+                               
+                double limit = isNiche ? RoomAreaLimits.KitchenNiche : RoomAreaLimits.KitchenFull;
+                
+                if (k.RoomArea < limit * RoomAreaLimits.Tolerance)
+                {
+                    warnings.Add($"CRITICAL: Kitchen area {k.RoomArea:F2} < {limit} m²");
+                }
+                else if (k.RoomArea < limit)
+                {
+                    warnings.Add($"WARNING: Kitchen area {k.RoomArea:F2} < {limit} m²");
+                }
+            }
+
+            // 3. Bathroom Check
+            foreach (var b in bathrooms)
+            {
+                string name = b.Room?.Name?.ToLower() ?? "";
+                string keyName = b.Mapping?.KeyName?.ToLower() ?? "";
+                bool isToilet = name.Contains("туалет") || name.Contains("уборная") || keyName.Contains("туалет");
+                
+                double limit = isToilet ? RoomAreaLimits.Toilet : RoomAreaLimits.BathroomCombined;
+                
+                if (b.RoomArea < limit * RoomAreaLimits.Tolerance)
+                {
+                    warnings.Add($"CRITICAL: Bathroom area {b.RoomArea:F2} < {limit} m²");
+                }
+                else if (b.RoomArea < limit)
+                {
+                    warnings.Add($"WARNING: Bathroom area {b.RoomArea:F2} < {limit} m²");
+                }
+            }
+
+            // 4. Total Area Check
+            if (totalArea < RoomAreaLimits.ApartmentTotal * RoomAreaLimits.Tolerance)
+            {
+                warnings.Add($"WARNING: Total apartment area {totalArea:F2} < {RoomAreaLimits.ApartmentTotal} m²");
+            }
+
+            return warnings;
         }
     }
 }

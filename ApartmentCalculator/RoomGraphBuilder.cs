@@ -80,14 +80,24 @@ namespace ApartmentCalculator
             BoundaryAnalyzer analyzer = new();
             List<RoomInfo> roomList = [.. graph.Values];
 
-            // Перебираем все пары помещений
-            // O(N^2) - для 100 помещений это 5000 проверок, что приемлемо
-            for (int outerIndex = 0; outerIndex < roomList.Count; outerIndex++)
+            // Создаем пространственный индекс с размером ячейки 8000 мм
+            SpatialIndex spatialIndex = new(cellSizeMm: 8000);
+            spatialIndex.AddRooms(roomList);
+
+            // Перебираем все помещения
+            foreach (RoomInfo roomA in roomList)
             {
-                for (int innerIndex = outerIndex + 1; innerIndex < roomList.Count; innerIndex++)
+                // Получаем соседей из индекса (радиус 1 = 3x3 ячейки)
+                List<RoomInfo> nearbyRooms = spatialIndex.GetNearbyRooms(roomA, radius: 1);
+
+                foreach (RoomInfo roomB in nearbyRooms)
                 {
-                    RoomInfo roomA = roomList[outerIndex];
-                    RoomInfo roomB = roomList[innerIndex];
+                    // Оптимизация: избегаем двойных проверок и проверки с самим собой
+                    // Проверяем пару только если ID первого меньше ID второго
+                    if (roomA.Room.Id.Value >= roomB.Room.Id.Value)
+                    {
+                        continue;
+                    }
 
                     // Если уже связаны (например, дверью), пропускаем тяжелую проверку
                     if (roomA.ConnectedRooms.Contains(roomB))
@@ -96,9 +106,6 @@ namespace ApartmentCalculator
                     }
 
                     // Проверяем наличие двери между ними (для BoundaryAnalyzer)
-                    // В данном контексте мы уже обработали двери выше, но BoundaryAnalyzer
-                    // использует этот флаг для ослабления требований к расстоянию.
-                    // Мы можем проверить, есть ли общая дверь в списках дверей.
                     bool hasDoorConnection = HasSharedDoor(roomA, roomB);
 
                     if (analyzer.AreRoomsConnectedByBoundaries(roomA.Room, roomB.Room, hasDoorConnection))
