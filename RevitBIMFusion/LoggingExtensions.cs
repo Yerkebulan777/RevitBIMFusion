@@ -17,9 +17,6 @@ namespace RevitBIMFusion
         /// Adds NLog logging to the service collection with default file configuration.
         /// Logs are written to {BaseDirectory}/Logs/{ModuleName}.log
         /// </summary>
-        /// <param name="services">Service collection.</param>
-        /// <param name="logDirectory">Optional custom log directory. Default: {BaseDirectory}/Logs</param>
-        /// <returns>Service collection for chaining.</returns>
         public static IServiceCollection AddNLogLogging(this IServiceCollection services, string? logDirectory = null)
         {
             if (services == null)
