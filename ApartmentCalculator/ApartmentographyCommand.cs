@@ -1,3 +1,4 @@
+using ApartmentCalculator.Model;
 using Autodesk.Revit.Attributes;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
@@ -16,22 +17,22 @@ namespace ApartmentCalculator
             try
             {
                 UIDocument uidoc = commandData.Application.ActiveUIDocument;
-                Document doc = uidoc.Document;
 
                 _logger.LogInformation("Запуск команды квартирографии");
 
-                // Создаем анализатор с логгером из DI
+                Document doc = uidoc.Document;
+
                 BuildingAnalyzer analyzer = new(_logger);
 
-                using Transaction t = new(doc, "Квартирография");
+                using Transaction trx = new(doc, "Квартирография");
 
-                t.Start();
+                trx.Start();
 
-                var results = analyzer.Analyze(doc);
+                List<RoomInfo> results = analyzer.Analyze(doc);
 
-                _logger.LogInformation("Анализ завершен. Найдено помещений: {Count}", results.Count);
+                _logger.LogInformation("Найдено помещений: {Count}", results.Count);
 
-                t.Commit();
+                trx.Commit();
 
                 return Result.Succeeded;
             }
