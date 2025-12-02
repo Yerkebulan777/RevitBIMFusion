@@ -32,12 +32,12 @@ namespace ApartmentCalculator
         // КАТЕГОРИЯ B: ДВЕРИ И ОКНА (спецификация п. 2, B1-B6)
         // ===================================================================
 
-        private const double WEIGHT_WIDE_DOOR = 0.25;    // За каждую дверь ≥ 1200 мм
-        private const double WEIGHT_MEDIUM_DOOR = 0.1;   // За каждую дверь 1000-1200 мм
-        private const double WEIGHT_NARROW_DOOR = -0.25; // За каждую дверь ≤ 900 мм
-        private const double WEIGHT_MANY_DOORS = 0.25;   // Много дверей (≥ 5)
-        private const double WEIGHT_FEW_DOORS = -0.25;   // Мало дверей (≤ 2)
-        private const double WEIGHT_WINDOW = -0.1;       // За каждое окно
+        private const double WEIGHT_WIDE_DOOR = 0.25;       // За каждую дверь ≥ 1200 мм
+        private const double WEIGHT_MEDIUM_DOOR = 0.1;      // За каждую дверь 1000-1200 мм
+        private const double WEIGHT_NARROW_DOOR = -0.25;    // За каждую дверь ≤ 900 мм
+        private const double WEIGHT_MANY_DOORS = 0.25;      // Много дверей (≥ 5)
+        private const double WEIGHT_FEW_DOORS = -0.25;      // Мало дверей (≤ 2)
+        private const double WEIGHT_WINDOW = -0.1;          // За каждое окно
         private const int DOOR_THRESHOLD_MANY = 5;
         private const int DOOR_THRESHOLD_FEW = 2;
         private const int DOOR_WIDTH_WIDE = 1200;           // мм
@@ -48,20 +48,20 @@ namespace ApartmentCalculator
         // КАТЕГОРИЯ C: ГЕОМЕТРИЯ ПОМЕЩЕНИЯ (спецификация п. 2, C1-C5)
         // ===================================================================
 
-        private const double WEIGHT_ELONGATED = 0.15;    // Вытянутая форма (> 3:1)
-        private const double WEIGHT_SQUARE = -0.15;      // Квадратная форма (< 1.5:1)
-        private const double WEIGHT_TOO_LARGE = -0.15;   // Слишком большая (> 30 м²)
-        private const double WEIGHT_TOO_SMALL = -0.15;   // Слишком маленькая (< 10 м²)
+        private const double WEIGHT_ELONGATED = 0.15;        // Вытянутая форма (> 3:1)
+        private const double WEIGHT_SQUARE = -0.15;          // Квадратная форма (< 1.5:1)
+        private const double WEIGHT_TOO_LARGE = -0.15;       // Слишком большая (> 30 м²)
+        private const double WEIGHT_TOO_SMALL = -0.15;       // Слишком маленькая (< 10 м²)
         private const double WEIGHT_ELONGATED_SHAPE = 0.15;  // Вытянутая по диагонали
-        private const double WEIGHT_COMPACT = -0.15;     // Компактная
-        private const double WEIGHT_NARROW = 0.15;       // Узкая (1.5-2.5 м)
-        private const double WEIGHT_WIDE = -0.15;        // Широкая (> 2.5 м) или очень узкая (< 1.5 м)
+        private const double WEIGHT_COMPACT = -0.15;         // Компактная
+        private const double WEIGHT_NARROW = 0.15;           // Узкая (1.5-2.5 м)
+        private const double WEIGHT_WIDE = -0.15;            // Широкая (> 2.5 м) или очень узкая (< 1.5 м)
         private const double RATIO_ELONGATED = 3.0;
         private const double RATIO_SQUARE = 1.5;
-        private const double AREA_LARGE = 30.0;             // м²
-        private const double AREA_SMALL = 10.0;             // м²
-        private const double WIDTH_MIN_NARROW = 1.5;        // м
-        private const double WIDTH_MAX_NARROW = 2.5;        // м
+        private const double AREA_LARGE = 30.0;              // м²
+        private const double AREA_SMALL = 10.0;              // м²
+        private const double WIDTH_MIN_NARROW = 1.5;         // м
+        private const double WIDTH_MAX_NARROW = 2.5;         // м
 
         // ===================================================================
         // КАТЕГОРИЯ D: НАЗВАНИЕ ПОМЕЩЕНИЯ (спецификация п. 2, D)
@@ -81,11 +81,12 @@ namespace ApartmentCalculator
         // КАТЕГОРИЯ F: ТОПОЛОГИЯ ГРАФА (спецификация п. 2, F1-F3)
         // ===================================================================
 
-        private const double WEIGHT_MANY_NEIGHBORS = 0.25;  // Много соседей (≥ 5)
-        private const double WEIGHT_DEAD_END = -0.25;       // Тупик (1 сосед)
-        private const double WEIGHT_BRIDGE = 0.25;          // Является "мостом"
-        private const double WEIGHT_NO_CLUSTERING = 0.25;   // Соседи не связаны (= 0)
-        private const double WEIGHT_HIGH_CLUSTERING = -0.25;// Соседи образуют кластер (> 0.5)
+
+        private const double WEIGHT_BRIDGE = 0.25;              // Является "мостом"
+        private const double WEIGHT_DEAD_END = -0.25;           // Тупик (1 сосед)
+        private const double WEIGHT_MANY_NEIGHBORS = 0.25;      // Много соседей (≥ 5)
+        private const double WEIGHT_NO_CLUSTERING = 0.25;       // Соседи не связаны (= 0)
+        private const double WEIGHT_HIGH_CLUSTERING = -0.25;    // Соседи образуют кластер (> 0.5)
         private const int NEIGHBOR_THRESHOLD_MANY = 5;
         private const double CLUSTERING_THRESHOLD = 0.5;
 
@@ -107,9 +108,9 @@ namespace ApartmentCalculator
         public class GraphContext
         {
             public Dictionary<ElementId, RoomInfo> Graph { get; set; } = [];
+            public List<XYZ> TambourPoints { get; set; } = [];
             public List<XYZ> StairPoints { get; set; } = [];
             public List<XYZ> LiftPoints { get; set; } = [];
-            public List<XYZ> TambourPoints { get; set; } = [];
             public XYZ PlanCenter { get; set; } = XYZ.Zero;
             public double PlanWidth { get; set; }
             public double PlanHeight { get; set; }
