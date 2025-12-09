@@ -1,20 +1,9 @@
-/*
- * ═══════════════════════════════════════════════════════════════════════════════════
- * ПРАКТИЧЕСКИЙ ГАЙД: ПЕРЕХОД НА ОПТИМИЗИРОВАННУЮ ВЕРСИЮ
- * ═══════════════════════════════════════════════════════════════════════════════════
- * 
- * Этот файл содержит пошаговые инструкции для перехода с оригинальной
- * на оптимизированную версию, с примерами кода и реальными результатами.
- * 
- * ═══════════════════════════════════════════════════════════════════════════════════
- */
-
-using System;
+using Autodesk.Revit.Attributes;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
-using Autodesk.Revit.Attributes;
+using System.Diagnostics;
 
-namespace SaveGuard
+namespace ResaveGuard
 {
     /*
      * ═══════════════════════════════════════════════════════════════════════════════
@@ -22,7 +11,7 @@ namespace SaveGuard
      * Просто замените класс, никаких изменений в коде
      * ═══════════════════════════════════════════════════════════════════════════════
      */
-    
+
     [Transaction(TransactionMode.Manual)]
     public class MinimalMigrationExample : IExternalCommand
     {
@@ -39,7 +28,7 @@ namespace SaveGuard
             // ═══════════════════════════════════════════════════════════════════════════
             // СТАЛО (оптимизированная версия):
             // ═══════════════════════════════════════════════════════════════════════════
-            var manager = new Optimized.OptimizedRevitFileLinkManager(doc);
+            OptimizedRevitFileLinkManager manager = new(doc);
             string result = manager.ProcessLinksAndSave(doc.PathName);
 
             // ВСЁ! Больше никаких изменений не нужно.
@@ -50,7 +39,7 @@ namespace SaveGuard
             //   ✅ Проверку блокировки файлов
             //   ✅ Корректное определение дубликатов
 
-            TaskDialog.Show("Success", result);
+            _ = TaskDialog.Show("Success", result);
             return Result.Succeeded;
         }
     }
@@ -61,7 +50,7 @@ namespace SaveGuard
      * Получаем детальную статистику производительности
      * ═══════════════════════════════════════════════════════════════════════════════
      */
-    
+
     [Transaction(TransactionMode.Manual)]
     public class AdvancedMigrationExample : IExternalCommand
     {
@@ -71,125 +60,51 @@ namespace SaveGuard
 
             // Создаем callback для вывода в TaskDialog
             string log = "";
-            Action<string> outputCallback = msg => 
+            void outputCallback(string msg)
             {
                 log += msg + "\n";
                 System.Diagnostics.Debug.WriteLine(msg);
-            };
+            }
 
             // Создаем оптимизированный менеджер с логированием
-            var manager = new Optimized.OptimizedRevitFileLinkManager(doc, outputCallback);
-            
+            OptimizedRevitFileLinkManager manager = new(doc, outputCallback);
+
             // Запускаем обработку
             string result = manager.ProcessLinksAndSave(doc.PathName);
 
             // ═══════════════════════════════════════════════════════════════════════════
             // НОВАЯ ВОЗМОЖНОСТЬ: Получаем статистику производительности
             // ═══════════════════════════════════════════════════════════════════════════
-            var stats = manager.Statistics;
+            OptimizedRevitFileLinkManager.ProcessingStatistics stats = manager.Statistics;
 
             // Формируем детальный отчет
             string report = $@"
-РЕЗУЛЬТАТ ОБРАБОТКИ
-{new string('=', 80)}
+                РЕЗУЛЬТАТ ОБРАБОТКИ
+                {new string('=', 80)}
 
-Связи в документе:
-  • Всего: {stats.TotalLinks}
-  • Загружено успешно: {stats.LoadedLinks}
-  • Выгружено дубликатов: {stats.UnloadedDuplicates}
-  • Не удалось загрузить: {stats.FailedLoads}
+                Связи в документе:
+                  • Всего: {stats.TotalLinks}
+                  • Загружено успешно: {stats.LoadedLinks}
+                  • Выгружено дубликатов: {stats.UnloadedDuplicates}
+                  • Не удалось загрузить: {stats.FailedLoads}
 
-Производительность:
-  • Время поиска файлов: {stats.SearchTime.TotalSeconds:F2} сек
-  • Время загрузки связей: {stats.LoadingTime.TotalSeconds:F2} сек
-  • Время сохранения: {stats.SavingTime.TotalSeconds:F2} сек
+                Производительность:
+                  • Время поиска файлов: {stats.SearchTime.TotalSeconds:F2} сек
+                  • Время загрузки связей: {stats.LoadingTime.TotalSeconds:F2} сек
+                  • Время сохранения: {stats.SavingTime.TotalSeconds:F2} сек
 
-Эффективность кэша:
-  • Попаданий: {stats.CacheHits}
-  • Промахов: {stats.CacheMisses}
-  • Эффективность: {(stats.CacheHits + stats.CacheMisses > 0 ? 
-      (double)stats.CacheHits / (stats.CacheHits + stats.CacheMisses) * 100 : 0):F1}%
+                Эффективность кэша:
+                  • Попаданий: {stats.CacheHits}
+                  • Промахов: {stats.CacheMisses}
+                  • Эффективность: {(stats.CacheHits + stats.CacheMisses > 0 ?
+                      (double)stats.CacheHits / (stats.CacheHits + stats.CacheMisses) * 100 : 0):F1}%
 
-{new string('=', 80)}
-Статус: {result}
-";
+                {new string('=', 80)}
+                Статус: {result}
+                ";
 
-            TaskDialog.Show("Детальный отчет", report);
-            return Result.Succeeded;
-        }
-    }
+            _ = TaskDialog.Show("Детальный отчет", report);
 
-    /*
-     * ═══════════════════════════════════════════════════════════════════════════════
-     * ШАГ 3: СРАВНЕНИЕ ПРОИЗВОДИТЕЛЬНОСТИ
-     * Запускаем обе версии на одном проекте и сравниваем результаты
-     * ═══════════════════════════════════════════════════════════════════════════════
-     */
-    
-    [Transaction(TransactionMode.Manual)]
-    public class PerformanceComparisonExample : IExternalCommand
-    {
-        public Result Execute(ExternalCommandData commandData, ref string message, ElementSet elements)
-        {
-            Document doc = commandData.Application.ActiveUIDocument.Document;
-
-            // ═══════════════════════════════════════════════════════════════════════════
-            // ТЕСТ 1: Оригинальная версия
-            // ═══════════════════════════════════════════════════════════════════════════
-            
-            var stopwatch1 = System.Diagnostics.Stopwatch.StartNew();
-            
-            var originalManager = new RevitFileLinkManager(doc, msg => { });
-            string result1 = originalManager.ProcessLinksAndSave(doc.PathName);
-            
-            stopwatch1.Stop();
-            double originalTime = stopwatch1.Elapsed.TotalSeconds;
-
-            // ═══════════════════════════════════════════════════════════════════════════
-            // ТЕСТ 2: Оптимизированная версия
-            // ═══════════════════════════════════════════════════════════════════════════
-            
-            var stopwatch2 = System.Diagnostics.Stopwatch.StartNew();
-            
-            var optimizedManager = new Optimized.OptimizedRevitFileLinkManager(doc, msg => { });
-            string result2 = optimizedManager.ProcessLinksAndSave(doc.PathName);
-            
-            stopwatch2.Stop();
-            double optimizedTime = stopwatch2.Elapsed.TotalSeconds;
-
-            // ═══════════════════════════════════════════════════════════════════════════
-            // АНАЛИЗ РЕЗУЛЬТАТОВ
-            // ═══════════════════════════════════════════════════════════════════════════
-            
-            var stats = optimizedManager.Statistics;
-            double speedup = originalTime / optimizedTime;
-            double timeSaved = originalTime - optimizedTime;
-
-            string comparison = $@"
-СРАВНЕНИЕ ПРОИЗВОДИТЕЛЬНОСТИ
-{new string('=', 80)}
-
-Оригинальная версия:
-  Время выполнения: {originalTime:F2} секунд
-
-Оптимизированная версия:
-  Время выполнения: {optimizedTime:F2} секунд
-  Время поиска: {stats.SearchTime.TotalSeconds:F2} сек
-  Время загрузки: {stats.LoadingTime.TotalSeconds:F2} сек
-  Попаданий в кэш: {stats.CacheHits}/{stats.CacheHits + stats.CacheMisses}
-
-РЕЗУЛЬТАТЫ:
-  Ускорение: {speedup:F2}x
-  Экономия времени: {timeSaved:F2} секунд ({timeSaved / 60:F1} минут)
-
-{new string('=', 80)}
-
-Рекомендация: {(speedup > 2 ? 
-    "✅ Оптимизация дает значительный прирост производительности!" : 
-    "⚠️ На этом проекте разница минимальна.")}
-";
-
-            TaskDialog.Show("Результаты сравнения", comparison);
             return Result.Succeeded;
         }
     }

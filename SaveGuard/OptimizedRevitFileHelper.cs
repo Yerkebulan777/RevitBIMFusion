@@ -1,7 +1,7 @@
 using Autodesk.Revit.DB;
 using System.Diagnostics;
 
-namespace SaveGuard
+namespace ResaveGuard
 {
     /// <summary>
     /// ОПТИМИЗИРОВАННАЯ ВЕРСИЯ вспомогательного класса для операций с файлами Revit
