@@ -1,7 +1,8 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
 	<PropertyGroup>
-		<UseWPF>true</UseWPF>
+		<UseWPF>false</UseWPF>
+		<Nullable>enable</Nullable>
 		<LangVersion>latest</LangVersion>
 		<PlatformTarget>x64</PlatformTarget>
 		<ImplicitUsings>true</ImplicitUsings>
@@ -28,10 +29,7 @@
 	</PropertyGroup>
 
     <ItemGroup>
-		
-        <!-- Revit References -->
 		<PackageReference Include="Revit_All_Main_Versions_API_x64" />
- 
     </ItemGroup>
 
     <ItemGroup>
