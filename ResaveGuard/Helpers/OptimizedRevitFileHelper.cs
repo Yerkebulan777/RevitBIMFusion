@@ -1,18 +1,19 @@
 using Autodesk.Revit.DB;
 using System.Diagnostics;
+using ResaveGuard.Helpers;
 
-namespace ResaveGuard
+namespace ResaveGuard.Helpers
 {
     /// <summary>
-    /// РћРїС‚РёРјРёР·РёСЂРѕРІР°РЅРЅС‹Рµ РІСЃРїРѕРјРѕРіР°С‚РµР»СЊРЅС‹Рµ РјРµС‚РѕРґС‹ РґР»СЏ РѕРїРµСЂР°С†РёР№ СЃ С„Р°Р№Р»Р°РјРё Revit
+    /// Оптимизированные вспомогательные методы для операций с файлами Revit
     /// </summary>
     public static class OptimizedRevitFileHelper
     {
-        private const int MAX_STRING_LENGTH = 500;      // РћРіСЂР°РЅРёС‡РµРЅРёРµ РґР»РёРЅС‹ СЃС‚СЂРѕРє РґР»СЏ СЃСЂР°РІРЅРµРЅРёСЏ
-        private const double EARLY_EXIT_THRESHOLD = 0.95; // РџРѕСЂРѕРі РґР»СЏ СЂР°РЅРЅРµРіРѕ РІС‹С…РѕРґР°
+        private const int MAX_STRING_LENGTH = 500;      // Ограничение длины строк для сравнения
+        private const double EARLY_EXIT_THRESHOLD = 0.95; // Порог для раннего выхода
 
         /// <summary>
-        /// РќР°С…РѕРґРёС‚ РїСѓС‚СЊ Рє СЃРІСЏР·Р°РЅРЅРѕРјСѓ С„Р°Р№Р»Сѓ С‡РµСЂРµР· РЅРµС‡РµС‚РєРѕРµ СЃСЂР°РІРЅРµРЅРёРµ РёРјРµРЅ
+        /// Находит путь к связанному файлу через нечеткое сравнение имен
         /// </summary>
         public static string? FindLinkedFilePath(string projectPath, string linkName, double tolerance = 0.7, Action<string>? outputCallback = null)
         {
@@ -82,7 +83,7 @@ namespace ResaveGuard
                         bestTolerance = matchValue;
                         bestMatch = filePath;
 
-                        // Р Р°РЅРЅРёР№ РІС‹С…РѕРґ РїСЂРё РѕС‚Р»РёС‡РЅРѕРј СЃРѕРІРїР°РґРµРЅРёРё
+                        // Ранний выход при отличном совпадении
                         if (matchValue > EARLY_EXIT_THRESHOLD)
                         {
                             outputCallback?.Invoke($"Early exit: excellent match found (similarity={matchValue:F3}) after {filesChecked} files");
@@ -103,7 +104,7 @@ namespace ResaveGuard
         }
 
         /// <summary>
-        /// РџРµСЂРµСЃРѕС…СЂР°РЅСЏРµС‚ РґРѕРєСѓРјРµРЅС‚ Revit РєР°Рє РЅРѕРІС‹Р№ С†РµРЅС‚СЂР°Р»СЊРЅС‹Р№ С„Р°Р№Р»
+        /// Пересохраняет документ Revit как новый центральный файл
         /// </summary>
         public static string ReSaveRevitFile(Document doc, string directory, string filePath, Action<string>? outputCallback = null)
         {
@@ -130,7 +131,7 @@ namespace ResaveGuard
 
                 string saveFilePath = Path.Combine(directory, fileName + ".rvt");
 
-                // РџСЂРѕРІРµСЂРєР° Р±Р»РѕРєРёСЂРѕРІРєРё С„Р°Р№Р»Р°
+                // Проверка блокировки файла
                 if (File.Exists(saveFilePath))
                 {
                     if (IsFileLocked(saveFilePath))
@@ -141,7 +142,7 @@ namespace ResaveGuard
                     }
                 }
 
-                // РџСЂРѕРІРµСЂРєР° РїСЂР°РІ РЅР° Р·Р°РїРёСЃСЊ
+                // Проверка прав на запись
                 if (!HasWritePermission(directory))
                 {
                     string permissionMessage = $"ERROR: No write permission for directory: {directory}";
@@ -165,18 +166,6 @@ namespace ResaveGuard
 
                 doc.SaveAs(saveModelPath, saveOptions);
 
-                RelinquishOptions relinquishOptions = new(true)
-                {
-                    CheckedOutElements = true,
-                    FamilyWorksets = true,
-                    StandardWorksets = true,
-                    UserWorksets = true,
-                    ViewWorksets = true
-                };
-
-                TransactOptions transactOptions = new();
-                doc.RelinquishOwnership(relinquishOptions, transactOptions);
-
                 _ = Process.Start(directory);
 
                 return $"File successfully saved: {fileName}";
@@ -190,7 +179,7 @@ namespace ResaveGuard
         }
 
         /// <summary>
-        /// РџСЂРѕРІРµСЂСЏРµС‚ Р·Р°Р±Р»РѕРєРёСЂРѕРІР°РЅ Р»Рё С„Р°Р№Р» РґСЂСѓРіРёРј РїСЂРѕС†РµСЃСЃРѕРј
+        /// Проверяет заблокирован ли файл другим процессом
         /// </summary>
         private static bool IsFileLocked(string filePath)
         {
@@ -211,7 +200,7 @@ namespace ResaveGuard
         }
 
         /// <summary>
-        /// РџСЂРѕРІРµСЂСЏРµС‚ РЅР°Р»РёС‡РёРµ РїСЂР°РІ РЅР° Р·Р°РїРёСЃСЊ РІ РґРёСЂРµРєС‚РѕСЂРёСЋ
+        /// Проверяет наличие прав на запись в директорию
         /// </summary>
         private static bool HasWritePermission(string directory)
         {
@@ -233,7 +222,7 @@ namespace ResaveGuard
         }
 
         /// <summary>
-        /// РР·РІР»РµРєР°РµС‚ СЃСѓС„С„РёРєСЃ РёР· СЃС‚СЂРѕРєРё РЅР°С‡РёРЅР°СЏ СЃ "_" РїРѕСЃР»Рµ 35% РґР»РёРЅС‹
+        /// Извлекает суффикс из строки начиная с "_" после 35% длины
         /// </summary>
         private static string ExtractSuffix(string text)
         {

@@ -2,7 +2,7 @@ using Autodesk.Revit.Attributes;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 
-namespace ResaveGuard
+namespace ResaveGuard.Documentation
 {
     [Transaction(TransactionMode.Manual)]
     public class MinimalMigrationExample : IExternalCommand
@@ -36,6 +36,9 @@ namespace ResaveGuard
         }
     }
 
+    /// <summary>
+    /// Продвинутый пример с детальным логированием
+    /// </summary>
     [Transaction(TransactionMode.Manual)]
     public class AdvancedMigrationExample : IExternalCommand
     {
@@ -45,6 +48,7 @@ namespace ResaveGuard
 
             // Создаем callback для вывода в TaskDialog
             string log = "";
+
             void outputCallback(string msg)
             {
                 log += msg + "\n";
@@ -57,41 +61,14 @@ namespace ResaveGuard
             // Запускаем обработку
             string result = manager.ProcessLinksAndSave(doc.PathName);
 
-            // ═══════════════════════════════════════════════════════════════════════════
-            // НОВАЯ ВОЗМОЖНОСТЬ: Получаем статистику производительности
-            // ═══════════════════════════════════════════════════════════════════════════
-            OptimizedRevitFileLinkManager.ProcessingStatistics stats = manager.Statistics;
-
             // Формируем детальный отчет
-            string report = $@"
-                РЕЗУЛЬТАТ ОБРАБОТКИ
-                {new string('=', 80)}
+            string report = $@"РЕЗУЛЬТАТ ОБРАБОТКИ {new string('=', 80)}
 
-                Связи в документе:
-                  • Всего: {stats.TotalLinks}
-                  • Загружено успешно: {stats.LoadedLinks}
-                  • Выгружено дубликатов: {stats.UnloadedDuplicates}
-                  • Не удалось загрузить: {stats.FailedLoads}
-
-                Производительность:
-                  • Время поиска файлов: {stats.SearchTime.TotalSeconds:F2} сек
-                  • Время загрузки связей: {stats.LoadingTime.TotalSeconds:F2} сек
-                  • Время сохранения: {stats.SavingTime.TotalSeconds:F2} сек
-
-                Эффективность кэша:
-                  • Попаданий: {stats.CacheHits}
-                  • Промахов: {stats.CacheMisses}
-                  • Эффективность: {(stats.CacheHits + stats.CacheMisses > 0 ?
-                      (double)stats.CacheHits / (stats.CacheHits + stats.CacheMisses) * 100 : 0):F1}%
-
-                {new string('=', 80)}
-                Статус: {result}
-                ";
+                Статус: {result} Лог обработки: {log} {new string('=', 80)}";
 
             _ = TaskDialog.Show("Детальный отчет", report);
 
             return Result.Succeeded;
         }
     }
-
 }

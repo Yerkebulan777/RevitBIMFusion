@@ -1,11 +1,12 @@
 using Autodesk.Revit.Attributes;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
+using ResaveGuard.Services;
 
-namespace ResaveGuard
+namespace ResaveGuard.Commands
 {
     /// <summary>
-    /// РџСЂРёРјРµСЂ РёСЃРїРѕР»СЊР·РѕРІР°РЅРёСЏ РѕРїС‚РёРјРёР·РёСЂРѕРІР°РЅРЅРѕРіРѕ РјРµРЅРµРґР¶РµСЂР° СЃРІСЏР·РµР№
+    /// Пример использования оптимизированного менеджера связей
     /// </summary>
     [Transaction(TransactionMode.Manual)]
     public class OptimizedLinkCommand : IExternalCommand
@@ -14,13 +15,13 @@ namespace ResaveGuard
         {
             Document doc = commandData.Application.ActiveUIDocument.Document;
 
-            // РЎРѕР·РґР°РµРј РјРµРЅРµРґР¶РµСЂ
+            // Создаем менеджер
             OptimizedRevitFileLinkManager manager = new(doc);
 
-            // РћР±СЂР°Р±Р°С‚С‹РІР°РµРј СЃРІСЏР·Рё Рё СЃРѕС…СЂР°РЅСЏРµРј
+            // Обрабатываем связи и сохраняем
             string result = manager.ProcessLinksAndSave(doc.PathName);
 
-            // РџРѕРєР°Р·С‹РІР°РµРј СЂРµР·СѓР»СЊС‚Р°С‚
+            // Показываем результат
             _ = TaskDialog.Show("Result", result);
 
             return Result.Succeeded;
@@ -28,7 +29,7 @@ namespace ResaveGuard
     }
 
     /// <summary>
-    /// РџСЂРёРјРµСЂ РёСЃРїРѕР»СЊР·РѕРІР°РЅРёСЏ СЃ Р»РѕРіРёСЂРѕРІР°РЅРёРµРј РІ TaskDialog
+    /// Пример использования с логированием в TaskDialog
     /// </summary>
     [Transaction(TransactionMode.Manual)]
     public class OptimizedLinkCommandWithLog : IExternalCommand
@@ -37,7 +38,7 @@ namespace ResaveGuard
         {
             Document doc = commandData.Application.ActiveUIDocument.Document;
 
-            // РќР°РєР°РїР»РёРІР°РµРј Р»РѕРіРё
+            // Накапливаем логи
             string log = "";
             void LogCallback(string msg)
             {
@@ -45,13 +46,13 @@ namespace ResaveGuard
                 System.Diagnostics.Debug.WriteLine(msg);
             }
 
-            // РЎРѕР·РґР°РµРј РјРµРЅРµРґР¶РµСЂ СЃ Р»РѕРіРёСЂРѕРІР°РЅРёРµРј
+            // Создаем менеджер с логированием
             OptimizedRevitFileLinkManager manager = new(doc, LogCallback);
 
-            // РћР±СЂР°Р±Р°С‚С‹РІР°РµРј СЃРІСЏР·Рё Рё СЃРѕС…СЂР°РЅСЏРµРј
+            // Обрабатываем связи и сохраняем
             string result = manager.ProcessLinksAndSave(doc.PathName);
 
-            // РџРѕРєР°Р·С‹РІР°РµРј РїРѕР»РЅС‹Р№ Р»РѕРі
+            // Показываем полный лог
             _ = TaskDialog.Show("Processing Log", log + "\n\nResult: " + result);
 
             return Result.Succeeded;

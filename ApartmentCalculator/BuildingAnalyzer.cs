@@ -7,16 +7,11 @@ using RevitUtils.Helpers;
 
 namespace ApartmentCalculator
 {
-    public sealed class BuildingAnalyzer
+    public sealed class BuildingAnalyzer(ILogger logger)
     {
-        private readonly ILogger _logger;
+        private readonly ILogger _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 
         private const int ElevationOffsetMm = -3000;
-
-        public BuildingAnalyzer(ILogger logger)
-        {
-            _logger = logger ?? throw new ArgumentNullException(nameof(logger));
-        }
 
         public List<RoomInfo> Analyze(Document doc)
         {
@@ -31,7 +26,7 @@ namespace ApartmentCalculator
 
             List<Level> levels = CollectorHelper.GetSortedLevels(doc);
 
-            _logger?.LogDebug("Найдено лестниц (семейства): {Count}", stairPoints.Count);
+            _logger?.LogDebug("Найдено лестниц (семейства): {HasItems}", stairPoints.Count);
 
             foreach (Level level in levels.Where(lvl => lvl.IsValidObject))
             {
@@ -48,7 +43,7 @@ namespace ApartmentCalculator
                         if (roomsOnLevel.Count > 0)
                         {
                             // Извлечь двери
-                            DoorAnalyzer doorAnalyzer = new(_logger);
+                            DoorAnalyzer doorAnalyzer = new(_logger!);
                             List<DoorInfo> doors = doorAnalyzer.ExtractDoors(doc, level, activePhase);
 
                             // Построение графа
@@ -76,7 +71,7 @@ namespace ApartmentCalculator
                             };
 
                             // Детекция коридоров (через веса)
-                            CorridorDetector corridorDetector = new(_logger);
+                            CorridorDetector corridorDetector = new(_logger!);
                             List<RoomInfo> corridors = corridorDetector.DetectCorridors(context);
 
                             // Группировка

@@ -17,7 +17,7 @@ namespace ApartmentCalculator
                 List<RoomInfo> corridors = [];
                 CorridorWeightCalculator calculator = new();
 
-                _logger?.LogDebug("Начало детекции коридоров для {Count} помещений", context.Graph.Count);
+                _logger?.LogDebug("Начало детекции коридоров для {HasItems} помещений", context.Graph.Count);
 
                 // 1. Вычисляем общую площадь этажа
                 double totalArea = context.Graph.Values.Sum(r => r.RoomArea);

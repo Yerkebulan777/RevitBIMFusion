@@ -30,7 +30,7 @@ namespace ApartmentCalculator
 
                 List<RoomInfo> results = analyzer.Analyze(doc);
 
-                _logger.LogInformation("Найдено помещений: {Count}", results.Count);
+                _logger.LogInformation("Найдено помещений: {HasItems}", results.Count);
 
                 trx.Commit();
 

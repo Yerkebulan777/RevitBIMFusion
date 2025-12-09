@@ -132,7 +132,7 @@ namespace ApartmentCalculator
             }
             else
             {
-                _logger?.LogDebug("Маппинги уже загружены ({Count} элементов)", RoomMappingData.Count);
+                _logger?.LogDebug("Маппинги уже загружены ({HasItems} элементов)", RoomMappingData.Count);
             }
         }
 
@@ -143,14 +143,14 @@ namespace ApartmentCalculator
         {
             mapping = null;
 
+            if (room == null)
+            {
+                _logger?.LogWarning("Попытка получения маппинга для null помещения");
+                return false;
+            }
+
             try
             {
-                if (room == null)
-                {
-                    _logger?.LogWarning("Попытка получения маппинга для null помещения");
-                    return false;
-                }
-
                 // Проверяем кэш сначала
                 if (_mappingCache.TryGetValue(room.Id, out RoomMapItem? cachedMapping))
                 {
@@ -216,7 +216,7 @@ namespace ApartmentCalculator
             }
             catch (Exception ex)
             {
-                _logger?.LogError(ex, "Ошибка при получении маппинга для помещения {RoomName}", room?.Name ?? "Unknown");
+                _logger?.LogError(ex, "Ошибка при получении маппинга для помещения {RoomName}", room.Name ?? "Unknown");
                 _mappingCache[room.Id] = null;
             }
 

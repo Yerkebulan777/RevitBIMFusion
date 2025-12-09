@@ -1,10 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging; // bring logging extensions into scope
 using NLog.Config;
-using NLog.Extensions.Logging; // For AddNLog + NLogProviderOptions
+using NLog.Extensions.Logging;
 using NLog.Targets;
-
-using MSILogger = Microsoft.Extensions.Logging.ILogger;
 
 namespace RevitBIMFusion
 {
@@ -107,7 +104,7 @@ namespace RevitBIMFusion
                 Layout = "${longdate} | ${level:uppercase=true:padding=-5} | ${logger} | ${message} ${exception:format=tostring}",
                 ArchiveFileName = System.IO.Path.Combine(logDirectory, "RevitBIMFusion_${shortdate}_{#}.log"),
                 ArchiveEvery = FileArchivePeriod.Day,
-                ArchiveNumbering = ArchiveNumberingMode.Sequence,
+                ArchiveSuffixFormat = "{#}", // Используйте ArchiveSuffixFormat вместо ArchiveNumbering
                 MaxArchiveFiles = 7,
                 ArchiveAboveSize = 10 * 1024 * 1024, // 10 MB
                 Encoding = System.Text.Encoding.UTF8,

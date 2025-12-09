@@ -116,9 +116,9 @@ namespace ApartmentCalculator
             public double PlanHeight { get; set; }
 
             // Кэш расстояний до инфраструктуры (ElementId -> Distance in meters)
-            public Dictionary<ElementId, double> StairDistances { get; set; }
-            public Dictionary<ElementId, double> LiftDistances { get; set; }
-            public Dictionary<ElementId, double> TambourDistances { get; set; }
+            public Dictionary<ElementId, double> StairDistances { get; set; } = [];
+            public Dictionary<ElementId, double> LiftDistances { get; set; } = [];
+            public Dictionary<ElementId, double> TambourDistances { get; set; } = [];
         }
 
         /// <summary>
@@ -538,7 +538,7 @@ namespace ApartmentCalculator
         public double CalculatePathDistance(RoomInfo from, XYZ targetPoint, GraphContext context)
         {
             // Найти ближайшее помещение к targetPoint
-            RoomInfo targetRoom = FindNearestRoom(targetPoint, context.Graph.Values);
+            RoomInfo? targetRoom = FindNearestRoom(targetPoint, context.Graph.Values);
             
             if (targetRoom == null)
             {
@@ -575,12 +575,12 @@ namespace ApartmentCalculator
         {
             // Multi-Source Dijkstra
             var distances = new Dictionary<ElementId, double>();
-            var pq = new SimplePriorityQueue<RoomInfo>();
+            var priorityQueue = new SimplePriorityQueue<RoomInfo>();
 
             // 1. Инициализация источников
             foreach (XYZ point in infrastructurePoints)
             {
-                RoomInfo nearestRoom = FindNearestRoom(point, context.Graph.Values);
+                RoomInfo? nearestRoom = FindNearestRoom(point, context.Graph.Values);
                 if (nearestRoom != null)
                 {
                     // Начальное расстояние = расстояние от точки до центра помещения
@@ -591,15 +591,15 @@ namespace ApartmentCalculator
                     if (!distances.ContainsKey(nearestRoom.Room.Id) || initialDist < distances[nearestRoom.Room.Id])
                     {
                         distances[nearestRoom.Room.Id] = initialDist;
-                        pq.Enqueue(nearestRoom, initialDist);
+                        priorityQueue.Enqueue(nearestRoom, initialDist);
                     }
                 }
             }
 
             // 2. Распространение волны
-            while (pq.Count > 0)
+            while (priorityQueue.HasItems)
             {
-                RoomInfo current = pq.Dequeue();
+                RoomInfo current = priorityQueue.Dequeue();
                 double currentDist = distances[current.Room.Id];
 
                 foreach (RoomInfo neighbor in current.ConnectedRooms)
@@ -611,7 +611,7 @@ namespace ApartmentCalculator
                     if (!distances.ContainsKey(neighbor.Room.Id) || newDist < distances[neighbor.Room.Id])
                     {
                         distances[neighbor.Room.Id] = newDist;
-                        pq.Enqueue(neighbor, newDist);
+                        priorityQueue.Enqueue(neighbor, newDist);
                     }
                 }
             }
@@ -622,14 +622,14 @@ namespace ApartmentCalculator
         private double RunDijkstra(RoomInfo start, RoomInfo target)
         {
             var distances = new Dictionary<ElementId, double>();
-            var pq = new SimplePriorityQueue<RoomInfo>();
+            var priorityQueue = new SimplePriorityQueue<RoomInfo>();
 
             distances[start.Room.Id] = 0;
-            pq.Enqueue(start, 0);
+            priorityQueue.Enqueue(start, 0);
 
-            while (pq.Count > 0)
+            while (priorityQueue.HasItems)
             {
-                RoomInfo current = pq.Dequeue();
+                RoomInfo current = priorityQueue.Dequeue();
                 double currentDist = distances[current.Room.Id];
 
                 if (current.Room.Id == target.Room.Id)
@@ -645,7 +645,7 @@ namespace ApartmentCalculator
                     if (!distances.ContainsKey(neighbor.Room.Id) || newDist < distances[neighbor.Room.Id])
                     {
                         distances[neighbor.Room.Id] = newDist;
-                        pq.Enqueue(neighbor, newDist);
+                        priorityQueue.Enqueue(neighbor, newDist);
                     }
                 }
             }
@@ -653,9 +653,9 @@ namespace ApartmentCalculator
             return double.MaxValue;
         }
 
-        private RoomInfo FindNearestRoom(XYZ point, IEnumerable<RoomInfo> rooms)
+        private RoomInfo? FindNearestRoom(XYZ point, IEnumerable<RoomInfo> rooms)
         {
-            RoomInfo nearest = null;
+            RoomInfo? nearest = null;
             double minDist = double.MaxValue;
 
             foreach (var room in rooms)
@@ -697,7 +697,7 @@ namespace ApartmentCalculator
                 return item;
             }
 
-            public bool Count => _dictionary.Count > 0;
+            public bool HasItems => _dictionary.Count > 0;
         }
 
         // ===================================================================

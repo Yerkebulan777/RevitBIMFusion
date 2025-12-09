@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Autodesk.Revit.DB.Architecture;
 
 namespace ApartmentCalculator
@@ -6,21 +7,27 @@ namespace ApartmentCalculator
     /// <summary>
     /// Обертка для RoomMappingManager, реализующая интерфейс IRoomMappingService
     /// </summary>
-    internal class RoomMappingServiceWrapper(ILogger? logger)
+    internal class RoomMappingServiceWrapper
     {
-        private readonly ILogger? _logger = logger;
-        private readonly RoomMappingManager _manager = new(logger);
+        private readonly ILogger _logger;
+        private readonly RoomMappingManager _manager;
+
+        public RoomMappingServiceWrapper(ILogger? logger)
+        {
+            _logger = logger ?? NullLogger.Instance;
+            _manager = new RoomMappingManager(_logger);
+        }
 
         public void LoadMappingsFromXml()
         {
             try
             {
-                _logger?.LogInformation("Загрузка маппингов помещений");
+                _logger.LogInformation("Загрузка маппингов помещений");
                 _manager.LoadMappingsFromXml();
             }
             catch (Exception ex)
             {
-                _logger?.LogError(ex, "Ошибка при загрузке маппингов помещений");
+                _logger.LogError(ex, "Ошибка при загрузке маппингов помещений");
                 throw;
             }
         }
@@ -29,14 +36,14 @@ namespace ApartmentCalculator
         {
             try
             {
-                _logger?.LogDebug("Поиск маппинга для помещения {RoomName}", room?.Name ?? "Unknown");
+                _logger.LogDebug("Поиск маппинга для помещения {RoomName}", room?.Name ?? "Unknown");
                 bool result = _manager.TryGetMapping(room!, out mapping);
-                _logger?.LogDebug("Маппинг найден: {Found}, Designation: {Designation}", result, mapping?.Designation ?? "null");
+                _logger.LogDebug("Маппинг найден: {Found}, Designation: {Designation}", result, mapping?.Designation ?? "null");
                 return result;
             }
             catch (Exception ex)
             {
-                _logger?.LogError(ex, "Ошибка при поиске маппинга для помещения {RoomName}", room?.Name ?? "Unknown");
+                _logger.LogError(ex, "Ошибка при поиске маппинга для помещения {RoomName}", room?.Name ?? "Unknown");
                 mapping = null;
                 return false;
             }
@@ -46,12 +53,12 @@ namespace ApartmentCalculator
         {
             try
             {
-                _logger?.LogInformation("Очистка кэша маппингов");
+                _logger.LogInformation("Очистка кэша маппингов");
                 _manager.ClearCache();
             }
             catch (Exception ex)
             {
-                _logger?.LogError(ex, "Ошибка при очистке кэша маппингов");
+                _logger.LogError(ex, "Ошибка при очистке кэша маппингов");
                 throw;
             }
         }

@@ -1,7 +1,7 @@
 using System;
 using F23.StringSimilarity;
 
-namespace RevitFileProcessing
+namespace ResaveGuard.Helpers
 {
     /// <summary>
     /// Вспомогательный класс для вычисления схожести строк
