@@ -27,10 +27,11 @@
 		<RevitVersion>2026</RevitVersion>
 		<TargetFramework>net8.0-windows</TargetFramework>
 	</PropertyGroup>
+
 	<ItemGroup>
-	  <Compile Remove="Data\**" />
-	  <EmbeddedResource Remove="Data\**" />
-	  <None Remove="Data\**" />
+		<Compile Remove="Data\**" />
+		<EmbeddedResource Remove="Data\**" />
+		<None Remove="Data\**" />
 	</ItemGroup>
 
 	<ItemGroup>

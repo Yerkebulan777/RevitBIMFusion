@@ -82,6 +82,7 @@ namespace ApartmentCalculator
 
             // Создаем пространственный индекс с размером ячейки 8000 мм
             SpatialIndex spatialIndex = new(cellSizeMm: 8000);
+
             spatialIndex.AddRooms(roomList);
 
             // Перебираем все помещения
@@ -94,7 +95,7 @@ namespace ApartmentCalculator
                 {
                     // Оптимизация: избегаем двойных проверок и проверки с самим собой
                     // Проверяем пару только если ID первого меньше ID второго
-                    if (roomA.Room.Id.Value >= roomB.Room.Id.Value)
+                    if (roomA.Room.Id >= roomB.Room.Id)
                     {
                         continue;
                     }
