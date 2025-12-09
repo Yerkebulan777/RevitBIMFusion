@@ -15,7 +15,6 @@ namespace CommonUtils.FileSystem
             return LocateDirectory(revitFilePath, "*PROJECT*");
         }
 
-
         public static string GetExportDirectory(Document doc, out string revitFilePath, string folderName)
         {
             revitFilePath = GetRevitFilePath(doc);
