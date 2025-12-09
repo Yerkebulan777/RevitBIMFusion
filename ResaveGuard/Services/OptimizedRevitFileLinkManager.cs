@@ -34,8 +34,7 @@ namespace ResaveGuard.Services
 
             _outputCallback("\n" + new string('*', 100) + "\n");
 
-            string result = OptimizedRevitFileHelper.ReSaveRevitFile(
-                _document, directory, revitFilePath, _outputCallback);
+            string result = OptimizedRevitFileHelper.ReSaveRevitFile(_document, directory, revitFilePath, _outputCallback);
 
             _outputCallback($"RESULT: {result}");
             _outputCallback("\n" + new string('*', 100) + "\n");
