@@ -57,10 +57,13 @@ public class MyCommand
     {
         _logger.LogInformation("Started");
         
-        using (_logger.BeginTimedScope("Processing"))
-        {
-            // Ваш код
-        }
+        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+        _logger.LogInformation("Start: Processing");
+        
+        // Ваш код
+        
+        stopwatch.Stop();
+        _logger.LogInformation("End: Processing (Duration: {Duration}ms)", stopwatch.ElapsedMilliseconds);
         
         _logger.LogInformation("Completed");
     }
@@ -94,10 +97,13 @@ _logger.LogInformation($"User {userId} created {elementId}");
 ### Замер времени
 
 ```csharp
-using (_logger.BeginTimedScope("Operation name"))
-{
-    // Ваш код
-}
+var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+_logger.LogInformation("Start: Operation name");
+
+// Ваш код
+
+stopwatch.Stop();
+_logger.LogInformation("End: Operation name (Duration: {Duration}ms)", stopwatch.ElapsedMilliseconds);
 // Автоматически залогируется длительность
 ```
 

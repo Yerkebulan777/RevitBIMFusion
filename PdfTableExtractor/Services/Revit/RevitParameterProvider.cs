@@ -1,5 +1,5 @@
 using Autodesk.Revit.DB;
-using CommonUtils.Logger;
+using Microsoft.Extensions.Logging;
 using PdfTableExtractor.Abstractions;
 using PdfTableExtractor.Models;
 
@@ -10,9 +10,9 @@ namespace PdfTableExtractor.Services.Revit;
 /// </summary>
 public sealed class RevitParameterProvider : IRevitParameterProvider
 {
-    private readonly IModuleLogger _logger;
+    private readonly ILogger<RevitParameterProvider> _logger;
 
-    public RevitParameterProvider(IModuleLogger logger)
+    public RevitParameterProvider(ILogger<RevitParameterProvider> logger)
     {
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     }
@@ -27,7 +27,7 @@ public sealed class RevitParameterProvider : IRevitParameterProvider
         {
             if (!document.IsValidObject)
             {
-                _logger.Warning("Attempted to read parameters from an invalid Revit document.");
+                _logger.LogWarning("Attempted to read parameters from an invalid Revit document.");
                 return parameters;
             }
 
@@ -46,7 +46,7 @@ public sealed class RevitParameterProvider : IRevitParameterProvider
         }
         catch (Exception ex)
         {
-            _logger.Error(ex, "Failed to load Revit text parameters.");
+            _logger.LogError(ex, "Failed to load Revit text parameters.");
             throw;
         }
 

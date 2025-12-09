@@ -1,7 +1,7 @@
-﻿using Autodesk.Revit.DB;
+using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 using CommonUtils.Helpers;
-using CommonUtils.Logger;
+using Microsoft.Extensions.Logging;
 using PdfTableExtractor.Abstractions;
 using PdfTableExtractor.Models;
 using PdfTableExtractor.Services.Import;
@@ -16,7 +16,7 @@ namespace PdfTableExtractor.Handlers;
 /// </summary>
 public sealed class ApplyExcelDataHandler : IExternalEventHandler
 {
-    private readonly IModuleLogger _logger;
+    private readonly ILogger<ApplyExcelDataHandler> _logger;
     private readonly IExcelMarkValueReader _excelReader;
     private readonly IRevitParameterUpdater _parameterUpdater;
 
@@ -25,7 +25,7 @@ public sealed class ApplyExcelDataHandler : IExternalEventHandler
     private ApplyDataResult? _lastResult;
 
     public ApplyExcelDataHandler(
-        IModuleLogger logger,
+        ILogger<ApplyExcelDataHandler> logger,
         IExcelMarkValueReader? excelReader = null,
         IRevitParameterUpdater? parameterUpdater = null)
     {
@@ -64,29 +64,29 @@ public sealed class ApplyExcelDataHandler : IExternalEventHandler
             }
 
             Document document = app.ActiveUIDocument.Document;
-            _logger.Information("Starting Excel import for document {Document}", document.Title);
+            _logger.LogInformation("Starting Excel import for document {Document}", document.Title);
 
             IReadOnlyDictionary<string, string> markToValue = _excelReader.ReadMarkValueMap(_excelPath!);
 
             if (markToValue.Count == 0)
             {
                 _lastResult = new ApplyDataResult(false, 0, 0, "No records were found in the Excel file.");
-                _logger.Warning("Excel file {Path} did not contain any mark/value rows.", _excelPath);
+                _logger.LogWarning("Excel file {Path} did not contain any mark/value rows.", _excelPath);
                 return;
             }
 
-            _logger.Information("Loaded {Count} rows from Excel.", markToValue.Count);
+            _logger.LogInformation("Loaded {Count} rows from Excel.", markToValue.Count);
 
             _lastResult = _parameterUpdater.Apply(document, _targetParameter!, markToValue);
 
             timer.Stop();
-            _logger.Information("Excel import finished. Success: {Success}, Updated: {Updated}/{Total}, Duration: {Elapsed} ms",
+            _logger.LogInformation("Excel import finished. Success: {Success}, Updated: {Updated}/{Total}, Duration: {Elapsed} ms",
                 _lastResult.Success, _lastResult.UpdatedCount, _lastResult.TotalCount, timer.ElapsedMilliseconds);
         }
         catch (Exception ex)
         {
             _lastResult = new ApplyDataResult(false, 0, 0, $"Error: {ex.Message}");
-            _logger.Error(ex, "Unhandled error while applying Excel data to Revit.");
+            _logger.LogError(ex, "Unhandled error while applying Excel data to Revit.");
             StringHelper.CopyToClipboard(ex.ToString());
         }
     }
@@ -101,14 +101,14 @@ public sealed class ApplyExcelDataHandler : IExternalEventHandler
         if (string.IsNullOrWhiteSpace(_excelPath) || _targetParameter is null)
         {
             _lastResult = new ApplyDataResult(false, 0, 0, "Excel path or target parameter is missing.");
-            _logger.Error("ApplyExcelDataHandler.Execute was called without Prepare().");
+            _logger.LogError("ApplyExcelDataHandler.Execute was called without Prepare().");
             return false;
         }
 
         if (!File.Exists(_excelPath))
         {
             _lastResult = new ApplyDataResult(false, 0, 0, $"Excel file not found: {_excelPath}");
-            _logger.Error("Excel file not found: {Path}", _excelPath);
+            _logger.LogError("Excel file not found: {Path}", _excelPath);
             return false;
         }
 

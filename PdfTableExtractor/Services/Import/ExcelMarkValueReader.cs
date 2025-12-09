@@ -1,5 +1,5 @@
 using ClosedXML.Excel;
-using CommonUtils.Logger;
+using Microsoft.Extensions.Logging;
 using PdfTableExtractor.Abstractions;
 using System.IO;
 
@@ -10,9 +10,9 @@ namespace PdfTableExtractor.Services.Import;
 /// </summary>
 public sealed class ExcelMarkValueReader : IExcelMarkValueReader
 {
-    private readonly IModuleLogger _logger;
+    private readonly ILogger<ExcelMarkValueReader> _logger;
 
-    public ExcelMarkValueReader(IModuleLogger logger)
+    public ExcelMarkValueReader(ILogger<ExcelMarkValueReader> logger)
     {
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     }
@@ -53,11 +53,11 @@ public sealed class ExcelMarkValueReader : IExcelMarkValueReader
         }
         catch (Exception ex)
         {
-            _logger.Error(ex, "Failed to read Excel data from {File}", excelPath);
+            _logger.LogError(ex, "Failed to read Excel data from {File}", excelPath);
             throw;
         }
 
-        _logger.Information("Read {Count} mark/value pairs from Excel file {File}", markToValue.Count, excelPath);
+        _logger.LogInformation("Read {Count} mark/value pairs from Excel file {File}", markToValue.Count, excelPath);
 
         return markToValue;
     }

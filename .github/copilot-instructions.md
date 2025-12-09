@@ -46,11 +46,18 @@ public static T GetService<T>() where T : class
 
 ### Logging Pattern
 ```csharp
-// Always use module-specific loggers
-private readonly IModuleLogger _logger = ModuleLogger.Create<YourClass>();
+// Always use Microsoft.Extensions.Logging.ILogger<T> with dependency injection
+private readonly ILogger<YourClass> _logger;
 
-// For Revit document-specific logging
-ModuleLogger.Create<YourClass>(revitFilePath);
+public YourClass(ILogger<YourClass> logger)
+{
+    _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+}
+
+// Use structured logging methods
+_logger.LogInformation("Processing {Count} items", count);
+_logger.LogWarning("Issue detected: {Issue}", issue);
+_logger.LogError(ex, "Operation failed for {Entity}", entity);
 ```
 
 ### Parameter Setting Convention
@@ -68,7 +75,7 @@ ParameterHelper.SetParameterValue(room, "BI_Площадь_Квартиры_Об
 - `ApartmentCalculator/Data/RoomMappings.xml` - Room classification mappings
 
 ### Key Interfaces
-- `IModuleLogger` - Standardized logging across modules
+- `ILogger<T>` - Standardized logging using Microsoft.Extensions.Logging
 - `RoomInfo` - Core data model for room analysis
 - `ApartmentInfo` - Apartment grouping results
 
@@ -111,6 +118,6 @@ msbuild RevitBIMFusion.sln /p:Configuration="Debug R25" /p:Platform="Any CPU"
 
 ## Testing Strategy
 
-- Module tests should mock `IModuleLogger` and Revit document interactions
+- Module tests should mock `ILogger<T>` and Revit document interactions
 - Use dependency injection to isolate business logic from Revit API
 - Test room grouping logic independently of Revit document structure

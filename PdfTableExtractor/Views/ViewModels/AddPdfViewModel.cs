@@ -1,8 +1,8 @@
-﻿using Autodesk.Revit.UI;
+using Autodesk.Revit.UI;
 using CommonUtils;
-using CommonUtils.Logger;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Microsoft.Extensions.Logging;
 using PdfTableExtractor.Handlers;
 using PdfTableExtractor.Models;
 using PdfTableExtractor.Services.UI;
@@ -19,7 +19,7 @@ public sealed class AddPdfViewModel : ObservableObject
     private readonly ExternalEvent _applyEvent;
     private readonly IFilePickerService _filePicker;
     private readonly IDialogService _dialogService;
-    private readonly IModuleLogger _logger;
+    private readonly ILogger<AddPdfViewModel> _logger;
     private ConversionResult? _lastConversion;
     private RevitParameterInfo? _selectedParameter;
     private string? _selectedPdfPath;
@@ -32,7 +32,7 @@ public sealed class AddPdfViewModel : ObservableObject
         ExternalEvent applyEvent,
         IFilePickerService filePicker,
         IDialogService dialogService,
-        IModuleLogger logger)
+        ILogger<AddPdfViewModel> logger)
     {
         _workflow = workflow ?? throw new ArgumentNullException(nameof(workflow));
         _applyHandler = applyHandler ?? throw new ArgumentNullException(nameof(applyHandler));
@@ -155,7 +155,7 @@ public sealed class AddPdfViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            _logger.Error(ex, "Failed to load Revit parameters for AddPdfViewModel.");
+            _logger.LogError(ex, "Failed to load Revit parameters for AddPdfViewModel.");
             _dialogService.ShowError("Parameter Error", ex.Message);
         }
     }
@@ -173,7 +173,7 @@ public sealed class AddPdfViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            _logger.Error(ex, "Error while selecting PDF file.");
+            _logger.LogError(ex, "Error while selecting PDF file.");
             _dialogService.ShowError("File Selection Error", ex.Message);
         }
     }
@@ -220,7 +220,7 @@ public sealed class AddPdfViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            _logger.Error(ex, "Error while converting PDF for Revit.");
+            _logger.LogError(ex, "Error while converting PDF for Revit.");
             _dialogService.ShowError("Processing Error", ex.Message);
         }
         finally
@@ -253,7 +253,7 @@ public sealed class AddPdfViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            _logger.Error(ex, "Failed to apply Excel data to Revit.");
+            _logger.LogError(ex, "Failed to apply Excel data to Revit.");
             _dialogService.ShowError("Apply Error", ex.Message);
         }
     }

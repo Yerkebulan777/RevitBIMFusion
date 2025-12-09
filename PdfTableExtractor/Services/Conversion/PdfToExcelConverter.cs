@@ -1,5 +1,5 @@
-﻿using CommonUtils.FileSystem;
-using CommonUtils.Logger;
+using CommonUtils.FileSystem;
+using Microsoft.Extensions.Logging;
 using PdfTableExtractor.Abstractions;
 using PdfTableExtractor.Models;
 using PdfTableExtractor.Services.Export;
@@ -14,13 +14,13 @@ namespace PdfTableExtractor.Services.Conversion;
 public sealed class PdfToExcelConverter : IPdfConversionService
 {
     private readonly ExtractionOptions _config;
-    private readonly IModuleLogger _logger;
+    private readonly ILogger<PdfToExcelConverter> _logger;
     private readonly ExcelSaveService _excelSaver;
     private readonly IPdfTableExtractor _tableExtractor;
 
     public PdfToExcelConverter(
         ExtractionOptions options,
-        IModuleLogger logger,
+        ILogger<PdfToExcelConverter> logger,
         ExcelSaveService? excelSaver = null,
         IPdfTableExtractor? tableExtractor = null)
     {
@@ -34,11 +34,11 @@ public sealed class PdfToExcelConverter : IPdfConversionService
     {
         using IDisposable scope = _logger.BeginScope("PdfConversion");
 
-        _logger.Information("Starting PDF в†’ Excel conversion for {File}", Path.GetFileName(pdfPath));
+        _logger.LogInformation("Starting PDF в†’ Excel conversion for {File}", Path.GetFileName(pdfPath));
 
         if (!ValidateInputFile(pdfPath))
         {
-            _logger.Warning("Input PDF file is not valid: {File}", pdfPath);
+            _logger.LogWarning("Input PDF file is not valid: {File}", pdfPath);
             return new ConversionResult(false, string.Empty, 0, "Input PDF file failed validation.");
         }
 
@@ -52,12 +52,12 @@ public sealed class PdfToExcelConverter : IPdfConversionService
 
             if (tables.Count == 0)
             {
-                _logger.Warning("No tables were found in {File}", pdfPath);
+                _logger.LogWarning("No tables were found in {File}", pdfPath);
                 return new ConversionResult(false, string.Empty, 0, "No tables were found in the provided PDF.");
             }
 
             _excelSaver.SaveTablesToExcel(tables.ToList(), excelPath);
-            _logger.Information("Saved {Count} tables to Excel in {Elapsed} ms.", tables.Count, timer.ElapsedMilliseconds);
+            _logger.LogInformation("Saved {Count} tables to Excel in {Elapsed} ms.", tables.Count, timer.ElapsedMilliseconds);
 
             return new ConversionResult(true, excelPath, tables.Count);
         }
@@ -70,7 +70,7 @@ public sealed class PdfToExcelConverter : IPdfConversionService
         finally
         {
             timer.Stop();
-            _logger.Debug("PDF conversion finished in {Elapsed} ms.", timer.ElapsedMilliseconds);
+            _logger.LogDebug("PDF conversion finished in {Elapsed} ms.", timer.ElapsedMilliseconds);
         }
     }
 
@@ -89,7 +89,7 @@ public sealed class PdfToExcelConverter : IPdfConversionService
             return already;
         }
 
-        _logger.Error(ex, "Unhandled exception during PDF conversion.");
+        _logger.LogError(ex, "Unhandled exception during PDF conversion.");
 
         return ex switch
         {
@@ -110,13 +110,13 @@ public sealed class PdfToExcelConverter : IPdfConversionService
 
         if (!fileInfo.Exists)
         {
-            _logger.Warning("PDF file does not exist: {File}", pdfPath);
+            _logger.LogWarning("PDF file does not exist: {File}", pdfPath);
             return false;
         }
 
         if (!string.Equals(fileInfo.Extension, ".pdf", StringComparison.OrdinalIgnoreCase))
         {
-            _logger.Warning("File is not a PDF: {File}", pdfPath);
+            _logger.LogWarning("File is not a PDF: {File}", pdfPath);
             return false;
         }
 
@@ -124,7 +124,7 @@ public sealed class PdfToExcelConverter : IPdfConversionService
 
         if (fileInfo.Length > maxBytes)
         {
-            _logger.Warning("PDF file exceeds configured size limit: {SizeBytes} bytes.", fileInfo.Length);
+            _logger.LogWarning("PDF file exceeds configured size limit: {SizeBytes} bytes.", fileInfo.Length);
             return false;
         }
 
@@ -152,5 +152,3 @@ public sealed class PdfToExcelConverter : IPdfConversionService
             : candidate;
     }
 }
-
-

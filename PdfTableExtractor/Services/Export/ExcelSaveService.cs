@@ -1,7 +1,7 @@
 using ClosedXML.Excel;
 using CommonUtils.FileSystem;
 using CommonUtils.Helpers;
-using CommonUtils.Logger;
+using Microsoft.Extensions.Logging;
 using PdfTableExtractor.Models;
 using System.Diagnostics;
 
@@ -9,10 +9,10 @@ namespace PdfTableExtractor.Services.Export
 {
     public sealed class ExcelSaveService
     {
-        private readonly IModuleLogger _logger;
+        private readonly ILogger<ExcelSaveService> _logger;
         private readonly ExtractionOptions _config;
 
-        public ExcelSaveService(IModuleLogger logger, ExtractionOptions config)
+        public ExcelSaveService(ILogger<ExcelSaveService> logger, ExtractionOptions config)
         {
             _logger = logger ?? throw new ArgumentNullException(nameof(logger));
             _config = config ?? throw new ArgumentNullException(nameof(config));
@@ -40,7 +40,7 @@ namespace PdfTableExtractor.Services.Export
 
                     HashSet<string> usedNames = new(System.StringComparer.OrdinalIgnoreCase);
 
-                    _logger.Information("рџ’ѕ Saving {Count} tables to Excel", validTables.Count);
+                    _logger.LogInformation("рџ’ѕ Saving {Count} tables to Excel", validTables.Count);
 
                     for (int tableIndex = 0; tableIndex < validTables.Count; tableIndex++)
                     {
@@ -54,13 +54,13 @@ namespace PdfTableExtractor.Services.Export
 
                             int cellCount = WriteTableData(worksheet, table, sheetName);
 
-                            _logger.Debug("вњ… Sheet '{SheetName}': {CellCount} cells, {RowCount} rows", sheetName, cellCount, table.Rows.Count);
+                            _logger.LogDebug("вњ… Sheet '{SheetName}': {CellCount} cells, {RowCount} rows", sheetName, cellCount, table.Rows.Count);
 
                             totalCells += cellCount;
                         }
                         catch (Exception ex)
                         {
-                            _logger.Warning("вљ пёЏ Error creating sheet: {Message}", ex.Message);
+                            _logger.LogWarning("вљ пёЏ Error creating sheet: {Message}", ex.Message);
                         }
                     }
 
@@ -68,12 +68,12 @@ namespace PdfTableExtractor.Services.Export
 
                     totalTimer.Stop();
 
-                    _logger.Information("вњ… Successfully saved | Time: {SaveTimeMs} ms | Cells: {TotalCells}", totalTimer.ElapsedMilliseconds, totalCells);
+                    _logger.LogInformation("вњ… Successfully saved | Time: {SaveTimeMs} ms | Cells: {TotalCells}", totalTimer.ElapsedMilliseconds, totalCells);
 
                 }
                 catch (Exception ex)
                 {
-                    _logger.Error(ex, "вќЊ Failed to save Excel file: {Message}", ex.Message);
+                    _logger.LogError(ex, "вќЊ Failed to save Excel file: {Message}", ex.Message);
                 }
 
 
@@ -137,18 +137,18 @@ namespace PdfTableExtractor.Services.Export
                         }
                         catch (Exception ex)
                         {
-                            _logger.Debug("вљ пёЏ AutoFit column {Column} failed: {Message}", c, ex.Message);
+                            _logger.LogDebug("вљ пёЏ AutoFit column {Column} failed: {Message}", c, ex.Message);
                         }
                     }
                 }
                 catch (Exception ex)
                 {
-                    _logger.Debug("вљ пёЏ AutoFit error: {Message}", ex.Message);
+                    _logger.LogDebug("вљ пёЏ AutoFit error: {Message}", ex.Message);
                 }
             }
             else if (table.Rows.Count > _config.MaxAutoFitRows)
             {
-                _logger.Debug("вљ пёЏ AutoFit skipped for '{SheetName}': too many rows ({RowCount})", sheetName, table.Rows.Count);
+                _logger.LogDebug("вљ пёЏ AutoFit skipped for '{SheetName}': too many rows ({RowCount})", sheetName, table.Rows.Count);
             }
 
             return cellCount;

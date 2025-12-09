@@ -1,4 +1,4 @@
-using CommonUtils.Logger;
+using Microsoft.Extensions.Logging;
 using PdfTableExtractor.Abstractions;
 using PdfTableExtractor.Models;
 using PdfTableExtractor.Services.Validation;
@@ -21,12 +21,12 @@ public sealed class TabulaPdfTableExtractor : IPdfTableExtractor
 {
     private readonly ExtractionOptions _config;
     private readonly TableValidator _tableValidator;
-    private readonly IModuleLogger _logger;
+    private readonly ILogger<TabulaPdfTableExtractor> _logger;
     private readonly Dictionary<string, int> _rejectionReasons = [];
 
     private int _rejectedTables;
 
-    public TabulaPdfTableExtractor(ExtractionOptions config, IModuleLogger logger)
+    public TabulaPdfTableExtractor(ExtractionOptions config, ILogger<TabulaPdfTableExtractor> logger)
     {
         _config = config ?? throw new ArgumentNullException(nameof(config));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
@@ -55,13 +55,13 @@ public sealed class TabulaPdfTableExtractor : IPdfTableExtractor
             int startPage = Math.Min(totalPages, Math.Max(1, _config.SkipFirstPages));
             int processed = 0;
 
-            _logger.Information("Processing {PageCount} pages (skip first {Skip}).", totalPages, _config.SkipFirstPages);
+            _logger.LogInformation("Processing {PageCount} pages (skip first {Skip}).", totalPages, _config.SkipFirstPages);
 
             for (int pageNumber = startPage; pageNumber <= totalPages; pageNumber++)
             {
                 if (_config.DebugPageLimit > 0 && processed >= _config.DebugPageLimit)
                 {
-                    _logger.Information("Debug page limit reached ({Limit}).", _config.DebugPageLimit);
+                    _logger.LogInformation("Debug page limit reached ({Limit}).", _config.DebugPageLimit);
                     break;
                 }
 
@@ -88,10 +88,10 @@ public sealed class TabulaPdfTableExtractor : IPdfTableExtractor
 
             if (pageLog.Length > 0)
             {
-                _logger.Debug(pageLog.ToString());
+                _logger.LogDebug(pageLog.ToString());
             }
 
-            _logger.Information("Extraction finished. Tables: {Count}. Duration: {Duration} ms.", extractedTables.Count, extractTimer.ElapsedMilliseconds);
+            _logger.LogInformation("Extraction finished. Tables: {Count}. Duration: {Duration} ms.", extractedTables.Count, extractTimer.ElapsedMilliseconds);
             LogRejectionSummary();
         }
 
@@ -138,7 +138,7 @@ public sealed class TabulaPdfTableExtractor : IPdfTableExtractor
         }
         catch (Exception ex)
         {
-            _logger.Error(ex, "Failed to extract tables from page {Page}", pageNum);
+            _logger.LogError(ex, "Failed to extract tables from page {Page}", pageNum);
             _ = pageLog.AppendLine($"p{pageNum}: extraction error: {ex.Message}");
             return [];
         }
@@ -159,7 +159,7 @@ public sealed class TabulaPdfTableExtractor : IPdfTableExtractor
         }
         catch (Exception ex)
         {
-            _logger.Error(ex, "Extraction algorithm {Algorithm} failed for page {Page}.", algorithm.GetType().Name, pageNumber);
+            _logger.LogError(ex, "Extraction algorithm {Algorithm} failed for page {Page}.", algorithm.GetType().Name, pageNumber);
             return (false, Array.Empty<TabulaTable>());
         }
     }
@@ -248,7 +248,7 @@ public sealed class TabulaPdfTableExtractor : IPdfTableExtractor
             _ = sb.AppendLine($" - {reason}: {count}");
         }
 
-        _logger.Information(sb.ToString());
+        _logger.LogInformation(sb.ToString());
     }
 
     private bool IsGeometricallyCoherent(TabulaTable table)

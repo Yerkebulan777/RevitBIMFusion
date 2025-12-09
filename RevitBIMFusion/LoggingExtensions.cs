@@ -97,32 +97,17 @@ namespace RevitBIMFusion
             return services;
         }
 
-        /// <summary>
-        /// Creates a timed scope that logs operation start and duration on dispose.
-        /// </summary>
-        /// <param name="logger">Logger instance.</param>
-        /// <param name="operationName">Name of the operation.</param>
-        /// <returns>Disposable scope.</returns>
-        public static IDisposable BeginTimedScope(this MSILogger logger, string operationName)
-        {
-            return logger == null
-                ? throw new ArgumentNullException(nameof(logger))
-                : string.IsNullOrWhiteSpace(operationName)
-                ? throw new ArgumentException("Operation name cannot be empty", nameof(operationName))
-                : (IDisposable)new TimedScope(logger, operationName);
-        }
-
         private static void ConfigureNLog(string logDirectory)
         {
             LoggingConfiguration config = new();
 
             FileTarget fileTarget = new("allfile")
             {
-                FileName = System.IO.Path.Combine(logDirectory, "${logger:shortName=true}.log"),
-                Layout = "${longdate} | ${level:uppercase=true:padding=-5} | ${message} ${exception:format=tostring}",
-                ArchiveFileName = System.IO.Path.Combine(logDirectory, "${logger:shortName=true}_${{#}}.log"),
+                FileName = System.IO.Path.Combine(logDirectory, "RevitBIMFusion_${shortdate}.log"),
+                Layout = "${longdate} | ${level:uppercase=true:padding=-5} | ${logger} | ${message} ${exception:format=tostring}",
+                ArchiveFileName = System.IO.Path.Combine(logDirectory, "RevitBIMFusion_${shortdate}_{#}.log"),
                 ArchiveEvery = FileArchivePeriod.Day,
-                ArchiveSuffixFormat = "yyyy-MM-dd",
+                ArchiveNumbering = ArchiveNumberingMode.Sequence,
                 MaxArchiveFiles = 7,
                 ArchiveAboveSize = 10 * 1024 * 1024, // 10 MB
                 Encoding = System.Text.Encoding.UTF8,
@@ -145,33 +130,6 @@ namespace RevitBIMFusion
             catch
             {
                 // swallow: last resort, avoid throwing during DI setup
-            }
-        }
-
-        private sealed class TimedScope : IDisposable
-        {
-            private readonly MSILogger _logger;
-            private readonly string _operationName;
-            private readonly System.Diagnostics.Stopwatch _stopwatch;
-            private bool _disposed;
-
-            public TimedScope(MSILogger logger, string operationName)
-            {
-                _logger = logger;
-                _operationName = operationName;
-                _stopwatch = System.Diagnostics.Stopwatch.StartNew();
-                _logger.LogInformation("Begin: {OperationName}", operationName);
-            }
-
-            public void Dispose()
-            {
-                if (!_disposed)
-                {
-                    _stopwatch.Stop();
-                    string msg = $"End: {_operationName} (Duration: {_stopwatch.ElapsedMilliseconds}ms)";
-                    _logger.LogInformation(msg);
-                    _disposed = true;
-                }
             }
         }
     }

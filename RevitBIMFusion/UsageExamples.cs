@@ -101,7 +101,7 @@ namespace RevitBIMFusion
         /// <summary>
         /// Example 5: Measuring operation duration.
         /// </summary>
-        public void Example5_TimedScope()
+        public void Example5_ManualTiming()
         {
             var services = new ServiceCollection();
             services.AddNLogLogging();
@@ -109,14 +109,17 @@ namespace RevitBIMFusion
 
             var logger = serviceProvider.GetRequiredService<ILogger<UsageExamples>>();
 
-            // Automatically logs start and end with duration
-            using (((ILogger)logger).BeginTimedScope("Processing 1000 elements"))
-            {
-                // Your code here
-                System.Threading.Thread.Sleep(500);
-            }
+            // Manual timing with explicit start and end logs
+            var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+            logger.LogInformation("Start: Processing 1000 elements");
+
+            // Your code here
+            System.Threading.Thread.Sleep(500);
+
+            stopwatch.Stop();
+            logger.LogInformation("End: Processing 1000 elements (Duration: {Duration}ms)", stopwatch.ElapsedMilliseconds);
             // Output:
-            // Begin: Processing 1000 elements
+            // Start: Processing 1000 elements
             // End: Processing 1000 elements (Duration: 501ms)
         }
 
@@ -162,17 +165,20 @@ namespace RevitBIMFusion
 
             try
             {
-                using (((ILogger)_logger).BeginTimedScope("Command execution"))
-                {
-                    // Your command logic
-                    _logger.LogDebug("Processing step 1");
-                    System.Threading.Thread.Sleep(100);
+                var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+                _logger.LogInformation("Start: Command execution");
 
-                    _logger.LogDebug("Processing step 2");
-                    System.Threading.Thread.Sleep(100);
+                // Your command logic
+                _logger.LogDebug("Processing step 1");
+                System.Threading.Thread.Sleep(100);
 
-                    _logger.LogInformation("Command completed successfully");
-                }
+                _logger.LogDebug("Processing step 2");
+                System.Threading.Thread.Sleep(100);
+
+                _logger.LogInformation("Command completed successfully");
+
+                stopwatch.Stop();
+                _logger.LogInformation("End: Command execution (Duration: {Duration}ms)", stopwatch.ElapsedMilliseconds);
             }
             catch (Exception ex)
             {

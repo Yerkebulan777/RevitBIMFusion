@@ -1,5 +1,5 @@
 using Autodesk.Revit.DB;
-using CommonUtils.Logger;
+using Microsoft.Extensions.Logging;
 using PdfTableExtractor.Abstractions;
 using PdfTableExtractor.Models;
 
@@ -13,13 +13,13 @@ public sealed class PdfImportWorkflow
     private readonly Document _document;
     private readonly IRevitParameterProvider _parameterProvider;
     private readonly IPdfConversionService _conversionService;
-    private readonly IModuleLogger _logger;
+    private readonly ILogger<PdfImportWorkflow> _logger;
 
     public PdfImportWorkflow(
         Document document,
         IRevitParameterProvider parameterProvider,
         IPdfConversionService conversionService,
-        IModuleLogger logger)
+        ILogger<PdfImportWorkflow> logger)
     {
         _document = document ?? throw new ArgumentNullException(nameof(document));
         _parameterProvider = parameterProvider ?? throw new ArgumentNullException(nameof(parameterProvider));
@@ -33,7 +33,7 @@ public sealed class PdfImportWorkflow
 
         if (parameters.Count == 0)
         {
-            _logger.Warning("No writable text parameters were found in the current Revit document.");
+            _logger.LogWarning("No writable text parameters were found in the current Revit document.");
         }
 
         return parameters.OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase).ToList();

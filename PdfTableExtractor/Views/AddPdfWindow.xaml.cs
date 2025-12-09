@@ -1,10 +1,10 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Windows;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
-using CommonUtils.Logger;
 using CommonUtils.UI;
+using Microsoft.Extensions.Logging;
 using Microsoft.Win32;
 using PdfTableExtractor.Abstractions;
 using PdfTableExtractor.Handlers;
@@ -23,9 +23,9 @@ public partial class AddPdfWindow : Window
     private readonly ExternalEvent _applyDataEvent;
     private readonly ApplyExcelDataHandler _applyDataHandler;
     private readonly AddPdfViewModel _viewModel;
-    private readonly IModuleLogger _logger;
+    private readonly ILogger<AddPdfWindow> _logger;
 
-    public AddPdfWindow(Document document, ExtractionOptions options)
+    public AddPdfWindow(Document document, ExtractionOptions options, ILoggerFactory loggerFactory)
     {
         if (document == null)
         {
@@ -37,22 +37,27 @@ public partial class AddPdfWindow : Window
             throw new ArgumentNullException(nameof(options));
         }
 
-        _logger = LoggerFactory.CreateLogger<AddPdfWindow>();
+        if (loggerFactory == null)
+        {
+            throw new ArgumentNullException(nameof(loggerFactory));
+        }
+
+        _logger = loggerFactory.CreateLogger<AddPdfWindow>();
 
         WindowFocusManager.SetOwnerWindow(this);
         InitializeComponent();
 
-        IPdfConversionService converter = new PdfToExcelConverter(options, _logger);
-        IRevitParameterProvider parameterProvider = new RevitParameterProvider(_logger);
-        PdfImportWorkflow workflow = new(document, parameterProvider, converter, _logger);
+        IPdfConversionService converter = new PdfToExcelConverter(options, loggerFactory.CreateLogger<PdfToExcelConverter>());
+        IRevitParameterProvider parameterProvider = new RevitParameterProvider(loggerFactory.CreateLogger<RevitParameterProvider>());
+        PdfImportWorkflow workflow = new(document, parameterProvider, converter, loggerFactory.CreateLogger<PdfImportWorkflow>());
 
-        _applyDataHandler = new ApplyExcelDataHandler(_logger);
+        _applyDataHandler = new ApplyExcelDataHandler(loggerFactory.CreateLogger<ApplyExcelDataHandler>());
         _applyDataEvent = ExternalEvent.Create(_applyDataHandler);
 
         IDialogService dialogService = new DialogService();
         IFilePickerService filePickerService = new FilePickerService();
 
-        _viewModel = new AddPdfViewModel(workflow, _applyDataHandler, _applyDataEvent, filePickerService, dialogService, _logger);
+        _viewModel = new AddPdfViewModel(workflow, _applyDataHandler, _applyDataEvent, filePickerService, dialogService, loggerFactory.CreateLogger<AddPdfViewModel>());
         _viewModel.RequestClose += OnRequestCloseRequested;
 
         DataContext = _viewModel;

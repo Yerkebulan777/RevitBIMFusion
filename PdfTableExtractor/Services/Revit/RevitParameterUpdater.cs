@@ -1,5 +1,5 @@
-﻿using Autodesk.Revit.DB;
-using CommonUtils.Logger;
+using Autodesk.Revit.DB;
+using Microsoft.Extensions.Logging;
 using PdfTableExtractor.Abstractions;
 using PdfTableExtractor.Models;
 
@@ -10,9 +10,9 @@ namespace PdfTableExtractor.Services.Revit;
 /// </summary>
 public sealed class RevitParameterUpdater : IRevitParameterUpdater
 {
-    private readonly IModuleLogger _logger;
+    private readonly ILogger<RevitParameterUpdater> _logger;
 
-    public RevitParameterUpdater(IModuleLogger logger)
+    public RevitParameterUpdater(ILogger<RevitParameterUpdater> logger)
     {
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     }
@@ -56,11 +56,11 @@ public sealed class RevitParameterUpdater : IRevitParameterUpdater
         }
         catch (Exception ex)
         {
-            _logger.Error(ex, "Failed to collect Revit elements for parameter update.");
+            _logger.LogError(ex, "Failed to collect Revit elements for parameter update.");
             diagnostic = $"Error collecting elements: {ex.Message}";
         }
 
-        _logger.Information("Collected {Count} elements for parameter update.", elements.Count);
+        _logger.LogInformation("Collected {Count} elements for parameter update.", elements.Count);
 
         return elements;
     }
@@ -85,7 +85,7 @@ public sealed class RevitParameterUpdater : IRevitParameterUpdater
                 if (reportProgress && processed % progressInterval == 0)
                 {
                     int percent = processed * 100 / elements.Count;
-                    _logger.Information("Progress: processed {Processed}/{Total} elements ({Percent}%)", processed, elements.Count, percent);
+                    _logger.LogInformation("Progress: processed {Processed}/{Total} elements ({Percent}%)", processed, elements.Count, percent);
                 }
 
                 Parameter? markParameter = element.get_Parameter(BuiltInParameter.ALL_MODEL_MARK);
@@ -116,15 +116,15 @@ public sealed class RevitParameterUpdater : IRevitParameterUpdater
                 }
 
                 updated++;
-                _logger.Debug("Updated element {ElementId} (Mark: {Mark}) with value '{Value}'", element.Id, markValue, newValue);
+                _logger.LogDebug("Updated element {ElementId} (Mark: {Mark}) with value '{Value}'", element.Id, markValue, newValue);
             }
 
             _ = transaction.Commit();
-            _logger.Information("Finished applying Excel data. Updated {Updated}/{Total} elements.", updated, processed);
+            _logger.LogInformation("Finished applying Excel data. Updated {Updated}/{Total} elements.", updated, processed);
         }
         catch (Exception ex)
         {
-            _logger.Error(ex, "Failed to push Excel data into Revit.");
+            _logger.LogError(ex, "Failed to push Excel data into Revit.");
             return new ApplyDataResult(false, updated, processed, $"Error: {ex.Message}");
         }
 
