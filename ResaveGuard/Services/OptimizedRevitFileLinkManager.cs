@@ -154,8 +154,7 @@ namespace ResaveGuard.Services
 
         private static string GetProjectPath(string directory)
         {
-            string[] parts = directory.Split(new[] { Path.DirectorySeparatorChar },
-                StringSplitOptions.RemoveEmptyEntries);
+            string[] parts = directory.Split(new[] { Path.DirectorySeparatorChar }, StringSplitOptions.RemoveEmptyEntries);
 
             if (parts.Length < 3)
             {
@@ -168,9 +167,9 @@ namespace ResaveGuard.Services
 
         private static string CleanFilePath(string filePath)
         {
-            return filePath
-                .Replace("_detached", "")
-                .Replace("_отсоединенный", "");
+            return filePath.Replace("_отсоединенный", string.Empty);
         }
+
+
     }
 }
