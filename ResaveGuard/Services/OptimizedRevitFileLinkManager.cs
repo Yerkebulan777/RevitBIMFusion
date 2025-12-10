@@ -92,7 +92,7 @@ namespace ResaveGuard.Services
 
                         if (!string.IsNullOrEmpty(linkPath))
                         {
-                            searchCache[linkName] = linkPath;
+                            searchCache[linkName] = linkPath!;
                         }
                     }
 
@@ -101,7 +101,7 @@ namespace ResaveGuard.Services
                     // Загрузка ссылки
                     if (!string.IsNullOrEmpty(linkPath))
                     {
-                        _ = TryLoadLink(link, linkPath, linkName, uniqueKey);
+                        _ = TryLoadLink(link, linkPath!, linkName, uniqueKey);
                     }
                     else
                     {
