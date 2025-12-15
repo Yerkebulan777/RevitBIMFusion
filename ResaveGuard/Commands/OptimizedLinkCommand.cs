@@ -14,13 +14,10 @@ namespace ResaveGuard.Commands
         {
             Document doc = commandData.Application.ActiveUIDocument.Document;
 
-            // Создаем менеджер
             OptimizedRevitFileLinkManager manager = new(doc);
 
-            // Обрабатываем связи и сохраняем
             string result = manager.ProcessLinksAndSave(doc.PathName);
 
-            // Показываем результат
             _ = TaskDialog.Show("Result", result);
 
             return Result.Succeeded;
