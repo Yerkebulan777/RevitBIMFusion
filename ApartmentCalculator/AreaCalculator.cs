@@ -4,15 +4,13 @@ using Microsoft.Extensions.Logging;
 
 namespace ApartmentCalculator
 {
-    /// <summary>
-    /// Калькулятор площадей квартир
-    /// </summary>
-    public class ApartmentAreaCalculator(ILogger logger)
+    public class AreaCalculator(ILogger logger)
     {
         private readonly ILogger _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+
         private const double SQFT_TO_SQM = 0.09290304; // Квадратные футы в квадратные метры
         private const double AREA_THRESHOLD = 0.5; // Минимальная площадь помещения в квадратных футах
-        private const int rounding = 2; // Точность округления
+        private const int ROUNDING_PRECISION = 2; // Точность округления
 
         /// <summary>
         /// Обработка помещений и группировка их в квартиры
@@ -52,8 +50,8 @@ namespace ApartmentCalculator
             RoomCategoryType roomType = roomInfo.RoomCategory;
 
             double coefficient = roomInfo.RoomCoefficient;
-            double roundAreaSqm = Math.Round(area * SQFT_TO_SQM, rounding);
-            double areaWithCoeff = Math.Round(coefficient * roundAreaSqm, rounding);
+            double roundAreaSqm = Math.Round(area * SQFT_TO_SQM, ROUNDING_PRECISION);
+            double areaWithCoeff = Math.Round(coefficient * roundAreaSqm, ROUNDING_PRECISION);
 
             switch (roomType)
             {

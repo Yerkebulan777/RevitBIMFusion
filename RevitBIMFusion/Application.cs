@@ -1,4 +1,5 @@
-﻿using Autodesk.Revit.UI;
+﻿using ApartmentCalculator;
+using Autodesk.Revit.UI;
 using Nice3point.Revit.Toolkit.External;
 using RevitBIMFusion.Infrastructure;
 
@@ -28,9 +29,10 @@ namespace RevitBIMFusion
         {
             RibbonPanel panel = Application.CreatePanel("Commands", "Fusion");
 
-            //_ = panel.AddPushButton<ApartmentographyCommand>("RunHybridWallCheck")
-            //    .SetImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon16.png")
-            //    .SetLargeImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon32.png");
+            _ = panel.AddPushButton<ApartographyCommand>("RunHybridWallCheck")
+                .SetImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon16.png")
+                .SetLargeImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon32.png");
+
         }
 
 

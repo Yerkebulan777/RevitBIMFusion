@@ -3,7 +3,7 @@ using Autodesk.Revit.DB;
 
 namespace ApartmentCalculator
 {
-    public sealed class ApartmentNumberingService
+    public sealed class NumberingService
     {
         public static void AssignNumbers(List<RoomGroup> groups, XYZ entrancePoint, XYZ stairPoint)
         {

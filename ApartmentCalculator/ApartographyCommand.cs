@@ -8,9 +8,9 @@ namespace ApartmentCalculator
 {
     [Transaction(TransactionMode.Manual)]
     [Regeneration(RegenerationOption.Manual)]
-    public class ApartmentographyCommand(ILogger<ApartmentographyCommand> logger) : IExternalCommand
+    public class ApartographyCommand(ILogger<ApartographyCommand> logger) : IExternalCommand
     {
-        private readonly ILogger<ApartmentographyCommand> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        private readonly ILogger<ApartographyCommand> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 
         public Result Execute(ExternalCommandData commandData, ref string message, ElementSet elements)
         {

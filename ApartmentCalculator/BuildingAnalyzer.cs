@@ -84,7 +84,7 @@ namespace ApartmentCalculator
                             XYZ entrancePoint = FindEntrancePoint(doors);
                             XYZ stairPoint = FindStairPoint(corridors, stairPoints);
 
-                            ApartmentNumberingService.AssignNumbers(groups, entrancePoint, stairPoint);
+                            NumberingService.AssignNumbers(groups, entrancePoint, stairPoint);
 
                             allGroups.AddRange(groups);
 
