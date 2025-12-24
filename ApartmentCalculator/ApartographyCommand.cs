@@ -2,15 +2,22 @@ using ApartmentCalculator.Model;
 using Autodesk.Revit.Attributes;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
 namespace ApartmentCalculator
 {
     [Transaction(TransactionMode.Manual)]
     [Regeneration(RegenerationOption.Manual)]
-    public class ApartographyCommand  : IExternalCommand
+    public class ApartographyCommand : IExternalCommand
     {
-        private readonly ILogger<ApartographyCommand> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        private readonly ILogger<ApartographyCommand> _logger;
+
+        public ApartographyCommand()
+        {
+            _logger = Host.GetService<ILogger<ApartographyCommand>>()
+                ?? throw new InvalidOperationException("ILogger<ApartographyCommand> не зарегистрирован");
+        }
 
         public Result Execute(ExternalCommandData commandData, ref string message, ElementSet elements)
         {
@@ -43,8 +50,13 @@ namespace ApartmentCalculator
                 return Result.Failed;
             }
         }
+    }
 
-
-
+    public static class ServiceExtensions
+    {
+        public static T GetService<T>() where T : class
+        {
+            return _host!.Services.GetRequiredService<T>();
+        }
     }
 }
