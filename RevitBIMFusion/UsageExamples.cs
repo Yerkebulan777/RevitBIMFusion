@@ -1,52 +1,53 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using NLog.Targets;
+using RevitBIMFusion.Config;
 
 namespace RevitBIMFusion
 {
     /// <summary>
-    /// Simple usage examples for logging infrastructure.
+    /// Простые примеры использования инфраструктуры логирования.
     /// </summary>
     public class UsageExamples
     {
         /// <summary>
-        /// Example 1: Basic setup with default file logging.
+        /// Пример 1: Базовая настройка с логированием в файл по умолчанию.
         /// </summary>
         public void Example1_BasicSetup()
         {
             var services = new ServiceCollection();
 
-            // Add logging with default configuration
+            // Добавить логирование с конфигурацией по умолчанию
             services.AddNLogLogging();
 
-            // Register your services
+            // Зарегистрировать ваши сервисы
             services.AddTransient<MyCommand>();
 
-            // Build and use
+            // Построить и использовать
             var serviceProvider = services.BuildServiceProvider();
             var command = serviceProvider.GetRequiredService<MyCommand>();
             command.Execute();
         }
 
         /// <summary>
-        /// Example 2: Custom log directory.
+        /// Пример 2: Пользовательский каталог логов.
         /// </summary>
         public void Example2_CustomLogDirectory()
         {
             var services = new ServiceCollection();
 
-            // Logs will be in C:\MyLogs
+            // Логи будут в C:\MyLogs
             services.AddNLogLogging(@"C:\MyLogs");
 
             services.AddTransient<MyCommand>();
             var serviceProvider = services.BuildServiceProvider();
 
             var logger = serviceProvider.GetRequiredService<ILogger<UsageExamples>>();
-            logger.LogInformation("Application started");
+            logger.LogInformation("Приложение запущено");
         }
 
         /// <summary>
-        /// Example 3: Custom NLog configuration (console + file).
+        /// Пример 3: Пользовательская конфигурация NLog (консоль + файл).
         /// </summary>
         public void Example3_CustomConfiguration()
         {
@@ -54,7 +55,7 @@ namespace RevitBIMFusion
 
             services.AddNLogLogging(config =>
             {
-                // File target
+                // Цель логирования в файл
                 var fileTarget = new FileTarget("file")
                 {
                     FileName = @"C:\Logs\app.log",
@@ -63,7 +64,7 @@ namespace RevitBIMFusion
                 config.AddTarget(fileTarget);
                 config.AddRule(NLog.LogLevel.Info, NLog.LogLevel.Fatal, fileTarget);
 
-                // Console target
+                // Цель логирования в консоль
                 var consoleTarget = new ConsoleTarget("console")
                 {
                     Layout = "${time} ${level} ${message}"
@@ -75,11 +76,11 @@ namespace RevitBIMFusion
             var serviceProvider = services.BuildServiceProvider();
             var logger = serviceProvider.GetRequiredService<ILogger<UsageExamples>>();
 
-            logger.LogInformation("This logs to both file and console");
+            logger.LogInformation("Это логируется как в файл, так и в консоль");
         }
 
         /// <summary>
-        /// Example 4: Structured logging with parameters.
+        /// Пример 4: Структурированное логирование с параметрами.
         /// </summary>
         public void Example4_StructuredLogging()
         {
@@ -89,17 +90,17 @@ namespace RevitBIMFusion
 
             var logger = serviceProvider.GetRequiredService<ILogger<UsageExamples>>();
 
-            // ✅ Good - structured, queryable
+            // ✅ Хорошо - структурировано, доступно для поиска
             logger.LogInformation(
-                "User {UserId} created element {ElementId} in {Category}",
-                12345, 67890, "Walls");
+                "Пользователь {UserId} создал элемент {ElementId} в {Category}",
+                12345, 67890, "Стены");
 
-            // ❌ Bad - string concatenation
-            // logger.LogInformation($"User {userId} created element {elementId}");
+            // ❌ Плохо - конкатенация строк
+            // logger.LogInformation($"Пользователь {userId} создал элемент {elementId}");
         }
 
         /// <summary>
-        /// Example 5: Measuring operation duration.
+        /// Пример 5: Измерение продолжительности операции.
         /// </summary>
         public void Example5_ManualTiming()
         {
@@ -109,22 +110,22 @@ namespace RevitBIMFusion
 
             var logger = serviceProvider.GetRequiredService<ILogger<UsageExamples>>();
 
-            // Manual timing with explicit start and end logs
+            // Ручной хронометраж с явными логами начала и конца
             var stopwatch = System.Diagnostics.Stopwatch.StartNew();
-            logger.LogInformation("Start: Processing 1000 elements");
+            logger.LogInformation("Начало: Обработка 1000 элементов");
 
-            // Your code here
+            // Ваш код здесь
             System.Threading.Thread.Sleep(500);
 
             stopwatch.Stop();
-            logger.LogInformation("End: Processing 1000 elements (Duration: {Duration}ms)", stopwatch.ElapsedMilliseconds);
-            // Output:
-            // Start: Processing 1000 elements
-            // End: Processing 1000 elements (Duration: 501ms)
+            logger.LogInformation("Конец: Обработка 1000 элементов (Длительность: {Duration}мс)", stopwatch.ElapsedMilliseconds);
+            // Вывод:
+            // Начало: Обработка 1000 элементов
+            // Конец: Обработка 1000 элементов (Длительность: 501мс)
         }
 
         /// <summary>
-        /// Example 6: Exception logging.
+        /// Пример 6: Логирование исключений.
         /// </summary>
         public void Example6_ExceptionLogging()
         {
@@ -136,24 +137,24 @@ namespace RevitBIMFusion
 
             try
             {
-                throw new InvalidOperationException("Something went wrong");
+                throw new InvalidOperationException("Что-то пошло не так");
             }
             catch (Exception ex)
             {
-                // Log exception with context
-                logger.LogError(ex, "Failed to process element {ElementId}", 12345);
+                // Логировать исключение с контекстом
+                logger.LogError(ex, "Ошибка обработки элемента {ElementId}", 12345);
             }
         }
     }
 
     /// <summary>
-    /// Example service that uses dependency injection.
+    /// Пример сервиса, использующего внедрение зависимостей.
     /// </summary>
     public class MyCommand
     {
         private readonly ILogger<MyCommand> _logger;
 
-        // Constructor injection - DI automatically provides logger
+        // Внедрение через конструктор - DI автоматически предоставляет логгер
         public MyCommand(ILogger<MyCommand> logger)
         {
             _logger = logger ?? throw new ArgumentNullException(nameof(logger));
@@ -161,28 +162,29 @@ namespace RevitBIMFusion
 
         public void Execute()
         {
-            _logger.LogInformation("Executing command");
+            _logger.LogInformation("Выполнение команды");
 
             try
             {
                 var stopwatch = System.Diagnostics.Stopwatch.StartNew();
-                _logger.LogInformation("Start: Command execution");
+                _logger.LogInformation("Начало: Выполнение команды");
 
-                // Your command logic
-                _logger.LogDebug("Processing step 1");
+                // Логика вашей команды
+                _logger.LogDebug("Обработка шага 1");
                 System.Threading.Thread.Sleep(100);
 
-                _logger.LogDebug("Processing step 2");
+                _logger.LogDebug("Обработка шага 2");
                 System.Threading.Thread.Sleep(100);
 
-                _logger.LogInformation("Command completed successfully");
+                _logger.LogInformation("Команда успешно выполнена");
 
                 stopwatch.Stop();
-                _logger.LogInformation("End: Command execution (Duration: {Duration}ms)", stopwatch.ElapsedMilliseconds);
+
+                _logger.LogInformation("Конец: Выполнение команды (Длительность: {Duration}мс)", stopwatch.ElapsedMilliseconds);
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Command execution failed");
+                _logger.LogError(ex, "Выполнение команды не удалось");
                 throw;
             }
         }

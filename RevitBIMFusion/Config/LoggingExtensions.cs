@@ -3,39 +3,38 @@ using NLog.Config;
 using NLog.Extensions.Logging;
 using NLog.Targets;
 
-namespace RevitBIMFusion
+namespace RevitBIMFusion.Config
 {
     /// <summary>
-    /// Extension methods for configuring NLog with Microsoft.Extensions.Logging.
+    /// Методы расширения для настройки NLog с Microsoft.Extensions.Logging.
     /// </summary>
     public static class LoggingExtensions
     {
         /// <summary>
-        /// Adds NLog logging to the service collection with default file configuration.
-        /// Logs are written to {BaseDirectory}/Logs/{ModuleName}.log
+        /// Добавляет логирование NLog в коллекцию сервисов с конфигурацией файлов по умолчанию.
+        /// Логи записываются в {BaseDirectory}/Logs/{ModuleName}.log
         /// </summary>
         public static IServiceCollection AddNLogLogging(this IServiceCollection services, string? logDirectory = null)
         {
+            string logDir = logDirectory ?? System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Logs");
+
             if (services == null)
             {
                 throw new ArgumentNullException(nameof(services));
             }
 
-            string logDir = logDirectory ?? System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Logs");
-
-            // Ensure directory exists
             try
             {
+                // Убедитесь, что каталог существует
                 if (!System.IO.Directory.Exists(logDir))
                 {
-                    _ = System.IO.Directory.CreateDirectory(logDir);
+                    System.IO.Directory.CreateDirectory(logDir);
                 }
             }
             catch (Exception ex)
             {
-                // If directory cannot be created, fallback to base directory
+                Console.WriteLine(ex);
                 logDir = AppDomain.CurrentDomain.BaseDirectory;
-                InternalFallbackLog(ex, logDir);
             }
 
             try
@@ -45,12 +44,12 @@ namespace RevitBIMFusion
             }
             catch (Exception ex)
             {
-                InternalFallbackLog(ex, logDir);
+                Console.WriteLine(ex);
             }
 
             _ = services.AddLogging(builder =>
             {
-                // Avoid ClearProviders/SetMinimumLevel to prevent ambiguity across Microsoft.Extensions packages
+                // Избегайте ClearProviders/SetMinimumLevel, чтобы предотвратить неоднозначность между пакетами Microsoft.Extensions
                 _ = builder.AddNLog(new NLogProviderOptions
                 {
                     CaptureMessageTemplates = true,
@@ -63,11 +62,8 @@ namespace RevitBIMFusion
         }
 
         /// <summary>
-        /// Adds NLog logging with custom configuration action.
+        /// Добавляет логирование NLog с пользовательским действием конфигурации.
         /// </summary>
-        /// <param name="services">Service collection.</param>
-        /// <param name="configureNLog">Action to configure NLog.</param>
-        /// <returns>Service collection for chaining.</returns>
         public static IServiceCollection AddNLogLogging(this IServiceCollection services, Action<LoggingConfiguration> configureNLog)
         {
             if (services == null)
@@ -87,7 +83,7 @@ namespace RevitBIMFusion
 
             _ = services.AddLogging(builder =>
             {
-                // Avoid ClearProviders/SetMinimumLevel to prevent ambiguity across Microsoft.Extensions packages
+                // Избегайте ClearProviders/SetMinimumLevel, чтобы предотвратить неоднозначность между пакетами Microsoft.Extensions
                 _ = builder.AddNLog();
             });
 
@@ -106,7 +102,7 @@ namespace RevitBIMFusion
                 ArchiveEvery = FileArchivePeriod.Day,
                 ArchiveSuffixFormat = "{#}", // Используйте ArchiveSuffixFormat вместо ArchiveNumbering
                 MaxArchiveFiles = 7,
-                ArchiveAboveSize = 10 * 1024 * 1024, // 10 MB
+                ArchiveAboveSize = 10 * 1024 * 1024, // 10 МБ
                 Encoding = System.Text.Encoding.UTF8,
                 AutoFlush = true
             };
@@ -117,17 +113,6 @@ namespace RevitBIMFusion
             NLog.LogManager.Configuration = config;
         }
 
-        private static void InternalFallbackLog(Exception ex, string directory)
-        {
-            try
-            {
-                string path = System.IO.Path.Combine(directory, "LoggingInitializationErrors.log");
-                System.IO.File.AppendAllText(path, $"{DateTime.UtcNow:O} INIT_ERROR {ex}\n");
-            }
-            catch
-            {
-                // swallow: last resort, avoid throwing during DI setup
-            }
-        }
+
     }
 }

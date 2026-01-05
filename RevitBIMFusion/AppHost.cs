@@ -6,19 +6,21 @@ using System.Reflection;
 
 namespace RevitBIMFusion
 {
-    public static class Host
+    public static class AppHost
     {
         private static IHost? _host;
 
         public static void Start()
         {
+            Assembly assembly = Assembly.GetExecutingAssembly();
             HostApplicationBuilder builder = new(new HostApplicationBuilderSettings
             {
-                ContentRootPath = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location),
+                ContentRootPath = Path.GetDirectoryName(assembly.Location),
                 DisableDefaults = true
             });
 
             builder.Services.AddApplicationOptions();
+            builder.Services.AddNLogLogging();
 
             _host = builder.Build();
             _host.Start();
@@ -26,14 +28,20 @@ namespace RevitBIMFusion
 
         public static void Stop()
         {
-            _host!.StopAsync().GetAwaiter().GetResult();
+            _host?.StopAsync().GetAwaiter().GetResult();
+            _host?.Dispose();
+            _host = null;
         }
 
         public static T GetService<T>() where T : class
         {
-            return _host!.Services.GetRequiredService<T>();
+            return _host?.Services.GetRequiredService<T>() ?? throw new InvalidOperationException($"Host not started!");
+        }
+
+        public static T? GetServiceOrDefault<T>() where T : class
+        {
+            return _host?.Services.GetService<T>();
         }
 
     }
 }
-

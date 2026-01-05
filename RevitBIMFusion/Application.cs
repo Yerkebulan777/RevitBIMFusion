@@ -14,27 +14,26 @@ namespace RevitBIMFusion
         {
             _assemblyResolver = AssemblyResolver.Instance;
 
-            Host.Start();
+            AppHost.Start();
             CreateRibbon();
         }
+
 
         public override void OnShutdown()
         {
             _assemblyResolver?.Dispose();
-
-            Host.Stop();
+            AppHost.Stop();
         }
+
 
         private void CreateRibbon()
         {
             RibbonPanel panel = Application.CreatePanel("Commands", "Fusion");
 
-            _ = panel.AddPushButton<ApartographyCommand>("RunHybridWallCheck")
+            panel.AddPushButton<ApartographyCommand>("RunApartography")
                 .SetImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon16.png")
                 .SetLargeImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon32.png");
-
         }
-
 
 
     }

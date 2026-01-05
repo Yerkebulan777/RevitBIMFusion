@@ -4,7 +4,7 @@ using Microsoft.Extensions.Hosting;
 using System.Diagnostics;
 using System.IO;
 using System.Reflection;
-using RevitBIMFusion; // for LoggingExtensions
+using RevitBIMFusion.Config; // for LoggingExtensions
 
 namespace RevitBIMFusion.Infrastructure;
 

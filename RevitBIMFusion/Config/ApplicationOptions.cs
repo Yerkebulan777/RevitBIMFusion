@@ -6,7 +6,7 @@ namespace RevitBIMFusion.Config
     public static class ApplicationOptions
     {
         /// <summary>
-        ///    Add global Host configuration
+        /// Добавить глобальную конфигурацию AppHost
         /// </summary>
         public static void AddApplicationOptions(this IServiceCollection services)
         {
