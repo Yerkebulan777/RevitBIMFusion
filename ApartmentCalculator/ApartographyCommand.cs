@@ -15,8 +15,8 @@ namespace ApartmentCalculator
 
         public ApartographyCommand()
         {
-            _logger = Host.GetService<ILogger<ApartographyCommand>>()
-                ?? throw new InvalidOperationException("ILogger<ApartographyCommand> не зарегистрирован");
+            _logger = AppHost.GetService<ILogger<ApartographyCommand>>()
+                ?? throw new InvalidOperationException("ILogger не зарегистрирован");
         }
 
         public Result Execute(ExternalCommandData commandData, ref string message, ElementSet elements)

@@ -61,35 +61,7 @@ namespace RevitBIMFusion.Config
             return services;
         }
 
-        /// <summary>
-        /// Добавляет логирование NLog с пользовательским действием конфигурации.
-        /// </summary>
-        public static IServiceCollection AddNLogLogging(this IServiceCollection services, Action<LoggingConfiguration> configureNLog)
-        {
-            if (services == null)
-            {
-                throw new ArgumentNullException(nameof(services));
-            }
-
-            if (configureNLog == null)
-            {
-                throw new ArgumentNullException(nameof(configureNLog));
-            }
-
-            LoggingConfiguration config = new();
-            configureNLog(config);
-            NLog.LogManager.Configuration = config;
-            NLog.LogManager.ReconfigExistingLoggers();
-
-            _ = services.AddLogging(builder =>
-            {
-                // Избегайте ClearProviders/SetMinimumLevel, чтобы предотвратить неоднозначность между пакетами Microsoft.Extensions
-                _ = builder.AddNLog();
-            });
-
-            return services;
-        }
-
+ 
         private static void ConfigureNLog(string logDirectory)
         {
             LoggingConfiguration config = new();
@@ -99,11 +71,11 @@ namespace RevitBIMFusion.Config
                 FileName = System.IO.Path.Combine(logDirectory, "RevitBIMFusion_${shortdate}.log"),
                 Layout = "${longdate} | ${level:uppercase=true:padding=-5} | ${logger} | ${message} ${exception:format=tostring}",
                 ArchiveFileName = System.IO.Path.Combine(logDirectory, "RevitBIMFusion_${shortdate}_{#}.log"),
-                ArchiveEvery = FileArchivePeriod.Day,
-                ArchiveSuffixFormat = "{#}", // Используйте ArchiveSuffixFormat вместо ArchiveNumbering
-                MaxArchiveFiles = 7,
                 ArchiveAboveSize = 10 * 1024 * 1024, // 10 МБ
                 Encoding = System.Text.Encoding.UTF8,
+                ArchiveEvery = FileArchivePeriod.Day,
+                ArchiveSuffixFormat = "{#}", 
+                MaxArchiveFiles = 7,
                 AutoFlush = true
             };
 
@@ -112,6 +84,7 @@ namespace RevitBIMFusion.Config
 
             NLog.LogManager.Configuration = config;
         }
+
 
 
     }
