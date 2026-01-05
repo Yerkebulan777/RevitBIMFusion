@@ -29,10 +29,11 @@ namespace RevitBIMFusion
             _host!.StopAsync().GetAwaiter().GetResult();
         }
 
-
         public static T GetService<T>() where T : class
         {
             return _host!.Services.GetRequiredService<T>();
         }
+
     }
 }
+
