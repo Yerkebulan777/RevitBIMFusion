@@ -4,6 +4,7 @@ public static class CommandNames
 {
     public const string AIManager = "AIManager";
     public const string AIAssistant = "AIAssistant";
+    public const string Apartography = "Apartography";
     public const string ExportToPdf = "ExportToPdf";
     public const string ExportModule = "ExportModule";
     public const string LevelAssignment = "LevelAssignment";

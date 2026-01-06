@@ -1,5 +1,7 @@
-﻿using CommonUtils.Modularity;
+﻿using CommonUtils.Commands;
+using CommonUtils.Modularity;
 using Microsoft.Extensions.DependencyInjection;
+using System.Reflection;
 
 namespace RevitBIMFusion.Infrastructure.DependencyInjection;
 
@@ -12,5 +14,6 @@ public sealed class InfrastructureModule : IRevitBIMFusionModule
     {
         _ = services.ConfigureServices();
         _ = services.ConfigureDataAccess();
+        _ = services.RegisterRevitCommandsFromAssembly(Assembly.GetExecutingAssembly());
     }
 }
