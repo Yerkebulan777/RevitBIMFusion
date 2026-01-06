@@ -22,7 +22,7 @@
         <PolySharpExcludeGeneratedTypes>System.Index;System.Range</PolySharpExcludeGeneratedTypes>
 
         <!-- ILRepack configuration: exclude assemblies to avoid merge conflicts -->
-        <RepackBinariesExcludes>RevitAPI.dll;RevitAPIUI.dll;UIFramework.dll;AdWindows.dll;System.Text.Json.dll;System.Text.Encodings.Web.dll</RepackBinariesExcludes>
+		<RepackBinariesExcludes>System*.dll;RevitAPI*.dll;AdWindows.dll;UIFramework.dll;$(TargetName).dll</RepackBinariesExcludes>
 
     </PropertyGroup>
 

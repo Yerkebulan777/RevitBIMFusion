@@ -39,8 +39,6 @@
     <PropertyGroup>
         <IsRepackable>true</IsRepackable>
         <DeployRevitAddin>true</DeployRevitAddin>
-		<PublishRevitAddin>true</PublishRevitAddin>
-		<RepackBinariesExcludes>RevitAPI.dll;RevitAPIUI.dll;AdWindows.dll;UIFramework.dll;System*.dll</RepackBinariesExcludes>
     </PropertyGroup>
 		
     <ItemGroup>
@@ -62,7 +60,7 @@
 		<PackageReference Include="Nice3point.Revit.Toolkit" />
 		<PackageReference Include="Nice3point.Revit.Extensions" />
 		<PackageReference Include="Nice3point.Revit.Build.Tasks" />
-		<PackageReference Include="Revit_All_Main_Versions_API_x64" />
+		<PackageReference Include="Revit_All_Main_Versions_API_x64" PrivateAssets="All" />
 
 	</ItemGroup>
 

@@ -35,7 +35,7 @@
 	</ItemGroup>
 
 	<ItemGroup>
-		<PackageReference Include="Revit_All_Main_Versions_API_x64" />
+		<PackageReference Include="Revit_All_Main_Versions_API_x64" PrivateAssets="All" />
 		<PackageReference Include="F23.StringSimilarity" />
 	</ItemGroup>
 

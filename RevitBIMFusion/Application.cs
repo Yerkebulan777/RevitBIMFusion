@@ -1,6 +1,5 @@
 ﻿using Autodesk.Revit.UI;
 using Nice3point.Revit.Toolkit.External;
-using RevitBIMFusion.Commands;
 using RevitBIMFusion.Infrastructure;
 
 namespace RevitBIMFusion;
@@ -25,10 +24,9 @@ public class Application : ExternalApplication
     {
         RibbonPanel panel = Application.CreatePanel("Commands", "Fusion");
 
-        panel.AddPushButton<ApartographyCommand>("Apartography")
-            .SetImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon16.png")
-            .SetLargeImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon32.png")
-            .SetToolTip("Analyze building apartments and rooms");
+        //panel.AddPushButton<ApartographyCommand>("Apartography")
+        //    .SetImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon16.png")
+        //    .SetLargeImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon32.png");
     }
 
 
