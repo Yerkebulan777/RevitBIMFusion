@@ -7,7 +7,7 @@ using RevitUtils.Helpers;
 
 namespace ApartmentCalculator
 {
-    public sealed class BuildingAnalyzer(ILogger logger)
+    public sealed class RoomAnalyzer(ILogger logger)
     {
         private readonly ILogger _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 

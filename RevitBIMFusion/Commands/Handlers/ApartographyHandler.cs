@@ -21,7 +21,7 @@ internal sealed class ApartographyHandler(ILogger<ApartographyHandler> logger) :
 
             Document doc = uidoc.Document;
 
-            BuildingAnalyzer analyzer = new(_logger);
+            RoomAnalyzer analyzer = new(_logger);
 
             using Transaction trx = new(doc, "Apartment Analysis");
 
