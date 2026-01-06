@@ -73,8 +73,6 @@ public static class ServiceProviderHost
 
     public static void Stop()
     {
-        if (_host is null) return;
-
         lock (SyncRoot)
         {
             if (_host is null) return;
