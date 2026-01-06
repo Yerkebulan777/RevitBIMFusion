@@ -8,11 +8,8 @@ namespace RevitBIMFusion;
 [UsedImplicitly]
 public class Application : ExternalApplication
 {
-    private IDisposable? _assemblyResolver;
-
     public override void OnStartup()
     {
-        _assemblyResolver = AssemblyResolver.Instance;
         ServiceProviderHost.Start();
         CreateRibbon();
     }
@@ -20,7 +17,6 @@ public class Application : ExternalApplication
 
     public override void OnShutdown()
     {
-        _assemblyResolver?.Dispose();
         ServiceProviderHost.Stop();
     }
 
@@ -34,6 +30,7 @@ public class Application : ExternalApplication
             .SetLargeImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon32.png")
             .SetToolTip("Analyze building apartments and rooms");
     }
+
 
 
 }
