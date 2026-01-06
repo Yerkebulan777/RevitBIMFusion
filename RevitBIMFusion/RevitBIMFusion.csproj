@@ -40,10 +40,9 @@
         <IsRepackable>true</IsRepackable>
         <DeployRevitAddin>true</DeployRevitAddin>
 		<PublishRevitAddin>true</PublishRevitAddin>
-		<RepackBinariesExcludes>RevitAPI.dll;RevitAPIUI.dll;AdWindows.dll;UIFramework.dll</RepackBinariesExcludes>
+		<RepackBinariesExcludes>RevitAPI.dll;RevitAPIUI.dll;AdWindows.dll;UIFramework.dll;System*.dll</RepackBinariesExcludes>
     </PropertyGroup>
-	
-	
+		
     <ItemGroup>
 		
         <!-- MVVM -->
