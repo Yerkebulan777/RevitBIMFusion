@@ -11,7 +11,7 @@ public abstract class DispatchedRevitCommand : IExternalCommand
     public Result Execute(ExternalCommandData commandData, ref string message, ElementSet elements)
     {
         ICommandDispatcher dispatcher = ServiceProviderHost.GetRequiredService<ICommandDispatcher>()
-            ?? throw new InvalidOperationException("Command dispatcher service is not available.");
+            ?? throw new InvalidOperationException("Command dispatcher service is not available!");
 
         return dispatcher.Execute(CommandId, commandData, ref message, elements);
     }

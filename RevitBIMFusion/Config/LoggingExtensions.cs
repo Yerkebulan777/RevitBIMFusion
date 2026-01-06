@@ -5,14 +5,10 @@ using NLog.Targets;
 
 namespace RevitBIMFusion.Config
 {
-    /// <summary>
-    /// Методы расширения для настройки NLog с Microsoft.Extensions.Logging.
-    /// </summary>
     public static class LoggingExtensions
     {
         /// <summary>
-        /// Добавляет логирование NLog в коллекцию сервисов с конфигурацией файлов по умолчанию.
-        /// Логи записываются в {BaseDirectory}/Logs/{ModuleName}.log
+        /// Добавляет логирование NLog. Логи записываются в .../Logs/{ModuleName}.log
         /// </summary>
         public static IServiceCollection AddNLogLogging(this IServiceCollection services, string? logDirectory = null)
         {
@@ -34,7 +30,6 @@ namespace RevitBIMFusion.Config
             catch (Exception ex)
             {
                 Console.WriteLine(ex);
-                logDir = AppDomain.CurrentDomain.BaseDirectory;
             }
 
             try
@@ -49,7 +44,6 @@ namespace RevitBIMFusion.Config
 
             _ = services.AddLogging(builder =>
             {
-                // Избегайте ClearProviders/SetMinimumLevel, чтобы предотвратить неоднозначность между пакетами Microsoft.Extensions
                 _ = builder.AddNLog(new NLogProviderOptions
                 {
                     CaptureMessageTemplates = true,
