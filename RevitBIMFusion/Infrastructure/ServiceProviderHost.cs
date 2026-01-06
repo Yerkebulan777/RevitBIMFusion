@@ -165,6 +165,6 @@ public static class ServiceProviderHost
     private static IEnumerable<Type> GetLoadableTypes(Assembly assembly)
     {
         try { return assembly.GetTypes(); }
-        catch (ReflectionTypeLoadException) { throw; }
+        catch (ReflectionTypeLoadException ex) { return ex.Types.Where(t => t != null)!; }
     }
 }
