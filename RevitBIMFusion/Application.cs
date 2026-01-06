@@ -22,11 +22,13 @@ public class Application : ExternalApplication
 
     private void CreateRibbon()
     {
-        RibbonPanel panel = Application.CreatePanel("Commands", "Fusion");
+        //RibbonPanel panel = Application.CreatePanel("Commands", "Fusion");
 
         //panel.AddPushButton<ApartographyCommand>("Apartography")
         //    .SetImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon16.png")
         //    .SetLargeImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon32.png");
+
+        TaskDialog.Show("RevitBIMFusion", "RevitBIMFusion loaded successfully.");
     }
 
 
