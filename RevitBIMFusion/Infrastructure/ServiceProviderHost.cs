@@ -10,35 +10,32 @@ namespace RevitBIMFusion.Infrastructure;
 
 public static class ServiceProviderHost
 {
-    static int number = 0;
+
     private static IHost? _host;
     public static IServiceProvider Services => _host?.Services ?? throw new InvalidOperationException("The service host has not been started.");
 
     public static void Start()
     {
-        if (number > 0)
+        try
         {
-            try
+            if (_host is null)
             {
-                if (_host is null)
+                HostBuilder builder = new HostBuilder();
+                builder.ConfigureServices((context, services) =>
                 {
-                    HostBuilder builder = new HostBuilder();
-                    builder.ConfigureServices((context, services) =>
-                    {
-                        services.AddNLogLogging();
-                        RegisterModules(services);
-                    });
+                    services.AddNLogLogging();
+                    RegisterModules(services);
+                });
 
-                    _host = builder.Build();
-                    _host.Start();
-                }
+                _host = builder.Build();
+                _host.Start();
             }
-            catch (Exception)
-            {
-                _host?.Dispose();
-                _host = null;
-                throw;
-            }
+        }
+        catch (Exception)
+        {
+            _host?.Dispose();
+            _host = null;
+            throw;
         }
 
     }
@@ -94,7 +91,7 @@ public static class ServiceProviderHost
 
     private static HashSet<string> GetLoadedAssemblies(out string baseDirectory)
     {
-        baseDirectory = AppContext.BaseDirectory;
+        baseDirectory = Path.GetDirectoryName(typeof(ServiceProviderHost).Assembly.Location) ?? AppContext.BaseDirectory;
         HashSet<string> loadedAssemblies = new(StringComparer.OrdinalIgnoreCase);
 
         foreach (Assembly asm in AppDomain.CurrentDomain.GetAssemblies())
@@ -131,4 +128,5 @@ public static class ServiceProviderHost
         try { return assembly.GetTypes(); }
         catch (ReflectionTypeLoadException ex) { return ex.Types.Where(t => t != null)!; }
     }
+    
 }
