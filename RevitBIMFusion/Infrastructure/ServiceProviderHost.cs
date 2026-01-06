@@ -1,70 +1,46 @@
 ﻿using CommonUtils.Modularity;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using RevitBIMFusion.Infrastructure.DependencyInjection;
 using System.Diagnostics;
 using System.IO;
 using System.Reflection;
-using RevitBIMFusion.Infrastructure.DependencyInjection;
 
 namespace RevitBIMFusion.Infrastructure;
 
 public static class ServiceProviderHost
 {
-    private static volatile IHost? _host;
-    private static readonly object SyncRoot = new();
-
-    /// <summary>
-    /// Исключенные шаблоны имен сборок, которые никогда не должны загружаться.
-    /// Эти шаблоны помогают предотвратить загрузку системных, сторонних или потенциально вредоносных сборок.
-    /// </summary>
-    private static readonly HashSet<string> ExcludedAssemblyPatterns = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "System",
-        "Autodesk",
-        "Microsoft",
-        "WindowsBase",
-        "netstandard",
-        "PresentationCore",
-        "PresentationFramework",
-    };
-
+    static int number = 0;
+    private static IHost? _host;
     public static IServiceProvider Services => _host?.Services ?? throw new InvalidOperationException("The service host has not been started.");
 
-    public static void Start() => StartAsync(CancellationToken.None).GetAwaiter().GetResult();
-
-    public static async Task StartAsync(CancellationToken cancellationToken)
+    public static void Start()
     {
-        if (_host != null) return;
-
-        IHost? host = default;
-        try
+        if (number > 0)
         {
-            lock (SyncRoot)
+            try
             {
-                if (_host != null) return;
-
-                IHostBuilder builder = new HostBuilder();
-                builder.ConfigureServices((context, services) =>
+                if (_host is null)
                 {
-                    // Регистрация логирования (NLog через Microsoft.Extensions.Logging)
-                    services.AddNLogLogging();
-                    RegisterModules(services);
-                });
-                host = builder.Build();
-            }
+                    HostBuilder builder = new HostBuilder();
+                    builder.ConfigureServices((context, services) =>
+                    {
+                        services.AddNLogLogging();
+                        RegisterModules(services);
+                    });
 
-            await host.StartAsync(cancellationToken).ConfigureAwait(false);
-            _host = host;
+                    _host = builder.Build();
+                    _host.Start();
+                }
+            }
+            catch (Exception)
+            {
+                _host?.Dispose();
+                _host = null;
+                throw;
+            }
         }
-        catch (Exception ex)
-        {
-            Debug.WriteLine($"Failed to start service host: {ex.GetType().Name} - {ex.Message}");
-            throw;
-        }
-        finally
-        {
-            if (_host == null && host != null) host.Dispose();
-        }
+
     }
 
     public static T? GetService<T>() => Services.GetService<T>();
@@ -73,12 +49,10 @@ public static class ServiceProviderHost
 
     public static void Stop()
     {
-        lock (SyncRoot)
-        {
-            if (_host is null) return;
-            try { _host.StopAsync().GetAwaiter().GetResult(); }
-            finally { _host.Dispose(); _host = null; }
-        }
+        if (_host is null) return;
+
+        try { _host.StopAsync().GetAwaiter().GetResult(); }
+        finally { _host.Dispose(); _host = null; }
     }
 
     private static void RegisterModules(IServiceCollection services)
@@ -110,7 +84,6 @@ public static class ServiceProviderHost
             string? assemblyName = Path.GetFileNameWithoutExtension(filePath);
             if (string.IsNullOrWhiteSpace(assemblyName)) continue;
             if (loadedAssemblies.Contains(assemblyName)) continue;
-            if (!IsAssemblySafe(assemblyName)) continue;
 
             Assembly? assembly = TryLoadAssembly(assemblyName);
             if (assembly is null) continue;
@@ -122,34 +95,25 @@ public static class ServiceProviderHost
     private static HashSet<string> GetLoadedAssemblies(out string baseDirectory)
     {
         baseDirectory = AppContext.BaseDirectory;
-        Debug.WriteLine($"Base Directory: {baseDirectory}");
         HashSet<string> loadedAssemblies = new(StringComparer.OrdinalIgnoreCase);
-        Assembly[] currentAssemblies = AppDomain.CurrentDomain.GetAssemblies();
-        for (int idx = 0; idx < currentAssemblies.Length; idx++)
-        {
-            Assembly asm = currentAssemblies[idx];
-            AssemblyName? asmName = asm.GetName();
-            string? simpleName = asmName?.Name;
-            if (!string.IsNullOrEmpty(simpleName)) _ = loadedAssemblies.Add(simpleName!);
-        }
-        return loadedAssemblies;
-    }
 
-    private static bool IsAssemblySafe(string assemblyName)
-    {
-        if (string.IsNullOrWhiteSpace(assemblyName)) return false;
-        foreach (string excludedPattern in ExcludedAssemblyPatterns)
+        foreach (Assembly asm in AppDomain.CurrentDomain.GetAssemblies())
         {
-            if (assemblyName.StartsWith(excludedPattern, StringComparison.OrdinalIgnoreCase)) return false;
+            string? simpleName = asm.GetName().Name;
+            if (!string.IsNullOrEmpty(simpleName))
+            {
+                loadedAssemblies.Add(simpleName);
+            }
         }
-        return true;
+
+        return loadedAssemblies;
     }
 
     private static Assembly? TryLoadAssembly(string assemblyName)
     {
         try { return Assembly.Load(new AssemblyName(assemblyName)); }
         catch (Exception ex) when (ex is BadImageFormatException or FileLoadException or FileNotFoundException)
-        { Debug.WriteLine($"Failed to load assembly '{assemblyName}': {ex.GetType().Name} - {ex.Message}"); return default; }
+        { Debug.WriteLine($"Failed to load assembly '{assemblyName}': {ex.GetType().Name} - {ex.Message}"); return null; }
     }
 
     private static IEnumerable<Type> GetModuleTypes(Assembly assembly)
@@ -167,6 +131,4 @@ public static class ServiceProviderHost
         try { return assembly.GetTypes(); }
         catch (ReflectionTypeLoadException ex) { return ex.Types.Where(t => t != null)!; }
     }
-
-
 }
