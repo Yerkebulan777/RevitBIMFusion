@@ -81,4 +81,8 @@
       <ProjectReference Include="..\RevitUtils\RevitUtils.csproj" />
     </ItemGroup>
 
+    <ItemGroup>
+      <Folder Include="Config\" />
+    </ItemGroup>
+
 </Project>
