@@ -111,29 +111,45 @@ namespace ApartmentCalculator
             try
             {
                 View activeView = doc.ActiveView;
-                Parameter phaseParameter = activeView.get_Parameter(BuiltInParameter.VIEW_PHASE);
-
-                if (phaseParameter != null)
+                
+                // Попытка получить фазу из активного вида
+                if (activeView != null && !activeView.IsTemplate)
                 {
-                    ElementId phaseId = phaseParameter.AsElementId();
+                    Parameter phaseParameter = activeView.get_Parameter(BuiltInParameter.VIEW_PHASE);
 
-                    if (phaseId != null && phaseId != ElementId.InvalidElementId)
+                    if (phaseParameter != null && phaseParameter.HasValue)
                     {
-                        Element phase = doc.GetElement(phaseId);
+                        ElementId phaseId = phaseParameter.AsElementId();
 
-                        if (phase is Phase result)
+                        if (phaseId != null && phaseId != ElementId.InvalidElementId)
                         {
-                            return result;
+                            Element phaseElement = doc.GetElement(phaseId);
+
+                            if (phaseElement is Phase phase)
+                            {
+                                _logger?.LogDebug("Фаза получена из активного вида: {PhaseName}", phase.Name);
+                                return phase;
+                            }
                         }
                     }
                 }
 
-                throw new Exception("Активная фаза не может быть определена из активного представления.");
+                // Fallback: получаем последнюю фазу из документа
+                PhaseArray phases = doc.Phases;
+                
+                if (phases != null && phases.Size > 0)
+                {
+                    Phase lastPhase = phases.get_Item(phases.Size - 1);
+                    _logger?.LogInformation("Фаза не найдена в активном виде. Используется последняя фаза проекта: {PhaseName}", lastPhase.Name);
+                    return lastPhase;
+                }
+
+                throw new InvalidOperationException("В проекте не найдено ни одной фазы.");
             }
             catch (Exception ex)
             {
-                _logger?.LogError(ex, "Ошибка фазы: {Error}", ex.Message);
-                throw;
+                _logger?.LogError(ex, "Ошибка при получении фазы проекта");
+                throw new InvalidOperationException("Не удалось определить активную фазу проекта. Убедитесь, что в проекте существует хотя бы одна фаза.", ex);
             }
         }
 

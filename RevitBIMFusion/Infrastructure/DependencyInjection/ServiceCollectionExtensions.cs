@@ -1,6 +1,5 @@
 ﻿using CommonUtils.FileSystem;
 using Microsoft.Extensions.DependencyInjection;
-using RevitBIMFusion.Commands;
 using System.IO;
 
 namespace RevitBIMFusion.Infrastructure.DependencyInjection;
@@ -14,14 +13,11 @@ public static class ServiceCollectionExtensions
 
         PathHelper.EnsureDirectory(logDirectory);
 
-        return services.AddRevitCommandDispatcher();
+        return services;
     }
 
     public static IServiceCollection ConfigureDataAccess(this IServiceCollection services)
     {
-        //DatabaseConfig config = DatabaseConfig.FromEnvironment();
-
-        //_ = services.AddSingleton(config);
         //services.AddScoped<IUnitOfWork, UnitOfWork>();
         //services.AddScoped(typeof(IRepository<>), typeof(BaseRepository<>));
 

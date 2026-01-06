@@ -1,6 +1,7 @@
 ﻿using CommonUtils.Modularity;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using RevitBIMFusion.Infrastructure.DependencyInjection;
 using System.Diagnostics;
 using System.IO;
@@ -29,10 +30,14 @@ public static class ServiceProviderHost
 
                 _host = builder.Build();
                 _host.Start();
+
+                ILogger<IHost>? logger = _host.Services.GetService<ILogger<IHost>>();
+                logger?.LogInformation("Service host started successfully");
             }
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            Debug.WriteLine($"Failed to start service host: {ex}");
             _host?.Dispose();
             _host = null;
             throw;
@@ -54,8 +59,13 @@ public static class ServiceProviderHost
 
     private static void RegisterModules(IServiceCollection services)
     {
-        foreach (IRevitBIMFusionModule module in DiscoverModules())
+        List<IRevitBIMFusionModule> modules = DiscoverModules().ToList();
+        
+        Debug.WriteLine($"Discovered {modules.Count} modules");
+        
+        foreach (IRevitBIMFusionModule module in modules)
         {
+            Debug.WriteLine($"Registering module: {module.GetType().FullName}");
             module.RegisterServices(services);
         }
     }
@@ -76,6 +86,13 @@ public static class ServiceProviderHost
         HashSet<string> loadedAssemblies = GetLoadedAssemblies(out string baseDirectory);
         IEnumerable<string> assemblyFiles = Directory.EnumerateFiles(baseDirectory, "*.dll", SearchOption.TopDirectoryOnly);
 
+        // First, scan already-loaded assemblies that are from our base directory
+        foreach (Type type in GetModuleTypesFromLoadedAssemblies(baseDirectory))
+        {
+            yield return type;
+        }
+
+        // Then, load and scan assemblies that haven't been loaded yet
         foreach (string filePath in assemblyFiles)
         {
             string? assemblyName = Path.GetFileNameWithoutExtension(filePath);
@@ -87,6 +104,33 @@ public static class ServiceProviderHost
 
             foreach (Type type in GetModuleTypes(assembly)) yield return type;
         }
+    }
+
+    private static IEnumerable<Type> GetModuleTypesFromLoadedAssemblies(string baseDirectory)
+    {
+        List<Type> moduleTypes = new();
+
+        foreach (Assembly asm in AppDomain.CurrentDomain.GetAssemblies())
+        {
+            if (asm.IsDynamic) continue;
+
+            try
+            {
+                string? location = asm.Location;
+                if (string.IsNullOrEmpty(location)) continue;
+
+                string? assemblyDir = Path.GetDirectoryName(location);
+                if (!string.Equals(assemblyDir, baseDirectory, StringComparison.OrdinalIgnoreCase)) continue;
+
+                moduleTypes.AddRange(GetModuleTypes(asm));
+            }
+            catch
+            {
+                // Skip assemblies that can't be inspected
+            }
+        }
+
+        return moduleTypes;
     }
 
     private static HashSet<string> GetLoadedAssemblies(out string baseDirectory)
