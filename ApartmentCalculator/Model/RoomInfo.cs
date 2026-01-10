@@ -36,6 +36,8 @@ namespace ApartmentCalculator.Model
         public int GroupId { get; set; }
         public int WindowCount { get; set; }
         public double CorridorWeight { get; set; }
+        public bool IsCorridorCandidate => CorridorWeight > 0;
+
 
         public void DetermineCategory(RoomMapItem mapping)
         {
