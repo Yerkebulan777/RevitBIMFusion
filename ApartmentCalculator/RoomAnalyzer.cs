@@ -11,7 +11,6 @@ namespace ApartmentCalculator
     {
         private readonly ILogger _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 
-        private const int ElevationOffsetMm = -3000;
 
         public List<RoomInfo> Analyze(Document doc)
         {
@@ -29,78 +28,66 @@ namespace ApartmentCalculator
 
             foreach (Level level in levels.Where(lvl => lvl.IsValidObject))
             {
-                try
+                if (TryGetActivePhase(level, out Phase activePhase))
                 {
+                    _logger?.LogInformation("Анализ уровня: {LevelName}", level.Name);
+
                     double elevation = UnitManager.FootToMm(level.ProjectElevation);
 
-                    if (!TryGetActivePhase(level, out Phase activePhase))
+                    List<Room> roomsOnLevel = GetRoomsOnLevel(level);
+
+                    if (roomsOnLevel.Count > 0)
                     {
-                        _logger?.LogWarning("Уровень {LevelName} пропущен: не найден связанный план этажа с фазой.", level.Name);
-                        continue;
-                    }
+                        DoorAnalyzer doorAnalyzer = new(_logger!);
 
-                    if (elevation > ElevationOffsetMm)
-                    {
-                        _logger?.LogInformation("Анализ уровня: {LevelName}", level.Name);
+                        List<DoorInfo> doors = doorAnalyzer.ExtractDoors(doc, level, activePhase);
 
-                        List<Room> roomsOnLevel = GetRoomsOnLevel(level);
+                        Dictionary<ElementId, RoomInfo> graph = RoomGraphBuilder.BuildGraph(roomsOnLevel, doors, mappingManager);
 
-                        if (roomsOnLevel.Count > 0)
+                        List<XYZ> liftPoints = FindRoomsByName(graph.Values, "лифт");
+
+                        List<XYZ> tambourPoints = FindRoomsByName(graph.Values, "тамбур");
+
+                        // Вычислить геометрический центр плана
+                        XYZ planCenter = CalculatePlanCenter(graph.Values);
+
+                        (double planWidth, double planHeight) = CalculatePlanDimensions(graph.Values);
+
+                        // Создаем контекст графа для калькулятора весов
+                        CorridorWeightCalculator.GraphContext context = new()
                         {
-                            // Извлечь двери
-                            DoorAnalyzer doorAnalyzer = new(_logger!);
-                            List<DoorInfo> doors = doorAnalyzer.ExtractDoors(doc, level, activePhase);
+                            Graph = graph,
+                            LiftPoints = liftPoints,
+                            StairPoints = stairPoints,
+                            TambourPoints = tambourPoints,
+                            PlanCenter = planCenter,
+                            PlanHeight = planHeight,
+                            PlanWidth = planWidth,
+                        };
 
-                            // Построение графа
-                            Dictionary<ElementId, RoomInfo> graph = RoomGraphBuilder.BuildGraph(roomsOnLevel, doors, mappingManager);
+                        // Детекция коридоров (через веса)
+                        CorridorDetector corridorDetector = new(_logger!);
 
-                            // Дополнительные инфраструктурные объекты на этаже (Лифты, Тамбуры по имени)
-                            List<XYZ> liftPoints = FindRoomsByName(graph.Values, "лифт");
-                            List<XYZ> tambourPoints = FindRoomsByName(graph.Values, "тамбур");
+                        List<RoomInfo> corridors = corridorDetector.DetectCorridors(context);
 
-                            // Вычислить геометрический центр плана
-                            XYZ planCenter = CalculatePlanCenter(graph.Values);
+                        // Группировка
+                        List<RoomGroup> groups = RoomGroupingService.GroupRooms(graph, corridors);
 
-                            (double planWidth, double planHeight) = CalculatePlanDimensions(graph.Values);
+                        // Классификация
+                        GroupClassifier.ClassifyGroups(groups);
 
-                            // Создаем контекст графа для калькулятора весов
-                            CorridorWeightCalculator.GraphContext context = new()
-                            {
-                                Graph = graph,
-                                StairPoints = stairPoints,
-                                LiftPoints = liftPoints,
-                                TambourPoints = tambourPoints,
-                                PlanCenter = planCenter,
-                                PlanWidth = planWidth,
-                                PlanHeight = planHeight
-                            };
+                        // Нумерация
+                        XYZ entrancePoint = FindEntrancePoint(doors);
+                        XYZ stairPoint = FindStairPoint(corridors, stairPoints);
 
-                            // Детекция коридоров (через веса)
-                            CorridorDetector corridorDetector = new(_logger!);
-                            List<RoomInfo> corridors = corridorDetector.DetectCorridors(context);
+                        NumberingService.AssignNumbers(groups, entrancePoint, stairPoint);
 
-                            // Группировка
-                            List<RoomGroup> groups = RoomGroupingService.GroupRooms(graph, corridors);
+                        allGroups.AddRange(groups);
 
-                            // Классификация
-                            GroupClassifier.ClassifyGroups(groups);
-
-                            // Нумерация
-                            XYZ entrancePoint = FindEntrancePoint(doors);
-                            XYZ stairPoint = FindStairPoint(corridors, stairPoints);
-
-                            NumberingService.AssignNumbers(groups, entrancePoint, stairPoint);
-
-                            allGroups.AddRange(groups);
-
-                            _logger?.LogDebug("{LevelName}: {RoomCount} помещений, {GroupCount} групп", level.Name, roomsOnLevel.Count, groups.Count);
-                        }
+                        _logger?.LogDebug("{LevelName}: {RoomCount} помещений, {GroupCount} групп", level.Name, roomsOnLevel.Count, groups.Count);
                     }
                 }
-                catch (Exception ex)
-                {
-                    _logger?.LogError(ex, "Уровень {LevelName}: {Error}", level.Name, ex.Message);
-                }
+
             }
 
             List<RoomInfo> result = ProcessGroups(allGroups);
