@@ -4,7 +4,6 @@ using Autodesk.Revit.DB.Architecture;
 using Microsoft.Extensions.Logging;
 using RevitUtils;
 using RevitUtils.Helpers;
-using System.Linq;
 
 namespace ApartmentCalculator
 {
@@ -269,58 +268,58 @@ namespace ApartmentCalculator
                     if (room.Room.Location is LocationPoint loc)
                     {
                         points.Add(loc.Point);
-                      }
-                  }
-              }
-              return points;
-          }
+                    }
+                }
+            }
+            return points;
+        }
 
-          private XYZ CalculatePlanCenter(IEnumerable<RoomInfo> rooms)
-          {
-              double sumX = 0, sumY = 0, sumZ = 0;
-              int count = 0;
+        private XYZ CalculatePlanCenter(IEnumerable<RoomInfo> rooms)
+        {
+            double sumX = 0, sumY = 0, sumZ = 0;
+            int count = 0;
 
-              foreach (var room in rooms)
-              {
-                  if (room.Room.Location is LocationPoint loc)
-                  {
-                      sumX += loc.Point.X;
-                      sumY += loc.Point.Y;
-                      sumZ += loc.Point.Z;
-                      count++;
-                  }
-              }
+            foreach (var room in rooms)
+            {
+                if (room.Room.Location is LocationPoint loc)
+                {
+                    sumX += loc.Point.X;
+                    sumY += loc.Point.Y;
+                    sumZ += loc.Point.Z;
+                    count++;
+                }
+            }
 
-              if (count == 0) return XYZ.Zero;
-              return new XYZ(sumX / count, sumY / count, sumZ / count);
-          }
+            if (count == 0) return XYZ.Zero;
+            return new XYZ(sumX / count, sumY / count, sumZ / count);
+        }
 
-          private (double width, double height) CalculatePlanDimensions(IEnumerable<RoomInfo> rooms)
-          {
-              double minX = double.MaxValue, maxX = double.MinValue;
-              double minY = double.MaxValue, maxY = double.MinValue;
-              bool hasData = false;
+        private (double width, double height) CalculatePlanDimensions(IEnumerable<RoomInfo> rooms)
+        {
+            double minX = double.MaxValue, maxX = double.MinValue;
+            double minY = double.MaxValue, maxY = double.MinValue;
+            bool hasData = false;
 
-              foreach (var room in rooms)
-              {
-                  BoundingBoxXYZ bbox = room.Room.get_BoundingBox(null);
-                  if (bbox != null)
-                  {
-                      if (bbox.Min.X < minX) minX = bbox.Min.X;
-                      if (bbox.Max.X > maxX) maxX = bbox.Max.X;
-                      if (bbox.Min.Y < minY) minY = bbox.Min.Y;
-                      if (bbox.Max.Y > maxY) maxY = bbox.Max.Y;
-                      hasData = true;
-                  }
-              }
+            foreach (var room in rooms)
+            {
+                BoundingBoxXYZ bbox = room.Room.get_BoundingBox(null);
+                if (bbox != null)
+                {
+                    if (bbox.Min.X < minX) minX = bbox.Min.X;
+                    if (bbox.Max.X > maxX) maxX = bbox.Max.X;
+                    if (bbox.Min.Y < minY) minY = bbox.Min.Y;
+                    if (bbox.Max.Y > maxY) maxY = bbox.Max.Y;
+                    hasData = true;
+                }
+            }
 
-              if (!hasData) return (0, 0);
+            if (!hasData) return (0, 0);
 
-              // Размеры в футах -> метры
-              double width = (maxX - minX) * 0.3048;
-              double height = (maxY - minY) * 0.3048;
+            // Размеры в футах -> метры
+            double width = (maxX - minX) * 0.3048;
+            double height = (maxY - minY) * 0.3048;
 
-              return (width, height);
-          }
-      }
+            return (width, height);
+        }
     }
+}
