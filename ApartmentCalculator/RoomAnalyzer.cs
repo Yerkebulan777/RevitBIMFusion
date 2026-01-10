@@ -14,87 +14,136 @@ namespace ApartmentCalculator
 
         public List<RoomInfo> Analyze(Document doc)
         {
-            List<RoomGroup> allGroups = [];
+            var dependencies = InitializeDependencies(doc);
+            List<RoomGroup> allGroups = AnalyzeLevels(doc, dependencies);
+            List<RoomInfo> result = ProcessAndLogResults(allGroups);
 
+            return result;
+        }
+
+        private AnalysisDependencies InitializeDependencies(Document doc)
+        {
             RoomMappingManager mappingManager = new(_logger);
-
             mappingManager.LoadMappingsFromXml();
 
             List<XYZ> stairPoints = FindStairInstances(doc);
-
             List<Level> levels = CollectorHelper.GetSortedLevels(doc);
 
-            _logger?.LogDebug("Найдено лестниц (семейства): {HasItems}", stairPoints.Count);
+            return new AnalysisDependencies
+            {
+                MappingManager = mappingManager,
+                StairPoints = stairPoints,
+                Levels = levels
+            };
+        }
 
-            foreach (Level level in levels.Where(lvl => lvl.IsValidObject))
+        private List<RoomGroup> AnalyzeLevels(Document doc, AnalysisDependencies dependencies)
+        {
+            List<RoomGroup> allGroups = [];
+
+            foreach (Level level in dependencies.Levels.Where(lvl => lvl.IsValidObject))
             {
                 if (TryGetActivePhase(level, out Phase activePhase))
                 {
                     _logger?.LogInformation("Анализ уровня: {LevelName}", level.Name);
 
-                    double elevation = UnitManager.FootToMm(level.ProjectElevation);
-
-                    List<Room> roomsOnLevel = GetRoomsOnLevel(level);
-
-                    if (roomsOnLevel.Count > 0)
-                    {
-                        DoorAnalyzer doorAnalyzer = new(_logger!);
-
-                        List<DoorInfo> doors = doorAnalyzer.ExtractDoors(doc, level, activePhase);
-
-                        Dictionary<ElementId, RoomInfo> graph = RoomGraphBuilder.BuildGraph(roomsOnLevel, doors, mappingManager);
-
-                        List<XYZ> liftPoints = FindRoomsByName(graph.Values, "лифт");
-
-                        List<XYZ> tambourPoints = FindRoomsByName(graph.Values, "тамбур");
-
-                        // Вычислить геометрический центр плана
-                        XYZ planCenter = CalculatePlanCenter(graph.Values);
-
-                        (double planWidth, double planHeight) = CalculatePlanDimensions(graph.Values);
-
-                        // Создаем контекст графа для калькулятора весов
-                        CorridorWeightCalculator.GraphContext context = new()
-                        {
-                            Graph = graph,
-                            LiftPoints = liftPoints,
-                            StairPoints = stairPoints,
-                            TambourPoints = tambourPoints,
-                            PlanCenter = planCenter,
-                            PlanHeight = planHeight,
-                            PlanWidth = planWidth,
-                        };
-
-                        // Детекция коридоров (через веса)
-                        CorridorDetector corridorDetector = new(_logger!);
-
-                        List<RoomInfo> corridors = corridorDetector.DetectCorridors(context);
-
-                        // Группировка
-                        List<RoomGroup> groups = RoomGroupingService.GroupRooms(graph, corridors);
-
-                        // Классификация
-                        GroupClassifier.ClassifyGroups(groups);
-
-                        // Нумерация
-                        XYZ entrancePoint = FindEntrancePoint(doors);
-                        XYZ stairPoint = FindStairPoint(corridors, stairPoints);
-
-                        NumberingService.AssignNumbers(groups, entrancePoint, stairPoint);
-
-                        allGroups.AddRange(groups);
-
-                        _logger?.LogDebug("{LevelName}: {RoomCount} помещений, {GroupCount} групп", level.Name, roomsOnLevel.Count, groups.Count);
-                    }
+                    List<RoomGroup> levelGroups = AnalyzeLevel(doc, level, activePhase, dependencies);
+                    allGroups.AddRange(levelGroups);
                 }
-
             }
 
+            return allGroups;
+        }
+
+        private List<RoomGroup> AnalyzeLevel(Document doc, Level level, Phase activePhase, AnalysisDependencies dependencies)
+        {
+            List<Room> roomsOnLevel = GetRoomsOnLevel(level);
+
+            if (roomsOnLevel.Count == 0)
+            {
+                return [];
+            }
+
+            DoorAnalyzer doorAnalyzer = new(_logger!);
+            List<DoorInfo> doors = doorAnalyzer.ExtractDoors(doc, level, activePhase);
+
+            Dictionary<ElementId, RoomInfo> graph = BuildRoomGraph(roomsOnLevel, doors, dependencies);
+
+            List<RoomGroup> groups = DetectAndClassifyGroups(graph, dependencies);
+
+            AssignGroupNumbers(groups, doors, graph, dependencies);
+
+            _logger?.LogDebug("{LevelName}: {RoomCount} помещений, {GroupCount} групп", 
+                level.Name, roomsOnLevel.Count, groups.Count);
+
+            return groups;
+        }
+
+        private Dictionary<ElementId, RoomInfo> BuildRoomGraph(List<Room> roomsOnLevel, List<DoorInfo> doors, AnalysisDependencies dependencies)
+        {
+            return RoomGraphBuilder.BuildGraph(roomsOnLevel, doors, dependencies.MappingManager);
+        }
+
+        private List<RoomGroup> DetectAndClassifyGroups(Dictionary<ElementId, RoomInfo> graph, AnalysisDependencies dependencies)
+        {
+            List<XYZ> liftPoints = FindRoomsByName(graph.Values, "лифт");
+            List<XYZ> tambourPoints = FindRoomsByName(graph.Values, "тамбур");
+            XYZ planCenter = CalculatePlanCenter(graph.Values);
+            (double planWidth, double planHeight) = CalculatePlanDimensions(graph.Values);
+
+            CorridorWeightCalculator.GraphContext context = new()
+            {
+                Graph = graph,
+                LiftPoints = liftPoints,
+                StairPoints = dependencies.StairPoints,
+                TambourPoints = tambourPoints,
+                PlanCenter = planCenter,
+                PlanHeight = planHeight,
+                PlanWidth = planWidth,
+            };
+
+            CorridorDetector corridorDetector = new(_logger!);
+            List<RoomInfo> corridors = corridorDetector.DetectCorridors(context);
+
+            List<RoomGroup> groups = RoomGroupingService.GroupRooms(graph, corridors);
+            GroupClassifier.ClassifyGroups(groups);
+
+            return groups;
+        }
+
+        private void AssignGroupNumbers(
+            List<RoomGroup> groups, 
+            List<DoorInfo> doors, 
+            Dictionary<ElementId, RoomInfo> graph,
+            AnalysisDependencies dependencies)
+        {
+            // Находим коридоры для определения точки лестницы
+            List<RoomInfo> corridors = graph.Values
+                .Where(r => r.IsCorridorCandidate)
+                .ToList();
+
+            XYZ entrancePoint = FindEntrancePoint(doors);
+            XYZ stairPoint = FindStairPoint(corridors, dependencies.StairPoints);
+
+            NumberingService.AssignNumbers(groups, entrancePoint, stairPoint);
+        }
+
+        private List<RoomInfo> ProcessAndLogResults(List<RoomGroup> allGroups)
+        {
             List<RoomInfo> result = ProcessGroups(allGroups);
             int apartmentCount = result.Select(r => r.ApartmentNumber).Distinct().Count();
-            _logger?.LogInformation("Завершено: {ApartmentCount} кв., {RoomCount} помещений", apartmentCount, result.Count);
+            
+            _logger?.LogInformation("Завершено: {ApartmentCount} кв., {RoomCount} помещений", 
+                apartmentCount, result.Count);
 
             return result;
+        }
+
+        private sealed class AnalysisDependencies
+        {
+            public required RoomMappingManager MappingManager { get; init; }
+            public required List<XYZ> StairPoints { get; init; }
+            public required List<Level> Levels { get; init; }
         }
 
 
@@ -105,20 +154,19 @@ namespace ApartmentCalculator
             try
             {
                 // Попытка найти план этажа для данного уровня
-                ViewPlan planView = new FilteredElementCollector(doc)
-                    .OfClass(typeof(ViewPlan))
-                    .Cast<ViewPlan>()
-                    .FirstOrDefault(v => !v.IsTemplate && v.GenLevel?.Id == level.Id);
+                ViewPlan planView = new FilteredElementCollector(doc).OfClass(typeof(ViewPlan)).Cast<ViewPlan>().FirstOrDefault(v => v.GenLevel?.Id == level.Id);
 
                 if (planView != null)
                 {
                     Parameter phaseParam = planView.get_Parameter(BuiltInParameter.VIEW_PHASE);
+
                     if (phaseParam != null && phaseParam.HasValue)
                     {
-                        if (doc.GetElement(phaseParam.AsElementId()) is Phase phase)
+                        Element phaseElement = doc.GetElement(phaseParam.AsElementId());
+
+                        if (phaseElement is Phase phase)
                         {
                             activePhase = phase;
-                            _logger?.LogDebug("Фаза получена из плана уровня {LevelName}: {PhaseName}", level.Name, phase.Name);
                             return true;
                         }
                     }
@@ -223,12 +271,12 @@ namespace ApartmentCalculator
             try
             {
                 // Ищем все экземпляры категории "Лестницы" (Stairs)
-                var stairs = new FilteredElementCollector(doc)
+                IList<Element> stairs = new FilteredElementCollector(doc)
                     .OfCategory(BuiltInCategory.OST_Stairs)
                     .WhereElementIsNotElementType()
                     .ToElements();
 
-                foreach (var stair in stairs)
+                foreach (Element? stair in stairs)
                 {
                     // Получаем BoundingBox для определения центра
                     BoundingBoxXYZ bbox = stair.get_BoundingBox(null);
@@ -248,7 +296,7 @@ namespace ApartmentCalculator
         private List<XYZ> FindRoomsByName(IEnumerable<RoomInfo> rooms, string keyword)
         {
             List<XYZ> points = [];
-            foreach (var room in rooms)
+            foreach (RoomInfo room in rooms)
             {
                 if (room.Room?.Name?.ToLower().Contains(keyword) == true)
                 {
@@ -266,7 +314,7 @@ namespace ApartmentCalculator
             double sumX = 0, sumY = 0, sumZ = 0;
             int count = 0;
 
-            foreach (var room in rooms)
+            foreach (RoomInfo room in rooms)
             {
                 if (room.Room.Location is LocationPoint loc)
                 {
@@ -277,8 +325,7 @@ namespace ApartmentCalculator
                 }
             }
 
-            if (count == 0) return XYZ.Zero;
-            return new XYZ(sumX / count, sumY / count, sumZ / count);
+            return count == 0 ? XYZ.Zero : new XYZ(sumX / count, sumY / count, sumZ / count);
         }
 
         private (double width, double height) CalculatePlanDimensions(IEnumerable<RoomInfo> rooms)
@@ -287,20 +334,39 @@ namespace ApartmentCalculator
             double minY = double.MaxValue, maxY = double.MinValue;
             bool hasData = false;
 
-            foreach (var room in rooms)
+            foreach (RoomInfo room in rooms)
             {
                 BoundingBoxXYZ bbox = room.Room.get_BoundingBox(null);
                 if (bbox != null)
                 {
-                    if (bbox.Min.X < minX) minX = bbox.Min.X;
-                    if (bbox.Max.X > maxX) maxX = bbox.Max.X;
-                    if (bbox.Min.Y < minY) minY = bbox.Min.Y;
-                    if (bbox.Max.Y > maxY) maxY = bbox.Max.Y;
+                    if (bbox.Min.X < minX)
+                    {
+                        minX = bbox.Min.X;
+                    }
+
+                    if (bbox.Max.X > maxX)
+                    {
+                        maxX = bbox.Max.X;
+                    }
+
+                    if (bbox.Min.Y < minY)
+                    {
+                        minY = bbox.Min.Y;
+                    }
+
+                    if (bbox.Max.Y > maxY)
+                    {
+                        maxY = bbox.Max.Y;
+                    }
+
                     hasData = true;
                 }
             }
 
-            if (!hasData) return (0, 0);
+            if (!hasData)
+            {
+                return (0, 0);
+            }
 
             // Размеры в футах -> метры
             double width = (maxX - minX) * 0.3048;
