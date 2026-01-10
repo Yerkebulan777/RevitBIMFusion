@@ -17,9 +17,8 @@ namespace ApartmentCalculator
         {
             List<RoomGroup> allGroups = [];
 
-            Phase activePhase = GetActivePhase(doc);
-
             RoomMappingManager mappingManager = new(_logger);
+
             mappingManager.LoadMappingsFromXml();
 
             List<XYZ> stairPoints = FindStairInstances(doc);
@@ -33,6 +32,8 @@ namespace ApartmentCalculator
                 try
                 {
                     double elevation = UnitManager.FootToMm(level.ProjectElevation);
+
+                    Phase activePhase = GetActivePhase(doc);
 
                     if (elevation > ElevationOffsetMm)
                     {
