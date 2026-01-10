@@ -4,6 +4,7 @@ using Autodesk.Revit.DB.Architecture;
 using Microsoft.Extensions.Logging;
 using RevitUtils;
 using RevitUtils.Helpers;
+using System.Linq;
 
 namespace ApartmentCalculator
 {
@@ -33,7 +34,11 @@ namespace ApartmentCalculator
                 {
                     double elevation = UnitManager.FootToMm(level.ProjectElevation);
 
-                    Phase activePhase = GetActivePhase(doc);
+                    if (!TryGetActivePhase(level, out Phase activePhase))
+                    {
+                        _logger?.LogWarning("Уровень {LevelName} пропущен: не найден связанный план этажа с фазой.", level.Name);
+                        continue;
+                    }
 
                     if (elevation > ElevationOffsetMm)
                     {
@@ -107,49 +112,38 @@ namespace ApartmentCalculator
         }
 
 
-        private Phase GetActivePhase(Document doc)
+        private bool TryGetActivePhase(Level level, out Phase activePhase)
         {
+            activePhase = null!;
+            Document doc = level.Document;
             try
             {
-                View activeView = doc.ActiveView;
-                
-                if (activeView != null && !activeView.IsTemplate)
+                // Попытка найти план этажа для данного уровня
+                ViewPlan planView = new FilteredElementCollector(doc)
+                    .OfClass(typeof(ViewPlan))
+                    .Cast<ViewPlan>()
+                    .FirstOrDefault(v => !v.IsTemplate && v.GenLevel?.Id == level.Id);
+
+                if (planView != null)
                 {
-                    Parameter phaseParameter = activeView.get_Parameter(BuiltInParameter.VIEW_PHASE);
-
-                    if (phaseParameter != null && phaseParameter.HasValue)
+                    Parameter phaseParam = planView.get_Parameter(BuiltInParameter.VIEW_PHASE);
+                    if (phaseParam != null && phaseParam.HasValue)
                     {
-                        ElementId phaseId = phaseParameter.AsElementId();
-
-                        if (phaseId != null && phaseId != ElementId.InvalidElementId)
+                        if (doc.GetElement(phaseParam.AsElementId()) is Phase phase)
                         {
-                            Element phaseElement = doc.GetElement(phaseId);
-
-                            if (phaseElement is Phase phase)
-                            {
-                                _logger?.LogDebug("Фаза получена из активного вида: {PhaseName}", phase.Name);
-                                return phase;
-                            }
+                            activePhase = phase;
+                            _logger?.LogDebug("Фаза получена из плана уровня {LevelName}: {PhaseName}", level.Name, phase.Name);
+                            return true;
                         }
                     }
                 }
 
-                // Fallback: получаем последнюю фазу из документа
-                PhaseArray phases = doc.Phases;
-                
-                if (phases != null && phases.Size > 0)
-                {
-                    Phase lastPhase = phases.get_Item(phases.Size - 1);
-                    _logger?.LogInformation("Фаза не найдена в активном виде. Используется последняя фаза проекта: {PhaseName}", lastPhase.Name);
-                    return lastPhase;
-                }
-
-                throw new InvalidOperationException("В проекте не найдено ни одной фазы.");
+                return false;
             }
             catch (Exception ex)
             {
-                _logger?.LogError(ex, "Ошибка при получении фазы проекта");
-                throw new InvalidOperationException("Не удалось определить активную фазу проекта. Убедитесь, что в проекте существует хотя бы одна фаза.", ex);
+                _logger?.LogError(ex, "Ошибка при определении фазы для уровня {LevelName}", level.Name);
+                return false;
             }
         }
 
