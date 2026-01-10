@@ -1,5 +1,4 @@
-﻿using System.Runtime.Versioning;
-using Autodesk.Revit.UI;
+﻿using Autodesk.Revit.UI;
 using Nice3point.Revit.Toolkit.External;
 using RevitBIMFusion.Commands;
 using RevitBIMFusion.Infrastructure;
@@ -7,7 +6,6 @@ using RevitBIMFusion.Infrastructure;
 namespace RevitBIMFusion;
 
 [UsedImplicitly]
-[SupportedOSPlatform("windows")]
 public class Application : ExternalApplication
 {
     public override void OnStartup()
@@ -28,10 +26,12 @@ public class Application : ExternalApplication
 
         panel.AddPushButton<ApartographyCommand>("Apartography")
             .SetImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon16.png")
-            .SetLargeImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon32.png");
+            .SetLargeImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon32.png")
+            .SetToolTip("Квартирография");
 
         TaskDialog.Show("RevitBIMFusion", "RevitBIMFusion loaded successfully.");
     }
+
 
 
 }

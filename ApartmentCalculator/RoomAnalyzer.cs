@@ -112,7 +112,6 @@ namespace ApartmentCalculator
             {
                 View activeView = doc.ActiveView;
                 
-                // Попытка получить фазу из активного вида
                 if (activeView != null && !activeView.IsTemplate)
                 {
                     Parameter phaseParameter = activeView.get_Parameter(BuiltInParameter.VIEW_PHASE);
