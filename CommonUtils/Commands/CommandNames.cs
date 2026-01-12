@@ -3,6 +3,7 @@
 public static class CommandNames
 {
     public const string AIManager = "AIManager";
+    public const string SiteLayout = "SiteLayout";
     public const string AIAssistant = "AIAssistant";
     public const string Apartography = "Apartography";
     public const string ExportModule = "ExportModule";

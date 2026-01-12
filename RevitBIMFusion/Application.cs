@@ -2,7 +2,6 @@
 using Nice3point.Revit.Toolkit.External;
 using RevitBIMFusion.Commands;
 using RevitBIMFusion.Infrastructure;
-using SiteLayout.Commands;
 
 namespace RevitBIMFusion;
 
@@ -33,9 +32,8 @@ public class Application : ExternalApplication
         panel.AddPushButton<SiteLayoutCommand>("SiteLayout")
              .SetImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon16.png")
              .SetLargeImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon32.png")
-             .SetToolTip("Site Layout Command");
+             .SetToolTip("Концептуальная посадка");
 
-        TaskDialog.Show("RevitBIMFusion", "RevitBIMFusion loaded successfully");
     }
 
 
