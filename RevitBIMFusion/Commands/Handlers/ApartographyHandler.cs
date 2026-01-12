@@ -2,6 +2,7 @@ using ApartmentCalculator;
 using ApartmentCalculator.Model;
 using Autodesk.Revit.UI;
 using CommonUtils.Commands;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace RevitBIMFusion.Commands.Handlers;
@@ -21,7 +22,7 @@ internal sealed class ApartographyHandler(ILogger<ApartographyHandler> logger) :
 
             Document doc = uidoc.Document;
 
-            RoomAnalyzer analyzer = new(_logger);
+            RoomAnalyzer analyzer = context.ServiceProvider.GetRequiredService<RoomAnalyzer>();
 
             using Transaction trx = new(doc, "Apartment Analysis");
 
