@@ -1,6 +1,7 @@
 #nullable enable
 
 using Autodesk.Revit.DB;
+using CommonUtils.Compatibility;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
 
@@ -10,9 +11,9 @@ public sealed class InitializationStage : IAnalysisStage
 {
     public AnalysisContext Execute(AnalysisContext context)
     {
-        ArgumentNullException.ThrowIfNull(context);
-        ArgumentNullException.ThrowIfNull(context.Document);
-        ArgumentNullException.ThrowIfNull(context.Logger);
+        Guard.ThrowIfNull(context);
+        Guard.ThrowIfNull(context.Logger);
+        Guard.ThrowIfNull(context.Document);
 
         context.Logger.LogDebug("Starting initialization stage");
 
@@ -20,8 +21,7 @@ public sealed class InitializationStage : IAnalysisStage
         context.StairPoints = FindStairInstances(context.Document, context.Logger);
         context.Levels = CollectorHelper.GetSortedLevels(context.Document);
 
-        context.Logger.LogDebug("Initialization complete: {StairCount} stairs, {LevelCount} levels",
-            context.StairPoints.Count, context.Levels.Count);
+        context.Logger.LogDebug("Initialization complete: {StairCount} stairs, {LevelCount} levels", context.StairPoints.Count, context.Levels.Count);
 
         return context;
     }
@@ -35,8 +35,8 @@ public sealed class InitializationStage : IAnalysisStage
 
     private List<XYZ> FindStairInstances(Document doc, ILogger logger)
     {
-        ArgumentNullException.ThrowIfNull(doc);
-        ArgumentNullException.ThrowIfNull(logger);
+        Guard.ThrowIfNull(doc);
+        Guard.ThrowIfNull(logger);
 
         List<XYZ> points = [];
         

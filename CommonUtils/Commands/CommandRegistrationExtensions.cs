@@ -1,3 +1,4 @@
+using CommonUtils.Compatibility;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using System.Reflection;
@@ -7,11 +8,11 @@ namespace CommonUtils.Commands;
 public static class CommandRegistrationExtensions
 {
     /// <summary>
-    /// Регистрирует все команды Revit (классы, отмеченные <see cref="CommandAttribute"/>) из указанной сборки.
+    /// Регистрирует все команды Revit (классы, отмеченные) из указанной сборки.
     /// </summary>
     public static IServiceCollection RegisterRevitCommandsFromAssembly(this IServiceCollection services, Assembly assembly)
     {
-        ArgumentNullException.ThrowIfNull(assembly);
+        Guard.ThrowIfNull(assembly);
 
         services.TryAddSingleton<ICommandDispatcher, CommandDispatcher>();
 

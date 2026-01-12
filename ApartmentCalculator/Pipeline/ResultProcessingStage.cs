@@ -1,6 +1,5 @@
-#nullable enable
-
 using ApartmentCalculator.Model;
+using CommonUtils.Compatibility;
 using Microsoft.Extensions.Logging;
 
 namespace ApartmentCalculator.Pipeline;
@@ -9,24 +8,23 @@ public sealed class ResultProcessingStage : IAnalysisStage
 {
     public AnalysisContext Execute(AnalysisContext context)
     {
-        ArgumentNullException.ThrowIfNull(context);
-        ArgumentNullException.ThrowIfNull(context.Logger);
+        Guard.ThrowIfNull(context);
+        Guard.ThrowIfNull(context.Logger);
 
         context.Logger.LogDebug("Starting result processing stage");
 
         context.FinalResults = ProcessGroups(context.AllGroups);
-        
+
         int apartmentCount = CalculateApartmentCount(context.FinalResults);
-        
-        context.Logger.LogInformation("Analysis complete: {ApartmentCount} apartments, {RoomCount} rooms",
-            apartmentCount, context.FinalResults.Count);
+
+        context.Logger.LogInformation("Analysis complete: {ApartmentCount} apartments, {RoomCount} rooms", apartmentCount, context.FinalResults.Count);
 
         return context;
     }
 
     private List<RoomInfo> ProcessGroups(List<RoomGroup> groups)
     {
-        ArgumentNullException.ThrowIfNull(groups);
+        Guard.ThrowIfNull(groups);
 
         List<RoomInfo> allRoomInfos = [];
 
@@ -44,11 +42,8 @@ public sealed class ResultProcessingStage : IAnalysisStage
 
     private int CalculateApartmentCount(List<RoomInfo> rooms)
     {
-        ArgumentNullException.ThrowIfNull(rooms);
-        
-        return rooms
-            .Select(r => r.ApartmentNumber)
-            .Distinct()
-            .Count();
+        Guard.ThrowIfNull(rooms);
+
+        return rooms.Select(r => r.ApartmentNumber).Distinct().Count();
     }
 }
