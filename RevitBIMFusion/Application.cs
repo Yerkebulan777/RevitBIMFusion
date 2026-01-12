@@ -29,7 +29,7 @@ public class Application : ExternalApplication
             .SetLargeImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon32.png")
             .SetToolTip("Квартирография");
 
-        TaskDialog.Show("RevitBIMFusion", "RevitBIMFusion loaded successfully.");
+        TaskDialog.Show("RevitBIMFusion", "RevitBIMFusion loaded successfully");
     }
 
 
