@@ -1,5 +1,6 @@
 #nullable enable
 
+using ApartmentCalculator.Compatibility;
 using ApartmentCalculator.Model;
 using Microsoft.Extensions.Logging;
 
@@ -9,8 +10,8 @@ public sealed class ResultProcessingStage : IAnalysisStage
 {
     public AnalysisContext Execute(AnalysisContext context)
     {
-        ArgumentNullException.ThrowIfNull(context);
-        ArgumentNullException.ThrowIfNull(context.Logger);
+        Guard.ThrowIfNull(context);
+        Guard.ThrowIfNull(context.Logger);
 
         context.Logger.LogDebug("Starting result processing stage");
 
@@ -26,7 +27,7 @@ public sealed class ResultProcessingStage : IAnalysisStage
 
     private List<RoomInfo> ProcessGroups(List<RoomGroup> groups)
     {
-        ArgumentNullException.ThrowIfNull(groups);
+        Guard.ThrowIfNull(groups);
 
         List<RoomInfo> allRoomInfos = [];
 
@@ -44,7 +45,7 @@ public sealed class ResultProcessingStage : IAnalysisStage
 
     private int CalculateApartmentCount(List<RoomInfo> rooms)
     {
-        ArgumentNullException.ThrowIfNull(rooms);
+        Guard.ThrowIfNull(rooms);
         
         return rooms
             .Select(r => r.ApartmentNumber)

@@ -1,6 +1,8 @@
-
 namespace CommonUtils.Compatibility
 {
+    /// <summary>
+    /// Extension методы для проверки аргументов.
+    /// </summary>
     public static class GuardExtensions
     {
         /// <summary>

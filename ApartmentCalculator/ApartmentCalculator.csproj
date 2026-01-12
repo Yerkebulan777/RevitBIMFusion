@@ -29,6 +29,7 @@
 	</PropertyGroup>
 
     <ItemGroup>
+		<PackageReference Include="PolySharp" PrivateAssets="all" />
 		<PackageReference Include="Revit_All_Main_Versions_API_x64" PrivateAssets="All" />
     </ItemGroup>
 

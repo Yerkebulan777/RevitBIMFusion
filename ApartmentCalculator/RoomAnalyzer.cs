@@ -1,5 +1,6 @@
 #nullable enable
 
+using ApartmentCalculator.Compatibility;
 using ApartmentCalculator.Model;
 using ApartmentCalculator.Pipeline;
 using Autodesk.Revit.DB;
@@ -9,12 +10,12 @@ namespace ApartmentCalculator;
 
 public sealed class RoomAnalyzer
 {
-    private readonly ILogger<RoomAnalyzer> _logger;
+    private readonly ILogger _logger;
     private readonly IAnalysisStage[] _pipeline;
 
-    public RoomAnalyzer(ILogger<RoomAnalyzer> logger)
+    public RoomAnalyzer(ILogger logger)
     {
-        ArgumentNullException.ThrowIfNull(logger);
+        Guard.ThrowIfNull(logger);
 
         _logger = logger;
         _pipeline =
@@ -27,7 +28,7 @@ public sealed class RoomAnalyzer
 
     public List<RoomInfo> Analyze(Document doc)
     {
-        ArgumentNullException.ThrowIfNull(doc);
+        Guard.ThrowIfNull(doc);
 
         AnalysisContext context = new()
         {
