@@ -7,19 +7,10 @@ using Microsoft.Extensions.Logging;
 
 namespace ApartmentCalculator;
 
-public sealed class RoomAnalyzer
+public sealed class RoomAnalyzer(ILogger logger, IAnalysisStage[] pipeline)
 {
-    private readonly ILogger _logger;
-    private readonly IAnalysisStage[] _pipeline;
-
-    public RoomAnalyzer(ILogger logger, IAnalysisStage[] pipeline)
-    {
-        Guard.ThrowIfNull(logger);
-        Guard.ThrowIfNull(pipeline);
-
-        _pipeline = pipeline;
-        _logger = logger;
-    }
+    private readonly ILogger _logger = logger;
+    private readonly IAnalysisStage[] _pipeline = pipeline;
 
     public List<RoomInfo> Analyze(Document doc)
     {
