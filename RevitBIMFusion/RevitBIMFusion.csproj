@@ -73,6 +73,7 @@
       <ProjectReference Include="..\ApartmentCalculator\ApartmentCalculator.csproj" />
       <ProjectReference Include="..\CommonUtils\CommonUtils.csproj" />
       <ProjectReference Include="..\RevitUtils\RevitUtils.csproj" />
+      <ProjectReference Include="..\SiteLayout\SiteLayout.csproj" />
     </ItemGroup>
 	
 </Project>
