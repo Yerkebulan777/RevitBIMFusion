@@ -6,7 +6,7 @@ namespace RevitBIMFusion.Commands;
 [UsedImplicitly]
 [Transaction(TransactionMode.Manual)]
 [Regeneration(RegenerationOption.Manual)]
-public sealed class ApartographyCommand : DispatchedRevitCommand
+public sealed class ApartographyDispatchedCommand : DispatchedRevitCommand
 {
     protected override string CommandId => CommandNames.Apartography;
 }

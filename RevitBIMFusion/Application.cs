@@ -24,12 +24,12 @@ public class Application : ExternalApplication
     {
         RibbonPanel panel = Application.CreatePanel("Commands", "Fusion");
 
-        panel.AddPushButton<ApartographyCommand>("Apartography")
+        panel.AddPushButton<ApartographyDispatchedCommand>("Apartography")
             .SetImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon16.png")
             .SetLargeImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon32.png")
             .SetToolTip("Квартирография");
 
-        panel.AddPushButton<SiteLayoutCommand>("SiteLayout")
+        panel.AddPushButton<SiteLayoutDispatchedCommand>("SiteLayout")
              .SetImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon16.png")
              .SetLargeImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon32.png")
              .SetToolTip("Концептуальная посадка");
