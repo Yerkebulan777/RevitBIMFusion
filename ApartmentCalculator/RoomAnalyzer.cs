@@ -16,19 +16,8 @@ public sealed class RoomAnalyzer
     public RoomAnalyzer(ILogger logger)
     {
         Guard.ThrowIfNull(logger);
-
         _logger = logger;
         _pipeline =
-        [
-            new InitializationStage(),
-            new LevelAnalysisStage(),
-            new ResultProcessingStage()
-        ];
-    }
-
-    public List<RoomInfo> Analyze(Document doc)
-    {
-        Guard.ThrowIfNull(doc);
 
         AnalysisContext context = new()
         {

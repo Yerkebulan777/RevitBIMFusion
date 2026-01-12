@@ -18,8 +18,8 @@ public sealed class InitializationStage : IAnalysisStage
         context.Logger.LogDebug("Starting initialization stage");
 
         context.MappingManager = LoadMappings(context);
-        context.StairPoints = FindStairInstances(context.Document, context.Logger);
         context.Levels = CollectorHelper.GetSortedLevels(context.Document);
+        context.StairPoints = FindStairInstances(context.Document, context.Logger);
 
         context.Logger.LogDebug("Initialization complete: {StairCount} stairs, {LevelCount} levels", context.StairPoints.Count, context.Levels.Count);
 
@@ -50,6 +50,7 @@ public sealed class InitializationStage : IAnalysisStage
             foreach (Element stair in stairs)
             {
                 BoundingBoxXYZ? bbox = stair.get_BoundingBox(null);
+
                 if (bbox != null)
                 {
                     points.Add((bbox.Min + bbox.Max) / 2.0);
@@ -63,4 +64,7 @@ public sealed class InitializationStage : IAnalysisStage
         
         return points;
     }
+
+
+
 }
