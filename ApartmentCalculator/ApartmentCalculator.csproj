@@ -43,4 +43,8 @@
       <ProjectReference Include="..\RevitUtils\RevitUtils.csproj" />
     </ItemGroup>
 
+    <ItemGroup>
+      <Folder Include="Compatibility\" />
+    </ItemGroup>
+
 </Project>

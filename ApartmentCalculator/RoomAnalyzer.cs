@@ -1,6 +1,6 @@
 #nullable enable
 
-using ApartmentCalculator.Compatibility;
+using CommonUtils.Compatibility;
 using ApartmentCalculator.Model;
 using ApartmentCalculator.Pipeline;
 using Autodesk.Revit.DB;

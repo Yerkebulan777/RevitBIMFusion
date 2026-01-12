@@ -1,6 +1,5 @@
 #nullable enable
 
-using ApartmentCalculator.Compatibility;
 using Autodesk.Revit.DB;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
@@ -11,9 +10,9 @@ public sealed class InitializationStage : IAnalysisStage
 {
     public AnalysisContext Execute(AnalysisContext context)
     {
-        Guard.ThrowIfNull(context);
-        Guard.ThrowIfNull(context.Document);
-        Guard.ThrowIfNull(context.Logger);
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(context.Document);
+        ArgumentNullException.ThrowIfNull(context.Logger);
 
         context.Logger.LogDebug("Starting initialization stage");
 
@@ -36,8 +35,8 @@ public sealed class InitializationStage : IAnalysisStage
 
     private List<XYZ> FindStairInstances(Document doc, ILogger logger)
     {
-        Guard.ThrowIfNull(doc);
-        Guard.ThrowIfNull(logger);
+        ArgumentNullException.ThrowIfNull(doc);
+        ArgumentNullException.ThrowIfNull(logger);
 
         List<XYZ> points = [];
         

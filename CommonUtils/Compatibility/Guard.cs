@@ -1,19 +1,28 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
+
 namespace CommonUtils.Compatibility
 {
     /// <summary>
-    /// Extension методы дл€ проверки аргументов.
+    /// Polyfill дл€ ArgumentNullException.ThrowIfNull() дл€ всех версий .NET.
+    /// »спользование: Guard.ThrowIfNull(argument);
     /// </summary>
-    public static class GuardExtensions
+    public static class Guard
     {
         /// <summary>
-        /// ¬ыбрасывает ArgumentNullException, если аргумент равен null.
+        /// ¬ыбрасывает <see cref="ArgumentNullException"/>, если argument равен null.
         /// </summary>
-        public static void ThrowIfNull<T>(this T? argument, string? paramName = null) where T : class
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static void ThrowIfNull([NotNull] object? argument, [CallerArgumentExpression(nameof(argument))] string? paramName = null)
         {
+#if REVIT2023 || REVIT2024
             if (argument is null)
             {
                 throw new ArgumentNullException(paramName);
             }
+#else
+            ArgumentNullException.ThrowIfNull(argument, paramName);
+#endif
         }
     }
 }

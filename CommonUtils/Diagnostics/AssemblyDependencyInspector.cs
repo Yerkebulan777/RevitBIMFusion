@@ -6,35 +6,20 @@ using System.Text;
 
 namespace CommonUtils.Diagnostics
 {
-    public sealed class DependencyAnalysisResult
+    public sealed class DependencyAnalysisResult(AssemblyName reference, bool isLoaded, string? loadedVersion, bool isMissing, bool hasConflict, string? error)
     {
-        public AssemblyName Reference { get; }
-        public bool IsLoaded { get; }
-        public string? LoadedVersion { get; }
-        public bool IsMissing { get; }
-        public bool HasConflict { get; }
-        public string? Error { get; }
-
-        public DependencyAnalysisResult(AssemblyName reference, bool isLoaded, string? loadedVersion, bool isMissing, bool hasConflict, string? error)
-        {
-            Reference = reference;
-            IsLoaded = isLoaded;
-            LoadedVersion = loadedVersion;
-            IsMissing = isMissing;
-            HasConflict = hasConflict;
-            Error = error;
-        }
+        public AssemblyName Reference { get; } = reference;
+        public bool IsLoaded { get; } = isLoaded;
+        public string? LoadedVersion { get; } = loadedVersion;
+        public bool IsMissing { get; } = isMissing;
+        public bool HasConflict { get; } = hasConflict;
+        public string? Error { get; } = error;
     }
 
 
-    public sealed class AssemblyDependencyInspector
+    public sealed class AssemblyDependencyInspector(ILogger logger)
     {
-        private readonly ILogger _logger;
-
-        public AssemblyDependencyInspector(ILogger logger)
-        {
-            _logger = logger ?? throw new ArgumentNullException(nameof(logger));
-        }
+        private readonly ILogger _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 
         /// <summary>
         /// Выполняет анализ зависимостей сборок и выводит найденные проблемы.
