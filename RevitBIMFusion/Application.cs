@@ -1,8 +1,6 @@
 ﻿using Autodesk.Revit.UI;
 using Nice3point.Revit.Toolkit.External;
-using RevitBIMFusion.Commands.Modules.Apartography;
-using RevitBIMFusion.Commands.Modules.Example;
-using RevitBIMFusion.Commands.Modules.SiteLayout;
+using RevitBIMFusion.Commands.Modules;
 using RevitBIMFusion.Infrastructure;
 
 namespace RevitBIMFusion;

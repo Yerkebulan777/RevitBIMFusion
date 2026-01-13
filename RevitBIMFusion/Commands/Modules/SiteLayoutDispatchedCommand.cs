@@ -1,7 +1,7 @@
 using Autodesk.Revit.Attributes;
 using CommonUtils.Commands;
 
-namespace RevitBIMFusion.Commands.Modules.SiteLayout;
+namespace RevitBIMFusion.Commands.Modules;
 
 [UsedImplicitly]
 [Transaction(TransactionMode.Manual)]
