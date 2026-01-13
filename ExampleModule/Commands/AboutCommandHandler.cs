@@ -8,7 +8,7 @@ namespace ExampleModule.Commands;
 
 internal sealed class AboutCommandHandler(ILogger<AboutCommandHandler> logger) : ICommandHandler
 {
-    public static string CommandName => $"{nameof(ExampleModule)}.{nameof(AboutCommandHandler)}";
+    public static string CommandName => nameof(AboutCommandHandler);
     
     private readonly ILogger<AboutCommandHandler> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 

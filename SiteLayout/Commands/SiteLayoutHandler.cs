@@ -10,7 +10,7 @@ namespace SiteLayout.Commands;
 
 internal sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger) : ICommandHandler
 {
-    public static string CommandName => $"{nameof(SiteLayout)}.{nameof(SiteLayoutHandler)}";
+    public static string CommandName => nameof(SiteLayoutHandler);
     
     private readonly ILogger<SiteLayoutHandler> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 

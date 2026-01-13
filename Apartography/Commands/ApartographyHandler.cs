@@ -11,7 +11,7 @@ namespace Apartography.Commands;
 
 internal sealed class ApartographyHandler(ILogger<ApartographyHandler> logger) : ICommandHandler
 {
-    public static string CommandName => $"{nameof(Apartography)}.{nameof(ApartographyHandler)}";
+    public static string CommandName => nameof(ApartographyHandler);
     
     private readonly ILogger<ApartographyHandler> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 
