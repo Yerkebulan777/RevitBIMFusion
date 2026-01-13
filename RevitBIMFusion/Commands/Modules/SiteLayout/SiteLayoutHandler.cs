@@ -2,7 +2,7 @@ using Autodesk.Revit.UI;
 using CommonUtils.Commands;
 using Microsoft.Extensions.Logging;
 
-namespace RevitBIMFusion.Commands.Handlers;
+namespace RevitBIMFusion.Commands.Modules.SiteLayout;
 
 [Command(CommandNames.SiteLayout)]
 internal sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger) : ICommandHandler

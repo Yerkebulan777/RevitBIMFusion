@@ -1,7 +1,8 @@
 using Autodesk.Revit.Attributes;
 using ExampleModule;
+using RevitBIMFusion.Commands.Infrastructure;
 
-namespace RevitBIMFusion.Commands;
+namespace RevitBIMFusion.Commands.Modules.Example;
 
 [UsedImplicitly]
 [Transaction(TransactionMode.Manual)]

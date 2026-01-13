@@ -5,7 +5,7 @@ using CommonUtils.Commands;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
-namespace RevitBIMFusion.Commands.Handlers;
+namespace RevitBIMFusion.Commands.Modules.Apartography;
 
 [Command(CommandNames.Apartography)]
 internal sealed class ApartographyHandler(ILogger<ApartographyHandler> logger) : ICommandHandler

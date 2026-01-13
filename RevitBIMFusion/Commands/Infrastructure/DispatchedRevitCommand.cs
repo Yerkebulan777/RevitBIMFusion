@@ -2,7 +2,7 @@
 using CommonUtils.Commands;
 using RevitBIMFusion.Infrastructure;
 
-namespace RevitBIMFusion.Commands;
+namespace RevitBIMFusion.Commands.Infrastructure;
 
 public abstract class DispatchedRevitCommand : IExternalCommand
 {
