@@ -16,8 +16,7 @@ internal sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger) : ICo
 
     public Result Execute(CommandContext context)
     {
-        Guard.ThrowIfNull(context);
-        Guard.ThrowIfNull(context.ServiceProvider);
+        Guard.ThrowIfNull(context?.ServiceProvider);
 
         try
         {
@@ -60,4 +59,7 @@ internal sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger) : ICo
 
         _logger.LogDebug("Initialized Site Layout ViewModel for project: {ProjectName}", viewModel.ProjectName);
     }
+
+
+
 }
