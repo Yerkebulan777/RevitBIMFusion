@@ -6,16 +6,21 @@ using CommonUtils.Commands;
 using CommonUtils.Compatibility;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Apartography.Commands;
 
-internal sealed class ApartographyHandler(ILogger<ApartographyHandler> logger) : ICommandHandler
+public sealed class ApartographyHandler(ILogger<ApartographyHandler> logger) : ICommandHandler<ApartographyHandler>
 {
+    public ApartographyHandler() : this(NullLogger<ApartographyHandler>.Instance)
+    {
+    }
+
     public static string CommandName => nameof(ApartographyHandler);
     
     private readonly ILogger<ApartographyHandler> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 
-    public Result Execute(CommandContext context)
+    public void Execute(CommandContext context)
     {
         Guard.ThrowIfNull(context);
         Guard.ThrowIfNull(context.UiDocument);
@@ -33,7 +38,8 @@ internal sealed class ApartographyHandler(ILogger<ApartographyHandler> logger) :
                 string message = "Apartment analysis is only available for project documents";
                 _logger.LogWarning(message);
                 context.Message = message;
-                return Result.Cancelled;
+                context.Result = Result.Cancelled;
+                return;
             }
 
             RoomAnalyzer analyzer = context.ServiceProvider.GetRequiredService<RoomAnalyzer>();
@@ -41,13 +47,13 @@ internal sealed class ApartographyHandler(ILogger<ApartographyHandler> logger) :
 
             _logger.LogInformation("Analysis completed successfully. Processed {RoomCount} rooms", results.Count);
 
-            return Result.Succeeded;
+            context.Result = Result.Succeeded;
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Apartment analysis failed");
             context.Message = $"Analysis error: {ex.Message}";
-            return Result.Failed;
+            context.Result = Result.Failed;
         }
     }
 

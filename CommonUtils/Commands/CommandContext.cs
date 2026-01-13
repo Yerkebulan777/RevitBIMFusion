@@ -41,6 +41,11 @@ public sealed record CommandContext(string CommandName, ExternalCommandData Comm
     public string Message { get; set; } = Message;
 
     /// <summary>
+    /// Result returned to Revit for the command execution.
+    /// </summary>
+    public Result Result { get; set; } = Result.Succeeded;
+
+    /// <summary>
     /// Provides easy access to the active UI document if it exists.
     /// </summary>
     public UIDocument? UiDocument => CommandData.Application?.ActiveUIDocument;

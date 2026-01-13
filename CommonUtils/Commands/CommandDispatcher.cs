@@ -8,7 +8,7 @@ namespace CommonUtils.Commands;
 public sealed class CommandDispatcher(IServiceProvider serviceProvider, ILogger<CommandDispatcher> logger) : ICommandDispatcher
 {
     private readonly IServiceProvider _serviceProvider = serviceProvider ?? throw new ArgumentNullException(nameof(serviceProvider));
-    private readonly ILogger<CommandDispatcher> _logger = logger ?? throw new ArgumentException(nameof(logger));
+    private readonly ILogger<CommandDispatcher> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 
     public Result Execute(string commandKey, ExternalCommandData commandData, ref string message, ElementSet elements)
     {
@@ -22,18 +22,18 @@ public sealed class CommandDispatcher(IServiceProvider serviceProvider, ILogger<
 
             if (handler is not null)
             {
-                _logger?.LogInformation("Executing command: {commandKey}", commandKey);
+                _logger.LogInformation("Executing command: {commandKey}", commandKey);
 
-                CommandContext context = new(commandKey, commandData, elements, scope.ServiceProvider, logger)
+                CommandContext context = new(commandKey, commandData, elements, scope.ServiceProvider, _logger)
                 {
                     Message = string.Empty
                 };
 
-                Result result = handler.Execute(context);
+                handler.Execute(context);
 
                 message = context.Message;
 
-                return result;
+                return context.Result;
             }
 
             return Result.Failed;
@@ -41,7 +41,7 @@ public sealed class CommandDispatcher(IServiceProvider serviceProvider, ILogger<
         catch (Exception ex)
         {
             message = $"Command execution failed: {ex.Message}";
-            _logger?.LogError(ex, "Unexpected error executing command: {commandKey}", commandKey);
+            _logger.LogError(ex, "Unexpected error executing command: {commandKey}", commandKey);
             return Result.Failed;
         }
     }

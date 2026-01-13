@@ -3,18 +3,23 @@ using CommonUtils.Commands;
 using CommonUtils.Compatibility;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using SiteLayout.ViewModels;
 using SiteLayout.Views;
 
 namespace SiteLayout.Commands;
 
-internal sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger) : ICommandHandler
+public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger) : ICommandHandler<SiteLayoutHandler>
 {
+    public SiteLayoutHandler() : this(NullLogger<SiteLayoutHandler>.Instance)
+    {
+    }
+
     public static string CommandName => nameof(SiteLayoutHandler);
     
     private readonly ILogger<SiteLayoutHandler> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 
-    public Result Execute(CommandContext context)
+    public void Execute(CommandContext context)
     {
         Guard.ThrowIfNull(context?.ServiceProvider);
 
@@ -30,13 +35,13 @@ internal sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger) : ICo
 
             _logger.LogInformation("Site Layout module closed");
 
-            return Result.Succeeded;
+            context.Result = Result.Succeeded;
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to execute Site Layout command");
             context.Message = $"Site Layout error: {ex.Message}";
-            return Result.Failed;
+            context.Result = Result.Failed;
         }
     }
 

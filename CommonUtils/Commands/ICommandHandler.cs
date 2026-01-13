@@ -5,13 +5,10 @@ namespace CommonUtils.Commands;
 
 public interface ICommandHandler
 {
-    /// <summary>
-    /// Gets the unique identifier for this command.
-    /// </summary>
+    void Execute(CommandContext context);
+}
+
+public interface ICommandHandler<TSelf> : ICommandHandler where TSelf : ICommandHandler<TSelf>
+{
     static abstract string CommandName { get; }
-    
-    /// <summary>
-    /// Executes the command using the provided context.
-    /// </summary>
-    Result Execute(CommandContext context);
 }
