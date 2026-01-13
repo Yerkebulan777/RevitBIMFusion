@@ -1,7 +1,9 @@
 using Autodesk.Revit.UI;
 using CommonUtils.Commands;
+using CommonUtils.Compatibility;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using SiteLayout.ViewModels;
 using SiteLayout.Views;
 
 namespace RevitBIMFusion.Commands.Modules.SiteLayout;
@@ -13,32 +15,48 @@ internal sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger) : ICo
 
     public Result Execute(CommandContext context)
     {
+        Guard.ThrowIfNull(context);
+        Guard.ThrowIfNull(context.ServiceProvider);
+
         try
         {
-            _logger.LogInformation("Starting Site Layout command");
+            _logger.LogInformation("Opening Site Layout module");
 
-            // Resolve the view from the DI container scope
             SiteLayoutView window = context.ServiceProvider.GetRequiredService<SiteLayoutView>();
 
-            // Initialize ViewModel with current document info if needed
-            if (window.DataContext is global::SiteLayout.ViewModels.SiteLayoutViewModel viewModel)
-            {
-                UIDocument? uidoc = context.UiDocument;
-                if (uidoc?.Document != null)
-                {
-                    viewModel.ProjectName = uidoc.Document.Title;
-                }
-            }
+            InitializeViewModel(window, context.UiDocument);
 
             _ = window.ShowDialog();
+
+            _logger.LogInformation("Site Layout module closed");
 
             return Result.Succeeded;
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Error executing Site Layout command");
-            context.Message = ex.Message;
+            _logger.LogError(ex, "Failed to execute Site Layout command");
+            context.Message = $"Site Layout error: {ex.Message}";
             return Result.Failed;
         }
+    }
+
+    private void InitializeViewModel(SiteLayoutView window, UIDocument? uidoc)
+    {
+        Guard.ThrowIfNull(window);
+
+        if (window.DataContext is not SiteLayoutViewModel viewModel)
+        {
+            return;
+        }
+
+        if (uidoc?.Document is null)
+        {
+            _logger.LogWarning("No active document available for Site Layout initialization");
+            return;
+        }
+
+        viewModel.ProjectName = uidoc.Document.Title;
+
+        _logger.LogDebug("Initialized Site Layout ViewModel for project: {ProjectName}", viewModel.ProjectName);
     }
 }

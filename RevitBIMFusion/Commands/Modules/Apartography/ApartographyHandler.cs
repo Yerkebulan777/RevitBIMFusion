@@ -2,6 +2,7 @@ using ApartmentCalculator;
 using ApartmentCalculator.Model;
 using Autodesk.Revit.UI;
 using CommonUtils.Commands;
+using CommonUtils.Compatibility;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -14,36 +15,65 @@ internal sealed class ApartographyHandler(ILogger<ApartographyHandler> logger) :
 
     public Result Execute(CommandContext context)
     {
-        UIDocument uidoc = context.UiDocument ?? throw new InvalidOperationException("UIDocument is not available");
+        Guard.ThrowIfNull(context);
+        Guard.ThrowIfNull(context.UiDocument);
+        Guard.ThrowIfNull(context.ServiceProvider);
 
         try
         {
-            _logger.LogInformation("Starting apartment analysis command");
+            _logger.LogInformation("Starting apartment analysis");
 
+            UIDocument uidoc = context.UiDocument;
             Document doc = uidoc.Document;
 
-            RoomAnalyzer analyzer = context.ServiceProvider.GetRequiredService<RoomAnalyzer>();
-
-            List<RoomInfo> results;
-
-            using (Transaction trx = new(doc, "Apartment Analysis"))
+            if (doc.IsFamilyDocument)
             {
-                trx.Start();
-
-                results = analyzer.Analyze(doc);
-
-                _logger.LogInformation("Analysis completed. Found {Count} rooms", results.Count);
-
-                trx.Commit();
+                string message = "Apartment analysis is only available for project documents";
+                _logger.LogWarning(message);
+                context.Message = message;
+                return Result.Cancelled;
             }
+
+            RoomAnalyzer analyzer = context.ServiceProvider.GetRequiredService<RoomAnalyzer>();
+            List<RoomInfo> results = ExecuteAnalysis(doc, analyzer);
+
+            _logger.LogInformation("Analysis completed successfully. Processed {RoomCount} rooms", results.Count);
 
             return Result.Succeeded;
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Error executing apartment analysis command");
-            context.Message = ex.Message;
+            _logger.LogError(ex, "Apartment analysis failed");
+            context.Message = $"Analysis error: {ex.Message}";
             return Result.Failed;
+        }
+    }
+
+    private List<RoomInfo> ExecuteAnalysis(Document doc, RoomAnalyzer analyzer)
+    {
+        Guard.ThrowIfNull(doc);
+        Guard.ThrowIfNull(analyzer);
+
+        using Transaction transaction = new(doc, "Apartment Analysis");
+
+        transaction.Start();
+
+        try
+        {
+            List<RoomInfo> results = analyzer.Analyze(doc);
+
+            transaction.Commit();
+
+            return results;
+        }
+        catch
+        {
+            if (transaction.GetStatus() == TransactionStatus.Started)
+            {
+                transaction.RollBack();
+            }
+
+            throw;
         }
     }
 }
