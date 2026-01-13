@@ -1,6 +1,5 @@
 using Autodesk.Revit.DB;
 using System.Diagnostics;
-using ResaveGuard.Helpers;
 
 namespace ResaveGuard.Helpers
 {
@@ -65,7 +64,7 @@ namespace ResaveGuard.Helpers
 
                     string fileName = Path.GetFileNameWithoutExtension(filePath);
                     string fileSuffix = ExtractSuffix(fileName);
-                    
+
                     if (fileSuffix.Length > MAX_STRING_LENGTH)
                     {
                         fileSuffix = fileSuffix.Substring(0, MAX_STRING_LENGTH);

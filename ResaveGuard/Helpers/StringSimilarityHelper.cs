@@ -1,4 +1,3 @@
-using System;
 using F23.StringSimilarity;
 
 namespace ResaveGuard.Helpers
@@ -69,7 +68,7 @@ namespace ResaveGuard.Helpers
         {
             if (threshold < 0.0 || threshold > 1.0)
             {
-                throw new ArgumentOutOfRangeException(nameof(threshold), 
+                throw new ArgumentOutOfRangeException(nameof(threshold),
                     "Threshold must be between 0.0 and 1.0");
             }
 

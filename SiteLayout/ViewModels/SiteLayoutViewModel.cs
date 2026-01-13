@@ -24,9 +24,9 @@ public partial class SiteLayoutViewModel : ObservableObject
     {
         _logger.LogInformation("Processing site layout for project: {ProjectName}", ProjectName);
         Status = "Processing...";
-        
+
         // TODO: Implement actual site layout logic
-        
+
         Status = "Completed";
     }
 

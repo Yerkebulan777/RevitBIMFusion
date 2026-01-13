@@ -1,9 +1,9 @@
-﻿using AIFramework.Helpers;
+﻿using AIAssistant.ApiClients;
+using AIAssistant.Settings;
+using AIFramework.Helpers;
 using AIFramework.Models;
 using AIFramework.Settings;
 using AIFramework.Telemetry;
-using AIAssistant.ApiClients;
-using AIAssistant.Settings;
 using AIManager.Views;
 using Microsoft.Extensions.Logging;
 

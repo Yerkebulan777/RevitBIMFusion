@@ -6,19 +6,16 @@
 
 // ServiceProvider - Основные сервисы для работы с документами
 // Экспортируем главный менеджер и сопутствующие сервисы
-global using ResaveGuard.Services;
-
 // Helpers - Вспомогательные утилиты
 // Строки сравнения, работа с файлами и путями
 global using ResaveGuard.Helpers;
-
 // Models - Модели данных
 // LinkInfo и другие структуры данных
 global using ResaveGuard.Models;
+global using ResaveGuard.Services;
 
 // Commands - Внешние команды для Revit
 // OptimizedLinkCommand и OptimizedLinkCommandWithLog
-global using ResaveGuard.Commands;
 
 /*
  * ОСНОВНОЙ API:

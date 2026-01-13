@@ -14,7 +14,7 @@ public static class ServiceProviderHost
     public static IServiceProvider Services => _host?.Services ?? throw new InvalidOperationException("The service host has not been started.");
 
     private static IHost? _host;
-    
+
     public static void Start()
     {
         try
@@ -29,7 +29,7 @@ public static class ServiceProviderHost
                 });
 
                 _host = builder.Build();
-                
+
                 // Initialize the command infrastructure
                 CommonUtils.Commands.DispatchedRevitCommand.ServiceProviderFactory = () => Services;
 

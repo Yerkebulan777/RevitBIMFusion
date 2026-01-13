@@ -12,7 +12,7 @@ namespace RevitUtils.Helpers
         /// </summary>
         public static IList<Element> GetElements(Document doc, BuiltInCategory bic, Type revitClass, ElementFilter filter)
         {
-             return new FilteredElementCollector(doc).OfCategory(bic).OfClass(revitClass).WherePasses(filter).ToElements();
+            return new FilteredElementCollector(doc).OfCategory(bic).OfClass(revitClass).WherePasses(filter).ToElements();
         }
 
         /// <summary>
