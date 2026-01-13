@@ -11,17 +11,17 @@ public sealed class ApartmentCalculatorModule : IServiceModule
 {
     public void RegisterServices(IServiceCollection services)
     {
-        _ = services.AddTransient<InitializationStage>();
         _ = services.AddTransient<LevelAnalysisStage>();
+        _ = services.AddTransient<InitializationStage>();
         _ = services.AddTransient<ResultProcessingStage>();
 
         _ = services.AddTransient<RoomAnalyzer>(sp =>
         {
             IAnalysisStage[] pipeline =
             [
-                sp.GetRequiredService<InitializationStage>(),
                 sp.GetRequiredService<LevelAnalysisStage>(),
-                sp.GetRequiredService<ResultProcessingStage>()
+                sp.GetRequiredService<InitializationStage>(),
+                sp.GetRequiredService<ResultProcessingStage>(),
             ];
 
             ILogger<RoomAnalyzer> logger = sp.GetRequiredService<ILogger<RoomAnalyzer>>();

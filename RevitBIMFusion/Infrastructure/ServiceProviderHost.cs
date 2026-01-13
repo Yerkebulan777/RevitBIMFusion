@@ -11,20 +11,20 @@ namespace RevitBIMFusion.Infrastructure;
 
 public static class ServiceProviderHost
 {
-
-    private static IHost? _host;
     public static IServiceProvider Services => _host?.Services ?? throw new InvalidOperationException("The service host has not been started.");
 
+    private static IHost? _host;
+    
     public static void Start()
     {
         try
         {
             if (_host is null)
             {
-                HostBuilder builder = new HostBuilder();
-                builder.ConfigureServices((context, services) =>
+                HostBuilder builder = new();
+                _ = builder.ConfigureServices((context, services) =>
                 {
-                    services.AddNLogLogging();
+                    _ = services.AddNLogLogging();
                     RegisterModules(services);
                 });
 
@@ -45,13 +45,27 @@ public static class ServiceProviderHost
 
     }
 
-    public static T? GetService<T>() => Services.GetService<T>();
-    public static T GetRequiredService<T>() where T : notnull => Services.GetRequiredService<T>();
-    public static IServiceScope CreateScope() => Services.CreateScope();
+    public static T? GetService<T>()
+    {
+        return Services.GetService<T>();
+    }
+
+    public static T GetRequiredService<T>() where T : notnull
+    {
+        return Services.GetRequiredService<T>();
+    }
+
+    public static IServiceScope CreateScope()
+    {
+        return Services.CreateScope();
+    }
 
     public static void Stop()
     {
-        if (_host is null) return;
+        if (_host is null)
+        {
+            return;
+        }
 
         try { _host.StopAsync().GetAwaiter().GetResult(); }
         finally { _host.Dispose(); _host = null; }
@@ -59,13 +73,14 @@ public static class ServiceProviderHost
 
     private static void RegisterModules(IServiceCollection services)
     {
-        List<IServiceModule> modules = DiscoverModules().ToList();
-        
+        List<IServiceModule> modules = [.. DiscoverModules()];
+
         Debug.WriteLine($"Discovered {modules.Count} modules");
-        
+
         foreach (IServiceModule module in modules)
         {
-            Debug.WriteLine($"Registering module: {module.GetType().FullName}");
+            Type moduleType = module.GetType();
+            Debug.WriteLine($"Module: {moduleType.FullName}");
             module.RegisterServices(services);
         }
     }
@@ -96,31 +111,53 @@ public static class ServiceProviderHost
         foreach (string filePath in assemblyFiles)
         {
             string? assemblyName = Path.GetFileNameWithoutExtension(filePath);
-            if (string.IsNullOrWhiteSpace(assemblyName)) continue;
-            if (loadedAssemblies.Contains(assemblyName)) continue;
+            if (string.IsNullOrWhiteSpace(assemblyName))
+            {
+                continue;
+            }
+
+            if (loadedAssemblies.Contains(assemblyName))
+            {
+                continue;
+            }
 
             Assembly? assembly = TryLoadAssembly(assemblyName);
-            if (assembly is null) continue;
+            if (assembly is null)
+            {
+                continue;
+            }
 
-            foreach (Type type in GetModuleTypes(assembly)) yield return type;
+            foreach (Type type in GetModuleTypes(assembly))
+            {
+                yield return type;
+            }
         }
     }
 
     private static IEnumerable<Type> GetModuleTypesFromLoadedAssemblies(string baseDirectory)
     {
-        List<Type> moduleTypes = new();
+        List<Type> moduleTypes = [];
 
         foreach (Assembly asm in AppDomain.CurrentDomain.GetAssemblies())
         {
-            if (asm.IsDynamic) continue;
+            if (asm.IsDynamic)
+            {
+                continue;
+            }
 
             try
             {
                 string? location = asm.Location;
-                if (string.IsNullOrEmpty(location)) continue;
+                if (string.IsNullOrEmpty(location))
+                {
+                    continue;
+                }
 
                 string? assemblyDir = Path.GetDirectoryName(location);
-                if (!string.Equals(assemblyDir, baseDirectory, StringComparison.OrdinalIgnoreCase)) continue;
+                if (!string.Equals(assemblyDir, baseDirectory, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
 
                 moduleTypes.AddRange(GetModuleTypes(asm));
             }
@@ -143,7 +180,7 @@ public static class ServiceProviderHost
             string? simpleName = asm.GetName().Name;
             if (!string.IsNullOrEmpty(simpleName))
             {
-                loadedAssemblies.Add(simpleName);
+                _ = loadedAssemblies.Add(simpleName);
             }
         }
 
@@ -162,7 +199,11 @@ public static class ServiceProviderHost
         Type moduleType = typeof(IServiceModule);
         foreach (Type? type in GetLoadableTypes(assembly))
         {
-            if (type is null || !moduleType.IsAssignableFrom(type) || type.IsAbstract || type.IsInterface) continue;
+            if (type is null || !moduleType.IsAssignableFrom(type) || type.IsAbstract || type.IsInterface)
+            {
+                continue;
+            }
+
             yield return type;
         }
     }
@@ -172,7 +213,7 @@ public static class ServiceProviderHost
         try { return assembly.GetTypes(); }
         catch (ReflectionTypeLoadException ex) { return ex.Types.Where(t => t != null)!; }
     }
-    
+
 
 
 }
