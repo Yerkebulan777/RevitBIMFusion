@@ -51,14 +51,20 @@ public static class CommandRegistrationExtensions
     /// </summary>
     private static void RegisterCommandType(IServiceCollection services, Type type)
     {
-        CommandAttribute? attribute = type.GetCustomAttribute<CommandAttribute>();
-
-        if (attribute is not null)
+        // Get the static CommandName property from the type
+        var commandNameProperty = type.GetProperty("CommandName", BindingFlags.Public | BindingFlags.Static);
+        
+        if (commandNameProperty is not null && commandNameProperty.PropertyType == typeof(string))
         {
             try
             {
-                _ = services.AddTransient(type);
-                _ = services.AddKeyedTransient(typeof(ICommandHandler), attribute.CommandName, type);
+                string? commandName = commandNameProperty.GetValue(null) as string;
+                
+                if (!string.IsNullOrEmpty(commandName))
+                {
+                    _ = services.AddTransient(type);
+                    _ = services.AddKeyedTransient(typeof(ICommandHandler), commandName, type);
+                }
             }
             catch (Exception ex)
             {

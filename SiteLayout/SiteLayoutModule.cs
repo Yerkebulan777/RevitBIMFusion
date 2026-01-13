@@ -12,7 +12,7 @@ public sealed class SiteLayoutModule : IServiceModule
     public void RegisterServices(IServiceCollection services)
     {
         // Register command handler
-        services.AddKeyedScoped<ICommandHandler, SiteLayoutHandler>(CommandNames.SiteLayout);
+        services.AddKeyedScoped<ICommandHandler, SiteLayoutHandler>("SiteLayout");
 
         // Register View and ViewModel
         services.AddTransient<SiteLayoutViewModel>();

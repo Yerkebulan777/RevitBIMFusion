@@ -6,9 +6,10 @@ using Microsoft.Extensions.Logging;
 
 namespace ExampleModule.Commands;
 
-[Command(CommandNames.ExampleAbout)]
 internal sealed class AboutCommandHandler(ILogger<AboutCommandHandler> logger) : ICommandHandler
 {
+    public static string CommandName => $"{nameof(ExampleModule)}.{nameof(AboutCommandHandler)}";
+    
     private readonly ILogger<AboutCommandHandler> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 
     public Result Execute(CommandContext context)

@@ -1,5 +1,7 @@
 using Autodesk.Revit.Attributes;
+using RevitBIMFusion.Commands;
 using CommonUtils.Commands;
+using SiteLayout.Commands;
 
 namespace RevitBIMFusion.Commands.Modules;
 
@@ -8,5 +10,5 @@ namespace RevitBIMFusion.Commands.Modules;
 [Regeneration(RegenerationOption.Manual)]
 public sealed class SiteLayoutDispatchedCommand : DispatchedRevitCommand
 {
-    protected override string CommandId => CommandNames.SiteLayout;
+    protected override string CommandId => SiteLayoutHandler.CommandName;
 }

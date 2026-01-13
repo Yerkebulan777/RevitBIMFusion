@@ -12,15 +12,15 @@ public sealed class ApartographyModule : IServiceModule
     public void RegisterServices(IServiceCollection services)
     {
         // Register command handler
-        services.AddKeyedScoped<ICommandHandler, ApartographyHandler>(CommandNames.Apartography);
+        services.AddKeyedScoped<ICommandHandler, ApartographyHandler>("Apartography");
 
         // Register services
         services.AddTransient<RoomAnalyzer>();
-        services.AddTransient<RoomGraphBuilder>();
-        services.AddTransient<RoomGroupingService>();
         services.AddTransient<DoorAnalyzer>();
         services.AddTransient<WallAnalyzer>();
         services.AddTransient<BoundaryAnalyzer>();
+        services.AddTransient<RoomGraphBuilder>();
+        services.AddTransient<RoomGroupingService>();
         services.AddTransient<AreaCalculator>();
         services.AddTransient<CorridorDetector>();
         services.AddTransient<CorridorWeightCalculator>();
