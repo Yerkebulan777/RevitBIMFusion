@@ -1,6 +1,8 @@
 using Autodesk.Revit.UI;
 using CommonUtils.Commands;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using SiteLayout.Views;
 
 namespace RevitBIMFusion.Commands.Modules.SiteLayout;
 
@@ -11,15 +13,24 @@ internal sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger) : ICo
 
     public Result Execute(CommandContext context)
     {
-        UIDocument uidoc = context.UiDocument ?? throw new InvalidOperationException("UIDocument is not available");
-
         try
         {
-            Document doc = uidoc.Document;
-
             _logger.LogInformation("Starting Site Layout command");
 
-            TaskDialog.Show("Site Layout", $"Site Layout functionality would be implemented for {doc.Title}");
+            // Resolve the view from the DI container scope
+            SiteLayoutView window = context.ServiceProvider.GetRequiredService<SiteLayoutView>();
+
+            // Initialize ViewModel with current document info if needed
+            if (window.DataContext is global::SiteLayout.ViewModels.SiteLayoutViewModel viewModel)
+            {
+                UIDocument? uidoc = context.UiDocument;
+                if (uidoc?.Document != null)
+                {
+                    viewModel.ProjectName = uidoc.Document.Title;
+                }
+            }
+
+            _ = window.ShowDialog();
 
             return Result.Succeeded;
         }

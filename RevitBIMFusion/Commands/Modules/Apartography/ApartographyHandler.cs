@@ -1,5 +1,7 @@
 using ApartmentCalculator;
 using ApartmentCalculator.Model;
+using ApartmentCalculator.ViewModels;
+using ApartmentCalculator.Views;
 using Autodesk.Revit.UI;
 using CommonUtils.Commands;
 using Microsoft.Extensions.DependencyInjection;
@@ -24,17 +26,30 @@ internal sealed class ApartographyHandler(ILogger<ApartographyHandler> logger) :
 
             RoomAnalyzer analyzer = context.ServiceProvider.GetRequiredService<RoomAnalyzer>();
 
-            using Transaction trx = new(doc, "Apartment Analysis");
+            List<RoomInfo> results;
 
-            trx.Start();
+            using (Transaction trx = new(doc, "Apartment Analysis"))
+            {
+                trx.Start();
 
-            List<RoomInfo> results = analyzer.Analyze(doc);
+                results = analyzer.Analyze(doc);
 
-            _logger.LogInformation("Analysis completed. Found {Count} rooms", results.Count);
+                _logger.LogInformation("Analysis completed. Found {Count} rooms", results.Count);
 
-            trx.Commit();
+                trx.Commit();
+            }
 
-            TaskDialog.Show("Apartment Analysis", $"Analysis completed.\nRooms found: {results.Count}");
+            // Resolve the view from the DI container scope
+            ApartographyView window = context.ServiceProvider.GetRequiredService<ApartographyView>();
+
+            // Pass analysis results to ViewModel
+            if (window.DataContext is ApartographyViewModel viewModel)
+            {
+                viewModel.ProjectName = doc.Title;
+                viewModel.SetAnalysisResults(results);
+            }
+
+            _ = window.ShowDialog();
 
             return Result.Succeeded;
         }
@@ -45,7 +60,4 @@ internal sealed class ApartographyHandler(ILogger<ApartographyHandler> logger) :
             return Result.Failed;
         }
     }
-
-
-
 }

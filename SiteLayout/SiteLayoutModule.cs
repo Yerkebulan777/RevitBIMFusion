@@ -1,5 +1,7 @@
 using CommonUtils.Modularity;
 using Microsoft.Extensions.DependencyInjection;
+using SiteLayout.ViewModels;
+using SiteLayout.Views;
 
 namespace SiteLayout;
 
@@ -7,6 +9,8 @@ public sealed class SiteLayoutModule : IServiceModule
 {
     public void RegisterServices(IServiceCollection services)
     {
-        // TODO: Register module services here
+        // Register View and ViewModel
+        services.AddTransient<SiteLayoutViewModel>();
+        services.AddTransient<SiteLayoutView>();
     }
 }
