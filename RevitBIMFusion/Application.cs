@@ -29,10 +29,16 @@ public class Application : ExternalApplication
             .SetLargeImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon32.png")
             .SetToolTip("Квартирография");
 
+
         panel.AddPushButton<SiteLayoutDispatchedCommand>("SiteLayout")
              .SetImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon16.png")
              .SetLargeImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon32.png")
              .SetToolTip("Концептуальная посадка");
+
+        panel.AddPushButton<ExampleAboutDispatchedCommand>("About")
+             .SetImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon16.png")
+             .SetLargeImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon32.png")
+             .SetToolTip("О плагине (Пример)");
 
     }
 

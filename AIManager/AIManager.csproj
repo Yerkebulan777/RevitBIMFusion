@@ -26,6 +26,12 @@
         <RevitVersion>2026</RevitVersion>
         <TargetFramework>net8.0-windows</TargetFramework>
     </PropertyGroup>
+    <ItemGroup>
+      <Compile Remove="Models\**" />
+      <EmbeddedResource Remove="Models\**" />
+      <None Remove="Models\**" />
+      <Page Remove="Models\**" />
+    </ItemGroup>
 
     <ItemGroup>
         <PackageReference Include="CommunityToolkit.Mvvm" />
@@ -45,10 +51,6 @@
       <ProjectReference Include="..\AIAssistant\AIAssistant.csproj" />
       <ProjectReference Include="..\AIFramework\AIFramework.csproj" />
       <ProjectReference Include="..\CommonUtils\CommonUtils.csproj" />
-    </ItemGroup>
-
-    <ItemGroup>
-      <Folder Include="Models\" />
     </ItemGroup>
 
 </Project>
