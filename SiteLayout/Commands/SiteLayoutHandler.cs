@@ -14,7 +14,9 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger) : IComm
     public static string CommandName => nameof(SiteLayoutHandler);
     public void Execute(CommandContext context)
     {
-        Guard.ThrowIfNull(context?.ServiceProvider);
+        Guard.ThrowIfNull(context);
+        Guard.ThrowIfNull(context.UiDocument);
+        Guard.ThrowIfNull(context.ServiceProvider);
 
         try
         {
@@ -24,7 +26,9 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger) : IComm
             if (window.DataContext is SiteLayoutViewModel viewModel)
             {
                 viewModel.ProjectName = context.UiDocument!.Document.Title;
+
                 _logger.LogInformation("Opening Site Layout module");
+
                 window.ShowDialog();
             }
 

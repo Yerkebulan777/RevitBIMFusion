@@ -1,7 +1,7 @@
 #nullable enable
 
-using Apartography.Model;
 using Apartography.Analyzers;
+using Apartography.Model;
 using Apartography.Services;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Architecture;

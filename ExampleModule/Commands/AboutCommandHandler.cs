@@ -3,19 +3,13 @@ using CommonUtils.Commands;
 using ExampleModule.Views;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ExampleModule.Commands;
 
 public sealed class AboutCommandHandler(ILogger<AboutCommandHandler> logger) : ICommandHandler<AboutCommandHandler>
 {
-    public AboutCommandHandler() : this(NullLogger<AboutCommandHandler>.Instance)
-    {
-    }
-
-    public static string CommandName => nameof(AboutCommandHandler);
-    
     private readonly ILogger<AboutCommandHandler> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+    public static string CommandName => nameof(AboutCommandHandler);
 
     public void Execute(CommandContext context)
     {

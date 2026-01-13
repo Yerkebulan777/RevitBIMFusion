@@ -1,5 +1,5 @@
-using Apartography.Model;
 using Apartography.Analyzers;
+using Apartography.Model;
 using Autodesk.Revit.DB;
 using Room = Autodesk.Revit.DB.Architecture.Room;
 

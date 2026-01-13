@@ -1,3 +1,4 @@
+using CommonUtils.Compatibility;
 using Microsoft.Extensions.DependencyInjection;
 using NLog.Config;
 using NLog.Extensions.Logging;
@@ -8,20 +9,18 @@ namespace RevitBIMFusion.Infrastructure.DependencyInjection;
 public static class LoggingExtensions
 {
     /// <summary>
-    /// Добавляет логирование NLog. Логи записываются в .../Logs/{ModuleName}.log
+    /// Настраивает логирование NLog. По умолчанию логи пишутся в Мои документы/ RevitBIMFusion/Logs/{ModuleName}_{date}.log
     /// </summary>
-    public static IServiceCollection AddNLogLogging(this IServiceCollection services, string? logDirectory = null)
+    public static IServiceCollection AddNLogLogging(this IServiceCollection services)
     {
-        string logDir = logDirectory ?? System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Logs");
+        string documentsPath = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+        string logDir = System.IO.Path.Combine(documentsPath, "RevitBIMFusion", "Logs");
 
-        if (services == null)
-        {
-            throw new ArgumentNullException(nameof(services));
-        }
+        Guard.ThrowIfNull(services);
 
         try
         {
-            // Убедитесь, что каталог существует
+            // Ensure that log directory exists
             if (!System.IO.Directory.Exists(logDir))
             {
                 System.IO.Directory.CreateDirectory(logDir);
@@ -62,10 +61,10 @@ public static class LoggingExtensions
 
         FileTarget fileTarget = new("allfile")
         {
-            FileName = System.IO.Path.Combine(logDirectory, "RevitBIMFusion_${shortdate}.log"),
+            FileName = System.IO.Path.Combine(logDirectory, "${logger:shortName=true}_${shortdate}.log"),
             Layout = "${longdate} | ${level:uppercase=true:padding=-5} | ${logger} | ${message} ${exception:format=tostring}",
-            ArchiveFileName = System.IO.Path.Combine(logDirectory, "RevitBIMFusion_${shortdate}_{#}.log"),
-            ArchiveAboveSize = 10 * 1024 * 1024, // 10 МБ
+            ArchiveFileName = System.IO.Path.Combine(logDirectory, "${logger:shortName=true}_${shortdate}.{#}.log"),
+            ArchiveAboveSize = 10 * 1024 * 1024, // 10 MB
             Encoding = System.Text.Encoding.UTF8,
             ArchiveEvery = FileArchivePeriod.Day,
             ArchiveSuffixFormat = "{#}",

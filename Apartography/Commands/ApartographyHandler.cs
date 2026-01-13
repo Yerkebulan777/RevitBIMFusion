@@ -1,24 +1,18 @@
-using Apartography.Model;
 using Apartography.Analyzers;
+using Apartography.Model;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 using CommonUtils.Commands;
 using CommonUtils.Compatibility;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Apartography.Commands;
 
 public sealed class ApartographyHandler(ILogger<ApartographyHandler> logger) : ICommandHandler<ApartographyHandler>
 {
-    public ApartographyHandler() : this(NullLogger<ApartographyHandler>.Instance)
-    {
-    }
-
-    public static string CommandName => nameof(ApartographyHandler);
-    
     private readonly ILogger<ApartographyHandler> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+    public static string CommandName => nameof(ApartographyHandler);
 
     public void Execute(CommandContext context)
     {

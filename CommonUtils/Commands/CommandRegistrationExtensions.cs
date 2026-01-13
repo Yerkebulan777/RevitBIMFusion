@@ -53,13 +53,13 @@ public static class CommandRegistrationExtensions
     {
         // Get the static CommandName property from the type
         var commandNameProperty = type.GetProperty("CommandName", BindingFlags.Public | BindingFlags.Static);
-        
+
         if (commandNameProperty is not null && commandNameProperty.PropertyType == typeof(string))
         {
             try
             {
                 string? commandName = commandNameProperty.GetValue(null) as string;
-                
+
                 if (!string.IsNullOrEmpty(commandName))
                 {
                     _ = services.AddTransient(type);
