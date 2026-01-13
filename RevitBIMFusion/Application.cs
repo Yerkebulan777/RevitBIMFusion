@@ -38,7 +38,6 @@ public class Application : ExternalApplication
              .SetImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon16.png")
              .SetLargeImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon32.png")
              .SetToolTip("Информация о плагине");
-
     }
 
 
