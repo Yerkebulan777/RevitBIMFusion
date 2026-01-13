@@ -29,6 +29,10 @@ public static class ServiceProviderHost
                 });
 
                 _host = builder.Build();
+                
+                // Initialize the command infrastructure
+                CommonUtils.Commands.DispatchedRevitCommand.ServiceProviderFactory = () => Services;
+
                 _host.Start();
 
                 ILogger<IHost>? logger = _host.Services.GetService<ILogger<IHost>>();

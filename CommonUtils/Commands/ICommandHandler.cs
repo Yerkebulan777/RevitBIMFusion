@@ -1,4 +1,5 @@
-﻿using Autodesk.Revit.UI;
+﻿#nullable enable
+using Autodesk.Revit.UI;
 
 namespace CommonUtils.Commands;
 

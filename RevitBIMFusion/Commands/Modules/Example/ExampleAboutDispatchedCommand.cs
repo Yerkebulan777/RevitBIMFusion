@@ -1,6 +1,6 @@
 using Autodesk.Revit.Attributes;
 using ExampleModule;
-using RevitBIMFusion.Commands.Infrastructure;
+using CommonUtils.Commands;
 
 namespace RevitBIMFusion.Commands.Modules.Example;
 
