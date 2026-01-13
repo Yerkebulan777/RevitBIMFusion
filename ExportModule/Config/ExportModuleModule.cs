@@ -5,7 +5,7 @@ using ExportModule.Commands;
 
 namespace ExportModule.Config;
 
-public sealed class ExportModuleModule : IRevitBIMFusionModule
+public sealed class ExportModuleModule : IServiceModule
 {
     public void RegisterServices(IServiceCollection services)
     {
