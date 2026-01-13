@@ -1,3 +1,4 @@
+using Apartography.Model;
 using Autodesk.Revit.DB.Architecture;
 using CommonUtils.Helpers;
 using Microsoft.Extensions.Logging;
@@ -7,13 +8,13 @@ using System.IO;
 using System.Reflection;
 using System.Xml.Linq;
 
-namespace Apartography
+namespace Apartography.Services
 {
     public sealed class RoomMappingManager
     {
         private static Dictionary<string, RoomMapItem>? RoomMappingData;
         private static readonly ConcurrentDictionary<Autodesk.Revit.DB.ElementId, RoomMapItem?> _mappingCache = new();
-        private static readonly HashSet<char> Vowels = ['Р°', 'Рµ', 'С‘', 'Рё', 'Рѕ', 'Сѓ', 'С‹', 'СЌ', 'СЋ', 'СЏ'];
+        private static readonly HashSet<char> Vowels = ['а', 'е', 'ё', 'и', 'о', 'у', 'ы', 'э', 'ю', 'я'];
         private readonly ILogger _logger;
 
         public RoomMappingManager(ILogger logger)
@@ -22,7 +23,7 @@ namespace Apartography
         }
 
         /// <summary>
-        /// Р—Р°РіСЂСѓР¶Р°РµС‚ РјР°РїРїРёРЅРіРё РїРѕРјРµС‰РµРЅРёР№ РёР· XML С„Р°Р№Р»Р°
+        /// Загружает маппинги помещений из XML файла
         /// </summary>
         public void LoadMappingsFromXml()
         {
@@ -30,12 +31,12 @@ namespace Apartography
             {
                 try
                 {
-                    _logger?.LogInformation("Р—Р°РіСЂСѓР·РєР° РјР°РїРїРёРЅРіРѕРІ РїРѕРјРµС‰РµРЅРёР№ РёР· XML");
+                    _logger?.LogInformation("Загрузка маппингов помещений из XML");
                     string xmlFilePath = GetXmlMappingPath();
 
                     if (!File.Exists(xmlFilePath))
                     {
-                        throw new FileNotFoundException($"XML С„Р°Р№Р» РјР°РїРїРёРЅРіРѕРІ РЅРµ РЅР°Р№РґРµРЅ: {xmlFilePath}");
+                        throw new FileNotFoundException($"XML файл маппингов не найден: {xmlFilePath}");
                     }
 
                     XDocument doc = XDocument.Load(xmlFilePath);
@@ -43,7 +44,7 @@ namespace Apartography
 
                     if (root == null)
                     {
-                        throw new InvalidOperationException("XML С„Р°Р№Р» РЅРµ СЃРѕРґРµСЂР¶РёС‚ РєРѕСЂРЅРµРІРѕРіРѕ СЌР»РµРјРµРЅС‚Р°");
+                        throw new InvalidOperationException("XML файл не содержит корневого элемента");
                     }
 
                     IEnumerable<XElement> categories = root.Elements();
@@ -59,13 +60,13 @@ namespace Apartography
 
                             if (string.IsNullOrEmpty(categoryIndex))
                             {
-                                _logger?.LogWarning("РћС‚СЃСѓС‚СЃС‚РІСѓРµС‚ Р°С‚СЂРёР±СѓС‚ index РґР»СЏ РєР°С‚РµРіРѕСЂРёРё");
+                                _logger?.LogWarning("Отсутствует атрибут index для категории");
                                 continue;
                             }
 
                             if (string.IsNullOrEmpty(designation))
                             {
-                                _logger?.LogWarning("РћС‚СЃСѓС‚СЃС‚РІСѓРµС‚ Р°С‚СЂРёР±СѓС‚ designation РґР»СЏ РєР°С‚РµРіРѕСЂРёРё {Index}", categoryIndex);
+                                _logger?.LogWarning("Отсутствует атрибут designation для категории {Index}", categoryIndex);
                                 continue;
                             }
 
@@ -79,19 +80,19 @@ namespace Apartography
 
                                     if (string.IsNullOrEmpty(roomName))
                                     {
-                                        _logger?.LogDebug("РџСЂРѕРїСѓСЃРє СЌР»РµРјРµРЅС‚Р° Р±РµР· Р°С‚СЂРёР±СѓС‚Р° name");
+                                        _logger?.LogDebug("Пропуск элемента без атрибута name");
                                         continue;
                                     }
 
                                     if (string.IsNullOrEmpty(keyName))
                                     {
-                                        _logger?.LogDebug("РџСЂРѕРїСѓСЃРє СЌР»РµРјРµРЅС‚Р° Р±РµР· Р°С‚СЂРёР±СѓС‚Р° key_name");
+                                        _logger?.LogDebug("Пропуск элемента без атрибута key_name");
                                         continue;
                                     }
 
                                     if (string.IsNullOrEmpty(coeffStr))
                                     {
-                                        _logger?.LogDebug("РџСЂРѕРїСѓСЃРє СЌР»РµРјРµРЅС‚Р° Р±РµР· Р°С‚СЂРёР±СѓС‚Р° coefficient");
+                                        _logger?.LogDebug("Пропуск элемента без атрибута coefficient");
                                         continue;
                                     }
 
@@ -103,7 +104,7 @@ namespace Apartography
 
                                         if (RoomMappingData.ContainsKey(normalizedName))
                                         {
-                                            _logger?.LogWarning("Р”СѓР±Р»РёСЂРѕРІР°РЅРёРµ РєР»СЋС‡Р° РјР°РїРїРёРЅРіР°: {RoomName}", roomName);
+                                            _logger?.LogWarning("Дублирование ключа маппинга: {RoomName}", roomName);
                                             continue;
                                         }
 
@@ -112,32 +113,32 @@ namespace Apartography
                                 }
                                 catch (Exception ex)
                                 {
-                                    _logger?.LogWarning(ex, "РћС€РёР±РєР° РїСЂРё РѕР±СЂР°Р±РѕС‚РєРµ СЌР»РµРјРµРЅС‚Р° РїРѕРјРµС‰РµРЅРёСЏ: {Error}", ex.Message);
+                                    _logger?.LogWarning(ex, "Ошибка при обработке элемента помещения: {Error}", ex.Message);
                                 }
                             }
                         }
                         catch (Exception ex)
                         {
-                            _logger?.LogWarning(ex, "РћС€РёР±РєР° РїСЂРё РѕР±СЂР°Р±РѕС‚РєРµ РєР°С‚РµРіРѕСЂРёРё: {Error}", ex.Message);
+                            _logger?.LogWarning(ex, "Ошибка при обработке категории: {Error}", ex.Message);
                         }
                     }
 
-                    _logger?.LogInformation("Р—Р°РіСЂСѓР¶РµРЅРѕ {MappingCount} РјР°РїРїРёРЅРіРѕРІ РїРѕРјРµС‰РµРЅРёР№", RoomMappingData?.Count ?? 0);
+                    _logger?.LogInformation("Загружено {MappingCount} маппингов помещений", RoomMappingData?.Count ?? 0);
                 }
                 catch (Exception ex)
                 {
-                    _logger?.LogError(ex, "РљСЂРёС‚РёС‡РµСЃРєР°СЏ РѕС€РёР±РєР° РїСЂРё Р·Р°РіСЂСѓР·РєРµ XML РјР°РїРїРёРЅРіРѕРІ");
-                    throw new InvalidOperationException($"РћС€РёР±РєР° РїСЂРё Р·Р°РіСЂСѓР·РєРµ XML: {ex.Message}", ex);
+                    _logger?.LogError(ex, "Критическая ошибка при загрузке XML маппингов");
+                    throw new InvalidOperationException($"Ошибка при загрузке XML: {ex.Message}", ex);
                 }
             }
             else
             {
-                _logger?.LogDebug("РњР°РїРїРёРЅРіРё СѓР¶Рµ Р·Р°РіСЂСѓР¶РµРЅС‹ ({HasItems} СЌР»РµРјРµРЅС‚РѕРІ)", RoomMappingData.Count);
+                _logger?.LogDebug("Маппинги уже загружены ({HasItems} элементов)", RoomMappingData.Count);
             }
         }
 
         /// <summary>
-        /// Рў РїС‹С‚Р°РµС‚СЃСЏ РїРѕР»СѓС‡РёС‚СЊ РјР°РїРїРёРЅРі РґР»СЏ РїРѕРјРµС‰РµРЅРёСЏ
+        /// Т пытается получить маппинг для помещения
         /// </summary>
         public bool TryGetMapping(Room room, out RoomMapItem? mapping)
         {
@@ -145,13 +146,13 @@ namespace Apartography
 
             if (room == null)
             {
-                _logger?.LogWarning("РџРѕРїС‹С‚РєР° РїРѕР»СѓС‡РµРЅРёСЏ РјР°РїРїРёРЅРіР° РґР»СЏ null РїРѕРјРµС‰РµРЅРёСЏ");
+                _logger?.LogWarning("Попытка получения маппинга для null помещения");
                 return false;
             }
 
             try
             {
-                // РџСЂРѕРІРµСЂСЏРµРј РєСЌС€ СЃРЅР°С‡Р°Р»Р°
+                // Проверяем кэш сначала
                 if (_mappingCache.TryGetValue(room.Id, out RoomMapItem? cachedMapping))
                 {
                     mapping = cachedMapping;
@@ -165,13 +166,13 @@ namespace Apartography
                     if (string.IsNullOrEmpty(roomName))
                     {
                         _mappingCache[room.Id] = null;
-                        _logger?.LogWarning("РџРѕРїС‹С‚РєР° РїРѕР»СѓС‡РµРЅРёСЏ РјР°РїРїРёРЅРіР° РґР»СЏ РїРѕРјРµС‰РµРЅРёСЏ СЃ РїСѓСЃС‚С‹Рј РёРјРµРЅРµРј");
+                        _logger?.LogWarning("Попытка получения маппинга для помещения с пустым именем");
                         return false;
                     }
 
                     string shortenedName = TrimTrailingVowels(roomName.ToLower());
 
-                    // РџСЂРµРґРІР°СЂРёС‚РµР»СЊРЅР°СЏ С„РёР»СЊС‚СЂР°С†РёСЏ РїРѕ РґР»РёРЅРµ РёРјРµРЅРё РґР»СЏ СѓСЃРєРѕСЂРµРЅРёСЏ РїРѕРёСЃРєР°
+                    // Предварительная фильтрация по длине имени для ускорения поиска
                     List<KeyValuePair<string, RoomMapItem>> filteredMappings = RoomMappingData.Where(kvp =>
                         Math.Abs(kvp.Key.Length - shortenedName.Length) <= 3).ToList();
 
@@ -190,7 +191,7 @@ namespace Apartography
 
                                 if (bestSimilarity >= 1)
                                 {
-                                    _logger?.LogDebug("РќР°Р№РґРµРЅ С‚РѕС‡РЅС‹Р№ РјР°РїРїРёРЅРі РґР»СЏ {RoomName}: {Designation}", roomName, mapping.Designation);
+                                    _logger?.LogDebug("Найден точный маппинг для {RoomName}: {Designation}", roomName, mapping.Designation);
                                     break;
                                 }
                             }
@@ -202,21 +203,21 @@ namespace Apartography
                         }
                         catch (Exception ex)
                         {
-                            _logger?.LogWarning(ex, "РћС€РёР±РєР° РїСЂРё СЃСЂР°РІРЅРµРЅРёРё РёРјРµРЅ {RoomName} vs {Key}: {Error}", roomName, kvp.Key, ex.Message);
+                            _logger?.LogWarning(ex, "Ошибка при сравнении имен {RoomName} vs {Key}: {Error}", roomName, kvp.Key, ex.Message);
                         }
                     }
                 }
                 else
                 {
-                    _logger?.LogWarning("Р”Р°РЅРЅС‹Рµ РјР°РїРїРёРЅРіРѕРІ РЅРµ Р·Р°РіСЂСѓР¶РµРЅС‹");
+                    _logger?.LogWarning("Данные маппингов не загружены");
                 }
 
-                // РљСЌС€РёСЂСѓРµРј СЂРµР·СѓР»СЊС‚Р°С‚
+                // Кэшируем результат
                 _mappingCache[room.Id] = mapping;
             }
             catch (Exception ex)
             {
-                _logger?.LogError(ex, "РћС€РёР±РєР° РїСЂРё РїРѕР»СѓС‡РµРЅРёРё РјР°РїРїРёРЅРіР° РґР»СЏ РїРѕРјРµС‰РµРЅРёСЏ {RoomName}", room.Name ?? "Unknown");
+                _logger?.LogError(ex, "Ошибка при получении маппинга для помещения {RoomName}", room.Name ?? "Unknown");
                 _mappingCache[room.Id] = null;
             }
 
@@ -224,7 +225,7 @@ namespace Apartography
         }
 
         /// <summary>
-        /// РћС‡РёСЃС‚РєР° РєСЌС€Р° РјР°РїРїРёРЅРіРѕРІ
+        /// Очистка кэша маппингов
         /// </summary>
         public void ClearCache()
         {
@@ -233,11 +234,11 @@ namespace Apartography
                 RoomMappingData?.Clear();
                 RoomMappingData = null;
                 _mappingCache.Clear();
-                _logger?.LogInformation("РљСЌС€ РјР°РїРїРёРЅРіРѕРІ РѕС‡РёС‰РµРЅ");
+                _logger?.LogInformation("Кэш маппингов очищен");
             }
             catch (Exception ex)
             {
-                _logger?.LogError(ex, "РћС€РёР±РєР° РїСЂРё РѕС‡РёСЃС‚РєРµ РєСЌС€Р° РјР°РїРїРёРЅРіРѕРІ");
+                _logger?.LogError(ex, "Ошибка при очистке кэша маппингов");
             }
         }
 
@@ -251,12 +252,12 @@ namespace Apartography
                 string assemblyDirectory = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location) ?? string.Empty;
                 string path = Path.Combine(assemblyDirectory, "Data", "RoomMappings.xml");
 
-                _logger?.LogDebug("РџСѓС‚СЊ Рє XML С„Р°Р№Р»Сѓ РјР°РїРїРёРЅРіРѕРІ: {Path}", path);
+                _logger?.LogDebug("Путь к XML файлу маппингов: {Path}", path);
                 return path;
             }
             catch (Exception ex)
             {
-                _logger?.LogError(ex, "РћС€РёР±РєР° РїСЂРё РѕРїСЂРµРґРµР»РµРЅРёРё РїСѓС‚Рё Рє XML С„Р°Р№Р»Сѓ");
+                _logger?.LogError(ex, "Ошибка при определении пути к XML файлу");
                 throw;
             }
         }
@@ -290,7 +291,7 @@ namespace Apartography
             }
             catch (Exception ex)
             {
-                _logger?.LogWarning(ex, "РћС€РёР±РєР° РїСЂРё РѕР±СЂРµР·РєРµ РіР»Р°СЃРЅС‹С… РґР»СЏ С‚РµРєСЃС‚Р° {Text}: {Error}", text, ex.Message);
+                _logger?.LogWarning(ex, "Ошибка при обрезке гласных для текста {Text}: {Error}", text, ex.Message);
                 return text ?? "";
             }
         }

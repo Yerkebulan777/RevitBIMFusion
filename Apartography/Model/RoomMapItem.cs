@@ -1,29 +1,29 @@
-namespace Apartography
+namespace Apartography.Model
 {
     public sealed class RoomMapItem(string index, string designation, string name, string key, double coefficient)
     {
         /// <summary>
-        /// РРЅРґРµРєСЃ РєР°С‚РµРіРѕСЂРёРё РїРѕРјРµС‰РµРЅРёСЏ (РЅР°РїСЂРёРјРµСЂ: "1.1", "1.2", "2.4" Рё С‚.Рґ.)
+        /// Индекс категории помещения (например: "1.1", "1.2", "2.4" и т.д.)
         /// </summary>
         public string Index { get; set; } = index;
 
         /// <summary>
-        /// РќР°Р·РЅР°С‡РµРЅРёРµ РїРѕРјРµС‰РµРЅРёСЏ (РЅР°РїСЂРёРјРµСЂ: "РљРІР°СЂС‚РёСЂР° Р¶РёР»РѕРµ", "РћС„РёСЃ", "РўРµС…РЅРёС‡РµСЃРєРѕРµ РїРѕРјРµС‰РµРЅРёРµ")
+        /// Назначение помещения (например: "Квартира жилое", "Офис", "Техническое помещение")
         /// </summary>
         public string Designation { get; set; } = designation;
 
         /// <summary>
-        /// РќР°Р·РІР°РЅРёРµ РїРѕРјРµС‰РµРЅРёСЏ
+        /// Название помещения
         /// </summary>
         public string FriendlyName { get; set; } = name;
 
         /// <summary>
-        /// РљР»СЋС‡РµРІРѕРµ РёРјСЏ РїРѕРјРµС‰РµРЅРёСЏ РґР»СЏ Р±С‹СЃС‚СЂРѕР№ РёРґРµРЅС‚РёС„РёРєР°С†РёРё [РџСЂРµС„РёРєСЃ]_[РќР°Р·РІР°РЅРёРµ]
+        /// Ключевое имя помещения для быстрой идентификации [Префикс]_[Название]
         /// </summary>
         public string KeyName { get; set; } = key;
 
         /// <summary>
-        /// РљРѕСЌС„С„РёС†РёРµРЅС‚ РїР»РѕС‰Р°РґРё РґР»СЏ СЂР°СЃС‡РµС‚Р° РїСЂРёРІРµРґРµРЅРЅРѕР№ РїР»РѕС‰Р°РґРё
+        /// Коэффициент площади для расчета приведенной площади
         /// </summary>
         public double Coefficient { get; set; } = coefficient;
 
@@ -31,8 +31,5 @@ namespace Apartography
         {
             return $"[{Index}] {FriendlyName}";
         }
-
-
-
     }
 }

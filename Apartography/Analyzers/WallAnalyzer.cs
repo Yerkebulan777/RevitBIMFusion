@@ -2,7 +2,7 @@ using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 using RevitUtils;
 
-namespace Apartography
+namespace Apartography.Analyzers
 {
     public sealed class WallAnalyzer
     {
@@ -22,7 +22,7 @@ namespace Apartography
 
                 ReferenceIntersector intersector = new(wallFilter, FindReferenceTarget.Element, view3D)
                 {
-                    FindReferencesInRevitLinks = false // Р•СЃР»Рё РЅСѓР¶РЅРѕ СѓС‡РёС‚С‹РІР°С‚СЊ Р»РёРЅРєРё, РїРѕСЃС‚Р°РІСЊС‚Рµ true
+                    FindReferencesInRevitLinks = false // Если нужно учитывать линки, поставьте true
                 };
 
                 ElementParameterFilter filter = new(ParameterFilterRuleFactory.CreateEqualsRule(paramId, 0, 0.5));
@@ -41,7 +41,7 @@ namespace Apartography
 
                     foreach (Wall wall in collector.Cast<Wall>())
                     {
-                        // РСЃРєР»СЋС‡Р°РµРј С‚РѕРЅРєРёРµ СЃС‚РµРЅС‹
+                        // Исключаем тонкие стены
                         if (wall.Width > treshold)
                         {
                             if (wall.Location is LocationCurve locCurve)
@@ -50,7 +50,7 @@ namespace Apartography
 
                                 if (curve is Line line)
                                 {
-                                    XYZ midPoint = curve.Evaluate(0.5, true); // РЎРµСЂРµРґРёРЅР° Р»РёРЅРёРё РїСЂРёРІСЏР·РєРё
+                                    XYZ midPoint = curve.Evaluate(0.5, true); // Середина линии привязки
                                     XYZ rayStartPoint = new(midPoint.X, midPoint.Y, elevation);
 
                                     XYZ direction = line.Direction.CrossProduct(XYZ.BasisZ).Normalize();
@@ -71,17 +71,17 @@ namespace Apartography
                     {
                         uidoc.ShowElements(exteriorWallIds);
                         uidoc.Selection.SetElementIds(exteriorWallIds);
-                        TaskDialog.Show("Р РµР·СѓР»СЊС‚Р°С‚", $"РќР°Р№РґРµРЅРѕ {exteriorWallIds.Count} РЅР°СЂСѓР¶РЅС‹С… СЃС‚РµРЅ.");
+                        TaskDialog.Show("Результат", $"Найдено {exteriorWallIds.Count} наружных стен.");
                     }
                     else
                     {
-                        TaskDialog.Show("Р РµР·СѓР»СЊС‚Р°С‚", "РќР°СЂСѓР¶РЅС‹Рµ СЃС‚РµРЅС‹ РЅРµ РЅР°Р№РґРµРЅС‹.");
+                        TaskDialog.Show("Результат", "Наружные стены не найдены.");
                     }
                     return;
                 }
             }
 
-            throw new ArgumentException("РўСЂРµР±СѓРµС‚СЃСЏ РІРёРґ 3D РґР»СЏ Р°РЅР°Р»РёР·Р° СЃС‚РµРЅ!");
+            throw new ArgumentException("Требуется вид 3D для анализа стен!");
         }
 
 

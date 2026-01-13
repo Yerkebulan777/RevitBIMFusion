@@ -1,6 +1,6 @@
 using Apartography.Model;
 
-namespace Apartography
+namespace Apartography.Services
 {
     // ============================================================================
     // GROUP CLASSIFIER
@@ -35,10 +35,10 @@ namespace Apartography
 
         private static RoomCategoryType DetermineGroupType(RoomGroup group)
         {
-            // 5.1. РџРћР”РЎР§Р•Рў РџР РР—РќРђРљРћР’
+            // 5.1. ПОДСЧЕТ ПРИЗНАКОВ
             int totalRooms = group.Rooms.Count;
 
-            // Р•СЃР»Рё РїСѓСЃС‚Рѕ, С‚Рѕ РЅРµРёР·РІРµСЃС‚РЅРѕ
+            // Если пусто, то неизвестно
             if (totalRooms == 0) return RoomCategoryType.Unknown;
 
             bool hasKitchen = false;
@@ -66,100 +66,100 @@ namespace Apartography
                 string keyName = node.Mapping.KeyName.ToLower();
                 string name = node.Room?.Name?.ToLower() ?? "";
 
-                // РџРѕРґСЃС‡РµС‚ РїР»РѕС‰Р°РґРµР№ РїРѕ С‚РёРїР°Рј
-                if (designation.Contains("РєРІР°СЂС‚РёСЂР°")) apartmentAreaRooms += area;
-                if (name.Contains("РїР°СЂРєРёРЅРі") || designation.Contains("РїР°СЂРєРёРЅРі")) parkingAreaRooms += area;
-                if (name.Contains("РѕС„РёСЃ") || designation.Contains("РѕС„РёСЃ")) officeAreaRooms += area;
+                // Подсчет площадей по типам
+                if (designation.Contains("квартира")) apartmentAreaRooms += area;
+                if (name.Contains("паркинг") || designation.Contains("паркинг")) parkingAreaRooms += area;
+                if (name.Contains("офис") || designation.Contains("офис")) officeAreaRooms += area;
 
-                // РџСЂРёР·РЅР°РєРё РїРѕРјРµС‰РµРЅРёР№
+                // Признаки помещений
 
-                // РџСЂРѕРІРµСЂРєР° РЅР° РѕР±СЉРµРґРёРЅРµРЅРЅС‹Рµ РїРѕРјРµС‰РµРЅРёСЏ (СЃС‚СѓРґРёСЏ)
-                if (name.Contains("РєСѓС…РЅСЏ-РіРѕСЃС‚РёРЅР°СЏ") || name.Contains("РєСѓС…РЅСЏ-СЃС‚РѕР»РѕРІР°СЏ") ||
-                    keyName.Contains("РєСѓС…РЅСЏ-РіРѕСЃС‚РёРЅР°СЏ") || keyName.Contains("РіРѕСЃС‚РёРЅР°СЏ-СЃС‚РѕР»РѕРІР°СЏ"))
+                // Проверка на объединенные помещения (студия)
+                if (name.Contains("кухня-гостиная") || name.Contains("кухня-столовая") ||
+                    keyName.Contains("кухня-гостиная") || keyName.Contains("гостиная-столовая"))
                 {
                     hasKitchenLiving = true;
                 }
 
-                if (keyName.Contains("РєСѓС…РЅСЏ") || keyName.Contains("РєСѓС…РѕРЅРЅР°СЏ Р·РѕРЅР°") || name.Contains("РєСѓС…РЅСЏ")) hasKitchen = true;
-                if (keyName.Contains("РїСЂРёС…РѕР¶Р°СЏ") || name.Contains("РїСЂРёС…РѕР¶Р°СЏ")) hasEntrance = true;
-                if (keyName.Contains("СЃ/Сѓ") || keyName.Contains("РІР°РЅРЅР°СЏ") || name.Contains("СЃ/Сѓ")) hasBathroom = true;
-                if (keyName.Contains("РіРѕСЃС‚РёРЅР°СЏ") || keyName.Contains("СЃРїР°Р»СЊРЅСЏ") || name.Contains("РіРѕСЃС‚РёРЅР°СЏ") || name.Contains("СЃРїР°Р»СЊРЅСЏ")) hasLivingRoom = true;
+                if (keyName.Contains("кухня") || keyName.Contains("кухонная зона") || name.Contains("кухня")) hasKitchen = true;
+                if (keyName.Contains("прихожая") || name.Contains("прихожая")) hasEntrance = true;
+                if (keyName.Contains("с/у") || keyName.Contains("ванная") || name.Contains("с/у")) hasBathroom = true;
+                if (keyName.Contains("гостиная") || keyName.Contains("спальня") || name.Contains("гостиная") || name.Contains("спальня")) hasLivingRoom = true;
             }
 
-            // Р•СЃР»Рё РµСЃС‚СЊ РѕР±СЉРµРґРёРЅРµРЅРЅР°СЏ РєСѓС…РЅСЏ-РіРѕСЃС‚РёРЅР°СЏ, СЃС‡РёС‚Р°РµРј С‡С‚Рѕ РµСЃС‚СЊ Рё РєСѓС…РЅСЏ Рё РіРѕСЃС‚РёРЅР°СЏ
+            // Если есть объединенная кухня-гостиная, считаем что есть и кухня и гостиная
             if (hasKitchenLiving)
             {
                 hasKitchen = true;
                 hasLivingRoom = true;
             }
 
-            // 5.2. РџР РђР’РР›Рђ РљР›РђРЎРЎРР¤РРљРђР¦РР
+            // 5.2. ПРАВИЛА КЛАССИФИКАЦИИ
 
-            if (totalGroupRoomsArea < 0.1) return RoomCategoryType.Unknown; // Р—Р°С‰РёС‚Р° РѕС‚ РґРµР»РµРЅРёСЏ РЅР° 0
+            if (totalGroupRoomsArea < 0.1) return RoomCategoryType.Unknown; // Защита от деления на 0
 
             double apartmentRatio = apartmentAreaRooms / totalGroupRoomsArea;
             double officeRatio = officeAreaRooms / totalGroupRoomsArea;
             double parkingRatio = parkingAreaRooms / totalGroupRoomsArea;
 
-            // РЎРўРЈР”РРЇ (STUDIO)
-            // РџСЂР°РІРёР»Рѕ: totalRooms <= 3 Р hasKitchen Р hasBathroom Р РїР»РѕС‰Р°РґСЊ 20-50 РјВІ
+            // СТУДИЯ (STUDIO)
+            // Правило: totalRooms <= 3 И hasKitchen И hasBathroom И площадь 20-50 м?
             if (totalRooms <= 3 && hasKitchen && hasBathroom && totalGroupRoomsArea >= 20.0 && totalGroupRoomsArea <= 50.0)
             {
                 return CheckResidential(group);
             }
 
-            // Р–РР›РђРЇ РљР’РђР РўРР Рђ (RESIDENTIAL)
+            // ЖИЛАЯ КВАРТИРА (RESIDENTIAL)
 
-            // РџСЂР°РІРёР»Рѕ 1: > 0.7 + Kitchen + Bathroom + Entrance + LivingRoom
+            // Правило 1: > 0.7 + Kitchen + Bathroom + Entrance + LivingRoom
             if (apartmentRatio > 0.7 && hasKitchen && hasBathroom && hasEntrance && hasLivingRoom)
             {
                 return CheckResidential(group);
             }
 
-            // РџСЂР°РІРёР»Рѕ 2: > 0.5 + Kitchen + Bathroom + LivingRoom
+            // Правило 2: > 0.5 + Kitchen + Bathroom + LivingRoom
             if (apartmentRatio > 0.5 && hasKitchen && hasBathroom && hasLivingRoom)
             {
                 return CheckResidential(group);
             }
 
-            // РџСЂР°РІРёР»Рѕ 3: > 0.3 + Kitchen + Bathroom + Entrance
+            // Правило 3: > 0.3 + Kitchen + Bathroom + Entrance
             if (apartmentRatio > 0.3 && hasKitchen && hasBathroom && hasEntrance)
             {
                 return CheckResidential(group);
             }
 
-            // РљРћРњРњР•Р Р¦РРЇ / РћР¤РРЎ (COMMERCIAL)
+            // КОММЕРЦИЯ / ОФИС (COMMERCIAL)
 
-            // РџСЂР°РІРёР»Рѕ 4: > 0.7 + РїРѕРјРµС‰РµРЅРёРµ > 50 РјВІ
+            // Правило 4: > 0.7 + помещение > 50 м?
             if (officeRatio > 0.7 && maxRoomArea > 50.0)
             {
-                return RoomCategoryType.Public; // РСЃРїРѕР»СЊР·СѓРµРј Public РєР°Рє Commercial
+                return RoomCategoryType.Public; // Используем Public как Commercial
             }
 
-            // РџСЂР°РІРёР»Рѕ 5: > 0.5 + РїРѕРјРµС‰РµРЅРёРµ > 30 РјВІ
+            // Правило 5: > 0.5 + помещение > 30 м?
             if (officeRatio > 0.5 && maxRoomArea > 30.0)
             {
                 return RoomCategoryType.Public;
             }
 
-            // РџСЂР°РІРёР»Рѕ 6: > 0.3 + РїРѕРјРµС‰РµРЅРёРµ > 15 РјВІ
+            // Правило 6: > 0.3 + помещение > 15 м?
             if (officeRatio > 0.3 && maxRoomArea > 15.0)
             {
                 return RoomCategoryType.Public;
             }
 
-            // РџРђР РљРРќР“ (PARKING)
-            // РџСЂРёРјРµС‡Р°РЅРёРµ: РЈСЂРѕРІРµРЅСЊ РїСЂРѕРІРµСЂСЏРµС‚СЃСЏ СЃРЅР°СЂСѓР¶Рё РёР»Рё РїРµСЂРµРґР°РµС‚СЃСЏ, Р·РґРµСЃСЊ Сѓ РЅР°СЃ РЅРµС‚ РґРѕСЃС‚СѓРїР° Рє Level.Elevation РЅР°РїСЂСЏРјСѓСЋ СѓРґРѕР±РЅРѕ,
-            // РЅРѕ РјС‹ РјРѕР¶РµРј РїСЂРµРґРїРѕР»РѕР¶РёС‚СЊ, С‡С‚Рѕ РїР°СЂРєРёРЅРі РѕРїСЂРµРґРµР»СЏРµС‚СЃСЏ РїРѕ ratio Рё РїР»РѕС‰Р°РґРё.
-            // РЎРїРµС†РёС„РёРєР°С†РёСЏ: РћС‚РјРµС‚РєР° >= 0.000 Р parkingRatio > 0.5 Р РїРѕРјРµС‰РµРЅРёРµ >= 100 РјВІ
-            // РњС‹ РѕРїСѓСЃС‚РёРј РїСЂРѕРІРµСЂРєСѓ РѕС‚РјРµС‚РєРё Р·РґРµСЃСЊ, РїРѕР»Р°РіР°СЏСЃСЊ РЅР° ratio Рё РїР»РѕС‰Р°РґСЊ.
+            // ПАРКИНГ (PARKING)
+            // Примечание: Уровень проверяется снаружи или передается, здесь у нас нет доступа к Level.Elevation напрямую удобно,
+            // но мы можем предположить, что паркинг определяется по ratio и площади.
+            // Спецификация: Отметка >= 0.000 И parkingRatio > 0.5 И помещение >= 100 м?
+            // Мы опустим проверку отметки здесь, полагаясь на ratio и площадь.
             if (parkingRatio > 0.5 && maxRoomArea >= 100.0)
             {
-                return RoomCategoryType.Parking; // Р•СЃР»Рё РµСЃС‚СЊ С‚Р°РєРѕР№ С‚РёРї, РёРЅР°С‡Рµ Public/Technical
+                return RoomCategoryType.Parking; // Если есть такой тип, иначе Public/Technical
             }
 
-            // Р‘РћР›Р¬РЁРћР• РљРћРњРњР•Р Р§Р•РЎРљРћР•
-            // РџСЂР°РІРёР»Рѕ 8: Р›СЋР±РѕРµ РїРѕРјРµС‰РµРЅРёРµ >= 100 РјВІ (РµСЃР»Рё РЅРµ РїРѕРїР°Р»Рѕ РІ РґСЂСѓРіРёРµ РєР°С‚РµРіРѕСЂРёРё)
+            // БОЛЬШОЕ КОММЕРЧЕСКОЕ
+            // Правило 8: Любое помещение >= 100 м? (если не попало в другие категории)
             if (maxRoomArea >= 100.0)
             {
                 return RoomCategoryType.Public;
@@ -174,7 +174,7 @@ namespace Apartography
 
             if (warnings.Count > 0)
             {
-                // Р›РѕРіРёСЂРѕРІР°РЅРёРµ РїСЂРµРґСѓРїСЂРµР¶РґРµРЅРёР№ (РјРѕР¶РЅРѕ Р·Р°РјРµРЅРёС‚СЊ РЅР° Р»РѕРіРіРµСЂ)
+                // Логирование предупреждений (можно заменить на логгер)
                 foreach (var w in warnings)
                 {
                     Console.WriteLine($"[Group {group.GroupId}] {w}");
@@ -209,10 +209,10 @@ namespace Apartography
                 string keyName = room.Mapping.KeyName.ToLower();
                 string designation = room.Mapping.Designation.ToLower();
 
-                bool isKitchen = keyName.Contains("РєСѓС…РЅСЏ") || name.Contains("РєСѓС…РЅСЏ") || keyName.Contains("РєСѓС…РѕРЅРЅР°СЏ Р·РѕРЅР°");
-                bool isLiving = keyName.Contains("РіРѕСЃС‚РёРЅР°СЏ") || keyName.Contains("СЃРїР°Р»СЊРЅСЏ") || name.Contains("РіРѕСЃС‚РёРЅР°СЏ") || name.Contains("СЃРїР°Р»СЊРЅСЏ") || designation.Contains("Р¶РёР»РѕРµ");
-                bool isBathroom = keyName.Contains("СЃ/Сѓ") || keyName.Contains("РІР°РЅРЅР°СЏ") || keyName.Contains("С‚СѓР°Р»РµС‚") || name.Contains("СЃ/Сѓ") || name.Contains("РІР°РЅРЅР°СЏ") || name.Contains("С‚СѓР°Р»РµС‚") || name.Contains("СѓР±РѕСЂРЅР°СЏ");
-                bool isKitchenLiving = name.Contains("РєСѓС…РЅСЏ-РіРѕСЃС‚РёРЅР°СЏ") || name.Contains("РєСѓС…РЅСЏ-СЃС‚РѕР»РѕРІР°СЏ") || keyName.Contains("РєСѓС…РЅСЏ-РіРѕСЃС‚РёРЅР°СЏ") || keyName.Contains("РіРѕСЃС‚РёРЅР°СЏ-СЃС‚РѕР»РѕРІР°СЏ");
+                bool isKitchen = keyName.Contains("кухня") || name.Contains("кухня") || keyName.Contains("кухонная зона");
+                bool isLiving = keyName.Contains("гостиная") || keyName.Contains("спальня") || name.Contains("гостиная") || name.Contains("спальня") || designation.Contains("жилое");
+                bool isBathroom = keyName.Contains("с/у") || keyName.Contains("ванная") || keyName.Contains("туалет") || name.Contains("с/у") || name.Contains("ванная") || name.Contains("туалет") || name.Contains("уборная");
+                bool isKitchenLiving = name.Contains("кухня-гостиная") || name.Contains("кухня-столовая") || keyName.Contains("кухня-гостиная") || keyName.Contains("гостиная-столовая");
 
                 if (isKitchenLiving)
                 {
@@ -236,11 +236,11 @@ namespace Apartography
 
                 if (maxLivingArea < limit * RoomAreaLimits.Tolerance)
                 {
-                    warnings.Add($"CRITICAL: Living room area {maxLivingArea:F2} < {limit} mВІ");
+                    warnings.Add($"CRITICAL: Living room area {maxLivingArea:F2} < {limit} m?");
                 }
                 else if (maxLivingArea < limit)
                 {
-                    warnings.Add($"WARNING: Living room area {maxLivingArea:F2} < {limit} mВІ");
+                    warnings.Add($"WARNING: Living room area {maxLivingArea:F2} < {limit} m?");
                 }
             }
 
@@ -249,19 +249,19 @@ namespace Apartography
             {
                 string name = k.Room?.Name?.ToLower() ?? "";
                 string keyName = k.Mapping?.KeyName?.ToLower() ?? "";
-                bool isNiche = name.Contains("РЅРёС€Р°") || keyName.Contains("РЅРёС€Р°") ||
-                               name.Contains("РєСѓС…РЅСЏ-РіРѕСЃС‚РёРЅР°СЏ") || keyName.Contains("РєСѓС…РЅСЏ-РіРѕСЃС‚РёРЅР°СЏ") ||
-                               name.Contains("РєСѓС…РЅСЏ-СЃС‚РѕР»РѕРІР°СЏ") || keyName.Contains("РіРѕСЃС‚РёРЅР°СЏ-СЃС‚РѕР»РѕРІР°СЏ");
+                bool isNiche = name.Contains("ниша") || keyName.Contains("ниша") ||
+                               name.Contains("кухня-гостиная") || keyName.Contains("кухня-гостиная") ||
+                               name.Contains("кухня-столовая") || keyName.Contains("гостиная-столовая");
 
                 double limit = isNiche ? RoomAreaLimits.KitchenNiche : RoomAreaLimits.KitchenFull;
 
                 if (k.RoomArea < limit * RoomAreaLimits.Tolerance)
                 {
-                    warnings.Add($"CRITICAL: Kitchen area {k.RoomArea:F2} < {limit} mВІ");
+                    warnings.Add($"CRITICAL: Kitchen area {k.RoomArea:F2} < {limit} m?");
                 }
                 else if (k.RoomArea < limit)
                 {
-                    warnings.Add($"WARNING: Kitchen area {k.RoomArea:F2} < {limit} mВІ");
+                    warnings.Add($"WARNING: Kitchen area {k.RoomArea:F2} < {limit} m?");
                 }
             }
 
@@ -270,24 +270,24 @@ namespace Apartography
             {
                 string name = b.Room?.Name?.ToLower() ?? "";
                 string keyName = b.Mapping?.KeyName?.ToLower() ?? "";
-                bool isToilet = name.Contains("С‚СѓР°Р»РµС‚") || name.Contains("СѓР±РѕСЂРЅР°СЏ") || keyName.Contains("С‚СѓР°Р»РµС‚");
+                bool isToilet = name.Contains("туалет") || name.Contains("уборная") || keyName.Contains("туалет");
 
                 double limit = isToilet ? RoomAreaLimits.Toilet : RoomAreaLimits.BathroomCombined;
 
                 if (b.RoomArea < limit * RoomAreaLimits.Tolerance)
                 {
-                    warnings.Add($"CRITICAL: Bathroom area {b.RoomArea:F2} < {limit} mВІ");
+                    warnings.Add($"CRITICAL: Bathroom area {b.RoomArea:F2} < {limit} m?");
                 }
                 else if (b.RoomArea < limit)
                 {
-                    warnings.Add($"WARNING: Bathroom area {b.RoomArea:F2} < {limit} mВІ");
+                    warnings.Add($"WARNING: Bathroom area {b.RoomArea:F2} < {limit} m?");
                 }
             }
 
             // 4. Total Area Check
             if (totalArea < RoomAreaLimits.ApartmentTotal * RoomAreaLimits.Tolerance)
             {
-                warnings.Add($"WARNING: Total apartment area {totalArea:F2} < {RoomAreaLimits.ApartmentTotal} mВІ");
+                warnings.Add($"WARNING: Total apartment area {totalArea:F2} < {RoomAreaLimits.ApartmentTotal} m?");
             }
 
             return warnings;

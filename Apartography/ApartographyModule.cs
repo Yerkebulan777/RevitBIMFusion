@@ -1,4 +1,6 @@
 using Apartography.Commands;
+using Apartography.Analyzers;
+using Apartography.Services;
 using CommonUtils.Commands;
 using CommonUtils.Modularity;
 using Microsoft.Extensions.DependencyInjection;

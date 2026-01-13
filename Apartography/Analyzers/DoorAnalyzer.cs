@@ -5,7 +5,7 @@ using Microsoft.Extensions.Logging;
 using RevitUtils;
 using RevitUtils.Helpers;
 
-namespace Apartography
+namespace Apartography.Analyzers
 {
     public class DoorAnalyzer
     {
@@ -20,7 +20,7 @@ namespace Apartography
         {
             try
             {
-                _logger?.LogDebug("РќР°С‡РёРЅР°РµРј РёР·РІР»РµС‡РµРЅРёРµ РґРІРµСЂРµР№ РґР»СЏ СѓСЂРѕРІРЅСЏ {LevelName}", level.Name);
+                _logger?.LogDebug("Начинаем извлечение дверей для уровня {LevelName}", level.Name);
 
                 List<DoorInfo> doors = [];
                 const int MIN_DOOR_WIDTH_MM = 700;
@@ -41,11 +41,11 @@ namespace Apartography
                             Room? toRoom = door.get_ToRoom(phase);
                             Room? fromRoom = door.get_FromRoom(phase);
 
-                            // Р•СЃР»Рё РґРІРµСЂСЊ РЅРµ РїСЂРёРІСЏР·Р°РЅР° Рє РїРѕРјРµС‰РµРЅРёСЏРј (РЅРѕСЂРјР°Р»СЊРЅРѕ РґР»СЏ РЅР°СЂСѓР¶РЅС‹С… РґРІРµСЂРµР№)
+                            // Если дверь не привязана к помещениям (нормально для наружных дверей)
                             if (toRoom is null && fromRoom is null)
                             {
-                                _logger?.LogWarning("Р”РІРµСЂСЊ {DoorId} РЅРµ РїСЂРёРІСЏР·Р°РЅР° Рє РїРѕРјРµС‰РµРЅРёСЏРј - РІРѕР·РјРѕР¶РЅРѕ СЌС‚Рѕ РЅР°СЂСѓР¶РЅР°СЏ РґРІРµСЂСЊ", door.Id);
-                                continue; // РџСЂРѕРґРѕР»Р¶Р°РµРј РѕР±СЂР°Р±РѕС‚РєСѓ РґСЂСѓРіРёС… РґРІРµСЂРµР№
+                                _logger?.LogWarning("Дверь {DoorId} не привязана к помещениям - возможно это наружная дверь", door.Id);
+                                continue; // Продолжаем обработку других дверей
                             }
 
                             DoorInfo doorInfo = new(door, width)
@@ -59,18 +59,18 @@ namespace Apartography
                     }
                     catch (Exception ex)
                     {
-                        _logger?.LogWarning(ex, "РћС€РёР±РєР° РїСЂРё РѕР±СЂР°Р±РѕС‚РєРµ РґРІРµСЂРё {DoorId}: {Error}", door.Id, ex.Message);
-                        // РџСЂРѕРґРѕР»Р¶Р°РµРј РѕР±СЂР°Р±РѕС‚РєСѓ РґСЂСѓРіРёС… РґРІРµСЂРµР№
+                        _logger?.LogWarning(ex, "Ошибка при обработке двери {DoorId}: {Error}", door.Id, ex.Message);
+                        // Продолжаем обработку других дверей
                     }
                 }
 
-                _logger?.LogDebug("Р—Р°РІРµСЂС€РµРЅРѕ РёР·РІР»РµС‡РµРЅРёРµ РґРІРµСЂРµР№. РќР°Р№РґРµРЅРѕ {DoorCount} РґРІРµСЂРµР№", doors.Count);
+                _logger?.LogDebug("Завершено извлечение дверей. Найдено {DoorCount} дверей", doors.Count);
                 return doors;
             }
             catch (Exception ex)
             {
-                _logger?.LogError(ex, "РљСЂРёС‚РёС‡РµСЃРєР°СЏ РѕС€РёР±РєР° РїСЂРё РёР·РІР»РµС‡РµРЅРёРё РґРІРµСЂРµР№ СЃ СѓСЂРѕРІРЅСЏ {LevelName}", level.Name);
-                throw new InvalidOperationException($"РќРµ СѓРґР°Р»РѕСЃСЊ РёР·РІР»РµС‡СЊ РґРІРµСЂРё СЃ СѓСЂРѕРІРЅСЏ {level.Name}", ex);
+                _logger?.LogError(ex, "Критическая ошибка при извлечении дверей с уровня {LevelName}", level.Name);
+                throw new InvalidOperationException($"Не удалось извлечь двери с уровня {level.Name}", ex);
             }
         }
 
@@ -82,7 +82,7 @@ namespace Apartography
 
                 if (widthParam == null)
                 {
-                    _logger?.LogWarning("РќРµ СѓРґР°Р»РѕСЃСЊ РїРѕР»СѓС‡РёС‚СЊ С€РёСЂРёРЅСѓ РґРІРµСЂРё {DoorId}", door.Id);
+                    _logger?.LogWarning("Не удалось получить ширину двери {DoorId}", door.Id);
                     return 0;
                 }
 
@@ -90,7 +90,7 @@ namespace Apartography
             }
             catch (Exception ex)
             {
-                _logger?.LogWarning(ex, "РћС€РёР±РєР° РїСЂРё РїРѕР»СѓС‡РµРЅРёРё С€РёСЂРёРЅС‹ РґРІРµСЂРё {DoorId}: {Error}", door.Id, ex.Message);
+                _logger?.LogWarning(ex, "Ошибка при получении ширины двери {DoorId}: {Error}", door.Id, ex.Message);
                 return 0;
             }
         }

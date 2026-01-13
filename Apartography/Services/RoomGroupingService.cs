@@ -1,7 +1,7 @@
 using Apartography.Model;
 using Autodesk.Revit.DB;
 
-namespace Apartography
+namespace Apartography.Services
 {
     public class RoomGroupingService
     {

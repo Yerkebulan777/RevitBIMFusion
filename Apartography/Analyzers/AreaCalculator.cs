@@ -2,18 +2,18 @@ using Apartography.Model;
 using Autodesk.Revit.DB.Architecture;
 using Microsoft.Extensions.Logging;
 
-namespace Apartography
+namespace Apartography.Analyzers
 {
     public class AreaCalculator(ILogger logger)
     {
         private readonly ILogger _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 
-        private const double SQFT_TO_SQM = 0.09290304; // Квадратные футы в квадратные метры
-        private const double AREA_THRESHOLD = 0.5; // Минимальная площадь помещения в квадратных футах
-        private const int ROUNDING_PRECISION = 2; // Точность округления
+        private const double SQFT_TO_SQM = 0.09290304; //     
+        private const double AREA_THRESHOLD = 0.5; //      
+        private const int ROUNDING_PRECISION = 2; //  
 
         /// <summary>
-        /// Обработка помещений и группировка их в квартиры
+        ///       
         /// </summary>
         public Dictionary<string, ApartmentInfo> ProcessRooms(List<RoomInfo> roomInfos)
         {
@@ -77,8 +77,8 @@ namespace Apartography
         {
             if (string.IsNullOrEmpty(room.Number))
             {
-                _logger.LogDebug("Номер не задан: {RoomName} ({LevelName})", room.Name, room.Level.Name);
-                throw new InvalidOperationException($"Номер не задан: {room.Name} ({room.Level.Name})");
+                _logger.LogDebug("  : {RoomName} ({LevelName})", room.Name, room.Level.Name);
+                throw new InvalidOperationException($"  : {room.Name} ({room.Level.Name})");
             }
 
             return room.Number;

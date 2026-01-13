@@ -1,13 +1,14 @@
 using Apartography.Model;
+using Apartography.Analyzers;
 using Autodesk.Revit.DB;
 using Room = Autodesk.Revit.DB.Architecture.Room;
 
-namespace Apartography
+namespace Apartography.Services
 {
     public class RoomGraphBuilder
     {
         /// <summary>
-        /// РџРѕСЃС‚СЂРѕРµРЅРёРµ РіСЂР°С„Р° РїРѕРјРµС‰РµРЅРёР№ СЃ СЃРІСЏР·СЏРјРё С‡РµСЂРµР· РґРІРµСЂРё Рё РіРµРѕРјРµС‚СЂРёСЋ
+        /// Построение графа помещений с связями через двери и геометрию
         /// </summary>
         public static Dictionary<ElementId, RoomInfo> BuildGraph(IList<Room> rooms, List<DoorInfo> doors, RoomMappingManager mappingManager)
         {
@@ -25,32 +26,32 @@ namespace Apartography
                 }
             }
 
-            // РЎС‚СЂРѕРёРј СЃРІСЏР·Рё С‡РµСЂРµР· РґРІРµСЂРё
+            // Строим связи через двери
             if (doors != null && doors.Any())
             {
                 BuildRoomConnectionsByDoors(graph, doors);
             }
 
-            // РЎС‚СЂРѕРёРј СЃРІСЏР·Рё С‡РµСЂРµР· РіРµРѕРјРµС‚СЂРёСЋ (BoundaryAnalyzer)
+            // Строим связи через геометрию (BoundaryAnalyzer)
             BuildRoomConnectionsByGeometry(graph);
 
             return graph;
         }
 
         /// <summary>
-        /// РџРѕСЃС‚СЂРѕРµРЅРёРµ СЃРІСЏР·РµР№ РјРµР¶РґСѓ РїРѕРјРµС‰РЅРёСЏРјРё С‡РµСЂРµР· РґРІРµСЂРё
+        /// Построение связей между помещниями через двери
         /// </summary>
         private static void BuildRoomConnectionsByDoors(Dictionary<ElementId, RoomInfo> graph, List<DoorInfo> doors)
         {
             foreach (DoorInfo door in doors)
             {
-                // РџСЂРѕРїСѓСЃРєР°РµРј РґРІРµСЂРё, РєРѕС‚РѕСЂС‹Рµ РЅРµ СЃРІСЏР·С‹РІР°СЋС‚ РґРІР° РїРѕРјРµС‰РµРЅРёСЏ
+                // Пропускаем двери, которые не связывают два помещения
                 if (!door.IsInterior || door.FromRoomId == null || door.ToRoomId == null)
                 {
                     continue;
                 }
 
-                // РџСЂРѕРІРµСЂСЏРµРј, С‡С‚Рѕ РѕР±Р° РїРѕРјРµС‰РµРЅРёСЏ РµСЃС‚СЊ РІ РіСЂР°С„Рµ
+                // Проверяем, что оба помещения есть в графе
                 if (door.FromRoomId != null && door.ToRoomId != null && graph.ContainsKey(door.FromRoomId) && graph.ContainsKey(door.ToRoomId))
                 {
                     RoomInfo fromRoom = graph[door.FromRoomId];
@@ -58,7 +59,7 @@ namespace Apartography
 
                     ConnectRooms(fromRoom, toRoom);
 
-                    // Р”РѕР±Р°РІР»СЏРµРј РёРЅС„РѕСЂРјР°С†РёСЋ Рѕ РґРІРµСЂРё
+                    // Добавляем информацию о двери
                     if (!fromRoom.Doors.Contains(door))
                     {
                         fromRoom.Doors.Add(door);
@@ -73,40 +74,40 @@ namespace Apartography
         }
 
         /// <summary>
-        /// РџРѕСЃС‚СЂРѕРµРЅРёРµ СЃРІСЏР·РµР№ РјРµР¶РґСѓ РїРѕРјРµС‰РµРЅРёСЏРјРё С‡РµСЂРµР· Р°РЅР°Р»РёР· РіСЂР°РЅРёС† (BoundaryAnalyzer)
+        /// Построение связей между помещениями через анализ границ (BoundaryAnalyzer)
         /// </summary>
         private static void BuildRoomConnectionsByGeometry(Dictionary<ElementId, RoomInfo> graph)
         {
             BoundaryAnalyzer analyzer = new();
             List<RoomInfo> roomList = [.. graph.Values];
 
-            // РЎРѕР·РґР°РµРј РїСЂРѕСЃС‚СЂР°РЅСЃС‚РІРµРЅРЅС‹Р№ РёРЅРґРµРєСЃ СЃ СЂР°Р·РјРµСЂРѕРј СЏС‡РµР№РєРё 8000 РјРј
+            // Создаем пространственный индекс с размером ячейки 8000 мм
             SpatialIndex spatialIndex = new(cellSizeMm: 8000);
 
             spatialIndex.AddRooms(roomList);
 
-            // РџРµСЂРµР±РёСЂР°РµРј РІСЃРµ РїРѕРјРµС‰РµРЅРёСЏ
+            // Перебираем все помещения
             foreach (RoomInfo roomA in roomList)
             {
-                // РџРѕР»СѓС‡Р°РµРј СЃРѕСЃРµРґРµР№ РёР· РёРЅРґРµРєСЃР° (СЂР°РґРёСѓСЃ 1 = 3x3 СЏС‡РµР№РєРё)
+                // Получаем соседей из индекса (радиус 1 = 3x3 ячейки)
                 List<RoomInfo> nearbyRooms = spatialIndex.GetNearbyRooms(roomA, radius: 1);
 
                 foreach (RoomInfo roomB in nearbyRooms)
                 {
-                    // РћРїС‚РёРјРёР·Р°С†РёСЏ: РёР·Р±РµРіР°РµРј РґРІРѕР№РЅС‹С… РїСЂРѕРІРµСЂРѕРє Рё РїСЂРѕРІРµСЂРєРё СЃ СЃР°РјРёРј СЃРѕР±РѕР№
-                    // РџСЂРѕРІРµСЂСЏРµРј РїР°СЂСѓ С‚РѕР»СЊРєРѕ РµСЃР»Рё ID РїРµСЂРІРѕРіРѕ РјРµРЅСЊС€Рµ ID РІС‚РѕСЂРѕРіРѕ
+                    // Оптимизация: избегаем двойных проверок и проверки с самим собой
+                    // Проверяем пару только если ID первого меньше ID второго
                     if (roomA.Room.Id >= roomB.Room.Id)
                     {
                         continue;
                     }
 
-                    // Р•СЃР»Рё СѓР¶Рµ СЃРІСЏР·Р°РЅС‹ (РЅР°РїСЂРёРјРµСЂ, РґРІРµСЂСЊСЋ), РїСЂРѕРїСѓСЃРєР°РµРј С‚СЏР¶РµР»СѓСЋ РїСЂРѕРІРµСЂРєСѓ
+                    // Если уже связаны (например, дверью), пропускаем тяжелую проверку
                     if (roomA.ConnectedRooms.Contains(roomB))
                     {
                         continue;
                     }
 
-                    // РџСЂРѕРІРµСЂСЏРµРј РЅР°Р»РёС‡РёРµ РґРІРµСЂРё РјРµР¶РґСѓ РЅРёРјРё (РґР»СЏ BoundaryAnalyzer)
+                    // Проверяем наличие двери между ними (для BoundaryAnalyzer)
                     bool hasDoorConnection = HasSharedDoor(roomA, roomB);
 
                     if (analyzer.AreRoomsConnectedByBoundaries(roomA.Room, roomB.Room, hasDoorConnection))
@@ -132,7 +133,7 @@ namespace Apartography
 
         private static bool HasSharedDoor(RoomInfo roomA, RoomInfo roomB)
         {
-            // РџСЂРѕСЃС‚Р°СЏ РїСЂРѕРІРµСЂРєР° РїРµСЂРµСЃРµС‡РµРЅРёСЏ СЃРїРёСЃРєРѕРІ РґРІРµСЂРµР№
+            // Простая проверка пересечения списков дверей
             return roomA.Doors.Any(roomB.Doors.Contains);
         }
     }

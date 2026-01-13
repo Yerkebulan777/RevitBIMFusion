@@ -1,11 +1,12 @@
+using Apartography.Model;
 using Autodesk.Revit.DB.Architecture;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace Apartography
+namespace Apartography.Services
 {
     /// <summary>
-    /// РћР±РµСЂС‚РєР° РґР»СЏ RoomMappingManager, СЂРµР°Р»РёР·СѓСЋС‰Р°СЏ РёРЅС‚РµСЂС„РµР№СЃ IRoomMappingService
+    /// Обертка для RoomMappingManager, реализующая интерфейс IRoomMappingService
     /// </summary>
     internal class RoomMappingServiceWrapper
     {
@@ -22,12 +23,12 @@ namespace Apartography
         {
             try
             {
-                _logger.LogInformation("Р—Р°РіСЂСѓР·РєР° РјР°РїРїРёРЅРіРѕРІ РїРѕРјРµС‰РµРЅРёР№");
+                _logger.LogInformation("Загрузка маппингов помещений");
                 _manager.LoadMappingsFromXml();
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "РћС€РёР±РєР° РїСЂРё Р·Р°РіСЂСѓР·РєРµ РјР°РїРїРёРЅРіРѕРІ РїРѕРјРµС‰РµРЅРёР№");
+                _logger.LogError(ex, "Ошибка при загрузке маппингов помещений");
                 throw;
             }
         }
@@ -36,14 +37,14 @@ namespace Apartography
         {
             try
             {
-                _logger.LogDebug("РџРѕРёСЃРє РјР°РїРїРёРЅРіР° РґР»СЏ РїРѕРјРµС‰РµРЅРёСЏ {RoomName}", room?.Name ?? "Unknown");
+                _logger.LogDebug("Поиск маппинга для помещения {RoomName}", room?.Name ?? "Unknown");
                 bool result = _manager.TryGetMapping(room!, out mapping);
-                _logger.LogDebug("РњР°РїРїРёРЅРі РЅР°Р№РґРµРЅ: {Found}, Designation: {Designation}", result, mapping?.Designation ?? "null");
+                _logger.LogDebug("Маппинг найден: {Found}, Designation: {Designation}", result, mapping?.Designation ?? "null");
                 return result;
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "РћС€РёР±РєР° РїСЂРё РїРѕРёСЃРєРµ РјР°РїРїРёРЅРіР° РґР»СЏ РїРѕРјРµС‰РµРЅРёСЏ {RoomName}", room?.Name ?? "Unknown");
+                _logger.LogError(ex, "Ошибка при поиске маппинга для помещения {RoomName}", room?.Name ?? "Unknown");
                 mapping = null;
                 return false;
             }
@@ -53,12 +54,12 @@ namespace Apartography
         {
             try
             {
-                _logger.LogInformation("РћС‡РёСЃС‚РєР° РєСЌС€Р° РјР°РїРїРёРЅРіРѕРІ");
+                _logger.LogInformation("Очистка кэша маппингов");
                 _manager.ClearCache();
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "РћС€РёР±РєР° РїСЂРё РѕС‡РёСЃС‚РєРµ РєСЌС€Р° РјР°РїРїРёРЅРіРѕРІ");
+                _logger.LogError(ex, "Ошибка при очистке кэша маппингов");
                 throw;
             }
         }
