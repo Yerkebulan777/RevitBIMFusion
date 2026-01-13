@@ -1,7 +1,6 @@
 using Autodesk.Revit.Attributes;
 using CommonUtils.Commands;
 
-
 namespace RevitBIMFusion.Commands.Modules.Apartography;
 
 [UsedImplicitly]

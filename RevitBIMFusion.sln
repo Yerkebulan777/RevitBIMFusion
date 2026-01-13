@@ -27,7 +27,7 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "AIFramework", "AIFramework\
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CommonUtils", "CommonUtils\CommonUtils.csproj", "{4B1B808B-73E6-71A3-598E-9D1DB837B078}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ApartmentCalculator", "ApartmentCalculator\ApartmentCalculator.csproj", "{66398D7A-996E-4572-BF6C-EAAA78A1EEF3}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Apartography", "Apartography\Apartography.csproj", "{66398D7A-996E-4572-BF6C-EAAA78A1EEF3}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ResaveGuard", "ResaveGuard\ResaveGuard.csproj", "{668BE4F1-1D30-49FB-9541-62AF16D03AD3}"
 EndProject

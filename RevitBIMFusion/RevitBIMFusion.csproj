@@ -40,9 +40,9 @@
         <IsRepackable>true</IsRepackable>
         <DeployRevitAddin>true</DeployRevitAddin>
     </PropertyGroup>
-		
+
     <ItemGroup>
-		
+
         <!-- MVVM -->
         <PackageReference Include="CommunityToolkit.Mvvm" />
 
@@ -70,11 +70,11 @@
     </ItemGroup>
 
     <ItemGroup>
-      <ProjectReference Include="..\ApartmentCalculator\ApartmentCalculator.csproj" />
+      <ProjectReference Include="..\Apartography\Apartography.csproj" />
       <ProjectReference Include="..\CommonUtils\CommonUtils.csproj" />
       <ProjectReference Include="..\RevitUtils\RevitUtils.csproj" />
       <ProjectReference Include="..\ExampleModule\ExampleModule.csproj" />
       <ProjectReference Include="..\SiteLayout\SiteLayout.csproj" />
     </ItemGroup>
-	
+
 </Project>
