@@ -9,8 +9,8 @@ namespace ApartmentCalculator;
 
 public sealed class RoomAnalyzer(ILogger logger, IAnalysisStage[] pipeline)
 {
-    private readonly ILogger _logger = logger;
     private readonly IAnalysisStage[] _pipeline = pipeline;
+    private readonly ILogger _logger = logger;
 
     public List<RoomInfo> Analyze(Document doc)
     {
