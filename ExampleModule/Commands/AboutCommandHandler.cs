@@ -11,7 +11,7 @@ public class AboutCommandHandler : ICommandHandler
     {
         // Resolve the view from the DI container scope
         // This will also inject the configured ViewModel
-        AboutView window = context.Services.GetRequiredService<AboutView>();
+        AboutView window = context.ServiceProvider.GetRequiredService<AboutView>();
 
         // helper to set owner handles if we had access to RevitUtils.WindowHandle etc.
         // For now just show it.

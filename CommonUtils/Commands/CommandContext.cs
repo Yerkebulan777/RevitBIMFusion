@@ -27,7 +27,7 @@ public sealed record CommandContext(string CommandName, ExternalCommandData Comm
     /// <summary>
     /// Service provider scope resolved for the current command execution.
     /// </summary>
-    public IServiceProvider Services { get; } = Services ?? throw new ArgumentNullException(nameof(Services));
+    public IServiceProvider ServiceProvider { get; } = Services ?? throw new ArgumentNullException(nameof(Services));
 
     /// <summary>
     /// Logger instance for command execution logging.
