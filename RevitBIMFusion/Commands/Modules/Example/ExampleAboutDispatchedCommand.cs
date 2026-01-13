@@ -1,5 +1,4 @@
 using Autodesk.Revit.Attributes;
-using ExampleModule;
 using CommonUtils.Commands;
 
 namespace RevitBIMFusion.Commands.Modules.Example;
