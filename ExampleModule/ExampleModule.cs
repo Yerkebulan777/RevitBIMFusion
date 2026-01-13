@@ -9,18 +9,15 @@ namespace ExampleModule;
 
 public class ExampleModule : IServiceModule
 {
+    public const string AboutCommandName = "ExampleModule.About";
+
     public void RegisterServices(IServiceCollection services)
     {
         // Register the About command handler
-        services.AddKeyedScoped<ICommandHandler, AboutCommandHandler>(ExampleCommandNames.About);
+        services.AddKeyedScoped<ICommandHandler, AboutCommandHandler>(AboutCommandName);
 
         // Register View and ViewModel
         services.AddTransient<AboutViewModel>();
         services.AddTransient<AboutView>();
     }
-}
-
-public static class ExampleCommandNames
-{
-    public const string About = "ExampleModule.About";
 }

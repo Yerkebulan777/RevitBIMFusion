@@ -9,5 +9,5 @@ namespace RevitBIMFusion.Commands.Modules.Example;
 [Regeneration(RegenerationOption.Manual)]
 public sealed class ExampleAboutDispatchedCommand : DispatchedRevitCommand
 {
-    protected override string CommandId => ExampleCommandNames.About;
+    protected override string CommandId => ExampleModule.ExampleModule.AboutCommandName;
 }
