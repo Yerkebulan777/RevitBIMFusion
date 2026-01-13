@@ -2,21 +2,36 @@ using Autodesk.Revit.UI;
 using CommonUtils.Commands;
 using ExampleModule.Views;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace ExampleModule.Commands;
 
-public class AboutCommandHandler : ICommandHandler
+[Command(CommandNames.ExampleAbout)]
+internal sealed class AboutCommandHandler(ILogger<AboutCommandHandler> logger) : ICommandHandler
 {
+    private readonly ILogger<AboutCommandHandler> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+
     public Result Execute(CommandContext context)
     {
-        // Resolve the view from the DI container scope
-        // This will also inject the configured ViewModel
-        AboutView window = context.ServiceProvider.GetRequiredService<AboutView>();
+        try
+        {
+            _logger.LogInformation("Starting Example About command");
 
-        // helper to set owner handles if we had access to RevitUtils.WindowHandle etc.
-        // For now just show it.
-        _ = window.ShowDialog();
+            // Resolve the view from the DI container scope
+            // This will also inject the configured ViewModel
+            AboutView window = context.ServiceProvider.GetRequiredService<AboutView>();
 
-        return Result.Succeeded;
+            // helper to set owner handles if we had access to RevitUtils.WindowHandle etc.
+            // For now just show it.
+            _ = window.ShowDialog();
+
+            return Result.Succeeded;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error executing Example About command");
+            context.Message = ex.Message;
+            return Result.Failed;
+        }
     }
 }
