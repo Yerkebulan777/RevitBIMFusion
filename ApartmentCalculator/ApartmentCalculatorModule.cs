@@ -7,7 +7,7 @@ using Microsoft.Extensions.Logging;
 
 namespace ApartmentCalculator;
 
-public sealed class ApartmentCalculatorModule : IRevitBIMFusionModule
+public sealed class ApartmentCalculatorModule : IServiceModule
 {
     public void RegisterServices(IServiceCollection services)
     {

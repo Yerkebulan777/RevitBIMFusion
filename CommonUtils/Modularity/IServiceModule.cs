@@ -2,7 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace CommonUtils.Modularity;
 
-public interface IRevitBIMFusionModule
+public interface IServiceModule
 {
     /// <summary>
     /// Register module-specific services.

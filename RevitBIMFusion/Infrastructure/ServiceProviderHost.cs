@@ -59,22 +59,22 @@ public static class ServiceProviderHost
 
     private static void RegisterModules(IServiceCollection services)
     {
-        List<IRevitBIMFusionModule> modules = DiscoverModules().ToList();
+        List<IServiceModule> modules = DiscoverModules().ToList();
         
         Debug.WriteLine($"Discovered {modules.Count} modules");
         
-        foreach (IRevitBIMFusionModule module in modules)
+        foreach (IServiceModule module in modules)
         {
             Debug.WriteLine($"Registering module: {module.GetType().FullName}");
             module.RegisterServices(services);
         }
     }
 
-    private static IEnumerable<IRevitBIMFusionModule> DiscoverModules()
+    private static IEnumerable<IServiceModule> DiscoverModules()
     {
         foreach (Type moduleType in DiscoverModuleTypes())
         {
-            if (Activator.CreateInstance(moduleType) is IRevitBIMFusionModule module)
+            if (Activator.CreateInstance(moduleType) is IServiceModule module)
             {
                 yield return module;
             }
@@ -159,7 +159,7 @@ public static class ServiceProviderHost
 
     private static IEnumerable<Type> GetModuleTypes(Assembly assembly)
     {
-        Type moduleType = typeof(IRevitBIMFusionModule);
+        Type moduleType = typeof(IServiceModule);
         foreach (Type? type in GetLoadableTypes(assembly))
         {
             if (type is null || !moduleType.IsAssignableFrom(type) || type.IsAbstract || type.IsInterface) continue;
