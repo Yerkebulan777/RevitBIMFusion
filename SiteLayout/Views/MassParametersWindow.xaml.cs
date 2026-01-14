@@ -1,5 +1,5 @@
-using System.Windows;
 using SiteLayout.ViewModels;
+using System.Windows;
 
 namespace SiteLayout.Views
 {

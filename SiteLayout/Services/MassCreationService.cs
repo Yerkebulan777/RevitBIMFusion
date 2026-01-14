@@ -1,8 +1,5 @@
 using Autodesk.Revit.DB;
-using Autodesk.Revit.DB.Architecture;
 using SiteLayout.Models;
-using System.Collections.Generic;
-using System.Linq;
 
 namespace SiteLayout.Services
 {
@@ -16,7 +13,7 @@ namespace SiteLayout.Services
         }
 
         public FamilyInstance CreateParametricMass(
-            IList<Curve> boundaryCurves, 
+            IList<Curve> boundaryCurves,
             MassParameters parameters,
             Level baseLevel)
         {
@@ -28,9 +25,9 @@ namespace SiteLayout.Services
 
                 // Создание In-Place семейства Mass
                 massInstance = _doc.Create.NewFamilyInstance(
-                    XYZ.Zero, 
-                    GetMassSymbol(), 
-                    baseLevel, 
+                    XYZ.Zero,
+                    GetMassSymbol(),
+                    baseLevel,
                     Autodesk.Revit.DB.Structure.StructuralType.NonStructural);
 
                 // Редактирование семейства
@@ -91,9 +88,9 @@ namespace SiteLayout.Services
         }
 
         private Extrusion CreateExtrusion(
-            Document familyDoc, 
-            CurveLoop profile, 
-            SketchPlane sketchPlane, 
+            Document familyDoc,
+            CurveLoop profile,
+            SketchPlane sketchPlane,
             double height)
         {
             // Fix: Convert CurveLoop to CurveArrArray for FamilyItemFactory
@@ -106,9 +103,9 @@ namespace SiteLayout.Services
             curveArrArray.Append(curveArray);
 
             var extrusion = familyDoc.FamilyCreate.NewExtrusion(
-                true, 
-                curveArrArray, 
-                sketchPlane, 
+                true,
+                curveArrArray,
+                sketchPlane,
                 height);
 
             return extrusion;
@@ -162,9 +159,9 @@ namespace SiteLayout.Services
             }
 
             public bool OnSharedFamilyFound(
-                Family sharedFamily, 
-                bool familyInUse, 
-                out FamilySource source, 
+                Family sharedFamily,
+                bool familyInUse,
+                out FamilySource source,
                 out bool overwriteParameterValues)
             {
                 source = FamilySource.Family;

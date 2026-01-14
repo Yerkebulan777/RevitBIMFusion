@@ -1,6 +1,6 @@
+using SiteLayout.Models;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
-using SiteLayout.Models;
 
 namespace SiteLayout.ViewModels
 {
