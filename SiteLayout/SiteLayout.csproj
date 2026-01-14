@@ -41,10 +41,4 @@
 		<ProjectReference Include="..\RevitUtils\RevitUtils.csproj" />
 	</ItemGroup>
 
-	<ItemGroup>
-	  <None Update="Views\SiteLayoutView.xaml">
-	    <Generator>MSBuild:Compile</Generator>
-	  </None>
-	</ItemGroup>
-
 </Project>
