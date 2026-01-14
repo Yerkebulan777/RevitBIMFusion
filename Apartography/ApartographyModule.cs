@@ -12,7 +12,7 @@ public sealed class ApartographyModule : IServiceModule
     public void RegisterServices(IServiceCollection services)
     {
         // Register command handler
-        services.AddKeyedScoped<ICommandHandler, ApartographyHandler>(ApartographyHandler.CommandName);
+        services.AddKeyedScoped<ICommandHandler, ApartographyHandler>(nameof(ApartographyHandler));
 
         // Register services
         services.AddTransient<RoomAnalyzer>();

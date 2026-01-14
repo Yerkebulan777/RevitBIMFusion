@@ -8,10 +8,10 @@ using SiteLayout.Views;
 
 namespace SiteLayout.Commands;
 
-public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger) : ICommandHandler<SiteLayoutHandler>
+public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger) : ICommandHandler
 {
     private readonly ILogger<SiteLayoutHandler> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
-    public static string CommandName => nameof(SiteLayoutHandler);
+    public string CommandName => nameof(SiteLayoutHandler);
     public void Execute(CommandContext context)
     {
         Guard.ThrowIfNull(context);

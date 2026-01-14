@@ -51,25 +51,16 @@ public static class CommandRegistrationExtensions
     /// </summary>
     private static void RegisterCommandType(IServiceCollection services, Type type)
     {
-        // Get the static CommandName property from the type
-        var commandNameProperty = type.GetProperty("CommandName", BindingFlags.Public | BindingFlags.Static);
-
-        if (commandNameProperty is not null && commandNameProperty.PropertyType == typeof(string))
+        try
         {
-            try
-            {
-                string? commandName = commandNameProperty.GetValue(null) as string;
+            string commandName = type.Name;
 
-                if (!string.IsNullOrEmpty(commandName))
-                {
-                    _ = services.AddTransient(type);
-                    _ = services.AddKeyedTransient(typeof(ICommandHandler), commandName, type);
-                }
-            }
-            catch (Exception ex)
-            {
-                throw new InvalidOperationException($"Failed to register command handler '{type.FullName}'", ex);
-            }
+            _ = services.AddTransient(type);
+            _ = services.AddKeyedTransient(typeof(ICommandHandler), commandName, type);
+        }
+        catch (Exception ex)
+        {
+            throw new InvalidOperationException($"Failed to register command handler '{type.FullName}'", ex);
         }
     }
 }

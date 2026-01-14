@@ -12,7 +12,7 @@ public class ExampleModule : IServiceModule
     public void RegisterServices(IServiceCollection services)
     {
         // Register the About command handler
-        services.AddKeyedScoped<ICommandHandler, AboutCommandHandler>(AboutCommandHandler.CommandName);
+        services.AddKeyedScoped<ICommandHandler, AboutCommandHandler>(nameof(AboutCommandHandler));
 
         // Register View and ViewModel
         services.AddTransient<AboutViewModel>();
