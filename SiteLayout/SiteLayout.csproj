@@ -32,8 +32,9 @@
 		<PackageReference Include="CommunityToolkit.Mvvm" />
 		<PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
 		<PackageReference Include="PolySharp" PrivateAssets="all" />
-		<PackageReference Include="Revit_All_Main_Versions_API_x64" PrivateAssets="All" />
-    </ItemGroup>
+    <PackageReference Include="Revit_All_Main_Versions_API_x64" PrivateAssets="All" />
+    <PackageReference Include="Newtonsoft.Json" />
+  </ItemGroup>
 
 	<ItemGroup>
 		<ProjectReference Include="..\CommonUtils\CommonUtils.csproj" />

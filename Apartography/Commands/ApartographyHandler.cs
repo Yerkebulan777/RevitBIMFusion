@@ -19,10 +19,6 @@ public sealed class ApartographyHandler(ILogger<ApartographyHandler> logger) : I
 
     public void Execute(CommandContext context)
     {
-        Guard.ThrowIfNull(context);
-        Guard.ThrowIfNull(context.UiDocument);
-        Guard.ThrowIfNull(context.ServiceProvider);
-
         try
         {
             _logger.LogInformation("Starting apartment analysis");

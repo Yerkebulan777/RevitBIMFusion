@@ -1,0 +1,578 @@
+Инструкция алгоритма для проекта SiteLayout
+
+## План реализации
+
+1. **Команда** для создания In-Place Mass
+2. **Форма ввода** параметров высот с авто-запоминанием
+3. **Выбор линий** в проекте пользователем
+4. **Создание семейства** Mass с параметрами
+5. **Построение Extrusion** на основе выбранных линий
+
+---
+
+## Структура проекта
+
+```
+RevitPlugin/
+├── Commands/
+│   └── CreateParametricMassCommand.cs
+├── Models/
+│   └── MassParameters.cs
+├── Services/
+│   ├── MassCreationService.cs
+│   └── SettingsService.cs
+├── Views/
+│   └── MassParametersWindow.xaml
+└── ViewModels/
+    └── MassParametersViewModel.cs
+```
+
+---
+
+## 1. Модель параметров
+
+```csharp
+// Models/MassParameters.cs
+namespace RevitPlugin.Models
+{
+    public class MassParameters
+    {
+        public double FirstFloorHeight { get; set; }
+        public double TypicalFloorHeight { get; set; }
+        public int TypicalFloorsCount { get; set; }
+
+        public double TotalHeight => FirstFloorHeight + (TypicalFloorHeight * TypicalFloorsCount);
+    }
+}
+```
+
+---
+
+## 2. Сервис сохранения настроек
+
+```csharp
+// Services/SettingsService.cs
+using System.IO;
+using System.Text.Json;
+
+namespace RevitPlugin.Services
+{
+    public static class SettingsService
+    {
+        private static readonly string SettingsPath = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+            "RevitPlugin",
+            "mass_settings.json"
+        );
+
+        public static MassParameters LoadLastParameters()
+        {
+            if (!File.Exists(SettingsPath))
+            {
+                return new MassParameters
+                {
+                    FirstFloorHeight = 3500,
+                    TypicalFloorHeight = 3000,
+                    TypicalFloorsCount = 5
+                };
+            }
+
+            var json = File.ReadAllText(SettingsPath);
+            return JsonSerializer.Deserialize<MassParameters>(json);
+        }
+
+        public static void SaveParameters(MassParameters parameters)
+        {
+            var directory = Path.GetDirectoryName(SettingsPath);
+            if (!Directory.Exists(directory))
+                Directory.CreateDirectory(directory);
+
+            var json = JsonSerializer.Serialize(parameters, new JsonSerializerOptions { WriteIndented = true });
+            File.WriteAllText(SettingsPath, json);
+        }
+    }
+}
+```
+
+---
+
+## 3. ViewModel для окна ввода
+
+```csharp
+// ViewModels/MassParametersViewModel.cs
+using System.ComponentModel;
+using System.Runtime.CompilerServices;
+using RevitPlugin.Models;
+
+namespace RevitPlugin.ViewModels
+{
+    public class MassParametersViewModel : INotifyPropertyChanged
+    {
+        private double _firstFloorHeight;
+        private double _typicalFloorHeight;
+        private int _typicalFloorsCount;
+
+        public double FirstFloorHeight
+        {
+            get => _firstFloorHeight;
+            set { _firstFloorHeight = value; OnPropertyChanged(); OnPropertyChanged(nameof(TotalHeight)); }
+        }
+
+        public double TypicalFloorHeight
+        {
+            get => _typicalFloorHeight;
+            set { _typicalFloorHeight = value; OnPropertyChanged(); OnPropertyChanged(nameof(TotalHeight)); }
+        }
+
+        public int TypicalFloorsCount
+        {
+            get => _typicalFloorsCount;
+            set { _typicalFloorsCount = value; OnPropertyChanged(); OnPropertyChanged(nameof(TotalHeight)); }
+        }
+
+        public double TotalHeight => FirstFloorHeight + (TypicalFloorHeight * TypicalFloorsCount);
+
+        public MassParameters GetParameters()
+        {
+            return new MassParameters
+            {
+                FirstFloorHeight = FirstFloorHeight,
+                TypicalFloorHeight = TypicalFloorHeight,
+                TypicalFloorsCount = TypicalFloorsCount
+            };
+        }
+
+        public void LoadParameters(MassParameters parameters)
+        {
+            FirstFloorHeight = parameters.FirstFloorHeight;
+            TypicalFloorHeight = parameters.TypicalFloorHeight;
+            TypicalFloorsCount = parameters.TypicalFloorsCount;
+        }
+
+        public event PropertyChangedEventHandler PropertyChanged;
+
+        private void OnPropertyChanged([CallerMemberName] string propertyName = null)
+        {
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+        }
+    }
+}
+```
+
+---
+
+## 4. Окно ввода параметров (XAML)
+
+```xml
+<!-- Views/MassParametersWindow.xaml -->
+<Window x:Class="RevitPlugin.Views.MassParametersWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Параметры Mass" 
+        Height="280" Width="400"
+        WindowStartupLocation="CenterScreen"
+        ResizeMode="NoResize">
+    <Grid Margin="20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <TextBlock Grid.Row="0" Text="Высота 1-го этажа (мм):" Margin="0,0,0,5"/>
+        <TextBox Grid.Row="0" Text="{Binding FirstFloorHeight, UpdateSourceTrigger=PropertyChanged}" 
+                 Margin="200,0,0,5" Height="25"/>
+
+        <TextBlock Grid.Row="1" Text="Высота типового этажа (мм):" Margin="0,10,0,5"/>
+        <TextBox Grid.Row="1" Text="{Binding TypicalFloorHeight, UpdateSourceTrigger=PropertyChanged}" 
+                 Margin="200,10,0,5" Height="25"/>
+
+        <TextBlock Grid.Row="2" Text="Количество типовых этажей:" Margin="0,10,0,5"/>
+        <TextBox Grid.Row="2" Text="{Binding TypicalFloorsCount, UpdateSourceTrigger=PropertyChanged}" 
+                 Margin="200,10,0,5" Height="25"/>
+
+        <Border Grid.Row="3" Background="#F0F0F0" Padding="10" Margin="0,20,0,0" CornerRadius="3">
+            <StackPanel>
+                <TextBlock Text="Общая высота:" FontWeight="Bold"/>
+                <TextBlock Text="{Binding TotalHeight, StringFormat={}{0:F0} мм}" 
+                          FontSize="16" Foreground="#2196F3" Margin="0,5,0,0"/>
+            </StackPanel>
+        </Border>
+
+        <StackPanel Grid.Row="5" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
+            <Button Content="OK" Width="80" Height="30" Margin="0,0,10,0" 
+                    IsDefault="True" Click="OkButton_Click"/>
+            <Button Content="Отмена" Width="80" Height="30" 
+                    IsCancel="True" Click="CancelButton_Click"/>
+        </StackPanel>
+    </Grid>
+</Window>
+```
+
+---
+
+## 5. Code-behind окна
+
+```csharp
+// Views/MassParametersWindow.xaml.cs
+using System.Windows;
+using RevitPlugin.ViewModels;
+
+namespace RevitPlugin.Views
+{
+    public partial class MassParametersWindow : Window
+    {
+        public MassParametersViewModel ViewModel { get; }
+
+        public MassParametersWindow(MassParametersViewModel viewModel)
+        {
+            InitializeComponent();
+            ViewModel = viewModel;
+            DataContext = ViewModel;
+        }
+
+        private void OkButton_Click(object sender, RoutedEventArgs e)
+        {
+            DialogResult = true;
+            Close();
+        }
+
+        private void CancelButton_Click(object sender, RoutedEventArgs e)
+        {
+            DialogResult = false;
+            Close();
+        }
+    }
+}
+```
+
+---
+
+## 6. Сервис создания Mass
+
+```csharp
+// Services/MassCreationService.cs
+using Autodesk.Revit.DB;
+using Autodesk.Revit.DB.Architecture;
+using RevitPlugin.Models;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace RevitPlugin.Services
+{
+    public class MassCreationService
+    {
+        private readonly Document _doc;
+
+        public MassCreationService(Document doc)
+        {
+            _doc = doc;
+        }
+
+        public FamilyInstance CreateParametricMass(
+            IList<Curve> boundaryCurves, 
+            MassParameters parameters,
+            Level baseLevel)
+        {
+            FamilyInstance massInstance = null;
+
+            using (Transaction trans = new Transaction(_doc, "Create Parametric Mass"))
+            {
+                trans.Start();
+
+                // Создание In-Place семейства Mass
+                massInstance = _doc.Create.NewFamilyInstance(
+                    XYZ.Zero, 
+                    GetMassSymbol(), 
+                    baseLevel, 
+                    Autodesk.Revit.DB.Structure.StructuralType.NonStructural);
+
+                // Редактирование семейства
+                Document familyDoc = _doc.EditFamily(massInstance);
+
+                using (Transaction famTrans = new Transaction(familyDoc, "Create Mass Form"))
+                {
+                    famTrans.Start();
+
+                    // Создание CurveLoop из выбранных линий
+                    var curveLoop = CreateCurveLoop(boundaryCurves, familyDoc);
+
+                    // Создание Extrusion
+                    var sketchPlane = CreateSketchPlane(familyDoc);
+                    var totalHeight = parameters.TotalHeight / 304.8; // мм в футы
+                    var extrusion = CreateExtrusion(familyDoc, curveLoop, sketchPlane, totalHeight);
+
+                    // Добавление параметров
+                    AddFamilyParameters(familyDoc, parameters);
+
+                    famTrans.Commit();
+                }
+
+                familyDoc.LoadFamily(_doc, new FamilyLoadOptions());
+                familyDoc.Close(false);
+
+                trans.Commit();
+            }
+
+            return massInstance;
+        }
+
+        private CurveLoop CreateCurveLoop(IList<Curve> curves, Document familyDoc)
+        {
+            var curveLoop = new CurveLoop();
+            foreach (var curve in curves)
+            {
+                // Трансформация координат в систему семейства
+                var transformedCurve = TransformCurveToFamily(curve);
+                curveLoop.Append(transformedCurve);
+            }
+            return curveLoop;
+        }
+
+        private Curve TransformCurveToFamily(Curve curve)
+        {
+            // Преобразование кривой из проекта в локальные координаты семейства
+            var start = curve.GetEndPoint(0);
+            var end = curve.GetEndPoint(1);
+            return Line.CreateBound(start, end);
+        }
+
+        private SketchPlane CreateSketchPlane(Document familyDoc)
+        {
+            var plane = Plane.CreateByNormalAndOrigin(XYZ.BasisZ, XYZ.Zero);
+            return SketchPlane.Create(familyDoc, plane);
+        }
+
+        private Extrusion CreateExtrusion(
+            Document familyDoc, 
+            CurveLoop profile, 
+            SketchPlane sketchPlane, 
+            double height)
+        {
+            var curveLoops = new List<CurveLoop> { profile };
+            var extrusion = familyDoc.FamilyCreate.NewExtrusion(
+                true, 
+                curveLoops, 
+                sketchPlane, 
+                height);
+
+            return extrusion;
+        }
+
+        private void AddFamilyParameters(Document familyDoc, MassParameters parameters)
+        {
+            var famManager = familyDoc.FamilyManager;
+
+            // Создание параметров
+            var firstFloorParam = famManager.AddParameter(
+                "Высота_1_Этаж",
+                BuiltInParameterGroup.PG_GEOMETRY,
+                ParameterType.Length,
+                false);
+
+            var typicalFloorParam = famManager.AddParameter(
+                "Высота_Типовой_Этаж",
+                BuiltInParameterGroup.PG_GEOMETRY,
+                ParameterType.Length,
+                false);
+
+            var floorsCountParam = famManager.AddParameter(
+                "Количество_Типовых_Этажей",
+                BuiltInParameterGroup.PG_GEOMETRY,
+                ParameterType.Integer,
+                false);
+
+            // Установка значений
+            famManager.Set(firstFloorParam, parameters.FirstFloorHeight / 304.8);
+            famManager.Set(typicalFloorParam, parameters.TypicalFloorHeight / 304.8);
+            famManager.Set(floorsCountParam, parameters.TypicalFloorsCount);
+        }
+
+        private FamilySymbol GetMassSymbol()
+        {
+            var collector = new FilteredElementCollector(_doc)
+                .OfClass(typeof(FamilySymbol))
+                .OfCategory(BuiltInCategory.OST_Mass)
+                .FirstOrDefault();
+
+            return collector as FamilySymbol;
+        }
+
+        private class FamilyLoadOptions : IFamilyLoadOptions
+        {
+            public bool OnFamilyFound(bool familyInUse, out bool overwriteParameterValues)
+            {
+                overwriteParameterValues = true;
+                return true;
+            }
+
+            public bool OnSharedFamilyFound(
+                Family sharedFamily, 
+                bool familyInUse, 
+                out FamilySource source, 
+                out bool overwriteParameterValues)
+            {
+                source = FamilySource.Family;
+                overwriteParameterValues = true;
+                return true;
+            }
+        }
+    }
+}
+```
+
+---
+
+## 7. Главная команда
+
+```csharp
+// Commands/CreateParametricMassCommand.cs
+using Autodesk.Revit.Attributes;
+using Autodesk.Revit.DB;
+using Autodesk.Revit.UI;
+using Autodesk.Revit.UI.Selection;
+using RevitPlugin.Models;
+using RevitPlugin.Services;
+using RevitPlugin.ViewModels;
+using RevitPlugin.Views;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+
+namespace RevitPlugin.Commands
+{
+    [Transaction(TransactionMode.Manual)]
+    public class CreateParametricMassCommand : IExternalCommand
+    {
+        public Result Execute(
+            ExternalCommandData commandData,
+            ref string message,
+            ElementSet elements)
+        {
+            var uiApp = commandData.Application;
+            var uiDoc = uiApp.ActiveUIDocument;
+            var doc = uiDoc.Document;
+
+            try
+            {
+                var log = new StringBuilder();
+                log.AppendLine("→ Запуск создания параметрического Mass");
+
+                // 1. Загрузка сохранённых параметров
+                var savedParams = SettingsService.LoadLastParameters();
+                var viewModel = new MassParametersViewModel();
+                viewModel.LoadParameters(savedParams);
+
+                // 2. Показ окна ввода параметров
+                var window = new MassParametersWindow(viewModel);
+                if (window.ShowDialog() != true)
+                {
+                    log.AppendLine("✕ Отменено пользователем");
+                    TaskDialog.Show("Отмена", log.ToString());
+                    return Result.Cancelled;
+                }
+
+                var parameters = viewModel.GetParameters();
+                SettingsService.SaveParameters(parameters);
+                log.AppendLine($"✓ Параметры: 1й этаж={parameters.FirstFloorHeight}мм, " +
+                    $"Типовой={parameters.TypicalFloorHeight}мм, " +
+                    $"Этажей={parameters.TypicalFloorsCount}, " +
+                    $"Всего={parameters.TotalHeight}мм");
+
+                // 3. Выбор линий пользователем
+                var curves = SelectBoundaryLines(uiDoc);
+                if (curves == null || curves.Count == 0)
+                {
+                    log.AppendLine("✕ Линии не выбраны");
+                    TaskDialog.Show("Ошибка", log.ToString());
+                    return Result.Cancelled;
+                }
+                log.AppendLine($"✓ Выбрано линий: {curves.Count}");
+
+                // 4. Получение базового уровня
+                var baseLevel = GetBaseLevel(doc);
+                log.AppendLine($"✓ Базовый уровень: {baseLevel.Name}");
+
+                // 5. Создание Mass
+                var service = new MassCreationService(doc);
+                var massInstance = service.CreateParametricMass(curves, parameters, baseLevel);
+
+                log.AppendLine($"✓ Mass создан успешно! ID={massInstance.Id}");
+                TaskDialog.Show("Успех", log.ToString());
+
+                return Result.Succeeded;
+            }
+            catch (Autodesk.Revit.Exceptions.OperationCanceledException)
+            {
+                message = "Операция отменена пользователем";
+                return Result.Cancelled;
+            }
+            catch (Exception ex)
+            {
+                message = $"Ошибка: {ex.Message}\n{ex.StackTrace}";
+                TaskDialog.Show("Ошибка", message);
+                return Result.Failed;
+            }
+        }
+
+        private IList<Curve> SelectBoundaryLines(UIDocument uiDoc)
+        {
+            var selection = uiDoc.Selection;
+            var curves = new List<Curve>();
+
+            try
+            {
+                var selectedRefs = selection.PickObjects(
+                    ObjectType.Element,
+                    new LineSelectionFilter(),
+                    "Выберите линии для границы Mass");
+
+                foreach (var reference in selectedRefs)
+                {
+                    var element = uiDoc.Document.GetElement(reference);
+                    if (element is CurveElement curveElement)
+                    {
+                        curves.Add(curveElement.GeometryCurve);
+                    }
+                    else if (element is ModelCurve modelCurve)
+                    {
+                        curves.Add(modelCurve.GeometryCurve);
+                    }
+                }
+            }
+            catch (Autodesk.Revit.Exceptions.OperationCanceledException)
+            {
+                return null;
+            }
+
+            return curves;
+        }
+
+        private Level GetBaseLevel(Document doc)
+        {
+            return new FilteredElementCollector(doc)
+                .OfClass(typeof(Level))
+                .Cast<Level>()
+                .OrderBy(l => l.Elevation)
+                .FirstOrDefault();
+        }
+
+        private class LineSelectionFilter : ISelectionFilter
+        {
+            public bool AllowElement(Element elem)
+            {
+                return elem is CurveElement || elem is ModelCurve;
+            }
+
+            public bool AllowReference(Reference reference, XYZ position)
+            {
+                return false;
+            }
+        }
+    }
+}
+```
