@@ -19,7 +19,9 @@ public sealed class ApartographyHandler : ICommandHandler
         _logger = logger;
     }
 
-    public string CommandName => nameof(ApartographyHandler);
+    public const string CommandName = nameof(ApartographyHandler);
+
+    string ICommandHandler.CommandName => CommandName;
 
     public void Execute(CommandContext context)
     {

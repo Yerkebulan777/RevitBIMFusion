@@ -4,9 +4,10 @@ using CommonUtils.Commands;
 namespace ExportModule.Commands;
 
 [RevitCommand(RevitCommandIds.ExportModule)]
-public sealed class ExportModuleCommandHandler : ICommandHandler<ExportModuleCommandHandler>
+public sealed class ExportModuleCommandHandler : ICommandHandler
 {
-    public static string CommandName => nameof(ExportModuleCommandHandler);
+    public const string CommandName = nameof(ExportModuleCommandHandler);
+    string ICommandHandler.CommandName => CommandName;
 
     public void Execute(CommandContext context)
     {

@@ -9,7 +9,8 @@ namespace ExampleModule.Commands;
 public sealed class AboutCommandHandler(ILogger<AboutCommandHandler> logger) : ICommandHandler
 {
     private readonly ILogger<AboutCommandHandler> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
-    public string CommandName => nameof(AboutCommandHandler);
+    public const string CommandName = nameof(AboutCommandHandler);
+    string ICommandHandler.CommandName => CommandName;
 
     public void Execute(CommandContext context)
     {

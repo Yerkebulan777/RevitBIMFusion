@@ -11,7 +11,8 @@ namespace SiteLayout.Commands;
 public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger) : ICommandHandler
 {
     private readonly ILogger<SiteLayoutHandler> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
-    public string CommandName => nameof(SiteLayoutHandler);
+    public const string CommandName = nameof(SiteLayoutHandler);
+    string ICommandHandler.CommandName => CommandName;
     public void Execute(CommandContext context)
     {
         Guard.ThrowIfNull(context);
