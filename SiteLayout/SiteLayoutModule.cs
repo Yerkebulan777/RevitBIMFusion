@@ -13,13 +13,13 @@ public sealed class SiteLayoutModule : IServiceModule
     public void RegisterServices(IServiceCollection services)
     {
         // Register command handlers
-        _ = services.AddKeyedScoped<ICommandHandler, SiteLayoutHandler>(nameof(SiteLayoutHandler));
+        services.AddKeyedScoped<ICommandHandler, SiteLayoutHandler>(nameof(SiteLayoutHandler));
 
         // Register services
-        _ = services.AddTransient<MassCreationService>();
+        services.AddTransient<MassCreationService>();
 
         // Register View and ViewModel
-        _ = services.AddTransient<SiteLayoutViewModel>();
-        _ = services.AddTransient<SiteLayoutView>();
+        services.AddTransient<SiteLayoutViewModel>();
+        services.AddTransient<SiteLayoutParametersWindow>();
     }
 }

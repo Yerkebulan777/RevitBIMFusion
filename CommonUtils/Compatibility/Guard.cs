@@ -17,7 +17,9 @@ namespace CommonUtils.Compatibility
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static void ThrowIfNullOrEmpty([NotNull] string? argument, [CallerArgumentExpression(nameof(argument))] string? paramName = null)
         {
-            if (string.IsNullOrEmpty(argument))
+            ThrowIfNull(argument, paramName);
+            
+            if (argument.Length == 0)
             {
                 throw new ArgumentException("Value cannot be null or empty.", paramName);
             }

@@ -14,13 +14,12 @@ namespace AIManager.Services
     /// </summary>
     public class AIModelRepository
     {
-        private readonly ILogger _logger;
         private readonly string _modelsFilePath;
         private readonly string _modelsBackupFilePath;
         private readonly SecureStorage _secureStorage;
         public static AIModelRepository Instance => LazyInstance.Value;
         public ObservableCollection<AIModel> Models { get; set; } = [];
-        public string LogFilePath { get; }
+        public string LogFilePath { get; set; } = string.Empty;
 
         public static readonly Lazy<AIModelRepository> LazyInstance = new(() => new AIModelRepository());
 
@@ -43,7 +42,6 @@ namespace AIManager.Services
         {
             if (!File.Exists(_modelsFilePath) && File.Exists(_modelsBackupFilePath))
             {
-                _logger.LogWarning("Main models file not found, restoring from backup.");
                 File.Copy(_modelsBackupFilePath, _modelsFilePath);
             }
 
@@ -54,18 +52,15 @@ namespace AIManager.Services
                     string json = File.ReadAllText(_modelsFilePath);
                     List<AIModel> loadedModels = JsonConvert.DeserializeObject<List<AIModel>>(json) ?? [];
                     Models = new ObservableCollection<AIModel>(loadedModels);
-                    _logger.LogInformation("Loaded {ModelsCount} models.", Models.Count);
                 }
                 else
                 {
                     Models = new ObservableCollection<AIModel>(CreateDefaultModels());
                     SaveModels();
-                    _logger.LogInformation("Created and saved default model list.");
                 }
             }
-            catch (Exception ex)
+            catch (Exception)
             {
-                _logger.LogError(ex, "Failed to load models. Creating default list.");
                 Models = new ObservableCollection<AIModel>(CreateDefaultModels());
             }
         }
@@ -81,11 +76,10 @@ namespace AIManager.Services
 
                 string json = JsonConvert.SerializeObject(Models, Formatting.Indented);
                 File.WriteAllText(_modelsFilePath, json);
-                _logger.LogInformation("Models successfully saved.");
             }
-            catch (Exception ex)
+            catch (Exception)
             {
-                _logger.LogError(ex, "Failed to save models.");
+                // Failed to save models - silently ignore
             }
         }
 
