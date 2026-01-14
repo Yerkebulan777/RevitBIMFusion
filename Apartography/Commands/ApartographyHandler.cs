@@ -9,15 +9,9 @@ using Microsoft.Extensions.Logging;
 
 namespace Apartography.Commands;
 
-public sealed class ApartographyHandler : ICommandHandler
+public sealed class ApartographyHandler(ILogger<ApartographyHandler> logger) : ICommandHandler
 {
-    private readonly ILogger<ApartographyHandler> _logger;
-
-    public ApartographyHandler(ILogger<ApartographyHandler> logger)
-    {
-        Guard.ThrowIfNull(logger);
-        _logger = logger;
-    }
+    private readonly ILogger<ApartographyHandler> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 
     public const string CommandName = nameof(ApartographyHandler);
 

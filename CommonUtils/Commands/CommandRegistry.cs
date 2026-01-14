@@ -10,7 +10,7 @@ public sealed class CommandRegistry
 
     public void Register<T>() where T : class, ICommandHandler, new()
     {
-        PropertyInfo commandNameProperty = typeof(T).GetProperty("CommandName", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+        PropertyInfo commandNameProperty = typeof(T).GetProperty("CommandName", BindingFlags.Public | BindingFlags.Static);
 
         string? commandName = commandNameProperty?.GetValue(null) as string;
 
@@ -19,7 +19,7 @@ public sealed class CommandRegistry
             throw new InvalidOperationException($"Command name is not defined for '{typeof(T).FullName}'.");
         }
 
-        if (!_registry.TryAdd(commandName, typeof(T)))
+        if (!_registry.TryAdd(commandName!, typeof(T)))
         {
             throw new InvalidOperationException($"Command handler for '{commandName}' is already registered.");
         }
