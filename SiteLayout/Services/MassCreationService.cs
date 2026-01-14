@@ -1,5 +1,6 @@
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Structure;
+using CommonUtils.Compatibility;
 using RevitUtils.Helpers;
 using SiteLayout.Models;
 using System.Diagnostics;
@@ -76,14 +77,18 @@ namespace SiteLayout.Services
 
                 // Создаем экземпляр. Поскольку кривые были в координатах проекта
                 massInstance = doc.Create.NewFamilyInstance(XYZ.Zero, symbol, baseLevel, StructuralType.NonStructural);
-
-                if (activeView is not null)
-                {
-                    EnableMassVisibilityOnView(activeView);
-                }
             }
 
             _ = projectTrans.Commit();
+
+            if (activeView is not null)
+            {
+                using Transaction visibilityTrans = new(doc, "Enable Mass Visibility");
+
+                _ = visibilityTrans.Start();
+                EnableMassVisibilityOnView(activeView);
+                _ = visibilityTrans.Commit();
+            }
 
             return massInstance;
         }
@@ -180,46 +185,90 @@ namespace SiteLayout.Services
         }
 
 
-        private static void EnableMassVisibilityOnView(View view)
+        /// <summary>
+        /// Включает видимость формообразующих элементов (Mass) на указанном виде.
+        /// Поддерживает View3D и ViewPlan.
+        /// </summary>
+        /// <param name="view">Вид, на котором нужно включить видимость Mass</param>
+        /// <returns>true если видимость успешно включена, false в противном случае</returns>
+        public static bool EnableMassVisibilityOnView(View view)
         {
-            if (!view.IsTemplate)
+            if (view.IsTemplate || !view.IsValidObject)
             {
-                Parameter? showMassParam = view.get_Parameter(BuiltInParameter.VIEW_SHOW_MASSING);
-
-                if (showMassParam is not null && !showMassParam.IsReadOnly)
-                {
-                    bool success = showMassParam.Set(1); // 1 = Show, 0 = Hide
-                    Debug.WriteLine($"VIEW_SHOW_MASSING set to 1: {success}");
-                }
-
-                SetCategoryVisible(view, BuiltInCategory.OST_Mass);
-
-                SetCategoryVisible(view, BuiltInCategory.OST_MassFloor);
+                Debug.WriteLine("View is template or invalid - skipping mass visibility.");
+                return false;
             }
+
+            // Mass visibility поддерживается только на 3D видах и планах
+            if (view is not View3D and not ViewPlan)
+            {
+                Debug.WriteLine($"View type {view.GetType().Name} does not support mass visibility.");
+                return false;
+            }
+
+            Document doc = view.Document;
+            bool modified = false;
+
+            // 1. Включаем глобальный параметр отображения Mass на виде
+            Parameter showMassParam = view.get_Parameter(BuiltInParameter.VIEW_SHOW_MASSING);
+
+            if (showMassParam is { IsReadOnly: false, HasValue: true })
+            {
+                int currentValue = showMassParam.AsInteger();
+
+                if (currentValue != 1)
+                {
+                    modified = showMassParam.Set(1);
+                    Debug.WriteLine($"VIEW_SHOW_MASSING set to 1: {modified}");
+                }
+            }
+
+            // 2. Включаем видимость категорий Mass
+            modified |= SetCategoryVisibleSafe(view, BuiltInCategory.OST_Mass);
+            modified |= SetCategoryVisibleSafe(view, BuiltInCategory.OST_MassFloor);
+            modified |= SetCategoryVisibleSafe(view, BuiltInCategory.OST_MassTags);
+
+            // 3. Regenerate для применения изменений
+            if (modified)
+            {
+                doc.Regenerate();
+                Debug.WriteLine("Document regenerated after mass visibility changes.");
+            }
+
+            return modified;
         }
 
-        private static void SetCategoryVisible(View view, BuiltInCategory category)
+        private static bool SetCategoryVisibleSafe(View view, BuiltInCategory category)
         {
-            Category? cat = view.Document.Settings.Categories.get_Item(category);
-
-            if (cat is null)
+            try
             {
-                Debug.WriteLine($"Category {category} not found in document.");
-                return;
+                Category cat = Category.GetCategory(view.Document, category);
+
+                if (cat is null)
+                {
+                    return false;
+                }
+
+                ElementId catId = cat.Id;
+
+                if (!view.CanCategoryBeHidden(catId))
+                {
+                    return false;
+                }
+
+                if (view.GetCategoryHidden(catId))
+                {
+                    view.SetCategoryHidden(catId, false);
+                    Debug.WriteLine($"Category {category} visibility enabled.");
+                    return true;
+                }
+            }
+            catch (Autodesk.Revit.Exceptions.InvalidOperationException ex)
+            {
+                Debug.WriteLine($"Cannot modify category {category}: {ex.Message}");
             }
 
-            if (!view.CanCategoryBeHidden(cat.Id))
-            {
-                Debug.WriteLine($"Category {category} cannot be hidden/shown on this view.");
-                return;
-            }
-
-            // Проверяем текущее состояние и меняем только если скрыто
-            if (view.GetCategoryHidden(cat.Id))
-            {
-                view.SetCategoryHidden(cat.Id, false);
-                Debug.WriteLine($"Category {category} visibility enabled.");
-            }
+            return false;
         }
 
     }
