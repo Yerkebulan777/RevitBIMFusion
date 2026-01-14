@@ -1,5 +1,6 @@
-#nullable enable
+using CommonUtils.Compatibility;
 using System.Collections.Concurrent;
+using System.Reflection;
 
 namespace CommonUtils.Commands;
 
@@ -7,9 +8,16 @@ public sealed class CommandRegistry
 {
     private readonly ConcurrentDictionary<string, Type> _registry = new(StringComparer.Ordinal);
 
-    public void Register<T>() where T : class, ICommandHandler<T>, new()
+    public void Register<T>() where T : class, ICommandHandler, new()
     {
-        string commandName = T.CommandName ?? throw new InvalidOperationException($"Command name is not defined for '{typeof(T).FullName}'.");
+        PropertyInfo commandNameProperty = typeof(T).GetProperty("CommandName", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+
+        string? commandName = commandNameProperty?.GetValue(null) as string;
+
+        if (string.IsNullOrEmpty(commandName))
+        {
+            throw new InvalidOperationException($"Command name is not defined for '{typeof(T).FullName}'.");
+        }
 
         if (!_registry.TryAdd(commandName, typeof(T)))
         {
@@ -19,7 +27,8 @@ public sealed class CommandRegistry
 
     public bool TryGetHandlerType(string commandName, out Type? handlerType)
     {
-        ArgumentException.ThrowIfNullOrEmpty(commandName);
+        Guard.ThrowIfNullOrEmpty(commandName);
+
         return _registry.TryGetValue(commandName, out handlerType);
     }
 }
