@@ -18,7 +18,7 @@ namespace CommonUtils.Compatibility
         public static void ThrowIfNullOrEmpty([NotNull] string? argument, [CallerArgumentExpression(nameof(argument))] string? paramName = null)
         {
             ThrowIfNull(argument, paramName);
-            
+
             if (argument.Length == 0)
             {
                 throw new ArgumentException("Value cannot be null or empty.", paramName);

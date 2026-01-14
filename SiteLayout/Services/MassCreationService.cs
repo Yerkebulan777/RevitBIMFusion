@@ -69,12 +69,7 @@ namespace SiteLayout.Services
 
             _ = familyDoc.Close(false);
 
-            if (massInstance != null)
-            {
-                return massInstance;
-            }
-
-            throw new InvalidOperationException("Не удалось создать экземпляр семейства Mass.");
+            return massInstance ?? throw new InvalidOperationException("Не удалось создать экземпляр семейства Mass.");
         }
 
         private string GetMassTemplatePath(Autodesk.Revit.ApplicationServices.Application app)
@@ -90,15 +85,14 @@ namespace SiteLayout.Services
                     Path.GetFileName(f).IndexOf("Метрическая система, формообразующий элемент", StringComparison.OrdinalIgnoreCase) >= 0);
 
                 // Если не нашли специфичный, ищем любой с Mass / формообразующий
-                if (massTemplate == null)
-                {
-                    massTemplate = files.FirstOrDefault(f =>
+                massTemplate ??= files.FirstOrDefault(f =>
                        Path.GetFileName(f).IndexOf("Mass", StringComparison.OrdinalIgnoreCase) >= 0 ||
                        Path.GetFileName(f).IndexOf("формообразующий", StringComparison.OrdinalIgnoreCase) >= 0);
-                }
 
                 if (!string.IsNullOrEmpty(massTemplate))
+                {
                     return massTemplate;
+                }
             }
             return string.Empty;
         }
@@ -114,8 +108,11 @@ namespace SiteLayout.Services
 
         private CurveLoop CreateCurveLoop(IList<Curve> curves, Document familyDoc)
         {
+            // Сортировка кривых для создания непрерывного контура
+            IList<Curve> sortedCurves = SortCurvesContiguous(curves);
+
             CurveLoop curveLoop = new();
-            foreach (Curve curve in curves)
+            foreach (Curve curve in sortedCurves)
             {
                 // Трансформация координат в систему семейства
                 Curve transformedCurve = TransformCurveToFamily(curve);
@@ -124,12 +121,82 @@ namespace SiteLayout.Services
             return curveLoop;
         }
 
+        private IList<Curve> SortCurvesContiguous(IList<Curve> curves)
+        {
+            List<Curve> sorted = [];
+            List<Curve> remaining = [.. curves];
+
+            if (remaining.Count == 0)
+            {
+                return sorted;
+            }
+
+            sorted.Add(remaining[0]);
+            remaining.RemoveAt(0);
+
+            while (remaining.Count > 0)
+            {
+                Curve last = sorted[sorted.Count - 1];
+                XYZ endPoint = last.GetEndPoint(1);
+
+                bool found = false;
+                for (int i = 0; i < remaining.Count; i++)
+                {
+                    Curve next = remaining[i];
+
+                    // Проверка начала следующей кривой (совпадает с концом предыдущей)
+                    if (next.GetEndPoint(0).IsAlmostEqualTo(endPoint))
+                    {
+                        sorted.Add(next);
+                        remaining.RemoveAt(i);
+                        found = true;
+                        break;
+                    }
+                    // Проверка конца следующей кривой (совпадает с концом предыдущей) -> разворот
+                    else if (next.GetEndPoint(1).IsAlmostEqualTo(endPoint))
+                    {
+                        sorted.Add(next.CreateReversed());
+                        remaining.RemoveAt(i);
+                        found = true;
+                        break;
+                    }
+                }
+
+                if (!found)
+                {
+                    // Если контур прерывается, пытаемся найти в обратную сторону или выбрасываем исключение
+                    throw new InvalidOperationException("Выбранные линии не образуют непрерывный контур. Проверьте стыковку линий.");
+                }
+            }
+
+            return sorted;
+        }
+
         private Curve TransformCurveToFamily(Curve curve)
         {
-            // Преобразование кривой из проекта в локальные координаты семейства
+            // Проецирование на плоскость Z=0 (SketchPlane семейства)
             XYZ start = curve.GetEndPoint(0);
             XYZ end = curve.GetEndPoint(1);
-            return Line.CreateBound(start, end);
+
+            XYZ start0 = new(start.X, start.Y, 0);
+            XYZ end0 = new(end.X, end.Y, 0);
+
+            if (curve is Arc arc)
+            {
+                XYZ mid = arc.Evaluate(0.5, true);
+                XYZ mid0 = new(mid.X, mid.Y, 0);
+                try
+                {
+                    return Arc.Create(start0, end0, mid0);
+                }
+                catch
+                {
+                    // Fallback to Line if Arc creation fails (e.g. collinear points)
+                    return Line.CreateBound(start0, end0);
+                }
+            }
+
+            return Line.CreateBound(start0, end0);
         }
 
         private SketchPlane CreateSketchPlane(Document familyDoc)

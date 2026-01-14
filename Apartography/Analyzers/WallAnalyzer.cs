@@ -71,11 +71,11 @@ namespace Apartography.Analyzers
                     {
                         uidoc.ShowElements(exteriorWallIds);
                         uidoc.Selection.SetElementIds(exteriorWallIds);
-                        TaskDialog.Show("Результат", $"Найдено {exteriorWallIds.Count} наружных стен.");
+                        _ = TaskDialog.Show("Результат", $"Найдено {exteriorWallIds.Count} наружных стен.");
                     }
                     else
                     {
-                        TaskDialog.Show("Результат", "Наружные стены не найдены.");
+                        _ = TaskDialog.Show("Результат", "Наружные стены не найдены.");
                     }
                     return;
                 }

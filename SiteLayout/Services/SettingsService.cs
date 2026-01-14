@@ -27,14 +27,12 @@ namespace SiteLayout.Services
             string json = File.ReadAllText(SettingsPath);
             SiteLayoutParameters? parameters = JsonConvert.DeserializeObject<SiteLayoutParameters>(json);
 
-            return parameters == null
-                ? new SiteLayoutParameters
-                {
-                    FirstFloorHeight = 3500,
-                    TypicalFloorHeight = 3000,
-                    TypicalFloorsCount = 5
-                }
-                : parameters;
+            return parameters ?? new SiteLayoutParameters
+            {
+                FirstFloorHeight = 3500,
+                TypicalFloorHeight = 3000,
+                TypicalFloorsCount = 5
+            };
         }
 
         public static void SaveParameters(SiteLayoutParameters parameters)
