@@ -182,40 +182,20 @@ namespace SiteLayout.Services
 
         private static void EnableMassVisibilityOnView(View view)
         {
-            if (view.IsTemplate)
+            if (!view.IsTemplate)
             {
-                Debug.WriteLine("Cannot enable Mass visibility on template view.");
-                return;
-            }
+                Parameter? showMassParam = view.get_Parameter(BuiltInParameter.VIEW_SHOW_MASSING);
 
-            Document doc = view.Document;
-
-            // 1. Включаем режим отображения Mass через параметр вида
-            // Это эквивалент UI: Massing & Site → Show Mass → Show Mass Form and Floors
-            Parameter? showMassParam = view.get_Parameter(BuiltInParameter.VIEW_SHOW_MASSING);
-
-            if (showMassParam is not null)
-            {
-                if (!showMassParam.IsReadOnly)
+                if (showMassParam is not null && !showMassParam.IsReadOnly)
                 {
                     bool success = showMassParam.Set(1); // 1 = Show, 0 = Hide
                     Debug.WriteLine($"VIEW_SHOW_MASSING set to 1: {success}");
                 }
-                else
-                {
-                    Debug.WriteLine("VIEW_SHOW_MASSING parameter is read-only on this view.");
-                }
-            }
-            else
-            {
-                Debug.WriteLine("VIEW_SHOW_MASSING parameter not found on this view type.");
-            }
 
-            // 2. Убеждаемся что категория OST_Mass не скрыта на виде
-            SetCategoryVisible(view, BuiltInCategory.OST_Mass);
+                SetCategoryVisible(view, BuiltInCategory.OST_Mass);
 
-            // 3. Также включаем OST_MassFloor для полноты
-            SetCategoryVisible(view, BuiltInCategory.OST_MassFloor);
+                SetCategoryVisible(view, BuiltInCategory.OST_MassFloor);
+            }
         }
 
         private static void SetCategoryVisible(View view, BuiltInCategory category)
