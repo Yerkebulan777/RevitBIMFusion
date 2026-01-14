@@ -34,9 +34,18 @@ namespace SiteLayout.ViewModels
         }
 
         /// <summary>
+        /// Высота парапета [мм]
+        /// </summary>
+        public double ParapetHeightMm
+        {
+            get;
+            set { field = value; OnPropertyChanged(); OnPropertyChanged(nameof(TotalHeightMm)); }
+        }
+
+        /// <summary>
         /// Общая высота здания [мм]
         /// </summary>
-        public double TotalHeightMm => FirstFloorHeightMm + (TypicalFloorHeightMm * TypicalFloorsCount);
+        public double TotalHeightMm => FirstFloorHeightMm + (TypicalFloorHeightMm * TypicalFloorsCount) + ParapetHeightMm;
 
         public SiteLayoutParameters GetParameters()
         {
@@ -44,7 +53,8 @@ namespace SiteLayout.ViewModels
             {
                 FirstFloorHeightMm = FirstFloorHeightMm,
                 TypicalFloorHeightMm = TypicalFloorHeightMm,
-                TypicalFloorsCount = TypicalFloorsCount
+                TypicalFloorsCount = TypicalFloorsCount,
+                ParapetHeightMm = ParapetHeightMm
             };
         }
 
@@ -53,6 +63,7 @@ namespace SiteLayout.ViewModels
             FirstFloorHeightMm = parameters.FirstFloorHeightMm;
             TypicalFloorHeightMm = parameters.TypicalFloorHeightMm;
             TypicalFloorsCount = parameters.TypicalFloorsCount;
+            ParapetHeightMm = parameters.ParapetHeightMm;
         }
 
         public event PropertyChangedEventHandler? PropertyChanged;

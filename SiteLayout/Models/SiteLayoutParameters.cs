@@ -18,8 +18,13 @@ namespace SiteLayout.Models
         public int TypicalFloorsCount { get; set; } = 9;
 
         /// <summary>
+        /// Высота парапета в миллиметрах (по умолчанию 1200 мм)
+        /// </summary>
+        public double ParapetHeightMm { get; set; } = 1200;
+
+        /// <summary>
         /// Общая высота здания в миллиметрах
         /// </summary>
-        public double TotalHeightMm => FirstFloorHeightMm + (TypicalFloorHeightMm * TypicalFloorsCount);
+        public double TotalHeightMm => FirstFloorHeightMm + (TypicalFloorHeightMm * TypicalFloorsCount) + ParapetHeightMm;
     }
 }
