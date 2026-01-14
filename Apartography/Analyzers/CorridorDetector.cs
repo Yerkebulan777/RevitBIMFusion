@@ -26,7 +26,7 @@ namespace Apartography.Analyzers
                 _logger?.LogInformation("Общая площадь: {TotalArea:F2} м?. Лимит коридоров (10%): {MaxArea:F2} м?", totalArea, maxCorridorArea);
 
                 // 2. Вычисляем веса и собираем список кандидатов
-                var candidates = new List<(RoomInfo Room, double Weight)>();
+                List<(RoomInfo Room, double Weight)> candidates = [];
 
                 foreach (RoomInfo room in context.Graph.Values)
                 {
@@ -41,12 +41,12 @@ namespace Apartography.Analyzers
                 // 4. Набираем коридоры
                 double currentCorridorArea = 0;
 
-                foreach (var candidate in candidates)
+                foreach ((RoomInfo? Room, double Weight) in candidates)
                 {
                     // Условие выхода: вес <= 0
-                    if (candidate.Weight <= 0)
+                    if (Weight <= 0)
                     {
-                        _logger?.LogDebug("Остановка: вес {Weight:F2} <= 0 для {Name}", candidate.Weight, candidate.Room.Room.Name);
+                        _logger?.LogDebug("Остановка: вес {Weight:F2} <= 0 для {Name}", Weight, Room.Room.Name);
                         break;
                     }
 
@@ -58,17 +58,17 @@ namespace Apartography.Analyzers
                     }
 
                     // Проверка: влезает ли помещение в лимит
-                    if (currentCorridorArea + candidate.Room.RoomArea <= maxCorridorArea)
+                    if (currentCorridorArea + Room.RoomArea <= maxCorridorArea)
                     {
-                        corridors.Add(candidate.Room);
-                        currentCorridorArea += candidate.Room.RoomArea;
+                        corridors.Add(Room);
+                        currentCorridorArea += Room.RoomArea;
                         _logger?.LogDebug("КОРИДОР: {Name} (Вес: {Weight:F2}, Площадь: {Area:F2}). Итого: {Sum:F2}/{Max:F2}",
-                            candidate.Room.Room.Name, candidate.Weight, candidate.Room.RoomArea, currentCorridorArea, maxCorridorArea);
+                            Room.Room.Name, Weight, Room.RoomArea, currentCorridorArea, maxCorridorArea);
                     }
                     else
                     {
                         _logger?.LogDebug("ПРОПУСК: {Name} (Вес: {Weight:F2}, Площадь: {Area:F2}) - превысит лимит",
-                            candidate.Room.Room.Name, candidate.Weight, candidate.Room.RoomArea);
+                            Room.Room.Name, Weight, Room.RoomArea);
                     }
                 }
 

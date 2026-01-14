@@ -1,7 +1,7 @@
 ﻿using Autodesk.Revit.UI;
 using System.Reflection;
 
-namespace RevitUtils.RevitHelpers
+namespace RevitUtils.Helpers
 {
     public static class RibbonPanelHelper
     {

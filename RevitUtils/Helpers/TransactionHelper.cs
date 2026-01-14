@@ -1,6 +1,6 @@
 ﻿using Autodesk.Revit.DB;
 
-namespace RevitUtils.RevitHelpers
+namespace RevitUtils.Helpers
 {
     public static class TransactionHelper
     {
@@ -32,7 +32,7 @@ namespace RevitUtils.RevitHelpers
 
         public static void DeleteElements(Document doc, ICollection<ElementId> elemtIds)
         {
-            List<ElementId> idsToDelete = new List<ElementId>(elemtIds);
+            List<ElementId> idsToDelete = [.. elemtIds];
             using Transaction trx = new(doc, "DeleteElements");
             if (trx.Start() == TransactionStatus.Started)
             {

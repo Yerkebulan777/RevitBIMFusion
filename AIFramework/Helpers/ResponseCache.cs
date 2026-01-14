@@ -29,10 +29,14 @@ namespace AIFramework.Helpers
         public Task<string> GetOrAddAsync(string key, Func<Task<string>> factory)
         {
             if (key == null)
+            {
                 throw new ArgumentNullException(nameof(key));
+            }
 
             if (factory == null)
+            {
                 throw new ArgumentNullException(nameof(factory));
+            }
 
             // Check if entry exists and is not expired
             if (_cache.TryGetValue(key, out (DateTime created, Task<string> task) existing))

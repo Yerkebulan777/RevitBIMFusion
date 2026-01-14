@@ -1,7 +1,7 @@
 ﻿using Autodesk.Revit.DB;
 using CommonUtils.FileSystem;
 
-namespace RevitUtils
+namespace RevitUtils.Helpers
 {
     internal static class RevitFilePathHelper
     {

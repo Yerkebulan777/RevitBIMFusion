@@ -1,13 +1,12 @@
 ﻿using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Architecture;
 using Autodesk.Revit.UI;
-using RevitUtils.RevitHelpers;
 using System.Diagnostics;
 using Color = Autodesk.Revit.DB.Color;
 using Level = Autodesk.Revit.DB.Level;
 using View = Autodesk.Revit.DB.View;
 
-namespace RevitUtils
+namespace RevitUtils.Helpers
 {
     public static class RevitViewHelper
     {
@@ -194,8 +193,8 @@ namespace RevitUtils
             try
             {
                 HashSet<ElementId> toHideIds = toHide != null
-                    ? new HashSet<ElementId>(toHide.Select(bic => new ElementId(bic)))
-                    : new HashSet<ElementId>();
+                    ? [.. toHide.Select(bic => new ElementId(bic))]
+                    : [];
 
                 if (TransactionStatus.Started == trx.Start())
                 {

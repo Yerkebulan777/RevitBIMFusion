@@ -1,4 +1,3 @@
-#nullable enable
 
 using Apartography.Model;
 using Apartography.Services;

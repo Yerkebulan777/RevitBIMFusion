@@ -2,6 +2,7 @@ using CommonUtils.Commands;
 using CommonUtils.Modularity;
 using Microsoft.Extensions.DependencyInjection;
 using SiteLayout.Commands;
+using SiteLayout.Services;
 using SiteLayout.ViewModels;
 using SiteLayout.Views;
 
@@ -11,11 +12,15 @@ public sealed class SiteLayoutModule : IServiceModule
 {
     public void RegisterServices(IServiceCollection services)
     {
-        // Register command handler
-        services.AddKeyedScoped<ICommandHandler, SiteLayoutHandler>(nameof(SiteLayoutHandler));
+        // Register command handlers
+        _ = services.AddKeyedScoped<ICommandHandler, SiteLayoutHandler>(nameof(SiteLayoutHandler));
+        _ = services.AddKeyedScoped<ICommandHandler, CreateParametricMassHandler>(nameof(CreateParametricMassHandler));
+
+        // Register services
+        _ = services.AddTransient<MassCreationService>();
 
         // Register View and ViewModel
-        services.AddTransient<SiteLayoutViewModel>();
-        services.AddTransient<SiteLayoutView>();
+        _ = services.AddTransient<SiteLayoutViewModel>();
+        _ = services.AddTransient<SiteLayoutView>();
     }
 }

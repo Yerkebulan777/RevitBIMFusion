@@ -1,7 +1,7 @@
 ﻿using Autodesk.Revit.DB;
 using Document = Autodesk.Revit.DB.Document;
 
-namespace RevitUtils
+namespace RevitUtils.Helpers
 {
     internal static class ClashHelper
     {

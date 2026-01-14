@@ -83,9 +83,9 @@ namespace Apartography.Analyzers
                     room.GetBoundarySegments(new SpatialElementBoundaryOptions());
 
                 // Обход всех контуров (обычно 1 внешний + 0-N внутренних)
-                foreach (var loop in boundaries)
+                foreach (IList<BoundarySegment> loop in boundaries)
                 {
-                    foreach (var segment in loop)
+                    foreach (BoundarySegment segment in loop)
                     {
                         // Проверяем, что сегмент - прямая линия
                         if (segment.GetCurve() is Line line)
@@ -229,8 +229,8 @@ namespace Apartography.Analyzers
             XYZ p1End = ProjectPointOnLine(line1.GetEndPoint(1), line2);
 
             // Концы line2
-            XYZ p2Start = line2.GetEndPoint(0);
-            XYZ p2End = line2.GetEndPoint(1);
+            _ = line2.GetEndPoint(0);
+            _ = line2.GetEndPoint(1);
 
             // Вычисляем параметры проекций на line2 (от 0 до 1)
             // t=0 соответствует p2Start, t=1 соответствует p2End
@@ -277,7 +277,7 @@ namespace Apartography.Analyzers
             XYZ toPoint = point - lineStart;
             double t = toPoint.DotProduct(direction);
 
-            return lineStart + t * direction;
+            return lineStart + (t * direction);
         }
 
         /// <summary>
@@ -341,11 +341,11 @@ namespace Apartography.Analyzers
 
                     // УСЛОВИЕ 2: Близость И наличие двери (спецификация п. 1.2)
                     double distance = DistanceBetweenParallelLines(lineA, lineB);
-                    bool condition2 = (distance < MAX_DISTANCE_MM && hasDoorConnection);
+                    bool condition2 = distance < MAX_DISTANCE_MM && hasDoorConnection;
 
                     // УСЛОВИЕ 3: Проекционное перекрытие (спецификация п. 1.2)
                     double overlap = GetOverlapLength(lineA, lineB);
-                    bool condition3 = (overlap >= MIN_OVERLAP_MM);
+                    bool condition3 = overlap >= MIN_OVERLAP_MM;
 
                     // Проверка: (УСЛОВИЕ 1) И (УСЛОВИЕ 2 ИЛИ УСЛОВИЕ 3)
                     if (condition2 || condition3)

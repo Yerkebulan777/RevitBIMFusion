@@ -1,7 +1,7 @@
 ﻿using Autodesk.Revit.DB;
 using System.Diagnostics;
 
-namespace RevitUtils.RevitHelpers
+namespace RevitUtils.Helpers
 {
     internal static class RevitLinkHelper
     {
@@ -140,10 +140,7 @@ namespace RevitUtils.RevitHelpers
             // Логика установки координат в проекте
             ProjectLocation projectLocation = doc.ActiveProjectLocation;
             LocationPoint? projectLocationPoint = projectLocation.Location as LocationPoint;
-            if (projectLocationPoint != null)
-            {
-                projectLocationPoint.Point = coordinates;
-            }
+            _ = projectLocationPoint?.Point = coordinates;
         }
 
     }

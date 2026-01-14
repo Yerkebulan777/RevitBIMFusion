@@ -1,5 +1,4 @@
-﻿#nullable enable
-namespace CommonUtils.Commands;
+﻿namespace CommonUtils.Commands;
 
 public interface ICommandHandler
 {

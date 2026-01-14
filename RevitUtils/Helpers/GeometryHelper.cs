@@ -1,7 +1,7 @@
 ﻿using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Architecture;
 
-namespace RevitUtils.RevitHelpers
+namespace RevitUtils.Helpers
 {
     public static class GeometryHelper
     {
@@ -33,7 +33,7 @@ namespace RevitUtils.RevitHelpers
         public static List<Element> GetElementsInRoom(IList<Element> elements, Room room)
         {
             Document document = room.Document;
-            List<Element> elementsInRoom = new List<Element>();
+            List<Element> elementsInRoom = [];
 
             foreach (Element element in elements)
             {
@@ -75,11 +75,11 @@ namespace RevitUtils.RevitHelpers
             {
                 centroid = locationPoint.Point;
 
-                List<XYZ> boundaryPoints = new List<XYZ>();
+                List<XYZ> boundaryPoints = [];
 
                 if (room.Perimeter > 0)
                 {
-                    SpatialElementBoundaryOptions options = new SpatialElementBoundaryOptions()
+                    SpatialElementBoundaryOptions options = new()
                     {
                         SpatialElementBoundaryLocation = SpatialElementBoundaryLocation.Finish
                     };

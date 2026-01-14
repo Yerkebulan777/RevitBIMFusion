@@ -47,7 +47,7 @@ public static class TypePurgeUtility
                     using Transaction transaction = new(doc, "DeleteElement type");
 
                     FailureHandlingOptions failureOptions = transaction.GetFailureHandlingOptions();
-                    failureOptions = failureOptions.SetFailuresPreprocessor(new global::RevitUtils.WarningSwallower());
+                    failureOptions = failureOptions.SetFailuresPreprocessor(null);
                     failureOptions = failureOptions.SetClearAfterRollback(true);
                     transaction.SetFailureHandlingOptions(failureOptions);
 

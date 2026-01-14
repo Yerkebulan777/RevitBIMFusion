@@ -20,7 +20,7 @@ namespace Apartography.Model
         public int RoomCount { get; set; }
 
         // Коллекция помещений квартиры
-        public List<RoomInfo> ApartmentRooms { get; } = new();
+        public List<RoomInfo> ApartmentRooms { get; } = [];
     }
 
 

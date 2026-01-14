@@ -26,12 +26,12 @@ namespace CommonUtils
             {
                 return false;
             }
-            var normalizedPath = path.Replace('/', '\\').Trim();
+            string normalizedPath = path.Replace('/', '\\').Trim();
             if (normalizedPath.Contains("..") || normalizedPath.Contains(":\\"))
             {
                 return false;
             }
-            foreach (var allowedPath in AllowedPaths)
+            foreach (string allowedPath in AllowedPaths)
             {
                 if (normalizedPath.StartsWith(allowedPath, StringComparison.OrdinalIgnoreCase))
                 {

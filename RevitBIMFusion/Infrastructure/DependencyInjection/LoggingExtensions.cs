@@ -23,7 +23,7 @@ public static class LoggingExtensions
             // Ensure that log directory exists
             if (!System.IO.Directory.Exists(logDir))
             {
-                System.IO.Directory.CreateDirectory(logDir);
+                _ = System.IO.Directory.CreateDirectory(logDir);
             }
         }
         catch (Exception ex)

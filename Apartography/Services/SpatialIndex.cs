@@ -1,5 +1,6 @@
 using Apartography.Model;
 using Autodesk.Revit.DB;
+using System.Diagnostics;
 
 namespace Apartography.Services
 {
@@ -208,12 +209,7 @@ namespace Apartography.Services
         /// </summary>
         public List<RoomInfo> GetRoomsInCell(int x, int y)
         {
-            if (_grid.TryGetValue((x, y), out List<RoomInfo>? rooms))
-            {
-                return rooms;
-            }
-
-            return [];
+            return _grid.TryGetValue((x, y), out List<RoomInfo>? rooms) ? rooms : [];
         }
 
         // ===================================================================
@@ -309,7 +305,7 @@ namespace Apartography.Services
         public int GetTotalRoomCount()
         {
             int count = 0;
-            foreach (var rooms in _grid.Values)
+            foreach (List<RoomInfo> rooms in _grid.Values)
             {
                 count += rooms.Count;
             }
@@ -328,12 +324,7 @@ namespace Apartography.Services
         /// </summary>
         public double GetAverageRoomsPerCell()
         {
-            if (_grid.Count == 0)
-            {
-                return 0;
-            }
-
-            return (double)GetTotalRoomCount() / _grid.Count;
+            return _grid.Count == 0 ? 0 : (double)GetTotalRoomCount() / _grid.Count;
         }
 
         /// <summary>
@@ -405,7 +396,7 @@ namespace Apartography.Services
         {
             // Создать граф
             Dictionary<ElementId, RoomInfo> graph = [];
-            foreach (var room in rooms)
+            foreach (RoomInfo room in rooms)
             {
                 graph[room.Room.Id] = room;
             }
@@ -423,7 +414,10 @@ namespace Apartography.Services
                 foreach (RoomInfo roomB in nearby)
                 {
                     // Пропустить само помещение
-                    if (roomA == roomB) continue;
+                    if (roomA == roomB)
+                    {
+                        continue;
+                    }
 
                     // Проверить, есть ли дверь между помещениями
                     bool hasDoor = roomA.Doors.Any(d =>
@@ -455,7 +449,7 @@ namespace Apartography.Services
         /// </summary>
         public static void BenchmarkPerformance(List<RoomInfo> rooms)
         {
-            var sw = System.Diagnostics.Stopwatch.StartNew();
+            Stopwatch sw = System.Diagnostics.Stopwatch.StartNew();
 
             // Метод 1: Наивный O(N?)
             sw.Restart();
@@ -477,9 +471,9 @@ namespace Apartography.Services
             index.AddRooms(rooms);
 
             int comparisons2 = 0;
-            foreach (var room in rooms)
+            foreach (RoomInfo room in rooms)
             {
-                var nearby = index.GetNearbyRooms(room, radius: 1);
+                List<RoomInfo> nearby = index.GetNearbyRooms(room, radius: 1);
                 comparisons2 += nearby.Count;
             }
             sw.Stop();

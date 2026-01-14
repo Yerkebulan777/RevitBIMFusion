@@ -24,17 +24,19 @@ namespace SiteLayout.Services
                 };
             }
 
-            var json = File.ReadAllText(SettingsPath);
+            string json = File.ReadAllText(SettingsPath);
             return JsonConvert.DeserializeObject<MassParameters>(json);
         }
 
         public static void SaveParameters(MassParameters parameters)
         {
-            var directory = Path.GetDirectoryName(SettingsPath);
+            string directory = Path.GetDirectoryName(SettingsPath);
             if (!Directory.Exists(directory))
-                Directory.CreateDirectory(directory);
+            {
+                _ = Directory.CreateDirectory(directory);
+            }
 
-            var json = JsonConvert.SerializeObject(parameters, Formatting.Indented);
+            string json = JsonConvert.SerializeObject(parameters, Formatting.Indented);
             File.WriteAllText(SettingsPath, json);
         }
     }

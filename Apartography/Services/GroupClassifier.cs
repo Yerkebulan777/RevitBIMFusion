@@ -39,7 +39,10 @@ namespace Apartography.Services
             int totalRooms = group.Rooms.Count;
 
             // Если пусто, то неизвестно
-            if (totalRooms == 0) return RoomCategoryType.Unknown;
+            if (totalRooms == 0)
+            {
+                return RoomCategoryType.Unknown;
+            }
 
             bool hasKitchen = false;
             bool hasEntrance = false;
@@ -58,18 +61,35 @@ namespace Apartography.Services
             {
                 double area = node.RoomArea;
                 totalGroupRoomsArea += area;
-                if (area > maxRoomArea) maxRoomArea = area;
+                if (area > maxRoomArea)
+                {
+                    maxRoomArea = area;
+                }
 
-                if (node.Mapping == null) continue;
+                if (node.Mapping == null)
+                {
+                    continue;
+                }
 
                 string designation = node.Mapping.Designation.ToLower();
                 string keyName = node.Mapping.KeyName.ToLower();
                 string name = node.Room?.Name?.ToLower() ?? "";
 
                 // Подсчет площадей по типам
-                if (designation.Contains("квартира")) apartmentAreaRooms += area;
-                if (name.Contains("паркинг") || designation.Contains("паркинг")) parkingAreaRooms += area;
-                if (name.Contains("офис") || designation.Contains("офис")) officeAreaRooms += area;
+                if (designation.Contains("квартира"))
+                {
+                    apartmentAreaRooms += area;
+                }
+
+                if (name.Contains("паркинг") || designation.Contains("паркинг"))
+                {
+                    parkingAreaRooms += area;
+                }
+
+                if (name.Contains("офис") || designation.Contains("офис"))
+                {
+                    officeAreaRooms += area;
+                }
 
                 // Признаки помещений
 
@@ -80,10 +100,25 @@ namespace Apartography.Services
                     hasKitchenLiving = true;
                 }
 
-                if (keyName.Contains("кухня") || keyName.Contains("кухонная зона") || name.Contains("кухня")) hasKitchen = true;
-                if (keyName.Contains("прихожая") || name.Contains("прихожая")) hasEntrance = true;
-                if (keyName.Contains("с/у") || keyName.Contains("ванная") || name.Contains("с/у")) hasBathroom = true;
-                if (keyName.Contains("гостиная") || keyName.Contains("спальня") || name.Contains("гостиная") || name.Contains("спальня")) hasLivingRoom = true;
+                if (keyName.Contains("кухня") || keyName.Contains("кухонная зона") || name.Contains("кухня"))
+                {
+                    hasKitchen = true;
+                }
+
+                if (keyName.Contains("прихожая") || name.Contains("прихожая"))
+                {
+                    hasEntrance = true;
+                }
+
+                if (keyName.Contains("с/у") || keyName.Contains("ванная") || name.Contains("с/у"))
+                {
+                    hasBathroom = true;
+                }
+
+                if (keyName.Contains("гостиная") || keyName.Contains("спальня") || name.Contains("гостиная") || name.Contains("спальня"))
+                {
+                    hasLivingRoom = true;
+                }
             }
 
             // Если есть объединенная кухня-гостиная, считаем что есть и кухня и гостиная
@@ -95,7 +130,10 @@ namespace Apartography.Services
 
             // 5.2. ПРАВИЛА КЛАССИФИКАЦИИ
 
-            if (totalGroupRoomsArea < 0.1) return RoomCategoryType.Unknown; // Защита от деления на 0
+            if (totalGroupRoomsArea < 0.1)
+            {
+                return RoomCategoryType.Unknown; // Защита от деления на 0
+            }
 
             double apartmentRatio = apartmentAreaRooms / totalGroupRoomsArea;
             double officeRatio = officeAreaRooms / totalGroupRoomsArea;
@@ -160,50 +198,43 @@ namespace Apartography.Services
 
             // БОЛЬШОЕ КОММЕРЧЕСКОЕ
             // Правило 8: Любое помещение >= 100 м? (если не попало в другие категории)
-            if (maxRoomArea >= 100.0)
-            {
-                return RoomCategoryType.Public;
-            }
-
-            return RoomCategoryType.Unknown;
+            return maxRoomArea >= 100.0 ? RoomCategoryType.Public : RoomCategoryType.Unknown;
         }
 
         private static RoomCategoryType CheckResidential(RoomGroup group)
         {
-            var warnings = ValidateApartmentAreas(group);
+            List<string> warnings = ValidateApartmentAreas(group);
 
             if (warnings.Count > 0)
             {
                 // Логирование предупреждений (можно заменить на логгер)
-                foreach (var w in warnings)
+                foreach (string w in warnings)
                 {
                     Console.WriteLine($"[Group {group.GroupId}] {w}");
                 }
             }
 
-            if (warnings.Any(w => w.StartsWith("CRITICAL")))
-            {
-                return RoomCategoryType.Unknown;
-            }
-
-            return RoomCategoryType.Residential;
+            return warnings.Any(w => w.StartsWith("CRITICAL")) ? RoomCategoryType.Unknown : RoomCategoryType.Residential;
         }
 
         private static List<string> ValidateApartmentAreas(RoomGroup group)
         {
-            var warnings = new List<string>();
+            List<string> warnings = [];
 
-            var livingRooms = new List<RoomInfo>();
-            var kitchens = new List<RoomInfo>();
-            var bathrooms = new List<RoomInfo>();
+            List<RoomInfo> livingRooms = [];
+            List<RoomInfo> kitchens = [];
+            List<RoomInfo> bathrooms = [];
 
             double totalArea = 0;
 
-            foreach (var room in group.Rooms)
+            foreach (RoomInfo room in group.Rooms)
             {
                 totalArea += room.RoomArea;
 
-                if (room.Mapping == null) continue;
+                if (room.Mapping == null)
+                {
+                    continue;
+                }
 
                 string name = room.Room?.Name?.ToLower() ?? "";
                 string keyName = room.Mapping.KeyName.ToLower();
@@ -220,12 +251,22 @@ namespace Apartography.Services
                     isLiving = true;
                 }
 
-                if (isKitchen) kitchens.Add(room);
+                if (isKitchen)
+                {
+                    kitchens.Add(room);
+                }
+
                 if (isLiving)
                 {
-                    if (!livingRooms.Contains(room)) livingRooms.Add(room);
+                    if (!livingRooms.Contains(room))
+                    {
+                        livingRooms.Add(room);
+                    }
                 }
-                if (isBathroom) bathrooms.Add(room);
+                if (isBathroom)
+                {
+                    bathrooms.Add(room);
+                }
             }
 
             // 1. Living Room Check
@@ -245,7 +286,7 @@ namespace Apartography.Services
             }
 
             // 2. Kitchen Check
-            foreach (var k in kitchens)
+            foreach (RoomInfo k in kitchens)
             {
                 string name = k.Room?.Name?.ToLower() ?? "";
                 string keyName = k.Mapping?.KeyName?.ToLower() ?? "";
@@ -266,7 +307,7 @@ namespace Apartography.Services
             }
 
             // 3. Bathroom Check
-            foreach (var b in bathrooms)
+            foreach (RoomInfo b in bathrooms)
             {
                 string name = b.Room?.Name?.ToLower() ?? "";
                 string keyName = b.Mapping?.KeyName?.ToLower() ?? "";

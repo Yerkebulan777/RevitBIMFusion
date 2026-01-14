@@ -2,7 +2,6 @@ using Apartography.Model;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Architecture;
 using Microsoft.Extensions.Logging;
-using RevitUtils;
 using RevitUtils.Helpers;
 
 namespace Apartography.Analyzers

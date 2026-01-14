@@ -2,7 +2,7 @@
 using System.Text;
 
 
-namespace RevitUtils
+namespace RevitUtils.Failures
 {
     public sealed class WarningSwallower : IFailuresPreprocessor
     {

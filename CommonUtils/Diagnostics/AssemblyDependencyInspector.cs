@@ -89,7 +89,7 @@ namespace CommonUtils.Diagnostics
                 if (conflictsList.Any())
                 {
                     _ = sb.AppendLine("Version Conflicts:");
-                    foreach (var c in conflictsList)
+                    foreach ((string name, List<string> versions) c in conflictsList)
                     {
                         _ = sb.AppendLine("  " + c.name + ": " + string.Join(", ", c.versions));
                     }
@@ -131,16 +131,16 @@ namespace CommonUtils.Diagnostics
                     _logger.LogWarning("Conflict: {Name} expects {ExpectedVersion}, loaded {ActualVersion}", name, expectedVer, actualVer);
                 }
 
-                return new DependencyAnalysisResult(refName, true, loadedVer, false, hasConflict, default(string?));
+                return new DependencyAnalysisResult(refName, true, loadedVer, false, hasConflict, default);
             }
             catch (FileNotFoundException)
             {
                 _logger.LogError("Missing: {Name}", refName.Name);
-                return new DependencyAnalysisResult(refName, false, default(string?), true, false, default(string?));
+                return new DependencyAnalysisResult(refName, false, default, true, false, default);
             }
             catch (Exception ex)
             {
-                return new DependencyAnalysisResult(refName, false, default(string?), false, false, ex.Message);
+                return new DependencyAnalysisResult(refName, false, default, false, false, ex.Message);
             }
         }
 

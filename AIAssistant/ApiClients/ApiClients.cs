@@ -16,7 +16,7 @@ namespace AIAssistant.ApiClients
     {
         private static readonly Lazy<HttpClient> SharedHttpClient = new(() =>
         {
-            var client = new HttpClient
+            HttpClient client = new()
             {
                 Timeout = TimeSpan.FromSeconds(60)
             };

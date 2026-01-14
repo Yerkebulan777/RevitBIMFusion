@@ -24,17 +24,17 @@ public class Application : ExternalApplication
     {
         RibbonPanel panel = Application.CreatePanel("Commands", "RevitBIMFusion");
 
-        panel.AddPushButton<ApartographyDispatchedCommand>("Apartography")
+        _ = panel.AddPushButton<ApartographyDispatchedCommand>("Apartography")
             .SetImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon16.png")
             .SetLargeImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon32.png")
             .SetToolTip("Автоматическая квартирография");
 
-        panel.AddPushButton<SiteLayoutDispatchedCommand>("SiteLayout")
+        _ = panel.AddPushButton<SiteLayoutDispatchedCommand>("SiteLayout")
              .SetImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon16.png")
              .SetLargeImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon32.png")
              .SetToolTip("Концептуальная посадка зданий и соружений");
 
-        panel.AddPushButton<ExampleAboutDispatchedCommand>("About")
+        _ = panel.AddPushButton<ExampleAboutDispatchedCommand>("About")
              .SetImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon16.png")
              .SetLargeImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon32.png")
              .SetToolTip("Информация о плагине");

@@ -2,7 +2,7 @@
 using System.Text;
 using Document = Autodesk.Revit.DB.Document;
 
-namespace RevitUtils.RevitHelpers
+namespace RevitUtils.Helpers
 {
     public static class CategoryHelper
     {

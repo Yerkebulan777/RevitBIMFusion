@@ -7,6 +7,6 @@ public sealed class AIAssistantModule : IServiceModule
 {
     public void RegisterServices(IServiceCollection services)
     {
-        services.AddSingleton<AIAssistant>();
+        _ = services.AddSingleton<AIAssistant>();
     }
 }

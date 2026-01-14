@@ -1,4 +1,3 @@
-#nullable enable
 
 using Apartography.Analyzers;
 using Apartography.Model;
@@ -215,17 +214,11 @@ public sealed class LevelAnalysisStage : IAnalysisStage
                 c.Room?.Name?.ToLower().Contains(RoomNames.LiftCorridor) == true ||
                 c.Room?.Name?.ToLower().Contains(RoomNames.Stairway) == true);
 
-            if (stairCorridor?.Room?.Location is LocationPoint loc)
-            {
-                return loc.Point;
-            }
-
-            if (stairInstances.Count > 0)
-            {
-                return stairInstances[0];
-            }
-
-            return corridors.FirstOrDefault()?.Room?.Location is LocationPoint defaultLoc
+            return stairCorridor?.Room?.Location is LocationPoint loc
+                ? loc.Point
+                : stairInstances.Count > 0
+                ? stairInstances[0]
+                : corridors.FirstOrDefault()?.Room?.Location is LocationPoint defaultLoc
                 ? defaultLoc.Point
                 : XYZ.Zero;
         }

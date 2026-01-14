@@ -23,24 +23,21 @@ public sealed class ApartographyHandler(ILogger<ApartographyHandler> logger) : I
         {
             _logger.LogInformation("Starting apartment analysis");
 
-            UIDocument uidoc = context.UiDocument;
-            Document doc = uidoc.Document;
+            UIDocument? uidocNullable = context.UiDocument;
 
-            if (doc.IsFamilyDocument)
+            if (uidocNullable is not null)
             {
-                string message = "Apartment analysis is only available for project documents";
-                _logger.LogWarning(message);
-                context.Message = message;
-                context.Result = Result.Cancelled;
-                return;
+                UIDocument uidoc = uidocNullable;
+                Document doc = uidoc.Document;
+
+                RoomAnalyzer analyzer = context.ServiceProvider.GetRequiredService<RoomAnalyzer>();
+
+                List<RoomInfo> results = ExecuteAnalysis(doc, analyzer);
+
+                _logger.LogInformation("Analysis completed successfully. Processed {RoomCount} rooms", results.Count);
+
+                context.Result = Result.Succeeded;
             }
-
-            RoomAnalyzer analyzer = context.ServiceProvider.GetRequiredService<RoomAnalyzer>();
-            List<RoomInfo> results = ExecuteAnalysis(doc, analyzer);
-
-            _logger.LogInformation("Analysis completed successfully. Processed {RoomCount} rooms", results.Count);
-
-            context.Result = Result.Succeeded;
         }
         catch (Exception ex)
         {
@@ -57,13 +54,13 @@ public sealed class ApartographyHandler(ILogger<ApartographyHandler> logger) : I
 
         using Transaction transaction = new(doc, "Apartment Analysis");
 
-        transaction.Start();
+        _ = transaction.Start();
 
         try
         {
             List<RoomInfo> results = analyzer.Analyze(doc);
 
-            transaction.Commit();
+            _ = transaction.Commit();
 
             return results;
         }
@@ -71,7 +68,7 @@ public sealed class ApartographyHandler(ILogger<ApartographyHandler> logger) : I
         {
             if (transaction.GetStatus() == TransactionStatus.Started)
             {
-                transaction.RollBack();
+                _ = transaction.RollBack();
             }
 
             throw;

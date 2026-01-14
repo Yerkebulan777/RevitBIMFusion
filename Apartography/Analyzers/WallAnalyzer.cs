@@ -1,6 +1,6 @@
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
-using RevitUtils;
+using RevitUtils.Helpers;
 
 namespace Apartography.Analyzers
 {
@@ -87,8 +87,8 @@ namespace Apartography.Analyzers
 
         private bool CheckRayHit(ReferenceIntersector intersector, XYZ origin, XYZ direction, double proximityLimit)
         {
-            ReferenceWithContext result = intersector.FindNearest(origin, direction);
-            return result != null && result.Proximity < proximityLimit;
+            ReferenceWithContext? result = intersector.FindNearest(origin, direction);
+            return result is not null && result.Proximity < proximityLimit;
         }
 
 

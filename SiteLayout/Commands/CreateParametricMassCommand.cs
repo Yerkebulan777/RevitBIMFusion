@@ -2,6 +2,7 @@ using Autodesk.Revit.Attributes;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 using Autodesk.Revit.UI.Selection;
+using SiteLayout.Models;
 using SiteLayout.Services;
 using SiteLayout.ViewModels;
 using SiteLayout.Views;
@@ -14,56 +15,57 @@ namespace SiteLayout.Commands
     {
         public Result Execute(ExternalCommandData commandData, ref string message, ElementSet elements)
         {
-            var uiApp = commandData.Application;
-            var uiDoc = uiApp.ActiveUIDocument;
-            var doc = uiDoc.Document;
+            UIApplication uiApp = commandData.Application;
+            UIDocument uiDoc = uiApp.ActiveUIDocument;
+            Document doc = uiDoc.Document;
 
             try
             {
-                var log = new StringBuilder();
-                log.AppendLine("→ Запуск создания параметрического Mass");
+                StringBuilder log = new();
+                _ = log.AppendLine("→ Запуск создания параметрического Mass");
 
                 // 1. Загрузка сохранённых параметров
-                var savedParams = SettingsService.LoadLastParameters();
-                var viewModel = new MassParametersViewModel();
+                MassParameters savedParams = SettingsService.LoadLastParameters();
+                MassParametersViewModel viewModel = new();
                 viewModel.LoadParameters(savedParams);
 
                 // 2. Показ окна ввода параметров
-                var window = new MassParametersWindow(viewModel);
+                MassParametersWindow window = new(viewModel);
                 if (window.ShowDialog() != true)
                 {
-                    log.AppendLine("✕ Отменено пользователем");
-                    TaskDialog.Show("Отмена", log.ToString());
+                    _ = log.AppendLine("✕ Отменено пользователем");
+                    _ = TaskDialog.Show("Отмена", log.ToString());
                     return Result.Cancelled;
                 }
 
-                var parameters = viewModel.GetParameters();
+                MassParameters parameters = viewModel.GetParameters();
                 SettingsService.SaveParameters(parameters);
-                log.AppendLine($"✓ Параметры: 1й этаж={parameters.FirstFloorHeight}мм, " +
+                _ = log.AppendLine($"✓ Параметры: 1й этаж={parameters.FirstFloorHeight}мм, " +
                     $"Типовой={parameters.TypicalFloorHeight}мм, " +
                     $"Этажей={parameters.TypicalFloorsCount}, " +
                     $"Всего={parameters.TotalHeight}мм");
 
                 // 3. Выбор линий пользователем
-                var curves = SelectBoundaryLines(uiDoc);
+                IList<Curve>? curves = SelectBoundaryLines(uiDoc);
+
                 if (curves == null || curves.Count == 0)
                 {
-                    log.AppendLine("✕ Линии не выбраны");
-                    TaskDialog.Show("Ошибка", log.ToString());
+                    _ = log.AppendLine("✕ Линии не выбраны");
+                    _ = TaskDialog.Show("Ошибка", log.ToString());
                     return Result.Cancelled;
                 }
-                log.AppendLine($"✓ Выбрано линий: {curves.Count}");
+                _ = log.AppendLine($"✓ Выбрано линий: {curves.Count}");
 
                 // 4. Получение базового уровня
-                var baseLevel = GetBaseLevel(doc);
-                log.AppendLine($"✓ Базовый уровень: {baseLevel.Name}");
+                Level baseLevel = GetBaseLevel(doc);
+                _ = log.AppendLine($"✓ Базовый уровень: {baseLevel.Name}");
 
                 // 5. Создание Mass
-                var service = new MassCreationService(doc);
-                var massInstance = service.CreateParametricMass(curves, parameters, baseLevel);
+                MassCreationService service = new(doc);
+                FamilyInstance massInstance = service.CreateParametricMass(curves, parameters, baseLevel);
 
-                log.AppendLine($"✓ Mass создан успешно! ID={massInstance.Id}");
-                TaskDialog.Show("Успех", log.ToString());
+                _ = log.AppendLine($"✓ Mass создан успешно! ID={massInstance.Id}");
+                _ = TaskDialog.Show("Успех", log.ToString());
 
                 return Result.Succeeded;
             }
@@ -75,26 +77,23 @@ namespace SiteLayout.Commands
             catch (Exception ex)
             {
                 message = $"Ошибка: {ex.Message}\n{ex.StackTrace}";
-                TaskDialog.Show("Ошибка", message);
+                _ = TaskDialog.Show("Ошибка", message);
                 return Result.Failed;
             }
         }
 
-        private IList<Curve> SelectBoundaryLines(UIDocument uiDoc)
+        private IList<Curve>? SelectBoundaryLines(UIDocument uiDoc)
         {
-            var selection = uiDoc.Selection;
-            var curves = new List<Curve>();
+            Selection selection = uiDoc.Selection;
+            List<Curve> curves = [];
 
             try
             {
-                var selectedRefs = selection.PickObjects(
-                    ObjectType.Element,
-                    new LineSelectionFilter(),
-                    "Выберите линии для границы Mass");
+                IList<Reference> selectedRefs = selection.PickObjects(ObjectType.Element, new LineSelectionFilter(), "Выберите линии для границы Mass");
 
-                foreach (var reference in selectedRefs)
+                foreach (Reference? reference in selectedRefs)
                 {
-                    var element = uiDoc.Document.GetElement(reference);
+                    Element element = uiDoc.Document.GetElement(reference);
                     if (element is CurveElement curveElement)
                     {
                         curves.Add(curveElement.GeometryCurve);
@@ -126,7 +125,7 @@ namespace SiteLayout.Commands
         {
             public bool AllowElement(Element elem)
             {
-                return elem is CurveElement || elem is ModelCurve;
+                return elem is CurveElement or ModelCurve;
             }
 
             public bool AllowReference(Reference reference, XYZ position)

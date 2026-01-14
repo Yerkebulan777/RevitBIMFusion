@@ -17,11 +17,11 @@ namespace SiteLayout.Services
             MassParameters parameters,
             Level baseLevel)
         {
-            FamilyInstance massInstance = null;
+            FamilyInstance? massInstance = null;
 
-            using (Transaction trans = new Transaction(_doc, "Create Parametric Mass"))
+            using (Transaction trans = new(_doc, "Create Parametric Mass"))
             {
-                trans.Start();
+                _ = trans.Start();
 
                 // Создание In-Place семейства Mass
                 massInstance = _doc.Create.NewFamilyInstance(
@@ -34,28 +34,28 @@ namespace SiteLayout.Services
                 // Fix: Access Family from Symbol
                 Document familyDoc = _doc.EditFamily(massInstance.Symbol.Family);
 
-                using (Transaction famTrans = new Transaction(familyDoc, "Create Mass Form"))
+                using (Transaction famTrans = new(familyDoc, "Create Mass Form"))
                 {
-                    famTrans.Start();
+                    _ = famTrans.Start();
 
                     // Создание CurveLoop из выбранных линий
-                    var curveLoop = CreateCurveLoop(boundaryCurves, familyDoc);
+                    CurveLoop curveLoop = CreateCurveLoop(boundaryCurves, familyDoc);
 
                     // Создание Extrusion
-                    var sketchPlane = CreateSketchPlane(familyDoc);
-                    var totalHeight = parameters.TotalHeight / 304.8; // мм в футы
-                    var extrusion = CreateExtrusion(familyDoc, curveLoop, sketchPlane, totalHeight);
+                    SketchPlane sketchPlane = CreateSketchPlane(familyDoc);
+                    double totalHeight = parameters.TotalHeight / 304.8; // мм в футы
+                    Extrusion extrusion = CreateExtrusion(familyDoc, curveLoop, sketchPlane, totalHeight);
 
                     // Добавление параметров
                     AddFamilyParameters(familyDoc, parameters);
 
-                    famTrans.Commit();
+                    _ = famTrans.Commit();
                 }
 
-                familyDoc.LoadFamily(_doc, new FamilyLoadOptions());
-                familyDoc.Close(false);
+                _ = familyDoc.LoadFamily(_doc, new FamilyLoadOptions());
+                _ = familyDoc.Close(false);
 
-                trans.Commit();
+                _ = trans.Commit();
             }
 
             return massInstance;
@@ -63,11 +63,11 @@ namespace SiteLayout.Services
 
         private CurveLoop CreateCurveLoop(IList<Curve> curves, Document familyDoc)
         {
-            var curveLoop = new CurveLoop();
-            foreach (var curve in curves)
+            CurveLoop curveLoop = new();
+            foreach (Curve curve in curves)
             {
                 // Трансформация координат в систему семейства
-                var transformedCurve = TransformCurveToFamily(curve);
+                Curve transformedCurve = TransformCurveToFamily(curve);
                 curveLoop.Append(transformedCurve);
             }
             return curveLoop;
@@ -76,14 +76,14 @@ namespace SiteLayout.Services
         private Curve TransformCurveToFamily(Curve curve)
         {
             // Преобразование кривой из проекта в локальные координаты семейства
-            var start = curve.GetEndPoint(0);
-            var end = curve.GetEndPoint(1);
+            XYZ start = curve.GetEndPoint(0);
+            XYZ end = curve.GetEndPoint(1);
             return Line.CreateBound(start, end);
         }
 
         private SketchPlane CreateSketchPlane(Document familyDoc)
         {
-            var plane = Plane.CreateByNormalAndOrigin(XYZ.BasisZ, XYZ.Zero);
+            Plane plane = Plane.CreateByNormalAndOrigin(XYZ.BasisZ, XYZ.Zero);
             return SketchPlane.Create(familyDoc, plane);
         }
 
@@ -94,15 +94,15 @@ namespace SiteLayout.Services
             double height)
         {
             // Fix: Convert CurveLoop to CurveArrArray for FamilyItemFactory
-            CurveArrArray curveArrArray = new CurveArrArray();
-            CurveArray curveArray = new CurveArray();
+            CurveArrArray curveArrArray = new();
+            CurveArray curveArray = new();
             foreach (Curve curve in profile)
             {
                 curveArray.Append(curve);
             }
             curveArrArray.Append(curveArray);
 
-            var extrusion = familyDoc.FamilyCreate.NewExtrusion(
+            Extrusion extrusion = familyDoc.FamilyCreate.NewExtrusion(
                 true,
                 curveArrArray,
                 sketchPlane,
@@ -113,22 +113,22 @@ namespace SiteLayout.Services
 
         private void AddFamilyParameters(Document familyDoc, MassParameters parameters)
         {
-            var famManager = familyDoc.FamilyManager;
+            FamilyManager famManager = familyDoc.FamilyManager;
 
             // Fix: Use GroupTypeId and SpecTypeId for Revit 2025
-            var firstFloorParam = famManager.AddParameter(
+            FamilyParameter firstFloorParam = famManager.AddParameter(
                 "Высота_1_Этаж",
                 GroupTypeId.Geometry,
                 SpecTypeId.Length,
                 false);
 
-            var typicalFloorParam = famManager.AddParameter(
+            FamilyParameter typicalFloorParam = famManager.AddParameter(
                 "Высота_Типовой_Этаж",
                 GroupTypeId.Geometry,
                 SpecTypeId.Length,
                 false);
 
-            var floorsCountParam = famManager.AddParameter(
+            FamilyParameter floorsCountParam = famManager.AddParameter(
                 "Количество_Типовых_Этажей",
                 GroupTypeId.Geometry,
                 SpecTypeId.Int.Integer,
@@ -140,9 +140,9 @@ namespace SiteLayout.Services
             famManager.Set(floorsCountParam, parameters.TypicalFloorsCount);
         }
 
-        private FamilySymbol GetMassSymbol()
+        private FamilySymbol? GetMassSymbol()
         {
-            var collector = new FilteredElementCollector(_doc)
+            Element collector = new FilteredElementCollector(_doc)
                 .OfClass(typeof(FamilySymbol))
                 .OfCategory(BuiltInCategory.OST_Mass)
                 .FirstOrDefault();

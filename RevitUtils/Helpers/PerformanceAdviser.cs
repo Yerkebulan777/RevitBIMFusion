@@ -1,6 +1,6 @@
 ﻿using Autodesk.Revit.DB;
 
-namespace RevitUtils.RevitHelpers;
+namespace RevitUtils.Helpers;
 
 internal class FlippedDoorCheck : IPerformanceAdviserRule
 {

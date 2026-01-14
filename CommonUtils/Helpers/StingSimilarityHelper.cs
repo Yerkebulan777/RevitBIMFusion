@@ -63,7 +63,7 @@ namespace CommonUtils.Helpers
             }
 
             int distance = ComputeDistanceInternal(normalizedSource, normalizedTarget);
-            return PerfectMatch - (double)distance / maxLen;
+            return PerfectMatch - ((double)distance / maxLen);
         }
 
         /// <summary>

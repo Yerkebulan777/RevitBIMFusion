@@ -30,7 +30,7 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger) : IComm
 
                 _logger.LogInformation("Opening Site Layout module");
 
-                window.ShowDialog();
+                _ = window.ShowDialog();
             }
 
             context.Result = Result.Succeeded;

@@ -1,7 +1,7 @@
 ﻿using Autodesk.Revit.DB;
 using System.Diagnostics;
 
-namespace RevitUtils.RevitHelpers
+namespace RevitUtils.Helpers
 {
     public static class GroupHelper
     {
@@ -10,7 +10,7 @@ namespace RevitUtils.RevitHelpers
         /// </summary>
         public static Dictionary<string, List<string>> UngroupAllAndSaveInfo(Document doc)
         {
-            Dictionary<string, List<string>> groupInfos = new Dictionary<string, List<string>>();
+            Dictionary<string, List<string>> groupInfos = [];
 
             CleanupUnusedGroupTypes(doc);
 
@@ -88,7 +88,7 @@ namespace RevitUtils.RevitHelpers
                 {
                     try
                     {
-                        List<ElementId> memberIds = new List<ElementId>();
+                        List<ElementId> memberIds = [];
 
                         foreach (string uniqueId in kvp.Value)
                         {

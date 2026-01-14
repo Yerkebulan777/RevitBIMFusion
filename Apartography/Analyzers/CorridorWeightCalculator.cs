@@ -342,7 +342,7 @@ namespace Apartography.Analyzers
 
             // C3: Коэффициент вытянутости (diagonal / ?area)
             // Чем больше диагональ относительно площади, тем более вытянутое
-            double diagonal = Math.Sqrt(length * length + width * width);
+            double diagonal = Math.Sqrt((length * length) + (width * width));
             double sqrtArea = Math.Sqrt(area);
 
             if (sqrtArea > 1e-6)
@@ -361,7 +361,7 @@ namespace Apartography.Analyzers
 
             // C4: Ширина помещения
             // Коридоры обычно узкие (1.5-2.5 м)
-            if (minDim >= WIDTH_MIN_NARROW && minDim <= WIDTH_MAX_NARROW)
+            if (minDim is >= WIDTH_MIN_NARROW and <= WIDTH_MAX_NARROW)
             {
                 weight += WEIGHT_NARROW;
             }
@@ -514,7 +514,7 @@ namespace Apartography.Analyzers
             foreach (RoomInfo neighbor in room.ConnectedRooms)
             {
                 string designation = neighbor.Designation?.ToLower() ?? "unknown";
-                neighborTypes.Add(designation);
+                _ = neighborTypes.Add(designation);
             }
 
             // Проверяем разнородность
@@ -557,25 +557,16 @@ namespace Apartography.Analyzers
 
         private void EnsureInfrastructureDistances(GraphContext context)
         {
-            if (context.StairDistances == null)
-            {
-                context.StairDistances = ComputeInfrastructureDistances(context.StairPoints, context);
-            }
-            if (context.LiftDistances == null)
-            {
-                context.LiftDistances = ComputeInfrastructureDistances(context.LiftPoints, context);
-            }
-            if (context.TambourDistances == null)
-            {
-                context.TambourDistances = ComputeInfrastructureDistances(context.TambourPoints, context);
-            }
+            context.StairDistances ??= ComputeInfrastructureDistances(context.StairPoints, context);
+            context.LiftDistances ??= ComputeInfrastructureDistances(context.LiftPoints, context);
+            context.TambourDistances ??= ComputeInfrastructureDistances(context.TambourPoints, context);
         }
 
         private Dictionary<ElementId, double> ComputeInfrastructureDistances(List<XYZ> infrastructurePoints, GraphContext context)
         {
             // Multi-Source Dijkstra
-            var distances = new Dictionary<ElementId, double>();
-            var priorityQueue = new SimplePriorityQueue<RoomInfo>();
+            Dictionary<ElementId, double> distances = [];
+            SimplePriorityQueue<RoomInfo> priorityQueue = new();
 
             // 1. Инициализация источников
             foreach (XYZ point in infrastructurePoints)
@@ -621,8 +612,8 @@ namespace Apartography.Analyzers
 
         private double RunDijkstra(RoomInfo start, RoomInfo target)
         {
-            var distances = new Dictionary<ElementId, double>();
-            var priorityQueue = new SimplePriorityQueue<RoomInfo>();
+            Dictionary<ElementId, double> distances = [];
+            SimplePriorityQueue<RoomInfo> priorityQueue = new();
 
             distances[start.Room.Id] = 0;
             priorityQueue.Enqueue(start, 0);
@@ -658,7 +649,7 @@ namespace Apartography.Analyzers
             RoomInfo? nearest = null;
             double minDist = double.MaxValue;
 
-            foreach (var room in rooms)
+            foreach (RoomInfo room in rooms)
             {
                 XYZ center = GetRoomCenter(room);
                 double dist = point.DistanceTo(center);
@@ -674,11 +665,11 @@ namespace Apartography.Analyzers
 
         private class SimplePriorityQueue<T>
         {
-            private readonly SortedDictionary<double, Queue<T>> _dictionary = new();
+            private readonly SortedDictionary<double, Queue<T>> _dictionary = [];
 
             public void Enqueue(T item, double priority)
             {
-                if (!_dictionary.TryGetValue(priority, out var queue))
+                if (!_dictionary.TryGetValue(priority, out Queue<T>? queue))
                 {
                     queue = new Queue<T>();
                     _dictionary[priority] = queue;
@@ -688,11 +679,11 @@ namespace Apartography.Analyzers
 
             public T Dequeue()
             {
-                var firstPair = _dictionary.First();
-                var item = firstPair.Value.Dequeue();
+                KeyValuePair<double, Queue<T>> firstPair = _dictionary.First();
+                T? item = firstPair.Value.Dequeue();
                 if (firstPair.Value.Count == 0)
                 {
-                    _dictionary.Remove(firstPair.Key);
+                    _ = _dictionary.Remove(firstPair.Key);
                 }
                 return item;
             }
@@ -716,12 +707,7 @@ namespace Apartography.Analyzers
 
             // Альтернатива: центр BoundingBox
             BoundingBoxXYZ bbox = room.Room.get_BoundingBox(null);
-            if (bbox != null)
-            {
-                return (bbox.Min + bbox.Max) / 2.0;
-            }
-
-            return XYZ.Zero;
+            return bbox != null ? (bbox.Min + bbox.Max) / 2.0 : XYZ.Zero;
         }
 
 
@@ -757,7 +743,7 @@ namespace Apartography.Analyzers
             }
 
             // Сохранить соседей узла для удаления обратных связей
-            HashSet<ElementId> neighbors = new(connectionsCopy[roomId]);
+            HashSet<ElementId> neighbors = [.. connectionsCopy[roomId]];
 
             // Удалить все связи узла
             connectionsCopy[roomId].Clear();
@@ -767,7 +753,7 @@ namespace Apartography.Analyzers
             {
                 if (connectionsCopy.ContainsKey(neighborId))
                 {
-                    connectionsCopy[neighborId].Remove(roomId);
+                    _ = connectionsCopy[neighborId].Remove(roomId);
                 }
             }
 
@@ -789,7 +775,7 @@ namespace Apartography.Analyzers
         {
             Dictionary<ElementId, HashSet<ElementId>> copy = [];
 
-            foreach (var kvp in graph)
+            foreach (KeyValuePair<ElementId, RoomInfo> kvp in graph)
             {
                 ElementId roomId = kvp.Key;
                 RoomInfo roomInfo = kvp.Value;
@@ -799,7 +785,7 @@ namespace Apartography.Analyzers
 
                 foreach (RoomInfo neighbor in roomInfo.ConnectedRooms)
                 {
-                    neighborIds.Add(neighbor.Room.Id);
+                    _ = neighborIds.Add(neighbor.Room.Id);
                 }
 
                 copy[roomId] = neighborIds;
@@ -844,7 +830,7 @@ namespace Apartography.Analyzers
         /// </summary>
         private void DFS(ElementId roomId, Dictionary<ElementId, HashSet<ElementId>> connections, HashSet<ElementId> visited)
         {
-            visited.Add(roomId);
+            _ = visited.Add(roomId);
 
             if (connections.ContainsKey(roomId))
             {

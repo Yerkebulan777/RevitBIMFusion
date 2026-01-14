@@ -11,14 +11,9 @@
 
         public string? GetProxyUrl()
         {
-            if (!UseProxy || string.IsNullOrWhiteSpace(Host))
-            {
-                return null;
-            }
-            else
-            {
-                return (string?)(string.IsNullOrEmpty(Username) ? $"http://{Host}:{Port}" : $"http://{Username}:{Password}@{Host}:{Port}");
-            }
+            return !UseProxy || string.IsNullOrWhiteSpace(Host)
+                ? null
+                : (string?)(string.IsNullOrEmpty(Username) ? $"http://{Host}:{Port}" : $"http://{Username}:{Password}@{Host}:{Port}");
         }
     }
 

@@ -12,22 +12,22 @@ public sealed class ApartographyModule : IServiceModule
     public void RegisterServices(IServiceCollection services)
     {
         // Register command handler
-        services.AddKeyedScoped<ICommandHandler, ApartographyHandler>(nameof(ApartographyHandler));
+        _ = services.AddKeyedScoped<ICommandHandler, ApartographyHandler>(nameof(ApartographyHandler));
 
         // Register services
-        services.AddTransient<RoomAnalyzer>();
-        services.AddTransient<DoorAnalyzer>();
-        services.AddTransient<WallAnalyzer>();
-        services.AddTransient<BoundaryAnalyzer>();
-        services.AddTransient<RoomGraphBuilder>();
-        services.AddTransient<RoomGroupingService>();
-        services.AddTransient<AreaCalculator>();
-        services.AddTransient<CorridorDetector>();
-        services.AddTransient<CorridorWeightCalculator>();
-        services.AddTransient<GroupClassifier>();
-        services.AddTransient<NumberingService>();
-        services.AddTransient<SpatialIndex>();
-        services.AddTransient<RoomMappingManager>();
-        services.AddTransient<RoomMappingServiceWrapper>();
+        _ = services.AddTransient<RoomAnalyzer>();
+        _ = services.AddTransient<DoorAnalyzer>();
+        _ = services.AddTransient<WallAnalyzer>();
+        _ = services.AddTransient<BoundaryAnalyzer>();
+        _ = services.AddTransient<RoomGraphBuilder>();
+        _ = services.AddTransient<RoomGroupingService>();
+        _ = services.AddTransient<AreaCalculator>();
+        _ = services.AddTransient<CorridorDetector>();
+        _ = services.AddTransient<CorridorWeightCalculator>();
+        _ = services.AddTransient<GroupClassifier>();
+        _ = services.AddTransient<NumberingService>();
+        _ = services.AddTransient<SpatialIndex>();
+        _ = services.AddTransient<RoomMappingManager>();
+        _ = services.AddTransient<RoomMappingServiceWrapper>();
     }
 }

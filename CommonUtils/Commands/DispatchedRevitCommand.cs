@@ -1,4 +1,3 @@
-#nullable enable
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 using Microsoft.Extensions.DependencyInjection;

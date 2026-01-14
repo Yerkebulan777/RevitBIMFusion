@@ -14,12 +14,10 @@ namespace AIFramework.Security
         {
             try
             {
-                using (RegistryKey key = Registry.CurrentUser.OpenSubKey(RegistryKeyPath, false))
+                using RegistryKey key = Registry.CurrentUser.OpenSubKey(RegistryKeyPath, false);
+                if (key?.GetValue(EntropyValueName) is byte[] existingEntropy && existingEntropy.Length == 32)
                 {
-                    if (key?.GetValue(EntropyValueName) is byte[] existingEntropy && existingEntropy.Length == 32)
-                    {
-                        return existingEntropy;
-                    }
+                    return existingEntropy;
                 }
             }
             catch
@@ -29,7 +27,7 @@ namespace AIFramework.Security
 
             // Создаём новую криптографически стойкую энтропию
             byte[] newEntropy = new byte[32];
-            using (var rng = RandomNumberGenerator.Create())
+            using (RandomNumberGenerator rng = RandomNumberGenerator.Create())
             {
                 rng.GetBytes(newEntropy);
             }
@@ -37,10 +35,8 @@ namespace AIFramework.Security
             // Сохраняем в реестр
             try
             {
-                using (RegistryKey key = Registry.CurrentUser.CreateSubKey(RegistryKeyPath))
-                {
-                    key?.SetValue(EntropyValueName, newEntropy, RegistryValueKind.Binary);
-                }
+                using RegistryKey key = Registry.CurrentUser.CreateSubKey(RegistryKeyPath);
+                key?.SetValue(EntropyValueName, newEntropy, RegistryValueKind.Binary);
             }
             catch
             {

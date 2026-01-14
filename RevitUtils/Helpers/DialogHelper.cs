@@ -1,7 +1,7 @@
 ﻿using Autodesk.Revit.UI;
 using CommonUtils.Helpers;
 
-namespace RevitUtils;
+namespace RevitUtils.Helpers;
 
 public static class DialogHelper
 {

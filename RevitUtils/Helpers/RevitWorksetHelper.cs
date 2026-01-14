@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 using View = Autodesk.Revit.DB.View;
 
 
-namespace RevitUtils.RevitHelpers
+namespace RevitUtils.Helpers
 {
     internal static class RevitWorksetHelper
     {

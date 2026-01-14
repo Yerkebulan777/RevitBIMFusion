@@ -1,4 +1,3 @@
-#nullable enable
 
 using Apartography.Services;
 using Autodesk.Revit.DB;

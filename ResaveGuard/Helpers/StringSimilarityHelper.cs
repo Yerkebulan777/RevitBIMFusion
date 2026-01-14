@@ -12,7 +12,7 @@ namespace ResaveGuard.Helpers
     public static class StringSimilarityHelper
     {
         // Статический экземпляр алгоритма для переиспользования
-        private static readonly RatcliffObershelp _algorithm = new RatcliffObershelp();
+        private static readonly RatcliffObershelp _algorithm = new();
 
         /// <summary>
         /// Вычисляет коэффициент схожести между двумя строками
@@ -66,13 +66,10 @@ namespace ResaveGuard.Helpers
         /// <returns>True если схожесть >= threshold</returns>
         public static bool IsSimilarAboveThreshold(string text1, string text2, double threshold)
         {
-            if (threshold < 0.0 || threshold > 1.0)
-            {
-                throw new ArgumentOutOfRangeException(nameof(threshold),
-                    "Threshold must be between 0.0 and 1.0");
-            }
-
-            return CalculateSimilarity(text1, text2) >= threshold;
+            return threshold is < 0.0 or > 1.0
+                ? throw new ArgumentOutOfRangeException(nameof(threshold),
+                    "Threshold must be between 0.0 and 1.0")
+                : CalculateSimilarity(text1, text2) >= threshold;
         }
     }
 }
