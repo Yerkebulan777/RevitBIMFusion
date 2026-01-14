@@ -11,11 +11,11 @@ using SiteLayout.Views;
 
 namespace SiteLayout.Commands;
 
-public sealed class CreateParametricMassHandler(ILogger<CreateParametricMassHandler> logger) : ICommandHandler
+public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger) : ICommandHandler
 {
-    private readonly ILogger<CreateParametricMassHandler> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+    private readonly ILogger<SiteLayoutHandler> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 
-    public const string CommandName = nameof(CreateParametricMassHandler);
+    public const string CommandName = nameof(SiteLayoutHandler);
 
     string ICommandHandler.CommandName => CommandName;
 
@@ -25,53 +25,57 @@ public sealed class CreateParametricMassHandler(ILogger<CreateParametricMassHand
         {
             _logger.LogInformation("Starting parametric mass creation");
 
-            UIDocument uiDoc = context.UiDocument;
-            Document doc = uiDoc.Document;
+            UIDocument? uiDoc = context.UiDocument;
 
-            // 1. Загрузка сохранённых параметров
-            MassParameters savedParams = SettingsService.LoadLastParameters();
-            MassParametersViewModel viewModel = new();
-            viewModel.LoadParameters(savedParams);
-
-            // 2. Показ окна ввода параметров
-            MassParametersWindow window = new(viewModel);
-            if (window.ShowDialog() != true)
+            if (uiDoc is not null)
             {
-                _logger.LogInformation("Mass creation cancelled by user");
-                context.Message = "Отменено пользователем";
-                context.Result = Result.Cancelled;
-                return;
+                Document doc = uiDoc.Document;
+
+                // 1. Загрузка сохранённых параметров
+                SiteLayoutParameters savedParams = SettingsService.LoadLastParameters();
+                SiteLayoutParametersViewModel viewModel = new();
+                viewModel.LoadParameters(savedParams);
+
+                // 2. Показ окна ввода параметров
+                SiteLayoutParametersWindow window = new(viewModel);
+                if (window.ShowDialog() != true)
+                {
+                    _logger.LogInformation("Mass creation cancelled by user");
+                    context.Message = "Отменено пользователем";
+                    context.Result = Result.Cancelled;
+                    return;
+                }
+
+                SiteLayoutParameters parameters = viewModel.GetParameters();
+                SettingsService.SaveParameters(parameters);
+
+                _logger.LogInformation("Parameters: FirstFloor={FirstFloor}mm, Typical={Typical}mm, Floors={Floors}, Total={Total}mm",
+                    parameters.FirstFloorHeight, parameters.TypicalFloorHeight, parameters.TypicalFloorsCount, parameters.TotalHeight);
+
+                // 3. Выбор линий пользователем
+                IList<Curve>? curves = SelectBoundaryLines(uiDoc);
+                if (curves == null || curves.Count == 0)
+                {
+                    _logger.LogWarning("No boundary lines selected");
+                    context.Message = "Линии не выбраны";
+                    context.Result = Result.Cancelled;
+                    return;
+                }
+
+                _logger.LogInformation("Selected {CurveCount} boundary lines", curves.Count);
+
+                // 4. Получение базового уровня
+                Level baseLevel = GetBaseLevel(doc);
+                _logger.LogInformation("Base level: {LevelName}", baseLevel.Name);
+
+                // 5. Создание Mass
+                MassCreationService service = context.ServiceProvider.GetRequiredService<MassCreationService>();
+                FamilyInstance massInstance = CreateMass(doc, service, curves, parameters, baseLevel);
+
+                _logger.LogInformation("Mass created successfully. ID={MassId}", massInstance.Id);
+                context.Message = $"Mass создан успешно! ID={massInstance.Id}";
+                context.Result = Result.Succeeded;
             }
-
-            MassParameters parameters = viewModel.GetParameters();
-            SettingsService.SaveParameters(parameters);
-
-            _logger.LogInformation("Parameters: FirstFloor={FirstFloor}mm, Typical={Typical}mm, Floors={Floors}, Total={Total}mm",
-                parameters.FirstFloorHeight, parameters.TypicalFloorHeight, parameters.TypicalFloorsCount, parameters.TotalHeight);
-
-            // 3. Выбор линий пользователем
-            IList<Curve>? curves = SelectBoundaryLines(uiDoc);
-            if (curves == null || curves.Count == 0)
-            {
-                _logger.LogWarning("No boundary lines selected");
-                context.Message = "Линии не выбраны";
-                context.Result = Result.Cancelled;
-                return;
-            }
-
-            _logger.LogInformation("Selected {CurveCount} boundary lines", curves.Count);
-
-            // 4. Получение базового уровня
-            Level baseLevel = GetBaseLevel(doc);
-            _logger.LogInformation("Base level: {LevelName}", baseLevel.Name);
-
-            // 5. Создание Mass
-            MassCreationService service = context.ServiceProvider.GetRequiredService<MassCreationService>();
-            FamilyInstance massInstance = CreateMass(doc, service, curves, parameters, baseLevel);
-
-            _logger.LogInformation("Mass created successfully. ID={MassId}", massInstance.Id);
-            context.Message = $"Mass создан успешно! ID={massInstance.Id}";
-            context.Result = Result.Succeeded;
         }
         catch (Autodesk.Revit.Exceptions.OperationCanceledException)
         {
@@ -87,7 +91,7 @@ public sealed class CreateParametricMassHandler(ILogger<CreateParametricMassHand
         }
     }
 
-    private FamilyInstance CreateMass(Document doc, MassCreationService service, IList<Curve> curves, MassParameters parameters, Level baseLevel)
+    private FamilyInstance CreateMass(Document doc, MassCreationService service, IList<Curve> curves, SiteLayoutParameters parameters, Level baseLevel)
     {
         using Transaction transaction = new(doc, "Create Parametric Mass");
 
@@ -96,7 +100,9 @@ public sealed class CreateParametricMassHandler(ILogger<CreateParametricMassHand
         try
         {
             FamilyInstance massInstance = service.CreateParametricMass(curves, parameters, baseLevel);
+
             _ = transaction.Commit();
+
             return massInstance;
         }
         catch

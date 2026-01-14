@@ -14,7 +14,7 @@ namespace SiteLayout.Services
 
         public FamilyInstance CreateParametricMass(
             IList<Curve> boundaryCurves,
-            MassParameters parameters,
+            SiteLayoutParameters parameters,
             Level baseLevel)
         {
             FamilyInstance? massInstance = null;
@@ -111,7 +111,7 @@ namespace SiteLayout.Services
             return extrusion;
         }
 
-        private void AddFamilyParameters(Document familyDoc, MassParameters parameters)
+        private void AddFamilyParameters(Document familyDoc, SiteLayoutParameters parameters)
         {
             FamilyManager famManager = familyDoc.FamilyManager;
 

@@ -1,6 +1,6 @@
 namespace SiteLayout.Models
 {
-    public class MassParameters
+    public class SiteLayoutParameters
     {
         public double FirstFloorHeight { get; set; }
         public double TypicalFloorHeight { get; set; }

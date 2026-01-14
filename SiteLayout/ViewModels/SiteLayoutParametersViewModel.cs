@@ -4,7 +4,7 @@ using System.Runtime.CompilerServices;
 
 namespace SiteLayout.ViewModels
 {
-    public class MassParametersViewModel : INotifyPropertyChanged
+    public class SiteLayoutParametersViewModel : INotifyPropertyChanged
     {
         public double FirstFloorHeight
         {
@@ -26,9 +26,9 @@ namespace SiteLayout.ViewModels
 
         public double TotalHeight => FirstFloorHeight + (TypicalFloorHeight * TypicalFloorsCount);
 
-        public MassParameters GetParameters()
+        public SiteLayoutParameters GetParameters()
         {
-            return new MassParameters
+            return new SiteLayoutParameters
             {
                 FirstFloorHeight = FirstFloorHeight,
                 TypicalFloorHeight = TypicalFloorHeight,
@@ -36,7 +36,7 @@ namespace SiteLayout.ViewModels
             };
         }
 
-        public void LoadParameters(MassParameters parameters)
+        public void LoadParameters(SiteLayoutParameters parameters)
         {
             FirstFloorHeight = parameters.FirstFloorHeight;
             TypicalFloorHeight = parameters.TypicalFloorHeight;

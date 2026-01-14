@@ -3,11 +3,11 @@ using System.Windows;
 
 namespace SiteLayout.Views
 {
-    public partial class MassParametersWindow : Window
+    public partial class SiteLayoutParametersWindow : Window
     {
-        public MassParametersViewModel ViewModel { get; }
+        public SiteLayoutParametersViewModel ViewModel { get; }
 
-        public MassParametersWindow(MassParametersViewModel viewModel)
+        public SiteLayoutParametersWindow(SiteLayoutParametersViewModel viewModel)
         {
             InitializeComponent();
             ViewModel = viewModel;

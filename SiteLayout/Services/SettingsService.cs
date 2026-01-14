@@ -9,14 +9,14 @@ namespace SiteLayout.Services
         private static readonly string SettingsPath = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
             "RevitBIMFusion",
-            "mass_settings.json"
+            "sitelayout_settings.json"
         );
 
-        public static MassParameters LoadLastParameters()
+        public static SiteLayoutParameters LoadLastParameters()
         {
             if (!File.Exists(SettingsPath))
             {
-                return new MassParameters
+                return new SiteLayoutParameters
                 {
                     FirstFloorHeight = 3500,
                     TypicalFloorHeight = 3000,
@@ -25,10 +25,10 @@ namespace SiteLayout.Services
             }
 
             string json = File.ReadAllText(SettingsPath);
-            return JsonConvert.DeserializeObject<MassParameters>(json);
+            return JsonConvert.DeserializeObject<SiteLayoutParameters>(json);
         }
 
-        public static void SaveParameters(MassParameters parameters)
+        public static void SaveParameters(SiteLayoutParameters parameters)
         {
             string directory = Path.GetDirectoryName(SettingsPath);
             if (!Directory.Exists(directory))

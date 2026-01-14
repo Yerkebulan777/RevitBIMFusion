@@ -14,7 +14,6 @@ public sealed class SiteLayoutModule : IServiceModule
     {
         // Register command handlers
         _ = services.AddKeyedScoped<ICommandHandler, SiteLayoutHandler>(nameof(SiteLayoutHandler));
-        _ = services.AddKeyedScoped<ICommandHandler, CreateParametricMassHandler>(nameof(CreateParametricMassHandler));
 
         // Register services
         _ = services.AddTransient<MassCreationService>();
