@@ -1,5 +1,6 @@
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Structure;
+using RevitUtils.Helpers;
 using SiteLayout.Models;
 using System.IO;
 
@@ -42,7 +43,8 @@ namespace SiteLayout.Services
                 }
 
                 // Создаем объемную форму (Extrusion)
-                _ = familyDoc.FamilyCreate.NewExtrusionForm(true, profile, XYZ.BasisZ * parameters.TotalHeightMm);
+                double heightInFeet = UnitManager.MmToFoot(parameters.TotalHeightMm);
+                _ = familyDoc.FamilyCreate.NewExtrusionForm(true, profile, XYZ.BasisZ * heightInFeet);
 
                 _ = familyTrans.Commit();
             }
@@ -83,7 +85,7 @@ namespace SiteLayout.Services
                     symbol.Activate();
                 }
 
-            // Создаем экземпляр. Поскольку кривые были в координатах проекта
+                // Создаем экземпляр. Поскольку кривые были в координатах проекта
                 massInstance = doc.Create.NewFamilyInstance(XYZ.Zero, symbol, baseLevel, StructuralType.NonStructural);
             }
 
@@ -190,26 +192,23 @@ namespace SiteLayout.Services
         }
 
 
-        /// <summary>
-        /// Включает отображение формообразующих элементов (Mass) на указанном виде
-        /// </summary>
         private static void EnableMassVisibility(View view)
         {
             if (view == null || view.IsTemplate)
-            {
                 return;
+
+            // Включаем режим "Show Mass Form and Floors" через параметр вида
+            Parameter showMassParam = view.get_Parameter(BuiltInParameter.VIEW_SHOW_MASSING);
+            if (showMassParam is { IsReadOnly: false })
+            {
+                showMassParam.Set(1); // 1 = показывать Mass
             }
 
-            // Проверяем, поддерживает ли вид отображение Mass
-            if (view is View3D || view is ViewPlan || view is ViewSection)
+            // Дополнительно убеждаемся, что категория Mass не скрыта
+            Category? massCategory = view.Document.Settings.Categories.get_Item(BuiltInCategory.OST_Mass);
+            if (massCategory != null && view.CanCategoryBeHidden(massCategory.Id))
             {
-                // Включаем отображение Mass через параметр видимости категории
-                Category massCategory = view.Document.Settings.Categories.get_Item(BuiltInCategory.OST_Mass);
-
-                if (massCategory != null && view.CanCategoryBeHidden(massCategory.Id))
-                {
-                    view.SetCategoryHidden(massCategory.Id, false);
-                }
+                view.SetCategoryHidden(massCategory.Id, false);
             }
         }
 
