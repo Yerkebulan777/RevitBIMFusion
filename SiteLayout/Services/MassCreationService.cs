@@ -1,5 +1,6 @@
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Structure;
+using Autodesk.Revit.UI;
 using RevitUtils.Helpers;
 using SiteLayout.Models;
 using System.Diagnostics;
@@ -18,10 +19,10 @@ namespace SiteLayout.Services
                 throw new Exception("Шаблон формообразующего элемента не найден.");
             }
 
-            // 2. Создаем новый документ семейства на базе шаблона (в памяти)
+            // Создаем новый документ семейства на базе шаблона (в памяти)
             Document familyDoc = doc.Application.NewFamilyDocument(templatePath);
 
-            // 3. Создаем геометрию внутри семейства
+            // Создаем геометрию внутри семейства
             using (Transaction familyTrans = new(familyDoc, "Create Mass Geometry"))
             {
                 _ = familyTrans.Start();
@@ -45,6 +46,7 @@ namespace SiteLayout.Services
 
                 // Создаем объемную форму (Extrusion)
                 double heightInFeet = UnitManager.MmToFoot(parameters.TotalHeightMm);
+
                 _ = familyDoc.FamilyCreate.NewExtrusionForm(true, profile, XYZ.BasisZ * heightInFeet);
 
                 _ = familyTrans.Commit();
@@ -55,7 +57,7 @@ namespace SiteLayout.Services
 
             _ = familyDoc.Close(false); // Закрываем временный документ без сохранения
 
-            // 5. Размещаем экземпляр семейства в проекте
+            //  Размещаем экземпляр семейства в проекте
             using Transaction projectTrans = new(doc, "Place Site Mass");
 
             _ = projectTrans.Start();
@@ -186,50 +188,52 @@ namespace SiteLayout.Services
 
         public static bool EnableMassVisibilityOnView(View view)
         {
-            if (view.IsTemplate || !view.IsValidObject)
-            {
-                Debug.WriteLine("View is template or invalid - skipping mass visibility.");
-                return false;
-            }
-
             // Mass visibility поддерживается только на 3D видах и планах
-            if (view is not View3D and not ViewPlan)
+            if (view is View3D or ViewPlan)
             {
-                Debug.WriteLine($"View type {view.GetType().Name} does not support mass visibility.");
-                return false;
-            }
+                Document doc = view.Document;
+                bool modified = false;
 
-            Document doc = view.Document;
-            bool modified = false;
-
-            // 1. Включаем глобальный параметр отображения Mass на виде
-            Parameter showMassParam = view.get_Parameter(BuiltInParameter.VIEW_SHOW_MASSING);
-
-            if (showMassParam is { IsReadOnly: false, HasValue: true })
-            {
-                int currentValue = showMassParam.AsInteger();
-
-                if (currentValue != 1)
+                // 0. Устанавливаем временное переопределение отображения масс
+                if (doc.MassDisplayTemporaryOverride != MassDisplayTemporaryOverrideType.ShowMassByViewSettings)
                 {
-                    modified = showMassParam.Set(1);
-                    Debug.WriteLine($"VIEW_SHOW_MASSING set to 1: {modified}");
+                    doc.MassDisplayTemporaryOverride = MassDisplayTemporaryOverrideType.ShowMassByViewSettings;
+                    modified = true;
                 }
+
+                // 1. Включаем глобальный параметр отображения Mass на виде
+                Parameter showMassParam = view.get_Parameter(BuiltInParameter.VIEW_SHOW_MASSING);
+
+                if (showMassParam is { IsReadOnly: false, HasValue: true })
+                {
+                    int currentValue = showMassParam.AsInteger();
+
+                    if (currentValue != 1)
+                    {
+                        modified = showMassParam.Set(1);
+                    }
+                }
+
+                // 2. Включаем видимость категории Mass через Settings
+                Category massCat = doc.Settings.Categories.get_Item(BuiltInCategory.OST_Mass);
+
+                if (view.GetCategoryHidden(massCat.Id))
+                {
+                    view.SetCategoryHidden(massCat.Id, false);
+                    modified = true;
+                }
+
+                // 3. Включаем видимость категорий Mass
+                modified |= SetCategoryVisibleSafe(view, BuiltInCategory.OST_Mass);
+                modified |= SetCategoryVisibleSafe(view, BuiltInCategory.OST_MassFloor);
+
+                return modified;
             }
 
-            // 2. Включаем видимость категорий Mass
-            modified |= SetCategoryVisibleSafe(view, BuiltInCategory.OST_Mass);
-            modified |= SetCategoryVisibleSafe(view, BuiltInCategory.OST_MassFloor);
-            modified |= SetCategoryVisibleSafe(view, BuiltInCategory.OST_MassTags);
-
-            // 3. Regenerate для применения изменений
-            if (modified)
-            {
-                doc.Regenerate();
-                Debug.WriteLine("Document regenerated after mass visibility changes.");
-            }
-
-            return modified;
+            Debug.WriteLine($"View type {view.GetType().Name} does not support mass visibility.");
+            return false;
         }
+
 
         private static bool SetCategoryVisibleSafe(View view, BuiltInCategory category)
         {
@@ -237,22 +241,14 @@ namespace SiteLayout.Services
             {
                 Category cat = Category.GetCategory(view.Document, category);
 
-                if (cat is null)
+                if (!view.CanCategoryBeHidden(cat.Id))
                 {
                     return false;
                 }
 
-                ElementId catId = cat.Id;
-
-                if (!view.CanCategoryBeHidden(catId))
+                if (view.GetCategoryHidden(cat.Id))
                 {
-                    return false;
-                }
-
-                if (view.GetCategoryHidden(catId))
-                {
-                    view.SetCategoryHidden(catId, false);
-                    Debug.WriteLine($"Category {category} visibility enabled.");
+                    view.SetCategoryHidden(cat.Id, false);
                     return true;
                 }
             }
@@ -263,6 +259,8 @@ namespace SiteLayout.Services
 
             return false;
         }
+
+
 
     }
 }

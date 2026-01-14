@@ -21,22 +21,17 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger) : IComm
 
     public void Execute(CommandContext context)
     {
-        try
+        UIDocument? uidoc = context.UiDocument;
+        Document? doc = uidoc?.Document;
+
+        if (doc is not null)
         {
-            _logger.LogInformation("Starting parametric mass creation");
-
-            UIDocument? uiDoc = context.UiDocument;
-
-            if (uiDoc is not null)
+            try
             {
-                Document doc = uiDoc.Document;
-
-                // 1. Загрузка сохранённых параметров
                 SiteLayoutParameters savedParams = SettingsService.LoadLastParameters();
                 SiteLayoutParametersViewModel viewModel = new();
                 viewModel.LoadParameters(savedParams);
 
-                // 2. Показ окна ввода параметров
                 SiteLayoutParametersWindow window = new(viewModel);
 
                 if (true == window.ShowDialog())
@@ -45,15 +40,7 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger) : IComm
 
                     SettingsService.SaveParameters(parameters);
 
-                    _logger.LogInformation(
-                        "Parameters: FirstFloorHeightMm={FirstFloorHeightMm}, TypicalFloorHeightMm={TypicalFloorHeightMm}, TypicalFloorsCount={TypicalFloorsCount}, TotalHeightMm={TotalHeightMm}",
-                        parameters.FirstFloorHeightMm,
-                        parameters.TypicalFloorHeightMm,
-                        parameters.TypicalFloorsCount,
-                        parameters.TotalHeightMm);
-
-                    // 3. Выбор линий пользователем
-                    IList<Curve>? curves = SelectBoundaryLines(uiDoc);
+                    IList<Curve>? curves = SelectBoundaryLines(uidoc!);
 
                     if (curves == null || curves.Count == 0)
                     {
@@ -65,14 +52,12 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger) : IComm
 
                     _logger.LogInformation("Selected {CurveCount} boundary lines", curves.Count);
 
-                    // 4. Получение базового уровня
                     Level baseLevel = GetBaseLevel(doc);
 
                     _logger.LogInformation("Base level: {LevelName}", baseLevel.Name);
 
-                    // 5. Создание Mass
                     MassCreationService service = context.ServiceProvider.GetRequiredService<MassCreationService>();
-                    View activeView = uiDoc.ActiveView;
+                    View activeView = uidoc!.ActiveView;
                     FamilyInstance? massInstance = service.CreateSiteLayoutMass(doc, curves, parameters, baseLevel, activeView);
 
                     _logger.LogInformation("Mass created successfully. ID={MassId}", massInstance?.Id);
@@ -80,18 +65,36 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger) : IComm
                     context.Result = Result.Succeeded;
                 }
             }
+            catch (Autodesk.Revit.Exceptions.OperationCanceledException)
+            {
+                _logger.LogInformation("Operation cancelled by user");
+                context.Message = "Операция отменена пользователем";
+                context.Result = Result.Cancelled;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Failed to create parametric mass");
+                context.Message = $"Ошибка: {ex.Message}";
+                context.Result = Result.Failed;
+            }
+            finally
+            {
+                if (uidoc!.Application is UIApplication uiapp)
+                {
+                    PressShowMassButton(uiapp);
+                }
+            }
         }
-        catch (Autodesk.Revit.Exceptions.OperationCanceledException)
+    }
+
+
+    private static void PressShowMassButton(UIApplication uiapp)
+    {
+        RevitCommandId commandId = RevitCommandId.LookupCommandId("ID_SHOW_MASS_STANDARD");
+
+        if (uiapp.CanPostCommand(commandId))
         {
-            _logger.LogInformation("Operation cancelled by user");
-            context.Message = "Операция отменена пользователем";
-            context.Result = Result.Cancelled;
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Failed to create parametric mass");
-            context.Message = $"Ошибка: {ex.Message}";
-            context.Result = Result.Failed;
+            uiapp.PostCommand(commandId);
         }
     }
 
