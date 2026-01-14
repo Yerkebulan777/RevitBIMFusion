@@ -1,6 +1,5 @@
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Structure;
-using CommonUtils.Compatibility;
 using RevitUtils.Helpers;
 using SiteLayout.Models;
 using System.Diagnostics;
@@ -86,7 +85,7 @@ namespace SiteLayout.Services
                 using Transaction visibilityTrans = new(doc, "Enable Mass Visibility");
 
                 _ = visibilityTrans.Start();
-                EnableMassVisibilityOnView(activeView);
+                _ = EnableMassVisibilityOnView(activeView);
                 _ = visibilityTrans.Commit();
             }
 
@@ -185,12 +184,6 @@ namespace SiteLayout.Services
         }
 
 
-        /// <summary>
-        /// Включает видимость формообразующих элементов (Mass) на указанном виде.
-        /// Поддерживает View3D и ViewPlan.
-        /// </summary>
-        /// <param name="view">Вид, на котором нужно включить видимость Mass</param>
-        /// <returns>true если видимость успешно включена, false в противном случае</returns>
         public static bool EnableMassVisibilityOnView(View view)
         {
             if (view.IsTemplate || !view.IsValidObject)
