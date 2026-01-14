@@ -2,6 +2,7 @@ using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Structure;
 using RevitUtils.Helpers;
 using SiteLayout.Models;
+using System.Diagnostics;
 using System.IO;
 
 namespace SiteLayout.Services
@@ -49,18 +50,6 @@ namespace SiteLayout.Services
                 _ = familyTrans.Commit();
             }
 
-            string familyName = $"SiteMass_{DateTime.Now:yyyyMMdd_HHmmss}";
-
-            // Устанавливаем свойство "Контекстное" (In-Place)
-            using (Transaction t = new(familyDoc, "Set In-Place"))
-            {
-                _ = t.Start();
-
-                familyDoc.OwnerFamily.Name = familyName;
-
-                _ = t.Commit();
-            }
-
             // Загружаем созданное семейство в основной проект
             Family family = familyDoc.LoadFamily(doc, new FamilyLoadOptions());
 
@@ -87,12 +76,11 @@ namespace SiteLayout.Services
 
                 // Создаем экземпляр. Поскольку кривые были в координатах проекта
                 massInstance = doc.Create.NewFamilyInstance(XYZ.Zero, symbol, baseLevel, StructuralType.NonStructural);
-            }
 
-            // Включаем отображение Mass Form на активном виде
-            if (activeView != null)
-            {
-                EnableMassVisibility(activeView);
+                if (activeView is not null)
+                {
+                    EnableMassVisibilityOnView(activeView);
+                }
             }
 
             _ = projectTrans.Commit();
@@ -192,23 +180,65 @@ namespace SiteLayout.Services
         }
 
 
-        private static void EnableMassVisibility(View view)
+        private static void EnableMassVisibilityOnView(View view)
         {
-            if (view == null || view.IsTemplate)
-                return;
-
-            // Включаем режим "Show Mass Form and Floors" через параметр вида
-            Parameter showMassParam = view.get_Parameter(BuiltInParameter.VIEW_SHOW_MASSING);
-            if (showMassParam is { IsReadOnly: false })
+            if (view.IsTemplate)
             {
-                showMassParam.Set(1); // 1 = показывать Mass
+                Debug.WriteLine("Cannot enable Mass visibility on template view.");
+                return;
             }
 
-            // Дополнительно убеждаемся, что категория Mass не скрыта
-            Category? massCategory = view.Document.Settings.Categories.get_Item(BuiltInCategory.OST_Mass);
-            if (massCategory != null && view.CanCategoryBeHidden(massCategory.Id))
+            Document doc = view.Document;
+
+            // 1. Включаем режим отображения Mass через параметр вида
+            // Это эквивалент UI: Massing & Site → Show Mass → Show Mass Form and Floors
+            Parameter? showMassParam = view.get_Parameter(BuiltInParameter.VIEW_SHOW_MASSING);
+
+            if (showMassParam is not null)
             {
-                view.SetCategoryHidden(massCategory.Id, false);
+                if (!showMassParam.IsReadOnly)
+                {
+                    bool success = showMassParam.Set(1); // 1 = Show, 0 = Hide
+                    Debug.WriteLine($"VIEW_SHOW_MASSING set to 1: {success}");
+                }
+                else
+                {
+                    Debug.WriteLine("VIEW_SHOW_MASSING parameter is read-only on this view.");
+                }
+            }
+            else
+            {
+                Debug.WriteLine("VIEW_SHOW_MASSING parameter not found on this view type.");
+            }
+
+            // 2. Убеждаемся что категория OST_Mass не скрыта на виде
+            SetCategoryVisible(view, BuiltInCategory.OST_Mass);
+
+            // 3. Также включаем OST_MassFloor для полноты
+            SetCategoryVisible(view, BuiltInCategory.OST_MassFloor);
+        }
+
+        private static void SetCategoryVisible(View view, BuiltInCategory category)
+        {
+            Category? cat = view.Document.Settings.Categories.get_Item(category);
+
+            if (cat is null)
+            {
+                Debug.WriteLine($"Category {category} not found in document.");
+                return;
+            }
+
+            if (!view.CanCategoryBeHidden(cat.Id))
+            {
+                Debug.WriteLine($"Category {category} cannot be hidden/shown on this view.");
+                return;
+            }
+
+            // Проверяем текущее состояние и меняем только если скрыто
+            if (view.GetCategoryHidden(cat.Id))
+            {
+                view.SetCategoryHidden(cat.Id, false);
+                Debug.WriteLine($"Category {category} visibility enabled.");
             }
         }
 
