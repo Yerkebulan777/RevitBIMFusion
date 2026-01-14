@@ -45,8 +45,12 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger) : IComm
 
                     SettingsService.SaveParameters(parameters);
 
-                    _logger.LogInformation("Parameters: FirstFloor={FirstFloor}mm, Typical={Typical}mm, Floors={Floors}, Total={Total}mm",
-                        parameters.FirstFloorHeight, parameters.TypicalFloorHeight, parameters.TypicalFloorsCount, parameters.TotalHeight);
+                    _logger.LogInformation(
+                        "Parameters: FirstFloorHeightMm={FirstFloorHeightMm}, TypicalFloorHeightMm={TypicalFloorHeightMm}, TypicalFloorsCount={TypicalFloorsCount}, TotalHeightMm={TotalHeightMm}",
+                        parameters.FirstFloorHeightMm,
+                        parameters.TypicalFloorHeightMm,
+                        parameters.TypicalFloorsCount,
+                        parameters.TotalHeightMm);
 
                     // 3. Выбор линий пользователем
                     IList<Curve>? curves = SelectBoundaryLines(uiDoc);
@@ -68,10 +72,11 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger) : IComm
 
                     // 5. Создание Mass
                     MassCreationService service = context.ServiceProvider.GetRequiredService<MassCreationService>();
-                    FamilyInstance massInstance = CreateMass(doc, service, curves, parameters, baseLevel);
+                    View activeView = uiDoc.ActiveView;
+                    FamilyInstance? massInstance = service.CreateSiteLayoutMass(doc, curves, parameters, baseLevel, activeView);
 
-                    _logger.LogInformation("Mass created successfully. ID={MassId}", massInstance.Id);
-                    context.Message = $"Mass создан успешно! ID={massInstance.Id}";
+                    _logger.LogInformation("Mass created successfully. ID={MassId}", massInstance?.Id);
+                    context.Message = $"Mass создан успешно! ID={massInstance?.Id}";
                     context.Result = Result.Succeeded;
                 }
             }
@@ -90,10 +95,6 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger) : IComm
         }
     }
 
-    private static FamilyInstance CreateMass(Document doc, MassCreationService service, IList<Curve> curves, SiteLayoutParameters parameters, Level baseLevel)
-    {
-        return service.CreateParametricMass(doc, curves, parameters, baseLevel);
-    }
 
     private static IList<Curve>? SelectBoundaryLines(UIDocument uiDoc)
     {

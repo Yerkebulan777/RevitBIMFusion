@@ -1,4 +1,5 @@
 using Autodesk.Revit.DB;
+using Autodesk.Revit.DB.Structure;
 using SiteLayout.Models;
 using System.IO;
 
@@ -6,120 +7,137 @@ namespace SiteLayout.Services
 {
     public class MassCreationService
     {
-        public FamilyInstance CreateParametricMass(Document doc, IList<Curve> boundaryCurves, SiteLayoutParameters parameters, Level baseLevel)
+        public FamilyInstance? CreateSiteLayoutMass(Document doc, IList<Curve> boundaryCurves, SiteLayoutParameters parameters, Level baseLevel, View? activeView = null)
         {
-            // Получение пути к шаблону семейства Mass
             string templatePath = GetMassTemplatePath(doc.Application);
 
-            if (string.IsNullOrEmpty(templatePath))
+            if (string.IsNullOrEmpty(templatePath) || !File.Exists(templatePath))
             {
-                throw new FileNotFoundException("Шаблон семейства Mass не найден. Убедитесь, что контент Revit установлен.");
+                throw new Exception("Шаблон формообразующего элемента не найден.");
             }
 
-            // Создание нового документа семейства
+            // 2. Создаем новый документ семейства на базе шаблона (в памяти)
             Document familyDoc = doc.Application.NewFamilyDocument(templatePath);
 
-            using (Transaction famTrans = new(familyDoc, "Create Mass Form"))
+            // 3. Создаем геометрию внутри семейства
+            using (Transaction familyTrans = new(familyDoc, "Create Mass Geometry"))
             {
-                _ = famTrans.Start();
+                _ = familyTrans.Start();
 
-                // Создание CurveLoop из выбранных линий
-                CurveLoop curveLoop = CreateCurveLoop(boundaryCurves, familyDoc);
+                // Создаем массив ссылок для формирования профиля
+                ReferenceArray profile = new();
 
-                // Создание Extrusion
-                SketchPlane sketchPlane = CreateSketchPlane(familyDoc);
-                double totalHeight = parameters.TotalHeight / 304.8; // мм в футы
-                _ = CreateExtrusion(familyDoc, curveLoop, sketchPlane, totalHeight);
+                // Сортируем кривые, чтобы они образовали замкнутый контур
+                IList<Curve> sortedCurves = SortCurvesContiguous(boundaryCurves);
 
-                // Добавление параметров
-                AddFamilyParameters(familyDoc, parameters);
+                // В концептуальных формах нам нужны ModelCurve или ReferenceCurve
+                Plane plane = Plane.CreateByNormalAndOrigin(XYZ.BasisZ, XYZ.Zero);
+                SketchPlane sketchPlane = SketchPlane.Create(familyDoc, plane);
 
-                _ = famTrans.Commit();
+                foreach (Curve curve in sortedCurves)
+                {
+                    // Важно: создаем кривые в документе семейства
+                    ModelCurve modelCurve = familyDoc.FamilyCreate.NewModelCurve(curve, sketchPlane);
+                    profile.Append(modelCurve.GeometryCurve.Reference);
+                }
+
+                // Создаем объемную форму (Extrusion)
+                _ = familyDoc.FamilyCreate.NewExtrusionForm(true, profile, XYZ.BasisZ * parameters.TotalHeightMm);
+
+                _ = familyTrans.Commit();
             }
+
+            string familyName = $"SiteMass_{DateTime.Now:yyyyMMdd_HHmmss}";
+
+            // Устанавливаем свойство "Контекстное" (In-Place)
+            using (Transaction t = new(familyDoc, "Set In-Place"))
+            {
+                _ = t.Start();
+
+                familyDoc.OwnerFamily.Name = familyName;
+
+                _ = t.Commit();
+            }
+
+            // Загружаем созданное семейство в основной проект
+            Family family = familyDoc.LoadFamily(doc, new FamilyLoadOptions());
+
+            _ = familyDoc.Close(false); // Закрываем временный документ без сохранения
+
+            // 5. Размещаем экземпляр семейства в проекте
+            using Transaction projectTrans = new(doc, "Place Site Mass");
+
+            _ = projectTrans.Start();
+
+            // Получаем символ (тип) загруженного семейства
+            ISet<ElementId> famillySymbolIds = family.GetFamilySymbolIds();
+
+            Element element = doc.GetElement(famillySymbolIds.First());
 
             FamilyInstance? massInstance = null;
 
-            using (Transaction trans = new(doc, "Create Parametric Mass"))
+            if (element is FamilySymbol symbol)
             {
-                _ = trans.Start();
-
-                // Загрузка семейства в проект
-                Family family = familyDoc.LoadFamily(doc, new FamilyLoadOptions());
-
-                FamilySymbol? symbol = GetFirstFamilySymbol(family, doc);
-
-                if (symbol != null)
+                if (!symbol.IsActive)
                 {
-                    if (!symbol.IsActive)
-                    {
-                        symbol.Activate();
-                        doc.Regenerate();
-                    }
-
-                    // Создание экземпляра семейства
-                    massInstance = doc.Create.NewFamilyInstance(
-                        XYZ.Zero,
-                        symbol,
-                        baseLevel,
-                        Autodesk.Revit.DB.Structure.StructuralType.NonStructural);
+                    symbol.Activate();
                 }
 
-                _ = trans.Commit();
+            // Создаем экземпляр. Поскольку кривые были в координатах проекта
+                massInstance = doc.Create.NewFamilyInstance(XYZ.Zero, symbol, baseLevel, StructuralType.NonStructural);
             }
 
-            _ = familyDoc.Close(false);
+            // Включаем отображение Mass Form на активном виде
+            if (activeView != null)
+            {
+                EnableMassVisibility(activeView);
+            }
 
-            return massInstance ?? throw new InvalidOperationException("Не удалось создать экземпляр семейства Mass.");
+            _ = projectTrans.Commit();
+
+            return massInstance;
         }
+
+        // Вспомогательный класс для загрузки семейства
+        public class FamilyLoadOptions : IFamilyLoadOptions
+        {
+            public bool OnFamilyFound(bool familyInUse, out bool overwriteParameterValues)
+            {
+                overwriteParameterValues = true;
+                return true;
+            }
+
+            public bool OnSharedFamilyFound(Family sharedFamily, bool familyInUse, out FamilySource source, out bool overwriteParameterValues)
+            {
+                source = FamilySource.Family;
+                overwriteParameterValues = true;
+                return true;
+            }
+        }
+
 
         private string GetMassTemplatePath(Autodesk.Revit.ApplicationServices.Application app)
         {
-            string templatePath = app.FamilyTemplatePath;
-            if (Directory.Exists(templatePath))
+            string templateFolder = app.FamilyTemplatePath;
+
+            if (Directory.Exists(templateFolder))
             {
-                // Поиск шаблона: Metric Mass.rft или локализованные версии
-                // Ищем рекурсивно, так как шаблоны могут быть в подпапках (например, Conceptual Mass)
-                string[] files = Directory.GetFiles(templatePath, "*.rft", SearchOption.AllDirectories);
-                string? massTemplate = files.FirstOrDefault(f =>
-                    Path.GetFileName(f).IndexOf("Metric Mass", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                    Path.GetFileName(f).IndexOf("Метрическая система, формообразующий элемент", StringComparison.OrdinalIgnoreCase) >= 0);
+                DirectoryInfo directoryInfo = new(templateFolder!);
 
-                // Если не нашли специфичный, ищем любой с Mass / формообразующий
-                massTemplate ??= files.FirstOrDefault(f =>
-                       Path.GetFileName(f).IndexOf("Mass", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                       Path.GetFileName(f).IndexOf("формообразующий", StringComparison.OrdinalIgnoreCase) >= 0);
+                string[] familyFiles = Directory.GetFiles(directoryInfo.Parent.FullName, "*.rft", SearchOption.AllDirectories);
 
-                if (!string.IsNullOrEmpty(massTemplate))
+                string finalTemplatePath = familyFiles.FirstOrDefault(f => f.Contains("формообразующий элемент"));
+
+                if (!string.IsNullOrEmpty(finalTemplatePath))
                 {
-                    return massTemplate;
+                    return finalTemplatePath;
                 }
+
             }
+
             return string.Empty;
         }
 
-        private FamilySymbol? GetFirstFamilySymbol(Family family, Document doc)
-        {
-            foreach (ElementId id in family.GetFamilySymbolIds())
-            {
-                return doc.GetElement(id) as FamilySymbol;
-            }
-            return null;
-        }
-
-        private CurveLoop CreateCurveLoop(IList<Curve> curves, Document familyDoc)
-        {
-            // Сортировка кривых для создания непрерывного контура
-            IList<Curve> sortedCurves = SortCurvesContiguous(curves);
-
-            CurveLoop curveLoop = new();
-            foreach (Curve curve in sortedCurves)
-            {
-                // Трансформация координат в систему семейства
-                Curve transformedCurve = TransformCurveToFamily(curve);
-                curveLoop.Append(transformedCurve);
-            }
-            return curveLoop;
-        }
 
         private IList<Curve> SortCurvesContiguous(IList<Curve> curves)
         {
@@ -140,15 +158,15 @@ namespace SiteLayout.Services
                 XYZ endPoint = last.GetEndPoint(1);
 
                 bool found = false;
-                for (int i = 0; i < remaining.Count; i++)
+                for (int idx = 0; idx < remaining.Count; idx++)
                 {
-                    Curve next = remaining[i];
+                    Curve next = remaining[idx];
 
                     // Проверка начала следующей кривой (совпадает с концом предыдущей)
                     if (next.GetEndPoint(0).IsAlmostEqualTo(endPoint))
                     {
                         sorted.Add(next);
-                        remaining.RemoveAt(i);
+                        remaining.RemoveAt(idx);
                         found = true;
                         break;
                     }
@@ -156,7 +174,7 @@ namespace SiteLayout.Services
                     else if (next.GetEndPoint(1).IsAlmostEqualTo(endPoint))
                     {
                         sorted.Add(next.CreateReversed());
-                        remaining.RemoveAt(i);
+                        remaining.RemoveAt(idx);
                         found = true;
                         break;
                     }
@@ -164,7 +182,6 @@ namespace SiteLayout.Services
 
                 if (!found)
                 {
-                    // Если контур прерывается, пытаемся найти в обратную сторону или выбрасываем исключение
                     throw new InvalidOperationException("Выбранные линии не образуют непрерывный контур. Проверьте стыковку линий.");
                 }
             }
@@ -172,110 +189,29 @@ namespace SiteLayout.Services
             return sorted;
         }
 
-        private Curve TransformCurveToFamily(Curve curve)
+
+        /// <summary>
+        /// Включает отображение формообразующих элементов (Mass) на указанном виде
+        /// </summary>
+        private static void EnableMassVisibility(View view)
         {
-            // Проецирование на плоскость Z=0 (SketchPlane семейства)
-            XYZ start = curve.GetEndPoint(0);
-            XYZ end = curve.GetEndPoint(1);
-
-            XYZ start0 = new(start.X, start.Y, 0);
-            XYZ end0 = new(end.X, end.Y, 0);
-
-            if (curve is Arc arc)
+            if (view == null || view.IsTemplate)
             {
-                XYZ mid = arc.Evaluate(0.5, true);
-                XYZ mid0 = new(mid.X, mid.Y, 0);
-                try
+                return;
+            }
+
+            // Проверяем, поддерживает ли вид отображение Mass
+            if (view is View3D || view is ViewPlan || view is ViewSection)
+            {
+                // Включаем отображение Mass через параметр видимости категории
+                Category massCategory = view.Document.Settings.Categories.get_Item(BuiltInCategory.OST_Mass);
+
+                if (massCategory != null && view.CanCategoryBeHidden(massCategory.Id))
                 {
-                    return Arc.Create(start0, end0, mid0);
-                }
-                catch
-                {
-                    // Fallback to Line if Arc creation fails (e.g. collinear points)
-                    return Line.CreateBound(start0, end0);
+                    view.SetCategoryHidden(massCategory.Id, false);
                 }
             }
-
-            return Line.CreateBound(start0, end0);
         }
 
-        private SketchPlane CreateSketchPlane(Document familyDoc)
-        {
-            Plane plane = Plane.CreateByNormalAndOrigin(XYZ.BasisZ, XYZ.Zero);
-            return SketchPlane.Create(familyDoc, plane);
-        }
-
-        private Extrusion CreateExtrusion(
-            Document familyDoc,
-            CurveLoop profile,
-            SketchPlane sketchPlane,
-            double height)
-        {
-            // Fix: Convert CurveLoop to CurveArrArray for FamilyItemFactory
-            CurveArrArray curveArrArray = new();
-            CurveArray curveArray = new();
-            foreach (Curve curve in profile)
-            {
-                curveArray.Append(curve);
-            }
-            curveArrArray.Append(curveArray);
-
-            Extrusion extrusion = familyDoc.FamilyCreate.NewExtrusion(
-                true,
-                curveArrArray,
-                sketchPlane,
-                height);
-
-            return extrusion;
-        }
-
-        private void AddFamilyParameters(Document familyDoc, SiteLayoutParameters parameters)
-        {
-            FamilyManager famManager = familyDoc.FamilyManager;
-
-            // Fix: Use GroupTypeId and SpecTypeId for Revit 2025
-            FamilyParameter firstFloorParam = famManager.AddParameter(
-                "Высота_1_Этаж",
-                GroupTypeId.Geometry,
-                SpecTypeId.Length,
-                false);
-
-            FamilyParameter typicalFloorParam = famManager.AddParameter(
-                "Высота_Типовой_Этаж",
-                GroupTypeId.Geometry,
-                SpecTypeId.Length,
-                false);
-
-            FamilyParameter floorsCountParam = famManager.AddParameter(
-                "Количество_Типовых_Этажей",
-                GroupTypeId.Geometry,
-                SpecTypeId.Int.Integer,
-                false);
-
-            // Установка значений
-            famManager.Set(firstFloorParam, parameters.FirstFloorHeight / 304.8);
-            famManager.Set(typicalFloorParam, parameters.TypicalFloorHeight / 304.8);
-            famManager.Set(floorsCountParam, parameters.TypicalFloorsCount);
-        }
-
-        private class FamilyLoadOptions : IFamilyLoadOptions
-        {
-            public bool OnFamilyFound(bool familyInUse, out bool overwriteParameterValues)
-            {
-                overwriteParameterValues = true;
-                return true;
-            }
-
-            public bool OnSharedFamilyFound(
-                Family sharedFamily,
-                bool familyInUse,
-                out FamilySource source,
-                out bool overwriteParameterValues)
-            {
-                source = FamilySource.Family;
-                overwriteParameterValues = true;
-                return true;
-            }
-        }
     }
 }

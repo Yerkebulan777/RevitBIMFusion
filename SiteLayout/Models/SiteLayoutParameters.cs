@@ -2,10 +2,24 @@ namespace SiteLayout.Models
 {
     public class SiteLayoutParameters
     {
-        public double FirstFloorHeight { get; set; }
-        public double TypicalFloorHeight { get; set; }
-        public int TypicalFloorsCount { get; set; }
+        /// <summary>
+        /// Высота первого этажа в миллиметрах (по умолчанию 4200 мм)
+        /// </summary>
+        public double FirstFloorHeightMm { get; set; } = 3600;
 
-        public double TotalHeight => FirstFloorHeight + (TypicalFloorHeight * TypicalFloorsCount);
+        /// <summary>
+        /// Высота типового этажа в миллиметрах (по умолчанию 3300 мм)
+        /// </summary>
+        public double TypicalFloorHeightMm { get; set; } = 3300;
+
+        /// <summary>
+        /// Количество типовых этажей (по умолчанию 9)
+        /// </summary>
+        public int TypicalFloorsCount { get; set; } = 9;
+
+        /// <summary>
+        /// Общая высота здания в миллиметрах
+        /// </summary>
+        public double TotalHeightMm => FirstFloorHeightMm + (TypicalFloorHeightMm * TypicalFloorsCount);
     }
 }

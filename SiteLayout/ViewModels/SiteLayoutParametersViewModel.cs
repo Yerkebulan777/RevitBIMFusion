@@ -6,40 +6,52 @@ namespace SiteLayout.ViewModels
 {
     public class SiteLayoutParametersViewModel : INotifyPropertyChanged
     {
-        public double FirstFloorHeight
+        /// <summary>
+        /// Высота первого этажа [мм]
+        /// </summary>
+        public double FirstFloorHeightMm
         {
             get;
-            set { field = value; OnPropertyChanged(); OnPropertyChanged(nameof(TotalHeight)); }
+            set { field = value; OnPropertyChanged(); OnPropertyChanged(nameof(TotalHeightMm)); }
         }
 
-        public double TypicalFloorHeight
+        /// <summary>
+        /// Высота типового этажа [мм]
+        /// </summary>
+        public double TypicalFloorHeightMm
         {
             get;
-            set { field = value; OnPropertyChanged(); OnPropertyChanged(nameof(TotalHeight)); }
+            set { field = value; OnPropertyChanged(); OnPropertyChanged(nameof(TotalHeightMm)); }
         }
 
+        /// <summary>
+        /// Количество типовых этажей [шт]
+        /// </summary>
         public int TypicalFloorsCount
         {
             get;
-            set { field = value; OnPropertyChanged(); OnPropertyChanged(nameof(TotalHeight)); }
+            set { field = value; OnPropertyChanged(); OnPropertyChanged(nameof(TotalHeightMm)); }
         }
 
-        public double TotalHeight => FirstFloorHeight + (TypicalFloorHeight * TypicalFloorsCount);
+        /// <summary>
+        /// Общая высота здания [мм]
+        /// </summary>
+        public double TotalHeightMm => FirstFloorHeightMm + (TypicalFloorHeightMm * TypicalFloorsCount);
 
         public SiteLayoutParameters GetParameters()
         {
             return new SiteLayoutParameters
             {
-                FirstFloorHeight = FirstFloorHeight,
-                TypicalFloorHeight = TypicalFloorHeight,
+                FirstFloorHeightMm = FirstFloorHeightMm,
+                TypicalFloorHeightMm = TypicalFloorHeightMm,
                 TypicalFloorsCount = TypicalFloorsCount
             };
         }
 
         public void LoadParameters(SiteLayoutParameters parameters)
         {
-            FirstFloorHeight = parameters.FirstFloorHeight;
-            TypicalFloorHeight = parameters.TypicalFloorHeight;
+            FirstFloorHeightMm = parameters.FirstFloorHeightMm;
+            TypicalFloorHeightMm = parameters.TypicalFloorHeightMm;
             TypicalFloorsCount = parameters.TypicalFloorsCount;
         }
 

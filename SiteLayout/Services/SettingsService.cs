@@ -18,8 +18,8 @@ namespace SiteLayout.Services
             {
                 return new SiteLayoutParameters
                 {
-                    FirstFloorHeight = 3500,
-                    TypicalFloorHeight = 3000,
+                    FirstFloorHeightMm = 3500,
+                    TypicalFloorHeightMm = 3000,
                     TypicalFloorsCount = 5
                 };
             }
@@ -29,8 +29,8 @@ namespace SiteLayout.Services
 
             return parameters ?? new SiteLayoutParameters
             {
-                FirstFloorHeight = 3500,
-                TypicalFloorHeight = 3000,
+                FirstFloorHeightMm = 3500,
+                TypicalFloorHeightMm = 3000,
                 TypicalFloorsCount = 5
             };
         }
