@@ -3,7 +3,6 @@ using Apartography.Model;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 using CommonUtils.Commands;
-using CommonUtils.Compatibility;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -28,11 +27,12 @@ public sealed class ApartographyHandler(ILogger<ApartographyHandler> logger) : I
             if (uidocNullable is not null)
             {
                 UIDocument uidoc = uidocNullable;
+
                 Document doc = uidoc.Document;
 
                 RoomAnalyzer analyzer = context.ServiceProvider.GetRequiredService<RoomAnalyzer>();
 
-                List<RoomInfo> results = ExecuteAnalysis(doc, analyzer);
+                List<RoomInfo> results = analyzer.Analyze(doc);
 
                 _logger.LogInformation("Analysis completed successfully. Processed {RoomCount} rooms", results.Count);
 
@@ -47,31 +47,6 @@ public sealed class ApartographyHandler(ILogger<ApartographyHandler> logger) : I
         }
     }
 
-    private List<RoomInfo> ExecuteAnalysis(Document doc, RoomAnalyzer analyzer)
-    {
-        Guard.ThrowIfNull(doc);
-        Guard.ThrowIfNull(analyzer);
 
-        using Transaction transaction = new(doc, "Apartment Analysis");
 
-        _ = transaction.Start();
-
-        try
-        {
-            List<RoomInfo> results = analyzer.Analyze(doc);
-
-            _ = transaction.Commit();
-
-            return results;
-        }
-        catch
-        {
-            if (transaction.GetStatus() == TransactionStatus.Started)
-            {
-                _ = transaction.RollBack();
-            }
-
-            throw;
-        }
-    }
 }
