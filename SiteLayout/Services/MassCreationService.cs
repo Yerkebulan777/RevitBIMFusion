@@ -1,64 +1,115 @@
 using Autodesk.Revit.DB;
 using SiteLayout.Models;
+using System.IO;
 
 namespace SiteLayout.Services
 {
     public class MassCreationService
     {
-        private readonly Document _doc;
-
-        public MassCreationService(Document doc)
+        public FamilyInstance CreateParametricMass(Document doc, IList<Curve> boundaryCurves, SiteLayoutParameters parameters, Level baseLevel)
         {
-            _doc = doc;
-        }
+            // Получение пути к шаблону семейства Mass
+            string templatePath = GetMassTemplatePath(doc.Application);
 
-        public FamilyInstance CreateParametricMass(
-            IList<Curve> boundaryCurves,
-            SiteLayoutParameters parameters,
-            Level baseLevel)
-        {
+            if (string.IsNullOrEmpty(templatePath))
+            {
+                throw new FileNotFoundException("Шаблон семейства Mass не найден. Убедитесь, что контент Revit установлен.");
+            }
+
+            // Создание нового документа семейства
+            Document familyDoc = doc.Application.NewFamilyDocument(templatePath);
+
+            using (Transaction famTrans = new(familyDoc, "Create Mass Form"))
+            {
+                _ = famTrans.Start();
+
+                // Создание CurveLoop из выбранных линий
+                CurveLoop curveLoop = CreateCurveLoop(boundaryCurves, familyDoc);
+
+                // Создание Extrusion
+                SketchPlane sketchPlane = CreateSketchPlane(familyDoc);
+                double totalHeight = parameters.TotalHeight / 304.8; // мм в футы
+                _ = CreateExtrusion(familyDoc, curveLoop, sketchPlane, totalHeight);
+
+                // Добавление параметров
+                AddFamilyParameters(familyDoc, parameters);
+
+                _ = famTrans.Commit();
+            }
+
             FamilyInstance? massInstance = null;
 
-            using (Transaction trans = new(_doc, "Create Parametric Mass"))
+            using (Transaction trans = new(doc, "Create Parametric Mass"))
             {
                 _ = trans.Start();
 
-                // Создание In-Place семейства Mass
-                massInstance = _doc.Create.NewFamilyInstance(
-                    XYZ.Zero,
-                    GetMassSymbol(),
-                    baseLevel,
-                    Autodesk.Revit.DB.Structure.StructuralType.NonStructural);
+                // Загрузка семейства в проект
+                Family family = familyDoc.LoadFamily(doc, new FamilyLoadOptions());
 
-                // Редактирование семейства
-                // Fix: Access Family from Symbol
-                Document familyDoc = _doc.EditFamily(massInstance.Symbol.Family);
+                FamilySymbol? symbol = GetFirstFamilySymbol(family, doc);
 
-                using (Transaction famTrans = new(familyDoc, "Create Mass Form"))
+                if (symbol != null)
                 {
-                    _ = famTrans.Start();
+                    if (!symbol.IsActive)
+                    {
+                        symbol.Activate();
+                        doc.Regenerate();
+                    }
 
-                    // Создание CurveLoop из выбранных линий
-                    CurveLoop curveLoop = CreateCurveLoop(boundaryCurves, familyDoc);
-
-                    // Создание Extrusion
-                    SketchPlane sketchPlane = CreateSketchPlane(familyDoc);
-                    double totalHeight = parameters.TotalHeight / 304.8; // мм в футы
-                    Extrusion extrusion = CreateExtrusion(familyDoc, curveLoop, sketchPlane, totalHeight);
-
-                    // Добавление параметров
-                    AddFamilyParameters(familyDoc, parameters);
-
-                    _ = famTrans.Commit();
+                    // Создание экземпляра семейства
+                    massInstance = doc.Create.NewFamilyInstance(
+                        XYZ.Zero,
+                        symbol,
+                        baseLevel,
+                        Autodesk.Revit.DB.Structure.StructuralType.NonStructural);
                 }
-
-                _ = familyDoc.LoadFamily(_doc, new FamilyLoadOptions());
-                _ = familyDoc.Close(false);
 
                 _ = trans.Commit();
             }
 
-            return massInstance;
+            _ = familyDoc.Close(false);
+
+            if (massInstance != null)
+            {
+                return massInstance;
+            }
+
+            throw new InvalidOperationException("Не удалось создать экземпляр семейства Mass.");
+        }
+
+        private string GetMassTemplatePath(Autodesk.Revit.ApplicationServices.Application app)
+        {
+            string templatePath = app.FamilyTemplatePath;
+            if (Directory.Exists(templatePath))
+            {
+                // Поиск шаблона: Metric Mass.rft или локализованные версии
+                // Ищем рекурсивно, так как шаблоны могут быть в подпапках (например, Conceptual Mass)
+                string[] files = Directory.GetFiles(templatePath, "*.rft", SearchOption.AllDirectories);
+                string? massTemplate = files.FirstOrDefault(f =>
+                    Path.GetFileName(f).IndexOf("Metric Mass", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    Path.GetFileName(f).IndexOf("Метрическая система, формообразующий элемент", StringComparison.OrdinalIgnoreCase) >= 0);
+
+                // Если не нашли специфичный, ищем любой с Mass / формообразующий
+                if (massTemplate == null)
+                {
+                    massTemplate = files.FirstOrDefault(f =>
+                       Path.GetFileName(f).IndexOf("Mass", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                       Path.GetFileName(f).IndexOf("формообразующий", StringComparison.OrdinalIgnoreCase) >= 0);
+                }
+
+                if (!string.IsNullOrEmpty(massTemplate))
+                    return massTemplate;
+            }
+            return string.Empty;
+        }
+
+        private FamilySymbol? GetFirstFamilySymbol(Family family, Document doc)
+        {
+            foreach (ElementId id in family.GetFamilySymbolIds())
+            {
+                return doc.GetElement(id) as FamilySymbol;
+            }
+            return null;
         }
 
         private CurveLoop CreateCurveLoop(IList<Curve> curves, Document familyDoc)
@@ -138,16 +189,6 @@ namespace SiteLayout.Services
             famManager.Set(firstFloorParam, parameters.FirstFloorHeight / 304.8);
             famManager.Set(typicalFloorParam, parameters.TypicalFloorHeight / 304.8);
             famManager.Set(floorsCountParam, parameters.TypicalFloorsCount);
-        }
-
-        private FamilySymbol? GetMassSymbol()
-        {
-            Element collector = new FilteredElementCollector(_doc)
-                .OfClass(typeof(FamilySymbol))
-                .OfCategory(BuiltInCategory.OST_Mass)
-                .FirstOrDefault();
-
-            return collector as FamilySymbol;
         }
 
         private class FamilyLoadOptions : IFamilyLoadOptions

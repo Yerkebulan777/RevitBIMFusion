@@ -92,11 +92,15 @@
                 Width="80"
                 Height="30"
                 Margin="0,0,10,0"
-                Content="OK" />
+                Click="OkButton_Click"
+                Content="OK"
+                IsDefault="True" />
             <Button
                 Width="80"
                 Height="30"
-                Content="Отмена" />
+                Click="CancelButton_Click"
+                Content="Отмена"
+                IsCancel="True" />
         </StackPanel>
     </Grid>
 
