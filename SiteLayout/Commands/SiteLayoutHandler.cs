@@ -2,6 +2,7 @@ using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 using Autodesk.Revit.UI.Selection;
 using CommonUtils.Commands;
+using CommonUtils.UI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using SiteLayout.Models;
@@ -28,11 +29,13 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger) : IComm
         {
             try
             {
-                SiteLayoutParameters savedParams = SettingsService.LoadLastParameters();
                 SiteLayoutParametersViewModel viewModel = new();
+                SiteLayoutParameters savedParams = SettingsService.LoadLastParameters();
+                SiteLayoutParametersWindow window = new(viewModel);
+
                 viewModel.LoadParameters(savedParams);
 
-                SiteLayoutParametersWindow window = new(viewModel);
+                window.SetOwnerWindow();
 
                 if (true == window.ShowDialog())
                 {
