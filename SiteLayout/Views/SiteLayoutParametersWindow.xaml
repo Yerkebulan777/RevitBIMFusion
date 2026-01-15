@@ -58,37 +58,40 @@
             Margin="0,10,10,5"
             VerticalAlignment="Center"
             Text="Количество типовых этажей:" />
-        <StackPanel
+        <Grid
             Grid.Row="2"
             Grid.Column="1"
             Margin="0,10,0,5"
-            VerticalAlignment="Center"
-            Orientation="Horizontal">
-            <TextBlock
-                Margin="0,0,8,0"
-                VerticalAlignment="Center"
-                Text="1" />
-            <Slider
-                Width="184"
-                Height="24"
-                LargeChange="1"
-                Maximum="25"
-                Minimum="1"
-                SmallChange="1"
-                Value="{Binding TypicalFloorsCount, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-            <TextBlock
-                Margin="8,0,0,0"
-                VerticalAlignment="Center"
-                Text="25" />
-            <TextBlock
-                Margin="8,0,0,0"
-                VerticalAlignment="Center"
-                Text="=" />
-            <TextBlock
-                Margin="4,0,0,0"
-                VerticalAlignment="Center"
-                Text="{Binding TypicalFloorsCount}" />
-        </StackPanel>
+            VerticalAlignment="Center">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <Button
+                Grid.Column="0"
+                Width="30"
+                Height="25"
+                Command="{Binding DecreaseFloorsCommand}"
+                Content="-" />
+
+            <TextBox
+                Grid.Column="1"
+                Width="50"
+                Height="25"
+                Margin="5,0"
+                HorizontalContentAlignment="Center"
+                VerticalContentAlignment="Center"
+                Text="{Binding TypicalFloorsCount, UpdateSourceTrigger=PropertyChanged}" />
+
+            <Button
+                Grid.Column="2"
+                Width="30"
+                Height="25"
+                Command="{Binding IncreaseFloorsCommand}"
+                Content="+" />
+        </Grid>
 
         <!--  Высота парапета  -->
         <TextBlock

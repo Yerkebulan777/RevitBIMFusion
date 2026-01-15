@@ -1,13 +1,15 @@
 using SiteLayout.Models;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
+using System.Windows.Input;
+using CommunityToolkit.Mvvm.Input;
 
 namespace SiteLayout.ViewModels
 {
     public class SiteLayoutParametersViewModel : INotifyPropertyChanged
     {
         /// <summary>
-        /// Высота первого этажа [мм]
+        /// Р’С‹СЃРѕС‚Р° РїРµСЂРІРѕРіРѕ СЌС‚Р°Р¶Р° [РјРј]
         /// </summary>
         public double FirstFloorHeightMm
         {
@@ -16,7 +18,7 @@ namespace SiteLayout.ViewModels
         }
 
         /// <summary>
-        /// Высота типового этажа [мм]
+        /// Р’С‹СЃРѕС‚Р° С‚РёРїРѕРІРѕРіРѕ СЌС‚Р°Р¶Р° [РјРј]
         /// </summary>
         public double TypicalFloorHeightMm
         {
@@ -25,16 +27,26 @@ namespace SiteLayout.ViewModels
         }
 
         /// <summary>
-        /// Количество типовых этажей [шт]
+        /// РљРѕР»РёС‡РµСЃС‚РІРѕ С‚РёРїРѕРІС‹С… СЌС‚Р°Р¶РµР№ [С€С‚]
         /// </summary>
         public int TypicalFloorsCount
         {
             get;
-            set { field = value; OnPropertyChanged(); OnPropertyChanged(nameof(TotalHeightMm)); }
+            set
+            {
+                if (field != value)
+                {
+                    field = value;
+                    OnPropertyChanged();
+                    OnPropertyChanged(nameof(TotalHeightMm));
+                    (IncreaseFloorsCommand as RelayCommand)?.NotifyCanExecuteChanged();
+                    (DecreaseFloorsCommand as RelayCommand)?.NotifyCanExecuteChanged();
+                }
+            }
         }
 
         /// <summary>
-        /// Высота парапета [мм]
+        /// Р’С‹СЃРѕС‚Р° РїР°СЂР°РїРµС‚Р° [РјРј]
         /// </summary>
         public double ParapetHeightMm
         {
@@ -42,8 +54,23 @@ namespace SiteLayout.ViewModels
             set { field = value; OnPropertyChanged(); OnPropertyChanged(nameof(TotalHeightMm)); }
         }
 
+        public ICommand IncreaseFloorsCommand { get; }
+        public ICommand DecreaseFloorsCommand { get; }
+
+        public SiteLayoutParametersViewModel()
+        {
+            IncreaseFloorsCommand = new RelayCommand(IncreaseFloors, CanIncreaseFloors);
+            DecreaseFloorsCommand = new RelayCommand(DecreaseFloors, CanDecreaseFloors);
+        }
+
+        private void IncreaseFloors() => TypicalFloorsCount++;
+        private bool CanIncreaseFloors() => TypicalFloorsCount < 25;
+
+        private void DecreaseFloors() => TypicalFloorsCount--;
+        private bool CanDecreaseFloors() => TypicalFloorsCount > 1;
+
         /// <summary>
-        /// Общая высота здания [мм]
+        /// РћР±С‰Р°СЏ РІС‹СЃРѕС‚Р° Р·РґР°РЅРёСЏ [РјРј]
         /// </summary>
         public double TotalHeightMm => FirstFloorHeightMm + (TypicalFloorHeightMm * TypicalFloorsCount) + ParapetHeightMm;
 
