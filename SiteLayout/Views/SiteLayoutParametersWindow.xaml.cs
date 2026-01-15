@@ -12,6 +12,9 @@ namespace SiteLayout.Views
             InitializeComponent();
             ViewModel = viewModel;
             DataContext = ViewModel;
+
+            // Диагностика: проверка загрузки сборки
+            System.Diagnostics.Debug.WriteLine($"Xceed.Wpf.Toolkit loaded: {typeof(Xceed.Wpf.Toolkit.DoubleUpDown).Assembly.FullName}");
         }
 
         private void OkButton_Click(object sender, RoutedEventArgs e)

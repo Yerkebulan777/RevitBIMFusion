@@ -8,6 +8,26 @@
     SizeToContent="Height"
     WindowStartupLocation="CenterScreen">
 
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/Xceed.Wpf.Toolkit;component/Themes/Generic.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+
+            <Style TargetType="xctk:DoubleUpDown">
+                <Setter Property="MinHeight" Value="25" />
+                <Setter Property="Background" Value="White" />
+                <Setter Property="BorderBrush" Value="Gray" />
+            </Style>
+
+            <Style TargetType="xctk:IntegerUpDown">
+                <Setter Property="MinHeight" Value="25" />
+                <Setter Property="Background" Value="White" />
+                <Setter Property="BorderBrush" Value="Gray" />
+            </Style>
+        </ResourceDictionary>
+    </Window.Resources>
+
     <Grid Margin="20">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="Auto" />
@@ -36,6 +56,8 @@
             Margin="0,0,0,5"
             VerticalContentAlignment="Center"
             Minimum="0"
+            Increment="100"
+            FormatString="F0"
             Value="{Binding FirstFloorHeightMm, UpdateSourceTrigger=PropertyChanged}" />
 
         <!--  Высота типового этажа  -->
@@ -52,6 +74,8 @@
             Margin="0,10,0,5"
             VerticalContentAlignment="Center"
             Minimum="0"
+            Increment="100"
+            FormatString="F0"
             Value="{Binding TypicalFloorHeightMm, UpdateSourceTrigger=PropertyChanged}" />
 
         <!--  Количество типовых этажей  -->
@@ -69,6 +93,8 @@
             VerticalContentAlignment="Center"
             Maximum="25"
             Minimum="1"
+            Increment="1"
+            FormatString="F0"
             Value="{Binding TypicalFloorsCount, UpdateSourceTrigger=PropertyChanged}" />
 
         <!--  Высота парапета  -->
@@ -85,6 +111,8 @@
             Margin="0,10,0,5"
             VerticalContentAlignment="Center"
             Minimum="0"
+            Increment="10"
+            FormatString="F0"
             Value="{Binding ParapetHeightMm, UpdateSourceTrigger=PropertyChanged}" />
 
         <Border

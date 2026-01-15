@@ -28,14 +28,15 @@
 		<TargetFramework>net8.0-windows</TargetFramework>
 	</PropertyGroup>
 
-    <ItemGroup>
+	<ItemGroup>
 		<PackageReference Include="CommunityToolkit.Mvvm" />
-		<PackageReference Include="Extended.Wpf.Toolkit" />
-		<PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
 		<PackageReference Include="PolySharp" PrivateAssets="all" />
-    <PackageReference Include="Revit_All_Main_Versions_API_x64" PrivateAssets="All" />
-    <PackageReference Include="Newtonsoft.Json" />
-  </ItemGroup>
+		<PackageReference Include="Revit_All_Main_Versions_API_x64" PrivateAssets="All" />
+		<PackageReference Include="Extended.Wpf.Toolkit" VersionOverride="4.5.1" Condition="'$(TargetFramework)' == 'net48'" />
+		<PackageReference Include="Extended.Wpf.Toolkit" VersionOverride="4.6.1" Condition="'$(TargetFramework)' == 'net8.0-windows'" />
+		<PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+		<PackageReference Include="Newtonsoft.Json" />
+	</ItemGroup>
 
 	<ItemGroup>
 		<ProjectReference Include="..\CommonUtils\CommonUtils.csproj" />
