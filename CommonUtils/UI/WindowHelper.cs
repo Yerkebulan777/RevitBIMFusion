@@ -1,10 +1,9 @@
-﻿using CommonUtils.UI;
-using System.Windows;
+﻿using System.Windows;
 
-namespace CommonUtils;
+namespace CommonUtils.UI;
 
-[Obsolete("Use CommonUtils.UI.WindowFocusManager instead.", false)]
-public static class ProcessManager
+
+public static class WindowHelper
 {
     public static bool SetActivateWindow()
     {
