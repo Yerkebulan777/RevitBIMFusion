@@ -32,8 +32,7 @@
 		<PackageReference Include="CommunityToolkit.Mvvm" />
 		<PackageReference Include="PolySharp" PrivateAssets="all" />
 		<PackageReference Include="Revit_All_Main_Versions_API_x64" PrivateAssets="All" />
-		<PackageReference Include="Extended.Wpf.Toolkit" VersionOverride="4.5.1" Condition="'$(TargetFramework)' == 'net48'" />
-		<PackageReference Include="Extended.Wpf.Toolkit" VersionOverride="4.6.1" Condition="'$(TargetFramework)' == 'net8.0-windows'" />
+		<PackageReference Include="ModernWpfUI" />
 		<PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
 		<PackageReference Include="Newtonsoft.Json" />
 	</ItemGroup>

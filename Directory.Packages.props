@@ -9,7 +9,7 @@
     <!-- Core packages used in multiple projects -->
     <PackageVersion Include="Newtonsoft.Json" Version="13.0.4" />
     <PackageVersion Include="CommunityToolkit.Mvvm" Version="8.4.0" />
-    <PackageVersion Include="Extended.Wpf.Toolkit" Version="5.0.0" />
+    <PackageVersion Include="ModernWpfUI" Version="0.9.6" />
     <!-- Revit References -->
     <PackageVersion Include="Nice3point.Revit.Build.Tasks" Version="3.0.1" />
     <PackageVersion Include="Nice3point.Revit.Toolkit" Version="$(RevitVersion).*" Condition="$(RevitVersion) != ''" />
