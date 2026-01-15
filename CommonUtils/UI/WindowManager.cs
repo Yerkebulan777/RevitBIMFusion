@@ -5,7 +5,7 @@ using System.Windows.Interop;
 
 namespace CommonUtils.UI
 {
-    public static class WindowFocusManager
+    public static class WindowManager
     {
         /// <summary>
         /// Активирует главное окно процесса Revit.
@@ -39,11 +39,6 @@ namespace CommonUtils.UI
         [DllImport("user32.dll")]
         [return: MarshalAs(UnmanagedType.Bool)]
         private static extern bool SetForegroundWindow(IntPtr hWnd);
-
-
-        [DllImport("Kernel32")]
-        private static extern bool CloseHandle(IntPtr handle);
-
     }
 }
 
