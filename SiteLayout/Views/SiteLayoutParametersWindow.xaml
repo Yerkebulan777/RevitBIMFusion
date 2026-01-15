@@ -12,8 +12,7 @@
     <Window.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
-                <ResourceDictionary Source="pack://application:,,,/ModernWpf;component/ThemeResources.xaml" />
-                <ResourceDictionary Source="pack://application:,,,/ModernWpf;component/Compat/ModernWpf.xaml" />
+                <ResourceDictionary Source="pack://application:,,,/CommonUtils;component/Styles/AppTheme.xaml" />
             </ResourceDictionary.MergedDictionaries>
         </ResourceDictionary>
     </Window.Resources>
