@@ -22,6 +22,7 @@ namespace CommonUtils.FileSystem
             {
                 folderName = trimmedPath;
             }
+
             StringComparison comparison = StringComparison.OrdinalIgnoreCase;
             Process[] explorerProcesses = Process.GetProcessesByName("explorer");
 
