@@ -1,8 +1,8 @@
+using CommunityToolkit.Mvvm.Input;
 using SiteLayout.Models;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Windows.Input;
-using CommunityToolkit.Mvvm.Input;
 
 namespace SiteLayout.ViewModels
 {
@@ -63,11 +63,25 @@ namespace SiteLayout.ViewModels
             DecreaseFloorsCommand = new RelayCommand(DecreaseFloors, CanDecreaseFloors);
         }
 
-        private void IncreaseFloors() => TypicalFloorsCount++;
-        private bool CanIncreaseFloors() => TypicalFloorsCount < 25;
+        private void IncreaseFloors()
+        {
+            TypicalFloorsCount++;
+        }
 
-        private void DecreaseFloors() => TypicalFloorsCount--;
-        private bool CanDecreaseFloors() => TypicalFloorsCount > 1;
+        private bool CanIncreaseFloors()
+        {
+            return TypicalFloorsCount < 25;
+        }
+
+        private void DecreaseFloors()
+        {
+            TypicalFloorsCount--;
+        }
+
+        private bool CanDecreaseFloors()
+        {
+            return TypicalFloorsCount > 1;
+        }
 
         /// <summary>
         /// Общая высота здания [мм]

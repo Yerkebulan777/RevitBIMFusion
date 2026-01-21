@@ -16,7 +16,7 @@ namespace CommonUtils.Helpers
 
                 if (emptyIndex != -1)
                 {
-                    textLine = $"{textLine.Substring(0, emptyIndex).Trim()}...";
+                    textLine = $"{textLine[..emptyIndex].Trim()}...";
                 }
             }
 

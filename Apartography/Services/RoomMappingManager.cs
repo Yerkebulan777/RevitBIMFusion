@@ -284,7 +284,7 @@ namespace Apartography.Services
                         remove++;
                         continue;
                     }
-                    return normalizedString.Substring(0, idx);
+                    return normalizedString[..idx];
                 }
 
                 return normalizedString;

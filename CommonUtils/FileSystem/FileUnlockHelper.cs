@@ -1,5 +1,4 @@
-﻿using System;
-using System.IO;
+﻿using System.IO;
 using System.Security.AccessControl;
 using System.Security.Principal;
 
@@ -13,11 +12,11 @@ public static class FileAccessChecker
     public static bool IsFileWritable(string filePath, out string? reason)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
-        reason = null;
-
+        
         try
         {
             using FileStream fs = new(filePath, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            reason = null;
             return true;
         }
         catch (IOException ex)
@@ -42,6 +41,7 @@ public static class FileAccessChecker
         try
         {
             using WindowsIdentity identity = WindowsIdentity.GetCurrent();
+
             WindowsPrincipal principal = new(identity);
             DirectoryInfo dirInfo = new(directoryPath);
 

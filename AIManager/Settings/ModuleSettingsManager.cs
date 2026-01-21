@@ -18,6 +18,7 @@ namespace AIManager.Settings
             }
 
             string appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+
             return Path.Combine(appData, moduleName, "settings.json");
         }
 

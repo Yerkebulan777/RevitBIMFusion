@@ -1,6 +1,5 @@
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Structure;
-using Autodesk.Revit.UI;
 using RevitUtils.Helpers;
 using SiteLayout.Models;
 using System.Diagnostics;
@@ -150,7 +149,7 @@ namespace SiteLayout.Services
 
             while (remaining.Count > 0)
             {
-                Curve last = sorted[sorted.Count - 1];
+                Curve last = sorted[^1];
                 XYZ endPoint = last.GetEndPoint(1);
 
                 bool found = false;

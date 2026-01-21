@@ -110,7 +110,7 @@ namespace CommonUtils.FileSystem
             {
                 if (key != null)
                 {
-                    inputPath = key.GetValue("RemotePath").ToString() + inputPath.Substring(2).ToString();
+                    inputPath = key.GetValue("RemotePath").ToString() + inputPath[2..].ToString();
                 }
             }
 

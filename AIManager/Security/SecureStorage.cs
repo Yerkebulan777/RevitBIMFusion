@@ -55,7 +55,7 @@ namespace AIManager.Security
 
             // ProtectData is only available on Windows.
             // .NET 8 might need platform check, but this is a Revit Addin (Windows only)
-            
+
             byte[] data = Encoding.Unicode.GetBytes(plainText);
             byte[] encryptedData = ProtectedData.Protect(data, Entropy.Value, DataProtectionScope.CurrentUser);
             return Convert.ToBase64String(encryptedData);

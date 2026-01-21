@@ -1,7 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
-using Polyfills;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using System;
 using System.Reflection;
 
 namespace CommonUtils.Commands;

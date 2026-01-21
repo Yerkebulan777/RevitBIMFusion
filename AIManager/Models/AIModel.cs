@@ -1,5 +1,3 @@
-using Newtonsoft.Json;
-
 namespace AIManager.Models
 {
     /// <summary>

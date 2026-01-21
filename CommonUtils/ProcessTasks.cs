@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using System.Text;
 
-namespace Common.Utils;
+namespace CommonUtils;
 
 /// <summary>
 ///     Tasks for starting and managing processes. Supports different APIs for .NET Core and .NET Framework.
@@ -13,7 +13,7 @@ public static class ProcessTasks
     /// </summary>
     public static Process? StartProcess(string toolPath, string arguments = "", Action<OutputType, string>? logger = null)
     {
-        var startInfo = new ProcessStartInfo
+        ProcessStartInfo startInfo = new()
         {
             FileName = toolPath,
             Arguments = arguments,
@@ -25,7 +25,7 @@ public static class ProcessTasks
             StandardErrorEncoding = Encoding.UTF8
         };
 
-        var process = Process.Start(startInfo);
+        Process process = Process.Start(startInfo);
         if (process == null)
         {
             return null;
@@ -40,7 +40,7 @@ public static class ProcessTasks
     /// </summary>
     public static Process? StartShell(string toolPath, string arguments = "")
     {
-        var startInfo = new ProcessStartInfo
+        ProcessStartInfo startInfo = new()
         {
             FileName = toolPath,
             Arguments = arguments,
