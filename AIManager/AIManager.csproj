@@ -32,6 +32,9 @@
       <None Remove="Models\**" />
       <Page Remove="Models\**" />
     </ItemGroup>
+    <ItemGroup>
+      <Compile Include="Models\AIModel.cs" />
+    </ItemGroup>
 
     <ItemGroup>
         <PackageReference Include="CommunityToolkit.Mvvm" />
@@ -51,6 +54,10 @@
       <ProjectReference Include="..\AIAssistant\AIAssistant.csproj" />
       <ProjectReference Include="..\AIFramework\AIFramework.csproj" />
       <ProjectReference Include="..\CommonUtils\CommonUtils.csproj" />
+    </ItemGroup>
+
+    <ItemGroup>
+      <Folder Include="ApiClients\" />
     </ItemGroup>
 
 </Project>
