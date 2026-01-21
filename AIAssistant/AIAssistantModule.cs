@@ -7,6 +7,7 @@ public sealed class AIAssistantModule : IServiceModule
 {
     public void RegisterServices(IServiceCollection services)
     {
-        _ = services.AddSingleton<AIAssistant>();
+        // Views are registered by the host application
+        // AIAssistant now only provides UI, business logic is in AIManager
     }
 }

@@ -1,3 +1,4 @@
+using AIManager.Services;
 using CommonUtils.Modularity;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -7,6 +8,6 @@ public sealed class AIManagerModule : IServiceModule
 {
     public void RegisterServices(IServiceCollection services)
     {
-        // TODO: Register manager services
+        services.AddSingleton<IModelManagerService, ModelManagerService>();
     }
 }

@@ -1,8 +1,8 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
     <PropertyGroup>
         <UseWPF>true</UseWPF>
-		<Nullable>enable</Nullable>
+        <Nullable>enable</Nullable>
         <PlatformTarget>x64</PlatformTarget>
         <ImplicitUsings>true</ImplicitUsings>
         <Configurations>Debug R23;Debug R24;Debug R25;Debug R26</Configurations>
@@ -26,15 +26,6 @@
         <RevitVersion>2026</RevitVersion>
         <TargetFramework>net8.0-windows</TargetFramework>
     </PropertyGroup>
-    <ItemGroup>
-      <Compile Remove="Models\**" />
-      <EmbeddedResource Remove="Models\**" />
-      <None Remove="Models\**" />
-      <Page Remove="Models\**" />
-    </ItemGroup>
-    <ItemGroup>
-      <Compile Include="Models\AIModel.cs" />
-    </ItemGroup>
 
     <ItemGroup>
         <PackageReference Include="CommunityToolkit.Mvvm" />
@@ -51,13 +42,7 @@
     </ItemGroup>
 
     <ItemGroup>
-      <ProjectReference Include="..\AIAssistant\AIAssistant.csproj" />
-      <ProjectReference Include="..\AIFramework\AIFramework.csproj" />
-      <ProjectReference Include="..\CommonUtils\CommonUtils.csproj" />
-    </ItemGroup>
-
-    <ItemGroup>
-      <Folder Include="ApiClients\" />
+        <ProjectReference Include="..\CommonUtils\CommonUtils.csproj" />
     </ItemGroup>
 
 </Project>

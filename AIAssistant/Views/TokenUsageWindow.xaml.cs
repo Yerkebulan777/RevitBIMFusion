@@ -1,28 +1,29 @@
-﻿using AIFramework.Telemetry;
+using AIManager.Services;
+using AIManager.Telemetry;
 using System.Windows;
 
-namespace AIAssistant.UI
+namespace AIAssistant.Views
 {
     public partial class TokenUsageWindow : Window
     {
-        private readonly AIAssistant _assistant;
+        private readonly IModelManagerService _modelService;
 
-        public TokenUsageWindow(AIAssistant assistant)
+        public TokenUsageWindow(IModelManagerService modelService)
         {
-            _assistant = assistant;
+            _modelService = modelService;
             InitializeComponent();
             LoadStats();
         }
 
         private void LoadStats()
         {
-            TokenUsageStatistics stats = _assistant.GetTokenUsageStatistics();
+            TokenUsageStatistics stats = _modelService.GetTokenUsageStatistics();
             TotalsText.Text = $"Total tokens: {stats.TotalTokens}\nPrompt: {stats.TotalPromptTokens}, Completion: {stats.TotalCompletionTokens}";
         }
 
         private void Reset_Click(object sender, RoutedEventArgs e)
         {
-            _assistant.ResetTokenUsageStatistics();
+            _modelService.ResetTokenUsageStatistics();
             LoadStats();
         }
     }

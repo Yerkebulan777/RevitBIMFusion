@@ -1,6 +1,6 @@
-﻿using Newtonsoft.Json;
+using Newtonsoft.Json;
 
-namespace AIFramework.Api
+namespace AIManager.Api
 {
     public class ChatMessage
     {
@@ -10,9 +10,7 @@ namespace AIFramework.Api
         [JsonProperty("content")]
         public string Content { get; set; } = string.Empty;
 
-        public ChatMessage()
-        {
-        }
+        public ChatMessage() { }
 
         public ChatMessage(string role, string content)
         {
@@ -27,7 +25,7 @@ namespace AIFramework.Api
         public string Model { get; set; } = string.Empty;
 
         [JsonProperty("messages")]
-        public ChatMessage[] Messages { get; set; } = Array.Empty<ChatMessage>();
+        public ChatMessage[] Messages { get; set; } = [];
 
         [JsonProperty("max_tokens")]
         public int? MaxTokens { get; set; }
@@ -37,19 +35,13 @@ namespace AIFramework.Api
 
         public OpenAIRequest(string model, ChatMessage[] messages, int? maxTokens = null, double? temperature = null)
         {
-            Model = model ?? throw new ArgumentNullException(nameof(model));
-            Messages = messages ?? throw new ArgumentNullException(nameof(messages));
-
             if (string.IsNullOrWhiteSpace(model))
-            {
-                throw new ArgumentException("Model cannot be empty or whitespace.", nameof(model));
-            }
+                throw new ArgumentException("Model cannot be empty.", nameof(model));
+            if (messages == null || messages.Length == 0)
+                throw new ArgumentException("Messages cannot be empty.", nameof(messages));
 
-            if (messages.Length == 0)
-            {
-                throw new ArgumentException("Messages array cannot be empty.", nameof(messages));
-            }
-
+            Model = model;
+            Messages = messages;
             MaxTokens = maxTokens;
             Temperature = temperature;
         }
@@ -82,7 +74,7 @@ namespace AIFramework.Api
         public string Id { get; set; } = string.Empty;
 
         [JsonProperty("choices")]
-        public ChatChoice[] Choices { get; set; } = Array.Empty<ChatChoice>();
+        public ChatChoice[] Choices { get; set; } = [];
 
         [JsonProperty("usage")]
         public TokenUsageResponse? Usage { get; set; }

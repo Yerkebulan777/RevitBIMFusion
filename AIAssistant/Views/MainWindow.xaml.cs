@@ -1,23 +1,18 @@
-using AIAssistant.Models;
-using AIFramework.Models;
-using Microsoft.Extensions.Logging;
+using AIManager.Models;
+using AIManager.Services;
 using System.Windows;
 using System.Windows.Input;
 using MessageBox = System.Windows.MessageBox;
 
-namespace AIAssistant.UI
+namespace AIAssistant.Views
 {
     public partial class MainWindow : Window
     {
-        private readonly AIAssistant _assistant;
-        private readonly ModelManager _modelManager;
-        private readonly ILogger _logger;
+        private readonly IModelManagerService _modelService;
 
-        public MainWindow(ILogger<AIAssistant> logger)
+        public MainWindow(IModelManagerService modelService)
         {
-            _logger = logger;
-            _modelManager = ModelManager.Instance;
-            _assistant = new AIAssistant(logger);
+            _modelService = modelService;
             InitializeComponent();
         }
 
@@ -39,38 +34,28 @@ namespace AIAssistant.UI
         {
             string input = UserInputBox.Text.Trim();
             if (string.IsNullOrEmpty(input))
-            {
                 return;
-            }
 
-            AIModel? model = GetDefaultModel();
+            AIModel? model = _modelService.GetSelectedModel();
             if (model == null)
             {
-                _ = MessageBox.Show("Ни одна из моделей не доступна.");
+                MessageBox.Show("No model available.");
                 return;
             }
 
             UserInputBox.Clear();
-            // TODO: добавить сообщение пользователя в интерфейс
-
-            _ = await _assistant.GetResponseAsync(input, model);
-            // TODO: добавить ответ ассистента в интерфейс
-        }
-
-        private AIModel? GetDefaultModel()
-        {
-            return _modelManager.Models.FirstOrDefault(m => m.IsEnabled);
+            string response = await _modelService.GetResponseAsync(input, model);
+            // TODO: display response in UI
         }
 
         private void NewConversation_Click(object sender, RoutedEventArgs e)
         {
-            // TODO: implement conversations storage; for now just clear messages
-            _ = MessageBox.Show("Новый диалог.");
+            MessageBox.Show("New conversation.");
         }
 
         private void ConversationListView_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
         {
-            // TODO: загрузить данные диалога
+            // TODO: load conversation data
         }
     }
 }

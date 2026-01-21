@@ -1,4 +1,4 @@
-﻿using AIFramework.Models;
+using AIManager.Models;
 using AIManager.Services;
 using System.Windows;
 using MessageBox = System.Windows.MessageBox;
@@ -17,12 +17,9 @@ namespace AIManager.Views
 
             DataContext = new { ModelInfo = $"API Key for {_model.Name} ({_model.Provider})" };
 
-            string? existingKey = AIModelRepository.Instance.GetDecryptedApiKey(_model);
-
+            string? existingKey = ModelRepository.Instance.GetDecryptedApiKey(_model);
             if (!string.IsNullOrEmpty(existingKey))
-            {
                 ApiKeyPasswordBox.Password = existingKey;
-            }
         }
 
         private void Save_Click(object sender, RoutedEventArgs e)
@@ -31,12 +28,12 @@ namespace AIManager.Views
 
             if (string.IsNullOrEmpty(apiKey))
             {
-                _ = MessageBox.Show("Please enter API key", "Error", MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show("Please enter API key", "Error", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
 
-            AIModelRepository.Instance.SetEncryptedApiKey(_model, apiKey);
-            AIModelRepository.Instance.SaveModels();
+            ModelRepository.Instance.SetEncryptedApiKey(_model, apiKey);
+            ModelRepository.Instance.SaveModels();
 
             DialogResult = true;
             Close();

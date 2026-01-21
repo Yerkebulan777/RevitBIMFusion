@@ -1,4 +1,4 @@
-﻿using AIFramework.Models;
+using AIManager.Models;
 using AIManager.Services;
 using System.Windows;
 using MessageBox = System.Windows.MessageBox;
@@ -8,11 +8,11 @@ namespace AIManager.Views
 {
     public partial class AddModelDialog : Window
     {
-        private readonly AIModelRepository _modelRepository;
+        private readonly ModelRepository _modelRepository;
 
         public AddModelDialog()
         {
-            _modelRepository = AIModelRepository.Instance;
+            _modelRepository = ModelRepository.Instance;
             InitializeComponent();
 
             ProviderComboBox.ItemsSource = Enum.GetValues(typeof(ModelProvider)).Cast<ModelProvider>();
@@ -25,11 +25,11 @@ namespace AIManager.Views
             {
                 string placeholder = provider switch
                 {
-                    ModelProvider.OpenAI => "gpt-4o, gpt-4, gpt-3.5-turbo",
-                    ModelProvider.Claude => "claude-3-5-sonnet-20241022, claude-3-opus-20240229",
-                    ModelProvider.Gemini => "gemini-pro, gemini-pro-vision",
-                    ModelProvider.Qwen => "qwen-max, qwen-plus",
-                    ModelProvider.DeepSeek => "deepseek-chat, deepseek-coder",
+                    ModelProvider.OpenAI => "gpt-4o, gpt-4o-mini",
+                    ModelProvider.Claude => "claude-3-5-sonnet-20241022",
+                    ModelProvider.Gemini => "gemini-pro",
+                    ModelProvider.Qwen => "qwen-max",
+                    ModelProvider.DeepSeek => "deepseek-chat",
                     ModelProvider.Local => "path/to/model.gguf",
                     _ => string.Empty,
                 };
@@ -44,20 +44,19 @@ namespace AIManager.Views
 
             if (string.IsNullOrEmpty(name))
             {
-                _ = MessageBox.Show("Please enter model name.", "Error", MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show("Please enter model name.", "Error", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
 
             if (string.IsNullOrEmpty(identifier))
             {
-                _ = MessageBox.Show("Please enter model identifier.", "Error", MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show("Please enter model identifier.", "Error", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
 
-            ModelProvider? provider = ProviderComboBox.SelectedItem as ModelProvider?;
-            if (!provider.HasValue)
+            if (ProviderComboBox.SelectedItem is not ModelProvider provider)
             {
-                _ = MessageBox.Show("Please select provider.", "Error", MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show("Please select provider.", "Error", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
 
@@ -65,17 +64,12 @@ namespace AIManager.Views
             {
                 Name = name,
                 ModelIdentifier = identifier,
-                Provider = provider.Value,
-                IsEnabled = true
+                Provider = provider,
+                IsEnabled = true,
+                ModelPath = provider == ModelProvider.Local ? identifier : string.Empty
             };
 
-            if (provider.Value == ModelProvider.Local)
-            {
-                newModel.ModelPath = identifier;
-            }
-
             _modelRepository.AddOrUpdateModel(newModel);
-
             DialogResult = true;
             Close();
         }

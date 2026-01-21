@@ -1,4 +1,4 @@
-﻿using AIFramework.Models;
+using AIManager.Models;
 using AIManager.Services;
 using AIManager.Views;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -9,7 +9,7 @@ namespace AIManager.ViewModels
 {
     public partial class ModelManagementViewModel : ObservableObject
     {
-        private readonly AIModelRepository _modelRepository;
+        private readonly ModelRepository _modelRepository;
 
         [ObservableProperty]
         private ObservableCollection<AIModel> _models;
@@ -19,7 +19,7 @@ namespace AIManager.ViewModels
 
         public ModelManagementViewModel()
         {
-            _modelRepository = AIModelRepository.Instance;
+            _modelRepository = ModelRepository.Instance;
             _models = _modelRepository.Models;
         }
 
@@ -29,32 +29,25 @@ namespace AIManager.ViewModels
             AddModelDialog dialog = new();
             if (dialog.ShowDialog() == true)
             {
-                // Model is added through the dialog's ViewModel
-                // Refresh is automatic via ObservableCollection
+                // Model is added through the dialog
             }
         }
 
         [RelayCommand(CanExecute = nameof(CanModifyModel))]
         private void DeleteModel()
         {
-            if (SelectedModel == null)
-            {
-                return;
-            }
-
-            _modelRepository.DeleteModel(SelectedModel.Id);
+            if (SelectedModel != null)
+                _modelRepository.DeleteModel(SelectedModel.Id);
         }
 
         [RelayCommand(CanExecute = nameof(CanConfigureApiKey))]
         private void ConfigureApiKey()
         {
-            if (SelectedModel == null || SelectedModel.Type != ModelType.Cloud)
+            if (SelectedModel != null && SelectedModel.Type == ModelType.Cloud)
             {
-                return;
+                ApiKeyDialog dialog = new(SelectedModel);
+                dialog.ShowDialog();
             }
-
-            ApiKeyDialog dialog = new(SelectedModel);
-            _ = dialog.ShowDialog();
         }
 
         public event EventHandler? RequestClose;
@@ -66,15 +59,9 @@ namespace AIManager.ViewModels
             RequestClose?.Invoke(this, EventArgs.Empty);
         }
 
-        private bool CanModifyModel()
-        {
-            return SelectedModel != null;
-        }
+        private bool CanModifyModel() => SelectedModel != null;
 
-        private bool CanConfigureApiKey()
-        {
-            return SelectedModel != null && SelectedModel.Type == ModelType.Cloud;
-        }
+        private bool CanConfigureApiKey() => SelectedModel != null && SelectedModel.Type == ModelType.Cloud;
 
         partial void OnSelectedModelChanged(AIModel? value)
         {
