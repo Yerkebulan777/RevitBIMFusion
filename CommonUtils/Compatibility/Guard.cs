@@ -24,5 +24,10 @@ namespace CommonUtils.Compatibility
                 throw new ArgumentException("Value cannot be null or empty.", paramName);
             }
         }
+
+        internal static void ThrowIfNullOrWhiteSpace(string directoryPath)
+        {
+            throw new NotImplementedException();
+        }
     }
 }

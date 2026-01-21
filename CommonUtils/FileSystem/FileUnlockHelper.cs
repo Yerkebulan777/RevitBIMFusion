@@ -1,64 +1,73 @@
-﻿using Microsoft.Extensions.Logging;
+﻿using global::CommonUtils.Compatibility;
 using System.IO;
-using System.Runtime.InteropServices;
 using System.Security.AccessControl;
 using System.Security.Principal;
 
-namespace CommonUtils.FileSystem
+namespace CommonUtils.FileSystem;
+
+public static class FileAccessChecker
 {
-    public static class FileUnlockHelper
+    /// <summary>
+    /// Проверяет, не заблокирован ли файл другим процессом.
+    /// </summary>
+    public static bool IsFileWritable(string filePath, out string? reason)
     {
-        [DllImport("kernel32.dll", SetLastError = true)]
-        private static extern bool GetProcessId(IntPtr processHandle);
+        Guard.ThrowIfNullOrWhiteSpace(filePath);
+        reason = null;
 
-        /// <summary>
-        ///  Попытка разблокировки файла.
-        /// </summary>
-        public static bool TryUnlockFile(string filePath, out string message)
+        try
         {
-            try
-            {
-                using FileStream fs = new(filePath, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
-                // Пытаемся прочитать байт, чтобы удостовериться в доступности файла
-                message = "File unlocked successfully.";
-                int read = fs.ReadByte();
-
-                return true;
-            }
-            catch (Exception ex)
-            {
-                message = $"Error while trying to unlock a file '{filePath}': {ex.Message}";
-                return false;
-            }
+            using FileStream fs = new(filePath, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            return true;
         }
-
-
-
+        catch (IOException ex)
+        {
+            reason = $"Locked: {ex.Message}";
+            return false;
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            reason = $"Access denied: {ex.Message}";
+            return false;
+        }
     }
 
-    public static class AccessUtils
+    /// <summary>
+    /// Проверяет наличие прав записи в директорию.
+    /// </summary>
+    public static bool HasWriteAccess(string directoryPath)
     {
-        /// <summary>
-        /// Проверить, имеет ли текущий пользователь права на запись в указанный путь
-        /// </summary>
-        public static bool CheckWriteAccess(string path)
+        Guard.ThrowIfNullOrWhiteSpace(directoryPath);
+
+        try
         {
-            var identity = WindowsIdentity.GetCurrent();
-            var principal = new WindowsPrincipal(identity);
-            var accessControl = new DirectoryInfo(path).GetAccessControl();
-            var accessRules = accessControl.GetAccessRules(true, true, typeof(NTAccount));
-            var writeAccess = false;
-            foreach (FileSystemAccessRule rule in accessRules)
+            using WindowsIdentity identity = WindowsIdentity.GetCurrent();
+            WindowsPrincipal principal = new(identity);
+            DirectoryInfo dirInfo = new(directoryPath);
+
+            DirectorySecurity security = dirInfo.GetAccessControl();
+            AuthorizationRuleCollection rules = security.GetAccessRules(true, true, typeof(NTAccount));
+
+            foreach (FileSystemAccessRule rule in rules)
             {
-                if (principal.IsInRole(rule.IdentityReference.Value) && (rule.FileSystemRights & FileSystemRights.WriteData) == FileSystemRights.WriteData)
+                bool isAllowed = rule.AccessControlType == AccessControlType.Allow;
+                bool hasWrite = (rule.FileSystemRights & FileSystemRights.WriteData) != 0;
+
+                if (isAllowed && hasWrite && principal.IsInRole(rule.IdentityReference.Value))
                 {
-                    writeAccess = true;
-                    break;
+                    return true;
                 }
             }
 
-            return writeAccess;
+            return false;
+        }
+        catch
+        {
+            return false;
         }
     }
+
+
+
 }
 
