@@ -13,3 +13,4 @@ namespace ResaveGuard.Models
         public bool IsLoaded { get; set; }
     }
 }
+

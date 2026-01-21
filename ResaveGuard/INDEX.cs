@@ -58,3 +58,4 @@ global using ResaveGuard.Services;
  * double similarity = StringSimilarityHelper.CalculateSimilarity("test1", "test2");
  * bool isSimilar = StringSimilarityHelper.IsSimilarAboveThreshold("a", "b", 0.7);
  */
+

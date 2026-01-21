@@ -4,7 +4,6 @@ using Apartography.Model;
 using Apartography.Services;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Architecture;
-using CommonUtils.Compatibility;
 using Microsoft.Extensions.Logging;
 
 namespace Apartography.Pipeline;
@@ -13,10 +12,10 @@ public sealed class LevelAnalysisStage : IAnalysisStage
 {
     public AnalysisContext Execute(AnalysisContext context)
     {
-        Guard.ThrowIfNull(context);
-        Guard.ThrowIfNull(context.Document);
-        Guard.ThrowIfNull(context.Logger);
-        Guard.ThrowIfNull(context.MappingManager);
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(context.Document);
+        ArgumentNullException.ThrowIfNull(context.Logger);
+        ArgumentNullException.ThrowIfNull(context.MappingManager);
 
         context.Logger.LogDebug("Starting level analysis stage");
 
@@ -38,9 +37,9 @@ public sealed class LevelAnalysisStage : IAnalysisStage
 
     private List<RoomGroup> AnalyzeSingleLevel(AnalysisContext context, Level level, Phase activePhase)
     {
-        Guard.ThrowIfNull(level);
-        Guard.ThrowIfNull(context);
-        Guard.ThrowIfNull(activePhase);
+        ArgumentNullException.ThrowIfNull(level);
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(activePhase);
 
         List<Room> rooms = GetRoomsOnLevel(level, context.Logger);
 
@@ -61,8 +60,8 @@ public sealed class LevelAnalysisStage : IAnalysisStage
 
     private List<Room> GetRoomsOnLevel(Level level, ILogger logger)
     {
-        Guard.ThrowIfNull(level);
-        Guard.ThrowIfNull(logger);
+        ArgumentNullException.ThrowIfNull(level);
+        ArgumentNullException.ThrowIfNull(logger);
 
         try
         {
@@ -84,10 +83,10 @@ public sealed class LevelAnalysisStage : IAnalysisStage
 
     private List<DoorInfo> ExtractDoors(Document doc, Level level, Phase activePhase, ILogger logger)
     {
-        Guard.ThrowIfNull(doc);
-        Guard.ThrowIfNull(level);
-        Guard.ThrowIfNull(activePhase);
-        Guard.ThrowIfNull(logger);
+        ArgumentNullException.ThrowIfNull(doc);
+        ArgumentNullException.ThrowIfNull(level);
+        ArgumentNullException.ThrowIfNull(activePhase);
+        ArgumentNullException.ThrowIfNull(logger);
 
         DoorAnalyzer doorAnalyzer = new(logger);
         return doorAnalyzer.ExtractDoors(doc, level, activePhase);
@@ -95,17 +94,17 @@ public sealed class LevelAnalysisStage : IAnalysisStage
 
     private Dictionary<ElementId, RoomInfo> BuildGraph(List<Room> rooms, List<DoorInfo> doors, RoomMappingManager mappingManager)
     {
-        Guard.ThrowIfNull(rooms);
-        Guard.ThrowIfNull(doors);
-        Guard.ThrowIfNull(mappingManager);
+        ArgumentNullException.ThrowIfNull(rooms);
+        ArgumentNullException.ThrowIfNull(doors);
+        ArgumentNullException.ThrowIfNull(mappingManager);
 
         return RoomGraphBuilder.BuildGraph(rooms, doors, mappingManager);
     }
 
     private List<RoomGroup> DetectAndClassifyGroups(Dictionary<ElementId, RoomInfo> graph, AnalysisContext context)
     {
-        Guard.ThrowIfNull(graph);
-        Guard.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(graph);
+        ArgumentNullException.ThrowIfNull(context);
 
         List<XYZ> liftPoints = FindRoomsByName(graph.Values, RoomNames.Lift);
         List<XYZ> tambourPoints = FindRoomsByName(graph.Values, RoomNames.Tambour);
@@ -132,8 +131,8 @@ public sealed class LevelAnalysisStage : IAnalysisStage
 
     private List<RoomInfo> DetectCorridors(GraphContext graphContext, ILogger logger)
     {
-        Guard.ThrowIfNull(graphContext);
-        Guard.ThrowIfNull(logger);
+        ArgumentNullException.ThrowIfNull(graphContext);
+        ArgumentNullException.ThrowIfNull(logger);
 
         CorridorWeightCalculator.GraphContext legacyContext = new()
         {
@@ -152,24 +151,24 @@ public sealed class LevelAnalysisStage : IAnalysisStage
 
     private List<RoomGroup> GroupRooms(Dictionary<ElementId, RoomInfo> graph, List<RoomInfo> corridors)
     {
-        Guard.ThrowIfNull(graph);
-        Guard.ThrowIfNull(corridors);
+        ArgumentNullException.ThrowIfNull(graph);
+        ArgumentNullException.ThrowIfNull(corridors);
 
         return RoomGroupingService.GroupRooms(graph, corridors);
     }
 
     private void ClassifyGroups(List<RoomGroup> groups)
     {
-        Guard.ThrowIfNull(groups);
+        ArgumentNullException.ThrowIfNull(groups);
         GroupClassifier.ClassifyGroups(groups);
     }
 
     private void AssignNumbers(List<RoomGroup> groups, List<DoorInfo> doors, Dictionary<ElementId, RoomInfo> graph, AnalysisContext context)
     {
-        Guard.ThrowIfNull(doors);
-        Guard.ThrowIfNull(graph);
-        Guard.ThrowIfNull(groups);
-        Guard.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(doors);
+        ArgumentNullException.ThrowIfNull(graph);
+        ArgumentNullException.ThrowIfNull(groups);
+        ArgumentNullException.ThrowIfNull(context);
 
         List<RoomInfo> corridors = graph.Values
             .Where(r => r.IsCorridorCandidate)
@@ -183,8 +182,8 @@ public sealed class LevelAnalysisStage : IAnalysisStage
 
     private XYZ FindEntrancePoint(List<DoorInfo> doors, ILogger logger)
     {
-        Guard.ThrowIfNull(doors);
-        Guard.ThrowIfNull(logger);
+        ArgumentNullException.ThrowIfNull(doors);
+        ArgumentNullException.ThrowIfNull(logger);
 
         try
         {
@@ -204,9 +203,9 @@ public sealed class LevelAnalysisStage : IAnalysisStage
 
     private XYZ FindStairPoint(List<RoomInfo> corridors, List<XYZ> stairInstances, ILogger logger)
     {
-        Guard.ThrowIfNull(corridors);
-        Guard.ThrowIfNull(stairInstances);
-        Guard.ThrowIfNull(logger);
+        ArgumentNullException.ThrowIfNull(corridors);
+        ArgumentNullException.ThrowIfNull(stairInstances);
+        ArgumentNullException.ThrowIfNull(logger);
 
         try
         {
@@ -231,8 +230,8 @@ public sealed class LevelAnalysisStage : IAnalysisStage
 
     private List<XYZ> FindRoomsByName(IEnumerable<RoomInfo> rooms, string keyword)
     {
-        Guard.ThrowIfNull(rooms);
-        Guard.ThrowIfNull(keyword);
+        ArgumentNullException.ThrowIfNull(rooms);
+        ArgumentNullException.ThrowIfNull(keyword);
 
         List<XYZ> points = [];
 
@@ -252,7 +251,7 @@ public sealed class LevelAnalysisStage : IAnalysisStage
 
     private XYZ CalculatePlanCenter(IEnumerable<RoomInfo> rooms)
     {
-        Guard.ThrowIfNull(rooms);
+        ArgumentNullException.ThrowIfNull(rooms);
 
         double sumX = 0;
         double sumY = 0;
@@ -275,7 +274,7 @@ public sealed class LevelAnalysisStage : IAnalysisStage
 
     private (double width, double height) CalculatePlanDimensions(IEnumerable<RoomInfo> rooms)
     {
-        Guard.ThrowIfNull(rooms);
+        ArgumentNullException.ThrowIfNull(rooms);
 
         double minX = double.MaxValue;
         double maxX = double.MinValue;
@@ -312,8 +311,8 @@ public sealed class LevelAnalysisStage : IAnalysisStage
     private bool TryGetActivePhase(Level level, ILogger logger, out Phase? activePhase)
     {
         activePhase = null;
-        Guard.ThrowIfNull(level);
-        Guard.ThrowIfNull(logger);
+        ArgumentNullException.ThrowIfNull(level);
+        ArgumentNullException.ThrowIfNull(logger);
         Document doc = level.Document;
 
         try
@@ -352,3 +351,4 @@ public sealed class LevelAnalysisStage : IAnalysisStage
         }
     }
 }
+

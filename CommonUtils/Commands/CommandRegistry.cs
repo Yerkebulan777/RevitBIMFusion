@@ -1,4 +1,4 @@
-using CommonUtils.Compatibility;
+using System;
 using System.Collections.Concurrent;
 using System.Reflection;
 
@@ -27,7 +27,7 @@ public sealed class CommandRegistry
 
     public bool TryGetHandlerType(string commandName, out Type? handlerType)
     {
-        Guard.ThrowIfNullOrEmpty(commandName);
+        ArgumentException.ThrowIfNullOrEmpty(commandName);
 
         return _registry.TryGetValue(commandName, out handlerType);
     }

@@ -1,6 +1,7 @@
-using CommonUtils.Compatibility;
 using Microsoft.Extensions.DependencyInjection;
+using Polyfills;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using System;
 using System.Reflection;
 
 namespace CommonUtils.Commands;
@@ -12,7 +13,7 @@ public static class CommandRegistrationExtensions
     /// </summary>
     public static IServiceCollection RegisterRevitCommandsFromAssembly(this IServiceCollection services, Assembly assembly)
     {
-        Guard.ThrowIfNull(assembly);
+        ArgumentNullException.ThrowIfNull(assembly);
 
         services.TryAddSingleton<ICommandDispatcher, CommandDispatcher>();
 

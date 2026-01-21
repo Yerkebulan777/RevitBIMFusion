@@ -1,5 +1,4 @@
 using Apartography.Model;
-using CommonUtils.Compatibility;
 using Microsoft.Extensions.Logging;
 
 namespace Apartography.Pipeline;
@@ -8,8 +7,8 @@ public sealed class ResultProcessingStage : IAnalysisStage
 {
     public AnalysisContext Execute(AnalysisContext context)
     {
-        Guard.ThrowIfNull(context);
-        Guard.ThrowIfNull(context.Logger);
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(context.Logger);
 
         context.Logger.LogDebug("Starting result processing stage");
 
@@ -24,7 +23,7 @@ public sealed class ResultProcessingStage : IAnalysisStage
 
     private List<RoomInfo> ProcessGroups(List<RoomGroup> groups)
     {
-        Guard.ThrowIfNull(groups);
+        ArgumentNullException.ThrowIfNull(groups);
 
         List<RoomInfo> allRoomInfos = [];
 
@@ -42,8 +41,9 @@ public sealed class ResultProcessingStage : IAnalysisStage
 
     private int CalculateApartmentCount(List<RoomInfo> rooms)
     {
-        Guard.ThrowIfNull(rooms);
+        ArgumentNullException.ThrowIfNull(rooms);
 
         return rooms.Select(r => r.ApartmentNumber).Distinct().Count();
     }
 }
+

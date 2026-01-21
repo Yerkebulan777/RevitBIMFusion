@@ -1,4 +1,4 @@
-﻿using global::CommonUtils.Compatibility;
+﻿using System;
 using System.IO;
 using System.Security.AccessControl;
 using System.Security.Principal;
@@ -12,7 +12,7 @@ public static class FileAccessChecker
     /// </summary>
     public static bool IsFileWritable(string filePath, out string? reason)
     {
-        Guard.ThrowIfNullOrWhiteSpace(filePath);
+        ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
         reason = null;
 
         try
@@ -37,7 +37,7 @@ public static class FileAccessChecker
     /// </summary>
     public static bool HasWriteAccess(string directoryPath)
     {
-        Guard.ThrowIfNullOrWhiteSpace(directoryPath);
+        ArgumentException.ThrowIfNullOrWhiteSpace(directoryPath);
 
         try
         {

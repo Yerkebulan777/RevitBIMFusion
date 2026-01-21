@@ -1,4 +1,3 @@
-using CommonUtils.Compatibility;
 using Microsoft.Extensions.DependencyInjection;
 using NLog.Config;
 using NLog.Extensions.Logging;
@@ -16,7 +15,7 @@ public static class LoggingExtensions
         string documentsPath = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
         string logDir = System.IO.Path.Combine(documentsPath, "RevitBIMFusion", "Logs");
 
-        Guard.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(services);
 
         try
         {
@@ -78,3 +77,4 @@ public static class LoggingExtensions
         NLog.LogManager.Configuration = config;
     }
 }
+

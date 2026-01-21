@@ -1,7 +1,6 @@
 using Apartography.Model;
 using Apartography.Pipeline;
 using Autodesk.Revit.DB;
-using CommonUtils.Compatibility;
 using Microsoft.Extensions.Logging;
 
 namespace Apartography.Analyzers
@@ -13,7 +12,7 @@ namespace Apartography.Analyzers
 
         public List<RoomInfo> Analyze(Document doc)
         {
-            Guard.ThrowIfNull(doc);
+            ArgumentNullException.ThrowIfNull(doc);
 
             AnalysisContext context = new()
             {
@@ -30,3 +29,4 @@ namespace Apartography.Analyzers
         }
     }
 }
+

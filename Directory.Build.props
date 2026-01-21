@@ -19,12 +19,20 @@
         <GenerateBindingRedirectsOutputType>true</GenerateBindingRedirectsOutputType>
 
         <!-- PolySharp configuration: exclude System.Index and System.Range to avoid ILRepack warnings -->
-        <PolySharpExcludeGeneratedTypes>System.Index;System.Range</PolySharpExcludeGeneratedTypes>
+        <PolySharpExcludeGeneratedTypes>System.Index;System.Range;System.Runtime.CompilerServices.IsExternalInit</PolySharpExcludeGeneratedTypes>
+
+        <PolyfillPublic>true</PolyfillPublic>
+        <PolyEnsure>true</PolyEnsure>
+        <PolyArgumentExceptions>true</PolyArgumentExceptions>
 
         <!-- ILRepack configuration: exclude assemblies to avoid merge conflicts -->
 		<RepackBinariesExcludes>System*.dll;RevitAPI*.dll;AdWindows.dll;UIFramework.dll</RepackBinariesExcludes>
 
     </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="Polyfill" IncludeAssets="all" PrivateAssets="all" />
+    </ItemGroup>
 
     <!-- ============================================== -->
     <!-- .NET Framework 4.8 specific settings           -->
