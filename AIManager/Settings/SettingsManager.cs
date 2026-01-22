@@ -1,10 +1,11 @@
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace AIManager.Settings
 {
     public sealed class SettingsManager : ModuleSettingsManager<AppSettings>
     {
-        private static readonly ILogger _defaultLogger = LoggerFactory.Create(b => b.AddDebug()).CreateLogger<SettingsManager>();
+        private static readonly ILogger _defaultLogger = NullLogger<SettingsManager>.Instance;
         private static readonly Lazy<SettingsManager> _instance = new(() => new SettingsManager());
 
         private SettingsManager() : base("AIManager", _defaultLogger)
