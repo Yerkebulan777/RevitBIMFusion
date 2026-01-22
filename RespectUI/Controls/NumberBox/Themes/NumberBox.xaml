@@ -39,8 +39,8 @@
     <Thickness x:Key="NumberBoxRightIconMargin">0,8,10,0</Thickness>
     <Thickness x:Key="NumberBoxButtonMargin">0,0,4,0</Thickness>
     <Thickness x:Key="NumberBoxButtonPadding">0,0,0,0</Thickness>
-    <system:Double x:Key="NumberBoxButtonHeight">24</system:Double>
-    <system:Double x:Key="NumberBoxButtonIconSize">12</system:Double>
+    <system:Double x:Key="NumberBoxButtonHeight">20</system:Double>
+    <system:Double x:Key="NumberBoxButtonIconSize">10</system:Double>
 
     <Style x:Key="DefaultFrameworkNumberBoxStyle" TargetType="{x:Type controls:NumberBox}">
         <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}" />
@@ -54,8 +54,8 @@
         <Setter Property="VerticalAlignment" Value="Center" />
         <Setter Property="HorizontalContentAlignment" Value="Stretch" />
         <Setter Property="VerticalContentAlignment" Value="Top" />
-        <Setter Property="MinHeight" Value="32" />
-        <Setter Property="MinWidth" Value="60" />
+        <Setter Property="MinHeight" Value="24" />
+        <Setter Property="MinWidth" Value="50" />
         <Setter Property="Padding" Value="{DynamicResource Control.Padding}" />
         <Setter Property="frameworkControls:Border.CornerRadius" Value="{DynamicResource Control.CornerRadius}" />
         <Setter Property="ClearButtonEnabled" Value="False" />

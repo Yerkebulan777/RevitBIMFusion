@@ -21,7 +21,7 @@
         <Setter Property="SnapsToDevicePixels" Value="True" />
         <Setter Property="DialogMaxHeight" Value="850" />
         <Setter Property="OverridesDefaultStyle" Value="True" />
-        <Setter Property="Padding" Value="24" />
+        <Setter Property="Padding" Value="16" />
         <Setter Property="DialogMaxWidth" Value="1000" />
         <Setter Property="VerticalContentAlignment" Value="Stretch" />
         <Setter Property="HorizontalContentAlignment" Value="Stretch" />
@@ -29,7 +29,7 @@
         <Setter Property="KeyboardNavigation.TabNavigation" Value="Cycle" />
         <Setter Property="KeyboardNavigation.DirectionalNavigation" Value="Cycle" />
         <Setter Property="KeyboardNavigation.ControlTabNavigation" Value="Cycle" />
-        <Setter Property="DialogMargin" Value="35" />
+        <Setter Property="DialogMargin" Value="20" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="Foreground" Value="{DynamicResource Brush.Foreground}" />
         <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}" />
@@ -82,7 +82,7 @@
                                         Margin="0,12,0,0"
                                         Content="{TemplateBinding Title}"
                                         ContentTemplate="{TemplateBinding TitleTemplate}"
-                                        TextBlock.FontSize="20"
+                                        TextBlock.FontSize="16"
                                         TextBlock.FontWeight="SemiBold">
                                         <ContentPresenter.Resources>
                                             <Style BasedOn="{StaticResource {x:Type TextBlock}}" TargetType="{x:Type TextBlock}">
