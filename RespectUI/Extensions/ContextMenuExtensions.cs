@@ -12,12 +12,9 @@
 // THERE IS NO GUARANTEE THAT THE OPERATION OF THE PROGRAM WILL BE
 // UNINTERRUPTED OR ERROR FREE.
 
-using System.Globalization;
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Input;
 using CommunityToolkit.Mvvm.Input;
 using RespectUI.Utils;
+using System.Globalization;
 
 namespace RespectUI.Extensions;
 
@@ -31,7 +28,7 @@ public static class ContextMenuExtensions
 
     public static void AddLabel(this ContextMenu menu, string text)
     {
-        var label = (MenuItem?) menu.Resources["Label"];
+        var label = (MenuItem?)menu.Resources["Label"];
         if (label is null)
         {
             throw new InvalidOperationException("Resource \"Label\" not found");
@@ -51,7 +48,7 @@ public static class ContextMenuExtensions
 
     public static MenuItem AddMenuItem(this ContextMenu menu, string resource)
     {
-        var item = (MenuItem?) menu.Resources[resource];
+        var item = (MenuItem?)menu.Resources[resource];
         if (item is null)
         {
             throw new InvalidOperationException($"Resource \"{resource}\" not found");
@@ -72,7 +69,7 @@ public static class ContextMenuExtensions
 
     public static MenuItem AddMenuItem(this MenuItem menu, string resource)
     {
-        var item = (MenuItem?) menu.FindLogicalParent<ContextMenu>()!.Resources[resource];
+        var item = (MenuItem?)menu.FindLogicalParent<ContextMenu>()!.Resources[resource];
         if (item is null)
         {
             throw new InvalidOperationException($"Resource \"{resource}\" not found");

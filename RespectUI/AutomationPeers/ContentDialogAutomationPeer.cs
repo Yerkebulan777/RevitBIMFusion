@@ -2,11 +2,9 @@
 // Original file: src/Wpf.Ui/AutomationPeers/ContentDialogAutomationPeer.cs
 // Copied to Framework project: 2026-01-20
 
-using System.Windows.Automation;
-using System.Windows.Automation.Peers;
-using System.Windows.Automation.Provider;
-using System.Windows.Threading;
 using RespectUI.Controls;
+using System.Windows.Automation;
+using System.Windows.Automation.Provider;
 
 namespace RespectUI.AutomationPeers;
 

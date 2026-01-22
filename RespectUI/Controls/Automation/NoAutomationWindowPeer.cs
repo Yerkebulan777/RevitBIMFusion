@@ -1,7 +1,4 @@
-﻿using System.Windows;
-using System.Windows.Automation.Peers;
-
-namespace RespectUI.Controls.Automation;
+﻿namespace RespectUI.Controls.Automation;
 
 /// <summary>
 ///     Windows peer disabling automation. Removes freezes when using Tooltip, Popup

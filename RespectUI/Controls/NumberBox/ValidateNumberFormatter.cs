@@ -39,7 +39,7 @@ public class ValidateNumberFormatter : INumberFormatter, INumberParser
     {
         if (double.TryParse(value, NumberStyles.Any, GetCurrentCultureConverter(), out double d))
             return d;
-        
+
         return null;
     }
 
@@ -48,7 +48,7 @@ public class ValidateNumberFormatter : INumberFormatter, INumberParser
     {
         if (int.TryParse(value, NumberStyles.Any, GetCurrentCultureConverter(), out int i))
             return i;
-            
+
         return null;
     }
 
@@ -57,7 +57,7 @@ public class ValidateNumberFormatter : INumberFormatter, INumberParser
     {
         if (uint.TryParse(value, NumberStyles.Any, GetCurrentCultureConverter(), out uint ui))
             return ui;
-            
+
         return null;
     }
 

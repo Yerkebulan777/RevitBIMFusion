@@ -1,6 +1,4 @@
-﻿using System.Windows;
-
-namespace RespectUI.Services.Appearance;
+﻿namespace RespectUI.Services.Appearance;
 
 /// <summary>
 ///     Service that provide methods for applying themes to the components and watching for theme changes.

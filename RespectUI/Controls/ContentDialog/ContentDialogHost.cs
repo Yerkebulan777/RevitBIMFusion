@@ -3,9 +3,6 @@
 // Copied to Framework project: 2026-01-20
 
 using System.Runtime.CompilerServices;
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Threading;
 namespace RespectUI.Controls;
 
 public class ContentDialogHost : ContentControl

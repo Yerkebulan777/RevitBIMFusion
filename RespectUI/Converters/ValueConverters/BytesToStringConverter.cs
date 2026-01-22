@@ -13,8 +13,6 @@
 // UNINTERRUPTED OR ERROR FREE.
 
 using System.Globalization;
-using System.Windows.Data;
-using System.Windows.Markup;
 
 namespace RespectUI.Converters.ValueConverters;
 
@@ -25,7 +23,7 @@ public sealed class BytesToStringConverter : MarkupExtension, IValueConverter
 {
     public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
     {
-        var bytes = (long) value!;
+        var bytes = (long)value!;
         return bytes switch
         {
             0 => string.Empty,

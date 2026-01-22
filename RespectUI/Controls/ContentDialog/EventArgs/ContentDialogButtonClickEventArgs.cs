@@ -2,8 +2,6 @@
 // Original file: src/Wpf.Ui/Controls/ContentDialog/EventArgs/ContentDialogButtonClickEventArgs.cs
 // Copied to Framework project: 2026-01-20
 
-using System.Windows;
-
 namespace RespectUI.Controls;
 
 public class ContentDialogButtonClickEventArgs : RoutedEventArgs

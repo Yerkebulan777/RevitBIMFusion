@@ -3,10 +3,10 @@
 // Copyright (C) Leszek Pomianowski and WPF UI Contributors.
 // All Rights Reserved.
 
-using System.IO;
-using System.Runtime.InteropServices;
 using RespectUI.Extensions;
 using RespectUI.Interop;
+using System.IO;
+using System.Runtime.InteropServices;
 using static RespectUI.Appearance.UISettingsRCW;
 
 namespace RespectUI.Appearance;

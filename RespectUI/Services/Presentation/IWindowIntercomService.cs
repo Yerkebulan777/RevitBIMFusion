@@ -1,7 +1,4 @@
-﻿using System.Windows;
-using System.Windows.Threading;
-
-namespace RespectUI.Services.Presentation;
+﻿namespace RespectUI.Services.Presentation;
 
 /// <summary>
 ///     Manage the RevitLookup instances lifecycle.

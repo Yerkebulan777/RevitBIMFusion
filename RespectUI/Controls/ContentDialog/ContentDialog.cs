@@ -2,13 +2,8 @@
 // Original file: src/Wpf.Ui/Controls/ContentDialog/ContentDialog.cs
 // Copied to Framework project: 2026-01-20
 
-using System.Windows;
-using System.Windows.Automation.Peers;
-using System.Windows.Controls;
-using System.Windows.Input;
-using System.Windows.Interop;
-using RespectUI.AutomationPeers;
 using CommunityToolkit.Mvvm.Input;
+using RespectUI.AutomationPeers;
 
 namespace RespectUI.Controls;
 
@@ -210,119 +205,119 @@ public partial class ContentDialog : ContentControl
 
     public DataTemplate? TitleTemplate
     {
-        get => (DataTemplate?) GetValue(TitleTemplateProperty);
+        get => (DataTemplate?)GetValue(TitleTemplateProperty);
         set => SetValue(TitleTemplateProperty, value);
     }
 
     public double DialogWidth
     {
-        get => (double) GetValue(DialogWidthProperty);
+        get => (double)GetValue(DialogWidthProperty);
         set => SetValue(DialogWidthProperty, value);
     }
 
     public double DialogHeight
     {
-        get => (double) GetValue(DialogHeightProperty);
+        get => (double)GetValue(DialogHeightProperty);
         set => SetValue(DialogHeightProperty, value);
     }
 
     public double DialogMaxWidth
     {
-        get => (double) GetValue(DialogMaxWidthProperty);
+        get => (double)GetValue(DialogMaxWidthProperty);
         set => SetValue(DialogMaxWidthProperty, value);
     }
 
     public double DialogMaxHeight
     {
-        get => (double) GetValue(DialogMaxHeightProperty);
+        get => (double)GetValue(DialogMaxHeightProperty);
         set => SetValue(DialogMaxHeightProperty, value);
     }
 
     public Thickness DialogMargin
     {
-        get => (Thickness) GetValue(DialogMarginProperty);
+        get => (Thickness)GetValue(DialogMarginProperty);
         set => SetValue(DialogMarginProperty, value);
     }
 
     public string PrimaryButtonText
     {
-        get => (string) GetValue(PrimaryButtonTextProperty);
+        get => (string)GetValue(PrimaryButtonTextProperty);
         set => SetValue(PrimaryButtonTextProperty, value);
     }
 
     public string SecondaryButtonText
     {
-        get => (string) GetValue(SecondaryButtonTextProperty);
+        get => (string)GetValue(SecondaryButtonTextProperty);
         set => SetValue(SecondaryButtonTextProperty, value);
     }
 
     public string CloseButtonText
     {
-        get => (string) GetValue(CloseButtonTextProperty);
+        get => (string)GetValue(CloseButtonTextProperty);
         set => SetValue(CloseButtonTextProperty, value);
     }
 
     public IconElement? PrimaryButtonIcon
     {
-        get => (IconElement?) GetValue(PrimaryButtonIconProperty);
+        get => (IconElement?)GetValue(PrimaryButtonIconProperty);
         set => SetValue(PrimaryButtonIconProperty, value);
     }
 
     public IconElement? SecondaryButtonIcon
     {
-        get => (IconElement?) GetValue(SecondaryButtonIconProperty);
+        get => (IconElement?)GetValue(SecondaryButtonIconProperty);
         set => SetValue(SecondaryButtonIconProperty, value);
     }
 
     public IconElement? CloseButtonIcon
     {
-        get => (IconElement?) GetValue(CloseButtonIconProperty);
+        get => (IconElement?)GetValue(CloseButtonIconProperty);
         set => SetValue(CloseButtonIconProperty, value);
     }
 
     public bool IsPrimaryButtonEnabled
     {
-        get => (bool) GetValue(IsPrimaryButtonEnabledProperty);
+        get => (bool)GetValue(IsPrimaryButtonEnabledProperty);
         set => SetValue(IsPrimaryButtonEnabledProperty, value);
     }
 
     public bool IsSecondaryButtonEnabled
     {
-        get => (bool) GetValue(IsSecondaryButtonEnabledProperty);
+        get => (bool)GetValue(IsSecondaryButtonEnabledProperty);
         set => SetValue(IsSecondaryButtonEnabledProperty, value);
     }
 
     public ControlAppearance PrimaryButtonAppearance
     {
-        get => (ControlAppearance) GetValue(PrimaryButtonAppearanceProperty);
+        get => (ControlAppearance)GetValue(PrimaryButtonAppearanceProperty);
         set => SetValue(PrimaryButtonAppearanceProperty, value);
     }
 
     public ControlAppearance SecondaryButtonAppearance
     {
-        get => (ControlAppearance) GetValue(SecondaryButtonAppearanceProperty);
+        get => (ControlAppearance)GetValue(SecondaryButtonAppearanceProperty);
         set => SetValue(SecondaryButtonAppearanceProperty, value);
     }
 
     public ControlAppearance CloseButtonAppearance
     {
-        get => (ControlAppearance) GetValue(CloseButtonAppearanceProperty);
+        get => (ControlAppearance)GetValue(CloseButtonAppearanceProperty);
         set => SetValue(CloseButtonAppearanceProperty, value);
     }
 
     public ContentDialogButton DefaultButton
     {
-        get => (ContentDialogButton) GetValue(DefaultButtonProperty);
+        get => (ContentDialogButton)GetValue(DefaultButtonProperty);
         set => SetValue(DefaultButtonProperty, value);
     }
 
     public bool IsFooterVisible
     {
-        get => (bool) GetValue(IsFooterVisibleProperty);
+        get => (bool)GetValue(IsFooterVisibleProperty);
         set => SetValue(IsFooterVisibleProperty, value);
     }
 
-    public IRelayCommand TemplateButtonCommand => (IRelayCommand) GetValue(TemplateButtonCommandProperty);
+    public IRelayCommand TemplateButtonCommand => (IRelayCommand)GetValue(TemplateButtonCommandProperty);
 
     public event TypedEventHandler<ContentDialog, RoutedEventArgs> Opened
     {
@@ -348,7 +343,7 @@ public partial class ContentDialog : ContentControl
         remove => RemoveHandler(ButtonClickedEvent, value);
     }
 
-    public bool IsLegacyHost => (bool) GetValue(IsLegacyHostProperty);
+    public bool IsLegacyHost => (bool)GetValue(IsLegacyHostProperty);
 
     public ContentDialog()
     {
@@ -423,13 +418,13 @@ public partial class ContentDialog : ContentControl
         {
             Loaded += static (sender, _) =>
             {
-                var self = (ContentDialog) sender;
+                var self = (ContentDialog)sender;
                 self.OnLoadedInternal();
             };
 
             Unloaded += static (sender, _) =>
             {
-                var self = (ContentDialog) sender;
+                var self = (ContentDialog)sender;
                 self.OnUnloadedInternal();
             };
         }
@@ -536,7 +531,7 @@ public partial class ContentDialog : ContentControl
         );
 
         CancellationTokenRegistration tokenRegistration = cancellationToken.Register(
-            o => Tcs.TrySetCanceled((CancellationToken) o!),
+            o => Tcs.TrySetCanceled((CancellationToken)o!),
             cancellationToken
         );
 

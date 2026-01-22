@@ -1,8 +1,8 @@
 ﻿using RespectUI.Appearance;
+using RespectUI.Interop;
 using Windows.Win32;
 using Windows.Win32.Foundation;
 using Windows.Win32.Graphics.Dwm;
-using RespectUI.Interop;
 
 // ReSharper disable once CheckNamespace
 namespace RespectUI.Controls;
@@ -12,7 +12,7 @@ namespace RespectUI.Controls;
 /// </summary>
 public static class WindowBackdrop
 {
-    private const DWMWINDOWATTRIBUTE DwmaMicaEffect = (DWMWINDOWATTRIBUTE) 102;
+    private const DWMWINDOWATTRIBUTE DwmaMicaEffect = (DWMWINDOWATTRIBUTE)102;
 
     /// <summary>
     /// Checks whether the selected backdrop type is supported on current platform.
@@ -166,7 +166,7 @@ public static class WindowBackdrop
             new HWND(hWnd),
             DwmaMicaEffect,
             &pvAttribute,
-            (uint) sizeof(BOOL)
+            (uint)sizeof(BOOL)
         );
 
         DWM_SYSTEMBACKDROP_TYPE backdropPvAttribute = DWM_SYSTEMBACKDROP_TYPE.DWMSBT_NONE;
@@ -278,7 +278,7 @@ public static class WindowBackdrop
                 new HWND(hWnd),
                 DwmaMicaEffect,
                 &backdropPvAttribute,
-                (uint) sizeof(BOOL)
+                (uint)sizeof(BOOL)
             ) == HRESULT.S_OK;
     }
 
@@ -312,7 +312,7 @@ public static class WindowBackdrop
                 backgroundBrush = GetFallbackBackgroundBrush();
             }
 
-            window.Background = (SolidColorBrush) backgroundBrush;
+            window.Background = (SolidColorBrush)backgroundBrush;
         }
 
         return true;

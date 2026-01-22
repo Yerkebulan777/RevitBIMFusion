@@ -1,6 +1,4 @@
 ﻿using System.Globalization;
-using System.Windows.Data;
-using System.Windows.Markup;
 using Visibility = System.Windows.Visibility;
 
 namespace RespectUI.Converters;
@@ -13,7 +11,7 @@ public class EnumVisibilityConverter<TEnum> : MarkupExtension, IValueConverter w
             ? throw new ArgumentException($"{nameof(value)} is not type: {typeof(TEnum)}")
             : parameter is not TEnum parameterEnum
             ? throw new ArgumentException($"{nameof(parameter)} is not type: {typeof(TEnum)}")
-            : (object) (EqualityComparer<TEnum>.Default.Equals(valueEnum, parameterEnum) ? Visibility.Visible : Visibility.Hidden);
+            : (object)(EqualityComparer<TEnum>.Default.Equals(valueEnum, parameterEnum) ? Visibility.Visible : Visibility.Hidden);
     }
 
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)

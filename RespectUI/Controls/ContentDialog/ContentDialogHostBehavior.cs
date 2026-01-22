@@ -2,10 +2,6 @@
 // Original file: src/Wpf.Ui/Controls/ContentDialog/ContentDialogHostBehavior.cs
 // Copied to Framework project: 2026-01-20
 
-using System.ComponentModel;
-using System.Windows;
-using System.Windows.Controls;
-
 namespace RespectUI.Controls;
 
 /// <summary>

@@ -3,7 +3,6 @@
 // Copyright (C) Leszek Pomianowski and WPF UI Contributors.
 // All Rights Reserved.
 
-using System.Windows.Automation.Peers;
 using System.Windows.Automation.Provider;
 using Windows.Win32;
 
@@ -56,7 +55,7 @@ public class TitleBarButton : Button
     /// </summary>
     public TitleBarButtonType ButtonType
     {
-        get => (TitleBarButtonType) GetValue(ButtonTypeProperty);
+        get => (TitleBarButtonType)GetValue(ButtonTypeProperty);
         set => SetValue(ButtonTypeProperty, value);
     }
 
@@ -65,7 +64,7 @@ public class TitleBarButton : Button
     /// </summary>
     public Brush ButtonsForeground
     {
-        get => (Brush) GetValue(ButtonsForegroundProperty);
+        get => (Brush)GetValue(ButtonsForegroundProperty);
         set => SetValue(ButtonsForegroundProperty, value);
     }
 
@@ -74,13 +73,13 @@ public class TitleBarButton : Button
     /// </summary>
     public Brush? MouseOverButtonsForeground
     {
-        get => (Brush?) GetValue(MouseOverButtonsForegroundProperty);
+        get => (Brush?)GetValue(MouseOverButtonsForegroundProperty);
         set => SetValue(MouseOverButtonsForegroundProperty, value);
     }
 
     public Brush RenderButtonsForeground
     {
-        get => (Brush) GetValue(RenderButtonsForegroundProperty);
+        get => (Brush)GetValue(RenderButtonsForegroundProperty);
         set => SetValue(RenderButtonsForegroundProperty, value);
     }
 
@@ -183,7 +182,7 @@ public class TitleBarButton : Button
                 {
                     /*Debug.WriteLine($"Hitting {ButtonType} | return code {_returnValue}");*/
                     Hover();
-                    returnIntPtr = (IntPtr) _returnValue;
+                    returnIntPtr = (IntPtr)_returnValue;
                     return true;
                 }
 
@@ -215,7 +214,7 @@ public class TitleBarButton : Button
 
     protected void OnButtonTypeChanged(DependencyPropertyChangedEventArgs e)
     {
-        var buttonType = (TitleBarButtonType) e.NewValue;
+        var buttonType = (TitleBarButtonType)e.NewValue;
 
         _returnValue = buttonType switch
         {

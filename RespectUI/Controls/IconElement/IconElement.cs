@@ -2,12 +2,7 @@
 // Original file: src/Wpf.Ui/Controls/IconElement/IconElement.cs
 // Copied to Framework project: 2026-01-20
 
-using System.ComponentModel;
-using System.Windows;
-using System.Windows.Controls;
 using System.Windows.Documents;
-using System.Windows.Input;
-using System.Windows.Media;
 
 namespace RespectUI.Controls;
 
@@ -99,13 +94,13 @@ public abstract class IconElement : FrameworkElement
     /// </summary>
     public static object? Coerce(DependencyObject _, object? baseValue)
     {
-         if (baseValue is null) return null;
-         if (baseValue is IconElement) return baseValue;
-         // If we don't support IconSourceElement, just return baseValue or null.
-         // Original code threw exception if not IconElement or IconSourceElement.
-         // Here we assume if it's not IconElement, it might be acceptable if someone passed something else but property is typed IconElement so...
-         // Actually, let's just return baseValue and let the type system handle it or error out if invalid.
-         return baseValue;
+        if (baseValue is null) return null;
+        if (baseValue is IconElement) return baseValue;
+        // If we don't support IconSourceElement, just return baseValue or null.
+        // Original code threw exception if not IconElement or IconSourceElement.
+        // Here we assume if it's not IconElement, it might be acceptable if someone passed something else but property is typed IconElement so...
+        // Actually, let's just return baseValue and let the type system handle it or error out if invalid.
+        return baseValue;
     }
 }
 

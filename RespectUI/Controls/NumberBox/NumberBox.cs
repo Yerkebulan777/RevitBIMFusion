@@ -7,13 +7,7 @@
 // Copyright (C) Leszek Pomianowski and WPF UI Contributors.
 // All Rights Reserved.
 
-using System.Diagnostics;
-using System.Windows;
-using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
-using System.Windows.Data;
-using System.Windows.Input;
-using ElementPlacement = RespectUI.Controls.ElementPlacement;
 
 namespace RespectUI.Controls.NumberBox;
 
@@ -196,7 +190,7 @@ public partial class NumberBox : System.Windows.Controls.TextBox
     /// </summary>
     public double? Value
     {
-        get => (double?) GetValue(ValueProperty);
+        get => (double?)GetValue(ValueProperty);
         set => SetValue(ValueProperty, value);
     }
 
@@ -205,7 +199,7 @@ public partial class NumberBox : System.Windows.Controls.TextBox
     /// </summary>
     public int MaxDecimalPlaces
     {
-        get => (int) GetValue(MaxDecimalPlacesProperty);
+        get => (int)GetValue(MaxDecimalPlacesProperty);
         set => SetValue(MaxDecimalPlacesProperty, value);
     }
 
@@ -214,7 +208,7 @@ public partial class NumberBox : System.Windows.Controls.TextBox
     /// </summary>
     public double SmallChange
     {
-        get => (double) GetValue(SmallChangeProperty);
+        get => (double)GetValue(SmallChangeProperty);
         set => SetValue(SmallChangeProperty, value);
     }
 
@@ -223,7 +217,7 @@ public partial class NumberBox : System.Windows.Controls.TextBox
     /// </summary>
     public double LargeChange
     {
-        get => (double) GetValue(LargeChangeProperty);
+        get => (double)GetValue(LargeChangeProperty);
         set => SetValue(LargeChangeProperty, value);
     }
 
@@ -232,7 +226,7 @@ public partial class NumberBox : System.Windows.Controls.TextBox
     /// </summary>
     public double Maximum
     {
-        get => (double) GetValue(MaximumProperty);
+        get => (double)GetValue(MaximumProperty);
         set => SetValue(MaximumProperty, value);
     }
 
@@ -241,7 +235,7 @@ public partial class NumberBox : System.Windows.Controls.TextBox
     /// </summary>
     public double Minimum
     {
-        get => (double) GetValue(MinimumProperty);
+        get => (double)GetValue(MinimumProperty);
         set => SetValue(MinimumProperty, value);
     }
 
@@ -250,7 +244,7 @@ public partial class NumberBox : System.Windows.Controls.TextBox
     /// </summary>
     public bool AcceptsExpression
     {
-        get => (bool) GetValue(AcceptsExpressionProperty);
+        get => (bool)GetValue(AcceptsExpressionProperty);
         set => SetValue(AcceptsExpressionProperty, value);
     }
 
@@ -259,7 +253,7 @@ public partial class NumberBox : System.Windows.Controls.TextBox
     /// </summary>
     public INumberFormatter? NumberFormatter
     {
-        get => (INumberFormatter?) GetValue(NumberFormatterProperty);
+        get => (INumberFormatter?)GetValue(NumberFormatterProperty);
         set => SetValue(NumberFormatterProperty, value);
     }
 
@@ -268,7 +262,7 @@ public partial class NumberBox : System.Windows.Controls.TextBox
     /// </summary>
     public NumberBoxSpinButtonPlacementMode SpinButtonPlacementMode
     {
-        get => (NumberBoxSpinButtonPlacementMode) GetValue(SpinButtonPlacementModeProperty);
+        get => (NumberBoxSpinButtonPlacementMode)GetValue(SpinButtonPlacementModeProperty);
         set => SetValue(SpinButtonPlacementModeProperty, value);
     }
 
@@ -277,7 +271,7 @@ public partial class NumberBox : System.Windows.Controls.TextBox
     /// </summary>
     public NumberBoxValidationMode ValidationMode
     {
-        get => (NumberBoxValidationMode) GetValue(ValidationModeProperty);
+        get => (NumberBoxValidationMode)GetValue(ValidationModeProperty);
         set => SetValue(ValidationModeProperty, value);
     }
 
@@ -295,7 +289,7 @@ public partial class NumberBox : System.Windows.Controls.TextBox
     /// </summary>
     public ElementPlacement IconPlacement
     {
-        get => (ElementPlacement) GetValue(IconPlacementProperty);
+        get => (ElementPlacement)GetValue(IconPlacementProperty);
         set => SetValue(IconPlacementProperty, value);
     }
 
@@ -304,7 +298,7 @@ public partial class NumberBox : System.Windows.Controls.TextBox
     /// </summary>
     public string PlaceholderText
     {
-        get => (string) GetValue(PlaceholderTextProperty);
+        get => (string)GetValue(PlaceholderTextProperty);
         set => SetValue(PlaceholderTextProperty, value);
     }
 
@@ -313,7 +307,7 @@ public partial class NumberBox : System.Windows.Controls.TextBox
     /// </summary>
     public bool PlaceholderEnabled
     {
-        get => (bool) GetValue(PlaceholderEnabledProperty);
+        get => (bool)GetValue(PlaceholderEnabledProperty);
         set => SetValue(PlaceholderEnabledProperty, value);
     }
 
@@ -322,7 +316,7 @@ public partial class NumberBox : System.Windows.Controls.TextBox
     /// </summary>
     public bool CurrentPlaceholderEnabled
     {
-        get => (bool) GetValue(CurrentPlaceholderEnabledProperty);
+        get => (bool)GetValue(CurrentPlaceholderEnabledProperty);
         protected set => SetValue(CurrentPlaceholderEnabledProperty, value);
     }
 
@@ -331,7 +325,7 @@ public partial class NumberBox : System.Windows.Controls.TextBox
     /// </summary>
     public bool ClearButtonEnabled
     {
-        get => (bool) GetValue(ClearButtonEnabledProperty);
+        get => (bool)GetValue(ClearButtonEnabledProperty);
         set => SetValue(ClearButtonEnabledProperty, value);
     }
 
@@ -340,7 +334,7 @@ public partial class NumberBox : System.Windows.Controls.TextBox
     /// </summary>
     public bool ShowClearButton
     {
-        get => (bool) GetValue(ShowClearButtonProperty);
+        get => (bool)GetValue(ShowClearButtonProperty);
         protected set => SetValue(ShowClearButtonProperty, value);
     }
 
@@ -567,7 +561,7 @@ public partial class NumberBox : System.Windows.Controls.TextBox
 
         if (Value is not null && NumberFormatter is not null)
         {
-            newText = NumberFormatter.FormatDouble(Math.Round((double) Value, MaxDecimalPlaces));
+            newText = NumberFormatter.FormatDouble(Math.Round((double)Value, MaxDecimalPlaces));
         }
 
         SetCurrentValue(TextProperty, newText);
@@ -626,7 +620,7 @@ public partial class NumberBox : System.Windows.Controls.TextBox
     {
         if (d is NumberBox numberBox)
         {
-            numberBox.OnValueChanged(d, (double?) e.OldValue);
+            numberBox.OnValueChanged(d, (double?)e.OldValue);
         }
     }
 

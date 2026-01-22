@@ -2,10 +2,6 @@
 // Original file: src/Wpf.Ui/Controls/PassiveScrollViewer.cs
 // Copied to Framework project: 2026-01-20
 
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Input;
-
 namespace RespectUI.Controls;
 
 /// <summary>

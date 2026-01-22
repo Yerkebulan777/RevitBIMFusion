@@ -12,8 +12,6 @@
 // THERE IS NO GUARANTEE THAT THE OPERATION OF THE PROGRAM WILL BE
 // UNINTERRUPTED OR ERROR FREE.
 
-using System.Windows.Controls;
-
 namespace RespectUI.Controls.ContentPlaceholder;
 
 public sealed class ContentPlaceholder : ContentControl;

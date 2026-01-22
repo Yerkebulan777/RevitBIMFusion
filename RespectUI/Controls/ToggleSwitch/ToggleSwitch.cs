@@ -7,10 +7,6 @@
 // Copyright (C) Leszek Pomianowski and WPF UI Contributors.
 // All Rights Reserved.
 
-using System.ComponentModel;
-using System.Windows;
-using RespectUI.Controls;
-
 namespace RespectUI.Controls.ToggleSwitch;
 
 /// <summary>
@@ -72,7 +68,7 @@ public class ToggleSwitch : System.Windows.Controls.Primitives.ToggleButton
     [Category("Layout")]
     public ElementPlacement LabelPosition
     {
-        get => (ElementPlacement) GetValue(LabelPositionProperty);
+        get => (ElementPlacement)GetValue(LabelPositionProperty);
         set => SetValue(LabelPositionProperty, value);
     }
 

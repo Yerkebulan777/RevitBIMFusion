@@ -7,11 +7,10 @@
    and is intended for use on Windows systems only.
    This Source Code is partially based on the source code provided by the .NET Foundation. */
 
+using RespectUI.Controls;
+using RespectUI.Taskbar;
 using Windows.Win32.Graphics.Dwm;
 using Windows.Win32.UI.Shell;
-using RespectUI.Controls;
-
-using RespectUI.Taskbar;
 
 namespace RespectUI.Interop;
 

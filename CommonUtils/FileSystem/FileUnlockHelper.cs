@@ -12,7 +12,7 @@ public static class FileAccessChecker
     public static bool IsFileWritable(string filePath, out string? reason)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
-        
+
         try
         {
             using FileStream fs = new(filePath, FileMode.Open, FileAccess.ReadWrite, FileShare.None);

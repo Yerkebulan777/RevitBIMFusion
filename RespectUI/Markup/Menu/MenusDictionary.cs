@@ -12,9 +12,6 @@
 // THERE IS NO GUARANTEE THAT THE OPERATION OF THE PROGRAM WILL BE
 // UNINTERRUPTED OR ERROR FREE.
 
-using System.Windows;
-using System.Windows.Markup;
-
 namespace RespectUI.Markup.Menu;
 
 [Localizability(LocalizationCategory.Ignore)]

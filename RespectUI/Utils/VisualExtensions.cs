@@ -1,14 +1,10 @@
-﻿using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Media;
-
-namespace RespectUI.Utils;
+﻿namespace RespectUI.Utils;
 
 public static class VisualExtensions
 {
     public static T? FindVisualParent<T>(this DependencyObject element) where T : FrameworkElement
     {
-        var parentElement = (FrameworkElement?) VisualTreeHelper.GetParent(element);
+        var parentElement = (FrameworkElement?)VisualTreeHelper.GetParent(element);
         while (parentElement is not null)
         {
             if (parentElement is T parent)
@@ -16,7 +12,7 @@ public static class VisualExtensions
                 return parent;
             }
 
-            parentElement = (FrameworkElement?) VisualTreeHelper.GetParent(parentElement);
+            parentElement = (FrameworkElement?)VisualTreeHelper.GetParent(parentElement);
         }
 
         return null;
@@ -24,7 +20,7 @@ public static class VisualExtensions
 
     public static T? FindVisualParent<T>(this DependencyObject element, string name) where T : FrameworkElement
     {
-        var parentElement = (FrameworkElement?) VisualTreeHelper.GetParent(element);
+        var parentElement = (FrameworkElement?)VisualTreeHelper.GetParent(element);
         while (parentElement is not null)
         {
             if (parentElement is T parent)
@@ -35,7 +31,7 @@ public static class VisualExtensions
                 }
             }
 
-            parentElement = (FrameworkElement?) VisualTreeHelper.GetParent(parentElement);
+            parentElement = (FrameworkElement?)VisualTreeHelper.GetParent(parentElement);
         }
 
         return null;
@@ -45,7 +41,7 @@ public static class VisualExtensions
     {
         for (var i = 0; i < VisualTreeHelper.GetChildrenCount(element); i++)
         {
-            var childElement = (FrameworkElement?) VisualTreeHelper.GetChild(element, i);
+            var childElement = (FrameworkElement?)VisualTreeHelper.GetChild(element, i);
             if (childElement is null)
             {
                 return null;
@@ -70,7 +66,7 @@ public static class VisualExtensions
     {
         for (var i = 0; i < VisualTreeHelper.GetChildrenCount(element); i++)
         {
-            var childElement = (FrameworkElement?) VisualTreeHelper.GetChild(element, i);
+            var childElement = (FrameworkElement?)VisualTreeHelper.GetChild(element, i);
             if (childElement is null)
             {
                 return null;
@@ -142,7 +138,7 @@ public static class VisualExtensions
         }
 
         _ = container.ApplyTemplate();
-        var itemsPresenter = (ItemsPresenter) container.Template.FindName("ItemsHost", container);
+        var itemsPresenter = (ItemsPresenter)container.Template.FindName("ItemsHost", container);
         if (itemsPresenter is not null)
         {
             _ = itemsPresenter.ApplyTemplate();
@@ -162,7 +158,7 @@ public static class VisualExtensions
             return null;
         }
 
-        var itemsHostPanel = (VirtualizingPanel) VisualTreeHelper.GetChild(itemsPresenter, 0);
+        var itemsHostPanel = (VirtualizingPanel)VisualTreeHelper.GetChild(itemsPresenter, 0);
         itemsHostPanel.BringIndexIntoViewPublic(index);
         return container.ItemContainerGenerator.ContainerFromIndex(index);
     }

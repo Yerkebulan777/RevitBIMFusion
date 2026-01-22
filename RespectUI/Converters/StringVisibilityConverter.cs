@@ -13,8 +13,6 @@
 // UNINTERRUPTED OR ERROR FREE.
 
 using System.Globalization;
-using System.Windows.Data;
-using System.Windows.Markup;
 using Visibility = System.Windows.Visibility;
 
 namespace RespectUI.Converters;

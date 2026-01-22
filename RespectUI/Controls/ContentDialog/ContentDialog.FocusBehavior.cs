@@ -2,12 +2,7 @@
 // Original file: src/Wpf.Ui/Controls/ContentDialog/ContentDialog.FocusBehavior.cs
 // Copied to Framework project: 2026-01-20
 
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Input;
-using System.Windows.Media;
 using System.Windows.Media.Media3D;
-using System.Windows.Threading;
 using UiButton = RespectUI.Controls.Button;
 using WinButton = System.Windows.Controls.Button;
 

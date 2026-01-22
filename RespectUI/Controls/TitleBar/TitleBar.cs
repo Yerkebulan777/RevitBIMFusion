@@ -3,13 +3,10 @@
 // Copyright (C) Leszek Pomianowski and WPF UI Contributors.
 // All Rights Reserved.
 
-using System.Diagnostics;
-using System.Windows.Data;
-using System.Windows.Input;
 using CommunityToolkit.Mvvm.Input;
-using Windows.Win32;
 using RespectUI.Designer;
-using RespectUI.Interop;
+using System.Diagnostics;
+using Windows.Win32;
 
 // ReSharper disable once CheckNamespace
 namespace RespectUI.Controls;

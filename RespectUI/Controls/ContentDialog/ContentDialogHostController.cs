@@ -2,14 +2,6 @@
 // Original file: src/Wpf.Ui/Controls/ContentDialog/ContentDialogHostController.cs
 // Copied to Framework project: 2026-01-20
 
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Data;
-using System.Windows.Input;
-using System.Windows.Media;
-using System.Windows.Media.Media3D;
-using System.Windows.Threading;
-
 namespace RespectUI.Controls;
 
 /// <summary>
@@ -157,22 +149,22 @@ internal sealed class ContentDialogHostController
         // Simplified disabled logic for Framework project
         if (parent is Panel panel)
         {
-             foreach (var child in panel.Children.OfType<UIElement>())
-             {
-                 DisableNonHostElement(child);
-             }
+            foreach (var child in panel.Children.OfType<UIElement>())
+            {
+                DisableNonHostElement(child);
+            }
         }
         else if (parent is ContentControl contentControl && contentControl.Content is DependencyObject content)
         {
-             DisableNonHostElement(content);
+            DisableNonHostElement(content);
         }
         else
         {
-             // Fallback to logical tree
-             foreach (var obj in LogicalTreeHelper.GetChildren(parent).OfType<DependencyObject>())
-             {
-                 DisableNonHostElement(obj);
-             }
+            // Fallback to logical tree
+            foreach (var obj in LogicalTreeHelper.GetChildren(parent).OfType<DependencyObject>())
+            {
+                DisableNonHostElement(obj);
+            }
         }
 
         _siblingsIsDisabled = true;

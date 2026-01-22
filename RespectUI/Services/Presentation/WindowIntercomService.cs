@@ -1,7 +1,4 @@
-﻿using System.Windows;
-using System.Windows.Threading;
-
-namespace RespectUI.Services.Presentation;
+﻿namespace RespectUI.Services.Presentation;
 
 public sealed class WindowIntercomService : IWindowIntercomService
 {
@@ -22,7 +19,7 @@ public sealed class WindowIntercomService : IWindowIntercomService
 
     private static void OnHostDisconnected(object? sender, EventArgs args)
     {
-        var self = (Window) sender!;
+        var self = (Window)sender!;
         self.Closed -= OnHostDisconnected;
 
         _ = SharedWindows.Remove(self);

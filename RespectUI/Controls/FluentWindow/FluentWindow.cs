@@ -3,11 +3,9 @@
 // Copyright (C) Leszek Pomianowski and WPF UI Contributors.
 // All Rights Reserved.
 
-using System.Runtime.InteropServices;
-using System.Windows.Shell;
-
 using RespectUI.Appearance;
 using RespectUI.Interop;
+using System.Runtime.InteropServices;
 
 // ReSharper disable once CheckNamespace
 namespace RespectUI.Controls;
@@ -57,7 +55,7 @@ public class FluentWindow : System.Windows.Window
     /// </summary>
     public WindowCornerPreference WindowCornerPreference
     {
-        get => (WindowCornerPreference) GetValue(WindowCornerPreferenceProperty);
+        get => (WindowCornerPreference)GetValue(WindowCornerPreferenceProperty);
         set => SetValue(WindowCornerPreferenceProperty, value);
     }
 
@@ -66,7 +64,7 @@ public class FluentWindow : System.Windows.Window
     /// </summary>
     public WindowBackdropType WindowBackdropType
     {
-        get => (WindowBackdropType) GetValue(WindowBackdropTypeProperty);
+        get => (WindowBackdropType)GetValue(WindowBackdropTypeProperty);
         set => SetValue(WindowBackdropTypeProperty, value);
     }
 
@@ -75,7 +73,7 @@ public class FluentWindow : System.Windows.Window
     /// </summary>
     public bool ExtendsContentIntoTitleBar
     {
-        get => (bool) GetValue(ExtendsContentIntoTitleBarProperty);
+        get => (bool)GetValue(ExtendsContentIntoTitleBarProperty);
         set => SetValue(ExtendsContentIntoTitleBarProperty, value);
     }
 
@@ -142,7 +140,7 @@ public class FluentWindow : System.Windows.Window
         if (Utilities.IsOSWindows11OrNewer)
         {
             // DWMWA_COLOR_DEFAULT.
-            UnsafeNativeMethods.ApplyBorderColor(this, unchecked((int) 0xFFFFFFFF));
+            UnsafeNativeMethods.ApplyBorderColor(this, unchecked((int)0xFFFFFFFF));
         }
     }
 
@@ -165,8 +163,8 @@ public class FluentWindow : System.Windows.Window
         }
 
         window.OnCornerPreferenceChanged(
-            (WindowCornerPreference) e.OldValue,
-            (WindowCornerPreference) e.NewValue
+            (WindowCornerPreference)e.OldValue,
+            (WindowCornerPreference)e.NewValue
         );
     }
 
@@ -201,7 +199,7 @@ public class FluentWindow : System.Windows.Window
             return;
         }
 
-        window.OnBackdropTypeChanged((WindowBackdropType) e.OldValue, (WindowBackdropType) e.NewValue);
+        window.OnBackdropTypeChanged((WindowBackdropType)e.OldValue, (WindowBackdropType)e.NewValue);
     }
 
     /// <summary>
@@ -260,7 +258,7 @@ public class FluentWindow : System.Windows.Window
             return;
         }
 
-        window.OnExtendsContentIntoTitleBarChanged((bool) e.OldValue, (bool) e.NewValue);
+        window.OnExtendsContentIntoTitleBarChanged((bool)e.OldValue, (bool)e.NewValue);
     }
 
     /// <summary>

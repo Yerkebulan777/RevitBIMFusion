@@ -8,13 +8,13 @@
    This Source Code is partially based on the source code provided by the .NET Foundation. */
 
 using Microsoft.Win32;
+using RespectUI.Controls;
 using Windows.Win32;
 using Windows.Win32.Foundation;
 using Windows.Win32.Graphics.Dwm;
 using Windows.Win32.UI.Controls;
 using Windows.Win32.UI.Shell;
 using Windows.Win32.UI.WindowsAndMessaging;
-using RespectUI.Controls;
 
 namespace RespectUI.Interop;
 
@@ -160,7 +160,7 @@ internal static class UnsafeNativeMethods
         BOOL pvAttribute = false;
         DWMWINDOWATTRIBUTE dwAttribute = DWMWINDOWATTRIBUTE.DWMWA_USE_IMMERSIVE_DARK_MODE;
 
-        return PInvoke.DwmSetWindowAttribute(new HWND(handle), dwAttribute, &pvAttribute, (uint) sizeof(BOOL))
+        return PInvoke.DwmSetWindowAttribute(new HWND(handle), dwAttribute, &pvAttribute, (uint)sizeof(BOOL))
             == HRESULT.S_OK;
     }
 
@@ -192,7 +192,7 @@ internal static class UnsafeNativeMethods
         BOOL pvAttribute = true;
         DWMWINDOWATTRIBUTE dwAttribute = DWMWINDOWATTRIBUTE.DWMWA_USE_IMMERSIVE_DARK_MODE;
 
-        return PInvoke.DwmSetWindowAttribute(new HWND(handle), dwAttribute, &pvAttribute, (uint) sizeof(BOOL))
+        return PInvoke.DwmSetWindowAttribute(new HWND(handle), dwAttribute, &pvAttribute, (uint)sizeof(BOOL))
             == HRESULT.S_OK;
     }
 
@@ -240,7 +240,7 @@ internal static class UnsafeNativeMethods
         }
 
         var windowStyleLong = PInvoke.GetWindowLong(new HWND(handle), WINDOW_LONG_PTR_INDEX.GWL_STYLE);
-        windowStyleLong &= ~(int) WINDOW_STYLE.WS_SYSMENU;
+        windowStyleLong &= ~(int)WINDOW_STYLE.WS_SYSMENU;
 
         IntPtr result = SetWindowLong(handle, WINDOW_LONG_PTR_INDEX.GWL_STYLE, windowStyleLong);
 
@@ -262,7 +262,7 @@ internal static class UnsafeNativeMethods
 
             if (accentColorValue is not null)
             {
-                var accentColor = (uint) (int) accentColorValue;
+                var accentColor = (uint)(int)accentColorValue;
                 var values = BitConverter.GetBytes(accentColor);
 
                 return Color.FromArgb(255, values[0], values[1], values[2]);
@@ -370,7 +370,7 @@ internal static class UnsafeNativeMethods
                 new HWND(hWnd),
                 WINDOWTHEMEATTRIBUTETYPE.WTA_NONCLIENT,
                 &wtaOptions,
-                (uint) sizeof(WTA_OPTIONS)
+                (uint)sizeof(WTA_OPTIONS)
             ) == HRESULT.S_OK;
     }
 
@@ -403,8 +403,8 @@ internal static class UnsafeNativeMethods
     private static IntPtr SetWindowLong(IntPtr handle, WINDOW_LONG_PTR_INDEX nIndex, long windowStyleLong)
     {
         return IntPtr.Size == 4
-            ? new IntPtr(PInvoke.SetWindowLong(new HWND(handle), nIndex, (int) windowStyleLong))
-            : PInvoke.SetWindowLongPtr(new HWND(handle), nIndex, (nint) windowStyleLong);
+            ? new IntPtr(PInvoke.SetWindowLong(new HWND(handle), nIndex, (int)windowStyleLong))
+            : PInvoke.SetWindowLongPtr(new HWND(handle), nIndex, (nint)windowStyleLong);
     }
 }
 

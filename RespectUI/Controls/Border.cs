@@ -1,6 +1,4 @@
-﻿using System.Windows;
-
-namespace RespectUI.Controls;
+﻿namespace RespectUI.Controls;
 
 public static class Border
 {
