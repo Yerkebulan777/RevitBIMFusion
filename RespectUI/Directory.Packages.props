@@ -1,0 +1,12 @@
+<Project>
+    <!-- Local package version management for RespectUI -->
+    <PropertyGroup>
+        <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    </PropertyGroup>
+    
+    <ItemGroup>
+        <PackageVersion Include="CommunityToolkit.Mvvm" Version="8.4.0" />
+        <PackageVersion Include="Microsoft.Windows.CsWin32" Version="0.3.269" />
+        <PackageVersion Include="Polyfill" Version="9.7.3" />
+    </ItemGroup>
+</Project>

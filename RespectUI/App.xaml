@@ -1,0 +1,23 @@
+<Application
+    x:Class="RespectUI.App"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:menu="clr-namespace:RespectUI.Markup.Menu">
+
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+
+                <menu:MenusDictionary />
+
+                <ResourceDictionary Source="pack://application:,,,/RespectUI;component/Controls/NumberBox/Themes/NumberBox.xaml" />
+                <ResourceDictionary Source="pack://application:,,,/RespectUI;component/Controls/ToggleSwitch/Themes/ToggleSwitch.xaml" />
+                <ResourceDictionary Source="pack://application:,,,/RespectUI;component/Controls/ContentDialog/Themes/ContentDialog.xaml" />
+                <ResourceDictionary Source="pack://application:,,,/RespectUI;component/Controls/ContentPlaceholder/ContentPlaceholder.xaml" />
+                <ResourceDictionary Source="pack://application:,,,/RespectUI;component/Controls/ContentDialog/Themes/ContentDialogHost.xaml" />
+
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </Application.Resources>
+
+</Application>
