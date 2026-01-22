@@ -2,7 +2,7 @@ using Apartography.Commands;
 using Autodesk.Revit.Attributes;
 using CommonUtils.Commands;
 
-namespace RevitBIMFusion.Commands.Modules;
+namespace RevitBIMFusion.Commands.Dispatched;
 
 [UsedImplicitly]
 [Transaction(TransactionMode.Manual)]

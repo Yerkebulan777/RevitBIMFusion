@@ -7,7 +7,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Reflection;
 
-namespace RevitBIMFusion.Infrastructure;
+namespace RevitBIMFusion.Infrastructure.Hosting;
 
 public static class ServiceProviderHost
 {

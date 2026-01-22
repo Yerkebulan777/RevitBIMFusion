@@ -70,6 +70,12 @@
     </ItemGroup>
 
     <ItemGroup>
+        <None Update="Resources\Config\nlog.config">
+            <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+        </None>
+    </ItemGroup>
+
+    <ItemGroup>
       <ProjectReference Include="..\Apartography\Apartography.csproj" />
       <ProjectReference Include="..\CommonUtils\CommonUtils.csproj" />
       <ProjectReference Include="..\RevitUtils\RevitUtils.csproj" />

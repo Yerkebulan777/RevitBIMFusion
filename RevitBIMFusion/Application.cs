@@ -1,7 +1,7 @@
 ﻿using Autodesk.Revit.UI;
 using Nice3point.Revit.Toolkit.External;
-using RevitBIMFusion.Commands.Modules;
-using RevitBIMFusion.Infrastructure;
+using RevitBIMFusion.Commands.Dispatched;
+using RevitBIMFusion.Infrastructure.Hosting;
 
 namespace RevitBIMFusion;
 
@@ -10,8 +10,15 @@ public class Application : ExternalApplication
 {
     public override void OnStartup()
     {
-        ServiceProviderHost.Start();
-        CreateRibbon();
+        try
+        {
+            ServiceProviderHost.Start();
+            CreateRibbon();
+        }
+        catch (Exception ex)
+        {
+            TaskDialog.Show("RevitBIMFusion", $"Ошибка при загрузке плагина: {ex.Message}");
+        }
     }
 
     public override void OnShutdown()
