@@ -139,23 +139,6 @@
                                         <TextBlock Text="&#xE711;" FontFamily="Segoe MDL2 Assets" FontSize="{StaticResource NumberBoxButtonIconSize}" />
                                     </Button>
                                     <RepeatButton
-                                        x:Name="PART_InlineDecrementButton"
-                                        Width="{StaticResource NumberBoxButtonHeight}"
-                                        Height="{StaticResource NumberBoxButtonHeight}"
-                                        Margin="{StaticResource NumberBoxButtonMargin}"
-                                        Padding="{StaticResource NumberBoxButtonPadding}"
-                                        HorizontalAlignment="Center"
-                                        VerticalAlignment="Center"
-                                        HorizontalContentAlignment="Center"
-                                        VerticalContentAlignment="Center"
-                                        Background="Transparent"
-                                        BorderBrush="Transparent"
-                                        Foreground="{TemplateBinding Foreground}"
-                                        IsTabStop="False"
-                                        Visibility="Collapsed">
-                                        <TextBlock Text="&#xE70E;" FontFamily="Segoe MDL2 Assets" FontSize="{StaticResource NumberBoxButtonIconSize}" />
-                                    </RepeatButton>
-                                    <RepeatButton
                                         x:Name="PART_InlineIncrementButton"
                                         Width="{StaticResource NumberBoxButtonHeight}"
                                         Height="{StaticResource NumberBoxButtonHeight}"
@@ -171,6 +154,23 @@
                                         IsTabStop="False"
                                         Visibility="Collapsed">
                                         <TextBlock Text="&#xE70D;" FontFamily="Segoe MDL2 Assets" FontSize="{StaticResource NumberBoxButtonIconSize}" />
+                                    </RepeatButton>
+                                    <RepeatButton
+                                        x:Name="PART_InlineDecrementButton"
+                                        Width="{StaticResource NumberBoxButtonHeight}"
+                                        Height="{StaticResource NumberBoxButtonHeight}"
+                                        Margin="{StaticResource NumberBoxButtonMargin}"
+                                        Padding="{StaticResource NumberBoxButtonPadding}"
+                                        HorizontalAlignment="Center"
+                                        VerticalAlignment="Center"
+                                        HorizontalContentAlignment="Center"
+                                        VerticalContentAlignment="Center"
+                                        Background="Transparent"
+                                        BorderBrush="Transparent"
+                                        Foreground="{TemplateBinding Foreground}"
+                                        IsTabStop="False"
+                                        Visibility="Collapsed">
+                                        <TextBlock Text="&#xE70E;" FontFamily="Segoe MDL2 Assets" FontSize="{StaticResource NumberBoxButtonIconSize}" />
                                     </RepeatButton>
                                 </StackPanel>
                                 <ContentControl
