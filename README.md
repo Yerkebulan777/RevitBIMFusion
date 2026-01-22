@@ -1,9 +1,84 @@
 # RevitBIMFusion
 
+RevitBIMFusion — это комплексное решение для Autodesk Revit, предназначенное для автоматизации и расширения функциональности BIM-проектирования. Плагин поддерживает Revit версии 2023-2026 и построен на современной архитектуре с использованием MVVM, Dependency Injection и структурированного логирования.
+
+## Особенности
+
+- **Многоверсионная поддержка**: Работает с Revit 2023, 2024, 2025 и 2026
+- **Современная архитектура**: MVVM с CommunityToolkit.Mvvm, DI через Microsoft.Extensions.Hosting
+- **Структурированное логирование**: NLog с поддержкой Microsoft.Extensions.Logging
+- **Модульная структура**: Расширяемая система модулей для различных задач
+- **Кроссплатформенность**: Поддержка .NET Framework 4.8 и .NET 8.0
+
+## Архитектура проекта
+
+### Core
+- **RevitBIMFusion**: Основной плагин, объединяющий все модули и предоставляющий пользовательский интерфейс
+
+### Modules
+- **AIAssistant**: Модуль для интеграции с ИИ-инструментами
+- **AIManager**: Управление ИИ-функциями и настройками
+- **Apartography**: Инструменты для работы с квартирограммой
+- **ExampleModule**: Пример модуля для разработчиков
+- **ResaveGuard**: Модуль защиты от непреднамеренных изменений при сохранении
+- **SiteLayout**: Инструменты для планировки участка
+
+### Utils
+- **CommonUtils**: Общие утилиты и вспомогательные функции
+- **RevitUtils**: Специфичные для Revit утилиты и расширения
+
+### Frontend
+- **RespectUI**: Компоненты пользовательского интерфейса
+
+## Технологии
+
+### Основные библиотеки
+- **CommunityToolkit.Mvvm** — MVVM фреймворк
+- **Microsoft.Extensions.Hosting** — DI и хостинг
+- **NLog** + **NLog.Extensions.Logging** — Логирование
+- **Nice3point.Revit.Toolkit** + **Nice3point.Revit.Extensions** — Интеграция с Revit API
+
+### Дополнительные пакеты
+- **Newtonsoft.Json** — Работа с JSON
+- **ClosedXML** — Работа с Excel
+- **Tabula** — Извлечение данных из PDF
+- **Dapper** — Доступ к данным
+- **TextCopy** — Работа с буфером обмена
+
+## Сборка
+
+Для сборки проекта требуется:
+- Visual Studio 2022
+- .NET Framework 4.8 (для Revit 2023-2024)
+- .NET 8.0 SDK (для Revit 2025-2026)
+- Установленный Revit 2023-2026
+
+### Конфигурации сборки
+- Debug R23, Debug R24, Debug R25, Debug R26
+- Release R23, Release R24, Release R25, Release R26
+
+### Настройка путей к Revit
+Путь к Revit задается в файле проекта RevitBIMFusion.csproj:
+```xml
+<StartProgram>C:\Program Files\Autodesk\Revit $(RevitVersion)\Revit.exe</StartProgram>
+```
+
 ## Nullable Reference Types Configuration
 
-This project uses a unified approach for nullable reference types configuration:
+Проект использует унифицированный подход к настройке nullable reference types:
+- Nullable reference types включены глобально через `Directory.Build.props`
+- Отдельные файлы проекта и исходного кода не содержат избыточных nullable директив
+- Это обеспечивает согласованность во всех модулях решения
 
-- Nullable reference types are enabled globally via `Directory.Build.props`
-- Individual project files and source code files no longer contain redundant nullable directives
-- This ensures consistency across all modules in the solution
+## Лицензия
+
+Этот проект распространяется под лицензией MIT. Подробности см. в файле LICENSE.txt.
+
+## Поддержка версий
+
+| Revit | .NET Framework | Статус |
+|-------|----------------|--------|
+| 2023  | .NET Framework 4.8 | Поддерживается |
+| 2024  | .NET Framework 4.8 | Поддерживается |
+| 2025  | .NET 8.0 | Поддерживается |
+| 2026  | .NET 8.0 | Поддерживается |
