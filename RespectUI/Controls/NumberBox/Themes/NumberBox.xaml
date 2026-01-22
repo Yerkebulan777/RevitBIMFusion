@@ -58,7 +58,7 @@
         <Setter Property="MinWidth" Value="60" />
         <Setter Property="Padding" Value="{DynamicResource Control.Padding}" />
         <Setter Property="frameworkControls:Border.CornerRadius" Value="{DynamicResource Control.CornerRadius}" />
-        <Setter Property="ClearButtonEnabled" Value="True" />
+        <Setter Property="ClearButtonEnabled" Value="False" />
         <Setter Property="IconPlacement" Value="Left" />
         <Setter Property="SnapsToDevicePixels" Value="True" />
         <Setter Property="OverridesDefaultStyle" Value="True" />

@@ -5,6 +5,11 @@
 
     <ResourceDictionary.MergedDictionaries>
         <ResourceDictionary Source="pack://application:,,,/RespectUI;component/Controls/NumberBox/Themes/NumberBox.xaml" />
+        <ResourceDictionary Source="pack://application:,,,/RespectUI;component/Controls/ToggleSwitch/Themes/ToggleSwitch.xaml" />
+        <ResourceDictionary Source="pack://application:,,,/RespectUI;component/Controls/ContentDialog/Themes/ContentDialog.xaml" />
+        <ResourceDictionary Source="pack://application:,,,/RespectUI;component/Controls/ContentDialog/Themes/ContentDialogHost.xaml" />
+        <ResourceDictionary Source="pack://application:,,,/RespectUI;component/Controls/TitleBar/Themes/TitleBar.xaml" />
+        <ResourceDictionary Source="pack://application:,,,/RespectUI;component/Controls/FluentWindow/Themes/FluentWindow.xaml" />
     </ResourceDictionary.MergedDictionaries>
     <!--  Core color palette  -->
     <Color x:Key="Color.Background">#FFF6F7FB</Color>
@@ -34,16 +39,46 @@
     <SolidColorBrush x:Key="TextFillColorPrimaryBrush" Color="#FF111827" />
     <SolidColorBrush x:Key="TextFillColorSecondaryBrush" Color="#FF6B7280" />
 
-    <!--  NumberBox / RespectUI compatible resources  -->
+    <!--  RespectUI compatible resources  -->
     <SolidColorBrush x:Key="Brush.TextPrimary" Color="#FF111827" />
+    <SolidColorBrush x:Key="Brush.Foreground" Color="#FF111827" />
     <SolidColorBrush x:Key="Brush.Surface" Color="#FFFFFFFF" />
+    <SolidColorBrush x:Key="Brush.SurfaceAlt" Color="#FFF3F4F6" />
     <SolidColorBrush x:Key="Brush.Border" Color="#FFE2E8F0" />
     <SolidColorBrush x:Key="Brush.Primary" Color="#FF2563EB" />
     <SolidColorBrush x:Key="Brush.PrimaryHover" Color="#FF1D4ED8" />
+    <SolidColorBrush x:Key="Brush.PrimaryPressed" Color="#FF1E40AF" />
     <SolidColorBrush x:Key="Brush.TextSecondary" Color="#FF6B7280" />
+    <SolidColorBrush x:Key="Brush.TextOnPrimary" Color="#FFFFFFFF" />
     <SolidColorBrush x:Key="Brush.DisabledBackground" Color="#FFE5E7EB" />
     <SolidColorBrush x:Key="Brush.DisabledBorder" Color="#FFE5E7EB" />
     <SolidColorBrush x:Key="Brush.DisabledText" Color="#FF9CA3AF" />
+
+    <!--  TitleBar / FluentWindow resources  -->
+    <SolidColorBrush x:Key="ButtonForeground" Color="#FF111827" />
+    <SolidColorBrush x:Key="PaletteRedBrush" Color="#FFDC2626" />
+    <SolidColorBrush x:Key="WindowBackground" Color="#FFF6F7FB" />
+    <SolidColorBrush x:Key="WindowForeground" Color="#FF111827" />
+    <SolidColorBrush x:Key="ContentDialogSmokeFill" Color="#99000000" />
+    <system:Double x:Key="ControlContentThemeFontSize">13</system:Double>
+
+    <!--  Default Focus Visual Style  -->
+    <Style x:Key="DefaultControlFocusVisualStyle">
+        <Setter Property="Control.Template">
+            <Setter.Value>
+                <ControlTemplate>
+                    <Rectangle
+                        Margin="-3"
+                        RadiusX="4"
+                        RadiusY="4"
+                        Stroke="{DynamicResource Brush.Primary}"
+                        StrokeDashArray="1 2"
+                        StrokeThickness="1"
+                        SnapsToDevicePixels="True" />
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
 
     <system:Double x:Key="Control.FontSize">13</system:Double>
     <Thickness x:Key="Control.Padding">8</Thickness>
