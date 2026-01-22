@@ -46,7 +46,7 @@
                             Grid.Column="0"
                             Width="{StaticResource ToggleButtonWidth}"
                             Height="{StaticResource ToggleButtonHeight}">
-                            <!-- Off State Background (border only or grayish fill) -->
+                            <!--  Off State Background (border only or grayish fill)  -->
                             <Rectangle
                                 x:Name="ToggleRectangle"
                                 Width="{StaticResource ToggleButtonWidth}"
@@ -58,7 +58,7 @@
                                 RadiusY="10"
                                 Stroke="{DynamicResource Brush.Border}"
                                 StrokeThickness="1" />
-                            <!-- On State Background (Primary color) -->
+                            <!--  On State Background (Primary color)  -->
                             <Rectangle
                                 x:Name="ActiveToggleRectangle"
                                 Width="{StaticResource ToggleButtonWidth}"
@@ -70,7 +70,7 @@
                                 RadiusX="10"
                                 RadiusY="10"
                                 StrokeThickness="0" />
-                            <!-- Knob Off -->
+                            <!--  Knob Off  -->
                             <Rectangle
                                 x:Name="ToggleEllipse"
                                 Width="12"
@@ -85,7 +85,7 @@
                                     <TranslateTransform X="-9" />
                                 </Rectangle.RenderTransform>
                             </Rectangle>
-                            <!-- Knob On -->
+                            <!--  Knob On  -->
                             <Rectangle
                                 x:Name="ActiveToggleEllipse"
                                 Width="12"

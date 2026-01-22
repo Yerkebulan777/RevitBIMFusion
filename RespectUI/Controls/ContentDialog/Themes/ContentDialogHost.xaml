@@ -4,7 +4,7 @@
     xmlns:controls="clr-namespace:RespectUI.Controls">
 
     <Style x:Key="DefaultContentDialogHostStyle" TargetType="{x:Type controls:ContentDialogHost}">
-        <!-- Replaced DynamicResource with static color for smoke fill -->
+        <!--  Replaced DynamicResource with static color for smoke fill  -->
         <Setter Property="Background" Value="#99000000" />
         <Setter Property="Template">
             <Setter.Value>

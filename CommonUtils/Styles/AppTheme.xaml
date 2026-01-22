@@ -71,10 +71,10 @@
                         Margin="-3"
                         RadiusX="4"
                         RadiusY="4"
+                        SnapsToDevicePixels="True"
                         Stroke="{DynamicResource Brush.Primary}"
                         StrokeDashArray="1 2"
-                        StrokeThickness="1"
-                        SnapsToDevicePixels="True" />
+                        StrokeThickness="1" />
                 </ControlTemplate>
             </Setter.Value>
         </Setter>

@@ -49,14 +49,14 @@
         <Setter Property="Background" Value="{DynamicResource Brush.Surface}" />
         <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}" />
         <Setter Property="BorderThickness" Value="{StaticResource NumberBoxBorderThemeThickness}" />
-        <Setter Property="FontSize" Value="{DynamicResource Control.FontSize}" />
+        <Setter Property="FontSize" Value="12" />
         <Setter Property="HorizontalAlignment" Value="Stretch" />
         <Setter Property="VerticalAlignment" Value="Center" />
         <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-        <Setter Property="VerticalContentAlignment" Value="Top" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
         <Setter Property="MinHeight" Value="24" />
         <Setter Property="MinWidth" Value="50" />
-        <Setter Property="Padding" Value="{DynamicResource Control.Padding}" />
+        <Setter Property="Padding" Value="2,0,2,0" />
         <Setter Property="frameworkControls:Border.CornerRadius" Value="{DynamicResource Control.CornerRadius}" />
         <Setter Property="ClearButtonEnabled" Value="False" />
         <Setter Property="IconPlacement" Value="Left" />
@@ -111,8 +111,8 @@
                                             Margin="0"
                                             Padding="1,0"
                                             VerticalAlignment="Top"
-                                            IsHitTestVisible="False"
                                             Foreground="{DynamicResource Brush.TextSecondary}"
+                                            IsHitTestVisible="False"
                                             Text="{TemplateBinding PlaceholderText}" />
                                     </Grid>
                                 </Grid>
@@ -136,7 +136,10 @@
                                         Focusable="False"
                                         Foreground="{TemplateBinding Foreground}"
                                         IsTabStop="False">
-                                        <TextBlock Text="&#xE711;" FontFamily="Segoe MDL2 Assets" FontSize="{StaticResource NumberBoxButtonIconSize}" />
+                                        <TextBlock
+                                            FontFamily="Segoe MDL2 Assets"
+                                            FontSize="{StaticResource NumberBoxButtonIconSize}"
+                                            Text="&#xE711;" />
                                     </Button>
                                     <RepeatButton
                                         x:Name="PART_InlineIncrementButton"
@@ -153,7 +156,10 @@
                                         Foreground="{TemplateBinding Foreground}"
                                         IsTabStop="False"
                                         Visibility="Collapsed">
-                                        <TextBlock Text="&#xE70E;" FontFamily="Segoe MDL2 Assets" FontSize="{StaticResource NumberBoxButtonIconSize}" />
+                                        <TextBlock
+                                            FontFamily="Segoe MDL2 Assets"
+                                            FontSize="{StaticResource NumberBoxButtonIconSize}"
+                                            Text="&#xE70E;" />
                                     </RepeatButton>
                                     <RepeatButton
                                         x:Name="PART_InlineDecrementButton"
@@ -170,7 +176,10 @@
                                         Foreground="{TemplateBinding Foreground}"
                                         IsTabStop="False"
                                         Visibility="Collapsed">
-                                        <TextBlock Text="&#xE70D;" FontFamily="Segoe MDL2 Assets" FontSize="{StaticResource NumberBoxButtonIconSize}" />
+                                        <TextBlock
+                                            FontFamily="Segoe MDL2 Assets"
+                                            FontSize="{StaticResource NumberBoxButtonIconSize}"
+                                            Text="&#xE70D;" />
                                     </RepeatButton>
                                 </StackPanel>
                                 <ContentControl

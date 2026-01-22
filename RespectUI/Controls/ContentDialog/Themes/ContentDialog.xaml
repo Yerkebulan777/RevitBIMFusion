@@ -126,7 +126,8 @@
                                     BorderThickness="0,1,0,0"
                                     CornerRadius="{DynamicResource DialogFooterCornerRadius}"
                                     Focusable="False"
-                                    Visibility="{TemplateBinding IsFooterVisible, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                    Visibility="{TemplateBinding IsFooterVisible,
+                                                                 Converter={StaticResource BooleanToVisibilityConverter}}">
 
                                     <Grid>
                                         <Grid.ColumnDefinitions>
@@ -146,9 +147,12 @@
                                             CommandParameter="{x:Static dialog:ContentDialogButton.Primary}"
                                             Content="{TemplateBinding PrimaryButtonText}"
                                             Icon="{TemplateBinding PrimaryButtonIcon}"
-                                            IsDefault="{TemplateBinding DefaultButton, Converter={StaticResource EnumToBoolConverter}, ConverterParameter={x:Static dialog:ContentDialogButton.Primary}}"
+                                            IsDefault="{TemplateBinding DefaultButton,
+                                                                        Converter={StaticResource EnumToBoolConverter},
+                                                                        ConverterParameter={x:Static dialog:ContentDialogButton.Primary}}"
                                             IsEnabled="{TemplateBinding IsPrimaryButtonEnabled}"
-                                            Visibility="{TemplateBinding IsPrimaryButtonEnabled, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                            Visibility="{TemplateBinding IsPrimaryButtonEnabled,
+                                                                         Converter={StaticResource BooleanToVisibilityConverter}}" />
 
                                         <controls:Button
                                             x:Name="SecondaryButton"
@@ -159,9 +163,12 @@
                                             CommandParameter="{x:Static dialog:ContentDialogButton.Secondary}"
                                             Content="{TemplateBinding SecondaryButtonText}"
                                             Icon="{TemplateBinding SecondaryButtonIcon}"
-                                            IsDefault="{TemplateBinding DefaultButton, Converter={StaticResource EnumToBoolConverter}, ConverterParameter={x:Static dialog:ContentDialogButton.Secondary}}"
+                                            IsDefault="{TemplateBinding DefaultButton,
+                                                                        Converter={StaticResource EnumToBoolConverter},
+                                                                        ConverterParameter={x:Static dialog:ContentDialogButton.Secondary}}"
                                             IsEnabled="{TemplateBinding IsSecondaryButtonEnabled}"
-                                            Visibility="{TemplateBinding IsSecondaryButtonEnabled, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                            Visibility="{TemplateBinding IsSecondaryButtonEnabled,
+                                                                         Converter={StaticResource BooleanToVisibilityConverter}}" />
 
                                         <controls:Button
                                             x:Name="CloseButton"
@@ -173,7 +180,9 @@
                                             Content="{TemplateBinding CloseButtonText}"
                                             Icon="{TemplateBinding CloseButtonIcon}"
                                             IsCancel="True"
-                                            IsDefault="{TemplateBinding DefaultButton, Converter={StaticResource EnumToBoolConverter}, ConverterParameter={x:Static dialog:ContentDialogButton.Close}}" />
+                                            IsDefault="{TemplateBinding DefaultButton,
+                                                                        Converter={StaticResource EnumToBoolConverter},
+                                                                        ConverterParameter={x:Static dialog:ContentDialogButton.Close}}" />
                                     </Grid>
                                 </Border>
                             </Grid>
@@ -227,7 +236,7 @@
                             the legacy appearance and behavior.
                         -->
                         <Trigger Property="IsLegacyHost" Value="True">
-                             <!-- Replaced DynamicResource with something standard to avoid crashing if missing -->
+                            <!--  Replaced DynamicResource with something standard to avoid crashing if missing  -->
                             <Setter TargetName="DialogRootGrid" Property="Background" Value="#99000000" />
                             <Setter TargetName="DialogRootGrid" Property="HorizontalAlignment" Value="Stretch" />
                             <Setter TargetName="DialogRootGrid" Property="VerticalAlignment" Value="Stretch" />
