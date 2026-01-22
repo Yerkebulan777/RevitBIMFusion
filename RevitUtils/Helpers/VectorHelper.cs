@@ -56,14 +56,12 @@ namespace RevitUtils.Helpers
 
         public static bool IsParallel(XYZ vectorA, XYZ vectorB, double tolerance)
         {
-            if (vectorA == null || vectorB == null)
-            {
-                throw new ArgumentNullException(nameof(vectorA));
-            }
+            ArgumentNullException.ThrowIfNull(vectorA);
+            ArgumentNullException.ThrowIfNull(vectorB);
 
-            double lenght = Math.Abs(vectorA.CrossProduct(vectorB).GetLength());
+            double length = Math.Abs(vectorA.CrossProduct(vectorB).GetLength());
 
-            return lenght < tolerance;
+            return length < tolerance;
         }
 
 

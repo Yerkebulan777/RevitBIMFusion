@@ -55,10 +55,12 @@ namespace CommonUtils.Helpers
                 }
                 catch (Exception ex)
                 {
-                    Debug.WriteLine($"Ошибка при копировании в буфер обмена: {ex.Message}");
+                    Debug.WriteLine(ex);
                 }
             }
         }
+
+
 
     }
 }

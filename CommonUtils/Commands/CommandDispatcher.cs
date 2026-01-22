@@ -7,8 +7,8 @@ namespace CommonUtils.Commands;
 
 public sealed class CommandDispatcher(IServiceProvider serviceProvider, ILogger<CommandDispatcher> logger) : ICommandDispatcher
 {
-    private readonly IServiceProvider _serviceProvider = serviceProvider ?? throw new ArgumentNullException(nameof(serviceProvider));
-    private readonly ILogger<CommandDispatcher> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+    private readonly IServiceProvider _serviceProvider = serviceProvider is not null ? serviceProvider : throw new ArgumentNullException(nameof(serviceProvider));
+    private readonly ILogger<CommandDispatcher> _logger = logger is not null ? logger : throw new ArgumentNullException(nameof(logger));
 
     public Result Execute(string commandKey, ExternalCommandData commandData, ref string message, ElementSet elements)
     {

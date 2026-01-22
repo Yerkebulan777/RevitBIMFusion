@@ -14,14 +14,15 @@ public sealed class RevitParameterUpdater : IRevitParameterUpdater
 
     public RevitParameterUpdater(ILogger<RevitParameterUpdater> logger)
     {
-        _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        ArgumentNullException.ThrowIfNull(logger);
+        _logger = logger;
     }
 
     public ApplyDataResult Apply(Document document, Definition targetParameter, IReadOnlyDictionary<string, string> markToValue)
     {
-        if (document == null) throw new ArgumentNullException(nameof(document));
-        if (targetParameter == null) throw new ArgumentNullException(nameof(targetParameter));
-        if (markToValue == null) throw new ArgumentNullException(nameof(markToValue));
+        ArgumentNullException.ThrowIfNull(document);
+        ArgumentNullException.ThrowIfNull(targetParameter);
+        ArgumentNullException.ThrowIfNull(markToValue);
 
         List<Element> candidates = CollectElements(document, targetParameter, out string? preflightError);
 

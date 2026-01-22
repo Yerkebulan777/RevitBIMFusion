@@ -14,8 +14,10 @@ namespace AIManager.Api
 
         public ChatMessage(string role, string content)
         {
-            Role = role ?? throw new ArgumentNullException(nameof(role));
-            Content = content ?? throw new ArgumentNullException(nameof(content));
+            ArgumentNullException.ThrowIfNull(role);
+            ArgumentNullException.ThrowIfNull(content);
+            Role = role;
+            Content = content;
         }
     }
 

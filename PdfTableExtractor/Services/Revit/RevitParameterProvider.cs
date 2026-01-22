@@ -14,12 +14,13 @@ public sealed class RevitParameterProvider : IRevitParameterProvider
 
     public RevitParameterProvider(ILogger<RevitParameterProvider> logger)
     {
-        _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        ArgumentNullException.ThrowIfNull(logger);
+        _logger = logger;
     }
 
     public IReadOnlyList<RevitParameterInfo> GetTextParameters(Document document)
     {
-        if (document == null) throw new ArgumentNullException(nameof(document));
+        ArgumentNullException.ThrowIfNull(document);
 
         List<RevitParameterInfo> parameters = [];
 
