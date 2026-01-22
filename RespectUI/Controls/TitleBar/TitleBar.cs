@@ -6,10 +6,10 @@
 using System.Diagnostics;
 using System.Windows.Data;
 using System.Windows.Input;
+using CommunityToolkit.Mvvm.Input;
 using Windows.Win32;
-using Wpf.Ui.Designer;
-using Wpf.Ui.Input;
-using Wpf.Ui.Interop;
+using RespectUI.Designer;
+using RespectUI.Interop;
 
 // ReSharper disable once CheckNamespace
 namespace RespectUI.Controls;
