@@ -5,19 +5,11 @@ namespace AIManager.Helpers
     /// <summary>
     /// Thread-safe cache for storing task results with automatic expiration.
     /// </summary>
-    public sealed class ResponseCache
+    /// <remarks>
+    public sealed class ResponseCache(TimeSpan expiration)
     {
-        private readonly TimeSpan _expiration;
+        private readonly TimeSpan _expiration = expiration <= TimeSpan.Zero ? TimeSpan.FromMinutes(5) : expiration;
         private readonly ConcurrentDictionary<string, (DateTime created, Task<string> task)> _cache = new();
-
-        /// <summary>
-        /// Creates a new ResponseCache instance.
-        /// </summary>
-        /// <param name="expiration">The time span after which cached entries expire. If zero or negative, defaults to 5 minutes.</param>
-        public ResponseCache(TimeSpan expiration)
-        {
-            _expiration = expiration <= TimeSpan.Zero ? TimeSpan.FromMinutes(5) : expiration;
-        }
 
         /// <summary>
         /// Gets a cached task result or creates a new one using the provided factory.
