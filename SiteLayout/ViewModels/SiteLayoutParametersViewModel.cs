@@ -8,35 +8,54 @@ namespace SiteLayout.ViewModels;
 
 public class SiteLayoutParametersViewModel : INotifyPropertyChanged
 {
+    private double _firstFloorHeightMm;
     /// <summary>
     /// Высота первого этажа [мм]
     /// </summary>
     public double FirstFloorHeightMm
     {
-        get;
-        set { field = value; OnPropertyChanged(); OnPropertyChanged(nameof(TotalHeightMm)); }
+        get => _firstFloorHeightMm;
+        set
+        {
+            if (Math.Abs(_firstFloorHeightMm - value) > 0.001)
+            {
+                _firstFloorHeightMm = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(TotalHeightMm));
+            }
+        }
     }
 
+    private double _typicalFloorHeightMm;
     /// <summary>
     /// Высота типового этажа [мм]
     /// </summary>
     public double TypicalFloorHeightMm
     {
-        get;
-        set { field = value; OnPropertyChanged(); OnPropertyChanged(nameof(TotalHeightMm)); }
+        get => _typicalFloorHeightMm;
+        set
+        {
+            if (Math.Abs(_typicalFloorHeightMm - value) > 0.001)
+            {
+                _typicalFloorHeightMm = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(TotalHeightMm));
+            }
+        }
     }
 
+    private int _typicalFloorsCount;
     /// <summary>
     /// Количество типовых этажей [шт]
     /// </summary>
     public int TypicalFloorsCount
     {
-        get;
+        get => _typicalFloorsCount;
         set
         {
-            if (field != value)
+            if (_typicalFloorsCount != value)
             {
-                field = value;
+                _typicalFloorsCount = value;
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(TotalHeightMm));
                 (IncreaseFloorsCommand as RelayCommand)?.NotifyCanExecuteChanged();
@@ -45,22 +64,39 @@ public class SiteLayoutParametersViewModel : INotifyPropertyChanged
         }
     }
 
+    private double _parapetHeightMm;
     /// <summary>
     /// Высота парапета [мм]
     /// </summary>
     public double ParapetHeightMm
     {
-        get;
-        set { field = value; OnPropertyChanged(); OnPropertyChanged(nameof(TotalHeightMm)); }
+        get => _parapetHeightMm;
+        set
+        {
+            if (Math.Abs(_parapetHeightMm - value) > 0.001)
+            {
+                _parapetHeightMm = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(TotalHeightMm));
+            }
+        }
     }
 
+    private bool _deleteExistingLevels = true;
     /// <summary>
     /// Удалять существующие уровни
     /// </summary>
     public bool DeleteExistingLevels
     {
-        get;
-        set { field = value; OnPropertyChanged(); }
+        get => _deleteExistingLevels;
+        set
+        {
+            if (_deleteExistingLevels != value)
+            {
+                _deleteExistingLevels = value;
+                OnPropertyChanged();
+            }
+        }
     }
 
     public ICommand IncreaseFloorsCommand { get; }

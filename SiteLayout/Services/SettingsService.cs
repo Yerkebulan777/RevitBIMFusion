@@ -20,7 +20,8 @@ namespace SiteLayout.Services
                 {
                     FirstFloorHeightMm = 3500,
                     TypicalFloorHeightMm = 3000,
-                    TypicalFloorsCount = 5
+                    TypicalFloorsCount = 5,
+                    DeleteExistingLevels = true
                 };
             }
 
@@ -31,7 +32,8 @@ namespace SiteLayout.Services
             {
                 FirstFloorHeightMm = 3500,
                 TypicalFloorHeightMm = 3000,
-                TypicalFloorsCount = 5
+                TypicalFloorsCount = 5,
+                DeleteExistingLevels = true
             };
         }
 

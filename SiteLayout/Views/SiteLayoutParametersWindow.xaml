@@ -5,7 +5,6 @@
     xmlns:controls="clr-namespace:RespectUI.Controls.ToggleSwitch;assembly=RespectUI"
     xmlns:ui="http://lookupengine.com/xaml"
     Title="Параметры SiteLayout"
-    Width="400"
     SizeToContent="Height"
     WindowStartupLocation="CenterScreen">
 
@@ -17,17 +16,17 @@
         </ResourceDictionary>
     </Window.Resources>
 
-    <Grid Margin="20">
+    <Grid Margin="20" HorizontalAlignment="Center">
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="Auto" />
-            <ColumnDefinition Width="150" />
+            <ColumnDefinition Width="200" />
+            <ColumnDefinition Width="100" />
         </Grid.ColumnDefinitions>
         <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
+            <RowDefinition Height="40" />
+            <RowDefinition Height="40" />
+            <RowDefinition Height="40" />
+            <RowDefinition Height="40" />
+            <RowDefinition Height="40" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
@@ -36,14 +35,14 @@
         <TextBlock
             Grid.Row="0"
             Grid.Column="0"
-            Margin="0,0,10,5"
+            Margin="0,5"
             VerticalAlignment="Center"
             Text="Высота 1-го этажа (мм):" />
         <ui:NumberBox
             Grid.Row="0"
             Grid.Column="1"
-            Height="30"
-            Margin="0,0,0,5"
+            Height="25"
+            Margin="0,5"
             VerticalContentAlignment="Center"
             Minimum="0"
             SmallChange="100"
@@ -54,14 +53,14 @@
         <TextBlock
             Grid.Row="1"
             Grid.Column="0"
-            Margin="0,10,10,5"
+            Margin="0,5"
             VerticalAlignment="Center"
             Text="Высота типового этажа (мм):" />
         <ui:NumberBox
             Grid.Row="1"
             Grid.Column="1"
-            Height="30"
-            Margin="0,10,0,5"
+            Height="25"
+            Margin="0,5"
             VerticalContentAlignment="Center"
             Minimum="0"
             SmallChange="100"
@@ -72,14 +71,14 @@
         <TextBlock
             Grid.Row="2"
             Grid.Column="0"
-            Margin="0,10,10,5"
+            Margin="0,5"
             VerticalAlignment="Center"
             Text="Количество типовых этажей:" />
         <ui:NumberBox
             Grid.Row="2"
             Grid.Column="1"
-            Height="30"
-            Margin="0,10,0,5"
+            Height="25"
+            Margin="0,5"
             VerticalContentAlignment="Center"
             Maximum="25"
             Minimum="1"
@@ -91,14 +90,14 @@
         <TextBlock
             Grid.Row="3"
             Grid.Column="0"
-            Margin="0,10,10,5"
+            Margin="0,5"
             VerticalAlignment="Center"
             Text="Высота парапета (мм):" />
         <ui:NumberBox
             Grid.Row="3"
             Grid.Column="1"
-            Height="30"
-            Margin="0,10,0,5"
+            Height="25"
+            Margin="0,5"
             VerticalContentAlignment="Center"
             Minimum="0"
             SmallChange="10"
@@ -109,16 +108,14 @@
         <TextBlock
             Grid.Row="4"
             Grid.Column="0"
-            Margin="0,10,10,5"
+            Margin="0,5"
             VerticalAlignment="Center"
             Text="Удалять существующие уровни:" />
         <controls:ToggleSwitch
             Grid.Row="4"
             Grid.Column="1"
-            Margin="0,10,0,5"
-            HorizontalAlignment="Left"
-            OffContent="Нет"
-            OnContent="Да"
+            Margin="0,5"
+            HorizontalAlignment="Center"
             IsChecked="{Binding DeleteExistingLevels, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
 
         <Border

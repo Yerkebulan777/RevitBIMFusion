@@ -25,7 +25,7 @@ public class SiteLayoutParameters
     /// <summary>
     /// Удалять существующие уровни (кроме отметки 0.000)
     /// </summary>
-    public bool DeleteExistingLevels { get; set; }
+    public bool DeleteExistingLevels { get; set; } = true;
 
     /// <summary>
     /// Общая высота здания в миллиметрах
