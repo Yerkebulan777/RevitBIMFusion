@@ -1,7 +1,6 @@
 ﻿using CommonUtils.Commands;
 using CommonUtils.Modularity;
 using Microsoft.Extensions.DependencyInjection;
-using System.Reflection;
 
 namespace RevitBIMFusion.Infrastructure.DependencyInjection
 {
@@ -14,7 +13,7 @@ namespace RevitBIMFusion.Infrastructure.DependencyInjection
         {
             _ = services.ConfigureServices();
             _ = services.ConfigureDataAccess();
-            _ = services.RegisterRevitCommandsFromAssembly(Assembly.GetExecutingAssembly());
+            _ = services.AddSingleton<CommandDispatcher>();
         }
     }
 }

@@ -9,10 +9,8 @@ namespace ExampleModule.Commands;
 public sealed class AboutCommandHandler(ILogger<AboutCommandHandler> logger) : ICommandHandler
 {
     private readonly ILogger<AboutCommandHandler> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
-    public const string CommandName = nameof(AboutCommandHandler);
-    string ICommandHandler.CommandName => CommandName;
 
-    public void Execute(CommandContext context)
+    public void Execute(CommandContext context, CommandResult result)
     {
         try
         {
@@ -22,13 +20,13 @@ public sealed class AboutCommandHandler(ILogger<AboutCommandHandler> logger) : I
 
             _ = window.ShowDialog();
 
-            context.Result = Result.Succeeded;
+            result.Result = Result.Succeeded;
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error executing Example About command");
-            context.Message = ex.Message;
-            context.Result = Result.Failed;
+            result.Message = ex.Message;
+            result.Result = Result.Failed;
         }
     }
 }

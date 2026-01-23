@@ -1,6 +1,7 @@
 using Apartography.Commands;
 using Autodesk.Revit.Attributes;
 using CommonUtils.Commands;
+using RevitBIMFusion.Infrastructure.Hosting;
 
 namespace RevitBIMFusion.Commands.Dispatched;
 
@@ -9,5 +10,7 @@ namespace RevitBIMFusion.Commands.Dispatched;
 [Regeneration(RegenerationOption.Manual)]
 public sealed class ApartographyDispatchedCommand : DispatchedRevitCommand
 {
-    protected override string CommandId => ApartographyHandler.CommandName;
+    protected override string CommandId => nameof(ApartographyHandler);
+
+    protected override IServiceProvider GetServiceProvider() => ServiceProviderHost.Services;
 }

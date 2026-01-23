@@ -6,20 +6,14 @@ namespace CommonUtils.Commands;
 
 public abstract class DispatchedRevitCommand : IExternalCommand
 {
-    public static Func<IServiceProvider>? ServiceProviderFactory { get; set; }
-
     protected abstract string CommandId { get; }
+
+    protected abstract IServiceProvider GetServiceProvider();
 
     public Result Execute(ExternalCommandData commandData, ref string message, ElementSet elements)
     {
-        if (ServiceProviderFactory is null)
-        {
-            message = "ServiceProviderFactory is not initialized.";
-            return Result.Failed;
-        }
-
-        IServiceProvider services = ServiceProviderFactory();
-        ICommandDispatcher? dispatcher = services.GetService<ICommandDispatcher>();
+        IServiceProvider services = GetServiceProvider();
+        CommandDispatcher? dispatcher = services.GetService<CommandDispatcher>();
 
         if (dispatcher is null)
         {

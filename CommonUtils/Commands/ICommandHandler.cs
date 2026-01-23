@@ -2,6 +2,5 @@
 
 public interface ICommandHandler
 {
-    string CommandName { get; }
-    void Execute(CommandContext context);
+    void Execute(CommandContext context, CommandResult result);
 }

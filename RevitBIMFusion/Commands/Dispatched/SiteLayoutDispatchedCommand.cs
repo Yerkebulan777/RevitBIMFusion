@@ -1,6 +1,7 @@
 using Autodesk.Revit.Attributes;
 using CommonUtils.Commands;
 using SiteLayout.Commands;
+using RevitBIMFusion.Infrastructure.Hosting;
 
 namespace RevitBIMFusion.Commands.Dispatched;
 
@@ -9,5 +10,7 @@ namespace RevitBIMFusion.Commands.Dispatched;
 [Regeneration(RegenerationOption.Manual)]
 public sealed class SiteLayoutDispatchedCommand : DispatchedRevitCommand
 {
-    protected override string CommandId => SiteLayoutHandler.CommandName;
+    protected override string CommandId => nameof(SiteLayoutHandler);
+
+    protected override IServiceProvider GetServiceProvider() => ServiceProviderHost.Services;
 }

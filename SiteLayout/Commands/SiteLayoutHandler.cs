@@ -16,11 +16,7 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger) : IComm
 {
     private readonly ILogger<SiteLayoutHandler> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 
-    public const string CommandName = nameof(SiteLayoutHandler);
-
-    string ICommandHandler.CommandName => CommandName;
-
-    public void Execute(CommandContext context)
+    public void Execute(CommandContext context, CommandResult result)
     {
         UIDocument? uidoc = context.UiDocument;
         Document? doc = uidoc?.Document;
@@ -48,8 +44,8 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger) : IComm
                     if (curves == null || curves.Count == 0)
                     {
                         _logger.LogWarning("No boundary lines selected");
-                        context.Message = "Линии не выбраны";
-                        context.Result = Result.Cancelled;
+                        result.Message = "Линии не выбраны";
+                        result.Result = Result.Cancelled;
                         return;
                     }
 
@@ -64,21 +60,21 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger) : IComm
                     FamilyInstance? massInstance = service.CreateSiteLayoutMass(doc, curves, parameters, baseLevel, activeView);
 
                     _logger.LogInformation("Mass created successfully. ID={MassId}", massInstance?.Id);
-                    context.Message = $"Mass создан успешно! ID={massInstance?.Id}";
-                    context.Result = Result.Succeeded;
+                    result.Message = $"Mass создан успешно! ID={massInstance?.Id}";
+                    result.Result = Result.Succeeded;
                 }
             }
             catch (Autodesk.Revit.Exceptions.OperationCanceledException)
             {
                 _logger.LogInformation("Operation cancelled by user");
-                context.Message = "Операция отменена пользователем";
-                context.Result = Result.Cancelled;
+                result.Message = "Операция отменена пользователем";
+                result.Result = Result.Cancelled;
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Failed to create parametric mass");
-                context.Message = $"Ошибка: {ex.Message}";
-                context.Result = Result.Failed;
+                result.Message = $"Ошибка: {ex.Message}";
+                result.Result = Result.Failed;
             }
             finally
             {

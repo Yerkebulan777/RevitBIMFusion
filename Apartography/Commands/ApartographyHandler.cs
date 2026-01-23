@@ -12,11 +12,7 @@ public sealed class ApartographyHandler(ILogger<ApartographyHandler> logger) : I
 {
     private readonly ILogger<ApartographyHandler> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 
-    public const string CommandName = nameof(ApartographyHandler);
-
-    string ICommandHandler.CommandName => CommandName;
-
-    public void Execute(CommandContext context)
+    public void Execute(CommandContext context, CommandResult result)
     {
         try
         {
@@ -36,14 +32,14 @@ public sealed class ApartographyHandler(ILogger<ApartographyHandler> logger) : I
 
                 _logger.LogInformation("Analysis completed successfully. Processed {RoomCount} rooms", results.Count);
 
-                context.Result = Result.Succeeded;
+                result.Result = Result.Succeeded;
             }
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Apartment analysis failed");
-            context.Message = $"Analysis error: {ex.Message}";
-            context.Result = Result.Failed;
+            result.Message = $"Analysis error: {ex.Message}";
+            result.Result = Result.Failed;
         }
     }
 

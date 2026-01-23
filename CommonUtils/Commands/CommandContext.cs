@@ -7,42 +7,52 @@ namespace CommonUtils.Commands;
 /// <summary>
 /// Represents the context for command execution in Revit.
 /// </summary>
-public sealed record CommandContext(string CommandName, ExternalCommandData CommandData, ElementSet Elements, IServiceProvider Services, ILogger Logger, string Message = "")
+public sealed record CommandContext
 {
+    public CommandContext(
+        string commandName,
+        ExternalCommandData commandData,
+        ElementSet elements,
+        IServiceProvider serviceProvider,
+        ILogger logger)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(commandName);
+        ArgumentNullException.ThrowIfNull(commandData);
+        ArgumentNullException.ThrowIfNull(elements);
+        ArgumentNullException.ThrowIfNull(serviceProvider);
+        ArgumentNullException.ThrowIfNull(logger);
+
+        CommandName = commandName;
+        CommandData = commandData;
+        Elements = elements;
+        ServiceProvider = serviceProvider;
+        Logger = logger;
+    }
+
     /// <summary>
     /// The identifier of the command being executed.
     /// </summary>
-    public string CommandName { get; } = CommandName ?? throw new ArgumentNullException(nameof(CommandName));
+    public string CommandName { get; }
 
     /// <summary>
     /// Внешние данные, предоставляемые Revit при вызове команды.
     /// </summary>
-    public ExternalCommandData CommandData { get; } = CommandData ?? throw new ArgumentNullException(nameof(CommandData));
+    public ExternalCommandData CommandData { get; }
 
     /// <summary>
     /// Additional elements provided by Revit for the command execution.
     /// </summary>
-    public ElementSet Elements { get; } = Elements ?? throw new ArgumentNullException(nameof(Elements));
+    public ElementSet Elements { get; }
 
     /// <summary>
     /// Service provider scope resolved for the current command execution.
     /// </summary>
-    public IServiceProvider ServiceProvider { get; } = Services ?? throw new ArgumentNullException(nameof(Services));
+    public IServiceProvider ServiceProvider { get; }
 
     /// <summary>
     /// Logger instance for command execution logging.
     /// </summary>
-    public ILogger Logger { get; } = Logger ?? throw new ArgumentNullException(nameof(Logger));
-
-    /// <summary>
-    /// Gets or sets the error message that will be returned to Revit when a command fails.
-    /// </summary>
-    public string Message { get; set; } = Message;
-
-    /// <summary>
-    /// Result returned to Revit for the command execution.
-    /// </summary>
-    public Result Result { get; set; } = Result.Succeeded;
+    public ILogger Logger { get; }
 
     /// <summary>
     /// Provides easy access to the active UI document if it exists.

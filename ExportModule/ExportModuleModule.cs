@@ -9,6 +9,6 @@ public sealed class ExportModuleModule : IServiceModule
 {
     public void RegisterServices(IServiceCollection services)
     {
-        _ = services.RegisterRevitCommandsFromAssembly(typeof(ExportModuleCommandHandler).Assembly);
+        _ = services.AddKeyedScoped<ICommandHandler, ExportModuleCommandHandler>(nameof(ExportModuleCommandHandler));
     }
 }
