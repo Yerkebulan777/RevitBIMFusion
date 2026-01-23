@@ -48,22 +48,22 @@ public class YourModule : IServiceModule
 {
     public void RegisterServices(IServiceCollection services)
     {
-        services.AddKeyedScoped<ICommandHandler, YourHandler>(nameof(YourHandler));
+        services.AddScoped<YourHandler>();
         services.AddTransient<YourService>();
     }
 }
 ```
 
 ### Command Pattern
-Commands use a dispatcher pattern:
-1. `DispatchedRevitCommand` (Revit IExternalCommand wrapper) → references `CommandId`
-2. `CommandDispatcher` → resolves keyed `ICommandHandler` from DI
-3. `ICommandHandler.Execute(CommandContext)` → module business logic
+Commands use a generic dispatch pattern:
+1. `DispatchedRevitCommand<THandler>` (Revit IExternalCommand wrapper)
+2. Handler resolved directly from DI by generic type parameter
+3. `ICommandHandler.Execute(CommandContext)` executes business logic
 
 To add a new command:
 1. Create handler implementing `ICommandHandler` in your module
-2. Register handler in module's `RegisterServices` with `AddKeyedScoped<ICommandHandler, YourHandler>(nameof(YourHandler))`
-3. Create dispatched command in `RevitBIMFusion/Commands/Dispatched/` inheriting `DispatchedRevitCommand`
+2. Register handler in module's `RegisterServices` with `services.AddScoped<YourHandler>()`
+3. Create dispatched command in `RevitBIMFusion/Commands/Dispatched/` inheriting `DispatchedRevitCommand<YourHandler>`
 4. Add ribbon button in `Application.CreateRibbon()`
 
 ### Dependency Injection

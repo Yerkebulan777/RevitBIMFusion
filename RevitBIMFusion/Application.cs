@@ -1,4 +1,5 @@
 ﻿using Autodesk.Revit.UI;
+using CommonUtils.Commands;
 using Nice3point.Revit.Toolkit.External;
 using RevitBIMFusion.Commands.Dispatched;
 using RevitBIMFusion.Infrastructure.Hosting;
@@ -13,6 +14,7 @@ public class Application : ExternalApplication
         try
         {
             ServiceProviderHost.Start();
+            ServiceProviderAccessor.Initialize(ServiceProviderHost.Services);
             CreateRibbon();
         }
         catch (Exception ex)
@@ -23,6 +25,7 @@ public class Application : ExternalApplication
 
     public override void OnShutdown()
     {
+        ServiceProviderAccessor.Reset();
         ServiceProviderHost.Stop();
     }
 

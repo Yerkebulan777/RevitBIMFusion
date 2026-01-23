@@ -12,7 +12,7 @@ namespace CommonUtils.Commands;
 public abstract class DispatchedRevitCommand<THandler> : IExternalCommand
     where THandler : class, ICommandHandler
 {
-    protected abstract IServiceProvider GetServiceProvider();
+    protected virtual IServiceProvider GetServiceProvider() => ServiceProviderAccessor.Services;
 
     public Result Execute(ExternalCommandData commandData, ref string message, ElementSet elements)
     {
@@ -31,7 +31,6 @@ public abstract class DispatchedRevitCommand<THandler> : IExternalCommand
 
         try
         {
-            logger?.LogInformation("Executing command: {Handler}", typeof(THandler).Name);
             CommandResult result = handler.Execute(context);
             message = result.Message;
             return result.Result;

@@ -23,10 +23,10 @@ public sealed record CommandContext(ExternalCommandData CommandData, ElementSet 
     /// <summary>
     /// Gets the active UI document if available, or null.
     /// </summary>
-    public UIDocument? TryGetUiDocument => CommandData.Application?.ActiveUIDocument;
+    public UIDocument? UiDocumentOrDefault => CommandData.Application?.ActiveUIDocument;
 
     /// <summary>
     /// Gets the active document if available, or null.
     /// </summary>
-    public Document? TryGetDocument => TryGetUiDocument?.Document;
+    public Document? DocumentOrDefault => UiDocumentOrDefault?.Document;
 }
