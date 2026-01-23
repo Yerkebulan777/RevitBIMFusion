@@ -2,6 +2,7 @@ using CommonUtils.Modularity;
 using Microsoft.Extensions.DependencyInjection;
 using SiteLayout.Commands;
 using SiteLayout.Services;
+using SiteLayout.ViewModels;
 using SiteLayout.Views;
 
 namespace SiteLayout;
