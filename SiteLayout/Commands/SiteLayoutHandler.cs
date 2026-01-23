@@ -11,10 +11,7 @@ using SiteLayout.Views;
 
 namespace SiteLayout.Commands;
 
-public sealed class SiteLayoutHandler(
-    ILogger<SiteLayoutHandler> logger,
-    MassCreationService massCreationService,
-    SiteLayoutParametersWindow window) : ICommandHandler
+public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCreationService massCreationService, SiteLayoutParametersWindow window) : ICommandHandler
 {
     private readonly ILogger<SiteLayoutHandler> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     private readonly MassCreationService _massCreationService = massCreationService ?? throw new ArgumentNullException(nameof(massCreationService));
