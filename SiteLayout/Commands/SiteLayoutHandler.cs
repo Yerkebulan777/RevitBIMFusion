@@ -4,6 +4,7 @@ using Autodesk.Revit.UI.Selection;
 using CommonUtils.Commands;
 using CommonUtils.UI;
 using Microsoft.Extensions.Logging;
+using RevitUtils.Helpers;
 using SiteLayout.Models;
 using SiteLayout.Services;
 using SiteLayout.ViewModels;
@@ -51,6 +52,8 @@ public sealed class SiteLayoutHandler(
             Level baseLevel = GetBaseLevel(doc);
             _logger.LogInformation("Base level: {LevelName}", baseLevel.Name);
 
+            EnsureLandAreaGlobalParameter(doc);
+
             View activeView = uidoc!.ActiveView;
             FamilyInstance? massInstance = _massCreationService.CreateSiteLayoutMass(doc, curves, parameters, baseLevel, activeView);
 
@@ -64,6 +67,21 @@ public sealed class SiteLayoutHandler(
                 PressShowMassButton(uiapp);
             }
         }
+    }
+
+    private static void EnsureLandAreaGlobalParameter(Document doc)
+    {
+        const string landAreaParameterName = "Площадь земельного участка";
+        const double defaultAreaSqm = 0.0;
+
+        ElementId existingId = GlobalParametersManager.FindByName(doc, landAreaParameterName);
+        double? defaultValueInternal = existingId == ElementId.InvalidElementId
+            ? UnitUtils.ConvertToInternalUnits(defaultAreaSqm, UnitTypeId.SquareMeters)
+            : null;
+
+        _ = GlobalParameterHelper.GetOrCreateGlobalParameter(doc, landAreaParameterName, SpecTypeId.Area, defaultValueInternal);
+
+        // TODO: Bind this global parameter to the target family parameter (details to be уточнены).
     }
 
     private static void PressShowMassButton(UIApplication uiapp)

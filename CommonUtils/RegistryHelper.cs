@@ -16,7 +16,7 @@ namespace CommonUtils
             {
                 throw new SecurityException("Registry path not allowed");
             }
-            using RegistryKey key = Registry.CurrentUser.OpenSubKey(path);
+            using RegistryKey? key = Registry.CurrentUser.OpenSubKey(path);
             return key != null;
         }
 
@@ -48,8 +48,8 @@ namespace CommonUtils
         {
             if (IsPathAllowed(registryPath))
             {
-                using RegistryKey key = Registry.CurrentUser.CreateSubKey(registryPath);
-                key.SetValue(valueName, value);
+                using RegistryKey? key = Registry.CurrentUser.CreateSubKey(registryPath);
+                key?.SetValue(valueName, value);
             }
         }
 
@@ -61,7 +61,7 @@ namespace CommonUtils
                 throw new SecurityException("Registry path not allowed");
             }
 
-            using RegistryKey key = Registry.CurrentUser.OpenSubKey(path, true);
+            using RegistryKey? key = Registry.CurrentUser.OpenSubKey(path, true);
             if (key != null)
             {
                 foreach (string valueName in key.GetValueNames())

@@ -14,7 +14,7 @@ namespace AIManager.Security
         {
             try
             {
-                using RegistryKey key = Registry.CurrentUser.OpenSubKey(RegistryKeyPath, false);
+                using RegistryKey? key = Registry.CurrentUser.OpenSubKey(RegistryKeyPath, false);
                 if (key?.GetValue(EntropyValueName) is byte[] existingEntropy && existingEntropy.Length == 32)
                 {
                     return existingEntropy;
@@ -35,7 +35,7 @@ namespace AIManager.Security
             // Сохраняем в реестр
             try
             {
-                using RegistryKey key = Registry.CurrentUser.CreateSubKey(RegistryKeyPath);
+                using RegistryKey? key = Registry.CurrentUser.CreateSubKey(RegistryKeyPath);
                 key?.SetValue(EntropyValueName, newEntropy, RegistryValueKind.Binary);
             }
             catch

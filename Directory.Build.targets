@@ -1,0 +1,53 @@
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+
+  <Target Name="RepackAddinFiles"
+          AfterTargets="Build"
+          BeforeTargets="PublishRevitAddinFiles"
+          Condition="'$(IsRepackable)' == 'true'">
+
+    <ItemGroup>
+      <ILRepackVersion Include="@(PackageVersion)" Condition="'%(PackageVersion.Identity)' == 'ILRepack'"/>
+    </ItemGroup>
+    <ItemGroup Condition="'@(ILRepackVersion->Count())' == '0'">
+      <ILRepackVersion Include="@(PackageReference)" Condition="'%(PackageReference.Identity)' == 'ILRepack'"/>
+    </ItemGroup>
+
+    <Error Condition="'@(ILRepackVersion->Count())' == '0'"
+           Text="ILRepack is required but not installed. The IsRepackable property is set to true, indicating that ILRepack should be used. Ensure that ILRepack is referenced in your project file. If repacking is not needed, unset the IsRepackable property."/>
+
+    <ItemGroup>
+      <ILRepackInputNamesExcludes Include="$(RepackBinariesExcludes.Split(';'))"/>
+      <ILRepackInputAssembliesExcludes Include="$(OutputPath)%(ILRepackInputNamesExcludes.Identity)"/>
+      <ILRepackInputAssemblies Include="$(OutputPath)$(AssemblyName).dll"/>
+      <ILRepackInputAssemblies Include="$(OutputPath)*.dll"
+                               Exclude="@(ILRepackInputAssembliesExcludes)"/>
+    </ItemGroup>
+
+    <PropertyGroup>
+      <ILRepackPath>$(NuGetPackageRoot)ilrepack\%(ILRepackVersion.Version)\tools\ILRepack.exe</ILRepackPath>
+      <ILRepackResponseFile>$(MSBuildProjectDirectory)\obj\ilrepack.rsp</ILRepackResponseFile>
+    </PropertyGroup>
+
+    <ItemGroup>
+      <ILRepackArgs Include="/union;/illink;/parallel"/>
+      <ILRepackArgs Include="/noRepackRes;/ndebug" Condition="$(Configuration.Contains('Release'))"/>
+      <ILRepackArgs Include="/out:$(OutputPath)$(AssemblyName).dll"/>
+      <ILRepackArgs Include="@(ReferencePath->'%(RelativeDir)'->Distinct()->'/lib:%(Identity)')"/>
+      <ILRepackArgs Include="@(ILRepackInputAssemblies -> '%(FullPath)')"/>
+    </ItemGroup>
+
+    <WriteLinesToFile File="$(ILRepackResponseFile)"
+                      Lines="@(ILRepackArgs)"
+                      Overwrite="true"/>
+
+    <Exec Command="cmd /c &quot;&quot;$(ILRepackPath)&quot; @$(ILRepackResponseFile) &gt; &quot;$(OutputPath)ilrepack.log&quot; 2&gt;&amp;1&quot;"/>
+
+    <ItemGroup>
+      <RepackedFiles Include="@(ILRepackInputAssemblies -> '%(RootDir)%(Directory)%(Filename).dll')" Condition="%(Filename) != $(AssemblyName)"/>
+      <RepackedFiles Include="@(ILRepackInputAssemblies -> '%(RootDir)%(Directory)%(Filename).pdb')" Condition="%(Filename) != $(AssemblyName)"/>
+    </ItemGroup>
+
+    <Delete Files="@(RepackedFiles)"/>
+  </Target>
+
+</Project>

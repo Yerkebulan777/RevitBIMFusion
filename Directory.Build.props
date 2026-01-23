@@ -70,4 +70,8 @@
         <DefineConstants>$(DefineConstants);REVIT2026</DefineConstants>
     </PropertyGroup>
 
+    <PropertyGroup Condition="$(Configuration.Contains('R25')) Or $(Configuration.Contains('R26'))">
+        <NoWarn>$(NoWarn);MSB3277</NoWarn>
+    </PropertyGroup>
+
 </Project>

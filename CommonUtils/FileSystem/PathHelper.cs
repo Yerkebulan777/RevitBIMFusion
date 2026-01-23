@@ -37,14 +37,19 @@ namespace CommonUtils.FileSystem
         public static string LocateDirectory(string filePath, string pattern)
         {
             SearchOption opt = SearchOption.TopDirectoryOnly;
-            DirectoryInfo dirInfo = Directory.GetParent(filePath);
+            DirectoryInfo? dirInfo = Directory.GetParent(filePath);
+            if (dirInfo == null)
+            {
+                return Path.GetDirectoryName(filePath) ?? filePath;
+            }
+
             return dirInfo.FindFolder(pattern, opt) ?? dirInfo.FullName;
         }
 
         /// <summary>
         /// Find folder by mask pattern
         /// </summary>
-        private static string FindFolder(this DirectoryInfo dirInfo, string pattern, SearchOption opt)
+        private static string? FindFolder(this DirectoryInfo dirInfo, string pattern, SearchOption opt)
         {
             return Directory.GetDirectories(dirInfo.FullName, pattern, opt).FirstOrDefault();
         }
@@ -94,8 +99,10 @@ namespace CommonUtils.FileSystem
                 }
             }
 
-            DirectoryInfo dirInfo = Directory.GetParent(filePath);
-            return Path.GetDirectoryName(dirInfo.Parent.FullName);
+            DirectoryInfo? dirInfo = Directory.GetParent(filePath);
+            string? parentPath = dirInfo?.Parent?.FullName;
+            string? grandParentPath = parentPath != null ? Path.GetDirectoryName(parentPath) : null;
+            return grandParentPath ?? parentPath ?? dirInfo?.FullName ?? Path.GetDirectoryName(filePath) ?? filePath;
         }
 
         /// <summary>
@@ -106,11 +113,11 @@ namespace CommonUtils.FileSystem
             inputPath = Path.GetFullPath(inputPath);
 
             // Registry.CurrentUser and OpenSubKey are available only on Windows
-            using (RegistryKey key = Registry.CurrentUser.OpenSubKey("Network\\" + inputPath[0]))
+            using (RegistryKey? key = Registry.CurrentUser.OpenSubKey("Network\\" + inputPath[0]))
             {
-                if (key != null)
+                if (key?.GetValue("RemotePath") is string remotePath && !string.IsNullOrEmpty(remotePath))
                 {
-                    inputPath = key.GetValue("RemotePath").ToString() + inputPath[2..].ToString();
+                    inputPath = remotePath + inputPath[2..];
                 }
             }
 
@@ -132,7 +139,7 @@ namespace CommonUtils.FileSystem
 
                         if (Path.HasExtension(path))
                         {
-                            directoryPath = Path.GetDirectoryName(path);
+                            directoryPath = Path.GetDirectoryName(path) ?? path;
                         }
 
                         if (!Directory.Exists(directoryPath))
@@ -175,7 +182,7 @@ namespace CommonUtils.FileSystem
             {
                 int counter = 1;
                 string ext = Path.GetExtension(path);
-                string dir = Path.GetDirectoryName(path);
+                string dir = Path.GetDirectoryName(path) ?? string.Empty;
                 string name = Path.GetFileNameWithoutExtension(path);
 
                 while (true)

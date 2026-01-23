@@ -39,8 +39,8 @@ namespace SiteLayout.Services
 
         public static void SaveParameters(SiteLayoutParameters parameters)
         {
-            string directory = Path.GetDirectoryName(SettingsPath);
-            if (!Directory.Exists(directory))
+            string? directory = Path.GetDirectoryName(SettingsPath);
+            if (!string.IsNullOrEmpty(directory) && !Directory.Exists(directory))
             {
                 _ = Directory.CreateDirectory(directory);
             }

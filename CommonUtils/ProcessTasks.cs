@@ -25,7 +25,7 @@ public static class ProcessTasks
             StandardErrorEncoding = Encoding.UTF8
         };
 
-        Process process = Process.Start(startInfo);
+        Process? process = Process.Start(startInfo);
         if (process == null)
         {
             return null;

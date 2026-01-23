@@ -143,7 +143,7 @@ namespace RevitUtils.Helpers
         #region ZoomInView
         public static void ZoomElementInView(UIDocument uidoc, View view, BoundingBoxXYZ box)
         {
-            UIView uiview = uidoc.GetOpenUIViews().FirstOrDefault(v => v.ViewId.Equals(view.Id));
+            UIView? uiview = uidoc.GetOpenUIViews().FirstOrDefault(v => v.ViewId.Equals(view.Id));
             if (box != null && box.Enabled)
             {
                 uiview?.ZoomAndCenterRectangle(box.Min, box.Max);

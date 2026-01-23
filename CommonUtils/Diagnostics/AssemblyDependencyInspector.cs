@@ -152,8 +152,8 @@ namespace CommonUtils.Diagnostics
             return AppDomain.CurrentDomain
                 .GetAssemblies()
                 .Select(a => a.GetName())
-                .Where(n => !IsSystemAssembly(n.Name))
-                .GroupBy(n => n.Name, n => n.Version?.ToString() ?? "Unknown")
+                .Where(n => !string.IsNullOrEmpty(n.Name) && !IsSystemAssembly(n.Name))
+                .GroupBy(n => n.Name!, n => n.Version?.ToString() ?? "Unknown")
                 .Select(g => new { name = g.Key, versions = g.Distinct().OrderBy(v => v).ToList() })
                 .Where(t => t.versions.Count > 1)
                 .OrderBy(t => t.name)
@@ -164,9 +164,16 @@ namespace CommonUtils.Diagnostics
         /// <summary>
         /// Проверяет, относится ли сборка к системным.
         /// </summary>
-        private static bool IsSystemAssembly(string name)
+        private static bool IsSystemAssembly(string? name)
         {
-            return !string.IsNullOrEmpty(name) && (name.StartsWith("System.") || name.StartsWith("Microsoft.") || name.IndexOf("mscorlib", StringComparison.OrdinalIgnoreCase) >= 0);
+            if (string.IsNullOrEmpty(name))
+            {
+                return false;
+            }
+
+            return name.StartsWith("System.") ||
+                   name.StartsWith("Microsoft.") ||
+                   name.IndexOf("mscorlib", StringComparison.OrdinalIgnoreCase) >= 0;
         }
 
     }

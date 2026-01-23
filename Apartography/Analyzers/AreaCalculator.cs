@@ -29,10 +29,15 @@ namespace Apartography.Analyzers
                 {
                     string roomNumber = GetRoomNumber(room);
 
-                    if (!apartments.TryGetValue(roomNumber, out ApartmentInfo apartment))
+                    ApartmentInfo apartment;
+                    if (!apartments.TryGetValue(roomNumber, out ApartmentInfo? existing) || existing is null)
                     {
                         apartment = new ApartmentInfo(roomNumber);
                         apartments[roomNumber] = apartment;
+                    }
+                    else
+                    {
+                        apartment = existing;
                     }
 
                     AccumulateApartmentArea(roomInfo, area, ref apartment);
