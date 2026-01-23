@@ -4,114 +4,124 @@ using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Windows.Input;
 
-namespace SiteLayout.ViewModels
+namespace SiteLayout.ViewModels;
+
+public class SiteLayoutParametersViewModel : INotifyPropertyChanged
 {
-    public class SiteLayoutParametersViewModel : INotifyPropertyChanged
+    /// <summary>
+    /// Высота первого этажа [мм]
+    /// </summary>
+    public double FirstFloorHeightMm
     {
-        /// <summary>
-        /// Высота первого этажа [мм]
-        /// </summary>
-        public double FirstFloorHeightMm
-        {
-            get;
-            set { field = value; OnPropertyChanged(); OnPropertyChanged(nameof(TotalHeightMm)); }
-        }
+        get;
+        set { field = value; OnPropertyChanged(); OnPropertyChanged(nameof(TotalHeightMm)); }
+    }
 
-        /// <summary>
-        /// Высота типового этажа [мм]
-        /// </summary>
-        public double TypicalFloorHeightMm
-        {
-            get;
-            set { field = value; OnPropertyChanged(); OnPropertyChanged(nameof(TotalHeightMm)); }
-        }
+    /// <summary>
+    /// Высота типового этажа [мм]
+    /// </summary>
+    public double TypicalFloorHeightMm
+    {
+        get;
+        set { field = value; OnPropertyChanged(); OnPropertyChanged(nameof(TotalHeightMm)); }
+    }
 
-        /// <summary>
-        /// Количество типовых этажей [шт]
-        /// </summary>
-        public int TypicalFloorsCount
+    /// <summary>
+    /// Количество типовых этажей [шт]
+    /// </summary>
+    public int TypicalFloorsCount
+    {
+        get;
+        set
         {
-            get;
-            set
+            if (field != value)
             {
-                if (field != value)
-                {
-                    field = value;
-                    OnPropertyChanged();
-                    OnPropertyChanged(nameof(TotalHeightMm));
-                    (IncreaseFloorsCommand as RelayCommand)?.NotifyCanExecuteChanged();
-                    (DecreaseFloorsCommand as RelayCommand)?.NotifyCanExecuteChanged();
-                }
+                field = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(TotalHeightMm));
+                (IncreaseFloorsCommand as RelayCommand)?.NotifyCanExecuteChanged();
+                (DecreaseFloorsCommand as RelayCommand)?.NotifyCanExecuteChanged();
             }
         }
+    }
 
-        /// <summary>
-        /// Высота парапета [мм]
-        /// </summary>
-        public double ParapetHeightMm
+    /// <summary>
+    /// Высота парапета [мм]
+    /// </summary>
+    public double ParapetHeightMm
+    {
+        get;
+        set { field = value; OnPropertyChanged(); OnPropertyChanged(nameof(TotalHeightMm)); }
+    }
+
+    /// <summary>
+    /// Удалять существующие уровни
+    /// </summary>
+    public bool DeleteExistingLevels
+    {
+        get;
+        set { field = value; OnPropertyChanged(); }
+    }
+
+    public ICommand IncreaseFloorsCommand { get; }
+    public ICommand DecreaseFloorsCommand { get; }
+
+    public SiteLayoutParametersViewModel()
+    {
+        IncreaseFloorsCommand = new RelayCommand(IncreaseFloors, CanIncreaseFloors);
+        DecreaseFloorsCommand = new RelayCommand(DecreaseFloors, CanDecreaseFloors);
+    }
+
+    private void IncreaseFloors()
+    {
+        TypicalFloorsCount++;
+    }
+
+    private bool CanIncreaseFloors()
+    {
+        return TypicalFloorsCount < 25;
+    }
+
+    private void DecreaseFloors()
+    {
+        TypicalFloorsCount--;
+    }
+
+    private bool CanDecreaseFloors()
+    {
+        return TypicalFloorsCount > 1;
+    }
+
+    /// <summary>
+    /// Общая высота здания [мм]
+    /// </summary>
+    public double TotalHeightMm => FirstFloorHeightMm + (TypicalFloorHeightMm * TypicalFloorsCount) + ParapetHeightMm;
+
+    public SiteLayoutParameters GetParameters()
+    {
+        return new SiteLayoutParameters
         {
-            get;
-            set { field = value; OnPropertyChanged(); OnPropertyChanged(nameof(TotalHeightMm)); }
-        }
+            FirstFloorHeightMm = FirstFloorHeightMm,
+            TypicalFloorHeightMm = TypicalFloorHeightMm,
+            TypicalFloorsCount = TypicalFloorsCount,
+            ParapetHeightMm = ParapetHeightMm,
+            DeleteExistingLevels = DeleteExistingLevels
+        };
+    }
 
-        public ICommand IncreaseFloorsCommand { get; }
-        public ICommand DecreaseFloorsCommand { get; }
+    public void LoadParameters(SiteLayoutParameters parameters)
+    {
+        FirstFloorHeightMm = parameters.FirstFloorHeightMm;
+        TypicalFloorHeightMm = parameters.TypicalFloorHeightMm;
+        TypicalFloorsCount = parameters.TypicalFloorsCount;
+        ParapetHeightMm = parameters.ParapetHeightMm;
+        DeleteExistingLevels = parameters.DeleteExistingLevels;
+    }
 
-        public SiteLayoutParametersViewModel()
-        {
-            IncreaseFloorsCommand = new RelayCommand(IncreaseFloors, CanIncreaseFloors);
-            DecreaseFloorsCommand = new RelayCommand(DecreaseFloors, CanDecreaseFloors);
-        }
+    public event PropertyChangedEventHandler? PropertyChanged;
 
-        private void IncreaseFloors()
-        {
-            TypicalFloorsCount++;
-        }
-
-        private bool CanIncreaseFloors()
-        {
-            return TypicalFloorsCount < 25;
-        }
-
-        private void DecreaseFloors()
-        {
-            TypicalFloorsCount--;
-        }
-
-        private bool CanDecreaseFloors()
-        {
-            return TypicalFloorsCount > 1;
-        }
-
-        /// <summary>
-        /// Общая высота здания [мм]
-        /// </summary>
-        public double TotalHeightMm => FirstFloorHeightMm + (TypicalFloorHeightMm * TypicalFloorsCount) + ParapetHeightMm;
-
-        public SiteLayoutParameters GetParameters()
-        {
-            return new SiteLayoutParameters
-            {
-                FirstFloorHeightMm = FirstFloorHeightMm,
-                TypicalFloorHeightMm = TypicalFloorHeightMm,
-                TypicalFloorsCount = TypicalFloorsCount,
-                ParapetHeightMm = ParapetHeightMm
-            };
-        }
-
-        public void LoadParameters(SiteLayoutParameters parameters)
-        {
-            FirstFloorHeightMm = parameters.FirstFloorHeightMm;
-            TypicalFloorHeightMm = parameters.TypicalFloorHeightMm;
-            TypicalFloorsCount = parameters.TypicalFloorsCount;
-            ParapetHeightMm = parameters.ParapetHeightMm;
-        }
-
-        public event PropertyChangedEventHandler? PropertyChanged;
-
-        private void OnPropertyChanged([CallerMemberName] string? propertyName = null)
-        {
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
-        }
+    private void OnPropertyChanged([CallerMemberName] string? propertyName = null)
+    {
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
     }
 }

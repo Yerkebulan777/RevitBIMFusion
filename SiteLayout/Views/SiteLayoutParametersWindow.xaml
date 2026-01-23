@@ -2,6 +2,7 @@
     x:Class="SiteLayout.Views.SiteLayoutParametersWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="clr-namespace:RespectUI.Controls.ToggleSwitch;assembly=RespectUI"
     xmlns:ui="http://lookupengine.com/xaml"
     Title="Параметры SiteLayout"
     Width="400"
@@ -22,6 +23,7 @@
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
         <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -103,8 +105,24 @@
             SpinButtonPlacementMode="Inline"
             Value="{Binding ParapetHeightMm, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
 
-        <Border
+        <!--  Удалять существующие уровни  -->
+        <TextBlock
             Grid.Row="4"
+            Grid.Column="0"
+            Margin="0,10,10,5"
+            VerticalAlignment="Center"
+            Text="Удалять существующие уровни:" />
+        <controls:ToggleSwitch
+            Grid.Row="4"
+            Grid.Column="1"
+            Margin="0,10,0,5"
+            HorizontalAlignment="Left"
+            OffContent="Нет"
+            OnContent="Да"
+            IsChecked="{Binding DeleteExistingLevels, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+
+        <Border
+            Grid.Row="5"
             Grid.ColumnSpan="2"
             Margin="0,20,0,0"
             Padding="10"
@@ -121,7 +139,7 @@
         </Border>
 
         <StackPanel
-            Grid.Row="5"
+            Grid.Row="6"
             Grid.ColumnSpan="2"
             Margin="0,20,0,0"
             HorizontalAlignment="Right"

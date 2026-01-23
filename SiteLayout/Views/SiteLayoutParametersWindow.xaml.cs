@@ -1,5 +1,6 @@
 ﻿using SiteLayout.ViewModels;
 using System.Windows;
+
 namespace SiteLayout.Views
 {
     public partial class SiteLayoutParametersWindow : Window
