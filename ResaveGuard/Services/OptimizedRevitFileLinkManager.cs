@@ -55,7 +55,7 @@ namespace ResaveGuard.Services
                     string linkName = param.AsString();
 
                     // Уникальный ключ: ElementId + Name
-                    string uniqueKey = $"{link.Id.IntegerValue}_{linkName}";
+                    string uniqueKey = $"{link.Id}_{linkName}";
 
                     // Проверка дублей
                     if (_processedLinks.ContainsKey(uniqueKey))
