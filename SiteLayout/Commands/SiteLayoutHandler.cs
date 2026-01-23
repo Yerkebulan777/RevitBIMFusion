@@ -3,7 +3,6 @@ using Autodesk.Revit.UI;
 using Autodesk.Revit.UI.Selection;
 using CommonUtils.Commands;
 using CommonUtils.UI;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using SiteLayout.Models;
 using SiteLayout.Services;
@@ -12,80 +11,60 @@ using SiteLayout.Views;
 
 namespace SiteLayout.Commands;
 
-public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger) : ICommandHandler
+public sealed class SiteLayoutHandler(
+    ILogger<SiteLayoutHandler> logger,
+    MassCreationService massCreationService,
+    SiteLayoutParametersWindow window) : ICommandHandler
 {
     private readonly ILogger<SiteLayoutHandler> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+    private readonly MassCreationService _massCreationService = massCreationService ?? throw new ArgumentNullException(nameof(massCreationService));
+    private readonly SiteLayoutParametersWindow _window = window ?? throw new ArgumentNullException(nameof(window));
 
-    public void Execute(CommandContext context, CommandResult result)
+    public CommandResult Execute(CommandContext context)
     {
         UIDocument? uidoc = context.UiDocument;
         Document? doc = uidoc?.Document;
 
-        if (doc is not null)
+        if (doc is null) return CommandResult.Failed("Document is null");
+
+        try
         {
-            try
+            SiteLayoutParameters savedParams = SettingsService.LoadLastParameters();
+            _window.ViewModel.LoadParameters(savedParams);
+            _window.SetOwnerWindow();
+
+            if (_window.ShowDialog() != true) return CommandResult.Cancelled();
+
+            SiteLayoutParameters parameters = _window.ViewModel.GetParameters();
+            SettingsService.SaveParameters(parameters);
+
+            IList<Curve>? curves = SelectBoundaryLines(uidoc!);
+
+            if (curves == null || curves.Count == 0)
             {
-                SiteLayoutParametersViewModel viewModel = new();
-                SiteLayoutParameters savedParams = SettingsService.LoadLastParameters();
-                SiteLayoutParametersWindow window = new(viewModel);
-
-                viewModel.LoadParameters(savedParams);
-
-                window.SetOwnerWindow();
-
-                if (true == window.ShowDialog())
-                {
-                    SiteLayoutParameters parameters = viewModel.GetParameters();
-
-                    SettingsService.SaveParameters(parameters);
-
-                    IList<Curve>? curves = SelectBoundaryLines(uidoc!);
-
-                    if (curves == null || curves.Count == 0)
-                    {
-                        _logger.LogWarning("No boundary lines selected");
-                        result.Message = "Линии не выбраны";
-                        result.Result = Result.Cancelled;
-                        return;
-                    }
-
-                    _logger.LogInformation("Selected {CurveCount} boundary lines", curves.Count);
-
-                    Level baseLevel = GetBaseLevel(doc);
-
-                    _logger.LogInformation("Base level: {LevelName}", baseLevel.Name);
-
-                    MassCreationService service = context.ServiceProvider.GetRequiredService<MassCreationService>();
-                    View activeView = uidoc!.ActiveView;
-                    FamilyInstance? massInstance = service.CreateSiteLayoutMass(doc, curves, parameters, baseLevel, activeView);
-
-                    _logger.LogInformation("Mass created successfully. ID={MassId}", massInstance?.Id);
-                    result.Message = $"Mass создан успешно! ID={massInstance?.Id}";
-                    result.Result = Result.Succeeded;
-                }
+                _logger.LogWarning("No boundary lines selected");
+                return CommandResult.Cancelled("Р›РёРЅРёРё РЅРµ РІС‹Р±СЂР°РЅС‹");
             }
-            catch (Autodesk.Revit.Exceptions.OperationCanceledException)
+
+            _logger.LogInformation("Selected {CurveCount} boundary lines", curves.Count);
+
+            Level baseLevel = GetBaseLevel(doc);
+            _logger.LogInformation("Base level: {LevelName}", baseLevel.Name);
+
+            View activeView = uidoc!.ActiveView;
+            FamilyInstance? massInstance = _massCreationService.CreateSiteLayoutMass(doc, curves, parameters, baseLevel, activeView);
+
+            _logger.LogInformation("Mass created successfully. ID={MassId}", massInstance?.Id);
+            return CommandResult.Succeeded();
+        }
+        finally
+        {
+            if (uidoc?.Application is UIApplication uiapp)
             {
-                _logger.LogInformation("Operation cancelled by user");
-                result.Message = "Операция отменена пользователем";
-                result.Result = Result.Cancelled;
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Failed to create parametric mass");
-                result.Message = $"Ошибка: {ex.Message}";
-                result.Result = Result.Failed;
-            }
-            finally
-            {
-                if (uidoc!.Application is UIApplication uiapp)
-                {
-                    PressShowMassButton(uiapp);
-                }
+                PressShowMassButton(uiapp);
             }
         }
     }
-
 
     private static void PressShowMassButton(UIApplication uiapp)
     {
@@ -97,7 +76,6 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger) : IComm
         }
     }
 
-
     private static IList<Curve>? SelectBoundaryLines(UIDocument uiDoc)
     {
         Selection selection = uiDoc.Selection;
@@ -105,11 +83,11 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger) : IComm
 
         try
         {
-            IList<Reference> selectedRefs = selection.PickObjects(ObjectType.Element, new LineSelectionFilter(), "Выберите линии для границы Mass");
+            IList<Reference> selectedRefs = selection.PickObjects(ObjectType.Element, new LineSelectionFilter(), "Р’С‹Р±РµСЂРёС‚Рµ Р»РёРЅРёРё РґР»СЏ РіСЂР°РЅРёС†С‹ Mass");
 
             foreach (Reference? reference in selectedRefs)
             {
-                Element element = uiDoc.Document.GetElement(reference);
+                Element element = uiDoc.Document.GetElement(reference!);
                 if (element is CurveElement curveElement)
                 {
                     curves.Add(curveElement.GeometryCurve);

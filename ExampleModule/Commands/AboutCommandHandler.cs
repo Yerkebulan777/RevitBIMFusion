@@ -1,32 +1,21 @@
 using Autodesk.Revit.UI;
 using CommonUtils.Commands;
 using ExampleModule.Views;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace ExampleModule.Commands;
 
-public sealed class AboutCommandHandler(ILogger<AboutCommandHandler> logger) : ICommandHandler
+public sealed class AboutCommandHandler(ILogger<AboutCommandHandler> logger, AboutView aboutView) : ICommandHandler
 {
     private readonly ILogger<AboutCommandHandler> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+    private readonly AboutView _aboutView = aboutView ?? throw new ArgumentNullException(nameof(aboutView));
 
-    public void Execute(CommandContext context, CommandResult result)
+    public CommandResult Execute(CommandContext context)
     {
-        try
-        {
-            _logger.LogInformation("Starting Example About command");
+        _logger.LogInformation("Starting Example About command");
 
-            AboutView window = context.ServiceProvider.GetRequiredService<AboutView>();
+        _ = _aboutView.ShowDialog();
 
-            _ = window.ShowDialog();
-
-            result.Result = Result.Succeeded;
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Error executing Example About command");
-            result.Message = ex.Message;
-            result.Result = Result.Failed;
-        }
+        return CommandResult.Succeeded();
     }
 }

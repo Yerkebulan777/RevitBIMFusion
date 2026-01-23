@@ -18,6 +18,7 @@ public sealed class SiteLayoutModule : IServiceModule
         _ = services.AddTransient<MassCreationService>();
 
         // Register View and ViewModel
+        _ = services.AddTransient<SiteLayoutParametersViewModel>();
         _ = services.AddTransient<SiteLayoutParametersWindow>();
     }
 }

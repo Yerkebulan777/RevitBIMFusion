@@ -2,9 +2,9 @@ using Autodesk.Revit.UI;
 
 namespace CommonUtils.Commands;
 
-public sealed class CommandResult
+public readonly record struct CommandResult(Result Result, string Message = "")
 {
-    public Result Result { get; set; } = Result.Succeeded;
-
-    public string Message { get; set; } = string.Empty;
+    public static CommandResult Succeeded() => new(Result.Succeeded);
+    public static CommandResult Failed(string message) => new(Result.Failed, message);
+    public static CommandResult Cancelled(string message = "") => new(Result.Cancelled, message);
 }

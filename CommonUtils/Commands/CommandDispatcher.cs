@@ -7,8 +7,8 @@ namespace CommonUtils.Commands;
 
 public sealed class CommandDispatcher(IServiceProvider serviceProvider, ILogger<CommandDispatcher> logger)
 {
-    private readonly IServiceProvider _serviceProvider = serviceProvider is not null ? serviceProvider : throw new ArgumentNullException(nameof(serviceProvider));
-    private readonly ILogger<CommandDispatcher> _logger = logger is not null ? logger : throw new ArgumentNullException(nameof(logger));
+    private readonly IServiceProvider _serviceProvider = serviceProvider ?? throw new ArgumentNullException(nameof(serviceProvider));
+    private readonly ILogger<CommandDispatcher> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 
     public Result Execute(string commandKey, ExternalCommandData commandData, ref string message, ElementSet elements)
     {
@@ -21,22 +21,20 @@ public sealed class CommandDispatcher(IServiceProvider serviceProvider, ILogger<
             return Result.Failed;
         }
 
-        CommandContext context = new(commandKey, commandData, elements, scope.ServiceProvider, _logger);
-        CommandResult result = new();
+        CommandContext context = new(commandData, elements);
 
         try
         {
             _logger.LogInformation("Executing command: {commandKey}", commandKey);
-            handler.Execute(context, result);
+            CommandResult result = handler.Execute(context);
+            message = result.Message;
+            return result.Result;
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Unexpected error executing command: {commandKey}", commandKey);
-            result.Message = ex.Message;
-            result.Result = Result.Failed;
+            message = ex.Message;
+            return Result.Failed;
         }
-
-        message = result.Message;
-        return result.Result;
     }
 }
