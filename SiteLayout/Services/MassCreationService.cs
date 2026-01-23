@@ -294,34 +294,17 @@ public class MassCreationService
 
     private static void CreateMassFloors(Document doc, FamilyInstance massInstance, IEnumerable<Level> levels)
     {
-        foreach (Level level in levels)
-        {
-            _ = MassInstanceUtils.AddMassLevelDataToMassInstance(doc, massInstance.Id, level.Id);
-        }
-    }
-
-    private void CreateMassFloorsCorrect(FamilyInstance massInstance, Level level)
-    {
-        if (massInstance == null || level == null)
-        {
-            return;
-        }
-
-        Document doc = massInstance.Document;
-
-        using Transaction trans = new(doc, "Add Mass Floor");
-
-        _ = trans.Start();
-
         ICollection<ElementId> existingLevelIds = MassInstanceUtils.GetMassLevelIds(doc, massInstance.Id);
 
-        if (!existingLevelIds.Contains(level.Id))
+        foreach (Level level in levels)
         {
-            _ = MassInstanceUtils.AddMassLevelDataToMassInstance(doc, massInstance.Id, level.Id);
+            if (!existingLevelIds.Contains(level.Id))
+            {
+                _ = MassInstanceUtils.AddMassLevelDataToMassInstance(doc, massInstance.Id, level.Id);
+            }
         }
-
-        _ = trans.Commit();
     }
+
 
     public static bool EnableMassVisibilityOnView(View view)
     {
