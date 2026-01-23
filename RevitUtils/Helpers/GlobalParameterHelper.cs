@@ -7,33 +7,28 @@ namespace RevitUtils.Helpers
         /// <summary>
         /// Универсальный метод для создания или получения Глобального Параметра.
         /// </summary>
-        public static GlobalParameter GetOrCreateGlobalParameter(Document doc, string name, ForgeTypeId specTypeId, object value = null)
+        public static GlobalParameter GetOrCreateGlobalParameter(Document doc, string name, ForgeTypeId specTypeId, object? value = null)
         {
             if (!GlobalParametersManager.AreGlobalParametersAllowed(doc))
             {
                 throw new InvalidOperationException("Глобальные параметры не поддерживаются в этом документе.");
             }
 
-            GlobalParameter gp = null;
+            GlobalParameter? gp = null;
             ElementId existingId = GlobalParametersManager.FindByName(doc, name);
 
-            using (Transaction t = new Transaction(doc, "Создание/Настройка глоб. параметра"))
+            using (Transaction t = new(doc, "Создание/Настройка глоб. параметра"))
             {
-                t.Start();
+                _ = t.Start();
 
                 // 1. Получаем или Создаем
                 if (existingId != ElementId.InvalidElementId)
                 {
                     gp = doc.GetElement(existingId) as GlobalParameter;
 
-                    // Проверка: если параметр существует, но имеет другой тип данных — это проблема.
                     if (gp != null && gp.GetDefinition().GetDataType() != specTypeId)
                     {
-                        // Вариант А: Выбросить ошибку
-                        // throw new InvalidOperationException($"Параметр '{name}' уже существует, но имеет другой тип.");
-
-                        // Вариант Б: Удалить старый и создать новый (ОПАСНО, если параметр уже используется в размерах!)
-                        // Для безопасности лучше просто вернуть существующий или предупредить пользователя.
+                        throw new InvalidOperationException($"Параметр имеет другой тип");
                     }
                 }
                 else
@@ -56,21 +51,24 @@ namespace RevitUtils.Helpers
                     }
                 }
 
-                t.Commit();
+                _ = t.Commit();
             }
 
-            return gp;
+            return gp!;
         }
 
         /// <summary>
         /// Вспомогательный метод для установки значения Глобального Параметра.
         /// Определяет тип значения (Double, Int, String, ElementId) автоматически.
         /// </summary>
-        public static void SetGlobalParameterValue(GlobalParameter gp, object value)
+        public static void SetGlobalParameterValue(GlobalParameter gp, object? value)
         {
-            if (value == null) return;
+            if (value == null)
+            {
+                return;
+            }
 
-            ParameterValue pv = null;
+            ParameterValue pv;
 
             // Определяем тип входящего значения и создаем соответствующий ParameterValue
             if (value is double dVal)
@@ -85,13 +83,11 @@ namespace RevitUtils.Helpers
             {
                 pv = new StringParameterValue(sVal);
             }
-            else if (value is ElementId idVal)
-            {
-                pv = new ElementIdParameterValue(idVal);
-            }
             else
             {
-                throw new ArgumentException($"Тип данных '{value.GetType().Name}' не поддерживается для глобальных параметров.", nameof(value));
+                pv = value is ElementId idVal
+                    ? (ParameterValue)new ElementIdParameterValue(idVal)
+                    : throw new ArgumentException($"Тип данных '{value.GetType().Name}' не поддерживается для глобальных параметров.", nameof(value));
             }
 
             // Устанавливаем значение
