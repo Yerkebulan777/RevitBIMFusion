@@ -131,7 +131,7 @@ namespace AIManager.Services
             return models;
         }
 
-        private void SetApiKeyIfValid(AIModel model, string? apiKey)
+        private void SetApiKeyIfValid(AIModel model, string apiKey)
         {
             if (!string.IsNullOrWhiteSpace(apiKey))
                 SetEncryptedApiKey(model, apiKey);

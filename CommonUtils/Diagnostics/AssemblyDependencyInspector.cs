@@ -164,16 +164,16 @@ namespace CommonUtils.Diagnostics
         /// <summary>
         /// Проверяет, относится ли сборка к системным.
         /// </summary>
-        private static bool IsSystemAssembly(string? name)
+        private static bool IsSystemAssembly(string name)
         {
-            if (string.IsNullOrEmpty(name))
+            if (!string.IsNullOrEmpty(name))
             {
-                return false;
+                return name.StartsWith("System.") ||
+                       name.StartsWith("Microsoft.") ||
+                       name.IndexOf("mscorlib", StringComparison.OrdinalIgnoreCase) >= 0;
             }
 
-            return name.StartsWith("System.") ||
-                   name.StartsWith("Microsoft.") ||
-                   name.IndexOf("mscorlib", StringComparison.OrdinalIgnoreCase) >= 0;
+            return false;
         }
 
     }

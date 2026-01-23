@@ -121,9 +121,6 @@ public class MassCreationService
         return string.Empty;
     }
 
-
-    // Method moved to RevitUtils.Helpers.GeometryHelper
-
     private static void CreateLevelsAndMassFloors(Document doc, FamilyInstance massInstance, SiteLayoutParameters parameters)
     {
         using Transaction levelsTrans = new(doc, "Create Levels and Mass Floors");
@@ -180,14 +177,12 @@ public class MassCreationService
 
     private static List<Level> GetAllLevels(Document doc)
     {
-        return [.. new FilteredElementCollector(doc)
-            .OfClass(typeof(Level))
-            .Cast<Level>()];
+        return [.. new FilteredElementCollector(doc).OfClass(typeof(Level)).Cast<Level>()];
     }
 
     private static Level? FindZeroLevel(IEnumerable<Level> levels)
     {
-        double tolerance = UnitManager.MmToFoot(1);
+        double tolerance = UnitManager.MmToFoot(5);
 
         return levels.FirstOrDefault(level => Math.Abs(level.Elevation) <= tolerance);
     }
@@ -218,12 +213,7 @@ public class MassCreationService
         }
     }
 
-    private static IList<Level> CreateOrGetLevels(
-        Document doc,
-        SiteLayoutParameters parameters,
-        double baseElevation,
-        int startIndex,
-        IList<Level> existingLevels)
+    private static IList<Level> CreateOrGetLevels(Document doc, SiteLayoutParameters parameters, double baseElevation, int startIndex, IList<Level> existingLevels)
     {
         List<Level> createdLevels = [];
         HashSet<string> usedNames = new(existingLevels.Select(level => level.Name), StringComparer.OrdinalIgnoreCase);
@@ -272,16 +262,14 @@ public class MassCreationService
 
     private static int GetStartingLevelIndex(Level? zeroLevel)
     {
-        if (zeroLevel is null)
+        if (zeroLevel is not null)
         {
-            return 1;
-        }
+            Match match = Regex.Match(zeroLevel.Name, @"^(?:Уровень|Level)\s*(\d+)$", RegexOptions.IgnoreCase);
 
-        Match match = Regex.Match(zeroLevel.Name, @"^(?:Уровень|Level)\s*(\d+)$", RegexOptions.IgnoreCase);
-
-        if (match.Success && int.TryParse(match.Groups[1].Value, out int index))
-        {
-            return index + 1;
+            if (match.Success && int.TryParse(match.Groups[1].Value, out int index))
+            {
+                return index + 1;
+            }
         }
 
         return 1;
@@ -312,19 +300,28 @@ public class MassCreationService
         }
     }
 
-    // Helper class to fix missing MassInstanceUtils
-    internal static class MassInstanceUtils
+    private void CreateMassFloorsCorrect(FamilyInstance massInstance, Level level)
     {
-        public static bool AddMassLevelDataToMassInstance(Document doc, ElementId massId, ElementId levelId)
+        if (massInstance == null || level == null)
         {
-            // TODO: The API for creating Mass Floors (MassLevelData) is not exposed as a simple creation method in older Revit versions
-            // or requires using internal methods / specific workarounds.
-            // For now, this stub allows compilation.
-            // If strictly needed, one might investigate: Autodesk.Revit.DB.MassLevelData
-            return false;
+            return;
         }
-    }
 
+        Document doc = massInstance.Document;
+
+        using Transaction trans = new(doc, "Add Mass Floor");
+
+        _ = trans.Start();
+
+        ICollection<ElementId> existingLevelIds = MassInstanceUtils.GetMassLevelIds(doc, massInstance.Id);
+
+        if (!existingLevelIds.Contains(level.Id))
+        {
+            _ = MassInstanceUtils.AddMassLevelDataToMassInstance(doc, massInstance.Id, level.Id);
+        }
+
+        _ = trans.Commit();
+    }
 
     public static bool EnableMassVisibilityOnView(View view)
     {
