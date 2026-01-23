@@ -306,7 +306,7 @@ public class MassCreationService
     }
 
 
-    public static bool EnableMassVisibilityOnView(View view)
+    private static bool EnableMassVisibilityOnView(View view)
     {
         // Mass visibility поддерживается только на 3D видах и планах
         if (view is View3D or ViewPlan)
@@ -334,16 +334,7 @@ public class MassCreationService
                 }
             }
 
-            // 2. Включаем видимость категории Mass через Settings
-            Category massCat = Category.GetCategory(doc, BuiltInCategory.OST_Mass);
-
-            if (view.GetCategoryHidden(massCat.Id))
-            {
-                view.SetCategoryHidden(massCat.Id, false);
-                modified = true;
-            }
-
-            // 3. Включаем видимость категорий Mass
+            // 2. Включаем видимость категорий Mass (с проверкой CanCategoryBeHidden)
             modified |= SetCategoryVisibleSafe(view, BuiltInCategory.OST_Mass);
             modified |= SetCategoryVisibleSafe(view, BuiltInCategory.OST_MassFloor);
 
@@ -353,8 +344,6 @@ public class MassCreationService
         Debug.WriteLine($"View type {view.GetType().Name} does not support mass visibility.");
         return false;
     }
-
-
     private static bool SetCategoryVisibleSafe(View view, BuiltInCategory category)
     {
         try

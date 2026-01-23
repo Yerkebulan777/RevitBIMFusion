@@ -11,10 +11,10 @@ using SiteLayout.Views;
 
 namespace SiteLayout.Commands;
 
-public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCreationService massCreationService, SiteLayoutParametersWindow window) : ICommandHandler
+public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCreationService massService, SiteLayoutParametersWindow window) : ICommandHandler
 {
+    private readonly MassCreationService _massService = massService ?? throw new ArgumentNullException(nameof(massService));
     private readonly ILogger<SiteLayoutHandler> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
-    private readonly MassCreationService _massCreationService = massCreationService ?? throw new ArgumentNullException(nameof(massCreationService));
     private readonly SiteLayoutParametersWindow _window = window ?? throw new ArgumentNullException(nameof(window));
 
     public CommandResult Execute(CommandContext context)
@@ -57,7 +57,7 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
             EnsureLandAreaGlobalParameter(doc);
 
             View activeView = uidoc!.ActiveView;
-            FamilyInstance? massInstance = _massCreationService.CreateSiteLayoutMass(doc, curves, parameters, baseLevel, activeView);
+            FamilyInstance? massInstance = _massService.CreateSiteLayoutMass(doc, curves, parameters, baseLevel, activeView);
 
             _logger.LogInformation("Mass created successfully. ID={MassId}", massInstance?.Id);
             return CommandResult.Succeeded();

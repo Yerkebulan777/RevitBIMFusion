@@ -5,11 +5,11 @@
     xmlns:controls="clr-namespace:RespectUI.Controls.ToggleSwitch;assembly=RespectUI"
     xmlns:ui="http://lookupengine.com/xaml"
     Title="Параметры SiteLayout"
-    SizeToContent="Height"
-    WindowStartupLocation="CenterScreen"
-    WindowCornerPreference="Round"
+    ExtendsContentIntoTitleBar="True"
+    SizeToContent="WidthAndHeight"
     WindowBackdropType="Mica"
-    ExtendsContentIntoTitleBar="True">
+    WindowCornerPreference="Round"
+    WindowStartupLocation="CenterScreen">
 
     <Window.Resources>
         <ResourceDictionary>
@@ -21,8 +21,8 @@
 
     <Grid Margin="20" HorizontalAlignment="Center">
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="200" />
-            <ColumnDefinition Width="100" />
+            <ColumnDefinition Width="220" />
+            <ColumnDefinition Width="80" />
         </Grid.ColumnDefinitions>
         <Grid.RowDefinitions>
             <RowDefinition Height="40" />
@@ -148,16 +148,16 @@
                 Width="80"
                 Height="30"
                 Margin="0,0,10,0"
+                Appearance="Primary"
                 Click="OkButton_Click"
                 Content="OK"
-                Appearance="Primary"
                 IsDefault="True" />
             <ui:Button
                 Width="80"
                 Height="30"
+                Appearance="Secondary"
                 Click="CancelButton_Click"
                 Content="Отмена"
-                Appearance="Secondary"
                 IsCancel="True" />
         </StackPanel>
     </Grid>
