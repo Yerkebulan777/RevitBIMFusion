@@ -1,9 +1,11 @@
 ﻿using AIManager.ViewModels;
 using System.Windows;
 
+using RespectUI.Controls;
+
 namespace AIManager.Views
 {
-    public partial class ModelManagementWindow : Window
+    public partial class ModelManagementWindow : FluentWindow
     {
         public ModelManagementWindow()
         {

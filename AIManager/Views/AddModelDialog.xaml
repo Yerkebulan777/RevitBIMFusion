@@ -1,13 +1,17 @@
-﻿<Window x:Class="AIManager.Views.AddModelDialog"
+﻿<ui:FluentWindow x:Class="AIManager.Views.AddModelDialog"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ui="http://lookupengine.com/xaml"
         Title="Add Model - RevitBoost"
         Width="400"
         Height="280"
         ResizeMode="NoResize"
         Background="{DynamicResource ApplicationBackgroundBrush}"
         Foreground="{DynamicResource TextFillColorPrimaryBrush}"
-        WindowStartupLocation="CenterOwner">
+        WindowStartupLocation="CenterOwner"
+        WindowCornerPreference="Round"
+        WindowBackdropType="Mica"
+        ExtendsContentIntoTitleBar="True">
     <Window.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
@@ -53,17 +57,17 @@
         <StackPanel Grid.Row="7"
                     Orientation="Horizontal"
                     HorizontalAlignment="Right">
-            <Button Content="Add"
+            <ui:Button Content="Add"
                     Width="90"
                     Margin="0,0,8,0"
                     IsDefault="True"
-                    Style="{StaticResource PrimaryButtonStyle}"
+                    Appearance="Primary"
                     Click="Add_Click" />
-            <Button Content="Cancel"
+            <ui:Button Content="Cancel"
                     Width="90"
-                    Style="{StaticResource SecondaryButtonStyle}"
+                    Appearance="Secondary"
                     IsCancel="True"
                     Click="Cancel_Click" />
         </StackPanel>
     </Grid>
-</Window>
+</ui:FluentWindow>

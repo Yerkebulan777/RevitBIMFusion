@@ -46,6 +46,7 @@
     <ItemGroup>
         <ProjectReference Include="..\CommonUtils\CommonUtils.csproj" />
         <ProjectReference Include="..\RevitUtils\RevitUtils.csproj" />
+        <ProjectReference Include="..\RespectUI\RespectUI.csproj" />
     </ItemGroup>
 
 </Project>

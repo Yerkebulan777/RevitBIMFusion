@@ -4,9 +4,11 @@ using System.Windows;
 using System.Windows.Input;
 using MessageBox = System.Windows.MessageBox;
 
+using RespectUI.Controls;
+
 namespace AIAssistant.Views
 {
-    public partial class MainWindow : Window
+    public partial class MainWindow : FluentWindow
     {
         private readonly IModelManagerService _modelService;
 

@@ -2,9 +2,11 @@ using AIManager.Services;
 using AIManager.Telemetry;
 using System.Windows;
 
+using RespectUI.Controls;
+
 namespace AIAssistant.Views
 {
-    public partial class TokenUsageWindow : Window
+    public partial class TokenUsageWindow : FluentWindow
     {
         private readonly IModelManagerService _modelService;
 

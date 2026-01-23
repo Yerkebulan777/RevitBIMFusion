@@ -4,9 +4,11 @@ using System.Windows;
 using MessageBox = System.Windows.MessageBox;
 using MessageBoxButton = System.Windows.MessageBoxButton;
 
+using RespectUI.Controls;
+
 namespace AIManager.Views
 {
-    public partial class AddModelDialog : Window
+    public partial class AddModelDialog : FluentWindow
     {
         private readonly ModelRepository _modelRepository;
 

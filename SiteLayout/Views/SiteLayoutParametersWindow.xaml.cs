@@ -1,9 +1,11 @@
 ﻿using SiteLayout.ViewModels;
 using System.Windows;
 
+using RespectUI.Controls;
+
 namespace SiteLayout.Views
 {
-    public partial class SiteLayoutParametersWindow : Window
+    public partial class SiteLayoutParametersWindow : FluentWindow
     {
         public SiteLayoutParametersViewModel ViewModel { get; }
         public SiteLayoutParametersWindow(SiteLayoutParametersViewModel viewModel)

@@ -33,6 +33,7 @@
 
     <ItemGroup>
         <ProjectReference Include="..\AIManager\AIManager.csproj" />
+        <ProjectReference Include="..\RespectUI\RespectUI.csproj" />
     </ItemGroup>
 
 </Project>

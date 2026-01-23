@@ -1,6 +1,7 @@
-﻿<Window x:Class="PdfTableExtractor.Views.AddPdfWindow"
+﻿<ui:FluentWindow x:Class="PdfTableExtractor.Views.AddPdfWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ui="http://lookupengine.com/xaml"
         Title="PDF Table Import - RevitBoost"
         Width="460"
         Height="400"
@@ -8,7 +9,10 @@
         ShowInTaskbar="False"
         Background="{DynamicResource ApplicationBackgroundBrush}"
         Foreground="{DynamicResource TextFillColorPrimaryBrush}"
-        WindowStartupLocation="CenterScreen">
+        WindowStartupLocation="CenterScreen"
+        WindowCornerPreference="Round"
+        WindowBackdropType="Mica"
+        ExtendsContentIntoTitleBar="True">
     <Window.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
@@ -52,10 +56,10 @@
                              TextWrapping="Wrap"
                              ToolTip="{Binding PdfToolTip}" />
 
-                    <Button Grid.Column="1"
+                    <ui:Button Grid.Column="1"
                             Height="34"
                             MinWidth="110"
-                            Style="{StaticResource PrimaryButtonStyle}"
+                            Appearance="Primary"
                             Command="{Binding SelectPdfCommand}"
                             Content="Browse..."
                             ToolTip="Choose a PDF file to analyse." />
@@ -95,51 +99,36 @@
                     <ColumnDefinition />
                 </Grid.ColumnDefinitions>
 
-                <Button Grid.Column="0"
+                <ui:Button Grid.Column="0"
                         Height="36"
                         Margin="0,0,8,0"
-                        Style="{StaticResource PrimaryButtonStyle}"
+                        Appearance="Primary"
                         Command="{Binding ProcessPdfCommand}"
+                        Icon="{ui:SymbolIcon Symbol=DocumentPdf24}"
                         ToolTip="Convert the selected PDF file into Excel tables.">
-                    <StackPanel Orientation="Horizontal"
-                                HorizontalAlignment="Center">
-                        <TextBlock FontFamily="{DynamicResource IconFontFamily}"
-                                   Text="&#xE8A7;"
-                                   Margin="0,0,6,0" />
-                        <TextBlock Text="Process PDF" />
-                    </StackPanel>
-                </Button>
+                    <TextBlock Text="Process" />
+                </ui:Button>
 
-                <Button Grid.Column="1"
+                <ui:Button Grid.Column="1"
                         Height="36"
                         Margin="4,0,4,0"
-                        Style="{StaticResource PrimaryButtonStyle}"
+                        Appearance="Primary"
                         Command="{Binding ApplyExcelCommand}"
+                        Icon="{ui:SymbolIcon Symbol=ArrowUpload24}"
                         ToolTip="Push the generated Excel data into Revit elements.">
-                    <StackPanel Orientation="Horizontal"
-                                HorizontalAlignment="Center">
-                        <TextBlock FontFamily="{DynamicResource IconFontFamily}"
-                                   Text="&#xE74A;"
-                                   Margin="0,0,6,0" />
-                        <TextBlock Text="Apply to Revit" />
-                    </StackPanel>
-                </Button>
+                    <TextBlock Text="To Revit" />
+                </ui:Button>
 
-                <Button Grid.Column="2"
+                <ui:Button Grid.Column="2"
                         Height="36"
                         Margin="8,0,0,0"
-                        Style="{StaticResource SecondaryButtonStyle}"
+                        Appearance="Secondary"
                         Command="{Binding CloseCommand}"
+                        Icon="{ui:SymbolIcon Symbol=Dismiss24}"
                         ToolTip="Close this window.">
-                    <StackPanel Orientation="Horizontal"
-                                HorizontalAlignment="Center">
-                        <TextBlock FontFamily="{DynamicResource IconFontFamily}"
-                                   Text="&#xE711;"
-                                   Margin="0,0,6,0" />
-                        <TextBlock Text="Close" />
-                    </StackPanel>
-                </Button>
+                    <TextBlock Text="Close" />
+                </ui:Button>
             </Grid>
         </Grid>
     </Border>
-</Window>
+</ui:FluentWindow>

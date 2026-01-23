@@ -1,13 +1,17 @@
-﻿<Window x:Class="AIManager.Views.ApiKeyDialog"
+﻿<ui:FluentWindow x:Class="AIManager.Views.ApiKeyDialog"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ui="http://lookupengine.com/xaml"
         Title="API Key - RevitBoost"
         Width="400"
         Height="160"
         ResizeMode="NoResize"
         Background="{DynamicResource ApplicationBackgroundBrush}"
         Foreground="{DynamicResource TextFillColorPrimaryBrush}"
-        WindowStartupLocation="CenterOwner">
+        WindowStartupLocation="CenterOwner"
+        WindowCornerPreference="Round"
+        WindowBackdropType="Mica"
+        ExtendsContentIntoTitleBar="True">
     <Window.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
@@ -41,30 +45,20 @@
         <StackPanel Grid.Row="4"
                     Orientation="Horizontal"
                     HorizontalAlignment="Right">
-            <Button Click="Save_Click"
-                    Style="{StaticResource PrimaryButtonStyle}"
+            <ui:Button Click="Save_Click"
+                    Appearance="Primary"
                     Margin="0,0,8,0"
-                    IsDefault="True">
-                <StackPanel Orientation="Horizontal"
-                            HorizontalAlignment="Center">
-                    <TextBlock FontFamily="{DynamicResource IconFontFamily}"
-                               Text="&#xE74E;"
-                               Margin="0,0,6,0" />
-                    <TextBlock Text="Save" />
-                </StackPanel>
-            </Button>
+                    IsDefault="True"
+                    Icon="{ui:SymbolIcon Symbol=Save24}">
+                <TextBlock Text="Save" />
+            </ui:Button>
 
-            <Button Click="Cancel_Click"
-                    Style="{StaticResource SecondaryButtonStyle}"
-                    IsCancel="True">
-                <StackPanel Orientation="Horizontal"
-                            HorizontalAlignment="Center">
-                    <TextBlock FontFamily="{DynamicResource IconFontFamily}"
-                               Text="&#xE711;"
-                               Margin="0,0,6,0" />
-                    <TextBlock Text="Cancel" />
-                </StackPanel>
-            </Button>
+            <ui:Button Click="Cancel_Click"
+                    Appearance="Secondary"
+                    IsCancel="True"
+                    Icon="{ui:SymbolIcon Symbol=Dismiss24}">
+                <TextBlock Text="Cancel" />
+            </ui:Button>
         </StackPanel>
     </Grid>
-</Window>
+</ui:FluentWindow>

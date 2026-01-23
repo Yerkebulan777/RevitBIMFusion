@@ -16,9 +16,11 @@ using PdfTableExtractor.Services.Workflow;
 using PdfTableExtractor.Views.ViewModels;
 using RevitUtils;
 
+using RespectUI.Controls;
+
 namespace PdfTableExtractor.Views;
 
-public partial class AddPdfWindow : Window
+public partial class AddPdfWindow : FluentWindow
 {
     private readonly ExternalEvent _applyDataEvent;
     private readonly ApplyExcelDataHandler _applyDataHandler;
