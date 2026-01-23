@@ -1,4 +1,6 @@
-﻿using Autodesk.Revit.DB;
+﻿using System;
+using System.Collections.Generic;
+using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Architecture;
 
 namespace RevitUtils.Helpers
@@ -102,6 +104,55 @@ namespace RevitUtils.Helpers
         }
 
 
+        public static IList<Curve> SortCurvesContiguous(IList<Curve> curves)
+        {
+            List<Curve> sorted = [];
+            List<Curve> remaining = [.. curves];
 
+            if (remaining.Count == 0)
+            {
+                return sorted;
+            }
+
+            sorted.Add(remaining[0]);
+            remaining.RemoveAt(0);
+
+            while (remaining.Count > 0)
+            {
+                Curve last = sorted[^1];
+                XYZ endPoint = last.GetEndPoint(1);
+
+                bool found = false;
+                for (int idx = 0; idx < remaining.Count; idx++)
+                {
+                    Curve next = remaining[idx];
+
+                    // Проверка начала следующей кривой (совпадает с концом предыдущей)
+                    if (next.GetEndPoint(0).IsAlmostEqualTo(endPoint))
+                    {
+                        sorted.Add(next);
+                        remaining.RemoveAt(idx);
+                        found = true;
+                        break;
+                    }
+                    // Проверка конца следующей кривой (совпадает с концом предыдущей) -> разворот
+                    else if (next.GetEndPoint(1).IsAlmostEqualTo(endPoint))
+                    {
+                        sorted.Add(next.CreateReversed());
+                        remaining.RemoveAt(idx);
+                        found = true;
+                        break;
+                    }
+                }
+
+                if (!found)
+                {
+                    throw new InvalidOperationException("Выбранные линии не образуют непрерывный контур. Проверьте стыковку линий.");
+                }
+            }
+
+            return sorted;
+        }
     }
 }
+

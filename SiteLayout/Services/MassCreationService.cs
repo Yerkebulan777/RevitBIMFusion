@@ -31,7 +31,7 @@ public class MassCreationService
             ReferenceArray profile = new();
 
             // Сортируем кривые, чтобы они образовали замкнутый контур
-            IList<Curve> sortedCurves = SortCurvesContiguous(boundaryCurves);
+            IList<Curve> sortedCurves = GeometryHelper.SortCurvesContiguous(boundaryCurves);
 
             // В концептуальных формах нам нужны ModelCurve или ReferenceCurve
             Plane plane = Plane.CreateByNormalAndOrigin(XYZ.BasisZ, XYZ.Zero);
@@ -122,55 +122,7 @@ public class MassCreationService
     }
 
 
-    private IList<Curve> SortCurvesContiguous(IList<Curve> curves)
-    {
-        List<Curve> sorted = [];
-        List<Curve> remaining = [.. curves];
-
-        if (remaining.Count == 0)
-        {
-            return sorted;
-        }
-
-        sorted.Add(remaining[0]);
-        remaining.RemoveAt(0);
-
-        while (remaining.Count > 0)
-        {
-            Curve last = sorted[^1];
-            XYZ endPoint = last.GetEndPoint(1);
-
-            bool found = false;
-            for (int idx = 0; idx < remaining.Count; idx++)
-            {
-                Curve next = remaining[idx];
-
-                // Проверка начала следующей кривой (совпадает с концом предыдущей)
-                if (next.GetEndPoint(0).IsAlmostEqualTo(endPoint))
-                {
-                    sorted.Add(next);
-                    remaining.RemoveAt(idx);
-                    found = true;
-                    break;
-                }
-                // Проверка конца следующей кривой (совпадает с концом предыдущей) -> разворот
-                else if (next.GetEndPoint(1).IsAlmostEqualTo(endPoint))
-                {
-                    sorted.Add(next.CreateReversed());
-                    remaining.RemoveAt(idx);
-                    found = true;
-                    break;
-                }
-            }
-
-            if (!found)
-            {
-                throw new InvalidOperationException("Выбранные линии не образуют непрерывный контур. Проверьте стыковку линий.");
-            }
-        }
-
-        return sorted;
-    }
+    // Method moved to RevitUtils.Helpers.GeometryHelper
 
     private static void CreateLevelsAndMassFloors(Document doc, FamilyInstance massInstance, SiteLayoutParameters parameters)
     {
@@ -228,10 +180,9 @@ public class MassCreationService
 
     private static List<Level> GetAllLevels(Document doc)
     {
-        return new FilteredElementCollector(doc)
+        return [.. new FilteredElementCollector(doc)
             .OfClass(typeof(Level))
-            .Cast<Level>()
-            .ToList();
+            .Cast<Level>()];
     }
 
     private static Level? FindZeroLevel(IEnumerable<Level> levels)

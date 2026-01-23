@@ -7,7 +7,6 @@ using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
 using SiteLayout.Models;
 using SiteLayout.Services;
-using SiteLayout.ViewModels;
 using SiteLayout.Views;
 
 namespace SiteLayout.Commands;
@@ -26,7 +25,10 @@ public sealed class SiteLayoutHandler(
         UIDocument? uidoc = context.UiDocument;
         Document? doc = uidoc?.Document;
 
-        if (doc is null) return CommandResult.Failed("Document is null");
+        if (doc is null)
+        {
+            return CommandResult.Failed("Document is null");
+        }
 
         try
         {
@@ -34,7 +36,10 @@ public sealed class SiteLayoutHandler(
             _window.ViewModel.LoadParameters(savedParams);
             _window.SetOwnerWindow();
 
-            if (_window.ShowDialog() != true) return CommandResult.Cancelled();
+            if (_window.ShowDialog() != true)
+            {
+                return CommandResult.Cancelled();
+            }
 
             SiteLayoutParameters parameters = _window.ViewModel.GetParameters();
             SettingsService.SaveParameters(parameters);
