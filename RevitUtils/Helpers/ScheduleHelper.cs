@@ -6,11 +6,11 @@ namespace RevitUtils.Helpers
     {
         public static ViewSchedule CreateSchedule(Document doc, string name, ElementId categoryId)
         {
-            ViewSchedule schedule = null;
+            ViewSchedule? schedule = null;
 
-            using (Transaction t = new Transaction(doc, "Создание спецификации"))
+            using (Transaction t = new(doc, "Создание спецификации"))
             {
-                t.Start();
+                _ = t.Start();
 
                 try
                 {
@@ -26,11 +26,11 @@ namespace RevitUtils.Helpers
                         throw new ArgumentException($"Спецификация с именем '{name}' уже существует.");
                     }
 
-                    t.Commit();
+                    _ = t.Commit();
                 }
                 catch (Exception)
                 {
-                    t.RollBack();
+                    _ = t.RollBack();
                     throw;
                 }
             }
@@ -43,7 +43,7 @@ namespace RevitUtils.Helpers
         /// </summary>
         public static ScheduleField? AddField(Document doc, ViewSchedule schedule, BuiltInParameter bip)
         {
-            ElementId paramId = new ElementId(bip);
+            ElementId paramId = new(bip);
             return AddField(doc, schedule, paramId);
         }
 
@@ -57,18 +57,13 @@ namespace RevitUtils.Helpers
             // Ищем SchedulableField, который соответствует нужному параметру
             SchedulableField? schedulableField = definition.GetSchedulableFields().FirstOrDefault(sf => sf.ParameterId == paramId);
 
-            if (schedulableField != null)
-            {
-                return definition.AddField(schedulableField);
-            }
-
-            return null;
+            return schedulableField != null ? definition.AddField(schedulableField) : null;
         }
 
         /// <summary>
         /// Добавляет поле по имени (полезно для общих параметров или параметров проекта).
         /// </summary>
-        public static ScheduleField AddFieldByName(Document doc, ViewSchedule schedule, string paramName)
+        public static ScheduleField? AddFieldByName(Document doc, ViewSchedule schedule, string paramName)
         {
             ScheduleDefinition definition = schedule.Definition;
 
@@ -94,16 +89,24 @@ namespace RevitUtils.Helpers
         public static void AddFilter(ViewSchedule schedule, ScheduleFieldId fieldId, ScheduleFilterType filterType, object value)
         {
             ScheduleDefinition definition = schedule.Definition;
-            ScheduleFilter filter = null;
+            ScheduleFilter? filter = null;
 
             if (value is double dVal)
+            {
                 filter = new ScheduleFilter(fieldId, filterType, dVal);
+            }
             else if (value is int iVal)
+            {
                 filter = new ScheduleFilter(fieldId, filterType, iVal);
+            }
             else if (value is string sVal)
+            {
                 filter = new ScheduleFilter(fieldId, filterType, sVal);
+            }
             else if (value is ElementId idVal)
+            {
                 filter = new ScheduleFilter(fieldId, filterType, idVal);
+            }
 
             if (filter != null)
             {
@@ -117,12 +120,9 @@ namespace RevitUtils.Helpers
         public static void AddSorting(ViewSchedule schedule, ScheduleFieldId fieldId, bool ascending = true, bool header = false, bool footer = false, bool blankLine = false)
         {
             ScheduleDefinition definition = schedule.Definition;
-            ScheduleSortGroupField sortField = new ScheduleSortGroupField(fieldId);
+            ScheduleSortGroupField sortField = new(fieldId);
 
-            if (ascending)
-                sortField.SortOrder = ScheduleSortOrder.Ascending;
-            else
-                sortField.SortOrder = ScheduleSortOrder.Descending;
+            sortField.SortOrder = ascending ? ScheduleSortOrder.Ascending : ScheduleSortOrder.Descending;
 
             sortField.ShowHeader = header;
             sortField.ShowFooter = footer;
