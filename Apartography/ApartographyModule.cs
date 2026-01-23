@@ -1,7 +1,6 @@
 using Apartography.Analyzers;
 using Apartography.Commands;
 using Apartography.Services;
-using CommonUtils.Commands;
 using CommonUtils.Modularity;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -12,7 +11,7 @@ public sealed class ApartographyModule : IServiceModule
     public void RegisterServices(IServiceCollection services)
     {
         // Register command handler
-        _ = services.AddKeyedScoped<ICommandHandler, ApartographyHandler>(nameof(ApartographyHandler));
+        _ = services.AddScoped<ApartographyHandler>();
 
         // Register services
         _ = services.AddTransient<RoomAnalyzer>();

@@ -8,9 +8,7 @@ namespace RevitBIMFusion.Commands.Dispatched;
 [UsedImplicitly]
 [Transaction(TransactionMode.Manual)]
 [Regeneration(RegenerationOption.Manual)]
-public sealed class ExampleAboutDispatchedCommand : DispatchedRevitCommand
+public sealed class ExampleAboutDispatchedCommand : DispatchedRevitCommand<AboutCommandHandler>
 {
-    protected override string CommandId => nameof(AboutCommandHandler);
-
     protected override IServiceProvider GetServiceProvider() => ServiceProviderHost.Services;
 }

@@ -1,4 +1,3 @@
-using CommonUtils.Commands;
 using CommonUtils.Modularity;
 using Microsoft.Extensions.DependencyInjection;
 using SiteLayout.Commands;
@@ -11,8 +10,8 @@ public sealed class SiteLayoutModule : IServiceModule
 {
     public void RegisterServices(IServiceCollection services)
     {
-        // Register command handlers
-        _ = services.AddKeyedScoped<ICommandHandler, SiteLayoutHandler>(nameof(SiteLayoutHandler));
+        // Register command handler
+        _ = services.AddScoped<SiteLayoutHandler>();
 
         // Register services
         _ = services.AddTransient<MassCreationService>();

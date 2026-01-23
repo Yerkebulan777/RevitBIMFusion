@@ -1,4 +1,3 @@
-using CommonUtils.Commands;
 using CommonUtils.Modularity;
 using ExampleModule.Commands;
 using ExampleModule.ViewModels;
@@ -11,8 +10,8 @@ public class ExampleModule : IServiceModule
 {
     public void RegisterServices(IServiceCollection services)
     {
-        // Register the About command handler
-        _ = services.AddKeyedScoped<ICommandHandler, AboutCommandHandler>(nameof(AboutCommandHandler));
+        // Register command handler
+        _ = services.AddScoped<AboutCommandHandler>();
 
         // Register View and ViewModel
         _ = services.AddTransient<AboutViewModel>();
