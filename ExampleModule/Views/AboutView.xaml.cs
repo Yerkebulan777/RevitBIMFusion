@@ -1,5 +1,4 @@
 using ExampleModule.ViewModels;
-using System.Windows;
 
 using RespectUI.Controls;
 

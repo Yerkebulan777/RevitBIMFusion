@@ -1,7 +1,6 @@
-﻿using SiteLayout.ViewModels;
+﻿using RespectUI.Controls;
+using SiteLayout.ViewModels;
 using System.Windows;
-
-using RespectUI.Controls;
 
 namespace SiteLayout.Views
 {

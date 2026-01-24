@@ -335,8 +335,8 @@ public class MassCreationService
             }
 
             // 2. Включаем видимость категорий Mass (с проверкой CanCategoryBeHidden)
-            modified |= SetCategoryVisibleSafe(view, BuiltInCategory.OST_Mass);
-            modified |= SetCategoryVisibleSafe(view, BuiltInCategory.OST_MassFloor);
+            modified |= RevitViewHelper.SetCategoryVisibleSafe(view, BuiltInCategory.OST_Mass);
+            modified |= RevitViewHelper.SetCategoryVisibleSafe(view, BuiltInCategory.OST_MassFloor);
 
             return modified;
         }
@@ -344,31 +344,4 @@ public class MassCreationService
         Debug.WriteLine($"View type {view.GetType().Name} does not support mass visibility.");
         return false;
     }
-    private static bool SetCategoryVisibleSafe(View view, BuiltInCategory category)
-    {
-        try
-        {
-            Category cat = Category.GetCategory(view.Document, category);
-
-            if (!view.CanCategoryBeHidden(cat.Id))
-            {
-                return false;
-            }
-
-            if (view.GetCategoryHidden(cat.Id))
-            {
-                view.SetCategoryHidden(cat.Id, false);
-                return true;
-            }
-        }
-        catch (Autodesk.Revit.Exceptions.InvalidOperationException ex)
-        {
-            Debug.WriteLine($"Cannot modify category {category}: {ex.Message}");
-        }
-
-        return false;
-    }
-
-
-
 }

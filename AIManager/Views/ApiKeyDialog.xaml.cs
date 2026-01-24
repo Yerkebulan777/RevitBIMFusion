@@ -1,10 +1,9 @@
 using AIManager.Models;
 using AIManager.Services;
+using RespectUI.Controls;
 using System.Windows;
 using MessageBox = System.Windows.MessageBox;
 using MessageBoxButton = System.Windows.MessageBoxButton;
-
-using RespectUI.Controls;
 
 namespace AIManager.Views
 {

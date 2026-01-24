@@ -247,6 +247,31 @@ namespace RevitUtils.Helpers
             }
         }
 
+        public static bool SetCategoryVisibleSafe(View view, BuiltInCategory category)
+        {
+            try
+            {
+                Category? cat = Category.GetCategory(view.Document, category);
+
+                if (cat is null || !view.CanCategoryBeHidden(cat.Id))
+                {
+                    return false;
+                }
+
+                if (view.GetCategoryHidden(cat.Id))
+                {
+                    view.SetCategoryHidden(cat.Id, false);
+                    return true;
+                }
+            }
+            catch (Autodesk.Revit.Exceptions.InvalidOperationException ex)
+            {
+                Debug.WriteLine($"Cannot modify category {category}: {ex.Message}");
+            }
+
+            return false;
+        }
+
         #endregion
 
 
