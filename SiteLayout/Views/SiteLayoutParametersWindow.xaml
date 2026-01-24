@@ -5,9 +5,8 @@
     xmlns:controls="clr-namespace:RespectUI.Controls.ToggleSwitch;assembly=RespectUI"
     xmlns:ui="http://lookupengine.com/xaml"
     Title="Параметры SiteLayout"
-    ExtendsContentIntoTitleBar="True"
     SizeToContent="WidthAndHeight"
-    WindowBackdropType="Mica"
+    WindowBackdropType="Auto"
     WindowCornerPreference="Round"
     WindowStartupLocation="CenterScreen">
 
@@ -21,8 +20,8 @@
 
     <Grid Margin="20" HorizontalAlignment="Center">
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="220" />
-            <ColumnDefinition Width="80" />
+            <ColumnDefinition Width="200" />
+            <ColumnDefinition Width="100" />
         </Grid.ColumnDefinitions>
         <Grid.RowDefinitions>
             <RowDefinition Height="40" />

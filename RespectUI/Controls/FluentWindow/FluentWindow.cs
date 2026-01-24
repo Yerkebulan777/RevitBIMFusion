@@ -116,7 +116,11 @@ public class FluentWindow : System.Windows.Window
     {
         OnCornerPreferenceChanged(default, WindowCornerPreference);
         OnExtendsContentIntoTitleBarChanged(false, ExtendsContentIntoTitleBar);
-        OnBackdropTypeChanged(default, WindowBackdropType);
+
+        if (ExtendsContentIntoTitleBar)
+        {
+            OnBackdropTypeChanged(default, WindowBackdropType);
+        }
 
         base.OnSourceInitialized(e);
     }
@@ -212,6 +216,12 @@ public class FluentWindow : System.Windows.Window
             newValue = WindowBackdropType.None;
         }
 
+        if (!ExtendsContentIntoTitleBar)
+        {
+            _ = WindowBackdrop.RemoveBackdrop(this);
+            return;
+        }
+
         if (InteropHelper.Handle == IntPtr.Zero)
         {
             return;
@@ -223,13 +233,6 @@ public class FluentWindow : System.Windows.Window
         {
             _ = WindowBackdrop.RemoveBackdrop(this);
             return;
-        }
-
-        if (!ExtendsContentIntoTitleBar)
-        {
-            throw new InvalidOperationException(
-                $"Cannot apply backdrop effect if {nameof(ExtendsContentIntoTitleBar)} is false."
-            );
         }
 
         if (WindowBackdrop.IsSupported(newValue) && WindowBackdrop.RemoveBackground(this))
@@ -271,7 +274,10 @@ public class FluentWindow : System.Windows.Window
 
         // WindowStyleProperty.OverrideMetadata(typeof(FluentWindow), new FrameworkPropertyMetadata(WindowStyle.SingleBorderWindow));
         // AllowsTransparencyProperty.OverrideMetadata(typeof(FluentWindow), new FrameworkPropertyMetadata(false));
-        _ = UnsafeNativeMethods.RemoveWindowTitlebarContents(this);
+        if (newValue)
+        {
+            _ = UnsafeNativeMethods.RemoveWindowTitlebarContents(this);
+        }
     }
 
     /// <summary>
