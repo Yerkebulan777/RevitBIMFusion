@@ -33,15 +33,33 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <!--  Высота 1-го этажа  -->
+        <!--  Высота парапета  -->
         <TextBlock
             Grid.Row="0"
             Grid.Column="0"
             Margin="0,5"
             VerticalAlignment="Center"
-            Text="Высота 1-го этажа (мм):" />
+            Text="Высота парапета (мм):" />
         <ui:NumberBox
             Grid.Row="0"
+            Grid.Column="1"
+            Height="25"
+            Margin="0,5"
+            VerticalContentAlignment="Center"
+            Minimum="0"
+            SmallChange="10"
+            SpinButtonPlacementMode="Inline"
+            Value="{Binding ParapetHeightMm, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+
+        <!--  Высота 1-го этажа  -->
+        <TextBlock
+            Grid.Row="1"
+            Grid.Column="0"
+            Margin="0,5"
+            VerticalAlignment="Center"
+            Text="Высота 1-го этажа (мм):" />
+        <ui:NumberBox
+            Grid.Row="1"
             Grid.Column="1"
             Height="25"
             Margin="0,5"
@@ -53,13 +71,13 @@
 
         <!--  Высота типового этажа  -->
         <TextBlock
-            Grid.Row="1"
+            Grid.Row="2"
             Grid.Column="0"
             Margin="0,5"
             VerticalAlignment="Center"
             Text="Высота типового этажа (мм):" />
         <ui:NumberBox
-            Grid.Row="1"
+            Grid.Row="2"
             Grid.Column="1"
             Height="25"
             Margin="0,5"
@@ -69,15 +87,15 @@
             SpinButtonPlacementMode="Inline"
             Value="{Binding TypicalFloorHeightMm, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
 
-        <!--  Количество типовых этажей  -->
+        <!--  Этажность  -->
         <TextBlock
-            Grid.Row="2"
+            Grid.Row="3"
             Grid.Column="0"
             Margin="0,5"
             VerticalAlignment="Center"
-            Text="Количество типовых этажей:" />
+            Text="Этажность:" />
         <ui:NumberBox
-            Grid.Row="2"
+            Grid.Row="3"
             Grid.Column="1"
             Height="25"
             Margin="0,5"
@@ -87,24 +105,6 @@
             SmallChange="1"
             SpinButtonPlacementMode="Inline"
             Value="{Binding TypicalFloorsCount, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-
-        <!--  Высота парапета  -->
-        <TextBlock
-            Grid.Row="3"
-            Grid.Column="0"
-            Margin="0,5"
-            VerticalAlignment="Center"
-            Text="Высота парапета (мм):" />
-        <ui:NumberBox
-            Grid.Row="3"
-            Grid.Column="1"
-            Height="25"
-            Margin="0,5"
-            VerticalContentAlignment="Center"
-            Minimum="0"
-            SmallChange="10"
-            SpinButtonPlacementMode="Inline"
-            Value="{Binding ParapetHeightMm, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
 
         <!--  Удалять существующие уровни  -->
         <TextBlock
@@ -121,17 +121,27 @@
             IsChecked="{Binding DeleteExistingLevels, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
 
         <Border
+            Name="TotalHeightBorder"
             Grid.Row="5"
             Grid.ColumnSpan="2"
-            Margin="0,20,0,0"
-            Padding="10"
-            Background="#F0F0F0"
-            CornerRadius="3">
-            <StackPanel>
-                <TextBlock FontWeight="Bold" Text="Общая высота:" />
+            Height="45"
+            VerticalAlignment="Center"
+            Background="#F6F6F6"
+            CornerRadius="6">
+            <StackPanel
+                Margin="5,0,0,0"
+                HorizontalAlignment="Left"
+                VerticalAlignment="Center"
+                Orientation="Horizontal">
                 <TextBlock
-                    Margin="0,5,0,0"
+                    Margin="0,0,10,0"
+                    VerticalAlignment="Center"
+                    FontWeight="SemiBold"
+                    Text="Общая высота:" />
+                <TextBlock
+                    VerticalAlignment="Center"
                     FontSize="16"
+                    FontWeight="Bold"
                     Foreground="#2196F3"
                     Text="{Binding TotalHeightMm, StringFormat={}{0:F0} мм}" />
             </StackPanel>
