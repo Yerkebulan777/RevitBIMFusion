@@ -16,14 +16,19 @@ public sealed class ApartographyHandler(ILogger<ApartographyHandler> logger, Roo
     {
         _logger.LogInformation("Starting apartment analysis");
 
-        UIDocument? uidoc = context.UiDocument;
-        if (uidoc is null) return CommandResult.Failed("UI Document is null");
+        UIDocument? uidoc = CommandContext.UiApplication.ActiveUIDocument;
 
-        Document doc = uidoc.Document;
-        List<RoomInfo> results = _analyzer.Analyze(doc);
+        if (uidoc is not null)
+        {
+            Document doc = uidoc.Document;
 
-        _logger.LogInformation("Analysis completed successfully. Processed {RoomCount} rooms", results.Count);
+            List<RoomInfo> results = _analyzer.Analyze(doc);
 
-        return CommandResult.Succeeded();
+            _logger.LogInformation("Analysis completed successfully. Processed {RoomCount} rooms", results.Count);
+
+            return CommandResult.Succeeded();
+        }
+
+        return CommandResult.Failed("UI Document is null");
     }
 }

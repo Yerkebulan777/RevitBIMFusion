@@ -42,6 +42,7 @@
 			<ExcludeAssets>runtime</ExcludeAssets>
 			<Private>false</Private>
 		</PackageReference>
+		<PackageReference Include="Nice3point.Revit.Toolkit" />
 		<PackageReference Include="System.Drawing.Common" />
 	</ItemGroup>
 

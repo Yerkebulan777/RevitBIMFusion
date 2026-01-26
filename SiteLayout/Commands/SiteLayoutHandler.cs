@@ -19,7 +19,7 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
 
     public CommandResult Execute(CommandContext context)
     {
-        UIDocument? uidoc = context.UiDocument;
+        UIDocument? uidoc = CommandContext.UiApplication.ActiveUIDocument;
         Document? doc = uidoc?.Document;
 
         if (doc is null)

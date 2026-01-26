@@ -1,45 +1,37 @@
-using Autodesk.Revit.DB;
-using Autodesk.Revit.UI;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
+using Nice3point.Revit.Toolkit;
+using Nice3point.Revit.Toolkit.External;
 
 namespace CommonUtils.Commands;
 
 /// <summary>
 /// Generic base class for Revit external commands that dispatch to a typed handler.
+/// Inherits from <see cref="ExternalCommand"/> to leverage RevitToolkit features:
+/// automatic dependency resolution, property access (Document, UiDocument, etc.),
+/// and dialog/failure suppression methods.
 /// </summary>
 /// <typeparam name="THandler">The type of command handler to resolve from DI.</typeparam>
-public abstract class DispatchedRevitCommand<THandler> : IExternalCommand
-    where THandler : class, ICommandHandler
+public abstract class DispatchedRevitCommand<THandler> : ExternalCommand where THandler : class, ICommandHandler
 {
     protected virtual IServiceProvider GetServiceProvider() => ServiceProviderAccessor.Services;
 
-    public Result Execute(ExternalCommandData commandData, ref string message, ElementSet elements)
+    public override void Execute()
     {
         IServiceProvider services = GetServiceProvider();
         using IServiceScope scope = services.CreateScope();
-
         THandler? handler = scope.ServiceProvider.GetService<THandler>();
-        if (handler is null)
-        {
-            message = $"Handler '{typeof(THandler).Name}' not registered.";
-            return Result.Failed;
-        }
 
-        ILogger<THandler>? logger = scope.ServiceProvider.GetService<ILogger<THandler>>();
-        CommandContext context = new(commandData, elements);
-
-        try
+        if (handler is not null)
         {
+            CommandContext context = new();
             CommandResult result = handler.Execute(context);
-            message = result.Message;
-            return result.Result;
+            ErrorMessage = result.Message;
+            Result = result.Result;
         }
-        catch (Exception ex)
+        else
         {
-            logger?.LogError(ex, "Error executing command: {Handler}", typeof(THandler).Name);
-            message = ex.Message;
-            return Result.Failed;
+            ErrorMessage = $"Handler '{typeof(THandler).Name}' not registered.";
+            Result = Autodesk.Revit.UI.Result.Failed;
         }
     }
 }

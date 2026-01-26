@@ -39,7 +39,9 @@ namespace AIManager.Services
         public void LoadModels()
         {
             if (!File.Exists(_modelsFilePath) && File.Exists(_modelsBackupFilePath))
+            {
                 File.Copy(_modelsBackupFilePath, _modelsFilePath);
+            }
 
             try
             {
@@ -66,7 +68,9 @@ namespace AIManager.Services
             try
             {
                 if (File.Exists(_modelsFilePath))
+                {
                     File.Copy(_modelsFilePath, _modelsBackupFilePath, true);
+                }
 
                 string json = JsonConvert.SerializeObject(Models, Formatting.Indented);
                 File.WriteAllText(_modelsFilePath, json);
@@ -84,16 +88,23 @@ namespace AIManager.Services
         public void SetEncryptedApiKey(AIModel model, string plainTextApiKey)
         {
             if (model.Type == ModelType.Cloud && !string.IsNullOrEmpty(plainTextApiKey))
+            {
                 model.EncryptedApiKey = _secureStorage.EncryptValue(plainTextApiKey);
+            }
         }
 
         public void AddOrUpdateModel(AIModel model)
         {
             AIModel? existing = Models.FirstOrDefault(m => m.Id == model.Id);
             if (existing != null)
+            {
                 Models[Models.IndexOf(existing)] = model;
+            }
             else
+            {
                 Models.Add(model);
+            }
+
             SaveModels();
         }
 
@@ -101,7 +112,9 @@ namespace AIManager.Services
         {
             AIModel? model = Models.FirstOrDefault(m => m.Id == modelId);
             if (model != null && Models.Remove(model))
+            {
                 SaveModels();
+            }
         }
 
         private List<AIModel> CreateDefaultModels()
@@ -112,15 +125,34 @@ namespace AIManager.Services
             string? anthropicKey = Environment.GetEnvironmentVariable("ANTHROPIC_API_KEY");
 
             AIModel gpt4o = new() { Name = "GPT-4o", ModelIdentifier = "gpt-4o", Provider = ModelProvider.OpenAI, IsEnabled = !string.IsNullOrEmpty(openaiKey) };
-            SetApiKeyIfValid(gpt4o, openaiKey);
+            if (openaiKey != null)
+            {
+                SetApiKeyIfValid(gpt4o, openaiKey);
+            }
+
             models.Add(gpt4o);
 
             AIModel gpt4oMini = new() { Name = "GPT-4o Mini", ModelIdentifier = "gpt-4o-mini", Provider = ModelProvider.OpenAI, IsEnabled = !string.IsNullOrEmpty(openaiKey) };
-            SetApiKeyIfValid(gpt4oMini, openaiKey);
+            if (openaiKey != null)
+            {
+                SetApiKeyIfValid(gpt4oMini, openaiKey);
+            }
+
             models.Add(gpt4oMini);
 
-            AIModel claude = new() { Name = "Claude 3.5 Sonnet", ModelIdentifier = "claude-3-5-sonnet-20241022", Provider = ModelProvider.Claude, IsEnabled = !string.IsNullOrEmpty(anthropicKey) };
-            SetApiKeyIfValid(claude, anthropicKey);
+            AIModel claude = new() 
+            {
+                Name = "Claude 3.5 Sonnet",
+                Provider = ModelProvider.Claude,
+                ModelIdentifier = "claude-3-5-sonnet-20241022",
+                IsEnabled = !string.IsNullOrEmpty(anthropicKey) 
+            };
+
+            if (anthropicKey != null)
+            {
+                SetApiKeyIfValid(claude, anthropicKey);
+            }
+
             models.Add(claude);
 
             models.Add(new AIModel { Name = "Gemini Pro", ModelIdentifier = "gemini-pro", Provider = ModelProvider.Gemini, IsEnabled = false });
@@ -134,7 +166,9 @@ namespace AIManager.Services
         private void SetApiKeyIfValid(AIModel model, string apiKey)
         {
             if (!string.IsNullOrWhiteSpace(apiKey))
+            {
                 SetEncryptedApiKey(model, apiKey);
+            }
         }
     }
 }

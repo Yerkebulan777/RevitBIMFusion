@@ -164,7 +164,7 @@ namespace CommonUtils.Diagnostics
         /// <summary>
         /// Проверяет, относится ли сборка к системным.
         /// </summary>
-        private static bool IsSystemAssembly(string name)
+        private static bool IsSystemAssembly(string? name)
         {
             if (!string.IsNullOrEmpty(name))
             {

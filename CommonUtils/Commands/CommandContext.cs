@@ -1,32 +1,23 @@
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
+using Nice3point.Revit.Toolkit;
 
 namespace CommonUtils.Commands;
 
 /// <summary>
 /// Represents the context for command execution in Revit.
+/// Wraps Nice3point.Revit.Toolkit.Context for convenient access to Revit API objects.
 /// </summary>
-public sealed record CommandContext(ExternalCommandData CommandData, ElementSet Elements)
+public sealed record CommandContext
 {
     /// <summary>
-    /// Gets the active UI document. Throws if not available.
+    /// Gets the Revit UI application.
     /// </summary>
-    public UIDocument UiDocument => CommandData.Application.ActiveUIDocument
-        ?? throw new InvalidOperationException("No active UI document.");
+    public static UIApplication UiApplication => Context.UiApplication ?? throw new InvalidOperationException("No active UI application.");
 
     /// <summary>
-    /// Gets the active document. Throws if not available.
+    /// Gets the active view. Throws if not available.
     /// </summary>
-    public Document Document => UiDocument.Document
-        ?? throw new InvalidOperationException("No active document.");
+    public static View ActiveView => Context.ActiveView ?? throw new InvalidOperationException("No active view.");
 
-    /// <summary>
-    /// Gets the active UI document if available, or null.
-    /// </summary>
-    public UIDocument? UiDocumentOrDefault => CommandData.Application?.ActiveUIDocument;
-
-    /// <summary>
-    /// Gets the active document if available, or null.
-    /// </summary>
-    public Document? DocumentOrDefault => UiDocumentOrDefault?.Document;
 }
