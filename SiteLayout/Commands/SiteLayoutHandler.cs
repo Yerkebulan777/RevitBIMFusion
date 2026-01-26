@@ -57,7 +57,7 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
             EnsureLandAreaGlobalParameter(doc);
 
             View activeView = uidoc!.ActiveView;
-            FamilyInstance? massInstance = _massService.CreateSiteLayoutMass(doc, curves, parameters, baseLevel, activeView);
+            FamilyInstance? massInstance = MassCreationService.CreateSiteLayoutMass(doc, curves, parameters, baseLevel, activeView);
 
             _logger.LogInformation("Mass created successfully. ID={MassId}", massInstance?.Id);
             return CommandResult.Succeeded();

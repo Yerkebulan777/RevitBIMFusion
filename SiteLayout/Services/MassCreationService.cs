@@ -10,7 +10,7 @@ namespace SiteLayout.Services;
 
 public class MassCreationService
 {
-    public FamilyInstance? CreateSiteLayoutMass(Document doc, IList<Curve> boundaryCurves, SiteLayoutParameters parameters, Level baseLevel, View? activeView = null)
+    public static FamilyInstance? CreateSiteLayoutMass(Document doc, IList<Curve> boundaryCurves, SiteLayoutParameters parameters, Level baseLevel, View? activeView = null)
     {
         string templatePath = GetMassTemplatePath(doc.Application);
 
