@@ -44,6 +44,31 @@ public class MassCreationService
         }
     }
 
+    public static void ApplySiteLayoutToExistingMass(Document doc, FamilyInstance massInstance, SiteLayoutParameters parameters, View? activeView = null)
+    {
+        if (doc is null)
+        {
+            throw new ArgumentNullException(nameof(doc));
+        }
+
+        if (massInstance is null)
+        {
+            throw new ArgumentNullException(nameof(massInstance));
+        }
+
+        if (parameters is null)
+        {
+            throw new ArgumentNullException(nameof(parameters));
+        }
+
+        if (activeView is not null)
+        {
+            EnableMassVisibility(doc, activeView);
+        }
+
+        CreateLevelsAndMassFloors(doc, massInstance, parameters);
+    }
+
     private static string GetMassTemplatePathOrThrow(Autodesk.Revit.ApplicationServices.Application app)
     {
         string templatePath = FindMassTemplatePath(app);
