@@ -10,121 +10,146 @@ namespace SiteLayout.Services;
 
 public class MassCreationService
 {
+    private const string MassTemplateKeyword = "формообразующий элемент";
+    private static readonly Regex LevelNameRegex = new(@"^(?:Уровень|Level)\s*(\d+)$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
     public static FamilyInstance? CreateSiteLayoutMass(Document doc, IList<Curve> boundaryCurves, SiteLayoutParameters parameters, Level baseLevel, View? activeView = null)
     {
-        string templatePath = GetMassTemplatePath(doc.Application);
+        string templatePath = GetMassTemplatePathOrThrow(doc.Application);
+
+        Document familyDoc = doc.Application.NewFamilyDocument(templatePath);
+
+        try
+        {
+            CreateMassGeometry(familyDoc, boundaryCurves, parameters);
+
+            Family family = familyDoc.LoadFamily(doc, new FamilyLoadOptions());
+            FamilyInstance? massInstance = PlaceMassInstance(doc, family, baseLevel);
+
+            if (activeView is not null)
+            {
+                EnableMassVisibility(doc, activeView);
+            }
+
+            if (massInstance is not null)
+            {
+                CreateLevelsAndMassFloors(doc, massInstance, parameters);
+            }
+
+            return massInstance;
+        }
+        finally
+        {
+            _ = familyDoc.Close(false);
+        }
+    }
+
+    private static string GetMassTemplatePathOrThrow(Autodesk.Revit.ApplicationServices.Application app)
+    {
+        string templatePath = FindMassTemplatePath(app);
 
         if (string.IsNullOrEmpty(templatePath) || !File.Exists(templatePath))
         {
             throw new Exception("Шаблон формообразующего элемента не найден.");
         }
 
-        // Создаем новый документ семейства на базе шаблона (в памяти)
-        Document familyDoc = doc.Application.NewFamilyDocument(templatePath);
+        return templatePath;
+    }
 
-        // Создаем геометрию внутри семейства
-        using (Transaction familyTrans = new(familyDoc, "Create Mass Geometry"))
+    private static string FindMassTemplatePath(Autodesk.Revit.ApplicationServices.Application app)
+    {
+        string templateFolder = app.FamilyTemplatePath;
+
+        if (string.IsNullOrWhiteSpace(templateFolder) || !Directory.Exists(templateFolder))
         {
-            _ = familyTrans.Start();
-
-            // Создаем массив ссылок для формирования профиля
-            ReferenceArray profile = new();
-
-            // Сортируем кривые, чтобы они образовали замкнутый контур
-            IList<Curve> sortedCurves = GeometryHelper.SortCurvesContiguous(boundaryCurves);
-
-            // В концептуальных формах нам нужны ModelCurve или ReferenceCurve
-            Plane plane = Plane.CreateByNormalAndOrigin(XYZ.BasisZ, XYZ.Zero);
-            SketchPlane sketchPlane = SketchPlane.Create(familyDoc, plane);
-
-            foreach (Curve curve in sortedCurves)
-            {
-                // Важно: создаем кривые в документе семейства
-                ModelCurve modelCurve = familyDoc.FamilyCreate.NewModelCurve(curve, sketchPlane);
-                profile.Append(modelCurve.GeometryCurve.Reference);
-            }
-
-            // Создаем объемную форму (Extrusion)
-            double heightInFeet = UnitManager.MmToFoot(parameters.TotalHeightMm);
-
-            _ = familyDoc.FamilyCreate.NewExtrusionForm(true, profile, XYZ.BasisZ * heightInFeet);
-
-            _ = familyTrans.Commit();
+            return string.Empty;
         }
 
-        // Загружаем созданное семейство в основной проект
-        Family family = familyDoc.LoadFamily(doc, new FamilyLoadOptions());
+        DirectoryInfo templateDirectory = new(templateFolder);
+        DirectoryInfo? rootDirectory = templateDirectory.Parent;
 
-        _ = familyDoc.Close(false); // Закрываем временный документ без сохранения
+        if (rootDirectory is null)
+        {
+            return string.Empty;
+        }
 
-        //  Размещаем экземпляр семейства в проекте
+        string[] familyFiles = Directory.GetFiles(rootDirectory.FullName, "*.rft", SearchOption.AllDirectories);
+
+        return familyFiles.FirstOrDefault(f => f.IndexOf(MassTemplateKeyword, StringComparison.OrdinalIgnoreCase) >= 0) ?? string.Empty;
+    }
+
+    private static void CreateMassGeometry(Document familyDoc, IList<Curve> boundaryCurves, SiteLayoutParameters parameters)
+    {
+        using Transaction familyTrans = new(familyDoc, "Create Mass Geometry");
+        _ = familyTrans.Start();
+
+        ReferenceArray profile = BuildProfile(familyDoc, boundaryCurves);
+
+        double heightInFeet = UnitManager.MmToFoot(parameters.TotalHeightMm);
+        _ = familyDoc.FamilyCreate.NewExtrusionForm(true, profile, XYZ.BasisZ * heightInFeet);
+
+        _ = familyTrans.Commit();
+    }
+
+    private static ReferenceArray BuildProfile(Document familyDoc, IList<Curve> boundaryCurves)
+    {
+        IList<Curve> sortedCurves = GeometryHelper.SortCurvesContiguous(boundaryCurves);
+
+        Plane plane = Plane.CreateByNormalAndOrigin(XYZ.BasisZ, XYZ.Zero);
+        SketchPlane sketchPlane = SketchPlane.Create(familyDoc, plane);
+
+        ReferenceArray profile = new();
+
+        foreach (Curve curve in sortedCurves)
+        {
+            ModelCurve modelCurve = familyDoc.FamilyCreate.NewModelCurve(curve, sketchPlane);
+            profile.Append(modelCurve.GeometryCurve.Reference);
+        }
+
+        return profile;
+    }
+
+    private static FamilyInstance? PlaceMassInstance(Document doc, Family family, Level baseLevel)
+    {
         using Transaction projectTrans = new(doc, "Place Site Mass");
-
         _ = projectTrans.Start();
 
-        // Получаем символ (тип) загруженного семейства
-        ISet<ElementId> famillySymbolIds = family.GetFamilySymbolIds();
-
-        Element element = doc.GetElement(famillySymbolIds.First());
-
         FamilyInstance? massInstance = null;
+        FamilySymbol? symbol = GetFamilySymbol(doc, family);
 
-        if (element is FamilySymbol symbol)
+        if (symbol is not null)
         {
             if (!symbol.IsActive)
             {
                 symbol.Activate();
             }
 
-            // Создаем экземпляр. Поскольку кривые были в координатах проекта
             massInstance = doc.Create.NewFamilyInstance(XYZ.Zero, symbol, baseLevel, StructuralType.NonStructural);
         }
 
         _ = projectTrans.Commit();
 
-        if (activeView is not null)
-        {
-            using Transaction visibilityTrans = new(doc, "Enable Mass Visibility");
-
-            _ = visibilityTrans.Start();
-            _ = EnableMassVisibilityOnView(activeView);
-            _ = visibilityTrans.Commit();
-        }
-
-        if (massInstance is not null)
-        {
-            CreateLevelsAndMassFloors(doc, massInstance, parameters);
-        }
-
         return massInstance;
     }
 
-    private static string GetMassTemplatePath(Autodesk.Revit.ApplicationServices.Application app)
+    private static FamilySymbol? GetFamilySymbol(Document doc, Family family)
     {
-        string templateFolder = app.FamilyTemplatePath;
+        ElementId? symbolId = family.GetFamilySymbolIds().FirstOrDefault();
 
-        if (Directory.Exists(templateFolder))
-        {
-            DirectoryInfo directoryInfo = new(templateFolder!);
+        return symbolId is null ? null : doc.GetElement(symbolId) as FamilySymbol;
+    }
 
-            string[] familyFiles = Directory.GetFiles(directoryInfo.Parent!.FullName, "*.rft", SearchOption.AllDirectories);
-
-            string? finalTemplatePath = familyFiles.FirstOrDefault(f => f.Contains("формообразующий элемент"));
-
-            if (!string.IsNullOrEmpty(finalTemplatePath))
-            {
-                return finalTemplatePath;
-            }
-
-        }
-
-        return string.Empty;
+    private static void EnableMassVisibility(Document doc, View view)
+    {
+        using Transaction visibilityTrans = new(doc, "Enable Mass Visibility");
+        _ = visibilityTrans.Start();
+        _ = EnableMassVisibilityOnView(view);
+        _ = visibilityTrans.Commit();
     }
 
     private static void CreateLevelsAndMassFloors(Document doc, FamilyInstance massInstance, SiteLayoutParameters parameters)
     {
         using Transaction levelsTrans = new(doc, "Create Levels and Mass Floors");
-
         _ = levelsTrans.Start();
 
         List<Level> levels = GetAllLevels(doc);
@@ -264,7 +289,7 @@ public class MassCreationService
     {
         if (zeroLevel is not null)
         {
-            Match match = Regex.Match(zeroLevel.Name, @"^(?:Уровень|Level)\s*(\d+)$", RegexOptions.IgnoreCase);
+            Match match = LevelNameRegex.Match(zeroLevel.Name);
 
             if (match.Success && int.TryParse(match.Groups[1].Value, out int index))
             {
@@ -305,43 +330,38 @@ public class MassCreationService
         }
     }
 
-
     private static bool EnableMassVisibilityOnView(View view)
     {
-        // Mass visibility поддерживается только на 3D видах и планах
-        if (view is View3D or ViewPlan)
+        if (view is not View3D and not ViewPlan)
         {
-            Document doc = view.Document;
-            bool modified = false;
-
-            // 0. Устанавливаем временное переопределение отображения масс
-            if (doc.MassDisplayTemporaryOverride != MassDisplayTemporaryOverrideType.ShowMassByViewSettings)
-            {
-                doc.MassDisplayTemporaryOverride = MassDisplayTemporaryOverrideType.ShowMassByViewSettings;
-                modified = true;
-            }
-
-            // 1. Включаем глобальный параметр отображения Mass на виде
-            Parameter showMassParam = view.get_Parameter(BuiltInParameter.VIEW_SHOW_MASSING);
-
-            if (showMassParam is { IsReadOnly: false, HasValue: true })
-            {
-                int currentValue = showMassParam.AsInteger();
-
-                if (currentValue != 1)
-                {
-                    modified = showMassParam.Set(1);
-                }
-            }
-
-            // 2. Включаем видимость категорий Mass (с проверкой CanCategoryBeHidden)
-            modified |= RevitViewHelper.SetCategoryVisibleSafe(view, BuiltInCategory.OST_Mass);
-            modified |= RevitViewHelper.SetCategoryVisibleSafe(view, BuiltInCategory.OST_MassFloor);
-
-            return modified;
+            Debug.WriteLine($"View type {view.GetType().Name} does not support mass visibility.");
+            return false;
         }
 
-        Debug.WriteLine($"View type {view.GetType().Name} does not support mass visibility.");
-        return false;
+        Document doc = view.Document;
+        bool modified = false;
+
+        if (doc.MassDisplayTemporaryOverride != MassDisplayTemporaryOverrideType.ShowMassByViewSettings)
+        {
+            doc.MassDisplayTemporaryOverride = MassDisplayTemporaryOverrideType.ShowMassByViewSettings;
+            modified = true;
+        }
+
+        Parameter showMassParam = view.get_Parameter(BuiltInParameter.VIEW_SHOW_MASSING);
+
+        if (showMassParam is { IsReadOnly: false, HasValue: true })
+        {
+            int currentValue = showMassParam.AsInteger();
+
+            if (currentValue != 1)
+            {
+                modified = showMassParam.Set(1);
+            }
+        }
+
+        modified |= RevitViewHelper.SetCategoryVisibleSafe(view, BuiltInCategory.OST_Mass);
+        modified |= RevitViewHelper.SetCategoryVisibleSafe(view, BuiltInCategory.OST_MassFloor);
+
+        return modified;
     }
 }
