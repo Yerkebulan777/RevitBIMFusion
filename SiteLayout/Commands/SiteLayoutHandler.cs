@@ -2,11 +2,13 @@ using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 using Autodesk.Revit.UI.Selection;
 using CommonUtils.Commands;
+using CommonUtils.UI;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
 using SiteLayout.Models;
 using SiteLayout.Services;
 using SiteLayout.Views;
+using RevitCommandId = Autodesk.Revit.UI.RevitCommandId;
 
 namespace SiteLayout.Commands;
 
@@ -18,13 +20,7 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, SiteLay
     public CommandResult Execute(CommandContext context)
     {
         UIDocument? uiDoc = CommandContext.UiApplication.ActiveUIDocument;
-
-        if (uiDoc is null)
-        {
-            return CommandResult.Failed("Document is null");
-        }
-
-        Document? doc = uiDoc.Document;
+        Document? doc = uiDoc?.Document;
 
         if (doc is null)
         {
@@ -33,7 +29,7 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, SiteLay
 
         try
         {
-            SelectionSnapshot selection = AnalyzeSelection(uiDoc);
+            SelectionSnapshot selection = AnalyzeSelection(uiDoc!);
 
             if (selection.Kind == SelectionKind.Invalid)
             {
@@ -52,12 +48,14 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, SiteLay
 
             EnsureLandAreaGlobalParameter(doc);
 
-            return selection.Kind switch
+            bool success = selection.Kind switch
             {
-                SelectionKind.MassForm => ApplyParametersToSelectedMass(doc, uiDoc, selection.MassInstance!, parameters),
-                SelectionKind.BoundaryLines => CreateMassFromCurves(doc, uiDoc, selection.Curves!, parameters),
-                _ => CreateMassFromPickedCurves(doc, uiDoc, parameters)
+                SelectionKind.MassForm => ApplyParametersToSelectedMass(doc, uiDoc!, selection.MassInstance!, parameters),
+                SelectionKind.BoundaryLines => CreateMassFromCurves(doc, uiDoc!, selection.Curves!, parameters),
+                _ => CreateMassFromPickedCurves(doc, uiDoc!, parameters)
             };
+
+            return success ? CommandResult.Succeeded() : CommandResult.Cancelled();
         }
         finally
         {
@@ -85,44 +83,41 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, SiteLay
         return parameters;
     }
 
-    private CommandResult CreateMassFromPickedCurves(Document doc, UIDocument uiDoc, SiteLayoutParameters parameters)
+    private bool CreateMassFromPickedCurves(Document doc, UIDocument uiDoc, SiteLayoutParameters parameters)
     {
         IList<Curve>? curves = SelectBoundaryLines(uiDoc);
 
         if (curves == null || curves.Count == 0)
         {
-            const string message = "Линии не выбраны";
-            ShowSelectionError(message);
+            ShowSelectionError("Линии не выбраны");
             _logger.LogWarning("No boundary lines selected");
-            return CommandResult.Cancelled(message);
+            return false;
         }
 
         return CreateMassFromCurves(doc, uiDoc, curves, parameters);
     }
 
-    private CommandResult CreateMassFromCurves(Document doc, UIDocument uiDoc, IList<Curve> curves, SiteLayoutParameters parameters)
+    private bool CreateMassFromCurves(Document doc, UIDocument uiDoc, IList<Curve> curves, SiteLayoutParameters parameters)
     {
         _logger.LogInformation("Selected {CurveCount} boundary lines", curves.Count);
 
         Level baseLevel = GetBaseLevel(doc);
         _logger.LogInformation("Base level: {LevelName}", baseLevel.Name);
 
-        View activeView = uiDoc.ActiveView;
-        FamilyInstance? massInstance = MassCreationService.CreateSiteLayoutMass(doc, curves, parameters, baseLevel, activeView);
-
+        FamilyInstance? massInstance = MassCreationService.CreateSiteLayoutMass(doc, curves, parameters, baseLevel, uiDoc.ActiveView);
         _logger.LogInformation("Mass created successfully. ID={MassId}", massInstance?.Id);
-        return CommandResult.Succeeded();
+
+        return massInstance is not null;
     }
 
-    private CommandResult ApplyParametersToSelectedMass(Document doc, UIDocument uiDoc, FamilyInstance massInstance, SiteLayoutParameters parameters)
+    private bool ApplyParametersToSelectedMass(Document doc, UIDocument uiDoc, FamilyInstance massInstance, SiteLayoutParameters parameters)
     {
         _logger.LogInformation("Selected mass instance. ID={MassId}", massInstance.Id);
 
-        View activeView = uiDoc.ActiveView;
-        MassCreationService.ApplySiteLayoutToExistingMass(doc, massInstance, parameters, activeView);
-
+        MassCreationService.ApplySiteLayoutToExistingMass(doc, massInstance, parameters, uiDoc.ActiveView);
         _logger.LogInformation("Mass updated successfully. ID={MassId}", massInstance.Id);
-        return CommandResult.Succeeded();
+
+        return true;
     }
 
     private static SelectionSnapshot AnalyzeSelection(UIDocument uiDoc)
@@ -170,12 +165,9 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, SiteLay
             return SelectionSnapshot.MassForm(masses[0]);
         }
 
-        if (masses.Count > 1)
-        {
-            return SelectionSnapshot.Invalid("Выберите только одну форму.");
-        }
-
-        return SelectionSnapshot.Invalid("Выберите линии границы или одну форму.");
+        return masses.Count > 1
+            ? SelectionSnapshot.Invalid("Выберите только одну форму.")
+            : SelectionSnapshot.Invalid("Выберите линии границы или одну форму.");
     }
 
     private static void ShowSelectionError(string message)
@@ -298,16 +290,25 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, SiteLay
         FamilyInstance? MassInstance = null,
         string? ErrorMessage = null)
     {
-        public static SelectionSnapshot None() => new(SelectionKind.None);
+        public static SelectionSnapshot None()
+        {
+            return new(SelectionKind.None);
+        }
 
-        public static SelectionSnapshot BoundaryLines(IList<Curve> curves) =>
-            new(SelectionKind.BoundaryLines, Curves: curves);
+        public static SelectionSnapshot BoundaryLines(IList<Curve> curves)
+        {
+            return new(SelectionKind.BoundaryLines, Curves: curves);
+        }
 
-        public static SelectionSnapshot MassForm(FamilyInstance massInstance) =>
-            new(SelectionKind.MassForm, MassInstance: massInstance);
+        public static SelectionSnapshot MassForm(FamilyInstance massInstance)
+        {
+            return new(SelectionKind.MassForm, MassInstance: massInstance);
+        }
 
-        public static SelectionSnapshot Invalid(string errorMessage) =>
-            new(SelectionKind.Invalid, ErrorMessage: errorMessage);
+        public static SelectionSnapshot Invalid(string errorMessage)
+        {
+            return new(SelectionKind.Invalid, ErrorMessage: errorMessage);
+        }
     }
 
     private enum SelectionKind
