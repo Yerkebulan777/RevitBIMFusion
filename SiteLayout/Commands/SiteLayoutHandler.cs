@@ -18,17 +18,22 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
 
     public Result Execute(CommandContext context, out string message)
     {
+        UIDocument uidoc = CommandContext.UiApplication.ActiveUIDocument;
+        UIApplication uiapp = CommandContext.UiApplication;
+        View? activeView = uidoc.ActiveView;
+        Document? doc = uidoc.Document;
         message = string.Empty;
-        UIDocument? uidoc = CommandContext.UiApplication.ActiveUIDocument;
-        Document? doc = uidoc?.Document ?? throw new ArgumentNullException(nameof(uidoc));
+
+        ArgumentNullException.ThrowIfNull(doc, nameof(doc));
+        ArgumentNullException.ThrowIfNull(uiapp, nameof(uiapp));
+        ArgumentNullException.ThrowIfNull(activeView, nameof(activeView));
+
+        SiteLayoutParameters parameters = _window.ViewModel.GetParameters();
+        SiteLayoutParameters savedParams = SettingsService.LoadLastParameters();
 
         try
         {
-            SiteLayoutParameters savedParams = SettingsService.LoadLastParameters();
-            SiteLayoutParameters parameters = _window.ViewModel.GetParameters();
             _window.ViewModel.LoadParameters(savedParams);
-
-            SettingsService.SaveParameters(parameters);
 
             IList<Curve>? curves = SelectBoundaryLines(uidoc!);
 
@@ -42,22 +47,21 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
             _logger.LogInformation("Selected {CurveCount} boundary lines", curves.Count);
 
             Level baseLevel = GetBaseLevel(doc);
+
             _logger.LogInformation("Base level: {LevelName}", baseLevel.Name);
 
             EnsureLandAreaGlobalParameter(doc);
 
-            View activeView = uidoc!.ActiveView;
             FamilyInstance? massInstance = MassCreationService.CreateSiteLayoutMass(doc, curves, parameters, baseLevel, activeView);
 
             _logger.LogInformation("Mass created successfully. ID={MassId}", massInstance?.Id);
+
             return Result.Succeeded;
         }
         finally
         {
-            if (uidoc?.Application is UIApplication uiapp)
-            {
-                PressShowMassButton(uiapp);
-            }
+            SettingsService.SaveParameters(parameters);
+            PressShowMassButton(uiapp);
         }
     }
 
