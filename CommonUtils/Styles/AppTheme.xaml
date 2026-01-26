@@ -10,6 +10,7 @@
         <ResourceDictionary Source="pack://application:,,,/RespectUI;component/Controls/ContentDialog/Themes/ContentDialogHost.xaml" />
         <ResourceDictionary Source="pack://application:,,,/RespectUI;component/Controls/TitleBar/Themes/TitleBar.xaml" />
         <ResourceDictionary Source="pack://application:,,,/RespectUI;component/Controls/FluentWindow/Themes/FluentWindow.xaml" />
+        <ResourceDictionary Source="pack://application:,,,/RespectUI;component/Controls/Button/Button.xaml" />
     </ResourceDictionary.MergedDictionaries>
     <!--  Core color palette  -->
     <Color x:Key="Color.Background">#FFF6F7FB</Color>
@@ -61,6 +62,36 @@
     <SolidColorBrush x:Key="WindowForeground" Color="#FF111827" />
     <SolidColorBrush x:Key="ContentDialogSmokeFill" Color="#99000000" />
     <system:Double x:Key="ControlContentThemeFontSize">13</system:Double>
+
+    <!--  Button resources needed by Button.xaml  -->
+    <SolidColorBrush x:Key="ButtonBackground" Color="#FFFFFFFF" />
+    <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#FFF3F4F6" />
+    <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#FFE5E7EB" />
+    <SolidColorBrush x:Key="ButtonBackgroundDisabled" Color="#FFE5E7EB" />
+    <SolidColorBrush x:Key="ButtonBorderBrushPressed" Color="#FF2563EB" />
+    <SolidColorBrush x:Key="ButtonBorderBrushDisabled" Color="#FFE5E7EB" />
+    <SolidColorBrush x:Key="ButtonForegroundPressed" Color="#FF111827" />
+    <SolidColorBrush x:Key="ButtonForegroundDisabled" Color="#FF9CA3AF" />
+    <SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="#FF111827" />
+    <SolidColorBrush x:Key="ControlElevationBorderBrush" Color="#FFE2E8F0" />
+    <SolidColorBrush x:Key="AccentButtonBackground" Color="#FF2563EB" />
+    <SolidColorBrush x:Key="AccentButtonBackgroundPointerOver" Color="#FF1D4ED8" />
+    <SolidColorBrush x:Key="AccentButtonBackgroundPressed" Color="#FF1E40AF" />
+    <SolidColorBrush x:Key="AccentButtonForeground" Color="#FFFFFFFF" />
+    <SolidColorBrush x:Key="AccentButtonForegroundPointerOver" Color="#FFFFFFFF" />
+    <SolidColorBrush x:Key="AccentControlElevationBorderBrush" Color="#FF2563EB" />
+    <SolidColorBrush x:Key="ControlFillColorTransparentBrush" Color="Transparent" />
+    <SolidColorBrush x:Key="TextFillColorLightPrimaryBrush" Color="#FFFFFFFF" />
+    <SolidColorBrush x:Key="TextFillColorLightSecondaryBrush" Color="#FFEEEEEE" />
+    <SolidColorBrush x:Key="TextFillColorDarkPrimaryBrush" Color="#FF111827" />
+    <SolidColorBrush x:Key="TextFillColorDarkSecondaryBrush" Color="#FF374151" />
+    <Color x:Key="ControlStrongFillColorDark">#FF1F2937</Color>
+    <Color x:Key="ControlStrongFillColorLight">#FFFFFFFF</Color>
+    <Color x:Key="PaletteLightBlueColor">#FF3B82F6</Color>
+    <Color x:Key="PaletteRedColor">#FFEF4444</Color>
+    <Color x:Key="PaletteGreenColor">#FF10B981</Color>
+    <Color x:Key="PaletteOrangeColor">#FFF97316</Color>
+    <CornerRadius x:Key="ControlCornerRadius">6</CornerRadius>
 
     <!--  Default Focus Visual Style  -->
     <Style x:Key="DefaultControlFocusVisualStyle">
