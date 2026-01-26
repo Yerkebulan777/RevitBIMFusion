@@ -14,6 +14,7 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
     private readonly MassCreationService _massService = massService ?? throw new ArgumentNullException(nameof(massService));
     private readonly ILogger<SiteLayoutHandler> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     private readonly SiteLayoutParametersWindow _window = window ?? throw new ArgumentNullException(nameof(window));
+    private sealed record SelectionContext(SelectionMode Mode, IList<Curve> Curves, FamilyInstance? MassInstance);
 
     public Result Execute(CommandContext context, out string message)
     {
@@ -27,11 +28,10 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
         ArgumentNullException.ThrowIfNull(uiapp, nameof(uiapp));
         ArgumentNullException.ThrowIfNull(activeView, nameof(activeView));
 
-        SiteLayoutParameters savedParams = SettingsService.LoadLastParameters();
-        SiteLayoutParameters parameters = savedParams;
-
         try
         {
+            SiteLayoutParameters savedParams = SettingsService.LoadLastParameters();
+
             if (!TryGetSelectionContext(uidoc, out SelectionContext selectionContext, out string selectionMessage))
             {
                 _logger.LogWarning("Invalid SiteLayout selection: {SelectionMessage}", selectionMessage);
@@ -41,7 +41,7 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
 
             _window.ViewModel.LoadParameters(savedParams);
 
-            parameters = _window.ViewModel.GetParameters();
+            SiteLayoutParameters parameters = _window.ViewModel.GetParameters();
 
             EnsureLandAreaGlobalParameter(doc);
 
@@ -55,7 +55,7 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
 
                 _logger.LogInformation("Base level: {LevelName}", baseLevel.Name);
 
-                FamilyInstance? massInstance = MassCreationService.CreateSiteLayoutMass(doc, curves, parameters, baseLevel, activeView);
+                FamilyInstance? massInstance = _massService.CreateSiteLayoutMass(doc, curves, parameters, baseLevel, activeView);
 
                 _logger.LogInformation("Mass created successfully. ID={MassId}", massInstance?.Id);
             }
@@ -65,16 +65,17 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
 
                 _logger.LogInformation("Using existing mass instance. ID={MassId}", massInstance.Id);
 
-                MassCreationService.ApplySiteLayoutToExistingMass(doc, massInstance, parameters, activeView);
+                _massService.ApplySiteLayoutToExistingMass(doc, massInstance, parameters, activeView);
 
                 _logger.LogInformation("SiteLayout applied to existing mass. ID={MassId}", massInstance.Id);
             }
+
+            SettingsService.SaveParameters(parameters);
 
             return Result.Succeeded;
         }
         finally
         {
-            SettingsService.SaveParameters(parameters);
             PressShowMassButton(uiapp);
         }
     }
@@ -104,23 +105,9 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
     private static bool TryGetSelectionContext(UIDocument uiDoc, out SelectionContext selectionContext, out string message)
     {
         selectionContext = default!;
-        message = string.Empty;
+        message = "Выберите одну форму или замкнутые линии границ здания.";
 
         ICollection<ElementId> selectedIds = uiDoc.Selection.GetElementIds();
-
-        if (selectedIds.Count == 0)
-        {
-            message = "Не выбраны элементы. Выберите линии границы Mass или форму массы.";
-            return false;
-        }
-
-        IList<Curve>? curves = SelectBoundaryLines(uiDoc, selectedIds);
-
-        if (curves is { Count: > 0 })
-        {
-            selectionContext = new SelectionContext(SelectionMode.BoundaryLines, curves, null);
-            return true;
-        }
 
         if (selectedIds.Count == 1)
         {
@@ -133,7 +120,17 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
             }
         }
 
-        message = "Выберите только линии границы Mass или одну форму массы.";
+        if (selectedIds.Count > 1)
+        {
+            IList<Curve>? curves = SelectBoundaryLines(uiDoc, selectedIds);
+
+            if (curves is { Count: > 0 })
+            {
+                selectionContext = new SelectionContext(SelectionMode.BoundaryLines, curves, null);
+                return true;
+            }
+        }
+
         return false;
     }
 
@@ -144,11 +141,6 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
         foreach (ElementId elementId in selectedIds)
         {
             Element? element = uiDoc.Document.GetElement(elementId);
-
-            if (element is null)
-            {
-                return null;
-            }
 
             if (element is CurveElement curveElement)
             {
@@ -204,5 +196,5 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
         MassForm
     }
 
-    private sealed record SelectionContext(SelectionMode Mode, IList<Curve> Curves, FamilyInstance? MassInstance);
+
 }

@@ -1,5 +1,6 @@
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Structure;
+using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
 using SiteLayout.Models;
 using System.Diagnostics;
@@ -8,12 +9,13 @@ using System.Text.RegularExpressions;
 
 namespace SiteLayout.Services;
 
-public class MassCreationService
+public class MassCreationService(ILogger<MassCreationService> logger)
 {
+    private readonly ILogger<MassCreationService> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     private const string MassTemplateKeyword = "формообразующий элемент";
     private static readonly Regex LevelNameRegex = new(@"^(?:Уровень|Level)\s*(\d+)$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
-    public static FamilyInstance? CreateSiteLayoutMass(Document doc, IList<Curve> boundaryCurves, SiteLayoutParameters parameters, Level baseLevel, View? activeView = null)
+    public FamilyInstance? CreateSiteLayoutMass(Document doc, IList<Curve> boundaryCurves, SiteLayoutParameters parameters, Level baseLevel, View? activeView = null)
     {
         string templatePath = GetMassTemplatePathOrThrow(doc.Application);
 
@@ -44,7 +46,7 @@ public class MassCreationService
         }
     }
 
-    public static void ApplySiteLayoutToExistingMass(Document doc, FamilyInstance massInstance, SiteLayoutParameters parameters, View? activeView = null)
+    public void ApplySiteLayoutToExistingMass(Document doc, FamilyInstance massInstance, SiteLayoutParameters parameters, View? activeView = null)
     {
         if (doc is null)
         {
