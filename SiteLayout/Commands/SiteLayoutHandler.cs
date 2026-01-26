@@ -63,15 +63,12 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
 
     private static void EnsureLandAreaGlobalParameter(Document doc)
     {
+        double defaultAreaSqm = UnitManager.CubicFootToCubicMeter(0);
         const string landAreaParameterName = "Площадь земельного участка";
-        const double defaultAreaSqm = 0.0;
 
-        ElementId existingId = GlobalParametersManager.FindByName(doc, landAreaParameterName);
-        double? defaultValueInternal = existingId == ElementId.InvalidElementId
-            ? UnitUtils.ConvertToInternalUnits(defaultAreaSqm, UnitTypeId.SquareMeters)
-            : null;
+        GlobalParameter globalParameter = GlobalParameterHelper.GetOrCreateGlobalParameter(doc, landAreaParameterName, SpecTypeId.Area, defaultAreaSqm);
 
-        _ = GlobalParameterHelper.GetOrCreateGlobalParameter(doc, landAreaParameterName, SpecTypeId.Area, defaultValueInternal);
+        Console.WriteLine(globalParameter.Name);
 
         // TODO: Bind this global parameter to the target family parameter (details to be уточнены).
     }
