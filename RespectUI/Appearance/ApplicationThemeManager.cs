@@ -3,9 +3,9 @@
 // Copyright (C) Leszek Pomianowski and WPF UI Contributors.
 // All Rights Reserved.
 
-using RespectUI.Controls;
-
 namespace RespectUI.Appearance;
+
+using RespectUI.Controls;
 
 /// <summary>
 /// Allows to manage the application theme by swapping resource dictionaries containing dynamic resources with color information.
@@ -48,13 +48,19 @@ public static class ApplicationThemeManager
     /// Gets a value that indicates whether the application is currently using the high contrast theme.
     /// </summary>
     /// <returns><see langword="true"/> if application uses high contrast theme.</returns>
-    public static bool IsHighContrast() => _cachedApplicationTheme == ApplicationTheme.HighContrast;
+    public static bool IsHighContrast()
+    {
+        return _cachedApplicationTheme == ApplicationTheme.HighContrast;
+    }
 
     /// <summary>
     /// Gets a value that indicates whether the Windows is currently using the high contrast theme.
     /// </summary>
     /// <returns><see langword="true"/> if system uses high contrast theme.</returns>
-    public static bool IsSystemHighContrast() => SystemThemeManager.HighContrast;
+    public static bool IsSystemHighContrast()
+    {
+        return SystemThemeManager.HighContrast;
+    }
 
     /// <summary>
     /// Changes the current application theme.
@@ -255,12 +261,7 @@ public static class ApplicationThemeManager
         ApplicationTheme appApplicationTheme = GetAppTheme();
         SystemTheme sysTheme = GetSystemTheme();
 
-        if (appApplicationTheme != ApplicationTheme.Dark)
-        {
-            return false;
-        }
-
-        return sysTheme is SystemTheme.Dark or SystemTheme.CapturedMotion or SystemTheme.Glow;
+        return appApplicationTheme == ApplicationTheme.Dark && sysTheme is SystemTheme.Dark or SystemTheme.CapturedMotion or SystemTheme.Glow;
     }
 
     /// <summary>
@@ -271,12 +272,7 @@ public static class ApplicationThemeManager
         ApplicationTheme appApplicationTheme = GetAppTheme();
         SystemTheme sysTheme = GetSystemTheme();
 
-        if (appApplicationTheme != ApplicationTheme.Light)
-        {
-            return false;
-        }
-
-        return sysTheme is SystemTheme.Light or SystemTheme.Flow or SystemTheme.Sunrise;
+        return appApplicationTheme == ApplicationTheme.Light && sysTheme is SystemTheme.Light or SystemTheme.Flow or SystemTheme.Sunrise;
     }
 
     /// <summary>

@@ -22,8 +22,7 @@ public class PassiveScrollViewer : ScrollViewer
     /// </summary>
     public bool IsScrollSpillEnabled
     {
-        get { return (bool)GetValue(IsScrollSpillEnabledProperty); }
-        set { SetValue(IsScrollSpillEnabledProperty, value); }
+        get => (bool)GetValue(IsScrollSpillEnabledProperty); set => SetValue(IsScrollSpillEnabledProperty, value);
     }
 
     protected override void OnMouseWheel(MouseWheelEventArgs e)
@@ -46,10 +45,10 @@ public class PassiveScrollViewer : ScrollViewer
 
     private bool HasReachedEndOfScrolling(MouseWheelEventArgs e)
     {
-        var isScrollingUp = e.Delta > 0;
-        var isScrollingDown = e.Delta < 0;
-        var isTopOfViewport = VerticalOffset == 0;
-        var isBottomOfViewport = VerticalOffset >= ScrollableHeight;
+        bool isScrollingUp = e.Delta > 0;
+        bool isScrollingDown = e.Delta < 0;
+        bool isTopOfViewport = VerticalOffset == 0;
+        bool isBottomOfViewport = VerticalOffset >= ScrollableHeight;
 
         return (isScrollingUp && isTopOfViewport) || (isScrollingDown && isBottomOfViewport);
     }

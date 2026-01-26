@@ -20,7 +20,7 @@ public class Application : ExternalApplication
         }
         catch (Exception ex)
         {
-            TaskDialog.Show("RevitBIMFusion", $"Ошибка при загрузке плагина: {ex.Message}");
+            _ = TaskDialog.Show("RevitBIMFusion", $"Ошибка при загрузке плагина: {ex.Message}");
         }
     }
 

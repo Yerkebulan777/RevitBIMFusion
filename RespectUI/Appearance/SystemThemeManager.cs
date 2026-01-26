@@ -59,7 +59,7 @@ public static class SystemThemeManager
 
     private static SystemTheme GetCurrentSystemTheme()
     {
-        var currentTheme =
+        string currentTheme =
             Registry.GetValue(
                 "HKEY_CURRENT_USER\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Themes",
                 "CurrentTheme",
@@ -128,7 +128,7 @@ public static class SystemThemeManager
 
         /*if (currentTheme.Contains("custom.theme"))
             return ; custom can be light or dark*/
-        var rawAppsUseLightTheme = Registry.GetValue(
+        object? rawAppsUseLightTheme = Registry.GetValue(
             "HKEY_CURRENT_USER\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
             "AppsUseLightTheme",
             1
@@ -143,7 +143,7 @@ public static class SystemThemeManager
             return SystemTheme.Light;
         }
 
-        var rawSystemUsesLightTheme =
+        object rawSystemUsesLightTheme =
             Registry.GetValue(
                 "HKEY_CURRENT_USER\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
                 "SystemUsesLightTheme",

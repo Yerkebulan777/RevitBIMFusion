@@ -1,7 +1,5 @@
 using ExampleModule.ViewModels;
 
-using RespectUI.Controls;
-
 namespace ExampleModule.Views;
 
 public partial class AboutView : FluentWindow

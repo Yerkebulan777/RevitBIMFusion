@@ -94,8 +94,15 @@ public abstract class IconElement : FrameworkElement
     /// </summary>
     public static object? Coerce(DependencyObject _, object? baseValue)
     {
-        if (baseValue is null) return null;
-        if (baseValue is IconElement) return baseValue;
+        if (baseValue is null)
+        {
+            return null;
+        }
+
+        if (baseValue is IconElement)
+        {
+            return baseValue;
+        }
         // If we don't support IconSourceElement, just return baseValue or null.
         // Original code threw exception if not IconElement or IconSourceElement.
         // Here we assume if it's not IconElement, it might be acceptable if someone passed something else but property is typed IconElement so...

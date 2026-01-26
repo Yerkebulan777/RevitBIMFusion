@@ -9,6 +9,7 @@
 
 using Microsoft.Win32;
 using RespectUI.Controls;
+using System.Windows;
 using Windows.Win32;
 using Windows.Win32.Foundation;
 using Windows.Win32.Graphics.Dwm;
@@ -60,8 +61,10 @@ internal static class UnsafeNativeMethods
     /// <param name="window">The window.</param>
     /// <param name="color">The color.</param>
     /// <returns><see langword="true" /> if invocation of native Windows function succeeds.</returns>
-    public static bool ApplyBorderColor(Window window, Color color) =>
-        GetHandle(window, out IntPtr windowHandle) && ApplyBorderColor(windowHandle, color);
+    public static bool ApplyBorderColor(Window window, Color color)
+    {
+        return GetHandle(window, out IntPtr windowHandle) && ApplyBorderColor(windowHandle, color);
+    }
 
     /// <summary>
     /// Tries to apply the color of the border.
@@ -69,8 +72,10 @@ internal static class UnsafeNativeMethods
     /// <param name="window">The window.</param>
     /// <param name="color">The color.</param>
     /// <returns><see langword="true" /> if invocation of native Windows function succeeds.</returns>
-    public static bool ApplyBorderColor(Window window, int color) =>
-        GetHandle(window, out IntPtr windowHandle) && ApplyBorderColor(windowHandle, color);
+    public static bool ApplyBorderColor(Window window, int color)
+    {
+        return GetHandle(window, out IntPtr windowHandle) && ApplyBorderColor(windowHandle, color);
+    }
 
     /// <summary>
     /// Tries to apply the color of the border.
@@ -91,17 +96,7 @@ internal static class UnsafeNativeMethods
     /// <returns><see langword="true"/> if invocation of native Windows function succeeds.</returns>
     public static unsafe bool ApplyBorderColor(IntPtr handle, int color)
     {
-        if (handle == IntPtr.Zero)
-        {
-            return false;
-        }
-
-        if (!PInvoke.IsWindow(new HWND(handle)))
-        {
-            return false;
-        }
-
-        return PInvoke.DwmSetWindowAttribute(
+        return handle != IntPtr.Zero && PInvoke.IsWindow(new HWND(handle)) && PInvoke.DwmSetWindowAttribute(
                 new HWND(handle),
                 DWMWINDOWATTRIBUTE.DWMWA_BORDER_COLOR,
                 &color,
@@ -137,8 +132,10 @@ internal static class UnsafeNativeMethods
     /// </summary>
     /// <param name="window">The window to which the effect is to be applied.</param>
     /// <returns><see langword="true"/> if invocation of native Windows function succeeds.</returns>
-    public static bool RemoveWindowDarkMode(Window? window) =>
-        GetHandle(window, out IntPtr windowHandle) && RemoveWindowDarkMode(windowHandle);
+    public static bool RemoveWindowDarkMode(Window? window)
+    {
+        return GetHandle(window, out IntPtr windowHandle) && RemoveWindowDarkMode(windowHandle);
+    }
 
     /// <summary>
     /// Tries to remove ImmersiveDarkMode effect from the window handle.
@@ -169,8 +166,10 @@ internal static class UnsafeNativeMethods
     /// </summary>
     /// <param name="window">The window to which the effect is to be applied.</param>
     /// <returns><see langword="true"/> if invocation of native Windows function succeeds.</returns>
-    public static bool ApplyWindowDarkMode(Window? window) =>
-        GetHandle(window, out IntPtr windowHandle) && ApplyWindowDarkMode(windowHandle);
+    public static bool ApplyWindowDarkMode(Window? window)
+    {
+        return GetHandle(window, out IntPtr windowHandle) && ApplyWindowDarkMode(windowHandle);
+    }
 
     /// <summary>
     /// Tries to apply ImmersiveDarkMode effect for the window handle.
@@ -239,7 +238,7 @@ internal static class UnsafeNativeMethods
             return false;
         }
 
-        var windowStyleLong = PInvoke.GetWindowLong(new HWND(handle), WINDOW_LONG_PTR_INDEX.GWL_STYLE);
+        int windowStyleLong = PInvoke.GetWindowLong(new HWND(handle), WINDOW_LONG_PTR_INDEX.GWL_STYLE);
         windowStyleLong &= ~(int)WINDOW_STYLE.WS_SYSMENU;
 
         IntPtr result = SetWindowLong(handle, WINDOW_LONG_PTR_INDEX.GWL_STYLE, windowStyleLong);
@@ -254,7 +253,7 @@ internal static class UnsafeNativeMethods
     {
         try
         {
-            var accentColorValue = Registry.GetValue(
+            object? accentColorValue = Registry.GetValue(
                 @"HKEY_CURRENT_USER\Software\Microsoft\Windows\DWM",
                 "AccentColor",
                 null
@@ -262,8 +261,8 @@ internal static class UnsafeNativeMethods
 
             if (accentColorValue is not null)
             {
-                var accentColor = (uint)(int)accentColorValue;
-                var values = BitConverter.GetBytes(accentColor);
+                uint accentColor = (uint)(int)accentColorValue;
+                byte[] values = BitConverter.GetBytes(accentColor);
 
                 return Color.FromArgb(255, values[0], values[1], values[2]);
             }
@@ -356,7 +355,7 @@ internal static class UnsafeNativeMethods
             return false;
         }
 
-        var wtaOptions = new WTA_OPTIONS()
+        WTA_OPTIONS wtaOptions = new()
         {
             dwFlags = PInvoke.WTNCA_NODRAWCAPTION,
             dwMask =

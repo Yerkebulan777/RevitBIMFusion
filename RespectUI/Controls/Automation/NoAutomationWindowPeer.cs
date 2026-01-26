@@ -1,4 +1,8 @@
-﻿namespace RespectUI.Controls.Automation;
+﻿using System.Collections.Generic;
+using System.Windows;
+using System.Windows.Automation.Peers;
+
+namespace RespectUI.Controls;
 
 /// <summary>
 ///     Windows peer disabling automation. Removes freezes when using Tooltip, Popup
@@ -6,7 +10,7 @@
 /// <remarks>
 ///     
 /// </remarks>
-public sealed class NoAutomationWindowPeer(Window owner) : WindowAutomationPeer(owner)
+public sealed class NoAutomationWindowPeer(System.Windows.Window owner) : WindowAutomationPeer(owner)
 {
     protected override List<AutomationPeer> GetChildrenCore()
     {

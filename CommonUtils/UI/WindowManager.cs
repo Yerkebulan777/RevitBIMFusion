@@ -36,6 +36,7 @@ namespace CommonUtils.UI
             };
         }
 
+
         [DllImport("user32.dll")]
         [return: MarshalAs(UnmanagedType.Bool)]
         private static extern bool SetForegroundWindow(IntPtr hWnd);

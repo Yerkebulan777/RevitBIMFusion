@@ -7,7 +7,7 @@
 // Copyright (C) Leszek Pomianowski and WPF UI Contributors.
 // All Rights Reserved.
 
-namespace RespectUI.Controls.NumberBox;
+namespace RespectUI.Controls;
 
 /// <summary>
 /// Defines values that specify how the spin buttons used to increment or decrement the <see cref="NumberBox.Value"/> are displayed.

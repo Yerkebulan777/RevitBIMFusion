@@ -166,14 +166,9 @@ namespace CommonUtils.Diagnostics
         /// </summary>
         private static bool IsSystemAssembly(string? name)
         {
-            if (!string.IsNullOrEmpty(name))
-            {
-                return name.StartsWith("System.") ||
+            return !string.IsNullOrEmpty(name) && (name.StartsWith("System.") ||
                        name.StartsWith("Microsoft.") ||
-                       name.IndexOf("mscorlib", StringComparison.OrdinalIgnoreCase) >= 0;
-            }
-
-            return false;
+                       name.IndexOf("mscorlib", StringComparison.OrdinalIgnoreCase) >= 0);
         }
 
     }

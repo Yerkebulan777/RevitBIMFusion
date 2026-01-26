@@ -37,7 +37,7 @@ public static class WindowBackdrop
     /// <param name="window">The window to which the backdrop effect will be applied.</param>
     /// <param name="backdropType">The type of backdrop effect to apply. Determines the visual appearance of the window's backdrop.</param>
     /// <returns><see langword="true"/> if the operation was successful; otherwise, <see langword="false"/>.</returns>
-    public static bool ApplyBackdrop(Window? window, WindowBackdropType backdropType)
+    public static bool ApplyBackdrop(System.Windows.Window? window, WindowBackdropType backdropType)
     {
         if (window is null)
         {
@@ -48,17 +48,12 @@ public static class WindowBackdrop
         {
             IntPtr windowHandle = new WindowInteropHelper(window).Handle;
 
-            if (windowHandle == IntPtr.Zero)
-            {
-                return false;
-            }
-
-            return ApplyBackdrop(windowHandle, backdropType);
+            return windowHandle != IntPtr.Zero && ApplyBackdrop(windowHandle, backdropType);
         }
 
         window.Loaded += (sender, _1) =>
         {
-            IntPtr windowHandle = new WindowInteropHelper(sender as Window)?.Handle ?? IntPtr.Zero;
+            IntPtr windowHandle = new WindowInteropHelper(sender as System.Windows.Window)?.Handle ?? IntPtr.Zero;
 
             if (windowHandle == IntPtr.Zero)
             {
@@ -89,43 +84,30 @@ public static class WindowBackdrop
             return false;
         }
 
-        if (ApplicationThemeManager.GetAppTheme() == ApplicationTheme.Dark)
-        {
-            _ = UnsafeNativeMethods.ApplyWindowDarkMode(hWnd);
-        }
-        else
-        {
-            _ = UnsafeNativeMethods.RemoveWindowDarkMode(hWnd);
-        }
+        _ = ApplicationThemeManager.GetAppTheme() == ApplicationTheme.Dark
+            ? UnsafeNativeMethods.ApplyWindowDarkMode(hWnd)
+            : UnsafeNativeMethods.RemoveWindowDarkMode(hWnd);
 
         _ = UnsafeNativeMethods.RemoveWindowCaption(hWnd);
 
         // 22H1
-        if (!Win32Utilities.IsOSWindows11Insider1OrNewer)
-        {
-            if (backdropType != WindowBackdropType.None)
+        return !Win32Utilities.IsOSWindows11Insider1OrNewer
+            ? backdropType != WindowBackdropType.None && ApplyLegacyMicaBackdrop(hWnd)
+            : backdropType switch
             {
-                return ApplyLegacyMicaBackdrop(hWnd);
-            }
-
-            return false;
-        }
-
-        return backdropType switch
-        {
-            WindowBackdropType.Auto => ApplyDwmwWindowAttribute(hWnd, DWM_SYSTEMBACKDROP_TYPE.DWMSBT_AUTO),
-            WindowBackdropType.Mica => ApplyDwmwWindowAttribute(hWnd, DWM_SYSTEMBACKDROP_TYPE.DWMSBT_MAINWINDOW),
-            WindowBackdropType.Acrylic => ApplyDwmwWindowAttribute(hWnd, DWM_SYSTEMBACKDROP_TYPE.DWMSBT_TRANSIENTWINDOW),
-            WindowBackdropType.Tabbed => ApplyDwmwWindowAttribute(hWnd, DWM_SYSTEMBACKDROP_TYPE.DWMSBT_TABBEDWINDOW),
-            _ => ApplyDwmwWindowAttribute(hWnd, DWM_SYSTEMBACKDROP_TYPE.DWMSBT_NONE),
-        };
+                WindowBackdropType.Auto => ApplyDwmwWindowAttribute(hWnd, DWM_SYSTEMBACKDROP_TYPE.DWMSBT_AUTO),
+                WindowBackdropType.Mica => ApplyDwmwWindowAttribute(hWnd, DWM_SYSTEMBACKDROP_TYPE.DWMSBT_MAINWINDOW),
+                WindowBackdropType.Acrylic => ApplyDwmwWindowAttribute(hWnd, DWM_SYSTEMBACKDROP_TYPE.DWMSBT_TRANSIENTWINDOW),
+                WindowBackdropType.Tabbed => ApplyDwmwWindowAttribute(hWnd, DWM_SYSTEMBACKDROP_TYPE.DWMSBT_TABBEDWINDOW),
+                _ => ApplyDwmwWindowAttribute(hWnd, DWM_SYSTEMBACKDROP_TYPE.DWMSBT_NONE),
+            };
     }
 
     /// <summary>
-    /// Tries to remove backdrop effects if they have been applied to the <see cref="Window"/>.
+    /// Tries to remove backdrop effects if they have been applied to the <see cref="System.Windows.Window"/>.
     /// </summary>
     /// <param name="window">The window from which the effect should be removed.</param>
-    public static bool RemoveBackdrop(Window? window)
+    public static bool RemoveBackdrop(System.Windows.Window? window)
     {
         if (window is null)
         {
@@ -182,11 +164,11 @@ public static class WindowBackdrop
     }
 
     /// <summary>
-    /// Tries to remove background from <see cref="Window"/> and it's composition area.
+    /// Tries to remove background from <see cref="System.Windows.Window"/> and it's composition area.
     /// </summary>
     /// <param name="window">Window to manipulate.</param>
     /// <returns><see langword="true"/> if operation was successful.</returns>
-    public static bool RemoveBackground(Window? window)
+    public static bool RemoveBackground(System.Windows.Window? window)
     {
         if (window is null)
         {
@@ -203,7 +185,7 @@ public static class WindowBackdrop
             return false;
         }
 
-        var windowSource = HwndSource.FromHwnd(windowHandle);
+        HwndSource? windowSource = HwndSource.FromHwnd(windowHandle);
 
         // Remove background from client area
         if (windowSource?.Handle != IntPtr.Zero && windowSource?.CompositionTarget != null)
@@ -214,7 +196,7 @@ public static class WindowBackdrop
         return true;
     }
 
-    public static unsafe bool RemoveTitlebarBackground(Window? window)
+    public static unsafe bool RemoveTitlebarBackground(System.Windows.Window? window)
     {
         if (window is null)
         {
@@ -294,7 +276,7 @@ public static class WindowBackdrop
             return false;
         }
 
-        var windowSource = HwndSource.FromHwnd(hWnd);
+        HwndSource? windowSource = HwndSource.FromHwnd(hWnd);
 
         // Restore client area background
         if (windowSource?.Handle != IntPtr.Zero && windowSource?.CompositionTarget != null)

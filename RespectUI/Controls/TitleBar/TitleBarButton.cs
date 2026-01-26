@@ -9,7 +9,7 @@ using Windows.Win32;
 // ReSharper disable once CheckNamespace
 namespace RespectUI.Controls;
 
-public class TitleBarButton : Button
+public class TitleBarButton : System.Windows.Controls.Button
 {
     /// <summary>Identifies the <see cref="ButtonType"/> dependency property.</summary>
     public static readonly DependencyProperty ButtonTypeProperty = DependencyProperty.Register(
@@ -50,6 +50,14 @@ public class TitleBarButton : Button
         )
     );
 
+    /// <summary>Identifies the <see cref="MouseOverBackground"/> dependency property.</summary>
+    public static readonly DependencyProperty MouseOverBackgroundProperty = DependencyProperty.Register(
+        nameof(MouseOverBackground),
+        typeof(Brush),
+        typeof(TitleBarButton),
+        new PropertyMetadata(System.Windows.Controls.Border.BackgroundProperty.DefaultMetadata.DefaultValue)
+    );
+
     /// <summary>
     /// Gets or sets the type of the button.
     /// </summary>
@@ -81,6 +89,17 @@ public class TitleBarButton : Button
     {
         get => (Brush)GetValue(RenderButtonsForegroundProperty);
         set => SetValue(RenderButtonsForegroundProperty, value);
+    }
+
+    /// <summary>
+    /// Gets or sets background <see cref="Brush"/> when the user mouses over the button.
+    /// </summary>
+    [Bindable(true)]
+    [Category("Appearance")]
+    public Brush MouseOverBackground
+    {
+        get => (Brush)GetValue(MouseOverBackgroundProperty);
+        set => SetValue(MouseOverBackgroundProperty, value);
     }
 
     public bool IsHovered { get; private set; }
@@ -214,7 +233,7 @@ public class TitleBarButton : Button
 
     protected void OnButtonTypeChanged(DependencyPropertyChangedEventArgs e)
     {
-        var buttonType = (TitleBarButtonType)e.NewValue;
+        TitleBarButtonType buttonType = (TitleBarButtonType)e.NewValue;
 
         _returnValue = buttonType switch
         {

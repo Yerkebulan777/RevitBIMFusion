@@ -3,11 +3,11 @@
 // Copyright (C) Leszek Pomianowski and WPF UI Contributors.
 // All Rights Reserved.
 
-// ReSharper disable once CheckNamespace
-namespace RespectUI.Controls;
 
 using RespectUI.Extensions;
 
+// ReSharper disable once CheckNamespace
+namespace RespectUI.Controls;
 /// <summary>
 /// Represents a text element containing an icon glyph.
 /// </summary>
@@ -82,7 +82,7 @@ public class SymbolIcon : FontIcon
 
     private static void OnFilledChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        var self = (SymbolIcon)d;
+        SymbolIcon self = (SymbolIcon)d;
         self.SetFontReference();
         self.OnGlyphChanged();
     }

@@ -1,4 +1,3 @@
-using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 
 namespace RevitBIMFusion.Infrastructure.Availability;
@@ -13,9 +12,6 @@ public class SelectionAvailabilityController : IExternalCommandAvailability
     {
         UIDocument? uiDocument = applicationData.ActiveUIDocument;
 
-        if (uiDocument is null)
-            return false;
-
-        return uiDocument.Selection.GetElementIds().Count > 0;
+        return uiDocument is not null && uiDocument.Selection.GetElementIds().Count > 0;
     }
 }

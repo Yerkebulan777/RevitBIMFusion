@@ -18,11 +18,7 @@ internal sealed class ContentDialogHostController
 
     private bool _hostWindowBlocked;
     private bool _siblingsIsDisabled;
-    private bool _dialogActive;
-
     private IInputElement? _previousFocusedElement;
-
-    private bool _isDisableSiblingsEnabled;
 
     public ContentDialogHostController(DependencyObject host)
     {
@@ -31,37 +27,37 @@ internal sealed class ContentDialogHostController
 
     public bool IsDisableSiblingsEnabled
     {
-        get => _isDisableSiblingsEnabled;
+        get;
         set
         {
-            if (_isDisableSiblingsEnabled == value)
+            if (field == value)
             {
                 return;
             }
 
-            _isDisableSiblingsEnabled = value;
+            field = value;
 
-            if (!_dialogActive)
+            if (!IsDialogActive)
             {
                 return;
             }
 
-            if (_isDisableSiblingsEnabled && !_siblingsIsDisabled)
+            if (field && !_siblingsIsDisabled)
             {
                 DisableHostSiblings();
             }
-            else if (!_isDisableSiblingsEnabled && _siblingsIsDisabled)
+            else if (!field && _siblingsIsDisabled)
             {
                 RestoreDialogHostSiblings();
             }
         }
     }
 
-    public bool IsDialogActive => _dialogActive;
+    public bool IsDialogActive { get; private set; }
 
     public void HandleDialogAdded()
     {
-        if (_dialogActive)
+        if (IsDialogActive)
         {
             return;
         }
@@ -74,12 +70,12 @@ internal sealed class ContentDialogHostController
             DisableHostSiblings();
         }
 
-        _dialogActive = true;
+        IsDialogActive = true;
     }
 
     public void HandleDialogRemoved()
     {
-        if (!_dialogActive)
+        if (!IsDialogActive)
         {
             return;
         }
@@ -92,20 +88,13 @@ internal sealed class ContentDialogHostController
         UnblockHostWindowInput();
         RestorePreviousFocus();
 
-        _dialogActive = false;
+        IsDialogActive = false;
     }
 
     private void StorePreviousFocus()
     {
         IInputElement? focused = Keyboard.FocusedElement;
-        if (IsValidInputElement(focused))
-        {
-            _previousFocusedElement = focused;
-        }
-        else
-        {
-            _previousFocusedElement = null;
-        }
+        _previousFocusedElement = IsValidInputElement(focused) ? focused : null;
     }
 
     private void RestorePreviousFocus()
@@ -121,7 +110,7 @@ internal sealed class ContentDialogHostController
                         && IsValidInputElement(_previousFocusedElement)
                     )
                     {
-                        _previousFocusedElement.Focus();
+                        _ = _previousFocusedElement.Focus();
                     }
 
                     _previousFocusedElement = null;
@@ -140,7 +129,7 @@ internal sealed class ContentDialogHostController
     {
         _disabledElements.Clear();
 
-        var parent = GetParent(_host);
+        DependencyObject? parent = GetParent(_host);
         if (parent == null)
         {
             return;
@@ -149,7 +138,7 @@ internal sealed class ContentDialogHostController
         // Simplified disabled logic for Framework project
         if (parent is Panel panel)
         {
-            foreach (var child in panel.Children.OfType<UIElement>())
+            foreach (UIElement child in panel.Children.OfType<UIElement>())
             {
                 DisableNonHostElement(child);
             }
@@ -161,7 +150,7 @@ internal sealed class ContentDialogHostController
         else
         {
             // Fallback to logical tree
-            foreach (var obj in LogicalTreeHelper.GetChildren(parent).OfType<DependencyObject>())
+            foreach (DependencyObject obj in LogicalTreeHelper.GetChildren(parent).OfType<DependencyObject>())
             {
                 DisableNonHostElement(obj);
             }
@@ -172,7 +161,7 @@ internal sealed class ContentDialogHostController
 
     private void RestoreDialogHostSiblings()
     {
-        foreach (var obj in _disabledElements)
+        foreach (DependencyObject obj in _disabledElements)
         {
             switch (obj)
             {
@@ -206,12 +195,12 @@ internal sealed class ContentDialogHostController
         {
             if (d is UIElement { IsEnabled: true } ui)
             {
-                _disabledElements.Add(d);
+                _ = _disabledElements.Add(d);
                 ui.SetCurrentValue(UIElement.IsEnabledProperty, false);
             }
             else if (d is FrameworkContentElement { IsEnabled: true } fce)
             {
-                _disabledElements.Add(d);
+                _ = _disabledElements.Add(d);
                 fce.SetCurrentValue(ContentElement.IsEnabledProperty, false);
             }
         }
@@ -242,13 +231,13 @@ internal sealed class ContentDialogHostController
             _hostInputBindings = [.. window.InputBindings.Cast<InputBinding>()];
             _inputBindingCommandStates.Clear();
 
-            foreach (var inputBinding in _hostInputBindings)
+            foreach (InputBinding inputBinding in _hostInputBindings)
             {
-                var commandBinding = BindingOperations.GetBindingBase(
+                BindingBase? commandBinding = BindingOperations.GetBindingBase(
                     inputBinding,
                     InputBinding.CommandProperty
                 );
-                var commandValue = commandBinding == null ? inputBinding.Command : null;
+                ICommand? commandValue = commandBinding == null ? inputBinding.Command : null;
 
                 if (commandBinding != null)
                 {
@@ -287,11 +276,11 @@ internal sealed class ContentDialogHostController
 
         if (_hostInputBindings != null)
         {
-            foreach (var ib in _hostInputBindings)
+            foreach (InputBinding ib in _hostInputBindings)
             {
-                window.InputBindings.Add(ib);
+                _ = window.InputBindings.Add(ib);
 
-                if (_inputBindingCommandStates.TryGetValue(ib, out var state))
+                if (_inputBindingCommandStates.TryGetValue(ib, out InputBindingCommandState state))
                 {
                     if (state.CommandBinding != null)
                     {
@@ -314,9 +303,9 @@ internal sealed class ContentDialogHostController
 
         if (_hostCommandBindings != null)
         {
-            foreach (var cb in _hostCommandBindings)
+            foreach (CommandBinding cb in _hostCommandBindings)
             {
-                window.CommandBindings.Add(cb);
+                _ = window.CommandBindings.Add(cb);
             }
 
             _hostCommandBindings = null;
@@ -327,7 +316,7 @@ internal sealed class ContentDialogHostController
 
     private bool IsPartOfHost(DependencyObject d)
     {
-        var current = d;
+        DependencyObject? current = d;
         while (current != null)
         {
             if (ReferenceEquals(current, _host))
@@ -343,8 +332,7 @@ internal sealed class ContentDialogHostController
 
     private void HostAccessKeySuppressHandler(object sender, AccessKeyPressedEventArgs e)
     {
-        var target = e.Target as DependencyObject;
-        if (target is null)
+        if (e.Target is not DependencyObject target)
         {
             return;
         }
@@ -378,13 +366,13 @@ internal sealed class ContentDialogHostController
     {
         try
         {
-            var p = VisualTreeHelper.GetParent(d);
+            DependencyObject p = VisualTreeHelper.GetParent(d);
             if (p != null)
             {
                 return p;
             }
 
-            var lp = LogicalTreeHelper.GetParent(d);
+            DependencyObject lp = LogicalTreeHelper.GetParent(d);
             if (lp != null)
             {
                 return lp;
@@ -395,12 +383,7 @@ internal sealed class ContentDialogHostController
             // ignored
         }
 
-        if (d is FrameworkElement fe)
-        {
-            return fe.Parent ?? fe.TemplatedParent;
-        }
-
-        return null;
+        return d is FrameworkElement fe ? fe.Parent ?? fe.TemplatedParent : null;
     }
 
     private readonly record struct InputBindingCommandState(

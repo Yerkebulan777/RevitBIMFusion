@@ -73,12 +73,9 @@ public class MassCreationService
     {
         string templatePath = FindMassTemplatePath(app);
 
-        if (string.IsNullOrEmpty(templatePath) || !File.Exists(templatePath))
-        {
-            throw new Exception("Шаблон формообразующего элемента не найден.");
-        }
-
-        return templatePath;
+        return string.IsNullOrEmpty(templatePath) || !File.Exists(templatePath)
+            ? throw new Exception("Шаблон формообразующего элемента не найден.")
+            : templatePath;
     }
 
     private static string FindMassTemplatePath(Autodesk.Revit.ApplicationServices.Application app)

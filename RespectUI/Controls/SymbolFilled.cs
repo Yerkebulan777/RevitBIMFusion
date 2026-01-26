@@ -9,7 +9,6 @@ namespace RespectUI.Controls;
 /// Represents a list of filled Fluent System Icons <c>v.1.1.316</c>.
 /// <para>May be converted to <see langword="char"/> using <c>GetGlyph()</c> or to <see langword="string"/> using <c>GetString()</c></para>
 /// </summary>
-#pragma warning disable CS1591
 public enum SymbolFilled
 {
     /// <summary>
@@ -9254,6 +9253,3 @@ public enum SymbolFilled
     VideoShortMultiple32 = 0xF0BB1,
     VideoShortMultiple48 = 0xF0BB2,
 }
-
-#pragma warning restore CS1591
-

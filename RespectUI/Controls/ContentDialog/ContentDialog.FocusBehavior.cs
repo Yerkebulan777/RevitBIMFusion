@@ -3,7 +3,6 @@
 // Copied to Framework project: 2026-01-20
 
 using System.Windows.Media.Media3D;
-using UiButton = RespectUI.Controls.Button;
 using WinButton = System.Windows.Controls.Button;
 
 namespace RespectUI.Controls;
@@ -14,17 +13,9 @@ public partial class ContentDialog
 
     public bool IsFocusInsideDialog()
     {
-        if (Dispatcher is not { HasShutdownStarted: false, HasShutdownFinished: false })
-        {
-            return false;
-        }
-
-        if (Dispatcher.CheckAccess())
-        {
-            return IsFocusInsideDialogCore(Keyboard.FocusedElement);
-        }
-
-        throw new InvalidOperationException("IsFocusInsideDialog can only be called from the UI thread.");
+        return Dispatcher is { HasShutdownStarted: false, HasShutdownFinished: false } && (Dispatcher.CheckAccess()
+            ? IsFocusInsideDialogCore(Keyboard.FocusedElement)
+            : throw new InvalidOperationException("IsFocusInsideDialog can only be called from the UI thread."));
     }
 
     protected override void OnPreviewLostKeyboardFocus(KeyboardFocusChangedEventArgs e)
@@ -35,7 +26,7 @@ public partial class ContentDialog
         }
 
         // Window.GetWindow(this) might be null if not loaded or if used differently
-        var window = Window.GetWindow(this);
+        Window window = Window.GetWindow(this);
         if (e.NewFocus == null || window is not { IsActive: true })
         {
             return;
@@ -47,17 +38,10 @@ public partial class ContentDialog
 
             _suppressFocusRestore = true;
 
-            Dispatcher.BeginInvoke(
+            _ = Dispatcher.BeginInvoke(
                 () =>
                 {
-                    if (e.OldFocus is { } old && IsFocusInsideDialogCore(old))
-                    {
-                        e.OldFocus.Focus();
-                    }
-                    else
-                    {
-                        Focus();
-                    }
+                    _ = e.OldFocus is { } old && IsFocusInsideDialogCore(old) ? e.OldFocus.Focus() : Focus();
 
                     _suppressFocusRestore = false;
                 },
@@ -73,7 +57,7 @@ public partial class ContentDialog
             return false;
         }
 
-        var current = focused;
+        DependencyObject? current = focused;
 
         while (current != null)
         {
@@ -95,12 +79,12 @@ public partial class ContentDialog
 
     protected virtual void SetInitialFocus()
     {
-        var content = Content as DependencyObject;
+        DependencyObject? content = Content as DependencyObject;
 
-        var firstFocusable = FindDescendant<Control>(content, IsSafelyFocusable);
+        Control? firstFocusable = FindDescendant<Control>(content, IsSafelyFocusable);
         if (firstFocusable is not null)
         {
-            firstFocusable.Focus();
+            _ = firstFocusable.Focus();
             return;
         }
 
@@ -109,24 +93,24 @@ public partial class ContentDialog
             return;
         }
 
-        var templateDefault = FindDescendant<WinButton>(
+        WinButton? templateDefault = FindDescendant<WinButton>(
             this,
             b => b is { IsDefault: true } && IsSafelyFocusable(b)
         );
 
         if (templateDefault is not null)
         {
-            templateDefault.Focus();
+            _ = templateDefault.Focus();
             return;
         }
 
         SetCurrentValue(FocusableProperty, true);
-        Focus();
+        _ = Focus();
     }
 
     private bool FocusBuiltInButton()
     {
-        var safelyButtons = new List<WinButton>();
+        List<WinButton> safelyButtons = [];
 
         if (GetTemplateChild("PrimaryButton") is WinButton primaryBtn && IsSafelyFocusable(primaryBtn))
         {
@@ -143,18 +127,18 @@ public partial class ContentDialog
             safelyButtons.Add(secondaryBtn);
         }
 
-        foreach (var btn in safelyButtons)
+        foreach (WinButton btn in safelyButtons)
         {
             if (btn.IsDefault)
             {
-                btn.Focus();
+                _ = btn.Focus();
                 return true;
             }
         }
 
         if (safelyButtons.Count > 0)
         {
-            safelyButtons[0].Focus();
+            _ = safelyButtons[0].Focus();
             return true;
         }
 
@@ -173,11 +157,11 @@ public partial class ContentDialog
         {
             if (root is Visual or Visual3D)
             {
-                var childrenCount = VisualTreeHelper.GetChildrenCount(root);
+                int childrenCount = VisualTreeHelper.GetChildrenCount(root);
 
-                for (var i = 0; i < childrenCount; i++)
+                for (int i = 0; i < childrenCount; i++)
                 {
-                    var child = VisualTreeHelper.GetChild(root, i);
+                    DependencyObject child = VisualTreeHelper.GetChild(root, i);
 
                     if (child is T t && predicate(t))
                     {
@@ -194,7 +178,7 @@ public partial class ContentDialog
                 return null;
             }
 
-            foreach (var logicalChild in LogicalTreeHelper.GetChildren(root))
+            foreach (object? logicalChild in LogicalTreeHelper.GetChildren(root))
             {
                 if (logicalChild is not DependencyObject child)
                 {
@@ -230,7 +214,7 @@ public partial class ContentDialog
             case Control { IsTabStop: false }:
             case ContentElement { Focusable: false }:
             case UIElement3D { Focusable: false }:
-            case UiButton { Appearance: ControlAppearance.Danger or ControlAppearance.Caution }:
+            case Button { Appearance: ControlAppearance.Danger or ControlAppearance.Caution }:
                 return false;
         }
 

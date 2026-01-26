@@ -4,7 +4,7 @@ public static class VisualExtensions
 {
     public static T? FindVisualParent<T>(this DependencyObject element) where T : FrameworkElement
     {
-        var parentElement = (FrameworkElement?)VisualTreeHelper.GetParent(element);
+        FrameworkElement? parentElement = (FrameworkElement?)VisualTreeHelper.GetParent(element);
         while (parentElement is not null)
         {
             if (parentElement is T parent)
@@ -20,7 +20,7 @@ public static class VisualExtensions
 
     public static T? FindVisualParent<T>(this DependencyObject element, string name) where T : FrameworkElement
     {
-        var parentElement = (FrameworkElement?)VisualTreeHelper.GetParent(element);
+        FrameworkElement? parentElement = (FrameworkElement?)VisualTreeHelper.GetParent(element);
         while (parentElement is not null)
         {
             if (parentElement is T parent)
@@ -39,9 +39,9 @@ public static class VisualExtensions
 
     public static T? FindVisualChild<T>(this DependencyObject element) where T : Visual
     {
-        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(element); i++)
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(element); i++)
         {
-            var childElement = (FrameworkElement?)VisualTreeHelper.GetChild(element, i);
+            FrameworkElement? childElement = (FrameworkElement?)VisualTreeHelper.GetChild(element, i);
             if (childElement is null)
             {
                 return null;
@@ -52,7 +52,7 @@ public static class VisualExtensions
                 return child;
             }
 
-            var descendent = FindVisualChild<T>(childElement);
+            T? descendent = FindVisualChild<T>(childElement);
             if (descendent is not null)
             {
                 return descendent;
@@ -64,9 +64,9 @@ public static class VisualExtensions
 
     public static T? FindVisualChild<T>(this DependencyObject element, string name) where T : Visual
     {
-        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(element); i++)
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(element); i++)
         {
-            var childElement = (FrameworkElement?)VisualTreeHelper.GetChild(element, i);
+            FrameworkElement? childElement = (FrameworkElement?)VisualTreeHelper.GetChild(element, i);
             if (childElement is null)
             {
                 return null;
@@ -80,7 +80,7 @@ public static class VisualExtensions
                 }
             }
 
-            var descendent = FindVisualChild<T>(childElement, name);
+            T? descendent = FindVisualChild<T>(childElement, name);
             if (descendent is not null)
             {
                 return descendent;
@@ -99,7 +99,7 @@ public static class VisualExtensions
                 return correctlyTyped;
             }
 
-            var descendent = FindLogicalChild<T>(child);
+            T? descendent = FindLogicalChild<T>(child);
             if (descendent is not null)
             {
                 return descendent;
@@ -111,7 +111,7 @@ public static class VisualExtensions
 
     public static T? FindLogicalParent<T>(this DependencyObject dependencyObject) where T : DependencyObject
     {
-        var parentObject = LogicalTreeHelper.GetParent(dependencyObject);
+        DependencyObject? parentObject = LogicalTreeHelper.GetParent(dependencyObject);
         while (parentObject is not null)
         {
             if (parentObject is T parent)
@@ -138,7 +138,7 @@ public static class VisualExtensions
         }
 
         _ = container.ApplyTemplate();
-        var itemsPresenter = (ItemsPresenter)container.Template.FindName("ItemsHost", container);
+        ItemsPresenter? itemsPresenter = (ItemsPresenter)container.Template.FindName("ItemsHost", container);
         if (itemsPresenter is not null)
         {
             _ = itemsPresenter.ApplyTemplate();
@@ -158,7 +158,7 @@ public static class VisualExtensions
             return null;
         }
 
-        var itemsHostPanel = (VirtualizingPanel)VisualTreeHelper.GetChild(itemsPresenter, 0);
+        VirtualizingPanel itemsHostPanel = (VirtualizingPanel)VisualTreeHelper.GetChild(itemsPresenter, 0);
         itemsHostPanel.BringIndexIntoViewPublic(index);
         return container.ItemContainerGenerator.ContainerFromIndex(index);
     }

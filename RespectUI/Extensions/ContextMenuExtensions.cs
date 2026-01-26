@@ -22,13 +22,13 @@ public static class ContextMenuExtensions
 {
     public static void AddSeparator(this ContextMenu menu)
     {
-        var separator = new Separator();
+        Separator separator = new();
         _ = menu.Items.Add(separator);
     }
 
     public static void AddLabel(this ContextMenu menu, string text)
     {
-        var label = (MenuItem?)menu.Resources["Label"];
+        MenuItem? label = (MenuItem?)menu.Resources["Label"];
         if (label is null)
         {
             throw new InvalidOperationException("Resource \"Label\" not found");
@@ -40,7 +40,7 @@ public static class ContextMenuExtensions
 
     public static MenuItem AddMenuItem(this ContextMenu menu)
     {
-        var item = new MenuItem();
+        MenuItem item = new();
         _ = menu.Items.Add(item);
 
         return item;
@@ -48,7 +48,7 @@ public static class ContextMenuExtensions
 
     public static MenuItem AddMenuItem(this ContextMenu menu, string resource)
     {
-        var item = (MenuItem?)menu.Resources[resource];
+        MenuItem? item = (MenuItem?)menu.Resources[resource];
         if (item is null)
         {
             throw new InvalidOperationException($"Resource \"{resource}\" not found");
@@ -61,7 +61,7 @@ public static class ContextMenuExtensions
 
     public static MenuItem AddMenuItem(this MenuItem menu)
     {
-        var item = new MenuItem();
+        MenuItem item = new();
         _ = menu.Items.Add(item);
 
         return item;
@@ -69,7 +69,7 @@ public static class ContextMenuExtensions
 
     public static MenuItem AddMenuItem(this MenuItem menu, string resource)
     {
-        var item = (MenuItem?)menu.FindLogicalParent<ContextMenu>()!.Resources[resource];
+        MenuItem? item = (MenuItem?)menu.FindLogicalParent<ContextMenu>()!.Resources[resource];
         if (item is null)
         {
             throw new InvalidOperationException($"Resource \"{resource}\" not found");
@@ -119,8 +119,8 @@ public static class ContextMenuExtensions
 
     public static MenuItem SetShortcut(this MenuItem item, ModifierKeys modifiers, Key key)
     {
-        var inputGesture = new KeyGesture(key, modifiers);
-        var menu = item.FindLogicalParent<ContextMenu>();
+        KeyGesture inputGesture = new(key, modifiers);
+        ContextMenu? menu = item.FindLogicalParent<ContextMenu>();
         if (menu is null)
         {
             throw new InvalidOperationException("Unable to find context menu");
@@ -134,8 +134,8 @@ public static class ContextMenuExtensions
 
     public static MenuItem SetShortcut(this MenuItem item, Key key)
     {
-        var inputGesture = new KeyGesture(key);
-        var menu = item.FindLogicalParent<ContextMenu>();
+        KeyGesture inputGesture = new(key);
+        ContextMenu? menu = item.FindLogicalParent<ContextMenu>();
         if (menu is null)
         {
             throw new InvalidOperationException("Unable to find context menu");

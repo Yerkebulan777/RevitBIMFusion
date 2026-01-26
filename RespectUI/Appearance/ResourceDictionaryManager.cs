@@ -105,7 +105,7 @@ internal class ResourceDictionaryManager
             return false;
         }
 
-        for (var i = 0; i < applicationDictionaries.Count; i++)
+        for (int i = 0; i < applicationDictionaries.Count; i++)
         {
             string sourceUri;
 
@@ -124,7 +124,7 @@ internal class ResourceDictionaryManager
                 }
             }
 
-            for (var j = 0; j < applicationDictionaries[i].MergedDictionaries.Count; j++)
+            for (int j = 0; j < applicationDictionaries[i].MergedDictionaries.Count; j++)
             {
                 if (applicationDictionaries[i].MergedDictionaries[j]?.Source == null)
                 {

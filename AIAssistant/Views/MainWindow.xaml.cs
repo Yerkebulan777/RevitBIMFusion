@@ -1,6 +1,5 @@
 using AIManager.Models;
 using AIManager.Services;
-using RespectUI.Controls;
 using System.Windows;
 using System.Windows.Input;
 using MessageBox = System.Windows.MessageBox;
@@ -35,23 +34,25 @@ namespace AIAssistant.Views
         {
             string input = UserInputBox.Text.Trim();
             if (string.IsNullOrEmpty(input))
+            {
                 return;
+            }
 
             AIModel? model = _modelService.GetSelectedModel();
             if (model == null)
             {
-                MessageBox.Show("No model available.");
+                _ = MessageBox.Show("No model available.");
                 return;
             }
 
             UserInputBox.Clear();
-            string response = await _modelService.GetResponseAsync(input, model);
+            _ = await _modelService.GetResponseAsync(input, model);
             // TODO: display response in UI
         }
 
         private void NewConversation_Click(object sender, RoutedEventArgs e)
         {
-            MessageBox.Show("New conversation.");
+            _ = MessageBox.Show("New conversation.");
         }
 
         private void ConversationListView_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)

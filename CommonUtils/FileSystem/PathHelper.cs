@@ -38,12 +38,7 @@ namespace CommonUtils.FileSystem
         {
             SearchOption opt = SearchOption.TopDirectoryOnly;
             DirectoryInfo? dirInfo = Directory.GetParent(filePath);
-            if (dirInfo == null)
-            {
-                return Path.GetDirectoryName(filePath) ?? filePath;
-            }
-
-            return dirInfo.FindFolder(pattern, opt) ?? dirInfo.FullName;
+            return dirInfo == null ? Path.GetDirectoryName(filePath) ?? filePath : dirInfo.FindFolder(pattern, opt) ?? dirInfo.FullName;
         }
 
         /// <summary>

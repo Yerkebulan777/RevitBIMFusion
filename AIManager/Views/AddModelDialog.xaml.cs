@@ -1,6 +1,5 @@
 using AIManager.Models;
 using AIManager.Services;
-using RespectUI.Controls;
 using System.Windows;
 using MessageBox = System.Windows.MessageBox;
 using MessageBoxButton = System.Windows.MessageBoxButton;
@@ -45,19 +44,19 @@ namespace AIManager.Views
 
             if (string.IsNullOrEmpty(name))
             {
-                MessageBox.Show("Please enter model name.", "Error", MessageBoxButton.OK, MessageBoxImage.Warning);
+                _ = MessageBox.Show("Please enter model name.", "Error", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
 
             if (string.IsNullOrEmpty(identifier))
             {
-                MessageBox.Show("Please enter model identifier.", "Error", MessageBoxButton.OK, MessageBoxImage.Warning);
+                _ = MessageBox.Show("Please enter model identifier.", "Error", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
 
             if (ProviderComboBox.SelectedItem is not ModelProvider provider)
             {
-                MessageBox.Show("Please select provider.", "Error", MessageBoxButton.OK, MessageBoxImage.Warning);
+                _ = MessageBox.Show("Please select provider.", "Error", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
 

@@ -5,6 +5,7 @@
 
 using RespectUI.Controls;
 using RespectUI.Interop;
+using System.Windows;
 
 namespace RespectUI.Appearance;
 
@@ -25,7 +26,7 @@ public static class WindowBackgroundManager
     /// <summary>
     /// Tries to apply dark theme to <see cref="Window"/>.
     /// </summary>
-    public static void ApplyDarkThemeToWindow(Window? window)
+    public static void ApplyDarkThemeToWindow(System.Windows.Window? window)
     {
         if (window is null)
         {
@@ -43,7 +44,7 @@ public static class WindowBackgroundManager
     /// <summary>
     /// Tries to remove dark theme from <see cref="Window"/>.
     /// </summary>
-    public static void RemoveDarkThemeFromWindow(Window? window)
+    public static void RemoveDarkThemeFromWindow(System.Windows.Window? window)
     {
         if (window is null)
         {
@@ -60,7 +61,7 @@ public static class WindowBackgroundManager
 
     [Obsolete("Use UpdateBackground(Window, ApplicationTheme, WindowBackdropType) instead.")]
     public static void UpdateBackground(
-        Window? window,
+        System.Windows.Window? window,
         ApplicationTheme applicationTheme,
         WindowBackdropType backdrop,
         bool forceBackground
@@ -73,7 +74,7 @@ public static class WindowBackgroundManager
     /// Forces change to application background. Required if custom background effect was previously applied.
     /// </summary>
     public static void UpdateBackground(
-        Window? window,
+        System.Windows.Window? window,
         ApplicationTheme applicationTheme,
         WindowBackdropType backdrop
     )

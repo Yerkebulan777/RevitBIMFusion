@@ -45,11 +45,11 @@ public static class ColorFormatUtils
             return (0d, 0d, 0d, 1d);
         }
 
-        var red = color.R / 255d;
-        var green = color.G / 255d;
-        var blue = color.B / 255d;
+        double red = color.R / 255d;
+        double green = color.G / 255d;
+        double blue = color.B / 255d;
 
-        var blackKey = 1d - Math.Max(Math.Max(red, green), blue);
+        double blackKey = 1d - Math.Max(Math.Max(red, green), blue);
 
         // special case for black (avoid division by zero)
         if (1d - blackKey == 0d)
@@ -57,9 +57,9 @@ public static class ColorFormatUtils
             return (0d, 0d, 0d, 1d);
         }
 
-        var cyan = (1d - red - blackKey) / (1d - blackKey);
-        var magenta = (1d - green - blackKey) / (1d - blackKey);
-        var yellow = (1d - blue - blackKey) / (1d - blackKey);
+        double cyan = (1d - red - blackKey) / (1d - blackKey);
+        double magenta = (1d - green - blackKey) / (1d - blackKey);
+        double yellow = (1d - blue - blackKey) / (1d - blackKey);
 
         return (cyan, magenta, yellow, blackKey);
     }
@@ -82,8 +82,8 @@ public static class ColorFormatUtils
     /// <returns>The hue [0В°..360В°], saturation [0..1] and value [0..1] of the converted color</returns>
     public static (double Hue, double Saturation, double Value) ConvertToHsvColor(DrawingColor color)
     {
-        var min = Math.Min(Math.Min(color.R, color.G), color.B) / 255d;
-        var max = Math.Max(Math.Max(color.R, color.G), color.B) / 255d;
+        double min = Math.Min(Math.Min(color.R, color.G), color.B) / 255d;
+        double max = Math.Max(Math.Max(color.R, color.G), color.B) / 255d;
 
         return (color.GetHue(), max == 0d ? 0d : (max - min) / max, max);
     }
@@ -101,13 +101,13 @@ public static class ColorFormatUtils
             return (0d, 0d, 0d);
         }
 
-        var red = color.R / 255d;
-        var green = color.G / 255d;
-        var blue = color.B / 255d;
+        double red = color.R / 255d;
+        double green = color.G / 255d;
+        double blue = color.B / 255d;
 
-        var intensity = (red + green + blue) / 3d;
+        double intensity = (red + green + blue) / 3d;
 
-        var min = Math.Min(Math.Min(color.R, color.G), color.B) / 255d;
+        double min = Math.Min(Math.Min(color.R, color.G), color.B) / 255d;
 
         return (color.GetHue(), 1d - (min / intensity), intensity);
     }
@@ -119,10 +119,10 @@ public static class ColorFormatUtils
     /// <returns>The hue [0В°..360В°], saturation [0..1] and lightness [0..1] values of the converted color</returns>
     public static (double Hue, double Saturation, double Lightness) ConvertToHslColor(DrawingColor color)
     {
-        var min = Math.Min(Math.Min(color.R, color.G), color.B) / 255d;
-        var max = Math.Max(Math.Max(color.R, color.G), color.B) / 255d;
+        double min = Math.Min(Math.Min(color.R, color.G), color.B) / 255d;
+        double max = Math.Max(Math.Max(color.R, color.G), color.B) / 255d;
 
-        var lightness = (max + min) / 2d;
+        double lightness = (max + min) / 2d;
 
         if (lightness == 0d || Math.Abs(min - max) < 1e-9)
         {
@@ -144,8 +144,8 @@ public static class ColorFormatUtils
     /// <returns>The hue [0В°..360В°], whiteness [0..1] and blackness [0..1] of the converted color</returns>
     public static (double Hue, double Whiteness, double Blackness) ConvertToHwbColor(DrawingColor color)
     {
-        var min = Math.Min(Math.Min(color.R, color.G), color.B) / 255d;
-        var max = Math.Max(Math.Max(color.R, color.G), color.B) / 255d;
+        double min = Math.Min(Math.Min(color.R, color.G), color.B) / 255d;
+        double max = Math.Max(Math.Max(color.R, color.G), color.B) / 255d;
 
         return (color.GetHue(), min, 1 - max);
     }
@@ -157,8 +157,8 @@ public static class ColorFormatUtils
     /// <returns>The lightness [0..100] and two chromaticities [-128..127]</returns>
     public static (double Lightness, double ChromaticityA, double ChromaticityB) ConvertToCielabColor(DrawingColor color)
     {
-        var (X, Y, Z) = ConvertToCiexyzColor(color);
-        var lab = GetCielabColorFromCieXyz(X, Y, Z);
+        (double X, double Y, double Z) = ConvertToCiexyzColor(color);
+        (double Lightness, double ChromaticityA, double ChromaticityB) lab = GetCielabColorFromCieXyz(X, Y, Z);
 
         return lab;
     }
@@ -174,14 +174,14 @@ public static class ColorFormatUtils
     /// <returns>The X [0..1], Y [0..1] and Z [0..1]</returns>
     public static (double X, double Y, double Z) ConvertToCiexyzColor(DrawingColor color)
     {
-        var r = color.R / 255d;
-        var g = color.G / 255d;
-        var b = color.B / 255d;
+        double r = color.R / 255d;
+        double g = color.G / 255d;
+        double b = color.B / 255d;
 
         // inverse companding, gamma correction must be undone
-        var rLinear = (r > 0.04045) ? Math.Pow((r + 0.055) / 1.055, 2.4) : (r / 12.92);
-        var gLinear = (g > 0.04045) ? Math.Pow((g + 0.055) / 1.055, 2.4) : (g / 12.92);
-        var bLinear = (b > 0.04045) ? Math.Pow((b + 0.055) / 1.055, 2.4) : (b / 12.92);
+        double rLinear = (r > 0.04045) ? Math.Pow((r + 0.055) / 1.055, 2.4) : (r / 12.92);
+        double gLinear = (g > 0.04045) ? Math.Pow((g + 0.055) / 1.055, 2.4) : (g / 12.92);
+        double bLinear = (b > 0.04045) ? Math.Pow((b + 0.055) / 1.055, 2.4) : (b / 12.92);
 
         return (
             (rLinear * 0.41239079926595948) + (gLinear * 0.35758433938387796) + (bLinear * 0.18048078840183429),
@@ -217,16 +217,16 @@ public static class ColorFormatUtils
 
         // XYZ to CIELab transformation
         const double delta = 6d / 29;
-        var m = (1d / 3) * Math.Pow(delta, -2);
-        var t = Math.Pow(delta, 3);
+        double m = 1d / 3 * Math.Pow(delta, -2);
+        double t = Math.Pow(delta, 3);
 
-        var fx = (x > t) ? Math.Pow(x, 1.0 / 3.0) : (x * m) + (16.0 / 116.0);
-        var fy = (y > t) ? Math.Pow(y, 1.0 / 3.0) : (y * m) + (16.0 / 116.0);
-        var fz = (z > t) ? Math.Pow(z, 1.0 / 3.0) : (z * m) + (16.0 / 116.0);
+        double fx = (x > t) ? Math.Pow(x, 1.0 / 3.0) : (x * m) + (16.0 / 116.0);
+        double fy = (y > t) ? Math.Pow(y, 1.0 / 3.0) : (y * m) + (16.0 / 116.0);
+        double fz = (z > t) ? Math.Pow(z, 1.0 / 3.0) : (z * m) + (16.0 / 116.0);
 
-        var l = (116 * fy) - 16;
-        var a = 500 * (fx - fy);
-        var b = 200 * (fy - fz);
+        double l = (116 * fy) - 16;
+        double a = 500 * (fx - fy);
+        double b = 200 * (fy - fz);
 
         return (l, a, b);
     }
@@ -238,8 +238,8 @@ public static class ColorFormatUtils
     /// <returns>The hue, whiteness [0..1] and blackness [0..1] of the converted color</returns>
     public static (string Hue, double Whiteness, double Blackness) ConvertToNaturalColor(DrawingColor color)
     {
-        var min = Math.Min(Math.Min(color.R, color.G), color.B) / 255d;
-        var max = Math.Max(Math.Max(color.R, color.G), color.B) / 255d;
+        double min = Math.Min(Math.Min(color.R, color.G), color.B) / 255d;
+        double max = Math.Max(Math.Max(color.R, color.G), color.B) / 255d;
 
         return (GetNaturalColorFromHue(color.GetHue()), min, 1 - max);
     }

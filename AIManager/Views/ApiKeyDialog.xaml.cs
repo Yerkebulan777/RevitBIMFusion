@@ -1,6 +1,5 @@
 using AIManager.Models;
 using AIManager.Services;
-using RespectUI.Controls;
 using System.Windows;
 using MessageBox = System.Windows.MessageBox;
 using MessageBoxButton = System.Windows.MessageBoxButton;
@@ -20,7 +19,9 @@ namespace AIManager.Views
 
             string? existingKey = ModelRepository.Instance.GetDecryptedApiKey(_model);
             if (!string.IsNullOrEmpty(existingKey))
+            {
                 ApiKeyPasswordBox.Password = existingKey;
+            }
         }
 
         private void Save_Click(object sender, RoutedEventArgs e)
@@ -29,7 +30,7 @@ namespace AIManager.Views
 
             if (string.IsNullOrEmpty(apiKey))
             {
-                MessageBox.Show("Please enter API key", "Error", MessageBoxButton.OK, MessageBoxImage.Warning);
+                _ = MessageBox.Show("Please enter API key", "Error", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
 

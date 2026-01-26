@@ -1,4 +1,3 @@
-using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 
 namespace RevitBIMFusion.Infrastructure.Availability;
@@ -13,9 +12,6 @@ public class ProjectAvailabilityController : IExternalCommandAvailability
     {
         Document? document = applicationData.ActiveUIDocument?.Document;
 
-        if (document is null)
-            return false;
-
-        return !document.IsFamilyDocument;
+        return document is not null && !document.IsFamilyDocument;
     }
 }

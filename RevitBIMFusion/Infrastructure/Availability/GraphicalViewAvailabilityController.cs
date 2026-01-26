@@ -1,4 +1,3 @@
-using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 
 namespace RevitBIMFusion.Infrastructure.Availability;
@@ -13,9 +12,6 @@ public class GraphicalViewAvailabilityController : IExternalCommandAvailability
     {
         View? activeView = applicationData.ActiveUIDocument?.ActiveView;
 
-        if (activeView is null)
-            return false;
-
-        return activeView is ViewPlan or View3D or ViewSection;
+        return activeView is not null and (ViewPlan or View3D or ViewSection);
     }
 }

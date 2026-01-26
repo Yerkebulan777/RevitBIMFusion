@@ -120,13 +120,14 @@ namespace RevitUtils.Helpers
         public static void AddSorting(ViewSchedule schedule, ScheduleFieldId fieldId, bool ascending = true, bool header = false, bool footer = false, bool blankLine = false)
         {
             ScheduleDefinition definition = schedule.Definition;
-            ScheduleSortGroupField sortField = new(fieldId);
+            ScheduleSortGroupField sortField = new(fieldId)
+            {
+                SortOrder = ascending ? ScheduleSortOrder.Ascending : ScheduleSortOrder.Descending,
 
-            sortField.SortOrder = ascending ? ScheduleSortOrder.Ascending : ScheduleSortOrder.Descending;
-
-            sortField.ShowHeader = header;
-            sortField.ShowFooter = footer;
-            sortField.ShowBlankLine = blankLine;
+                ShowHeader = header,
+                ShowFooter = footer,
+                ShowBlankLine = blankLine
+            };
 
             definition.AddSortGroupField(sortField);
         }

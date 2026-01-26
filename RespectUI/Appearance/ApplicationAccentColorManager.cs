@@ -63,12 +63,7 @@ public static class ApplicationAccentColorManager
         {
             object? resource = UiApplication.Current.Resources["SystemAccentColor"];
 
-            if (resource is Color color)
-            {
-                return color;
-            }
-
-            return Colors.Transparent;
+            return resource is Color color ? color : Colors.Transparent;
         }
     }
 
@@ -86,12 +81,7 @@ public static class ApplicationAccentColorManager
         {
             object? resource = UiApplication.Current.Resources["SystemAccentColorPrimary"];
 
-            if (resource is Color color)
-            {
-                return color;
-            }
-
-            return Colors.Transparent;
+            return resource is Color color ? color : Colors.Transparent;
         }
     }
 
@@ -109,12 +99,7 @@ public static class ApplicationAccentColorManager
         {
             object? resource = UiApplication.Current.Resources["SystemAccentColorSecondary"];
 
-            if (resource is Color color)
-            {
-                return color;
-            }
-
-            return Colors.Transparent;
+            return resource is Color color ? color : Colors.Transparent;
         }
     }
 
@@ -132,12 +117,7 @@ public static class ApplicationAccentColorManager
         {
             object? resource = UiApplication.Current.Resources["SystemAccentColorTertiary"];
 
-            if (resource is Color color)
-            {
-                return color;
-            }
-
-            return Colors.Transparent;
+            return resource is Color color ? color : Colors.Transparent;
         }
     }
 
@@ -193,12 +173,7 @@ public static class ApplicationAccentColorManager
 
         Color GetColor(UIColorType colorType, float brightnessFactor, float saturationFactor = 0.0f)
         {
-            if (systemAccentColor && GetUiColor(colorType) is { } color)
-            {
-                return color;
-            }
-
-            return systemAccent.Update(brightnessFactor, saturationFactor);
+            return systemAccentColor && GetUiColor(colorType) is { } color ? color : systemAccent.Update(brightnessFactor, saturationFactor);
         }
     }
 
@@ -239,12 +214,7 @@ public static class ApplicationAccentColorManager
     /// </summary>
     public static Color GetColorizationColor()
     {
-        if (GetUiColor(UIColorType.Accent) is { } accentColor)
-        {
-            return accentColor;
-        }
-
-        return UnsafeNativeMethods.GetAccentColor();
+        return GetUiColor(UIColorType.Accent) is { } accentColor ? accentColor : UnsafeNativeMethods.GetAccentColor();
     }
 
     /// <summary>
@@ -356,7 +326,7 @@ public static class ApplicationAccentColorManager
         UiApplication.Current.Resources["AccentFillColorSelectedTextBackgroundBrush"] =
             systemAccent.ToBrush();
 
-        var themeAccent = applicationTheme == ApplicationTheme.Dark ? secondaryAccent : primaryAccent;
+        Color themeAccent = applicationTheme == ApplicationTheme.Dark ? secondaryAccent : primaryAccent;
         UiApplication.Current.Resources["AccentFillColorDefault"] = themeAccent;
         UiApplication.Current.Resources["AccentFillColorDefaultBrush"] = themeAccent.ToBrush();
         UiApplication.Current.Resources["AccentFillColorSecondary"] = Color.FromArgb(

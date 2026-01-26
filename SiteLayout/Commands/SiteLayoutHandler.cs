@@ -2,7 +2,6 @@ using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 using Autodesk.Revit.UI.Selection;
 using CommonUtils.Commands;
-using CommonUtils.UI;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
 using SiteLayout.Models;
@@ -17,8 +16,9 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
     private readonly ILogger<SiteLayoutHandler> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     private readonly SiteLayoutParametersWindow _window = window ?? throw new ArgumentNullException(nameof(window));
 
-    public CommandResult Execute(CommandContext context)
+    public Result Execute(CommandContext context, out string message)
     {
+        message = string.Empty;
         UIDocument? uidoc = CommandContext.UiApplication.ActiveUIDocument;
         Document? doc = uidoc?.Document ?? throw new ArgumentNullException(nameof(uidoc));
 
@@ -27,7 +27,6 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
             SiteLayoutParameters savedParams = SettingsService.LoadLastParameters();
             SiteLayoutParameters parameters = _window.ViewModel.GetParameters();
             _window.ViewModel.LoadParameters(savedParams);
-            _window.SetOwnerWindow();
 
             SettingsService.SaveParameters(parameters);
 
@@ -36,7 +35,8 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
             if (curves == null || curves.Count == 0)
             {
                 _logger.LogWarning("No boundary lines selected");
-                return CommandResult.Cancelled("Линии не выбраны");
+                message = "Линии не выбраны";
+                return Result.Cancelled;
             }
 
             _logger.LogInformation("Selected {CurveCount} boundary lines", curves.Count);
@@ -50,7 +50,7 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
             FamilyInstance? massInstance = MassCreationService.CreateSiteLayoutMass(doc, curves, parameters, baseLevel, activeView);
 
             _logger.LogInformation("Mass created successfully. ID={MassId}", massInstance?.Id);
-            return CommandResult.Succeeded();
+            return Result.Succeeded;
         }
         finally
         {

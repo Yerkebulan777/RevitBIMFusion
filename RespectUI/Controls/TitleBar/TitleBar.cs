@@ -428,8 +428,10 @@ public partial class TitleBar : System.Windows.Controls.Control, IThemeControl
 
         dpiScale ??= VisualTreeHelper.GetDpi(this);
 
-        _titleBlock = new TextBlock();
-        _titleBlock.VerticalAlignment = VerticalAlignment.Center;
+        _titleBlock = new TextBlock
+        {
+            VerticalAlignment = VerticalAlignment.Center
+        };
         _ = _titleBlock.SetBinding(
             System.Windows.Controls.TextBlock.TextProperty,
             new Binding(nameof(Title)) { Source = this }
@@ -650,7 +652,7 @@ public partial class TitleBar : System.Windows.Controls.Control, IThemeControl
 
     private IntPtr HwndSourceHook(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
-        var message = (uint)msg;
+        uint message = (uint)msg;
 
         // Invalidate cached border size on DPI change message
         if (message == PInvoke.WM_DPICHANGED)
@@ -715,7 +717,7 @@ public partial class TitleBar : System.Windows.Controls.Control, IThemeControl
             htResult = GetWindowBorderHitTestResult(hwnd, lParam);
         }
 
-        var e = new HwndProcEventArgs(hwnd, msg, wParam, lParam, isMouseOverHeaderContent);
+        HwndProcEventArgs e = new(hwnd, msg, wParam, lParam, isMouseOverHeaderContent);
         WndProcInvoked?.Invoke(this, e);
 
         if (e.ReturnValue != null)
@@ -764,14 +766,11 @@ public partial class TitleBar : System.Windows.Controls.Control, IThemeControl
     {
         DependencyObject element = GetTemplateChild(name);
 
-        if (element is not T tElement)
-        {
-            throw new InvalidOperationException(
+        return element is not T tElement
+            ? throw new InvalidOperationException(
                 $"Template part '{name}' is not found or is not of type {typeof(T)}"
-            );
-        }
-
-        return tElement;
+            )
+            : tElement;
     }
 }
 

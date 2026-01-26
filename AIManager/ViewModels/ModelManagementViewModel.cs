@@ -37,7 +37,9 @@ namespace AIManager.ViewModels
         private void DeleteModel()
         {
             if (SelectedModel != null)
+            {
                 _modelRepository.DeleteModel(SelectedModel.Id);
+            }
         }
 
         [RelayCommand(CanExecute = nameof(CanConfigureApiKey))]
@@ -46,7 +48,7 @@ namespace AIManager.ViewModels
             if (SelectedModel != null && SelectedModel.Type == ModelType.Cloud)
             {
                 ApiKeyDialog dialog = new(SelectedModel);
-                dialog.ShowDialog();
+                _ = dialog.ShowDialog();
             }
         }
 
@@ -59,9 +61,15 @@ namespace AIManager.ViewModels
             RequestClose?.Invoke(this, EventArgs.Empty);
         }
 
-        private bool CanModifyModel() => SelectedModel != null;
+        private bool CanModifyModel()
+        {
+            return SelectedModel != null;
+        }
 
-        private bool CanConfigureApiKey() => SelectedModel != null && SelectedModel.Type == ModelType.Cloud;
+        private bool CanConfigureApiKey()
+        {
+            return SelectedModel != null && SelectedModel.Type == ModelType.Cloud;
+        }
 
         partial void OnSelectedModelChanged(AIModel? value)
         {

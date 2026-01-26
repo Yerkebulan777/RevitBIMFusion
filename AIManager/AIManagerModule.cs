@@ -8,6 +8,6 @@ public sealed class AIManagerModule : IServiceModule
 {
     public void RegisterServices(IServiceCollection services)
     {
-        services.AddSingleton<IModelManagerService, ModelManagerService>();
+        _ = services.AddSingleton<IModelManagerService, ModelManagerService>();
     }
 }

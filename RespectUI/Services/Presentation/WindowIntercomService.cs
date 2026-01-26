@@ -19,7 +19,7 @@ public sealed class WindowIntercomService : IWindowIntercomService
 
     private static void OnHostDisconnected(object? sender, EventArgs args)
     {
-        var self = (Window)sender!;
+        Window self = (Window)sender!;
         self.Closed -= OnHostDisconnected;
 
         _ = SharedWindows.Remove(self);

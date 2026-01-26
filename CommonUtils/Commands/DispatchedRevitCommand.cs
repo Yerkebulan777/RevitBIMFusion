@@ -1,6 +1,5 @@
 using Autodesk.Revit.UI;
 using Microsoft.Extensions.DependencyInjection;
-using Nice3point.Revit.Toolkit;
 using Nice3point.Revit.Toolkit.External;
 
 namespace CommonUtils.Commands;
@@ -14,7 +13,10 @@ namespace CommonUtils.Commands;
 /// <typeparam name="THandler">The type of command handler to resolve from DI.</typeparam>
 public abstract class DispatchedRevitCommand<THandler> : ExternalCommand where THandler : class, ICommandHandler
 {
-    protected virtual IServiceProvider GetServiceProvider() => ServiceProviderAccessor.Services;
+    protected virtual IServiceProvider GetServiceProvider()
+    {
+        return ServiceProviderAccessor.Services;
+    }
 
     public override void Execute()
     {

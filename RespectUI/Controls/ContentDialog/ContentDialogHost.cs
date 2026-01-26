@@ -3,6 +3,7 @@
 // Copied to Framework project: 2026-01-20
 
 using System.Runtime.CompilerServices;
+using System.Windows;
 namespace RespectUI.Controls;
 
 public class ContentDialogHost : ContentControl
@@ -14,7 +15,7 @@ public class ContentDialogHost : ContentControl
         new PropertyMetadata(false, OnIsDisableSiblingsEnabledChanged)
     );
 
-    private static readonly ConditionalWeakTable<Window, ContentDialogHost> WindowHosts = new();
+    private static readonly ConditionalWeakTable<System.Windows.Window, ContentDialogHost> WindowHosts = new();
     private static readonly object WindowHostsLock = new();
 
     private readonly ContentDialogHostController _controller;
@@ -41,7 +42,7 @@ public class ContentDialogHost : ContentControl
         set => SetValue(IsDisableSiblingsEnabledProperty, value);
     }
 
-    public static ContentDialogHost? GetForWindow(Window? window)
+    public static ContentDialogHost? GetForWindow(System.Windows.Window? window)
     {
         if (window == null)
         {
@@ -50,7 +51,7 @@ public class ContentDialogHost : ContentControl
 
         lock (WindowHostsLock)
         {
-            return WindowHosts.TryGetValue(window, out var existing) ? existing : null;
+            return WindowHosts.TryGetValue(window, out ContentDialogHost? existing) ? existing : null;
         }
     }
 
@@ -106,9 +107,9 @@ public class ContentDialogHost : ContentControl
 
         lock (WindowHostsLock)
         {
-            if (WindowHosts.TryGetValue(window, out var existing) && ReferenceEquals(existing, this))
+            if (WindowHosts.TryGetValue(window, out ContentDialogHost? existing) && ReferenceEquals(existing, this))
             {
-                WindowHosts.Remove(window);
+                _ = WindowHosts.Remove(window);
             }
         }
     }
@@ -122,11 +123,11 @@ public class ContentDialogHost : ContentControl
         }
     }
 
-    private void RegisterHost(Window window)
+    private void RegisterHost(System.Windows.Window window)
     {
         lock (WindowHostsLock)
         {
-            if (WindowHosts.TryGetValue(window, out var existing))
+            if (WindowHosts.TryGetValue(window, out ContentDialogHost? existing))
             {
                 if (!ReferenceEquals(existing, this))
                 {

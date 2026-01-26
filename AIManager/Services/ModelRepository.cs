@@ -140,12 +140,12 @@ namespace AIManager.Services
 
             models.Add(gpt4oMini);
 
-            AIModel claude = new() 
+            AIModel claude = new()
             {
                 Name = "Claude 3.5 Sonnet",
                 Provider = ModelProvider.Claude,
                 ModelIdentifier = "claude-3-5-sonnet-20241022",
-                IsEnabled = !string.IsNullOrEmpty(anthropicKey) 
+                IsEnabled = !string.IsNullOrEmpty(anthropicKey)
             };
 
             if (anthropicKey != null)

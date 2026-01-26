@@ -23,19 +23,32 @@ namespace AIManager.Services
             _logger.LogInformation("Model Manager Service initialized.");
         }
 
-        public IEnumerable<AIModel> GetAllModels() => ModelRepository.Instance.Models;
+        public IEnumerable<AIModel> GetAllModels()
+        {
+            return ModelRepository.Instance.Models;
+        }
 
-        public IEnumerable<AIModel> GetAvailableModels() => ModelRepository.Instance.Models.Where(m => m.IsEnabled);
+        public IEnumerable<AIModel> GetAvailableModels()
+        {
+            return ModelRepository.Instance.Models.Where(m => m.IsEnabled);
+        }
 
-        public AIModel? GetSelectedModel() => ModelRepository.Instance.Models.FirstOrDefault(m => m.IsEnabled);
+        public AIModel? GetSelectedModel()
+        {
+            return ModelRepository.Instance.Models.FirstOrDefault(m => m.IsEnabled);
+        }
 
         public async Task<string> GetResponseAsync(string input, AIModel model)
         {
             if (model == null)
+            {
                 return "Model not selected.";
+            }
 
             if (!model.IsEnabled)
+            {
                 return $"Model '{model.Name}' is disabled.";
+            }
 
             _logger.LogInformation("Request to model: {ModelName}, Provider: {Provider}", model.Name, model.Provider);
 
@@ -54,7 +67,9 @@ namespace AIManager.Services
         private Func<string, Task<string>> GetProviderFuncForModel(AIModel model)
         {
             if (_providerFuncCache.TryGetValue(model.Id, out Func<string, Task<string>>? cachedFunc))
+            {
                 return cachedFunc;
+            }
 
             AppSettings settings = SettingsManager.Instance.Settings;
 
@@ -62,7 +77,9 @@ namespace AIManager.Services
             {
                 string? apiKey = ModelRepository.Instance.GetDecryptedApiKey(model);
                 if (string.IsNullOrEmpty(apiKey))
+                {
                     throw new InvalidOperationException($"API key for model '{model.Name}' not found.");
+                }
             }
 
             Func<string, Task<string>> newFunc = model.Provider switch
@@ -71,25 +88,37 @@ namespace AIManager.Services
                 _ => new NotImplementedApiClient(model, settings).GenerateResponseAsync
             };
 
-            Task<string> CachedCall(string input) => _responseCache.GetOrAddAsync(
+            Task<string> CachedCall(string input)
+            {
+                return _responseCache.GetOrAddAsync(
                 key: $"{model.Id}_{input}",
                 factory: () => RetryHelper.ExecuteWithRetryAsync(() => newFunc(input), settings.MaxRetryCount, settings.RetryDelayMs)
             );
+            }
 
             _providerFuncCache[model.Id] = CachedCall;
             return CachedCall;
         }
 
-        public TokenUsageStatistics GetTokenUsageStatistics() => _tokenTracker.GetStatistics();
+        public TokenUsageStatistics GetTokenUsageStatistics()
+        {
+            return _tokenTracker.GetStatistics();
+        }
 
-        public void ResetTokenUsageStatistics() => _tokenTracker.ResetStatistics();
+        public void ResetTokenUsageStatistics()
+        {
+            _tokenTracker.ResetStatistics();
+        }
 
-        public void SaveTokenUsageStatistics(string filePath) => _tokenTracker.SaveStatistics(filePath);
+        public void SaveTokenUsageStatistics(string filePath)
+        {
+            _tokenTracker.SaveStatistics(filePath);
+        }
 
         public void ShowModelManagementWindow()
         {
             ModelManagementWindow window = new();
-            window.ShowDialog();
+            _ = window.ShowDialog();
         }
     }
 }

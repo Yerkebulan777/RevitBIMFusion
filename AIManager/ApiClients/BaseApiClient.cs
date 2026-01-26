@@ -63,7 +63,9 @@ namespace AIManager.ApiClients
             string responseBody = await response.Content.ReadAsStringAsync();
 
             if (!response.IsSuccessStatusCode)
+            {
                 throw new HttpRequestException($"API error ({request.RequestUri}): {(int)response.StatusCode} - {responseBody}");
+            }
 
             Debug.WriteLine($"Response from {request.RequestUri}: {responseBody}");
             return responseBody;

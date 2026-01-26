@@ -68,27 +68,17 @@ namespace RevitUtils.Helpers
                 return;
             }
 
-            ParameterValue pv;
-
-            // Определяем тип входящего значения и создаем соответствующий ParameterValue
-            if (value is double dVal)
-            {
-                pv = new DoubleParameterValue(dVal);
-            }
-            else if (value is int iVal)
-            {
-                pv = new IntegerParameterValue(iVal);
-            }
-            else if (value is string sVal)
-            {
-                pv = new StringParameterValue(sVal);
-            }
-            else
-            {
-                pv = value is ElementId idVal
+            ParameterValue pv = value is double dVal
+                ? new DoubleParameterValue(dVal)
+                : value is int iVal
+                    ? new IntegerParameterValue(iVal)
+                    : value is string sVal
+                    ? new StringParameterValue(sVal)
+                    : value is ElementId idVal
                     ? (ParameterValue)new ElementIdParameterValue(idVal)
                     : throw new ArgumentException($"Тип данных '{value.GetType().Name}' не поддерживается для глобальных параметров.", nameof(value));
-            }
+
+            // Определяем тип входящего значения и создаем соответствующий ParameterValue
 
             // Устанавливаем значение
             if (pv != null)

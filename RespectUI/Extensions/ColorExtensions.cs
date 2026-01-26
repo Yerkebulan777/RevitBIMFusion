@@ -22,8 +22,8 @@ public static class ColorExtensions
     {
         (double h, double s, double l) = ToHsl(color);
 
-        l = Clamp01(l + brightnessDelta / 100d);
-        s = Clamp01(s + saturationDelta / 100d);
+        l = Clamp01(l + (brightnessDelta / 100d));
+        s = Clamp01(s + (saturationDelta / 100d));
 
         return FromHsl(color.A, h, s, l);
     }
@@ -50,18 +50,7 @@ public static class ColorExtensions
 
         if (d != 0d)
         {
-            if (max == r)
-            {
-                h = (g - b) / d + (g < b ? 6d : 0d);
-            }
-            else if (max == g)
-            {
-                h = (b - r) / d + 2d;
-            }
-            else
-            {
-                h = (r - g) / d + 4d;
-            }
+            h = max == r ? ((g - b) / d) + (g < b ? 6d : 0d) : max == g ? ((b - r) / d) + 2d : ((r - g) / d) + 4d;
 
             h *= 60d;
         }
@@ -71,9 +60,9 @@ public static class ColorExtensions
 
     private static Color FromHsl(byte alpha, double h, double s, double l)
     {
-        double c = (1d - Math.Abs(2d * l - 1d)) * s;
+        double c = (1d - Math.Abs((2d * l) - 1d)) * s;
         double x = c * (1d - Math.Abs((h / 60d % 2d) - 1d));
-        double m = l - c / 2d;
+        double m = l - (c / 2d);
 
         (double r1, double g1, double b1) = h switch
         {
@@ -94,9 +83,7 @@ public static class ColorExtensions
 
     private static double Clamp01(double value)
     {
-        if (value < 0d) return 0d;
-        if (value > 1d) return 1d;
-        return value;
+        return value < 0d ? 0d : value > 1d ? 1d : value;
     }
 }
 

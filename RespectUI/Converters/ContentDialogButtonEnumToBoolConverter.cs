@@ -8,3 +8,4 @@ namespace RespectUI.Converters;
 
 internal class ContentDialogButtonEnumToBoolConverter : EnumToBoolConverter<ContentDialogButton> { }
 
+

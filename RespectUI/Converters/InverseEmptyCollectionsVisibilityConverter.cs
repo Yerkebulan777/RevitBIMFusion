@@ -7,7 +7,7 @@ public sealed class InverseEmptyCollectionsVisibilityConverter : MarkupExtension
 {
     public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
     {
-        foreach (var value in values)
+        foreach (object value in values)
         {
             switch (value)
             {

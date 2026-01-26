@@ -7,7 +7,7 @@
 // Copyright (C) Leszek Pomianowski and WPF UI Contributors.
 // All Rights Reserved.
 
-namespace RespectUI.Controls.NumberBox;
+namespace RespectUI.Controls;
 
 /// <summary>
 /// Provides information for the <see cref="NumberBox.ValueChanged" /> event.
@@ -32,8 +32,8 @@ public class NumberBoxValueChangedEventArgs : RoutedEventArgs
     internal NumberBoxValueChangedEventArgs(double? oldValue, double? newValue, object source)
         : base(NumberBox.ValueChangedEvent, source)
     {
-        this.OldValue = oldValue;
-        this.NewValue = newValue;
+        OldValue = oldValue;
+        NewValue = newValue;
     }
 
     /// <summary>Gets the value of the <see cref="NumberBox.Value"/> property before the change.</summary>

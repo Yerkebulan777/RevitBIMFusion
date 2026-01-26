@@ -1,6 +1,5 @@
 using AIManager.Services;
 using AIManager.Telemetry;
-using RespectUI.Controls;
 using System.Windows;
 
 namespace AIAssistant.Views

@@ -9,12 +9,12 @@
 
 using System.Windows.Controls.Primitives;
 
-namespace RespectUI.Controls.NumberBox;
+namespace RespectUI.Controls;
 
 /// <summary>
 /// Represents a control that can be used to display and edit numbers.
 /// </summary>
-[TemplatePart(Name = PART_ClearButton, Type = typeof(Button))]
+[TemplatePart(Name = PART_ClearButton, Type = typeof(System.Windows.Controls.Button))]
 [TemplatePart(Name = PART_InlineIncrementButton, Type = typeof(RepeatButton))]
 [TemplatePart(Name = PART_InlineDecrementButton, Type = typeof(RepeatButton))]
 public partial class NumberBox : System.Windows.Controls.TextBox
@@ -428,7 +428,7 @@ public partial class NumberBox : System.Windows.Controls.TextBox
     {
         base.OnLostFocus(e);
 
-        var oldValue = Value;
+        double? oldValue = Value;
         ValidateInput();
 
         // Update binding source if value changed
@@ -501,7 +501,7 @@ public partial class NumberBox : System.Windows.Controls.TextBox
 
         _valueUpdating = true;
 
-        var newValue = Value;
+        double? newValue = Value;
 
         if (newValue > Maximum)
         {
@@ -543,7 +543,7 @@ public partial class NumberBox : System.Windows.Controls.TextBox
         // Before adjusting the value, validate the contents of the textbox so we don't override it.
         ValidateInput();
 
-        var newValue = Value ?? 0;
+        double newValue = Value ?? 0;
 
         if (change is not null)
         {
@@ -557,7 +557,7 @@ public partial class NumberBox : System.Windows.Controls.TextBox
 
     private void UpdateTextToValue()
     {
-        var newText = string.Empty;
+        string newText = string.Empty;
 
         if (Value is not null && NumberFormatter is not null)
         {
@@ -574,7 +574,7 @@ public partial class NumberBox : System.Windows.Controls.TextBox
 
     private void ValidateInput()
     {
-        var text = Text.Trim();
+        string text = Text.Trim();
 
         if (string.IsNullOrEmpty(text))
         {
@@ -582,10 +582,12 @@ public partial class NumberBox : System.Windows.Controls.TextBox
             return;
         }
 
-        var numberParser = NumberFormatter as INumberParser;
-        if (numberParser == null) return;
+        if (NumberFormatter is not INumberParser numberParser)
+        {
+            return;
+        }
 
-        var value = numberParser.ParseDouble(text);
+        double? value = numberParser.ParseDouble(text);
 
         if (value is null || Equals(Value, value))
         {
@@ -626,7 +628,7 @@ public partial class NumberBox : System.Windows.Controls.TextBox
 
     private static void OnNumberFormatterChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        if (e.NewValue != null && e.NewValue is not INumberParser)
+        if (e.NewValue is not null and not INumberParser)
         {
             throw new InvalidOperationException(
                 $"{nameof(NumberFormatter)} must implement {typeof(INumberParser)}"

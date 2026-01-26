@@ -12,7 +12,7 @@
 // THERE IS NO GUARANTEE THAT THE OPERATION OF THE PROGRAM WILL BE
 // UNINTERRUPTED OR ERROR FREE.
 
-namespace RespectUI.Controls.ContentPlaceholder;
+namespace RespectUI.Controls;
 
 public sealed class ContentPlaceholder : ContentControl;
 

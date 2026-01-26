@@ -74,7 +74,7 @@ public static class ContentDialogHostBehavior
 
         if ((bool)e.NewValue)
         {
-            var state = (BehaviorState?)presenter.GetValue(StateProperty);
+            BehaviorState? state = (BehaviorState?)presenter.GetValue(StateProperty);
             if (state == null)
             {
                 state = new BehaviorState(presenter);
@@ -158,10 +158,10 @@ public static class ContentDialogHostBehavior
             _isStarted = false;
         }
 
-        private void OnContentChanged(object? sender, EventArgs e)
+        private void OnContentChanged(object? sender, System.EventArgs e)
         {
-            var newContent = _host.Content;
-            var oldContent = _currentContent;
+            object? newContent = _host.Content;
+            object? oldContent = _currentContent;
 
             if (oldContent == null && newContent != null)
             {

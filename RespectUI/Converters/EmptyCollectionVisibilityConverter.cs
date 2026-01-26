@@ -7,7 +7,7 @@ public sealed class EmptyCollectionVisibilityConverter : MarkupExtension, IValue
 {
     public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
     {
-        var collection = (ICollection)value!;
+        ICollection collection = (ICollection)value!;
         return collection.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 

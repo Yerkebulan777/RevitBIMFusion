@@ -7,7 +7,7 @@
 // Copyright (C) Leszek Pomianowski and WPF UI Contributors.
 // All Rights Reserved.
 
-namespace RespectUI.Controls.NumberBox;
+namespace RespectUI.Controls;
 
 /// <summary>
 /// An interface that parses a string representation of a numeric value.

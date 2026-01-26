@@ -131,7 +131,7 @@ public partial class TitleBar
             Window? win = null;
             try
             {
-                var src = HwndSource.FromHwnd(hwnd);
+                HwndSource src = HwndSource.FromHwnd(hwnd);
                 if (src?.RootVisual is DependencyObject dep)
                 {
                     win = Window.GetWindow(dep);
@@ -156,11 +156,9 @@ public partial class TitleBar
                 dipBorderY = SystemParameters.WindowResizeBorderThickness.Top;
             }
 
-            int borderX;
-            int borderY;
 
             if (
-                TryComputeFromPresentationSource(win, dipBorderX, dipBorderY, out borderX, out borderY)
+                TryComputeFromPresentationSource(win, dipBorderX, dipBorderY, out int borderX, out int borderY)
                 || TryComputeFromDpiApi(hwnd, dipBorderX, dipBorderY, out borderX, out borderY)
                 || TryGetFromSystemMetrics(out borderX, out borderY)
             )
@@ -186,7 +184,7 @@ public partial class TitleBar
 
     // Try to compute border sizes from PresentationSource (per-monitor DPI-aware path).
     private static bool TryComputeFromPresentationSource(
-        Window? win,
+        System.Windows.Window? win,
         double dipBorderX,
         double dipBorderY,
         out int borderX,

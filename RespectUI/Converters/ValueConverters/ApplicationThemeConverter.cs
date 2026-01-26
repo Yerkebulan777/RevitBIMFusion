@@ -7,7 +7,7 @@ public sealed class ApplicationThemeConverter : MarkupExtension, IValueConverter
 {
     public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
     {
-        var applicationTheme = (ApplicationTheme)value!;
+        ApplicationTheme applicationTheme = (ApplicationTheme)value!;
         return applicationTheme switch
         {
             ApplicationTheme.Auto => "Auto",

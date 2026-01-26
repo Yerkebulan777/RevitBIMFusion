@@ -380,15 +380,8 @@ public partial class ContentDialog : ContentControl
             // activeWindow ??= Win32.Utilities.TryGetWindowFromForegroundHwnd();
             if (activeWindow != null)
             {
-                var hostEx = ContentDialogHost.GetForWindow(activeWindow);
-                if (hostEx is not null)
-                {
-                    DialogHostEx = hostEx;
-                }
-                else
-                {
-                    throw new ArgumentNullException(nameof(dialogHost));
-                }
+                ContentDialogHost? hostEx = ContentDialogHost.GetForWindow(activeWindow);
+                DialogHostEx = hostEx is not null ? hostEx : throw new ArgumentNullException(nameof(dialogHost));
             }
             else
             {
@@ -418,24 +411,23 @@ public partial class ContentDialog : ContentControl
         {
             Loaded += static (sender, _) =>
             {
-                var self = (ContentDialog)sender;
+                ContentDialog self = (ContentDialog)sender;
                 self.OnLoadedInternal();
             };
 
             Unloaded += static (sender, _) =>
             {
-                var self = (ContentDialog)sender;
+                ContentDialog self = (ContentDialog)sender;
                 self.OnUnloadedInternal();
             };
         }
     }
 
     private ContentPresenter? _dialogHost;
-    private ContentDialogHost? _dialogHostEx;
 
     private void SetLegacyDialogHost(ContentPresenter? value)
     {
-        if (_dialogHostEx is not null)
+        if (DialogHostEx is not null)
         {
             throw new InvalidOperationException(
                 "Cannot set DialogHost when DialogHostEx is already set."
@@ -472,16 +464,12 @@ public partial class ContentDialog : ContentControl
     [Obsolete("DialogHost is deprecated. Please use DialogHostEx instead.")]
     public ContentPresenter? DialogHost
     {
-        get => _dialogHost;
-        set
-        {
-            SetLegacyDialogHost(value);
-        }
+        get => _dialogHost; set => SetLegacyDialogHost(value);
     }
 
     public ContentDialogHost? DialogHostEx
     {
-        get => _dialogHostEx;
+        get;
         set
         {
             if (_dialogHost is not null)
@@ -498,9 +486,9 @@ public partial class ContentDialog : ContentControl
                 );
             }
 
-            if (!ReferenceEquals(_dialogHostEx, value))
+            if (!ReferenceEquals(field, value))
             {
-                _dialogHostEx = value;
+                field = value;
             }
 
             UpdateIsLegacyHost();
@@ -516,12 +504,12 @@ public partial class ContentDialog : ContentControl
 
     private void UpdateIsLegacyHost()
     {
-        SetValue(IsLegacyHostPropertyKey, _dialogHostEx is null);
+        SetValue(IsLegacyHostPropertyKey, DialogHostEx is null);
     }
 
     public async Task<ContentDialogResult> ShowAsync(CancellationToken cancellationToken = default)
     {
-        if (_dialogHost is null && _dialogHostEx is null)
+        if (_dialogHost is null && DialogHostEx is null)
         {
             throw new InvalidOperationException("DialogHost was not set");
         }
@@ -539,9 +527,9 @@ public partial class ContentDialog : ContentControl
 
         try
         {
-            if (_dialogHostEx is not null)
+            if (DialogHostEx is not null)
             {
-                _dialogHostEx.Content = this;
+                DialogHostEx.Content = this;
             }
             else
             {
@@ -560,9 +548,9 @@ public partial class ContentDialog : ContentControl
             tokenRegistration.Dispose();
 #endif
 
-            if (_dialogHostEx is not null && ReferenceEquals(_dialogHostEx.Content, this))
+            if (DialogHostEx is not null && ReferenceEquals(DialogHostEx.Content, this))
             {
-                _dialogHostEx.Content = null;
+                DialogHostEx.Content = null;
             }
             else if (_dialogHost is not null && ReferenceEquals(_dialogHost.Content, this))
             {
@@ -575,7 +563,7 @@ public partial class ContentDialog : ContentControl
 
     public virtual void Hide(ContentDialogResult result = ContentDialogResult.None)
     {
-        var closingEventArgs = new ContentDialogClosingEventArgs(ClosingEvent, this) { Result = result };
+        ContentDialogClosingEventArgs closingEventArgs = new(ClosingEvent, this) { Result = result };
 
         RaiseEvent(closingEventArgs);
 
@@ -587,14 +575,14 @@ public partial class ContentDialog : ContentControl
 
     protected virtual void OnClosed(ContentDialogResult result)
     {
-        var closedEventArgs = new ContentDialogClosedEventArgs(ClosedEvent, this) { Result = result };
+        ContentDialogClosedEventArgs closedEventArgs = new(ClosedEvent, this) { Result = result };
 
         RaiseEvent(closedEventArgs);
     }
 
     private void OnButtonClick(ContentDialogButton button)
     {
-        var buttonClickEventArgs = new ContentDialogButtonClickEventArgs(ButtonClickedEvent, this)
+        ContentDialogButtonClickEventArgs buttonClickEventArgs = new(ButtonClickedEvent, this)
         {
             Button = button
         };

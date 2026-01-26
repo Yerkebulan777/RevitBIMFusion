@@ -38,9 +38,14 @@ namespace AIManager.Api
         public OpenAIRequest(string model, ChatMessage[] messages, int? maxTokens = null, double? temperature = null)
         {
             if (string.IsNullOrWhiteSpace(model))
+            {
                 throw new ArgumentException("Model cannot be empty.", nameof(model));
+            }
+
             if (messages == null || messages.Length == 0)
+            {
                 throw new ArgumentException("Messages cannot be empty.", nameof(messages));
+            }
 
             Model = model;
             Messages = messages;

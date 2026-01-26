@@ -7,7 +7,7 @@
 // Copyright (C) Leszek Pomianowski and WPF UI Contributors.
 // All Rights Reserved.
 
-namespace RespectUI.Controls.NumberBox;
+namespace RespectUI.Controls;
 
 /// <summary>
 /// An interface that returns a string representation of a provided value, using distinct format methods to format several data types.

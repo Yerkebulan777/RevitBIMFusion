@@ -1,7 +1,5 @@
 ﻿using AIManager.ViewModels;
 
-using RespectUI.Controls;
-
 namespace AIManager.Views
 {
     public partial class ModelManagementWindow : FluentWindow

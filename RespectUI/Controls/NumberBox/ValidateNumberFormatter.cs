@@ -9,7 +9,7 @@
 
 using System.Globalization;
 
-namespace RespectUI.Controls.NumberBox;
+namespace RespectUI.Controls;
 
 /// <summary>
 /// Base nubmer formatter that uses default format specifier and <see cref="CultureInfo"/> that represents the culture used by the current thread.
@@ -37,28 +37,19 @@ public class ValidateNumberFormatter : INumberFormatter, INumberParser
     /// <inheritdoc />
     public double? ParseDouble(string? value)
     {
-        if (double.TryParse(value, NumberStyles.Any, GetCurrentCultureConverter(), out double d))
-            return d;
-
-        return null;
+        return double.TryParse(value, NumberStyles.Any, GetCurrentCultureConverter(), out double d) ? d : null;
     }
 
     /// <inheritdoc />
     public int? ParseInt(string? value)
     {
-        if (int.TryParse(value, NumberStyles.Any, GetCurrentCultureConverter(), out int i))
-            return i;
-
-        return null;
+        return int.TryParse(value, NumberStyles.Any, GetCurrentCultureConverter(), out int i) ? i : null;
     }
 
     /// <inheritdoc />
     public uint? ParseUInt(string? value)
     {
-        if (uint.TryParse(value, NumberStyles.Any, GetCurrentCultureConverter(), out uint ui))
-            return ui;
-
-        return null;
+        return uint.TryParse(value, NumberStyles.Any, GetCurrentCultureConverter(), out uint ui) ? ui : null;
     }
 
     private static string GetFormatSpecifier()

@@ -5,6 +5,7 @@
 
 using RespectUI.Appearance;
 using RespectUI.Interop;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 
 // ReSharper disable once CheckNamespace
@@ -15,15 +16,13 @@ namespace RespectUI.Controls;
 /// </summary>
 public class FluentWindow : System.Windows.Window
 {
-    private WindowInteropHelper? _interopHelper = null;
-
     /// <summary>
     /// Gets contains helper for accessing this window handle.
     /// </summary>
     protected WindowInteropHelper InteropHelper
     {
-        get => _interopHelper ??= new WindowInteropHelper(this);
-    }
+        get => field ??= new WindowInteropHelper(this);
+    } = null;
 
     /// <summary>Identifies the <see cref="WindowCornerPreference"/> dependency property.</summary>
     public static readonly DependencyProperty WindowCornerPreferenceProperty = DependencyProperty.Register(
@@ -48,6 +47,15 @@ public class FluentWindow : System.Windows.Window
             typeof(bool),
             typeof(FluentWindow),
             new PropertyMetadata(false, OnExtendsContentIntoTitleBarChanged)
+        );
+
+    /// <summary>Identifies the <see cref="AutoSetOwner"/> dependency property.</summary>
+    public static readonly DependencyProperty AutoSetOwnerProperty =
+        DependencyProperty.Register(
+            nameof(AutoSetOwner),
+            typeof(bool),
+            typeof(FluentWindow),
+            new PropertyMetadata(true)
         );
 
     /// <summary>
@@ -78,6 +86,16 @@ public class FluentWindow : System.Windows.Window
     }
 
     /// <summary>
+    /// Gets or sets a value indicating whether the window should automatically set the owner to the main process window (e.g., Revit).
+    /// Default is <c>true</c>.
+    /// </summary>
+    public bool AutoSetOwner
+    {
+        get => (bool)GetValue(AutoSetOwnerProperty);
+        set => SetValue(AutoSetOwnerProperty, value);
+    }
+
+    /// <summary>
     /// Initializes a new instance of the <see cref="FluentWindow"/> class.
     /// </summary>
     public FluentWindow()
@@ -90,7 +108,7 @@ public class FluentWindow : System.Windows.Window
             {
                 if (IsActive && ApplicationAccentColorManager.IsAccentColorOnTitleBarsEnabled)
                 {
-                    UnsafeNativeMethods.ApplyBorderColor(this, ApplicationAccentColorManager.SystemAccent);
+                    _ = UnsafeNativeMethods.ApplyBorderColor(this, ApplicationAccentColorManager.SystemAccent);
                 }
             };
         }
@@ -114,6 +132,11 @@ public class FluentWindow : System.Windows.Window
     /// <inheritdoc />
     protected override void OnSourceInitialized(EventArgs e)
     {
+        if (AutoSetOwner)
+        {
+            SetOwnerToMainProcessWindow();
+        }
+
         OnCornerPreferenceChanged(default, WindowCornerPreference);
         OnExtendsContentIntoTitleBarChanged(false, ExtendsContentIntoTitleBar);
 
@@ -125,6 +148,19 @@ public class FluentWindow : System.Windows.Window
         base.OnSourceInitialized(e);
     }
 
+    /// <summary>
+    /// Sets the owner of this window to the main window of the current process.
+    /// This ensures the window appears on top of the host application (e.g., Revit).
+    /// </summary>
+    protected virtual void SetOwnerToMainProcessWindow()
+    {
+        IntPtr mainWindowHandle = Process.GetCurrentProcess().MainWindowHandle;
+        if (mainWindowHandle != IntPtr.Zero)
+        {
+            InteropHelper.Owner = mainWindowHandle;
+        }
+    }
+
     /// <inheritdoc />
     protected override void OnActivated(EventArgs e)
     {
@@ -132,7 +168,7 @@ public class FluentWindow : System.Windows.Window
 
         if (Utilities.IsOSWindows11OrNewer && ApplicationAccentColorManager.IsAccentColorOnTitleBarsEnabled)
         {
-            UnsafeNativeMethods.ApplyBorderColor(this, ApplicationAccentColorManager.SystemAccent);
+            _ = UnsafeNativeMethods.ApplyBorderColor(this, ApplicationAccentColorManager.SystemAccent);
         }
     }
 
@@ -144,7 +180,7 @@ public class FluentWindow : System.Windows.Window
         if (Utilities.IsOSWindows11OrNewer)
         {
             // DWMWA_COLOR_DEFAULT.
-            UnsafeNativeMethods.ApplyBorderColor(this, unchecked((int)0xFFFFFFFF));
+            _ = UnsafeNativeMethods.ApplyBorderColor(this, unchecked((int)0xFFFFFFFF));
         }
     }
 
