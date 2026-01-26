@@ -33,15 +33,34 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <!--  Высота парапета  -->
+        <!--  Этажность  -->
         <TextBlock
             Grid.Row="0"
             Grid.Column="0"
             Margin="0,5"
             VerticalAlignment="Center"
-            Text="Высота парапета (мм):" />
+            Text="Этажность:" />
         <ui:NumberBox
             Grid.Row="0"
+            Grid.Column="1"
+            Height="25"
+            Margin="0,5"
+            VerticalContentAlignment="Center"
+            Maximum="25"
+            Minimum="1"
+            SmallChange="1"
+            SpinButtonPlacementMode="Inline"
+            Value="{Binding TypicalFloorsCount, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+
+        <!--  Высота парапета  -->
+        <TextBlock
+            Grid.Row="1"
+            Grid.Column="0"
+            Margin="0,5"
+            VerticalAlignment="Center"
+            Text="Высота парапета (мм):" />
+        <ui:NumberBox
+            Grid.Row="1"
             Grid.Column="1"
             Height="25"
             Margin="0,5"
@@ -53,13 +72,13 @@
 
         <!--  Высота 1-го этажа  -->
         <TextBlock
-            Grid.Row="1"
+            Grid.Row="2"
             Grid.Column="0"
             Margin="0,5"
             VerticalAlignment="Center"
             Text="Высота 1-го этажа (мм):" />
         <ui:NumberBox
-            Grid.Row="1"
+            Grid.Row="2"
             Grid.Column="1"
             Height="25"
             Margin="0,5"
@@ -71,13 +90,13 @@
 
         <!--  Высота типового этажа  -->
         <TextBlock
-            Grid.Row="2"
+            Grid.Row="3"
             Grid.Column="0"
             Margin="0,5"
             VerticalAlignment="Center"
             Text="Высота типового этажа (мм):" />
         <ui:NumberBox
-            Grid.Row="2"
+            Grid.Row="3"
             Grid.Column="1"
             Height="25"
             Margin="0,5"
@@ -87,32 +106,13 @@
             SpinButtonPlacementMode="Inline"
             Value="{Binding TypicalFloorHeightMm, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
 
-        <!--  Этажность  -->
-        <TextBlock
-            Grid.Row="3"
-            Grid.Column="0"
-            Margin="0,5"
-            VerticalAlignment="Center"
-            Text="Этажность:" />
-        <ui:NumberBox
-            Grid.Row="3"
-            Grid.Column="1"
-            Height="25"
-            Margin="0,5"
-            VerticalContentAlignment="Center"
-            Maximum="25"
-            Minimum="1"
-            SmallChange="1"
-            SpinButtonPlacementMode="Inline"
-            Value="{Binding TypicalFloorsCount, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-
-        <!--  Удалять существующие уровни  -->
+        <!--  Удалить существующие уровни  -->
         <TextBlock
             Grid.Row="4"
             Grid.Column="0"
             Margin="0,5"
             VerticalAlignment="Center"
-            Text="Удалять существующие уровни:" />
+            Text="Удалить существующие уровни:" />
         <controls:ToggleSwitch
             Grid.Row="4"
             Grid.Column="1"
@@ -124,7 +124,7 @@
             Name="TotalHeightBorder"
             Grid.Row="5"
             Grid.ColumnSpan="2"
-            Height="45"
+            Height="50"
             VerticalAlignment="Center"
             Background="#F6F6F6"
             CornerRadius="6">
