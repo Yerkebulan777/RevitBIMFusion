@@ -58,7 +58,7 @@ public class YourModule : IServiceModule
 Commands use a generic dispatch pattern:
 1. `DispatchedRevitCommand<THandler>` (Revit IExternalCommand wrapper)
 2. Handler resolved directly from DI by generic type parameter
-3. `ICommandHandler.Execute(CommandContext)` executes business logic
+3. `ICommandHandler.Execute(CommandContext, out string message)` executes business logic and returns a Revit `Result`
 
 To add a new command:
 1. Create handler implementing `ICommandHandler` in your module

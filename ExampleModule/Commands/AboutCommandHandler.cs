@@ -1,3 +1,4 @@
+using Autodesk.Revit.UI;
 using CommonUtils.Commands;
 using ExampleModule.Views;
 using Microsoft.Extensions.Logging;
@@ -9,12 +10,13 @@ public sealed class AboutCommandHandler(ILogger<AboutCommandHandler> logger, Abo
     private readonly ILogger<AboutCommandHandler> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     private readonly AboutView _aboutView = aboutView ?? throw new ArgumentNullException(nameof(aboutView));
 
-    public CommandResult Execute(CommandContext context)
+    public Result Execute(CommandContext context, out string message)
     {
+        message = string.Empty;
         _logger.LogInformation("Starting Example About command");
 
         _ = _aboutView.ShowDialog();
 
-        return CommandResult.Succeeded();
+        return Result.Succeeded;
     }
 }

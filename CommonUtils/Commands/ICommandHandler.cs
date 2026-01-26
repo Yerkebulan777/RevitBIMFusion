@@ -1,6 +1,8 @@
-﻿namespace CommonUtils.Commands;
+using Autodesk.Revit.UI;
+
+namespace CommonUtils.Commands;
 
 public interface ICommandHandler
 {
-    CommandResult Execute(CommandContext context);
+    Result Execute(CommandContext context, out string message);
 }

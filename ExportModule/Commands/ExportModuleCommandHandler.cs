@@ -6,11 +6,11 @@ namespace ExportModule.Commands;
 [RevitCommand(RevitCommandIds.ExportModule)]
 public sealed class ExportModuleCommandHandler : ICommandHandler
 {
-    public CommandResult Execute(CommandContext context)
+    public Result Execute(CommandContext context, out string message)
     {
         ExportModuleCommand command = new();
-        string localMessage = string.Empty;
-        Result result = command.Execute(context.CommandData, ref localMessage, context.Elements);
-        return new CommandResult(result, localMessage);
+        message = string.Empty;
+        Result result = command.Execute(context.CommandData, ref message, context.Elements);
+        return result;
     }
 }

@@ -1,3 +1,4 @@
+using Autodesk.Revit.UI;
 using Microsoft.Extensions.DependencyInjection;
 using Nice3point.Revit.Toolkit;
 using Nice3point.Revit.Toolkit.External;
@@ -24,14 +25,14 @@ public abstract class DispatchedRevitCommand<THandler> : ExternalCommand where T
         if (handler is not null)
         {
             CommandContext context = new();
-            CommandResult result = handler.Execute(context);
-            ErrorMessage = result.Message;
-            Result = result.Result;
+            Result result = handler.Execute(context, out string message);
+            ErrorMessage = message;
+            Result = result;
         }
         else
         {
             ErrorMessage = $"Handler '{typeof(THandler).Name}' not registered.";
-            Result = Autodesk.Revit.UI.Result.Failed;
+            Result = Result.Failed;
         }
     }
 }

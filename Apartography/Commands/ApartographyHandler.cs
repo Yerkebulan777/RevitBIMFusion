@@ -12,8 +12,9 @@ public sealed class ApartographyHandler(ILogger<ApartographyHandler> logger, Roo
     private readonly ILogger<ApartographyHandler> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     private readonly RoomAnalyzer _analyzer = analyzer ?? throw new ArgumentNullException(nameof(analyzer));
 
-    public CommandResult Execute(CommandContext context)
+    public Result Execute(CommandContext context, out string message)
     {
+        message = string.Empty;
         _logger.LogInformation("Starting apartment analysis");
 
         UIDocument? uidoc = CommandContext.UiApplication.ActiveUIDocument;
@@ -26,9 +27,10 @@ public sealed class ApartographyHandler(ILogger<ApartographyHandler> logger, Roo
 
             _logger.LogInformation("Analysis completed successfully. Processed {RoomCount} rooms", results.Count);
 
-            return CommandResult.Succeeded();
+            return Result.Succeeded;
         }
 
-        return CommandResult.Failed("UI Document is null");
+        message = "UI Document is null";
+        return Result.Failed;
     }
 }

@@ -17,14 +17,16 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, SiteLay
     private readonly ILogger<SiteLayoutHandler> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     private readonly SiteLayoutParametersWindow _window = window ?? throw new ArgumentNullException(nameof(window));
 
-    public CommandResult Execute(CommandContext context)
+    public Result Execute(CommandContext context, out string message)
     {
+        message = string.Empty;
         UIDocument? uiDoc = CommandContext.UiApplication.ActiveUIDocument;
         Document? doc = uiDoc?.Document;
 
         if (doc is null)
         {
-            return CommandResult.Failed("Document is null");
+            message = "Document is null";
+            return Result.Failed;
         }
 
         try
@@ -33,17 +35,17 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, SiteLay
 
             if (selection.Kind == SelectionKind.Invalid)
             {
-                string message = selection.ErrorMessage ?? "Unsupported selection.";
+                message = selection.ErrorMessage ?? "Unsupported selection.";
                 ShowSelectionError(message);
                 _logger.LogWarning("Unsupported selection. {Reason}", message);
-                return CommandResult.Cancelled(message);
+                return Result.Cancelled;
             }
 
             SiteLayoutParameters? parameters = GetParametersFromDialog();
 
             if (parameters is null)
             {
-                return CommandResult.Cancelled();
+                return Result.Cancelled;
             }
 
             EnsureLandAreaGlobalParameter(doc);
@@ -55,7 +57,7 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, SiteLay
                 _ => CreateMassFromPickedCurves(doc, uiDoc!, parameters)
             };
 
-            return success ? CommandResult.Succeeded() : CommandResult.Cancelled();
+            return success ? Result.Succeeded : Result.Cancelled;
         }
         finally
         {
