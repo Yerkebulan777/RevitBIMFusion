@@ -16,13 +16,15 @@ namespace RespectUI.Controls;
 /// </summary>
 public class FluentWindow : System.Windows.Window
 {
+    private WindowInteropHelper? _interopHelper = null;
+
     /// <summary>
     /// Gets contains helper for accessing this window handle.
     /// </summary>
     protected WindowInteropHelper InteropHelper
     {
-        get => field ??= new WindowInteropHelper(this);
-    } = null;
+        get => _interopHelper ??= new WindowInteropHelper(this);
+    }
 
     /// <summary>Identifies the <see cref="WindowCornerPreference"/> dependency property.</summary>
     public static readonly DependencyProperty WindowCornerPreferenceProperty = DependencyProperty.Register(
