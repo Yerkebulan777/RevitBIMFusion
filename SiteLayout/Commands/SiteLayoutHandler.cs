@@ -1,6 +1,5 @@
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
-using Autodesk.Revit.UI.Selection;
 using CommonUtils.Commands;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
@@ -28,33 +27,48 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
         ArgumentNullException.ThrowIfNull(uiapp, nameof(uiapp));
         ArgumentNullException.ThrowIfNull(activeView, nameof(activeView));
 
-        SiteLayoutParameters parameters = _window.ViewModel.GetParameters();
         SiteLayoutParameters savedParams = SettingsService.LoadLastParameters();
+        SiteLayoutParameters parameters = savedParams;
 
         try
         {
-            _window.ViewModel.LoadParameters(savedParams);
-
-            IList<Curve>? curves = SelectBoundaryLines(uidoc!);
-
-            if (curves == null || curves.Count == 0)
+            if (!TryGetSelectionContext(uidoc, out SelectionContext selectionContext, out string selectionMessage))
             {
-                _logger.LogWarning("No boundary lines selected");
-                message = "Линии не выбраны";
+                _logger.LogWarning("Invalid SiteLayout selection: {SelectionMessage}", selectionMessage);
+                message = selectionMessage;
                 return Result.Cancelled;
             }
 
-            _logger.LogInformation("Selected {CurveCount} boundary lines", curves.Count);
+            _window.ViewModel.LoadParameters(savedParams);
 
-            Level baseLevel = GetBaseLevel(doc);
-
-            _logger.LogInformation("Base level: {LevelName}", baseLevel.Name);
+            parameters = _window.ViewModel.GetParameters();
 
             EnsureLandAreaGlobalParameter(doc);
 
-            FamilyInstance? massInstance = MassCreationService.CreateSiteLayoutMass(doc, curves, parameters, baseLevel, activeView);
+            if (selectionContext.Mode == SelectionMode.BoundaryLines)
+            {
+                IList<Curve> curves = selectionContext.Curves;
 
-            _logger.LogInformation("Mass created successfully. ID={MassId}", massInstance?.Id);
+                _logger.LogInformation("Selected {CurveCount} boundary lines", curves.Count);
+
+                Level baseLevel = GetBaseLevel(doc);
+
+                _logger.LogInformation("Base level: {LevelName}", baseLevel.Name);
+
+                FamilyInstance? massInstance = MassCreationService.CreateSiteLayoutMass(doc, curves, parameters, baseLevel, activeView);
+
+                _logger.LogInformation("Mass created successfully. ID={MassId}", massInstance?.Id);
+            }
+            else
+            {
+                FamilyInstance massInstance = selectionContext.MassInstance!;
+
+                _logger.LogInformation("Using existing mass instance. ID={MassId}", massInstance.Id);
+
+                MassCreationService.ApplySiteLayoutToExistingMass(doc, massInstance, parameters, activeView);
+
+                _logger.LogInformation("SiteLayout applied to existing mass. ID={MassId}", massInstance.Id);
+            }
 
             return Result.Succeeded;
         }
@@ -87,30 +101,67 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
         }
     }
 
-    private static IList<Curve>? SelectBoundaryLines(UIDocument uiDoc)
+    private static bool TryGetSelectionContext(UIDocument uiDoc, out SelectionContext selectionContext, out string message)
     {
-        Selection selection = uiDoc.Selection;
-        List<Curve> curves = [];
+        selectionContext = default!;
+        message = string.Empty;
 
-        try
+        ICollection<ElementId> selectedIds = uiDoc.Selection.GetElementIds();
+
+        if (selectedIds.Count == 0)
         {
-            IList<Reference> selectedRefs = selection.PickObjects(ObjectType.Element, new LineSelectionFilter(), "Выберите линии для границы Mass");
+            message = "Не выбраны элементы. Выберите линии границы Mass или форму массы.";
+            return false;
+        }
 
-            foreach (Reference? reference in selectedRefs)
+        IList<Curve>? curves = SelectBoundaryLines(uiDoc, selectedIds);
+
+        if (curves is { Count: > 0 })
+        {
+            selectionContext = new SelectionContext(SelectionMode.BoundaryLines, curves, null);
+            return true;
+        }
+
+        if (selectedIds.Count == 1)
+        {
+            Element? element = uiDoc.Document.GetElement(selectedIds.First());
+
+            if (element is not null && TryGetMassInstance(element, out FamilyInstance? massInstance))
             {
-                Element element = uiDoc.Document.GetElement(reference!);
-                if (element is CurveElement curveElement)
-                {
-                    curves.Add(curveElement.GeometryCurve);
-                }
-                else if (element is ModelCurve modelCurve)
-                {
-                    curves.Add(modelCurve.GeometryCurve);
-                }
+                selectionContext = new SelectionContext(SelectionMode.MassForm, [], massInstance);
+                return true;
             }
         }
-        catch (Autodesk.Revit.Exceptions.OperationCanceledException)
+
+        message = "Выберите только линии границы Mass или одну форму массы.";
+        return false;
+    }
+
+    private static IList<Curve>? SelectBoundaryLines(UIDocument uiDoc, ICollection<ElementId> selectedIds)
+    {
+        List<Curve> curves = [];
+
+        foreach (ElementId elementId in selectedIds)
         {
+            Element? element = uiDoc.Document.GetElement(elementId);
+
+            if (element is null)
+            {
+                return null;
+            }
+
+            if (element is CurveElement curveElement)
+            {
+                curves.Add(curveElement.GeometryCurve);
+                continue;
+            }
+
+            if (element is ModelCurve modelCurve)
+            {
+                curves.Add(modelCurve.GeometryCurve);
+                continue;
+            }
+
             return null;
         }
 
@@ -125,16 +176,33 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
             .FirstOrDefault()!;
     }
 
-    private sealed class LineSelectionFilter : ISelectionFilter
+    private static bool TryGetMassInstance(Element element, out FamilyInstance? massInstance)
     {
-        public bool AllowElement(Element elem)
-        {
-            return elem is CurveElement or ModelCurve;
-        }
+        massInstance = element as FamilyInstance;
 
-        public bool AllowReference(Reference reference, XYZ position)
+        if (massInstance is null)
         {
             return false;
         }
+
+        Category? category = massInstance.Category;
+
+        if (category is null)
+        {
+            return false;
+        }
+
+        ElementId categoryId = category.Id;
+
+        return categoryId == new ElementId(BuiltInCategory.OST_Mass)
+            || categoryId == new ElementId(BuiltInCategory.OST_MassForm);
     }
+
+    private enum SelectionMode
+    {
+        BoundaryLines,
+        MassForm
+    }
+
+    private sealed record SelectionContext(SelectionMode Mode, IList<Curve> Curves, FamilyInstance? MassInstance);
 }
