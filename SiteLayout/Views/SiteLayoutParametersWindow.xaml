@@ -116,6 +116,7 @@
             Margin="0,5"
             VerticalAlignment="Center"
             Text="Удалить существующие уровни:" />
+        
         <ui:ToggleSwitch
             Grid.Row="4"
             Grid.Column="1"
