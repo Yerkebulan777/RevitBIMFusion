@@ -1,4 +1,4 @@
-# AGENTS.md
+﻿# AGENTS.md
 
 This file provides guidance to WARP (warp.dev) when working with code in this repository.
 
@@ -93,8 +93,24 @@ Logs stored in `~/Documents/RevitBIMFusion/RevitBIMFusion.log`
 
 ## Critical Gotchas
 
-- **Nullable Reference Types**: Enabled globally in `Directory.Build.props` — do NOT add `#nullable enable` to individual files
+- **Nullable Reference Types**: Enabled globally in `Directory.Build.props` вЂ” do NOT add `#nullable enable` to individual files
 - **ILRepack**: Excludes Revit assemblies (`RevitAPI*.dll`, `UIFramework.dll`, `AdWindows.dll`)
-- **Revit Context**: External commands run on UI thread — no `async/await` in `Execute` methods
+- **Revit Context**: External commands run on UI thread вЂ” no `async/await` in `Execute` methods
 - **Transactions**: Always wrap Revit document modifications in `Transaction` blocks
 - **String Comparison**: Room mapping uses `StringComparer.OrdinalIgnoreCase` for Russian text
+
+## Functional Algorithms (AI guidance)
+
+### Project flow (high level)
+- Revit loads add-in -> DI container builds -> modules auto-register services.
+- Commands run via `DispatchedRevitCommand<THandler>` -> handler resolved from DI.
+- Handler orchestrates services; all Revit modifications happen inside transactions.
+- Load last parameters -> allow user changes -> save parameters on success.
+- Log key steps and errors; do not use `async/await` in `Execute`.
+
+### Module algorithms
+- Each module stores its own algorithm in `ModuleName/ALGORITHM.md`.
+- Example: `SiteLayout/ALGORITHM.md`.
+
+
+
