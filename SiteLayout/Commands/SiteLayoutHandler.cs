@@ -35,27 +35,31 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
             {
                 _window.ViewModel.LoadParameters(savedParams);
 
+                Level baseLevel = GetBaseLevel(doc);
+
                 EnsureLandAreaGlobalParameter(doc);
-
-                if (сurves is not null)
-                {
-                    Level baseLevel = GetBaseLevel(doc);
-
-                    _logger.LogInformation("Base level: {LevelName}", baseLevel.Name);
-
-                    FamilyInstance? createdMass = _massService.CreateMass(doc, сurves, savedParams, baseLevel, activeView);
-
-                    _logger.LogInformation("Mass created successfully. ID={MassId}", createdMass?.Id);
-                }
 
                 if (selectedMass is FamilyInstance existingMass)
                 {
-                    _massService.ApplySiteLayoutToExistingMass(doc, existingMass, savedParams, activeView);
+                    SiteLayoutParameters parameters = _window.ViewModel.GetParameters();
 
-                    _logger.LogInformation("Applied to existing createdMass. ID={MassId}", existingMass.Id);
+                    _massService.ApplySiteLayoutToExistingMass(doc, existingMass, parameters, activeView);
+
+                    _logger.LogInformation("Applied to existing createdMass. ID={MassId}", existingMass?.Id);
+
+                    SettingsService.SaveParameters(parameters);
                 }
 
-                SettingsService.SaveParameters(_window.ViewModel.GetParameters());
+                if (сurves is not null)
+                {
+                    SiteLayoutParameters parameters = _window.ViewModel.GetParameters();
+
+                    FamilyInstance? createdMass = _massService.CreateMass(doc, сurves, parameters, baseLevel, activeView);
+
+                    _logger.LogInformation("Mass created successfully. ID={MassId}", createdMass?.Id);
+
+                    SettingsService.SaveParameters(parameters);
+                }
 
                 return Result.Succeeded;
             }
@@ -148,10 +152,29 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
 
     private static Level GetBaseLevel(Document doc)
     {
-        return new FilteredElementCollector(doc)
-            .OfClass(typeof(Level)).Cast<Level>()
-            .OrderBy(l => l.Elevation)
-            .FirstOrDefault()!;
+        const double epsilon = 1E-3;
+        double tolerance = UnitManager.MmToFoot(1000);
+        ParameterValueProvider provider = new(new ElementId(BuiltInParameter.LEVEL_ELEV));
+
+        FilterNumericGreaterOrEqual greaterEvaluator = new();
+        FilterDoubleRule lowerRule = new(provider, greaterEvaluator, -tolerance, epsilon);
+        ElementParameterFilter lowerFilter = new(lowerRule);
+
+        FilterNumericLessOrEqual lessEvaluator = new();
+        FilterDoubleRule upperRule = new(provider, lessEvaluator, tolerance, epsilon);
+        ElementParameterFilter upperFilter = new(upperRule);
+
+        LogicalAndFilter rangeFilter = new(lowerFilter, upperFilter);
+
+        Level baseLevel = new FilteredElementCollector(doc)
+            .OfClass(typeof(Level))
+            .WherePasses(rangeFilter).Cast<Level>()
+            .OrderBy(l => Math.Abs(l.ProjectElevation))
+            .FirstOrDefault();
+
+        ArgumentNullException.ThrowIfNull(baseLevel, "Не определен базовый уровень.");
+
+        return baseLevel;
     }
 
     private static void EnsureLandAreaGlobalParameter(Document doc)

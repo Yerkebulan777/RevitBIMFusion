@@ -39,7 +39,7 @@ namespace CommonUtils.Diagnostics
                 _ = sb.AppendLine("Location: " + assembly.Location);
                 _ = sb.AppendLine();
 
-                // Отбрасываем только системные зависимости
+                // Отбрасываем только системныеDependencies
                 AssemblyName[] refs = assembly.GetReferencedAssemblies().Where(r => !IsSystemAssembly(r.Name)).ToArray();
 
                 DependencyAnalysisResult[] results = refs.Select(CheckDependency).ToArray();
@@ -166,9 +166,9 @@ namespace CommonUtils.Diagnostics
         /// </summary>
         private static bool IsSystemAssembly(string? name)
         {
-            return !string.IsNullOrEmpty(name) && (name.StartsWith("System.") ||
-                       name.StartsWith("Microsoft.") ||
-                       name.IndexOf("mscorlib", StringComparison.OrdinalIgnoreCase) >= 0);
+            return !string.IsNullOrEmpty(name)
+                && (name!.StartsWith("System") || name!.StartsWith("Microsoft") ||
+                name.Contains("mscorlib", StringComparison.OrdinalIgnoreCase));
         }
 
     }

@@ -22,12 +22,12 @@ namespace RevitUtils.Helpers
         {
             FilterNumericLess evaluator = new();
             ParameterValueProvider provider = new(new ElementId(BuiltInParameter.LEVEL_ELEV));
-            double maximum = UnitManager.MmToFoot((elevationLimitMeters * 1000) - 1000);
+            double maximum = UnitManager.MmToFoot(elevationLimitMeters * 1000);
             FilterDoubleRule rule = new(provider, evaluator, maximum, 5E-3);
 
-            return new FilteredElementCollector(doc).OfClass(typeof(Level))
+            return [.. new FilteredElementCollector(doc).OfClass(typeof(Level))
                 .WherePasses(new ElementParameterFilter(rule)).Cast<Level>()
-                .OrderBy(x => x.Elevation).ToList();
+                .OrderBy(x => x.ProjectElevation)];
         }
 
         /// <summary>
@@ -93,12 +93,12 @@ namespace RevitUtils.Helpers
         }
 
         /// <summary>
-        /// Создает фильтр по конкретному параметру уровня
+        /// Создает фильтр по конкретному параметру
         /// </summary>
-        public static ElementParameterFilter BuildNumericParameterFilter(BuiltInParameter bip, FilterNumericRuleEvaluator evaluator, ElementId levelId)
+        public static ElementParameterFilter BuildNumericParameterFilter(BuiltInParameter bip, FilterNumericRuleEvaluator evaluator, ElementId elemId)
         {
             ParameterValueProvider valueProvider = new(new ElementId(bip));
-            FilterElementIdRule filterRule = new(valueProvider, evaluator, levelId);
+            FilterElementIdRule filterRule = new(valueProvider, evaluator, elemId);
             return new ElementParameterFilter(filterRule);
         }
 
