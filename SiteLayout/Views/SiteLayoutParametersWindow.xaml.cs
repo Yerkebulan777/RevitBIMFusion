@@ -1,5 +1,6 @@
 ﻿using SiteLayout.ViewModels;
 using System.Windows;
+using Wpf.Ui.Appearance;
 
 namespace SiteLayout.Views
 {
@@ -9,6 +10,7 @@ namespace SiteLayout.Views
         public SiteLayoutParametersWindow(SiteLayoutParametersViewModel viewModel)
         {
             InitializeComponent();
+            ApplicationThemeManager.Apply(this);
             ViewModel = viewModel;
             DataContext = ViewModel;
         }
