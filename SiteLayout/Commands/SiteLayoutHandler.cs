@@ -34,8 +34,6 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
 
             EnsureLandAreaGlobalParameter(doc);
 
-            SiteLayoutParameters savedParams = SettingsService.LoadLastParameters();
-
             if (TryGetSelection(uidoc, out FamilyInstance? selectedMass, out IList<Curve>? сurves, out message))
             {
                 Level baseLevel = GetBaseLevel(doc);
@@ -84,13 +82,12 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
 
                 if (сurves is not null)
                 {
-                    // Load saved parameters
+                    SiteLayoutParameters savedParams = SettingsService.LoadLastParameters();
+
                     _window.ViewModel.LoadParameters(savedParams);
 
-                    // Unlock parameters (user can edit)
                     _window.ViewModel.IsLocked = false;
 
-                    // Show window with editable parameters
                     bool? dialogResult = _window.ShowDialog();
 
                     if (dialogResult == true)
@@ -254,27 +251,25 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
     {
         FamilySymbol familySymbol = massInstance.Symbol;
 
-        // Get type parameters by name
-        Parameter? firstFloorParam = familySymbol.LookupParameter("Высота 1 этаж");
-        Parameter? parapetParam = familySymbol.LookupParameter("Высота парапета");
-        Parameter? typicalFloorParam = familySymbol.LookupParameter("Высота типовой этаж");
         Parameter? floorsCountParam = familySymbol.LookupParameter("Этажность");
+        Parameter? parapetParam = familySymbol.LookupParameter("Высота парапета");
+        Parameter? firstFloorParam = familySymbol.LookupParameter("Высота 1 этаж");
+        Parameter? typicalFloorParam = familySymbol.LookupParameter("Высота типовой этаж");
 
-        // Validate all parameters exist
-        if (firstFloorParam == null || parapetParam == null ||
-            typicalFloorParam == null || floorsCountParam == null)
-        {
-            return null;
-        }
+        ArgumentNullException.ThrowIfNull(floorsCountParam, "Параметр 'Этажность' не найден.");
+        ArgumentNullException.ThrowIfNull(parapetParam, "Параметр 'Высота парапета' не найден.");
+        ArgumentNullException.ThrowIfNull(firstFloorParam, "Параметр 'Высота 1 этаж' не найден.");
+        ArgumentNullException.ThrowIfNull(typicalFloorParam, "Параметр 'Высота типовой этаж' не найден.");
 
-        // Extract values (convert from feet to mm)
         return new SiteLayoutParameters
         {
-            FirstFloorHeightMm = UnitManager.FootToMm(firstFloorParam.AsDouble()),
+            TypicalFloorsCount = floorsCountParam.AsInteger(),
             ParapetHeightMm = UnitManager.FootToMm(parapetParam.AsDouble()),
+            FirstFloorHeightMm = UnitManager.FootToMm(firstFloorParam.AsDouble()),
             TypicalFloorHeightMm = UnitManager.FootToMm(typicalFloorParam.AsDouble()),
-            TypicalFloorsCount = floorsCountParam.AsInteger()
         };
     }
+
+
 
 }
