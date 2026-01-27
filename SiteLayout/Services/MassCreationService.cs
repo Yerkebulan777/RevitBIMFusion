@@ -15,8 +15,10 @@ public class MassCreationService(ILogger<MassCreationService> logger)
     private readonly ILogger<MassCreationService> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     private static readonly Regex LevelNameRegex = new(@"^(?:Уровень|Level)\s*(\d+)$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
-    public FamilyInstance? CreateSiteLayoutMass(Document doc, IList<Curve> boundaryCurves, SiteLayoutParameters parameters, Level baseLevel, View? activeView = null)
+    public FamilyInstance? CreateMass(Document doc, IList<Curve> boundaryCurves, SiteLayoutParameters parameters, Level baseLevel, View? activeView = null)
     {
+        _logger.LogInformation("Starting site layout mass creation with {CurveCount} boundary curves", boundaryCurves.Count);
+        
         string templatePath = GetMassTemplatePathOrThrow(doc.Application);
 
         Document familyDoc = doc.Application.NewFamilyDocument(templatePath);
@@ -37,32 +39,28 @@ public class MassCreationService(ILogger<MassCreationService> logger)
             {
                 CreateLevelsAndMassFloors(doc, massInstance, parameters);
             }
+            else
+            {
+                _logger.LogWarning("Mass instance was not created");
+            }
 
             return massInstance;
         }
         finally
         {
             _ = familyDoc.Close(false);
+            _logger.LogInformation("Closed family document");
         }
     }
 
     public void ApplySiteLayoutToExistingMass(Document doc, FamilyInstance massInstance, SiteLayoutParameters parameters, View? activeView = null)
     {
-        if (doc is null)
-        {
-            throw new ArgumentNullException(nameof(doc));
-        }
-
-        if (massInstance is null)
-        {
-            throw new ArgumentNullException(nameof(massInstance));
-        }
-
-        if (parameters is null)
-        {
-            throw new ArgumentNullException(nameof(parameters));
-        }
-
+        ArgumentNullException.ThrowIfNull(doc, nameof(doc));
+        ArgumentNullException.ThrowIfNull(parameters, nameof(parameters));
+        ArgumentNullException.ThrowIfNull(massInstance, nameof(massInstance));
+        
+        _logger.LogInformation("Applying site layout to existing mass {MassId}", massInstance.Id);
+        
         if (activeView is not null)
         {
             EnableMassVisibility(doc, activeView);
@@ -71,13 +69,18 @@ public class MassCreationService(ILogger<MassCreationService> logger)
         CreateLevelsAndMassFloors(doc, massInstance, parameters);
     }
 
-    private static string GetMassTemplatePathOrThrow(Autodesk.Revit.ApplicationServices.Application app)
+    private string GetMassTemplatePathOrThrow(Autodesk.Revit.ApplicationServices.Application app)
     {
         string templatePath = FindMassTemplatePath(app);
 
-        return string.IsNullOrEmpty(templatePath) || !File.Exists(templatePath)
-            ? throw new Exception("Шаблон формообразующего элемента не найден.")
-            : templatePath;
+        if (string.IsNullOrEmpty(templatePath) || !File.Exists(templatePath))
+        {
+            _logger.LogError("Mass template not found. Search path: {TemplatePath}", app.FamilyTemplatePath);
+            throw new Exception("Шаблон формообразующего элемента не найден.");
+        }
+
+        _logger.LogDebug("Mass template found at {TemplatePath}", templatePath);
+        return templatePath;
     }
 
     private static string FindMassTemplatePath(Autodesk.Revit.ApplicationServices.Application app)
@@ -110,6 +113,7 @@ public class MassCreationService(ILogger<MassCreationService> logger)
         ReferenceArray profile = BuildProfile(familyDoc, boundaryCurves);
 
         double heightInFeet = UnitManager.MmToFoot(parameters.TotalHeightMm);
+
         _ = familyDoc.FamilyCreate.NewExtrusionForm(true, profile, XYZ.BasisZ * heightInFeet);
 
         _ = familyTrans.Commit();
@@ -171,8 +175,11 @@ public class MassCreationService(ILogger<MassCreationService> logger)
         _ = visibilityTrans.Commit();
     }
 
-    private static void CreateLevelsAndMassFloors(Document doc, FamilyInstance massInstance, SiteLayoutParameters parameters)
+    private void CreateLevelsAndMassFloors(Document doc, FamilyInstance massInstance, SiteLayoutParameters parameters)
     {
+        _logger.LogInformation("Creating levels and mass floors. First floor: {FirstFloor}mm, Typical floor: {TypicalFloor}mm, Floors count: {Count}",
+            parameters.FirstFloorHeightMm, parameters.TypicalFloorHeightMm, parameters.TypicalFloorsCount);
+        
         using Transaction levelsTrans = new(doc, "Create Levels and Mass Floors");
         _ = levelsTrans.Start();
 
@@ -213,6 +220,8 @@ public class MassCreationService(ILogger<MassCreationService> logger)
 
         CreateMassFloors(doc, massInstance, targetLevels);
 
+        _logger.LogInformation("Created {LevelCount} levels and mass floors", targetLevels.Count);
+        
         _ = levelsTrans.Commit();
     }
 
@@ -236,7 +245,7 @@ public class MassCreationService(ILogger<MassCreationService> logger)
         return levels.FirstOrDefault(level => Math.Abs(level.Elevation) <= tolerance);
     }
 
-    private static void DeleteUserLevelsExceptZero(Document doc, ElementId? zeroLevelId, ElementId? massLevelId)
+    private void DeleteUserLevelsExceptZero(Document doc, ElementId? zeroLevelId, ElementId? massLevelId)
     {
         double tolerance = UnitManager.MmToFoot(1);
         List<ElementId> toDelete = [];
@@ -258,6 +267,7 @@ public class MassCreationService(ILogger<MassCreationService> logger)
 
         if (toDelete.Count > 0)
         {
+            _logger.LogInformation("Deleting {Count} existing levels", toDelete.Count);
             _ = doc.Delete(toDelete);
         }
     }

@@ -15,7 +15,6 @@ namespace RevitUtils.Helpers
             return Math.Abs(left - right) <= eps;
         }
 
-
         public static XYZ MmToFoot(XYZ vector)
         {
             return vector.Divide(footToMm);
@@ -39,6 +38,11 @@ namespace RevitUtils.Helpers
         public static double CubicFootToCubicMeter(double volume)
         {
             return volume * cubicFootToCubicMeter;
+        }
+
+        public static double CubicMeterToCubicFoot(double volume)
+        {
+            return volume / cubicFootToCubicMeter;
         }
 
         public static string GetDysplayUnitType(Parameter param)

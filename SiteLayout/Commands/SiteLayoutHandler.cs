@@ -31,30 +31,28 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
         {
             SiteLayoutParameters savedParams = SettingsService.LoadLastParameters();
 
-            if (TryGetSelection(uidoc, out FamilyInstance? selectedMass, out IList<Curve>? boundaryCurves, out string selectionMessage))
+            if (TryGetSelection(uidoc, out FamilyInstance? selectedMass, out IList<Curve>? сurves, out message))
             {
                 _window.ViewModel.LoadParameters(savedParams);
 
                 EnsureLandAreaGlobalParameter(doc);
 
-                if (boundaryCurves is not null)
+                if (сurves is not null)
                 {
                     Level baseLevel = GetBaseLevel(doc);
 
                     _logger.LogInformation("Base level: {LevelName}", baseLevel.Name);
 
-                    FamilyInstance? massInstance = _massService.CreateSiteLayoutMass(doc, boundaryCurves, savedParams, baseLevel, activeView);
+                    FamilyInstance? createdMass = _massService.CreateMass(doc, сurves, savedParams, baseLevel, activeView);
 
-                    _logger.LogInformation("Mass created successfully. ID={MassId}", massInstance?.Id);
+                    _logger.LogInformation("Mass created successfully. ID={MassId}", createdMass?.Id);
                 }
 
-                if (selectedMass is not null)
+                if (selectedMass is FamilyInstance existingMass)
                 {
-                    FamilyInstance massInstance = selectedMass!;
+                    _massService.ApplySiteLayoutToExistingMass(doc, existingMass, savedParams, activeView);
 
-                    _massService.ApplySiteLayoutToExistingMass(doc, massInstance, savedParams, activeView);
-
-                    _logger.LogInformation("Applied to existing mass. ID={MassId}", massInstance.Id);
+                    _logger.LogInformation("Applied to existing createdMass. ID={MassId}", existingMass.Id);
                 }
 
                 SettingsService.SaveParameters(_window.ViewModel.GetParameters());
@@ -62,35 +60,12 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
                 return Result.Succeeded;
             }
 
-            _logger.LogWarning("Invalid SiteLayout selection: {SelectionMessage}", selectionMessage);
-            message = selectionMessage;
+            _logger.LogWarning("Invalid selection: {SelectionMessage}", message);
             return Result.Cancelled;
         }
         finally
         {
             PressShowMassButton(uiapp);
-        }
-    }
-
-    private static void EnsureLandAreaGlobalParameter(Document doc)
-    {
-        double defaultAreaSqm = UnitManager.CubicFootToCubicMeter(0);
-        const string landAreaParameterName = "Площадь земельного участка";
-
-        GlobalParameter globalParameter = GlobalParameterHelper.GetOrCreateGlobalParameter(doc, landAreaParameterName, SpecTypeId.Area, defaultAreaSqm);
-
-        Console.WriteLine(globalParameter.Name);
-
-        // TODO: Bind this global parameter to the target family parameter (details to be уточнены).
-    }
-
-    private static void PressShowMassButton(UIApplication uiapp)
-    {
-        RevitCommandId commandId = RevitCommandId.LookupCommandId("ID_SHOW_MASS_STANDARD");
-
-        if (uiapp.CanPostCommand(commandId))
-        {
-            uiapp.PostCommand(commandId);
         }
     }
 
@@ -105,7 +80,7 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
         switch (selectedIds.Count)
         {
             case 1 when TryGetSelectedMass(uiDoc, selectedIds, out mass):
-                _logger.LogInformation("Selected mass instance: {MassId}", mass!.Id);
+                _logger.LogInformation("Selected createdMass existingMass: {MassId}", mass!.Id);
                 message = string.Empty;
                 return true;
             case >= 3 when TryGetSelectedCurves(uiDoc, selectedIds, out сurves):
@@ -145,7 +120,30 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
             }
         }
 
-        return curves.Count > 0;
+        return curves.Count > 3;
+    }
+
+    private static bool TryGetMassInstance(Element element, out FamilyInstance? massInstance)
+    {
+        if (element is FamilyInstance familyInstance)
+        {
+            Category category = familyInstance.Category;
+
+            if (category.Id == new ElementId(BuiltInCategory.OST_Mass))
+            {
+                massInstance = familyInstance;
+                return true;
+            }
+
+            if (category.Id == new ElementId(BuiltInCategory.OST_MassForm))
+            {
+                massInstance = familyInstance;
+                return true;
+            }
+        }
+
+        massInstance = null;
+        return false;
     }
 
     private static Level GetBaseLevel(Document doc)
@@ -156,26 +154,28 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
             .FirstOrDefault()!;
     }
 
-    private static bool TryGetMassInstance(Element element, out FamilyInstance? massInstance)
+    private static void EnsureLandAreaGlobalParameter(Document doc)
     {
-        massInstance = element as FamilyInstance;
+        const string landAreaParameterName = "Площадь земельного участка";
 
-        if (massInstance is null)
-        {
-            return false;
-        }
+        GlobalParameter globalParameter = GlobalParameterHelper.GetOrCreateGlobalParameter(doc, landAreaParameterName, SpecTypeId.Area, 0);
 
-        Category? category = massInstance.Category;
+        Console.WriteLine(globalParameter.Name);
 
-        if (category is null)
-        {
-            return false;
-        }
-
-        ElementId categoryId = category.Id;
-
-        return categoryId == new ElementId(BuiltInCategory.OST_Mass)
-            || categoryId == new ElementId(BuiltInCategory.OST_MassForm);
+        // TODO: Bind this global parameter to the target family parameter (details to be уточнены).
     }
+
+    private static void PressShowMassButton(UIApplication uiapp)
+    {
+        RevitCommandId commandId = RevitCommandId.LookupCommandId("ID_SHOW_MASS_STANDARD");
+
+        if (uiapp.CanPostCommand(commandId))
+        {
+            uiapp.PostCommand(commandId);
+        }
+    }
+
+
+
 }
 
