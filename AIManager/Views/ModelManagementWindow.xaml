@@ -12,9 +12,6 @@
         WindowCornerPreference="Round"
         WindowBackdropType="Mica"
         ExtendsContentIntoTitleBar="True">
-    <Window.DataContext>
-        <vm:ModelManagementViewModel />
-    </Window.DataContext>
 
     <Window.Resources>
         <ResourceDictionary>

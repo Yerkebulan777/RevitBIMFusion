@@ -5,14 +5,12 @@ namespace AIManager.Views
 {
     public partial class ModelManagementWindow : FluentWindow
     {
-        public ModelManagementWindow()
+        public ModelManagementWindow(ModelManagementViewModel viewModel)
         {
             InitializeComponent();
 
-            if (DataContext is ModelManagementViewModel vm)
-            {
-                vm.RequestClose += (_, _) => Close();
-            }
+            DataContext = viewModel;
+            viewModel.RequestClose += (_, _) => Close();
         }
     }
 }

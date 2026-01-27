@@ -1,6 +1,5 @@
 using AIManager.Models;
 using AIManager.Services;
-using AIManager.Views;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using System.Collections.ObjectModel;
@@ -10,6 +9,7 @@ namespace AIManager.ViewModels
     public partial class ModelManagementViewModel : ObservableObject
     {
         private readonly ModelRepository _modelRepository;
+        private readonly IDialogService _dialogService;
 
         [ObservableProperty]
         private ObservableCollection<AIModel> _models;
@@ -17,8 +17,9 @@ namespace AIManager.ViewModels
         [ObservableProperty]
         private AIModel? _selectedModel;
 
-        public ModelManagementViewModel()
+        public ModelManagementViewModel(IDialogService dialogService)
         {
+            _dialogService = dialogService;
             _modelRepository = ModelRepository.Instance;
             _models = _modelRepository.Models;
         }
@@ -26,11 +27,7 @@ namespace AIManager.ViewModels
         [RelayCommand]
         private void AddModel()
         {
-            AddModelDialog dialog = new();
-            if (dialog.ShowDialog() == true)
-            {
-                // Model is added through the dialog
-            }
+            _dialogService.ShowAddModelDialog();
         }
 
         [RelayCommand(CanExecute = nameof(CanModifyModel))]
@@ -47,8 +44,7 @@ namespace AIManager.ViewModels
         {
             if (SelectedModel != null && SelectedModel.Type == ModelType.Cloud)
             {
-                ApiKeyDialog dialog = new(SelectedModel);
-                _ = dialog.ShowDialog();
+                _dialogService.ShowApiKeyDialog(SelectedModel);
             }
         }
 
