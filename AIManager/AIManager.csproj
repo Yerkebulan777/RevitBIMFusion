@@ -43,8 +43,11 @@
     </ItemGroup>
 
     <ItemGroup>
+        <PackageReference Include="REVIT-WPF-UI" />
+    </ItemGroup>
+
+    <ItemGroup>
         <ProjectReference Include="..\CommonUtils\CommonUtils.csproj" />
-        <ProjectReference Include="..\RespectUI\RespectUI.csproj" />
     </ItemGroup>
 
 </Project>

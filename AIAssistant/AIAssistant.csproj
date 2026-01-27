@@ -32,8 +32,11 @@
     </ItemGroup>
 
     <ItemGroup>
+        <PackageReference Include="REVIT-WPF-UI" />
+    </ItemGroup>
+
+    <ItemGroup>
         <ProjectReference Include="..\AIManager\AIManager.csproj" />
-        <ProjectReference Include="..\RespectUI\RespectUI.csproj" />
     </ItemGroup>
 
 </Project>

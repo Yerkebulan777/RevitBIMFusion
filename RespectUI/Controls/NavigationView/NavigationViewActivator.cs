@@ -3,10 +3,12 @@
 // Copyright (C) Leszek Pomianowski and WPF UI Contributors.
 // All Rights Reserved.
 
+using System.ComponentModel;
 using System.Reflection;
+using System.Linq;
+using System.Windows;
 using System.Windows.Controls;
-using Wpf.Ui.Abstractions;
-using Wpf.Ui.Designer;
+using RespectUI.Abstractions;
 
 // ReSharper disable once CheckNamespace
 namespace RespectUI.Controls;
@@ -16,6 +18,8 @@ namespace RespectUI.Controls;
 /// </summary>
 internal static class NavigationViewActivator
 {
+    private static bool IsInDesignMode => DesignerProperties.GetIsInDesignMode(new DependencyObject());
+
     /// <summary>
     /// Creates new instance of type derived from <see cref="FrameworkElement"/>.
     /// </summary>
@@ -31,7 +35,7 @@ internal static class NavigationViewActivator
             );
         }
 
-        if (DesignerHelper.IsInDesignMode)
+        if (IsInDesignMode)
         {
             return new Page
             {

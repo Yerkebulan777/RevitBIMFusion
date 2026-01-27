@@ -5,7 +5,7 @@
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:vm="clr-namespace:ExampleModule.ViewModels"
-    xmlns:ui="http://lookupengine.com/xaml"
+    xmlns:ui="clr-namespace:RespectUI.Controls;assembly=RespectUI"
     Title="About Example Module"
     Width="400"
     Height="300"

@@ -7,7 +7,7 @@ using System.Collections;
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.Windows.Controls;
-using Wpf.Ui.Animations;
+using RespectUI.Animations;
 
 // ReSharper disable once CheckNamespace
 namespace RespectUI.Controls;

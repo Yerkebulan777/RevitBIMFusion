@@ -8,8 +8,8 @@
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Navigation;
-using Wpf.Ui.Abstractions.Controls;
-using Wpf.Ui.Animations;
+using RespectUI.Abstractions.Controls;
+using RespectUI.Animations;
 
 // ReSharper disable once CheckNamespace
 namespace RespectUI.Controls;

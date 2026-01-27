@@ -4,6 +4,7 @@
 // All Rights Reserved.
 
 using System.Runtime.InteropServices;
+using System.Windows.Interop;
 using System.Windows.Shell;
 using RespectUI.Appearance;
 using RespectUI.Interop;
@@ -42,6 +43,14 @@ public class FluentWindow : System.Windows.Window
         new PropertyMetadata(WindowBackdropType.None, OnWindowBackdropTypeChanged)
     );
 
+    /// <summary>Identifies the <see cref="AutoSetOwner"/> dependency property.</summary>
+    public static readonly DependencyProperty AutoSetOwnerProperty = DependencyProperty.Register(
+        nameof(AutoSetOwner),
+        typeof(bool),
+        typeof(FluentWindow),
+        new PropertyMetadata(false, OnAutoSetOwnerChanged)
+    );
+
     /// <summary>Identifies the <see cref="ExtendsContentIntoTitleBar"/> dependency property.</summary>
     public static readonly DependencyProperty ExtendsContentIntoTitleBarProperty =
         DependencyProperty.Register(
@@ -67,6 +76,15 @@ public class FluentWindow : System.Windows.Window
     {
         get => (WindowBackdropType)GetValue(WindowBackdropTypeProperty);
         set => SetValue(WindowBackdropTypeProperty, value);
+    }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether owner should be set to the current main window.
+    /// </summary>
+    public bool AutoSetOwner
+    {
+        get => (bool)GetValue(AutoSetOwnerProperty);
+        set => SetValue(AutoSetOwnerProperty, value);
     }
 
     /// <summary>
@@ -118,6 +136,11 @@ public class FluentWindow : System.Windows.Window
         OnCornerPreferenceChanged(default, WindowCornerPreference);
         OnExtendsContentIntoTitleBarChanged(false, ExtendsContentIntoTitleBar);
         OnBackdropTypeChanged(default, WindowBackdropType);
+
+        if (AutoSetOwner)
+        {
+            TrySetOwner();
+        }
 
         base.OnSourceInitialized(e);
     }
@@ -201,6 +224,32 @@ public class FluentWindow : System.Windows.Window
         }
 
         window.OnBackdropTypeChanged((WindowBackdropType)e.OldValue, (WindowBackdropType)e.NewValue);
+    }
+
+    private static void OnAutoSetOwnerChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is not FluentWindow window || e.NewValue is not bool enabled || !enabled)
+        {
+            return;
+        }
+
+        window.TrySetOwner();
+    }
+
+    private void TrySetOwner()
+    {
+        if (Owner is not null)
+        {
+            return;
+        }
+
+        var owner = Application.Current?.MainWindow;
+        if (owner is null || ReferenceEquals(owner, this))
+        {
+            return;
+        }
+
+        new WindowInteropHelper(this).Owner = new WindowInteropHelper(owner).Handle;
     }
 
     /// <summary>

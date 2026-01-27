@@ -7,8 +7,8 @@ using System.Collections;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using CommunityToolkit.Mvvm.Input;
 using Windows.Win32;
-using Wpf.Ui.Input;
 
 // ReSharper disable once CheckNamespace
 namespace RespectUI.Controls;

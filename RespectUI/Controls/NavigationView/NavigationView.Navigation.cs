@@ -7,7 +7,7 @@
 
 using System.Collections.ObjectModel;
 using System.Diagnostics;
-using Wpf.Ui.Abstractions;
+using RespectUI.Abstractions;
 
 // ReSharper disable once CheckNamespace
 namespace RespectUI.Controls;
