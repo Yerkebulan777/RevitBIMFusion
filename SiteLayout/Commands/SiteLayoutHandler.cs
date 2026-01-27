@@ -2,6 +2,7 @@ using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 using CommonUtils.Commands;
 using Microsoft.Extensions.Logging;
+using Nice3point.Revit.Toolkit;
 using RevitUtils.Helpers;
 using SiteLayout.Models;
 using SiteLayout.Services;
@@ -29,6 +30,10 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
 
         try
         {
+            Context.SuppressFailures();
+
+            EnsureLandAreaGlobalParameter(doc);
+
             SiteLayoutParameters savedParams = SettingsService.LoadLastParameters();
 
             if (TryGetSelection(uidoc, out FamilyInstance? selectedMass, out IList<Curve>? сurves, out message))
@@ -36,8 +41,6 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
                 _window.ViewModel.LoadParameters(savedParams);
 
                 Level baseLevel = GetBaseLevel(doc);
-
-                EnsureLandAreaGlobalParameter(doc);
 
                 if (selectedMass is FamilyInstance existingMass)
                 {
@@ -69,9 +72,11 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
         }
         finally
         {
+            Context.RestoreFailures();
             PressShowMassButton(uiapp);
         }
     }
+
 
     private bool TryGetSelection(UIDocument uiDoc, out FamilyInstance? mass, out IList<Curve>? сurves, out string message)
     {
