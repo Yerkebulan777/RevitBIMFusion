@@ -3,7 +3,9 @@ using AIManager.Helpers;
 using AIManager.Models;
 using AIManager.Settings;
 using AIManager.Telemetry;
+using AIManager.ViewModels;
 using AIManager.Views;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace AIManager.Services
@@ -117,7 +119,10 @@ namespace AIManager.Services
 
         public void ShowModelManagementWindow()
         {
-            ModelManagementWindow window = new();
+            ModelManagementViewModel viewModel = CommonUtils.Commands.ServiceProviderAccessor.Services
+                .GetRequiredService<ModelManagementViewModel>();
+
+            ModelManagementWindow window = new(viewModel);
             _ = window.ShowDialog();
         }
     }

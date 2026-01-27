@@ -1,7 +1,6 @@
 using AIManager.Models;
 using AIManager.Views;
 using Microsoft.Extensions.DependencyInjection;
-using System;
 using System.Windows;
 
 namespace AIManager.Services;

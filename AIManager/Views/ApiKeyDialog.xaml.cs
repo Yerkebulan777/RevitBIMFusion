@@ -1,7 +1,7 @@
 using AIManager.Models;
 using AIManager.Services;
-using Wpf.Ui.Controls;
 using System.Windows;
+using Wpf.Ui.Controls;
 using MessageBox = System.Windows.MessageBox;
 using MessageBoxButton = System.Windows.MessageBoxButton;
 

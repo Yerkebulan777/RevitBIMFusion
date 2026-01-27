@@ -18,7 +18,7 @@ public class MassCreationService(ILogger<MassCreationService> logger)
     public FamilyInstance? CreateMass(Document doc, IList<Curve> boundaryCurves, SiteLayoutParameters parameters, Level baseLevel, View? activeView = null)
     {
         _logger.LogInformation("Starting site layout mass creation with {CurveCount} boundary curves", boundaryCurves.Count);
-        
+
         string templatePath = GetMassTemplatePathOrThrow(doc.Application);
 
         Document familyDoc = doc.Application.NewFamilyDocument(templatePath);
@@ -58,9 +58,9 @@ public class MassCreationService(ILogger<MassCreationService> logger)
         ArgumentNullException.ThrowIfNull(doc, nameof(doc));
         ArgumentNullException.ThrowIfNull(parameters, nameof(parameters));
         ArgumentNullException.ThrowIfNull(massInstance, nameof(massInstance));
-        
+
         _logger.LogInformation("Applying site layout to existing mass {MassId}", massInstance.Id);
-        
+
         if (activeView is not null)
         {
             EnableMassVisibility(doc, activeView);
@@ -179,7 +179,7 @@ public class MassCreationService(ILogger<MassCreationService> logger)
     {
         _logger.LogInformation("Creating levels and mass floors. First floor: {FirstFloor}mm, Typical floor: {TypicalFloor}mm, Floors count: {Count}",
             parameters.FirstFloorHeightMm, parameters.TypicalFloorHeightMm, parameters.TotalFloorsCount);
-        
+
         using Transaction levelsTrans = new(doc, "Create Levels and Mass Floors");
         _ = levelsTrans.Start();
 
@@ -221,7 +221,7 @@ public class MassCreationService(ILogger<MassCreationService> logger)
         CreateMassFloors(doc, massInstance, targetLevels);
 
         _logger.LogInformation("Created {LevelCount} levels and mass floors", targetLevels.Count);
-        
+
         _ = levelsTrans.Commit();
     }
 

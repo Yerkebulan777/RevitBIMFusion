@@ -1,8 +1,8 @@
 using AIManager.Models;
 using AIManager.Services;
-using Wpf.Ui.Controls;
 using System.Windows;
 using System.Windows.Input;
+using Wpf.Ui.Controls;
 using MessageBox = System.Windows.MessageBox;
 
 namespace AIAssistant.Views

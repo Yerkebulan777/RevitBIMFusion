@@ -3,8 +3,6 @@ using AIManager.Services;
 using AIManager.ViewModels;
 using AIManager.Views;
 using Microsoft.Extensions.DependencyInjection;
-using System;
-using Wpf.Ui;
 
 namespace AIManager.Config
 {
@@ -17,9 +15,6 @@ namespace AIManager.Config
         {
             // Register the main service as singleton
             _ = services.AddSingleton<IModelManagerService, ModelManagerService>();
-
-            // Register WPF UI services
-            _ = services.AddSingleton<IWindowService, WindowService>();
 
             // Register dialog service
             _ = services.AddSingleton<IDialogService, DialogService>();

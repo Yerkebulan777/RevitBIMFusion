@@ -1,20 +1,21 @@
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 using CommonUtils.Commands;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Nice3point.Revit.Toolkit;
 using RevitUtils.Helpers;
 using SiteLayout.Models;
 using SiteLayout.Services;
 using SiteLayout.Views;
+using System.Windows.Interop;
 
 namespace SiteLayout.Commands;
 
-public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCreationService massService, IWindowService windowService) : ICommandHandler
+public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCreationService massService) : ICommandHandler
 {
     private readonly ILogger<SiteLayoutHandler> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     private readonly MassCreationService _massService = massService ?? throw new ArgumentNullException(nameof(massService));
-    private readonly IWindowService _windowService = windowService ?? throw new ArgumentNullException(nameof(windowService));
 
     public Result Execute(CommandContext context, out string message)
     {
@@ -45,12 +46,7 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
                     if (extractedParams != null)
                     {
                         SiteLayoutParameters? resultParameters = null;
-                        bool? dialogResult = _windowService.ShowDialog<SiteLayoutParametersWindow>(window =>
-                        {
-                            window.ViewModel.LoadParameters(extractedParams);
-                            window.ViewModel.IsLocked = true;
-                            resultParameters = window.ViewModel.GetParameters();
-                        });
+                        bool? dialogResult = ShowParametersWindow(extractedParams, isLocked: true, out resultParameters);
 
                         if (dialogResult == true && resultParameters is not null)
                         {
@@ -76,14 +72,8 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
                 if (сurves is not null)
                 {
                     SiteLayoutParameters savedParams = SettingsService.LoadLastParameters();
-                    SiteLayoutParameters? resultParameters = null;
 
-                    bool? dialogResult = _windowService.ShowDialog<SiteLayoutParametersWindow>(window =>
-                    {
-                        window.ViewModel.LoadParameters(savedParams);
-                        window.ViewModel.IsLocked = false;
-                        resultParameters = window.ViewModel.GetParameters();
-                    });
+                    bool? dialogResult = ShowParametersWindow(savedParams, isLocked: false, out SiteLayoutParameters? resultParameters);
 
                     if (dialogResult == true && resultParameters is not null)
                     {
@@ -232,6 +222,44 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
             ParapetHeightMm = UnitManager.FootToMm(parapetParam.AsDouble()),
             FirstFloorHeightMm = UnitManager.FootToMm(firstFloorParam.AsDouble()),
             TypicalFloorHeightMm = UnitManager.FootToMm(typicalFloorParam.AsDouble()),
+        };
+    }
+
+    private bool? ShowParametersWindow(SiteLayoutParameters parameters, bool isLocked, out SiteLayoutParameters? result)
+    {
+        result = null;
+
+        if (ServiceProviderAccessor.Services is null)
+        {
+            throw new InvalidOperationException("DI контейнер не инициализирован. ServiceProviderAccessor.Services == null.");
+        }
+
+        SiteLayoutParametersWindow window = ServiceProviderAccessor.Services.GetRequiredService<SiteLayoutParametersWindow>();
+        SetRevitOwnerWindow(window);
+
+        window.ViewModel.LoadParameters(parameters);
+        window.ViewModel.IsLocked = isLocked;
+
+        bool? dialogResult = window.ShowDialog();
+        if (dialogResult == true)
+        {
+            result = window.ViewModel.GetParameters();
+        }
+
+        return dialogResult;
+    }
+
+    private static void SetRevitOwnerWindow(System.Windows.Window window)
+    {
+        IntPtr revitHandle = CommandContext.UiApplication.MainWindowHandle;
+        if (revitHandle == IntPtr.Zero)
+        {
+            return;
+        }
+
+        WindowInteropHelper helper = new(window)
+        {
+            Owner = revitHandle
         };
     }
 
