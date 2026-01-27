@@ -5,7 +5,7 @@
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:vm="clr-namespace:ExampleModule.ViewModels"
-    xmlns:ui="clr-namespace:RespectUI.Controls;assembly=RespectUI"
+    xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
     Title="About Example Module"
     Width="400"
     Height="300"
