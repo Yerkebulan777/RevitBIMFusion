@@ -1,4 +1,4 @@
-﻿using Autodesk.Revit.DB;
+using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 using CommonUtils.Commands;
 using Microsoft.Extensions.Logging;
@@ -31,45 +31,40 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
         {
             SiteLayoutParameters savedParams = SettingsService.LoadLastParameters();
 
-            if (!TryGetSelection(uidoc, out FamilyInstance? selectedMass, out IList<Curve>? boundaryCurves, out string selectionMessage))
+            if (TryGetSelection(uidoc, out FamilyInstance? selectedMass, out IList<Curve>? boundaryCurves, out string selectionMessage))
             {
-                _logger.LogWarning("Invalid SiteLayout selection: {SelectionMessage}", selectionMessage);
-                message = selectionMessage;
-                return Result.Cancelled;
+                _window.ViewModel.LoadParameters(savedParams);
+
+                EnsureLandAreaGlobalParameter(doc);
+
+                if (boundaryCurves is not null)
+                {
+                    Level baseLevel = GetBaseLevel(doc);
+
+                    _logger.LogInformation("Base level: {LevelName}", baseLevel.Name);
+
+                    FamilyInstance? massInstance = _massService.CreateSiteLayoutMass(doc, boundaryCurves, savedParams, baseLevel, activeView);
+
+                    _logger.LogInformation("Mass created successfully. ID={MassId}", massInstance?.Id);
+                }
+
+                if (selectedMass is not null)
+                {
+                    FamilyInstance massInstance = selectedMass!;
+
+                    _massService.ApplySiteLayoutToExistingMass(doc, massInstance, savedParams, activeView);
+
+                    _logger.LogInformation("Applied to existing mass. ID={MassId}", massInstance.Id);
+                }
+
+                SettingsService.SaveParameters(_window.ViewModel.GetParameters());
+
+                return Result.Succeeded;
             }
 
-            _window.ViewModel.LoadParameters(savedParams);
-
-            SiteLayoutParameters parameters = _window.ViewModel.GetParameters();
-
-            EnsureLandAreaGlobalParameter(doc);
-
-            if (boundaryCurves is not null)
-            {
-                _logger.LogInformation("Selected {CurveCount} boundary lines", boundaryCurves.Count);
-
-                Level baseLevel = GetBaseLevel(doc);
-
-                _logger.LogInformation("Base level: {LevelName}", baseLevel.Name);
-
-                FamilyInstance? massInstance = _massService.CreateSiteLayoutMass(doc, boundaryCurves, parameters, baseLevel, activeView);
-
-                _logger.LogInformation("Mass created successfully. ID={MassId}", massInstance?.Id);
-            }
-            else
-            {
-                FamilyInstance massInstance = selectedMass!;
-
-                _logger.LogInformation("Using existing mass instance. ID={MassId}", massInstance.Id);
-
-                _massService.ApplySiteLayoutToExistingMass(doc, massInstance, parameters, activeView);
-
-                _logger.LogInformation("SiteLayout applied to existing mass. ID={MassId}", massInstance.Id);
-            }
-
-            SettingsService.SaveParameters(parameters);
-
-            return Result.Succeeded;
+            _logger.LogWarning("Invalid SiteLayout selection: {SelectionMessage}", selectionMessage);
+            message = selectionMessage;
+            return Result.Cancelled;
         }
         finally
         {
@@ -80,13 +75,13 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
     private static void EnsureLandAreaGlobalParameter(Document doc)
     {
         double defaultAreaSqm = UnitManager.CubicFootToCubicMeter(0);
-        const string landAreaParameterName = "РџР»РѕС‰Р°РґСЊ Р·РµРјРµР»СЊРЅРѕРіРѕ СѓС‡Р°СЃС‚РєР°";
+        const string landAreaParameterName = "Площадь земельного участка";
 
         GlobalParameter globalParameter = GlobalParameterHelper.GetOrCreateGlobalParameter(doc, landAreaParameterName, SpecTypeId.Area, defaultAreaSqm);
 
         Console.WriteLine(globalParameter.Name);
 
-        // TODO: Bind this global parameter to the target family parameter (details to be СѓС‚РѕС‡РЅРµРЅС‹).
+        // TODO: Bind this global parameter to the target family parameter (details to be уточнены).
     }
 
     private static void PressShowMassButton(UIApplication uiapp)
@@ -99,58 +94,55 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
         }
     }
 
-    private static bool TryGetSelection(UIDocument uiDoc, out FamilyInstance? massInstance, out IList<Curve>? boundaryCurves, out string message)
+    private bool TryGetSelection(UIDocument uiDoc, out FamilyInstance? mass, out IList<Curve>? сurves, out string message)
     {
-        massInstance = null;
-        boundaryCurves = null;
-        message = "Р’С‹Р±РµСЂРёС‚Рµ РѕРґРЅСѓ С„РѕСЂРјСѓ РёР»Рё Р·Р°РјРєРЅСѓС‚С‹Рµ Р»РёРЅРёРё РіСЂР°РЅРёС† Р·РґР°РЅРёСЏ.";
+        mass = null;
+        сurves = null;
+        message = "Выберите одну форму или замкнутые линии границ здания.";
 
         ICollection<ElementId> selectedIds = uiDoc.Selection.GetElementIds();
 
-        if (selectedIds.Count == 1 && TryGetSelectedMass(uiDoc, selectedIds.First(), out massInstance))
+        switch (selectedIds.Count)
         {
-            return true;
+            case 1 when TryGetSelectedMass(uiDoc, selectedIds, out mass):
+                _logger.LogInformation("Selected mass instance: {MassId}", mass!.Id);
+                message = string.Empty;
+                return true;
+            case >= 3 when TryGetSelectedCurves(uiDoc, selectedIds, out сurves):
+                _logger.LogInformation("Selected {CurveCount} curves.", сurves!.Count);
+                message = string.Empty;
+                return true;
+            default:
+                return false;
         }
-
-        if (selectedIds.Count > 1 && TryGetSelectedBoundaryCurves(uiDoc, selectedIds, out boundaryCurves))
-        {
-            return true;
-        }
-
-        return false;
     }
 
-    private static bool TryGetSelectedMass(UIDocument uiDoc, ElementId selectedId, out FamilyInstance? massInstance)
+    private static bool TryGetSelectedMass(UIDocument uiDoc, ICollection<ElementId> selectedIds, out FamilyInstance? massInstance)
     {
         massInstance = null;
 
-        Element? element = uiDoc.Document.GetElement(selectedId);
+        Element? element = uiDoc.Document.GetElement(selectedIds.FirstOrDefault());
 
         return element is not null && TryGetMassInstance(element, out massInstance);
     }
 
-    private static bool TryGetSelectedBoundaryCurves(UIDocument uiDoc, ICollection<ElementId> selectedIds, out IList<Curve>? curves)
+    private static bool TryGetSelectedCurves(UIDocument uiDoc, ICollection<ElementId> selectedIds, out IList<Curve>? curves)
     {
         curves = [];
 
-        foreach (ElementId elementId in selectedIds)
+        foreach (ElementId elementId in selectedIds.Cast<ElementId>())
         {
             Element? element = uiDoc.Document.GetElement(elementId);
 
             if (element is CurveElement curveElement)
             {
                 curves.Add(curveElement.GeometryCurve);
-                continue;
             }
 
             if (element is ModelCurve modelCurve)
             {
                 curves.Add(modelCurve.GeometryCurve);
-                continue;
             }
-
-            curves = null;
-            return false;
         }
 
         return curves.Count > 0;
