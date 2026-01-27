@@ -16,6 +16,36 @@ namespace RevitUtils.Helpers
         }
 
         /// <summary>
+        /// Получает базовый уровень (отметка 0.000)
+        /// </summary>
+        public static Level GetBaseLevel(Document doc)
+        {
+            const double epsilon = 1E-3;
+            double tolerance = UnitManager.MmToFoot(1000);
+            ParameterValueProvider provider = new(new ElementId(BuiltInParameter.LEVEL_ELEV));
+
+            FilterNumericGreaterOrEqual greaterEvaluator = new();
+            FilterDoubleRule lowerRule = new(provider, greaterEvaluator, -tolerance, epsilon);
+            ElementParameterFilter lowerFilter = new(lowerRule);
+
+            FilterNumericLessOrEqual lessEvaluator = new();
+            FilterDoubleRule upperRule = new(provider, lessEvaluator, tolerance, epsilon);
+            ElementParameterFilter upperFilter = new(upperRule);
+
+            LogicalAndFilter rangeFilter = new(lowerFilter, upperFilter);
+
+            Level baseLevel = new FilteredElementCollector(doc)
+                .OfClass(typeof(Level))
+                .WherePasses(rangeFilter).Cast<Level>()
+                .OrderBy(l => Math.Abs(l.ProjectElevation))
+                .FirstOrDefault();
+
+            ArgumentNullException.ThrowIfNull(baseLevel, "Не определен базовый уровень.");
+
+            return baseLevel;
+        }
+
+        /// <summary>
         /// Получает список уровней, которые имеют высоту меньше заданного максимума
         /// </summary>
         public static List<Level> GetSortedLevels(Document doc, double elevationLimitMeters = 100)

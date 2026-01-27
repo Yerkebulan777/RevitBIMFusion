@@ -43,9 +43,9 @@ public class SiteLayoutParametersViewModel : INotifyPropertyChanged
     }
 
     /// <summary>
-    /// Количество типовых этажей [шт]
+    /// Общая этажность [шт]
     /// </summary>
-    public int TypicalFloorsCount
+    public int TotalFloorsCount
     {
         get;
         set
@@ -129,28 +129,28 @@ public class SiteLayoutParametersViewModel : INotifyPropertyChanged
 
     private void IncreaseFloors()
     {
-        TypicalFloorsCount++;
+        TotalFloorsCount++;
     }
 
     private bool CanIncreaseFloors()
     {
-        return TypicalFloorsCount < 25;
+        return TotalFloorsCount < 25;
     }
 
     private void DecreaseFloors()
     {
-        TypicalFloorsCount--;
+        TotalFloorsCount--;
     }
 
     private bool CanDecreaseFloors()
     {
-        return TypicalFloorsCount > 1;
+        return TotalFloorsCount > 1;
     }
 
     /// <summary>
     /// Общая высота здания [мм]
     /// </summary>
-    public double TotalHeightMm => FirstFloorHeightMm + (TypicalFloorHeightMm * TypicalFloorsCount) + ParapetHeightMm;
+    public double TotalHeightMm => ParapetHeightMm + FirstFloorHeightMm + (TypicalFloorHeightMm * (TotalFloorsCount - 1));
 
     public SiteLayoutParameters GetParameters()
     {
@@ -158,7 +158,7 @@ public class SiteLayoutParametersViewModel : INotifyPropertyChanged
         {
             FirstFloorHeightMm = FirstFloorHeightMm,
             TypicalFloorHeightMm = TypicalFloorHeightMm,
-            TypicalFloorsCount = TypicalFloorsCount,
+            TotalFloorsCount = TotalFloorsCount,
             ParapetHeightMm = ParapetHeightMm,
             DeleteExistingLevels = DeleteExistingLevels
         };
@@ -168,7 +168,7 @@ public class SiteLayoutParametersViewModel : INotifyPropertyChanged
     {
         FirstFloorHeightMm = parameters.FirstFloorHeightMm;
         TypicalFloorHeightMm = parameters.TypicalFloorHeightMm;
-        TypicalFloorsCount = parameters.TypicalFloorsCount;
+        TotalFloorsCount = parameters.TotalFloorsCount;
         ParapetHeightMm = parameters.ParapetHeightMm;
         DeleteExistingLevels = parameters.DeleteExistingLevels;
     }

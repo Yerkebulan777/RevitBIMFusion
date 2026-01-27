@@ -36,27 +36,22 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
 
             if (TryGetSelection(uidoc, out FamilyInstance? selectedMass, out IList<Curve>? сurves, out message))
             {
-                Level baseLevel = GetBaseLevel(doc);
+                Level baseLevel = CollectorHelper.GetBaseLevel(doc);
 
                 if (selectedMass is FamilyInstance existingMass)
                 {
-                    // Extract parameters from the mass family
                     SiteLayoutParameters? extractedParams = ExtractParametersFromMass(existingMass);
 
                     if (extractedParams != null)
                     {
-                        // Load extracted parameters into ViewModel
                         _window.ViewModel.LoadParameters(extractedParams);
 
-                        // Lock parameters (user cannot edit)
                         _window.ViewModel.IsLocked = true;
 
-                        // Show window with locked parameters
                         bool? dialogResult = _window.ShowDialog();
 
                         if (dialogResult == true)
                         {
-                            // Get parameters (same as loaded, since locked)
                             SiteLayoutParameters parameters = _window.ViewModel.GetParameters();
 
                             _massService.ApplySiteLayoutToExistingMass(doc, existingMass, parameters, activeView);
@@ -199,32 +194,6 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
         return false;
     }
 
-    private static Level GetBaseLevel(Document doc)
-    {
-        const double epsilon = 1E-3;
-        double tolerance = UnitManager.MmToFoot(1000);
-        ParameterValueProvider provider = new(new ElementId(BuiltInParameter.LEVEL_ELEV));
-
-        FilterNumericGreaterOrEqual greaterEvaluator = new();
-        FilterDoubleRule lowerRule = new(provider, greaterEvaluator, -tolerance, epsilon);
-        ElementParameterFilter lowerFilter = new(lowerRule);
-
-        FilterNumericLessOrEqual lessEvaluator = new();
-        FilterDoubleRule upperRule = new(provider, lessEvaluator, tolerance, epsilon);
-        ElementParameterFilter upperFilter = new(upperRule);
-
-        LogicalAndFilter rangeFilter = new(lowerFilter, upperFilter);
-
-        Level baseLevel = new FilteredElementCollector(doc)
-            .OfClass(typeof(Level))
-            .WherePasses(rangeFilter).Cast<Level>()
-            .OrderBy(l => Math.Abs(l.ProjectElevation))
-            .FirstOrDefault();
-
-        ArgumentNullException.ThrowIfNull(baseLevel, "Не определен базовый уровень.");
-
-        return baseLevel;
-    }
 
     private static void EnsureLandAreaGlobalParameter(Document doc)
     {
@@ -251,25 +220,24 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
     {
         FamilySymbol familySymbol = massInstance.Symbol;
 
-        Parameter? floorsCountParam = familySymbol.LookupParameter("Этажность");
+        Parameter? totalFloorsParam = familySymbol.LookupParameter("Этажность");
         Parameter? parapetParam = familySymbol.LookupParameter("Высота парапета");
         Parameter? firstFloorParam = familySymbol.LookupParameter("Высота 1 этаж");
         Parameter? typicalFloorParam = familySymbol.LookupParameter("Высота типовой этаж");
 
-        ArgumentNullException.ThrowIfNull(floorsCountParam, "Параметр 'Этажность' не найден.");
+        ArgumentNullException.ThrowIfNull(totalFloorsParam, "Параметр 'Этажность' не найден.");
         ArgumentNullException.ThrowIfNull(parapetParam, "Параметр 'Высота парапета' не найден.");
         ArgumentNullException.ThrowIfNull(firstFloorParam, "Параметр 'Высота 1 этаж' не найден.");
         ArgumentNullException.ThrowIfNull(typicalFloorParam, "Параметр 'Высота типовой этаж' не найден.");
 
         return new SiteLayoutParameters
         {
-            TypicalFloorsCount = floorsCountParam.AsInteger(),
+            TotalFloorsCount = totalFloorsParam.AsInteger(),
             ParapetHeightMm = UnitManager.FootToMm(parapetParam.AsDouble()),
             FirstFloorHeightMm = UnitManager.FootToMm(firstFloorParam.AsDouble()),
             TypicalFloorHeightMm = UnitManager.FootToMm(typicalFloorParam.AsDouble()),
         };
     }
-
 
 
 }

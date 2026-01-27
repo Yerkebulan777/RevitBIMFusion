@@ -13,9 +13,9 @@ public sealed class SiteLayoutParameters
     public double TypicalFloorHeightMm { get; set; } = 3300;
 
     /// <summary>
-    /// Количество типовых этажей
+    /// Общая этажность (включая 1 этаж)
     /// </summary>
-    public int TypicalFloorsCount { get; set; } = 9;
+    public int TotalFloorsCount { get; set; } = 10;
 
     /// <summary>
     /// Высота парапета в миллиметрах
@@ -30,5 +30,5 @@ public sealed class SiteLayoutParameters
     /// <summary>
     /// Общая высота здания в миллиметрах
     /// </summary>
-    public double TotalHeightMm => FirstFloorHeightMm + (TypicalFloorHeightMm * (TypicalFloorsCount - 1)) + ParapetHeightMm;
+    public double TotalHeightMm => ParapetHeightMm + FirstFloorHeightMm + (TypicalFloorHeightMm * (TotalFloorsCount - 1));
 }

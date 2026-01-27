@@ -50,7 +50,7 @@
             Minimum="1"
             SmallChange="1"
             SpinButtonPlacementMode="Inline"
-            Value="{Binding TypicalFloorsCount, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+            Value="{Binding TotalFloorsCount, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
 
         <!--  Высота парапета  -->
         <TextBlock

@@ -178,7 +178,7 @@ public class MassCreationService(ILogger<MassCreationService> logger)
     private void CreateLevelsAndMassFloors(Document doc, FamilyInstance massInstance, SiteLayoutParameters parameters)
     {
         _logger.LogInformation("Creating levels and mass floors. First floor: {FirstFloor}mm, Typical floor: {TypicalFloor}mm, Floors count: {Count}",
-            parameters.FirstFloorHeightMm, parameters.TypicalFloorHeightMm, parameters.TypicalFloorsCount);
+            parameters.FirstFloorHeightMm, parameters.TypicalFloorHeightMm, parameters.TotalFloorsCount);
         
         using Transaction levelsTrans = new(doc, "Create Levels and Mass Floors");
         _ = levelsTrans.Start();
@@ -282,7 +282,9 @@ public class MassCreationService(ILogger<MassCreationService> logger)
 
         AddLevelAtElevation(currentElevation, ref index);
 
-        for (int i = 0; i < parameters.TypicalFloorsCount; i++)
+        int typicalFloorsCount = Math.Max(0, parameters.TotalFloorsCount - 1);
+
+        for (int i = 0; i < typicalFloorsCount; i++)
         {
             currentElevation += UnitManager.MmToFoot(parameters.TypicalFloorHeightMm);
             AddLevelAtElevation(currentElevation, ref index);
