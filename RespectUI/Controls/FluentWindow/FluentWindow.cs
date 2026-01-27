@@ -156,6 +156,12 @@ public class FluentWindow : System.Windows.Window
     /// </summary>
     protected virtual void SetOwnerToMainProcessWindow()
     {
+        // Owner can only be set before the window is shown for the first time
+        if (InteropHelper.Owner != IntPtr.Zero)
+        {
+            return;
+        }
+
         IntPtr mainWindowHandle = Process.GetCurrentProcess().MainWindowHandle;
         if (mainWindowHandle != IntPtr.Zero)
         {
@@ -350,4 +356,3 @@ public class FluentWindow : System.Windows.Window
         }
     }
 }
-
