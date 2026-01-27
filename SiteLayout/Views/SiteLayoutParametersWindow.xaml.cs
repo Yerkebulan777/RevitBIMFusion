@@ -3,7 +3,7 @@ using System.Windows;
 
 namespace SiteLayout.Views
 {
-    public partial class SiteLayoutParametersWindow : RespectUI.Controls.FluentWindow
+    public partial class SiteLayoutParametersWindow : Wpf.Ui.Controls.FluentWindow
     {
         public SiteLayoutParametersViewModel ViewModel { get; }
         public SiteLayoutParametersWindow(SiteLayoutParametersViewModel viewModel)

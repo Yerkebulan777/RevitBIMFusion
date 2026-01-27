@@ -1,5 +1,5 @@
 ﻿using AIManager.ViewModels;
-using RespectUI.Controls;
+using Wpf.Ui.Controls;
 
 namespace AIManager.Views
 {

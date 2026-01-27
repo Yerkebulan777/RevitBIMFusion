@@ -4,13 +4,12 @@
     xmlns:system="clr-namespace:System;assembly=mscorlib">
 
     <ResourceDictionary.MergedDictionaries>
-        <ResourceDictionary Source="pack://application:,,,/RespectUI;component/Controls/NumberBox/Themes/NumberBox.xaml" />
-        <ResourceDictionary Source="pack://application:,,,/RespectUI;component/Controls/ToggleSwitch/Themes/ToggleSwitch.xaml" />
-        <ResourceDictionary Source="pack://application:,,,/RespectUI;component/Controls/ContentDialog/Themes/ContentDialog.xaml" />
-        <ResourceDictionary Source="pack://application:,,,/RespectUI;component/Controls/ContentDialog/Themes/ContentDialogHost.xaml" />
-        <ResourceDictionary Source="pack://application:,,,/RespectUI;component/Controls/TitleBar/Themes/TitleBar.xaml" />
-        <ResourceDictionary Source="pack://application:,,,/RespectUI;component/Controls/FluentWindow/Themes/FluentWindow.xaml" />
-        <ResourceDictionary Source="pack://application:,,,/RespectUI;component/Controls/Button/Button.xaml" />
+        <ResourceDictionary Source="pack://application:,,,/Wpf.Ui;component/Controls/NumberBox/NumberBox.xaml" />
+        <ResourceDictionary Source="pack://application:,,,/Wpf.Ui;component/Controls/ToggleSwitch/ToggleSwitch.xaml" />
+        <ResourceDictionary Source="pack://application:,,,/Wpf.Ui;component/Controls/ContentDialog/ContentDialog.xaml" />
+        <ResourceDictionary Source="pack://application:,,,/Wpf.Ui;component/Controls/TitleBar/TitleBar.xaml" />
+        <ResourceDictionary Source="pack://application:,,,/Wpf.Ui;component/Controls/FluentWindow/FluentWindow.xaml" />
+        <ResourceDictionary Source="pack://application:,,,/Wpf.Ui;component/Controls/Button/Button.xaml" />
     </ResourceDictionary.MergedDictionaries>
     <!--  Core color palette  -->
     <Color x:Key="Color.Background">#FFF6F7FB</Color>
@@ -40,7 +39,7 @@
     <SolidColorBrush x:Key="TextFillColorPrimaryBrush" Color="#FF111827" />
     <SolidColorBrush x:Key="TextFillColorSecondaryBrush" Color="#FF6B7280" />
 
-    <!--  RespectUI compatible resources  -->
+    <!--  Wpf.Ui compatible resources  -->
     <SolidColorBrush x:Key="Brush.TextPrimary" Color="#FF111827" />
     <SolidColorBrush x:Key="Brush.Foreground" Color="#FF111827" />
     <SolidColorBrush x:Key="Brush.Surface" Color="#FFFFFFFF" />

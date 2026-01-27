@@ -1,5 +1,5 @@
 using ExampleModule.ViewModels;
-using RespectUI.Controls;
+using Wpf.Ui.Controls;
 
 namespace ExampleModule.Views;
 
