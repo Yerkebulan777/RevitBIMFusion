@@ -3,10 +3,10 @@
 // Copyright (C) Leszek Pomianowski and WPF UI Contributors.
 // All Rights Reserved.
 
+using System.Runtime.InteropServices;
+using System.Windows.Shell;
 using RespectUI.Appearance;
 using RespectUI.Interop;
-using System.Diagnostics;
-using System.Runtime.InteropServices;
 
 // ReSharper disable once CheckNamespace
 namespace RespectUI.Controls;
@@ -51,15 +51,6 @@ public class FluentWindow : System.Windows.Window
             new PropertyMetadata(false, OnExtendsContentIntoTitleBarChanged)
         );
 
-    /// <summary>Identifies the <see cref="AutoSetOwner"/> dependency property.</summary>
-    public static readonly DependencyProperty AutoSetOwnerProperty =
-        DependencyProperty.Register(
-            nameof(AutoSetOwner),
-            typeof(bool),
-            typeof(FluentWindow),
-            new PropertyMetadata(true)
-        );
-
     /// <summary>
     /// Gets or sets a value determining corner preference for current <see cref="Window"/>.
     /// </summary>
@@ -85,16 +76,6 @@ public class FluentWindow : System.Windows.Window
     {
         get => (bool)GetValue(ExtendsContentIntoTitleBarProperty);
         set => SetValue(ExtendsContentIntoTitleBarProperty, value);
-    }
-
-    /// <summary>
-    /// Gets or sets a value indicating whether the window should automatically set the owner to the main process window (e.g., Revit).
-    /// Default is <c>true</c>.
-    /// </summary>
-    public bool AutoSetOwner
-    {
-        get => (bool)GetValue(AutoSetOwnerProperty);
-        set => SetValue(AutoSetOwnerProperty, value);
     }
 
     /// <summary>
@@ -134,39 +115,11 @@ public class FluentWindow : System.Windows.Window
     /// <inheritdoc />
     protected override void OnSourceInitialized(EventArgs e)
     {
-        if (AutoSetOwner)
-        {
-            SetOwnerToMainProcessWindow();
-        }
-
         OnCornerPreferenceChanged(default, WindowCornerPreference);
         OnExtendsContentIntoTitleBarChanged(false, ExtendsContentIntoTitleBar);
-
-        if (ExtendsContentIntoTitleBar)
-        {
-            OnBackdropTypeChanged(default, WindowBackdropType);
-        }
+        OnBackdropTypeChanged(default, WindowBackdropType);
 
         base.OnSourceInitialized(e);
-    }
-
-    /// <summary>
-    /// Sets the owner of this window to the main window of the current process.
-    /// This ensures the window appears on top of the host application (e.g., Revit).
-    /// </summary>
-    protected virtual void SetOwnerToMainProcessWindow()
-    {
-        // Owner can only be set before the window is shown for the first time
-        if (InteropHelper.Owner != IntPtr.Zero)
-        {
-            return;
-        }
-
-        IntPtr mainWindowHandle = Process.GetCurrentProcess().MainWindowHandle;
-        if (mainWindowHandle != IntPtr.Zero)
-        {
-            InteropHelper.Owner = mainWindowHandle;
-        }
     }
 
     /// <inheritdoc />
@@ -260,12 +213,6 @@ public class FluentWindow : System.Windows.Window
             newValue = WindowBackdropType.None;
         }
 
-        if (!ExtendsContentIntoTitleBar)
-        {
-            _ = WindowBackdrop.RemoveBackdrop(this);
-            return;
-        }
-
         if (InteropHelper.Handle == IntPtr.Zero)
         {
             return;
@@ -277,6 +224,13 @@ public class FluentWindow : System.Windows.Window
         {
             _ = WindowBackdrop.RemoveBackdrop(this);
             return;
+        }
+
+        if (!ExtendsContentIntoTitleBar)
+        {
+            throw new InvalidOperationException(
+                $"Cannot apply backdrop effect if {nameof(ExtendsContentIntoTitleBar)} is false."
+            );
         }
 
         if (WindowBackdrop.IsSupported(newValue) && WindowBackdrop.RemoveBackground(this))
@@ -318,10 +272,7 @@ public class FluentWindow : System.Windows.Window
 
         // WindowStyleProperty.OverrideMetadata(typeof(FluentWindow), new FrameworkPropertyMetadata(WindowStyle.SingleBorderWindow));
         // AllowsTransparencyProperty.OverrideMetadata(typeof(FluentWindow), new FrameworkPropertyMetadata(false));
-        if (newValue)
-        {
-            _ = UnsafeNativeMethods.RemoveWindowTitlebarContents(this);
-        }
+        _ = UnsafeNativeMethods.RemoveWindowTitlebarContents(this);
     }
 
     /// <summary>
