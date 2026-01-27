@@ -21,14 +21,14 @@
     <Grid Margin="20" HorizontalAlignment="Center">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="200" />
-            <ColumnDefinition Width="100" />
+            <ColumnDefinition Width="150" />
         </Grid.ColumnDefinitions>
         <Grid.RowDefinitions>
-            <RowDefinition Height="40" />
-            <RowDefinition Height="40" />
-            <RowDefinition Height="40" />
-            <RowDefinition Height="40" />
-            <RowDefinition Height="40" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
@@ -43,9 +43,8 @@
         <ui:NumberBox
             Grid.Row="0"
             Grid.Column="1"
-            Height="25"
             Margin="0,5"
-            VerticalContentAlignment="Center"
+            VerticalAlignment="Center"
             IsEnabled="{Binding IsEditable}"
             Maximum="25"
             Minimum="1"
@@ -63,9 +62,8 @@
         <ui:NumberBox
             Grid.Row="1"
             Grid.Column="1"
-            Height="25"
             Margin="0,5"
-            VerticalContentAlignment="Center"
+            VerticalAlignment="Center"
             IsEnabled="{Binding IsEditable}"
             Minimum="0"
             SmallChange="10"
@@ -82,9 +80,8 @@
         <ui:NumberBox
             Grid.Row="2"
             Grid.Column="1"
-            Height="25"
             Margin="0,5"
-            VerticalContentAlignment="Center"
+            VerticalAlignment="Center"
             IsEnabled="{Binding IsEditable}"
             Minimum="0"
             SmallChange="100"
@@ -101,9 +98,8 @@
         <ui:NumberBox
             Grid.Row="3"
             Grid.Column="1"
-            Height="25"
             Margin="0,5"
-            VerticalContentAlignment="Center"
+            VerticalAlignment="Center"
             IsEnabled="{Binding IsEditable}"
             Minimum="0"
             SmallChange="100"
