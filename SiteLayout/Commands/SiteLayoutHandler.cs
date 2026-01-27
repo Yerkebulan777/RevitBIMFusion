@@ -38,30 +38,77 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
 
             if (TryGetSelection(uidoc, out FamilyInstance? selectedMass, out IList<Curve>? сurves, out message))
             {
-                _window.ViewModel.LoadParameters(savedParams);
-
                 Level baseLevel = GetBaseLevel(doc);
 
                 if (selectedMass is FamilyInstance existingMass)
                 {
-                    SiteLayoutParameters parameters = _window.ViewModel.GetParameters();
+                    // Extract parameters from the mass family
+                    SiteLayoutParameters? extractedParams = ExtractParametersFromMass(existingMass);
 
-                    _massService.ApplySiteLayoutToExistingMass(doc, existingMass, parameters, activeView);
+                    if (extractedParams != null)
+                    {
+                        // Load extracted parameters into ViewModel
+                        _window.ViewModel.LoadParameters(extractedParams);
 
-                    _logger.LogInformation("Applied to existing createdMass. ID={MassId}", existingMass?.Id);
+                        // Lock parameters (user cannot edit)
+                        _window.ViewModel.IsLocked = true;
 
-                    SettingsService.SaveParameters(parameters);
+                        // Show window with locked parameters
+                        bool? dialogResult = _window.ShowDialog();
+
+                        if (dialogResult == true)
+                        {
+                            // Get parameters (same as loaded, since locked)
+                            SiteLayoutParameters parameters = _window.ViewModel.GetParameters();
+
+                            _massService.ApplySiteLayoutToExistingMass(doc, existingMass, parameters, activeView);
+
+                            _logger.LogInformation("Applied to existing mass. ID={MassId}", existingMass?.Id);
+
+                            SettingsService.SaveParameters(parameters);
+                        }
+                        else
+                        {
+                            _logger.LogInformation("User cancelled parameter window");
+                            message = "Операция отменена пользователем.";
+                            return Result.Cancelled;
+                        }
+                    }
+                    else
+                    {
+                        _logger.LogWarning("Failed to extract parameters from mass family. ID={MassId}", existingMass?.Id);
+                        message = "Не удалось извлечь параметры из выбранного семейства формы. Убедитесь, что семейство содержит необходимые параметры типа.";
+                        return Result.Failed;
+                    }
                 }
 
                 if (сurves is not null)
                 {
-                    SiteLayoutParameters parameters = _window.ViewModel.GetParameters();
+                    // Load saved parameters
+                    _window.ViewModel.LoadParameters(savedParams);
 
-                    FamilyInstance? createdMass = _massService.CreateMass(doc, сurves, parameters, baseLevel, activeView);
+                    // Unlock parameters (user can edit)
+                    _window.ViewModel.IsLocked = false;
 
-                    _logger.LogInformation("Mass created successfully. ID={MassId}", createdMass?.Id);
+                    // Show window with editable parameters
+                    bool? dialogResult = _window.ShowDialog();
 
-                    SettingsService.SaveParameters(parameters);
+                    if (dialogResult == true)
+                    {
+                        SiteLayoutParameters parameters = _window.ViewModel.GetParameters();
+
+                        FamilyInstance? createdMass = _massService.CreateMass(doc, сurves, parameters, baseLevel, activeView);
+
+                        _logger.LogInformation("Mass created successfully. ID={MassId}", createdMass?.Id);
+
+                        SettingsService.SaveParameters(parameters);
+                    }
+                    else
+                    {
+                        _logger.LogInformation("User cancelled parameter window");
+                        message = "Операция отменена пользователем.";
+                        return Result.Cancelled;
+                    }
                 }
 
                 return Result.Succeeded;
@@ -203,7 +250,31 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
         }
     }
 
+    private static SiteLayoutParameters? ExtractParametersFromMass(FamilyInstance massInstance)
+    {
+        FamilySymbol familySymbol = massInstance.Symbol;
 
+        // Get type parameters by name
+        Parameter? firstFloorParam = familySymbol.LookupParameter("Высота 1 этаж");
+        Parameter? parapetParam = familySymbol.LookupParameter("Высота парапета");
+        Parameter? typicalFloorParam = familySymbol.LookupParameter("Высота типовой этаж");
+        Parameter? floorsCountParam = familySymbol.LookupParameter("Этажность");
+
+        // Validate all parameters exist
+        if (firstFloorParam == null || parapetParam == null ||
+            typicalFloorParam == null || floorsCountParam == null)
+        {
+            return null;
+        }
+
+        // Extract values (convert from feet to mm)
+        return new SiteLayoutParameters
+        {
+            FirstFloorHeightMm = UnitManager.FootToMm(firstFloorParam.AsDouble()),
+            ParapetHeightMm = UnitManager.FootToMm(parapetParam.AsDouble()),
+            TypicalFloorHeightMm = UnitManager.FootToMm(typicalFloorParam.AsDouble()),
+            TypicalFloorsCount = floorsCountParam.AsInteger()
+        };
+    }
 
 }
-

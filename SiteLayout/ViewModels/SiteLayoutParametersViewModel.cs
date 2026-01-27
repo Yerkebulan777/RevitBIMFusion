@@ -94,6 +94,30 @@ public class SiteLayoutParametersViewModel : INotifyPropertyChanged
         }
     } = true;
 
+    /// <summary>
+    /// Параметры заблокированы для редактирования
+    /// </summary>
+    private bool _isLocked;
+
+    public bool IsLocked
+    {
+        get => _isLocked;
+        set
+        {
+            if (_isLocked != value)
+            {
+                _isLocked = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(IsEditable));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Параметры доступны для редактирования
+    /// </summary>
+    public bool IsEditable => !IsLocked;
+
     public ICommand IncreaseFloorsCommand { get; }
     public ICommand DecreaseFloorsCommand { get; }
 
