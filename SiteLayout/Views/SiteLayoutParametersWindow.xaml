@@ -5,6 +5,7 @@
     xmlns:ui="http://lookupengine.com/xaml"
     Title="Параметры SiteLayout"
     SizeToContent="WidthAndHeight"
+    AutoSetOwner="True"
     WindowBackdropType="Auto"
     WindowCornerPreference="Round"
     WindowStartupLocation="CenterScreen">

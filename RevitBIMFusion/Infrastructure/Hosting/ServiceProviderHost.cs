@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using RevitBIMFusion.Infrastructure.DependencyInjection;
+using RespectUI.Services;
 using System.Diagnostics;
 using System.IO;
 using System.Reflection;
@@ -25,6 +26,7 @@ public static class ServiceProviderHost
                 _ = builder.ConfigureServices((context, services) =>
                 {
                     _ = services.AddNLogLogging();
+                    services.AddSingleton<IWindowService, WindowService>();
                     RegisterModules(services);
                 });
 

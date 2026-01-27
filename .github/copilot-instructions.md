@@ -9,12 +9,12 @@ This is a **multi-version Revit add-in** for architectural BIM analysis, specifi
 - **ApartmentCalculator**: Room analysis, grouping, and apartment boundary detection
 - **AIAssistant/AIManager/AIFramework**: OpenAI integration for intelligent assistance
 - **CommonUtils/RevitUtils**: Shared utilities and Revit API helpers
+- **RespectUI**: Contains window ownership helper (`WindowManager`/`SetOwnerWindow`) for reuse across UI windows
 
 ## Multi-Version Build System
 
-### Target Framework Patterns
+### Target Framework Patterns<!-- Always use conditional compilation directives -->
 ```xml
-<!-- Always use conditional compilation directives -->
 #if REVIT2023 || REVIT2024
     // .NET Framework 4.8 code
 #elif REVIT2025 || REVIT2026
@@ -29,9 +29,8 @@ This is a **multi-version Revit add-in** for architectural BIM analysis, specifi
 
 ## Critical Development Patterns
 
-### Dependency Injection Setup
+### Dependency Injection Setup// Host.cs pattern - all services registered in AddApplicationOptions()
 ```csharp
-// Host.cs pattern - all services registered in AddApplicationOptions()
 public static T GetService<T>() where T : class
 {
     return _host!.Services.GetRequiredService<T>();
@@ -44,9 +43,8 @@ public static T GetService<T>() where T : class
 3. **ApartmentAreaCalculator.ProcessRooms()** - Group rooms into apartments
 4. **Parameter assignment** via `ParameterHelper.SetParameterValue()`
 
-### Logging Pattern
+### Logging Pattern// Always use Microsoft.Extensions.Logging.ILogger<T> with dependency injection
 ```csharp
-// Always use Microsoft.Extensions.Logging.ILogger<T> with dependency injection
 private readonly ILogger<YourClass> _logger;
 
 public YourClass(ILogger<YourClass> logger)
@@ -60,9 +58,8 @@ _logger.LogWarning("Issue detected: {Issue}", issue);
 _logger.LogError(ex, "Operation failed for {Entity}", entity);
 ```
 
-### Parameter Setting Convention
+### Parameter Setting Convention// Use specific parameter names for BIM data
 ```csharp
-// Use specific parameter names for BIM data
 ParameterHelper.SetParameterValue(room, "BI_Квартира", apartmentNumber, StorageType.Double);
 ParameterHelper.SetParameterValue(room, "BI_Площадь_Квартиры_Общая", totalArea, StorageType.Double);
 ```
@@ -80,7 +77,6 @@ ParameterHelper.SetParameterValue(room, "BI_Площадь_Квартиры_Об
 - `ApartmentInfo` - Apartment grouping results
 
 ## Build and Debug Commands
-
 ```bash
 # Build specific Revit version
 dotnet build -c "Debug R25"

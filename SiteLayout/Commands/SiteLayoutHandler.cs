@@ -3,6 +3,7 @@ using Autodesk.Revit.UI;
 using CommonUtils.Commands;
 using Microsoft.Extensions.Logging;
 using Nice3point.Revit.Toolkit;
+using RespectUI.Services;
 using RevitUtils.Helpers;
 using SiteLayout.Models;
 using SiteLayout.Services;
@@ -10,11 +11,11 @@ using SiteLayout.Views;
 
 namespace SiteLayout.Commands;
 
-public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCreationService massService, SiteLayoutParametersWindow window) : ICommandHandler
+public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCreationService massService, IWindowService windowService) : ICommandHandler
 {
-    private readonly MassCreationService _massService = massService ?? throw new ArgumentNullException(nameof(massService));
     private readonly ILogger<SiteLayoutHandler> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
-    private readonly SiteLayoutParametersWindow _window = window ?? throw new ArgumentNullException(nameof(window));
+    private readonly MassCreationService _massService = massService ?? throw new ArgumentNullException(nameof(massService));
+    private readonly IWindowService _windowService = windowService ?? throw new ArgumentNullException(nameof(windowService));
 
     public Result Execute(CommandContext context, out string message)
     {
@@ -44,21 +45,19 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
 
                     if (extractedParams != null)
                     {
-                        _window.ViewModel.LoadParameters(extractedParams);
-
-                        _window.ViewModel.IsLocked = true;
-
-                        bool? dialogResult = _window.ShowDialog();
-
-                        if (dialogResult == true)
+                        SiteLayoutParameters? resultParameters = null;
+                        bool? dialogResult = _windowService.ShowDialog<SiteLayoutParametersWindow>(window =>
                         {
-                            SiteLayoutParameters parameters = _window.ViewModel.GetParameters();
+                            window.ViewModel.LoadParameters(extractedParams);
+                            window.ViewModel.IsLocked = true;
+                            resultParameters = window.ViewModel.GetParameters();
+                        });
 
-                            _massService.ApplySiteLayoutToExistingMass(doc, existingMass, parameters, activeView);
-
+                        if (dialogResult == true && resultParameters is not null)
+                        {
+                            _massService.ApplySiteLayoutToExistingMass(doc, existingMass, resultParameters, activeView);
                             _logger.LogInformation("Applied to existing mass. ID={MassId}", existingMass?.Id);
-
-                            SettingsService.SaveParameters(parameters);
+                            SettingsService.SaveParameters(resultParameters);
                         }
                         else
                         {
@@ -70,7 +69,7 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
                     else
                     {
                         _logger.LogWarning("Failed to extract parameters from mass family. ID={MassId}", existingMass?.Id);
-                        message = "Не удалось извлечь параметры из выбранного семейства формы. Убедитесь, что семейство содержит необходимые параметры типа.";
+                        message = "Не удалось извлечь параметры из выбранного семейства формы.";
                         return Result.Failed;
                     }
                 }
@@ -78,22 +77,20 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
                 if (сurves is not null)
                 {
                     SiteLayoutParameters savedParams = SettingsService.LoadLastParameters();
+                    SiteLayoutParameters? resultParameters = null;
 
-                    _window.ViewModel.LoadParameters(savedParams);
-
-                    _window.ViewModel.IsLocked = false;
-
-                    bool? dialogResult = _window.ShowDialog();
-
-                    if (dialogResult == true)
+                    bool? dialogResult = _windowService.ShowDialog<SiteLayoutParametersWindow>(window =>
                     {
-                        SiteLayoutParameters parameters = _window.ViewModel.GetParameters();
+                        window.ViewModel.LoadParameters(savedParams);
+                        window.ViewModel.IsLocked = false;
+                        resultParameters = window.ViewModel.GetParameters();
+                    });
 
-                        FamilyInstance? createdMass = _massService.CreateMass(doc, сurves, parameters, baseLevel, activeView);
-
+                    if (dialogResult == true && resultParameters is not null)
+                    {
+                        FamilyInstance? createdMass = _massService.CreateMass(doc, сurves, resultParameters, baseLevel, activeView);
                         _logger.LogInformation("Mass created successfully. ID={MassId}", createdMass?.Id);
-
-                        SettingsService.SaveParameters(parameters);
+                        SettingsService.SaveParameters(resultParameters);
                     }
                     else
                     {
@@ -195,13 +192,13 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
     }
 
 
-    private static void EnsureLandAreaGlobalParameter(Document doc)
+    private void EnsureLandAreaGlobalParameter(Document doc)
     {
         const string landAreaParameterName = "Площадь земельного участка";
 
         GlobalParameter globalParameter = GlobalParameterHelper.GetOrCreateGlobalParameter(doc, landAreaParameterName, SpecTypeId.Area, 0);
 
-        Console.WriteLine(globalParameter.Name);
+        _logger.LogDebug("Ensured global parameter '{ParameterName}' exists.", globalParameter.Name);
 
         // TODO: Bind this global parameter to the target family parameter (details to be уточнены).
     }
