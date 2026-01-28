@@ -5,6 +5,7 @@
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+    Title="Параметры"
     SizeToContent="WidthAndHeight"
     mc:Ignorable="d">
 
@@ -23,7 +24,7 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <ui:TitleBar Title="ПАРАМЕТРЫ" Grid.Row="0" />
+
 
         <Grid
             Grid.Row="1"
@@ -129,8 +130,7 @@
                 Grid.Column="1"
                 Margin="5,0"
                 HorizontalAlignment="Center"
-                IsChecked="{Binding DeleteExistingLevels, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                IsEnabled="{Binding IsEditable}" />
+                IsChecked="{Binding DeleteExistingLevels, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
 
             <Border
                 Name="TotalHeightBorder"
