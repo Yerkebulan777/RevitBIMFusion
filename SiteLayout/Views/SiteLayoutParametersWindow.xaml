@@ -13,7 +13,9 @@
     WindowStartupLocation="CenterScreen"
     mc:Ignorable="d">
 
-    <Grid Margin="20" HorizontalAlignment="Center">
+    <StackPanel>
+        <ui:TitleBar Title="Параметры" />
+        <Grid Margin="20" HorizontalAlignment="Center">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="250" />
             <ColumnDefinition Width="125" />
@@ -165,5 +167,6 @@
                 IsCancel="True" />
         </StackPanel>
     </Grid>
+    </StackPanel>
 
 </ui:FluentWindow>
