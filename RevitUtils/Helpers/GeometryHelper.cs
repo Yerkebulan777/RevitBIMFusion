@@ -151,6 +151,55 @@ namespace RevitUtils.Helpers
 
             return sorted;
         }
+
+
+        /// <summary>
+        /// Вычисляет площадь плоского замкнутого контура (поддерживает дуги через тесселляцию)
+        /// </summary>
+        /// <param name="curves">Список кривых, образующих замкнутый контур</param>
+        /// <returns>Площадь в квадратных футах (sq.ft)</returns>
+        public static double CalculatePolygonArea(IList<Curve> curves)
+        {
+            if (curves == null || curves.Count < 3)
+            {
+                return 0.0;
+            }
+
+            IList<Curve> sortedCurves = SortCurvesContiguous(curves);
+
+            // Тесселлируем все кривые (включая дуги) в точки
+            List<XYZ> vertices = [];
+
+            foreach (Curve curve in sortedCurves)
+            {
+                IList<XYZ> tessellated = curve.Tessellate();
+
+                // Добавляем все точки кроме последней (она совпадает с первой точкой следующей кривой)
+                for (int i = 0; i < tessellated.Count - 1; i++)
+                {
+                    vertices.Add(tessellated[i]);
+                }
+            }
+
+            if (vertices.Count < 3)
+            {
+                return 0.0;
+            }
+
+            // Формула Shoelace для расчёта площади многоугольника
+            double area = 0.0;
+            int n = vertices.Count;
+
+            for (int i = 0; i < n; i++)
+            {
+                XYZ current = vertices[i];
+                XYZ next = vertices[(i + 1) % n];
+
+                area += (current.X * next.Y) - (next.X * current.Y);
+            }
+
+            return Math.Abs(area) / 2.0;
+        }
     }
 }
 

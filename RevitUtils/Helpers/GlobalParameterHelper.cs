@@ -56,5 +56,39 @@ namespace RevitUtils.Helpers
 
             globalParameter.SetValue(parameterValue);
         }
+
+
+        /// <summary>
+        /// Связывает параметр элемента с глобальным параметром
+        /// </summary>
+        /// <param name="param">Параметр элемента для связывания</param>
+        /// <param name="globalParamId">Id глобального параметра</param>
+        /// <returns>True если связывание успешно</returns>
+        public static bool AssociateParameterWithGlobal(Parameter param, ElementId globalParamId)
+        {
+            if (param == null || param.IsReadOnly || globalParamId == ElementId.InvalidElementId)
+            {
+                return false;
+            }
+
+            try
+            {
+                // Проверяем, не связан ли уже параметр с этим глобальным параметром
+                ElementId existingAssociation = param.GetAssociatedGlobalParameter();
+
+                if (existingAssociation == globalParamId)
+                {
+                    return true; // Уже связан
+                }
+
+                param.AssociateWithGlobalParameter(globalParamId);
+                return true;
+            }
+            catch
+            {
+                // Параметр не может быть связан с глобальным параметром
+                return false;
+            }
+        }
     }
 }

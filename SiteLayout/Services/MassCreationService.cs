@@ -25,7 +25,11 @@ public class MassCreationService(ILogger<MassCreationService> logger)
             CreateMassGeometry(familyDoc, boundaryCurves, parameters);
 
             Family family = familyDoc.LoadFamily(doc, new FamilyLoadOptions());
-            FamilyInstance? massInstance = PlaceMassInstance(doc, family, baseLevel);
+
+            // Вычисляем площадь контура для установки в параметр типа
+            double floorAreaSqFt = GeometryHelper.CalculatePolygonArea(boundaryCurves);
+
+            FamilyInstance? massInstance = PlaceMassInstance(doc, family, baseLevel, floorAreaSqFt);
 
             if (massInstance is not null)
             {
@@ -125,7 +129,7 @@ public class MassCreationService(ILogger<MassCreationService> logger)
         return profile;
     }
 
-    private static FamilyInstance? PlaceMassInstance(Document doc, Family family, Level baseLevel)
+    private static FamilyInstance? PlaceMassInstance(Document doc, Family family, Level baseLevel, double floorAreaSqFt)
     {
         using Transaction projectTrans = new(doc, "Place Site Mass");
         _ = projectTrans.Start();
@@ -140,12 +144,24 @@ public class MassCreationService(ILogger<MassCreationService> logger)
                 symbol.Activate();
             }
 
+            SetFamilyTypeAreaParameter(symbol, "Общая площадь здания", floorAreaSqFt);
+
             massInstance = doc.Create.NewFamilyInstance(XYZ.Zero, symbol, baseLevel, StructuralType.NonStructural);
         }
 
         _ = projectTrans.Commit();
 
         return massInstance;
+    }
+
+    private static void SetFamilyTypeAreaParameter(FamilySymbol symbol, string paramName, double areaValueSqFt)
+    {
+        Parameter? param = symbol.LookupParameter(paramName);
+
+        if (param is not null && !param.IsReadOnly)
+        {
+            _ = param.Set(areaValueSqFt);
+        }
     }
 
     private static FamilySymbol? GetFamilySymbol(Document doc, Family family)

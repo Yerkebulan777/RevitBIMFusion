@@ -45,6 +45,7 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
                     if (ShowParametersWindow(extractedParams, isLocked: true, out SiteLayoutParameters? resultParameters))
                     {
                         _service.ApplySiteLayoutToExistingMass(doc, existingMass, resultParameters!, activeView);
+                        BindLandAreaGlobalParameter(doc, existingMass);
                         _logger.LogInformation("Applied to existing mass. ID={MassId}", existingMass?.Id);
                         SettingsService.SaveParameters(resultParameters!);
                     }
@@ -57,6 +58,12 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
                     if (ShowParametersWindow(savedParams, isLocked: false, out SiteLayoutParameters? resultParameters))
                     {
                         FamilyInstance? createdMass = _service.CreateMass(doc, curveList, resultParameters!, baseLevel!, activeView);
+
+                        if (createdMass is not null)
+                        {
+                            BindLandAreaGlobalParameter(doc, createdMass);
+                        }
+
                         _logger.LogInformation("Mass created successfully. ID={MassId}", createdMass?.Id);
                         SettingsService.SaveParameters(resultParameters!);
                     }
@@ -162,8 +169,46 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
         GlobalParameter? globalParameter = GlobalParameterHelper.GetOrCreateGlobalParameter(doc, landAreaParameterName, SpecTypeId.Area);
 
         _logger.LogDebug("Ensured global parameter '{ParameterName}' exists.", globalParameter?.Name);
+    }
 
-        // TODO: Bind this global parameter to the target family parameter (details to be уточнены).
+
+    private void BindLandAreaGlobalParameter(Document doc, FamilyInstance massInstance)
+    {
+        const string globalParamName = "Площадь земельного участка";
+        const string familyParamName = "Площадь участка";
+
+        GlobalParameter? globalParam = GlobalParameterHelper.GetOrCreateGlobalParameter(doc, globalParamName, SpecTypeId.Area);
+
+        if (globalParam is null)
+        {
+            _logger.LogWarning("Failed to create global parameter '{ParamName}'", globalParamName);
+            return;
+        }
+
+        FamilySymbol familySymbol = massInstance.Symbol;
+        Parameter? landAreaParam = familySymbol.LookupParameter(familyParamName);
+
+        if (landAreaParam is null)
+        {
+            _logger.LogWarning("Family parameter '{ParamName}' not found", familyParamName);
+            return;
+        }
+
+        using Transaction t = new(doc, "Связь глобального параметра");
+        _ = t.Start();
+
+        bool success = GlobalParameterHelper.AssociateParameterWithGlobal(landAreaParam, globalParam.Id);
+
+        if (success)
+        {
+            _logger.LogInformation("Bound global parameter '{GlobalParam}' to family parameter '{FamilyParam}'", globalParamName, familyParamName);
+        }
+        else
+        {
+            _logger.LogWarning("Failed to bind global parameter '{GlobalParam}' to family parameter '{FamilyParam}'", globalParamName, familyParamName);
+        }
+
+        _ = t.Commit();
     }
 
 
