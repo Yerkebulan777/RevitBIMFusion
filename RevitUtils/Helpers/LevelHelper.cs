@@ -7,12 +7,6 @@ namespace RevitUtils.Helpers
     {
         private static readonly Regex LevelNameRegex = new(@"^(?:Уровень|Level)\s*(\d+)$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
-        public static List<Level> GetAllLevels(Document doc)
-        {
-            return [.. new FilteredElementCollector(doc).OfClass(typeof(Level)).Cast<Level>()];
-        }
-
-
         /// <summary>
         /// Получает список уровней, которые имеют высоту меньше заданного максимума
         /// </summary>

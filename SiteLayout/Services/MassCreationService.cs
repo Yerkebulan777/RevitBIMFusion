@@ -178,7 +178,7 @@ public class MassCreationService(ILogger<MassCreationService> logger)
         using Transaction levelsTrans = new(doc, "Create Levels and Mass Floors");
         _ = levelsTrans.Start();
 
-        List<Level> levels = LevelHelper.GetAllLevels(doc);
+        List<Level> levels = LevelHelper.GetSortedLevels(doc);
         Level? zeroLevel = LevelHelper.FindZeroLevel(levels);
         ElementId? massLevelId = massInstance.LevelId != ElementId.InvalidElementId ? massInstance.LevelId : null;
         Level? massLevel = massLevelId is not null ? doc.GetElement(massLevelId) as Level : null;
@@ -192,7 +192,7 @@ public class MassCreationService(ILogger<MassCreationService> logger)
                 _logger.LogInformation("Deleting {Count} existing levels", deletedLevels);
             }
 
-            levels = LevelHelper.GetAllLevels(doc);
+            levels = LevelHelper.GetSortedLevels(doc);
             zeroLevel = LevelHelper.FindZeroLevel(levels);
             massLevel = massLevelId is not null ? doc.GetElement(massLevelId) as Level : null;
         }
