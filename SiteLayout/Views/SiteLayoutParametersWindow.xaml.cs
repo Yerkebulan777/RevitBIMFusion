@@ -24,11 +24,11 @@ namespace SiteLayout.Views
         private void InitializeWindow()
         {
             Width = 400;
-            Height = 400;
-            //MinWidth = 400;
-            //MaxWidth = 800;
-            //MinHeight = 400;
-            //MaxHeight = 800;
+            Height = 450;
+            MinWidth = 400;
+            MaxWidth = 500;
+            MinHeight = 450;
+            MaxHeight = 500;
             ShowInTaskbar = false;
             ResizeMode = ResizeMode.NoResize;
             SizeToContent = SizeToContent.WidthAndHeight;
