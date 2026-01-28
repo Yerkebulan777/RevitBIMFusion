@@ -23,23 +23,21 @@ namespace RevitUtils.Helpers
                 return; // Элемент не имеет типа (например, сам является типом)
             }
 
-            ElementType elementType = doc.GetElement(typeId) as ElementType;
+            Element  elementType = doc.GetElement(typeId);
 
-            if (elementType == null)
+            if (elementType is ElementType currentType)
             {
-                return; // Не удалось получить тип элемента
+                // Проверяем, не совпадает ли новое имя с текущим
+                if (currentType.Name == newName)
+                {
+                    return; // Имя уже совпадает, нет необходимости в изменениях
+                }
+
+                TransactionHelper.CreateTransaction(doc, $"Переименование типа в {newName}", () =>
+                {
+                    elementType!.Name = newName;
+                });
             }
-
-            // Проверяем, не совпадает ли новое имя с текущим
-            if (elementType.Name == newName)
-            {
-                return; // Имя уже совпадает, нет необходимости в изменениях
-            }
-
-            TransactionHelper.CreateTransaction(doc, $"Переименование типа в {newName}", () =>
-            {
-                elementType!.Name = newName;
-            });
         }
     }
 }
