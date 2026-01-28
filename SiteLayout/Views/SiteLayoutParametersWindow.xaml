@@ -7,9 +7,13 @@
     xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
     Title="Параметры"
     SizeToContent="WidthAndHeight"
+    MinWidth="0"
+    MinHeight="0"
     WindowBackdropType="None"
     WindowCornerPreference="Round"
-    WindowStartupLocation="CenterScreen"
+    WindowStartupLocation="CenterOwner"
+    ResizeMode="NoResize"
+    ShowInTaskbar="False"
     mc:Ignorable="d">
 
     <Window.Resources>

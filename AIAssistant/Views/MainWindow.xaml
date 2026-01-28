@@ -6,16 +6,23 @@
     Title="AI Assistant"
     Width="1000"
     Height="600"
-    WindowStartupLocation="CenterScreen"
-    WindowCornerPreference="Round"
+    ExtendsContentIntoTitleBar="True"
     WindowBackdropType="Mica"
-    ExtendsContentIntoTitleBar="True">
+    WindowCornerPreference="Round"
+    WindowStartupLocation="CenterScreen">
 
     <Window.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="pack://application:,,,/Wpf.Ui;component/Resources/Wpf.Ui.xaml" />
             </ResourceDictionary.MergedDictionaries>
+            <Style x:Key="CardContainerStyle" TargetType="Border">
+                <Setter Property="Background" Value="{DynamicResource CardBackground}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="CornerRadius" Value="{DynamicResource ControlCornerRadius}" />
+                <Setter Property="SnapsToDevicePixels" Value="True" />
+            </Style>
         </ResourceDictionary>
     </Window.Resources>
 
@@ -47,8 +54,8 @@
                     Grid.Row="1"
                     Margin="8"
                     HorizontalAlignment="Stretch"
-                    Click="NewConversation_Click"
                     Appearance="Transparent"
+                    Click="NewConversation_Click"
                     Icon="{ui:SymbolIcon Symbol=Add24}">
                     <TextBlock Text="New chat" />
                 </ui:Button>
@@ -118,8 +125,8 @@
                         Grid.Column="1"
                         Width="120"
                         Margin="10"
-                        Click="SendMessage_Click"
                         Appearance="Primary"
+                        Click="SendMessage_Click"
                         Icon="{ui:SymbolIcon Symbol=Send24}">
                         <TextBlock Text="Send" />
                     </ui:Button>
