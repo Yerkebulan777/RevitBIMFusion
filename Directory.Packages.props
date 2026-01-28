@@ -40,7 +40,8 @@
     <PackageVersion Include="ILRepack" Version="2.0.44" />
     <!-- Windows SDK source generators -->
     <PackageVersion Include="Microsoft.Windows.CsWin32" Version="0.3.106" />
-    <!-- WPF UI -->
-    <PackageVersion Include="REVIT-WPF-UI" Version="3.0.4" />
+    <!-- WPF UI dependencies -->
+    <PackageVersion Include="System.Memory" Version="4.6.0" />
+    <PackageVersion Include="System.ValueTuple" Version="4.5.0" />
   </ItemGroup>
 </Project>
