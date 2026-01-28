@@ -6,8 +6,6 @@
     Title="Usage Statistics - RevitBoost"
     Width="400"
     Height="200"
-    Background="{DynamicResource ApplicationBackgroundBrush}"
-    Foreground="{DynamicResource TextFillColorPrimaryBrush}"
     WindowStartupLocation="CenterOwner"
     ResizeMode="NoResize"
     WindowCornerPreference="Round"

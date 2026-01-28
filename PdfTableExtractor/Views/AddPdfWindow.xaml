@@ -7,8 +7,6 @@
         Height="400"
         ResizeMode="NoResize"
         ShowInTaskbar="False"
-        Background="{DynamicResource ApplicationBackgroundBrush}"
-        Foreground="{DynamicResource TextFillColorPrimaryBrush}"
         WindowStartupLocation="CenterScreen"
         WindowCornerPreference="Round"
         WindowBackdropType="Mica"

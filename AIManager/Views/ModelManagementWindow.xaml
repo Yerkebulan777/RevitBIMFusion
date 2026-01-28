@@ -6,8 +6,6 @@
         Title="Model Management - RevitBoost"
         Width="700"
         Height="500"
-        Background="{DynamicResource ApplicationBackgroundBrush}"
-        Foreground="{DynamicResource TextFillColorPrimaryBrush}"
         WindowStartupLocation="CenterOwner"
         WindowCornerPreference="Round"
         WindowBackdropType="Mica"
