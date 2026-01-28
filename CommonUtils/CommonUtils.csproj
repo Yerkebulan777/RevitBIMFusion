@@ -29,9 +29,13 @@
     </PropertyGroup>
     <ItemGroup>
       <Compile Remove="Logger\**" />
+      <Compile Remove="UI\**" />
       <EmbeddedResource Remove="Logger\**" />
+      <EmbeddedResource Remove="UI\**" />
       <None Remove="Logger\**" />
+      <None Remove="UI\**" />
       <Page Remove="Logger\**" />
+      <Page Remove="UI\**" />
     </ItemGroup>
 
     <ItemGroup>
@@ -54,10 +58,6 @@
 
     <ItemGroup Condition="$(TargetFramework.StartsWith('net8'))">
         <PackageReference Include="System.Security.Cryptography.ProtectedData" />
-    </ItemGroup>
-
-    <ItemGroup>
-      <Folder Include="UI\" />
     </ItemGroup>
 
 </Project>

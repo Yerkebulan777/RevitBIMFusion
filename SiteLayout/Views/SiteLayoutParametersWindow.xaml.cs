@@ -17,23 +17,24 @@ namespace SiteLayout.Views
             ViewModel = viewModel;
             DataContext = viewModel;
 
+            ApplicationThemeManager.Apply(this);
+
         }
 
         private void InitializeWindow()
         {
-            if (!DesignerHelper.IsInDesignMode)
-            {
-                ApplicationThemeManager.Apply(this);
-            }
-
-            this.MinWidth = 375;
-            this.MinHeight = 375;
-            this.ShowInTaskbar = false;
-            this.ResizeMode = ResizeMode.NoResize;
-            this.SizeToContent = SizeToContent.WidthAndHeight;
-            this.WindowCornerPreference = WindowCornerPreference.Round;
-            this.WindowStartupLocation = WindowStartupLocation.CenterScreen;
-            new System.Windows.Interop.WindowInteropHelper(this) { Owner = Autodesk.Windows.ComponentManager.ApplicationWindow };
+            Width = 400;
+            Height = 400;
+            //MinWidth = 400;
+            //MaxWidth = 800;
+            //MinHeight = 400;
+            //MaxHeight = 800;
+            ShowInTaskbar = false;
+            ResizeMode = ResizeMode.NoResize;
+            SizeToContent = SizeToContent.WidthAndHeight;
+            WindowCornerPreference = WindowCornerPreference.Round;
+            WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            _ = new System.Windows.Interop.WindowInteropHelper(this) { Owner = Autodesk.Windows.ComponentManager.ApplicationWindow };
         }
 
         private void OkButton_Click(object sender, RoutedEventArgs e)
