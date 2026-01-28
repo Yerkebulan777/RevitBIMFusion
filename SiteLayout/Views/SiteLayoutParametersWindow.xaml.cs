@@ -1,12 +1,10 @@
 ﻿using SiteLayout.ViewModels;
 using System.Windows;
 using Wpf.Ui.Appearance;
-using Wpf.Ui.Controls;
-using Wpf.Ui.Designer;
 
 namespace SiteLayout.Views
 {
-    public partial class SiteLayoutParametersWindow : FluentWindow
+    public partial class SiteLayoutParametersWindow : Window
     {
         public SiteLayoutParametersViewModel ViewModel { get; }
         public SiteLayoutParametersWindow(SiteLayoutParametersViewModel viewModel)
@@ -32,7 +30,6 @@ namespace SiteLayout.Views
             ShowInTaskbar = false;
             ResizeMode = ResizeMode.NoResize;
             SizeToContent = SizeToContent.WidthAndHeight;
-            WindowCornerPreference = WindowCornerPreference.Round;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
             _ = new System.Windows.Interop.WindowInteropHelper(this) { Owner = Autodesk.Windows.ComponentManager.ApplicationWindow };
         }
