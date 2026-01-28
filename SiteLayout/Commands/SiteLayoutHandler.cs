@@ -8,14 +8,13 @@ using RevitUtils.Helpers;
 using SiteLayout.Models;
 using SiteLayout.Services;
 using SiteLayout.Views;
-using System.Windows.Interop;
 
 namespace SiteLayout.Commands;
 
 public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCreationService massService) : ICommandHandler
 {
     private readonly ILogger<SiteLayoutHandler> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
-    private readonly MassCreationService _massService = massService ?? throw new ArgumentNullException(nameof(massService));
+    private readonly MassCreationService _service = massService ?? throw new ArgumentNullException(nameof(massService));
 
     public Result Execute(CommandContext context, out string message)
     {
@@ -43,22 +42,11 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
                 {
                     SiteLayoutParameters? extractedParams = ExtractParametersFromMass(existingMass);
 
-                    if (extractedParams != null)
+                    if (ShowParametersWindow(extractedParams, isLocked: true, out SiteLayoutParameters? resultParameters))
                     {
-                        bool? dialogResult = ShowParametersWindow(extractedParams, isLocked: true, out SiteLayoutParameters? resultParameters);
-
-                        if (dialogResult == true && resultParameters is not null)
-                        {
-                            _massService.ApplySiteLayoutToExistingMass(doc, existingMass, resultParameters, activeView);
-                            _logger.LogInformation("Applied to existing mass. ID={MassId}", existingMass?.Id);
-                            SettingsService.SaveParameters(resultParameters);
-                        }
-                    }
-                    else
-                    {
-                        _logger.LogWarning("Failed to extract parameters from mass family. ID={MassId}", existingMass?.Id);
-                        message = "Не удалось извлечь параметры из выбранного семейства формы.";
-                        return Result.Failed;
+                        _service.ApplySiteLayoutToExistingMass(doc, existingMass, resultParameters!, activeView);
+                        _logger.LogInformation("Applied to existing mass. ID={MassId}", existingMass?.Id);
+                        SettingsService.SaveParameters(resultParameters!);
                     }
                 }
 
@@ -77,7 +65,7 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
                             return Result.Failed;
                         }
 
-                        FamilyInstance? createdMass = _massService.CreateMass(doc, сurves, resultParameters, baseLevel, activeView);
+                        FamilyInstance? createdMass = _service.CreateMass(doc, сurves, resultParameters, baseLevel, activeView);
                         _logger.LogInformation("Mass created successfully. ID={MassId}", createdMass?.Id);
                         SettingsService.SaveParameters(resultParameters);
                     }
@@ -185,12 +173,13 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
     {
         const string landAreaParameterName = "Площадь земельного участка";
 
-        GlobalParameter globalParameter = GlobalParameterHelper.GetOrCreateGlobalParameter(doc, landAreaParameterName, SpecTypeId.Area, 0);
+        GlobalParameter? globalParameter = GlobalParameterHelper.GetOrCreateGlobalParameter(doc, landAreaParameterName, SpecTypeId.Area);
 
-        _logger.LogDebug("Ensured global parameter '{ParameterName}' exists.", globalParameter.Name);
+        _logger.LogDebug("Ensured global parameter '{ParameterName}' exists.", globalParameter?.Name);
 
         // TODO: Bind this global parameter to the target family parameter (details to be уточнены).
     }
+
 
     private static void PressShowMassButton(UIApplication uiapp)
     {
@@ -225,42 +214,28 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
         };
     }
 
-    private bool? ShowParametersWindow(SiteLayoutParameters parameters, bool isLocked, out SiteLayoutParameters? result)
+    private bool ShowParametersWindow(SiteLayoutParameters? parameters, bool isLocked, out SiteLayoutParameters? result)
     {
         result = null;
+        bool dialogResult = false;
 
-        if (ServiceProviderAccessor.Services is null)
+        if (parameters is null || ServiceProviderAccessor.Services is null)
         {
-            throw new InvalidOperationException("DI контейнер не инициализирован. ServiceProviderAccessor.Services == null.");
+            throw new InvalidOperationException("Параметры не найдены или DI контейнер не инициализирован");
         }
 
         SiteLayoutParametersWindow window = ServiceProviderAccessor.Services.GetRequiredService<SiteLayoutParametersWindow>();
-        SetRevitOwnerWindow(window);
 
         window.ViewModel.LoadParameters(parameters);
         window.ViewModel.IsLocked = isLocked;
 
-        bool? dialogResult = window.ShowDialog();
-        if (dialogResult == true)
+        if (true == window.ShowDialog())
         {
             result = window.ViewModel.GetParameters();
+            dialogResult = result is not null;
         }
 
         return dialogResult;
-    }
-
-    private static void SetRevitOwnerWindow(System.Windows.Window window)
-    {
-        IntPtr revitHandle = CommandContext.UiApplication.MainWindowHandle;
-        if (revitHandle == IntPtr.Zero)
-        {
-            return;
-        }
-
-        WindowInteropHelper helper = new(window)
-        {
-            Owner = revitHandle
-        };
     }
 
 

@@ -1,4 +1,4 @@
-﻿using Autodesk.Revit.DB;
+using Autodesk.Revit.DB;
 
 namespace RevitUtils.Helpers
 {
@@ -7,21 +7,18 @@ namespace RevitUtils.Helpers
         /// <summary>
         /// Универсальный метод для создания или получения Глобального Параметра.
         /// </summary>
-        public static GlobalParameter GetOrCreateGlobalParameter(Document doc, string name, ForgeTypeId specTypeId, object? value = null)
+        public static GlobalParameter? GetOrCreateGlobalParameter(Document doc, string name, ForgeTypeId specTypeId)
         {
-            if (!GlobalParametersManager.AreGlobalParametersAllowed(doc))
-            {
-                throw new InvalidOperationException("Глобальные параметры не поддерживаются в этом документе.");
-            }
-
             GlobalParameter? gp = null;
-            ElementId existingId = GlobalParametersManager.FindByName(doc, name);
 
-            using (Transaction t = new(doc, "Создание/Настройка глоб. параметра"))
+            if (GlobalParametersManager.AreGlobalParametersAllowed(doc))
             {
+                ElementId existingId = GlobalParametersManager.FindByName(doc, name);
+
+                using Transaction t = new(doc, "Создание/Настройка глоб. параметра");
+
                 _ = t.Start();
 
-                // 1. Получаем или Создаем
                 if (existingId != ElementId.InvalidElementId)
                 {
                     gp = doc.GetElement(existingId) as GlobalParameter;
@@ -31,30 +28,15 @@ namespace RevitUtils.Helpers
                         throw new InvalidOperationException($"Параметр имеет другой тип");
                     }
                 }
-                else
+                else if (existingId == ElementId.InvalidElementId)
                 {
-                    // Создаем новый
                     gp = GlobalParameter.Create(doc, name, specTypeId);
-                }
-
-                // 2. Задаем значение (если передано)
-                if (gp != null && value != null)
-                {
-                    try
-                    {
-                        SetGlobalParameterValue(gp, value);
-                    }
-                    catch (Exception ex)
-                    {
-                        // Логируем ошибку, но не прерываем транзакцию создания, если это не критично
-                        System.Diagnostics.Debug.WriteLine($"Не удалось установить значение для {name}: {ex.Message}");
-                    }
                 }
 
                 _ = t.Commit();
             }
 
-            return gp!;
+            return gp;
         }
 
         /// <summary>
