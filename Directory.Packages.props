@@ -23,7 +23,7 @@
     <!-- Logging and utilities -->
     <PackageVersion Include="NLog" Version="6.0.7" />
     <PackageVersion Include="NLog.Extensions.Logging" Version="6.1.0" />
-    <PackageVersion Include="Polyfill" Version="1.15.0" />
+    <PackageVersion Include="Polyfill" Version="9.7.7" />
     <PackageVersion Include="PolySharp" Version="1.15.0" />
 
     <PackageVersion Include="TextCopy" Version="6.2.1" />

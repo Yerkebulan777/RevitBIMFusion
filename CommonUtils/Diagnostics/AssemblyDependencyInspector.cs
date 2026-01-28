@@ -166,9 +166,27 @@ namespace CommonUtils.Diagnostics
         /// </summary>
         private static bool IsSystemAssembly(string? name)
         {
-            return !string.IsNullOrEmpty(name)
-                && (name!.StartsWith("System") || name!.StartsWith("Microsoft") ||
-                name.Contains("mscorlib", StringComparison.OrdinalIgnoreCase));
+            if (string.IsNullOrEmpty(name))
+            {
+                return false;
+            }
+
+            // Исключаем WPF UI - это наша зависимость, а не системная
+            if (name.StartsWith("Wpf.Ui", StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            // Системные сборки .NET Framework и .NET Core
+            return name.StartsWith("System", StringComparison.OrdinalIgnoreCase)
+                || name.StartsWith("Microsoft.CSharp", StringComparison.OrdinalIgnoreCase)
+                || name.StartsWith("Microsoft.VisualBasic", StringComparison.OrdinalIgnoreCase)
+                || name.StartsWith("Microsoft.Win32", StringComparison.OrdinalIgnoreCase)
+                || name.StartsWith("netstandard", StringComparison.OrdinalIgnoreCase)
+                || name.Contains("mscorlib", StringComparison.OrdinalIgnoreCase)
+                || name.StartsWith("WindowsBase", StringComparison.OrdinalIgnoreCase)
+                || name.StartsWith("PresentationCore", StringComparison.OrdinalIgnoreCase)
+                || name.StartsWith("PresentationFramework", StringComparison.OrdinalIgnoreCase);
         }
 
     }

@@ -7,6 +7,7 @@ using System.Runtime.InteropServices;
 using System.Windows.Shell;
 using Wpf.Ui.Appearance;
 using Wpf.Ui.Interop;
+using Wpf.Ui.Win32;
 
 // ReSharper disable once CheckNamespace
 namespace Wpf.Ui.Controls;
