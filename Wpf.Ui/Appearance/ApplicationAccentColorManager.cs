@@ -6,7 +6,6 @@
 using System.IO;
 using System.Runtime.InteropServices;
 using Wpf.Ui.Interop;
-using Wpf.Ui.Win32;
 using static Wpf.Ui.Appearance.UISettingsRCW;
 
 namespace Wpf.Ui.Appearance;
