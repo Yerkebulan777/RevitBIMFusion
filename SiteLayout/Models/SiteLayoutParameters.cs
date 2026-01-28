@@ -31,4 +31,6 @@ public sealed class SiteLayoutParameters
     /// Общая высота здания в миллиметрах
     /// </summary>
     public double TotalHeightMm => ParapetHeightMm + FirstFloorHeightMm + (TypicalFloorHeightMm * (TotalFloorsCount - 1));
+
+    public double TotalBuildingArea { get; internal set; }
 }

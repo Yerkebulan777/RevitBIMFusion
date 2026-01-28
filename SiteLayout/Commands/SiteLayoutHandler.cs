@@ -180,15 +180,19 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
     {
         FamilySymbol familySymbol = massInstance.Symbol;
 
+        Parameter? landArea = familySymbol.LookupParameter("Площадь участка");
         Parameter? totalFloorsParam = familySymbol.LookupParameter("Этажность");
         Parameter? parapetParam = familySymbol.LookupParameter("Высота парапета");
         Parameter? firstFloorParam = familySymbol.LookupParameter("Высота 1 этаж");
         Parameter? typicalFloorParam = familySymbol.LookupParameter("Высота типовой этаж");
+        Parameter? totalBuildingArea = familySymbol.LookupParameter("Общая площадь здания");
 
+        ArgumentNullException.ThrowIfNull(landArea, "Параметр 'Площадь участка' не найден.");
         ArgumentNullException.ThrowIfNull(totalFloorsParam, "Параметр 'Этажность' не найден.");
         ArgumentNullException.ThrowIfNull(parapetParam, "Параметр 'Высота парапета' не найден.");
         ArgumentNullException.ThrowIfNull(firstFloorParam, "Параметр 'Высота 1 этаж' не найден.");
         ArgumentNullException.ThrowIfNull(typicalFloorParam, "Параметр 'Высота типовой этаж' не найден.");
+        ArgumentNullException.ThrowIfNull(totalBuildingArea, "Параметр 'Общая площадь здания' не найден.");
 
         return new SiteLayoutParameters
         {
@@ -196,6 +200,7 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
             ParapetHeightMm = UnitManager.FootToMm(parapetParam.AsDouble()),
             FirstFloorHeightMm = UnitManager.FootToMm(firstFloorParam.AsDouble()),
             TypicalFloorHeightMm = UnitManager.FootToMm(typicalFloorParam.AsDouble()),
+            TotalBuildingArea = UnitManager.FootToMm(totalBuildingArea.AsDouble()),
         };
     }
 
