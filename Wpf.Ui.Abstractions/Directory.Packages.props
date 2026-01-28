@@ -1,0 +1,6 @@
+<Project>
+  <!-- Disable central package management for Wpf.Ui.Abstractions -->
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+</Project>
