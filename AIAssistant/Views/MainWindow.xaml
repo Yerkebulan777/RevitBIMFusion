@@ -12,10 +12,11 @@
     WindowCornerPreference="Round"
     WindowBackdropType="Mica"
     ExtendsContentIntoTitleBar="True">
+
     <Window.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
-                <ResourceDictionary Source="pack://application:,,,/CommonUtils;component/Styles/AppTheme.xaml" />
+                <ResourceDictionary Source="pack://application:,,,/Wpf.Ui;component/Resources/Wpf.Ui.xaml" />
             </ResourceDictionary.MergedDictionaries>
         </ResourceDictionary>
     </Window.Resources>

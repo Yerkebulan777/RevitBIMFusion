@@ -105,7 +105,7 @@ internal sealed class ContentDialogAutomationPeer : UIElementAutomationPeer, IWi
         return AutomationControlType.Window;
     }
 
-#if NET48_OR_GREATER || NET5_0_OR_GREATER
+#if NET5_0_OR_GREATER
     /// <inheritdoc/>
     protected override bool IsDialogCore()
     {

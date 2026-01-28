@@ -11,8 +11,8 @@
     <Configurations>Debug R23;Debug R24;Debug R25;Debug R26</Configurations>
     <Configurations>$(Configurations);Release R23;Release R24;Release R25;Release R26</Configurations>
 
-    <!-- PolySharp configuration -->
-    <PolySharpExcludeGeneratedTypes>System.Index;System.Range;System.Runtime.CompilerServices.IsExternalInit;System.Runtime.CompilerServices.OverloadResolutionPriorityAttribute;System.Diagnostics.CodeAnalysis.UnscopedRefAttribute</PolySharpExcludeGeneratedTypes>
+    <!-- PolySharp configuration - minimal exclusions for net48 compatibility -->
+    <PolySharpExcludeGeneratedTypes>System.Runtime.CompilerServices.OverloadResolutionPriorityAttribute;System.Diagnostics.CodeAnalysis.UnscopedRefAttribute</PolySharpExcludeGeneratedTypes>
   </PropertyGroup>
 
   <!-- Revit 2023 (.NET Framework 4.8) -->
