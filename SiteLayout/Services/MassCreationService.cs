@@ -28,8 +28,9 @@ public class MassCreationService(ILogger<MassCreationService> logger)
 
             // Вычисляем площадь контура для установки в параметр типа
             double floorAreaSqFt = GeometryHelper.CalculatePolygonArea(boundaryCurves);
+            double floorAreaSqM = UnitManager.FootSqToMeterSq(floorAreaSqFt);
 
-            FamilyInstance? massInstance = PlaceMassInstance(doc, family, baseLevel, floorAreaSqFt);
+            FamilyInstance? massInstance = PlaceMassInstance(doc, family, baseLevel, floorAreaSqM);
 
             if (massInstance is not null)
             {
@@ -129,7 +130,7 @@ public class MassCreationService(ILogger<MassCreationService> logger)
         return profile;
     }
 
-    private static FamilyInstance? PlaceMassInstance(Document doc, Family family, Level baseLevel, double floorAreaSqFt)
+    private static FamilyInstance? PlaceMassInstance(Document doc, Family family, Level baseLevel, double floorAreaSqM)
     {
         using Transaction projectTrans = new(doc, "Place Site Mass");
         _ = projectTrans.Start();
@@ -144,7 +145,8 @@ public class MassCreationService(ILogger<MassCreationService> logger)
                 symbol.Activate();
             }
 
-            SetFamilyTypeAreaParameter(symbol, "Общая площадь здания", floorAreaSqFt);
+            double totalAreaSqFt = UnitManager.MeterSqToFootSq(floorAreaSqM);
+            SetFamilyTypeAreaParameter(symbol, "Общая площадь здания", totalAreaSqFt);
 
             massInstance = doc.Create.NewFamilyInstance(XYZ.Zero, symbol, baseLevel, StructuralType.NonStructural);
         }
@@ -184,21 +186,26 @@ public class MassCreationService(ILogger<MassCreationService> logger)
         ElementId? massLevelId = massInstance.LevelId != ElementId.InvalidElementId ? massInstance.LevelId : null;
         Level? massLevel = massLevelId is not null ? doc.GetElement(massLevelId) as Level : null;
 
-        if (parameters.DeleteExistingLevels)
-        {
-            int deletedLevels = LevelHelper.DeleteUserLevelsExceptZero(doc, zeroLevel?.Id, massLevelId);
+        double baseElevation = zeroLevel?.Elevation ?? massLevel?.Elevation ?? 0.0;
 
-            if (deletedLevels > 0)
+        if (zeroLevel is not null)
+        {
+            HashSet<string> usedNames = new(levels.Select(level => level.Name), StringComparer.OrdinalIgnoreCase);
+            string? existingName = zeroLevel.Name;
+
+            if (!string.IsNullOrWhiteSpace(existingName))
             {
-                _logger.LogInformation("Deleting {Count} existing levels", deletedLevels);
+                _ = usedNames.Remove(existingName);
             }
 
-            levels = LevelHelper.GetSortedLevels(doc);
-            zeroLevel = LevelHelper.FindZeroLevel(levels);
-            massLevel = massLevelId is not null ? doc.GetElement(massLevelId) as Level : null;
+            string newName = LevelHelper.GetUniqueLevelName(usedNames, 1);
+
+            if (!string.Equals(zeroLevel.Name, newName, StringComparison.OrdinalIgnoreCase))
+            {
+                zeroLevel.Name = newName;
+            }
         }
 
-        double baseElevation = zeroLevel?.Elevation ?? massLevel?.Elevation ?? 0.0;
         int startIndex = LevelHelper.GetStartingLevelIndex(zeroLevel);
 
         List<Level> targetLevels = [];
@@ -265,12 +272,18 @@ public class MassCreationService(ILogger<MassCreationService> logger)
         void AddLevelAtElevation(double elevation, ref int nextIndex)
         {
             Level? level = LevelHelper.FindLevelByElevation(existingLevels, elevation);
+            string? existingName = level?.Name;
 
             if (level is null)
             {
                 level = Level.Create(doc, elevation);
                 level.Name = LevelHelper.GetUniqueLevelName(usedNames, nextIndex);
                 existingLevels.Add(level);
+            }
+            else if (!string.IsNullOrWhiteSpace(existingName))
+            {
+                _ = usedNames.Remove(existingName);
+                level.Name = LevelHelper.GetUniqueLevelName(usedNames, nextIndex);
             }
 
             createdLevels.Add(level);

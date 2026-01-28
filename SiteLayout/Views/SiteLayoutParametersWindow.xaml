@@ -34,7 +34,6 @@
             <RowDefinition Height="45" />
             <RowDefinition Height="45" />
             <RowDefinition Height="45" />
-            <RowDefinition Height="45" />
         </Grid.RowDefinitions>
 
         <!--  Этажность  -->
@@ -62,7 +61,7 @@
             Grid.Column="0"
             Margin="5,0"
             VerticalAlignment="Center"
-            Text="Высота парапета (мм):" />
+            Text="Высота парапета ( мм ):" />
         <ui:NumberBox
             Grid.Row="1"
             Grid.Column="1"
@@ -80,7 +79,7 @@
             Grid.Column="0"
             Margin="5,0"
             VerticalAlignment="Center"
-            Text="Высота 1-го этажа (мм):" />
+            Text="Высота 1-го этажа ( мм ):" />
         <ui:NumberBox
             Grid.Row="2"
             Grid.Column="1"
@@ -97,7 +96,7 @@
             Grid.Column="0"
             Margin="5,0"
             VerticalAlignment="Center"
-            Text="Высота типового этажа (мм):" />
+            Text="Высота типового этажа ( мм ):" />
         <ui:NumberBox
             Grid.Row="3"
             Grid.Column="1"
@@ -109,24 +108,9 @@
             SpinButtonPlacementMode="Inline"
             Value="{Binding TypicalFloorHeightMm, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
 
-        <!--  Удалить существующие уровни  -->
-        <TextBlock
-            Grid.Row="4"
-            Grid.Column="0"
-            Margin="5,0"
-            VerticalAlignment="Center"
-            Text="Удалить существующие уровни:" />
-
-        <ui:ToggleSwitch
-            Grid.Row="4"
-            Grid.Column="1"
-            Margin="5,0"
-            HorizontalAlignment="Center"
-            IsChecked="{Binding DeleteExistingLevels, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-
         <Border
-            Name="TotalHeightBorder"
-            Grid.Row="5"
+            Name="TotalBuildingAreaBorder"
+            Grid.Row="4"
             Grid.ColumnSpan="2"
             Height="50"
             VerticalAlignment="Center"
@@ -140,18 +124,18 @@
                     Margin="5"
                     VerticalAlignment="Center"
                     FontWeight="SemiBold"
-                    Text="Общая высота:" />
+                    Text="Общая площадь здания ( м² ):" />
                 <TextBlock
                     VerticalAlignment="Center"
                     FontSize="16"
                     FontWeight="Bold"
                     Foreground="#2196F3"
-                    Text="{Binding TotalHeightMm, StringFormat={}{0:F0} мм}" />
+                    Text="{Binding TotalBuildingAreaSqM, StringFormat={}{0:F2} м²}" />
             </StackPanel>
         </Border>
 
         <StackPanel
-            Grid.Row="6"
+            Grid.Row="5"
             Grid.ColumnSpan="2"
             HorizontalAlignment="Right"
             VerticalAlignment="Bottom"

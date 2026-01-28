@@ -23,14 +23,12 @@ public sealed class SiteLayoutParameters
     public double ParapetHeightMm { get; set; } = 1200;
 
     /// <summary>
-    /// Удалять существующие уровни (кроме отметки 0.000)
-    /// </summary>
-    public bool DeleteExistingLevels { get; set; } = true;
-
-    /// <summary>
     /// Общая высота здания в миллиметрах
     /// </summary>
     public double TotalHeightMm => ParapetHeightMm + FirstFloorHeightMm + (TypicalFloorHeightMm * (TotalFloorsCount - 1));
 
-    public double TotalBuildingArea { get; internal set; }
+    /// <summary>
+    /// Общая площадь здания в квадратных метрах
+    /// </summary>
+    public double TotalBuildingArea { get; set; } = 0.0;
 }

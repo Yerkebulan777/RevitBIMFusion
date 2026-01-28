@@ -5,7 +5,7 @@
 ### Selection Logic
 The command's behavior is determined by the user's selection:
 - **1 Mass Instance**: Updates levels and mass floors for an existing mass.
-- **3+ Boundary Curves**: Creates a new mass and its associated levels/mass floors.
+- **4+ Boundary Curves**: Creates a new mass and its associated levels/mass floors.
 - **Otherwise**: Cancels the command with a user-facing message.
 
 ---
@@ -19,16 +19,23 @@ The command's behavior is determined by the user's selection:
         -   `"Высота парапета"` → `ParapetHeightMm`
         -   `"Высота типовой этаж"` → `TypicalFloorHeightMm`
         -   `"Этажность"` → `TotalFloorsCount`
+        -   `"Общая площадь здания"` → `TotalBuildingArea`
+    -   It also requires `"Площадь участка"` to be present for later binding.
     -   If any parameter is missing, the command fails with an error message.
 
 2.  **Display UI**:
     -   The extracted parameters are loaded into the `SiteLayoutParametersViewModel`.
     -   The UI window is shown in a **locked** state (`ViewModel.IsLocked = true`), preventing user edits.
 
-3.  **Apply and Save**:
+3.  **Compute Area (Optional)**:
+    -   The command calculates the maximum horizontal face area from the mass geometry.
+    -   If the computed area is greater than `0`, it overrides `TotalBuildingArea`.
+
+4.  **Apply and Save**:
     -   If the user clicks "OK":
         -   The command calls `MassCreationService.ApplySiteLayoutToExistingMass`. This method does **not** modify the mass geometry.
         -   It proceeds to the **Level and Mass Floor Creation** workflow (see below).
+        -   It binds the global parameter `"Площадь земельного участка"` to the family type parameter `"Площадь участка"`.
         -   The extracted parameters are saved to user settings for the next run.
     -   If the user clicks "Cancel", the operation is cancelled.
 
@@ -38,6 +45,7 @@ The command's behavior is determined by the user's selection:
 
 1.  **Load Parameters**:
     -   The application loads the most recently saved `SiteLayoutParameters` from user settings.
+    -   It computes the polygon area of the selected curves and assigns it to `TotalBuildingArea`.
 
 2.  **Display UI**:
     -   The loaded parameters are passed to the `SiteLayoutParametersViewModel`.
@@ -51,7 +59,9 @@ The command's behavior is determined by the user's selection:
             2.  Creates a new, temporary mass family in memory.
             3.  Generates an extrusion form within this family using the selected boundary curves and the total height from the parameters.
             4.  Loads the new family into the project and places an instance at the base level.
+            5.  Sets the type parameter `"Общая площадь здания"` based on the boundary curve area.
         -   After the mass is created, the service proceeds to the **Level and Mass Floor Creation** workflow (see below).
+        -   It binds the global parameter `"Площадь земельного участка"` to the family type parameter `"Площадь участка"`.
         -   The user-confirmed parameters are saved to settings.
     -   If the user clicks "Cancel", the operation is cancelled.
 
@@ -61,26 +71,35 @@ The command's behavior is determined by the user's selection:
 
 This is the central logic performed by `MassCreationService` for both new and existing masses.
 
-1.  **Delete Existing Levels (Optional)**:
-    -   Checks the `SiteLayoutParameters.DeleteExistingLevels` boolean property.
-    -   If `true`, it deletes all project levels **except** for the base level (elevation ≈ 0) and the level the mass instance is placed on.
+1.  **Resolve Base Elevation**:
+    -   The service collects sorted levels and searches for a zero level (`≈ 0.0`) or uses the mass instance level.
+    -   The base elevation is taken from the zero level, the mass level, or `0.0` if neither is found.
+    -   If a zero level exists, it is renamed to the next available `"NN Уровень"` to keep the naming sequence consistent.
 
-2.  **Create or Get Levels**:
-    -   The service calculates the required elevations for all new levels based on the parameters: first floor, typical floors, and parapet.
-    -   For each required elevation, it checks if a level already exists (within a small tolerance).
-    -   If a level does not exist, a new `Level` is created.
-    -   The service ensures all created levels have unique names, typically by appending an index (e.g., `"Уровень 1"`, `"Уровень 2"`).
+2.  **Calculate Target Elevations**:
+    -   Derive a list of required elevations from the parameters: first floor, typical floors, and parapet.
+    -   All elevations are computed relative to the base elevation.
 
-3.  **Create Mass Floors**:
-    -   After ensuring all necessary levels exist, the service iterates through them.
-    -   For each level, it adds a "Mass Floor" to the mass instance. This makes the mass geometry sliceable at each level, allowing for calculations like floor area.
+3.  **Create or Update Levels**:
+    -   For each target elevation, the service looks for an existing level within a small tolerance.
+    -   If none exists, it creates a new `Level` at that elevation.
+    -   If a level already exists, it is reused and renamed to match the naming pattern.
+
+4.  **Apply Naming Pattern**:
+    -   Each floor number maps to the base name pattern `"NN Уровень"` (two digits).
+    -   If another level already has the same base name, the service adds a dotted suffix that increments (`"NN.1 Уровень"`, `"NN.2 Уровень"`, ...).
+    -   This rule applies both to newly created levels and to existing levels at the target elevation.
+
+5.  **Create Mass Floors**:
+    -   After ensuring all necessary levels exist, the service iterates through them (including the base level if applicable).
+    -   For each level not already associated with the mass, it adds a "Mass Floor" to the mass instance.
 
 ---
 
 ### Common Steps (Both Workflows)
 
--   **Global Parameter**: Ensures a global parameter named `"Площадь земельного участка"` (Land Area) exists in the project.
--   **Base Level**: Finds a project level with an elevation of approximately `0.0` to serve as a reference.
+-   **Global Parameter**: Ensures a global parameter named `"Площадь земельного участка"` (Land Area) exists in the project and binds it to the family type parameter `"Площадь участка"` when a mass is processed.
+-   **Base Level**: Resolves a project level with an elevation of approximately `0.0` to serve as a reference for new masses.
 -   **Post-Command Action**: Executes Revit's built-in "Show Mass" command (`ID_SHOW_MASS_STANDARD`) to ensure mass elements are visible after the operation completes.
 -   **Failure Handling**: Wraps the entire execution in a `try-finally` block to suppress and then restore any Revit failure messages, preventing interruptions.
 
@@ -95,5 +114,4 @@ This is the central logic performed by `MassCreationService` for both new and ex
     -   `TypicalFloorHeightMm`
     -   `TotalFloorsCount`
     -   `ParapetHeightMm`
-    -   `DeleteExistingLevels` (New)
 -   **`SiteLayoutParametersViewModel`**: The view model for the UI, which exposes properties for data binding and commands for user interaction.

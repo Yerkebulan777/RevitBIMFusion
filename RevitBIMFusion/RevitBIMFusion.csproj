@@ -48,6 +48,7 @@
 
         <!-- IOC -->
         <PackageReference Include="Microsoft.Extensions.Hosting" />
+        <PackageReference Include="Microsoft.VisualStudio.DiagnosticsHub.BenchmarkDotNetDiagnosers" />
 
         <!-- Logging -->
         <PackageReference Include="NLog" />

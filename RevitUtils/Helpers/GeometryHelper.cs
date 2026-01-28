@@ -101,7 +101,6 @@ namespace RevitUtils.Helpers
             return centroid;
         }
 
-
         public static IList<Curve> SortCurvesContiguous(IList<Curve> curves)
         {
             List<Curve> sorted = [];
@@ -156,8 +155,6 @@ namespace RevitUtils.Helpers
         /// <summary>
         /// Вычисляет площадь плоского замкнутого контура (поддерживает дуги через тесселляцию)
         /// </summary>
-        /// <param name="curves">Список кривых, образующих замкнутый контур</param>
-        /// <returns>Площадь в квадратных футах (sq.ft)</returns>
         public static double CalculatePolygonArea(IList<Curve> curves)
         {
             if (curves == null || curves.Count < 3)

@@ -18,8 +18,7 @@ namespace SiteLayout.Services
                     TotalFloorsCount = 9,
                     ParapetHeightMm = 1200,
                     FirstFloorHeightMm = 4200,
-                    TypicalFloorHeightMm = 3300,
-                    DeleteExistingLevels = true
+                    TypicalFloorHeightMm = 3300
                 };
             }
 
@@ -32,8 +31,7 @@ namespace SiteLayout.Services
                 TotalFloorsCount = 9,
                 ParapetHeightMm = 1200,
                 FirstFloorHeightMm = 4200,
-                TypicalFloorHeightMm = 3300,
-                DeleteExistingLevels = true
+                TypicalFloorHeightMm = 3300
             };
         }
 

@@ -5,7 +5,7 @@ namespace RevitUtils.Helpers
 {
     public static class LevelHelper
     {
-        private static readonly Regex LevelNameRegex = new(@"^(?:Уровень|Level)\s*(\d+)$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+        private static readonly Regex LevelNameRegex = new(@"^(?<number>\d+)(?:\.\d+)?\s+Уровень$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
         /// <summary>
         /// Получает список уровней, которые имеют высоту меньше заданного максимума
@@ -100,7 +100,7 @@ namespace RevitUtils.Helpers
             {
                 Match match = LevelNameRegex.Match(zeroLevel.Name);
 
-                if (match.Success && int.TryParse(match.Groups[1].Value, out int index))
+                if (match.Success && int.TryParse(match.Groups["number"].Value, out int index))
                 {
                     return index + 1;
                 }
@@ -109,21 +109,47 @@ namespace RevitUtils.Helpers
             return 1;
         }
 
-        public static string GetUniqueLevelName(ISet<string> usedNames, int startingIndex, string namePrefix = "Уровень")
+        public static string GetUniqueLevelName(ISet<string> usedNames, int floorNumber, string nameSuffix = "Уровень")
         {
-            int index = startingIndex;
+            string baseNumber = floorNumber.ToString("D2");
+            string baseName = $"{baseNumber} {nameSuffix}";
+
+            if (!usedNames.Contains(baseName))
+            {
+                _ = usedNames.Add(baseName);
+                return baseName;
+            }
+
+            int suffix = 1;
             string name;
 
             do
             {
-                name = $"{namePrefix} {index}";
-                index++;
+                name = $"{baseNumber}.{suffix} {nameSuffix}";
+                suffix++;
             }
             while (usedNames.Contains(name));
 
             _ = usedNames.Add(name);
 
             return name;
+        }
+
+        public static void RenameLevel(Level level, ISet<string> usedNames, int floorNumber, string nameSuffix = "Уровень")
+        {
+            string? currentName = level.Name;
+
+            if (!string.IsNullOrWhiteSpace(currentName))
+            {
+                _ = usedNames.Remove(currentName);
+            }
+
+            string newName = GetUniqueLevelName(usedNames, floorNumber, nameSuffix);
+
+            if (!string.Equals(level.Name, newName, StringComparison.OrdinalIgnoreCase))
+            {
+                level.Name = newName;
+            }
         }
 
 

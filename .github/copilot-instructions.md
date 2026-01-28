@@ -94,6 +94,7 @@ msbuild RevitBIMFusion.sln /p:Configuration="Debug R25" /p:Platform="Any CPU"
 - Always wrap Revit operations in `Transaction` blocks
 - Use `Nice3point.Revit.Toolkit` extensions for modern C# patterns
 - External command pattern: `IExternalCommand` with `[Transaction(TransactionMode.Manual)]`
+- Prefer using Revit API classes (e.g., `XYZ` instead of custom types like `Point3D`)
 
 ### AI Integration
 - OpenAI models configured via `AIFramework.Models.AIModel`

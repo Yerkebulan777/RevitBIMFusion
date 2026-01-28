@@ -7,6 +7,7 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- Core packages used in multiple projects -->
+    <PackageVersion Include="Microsoft.VisualStudio.DiagnosticsHub.BenchmarkDotNetDiagnosers" Version="18.3.36812.1" />
     <PackageVersion Include="Newtonsoft.Json" Version="13.0.4" />
     <PackageVersion Include="CommunityToolkit.Mvvm" Version="8.4.0" />
     <!-- Revit References -->
@@ -25,7 +26,6 @@
     <PackageVersion Include="NLog.Extensions.Logging" Version="6.1.0" />
     <PackageVersion Include="Polyfill" Version="9.7.7" />
     <PackageVersion Include="PolySharp" Version="1.15.0" />
-
     <PackageVersion Include="TextCopy" Version="6.2.1" />
     <!-- Data access -->
     <PackageVersion Include="Dapper" Version="2.1.24" />
@@ -44,5 +44,7 @@
     <!-- WPF UI dependencies -->
     <PackageVersion Include="System.Memory" Version="4.6.3" />
     <PackageVersion Include="System.ValueTuple" Version="4.6.1" />
+    <PackageVersion Include="BenchmarkDotNet" Version="0.15.2" />
+    <PackageVersion Include="Microsoft.VisualStudio.DiagnosticsHub.BenchmarkDotNetDiagnosers" Version="18.0.36525.3" />
   </ItemGroup>
 </Project>

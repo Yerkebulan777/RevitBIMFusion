@@ -45,6 +45,16 @@ namespace RevitUtils.Helpers
             return volume / cubicFootToCubicMeter;
         }
 
+        public static double FootSqToMeterSq(double areaSqFt)
+        {
+            return areaSqFt * sqfToSqm;
+        }
+
+        public static double MeterSqToFootSq(double areaSqM)
+        {
+            return areaSqM / sqfToSqm;
+        }
+
         public static string GetDysplayUnitType(Parameter param)
         {
             return LabelUtils.GetLabelForSpec(param.GetUnitTypeId());

@@ -9,6 +9,21 @@ namespace SiteLayout.ViewModels;
 public class SiteLayoutParametersViewModel : INotifyPropertyChanged
 {
     /// <summary>
+    /// Общая площадь здания [м²]
+    /// </summary>
+    public double TotalBuildingAreaSqM
+    {
+        get;
+        set
+        {
+            if (Math.Abs(field - value) > 0.001)
+            {
+                field = value;
+                OnPropertyChanged();
+            }
+        }
+    }
+    /// <summary>
     /// Высота первого этажа [мм]
     /// </summary>
     public double FirstFloorHeightMm
@@ -79,22 +94,6 @@ public class SiteLayoutParametersViewModel : INotifyPropertyChanged
     }
 
     /// <summary>
-    /// Удалять существующие уровни
-    /// </summary>
-    public bool DeleteExistingLevels
-    {
-        get;
-        set
-        {
-            if (field != value)
-            {
-                field = value;
-                OnPropertyChanged();
-            }
-        }
-    } = true;
-
-    /// <summary>
     /// Параметры заблокированы для редактирования
     /// </summary>
     private bool _isLocked;
@@ -160,7 +159,7 @@ public class SiteLayoutParametersViewModel : INotifyPropertyChanged
             TypicalFloorHeightMm = TypicalFloorHeightMm,
             TotalFloorsCount = TotalFloorsCount,
             ParapetHeightMm = ParapetHeightMm,
-            DeleteExistingLevels = DeleteExistingLevels
+            TotalBuildingArea = TotalBuildingAreaSqM
         };
     }
 
@@ -170,7 +169,7 @@ public class SiteLayoutParametersViewModel : INotifyPropertyChanged
         TypicalFloorHeightMm = parameters.TypicalFloorHeightMm;
         TotalFloorsCount = parameters.TotalFloorsCount;
         ParapetHeightMm = parameters.ParapetHeightMm;
-        DeleteExistingLevels = parameters.DeleteExistingLevels;
+        TotalBuildingAreaSqM = parameters.TotalBuildingArea;
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;

@@ -42,6 +42,16 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
                 {
                     SiteLayoutParameters? extractedParams = ExtractParametersFromMass(existingMass);
 
+                    if (extractedParams is not null)
+                    {
+                        double footprintAreaSqM = CalculateMassFootprintAreaSqM(existingMass);
+
+                        if (footprintAreaSqM > 0.0)
+                        {
+                            extractedParams.TotalBuildingArea = footprintAreaSqM;
+                        }
+                    }
+
                     if (ShowParametersWindow(extractedParams, isLocked: true, out SiteLayoutParameters? resultParameters))
                     {
                         _service.ApplySiteLayoutToExistingMass(doc, existingMass, resultParameters!, activeView);
@@ -54,6 +64,8 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
                 if (сurves is IList<Curve> curveList && curveList.Count > 3)
                 {
                     SiteLayoutParameters savedParams = SettingsService.LoadLastParameters();
+                    double floorAreaSqFt = GeometryHelper.CalculatePolygonArea(curveList);
+                    savedParams.TotalBuildingArea = UnitManager.FootSqToMeterSq(floorAreaSqFt);
 
                     if (ShowParametersWindow(savedParams, isLocked: false, out SiteLayoutParameters? resultParameters))
                     {
@@ -80,6 +92,56 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
             Context.RestoreFailures();
             MassVisibilityHelper.EnableMassVisibility(activeView);
             MassVisibilityHelper.PressShowMassButton(uiapp);
+        }
+    }
+
+    private static double CalculateMassFootprintAreaSqM(FamilyInstance massInstance)
+    {
+        Options options = new()
+        {
+            ComputeReferences = false,
+            DetailLevel = ViewDetailLevel.Fine
+        };
+
+        GeometryElement? geometry = massInstance.get_Geometry(options);
+
+        if (geometry is null)
+        {
+            return 0.0;
+        }
+
+        double maxAreaSqFt = 0.0;
+
+        foreach (GeometryObject geometryObject in geometry)
+        {
+            CollectMaxHorizontalFaceArea(geometryObject, ref maxAreaSqFt);
+        }
+
+        return UnitManager.FootSqToMeterSq(maxAreaSqFt);
+    }
+
+    private static void CollectMaxHorizontalFaceArea(GeometryObject geometryObject, ref double maxAreaSqFt)
+    {
+        switch (geometryObject)
+        {
+            case GeometryInstance geometryInstance:
+                foreach (GeometryObject instanceObject in geometryInstance.GetInstanceGeometry())
+                {
+                    CollectMaxHorizontalFaceArea(instanceObject, ref maxAreaSqFt);
+                }
+                break;
+            case Solid solid when solid.Faces.Size > 0:
+                foreach (Face face in solid.Faces)
+                {
+                    if (face is PlanarFace planarFace && Math.Abs(planarFace.FaceNormal.Z) > 0.999)
+                    {
+                        if (planarFace.Area > maxAreaSqFt)
+                        {
+                            maxAreaSqFt = planarFace.Area;
+                        }
+                    }
+                }
+                break;
         }
     }
 
@@ -239,7 +301,7 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
             ParapetHeightMm = UnitManager.FootToMm(parapetParam.AsDouble()),
             FirstFloorHeightMm = UnitManager.FootToMm(firstFloorParam.AsDouble()),
             TypicalFloorHeightMm = UnitManager.FootToMm(typicalFloorParam.AsDouble()),
-            TotalBuildingArea = UnitManager.FootToMm(totalBuildingArea.AsDouble()),
+            TotalBuildingArea = UnitManager.FootSqToMeterSq(totalBuildingArea.AsDouble()),
         };
     }
 
