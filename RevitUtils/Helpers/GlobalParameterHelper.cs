@@ -43,30 +43,18 @@ namespace RevitUtils.Helpers
         /// Вспомогательный метод для установки значения Глобального Параметра.
         /// Определяет тип значения (Double, Int, String, ElementId) автоматически.
         /// </summary>
-        public static void SetGlobalParameterValue(GlobalParameter gp, object? value)
+        public static void SetGlobalParameterValue(GlobalParameter globalParameter, object value)
         {
-            if (value == null)
+            ParameterValue parameterValue = value switch
             {
-                return;
-            }
+                int intValue => new IntegerParameterValue(intValue),
+                string stringValue => new StringParameterValue(stringValue),
+                double doubleValue => new DoubleParameterValue(doubleValue),
+                ElementId elementId => new ElementIdParameterValue(elementId),
+                _ => throw new ArgumentException(value.GetType().Name, nameof(value))
+            };
 
-            ParameterValue pv = value is double dVal
-                ? new DoubleParameterValue(dVal)
-                : value is int iVal
-                    ? new IntegerParameterValue(iVal)
-                    : value is string sVal
-                    ? new StringParameterValue(sVal)
-                    : value is ElementId idVal
-                    ? (ParameterValue)new ElementIdParameterValue(idVal)
-                    : throw new ArgumentException($"Тип данных '{value.GetType().Name}' не поддерживается для глобальных параметров.", nameof(value));
-
-            // Определяем тип входящего значения и создаем соответствующий ParameterValue
-
-            // Устанавливаем значение
-            if (pv != null)
-            {
-                gp.SetValue(pv);
-            }
+            globalParameter.SetValue(parameterValue);
         }
     }
 }

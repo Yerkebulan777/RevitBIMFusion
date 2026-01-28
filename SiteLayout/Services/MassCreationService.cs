@@ -3,9 +3,7 @@ using Autodesk.Revit.DB.Structure;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
 using SiteLayout.Models;
-using System.Diagnostics;
 using System.IO;
-using System.Text.RegularExpressions;
 
 namespace SiteLayout.Services;
 
@@ -13,7 +11,6 @@ public class MassCreationService(ILogger<MassCreationService> logger)
 {
     private const string MassTemplateKeyword = "формообразующий элемент";
     private readonly ILogger<MassCreationService> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
-    private static readonly Regex LevelNameRegex = new(@"^(?:Уровень|Level)\s*(\d+)$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     public FamilyInstance? CreateMass(Document doc, IList<Curve> boundaryCurves, SiteLayoutParameters parameters, Level baseLevel, View? activeView = null)
     {
@@ -108,6 +105,7 @@ public class MassCreationService(ILogger<MassCreationService> logger)
     private static void CreateMassGeometry(Document familyDoc, IList<Curve> boundaryCurves, SiteLayoutParameters parameters)
     {
         using Transaction familyTrans = new(familyDoc, "Create Mass Geometry");
+
         _ = familyTrans.Start();
 
         ReferenceArray profile = BuildProfile(familyDoc, boundaryCurves);
@@ -169,10 +167,7 @@ public class MassCreationService(ILogger<MassCreationService> logger)
 
     private static void EnableMassVisibility(Document doc, View view)
     {
-        using Transaction visibilityTrans = new(doc, "Enable Mass Visibility");
-        _ = visibilityTrans.Start();
-        _ = EnableMassVisibilityOnView(view);
-        _ = visibilityTrans.Commit();
+        MassVisibilityService.EnableMassVisibility(doc, view);
     }
 
     private void CreateLevelsAndMassFloors(Document doc, FamilyInstance massInstance, SiteLayoutParameters parameters)
@@ -183,21 +178,27 @@ public class MassCreationService(ILogger<MassCreationService> logger)
         using Transaction levelsTrans = new(doc, "Create Levels and Mass Floors");
         _ = levelsTrans.Start();
 
-        List<Level> levels = GetAllLevels(doc);
-        Level? zeroLevel = FindZeroLevel(levels);
+        List<Level> levels = LevelHelper.GetAllLevels(doc);
+        Level? zeroLevel = LevelHelper.FindZeroLevel(levels);
         ElementId? massLevelId = massInstance.LevelId != ElementId.InvalidElementId ? massInstance.LevelId : null;
         Level? massLevel = massLevelId is not null ? doc.GetElement(massLevelId) as Level : null;
 
         if (parameters.DeleteExistingLevels)
         {
-            DeleteUserLevelsExceptZero(doc, zeroLevel?.Id, massLevelId);
-            levels = GetAllLevels(doc);
-            zeroLevel = FindZeroLevel(levels);
+            int deletedLevels = LevelHelper.DeleteUserLevelsExceptZero(doc, zeroLevel?.Id, massLevelId);
+
+            if (deletedLevels > 0)
+            {
+                _logger.LogInformation("Deleting {Count} existing levels", deletedLevels);
+            }
+
+            levels = LevelHelper.GetAllLevels(doc);
+            zeroLevel = LevelHelper.FindZeroLevel(levels);
             massLevel = massLevelId is not null ? doc.GetElement(massLevelId) as Level : null;
         }
 
         double baseElevation = zeroLevel?.Elevation ?? massLevel?.Elevation ?? 0.0;
-        int startIndex = GetStartingLevelIndex(zeroLevel);
+        int startIndex = LevelHelper.GetStartingLevelIndex(zeroLevel);
 
         List<Level> targetLevels = [];
         HashSet<ElementId> targetLevelIds = [];
@@ -233,44 +234,6 @@ public class MassCreationService(ILogger<MassCreationService> logger)
         }
     }
 
-    private static List<Level> GetAllLevels(Document doc)
-    {
-        return [.. new FilteredElementCollector(doc).OfClass(typeof(Level)).Cast<Level>()];
-    }
-
-    private static Level? FindZeroLevel(IEnumerable<Level> levels)
-    {
-        double tolerance = UnitManager.MmToFoot(5);
-
-        return levels.FirstOrDefault(level => Math.Abs(level.Elevation) <= tolerance);
-    }
-
-    private void DeleteUserLevelsExceptZero(Document doc, ElementId? zeroLevelId, ElementId? massLevelId)
-    {
-        double tolerance = UnitManager.MmToFoot(1);
-        List<ElementId> toDelete = [];
-
-        foreach (Level level in new FilteredElementCollector(doc).OfClass(typeof(Level)).Cast<Level>())
-        {
-            if ((zeroLevelId is not null && level.Id == zeroLevelId) || (massLevelId is not null && level.Id == massLevelId))
-            {
-                continue;
-            }
-
-            if (Math.Abs(level.Elevation) <= tolerance)
-            {
-                continue;
-            }
-
-            toDelete.Add(level.Id);
-        }
-
-        if (toDelete.Count > 0)
-        {
-            _logger.LogInformation("Deleting {Count} existing levels", toDelete.Count);
-            _ = doc.Delete(toDelete);
-        }
-    }
 
     private static IList<Level> CreateOrGetLevels(Document doc, SiteLayoutParameters parameters, double baseElevation, int startIndex, IList<Level> existingLevels)
     {
@@ -300,12 +263,12 @@ public class MassCreationService(ILogger<MassCreationService> logger)
 
         void AddLevelAtElevation(double elevation, ref int nextIndex)
         {
-            Level? level = FindLevelByElevation(existingLevels, elevation);
+            Level? level = LevelHelper.FindLevelByElevation(existingLevels, elevation);
 
             if (level is null)
             {
                 level = Level.Create(doc, elevation);
-                level.Name = GetUniqueLevelName(usedNames, nextIndex);
+                level.Name = LevelHelper.GetUniqueLevelName(usedNames, nextIndex);
                 existingLevels.Add(level);
             }
 
@@ -314,44 +277,6 @@ public class MassCreationService(ILogger<MassCreationService> logger)
         }
     }
 
-    private static Level? FindLevelByElevation(IEnumerable<Level> levels, double elevation)
-    {
-        double tolerance = UnitManager.MmToFoot(1);
-
-        return levels.FirstOrDefault(level => Math.Abs(level.Elevation - elevation) <= tolerance);
-    }
-
-    private static int GetStartingLevelIndex(Level? zeroLevel)
-    {
-        if (zeroLevel is not null)
-        {
-            Match match = LevelNameRegex.Match(zeroLevel.Name);
-
-            if (match.Success && int.TryParse(match.Groups[1].Value, out int index))
-            {
-                return index + 1;
-            }
-        }
-
-        return 1;
-    }
-
-    private static string GetUniqueLevelName(ISet<string> usedNames, int startingIndex)
-    {
-        int index = startingIndex;
-        string name;
-
-        do
-        {
-            name = $"Уровень {index}";
-            index++;
-        }
-        while (usedNames.Contains(name));
-
-        _ = usedNames.Add(name);
-
-        return name;
-    }
 
     private static void CreateMassFloors(Document doc, FamilyInstance massInstance, IEnumerable<Level> levels)
     {
@@ -366,38 +291,4 @@ public class MassCreationService(ILogger<MassCreationService> logger)
         }
     }
 
-    private static bool EnableMassVisibilityOnView(View view)
-    {
-        if (view is not View3D and not ViewPlan)
-        {
-            Debug.WriteLine($"View type {view.GetType().Name} does not support mass visibility.");
-            return false;
-        }
-
-        Document doc = view.Document;
-        bool modified = false;
-
-        if (doc.MassDisplayTemporaryOverride != MassDisplayTemporaryOverrideType.ShowMassByViewSettings)
-        {
-            doc.MassDisplayTemporaryOverride = MassDisplayTemporaryOverrideType.ShowMassByViewSettings;
-            modified = true;
-        }
-
-        Parameter showMassParam = view.get_Parameter(BuiltInParameter.VIEW_SHOW_MASSING);
-
-        if (showMassParam is { IsReadOnly: false, HasValue: true })
-        {
-            int currentValue = showMassParam.AsInteger();
-
-            if (currentValue != 1)
-            {
-                modified = showMassParam.Set(1);
-            }
-        }
-
-        modified |= RevitViewHelper.SetCategoryVisibleSafe(view, BuiltInCategory.OST_Mass);
-        modified |= RevitViewHelper.SetCategoryVisibleSafe(view, BuiltInCategory.OST_MassFloor);
-
-        return modified;
-    }
 }

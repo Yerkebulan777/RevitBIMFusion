@@ -176,6 +176,7 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
         }
     }
 
+
     private static SiteLayoutParameters? ExtractParametersFromMass(FamilyInstance massInstance)
     {
         FamilySymbol familySymbol = massInstance.Symbol;
@@ -227,7 +228,6 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
 
         return dialogResult;
     }
-
 
 
 }
