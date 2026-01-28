@@ -62,7 +62,7 @@ public class MassCreationService(ILogger<MassCreationService> logger)
 
         if (string.IsNullOrEmpty(templatePath) || !File.Exists(templatePath))
         {
-            _logger.LogError("Mass template not found. Search path: {TemplatePath}", app.FamilyTemplatePath);
+            _logger.LogError("Mass template not found: {TemplatePath}", app.FamilyTemplatePath);
             throw new Exception("Шаблон формообразующего элемента не найден.");
         }
 
