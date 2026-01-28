@@ -27,11 +27,6 @@ public class MassCreationService(ILogger<MassCreationService> logger)
             Family family = familyDoc.LoadFamily(doc, new FamilyLoadOptions());
             FamilyInstance? massInstance = PlaceMassInstance(doc, family, baseLevel);
 
-            if (activeView is not null)
-            {
-                EnableMassVisibility(doc, activeView);
-            }
-
             if (massInstance is not null)
             {
                 CreateLevelsAndMassFloors(doc, massInstance, parameters);
@@ -57,11 +52,6 @@ public class MassCreationService(ILogger<MassCreationService> logger)
         ArgumentNullException.ThrowIfNull(massInstance, nameof(massInstance));
 
         _logger.LogInformation("Applying site layout to existing mass {MassId}", massInstance.Id);
-
-        if (activeView is not null)
-        {
-            EnableMassVisibility(doc, activeView);
-        }
 
         CreateLevelsAndMassFloors(doc, massInstance, parameters);
     }
@@ -163,11 +153,6 @@ public class MassCreationService(ILogger<MassCreationService> logger)
         ElementId? symbolId = family.GetFamilySymbolIds().FirstOrDefault();
 
         return symbolId is null ? null : doc.GetElement(symbolId) as FamilySymbol;
-    }
-
-    private static void EnableMassVisibility(Document doc, View view)
-    {
-        MassVisibilityService.EnableMassVisibility(doc, view);
     }
 
     private void CreateLevelsAndMassFloors(Document doc, FamilyInstance massInstance, SiteLayoutParameters parameters)

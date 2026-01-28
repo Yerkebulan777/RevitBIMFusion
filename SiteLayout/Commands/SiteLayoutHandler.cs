@@ -71,7 +71,8 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
         finally
         {
             Context.RestoreFailures();
-            PressShowMassButton(uiapp);
+            MassVisibilityHelper.EnableMassVisibility(activeView);
+            MassVisibilityHelper.PressShowMassButton(uiapp);
         }
     }
 
@@ -166,15 +167,7 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
     }
 
 
-    private static void PressShowMassButton(UIApplication uiapp)
-    {
-        RevitCommandId commandId = RevitCommandId.LookupCommandId("ID_SHOW_MASS_STANDARD");
 
-        if (uiapp.CanPostCommand(commandId))
-        {
-            uiapp.PostCommand(commandId);
-        }
-    }
 
 
     private static SiteLayoutParameters? ExtractParametersFromMass(FamilyInstance massInstance)
