@@ -16,6 +16,9 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
 {
     private readonly ILogger<SiteLayoutHandler> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     private readonly MassCreationService _massService = massService ?? throw new ArgumentNullException(nameof(massService));
+    private const string TotalBuildingAreaParameterName = "Общая площадь здания";
+    private const double HorizontalNormalTolerance = 1e-6;
+    private const double HorizontalZTolerance = 1e-4;
 
     public Result Execute(CommandContext context, out string message)
     {
@@ -53,6 +56,13 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
                             _massService.ApplySiteLayoutToExistingMass(doc, existingMass, resultParameters, activeView);
                             _logger.LogInformation("Applied to existing mass. ID={MassId}", existingMass?.Id);
                             SettingsService.SaveParameters(resultParameters);
+
+                            if (!TryUpdateTotalBuildingArea(doc, existingMass, out string areaMessage))
+                            {
+                                _logger.LogWarning("Failed to update total building area for mass {MassId}. Reason: {Reason}", existingMass?.Id, areaMessage);
+                                message = areaMessage;
+                                return Result.Failed;
+                            }
                         }
                         else
                         {
@@ -197,6 +207,177 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
         _logger.LogDebug("Ensured global parameter '{ParameterName}' exists.", globalParameter.Name);
 
         // TODO: Bind this global parameter to the target family parameter (details to be уточнены).
+    }
+
+    private bool TryUpdateTotalBuildingArea(Document doc, FamilyInstance massInstance, out string message)
+    {
+        message = string.Empty;
+
+        if (!TryGetLowestHorizontalFaceArea(massInstance, out double area, out double minZ))
+        {
+            message = "Не удалось найти нижнюю горизонтальную поверхность формы.";
+            return false;
+        }
+
+        if (!TrySetTotalBuildingAreaParameter(doc, massInstance, area, out message))
+        {
+            return false;
+        }
+
+        _logger.LogInformation("Total building area updated. MassId={MassId}, Area={Area}, Z={Z}", massInstance.Id, area, minZ);
+        return true;
+    }
+
+    private bool TrySetTotalBuildingAreaParameter(Document doc, FamilyInstance massInstance, double area, out string message)
+    {
+        message = string.Empty;
+
+        Parameter? areaParam = massInstance.Symbol.LookupParameter(TotalBuildingAreaParameterName);
+        string parameterScope = "type";
+
+        if (areaParam is null)
+        {
+            areaParam = massInstance.LookupParameter(TotalBuildingAreaParameterName);
+            parameterScope = "instance";
+        }
+
+        if (areaParam is null)
+        {
+            message = $"Параметр \"{TotalBuildingAreaParameterName}\" не найден у формы.";
+            return false;
+        }
+
+        if (areaParam.IsReadOnly)
+        {
+            message = $"Параметр \"{TotalBuildingAreaParameterName}\" доступен только для чтения.";
+            return false;
+        }
+
+        using Transaction transaction = new(doc, "Update Total Building Area");
+        if (transaction.Start() != TransactionStatus.Started)
+        {
+            message = "Не удалось начать транзакцию для обновления площади.";
+            return false;
+        }
+
+        bool setResult = areaParam.Set(area);
+
+        if (!setResult)
+        {
+            _ = transaction.RollBack();
+            message = "Не удалось установить значение площади для параметра формы.";
+            return false;
+        }
+
+        _ = transaction.Commit();
+        _logger.LogInformation("Updated {Scope} parameter \"{ParameterName}\" with area {Area}", parameterScope, TotalBuildingAreaParameterName, area);
+        return true;
+    }
+
+    private static bool TryGetLowestHorizontalFaceArea(Element element, out double area, out double minZ)
+    {
+        area = 0;
+        minZ = double.PositiveInfinity;
+
+        Options options = new()
+        {
+            ComputeReferences = false,
+            IncludeNonVisibleObjects = true,
+            DetailLevel = ViewDetailLevel.Fine
+        };
+
+        GeometryElement? geometryElement = element.get_Geometry(options);
+        if (geometryElement is null)
+        {
+            return false;
+        }
+
+        List<(double Z, double Area)> horizontalFaces = [];
+
+        foreach (Face face in EnumerateFaces(geometryElement))
+        {
+            if (face is PlanarFace planarFace && IsHorizontal(planarFace))
+            {
+                horizontalFaces.Add((planarFace.Origin.Z, planarFace.Area));
+            }
+        }
+
+        if (horizontalFaces.Count == 0)
+        {
+            return false;
+        }
+
+        minZ = horizontalFaces.Min(item => item.Z);
+        area = horizontalFaces.Where(item => Math.Abs(item.Z - minZ) <= HorizontalZTolerance)
+            .Sum(item => item.Area);
+
+        return area > 0;
+    }
+
+    private static bool IsHorizontal(PlanarFace planarFace)
+    {
+        XYZ normal = planarFace.FaceNormal;
+        if (normal.IsZeroLength())
+        {
+            return false;
+        }
+
+        double dot = Math.Abs(normal.Normalize().DotProduct(XYZ.BasisZ));
+        return 1.0 - dot <= HorizontalNormalTolerance;
+    }
+
+    private static IEnumerable<Face> EnumerateFaces(GeometryElement geometryElement)
+    {
+        foreach (GeometryObject geometryObject in geometryElement)
+        {
+            foreach (Face face in EnumerateFaces(geometryObject, Transform.Identity))
+            {
+                yield return face;
+            }
+        }
+    }
+
+    private static IEnumerable<Face> EnumerateFaces(GeometryObject geometryObject, Transform currentTransform)
+    {
+        switch (geometryObject)
+        {
+            case Solid solid:
+                if (solid.Faces.Size == 0)
+                {
+                    yield break;
+                }
+
+                Solid solidToUse = currentTransform.IsIdentity ? solid : SolidUtils.CreateTransformed(solid, currentTransform);
+
+                foreach (Face face in solidToUse.Faces)
+                {
+                    yield return face;
+                }
+                break;
+            case GeometryInstance geometryInstance:
+                GeometryElement symbolGeometry = geometryInstance.GetSymbolGeometry();
+                Transform combinedTransform = currentTransform.IsIdentity
+                    ? geometryInstance.Transform
+                    : currentTransform.Multiply(geometryInstance.Transform);
+
+                foreach (GeometryObject nested in symbolGeometry)
+                {
+                    foreach (Face face in EnumerateFaces(nested, combinedTransform))
+                    {
+                        yield return face;
+                    }
+                }
+                break;
+            case GeometryElement nestedElement:
+                foreach (GeometryObject nested in nestedElement)
+                {
+                    foreach (Face face in EnumerateFaces(nested, currentTransform))
+                    {
+                        yield return face;
+                    }
+                }
+                break;
+        }
     }
 
     private static void PressShowMassButton(UIApplication uiapp)
