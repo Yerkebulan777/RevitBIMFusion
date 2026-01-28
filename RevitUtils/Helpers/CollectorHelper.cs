@@ -1,4 +1,4 @@
-﻿using Autodesk.Revit.DB;
+using Autodesk.Revit.DB;
 using System.Text;
 using Document = Autodesk.Revit.DB.Document;
 
@@ -18,7 +18,7 @@ namespace RevitUtils.Helpers
         /// <summary>
         /// Получает базовый уровень (отметка 0.000)
         /// </summary>
-        public static Level? GetBaseLevel(Document doc)
+        public static Level GetBaseLevel(Document doc)
         {
             const double epsilon = 1E-3;
             double tolerance = UnitManager.MmToFoot(1000);
@@ -34,14 +34,15 @@ namespace RevitUtils.Helpers
 
             LogicalAndFilter rangeFilter = new(lowerFilter, upperFilter);
 
-            var levels = new FilteredElementCollector(doc).OfClass(typeof(Level)).WherePasses(rangeFilter).Cast<Level>().ToList();
+            List<Level> levels = [.. new FilteredElementCollector(doc).OfClass(typeof(Level)).WherePasses(rangeFilter).Cast<Level>()];
 
             if (levels.Count > 0)
             {
+                Console.WriteLine($"Found {levels.Count} levels.");
                 return levels.OrderBy(l => Math.Abs(l.ProjectElevation)).FirstOrDefault();
             }
 
-            return null;
+            throw new InvalidOperationException("Base level not found");
         }
 
         /// <summary>
