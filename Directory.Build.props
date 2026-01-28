@@ -21,9 +21,11 @@
         <!-- PolySharp configuration: exclude System.Index and System.Range to avoid ILRepack warnings -->
         <PolySharpExcludeGeneratedTypes>System.Index;System.Range;System.Runtime.CompilerServices.IsExternalInit</PolySharpExcludeGeneratedTypes>
 
+        <!-- Polyfill configuration -->
         <PolyfillPublic>true</PolyfillPublic>
         <PolyEnsure>true</PolyEnsure>
         <PolyArgumentExceptions>true</PolyArgumentExceptions>
+        <PolyAdditions>true</PolyAdditions>
 
         <!-- ILRepack configuration: exclude assemblies to avoid merge conflicts -->
 		<RepackBinariesExcludes>System*.dll;RevitAPI*.dll;AdWindows.dll;UIFramework.dll</RepackBinariesExcludes>
@@ -72,6 +74,8 @@
 
     <PropertyGroup Condition="$(Configuration.Contains('R25')) Or $(Configuration.Contains('R26'))">
         <NoWarn>$(NoWarn);MSB3277</NoWarn>
+        <!-- Disable ILRepack for .NET 8.0 projects as it's not needed and may cause issues -->
+        <IsRepackable>false</IsRepackable>
     </PropertyGroup>
 
 </Project>
