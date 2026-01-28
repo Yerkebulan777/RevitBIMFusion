@@ -18,7 +18,7 @@ namespace RevitUtils.Helpers
         /// <summary>
         /// Получает базовый уровень (отметка 0.000)
         /// </summary>
-        public static Level GetBaseLevel(Document doc)
+        public static Level? GetBaseLevel(Document doc)
         {
             const double epsilon = 1E-3;
             double tolerance = UnitManager.MmToFoot(1000);
@@ -34,15 +34,14 @@ namespace RevitUtils.Helpers
 
             LogicalAndFilter rangeFilter = new(lowerFilter, upperFilter);
 
-            Level baseLevel = new FilteredElementCollector(doc)
-                .OfClass(typeof(Level))
-                .WherePasses(rangeFilter).Cast<Level>()
-                .OrderBy(l => Math.Abs(l.ProjectElevation))
-                .FirstOrDefault();
+            var levels = new FilteredElementCollector(doc).OfClass(typeof(Level)).WherePasses(rangeFilter).Cast<Level>().ToList();
 
-            ArgumentNullException.ThrowIfNull(baseLevel, "Не определен базовый уровень.");
+            if (levels.Count > 0)
+            {
+                return levels.OrderBy(l => Math.Abs(l.ProjectElevation)).FirstOrDefault();
+            }
 
-            return baseLevel;
+            return null;
         }
 
         /// <summary>

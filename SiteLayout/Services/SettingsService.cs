@@ -39,7 +39,12 @@ namespace SiteLayout.Services
 
         public static void SaveParameters(SiteLayoutParameters parameters)
         {
-            string directory = Path.GetDirectoryName(SettingsPath);
+            string? directory = Path.GetDirectoryName(SettingsPath);
+
+            if (string.IsNullOrWhiteSpace(directory))
+            {
+                return;
+            }
 
             if (!Directory.Exists(directory))
             {

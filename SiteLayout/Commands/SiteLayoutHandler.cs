@@ -37,7 +37,7 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
 
             if (TryGetSelection(uidoc, out FamilyInstance? selectedMass, out IList<Curve>? сurves, out message))
             {
-                Level baseLevel = CollectorHelper.GetBaseLevel(doc);
+                Level? baseLevel = CollectorHelper.GetBaseLevel(doc);
 
                 if (selectedMass is FamilyInstance existingMass)
                 {
@@ -77,6 +77,13 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
 
                     if (dialogResult == true && resultParameters is not null)
                     {
+                        if (baseLevel is null)
+                        {
+                            _logger.LogWarning("Base level not found for mass creation.");
+                            message = "Не удалось найти базовый уровень для создания формы.";
+                            return Result.Failed;
+                        }
+
                         FamilyInstance? createdMass = _massService.CreateMass(doc, сurves, resultParameters, baseLevel, activeView);
                         _logger.LogInformation("Mass created successfully. ID={MassId}", createdMass?.Id);
                         SettingsService.SaveParameters(resultParameters);
