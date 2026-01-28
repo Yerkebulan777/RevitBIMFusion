@@ -119,8 +119,9 @@ namespace AIManager.Services
 
         public void ShowModelManagementWindow()
         {
-            ModelManagementViewModel viewModel = CommonUtils.Commands.ServiceProviderAccessor.Services
-                .GetRequiredService<ModelManagementViewModel>();
+            IServiceProvider services = CommonUtils.Commands.ServiceProviderAccessor.Services
+                ?? throw new InvalidOperationException("ServiceProviderAccessor.Services not initialized.");
+            ModelManagementViewModel viewModel = services.GetRequiredService<ModelManagementViewModel>();
 
             ModelManagementWindow window = new(viewModel);
             _ = window.ShowDialog();

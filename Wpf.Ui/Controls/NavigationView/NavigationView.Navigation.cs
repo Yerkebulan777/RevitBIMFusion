@@ -355,6 +355,11 @@ public partial class NavigationView
     {
         if (PageToNavigationItemDictionary.TryGetValue(page, out INavigationViewItem? navItem))
         {
+            if (headerContent is null)
+            {
+                return;
+            }
+
             navItem.Content = headerContent;
             UpdateBreadcrumbContents();
         }

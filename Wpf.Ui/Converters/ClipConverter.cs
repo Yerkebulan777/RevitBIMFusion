@@ -14,7 +14,7 @@ public class ClipConverter : IMultiValueConverter
     {
         if (values.Length != 3)
         {
-            return null;
+            return Binding.DoNothing;
         }
 
         if (
@@ -23,7 +23,7 @@ public class ClipConverter : IMultiValueConverter
             || values[2] is not double percentage
         )
         {
-            return null;
+            return Binding.DoNothing;
         }
 
         double clippedWidth = width * percentage;

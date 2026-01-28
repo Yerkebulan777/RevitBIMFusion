@@ -233,6 +233,15 @@ public partial class TitleBar
     {
         try
         {
+#if NET6_0_OR_GREATER
+            if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 14393))
+            {
+                borderX = 0;
+                borderY = 0;
+                return false;
+            }
+#endif
+
             uint dpi = PInvoke.GetDpiForWindow(new HWND(hwnd));
             if (dpi == 0)
             {

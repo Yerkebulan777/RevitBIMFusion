@@ -57,6 +57,13 @@ internal static class DpiHelper
             return new DisplayDpi(DefaultDpi, DefaultDpi);
         }
 
+#if NET6_0_OR_GREATER
+        if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 14393))
+        {
+            return new DisplayDpi(DefaultDpi, DefaultDpi);
+        }
+#endif
+
         var windowDpi = (int)PInvoke.GetDpiForWindow(new HWND(windowHandle));
 
         return new DisplayDpi(windowDpi, windowDpi);
