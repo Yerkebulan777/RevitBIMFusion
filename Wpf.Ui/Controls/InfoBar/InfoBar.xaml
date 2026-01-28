@@ -110,7 +110,7 @@
                             <Setter Property="Visibility" Value="Collapsed" />
                         </Trigger>
 
-                        <!-- Collapse TitleText when Title is null or empty to release layout space -->
+                        <!--  Collapse TitleText when Title is null or empty to release layout space  -->
                         <Trigger Property="Title" Value="{x:Null}">
                             <Setter TargetName="TitleText" Property="Visibility" Value="Collapsed" />
                         </Trigger>

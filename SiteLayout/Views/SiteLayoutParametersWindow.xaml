@@ -5,13 +5,9 @@
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
-    Title="Параметры"
-    ResizeMode="NoResize"
-    ShowInTaskbar="False"
+    ExtendsContentIntoTitleBar="True"
     SizeToContent="WidthAndHeight"
-    WindowBackdropType="None"
-    WindowCornerPreference="Round"
-    WindowStartupLocation="CenterOwner"
+    WindowBackdropType="Auto"
     mc:Ignorable="d">
 
     <Window.Resources>
@@ -19,159 +15,175 @@
             <ResourceDictionary.MergedDictionaries>
                 <ui:ThemesDictionary Theme="Light" />
                 <ui:ControlsDictionary />
-                <ResourceDictionary Source="pack://application:,,,/Wpf.Ui;component/Resources/Wpf.Ui.xaml" />
             </ResourceDictionary.MergedDictionaries>
         </ResourceDictionary>
     </Window.Resources>
 
-    <Grid Margin="20" HorizontalAlignment="Center">
-        <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="250" />
-            <ColumnDefinition Width="125" />
-        </Grid.ColumnDefinitions>
+    <Grid Width="400" Height="400">
         <Grid.RowDefinitions>
             <RowDefinition Height="45" />
-            <RowDefinition Height="45" />
-            <RowDefinition Height="45" />
-            <RowDefinition Height="45" />
-            <RowDefinition Height="45" />
-            <RowDefinition Height="45" />
-            <RowDefinition Height="45" />
+            <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <!--  Этажность  -->
-        <TextBlock
-            Grid.Row="0"
-            Grid.Column="0"
-            Margin="5,0"
-            VerticalAlignment="Center"
-            Text="Этажность:" />
-        <ui:NumberBox
-            Grid.Row="0"
-            Grid.Column="1"
-            Margin="5,0"
-            VerticalAlignment="Center"
-            IsEnabled="{Binding IsEditable}"
-            Maximum="25"
-            Minimum="1"
-            SmallChange="1"
-            SpinButtonPlacementMode="Inline"
-            Value="{Binding TotalFloorsCount, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+        <ui:TitleBar Title="ПАРАМЕТРЫ" Grid.Row="0" />
 
-        <!--  Высота парапета  -->
-        <TextBlock
+        <Grid
             Grid.Row="1"
-            Grid.Column="0"
-            Margin="5,0"
-            VerticalAlignment="Center"
-            Text="Высота парапета (мм):" />
-        <ui:NumberBox
-            Grid.Row="1"
-            Grid.Column="1"
-            Margin="5,0"
-            VerticalAlignment="Center"
-            IsEnabled="{Binding IsEditable}"
-            Minimum="0"
-            SmallChange="100"
-            SpinButtonPlacementMode="Inline"
-            Value="{Binding ParapetHeightMm, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+            Margin="15"
+            HorizontalAlignment="Center">
 
-        <!--  Высота 1-го этажа  -->
-        <TextBlock
-            Grid.Row="2"
-            Grid.Column="0"
-            Margin="5,0"
-            VerticalAlignment="Center"
-            Text="Высота 1-го этажа (мм):" />
-        <ui:NumberBox
-            Grid.Row="2"
-            Grid.Column="1"
-            Margin="5,0"
-            VerticalAlignment="Center"
-            IsEnabled="{Binding IsEditable}"
-            Minimum="2500"
-            SmallChange="100"
-            Value="{Binding FirstFloorHeightMm, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="250" />
+                <ColumnDefinition Width="125" />
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="45" />
+                <RowDefinition Height="45" />
+                <RowDefinition Height="45" />
+                <RowDefinition Height="45" />
+                <RowDefinition Height="45" />
+                <RowDefinition Height="45" />
+                <RowDefinition Height="45" />
+            </Grid.RowDefinitions>
 
-        <!--  Высота типового этажа  -->
-        <TextBlock
-            Grid.Row="3"
-            Grid.Column="0"
-            Margin="5,0"
-            VerticalAlignment="Center"
-            Text="Высота типового этажа (мм):" />
-        <ui:NumberBox
-            Grid.Row="3"
-            Grid.Column="1"
-            Margin="5,0"
-            VerticalAlignment="Center"
-            IsEnabled="{Binding IsEditable}"
-            Minimum="2500"
-            SmallChange="100"
-            SpinButtonPlacementMode="Inline"
-            Value="{Binding TypicalFloorHeightMm, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-
-        <!--  Удалить существующие уровни  -->
-        <TextBlock
-            Grid.Row="4"
-            Grid.Column="0"
-            Margin="5,0"
-            VerticalAlignment="Center"
-            Text="Удалить существующие уровни:" />
-
-        <ui:ToggleSwitch
-            Grid.Row="4"
-            Grid.Column="1"
-            Margin="5,0"
-            HorizontalAlignment="Center"
-            IsChecked="{Binding DeleteExistingLevels, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-            IsEnabled="{Binding IsEditable}" />
-
-        <Border
-            Name="TotalHeightBorder"
-            Grid.Row="5"
-            Grid.ColumnSpan="2"
-            Height="50"
-            VerticalAlignment="Center"
-            Background="#F6F6F6"
-            CornerRadius="6">
-            <StackPanel
-                HorizontalAlignment="Left"
+            <!--  Этажность  -->
+            <TextBlock
+                Grid.Row="0"
+                Grid.Column="0"
+                Margin="5,0"
                 VerticalAlignment="Center"
-                Orientation="Horizontal">
-                <TextBlock
-                    Margin="5"
-                    VerticalAlignment="Center"
-                    FontWeight="SemiBold"
-                    Text="Общая высота:" />
-                <TextBlock
-                    VerticalAlignment="Center"
-                    FontSize="16"
-                    FontWeight="Bold"
-                    Foreground="#2196F3"
-                    Text="{Binding TotalHeightMm, StringFormat={}{0:F0} мм}" />
-            </StackPanel>
-        </Border>
+                Text="Этажность:" />
+            <ui:NumberBox
+                Grid.Row="0"
+                Grid.Column="1"
+                Margin="5,0"
+                VerticalAlignment="Center"
+                IsEnabled="{Binding IsEditable}"
+                Maximum="25"
+                Minimum="1"
+                SmallChange="1"
+                SpinButtonPlacementMode="Inline"
+                Value="{Binding TotalFloorsCount, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
 
-        <StackPanel
-            Grid.Row="6"
-            Grid.ColumnSpan="2"
-            HorizontalAlignment="Right"
-            VerticalAlignment="Bottom"
-            Orientation="Horizontal">
-            <ui:Button
-                Margin="5"
-                Appearance="Primary"
-                Click="OkButton_Click"
-                Content="OK"
-                IsDefault="True" />
-            <ui:Button
-                Margin="5"
-                Appearance="Secondary"
-                Click="CancelButton_Click"
-                Content="Отмена"
-                IsCancel="True" />
-        </StackPanel>
+            <!--  Высота парапета  -->
+            <TextBlock
+                Grid.Row="1"
+                Grid.Column="0"
+                Margin="5,0"
+                VerticalAlignment="Center"
+                Text="Высота парапета (мм):" />
+            <ui:NumberBox
+                Grid.Row="1"
+                Grid.Column="1"
+                Margin="5,0"
+                VerticalAlignment="Center"
+                IsEnabled="{Binding IsEditable}"
+                Minimum="0"
+                SmallChange="100"
+                SpinButtonPlacementMode="Inline"
+                Value="{Binding ParapetHeightMm, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+
+            <!--  Высота 1-го этажа  -->
+            <TextBlock
+                Grid.Row="2"
+                Grid.Column="0"
+                Margin="5,0"
+                VerticalAlignment="Center"
+                Text="Высота 1-го этажа (мм):" />
+            <ui:NumberBox
+                Grid.Row="2"
+                Grid.Column="1"
+                Margin="5,0"
+                VerticalAlignment="Center"
+                IsEnabled="{Binding IsEditable}"
+                Minimum="2500"
+                SmallChange="100"
+                Value="{Binding FirstFloorHeightMm, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+
+            <!--  Высота типового этажа  -->
+            <TextBlock
+                Grid.Row="3"
+                Grid.Column="0"
+                Margin="5,0"
+                VerticalAlignment="Center"
+                Text="Высота типового этажа (мм):" />
+            <ui:NumberBox
+                Grid.Row="3"
+                Grid.Column="1"
+                Margin="5,0"
+                VerticalAlignment="Center"
+                IsEnabled="{Binding IsEditable}"
+                Minimum="2500"
+                SmallChange="100"
+                SpinButtonPlacementMode="Inline"
+                Value="{Binding TypicalFloorHeightMm, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+
+            <!--  Удалить существующие уровни  -->
+            <TextBlock
+                Grid.Row="4"
+                Grid.Column="0"
+                Margin="5,0"
+                VerticalAlignment="Center"
+                Text="Удалить существующие уровни:" />
+
+            <ui:ToggleSwitch
+                Grid.Row="4"
+                Grid.Column="1"
+                Margin="5,0"
+                HorizontalAlignment="Center"
+                IsChecked="{Binding DeleteExistingLevels, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                IsEnabled="{Binding IsEditable}" />
+
+            <Border
+                Name="TotalHeightBorder"
+                Grid.Row="5"
+                Grid.ColumnSpan="2"
+                Height="50"
+                VerticalAlignment="Center"
+                Background="#F6F6F6"
+                CornerRadius="6">
+                <StackPanel
+                    HorizontalAlignment="Left"
+                    VerticalAlignment="Center"
+                    Orientation="Horizontal">
+                    <TextBlock
+                        Margin="5"
+                        VerticalAlignment="Center"
+                        FontWeight="SemiBold"
+                        Text="Общая высота:" />
+                    <TextBlock
+                        VerticalAlignment="Center"
+                        FontSize="16"
+                        FontWeight="Bold"
+                        Foreground="#2196F3"
+                        Text="{Binding TotalHeightMm, StringFormat={}{0:F0} мм}" />
+                </StackPanel>
+            </Border>
+
+            <StackPanel
+                Grid.Row="6"
+                Grid.ColumnSpan="2"
+                HorizontalAlignment="Right"
+                VerticalAlignment="Bottom"
+                Orientation="Horizontal">
+                <ui:Button
+                    Width="80"
+                    Height="30"
+                    Margin="5"
+                    Appearance="Primary"
+                    Click="OkButton_Click"
+                    Content="OK"
+                    IsDefault="True" />
+                <ui:Button
+                    Width="80"
+                    Height="30"
+                    Margin="5"
+                    Appearance="Secondary"
+                    Click="CancelButton_Click"
+                    Content="Отмена"
+                    IsCancel="True" />
+            </StackPanel>
+        </Grid>
     </Grid>
 
 </ui:FluentWindow>

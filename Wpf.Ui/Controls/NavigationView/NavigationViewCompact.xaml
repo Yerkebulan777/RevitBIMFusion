@@ -129,8 +129,8 @@
                                     <Border
                                         x:Name="MainBorder"
                                         Height="40"
-                                        Background="Transparent"
                                         HorizontalAlignment="Stretch"
+                                        Background="Transparent"
                                         BorderThickness="{DynamicResource NavigationViewItemThickness}"
                                         CornerRadius="4">
                                         <Grid Margin="30,0,0,0" HorizontalAlignment="Stretch">
