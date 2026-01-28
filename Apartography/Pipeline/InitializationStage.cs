@@ -17,7 +17,7 @@ public sealed class InitializationStage : IAnalysisStage
         context.Logger.LogDebug("Starting initialization stage");
 
         context.MappingManager = LoadMappings(context);
-        context.Levels = CollectorHelper.GetSortedLevels(context.Document);
+        context.Levels = LevelHelper.GetSortedLevels(context.Document);
         context.StairPoints = FindStairInstances(context.Document, context.Logger);
 
         context.Logger.LogDebug("Initialization complete: {StairCount} stairs, {LevelCount} levels", context.StairPoints.Count, context.Levels.Count);

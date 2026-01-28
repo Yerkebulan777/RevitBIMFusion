@@ -36,7 +36,7 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
 
             if (TryGetSelection(uidoc, out FamilyInstance? selectedMass, out IList<Curve>? сurves, out message))
             {
-                Level baseLevel = CollectorHelper.GetBaseLevel(doc);
+                Level baseLevel = LevelHelper.GetBaseLevel(doc);
 
                 if (selectedMass is FamilyInstance existingMass)
                 {

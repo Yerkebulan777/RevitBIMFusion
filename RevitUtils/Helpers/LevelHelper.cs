@@ -12,6 +12,52 @@ namespace RevitUtils.Helpers
             return [.. new FilteredElementCollector(doc).OfClass(typeof(Level)).Cast<Level>()];
         }
 
+
+        /// <summary>
+        /// Получает список уровней, которые имеют высоту меньше заданного максимума
+        /// </summary>
+        public static List<Level> GetSortedLevels(Document doc, double elevationLimitMeters = 100)
+        {
+            FilterNumericLess evaluator = new();
+            ParameterValueProvider provider = new(new ElementId(BuiltInParameter.LEVEL_ELEV));
+            double maximum = UnitManager.MmToFoot(elevationLimitMeters * 1000);
+            FilterDoubleRule rule = new(provider, evaluator, maximum, 5E-3);
+
+            return [.. new FilteredElementCollector(doc).OfClass(typeof(Level))
+                .WherePasses(new ElementParameterFilter(rule)).Cast<Level>()
+                .OrderBy(x => x.ProjectElevation)];
+        }
+
+        /// <summary>
+        /// Получает базовый уровень (отметка 0.000)
+        /// </summary>
+        public static Level GetBaseLevel(Document doc)
+        {
+            const double epsilon = 1E-3;
+            double tolerance = UnitManager.MmToFoot(1000);
+            ParameterValueProvider provider = new(new ElementId(BuiltInParameter.LEVEL_ELEV));
+
+            FilterNumericGreaterOrEqual greaterEvaluator = new();
+            FilterDoubleRule lowerRule = new(provider, greaterEvaluator, -tolerance, epsilon);
+            ElementParameterFilter lowerFilter = new(lowerRule);
+
+            FilterNumericLessOrEqual lessEvaluator = new();
+            FilterDoubleRule upperRule = new(provider, lessEvaluator, tolerance, epsilon);
+            ElementParameterFilter upperFilter = new(upperRule);
+
+            LogicalAndFilter rangeFilter = new(lowerFilter, upperFilter);
+
+            List<Level> levels = [.. new FilteredElementCollector(doc).OfClass(typeof(Level)).WherePasses(rangeFilter).Cast<Level>()];
+
+            if (levels.Count > 0)
+            {
+                Console.WriteLine($"Found {levels.Count} levels.");
+                return levels.OrderBy(l => Math.Abs(l.ProjectElevation)).FirstOrDefault();
+            }
+
+            throw new InvalidOperationException("Base level not found!");
+        }
+
         public static Level? FindZeroLevel(IEnumerable<Level> levels)
         {
             double tolerance = UnitManager.MmToFoot(5);
