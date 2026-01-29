@@ -99,17 +99,14 @@ public class MassCreationService(ILogger<MassCreationService> logger)
 
     private static void CreateMassGeometry(Document familyDoc, IList<Curve> boundaryCurves, SiteLayoutParameters parameters)
     {
-        using Transaction familyTrans = new(familyDoc, "Create Mass Geometry");
+        TransactionHelper.CreateTransaction(familyDoc, "Create Mass Geometry", () =>
+        {
+            ReferenceArray profile = BuildProfile(familyDoc, boundaryCurves);
 
-        _ = familyTrans.Start();
+            double heightInFeet = UnitManager.MmToFoot(parameters.TotalHeightMm);
 
-        ReferenceArray profile = BuildProfile(familyDoc, boundaryCurves);
-
-        double heightInFeet = UnitManager.MmToFoot(parameters.TotalHeightMm);
-
-        _ = familyDoc.FamilyCreate.NewExtrusionForm(true, profile, XYZ.BasisZ * heightInFeet);
-
-        _ = familyTrans.Commit();
+            _ = familyDoc.FamilyCreate.NewExtrusionForm(true, profile, XYZ.BasisZ * heightInFeet);
+        });
     }
 
     private static ReferenceArray BuildProfile(Document familyDoc, IList<Curve> boundaryCurves)
@@ -132,26 +129,25 @@ public class MassCreationService(ILogger<MassCreationService> logger)
 
     private static FamilyInstance? PlaceMassInstance(Document doc, Family family, Level baseLevel, double floorAreaSqM)
     {
-        using Transaction projectTrans = new(doc, "Place Site Mass");
-        _ = projectTrans.Start();
-
         FamilyInstance? massInstance = null;
-        FamilySymbol? symbol = GetFamilySymbol(doc, family);
 
-        if (symbol is not null)
+        TransactionHelper.CreateTransaction(doc, "Place Site Mass", () =>
         {
-            if (!symbol.IsActive)
+            FamilySymbol? symbol = GetFamilySymbol(doc, family);
+
+            if (symbol is not null)
             {
-                symbol.Activate();
+                if (!symbol.IsActive)
+                {
+                    symbol.Activate();
+                }
+
+                double totalAreaSqFt = UnitManager.MeterSqToFootSq(floorAreaSqM);
+                SetFamilyTypeAreaParameter(symbol, "Общая площадь здания", totalAreaSqFt);
+
+                massInstance = doc.Create.NewFamilyInstance(XYZ.Zero, symbol, baseLevel, StructuralType.NonStructural);
             }
-
-            double totalAreaSqFt = UnitManager.MeterSqToFootSq(floorAreaSqM);
-            SetFamilyTypeAreaParameter(symbol, "Общая площадь здания", totalAreaSqFt);
-
-            massInstance = doc.Create.NewFamilyInstance(XYZ.Zero, symbol, baseLevel, StructuralType.NonStructural);
-        }
-
-        _ = projectTrans.Commit();
+        });
 
         return massInstance;
     }
@@ -178,60 +174,58 @@ public class MassCreationService(ILogger<MassCreationService> logger)
         _logger.LogInformation("Creating levels and mass floors. First floor: {FirstFloor}mm, Typical floor: {TypicalFloor}mm, Floors count: {Count}",
             parameters.FirstFloorHeightMm, parameters.TypicalFloorHeightMm, parameters.TotalFloorsCount);
 
-        using Transaction levelsTrans = new(doc, "Create Levels and Mass Floors");
-        _ = levelsTrans.Start();
-
-        List<Level> levels = LevelHelper.GetSortedLevels(doc);
-        Level? zeroLevel = LevelHelper.FindZeroLevel(levels);
-        ElementId? massLevelId = massInstance.LevelId != ElementId.InvalidElementId ? massInstance.LevelId : null;
-        Level? massLevel = massLevelId is not null ? doc.GetElement(massLevelId) as Level : null;
-
-        double baseElevation = zeroLevel?.Elevation ?? massLevel?.Elevation ?? 0.0;
-
-        if (zeroLevel is not null)
+        TransactionHelper.CreateTransaction(doc, "Create Levels and Mass Floors", () =>
         {
-            HashSet<string> usedNames = new(levels.Select(level => level.Name), StringComparer.OrdinalIgnoreCase);
-            string? existingName = zeroLevel.Name;
+            List<Level> levels = LevelHelper.GetSortedLevels(doc);
+            Level? zeroLevel = LevelHelper.FindZeroLevel(levels);
+            ElementId? massLevelId = massInstance.LevelId != ElementId.InvalidElementId ? massInstance.LevelId : null;
+            Level? massLevel = massLevelId is not null ? doc.GetElement(massLevelId) as Level : null;
 
-            if (!string.IsNullOrWhiteSpace(existingName))
+            double baseElevation = zeroLevel?.Elevation ?? massLevel?.Elevation ?? 0.0;
+
+            if (zeroLevel is not null)
             {
-                _ = usedNames.Remove(existingName);
+                HashSet<string> usedNames = new(levels.Select(level => level.Name), StringComparer.OrdinalIgnoreCase);
+                string? existingName = zeroLevel.Name;
+
+                if (!string.IsNullOrWhiteSpace(existingName))
+                {
+                    _ = usedNames.Remove(existingName);
+                }
+
+                string newName = LevelHelper.GetUniqueLevelName(usedNames, 1);
+
+                if (!string.Equals(zeroLevel.Name, newName, StringComparison.OrdinalIgnoreCase))
+                {
+                    zeroLevel.Name = newName;
+                }
             }
 
-            string newName = LevelHelper.GetUniqueLevelName(usedNames, 1);
+            int startIndex = LevelHelper.GetStartingLevelIndex(zeroLevel);
 
-            if (!string.Equals(zeroLevel.Name, newName, StringComparison.OrdinalIgnoreCase))
+            List<Level> targetLevels = [];
+            HashSet<ElementId> targetLevelIds = [];
+
+            if (zeroLevel is not null)
             {
-                zeroLevel.Name = newName;
+                AddLevelIfUnique(targetLevels, targetLevelIds, zeroLevel);
             }
-        }
+            else if (massLevel is not null)
+            {
+                AddLevelIfUnique(targetLevels, targetLevelIds, massLevel);
+            }
 
-        int startIndex = LevelHelper.GetStartingLevelIndex(zeroLevel);
+            IList<Level> createdLevels = CreateOrGetLevels(doc, parameters, baseElevation, startIndex, levels);
 
-        List<Level> targetLevels = [];
-        HashSet<ElementId> targetLevelIds = [];
+            foreach (Level level in createdLevels)
+            {
+                AddLevelIfUnique(targetLevels, targetLevelIds, level);
+            }
 
-        if (zeroLevel is not null)
-        {
-            AddLevelIfUnique(targetLevels, targetLevelIds, zeroLevel);
-        }
-        else if (massLevel is not null)
-        {
-            AddLevelIfUnique(targetLevels, targetLevelIds, massLevel);
-        }
+            CreateMassFloors(doc, massInstance, targetLevels);
 
-        IList<Level> createdLevels = CreateOrGetLevels(doc, parameters, baseElevation, startIndex, levels);
-
-        foreach (Level level in createdLevels)
-        {
-            AddLevelIfUnique(targetLevels, targetLevelIds, level);
-        }
-
-        CreateMassFloors(doc, massInstance, targetLevels);
-
-        _logger.LogInformation("Created {LevelCount} levels and mass floors", targetLevels.Count);
-
-        _ = levelsTrans.Commit();
+            _logger.LogInformation("Created {LevelCount} levels and mass floors", targetLevels.Count);
+        });
     }
 
     private static void AddLevelIfUnique(ICollection<Level> levels, ISet<ElementId> levelIds, Level level)

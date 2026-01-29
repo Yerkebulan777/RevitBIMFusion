@@ -193,9 +193,7 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
 
     private void EnsureLandAreaGlobalParameter(Document doc)
     {
-        const string landAreaParameterName = "Площадь земельного участка";
-
-        GlobalParameter? globalParameter = GlobalParameterHelper.GetOrCreateGlobalParameter(doc, landAreaParameterName, SpecTypeId.Area);
+        GlobalParameter? globalParameter = GlobalParameterHelper.GetOrCreateGlobalParameter(doc, ParameterConstants.LandAreaParameterName, SpecTypeId.Area);
 
         _logger.LogDebug("Ensured global parameter '{ParameterName}' exists.", globalParameter?.Name);
     }
@@ -203,55 +201,50 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
 
     private void BindLandAreaGlobalParameter(Document doc, FamilyInstance massInstance)
     {
-        const string globalParamName = "Площадь земельного участка";
-        const string familyParamName = "Площадь участка";
+        Parameter? landAreaParam = ParameterHelper.GetInstanceOrTypeParameter(massInstance, ParameterConstants.SiteAreaParameterName);
 
-        Parameter? landAreaParam = ParameterHelper.GetInstanceOrTypeParameter(massInstance, familyParamName);
+        GlobalParameter? globalParam = GlobalParameterHelper.GetOrCreateGlobalParameter(doc, ParameterConstants.LandAreaParameterName, SpecTypeId.Area);
 
-        GlobalParameter? globalParam = GlobalParameterHelper.GetOrCreateGlobalParameter(doc, globalParamName, SpecTypeId.Area);
-
-        ArgumentNullException.ThrowIfNull(globalParam, $"Параметр '{globalParamName}' не найден.");
-        ArgumentNullException.ThrowIfNull(landAreaParam, $"Параметр '{familyParamName}' не найден.");
+        ArgumentNullException.ThrowIfNull(globalParam, $"Параметр '{ParameterConstants.LandAreaParameterName}' не найден.");
+        ArgumentNullException.ThrowIfNull(landAreaParam, $"Параметр '{ParameterConstants.SiteAreaParameterName}' не найден.");
 
         if (landAreaParam is null)
         {
-            _logger.LogWarning("Family parameter '{ParamName}' not found", familyParamName);
+            _logger.LogWarning("Family parameter '{ParamName}' not found", ParameterConstants.SiteAreaParameterName);
             return;
         }
 
-        using Transaction t = new(doc, "Связь глобального параметра");
-        _ = t.Start();
-
-        bool success = GlobalParameterHelper.AssociateParameterWithGlobal(landAreaParam, globalParam.Id);
-
-        if (success)
+        TransactionHelper.CreateTransaction(doc, "Связь глобального параметра", () =>
         {
-            _logger.LogInformation("Bound global parameter '{GlobalParam}' to family parameter '{FamilyParam}'", globalParamName, familyParamName);
-        }
-        else
-        {
-            _logger.LogWarning("Failed to bind global parameter '{GlobalParam}' to family parameter '{FamilyParam}'", globalParamName, familyParamName);
-        }
+            bool success = GlobalParameterHelper.AssociateParameterWithGlobal(landAreaParam, globalParam.Id);
 
-        _ = t.Commit();
+            if (success)
+            {
+                _logger.LogInformation("Bound global parameter '{GlobalParam}' to family parameter '{FamilyParam}'", ParameterConstants.LandAreaParameterName, ParameterConstants.SiteAreaParameterName);
+            }
+            else
+            {
+                _logger.LogWarning("Failed to bind global parameter '{GlobalParam}' to family parameter '{FamilyParam}'", ParameterConstants.LandAreaParameterName, ParameterConstants.SiteAreaParameterName);
+            }
+        });
     }
 
 
     private static SiteLayoutParameters? GetParametersFromMass(FamilyInstance massInstance)
     {
-        Parameter? landArea = ParameterHelper.GetInstanceOrTypeParameter(massInstance, "Площадь участка");
-        Parameter? totalFloorsParam = ParameterHelper.GetInstanceOrTypeParameter(massInstance, "Этажность");
-        Parameter? parapetParam = ParameterHelper.GetInstanceOrTypeParameter(massInstance, "Высота парапета");
-        Parameter? firstFloorParam = ParameterHelper.GetInstanceOrTypeParameter(massInstance, "Высота 1 этаж");
-        Parameter? typicalFloorParam = ParameterHelper.GetInstanceOrTypeParameter(massInstance, "Высота типовой этаж");
-        Parameter? totalBuildingArea = ParameterHelper.GetInstanceOrTypeParameter(massInstance, "Общая площадь здания");
+        Parameter? landArea = ParameterHelper.GetInstanceOrTypeParameter(massInstance, ParameterConstants.SiteAreaParameterName);
+        Parameter? totalFloorsParam = ParameterHelper.GetInstanceOrTypeParameter(massInstance, ParameterConstants.TotalFloorsParameterName);
+        Parameter? parapetParam = ParameterHelper.GetInstanceOrTypeParameter(massInstance, ParameterConstants.ParapetHeightParameterName);
+        Parameter? firstFloorParam = ParameterHelper.GetInstanceOrTypeParameter(massInstance, ParameterConstants.FirstFloorHeightParameterName);
+        Parameter? typicalFloorParam = ParameterHelper.GetInstanceOrTypeParameter(massInstance, ParameterConstants.TypicalFloorHeightParameterName);
+        Parameter? totalBuildingArea = ParameterHelper.GetInstanceOrTypeParameter(massInstance, ParameterConstants.TotalBuildingAreaParameterName);
 
-        ArgumentNullException.ThrowIfNull(landArea, "Параметр 'Площадь участка' не найден.");
-        ArgumentNullException.ThrowIfNull(totalFloorsParam, "Параметр 'Этажность' не найден.");
-        ArgumentNullException.ThrowIfNull(parapetParam, "Параметр 'Высота парапета' не найден.");
-        ArgumentNullException.ThrowIfNull(firstFloorParam, "Параметр 'Высота 1 этаж' не найден.");
-        ArgumentNullException.ThrowIfNull(typicalFloorParam, "Параметр 'Высота типовой этаж' не найден.");
-        ArgumentNullException.ThrowIfNull(totalBuildingArea, "Параметр 'Общая площадь здания' не найден.");
+        ArgumentNullException.ThrowIfNull(landArea, $"Параметр '{ParameterConstants.SiteAreaParameterName}' не найден.");
+        ArgumentNullException.ThrowIfNull(totalFloorsParam, $"Параметр '{ParameterConstants.TotalFloorsParameterName}' не найден.");
+        ArgumentNullException.ThrowIfNull(parapetParam, $"Параметр '{ParameterConstants.ParapetHeightParameterName}' не найден.");
+        ArgumentNullException.ThrowIfNull(firstFloorParam, $"Параметр '{ParameterConstants.FirstFloorHeightParameterName}' не найден.");
+        ArgumentNullException.ThrowIfNull(typicalFloorParam, $"Параметр '{ParameterConstants.TypicalFloorHeightParameterName}' не найден.");
+        ArgumentNullException.ThrowIfNull(totalBuildingArea, $"Параметр '{ParameterConstants.TotalBuildingAreaParameterName}' не найден.");
 
         return new SiteLayoutParameters
         {
@@ -265,16 +258,14 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
 
     private static void ApplyParametersToMass(Document doc, FamilyInstance massInstance, SiteLayoutParameters parameters)
     {
-        using Transaction transaction = new(doc, "Обновить параметры формы");
-        _ = transaction.Start();
-
-        ParameterHelper.SetInstanceOrTypeParameterValue(massInstance, "Этажность", parameters.TotalFloorsCount, StorageType.Integer);
-        ParameterHelper.SetInstanceOrTypeParameterValue(massInstance, "Высота парапета", UnitManager.MmToFoot(parameters.ParapetHeightMm), StorageType.Double);
-        ParameterHelper.SetInstanceOrTypeParameterValue(massInstance, "Высота 1 этаж", UnitManager.MmToFoot(parameters.FirstFloorHeightMm), StorageType.Double);
-        ParameterHelper.SetInstanceOrTypeParameterValue(massInstance, "Высота типовой этаж", UnitManager.MmToFoot(parameters.TypicalFloorHeightMm), StorageType.Double);
-        ParameterHelper.SetInstanceOrTypeParameterValue(massInstance, "Общая площадь здания", UnitManager.MeterSqToFootSq(parameters.TotalBuildingAreaMeterSq), StorageType.Double);
-
-        _ = transaction.Commit();
+        TransactionHelper.CreateTransaction(doc, "Обновить параметры формы", () =>
+        {
+            ParameterHelper.SetInstanceOrTypeParameterValue(massInstance, ParameterConstants.TotalFloorsParameterName, parameters.TotalFloorsCount, StorageType.Integer);
+            ParameterHelper.SetInstanceOrTypeParameterValue(massInstance, ParameterConstants.ParapetHeightParameterName, UnitManager.MmToFoot(parameters.ParapetHeightMm), StorageType.Double);
+            ParameterHelper.SetInstanceOrTypeParameterValue(massInstance, ParameterConstants.FirstFloorHeightParameterName, UnitManager.MmToFoot(parameters.FirstFloorHeightMm), StorageType.Double);
+            ParameterHelper.SetInstanceOrTypeParameterValue(massInstance, ParameterConstants.TypicalFloorHeightParameterName, UnitManager.MmToFoot(parameters.TypicalFloorHeightMm), StorageType.Double);
+            ParameterHelper.SetInstanceOrTypeParameterValue(massInstance, ParameterConstants.TotalBuildingAreaParameterName, UnitManager.MeterSqToFootSq(parameters.TotalBuildingAreaMeterSq), StorageType.Double);
+        });
     }
 
     private static void UpdateMassTypeName(FamilyInstance massInstance, View? view)
