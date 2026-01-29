@@ -1,5 +1,6 @@
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
+using Autodesk.Revit.UI.Selection;
 using CommonUtils.Commands;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -11,6 +12,40 @@ using SiteLayout.Views;
 using System.Globalization;
 
 namespace SiteLayout.Commands;
+
+public class SiteLayoutSelectionFilter : ISelectionFilter
+{
+    public bool AllowElement(Element element)
+    {
+        if (element is null)
+            return false;
+
+        Category? category = element.Category;
+
+        if (category is null)
+            return false;
+
+        ElementId categoryId = category.Id;
+
+        // Линии модели
+        if (categoryId == new ElementId(BuiltInCategory.OST_Lines))
+            return true;
+
+        // Семейства формы (Mass)
+        if (categoryId == new ElementId(BuiltInCategory.OST_Mass))
+            return true;
+
+        if (categoryId == new ElementId(BuiltInCategory.OST_MassForm))
+            return true;
+
+        return false;
+    }
+
+    public bool AllowReference(Reference reference, XYZ position)
+    {
+        return false;
+    }
+}
 
 public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCreationService massService) : ICommandHandler
 {
@@ -38,7 +73,20 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
 
             EnsureLandAreaGlobalParameter(doc);
 
-            if (TryGetSelection(uidoc, out FamilyInstance? selectedMass, out IList<Curve>? сurves, out message))
+            IList<Reference> selectedReferences = uidoc.Selection.PickObjects(
+                ObjectType.Element,
+                new SiteLayoutSelectionFilter(),
+                "Выберите линии границ здания или форму (Mass)");
+
+            if (selectedReferences.Count == 0)
+            {
+                message = "Элементы не выбраны.";
+                return Result.Cancelled;
+            }
+
+            ICollection<ElementId> selectedIds = [.. selectedReferences.Select(r => r.ElementId)];
+
+            if (TryGetSelection(uidoc, selectedIds, out FamilyInstance? selectedMass, out IList<Curve>? сurves, out message))
             {
                 Level baseLevel = LevelHelper.GetBaseLevel(doc);
 
@@ -113,13 +161,11 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
         return maxAreaSqFt;
     }
 
-    private bool TryGetSelection(UIDocument uiDoc, out FamilyInstance? mass, out IList<Curve>? сurves, out string message)
+    private bool TryGetSelection(UIDocument uiDoc, ICollection<ElementId> selectedIds, out FamilyInstance? mass, out IList<Curve>? сurves, out string message)
     {
         mass = null;
         сurves = null;
         message = "Выберите одну форму или замкнутые линии границ здания.";
-
-        ICollection<ElementId> selectedIds = uiDoc.Selection.GetElementIds();
 
         switch (selectedIds.Count)
         {
