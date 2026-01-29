@@ -89,6 +89,9 @@
 
   <Target Name="CopyExcludedAddinAssemblies" AfterTargets="DeployRevitAddinFiles" Condition="'$(DeployRevitAddin)' == 'true'">
     <ItemGroup>
+      <ExcludedAddinAssemblies Include="$(TargetDir)CommonUtils.dll" />
+      <ExcludedAddinAssemblies Include="$(TargetDir)RevitUtils.dll" />
+      <ExcludedAddinAssemblies Include="$(TargetDir)ExampleModule.dll" />
       <ExcludedAddinAssemblies Include="$(TargetDir)Apartography.dll" />
       <ExcludedAddinAssemblies Include="$(TargetDir)SiteLayout.dll" />
       <ExcludedAddinAssemblies Include="$(TargetDir)Wpf.Ui.dll" />
