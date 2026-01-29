@@ -6,24 +6,27 @@ namespace RevitUtils.Helpers
     {
         public static void CreateTransaction(Document doc, string name, Action action)
         {
-            using Transaction trx = new(doc);
-
-            if (TransactionStatus.Started == trx.Start(name))
+            if (CanCreateTransaction(doc))
             {
-                try
+                using Transaction trx = new(doc);
+
+                if (TransactionStatus.Started == trx.Start(name))
                 {
-                    action?.Invoke();
-                    _ = trx.Commit();
-                }
-                catch (Exception)
-                {
-                    throw;
-                }
-                finally
-                {
-                    if (!trx.HasEnded())
+                    try
                     {
-                        _ = trx.RollBack();
+                        action?.Invoke();
+                        _ = trx.Commit();
+                    }
+                    catch (Exception)
+                    {
+                        throw;
+                    }
+                    finally
+                    {
+                        if (!trx.HasEnded())
+                        {
+                            _ = trx.RollBack();
+                        }
                     }
                 }
             }
@@ -34,8 +37,10 @@ namespace RevitUtils.Helpers
         /// </summary>
         public static bool CanCreateTransaction(Document doc)
         {
-            return doc.IsValidObject && !doc.IsModified;
+            return doc != null && doc.IsValidObject && !doc.IsReadOnly && !doc.IsModifiable;
         }
+
+
 
     }
 }

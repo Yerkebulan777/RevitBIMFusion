@@ -206,16 +206,12 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
         const string globalParamName = "Площадь земельного участка";
         const string familyParamName = "Площадь участка";
 
+        Parameter? landAreaParam = ParameterHelper.GetInstanceOrTypeParameter(massInstance, familyParamName);
+
         GlobalParameter? globalParam = GlobalParameterHelper.GetOrCreateGlobalParameter(doc, globalParamName, SpecTypeId.Area);
 
-        if (globalParam is null)
-        {
-            _logger.LogWarning("Failed to create global parameter '{ParamName}'", globalParamName);
-            return;
-        }
-
-        FamilySymbol familySymbol = massInstance.Symbol;
-        Parameter? landAreaParam = familySymbol.LookupParameter(familyParamName);
+        ArgumentNullException.ThrowIfNull(globalParam, $"Параметр '{globalParamName}' не найден.");
+        ArgumentNullException.ThrowIfNull(landAreaParam, $"Параметр '{familyParamName}' не найден.");
 
         if (landAreaParam is null)
         {
