@@ -1,44 +1,57 @@
-﻿using CommonUtils.FileSystem;
 using Microsoft.Extensions.DependencyInjection;
-using NLog;
-using NLog.Extensions.Logging;
-using System.IO;
+using Scrutor;
 
 namespace RevitBIMFusion.Infrastructure.DependencyInjection;
 
+/// <summary>
+/// Extension methods for configuring services with enhanced DI capabilities using Scrutor
+/// </summary>
 public static class ServiceCollectionExtensions
 {
-    private static readonly Logger NLogLogger = LogManager.GetCurrentClassLogger();
-
-    public static IServiceCollection ConfigureServices(this IServiceCollection services)
+    /// <summary>
+    /// Adds services using Scrutor for automatic registration and decoration
+    /// </summary>
+    public static IServiceCollection AddScrutorServices(this IServiceCollection services)
     {
-        string documentsFolder = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
-        string logDirectory = Path.Combine(documentsFolder, "RevitBIMFusion");
+        // Use Scrutor to scan assemblies and register services by interface or convention
+        services.Scan(scan => scan
+            .FromApplicationDependencies()
+            .AddClasses(classes => classes.Where(c =>
+                c.Name.EndsWith("Service") ||
+                c.Name.EndsWith("Provider") ||
+                c.Name.EndsWith("Repository")))
+            .AsImplementedInterfaces()
+            .WithScopedLifetime());
 
-        PathHelper.EnsureDirectory(logDirectory);
+        // Register services by namespace convention
+        services.Scan(scan => scan
+            .FromApplicationDependencies()
+            .AddClasses(classes => classes.Where(c =>
+                c.Namespace?.Contains(".Services") == true))
+            .AsSelf()
+            .WithTransientLifetime());
 
-        NLogLogger.Info($"Директория логов: {logDirectory}");
-
-        _ = services.AddLogging(builder =>
-        {
-            _ = builder.AddNLog(new NLogProviderOptions
-            {
-                CaptureMessageTemplates = true,
-                CaptureMessageProperties = true
-            });
-        });
+        // Register services with attribute-based filtering
+        services.Scan(scan => scan
+            .FromApplicationDependencies()
+            .AddClasses(classes => classes.WithAttribute<ServiceLifetimeAttribute>())
+            .AsSelfWithInterfaces()
+            .WithLifetime(ServiceLifetime.Scoped));
 
         return services;
     }
+}
 
-    public static IServiceCollection ConfigureDataAccess(this IServiceCollection services)
+/// <summary>
+/// Attribute to specify service lifetime for Scrutor auto-registration
+/// </summary>
+[AttributeUsage(AttributeTargets.Class)]
+public class ServiceLifetimeAttribute : Attribute
+{
+    public ServiceLifetime Lifetime { get; }
+    
+    public ServiceLifetimeAttribute(ServiceLifetime lifetime)
     {
-        // TODO: Раскомментировать после реализации UnitOfWork и Repository
-        // services.AddScoped<IUnitOfWork, UnitOfWork>();
-        // services.AddScoped(typeof(IRepository<>), typeof(BaseRepository<>));
-
-        return services;
+        Lifetime = lifetime;
     }
-
-
 }

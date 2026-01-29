@@ -6,6 +6,7 @@ using RevitBIMFusion.Infrastructure.DependencyInjection;
 using System.Diagnostics;
 using System.IO;
 using System.Reflection;
+using Serilog;
 
 namespace RevitBIMFusion.Infrastructure.Hosting;
 
@@ -24,7 +25,8 @@ public static class ServiceProviderHost
                 HostBuilder builder = new();
                 _ = builder.ConfigureServices((context, services) =>
                 {
-                    _ = services.AddNLogLogging();
+                    _ = services.AddSerilogLogging();
+                    _ = services.AddScrutorServices();
                     RegisterModules(services);
                 });
 

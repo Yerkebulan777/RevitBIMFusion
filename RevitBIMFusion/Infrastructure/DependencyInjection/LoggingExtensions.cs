@@ -1,80 +1,62 @@
 using Microsoft.Extensions.DependencyInjection;
-using NLog.Config;
-using NLog.Extensions.Logging;
-using NLog.Targets;
+using Microsoft.Extensions.Logging;
+using Serilog;
+using Serilog.Events;
 
 namespace RevitBIMFusion.Infrastructure.DependencyInjection;
 
+/// <summary>
+/// Extension methods for configuring Serilog logging
+/// </summary>
 public static class LoggingExtensions
 {
     /// <summary>
-    /// Настраивает логирование NLog. По умолчанию логи пишутся в Мои документы/ RevitBIMFusion/Logs/{ModuleName}_{date}.log
+    /// Configures Serilog logging. Logs are saved to MyDocuments/RevitBIMFusion/Logs/
     /// </summary>
-    public static IServiceCollection AddNLogLogging(this IServiceCollection services)
+    public static IServiceCollection AddSerilogLogging(this IServiceCollection services)
     {
-        string documentsPath = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
-        string logDir = System.IO.Path.Combine(documentsPath, "RevitBIMFusion", "Logs");
-
         ArgumentNullException.ThrowIfNull(services);
+
+        string documentsPath = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+        string logDir = Path.Combine(documentsPath, "RevitBIMFusion", "Logs");
 
         try
         {
-            // Ensure that log directory exists
-            if (!System.IO.Directory.Exists(logDir))
+            if (!Directory.Exists(logDir))
             {
-                _ = System.IO.Directory.CreateDirectory(logDir);
+                Directory.CreateDirectory(logDir);
             }
         }
         catch (Exception ex)
         {
-            Console.WriteLine(ex);
+            Console.WriteLine($"Failed to create log directory: {ex.Message}");
         }
 
-        try
-        {
-            ConfigureNLog(logDir);
-            NLog.LogManager.ReconfigExistingLoggers();
-        }
-        catch (Exception ex)
-        {
-            Console.WriteLine(ex);
-        }
+        string logFilePath = Path.Combine(logDir, "RevitBIMFusion_.log");
 
-        _ = services.AddLogging(builder =>
+        Log.Logger = new LoggerConfiguration()
+            .MinimumLevel.Debug()
+            .MinimumLevel.Override("Microsoft", LogEventLevel.Warning)
+            .MinimumLevel.Override("System", LogEventLevel.Warning)
+            .Enrich.FromLogContext()
+            .WriteTo.Debug(
+                outputTemplate: "{Timestamp:HH:mm:ss} [{Level:u3}] {SourceContext}: {Message:lj}{NewLine}{Exception}")
+            .WriteTo.File(
+                path: logFilePath,
+                outputTemplate: "{Timestamp:yyyy-MM-dd HH:mm:ss.fff} | {Level:u5} | {SourceContext} | {Message:lj}{NewLine}{Exception}",
+                rollingInterval: RollingInterval.Day,
+                fileSizeLimitBytes: 10 * 1024 * 1024, // 10 MB
+                retainedFileCountLimit: 7,
+                encoding: System.Text.Encoding.UTF8,
+                shared: true)
+            .CreateLogger();
+
+        services.AddLogging(builder =>
         {
-            _ = builder.AddNLog(new NLogProviderOptions
-            {
-                CaptureMessageTemplates = true,
-                CaptureMessageProperties = true,
-                ShutdownOnDispose = true
-            });
+            builder.ClearProviders();
+            builder.AddSerilog(dispose: true);
         });
 
         return services;
     }
-
-
-    private static void ConfigureNLog(string logDirectory)
-    {
-        LoggingConfiguration config = new();
-
-        FileTarget fileTarget = new("allfile")
-        {
-            FileName = System.IO.Path.Combine(logDirectory, "${logger:shortName=true}_${shortdate}.log"),
-            Layout = "${longdate} | ${level:uppercase=true:padding=-5} | ${logger} | ${message} ${exception:format=tostring}",
-            ArchiveFileName = System.IO.Path.Combine(logDirectory, "${logger:shortName=true}_${shortdate}.{#}.log"),
-            ArchiveAboveSize = 10 * 1024 * 1024, // 10 MB
-            Encoding = System.Text.Encoding.UTF8,
-            ArchiveEvery = FileArchivePeriod.Day,
-            ArchiveSuffixFormat = "{#}",
-            MaxArchiveFiles = 7,
-            AutoFlush = true
-        };
-
-        config.AddTarget(fileTarget);
-        config.AddRule(NLog.LogLevel.Debug, NLog.LogLevel.Fatal, fileTarget);
-
-        NLog.LogManager.Configuration = config;
-    }
 }
-

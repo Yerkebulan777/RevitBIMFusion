@@ -1,45 +1,25 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-	<PropertyGroup>
-		<UseWPF>true</UseWPF>
-		<Nullable>enable</Nullable>
-		<LangVersion>latest</LangVersion>
-		<PlatformTarget>x64</PlatformTarget>
-		<ImplicitUsings>true</ImplicitUsings>
-		<Configurations>Debug R23;Debug R24;Debug R25;Debug R26</Configurations>
-		<Configurations>$(Configurations);Release R23;Release R24;Release R25;Release R26</Configurations>
-	</PropertyGroup>
+    <PropertyGroup>
+        <UseWPF>true</UseWPF>
+    </PropertyGroup>
 
-	<!-- Revit configuration -->
-	<PropertyGroup Condition="$(Configuration.Contains('R23'))">
-		<RevitVersion>2023</RevitVersion>
-		<TargetFramework>net48</TargetFramework>
-	</PropertyGroup>
-	<PropertyGroup Condition="$(Configuration.Contains('R24'))">
-		<RevitVersion>2024</RevitVersion>
-		<TargetFramework>net48</TargetFramework>
-	</PropertyGroup>
-	<PropertyGroup Condition="$(Configuration.Contains('R25'))">
-		<RevitVersion>2025</RevitVersion>
-		<TargetFramework>net8.0-windows</TargetFramework>
-	</PropertyGroup>
-	<PropertyGroup Condition="$(Configuration.Contains('R26'))">
-		<RevitVersion>2026</RevitVersion>
-		<TargetFramework>net8.0-windows</TargetFramework>
-	</PropertyGroup>
+    <ItemGroup>
+        <PackageReference Include="CommunityToolkit.Mvvm"/>
+        <PackageReference Include="Microsoft.Extensions.Logging.Abstractions"/>
+        <PackageReference Include="Newtonsoft.Json"/>
+        <PackageReference Include="Nice3point.Revit.Api.RevitAPI" PrivateAssets="All"/>
+        <PackageReference Include="Nice3point.Revit.Api.AdWindows" PrivateAssets="All"/>
+        <PackageReference Include="Nice3point.Revit.Api.RevitAPIUI" PrivateAssets="All"/>
+        <PackageReference Include="Nice3point.Revit.Api.RevitAPIMacros" PrivateAssets="All"/>
+        <PackageReference Include="Nice3point.Revit.Api.UIFramework" PrivateAssets="All"/>
+        <PackageReference Include="Nice3point.Revit.Api.UIFrameworkServices" PrivateAssets="All"/>
+    </ItemGroup>
 
-	<ItemGroup>
-		<PackageReference Include="CommunityToolkit.Mvvm" />
-		<PackageReference Include="PolySharp" PrivateAssets="all" />
-		<PackageReference Include="Revit_All_Main_Versions_API_x64" PrivateAssets="All" />
-		<PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
-		<PackageReference Include="Newtonsoft.Json" />
-	</ItemGroup>
-
-	<ItemGroup>
-		<ProjectReference Include="..\CommonUtils\CommonUtils.csproj" />
-		<ProjectReference Include="..\RevitUtils\RevitUtils.csproj" />
-		<ProjectReference Include="..\Wpf.Ui\Wpf.Ui.csproj" />
-	</ItemGroup>
+    <ItemGroup>
+        <ProjectReference Include="..\CommonUtils\CommonUtils.csproj"/>
+        <ProjectReference Include="..\RevitUtils\RevitUtils.csproj"/>
+        <ProjectReference Include="..\Wpf.Ui\Wpf.Ui.csproj"/>
+    </ItemGroup>
 
 </Project>

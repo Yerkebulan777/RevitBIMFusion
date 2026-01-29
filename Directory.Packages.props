@@ -1,49 +1,73 @@
 <Project>
-  <!-- Global NuGet configuration -->
-  <PropertyGroup>
-    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
-    <CentralPackageFloatingVersionsEnabled>true</CentralPackageFloatingVersionsEnabled>
-    <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
-  </PropertyGroup>
-  <ItemGroup>
-    <!-- Core packages used in multiple projects -->
-    <PackageVersion Include="Microsoft.VisualStudio.DiagnosticsHub.BenchmarkDotNetDiagnosers" Version="18.3.36812.1" />
-    <PackageVersion Include="Newtonsoft.Json" Version="13.0.4" />
-    <PackageVersion Include="CommunityToolkit.Mvvm" Version="8.4.0" />
-    <!-- Revit References -->
-    <PackageVersion Include="Nice3point.Revit.Build.Tasks" Version="3.0.1" />
-    <PackageVersion Include="Nice3point.Revit.Toolkit" Version="$(RevitVersion).*" Condition="$(RevitVersion) != ''" />
-    <PackageVersion Include="Nice3point.Revit.Extensions" Version="$(RevitVersion).*" Condition="$(RevitVersion) != ''" />
-    <PackageVersion Include="Revit_All_Main_Versions_API_x64" Version="$(RevitVersion).*" Condition="$(RevitVersion) != ''" />
-    <PackageVersion Include="F23.StringSimilarity" Version="7.0.1" />
-    <!-- Microsoft Extensions -->
-    <PackageVersion Include="Microsoft.Extensions.Hosting" Version="8.0.1" />
-    <PackageVersion Include="Microsoft.Extensions.Logging" Version="8.0.1" />
-    <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="8.0.2" />
-    <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="8.0.1" />
-    <!-- Logging and utilities -->
-    <PackageVersion Include="NLog" Version="6.0.7" />
-    <PackageVersion Include="NLog.Extensions.Logging" Version="6.1.0" />
-    <PackageVersion Include="Polyfill" Version="9.7.7" />
-    <PackageVersion Include="PolySharp" Version="1.15.0" />
-    <PackageVersion Include="TextCopy" Version="6.2.1" />
-    <!-- Data access -->
-    <PackageVersion Include="Dapper" Version="2.1.24" />
-    <PackageVersion Include="System.Data.Odbc" Version="8.0.0" />
-    <PackageVersion Include="System.Configuration.ConfigurationManager" Version="8.0.0" />
-    <!-- Excel/PDF processing -->
-    <PackageVersion Include="ClosedXML" Version="0.102.2" />
-    <PackageVersion Include="Tabula" Version="0.1.5" />
-    <!-- System libraries (required for cross-framework compatibility) -->
-    <PackageVersion Include="System.Drawing.Common" Version="10.0.0" />
-    <PackageVersion Include="System.Security.Cryptography.ProtectedData" Version="8.0.0" />
-    <!-- Build tools -->
-    <PackageVersion Include="ILRepack" Version="2.0.44" />
-    <!-- Windows SDK source generators -->
-    <PackageVersion Include="Microsoft.Windows.CsWin32" Version="0.3.106" />
-    <!-- WPF UI dependencies -->
-    <PackageVersion Include="System.Memory" Version="4.6.3" />
-    <PackageVersion Include="System.ValueTuple" Version="4.6.1" />
-    <PackageVersion Include="BenchmarkDotNet" Version="0.15.2" />
-  </ItemGroup>
+
+    <!-- Global NuGet configuration -->
+    <PropertyGroup>
+        <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+        <CentralPackageFloatingVersionsEnabled>true</CentralPackageFloatingVersionsEnabled>
+        <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <!-- Revit References -->
+        <PackageVersion Include="Nice3point.Revit.Build.Tasks" Version="3.0.1"/>
+        <PackageVersion Include="Nice3point.Revit.Toolkit" Version="$(RevitVersion).*" Condition="$(RevitVersion) != ''"/>
+        <PackageVersion Include="Nice3point.Revit.Extensions" Version="$(RevitVersion).*" Condition="$(RevitVersion) != ''"/>
+        <PackageVersion Include="Nice3point.Revit.Api.RevitAPI" Version="$(RevitVersion).*" Condition="$(RevitVersion) != ''"/>
+        <PackageVersion Include="Nice3point.Revit.Api.AdWindows" Version="$(RevitVersion).*" Condition="$(RevitVersion) != ''"/>
+        <PackageVersion Include="Nice3point.Revit.Api.RevitAPIUI" Version="$(RevitVersion).*" Condition="$(RevitVersion) != ''"/>
+        <PackageVersion Include="Nice3point.Revit.Api.RevitAPIMacros" Version="$(RevitVersion).*" Condition="$(RevitVersion) != ''"/>
+        <PackageVersion Include="Nice3point.Revit.Api.UIFramework" Version="$(RevitVersion).*" Condition="$(RevitVersion) != ''"/>
+        <PackageVersion Include="Nice3point.Revit.Api.UIFrameworkServices" Version="$(RevitVersion).*" Condition="$(RevitVersion) != ''"/>
+
+        <!-- MVVM -->
+        <PackageVersion Include="CommunityToolkit.Mvvm" Version="8.4.0"/>
+
+        <!-- IOC -->
+        <PackageVersion Include="Scrutor" Version="6.0.1"/>
+        <PackageVersion Include="Microsoft.Extensions.Hosting" Version="9.0.3"/>
+        <PackageVersion Include="Microsoft.Extensions.Http" Version="9.0.3"/>
+        <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="9.0.3"/>
+        <PackageVersion Include="Microsoft.Extensions.Logging" Version="9.0.3"/>
+        <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="9.0.3"/>
+
+        <!-- Logging -->
+        <PackageVersion Include="Serilog" Version="4.2.0"/>
+        <PackageVersion Include="Serilog.Sinks.Debug" Version="3.0.0"/>
+        <PackageVersion Include="Serilog.Sinks.File" Version="6.0.0"/>
+        <PackageVersion Include="Serilog.Extensions.Hosting" Version="9.0.0"/>
+
+        <!-- Data -->
+        <PackageVersion Include="Newtonsoft.Json" Version="13.0.4"/>
+        <PackageVersion Include="Dapper" Version="2.1.24"/>
+        <PackageVersion Include="System.Data.Odbc" Version="8.0.0"/>
+        <PackageVersion Include="System.Configuration.ConfigurationManager" Version="8.0.0"/>
+
+        <!-- Excel/PDF processing -->
+        <PackageVersion Include="ClosedXML" Version="0.102.2"/>
+        <PackageVersion Include="Tabula" Version="0.1.5"/>
+
+        <!-- Utilities -->
+        <PackageVersion Include="F23.StringSimilarity" Version="7.0.1"/>
+        <PackageVersion Include="TextCopy" Version="6.2.1"/>
+
+        <!-- System libraries -->
+        <PackageVersion Include="System.Drawing.Common" Version="10.0.0"/>
+        <PackageVersion Include="System.Security.Cryptography.ProtectedData" Version="8.0.0"/>
+        <PackageVersion Include="System.Memory" Version="4.6.3"/>
+        <PackageVersion Include="System.ValueTuple" Version="4.6.1"/>
+
+        <!-- Build -->
+        <PackageVersion Include="ILRepack" Version="2.0.41"/>
+        <PackageVersion Include="JetBrains.Annotations" Version="2024.3.0"/>
+
+        <!-- Testing -->
+        <PackageVersion Include="BenchmarkDotNet" Version="0.15.2"/>
+        <PackageVersion Include="Microsoft.VisualStudio.DiagnosticsHub.BenchmarkDotNetDiagnosers" Version="18.3.36812.1"/>
+    </ItemGroup>
+
+    <!-- Development References -->
+    <ItemGroup>
+        <GlobalPackageReference Include="PolySharp" Version="1.15.0"/>
+    </ItemGroup>
+
 </Project>
