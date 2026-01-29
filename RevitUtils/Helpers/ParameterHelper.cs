@@ -80,6 +80,25 @@ public static class ParameterHelper
         return false;
     }
 
+    public static Parameter? GetInstanceOrTypeParameter(Element element, string parameterName)
+    {
+        Parameter? parameter = element.LookupParameter(parameterName);
+
+        if (parameter is null)
+        {
+            if (element is FamilyInstance familyInstance)
+            {
+                return familyInstance.Symbol.LookupParameter(parameterName);
+            }
+            else if (element is ElementType elementType)
+            {
+                return elementType.LookupParameter(parameterName);
+            }
+        }
+
+        return parameter;
+    }
+
 
 
 }

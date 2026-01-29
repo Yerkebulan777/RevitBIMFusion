@@ -274,19 +274,14 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
     }
 
 
-
-
-
     private static SiteLayoutParameters? ExtractParametersFromMass(FamilyInstance massInstance)
     {
-        FamilySymbol familySymbol = massInstance.Symbol;
-
-        Parameter? landArea = familySymbol.LookupParameter("Площадь участка");
-        Parameter? totalFloorsParam = familySymbol.LookupParameter("Этажность");
-        Parameter? parapetParam = familySymbol.LookupParameter("Высота парапета");
-        Parameter? firstFloorParam = familySymbol.LookupParameter("Высота 1 этаж");
-        Parameter? typicalFloorParam = familySymbol.LookupParameter("Высота типовой этаж");
-        Parameter? totalBuildingArea = familySymbol.LookupParameter("Общая площадь здания");
+        Parameter? landArea = ParameterHelper.GetInstanceOrTypeParameter(massInstance, "Площадь участка");
+        Parameter? totalFloorsParam = ParameterHelper.GetInstanceOrTypeParameter(massInstance, "Этажность");
+        Parameter? parapetParam = ParameterHelper.GetInstanceOrTypeParameter(massInstance, "Высота парапета");
+        Parameter? firstFloorParam = ParameterHelper.GetInstanceOrTypeParameter(massInstance, "Высота 1 этаж");
+        Parameter? typicalFloorParam = ParameterHelper.GetInstanceOrTypeParameter(massInstance, "Высота типовой этаж");
+        Parameter? totalBuildingArea = ParameterHelper.GetInstanceOrTypeParameter(massInstance, "Общая площадь здания");
 
         ArgumentNullException.ThrowIfNull(landArea, "Параметр 'Площадь участка' не найден.");
         ArgumentNullException.ThrowIfNull(totalFloorsParam, "Параметр 'Этажность' не найден.");
