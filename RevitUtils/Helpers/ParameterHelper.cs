@@ -9,67 +9,44 @@ public static class ParameterHelper
     {
         if (value != null)
         {
-            Parameter parameter = element.LookupParameter(parameterKey);
+            Parameter? parameter = element.LookupParameter(parameterKey);
 
             if (ValidateParameter(parameter, storage))
             {
-                Debug.Assert(SetValue(parameter, value));
+                Debug.Assert(SetValue(parameter!, value));
             }
-
-        }
-
-        throw new InvalidOperationException($"Значение для параметра {parameterKey} не может быть null");
-    }
-
-    public static void SetInstanceOrTypeParameterValue(Element element, string parameterKey, object? value, StorageType storage)
-    {
-        if (value != null)
-        {
-            Parameter? parameter = GetInstanceOrTypeParameter(element, parameterKey);
-
-            if (parameter is null)
-            {
-                throw new InvalidOperationException($"Элемент не содержит параметр {parameterKey}");
-            }
-
-            if (ValidateParameter(parameter, storage))
-            {
-                Debug.Assert(SetValue(parameter, value));
-            }
-
             return;
         }
 
         throw new InvalidOperationException($"Значение для параметра {parameterKey} не может быть null");
     }
 
-
-    private static bool ValidateParameter(Parameter parameter, StorageType storageType)
+    public static void SetInstanceOrTypeValue(Element element, string parameterKey, object? value, StorageType storage)
     {
-        if (parameter is null)
+        ArgumentNullException.ThrowIfNull(element, nameof(element));
+
+        Parameter? parameter = GetInstanceOrTypeParameter(element, parameterKey);
+
+        if (ValidateParameter(parameter, storage))
         {
-            Debug.WriteLine($"Элемент не содержит параметр");
-            throw new InvalidOperationException($"Элемент не содержит параметр");
+            ArgumentNullException.ThrowIfNull(value, nameof(value));
+            Debug.Assert(SetValue(parameter!, value));
         }
 
-        if (parameter.IsReadOnly)
-        {
-            Debug.WriteLine($"{parameter!.Definition.Name} только для чтения");
-            throw new InvalidOperationException($"{parameter!.Definition.Name} только для чтения");
-        }
+        return;
+    }
+
+    private static bool ValidateParameter(Parameter? parameter, StorageType storageType)
+    {
+        ArgumentNullException.ThrowIfNull(parameter, nameof(parameter));
 
         if (parameter.StorageType != storageType)
         {
-            Debug.WriteLine($" {parameter!.Definition.Name} имеет неверный тип {parameter.StorageType}");
-            throw new InvalidOperationException($"Неверный тип {parameter!.Definition.Name}");
+            Debug.WriteLine($"Неверный тип {parameter.Definition.Name}");
+            throw new InvalidOperationException($"Неверный тип {parameter.Definition.Name}");
         }
 
-        if (parameter.IsShared)
-        {
-            return parameter.ClearValue();
-        }
-
-        return true;
+        return !parameter.IsReadOnly && parameter.ClearValue();
     }
 
 
@@ -83,7 +60,7 @@ public static class ParameterHelper
                 {
                     return parameter.Set(doubleVal);
                 }
-                return parameter!.Set(Convert.ToDouble(value));
+                return parameter.Set(Convert.ToDouble(value));
 
             case StorageType.Integer:
 
@@ -101,7 +78,7 @@ public static class ParameterHelper
                     return parameter.Set(strVal);
                 }
 
-                return parameter.Set(Convert.ToString(value));
+                return parameter.Set(Convert.ToString(value)!);
         }
 
         return false;

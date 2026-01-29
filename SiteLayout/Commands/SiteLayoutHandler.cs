@@ -270,13 +270,13 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
 
     private static void ApplyParametersToMass(Document doc, FamilyInstance massInstance, SiteLayoutParameters parameters)
     {
-        TransactionHelper.CreateTransaction(doc, "Обновить параметры формы", () =>
+        TransactionHelper.CreateTransaction(doc, "Обновить параметры семейства формы", () =>
         {
-            ParameterHelper.SetInstanceOrTypeParameterValue(massInstance, ParameterConstants.TotalFloorsParameterName, parameters.TotalFloorsCount, StorageType.Integer);
-            ParameterHelper.SetInstanceOrTypeParameterValue(massInstance, ParameterConstants.ParapetHeightParameterName, UnitManager.MmToFoot(parameters.ParapetHeightMm), StorageType.Double);
-            ParameterHelper.SetInstanceOrTypeParameterValue(massInstance, ParameterConstants.FirstFloorHeightParameterName, UnitManager.MmToFoot(parameters.FirstFloorHeightMm), StorageType.Double);
-            ParameterHelper.SetInstanceOrTypeParameterValue(massInstance, ParameterConstants.TypicalFloorHeightParameterName, UnitManager.MmToFoot(parameters.TypicalFloorHeightMm), StorageType.Double);
-            ParameterHelper.SetInstanceOrTypeParameterValue(massInstance, ParameterConstants.TotalBuildingAreaParameterName, UnitManager.MeterSqToFootSq(parameters.TotalBuildingAreaMeterSq), StorageType.Double);
+            ParameterHelper.SetInstanceOrTypeValue(massInstance, ParameterConstants.TotalFloorsParameterName, parameters.TotalFloorsCount, StorageType.Integer);
+            ParameterHelper.SetInstanceOrTypeValue(massInstance, ParameterConstants.ParapetHeightParameterName, UnitManager.MmToFoot(parameters.ParapetHeightMm), StorageType.Double);
+            ParameterHelper.SetInstanceOrTypeValue(massInstance, ParameterConstants.FirstFloorHeightParameterName, UnitManager.MmToFoot(parameters.FirstFloorHeightMm), StorageType.Double);
+            ParameterHelper.SetInstanceOrTypeValue(massInstance, ParameterConstants.TypicalFloorHeightParameterName, UnitManager.MmToFoot(parameters.TypicalFloorHeightMm), StorageType.Double);
+            ParameterHelper.SetInstanceOrTypeValue(massInstance, ParameterConstants.TotalBuildingAreaParameterName, UnitManager.MeterSqToFootSq(parameters.TotalBuildingAreaMeterSq), StorageType.Double);
         });
     }
 
