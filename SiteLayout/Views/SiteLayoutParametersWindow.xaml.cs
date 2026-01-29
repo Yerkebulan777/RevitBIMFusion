@@ -1,4 +1,4 @@
-﻿using SiteLayout.ViewModels;
+using SiteLayout.ViewModels;
 using System.Windows;
 using Wpf.Ui.Appearance;
 

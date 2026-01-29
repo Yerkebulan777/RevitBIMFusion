@@ -87,4 +87,16 @@
       <ProjectReference Include="..\SiteLayout\SiteLayout.csproj" />
     </ItemGroup>
 
+  <Target Name="CopyExcludedAddinAssemblies" AfterTargets="DeployRevitAddinFiles" Condition="'$(DeployRevitAddin)' == 'true'">
+    <ItemGroup>
+      <ExcludedAddinAssemblies Include="$(TargetDir)Apartography.dll" />
+      <ExcludedAddinAssemblies Include="$(TargetDir)SiteLayout.dll" />
+      <ExcludedAddinAssemblies Include="$(TargetDir)Wpf.Ui.dll" />
+    </ItemGroup>
+    <Copy SourceFiles="@(ExcludedAddinAssemblies)"
+          DestinationFolder="$(AppData)\Autodesk\Revit\Addins\$(RevitVersion)\$(AssemblyName)"
+          SkipUnchangedFiles="true"
+          Condition="Exists('%(ExcludedAddinAssemblies.FullPath)')" />
+  </Target>
+
 </Project>
