@@ -252,8 +252,8 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
         Parameter? totalBuildingArea = ParameterHelper.GetInstanceOrTypeParameter(massInstance, ParameterConstants.TotalBuildingAreaParameterName);
 
         ArgumentNullException.ThrowIfNull(landArea, $"Параметр '{ParameterConstants.SiteAreaParameterName}' не найден.");
-        ArgumentNullException.ThrowIfNull(totalFloorsParam, $"Параметр '{ParameterConstants.TotalFloorsParameterName}' не найден.");
         ArgumentNullException.ThrowIfNull(parapetParam, $"Параметр '{ParameterConstants.ParapetHeightParameterName}' не найден.");
+        ArgumentNullException.ThrowIfNull(totalFloorsParam, $"Параметр '{ParameterConstants.TotalFloorsParameterName}' не найден.");
         ArgumentNullException.ThrowIfNull(firstFloorParam, $"Параметр '{ParameterConstants.FirstFloorHeightParameterName}' не найден.");
         ArgumentNullException.ThrowIfNull(typicalFloorParam, $"Параметр '{ParameterConstants.TypicalFloorHeightParameterName}' не найден.");
         ArgumentNullException.ThrowIfNull(totalBuildingArea, $"Параметр '{ParameterConstants.TotalBuildingAreaParameterName}' не найден.");

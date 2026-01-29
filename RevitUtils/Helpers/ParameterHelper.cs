@@ -46,7 +46,7 @@ public static class ParameterHelper
             throw new InvalidOperationException($"Неверный тип {parameter.Definition.Name}");
         }
 
-        return !parameter.IsReadOnly && parameter.ClearValue();
+        return !parameter.IsReadOnly;
     }
 
 
