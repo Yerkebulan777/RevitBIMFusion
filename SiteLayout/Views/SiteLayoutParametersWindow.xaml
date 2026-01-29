@@ -35,9 +35,9 @@
             <RowDefinition Height="45" />
             <RowDefinition Height="45" />
             <RowDefinition Height="45" />
-            <RowDefinition Height="50" />
-            <RowDefinition Height="30" />
             <RowDefinition Height="45" />
+            <RowDefinition Height="30" />
+            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
         <!--  Этажность  -->
@@ -226,7 +226,7 @@
             Grid.Row="9"
             Grid.ColumnSpan="2"
             HorizontalAlignment="Right"
-            VerticalAlignment="Bottom"
+            VerticalAlignment="Center"
             Orientation="Horizontal">
             <ui:Button
                 Width="80"
@@ -246,6 +246,5 @@
                 IsCancel="True" />
         </StackPanel>
     </Grid>
-
-
+    
 </Window>

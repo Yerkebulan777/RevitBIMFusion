@@ -17,10 +17,11 @@
 
     <ItemGroup>
       <ILRepackInputNamesExcludes Include="$(RepackBinariesExcludes.Split(';'))"/>
-      <ILRepackInputAssembliesExcludes Include="$(OutputPath)%(ILRepackInputNamesExcludes.Identity)"/>
-      <ILRepackInputAssemblies Include="$(OutputPath)$(AssemblyName).dll"/>
+    </ItemGroup>
+    <ItemGroup>
       <ILRepackInputAssemblies Include="$(OutputPath)*.dll"
-                               Exclude="@(ILRepackInputAssembliesExcludes)"/>
+                               Exclude="$(OutputPath)$(AssemblyName)*.dll;$(OutputPath)System*.dll;$(OutputPath)RevitAPI*.dll;$(OutputPath)AdWindows.dll;$(OutputPath)UIFramework.dll"/>
+      <ILRepackInputAssemblies Include="$(MSBuildProjectDirectory)\$(OutputPath)$(AssemblyName).dll"/>
     </ItemGroup>
 
     <PropertyGroup>
