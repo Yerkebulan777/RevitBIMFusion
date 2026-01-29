@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
 using SiteLayout.Models;
 using System.IO;
+using GroupTypeId = Autodesk.Revit.DB.GroupTypeId;
 
 namespace SiteLayout.Services;
 
@@ -23,6 +24,7 @@ public class MassCreationService(ILogger<MassCreationService> logger)
         try
         {
             CreateMassGeometry(familyDoc, boundaryCurves, parameters);
+            CreateFamilyTypeParameters(familyDoc);
 
             Family family = familyDoc.LoadFamily(doc, new FamilyLoadOptions());
 
@@ -107,6 +109,38 @@ public class MassCreationService(ILogger<MassCreationService> logger)
 
             _ = familyDoc.FamilyCreate.NewExtrusionForm(true, profile, XYZ.BasisZ * heightInFeet);
         });
+    }
+
+    private static void CreateFamilyTypeParameters(Document familyDoc)
+    {
+        TransactionHelper.CreateTransaction(familyDoc, "Create Type Parameters", () =>
+        {
+            FamilyManager familyManager = familyDoc.FamilyManager;
+
+            // Параметры площадей
+            CreateTypeParameter(familyManager, ParameterConstants.TypicalFloorSaleableAreaParameterName, SpecTypeId.Area);
+            CreateTypeParameter(familyManager, ParameterConstants.BuiltInCommercialAreaParameterName, SpecTypeId.Area);
+            CreateTypeParameter(familyManager, ParameterConstants.AttachedCommercialAreaParameterName, SpecTypeId.Area);
+
+            // Маркер создания из линий (Yes/No)
+            CreateTypeParameter(familyManager, ParameterConstants.CreatedFromLinesMarkerParameterName, SpecTypeId.Boolean.YesNo);
+
+            // Установить маркер в true (1 = Yes)
+            FamilyParameter? markerParam = familyManager.get_Parameter(ParameterConstants.CreatedFromLinesMarkerParameterName);
+            if (markerParam != null)
+            {
+                familyManager.Set(markerParam, 1);
+            }
+        });
+    }
+
+    private static void CreateTypeParameter(FamilyManager familyManager, string paramName, ForgeTypeId specTypeId)
+    {
+        FamilyParameter? existing = familyManager.get_Parameter(paramName);
+        if (existing == null)
+        {
+            familyManager.AddParameter(paramName, GroupTypeId.Data, specTypeId, isInstance: false);
+        }
     }
 
     private static ReferenceArray BuildProfile(Document familyDoc, IList<Curve> boundaryCurves)

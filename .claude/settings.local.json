@@ -5,7 +5,8 @@
       "Bash(ls -la \"C:\\\\Users\\\\Yerkebulan\\\\YandexDisk\\\\Repository\\\\wpfui\\\\src\\\\Wpf.Ui\\\\Resources\"\" | grep -E \".xaml \")",
       "Bash(find:*)",
       "Bash(dotnet restore:*)",
-      "Bash(dotnet clean:*)"
+      "Bash(dotnet clean:*)",
+      "mcp__acp__Edit"
     ]
   }
 }

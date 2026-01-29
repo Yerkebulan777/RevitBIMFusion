@@ -151,6 +151,78 @@ public class SiteLayoutParametersViewModel : INotifyPropertyChanged
     /// </summary>
     public double TotalHeightMm => ParapetHeightMm + FirstFloorHeightMm + (TypicalFloorHeightMm * (TotalFloorsCount - 1));
 
+    /// <summary>
+    /// Реализуемая площадь типового этажа [м²]
+    /// </summary>
+    public double TypicalFloorSaleableAreaSqM
+    {
+        get;
+        set
+        {
+            if (Math.Abs(field - value) > 0.001)
+            {
+                field = value;
+                OnPropertyChanged();
+            }
+        }
+    }
+
+    /// <summary>
+    /// Реализуемая встроенная площадь коммерции [м²]
+    /// </summary>
+    public double BuiltInCommercialAreaSqM
+    {
+        get;
+        set
+        {
+            if (Math.Abs(field - value) > 0.001)
+            {
+                field = value;
+                OnPropertyChanged();
+            }
+        }
+    }
+
+    /// <summary>
+    /// Реализуемая пристроенная площадь коммерции [м²]
+    /// </summary>
+    public double AttachedCommercialAreaSqM
+    {
+        get;
+        set
+        {
+            if (Math.Abs(field - value) > 0.001)
+            {
+                field = value;
+                OnPropertyChanged();
+            }
+        }
+    }
+
+    /// <summary>
+    /// Семейство создано из линий
+    /// </summary>
+    public bool IsCreatedFromLines
+    {
+        get;
+        set
+        {
+            if (field != value)
+            {
+                field = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(CreationSourceText));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Текст для отображения источника создания
+    /// </summary>
+    public string CreationSourceText => IsCreatedFromLines
+        ? "Создано автоматически"
+        : "Создано вручную";
+
     public SiteLayoutParameters GetParameters()
     {
         return new SiteLayoutParameters
@@ -159,7 +231,11 @@ public class SiteLayoutParametersViewModel : INotifyPropertyChanged
             TypicalFloorHeightMm = TypicalFloorHeightMm,
             TotalFloorsCount = TotalFloorsCount,
             ParapetHeightMm = ParapetHeightMm,
-            TotalBuildingAreaMeterSq = TotalBuildingAreaSqM
+            TotalBuildingAreaMeterSq = TotalBuildingAreaSqM,
+            TypicalFloorSaleableAreaSqM = TypicalFloorSaleableAreaSqM,
+            BuiltInCommercialAreaSqM = BuiltInCommercialAreaSqM,
+            AttachedCommercialAreaSqM = AttachedCommercialAreaSqM,
+            IsCreatedFromLines = IsCreatedFromLines
         };
     }
 
@@ -170,6 +246,10 @@ public class SiteLayoutParametersViewModel : INotifyPropertyChanged
         TotalFloorsCount = parameters.TotalFloorsCount;
         ParapetHeightMm = parameters.ParapetHeightMm;
         TotalBuildingAreaSqM = parameters.TotalBuildingAreaMeterSq;
+        TypicalFloorSaleableAreaSqM = parameters.TypicalFloorSaleableAreaSqM;
+        BuiltInCommercialAreaSqM = parameters.BuiltInCommercialAreaSqM;
+        AttachedCommercialAreaSqM = parameters.AttachedCommercialAreaSqM;
+        IsCreatedFromLines = parameters.IsCreatedFromLines;
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;

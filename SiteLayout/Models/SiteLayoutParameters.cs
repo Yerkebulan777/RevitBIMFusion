@@ -31,4 +31,24 @@ public sealed class SiteLayoutParameters
     /// Общая площадь здания в квадратных метрах
     /// </summary>
     public double TotalBuildingAreaMeterSq { get; set; } = 0.0;
+
+    /// <summary>
+    /// Реализуемая площадь типового этажа в квадратных метрах
+    /// </summary>
+    public double TypicalFloorSaleableAreaSqM { get; set; } = 0.0;
+
+    /// <summary>
+    /// Реализуемая встроенная площадь коммерции в квадратных метрах
+    /// </summary>
+    public double BuiltInCommercialAreaSqM { get; set; } = 0.0;
+
+    /// <summary>
+    /// Реализуемая пристроенная площадь коммерции в квадратных метрах
+    /// </summary>
+    public double AttachedCommercialAreaSqM { get; set; } = 0.0;
+
+    /// <summary>
+    /// Флаг: семейство создано из линий (автоматически)
+    /// </summary>
+    public bool IsCreatedFromLines { get; set; } = false;
 }

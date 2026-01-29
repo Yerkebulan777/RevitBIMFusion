@@ -24,7 +24,7 @@
         HorizontalAlignment="Center">
 
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="250" />
+            <ColumnDefinition Width="320" />
             <ColumnDefinition Width="125" />
         </Grid.ColumnDefinitions>
         <Grid.RowDefinitions>
@@ -33,6 +33,10 @@
             <RowDefinition Height="45" />
             <RowDefinition Height="45" />
             <RowDefinition Height="45" />
+            <RowDefinition Height="45" />
+            <RowDefinition Height="45" />
+            <RowDefinition Height="50" />
+            <RowDefinition Height="30" />
             <RowDefinition Height="45" />
         </Grid.RowDefinitions>
 
@@ -108,9 +112,63 @@
             SpinButtonPlacementMode="Inline"
             Value="{Binding TypicalFloorHeightMm, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
 
+        <!--  Реализуемая площадь типового этажа  -->
+        <TextBlock
+            Grid.Row="4"
+            Grid.Column="0"
+            Margin="5,0"
+            VerticalAlignment="Center"
+            Text="Реализуемая площадь типового этажа (м²):" />
+        <ui:NumberBox
+            Grid.Row="4"
+            Grid.Column="1"
+            Margin="5,0"
+            VerticalAlignment="Center"
+            IsEnabled="{Binding IsEditable}"
+            Minimum="0"
+            SmallChange="10"
+            SpinButtonPlacementMode="Inline"
+            Value="{Binding TypicalFloorSaleableAreaSqM, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+
+        <!--  Реализуемая встроенная площадь коммерции  -->
+        <TextBlock
+            Grid.Row="5"
+            Grid.Column="0"
+            Margin="5,0"
+            VerticalAlignment="Center"
+            Text="Реализуемая встроенная площадь коммерции (м²):" />
+        <ui:NumberBox
+            Grid.Row="5"
+            Grid.Column="1"
+            Margin="5,0"
+            VerticalAlignment="Center"
+            IsEnabled="{Binding IsEditable}"
+            Minimum="0"
+            SmallChange="10"
+            SpinButtonPlacementMode="Inline"
+            Value="{Binding BuiltInCommercialAreaSqM, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+
+        <!--  Реализуемая пристроенная площадь коммерции  -->
+        <TextBlock
+            Grid.Row="6"
+            Grid.Column="0"
+            Margin="5,0"
+            VerticalAlignment="Center"
+            Text="Реализуемая пристроенная площадь коммерции (м²):" />
+        <ui:NumberBox
+            Grid.Row="6"
+            Grid.Column="1"
+            Margin="5,0"
+            VerticalAlignment="Center"
+            IsEnabled="{Binding IsEditable}"
+            Minimum="0"
+            SmallChange="10"
+            SpinButtonPlacementMode="Inline"
+            Value="{Binding AttachedCommercialAreaSqM, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+
         <Border
             Name="TotalBuildingAreaBorder"
-            Grid.Row="4"
+            Grid.Row="7"
             Grid.ColumnSpan="2"
             Height="50"
             VerticalAlignment="Center"
@@ -146,8 +204,20 @@
             </StackPanel>
         </Border>
 
+        <!--  Индикатор источника создания  -->
+        <TextBlock
+            Grid.Row="8"
+            Grid.ColumnSpan="2"
+            Margin="5,0"
+            HorizontalAlignment="Right"
+            VerticalAlignment="Center"
+            FontSize="11"
+            FontStyle="Italic"
+            Foreground="Gray"
+            Text="{Binding CreationSourceText}" />
+
         <StackPanel
-            Grid.Row="5"
+            Grid.Row="9"
             Grid.ColumnSpan="2"
             HorizontalAlignment="Right"
             VerticalAlignment="Bottom"

@@ -244,6 +244,7 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
 
     private static SiteLayoutParameters? GetParametersFromMass(FamilyInstance massInstance)
     {
+        // Существующие параметры
         Parameter? landArea = ParameterHelper.GetInstanceOrTypeParameter(massInstance, ParameterConstants.SiteAreaParameterName);
         Parameter? totalFloorsParam = ParameterHelper.GetInstanceOrTypeParameter(massInstance, ParameterConstants.TotalFloorsParameterName);
         Parameter? parapetParam = ParameterHelper.GetInstanceOrTypeParameter(massInstance, ParameterConstants.ParapetHeightParameterName);
@@ -251,12 +252,23 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
         Parameter? typicalFloorParam = ParameterHelper.GetInstanceOrTypeParameter(massInstance, ParameterConstants.TypicalFloorHeightParameterName);
         Parameter? totalBuildingArea = ParameterHelper.GetInstanceOrTypeParameter(massInstance, ParameterConstants.TotalBuildingAreaParameterName);
 
+        // Новые параметры
+        Parameter? typicalFloorSaleableArea = ParameterHelper.GetInstanceOrTypeParameter(massInstance, ParameterConstants.TypicalFloorSaleableAreaParameterName);
+        Parameter? builtInCommercialArea = ParameterHelper.GetInstanceOrTypeParameter(massInstance, ParameterConstants.BuiltInCommercialAreaParameterName);
+        Parameter? attachedCommercialArea = ParameterHelper.GetInstanceOrTypeParameter(massInstance, ParameterConstants.AttachedCommercialAreaParameterName);
+        Parameter? createdFromLinesMarker = ParameterHelper.GetInstanceOrTypeParameter(massInstance, ParameterConstants.CreatedFromLinesMarkerParameterName);
+
+        // Проверки на null (выбросить исключение если параметр отсутствует)
         ArgumentNullException.ThrowIfNull(landArea, $"Параметр '{ParameterConstants.SiteAreaParameterName}' не найден.");
         ArgumentNullException.ThrowIfNull(parapetParam, $"Параметр '{ParameterConstants.ParapetHeightParameterName}' не найден.");
         ArgumentNullException.ThrowIfNull(totalFloorsParam, $"Параметр '{ParameterConstants.TotalFloorsParameterName}' не найден.");
         ArgumentNullException.ThrowIfNull(firstFloorParam, $"Параметр '{ParameterConstants.FirstFloorHeightParameterName}' не найден.");
         ArgumentNullException.ThrowIfNull(typicalFloorParam, $"Параметр '{ParameterConstants.TypicalFloorHeightParameterName}' не найден.");
         ArgumentNullException.ThrowIfNull(totalBuildingArea, $"Параметр '{ParameterConstants.TotalBuildingAreaParameterName}' не найден.");
+        ArgumentNullException.ThrowIfNull(typicalFloorSaleableArea, $"Параметр '{ParameterConstants.TypicalFloorSaleableAreaParameterName}' не найден.");
+        ArgumentNullException.ThrowIfNull(builtInCommercialArea, $"Параметр '{ParameterConstants.BuiltInCommercialAreaParameterName}' не найден.");
+        ArgumentNullException.ThrowIfNull(attachedCommercialArea, $"Параметр '{ParameterConstants.AttachedCommercialAreaParameterName}' не найден.");
+        // Маркер может отсутствовать (для семейств созданных вручную) - не проверяем
 
         return new SiteLayoutParameters
         {
@@ -265,6 +277,10 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
             FirstFloorHeightMm = UnitManager.FootToMm(firstFloorParam.AsDouble()),
             TypicalFloorHeightMm = UnitManager.FootToMm(typicalFloorParam.AsDouble()),
             TotalBuildingAreaMeterSq = UnitManager.FootSqToMeterSq(totalBuildingArea.AsDouble()),
+            TypicalFloorSaleableAreaSqM = UnitManager.FootSqToMeterSq(typicalFloorSaleableArea.AsDouble()),
+            BuiltInCommercialAreaSqM = UnitManager.FootSqToMeterSq(builtInCommercialArea.AsDouble()),
+            AttachedCommercialAreaSqM = UnitManager.FootSqToMeterSq(attachedCommercialArea.AsDouble()),
+            IsCreatedFromLines = createdFromLinesMarker?.AsInteger() == 1,
         };
     }
 
@@ -272,11 +288,17 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
     {
         TransactionHelper.CreateTransaction(doc, "Обновить параметры семейства формы", () =>
         {
+            // Существующие параметры
             ParameterHelper.SetInstanceOrTypeValue(massInstance, ParameterConstants.TotalFloorsParameterName, parameters.TotalFloorsCount, StorageType.Integer);
             ParameterHelper.SetInstanceOrTypeValue(massInstance, ParameterConstants.ParapetHeightParameterName, UnitManager.MmToFoot(parameters.ParapetHeightMm), StorageType.Double);
             ParameterHelper.SetInstanceOrTypeValue(massInstance, ParameterConstants.FirstFloorHeightParameterName, UnitManager.MmToFoot(parameters.FirstFloorHeightMm), StorageType.Double);
             ParameterHelper.SetInstanceOrTypeValue(massInstance, ParameterConstants.TypicalFloorHeightParameterName, UnitManager.MmToFoot(parameters.TypicalFloorHeightMm), StorageType.Double);
             ParameterHelper.SetInstanceOrTypeValue(massInstance, ParameterConstants.TotalBuildingAreaParameterName, UnitManager.MeterSqToFootSq(parameters.TotalBuildingAreaMeterSq), StorageType.Double);
+
+            // Новые параметры
+            ParameterHelper.SetInstanceOrTypeValue(massInstance, ParameterConstants.TypicalFloorSaleableAreaParameterName, UnitManager.MeterSqToFootSq(parameters.TypicalFloorSaleableAreaSqM), StorageType.Double);
+            ParameterHelper.SetInstanceOrTypeValue(massInstance, ParameterConstants.BuiltInCommercialAreaParameterName, UnitManager.MeterSqToFootSq(parameters.BuiltInCommercialAreaSqM), StorageType.Double);
+            ParameterHelper.SetInstanceOrTypeValue(massInstance, ParameterConstants.AttachedCommercialAreaParameterName, UnitManager.MeterSqToFootSq(parameters.AttachedCommercialAreaSqM), StorageType.Double);
         });
     }
 
