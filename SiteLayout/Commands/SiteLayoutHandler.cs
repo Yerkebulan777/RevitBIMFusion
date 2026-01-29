@@ -44,6 +44,7 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
             const string sms = "Выберите линии границ здания или форму";
 
             Reference firstReference = uidoc.Selection.PickObject(ObjectType.Element, filter, sms);
+
             List<Reference> selectedReferences = [firstReference];
 
             Element? firstElement = doc.GetElement(firstReference.ElementId);
