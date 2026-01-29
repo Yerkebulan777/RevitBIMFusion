@@ -46,7 +46,7 @@ namespace RevitUtils.Helpers
             if (levels.Count > 0)
             {
                 Console.WriteLine($"Found {levels.Count} levels.");
-                return levels.OrderBy(l => Math.Abs(l.ProjectElevation)).FirstOrDefault();
+                return levels.OrderBy(l => Math.Abs(l.ProjectElevation)).First();
             }
 
             throw new InvalidOperationException("Base level not found!");

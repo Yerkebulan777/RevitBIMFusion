@@ -1,6 +1,7 @@
 ﻿using Autodesk.Revit.DB;
 using Microsoft.Extensions.Logging;
 using RevitUtils;
+using RevitUtils.Helpers;
 using System.Text;
 
 namespace LevelAssignment
@@ -94,7 +95,7 @@ namespace LevelAssignment
         /// </summary>
         internal static Outline ExtractViewPlanBoundary(ViewPlan floorPlan, double elevation)
         {
-            // Стратегия 1: использование рамки обрезки (CropBox) 
+            // Стратегия 1: использование рамки обрезки (CropBox)
             if (floorPlan.CropBoxActive && floorPlan.CropBox is not null)
             {
                 return TransformCropBox(floorPlan, elevation);

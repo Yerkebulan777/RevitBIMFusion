@@ -190,7 +190,7 @@ public class MassCreationService(ILogger<MassCreationService> logger)
 
                 if (!string.IsNullOrWhiteSpace(existingName))
                 {
-                    _ = usedNames.Remove(existingName);
+                    _ = usedNames.Remove(existingName!);
                 }
 
                 string newName = LevelHelper.GetUniqueLevelName(usedNames, 1);
@@ -276,7 +276,7 @@ public class MassCreationService(ILogger<MassCreationService> logger)
             }
             else if (!string.IsNullOrWhiteSpace(existingName))
             {
-                _ = usedNames.Remove(existingName);
+                _ = usedNames.Remove(existingName!);
                 level.Name = LevelHelper.GetUniqueLevelName(usedNames, nextIndex);
             }
 
