@@ -163,7 +163,6 @@ namespace RevitUtils.Helpers
             return sorted;
         }
 
-
         /// <summary>
         /// Вычисляет площадь плоского замкнутого контура (поддерживает дуги через тесселляцию)
         /// </summary>
@@ -210,7 +209,6 @@ namespace RevitUtils.Helpers
             return Math.Abs(area) / 2.0;
         }
 
-
         /// <summary>
         /// Рекурсивно находит максимальную площадь горизонтальной грани (направленной вниз)
         /// </summary>
@@ -243,6 +241,8 @@ namespace RevitUtils.Helpers
                     break;
             }
         }
+
+
     }
 }
 
