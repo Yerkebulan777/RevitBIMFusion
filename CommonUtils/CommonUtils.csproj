@@ -27,17 +27,7 @@
         <RevitVersion>2026</RevitVersion>
         <TargetFramework>net8.0-windows</TargetFramework>
     </PropertyGroup>
-    <ItemGroup>
-      <Compile Remove="Logger\**" />
-      <Compile Remove="UI\**" />
-      <EmbeddedResource Remove="Logger\**" />
-      <EmbeddedResource Remove="UI\**" />
-      <None Remove="Logger\**" />
-      <None Remove="UI\**" />
-      <Page Remove="Logger\**" />
-      <Page Remove="UI\**" />
-    </ItemGroup>
-
+	
     <ItemGroup>
 		<PackageReference Include="NLog" />
 		<PackageReference Include="TextCopy" />
