@@ -139,7 +139,7 @@ public class MassCreationService(ILogger<MassCreationService> logger)
         FamilyParameter? existing = familyManager.get_Parameter(paramName);
         if (existing == null)
         {
-            familyManager.AddParameter(paramName, GroupTypeId.Data, specTypeId, isInstance: false);
+            _ = familyManager.AddParameter(paramName, GroupTypeId.Data, specTypeId, isInstance: false);
         }
     }
 

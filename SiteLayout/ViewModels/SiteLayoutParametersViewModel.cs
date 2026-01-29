@@ -93,19 +93,14 @@ public class SiteLayoutParametersViewModel : INotifyPropertyChanged
         }
     }
 
-    /// <summary>
-    /// Параметры заблокированы для редактирования
-    /// </summary>
-    private bool _isLocked;
-
     public bool IsLocked
     {
-        get => _isLocked;
+        get;
         set
         {
-            if (_isLocked != value)
+            if (field != value)
             {
-                _isLocked = value;
+                field = value;
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(IsEditable));
             }

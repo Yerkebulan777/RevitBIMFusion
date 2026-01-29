@@ -44,6 +44,7 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
             const string sms = "Выберите линии границ здания или форму";
 
             IList<Reference> selectedReferences = uidoc.Selection.PickObjects(ObjectType.Element, filter, sms);
+
             ICollection<ElementId> selectedIds = new HashSet<ElementId>(selectedReferences.Select(r => r.ElementId));
 
             if (selectedIds.Count == 0)
@@ -94,6 +95,12 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
             }
 
             _logger.LogWarning("Invalid selection: {SelectionMessage}", message);
+            return Result.Cancelled;
+        }
+        catch (Autodesk.Revit.Exceptions.OperationCanceledException)
+        {
+            message = "Отменено пользователем.";
+            _logger.LogInformation("Selection was canceled by the user.");
             return Result.Cancelled;
         }
         finally
