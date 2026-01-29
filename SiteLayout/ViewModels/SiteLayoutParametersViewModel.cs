@@ -20,6 +20,7 @@ public class SiteLayoutParametersViewModel : INotifyPropertyChanged
             {
                 field = value;
                 OnPropertyChanged();
+                OnPropertyChanged(nameof(BuildingVolumeM3));
             }
         }
     }
@@ -36,6 +37,7 @@ public class SiteLayoutParametersViewModel : INotifyPropertyChanged
                 field = value;
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(TotalHeightMm));
+                OnPropertyChanged(nameof(BuildingVolumeM3));
             }
         }
     }
@@ -53,6 +55,7 @@ public class SiteLayoutParametersViewModel : INotifyPropertyChanged
                 field = value;
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(TotalHeightMm));
+                OnPropertyChanged(nameof(BuildingVolumeM3));
             }
         }
     }
@@ -70,6 +73,7 @@ public class SiteLayoutParametersViewModel : INotifyPropertyChanged
                 field = value;
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(TotalHeightMm));
+                OnPropertyChanged(nameof(BuildingVolumeM3));
                 (IncreaseFloorsCommand as RelayCommand)?.NotifyCanExecuteChanged();
                 (DecreaseFloorsCommand as RelayCommand)?.NotifyCanExecuteChanged();
             }
@@ -89,6 +93,7 @@ public class SiteLayoutParametersViewModel : INotifyPropertyChanged
                 field = value;
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(TotalHeightMm));
+                OnPropertyChanged(nameof(BuildingVolumeM3));
             }
         }
     }
@@ -147,6 +152,11 @@ public class SiteLayoutParametersViewModel : INotifyPropertyChanged
     public double TotalHeightMm => ParapetHeightMm + FirstFloorHeightMm + (TypicalFloorHeightMm * (TotalFloorsCount - 1));
 
     /// <summary>
+    /// Строительный объем [м³]
+    /// </summary>
+    public double BuildingVolumeM3 => TotalBuildingAreaSqM * TotalHeightMm / 1000.0;
+
+    /// <summary>
     /// Реализуемая площадь типового этажа [м²]
     /// </summary>
     public double TypicalFloorSaleableAreaSqM
@@ -158,6 +168,7 @@ public class SiteLayoutParametersViewModel : INotifyPropertyChanged
             {
                 field = value;
                 OnPropertyChanged();
+                OnPropertyChanged(nameof(BuildingVolumeM3));
             }
         }
     }
@@ -174,6 +185,7 @@ public class SiteLayoutParametersViewModel : INotifyPropertyChanged
             {
                 field = value;
                 OnPropertyChanged();
+                OnPropertyChanged(nameof(BuildingVolumeM3));
             }
         }
     }
@@ -190,6 +202,7 @@ public class SiteLayoutParametersViewModel : INotifyPropertyChanged
             {
                 field = value;
                 OnPropertyChanged();
+                OnPropertyChanged(nameof(BuildingVolumeM3));
             }
         }
     }
