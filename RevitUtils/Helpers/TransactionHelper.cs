@@ -29,29 +29,6 @@ namespace RevitUtils.Helpers
             }
         }
 
-
-        public static void DeleteElements(Document doc, ICollection<ElementId> elemtIds)
-        {
-            List<ElementId> idsToDelete = [.. elemtIds];
-            using Transaction trx = new(doc, "DeleteElements");
-            if (trx.Start() == TransactionStatus.Started)
-            {
-                try
-                {
-                    _ = doc.Delete(idsToDelete);
-                    _ = trx.Commit();
-                }
-                catch
-                {
-                    if (!trx.HasEnded())
-                    {
-                        _ = trx.RollBack();
-                    }
-                }
-            }
-        }
-
-
         /// <summary>
         /// Проверяет, можно ли выполнить транзакцию в документе
         /// </summary>

@@ -159,7 +159,7 @@ public class SiteLayoutParametersViewModel : INotifyPropertyChanged
             TypicalFloorHeightMm = TypicalFloorHeightMm,
             TotalFloorsCount = TotalFloorsCount,
             ParapetHeightMm = ParapetHeightMm,
-            TotalBuildingArea = TotalBuildingAreaSqM
+            TotalBuildingAreaMeterSq = TotalBuildingAreaSqM
         };
     }
 
@@ -169,7 +169,7 @@ public class SiteLayoutParametersViewModel : INotifyPropertyChanged
         TypicalFloorHeightMm = parameters.TypicalFloorHeightMm;
         TotalFloorsCount = parameters.TotalFloorsCount;
         ParapetHeightMm = parameters.ParapetHeightMm;
-        TotalBuildingAreaSqM = parameters.TotalBuildingArea;
+        TotalBuildingAreaSqM = parameters.TotalBuildingAreaMeterSq;
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;

@@ -8,6 +8,7 @@ using RevitUtils.Helpers;
 using SiteLayout.Models;
 using SiteLayout.Services;
 using SiteLayout.Views;
+using System.Globalization;
 
 namespace SiteLayout.Commands;
 
@@ -23,6 +24,9 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
         View? activeView = uidoc.ActiveView;
         Document? doc = uidoc.Document;
         message = string.Empty;
+
+        FamilyInstance? instanceMass = null;
+        SiteLayoutParameters? resultParameters = null;
 
         ArgumentNullException.ThrowIfNull(doc, nameof(doc));
         ArgumentNullException.ThrowIfNull(uiapp, nameof(uiapp));
@@ -40,45 +44,36 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
 
                 if (selectedMass is FamilyInstance existingMass)
                 {
-                    SiteLayoutParameters? extractedParams = ExtractParametersFromMass(existingMass);
+                    SiteLayoutParameters? existingParams = GetParametersFromMass(existingMass);
 
-                    if (extractedParams is not null)
-                    {
-                        double footprintAreaSqM = CalculateMassFootprintAreaSqM(existingMass);
-
-                        if (footprintAreaSqM > 0.0)
-                        {
-                            extractedParams.TotalBuildingArea = footprintAreaSqM;
-                        }
-                    }
-
-                    if (ShowParametersWindow(extractedParams, isLocked: true, out SiteLayoutParameters? resultParameters))
+                    if (ShowParametersWindow(existingParams, isLocked: false, out resultParameters))
                     {
                         _service.ApplySiteLayoutToExistingMass(doc, existingMass, resultParameters!, activeView);
-                        BindLandAreaGlobalParameter(doc, existingMass);
                         _logger.LogInformation("Applied to existing mass. ID={MassId}", existingMass?.Id);
                         SettingsService.SaveParameters(resultParameters!);
+                        instanceMass = existingMass;
                     }
                 }
 
                 if (сurves is IList<Curve> curveList && curveList.Count > 3)
                 {
-                    SiteLayoutParameters savedParams = SettingsService.LoadLastParameters();
-                    double floorAreaSqFt = GeometryHelper.CalculatePolygonArea(curveList);
-                    savedParams.TotalBuildingArea = UnitManager.FootSqToMeterSq(floorAreaSqFt);
+                    SiteLayoutParameters? loadedParams = SettingsService.LoadLastParameters();
 
-                    if (ShowParametersWindow(savedParams, isLocked: false, out SiteLayoutParameters? resultParameters))
+                    if (ShowParametersWindow(loadedParams, isLocked: false, out resultParameters))
                     {
                         FamilyInstance? createdMass = _service.CreateMass(doc, curveList, resultParameters!, baseLevel!, activeView);
-
-                        if (createdMass is not null)
-                        {
-                            BindLandAreaGlobalParameter(doc, createdMass);
-                        }
-
                         _logger.LogInformation("Mass created successfully. ID={MassId}", createdMass?.Id);
                         SettingsService.SaveParameters(resultParameters!);
+                        instanceMass = createdMass;
                     }
+                }
+                else if (instanceMass is not null && resultParameters is not null)
+                {
+                    double footprintArea = UnitManager.FootSqToMeterSq(CalculateMassArea(instanceMass));
+                    resultParameters.TotalBuildingAreaMeterSq = footprintArea;
+                    ApplyParametersToMass(doc, instanceMass, resultParameters);
+                    BindLandAreaGlobalParameter(doc, instanceMass);
+                    UpdateMassTypeName(instanceMass, activeView);
                 }
 
                 return Result.Succeeded;
@@ -95,8 +90,10 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
         }
     }
 
-    private static double CalculateMassFootprintAreaSqM(FamilyInstance massInstance)
+    private static double CalculateMassArea(FamilyInstance massInstance)
     {
+        double maxAreaSqFt = 0.0;
+
         Options options = new()
         {
             ComputeReferences = false,
@@ -105,46 +102,16 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
 
         GeometryElement? geometry = massInstance.get_Geometry(options);
 
-        if (geometry is null)
+        if (geometry is not null && geometry.IsElementGeometry)
         {
-            return 0.0;
+            foreach (GeometryObject geometryObject in geometry)
+            {
+                GeometryHelper.GetHorizontalFaceArea(geometryObject, ref maxAreaSqFt);
+            }
         }
 
-        double maxAreaSqFt = 0.0;
-
-        foreach (GeometryObject geometryObject in geometry)
-        {
-            CollectMaxHorizontalFaceArea(geometryObject, ref maxAreaSqFt);
-        }
-
-        return UnitManager.FootSqToMeterSq(maxAreaSqFt);
+        return maxAreaSqFt;
     }
-
-    private static void CollectMaxHorizontalFaceArea(GeometryObject geometryObject, ref double maxAreaSqFt)
-    {
-        switch (geometryObject)
-        {
-            case GeometryInstance geometryInstance:
-                foreach (GeometryObject instanceObject in geometryInstance.GetInstanceGeometry())
-                {
-                    CollectMaxHorizontalFaceArea(instanceObject, ref maxAreaSqFt);
-                }
-                break;
-            case Solid solid when solid.Faces.Size > 0:
-                foreach (Face face in solid.Faces)
-                {
-                    if (face is PlanarFace planarFace && Math.Abs(planarFace.FaceNormal.Z) > 0.999)
-                    {
-                        if (planarFace.Area > maxAreaSqFt)
-                        {
-                            maxAreaSqFt = planarFace.Area;
-                        }
-                    }
-                }
-                break;
-        }
-    }
-
 
     private bool TryGetSelection(UIDocument uiDoc, out FamilyInstance? mass, out IList<Curve>? сurves, out string message)
     {
@@ -274,7 +241,7 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
     }
 
 
-    private static SiteLayoutParameters? ExtractParametersFromMass(FamilyInstance massInstance)
+    private static SiteLayoutParameters? GetParametersFromMass(FamilyInstance massInstance)
     {
         Parameter? landArea = ParameterHelper.GetInstanceOrTypeParameter(massInstance, "Площадь участка");
         Parameter? totalFloorsParam = ParameterHelper.GetInstanceOrTypeParameter(massInstance, "Этажность");
@@ -296,8 +263,50 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
             ParapetHeightMm = UnitManager.FootToMm(parapetParam.AsDouble()),
             FirstFloorHeightMm = UnitManager.FootToMm(firstFloorParam.AsDouble()),
             TypicalFloorHeightMm = UnitManager.FootToMm(typicalFloorParam.AsDouble()),
-            TotalBuildingArea = UnitManager.FootSqToMeterSq(totalBuildingArea.AsDouble()),
+            TotalBuildingAreaMeterSq = UnitManager.FootSqToMeterSq(totalBuildingArea.AsDouble()),
         };
+    }
+
+    private static void ApplyParametersToMass(Document doc, FamilyInstance massInstance, SiteLayoutParameters parameters)
+    {
+        using Transaction transaction = new(doc, "Обновить параметры формы");
+        _ = transaction.Start();
+
+        ParameterHelper.SetInstanceOrTypeParameterValue(massInstance, "Этажность", parameters.TotalFloorsCount, StorageType.Integer);
+        ParameterHelper.SetInstanceOrTypeParameterValue(massInstance, "Высота парапета", UnitManager.MmToFoot(parameters.ParapetHeightMm), StorageType.Double);
+        ParameterHelper.SetInstanceOrTypeParameterValue(massInstance, "Высота 1 этаж", UnitManager.MmToFoot(parameters.FirstFloorHeightMm), StorageType.Double);
+        ParameterHelper.SetInstanceOrTypeParameterValue(massInstance, "Высота типовой этаж", UnitManager.MmToFoot(parameters.TypicalFloorHeightMm), StorageType.Double);
+        ParameterHelper.SetInstanceOrTypeParameterValue(massInstance, "Общая площадь здания", UnitManager.MeterSqToFootSq(parameters.TotalBuildingAreaMeterSq), StorageType.Double);
+
+        _ = transaction.Commit();
+    }
+
+    private static void UpdateMassTypeName(FamilyInstance massInstance, View? view)
+    {
+        BoundingBoxXYZ? boundingBox = massInstance.get_BoundingBox(view);
+
+        if (boundingBox is null)
+        {
+            return;
+        }
+
+        double sizeX = Math.Abs(boundingBox.Max.X - boundingBox.Min.X);
+        double sizeY = Math.Abs(boundingBox.Max.Y - boundingBox.Min.Y);
+        double sizeZ = Math.Abs(boundingBox.Max.Z - boundingBox.Min.Z);
+
+        string familyName = massInstance.Symbol?.FamilyName ?? massInstance.Symbol?.Family?.Name ?? massInstance.Name;
+        string typeName = string.Format(CultureInfo.InvariantCulture, "{0} {1}x{2}x{3}м",
+            familyName,
+            FormatDimension(sizeX),
+            FormatDimension(sizeY),
+            FormatDimension(sizeZ));
+
+        massInstance.SetTypeName(typeName);
+    }
+
+    private static string FormatDimension(double length)
+    {
+        return UnitManager.FootToMt(length).ToString("0.###", CultureInfo.InvariantCulture);
     }
 
     private bool ShowParametersWindow(SiteLayoutParameters? parameters, bool isLocked, out SiteLayoutParameters? result)
@@ -323,6 +332,7 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
 
         return dialogResult;
     }
+
 
 
 }

@@ -197,6 +197,40 @@ namespace RevitUtils.Helpers
 
             return Math.Abs(area) / 2.0;
         }
+
+
+        /// <summary>
+        /// Рекурсивно находит максимальную площадь горизонтальной грани (направленной вниз)
+        /// </summary>
+        public static void GetHorizontalFaceArea(GeometryObject geometryObject, ref double maxAreaSqFt)
+        {
+            switch (geometryObject)
+            {
+                case GeometryInstance geometryInstance:
+
+                    foreach (GeometryObject instanceObject in geometryInstance.GetInstanceGeometry())
+                    {
+                        GetHorizontalFaceArea(instanceObject, ref maxAreaSqFt);
+                    }
+                    break;
+
+                case Solid solid when solid.Faces.Size > 0:
+
+                    XYZ direction = XYZ.BasisZ.Negate();
+
+                    foreach (Face face in solid.Faces)
+                    {
+                        if (face is PlanarFace planarFace && planarFace.FaceNormal.IsAlmostEqualTo(direction))
+                        {
+                            if (planarFace.Area > maxAreaSqFt)
+                            {
+                                maxAreaSqFt = planarFace.Area;
+                            }
+                        }
+                    }
+                    break;
+            }
+        }
     }
 }
 

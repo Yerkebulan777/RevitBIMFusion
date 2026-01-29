@@ -30,5 +30,5 @@ public sealed class SiteLayoutParameters
     /// <summary>
     /// Общая площадь здания в квадратных метрах
     /// </summary>
-    public double TotalBuildingArea { get; set; } = 0.0;
+    public double TotalBuildingAreaMeterSq { get; set; } = 0.0;
 }

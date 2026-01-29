@@ -21,6 +21,28 @@ public static class ParameterHelper
         throw new InvalidOperationException($"Значение для параметра {parameterKey} не может быть null");
     }
 
+    public static void SetInstanceOrTypeParameterValue(Element element, string parameterKey, object? value, StorageType storage)
+    {
+        if (value != null)
+        {
+            Parameter? parameter = GetInstanceOrTypeParameter(element, parameterKey);
+
+            if (parameter is null)
+            {
+                throw new InvalidOperationException($"Элемент не содержит параметр {parameterKey}");
+            }
+
+            if (ValidateParameter(parameter, storage))
+            {
+                Debug.Assert(SetValue(parameter, value));
+            }
+
+            return;
+        }
+
+        throw new InvalidOperationException($"Значение для параметра {parameterKey} не может быть null");
+    }
+
 
     private static bool ValidateParameter(Parameter parameter, StorageType storageType)
     {
