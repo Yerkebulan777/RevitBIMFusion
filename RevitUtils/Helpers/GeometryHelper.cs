@@ -116,15 +116,14 @@ namespace RevitUtils.Helpers
 
             while (remaining.Count > 0)
             {
-                Curve last = sorted[^1];
-                XYZ endPoint = last.GetEndPoint(1);
+                XYZ startPoint = sorted[0].GetEndPoint(0);
+                XYZ endPoint = sorted[^1].GetEndPoint(1);
 
                 bool found = false;
                 for (int idx = 0; idx < remaining.Count; idx++)
                 {
                     Curve next = remaining[idx];
 
-                    // Проверка начала следующей кривой (совпадает с концом предыдущей)
                     if (next.GetEndPoint(0).IsAlmostEqualTo(endPoint))
                     {
                         sorted.Add(next);
@@ -132,10 +131,23 @@ namespace RevitUtils.Helpers
                         found = true;
                         break;
                     }
-                    // Проверка конца следующей кривой (совпадает с концом предыдущей) -> разворот
                     else if (next.GetEndPoint(1).IsAlmostEqualTo(endPoint))
                     {
                         sorted.Add(next.CreateReversed());
+                        remaining.RemoveAt(idx);
+                        found = true;
+                        break;
+                    }
+                    else if (next.GetEndPoint(1).IsAlmostEqualTo(startPoint))
+                    {
+                        sorted.Insert(0, next);
+                        remaining.RemoveAt(idx);
+                        found = true;
+                        break;
+                    }
+                    else if (next.GetEndPoint(0).IsAlmostEqualTo(startPoint))
+                    {
+                        sorted.Insert(0, next.CreateReversed());
                         remaining.RemoveAt(idx);
                         found = true;
                         break;
