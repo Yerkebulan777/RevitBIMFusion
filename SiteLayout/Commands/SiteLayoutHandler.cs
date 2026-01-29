@@ -13,40 +13,6 @@ using System.Globalization;
 
 namespace SiteLayout.Commands;
 
-public class SiteLayoutSelectionFilter : ISelectionFilter
-{
-    public bool AllowElement(Element element)
-    {
-        if (element is null)
-            return false;
-
-        Category? category = element.Category;
-
-        if (category is null)
-            return false;
-
-        ElementId categoryId = category.Id;
-
-        // Линии модели
-        if (categoryId == new ElementId(BuiltInCategory.OST_Lines))
-            return true;
-
-        // Семейства формы (Mass)
-        if (categoryId == new ElementId(BuiltInCategory.OST_Mass))
-            return true;
-
-        if (categoryId == new ElementId(BuiltInCategory.OST_MassForm))
-            return true;
-
-        return false;
-    }
-
-    public bool AllowReference(Reference reference, XYZ position)
-    {
-        return false;
-    }
-}
-
 public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCreationService massService) : ICommandHandler
 {
     private readonly ILogger<SiteLayoutHandler> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
@@ -73,18 +39,18 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
 
             EnsureLandAreaGlobalParameter(doc);
 
-            IList<Reference> selectedReferences = uidoc.Selection.PickObjects(
-                ObjectType.Element,
-                new SiteLayoutSelectionFilter(),
-                "Выберите линии границ здания или форму (Mass)");
+            SiteLayoutSelectionFilter filter = new();
 
-            if (selectedReferences.Count == 0)
+            const string sms = "Выберите линии границ здания или форму";
+
+            IList<Reference> selectedReferences = uidoc.Selection.PickObjects(ObjectType.Element, filter, sms);
+            ICollection<ElementId> selectedIds = new HashSet<ElementId>(selectedReferences.Select(r => r.ElementId));
+
+            if (selectedIds.Count == 0)
             {
-                message = "Элементы не выбраны.";
+                message = "Не выбрано!";
                 return Result.Cancelled;
             }
-
-            ICollection<ElementId> selectedIds = [.. selectedReferences.Select(r => r.ElementId)];
 
             if (TryGetSelection(uidoc, selectedIds, out FamilyInstance? selectedMass, out IList<Curve>? сurves, out message))
             {

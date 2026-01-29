@@ -64,7 +64,12 @@ public static class ParameterHelper
             throw new InvalidOperationException($"Неверный тип {parameter!.Definition.Name}");
         }
 
-        return parameter.ClearValue();
+        if (parameter.IsShared)
+        {
+            return parameter.ClearValue();
+        }
+
+        return true;
     }
 
 
