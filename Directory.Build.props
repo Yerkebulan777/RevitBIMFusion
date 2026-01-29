@@ -28,7 +28,7 @@
         <PolyAdditions>true</PolyAdditions>
 
         <!-- ILRepack configuration: exclude assemblies to avoid merge conflicts -->
-		<RepackBinariesExcludes>System*.dll;RevitAPI*.dll;AdWindows.dll;UIFramework.dll</RepackBinariesExcludes>
+		<RepackBinariesExcludes>System*.dll;RevitAPI*.dll;AdWindows.dll;UIFramework.dll;Apartography.dll;SiteLayout.dll;Wpf.Ui.dll</RepackBinariesExcludes>
 
     </PropertyGroup>
 

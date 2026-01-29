@@ -15,6 +15,14 @@
                 <ui:ThemesDictionary Theme="Light" />
                 <ui:ControlsDictionary />
             </ResourceDictionary.MergedDictionaries>
+            <Style x:Key="ValidationNumberBoxStyle" TargetType="ui:NumberBox">
+                <Style.Triggers>
+                    <DataTrigger Binding="{Binding RelativeSource={RelativeSource Self}, Path=Tag}" Value="False">
+                        <Setter Property="BorderBrush" Value="#F44336" />
+                        <Setter Property="BorderThickness" Value="2" />
+                    </DataTrigger>
+                </Style.Triggers>
+            </Style>
         </ResourceDictionary>
     </Window.Resources>
 
@@ -28,7 +36,6 @@
             <ColumnDefinition Width="150" />
         </Grid.ColumnDefinitions>
         <Grid.RowDefinitions>
-            <RowDefinition Height="45" />
             <RowDefinition Height="45" />
             <RowDefinition Height="45" />
             <RowDefinition Height="45" />
@@ -133,6 +140,8 @@
             Minimum="0"
             SmallChange="10"
             SpinButtonPlacementMode="Inline"
+            Style="{StaticResource ValidationNumberBoxStyle}"
+            Tag="{Binding IsTypicalFloorSaleableAreaValid}"
             Value="{Binding TypicalFloorSaleableAreaSqM, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
 
         <!--  Реализуемая встроенная площадь коммерции  -->
@@ -152,6 +161,8 @@
             Minimum="0"
             SmallChange="10"
             SpinButtonPlacementMode="Inline"
+            Style="{StaticResource ValidationNumberBoxStyle}"
+            Tag="{Binding IsBuiltInCommercialAreaValid}"
             Value="{Binding BuiltInCommercialAreaSqM, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
 
         <!--  Реализуемая пристроенная площадь коммерции  -->
@@ -171,6 +182,8 @@
             Minimum="0"
             SmallChange="10"
             SpinButtonPlacementMode="Inline"
+            Style="{StaticResource ValidationNumberBoxStyle}"
+            Tag="{Binding IsAttachedCommercialAreaValid}"
             Value="{Binding AttachedCommercialAreaSqM, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
 
         <Border
@@ -192,8 +205,8 @@
                     FontWeight="SemiBold"
                     Text="Общая площадь здания ( м² ):" />
                 <TextBlock
-                    VerticalAlignment="Center"
                     HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
                     FontSize="16"
                     FontWeight="Bold"
                     Text="{Binding TotalBuildingAreaSqM, StringFormat={}{0:F2} м²}">
@@ -211,47 +224,9 @@
             </StackPanel>
         </Border>
 
-        <Border
-            Name="BuildingVolumeBorder"
-            Grid.Row="8"
-            Grid.ColumnSpan="2"
-            Height="50"
-            VerticalAlignment="Center"
-            Background="#F6F6F6"
-            CornerRadius="6">
-            <StackPanel
-                HorizontalAlignment="Left"
-                VerticalAlignment="Center"
-                Orientation="Horizontal">
-                <TextBlock
-                    Margin="5"
-                    HorizontalAlignment="Left"
-                    VerticalAlignment="Center"
-                    FontWeight="SemiBold"
-                    Text="Строительный объем ( м³ ):" />
-                <TextBlock
-                    VerticalAlignment="Center"
-                    HorizontalAlignment="Center"
-                    FontSize="16"
-                    FontWeight="Bold"
-                    Text="{Binding BuildingVolumeM3, StringFormat={}{0:F2} м³}">
-                    <TextBlock.Style>
-                        <Style TargetType="TextBlock">
-                            <Setter Property="Foreground" Value="#2196F3" />
-                            <Style.Triggers>
-                                <DataTrigger Binding="{Binding BuildingVolumeM3}" Value="0">
-                                    <Setter Property="Foreground" Value="#F44336" />
-                                </DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </TextBlock.Style>
-                </TextBlock>
-            </StackPanel>
-        </Border>
-
         <!--  Индикатор источника создания  -->
         <TextBlock
-            Grid.Row="9"
+            Grid.Row="8"
             Grid.ColumnSpan="2"
             Margin="5,0"
             HorizontalAlignment="Right"
@@ -262,7 +237,7 @@
             Text="{Binding CreationSourceText}" />
 
         <StackPanel
-            Grid.Row="10"
+            Grid.Row="9"
             Grid.ColumnSpan="2"
             HorizontalAlignment="Right"
             VerticalAlignment="Center"

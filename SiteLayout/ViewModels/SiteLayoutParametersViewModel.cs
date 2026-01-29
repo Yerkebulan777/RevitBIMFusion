@@ -21,6 +21,9 @@ public class SiteLayoutParametersViewModel : INotifyPropertyChanged
                 field = value;
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(BuildingVolumeM3));
+                OnPropertyChanged(nameof(IsTypicalFloorSaleableAreaValid));
+                OnPropertyChanged(nameof(IsBuiltInCommercialAreaValid));
+                OnPropertyChanged(nameof(IsAttachedCommercialAreaValid));
             }
         }
     }
@@ -169,6 +172,7 @@ public class SiteLayoutParametersViewModel : INotifyPropertyChanged
                 field = value;
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(BuildingVolumeM3));
+                OnPropertyChanged(nameof(IsTypicalFloorSaleableAreaValid));
             }
         }
     }
@@ -186,6 +190,7 @@ public class SiteLayoutParametersViewModel : INotifyPropertyChanged
                 field = value;
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(BuildingVolumeM3));
+                OnPropertyChanged(nameof(IsBuiltInCommercialAreaValid));
             }
         }
     }
@@ -203,9 +208,34 @@ public class SiteLayoutParametersViewModel : INotifyPropertyChanged
                 field = value;
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(BuildingVolumeM3));
+                OnPropertyChanged(nameof(IsAttachedCommercialAreaValid));
             }
         }
     }
+
+    /// <summary>
+    /// Валидность реализуемой площади типового этажа
+    /// </summary>
+    public bool IsTypicalFloorSaleableAreaValid =>
+        TypicalFloorSaleableAreaSqM > 0 &&
+        TypicalFloorSaleableAreaSqM >= TotalBuildingAreaSqM / 3.0 &&
+        TypicalFloorSaleableAreaSqM <= TotalBuildingAreaSqM;
+
+    /// <summary>
+    /// Валидность встроенной площади коммерции
+    /// </summary>
+    public bool IsBuiltInCommercialAreaValid =>
+        BuiltInCommercialAreaSqM > 0 &&
+        BuiltInCommercialAreaSqM >= TotalBuildingAreaSqM / 3.0 &&
+        BuiltInCommercialAreaSqM <= TotalBuildingAreaSqM;
+
+    /// <summary>
+    /// Валидность пристроенной площади коммерции
+    /// </summary>
+    public bool IsAttachedCommercialAreaValid =>
+        AttachedCommercialAreaSqM > 0 &&
+        AttachedCommercialAreaSqM >= TotalBuildingAreaSqM / 3.0 &&
+        AttachedCommercialAreaSqM <= TotalBuildingAreaSqM;
 
     /// <summary>
     /// Семейство создано из линий
