@@ -43,7 +43,17 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
 
             const string sms = "Выберите линии границ здания или форму";
 
-            IList<Reference> selectedReferences = uidoc.Selection.PickObjects(ObjectType.Element, filter, sms);
+            Reference firstReference = uidoc.Selection.PickObject(ObjectType.Element, filter, sms);
+            List<Reference> selectedReferences = [firstReference];
+
+            Element? firstElement = doc.GetElement(firstReference.ElementId);
+
+            if (firstElement is CurveElement or ModelCurve)
+            {
+                const string additionalSms = "Выберите остальные линии границ здания";
+                IList<Reference> additionalReferences = uidoc.Selection.PickObjects(ObjectType.Element, filter, additionalSms);
+                selectedReferences.AddRange(additionalReferences);
+            }
 
             ICollection<ElementId> selectedIds = new HashSet<ElementId>(selectedReferences.Select(r => r.ElementId));
 
