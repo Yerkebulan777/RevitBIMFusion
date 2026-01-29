@@ -17,10 +17,10 @@
     <PackageVersion Include="Revit_All_Main_Versions_API_x64" Version="$(RevitVersion).*" Condition="$(RevitVersion) != ''" />
     <PackageVersion Include="F23.StringSimilarity" Version="7.0.1" />
     <!-- Microsoft Extensions -->
-    <PackageVersion Include="Microsoft.Extensions.Hosting" Version="10.0.0" />
-    <PackageVersion Include="Microsoft.Extensions.Logging" Version="10.0.0" />
-    <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.0" />
-    <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="10.0.0" />
+    <PackageVersion Include="Microsoft.Extensions.Hosting" Version="8.0.1" />
+    <PackageVersion Include="Microsoft.Extensions.Logging" Version="8.0.1" />
+    <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="8.0.1" />
+    <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="8.0.1" />
     <!-- Logging and utilities -->
     <PackageVersion Include="NLog" Version="6.0.7" />
     <PackageVersion Include="NLog.Extensions.Logging" Version="6.1.0" />
