@@ -54,34 +54,17 @@ namespace RevitUtils.Helpers
             return eigenvector;
         }
 
-        public static bool IsParallel(XYZ vectorA, XYZ vectorB, double tolerance)
-        {
-            if (vectorA is null)
-            {
-                throw new ArgumentNullException(nameof(vectorA));
-            }
-            if (vectorB is null)
-            {
-                throw new ArgumentNullException(nameof(vectorB));
-            }
-
-            double length = Math.Abs(vectorA.CrossProduct(vectorB).GetLength());
-
-            return length < tolerance;
-        }
-
-
         public static bool IsPerpendicular(XYZ vectorA, XYZ vectorB, double tolerance)
         {
             // Для перпендикулярных векторов скалярное произведение равно 0
             return Math.Abs(vectorA.DotProduct(vectorB)) < tolerance;
         }
 
-
         public static bool IsParallel(XYZ vectorA, XYZ vectorB)
         {
             return vectorA.CrossProduct(vectorB).IsZeroLength();
         }
+
 
 
     }

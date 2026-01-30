@@ -1,0 +1,10 @@
+{
+  "version": 2,
+  "dependencies": {
+    ".NETFramework,Version=v4.8": {
+      "commonutils.guards": {
+        "type": "Project"
+      }
+    }
+  }
+}

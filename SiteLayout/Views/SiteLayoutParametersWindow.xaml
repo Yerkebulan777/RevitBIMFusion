@@ -130,19 +130,13 @@
             Margin="5,0"
             VerticalAlignment="Center"
             Text="Реализуемая площадь типового этажа (м²):" />
-        <ui:NumberBox
+        <ui:TextBox
             Grid.Row="4"
             Grid.Column="1"
             Margin="5,0"
             VerticalAlignment="Center"
-            ClearButtonEnabled="False"
             IsEnabled="{Binding IsEditable}"
-            Minimum="0"
-            SmallChange="10"
-            SpinButtonPlacementMode="Inline"
-            Style="{StaticResource ValidationNumberBoxStyle}"
-            Tag="{Binding IsTypicalFloorSaleableAreaValid}"
-            Value="{Binding TypicalFloorSaleableAreaSqM, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+            Text="{Binding TypicalFloorSaleableAreaSqM, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
 
         <!--  Реализуемая встроенная площадь коммерции  -->
         <TextBlock
@@ -151,19 +145,13 @@
             Margin="5,0"
             VerticalAlignment="Center"
             Text="Реализуемая встроенная площадь коммерции (м²):" />
-        <ui:NumberBox
+        <ui:TextBox
             Grid.Row="5"
             Grid.Column="1"
             Margin="5,0"
             VerticalAlignment="Center"
-            ClearButtonEnabled="False"
             IsEnabled="{Binding IsEditable}"
-            Minimum="0"
-            SmallChange="10"
-            SpinButtonPlacementMode="Inline"
-            Style="{StaticResource ValidationNumberBoxStyle}"
-            Tag="{Binding IsBuiltInCommercialAreaValid}"
-            Value="{Binding BuiltInCommercialAreaSqM, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+            Text="{Binding BuiltInCommercialAreaSqM, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
 
         <!--  Реализуемая пристроенная площадь коммерции  -->
         <TextBlock
@@ -172,19 +160,13 @@
             Margin="5,0"
             VerticalAlignment="Center"
             Text="Реализуемая пристроенная площадь коммерции (м²):" />
-        <ui:NumberBox
+        <ui:TextBox
             Grid.Row="6"
             Grid.Column="1"
             Margin="5,0"
             VerticalAlignment="Center"
-            ClearButtonEnabled="False"
             IsEnabled="{Binding IsEditable}"
-            Minimum="0"
-            SmallChange="10"
-            SpinButtonPlacementMode="Inline"
-            Style="{StaticResource ValidationNumberBoxStyle}"
-            Tag="{Binding IsAttachedCommercialAreaValid}"
-            Value="{Binding AttachedCommercialAreaSqM, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+            Text="{Binding AttachedCommercialAreaSqM, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
 
         <Border
             Name="TotalBuildingAreaBorder"
