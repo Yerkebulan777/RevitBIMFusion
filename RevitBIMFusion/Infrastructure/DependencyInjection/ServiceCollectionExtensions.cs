@@ -9,6 +9,32 @@ namespace RevitBIMFusion.Infrastructure.DependencyInjection;
 public static class ServiceCollectionExtensions
 {
     /// <summary>
+    /// Configures core services for the host
+    /// </summary>
+    public static IServiceCollection ConfigureServices(this IServiceCollection services)
+    {
+        if (services is null)
+        {
+            throw new ArgumentNullException(nameof(services));
+        }
+
+        return services.AddScrutorServices();
+    }
+
+    /// <summary>
+    /// Configures data access services
+    /// </summary>
+    public static IServiceCollection ConfigureDataAccess(this IServiceCollection services)
+    {
+        if (services is null)
+        {
+            throw new ArgumentNullException(nameof(services));
+        }
+
+        return services;
+    }
+
+    /// <summary>
     /// Adds services using Scrutor for automatic registration and decoration
     /// </summary>
     public static IServiceCollection AddScrutorServices(this IServiceCollection services)
@@ -49,7 +75,7 @@ public static class ServiceCollectionExtensions
 public class ServiceLifetimeAttribute : Attribute
 {
     public ServiceLifetime Lifetime { get; }
-    
+
     public ServiceLifetimeAttribute(ServiceLifetime lifetime)
     {
         Lifetime = lifetime;

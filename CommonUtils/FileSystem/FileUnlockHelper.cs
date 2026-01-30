@@ -11,7 +11,10 @@ public static class FileAccessChecker
     /// </summary>
     public static bool IsFileWritable(string filePath, out string? reason)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
+        if (string.IsNullOrWhiteSpace(filePath))
+        {
+            throw new ArgumentException("filePath is null or whitespace.", nameof(filePath));
+        }
 
         try
         {
@@ -36,7 +39,10 @@ public static class FileAccessChecker
     /// </summary>
     public static bool HasWriteAccess(string directoryPath)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(directoryPath);
+        if (string.IsNullOrWhiteSpace(directoryPath))
+        {
+            throw new ArgumentException("directoryPath is null or whitespace.", nameof(directoryPath));
+        }
 
         try
         {
@@ -70,4 +76,3 @@ public static class FileAccessChecker
 
 
 }
-

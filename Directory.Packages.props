@@ -50,10 +50,12 @@
         <PackageVersion Include="F23.StringSimilarity" Version="7.0.1"/>
         <PackageVersion Include="TextCopy" Version="6.2.1"/>
 
+
         <!-- System libraries -->
         <PackageVersion Include="Microsoft.Windows.CsWin32" Version="0.3.*"/>
         <PackageVersion Include="System.Drawing.Common" Version="10.0.0"/>
         <PackageVersion Include="System.Security.Cryptography.ProtectedData" Version="8.0.0"/>
+        <PackageVersion Include="System.Net.Http" Version="4.3.4"/>
         <PackageVersion Include="System.Memory" Version="4.6.3"/>
         <PackageVersion Include="System.ValueTuple" Version="4.6.1"/>
 
@@ -66,9 +68,6 @@
         <PackageVersion Include="Microsoft.VisualStudio.DiagnosticsHub.BenchmarkDotNetDiagnosers" Version="18.3.36812.1"/>
     </ItemGroup>
 
-    <!-- Development References -->
-    <ItemGroup>
-        <GlobalPackageReference Include="PolySharp" Version="1.15.0"/>
-    </ItemGroup>
+
 
 </Project>

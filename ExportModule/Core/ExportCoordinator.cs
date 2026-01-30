@@ -15,7 +15,8 @@ namespace ExportModule.Core
 
         public ExportCoordinator(ILogger<ExportCoordinator> logger)
         {
-            _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+            CommonUtils.Guards.ArgumentNullException.ThrowIfNull(logger, nameof(logger));
+            _logger = logger;
             _processors = new Dictionary<ExportType, IExportProcessor>
             {
                 { ExportType.Pdf, new PdfExportProcessor() },

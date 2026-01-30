@@ -8,7 +8,13 @@ namespace LevelAssignment
 {
     internal sealed class BoundaryCalculator(ILogger logger)
     {
-        private readonly ILogger _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        private readonly ILogger _logger = EnsureNotNull(logger, nameof(logger));
+
+        private static ILogger EnsureNotNull(ILogger value, string name)
+        {
+            CommonUtils.Guards.ArgumentNullException.ThrowIfNull(value, name);
+            return value;
+        }
 
         private double MinX { get; set; } = double.MaxValue;
         private double MaxX { get; set; } = double.MinValue;

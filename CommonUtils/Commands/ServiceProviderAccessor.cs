@@ -10,7 +10,8 @@ public static class ServiceProviderAccessor
 
     public static void Initialize(IServiceProvider services)
     {
-        Services = services ?? throw new ArgumentNullException(nameof(services));
+        CommonUtils.Guards.ArgumentNullException.ThrowIfNull(services, nameof(services));
+        Services = services;
     }
 
     public static void Reset()

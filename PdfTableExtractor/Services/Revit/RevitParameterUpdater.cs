@@ -1,4 +1,5 @@
 using Autodesk.Revit.DB;
+
 using Microsoft.Extensions.Logging;
 using PdfTableExtractor.Abstractions;
 using PdfTableExtractor.Models;
@@ -14,15 +15,15 @@ public sealed class RevitParameterUpdater : IRevitParameterUpdater
 
     public RevitParameterUpdater(ILogger<RevitParameterUpdater> logger)
     {
-        ArgumentNullException.ThrowIfNull(logger);
+        CommonUtils.Guards.ArgumentNullException.ThrowIfNull(logger, nameof(logger));
         _logger = logger;
     }
 
     public ApplyDataResult Apply(Document document, Definition targetParameter, IReadOnlyDictionary<string, string> markToValue)
     {
-        ArgumentNullException.ThrowIfNull(document);
-        ArgumentNullException.ThrowIfNull(targetParameter);
-        ArgumentNullException.ThrowIfNull(markToValue);
+        CommonUtils.Guards.ArgumentNullException.ThrowIfNull(document, nameof(document));
+        CommonUtils.Guards.ArgumentNullException.ThrowIfNull(targetParameter, nameof(targetParameter));
+        CommonUtils.Guards.ArgumentNullException.ThrowIfNull(markToValue, nameof(markToValue));
 
         List<Element> candidates = CollectElements(document, targetParameter, out string? preflightError);
 

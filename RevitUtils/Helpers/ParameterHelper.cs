@@ -23,13 +23,19 @@ public static class ParameterHelper
 
     public static void SetInstanceOrTypeValue(Element element, string parameterKey, object? value, StorageType storage)
     {
-        ArgumentNullException.ThrowIfNull(element, nameof(element));
+        if (element is null)
+        {
+            throw new ArgumentNullException(nameof(element));
+        }
 
         Parameter? parameter = GetInstanceOrTypeParameter(element, parameterKey);
 
         if (ValidateParameter(parameter, storage))
         {
-            ArgumentNullException.ThrowIfNull(value, nameof(value));
+            if (value is null)
+            {
+                throw new ArgumentNullException(nameof(value));
+            }
             Debug.Assert(SetValue(parameter!, value));
         }
 
@@ -38,7 +44,10 @@ public static class ParameterHelper
 
     private static bool ValidateParameter(Parameter? parameter, StorageType storageType)
     {
-        ArgumentNullException.ThrowIfNull(parameter, nameof(parameter));
+        if (parameter is null)
+        {
+            throw new ArgumentNullException(nameof(parameter));
+        }
 
         if (parameter.StorageType != storageType)
         {

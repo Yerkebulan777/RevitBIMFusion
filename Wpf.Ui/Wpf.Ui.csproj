@@ -11,7 +11,9 @@
     </ItemGroup>
 
     <ItemGroup Condition="'$(TargetFramework)' == 'net48'">
+
         <PackageReference Include="System.ValueTuple"/>
+
     </ItemGroup>
 
     <ItemGroup>

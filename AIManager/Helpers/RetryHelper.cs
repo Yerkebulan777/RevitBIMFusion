@@ -10,10 +10,7 @@ namespace AIManager.Helpers
         /// </summary>
         public static async Task<T> ExecuteWithRetryAsync<T>(Func<Task<T>> action, int maxRetries, int delayMs)
         {
-            if (action == null)
-            {
-                throw new ArgumentNullException(nameof(action));
-            }
+            CommonUtils.Guards.ArgumentNullException.ThrowIfNull(action, nameof(action));
 
             if (maxRetries < 1)
             {

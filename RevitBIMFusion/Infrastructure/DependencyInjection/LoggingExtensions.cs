@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Serilog;
 using Serilog.Events;
+using System.IO;
 
 namespace RevitBIMFusion.Infrastructure.DependencyInjection;
 
@@ -15,7 +16,10 @@ public static class LoggingExtensions
     /// </summary>
     public static IServiceCollection AddSerilogLogging(this IServiceCollection services)
     {
-        ArgumentNullException.ThrowIfNull(services);
+        if (services is null)
+        {
+            throw new ArgumentNullException(nameof(services));
+        }
 
         string documentsPath = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
         string logDir = Path.Combine(documentsPath, "RevitBIMFusion", "Logs");

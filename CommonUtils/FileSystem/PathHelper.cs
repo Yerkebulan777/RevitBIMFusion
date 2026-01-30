@@ -112,7 +112,7 @@ namespace CommonUtils.FileSystem
             {
                 if (key?.GetValue("RemotePath") is string remotePath && !string.IsNullOrEmpty(remotePath))
                 {
-                    inputPath = remotePath + inputPath[2..];
+                    inputPath = remotePath + inputPath.Substring(2);
                 }
             }
 

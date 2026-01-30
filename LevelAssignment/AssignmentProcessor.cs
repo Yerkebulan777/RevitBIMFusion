@@ -8,9 +8,15 @@ namespace LevelAssignment
 {
     public sealed class AssignmentProcessor(Document document, ILogger logger)
     {
-        private readonly Document _document = document ?? throw new ArgumentNullException(nameof(document));
-        private readonly ILogger _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        private readonly Document _document = EnsureNotNull(document, nameof(document));
+        private readonly ILogger _logger = EnsureNotNull(logger, nameof(logger));
         private readonly FloorInfoGenerator _floorInfoGenerator = new(logger);
+
+        private static T EnsureNotNull<T>(T value, string name) where T : class
+        {
+            CommonUtils.Guards.ArgumentNullException.ThrowIfNull(value, name);
+            return value;
+        }
         private readonly BoundaryCalculator _boundaryCalculator = new(logger);
 
         private ElementMulticategoryFilter ModelCategoryFilter { get; set; }

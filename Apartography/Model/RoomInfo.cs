@@ -9,8 +9,10 @@ namespace Apartography.Model
         public readonly RoomMapItem Mapping;
         public RoomInfo(Room room, RoomMapItem mapping)
         {
-            Instance = room ?? throw new ArgumentNullException(nameof(room));
-            Mapping = mapping ?? throw new ArgumentNullException(nameof(mapping));
+            CommonUtils.Guards.ArgumentNullException.ThrowIfNull(room, nameof(room));
+            CommonUtils.Guards.ArgumentNullException.ThrowIfNull(mapping, nameof(mapping));
+            Instance = room;
+            Mapping = mapping;
 
             if (double.TryParse(mapping.Index, NumberStyles.Float, CultureInfo.InvariantCulture, out double index))
             {

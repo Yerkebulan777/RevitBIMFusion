@@ -25,7 +25,10 @@ public abstract class DispatchedRevitCommand<THandler> : ExternalCommand where T
         IServiceProvider services = GetServiceProvider();
         using IServiceScope scope = services.CreateScope();
         THandler? handler = scope.ServiceProvider.GetService<THandler>();
-        ArgumentNullException.ThrowIfNull(handler, $"{typeof(THandler).FullName}");
+        if (handler is null)
+        {
+            throw new InvalidOperationException($"{typeof(THandler).FullName} не зарегистрирован в контейнере DI.");
+        }
         Result result = handler.Execute(context, out string message);
         StringHelper.CopyToClipboard(message);
         ErrorMessage = message;

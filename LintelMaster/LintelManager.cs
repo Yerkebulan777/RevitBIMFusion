@@ -12,7 +12,8 @@ namespace LintelMaster
 
         public LintelManager(GroupingConfig config)
         {
-            _config = config ?? throw new ArgumentNullException(nameof(config));
+            CommonUtils.Guards.ArgumentNullException.ThrowIfNull(config, nameof(config));
+            _config = config;
         }
 
         /// <summary>

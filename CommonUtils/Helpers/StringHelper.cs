@@ -6,7 +6,7 @@ namespace CommonUtils.Helpers
 {
     public static class StringHelper
     {
-        private static readonly HashSet<char> InvalidChars = [.. Path.GetInvalidFileNameChars()];
+        private static readonly HashSet<char> InvalidChars = new(Path.GetInvalidFileNameChars());
 
         public static string NormalizeLength(this string textLine, int lenght = 100)
         {
@@ -16,7 +16,7 @@ namespace CommonUtils.Helpers
 
                 if (emptyIndex != -1)
                 {
-                    textLine = $"{textLine[..emptyIndex].Trim()}...";
+                    textLine = $"{textLine.Substring(0, emptyIndex).Trim()}...";
                 }
             }
 

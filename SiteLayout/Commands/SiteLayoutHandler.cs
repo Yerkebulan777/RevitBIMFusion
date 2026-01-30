@@ -29,9 +29,18 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
         FamilyInstance? instanceMass = null;
         SiteLayoutParameters? resultParameters = null;
 
-        ArgumentNullException.ThrowIfNull(doc, nameof(doc));
-        ArgumentNullException.ThrowIfNull(uiapp, nameof(uiapp));
-        ArgumentNullException.ThrowIfNull(activeView, nameof(activeView));
+        if (doc is null)
+        {
+            throw new ArgumentNullException(nameof(doc));
+        }
+        if (uiapp is null)
+        {
+            throw new ArgumentNullException(nameof(uiapp));
+        }
+        if (activeView is null)
+        {
+            throw new ArgumentNullException(nameof(activeView));
+        }
 
         try
         {
@@ -235,8 +244,14 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
 
         GlobalParameter? globalParam = GlobalParameterHelper.GetOrCreateGlobalParameter(doc, ParameterConstants.LandAreaParameterName, SpecTypeId.Area);
 
-        ArgumentNullException.ThrowIfNull(globalParam, $"Параметр '{ParameterConstants.LandAreaParameterName}' не найден.");
-        ArgumentNullException.ThrowIfNull(landAreaParam, $"Параметр '{ParameterConstants.SiteAreaParameterName}' не найден.");
+        if (globalParam is null)
+        {
+            throw new ArgumentNullException(nameof(globalParam), $"Параметр '{ParameterConstants.LandAreaParameterName}' не найден.");
+        }
+        if (landAreaParam is null)
+        {
+            throw new ArgumentNullException(nameof(landAreaParam), $"Параметр '{ParameterConstants.SiteAreaParameterName}' не найден.");
+        }
 
         if (landAreaParam is null)
         {
@@ -277,15 +292,42 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
         Parameter? createdFromLinesMarker = ParameterHelper.GetInstanceOrTypeParameter(massInstance, ParameterConstants.CreatedFromLinesMarkerParameterName);
 
         // Проверки на null (выбросить исключение если параметр отсутствует)
-        ArgumentNullException.ThrowIfNull(landArea, $"Параметр '{ParameterConstants.SiteAreaParameterName}' не найден.");
-        ArgumentNullException.ThrowIfNull(parapetParam, $"Параметр '{ParameterConstants.ParapetHeightParameterName}' не найден.");
-        ArgumentNullException.ThrowIfNull(totalFloorsParam, $"Параметр '{ParameterConstants.TotalFloorsParameterName}' не найден.");
-        ArgumentNullException.ThrowIfNull(firstFloorParam, $"Параметр '{ParameterConstants.FirstFloorHeightParameterName}' не найден.");
-        ArgumentNullException.ThrowIfNull(typicalFloorParam, $"Параметр '{ParameterConstants.TypicalFloorHeightParameterName}' не найден.");
-        ArgumentNullException.ThrowIfNull(totalBuildingArea, $"Параметр '{ParameterConstants.TotalBuildingAreaParameterName}' не найден.");
-        ArgumentNullException.ThrowIfNull(typicalFloorSaleableArea, $"Параметр '{ParameterConstants.TypicalFloorSaleableAreaParameterName}' не найден.");
-        ArgumentNullException.ThrowIfNull(builtInCommercialArea, $"Параметр '{ParameterConstants.BuiltInCommercialAreaParameterName}' не найден.");
-        ArgumentNullException.ThrowIfNull(attachedCommercialArea, $"Параметр '{ParameterConstants.AttachedCommercialAreaParameterName}' не найден.");
+        if (landArea is null)
+        {
+            throw new ArgumentNullException(nameof(landArea), $"Параметр '{ParameterConstants.SiteAreaParameterName}' не найден.");
+        }
+        if (parapetParam is null)
+        {
+            throw new ArgumentNullException(nameof(parapetParam), $"Параметр '{ParameterConstants.ParapetHeightParameterName}' не найден.");
+        }
+        if (totalFloorsParam is null)
+        {
+            throw new ArgumentNullException(nameof(totalFloorsParam), $"Параметр '{ParameterConstants.TotalFloorsParameterName}' не найден.");
+        }
+        if (firstFloorParam is null)
+        {
+            throw new ArgumentNullException(nameof(firstFloorParam), $"Параметр '{ParameterConstants.FirstFloorHeightParameterName}' не найден.");
+        }
+        if (typicalFloorParam is null)
+        {
+            throw new ArgumentNullException(nameof(typicalFloorParam), $"Параметр '{ParameterConstants.TypicalFloorHeightParameterName}' не найден.");
+        }
+        if (totalBuildingArea is null)
+        {
+            throw new ArgumentNullException(nameof(totalBuildingArea), $"Параметр '{ParameterConstants.TotalBuildingAreaParameterName}' не найден.");
+        }
+        if (typicalFloorSaleableArea is null)
+        {
+            throw new ArgumentNullException(nameof(typicalFloorSaleableArea), $"Параметр '{ParameterConstants.TypicalFloorSaleableAreaParameterName}' не найден.");
+        }
+        if (builtInCommercialArea is null)
+        {
+            throw new ArgumentNullException(nameof(builtInCommercialArea), $"Параметр '{ParameterConstants.BuiltInCommercialAreaParameterName}' не найден.");
+        }
+        if (attachedCommercialArea is null)
+        {
+            throw new ArgumentNullException(nameof(attachedCommercialArea), $"Параметр '{ParameterConstants.AttachedCommercialAreaParameterName}' не найден.");
+        }
         // Маркер может отсутствовать (для семейств созданных вручную) - не проверяем
 
         return new SiteLayoutParameters

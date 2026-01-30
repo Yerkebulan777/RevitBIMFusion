@@ -4,16 +4,22 @@ using Microsoft.Extensions.Logging;
 
 namespace Apartography.Analyzers
 {
-    public class AreaCalculator(ILogger logger)
+    public class AreaCalculator
     {
-        private readonly ILogger _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        private readonly ILogger _logger;
 
-        private const double SQFT_TO_SQM = 0.09290304; //     
-        private const double AREA_THRESHOLD = 0.5; //      
-        private const int ROUNDING_PRECISION = 2; //  
+        public AreaCalculator(ILogger logger)
+        {
+            CommonUtils.Guards.ArgumentNullException.ThrowIfNull(logger, nameof(logger));
+            _logger = logger;
+        }
+
+        private const double SQFT_TO_SQM = 0.09290304; //
+        private const double AREA_THRESHOLD = 0.5; //
+        private const int ROUNDING_PRECISION = 2; //
 
         /// <summary>
-        ///       
+        ///
         /// </summary>
         public Dictionary<string, ApartmentInfo> ProcessRooms(List<RoomInfo> roomInfos)
         {

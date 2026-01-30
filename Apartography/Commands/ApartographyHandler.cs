@@ -9,8 +9,14 @@ namespace Apartography.Commands;
 
 public sealed class ApartographyHandler(ILogger<ApartographyHandler> logger, RoomAnalyzer analyzer) : ICommandHandler
 {
-    private readonly ILogger<ApartographyHandler> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
-    private readonly RoomAnalyzer _analyzer = analyzer ?? throw new ArgumentNullException(nameof(analyzer));
+    private readonly ILogger<ApartographyHandler> _logger = EnsureNotNull(logger, nameof(logger));
+    private readonly RoomAnalyzer _analyzer = EnsureNotNull(analyzer, nameof(analyzer));
+
+    private static T EnsureNotNull<T>(T value, string name) where T : class
+    {
+        CommonUtils.Guards.ArgumentNullException.ThrowIfNull(value, name);
+        return value;
+    }
 
     public Result Execute(CommandContext context, out string message)
     {

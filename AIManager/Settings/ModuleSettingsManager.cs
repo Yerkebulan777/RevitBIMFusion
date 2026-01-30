@@ -4,11 +4,18 @@ using System.IO;
 
 namespace AIManager.Settings
 {
-    public abstract class ModuleSettingsManager<TSettings>(string moduleName, ILogger logger) where TSettings : class, new()
+    public abstract class ModuleSettingsManager<TSettings> where TSettings : class, new()
     {
-        private readonly ILogger _logger = logger ?? throw new ArgumentNullException(nameof(logger));
-        private readonly string _settingsFilePath = InitializeSettingsPath(moduleName);
+        private readonly ILogger _logger;
+        private readonly string _settingsFilePath;
         public TSettings Settings { get; protected set; } = new TSettings();
+
+        protected ModuleSettingsManager(string moduleName, ILogger logger)
+        {
+            CommonUtils.Guards.ArgumentNullException.ThrowIfNull(logger, nameof(logger));
+            _logger = logger;
+            _settingsFilePath = InitializeSettingsPath(moduleName);
+        }
 
         private static string InitializeSettingsPath(string moduleName)
         {

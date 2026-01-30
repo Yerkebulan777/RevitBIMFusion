@@ -7,8 +7,14 @@ namespace ExampleModule.Commands;
 
 public sealed class AboutCommandHandler(ILogger<AboutCommandHandler> logger, AboutView aboutView) : ICommandHandler
 {
-    private readonly ILogger<AboutCommandHandler> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
-    private readonly AboutView _aboutView = aboutView ?? throw new ArgumentNullException(nameof(aboutView));
+    private readonly ILogger<AboutCommandHandler> _logger = EnsureNotNull(logger, nameof(logger));
+    private readonly AboutView _aboutView = EnsureNotNull(aboutView, nameof(aboutView));
+
+    private static T EnsureNotNull<T>(T value, string name) where T : class
+    {
+        CommonUtils.Guards.ArgumentNullException.ThrowIfNull(value, name);
+        return value;
+    }
 
     public Result Execute(CommandContext context, out string message)
     {

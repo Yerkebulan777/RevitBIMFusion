@@ -1,4 +1,5 @@
 using Autodesk.Revit.DB;
+
 using Microsoft.Extensions.Logging;
 using PdfTableExtractor.Abstractions;
 using PdfTableExtractor.Models;
@@ -14,13 +15,13 @@ public sealed class RevitParameterProvider : IRevitParameterProvider
 
     public RevitParameterProvider(ILogger<RevitParameterProvider> logger)
     {
-        ArgumentNullException.ThrowIfNull(logger);
+        CommonUtils.Guards.ArgumentNullException.ThrowIfNull(logger, nameof(logger));
         _logger = logger;
     }
 
     public IReadOnlyList<RevitParameterInfo> GetTextParameters(Document document)
     {
-        ArgumentNullException.ThrowIfNull(document);
+        CommonUtils.Guards.ArgumentNullException.ThrowIfNull(document, nameof(document));
 
         List<RevitParameterInfo> parameters = [];
 

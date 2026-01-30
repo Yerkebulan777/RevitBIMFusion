@@ -54,9 +54,18 @@ public class MassCreationService(ILogger<MassCreationService> logger)
 
     public void ApplySiteLayoutToExistingMass(Document doc, FamilyInstance massInstance, SiteLayoutParameters parameters, View? activeView = null)
     {
-        ArgumentNullException.ThrowIfNull(doc, nameof(doc));
-        ArgumentNullException.ThrowIfNull(parameters, nameof(parameters));
-        ArgumentNullException.ThrowIfNull(massInstance, nameof(massInstance));
+        if (doc is null)
+        {
+            throw new ArgumentNullException(nameof(doc));
+        }
+        if (parameters is null)
+        {
+            throw new ArgumentNullException(nameof(parameters));
+        }
+        if (massInstance is null)
+        {
+            throw new ArgumentNullException(nameof(massInstance));
+        }
 
         _logger.LogInformation("Applying site layout to existing mass {MassId}", massInstance.Id);
 

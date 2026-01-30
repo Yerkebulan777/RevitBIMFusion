@@ -13,6 +13,7 @@
 
     <ItemGroup>
         <ProjectReference Include="..\CommonUtils\CommonUtils.csproj"/>
+        <ProjectReference Include="..\CommonUtils.Guards\CommonUtils.Guards.csproj"/>
         <ProjectReference Include="..\RevitUtils\RevitUtils.csproj"/>
         <ProjectReference Include="..\Wpf.Ui\Wpf.Ui.csproj"/>
     </ItemGroup>
