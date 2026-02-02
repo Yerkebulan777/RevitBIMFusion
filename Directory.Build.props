@@ -10,7 +10,7 @@
     </PropertyGroup>
 
 	<PropertyGroup>
-		<PolySharpIncludeGeneratedTypes>System.Runtime.CompilerServices.IsExternalInit;System.Runtime.CompilerServices.RequiredMemberAttribute;System.Runtime.CompilerServices.CompilerFeatureRequiredAttribute;System.Runtime.CompilerServices.SetsRequiredMembersAttribute;System.Diagnostics.CodeAnalysis.SetsRequiredMembersAttribute;System.Diagnostics.CodeAnalysis.NotNullWhenAttribute;System.Diagnostics.CodeAnalysis.DoesNotReturnAttribute;System.Index;System.Range</PolySharpIncludeGeneratedTypes>
+		<PolySharpIncludeGeneratedTypes>System.Runtime.CompilerServices.IsExternalInit;System.Runtime.CompilerServices.RequiredMemberAttribute;System.Runtime.CompilerServices.CompilerFeatureRequiredAttribute;System.Diagnostics.CodeAnalysis.NotNullWhenAttribute;System.Diagnostics.CodeAnalysis.DoesNotReturnAttribute;System.Index;System.Range</PolySharpIncludeGeneratedTypes>
 	</PropertyGroup>
 
 	<ItemGroup>
