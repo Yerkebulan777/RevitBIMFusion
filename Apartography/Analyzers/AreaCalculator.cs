@@ -11,6 +11,7 @@ namespace Apartography.Analyzers
         public AreaCalculator(ILogger logger)
         {
             CommonUtils.Guards.ArgumentNullException.ThrowIfNull(logger, nameof(logger));
+
             _logger = logger;
         }
 

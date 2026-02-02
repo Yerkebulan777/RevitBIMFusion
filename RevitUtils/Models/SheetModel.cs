@@ -2,20 +2,19 @@
 
 namespace RevitUtils.Models
 {
-    public record SheetModel(ElementId ElementId)
+    public class SheetModel(ElementId elementId)
     {
-        public readonly ElementId SheetId = ElementId;
-        public required string SheetName { get; init; }
-        public required string OrganizationGroupName { get; init; }
-        public required PageOrientationType Orientation { get; init; }
-        public required double DigitalSheetNumber { get; init; }
-        public required bool IsColorEnabled { get; init; }
-        public required double HeightInMm { get; init; }
-        public required double WidthInMm { get; init; }
+        public ElementId ElementId { get; } = elementId;
+        public ElementId SheetId { get; } = elementId;
+        public required string SheetName { get; set; }
+        public required string OrganizationGroupName { get; set; }
+        public PageOrientationType Orientation { get; set; }
+        public double DigitalSheetNumber { get; set; }
+        public bool IsColorEnabled { get; set; }
+        public double HeightInMm { get; set; }
+        public double WidthInMm { get; set; }
         public bool IsSuccessfully { get; set; }
         public string? RevitFilePath { get; set; }
         public string? TempFilePath { get; set; }
-
-
     }
 }

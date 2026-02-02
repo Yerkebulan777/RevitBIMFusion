@@ -1,5 +1,3 @@
-using System;
-
 namespace CommonUtils.Guards
 {
     /// <summary>
