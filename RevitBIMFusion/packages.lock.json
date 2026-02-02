@@ -101,12 +101,6 @@
         "resolved": "2023.1.80",
         "contentHash": "OpQeVRGkJZTbKJTD0c3WYbQrFLwFbnbYSsZzXidQyTTM7+S7geuuchU/pZekT6QaJ+/jDO8A19BnzG5VEtCFqw=="
       },
-      "Nice3point.Revit.Build.Tasks": {
-        "type": "Direct",
-        "requested": "[1.*, )",
-        "resolved": "1.1.2",
-        "contentHash": "D4zePos2Z14KXyHX1qkd81vRwpef4kMa3/HJT7HkSsK1qgbFnvbZ2wGfUL+YyFt0DaX/4D2J44NwjCNTxHVdrA=="
-      },
       "Nice3point.Revit.Extensions": {
         "type": "Direct",
         "requested": "[2023.*, )",

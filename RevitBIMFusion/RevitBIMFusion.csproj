@@ -1,15 +1,13 @@
-<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Nice3point.Revit.Sdk/6.0.2">
 
     <PropertyGroup>
         <UseWPF>true</UseWPF>
+		<DeployAddin>true</DeployAddin>
+		<LaunchRevit>true</LaunchRevit>
+		<IsRepackable>true</IsRepackable>
+		<LaunchRevit>true</LaunchRevit>
+		<StartArguments>/language ENG</StartArguments>
         <EnableDynamicLoading>true</EnableDynamicLoading>
-    </PropertyGroup>
-
-    <!-- Launch configuration -->
-    <PropertyGroup>
-        <StartAction>Program</StartAction>
-        <StartProgram>C:\Program Files\Autodesk\Revit $(RevitVersion)\Revit.exe</StartProgram>
-        <StartArguments>/language ENG</StartArguments>
     </PropertyGroup>
 
     <!-- Build configuration -->
@@ -21,7 +19,6 @@
 
     <ItemGroup>
         <!-- Revit references -->
-        <PackageReference Include="Nice3point.Revit.Build.Tasks"/>
         <PackageReference Include="Nice3point.Revit.Toolkit"/>
         <PackageReference Include="Nice3point.Revit.Extensions"/>
         <PackageReference Include="Nice3point.Revit.Api.RevitAPI"/>
