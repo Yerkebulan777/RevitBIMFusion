@@ -90,8 +90,8 @@
         </ItemGroup>
         <Copy SourceFiles="@(ExcludedAddinAssemblies)"
               DestinationFolder="$(AppData)\Autodesk\Revit\Addins\$(RevitVersion)\$(AssemblyName)"
-              SkipUnchangedFiles="true"
-              Condition="Exists('%(ExcludedAddinAssemblies.FullPath)')" />
+              Condition="Exists('%(ExcludedAddinAssemblies.FullPath)')" 
+			  SkipUnchangedFiles="true"/>
     </Target>
 
 </Project>
