@@ -7,6 +7,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Reflection;
 using Serilog;
+using Serilog.Events;
 
 namespace RevitBIMFusion.Infrastructure.Hosting;
 
@@ -22,33 +23,23 @@ public static class ServiceProviderHost
         {
             if (_host is null)
             {
-                HostBuilder builder = new();
+                ConfigureSerilog();
 
-                // Явно настраиваем окружение хоста для контекста плагина Revit
-                // Revit.exe - это неуправляемое приложение, где Assembly.GetEntryAssembly() возвращает null
-                // Явная установка окружения избегает определения окружения, которое может обращаться к entry assembly
-                builder.UseEnvironment("Production");
-
-                // Настраиваем конфигурацию хоста, чтобы предотвратить добавление неожиданных источников
-                builder.ConfigureHostConfiguration(config =>
+                var builder = new HostApplicationBuilder(new HostApplicationBuilderSettings
                 {
-                    // Очищаем любые источники конфигурации хоста по умолчанию, которые могут быть добавлены зависимостями
-                    config.Sources.Clear();
-
-                    // Добавляем только необходимую конфигурацию хоста
-                    // Примечание: Конфигурация хоста минимальна и используется только для настройки IHostEnvironment
-                    // Конфигурация приложения (если нужна) будет добавлена в ConfigureAppConfiguration
+                    ContentRootPath = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location),
+                    DisableDefaults = true
                 });
 
-                _ = builder.ConfigureServices((context, services) =>
-                {
-                    _ = services.AddSerilogLogging();
-                    _ = services.AddScrutorServices();
-                    RegisterModules(services);
-                });
+                // Logging
+                builder.Logging.ClearProviders();
+                builder.Logging.AddSerilog(Log.Logger, dispose: true);
+
+                // Services
+                _ = builder.Services.AddScrutorServices();
+                RegisterModules(builder.Services);
 
                 _host = builder.Build();
-
                 _host.Start();
 
                 ILogger<IHost>? logger = _host.Services.GetService<ILogger<IHost>>();
@@ -62,7 +53,6 @@ public static class ServiceProviderHost
             _host = null;
             throw;
         }
-
     }
 
     public static T? GetService<T>()
@@ -89,6 +79,43 @@ public static class ServiceProviderHost
 
         try { _host.StopAsync().GetAwaiter().GetResult(); }
         finally { _host.Dispose(); _host = null; }
+    }
+
+    private static void ConfigureSerilog()
+    {
+        string documentsPath = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+        string logDir = Path.Combine(documentsPath, "RevitBIMFusion", "Logs");
+
+        try
+        {
+            if (!Directory.Exists(logDir))
+            {
+                Directory.CreateDirectory(logDir);
+            }
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"Failed to create log directory: {ex.Message}");
+        }
+
+        string logFilePath = Path.Combine(logDir, "RevitBIMFusion_.log");
+
+        Log.Logger = new LoggerConfiguration()
+            .MinimumLevel.Debug()
+            .MinimumLevel.Override("Microsoft", LogEventLevel.Warning)
+            .MinimumLevel.Override("System", LogEventLevel.Warning)
+            .Enrich.FromLogContext()
+            .WriteTo.Debug(
+                outputTemplate: "{Timestamp:HH:mm:ss} [{Level:u3}] {SourceContext}: {Message:lj}{NewLine}{Exception}")
+            .WriteTo.File(
+                path: logFilePath,
+                outputTemplate: "{Timestamp:yyyy-MM-dd HH:mm:ss.fff} | {Level:u5} | {SourceContext} | {Message:lj}{NewLine}{Exception}",
+                rollingInterval: RollingInterval.Day,
+                fileSizeLimitBytes: 10 * 1024 * 1024,
+                retainedFileCountLimit: 7,
+                encoding: System.Text.Encoding.UTF8,
+                shared: true)
+            .CreateLogger();
     }
 
     private static void RegisterModules(IServiceCollection services)
