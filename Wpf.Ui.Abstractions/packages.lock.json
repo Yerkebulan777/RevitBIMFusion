@@ -7,12 +7,6 @@
         "requested": "[1.15.0, )",
         "resolved": "1.15.0",
         "contentHash": "FbU0El+EEjdpuIX4iDbeS7ki1uzpJPx8vbqOzEtqnl1GZeAGJfq+jCbxeJL2y0EPnUNk8dRnnqR2xnYXg9Tf+g=="
-      },
-      "commonutils.guards": {
-        "type": "Project",
-        "dependencies": {
-          "PolySharp": "[1.15.0, )"
-        }
       }
     }
   }

@@ -155,7 +155,7 @@
         "type": "Project",
         "dependencies": {
           "Microsoft.Extensions.Logging.Abstractions": "[9.0.3, )",
-          "Nice3point.Revit.Toolkit": "[2023.*, )",
+          "Nice3point.Revit.Toolkit": "[2024.*, )",
           "PolySharp": "[1.15.0, )",
           "System.Drawing.Common": "[10.0.0, )",
           "TextCopy": "[6.2.1, )"
@@ -221,9 +221,9 @@
       },
       "Nice3point.Revit.Toolkit": {
         "type": "CentralTransitive",
-        "requested": "[2023.*, )",
-        "resolved": "2023.3.0",
-        "contentHash": "S1BriOVLBy0nYmxXk+ORO2oQ0+jX8KwlHN4bDE1Z8V1LkDqq0U6b0OqguojGUdKG4XwBMFfqb446hTajUBItcw=="
+        "requested": "[2024.*, )",
+        "resolved": "2024.2.0",
+        "contentHash": "A54JYZSNLwaAl5OEOLGBwczNHSJbp0o4n9SnOH3XTYYPdwnZWu0HvGNZg4LWi78QofYGGUW6WnQagPU4Atq//w=="
       },
       "System.Drawing.Common": {
         "type": "CentralTransitive",

@@ -23,6 +23,23 @@ public static class ServiceProviderHost
             if (_host is null)
             {
                 HostBuilder builder = new();
+
+                // Явно настраиваем окружение хоста для контекста плагина Revit
+                // Revit.exe - это неуправляемое приложение, где Assembly.GetEntryAssembly() возвращает null
+                // Явная установка окружения избегает определения окружения, которое может обращаться к entry assembly
+                builder.UseEnvironment("Production");
+
+                // Настраиваем конфигурацию хоста, чтобы предотвратить добавление неожиданных источников
+                builder.ConfigureHostConfiguration(config =>
+                {
+                    // Очищаем любые источники конфигурации хоста по умолчанию, которые могут быть добавлены зависимостями
+                    config.Sources.Clear();
+
+                    // Добавляем только необходимую конфигурацию хоста
+                    // Примечание: Конфигурация хоста минимальна и используется только для настройки IHostEnvironment
+                    // Конфигурация приложения (если нужна) будет добавлена в ConfigureAppConfiguration
+                });
+
                 _ = builder.ConfigureServices((context, services) =>
                 {
                     _ = services.AddSerilogLogging();
