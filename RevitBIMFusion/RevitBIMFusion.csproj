@@ -28,6 +28,9 @@
             SiteLayout*.dll;
             Wpf.Ui*.dll
         </RepackBinariesExcludes>
+        <!-- ILRepack warnings about System.Index/Range methods are cosmetic (PolySharp stubs work correctly at runtime)
+             The warnings are logged to ILRepack.log for reference. These can be safely ignored. -->
+        <ILRepackArguments>/log:$(OutputPath)ILRepack.log /allowdup</ILRepackArguments>
     </PropertyGroup>
 
     <!-- NuGet package references -->
@@ -90,7 +93,7 @@
         </ItemGroup>
         <Copy SourceFiles="@(ExcludedAddinAssemblies)"
               DestinationFolder="$(AppData)\Autodesk\Revit\Addins\$(RevitVersion)\$(AssemblyName)"
-              Condition="Exists('%(ExcludedAddinAssemblies.FullPath)')" 
+              Condition="Exists('%(ExcludedAddinAssemblies.FullPath)')"
 			  SkipUnchangedFiles="true"/>
     </Target>
 
