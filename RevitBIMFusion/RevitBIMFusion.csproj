@@ -98,23 +98,4 @@
         <ProjectReference Include="..\SiteLayout\SiteLayout.csproj" />
     </ItemGroup>
 
-    <!-- Custom build target: Copy excluded assemblies to Revit Addins folder
-         These assemblies are excluded from ILRepack and loaded dynamically at runtime -->
-    <Target Name="CopyExcludedAddinAssemblies"
-            AfterTargets="DeployRevitAddinFiles"
-            Condition="'$(DeployRevitAddin)' == 'true'">
-        <ItemGroup>
-            <ExcludedAddinAssemblies Include="$(TargetDir)CommonUtils.dll" />
-            <ExcludedAddinAssemblies Include="$(TargetDir)RevitUtils.dll" />
-            <ExcludedAddinAssemblies Include="$(TargetDir)ExampleModule.dll" />
-            <ExcludedAddinAssemblies Include="$(TargetDir)Apartography.dll" />
-            <ExcludedAddinAssemblies Include="$(TargetDir)SiteLayout.dll" />
-            <ExcludedAddinAssemblies Include="$(TargetDir)Wpf.Ui.dll" />
-        </ItemGroup>
-        <Copy SourceFiles="@(ExcludedAddinAssemblies)"
-              DestinationFolder="$(AppData)\Autodesk\Revit\Addins\$(RevitVersion)\$(AssemblyName)"
-              Condition="Exists('%(ExcludedAddinAssemblies.FullPath)')"
-			  SkipUnchangedFiles="true"/>
-    </Target>
-
 </Project>
