@@ -5,9 +5,9 @@
     </PropertyGroup>
 
     <ItemGroup>
+		<PackageReference Include="Newtonsoft.Json"/>
         <PackageReference Include="CommunityToolkit.Mvvm"/>
         <PackageReference Include="Microsoft.Extensions.Logging.Abstractions"/>
-        <PackageReference Include="Newtonsoft.Json"/>
         <PackageReference Include="Nice3point.Revit.Api.RevitAPI" PrivateAssets="All"/>
         <PackageReference Include="Nice3point.Revit.Api.AdWindows" PrivateAssets="All"/>
         <PackageReference Include="Nice3point.Revit.Api.RevitAPIUI" PrivateAssets="All"/>

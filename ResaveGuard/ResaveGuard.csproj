@@ -5,12 +5,6 @@
     </PropertyGroup>
 
     <ItemGroup>
-        <Compile Remove="Data\**"/>
-        <EmbeddedResource Remove="Data\**"/>
-        <None Remove="Data\**"/>
-    </ItemGroup>
-
-    <ItemGroup>
         <PackageReference Include="Nice3point.Revit.Api.RevitAPI" PrivateAssets="All"/>
         <PackageReference Include="Nice3point.Revit.Api.AdWindows" PrivateAssets="All"/>
         <PackageReference Include="Nice3point.Revit.Api.RevitAPIUI" PrivateAssets="All"/>
