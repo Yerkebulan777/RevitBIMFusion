@@ -21,6 +21,7 @@ public sealed class ApartographyHandler(ILogger<ApartographyHandler> logger, Roo
     public Result Execute(CommandContext context, out string message)
     {
         message = string.Empty;
+
         _logger.LogInformation("Starting apartment analysis");
 
         UIDocument? uidoc = CommandContext.UiApplication.ActiveUIDocument;
