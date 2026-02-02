@@ -4,7 +4,7 @@ using Autodesk.Revit.DB;
 
 namespace Apartography.Pipeline;
 
-public sealed record GraphContext
+public sealed class GraphContext
 {
     public required Dictionary<ElementId, RoomInfo> Graph { get; init; }
     public required List<XYZ> LiftPoints { get; init; }

@@ -101,18 +101,11 @@
       "commonutils": {
         "type": "Project",
         "dependencies": {
-          "CommonUtils.Guards": "[1.0.0, )",
           "Microsoft.Extensions.Logging.Abstractions": "[9.0.3, )",
           "Nice3point.Revit.Toolkit": "[2023.*, )",
           "PolySharp": "[1.15.0, )",
           "System.Drawing.Common": "[10.0.0, )",
           "TextCopy": "[6.2.1, )"
-        }
-      },
-      "commonutils.guards": {
-        "type": "Project",
-        "dependencies": {
-          "PolySharp": "[1.15.0, )"
         }
       },
       "Microsoft.Extensions.Logging.Abstractions": {

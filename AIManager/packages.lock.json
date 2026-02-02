@@ -176,7 +176,6 @@
       "commonutils": {
         "type": "Project",
         "dependencies": {
-          "CommonUtils.Guards": "[1.0.0, )",
           "Microsoft.Extensions.Logging.Abstractions": "[9.0.3, )",
           "Nice3point.Revit.Toolkit": "[2023.*, )",
           "PolySharp": "[1.15.0, )",
@@ -184,16 +183,9 @@
           "TextCopy": "[6.2.1, )"
         }
       },
-      "commonutils.guards": {
-        "type": "Project",
-        "dependencies": {
-          "PolySharp": "[1.15.0, )"
-        }
-      },
       "wpf.ui": {
         "type": "Project",
         "dependencies": {
-          "CommonUtils.Guards": "[1.0.0, )",
           "PolySharp": "[1.15.0, )",
           "System.Memory": "[4.6.3, )",
           "System.ValueTuple": "[4.6.1, )",
@@ -203,7 +195,6 @@
       "wpf.ui.abstractions": {
         "type": "Project",
         "dependencies": {
-          "CommonUtils.Guards": "[1.0.0, )",
           "PolySharp": "[1.15.0, )"
         }
       },

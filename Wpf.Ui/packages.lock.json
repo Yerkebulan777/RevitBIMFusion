@@ -69,16 +69,9 @@
         "resolved": "6.1.2",
         "contentHash": "2hBr6zdbIBTDE3EhK7NSVNdX58uTK6iHW/P/Axmm9sl1xoGSLqDvMtpecn226TNwHByFokYwJmt/aQQNlO5CRw=="
       },
-      "commonutils.guards": {
-        "type": "Project",
-        "dependencies": {
-          "PolySharp": "[1.15.0, )"
-        }
-      },
       "wpf.ui.abstractions": {
         "type": "Project",
         "dependencies": {
-          "CommonUtils.Guards": "[1.0.0, )",
           "PolySharp": "[1.15.0, )"
         }
       }

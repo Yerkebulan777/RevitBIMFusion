@@ -18,10 +18,6 @@
 		<PackageReference Include="PolySharp" />
 	</ItemGroup>
 
-    <ItemGroup Condition="'$(MSBuildProjectName)' != 'CommonUtils.Guards'">
-        <ProjectReference Include="$(MSBuildThisFileDirectory)CommonUtils.Guards\\CommonUtils.Guards.csproj" />
-    </ItemGroup>
-
     <PropertyGroup Condition="'$(Configuration)' == 'Debug.R23' Or '$(Configuration)' == 'Release.R23'">
         <RevitVersion>2023</RevitVersion>
         <TargetFramework>net48</TargetFramework>
