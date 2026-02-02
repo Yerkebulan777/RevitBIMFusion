@@ -1,77 +1,97 @@
 <Project Sdk="Nice3point.Revit.Sdk/6.0.2">
 
+    <!-- Main properties -->
     <PropertyGroup>
         <UseWPF>true</UseWPF>
-		<DeployAddin>true</DeployAddin>
-		<LaunchRevit>true</LaunchRevit>
-		<IsRepackable>true</IsRepackable>
-		<LaunchRevit>true</LaunchRevit>
-		<StartArguments>/language ENG</StartArguments>
         <EnableDynamicLoading>true</EnableDynamicLoading>
     </PropertyGroup>
 
-    <!-- Build configuration -->
+    <!-- Deployment configuration -->
     <PropertyGroup>
+        <DeployAddin>true</DeployAddin>
         <DeployRevitAddin>true</DeployRevitAddin>
-        <IsRepackable Condition="'$(RevitVersion)' &lt; '2026'">true</IsRepackable>
-        <RepackBinariesExcludes>CommonUtils*.dll;RevitUtils*.dll;ExampleModule*.dll;Apartography*.dll;SiteLayout*.dll;Wpf.Ui*.dll</RepackBinariesExcludes>
+        <LaunchRevit>true</LaunchRevit>
+        <StartArguments>/language ENG</StartArguments>
     </PropertyGroup>
 
+    <!-- ILRepack configuration
+         ILRepack supports only .NET Framework (net48), not .NET 8.0
+         - Revit 2023, 2024: net48 → ILRepack enabled (dependencies merged into single assembly)
+         - Revit 2025, 2026: net8.0-windows → ILRepack disabled (dependencies remain separate) -->
+    <PropertyGroup>
+        <IsRepackable Condition="'$(RevitVersion)' &lt; '2025'">true</IsRepackable>
+        <RepackBinariesExcludes>
+            CommonUtils*.dll;
+            RevitUtils*.dll;
+            ExampleModule*.dll;
+            Apartography*.dll;
+            SiteLayout*.dll;
+            Wpf.Ui*.dll
+        </RepackBinariesExcludes>
+    </PropertyGroup>
+
+    <!-- NuGet package references -->
     <ItemGroup>
-        <!-- Revit references -->
-        <PackageReference Include="Nice3point.Revit.Toolkit"/>
-        <PackageReference Include="Nice3point.Revit.Extensions"/>
-        <PackageReference Include="Nice3point.Revit.Api.RevitAPI"/>
-        <PackageReference Include="Nice3point.Revit.Api.AdWindows"/>
-        <PackageReference Include="Nice3point.Revit.Api.RevitAPIUI"/>
-        <PackageReference Include="Nice3point.Revit.Api.RevitAPIMacros"/>
-        <PackageReference Include="Nice3point.Revit.Api.UIFramework"/>
-        <PackageReference Include="Nice3point.Revit.Api.UIFrameworkServices"/>
+        <!-- Revit API -->
+        <PackageReference Include="Nice3point.Revit.Toolkit" />
+        <PackageReference Include="Nice3point.Revit.Extensions" />
+        <PackageReference Include="Nice3point.Revit.Api.RevitAPI" />
+        <PackageReference Include="Nice3point.Revit.Api.RevitAPIUI" />
+        <PackageReference Include="Nice3point.Revit.Api.RevitAPIMacros" />
+        <PackageReference Include="Nice3point.Revit.Api.AdWindows" />
+        <PackageReference Include="Nice3point.Revit.Api.UIFramework" />
+        <PackageReference Include="Nice3point.Revit.Api.UIFrameworkServices" />
 
         <!-- MVVM -->
-        <PackageReference Include="CommunityToolkit.Mvvm"/>
+        <PackageReference Include="CommunityToolkit.Mvvm" />
 
-        <!-- IOC -->
-        <PackageReference Include="Microsoft.Extensions.Hosting"/>
-        <PackageReference Include="Microsoft.Extensions.Http"/>
-        <PackageReference Include="Scrutor"/>
+        <!-- Dependency Injection -->
+        <PackageReference Include="Microsoft.Extensions.Hosting" />
+        <PackageReference Include="Microsoft.Extensions.Http" />
+        <PackageReference Include="Scrutor" />
 
         <!-- Logging -->
-        <PackageReference Include="Serilog"/>
-        <PackageReference Include="Serilog.Sinks.Debug"/>
-        <PackageReference Include="Serilog.Sinks.File"/>
-        <PackageReference Include="Serilog.Extensions.Hosting"/>
+        <PackageReference Include="Serilog" />
+        <PackageReference Include="Serilog.Sinks.Debug" />
+        <PackageReference Include="Serilog.Sinks.File" />
+        <PackageReference Include="Serilog.Extensions.Hosting" />
 
-        <!-- Build -->
-        <PackageReference Include="ILRepack" ExcludeAssets="Runtime"/>
+        <!-- Build tools -->
+        <PackageReference Include="ILRepack" ExcludeAssets="Runtime" />
     </ItemGroup>
 
+    <!-- Resources -->
     <ItemGroup>
-        <Resource Include="Resources\Icons\RibbonIcon16.png"/>
-        <Resource Include="Resources\Icons\RibbonIcon32.png"/>
+        <Resource Include="Resources\Icons\RibbonIcon16.png" />
+        <Resource Include="Resources\Icons\RibbonIcon32.png" />
     </ItemGroup>
 
+    <!-- Project references (modules for dynamic loading) -->
     <ItemGroup>
-        <ProjectReference Include="..\Apartography\Apartography.csproj"/>
-        <ProjectReference Include="..\CommonUtils\CommonUtils.csproj"/>
-        <ProjectReference Include="..\RevitUtils\RevitUtils.csproj"/>
-        <ProjectReference Include="..\ExampleModule\ExampleModule.csproj"/>
-        <ProjectReference Include="..\SiteLayout\SiteLayout.csproj"/>
+        <ProjectReference Include="..\CommonUtils\CommonUtils.csproj" />
+        <ProjectReference Include="..\RevitUtils\RevitUtils.csproj" />
+        <ProjectReference Include="..\Apartography\Apartography.csproj" />
+        <ProjectReference Include="..\ExampleModule\ExampleModule.csproj" />
+        <ProjectReference Include="..\SiteLayout\SiteLayout.csproj" />
     </ItemGroup>
 
-    <Target Name="CopyExcludedAddinAssemblies" AfterTargets="DeployRevitAddinFiles" Condition="'$(DeployRevitAddin)' == 'true'">
+    <!-- Custom build target: Copy excluded assemblies to Revit Addins folder
+         These assemblies are excluded from ILRepack and loaded dynamically at runtime -->
+    <Target Name="CopyExcludedAddinAssemblies"
+            AfterTargets="DeployRevitAddinFiles"
+            Condition="'$(DeployRevitAddin)' == 'true'">
         <ItemGroup>
-            <ExcludedAddinAssemblies Include="$(TargetDir)CommonUtils.dll"/>
-            <ExcludedAddinAssemblies Include="$(TargetDir)RevitUtils.dll"/>
-            <ExcludedAddinAssemblies Include="$(TargetDir)ExampleModule.dll"/>
-            <ExcludedAddinAssemblies Include="$(TargetDir)Apartography.dll"/>
-            <ExcludedAddinAssemblies Include="$(TargetDir)SiteLayout.dll"/>
-            <ExcludedAddinAssemblies Include="$(TargetDir)Wpf.Ui.dll"/>
+            <ExcludedAddinAssemblies Include="$(TargetDir)CommonUtils.dll" />
+            <ExcludedAddinAssemblies Include="$(TargetDir)RevitUtils.dll" />
+            <ExcludedAddinAssemblies Include="$(TargetDir)ExampleModule.dll" />
+            <ExcludedAddinAssemblies Include="$(TargetDir)Apartography.dll" />
+            <ExcludedAddinAssemblies Include="$(TargetDir)SiteLayout.dll" />
+            <ExcludedAddinAssemblies Include="$(TargetDir)Wpf.Ui.dll" />
         </ItemGroup>
         <Copy SourceFiles="@(ExcludedAddinAssemblies)"
               DestinationFolder="$(AppData)\Autodesk\Revit\Addins\$(RevitVersion)\$(AssemblyName)"
               SkipUnchangedFiles="true"
-              Condition="Exists('%(ExcludedAddinAssemblies.FullPath)')"/>
+              Condition="Exists('%(ExcludedAddinAssemblies.FullPath)')" />
     </Target>
 
 </Project>

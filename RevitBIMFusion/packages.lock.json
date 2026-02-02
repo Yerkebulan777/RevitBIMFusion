@@ -16,9 +16,9 @@
       },
       "ILRepack": {
         "type": "Direct",
-        "requested": "[2.0.41, )",
-        "resolved": "2.0.41",
-        "contentHash": "dJy3Nbu0ABWEqQqVh+Jei0Ql8pyWgls+WNnabNh6OQ9vRKrss/DtTbQ3kMKQvPO8QGoAfFYGTJpA0lToQAB6mA=="
+        "requested": "[2.0.44, )",
+        "resolved": "2.0.44",
+        "contentHash": "vK2Ts2gWPqKTzcrE8wnCiRLv/tiRAxqeuc7ha5ZJaKEIgPaoX7jBN6GKLE0ELieMhzXnONiRWvKhSyfCzSkCmQ=="
       },
       "Microsoft.Extensions.Hosting": {
         "type": "Direct",
