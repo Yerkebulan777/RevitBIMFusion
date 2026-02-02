@@ -61,9 +61,9 @@
         <PackageReference Include="Nice3point.Revit.Api.RevitAPI" />
         <PackageReference Include="Nice3point.Revit.Api.RevitAPIUI" />
         <PackageReference Include="Nice3point.Revit.Api.RevitAPIMacros" />
-        <PackageReference Include="Nice3point.Revit.Api.AdWindows" />
-        <PackageReference Include="Nice3point.Revit.Api.UIFramework" />
         <PackageReference Include="Nice3point.Revit.Api.UIFrameworkServices" />
+		<PackageReference Include="Nice3point.Revit.Api.UIFramework" />
+		<PackageReference Include="Nice3point.Revit.Api.AdWindows" />
 
         <!-- MVVM -->
         <PackageReference Include="CommunityToolkit.Mvvm" />
