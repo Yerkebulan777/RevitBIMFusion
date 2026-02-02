@@ -14,6 +14,12 @@
           "System.Runtime.CompilerServices.Unsafe": "6.1.0"
         }
       },
+      "PolySharp": {
+        "type": "Direct",
+        "requested": "[1.15.0, )",
+        "resolved": "1.15.0",
+        "contentHash": "FbU0El+EEjdpuIX4iDbeS7ki1uzpJPx8vbqOzEtqnl1GZeAGJfq+jCbxeJL2y0EPnUNk8dRnnqR2xnYXg9Tf+g=="
+      },
       "Microsoft.Bcl.AsyncInterfaces": {
         "type": "Transitive",
         "resolved": "9.0.3",
@@ -140,6 +146,7 @@
           "CommunityToolkit.Mvvm": "[8.4.0, )",
           "Microsoft.Extensions.Logging": "[9.0.3, )",
           "Newtonsoft.Json": "[13.0.4, )",
+          "PolySharp": "[1.15.0, )",
           "System.Net.Http": "[4.3.4, )",
           "System.Security.Cryptography.ProtectedData": "[8.0.0, )",
           "Wpf.Ui": "[1.0.0, )"
@@ -151,17 +158,22 @@
           "CommonUtils.Guards": "[1.0.0, )",
           "Microsoft.Extensions.Logging.Abstractions": "[9.0.3, )",
           "Nice3point.Revit.Toolkit": "[2023.*, )",
+          "PolySharp": "[1.15.0, )",
           "System.Drawing.Common": "[10.0.0, )",
           "TextCopy": "[6.2.1, )"
         }
       },
       "commonutils.guards": {
-        "type": "Project"
+        "type": "Project",
+        "dependencies": {
+          "PolySharp": "[1.15.0, )"
+        }
       },
       "wpf.ui": {
         "type": "Project",
         "dependencies": {
           "CommonUtils.Guards": "[1.0.0, )",
+          "PolySharp": "[1.15.0, )",
           "System.Memory": "[4.6.3, )",
           "System.ValueTuple": "[4.6.1, )",
           "Wpf.Ui.Abstractions": "[1.0.0, )"
@@ -170,7 +182,8 @@
       "wpf.ui.abstractions": {
         "type": "Project",
         "dependencies": {
-          "CommonUtils.Guards": "[1.0.0, )"
+          "CommonUtils.Guards": "[1.0.0, )",
+          "PolySharp": "[1.15.0, )"
         }
       },
       "Microsoft.Extensions.DependencyInjection": {

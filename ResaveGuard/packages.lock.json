@@ -47,6 +47,12 @@
         "resolved": "2023.1.80",
         "contentHash": "OpQeVRGkJZTbKJTD0c3WYbQrFLwFbnbYSsZzXidQyTTM7+S7geuuchU/pZekT6QaJ+/jDO8A19BnzG5VEtCFqw=="
       },
+      "PolySharp": {
+        "type": "Direct",
+        "requested": "[1.15.0, )",
+        "resolved": "1.15.0",
+        "contentHash": "FbU0El+EEjdpuIX4iDbeS7ki1uzpJPx8vbqOzEtqnl1GZeAGJfq+jCbxeJL2y0EPnUNk8dRnnqR2xnYXg9Tf+g=="
+      },
       "Microsoft.Bcl.AsyncInterfaces": {
         "type": "Transitive",
         "resolved": "9.0.3",
@@ -107,18 +113,23 @@
           "CommonUtils.Guards": "[1.0.0, )",
           "Microsoft.Extensions.Logging.Abstractions": "[9.0.3, )",
           "Nice3point.Revit.Toolkit": "[2023.*, )",
+          "PolySharp": "[1.15.0, )",
           "System.Drawing.Common": "[10.0.0, )",
           "TextCopy": "[6.2.1, )"
         }
       },
       "commonutils.guards": {
-        "type": "Project"
+        "type": "Project",
+        "dependencies": {
+          "PolySharp": "[1.15.0, )"
+        }
       },
       "revitutils": {
         "type": "Project",
         "dependencies": {
           "CommonUtils": "[1.0.0, )",
-          "CommonUtils.Guards": "[1.0.0, )"
+          "CommonUtils.Guards": "[1.0.0, )",
+          "PolySharp": "[1.15.0, )"
         }
       },
       "Microsoft.Extensions.Logging.Abstractions": {

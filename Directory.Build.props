@@ -9,9 +9,13 @@
         <RestoreLockedMode Condition="'$(CI)' == 'true'">true</RestoreLockedMode>
     </PropertyGroup>
 
-    <ItemGroup Condition="'$(TargetFramework)' == 'net48'">
-        <Compile Include="$(MSBuildThisFileDirectory)Build\\Net48Compat.cs" />
-    </ItemGroup>
+	<PropertyGroup>
+		<PolySharpIncludeGeneratedTypes>System.Runtime.CompilerServices.IsExternalInit;System.Runtime.CompilerServices.RequiredMemberAttribute;System.Runtime.CompilerServices.CompilerFeatureRequiredAttribute;System.Runtime.CompilerServices.SetsRequiredMembersAttribute;System.Diagnostics.CodeAnalysis.SetsRequiredMembersAttribute;System.Diagnostics.CodeAnalysis.NotNullWhenAttribute;System.Diagnostics.CodeAnalysis.DoesNotReturnAttribute;System.Index;System.Range</PolySharpIncludeGeneratedTypes>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<PackageReference Include="PolySharp" />
+	</ItemGroup>
 
     <ItemGroup Condition="'$(MSBuildProjectName)' != 'CommonUtils.Guards'">
         <ProjectReference Include="$(MSBuildThisFileDirectory)CommonUtils.Guards\\CommonUtils.Guards.csproj" />

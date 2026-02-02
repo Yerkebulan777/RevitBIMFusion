@@ -122,6 +122,12 @@
         "resolved": "2023.3.0",
         "contentHash": "S1BriOVLBy0nYmxXk+ORO2oQ0+jX8KwlHN4bDE1Z8V1LkDqq0U6b0OqguojGUdKG4XwBMFfqb446hTajUBItcw=="
       },
+      "PolySharp": {
+        "type": "Direct",
+        "requested": "[1.15.0, )",
+        "resolved": "1.15.0",
+        "contentHash": "FbU0El+EEjdpuIX4iDbeS7ki1uzpJPx8vbqOzEtqnl1GZeAGJfq+jCbxeJL2y0EPnUNk8dRnnqR2xnYXg9Tf+g=="
+      },
       "Scrutor": {
         "type": "Direct",
         "requested": "[6.0.1, )",
@@ -543,6 +549,7 @@
           "CommonUtils.Guards": "[1.0.0, )",
           "CommunityToolkit.Mvvm": "[8.4.0, )",
           "Microsoft.Extensions.Logging.Abstractions": "[9.0.3, )",
+          "PolySharp": "[1.15.0, )",
           "RevitUtils": "[1.0.0, )"
         }
       },
@@ -552,12 +559,16 @@
           "CommonUtils.Guards": "[1.0.0, )",
           "Microsoft.Extensions.Logging.Abstractions": "[9.0.3, )",
           "Nice3point.Revit.Toolkit": "[2023.*, )",
+          "PolySharp": "[1.15.0, )",
           "System.Drawing.Common": "[10.0.0, )",
           "TextCopy": "[6.2.1, )"
         }
       },
       "commonutils.guards": {
-        "type": "Project"
+        "type": "Project",
+        "dependencies": {
+          "PolySharp": "[1.15.0, )"
+        }
       },
       "examplemodule": {
         "type": "Project",
@@ -566,6 +577,7 @@
           "CommonUtils.Guards": "[1.0.0, )",
           "CommunityToolkit.Mvvm": "[8.4.0, )",
           "Microsoft.Extensions.Logging.Abstractions": "[9.0.3, )",
+          "PolySharp": "[1.15.0, )",
           "RevitUtils": "[1.0.0, )",
           "Wpf.Ui": "[1.0.0, )"
         }
@@ -574,7 +586,8 @@
         "type": "Project",
         "dependencies": {
           "CommonUtils": "[1.0.0, )",
-          "CommonUtils.Guards": "[1.0.0, )"
+          "CommonUtils.Guards": "[1.0.0, )",
+          "PolySharp": "[1.15.0, )"
         }
       },
       "sitelayout": {
@@ -585,6 +598,7 @@
           "CommunityToolkit.Mvvm": "[8.4.0, )",
           "Microsoft.Extensions.Logging.Abstractions": "[9.0.3, )",
           "Newtonsoft.Json": "[13.0.4, )",
+          "PolySharp": "[1.15.0, )",
           "RevitUtils": "[1.0.0, )",
           "Wpf.Ui": "[1.0.0, )"
         }
@@ -593,6 +607,7 @@
         "type": "Project",
         "dependencies": {
           "CommonUtils.Guards": "[1.0.0, )",
+          "PolySharp": "[1.15.0, )",
           "System.Memory": "[4.6.3, )",
           "System.ValueTuple": "[4.6.1, )",
           "Wpf.Ui.Abstractions": "[1.0.0, )"
@@ -601,7 +616,8 @@
       "wpf.ui.abstractions": {
         "type": "Project",
         "dependencies": {
-          "CommonUtils.Guards": "[1.0.0, )"
+          "CommonUtils.Guards": "[1.0.0, )",
+          "PolySharp": "[1.15.0, )"
         }
       },
       "Microsoft.Extensions.DependencyInjection": {
