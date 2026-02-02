@@ -2,6 +2,19 @@
 description: Create or update the feature specification from a natural language feature description.
 ---
 
+## ⚠️ CRITICAL REQUIREMENT: Universal Code for .NET Framework 4.8 and .NET 8.0
+
+**ALL code generated or modified MUST be compatible with BOTH .NET Framework 4.8 AND .NET 8.0-windows**
+
+### Universal Code Rules:
+1. ✅ Write framework-agnostic code whenever possible (no conditional compilation needed)
+2. ✅ Use `#if NET5_0_OR_GREATER` or `#if !NET5_0_OR_GREATER` ONLY when framework APIs differ
+3. ✅ Test builds on both `Debug.R23` (net48) and `Debug.R25` (net8.0-windows)
+4. ❌ NEVER use .NET 8.0-exclusive APIs without conditional compilation guards
+5. ❌ NEVER assume code will run on only one framework version
+
+---
+
 ## User Input
 
 ```text

@@ -13,7 +13,35 @@ This is a **multi-version Revit add-in** for architectural BIM analysis, specifi
 
 ## Multi-Version Build System
 
-### Target Framework Patterns<!-- Always use conditional compilation directives -->
+### **CRITICAL: Universal Code Requirement**
+**ALL code MUST be compatible with BOTH .NET Framework 4.8 AND .NET 8.0-windows**
+
+When writing code:
+- ✅ **DO**: Write code that compiles on both frameworks without conditional compilation when possible
+- ✅ **DO**: Use conditional compilation (`#if NET5_0_OR_GREATER` or `#if !NET5_0_OR_GREATER`) only when absolutely necessary
+- ✅ **DO**: Test builds on both Debug.R23 (net48) and Debug.R25 (net8.0-windows) configurations
+- ❌ **DON'T**: Use framework-specific APIs without conditional compilation guards
+- ❌ **DON'T**: Assume code will only run on one framework version
+
+**Example of universal code with conditional compilation:**
+```csharp
+// Universal field initialization
+private static readonly Version _osVersion =
+#if NET5_0_OR_GREATER
+    Environment.OSVersion.Version;
+#else
+    GetOSVersionFromRegistry();  // Fallback for .NET Framework 4.8
+#endif
+
+#if !NET5_0_OR_GREATER
+private static Version GetOSVersionFromRegistry()
+{
+    // Implementation for .NET Framework 4.8 only
+}
+#endif
+```
+
+### Target Framework Patterns
 ```xml
 #if REVIT2023 || REVIT2024
     // .NET Framework 4.8 code

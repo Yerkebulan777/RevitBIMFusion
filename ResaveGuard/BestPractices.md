@@ -1,5 +1,36 @@
 # ResaveGuard - Best Practices & Design Guidelines
 
+## &#9888;&#65039; КРИТИЧЕСКОЕ ТРЕБОВАНИЕ: Универсальный код
+
+**ВЕСЬ код ДОЛЖЕН быть совместим с ОБЕИМИ платформами: .NET Framework 4.8 И .NET 8.0-windows**
+
+### Правила написания кода:
+1. &#9989; Пишите код, который компилируется на обеих платформах без условной компиляции (когда это возможно)
+2. &#9989; Используйте `#if NET5_0_OR_GREATER` или `#if !NET5_0_OR_GREATER` ТОЛЬКО когда API платформ различаются
+3. &#9989; Тестируйте сборку на обеих конфигурациях: `Debug.R23` (net48) и `Debug.R25` (net8.0-windows)
+4. &#10060; НИКОГДА не используйте API эксклюзивные для .NET 8.0 без защиты условной компиляцией
+5. &#10060; НИКОГДА не предполагайте, что код будет работать только на одной версии платформы
+
+**Пример универсального кода:**
+```csharp
+// Универсальная инициализация с условной компиляцией
+private static readonly Version _osVersion =
+#if NET5_0_OR_GREATER
+    Environment.OSVersion.Version;
+#else
+    GetOSVersionFromRegistry();  // Fallback для .NET Framework 4.8
+#endif
+
+#if !NET5_0_OR_GREATER
+private static Version GetOSVersionFromRegistry()
+{
+    // Реализация через реестр для .NET Framework 4.8
+}
+#endif
+```
+
+---
+
 ## Архитектурные принципы
 
 ### 1. Разделение ответственности (Single Responsibility Principle)

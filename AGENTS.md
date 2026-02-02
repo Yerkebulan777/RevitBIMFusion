@@ -29,12 +29,30 @@ Build configurations: `Debug R23`, `Debug R24`, `Debug R25`, `Debug R26`, `Relea
 | 2023, 2024 | net48 | `REVIT2023`, `REVIT2024` |
 | 2025, 2026 | net8.0-windows | `REVIT2025`, `REVIT2026` |
 
-Use conditional compilation when code differs between framework versions:
+### **⚠️ CRITICAL: Universal Code Requirement**
+
+**ALL code MUST work on BOTH .NET Framework 4.8 AND .NET 8.0-windows**
+
+**Rules for writing universal code:**
+1. ✅ Write framework-agnostic code whenever possible (no conditional compilation needed)
+2. ✅ Use `#if NET5_0_OR_GREATER` or `#if !NET5_0_OR_GREATER` only when framework APIs differ
+3. ✅ Always test on both `Debug.R23` (net48) and `Debug.R25` (net8.0-windows)
+4. ❌ Never use .NET 8.0-only APIs without conditional compilation guards
+5. ❌ Never assume only one framework will be used
+
+**Example of conditional compilation when needed:**
 ```csharp
 #if REVIT2023 || REVIT2024
-    // .NET Framework 4.8 specific
+    // .NET Framework 4.8 specific code
 #elif REVIT2025 || REVIT2026
-    // .NET 8.0 specific
+    // .NET 8.0 specific code
+#endif
+
+// For framework-level differences (preferred):
+#if NET5_0_OR_GREATER
+    var version = Environment.OSVersion.Version;  // Works reliably on .NET 5+
+#else
+    var version = GetVersionFromRegistry();  // Fallback for .NET Framework 4.8
 #endif
 ```
 
