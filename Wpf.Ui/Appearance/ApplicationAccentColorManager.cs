@@ -6,7 +6,6 @@
 using System.IO;
 using System.Runtime.InteropServices;
 using Wpf.Ui.Interop;
-using Wpf.Ui.Win32;
 using static Wpf.Ui.Appearance.UISettingsRCW;
 
 namespace Wpf.Ui.Appearance;
@@ -57,20 +56,7 @@ public static class ApplicationAccentColorManager
     /// <summary>
     /// Gets the SystemAccentColor.
     /// </summary>
-    public static Color SystemAccent
-    {
-        get
-        {
-            object? resource = UiApplication.Current.Resources["SystemAccentColor"];
-
-            if (resource is Color color)
-            {
-                return color;
-            }
-
-            return Colors.Transparent;
-        }
-    }
+    public static Color SystemAccent => GetResourceColorOrTransparent("SystemAccentColor");
 
     /// <summary>
     /// Gets the <see cref="Brush"/> of the SystemAccentColor.
@@ -80,20 +66,7 @@ public static class ApplicationAccentColorManager
     /// <summary>
     /// Gets the SystemAccentColorPrimary.
     /// </summary>
-    public static Color PrimaryAccent
-    {
-        get
-        {
-            object? resource = UiApplication.Current.Resources["SystemAccentColorPrimary"];
-
-            if (resource is Color color)
-            {
-                return color;
-            }
-
-            return Colors.Transparent;
-        }
-    }
+    public static Color PrimaryAccent => GetResourceColorOrTransparent("SystemAccentColorPrimary");
 
     /// <summary>
     /// Gets the <see cref="Brush"/> of the SystemAccentColorPrimary.
@@ -103,20 +76,7 @@ public static class ApplicationAccentColorManager
     /// <summary>
     /// Gets the SystemAccentColorSecondary.
     /// </summary>
-    public static Color SecondaryAccent
-    {
-        get
-        {
-            object? resource = UiApplication.Current.Resources["SystemAccentColorSecondary"];
-
-            if (resource is Color color)
-            {
-                return color;
-            }
-
-            return Colors.Transparent;
-        }
-    }
+    public static Color SecondaryAccent => GetResourceColorOrTransparent("SystemAccentColorSecondary");
 
     /// <summary>
     /// Gets the <see cref="Brush"/> of the SystemAccentColorSecondary.
@@ -126,25 +86,24 @@ public static class ApplicationAccentColorManager
     /// <summary>
     /// Gets the SystemAccentColorTertiary.
     /// </summary>
-    public static Color TertiaryAccent
-    {
-        get
-        {
-            object? resource = UiApplication.Current.Resources["SystemAccentColorTertiary"];
-
-            if (resource is Color color)
-            {
-                return color;
-            }
-
-            return Colors.Transparent;
-        }
-    }
+    public static Color TertiaryAccent => GetResourceColorOrTransparent("SystemAccentColorTertiary");
 
     /// <summary>
     /// Gets the <see cref="Brush"/> of the SystemAccentColorTertiary.
     /// </summary>
     public static Brush TertiaryAccentBrush => new SolidColorBrush(TertiaryAccent);
+
+    private static Color GetResourceColorOrTransparent(string resourceKey)
+    {
+        ResourceDictionary resources = UiApplication.Current.Resources;
+
+        if (resources.Contains(resourceKey) && resources[resourceKey] is Color color)
+        {
+            return color;
+        }
+
+        return Colors.Transparent;
+    }
 
     /// <summary>
     /// Gets a value indicating whether the user has enabled accent color on title bars and window borders in Windows settings.
@@ -403,7 +362,7 @@ public static class ApplicationAccentColorManager
     /// </summary>
     private static object? GetWinRTInstance()
     {
-        if (!Utilities.IsOSWindows10OrNewer)
+        if (!IsWindows10OrNewer())
         {
             return null;
         }
@@ -420,5 +379,15 @@ public static class ApplicationAccentColorManager
         }
 
         return winRtInstance;
+    }
+
+    /// <summary>
+    /// Checks whether the operating system is Windows 10 or newer.
+    /// </summary>
+    private static bool IsWindows10OrNewer()
+    {
+        Version osVersion = Environment.OSVersion.Version;
+
+        return osVersion.Major > 10 || (osVersion.Major == 10 && osVersion.Minor >= 0);
     }
 }
