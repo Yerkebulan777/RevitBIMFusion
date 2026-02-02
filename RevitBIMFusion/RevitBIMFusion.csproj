@@ -8,9 +8,9 @@
 
     <!-- Deployment configuration -->
     <PropertyGroup>
+		<LaunchRevit>true</LaunchRevit>
         <DeployAddin>true</DeployAddin>
         <DeployRevitAddin>true</DeployRevitAddin>
-        <LaunchRevit>true</LaunchRevit>
         <StartArguments>/language ENG</StartArguments>
     </PropertyGroup>
 
