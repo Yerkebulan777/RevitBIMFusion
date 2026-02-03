@@ -22,7 +22,7 @@
                the SDK splits on ';' without trimming whitespace -->
     <PropertyGroup>
         <IsRepackable Condition="'$(RevitVersion)' &lt; '2025'">true</IsRepackable>
-        <RepackBinariesExcludes>CommonUtils*.dll;RevitUtils*.dll;ExampleModule*.dll;Apartography*.dll;SiteLayout*.dll;Wpf.Ui*.dll;Microsoft.Extensions.DependencyInjection*.dll;System.Text.Json*.dll;System.Text.Encodings.Web*.dll</RepackBinariesExcludes>
+        <RepackBinariesExcludes>CommonUtils*.dll;RevitUtils*.dll;ExampleModule*.dll;Apartography*.dll;SiteLayout*.dll;Wpf.Ui*.dll;CommunityToolkit.Mvvm*.dll;Microsoft.Extensions.DependencyInjection*.dll;System.Text.Json*.dll;System.Text.Encodings.Web*.dll</RepackBinariesExcludes>
     </PropertyGroup>
 
     <!-- NuGet package references -->
@@ -39,9 +39,11 @@
 		<PackageReference Include="Nice3point.Revit.Api.AdWindows" />
 
         <!-- MVVM -->
+        <PackageReference Include="CommunityToolkit.Mvvm" />
 
         <!-- Dependency Injection -->
         <PackageReference Include="Microsoft.Extensions.Hosting" />
+        <PackageReference Include="Microsoft.Bcl.AsyncInterfaces" />
         <PackageReference Include="Scrutor" />
 
         <!-- Logging -->

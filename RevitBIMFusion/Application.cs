@@ -34,7 +34,7 @@ public class Application : ExternalApplication
 
     private void CreateRibbon()
     {
-        RibbonPanel panel = this.Application.CreatePanel("Commands", "RevitBIMFusion");
+        RibbonPanel panel = Application.CreatePanel("Commands", "RevitBIMFusion");
 
         panel.AddPushButton<ApartographyDispatchedCommand>("Apartography")
             .SetAvailabilityController<GraphicalViewAvailabilityController>()
@@ -49,7 +49,7 @@ public class Application : ExternalApplication
             .SetToolTip("Концептуальная посадка зданий");
 
         panel.AddPushButton<ExampleAboutDispatchedCommand>("    About    ")
-            .SetAvailabilityController<ProjectAvailabilityController>()
+            .SetAvailabilityController<GraphicalViewAvailabilityController>()
             .SetImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon16.png")
             .SetLargeImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon32.png")
             .SetToolTip("Информация о плагине");

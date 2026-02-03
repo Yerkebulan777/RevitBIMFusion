@@ -2,16 +2,12 @@ using Autodesk.Revit.UI;
 
 namespace RevitBIMFusion.Infrastructure.Availability;
 
-/// <summary>
-/// Контроллер доступности команды на графических видах.
-/// Команда доступна на планах, 3D видах и разрезах/фасадах.
-/// </summary>
 public class GraphicalViewAvailabilityController : IExternalCommandAvailability
 {
     public bool IsCommandAvailable(UIApplication applicationData, CategorySet selectedCategories)
     {
         View? activeView = applicationData.ActiveUIDocument?.ActiveView;
 
-        return activeView is not null and (ViewPlan or View3D or ViewSection);
+        return activeView is not null and (ViewPlan or View3D or ViewSheet or ViewSchedule);
     }
 }
