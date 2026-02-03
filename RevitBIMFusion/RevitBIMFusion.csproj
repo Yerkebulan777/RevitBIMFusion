@@ -4,6 +4,9 @@
     <PropertyGroup>
         <UseWPF>true</UseWPF>
         <EnableDynamicLoading>true</EnableDynamicLoading>
+        <RootElementName>Project</RootElementName>
+        <UseAttributeForTargetFrameworkInfoPropertyNames>false</UseAttributeForTargetFrameworkInfoPropertyNames>
+        <GenerateTargetFrameworkAttribute>false</GenerateTargetFrameworkAttribute>
     </PropertyGroup>
 
     <!-- Deployment configuration -->
