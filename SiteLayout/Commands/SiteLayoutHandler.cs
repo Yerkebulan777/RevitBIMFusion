@@ -81,7 +81,7 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
                 {
                     SiteLayoutParameters? existingParams = GetParametersFromMass(existingMass);
 
-                    if (ShowParametersWindow(existingParams, isLocked: false, out resultParameters))
+                    if (ShowParametersWindow(existingParams, isLocked: false, (p) => ApplyParametersToMass(doc, existingMass, p), out resultParameters))
                     {
                         _service.ApplySiteLayoutToExistingMass(doc, existingMass, resultParameters!, activeView);
                         _logger.LogInformation("Applied to existing mass. ID={MassId}", existingMass?.Id);
@@ -94,7 +94,7 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
                 {
                     SiteLayoutParameters? loadedParams = SettingsService.LoadLastParameters();
 
-                    if (ShowParametersWindow(loadedParams, isLocked: false, out resultParameters))
+                    if (ShowParametersWindow(loadedParams, isLocked: false, null, out resultParameters))
                     {
                         FamilyInstance? createdMass = _service.CreateMass(doc, curveList, resultParameters!, baseLevel!, activeView);
                         _logger.LogInformation("Mass created successfully. ID={MassId}", createdMass?.Id);
@@ -390,7 +390,7 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
         return UnitManager.FootToMt(length).ToString("0.###", CultureInfo.InvariantCulture);
     }
 
-    private bool ShowParametersWindow(SiteLayoutParameters? parameters, bool isLocked, out SiteLayoutParameters? result)
+    private bool ShowParametersWindow(SiteLayoutParameters? parameters, bool isLocked, Action<SiteLayoutParameters>? onParametersChanged, out SiteLayoutParameters? result)
     {
         result = null;
         bool dialogResult = false;
@@ -404,6 +404,7 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
 
         window.ViewModel.LoadParameters(parameters);
         window.ViewModel.IsLocked = isLocked;
+        window.ViewModel.ParametersChangedCallback = onParametersChanged;
 
         if (true == window.ShowDialog())
         {

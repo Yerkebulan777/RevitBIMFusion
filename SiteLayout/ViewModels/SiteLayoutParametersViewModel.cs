@@ -24,6 +24,7 @@ public class SiteLayoutParametersViewModel : INotifyPropertyChanged
                 OnPropertyChanged(nameof(IsTypicalFloorSaleableAreaValid));
                 OnPropertyChanged(nameof(IsBuiltInCommercialAreaValid));
                 OnPropertyChanged(nameof(IsAttachedCommercialAreaValid));
+                NotifyParametersChanged();
             }
         }
     }
@@ -41,6 +42,7 @@ public class SiteLayoutParametersViewModel : INotifyPropertyChanged
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(TotalHeightMm));
                 OnPropertyChanged(nameof(BuildingVolumeM3));
+                NotifyParametersChanged();
             }
         }
     }
@@ -59,6 +61,7 @@ public class SiteLayoutParametersViewModel : INotifyPropertyChanged
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(TotalHeightMm));
                 OnPropertyChanged(nameof(BuildingVolumeM3));
+                NotifyParametersChanged();
             }
         }
     }
@@ -79,6 +82,7 @@ public class SiteLayoutParametersViewModel : INotifyPropertyChanged
                 OnPropertyChanged(nameof(BuildingVolumeM3));
                 (IncreaseFloorsCommand as RelayCommand)?.NotifyCanExecuteChanged();
                 (DecreaseFloorsCommand as RelayCommand)?.NotifyCanExecuteChanged();
+                NotifyParametersChanged();
             }
         }
     }
@@ -97,6 +101,7 @@ public class SiteLayoutParametersViewModel : INotifyPropertyChanged
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(TotalHeightMm));
                 OnPropertyChanged(nameof(BuildingVolumeM3));
+                NotifyParametersChanged();
             }
         }
     }
@@ -119,6 +124,13 @@ public class SiteLayoutParametersViewModel : INotifyPropertyChanged
     /// Параметры доступны для редактирования
     /// </summary>
     public bool IsEditable => !IsLocked;
+
+    public Action<SiteLayoutParameters>? ParametersChangedCallback { get; set; }
+
+    private void NotifyParametersChanged()
+    {
+        ParametersChangedCallback?.Invoke(GetParameters());
+    }
 
     public ICommand IncreaseFloorsCommand { get; }
     public ICommand DecreaseFloorsCommand { get; }
@@ -173,6 +185,7 @@ public class SiteLayoutParametersViewModel : INotifyPropertyChanged
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(BuildingVolumeM3));
                 OnPropertyChanged(nameof(IsTypicalFloorSaleableAreaValid));
+                NotifyParametersChanged();
             }
         }
     }
@@ -191,6 +204,7 @@ public class SiteLayoutParametersViewModel : INotifyPropertyChanged
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(BuildingVolumeM3));
                 OnPropertyChanged(nameof(IsBuiltInCommercialAreaValid));
+                NotifyParametersChanged();
             }
         }
     }
@@ -209,6 +223,7 @@ public class SiteLayoutParametersViewModel : INotifyPropertyChanged
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(BuildingVolumeM3));
                 OnPropertyChanged(nameof(IsAttachedCommercialAreaValid));
+                NotifyParametersChanged();
             }
         }
     }
