@@ -84,7 +84,7 @@
             Minimum="300"
             SmallChange="100"
             SpinButtonPlacementMode="Inline"
-            Value="{Binding ParapetHeightMm, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+            Value="{Binding ParapetHeightMm, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
 
         <!--  Высота 1-го этажа  -->
         <TextBlock
@@ -102,7 +102,7 @@
             IsEnabled="{Binding IsEditable}"
             Minimum="2500"
             SmallChange="100"
-            Value="{Binding FirstFloorHeightMm, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+            Value="{Binding FirstFloorHeightMm, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
 
         <!--  Высота типового этажа  -->
         <TextBlock
@@ -121,7 +121,7 @@
             Minimum="2500"
             SmallChange="100"
             SpinButtonPlacementMode="Inline"
-            Value="{Binding TypicalFloorHeightMm, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+            Value="{Binding TypicalFloorHeightMm, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
 
         <!--  Реализуемая площадь типового этажа  -->
         <TextBlock
