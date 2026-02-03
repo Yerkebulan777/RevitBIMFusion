@@ -29,8 +29,7 @@ public static class ServiceProviderHost
 
                 // Logging
                 builder.Services.AddSerilogLogging();
-                builder.Services.AddSingleton<Microsoft.Extensions.Logging.ILogger>(sp =>
-                    sp.GetRequiredService<ILoggerFactory>().CreateLogger("Default"));
+                builder.Services.AddTransient<ILogger>(sp => sp.GetRequiredService<ILoggerFactory>().CreateLogger("Default"));
 
                 // Services
                 _ = builder.Services.AddScrutorServices();
