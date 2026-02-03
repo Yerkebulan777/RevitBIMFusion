@@ -6,7 +6,7 @@ RevitBIMFusion — это комплексное решение для Autodesk 
 
 - **Многоверсионная поддержка**: Работает с Revit 2023, 2024, 2025 и 2026
 - **Современная архитектура**: MVVM с CommunityToolkit.Mvvm, DI через Microsoft.Extensions.Hosting
-- **Структурированное логирование**: NLog с поддержкой Microsoft.Extensions.Logging
+- **Структурированное логирование**: Serilog с поддержкой Microsoft.Extensions.Logging
 - **Модульная структура**: Расширяемая система модулей для различных задач
 - **Кроссплатформенность**: Поддержка .NET Framework 4.8 и .NET 8.0
 
@@ -17,9 +17,12 @@ RevitBIMFusion — это комплексное решение для Autodesk 
 
 ### Modules
 - **AIAssistant**: Модуль для интеграции с ИИ-инструментами
-- **AIManager**: Управление ИИ-функциями и настройками
 - **Apartography**: Инструменты для работы с квартирограммой
 - **ExampleModule**: Пример модуля для разработчиков
+- **ExportModule**: Модуль экспорта в различные форматы (PDF, DWG, NWC)
+- **LevelAssignment**: Автоматическое назначение этажей элементам
+- **LintelMaster**: Анализ и группировка перемычек
+- **PdfTableExtractor**: Извлечение данных из PDF таблиц
 - **ResaveGuard**: Модуль защиты от непреднамеренных изменений при сохранении
 - **SiteLayout**: Инструменты для планировки участка
 
@@ -33,10 +36,9 @@ RevitBIMFusion — это комплексное решение для Autodesk 
 ## Технологии
 
 ### Основные библиотеки
-- **CommunityToolkit.Mvvm** — MVVM фреймворк
 - **Microsoft.Extensions.Hosting** — DI и хостинг
-- **NLog** + **NLog.Extensions.Logging** — Логирование
-- **Nice3point.Revit.Toolkit** + **Nice3point.Revit.Extensions** — Интеграция с Revit API
+- **Serilog** + **Serilog.Extensions.Logging** — Логирование
+- **Nice3point.Revit.Toolkit** — Интеграция с Revit API
 
 ### Дополнительные пакеты
 - **Newtonsoft.Json** — Работа с JSON
@@ -63,7 +65,7 @@ private static readonly Version _osVersion =
 #if NET5_0_OR_GREATER
     Environment.OSVersion.Version;  // Для .NET 5+
 #else
-    GetOSVersionFromRegistry();     // Для .NET Framework 4.8
+    GetOSVersionFromRegistry();     // Fallback для .NET Framework 4.8
 #endif
 
 #if !NET5_0_OR_GREATER

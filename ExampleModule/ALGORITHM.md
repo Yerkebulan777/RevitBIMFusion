@@ -2,16 +2,26 @@
 
 ## ⚠️ CRITICAL: Universal Code Requirement
 
-**ALL code in this module MUST be compatible with BOTH .NET Framework 4.8 AND .NET 8.0-windows**
+**ВЕСЬ код в этом модуле ДОЛЖЕН быть совместим с ОБЕИМИ платформами: .NET Framework 4.8 И .NET 8.0-windows**
 
-- ✅ Use conditional compilation (`#if NET5_0_OR_GREATER`) only when APIs differ
-- ✅ Test on both `Debug.R23` (net48) and `Debug.R25` (net8.0-windows)
-- ❌ Never use .NET 8.0-exclusive APIs without guards
+- ✅ Используйте условную компиляцию (`#if NET5_0_OR_GREATER`) только когда API платформ различаются
+- ✅ Тестируйте на обеих конфигурациях: `Debug.R23` (net48) и `Debug.R25` (net8.0-windows)
+- ❌ НИКОГДА не используйте API эксклюзивные для .NET 8.0 без защиты условной компиляцией
 
 ---
 
 
-## Command flow
-- Resolve AboutCommandHandler from DI.
-- Log command start and show AboutView dialog.
-- Close dialog and return success.
+## Поток команд
+- Разрешить AboutCommandHandler из DI контейнера.
+- Залогировать начало команды и показать диалог AboutView.
+- Закрыть диалог и вернуть успешный результат.
+
+## Компоненты
+- **AboutCommandHandler** - Обработчик команды информации о плагине
+- **AboutView** - Диалоговое окно информации
+- **AboutViewModel** - Модель представления для UI
+
+## Архитектура
+- Использует MVVM паттерн
+- Команда зависит от DI контейнера для получения AboutView
+- Простая реализация с минимальной бизнес-логикой
