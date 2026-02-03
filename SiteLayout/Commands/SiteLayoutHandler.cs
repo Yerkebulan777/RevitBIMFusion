@@ -332,7 +332,7 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
 
         return new SiteLayoutParameters
         {
-            TotalFloorsCount = totalFloorsParam.AsInteger(),
+            TotalFloorsCount = GetFloorCountFromParameter(totalFloorsParam),
             ParapetHeightMm = UnitManager.FootToMm(parapetParam.AsDouble()),
             FirstFloorHeightMm = UnitManager.FootToMm(firstFloorParam.AsDouble()),
             TypicalFloorHeightMm = UnitManager.FootToMm(typicalFloorParam.AsDouble()),
@@ -349,7 +349,7 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
         TransactionHelper.CreateTransaction(doc, "Обновить параметры семейства формы", () =>
         {
             // Существующие параметры
-            ParameterHelper.SetInstanceOrTypeValue(massInstance, ParameterConstants.TotalFloorsParameterName, parameters.TotalFloorsCount, StorageType.Integer);
+            SetFloorCountParameter(massInstance, parameters.TotalFloorsCount);
             ParameterHelper.SetInstanceOrTypeValue(massInstance, ParameterConstants.ParapetHeightParameterName, UnitManager.MmToFoot(parameters.ParapetHeightMm), StorageType.Double);
             ParameterHelper.SetInstanceOrTypeValue(massInstance, ParameterConstants.FirstFloorHeightParameterName, UnitManager.MmToFoot(parameters.FirstFloorHeightMm), StorageType.Double);
             ParameterHelper.SetInstanceOrTypeValue(massInstance, ParameterConstants.TypicalFloorHeightParameterName, UnitManager.MmToFoot(parameters.TypicalFloorHeightMm), StorageType.Double);
@@ -360,6 +360,47 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
             ParameterHelper.SetInstanceOrTypeValue(massInstance, ParameterConstants.BuiltInCommercialAreaParameterName, UnitManager.MeterSqToFootSq(parameters.BuiltInCommercialAreaSqM), StorageType.Double);
             ParameterHelper.SetInstanceOrTypeValue(massInstance, ParameterConstants.AttachedCommercialAreaParameterName, UnitManager.MeterSqToFootSq(parameters.AttachedCommercialAreaSqM), StorageType.Double);
         });
+    }
+
+    private static int GetFloorCountFromParameter(Parameter parameter)
+    {
+        return parameter.StorageType switch
+        {
+            StorageType.Integer => parameter.AsInteger(),
+            StorageType.Double => (int)Math.Round(parameter.AsDouble()),
+            StorageType.String => int.TryParse(parameter.AsString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int value) ? value : 0,
+            _ => 0
+        };
+    }
+
+    private static void SetFloorCountParameter(Element element, int value)
+    {
+        Parameter? parameter = ParameterHelper.GetInstanceOrTypeParameter(element, ParameterConstants.TotalFloorsParameterName);
+
+        if (parameter is null)
+        {
+            throw new ArgumentNullException(nameof(parameter), $"Параметр '{ParameterConstants.TotalFloorsParameterName}' не найден.");
+        }
+
+        if (parameter.IsReadOnly)
+        {
+            return;
+        }
+
+        switch (parameter.StorageType)
+        {
+            case StorageType.Integer:
+                _ = parameter.Set(value);
+                break;
+            case StorageType.Double:
+                _ = parameter.Set((double)value);
+                break;
+            case StorageType.String:
+                _ = parameter.Set(value.ToString(CultureInfo.InvariantCulture));
+                break;
+            default:
+                throw new InvalidOperationException($"Неверный тип {parameter.Definition.Name}");
+        }
     }
 
     private static void UpdateMassTypeName(FamilyInstance massInstance, View? view)
