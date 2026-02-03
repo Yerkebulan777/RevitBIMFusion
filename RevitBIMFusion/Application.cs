@@ -34,21 +34,21 @@ public class Application : ExternalApplication
 
     private void CreateRibbon()
     {
-        RibbonPanel? panel = Application.CreatePanel("Commands", "RevitBIMFusion");
+        RibbonPanel panel = this.Application.CreatePanel("Commands", "RevitBIMFusion");
 
-        panel.AddPushButton<ApartographyDispatchedCommand>("Apartography")
+        Nice3point.Revit.Extensions.RibbonExtensions.AddPushButton<ApartographyDispatchedCommand>(panel, "Apartography")
             .SetAvailabilityController<GraphicalViewAvailabilityController>()
             .SetImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon16.png")
             .SetLargeImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon32.png")
             .SetToolTip("Автоматическая квартирография");
 
-        panel.AddPushButton<SiteLayoutDispatchedCommand>(" SiteLayout ")
+        Nice3point.Revit.Extensions.RibbonExtensions.AddPushButton<SiteLayoutDispatchedCommand>(panel, " SiteLayout ")
             .SetAvailabilityController<GraphicalViewAvailabilityController>()
             .SetImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon16.png")
             .SetLargeImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon32.png")
             .SetToolTip("Концептуальная посадка зданий");
 
-        panel.AddPushButton<ExampleAboutDispatchedCommand>("    About    ")
+        Nice3point.Revit.Extensions.RibbonExtensions.AddPushButton<ExampleAboutDispatchedCommand>(panel, "    About    ")
             .SetAvailabilityController<ProjectAvailabilityController>()
             .SetImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon16.png")
             .SetLargeImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon32.png")
@@ -57,7 +57,7 @@ public class Application : ExternalApplication
 
     private static void ShowMessage(string text)
     {
-        if (!string.IsNullOrWhiteSpace(text)) 
+        if (!string.IsNullOrWhiteSpace(text))
         {
             try
             {

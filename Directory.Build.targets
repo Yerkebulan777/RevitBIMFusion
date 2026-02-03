@@ -1,0 +1,16 @@
+<Project>
+
+    <!-- Configure PolySharp exclusions for all WPF net48 projects to avoid conflicts with CsWin32 -->
+    <PropertyGroup Condition="'$(TargetFramework)' == 'net48' And '$(UseWPF)' == 'true'">
+        <PolySharpExcludeGeneratedTypes>System.Runtime.CompilerServices.OverloadResolutionPriorityAttribute;System.Diagnostics.CodeAnalysis.UnscopedRefAttribute</PolySharpExcludeGeneratedTypes>
+    </PropertyGroup>
+
+    <!-- Add PolySharp for all WPF projects targeting net48 to provide polyfills for record types -->
+    <ItemGroup Condition="'$(TargetFramework)' == 'net48' And '$(UseWPF)' == 'true'">
+        <PackageReference Include="PolySharp">
+            <PrivateAssets>all</PrivateAssets>
+            <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+        </PackageReference>
+    </ItemGroup>
+
+</Project>

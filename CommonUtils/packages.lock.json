@@ -56,6 +56,12 @@
         "resolved": "2023.3.0",
         "contentHash": "S1BriOVLBy0nYmxXk+ORO2oQ0+jX8KwlHN4bDE1Z8V1LkDqq0U6b0OqguojGUdKG4XwBMFfqb446hTajUBItcw=="
       },
+      "PolySharp": {
+        "type": "Direct",
+        "requested": "[1.15.0, )",
+        "resolved": "1.15.0",
+        "contentHash": "FbU0El+EEjdpuIX4iDbeS7ki1uzpJPx8vbqOzEtqnl1GZeAGJfq+jCbxeJL2y0EPnUNk8dRnnqR2xnYXg9Tf+g=="
+      },
       "System.Drawing.Common": {
         "type": "Direct",
         "requested": "[10.0.0, )",
