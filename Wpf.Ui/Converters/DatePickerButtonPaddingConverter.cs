@@ -12,7 +12,10 @@ internal class DatePickerButtonPaddingConverter : IMultiValueConverter
     /// <inheritdoc />
     public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
     {
-        if (values is [Thickness padding, Thickness buttonMargin, double buttonWidth])
+        if (values?.Length == 3
+            && values[0] is Thickness padding
+            && values[1] is Thickness buttonMargin
+            && values[2] is double buttonWidth)
         {
             return new Thickness(
                 padding.Left,

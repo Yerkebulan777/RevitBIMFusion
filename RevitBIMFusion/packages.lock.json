@@ -536,7 +536,8 @@
       "revitutils": {
         "type": "Project",
         "dependencies": {
-          "CommonUtils": "[1.0.0, )"
+          "CommonUtils": "[1.0.0, )",
+          "Nice3point.Revit.Extensions": "[2023.*, )"
         }
       },
       "sitelayout": {

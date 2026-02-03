@@ -68,6 +68,11 @@
         "resolved": "1.15.0",
         "contentHash": "FbU0El+EEjdpuIX4iDbeS7ki1uzpJPx8vbqOzEtqnl1GZeAGJfq+jCbxeJL2y0EPnUNk8dRnnqR2xnYXg9Tf+g=="
       },
+      "JetBrains.Annotations": {
+        "type": "Transitive",
+        "resolved": "2024.3.0",
+        "contentHash": "ox5pkeLQXjvJdyAB4b2sBYAlqZGLh3PjSnP1bQNVx72ONuTJ9+34/+Rq91Fc0dG29XG9RgZur9+NcP4riihTug=="
+      },
       "Microsoft.Bcl.AsyncInterfaces": {
         "type": "Transitive",
         "resolved": "9.0.3",
@@ -139,7 +144,8 @@
       "revitutils": {
         "type": "Project",
         "dependencies": {
-          "CommonUtils": "[1.0.0, )"
+          "CommonUtils": "[1.0.0, )",
+          "Nice3point.Revit.Extensions": "[2023.*, )"
         }
       },
       "wpf.ui": {
@@ -152,6 +158,15 @@
       },
       "wpf.ui.abstractions": {
         "type": "Project"
+      },
+      "Nice3point.Revit.Extensions": {
+        "type": "CentralTransitive",
+        "requested": "[2023.*, )",
+        "resolved": "2023.4.1",
+        "contentHash": "8vcgPh2ODotCLNDL6zPSo8hT7A+nnRlVuw19E6eFPaeYrcV4NgHeud3NuZ57IiyVifAi1Ndti1yODVmRvhYVJA==",
+        "dependencies": {
+          "JetBrains.Annotations": "2024.3.0"
+        }
       },
       "Nice3point.Revit.Toolkit": {
         "type": "CentralTransitive",

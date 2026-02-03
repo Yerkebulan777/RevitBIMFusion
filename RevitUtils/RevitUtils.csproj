@@ -11,6 +11,7 @@
         <PackageReference Include="Nice3point.Revit.Api.RevitAPIMacros" PrivateAssets="All"/>
         <PackageReference Include="Nice3point.Revit.Api.UIFramework" PrivateAssets="All"/>
         <PackageReference Include="Nice3point.Revit.Api.UIFrameworkServices" PrivateAssets="All"/>
+        <PackageReference Include="Nice3point.Revit.Extensions"/>
     </ItemGroup>
 
     <ItemGroup>

@@ -1,5 +1,7 @@
 using Autodesk.Revit.UI;
 using System.Diagnostics;
+using System.Linq;
+using System.Reflection;
 using System.Windows.Media;
 
 namespace RevitUtils.Helpers
@@ -16,14 +18,25 @@ namespace RevitUtils.Helpers
         {
             try
             {
-                RibbonPanel panel = RibbonPanelHelper.CreatePanel(application, panelName, tabName);
+                application.CreateRibbonTab(tabName);
+                RibbonPanel panel = application.GetRibbonPanels(tabName)
+                    .FirstOrDefault(ribbonPanel => ribbonPanel.Name.Equals(panelName))
+                    ?? application.CreateRibbonPanel(tabName, panelName);
                 List<PushButton> buttons = [];
+
+                MethodInfo addPushButtonMethod = typeof(Nice3point.Revit.Extensions.RibbonExtensions)
+                    .GetMethods(BindingFlags.Public | BindingFlags.Static)
+                    .First(method => method.Name == "AddPushButton"
+                        && method.IsGenericMethodDefinition
+                        && method.GetParameters().Length == 2);
 
                 foreach (Tuple<Type, string> buttonData in buttonDataList)
                 {
                     Type commandType = buttonData.Item1;
                     string buttonText = buttonData.Item2;
-                    PushButton pushButton = panel.AddPushButton(commandType, buttonText);
+                    MethodInfo genericMethod = addPushButtonMethod.MakeGenericMethod(commandType);
+                    PushButton pushButton = (PushButton)genericMethod.Invoke(null, new object[] { panel, buttonText })
+                        ?? throw new InvalidOperationException("Не удалось создать PushButton");
                     buttons.Add(pushButton);
                 }
 
