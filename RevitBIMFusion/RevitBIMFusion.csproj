@@ -22,7 +22,7 @@
                the SDK splits on ';' without trimming whitespace -->
     <PropertyGroup>
         <IsRepackable Condition="'$(RevitVersion)' &lt; '2025'">true</IsRepackable>
-        <RepackBinariesExcludes>CommonUtils*.dll;RevitUtils*.dll;ExampleModule*.dll;Apartography*.dll;SiteLayout*.dll;Wpf.Ui*.dll;CommunityToolkit.Mvvm*.dll;Microsoft.Extensions.DependencyInjection*.dll;System.Text.Json*.dll;System.Text.Encodings.Web*.dll</RepackBinariesExcludes>
+        <RepackBinariesExcludes>CommonUtils*.dll;RevitUtils*.dll;ExampleModule*.dll;Apartography*.dll;SiteLayout*.dll;AIAssistant*.dll;AIManager*.dll;ExportModule*.dll;LevelAssignment*.dll;LintelMaster*.dll;PdfTableExtractor*.dll;ResaveGuard*.dll;Wpf.Ui*.dll;CommunityToolkit.Mvvm*.dll;Microsoft.Extensions.DependencyInjection*.dll;Microsoft.Extensions.Logging*.dll;System.Text.Json*.dll;System.Text.Encodings.Web*.dll;Newtonsoft.Json*.dll;System.Memory*.dll;F23.StringSimilarity*.dll;ClosedXML*.dll;Tabula*.dll</RepackBinariesExcludes>
     </PropertyGroup>
 
     <!-- NuGet package references -->
@@ -68,8 +68,15 @@
     <ItemGroup>
         <ProjectReference Include="..\CommonUtils\CommonUtils.csproj" />
         <ProjectReference Include="..\RevitUtils\RevitUtils.csproj" />
+        <ProjectReference Include="..\AIAssistant\AIAssistant.csproj" />
+        <ProjectReference Include="..\AIManager\AIManager.csproj" />
         <ProjectReference Include="..\Apartography\Apartography.csproj" />
         <ProjectReference Include="..\ExampleModule\ExampleModule.csproj" />
+        <ProjectReference Include="..\ExportModule\ExportModule.csproj" />
+        <ProjectReference Include="..\LevelAssignment\LevelAssignment.csproj" />
+        <ProjectReference Include="..\LintelMaster\LintelMaster.csproj" />
+        <ProjectReference Include="..\PdfTableExtractor\PdfTableExtractor.csproj" />
+        <ProjectReference Include="..\ResaveGuard\ResaveGuard.csproj" />
         <ProjectReference Include="..\SiteLayout\SiteLayout.csproj" />
     </ItemGroup>
 

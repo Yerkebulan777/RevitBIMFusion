@@ -168,7 +168,7 @@ public static class ServiceProviderHost
                 continue;
             }
 
-            Assembly? assembly = TryLoadAssembly(assemblyName);
+            Assembly? assembly = TryLoadAssembly(filePath);
             if (assembly is null)
             {
                 continue;
@@ -234,11 +234,11 @@ public static class ServiceProviderHost
         return loadedAssemblies;
     }
 
-    private static Assembly? TryLoadAssembly(string assemblyName)
+    private static Assembly? TryLoadAssembly(string filePath)
     {
-        try { return Assembly.Load(new AssemblyName(assemblyName)); }
+        try { return Assembly.LoadFrom(filePath); }
         catch (Exception ex) when (ex is BadImageFormatException or FileLoadException or FileNotFoundException)
-        { Debug.WriteLine($"Failed to load assembly '{assemblyName}': {ex.GetType().Name} - {ex.Message}"); return null; }
+        { Debug.WriteLine($"Failed to load assembly '{filePath}': {ex.GetType().Name} - {ex.Message}"); return null; }
     }
 
     private static IEnumerable<Type> GetModuleTypes(Assembly assembly)
