@@ -36,19 +36,19 @@ public class Application : ExternalApplication
     {
         RibbonPanel? panel = Application.CreatePanel("Commands", "RevitBIMFusion");
 
-        _ = panel.AddPushButton<ApartographyDispatchedCommand>("Apartography")
+        panel.AddPushButton<ApartographyDispatchedCommand>("Apartography")
             .SetAvailabilityController<GraphicalViewAvailabilityController>()
             .SetImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon16.png")
             .SetLargeImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon32.png")
             .SetToolTip("Автоматическая квартирография");
 
-        _ = panel.AddPushButton<SiteLayoutDispatchedCommand>(" SiteLayout ")
+        panel.AddPushButton<SiteLayoutDispatchedCommand>(" SiteLayout ")
             .SetAvailabilityController<GraphicalViewAvailabilityController>()
             .SetImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon16.png")
             .SetLargeImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon32.png")
             .SetToolTip("Концептуальная посадка зданий");
 
-        _ = panel.AddPushButton<ExampleAboutDispatchedCommand>("    About    ")
+        panel.AddPushButton<ExampleAboutDispatchedCommand>("    About    ")
             .SetAvailabilityController<ProjectAvailabilityController>()
             .SetImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon16.png")
             .SetLargeImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon32.png")
