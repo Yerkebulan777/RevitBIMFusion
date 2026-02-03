@@ -9,8 +9,8 @@ namespace Apartography.Model
         public readonly RoomMapItem Mapping;
         public RoomInfo(Room room, RoomMapItem mapping)
         {
-            CommonUtils.Guards.ArgumentNullException.ThrowIfNull(room, nameof(room));
-            CommonUtils.Guards.ArgumentNullException.ThrowIfNull(mapping, nameof(mapping));
+            CommonUtils.Guards.ArgumentGuard.ThrowIfNull(room, nameof(room));
+            CommonUtils.Guards.ArgumentGuard.ThrowIfNull(mapping, nameof(mapping));
             Instance = room;
             Mapping = mapping;
 

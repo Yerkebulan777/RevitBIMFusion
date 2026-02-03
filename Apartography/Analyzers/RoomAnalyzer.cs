@@ -12,7 +12,7 @@ namespace Apartography.Analyzers
 
         public List<RoomInfo> Analyze(Document doc)
         {
-            CommonUtils.Guards.ArgumentNullException.ThrowIfNull(doc, nameof(doc));
+            CommonUtils.Guards.ArgumentGuard.ThrowIfNull(doc, nameof(doc));
 
             AnalysisContext context = new()
             {

@@ -12,7 +12,7 @@ namespace AIManager.Settings
 
         protected ModuleSettingsManager(string moduleName, ILogger logger)
         {
-            CommonUtils.Guards.ArgumentNullException.ThrowIfNull(logger, nameof(logger));
+            CommonUtils.Guards.ArgumentGuard.ThrowIfNull(logger, nameof(logger));
             _logger = logger;
             _settingsFilePath = InitializeSettingsPath(moduleName);
         }

@@ -14,7 +14,7 @@ namespace Apartography.Commands
 
         private static T EnsureNotNull<T>(T value, string name) where T : class
         {
-            CommonUtils.Guards.ArgumentNullException.ThrowIfNull(value, name);
+            CommonUtils.Guards.ArgumentGuard.ThrowIfNull(value, name);
             return value;
         }
 

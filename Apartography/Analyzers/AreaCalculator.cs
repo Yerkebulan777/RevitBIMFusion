@@ -1,5 +1,6 @@
 using Apartography.Model;
 using Autodesk.Revit.DB.Architecture;
+using CommonUtils.Guards;
 using Microsoft.Extensions.Logging;
 
 namespace Apartography.Analyzers
@@ -10,14 +11,13 @@ namespace Apartography.Analyzers
 
         public AreaCalculator(ILogger logger)
         {
-            CommonUtils.Guards.ArgumentNullException.ThrowIfNull(logger, nameof(logger));
-
+            ArgumentGuard.ThrowIfNull(logger, nameof(logger));
             _logger = logger;
         }
 
-        private const double SQFT_TO_SQM = 0.09290304; //
-        private const double AREA_THRESHOLD = 0.5; //
-        private const int ROUNDING_PRECISION = 2; //
+        private const double SQFT_TO_SQM = 0.09290304;
+        private const double AREA_THRESHOLD = 0.5; 
+        private const int ROUNDING_PRECISION = 2; 
 
         /// <summary>
         ///

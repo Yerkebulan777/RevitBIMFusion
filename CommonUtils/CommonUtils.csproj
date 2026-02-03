@@ -5,16 +5,20 @@
     </PropertyGroup>
 
     <ItemGroup>
-        <PackageReference Include="TextCopy"/>
-        <PackageReference Include="Microsoft.Extensions.Logging.Abstractions"/>
-        <PackageReference Include="Nice3point.Revit.Api.RevitAPI" PrivateAssets="All"/>
-        <PackageReference Include="Nice3point.Revit.Api.AdWindows" PrivateAssets="All"/>
-        <PackageReference Include="Nice3point.Revit.Api.RevitAPIUI" PrivateAssets="All"/>
-        <PackageReference Include="Nice3point.Revit.Api.RevitAPIMacros" PrivateAssets="All"/>
-        <PackageReference Include="Nice3point.Revit.Api.UIFramework" PrivateAssets="All"/>
-        <PackageReference Include="Nice3point.Revit.Api.UIFrameworkServices" PrivateAssets="All"/>
-        <PackageReference Include="Nice3point.Revit.Toolkit"/>
-        <PackageReference Include="System.Drawing.Common"/>
+      <Compile Remove="D:\YandexDisk\Repository\RevitBIMFusion\Polyfills\PolySharpPolyfills.cs" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <PackageReference Include="TextCopy" />
+        <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+        <PackageReference Include="Nice3point.Revit.Api.RevitAPI" PrivateAssets="All" />
+        <PackageReference Include="Nice3point.Revit.Api.AdWindows" PrivateAssets="All" />
+        <PackageReference Include="Nice3point.Revit.Api.RevitAPIUI" PrivateAssets="All" />
+        <PackageReference Include="Nice3point.Revit.Api.RevitAPIMacros" PrivateAssets="All" />
+        <PackageReference Include="Nice3point.Revit.Api.UIFramework" PrivateAssets="All" />
+        <PackageReference Include="Nice3point.Revit.Api.UIFrameworkServices" PrivateAssets="All" />
+        <PackageReference Include="Nice3point.Revit.Toolkit" />
+        <PackageReference Include="System.Drawing.Common" />
     </ItemGroup>
 
 </Project>

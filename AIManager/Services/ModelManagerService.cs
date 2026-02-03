@@ -20,7 +20,7 @@ namespace AIManager.Services
         public ModelManagerService(ILogger<ModelManagerService> logger)
         {
             _tokenTracker = TokenUsageTracker.Instance;
-            CommonUtils.Guards.ArgumentNullException.ThrowIfNull(logger, nameof(logger));
+            CommonUtils.Guards.ArgumentGuard.ThrowIfNull(logger, nameof(logger));
             _logger = logger;
             _responseCache = new ResponseCache(TimeSpan.FromHours(SettingsManager.Instance.Settings.CacheExpirationHours));
             _logger.LogInformation("Model Manager Service initialized.");

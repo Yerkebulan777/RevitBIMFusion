@@ -10,9 +10,9 @@ public sealed class InitializationStage : IAnalysisStage
 {
     public AnalysisContext Execute(AnalysisContext context)
     {
-        CommonUtils.Guards.ArgumentNullException.ThrowIfNull(context, nameof(context));
-        CommonUtils.Guards.ArgumentNullException.ThrowIfNull(context.Logger, nameof(context.Logger));
-        CommonUtils.Guards.ArgumentNullException.ThrowIfNull(context.Document, nameof(context.Document));
+        CommonUtils.Guards.ArgumentGuard.ThrowIfNull(context, nameof(context));
+        CommonUtils.Guards.ArgumentGuard.ThrowIfNull(context.Logger, nameof(context.Logger));
+        CommonUtils.Guards.ArgumentGuard.ThrowIfNull(context.Document, nameof(context.Document));
 
         context.Logger.LogDebug("Starting initialization stage");
 
@@ -34,8 +34,8 @@ public sealed class InitializationStage : IAnalysisStage
 
     private List<XYZ> FindStairInstances(Document doc, ILogger logger)
     {
-        CommonUtils.Guards.ArgumentNullException.ThrowIfNull(doc, nameof(doc));
-        CommonUtils.Guards.ArgumentNullException.ThrowIfNull(logger, nameof(logger));
+        CommonUtils.Guards.ArgumentGuard.ThrowIfNull(doc, nameof(doc));
+        CommonUtils.Guards.ArgumentGuard.ThrowIfNull(logger, nameof(logger));
 
         List<XYZ> points = [];
 

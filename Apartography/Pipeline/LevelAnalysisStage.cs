@@ -12,10 +12,10 @@ public sealed class LevelAnalysisStage : IAnalysisStage
 {
     public AnalysisContext Execute(AnalysisContext context)
     {
-        CommonUtils.Guards.ArgumentNullException.ThrowIfNull(context, nameof(context));
-        CommonUtils.Guards.ArgumentNullException.ThrowIfNull(context.Document, nameof(context.Document));
-        CommonUtils.Guards.ArgumentNullException.ThrowIfNull(context.Logger, nameof(context.Logger));
-        CommonUtils.Guards.ArgumentNullException.ThrowIfNull(context.MappingManager, nameof(context.MappingManager));
+        CommonUtils.Guards.ArgumentGuard.ThrowIfNull(context, nameof(context));
+        CommonUtils.Guards.ArgumentGuard.ThrowIfNull(context.Document, nameof(context.Document));
+        CommonUtils.Guards.ArgumentGuard.ThrowIfNull(context.Logger, nameof(context.Logger));
+        CommonUtils.Guards.ArgumentGuard.ThrowIfNull(context.MappingManager, nameof(context.MappingManager));
 
         context.Logger.LogDebug("Starting level analysis stage");
 
@@ -37,9 +37,9 @@ public sealed class LevelAnalysisStage : IAnalysisStage
 
     private List<RoomGroup> AnalyzeSingleLevel(AnalysisContext context, Level level, Phase activePhase)
     {
-        CommonUtils.Guards.ArgumentNullException.ThrowIfNull(level, nameof(level));
-        CommonUtils.Guards.ArgumentNullException.ThrowIfNull(context, nameof(context));
-        CommonUtils.Guards.ArgumentNullException.ThrowIfNull(activePhase, nameof(activePhase));
+        CommonUtils.Guards.ArgumentGuard.ThrowIfNull(level, nameof(level));
+        CommonUtils.Guards.ArgumentGuard.ThrowIfNull(context, nameof(context));
+        CommonUtils.Guards.ArgumentGuard.ThrowIfNull(activePhase, nameof(activePhase));
 
         List<Room> rooms = GetRoomsOnLevel(level, context.Logger);
 
@@ -60,8 +60,8 @@ public sealed class LevelAnalysisStage : IAnalysisStage
 
     private List<Room> GetRoomsOnLevel(Level level, ILogger logger)
     {
-        CommonUtils.Guards.ArgumentNullException.ThrowIfNull(level, nameof(level));
-        CommonUtils.Guards.ArgumentNullException.ThrowIfNull(logger, nameof(logger));
+        CommonUtils.Guards.ArgumentGuard.ThrowIfNull(level, nameof(level));
+        CommonUtils.Guards.ArgumentGuard.ThrowIfNull(logger, nameof(logger));
 
         try
         {
@@ -83,10 +83,10 @@ public sealed class LevelAnalysisStage : IAnalysisStage
 
     private List<DoorInfo> ExtractDoors(Document doc, Level level, Phase activePhase, ILogger logger)
     {
-        CommonUtils.Guards.ArgumentNullException.ThrowIfNull(doc, nameof(doc));
-        CommonUtils.Guards.ArgumentNullException.ThrowIfNull(level, nameof(level));
-        CommonUtils.Guards.ArgumentNullException.ThrowIfNull(activePhase, nameof(activePhase));
-        CommonUtils.Guards.ArgumentNullException.ThrowIfNull(logger, nameof(logger));
+        CommonUtils.Guards.ArgumentGuard.ThrowIfNull(doc, nameof(doc));
+        CommonUtils.Guards.ArgumentGuard.ThrowIfNull(level, nameof(level));
+        CommonUtils.Guards.ArgumentGuard.ThrowIfNull(activePhase, nameof(activePhase));
+        CommonUtils.Guards.ArgumentGuard.ThrowIfNull(logger, nameof(logger));
 
         DoorAnalyzer doorAnalyzer = new(logger);
         return doorAnalyzer.ExtractDoors(doc, level, activePhase);
@@ -94,17 +94,17 @@ public sealed class LevelAnalysisStage : IAnalysisStage
 
     private Dictionary<ElementId, RoomInfo> BuildGraph(List<Room> rooms, List<DoorInfo> doors, RoomMappingManager mappingManager)
     {
-        CommonUtils.Guards.ArgumentNullException.ThrowIfNull(rooms, nameof(rooms));
-        CommonUtils.Guards.ArgumentNullException.ThrowIfNull(doors, nameof(doors));
-        CommonUtils.Guards.ArgumentNullException.ThrowIfNull(mappingManager, nameof(mappingManager));
+        CommonUtils.Guards.ArgumentGuard.ThrowIfNull(rooms, nameof(rooms));
+        CommonUtils.Guards.ArgumentGuard.ThrowIfNull(doors, nameof(doors));
+        CommonUtils.Guards.ArgumentGuard.ThrowIfNull(mappingManager, nameof(mappingManager));
 
         return RoomGraphBuilder.BuildGraph(rooms, doors, mappingManager);
     }
 
     private List<RoomGroup> DetectAndClassifyGroups(Dictionary<ElementId, RoomInfo> graph, AnalysisContext context)
     {
-        CommonUtils.Guards.ArgumentNullException.ThrowIfNull(graph, nameof(graph));
-        CommonUtils.Guards.ArgumentNullException.ThrowIfNull(context, nameof(context));
+        CommonUtils.Guards.ArgumentGuard.ThrowIfNull(graph, nameof(graph));
+        CommonUtils.Guards.ArgumentGuard.ThrowIfNull(context, nameof(context));
 
         List<XYZ> liftPoints = FindRoomsByName(graph.Values, RoomNames.Lift);
         List<XYZ> tambourPoints = FindRoomsByName(graph.Values, RoomNames.Tambour);
@@ -131,8 +131,8 @@ public sealed class LevelAnalysisStage : IAnalysisStage
 
     private List<RoomInfo> DetectCorridors(GraphContext graphContext, ILogger logger)
     {
-        CommonUtils.Guards.ArgumentNullException.ThrowIfNull(graphContext, nameof(graphContext));
-        CommonUtils.Guards.ArgumentNullException.ThrowIfNull(logger, nameof(logger));
+        CommonUtils.Guards.ArgumentGuard.ThrowIfNull(graphContext, nameof(graphContext));
+        CommonUtils.Guards.ArgumentGuard.ThrowIfNull(logger, nameof(logger));
 
         CorridorWeightCalculator.GraphContext legacyContext = new()
         {
@@ -151,24 +151,24 @@ public sealed class LevelAnalysisStage : IAnalysisStage
 
     private List<RoomGroup> GroupRooms(Dictionary<ElementId, RoomInfo> graph, List<RoomInfo> corridors)
     {
-        CommonUtils.Guards.ArgumentNullException.ThrowIfNull(graph, nameof(graph));
-        CommonUtils.Guards.ArgumentNullException.ThrowIfNull(corridors, nameof(corridors));
+        CommonUtils.Guards.ArgumentGuard.ThrowIfNull(graph, nameof(graph));
+        CommonUtils.Guards.ArgumentGuard.ThrowIfNull(corridors, nameof(corridors));
 
         return RoomGroupingService.GroupRooms(graph, corridors);
     }
 
     private void ClassifyGroups(List<RoomGroup> groups)
     {
-        CommonUtils.Guards.ArgumentNullException.ThrowIfNull(groups, nameof(groups));
+        CommonUtils.Guards.ArgumentGuard.ThrowIfNull(groups, nameof(groups));
         GroupClassifier.ClassifyGroups(groups);
     }
 
     private void AssignNumbers(List<RoomGroup> groups, List<DoorInfo> doors, Dictionary<ElementId, RoomInfo> graph, AnalysisContext context)
     {
-        CommonUtils.Guards.ArgumentNullException.ThrowIfNull(doors, nameof(doors));
-        CommonUtils.Guards.ArgumentNullException.ThrowIfNull(graph, nameof(graph));
-        CommonUtils.Guards.ArgumentNullException.ThrowIfNull(groups, nameof(groups));
-        CommonUtils.Guards.ArgumentNullException.ThrowIfNull(context, nameof(context));
+        CommonUtils.Guards.ArgumentGuard.ThrowIfNull(doors, nameof(doors));
+        CommonUtils.Guards.ArgumentGuard.ThrowIfNull(graph, nameof(graph));
+        CommonUtils.Guards.ArgumentGuard.ThrowIfNull(groups, nameof(groups));
+        CommonUtils.Guards.ArgumentGuard.ThrowIfNull(context, nameof(context));
 
         List<RoomInfo> corridors = graph.Values
             .Where(r => r.IsCorridorCandidate)
@@ -182,8 +182,8 @@ public sealed class LevelAnalysisStage : IAnalysisStage
 
     private XYZ FindEntrancePoint(List<DoorInfo> doors, ILogger logger)
     {
-        CommonUtils.Guards.ArgumentNullException.ThrowIfNull(doors, nameof(doors));
-        CommonUtils.Guards.ArgumentNullException.ThrowIfNull(logger, nameof(logger));
+        CommonUtils.Guards.ArgumentGuard.ThrowIfNull(doors, nameof(doors));
+        CommonUtils.Guards.ArgumentGuard.ThrowIfNull(logger, nameof(logger));
 
         try
         {
@@ -203,9 +203,9 @@ public sealed class LevelAnalysisStage : IAnalysisStage
 
     private XYZ FindStairPoint(List<RoomInfo> corridors, List<XYZ> stairInstances, ILogger logger)
     {
-        CommonUtils.Guards.ArgumentNullException.ThrowIfNull(corridors, nameof(corridors));
-        CommonUtils.Guards.ArgumentNullException.ThrowIfNull(stairInstances, nameof(stairInstances));
-        CommonUtils.Guards.ArgumentNullException.ThrowIfNull(logger, nameof(logger));
+        CommonUtils.Guards.ArgumentGuard.ThrowIfNull(corridors, nameof(corridors));
+        CommonUtils.Guards.ArgumentGuard.ThrowIfNull(stairInstances, nameof(stairInstances));
+        CommonUtils.Guards.ArgumentGuard.ThrowIfNull(logger, nameof(logger));
 
         try
         {
@@ -230,8 +230,8 @@ public sealed class LevelAnalysisStage : IAnalysisStage
 
     private List<XYZ> FindRoomsByName(IEnumerable<RoomInfo> rooms, string keyword)
     {
-        CommonUtils.Guards.ArgumentNullException.ThrowIfNull(rooms, nameof(rooms));
-        CommonUtils.Guards.ArgumentNullException.ThrowIfNull(keyword, nameof(keyword));
+        CommonUtils.Guards.ArgumentGuard.ThrowIfNull(rooms, nameof(rooms));
+        CommonUtils.Guards.ArgumentGuard.ThrowIfNull(keyword, nameof(keyword));
 
         List<XYZ> points = [];
 
@@ -251,7 +251,7 @@ public sealed class LevelAnalysisStage : IAnalysisStage
 
     private XYZ CalculatePlanCenter(IEnumerable<RoomInfo> rooms)
     {
-        CommonUtils.Guards.ArgumentNullException.ThrowIfNull(rooms, nameof(rooms));
+        CommonUtils.Guards.ArgumentGuard.ThrowIfNull(rooms, nameof(rooms));
 
         double sumX = 0;
         double sumY = 0;
@@ -274,7 +274,7 @@ public sealed class LevelAnalysisStage : IAnalysisStage
 
     private (double width, double height) CalculatePlanDimensions(IEnumerable<RoomInfo> rooms)
     {
-        CommonUtils.Guards.ArgumentNullException.ThrowIfNull(rooms, nameof(rooms));
+        CommonUtils.Guards.ArgumentGuard.ThrowIfNull(rooms, nameof(rooms));
 
         double minX = double.MaxValue;
         double maxX = double.MinValue;
@@ -311,8 +311,8 @@ public sealed class LevelAnalysisStage : IAnalysisStage
     private bool TryGetActivePhase(Level level, ILogger logger, out Phase? activePhase)
     {
         activePhase = null;
-        CommonUtils.Guards.ArgumentNullException.ThrowIfNull(level, nameof(level));
-        CommonUtils.Guards.ArgumentNullException.ThrowIfNull(logger, nameof(logger));
+        CommonUtils.Guards.ArgumentGuard.ThrowIfNull(level, nameof(level));
+        CommonUtils.Guards.ArgumentGuard.ThrowIfNull(logger, nameof(logger));
         Document doc = level.Document;
 
         try

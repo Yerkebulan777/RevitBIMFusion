@@ -14,8 +14,8 @@ namespace AIManager.Api
 
         public ChatMessage(string role, string content)
         {
-            CommonUtils.Guards.ArgumentNullException.ThrowIfNull(role, nameof(role));
-            CommonUtils.Guards.ArgumentNullException.ThrowIfNull(content, nameof(content));
+            CommonUtils.Guards.ArgumentGuard.ThrowIfNull(role, nameof(role));
+            CommonUtils.Guards.ArgumentGuard.ThrowIfNull(content, nameof(content));
             Role = role;
             Content = content;
         }

@@ -12,7 +12,7 @@ public static class ServiceProviderAccessor
 
     public static void Initialize(IServiceProvider services)
     {
-        CommonUtils.Guards.ArgumentNullException.ThrowIfNull(services, nameof(services));
+        CommonUtils.Guards.ArgumentGuard.ThrowIfNull(services, nameof(services));
         Services = services;
     }
 

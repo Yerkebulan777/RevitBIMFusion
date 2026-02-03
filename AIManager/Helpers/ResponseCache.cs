@@ -20,8 +20,8 @@ namespace AIManager.Helpers
         /// <exception cref="ArgumentNullException">Thrown when key or factory is null.</exception>
         public Task<string> GetOrAddAsync(string key, Func<Task<string>> factory)
         {
-            CommonUtils.Guards.ArgumentNullException.ThrowIfNull(key, nameof(key));
-            CommonUtils.Guards.ArgumentNullException.ThrowIfNull(factory, nameof(factory));
+            CommonUtils.Guards.ArgumentGuard.ThrowIfNull(key, nameof(key));
+            CommonUtils.Guards.ArgumentGuard.ThrowIfNull(factory, nameof(factory));
 
             // Check if entry exists and is not expired
             if (_cache.TryGetValue(key, out (DateTime created, Task<string> task) existing))

@@ -1,10 +1,10 @@
 namespace CommonUtils.Guards
 {
     /// <summary>
-    /// Polyfills for ArgumentNullException.ThrowIfNull* and ArgumentException.ThrowIfNull* APIs.
+    /// Polyfills for ArgumentGuard.ThrowIfNull* and ArgumentException.ThrowIfNull* APIs.
     /// Intended for net48 compatibility.
     /// </summary>
-    public static class ArgumentNullException
+    public static class ArgumentGuard
     {
         public static void ThrowIfNull(object? argument, string? paramName = null)
         {
@@ -13,10 +13,7 @@ namespace CommonUtils.Guards
                 throw new System.ArgumentNullException(paramName);
             }
         }
-    }
 
-    public static class ArgumentException
-    {
         public static void ThrowIfNullOrEmpty(string? argument, string? paramName = null)
         {
             if (string.IsNullOrEmpty(argument))
