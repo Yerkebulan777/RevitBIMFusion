@@ -1,6 +1,7 @@
 ﻿using System.Diagnostics;
 using System.IO;
 using System.Text;
+using System.Windows;
 
 namespace CommonUtils.Helpers
 {
@@ -51,7 +52,7 @@ namespace CommonUtils.Helpers
             {
                 try
                 {
-                    TextCopy.ClipboardService.SetText(text);
+                    Clipboard.SetText(text);
                 }
                 catch (Exception ex)
                 {

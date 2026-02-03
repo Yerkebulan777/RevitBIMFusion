@@ -5,7 +5,6 @@
     </PropertyGroup>
 
     <ItemGroup>
-        <PackageReference Include="TextCopy" />
         <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
         <PackageReference Include="Nice3point.Revit.Api.RevitAPI" PrivateAssets="All" />
         <PackageReference Include="Nice3point.Revit.Api.AdWindows" PrivateAssets="All" />

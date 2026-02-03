@@ -47,7 +47,6 @@
         <PackageVersion Include="ClosedXML" Version="0.102.2"/>
 
         <!-- Utilities -->
-		<PackageVersion Include="TextCopy" Version="6.2.1"/>
         <PackageVersion Include="F23.StringSimilarity" Version="7.0.1"/>
 
         <!-- System libraries -->
