@@ -52,9 +52,11 @@ public static class ServiceCollectionExtensions
         services.Scan(scan => scan
             .FromAssemblies(assemblies)
             .AddClasses(classes => classes.Where(c =>
-                c.Name.EndsWith("Service") ||
-                c.Name.EndsWith("Provider") ||
-                c.Name.EndsWith("Repository")))
+                (c.Name.EndsWith("Service") ||
+                 c.Name.EndsWith("Provider") ||
+                 c.Name.EndsWith("Repository")) &&
+                c.Namespace?.StartsWith("Microsoft") != true &&
+                c.Namespace?.StartsWith("System") != true))
             .AsImplementedInterfaces()
             .WithScopedLifetime());
 
