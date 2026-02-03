@@ -1,3 +1,5 @@
+using CommonUtils.Guards;
+
 namespace CommonUtils.Commands;
 
 public static class ServiceProviderAccessor
@@ -12,7 +14,7 @@ public static class ServiceProviderAccessor
 
     public static void Initialize(IServiceProvider services)
     {
-        CommonUtils.Guards.ArgumentGuard.ThrowIfNull(services, nameof(services));
+        ArgumentGuard.ThrowIfNull(services, nameof(services));
         Services = services;
     }
 

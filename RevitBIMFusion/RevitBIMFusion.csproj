@@ -17,18 +17,12 @@
     <!-- ILRepack configuration
          ILRepack supports only .NET Framework (net48), not .NET 8.0
          - Revit 2023, 2024: net48 → ILRepack enabled (dependencies merged into single assembly)
-         - Revit 2025, 2026: net8.0-windows → ILRepack disabled (dependencies remain separate) -->
+         - Revit 2025, 2026: net8.0-windows → ILRepack disabled (dependencies remain separate)
+         Note: RepackBinariesExcludes MUST be a single semicolon-delimited line —
+               the SDK splits on ';' without trimming whitespace -->
     <PropertyGroup>
         <IsRepackable Condition="'$(RevitVersion)' &lt; '2025'">true</IsRepackable>
-        <RepackBinariesExcludes>
-            CommonUtils*.dll;
-            RevitUtils*.dll;
-            ExampleModule*.dll;
-            Apartography*.dll;
-            SiteLayout*.dll;
-            Wpf.Ui*.dll
-        </RepackBinariesExcludes>
-        <ILRepackArguments>/log:$(OutputPath)ILRepack.log /allowdup</ILRepackArguments>
+        <RepackBinariesExcludes>CommonUtils*.dll;RevitUtils*.dll;ExampleModule*.dll;Apartography*.dll;SiteLayout*.dll;Wpf.Ui*.dll;Microsoft.Extensions.DependencyInjection*.dll;System.Text.Json*.dll;System.Text.Encodings.Web*.dll</RepackBinariesExcludes>
     </PropertyGroup>
 
     <!-- NuGet package references -->
