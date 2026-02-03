@@ -273,8 +273,8 @@ public class SiteLayoutParametersViewModel : INotifyPropertyChanged
     /// Текст для отображения источника создания
     /// </summary>
     public string CreationSourceText => IsCreatedFromLines
-        ? "Создано автоматически"
-        : "Создано вручную";
+        ? "Семейство создано автоматически"
+        : "Семейство создано вручную";
 
     public SiteLayoutParameters GetParameters()
     {

@@ -54,9 +54,9 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
 
             Reference firstReference = uidoc.Selection.PickObject(ObjectType.Element, filter, sms);
 
-            List<Reference> selectedReferences = [firstReference];
-
             Element? firstElement = doc.GetElement(firstReference.ElementId);
+
+            List<Reference> selectedReferences = [firstReference];
 
             if (firstElement is CurveElement or ModelCurve)
             {
@@ -102,9 +102,12 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
                         instanceMass = createdMass;
                     }
                 }
-                else if (instanceMass is not null && resultParameters is not null)
+
+                /// Обновление параметров площади и привязка глобального параметра
+                if (instanceMass is not null && resultParameters is not null)
                 {
                     double footprintArea = UnitManager.FootSqToMeterSq(CalculateMassArea(instanceMass));
+                    _logger.LogInformation("Start updating mass area {Area} m²", footprintArea);
                     resultParameters.TotalBuildingAreaMeterSq = footprintArea;
                     ApplyParametersToMass(doc, instanceMass, resultParameters);
                     BindLandAreaGlobalParameter(doc, instanceMass);
@@ -316,10 +319,6 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
         {
             throw new ArgumentNullException(nameof(totalBuildingArea), $"Параметр '{ParameterConstants.TotalBuildingAreaParameterName}' не найден.");
         }
-        if (typicalFloorSaleableArea is null)
-        {
-            throw new ArgumentNullException(nameof(typicalFloorSaleableArea), $"Параметр '{ParameterConstants.TypicalFloorSaleableAreaParameterName}' не найден.");
-        }
         if (builtInCommercialArea is null)
         {
             throw new ArgumentNullException(nameof(builtInCommercialArea), $"Параметр '{ParameterConstants.BuiltInCommercialAreaParameterName}' не найден.");
@@ -328,6 +327,11 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
         {
             throw new ArgumentNullException(nameof(attachedCommercialArea), $"Параметр '{ParameterConstants.AttachedCommercialAreaParameterName}' не найден.");
         }
+        if (typicalFloorSaleableArea is null)
+        {
+            throw new ArgumentNullException(nameof(typicalFloorSaleableArea), $"Параметр '{ParameterConstants.TypicalFloorSaleableAreaParameterName}' не найден.");
+        }
+
         // Маркер может отсутствовать (для семейств созданных вручную) - не проверяем
 
         return new SiteLayoutParameters
