@@ -25,7 +25,7 @@
                the SDK splits on ';' without trimming whitespace -->
     <PropertyGroup>
         <IsRepackable Condition="'$(RevitVersion)' &lt; '2025'">true</IsRepackable>
-        <RepackBinariesExcludes>CommonUtils*.dll;RevitUtils*.dll;ExampleModule*.dll;Apartography*.dll;SiteLayout*.dll;AIAssistant*.dll;AIManager*.dll;ExportModule*.dll;LevelAssignment*.dll;LintelMaster*.dll;PdfTableExtractor*.dll;ResaveGuard*.dll;Wpf.Ui*.dll;CommunityToolkit.Mvvm*.dll;Microsoft.Extensions.DependencyInjection*.dll;Microsoft.Extensions.Logging*.dll;System.Text.Json*.dll;System.Text.Encodings.Web*.dll;Newtonsoft.Json*.dll;System.Memory*.dll;F23.StringSimilarity*.dll;ClosedXML*.dll;Tabula*.dll</RepackBinariesExcludes>
+        <RepackBinariesExcludes>RevitBIMFusion*.dll;CommonUtils*.dll;RevitUtils*.dll;ExampleModule*.dll;Apartography*.dll;SiteLayout*.dll;AIAssistant*.dll;AIManager*.dll;ExportModule*.dll;LevelAssignment*.dll;LintelMaster*.dll;PdfTableExtractor*.dll;ResaveGuard*.dll;Wpf.Ui*.dll;CommunityToolkit.Mvvm*.dll;Microsoft.Extensions.DependencyInjection*.dll;Microsoft.Extensions.Logging*.dll;System.Text.Json*.dll;System.Text.Encodings.Web*.dll;Newtonsoft.Json*.dll;System.Memory*.dll;F23.StringSimilarity*.dll;ClosedXML*.dll;Tabula*.dll</RepackBinariesExcludes>
     </PropertyGroup>
 
     <!-- NuGet package references -->

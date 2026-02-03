@@ -58,9 +58,6 @@
 		<PackageVersion Include="System.ValueTuple" Version="4.6.1"/>
         <PackageVersion Include="System.Net.Http" Version="4.3.4"/>
         <PackageVersion Include="System.Memory" Version="4.6.3"/>
-        <!-- Build -->
-        <PackageVersion Include="ILRepack" Version="2.0.44"/>
-
         <!-- Testing -->
         <PackageVersion Include="BenchmarkDotNet" Version="0.15.2"/>
         <PackageVersion Include="Microsoft.VisualStudio.DiagnosticsHub.BenchmarkDotNetDiagnosers" Version="18.3.36812.1"/>
