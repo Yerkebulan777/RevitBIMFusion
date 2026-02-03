@@ -17,29 +17,7 @@
     <!-- ILRepack configuration
          ILRepack supports only .NET Framework (net48), not .NET 8.0
          - Revit 2023, 2024: net48 → ILRepack enabled (dependencies merged into single assembly)
-         - Revit 2025, 2026: net8.0-windows → ILRepack disabled (dependencies remain separate)
-
-         IMPORTANT: ILRepack warnings about System.Index/Range are EXPECTED and SAFE TO IGNORE.
-
-         Root cause:
-         - PolySharp generates C# 11 polyfill types (System.Index, System.Range) for .NET Framework 4.8
-         - These types are source-generated in EVERY assembly that uses C# 11 features
-         - ILRepack merges assemblies and encounters duplicate definitions
-         - ILRepack cannot resolve all methods during merge (get_Start, get_End, get_All)
-
-         Why warnings are cosmetic:
-         - The merged assembly works correctly at runtime
-         - PolySharp polyfills function properly
-         - No functional impact on the plugin
-         - Warnings are logged to ILRepack.log for reference
-
-         Attempted solutions (all unsuccessful):
-         - /union flag: Merges identical types but warnings persist
-         - /internalize with exclusions: Does not eliminate warnings
-         - MSBuildWarningsAsMessages: Cannot suppress ILRepack.exe output
-
-         Conclusion: These 47 warnings are unavoidable when using PolySharp + ILRepack.
-         They do not indicate a problem and can be safely ignored. -->
+         - Revit 2025, 2026: net8.0-windows → ILRepack disabled (dependencies remain separate) -->
     <PropertyGroup>
         <IsRepackable Condition="'$(RevitVersion)' &lt; '2025'">true</IsRepackable>
         <RepackBinariesExcludes>
