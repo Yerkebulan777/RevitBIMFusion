@@ -5,7 +5,6 @@ using RevitBIMFusion.Commands.Dispatched;
 using RevitBIMFusion.Infrastructure.Availability;
 using RevitBIMFusion.Infrastructure.Hosting;
 using RevitUtils.Helpers;
-using System.Windows;
 
 namespace RevitBIMFusion;
 
