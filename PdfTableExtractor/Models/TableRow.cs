@@ -9,12 +9,12 @@
         /// <summary>
         /// Вертикальная позиция строки на странице.
         /// </summary>
-        public double VerticalPosition { get; init; }
+        public double VerticalPosition { get; set; }
 
         /// <summary>
         /// Список текстовых значений ячеек в строке.
         /// </summary>
-        public List<string> Cells { get; init; }
+        public List<string> Cells { get; set; }
 
         public TableRow(double verticalPosition, List<string> cells)
         {

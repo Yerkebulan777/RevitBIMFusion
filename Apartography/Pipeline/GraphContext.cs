@@ -6,11 +6,11 @@ namespace Apartography.Pipeline;
 
 public sealed class GraphContext
 {
-    public required Dictionary<ElementId, RoomInfo> Graph { get; init; }
-    public required List<XYZ> LiftPoints { get; init; }
-    public required List<XYZ> StairPoints { get; init; }
-    public required List<XYZ> TambourPoints { get; init; }
-    public required XYZ PlanCenter { get; init; }
-    public required double PlanHeight { get; init; }
-    public required double PlanWidth { get; init; }
+    public Dictionary<ElementId, RoomInfo> Graph { get; set; }
+    public List<XYZ> LiftPoints { get; set; }
+    public List<XYZ> StairPoints { get; set; }
+    public List<XYZ> TambourPoints { get; set; }
+    public XYZ PlanCenter { get; set; }
+    public double PlanHeight { get; set; }
+    public double PlanWidth { get; set; }
 }

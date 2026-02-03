@@ -9,17 +9,17 @@
         /// <summary>
         /// Parameter name for wall thickness
         /// </summary>
-        public required string ThickParameterName { get; set; } = "Толщина стены";
+        public string ThickParameterName { get; set; } = "Толщина стены";
 
         /// <summary>
         /// Parameter name for opening width
         /// </summary>
-        public required string WidthParameterName { get; set; } = "Ширина проема";
+        public string WidthParameterName { get; set; } = "Ширина проема";
 
         /// <summary>
         /// Parameter name for height
         /// </summary>
-        public required string HeightParameterName { get; set; } = "Высота";
+        public string HeightParameterName { get; set; } = "Высота";
         #endregion
 
         #region Grouping Weight Properties

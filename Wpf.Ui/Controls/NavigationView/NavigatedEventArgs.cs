@@ -14,5 +14,5 @@ public class NavigatedEventArgs : RoutedEventArgs
     public NavigatedEventArgs(RoutedEvent routedEvent, object source)
         : base(routedEvent, source) { }
 
-    public required object Page { get; init; }
+    public object Page { get; set; }
 }

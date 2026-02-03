@@ -11,7 +11,7 @@ public class ContentDialogClosingEventArgs : RoutedEventArgs
     public ContentDialogClosingEventArgs(RoutedEvent routedEvent, object source)
         : base(routedEvent, source) { }
 
-    public required ContentDialogResult Result { get; init; }
+    public ContentDialogResult Result { get; set; }
 
     public bool Cancel { get; set; }
 }

@@ -2,12 +2,12 @@
 {
     internal record struct LevelContext
     {
-        public required int Index { get; init; }
-        public required int FloorNumber { get; set; }
-        public required string LevelName { get; init; }
-        public required int TotalLevelCount { get; init; }
-        public required double ElevationDelta { get; init; }
-        public required double DisplayElevation { get; init; }
-        public required double PreviousElevation { get; init; }
+        public int Index { get; set; }
+        public int FloorNumber { get; set; }
+        public string LevelName { get; set; }
+        public int TotalLevelCount { get; set; }
+        public double ElevationDelta { get; set; }
+        public double DisplayElevation { get; set; }
+        public double PreviousElevation { get; set; }
     }
 }

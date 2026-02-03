@@ -8,8 +8,8 @@ namespace Apartography.Pipeline;
 
 public sealed class AnalysisContext
 {
-    public required Document Document { get; init; }
-    public required ILogger Logger { get; init; }
+    public Document Document { get; set; }
+    public ILogger Logger { get; set; }
 
     public RoomMappingManager? MappingManager { get; set; }
     public List<XYZ> StairPoints { get; set; } = [];
