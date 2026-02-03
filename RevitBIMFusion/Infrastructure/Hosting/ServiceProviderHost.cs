@@ -6,8 +6,6 @@ using RevitBIMFusion.Infrastructure.DependencyInjection;
 using System.Diagnostics;
 using System.IO;
 using System.Reflection;
-using Serilog;
-using Serilog.Events;
 
 namespace RevitBIMFusion.Infrastructure.Hosting;
 
@@ -23,8 +21,6 @@ public static class ServiceProviderHost
         {
             if (_host is null)
             {
-                ConfigureSerilog();
-
                 var builder = new HostApplicationBuilder(new HostApplicationBuilderSettings
                 {
                     ContentRootPath = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location),
@@ -32,11 +28,8 @@ public static class ServiceProviderHost
                 });
 
                 // Logging
-                builder.Logging.ClearProviders();
-                builder.Logging.AddSerilog(Log.Logger, dispose: true);
-
-                builder.Services.AddLogging();
-                builder.Services.AddSingleton<ILogger>(sp =>
+                builder.Services.AddSerilogLogging();
+                builder.Services.AddSingleton<Microsoft.Extensions.Logging.ILogger>(sp =>
                     sp.GetRequiredService<ILoggerFactory>().CreateLogger("Default"));
 
                 // Services
@@ -83,43 +76,6 @@ public static class ServiceProviderHost
 
         try { _host.StopAsync().GetAwaiter().GetResult(); }
         finally { _host.Dispose(); _host = null; }
-    }
-
-    private static void ConfigureSerilog()
-    {
-        string documentsPath = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
-        string logDir = Path.Combine(documentsPath, "RevitBIMFusion", "Logs");
-
-        try
-        {
-            if (!Directory.Exists(logDir))
-            {
-                Directory.CreateDirectory(logDir);
-            }
-        }
-        catch (Exception ex)
-        {
-            Debug.WriteLine($"Failed to create log directory: {ex.Message}");
-        }
-
-        string logFilePath = Path.Combine(logDir, "RevitBIMFusion_.log");
-
-        Log.Logger = new LoggerConfiguration()
-            .MinimumLevel.Debug()
-            .MinimumLevel.Override("Microsoft", LogEventLevel.Warning)
-            .MinimumLevel.Override("System", LogEventLevel.Warning)
-            .Enrich.FromLogContext()
-            .WriteTo.Debug(
-                outputTemplate: "{Timestamp:HH:mm:ss} [{Level:u3}] {SourceContext}: {Message:lj}{NewLine}{Exception}")
-            .WriteTo.File(
-                path: logFilePath,
-                outputTemplate: "{Timestamp:yyyy-MM-dd HH:mm:ss.fff} | {Level:u5} | {SourceContext} | {Message:lj}{NewLine}{Exception}",
-                rollingInterval: RollingInterval.Day,
-                fileSizeLimitBytes: 10 * 1024 * 1024,
-                retainedFileCountLimit: 7,
-                encoding: System.Text.Encoding.UTF8,
-                shared: true)
-            .CreateLogger();
     }
 
     private static void RegisterModules(IServiceCollection services)
