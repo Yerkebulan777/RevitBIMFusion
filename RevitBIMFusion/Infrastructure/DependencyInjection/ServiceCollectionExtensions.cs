@@ -1,3 +1,5 @@
+using System.IO;
+using System.Reflection;
 using Microsoft.Extensions.DependencyInjection;
 using Scrutor;
 
@@ -39,9 +41,16 @@ public static class ServiceCollectionExtensions
     /// </summary>
     public static IServiceCollection AddScrutorServices(this IServiceCollection services)
     {
+        var binPath = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
+        var assemblies = AppDomain.CurrentDomain.GetAssemblies()
+            .Where(a => !a.IsDynamic &&
+                        !string.IsNullOrEmpty(a.Location) &&
+                        string.Equals(Path.GetDirectoryName(a.Location), binPath, StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+
         // Use Scrutor to scan assemblies and register services by interface or convention
         services.Scan(scan => scan
-            .FromApplicationDependencies()
+            .FromAssemblies(assemblies)
             .AddClasses(classes => classes.Where(c =>
                 c.Name.EndsWith("Service") ||
                 c.Name.EndsWith("Provider") ||
@@ -51,7 +60,7 @@ public static class ServiceCollectionExtensions
 
         // Register services by namespace convention
         services.Scan(scan => scan
-            .FromApplicationDependencies()
+            .FromAssemblies(assemblies)
             .AddClasses(classes => classes.Where(c =>
                 c.Namespace?.Contains(".Services") == true))
             .AsSelf()
@@ -59,7 +68,7 @@ public static class ServiceCollectionExtensions
 
         // Register services with attribute-based filtering
         services.Scan(scan => scan
-            .FromApplicationDependencies()
+            .FromAssemblies(assemblies)
             .AddClasses(classes => classes.WithAttribute<ServiceLifetimeAttribute>())
             .AsSelfWithInterfaces()
             .WithLifetime(ServiceLifetime.Scoped));
