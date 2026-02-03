@@ -7,8 +7,8 @@ namespace ResaveGuard.Models
     /// </summary>
     public class LinkInfo
     {
-        public ElementId ElementId { get; set; }
-        public string Name { get; set; }
+        public required ElementId ElementId { get; set; }
+        public required string Name { get; set; }
         public string? FoundPath { get; set; }
         public bool IsLoaded { get; set; }
     }

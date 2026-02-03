@@ -14,5 +14,5 @@ public sealed class AutoSuggestBoxQuerySubmittedEventArgs : RoutedEventArgs
     public AutoSuggestBoxQuerySubmittedEventArgs(RoutedEvent eventArgs, object sender)
         : base(eventArgs, sender) { }
 
-    public string QueryText { get; set; }
+    public required string QueryText { get; set; }
 }

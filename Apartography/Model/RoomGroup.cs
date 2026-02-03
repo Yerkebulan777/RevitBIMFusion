@@ -8,6 +8,6 @@ namespace Apartography.Model
         public List<RoomInfo> Rooms { get; } = [];
         public RoomCategoryType Type { get; set; }
         public int ApartmentNumber { get; set; }
-        public XYZ Centroid { get; set; }
+        public required XYZ Centroid { get; set; }
     }
 }

@@ -14,5 +14,5 @@ public sealed class AutoSuggestBoxSuggestionChosenEventArgs : RoutedEventArgs
     public AutoSuggestBoxSuggestionChosenEventArgs(RoutedEvent eventArgs, object sender)
         : base(eventArgs, sender) { }
 
-    public object SelectedItem { get; set; }
+    public required object SelectedItem { get; set; }
 }

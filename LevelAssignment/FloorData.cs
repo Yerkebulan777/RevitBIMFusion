@@ -7,18 +7,18 @@ namespace LevelAssignment
 {
     public sealed class FloorData : IDisposable
     {
-        public SharedParameterElement LevelSharedParameter { get; internal set; }
-        public List<ElementId> ContainedLevelIds { get; internal set; }
-        public ElementFilter BoundingRegionFilter { get; internal set; }
-        public ElementFilter ModelCategoryFilter { get; internal set; }
-        public ElementFilter CombinedLevelFilter { get; internal set; }
-        public ElementFilter ElementExclusionFilter { get; internal set; }
-        public BoundingBoxXYZ BoundingBox { get; internal set; }
-        public Solid FloorBoundingSolid { get; internal set; }
-        public Outline GeometryOutline { get; internal set; }
+        public SharedParameterElement LevelSharedParameter { get; internal set; } = default!;
+        public List<ElementId> ContainedLevelIds { get; internal set; } = new();
+        public ElementFilter BoundingRegionFilter { get; internal set; } = default!;
+        public ElementFilter ModelCategoryFilter { get; internal set; } = default!;
+        public ElementFilter CombinedLevelFilter { get; internal set; } = default!;
+        public ElementFilter ElementExclusionFilter { get; internal set; } = default!;
+        public BoundingBoxXYZ BoundingBox { get; internal set; } = default!;
+        public Solid FloorBoundingSolid { get; internal set; } = default!;
+        public Outline GeometryOutline { get; internal set; } = default!;
         public double BaseElevation { get; internal set; }
         public double ProjectElevation { get; internal set; }
-        public string DisplayName { get; internal set; }
+        public string DisplayName { get; internal set; } = string.Empty;
         public double Height { get; internal set; }
         public int FloorIndex { get; internal set; }
 

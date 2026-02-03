@@ -14,7 +14,7 @@ public sealed class AutoSuggestBoxTextChangedEventArgs : RoutedEventArgs
     public AutoSuggestBoxTextChangedEventArgs(RoutedEvent eventArgs, object sender)
         : base(eventArgs, sender) { }
 
-    public string Text { get; set; }
+    public required string Text { get; set; }
 
     public AutoSuggestionBoxTextChangeReason Reason { get; set; }
 }

@@ -19,10 +19,10 @@ namespace LevelAssignment
         }
         private readonly BoundaryCalculator _boundaryCalculator = new(logger);
 
-        private ElementMulticategoryFilter ModelCategoryFilter { get; set; }
-        private SharedParameterElement LevelSharedParameter { get; set; }
-        private List<FloorData> FloorDataCollection { get; set; }
-        private Outline ProjectBoundaryOutline { get; set; }
+        private ElementMulticategoryFilter ModelCategoryFilter { get; set; } = default!;
+        private SharedParameterElement LevelSharedParameter { get; set; } = default!;
+        private List<FloorData> FloorDataCollection { get; set; } = new();
+        private Outline ProjectBoundaryOutline { get; set; } = default!;
 
         /// <summary>
         /// Выполняет полный цикл анализа и назначения элементов к этажам
@@ -56,7 +56,7 @@ namespace LevelAssignment
             _ = output.AppendLine($"Number of floors: {FloorDataCollection?.Count}");
             _ = output.AppendLine("Start process:");
 
-            ICollection<ElementId> elementIds = null;
+            ICollection<ElementId> elementIds = new List<ElementId>();
 
             foreach (FloorData floor in FloorDataCollection)
             {
