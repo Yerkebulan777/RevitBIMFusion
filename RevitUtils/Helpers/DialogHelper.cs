@@ -10,15 +10,19 @@ public static class DialogHelper
     /// </summary>
     public static void ShowInfo(string title, string message)
     {
-        StringHelper.CopyToClipboard(message);
-        TaskDialog dialog = new(title)
+        if (!string.IsNullOrWhiteSpace(message))
         {
-            MainContent = message,
-            MainIcon = TaskDialogIcon.TaskDialogIconInformation,
-            CommonButtons = TaskDialogCommonButtons.Ok
-        };
+            StringHelper.CopyToClipboard(message);
 
-        _ = dialog.Show();
+            TaskDialog dialog = new(title)
+            {
+                MainContent = message,
+                MainIcon = TaskDialogIcon.TaskDialogIconInformation,
+                CommonButtons = TaskDialogCommonButtons.Ok
+            };
+
+            _ = dialog.Show();
+        }
     }
 
     /// <summary>
@@ -26,16 +30,21 @@ public static class DialogHelper
     /// </summary>
     public static void ShowError(string title, string message)
     {
-        StringHelper.CopyToClipboard(message);
-        TaskDialog dialog = new(title)
+        if (!string.IsNullOrWhiteSpace(message))
         {
-            MainContent = message,
-            MainIcon = TaskDialogIcon.TaskDialogIconWarning,
-            CommonButtons = TaskDialogCommonButtons.Ok
-        };
+            StringHelper.CopyToClipboard(message);
 
-        _ = dialog.Show();
+            TaskDialog dialog = new(title)
+            {
+                MainContent = message,
+                MainIcon = TaskDialogIcon.TaskDialogIconWarning,
+                CommonButtons = TaskDialogCommonButtons.Ok
+            };
+
+            _ = dialog.Show();
+        }
     }
+
 
 
 }
