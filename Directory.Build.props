@@ -11,7 +11,7 @@
         <RestoreTargetFrameworks>net48;net8.0-windows7.0</RestoreTargetFrameworks>
     </PropertyGroup>
 
-    <!-- Include polyfill types (System.Index, System.Range, required-member attributes)
+    <!-- Include polyfill types (required-member attributes, code-analysis attributes)
          only for net48 builds. On net8.0+ these types are part of the BCL. -->
     <ItemGroup Condition="'$(TargetFramework)' == 'net48'">
         <Compile Include="$(MSBuildThisFileDirectory)Polyfills\PolySharpPolyfills.cs" />

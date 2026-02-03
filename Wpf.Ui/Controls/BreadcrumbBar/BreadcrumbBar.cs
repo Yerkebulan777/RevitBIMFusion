@@ -180,7 +180,7 @@ public class BreadcrumbBar : System.Windows.Controls.ItemsControl
             return;
         }
 
-        var item = ItemContainerGenerator.Items[^offsetFromEnd];
+        var item = ItemContainerGenerator.Items[ItemContainerGenerator.Items.Count - offsetFromEnd];
         var container = (BreadcrumbBarItem)ItemContainerGenerator.ContainerFromItem(item);
 
         action.Invoke(container);

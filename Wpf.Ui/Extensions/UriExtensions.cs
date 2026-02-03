@@ -20,10 +20,10 @@ public static class UriExtensions
             return uri;
         }
 
-        var uriLastSegmentLength = uri.Segments[^1].Length;
+        var uriLastSegmentLength = uri.Segments[uri.Segments.Length - 1].Length;
         var uriOriginalString = uri.ToString();
 
-        return new Uri(uriOriginalString[..^uriLastSegmentLength], UriKind.RelativeOrAbsolute);
+        return new Uri(uriOriginalString.Substring(0, uriOriginalString.Length - uriLastSegmentLength), UriKind.RelativeOrAbsolute);
     }
 
     /// <summary>

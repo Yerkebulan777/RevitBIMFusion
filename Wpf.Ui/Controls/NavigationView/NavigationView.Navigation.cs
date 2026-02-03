@@ -153,7 +153,7 @@ public partial class NavigationView
             return false;
         }
 
-        var itemId = Journal[^2];
+        var itemId = Journal[Journal.Count - 2];
 
         OnBackRequested();
         return NavigateInternal(PageIdOrTargetTagNavigationViewsDictionary[itemId], null, false, true);
@@ -194,7 +194,7 @@ public partial class NavigationView
         bool isBackwardsNavigated = false
     )
     {
-        if (NavigationStack.Count > 0 && NavigationStack[^1] == viewItem)
+        if (NavigationStack.Count > 0 && NavigationStack[NavigationStack.Count - 1] == viewItem)
         {
             return false;
         }
@@ -244,8 +244,8 @@ public partial class NavigationView
     {
         if (isBackwardsNavigated)
         {
-            Journal.RemoveAt(Journal.LastIndexOf(Journal[^2]));
-            Journal.RemoveAt(Journal.LastIndexOf(Journal[^1]));
+            Journal.RemoveAt(Journal.LastIndexOf(Journal[Journal.Count - 2]));
+            Journal.RemoveAt(Journal.LastIndexOf(Journal[Journal.Count - 1]));
 
             _currentIndexInJournal -= 2;
         }
@@ -259,7 +259,7 @@ public partial class NavigationView
 
         if (Journal.Count > 0)
         {
-            Debug.WriteLineIf(EnableDebugMessages, $"JOURNAL LAST ELEMENT {Journal[^1]}");
+            Debug.WriteLineIf(EnableDebugMessages, $"JOURNAL LAST ELEMENT {Journal[Journal.Count - 1]}");
         }
     }
 
@@ -449,7 +449,7 @@ public partial class NavigationView
             return;
         }
 
-        INavigationViewItem?[] latestHistory = historyList[^1];
+        INavigationViewItem?[] latestHistory = historyList[historyList.Count - 1];
         var startIndex = 0;
 
         if (latestHistory[0]!.IsMenuElement)
@@ -482,7 +482,7 @@ public partial class NavigationView
 
     private void AddToNavigationStackHistory(INavigationViewItem viewItem)
     {
-        INavigationViewItem lastItem = NavigationStack[^1];
+        INavigationViewItem lastItem = NavigationStack[NavigationStack.Count - 1];
         var startIndex = NavigationStack.IndexOf(viewItem);
 
         if (startIndex < 0)
@@ -509,7 +509,7 @@ public partial class NavigationView
 
         historyList.Add(array);
 
-        INavigationViewItem?[] latestHistory = historyList[^1];
+        INavigationViewItem?[] latestHistory = historyList[historyList.Count - 1];
         int i = 0;
 
         for (int j = startIndex; j < NavigationStack.Count - 1; j++)

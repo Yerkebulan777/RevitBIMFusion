@@ -56,11 +56,11 @@ public static class GeometryHelper
     public static List<Element> SortElementsByPosition(List<Element> elements)
     {
         IEnumerable<Element> sortedQuery = from elem in elements
-                    let locationPoint = GetLocationPoint(elem)
-                    orderby Math.Round(locationPoint.Z) ascending,
-                            Math.Round(locationPoint.Y) descending,
-                            Math.Round(locationPoint.X) ascending
-                    select elem;
+                                           let locationPoint = GetLocationPoint(elem)
+                                           orderby Math.Round(locationPoint.Z) ascending,
+                                                   Math.Round(locationPoint.Y) descending,
+                                                   Math.Round(locationPoint.X) ascending
+                                           select elem;
 
         return [.. sortedQuery];
     }
@@ -122,7 +122,7 @@ public static class GeometryHelper
         while (remaining.Count > 0)
         {
             XYZ startPoint = sorted[0].GetEndPoint(0);
-            XYZ endPoint = sorted[^1].GetEndPoint(1);
+            XYZ endPoint = sorted[sorted.Count - 1].GetEndPoint(1);
 
             bool found = false;
             for (int idx = 0; idx < remaining.Count; idx++)
@@ -249,4 +249,3 @@ public static class GeometryHelper
 
 
 }
-

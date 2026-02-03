@@ -21,7 +21,7 @@ namespace ResaveGuard.Helpers
             string searchSuffix = ExtractSuffix(linkName);
             if (searchSuffix.Length > MAX_STRING_LENGTH)
             {
-                searchSuffix = searchSuffix[..MAX_STRING_LENGTH];
+                searchSuffix = searchSuffix.Substring(0, MAX_STRING_LENGTH);
             }
 
             if (string.IsNullOrEmpty(searchSuffix))
@@ -67,7 +67,7 @@ namespace ResaveGuard.Helpers
 
                     if (fileSuffix.Length > MAX_STRING_LENGTH)
                     {
-                        fileSuffix = fileSuffix[..MAX_STRING_LENGTH];
+                        fileSuffix = fileSuffix.Substring(0, MAX_STRING_LENGTH);
                     }
 
                     if (string.IsNullOrEmpty(fileSuffix))
@@ -233,8 +233,7 @@ namespace ResaveGuard.Helpers
             int startPosition = (int)(text.Length * 0.35);
             int underscoreIndex = text.IndexOf('_', startPosition);
 
-            return underscoreIndex == -1 || underscoreIndex >= text.Length - 1 ? text : text[underscoreIndex..];
+            return underscoreIndex == -1 || underscoreIndex >= text.Length - 1 ? text : text.Substring(underscoreIndex);
         }
     }
 }
-
