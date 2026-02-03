@@ -36,9 +36,10 @@ public class SiteLayoutParametersViewModel : INotifyPropertyChanged
         get;
         set
         {
-            if (Math.Abs(field - value) > 0.001)
+            var normalizedValue = Math.Max(value, FirstFloorHeightMinValue);
+            if (Math.Abs(field - normalizedValue) > 0.001)
             {
-                field = value;
+                field = normalizedValue;
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(TotalHeightMm));
                 OnPropertyChanged(nameof(BuildingVolumeM3));
@@ -46,6 +47,7 @@ public class SiteLayoutParametersViewModel : INotifyPropertyChanged
             }
         }
     }
+    private const double FirstFloorHeightMinValue = 2500.0;
 
     /// <summary>
     /// Высота типового этажа [мм]
@@ -55,9 +57,10 @@ public class SiteLayoutParametersViewModel : INotifyPropertyChanged
         get;
         set
         {
-            if (Math.Abs(field - value) > 0.001)
+            var normalizedValue = Math.Max(value, TypicalFloorHeightMinValue);
+            if (Math.Abs(field - normalizedValue) > 0.001)
             {
-                field = value;
+                field = normalizedValue;
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(TotalHeightMm));
                 OnPropertyChanged(nameof(BuildingVolumeM3));
@@ -65,6 +68,7 @@ public class SiteLayoutParametersViewModel : INotifyPropertyChanged
             }
         }
     }
+    private const double TypicalFloorHeightMinValue = 2500.0;
 
     /// <summary>
     /// Общая этажность [шт]
@@ -74,9 +78,10 @@ public class SiteLayoutParametersViewModel : INotifyPropertyChanged
         get;
         set
         {
-            if (field != value)
+            var normalizedValue = Math.Max(value, TotalFloorsMinValue);
+            if (field != normalizedValue)
             {
-                field = value;
+                field = normalizedValue;
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(TotalHeightMm));
                 OnPropertyChanged(nameof(BuildingVolumeM3));
@@ -86,6 +91,7 @@ public class SiteLayoutParametersViewModel : INotifyPropertyChanged
             }
         }
     }
+    private const int TotalFloorsMinValue = 1;
 
     /// <summary>
     /// Высота парапета [мм]
@@ -95,9 +101,10 @@ public class SiteLayoutParametersViewModel : INotifyPropertyChanged
         get;
         set
         {
-            if (Math.Abs(field - value) > 0.001)
+            var normalizedValue = Math.Max(value, ParapetHeightMinValue);
+            if (Math.Abs(field - normalizedValue) > 0.001)
             {
-                field = value;
+                field = normalizedValue;
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(TotalHeightMm));
                 OnPropertyChanged(nameof(BuildingVolumeM3));
@@ -105,6 +112,7 @@ public class SiteLayoutParametersViewModel : INotifyPropertyChanged
             }
         }
     }
+    private const double ParapetHeightMinValue = 300.0;
 
     public bool IsLocked
     {
