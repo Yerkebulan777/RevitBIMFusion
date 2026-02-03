@@ -56,25 +56,26 @@
     <!-- NuGet package references -->
     <ItemGroup>
         <!-- Revit API -->
-        <PackageReference Include="Nice3point.Revit.Toolkit" />
+        <PackageReference Include="Nice3point.Revit.Toolkit">
+          <TreatAsUsed>true</TreatAsUsed>
+        </PackageReference>
         <PackageReference Include="Nice3point.Revit.Extensions" />
         <PackageReference Include="Nice3point.Revit.Api.RevitAPI" />
         <PackageReference Include="Nice3point.Revit.Api.RevitAPIUI" />
-        <PackageReference Include="Nice3point.Revit.Api.RevitAPIMacros" />
         <PackageReference Include="Nice3point.Revit.Api.UIFrameworkServices" />
 		<PackageReference Include="Nice3point.Revit.Api.UIFramework" />
 		<PackageReference Include="Nice3point.Revit.Api.AdWindows" />
 
         <!-- MVVM -->
-        <PackageReference Include="CommunityToolkit.Mvvm" />
 
         <!-- Dependency Injection -->
         <PackageReference Include="Microsoft.Extensions.Hosting" />
-        <PackageReference Include="Microsoft.Extensions.Http" />
         <PackageReference Include="Scrutor" />
 
         <!-- Logging -->
-        <PackageReference Include="Serilog" />
+        <PackageReference Include="Serilog">
+          <TreatAsUsed>true</TreatAsUsed>
+        </PackageReference>
         <PackageReference Include="Serilog.Sinks.Debug" />
         <PackageReference Include="Serilog.Sinks.File" />
         <PackageReference Include="Serilog.Extensions.Hosting" />

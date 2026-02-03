@@ -2,12 +2,6 @@
   "version": 2,
   "dependencies": {
     "net8.0-windows7.0": {
-      "CommunityToolkit.Mvvm": {
-        "type": "Direct",
-        "requested": "[8.4.0, )",
-        "resolved": "8.4.0",
-        "contentHash": "tqVU8yc/ADO9oiTRyTnwhFN68hCwvkliMierptWOudIAvWY1mWCh5VFh+guwHJmpMwfg0J0rY+yyd5Oy7ty9Uw=="
-      },
       "ILRepack": {
         "type": "Direct",
         "requested": "[2.0.44, )",
@@ -44,20 +38,6 @@
           "Microsoft.Extensions.Options": "9.0.3"
         }
       },
-      "Microsoft.Extensions.Http": {
-        "type": "Direct",
-        "requested": "[9.0.3, )",
-        "resolved": "9.0.3",
-        "contentHash": "rwChgI3lPqvUzsCN3egSW/6v4kP9/RQ2QrkZUwyAiHiwEoIB6QbYkATNvUsgjV6nfrekocyciCzy53ZFRuSaHA==",
-        "dependencies": {
-          "Microsoft.Extensions.Configuration.Abstractions": "9.0.3",
-          "Microsoft.Extensions.DependencyInjection.Abstractions": "9.0.3",
-          "Microsoft.Extensions.Diagnostics": "9.0.3",
-          "Microsoft.Extensions.Logging": "9.0.3",
-          "Microsoft.Extensions.Logging.Abstractions": "9.0.3",
-          "Microsoft.Extensions.Options": "9.0.3"
-        }
-      },
       "Nice3point.Revit.Api.AdWindows": {
         "type": "Direct",
         "requested": "[2025.*, )",
@@ -69,12 +49,6 @@
         "requested": "[2025.*, )",
         "resolved": "2025.4.20",
         "contentHash": "22qIOUsgbgHN4j1maF+nzbluR9o6Drqxrjyhij8xK2kJtAbw9huSJAAix+9ODdFmR72T12niv6CX+tA0kJpDJQ=="
-      },
-      "Nice3point.Revit.Api.RevitAPIMacros": {
-        "type": "Direct",
-        "requested": "[2025.*, )",
-        "resolved": "2025.4.20",
-        "contentHash": "HhdqmmlkWXETTmn0CtqM1kUYfqgCqXqamGtKPxoT2nvckqS0D2UuNAA+z/0LP8yX//t9OiP5LZGbwMzMtQIrZA=="
       },
       "Nice3point.Revit.Api.RevitAPIUI": {
         "type": "Direct",
@@ -505,6 +479,12 @@
         "dependencies": {
           "PolySharp": "[1.15.0, )"
         }
+      },
+      "CommunityToolkit.Mvvm": {
+        "type": "CentralTransitive",
+        "requested": "[8.4.0, )",
+        "resolved": "8.4.0",
+        "contentHash": "tqVU8yc/ADO9oiTRyTnwhFN68hCwvkliMierptWOudIAvWY1mWCh5VFh+guwHJmpMwfg0J0rY+yyd5Oy7ty9Uw=="
       },
       "Microsoft.Extensions.DependencyInjection": {
         "type": "CentralTransitive",

@@ -4,6 +4,7 @@ using Nice3point.Revit.Toolkit.External;
 using RevitBIMFusion.Commands.Dispatched;
 using RevitBIMFusion.Infrastructure.Availability;
 using RevitBIMFusion.Infrastructure.Hosting;
+using System.Windows;
 
 namespace RevitBIMFusion;
 
@@ -20,7 +21,7 @@ public class Application : ExternalApplication
         }
         catch (Exception ex)
         {
-            _ = TaskDialog.Show("RevitBIMFusion", $"Ошибка при загрузке плагина: {ex.Message}");
+            ShowMessage($"Ошибка при загрузке плагина: /n{ex}");
         }
     }
 
@@ -30,9 +31,10 @@ public class Application : ExternalApplication
         ServiceProviderHost.Stop();
     }
 
+
     private void CreateRibbon()
     {
-        RibbonPanel panel = Application.CreatePanel("Commands", "RevitBIMFusion");
+        RibbonPanel? panel = Application.CreatePanel("Commands", "RevitBIMFusion");
 
         _ = panel.AddPushButton<ApartographyDispatchedCommand>("Apartography")
             .SetAvailabilityController<GraphicalViewAvailabilityController>()
@@ -51,6 +53,21 @@ public class Application : ExternalApplication
             .SetImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon16.png")
             .SetLargeImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon32.png")
             .SetToolTip("Информация о плагине");
+    }
+
+    private static void ShowMessage(string text)
+    {
+        if (!string.IsNullOrWhiteSpace(text)) 
+        {
+            try
+            {
+                Clipboard.SetText(text);
+            }
+            finally
+            {
+                TaskDialog.Show("RevitBIMFusion", text);
+            }
+        }
     }
 
 
