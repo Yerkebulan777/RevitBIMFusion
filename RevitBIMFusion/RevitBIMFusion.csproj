@@ -3,8 +3,8 @@
     <!-- Main properties -->
     <PropertyGroup>
         <UseWPF>true</UseWPF>
+		<RootElementName>Project</RootElementName>
         <EnableDynamicLoading>true</EnableDynamicLoading>
-        <RootElementName>Project</RootElementName>
         <UseAttributeForTargetFrameworkInfoPropertyNames>false</UseAttributeForTargetFrameworkInfoPropertyNames>
         <GenerateTargetFrameworkAttribute>false</GenerateTargetFrameworkAttribute>
     </PropertyGroup>
@@ -17,24 +17,9 @@
         <StartArguments>/language ENG</StartArguments>
     </PropertyGroup>
 
-    <!-- ILRepack configuration
-         ILRepack supports only .NET Framework (net48), not .NET 8.0
-         - Revit 2023, 2024: net48 → ILRepack enabled (dependencies merged into single assembly)
-         - Revit 2025, 2026: net8.0-windows → ILRepack disabled (dependencies remain separate)
-         Note: RepackBinariesExcludes MUST be a single semicolon-delimited line —
-               the SDK splits on ';' without trimming whitespace -->
-    <PropertyGroup>
-        <IsRepackable Condition="'$(RevitVersion)' &lt; '2025'">true</IsRepackable>
-        <RepackBinariesExcludes>RevitBIMFusion*.dll;CommonUtils*.dll;RevitUtils*.dll;ExampleModule*.dll;Apartography*.dll;SiteLayout*.dll;AIAssistant*.dll;AIManager*.dll;ExportModule*.dll;LevelAssignment*.dll;LintelMaster*.dll;PdfTableExtractor*.dll;ResaveGuard*.dll;Wpf.Ui*.dll;CommunityToolkit.Mvvm*.dll;Microsoft.Extensions.DependencyInjection*.dll;Microsoft.Extensions.Logging*.dll;System.Text.Json*.dll;System.Text.Encodings.Web*.dll;Newtonsoft.Json*.dll;System.Memory*.dll;F23.StringSimilarity*.dll;ClosedXML*.dll;Tabula*.dll</RepackBinariesExcludes>
-    </PropertyGroup>
-
     <!-- NuGet package references -->
     <ItemGroup>
         <!-- Revit API -->
-        <PackageReference Include="Nice3point.Revit.Toolkit">
-          <TreatAsUsed>true</TreatAsUsed>
-        </PackageReference>
-        <PackageReference Include="Nice3point.Revit.Extensions" />
         <PackageReference Include="Nice3point.Revit.Api.RevitAPI" />
         <PackageReference Include="Nice3point.Revit.Api.RevitAPIUI" />
         <PackageReference Include="Nice3point.Revit.Api.UIFrameworkServices" />
@@ -42,11 +27,9 @@
 		<PackageReference Include="Nice3point.Revit.Api.AdWindows" />
 
         <!-- MVVM -->
-        <PackageReference Include="CommunityToolkit.Mvvm" />
 
         <!-- Dependency Injection -->
         <PackageReference Include="Microsoft.Extensions.Hosting" />
-        <PackageReference Include="Microsoft.Bcl.AsyncInterfaces" />
         <PackageReference Include="Scrutor" />
 
         <!-- Logging -->
@@ -57,8 +40,6 @@
         <PackageReference Include="Serilog.Sinks.File" />
         <PackageReference Include="Serilog.Extensions.Hosting" />
 
-        <!-- Build tools -->
-        <PackageReference Include="ILRepack" ExcludeAssets="Runtime" />
     </ItemGroup>
 
     <!-- Resources -->
@@ -71,15 +52,8 @@
     <ItemGroup>
         <ProjectReference Include="..\CommonUtils\CommonUtils.csproj" />
         <ProjectReference Include="..\RevitUtils\RevitUtils.csproj" />
-        <ProjectReference Include="..\AIAssistant\AIAssistant.csproj" />
-        <ProjectReference Include="..\AIManager\AIManager.csproj" />
         <ProjectReference Include="..\Apartography\Apartography.csproj" />
         <ProjectReference Include="..\ExampleModule\ExampleModule.csproj" />
-        <ProjectReference Include="..\ExportModule\ExportModule.csproj" />
-        <ProjectReference Include="..\LevelAssignment\LevelAssignment.csproj" />
-        <ProjectReference Include="..\LintelMaster\LintelMaster.csproj" />
-        <ProjectReference Include="..\PdfTableExtractor\PdfTableExtractor.csproj" />
-        <ProjectReference Include="..\ResaveGuard\ResaveGuard.csproj" />
         <ProjectReference Include="..\SiteLayout\SiteLayout.csproj" />
     </ItemGroup>
 

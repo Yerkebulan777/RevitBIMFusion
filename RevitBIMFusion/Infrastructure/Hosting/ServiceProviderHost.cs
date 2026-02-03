@@ -35,6 +35,10 @@ public static class ServiceProviderHost
                 builder.Logging.ClearProviders();
                 builder.Logging.AddSerilog(Log.Logger, dispose: true);
 
+                builder.Services.AddLogging();
+                builder.Services.AddSingleton<ILogger>(sp =>
+                    sp.GetRequiredService<ILoggerFactory>().CreateLogger("Default"));
+
                 // Services
                 _ = builder.Services.AddScrutorServices();
                 RegisterModules(builder.Services);
