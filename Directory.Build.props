@@ -11,13 +11,6 @@
         <RestoreTargetFrameworks>net48;net8.0-windows7.0</RestoreTargetFrameworks>
     </PropertyGroup>
 
-    <!-- Include polyfill types (required-member attributes, code-analysis attributes)
-         only for net48 non-WPF builds. On net8.0+ these types are part of the BCL.
-         WPF projects use PolySharp NuGet package instead (via Directory.Build.targets). -->
-    <ItemGroup Condition="'$(TargetFramework)' == 'net48' And '$(UseWPF)' != 'true'">
-        <Compile Include="$(MSBuildThisFileDirectory)Polyfills\PolySharpPolyfills.cs" />
-    </ItemGroup>
-
     <PropertyGroup Condition="'$(Configuration)' == 'Debug.R23' Or '$(Configuration)' == 'Release.R23'">
         <RevitVersion>2023</RevitVersion>
         <TargetFramework>net48</TargetFramework>

@@ -5,10 +5,6 @@
     </PropertyGroup>
 
     <ItemGroup>
-      <Compile Remove="D:\YandexDisk\Repository\RevitBIMFusion\Polyfills\PolySharpPolyfills.cs" />
-    </ItemGroup>
-
-    <ItemGroup>
         <PackageReference Include="TextCopy" />
         <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
         <PackageReference Include="Nice3point.Revit.Api.RevitAPI" PrivateAssets="All" />

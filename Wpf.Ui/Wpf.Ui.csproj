@@ -3,7 +3,6 @@
     <PropertyGroup>
         <UseWPF>true</UseWPF>
         <EnableWindowsTargeting>true</EnableWindowsTargeting>
-        <PolySharpExcludeGeneratedTypes>System.Runtime.CompilerServices.OverloadResolutionPriorityAttribute;System.Diagnostics.CodeAnalysis.UnscopedRefAttribute</PolySharpExcludeGeneratedTypes>
     </PropertyGroup>
 
     <ItemGroup>
@@ -14,10 +13,6 @@
     <ItemGroup Condition="'$(TargetFramework)' == 'net48'">
 
         <PackageReference Include="System.ValueTuple"/>
-        <PackageReference Include="PolySharp">
-            <PrivateAssets>all</PrivateAssets>
-            <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
-        </PackageReference>
 
     </ItemGroup>
 
