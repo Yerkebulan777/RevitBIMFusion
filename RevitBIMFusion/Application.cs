@@ -15,8 +15,11 @@ public class Application : ExternalApplication
     {
         try
         {
-            ServiceProviderHost.Start();
-            ServiceProviderAccessor.Initialize(ServiceProviderHost.Services);
+            ServiceProviderAccessor.Configure(() =>
+            {
+                ServiceProviderHost.Start();
+                return ServiceProviderHost.Services;
+            });
             CreateRibbon();
         }
         catch (Exception ex)

@@ -14,6 +14,23 @@ public static class ServiceProviderHost
     public static IServiceProvider Services => _host?.Services ?? throw new InvalidOperationException("The service host has not been started.");
 
     private static IHost? _host;
+    private static readonly string[] ModuleAssemblyPrefixes =
+    [
+        "RevitBIMFusion",
+        "CommonUtils",
+        "RevitUtils",
+        "Apartography",
+        "SiteLayout",
+        "AIAssistant",
+        "AIManager",
+        "AIFramework",
+        "ApartmentCalculator",
+        "ExampleModule",
+        "ExportModule",
+        "ResaveGuard",
+        "Wpf.Ui",
+        "Wpf.Ui.Abstractions"
+    ];
 
     public static void Start()
     {
@@ -122,6 +139,11 @@ public static class ServiceProviderHost
                 continue;
             }
 
+            if (!IsCandidateAssembly(assemblyName))
+            {
+                continue;
+            }
+
             if (loadedAssemblies.Contains(assemblyName))
             {
                 continue;
@@ -151,6 +173,12 @@ public static class ServiceProviderHost
                 continue;
             }
 
+            string? simpleName = asm.GetName().Name;
+            if (string.IsNullOrEmpty(simpleName) || !IsCandidateAssembly(simpleName))
+            {
+                continue;
+            }
+
             try
             {
                 string? location = asm.Location;
@@ -174,6 +202,19 @@ public static class ServiceProviderHost
         }
 
         return moduleTypes;
+    }
+
+    private static bool IsCandidateAssembly(string assemblyName)
+    {
+        foreach (string prefix in ModuleAssemblyPrefixes)
+        {
+            if (assemblyName.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static HashSet<string> GetLoadedAssemblies(out string baseDirectory)
