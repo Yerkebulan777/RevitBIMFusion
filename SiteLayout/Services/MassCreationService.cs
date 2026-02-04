@@ -224,6 +224,8 @@ public class MassCreationService(ILogger<MassCreationService> logger)
             ElementId? massLevelId = massInstance.LevelId != ElementId.InvalidElementId ? massInstance.LevelId : null;
             Level? massLevel = massLevelId is not null ? doc.GetElement(massLevelId) as Level : null;
 
+            ICollection<ElementId> oldMassLevelIds = MassInstanceUtils.GetMassLevelIds(doc, massInstance.Id);
+
             double baseElevation = zeroLevel?.Elevation ?? massLevel?.Elevation ?? 0.0;
 
             if (zeroLevel is not null)
@@ -267,6 +269,8 @@ public class MassCreationService(ILogger<MassCreationService> logger)
 
             CreateMassFloors(doc, massInstance, targetLevels);
 
+            DeleteStaleLevels(doc, oldMassLevelIds, targetLevelIds);
+
             _logger.LogInformation("Created {LevelCount} levels and mass floors", targetLevels.Count);
         });
     }
@@ -276,6 +280,26 @@ public class MassCreationService(ILogger<MassCreationService> logger)
         if (levelIds.Add(level.Id))
         {
             levels.Add(level);
+        }
+    }
+
+    private void DeleteStaleLevels(Document doc, ICollection<ElementId> oldMassLevelIds, ISet<ElementId> targetLevelIds)
+    {
+        List<ElementId> toDelete = oldMassLevelIds
+            .Where(id => !targetLevelIds.Contains(id))
+            .ToList();
+
+        foreach (ElementId levelId in toDelete)
+        {
+            try
+            {
+                _ = doc.Delete(levelId);
+                _logger.LogInformation("Deleted stale level {LevelId}", levelId);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning("Could not delete stale level {LevelId}: {Message}", levelId, ex.Message);
+            }
         }
     }
 
@@ -332,6 +356,15 @@ public class MassCreationService(ILogger<MassCreationService> logger)
     private static void CreateMassFloors(Document doc, FamilyInstance massInstance, IEnumerable<Level> levels)
     {
         ICollection<ElementId> existingLevelIds = MassInstanceUtils.GetMassLevelIds(doc, massInstance.Id);
+        HashSet<ElementId> targetLevelIds = new(levels.Select(l => l.Id));
+
+        foreach (ElementId existingId in existingLevelIds)
+        {
+            if (!targetLevelIds.Contains(existingId))
+            {
+                MassInstanceUtils.RemoveMassLevelDataFromMassInstance(doc, massInstance.Id, existingId);
+            }
+        }
 
         foreach (Level level in levels)
         {
