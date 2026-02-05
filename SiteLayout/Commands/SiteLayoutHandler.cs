@@ -2,6 +2,7 @@ using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 using Autodesk.Revit.UI.Selection;
 using CommonUtils.Commands;
+using CommonUtils.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Nice3point.Revit.Toolkit;
@@ -440,12 +441,12 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
         result = null;
         bool dialogResult = false;
 
-        if (parameters is null || ServiceProviderAccessor.Services is null)
+        if (parameters is null)
         {
-            throw new InvalidOperationException("Параметры не найдены или DI контейнер не инициализирован");
+            throw new InvalidOperationException("Параметры не найдены");
         }
 
-        SiteLayoutParametersWindow window = ServiceProviderAccessor.Services.GetRequiredService<SiteLayoutParametersWindow>();
+        SiteLayoutParametersWindow window = ServiceProviderHost.GetRequiredService<SiteLayoutParametersWindow>();
 
         window.ViewModel.LoadParameters(parameters);
         window.ViewModel.IsLocked = isLocked;

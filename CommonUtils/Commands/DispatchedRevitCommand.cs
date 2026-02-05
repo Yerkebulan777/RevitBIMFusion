@@ -1,5 +1,6 @@
 using Autodesk.Revit.UI;
 using CommonUtils.Helpers;
+using CommonUtils.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Nice3point.Revit.Toolkit.External;
 
@@ -16,7 +17,7 @@ public abstract class DispatchedRevitCommand<THandler> : ExternalCommand where T
 {
     protected virtual IServiceProvider GetServiceProvider()
     {
-        return ServiceProviderAccessor.Services ?? throw new InvalidOperationException("ServiceProviderAccessor.Services не инициализирован!");
+        return ServiceProviderHost.Services;
     }
 
     public override void Execute()
@@ -27,7 +28,7 @@ public abstract class DispatchedRevitCommand<THandler> : ExternalCommand where T
         THandler? handler = scope.ServiceProvider.GetService<THandler>();
         if (handler is null)
         {
-            throw new InvalidOperationException($"{typeof(THandler).FullName} не зарегистрирован в контейнере DI.");
+            throw new InvalidOperationException($"{typeof(THandler).FullName} пїЅпїЅ пїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅ пїЅ пїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅ DI.");
         }
         Result result = handler.Execute(context, out string message);
         StringHelper.CopyToClipboard(message);

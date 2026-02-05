@@ -1,4 +1,5 @@
-﻿using CommonUtils.Commands;
+using CommonUtils.Hosting;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Nice3point.Revit.Toolkit.External;
 using RevitBIMFusion.Infrastructure.Hosting;
@@ -9,20 +10,19 @@ namespace RevitBIMFusion;
 [UsedImplicitly]
 public class Application : ExternalApplication
 {
-    ILogger? logger;
+    private ILogger? _logger;
 
     public override void OnStartup()
     {
         try
         {
-            ILoggerFactory loggerFactory = ServiceProviderHost.Start();
-            ServiceProviderAccessor.Set(ServiceProviderHost.Services);
-            logger = loggerFactory.CreateLogger<Application>();
+            ServiceProviderHost.Initialize(ServiceCollectionBuilder.Build());
+            _logger = ServiceProviderHost.GetRequiredService<ILoggerFactory>().CreateLogger<Application>();
             RibbonPanelBuilder.Create(Application);
         }
         catch (Exception ex)
         {
-            logger?.LogError(ex, $"Ошибка: {ex.Message}");
+            _logger?.LogError(ex, "Ошибка при запуске: {Message}", ex.Message);
         }
     }
 
@@ -30,12 +30,11 @@ public class Application : ExternalApplication
     {
         try
         {
-            ServiceProviderAccessor.Reset();
             ServiceProviderHost.Stop();
         }
         catch (Exception ex)
         {
-            logger?.LogError(ex, $"Ошибка: {ex.Message}");
+            _logger?.LogError(ex, "Ошибка при остановке: {Message}", ex.Message);
         }
     }
 }

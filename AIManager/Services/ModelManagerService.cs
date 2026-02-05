@@ -5,6 +5,7 @@ using AIManager.Settings;
 using AIManager.Telemetry;
 using AIManager.ViewModels;
 using AIManager.Views;
+using CommonUtils.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -120,9 +121,7 @@ namespace AIManager.Services
 
         public void ShowModelManagementWindow()
         {
-            IServiceProvider services = CommonUtils.Commands.ServiceProviderAccessor.Services
-                ?? throw new InvalidOperationException("ServiceProviderAccessor.Services not initialized.");
-            ModelManagementViewModel viewModel = services.GetRequiredService<ModelManagementViewModel>();
+            ModelManagementViewModel viewModel = ServiceProviderHost.GetRequiredService<ModelManagementViewModel>();
 
             ModelManagementWindow window = new(viewModel);
             _ = window.ShowDialog();
