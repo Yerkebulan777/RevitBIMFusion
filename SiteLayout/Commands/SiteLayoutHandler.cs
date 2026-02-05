@@ -9,6 +9,7 @@ using Nice3point.Revit.Toolkit;
 using RevitUtils.Helpers;
 using SiteLayout.Models;
 using SiteLayout.Services;
+using SiteLayout.ViewModels;
 using SiteLayout.Views;
 using System.Globalization;
 
@@ -82,7 +83,7 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
                 {
                     SiteLayoutParameters? existingParams = GetParametersFromMass(existingMass);
 
-                    if (ShowParametersWindow(existingParams, isLocked: false, (p) => ApplyParametersToMass(doc, existingMass, p), out resultParameters))
+                    if (ShowParametersWindow(existingParams, existingMass, isLocked: false, (p) => ApplyParametersToMass(doc, existingMass, p), out resultParameters))
                     {
                         _logger.LogInformation("Applied to existing mass. ID={MassId}", existingMass?.Id);
                         SettingsService.SaveParameters(resultParameters!);
@@ -101,7 +102,7 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
                     if (createdMass is not null)
                     {
                         // Показываем окно с callback для мгновенного обновления
-                        if (ShowParametersWindow(loadedParams, isLocked: false, (p) => ApplyParametersToMass(doc, createdMass, p), out resultParameters))
+                        if (ShowParametersWindow(loadedParams, createdMass, isLocked: false, (p) => ApplyParametersToMass(doc, createdMass, p), out resultParameters))
                         {
                             SettingsService.SaveParameters(resultParameters!);
                             instanceMass = createdMass;
@@ -375,7 +376,7 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
         return UnitManager.FootToMt(length).ToString("0.###", CultureInfo.InvariantCulture);
     }
 
-    private bool ShowParametersWindow(SiteLayoutParameters? parameters, bool isLocked, Action<SiteLayoutParameters>? onParametersChanged, out SiteLayoutParameters? result)
+    private bool ShowParametersWindow(SiteLayoutParameters? parameters, FamilyInstance massInstance, bool isLocked, Action<SiteLayoutParameters>? onParametersChanged, out SiteLayoutParameters? result)
     {
         result = null;
         bool dialogResult = false;
@@ -388,8 +389,13 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
         SiteLayoutParametersWindow window = ServiceProviderHost.GetRequiredService<SiteLayoutParametersWindow>();
 
         window.ViewModel.LoadParameters(parameters);
-        window.ViewModel.ParametersChangedCallback = onParametersChanged;
+        window.ViewModel.ParametersChangedCallback = p =>
+        {
+            onParametersChanged?.Invoke(p);
+            UpdateSaleableDensityFromMass(window.ViewModel, massInstance);
+        };
         window.ViewModel.IsLocked = isLocked;
+        UpdateSaleableDensityFromMass(window.ViewModel, massInstance);
 
         if (true == window.ShowDialog())
         {
@@ -398,6 +404,20 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
         }
 
         return dialogResult;
+    }
+
+    private static void UpdateSaleableDensityFromMass(SiteLayoutParametersViewModel viewModel, FamilyInstance massInstance)
+    {
+        Parameter? densityParameter = ParameterHelper.GetInstanceOrTypeParameter(massInstance, ParameterConstants.SaleableDensityParam);
+
+        ArgumentGuard.ThrowIfNull(densityParameter, $"Параметр '{ParameterConstants.SaleableDensityParam}' не найден.");
+
+        if (densityParameter!.StorageType != StorageType.Double)
+        {
+            throw new InvalidOperationException($"Неверный тип {ParameterConstants.SaleableDensityParam}");
+        }
+
+        viewModel.SaleableDensity = densityParameter.AsDouble();
     }
 
 

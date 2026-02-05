@@ -237,6 +237,22 @@ public class SiteLayoutParametersViewModel : INotifyPropertyChanged
     }
 
     /// <summary>
+    /// Реализуемая плотность
+    /// </summary>
+    public double SaleableDensity
+    {
+        get;
+        set
+        {
+            if (Math.Abs(field - value) > 0.001)
+            {
+                field = value;
+                OnPropertyChanged();
+            }
+        }
+    }
+
+    /// <summary>
     /// Валидность реализуемой площади типового этажа
     /// </summary>
     public bool IsTypicalFloorSaleableAreaValid =>
