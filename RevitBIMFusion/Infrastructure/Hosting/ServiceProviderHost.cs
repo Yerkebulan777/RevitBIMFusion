@@ -15,7 +15,7 @@ public static class ServiceProviderHost
 
     public static IServiceProvider Services => _services ?? throw new InvalidOperationException("Service host not started.");
 
-    public static void Start()
+    public static ILoggerFactory Start()
     {
         if (_services is null)
         {
@@ -34,7 +34,13 @@ public static class ServiceProviderHost
 
             _services = services.BuildServiceProvider();
 
-            _services.GetService<ILoggerFactory>()?.CreateLogger("ServiceProviderHost").LogInformation("Service host started");
+            ILoggerFactory loggerFactory = _services.GetRequiredService<ILoggerFactory>();
+            loggerFactory.CreateLogger("ServiceProviderHost").LogInformation("Service host started");
+            return loggerFactory;
+        }
+        else
+        {
+            return _services.GetRequiredService<ILoggerFactory>();
         }
     }
 

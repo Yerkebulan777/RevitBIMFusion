@@ -1,11 +1,8 @@
-﻿using Autodesk.Revit.UI;
-using CommonUtils.Commands;
+﻿using CommonUtils.Commands;
 using Microsoft.Extensions.Logging;
 using Nice3point.Revit.Toolkit.External;
-using RevitBIMFusion.Commands.Dispatched;
-using RevitBIMFusion.Infrastructure.Availability;
 using RevitBIMFusion.Infrastructure.Hosting;
-using RevitUtils.Helpers;
+using RevitBIMFusion.Infrastructure.Ui;
 
 namespace RevitBIMFusion;
 
@@ -18,13 +15,14 @@ public class Application : ExternalApplication
     {
         try
         {
-            ServiceProviderHost.Start();
+            ILoggerFactory loggerFactory = ServiceProviderHost.Start();
             ServiceProviderAccessor.Set(ServiceProviderHost.Services);
-            logger = CreateRibbonPanel<Application>();
+            logger = loggerFactory.CreateLogger<Application>();
+            RibbonPanelBuilder.Create(Application);
         }
         catch (Exception ex)
         {
-            DialogHelper.ShowError("Ошибка: ", ex.Message, logger);
+            logger?.LogError(ex, $"Ошибка: {ex.Message}");
         }
     }
 
@@ -40,29 +38,4 @@ public class Application : ExternalApplication
             logger?.LogError(ex, $"Ошибка: {ex.Message}");
         }
     }
-
-
-    private ILogger CreateRibbonPanel<T>()
-    {
-        ILogger<T> logger = ServiceProviderHost.GetService<ILogger<T>>()!;
-
-        RibbonPanel panel = Application.CreatePanel("Commands", "RevitBIMFusion");
-
-        panel.AddPushButton<ApartographyDispatchedCommand>("Apartography")
-            .SetAvailabilityController<GraphicalViewAvailabilityController>()
-            .SetImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon16.png")
-            .SetLargeImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon32.png")
-            .SetToolTip("Автоматическая квартирография");
-
-        panel.AddPushButton<SiteLayoutDispatchedCommand>(" SiteLayout ")
-            .SetAvailabilityController<GraphicalViewAvailabilityController>()
-            .SetImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon16.png")
-            .SetLargeImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon32.png")
-            .SetToolTip("Концептуальная посадка зданий");
-
-        return logger;
-    }
-
-
-
 }
