@@ -3,7 +3,6 @@ using Autodesk.Revit.UI;
 using Autodesk.Revit.UI.Selection;
 using CommonUtils.Commands;
 using CommonUtils.Hosting;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Nice3point.Revit.Toolkit;
 using RevitUtils.Helpers;
@@ -97,7 +96,7 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
 
                     if (ShowParametersWindow(loadedParams, isLocked: false, null, out resultParameters))
                     {
-                        FamilyInstance? createdMass = _service.CreateMass(doc, curveList, resultParameters!, baseLevel!, activeView);
+                        FamilyInstance? createdMass = _service.CreateMass(doc, curveList, resultParameters!, baseLevel!);
                         _logger.LogInformation("Mass created successfully. ID={MassId}", createdMass?.Id);
                         SettingsService.SaveParameters(resultParameters!);
                         instanceMass = createdMass;
@@ -293,7 +292,6 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
         Parameter? typicalFloorSaleableArea = ParameterHelper.GetInstanceOrTypeParameter(massInstance, ParameterConstants.TypicalFloorSaleableAreaParameterName);
         Parameter? builtInCommercialArea = ParameterHelper.GetInstanceOrTypeParameter(massInstance, ParameterConstants.BuiltInCommercialAreaParameterName);
         Parameter? attachedCommercialArea = ParameterHelper.GetInstanceOrTypeParameter(massInstance, ParameterConstants.AttachedCommercialAreaParameterName);
-        Parameter? createdFromLinesMarker = ParameterHelper.GetInstanceOrTypeParameter(massInstance, ParameterConstants.CreatedFromLinesMarkerParameterName);
 
         // Проверки на null (выбросить исключение если параметр отсутствует)
         if (landArea is null)
@@ -345,7 +343,6 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
             TypicalFloorSaleableAreaSqM = UnitManager.FootSqToMeterSq(typicalFloorSaleableArea.AsDouble()),
             BuiltInCommercialAreaSqM = UnitManager.FootSqToMeterSq(builtInCommercialArea.AsDouble()),
             AttachedCommercialAreaSqM = UnitManager.FootSqToMeterSq(attachedCommercialArea.AsDouble()),
-            IsCreatedFromLines = createdFromLinesMarker?.AsInteger() == 1,
         };
     }
 
@@ -362,8 +359,8 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
 
             // Новые параметры
             ParameterHelper.SetInstanceOrTypeValue(massInstance, ParameterConstants.TypicalFloorSaleableAreaParameterName, UnitManager.MeterSqToFootSq(parameters.TypicalFloorSaleableAreaSqM), StorageType.Double);
-            ParameterHelper.SetInstanceOrTypeValue(massInstance, ParameterConstants.BuiltInCommercialAreaParameterName, UnitManager.MeterSqToFootSq(parameters.BuiltInCommercialAreaSqM), StorageType.Double);
             ParameterHelper.SetInstanceOrTypeValue(massInstance, ParameterConstants.AttachedCommercialAreaParameterName, UnitManager.MeterSqToFootSq(parameters.AttachedCommercialAreaSqM), StorageType.Double);
+            ParameterHelper.SetInstanceOrTypeValue(massInstance, ParameterConstants.BuiltInCommercialAreaParameterName, UnitManager.MeterSqToFootSq(parameters.BuiltInCommercialAreaSqM), StorageType.Double);
         });
     }
 

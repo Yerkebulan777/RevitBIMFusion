@@ -7,7 +7,7 @@ namespace SiteLayout.Models
     {
         // Параметры, связанные с участком
         public const string LandAreaParameterName = "Площадь земельного участка";
-        public const string SiteAreaParameterName = "Площадь участка";
+        public const string SiteAreaParameterName = "Площадь земельного участка";
 
         // Параметры, связанные с этажами и высотой
         public const string TotalFloorsParameterName = "Этажность";
@@ -22,8 +22,8 @@ namespace SiteLayout.Models
         public const string TypicalFloorSaleableAreaParameterName = "Реализуемая площадь типового этажа";
         public const string BuiltInCommercialAreaParameterName = "Реализуемая встроенная площадь коммерции";
         public const string AttachedCommercialAreaParameterName = "Реализуемая пристроенная площадь коммерции";
-
-        // Маркер создания из линий
-        public const string CreatedFromLinesMarkerParameterName = "BIMFusion_CreatedFromLines";
     }
+
+
+
 }
