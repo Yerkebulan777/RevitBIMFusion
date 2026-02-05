@@ -9,30 +9,26 @@ namespace SiteLayout.Services
         private static readonly string appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
         private static readonly string SettingsPath = Path.Combine(appData, "RevitBIMFusion", "settings.json");
 
+        private static SiteLayoutParameters DefaultParameters => new SiteLayoutParameters
+        {
+            TotalFloorsCount = 9,
+            ParapetHeightMm = 1200,
+            FirstFloorHeightMm = 4200,
+            TypicalFloorHeightMm = 3300
+        };
+
         public static SiteLayoutParameters LoadLastParameters()
         {
             if (!File.Exists(SettingsPath))
             {
-                return new SiteLayoutParameters
-                {
-                    TotalFloorsCount = 9,
-                    ParapetHeightMm = 1200,
-                    FirstFloorHeightMm = 4200,
-                    TypicalFloorHeightMm = 3300
-                };
+                return DefaultParameters;
             }
 
             string json = File.ReadAllText(SettingsPath);
 
             SiteLayoutParameters? parameters = JsonConvert.DeserializeObject<SiteLayoutParameters>(json);
 
-            return parameters ?? new SiteLayoutParameters
-            {
-                TotalFloorsCount = 9,
-                ParapetHeightMm = 1200,
-                FirstFloorHeightMm = 4200,
-                TypicalFloorHeightMm = 3300
-            };
+            return parameters ?? DefaultParameters;
         }
 
         public static void SaveParameters(SiteLayoutParameters parameters)

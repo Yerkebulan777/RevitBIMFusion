@@ -7,6 +7,7 @@ using CommonUtils.Hosting;
 using Microsoft.Extensions.Logging;
 using Nice3point.Revit.Toolkit;
 using RevitUtils.Helpers;
+using SiteLayout.Helpers;
 using SiteLayout.Models;
 using SiteLayout.Services;
 using SiteLayout.ViewModels;
@@ -185,25 +186,7 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
 
     private static bool TryGetMassInstance(Element element, out FamilyInstance? massInstance)
     {
-        if (element is FamilyInstance familyInstance)
-        {
-            Category category = familyInstance.Category;
-
-            if (category.Id == new ElementId(BuiltInCategory.OST_Mass))
-            {
-                massInstance = familyInstance;
-                return true;
-            }
-
-            if (category.Id == new ElementId(BuiltInCategory.OST_MassForm))
-            {
-                massInstance = familyInstance;
-                return true;
-            }
-        }
-
-        massInstance = null;
-        return false;
+        return MassCategoryHelper.IsMassInstance(element, out massInstance);
     }
 
     private static double CalculateMassArea(FamilyInstance massInstance)
@@ -262,40 +245,48 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
 
     private static SiteLayoutParameters? GetParametersFromMass(FamilyInstance massInstance)
     {
-        // Существующие параметры
-        Parameter? landArea = ParameterHelper.GetInstanceOrTypeParameter(massInstance, ParameterConstants.SiteAreaParameterName);
-        Parameter? parapetParam = ParameterHelper.GetInstanceOrTypeParameter(massInstance, ParameterConstants.ParapetHeightParam);
-        Parameter? totalFloorsParam = ParameterHelper.GetInstanceOrTypeParameter(massInstance, ParameterConstants.TotalFloorsParam);
-        Parameter? firstFloorParam = ParameterHelper.GetInstanceOrTypeParameter(massInstance, ParameterConstants.FirstFloorHeightParam);
-        Parameter? totalBuildingArea = ParameterHelper.GetInstanceOrTypeParameter(massInstance, ParameterConstants.TotalBuildingAreaParam);
-        Parameter? typicalFloorParam = ParameterHelper.GetInstanceOrTypeParameter(massInstance, ParameterConstants.TypicalFloorHeightParam);
-        Parameter? builtInCommercialArea = ParameterHelper.GetInstanceOrTypeParameter(massInstance, ParameterConstants.BuiltInCommercialAreaParam);
-        Parameter? attachedCommercialArea = ParameterHelper.GetInstanceOrTypeParameter(massInstance, ParameterConstants.AttachedCommercialAreaParam);
-        Parameter? typicalFloorSaleableArea = ParameterHelper.GetInstanceOrTypeParameter(massInstance, ParameterConstants.TypicalFloorSaleableAreaParam);
+        Dictionary<string, Parameter> parameters = GetRequiredParameters(
+            massInstance,
+            ParameterConstants.SiteAreaParameterName,
+            ParameterConstants.ParapetHeightParam,
+            ParameterConstants.TotalFloorsParam,
+            ParameterConstants.FirstFloorHeightParam,
+            ParameterConstants.TotalBuildingAreaParam,
+            ParameterConstants.TypicalFloorHeightParam,
+            ParameterConstants.BuiltInCommercialAreaParam,
+            ParameterConstants.AttachedCommercialAreaParam,
+            ParameterConstants.TypicalFloorSaleableAreaParam);
 
-        // Проверки на null (выбросить исключение если параметр отсутствует)
-        ArgumentGuard.ThrowIfNull(landArea, $"Параметр '{ParameterConstants.SiteAreaParameterName}' не найден.");
-        ArgumentGuard.ThrowIfNull(parapetParam, $"Параметр '{ParameterConstants.ParapetHeightParam}' не найден.");
-        ArgumentGuard.ThrowIfNull(totalFloorsParam, $"Параметр '{ParameterConstants.TotalFloorsParam}' не найден.");
-        ArgumentGuard.ThrowIfNull(firstFloorParam, $"Параметр '{ParameterConstants.FirstFloorHeightParam}' не найден.");
-        ArgumentGuard.ThrowIfNull(totalBuildingArea, $"Параметр '{ParameterConstants.TotalBuildingAreaParam}' не найден.");
-        ArgumentGuard.ThrowIfNull(typicalFloorParam, $"Параметр '{ParameterConstants.TypicalFloorHeightParam}' не найден.");
-        ArgumentGuard.ThrowIfNull(builtInCommercialArea, $"Параметр '{ParameterConstants.BuiltInCommercialAreaParam}' не найден.");
-        ArgumentGuard.ThrowIfNull(attachedCommercialArea, $"Параметр '{ParameterConstants.AttachedCommercialAreaParam}' не найден.");
-        ArgumentGuard.ThrowIfNull(typicalFloorSaleableArea, $"Параметр '{ParameterConstants.TypicalFloorSaleableAreaParam}' не найден.");
-
-        // Маркер может отсутствовать
         return new SiteLayoutParameters
         {
-            TotalFloorsCount = totalFloorsParam!.AsInteger(),
-            ParapetHeightMm = UnitManager.FootToMm(parapetParam!.AsDouble()),
-            FirstFloorHeightMm = UnitManager.FootToMm(firstFloorParam!.AsDouble()),
-            TypicalFloorHeightMm = UnitManager.FootToMm(typicalFloorParam!.AsDouble()),
-            TotalBuildingAreaMeterSq = UnitManager.FootSqToMeterSq(totalBuildingArea!.AsDouble()),
-            BuiltInCommercialAreaSqM = UnitManager.FootSqToMeterSq(builtInCommercialArea!.AsDouble()),
-            AttachedCommercialAreaSqM = UnitManager.FootSqToMeterSq(attachedCommercialArea!.AsDouble()),
-            TypicalFloorSaleableAreaSqM = UnitManager.FootSqToMeterSq(typicalFloorSaleableArea!.AsDouble()),
+            TotalFloorsCount = parameters[ParameterConstants.TotalFloorsParam].AsInteger(),
+            ParapetHeightMm = UnitManager.FootToMm(parameters[ParameterConstants.ParapetHeightParam].AsDouble()),
+            FirstFloorHeightMm = UnitManager.FootToMm(parameters[ParameterConstants.FirstFloorHeightParam].AsDouble()),
+            TypicalFloorHeightMm = UnitManager.FootToMm(parameters[ParameterConstants.TypicalFloorHeightParam].AsDouble()),
+            TotalBuildingAreaMeterSq = UnitManager.FootSqToMeterSq(parameters[ParameterConstants.TotalBuildingAreaParam].AsDouble()),
+            BuiltInCommercialAreaSqM = UnitManager.FootSqToMeterSq(parameters[ParameterConstants.BuiltInCommercialAreaParam].AsDouble()),
+            AttachedCommercialAreaSqM = UnitManager.FootSqToMeterSq(parameters[ParameterConstants.AttachedCommercialAreaParam].AsDouble()),
+            TypicalFloorSaleableAreaSqM = UnitManager.FootSqToMeterSq(parameters[ParameterConstants.TypicalFloorSaleableAreaParam].AsDouble()),
         };
+    }
+
+    private static Dictionary<string, Parameter> GetRequiredParameters(FamilyInstance massInstance, params string[] paramNames)
+    {
+        Dictionary<string, Parameter> result = new Dictionary<string, Parameter>(paramNames.Length);
+
+        foreach (string paramName in paramNames)
+        {
+            Parameter? parameter = ParameterHelper.GetInstanceOrTypeParameter(massInstance, paramName);
+
+            if (parameter is null)
+            {
+                throw new InvalidOperationException($"Параметр '{paramName}' не найден.");
+            }
+
+            result[paramName] = parameter;
+        }
+
+        return result;
     }
 
     private static void ApplyParametersToMass(Document doc, FamilyInstance massInstance, SiteLayoutParameters parameters)
