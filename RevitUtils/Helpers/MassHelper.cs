@@ -27,6 +27,8 @@ public static class MassHelper
         });
     }
 
+    public const string HeightParameterName = "Р’С‹СЃРѕС‚Р° Р·РґР°РЅРёСЏ";
+
     public static FamilyInstance? CreateMassGeometry(Document doc, IList<Curve> boundaryCurves, double heightInFeet, Level baseLevel)
     {
         string templatePath = GetMassTemplatePath(doc.Application);
@@ -40,6 +42,8 @@ public static class MassHelper
                 ReferenceArray profile = BuildProfile(familyDoc, boundaryCurves);
 
                 familyDoc.FamilyCreate.NewExtrusionForm(true, profile, XYZ.BasisZ * heightInFeet);
+
+                CreateHeightParameter(familyDoc, heightInFeet);
             });
 
             Family family = familyDoc.LoadFamily(doc, new FamilyLoadOptions());
@@ -52,9 +56,145 @@ public static class MassHelper
         }
     }
 
+    private static void CreateHeightParameter(Document familyDoc, double initialHeight)
+    {
+        FamilyManager familyManager = familyDoc.FamilyManager;
+
+        FamilyParameter? heightParam = familyManager.get_Parameter(HeightParameterName);
+
+        if (heightParam == null)
+        {
+            heightParam = familyManager.AddParameter(
+                HeightParameterName,
+                GroupTypeId.Constraints,
+                SpecTypeId.Length,
+                isInstance: true);
+        }
+
+        familyManager.Set(heightParam, initialHeight);
+    }
+
+    /// <summary>
+    /// РћР±РЅРѕРІР»СЏРµС‚ РІС‹СЃРѕС‚Сѓ РјР°СЃСЃС‹ РїСѓС‚РµРј СЂРµРґР°РєС‚РёСЂРѕРІР°РЅРёСЏ СЃРµРјРµР№СЃС‚РІР°
+    /// </summary>
+    public static void UpdateMassHeight(Document doc, FamilyInstance massInstance, double newHeightInFeet)
+    {
+        Family? family = massInstance.Symbol?.Family;
+
+        if (family == null)
+        {
+            return;
+        }
+
+        Document familyDoc = doc.EditFamily(family);
+
+        if (familyDoc == null)
+        {
+            return;
+        }
+
+        try
+        {
+            TransactionHelper.CreateTransaction(familyDoc, "Update Mass Height", () =>
+            {
+                GenericForm? extrusion = new FilteredElementCollector(familyDoc)
+                    .OfClass(typeof(GenericForm))
+                    .Cast<GenericForm>()
+                    .FirstOrDefault();
+
+                if (extrusion != null)
+                {
+                    IList<Curve> profileCurves = ExtractProfileCurves(familyDoc, extrusion);
+
+                    familyDoc.Delete(extrusion.Id);
+
+                    if (profileCurves.Count > 0)
+                    {
+                        ReferenceArray newProfile = BuildProfile(familyDoc, profileCurves);
+                        familyDoc.FamilyCreate.NewExtrusionForm(true, newProfile, XYZ.BasisZ * newHeightInFeet);
+                    }
+                }
+
+                FamilyManager familyManager = familyDoc.FamilyManager;
+                FamilyParameter? heightParam = familyManager.get_Parameter(HeightParameterName);
+                if (heightParam != null)
+                {
+                    familyManager.Set(heightParam, newHeightInFeet);
+                }
+            });
+
+            familyDoc.LoadFamily(doc, new FamilyLoadOptions());
+        }
+        finally
+        {
+            familyDoc.Close(false);
+        }
+    }
+
+    private static IList<Curve> ExtractProfileCurves(Document familyDoc, GenericForm extrusion)
+    {
+        List<Curve> curves = [];
+
+        Options options = new() { ComputeReferences = false, DetailLevel = ViewDetailLevel.Fine };
+        GeometryElement? geometry = extrusion.get_Geometry(options);
+
+        if (geometry != null)
+        {
+            foreach (GeometryObject geomObj in geometry)
+            {
+                if (geomObj is Solid solid)
+                {
+                    Face? bottomFace = GetBottomFace(solid);
+                    if (bottomFace != null)
+                    {
+                        foreach (EdgeArray edgeLoop in bottomFace.EdgeLoops)
+                        {
+                            foreach (Edge edge in edgeLoop)
+                            {
+                                curves.Add(edge.AsCurve());
+                            }
+                        }
+                        break;
+                    }
+                }
+            }
+        }
+
+        return curves;
+    }
+
+    private static Face? GetBottomFace(Solid solid)
+    {
+        Face? bottomFace = null;
+        double minZ = double.MaxValue;
+
+        foreach (Face face in solid.Faces)
+        {
+            if (face is PlanarFace planarFace)
+            {
+                XYZ normal = planarFace.FaceNormal;
+
+                if (Math.Abs(normal.Z + 1) < 0.001)
+                {
+                    BoundingBoxUV bbox = planarFace.GetBoundingBox();
+                    UV mid = (bbox.Min + bbox.Max) / 2;
+                    XYZ point = planarFace.Evaluate(mid);
+
+                    if (point.Z < minZ)
+                    {
+                        minZ = point.Z;
+                        bottomFace = face;
+                    }
+                }
+            }
+        }
+
+        return bottomFace;
+    }
+
     private static string GetMassTemplatePath(Autodesk.Revit.ApplicationServices.Application app)
     {
-        const string massTemplateKeyword = "формообразующий элемент";
+        const string massTemplateKeyword = "пїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅ пїЅпїЅпїЅпїЅпїЅпїЅпїЅ";
         string templateFolder = app.FamilyTemplatePath;
 
         if (Directory.Exists(templateFolder))
@@ -62,11 +202,16 @@ public static class MassHelper
             DirectoryInfo templateDirectory = new(templateFolder);
             DirectoryInfo? rootDirectory = templateDirectory.Parent;
 
+            if (rootDirectory == null)
+            {
+                return string.Empty;
+            }
+
             string[] familyFiles = Directory.GetFiles(rootDirectory.FullName, "*.rft", SearchOption.AllDirectories);
             string templatePath = familyFiles.FirstOrDefault(f => f.IndexOf(massTemplateKeyword, StringComparison.OrdinalIgnoreCase) >= 0) ?? string.Empty;
 
             return string.IsNullOrEmpty(templatePath) || !File.Exists(templatePath)
-                ? throw new Exception("Шаблон формообразующего элемента не найден.")
+                ? throw new Exception("пїЅпїЅпїЅпїЅпїЅпїЅ пїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅ пїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅ пїЅпїЅ пїЅпїЅпїЅпїЅпїЅпїЅ.")
                 : templatePath;
         }
 

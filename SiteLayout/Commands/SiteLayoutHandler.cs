@@ -82,7 +82,7 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
                 {
                     SiteLayoutParameters? existingParams = GetParametersFromMass(existingMass);
 
-                    if (ShowParametersWindow(existingParams, isLocked: false, (p) => ApplyParametersToMass(doc, existingMass, p), out resultParameters))
+                    if (ShowParametersWindow(existingParams, isLocked: false, (p) => ApplyParametersToMass(doc, existingMass, p, updateGeometry: true), out resultParameters))
                     {
                         _logger.LogInformation("Applied to existing mass. ID={MassId}", existingMass?.Id);
                         SettingsService.SaveParameters(resultParameters!);
@@ -94,12 +94,26 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
                 {
                     SiteLayoutParameters? loadedParams = SettingsService.LoadLastParameters();
 
-                    if (ShowParametersWindow(loadedParams, isLocked: false, null, out resultParameters))
+                    // Сначала создаем массу с начальными параметрами
+                    FamilyInstance? createdMass = _service.CreateMass(doc, curveList, loadedParams!, baseLevel!);
+                    _logger.LogInformation("Mass created successfully. ID={MassId}", createdMass?.Id);
+
+                    if (createdMass is not null)
                     {
-                        FamilyInstance? createdMass = _service.CreateMass(doc, curveList, resultParameters!, baseLevel!);
-                        _logger.LogInformation("Mass created successfully. ID={MassId}", createdMass?.Id);
-                        SettingsService.SaveParameters(resultParameters!);
-                        instanceMass = createdMass;
+                        // Показываем окно с callback для мгновенного обновления
+                        if (ShowParametersWindow(loadedParams, isLocked: false, (p) => ApplyParametersToMass(doc, createdMass, p, updateGeometry: true), out resultParameters))
+                        {
+                            SettingsService.SaveParameters(resultParameters!);
+                            instanceMass = createdMass;
+                        }
+                        else
+                        {
+                            // Пользователь отменил - удаляем созданную массу
+                            TransactionHelper.CreateTransaction(doc, "Удалить массу", () =>
+                            {
+                                doc.Delete(createdMass.Id);
+                            });
+                        }
                     }
                 }
 
@@ -110,7 +124,7 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
                     _logger.LogInformation("Start updating mass area {Area} m²", footprintArea);
                     MassHelper.CreateMassFloorOnBaseLevel(doc, instanceMass, baseLevel);
                     resultParameters.TotalBuildingAreaMeterSq = footprintArea;
-                    ApplyParametersToMass(doc, instanceMass, resultParameters);
+                    ApplyParametersToMass(doc, instanceMass, resultParameters, updateGeometry: false);
                     BindLandAreaGlobalParameter(doc, instanceMass);
                     UpdateMassTypeName(instanceMass, activeView);
                 }
@@ -316,7 +330,7 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
         };
     }
 
-    private static void ApplyParametersToMass(Document doc, FamilyInstance massInstance, SiteLayoutParameters parameters)
+    private static void ApplyParametersToMass(Document doc, FamilyInstance massInstance, SiteLayoutParameters parameters, bool updateGeometry = false)
     {
         if (massInstance is Element element)
         {
@@ -331,6 +345,12 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
                 ParameterHelper.SetDoubleValue(element, ParameterConstants.BuiltInCommercialAreaParam, UnitManager.MeterSqToFootSq(parameters.BuiltInCommercialAreaSqM), StorageType.Double);
                 ParameterHelper.SetDoubleValue(element, ParameterConstants.TotalBuildingAreaParam, UnitManager.MeterSqToFootSq(parameters.TotalBuildingAreaMeterSq), StorageType.Double);
             });
+
+            if (updateGeometry)
+            {
+                double newHeightInFeet = UnitManager.MmToFoot(parameters.TotalHeightMm);
+                MassHelper.UpdateMassHeight(doc, massInstance, newHeightInFeet);
+            }
         }
     }
 

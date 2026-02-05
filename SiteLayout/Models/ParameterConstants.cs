@@ -14,6 +14,7 @@ namespace SiteLayout.Models
         public const string ParapetHeightParam = "Высота парапета";
         public const string FirstFloorHeightParam = "Высота 1 этаж";
         public const string TypicalFloorHeightParam = "Высота типовой этаж";
+        public const string TotalHeightParam = "Высота здания";
 
         // Параметры, связанные с площадью здания
         public const string TotalBuildingAreaParam = "Общая площадь здания";
