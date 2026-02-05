@@ -1,5 +1,6 @@
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Structure;
+using System.Diagnostics;
 using System.IO;
 
 namespace RevitUtils.Helpers;
@@ -76,13 +77,14 @@ public static class MassHelper
 
     private static string GetMassTemplatePath(Autodesk.Revit.ApplicationServices.Application app)
     {
-        const string massTemplateKeyword = "��������������� �������";
+        const string massTemplateKeyword = "формообразующий элемент";
         string templateFolder = app.FamilyTemplatePath;
 
         if (Directory.Exists(templateFolder))
         {
             DirectoryInfo templateDirectory = new(templateFolder);
             DirectoryInfo? rootDirectory = templateDirectory.Parent;
+            Debug.WriteLine(rootDirectory);
 
             if (rootDirectory == null)
             {
@@ -93,7 +95,7 @@ public static class MassHelper
             string templatePath = familyFiles.FirstOrDefault(f => f.IndexOf(massTemplateKeyword, StringComparison.OrdinalIgnoreCase) >= 0) ?? string.Empty;
 
             return string.IsNullOrEmpty(templatePath) || !File.Exists(templatePath)
-                ? throw new Exception("������ ���������������� �������� �� ������.")
+                ? throw new Exception("Не удалось найти шаблон формы!")
                 : templatePath;
         }
 
