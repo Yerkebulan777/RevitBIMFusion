@@ -13,12 +13,6 @@ public static class FileAccessChecker
     {
         if (!string.IsNullOrWhiteSpace(filePath))
         {
-            if (IsDevicePath(filePath))
-            {
-                reason = "Not a file path (device/COM/LPT).";
-                return false;
-            }
-
             try
             {
                 using FileStream fs = new(filePath, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
@@ -38,30 +32,6 @@ public static class FileAccessChecker
         }
 
         throw new ArgumentException("filePath is null or whitespace.", nameof(filePath));
-    }
-
-    private static bool IsDevicePath(string filePath)
-    {
-        string trimmedPath = filePath.Trim();
-
-        if (trimmedPath.StartsWith(@"\\.\", StringComparison.OrdinalIgnoreCase))
-        {
-            trimmedPath = trimmedPath.Substring(4);
-        }
-
-        string fileName = Path.GetFileName(trimmedPath).TrimEnd(':');
-
-        if (!string.IsNullOrEmpty(fileName))
-        {
-            return fileName.Equals("CON", StringComparison.OrdinalIgnoreCase)
-                || fileName.Equals("PRN", StringComparison.OrdinalIgnoreCase)
-                || fileName.Equals("AUX", StringComparison.OrdinalIgnoreCase)
-                || fileName.Equals("NUL", StringComparison.OrdinalIgnoreCase)
-                && (fileName.StartsWith("COM", StringComparison.OrdinalIgnoreCase)
-                || fileName.StartsWith("LPT", StringComparison.OrdinalIgnoreCase));
-        }
-
-        return false;
     }
 
     /// <summary>
