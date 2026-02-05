@@ -17,7 +17,7 @@ public abstract class DispatchedRevitCommand<THandler> : ExternalCommand where T
 {
     protected virtual IServiceProvider GetServiceProvider()
     {
-        return ServiceProviderHost.Services;
+        return ServiceProviderHost.Services ?? throw new InvalidOperationException("Service provider is not initialized.");
     }
 
     public override void Execute()
