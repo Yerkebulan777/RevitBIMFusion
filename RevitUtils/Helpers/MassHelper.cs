@@ -45,27 +45,23 @@ public static class MassHelper
         }
     }
 
-    static Document CreateMassFamilyDocument(Document doc)
+    private static Document CreateMassFamilyDocument(Document doc)
     {
         const string MassTemplateKeyword = "формообразующий элемент";
 
-        string templatePath = GetMassTemplatePathOrThrow(doc.Application, MassTemplateKeyword);
+        string templatePath = GetMassTemplatePath(doc.Application, MassTemplateKeyword);
 
         return doc.Application.NewFamilyDocument(templatePath);
     }
 
 
-
-    private static string GetMassTemplatePathOrThrow(Autodesk.Revit.ApplicationServices.Application app, string massTemplateKeyword)
+    private static string GetMassTemplatePath(Autodesk.Revit.ApplicationServices.Application app, string massTemplateKeyword)
     {
         string templatePath = FindMassTemplatePath(app, massTemplateKeyword);
 
-        if (string.IsNullOrEmpty(templatePath) || !File.Exists(templatePath))
-        {
-            throw new Exception("Шаблон формообразующего элемента не найден.");
-        }
-
-        return templatePath;
+        return string.IsNullOrEmpty(templatePath) || !File.Exists(templatePath)
+            ? throw new Exception("Шаблон формообразующего элемента не найден.")
+            : templatePath;
     }
 
     private static string FindMassTemplatePath(Autodesk.Revit.ApplicationServices.Application app, string massTemplateKeyword)
@@ -96,7 +92,7 @@ public static class MassHelper
         {
             ReferenceArray profile = BuildProfile(familyDoc, boundaryCurves);
 
-            familyDoc.FamilyCreate.NewExtrusionForm(true, profile, XYZ.BasisZ * heightInFeet);
+            _ = familyDoc.FamilyCreate.NewExtrusionForm(true, profile, XYZ.BasisZ * heightInFeet);
         });
     }
 
@@ -118,7 +114,7 @@ public static class MassHelper
         return profile;
     }
 
-    public static FamilyInstance? PlaceMassInstance(Document doc, Family family, Level baseLevel)
+    private static FamilyInstance? PlaceMassInstance(Document doc, Family family, Level baseLevel)
     {
         FamilyInstance? massInstance = null;
 
@@ -142,8 +138,11 @@ public static class MassHelper
 
     private static FamilySymbol? GetFamilySymbol(Document doc, Family family)
     {
-        ElementId? symbolId = family.GetFamilySymbolIds().FirstOrDefault();
+        ElementId? symbolId = family.GetFamilySymbolIds()?.FirstOrDefault();
 
         return symbolId is null ? null : doc.GetElement(symbolId) as FamilySymbol;
     }
+
+
+
 }

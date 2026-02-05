@@ -16,46 +16,17 @@ public class MassCreationService(ILogger<MassCreationService> logger)
 
         double heightInFeet = UnitManager.MmToFoot(parameters.TotalHeightMm);
 
-        double floorAreaSqFt = GeometryHelper.CalculatePolygonArea(boundaryCurves);
-
         FamilyInstance? massInstance = MassHelper.CreateMass(doc, boundaryCurves, heightInFeet, baseLevel);
-
-        if (massInstance?.Symbol is FamilySymbol symbol)
-        {
-            SetFamilyTypeAreaParameter(symbol, "Общая площадь здания", floorAreaSqFt);
-        }
-
-        if (massInstance is not null)
-        {
-            _logger.LogInformation("Creating mass floor on base level {LevelId}", baseLevel.Id);
-            MassHelper.CreateMassFloorOnBaseLevel(doc, massInstance, baseLevel);
-        }
-        else
-        {
-            _logger.LogWarning("Mass instance was not created");
-        }
 
         return massInstance;
     }
 
-    public void ApplySiteLayoutToExistingMass(Document doc, FamilyInstance massInstance, SiteLayoutParameters parameters, View? activeView = null)
+    public void ApplySiteLayoutToExistingMass(Document doc, FamilyInstance massInstance)
     {
-        if (doc is null)
-        {
-            throw new ArgumentNullException(nameof(doc));
-        }
-        if (parameters is null)
-        {
-            throw new ArgumentNullException(nameof(parameters));
-        }
-        if (massInstance is null)
-        {
-            throw new ArgumentNullException(nameof(massInstance));
-        }
-
         _logger.LogInformation("Applying site layout to existing mass {MassId}", massInstance.Id);
 
         Level? baseLevel = LevelHelper.GetBaseLevel(doc);
+
         if (baseLevel is null && massInstance.LevelId != ElementId.InvalidElementId)
         {
             baseLevel = doc.GetElement(massInstance.LevelId) as Level;

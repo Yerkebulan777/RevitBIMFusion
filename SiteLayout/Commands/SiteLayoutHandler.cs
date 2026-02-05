@@ -83,7 +83,6 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
 
                     if (ShowParametersWindow(existingParams, isLocked: false, (p) => ApplyParametersToMass(doc, existingMass, p), out resultParameters))
                     {
-                        _service.ApplySiteLayoutToExistingMass(doc, existingMass, resultParameters!, activeView);
                         _logger.LogInformation("Applied to existing mass. ID={MassId}", existingMass?.Id);
                         SettingsService.SaveParameters(resultParameters!);
                         instanceMass = existingMass;
@@ -108,6 +107,7 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
                 {
                     double footprintArea = UnitManager.FootSqToMeterSq(CalculateMassArea(instanceMass));
                     _logger.LogInformation("Start updating mass area {Area} m²", footprintArea);
+                    MassHelper.CreateMassFloorOnBaseLevel(doc, instanceMass, baseLevel);
                     resultParameters.TotalBuildingAreaMeterSq = footprintArea;
                     ApplyParametersToMass(doc, instanceMass, resultParameters);
                     BindLandAreaGlobalParameter(doc, instanceMass);
