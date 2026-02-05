@@ -1,5 +1,6 @@
 ﻿using Autodesk.Revit.UI;
 using CommonUtils.Helpers;
+using Microsoft.Extensions.Logging;
 
 namespace RevitUtils.Helpers;
 
@@ -28,11 +29,13 @@ public static class DialogHelper
     /// <summary>
     /// Отображает ошибку
     /// </summary>
-    public static void ShowError(string title, string message)
+    public static void ShowError(string title, string message, ILogger? logger = null)
     {
         if (!string.IsNullOrWhiteSpace(message))
         {
             StringHelper.CopyToClipboard(message);
+
+            logger?.LogError(message);
 
             TaskDialog dialog = new(title)
             {

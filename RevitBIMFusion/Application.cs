@@ -1,5 +1,6 @@
 ﻿using Autodesk.Revit.UI;
 using CommonUtils.Commands;
+using Microsoft.Extensions.Logging;
 using Nice3point.Revit.Toolkit.External;
 using RevitBIMFusion.Commands.Dispatched;
 using RevitBIMFusion.Infrastructure.Availability;
@@ -11,6 +12,8 @@ namespace RevitBIMFusion;
 [UsedImplicitly]
 public class Application : ExternalApplication
 {
+    ILogger? logger;
+
     public override void OnStartup()
     {
         try
@@ -20,23 +23,33 @@ public class Application : ExternalApplication
                 ServiceProviderHost.Start();
                 return ServiceProviderHost.Services;
             });
-            CreateRibbon();
+
+            logger = CreateRibbonPanel<Application>();
         }
         catch (Exception ex)
         {
-            DialogHelper.ShowError("Ошибка при загрузке плагина", ex.Message);
+            DialogHelper.ShowError("Ошибка: ", ex.Message, logger);
         }
     }
 
     public override void OnShutdown()
     {
-        ServiceProviderAccessor.Reset();
-        ServiceProviderHost.Stop();
+        try
+        {
+            ServiceProviderAccessor.Reset();
+            ServiceProviderHost.Stop();
+        }
+        catch (Exception ex)
+        {
+            logger?.LogError(ex, $"Ошибка: {ex.Message}");
+        }
     }
 
 
-    private void CreateRibbon()
+    private ILogger CreateRibbonPanel<T>()
     {
+        ILogger<T> logger = ServiceProviderHost.GetService<ILogger<T>>()!;
+
         RibbonPanel panel = Application.CreatePanel("Commands", "RevitBIMFusion");
 
         panel.AddPushButton<ApartographyDispatchedCommand>("Apartography")
@@ -56,6 +69,8 @@ public class Application : ExternalApplication
             .SetImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon16.png")
             .SetLargeImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon32.png")
             .SetToolTip("Информация о плагине");
+
+        return logger;
     }
 
 

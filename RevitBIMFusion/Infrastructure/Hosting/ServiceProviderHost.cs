@@ -34,30 +34,32 @@ public static class ServiceProviderHost
 
     public static void Start()
     {
+        if (_host is not null)
+        {
+            return;
+        }
+
         try
         {
-            if (_host is null)
+            var builder = new HostApplicationBuilder(new HostApplicationBuilderSettings
             {
-                var builder = new HostApplicationBuilder(new HostApplicationBuilderSettings
-                {
-                    ContentRootPath = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location),
-                    DisableDefaults = true
-                });
+                ContentRootPath = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location),
+                DisableDefaults = true
+            });
 
-                // Logging
-                builder.Services.AddSerilogLogging();
-                builder.Services.AddTransient<ILogger>(sp => sp.GetRequiredService<ILoggerFactory>().CreateLogger("Default"));
+            // Logging
+            builder.Services.AddSerilogLogging();
+            builder.Services.AddTransient<ILogger>(sp => sp.GetRequiredService<ILoggerFactory>().CreateLogger("Default"));
 
-                // Services
-                _ = builder.Services.AddScrutorServices();
-                RegisterModules(builder.Services);
+            // Services
+            builder.Services.AddScrutorServices();
+            RegisterModules(builder.Services);
 
-                _host = builder.Build();
-                _host.Start();
+            _host = builder.Build();
+            _host.Start();
 
-                ILogger<IHost>? logger = _host.Services.GetService<ILogger<IHost>>();
-                logger?.LogInformation("Service host started successfully");
-            }
+            ILogger<IHost>? logger = _host.Services.GetService<ILogger<IHost>>();
+            logger?.LogInformation("Service host started successfully");
         }
         catch (Exception ex)
         {
@@ -103,8 +105,8 @@ public static class ServiceProviderHost
         foreach (IServiceModule module in modules)
         {
             Type moduleType = module.GetType();
-            Debug.WriteLine($"Module: {moduleType.FullName}");
             module.RegisterServices(services);
+            Debug.WriteLine($"Module: {moduleType.FullName}");
         }
     }
 
@@ -134,11 +136,6 @@ public static class ServiceProviderHost
         foreach (string filePath in assemblyFiles)
         {
             string? assemblyName = Path.GetFileNameWithoutExtension(filePath);
-            if (string.IsNullOrWhiteSpace(assemblyName))
-            {
-                continue;
-            }
-
             if (!IsCandidateAssembly(assemblyName))
             {
                 continue;
@@ -164,8 +161,6 @@ public static class ServiceProviderHost
 
     private static IEnumerable<Type> GetModuleTypesFromLoadedAssemblies(string baseDirectory)
     {
-        List<Type> moduleTypes = [];
-
         foreach (Assembly asm in AppDomain.CurrentDomain.GetAssemblies())
         {
             if (asm.IsDynamic)
@@ -173,48 +168,58 @@ public static class ServiceProviderHost
                 continue;
             }
 
-            string? simpleName = asm.GetName().Name;
-            if (string.IsNullOrEmpty(simpleName) || !IsCandidateAssembly(simpleName))
+            if (!IsCandidateAssembly(asm.GetName().Name))
             {
                 continue;
             }
 
-            try
+            if (!IsAssemblyInDirectory(asm, baseDirectory))
             {
-                string? location = asm.Location;
-                if (string.IsNullOrEmpty(location))
-                {
-                    continue;
-                }
-
-                string? assemblyDir = Path.GetDirectoryName(location);
-                if (!string.Equals(assemblyDir, baseDirectory, StringComparison.OrdinalIgnoreCase))
-                {
-                    continue;
-                }
-
-                moduleTypes.AddRange(GetModuleTypes(asm));
+                continue;
             }
-            catch
+
+            foreach (Type type in GetModuleTypes(asm))
             {
-                // Skip assemblies that can't be inspected
+                yield return type;
             }
         }
-
-        return moduleTypes;
     }
 
-    private static bool IsCandidateAssembly(string assemblyName)
+    private static bool IsCandidateAssembly(string? assemblyName)
     {
-        foreach (string prefix in ModuleAssemblyPrefixes)
+        if (!string.IsNullOrWhiteSpace(assemblyName))
         {
-            if (assemblyName.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            foreach (string prefix in ModuleAssemblyPrefixes)
             {
-                return true;
+                if (assemblyName!.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
             }
+
+            return false;
         }
 
         return false;
+    }
+
+    private static bool IsAssemblyInDirectory(Assembly assembly, string baseDirectory)
+    {
+        try
+        {
+            string? location = assembly.Location;
+            if (string.IsNullOrEmpty(location))
+            {
+                return false;
+            }
+
+            string? assemblyDir = Path.GetDirectoryName(location);
+            return string.Equals(assemblyDir, baseDirectory, StringComparison.OrdinalIgnoreCase);
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     private static HashSet<string> GetLoadedAssemblies(out string baseDirectory)
