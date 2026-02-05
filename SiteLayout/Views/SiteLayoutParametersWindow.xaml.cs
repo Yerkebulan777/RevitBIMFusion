@@ -26,10 +26,6 @@ namespace SiteLayout.Views
         {
             Width = 500;
             Height = 600;
-            MinWidth = 500;
-            MaxWidth = 600;
-            MinHeight = 600;
-            MaxHeight = 700;
             ShowInTaskbar = false;
             ResizeMode = ResizeMode.NoResize;
             SizeToContent = SizeToContent.WidthAndHeight;
@@ -44,6 +40,7 @@ namespace SiteLayout.Views
             DialogResult = true;
             Close();
         }
+
         private void CancelButton_Click(object sender, RoutedEventArgs e)
         {
             DialogResult = false;
