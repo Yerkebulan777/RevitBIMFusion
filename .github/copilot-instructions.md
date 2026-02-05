@@ -146,3 +146,6 @@ msbuild RevitBIMFusion.sln /p:Configuration="Debug R25" /p:Platform="Any CPU"
 - Module tests should mock `ILogger<T>` and Revit document interactions
 - Use dependency injection to isolate business logic from Revit API
 - Test room grouping logic independently of Revit document structure
+
+## Unused Methods
+- Remove any unused methods from the codebase to maintain clarity and efficiency.

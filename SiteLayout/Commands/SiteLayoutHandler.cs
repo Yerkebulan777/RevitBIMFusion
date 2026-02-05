@@ -24,25 +24,15 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
     {
         UIDocument uidoc = CommandContext.UiApplication.ActiveUIDocument;
         UIApplication uiapp = CommandContext.UiApplication;
+        SiteLayoutParameters? resultParameters = null;
+        FamilyInstance? instanceMass = null;
         View? activeView = uidoc.ActiveView;
         Document? doc = uidoc.Document;
         message = string.Empty;
 
-        FamilyInstance? instanceMass = null;
-        SiteLayoutParameters? resultParameters = null;
-
-        if (doc is null)
-        {
-            throw new ArgumentNullException(nameof(doc));
-        }
-        if (uiapp is null)
-        {
-            throw new ArgumentNullException(nameof(uiapp));
-        }
-        if (activeView is null)
-        {
-            throw new ArgumentNullException(nameof(activeView));
-        }
+        ArgumentGuard.ThrowIfNull(doc, nameof(doc));
+        ArgumentGuard.ThrowIfNull(uiapp, nameof(uiapp));
+        ArgumentGuard.ThrowIfNull(activeView, nameof(activeView));
 
         try
         {
@@ -83,7 +73,7 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
                 {
                     SiteLayoutParameters? existingParams = GetParametersFromMass(existingMass);
 
-                    if (ShowParametersWindow(existingParams, existingMass, isLocked: false, (p) => ApplyParametersToMass(doc, existingMass, p), out resultParameters))
+                    if (ShowParametersWindow(existingParams, existingMass, (p) => ApplyParametersToMass(doc, existingMass, p), out resultParameters))
                     {
                         _logger.LogInformation("Applied to existing mass. ID={MassId}", existingMass?.Id);
                         SettingsService.SaveParameters(resultParameters!);
@@ -102,18 +92,10 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
                     if (createdMass is not null)
                     {
                         // Показываем окно с callback для мгновенного обновления
-                        if (ShowParametersWindow(loadedParams, createdMass, isLocked: false, (p) => ApplyParametersToMass(doc, createdMass, p), out resultParameters))
+                        if (ShowParametersWindow(loadedParams, createdMass, (p) => ApplyParametersToMass(doc, createdMass, p), out resultParameters))
                         {
                             SettingsService.SaveParameters(resultParameters!);
                             instanceMass = createdMass;
-                        }
-                        else
-                        {
-                            // Пользователь отменил - удаляем созданную массу
-                            TransactionHelper.CreateTransaction(doc, "Удалить массу", () =>
-                            {
-                                doc.Delete(createdMass.Id);
-                            });
                         }
                     }
                 }
@@ -325,10 +307,10 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
             double parapetHeightMm = RoundToNearest(parameters.ParapetHeightMm, 50);
             double firstFloorHeightMm = RoundToNearest(parameters.FirstFloorHeightMm, 50);
             double typicalFloorHeightMm = RoundToNearest(parameters.TypicalFloorHeightMm, 50);
-            double typicalFloorSaleableAreaSqM = RoundToNearest(parameters.TypicalFloorSaleableAreaSqM, 50);
-            double attachedCommercialAreaSqM = RoundToNearest(parameters.AttachedCommercialAreaSqM, 50);
-            double builtInCommercialAreaSqM = RoundToNearest(parameters.BuiltInCommercialAreaSqM, 50);
-            double totalBuildingAreaMeterSq = RoundToNearest(parameters.TotalBuildingAreaMeterSq, 50);
+            double totalBuildingAreaMeterSq = RoundToNearest(parameters.TotalBuildingAreaMeterSq, 5);
+            double builtInCommercialAreaSqM = RoundToNearest(parameters.BuiltInCommercialAreaSqM, 5);
+            double attachedCommercialAreaSqM = RoundToNearest(parameters.AttachedCommercialAreaSqM, 5);
+            double typicalFloorSaleableAreaSqM = RoundToNearest(parameters.TypicalFloorSaleableAreaSqM, 5);
 
             //double totalHeightInFeet = UnitManager.MmToFoot(parameters.TotalHeightMm);
             TransactionHelper.CreateTransaction(doc, "Обновить параметры семейства формы", () =>
@@ -345,14 +327,9 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
         }
     }
 
-    private static double RoundToNearest(double value, double step)
+    private static double RoundToNearest(double value, double increment)
     {
-        if (step <= 0)
-        {
-            return value;
-        }
-
-        return Math.Round(value / step, MidpointRounding.AwayFromZero) * step;
+        return Math.Round(value / increment, MidpointRounding.AwayFromZero) * increment;
     }
 
     private static void UpdateMassTypeName(FamilyInstance massInstance, View? view)
@@ -376,7 +353,7 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
         return UnitManager.FootToMt(length).ToString("0.###", CultureInfo.InvariantCulture);
     }
 
-    private bool ShowParametersWindow(SiteLayoutParameters? parameters, FamilyInstance massInstance, bool isLocked, Action<SiteLayoutParameters>? onParametersChanged, out SiteLayoutParameters? result)
+    private bool ShowParametersWindow(SiteLayoutParameters? parameters, FamilyInstance massInstance, Action<SiteLayoutParameters>? onParametersChanged, out SiteLayoutParameters? result)
     {
         result = null;
         bool dialogResult = false;
@@ -394,12 +371,13 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
             onParametersChanged?.Invoke(p);
             UpdateSaleableDensityFromMass(window.ViewModel, massInstance);
         };
-        window.ViewModel.IsLocked = isLocked;
+        
         UpdateSaleableDensityFromMass(window.ViewModel, massInstance);
 
         if (true == window.ShowDialog())
         {
             result = window.ViewModel.GetParameters();
+            window.ViewModel.IsLocked = false;
             dialogResult = result is not null;
         }
 

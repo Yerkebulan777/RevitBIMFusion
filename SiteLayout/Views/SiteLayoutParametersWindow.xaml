@@ -148,7 +148,9 @@
                 Margin="5,0"
                 VerticalAlignment="Center"
                 IsEnabled="{Binding IsEditable}"
-                Text="{Binding TypicalFloorSaleableAreaSqM, Mode=TwoWay, UpdateSourceTrigger=Explicit}" />
+                PreviewTextInput="NumericTextBox_PreviewTextInput"
+                DataObject.Pasting="NumericTextBox_Pasting"
+                Text="{Binding TypicalFloorSaleableAreaSqM, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
         </Grid>
 
         <!--  Реализуемая встроенная площадь коммерции  -->
@@ -171,7 +173,9 @@
                 Margin="5,0"
                 VerticalAlignment="Center"
                 IsEnabled="{Binding IsEditable}"
-                Text="{Binding BuiltInCommercialAreaSqM, Mode=TwoWay, UpdateSourceTrigger=Explicit}" />
+                PreviewTextInput="NumericTextBox_PreviewTextInput"
+                DataObject.Pasting="NumericTextBox_Pasting"
+                Text="{Binding BuiltInCommercialAreaSqM, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
         </Grid>
 
         <!--  Реализуемая пристроенная площадь коммерции  -->
@@ -194,7 +198,9 @@
                 Margin="5,0"
                 VerticalAlignment="Center"
                 IsEnabled="{Binding IsEditable}"
-                Text="{Binding AttachedCommercialAreaSqM, Mode=OneWay, UpdateSourceTrigger=Explicit}" />
+                PreviewTextInput="NumericTextBox_PreviewTextInput"
+                DataObject.Pasting="NumericTextBox_Pasting"
+                Text="{Binding AttachedCommercialAreaSqM, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
         </Grid>
 
         <Border

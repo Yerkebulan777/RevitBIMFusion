@@ -1,6 +1,8 @@
 using SiteLayout.ViewModels;
+using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Data;
+using System.Windows.Input;
 using Wpf.Ui.Appearance;
 using NumberBox = Wpf.Ui.Controls.NumberBox;
 using TextBox = Wpf.Ui.Controls.TextBox;
@@ -9,6 +11,8 @@ namespace SiteLayout.Views
 {
     public partial class SiteLayoutParametersWindow : Window
     {
+        private static readonly Regex NumericTextRegex = new(@"^[0-9]*$", RegexOptions.Compiled);
+
         public SiteLayoutParametersViewModel ViewModel { get; }
         public SiteLayoutParametersWindow(SiteLayoutParametersViewModel viewModel)
         {
@@ -60,6 +64,53 @@ namespace SiteLayout.Views
 
                 binding?.UpdateSource();
             }
+        }
+
+        private void NumericTextBox_PreviewTextInput(object sender, TextCompositionEventArgs e)
+        {
+            if (sender is TextBox textBox)
+            {
+                string proposedText = GetProposedText(textBox, e.Text);
+                e.Handled = !IsNumericText(proposedText);
+            }
+        }
+
+        private void NumericTextBox_Pasting(object sender, DataObjectPastingEventArgs e)
+        {
+            if (sender is not TextBox textBox)
+            {
+                e.CancelCommand();
+                return;
+            }
+
+            if (!e.DataObject.GetDataPresent(DataFormats.Text))
+            {
+                e.CancelCommand();
+                return;
+            }
+
+            string pastedText = e.DataObject.GetData(DataFormats.Text) as string ?? string.Empty;
+            string proposedText = GetProposedText(textBox, pastedText);
+
+            if (!IsNumericText(proposedText))
+            {
+                e.CancelCommand();
+            }
+        }
+
+        private static bool IsNumericText(string text)
+        {
+            return NumericTextRegex.IsMatch(text);
+        }
+
+        private static string GetProposedText(TextBox textBox, string newText)
+        {
+            string currentText = textBox.Text ?? string.Empty;
+
+            int selectionStart = textBox.SelectionStart;
+            int selectionLength = textBox.SelectionLength;
+
+            return currentText.Remove(selectionStart, selectionLength).Insert(selectionStart, newText);
         }
 
 
