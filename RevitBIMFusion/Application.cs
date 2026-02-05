@@ -60,12 +60,6 @@ public class Application : ExternalApplication
             .SetLargeImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon32.png")
             .SetToolTip("Концептуальная посадка зданий");
 
-        panel.AddPushButton<ExampleAboutDispatchedCommand>("    About    ")
-            .SetAvailabilityController<GraphicalViewAvailabilityController>()
-            .SetImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon16.png")
-            .SetLargeImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon32.png")
-            .SetToolTip("Информация о плагине");
-
         return logger;
     }
 

@@ -1,11 +1,10 @@
-using CommonUtils.Modularity;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace ResaveGuard;
 
-public sealed class ResaveGuardModule : IServiceModule
+public sealed class ResaveGuardModule
 {
-    public void RegisterServices(IServiceCollection services)
+    public static void RegisterServices(IServiceCollection services)
     {
         // TODO: Register ResaveGuard services
     }

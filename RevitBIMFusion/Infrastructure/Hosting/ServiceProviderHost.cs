@@ -3,6 +3,7 @@ using AIManager;
 using Apartography;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using ResaveGuard;
 using RevitBIMFusion.Infrastructure.DependencyInjection;
 using SiteLayout;
 
@@ -16,22 +17,25 @@ public static class ServiceProviderHost
 
     public static void Start()
     {
-        if (_services is not null)
+        if (_services is null)
         {
-            return;
+            ServiceCollection services = new();
+
+            _ = services.AddSerilogLogging();
+
+            _ = services.AddTransient<ILogger>(sp => sp.GetRequiredService<ILoggerFactory>().CreateLogger("Default"));
+
+            InfrastructureModule.RegisterServices(services);
+            ApartographyModule.RegisterServices(services);
+            AIAssistantModule.RegisterServices(services);
+            ResaveGuardModule.RegisterServices(services);
+            SiteLayoutModule.RegisterServices(services);
+            AIManagerModule.RegisterServices(services);
+
+            _services = services.BuildServiceProvider();
+
+            _services.GetService<ILoggerFactory>()?.CreateLogger("ServiceProviderHost").LogInformation("Service host started");
         }
-
-        ServiceCollection services = new();
-
-        _ = services.AddSerilogLogging();
-
-        _ = services.AddTransient<ILogger>(sp => sp.GetRequiredService<ILoggerFactory>().CreateLogger("Default"));
-
-        RegisterModules(services);
-
-        _services = services.BuildServiceProvider();
-
-        _services.GetService<ILoggerFactory>()?.CreateLogger("ServiceProviderHost").LogInformation("Service host started");
     }
 
     public static T? GetService<T>()
@@ -51,15 +55,6 @@ public static class ServiceProviderHost
             disposable.Dispose();
         }
         _services = null;
-    }
-
-    private static void RegisterModules(IServiceCollection services)
-    {
-        InfrastructureModule.RegisterServices(services);
-        ApartographyModule.RegisterServices(services);
-        AIAssistantModule.RegisterServices(services);
-        AIManagerModule.RegisterServices(services);
-        SiteLayoutModule.RegisterServices(services);
     }
 
 

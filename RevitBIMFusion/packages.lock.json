@@ -548,14 +548,11 @@
           "System.Drawing.Common": "[10.0.0, )"
         }
       },
-      "examplemodule": {
+      "resaveguard": {
         "type": "Project",
         "dependencies": {
-          "CommonUtils": "[1.0.0, )",
-          "CommunityToolkit.Mvvm": "[8.4.0, )",
-          "Microsoft.Extensions.Logging.Abstractions": "[9.0.3, )",
-          "RevitUtils": "[1.0.0, )",
-          "Wpf.Ui": "[1.0.0, )"
+          "F23.StringSimilarity": "[7.0.1, )",
+          "RevitUtils": "[1.0.0, )"
         }
       },
       "revitutils": {
@@ -597,6 +594,15 @@
           "System.ComponentModel.Annotations": "5.0.0",
           "System.Memory": "4.6.0",
           "System.Runtime.CompilerServices.Unsafe": "6.1.0"
+        }
+      },
+      "F23.StringSimilarity": {
+        "type": "CentralTransitive",
+        "requested": "[7.0.1, )",
+        "resolved": "7.0.1",
+        "contentHash": "wl2YHtop+VfyqGCZvfIeLO/LabuMlGgGQWHbXdT1UQxFDvKW2QfocgpcJefZ2U++Hlm9BTcEFyXL3q7yOPJ06Q==",
+        "dependencies": {
+          "System.Memory": "4.6.3"
         }
       },
       "Microsoft.Bcl.AsyncInterfaces": {
