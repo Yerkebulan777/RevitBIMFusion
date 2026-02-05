@@ -11,27 +11,57 @@ public static class FileAccessChecker
     /// </summary>
     public static bool IsFileWritable(string filePath, out string? reason)
     {
-        if (string.IsNullOrWhiteSpace(filePath))
+        if (!string.IsNullOrWhiteSpace(filePath))
         {
-            throw new ArgumentException("filePath is null or whitespace.", nameof(filePath));
+            if (IsDevicePath(filePath))
+            {
+                reason = "Not a file path (device/COM/LPT).";
+                return false;
+            }
+
+            try
+            {
+                using FileStream fs = new(filePath, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+                reason = null;
+                return true;
+            }
+            catch (IOException ex)
+            {
+                reason = $"Locked: {ex.Message}";
+                return false;
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                reason = $"Access denied: {ex.Message}";
+                return false;
+            }
         }
 
-        try
+        throw new ArgumentException("filePath is null or whitespace.", nameof(filePath));
+    }
+
+    private static bool IsDevicePath(string filePath)
+    {
+        string trimmedPath = filePath.Trim();
+
+        if (trimmedPath.StartsWith(@"\\.\", StringComparison.OrdinalIgnoreCase))
         {
-            using FileStream fs = new(filePath, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
-            reason = null;
-            return true;
+            trimmedPath = trimmedPath.Substring(4);
         }
-        catch (IOException ex)
+
+        string fileName = Path.GetFileName(trimmedPath).TrimEnd(':');
+
+        if (!string.IsNullOrEmpty(fileName))
         {
-            reason = $"Locked: {ex.Message}";
-            return false;
+            return fileName.Equals("CON", StringComparison.OrdinalIgnoreCase)
+                || fileName.Equals("PRN", StringComparison.OrdinalIgnoreCase)
+                || fileName.Equals("AUX", StringComparison.OrdinalIgnoreCase)
+                || fileName.Equals("NUL", StringComparison.OrdinalIgnoreCase)
+                && (fileName.StartsWith("COM", StringComparison.OrdinalIgnoreCase)
+                || fileName.StartsWith("LPT", StringComparison.OrdinalIgnoreCase));
         }
-        catch (UnauthorizedAccessException ex)
-        {
-            reason = $"Access denied: {ex.Message}";
-            return false;
-        }
+
+        return false;
     }
 
     /// <summary>
