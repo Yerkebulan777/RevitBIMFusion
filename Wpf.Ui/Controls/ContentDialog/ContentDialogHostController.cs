@@ -186,74 +186,74 @@ internal sealed class ContentDialogHostController
         switch (parent)
         {
             case Panel panel:
-            {
-                foreach (var child in panel.Children.OfType<UIElement>())
                 {
-                    DisableNonHostElement(child);
-                }
+                    foreach (var child in panel.Children.OfType<UIElement>())
+                    {
+                        DisableNonHostElement(child);
+                    }
 
-                break;
-            }
+                    break;
+                }
 
             case ContentControl contentControl:
-            {
-                if (contentControl.Content is DependencyObject content)
                 {
-                    DisableNonHostElement(content);
-                }
+                    if (contentControl.Content is DependencyObject content)
+                    {
+                        DisableNonHostElement(content);
+                    }
 
-                break;
-            }
+                    break;
+                }
 
             case Decorator decorator:
-            {
-                if (decorator.Child is DependencyObject child)
                 {
-                    DisableNonHostElement(child);
-                }
+                    if (decorator.Child is DependencyObject child)
+                    {
+                        DisableNonHostElement(child);
+                    }
 
-                break;
-            }
+                    break;
+                }
 
             case ItemsControl itemsControl:
-            {
-                foreach (var item in itemsControl.Items)
                 {
-                    var container = itemsControl.ItemContainerGenerator.ContainerFromItem(item);
-                    if (container != null)
+                    foreach (var item in itemsControl.Items)
                     {
-                        DisableNonHostElement(container);
+                        var container = itemsControl.ItemContainerGenerator.ContainerFromItem(item);
+                        if (container != null)
+                        {
+                            DisableNonHostElement(container);
+                        }
                     }
-                }
 
-                break;
-            }
+                    break;
+                }
 
             case Visual
             or Visual3D:
-            {
-                var count = VisualTreeHelper.GetChildrenCount(parent);
-                for (var i = 0; i < count; i++)
                 {
-                    var child = VisualTreeHelper.GetChild(parent, i);
-                    DisableNonHostElement(child);
-                }
+                    var count = VisualTreeHelper.GetChildrenCount(parent);
+                    for (var i = 0; i < count; i++)
+                    {
+                        var child = VisualTreeHelper.GetChild(parent, i);
+                        DisableNonHostElement(child);
+                    }
 
-                break;
-            }
+                    break;
+                }
 
             default:
-            {
-                foreach (var obj in LogicalTreeHelper.GetChildren(parent).OfType<object>())
                 {
-                    if (obj is DependencyObject d)
+                    foreach (var obj in LogicalTreeHelper.GetChildren(parent).OfType<object>())
                     {
-                        DisableNonHostElement(d);
+                        if (obj is DependencyObject d)
+                        {
+                            DisableNonHostElement(d);
+                        }
                     }
-                }
 
-                break;
-            }
+                    break;
+                }
         }
 
         _siblingsIsDisabled = true;

@@ -1,5 +1,4 @@
 using Autodesk.Revit.DB;
-using RevitUtils.Helpers;
 
 namespace RevitUtils.Helpers
 {
@@ -23,7 +22,7 @@ namespace RevitUtils.Helpers
                 return; // Элемент не имеет типа (например, сам является типом)
             }
 
-            Element  elementType = doc.GetElement(typeId);
+            Element elementType = doc.GetElement(typeId);
 
             if (elementType is ElementType currentType)
             {

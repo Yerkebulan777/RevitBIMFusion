@@ -1,7 +1,6 @@
+using Microsoft.Extensions.DependencyInjection;
 using System.IO;
 using System.Reflection;
-using Microsoft.Extensions.DependencyInjection;
-using Scrutor;
 
 namespace RevitBIMFusion.Infrastructure.DependencyInjection;
 

@@ -16,8 +16,8 @@ namespace Apartography.Analyzers
         }
 
         private const double SQFT_TO_SQM = 0.09290304;
-        private const double AREA_THRESHOLD = 0.5; 
-        private const int ROUNDING_PRECISION = 2; 
+        private const double AREA_THRESHOLD = 0.5;
+        private const int ROUNDING_PRECISION = 2;
 
         /// <summary>
         ///

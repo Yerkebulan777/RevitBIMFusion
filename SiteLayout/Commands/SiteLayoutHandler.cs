@@ -148,7 +148,6 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
         }
     }
 
-
     private bool TryGetSelection(UIDocument uiDoc, ICollection<ElementId> selectedIds, out FamilyInstance? mass, out IList<Curve>? сurves, out string message)
     {
         mass = null;
@@ -305,7 +304,7 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
         // Маркер может отсутствовать
         return new SiteLayoutParameters
         {
-            TotalFloorsCount = GetFloorCountFromParameter(totalFloorsParam!),
+            TotalFloorsCount = totalFloorsParam!.AsInteger(),
             ParapetHeightMm = UnitManager.FootToMm(parapetParam!.AsDouble()),
             FirstFloorHeightMm = UnitManager.FootToMm(firstFloorParam!.AsDouble()),
             TypicalFloorHeightMm = UnitManager.FootToMm(typicalFloorParam!.AsDouble()),
@@ -318,33 +317,23 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
 
     private static void ApplyParametersToMass(Document doc, FamilyInstance massInstance, SiteLayoutParameters parameters)
     {
-        if (massInstance is Element element)
-        {
-            double totalHeightInFeet = UnitManager.MmToFoot(parameters.TotalHeightMm);
+        FamilySymbol? symbol = massInstance.Symbol;
 
+        if (symbol is not null)
+        {
+            //double totalHeightInFeet = UnitManager.MmToFoot(parameters.TotalHeightMm);
             TransactionHelper.CreateTransaction(doc, "Обновить параметры семейства формы", () =>
             {
-                ParameterHelper.SetParamValue(element, ParameterConstants.TotalFloorsParam, parameters.TotalFloorsCount, StorageType.Integer);
-                ParameterHelper.SetParamValue(element, ParameterConstants.ParapetHeightParam, UnitManager.MmToFoot(parameters.ParapetHeightMm), StorageType.Double);
-                ParameterHelper.SetParamValue(element, ParameterConstants.FirstFloorHeightParam, UnitManager.MmToFoot(parameters.FirstFloorHeightMm), StorageType.Double);
-                ParameterHelper.SetParamValue(element, ParameterConstants.TypicalFloorHeightParam, UnitManager.MmToFoot(parameters.TypicalFloorHeightMm), StorageType.Double);
-                ParameterHelper.SetParamValue(element, ParameterConstants.TypicalFloorSaleableAreaParam, UnitManager.MeterSqToFootSq(parameters.TypicalFloorSaleableAreaSqM), StorageType.Double);
-                ParameterHelper.SetParamValue(element, ParameterConstants.AttachedCommercialAreaParam, UnitManager.MeterSqToFootSq(parameters.AttachedCommercialAreaSqM), StorageType.Double);
-                ParameterHelper.SetParamValue(element, ParameterConstants.BuiltInCommercialAreaParam, UnitManager.MeterSqToFootSq(parameters.BuiltInCommercialAreaSqM), StorageType.Double);
-                ParameterHelper.SetParamValue(element, ParameterConstants.TotalBuildingAreaParam, UnitManager.MeterSqToFootSq(parameters.TotalBuildingAreaMeterSq), StorageType.Double);
+                ParameterHelper.SetParamValue(symbol!, ParameterConstants.TotalFloorsParam, parameters.TotalFloorsCount, StorageType.Integer);
+                ParameterHelper.SetParamValue(symbol!, ParameterConstants.ParapetHeightParam, UnitManager.MmToFoot(parameters.ParapetHeightMm), StorageType.Double);
+                ParameterHelper.SetParamValue(symbol!, ParameterConstants.FirstFloorHeightParam, UnitManager.MmToFoot(parameters.FirstFloorHeightMm), StorageType.Double);
+                ParameterHelper.SetParamValue(symbol!, ParameterConstants.TypicalFloorHeightParam, UnitManager.MmToFoot(parameters.TypicalFloorHeightMm), StorageType.Double);
+                ParameterHelper.SetParamValue(symbol!, ParameterConstants.TypicalFloorSaleableAreaParam, UnitManager.MeterSqToFootSq(parameters.TypicalFloorSaleableAreaSqM), StorageType.Double);
+                ParameterHelper.SetParamValue(symbol!, ParameterConstants.AttachedCommercialAreaParam, UnitManager.MeterSqToFootSq(parameters.AttachedCommercialAreaSqM), StorageType.Double);
+                ParameterHelper.SetParamValue(symbol!, ParameterConstants.BuiltInCommercialAreaParam, UnitManager.MeterSqToFootSq(parameters.BuiltInCommercialAreaSqM), StorageType.Double);
+                ParameterHelper.SetParamValue(symbol!, ParameterConstants.TotalBuildingAreaParam, UnitManager.MeterSqToFootSq(parameters.TotalBuildingAreaMeterSq), StorageType.Double);
             });
         }
-    }
-
-    private static int GetFloorCountFromParameter(Parameter parameter)
-    {
-        return parameter.StorageType switch
-        {
-            StorageType.Integer => parameter.AsInteger(),
-            StorageType.Double => (int)Math.Round(parameter.AsDouble()),
-            StorageType.String => int.TryParse(parameter.AsString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int value) ? value : 0,
-            _ => 0
-        };
     }
 
     private static void UpdateMassTypeName(FamilyInstance massInstance, View? view)

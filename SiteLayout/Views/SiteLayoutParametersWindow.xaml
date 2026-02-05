@@ -66,8 +66,7 @@
             Minimum="1"
             SmallChange="1"
             SpinButtonPlacementMode="Inline"
-            TextChanged="NumberBox_TextChanged"
-            Value="{Binding TotalFloorsCount, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+            Value="{Binding TotalFloorsCount, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
 
         <!--  Высота парапета  -->
         <TextBlock
@@ -75,7 +74,7 @@
             Grid.Column="0"
             Margin="5,0"
             VerticalAlignment="Center"
-            Text="Высота парапета ( мм ):" />
+            Text="Высота парапета (мм):" />
         <ui:NumberBox
             Grid.Row="1"
             Grid.Column="1"
@@ -85,8 +84,7 @@
             Minimum="300"
             SmallChange="100"
             SpinButtonPlacementMode="Inline"
-            TextChanged="NumberBox_TextChanged"
-            Value="{Binding ParapetHeightMm, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+            Value="{Binding ParapetHeightMm, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
 
         <!--  Высота 1-го этажа  -->
         <TextBlock
@@ -94,7 +92,7 @@
             Grid.Column="0"
             Margin="5,0"
             VerticalAlignment="Center"
-            Text="Высота 1-го этажа ( мм ):" />
+            Text="Высота 1-го этажа (мм):" />
         <ui:NumberBox
             Grid.Row="2"
             Grid.Column="1"
@@ -105,8 +103,7 @@
             Minimum="2500"
             SmallChange="100"
             SpinButtonPlacementMode="Inline"
-            TextChanged="NumberBox_TextChanged"
-            Value="{Binding FirstFloorHeightMm, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+            Value="{Binding FirstFloorHeightMm, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
 
         <!--  Высота типового этажа  -->
         <TextBlock
@@ -114,7 +111,7 @@
             Grid.Column="0"
             Margin="5,0"
             VerticalAlignment="Center"
-            Text="Высота типового этажа ( мм ):" />
+            Text="Высота типового этажа (мм):" />
         <ui:NumberBox
             Grid.Row="3"
             Grid.Column="1"
@@ -125,8 +122,7 @@
             Minimum="2500"
             SmallChange="100"
             SpinButtonPlacementMode="Inline"
-            TextChanged="NumberBox_TextChanged"
-            Value="{Binding TypicalFloorHeightMm, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+            Value="{Binding TypicalFloorHeightMm, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
 
         <!--  Реализуемая площадь типового этажа  -->
         <TextBlock
@@ -190,24 +186,13 @@
                     HorizontalAlignment="Left"
                     VerticalAlignment="Center"
                     FontWeight="SemiBold"
-                    Text="Общая площадь здания ( м² ):" />
+                    Text="Общая площадь здания (м²):" />
                 <TextBlock
                     HorizontalAlignment="Center"
                     VerticalAlignment="Center"
                     FontSize="16"
                     FontWeight="Bold"
-                    Text="{Binding TotalBuildingAreaSqM, StringFormat={}{0:F2} м²}">
-                    <TextBlock.Style>
-                        <Style TargetType="TextBlock">
-                            <Setter Property="Foreground" Value="#2196F3" />
-                            <Style.Triggers>
-                                <DataTrigger Binding="{Binding TotalBuildingAreaSqM}" Value="0">
-                                    <Setter Property="Foreground" Value="#F44336" />
-                                </DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </TextBlock.Style>
-                </TextBlock>
+                    Text="{Binding TotalBuildingAreaSqM, StringFormat={}{0:F2} м²}" />
             </StackPanel>
         </Border>
 

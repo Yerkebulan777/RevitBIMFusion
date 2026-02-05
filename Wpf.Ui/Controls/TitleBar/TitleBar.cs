@@ -9,7 +9,6 @@ using System.Windows.Input;
 using Windows.Win32;
 using Wpf.Ui.Designer;
 using Wpf.Ui.Input;
-using Wpf.Ui.Interop;
 
 // ReSharper disable once CheckNamespace
 namespace Wpf.Ui.Controls;

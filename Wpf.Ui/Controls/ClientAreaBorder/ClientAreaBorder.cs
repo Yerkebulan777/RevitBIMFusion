@@ -8,7 +8,6 @@ using Windows.Win32;
 using Windows.Win32.UI.WindowsAndMessaging;
 using Wpf.Ui.Appearance;
 using Wpf.Ui.Hardware;
-using Wpf.Ui.Interop;
 using Size = System.Windows.Size;
 
 // ReSharper disable once CheckNamespace

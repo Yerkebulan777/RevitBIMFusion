@@ -6,7 +6,6 @@ using AIManager.Telemetry;
 using AIManager.ViewModels;
 using AIManager.Views;
 using CommonUtils.Hosting;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace AIManager.Services

@@ -30,8 +30,14 @@ public static class ParameterHelper
 
         if (ValidateParameter(parameter, storage))
         {
-            Debug.WriteLine(parameter!.Definition.Name);
-            Debug.Assert(SetValue(parameter!, value));
+            if (SetValue(parameter!, value))
+            {
+                Debug.WriteLine($"Значение для параметра {parameter!.Definition.Name} успешно установлено");
+            }
+            else
+            {
+                Debug.WriteLine($"Не удалось установить значение для параметра {parameter!.Definition.Name}");
+            }
         }
     }
 
