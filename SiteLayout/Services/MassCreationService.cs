@@ -12,13 +12,11 @@ public class MassCreationService(ILogger<MassCreationService> logger)
 
     public FamilyInstance? CreateMass(Document doc, IList<Curve> boundaryCurves, SiteLayoutParameters parameters, Level baseLevel)
     {
-        _logger.LogInformation("Starting site layout mass creation with {CurveCount} boundary curves", boundaryCurves.Count);
-
         double heightInFeet = UnitManager.MmToFoot(parameters.TotalHeightMm);
 
-        FamilyInstance? massInstance = MassHelper.CreateMass(doc, boundaryCurves, heightInFeet, baseLevel);
+        _logger.LogInformation("Starting site layout mass creation with {CurveCount} boundary curves", boundaryCurves.Count);
 
-        return massInstance;
+        return MassHelper.CreateMassGeometry(doc, boundaryCurves, heightInFeet, baseLevel);
     }
 
     public void ApplySiteLayoutToExistingMass(Document doc, FamilyInstance massInstance)
@@ -42,32 +40,4 @@ public class MassCreationService(ILogger<MassCreationService> logger)
         MassHelper.CreateMassFloorOnBaseLevel(doc, massInstance, baseLevel);
     }
 
-    private static void ConfigureFamilyTypeParameters(FamilyManager familyManager)
-    {
-        // Параметры площадей
-        CreateTypeParameter(familyManager, ParameterConstants.TypicalFloorSaleableAreaParameterName, SpecTypeId.Area);
-        CreateTypeParameter(familyManager, ParameterConstants.AttachedCommercialAreaParameterName, SpecTypeId.Area);
-        CreateTypeParameter(familyManager, ParameterConstants.BuiltInCommercialAreaParameterName, SpecTypeId.Area);
-    }
-
-    private static void CreateTypeParameter(FamilyManager familyManager, string paramName, ForgeTypeId specTypeId)
-    {
-        FamilyParameter? existing = familyManager.get_Parameter(paramName);
-        if (existing == null)
-        {
-            _ = familyManager.AddParameter(paramName, GroupTypeId.Data, specTypeId, isInstance: false);
-        }
-    }
-
-    private static void SetFamilyTypeAreaParameter(FamilySymbol symbol, string paramName, double areaValueSqFt)
-    {
-        Parameter? param = symbol.LookupParameter(paramName);
-
-        if (param is not null && !param.IsReadOnly)
-        {
-            _ = param.Set(areaValueSqFt);
-        }
-    }
-
-    // ...existing code...
 }

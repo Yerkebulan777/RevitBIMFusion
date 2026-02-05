@@ -27,13 +27,20 @@ public static class MassHelper
         });
     }
 
-    public static FamilyInstance? CreateMass(Document doc, IList<Curve> boundaryCurves, double heightInFeet, Level baseLevel)
+    public static FamilyInstance? CreateMassGeometry(Document doc, IList<Curve> boundaryCurves, double heightInFeet, Level baseLevel)
     {
-        Document familyDoc = CreateMassFamilyDocument(doc);
+        string templatePath = GetMassTemplatePath(doc.Application);
+
+        Document familyDoc = doc.Application.NewFamilyDocument(templatePath);
 
         try
         {
-            CreateMassGeometry(familyDoc, boundaryCurves, heightInFeet);
+            TransactionHelper.CreateTransaction(familyDoc, "Create Mass Geometry", () =>
+            {
+                ReferenceArray profile = BuildProfile(familyDoc, boundaryCurves);
+
+                familyDoc.FamilyCreate.NewExtrusionForm(true, profile, XYZ.BasisZ * heightInFeet);
+            });
 
             Family family = familyDoc.LoadFamily(doc, new FamilyLoadOptions());
 
@@ -41,59 +48,29 @@ public static class MassHelper
         }
         finally
         {
-            _ = familyDoc.Close(false);
+            familyDoc.Close(false);
         }
     }
 
-    private static Document CreateMassFamilyDocument(Document doc)
+    private static string GetMassTemplatePath(Autodesk.Revit.ApplicationServices.Application app)
     {
-        const string MassTemplateKeyword = "формообразующий элемент";
-
-        string templatePath = GetMassTemplatePath(doc.Application, MassTemplateKeyword);
-
-        return doc.Application.NewFamilyDocument(templatePath);
-    }
-
-
-    private static string GetMassTemplatePath(Autodesk.Revit.ApplicationServices.Application app, string massTemplateKeyword)
-    {
-        string templatePath = FindMassTemplatePath(app, massTemplateKeyword);
-
-        return string.IsNullOrEmpty(templatePath) || !File.Exists(templatePath)
-            ? throw new Exception("Шаблон формообразующего элемента не найден.")
-            : templatePath;
-    }
-
-    private static string FindMassTemplatePath(Autodesk.Revit.ApplicationServices.Application app, string massTemplateKeyword)
-    {
+        const string massTemplateKeyword = "формообразующий элемент";
         string templateFolder = app.FamilyTemplatePath;
 
-        if (string.IsNullOrWhiteSpace(templateFolder) || !Directory.Exists(templateFolder))
+        if (Directory.Exists(templateFolder))
         {
-            return string.Empty;
+            DirectoryInfo templateDirectory = new(templateFolder);
+            DirectoryInfo? rootDirectory = templateDirectory.Parent;
+
+            string[] familyFiles = Directory.GetFiles(rootDirectory.FullName, "*.rft", SearchOption.AllDirectories);
+            string templatePath = familyFiles.FirstOrDefault(f => f.IndexOf(massTemplateKeyword, StringComparison.OrdinalIgnoreCase) >= 0) ?? string.Empty;
+
+            return string.IsNullOrEmpty(templatePath) || !File.Exists(templatePath)
+                ? throw new Exception("Шаблон формообразующего элемента не найден.")
+                : templatePath;
         }
 
-        DirectoryInfo templateDirectory = new(templateFolder);
-        DirectoryInfo? rootDirectory = templateDirectory.Parent;
-
-        if (rootDirectory is null)
-        {
-            return string.Empty;
-        }
-
-        string[] familyFiles = Directory.GetFiles(rootDirectory.FullName, "*.rft", SearchOption.AllDirectories);
-
-        return familyFiles.FirstOrDefault(f => f.IndexOf(massTemplateKeyword, StringComparison.OrdinalIgnoreCase) >= 0) ?? string.Empty;
-    }
-
-    public static void CreateMassGeometry(Document familyDoc, IList<Curve> boundaryCurves, double heightInFeet)
-    {
-        TransactionHelper.CreateTransaction(familyDoc, "Create Mass Geometry", () =>
-        {
-            ReferenceArray profile = BuildProfile(familyDoc, boundaryCurves);
-
-            _ = familyDoc.FamilyCreate.NewExtrusionForm(true, profile, XYZ.BasisZ * heightInFeet);
-        });
+        return string.Empty;
     }
 
     private static ReferenceArray BuildProfile(Document familyDoc, IList<Curve> boundaryCurves)

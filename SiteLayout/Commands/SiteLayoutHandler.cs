@@ -2,6 +2,7 @@ using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 using Autodesk.Revit.UI.Selection;
 using CommonUtils.Commands;
+using CommonUtils.Guards;
 using CommonUtils.Hosting;
 using Microsoft.Extensions.Logging;
 using Nice3point.Revit.Toolkit;
@@ -294,55 +295,27 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
         Parameter? attachedCommercialArea = ParameterHelper.GetInstanceOrTypeParameter(massInstance, ParameterConstants.AttachedCommercialAreaParameterName);
 
         // Проверки на null (выбросить исключение если параметр отсутствует)
-        if (landArea is null)
-        {
-            throw new ArgumentNullException(nameof(landArea), $"Параметр '{ParameterConstants.SiteAreaParameterName}' не найден.");
-        }
-        if (parapetParam is null)
-        {
-            throw new ArgumentNullException(nameof(parapetParam), $"Параметр '{ParameterConstants.ParapetHeightParameterName}' не найден.");
-        }
-        if (totalFloorsParam is null)
-        {
-            throw new ArgumentNullException(nameof(totalFloorsParam), $"Параметр '{ParameterConstants.TotalFloorsParameterName}' не найден.");
-        }
-        if (firstFloorParam is null)
-        {
-            throw new ArgumentNullException(nameof(firstFloorParam), $"Параметр '{ParameterConstants.FirstFloorHeightParameterName}' не найден.");
-        }
-        if (typicalFloorParam is null)
-        {
-            throw new ArgumentNullException(nameof(typicalFloorParam), $"Параметр '{ParameterConstants.TypicalFloorHeightParameterName}' не найден.");
-        }
-        if (totalBuildingArea is null)
-        {
-            throw new ArgumentNullException(nameof(totalBuildingArea), $"Параметр '{ParameterConstants.TotalBuildingAreaParameterName}' не найден.");
-        }
-        if (builtInCommercialArea is null)
-        {
-            throw new ArgumentNullException(nameof(builtInCommercialArea), $"Параметр '{ParameterConstants.BuiltInCommercialAreaParameterName}' не найден.");
-        }
-        if (attachedCommercialArea is null)
-        {
-            throw new ArgumentNullException(nameof(attachedCommercialArea), $"Параметр '{ParameterConstants.AttachedCommercialAreaParameterName}' не найден.");
-        }
-        if (typicalFloorSaleableArea is null)
-        {
-            throw new ArgumentNullException(nameof(typicalFloorSaleableArea), $"Параметр '{ParameterConstants.TypicalFloorSaleableAreaParameterName}' не найден.");
-        }
+        ArgumentGuard.ThrowIfNull(landArea, $"Параметр '{ParameterConstants.SiteAreaParameterName}' не найден.");
+        ArgumentGuard.ThrowIfNull(parapetParam, $"Параметр '{ParameterConstants.ParapetHeightParameterName}' не найден.");
+        ArgumentGuard.ThrowIfNull(totalFloorsParam, $"Параметр '{ParameterConstants.TotalFloorsParameterName}' не найден.");
+        ArgumentGuard.ThrowIfNull(firstFloorParam, $"Параметр '{ParameterConstants.FirstFloorHeightParameterName}' не найден.");
+        ArgumentGuard.ThrowIfNull(totalBuildingArea, $"Параметр '{ParameterConstants.TotalBuildingAreaParameterName}' не найден.");
+        ArgumentGuard.ThrowIfNull(typicalFloorParam, $"Параметр '{ParameterConstants.TypicalFloorHeightParameterName}' не найден.");
+        ArgumentGuard.ThrowIfNull(builtInCommercialArea, $"Параметр '{ParameterConstants.BuiltInCommercialAreaParameterName}' не найден.");
+        ArgumentGuard.ThrowIfNull(attachedCommercialArea, $"Параметр '{ParameterConstants.AttachedCommercialAreaParameterName}' не найден.");
+        ArgumentGuard.ThrowIfNull(typicalFloorSaleableArea, $"Параметр '{ParameterConstants.TypicalFloorSaleableAreaParameterName}' не найден.");
 
-        // Маркер может отсутствовать (для семейств созданных вручную) - не проверяем
-
+        // Маркер может отсутствовать (для семейств созданных вручную)
         return new SiteLayoutParameters
         {
-            TotalFloorsCount = GetFloorCountFromParameter(totalFloorsParam),
-            ParapetHeightMm = UnitManager.FootToMm(parapetParam.AsDouble()),
-            FirstFloorHeightMm = UnitManager.FootToMm(firstFloorParam.AsDouble()),
-            TypicalFloorHeightMm = UnitManager.FootToMm(typicalFloorParam.AsDouble()),
-            TotalBuildingAreaMeterSq = UnitManager.FootSqToMeterSq(totalBuildingArea.AsDouble()),
-            TypicalFloorSaleableAreaSqM = UnitManager.FootSqToMeterSq(typicalFloorSaleableArea.AsDouble()),
-            BuiltInCommercialAreaSqM = UnitManager.FootSqToMeterSq(builtInCommercialArea.AsDouble()),
-            AttachedCommercialAreaSqM = UnitManager.FootSqToMeterSq(attachedCommercialArea.AsDouble()),
+            TotalFloorsCount = GetFloorCountFromParameter(totalFloorsParam!),
+            ParapetHeightMm = UnitManager.FootToMm(parapetParam!.AsDouble()),
+            FirstFloorHeightMm = UnitManager.FootToMm(firstFloorParam!.AsDouble()),
+            TypicalFloorHeightMm = UnitManager.FootToMm(typicalFloorParam!.AsDouble()),
+            TotalBuildingAreaMeterSq = UnitManager.FootSqToMeterSq(totalBuildingArea!.AsDouble()),
+            BuiltInCommercialAreaSqM = UnitManager.FootSqToMeterSq(builtInCommercialArea!.AsDouble()),
+            AttachedCommercialAreaSqM = UnitManager.FootSqToMeterSq(attachedCommercialArea!.AsDouble()),
+            TypicalFloorSaleableAreaSqM = UnitManager.FootSqToMeterSq(typicalFloorSaleableArea!.AsDouble()),
         };
     }
 
@@ -456,6 +429,34 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
         }
 
         return dialogResult;
+    }
+
+
+    private static void ConfigureFamilyTypeParameters(FamilyManager familyManager)
+    {
+        // Параметры площадей
+        CreateTypeParameter(familyManager, ParameterConstants.TypicalFloorSaleableAreaParameterName, SpecTypeId.Area);
+        CreateTypeParameter(familyManager, ParameterConstants.AttachedCommercialAreaParameterName, SpecTypeId.Area);
+        CreateTypeParameter(familyManager, ParameterConstants.BuiltInCommercialAreaParameterName, SpecTypeId.Area);
+    }
+
+    private static void CreateTypeParameter(FamilyManager familyManager, string paramName, ForgeTypeId specTypeId)
+    {
+        FamilyParameter? existing = familyManager.get_Parameter(paramName);
+        if (existing == null)
+        {
+            _ = familyManager.AddParameter(paramName, GroupTypeId.Data, specTypeId, isInstance: false);
+        }
+    }
+
+    private static void SetFamilyTypeAreaParameter(FamilySymbol symbol, string paramName, double areaValueSqFt)
+    {
+        Parameter? param = symbol.LookupParameter(paramName);
+
+        if (param is not null && !param.IsReadOnly)
+        {
+            _ = param.Set(areaValueSqFt);
+        }
     }
 
 
