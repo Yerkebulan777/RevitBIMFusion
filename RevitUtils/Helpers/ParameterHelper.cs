@@ -5,23 +5,26 @@ namespace RevitUtils.Helpers;
 
 public static class ParameterHelper
 {
-    public static void SetParameterValue(Element element, string parameterKey, object? value, StorageType storage)
+    public static Parameter? GetInstanceOrTypeParameter(Element element, string parameterName)
     {
-        if (value != null)
-        {
-            Parameter? parameter = element.LookupParameter(parameterKey);
+        Parameter? parameter = element.LookupParameter(parameterName);
 
-            if (ValidateParameter(parameter, storage))
+        if (parameter is null)
+        {
+            if (element is FamilyInstance familyInstance)
             {
-                Debug.Assert(SetValue(parameter!, value));
+                return familyInstance.Symbol.LookupParameter(parameterName);
             }
-            return;
+            else if (element is ElementType elementType)
+            {
+                return elementType.LookupParameter(parameterName);
+            }
         }
 
-        throw new InvalidOperationException($"Значение для параметра {parameterKey} не может быть null");
+        return parameter;
     }
 
-    public static void SetDoubleValue(Element element, string parameterKey, double value, StorageType storage)
+    public static void SetParamValue(Element element, string parameterKey, object value, StorageType storage)
     {
         Parameter? parameter = GetInstanceOrTypeParameter(element, parameterKey);
 
@@ -29,23 +32,7 @@ public static class ParameterHelper
         {
             Debug.Assert(SetValue(parameter!, value));
         }
-
-        return;
     }
-
-
-    public static void SetIntegerValue(Element element, string parameterKey, int value, StorageType storage)
-    {
-        Parameter? parameter = GetInstanceOrTypeParameter(element, parameterKey);
-
-        if (ValidateParameter(parameter, storage))
-        {
-            Debug.Assert(SetValue(parameter!, value));
-        }
-
-        return;
-    }
-
 
     private static bool ValidateParameter(Parameter? parameter, StorageType storageType)
     {
@@ -53,16 +40,13 @@ public static class ParameterHelper
         {
             throw new ArgumentNullException(nameof(parameter));
         }
-
-        if (parameter.StorageType != storageType)
+        else if (parameter.StorageType != storageType)
         {
-            Debug.WriteLine($"Неверный тип {parameter.Definition.Name}");
             throw new InvalidOperationException($"Неверный тип {parameter.Definition.Name}");
         }
 
         return !parameter.IsReadOnly;
     }
-
 
     private static bool SetValue(Parameter parameter, object value)
     {
@@ -93,28 +77,10 @@ public static class ParameterHelper
                 }
 
                 return parameter.Set(Convert.ToString(value)!);
+
+            default:
+                return false;
         }
-
-        return false;
-    }
-
-    public static Parameter? GetInstanceOrTypeParameter(Element element, string parameterName)
-    {
-        Parameter? parameter = element.LookupParameter(parameterName);
-
-        if (parameter is null)
-        {
-            if (element is FamilyInstance familyInstance)
-            {
-                return familyInstance.Symbol.LookupParameter(parameterName);
-            }
-            else if (element is ElementType elementType)
-            {
-                return elementType.LookupParameter(parameterName);
-            }
-        }
-
-        return parameter;
     }
 
 

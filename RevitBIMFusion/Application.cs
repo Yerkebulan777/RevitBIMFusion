@@ -11,7 +11,7 @@ namespace RevitBIMFusion;
 public class Application : ExternalApplication
 {
     private ILogger? _logger;
-        private static bool _assemblyResolveHooked;
+    private static bool _assemblyResolveHooked;
     private static readonly object AssemblyResolveLock = new();
 
     private static readonly List<string> AssemblyResolveBuffer = new();
@@ -67,11 +67,6 @@ public class Application : ExternalApplication
 
         lock (AssemblyResolveLock)
         {
-            if (AssemblyResolveBuffer.Count -ge 100)
-            {
-                AssemblyResolveBuffer.RemoveAt(0);
-            }
-
             AssemblyResolveBuffer.Add(message);
         }
 
@@ -80,19 +75,17 @@ public class Application : ExternalApplication
 
     private void FlushAssemblyResolveBuffer()
     {
-        if (_logger == null)
+        if (_logger != null)
         {
-            return;
-        }
-
-        lock (AssemblyResolveLock)
-        {
-            foreach (string entry in AssemblyResolveBuffer)
+            lock (AssemblyResolveLock)
             {
-                _logger.LogWarning("{Message}", entry);
-            }
+                foreach (string entry in AssemblyResolveBuffer)
+                {
+                    _logger.LogWarning("{Message}", entry);
+                }
 
-            AssemblyResolveBuffer.Clear();
+                AssemblyResolveBuffer.Clear();
+            }
         }
     }
 }

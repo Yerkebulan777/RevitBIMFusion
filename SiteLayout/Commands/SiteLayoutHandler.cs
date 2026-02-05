@@ -334,22 +334,23 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
     {
         if (massInstance is Element element)
         {
+            double totalHeightInFeet = UnitManager.MmToFoot(parameters.TotalHeightMm);
+
             TransactionHelper.CreateTransaction(doc, "Обновить параметры семейства формы", () =>
             {
-                ParameterHelper.SetIntegerValue(element, ParameterConstants.TotalFloorsParam, parameters.TotalFloorsCount, StorageType.Integer);
-                ParameterHelper.SetDoubleValue(element, ParameterConstants.ParapetHeightParam, UnitManager.MmToFoot(parameters.ParapetHeightMm), StorageType.Double);
-                ParameterHelper.SetDoubleValue(element, ParameterConstants.FirstFloorHeightParam, UnitManager.MmToFoot(parameters.FirstFloorHeightMm), StorageType.Double);
-                ParameterHelper.SetDoubleValue(element, ParameterConstants.TypicalFloorHeightParam, UnitManager.MmToFoot(parameters.TypicalFloorHeightMm), StorageType.Double);
-                ParameterHelper.SetDoubleValue(element, ParameterConstants.TypicalFloorSaleableAreaParam, UnitManager.MeterSqToFootSq(parameters.TypicalFloorSaleableAreaSqM), StorageType.Double);
-                ParameterHelper.SetDoubleValue(element, ParameterConstants.AttachedCommercialAreaParam, UnitManager.MeterSqToFootSq(parameters.AttachedCommercialAreaSqM), StorageType.Double);
-                ParameterHelper.SetDoubleValue(element, ParameterConstants.BuiltInCommercialAreaParam, UnitManager.MeterSqToFootSq(parameters.BuiltInCommercialAreaSqM), StorageType.Double);
-                ParameterHelper.SetDoubleValue(element, ParameterConstants.TotalBuildingAreaParam, UnitManager.MeterSqToFootSq(parameters.TotalBuildingAreaMeterSq), StorageType.Double);
+                ParameterHelper.SetParamValue(element, ParameterConstants.TotalFloorsParam, parameters.TotalFloorsCount, StorageType.Integer);
+                ParameterHelper.SetParamValue(element, ParameterConstants.ParapetHeightParam, UnitManager.MmToFoot(parameters.ParapetHeightMm), StorageType.Double);
+                ParameterHelper.SetParamValue(element, ParameterConstants.FirstFloorHeightParam, UnitManager.MmToFoot(parameters.FirstFloorHeightMm), StorageType.Double);
+                ParameterHelper.SetParamValue(element, ParameterConstants.TypicalFloorHeightParam, UnitManager.MmToFoot(parameters.TypicalFloorHeightMm), StorageType.Double);
+                ParameterHelper.SetParamValue(element, ParameterConstants.TypicalFloorSaleableAreaParam, UnitManager.MeterSqToFootSq(parameters.TypicalFloorSaleableAreaSqM), StorageType.Double);
+                ParameterHelper.SetParamValue(element, ParameterConstants.AttachedCommercialAreaParam, UnitManager.MeterSqToFootSq(parameters.AttachedCommercialAreaSqM), StorageType.Double);
+                ParameterHelper.SetParamValue(element, ParameterConstants.BuiltInCommercialAreaParam, UnitManager.MeterSqToFootSq(parameters.BuiltInCommercialAreaSqM), StorageType.Double);
+                ParameterHelper.SetParamValue(element, ParameterConstants.TotalBuildingAreaParam, UnitManager.MeterSqToFootSq(parameters.TotalBuildingAreaMeterSq), StorageType.Double);
             });
 
             if (updateGeometry)
             {
-                double newHeightInFeet = UnitManager.MmToFoot(parameters.TotalHeightMm);
-                MassHelper.UpdateMassHeight(doc, massInstance, newHeightInFeet);
+                MassHelper.UpdateMassHeight(doc, massInstance, totalHeightInFeet);
             }
         }
     }
