@@ -66,6 +66,7 @@
             Minimum="1"
             SmallChange="1"
             SpinButtonPlacementMode="Inline"
+            TextChanged="NumberBox_TextChanged"
             Value="{Binding TotalFloorsCount, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
 
         <!--  Высота парапета  -->
@@ -84,6 +85,7 @@
             Minimum="300"
             SmallChange="100"
             SpinButtonPlacementMode="Inline"
+            TextChanged="NumberBox_TextChanged"
             Value="{Binding ParapetHeightMm, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
 
         <!--  Высота 1-го этажа  -->
@@ -103,6 +105,7 @@
             Minimum="2500"
             SmallChange="100"
             SpinButtonPlacementMode="Inline"
+            TextChanged="NumberBox_TextChanged"
             Value="{Binding FirstFloorHeightMm, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
 
         <!--  Высота типового этажа  -->
@@ -122,6 +125,7 @@
             Minimum="2500"
             SmallChange="100"
             SpinButtonPlacementMode="Inline"
+            TextChanged="NumberBox_TextChanged"
             Value="{Binding TypicalFloorHeightMm, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
 
         <!--  Реализуемая площадь типового этажа  -->
@@ -131,16 +135,13 @@
             Margin="5,0"
             VerticalAlignment="Center"
             Text="Реализуемая площадь типового этажа (м²):" />
-        <ui:NumberBox
+        <ui:TextBox
             Grid.Row="4"
             Grid.Column="1"
             Margin="5,0"
             VerticalAlignment="Center"
             IsEnabled="{Binding IsEditable}"
-            Minimum="0"
-            SmallChange="10"
-            SpinButtonPlacementMode="Inline"
-            Value="{Binding TypicalFloorSaleableAreaSqM, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+            Text="{Binding TypicalFloorSaleableAreaSqM, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
 
         <!--  Реализуемая встроенная площадь коммерции  -->
         <TextBlock
@@ -149,16 +150,13 @@
             Margin="5,0"
             VerticalAlignment="Center"
             Text="Реализуемая встроенная площадь коммерции (м²):" />
-        <ui:NumberBox
+        <ui:TextBox
             Grid.Row="5"
             Grid.Column="1"
             Margin="5,0"
             VerticalAlignment="Center"
             IsEnabled="{Binding IsEditable}"
-            Minimum="0"
-            SmallChange="10"
-            SpinButtonPlacementMode="Inline"
-            Value="{Binding BuiltInCommercialAreaSqM, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+            Text="{Binding BuiltInCommercialAreaSqM, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
 
         <!--  Реализуемая пристроенная площадь коммерции  -->
         <TextBlock
@@ -167,16 +165,13 @@
             Margin="5,0"
             VerticalAlignment="Center"
             Text="Реализуемая пристроенная площадь коммерции (м²):" />
-        <ui:NumberBox
+        <ui:TextBox
             Grid.Row="6"
             Grid.Column="1"
             Margin="5,0"
             VerticalAlignment="Center"
             IsEnabled="{Binding IsEditable}"
-            Minimum="0"
-            SmallChange="10"
-            SpinButtonPlacementMode="Inline"
-            Value="{Binding AttachedCommercialAreaSqM, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+            Text="{Binding AttachedCommercialAreaSqM, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
 
         <Border
             Name="TotalBuildingAreaBorder"

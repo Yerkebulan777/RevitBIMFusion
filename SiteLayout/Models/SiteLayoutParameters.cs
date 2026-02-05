@@ -23,11 +23,6 @@ public sealed class SiteLayoutParameters
     public double ParapetHeightMm { get; set; } = 1200;
 
     /// <summary>
-    /// Общая высота здания в миллиметрах
-    /// </summary>
-    public double TotalHeightMm => ParapetHeightMm + FirstFloorHeightMm + (TypicalFloorHeightMm * (TotalFloorsCount - 1));
-
-    /// <summary>
     /// Общая площадь здания в квадратных метрах
     /// </summary>
     public double TotalBuildingAreaMeterSq { get; set; } = 0.0;
@@ -51,4 +46,10 @@ public sealed class SiteLayoutParameters
     /// Флаг: семейство создано из линий (автоматически)
     /// </summary>
     public bool IsCreatedFromLines { get; set; } = false;
+
+    /// <summary>
+    /// Общая высота здания в миллиметрах
+    /// </summary>
+    public double TotalHeightMm => ParapetHeightMm + FirstFloorHeightMm + (TypicalFloorHeightMm * (TotalFloorsCount - 1));
+
 }

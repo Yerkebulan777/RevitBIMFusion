@@ -53,6 +53,19 @@ namespace RevitUtils.Helpers
             return nestedInstances;
         }
 
+        /// <summary>
+        /// Создает параметр типа семейства, если он отсутствует.
+        /// </summary>
+        public static void CreateTypeParameter(FamilyManager familyManager, string paramName, ForgeTypeId specTypeId, ForgeTypeId groupTypeId)
+        {
+            FamilyParameter? existing = familyManager.get_Parameter(paramName);
+
+            if (existing == null)
+            {
+                _ = familyManager.AddParameter(paramName, groupTypeId, specTypeId, isInstance: false);
+            }
+        }
+
 
 
     }
