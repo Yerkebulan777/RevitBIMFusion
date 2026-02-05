@@ -30,22 +30,23 @@ public static class ParameterHelper
 
         if (ValidateParameter(parameter, storage))
         {
+            Debug.WriteLine(parameter!.Definition.Name);
             Debug.Assert(SetValue(parameter!, value));
         }
     }
 
     private static bool ValidateParameter(Parameter? parameter, StorageType storageType)
     {
-        if (parameter is null)
+        if (parameter is null || parameter.IsReadOnly)
         {
-            throw new ArgumentNullException(nameof(parameter));
+            return false;
         }
         else if (parameter.StorageType != storageType)
         {
             throw new InvalidOperationException($"Неверный тип {parameter.Definition.Name}");
         }
 
-        return !parameter.IsReadOnly;
+        return true;
     }
 
     private static bool SetValue(Parameter parameter, object value)
@@ -82,6 +83,7 @@ public static class ParameterHelper
                 return false;
         }
     }
+
 
 
 }

@@ -260,24 +260,12 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
 
         GlobalParameter? globalParam = GlobalParameterHelper.GetOrCreateGlobalParameter(doc, ParameterConstants.LandAreaParameterName, SpecTypeId.Area);
 
-        if (globalParam is null)
-        {
-            throw new ArgumentNullException(nameof(globalParam), $"Параметр '{ParameterConstants.LandAreaParameterName}' не найден.");
-        }
-        if (landAreaParam is null)
-        {
-            throw new ArgumentNullException(nameof(landAreaParam), $"Параметр '{ParameterConstants.SiteAreaParameterName}' не найден.");
-        }
-
-        if (landAreaParam is null)
-        {
-            _logger.LogWarning("Family parameter '{ParamName}' not found", ParameterConstants.SiteAreaParameterName);
-            return;
-        }
+        ArgumentGuard.ThrowIfNull(landAreaParam, $"Параметр '{ParameterConstants.SiteAreaParameterName}' не найден.");
+        ArgumentGuard.ThrowIfNull(globalParam, $"Глобальный параметр '{ParameterConstants.LandAreaParameterName}' не найден.");
 
         TransactionHelper.CreateTransaction(doc, "Связь глобального параметра", () =>
         {
-            bool success = GlobalParameterHelper.AssociateParameterWithGlobal(landAreaParam, globalParam.Id);
+            bool success = GlobalParameterHelper.AssociateParameterWithGlobal(landAreaParam!, globalParam!.Id);
 
             if (success)
             {
