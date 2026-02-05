@@ -1,7 +1,6 @@
 using AIAssistant;
 using AIManager;
 using Apartography;
-using ExampleModule;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using RevitBIMFusion.Infrastructure.DependencyInjection;
@@ -22,10 +21,11 @@ public static class ServiceProviderHost
             return;
         }
 
-        var services = new ServiceCollection();
+        ServiceCollection services = new();
 
-        services.AddSerilogLogging();
-        services.AddTransient<ILogger>(sp => sp.GetRequiredService<ILoggerFactory>().CreateLogger("Default"));
+        _ = services.AddSerilogLogging();
+
+        _ = services.AddTransient<ILogger>(sp => sp.GetRequiredService<ILoggerFactory>().CreateLogger("Default"));
 
         RegisterModules(services);
 
@@ -34,11 +34,15 @@ public static class ServiceProviderHost
         _services.GetService<ILoggerFactory>()?.CreateLogger("ServiceProviderHost").LogInformation("Service host started");
     }
 
-    public static T? GetService<T>() => Services.GetService<T>();
+    public static T? GetService<T>()
+    {
+        return Services.GetService<T>();
+    }
 
-    public static T GetRequiredService<T>() where T : notnull => Services.GetRequiredService<T>();
-
-    public static IServiceScope CreateScope() => Services.CreateScope();
+    public static T GetRequiredService<T>() where T : notnull
+    {
+        return Services.GetRequiredService<T>();
+    }
 
     public static void Stop()
     {
@@ -51,11 +55,12 @@ public static class ServiceProviderHost
 
     private static void RegisterModules(IServiceCollection services)
     {
-        new InfrastructureModule().RegisterServices(services);
-        new AIAssistantModule().RegisterServices(services);
-        new AIManagerModule().RegisterServices(services);
-        new ApartographyModule().RegisterServices(services);
-        new SiteLayoutModule().RegisterServices(services);
-        new ExampleModule.ExampleModule().RegisterServices(services);
+        InfrastructureModule.RegisterServices(services);
+        ApartographyModule.RegisterServices(services);
+        AIAssistantModule.RegisterServices(services);
+        AIManagerModule.RegisterServices(services);
+        SiteLayoutModule.RegisterServices(services);
     }
+
+
 }

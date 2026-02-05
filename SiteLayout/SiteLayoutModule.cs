@@ -1,4 +1,3 @@
-using CommonUtils.Modularity;
 using Microsoft.Extensions.DependencyInjection;
 using SiteLayout.Commands;
 using SiteLayout.Services;
@@ -7,9 +6,9 @@ using SiteLayout.Views;
 
 namespace SiteLayout;
 
-public sealed class SiteLayoutModule : IServiceModule
+public static class SiteLayoutModule
 {
-    public void RegisterServices(IServiceCollection services)
+    public static void RegisterServices(IServiceCollection services)
     {
         // Register command handler
         _ = services.AddScoped<SiteLayoutHandler>();

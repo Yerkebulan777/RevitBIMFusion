@@ -1,12 +1,11 @@
 using AIManager.Services;
-using CommonUtils.Modularity;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace AIManager;
 
-public sealed class AIManagerModule : IServiceModule
+public static class AIManagerModule
 {
-    public void RegisterServices(IServiceCollection services)
+    public static void RegisterServices(IServiceCollection services)
     {
         _ = services.AddSingleton<IModelManagerService, ModelManagerService>();
     }

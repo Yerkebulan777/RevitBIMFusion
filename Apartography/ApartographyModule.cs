@@ -1,14 +1,13 @@
 using Apartography.Analyzers;
 using Apartography.Commands;
 using Apartography.Services;
-using CommonUtils.Modularity;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Apartography;
 
-public sealed class ApartographyModule : IServiceModule
+public static class ApartographyModule
 {
-    public void RegisterServices(IServiceCollection services)
+    public static void RegisterServices(IServiceCollection services)
     {
         // Register command handler
         _ = services.AddScoped<ApartographyHandler>();
