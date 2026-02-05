@@ -124,7 +124,6 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
                     _logger.LogInformation("Start updating mass area {Area} m²", footprintArea);
                     MassHelper.CreateMassFloorOnBaseLevel(doc, instanceMass, baseLevel);
                     resultParameters.TotalBuildingAreaMeterSq = footprintArea;
-                    ApplyParametersToMass(doc, instanceMass, resultParameters);
                     BindLandAreaGlobalParameter(doc, instanceMass);
                     UpdateMassTypeName(instanceMass, activeView);
                 }
@@ -148,7 +147,6 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
             MassVisibilityHelper.PressShowMassButton(uiapp);
         }
     }
-
 
 
     private bool TryGetSelection(UIDocument uiDoc, ICollection<ElementId> selectedIds, out FamilyInstance? mass, out IList<Curve>? сurves, out string message)
