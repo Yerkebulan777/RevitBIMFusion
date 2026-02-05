@@ -1,5 +1,4 @@
 using CommonUtils.Hosting;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Nice3point.Revit.Toolkit.External;
 using RevitBIMFusion.Infrastructure.Hosting;
@@ -17,7 +16,8 @@ public class Application : ExternalApplication
         try
         {
             ServiceProviderHost.Initialize(ServiceCollectionBuilder.Build());
-            _logger = ServiceProviderHost.GetRequiredService<ILoggerFactory>().CreateLogger<Application>();
+            ILoggerFactory loggerFactory = ServiceProviderHost.GetRequiredService<ILoggerFactory>();
+            _logger = loggerFactory.CreateLogger<Application>();
             RibbonPanelBuilder.Create(Application);
         }
         catch (Exception ex)
