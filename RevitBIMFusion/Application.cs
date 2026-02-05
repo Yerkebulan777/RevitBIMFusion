@@ -18,11 +18,8 @@ public class Application : ExternalApplication
     {
         try
         {
-            ServiceProviderAccessor.Configure(() =>
-            {
-                ServiceProviderHost.Start();
-                return ServiceProviderHost.Services;
-            });
+            ServiceProviderHost.Start();
+            ServiceProviderAccessor.Set(ServiceProviderHost.Services);
 
             logger = CreateRibbonPanel<Application>();
         }

@@ -1,48 +1,42 @@
 {
   "version": 2,
   "dependencies": {
-    ".NETFramework,Version=v4.8": {
+    "net8.0-windows7.0": {
       "Nice3point.Revit.Api.AdWindows": {
         "type": "Direct",
-        "requested": "[2023.*, )",
-        "resolved": "2023.1.80",
-        "contentHash": "6rP8HIL5yoANpyiJqXArSFKNtWzLoypPDVx+XoO7uktXzr6LlY6liJqlqAgH4Mb2aVu6j+PrFGv1ugnv26cTjQ=="
+        "requested": "[2025.*, )",
+        "resolved": "2025.4.20",
+        "contentHash": "4dHe479muXu7xOIsKawYhuOIl58M4LXG+Jkmj6E4Rsvp33YpkYXssD4FNWTDMVqK44+lJkzlhyVmxVDXmDyI5w=="
       },
       "Nice3point.Revit.Api.RevitAPI": {
         "type": "Direct",
-        "requested": "[2023.*, )",
-        "resolved": "2023.1.80",
-        "contentHash": "EzqgUgk6SJahagxCzwSnKBZn4T9f99KIyuDpwYsBceQeBKYh7/HFm4fCOKrbimUnoqw8FnhtblEUSyTjX+OhvQ=="
+        "requested": "[2025.*, )",
+        "resolved": "2025.4.20",
+        "contentHash": "22qIOUsgbgHN4j1maF+nzbluR9o6Drqxrjyhij8xK2kJtAbw9huSJAAix+9ODdFmR72T12niv6CX+tA0kJpDJQ=="
       },
       "Nice3point.Revit.Api.RevitAPIMacros": {
         "type": "Direct",
-        "requested": "[2023.*, )",
-        "resolved": "2023.1.80",
-        "contentHash": "p1heHb39QqeJNlpKoh1ARALaDW5R53rIjvbZxE0KWX/VtXOQLZ592VETNc5IkjVuXUiWz0oFS77okiC3dB6Klw=="
+        "requested": "[2025.*, )",
+        "resolved": "2025.4.20",
+        "contentHash": "HhdqmmlkWXETTmn0CtqM1kUYfqgCqXqamGtKPxoT2nvckqS0D2UuNAA+z/0LP8yX//t9OiP5LZGbwMzMtQIrZA=="
       },
       "Nice3point.Revit.Api.RevitAPIUI": {
         "type": "Direct",
-        "requested": "[2023.*, )",
-        "resolved": "2023.1.80",
-        "contentHash": "vEEiQcQePogrpjxzzLCTGEwWTV+L34rXhJ3m18oY+Tza+ywueyR/AyYvRZS11Fvbab80P3QuHXIJjhUq2LTf8w=="
+        "requested": "[2025.*, )",
+        "resolved": "2025.4.20",
+        "contentHash": "Ewmuk36yE9i4IMhNj4q8K7DTZKhcruz0zG45y4/1SsHgvmretXysQB+3eR/lkcPXOrXeHa/soxZA6R3zRzuPNg=="
       },
       "Nice3point.Revit.Api.UIFramework": {
         "type": "Direct",
-        "requested": "[2023.*, )",
-        "resolved": "2023.1.80",
-        "contentHash": "erRFjCatu08Hv5Riy07xx9diVbe0PkxuIXLQsHZUCjOckOCj2aw/kg3KbDGTAwYodhnKoer+qo0v8mgcUu7l/g=="
+        "requested": "[2025.*, )",
+        "resolved": "2025.4.20",
+        "contentHash": "artWePyQAsZ4Q1HIrbq9WwjnD1k5pKRe3f80EkvHyHzlT/jWcLEGwvTEJ8IcRb06jbGPwNmQaJ5iHL5fcBkMpA=="
       },
       "Nice3point.Revit.Api.UIFrameworkServices": {
         "type": "Direct",
-        "requested": "[2023.*, )",
-        "resolved": "2023.1.80",
-        "contentHash": "OpQeVRGkJZTbKJTD0c3WYbQrFLwFbnbYSsZzXidQyTTM7+S7geuuchU/pZekT6QaJ+/jDO8A19BnzG5VEtCFqw=="
-      },
-      "PolySharp": {
-        "type": "Direct",
-        "requested": "[1.15.0, )",
-        "resolved": "1.15.0",
-        "contentHash": "FbU0El+EEjdpuIX4iDbeS7ki1uzpJPx8vbqOzEtqnl1GZeAGJfq+jCbxeJL2y0EPnUNk8dRnnqR2xnYXg9Tf+g=="
+        "requested": "[2025.*, )",
+        "resolved": "2025.4.20",
+        "contentHash": "Lv0TN29cmVU6hcpjMjQvMNoyFklu+2fbk0iQTIBfgGAoq4sHHf38dp3RkfO9lwy9taGSnH0M6yYilGwja1Cx5Q=="
       },
       "JetBrains.Annotations": {
         "type": "Transitive",
@@ -52,49 +46,23 @@
       "Microsoft.Extensions.DependencyInjection.Abstractions": {
         "type": "Transitive",
         "resolved": "9.0.3",
-        "contentHash": "TfaHPSe39NyL2wxkisRxXK7xvHGZYBZ+dy3r+mqGvnxKgAPdHkMu3QMQZI4pquP6W5FIQBqs8FJpWV8ffCgDqQ==",
-        "dependencies": {
-          "Microsoft.Bcl.AsyncInterfaces": "9.0.3",
-          "System.Threading.Tasks.Extensions": "4.5.4"
-        }
+        "contentHash": "TfaHPSe39NyL2wxkisRxXK7xvHGZYBZ+dy3r+mqGvnxKgAPdHkMu3QMQZI4pquP6W5FIQBqs8FJpWV8ffCgDqQ=="
       },
-      "System.Buffers": {
+      "Microsoft.Win32.SystemEvents": {
         "type": "Transitive",
-        "resolved": "4.6.1",
-        "contentHash": "N8GXpmiLMtljq7gwvyS+1QvKT/W2J8sNAvx+HVg4NGmsG/H+2k/y9QI23auLJRterrzCiDH+IWAw4V/GPwsMlw=="
+        "resolved": "10.0.0",
+        "contentHash": "bYdnhuD0XxcVTrxc8RyBjXo+AXYWJPnda3clhGz2Kakleyun1PyrzYV8RezT7ZYmR9OBSOgvpFQcvHo/K8Y90w=="
       },
       "System.Diagnostics.DiagnosticSource": {
         "type": "Transitive",
         "resolved": "9.0.3",
-        "contentHash": "cBA+28xDW33tSiGht/H8xvr8lnaCrgJ7EdO348AfSGsX4PPJUOULKxny/cc9DVNGExaCrtqagsnm5M2mkWIZ+g==",
-        "dependencies": {
-          "System.Memory": "4.5.5",
-          "System.Runtime.CompilerServices.Unsafe": "6.0.0"
-        }
-      },
-      "System.Numerics.Vectors": {
-        "type": "Transitive",
-        "resolved": "4.6.1",
-        "contentHash": "sQxefTnhagrhoq2ReR0D/6K0zJcr9Hrd6kikeXsA1I8kOCboTavcUC4r7TSfpKFeE163uMuxZcyfO1mGO3EN8Q=="
-      },
-      "System.Runtime.CompilerServices.Unsafe": {
-        "type": "Transitive",
-        "resolved": "6.1.2",
-        "contentHash": "2hBr6zdbIBTDE3EhK7NSVNdX58uTK6iHW/P/Axmm9sl1xoGSLqDvMtpecn226TNwHByFokYwJmt/aQQNlO5CRw=="
-      },
-      "System.Threading.Tasks.Extensions": {
-        "type": "Transitive",
-        "resolved": "4.5.4",
-        "contentHash": "zteT+G8xuGu6mS+mzDzYXbzS7rd3K6Fjb9RiZlYlJPam2/hU7JCBZBVEcywNuR+oZ1ncTvc/cq0faRr3P01OVg==",
-        "dependencies": {
-          "System.Runtime.CompilerServices.Unsafe": "4.5.3"
-        }
+        "contentHash": "cBA+28xDW33tSiGht/H8xvr8lnaCrgJ7EdO348AfSGsX4PPJUOULKxny/cc9DVNGExaCrtqagsnm5M2mkWIZ+g=="
       },
       "commonutils": {
         "type": "Project",
         "dependencies": {
           "Microsoft.Extensions.Logging.Abstractions": "[9.0.3, )",
-          "Nice3point.Revit.Toolkit": "[2023.*, )",
+          "Nice3point.Revit.Toolkit": "[2025.*, )",
           "System.Drawing.Common": "[10.0.0, )"
         }
       },
@@ -102,16 +70,7 @@
         "type": "Project",
         "dependencies": {
           "CommonUtils": "[1.0.0, )",
-          "Nice3point.Revit.Extensions": "[2023.*, )"
-        }
-      },
-      "Microsoft.Bcl.AsyncInterfaces": {
-        "type": "CentralTransitive",
-        "requested": "[9.0.3, )",
-        "resolved": "9.0.3",
-        "contentHash": "oFFX9Ls8dnNUBCD9yzRzHTY8tqvv+CiX43B8L8DjrM8BqYTAlORYaJf6+KXNtSC2bD1135yV8OxzcZFaluow5w==",
-        "dependencies": {
-          "System.Threading.Tasks.Extensions": "4.5.4"
+          "Nice3point.Revit.Extensions": "[2025.*, )"
         }
       },
       "Microsoft.Extensions.Logging.Abstractions": {
@@ -121,41 +80,31 @@
         "contentHash": "H/MBMLt9A/69Ux4OrV7oCKt3DcMT04o5SCqDolulzQA66TLFEpYYb4qedMs/uwrLtyHXGuDGWKZse/oa8W9AZw==",
         "dependencies": {
           "Microsoft.Extensions.DependencyInjection.Abstractions": "9.0.3",
-          "System.Buffers": "4.5.1",
-          "System.Diagnostics.DiagnosticSource": "9.0.3",
-          "System.Memory": "4.5.5"
+          "System.Diagnostics.DiagnosticSource": "9.0.3"
         }
       },
       "Nice3point.Revit.Extensions": {
         "type": "CentralTransitive",
-        "requested": "[2023.*, )",
-        "resolved": "2023.4.1",
-        "contentHash": "8vcgPh2ODotCLNDL6zPSo8hT7A+nnRlVuw19E6eFPaeYrcV4NgHeud3NuZ57IiyVifAi1Ndti1yODVmRvhYVJA==",
+        "requested": "[2025.*, )",
+        "resolved": "2025.1.1",
+        "contentHash": "Nnvo1vLf1I+Enp21wZS54R3pYylgAQwg3/WkgrGf7XLufZh9G9oXUf3R238u6JsYSmxLuBI1L5pbS6Z1zR/Rvw==",
         "dependencies": {
           "JetBrains.Annotations": "2024.3.0"
         }
       },
       "Nice3point.Revit.Toolkit": {
         "type": "CentralTransitive",
-        "requested": "[2023.*, )",
-        "resolved": "2023.3.0",
-        "contentHash": "S1BriOVLBy0nYmxXk+ORO2oQ0+jX8KwlHN4bDE1Z8V1LkDqq0U6b0OqguojGUdKG4XwBMFfqb446hTajUBItcw=="
+        "requested": "[2025.*, )",
+        "resolved": "2025.1.0",
+        "contentHash": "hXVST6Ca19yU83gCt/mfqODsdx4bUFZutaFvOrrkA8ubxaxEoT1+IQTOQpom5I/Ld4JGSaS1fNEsgqI0VjuQ2g=="
       },
       "System.Drawing.Common": {
         "type": "CentralTransitive",
         "requested": "[10.0.0, )",
         "resolved": "10.0.0",
-        "contentHash": "kohT9ZZlkB5R5ifihCBnPJLdIUQGiTj1ZI6z4LKatr+F4MmIJJu7qQpBkqt9280ivtnSvlTx9qZEY+CpJ0zMkA=="
-      },
-      "System.Memory": {
-        "type": "CentralTransitive",
-        "requested": "[4.6.3, )",
-        "resolved": "4.6.3",
-        "contentHash": "qdcDOgnFZY40+Q9876JUHnlHu7bosOHX8XISRoH94fwk6hgaeQGSgfZd8srWRZNt5bV9ZW2TljcegDNxsf+96A==",
+        "contentHash": "kohT9ZZlkB5R5ifihCBnPJLdIUQGiTj1ZI6z4LKatr+F4MmIJJu7qQpBkqt9280ivtnSvlTx9qZEY+CpJ0zMkA==",
         "dependencies": {
-          "System.Buffers": "4.6.1",
-          "System.Numerics.Vectors": "4.6.1",
-          "System.Runtime.CompilerServices.Unsafe": "6.1.2"
+          "Microsoft.Win32.SystemEvents": "10.0.0"
         }
       }
     }

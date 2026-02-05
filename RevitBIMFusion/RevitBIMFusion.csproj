@@ -48,13 +48,15 @@
         <Resource Include="Resources\Icons\RibbonIcon32.png" />
     </ItemGroup>
 
-    <!-- Project references (modules for dynamic loading) -->
+    <!-- Project references -->
     <ItemGroup>
-		<ProjectReference Include="..\RevitUtils\RevitUtils.csproj" />
+        <ProjectReference Include="..\RevitUtils\RevitUtils.csproj" />
         <ProjectReference Include="..\CommonUtils\CommonUtils.csproj" />
         <ProjectReference Include="..\Apartography\Apartography.csproj" />
         <ProjectReference Include="..\ExampleModule\ExampleModule.csproj" />
         <ProjectReference Include="..\SiteLayout\SiteLayout.csproj" />
+        <ProjectReference Include="..\AIAssistant\AIAssistant.csproj" />
+        <ProjectReference Include="..\AIManager\AIManager.csproj" />
     </ItemGroup>
 
 </Project>
