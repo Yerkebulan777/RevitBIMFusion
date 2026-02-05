@@ -30,7 +30,7 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ResaveGuard", "ResaveGuard\
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SiteLayout", "SiteLayout\SiteLayout.csproj", "{0558F62B-035E-4040-A0C4-F085E52FCDCF}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ExampleModule", "ExampleModule\ExampleModule.csproj", "{28D5396E-D951-4D69-B5C2-302914002F05}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "StatusModule", "StatusModule\StatusModule.csproj", "{28D5396E-D951-4D69-B5C2-302914002F05}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Wpf.Ui.Abstractions", "Wpf.Ui.Abstractions\Wpf.Ui.Abstractions.csproj", "{2454BFC1-8D88-45E5-91E2-A315B9B7C306}"
 EndProject

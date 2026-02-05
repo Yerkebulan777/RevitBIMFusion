@@ -20,7 +20,6 @@ public class Application : ExternalApplication
         {
             ServiceProviderHost.Start();
             ServiceProviderAccessor.Set(ServiceProviderHost.Services);
-
             logger = CreateRibbonPanel<Application>();
         }
         catch (Exception ex)
