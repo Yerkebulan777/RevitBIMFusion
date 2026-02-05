@@ -178,16 +178,17 @@
             Background="#F6F6F6"
             CornerRadius="6">
             <StackPanel
-                HorizontalAlignment="Left"
                 VerticalAlignment="Center"
                 Orientation="Horizontal">
                 <TextBlock
                     Margin="5"
+                    Grid.Column="0"
                     HorizontalAlignment="Left"
                     VerticalAlignment="Center"
                     FontWeight="SemiBold"
                     Text="Общая площадь здания (м²):" />
                 <TextBlock
+                    Grid.Column="1"
                     HorizontalAlignment="Center"
                     VerticalAlignment="Center"
                     FontSize="16"
