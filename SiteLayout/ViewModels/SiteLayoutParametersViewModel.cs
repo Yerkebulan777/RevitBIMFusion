@@ -237,7 +237,7 @@ public class SiteLayoutParametersViewModel : INotifyPropertyChanged
     }
 
     /// <summary>
-    /// Реализуемая плотность
+    /// Реализуемая плотность здания
     /// </summary>
     public double SaleableDensity
     {

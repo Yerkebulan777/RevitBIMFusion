@@ -24,7 +24,7 @@ namespace SiteLayout.Models
         public const string AttachedCommercialAreaParam = "Реализуемая пристроенная площадь коммерции";
 
         // Параметр реализуемой плотности
-        public const string SaleableDensityParam = "Реализуемая плотность";
+        public const string SaleableDensityParam = "Реализуемая плотность здания";
     }
 
 
