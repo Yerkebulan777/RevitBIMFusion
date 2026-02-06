@@ -432,6 +432,29 @@ public static class GeometryHelper
     }
 
     /// <summary>
+    /// Рекурсивно суммирует объём всех Solid в геометрии (в кубических футах).
+    /// </summary>
+    public static double GetSolidVolume(GeometryObject geometryObject)
+    {
+        switch (geometryObject)
+        {
+            case GeometryInstance geometryInstance:
+                double sum = 0.0;
+                foreach (GeometryObject instanceObject in geometryInstance.GetInstanceGeometry())
+                {
+                    sum += GetSolidVolume(instanceObject);
+                }
+                return sum;
+
+            case Solid solid when solid.Volume > 0:
+                return solid.Volume;
+
+            default:
+                return 0.0;
+        }
+    }
+
+    /// <summary>
     /// Рекурсивно находит максимальную площадь горизонтальной грани (направленной вниз)
     /// </summary>
     public static void GetHorizontalFaceArea(GeometryObject geometryObject, ref double maxAreaSqFt)
@@ -503,7 +526,7 @@ public static class GeometryHelper
     public static IList<Curve> EnsureClockwise(IList<Curve> curves, XYZ normal)
     {
         CurveLoop loop = CurveLoop.Create(curves);
-        
+
         // Если CounterClockwise (против часовой) -> True (для BasisZ это "вверх", стандартно)
         // Мы хотим Clockwise.
         if (loop.IsCounterclockwise(normal))
@@ -542,7 +565,7 @@ public static class GeometryHelper
         // Проверяем каждую кривую со всеми остальными не-смежными кривыми
         for (int i = 0; i < curves.Count; i++)
         {
-            // Смежными для i являются (i-1) и (i+1). 
+            // Смежными для i являются (i-1) и (i+1).
             // Для i=0 смежный "предыдущий" это count-1 (если замкнуто), но мы передаем список, который *должен* быть замкнут,
             // но даже если не замкнут, пересечение count-1 и 0 это стык.
             // Проще говоря, проверяем i со всеми j > i+1.
@@ -553,7 +576,7 @@ public static class GeometryHelper
                 // Если это первая и последняя кривая - они должны стыковаться, а не пересекаться "внутри".
                 // Если они пересекаются в концах - это ок.
                 // IntersectionResultArray не возвращает endpoints если они просто touch.
-                
+
                 if (i == 0 && j == curves.Count - 1)
                 {
                     continue;
@@ -581,7 +604,7 @@ public static class GeometryHelper
                     // Если есть точки пересечения
                     // Нужно убедиться, что это не просто стык (хотя мы исключили смежные индексы,
                     // но вдруг геометрия хитрая).
-                    // Для несмежных линий любое касание - подозрительно, но если касание в endpoint... 
+                    // Для несмежных линий любое касание - подозрительно, но если касание в endpoint...
                     // В чистом контуре несмежные линии вообще не должны касаться.
                     return (i, j);
                 }

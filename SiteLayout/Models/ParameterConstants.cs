@@ -11,8 +11,9 @@ namespace SiteLayout.Models
         public const string FirstFloorHeightParam = "Высота 1 этаж";
         public const string TypicalFloorHeightParam = "Высота типовой этаж";
 
-        // Параметры, связанные с площадью здания
+        // Параметры, связанные с площадью и объёмом здания
         public const string TotalBuildingAreaParam = "Общая площадь здания";
+        public const string BuildingVolumeParam = "Строительный объем";
 
         // Параметры реализуемых площадей (Type параметры)
         public const string TypicalFloorSaleableAreaParam = "Реализуемая площадь типового этажа";

@@ -192,13 +192,27 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
     {
         double areaInSqFt = CalculateMassArea(massInstance);
         double footprintArea = RoundToNearest(UnitManager.FootSqToMeterSq(areaInSqFt), 50);
-
         _logger.LogInformation("Area: {Area}m²", footprintArea);
+        double volumeInCuFt = CalculateMassVolume(massInstance);
+        double volumeM3 = Math.Round(UnitManager.CubicFootToCubicMeter(volumeInCuFt), 2);
+        _logger.LogInformation("Volume: {Volume}m³", volumeM3);
 
         MassHelper.CreateMassFloorOnBaseLevel(doc, massInstance, baseLevel);
         parameters.TotalBuildingAreaMeterSq = footprintArea;
         BindLandAreaGlobalParameter(doc, massInstance);
         UpdateMassTypeName(massInstance, view);
+
+        TransactionHelper.CreateTransaction(doc, "Обновить площадь и объём", () =>
+        {
+            FamilySymbol? symbol = massInstance.Symbol;
+            if (symbol is null) return;
+
+            ParameterHelper.SetParamValue(symbol, ParameterConstants.TotalBuildingAreaParam,
+                UnitManager.MeterSqToFootSq(footprintArea), StorageType.Double);
+            ParameterHelper.SetParamValue(symbol, ParameterConstants.BuildingVolumeParam,
+                volumeInCuFt, StorageType.Double);
+            doc.Regenerate();
+        });
     }
 
     private bool TryGetSelection(UIDocument uiDoc, ICollection<ElementId> selectedIds, out FamilyInstance? mass, out IList<Curve>? curves, out string message)
@@ -292,6 +306,32 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
         }
 
         return maxAreaSqFt;
+    }
+
+    private double CalculateMassVolume(FamilyInstance massInstance)
+    {
+        double totalVolumeCuFt = 0.0;
+
+        Options options = new()
+        {
+            ComputeReferences = false,
+            DetailLevel = ViewDetailLevel.Fine
+        };
+
+        GeometryElement? geometry = massInstance.get_Geometry(options);
+
+        if (geometry is null || !geometry.IsElementGeometry)
+        {
+            _logger.LogWarning("Mass #{Id}: invalid geometry for volume", massInstance.Id);
+            return totalVolumeCuFt;
+        }
+
+        foreach (GeometryObject geometryObject in geometry)
+        {
+            totalVolumeCuFt += GeometryHelper.GetSolidVolume(geometryObject);
+        }
+
+        return totalVolumeCuFt;
     }
 
     private void EnsureLandAreaGlobalParameter(Document doc)
