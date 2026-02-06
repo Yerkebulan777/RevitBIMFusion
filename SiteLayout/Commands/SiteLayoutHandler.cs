@@ -163,15 +163,8 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
     {
         SiteLayoutParameters? loadedParams = SettingsService.LoadLastParameters();
 
-        if (loadedParams is null)
-        {
-            throw new InvalidOperationException("Не удалось загрузить параметры.");
-        }
-
-        if (baseLevel is null)
-        {
-            throw new InvalidOperationException("Базовый уровень не найден.");
-        }
+        ArgumentGuard.ThrowIfNull(loadedParams, nameof(loadedParams));
+        ArgumentGuard.ThrowIfNull(baseLevel, nameof(baseLevel.Name));
 
         _logger.LogInformation("Creating mass: {Count} curves, level '{Level}'", curveList.Count, baseLevel.Name);
 

@@ -452,11 +452,43 @@ public static class GeometryHelper
 
                 foreach (Face face in solid.Faces)
                 {
-                    if (face is PlanarFace planarFace && planarFace.FaceNormal.IsAlmostEqualTo(direction))
+                    bool isHorizontal = false;
+
+                    // 1. Быстрая и точная проверка для плоских граней
+                    if (face is PlanarFace planarFace)
                     {
-                        if (planarFace.Area > maxAreaSqFt)
+                        if (planarFace.FaceNormal.IsAlmostEqualTo(direction))
                         {
-                            maxAreaSqFt = planarFace.Area;
+                            isHorizontal = true;
+                        }
+                    }
+                    else
+                    {
+                        // 2. Fallback для криволинейных форм (например, низ RuledFace)
+                        // Если грань не PlanarFace, она все равно может быть горизонтальной "внизу" массы.
+                        // Проверяем нормаль в центре UV области.
+                        try
+                        {
+                            BoundingBoxUV bbox = face.GetBoundingBox();
+                            UV center = (bbox.Min + bbox.Max) / 2.0;
+                            XYZ normal = face.ComputeNormal(center);
+
+                            if (normal.IsAlmostEqualTo(direction))
+                            {
+                                isHorizontal = true;
+                            }
+                        }
+                        catch
+                        {
+                            // Игнорируем ошибки вычисления нормали для сложных поверхностей
+                        }
+                    }
+
+                    if (isHorizontal)
+                    {
+                        if (face.Area > maxAreaSqFt)
+                        {
+                            maxAreaSqFt = face.Area;
                         }
                     }
                 }
