@@ -5,7 +5,7 @@ using System.Diagnostics;
 
 namespace RevitUtils.Helpers
 {
-    internal static class RevitSystemsHelper
+    internal static class SystemsHelper
     {
         public static List<Element> GetPipesAndDucts(Document doc)
         {

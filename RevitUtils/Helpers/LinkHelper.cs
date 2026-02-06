@@ -3,7 +3,7 @@ using System.Diagnostics;
 
 namespace RevitUtils.Helpers
 {
-    internal static class RevitLinkHelper
+    internal static class LinkHelper
     {
         public static void CheckAndRemoveUnloadedLinks(Document doc)
         {

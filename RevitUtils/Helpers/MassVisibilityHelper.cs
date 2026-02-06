@@ -39,8 +39,8 @@ public static class MassVisibilityHelper
                 }
             }
 
-            modified |= RevitViewHelper.SetCategoryVisibleSafe(view, BuiltInCategory.OST_Mass);
-            modified |= RevitViewHelper.SetCategoryVisibleSafe(view, BuiltInCategory.OST_MassFloor);
+            modified |= ViewHelper.SetCategoryVisibleSafe(view, BuiltInCategory.OST_Mass);
+            modified |= ViewHelper.SetCategoryVisibleSafe(view, BuiltInCategory.OST_MassFloor);
 
             return modified;
         }

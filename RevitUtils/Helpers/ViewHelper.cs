@@ -8,7 +8,7 @@ using View = Autodesk.Revit.DB.View;
 
 namespace RevitUtils.Helpers
 {
-    public static class RevitViewHelper
+    public static class ViewHelper
     {
         #region 3dView
 

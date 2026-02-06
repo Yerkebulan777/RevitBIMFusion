@@ -37,11 +37,6 @@ public static class MassHelper
             throw new ArgumentException($"At least 3 boundary curves required. Got: {boundaryCurves?.Count ?? 0}", nameof(boundaryCurves));
         }
 
-        if (heightInFeet <= 0)
-        {
-            throw new ArgumentException($"Height must be positive. Got: {heightInFeet}", nameof(heightInFeet));
-        }
-
         string templatePath = GetMassTemplatePath(doc.Application);
 
         if (string.IsNullOrEmpty(templatePath))
@@ -53,35 +48,23 @@ public static class MassHelper
 
         try
         {
+            ReferenceArray profile = BuildProfile(familyDoc, boundaryCurves);
+
+            if (profile is null || profile.Size < 3)
+            {
+                throw new InvalidOperationException($"Failed to build profile from {boundaryCurves.Count} curves.");
+            }
+
             TransactionHelper.CreateTransaction(familyDoc, "Create Mass Geometry", () =>
             {
-                try
+                Form extrusionForm = familyDoc.FamilyCreate.NewExtrusionForm(true, profile, XYZ.BasisZ * heightInFeet);
+
+                if (extrusionForm is null)
                 {
-                    ReferenceArray profile = BuildProfile(familyDoc, boundaryCurves);
-
-                    if (profile is null || profile.Size == 0)
-                    {
-                        throw new InvalidOperationException($"Failed to build profile from {boundaryCurves.Count} curves. Profile is empty.");
-                    }
-
-                    // Критическое место: создание extrusion формы
-                    // Ошибка "Cannot create extrude form" возникает здесь
-                    Form extrusionForm = familyDoc.FamilyCreate.NewExtrusionForm(true, profile, XYZ.BasisZ * heightInFeet);
-
-                    if (extrusionForm is null)
-                    {
-                        throw new InvalidOperationException("NewExtrusionForm returned null.");
-                    }
-
-                    CreateHeightParameter(familyDoc, heightInFeet);
+                    throw new InvalidOperationException("NewExtrusionForm returned null.");
                 }
-                catch (Autodesk.Revit.Exceptions.InvalidOperationException ex)
-                {
-                    throw new InvalidOperationException(
-                        $"Failed to create extrusion form. Curves may not form a valid closed loop. " +
-                        $"Curve count: {boundaryCurves.Count}, Height: {heightInFeet:F3} ft. " +
-                        $"Original error: {ex.Message}", ex);
-                }
+
+                CreateHeightParameter(familyDoc, heightInFeet);
             });
 
             Family family = familyDoc.LoadFamily(doc, new FamilyLoadOptions());
@@ -93,11 +76,12 @@ public static class MassHelper
 
             return PlaceMassInstance(doc, family, baseLevel);
         }
-        catch
+        catch (Exception)
         {
             familyDoc.Close(false);
             throw;
         }
+
     }
 
     private static void CreateHeightParameter(Document familyDoc, double initialHeight)
@@ -157,20 +141,20 @@ public static class MassHelper
         try
         {
             sortedCurves = GeometryHelper.SortCurvesContiguous(boundaryCurves);
-
-            if (sortedCurves is null || sortedCurves.Count == 0)
-            {
-                throw new InvalidOperationException($"SortCurvesContiguous returned empty or null list. Input curves: {boundaryCurves.Count}");
-            }
-
-            if (sortedCurves.Count != boundaryCurves.Count)
-            {
-                throw new InvalidOperationException($"SortCurvesContiguous returned different number of curves. Input: {boundaryCurves.Count}, Output: {sortedCurves.Count}");
-            }
         }
         catch (Exception ex)
         {
             throw new InvalidOperationException($"Failed to sort curves into contiguous chain. This usually means curves don't form a closed loop. Curves count: {boundaryCurves.Count}", ex);
+        }
+
+        if (sortedCurves is null || sortedCurves.Count == 0)
+        {
+            throw new InvalidOperationException($"SortCurvesContiguous returned empty or null list. Input curves: {boundaryCurves.Count}");
+        }
+
+        if (sortedCurves.Count != boundaryCurves.Count)
+        {
+            throw new InvalidOperationException($"SortCurvesContiguous returned different number of curves. Input: {boundaryCurves.Count}, Output: {sortedCurves.Count}");
         }
 
         Plane plane = Plane.CreateByNormalAndOrigin(XYZ.BasisZ, XYZ.Zero);
@@ -183,18 +167,22 @@ public static class MassHelper
 
         ReferenceArray profile = new();
 
-        for (int i = 0; i < sortedCurves.Count; i++)
+        int currentIndex = -1;
+        Curve? currentCurve = null;
+
+        try
         {
-            Curve curve = sortedCurves[i];
-
-            if (curve is null)
+            for (int i = 0; i < sortedCurves.Count; i++)
             {
-                throw new InvalidOperationException($"Curve at index {i} is null after sorting.");
-            }
+                currentIndex = i;
+                currentCurve = sortedCurves[i];
 
-            try
-            {
-                ModelCurve modelCurve = familyDoc.FamilyCreate.NewModelCurve(curve, sketchPlane);
+                if (currentCurve is null)
+                {
+                    throw new InvalidOperationException($"Curve at index {i} is null after sorting.");
+                }
+
+                ModelCurve modelCurve = familyDoc.FamilyCreate.NewModelCurve(currentCurve, sketchPlane);
 
                 if (modelCurve is null || modelCurve.GeometryCurve is null || modelCurve.GeometryCurve.Reference is null)
                 {
@@ -203,10 +191,14 @@ public static class MassHelper
 
                 profile.Append(modelCurve.GeometryCurve.Reference);
             }
-            catch (Exception ex)
-            {
-                throw new InvalidOperationException($"Failed to create model curve for curve {i} (Type: {curve.GetType().Name}, Length: {curve.Length:F3}). Error: {ex.Message}", ex);
-            }
+        }
+        catch (Exception ex)
+        {
+            string curveInfo = currentCurve is null
+                ? "unknown"
+                : $"Type: {currentCurve.GetType().Name}, Length: {currentCurve.Length:F3}";
+
+            throw new InvalidOperationException($"Failed to create model curve for curve {currentIndex} ({curveInfo}). Error: {ex.Message}", ex);
         }
 
         if (profile.Size != sortedCurves.Count)
