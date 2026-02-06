@@ -38,31 +38,42 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
             Context.SuppressFailures(true);
             EnsureLandAreaGlobalParameter(doc);
 
-            ICollection<ElementId> selectedIds = SelectBoundaryElements(uidoc);
-
-            if (selectedIds.Count == 0)
-            {
-                message = "Не выбрано!";
-                return Result.Cancelled;
-            }
-
-            if (!TryGetSelection(uidoc, selectedIds, out FamilyInstance? selectedMass, out IList<Curve>? curves, out message))
-            {
-                _logger.LogWarning("Invalid selection: {Message}", message);
-                return Result.Cancelled;
-            }
-
             Level baseLevel = LevelHelper.GetBaseLevel(doc);
             SiteLayoutParameters? resultParameters = null;
             FamilyInstance? instanceMass = null;
 
-            if (selectedMass is not null)
+            while (true)
             {
-                (instanceMass, resultParameters) = UpdateExistingMass(doc, selectedMass);
-            }
-            else if (curves is { Count: > 3 })
-            {
-                (instanceMass, resultParameters) = CreateMassFromCurves(doc, curves, baseLevel);
+                ICollection<ElementId> selectedIds = SelectBoundaryElements(uidoc);
+
+                if (selectedIds.Count == 0)
+                {
+                    message = "Не выбрано!";
+                    return Result.Cancelled;
+                }
+
+                if (!TryGetSelection(uidoc, selectedIds, out FamilyInstance? selectedMass, out IList<Curve>? curves, out message))
+                {
+                    _logger.LogWarning("Invalid selection: {Message}", message);
+                    return Result.Cancelled;
+                }
+
+                if (selectedMass is not null)
+                {
+                    if (IsMassCreatedFromLines(selectedMass))
+                    {
+                        DeleteMass(doc, selectedMass);
+                        continue;
+                    }
+
+                    (instanceMass, resultParameters) = UpdateExistingMass(doc, selectedMass);
+                }
+                else if (curves is { Count: > 3 })
+                {
+                    (instanceMass, resultParameters) = CreateMassFromCurves(doc, curves, baseLevel);
+                }
+
+                break;
             }
 
             if (instanceMass is not null && resultParameters is not null)
@@ -173,6 +184,8 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
 
         _logger.LogInformation("Created mass #{Id}", createdMass.Id);
 
+        loadedParams.IsCreatedFromLines = true;
+
         if (ShowParametersWindow(loadedParams, createdMass, p => ApplyParametersToMass(doc, createdMass, p), out SiteLayoutParameters? resultParameters))
         {
             SettingsService.SaveParameters(resultParameters!);
@@ -247,6 +260,21 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
         return curves.Count > 3;
     }
 
+    private static bool IsMassCreatedFromLines(FamilyInstance mass)
+    {
+        Parameter? param = ParameterHelper.GetInstanceOrTypeParameter(mass, ParameterConstants.CreatedFromLinesParam);
+        return param is not null && param.AsInteger() == 1;
+    }
+
+    private void DeleteMass(Document doc, FamilyInstance mass)
+    {
+        TransactionHelper.CreateTransaction(doc, "Удалить форму", () =>
+        {
+            doc.Delete(mass.Id);
+        });
+        _logger.LogInformation("Deleted auto-created mass #{Id}", mass.Id);
+    }
+
     private double CalculateMassArea(FamilyInstance massInstance)
     {
         double maxAreaSqFt = 0.0;
@@ -315,6 +343,9 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
             ParameterConstants.AttachedCommercialAreaParam,
             ParameterConstants.TypicalFloorSaleableAreaParam);
 
+        Parameter? createdFromLinesParam = ParameterHelper.GetInstanceOrTypeParameter(
+            massInstance, ParameterConstants.CreatedFromLinesParam);
+
         return new SiteLayoutParameters
         {
             TotalFloorsCount = parameters[ParameterConstants.TotalFloorsParam].AsInteger(),
@@ -325,6 +356,7 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
             BuiltInCommercialAreaSqM = UnitManager.FootSqToMeterSq(parameters[ParameterConstants.BuiltInCommercialAreaParam].AsDouble()),
             AttachedCommercialAreaSqM = UnitManager.FootSqToMeterSq(parameters[ParameterConstants.AttachedCommercialAreaParam].AsDouble()),
             TypicalFloorSaleableAreaSqM = UnitManager.FootSqToMeterSq(parameters[ParameterConstants.TypicalFloorSaleableAreaParam].AsDouble()),
+            IsCreatedFromLines = createdFromLinesParam is not null && createdFromLinesParam.AsInteger() == 1,
         };
     }
 

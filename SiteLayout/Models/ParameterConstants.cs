@@ -25,6 +25,9 @@ namespace SiteLayout.Models
 
         // Параметр реализуемой плотности
         public const string SaleableDensityParam = "Реализуемая плотность здания";
+
+        // Маркер: семейство создано программно из линий
+        public const string CreatedFromLinesParam = "Создано из линий";
     }
 
 
