@@ -30,7 +30,15 @@ public static class MassHelper
 
     public const string HeightParameterName = "Высота здания";
 
-    public static FamilyInstance? CreateMassGeometry(Document doc, IList<Curve> boundaryCurves, double heightInFeet, Level baseLevel)
+    /// <summary>
+    /// Создаёт геометрию формы (Mass) из кривых границ.
+    /// </summary>
+    /// <param name="doc">Project document</param>
+    /// <param name="boundaryCurves">Кривые границ контура</param>
+    /// <param name="heightInFeet">Высота формы в футах</param>
+    /// <param name="baseLevel">Базовый уровень</param>
+    /// <param name="configureParameters">Опциональный callback для добавления кастомных параметров в FamilyManager внутри транзакции</param>
+    public static FamilyInstance? CreateMassGeometry(Document doc, IList<Curve> boundaryCurves, double heightInFeet, Level baseLevel, Action<FamilyManager>? configureParameters = null)
     {
         if (boundaryCurves is null || boundaryCurves.Count < 3)
         {
@@ -48,15 +56,17 @@ public static class MassHelper
 
         try
         {
-            ReferenceArray profile = BuildProfile(familyDoc, boundaryCurves);
-
-            if (profile is null || profile.Size < 3)
-            {
-                throw new InvalidOperationException($"Failed to build profile from {boundaryCurves.Count} curves.");
-            }
+            ReferenceArray? profile = null;
 
             TransactionHelper.CreateTransaction(familyDoc, "Create Mass Geometry", () =>
             {
+                profile = BuildProfile(familyDoc, boundaryCurves);
+
+                if (profile is null || profile.Size < 3)
+                {
+                    throw new InvalidOperationException($"Failed to build profile from {boundaryCurves.Count} curves.");
+                }
+
                 Form extrusionForm = familyDoc.FamilyCreate.NewExtrusionForm(true, profile, XYZ.BasisZ * heightInFeet);
 
                 if (extrusionForm is null)
@@ -64,13 +74,13 @@ public static class MassHelper
                     throw new InvalidOperationException("NewExtrusionForm returned null.");
                 }
 
-                FamilyHelper.CreateParameter(
-                    familyDoc.FamilyManager,
-                    HeightParameterName,
-                    SpecTypeId.Length,
-                    GroupTypeId.Constraints,
-                    isInstance: true,
-                    value: heightInFeet);
+                FamilyManager fm = familyDoc.FamilyManager;
+
+                // Высота здания — обязательный параметр
+                FamilyHelper.CreateParameter(fm, HeightParameterName, SpecTypeId.Length, GroupTypeId.Constraints, isInstance: true, value: heightInFeet);
+
+                // Вызываем callback для добавления кастомных параметров
+                configureParameters?.Invoke(fm);
             });
 
             Family family = familyDoc.LoadFamily(doc, new FamilyLoadOptions());

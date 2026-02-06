@@ -2,7 +2,6 @@ using Autodesk.Revit.DB;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
 using SiteLayout.Models;
-using System.Text;
 
 namespace SiteLayout.Services;
 
@@ -27,56 +26,23 @@ public class MassCreationService(ILogger<MassCreationService> logger)
         _logger.LogInformation("Creating mass: {Count} curves, H={Height:F0}mm, level='{Level}'",
             boundaryCurves.Count, parameters.TotalHeightMm, baseLevel.Name);
 
-        FamilyInstance? massInstance = MassHelper.CreateMassGeometry(doc, boundaryCurves, heightInFeet, baseLevel);
+        // Callback для добавления кастомных параметров внутри транзакции familyDoc
+        void ConfigureParameters(FamilyManager fm)
+        {
+            FamilyHelper.CreateParameter(fm, ParameterConstants.TypicalFloorSaleableAreaParam, SpecTypeId.Area, SpecTypeId.Area, isInstance: false);
+            FamilyHelper.CreateParameter(fm, ParameterConstants.AttachedCommercialAreaParam, SpecTypeId.Area, SpecTypeId.Area, isInstance: false);
+            FamilyHelper.CreateParameter(fm, ParameterConstants.BuiltInCommercialAreaParam, SpecTypeId.Area, SpecTypeId.Area, isInstance: false);
+        }
+
+        FamilyInstance? massInstance = MassHelper.CreateMassGeometry(doc, boundaryCurves, heightInFeet, baseLevel, ConfigureParameters);
 
         if (massInstance is null)
         {
             throw new InvalidOperationException("Не удалось создать геометрию массы. Проверьте замкнутость контура.");
         }
 
-        int addedParams = AddCustomParameters(massInstance.Document.FamilyManager);
-
-        _logger.LogInformation("Mass #{Id} created, {ParamCount} params added", massInstance.Id, addedParams);
+        _logger.LogInformation("Mass #{Id} created", massInstance.Id);
 
         return massInstance;
-    }
-
-    private int AddCustomParameters(FamilyManager familyManager)
-    {
-        string[] paramNames =
-        [
-            ParameterConstants.TypicalFloorSaleableAreaParam,
-            ParameterConstants.AttachedCommercialAreaParam,
-            ParameterConstants.BuiltInCommercialAreaParam
-        ];
-
-        int added = 0;
-        StringBuilder? failed = null;
-
-        foreach (string paramName in paramNames)
-        {
-            if (TryCreateParameter(familyManager, paramName))
-            {
-                added++;
-            }
-            else
-            {
-                failed ??= new StringBuilder();
-                if (failed.Length > 0) failed.Append(", ");
-                failed.Append(paramName);
-            }
-        }
-
-        if (failed is { Length: > 0 })
-        {
-            _logger.LogWarning("Failed params: {Params}", failed.ToString());
-        }
-
-        return added;
-    }
-
-    private static bool TryCreateParameter(FamilyManager familyManager, string paramName)
-    {
-        return FamilyHelper.CreateParameter(familyManager, paramName, SpecTypeId.Area, SpecTypeId.Area, isInstance: false) is not null;
     }
 }

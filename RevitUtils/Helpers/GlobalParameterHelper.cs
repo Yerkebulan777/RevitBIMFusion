@@ -6,18 +6,20 @@ namespace RevitUtils.Helpers
     {
         /// <summary>
         /// Универсальный метод для создания или получения Глобального Параметра.
+        /// Если документ уже находится в транзакции (IsModifiable), выполняет операцию без создания новой транзакции.
         /// </summary>
         public static GlobalParameter? GetOrCreateGlobalParameter(Document doc, string name, ForgeTypeId specTypeId)
         {
+            if (!GlobalParametersManager.AreGlobalParametersAllowed(doc))
+            {
+                return null;
+            }
+
             GlobalParameter? gp = null;
 
-            if (GlobalParametersManager.AreGlobalParametersAllowed(doc))
+            void CreateOrGetParameter()
             {
                 ElementId existingId = GlobalParametersManager.FindByName(doc, name);
-
-                using Transaction t = new(doc, "Создание/Настройка глоб. параметра");
-
-                _ = t.Start();
 
                 if (existingId != ElementId.InvalidElementId)
                 {
@@ -25,15 +27,23 @@ namespace RevitUtils.Helpers
 
                     if (gp != null && gp.GetDefinition().GetDataType() != specTypeId)
                     {
-                        throw new InvalidOperationException($"Параметр имеет другой тип");
+                        throw new InvalidOperationException($"Параметр '{name}' имеет другой тип данных.");
                     }
                 }
-                else if (existingId == ElementId.InvalidElementId)
+                else
                 {
                     gp = GlobalParameter.Create(doc, name, specTypeId);
                 }
+            }
 
-                _ = t.Commit();
+            // Если документ уже в транзакции, выполняем без создания новой
+            if (doc.IsModifiable)
+            {
+                CreateOrGetParameter();
+            }
+            else
+            {
+                TransactionHelper.CreateTransaction(doc, "Создание глобального параметра", CreateOrGetParameter);
             }
 
             return gp;
