@@ -1,0 +1,218 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Project Overview
+
+RevitBIMFusion is an Autodesk Revit add-in for BIM automation and design tools. It supports Revit 2023-2026 using a modular architecture with MVVM, dependency injection, and structured logging.
+
+## ⚠️ CRITICAL: Cross-Platform Compatibility
+
+**ALL code MUST be compatible with BOTH .NET Framework 4.8 AND .NET 8.0-windows**
+
+- Revit 2023-2024 use .NET Framework 4.8
+- Revit 2025-2026 use .NET 8.0-windows
+- Write platform-agnostic code whenever possible
+- Use `#if NET5_0_OR_GREATER` or `#if !NET5_0_OR_GREATER` ONLY when framework APIs differ
+- ALWAYS test on both configurations: `Debug.R23` (net48) and `Debug.R25` (net8.0-windows)
+- NEVER use .NET 8.0-exclusive APIs without conditional compilation guards
+
+## Build Commands
+
+### Building
+```powershell
+# Build for specific Revit version
+dotnet build -c "Debug R25"
+dotnet build -c "Release R26"
+
+# Build all configurations
+dotnet build
+
+# Clean build artifacts
+dotnet clean
+```
+
+### Build Configurations
+- `Debug.R23`, `Release.R23` → Revit 2023, .NET Framework 4.8, `REVIT2023` defined
+- `Debug.R24`, `Release.R24` → Revit 2024, .NET Framework 4.8, `REVIT2024` defined
+- `Debug.R25`, `Release.R25` → Revit 2025, .NET 8.0-windows, `REVIT2025` defined
+- `Debug.R26`, `Release.R26` → Revit 2026, .NET 8.0-windows, `REVIT2026` defined
+
+### Running/Debugging
+- Revit launches automatically when starting debug (F5 in Visual Studio)
+- Set `LaunchRevit` property to control this behavior
+- The add-in deploys automatically to Revit's AddIns folder
+
+## Architecture
+
+### Module System
+The application uses a modular architecture where each feature is a separate module:
+
+1. **Module Registration**: Each module has a static `RegisterServices(IServiceCollection)` method
+2. **Module Discovery**: Modules are registered in `ServiceCollectionBuilder.Build()`
+3. **Service Lifetime**: Use appropriate lifetimes (Transient for stateless, Scoped for command handlers)
+
+Example module structure:
+```csharp
+public static class YourModule
+{
+    public static void RegisterServices(IServiceCollection services)
+    {
+        services.AddScoped<YourCommandHandler>();
+        services.AddTransient<YourService>();
+    }
+}
+```
+
+To add a new module:
+1. Create project folder with `*Module.cs` containing `RegisterServices` method
+2. Register module in `ServiceCollectionBuilder.Build()` in RevitBIMFusion project
+3. Add project reference to RevitBIMFusion.csproj
+
+### Command Pattern
+Commands follow a dispatch pattern separating Revit API plumbing from business logic:
+
+1. **Dispatched Command** (in `RevitBIMFusion/Commands/Dispatched/`):
+   - Inherits `DispatchedRevitCommand<THandler>`
+   - Decorated with `[Transaction]` and `[Regeneration]` attributes
+   - Automatically resolves handler from DI
+
+2. **Command Handler** (in module's `Commands/` folder):
+   - Implements `ICommandHandler`
+   - Receives dependencies via constructor injection
+   - Contains business logic in `Execute(CommandContext, out string)` method
+   - Returns `Result.Succeeded` or `Result.Failed`
+
+Example:
+```csharp
+// In RevitBIMFusion/Commands/Dispatched/
+[Transaction(TransactionMode.Manual)]
+public sealed class MyDispatchedCommand : DispatchedRevitCommand<MyHandler>;
+
+// In YourModule/Commands/
+public sealed class MyHandler(ILogger<MyHandler> logger, MyService service) : ICommandHandler
+{
+    public Result Execute(CommandContext context, out string message)
+    {
+        // Business logic here
+        message = "Success";
+        return Result.Succeeded;
+    }
+}
+```
+
+### Dependency Injection
+- Services registered in module's `RegisterServices` method
+- Constructor injection in handlers and services
+- Global service access via `ServiceProviderHost.GetRequiredService<T>()`
+- Scrutor used for convention-based registration (classes ending with Service, Provider, Repository)
+
+### Logging
+- Use `Microsoft.Extensions.Logging.ILogger<T>` via constructor injection
+- Each module writes to its own log file: `~/Documents/RevitBIMFusion/{ModuleName}.log`
+  - SiteLayout → `SiteLayout.log`
+  - Apartography → `Apartography.log`
+  - AIAssistant → `AIAssistant.log`, etc.
+- Main application logs (RevitBIMFusion, CommonUtils, RevitUtils) → `RevitBIMFusion.log`
+- Serilog configured with Debug and File sinks, daily rolling interval
+- Use structured logging: `_logger.LogInformation("Processing {Count} items", count)`
+
+### MVVM Pattern
+- ViewModels use CommunityToolkit.Mvvm
+- Views in module's `Views/` folder
+- ViewModels in module's `ViewModels/` folder
+- Services orchestrate business logic
+
+## Project Structure
+
+### Core Projects
+- **RevitBIMFusion**: Main add-in entry point, DI setup, ribbon UI, command dispatchers
+- **CommonUtils**: Shared utilities, command infrastructure (`ICommandHandler`, `DispatchedRevitCommand`), hosting (`ServiceProviderHost`)
+- **RevitUtils**: Revit API helpers and extension methods
+
+### Feature Modules
+- **Apartography**: Room analysis, apartment boundary detection, area calculations
+- **SiteLayout**: Site planning tools, layout generation
+- **AIAssistant**: AI tool integration
+- **AIManager**: AI service management
+- **ResaveGuard**: Protection against unintended changes on save
+- **LevelAssignment**: Automatic level assignment to elements
+- **LintelMaster**: Lintel analysis and grouping
+- **PdfTableExtractor**: PDF table data extraction
+- **ExportModule**: Export to various formats (PDF, DWG, NWC)
+
+### UI Projects
+- **Wpf.Ui**: Custom WPF UI components
+- **Wpf.Ui.Abstractions**: UI abstractions and interfaces
+
+## Key Configuration Files
+
+- **Directory.Build.props**: Global MSBuild properties including Revit version mapping, target frameworks, nullable reference types configuration
+- **Directory.Packages.props**: Centralized NuGet package version management
+- **Directory.Build.targets**: Common build targets
+- **RevitBIMFusion.addin**: Revit add-in manifest
+
+## Development Guidelines
+
+### Revit API Constraints
+- Commands execute on UI thread - **NO async/await in Execute methods**
+- Wrap document modifications in `Transaction` blocks
+- Use appropriate transaction modes via `[Transaction]` attribute
+- Access Revit context via `CommandContext.UiApplication` and `CommandContext.ActiveView`
+
+### Code Standards
+- **Nullable Reference Types**: Enabled globally in Directory.Build.props - DO NOT add `#nullable enable` to individual files
+- Use implicit usings (enabled globally)
+- Use latest C# language features compatible with both target frameworks
+- Follow constructor injection pattern for dependencies
+- Use records for immutable data structures where appropriate
+
+### Performance Considerations
+- Avoid creating many temporary objects in loops when processing large element collections
+- Use `IEnumerable<T>` instead of `List<T>` where possible
+- Consider caching frequently accessed Revit data
+- Be mindful of GC pressure when working with large models
+- Minimize transaction count by batching modifications
+
+### Testing Cross-Platform Code
+When making changes that could have platform-specific behavior:
+1. Build with `Debug.R23` configuration (net48)
+2. Build with `Debug.R25` configuration (net8.0-windows)
+3. Test runtime behavior in both Revit 2024 and Revit 2025+ if possible
+
+### Common Patterns
+
+**Creating a transaction:**
+```csharp
+using Transaction trans = new(doc, "Transaction Name");
+trans.Start();
+// Modify document
+trans.Commit();
+```
+
+**Filtering elements:**
+```csharp
+var rooms = new FilteredElementCollector(doc)
+    .OfClass(typeof(SpatialElement))
+    .OfCategory(BuiltInCategory.OST_Rooms)
+    .Cast<Room>()
+    .Where(r => r.Area > 0);
+```
+
+**Conditional compilation for framework differences:**
+```csharp
+#if NET5_0_OR_GREATER
+    var version = Environment.OSVersion.Version;
+#else
+    var version = GetOSVersionFromRegistry();
+#endif
+```
+
+## Module-Specific Documentation
+
+Individual modules may contain additional documentation:
+- `ModuleName/ALGORITHM.md`: Detailed algorithm documentation
+- `ModuleName/README.md`: Module-specific usage instructions
+
+Examples:
+- `SiteLayout/ALGORITHM.md`: Site layout generation algorithm
