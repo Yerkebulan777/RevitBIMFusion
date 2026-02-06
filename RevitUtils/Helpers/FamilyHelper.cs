@@ -67,6 +67,11 @@ namespace RevitUtils.Helpers
 
             if (value.HasValue)
             {
+                if (familyManager.CurrentType is null)
+                {
+                    familyManager.NewType("Default");
+                }
+
                 familyManager.Set(parameter, value.Value);
             }
 

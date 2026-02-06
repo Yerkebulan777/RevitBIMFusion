@@ -28,8 +28,6 @@ public static class MassHelper
         });
     }
 
-    public const string HeightParameterName = "Высота здания";
-
     /// <summary>
     /// Создаёт геометрию формы (Mass) из кривых границ.
     /// </summary>
@@ -75,9 +73,6 @@ public static class MassHelper
                 }
 
                 FamilyManager fm = familyDoc.FamilyManager;
-
-                // Высота здания — обязательный параметр
-                FamilyHelper.CreateParameter(fm, HeightParameterName, SpecTypeId.Length, GroupTypeId.Constraints, isInstance: true, value: heightInFeet);
 
                 // Вызываем callback для добавления кастомных параметров
                 configureParameters?.Invoke(fm);
