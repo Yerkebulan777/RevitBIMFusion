@@ -54,8 +54,7 @@ public class MassCreationService(ILogger<MassCreationService> logger)
                 throw new InvalidOperationException("Не удалось создать геометрию массы. Проверьте, что линии образуют замкнутый контур и не имеют самопересечений.");
             }
 
-            _logger.LogInformation("Mass geometry created successfully. MassInstance ID={MassId}, Type={TypeName}",
-                massInstance.Id, massInstance.Symbol?.Name ?? "Unknown");
+            _logger.LogInformation("Mass geometry created successfully. MassInstance ID={MassId}, Type={TypeName}", massInstance.Id, massInstance.Symbol?.Name ?? "Unknown");
 
             Document familyDoc = massInstance.Document;
 
@@ -83,8 +82,7 @@ public class MassCreationService(ILogger<MassCreationService> logger)
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Unexpected exception while creating mass: {ErrorType} - {ErrorMessage}",
-                ex.GetType().Name, ex.Message);
+            _logger.LogError(ex, "Unexpected exception while creating mass: {ErrorType} - {ErrorMessage}", ex.GetType().Name, ex.Message);
             throw;
         }
     }

@@ -119,8 +119,7 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
                             throw new InvalidOperationException("Не удалось создать форму. Проверьте, что линии образуют замкнутый контур.");
                         }
 
-                        _logger.LogInformation("Mass created. ID={MassId}, Type={TypeName}",
-                            createdMass.Id, createdMass.Symbol?.Name ?? "Unknown");
+                        _logger.LogInformation("Mass created. ID={MassId}, Type={TypeName}", createdMass.Id, createdMass.Symbol?.Name ?? "Unknown");
 
                         // Показываем окно с callback для мгновенного обновления
                         if (ShowParametersWindow(loadedParams, createdMass, (p) => ApplyParametersToMass(doc, createdMass, p), out resultParameters))
@@ -131,8 +130,8 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
                     }
                     catch (Autodesk.Revit.Exceptions.InvalidOperationException ex)
                     {
-                        _logger.LogError(ex, "Extrude failed. Curves invalid.");
-                        throw new InvalidOperationException("Не удалось создать выдавливание. Убедитесь, что линии образуют замкнутый контур и не пересекаются.", ex);
+                        _logger.LogError(ex, "Extrude failed. {}", ex.Message);
+                        throw new InvalidOperationException(ex.Message);
                     }
                 }
 
@@ -477,7 +476,7 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
             onParametersChanged?.Invoke(p);
             UpdateSaleableDensityFromMass(window.ViewModel, massInstance);
         };
-        
+
         UpdateSaleableDensityFromMass(window.ViewModel, massInstance);
 
         if (true == window.ShowDialog())
