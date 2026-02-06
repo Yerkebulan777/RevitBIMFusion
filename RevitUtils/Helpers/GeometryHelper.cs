@@ -470,11 +470,6 @@ public static class GeometryHelper
     /// </summary>
     public static IList<Curve> EnsureClockwise(IList<Curve> curves, XYZ normal)
     {
-        if (curves == null || curves.Count < 3)
-        {
-            return curves;
-        }
-
         CurveLoop loop = CurveLoop.Create(curves);
         
         // Если CounterClockwise (против часовой) -> True (для BasisZ это "вверх", стандартно)

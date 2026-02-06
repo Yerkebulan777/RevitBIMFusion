@@ -4,66 +4,49 @@ using Nice3point.Revit.Toolkit.External;
 using RevitBIMFusion.Infrastructure.Hosting;
 using RevitBIMFusion.Infrastructure.Ui;
 using System.Reflection;
+using System.Runtime.Remoting.Messaging;
 
 namespace RevitBIMFusion;
 
 [UsedImplicitly]
 public class Application : ExternalApplication
 {
-    private ILogger? _logger;
-    private static bool _assemblyResolveHooked;
-    private static readonly object AssemblyResolveLock = new();
-
-    private static readonly List<string> AssemblyResolveBuffer = new();
+    public static bool AssemblyResolveHooked;
+    public static readonly object AssemblyResolveLock = new();
+    public static readonly List<string> AssemblyResolveBuffer = [];
 
     public override void OnStartup()
     {
         try
         {
-            HookAssemblyResolve();
-            ServiceProviderHost.Initialize(ServiceCollectionBuilder.Build());
-            ILoggerFactory loggerFactory = ServiceProviderHost.GetRequiredService<ILoggerFactory>();
-            _logger = loggerFactory.CreateLogger<Application>();
-            FlushAssemblyResolveBuffer();
-            RibbonPanelBuilder.Create(Application);
+            lock (AssemblyResolveLock)
+            {
+                if (!AssemblyResolveHooked)
+                {
+                    AppDomain.CurrentDomain.AssemblyResolve += OnAssemblyResolve;
+                    ServiceProviderHost.Initialize(ServiceCollectionBuilder.Build());
+                    RibbonPanelBuilder.Create(Application);
+                    AssemblyResolveHooked = true;
+                }
+            }
         }
         catch (Exception ex)
         {
-            _logger?.LogError(ex, "Ошибка при запуске: {Message}", ex.Message);
+            AssemblyResolveBuffer.Add(ex.ToString());
+            throw new InvalidOperationException($"Failed to initialize RevitBIMFusion application.{ex.Message}");
         }
     }
 
     public override void OnShutdown()
     {
-        try
-        {
-            ServiceProviderHost.Stop();
-        }
-        catch (Exception ex)
-        {
-            _logger?.LogError(ex, "Ошибка при остановке: {Message}", ex.Message);
-        }
-    }
-
-    private void HookAssemblyResolve()
-    {
-        lock (AssemblyResolveLock)
-        {
-            if (_assemblyResolveHooked)
-            {
-                return;
-            }
-
-            AppDomain.CurrentDomain.AssemblyResolve += OnAssemblyResolve;
-            _assemblyResolveHooked = true;
-        }
+        ServiceProviderHost.Stop();
     }
 
     private Assembly? OnAssemblyResolve(object? sender, ResolveEventArgs args)
     {
         string timestamp = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff");
         string requesting = args.RequestingAssembly?.FullName ?? "<unknown>";
-        string message = $"AssemblyResolve: {timestamp} | Name='{args.Name}' | Requesting='{requesting}'";
+        string message = $"AssemblyResolve: {timestamp} | Requesting='{requesting}'";
 
         lock (AssemblyResolveLock)
         {
@@ -73,19 +56,6 @@ public class Application : ExternalApplication
         return null;
     }
 
-    private void FlushAssemblyResolveBuffer()
-    {
-        if (_logger != null)
-        {
-            lock (AssemblyResolveLock)
-            {
-                foreach (string entry in AssemblyResolveBuffer)
-                {
-                    _logger.LogWarning("{Message}", entry);
-                }
 
-                AssemblyResolveBuffer.Clear();
-            }
-        }
-    }
+
 }

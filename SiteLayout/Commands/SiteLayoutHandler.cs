@@ -35,7 +35,7 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
 
         try
         {
-            Context.SuppressFailures();
+            Context.SuppressFailures(true);
             EnsureLandAreaGlobalParameter(doc);
 
             ICollection<ElementId> selectedIds = SelectBoundaryElements(uidoc);
