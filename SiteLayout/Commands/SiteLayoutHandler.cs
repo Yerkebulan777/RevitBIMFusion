@@ -48,7 +48,7 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
 
             if (!TryGetSelection(uidoc, selectedIds, out FamilyInstance? selectedMass, out IList<Curve>? curves, out message))
             {
-                _logger.LogWarning("Invalid selection: {SelectionMessage}", message);
+                _logger.LogWarning("Invalid selection: {Message}", message);
                 return Result.Cancelled;
             }
 
@@ -75,34 +75,34 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
         catch (Autodesk.Revit.Exceptions.OperationCanceledException)
         {
             message = "Отменено пользователем.";
-            _logger.LogInformation("Selection canceled.");
+            _logger.LogInformation("Canceled");
             return Result.Cancelled;
         }
         catch (InvalidOperationException ex)
         {
             message = ex.Message;
-            _logger.LogWarning(ex, "SiteLayout invalid input: {ErrorMessage}", ex.Message);
+            _logger.LogWarning("Invalid: {Message}", ex.Message);
             TaskDialog.Show("SiteLayout", message);
             return Result.Cancelled;
         }
         catch (Autodesk.Revit.Exceptions.InvalidOperationException ex)
         {
             message = "Ошибка Revit API: " + ex.Message;
-            _logger.LogError(ex, "Revit InvalidOperation: {ErrorMessage}", ex.Message);
+            _logger.LogError("Revit: {Message}", ex.Message);
             TaskDialog.Show("SiteLayout - Ошибка геометрии", message);
             return Result.Failed;
         }
         catch (Autodesk.Revit.Exceptions.ArgumentException ex)
         {
             message = "Недопустимые параметры: " + ex.Message;
-            _logger.LogError(ex, "Revit Argument: {ErrorMessage}", ex.Message);
+            _logger.LogError("Argument: {Message}", ex.Message);
             TaskDialog.Show("SiteLayout - Ошибка параметров", message);
             return Result.Failed;
         }
         catch (Exception ex)
         {
             message = ex.Message;
-            _logger.LogError(ex, "Unhandled: {ErrorType} - {ErrorMessage}", ex.GetType().Name, ex.Message);
+            _logger.LogError(ex, "Error: {Type} - {Message}", ex.GetType().Name, ex.Message);
             TaskDialog.Show("SiteLayout - Непредвиденная ошибка", $"{ex.GetType().Name}: {message}");
             return Result.Failed;
         }
@@ -140,7 +140,7 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
 
         if (ShowParametersWindow(existingParams, existingMass, p => ApplyParametersToMass(doc, existingMass, p), out SiteLayoutParameters? resultParameters))
         {
-            _logger.LogInformation("Mass updated. ID={MassId}", existingMass.Id);
+            _logger.LogInformation("Updated mass #{Id}", existingMass.Id);
             SettingsService.SaveParameters(resultParameters!);
             return (existingMass, resultParameters);
         }
@@ -162,7 +162,7 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
             throw new InvalidOperationException("Базовый уровень не найден.");
         }
 
-        _logger.LogInformation("Create mass: {CurveCount} curves, level '{LevelName}'", curveList.Count, baseLevel.Name);
+        _logger.LogInformation("Creating mass: {Count} curves, level '{Level}'", curveList.Count, baseLevel.Name);
 
         FamilyInstance? createdMass = _service.CreateMass(doc, curveList, loadedParams, baseLevel);
 
@@ -171,7 +171,7 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
             throw new InvalidOperationException("Не удалось создать форму. Проверьте, что линии образуют замкнутый контур.");
         }
 
-        _logger.LogInformation("Mass created. ID={MassId}", createdMass.Id);
+        _logger.LogInformation("Created mass #{Id}", createdMass.Id);
 
         if (ShowParametersWindow(loadedParams, createdMass, p => ApplyParametersToMass(doc, createdMass, p), out SiteLayoutParameters? resultParameters))
         {
@@ -187,7 +187,7 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
         double areaInSqFt = CalculateMassArea(massInstance);
         double footprintArea = RoundToNearest(UnitManager.FootSqToMeterSq(areaInSqFt), 50);
 
-        _logger.LogInformation("Footprint: {Area}m²", footprintArea);
+        _logger.LogInformation("Area: {Area}m²", footprintArea);
 
         MassHelper.CreateMassFloorOnBaseLevel(doc, massInstance, baseLevel);
         parameters.TotalBuildingAreaMeterSq = footprintArea;
@@ -204,11 +204,11 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
         switch (selectedIds.Count)
         {
             case 1 when TryGetSelectedMass(uiDoc, selectedIds, out mass):
-                _logger.LogInformation("Selected mass: {MassId}", mass!.Id);
+                _logger.LogDebug("Selected mass #{Id}", mass!.Id);
                 message = string.Empty;
                 return true;
             case >= 3 when TryGetSelectedCurves(uiDoc, selectedIds, out curves):
-                _logger.LogInformation("Selected curves: {CurveCount}", curves!.Count);
+                _logger.LogDebug("Selected {Count} curves", curves!.Count);
                 message = string.Empty;
                 return true;
             default:
@@ -261,7 +261,7 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
 
         if (geometry is null || !geometry.IsElementGeometry)
         {
-            _logger.LogWarning("Mass {MassId} geometry invalid", massInstance.Id);
+            _logger.LogWarning("Mass #{Id}: invalid geometry", massInstance.Id);
             return maxAreaSqFt;
         }
 
@@ -292,11 +292,11 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
 
             if (success)
             {
-                _logger.LogInformation("Bind global '{GlobalParam}' -> '{FamilyParam}'", ParameterConstants.LandAreaParameterName, ParameterConstants.SiteAreaParameterName);
+                _logger.LogDebug("Bound global param");
             }
             else
             {
-                _logger.LogWarning("Bind failed '{GlobalParam}' -> '{FamilyParam}'", ParameterConstants.LandAreaParameterName, ParameterConstants.SiteAreaParameterName);
+                _logger.LogWarning("Failed to bind global param");
             }
         });
     }
