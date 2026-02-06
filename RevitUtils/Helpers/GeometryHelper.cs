@@ -464,5 +464,128 @@ public static class GeometryHelper
         }
     }
 
+    /// <summary>
+    /// Обеспечивает ориентацию контура по часовой стрелке.
+    /// Если контур ориентирован против часовой стрелки, список инвертируется и каждая кривая разворачивается.
+    /// </summary>
+    public static IList<Curve> EnsureClockwise(IList<Curve> curves, XYZ normal)
+    {
+        if (curves == null || curves.Count < 3)
+        {
+            return curves;
+        }
 
+        CurveLoop loop = CurveLoop.Create(curves);
+        
+        // Если CounterClockwise (против часовой) -> True (для BasisZ это "вверх", стандартно)
+        // Мы хотим Clockwise.
+        if (loop.IsCounterclockwise(normal))
+        {
+            return ReverseCurves(curves);
+        }
+
+        return curves;
+    }
+
+    private static IList<Curve> ReverseCurves(IList<Curve> curves)
+    {
+        List<Curve> reversed = new List<Curve>(curves.Count);
+
+        // Идем с конца списка к началу
+        for (int i = curves.Count - 1; i >= 0; i--)
+        {
+            reversed.Add(curves[i].CreateReversed());
+        }
+
+        return reversed;
+    }
+
+    /// <summary>
+    /// Проверяет, имеет ли набор кривых самопересечения.
+    /// Возвращает кортеж (индекс1, индекс2) первой пересекающейся пары, или null, если пересечений нет.
+    /// Считается, что кривые упорядочены (i соединяется с i+1).
+    /// </summary>
+    public static (int Index1, int Index2)? GetSelfIntersection(IList<Curve> curves)
+    {
+        if (curves == null || curves.Count < 3)
+        {
+            return null;
+        }
+
+        // Проверяем каждую кривую со всеми остальными не-смежными кривыми
+        for (int i = 0; i < curves.Count; i++)
+        {
+            // Смежными для i являются (i-1) и (i+1). 
+            // Для i=0 смежный "предыдущий" это count-1 (если замкнуто), но мы передаем список, который *должен* быть замкнут,
+            // но даже если не замкнут, пересечение count-1 и 0 это стык.
+            // Проще говоря, проверяем i со всеми j > i+1.
+            // Исключение: если i=0, то j=count-1 это тоже смежный (замыкающий), его не проверяем как пересечение.
+
+            for (int j = i + 2; j < curves.Count; j++)
+            {
+                // Если это первая и последняя кривая - они должны стыковаться, а не пересекаться "внутри".
+                // Если они пересекаются в концах - это ок.
+                // IntersectionResultArray не возвращает endpoints если они просто touch.
+                
+                if (i == 0 && j == curves.Count - 1)
+                {
+                    continue;
+                }
+
+                Curve curve1 = curves[i];
+                Curve curve2 = curves[j];
+
+                // Быстрая проверка bound box
+                if (!BoundingBoxIntersects(curve1, curve2))
+                {
+                    continue;
+                }
+
+                SetComparisonResult result = curve1.Intersect(curve2, out IntersectionResultArray intersectionResults);
+
+                if (result == SetComparisonResult.Overlap)
+                {
+                    // Если кривые накладываются (Overlap) - это точно самопересечение/дубликат
+                    return (i, j);
+                }
+
+                if (intersectionResults != null && intersectionResults.Size > 0)
+                {
+                    // Если есть точки пересечения
+                    // Нужно убедиться, что это не просто стык (хотя мы исключили смежные индексы,
+                    // но вдруг геометрия хитрая).
+                    // Для несмежных линий любое касание - подозрительно, но если касание в endpoint... 
+                    // В чистом контуре несмежные линии вообще не должны касаться.
+                    return (i, j);
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private static bool BoundingBoxIntersects(Curve c1, Curve c2)
+    {
+        // Очень грубая проверка, но быстрая.
+        // GetBoundingBox возвращает box в координатах модели (если нет трансформации).
+        // У Curve метода GetBoundingBox напрямую нет (есть у Element), но можно через approx.
+        // Упростим:
+        XYZ p1_0 = c1.GetEndPoint(0);
+        XYZ p1_1 = c1.GetEndPoint(1);
+        double minX1 = Math.Min(p1_0.X, p1_1.X);
+        double maxX1 = Math.Max(p1_0.X, p1_1.X);
+        double minY1 = Math.Min(p1_0.Y, p1_1.Y);
+        double maxY1 = Math.Max(p1_0.Y, p1_1.Y);
+        // (Z игнорируем так как работаем в проекции или считаем что они в одной плоскости)
+
+        XYZ p2_0 = c2.GetEndPoint(0);
+        XYZ p2_1 = c2.GetEndPoint(1);
+        double minX2 = Math.Min(p2_0.X, p2_1.X);
+        double maxX2 = Math.Max(p2_0.X, p2_1.X);
+        double minY2 = Math.Min(p2_0.Y, p2_1.Y);
+        double maxY2 = Math.Max(p2_0.Y, p2_1.Y);
+
+        return (minX1 <= maxX2 && maxX1 >= minX2) &&
+               (minY1 <= maxY2 && maxY1 >= minY2);
+    }
 }

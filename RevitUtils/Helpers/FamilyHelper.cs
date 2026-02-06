@@ -56,18 +56,18 @@ namespace RevitUtils.Helpers
         /// <summary>
         /// Создает параметр семейства, если он отсутствует, и при необходимости задает значение.
         /// </summary>
-        public static FamilyParameter CreateParameter(FamilyManager familyManager, string paramName, ForgeTypeId specTypeId, ForgeTypeId groupTypeId, bool isInstance, double? initialValue = null)
+        public static FamilyParameter CreateParameter(FamilyManager familyManager, string paramName, ForgeTypeId specTypeId, ForgeTypeId groupTypeId, bool isInstance, double? value = null)
         {
             FamilyParameter? parameter = familyManager.get_Parameter(paramName);
 
-            if (parameter == null)
+            if (parameter is null)
             {
                 parameter = familyManager.AddParameter(paramName, groupTypeId, specTypeId, isInstance);
             }
 
-            if (initialValue.HasValue)
+            if (value.HasValue)
             {
-                familyManager.Set(parameter, initialValue.Value);
+                familyManager.Set(parameter, value.Value);
             }
 
             return parameter;

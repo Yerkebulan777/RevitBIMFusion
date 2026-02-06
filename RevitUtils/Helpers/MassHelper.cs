@@ -70,7 +70,7 @@ public static class MassHelper
                     SpecTypeId.Length,
                     GroupTypeId.Constraints,
                     isInstance: true,
-                    initialValue: heightInFeet);
+                    value: heightInFeet);
             });
 
             Family family = familyDoc.LoadFamily(doc, new FamilyLoadOptions());
@@ -107,11 +107,16 @@ public static class MassHelper
             }
 
             string[] familyFiles = Directory.GetFiles(rootDirectory.FullName, "*.rft", SearchOption.AllDirectories);
-            string templatePath = familyFiles.FirstOrDefault(f => f.IndexOf(massTemplateKeyword, StringComparison.OrdinalIgnoreCase) >= 0) ?? string.Empty;
+            string templatePath = familyFiles.FirstOrDefault(f => f.Contains(massTemplateKeyword)) ?? string.Empty;
 
-            return string.IsNullOrEmpty(templatePath) || !File.Exists(templatePath)
-                ? throw new Exception("Не удалось найти шаблон формы!")
-                : templatePath;
+            if (string.IsNullOrEmpty(templatePath) || !File.Exists(templatePath))
+            {
+                throw new Exception("Не удалось найти шаблон формы!");
+            }
+            else
+            {
+                return templatePath;
+            }
         }
 
         return string.Empty;
@@ -124,28 +129,36 @@ public static class MassHelper
             throw new ArgumentException("Boundary curves cannot be null or empty", nameof(boundaryCurves));
         }
 
+        double planeElevation = GetAverageElevation(boundaryCurves);
+        Plane plane = Plane.CreateByNormalAndOrigin(XYZ.BasisZ, new XYZ(0, 0, planeElevation));
+        IList<Curve> projectedCurves = ProjectCurvesToPlane(boundaryCurves, plane);
+
         // Сортируем кривые для создания замкнутого контура
-        IList<Curve> sortedCurves;
+        // GeometeryHelper.SortCurvesContiguous throw exception in case of error
+        IList<Curve> sortedCurves = GeometryHelper.SortCurvesContiguous(projectedCurves);
+
+        // --- NEW VALIDATION START ---
+        // 1. Проверка на самопересечения
+        var intersection = GeometryHelper.GetSelfIntersection(sortedCurves);
+        if (intersection != null)
+        {
+            throw new InvalidOperationException($"Контур имеет самопересечение между линиями {intersection.Value.Index1} и {intersection.Value.Index2}.");
+        }
+
+        // 2 & 3. Валидация и Сортировка по часовой стрелке
+        // EnsureClockwise внутри вызывает CurveLoop.Create, что служит строгой проверкой Revit на замкнутость (planar closed loop)
         try
         {
-            sortedCurves = GeometryHelper.SortCurvesContiguous(boundaryCurves);
+            // Для горизонтальной плоскости нормаль Z = (0,0,1)
+            sortedCurves = GeometryHelper.EnsureClockwise(sortedCurves, XYZ.BasisZ);
         }
-        catch (Exception ex)
+        catch (Autodesk.Revit.Exceptions.ArgumentException argEx)
         {
-            throw new InvalidOperationException($"Failed to sort curves into contiguous chain. This usually means curves don't form a closed loop. Curves count: {boundaryCurves.Count}", ex);
+             // Частая ошибка: The curves do not form a closed loop.
+             throw new InvalidOperationException($"Revit не может создать замкнутый контур из данных линий. Возможно есть микро-разрывы или наложения. {argEx.Message}", argEx);
         }
+        // --- NEW VALIDATION END ---
 
-        if (sortedCurves is null || sortedCurves.Count == 0)
-        {
-            throw new InvalidOperationException($"SortCurvesContiguous returned empty or null list. Input curves: {boundaryCurves.Count}");
-        }
-
-        if (sortedCurves.Count != boundaryCurves.Count)
-        {
-            throw new InvalidOperationException($"SortCurvesContiguous returned different number of curves. Input: {boundaryCurves.Count}, Output: {sortedCurves.Count}");
-        }
-
-        Plane plane = Plane.CreateByNormalAndOrigin(XYZ.BasisZ, XYZ.Zero);
         SketchPlane sketchPlane = SketchPlane.Create(familyDoc, plane);
 
         if (sketchPlane is null)
@@ -195,6 +208,88 @@ public static class MassHelper
         }
 
         return profile;
+    }
+
+    private static double GetAverageElevation(IList<Curve> curves)
+    {
+        if (curves is null || curves.Count == 0)
+        {
+            return 0;
+        }
+
+        double sum = 0;
+        int count = 0;
+
+        foreach (Curve curve in curves)
+        {
+            if (curve is null)
+            {
+                continue;
+            }
+
+            sum += curve.GetEndPoint(0).Z;
+            sum += curve.GetEndPoint(1).Z;
+            count += 2;
+        }
+
+        return count == 0 ? 0 : sum / count;
+    }
+
+    private static IList<Curve> ProjectCurvesToPlane(IList<Curve> curves, Plane plane)
+    {
+        List<Curve> projected = new(curves.Count);
+
+        foreach (Curve curve in curves)
+        {
+            if (curve is null)
+            {
+                continue;
+            }
+
+            projected.Add(ProjectCurveToPlane(curve, plane));
+        }
+
+        return projected;
+    }
+
+    private static Curve ProjectCurveToPlane(Curve curve, Plane plane)
+    {
+        XYZ normal = plane.Normal;
+        XYZ origin = plane.Origin;
+
+        switch (curve)
+        {
+            case Line:
+            {
+                XYZ start = ProjectPointToPlane(curve.GetEndPoint(0), origin, normal);
+                XYZ end = ProjectPointToPlane(curve.GetEndPoint(1), origin, normal);
+                return start.DistanceTo(end) > 0 ? Line.CreateBound(start, end) : curve;
+            }
+            case Arc arc:
+            {
+                XYZ start = ProjectPointToPlane(arc.GetEndPoint(0), origin, normal);
+                XYZ end = ProjectPointToPlane(arc.GetEndPoint(1), origin, normal);
+                XYZ mid = ProjectPointToPlane(arc.Evaluate(0.5, true), origin, normal);
+
+                try
+                {
+                    return Arc.Create(start, end, mid);
+                }
+                catch
+                {
+                    return curve;
+                }
+            }
+            default:
+                return curve;
+        }
+    }
+
+    private static XYZ ProjectPointToPlane(XYZ point, XYZ planeOrigin, XYZ planeNormal)
+    {
+        XYZ normal = planeNormal.Normalize();
+        double signedDistance = (point - planeOrigin).DotProduct(normal);
+        return point - normal.Multiply(signedDistance);
     }
 
     private static FamilyInstance? PlaceMassInstance(Document doc, Family family, Level baseLevel)
