@@ -51,7 +51,7 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
 
             List<Reference> selectedReferences = [firstReference];
 
-            if (firstElement is CurveElement or ModelCurve)
+            if (firstElement is CurveElement)
             {
                 const string additionalSms = "Выберите остальные линии границ здания";
                 IList<Reference> additionalReferences = uidoc.Selection.PickObjects(ObjectType.Element, filter, additionalSms);
@@ -124,6 +124,20 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
             _logger.LogInformation("Selection was canceled by the user.");
             return Result.Cancelled;
         }
+        catch (InvalidOperationException ex)
+        {
+            message = ex.Message;
+            _logger.LogWarning(ex, "SiteLayout command failed due to invalid input/geometry.");
+            TaskDialog.Show("SiteLayout", message);
+            return Result.Cancelled;
+        }
+        catch (Exception ex)
+        {
+            message = ex.Message;
+            _logger.LogError(ex, "Unhandled error in SiteLayout command.");
+            TaskDialog.Show("SiteLayout", message);
+            return Result.Failed;
+        }
         finally
         {
             Context.RestoreFailures();
@@ -166,18 +180,17 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
     {
         curves = [];
 
-        foreach (ElementId elementId in selectedIds.Cast<ElementId>())
+        foreach (ElementId elementId in selectedIds.Cast<ElementId>().OrderBy(id => id.IntegerValue))
         {
             Element? element = uiDoc.Document.GetElement(elementId);
-
-            if (element is CurveElement curveElement)
-            {
-                curves.Add(curveElement.GeometryCurve);
-            }
 
             if (element is ModelCurve modelCurve)
             {
                 curves.Add(modelCurve.GeometryCurve);
+            }
+            else if (element is CurveElement curveElement)
+            {
+                curves.Add(curveElement.GeometryCurve);
             }
         }
 
