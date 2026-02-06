@@ -255,26 +255,22 @@ public class SiteLayoutParametersViewModel : INotifyPropertyChanged
     /// <summary>
     /// Валидность реализуемой площади типового этажа
     /// </summary>
-    public bool IsTypicalFloorSaleableAreaValid =>
-        TypicalFloorSaleableAreaSqM > 0 &&
-        TypicalFloorSaleableAreaSqM >= TotalBuildingAreaSqM / 3.0 &&
-        TypicalFloorSaleableAreaSqM <= TotalBuildingAreaSqM;
+    public bool IsTypicalFloorSaleableAreaValid => IsAreaValid(TypicalFloorSaleableAreaSqM);
 
     /// <summary>
     /// Валидность встроенной площади коммерции
     /// </summary>
-    public bool IsBuiltInCommercialAreaValid =>
-        BuiltInCommercialAreaSqM > 0 &&
-        BuiltInCommercialAreaSqM >= TotalBuildingAreaSqM / 3.0 &&
-        BuiltInCommercialAreaSqM <= TotalBuildingAreaSqM;
+    public bool IsBuiltInCommercialAreaValid => IsAreaValid(BuiltInCommercialAreaSqM);
 
     /// <summary>
     /// Валидность пристроенной площади коммерции
     /// </summary>
-    public bool IsAttachedCommercialAreaValid =>
-        AttachedCommercialAreaSqM > 0 &&
-        AttachedCommercialAreaSqM >= TotalBuildingAreaSqM / 3.0 &&
-        AttachedCommercialAreaSqM <= TotalBuildingAreaSqM;
+    public bool IsAttachedCommercialAreaValid => IsAreaValid(AttachedCommercialAreaSqM);
+
+    private bool IsAreaValid(double area) =>
+        area > 0 &&
+        area >= TotalBuildingAreaSqM / 3.0 &&
+        area <= TotalBuildingAreaSqM;
 
     /// <summary>
     /// Семейство создано из линий

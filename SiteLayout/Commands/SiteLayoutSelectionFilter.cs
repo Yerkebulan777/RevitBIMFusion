@@ -1,5 +1,6 @@
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI.Selection;
+using SiteLayout.Helpers;
 
 namespace SiteLayout.Commands;
 
@@ -28,7 +29,7 @@ public class SiteLayoutSelectionFilter : ISelectionFilter
         }
 
         // Семейства формы (Mass)
-        return categoryId == new ElementId(BuiltInCategory.OST_Mass) || categoryId == new ElementId(BuiltInCategory.OST_MassForm);
+        return MassCategoryHelper.IsMassCategory(categoryId);
     }
 
     public bool AllowReference(Reference reference, XYZ position)
