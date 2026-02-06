@@ -29,9 +29,9 @@ public class MassCreationService(ILogger<MassCreationService> logger)
         // Callback для добавления кастомных параметров внутри транзакции familyDoc
         void ConfigureParameters(FamilyManager fm)
         {
-            FamilyHelper.CreateParameter(fm, ParameterConstants.TypicalFloorSaleableAreaParam, SpecTypeId.Area, SpecTypeId.Area, isInstance: false);
-            FamilyHelper.CreateParameter(fm, ParameterConstants.AttachedCommercialAreaParam, SpecTypeId.Area, SpecTypeId.Area, isInstance: false);
-            FamilyHelper.CreateParameter(fm, ParameterConstants.BuiltInCommercialAreaParam, SpecTypeId.Area, SpecTypeId.Area, isInstance: false);
+            FamilyHelper.CreateParameter(fm, ParameterConstants.TypicalFloorSaleableAreaParam, SpecTypeId.Area, GroupTypeId.Data, isInstance: false);
+            FamilyHelper.CreateParameter(fm, ParameterConstants.AttachedCommercialAreaParam, SpecTypeId.Area, GroupTypeId.Data, isInstance: false);
+            FamilyHelper.CreateParameter(fm, ParameterConstants.BuiltInCommercialAreaParam, SpecTypeId.Area, GroupTypeId.Data, isInstance: false);
         }
 
         FamilyInstance? massInstance = MassHelper.CreateMassGeometry(doc, boundaryCurves, heightInFeet, baseLevel, ConfigureParameters);
