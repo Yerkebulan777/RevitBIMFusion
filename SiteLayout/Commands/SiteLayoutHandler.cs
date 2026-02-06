@@ -76,7 +76,7 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
 
                     if (ShowParametersWindow(existingParams, existingMass, (p) => ApplyParametersToMass(doc, existingMass, p), out resultParameters))
                     {
-                        _logger.LogInformation("Applied to existing mass. ID={MassId}", existingMass?.Id);
+                        _logger.LogInformation("Mass updated. ID={MassId}", existingMass?.Id);
                         SettingsService.SaveParameters(resultParameters!);
                         instanceMass = existingMass;
                     }
@@ -88,23 +88,23 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
 
                     if (loadedParams is null)
                     {
-                        _logger.LogWarning("Failed to load parameters. Using defaults.");
+                        _logger.LogWarning("Params load failed.");
                         throw new InvalidOperationException("Не удалось загрузить параметры.");
                     }
 
                     if (baseLevel is null)
                     {
-                        _logger.LogError("Base level is null. Cannot create mass.");
+                        _logger.LogError("Base level null.");
                         throw new InvalidOperationException("Базовый уровень не найден.");
                     }
 
-                    _logger.LogInformation("Creating mass from {CurveCount} curves on level '{LevelName}'", curveList.Count, baseLevel.Name);
+                    _logger.LogInformation("Create mass: {CurveCount} curves, level '{LevelName}'", curveList.Count, baseLevel.Name);
 
                     // Логируем информацию о кривых для диагностики
                     for (int i = 0; i < curveList.Count; i++)
                     {
                         Curve curve = curveList[i];
-                        _logger.LogDebug("Curve {Index}: Type={CurveType}, IsBound={IsBound}, Length={Length:F3} ft",
+                        _logger.LogDebug("Curve {Index}: {CurveType}, Bound={IsBound}, L={Length:F3}ft",
                             i, curve.GetType().Name, curve.IsBound, curve.Length);
                     }
 
@@ -115,11 +115,11 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
 
                         if (createdMass is null)
                         {
-                            _logger.LogError("CreateMass returned null. Failed to create mass from curves.");
+                            _logger.LogError("CreateMass null.");
                             throw new InvalidOperationException("Не удалось создать форму. Проверьте, что линии образуют замкнутый контур.");
                         }
 
-                        _logger.LogInformation("Mass created successfully. ID={MassId}, Type={TypeName}",
+                        _logger.LogInformation("Mass created. ID={MassId}, Type={TypeName}",
                             createdMass.Id, createdMass.Symbol?.Name ?? "Unknown");
 
                         // Показываем окно с callback для мгновенного обновления
@@ -131,7 +131,7 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
                     }
                     catch (Autodesk.Revit.Exceptions.InvalidOperationException ex)
                     {
-                        _logger.LogError(ex, "Failed to create extrude form. Curves may not form a valid closed loop.");
+                        _logger.LogError(ex, "Extrude failed. Curves invalid.");
                         throw new InvalidOperationException("Не удалось создать выдавливание. Убедитесь, что линии образуют замкнутый контур и не пересекаются.", ex);
                     }
                 }
@@ -142,10 +142,10 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
                     try
                     {
                         double areaInSqFt = CalculateMassArea(instanceMass);
-                        _logger.LogDebug("Calculated mass area: {AreaSqFt:F2} sq.ft", areaInSqFt);
+                        _logger.LogDebug("Mass area: {AreaSqFt:F2}ft²", areaInSqFt);
 
                         double footprintArea = RoundToNearest(UnitManager.FootSqToMeterSq(areaInSqFt), 50);
-                        _logger.LogInformation("Updating mass footprint area to {Area} m² (rounded from {OriginalArea:F2} m²)",
+                        _logger.LogInformation("Footprint: {Area}m² (from {OriginalArea:F2}m²)",
                             footprintArea, UnitManager.FootSqToMeterSq(areaInSqFt));
 
                         MassHelper.CreateMassFloorOnBaseLevel(doc, instanceMass, baseLevel);
@@ -153,11 +153,11 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
                         BindLandAreaGlobalParameter(doc, instanceMass);
                         UpdateMassTypeName(instanceMass, activeView);
 
-                        _logger.LogInformation("Successfully updated mass parameters and type name.");
+                        _logger.LogInformation("Mass params updated.");
                     }
                     catch (Exception ex)
                     {
-                        _logger.LogError(ex, "Failed to update mass area or bind parameters: {ErrorMessage}", ex.Message);
+                        _logger.LogError(ex, "Update/bind failed: {ErrorMessage}", ex.Message);
                         throw;
                     }
                 }
@@ -171,34 +171,34 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
         catch (Autodesk.Revit.Exceptions.OperationCanceledException)
         {
             message = "Отменено пользователем.";
-            _logger.LogInformation("Selection was canceled by the user.");
+            _logger.LogInformation("Selection canceled.");
             return Result.Cancelled;
         }
         catch (InvalidOperationException ex)
         {
             message = ex.Message;
-            _logger.LogWarning(ex, "SiteLayout command failed due to invalid input/geometry: {ErrorMessage}", ex.Message);
+            _logger.LogWarning(ex, "SiteLayout invalid input: {ErrorMessage}", ex.Message);
             TaskDialog.Show("SiteLayout", message);
             return Result.Cancelled;
         }
         catch (Autodesk.Revit.Exceptions.InvalidOperationException ex)
         {
             message = "Ошибка Revit API: " + ex.Message;
-            _logger.LogError(ex, "Revit API InvalidOperationException: {ErrorMessage}. This often indicates geometry issues.", ex.Message);
+            _logger.LogError(ex, "Revit InvalidOperation: {ErrorMessage}", ex.Message);
             TaskDialog.Show("SiteLayout - Ошибка геометрии", message);
             return Result.Failed;
         }
         catch (Autodesk.Revit.Exceptions.ArgumentException ex)
         {
             message = "Недопустимые параметры: " + ex.Message;
-            _logger.LogError(ex, "Revit API ArgumentException: {ErrorMessage}. Check curve validity and parameters.", ex.Message);
+            _logger.LogError(ex, "Revit Argument: {ErrorMessage}", ex.Message);
             TaskDialog.Show("SiteLayout - Ошибка параметров", message);
             return Result.Failed;
         }
         catch (Exception ex)
         {
             message = ex.Message;
-            _logger.LogError(ex, "Unhandled error in SiteLayout command: {ErrorType} - {ErrorMessage}",
+            _logger.LogError(ex, "Unhandled: {ErrorType} - {ErrorMessage}",
                 ex.GetType().Name, ex.Message);
             TaskDialog.Show("SiteLayout - Непредвиденная ошибка", $"{ex.GetType().Name}: {message}");
             return Result.Failed;
@@ -220,11 +220,11 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
         switch (selectedIds.Count)
         {
             case 1 when TryGetSelectedMass(uiDoc, selectedIds, out mass):
-                _logger.LogInformation("Selected createdMass existingMass: {MassId}", mass!.Id);
+                _logger.LogInformation("Selected mass: {MassId}", mass!.Id);
                 message = string.Empty;
                 return true;
             case >= 3 when TryGetSelectedCurves(uiDoc, selectedIds, out сurves):
-                _logger.LogInformation("Selected {CurveCount} curves.", сurves!.Count);
+                _logger.LogInformation("Selected curves: {CurveCount}", сurves!.Count);
                 message = string.Empty;
                 return true;
             default:
@@ -245,7 +245,7 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
     {
         curves = [];
 
-        foreach (ElementId elementId in selectedIds.Cast<ElementId>().OrderBy(id => id.IntegerValue))
+        foreach (ElementId elementId in selectedIds.Cast<ElementId>())
         {
             Element? element = uiDoc.Document.GetElement(elementId);
 
@@ -255,12 +255,8 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
                 if (geomCurve is not null)
                 {
                     curves.Add(geomCurve);
-                    _logger.LogDebug("Added ModelCurve: ID={ElementId}, Type={CurveType}, Length={Length:F3} ft",
+                    _logger.LogDebug("Add ModelCurve: {ElementId}, {CurveType}, L={Length:F3}ft",
                         elementId, geomCurve.GetType().Name, geomCurve.Length);
-                }
-                else
-                {
-                    _logger.LogWarning("ModelCurve ID={ElementId} has null GeometryCurve", elementId);
                 }
             }
             else if (element is CurveElement curveElement)
@@ -269,23 +265,14 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
                 if (geomCurve is not null)
                 {
                     curves.Add(geomCurve);
-                    _logger.LogDebug("Added CurveElement: ID={ElementId}, Type={CurveType}, Length={Length:F3} ft",
+                    _logger.LogDebug("Add CurveElem: {ElementId}, {CurveType}, L={Length:F3}ft",
                         elementId, geomCurve.GetType().Name, geomCurve.Length);
                 }
-                else
-                {
-                    _logger.LogWarning("CurveElement ID={ElementId} has null GeometryCurve", elementId);
-                }
-            }
-            else
-            {
-                _logger.LogWarning("Element ID={ElementId} is neither ModelCurve nor CurveElement. Type={ElementType}",
-                    elementId, element?.GetType().Name ?? "null");
             }
         }
 
         bool hasEnoughCurves = curves.Count > 3;
-        _logger.LogInformation("Extracted {CurveCount} curves from {SelectedCount} selected elements. Valid={IsValid}",
+        _logger.LogInformation("Curves: {CurveCount}/{SelectedCount}, ok={IsValid}",
             curves.Count, selectedIds.Count, hasEnoughCurves);
 
         return hasEnoughCurves;
@@ -310,13 +297,13 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
 
         if (geometry is null)
         {
-            _logger.LogWarning("Mass instance ID={MassId} has null geometry", massInstance.Id);
+            _logger.LogWarning("Mass {MassId} geometry null", massInstance.Id);
             return maxAreaSqFt;
         }
 
         if (!geometry.IsElementGeometry)
         {
-            _logger.LogWarning("Mass instance ID={MassId} geometry is not element geometry", massInstance.Id);
+            _logger.LogWarning("Mass {MassId} non-element geometry", massInstance.Id);
             return maxAreaSqFt;
         }
 
@@ -329,12 +316,12 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
 
             if (maxAreaSqFt > areaBefore)
             {
-                _logger.LogDebug("Found larger horizontal face area: {NewArea:F2} sq.ft (was {OldArea:F2} sq.ft) in geometry object type {GeomType}",
+                _logger.LogDebug("Max area {NewArea:F2}ft² (was {OldArea:F2}) in {GeomType}",
                     maxAreaSqFt, areaBefore, geometryObject.GetType().Name);
             }
         }
 
-        _logger.LogDebug("Processed {GeometryObjectCount} geometry objects. Max horizontal face area: {MaxArea:F2} sq.ft",
+        _logger.LogDebug("Geom objs: {GeometryObjectCount}, max area {MaxArea:F2}ft²",
             geometryObjectCount, maxAreaSqFt);
 
         return maxAreaSqFt;
@@ -344,7 +331,7 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
     {
         GlobalParameter? globalParameter = GlobalParameterHelper.GetOrCreateGlobalParameter(doc, ParameterConstants.LandAreaParameterName, SpecTypeId.Area);
 
-        _logger.LogDebug("Ensured global parameter '{ParameterName}' exists.", globalParameter?.Name);
+        _logger.LogDebug("Global param ok: '{ParameterName}'", globalParameter?.Name);
     }
 
     private void BindLandAreaGlobalParameter(Document doc, FamilyInstance massInstance)
@@ -362,11 +349,11 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
 
             if (success)
             {
-                _logger.LogInformation("Bound global parameter '{GlobalParam}' to family parameter '{FamilyParam}'", ParameterConstants.LandAreaParameterName, ParameterConstants.SiteAreaParameterName);
+                _logger.LogInformation("Bind global '{GlobalParam}' -> '{FamilyParam}'", ParameterConstants.LandAreaParameterName, ParameterConstants.SiteAreaParameterName);
             }
             else
             {
-                _logger.LogWarning("Failed to bind global parameter '{GlobalParam}' to family parameter '{FamilyParam}'", ParameterConstants.LandAreaParameterName, ParameterConstants.SiteAreaParameterName);
+                _logger.LogWarning("Bind failed '{GlobalParam}' -> '{FamilyParam}'", ParameterConstants.LandAreaParameterName, ParameterConstants.SiteAreaParameterName);
             }
         });
     }

@@ -64,7 +64,13 @@ public static class MassHelper
                     throw new InvalidOperationException("NewExtrusionForm returned null.");
                 }
 
-                CreateHeightParameter(familyDoc, heightInFeet);
+                FamilyHelper.CreateParameter(
+                    familyDoc.FamilyManager,
+                    HeightParameterName,
+                    SpecTypeId.Length,
+                    GroupTypeId.Constraints,
+                    isInstance: true,
+                    initialValue: heightInFeet);
             });
 
             Family family = familyDoc.LoadFamily(doc, new FamilyLoadOptions());
@@ -82,24 +88,6 @@ public static class MassHelper
             throw;
         }
 
-    }
-
-    private static void CreateHeightParameter(Document familyDoc, double initialHeight)
-    {
-        FamilyManager familyManager = familyDoc.FamilyManager;
-
-        FamilyParameter? heightParam = familyManager.get_Parameter(HeightParameterName);
-
-        if (heightParam == null)
-        {
-            heightParam = familyManager.AddParameter(
-                HeightParameterName,
-                GroupTypeId.Constraints,
-                SpecTypeId.Length,
-                isInstance: true);
-        }
-
-        familyManager.Set(heightParam, initialHeight);
     }
 
     private static string GetMassTemplatePath(Autodesk.Revit.ApplicationServices.Application app)

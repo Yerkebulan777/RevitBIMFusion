@@ -63,9 +63,9 @@ public class MassCreationService(ILogger<MassCreationService> logger)
 
             try
             {
-                FamilyHelper.CreateTypeParameter(familyDoc.FamilyManager, ParameterConstants.TypicalFloorSaleableAreaParam, SpecTypeId.Area, SpecTypeId.Area);
-                FamilyHelper.CreateTypeParameter(familyDoc.FamilyManager, ParameterConstants.AttachedCommercialAreaParam, SpecTypeId.Area, SpecTypeId.Area);
-                FamilyHelper.CreateTypeParameter(familyDoc.FamilyManager, ParameterConstants.BuiltInCommercialAreaParam, SpecTypeId.Area, SpecTypeId.Area);
+                FamilyHelper.CreateParameter(familyDoc.FamilyManager, ParameterConstants.TypicalFloorSaleableAreaParam, SpecTypeId.Area, SpecTypeId.Area, isInstance: false);
+                FamilyHelper.CreateParameter(familyDoc.FamilyManager, ParameterConstants.AttachedCommercialAreaParam, SpecTypeId.Area, SpecTypeId.Area, isInstance: false);
+                FamilyHelper.CreateParameter(familyDoc.FamilyManager, ParameterConstants.BuiltInCommercialAreaParam, SpecTypeId.Area, SpecTypeId.Area, isInstance: false);
 
                 _logger.LogInformation("Custom parameters added successfully to mass family.");
             }
