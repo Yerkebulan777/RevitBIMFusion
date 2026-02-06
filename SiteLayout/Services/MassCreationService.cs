@@ -32,6 +32,7 @@ public class MassCreationService(ILogger<MassCreationService> logger)
             FamilyHelper.CreateParameter(fm, ParameterConstants.TypicalFloorSaleableAreaParam, SpecTypeId.Area, GroupTypeId.Data, isInstance: false);
             FamilyHelper.CreateParameter(fm, ParameterConstants.AttachedCommercialAreaParam, SpecTypeId.Area, GroupTypeId.Data, isInstance: false);
             FamilyHelper.CreateParameter(fm, ParameterConstants.BuiltInCommercialAreaParam, SpecTypeId.Area, GroupTypeId.Data, isInstance: false);
+            FamilyHelper.CreateParameter(fm, ParameterConstants.SaleableDensityParam, SpecTypeId.Number, GroupTypeId.Data, isInstance: false);
         }
 
         FamilyInstance? massInstance = MassHelper.CreateMassGeometry(doc, boundaryCurves, heightInFeet, baseLevel, ConfigureParameters);
