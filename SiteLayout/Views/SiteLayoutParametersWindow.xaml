@@ -4,8 +4,10 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-    xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml" xmlns:viewmodels="clr-namespace:SiteLayout.ViewModels" d:DataContext="{d:DesignInstance Type=viewmodels:SiteLayoutParametersViewModel}"
+    xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+    xmlns:viewmodels="clr-namespace:SiteLayout.ViewModels"
     Title="Параметры"
+    d:DataContext="{d:DesignInstance Type=viewmodels:SiteLayoutParametersViewModel}"
     SizeToContent="WidthAndHeight"
     mc:Ignorable="d">
 
@@ -147,9 +149,9 @@
                 Grid.Column="1"
                 Margin="5,0"
                 VerticalAlignment="Center"
+                DataObject.Pasting="NumericTextBox_Pasting"
                 IsEnabled="{Binding IsEditable}"
                 PreviewTextInput="NumericTextBox_PreviewTextInput"
-                DataObject.Pasting="NumericTextBox_Pasting"
                 Text="{Binding TypicalFloorSaleableAreaSqM, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
         </Grid>
 
@@ -172,9 +174,9 @@
                 Grid.Column="1"
                 Margin="5,0"
                 VerticalAlignment="Center"
+                DataObject.Pasting="NumericTextBox_Pasting"
                 IsEnabled="{Binding IsEditable}"
                 PreviewTextInput="NumericTextBox_PreviewTextInput"
-                DataObject.Pasting="NumericTextBox_Pasting"
                 Text="{Binding BuiltInCommercialAreaSqM, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
         </Grid>
 
@@ -197,9 +199,9 @@
                 Grid.Column="1"
                 Margin="5,0"
                 VerticalAlignment="Center"
+                DataObject.Pasting="NumericTextBox_Pasting"
                 IsEnabled="{Binding IsEditable}"
                 PreviewTextInput="NumericTextBox_PreviewTextInput"
-                DataObject.Pasting="NumericTextBox_Pasting"
                 Text="{Binding AttachedCommercialAreaSqM, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
         </Grid>
 
@@ -252,7 +254,7 @@
                     HorizontalAlignment="Left"
                     VerticalAlignment="Center"
                     FontWeight="SemiBold"
-                    Text="Реализуемая плотность:" />
+                    Text="Реализуемая плотность здания:" />
                 <TextBlock
                     Grid.Column="1"
                     HorizontalAlignment="Center"
@@ -279,7 +281,7 @@
             Grid.Row="10"
             Grid.ColumnSpan="2"
             HorizontalAlignment="Right"
-            VerticalAlignment="Center"
+            VerticalAlignment="Bottom"
             Orientation="Horizontal">
             <ui:Button
                 Width="80"

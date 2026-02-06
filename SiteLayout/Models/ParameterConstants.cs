@@ -5,10 +5,6 @@ namespace SiteLayout.Models
     /// </summary>
     public static class ParameterConstants
     {
-        // Параметры, связанные с участком
-        public const string LandAreaParameterName = "Площадь земельного участка";
-        public const string SiteAreaParameterName = "Площадь земельного участка";
-
         // Параметры, связанные с этажами и высотой
         public const string TotalFloorsParam = "Этажность";
         public const string ParapetHeightParam = "Высота парапета";
@@ -22,6 +18,10 @@ namespace SiteLayout.Models
         public const string TypicalFloorSaleableAreaParam = "Реализуемая площадь типового этажа";
         public const string BuiltInCommercialAreaParam = "Реализуемая встроенная площадь коммерции";
         public const string AttachedCommercialAreaParam = "Реализуемая пристроенная площадь коммерции";
+
+        // Параметры, связанные с участком
+        public const string LandAreaParameterName = "Площадь земельного участка";
+        public const string SiteAreaParameterName = "Площадь земельного участка";
 
         // Параметр реализуемой плотности
         public const string SaleableDensityParam = "Реализуемая плотность здания";

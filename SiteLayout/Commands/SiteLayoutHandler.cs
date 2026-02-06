@@ -374,6 +374,7 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
             ParameterHelper.SetParamValue(symbol, ParameterConstants.AttachedCommercialAreaParam, UnitManager.MeterSqToFootSq(attachedCommercialAreaSqM), StorageType.Double);
             ParameterHelper.SetParamValue(symbol, ParameterConstants.BuiltInCommercialAreaParam, UnitManager.MeterSqToFootSq(builtInCommercialAreaSqM), StorageType.Double);
             ParameterHelper.SetParamValue(symbol, ParameterConstants.TotalBuildingAreaParam, UnitManager.MeterSqToFootSq(totalBuildingAreaMeterSq), StorageType.Double);
+            doc.Regenerate();
         });
     }
 
@@ -417,10 +418,17 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
         SiteLayoutParametersWindow window = ServiceProviderHost.GetRequiredService<SiteLayoutParametersWindow>();
 
         window.ViewModel.LoadParameters(parameters);
+        double lastTypicalFloorSaleableArea = parameters.TypicalFloorSaleableAreaSqM;
+        double lastBuiltInCommercialArea = parameters.BuiltInCommercialAreaSqM;
+        double lastAttachedCommercialArea = parameters.AttachedCommercialAreaSqM;
         window.ViewModel.ParametersChangedCallback = p =>
         {
             onParametersChanged?.Invoke(p);
-            UpdateSaleableDensityFromMass(window.ViewModel, massInstance);
+
+            if (HasSaleableAreaChanges(p, ref lastTypicalFloorSaleableArea, ref lastBuiltInCommercialArea, ref lastAttachedCommercialArea))
+            {
+                UpdateSaleableDensityFromMass(window.ViewModel, massInstance);
+            }
         };
 
         UpdateSaleableDensityFromMass(window.ViewModel, massInstance);
@@ -447,5 +455,26 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
         }
 
         viewModel.SaleableDensity = densityParameter.AsDouble();
+    }
+
+    private static bool HasSaleableAreaChanges(
+        SiteLayoutParameters parameters,
+        ref double lastTypicalFloorSaleableArea,
+        ref double lastBuiltInCommercialArea,
+        ref double lastAttachedCommercialArea)
+    {
+        const double tolerance = 0.001;
+        bool hasChanges = Math.Abs(parameters.TypicalFloorSaleableAreaSqM - lastTypicalFloorSaleableArea) > tolerance
+            || Math.Abs(parameters.BuiltInCommercialAreaSqM - lastBuiltInCommercialArea) > tolerance
+            || Math.Abs(parameters.AttachedCommercialAreaSqM - lastAttachedCommercialArea) > tolerance;
+
+        if (hasChanges)
+        {
+            lastTypicalFloorSaleableArea = parameters.TypicalFloorSaleableAreaSqM;
+            lastBuiltInCommercialArea = parameters.BuiltInCommercialAreaSqM;
+            lastAttachedCommercialArea = parameters.AttachedCommercialAreaSqM;
+        }
+
+        return hasChanges;
     }
 }
