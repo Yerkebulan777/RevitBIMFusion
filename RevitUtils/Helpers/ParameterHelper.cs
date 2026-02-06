@@ -13,7 +13,17 @@ public static class ParameterHelper
         {
             if (element is FamilyInstance familyInstance)
             {
-                return familyInstance.Symbol.LookupParameter(parameterName);
+                ElementId typeId = familyInstance.GetTypeId();
+
+                if (typeId != ElementId.InvalidElementId)
+                {
+                    Element? elementType = familyInstance.Document.GetElement(typeId);
+
+                    if (elementType is ElementType familyType)
+                    {
+                        return familyType.LookupParameter(parameterName);
+                    }
+                }
             }
             else if (element is ElementType elementType)
             {
