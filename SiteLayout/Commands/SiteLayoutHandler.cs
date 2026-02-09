@@ -1,3 +1,4 @@
+using Autodesk.Revit.ApplicationServices;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 using Autodesk.Revit.UI.Selection;
@@ -37,6 +38,7 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
         {
             Context.SuppressFailures(true);
             EnsureLandAreaGlobalParameter(doc);
+            EnsureProjectSharedParameters(doc);
 
             Level baseLevel = LevelHelper.GetBaseLevel(doc);
             SiteLayoutParameters? resultParameters = null;
@@ -213,6 +215,43 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
                 volumeInCuFt, StorageType.Double);
             doc.Regenerate();
         });
+
+        SetProjectSharedParameterValues(doc, massInstance, parameters, volumeInCuFt);
+    }
+
+    private void SetProjectSharedParameterValues(
+        Document doc,
+        FamilyInstance massInstance,
+        SiteLayoutParameters parameters,
+        double volumeInCuFt)
+    {
+        FamilySymbol? symbol = massInstance.Symbol;
+        if (symbol is null) return;
+
+        double saleableApartmentAreaSqM = parameters.TypicalFloorSaleableAreaSqM * (parameters.TotalFloorsCount - 1);
+        double saleableCommercialAreaSqM = parameters.BuiltInCommercialAreaSqM + parameters.AttachedCommercialAreaSqM;
+        double totalSaleableAreaSqM = saleableApartmentAreaSqM + saleableCommercialAreaSqM;
+
+        Parameter? densityParam = ParameterHelper.GetInstanceOrTypeParameter(massInstance, ParameterConstants.SaleableDensityParam);
+        double saleableDensity = densityParam?.AsDouble() ?? 0.0;
+
+        TransactionHelper.CreateTransaction(doc, "Обновить общие параметры проекта", () =>
+        {
+            ParameterHelper.SetParamValue(symbol, ParameterConstants.BuildingVolumeParam,
+                volumeInCuFt, StorageType.Double);
+            ParameterHelper.SetParamValue(symbol, ParameterConstants.SaleableApartmentAreaParam,
+                UnitManager.MeterSqToFootSq(saleableApartmentAreaSqM), StorageType.Double);
+            ParameterHelper.SetParamValue(symbol, ParameterConstants.SaleableCommercialAreaParam,
+                UnitManager.MeterSqToFootSq(saleableCommercialAreaSqM), StorageType.Double);
+            ParameterHelper.SetParamValue(symbol, ParameterConstants.TotalSaleableAreaParam,
+                UnitManager.MeterSqToFootSq(totalSaleableAreaSqM), StorageType.Double);
+            ParameterHelper.SetParamValue(symbol, ParameterConstants.SaleableDensityParam,
+                saleableDensity, StorageType.Double);
+        });
+
+        _logger.LogInformation(
+            "Shared params set: Volume={Volume}cuft, AptArea={AptArea}m², ComArea={ComArea}m², TotalArea={TotalArea}m², Density={Density}",
+            volumeInCuFt, saleableApartmentAreaSqM, saleableCommercialAreaSqM, totalSaleableAreaSqM, saleableDensity);
     }
 
     private bool TryGetSelection(UIDocument uiDoc, ICollection<ElementId> selectedIds, out FamilyInstance? mass, out IList<Curve>? curves, out string message)
@@ -337,6 +376,16 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
     private void EnsureLandAreaGlobalParameter(Document doc)
     {
         GlobalParameterHelper.GetOrCreateGlobalParameter(doc, ParameterConstants.LandAreaParameterName, SpecTypeId.Area);
+    }
+
+    private static void EnsureProjectSharedParameters(Document doc)
+    {
+        Application app = CommandContext.UiApplication.Application;
+
+        TransactionHelper.CreateTransaction(doc, "Создать общие параметры проекта", () =>
+        {
+            SharedParameterHelper.EnsureProjectSharedParameters(doc, app, ParameterConstants.ProjectSharedParameters);
+        });
     }
 
     private void BindLandAreaGlobalParameter(Document doc, FamilyInstance massInstance)
