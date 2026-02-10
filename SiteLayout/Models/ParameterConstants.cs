@@ -23,8 +23,7 @@ namespace SiteLayout.Models
         public const string BuiltInCommercialAreaParam = "Реализуемая встроенная площадь коммерции";
         public const string AttachedCommercialAreaParam = "Реализуемая пристроенная площадь коммерции";
 
-        // Параметры, связанные с участком
-        public const string LandAreaParameterName = "Площадь земельного участка";
+        // Параметр площади земельного участка (family param + global param)
         public const string SiteAreaParameterName = "Площадь земельного участка";
 
         // Параметр реализуемой плотности
@@ -46,35 +45,35 @@ namespace SiteLayout.Models
         [
             new SharedParameterDescriptor(
                 BuildingVolumeParam,
-                new Guid("A1B2C3D4-E5F6-7890-ABCD-EF1234567801"),
+                new Guid("D3187975-01C0-4746-8583-CF1CBFED6F6B"),
                 SpecTypeId.Volume,
                 GroupTypeId.AnalysisResults,
                 BuiltInCategory.OST_Mass),
 
             new SharedParameterDescriptor(
                 SaleableApartmentAreaParam,
-                new Guid("A1B2C3D4-E5F6-7890-ABCD-EF1234567802"),
+                new Guid("17CED739-C619-4BAD-B54A-138E5205C333"),
                 SpecTypeId.Area,
                 GroupTypeId.AnalysisResults,
                 BuiltInCategory.OST_Mass),
 
             new SharedParameterDescriptor(
                 SaleableCommercialAreaParam,
-                new Guid("A1B2C3D4-E5F6-7890-ABCD-EF1234567803"),
+                new Guid("D6C444F9-BA31-4429-BC2C-E6E7128992F7"),
                 SpecTypeId.Area,
                 GroupTypeId.AnalysisResults,
                 BuiltInCategory.OST_Mass),
 
             new SharedParameterDescriptor(
                 TotalSaleableAreaParam,
-                new Guid("A1B2C3D4-E5F6-7890-ABCD-EF1234567804"),
+                new Guid("1CF0EAC0-651B-4062-9BA1-C620BD6270D3"),
                 SpecTypeId.Area,
                 GroupTypeId.AnalysisResults,
                 BuiltInCategory.OST_Mass),
 
             new SharedParameterDescriptor(
                 SaleableDensityParam,
-                new Guid("A1B2C3D4-E5F6-7890-ABCD-EF1234567805"),
+                new Guid("38AD3782-6A57-4C05-B945-AB76228BE4FA"),
                 SpecTypeId.Number,
                 GroupTypeId.AnalysisResults,
                 BuiltInCategory.OST_Mass),

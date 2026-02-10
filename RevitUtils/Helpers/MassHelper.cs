@@ -87,10 +87,9 @@ public static class MassHelper
 
             return PlaceMassInstance(doc, family, baseLevel);
         }
-        catch (Exception)
+        finally
         {
             familyDoc.Close(false);
-            throw;
         }
 
     }

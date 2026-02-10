@@ -72,7 +72,7 @@ public static class SharedParameterHelper
         }
 
         BindingMap bindingMap = doc.ParameterBindings;
-        Binding existingBinding = bindingMap.get_Item(definition);
+        ElementBinding? existingBinding = bindingMap.get_Item(definition) as ElementBinding;
 
         if (IsBindingCorrect(doc, existingBinding, descriptor))
         {

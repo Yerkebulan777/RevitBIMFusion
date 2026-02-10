@@ -211,8 +211,6 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
 
             ParameterHelper.SetParamValue(symbol, ParameterConstants.TotalBuildingAreaParam,
                 UnitManager.MeterSqToFootSq(footprintArea), StorageType.Double);
-            ParameterHelper.SetParamValue(symbol, ParameterConstants.BuildingVolumeParam,
-                volumeInCuFt, StorageType.Double);
             doc.Regenerate();
         });
 
@@ -375,7 +373,7 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
 
     private void EnsureLandAreaGlobalParameter(Document doc)
     {
-        GlobalParameterHelper.GetOrCreateGlobalParameter(doc, ParameterConstants.LandAreaParameterName, SpecTypeId.Area);
+        GlobalParameterHelper.GetOrCreateGlobalParameter(doc, ParameterConstants.SiteAreaParameterName, SpecTypeId.Area);
     }
 
     private static void EnsureProjectSharedParameters(Document doc)
@@ -391,10 +389,10 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
     private void BindLandAreaGlobalParameter(Document doc, FamilyInstance massInstance)
     {
         Parameter? landAreaParam = ParameterHelper.GetInstanceOrTypeParameter(massInstance, ParameterConstants.SiteAreaParameterName);
-        GlobalParameter? globalParam = GlobalParameterHelper.GetOrCreateGlobalParameter(doc, ParameterConstants.LandAreaParameterName, SpecTypeId.Area);
+        GlobalParameter? globalParam = GlobalParameterHelper.GetOrCreateGlobalParameter(doc, ParameterConstants.SiteAreaParameterName, SpecTypeId.Area);
 
         ArgumentGuard.ThrowIfNull(landAreaParam, $"Параметр '{ParameterConstants.SiteAreaParameterName}' не найден.");
-        ArgumentGuard.ThrowIfNull(globalParam, $"Глобальный параметр '{ParameterConstants.LandAreaParameterName}' не найден.");
+        ArgumentGuard.ThrowIfNull(globalParam, $"Глобальный параметр '{ParameterConstants.SiteAreaParameterName}' не найден.");
 
         TransactionHelper.CreateTransaction(doc, "Связь глобального параметра", () =>
         {
