@@ -217,13 +217,10 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
         SetProjectSharedParameterValues(doc, massInstance, parameters, volumeInCuFt);
     }
 
-    private void SetProjectSharedParameterValues(
-        Document doc,
-        FamilyInstance massInstance,
-        SiteLayoutParameters parameters,
-        double volumeInCuFt)
+    private void SetProjectSharedParameterValues(Document doc, FamilyInstance massInstance, SiteLayoutParameters parameters, double volumeInCuFt)
     {
         FamilySymbol? symbol = massInstance.Symbol;
+
         if (symbol is null) return;
 
         double saleableApartmentAreaSqM = parameters.TypicalFloorSaleableAreaSqM * (parameters.TotalFloorsCount - 1);
@@ -316,6 +313,7 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
         {
             doc.Delete(mass.Id);
         });
+
         _logger.LogInformation("Deleted auto-created mass #{Id}", mass.Id);
     }
 

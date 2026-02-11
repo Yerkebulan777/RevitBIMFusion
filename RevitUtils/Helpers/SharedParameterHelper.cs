@@ -52,7 +52,7 @@ public static class SharedParameterHelper
     private static void EnsureSingleParameter(Document doc, DefinitionGroup defGroup, SharedParameterDescriptor descriptor)
     {
         // Create external definition with stable GUID
-        var options = new ExternalDefinitionCreationOptions(descriptor.Name, descriptor.SpecTypeId)
+        ExternalDefinitionCreationOptions options = new(descriptor.Name, descriptor.SpecTypeId)
         {
             GUID = descriptor.Guid
         };
@@ -80,7 +80,7 @@ public static class SharedParameterHelper
         }
 
         // Create correct binding
-        var categorySet = new CategorySet();
+        CategorySet categorySet = new();
         _ = categorySet.Insert(doc.Settings.Categories.get_Item(descriptor.Category));
 
         ElementBinding binding = descriptor.IsInstance
@@ -90,10 +90,7 @@ public static class SharedParameterHelper
         _ = bindingMap.Insert(definition, binding, descriptor.GroupTypeId);
     }
 
-    private static bool IsBindingCorrect(
-        Document doc,
-        ElementBinding? existing,
-        SharedParameterDescriptor descriptor)
+    private static bool IsBindingCorrect(Document doc, ElementBinding? existing, SharedParameterDescriptor descriptor)
     {
         if (existing == null)
         {
