@@ -528,10 +528,13 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
 
         SiteLayoutParametersWindow window = ServiceProviderHost.GetRequiredService<SiteLayoutParametersWindow>();
 
-        window.ViewModel.LoadParameters(parameters);
-        double lastTypicalFloorSaleableArea = parameters.TypicalFloorSaleableAreaSqM;
-        double lastBuiltInCommercialArea = parameters.BuiltInCommercialAreaSqM;
-        double lastAttachedCommercialArea = parameters.AttachedCommercialAreaSqM;
+        // Получаем актуальные параметры из массы, чтобы отобразить правильные значения
+        var actualParameters = GetParametersFromMass(massInstance);
+        window.ViewModel.LoadParameters(actualParameters);
+
+        double lastTypicalFloorSaleableArea = actualParameters.TypicalFloorSaleableAreaSqM;
+        double lastBuiltInCommercialArea = actualParameters.BuiltInCommercialAreaSqM;
+        double lastAttachedCommercialArea = actualParameters.AttachedCommercialAreaSqM;
         window.ViewModel.ParametersChangedCallback = p =>
         {
             onParametersChanged?.Invoke(p);
