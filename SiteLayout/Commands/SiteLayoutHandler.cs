@@ -243,7 +243,7 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
                 UnitManager.MeterSqToFootSq(saleableCommercialAreaSqM), StorageType.Double);
             ParameterHelper.SetParamValue(symbol, ParameterConstants.TotalSaleableAreaParam,
                 UnitManager.MeterSqToFootSq(totalSaleableAreaSqM), StorageType.Double);
-            ParameterHelper.SetParamValue(massInstance, ParameterConstants.SaleableDensityParam,
+            ParameterHelper.SetParamValue(symbol, ParameterConstants.SaleableDensityParam,
                 saleableDensity, StorageType.Double);
         });
 
