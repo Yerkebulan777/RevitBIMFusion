@@ -20,10 +20,7 @@ public static class SharedParameterHelper
     /// <param name="doc">The Revit document.</param>
     /// <param name="app">The Revit application (needed for shared parameter file access).</param>
     /// <param name="descriptors">Parameter descriptors to ensure.</param>
-    public static void EnsureProjectSharedParameters(
-        Document doc,
-        Application app,
-        IEnumerable<SharedParameterDescriptor> descriptors)
+    public static void EnsureProjectSharedParameters(Document doc, Application app, IEnumerable<SharedParameterDescriptor> descriptors)
     {
         string originalFilePath = app.SharedParametersFilename;
         string tempFilePath = Path.Combine(Path.GetTempPath(), $"RevitBIMFusion_{Guid.NewGuid():N}.txt");
@@ -52,10 +49,7 @@ public static class SharedParameterHelper
         }
     }
 
-    private static void EnsureSingleParameter(
-        Document doc,
-        DefinitionGroup defGroup,
-        SharedParameterDescriptor descriptor)
+    private static void EnsureSingleParameter(Document doc, DefinitionGroup defGroup, SharedParameterDescriptor descriptor)
     {
         // Create external definition with stable GUID
         var options = new ExternalDefinitionCreationOptions(descriptor.Name, descriptor.SpecTypeId)
