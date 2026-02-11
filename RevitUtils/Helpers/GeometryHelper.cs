@@ -455,9 +455,9 @@ public static class GeometryHelper
     }
 
     /// <summary>
-    /// Рекурсивно находит максимальную площадь горизонтальной грани (направленной вниз)
+    /// Рекурсивно суммирует площадь всех горизонтальных граней, направленных вниз (Footprint).
     /// </summary>
-    public static void GetHorizontalFaceArea(GeometryObject geometryObject, ref double maxAreaSqFt)
+    public static void GetTotalHorizontalDownFaceArea(GeometryObject geometryObject, ref double totalAreaSqFt)
     {
         switch (geometryObject)
         {
@@ -465,7 +465,7 @@ public static class GeometryHelper
 
                 foreach (GeometryObject instanceObject in geometryInstance.GetInstanceGeometry())
                 {
-                    GetHorizontalFaceArea(instanceObject, ref maxAreaSqFt);
+                    GetTotalHorizontalDownFaceArea(instanceObject, ref totalAreaSqFt);
                 }
                 break;
 
@@ -487,9 +487,7 @@ public static class GeometryHelper
                     }
                     else
                     {
-                        // 2. Fallback для криволинейных форм (например, низ RuledFace)
-                        // Если грань не PlanarFace, она все равно может быть горизонтальной "внизу" массы.
-                        // Проверяем нормаль в центре UV области.
+                        // 2. Fallback для криволинейных форм
                         try
                         {
                             BoundingBoxUV bbox = face.GetBoundingBox();
@@ -503,16 +501,13 @@ public static class GeometryHelper
                         }
                         catch
                         {
-                            // Игнорируем ошибки вычисления нормали для сложных поверхностей
+                            // Игнорируем ошибки
                         }
                     }
 
                     if (isHorizontal)
                     {
-                        if (face.Area > maxAreaSqFt)
-                        {
-                            maxAreaSqFt = face.Area;
-                        }
+                        totalAreaSqFt += face.Area;
                     }
                 }
                 break;

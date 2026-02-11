@@ -329,7 +329,7 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
 
         GeometryElement? geometry = massInstance.get_Geometry(options);
 
-        if (geometry is null || !geometry.IsElementGeometry)
+        if (geometry is null)
         {
             _logger.LogWarning("Mass #{Id}: invalid geometry", massInstance.Id);
             return maxAreaSqFt;
@@ -337,7 +337,7 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
 
         foreach (GeometryObject geometryObject in geometry)
         {
-            GeometryHelper.GetHorizontalFaceArea(geometryObject, ref maxAreaSqFt);
+            GeometryHelper.GetTotalHorizontalDownFaceArea(geometryObject, ref maxAreaSqFt);
         }
 
         return maxAreaSqFt;
@@ -355,7 +355,7 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
 
         GeometryElement? geometry = massInstance.get_Geometry(options);
 
-        if (geometry is null || !geometry.IsElementGeometry)
+        if (geometry is null)
         {
             _logger.LogWarning("Mass #{Id}: invalid geometry for volume", massInstance.Id);
             return totalVolumeCuFt;
