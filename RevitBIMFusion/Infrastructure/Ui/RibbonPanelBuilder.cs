@@ -15,16 +15,17 @@ internal static class RibbonPanelBuilder
 
         RibbonPanel panel = application.CreatePanel("Commands", "RevitBIMFusion");
 
-        panel.AddPushButton<ApartographyDispatchedCommand>("Apartography")
-            .SetAvailabilityController<GraphicalViewAvailabilityController>()
-            .SetImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon16.png")
-            .SetLargeImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon32.png")
-            .SetToolTip("Автоматическая квартирография");
-
         panel.AddPushButton<SiteLayoutDispatchedCommand>(" SiteLayout ")
             .SetAvailabilityController<GraphicalViewAvailabilityController>()
             .SetImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon16.png")
             .SetLargeImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon32.png")
             .SetToolTip("Концептуальная посадка зданий");
+
+
+        //panel.AddPushButton<ApartographyDispatchedCommand>("Apartography")
+        //    .SetAvailabilityController<GraphicalViewAvailabilityController>()
+        //    .SetImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon16.png")
+        //    .SetLargeImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon32.png")
+        //    .SetToolTip("Автоматическая квартирография");
     }
 }
