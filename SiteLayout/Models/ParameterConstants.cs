@@ -44,6 +44,13 @@ namespace SiteLayout.Models
         public static IReadOnlyList<SharedParameterDescriptor> ProjectSharedParameters { get; } =
         [
             new SharedParameterDescriptor(
+                TotalBuildingAreaParam,
+                new Guid("0FA8F9D0-0E40-4CF9-9AD6-5A33D2DA5C8E"),
+                SpecTypeId.Area,
+                GroupTypeId.AnalysisResults,
+                BuiltInCategory.OST_Mass),
+
+            new SharedParameterDescriptor(
                 BuildingVolumeParam,
                 new Guid("D3187975-01C0-4746-8583-CF1CBFED6F6B"),
                 SpecTypeId.Volume,
