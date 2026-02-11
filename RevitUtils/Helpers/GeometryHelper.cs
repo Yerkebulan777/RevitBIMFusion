@@ -455,7 +455,7 @@ public static class GeometryHelper
     }
 
     /// <summary>
-    /// Рекурсивно суммирует площадь горизонтальных граней (Footprint), независимо от направления нормали.
+    /// Рекурсивно суммирует площадь нижних горизонтальных граней (Footprint).
     /// </summary>
     public static void GetTotalHorizontalDownFaceArea(GeometryObject geometryObject, ref double totalAreaSqFt)
     {
@@ -471,7 +471,7 @@ public static class GeometryHelper
 
             case Solid solid when solid.Faces.Size > 0:
 
-                double maxHorizontalArea = 0.0;
+                double horizontalArea = 0.0;
 
                 foreach (Face face in solid.Faces)
                 {
@@ -480,17 +480,58 @@ public static class GeometryHelper
                         continue;
                     }
 
-                    if (normal!.IsAlmostEqualTo(XYZ.BasisZ) || normal.IsAlmostEqualTo(XYZ.BasisZ.Negate()))
+                    if (normal!.IsAlmostEqualTo(XYZ.BasisZ.Negate()))
                     {
-                        maxHorizontalArea = Math.Max(maxHorizontalArea, face.Area);
+                        horizontalArea += GetHorizontalFaceArea(face);
                     }
                 }
 
-                if (maxHorizontalArea > 0.0)
+                if (horizontalArea > 0.0)
                 {
-                    totalAreaSqFt += maxHorizontalArea;
+                    totalAreaSqFt += horizontalArea;
                 }
                 break;
+        }
+    }
+
+    private static double GetHorizontalFaceArea(Face face)
+    {
+        try
+        {
+            IList<CurveLoop> loops = face.GetEdgesAsCurveLoops();
+            if (loops == null || loops.Count == 0)
+            {
+                return face.Area;
+            }
+
+            double outerArea = 0.0;
+            double innerAreas = 0.0;
+
+            foreach (CurveLoop loop in loops)
+            {
+                double loopArea = CalculatePolygonArea(loop.ToList());
+                if (loopArea <= 0.0)
+                {
+                    continue;
+                }
+
+                if (loopArea > outerArea)
+                {
+                    innerAreas += outerArea;
+                    outerArea = loopArea;
+                }
+                else
+                {
+                    innerAreas += loopArea;
+                }
+            }
+
+            double result = outerArea - innerAreas;
+            return result > 0.0 ? result : Math.Abs(face.Area);
+        }
+        catch
+        {
+            return face.Area;
         }
     }
 
