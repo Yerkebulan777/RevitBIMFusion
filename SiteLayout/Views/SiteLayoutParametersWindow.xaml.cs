@@ -18,6 +18,7 @@ namespace SiteLayout.Views
         {
             InitializeComponent();
             InitializeWindow();
+            Loaded += OnWindowLoaded;
 
             ViewModel = viewModel;
             DataContext = viewModel;
@@ -26,15 +27,44 @@ namespace SiteLayout.Views
 
         }
 
+        private void OnWindowLoaded(object sender, RoutedEventArgs e)
+        {
+            UpdateLayout();
+
+            RootGrid.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+
+            Size desiredSize = RootGrid.DesiredSize;
+            Size chromeSize = GetWindowChromeSize();
+            Thickness margin = RootGrid.Margin;
+
+            SizeToContent = SizeToContent.Manual;
+            Width = desiredSize.Width + margin.Left + margin.Right + chromeSize.Width;
+            Height = desiredSize.Height + margin.Top + margin.Bottom + chromeSize.Height;
+        }
+
+        private Size GetWindowChromeSize()
+        {
+            Thickness frame = SystemParameters.WindowNonClientFrameThickness;
+            double captionHeight = SystemParameters.WindowCaptionHeight;
+
+            double chromeWidth = frame.Left + frame.Right;
+            double chromeHeight = frame.Top + frame.Bottom + captionHeight;
+
+            return new Size(chromeWidth, chromeHeight);
+        }
+
         private void InitializeWindow()
         {
-            Width = 500;
-            Height = 600;
             ShowInTaskbar = false;
             ResizeMode = ResizeMode.NoResize;
             SizeToContent = SizeToContent.WidthAndHeight;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
-            _ = new System.Windows.Interop.WindowInteropHelper(this) { Owner = Autodesk.Windows.ComponentManager.ApplicationWindow };
+
+            new System.Windows.Interop.WindowInteropHelper(this)
+            {
+                Owner = Autodesk.Windows.ComponentManager.ApplicationWindow
+            };
+
         }
 
         private void OkButton_Click(object sender, RoutedEventArgs e)
