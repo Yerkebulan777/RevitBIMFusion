@@ -455,7 +455,7 @@ public static class GeometryHelper
     }
 
     /// <summary>
-    /// Рекурсивно суммирует площадь всех горизонтальных граней, направленных вниз (Footprint).
+    /// Рекурсивно суммирует площадь горизонтальных граней (Footprint), независимо от направления нормали.
     /// </summary>
     public static void GetTotalHorizontalDownFaceArea(GeometryObject geometryObject, ref double totalAreaSqFt)
     {
@@ -471,46 +471,49 @@ public static class GeometryHelper
 
             case Solid solid when solid.Faces.Size > 0:
 
-                XYZ direction = XYZ.BasisZ.Negate();
+                double maxHorizontalArea = 0.0;
 
                 foreach (Face face in solid.Faces)
                 {
-                    bool isHorizontal = false;
-
-                    // 1. Быстрая и точная проверка для плоских граней
-                    if (face is PlanarFace planarFace)
+                    if (!TryGetHorizontalFaceNormal(face, out XYZ? normal))
                     {
-                        if (planarFace.FaceNormal.IsAlmostEqualTo(direction))
-                        {
-                            isHorizontal = true;
-                        }
-                    }
-                    else
-                    {
-                        // 2. Fallback для криволинейных форм
-                        try
-                        {
-                            BoundingBoxUV bbox = face.GetBoundingBox();
-                            UV center = (bbox.Min + bbox.Max) / 2.0;
-                            XYZ normal = face.ComputeNormal(center);
-
-                            if (normal.IsAlmostEqualTo(direction))
-                            {
-                                isHorizontal = true;
-                            }
-                        }
-                        catch
-                        {
-                            // Игнорируем ошибки
-                        }
+                        continue;
                     }
 
-                    if (isHorizontal)
+                    if (normal!.IsAlmostEqualTo(XYZ.BasisZ) || normal.IsAlmostEqualTo(XYZ.BasisZ.Negate()))
                     {
-                        totalAreaSqFt += face.Area;
+                        maxHorizontalArea = Math.Max(maxHorizontalArea, face.Area);
                     }
                 }
+
+                if (maxHorizontalArea > 0.0)
+                {
+                    totalAreaSqFt += maxHorizontalArea;
+                }
                 break;
+        }
+    }
+
+    private static bool TryGetHorizontalFaceNormal(Face face, out XYZ? normal)
+    {
+        normal = null;
+
+        if (face is PlanarFace planarFace)
+        {
+            normal = planarFace.FaceNormal;
+            return true;
+        }
+
+        try
+        {
+            BoundingBoxUV bbox = face.GetBoundingBox();
+            UV center = (bbox.Min + bbox.Max) / 2.0;
+            normal = face.ComputeNormal(center);
+            return true;
+        }
+        catch
+        {
+            return false;
         }
     }
 
