@@ -508,12 +508,13 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
 
         string familyName = massInstance.Symbol?.FamilyName ?? massInstance.Symbol?.Family?.Name ?? massInstance.Name;
 
-        massInstance.SetTypeName(string.Format(CultureInfo.InvariantCulture, "{0} ({1}x{2}x{3})м", familyName, FormatSize(sizeX), FormatSize(sizeY), FormatSize(sizeZ)));
+        massInstance.SetTypeName(string.Format(CultureInfo.InvariantCulture, "{0} ({1}x{2}x{3})", familyName, FormatSize(sizeX), FormatSize(sizeY), FormatSize(sizeZ)));
     }
 
     private static string FormatSize(double length)
     {
-        return UnitManager.FootToMt(length).ToString("0.###", CultureInfo.InvariantCulture);
+        double roundedMeters = UnitManager.FootToMt(length, 1);
+        return roundedMeters.ToString("0.0", CultureInfo.InvariantCulture);
     }
 
     private bool ShowParametersWindow(SiteLayoutParameters? parameters, FamilyInstance massInstance, Action<SiteLayoutParameters>? onParametersChanged, out SiteLayoutParameters? result)
@@ -567,11 +568,7 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
         viewModel.SaleableDensity = densityParameter.AsDouble();
     }
 
-    private static bool HasSaleableAreaChanges(
-        SiteLayoutParameters parameters,
-        ref double lastTypicalFloorSaleableArea,
-        ref double lastBuiltInCommercialArea,
-        ref double lastAttachedCommercialArea)
+    private static bool HasSaleableAreaChanges(SiteLayoutParameters parameters, ref double lastTypicalFloorSaleableArea, ref double lastBuiltInCommercialArea, ref double lastAttachedCommercialArea)
     {
         const double tolerance = 0.001;
         bool hasChanges = Math.Abs(parameters.TypicalFloorSaleableAreaSqM - lastTypicalFloorSaleableArea) > tolerance
@@ -580,9 +577,9 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
 
         if (hasChanges)
         {
-            lastTypicalFloorSaleableArea = parameters.TypicalFloorSaleableAreaSqM;
             lastBuiltInCommercialArea = parameters.BuiltInCommercialAreaSqM;
             lastAttachedCommercialArea = parameters.AttachedCommercialAreaSqM;
+            lastTypicalFloorSaleableArea = parameters.TypicalFloorSaleableAreaSqM;
         }
 
         return hasChanges;
