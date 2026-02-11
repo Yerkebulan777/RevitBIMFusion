@@ -65,7 +65,7 @@
             Grid.Column="1"
             Margin="5,0"
             VerticalAlignment="Center"
-            ClearButtonEnabled="True"
+            ClearButtonEnabled="False"
             IsEnabled="{Binding IsEditable}"
             Maximum="50"
             Minimum="1"
@@ -87,6 +87,7 @@
             Grid.Column="1"
             Margin="5,0"
             VerticalAlignment="Center"
+            ClearButtonEnabled="False"
             IsEnabled="{Binding IsEditable}"
             Maximum="3000"
             Minimum="300"
@@ -108,7 +109,7 @@
             Grid.Column="1"
             Margin="5,0"
             VerticalAlignment="Center"
-            ClearButtonEnabled="True"
+            ClearButtonEnabled="False"
             IsEnabled="{Binding IsEditable}"
             Maximum="9000"
             Minimum="2500"
@@ -130,7 +131,7 @@
             Grid.Column="1"
             Margin="5,0"
             VerticalAlignment="Center"
-            ClearButtonEnabled="True"
+            ClearButtonEnabled="False"
             IsEnabled="{Binding IsEditable}"
             Maximum="4600"
             Minimum="2500"
@@ -204,9 +205,7 @@
             VerticalAlignment="Center"
             Background="#F6F6F6"
             CornerRadius="6">
-            <Grid
-                Name="TotalBuildingAreaPanel"
-                VerticalAlignment="Center">
+            <Grid Name="TotalBuildingAreaPanel" VerticalAlignment="Center">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="360" />
                     <ColumnDefinition Width="140" />
@@ -229,7 +228,7 @@
             </Grid>
         </Border>
 
-        <!--  Реализуемая плотность  -->
+        <!--  Реализуемая плотность здания  -->
         <Border
             Name="SaleableDensityBorder"
             Grid.Row="8"
@@ -238,9 +237,7 @@
             VerticalAlignment="Center"
             Background="#F6F6F6"
             CornerRadius="6">
-            <Grid
-                Name="SaleableDensityPanel"
-                VerticalAlignment="Center">
+            <Grid Name="SaleableDensityPanel" VerticalAlignment="Center">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="360" />
                     <ColumnDefinition Width="140" />

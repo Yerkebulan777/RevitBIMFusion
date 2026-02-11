@@ -68,7 +68,7 @@ public static class SharedParameterHelper
         BindingMap bindingMap = doc.ParameterBindings;
         ElementBinding? existingBinding = bindingMap.get_Item(definition) as ElementBinding;
 
-        if (IsBindingCorrect(doc, existingBinding, descriptor))
+        if (IsBindingCorrect(doc, definition, existingBinding, descriptor))
         {
             return;
         }
@@ -90,9 +90,14 @@ public static class SharedParameterHelper
         _ = bindingMap.Insert(definition, binding, descriptor.GroupTypeId);
     }
 
-    private static bool IsBindingCorrect(Document doc, ElementBinding? existing, SharedParameterDescriptor descriptor)
+    private static bool IsBindingCorrect(Document doc, ExternalDefinition definition, ElementBinding? existing, SharedParameterDescriptor descriptor)
     {
         if (existing == null)
+        {
+            return false;
+        }
+
+        if (definition.GetDataType() != descriptor.SpecTypeId)
         {
             return false;
         }

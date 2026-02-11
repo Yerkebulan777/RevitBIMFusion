@@ -455,9 +455,9 @@ public static class GeometryHelper
     }
 
     /// <summary>
-    /// Рекурсивно суммирует площадь нижних горизонтальных граней (Footprint).
+    /// Рекурсивно находит максимальную площадь нижней горизонтальной грани (Footprint).
     /// </summary>
-    public static void GetTotalHorizontalDownFaceArea(GeometryObject geometryObject, ref double totalAreaSqFt)
+    public static void GetMaxHorizontalDownFaceArea(GeometryObject geometryObject, ref double maxAreaSqFt)
     {
         switch (geometryObject)
         {
@@ -465,7 +465,7 @@ public static class GeometryHelper
 
                 foreach (GeometryObject instanceObject in geometryInstance.GetInstanceGeometry())
                 {
-                    GetTotalHorizontalDownFaceArea(instanceObject, ref totalAreaSqFt);
+                    GetMaxHorizontalDownFaceArea(instanceObject, ref maxAreaSqFt);
                 }
                 break;
 
@@ -486,9 +486,9 @@ public static class GeometryHelper
                     }
                 }
 
-                if (horizontalArea > 0.0)
+                if (horizontalArea > maxAreaSqFt)
                 {
-                    totalAreaSqFt += horizontalArea;
+                    maxAreaSqFt = horizontalArea;
                 }
                 break;
         }
@@ -502,6 +502,17 @@ public static class GeometryHelper
             if (loops == null || loops.Count == 0)
             {
                 return face.Area;
+            }
+
+            foreach (CurveLoop loop in loops)
+            {
+                foreach (Curve curve in loop)
+                {
+                    if (curve is not Line)
+                    {
+                        return face.Area;
+                    }
+                }
             }
 
             double outerArea = 0.0;

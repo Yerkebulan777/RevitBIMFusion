@@ -193,7 +193,7 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
     private void FinalizeAndBindMass(Document doc, FamilyInstance massInstance, SiteLayoutParameters parameters, Level baseLevel, View? view)
     {
         double areaInSqFt = CalculateMassArea(massInstance);
-        double footprintArea = RoundToNearest(UnitManager.FootSqToMeterSq(areaInSqFt), 50);
+        double footprintArea = UnitManager.FootSqToMeterSq(areaInSqFt);
         _logger.LogInformation("Area: {Area}m²", footprintArea);
         double volumeInCuFt = CalculateMassVolume(massInstance);
         double volumeM3 = Math.Round(UnitManager.CubicFootToCubicMeter(volumeInCuFt), 2);
@@ -211,6 +211,8 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
 
             ParameterHelper.SetParamValue(symbol, ParameterConstants.TotalBuildingAreaParam,
                 UnitManager.MeterSqToFootSq(footprintArea), StorageType.Double);
+            ParameterHelper.SetParamValue(massInstance, ParameterConstants.TotalBuildingAreaParam,
+                UnitManager.MeterSqToFootSq(footprintArea), StorageType.Double);
             doc.Regenerate();
         });
 
@@ -227,8 +229,9 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
         double saleableCommercialAreaSqM = parameters.BuiltInCommercialAreaSqM + parameters.AttachedCommercialAreaSqM;
         double totalSaleableAreaSqM = saleableApartmentAreaSqM + saleableCommercialAreaSqM;
 
-        Parameter? densityParam = ParameterHelper.GetInstanceOrTypeParameter(massInstance, ParameterConstants.SaleableDensityParam);
-        double saleableDensity = densityParam?.AsDouble() ?? 0.0;
+        Parameter? landAreaParam = ParameterHelper.GetInstanceOrTypeParameter(massInstance, ParameterConstants.SiteAreaParameterName);
+        double landAreaSqM = landAreaParam is null ? 0.0 : UnitManager.FootSqToMeterSq(landAreaParam.AsDouble());
+        double saleableDensity = landAreaSqM > 0 ? totalSaleableAreaSqM / landAreaSqM : 0.0;
 
         TransactionHelper.CreateTransaction(doc, "Обновить общие параметры проекта", () =>
         {
@@ -240,7 +243,7 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
                 UnitManager.MeterSqToFootSq(saleableCommercialAreaSqM), StorageType.Double);
             ParameterHelper.SetParamValue(symbol, ParameterConstants.TotalSaleableAreaParam,
                 UnitManager.MeterSqToFootSq(totalSaleableAreaSqM), StorageType.Double);
-            ParameterHelper.SetParamValue(symbol, ParameterConstants.SaleableDensityParam,
+            ParameterHelper.SetParamValue(massInstance, ParameterConstants.SaleableDensityParam,
                 saleableDensity, StorageType.Double);
         });
 
@@ -337,7 +340,7 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
 
         foreach (GeometryObject geometryObject in geometry)
         {
-            GeometryHelper.GetTotalHorizontalDownFaceArea(geometryObject, ref maxAreaSqFt);
+            GeometryHelper.GetMaxHorizontalDownFaceArea(geometryObject, ref maxAreaSqFt);
         }
 
         return maxAreaSqFt;
@@ -466,13 +469,13 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
             return;
         }
 
-        double parapetHeightMm = RoundToNearest(parameters.ParapetHeightMm, 50);
-        double firstFloorHeightMm = RoundToNearest(parameters.FirstFloorHeightMm, 50);
-        double typicalFloorHeightMm = RoundToNearest(parameters.TypicalFloorHeightMm, 50);
-        double totalBuildingAreaMeterSq = RoundToNearest(parameters.TotalBuildingAreaMeterSq, 5);
-        double builtInCommercialAreaSqM = RoundToNearest(parameters.BuiltInCommercialAreaSqM, 5);
-        double attachedCommercialAreaSqM = RoundToNearest(parameters.AttachedCommercialAreaSqM, 5);
-        double typicalFloorSaleableAreaSqM = RoundToNearest(parameters.TypicalFloorSaleableAreaSqM, 5);
+        double parapetHeightMm = parameters.ParapetHeightMm;
+        double firstFloorHeightMm = parameters.FirstFloorHeightMm;
+        double typicalFloorHeightMm = parameters.TypicalFloorHeightMm;
+        double totalBuildingAreaMeterSq = parameters.TotalBuildingAreaMeterSq;
+        double builtInCommercialAreaSqM = parameters.BuiltInCommercialAreaSqM;
+        double attachedCommercialAreaSqM = parameters.AttachedCommercialAreaSqM;
+        double typicalFloorSaleableAreaSqM = parameters.TypicalFloorSaleableAreaSqM;
 
         TransactionHelper.CreateTransaction(doc, "Обновить параметры семейства формы", () =>
         {
@@ -486,11 +489,6 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
             ParameterHelper.SetParamValue(symbol, ParameterConstants.TotalBuildingAreaParam, UnitManager.MeterSqToFootSq(totalBuildingAreaMeterSq), StorageType.Double);
             doc.Regenerate();
         });
-    }
-
-    private static double RoundToNearest(double value, double increment)
-    {
-        return Math.Round(value / increment, MidpointRounding.AwayFromZero) * increment;
     }
 
     private static void UpdateMassTypeName(FamilyInstance massInstance, View? view)
@@ -531,6 +529,13 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
         // Получаем актуальные параметры из массы, чтобы отобразить правильные значения
         var actualParameters = GetParametersFromMass(massInstance);
         window.ViewModel.LoadParameters(actualParameters);
+
+        if (window.ViewModel.TotalBuildingAreaSqM <= 0.001)
+        {
+            double areaInSqFt = CalculateMassArea(massInstance);
+            double footprintArea = UnitManager.FootSqToMeterSq(areaInSqFt);
+            window.ViewModel.TotalBuildingAreaSqM = footprintArea;
+        }
 
         double lastTypicalFloorSaleableArea = actualParameters.TypicalFloorSaleableAreaSqM;
         double lastBuiltInCommercialArea = actualParameters.BuiltInCommercialAreaSqM;

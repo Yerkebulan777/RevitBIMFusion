@@ -83,7 +83,8 @@ namespace SiteLayout.Models
                 new Guid("38AD3782-6A57-4C05-B945-AB76228BE4FA"),
                 SpecTypeId.Number,
                 GroupTypeId.AnalysisResults,
-                BuiltInCategory.OST_Mass),
+                BuiltInCategory.OST_Mass,
+                IsInstance: true),
         ];
     }
 }
