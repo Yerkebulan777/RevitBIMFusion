@@ -27,8 +27,15 @@ public static class SharedParameterHelper
 
         try
         {
-            // Create temp shared parameter file
-            using (File.Create(tempFilePath)) { }
+            // Create temp shared parameter file with valid header
+            using (StreamWriter sw = File.CreateText(tempFilePath))
+            {
+                sw.WriteLine("# This is a Revit shared parameter file.");
+                sw.WriteLine("*META	VERSION	MINVERSION");
+                sw.WriteLine("META	2	1");
+                sw.WriteLine("*GROUP	ID	NAME");
+                sw.WriteLine("*PARAM	GUID	NAME	DATATYPE	DATACATEGORY	GROUP	VISIBLE	DESCRIPTION	USERMODIFIABLE");
+            }
 
             app.SharedParametersFilename = tempFilePath;
             DefinitionFile defFile = app.OpenSharedParameterFile();
@@ -148,8 +155,15 @@ public static class SharedParameterHelper
 
         try
         {
-            // Create temp shared parameter file
-            using (File.Create(tempFilePath)) { }
+            // Create temp shared parameter file with valid header
+            using (StreamWriter sw = File.CreateText(tempFilePath))
+            {
+                sw.WriteLine("# This is a Revit shared parameter file.");
+                sw.WriteLine("*META	VERSION	MINVERSION");
+                sw.WriteLine("META	2	1");
+                sw.WriteLine("*GROUP	ID	NAME");
+                sw.WriteLine("*PARAM	GUID	NAME	DATATYPE	DATACATEGORY	GROUP	VISIBLE	DESCRIPTION	USERMODIFIABLE");
+            }
 
             app.SharedParametersFilename = tempFilePath;
             DefinitionFile defFile = app.OpenSharedParameterFile();
