@@ -82,7 +82,7 @@ namespace SiteLayout.Models
                 SaleableDensityParam,
                 new Guid("38AD3782-6A57-4C05-B945-AB76228BE4FA"),
                 SpecTypeId.Number,
-                GroupTypeId.AnalysisResults,
+                GroupTypeId.Data,
                 BuiltInCategory.OST_Mass),
         ];
     }

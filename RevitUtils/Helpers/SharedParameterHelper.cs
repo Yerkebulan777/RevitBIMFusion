@@ -173,10 +173,17 @@ public static class SharedParameterHelper
             FamilyManager familyManager = familyDoc.FamilyManager;
             FamilyParameter? existingParam = familyManager.get_Parameter(descriptor.Name);
 
-            if (existingParam is null)
+            if (existingParam is not null)
             {
-                familyManager.AddParameter(definition, descriptor.GroupTypeId, descriptor.IsInstance);
+                if (existingParam.IsShared && existingParam.GUID == descriptor.Guid)
+                {
+                    return;
+                }
+
+                familyManager.RemoveParameter(existingParam);
             }
+
+            familyManager.AddParameter(definition, descriptor.GroupTypeId, descriptor.IsInstance);
         }
         finally
         {
