@@ -185,7 +185,7 @@ public sealed class SiteLayoutHandler(
             _logger.LogWarning("Family '{Name}': EditFamily returned null", family.Name);
             return;
         }
-        
+
         if (!familyDoc.IsFamilyDocument)
         {
             _logger.LogWarning("Edited family document '{Name}' is not a family document.", family.Name);
@@ -213,7 +213,7 @@ public sealed class SiteLayoutHandler(
                         }
                         catch (Exception ex)
                         {
-                             _logger.LogWarning("Failed to add shared param '{Name}': {Message}", descriptor.Name, ex.Message);
+                            _logger.LogWarning("Failed to add shared param '{Name}': {Message}", descriptor.Name, ex.Message);
                         }
                     }
                 }
@@ -230,7 +230,7 @@ public sealed class SiteLayoutHandler(
 
             if (familyModified)
             {
-                doc.LoadFamily(familyDoc, new FamilyLoadOptions());
+                familyDoc.LoadFamily(doc, new FamilyLoadOptions());
             }
         }
         finally
