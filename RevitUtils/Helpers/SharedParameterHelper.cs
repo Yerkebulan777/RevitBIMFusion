@@ -73,8 +73,10 @@ public static class SharedParameterHelper
         }
 
         BindingMap bindingMap = doc.ParameterBindings;
-        ElementBinding? existingBinding = bindingMap.get_Item(definition) as ElementBinding;
         Definition? projectDefinition = GetProjectDefinition(doc, descriptor.Guid);
+        ElementBinding? existingBinding = projectDefinition != null
+            ? bindingMap.get_Item(projectDefinition) as ElementBinding
+            : null;
 
         if (IsBindingCorrect(doc, projectDefinition, existingBinding, descriptor))
         {
@@ -82,9 +84,9 @@ public static class SharedParameterHelper
         }
 
         // Remove incorrect binding if present
-        if (existingBinding != null)
+        if (projectDefinition != null)
         {
-            _ = bindingMap.Remove(definition);
+            _ = bindingMap.Remove(projectDefinition);
         }
 
         // Create correct binding
