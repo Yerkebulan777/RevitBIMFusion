@@ -33,9 +33,19 @@ public sealed class SiteLayoutParameters
     public double TypicalFloorSaleableAreaSqM { get; set; } = 0.0;
 
     /// <summary>
-    /// Реализуемая площадь коммерции в квадратных метрах
+    /// Реализуемая встроенная площадь коммерции в квадратных метрах
     /// </summary>
-    public double SaleableCommercialAreaSqM { get; set; } = 0.0;
+    public double SaleableBuiltInCommercialAreaSqM { get; set; } = 0.0;
+
+    /// <summary>
+    /// Реализуемая пристроенная площадь коммерции в квадратных метрах
+    /// </summary>
+    public double SaleableAttachedCommercialAreaSqM { get; set; } = 0.0;
+
+    /// <summary>
+    /// Реализуемая площадь коммерции (встроенная + пристроенная) в квадратных метрах
+    /// </summary>
+    public double SaleableCommercialAreaSqM => SaleableBuiltInCommercialAreaSqM + SaleableAttachedCommercialAreaSqM;
 
     /// <summary>
     /// Флаг: семейство создано из линий (автоматически)

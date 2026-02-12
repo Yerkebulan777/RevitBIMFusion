@@ -23,6 +23,8 @@ namespace SiteLayout.Models
 
         // Параметры реализуемых площадей (типовые параметры).
         public const string TypicalFloorSaleableAreaParam = "Реализуемая площадь типового этажа";
+        public const string SaleableBuiltInCommercialAreaParam = "Реализуемая встроенная площадь коммерции";
+        public const string SaleableAttachedCommercialAreaParam = "Реализуемая пристроенная площадь коммерции";
         public const string SaleableCommercialAreaParam = "Реализуемая площадь коммерции";
         public const string SaleableApartmentAreaParam = "Реализуемая площадь квартир";
         public const string TotalSaleableAreaParam = "Общая реализуемая площадь";
@@ -61,6 +63,20 @@ namespace SiteLayout.Models
             new SharedParameterDescriptor(
                 SaleableCommercialAreaParam,
                 new Guid("D6C444F9-BA31-4429-BC2C-E6E7128992F7"),
+                SpecTypeId.Area,
+                GroupTypeId.AnalysisResults,
+                BuiltInCategory.OST_Mass),
+
+            new SharedParameterDescriptor(
+                SaleableBuiltInCommercialAreaParam,
+                new Guid("A1B2C3D4-E5F6-4A7B-8C9D-0E1F2A3B4C5D"),
+                SpecTypeId.Area,
+                GroupTypeId.AnalysisResults,
+                BuiltInCategory.OST_Mass),
+
+            new SharedParameterDescriptor(
+                SaleableAttachedCommercialAreaParam,
+                new Guid("B2C3D4E5-F6A7-4B8C-9D0E-1F2A3B4C5D6E"),
                 SpecTypeId.Area,
                 GroupTypeId.AnalysisResults,
                 BuiltInCategory.OST_Mass),

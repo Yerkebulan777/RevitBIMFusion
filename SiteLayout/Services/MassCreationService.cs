@@ -60,6 +60,8 @@ public class MassCreationService(ILogger<MassCreationService> logger)
             FamilyHelper.CreateParameter(fm, ParameterConstants.TypicalFloorHeightParam, SpecTypeId.Length, GroupTypeId.Data, isInstance: false);
             FamilyHelper.CreateParameter(fm, ParameterConstants.SiteAreaParameterName, SpecTypeId.Area, GroupTypeId.Data, isInstance: false);
             FamilyHelper.CreateParameter(fm, ParameterConstants.TypicalFloorSaleableAreaParam, SpecTypeId.Area, GroupTypeId.Data, isInstance: false);
+            FamilyHelper.CreateParameter(fm, ParameterConstants.SaleableBuiltInCommercialAreaParam, SpecTypeId.Area, GroupTypeId.Data, isInstance: false);
+            FamilyHelper.CreateParameter(fm, ParameterConstants.SaleableAttachedCommercialAreaParam, SpecTypeId.Area, GroupTypeId.Data, isInstance: false);
             FamilyHelper.CreateParameter(fm, ParameterConstants.CreatedFromLinesParam, SpecTypeId.Boolean.YesNo, GroupTypeId.Data, isInstance: false, value: 1);
         }
 

@@ -22,7 +22,8 @@ public class SiteLayoutParametersViewModel : INotifyPropertyChanged
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(BuildingVolumeM3));
                 OnPropertyChanged(nameof(IsTypicalFloorSaleableAreaValid));
-                OnPropertyChanged(nameof(IsSaleableCommercialAreaValid));
+                OnPropertyChanged(nameof(IsSaleableBuiltInCommercialAreaValid));
+                OnPropertyChanged(nameof(IsSaleableAttachedCommercialAreaValid));
                 NotifyParametersChanged();
             }
         }
@@ -198,9 +199,9 @@ public class SiteLayoutParametersViewModel : INotifyPropertyChanged
     }
 
     /// <summary>
-    /// Реализуемая площадь коммерции [м²]
+    /// Реализуемая встроенная площадь коммерции [м²]
     /// </summary>
-    public double SaleableCommercialAreaSqM
+    public double SaleableBuiltInCommercialAreaSqM
     {
         get;
         set
@@ -209,12 +210,38 @@ public class SiteLayoutParametersViewModel : INotifyPropertyChanged
             {
                 field = value;
                 OnPropertyChanged();
+                OnPropertyChanged(nameof(SaleableCommercialAreaSqM));
                 OnPropertyChanged(nameof(BuildingVolumeM3));
-                OnPropertyChanged(nameof(IsSaleableCommercialAreaValid));
+                OnPropertyChanged(nameof(IsSaleableBuiltInCommercialAreaValid));
                 NotifyParametersChanged();
             }
         }
     }
+
+    /// <summary>
+    /// Реализуемая пристроенная площадь коммерции [м²]
+    /// </summary>
+    public double SaleableAttachedCommercialAreaSqM
+    {
+        get;
+        set
+        {
+            if (Math.Abs(field - value) > 0.001)
+            {
+                field = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(SaleableCommercialAreaSqM));
+                OnPropertyChanged(nameof(BuildingVolumeM3));
+                OnPropertyChanged(nameof(IsSaleableAttachedCommercialAreaValid));
+                NotifyParametersChanged();
+            }
+        }
+    }
+
+    /// <summary>
+    /// Реализуемая площадь коммерции (встроенная + пристроенная) [м²]
+    /// </summary>
+    public double SaleableCommercialAreaSqM => SaleableBuiltInCommercialAreaSqM + SaleableAttachedCommercialAreaSqM;
 
     /// <summary>
     /// Реализуемая плотность здания
@@ -238,9 +265,14 @@ public class SiteLayoutParametersViewModel : INotifyPropertyChanged
     public bool IsTypicalFloorSaleableAreaValid => IsAreaValid(TypicalFloorSaleableAreaSqM);
 
     /// <summary>
-    /// Валидность реализуемой площади коммерции
+    /// Валидность реализуемой встроенной площади коммерции
     /// </summary>
-    public bool IsSaleableCommercialAreaValid => IsAreaValid(SaleableCommercialAreaSqM);
+    public bool IsSaleableBuiltInCommercialAreaValid => IsAreaValid(SaleableBuiltInCommercialAreaSqM);
+
+    /// <summary>
+    /// Валидность реализуемой пристроенной площади коммерции
+    /// </summary>
+    public bool IsSaleableAttachedCommercialAreaValid => IsAreaValid(SaleableAttachedCommercialAreaSqM);
 
     private bool IsAreaValid(double area) =>
         area > 0 &&
@@ -281,7 +313,8 @@ public class SiteLayoutParametersViewModel : INotifyPropertyChanged
             ParapetHeightMm = ParapetHeightMm,
             TotalBuildingAreaMeterSq = TotalBuildingAreaSqM,
             TypicalFloorSaleableAreaSqM = TypicalFloorSaleableAreaSqM,
-            SaleableCommercialAreaSqM = SaleableCommercialAreaSqM,
+            SaleableBuiltInCommercialAreaSqM = SaleableBuiltInCommercialAreaSqM,
+            SaleableAttachedCommercialAreaSqM = SaleableAttachedCommercialAreaSqM,
             IsCreatedFromLines = IsCreatedFromLines
         };
     }
@@ -294,7 +327,8 @@ public class SiteLayoutParametersViewModel : INotifyPropertyChanged
         ParapetHeightMm = parameters.ParapetHeightMm;
         TotalBuildingAreaSqM = parameters.TotalBuildingAreaMeterSq;
         TypicalFloorSaleableAreaSqM = parameters.TypicalFloorSaleableAreaSqM;
-        SaleableCommercialAreaSqM = parameters.SaleableCommercialAreaSqM;
+        SaleableBuiltInCommercialAreaSqM = parameters.SaleableBuiltInCommercialAreaSqM;
+        SaleableAttachedCommercialAreaSqM = parameters.SaleableAttachedCommercialAreaSqM;
         IsCreatedFromLines = parameters.IsCreatedFromLines;
     }
 

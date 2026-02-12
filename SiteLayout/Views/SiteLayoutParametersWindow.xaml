@@ -47,6 +47,7 @@
             <RowDefinition Height="45" />
             <RowDefinition Height="45" />
             <RowDefinition Height="45" />
+            <RowDefinition Height="45" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
@@ -157,16 +158,16 @@
             PreviewTextInput="NumericTextBox_PreviewTextInput"
             Text="{Binding TypicalFloorSaleableAreaSqM, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
 
-        <!--  Реализуемая площадь коммерции  -->
+        <!--  Реализуемая встроенная площадь коммерции  -->
         <TextBlock
-            Name="SaleableCommercialAreaLabel"
+            Name="SaleableBuiltInCommercialAreaLabel"
             Grid.Row="5"
             Grid.Column="0"
             Margin="5,0"
             VerticalAlignment="Center"
-            Text="Реализуемая площадь коммерции (м²):" />
+            Text="Реализуемая встроенная площадь коммерции (м²):" />
         <ui:TextBox
-            Name="SaleableCommercialAreaTextBox"
+            Name="SaleableBuiltInCommercialAreaTextBox"
             Grid.Row="5"
             Grid.Column="1"
             Margin="5,0"
@@ -174,12 +175,31 @@
             DataObject.Pasting="NumericTextBox_Pasting"
             IsEnabled="{Binding IsEditable}"
             PreviewTextInput="NumericTextBox_PreviewTextInput"
-            Text="{Binding SaleableCommercialAreaSqM, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+            Text="{Binding SaleableBuiltInCommercialAreaSqM, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+
+        <!--  Реализуемая пристроенная площадь коммерции  -->
+        <TextBlock
+            Name="SaleableAttachedCommercialAreaLabel"
+            Grid.Row="6"
+            Grid.Column="0"
+            Margin="5,0"
+            VerticalAlignment="Center"
+            Text="Реализуемая пристроенная площадь коммерции (м²):" />
+        <ui:TextBox
+            Name="SaleableAttachedCommercialAreaTextBox"
+            Grid.Row="6"
+            Grid.Column="1"
+            Margin="5,0"
+            VerticalAlignment="Center"
+            DataObject.Pasting="NumericTextBox_Pasting"
+            IsEnabled="{Binding IsEditable}"
+            PreviewTextInput="NumericTextBox_PreviewTextInput"
+            Text="{Binding SaleableAttachedCommercialAreaSqM, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
 
         <!--  Общая площадь здания  -->
         <Border
             Name="TotalBuildingAreaBorder"
-            Grid.Row="6"
+            Grid.Row="7"
             Grid.ColumnSpan="2"
             Height="50"
             VerticalAlignment="Center"
@@ -211,7 +231,7 @@
         <!--  Реализуемая плотность здания  -->
         <Border
             Name="SaleableDensityBorder"
-            Grid.Row="7"
+            Grid.Row="8"
             Grid.ColumnSpan="2"
             Height="45"
             VerticalAlignment="Center"
@@ -243,7 +263,7 @@
         <!--  Индикатор источника создания  -->
         <TextBlock
             Name="CreationSourceTextBlock"
-            Grid.Row="8"
+            Grid.Row="9"
             Grid.ColumnSpan="2"
             Margin="5,0"
             HorizontalAlignment="Right"
@@ -255,7 +275,7 @@
 
         <StackPanel
             Name="ActionButtonsPanel"
-            Grid.Row="9"
+            Grid.Row="10"
             Grid.ColumnSpan="2"
             HorizontalAlignment="Right"
             VerticalAlignment="Bottom"
