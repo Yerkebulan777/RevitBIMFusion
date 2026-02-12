@@ -537,17 +537,10 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
             window.ViewModel.TotalBuildingAreaSqM = footprintArea;
         }
 
-        double lastTypicalFloorSaleableArea = actualParameters.TypicalFloorSaleableAreaSqM;
-        double lastBuiltInCommercialArea = actualParameters.BuiltInCommercialAreaSqM;
-        double lastAttachedCommercialArea = actualParameters.AttachedCommercialAreaSqM;
         window.ViewModel.ParametersChangedCallback = p =>
         {
             onParametersChanged?.Invoke(p);
-
-            if (HasSaleableAreaChanges(p, ref lastTypicalFloorSaleableArea, ref lastBuiltInCommercialArea, ref lastAttachedCommercialArea))
-            {
-                UpdateSaleableDensityFromMass(window.ViewModel, massInstance);
-            }
+            UpdateSaleableDensityFromMass(window.ViewModel, massInstance);
         };
 
         UpdateSaleableDensityFromMass(window.ViewModel, massInstance);
@@ -576,20 +569,4 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
         viewModel.SaleableDensity = densityParameter.AsDouble();
     }
 
-    private static bool HasSaleableAreaChanges(SiteLayoutParameters parameters, ref double lastTypicalFloorSaleableArea, ref double lastBuiltInCommercialArea, ref double lastAttachedCommercialArea)
-    {
-        const double tolerance = 0.001;
-        bool hasChanges = Math.Abs(parameters.TypicalFloorSaleableAreaSqM - lastTypicalFloorSaleableArea) > tolerance
-            || Math.Abs(parameters.BuiltInCommercialAreaSqM - lastBuiltInCommercialArea) > tolerance
-            || Math.Abs(parameters.AttachedCommercialAreaSqM - lastAttachedCommercialArea) > tolerance;
-
-        if (hasChanges)
-        {
-            lastBuiltInCommercialArea = parameters.BuiltInCommercialAreaSqM;
-            lastAttachedCommercialArea = parameters.AttachedCommercialAreaSqM;
-            lastTypicalFloorSaleableArea = parameters.TypicalFloorSaleableAreaSqM;
-        }
-
-        return hasChanges;
-    }
 }
