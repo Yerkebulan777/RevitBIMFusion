@@ -218,7 +218,7 @@ public sealed class SiteLayoutHandler(
 
                     if (fm.get_Parameter(ParameterConstants.TotalFloorsParam) is null)
                     {
-                        FamilyParameter p = FamilyHelper.CreateParameter(fm, ParameterConstants.TotalFloorsParam, SpecTypeId.Integer, GroupTypeId.General, false, null);
+                        FamilyParameter p = FamilyHelper.CreateParameter(fm, ParameterConstants.TotalFloorsParam, SpecTypeId.Number, GroupTypeId.Data, false, null);
                         if (fm.CurrentType is null) fm.NewType("Default");
                         try { fm.Set(p, 1); } catch { }
                         familyModified = true;
@@ -226,19 +226,19 @@ public sealed class SiteLayoutHandler(
 
                     if (fm.get_Parameter(ParameterConstants.ParapetHeightParam) is null)
                     {
-                        FamilyHelper.CreateParameter(fm, ParameterConstants.ParapetHeightParam, SpecTypeId.Length, GroupTypeId.Dimensions, false, UnitManager.MmToFoot(1000));
+                        FamilyHelper.CreateParameter(fm, ParameterConstants.ParapetHeightParam, SpecTypeId.Length, GroupTypeId.Data, false, UnitManager.MmToFoot(1000));
                         familyModified = true;
                     }
 
                     if (fm.get_Parameter(ParameterConstants.FirstFloorHeightParam) is null)
                     {
-                        FamilyHelper.CreateParameter(fm, ParameterConstants.FirstFloorHeightParam, SpecTypeId.Length, GroupTypeId.Dimensions, false, UnitManager.MmToFoot(3500));
+                        FamilyHelper.CreateParameter(fm, ParameterConstants.FirstFloorHeightParam, SpecTypeId.Length, GroupTypeId.Data, false, UnitManager.MmToFoot(3500));
                         familyModified = true;
                     }
 
                     if (fm.get_Parameter(ParameterConstants.TypicalFloorHeightParam) is null)
                     {
-                        FamilyHelper.CreateParameter(fm, ParameterConstants.TypicalFloorHeightParam, SpecTypeId.Length, GroupTypeId.Dimensions, false, UnitManager.MmToFoot(3000));
+                        FamilyHelper.CreateParameter(fm, ParameterConstants.TypicalFloorHeightParam, SpecTypeId.Length, GroupTypeId.Data, false, UnitManager.MmToFoot(3000));
                         familyModified = true;
                     }
 
