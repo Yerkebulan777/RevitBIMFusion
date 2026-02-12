@@ -13,18 +13,20 @@ public class MassCreationService(ILogger<MassCreationService> logger)
     {
         if (boundaryCurves is null || boundaryCurves.Count == 0)
         {
+            _logger.LogError("CreateMass called with null or empty boundary curves");
             throw new ArgumentException("Boundary curves cannot be null or empty", nameof(boundaryCurves));
         }
 
         if (baseLevel is null)
         {
+            _logger.LogError("CreateMass called with null baseLevel");
             throw new ArgumentNullException(nameof(baseLevel));
         }
 
         double heightInFeet = UnitManager.MmToFoot(parameters.TotalHeightMm);
 
-        _logger.LogInformation("Creating mass: {Count} curves, H={Height:F0}mm, level='{Level}'",
-            boundaryCurves.Count, parameters.TotalHeightMm, baseLevel.Name);
+        _logger.LogInformation("Creating mass: {Count} curves, H={Height:F0}mm ({HeightFt:F2}ft), level='{Level}', floors={Floors}",
+            boundaryCurves.Count, parameters.TotalHeightMm, heightInFeet, baseLevel.Name, parameters.TotalFloorsCount);
 
         // Callback для добавления кастомных параметров внутри транзакции familyDoc
         void ConfigureParameters(Document familyDoc)
@@ -67,10 +69,12 @@ public class MassCreationService(ILogger<MassCreationService> logger)
 
         if (massInstance is null)
         {
+            _logger.LogError("MassHelper.CreateMassGeometry returned null for {Count} curves, H={HeightFt:F2}ft, level='{Level}'",
+                boundaryCurves.Count, heightInFeet, baseLevel.Name);
             throw new InvalidOperationException("Не удалось создать геометрию массы. Проверьте замкнутость контура.");
         }
 
-        _logger.LogInformation("Mass #{Id} created", massInstance.Id);
+        _logger.LogInformation("Mass #{Id} created successfully", massInstance.Id);
 
         return massInstance;
     }

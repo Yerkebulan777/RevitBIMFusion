@@ -1,52 +1,83 @@
+using Microsoft.Extensions.Logging;
 using Newtonsoft.Json;
 using SiteLayout.Models;
 using System.IO;
 
-namespace SiteLayout.Services
+namespace SiteLayout.Services;
+
+public class SettingsService(ILogger<SettingsService> logger)
 {
-    public static class SettingsService
+    private static readonly string AppData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+    private static readonly string SettingsPath = Path.Combine(AppData, "RevitBIMFusion", "settings.json");
+
+    private static SiteLayoutParameters DefaultParameters => new()
     {
-        private static readonly string appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-        private static readonly string SettingsPath = Path.Combine(appData, "RevitBIMFusion", "settings.json");
+        TotalFloorsCount = 9,
+        ParapetHeightMm = 1200,
+        FirstFloorHeightMm = 4200,
+        TypicalFloorHeightMm = 3300
+    };
 
-        private static SiteLayoutParameters DefaultParameters => new SiteLayoutParameters
+    public SiteLayoutParameters LoadLastParameters()
+    {
+        if (!File.Exists(SettingsPath))
         {
-            TotalFloorsCount = 9,
-            ParapetHeightMm = 1200,
-            FirstFloorHeightMm = 4200,
-            TypicalFloorHeightMm = 3300
-        };
+            logger.LogDebug("Settings file not found at '{Path}', using defaults", SettingsPath);
+            return DefaultParameters;
+        }
 
-        public static SiteLayoutParameters LoadLastParameters()
+        try
         {
-            if (!File.Exists(SettingsPath))
+            string json = File.ReadAllText(SettingsPath);
+            SiteLayoutParameters? parameters = JsonConvert.DeserializeObject<SiteLayoutParameters>(json);
+
+            if (parameters is null)
             {
+                logger.LogWarning("Failed to deserialize settings from '{Path}', using defaults", SettingsPath);
                 return DefaultParameters;
             }
 
-            string json = File.ReadAllText(SettingsPath);
+            logger.LogDebug("Loaded settings: {Floors} floors, H1={FirstFloor}mm, Ht={Typical}mm",
+                parameters.TotalFloorsCount, parameters.FirstFloorHeightMm, parameters.TypicalFloorHeightMm);
+            return parameters;
+        }
+        catch (JsonException ex)
+        {
+            logger.LogError(ex, "Invalid JSON in settings file '{Path}'", SettingsPath);
+            return DefaultParameters;
+        }
+        catch (IOException ex)
+        {
+            logger.LogError(ex, "Failed to read settings file '{Path}'", SettingsPath);
+            return DefaultParameters;
+        }
+    }
 
-            SiteLayoutParameters? parameters = JsonConvert.DeserializeObject<SiteLayoutParameters>(json);
+    public void SaveParameters(SiteLayoutParameters parameters)
+    {
+        string? directory = Path.GetDirectoryName(SettingsPath);
 
-            return parameters ?? DefaultParameters;
+        if (string.IsNullOrWhiteSpace(directory))
+        {
+            logger.LogWarning("Cannot determine directory for settings path '{Path}'", SettingsPath);
+            return;
         }
 
-        public static void SaveParameters(SiteLayoutParameters parameters)
+        try
         {
-            string? directory = Path.GetDirectoryName(SettingsPath);
-
-            if (string.IsNullOrWhiteSpace(directory))
-            {
-                return;
-            }
-
             if (!Directory.Exists(directory))
             {
-                _ = Directory.CreateDirectory(directory);
+                Directory.CreateDirectory(directory);
+                logger.LogDebug("Created settings directory '{Directory}'", directory);
             }
 
             string json = JsonConvert.SerializeObject(parameters, Formatting.Indented);
             File.WriteAllText(SettingsPath, json);
+            logger.LogDebug("Saved settings to '{Path}'", SettingsPath);
+        }
+        catch (IOException ex)
+        {
+            logger.LogError(ex, "Failed to save settings to '{Path}'", SettingsPath);
         }
     }
 }

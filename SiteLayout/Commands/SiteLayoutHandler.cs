@@ -17,10 +17,14 @@ using System.Globalization;
 
 namespace SiteLayout.Commands;
 
-public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCreationService massService) : ICommandHandler
+public sealed class SiteLayoutHandler(
+    ILogger<SiteLayoutHandler> logger,
+    MassCreationService massService,
+    SettingsService settingsService) : ICommandHandler
 {
     private readonly ILogger<SiteLayoutHandler> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     private readonly MassCreationService _service = massService ?? throw new ArgumentNullException(nameof(massService));
+    private readonly SettingsService _settings = settingsService ?? throw new ArgumentNullException(nameof(settingsService));
 
     public Result Execute(CommandContext context, out string message)
     {
@@ -41,6 +45,8 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
             EnsureProjectSharedParameters(doc);
 
             Level baseLevel = LevelHelper.GetBaseLevel(doc);
+            _logger.LogDebug("Base level: '{Level}' (elevation {Elevation:F2}ft)", baseLevel.Name, baseLevel.Elevation);
+
             SiteLayoutParameters? resultParameters = null;
             FamilyInstance? instanceMass = null;
 
@@ -51,12 +57,13 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
                 if (selectedIds.Count == 0)
                 {
                     message = "Не выбрано!";
+                    _logger.LogWarning("No elements selected, cancelling");
                     return Result.Cancelled;
                 }
 
                 if (!TryGetSelection(uidoc, selectedIds, out FamilyInstance? selectedMass, out IList<Curve>? curves, out message))
                 {
-                    _logger.LogWarning("Invalid selection: {Message}", message);
+                    _logger.LogWarning("Invalid selection ({Count} elements): {Message}", selectedIds.Count, message);
                     return Result.Cancelled;
                 }
 
@@ -82,42 +89,23 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
             {
                 FinalizeAndBindMass(doc, instanceMass, resultParameters, baseLevel, activeView);
             }
+            else
+            {
+                _logger.LogInformation("No mass finalized (dialog cancelled or no valid selection)");
+            }
 
             return Result.Succeeded;
         }
         catch (Autodesk.Revit.Exceptions.OperationCanceledException)
         {
             message = "Отменено пользователем.";
-            _logger.LogInformation("Canceled");
+            _logger.LogInformation("Canceled by user");
             return Result.Cancelled;
         }
-        catch (InvalidOperationException ex)
+        catch (Exception ex) when (ex is not Autodesk.Revit.Exceptions.OperationCanceledException)
         {
-            message = ex.Message;
-            _logger.LogWarning("Invalid: {Message}", ex.Message);
-            TaskDialog.Show("SiteLayout", message);
-            return Result.Cancelled;
-        }
-        catch (Autodesk.Revit.Exceptions.InvalidOperationException ex)
-        {
-            message = "Ошибка Revit API: " + ex.Message;
-            _logger.LogError("Revit: {Message}", ex.Message);
-            TaskDialog.Show("SiteLayout - Ошибка геометрии", message);
-            return Result.Failed;
-        }
-        catch (Autodesk.Revit.Exceptions.ArgumentException ex)
-        {
-            message = "Недопустимые параметры: " + ex.Message;
-            _logger.LogError("Argument: {Message}", ex.Message);
-            TaskDialog.Show("SiteLayout - Ошибка параметров", message);
-            return Result.Failed;
-        }
-        catch (Exception ex)
-        {
-            message = ex.Message;
-            _logger.LogError(ex, "Error: {Type} - {Message}", ex.GetType().Name, ex.Message);
-            TaskDialog.Show("SiteLayout - Непредвиденная ошибка", $"{ex.GetType().Name}: {message}");
-            return Result.Failed;
+            _logger.LogError(ex, "SiteLayout command failed");
+            throw;
         }
         finally
         {
@@ -157,7 +145,7 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
             EnsureFamilySharedParameters(doc, existingMass);
 
             _logger.LogInformation("Updated mass #{Id}", existingMass.Id);
-            SettingsService.SaveParameters(resultParameters!);
+            _settings.SaveParameters(resultParameters!);
             return (existingMass, resultParameters);
         }
 
@@ -167,13 +155,36 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
     private void EnsureFamilySharedParameters(Document doc, FamilyInstance massInstance)
     {
         FamilySymbol? symbol = massInstance.Symbol;
-        if (symbol is null) return;
+        if (symbol is null)
+        {
+            _logger.LogWarning("Mass #{Id}: symbol is null, cannot ensure shared parameters", massInstance.Id);
+            return;
+        }
 
         Family family = symbol.Family;
-        if (!family.IsEditable) return;
+        if (!family.IsEditable || family.IsInPlace)
+        {
+            _logger.LogDebug("Family '{Name}': skipping (IsEditable={IsEditable}, IsInPlace={IsInPlace})",
+                family.Name, family.IsEditable, family.IsInPlace);
+            return;
+        }
 
-        Document familyDoc = doc.EditFamily(family);
-        if (familyDoc is null) return;
+        Document familyDoc;
+        try
+        {
+            familyDoc = doc.EditFamily(family);
+        }
+        catch (Autodesk.Revit.Exceptions.InvalidOperationException ex)
+        {
+            _logger.LogWarning("Skip shared parameters for family '{Name}': {Message}", family.Name, ex.Message);
+            return;
+        }
+
+        if (familyDoc is null)
+        {
+            _logger.LogWarning("Family '{Name}': EditFamily returned null", family.Name);
+            return;
+        }
         
         if (!familyDoc.IsFamilyDocument)
         {
@@ -230,7 +241,7 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
 
     private (FamilyInstance? mass, SiteLayoutParameters? parameters) CreateMassFromCurves(Document doc, IList<Curve> curveList, Level baseLevel)
     {
-        SiteLayoutParameters? loadedParams = SettingsService.LoadLastParameters();
+        SiteLayoutParameters? loadedParams = _settings.LoadLastParameters();
 
         ArgumentGuard.ThrowIfNull(loadedParams, nameof(loadedParams));
         ArgumentGuard.ThrowIfNull(baseLevel, nameof(baseLevel.Name));
@@ -241,6 +252,7 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
 
         if (createdMass is null)
         {
+            _logger.LogError("Failed to create mass from {Count} curves on level '{Level}'", curveList.Count, baseLevel.Name);
             throw new InvalidOperationException("Не удалось создать форму. Проверьте, что линии образуют замкнутый контур.");
         }
 
@@ -250,7 +262,7 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
 
         if (ShowParametersWindow(loadedParams, createdMass, p => ApplyParametersToMass(doc, createdMass, p), out SiteLayoutParameters? resultParameters))
         {
-            SettingsService.SaveParameters(resultParameters!);
+            _settings.SaveParameters(resultParameters!);
             return (createdMass, resultParameters);
         }
 
@@ -290,7 +302,11 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
     {
         FamilySymbol? symbol = massInstance.Symbol;
 
-        if (symbol is null) return;
+        if (symbol is null)
+        {
+            _logger.LogWarning("Mass #{Id}: symbol is null, cannot set shared parameters", massInstance.Id);
+            return;
+        }
 
         double saleableApartmentAreaSqM = parameters.TypicalFloorSaleableAreaSqM * (parameters.TotalFloorsCount - 1);
         double saleableCommercialAreaSqM = parameters.BuiltInCommercialAreaSqM + parameters.AttachedCommercialAreaSqM;
@@ -350,6 +366,7 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
     private bool TryGetSelectedCurves(UIDocument uiDoc, ICollection<ElementId> selectedIds, out IList<Curve>? curves)
     {
         curves = [];
+        int skippedCount = 0;
 
         foreach (ElementId elementId in selectedIds)
         {
@@ -366,6 +383,16 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
             {
                 curves.Add(geomCurve);
             }
+            else
+            {
+                skippedCount++;
+                _logger.LogDebug("Skipped element #{Id} ({Type}): not a curve", elementId, element?.GetType().Name ?? "null");
+            }
+        }
+
+        if (skippedCount > 0)
+        {
+            _logger.LogWarning("Skipped {SkippedCount} of {TotalCount} selected elements (not curves)", skippedCount, selectedIds.Count);
         }
 
         return curves.Count > 3;
@@ -468,16 +495,16 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
 
             if (success)
             {
-                _logger.LogDebug("Bound global param");
+                _logger.LogDebug("Bound global parameter '{ParamName}' to mass #{Id}", ParameterConstants.SiteAreaParameterName, massInstance.Id);
             }
             else
             {
-                _logger.LogWarning("Failed to bind global param");
+                _logger.LogWarning("Failed to bind global parameter '{ParamName}' to mass #{Id}", ParameterConstants.SiteAreaParameterName, massInstance.Id);
             }
         });
     }
 
-    private static SiteLayoutParameters? GetParametersFromMass(FamilyInstance massInstance)
+    private SiteLayoutParameters? GetParametersFromMass(FamilyInstance massInstance)
     {
         Dictionary<string, Parameter> parameters = GetRequiredParameters(
             massInstance,
@@ -508,7 +535,7 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
         };
     }
 
-    private static Dictionary<string, Parameter> GetRequiredParameters(FamilyInstance massInstance, params string[] paramNames)
+    private Dictionary<string, Parameter> GetRequiredParameters(FamilyInstance massInstance, params string[] paramNames)
     {
         Dictionary<string, Parameter> result = new(paramNames.Length);
 
@@ -518,7 +545,8 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
 
             if (parameter is null)
             {
-                throw new InvalidOperationException($"Параметр '{paramName}' не найден.");
+                _logger.LogError("Mass #{Id}: required parameter '{ParamName}' not found", massInstance.Id, paramName);
+                throw new InvalidOperationException($"Параметр '{paramName}' не найден в массе #{massInstance.Id}.");
             }
 
             result[paramName] = parameter;
@@ -527,12 +555,13 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
         return result;
     }
 
-    private static void ApplyParametersToMass(Document doc, FamilyInstance massInstance, SiteLayoutParameters parameters)
+    private void ApplyParametersToMass(Document doc, FamilyInstance massInstance, SiteLayoutParameters parameters)
     {
         FamilySymbol? symbol = massInstance.Symbol;
 
         if (symbol is null)
         {
+            _logger.LogWarning("Mass #{Id}: symbol is null, cannot apply parameters", massInstance.Id);
             return;
         }
 
@@ -588,6 +617,7 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
 
         if (parameters is null)
         {
+            _logger.LogError("Mass #{Id}: parameters object is null, cannot show window", massInstance.Id);
             throw new InvalidOperationException("Параметры не найдены");
         }
 
@@ -622,15 +652,21 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
         return false;
     }
 
-    private static void UpdateSaleableDensityFromMass(SiteLayoutParametersViewModel viewModel, FamilyInstance massInstance)
+    private void UpdateSaleableDensityFromMass(SiteLayoutParametersViewModel viewModel, FamilyInstance massInstance)
     {
         Parameter? densityParameter = ParameterHelper.GetInstanceOrTypeParameter(massInstance, ParameterConstants.SaleableDensityParam);
 
-        ArgumentGuard.ThrowIfNull(densityParameter, $"Параметр '{ParameterConstants.SaleableDensityParam}' не найден.");
-
-        if (densityParameter!.StorageType != StorageType.Double)
+        if (densityParameter is null)
         {
-            throw new InvalidOperationException($"Неверный тип {ParameterConstants.SaleableDensityParam}");
+            _logger.LogError("Mass #{Id}: parameter '{ParamName}' not found", massInstance.Id, ParameterConstants.SaleableDensityParam);
+            throw new InvalidOperationException($"Параметр '{ParameterConstants.SaleableDensityParam}' не найден в массе #{massInstance.Id}.");
+        }
+
+        if (densityParameter.StorageType != StorageType.Double)
+        {
+            _logger.LogError("Mass #{Id}: parameter '{ParamName}' has wrong StorageType={StorageType}, expected Double",
+                massInstance.Id, ParameterConstants.SaleableDensityParam, densityParameter.StorageType);
+            throw new InvalidOperationException($"Неверный тип параметра '{ParameterConstants.SaleableDensityParam}': {densityParameter.StorageType}, ожидается Double");
         }
 
         viewModel.SaleableDensity = densityParameter.AsDouble();
