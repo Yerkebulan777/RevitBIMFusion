@@ -23,9 +23,8 @@ namespace SiteLayout.Models
 
         // Параметры реализуемых площадей (типовые параметры).
         public const string TypicalFloorSaleableAreaParam = "Реализуемая площадь типового этажа";
-
-        public const string SaleableApartmentAreaParam = "Реализуемая площадь квартир";
         public const string SaleableCommercialAreaParam = "Реализуемая площадь коммерции";
+        public const string SaleableApartmentAreaParam = "Реализуемая площадь квартир";
         public const string TotalSaleableAreaParam = "Общая реализуемая площадь";
 
         public const string SaleableDensityParam = "Реализуемая плотность здания";
