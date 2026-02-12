@@ -27,13 +27,29 @@ public class MassCreationService(ILogger<MassCreationService> logger)
             boundaryCurves.Count, parameters.TotalHeightMm, baseLevel.Name);
 
         // Callback для добавления кастомных параметров внутри транзакции familyDoc
-        void ConfigureParameters(FamilyManager fm)
+        void ConfigureParameters(Document familyDoc)
         {
+            FamilyManager fm = familyDoc.FamilyManager;
+
+            // 1. Добавляем общие параметры (Shared Parameters)
+            // Это позволит пользователю использовать их в формулах и спецификациях
+            foreach (var descriptor in ParameterConstants.ProjectSharedParameters)
+            {
+                try
+                {
+                    SharedParameterHelper.AddSharedParameterToFamily(familyDoc, doc.Application, descriptor);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning("Failed to add shared param '{Name}': {Message}", descriptor.Name, ex.Message);
+                }
+            }
+
+            // 2. Добавляем семейные параметры (Family Parameters), которых нет в общих
             FamilyHelper.CreateParameter(fm, ParameterConstants.TotalFloorsParam, SpecTypeId.Int.Integer, GroupTypeId.Data, isInstance: false);
             FamilyHelper.CreateParameter(fm, ParameterConstants.ParapetHeightParam, SpecTypeId.Length, GroupTypeId.Data, isInstance: false);
             FamilyHelper.CreateParameter(fm, ParameterConstants.FirstFloorHeightParam, SpecTypeId.Length, GroupTypeId.Data, isInstance: false);
             FamilyHelper.CreateParameter(fm, ParameterConstants.TypicalFloorHeightParam, SpecTypeId.Length, GroupTypeId.Data, isInstance: false);
-            FamilyHelper.CreateParameter(fm, ParameterConstants.TotalBuildingAreaParam, SpecTypeId.Area, GroupTypeId.Data, isInstance: false);
             FamilyHelper.CreateParameter(fm, ParameterConstants.SiteAreaParameterName, SpecTypeId.Area, GroupTypeId.Data, isInstance: false);
             FamilyHelper.CreateParameter(fm, ParameterConstants.TypicalFloorSaleableAreaParam, SpecTypeId.Area, GroupTypeId.Data, isInstance: false);
             FamilyHelper.CreateParameter(fm, ParameterConstants.AttachedCommercialAreaParam, SpecTypeId.Area, GroupTypeId.Data, isInstance: false);

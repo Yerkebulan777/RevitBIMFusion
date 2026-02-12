@@ -113,4 +113,58 @@ public static class SharedParameterHelper
         Category targetCategory = doc.Settings.Categories.get_Item(descriptor.Category);
         return existing.Categories.Contains(targetCategory);
     }
+
+    /// <summary>
+    /// Adds a shared parameter to a family document.
+    /// </summary>
+    public static void AddSharedParameterToFamily(Document familyDoc, Application app, SharedParameterDescriptor descriptor)
+    {
+        if (!familyDoc.IsFamilyDocument)
+        {
+            throw new ArgumentException("Document is not a family document.", nameof(familyDoc));
+        }
+
+        string originalFilePath = app.SharedParametersFilename;
+        string tempFilePath = Path.Combine(Path.GetTempPath(), $"RevitBIMFusion_Family_{Guid.NewGuid():N}.txt");
+
+        try
+        {
+            // Create temp shared parameter file
+            using (File.Create(tempFilePath)) { }
+
+            app.SharedParametersFilename = tempFilePath;
+            DefinitionFile defFile = app.OpenSharedParameterFile();
+            DefinitionGroup defGroup = defFile.Groups.get_Item(DefinitionGroupName)
+                                       ?? defFile.Groups.Create(DefinitionGroupName);
+
+            // Create external definition with stable GUID
+            ExternalDefinitionCreationOptions options = new(descriptor.Name, descriptor.SpecTypeId)
+            {
+                GUID = descriptor.Guid
+            };
+
+            ExternalDefinition? definition = defGroup.Definitions.get_Item(descriptor.Name) as ExternalDefinition
+                             ?? defGroup.Definitions.Create(options) as ExternalDefinition;
+
+            if (definition is null)
+            {
+                throw new InvalidOperationException($"Could not create external definition for {descriptor.Name}");
+            }
+
+            FamilyManager familyManager = familyDoc.FamilyManager;
+            FamilyParameter? existingParam = familyManager.get_Parameter(descriptor.Name);
+
+            if (existingParam is null)
+            {
+                familyManager.AddParameter(definition, descriptor.GroupTypeId, descriptor.IsInstance);
+            }
+        }
+        finally
+        {
+            app.SharedParametersFilename = originalFilePath;
+
+            try { File.Delete(tempFilePath); }
+            catch { /* best effort cleanup */ }
+        }
+    }
 }

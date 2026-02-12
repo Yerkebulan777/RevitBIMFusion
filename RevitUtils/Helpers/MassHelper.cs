@@ -36,7 +36,7 @@ public static class MassHelper
     /// <param name="heightInFeet">Высота формы в футах</param>
     /// <param name="baseLevel">Базовый уровень</param>
     /// <param name="configureParameters">Опциональный callback для добавления кастомных параметров в FamilyManager внутри транзакции</param>
-    public static FamilyInstance? CreateMassGeometry(Document doc, IList<Curve> boundaryCurves, double heightInFeet, Level baseLevel, Action<FamilyManager>? configureParameters = null)
+    public static FamilyInstance? CreateMassGeometry(Document doc, IList<Curve> boundaryCurves, double heightInFeet, Level baseLevel, Action<Document>? configureParameters = null)
     {
         if (boundaryCurves is null || boundaryCurves.Count < 3)
         {
@@ -75,7 +75,7 @@ public static class MassHelper
                 FamilyManager fm = familyDoc.FamilyManager;
 
                 // Вызываем callback для добавления кастомных параметров
-                configureParameters?.Invoke(fm);
+                configureParameters?.Invoke(familyDoc);
             });
 
             Family family = familyDoc.LoadFamily(doc, new FamilyLoadOptions());

@@ -153,12 +153,72 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
 
         if (ShowParametersWindow(existingParams, existingMass, p => ApplyParametersToMass(doc, existingMass, p), out SiteLayoutParameters? resultParameters))
         {
+            // Ensure shared parameters exist in family before updating
+            EnsureFamilySharedParameters(doc, existingMass);
+
             _logger.LogInformation("Updated mass #{Id}", existingMass.Id);
             SettingsService.SaveParameters(resultParameters!);
             return (existingMass, resultParameters);
         }
 
         return (null, null);
+    }
+
+    private void EnsureFamilySharedParameters(Document doc, FamilyInstance massInstance)
+    {
+        FamilySymbol? symbol = massInstance.Symbol;
+        if (symbol is null) return;
+
+        Family family = symbol.Family;
+        if (!family.IsEditable) return;
+
+        Document familyDoc = doc.EditFamily(family);
+        if (familyDoc is null) return;
+
+        bool familyModified = false;
+
+        try
+        {
+            using (Transaction t = new(familyDoc, "Add Shared Parameters"))
+            {
+                t.Start();
+
+                foreach (var descriptor in ParameterConstants.ProjectSharedParameters)
+                {
+                    if (familyDoc.FamilyManager.get_Parameter(descriptor.Name) is null)
+                    {
+                        try
+                        {
+                            SharedParameterHelper.AddSharedParameterToFamily(familyDoc, doc.Application, descriptor);
+                            familyModified = true;
+                            _logger.LogInformation("Added missing shared parameter '{Name}'", descriptor.Name);
+                        }
+                        catch (Exception ex)
+                        {
+                             _logger.LogWarning("Failed to add shared param '{Name}': {Message}", descriptor.Name, ex.Message);
+                        }
+                    }
+                }
+
+                if (familyModified)
+                {
+                    t.Commit();
+                }
+                else
+                {
+                    t.RollBack();
+                }
+            }
+
+            if (familyModified)
+            {
+                family.LoadFamily(doc, new FamilyLoadOptions());
+            }
+        }
+        finally
+        {
+            familyDoc.Close(false);
+        }
     }
 
     private (FamilyInstance? mass, SiteLayoutParameters? parameters) CreateMassFromCurves(Document doc, IList<Curve> curveList, Level baseLevel)
