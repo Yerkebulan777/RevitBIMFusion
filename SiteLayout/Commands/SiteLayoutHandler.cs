@@ -137,13 +137,11 @@ public sealed class SiteLayoutHandler(
 
     private (FamilyInstance? mass, SiteLayoutParameters? parameters) UpdateExistingMass(Document doc, FamilyInstance existingMass)
     {
+        EnsureFamilySharedParameters(doc, existingMass);
         SiteLayoutParameters? existingParams = GetParametersFromMass(existingMass);
 
         if (ShowParametersWindow(existingParams, existingMass, p => ApplyParametersToMass(doc, existingMass, p), out SiteLayoutParameters? resultParameters))
         {
-            // Ensure shared parameters exist in family before updating
-            EnsureFamilySharedParameters(doc, existingMass);
-
             _logger.LogInformation("Updated mass #{Id}", existingMass.Id);
             _settings.SaveParameters(resultParameters!);
             return (existingMass, resultParameters);
@@ -258,6 +256,7 @@ public sealed class SiteLayoutHandler(
 
         _logger.LogInformation("Created mass #{Id}", createdMass.Id);
 
+        EnsureFamilySharedParameters(doc, createdMass);
         loadedParams.IsCreatedFromLines = true;
 
         if (ShowParametersWindow(loadedParams, createdMass, p => ApplyParametersToMass(doc, createdMass, p), out SiteLayoutParameters? resultParameters))

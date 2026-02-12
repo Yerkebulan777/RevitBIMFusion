@@ -75,7 +75,7 @@ namespace SiteLayout.Models
                 TotalSaleableAreaParam,
                 new Guid("1CF0EAC0-651B-4062-9BA1-C620BD6270D3"),
                 SpecTypeId.Area,
-                GroupTypeId.AnalysisResults,
+                GroupTypeId.Data,
                 BuiltInCategory.OST_Mass),
 
             new SharedParameterDescriptor(
