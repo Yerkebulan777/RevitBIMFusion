@@ -528,7 +528,7 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
 
         // Получаем актуальные параметры из массы, чтобы отобразить правильные значения
         var actualParameters = GetParametersFromMass(massInstance);
-        window.ViewModel.LoadParameters(actualParameters);
+        window.ViewModel.LoadParameters(actualParameters!);
 
         if (window.ViewModel.TotalBuildingAreaSqM <= 0.001)
         {
