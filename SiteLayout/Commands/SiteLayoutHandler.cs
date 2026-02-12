@@ -174,6 +174,13 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
 
         Document familyDoc = doc.EditFamily(family);
         if (familyDoc is null) return;
+        
+        if (!familyDoc.IsFamilyDocument)
+        {
+            _logger.LogWarning("Edited family document '{Name}' is not a family document.", family.Name);
+            familyDoc.Close(false);
+            return;
+        }
 
         bool familyModified = false;
 

@@ -29,6 +29,12 @@ public class MassCreationService(ILogger<MassCreationService> logger)
         // Callback для добавления кастомных параметров внутри транзакции familyDoc
         void ConfigureParameters(Document familyDoc)
         {
+            if (!familyDoc.IsFamilyDocument)
+            {
+                _logger.LogWarning("Cannot configure parameters: Document is not a family document.");
+                return;
+            }
+
             FamilyManager fm = familyDoc.FamilyManager;
 
             // 1. Добавляем общие параметры (Shared Parameters)

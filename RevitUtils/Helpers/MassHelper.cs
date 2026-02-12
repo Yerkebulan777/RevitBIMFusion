@@ -52,6 +52,11 @@ public static class MassHelper
 
         Document familyDoc = doc.Application.NewFamilyDocument(templatePath);
 
+        if (!familyDoc.IsFamilyDocument)
+        {
+            throw new InvalidOperationException($"The created document from template '{templatePath}' is not a family document.");
+        }
+
         try
         {
             ReferenceArray? profile = null;
