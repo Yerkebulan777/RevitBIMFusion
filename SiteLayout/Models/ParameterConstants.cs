@@ -33,6 +33,69 @@ namespace SiteLayout.Models
 
         public const string CreatedFromLinesParam = "Создано из линий";
 
+        public const string TotalSaleableAreaFormula = SaleableApartmentAreaParam + " + " + SaleableCommercialAreaParam;
+        public const string SaleableDensityFormula = "if(" + TotalSaleableAreaParam + " > 0, " + SiteAreaParameterName + " / " + TotalSaleableAreaParam + ", 0)";
+
+        /// <summary>
+        /// Контракт параметров семейства формы (Family Parameters, не shared).
+        /// </summary>
+        public static IReadOnlyList<FamilyParameterDescriptor> FamilyParameters { get; } =
+        [
+            new FamilyParameterDescriptor(
+                TotalFloorsParam,
+                SpecTypeId.Int.Integer,
+                GroupTypeId.Data,
+                IsInstance: false),
+
+            new FamilyParameterDescriptor(
+                ParapetHeightParam,
+                SpecTypeId.Length,
+                GroupTypeId.Data,
+                IsInstance: false),
+
+            new FamilyParameterDescriptor(
+                FirstFloorHeightParam,
+                SpecTypeId.Length,
+                GroupTypeId.Data,
+                IsInstance: false),
+
+            new FamilyParameterDescriptor(
+                TypicalFloorHeightParam,
+                SpecTypeId.Length,
+                GroupTypeId.Data,
+                IsInstance: false),
+
+            new FamilyParameterDescriptor(
+                SiteAreaParameterName,
+                SpecTypeId.Area,
+                GroupTypeId.Data,
+                IsInstance: false),
+
+            new FamilyParameterDescriptor(
+                TypicalFloorSaleableAreaParam,
+                SpecTypeId.Area,
+                GroupTypeId.AnalysisResults,
+                IsInstance: false),
+
+            new FamilyParameterDescriptor(
+                SaleableBuiltInCommercialAreaParam,
+                SpecTypeId.Area,
+                GroupTypeId.AnalysisResults,
+                IsInstance: false),
+
+            new FamilyParameterDescriptor(
+                SaleableAttachedCommercialAreaParam,
+                SpecTypeId.Area,
+                GroupTypeId.AnalysisResults,
+                IsInstance: false),
+
+            new FamilyParameterDescriptor(
+                CreatedFromLinesParam,
+                SpecTypeId.Boolean.YesNo,
+                GroupTypeId.Data,
+                IsInstance: false),
+        ];
+
         /// <summary>
         /// Описания общих параметров проекта для привязки к категории "Формы" (OST_Mass)
         /// в группе "Результаты расчета".
@@ -95,5 +158,11 @@ namespace SiteLayout.Models
                 GroupTypeId.Data,
                 BuiltInCategory.OST_Mass),
         ];
+
+        public sealed record FamilyParameterDescriptor(
+            string Name,
+            ForgeTypeId SpecTypeId,
+            ForgeTypeId GroupTypeId,
+            bool IsInstance = false);
     }
 }

@@ -77,7 +77,6 @@ public static class MassHelper
                     throw new InvalidOperationException("NewExtrusionForm returned null.");
                 }
 
-                FamilyManager fm = familyDoc.FamilyManager;
 
                 // Вызываем callback для добавления кастомных параметров
                 configureParameters?.Invoke(familyDoc);
