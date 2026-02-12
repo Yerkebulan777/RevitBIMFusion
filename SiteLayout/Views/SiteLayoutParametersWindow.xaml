@@ -228,42 +228,10 @@
             </Grid>
         </Border>
 
-        <!--  Реализуемая плотность здания  -->
-        <Border
-            Name="SaleableDensityBorder"
-            Grid.Row="8"
-            Grid.ColumnSpan="2"
-            Height="45"
-            VerticalAlignment="Center"
-            Background="#F6F6F6"
-            CornerRadius="6">
-            <Grid Name="SaleableDensityPanel" VerticalAlignment="Center">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="360" />
-                    <ColumnDefinition Width="140" />
-                </Grid.ColumnDefinitions>
-                <TextBlock
-                    Name="SaleableDensityLabel"
-                    Grid.Column="0"
-                    Margin="5"
-                    VerticalAlignment="Center"
-                    FontWeight="SemiBold"
-                    Text="Реализуемая плотность здания:" />
-                <TextBlock
-                    Name="SaleableDensityValueText"
-                    Grid.Column="1"
-                    HorizontalAlignment="Center"
-                    VerticalAlignment="Center"
-                    FontSize="16"
-                    FontWeight="Bold"
-                    Text="{Binding SaleableDensity, StringFormat={}{0:F2}}" />
-            </Grid>
-        </Border>
-
         <!--  Индикатор источника создания  -->
         <TextBlock
             Name="CreationSourceTextBlock"
-            Grid.Row="9"
+            Grid.Row="8"
             Grid.ColumnSpan="2"
             Margin="5,0"
             HorizontalAlignment="Right"
@@ -273,9 +241,10 @@
             Foreground="Gray"
             Text="{Binding CreationSourceText}" />
 
+        <!--  Кнопки  -->
         <StackPanel
             Name="ActionButtonsPanel"
-            Grid.Row="10"
+            Grid.Row="9"
             Grid.ColumnSpan="2"
             HorizontalAlignment="Right"
             VerticalAlignment="Bottom"
