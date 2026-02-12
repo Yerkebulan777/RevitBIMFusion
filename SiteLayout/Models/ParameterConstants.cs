@@ -21,7 +21,6 @@ namespace SiteLayout.Models
         // Параметр площади участка (параметр семейства + глобальный параметр).
         public const string SiteAreaParameterName = "Площадь земельного участка";
 
-
         // Параметры реализуемых площадей (типовые параметры).
         public const string TypicalFloorSaleableAreaParam = "Реализуемая площадь типового этажа";
 
