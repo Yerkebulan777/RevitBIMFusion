@@ -212,7 +212,7 @@ public sealed class SiteLayoutHandler(ILogger<SiteLayoutHandler> logger, MassCre
 
             if (familyModified)
             {
-                family.LoadFamily(doc, new FamilyLoadOptions());
+                doc.LoadFamily(familyDoc, new FamilyLoadOptions());
             }
         }
         finally
