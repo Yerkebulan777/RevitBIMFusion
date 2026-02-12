@@ -4,36 +4,34 @@ using RevitUtils.Models;
 namespace SiteLayout.Models
 {
     /// <summary>
-    /// Класс с константами для наименований параметров
+    /// Константы наименований параметров.
     /// </summary>
     public static class ParameterConstants
     {
-        // Параметры, связанные с этажами и высотой
+        // Параметры этажности и высот.
         public const string TotalFloorsParam = "Этажность";
         public const string ParapetHeightParam = "Высота парапета";
         public const string FirstFloorHeightParam = "Высота 1 этаж";
         public const string TypicalFloorHeightParam = "Высота типовой этаж";
 
-        // Параметры, связанные с площадью и объёмом здания
-        public const string TotalBuildingAreaParam = "Общая площадь здания";
+        // Параметры площади и объема здания.
         public const string BuildingVolumeParam = "Строительный объем";
+        public const string TotalBuildingAreaParam = "Общая площадь здания";
 
-        // Параметры реализуемых площадей (Type параметры)
-        public const string TypicalFloorSaleableAreaParam = "Реализуемая площадь типового этажа";
-
-        // Параметр площади земельного участка (family param + global param)
+        // Параметр площади участка (параметр семейства + глобальный параметр).
         public const string SiteAreaParameterName = "Площадь земельного участка";
 
-        // Параметр реализуемой плотности
-        public const string SaleableDensityParam = "Реализуемая плотность здания";
 
-        // Маркер: семейство создано программно из линий
-        public const string CreatedFromLinesParam = "Создано из линий";
+        // Параметры реализуемых площадей (типовые параметры).
+        public const string TypicalFloorSaleableAreaParam = "Реализуемая площадь типового этажа";
 
-        // Общие параметры проекта (shared parameters), привязанные к категории "Формы"
         public const string SaleableApartmentAreaParam = "Реализуемая площадь квартир";
         public const string SaleableCommercialAreaParam = "Реализуемая площадь коммерции";
         public const string TotalSaleableAreaParam = "Общая реализуемая площадь";
+
+        public const string SaleableDensityParam = "Реализуемая плотность здания";
+
+        public const string CreatedFromLinesParam = "Создано из линий";
 
         /// <summary>
         /// Описания общих параметров проекта для привязки к категории "Формы" (OST_Mass)
