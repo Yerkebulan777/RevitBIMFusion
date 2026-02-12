@@ -20,8 +20,6 @@ namespace SiteLayout.Models
 
         // Параметры реализуемых площадей (Type параметры)
         public const string TypicalFloorSaleableAreaParam = "Реализуемая площадь типового этажа";
-        public const string BuiltInCommercialAreaParam = "Реализуемая встроенная площадь коммерции";
-        public const string AttachedCommercialAreaParam = "Реализуемая пристроенная площадь коммерции";
 
         // Параметр площади земельного участка (family param + global param)
         public const string SiteAreaParameterName = "Площадь земельного участка";

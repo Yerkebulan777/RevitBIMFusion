@@ -1,54 +1,49 @@
-namespace SiteLayout.Models;
+п»їnamespace SiteLayout.Models;
 
 public sealed class SiteLayoutParameters
 {
     /// <summary>
-    /// Высота первого этажа в миллиметрах
+    /// Р’С‹СЃРѕС‚Р° РїРµСЂРІРѕРіРѕ СЌС‚Р°Р¶Р° РІ РјРёР»Р»РёРјРµС‚СЂР°С…
     /// </summary>
     public double FirstFloorHeightMm { get; set; } = 4200;
 
     /// <summary>
-    /// Высота типового этажа в миллиметрах
+    /// Р’С‹СЃРѕС‚Р° С‚РёРїРѕРІРѕРіРѕ СЌС‚Р°Р¶Р° РІ РјРёР»Р»РёРјРµС‚СЂР°С…
     /// </summary>
     public double TypicalFloorHeightMm { get; set; } = 3300;
 
     /// <summary>
-    /// Общая этажность (включая 1 этаж)
+    /// РћР±С‰Р°СЏ СЌС‚Р°Р¶РЅРѕСЃС‚СЊ (РІРєР»СЋС‡Р°СЏ 1 СЌС‚Р°Р¶)
     /// </summary>
     public int TotalFloorsCount { get; set; } = 10;
 
     /// <summary>
-    /// Высота парапета в миллиметрах
+    /// Р’С‹СЃРѕС‚Р° РїР°СЂР°РїРµС‚Р° РІ РјРёР»Р»РёРјРµС‚СЂР°С…
     /// </summary>
     public double ParapetHeightMm { get; set; } = 1200;
 
     /// <summary>
-    /// Общая площадь здания в квадратных метрах
+    /// РћР±С‰Р°СЏ РїР»РѕС‰Р°РґСЊ Р·РґР°РЅРёСЏ РІ РєРІР°РґСЂР°С‚РЅС‹С… РјРµС‚СЂР°С…
     /// </summary>
     public double TotalBuildingAreaMeterSq { get; set; } = 0.0;
 
     /// <summary>
-    /// Реализуемая площадь типового этажа в квадратных метрах
+    /// Р РµР°Р»РёР·СѓРµРјР°СЏ РїР»РѕС‰Р°РґСЊ С‚РёРїРѕРІРѕРіРѕ СЌС‚Р°Р¶Р° РІ РєРІР°РґСЂР°С‚РЅС‹С… РјРµС‚СЂР°С…
     /// </summary>
     public double TypicalFloorSaleableAreaSqM { get; set; } = 0.0;
 
     /// <summary>
-    /// Реализуемая встроенная площадь коммерции в квадратных метрах
+    /// Р РµР°Р»РёР·СѓРµРјР°СЏ РїР»РѕС‰Р°РґСЊ РєРѕРјРјРµСЂС†РёРё РІ РєРІР°РґСЂР°С‚РЅС‹С… РјРµС‚СЂР°С…
     /// </summary>
-    public double BuiltInCommercialAreaSqM { get; set; } = 0.0;
+    public double SaleableCommercialAreaSqM { get; set; } = 0.0;
 
     /// <summary>
-    /// Реализуемая пристроенная площадь коммерции в квадратных метрах
-    /// </summary>
-    public double AttachedCommercialAreaSqM { get; set; } = 0.0;
-
-    /// <summary>
-    /// Флаг: семейство создано из линий (автоматически)
+    /// Р¤Р»Р°Рі: СЃРµРјРµР№СЃС‚РІРѕ СЃРѕР·РґР°РЅРѕ РёР· Р»РёРЅРёР№ (Р°РІС‚РѕРјР°С‚РёС‡РµСЃРєРё)
     /// </summary>
     public bool IsCreatedFromLines { get; set; } = false;
 
     /// <summary>
-    /// Общая высота здания в миллиметрах
+    /// РћР±С‰Р°СЏ РІС‹СЃРѕС‚Р° Р·РґР°РЅРёСЏ РІ РјРёР»Р»РёРјРµС‚СЂР°С…
     /// </summary>
     public double TotalHeightMm => ParapetHeightMm + FirstFloorHeightMm + (TypicalFloorHeightMm * (TotalFloorsCount - 1));
 

@@ -304,7 +304,7 @@ public sealed class SiteLayoutHandler(
         }
 
         double saleableApartmentAreaSqM = parameters.TypicalFloorSaleableAreaSqM * (parameters.TotalFloorsCount - 1);
-        double saleableCommercialAreaSqM = parameters.BuiltInCommercialAreaSqM + parameters.AttachedCommercialAreaSqM;
+        double saleableCommercialAreaSqM = parameters.SaleableCommercialAreaSqM;
         double totalSaleableAreaSqM = saleableApartmentAreaSqM + saleableCommercialAreaSqM;
 
         Parameter? landAreaParam = ParameterHelper.GetInstanceOrTypeParameter(massInstance, ParameterConstants.SiteAreaParameterName);
@@ -509,8 +509,7 @@ public sealed class SiteLayoutHandler(
             ParameterConstants.FirstFloorHeightParam,
             ParameterConstants.TotalBuildingAreaParam,
             ParameterConstants.TypicalFloorHeightParam,
-            ParameterConstants.BuiltInCommercialAreaParam,
-            ParameterConstants.AttachedCommercialAreaParam,
+            ParameterConstants.SaleableCommercialAreaParam,
             ParameterConstants.TypicalFloorSaleableAreaParam);
 
         Parameter? createdFromLinesParam = ParameterHelper.GetInstanceOrTypeParameter(
@@ -523,8 +522,7 @@ public sealed class SiteLayoutHandler(
             FirstFloorHeightMm = UnitManager.FootToMm(parameters[ParameterConstants.FirstFloorHeightParam].AsDouble()),
             TypicalFloorHeightMm = UnitManager.FootToMm(parameters[ParameterConstants.TypicalFloorHeightParam].AsDouble()),
             TotalBuildingAreaMeterSq = UnitManager.FootSqToMeterSq(parameters[ParameterConstants.TotalBuildingAreaParam].AsDouble()),
-            BuiltInCommercialAreaSqM = UnitManager.FootSqToMeterSq(parameters[ParameterConstants.BuiltInCommercialAreaParam].AsDouble()),
-            AttachedCommercialAreaSqM = UnitManager.FootSqToMeterSq(parameters[ParameterConstants.AttachedCommercialAreaParam].AsDouble()),
+            SaleableCommercialAreaSqM = UnitManager.FootSqToMeterSq(parameters[ParameterConstants.SaleableCommercialAreaParam].AsDouble()),
             TypicalFloorSaleableAreaSqM = UnitManager.FootSqToMeterSq(parameters[ParameterConstants.TypicalFloorSaleableAreaParam].AsDouble()),
             IsCreatedFromLines = createdFromLinesParam is not null && createdFromLinesParam.AsInteger() == 1,
         };
@@ -564,8 +562,7 @@ public sealed class SiteLayoutHandler(
         double firstFloorHeightMm = parameters.FirstFloorHeightMm;
         double typicalFloorHeightMm = parameters.TypicalFloorHeightMm;
         double totalBuildingAreaMeterSq = parameters.TotalBuildingAreaMeterSq;
-        double builtInCommercialAreaSqM = parameters.BuiltInCommercialAreaSqM;
-        double attachedCommercialAreaSqM = parameters.AttachedCommercialAreaSqM;
+        double saleableCommercialAreaSqM = parameters.SaleableCommercialAreaSqM;
         double typicalFloorSaleableAreaSqM = parameters.TypicalFloorSaleableAreaSqM;
 
         TransactionHelper.CreateTransaction(doc, "Обновить параметры семейства формы", () =>
@@ -575,8 +572,7 @@ public sealed class SiteLayoutHandler(
             ParameterHelper.SetParamValue(symbol, ParameterConstants.FirstFloorHeightParam, UnitManager.MmToFoot(firstFloorHeightMm), StorageType.Double);
             ParameterHelper.SetParamValue(symbol, ParameterConstants.TypicalFloorHeightParam, UnitManager.MmToFoot(typicalFloorHeightMm), StorageType.Double);
             ParameterHelper.SetParamValue(symbol, ParameterConstants.TypicalFloorSaleableAreaParam, UnitManager.MeterSqToFootSq(typicalFloorSaleableAreaSqM), StorageType.Double);
-            ParameterHelper.SetParamValue(symbol, ParameterConstants.AttachedCommercialAreaParam, UnitManager.MeterSqToFootSq(attachedCommercialAreaSqM), StorageType.Double);
-            ParameterHelper.SetParamValue(symbol, ParameterConstants.BuiltInCommercialAreaParam, UnitManager.MeterSqToFootSq(builtInCommercialAreaSqM), StorageType.Double);
+            ParameterHelper.SetParamValue(symbol, ParameterConstants.SaleableCommercialAreaParam, UnitManager.MeterSqToFootSq(saleableCommercialAreaSqM), StorageType.Double);
             ParameterHelper.SetParamValue(symbol, ParameterConstants.TotalBuildingAreaParam, UnitManager.MeterSqToFootSq(totalBuildingAreaMeterSq), StorageType.Double);
             doc.Regenerate();
         });
