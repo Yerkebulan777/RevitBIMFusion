@@ -137,7 +137,7 @@ public sealed class SiteLayoutHandler(
 
     private (FamilyInstance? mass, SiteLayoutParameters? parameters) UpdateExistingMass(Document doc, FamilyInstance existingMass)
     {
-        EnsureFamilySharedParameters(doc, existingMass);
+        EnsureFamilyParameters(doc, existingMass);
         SiteLayoutParameters? existingParams = GetParametersFromMass(existingMass);
 
         if (ShowParametersWindow(existingParams, existingMass, p => ApplyParametersToMass(doc, existingMass, p), out SiteLayoutParameters? resultParameters))
@@ -150,12 +150,12 @@ public sealed class SiteLayoutHandler(
         return (null, null);
     }
 
-    private void EnsureFamilySharedParameters(Document doc, FamilyInstance massInstance)
+    private void EnsureFamilyParameters(Document doc, FamilyInstance massInstance)
     {
         FamilySymbol? symbol = massInstance.Symbol;
         if (symbol is null)
         {
-            _logger.LogWarning("Mass #{Id}: symbol is null, cannot ensure shared parameters", massInstance.Id);
+            _logger.LogWarning("Mass #{Id}: symbol is null, cannot ensure parameters", massInstance.Id);
             return;
         }
 
@@ -174,7 +174,7 @@ public sealed class SiteLayoutHandler(
         }
         catch (Autodesk.Revit.Exceptions.InvalidOperationException ex)
         {
-            _logger.LogWarning("Skip shared parameters for family '{Name}': {Message}", family.Name, ex.Message);
+            _logger.LogWarning("Skip parameters for family '{Name}': {Message}", family.Name, ex.Message);
             return;
         }
 
@@ -195,7 +195,7 @@ public sealed class SiteLayoutHandler(
 
         try
         {
-            using (Transaction t = new(familyDoc, "Add Shared Parameters"))
+            using (Transaction t = new(familyDoc, "Add Parameters"))
             {
                 t.Start();
 
@@ -210,6 +210,53 @@ public sealed class SiteLayoutHandler(
                     {
                         _logger.LogWarning("Failed to add shared param '{Name}': {Message}", descriptor.Name, ex.Message);
                     }
+                }
+
+                try
+                {
+                    FamilyManager fm = familyDoc.FamilyManager;
+
+                    if (fm.get_Parameter(ParameterConstants.TotalFloorsParam) is null)
+                    {
+                        FamilyParameter p = FamilyHelper.CreateParameter(fm, ParameterConstants.TotalFloorsParam, SpecTypeId.Integer, GroupTypeId.General, false, null);
+                        if (fm.CurrentType is null) fm.NewType("Default");
+                        try { fm.Set(p, 1); } catch { }
+                        familyModified = true;
+                    }
+
+                    if (fm.get_Parameter(ParameterConstants.ParapetHeightParam) is null)
+                    {
+                        FamilyHelper.CreateParameter(fm, ParameterConstants.ParapetHeightParam, SpecTypeId.Length, GroupTypeId.Dimensions, false, UnitManager.MmToFoot(1000));
+                        familyModified = true;
+                    }
+
+                    if (fm.get_Parameter(ParameterConstants.FirstFloorHeightParam) is null)
+                    {
+                        FamilyHelper.CreateParameter(fm, ParameterConstants.FirstFloorHeightParam, SpecTypeId.Length, GroupTypeId.Dimensions, false, UnitManager.MmToFoot(3500));
+                        familyModified = true;
+                    }
+
+                    if (fm.get_Parameter(ParameterConstants.TypicalFloorHeightParam) is null)
+                    {
+                        FamilyHelper.CreateParameter(fm, ParameterConstants.TypicalFloorHeightParam, SpecTypeId.Length, GroupTypeId.Dimensions, false, UnitManager.MmToFoot(3000));
+                        familyModified = true;
+                    }
+
+                    if (fm.get_Parameter(ParameterConstants.TypicalFloorSaleableAreaParam) is null)
+                    {
+                        FamilyHelper.CreateParameter(fm, ParameterConstants.TypicalFloorSaleableAreaParam, SpecTypeId.Area, GroupTypeId.AnalysisResults, false, 0);
+                        familyModified = true;
+                    }
+
+                    if (fm.get_Parameter(ParameterConstants.SiteAreaParameterName) is null)
+                    {
+                        FamilyHelper.CreateParameter(fm, ParameterConstants.SiteAreaParameterName, SpecTypeId.Area, GroupTypeId.Data, true, 0);
+                        familyModified = true;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning("Failed to add input params: {Message}", ex.Message);
                 }
 
                 if (familyModified)
@@ -252,7 +299,7 @@ public sealed class SiteLayoutHandler(
 
         _logger.LogInformation("Created mass #{Id}", createdMass.Id);
 
-        EnsureFamilySharedParameters(doc, createdMass);
+        EnsureFamilyParameters(doc, createdMass);
         loadedParams.IsCreatedFromLines = true;
 
         if (ShowParametersWindow(loadedParams, createdMass, p => ApplyParametersToMass(doc, createdMass, p), out SiteLayoutParameters? resultParameters))
