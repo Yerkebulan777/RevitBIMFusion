@@ -67,8 +67,9 @@ public static class SharedParameterHelper
 
         BindingMap bindingMap = doc.ParameterBindings;
         ElementBinding? existingBinding = bindingMap.get_Item(definition) as ElementBinding;
+        Definition? projectDefinition = GetProjectDefinition(doc, descriptor.Guid);
 
-        if (IsBindingCorrect(doc, definition, existingBinding, descriptor))
+        if (IsBindingCorrect(doc, projectDefinition, existingBinding, descriptor))
         {
             return;
         }
@@ -90,14 +91,19 @@ public static class SharedParameterHelper
         _ = bindingMap.Insert(definition, binding, descriptor.GroupTypeId);
     }
 
-    private static bool IsBindingCorrect(Document doc, ExternalDefinition definition, ElementBinding? existing, SharedParameterDescriptor descriptor)
+    private static bool IsBindingCorrect(Document doc, Definition? definition, ElementBinding? existing, SharedParameterDescriptor descriptor)
     {
-        if (existing == null)
+        if (existing == null || definition == null)
         {
             return false;
         }
 
         if (definition.GetDataType() != descriptor.SpecTypeId)
+        {
+            return false;
+        }
+
+        if (definition.GetGroupTypeId() != descriptor.GroupTypeId)
         {
             return false;
         }
@@ -114,6 +120,19 @@ public static class SharedParameterHelper
         return existing.Categories.Contains(targetCategory);
     }
 
+    private static Definition? GetProjectDefinition(Document doc, Guid guid)
+    {
+        DefinitionBindingMapIterator it = doc.ParameterBindings.ForwardIterator();
+        while (it.MoveNext())
+        {
+            Definition d = it.Key;
+            if (d is ExternalDefinition ed && ed.GUID == guid)
+            {
+                return d;
+            }
+        }
+        return null;
+    }
     /// <summary>
     /// Adds a shared parameter to a family document.
     /// </summary>
