@@ -201,18 +201,14 @@ public sealed class SiteLayoutHandler(
 
                 foreach (var descriptor in ParameterConstants.ProjectSharedParameters)
                 {
-                    if (familyDoc.FamilyManager.get_Parameter(descriptor.Name) is null)
+                    try
                     {
-                        try
-                        {
-                            SharedParameterHelper.AddSharedParameterToFamily(familyDoc, doc.Application, descriptor);
-                            familyModified = true;
-                            _logger.LogInformation("Added missing shared parameter '{Name}'", descriptor.Name);
-                        }
-                        catch (Exception ex)
-                        {
-                            _logger.LogWarning("Failed to add shared param '{Name}': {Message}", descriptor.Name, ex.Message);
-                        }
+                        SharedParameterHelper.AddSharedParameterToFamily(familyDoc, doc.Application, descriptor);
+                        familyModified = true;
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.LogWarning("Failed to add shared param '{Name}': {Message}", descriptor.Name, ex.Message);
                     }
                 }
 

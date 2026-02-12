@@ -189,7 +189,10 @@ public static class SharedParameterHelper
 
             if (existingParam is not null)
             {
-                if (existingParam.IsShared && existingParam.GUID == descriptor.Guid)
+                if (existingParam.IsShared
+                    && existingParam.GUID == descriptor.Guid
+                    && existingParam.Definition.GetGroupTypeId() == descriptor.GroupTypeId
+                    && existingParam.IsInstance == descriptor.IsInstance)
                 {
                     return;
                 }
