@@ -23,9 +23,14 @@ public sealed class SiteLayoutParameters
     public double ParapetHeightMm { get; set; } = 1200;
 
     /// <summary>
-    /// Общая площадь здания в квадратных метрах
+    /// Площадь застройки (пятно здания) в квадратных метрах
     /// </summary>
-    public double TotalBuildingAreaMeterSq { get; set; } = 0.0;
+    public double FootprintAreaMeterSq { get; set; } = 0.0;
+
+    /// <summary>
+    /// Общая площадь здания в квадратных метрах (Площадь застройки × Этажность)
+    /// </summary>
+    public double TotalBuildingAreaMeterSq => FootprintAreaMeterSq * TotalFloorsCount;
 
     /// <summary>
     /// Реализуемая площадь типового этажа в квадратных метрах

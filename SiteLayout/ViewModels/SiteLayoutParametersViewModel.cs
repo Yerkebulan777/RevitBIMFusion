@@ -8,11 +8,10 @@ namespace SiteLayout.ViewModels;
 
 public class SiteLayoutParametersViewModel : INotifyPropertyChanged
 {
-    private bool _suppressParametersChanged;
     /// <summary>
-    /// Общая площадь здания [м²]
+    /// Площадь застройки (пятно здания) [м²]
     /// </summary>
-    public double TotalBuildingAreaSqM
+    public double FootprintAreaSqM
     {
         get;
         set
@@ -21,6 +20,7 @@ public class SiteLayoutParametersViewModel : INotifyPropertyChanged
             {
                 field = value;
                 OnPropertyChanged();
+                OnPropertyChanged(nameof(TotalBuildingAreaSqM));
                 OnPropertyChanged(nameof(BuildingVolumeM3));
                 OnPropertyChanged(nameof(IsTypicalFloorSaleableAreaValid));
                 OnPropertyChanged(nameof(IsSaleableBuiltInCommercialAreaValid));
@@ -29,6 +29,11 @@ public class SiteLayoutParametersViewModel : INotifyPropertyChanged
             }
         }
     }
+
+    /// <summary>
+    /// Общая площадь здания [м²] = Площадь застройки × Этажность
+    /// </summary>
+    public double TotalBuildingAreaSqM => FootprintAreaSqM * TotalFloorsCount;
     /// <summary>
     /// Высота первого этажа [мм]
     /// </summary>
@@ -84,6 +89,7 @@ public class SiteLayoutParametersViewModel : INotifyPropertyChanged
             {
                 field = normalizedValue;
                 OnPropertyChanged();
+                OnPropertyChanged(nameof(TotalBuildingAreaSqM));
                 OnPropertyChanged(nameof(TotalHeightMm));
                 OnPropertyChanged(nameof(BuildingVolumeM3));
                 (IncreaseFloorsCommand as RelayCommand)?.NotifyCanExecuteChanged();
@@ -138,11 +144,6 @@ public class SiteLayoutParametersViewModel : INotifyPropertyChanged
 
     private void NotifyParametersChanged()
     {
-        if (_suppressParametersChanged)
-        {
-            return;
-        }
-
         ParametersChangedCallback?.Invoke(GetParameters());
     }
 
@@ -183,7 +184,7 @@ public class SiteLayoutParametersViewModel : INotifyPropertyChanged
     /// <summary>
     /// Строительный объем [м³]
     /// </summary>
-    public double BuildingVolumeM3 => TotalBuildingAreaSqM * TotalHeightMm / 1000.0;
+    public double BuildingVolumeM3 => FootprintAreaSqM * TotalHeightMm / 1000.0;
 
     /// <summary>
     /// Реализуемая площадь типового этажа [м²]
@@ -266,6 +267,22 @@ public class SiteLayoutParametersViewModel : INotifyPropertyChanged
     }
 
     /// <summary>
+    /// Общая плотность здания
+    /// </summary>
+    public double OverallDensity
+    {
+        get;
+        set
+        {
+            if (Math.Abs(field - value) > 0.001)
+            {
+                field = value;
+                OnPropertyChanged();
+            }
+        }
+    }
+
+    /// <summary>
     /// Валидность реализуемой площади типового этажа
     /// </summary>
     public bool IsTypicalFloorSaleableAreaValid => IsAreaValid(TypicalFloorSaleableAreaSqM);
@@ -282,8 +299,8 @@ public class SiteLayoutParametersViewModel : INotifyPropertyChanged
 
     private bool IsAreaValid(double area) =>
         area > 0 &&
-        area >= TotalBuildingAreaSqM / 3.0 &&
-        area <= TotalBuildingAreaSqM;
+        area >= FootprintAreaSqM / 3.0 &&
+        area <= FootprintAreaSqM;
 
     /// <summary>
     /// Семейство создано из линий
@@ -317,7 +334,7 @@ public class SiteLayoutParametersViewModel : INotifyPropertyChanged
             TypicalFloorHeightMm = TypicalFloorHeightMm,
             TotalFloorsCount = TotalFloorsCount,
             ParapetHeightMm = ParapetHeightMm,
-            TotalBuildingAreaMeterSq = TotalBuildingAreaSqM,
+            FootprintAreaMeterSq = FootprintAreaSqM,
             TypicalFloorSaleableAreaSqM = TypicalFloorSaleableAreaSqM,
             SaleableBuiltInCommercialAreaSqM = SaleableBuiltInCommercialAreaSqM,
             SaleableAttachedCommercialAreaSqM = SaleableAttachedCommercialAreaSqM,
@@ -325,27 +342,17 @@ public class SiteLayoutParametersViewModel : INotifyPropertyChanged
         };
     }
 
-    public void LoadParameters(SiteLayoutParameters parameters, bool suppressNotifications = false)
+    public void LoadParameters(SiteLayoutParameters parameters)
     {
-        bool previousState = _suppressParametersChanged;
-        _suppressParametersChanged = suppressNotifications;
-
-        try
-        {
-            FirstFloorHeightMm = parameters.FirstFloorHeightMm;
-            TypicalFloorHeightMm = parameters.TypicalFloorHeightMm;
-            TotalFloorsCount = parameters.TotalFloorsCount;
-            ParapetHeightMm = parameters.ParapetHeightMm;
-            TotalBuildingAreaSqM = parameters.TotalBuildingAreaMeterSq;
-            TypicalFloorSaleableAreaSqM = parameters.TypicalFloorSaleableAreaSqM;
-            SaleableBuiltInCommercialAreaSqM = parameters.SaleableBuiltInCommercialAreaSqM;
-            SaleableAttachedCommercialAreaSqM = parameters.SaleableAttachedCommercialAreaSqM;
-            IsCreatedFromLines = parameters.IsCreatedFromLines;
-        }
-        finally
-        {
-            _suppressParametersChanged = previousState;
-        }
+        FirstFloorHeightMm = parameters.FirstFloorHeightMm;
+        TypicalFloorHeightMm = parameters.TypicalFloorHeightMm;
+        TotalFloorsCount = parameters.TotalFloorsCount;
+        ParapetHeightMm = parameters.ParapetHeightMm;
+        FootprintAreaSqM = parameters.FootprintAreaMeterSq;
+        TypicalFloorSaleableAreaSqM = parameters.TypicalFloorSaleableAreaSqM;
+        SaleableBuiltInCommercialAreaSqM = parameters.SaleableBuiltInCommercialAreaSqM;
+        SaleableAttachedCommercialAreaSqM = parameters.SaleableAttachedCommercialAreaSqM;
+        IsCreatedFromLines = parameters.IsCreatedFromLines;
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;

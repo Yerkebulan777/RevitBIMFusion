@@ -16,7 +16,9 @@ namespace SiteLayout.Models
 
         // Параметры площади и объема здания.
         public const string BuildingVolumeParam = "Строительный объем";
+        public const string FootprintAreaParam = "Площадь застройки";
         public const string TotalBuildingAreaParam = "Общая площадь здания";
+        public const string OverallDensityParam = "Общая плотность";
 
         // Параметр площади участка (параметр семейства + глобальный параметр).
         public const string SiteAreaParameterName = "Площадь земельного участка";
@@ -103,6 +105,13 @@ namespace SiteLayout.Models
         public static IReadOnlyList<SharedParameterDescriptor> ProjectSharedParameters { get; } =
         [
             new SharedParameterDescriptor(
+                FootprintAreaParam,
+                new Guid("7C3A1B9E-D4F2-4E8A-B6C5-3F9D2A1E7B4C"),
+                SpecTypeId.Area,
+                GroupTypeId.AnalysisResults,
+                BuiltInCategory.OST_Mass),
+
+            new SharedParameterDescriptor(
                 TotalBuildingAreaParam,
                 new Guid("0FA8F9D0-0E40-4CF9-9AD6-5A33D2DA5C8E"),
                 SpecTypeId.Area,
@@ -154,6 +163,13 @@ namespace SiteLayout.Models
             new SharedParameterDescriptor(
                 SaleableDensityParam,
                 new Guid("38AD3782-6A57-4C05-B945-AB76228BE4FA"),
+                SpecTypeId.Number,
+                GroupTypeId.Data,
+                BuiltInCategory.OST_Mass),
+
+            new SharedParameterDescriptor(
+                OverallDensityParam,
+                new Guid("E5D4C3B2-A1F0-4987-8765-4B3C2D1E0F9A"),
                 SpecTypeId.Number,
                 GroupTypeId.Data,
                 BuiltInCategory.OST_Mass),
