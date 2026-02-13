@@ -326,26 +326,37 @@ public sealed class SiteLayoutHandler(
     private void FinalizeAndBindMass(Document doc, FamilyInstance massInstance, SiteLayoutParameters parameters, Level baseLevel, View? view)
     {
         double areaInSqFt = CalculateMassArea(massInstance);
-        double footprintArea = UnitManager.FootSqToMeterSq(areaInSqFt);
-        _logger.LogInformation("Area: {Area}m²", footprintArea);
+        double footprintAreaSqM = UnitManager.FootSqToMeterSq(areaInSqFt);
+        _logger.LogInformation("Footprint area: {Area}m²", footprintAreaSqM);
+
+        double totalBuildingAreaSqM = footprintAreaSqM * parameters.TotalFloorsCount;
+        _logger.LogInformation("Total building area: {Area}m² ({Footprint}m² × {Floors})",
+            totalBuildingAreaSqM, footprintAreaSqM, parameters.TotalFloorsCount);
+
         double volumeInCuFt = CalculateMassVolume(massInstance);
         double volumeM3 = Math.Round(UnitManager.CubicFootToCubicMeter(volumeInCuFt), 2);
         _logger.LogInformation("Volume: {Volume}m³", volumeM3);
 
         MassHelper.CreateMassFloorOnBaseLevel(doc, massInstance, baseLevel);
-        parameters.TotalBuildingAreaMeterSq = footprintArea;
+        parameters.FootprintAreaMeterSq = footprintAreaSqM;
         BindLandAreaGlobalParameter(doc, massInstance);
         UpdateMassTypeName(massInstance, view);
 
-        TransactionHelper.CreateTransaction(doc, "Обновить площадь и объём", () =>
+        TransactionHelper.CreateTransaction(doc, "Обновить площади", () =>
         {
             FamilySymbol? symbol = massInstance.Symbol;
             if (symbol is null) return;
 
+            ParameterHelper.SetParamValue(symbol, ParameterConstants.FootprintAreaParam,
+                UnitManager.MeterSqToFootSq(footprintAreaSqM), StorageType.Double);
+            ParameterHelper.SetParamValue(massInstance, ParameterConstants.FootprintAreaParam,
+                UnitManager.MeterSqToFootSq(footprintAreaSqM), StorageType.Double);
+
             ParameterHelper.SetParamValue(symbol, ParameterConstants.TotalBuildingAreaParam,
-                UnitManager.MeterSqToFootSq(footprintArea), StorageType.Double);
+                UnitManager.MeterSqToFootSq(totalBuildingAreaSqM), StorageType.Double);
             ParameterHelper.SetParamValue(massInstance, ParameterConstants.TotalBuildingAreaParam,
-                UnitManager.MeterSqToFootSq(footprintArea), StorageType.Double);
+                UnitManager.MeterSqToFootSq(totalBuildingAreaSqM), StorageType.Double);
+
             doc.Regenerate();
         });
 
@@ -564,11 +575,27 @@ public sealed class SiteLayoutHandler(
             ParameterConstants.ParapetHeightParam,
             ParameterConstants.TotalFloorsParam,
             ParameterConstants.FirstFloorHeightParam,
-            ParameterConstants.TotalBuildingAreaParam,
             ParameterConstants.TypicalFloorHeightParam,
             ParameterConstants.SaleableBuiltInCommercialAreaParam,
             ParameterConstants.SaleableAttachedCommercialAreaParam,
             ParameterConstants.TypicalFloorSaleableAreaParam);
+
+        // Площадь застройки: читаем новый параметр, если нет — fallback на старый TotalBuildingArea
+        Parameter? footprintParam = ParameterHelper.GetInstanceOrTypeParameter(massInstance, ParameterConstants.FootprintAreaParam);
+        double footprintAreaSqM;
+
+        if (footprintParam is not null && footprintParam.AsDouble() > 0)
+        {
+            footprintAreaSqM = UnitManager.FootSqToMeterSq(footprintParam.AsDouble());
+        }
+        else
+        {
+            Parameter? legacyAreaParam = ParameterHelper.GetInstanceOrTypeParameter(massInstance, ParameterConstants.TotalBuildingAreaParam);
+            footprintAreaSqM = legacyAreaParam is not null
+                ? UnitManager.FootSqToMeterSq(legacyAreaParam.AsDouble())
+                : 0.0;
+            _logger.LogDebug("Mass #{Id}: FootprintAreaParam not found, using legacy TotalBuildingAreaParam as footprint", massInstance.Id);
+        }
 
         Parameter? createdFromLinesParam = ParameterHelper.GetInstanceOrTypeParameter(
             massInstance, ParameterConstants.CreatedFromLinesParam);
@@ -579,7 +606,7 @@ public sealed class SiteLayoutHandler(
             ParapetHeightMm = UnitManager.FootToMm(parameters[ParameterConstants.ParapetHeightParam].AsDouble()),
             FirstFloorHeightMm = UnitManager.FootToMm(parameters[ParameterConstants.FirstFloorHeightParam].AsDouble()),
             TypicalFloorHeightMm = UnitManager.FootToMm(parameters[ParameterConstants.TypicalFloorHeightParam].AsDouble()),
-            TotalBuildingAreaMeterSq = UnitManager.FootSqToMeterSq(parameters[ParameterConstants.TotalBuildingAreaParam].AsDouble()),
+            FootprintAreaMeterSq = footprintAreaSqM,
             SaleableBuiltInCommercialAreaSqM = UnitManager.FootSqToMeterSq(parameters[ParameterConstants.SaleableBuiltInCommercialAreaParam].AsDouble()),
             SaleableAttachedCommercialAreaSqM = UnitManager.FootSqToMeterSq(parameters[ParameterConstants.SaleableAttachedCommercialAreaParam].AsDouble()),
             TypicalFloorSaleableAreaSqM = UnitManager.FootSqToMeterSq(parameters[ParameterConstants.TypicalFloorSaleableAreaParam].AsDouble()),
@@ -620,6 +647,7 @@ public sealed class SiteLayoutHandler(
         double parapetHeightMm = parameters.ParapetHeightMm;
         double firstFloorHeightMm = parameters.FirstFloorHeightMm;
         double typicalFloorHeightMm = parameters.TypicalFloorHeightMm;
+        double footprintAreaMeterSq = parameters.FootprintAreaMeterSq;
         double totalBuildingAreaMeterSq = parameters.TotalBuildingAreaMeterSq;
         double saleableBuiltInCommercialAreaSqM = parameters.SaleableBuiltInCommercialAreaSqM;
         double saleableAttachedCommercialAreaSqM = parameters.SaleableAttachedCommercialAreaSqM;
@@ -634,6 +662,7 @@ public sealed class SiteLayoutHandler(
             ParameterHelper.SetParamValue(symbol, ParameterConstants.TypicalFloorSaleableAreaParam, UnitManager.MeterSqToFootSq(typicalFloorSaleableAreaSqM), StorageType.Double);
             ParameterHelper.SetParamValue(symbol, ParameterConstants.SaleableBuiltInCommercialAreaParam, UnitManager.MeterSqToFootSq(saleableBuiltInCommercialAreaSqM), StorageType.Double);
             ParameterHelper.SetParamValue(symbol, ParameterConstants.SaleableAttachedCommercialAreaParam, UnitManager.MeterSqToFootSq(saleableAttachedCommercialAreaSqM), StorageType.Double);
+            ParameterHelper.SetParamValue(symbol, ParameterConstants.FootprintAreaParam, UnitManager.MeterSqToFootSq(footprintAreaMeterSq), StorageType.Double);
             ParameterHelper.SetParamValue(symbol, ParameterConstants.TotalBuildingAreaParam, UnitManager.MeterSqToFootSq(totalBuildingAreaMeterSq), StorageType.Double);
             doc.Regenerate();
         });
@@ -679,20 +708,22 @@ public sealed class SiteLayoutHandler(
         var actualParameters = GetParametersFromMass(massInstance);
         window.ViewModel.LoadParameters(actualParameters!);
 
-        if (window.ViewModel.TotalBuildingAreaSqM <= 0.001)
+        if (window.ViewModel.FootprintAreaSqM <= 0.001)
         {
             double areaInSqFt = CalculateMassArea(massInstance);
             double footprintArea = UnitManager.FootSqToMeterSq(areaInSqFt);
-            window.ViewModel.TotalBuildingAreaSqM = footprintArea;
+            window.ViewModel.FootprintAreaSqM = footprintArea;
         }
 
         window.ViewModel.ParametersChangedCallback = p =>
         {
             onParametersChanged?.Invoke(p);
             UpdateSaleableDensityFromMass(window.ViewModel, massInstance);
+            UpdateOverallDensityFromMass(window.ViewModel, massInstance);
         };
 
         UpdateSaleableDensityFromMass(window.ViewModel, massInstance);
+        UpdateOverallDensityFromMass(window.ViewModel, massInstance);
 
         if (true == window.ShowDialog())
         {
@@ -722,6 +753,26 @@ public sealed class SiteLayoutHandler(
         }
 
         viewModel.SaleableDensity = densityParameter.AsDouble();
+    }
+
+    private void UpdateOverallDensityFromMass(SiteLayoutParametersViewModel viewModel, FamilyInstance massInstance)
+    {
+        Parameter? densityParameter = ParameterHelper.GetInstanceOrTypeParameter(massInstance, ParameterConstants.OverallDensityParam);
+
+        if (densityParameter is null)
+        {
+            _logger.LogWarning("Mass #{Id}: parameter '{ParamName}' not found", massInstance.Id, ParameterConstants.OverallDensityParam);
+            return;
+        }
+
+        if (densityParameter.StorageType != StorageType.Double)
+        {
+            _logger.LogWarning("Mass #{Id}: parameter '{ParamName}' has wrong StorageType={StorageType}, expected Double",
+                massInstance.Id, ParameterConstants.OverallDensityParam, densityParameter.StorageType);
+            return;
+        }
+
+        viewModel.OverallDensity = densityParameter.AsDouble();
     }
 
 }
