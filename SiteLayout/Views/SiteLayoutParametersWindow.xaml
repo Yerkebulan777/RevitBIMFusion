@@ -216,6 +216,7 @@
                     Grid.Column="0"
                     Margin="5"
                     VerticalAlignment="Center"
+                    FontSize="14"
                     FontWeight="SemiBold"
                     Text="Площадь застройки (м²):" />
                 <TextBlock
@@ -248,6 +249,7 @@
                     Grid.Column="0"
                     Margin="5"
                     VerticalAlignment="Center"
+                    FontSize="14"
                     FontWeight="SemiBold"
                     Text="Общая площадь здания (м²):" />
                 <TextBlock
@@ -255,8 +257,8 @@
                     Grid.Column="1"
                     HorizontalAlignment="Center"
                     VerticalAlignment="Center"
-                    FontSize="16"
-                    FontWeight="Bold"
+                    FontSize="14"
+                    FontWeight="SemiBold"
                     Text="{Binding TotalBuildingAreaSqM, StringFormat={}{0:F2} м²}" />
             </Grid>
         </Border>
