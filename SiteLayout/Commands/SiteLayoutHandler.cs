@@ -21,13 +21,12 @@ public sealed class SiteLayoutHandler(
     ILogger<SiteLayoutHandler> logger,
     MassCreationService massService,
     SettingsService settingsService,
-    ParameterizationService parameterizationService) : ICommandHandler
+    ParameterizationService paramService) : ICommandHandler
 {
     private readonly ILogger<SiteLayoutHandler> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     private readonly MassCreationService _service = massService ?? throw new ArgumentNullException(nameof(massService));
     private readonly SettingsService _settings = settingsService ?? throw new ArgumentNullException(nameof(settingsService));
-    private readonly ParameterizationService _parameterizationService =
-        parameterizationService ?? throw new ArgumentNullException(nameof(parameterizationService));
+    private readonly ParameterizationService _parameterizationService = paramService ?? throw new ArgumentNullException(nameof(paramService));
 
     public Result Execute(CommandContext context, out string message)
     {
@@ -415,12 +414,13 @@ public sealed class SiteLayoutHandler(
 
     private void DeleteMass(Document doc, FamilyInstance mass)
     {
+        ElementId id = mass.Id;
         TransactionHelper.CreateTransaction(doc, "Удалить форму", () =>
         {
-            doc.Delete(mass.Id);
+            doc.Delete(id);
         });
 
-        _logger.LogInformation("Deleted auto-created mass #{Id}", mass.Id);
+        _logger.LogInformation("Deleted auto-created mass #{Id}", id);
     }
 
     private double CalculateContourArea(IList<Curve> curves)

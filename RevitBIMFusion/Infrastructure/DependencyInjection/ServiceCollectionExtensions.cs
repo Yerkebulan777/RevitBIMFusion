@@ -55,7 +55,8 @@ public static class ServiceCollectionExtensions
                  c.Name.EndsWith("Provider") ||
                  c.Name.EndsWith("Repository")) &&
                 c.Namespace?.StartsWith("Microsoft") != true &&
-                c.Namespace?.StartsWith("System") != true))
+                c.Namespace?.StartsWith("System") != true &&
+                c.Namespace?.StartsWith("Serilog") != true))
             .AsImplementedInterfaces()
             .WithScopedLifetime());
 
