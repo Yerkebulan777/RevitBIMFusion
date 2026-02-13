@@ -8,6 +8,7 @@ namespace SiteLayout.ViewModels;
 
 public class SiteLayoutParametersViewModel : INotifyPropertyChanged
 {
+    private bool _suppressParametersChanged;
     /// <summary>
     /// Общая площадь здания [м²]
     /// </summary>
@@ -137,6 +138,11 @@ public class SiteLayoutParametersViewModel : INotifyPropertyChanged
 
     private void NotifyParametersChanged()
     {
+        if (_suppressParametersChanged)
+        {
+            return;
+        }
+
         ParametersChangedCallback?.Invoke(GetParameters());
     }
 
@@ -319,17 +325,27 @@ public class SiteLayoutParametersViewModel : INotifyPropertyChanged
         };
     }
 
-    public void LoadParameters(SiteLayoutParameters parameters)
+    public void LoadParameters(SiteLayoutParameters parameters, bool suppressNotifications = false)
     {
-        FirstFloorHeightMm = parameters.FirstFloorHeightMm;
-        TypicalFloorHeightMm = parameters.TypicalFloorHeightMm;
-        TotalFloorsCount = parameters.TotalFloorsCount;
-        ParapetHeightMm = parameters.ParapetHeightMm;
-        TotalBuildingAreaSqM = parameters.TotalBuildingAreaMeterSq;
-        TypicalFloorSaleableAreaSqM = parameters.TypicalFloorSaleableAreaSqM;
-        SaleableBuiltInCommercialAreaSqM = parameters.SaleableBuiltInCommercialAreaSqM;
-        SaleableAttachedCommercialAreaSqM = parameters.SaleableAttachedCommercialAreaSqM;
-        IsCreatedFromLines = parameters.IsCreatedFromLines;
+        bool previousState = _suppressParametersChanged;
+        _suppressParametersChanged = suppressNotifications;
+
+        try
+        {
+            FirstFloorHeightMm = parameters.FirstFloorHeightMm;
+            TypicalFloorHeightMm = parameters.TypicalFloorHeightMm;
+            TotalFloorsCount = parameters.TotalFloorsCount;
+            ParapetHeightMm = parameters.ParapetHeightMm;
+            TotalBuildingAreaSqM = parameters.TotalBuildingAreaMeterSq;
+            TypicalFloorSaleableAreaSqM = parameters.TypicalFloorSaleableAreaSqM;
+            SaleableBuiltInCommercialAreaSqM = parameters.SaleableBuiltInCommercialAreaSqM;
+            SaleableAttachedCommercialAreaSqM = parameters.SaleableAttachedCommercialAreaSqM;
+            IsCreatedFromLines = parameters.IsCreatedFromLines;
+        }
+        finally
+        {
+            _suppressParametersChanged = previousState;
+        }
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
