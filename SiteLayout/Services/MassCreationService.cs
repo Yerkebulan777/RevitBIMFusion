@@ -7,10 +7,10 @@ namespace SiteLayout.Services;
 
 public class MassCreationService(
     ILogger<MassCreationService> logger,
-    MassFamilyParameterizationService parameterizationService)
+    ParameterizationService parameterizationService)
 {
     private readonly ILogger<MassCreationService> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
-    private readonly MassFamilyParameterizationService _parameterizationService =
+    private readonly ParameterizationService _parameterizationService =
         parameterizationService ?? throw new ArgumentNullException(nameof(parameterizationService));
 
     public FamilyInstance? CreateMass(Document doc, IList<Curve> boundaryCurves, SiteLayoutParameters parameters, Level baseLevel)

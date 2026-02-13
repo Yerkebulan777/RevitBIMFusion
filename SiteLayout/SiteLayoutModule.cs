@@ -15,7 +15,7 @@ public static class SiteLayoutModule
 
         // Register services
         _ = services.AddTransient<MassCreationService>();
-        _ = services.AddTransient<MassFamilyParameterizationService>();
+        _ = services.AddTransient<ParameterizationService>();
         _ = services.AddTransient<SettingsService>();
 
         // Register View and ViewModel

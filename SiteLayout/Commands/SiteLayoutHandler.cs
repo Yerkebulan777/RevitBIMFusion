@@ -21,12 +21,12 @@ public sealed class SiteLayoutHandler(
     ILogger<SiteLayoutHandler> logger,
     MassCreationService massService,
     SettingsService settingsService,
-    MassFamilyParameterizationService parameterizationService) : ICommandHandler
+    ParameterizationService parameterizationService) : ICommandHandler
 {
     private readonly ILogger<SiteLayoutHandler> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     private readonly MassCreationService _service = massService ?? throw new ArgumentNullException(nameof(massService));
     private readonly SettingsService _settings = settingsService ?? throw new ArgumentNullException(nameof(settingsService));
-    private readonly MassFamilyParameterizationService _parameterizationService =
+    private readonly ParameterizationService _parameterizationService =
         parameterizationService ?? throw new ArgumentNullException(nameof(parameterizationService));
 
     public Result Execute(CommandContext context, out string message)

@@ -7,9 +7,9 @@ using SiteLayout.Models;
 
 namespace SiteLayout.Services;
 
-public sealed class MassFamilyParameterizationService(ILogger<MassFamilyParameterizationService> logger)
+public sealed class ParameterizationService(ILogger<ParameterizationService> logger)
 {
-    private readonly ILogger<MassFamilyParameterizationService> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+    private readonly ILogger<ParameterizationService> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 
     public bool EnsureFamilyParameters(Document familyDoc, Application app, bool markCreatedFromLines)
     {
