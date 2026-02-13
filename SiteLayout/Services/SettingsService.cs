@@ -72,7 +72,9 @@ public class SettingsService(ILogger<SettingsService> logger)
             }
 
             string json = JsonConvert.SerializeObject(parameters, Formatting.Indented);
+
             File.WriteAllText(SettingsPath, json);
+
             logger.LogDebug("Saved settings to '{Path}'", SettingsPath);
         }
         catch (IOException ex)
