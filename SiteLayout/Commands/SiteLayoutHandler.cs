@@ -683,7 +683,7 @@ public sealed class SiteLayoutHandler(
 
         SiteLayoutParameters actualParameters = GetParametersFromMass(massInstance)
             ?? throw new InvalidOperationException($"Parameters were not found in mass #{massInstance.Id}.");
-        window.ViewModel.LoadParameters(actualParameters);
+        window.ViewModel.LoadParameters(actualParameters, suppressNotifications: true);
 
         if (window.ViewModel.TotalBuildingAreaSqM <= 0.001)
         {
