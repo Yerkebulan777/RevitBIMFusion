@@ -25,6 +25,7 @@
         <PackageReference Include="Nice3point.Revit.Api.UIFrameworkServices" />
 		<PackageReference Include="Nice3point.Revit.Api.UIFramework" />
 		<PackageReference Include="Nice3point.Revit.Api.AdWindows" />
+        <PackageReference Include="Nice3point.Revit.Extensions" />
 
         <!-- MVVM -->
 
@@ -50,13 +51,9 @@
 
     <!-- Project references -->
     <ItemGroup>
-        <ProjectReference Include="..\ResaveGuard\ResaveGuard.csproj" />
         <ProjectReference Include="..\RevitUtils\RevitUtils.csproj" />
         <ProjectReference Include="..\CommonUtils\CommonUtils.csproj" />
-        <ProjectReference Include="..\Apartography\Apartography.csproj" />
-        <ProjectReference Include="..\SiteLayout\SiteLayout.csproj" />
-        <ProjectReference Include="..\AIAssistant\AIAssistant.csproj" />
-        <ProjectReference Include="..\AIManager\AIManager.csproj" />
+        <ProjectReference Include="..\ExportModule\ExportModule.csproj" />
     </ItemGroup>
 
 </Project>

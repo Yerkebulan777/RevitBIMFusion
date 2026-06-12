@@ -1,11 +1,7 @@
-using AIAssistant;
-using AIManager;
-using Apartography;
+using ExportModule;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using ResaveGuard;
 using RevitBIMFusion.Infrastructure.DependencyInjection;
-using SiteLayout;
 
 namespace RevitBIMFusion.Infrastructure.Hosting;
 
@@ -23,11 +19,7 @@ public static class ServiceCollectionBuilder
         services.AddTransient<ILogger>(sp => sp.GetRequiredService<ILoggerFactory>().CreateLogger("Default"));
 
         InfrastructureModule.RegisterServices(services);
-        ApartographyModule.RegisterServices(services);
-        AIAssistantModule.RegisterServices(services);
-        ResaveGuardModule.RegisterServices(services);
-        SiteLayoutModule.RegisterServices(services);
-        AIManagerModule.RegisterServices(services);
+        ExportModuleModule.RegisterServices(services);
 
         ServiceProvider provider = services.BuildServiceProvider();
 

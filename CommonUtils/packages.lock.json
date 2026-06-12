@@ -17,44 +17,44 @@
       "Nice3point.Revit.Api.AdWindows": {
         "type": "Direct",
         "requested": "[2023.*, )",
-        "resolved": "2023.1.80",
-        "contentHash": "6rP8HIL5yoANpyiJqXArSFKNtWzLoypPDVx+XoO7uktXzr6LlY6liJqlqAgH4Mb2aVu6j+PrFGv1ugnv26cTjQ=="
+        "resolved": "2023.1.90",
+        "contentHash": "9z1KQUrq8f+fEzTwE/t2iWuv3NePvOMqd3o4NjRuP1f7fAxeHHL7xO5eBvIe8i60u1dHqYvM821HeQzqQ4tc9g=="
       },
       "Nice3point.Revit.Api.RevitAPI": {
         "type": "Direct",
         "requested": "[2023.*, )",
-        "resolved": "2023.1.80",
-        "contentHash": "EzqgUgk6SJahagxCzwSnKBZn4T9f99KIyuDpwYsBceQeBKYh7/HFm4fCOKrbimUnoqw8FnhtblEUSyTjX+OhvQ=="
+        "resolved": "2023.1.90",
+        "contentHash": "DKS/4i7/OqW4kf8/IE9YoAFooahErQ0U+YIz70Owu2qQ2/x+OgHq4OKNI+G50/lttGfym5upM+th2dgHVYdJwQ=="
       },
       "Nice3point.Revit.Api.RevitAPIMacros": {
         "type": "Direct",
         "requested": "[2023.*, )",
-        "resolved": "2023.1.80",
-        "contentHash": "p1heHb39QqeJNlpKoh1ARALaDW5R53rIjvbZxE0KWX/VtXOQLZ592VETNc5IkjVuXUiWz0oFS77okiC3dB6Klw=="
+        "resolved": "2023.1.90",
+        "contentHash": "Jkx6vXn7HOgMmiJPODNliSl8jTpuez3rvM/ZaHiAzvMprY2EH1VlHakxTzqUADGd3DZfkj1cftL1Zk7hzwScTw=="
       },
       "Nice3point.Revit.Api.RevitAPIUI": {
         "type": "Direct",
         "requested": "[2023.*, )",
-        "resolved": "2023.1.80",
-        "contentHash": "vEEiQcQePogrpjxzzLCTGEwWTV+L34rXhJ3m18oY+Tza+ywueyR/AyYvRZS11Fvbab80P3QuHXIJjhUq2LTf8w=="
+        "resolved": "2023.1.90",
+        "contentHash": "rR2zhbNpps0HIbxktb6lf7+6X/sNDx8zGGPw2KyZVV6fn/anzhkqOwdjpZyidn9yOW3NiqSUA0MxTjFB7h/FJQ=="
       },
       "Nice3point.Revit.Api.UIFramework": {
         "type": "Direct",
         "requested": "[2023.*, )",
-        "resolved": "2023.1.80",
-        "contentHash": "erRFjCatu08Hv5Riy07xx9diVbe0PkxuIXLQsHZUCjOckOCj2aw/kg3KbDGTAwYodhnKoer+qo0v8mgcUu7l/g=="
+        "resolved": "2023.1.90",
+        "contentHash": "L2AI52fAXAwnb0EN48Ip0/aZcPSLDsh2WymY84iFv5UJyLp/CWcDnpFQcQLqXCfVarFckwYdSfPnd+EbO4YV7g=="
       },
       "Nice3point.Revit.Api.UIFrameworkServices": {
         "type": "Direct",
         "requested": "[2023.*, )",
-        "resolved": "2023.1.80",
-        "contentHash": "OpQeVRGkJZTbKJTD0c3WYbQrFLwFbnbYSsZzXidQyTTM7+S7geuuchU/pZekT6QaJ+/jDO8A19BnzG5VEtCFqw=="
+        "resolved": "2023.1.90",
+        "contentHash": "QrXZG4n180yX0Qx/2qJp3f2RNbDa8O9iwkdKc8sxq3DAjiM0gAJgRqkWQNBEJfDjsCHRBjiHx6ggjWrZnh+4aQ=="
       },
       "Nice3point.Revit.Toolkit": {
         "type": "Direct",
         "requested": "[2023.*, )",
-        "resolved": "2023.3.0",
-        "contentHash": "S1BriOVLBy0nYmxXk+ORO2oQ0+jX8KwlHN4bDE1Z8V1LkDqq0U6b0OqguojGUdKG4XwBMFfqb446hTajUBItcw=="
+        "resolved": "2023.4.0",
+        "contentHash": "w1+nBhI8tr1E/hrHqr5EU4aUIizj2+Hoa06RGwcQI7nnPRbMTL798hmEe+VHsaDrtt2v9pzK4gZtv8uTqrYXGw=="
       },
       "PolySharp": {
         "type": "Direct",

@@ -6,7 +6,6 @@ using System.Reflection;
 
 namespace RevitBIMFusion;
 
-[UsedImplicitly]
 public class Application : ExternalApplication
 {
     public static bool AssemblyResolveHooked;

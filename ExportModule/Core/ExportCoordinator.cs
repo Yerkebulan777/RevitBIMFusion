@@ -15,7 +15,7 @@ namespace ExportModule.Core
 
         public ExportCoordinator(ILogger<ExportCoordinator> logger)
         {
-            CommonUtils.Guards.ArgumentNullException.ThrowIfNull(logger, nameof(logger));
+            if (logger is null) throw new ArgumentNullException(nameof(logger));
             _logger = logger;
             _processors = new Dictionary<ExportType, IExportProcessor>
             {

@@ -6,7 +6,6 @@ namespace RevitBIMFusion.Commands.General;
 /// <summary>
 /// External command entry point
 /// </summary>
-[UsedImplicitly]
 [Transaction(TransactionMode.Manual)]
 public class StartupCommand : ExternalCommand
 {

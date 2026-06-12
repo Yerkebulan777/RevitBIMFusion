@@ -1,14 +1,12 @@
-﻿using CommonUtils.Commands;
-using CommonUtils.Modularity;
-using Microsoft.Extensions.DependencyInjection;
 using ExportModule.Commands;
+using Microsoft.Extensions.DependencyInjection;
 
-namespace ExportModule.Config;
+namespace ExportModule;
 
-public sealed class ExportModuleModule : IServiceModule
+public static class ExportModuleModule
 {
-    public void RegisterServices(IServiceCollection services)
+    public static void RegisterServices(IServiceCollection services)
     {
-        _ = services.AddKeyedScoped<ICommandHandler, ExportModuleCommandHandler>(nameof(ExportModuleCommandHandler));
+        services.AddScoped<ExportModuleCommandHandler>();
     }
 }

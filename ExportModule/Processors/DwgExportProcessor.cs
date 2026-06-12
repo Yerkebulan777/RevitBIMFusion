@@ -5,7 +5,7 @@ using ExportModule.Core;
 using RevitUtils.Models;
 using System.Diagnostics;
 using System.IO.Compression;
-using SheetModelUtility = RevitUtils.SheetModelHelper;
+using SheetModelUtility = RevitUtils.Helpers.SheetModelHelper;
 
 namespace ExportModule.Processors
 {
