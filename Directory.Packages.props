@@ -30,6 +30,7 @@
         <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="9.0.3"/>
 		<PackageVersion Include="Microsoft.Extensions.Logging" Version="9.0.3"/>
 		<PackageVersion Include="Microsoft.Bcl.AsyncInterfaces" Version="9.0.3"/>
+		<PackageVersion Include="System.Text.Json" Version="9.0.3"/>
 
         <!-- Logging -->
         <PackageVersion Include="Serilog" Version="4.2.0"/>
