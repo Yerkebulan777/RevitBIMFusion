@@ -364,3 +364,6 @@ FodyWeavers.xsd
 
 # Claude Code settings
 .claude/settings.local.json
+
+# Omo boulder workspace (plan/evidence/notepad metadata, not source)
+.omo/

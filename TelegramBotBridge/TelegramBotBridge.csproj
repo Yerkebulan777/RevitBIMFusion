@@ -5,12 +5,16 @@
         <UseAttributeForTargetFrameworkInfoPropertyNames>false</UseAttributeForTargetFrameworkInfoPropertyNames>
         <GenerateTargetFrameworkAttribute>false</GenerateTargetFrameworkAttribute>
         <UseWPF>true</UseWPF>
-        <Nullable>enable</Nullable>
-        <ImplicitUsings>enable</ImplicitUsings>
     </PropertyGroup>
 
     <ItemGroup>
         <PackageReference Include="System.Text.Json" />
+        <PackageReference Include="Nice3point.Revit.Api.RevitAPI" PrivateAssets="All"/>
+        <PackageReference Include="Nice3point.Revit.Api.AdWindows" PrivateAssets="All"/>
+        <PackageReference Include="Nice3point.Revit.Api.RevitAPIUI" PrivateAssets="All"/>
+        <PackageReference Include="Nice3point.Revit.Api.RevitAPIMacros" PrivateAssets="All"/>
+        <PackageReference Include="Nice3point.Revit.Api.UIFramework" PrivateAssets="All"/>
+        <PackageReference Include="Nice3point.Revit.Api.UIFrameworkServices" PrivateAssets="All"/>
     </ItemGroup>
 
     <ItemGroup>

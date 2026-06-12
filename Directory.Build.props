@@ -10,6 +10,7 @@
         <RootElementName>Project</RootElementName>
         <RestoreTargetFrameworks>net48;net8.0-windows7.0</RestoreTargetFrameworks>
         <UseAttributeForTargetFrameworkInfoPropertyNames>false</UseAttributeForTargetFrameworkInfoPropertyNames>
+        <_UseAttributeForTargetFrameworkInfoPropertyNames>false</_UseAttributeForTargetFrameworkInfoPropertyNames>
     </PropertyGroup>
 
     <PropertyGroup Condition="'$(Configuration)' == 'Debug.R23' Or '$(Configuration)' == 'Release.R23'">

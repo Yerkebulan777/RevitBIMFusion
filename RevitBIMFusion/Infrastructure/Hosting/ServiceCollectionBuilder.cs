@@ -2,6 +2,7 @@ using ExportModule;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using RevitBIMFusion.Infrastructure.DependencyInjection;
+using TelegramBotBridge.Core;
 
 namespace RevitBIMFusion.Infrastructure.Hosting;
 
@@ -20,6 +21,8 @@ public static class ServiceCollectionBuilder
 
         InfrastructureModule.RegisterServices(services);
         ExportModuleModule.RegisterServices(services);
+        services.AddSingleton<MockTelegramExportExecutor>();
+        services.AddScoped<TelegramBotCommandHandler>();
 
         ServiceProvider provider = services.BuildServiceProvider();
 
