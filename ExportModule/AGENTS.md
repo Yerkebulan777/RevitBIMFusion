@@ -1,51 +1,96 @@
 # ExportModule — AI Agent Guide
 
-Экспорт документов Revit в PDF, DWG, NWC.
+Экспорт активного документа Revit в **PDF**, **DWG** (zip-архив по листам) и **NWC** (Navisworks-экспорт 3D-вида).
 
 ## Структура
 
 ```
 ExportModule/
-├── ExportModuleModule.cs           # DI-регистрация
+├── ExportModuleModule.cs                  # DI-регистрация (только CommandHandler на текущий момент)
+├── ALGORITHM.md                           # Реальный поток и контракты
 ├── Commands/
-│   └── ExportModuleCommandHandler.cs   # ICommandHandler
+│   └── ExportModuleCommandHandler.cs      # ICommandHandler — точка входа
 ├── Core/
-│   ├── ExportCoordinator.cs        # Координатор: перебирает IExportProcessor
-│   ├── IExportProcessor.cs         # Интерфейс процессора формата
-│   ├── ExportRequest.cs            # Входной DTO
-│   └── ExportResult.cs             # Выходной DTO
+│   ├── IExportProcessor.cs                # Контракт процессора + ExportType enum
+│   ├── ExportRequest.cs                   # Входной DTO (+ ExportConfiguration)
+│   ├── ExportResult.cs                    # Выходной DTO (Success / Failure factories)
+│   └── ExportCoordinator.cs               # Координатор: словарь процессоров
 └── Processors/
-    ├── PdfExportProcessor.cs
-    ├── DwgExportProcessor.cs
-    └── NwcExportProcessor.cs
+    ├── PdfExportProcessor.cs              # PDF (R23+, обёрнут в #if !REVIT2019)
+    ├── DwgExportProcessor.cs              # DWG per-sheet → ZIP
+    └── NwcExportProcessor.cs              # NavisworksExportOptions на 3D-виде
 ```
 
 ## Поток команды
 
 ```
-ExportModuleDispatchedCommand (RevitBIMFusion/Commands/Dispatched/)
-  └─ ExportModuleCommandHandler.Execute(CommandContext, out message)
-       └─ ExportCoordinator.Run(ExportRequest)
-            ├─ PdfExportProcessor.Process(doc, request) → ExportResult
-            ├─ DwgExportProcessor.Process(doc, request) → ExportResult
-            └─ NwcExportProcessor.Process(doc, request) → ExportResult
+[Риббон]  ExportModuleDispatchedCommand
+              (Commands/Dispatched/ExportModuleDispatchedCommand.cs)
+              └─ DispatchedRevitCommand<ExportModuleCommandHandler> (CommonUtils)
+                   └─ DI-scope → ExportModuleCommandHandler.Execute(...)
+                        ├─ Проверка activeUIDocument и сохранения документа
+                        ├─ TaskDialog подтверждения запуска
+                        ├─ Build ExportRequest (ExportRequest.FromDocument)
+                        ├─ new ExportCoordinator(...)  ← ⚠ см. «Известные ограничения»
+                        └─ Для каждого формата: coordinator.Export(uidoc, type, request)
+                              └─ IExportProcessor.Execute(uidoc, request) → ExportResult
 ```
 
-## Как добавить новый формат
+Контракт см. в `Core/IExportProcessor.cs`:
 
-1. Реализовать `IExportProcessor` в `Processors/`
-2. Зарегистрировать в `ExportModuleModule.RegisterServices`:
-   ```csharp
-   services.AddTransient<IExportProcessor, YourFormatProcessor>();
-   ```
-   `ExportCoordinator` получает все реализации через `IEnumerable<IExportProcessor>`.
+```csharp
+ExportType  Type          { get; }   // Pdf | Dwg | Nwc
+string      FileExtension { get; }   // ".pdf" | ".zip" | ".nwc"
+string      FolderName    { get; }   // "03_PDF" | "02_DWG" | "05_NWC"
+ExportResult Execute(UIDocument uidoc, ExportRequest request);
+bool        CanExport(UIDocument uidoc);
+```
+
+## Соглашения по папкам
+
+Все процессоры пишут в `{BaseExportDirectory}\{FolderName}\`. По умолчанию
+`ExportRequest.FromDocument` кладёт базу в `{RevitFolder}\Export`.
+
+| Тип  | Папка      | Файл на выходе              | Источник опций |
+|------|------------|------------------------------|----------------|
+| PDF  | `03_PDF`   | `{RevitFileName}.pdf`        | `PdfExportProcessor.CreatePDFOptions` |
+| DWG  | `02_DWG`   | `{RevitFileName}.zip`        | `DwgExportProcessor.DefaultDwgOptions` |
+| NWC  | `05_NWC`   | `{RevitFileName}.nwc`        | `NwcExportProcessor.CreateNavisworksOptions` |
+
+## Условная компиляция (universal code)
+
+| Условие | Что под ним |
+|---------|-------------|
+| `!REVIT2019` | Весь файл `PdfExportProcessor.cs` — `PDFExportOptions` добавлен в Revit 2022. На R19 PDF недоступен. |
+| `REVIT2019`  | `SheetModelHelper.GetViewSheetByNumber` — конструктор `FilterStringRule` требует булев `caseSensitive` (R23+ — нет). |
+| `NET5_0_OR_GREATER` | Не используется в модуле на текущий момент. `ZipFile.CreateFromDirectory` работает на обеих платформах. |
 
 ## Ключевые правила
 
-- `TransactionMode.Manual` — процессоры сами управляют транзакциями если нужно
-- NO async/await в `Execute` — UI thread Revit
-- `context.Document` — активный документ; проверять что документ сохранён перед экспортом
-- Детали ошибок копировать в clipboard через `[CopyResultToClipboard]`
+- **`TransactionMode.ReadOnly`** на `ExportModuleDispatchedCommand` — сам экспорт DWG/PDF не требует транзакции; NWC внутри себя открывает транзакции для конфигурации 3D-вида и потенциально для удаления CAD-связей.
+- **NO `async/await` в `Execute`** — UI-поток Revit.
+- **Деструктивные операции делать только с явного согласия пользователя.** NWC-процессор сейчас удаляет CAD-связи без подтверждения — см. «Известные ограничения».
+- **Кэш листов** — оба процессора PDF/DWG идут через `SheetModelHelper.GetSortedSheetModels(doc, true, out _)`, который уже фильтрует листы по `CanBePrinted && !IsPlaceholder` и валидному номеру.
+
+## Как добавить новый формат
+
+1. Создать `Processors/{Fmt}ExportProcessor.cs` с реализацией `IExportProcessor`.
+2. Добавить значение в `ExportType` (`Core/IExportProcessor.cs`).
+3. Зарегистрировать в `ExportModuleModule.RegisterServices` (сейчас — вручную в словарь `ExportCoordinator`; см. ограничения ниже).
+4. При необходимости — обновить `AGENTS.md` и `ALGORITHM.md`.
+
+## Известные ограничения (техдолг)
+
+- `ExportCoordinator` инстанцирует процессоры через `new` в конструкторе — DI не используется, логгеры в процессорах фактически мёртвые.
+- `ExportModuleCommandHandler` сам конструирует `ExportCoordinator` с `loggerFactory.CreateLogger<>()` — обход DI.
+- `TaskDialog` в `ExportModuleCommandHandler.Execute` не позволяет выбирать форматы — флаги `ExportConfiguration` захардкожены `true/true/true`.
+- `StopOnFirstError` объявлен в `ExportConfiguration`, но `ExportCoordinator.Export` его не уважает.
+- `DwgExportProcessor.ExportSheetsToDwg` вызывает `Thread.Sleep(100)` на каждый лист — на больших моделях блокирует UI-поток.
+- `NwcExportProcessor.PrepareDocumentForNwcExport` без спроса удаляет CAD-связи внутри транзакции — деструктивно.
+- `ExportModuleDispatchedCommand` не помечен `[CopyResultToClipboard]`.
+- Нет unit-тестов: ни на `IExportProcessor` моки, ни на `ExportCoordinator`.
+
+Детальный план — в `ROADMAP.md` (раздел «ExportModule — техдолг»).
 
 ## Алгоритм
 
