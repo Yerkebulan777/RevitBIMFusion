@@ -12,12 +12,23 @@ RevitBIMFusion — это комплексное решение для Autodesk 
 
 ## Архитектура проекта
 
+> Полная диаграмма с обоснованием категорий — в [`Docs/Architecture.md`](Docs/Architecture.md#категории-проектов). Краткая сводка:
+
+| Категория | Проект | Что делает |
+|---|---|---|
+| **Host** | `RevitBIMFusion` | Точка входа AddIn, DI-корень, риббон, dispatched commands |
+| **Module** (feature) | `ExportModule` | Экспорт в PDF/DWG/NWC — пользовательская фича |
+| **Bridge** (adapter) | `WorkerBridge` | Мост к внешнему BIM-Worker-оркестратору (Telegram Bot и др.) через контракт `TaskFile`/`ResultFile` JSON. **Это не feature module** — адаптер к внешней системе. |
+| **Infrastructure** | `CommonUtils`, `RevitUtils` | Stateless хелперы, используются другими проектами |
+
 ### Core
 - **RevitBIMFusion**: Основной плагин, объединяющий все модули и предоставляющий пользовательский интерфейс
 
 ### Modules
 - **ExportModule**: Модуль экспорта в различные форматы (PDF, DWG, NWC)
-- **WorkerBridge**: Модуль-мост к внешнему BIM-Worker-оркестратору (контракт `TaskFile`/`ResultFile` JSON, см. [`Docs/BimPluginContract.md`](Docs/BimPluginContract.md)). Может дёргаться как из Telegram-бота, так и из любого другого фронт-енда.
+
+### Bridges
+- **WorkerBridge**: Мост к внешнему BIM-Worker-оркестратору (контракт `TaskFile`/`ResultFile` JSON, см. [`Docs/BimPluginContract.md`](Docs/BimPluginContract.md)). Может дёргаться как из Telegram-бота, так и из любого другого фронт-енда.
 
 ### Utils
 - **CommonUtils**: Общие утилиты, инфраструктура команд (`ICommandHandler`, `DispatchedRevitCommand<THandler>`, `CommandContext`), хостинг (`ServiceProviderHost`)
