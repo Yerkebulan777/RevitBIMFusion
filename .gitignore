@@ -362,8 +362,11 @@ MigrationBackup/
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
 
-# Claude Code settings
-.claude/settings.local.json
+# Claude Code settings (user-machine state, not project state)
+# .claude/skills/ — duplicated from ~/.claude/skills/ by gitnexus setup,
+#   would conflict across developers. .claude/settings*.json — local MCP
+#   permissions and user-specific paths (e.g. wpfui repo references).
+.claude/
 
 # Omo boulder workspace (plan/evidence/notepad metadata, not source)
 .omo/
