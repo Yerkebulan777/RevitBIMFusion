@@ -59,12 +59,12 @@ Build configurations: `Debug R23`, `Debug R24`, `Debug R25`, `Debug R26`, `Relea
 ## Architecture
 
 ### Module System
-Each feature module implements `IServiceModule` from `CommonUtils.Modularity`. Modules are auto-discovered at startup by `ServiceProviderHost` scanning assemblies in the output directory.
+Each feature module exposes a static `XxxModule.RegisterServices(IServiceCollection)` method. Modules are wired explicitly in `RevitBIMFusion/Infrastructure/Hosting/ServiceCollectionBuilder.Build()` — there is **no runtime auto-discovery** and no `IServiceModule` interface.
 
 ```csharp
-public class YourModule : IServiceModule
+public static class YourModule
 {
-    public void RegisterServices(IServiceCollection services)
+    public static void RegisterServices(IServiceCollection services)
     {
         services.AddScoped<YourHandler>();
         services.AddTransient<YourService>();
@@ -74,18 +74,20 @@ public class YourModule : IServiceModule
 
 ### Command Pattern
 Commands use a generic dispatch pattern:
-1. `DispatchedRevitCommand<THandler>` (Revit IExternalCommand wrapper)
-2. Handler resolved directly from DI by generic type parameter
+1. `DispatchedRevitCommand<THandler>` (Revit `IExternalCommand` wrapper, inherits `ExternalCommand` from `Nice3point.Revit.Toolkit`)
+2. Handler resolved from DI by generic type parameter via `GetRequiredService<THandler>()`
 3. `ICommandHandler.Execute(CommandContext, out string message)` executes business logic and returns a Revit `Result`
+4. The dispatcher wraps `handler.Execute` in `try/catch` and converts exceptions into `Result.Failed` + `ErrorMessage`
+5. Optional clipboard copy gated by `[CopyResultToClipboard]` attribute on the dispatched class
 
 To add a new command:
-1. Create handler implementing `ICommandHandler` in your module
-2. Register handler in module's `RegisterServices` with `services.AddScoped<YourHandler>()`
-3. Create dispatched command in `RevitBIMFusion/Commands/Dispatched/` inheriting `DispatchedRevitCommand<YourHandler>`
-4. Add ribbon button in `Application.CreateRibbon()`
+1. Create handler implementing `ICommandHandler` in your module (and register it in your module's `RegisterServices` with `services.AddScoped<YourHandler>()`)
+2. Wire the module's `RegisterServices` call in `RevitBIMFusion/Infrastructure/Hosting/ServiceCollectionBuilder.Build()` (and add `<ProjectReference>` in `RevitBIMFusion.csproj`)
+3. Create dispatched command in `RevitBIMFusion/Commands/Dispatched/` inheriting `DispatchedRevitCommand<YourHandler>`, decorate with `[CommandBehavior(TransactionMode, RegenerationOption)]`
+4. Add a ribbon button in `RevitBIMFusion/Infrastructure/Ui/RibbonPanelBuilder.cs` via `panel.AddPushButton<YourDispatchedCommand>(...)`
 
 ### Dependency Injection
-Services accessed via `ServiceProviderHost.GetRequiredService<T>()` or constructor injection in handlers.
+Services accessed via `ServiceProviderHost.GetRequiredService<T>()` or constructor injection in handlers. `ServiceProviderHost.Services` is the single root provider.
 
 ### Logging
 Use `Microsoft.Extensions.Logging.ILogger<T>` via DI:
@@ -94,41 +96,40 @@ private readonly ILogger<YourClass> _logger;
 public YourClass(ILogger<YourClass> logger) => _logger = logger;
 _logger.LogInformation("Processing {Count} items", count);
 ```
-Logs stored in `~/Documents/RevitBIMFusion/RevitBIMFusion.log`
+Logs stored in `~/Documents/RevitBIMFusion/RevitBIMFusion.log` (Serilog file sink).
 
 ## Key Modules
 
-- **RevitBIMFusion**: Host add-in, DI setup, ribbon UI
-- **Apartography**: Room analysis, apartment boundary detection, area calculation
-- **CommonUtils**: Shared utilities, modularity interfaces, command infrastructure
-- **RevitUtils**: Revit API helpers and extensions
+- **RevitBIMFusion**: Host add-in, DI setup, ribbon UI, command dispatchers
+- **ExportModule**: Export to PDF / DWG / NWC via `ExportCoordinator` and `IExportProcessor` implementations
+- **TelegramBotBridge**: Telegram Bot contract implementation — `TaskFileParser` / `ResultFileWriter` / `MockTelegramExportExecutor` (30-300s, 20% failure) / `TelegramBotCommandHandler`
+- **CommonUtils**: Shared utilities, command infrastructure (`ICommandHandler`, `DispatchedRevitCommand<THandler>`, `CommandContext`, `CommandBehaviorAttribute`, `CopyResultToClipboardAttribute`), hosting (`ServiceProviderHost`), file system helpers
+- **RevitUtils**: Revit API helpers and extensions (CategoryHelper, GeometryHelper, ParameterHelper, etc.)
 
 ## Configuration Files
 
 - `Directory.Build.props`: Global MSBuild properties, Revit version targeting, nullable settings
 - `Directory.Packages.props`: Centralized NuGet package versions
-- `Apartography/Data/RoomMappings.xml`: Room classification mappings for apartment analysis
+- `RevitBIMFusion.addin`: Revit add-in manifest
 
 ## Critical Gotchas
 
-- **Nullable Reference Types**: Enabled globally in `Directory.Build.props` вЂ” do NOT add `#nullable enable` to individual files
+- **Nullable Reference Types**: Enabled globally in `Directory.Build.props` — do NOT add `#nullable enable` to individual files
 - **ILRepack**: Excludes Revit assemblies (`RevitAPI*.dll`, `UIFramework.dll`, `AdWindows.dll`)
-- **Revit Context**: External commands run on UI thread вЂ” no `async/await` in `Execute` methods
+- **Revit Context**: External commands run on UI thread — no `async/await` in `Execute` methods
 - **Transactions**: Always wrap Revit document modifications in `Transaction` blocks
-- **String Comparison**: Room mapping uses `StringComparer.OrdinalIgnoreCase` for Russian text
+- **Universal Code**: All code must compile on both `net48` (R23/R24) and `net8.0-windows` (R25/R26). Use `#if NET5_0_OR_GREATER` only when framework APIs differ.
+- **Build configurations**: Use the **dot** form — `Debug.R25`, `Release.R26` — when running `dotnet build` (the space form `Debug R25` is the VS Configuration Manager display name).
 
 ## Functional Algorithms (AI guidance)
 
 ### Project flow (high level)
-- Revit loads add-in -> DI container builds -> modules auto-register services.
-- Commands run via `DispatchedRevitCommand<THandler>` -> handler resolved from DI.
+- Revit loads add-in → `Application` (Nice3point `ExternalApplication`) starts → `ServiceCollectionBuilder.Build()` constructs the DI provider → ribbon panel is created via `RibbonPanelBuilder.Create()` → user clicks a button → `DispatchedRevitCommand<THandler>.Execute` runs → dispatcher resolves handler from DI scope → handler runs business logic → `Result` is reported to Revit.
 - Handler orchestrates services; all Revit modifications happen inside transactions.
-- Load last parameters -> allow user changes -> save parameters on success.
-- Log key steps and errors; do not use `async/await` in `Execute`.
+- Dispatcher logs `Command {Command} started` / `completed with {Result}` / `threw` and (optionally) copies the result message to the clipboard.
 
-### Module algorithms
-- Each module stores its own algorithm in `ModuleName/ALGORITHM.md`.
-- Example: `SiteLayout/ALGORITHM.md`.
+### Module-specific notes
+- The two existing modules (`ExportModule`, `TelegramBotBridge`) do not currently ship an `ALGORITHM.md`. Each new module is encouraged to add one under `ModuleName/ALGORITHM.md` describing its domain flow.
 
 
 

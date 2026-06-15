@@ -1,14 +1,14 @@
 # RevitBIMFusion
 
-RevitBIMFusion — это комплексное решение для Autodesk Revit, предназначенное для автоматизации и расширения функциональности BIM-проектирования. Плагин поддерживает Revit версии 2023-2026 и построен на современной архитектуре с использованием MVVM, Dependency Injection и структурированного логирования.
+RevitBIMFusion — это комплексное решение для Autodesk Revit, предназначенное для автоматизации и расширения функциональности BIM-проектирования. Плагин поддерживает Revit версии 2023-2026 и построен на современной архитектуре с использованием Dependency Injection, модульной структуры и структурированного логирования.
 
 ## Особенности
 
 - **Многоверсионная поддержка**: Работает с Revit 2023, 2024, 2025 и 2026
-- **Современная архитектура**: MVVM с CommunityToolkit.Mvvm, DI через Microsoft.Extensions.Hosting
-- **Структурированное логирование**: Serilog с поддержкой Microsoft.Extensions.Logging
+- **Современная архитектура**: DI через Microsoft.Extensions.DependencyInjection, хостинг через Microsoft.Extensions.Hosting
+- **Структурное логирование**: Serilog с поддержкой Microsoft.Extensions.Logging
 - **Модульная структура**: Расширяемая система модулей для различных задач
-- **Кроссплатформенность**: Поддержка .NET Framework 4.8 и .NET 8.0
+- **Кроссплатформенность**: Поддержка .NET Framework 4.8 и .NET 8.0-windows
 
 ## Архитектура проекта
 
@@ -16,22 +16,12 @@ RevitBIMFusion — это комплексное решение для Autodesk 
 - **RevitBIMFusion**: Основной плагин, объединяющий все модули и предоставляющий пользовательский интерфейс
 
 ### Modules
-- **AIAssistant**: Модуль для интеграции с ИИ-инструментами
-- **Apartography**: Инструменты для работы с квартирограммой
-- **ExampleModule**: Пример модуля для разработчиков
 - **ExportModule**: Модуль экспорта в различные форматы (PDF, DWG, NWC)
-- **LevelAssignment**: Автоматическое назначение этажей элементам
-- **LintelMaster**: Анализ и группировка перемычек
-- **PdfTableExtractor**: Извлечение данных из PDF таблиц
-- **ResaveGuard**: Модуль защиты от непреднамеренных изменений при сохранении
-- **SiteLayout**: Инструменты для планировки участка
+- **TelegramBotBridge**: Модуль интеграции с Telegram-ботом через контракт `TaskFile`/`ResultFile` JSON
 
 ### Utils
-- **CommonUtils**: Общие утилиты и вспомогательные функции
-- **RevitUtils**: Специфичные для Revit утилиты и расширения
-
-### Frontend
-- **RespectUI**: Компоненты пользовательского интерфейса
+- **CommonUtils**: Общие утилиты, инфраструктура команд (`ICommandHandler`, `DispatchedRevitCommand<THandler>`, `CommandContext`), хостинг (`ServiceProviderHost`)
+- **RevitUtils**: Специфичные для Revit утилиты и расширения (CategoryHelper, GeometryHelper, ParameterHelper, и др.)
 
 ## Технологии
 
@@ -41,11 +31,8 @@ RevitBIMFusion — это комплексное решение для Autodesk 
 - **Nice3point.Revit.Toolkit** — Интеграция с Revit API
 
 ### Дополнительные пакеты
-- **Newtonsoft.Json** — Работа с JSON
-- **ClosedXML** — Работа с Excel
-- **Tabula** — Извлечение данных из PDF
-- **Dapper** — Доступ к данным
-- **TextCopy** — Работа с буфером обмена
+- **System.Text.Json** — Работа с JSON (используется в `TelegramBotBridge`)
+- **Microsoft.Win32** (через `UseWPF=true`) — WPF-файловые диалоги
 
 ## ⚠️ КРИТИЧЕСКОЕ ТРЕБОВАНИЕ: Универсальный код
 

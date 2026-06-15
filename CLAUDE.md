@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-RevitBIMFusion is an Autodesk Revit add-in for BIM automation and design tools. It supports Revit 2023-2026 using a modular architecture with MVVM, dependency injection, and structured logging.
+RevitBIMFusion is an Autodesk Revit add-in for BIM automation and design tools. It supports Revit 2023-2026 using a modular architecture with dependency injection and structured logging.
 
 ## ⚠️ CRITICAL: Cross-Platform Compatibility
 
@@ -74,19 +74,20 @@ Commands follow a dispatch pattern separating Revit API plumbing from business l
 
 1. **Dispatched Command** (in `RevitBIMFusion/Commands/Dispatched/`):
    - Inherits `DispatchedRevitCommand<THandler>`
-   - Decorated with `[Transaction]` and `[Regeneration]` attributes
-   - Automatically resolves handler from DI
+   - Decorated with `[CommandBehavior(TransactionMode, RegenerationOption)]` (replaces old `[Transaction]` + `[Regeneration]` pair)
+   - Optionally decorated with `[CopyResultToClipboard]` to copy the result message to the system clipboard
+   - Automatically resolves handler from DI via `GetRequiredService<THandler>()`
 
 2. **Command Handler** (in module's `Commands/` folder):
    - Implements `ICommandHandler`
    - Receives dependencies via constructor injection
    - Contains business logic in `Execute(CommandContext, out string)` method
-   - Returns `Result.Succeeded` or `Result.Failed`
+   - Returns `Result.Succeeded`, `Result.Failed`, or `Result.Cancelled`
 
 Example:
 ```csharp
 // In RevitBIMFusion/Commands/Dispatched/
-[Transaction(TransactionMode.Manual)]
+[CommandBehavior(TransactionMode.ReadOnly, RegenerationOption.Manual)]
 public sealed class MyDispatchedCommand : DispatchedRevitCommand<MyHandler>;
 
 // In YourModule/Commands/
@@ -94,7 +95,7 @@ public sealed class MyHandler(ILogger<MyHandler> logger, MyService service) : IC
 {
     public Result Execute(CommandContext context, out string message)
     {
-        // Business logic here
+        // Business logic here — use context.Document, context.UiDocument, context.ActiveView, context.Selection
         message = "Success";
         return Result.Succeeded;
     }
@@ -102,48 +103,30 @@ public sealed class MyHandler(ILogger<MyHandler> logger, MyService service) : IC
 ```
 
 ### Dependency Injection
-- Services registered in module's `RegisterServices` method
+- Services registered in module's `RegisterServices` method (static, no interface)
 - Constructor injection in handlers and services
-- Global service access via `ServiceProviderHost.GetRequiredService<T>()`
-- Scrutor used for convention-based registration (classes ending with Service, Provider, Repository)
+- Global service access via `ServiceProviderHost.GetRequiredService<T>()` from `CommonUtils.Hosting`
+- No convention-based registration; lifetimes are explicit (typically `AddScoped` for handlers, `AddSingleton` for stateless executors, `AddTransient` for short-lived services)
 
 ### Logging
 - Use `Microsoft.Extensions.Logging.ILogger<T>` via constructor injection
-- Each module writes to its own log file: `~/Documents/RevitBIMFusion/{ModuleName}.log`
-  - SiteLayout → `SiteLayout.log`
-  - Apartography → `Apartography.log`
-  - AIAssistant → `AIAssistant.log`, etc.
-- Main application logs (RevitBIMFusion, CommonUtils, RevitUtils) → `RevitBIMFusion.log`
+- All modules share a single log file: `~/Documents/RevitBIMFusion/RevitBIMFusion.log`
 - Serilog configured with Debug and File sinks, daily rolling interval
 - Use structured logging: `_logger.LogInformation("Processing {Count} items", count)`
 
 ### MVVM Pattern
-- ViewModels use CommunityToolkit.Mvvm
-- Views in module's `Views/` folder
-- ViewModels in module's `ViewModels/` folder
-- Services orchestrate business logic
+- **Not used.** The current architecture is handler-based (`ICommandHandler` in `CommonUtils.Commands` invoked by `DispatchedRevitCommand<THandler>`). No `ViewModels/`, no XAML `Views/`, no `CommunityToolkit.Mvvm` dependency. If a future module needs WPF UI, follow the standard WPF `UserControl` + code-behind pattern and inject services via constructor.
 
 ## Project Structure
 
 ### Core Projects
 - **RevitBIMFusion**: Main add-in entry point, DI setup, ribbon UI, command dispatchers
-- **CommonUtils**: Shared utilities, command infrastructure (`ICommandHandler`, `DispatchedRevitCommand`), hosting (`ServiceProviderHost`)
+- **CommonUtils**: Shared utilities, command infrastructure (`ICommandHandler`, `DispatchedRevitCommand<THandler>`, `CommandContext`, `CommandBehaviorAttribute`, `CopyResultToClipboardAttribute`), hosting (`ServiceProviderHost`)
 - **RevitUtils**: Revit API helpers and extension methods
 
 ### Feature Modules
-- **Apartography**: Room analysis, apartment boundary detection, area calculations
-- **SiteLayout**: Site planning tools, layout generation
-- **AIAssistant**: AI tool integration
-- **AIManager**: AI service management
-- **ResaveGuard**: Protection against unintended changes on save
-- **LevelAssignment**: Automatic level assignment to elements
-- **LintelMaster**: Lintel analysis and grouping
-- **PdfTableExtractor**: PDF table data extraction
-- **ExportModule**: Export to various formats (PDF, DWG, NWC)
-
-### UI Projects
-- **Wpf.Ui**: Custom WPF UI components
-- **Wpf.Ui.Abstractions**: UI abstractions and interfaces
+- **ExportModule**: Export to various formats (PDF, DWG, NWC) via `ExportCoordinator` + `IExportProcessor` implementations
+- **TelegramBotBridge**: Telegram Bot contract implementation (`TaskFile` / `ResultFile` JSON; `MockTelegramExportExecutor` with 30-300s delay and 20% failure rate for local testing)
 
 ## Key Configuration Files
 
@@ -157,8 +140,8 @@ public sealed class MyHandler(ILogger<MyHandler> logger, MyService service) : IC
 ### Revit API Constraints
 - Commands execute on UI thread - **NO async/await in Execute methods**
 - Wrap document modifications in `Transaction` blocks
-- Use appropriate transaction modes via `[Transaction]` attribute
-- Access Revit context via `CommandContext.UiApplication` and `CommandContext.ActiveView`
+- Use appropriate transaction modes via `[CommandBehavior(TransactionMode, ...)]` attribute
+- Access Revit context via the `CommandContext` parameter passed to `Execute` — use `context.Document`, `context.UiDocument`, `context.ActiveView`, `context.Selection`. Do **not** use static `Context.UiApplication` from Nice3point.Revit.Toolkit (the old static surface on `CommandContext` was removed in favor of the immutable snapshot)
 
 ### Code Standards
 - **Nullable Reference Types**: Enabled globally in Directory.Build.props - DO NOT add `#nullable enable` to individual files
@@ -214,5 +197,4 @@ Individual modules may contain additional documentation:
 - `ModuleName/ALGORITHM.md`: Detailed algorithm documentation
 - `ModuleName/README.md`: Module-specific usage instructions
 
-Examples:
-- `SiteLayout/ALGORITHM.md`: Site layout generation algorithm
+Currently no module ships an `ALGORITHM.md` — `RevitBIMFusion/ALGORITHM.md` describes the host flow.

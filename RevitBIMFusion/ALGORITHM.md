@@ -12,16 +12,19 @@
 
 
 ## Command flow
-- On startup, build ServiceProviderHost and initialize ServiceProviderAccessor.
-- Discover modules and register services into the DI container.
-- Create ribbon panel and register dispatched commands with availability controllers.
-- DispatchedRevitCommand resolves ICommandHandler and executes business logic.
-- On shutdown, reset accessor and stop ServiceProviderHost.
+- On startup, `Application` (Nice3point `ExternalApplication`) calls `ServiceCollectionBuilder.Build()` which constructs the `IServiceProvider` and stores it in `ServiceProviderHost.Services`.
+- `RibbonPanelBuilder.Create(UIControlledApplication)` creates the ribbon panel and registers dispatched commands with availability controllers.
+- On user click, `DispatchedRevitCommand<THandler>.Execute` runs.
+- Dispatcher creates a DI scope, resolves `THandler` via `GetRequiredService<THandler>()`, captures a `CommandContext` snapshot, and invokes `handler.Execute(context, out message)`.
+- Dispatcher logs `Command {Command} started` / `completed with {Result}` / `threw`, and (if the dispatched class is marked with `[CopyResultToClipboard]`) copies the result message to the clipboard.
+- The Revit `Result` is reported to the host.
 
 ## Module Structure
 The main application uses a modular architecture where:
-- **Application.cs** - Entry point that initializes DI container and creates ribbon UI
-- **Commands.Dispatched** - Contains dispatched commands that are resolved through DI
-- **Infrastructure** - Contains DI configuration and hosting logic
-- **Availability** - Command availability controllers
-- **Modules** - Individual functionality modules (Apartography, SiteLayout, ExampleModule, etc.)
+- **Application.cs** - Entry point that triggers DI setup and ribbon creation
+- **Commands.Dispatched** - Contains dispatched commands (`DispatchedRevitCommand<THandler>` subclasses) that are resolved through DI
+- **Infrastructure/Hosting** - DI configuration (`ServiceCollectionBuilder`)
+- **Infrastructure/Ui** - Ribbon panel construction (`RibbonPanelBuilder`)
+- **Infrastructure/Availability** - Command availability controllers (graphical view, view 3D, etc.)
+- **Infrastructure/DependencyInjection** - Logging and infrastructure service registration
+- **Feature modules** - `ExportModule` (PDF/DWG/NWC export via `ExportCoordinator` + `IExportProcessor`) and `TelegramBotBridge` (Telegram Bot contract: `TaskFile` / `ResultFile` JSON + mock executor)
