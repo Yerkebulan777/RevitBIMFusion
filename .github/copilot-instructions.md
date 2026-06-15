@@ -6,8 +6,6 @@ This is a **multi-version Revit add-in** for architectural BIM analysis, specifi
 
 ### Key Components
 - **RevitBIMFusion** (Core): Main add-in host with DI container
-- **ApartmentCalculator**: Room analysis, grouping, and apartment boundary detection
-- **AIAssistant/AIManager/AIFramework**: OpenAI integration for intelligent assistance
 - **CommonUtils/RevitUtils**: Shared utilities and Revit API helpers
 - **RespectUI**: Contains window ownership helper (`WindowManager`/`SetOwnerWindow`) for reuse across UI windows
 
