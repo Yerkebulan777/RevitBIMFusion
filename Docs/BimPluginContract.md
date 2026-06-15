@@ -91,8 +91,9 @@ AddIn записывает в путь `task.resultFilePath`.
 Единственные исключения:
 1. Пользователь отменил выбор task-файла в диалоге (тогда `Result.Cancelled` возвращается без записи).
 2. `TaskFileParser.Parse` не прошёл валидацию (битый JSON, пустые `commandText`/`filePath`/`resultFilePath`) — исключение уходит в catch, ResultFile не пишется (см. таблицу ниже).
+3. `executor.Execute` кинул НЕОЖИДАННОЕ исключение (не `ResultFile.Failed()`, а crash) — текущая реализация `WorkerCommandHandler` ловит исключение и возвращает `Result.Failed` **без записи ResultFile**. Worker видит таймаут.
 
----
+> **⚠️ Техдолг:** пункты 2 и 3 означают, что Telegram Bot не получает уведомление об ошибке — только таймаут. Для безголового режима нужно всегда писать `ResultFile.Failed(...)`, даже при битом JSON или исключении исполнителя. Задача — в `ROADMAP.md`, M6.
 
 ## Как Worker трактует результат
 

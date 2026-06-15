@@ -24,10 +24,20 @@
 
 ## Обработка ошибок
 
-- **Парсинг task-файла** — `TaskFileParser.Parse` бросает `InvalidDataException` при отсутствии обязательных полей. Хендлер ловит, логирует, возвращает `Result.Failed`.
-- **Исполнение** — исключение из `executor.Execute(task)` → `Result.Failed`. ResultFile не пишется — Worker по таймауту retry.
+- **Парсинг task-файла** — `TaskFileParser.Parse` бросает `InvalidDataException` при отсутствии обязательных полей. Хендлер ловит, логирует, возвращает `Result.Failed`. ⚠ **ResultFile не пишется** — Worker видит таймаут.
+- **Исполнение** — `BimTaskExecutor` возвращает `ResultFile.Failed(message)` при штатных ошибках (неизвестная команда, сбой экспорта) → ResultFile пишется ✅. Если `executor.Execute` кинул НЕОЖИДАННОЕ исключение — catch возвращает `Result.Failed` без записи ResultFile ⛔.
 - **Запись result-файла** — отдельный `try/catch` вокруг `ResultFileWriter.Write`. При сбое записи — Worker retry по таймауту.
 - **Cancel** — `ResolveTaskFilePath` вернул `null` (пользователь нажал Cancel) → `Result.Cancelled` без записи result-файла.
+
+### ⚠ Техдолг: ошибки не доходят до Telegram
+
+В текущей реализации есть 3 сценария, где ошибка НЕ записывается в ResultFile:
+
+1. **Битый JSON / ошибка валидации TaskFile** — `TaskFileParser.Parse` кидает исключение → catch → `Result.Failed` без записи. Telegram видит таймаут.
+2. **Неожиданное исключение в executor.Execute** — catch → `Result.Failed` без записи. Telegram видит таймаут.
+3. **JSON не найден в CLI-аргументах** — в безголовом режиме `OpenFileDialog` не нужен. Сейчас возвращается `Result.Cancelled` без записи.
+
+**Что нужно сделать:** переписать `WorkerCommandHandler` так, чтобы ResultFile писался ВСЕГДА — даже при битом JSON (рядом с task-файлом) и при исключении исполнителя (в `task.ResultFilePath`). Задача — в `ROADMAP.md`, M6.
 
 ---
 

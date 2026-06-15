@@ -109,9 +109,10 @@
 - [ ] **Команды в roadmap контракта vs. реализация.** `BIMDOC`, `CLASHREP`, `AUTORES`, `IFC` (строки 102-107) — все `🔜 план`. Бот может уже слать одну из них; AddIn вернёт `ResultFile.Failed("Unknown command: IFC")`. Согласовать с ботом, что бот НЕ шлёт неподдерживаемые команды, а AddIn умеет отвечать структурной ошибкой (не «Unknown command», а «NotImplemented yet, see BimPluginContract v0.x»). — **S**.
 - [ ] **Ошибки и cancelled-семантика.** Контракт (стр. 93) говорит: «AddIn вернул `Result.Cancelled` → ResultFile не пишется; Worker трактует как таймаут». Проверить, что бот корректно различает «пользователь нажал Cancel» и «AddIn завис», и не спамит retry на cancel. — **S**.
 - [ ] **Версионирование контракта.** Сейчас контракт в `BimPluginContract.md` без явной версии. Ввести `contractVersion: "0.x"` в TaskFile/ResultFile или в комментарий файла, чтобы будущие breaking changes можно было отслеживать. — **S**.
+- [ ] **Ошибки всегда пишутся в ResultFile.** Сейчас при битом JSON или неожиданном исключении `executor.Execute` ResultFile не пишется — Telegram видит таймаут. Нужно переписать `WorkerCommandHandler`: всегда писать `ResultFile.Failed`, даже при исключении. Для битого JSON — писать `.error.json` рядом с task-файлом. — **S**.
 - [ ] **CHANGELOG.md: `[Unreleased]` отражает результаты аудита.** — **S**.
 
-**Done when:** список расхождений между `RevitBIMFusion` и `TelegramBot` либо закрыт, либо превращён в issues в `TelegramBot`-репо; в `BimPluginContract.md` появился `contractVersion`; бот умеет корректно интерпретировать «NotImplemented yet»; DTO/DTO-схемы совпадают.
+**Done when:** список расхождений между `RevitBIMFusion` и `TelegramBot` либо закрыт, либо превращён в issues в `TelegramBot`-репо; в `BimPluginContract.md` появился `contractVersion`; бот умеет корректно интерпретировать «NotImplemented yet»; DTO/DTO-схемы совпадают; ResultFile пишется при любой ошибке.
 
 ### M6 — WorkerBridge: production executor (L)
 

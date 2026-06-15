@@ -77,7 +77,8 @@
   - Добавлена строка про битый JSON в таблицу трактовки результата Worker-ом
 
 ### Changed
-- **`ExportModuleCommandHandler` — TaskDialog удалены, добавлен ILogger.** Handler больше не показывает UI-диалоги (предупреждение о сохранении, выбор форматов, результат экспорта) — работает в безголовом режиме. `ILogger<ExportModuleCommandHandler>` добавлен через DI. `OpenFolderAfterExport` убран.
+- **`ExportModuleCommandHandler` — TaskDialog удалены, добавлен ILogger.** Handler больше не показывает UI-диалоги — работает в безголовом режиме. `ILogger<ExportModuleCommandHandler>` через DI. `OpenFolderAfterExport` убран.
+- **Документация: ошибки должны доходить до Telegram Bot.** В `Docs/BimPluginContract.md`, `WorkerBridge/ALGORITHM.md` документировано, что при битом JSON / неожиданном исключении исполнителя ResultFile не пишется — Telegram видит таймаут. Задача добавлена в M6 ROADMAP.
 
 ### Changed
 - **Документация техдолга — полный аудит стабильности зафиксирован в доках.**
