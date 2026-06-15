@@ -27,10 +27,10 @@ Worker кладёт `TaskFile` в согласованную папку. AddIn �
 | Поле | Тип | Обязательное | Описание |
 |------|-----|:---:|---------|
 | `commandId` | `int` | ✅ | Уникальный ID команды на стороне Worker |
-| `commandText` | `string` | ✅ | Тип команды: `PDF`, `DWG`, `NWC`, `IFC`, и др. |
+| `commandText` | `string` | ✅ | Тип команды: `PDF`, `DWG`, `NWC` (см. таблицу ниже) |
 | `filePath` | `string` | ✅ | Абсолютный путь к `.rvt` файлу |
 | `resultFilePath` | `string` | ✅ | Абсолютный путь куда AddIn **обязан** записать ResultFile |
-| `options` | `object` | ❌ | Расширяемый JSON с доп. параметрами. Сейчас Worker пишет `{}` |
+| `options` | `JsonElement?` | ❌ | Расширяемый JSON с доп. параметрами. Исполнитель не читает (Worker пишет `{}`). Типизирован как `System.Text.Json.JsonElement?` чтобы не терять форму сложных JSON-объектов при десериализации. |
 
 ---
 
@@ -64,22 +64,33 @@ AddIn записывает в путь `task.resultFilePath`.
 
 ## Как AddIn читает TaskFile
 
-1. Revit запускается Worker-ом с CLI-аргументами:  
-   `Revit.exe /command "{CommandText}" "{FilePath}" "{TaskFilePath}"`
-2. `WorkerCommandHandler.ResolveTaskFilePath` сканирует `Environment.GetCommandLineArgs()`, берёт первый существующий `*.json` аргумент.
-3. Fallback для ручной отладки: если JSON не найден в аргументах — показывает `OpenFileDialog`.
-4. `TaskFileParser.Parse` десериализует JSON, валидирует обязательные поля.
+1. Revit запускается Worker-оркестратором с любыми CLI-аргументами. Worker может передавать путь к task-файлу через аргумент (в любом формате), но может не передавать.
+2. `WorkerCommandHandler.ResolveTaskFilePath` сканирует `Environment.GetCommandLineArgs()` — берёт **первый существующий** аргумент, оканчивающийся на `.json`. Позиция аргумента не важна.
+3. **Fallback для ручной отладки:** если ни один аргумент не является существующим `.json` — показывает `OpenFileDialog`.
+4. `TaskFileParser.Parse` десериализует JSON, валидирует обязательные поля `commandText`, `filePath`, `resultFilePath`.
+5. При отсутствии обязательных полей кидает `InvalidDataException` (ResultFile не пишется).
 
 ---
 
 ## Как AddIn пишет ResultFile
 
-Атомарная запись через `.tmp` → rename:
+Атомарная запись через `.tmp` → rename. Реализация в `ResultFileWriter.Write`:
 
-1. Сериализует `ResultFile` в `{resultFilePath}.tmp`
-2. Переименовывает в `resultFilePath` (перезаписывает существующий)
+1. Создаёт директорию `resultFilePath`, если её нет.
+2. Сериализует `ResultFile` в `{resultFilePath}.tmp`.
+3. Переименовывает `.tmp` в `resultFilePath`:
+   - На .NET 5+ (`REVIT2025`/`REVIT2026`): `File.Move(tmp, resultFilePath, overwrite: true)`
+   - На .NET Framework 4.x (`REVIT2019`/`REVIT2023`/`REVIT2024`): `File.Delete(resultFilePath) + File.Move(tmp, resultFilePath)`
 
 Это гарантирует, что Worker не прочитает частично записанный файл.
+
+---
+
+**ResultFile пишется ВСЕГДА** при любом исходе выполнения команды (успех, ошибка, неизвестная команда).
+
+Единственные исключения:
+1. Пользователь отменил выбор task-файла в диалоге (тогда `Result.Cancelled` возвращается без записи).
+2. `TaskFileParser.Parse` не прошёл валидацию (битый JSON, пустые `commandText`/`filePath`/`resultFilePath`) — исключение уходит в catch, ResultFile не пишется (см. таблицу ниже).
 
 ---
 
@@ -90,7 +101,8 @@ AddIn записывает в путь `task.resultFilePath`.
 | `result.status = "done"` | Команда выполнена успешно |
 | `result.status = "failed"` | Команда провалилась, Worker может retry |
 | ResultFile отсутствует по таймауту | Worker считает попытку провалившейся, retry |
-| AddIn вернул `Result.Cancelled` (пользователь нажал Cancel) | ResultFile не пишется; Worker трактует как таймаут |
+| TaskFile не прошёл валидацию (битый JSON, пустые поля) | AddIn возвращает `Result.Failed`, ResultFile **не пишется**. Worker видит таймаут |
+| AddIn не может запуститься (ошибка CLI, нет файла) | Revit возвращает exit code ≠ 0; ResultFile не пишется |
 
 ---
 

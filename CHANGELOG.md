@@ -68,6 +68,14 @@
 - **Дубликаты lock-файлов:** удалены 4 файла `packages.lock (копия с компьютера TP-PC52).json` из CommonUtils, RevitUtils, ExportModule, RevitBIMFusion.
 - **`System.Drawing.Common`** удалён из `CommonUtils.csproj` (пакет не используется).
 
+### Fixed
+- **`Docs/BimPluginContract.md` приведён в соответствие с реализацией:**
+  - CLI-аргументы: убрана фиктивная позиционная схема `/command "{CommandText}" "{FilePath}"` — документирован реальный алгоритм (сканирование всех args на первый `.json`)
+  - `options`: тип исправлен с `object` на `JsonElement?` с пояснением
+  - Атомарная запись: добавлены платформозависимые детали (`File.Move` с overwrite на .NET 5+, `Delete+Move` на net4x)
+  - Cancelled: уточнено — ResultFile пишется всегда, кроме двух исключений (отмена диалога и ошибка валидации TaskFile)
+  - Добавлена строка про битый JSON в таблицу трактовки результата Worker-ом
+
 ---
 
 ## [0.3.0] — 2026-06
