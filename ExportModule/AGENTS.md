@@ -86,7 +86,7 @@ ExportModule/
 - **`NwcExportProcessor.PrepareDocumentForNwcExport` — удаляет CAD-импорты без backup.** `doc.Delete(cadImportIds)` коммитится до основного экспорта. Если NWC-экспорт упадёт, CAD-связи потеряны навсегда.
 - **`NwcExportProcessor.GetOrCreate3DView` — permanent мусор в проекте.** 3D-вид `"3DNavisView"` создаётся и коммитится. Если экспорт упадёт — вид остаётся в браузере проекта навсегда.
 - **`SheetModelHelper.IsValidSheet` — магический фильтр `sheetNumber is > 0 and < 500`.** Листы с номером `0` или `>= 500` молча исключаются из экспорта без логирования. Никто не узнает, что лист не уехал.
-- **`ExportModuleCommandHandler` теперь без UI.** Все TaskDialog удалены — Handler работает в безголовом режиме. `ILogger` добавлен через DI. `OpenFolderAfterExport` убран.
+
 
 ### 🟡 Medium — качество кода / отладка
 

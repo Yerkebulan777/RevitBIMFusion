@@ -48,7 +48,7 @@ public interface IExportProcessor
 ```
 
 ### `ExportRequest`
-- `RevitFilePath`, `RevitFileName`, `BaseExportDirectory`, `OpenFolderAfterExport` (default `true`), `UseColorForPdf` (default `true`).
+- `RevitFilePath`, `RevitFileName`, `BaseExportDirectory`, `OpenFolderAfterExport` (default `true`, **не используется** — удалён из handler при переходе в безголовый режим), `UseColorForPdf` (default `true`).
 - `static ExportRequest FromDocument(Document doc)` — фабрика.
 
 ### `ExportResult`

@@ -19,7 +19,7 @@
 | Structured logging (Serilog) | ✅ Готово |
 | ExportModule: PDF / DWG / NWC — базовая реализация | ✅ Готово (с техдолгом, см. ниже) |
 | WorkerBridge: контракт `TaskFile` / `ResultFile` | ✅ Готово |
-| WorkerBridge: mock-исполнитель для отладки | ✅ Готово |
+
 | Поддержка Revit 2019 / 2023 / 2024 / 2025 / 2026 | ✅ Готово |
 | Availability controllers (10 сценариев) | ✅ Готово |
 | Coding rules (DRY/KISS/YAGNI) — enforce в IDE/CI | 🔄 В работе (M3) |
@@ -42,40 +42,33 @@
 
 ### M1 — ExportModule: DI + базовая гигиена (M)
 
-> Цель: убрать анти-паттерн «new в конструкторе», сделать процессоры тестируемыми и логируемыми.
+> Цель: DI вместо ручного `new`, логгеры в процессорах.
 
-- [x] **`ExportCoordinator` принимает `IEnumerable<IExportProcessor>` через DI.** — **M**. ✅ Выполнено: `ExportCoordinator` получает процессоры через DI-контейнер (`ExportModuleModule.RegisterServices` регистрирует `IExportProcessor` реализации).
-- [x] **`ExportModuleCommandHandler` получает `ExportCoordinator` через constructor injection.** — **S**. ✅ Выполнено: хендлер принимает `ExportCoordinator` напрямую.
-- [x] **`ILogger<ExportModuleCommandHandler>` добавлен.** — **S**. ✅ Выполнено: хендлер получает логгер через DI, UI-диалоги удалены.
 - [ ] **Логгеры в `PdfExportProcessor`/`DwgExportProcessor`/`NwcExportProcessor` через DI.** `ILogger<T>` в конструктор + логирование start/finish/error per-sheet. — **S** каждый.
 - [ ] **`ExportResult` и `ExportRequest` — сделать immutable.** Заменить `class` с `public set` на `record` или `init`-only properties. — **S**.
 - [ ] **`NwcExportProcessor` — убрать пустые `catch` блоки.** Логировать ошибку через `ILogger<T>` перед RollBack. — **S**.
 - [ ] **`DwgExportProcessor` — убрать мёртвый `SpinWait`.** Нигде не используется. — **S**.
 
-**Done when:** все три процессора получают зависимости только из DI; ~~`ExportCoordinator` не делает `new`~~ ✅; ~~хэндлер не знает про `ILoggerFactory`~~ ✅; `ExportResult`/`ExportRequest` immutable; пустые `catch` логируют ошибки.
+**Done when:** все три процессора получают `ILogger<T>`; `ExportResult`/`ExportRequest` immutable; пустые `catch` логируют ошибки; `SpinWait` удалён.
 
 ### M2 — ExportModule: UX-фиксы (M)
 
-> Цель: сделать экспорт управляемым и наблюдаемым. **Требует** решения по UI-диалогу (TaskDialog с CommandLink vs. WPF-окно).
+> Цель: управляемый экспорт, без блокировок UI.
 
-- [x] **UI диалоги удалены.** ExportModuleCommandHandler больше не показывает TaskDialog — работает в безголовом режиме. `ILogger` добавлен. — **S**. ✅ Выполнено.
 - [ ] **`StopOnFirstError` уважается в цикле экспорта.** Прервать на `!r.IsSuccess && stopOnFirstError`. — **S**.
 - [ ] **`CanExport` pre-check перед запуском координатора.** Если ни один процессор не может — залогировать и не стартовать. — **S**.
 - [ ] **`CanExport` — логировать причину отказа.** Каждый `return false` должен сопровождаться `_logger.LogWarning("... skipped: {Reason}", ...)`. — **S**.
-- [ ] **`DwgExportProcessor.ExportSheetsToDwg` — убрать `Thread.Sleep(100)`.** Вместо блокировки UI — нормальная обработка без задержки, либо `Task.Delay` на фоновом потоке (если причина — ожидание файловой системы). — **S**.
+- [ ] **`DwgExportProcessor.ExportSheetsToDwg` — убрать `Thread.Sleep(100)`.** Вместо блокировки UI — нормальная обработка без задержки. — **S**.
 
 **Done when:** `StopOnFirstError` работает; `Thread.Sleep(100)` удалён; `CanExport` логирует причины отказа.
 
 ### M3 — Coding Standards: правила DRY/KISS/YAGNI в IDE/CI (L)
 
-> Цель: механическое enforce код-стиля и базовых правил, без переписывания существующего кода. Включает `.editorconfig`, Roslyn-анализаторы, обновлённый `CONTRIBUTING.md`.
+> Цель: механическое enforce код-стиля и базовых правил.
 
-- [ ] **`.editorconfig` в корне репозитория.** Форматирование, naming conventions, выбранные IDE/CA-правила. Подавляет шум на R19 (PolySharp-маркеры). — **M**.
 - [ ] **`Microsoft.CodeAnalysis.NetAnalyzers` через `Directory.Build.props`.** Включить analysis-level правила, отключить слишком шумные (`CA1014`, `CA1303`, `CA1848` если мешают). Кросс-TFM совместимо. — **M**.
-- [ ] **Раздел «Best Practices: DRY / KISS / YAGNI» в `CONTRIBUTING.md`.** Конкретные примеры «хорошо/плохо» для каждого принципа в контексте RevitBIMFusion. — **M**.
-- [ ] **CHANGELOG.md: `[Unreleased]` отражает введение правил.** — **S**.
 
-**Done when:** новый код автоматически проверяется в IDE; PR-review имеет объективный baseline.
+**Done when:** анализаторы активны на R25/R26.
 
 ### M4 — Logging audit: перепроверить логирование (M)
 
@@ -100,7 +93,7 @@
 >
 > **Цель:** один проход end-to-end, чтобы контракт, реализация и UI бота не разъезжались. **Не «переписать бота»** (он в другом репо) — только сверить и зафиксировать расхождения, потом либо закрыть тут, либо выдать issue в `TelegramBot`.
 
-- [ ] **Соответствие `BimPluginContract.md` фактической реализации в `WorkerBridge/`.** Контракт описывает `MockBimTaskExecutor` (стр. 119), но в текущем коде его нет — заменён на `BimTaskExecutor` в хосте. Либо вернуть mock в `WorkerBridge/`, либо обновить доку. — **S**.
+
 - [ ] **Сверить TaskFile/ResultFile DTO с ботом.** Поля `commandId` / `commandText` / `filePath` / `resultFilePath` / `options` (TaskFile) и `status` / `errorMessage` / `outputFiles` (ResultFile) — в каждом из репо лежат свои классы. Идентичны ли casing, JSON-имена, optional-семантика? Рекомендация: вынести в shared JSON-schema (`Docs/TaskFile.schema.json` / `ResultFile.schema.json`) и валидировать на обеих сторонах. — **M**.
 - [ ] **Валидация обязательных полей.** `TaskFileParser.Parse` валидирует обязательные поля (упомянуто в контракте, стр. 71). Проверить, что бот тоже валидирует **свой** вход перед записью TaskFile. И наоборот — что AddIn не пишет `ResultFile` с `status="done"` и пустым `outputFiles` без валидации со своей стороны. — **S**.
 - [ ] **CLI-аргументы (`Revit.exe /command ...`).** Контракт (стр. 67-68) фиксирует три аргумента. Бот может запускать Revit иначе (через `Process.Start` с другим набором args) — сверить, что `WorkerCommandHandler.ResolveTaskFilePath` понимает оба формата. — **S**.
