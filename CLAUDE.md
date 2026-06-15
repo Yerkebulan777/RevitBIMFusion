@@ -127,7 +127,7 @@ public sealed class MyHandler(ILogger<MyHandler> logger, MyService service) : IC
 
 ### Feature Modules
 - **ExportModule**: Export to various formats (PDF, DWG, NWC) via `ExportCoordinator` + `IExportProcessor` implementations
-- **WorkerBridge**: BIM Worker contract implementation (`TaskFile` / `ResultFile` JSON; см. `TelegramBot/Docs/BimPluginContract.md`); `MockBimTaskExecutor` with 30-300s delay and 20% failure rate for local testing
+- **WorkerBridge**: BIM Worker contract implementation (`TaskFile` / `ResultFile` JSON; см. [`Docs/BimPluginContract.md`](Docs/BimPluginContract.md)); `MockBimTaskExecutor` with 30-300s delay and 20% failure rate for local testing
 
 ## Key Configuration Files
 
@@ -194,8 +194,22 @@ var rooms = new FilteredElementCollector(doc)
 
 ## Module-Specific Documentation
 
-Individual modules may contain additional documentation:
-- `ModuleName/ALGORITHM.md`: Detailed algorithm documentation
-- `ModuleName/README.md`: Module-specific usage instructions
+Each module has its own `AGENTS.md` — load only what's relevant to the task to keep context lean:
 
-Currently no module ships an `ALGORITHM.md` — `RevitBIMFusion/ALGORITHM.md` describes the host flow.
+| Module | AGENTS.md | Содержимое |
+|--------|-----------|-----------|
+| RevitBIMFusion (host) | [`RevitBIMFusion/AGENTS.md`](RevitBIMFusion/AGENTS.md) | DI setup, ribbon, dispatched commands, availability controllers |
+| ExportModule | [`ExportModule/AGENTS.md`](ExportModule/AGENTS.md) | Export flow, IExportProcessor, adding new formats |
+| WorkerBridge | [`WorkerBridge/AGENTS.md`](WorkerBridge/AGENTS.md) | TaskFile/ResultFile contract, atomic write, mock executor |
+| CommonUtils | [`CommonUtils/AGENTS.md`](CommonUtils/AGENTS.md) | ICommandHandler, CommandContext, ServiceProviderHost, utilities |
+| RevitUtils | [`RevitUtils/AGENTS.md`](RevitUtils/AGENTS.md) | Revit API helpers by category (geometry, params, views, etc.) |
+
+Modules may also contain:
+- `ModuleName/ALGORITHM.md`: Detailed algorithm documentation
+
+## Documentation
+
+- [`Docs/Architecture.md`](Docs/Architecture.md) — solution structure, startup flow, command pattern
+- [`Docs/BimPluginContract.md`](Docs/BimPluginContract.md) — TaskFile/ResultFile JSON contract (WorkerBridge)
+- [`Docs/Performance.md`](Docs/Performance.md) — performance patterns for large Revit models
+- [`Docs/Modules.md`](Docs/Modules.md) — full module index with file tables

@@ -3,11 +3,7 @@
 ## Контракт BIM-плагинов
 
 Этот модуль реализует обмен **`TaskFile` ↔ `ResultFile`** с внешним Worker-оркестратором.
-Полная спецификация контракта — в репозитории `TelegramBot`:
-
-- [`TelegramBot/Docs/BimPluginContract.md`](https://github.com/) — внешний контракт между Worker и BIM-исполнителем
-- [`TelegramBot/Docs/ExecutionAlgorithm.md`](https://github.com/) — очередь и статусы команд на стороне Worker
-- [`TelegramBot/AGENTS.md`](https://github.com/) — архитектура Worker / BimLib
+Полная спецификация контракта — [`Docs/BimPluginContract.md`](../Docs/BimPluginContract.md).
 
 Краткая суть: Worker кладёт в `task_{CommandId}_{AttemptToken}.json` поля `commandId / commandText / filePath / resultFilePath / options`,
 исполнитель читает файл, выполняет команду, атомарно пишет `ResultFile` (`status: done|failed`) в путь из `task.resultFilePath`.

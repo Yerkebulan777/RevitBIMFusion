@@ -102,7 +102,7 @@ Logs stored in `~/Documents/RevitBIMFusion/RevitBIMFusion.log` (Serilog file sin
 
 - **RevitBIMFusion**: Host add-in, DI setup, ribbon UI, command dispatchers
 - **ExportModule**: Export to PDF / DWG / NWC via `ExportCoordinator` and `IExportProcessor` implementations
-- **WorkerBridge**: BIM Worker contract implementation — `TaskFile` / `ResultFile` JSON (см. `TelegramBot/Docs/BimPluginContract.md`); `MockBimTaskExecutor` (30-300s delay, 20% failure) / `WorkerCommandHandler`
+- **WorkerBridge**: BIM Worker contract implementation — `TaskFile` / `ResultFile` JSON (см. [`Docs/BimPluginContract.md`](Docs/BimPluginContract.md)); `MockBimTaskExecutor` (30-300s delay, 20% failure) / `WorkerCommandHandler`
 - **CommonUtils**: Shared utilities, command infrastructure (`ICommandHandler`, `DispatchedRevitCommand<THandler>`, `CommandContext`, `CommandBehaviorAttribute`, `CopyResultToClipboardAttribute`), hosting (`ServiceProviderHost`), file system helpers
 - **RevitUtils**: Revit API helpers and extensions (CategoryHelper, GeometryHelper, ParameterHelper, etc.)
 
@@ -131,5 +131,22 @@ Logs stored in `~/Documents/RevitBIMFusion/RevitBIMFusion.log` (Serilog file sin
 ### Module-specific notes
 - `ExportModule` and `WorkerBridge` both ship their own `ALGORITHM.md`. New modules are encouraged to follow the same pattern.
 
+## Module AGENTS.md
 
+Load the relevant file to get module-specific context without loading everything:
+
+| Module | File | Содержимое |
+|--------|------|-----------|
+| RevitBIMFusion (host) | [`RevitBIMFusion/AGENTS.md`](RevitBIMFusion/AGENTS.md) | DI setup, ribbon, dispatched commands, availability controllers |
+| ExportModule | [`ExportModule/AGENTS.md`](ExportModule/AGENTS.md) | Export flow, IExportProcessor, adding new formats |
+| WorkerBridge | [`WorkerBridge/AGENTS.md`](WorkerBridge/AGENTS.md) | TaskFile/ResultFile contract, atomic write, mock executor |
+| CommonUtils | [`CommonUtils/AGENTS.md`](CommonUtils/AGENTS.md) | ICommandHandler, CommandContext, ServiceProviderHost, utilities |
+| RevitUtils | [`RevitUtils/AGENTS.md`](RevitUtils/AGENTS.md) | Revit API helpers by category (geometry, params, views, etc.) |
+
+## Documentation
+
+- [`Docs/Architecture.md`](Docs/Architecture.md) — solution structure, startup flow, command pattern, module system
+- [`Docs/BimPluginContract.md`](Docs/BimPluginContract.md) — TaskFile/ResultFile JSON contract for WorkerBridge
+- [`Docs/Performance.md`](Docs/Performance.md) — performance patterns for Revit element processing
+- [`Docs/Modules.md`](Docs/Modules.md) — full module index with file tables
 

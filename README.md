@@ -17,7 +17,7 @@ RevitBIMFusion — это комплексное решение для Autodesk 
 
 ### Modules
 - **ExportModule**: Модуль экспорта в различные форматы (PDF, DWG, NWC)
-- **WorkerBridge**: Модуль-мост к внешнему BIM-Worker-оркестратору (контракт `TaskFile`/`ResultFile` JSON, см. `TelegramBot/Docs/BimPluginContract.md`). Может дёргаться как из Telegram-бота, так и из любого другого фронт-енда.
+- **WorkerBridge**: Модуль-мост к внешнему BIM-Worker-оркестратору (контракт `TaskFile`/`ResultFile` JSON, см. [`Docs/BimPluginContract.md`](Docs/BimPluginContract.md)). Может дёргаться как из Telegram-бота, так и из любого другого фронт-енда.
 
 ### Utils
 - **CommonUtils**: Общие утилиты, инфраструктура команд (`ICommandHandler`, `DispatchedRevitCommand<THandler>`, `CommandContext`), хостинг (`ServiceProviderHost`)
@@ -85,6 +85,25 @@ private static Version GetOSVersionFromRegistry()
 <StartProgram>C:\Program Files\Autodesk\Revit $(RevitVersion)\Revit.exe</StartProgram>
 ```
 
+## Документация
+
+| Файл | Содержимое |
+|------|-----------|
+| [`Docs/Architecture.md`](Docs/Architecture.md) | Архитектура решения, поток запуска, паттерн команд, модульная система |
+| [`Docs/BimPluginContract.md`](Docs/BimPluginContract.md) | Контракт TaskFile/ResultFile JSON для WorkerBridge |
+| [`Docs/Performance.md`](Docs/Performance.md) | Паттерны производительности при работе с элементами Revit |
+| [`Docs/Modules.md`](Docs/Modules.md) | Полный индекс модулей с таблицами файлов |
+
+### AGENTS.md по модулям
+
+| Модуль | AGENTS.md |
+|--------|-----------|
+| RevitBIMFusion (хост) | [`RevitBIMFusion/AGENTS.md`](RevitBIMFusion/AGENTS.md) |
+| ExportModule | [`ExportModule/AGENTS.md`](ExportModule/AGENTS.md) |
+| WorkerBridge | [`WorkerBridge/AGENTS.md`](WorkerBridge/AGENTS.md) |
+| CommonUtils | [`CommonUtils/AGENTS.md`](CommonUtils/AGENTS.md) |
+| RevitUtils | [`RevitUtils/AGENTS.md`](RevitUtils/AGENTS.md) |
+
 ## Nullable Reference Types Configuration
 
 Проект использует унифицированный подход к настройке nullable reference types:
@@ -98,9 +117,10 @@ private static Version GetOSVersionFromRegistry()
 
 ## Поддержка версий
 
-| Revit | .NET Framework | Статус |
-|-------|----------------|--------|
-| 2023  | .NET Framework 4.8 | Поддерживается |
-| 2024  | .NET Framework 4.8 | Поддерживается |
-| 2025  | .NET 8.0 | Поддерживается |
-| 2026  | .NET 8.0 | Поддерживается |
+| Revit | Target Framework | Конфигурация | Статус |
+|-------|-----------------|-------------|--------|
+| 2019  | .NET Framework 4.7 | R19 | Поддерживается |
+| 2023  | .NET Framework 4.8 | R23 | Поддерживается |
+| 2024  | .NET Framework 4.8 | R24 | Поддерживается |
+| 2025  | .NET 8.0-windows | R25 | Поддерживается |
+| 2026  | .NET 8.0-windows | R26 | Поддерживается |
