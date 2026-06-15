@@ -12,18 +12,21 @@ WorkerBridge/
 │   └── WorkerCommandHandler.cs     # ICommandHandler — основной поток
 └── Core/
     ├── Contracts.cs                # TaskFile, ResultFile DTO
-    ├── JsonIo.cs                   # TaskFileParser, ResultFileWriter
-    └── MockBimTaskExecutor.cs      # Dev-mock (НЕ для production)
+    ├── IBimTaskExecutor.cs         # Интерфейс исполнителя BIM-команд
+    └── JsonIo.cs                   # TaskFileParser, ResultFileWriter
 ```
+
+Реальный исполнитель (`BimTaskExecutor`) живёт в `RevitBIMFusion/Infrastructure/Worker/`,  
+т.к. он зависит от `ExportCoordinator` из `ExportModule`, которого нет в ссылках `WorkerBridge`.
 
 ## Поток
 
 ```
 WorkerDispatchedCommand (RevitBIMFusion/Commands/Dispatched/)
   └─ WorkerCommandHandler.Execute(CommandContext, out message)
-       ├─ ResolveTaskFilePath()          → сканирует CLI args, fallback OpenFileDialog
-       ├─ TaskFileParser.Parse()         → TaskFile (валидация обязательных полей)
-       ├─ MockBimTaskExecutor.Execute()  → выполнение (заменить на production)
+       ├─ ResolveTaskFilePath()            → сканирует CLI args, fallback OpenFileDialog
+       ├─ TaskFileParser.Parse()           → TaskFile (валидация обязательных полей)
+       ├─ IBimTaskExecutor.Execute(uidoc)  → выполнение (BimTaskExecutor → ExportCoordinator)
        └─ ResultFileWriter.Write(task.ResultFilePath, resultFile)  ← ОБЯЗАТЕЛЬНО этот путь!
 ```
 
@@ -31,27 +34,25 @@ WorkerDispatchedCommand (RevitBIMFusion/Commands/Dispatched/)
 
 - **`task.ResultFilePath` — источник истины.** AddIn обязан писать result именно туда. Никогда не вычислять путь самостоятельно.
 - **Атомарная запись:** `result.tmp` → rename. `ResultFileWriter` делает это автоматически.
-- `MockBimTaskExecutor` блокирует UI-поток Revit на 30–300 с — только для отладки.
 - `File.Move(src, dst, overwrite: true)` доступен только на .NET 5+; для net48 используется `Delete + Move` под `#if NET5_0_OR_GREATER`.
 
 ## DI Lifetimes
 
 ```csharp
-services.AddSingleton<MockBimTaskExecutor>();   // stateless
-services.AddScoped<WorkerCommandHandler>();     // живёт в рамках одной команды
+// WorkerBridgeModule (только handler):
+services.AddScoped<WorkerCommandHandler>();
+
+// ServiceCollectionBuilder (host — регистрирует cross-module зависимость):
+services.AddSingleton<IBimTaskExecutor, BimTaskExecutor>();
 ```
 
-## Заменить Mock на production
+## Добавить новую команду
 
-В `WorkerBridgeModule.RegisterServices`:
+Расширить `BimTaskExecutor.CommandMap` (`RevitBIMFusion/Infrastructure/Worker/`):
 ```csharp
-// Сейчас:
-services.AddSingleton<MockBimTaskExecutor>();
-// После ввода IBimTaskExecutor:
-services.AddSingleton<IBimTaskExecutor, RevitExportBimTaskExecutor>();
+["IFC"] = ExportType.Ifc,
 ```
-
-Контракт `TaskFile`/`ResultFile` при замене не меняется.
+И добавить соответствующий `IExportProcessor` в `ExportModule`.
 
 ## Алгоритм
 

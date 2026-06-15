@@ -3,12 +3,11 @@ using Autodesk.Revit.UI;
 using CommonUtils.Commands;
 using CommonUtils.FileSystem;
 using ExportModule.Core;
-using Microsoft.Extensions.Logging;
 using System.IO;
 
 namespace ExportModule.Commands;
 
-public sealed class ExportModuleCommandHandler(ILoggerFactory loggerFactory) : ICommandHandler
+public sealed class ExportModuleCommandHandler(ExportCoordinator exportCoordinator) : ICommandHandler
 {
     public Result Execute(CommandContext context, out string message)
     {
@@ -29,7 +28,6 @@ public sealed class ExportModuleCommandHandler(ILoggerFactory loggerFactory) : I
             return Result.Cancelled;
         }
 
-        ExportCoordinator exportCoordinator = new(loggerFactory.CreateLogger<ExportCoordinator>());
         ExportRequest request = ExportRequest.FromDocument(doc);
 
         TaskDialog dialog = new("Выбор форматов экспорта")
@@ -63,15 +61,17 @@ public sealed class ExportModuleCommandHandler(ILoggerFactory loggerFactory) : I
             results.Add(exportCoordinator.Export(uidoc, ExportType.Nwc, request));
 
         int successCount = results.Count(r => r.IsSuccess);
-        int failureCount = results.Count(r => !r.IsSuccess);
+        int failureCount = results.Count - successCount;
 
-        string resultMessage = $"Экспорт завершен:\nУспешно: {successCount}\nОшибок: {failureCount}";
+        var sb = new System.Text.StringBuilder();
+        sb.Append($"Экспорт завершен:\nУспешно: {successCount}\nОшибок: {failureCount}");
         if (failureCount > 0)
         {
-            resultMessage += "\n\nОшибки:\n";
+            sb.Append("\n\nОшибки:\n");
             foreach (ExportResult failure in results.Where(r => !r.IsSuccess))
-                resultMessage += $"- {failure.Message}\n";
+                sb.Append($"- {failure.Message}\n");
         }
+        string resultMessage = sb.ToString();
 
         _ = TaskDialog.Show("Результат экспорта", resultMessage);
 

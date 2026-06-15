@@ -2,7 +2,9 @@ using ExportModule;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using RevitBIMFusion.Infrastructure.DependencyInjection;
+using RevitBIMFusion.Infrastructure.Worker;
 using WorkerBridge;
+using WorkerBridge.Core;
 
 namespace RevitBIMFusion.Infrastructure.Hosting;
 
@@ -22,6 +24,7 @@ public static class ServiceCollectionBuilder
         InfrastructureModule.RegisterServices(services);
         ExportModuleModule.RegisterServices(services);
         WorkerBridgeModule.RegisterServices(services);
+        services.AddSingleton<IBimTaskExecutor, BimTaskExecutor>();
 
         ServiceProvider provider = services.BuildServiceProvider();
 
