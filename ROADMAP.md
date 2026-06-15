@@ -92,7 +92,26 @@
 
 **Done when:** для каждой команды и каждого экспорта в логе есть `started` / `finish` / `error` с контекстом; ни одно исключение не теряется без `LogError` со stack trace; per-sheet логи либо за `IsEnabled`, либо на `Debug`; grep `_logger.LogX(... $"{` пуст.
 
-### M5 — WorkerBridge: production executor (L)
+### M5 — WorkerBridge ↔ TelegramBot: перепроверить связку (M)
+
+> **Зачем:** `Docs/BimPluginContract.md` — это единственная точка стыка между этим репозиторием и **отдельным** репозиторием `TelegramBot` (проиндексирован в GitNexus рядом с `RevitBIMFusion`, в `C:\Users\y.zhumabayev\Repository\TelegramBot`). Когда оба репо эволюционируют параллельно, контракт может разойтись: новое поле в `TaskFile` появится в одном, но не в другом; статусная строка сменит casing; таймауты не сойдутся. До того, как M5 (production executor) пойдёт в прод, нужно убедиться, что обе стороны говорят на одном языке.
+>
+> **Цель:** один проход end-to-end, чтобы контракт, реализация и UI бота не разъезжались. **Не «переписать бота»** (он в другом репо) — только сверить и зафиксировать расхождения, потом либо закрыть тут, либо выдать issue в `TelegramBot`.
+
+- [ ] **Соответствие `BimPluginContract.md` фактической реализации в `WorkerBridge/`.** Контракт описывает `MockBimTaskExecutor` (стр. 119), но в текущем коде его нет — заменён на `BimTaskExecutor` в хосте. Либо вернуть mock в `WorkerBridge/`, либо обновить доку. — **S**.
+- [ ] **Сверить TaskFile/ResultFile DTO с ботом.** Поля `commandId` / `commandText` / `filePath` / `resultFilePath` / `options` (TaskFile) и `status` / `errorMessage` / `outputFiles` (ResultFile) — в каждом из репо лежат свои классы. Идентичны ли casing, JSON-имена, optional-семантика? Рекомендация: вынести в shared JSON-schema (`Docs/TaskFile.schema.json` / `ResultFile.schema.json`) и валидировать на обеих сторонах. — **M**.
+- [ ] **Валидация обязательных полей.** `TaskFileParser.Parse` валидирует обязательные поля (упомянуто в контракте, стр. 71). Проверить, что бот тоже валидирует **свой** вход перед записью TaskFile. И наоборот — что AddIn не пишет `ResultFile` с `status="done"` и пустым `outputFiles` без валидации со своей стороны. — **S**.
+- [ ] **CLI-аргументы (`Revit.exe /command ...`).** Контракт (стр. 67-68) фиксирует три аргумента. Бот может запускать Revit иначе (через `Process.Start` с другим набором args) — сверить, что `WorkerCommandHandler.ResolveTaskFilePath` понимает оба формата. — **S**.
+- [ ] **Timeout / retry policy.** Контракт упоминает «ResultFile отсутствует по таймауту → retry» (стр. 92), но конкретного таймаута нет. Согласовать с ботом: дефолт (60s? 5min?), `commandText`-specific (DWG на 500 листов = дольше), backoff. — **M**.
+- [ ] **Кросс-платформенные пути.** Контракт пишет `"C:/Projects/building.rvt"` (прямой слэш). Бот может передавать Windows-стиль `"C:\\Projects\\..."`. `JsonIo` парсит — но `Environment.GetCommandLineArgs` и `Path.Combine` в Windows-стиле могут сломаться на UNC- или путях с пробелами. Проверить end-to-end. — **S**.
+- [ ] **Команды в roadmap контракта vs. реализация.** `BIMDOC`, `CLASHREP`, `AUTORES`, `IFC` (строки 102-107) — все `🔜 план`. Бот может уже слать одну из них; AddIn вернёт `ResultFile.Failed("Unknown command: IFC")`. Согласовать с ботом, что бот НЕ шлёт неподдерживаемые команды, а AddIn умеет отвечать структурной ошибкой (не «Unknown command», а «NotImplemented yet, see BimPluginContract v0.x»). — **S**.
+- [ ] **Ошибки и cancelled-семантика.** Контракт (стр. 93) говорит: «AddIn вернул `Result.Cancelled` → ResultFile не пишется; Worker трактует как таймаут». Проверить, что бот корректно различает «пользователь нажал Cancel» и «AddIn завис», и не спамит retry на cancel. — **S**.
+- [ ] **Версионирование контракта.** Сейчас контракт в `BimPluginContract.md` без явной версии. Ввести `contractVersion: "0.x"` в TaskFile/ResultFile или в комментарий файла, чтобы будущие breaking changes можно было отслеживать. — **S**.
+- [ ] **CHANGELOG.md: `[Unreleased]` отражает результаты аудита.** — **S**.
+
+**Done when:** список расхождений между `RevitBIMFusion` и `TelegramBot` либо закрыт, либо превращён в issues в `TelegramBot`-репо; в `BimPluginContract.md` появился `contractVersion`; бот умеет корректно интерпретировать «NotImplemented yet»; DTO/DTO-схемы совпадают.
+
+### M6 — WorkerBridge: production executor (L)
 
 > Цель: `IBimTaskExecutor` с двумя реализациями (`Mock`, `Export`), переключение через конфиг.
 
@@ -100,17 +119,18 @@
 - [ ] **`RevitExportBimTaskExecutor`, делегирующий в `ExportCoordinator` по `commandText`.** `PDF`/`DWG`/`NWC` маппинг. — **M**.
 - [ ] **Переключение исполнителя через конфиг без правки DI-регистрации.** `appsettings.json` или env. — **M**.
 
-### M6 — v1.0 release (после M0–M5)
+### M7 — v1.0 release (после M0–M6)
 
 **Release criteria для v1.0:**
 
-- [ ] Все пункты M0–M5 закрыты
+- [ ] Все пункты M0–M6 закрыты
 - [ ] CI/CD через GitHub Actions: сборка для всех 5 конфигураций на каждый push
 - [ ] `ROADMAP.md` секция «v0.x техдолг» полностью перенесена в CHANGELOG
 - [ ] `RevitExportBimTaskExecutor` используется в production (хотя бы один реальный кейс)
 - [ ] NuGet-пакет для `CommonUtils` / `RevitUtils` опубликован
 - [ ] `.editorconfig` принят командой, в PR review есть baseline-проверка
 - [ ] **Логирование в каждой команде и каждом экспорте** (закрывает M4)
+- [ ] **Контракт WorkerBridge ↔ TelegramBot синхронизирован** (закрывает M5)
 
 ---
 
@@ -154,6 +174,7 @@
 | v0.5   | M2 (UX-фиксы экспорта) |
 | v0.6   | M3 (Coding Standards) |
 | v0.7   | M4 (Logging audit) |
-| v0.8   | M5 (WorkerBridge production executor) |
-| **v1.0** | M6 — stable command contract, CI/CD, 3 production-ready модуля |
+| v0.8   | M5 (WorkerBridge ↔ TelegramBot integration audit) |
+| v0.9   | M6 (WorkerBridge production executor) |
+| **v1.0** | M7 — stable command contract, CI/CD, 3 production-ready модуля |
 | v1.x   | ParameterModule, SheetModule, NuGet packages |
