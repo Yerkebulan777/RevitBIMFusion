@@ -4,6 +4,18 @@
 
 > **⚠️ При работе с Revit API внутри этого модуля** (Tier 3): не пишите `new FilteredElementCollector(...)` / `new Transaction(...)` / `LookupParameter` / `UnitUtils.*` руками. Используйте хелперы из `RevitUtils.Helpers.*` (Tier 2). Если нужного хелпера нет — добавьте его в `RevitUtils`, а не дублируйте. Полное правило с диаграммой слоёв и списком конкретных мест для рефакторинга — в [CONTRIBUTING.md → Слои зависимостей](../../CONTRIBUTING.md#слои-зависимостей-revitutils--nice3pointrevitextensions).
 
+## Приоритет №1: 3 отдельные кнопки экспорта
+
+> **Детальный план:** [`ROADMAP.md → Приоритет №1`](../ROADMAP.md#приоритет-№1-3-отдельные-кнопки-экспорта-на-риббоне).
+
+Прямо сейчас одна кнопка «Export» гоняет все три формата последовательно. В первую очередь — заменить на три отдельные кнопки **PDF**, **DWG**, **NWC**, каждая со своим `ICommandHandler`.
+
+**Ключевые требования:**
+- Каждый handler использует **только `RevitUtils.Helpers.*` и `Nice3point.RevitExtensions`** — без ручного `FilteredElementCollector`, без `LookupParameter`, без `UnitUtils.*`
+- `RevitUtils` — frozen zone (см. `RevitUtils/AGENTS.md`). Если нужного хелпера нет — добавить в `RevitUtils`, не дублировать
+
+---
+
 ## Структура
 
 ```
@@ -23,20 +35,21 @@ ExportModule/
     └── NwcExportProcessor.cs              # NavisworksExportOptions на 3D-виде
 ```
 
-## Поток команды
+## Будущий поток (после разделения на 3 кнопки)
 
 ```
-[Риббон]  ExportModuleDispatchedCommand
-              (Commands/Dispatched/ExportModuleDispatchedCommand.cs)
-              └─ DispatchedRevitCommand<ExportModuleCommandHandler> (CommonUtils)
-                   └─ DI-scope → ExportModuleCommandHandler.Execute(...)
-                        ├─ Проверка activeUIDocument и сохранения документа
-                        ├─ Экспорт всех доступных форматов (PDF/DWG/NWC)
+[Риббон]  PdfDispatchedCommand │ DwgDispatchedCommand │ NwcDispatchedCommand
+              └─ DispatchedRevitCommand<PdfCommandHandler> (CommonUtils)
+              └─ DispatchedRevitCommand<DwgCommandHandler>
+              └─ DispatchedRevitCommand<NwcCommandHandler>
+                   └─ DI-scope → Handler.Execute(...)
+                        ├─ Проверка activeUIDocument
                         ├─ Build ExportRequest (ExportRequest.FromDocument)
-                        ├─ ExportCoordinator (через DI)  ← ✅
-                        └─ Для каждого формата: coordinator.Export(uidoc, type, request)
+                        └─ ExportCoordinator.Export(uidoc, ExportType.Xxx, request)
                               └─ IExportProcessor.Execute(uidoc, request) → ExportResult
 ```
+
+> **Текущий поток (до рефакторинга):** одна кнопка → `ExportModuleDispatchedCommand` → `ExportModuleCommandHandler` → все три формата последовательно. После разделения — удалить общий `ExportModuleCommandHandler`.
 
 Контракты DTO — [`ExportModule/ALGORITHM.md`](ALGORITHM.md#2-контракты-dto).
 

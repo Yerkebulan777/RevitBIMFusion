@@ -19,10 +19,42 @@
 | Structured logging (Serilog) | ✅ Готово |
 | ExportModule: PDF / DWG / NWC — базовая реализация | ✅ Готово (с техдолгом, см. ниже) |
 | WorkerBridge: контракт `TaskFile` / `ResultFile` | ✅ Готово |
-
 | Поддержка Revit 2019 / 2023 / 2024 / 2025 / 2026 | ✅ Готово |
 | Availability controllers (10 сценариев) | ✅ Готово |
 | Coding rules (DRY/KISS/YAGNI) — enforce в IDE/CI | 🔄 В работе (M3) |
+
+---
+
+## Приоритет №1: 3 отдельные кнопки экспорта на риббоне
+
+> **В первую очередь** — заменить одну общую кнопку «Export» на три отдельные:
+> **PDF**, **DWG**, **NWC**. Каждая кнопка запускает свой процессор напрямую.
+
+### Почему это важно
+
+Сейчас одна кнопка запускает все три формата последовательно. Пользователь не может:
+- Экспортировать только PDF (без ожидания DWG+NWC)
+- Экспортировать только DWG (без PDF, который недоступен на R19)
+- Видеть прогресс по каждому формату отдельно
+- Получить ошибку по одному формату, не блокируя другие
+
+### План реализации
+
+1. Создать 3 отдельных `DispatchedRevitCommand<>`:
+   - `PdfDispatchedCommand : DispatchedRevitCommand<PdfCommandHandler>`
+   - `DwgDispatchedCommand : DispatchedRevitCommand<DwgCommandHandler>`
+   - `NwcDispatchedCommand : DispatchedRevitCommand<NwcCommandHandler>`
+2. Создать 3 handler'а (или один generic с параметром формата):
+   - Каждый резолвит `ExportCoordinator` и вызывает `Export(uidoc, ExportType.Xxx, request)`
+3. Добавить 3 кнопки в `RibbonPanelBuilder`:
+   - `panel.AddPushButton<PdfDispatchedCommand>("PDF", ...)`
+   - `panel.AddPushButton<DwgDispatchedCommand>("DWG", ...)`
+   - `panel.AddPushButton<NwcDispatchedCommand>("NWC", ...)`
+4. Каждый handler использует **только `RevitUtils.Helpers.*` и `Nice3point.RevitExtensions`**
+   — без ручного `FilteredElementCollector`, без `LookupParameter`, без `UnitUtils.*`.
+
+> **Важно:** `RevitUtils` — frozen zone (см. `RevitUtils/AGENTS.md`).
+> Если нужного хелпера нет — не дублировать, а добавить в `RevitUtils`.
 
 ---
 

@@ -7,6 +7,10 @@
 
 ## [Unreleased]
 
+### Added
+- **ROADMAP.md: «Приоритет №1: 3 отдельные кнопки экспорта».** Заменить одну общую кнопку «Export» на три (PDF / DWG / NWC), каждая со своим `DispatchedRevitCommand<>` и `ICommandHandler`. Каждый handler обязан использовать `RevitUtils.Helpers.*` и `Nice3point.RevitExtensions`. Детальный план — в ROADMAP.md.
+- **ExportModule/AGENTS.md: добавлена ссылка на план 3 кнопок.** Раздел «Приоритет №1» в начале, обновлена flow-диаграмма под будущую архитектуру.
+
 ### Changed
 - **Документация обновлена по коду.** `Docs/Architecture.md`, `Docs/Modules.md`, `Docs/BimPluginContract.md`, модульные `AGENTS.md`/`ALGORITHM.md`, `CommonUtils/AGENTS.md`, `ROADMAP.md` приведены в соответствие с актуальной кодовой базой:
   - `ExportCoordinator` и `ExportModuleCommandHandler` — DI, а не ручной `new`
