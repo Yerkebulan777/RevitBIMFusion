@@ -6,17 +6,7 @@
 
 ---
 
-## Стратегические принципы (Best Practices)
-
-Все изменения в кодовой базе сверяются с тремя правилами. Полные определения и примеры — в [`CONTRIBUTING.md`](CONTRIBUTING.md#best-practices-dry-kiss-yagni).
-
-| Принцип | Коротко | Когда нарушать |
-|---|---|---|
-| **DRY** | Один источник истины. Дублирование логики, конфигурации, валидации — выноси в общий компонент. | Когда абстракция дороже копирования (1–2 места) |
-| **KISS** | Минимальное решение для текущей задачи. Никаких «на будущее». | Когда сложность диктуется внешней системой (Revit API) |
-| **YAGNI** | Не добавляй фичи, интерфейсы, конфиги, пока нет конкретного требования. | Никогда (это и есть определение) |
-
-Эти правила **механически enforced** через `.editorconfig` + Roslyn-анализаторы (см. трек M3 ниже).
+> **Стратегические принципы (DRY / KISS / YAGNI)** — в [`CONTRIBUTING.md`](CONTRIBUTING.md#best-practices-dry-kiss-yagni). Механически enforced через `.editorconfig` + Roslyn-анализаторы (см. трек M3 ниже).
 
 ---
 
@@ -40,19 +30,15 @@
 
 > Оценки — S/M/L (S = ≤ 2 ч, M = полдня, L = 1–2 дня). Последовательность выбрана так, чтобы каждый milestone давал видимый результат и не ломал сборку.
 
-### M0 — Hotfixes (S)
-
-- [ ] **`[CopyResultToClipboard]` на `ExportModuleDispatchedCommand`** — S. У `WorkerDispatchedCommand` есть, у экспорта нет. Диагностика улучшится немедленно.
-
 ### M1 — ExportModule: DI + базовая гигиена (M)
 
 > Цель: убрать анти-паттерн «new в конструкторе», сделать процессоры тестируемыми и логируемыми.
 
-- [ ] **`ExportCoordinator` принимает `IEnumerable<IExportProcessor>` через DI.** Заменить ручной словарь в конструкторе на `services.AddTransient<IExportProcessor, PdfExportProcessor>()` и т.д. — **M**, KISS-выигрыш.
-- [ ] **`ExportModuleCommandHandler` получает `ExportCoordinator` через constructor injection.** Убрать `loggerFactory.CreateLogger<>()` из хэндлера. — **S**.
+- [x] **`ExportCoordinator` принимает `IEnumerable<IExportProcessor>` через DI.** — **M**. ✅ Выполнено: `ExportCoordinator` получает процессоры через DI-контейнер (`ExportModuleModule.RegisterServices` регистрирует `IExportProcessor` реализации).
+- [x] **`ExportModuleCommandHandler` получает `ExportCoordinator` через constructor injection.** — **S**. ✅ Выполнено: хендлер принимает `ExportCoordinator` напрямую.
 - [ ] **Логгеры в `PdfExportProcessor`/`DwgExportProcessor`/`NwcExportProcessor` через DI.** `ILogger<T>` в конструктор + логирование start/finish/error per-sheet. — **S** каждый.
 
-**Done when:** все три процессора получают зависимости только из DI; `ExportCoordinator` не делает `new`; хэндлер не знает про `ILoggerFactory`.
+**Done when:** все три процессора получают зависимости только из DI; ~~`ExportCoordinator` не делает `new`~~ ✅; ~~хэндлер не знает про `ILoggerFactory`~~ ✅.
 
 ### M2 — ExportModule: UX-фиксы (M)
 
@@ -170,7 +156,7 @@
 
 | Версия | Планируемые включения |
 |--------|----------------------|
-| v0.4   | M0 (hotfixes), M1 (DI в ExportModule) |
+| v0.4   | M1 (DI в ExportModule) |
 | v0.5   | M2 (UX-фиксы экспорта) |
 | v0.6   | M3 (Coding Standards) |
 | v0.7   | M4 (Logging audit) |

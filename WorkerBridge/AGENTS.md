@@ -3,23 +3,28 @@
 Мост между Revit AddIn и внешним BIM Worker-оркестратором.  
 Полный контракт: [`Docs/BimPluginContract.md`](../Docs/BimPluginContract.md)
 
-> **Зависимости:** `WorkerBridge` намеренно **НЕ зависит** от `RevitUtils` и `Nice3point.Revit.Extensions`. Это Tier 0-only модуль (JSON-файлы `TaskFile`/`ResultFile`, сериализация). Если вам понадобилось что-то из Revit API внутри `WorkerBridge` — это **архитектурная ошибка**: вынесите в отдельный helper-адаптер (например, в `RevitBIMFusion/Host/Worker/`) и вызывайте его из host-кода, а не из `WorkerBridge`. Правило — в [CONTRIBUTING.md → Слои зависимостей](../../CONTRIBUTING.md#слои-зависимостей-revitutils--nice3pointrevitextensions).
+> **Зависимости:** `WorkerBridge` намеренно **НЕ зависит** от `RevitUtils` и `Nice3point.Revit.Extensions`. Это Tier 0-only модуль (JSON-файлы `TaskFile`/`ResultFile`, сериализация). Если вам понадобилось что-то из Revit API внутри `WorkerBridge` — это **архитектурная ошибка**: вынесите в отдельный helper-адаптер (например, в `RevitBIMFusion/Infrastructure/Worker/`) и вызывайте его из host-кода, а не из `WorkerBridge`. Правило — в [CONTRIBUTING.md → Слои зависимостей](../../CONTRIBUTING.md#слои-зависимостей-revitutils--nice3pointrevitextensions).
 
 ## Структура
 
 ```
 WorkerBridge/
-├── WorkerBridgeModule.cs           # DI-регистрация
+├── WorkerBridgeModule.cs           # DI-регистрация (только WorkerCommandHandler)
 ├── Commands/
 │   └── WorkerCommandHandler.cs     # ICommandHandler — основной поток
 └── Core/
     ├── Contracts.cs                # TaskFile, ResultFile DTO
     ├── IBimTaskExecutor.cs         # Интерфейс исполнителя BIM-команд
     └── JsonIo.cs                   # TaskFileParser, ResultFileWriter
+
+Host (регистрирует IBimTaskExecutor):
+  RevitBIMFusion/Infrastructure/Worker/
+  └── BimTaskExecutor.cs            # Production-исполнитель → ExportCoordinator
 ```
 
 Реальный исполнитель (`BimTaskExecutor`) живёт в `RevitBIMFusion/Infrastructure/Worker/`,  
-т.к. он зависит от `ExportCoordinator` из `ExportModule`, которого нет в ссылках `WorkerBridge`.
+т.к. он зависит от `ExportCoordinator` из `ExportModule`, которого нет в ссылках `WorkerBridge`.  
+`MockBimTaskExecutor` **не существует** — исполнитель сразу production-ready.
 
 ## Поток
 
@@ -37,6 +42,7 @@ WorkerDispatchedCommand (RevitBIMFusion/Commands/Dispatched/)
 - **`task.ResultFilePath` — источник истины.** AddIn обязан писать result именно туда. Никогда не вычислять путь самостоятельно.
 - **Атомарная запись:** `result.tmp` → rename. `ResultFileWriter` делает это автоматически.
 - `File.Move(src, dst, overwrite: true)` доступен только на .NET 5+; для net48 используется `Delete + Move` под `#if NET5_0_OR_GREATER`.
+- `WorkerCommandHandler` принимает `IBimTaskExecutor` через constructor injection — резолвится из DI-контейнера хоста.
 
 ## DI Lifetimes
 
@@ -48,6 +54,8 @@ services.AddScoped<WorkerCommandHandler>();
 services.AddSingleton<IBimTaskExecutor, BimTaskExecutor>();
 ```
 
+`IBimTaskExecutor` регистрируется в `ServiceCollectionBuilder.Build()`, а **не** в `WorkerBridgeModule`, т.к. конфигурация исполнителя — ответственность хоста.
+
 ## Добавить новую команду
 
 Расширить `BimTaskExecutor.CommandMap` (`RevitBIMFusion/Infrastructure/Worker/`):
@@ -58,4 +66,4 @@ services.AddSingleton<IBimTaskExecutor, BimTaskExecutor>();
 
 ## Алгоритм
 
-[`WorkerBridge/ALGORITHM.md`](ALGORITHM.md)
+[`WorkerBridge/ALGORITHM.md`](ALGORITHM.md) — детальный поток, обработка ошибок, технические особенности.

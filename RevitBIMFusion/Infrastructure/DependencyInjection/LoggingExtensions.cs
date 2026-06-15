@@ -41,17 +41,12 @@ public static class LoggingExtensions
         }
 
         // Список модулей для создания отдельных файлов логов
+        // Каждый модуль пишет в ~/Documents/RevitBIMFusion/{ModuleName}.log
+        // Всё остальное (хост, CommonUtils, RevitUtils) → RevitBIMFusion.log
         string[] modules =
         [
-            "SiteLayout",
-            "Apartography",
-            "AIAssistant",
-            "AIManager",
-            "ResaveGuard",
-            "LevelAssignment",
-            "LintelMaster",
-            "PdfTableExtractor",
-            "ExportModule"
+            "ExportModule",
+            "WorkerBridge"
         ];
 
         LoggerConfiguration loggerConfig = new LoggerConfiguration()

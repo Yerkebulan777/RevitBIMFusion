@@ -116,6 +116,7 @@ AddIn записывает в путь `task.resultFilePath`.
 | Запись ResultFile | `ResultFileWriter` — `WorkerBridge/Core/JsonIo.cs` |
 | TaskFile DTO | `TaskFile` — `WorkerBridge/Core/Contracts.cs` |
 | ResultFile DTO | `ResultFile` — `WorkerBridge/Core/Contracts.cs` |
-| Исполнитель (mock) | `MockBimTaskExecutor` — `WorkerBridge/Core/MockBimTaskExecutor.cs` |
+| Интерфейс исполнителя | `IBimTaskExecutor` — `WorkerBridge/Core/IBimTaskExecutor.cs` |
+| Production-исполнитель | `BimTaskExecutor` — `RevitBIMFusion/Infrastructure/Worker/BimTaskExecutor.cs` (делегирует в `ExportCoordinator`) |
 | Хендлер команды | `WorkerCommandHandler` — `WorkerBridge/Commands/WorkerCommandHandler.cs` |
 | Диспетчер | `WorkerDispatchedCommand` — `RevitBIMFusion/Commands/Dispatched/` |

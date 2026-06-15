@@ -6,6 +6,9 @@ This file provides guidance to WARP (warp.dev) when working with code in this re
 
 RevitBIMFusion is a multi-version Autodesk Revit add-in for BIM automation. It supports Revit 2023-2026 across different .NET frameworks using a modular architecture with dependency injection.
 
+> **Архитектура, модульная система, паттерн команд, DI, логгирование** — в [`Docs/Architecture.md`](Docs/Architecture.md).  
+> **Полный индекс файлов по модулям** — в [`Docs/Modules.md`](Docs/Modules.md).
+
 ## Build Commands
 
 ```powershell
@@ -56,90 +59,40 @@ Build configurations: `Debug R19`, `Debug R23`, `Debug R24`, `Debug R25`, `Debug
 #endif
 ```
 
-## Architecture
+## Architecture Quick Reference
 
-### Module System
-Each feature module exposes a static `XxxModule.RegisterServices(IServiceCollection)` method. Modules are wired explicitly in `RevitBIMFusion/Infrastructure/Hosting/ServiceCollectionBuilder.Build()` — there is **no runtime auto-discovery** and no `IServiceModule` interface.
+> Полное описание — [`Docs/Architecture.md`](Docs/Architecture.md).
 
-```csharp
-public static class YourModule
-{
-    public static void RegisterServices(IServiceCollection services)
-    {
-        services.AddScoped<YourHandler>();
-        services.AddTransient<YourService>();
-    }
-}
-```
+- **Module System:** `XxxModule.RegisterServices(IServiceCollection)` → явно в `ServiceCollectionBuilder.Build()`.
+- **Command Pattern:** `DispatchedRevitCommand<THandler>` (обёртка Revit API) → `ICommandHandler.Execute(CommandContext, out string)` (бизнес-логика).
+- **Dependency Injection:** `ServiceProviderHost.GetRequiredService<T>()` или constructor injection.
+- **Logging:** `ILogger<T>` via DI → `~/Documents/RevitBIMFusion/RevitBIMFusion.log` (Serilog).
 
-### Command Pattern
-Commands use a generic dispatch pattern:
-1. `DispatchedRevitCommand<THandler>` (Revit `IExternalCommand` wrapper, inherits `ExternalCommand` from `Nice3point.Revit.Toolkit`)
-2. Handler resolved from DI by generic type parameter via `GetRequiredService<THandler>()`
-3. `ICommandHandler.Execute(CommandContext, out string message)` executes business logic and returns a Revit `Result`
-4. The dispatcher wraps `handler.Execute` in `try/catch` and converts exceptions into `Result.Failed` + `ErrorMessage`
-5. Optional clipboard copy gated by `[CopyResultToClipboard]` attribute on the dispatched class
+### Key Projects
 
-To add a new command:
-1. Create handler implementing `ICommandHandler` in your module (and register it in your module's `RegisterServices` with `services.AddScoped<YourHandler>()`)
-2. Wire the module's `RegisterServices` call in `RevitBIMFusion/Infrastructure/Hosting/ServiceCollectionBuilder.Build()` (and add `<ProjectReference>` in `RevitBIMFusion.csproj`)
-3. Create dispatched command in `RevitBIMFusion/Commands/Dispatched/` inheriting `DispatchedRevitCommand<YourHandler>`, decorate with `[CommandBehavior(TransactionMode, RegenerationOption)]`
-4. Add a ribbon button in `RevitBIMFusion/Infrastructure/Ui/RibbonPanelBuilder.cs` via `panel.AddPushButton<YourDispatchedCommand>(...)`
-
-### Dependency Injection
-Services accessed via `ServiceProviderHost.GetRequiredService<T>()` or constructor injection in handlers. `ServiceProviderHost.Services` is the single root provider.
-
-### Logging
-Use `Microsoft.Extensions.Logging.ILogger<T>` via DI:
-```csharp
-private readonly ILogger<YourClass> _logger;
-public YourClass(ILogger<YourClass> logger) => _logger = logger;
-_logger.LogInformation("Processing {Count} items", count);
-```
-Logs stored in `~/Documents/RevitBIMFusion/RevitBIMFusion.log` (Serilog file sink).
-
-## Key Modules
-
-- **RevitBIMFusion**: Host add-in, DI setup, ribbon UI, command dispatchers
-- **ExportModule**: Export to PDF / DWG / NWC via `ExportCoordinator` and `IExportProcessor` implementations
-- **WorkerBridge**: BIM Worker contract implementation — `TaskFile` / `ResultFile` JSON (см. [`Docs/BimPluginContract.md`](Docs/BimPluginContract.md)); `MockBimTaskExecutor` (30-300s delay, 20% failure) / `WorkerCommandHandler`
-- **CommonUtils**: Shared utilities, command infrastructure (`ICommandHandler`, `DispatchedRevitCommand<THandler>`, `CommandContext`, `CommandBehaviorAttribute`, `CopyResultToClipboardAttribute`), hosting (`ServiceProviderHost`), file system helpers
-- **RevitUtils**: Revit API helpers and extensions (CategoryHelper, GeometryHelper, ParameterHelper, etc.)
-
-## Configuration Files
-
-- `Directory.Build.props`: Global MSBuild properties, Revit version targeting, nullable settings
-- `Directory.Packages.props`: Centralized NuGet package versions
-- `RevitBIMFusion.addin`: Revit add-in manifest
+| Проект | Категория | Назначение | Документация |
+|--------|-----------|-----------|-------------|
+| `RevitBIMFusion/` | Host | Точка входа, DI, ribbon, dispatched commands | [`AGENTS.md`](RevitBIMFusion/AGENTS.md) |
+| `ExportModule/` | Feature | Экспорт PDF/DWG/NWC | [`AGENTS.md`](ExportModule/AGENTS.md) · [`ALGORITHM.md`](ExportModule/ALGORITHM.md) |
+| `WorkerBridge/` | Bridge | Мост к BIM Worker (TaskFile/ResultFile JSON) | [`AGENTS.md`](WorkerBridge/AGENTS.md) · [`ALGORITHM.md`](WorkerBridge/ALGORITHM.md) |
+| `CommonUtils/` | Infrastructure | Инфраструктура команд, хостинг | [`AGENTS.md`](CommonUtils/AGENTS.md) |
+| `RevitUtils/` | Infrastructure | Хелперы Revit API | [`AGENTS.md`](RevitUtils/AGENTS.md) |
 
 ## Critical Gotchas
 
-- **Nullable Reference Types**: Enabled globally in `Directory.Build.props` — do NOT add `#nullable enable` to individual files
+- **Nullable Reference Types**: Enabled globally — do NOT add `#nullable enable` to individual files
 - **ILRepack**: Excludes Revit assemblies (`RevitAPI*.dll`, `UIFramework.dll`, `AdWindows.dll`)
 - **Revit Context**: External commands run on UI thread — no `async/await` in `Execute` methods
 - **Transactions**: Always wrap Revit document modifications in `Transaction` blocks
-- **Universal Code**: All code must compile on `net47` (R19), `net48` (R23/R24) and `net8.0-windows` (R25/R26). Use `#if NET5_0_OR_GREATER` (or `#if NET48_OR_GREATER` / `#if NET47_OR_GREATER` if needed) when framework APIs differ.
-- **Build configurations**: Use the **dot** form — `Debug.R25`, `Release.R26` — when running `dotnet build` (the space form `Debug R25` is the VS Configuration Manager display name).
-
-## Functional Algorithms (AI guidance)
-
-### Project flow (high level)
-- Revit loads add-in → `Application` (Nice3point `ExternalApplication`) starts → `ServiceCollectionBuilder.Build()` constructs the DI provider → ribbon panel is created via `RibbonPanelBuilder.Create()` → user clicks a button → `DispatchedRevitCommand<THandler>.Execute` runs → dispatcher resolves handler from DI scope → handler runs business logic → `Result` is reported to Revit.
-- Handler orchestrates services; all Revit modifications happen inside transactions.
-- Dispatcher logs `Command {Command} started` / `completed with {Result}` / `threw` and (optionally) copies the result message to the clipboard.
-
-### Module-specific notes
-- `ExportModule` and `WorkerBridge` both ship their own `ALGORITHM.md`. New modules are encouraged to follow the same pattern.
+- **Build configurations**: Use the **dot** form — `Debug.R25`, `Release.R26` — when running `dotnet build` (the space form `Debug R25` is the VS Configuration Manager display name)
 
 ## Module AGENTS.md
-
-Load the relevant file to get module-specific context without loading everything:
 
 | Module | File | Содержимое |
 |--------|------|-----------|
 | RevitBIMFusion (host) | [`RevitBIMFusion/AGENTS.md`](RevitBIMFusion/AGENTS.md) | DI setup, ribbon, dispatched commands, availability controllers |
 | ExportModule | [`ExportModule/AGENTS.md`](ExportModule/AGENTS.md) | Export flow, IExportProcessor, adding new formats |
-| WorkerBridge | [`WorkerBridge/AGENTS.md`](WorkerBridge/AGENTS.md) | TaskFile/ResultFile contract, atomic write, mock executor |
+| WorkerBridge | [`WorkerBridge/AGENTS.md`](WorkerBridge/AGENTS.md) | TaskFile/ResultFile contract, atomic write, BimTaskExecutor |
 | CommonUtils | [`CommonUtils/AGENTS.md`](CommonUtils/AGENTS.md) | ICommandHandler, CommandContext, ServiceProviderHost, utilities |
 | RevitUtils | [`RevitUtils/AGENTS.md`](RevitUtils/AGENTS.md) | Revit API helpers by category (geometry, params, views, etc.) |
 
@@ -149,6 +102,8 @@ Load the relevant file to get module-specific context without loading everything
 - [`Docs/BimPluginContract.md`](Docs/BimPluginContract.md) — TaskFile/ResultFile JSON contract for WorkerBridge
 - [`Docs/Performance.md`](Docs/Performance.md) — performance patterns for Revit element processing
 - [`Docs/Modules.md`](Docs/Modules.md) — full module index with file tables
+- [`CONTRIBUTING.md`](CONTRIBUTING.md) — coding standards (DRY/KISS/YAGNI), layers, Nice3point reference
+- [`ROADMAP.md`](ROADMAP.md) — development roadmap with milestones M0–M7
 
 <!-- gitnexus:start -->
 # GitNexus — Code Intelligence

@@ -54,10 +54,4 @@ var svc = ServiceProviderHost.GetRequiredService<MyService>();
 | Класс | Назначение |
 |-------|-----------|
 | `ArgumentGuard` | Проверки аргументов (`ThrowIfNull`, `ThrowIfEmpty`) |
-| `StringHelper` | Утилиты строк |
-| `StingSimilarityHelper` | Fuzzy-сравнение строк |
-| `ProcessTasks` | Запуск внешних процессов |
-| `RegistryHelper` | Чтение реестра Windows (используется для OS version на net48) |
-| `PrinterApiWrapper/Utility` | Работа с принтерами через Windows API |
-| `ExplorerFolderManager` | Управление окнами Explorer |
-| `GlobalConfig` | Глобальные пути и настройки add-in |
+| `StringHelper` | Утилиты строк (в т.ч. `CopyToClipboard`, `NormalizeLength`, `ReplaceInvalidChars`) |

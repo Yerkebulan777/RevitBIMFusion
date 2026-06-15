@@ -20,5 +20,4 @@ namespace RevitBIMFusion.Commands.Dispatched;
 /// </para>
 /// </remarks>
 [CommandBehavior(TransactionMode.ReadOnly, RegenerationOption.Manual)]
-[CopyResultToClipboard]
 public sealed class WorkerDispatchedCommand : DispatchedRevitCommand<WorkerCommandHandler>;

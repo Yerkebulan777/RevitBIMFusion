@@ -24,6 +24,22 @@ RevitBIMFusion.sln
 
 > **Терминологическая оговорка:** «Module» в `XxxModule.RegisterServices(IServiceCollection)` относится к **DI-регистрации** (статический метод для регистрации сервисов), а **не** к архитектурной категории «feature module». `WorkerBridgeModule` — это DI-класс в **bridge**-проекте. `ExportModuleModule` — это DI-класс в **feature-module**-проекте. Переименование этих классов (например, `WorkerBridgeRegistrator`, `ExportModuleRegistrator`) — отдельный рефакторинг, не закрытый этой правкой.
 
+## Scrutor auto-registration
+
+Хост использует [Scrutor](https://github.com/khellang/Scrutor) для автоматической регистрации сервисов по соглашению (convention-based). `InfrastructureModule.RegisterServices` вызывает:
+
+```csharp
+services.ConfigureServices();  // → AddScrutorServices() — сканирует сборки
+services.ConfigureDataAccess();  // на данный момент — пустышка (YAGNI)
+```
+
+Scrutor сканирует все сборки из `bin`-директории и регистрирует:
+- Классы с суффиксами `Service`, `Provider`, `Repository` — как `ImplementedInterfaces` (Scoped)
+- Классы в namespace `*.Services` — как `Self` (Transient)
+- Классы с `[ServiceLifetime]` — как `SelfWithInterfaces` (Scoped)
+
+> **Важно:** эта автоматическая регистрация — **дополнение** к явной регистрации в `XxxModule.RegisterServices()`. Она покрывает legacy-сервисы, которые ещё не переведены на явную DI-регистрацию. Новые сервисы следует регистрировать явно.
+
 ---
 
 ## Целевые фреймворки
@@ -63,7 +79,6 @@ public sealed class MyDispatchedCommand : DispatchedRevitCommand<MyHandler>;
 - Это точка входа Revit API
 - Декоратор `[CommandBehavior]` задаёт Transaction + Regeneration режимы
 - `DispatchedRevitCommand<THandler>` создаёт DI scope, резолвит хендлер, передаёт `CommandContext`
-- Опционально `[CopyResultToClipboard]` копирует result message в буфер обмена
 
 ### 2. Command Handler (в папке модуля)
 ```csharp
@@ -127,7 +142,9 @@ public static class YourModule
 ## Логирование
 
 - `ILogger<T>` через constructor injection
-- Один файл лога: `~/Documents/RevitBIMFusion/RevitBIMFusion.log`
+- Директория: `~/Documents/RevitBIMFusion/`
+- Каждый модуль (`ExportModule`, `WorkerBridge`) — отдельный файл `{Module}.log`
+- Хост, CommonUtils, RevitUtils — в общий `RevitBIMFusion.log`
 - Serilog: Debug sink + File sink, ежедневная ротация
 - Структурированное: `_logger.LogInformation("Processing {Count} items", count)`
 
@@ -143,15 +160,15 @@ public static class YourModule
 Экспорт документов в PDF, DWG, NWC.
 
 ```
-ExportDispatchedCommand
-  └─ ExportModuleHandler (ICommandHandler)
-       └─ ExportCoordinator
+ExportModuleDispatchedCommand
+  └─ ExportModuleCommandHandler (ICommandHandler) [DI: ExportCoordinator]
+       └─ ExportCoordinator [DI: IEnumerable<IExportProcessor>]
             ├─ PdfExportProcessor  (IExportProcessor)
             ├─ DwgExportProcessor
             └─ NwcExportProcessor
 ```
 
-Добавить новый формат = реализовать `IExportProcessor` и зарегистрировать в `ExportModuleModule.RegisterServices`.
+Добавить новый формат = реализовать `IExportProcessor` и зарегистрировать в `ExportModuleModule.RegisterServices`. Все процессоры и координатор резолвятся через DI — без ручного `new`.
 
 ### Bridges (adapter)
 
@@ -162,10 +179,12 @@ ExportDispatchedCommand
 ```
 WorkerDispatchedCommand
   └─ WorkerCommandHandler (ICommandHandler)
-       ├─ TaskFileParser      (читает task.json из CLI-аргументов или OpenFileDialog)
-       ├─ MockBimTaskExecutor (dev-mock; заменить на реальный в production)
-       └─ ResultFileWriter    (атомарная запись result.json)
+       ├─ TaskFileParser          (читает task.json из CLI-аргументов или OpenFileDialog)
+       ├─ IBimTaskExecutor        (DI: BimTaskExecutor в хосте → ExportCoordinator)
+       └─ ResultFileWriter        (атомарная запись result.json)
 ```
+
+`BimTaskExecutor` живёт в `RevitBIMFusion/Infrastructure/Worker/` и делегирует в `ExportCoordinator` из `ExportModule`. Production-исполнитель регистрируется в `ServiceCollectionBuilder` как `AddSingleton<IBimTaskExecutor, BimTaskExecutor>()`.
 
 > **Это не feature module**, хотя и зарегистрирован через `WorkerBridgeModule.RegisterServices(...)` и имеет кнопку на риббоне. Это **bridge** — адаптер к внешней системе. Когда появится второй bridge (REST API, MS Teams) — выделить в `Bridges/WorkerBridge/` отдельной подпапкой.
 

@@ -29,10 +29,12 @@ RevitBIMFusion/
     │   ├── ViewSectionAvailabilityController.cs
     │   ├── ViewSheetAvailabilityController.cs
     │   └── FamilyAvailabilityController.cs
+    ├── Worker/
+    │   └── BimTaskExecutor.cs                  # Production-исполнитель IBimTaskExecutor
     └── DependencyInjection/
-        ├── InfrastructureModule.cs             # Логирование и инфраструктурные сервисы
-        ├── LoggingExtensions.cs
-        └── ServiceCollectionExtensions.cs
+        ├── InfrastructureModule.cs             # Scrutor auto-registration
+        ├── LoggingExtensions.cs                # Serilog: файл + Debug sink
+        └── ServiceCollectionExtensions.cs      # Scrutor-сканирование сборок
 ```
 
 ## Поток запуска
@@ -76,4 +78,4 @@ Revit загружает AddIn
 
 ## Алгоритм
 
-[`RevitBIMFusion/ALGORITHM.md`](ALGORITHM.md)
+Описание потока команд и архитектуры — в [`Docs/Architecture.md`](../Docs/Architecture.md).

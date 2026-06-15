@@ -7,9 +7,26 @@
 
 ## [Unreleased]
 
+### Changed
+- **Документация обновлена по коду.** `Docs/Architecture.md`, `Docs/Modules.md`, `Docs/BimPluginContract.md`, модульные `AGENTS.md`/`ALGORITHM.md`, `CommonUtils/AGENTS.md`, `ROADMAP.md` приведены в соответствие с актуальной кодовой базой:
+  - `ExportCoordinator` и `ExportModuleCommandHandler` — DI, а не ручной `new`
+  
+  - `MockBimTaskExecutor` заменён на `BimTaskExecutor` (production-ready, в хосте)
+  - Удалены упоминания несуществующих файлов (`StingSimilarityHelper`, `ProcessTasks`, и др.)
+  - `LoggingExtensions.cs` — актуализирован путь (в `DependencyInjection/`)
+  - Добавлена документация Scrutor auto-registration
+  - M0/M1 в ROADMAP — отмечены выполненные пункты
+- **Документация оптимизирована:** устранены дубли, файлы ссылаются друг на друга:
+  - `AGENTS.md` (root): архитектура заменена ссылками на `Docs/Architecture.md`
+  - `Docs/Modules.md`: пофайловые таблицы заменены ссылками на модульные `AGENTS.md`
+  - `RevitBIMFusion/ALGORITHM.md`: удалён (дубль `AGENTS.md` + `Docs/Architecture.md`)
+  - `WorkerBridge/ALGORITHM.md`: сокращён (удалены компоненты, контракт, архитектура → ссылки на `AGENTS.md` и `BimPluginContract.md`)
+  - `ExportModule/ALGORITHM.md`: сокращён (удалены flow, ошибки, логирование → ссылки на `AGENTS.md`)
+  - `ROADMAP.md`: принципы DRY/KISS/YAGNI заменены ссылкой на `CONTRIBUTING.md`
+
 ### Added
 - `IBimTaskExecutor` интерфейс и `BimTaskExecutor` (host-имплементация, `RevitBIMFusion/Infrastructure/Worker/`) — маппинг команд `PDF`/`DWG`/`NWC` на `ExportCoordinator`
-- `[CopyResultToClipboard]` на `ExportModuleDispatchedCommand` — результат экспорта теперь автокопируется в clipboard, как у `WorkerDispatchedCommand`
+
 - **M3 — Coding Standards: правила DRY/KISS/YAGNI в IDE/CI.** `.editorconfig` с форматированием, naming-conventions (`_camelCase` для private fields, `I` prefix для интерфейсов), выбранными CA-правилами (`CA1822`, `CA1310`, `CA1860`, `CA1851`, `CA1724`, `CA1051` и др.) и IDE-стилем. В `Directory.Build.props` включён `EnableNETAnalyzers` на R25/R26 (`AnalysisLevel=latest`, `AnalysisMode=Default`). Полные определения принципов с примерами «хорошо/плохо» — в разделе «Best Practices: DRY / KISS / YAGNI» `CONTRIBUTING.md`.
 - **M3 — Новое правило «Libraries: prefer project dependencies» в `CONTRIBUTING.md`.** Quick Reference по `Nice3point.Revit.Extensions` (R25/R26): `ElementExtensions.FindParameter`, `ElementIdExtensions.ToElement<T>`, `ParameterExtensions.AsBool/AsColor/Set(bool)/Set(Color)`, `FilteredElementCollectorExtensions.CollectElements()/OfClass<T>()`, `ImperialExtensions.ToMillimeters()/ToFeet()`, `RibbonExtensions.*` (риббон). Каждое правило с before/after примером **из кода этого проекта** (`ParameterHelper.GetInstanceOrTypeParameter`, `ViewHelper.Create3DView`, `CollectorHelper.GetElements`). В `RevitUtils/AGENTS.md` добавлен warning-баннер со ссылкой на раздел.
 - **M3 — Новое правило «Слои зависимостей: RevitUtils ↔ Nice3point.Revit.Extensions» в `CONTRIBUTING.md`.** Явная трёхуровневая архитектура: Tier 3 (модули) → Tier 2 (`RevitUtils`) → Tier 1 (`Nice3point.Revit.Extensions`) → Tier 0 (`Autodesk.Revit.*`). **Аудит до введения правила:** 0/34 файлов в `RevitUtils` используют `Nice3point`, 38 ручных `new FilteredElementCollector` в `RevitUtils`, 9 ручных `FilteredElementCollector` в `ExportModule`, 0 `using RevitUtils` в хосте. Правило с конкретными нарушениями из текущего кода, диаграммой слоёв, чеклистом ревьюера и пошаговым roadmap (7+ PR для рефакторинга). Указатели в `ExportModule/AGENTS.md`, `WorkerBridge/AGENTS.md`, `RevitUtils/AGENTS.md`.
@@ -22,6 +39,11 @@
 - **Политика проекта: unit-тесты не используются.** Тестовые проекты (xUnit/NUnit и пр.) не создаются и в ROADMAP не планируются. Верификация — ручная: запуск в реальном Revit, инспекция артефактов экспорта, code review, сборка на ключевых конфигурациях.
 - **Поведение analyzer'ов на R25/R26.** После включения `EnableNETAnalyzers` сборка начала показывать 31+ новых предупреждений в `ExportModule`/`RevitUtils` (CA1822 mark-static, CA1310 StringComparison, CA1860 prefer Count>0 vs Any, CA1851 possible multiple enumeration). Это baseline — **не ошибки**, видимый список мест, которые попадают под M3 в следующих PR. Сборка по-прежнему зелёная (0 errors).
 - **Документация: WorkerBridge явно классифицирован как Bridge, не feature module.** В `Docs/Architecture.md` добавлена секция «Категории проектов» (Host / Module / Bridge / Infrastructure) с обоснованием и признаками. `Docs/Modules.md` реструктурирован по категориям (Host / Modules / Bridges / Infrastructure). `README.md` обновлён: добавлена явная категоризация и краткая таблица-обзор. Добавлена терминологическая оговорка: `XxxModule.RegisterServices` — это **DI-регистрация**, а не архитектурная категория. Структура папок **не меняется** (YAGNI — пока один bridge, нет смысла создавать `Bridges/` подпапку; когда появится второй — отдельный PR с переносом).
+
+### Removed
+- **`[CopyResultToClipboard]` удалён из всех команд.** Атрибут больше не используется.
+- **Логирование: расчищены legacy-модули, добавлен WorkerBridge.** Из `LoggingExtensions.cs` удалены 8 несуществующих модулей (`SiteLayout`, `Apartography`, `AIAssistant`, `AIManager`, `ResaveGuard`, `LevelAssignment`, `LintelMaster`, `PdfTableExtractor`). Добавлен `WorkerBridge` в список модулей для отдельного файла лога. Теперь `~/Documents/RevitBIMFusion/ExportModule.log` и `WorkerBridge.log`.
+- `Docs/Architecture.md` и `Docs/Modules.md` — обновлена секция логирования.
 
 ### Removed
 - **YAGNI cleanup: 8 мёртвых файлов (0 вызывающих по `grep`).** Подтверждено по **имени класса** в каждом файле — каждое имя объявлено ровно один раз, в собственном файле. Удалено:

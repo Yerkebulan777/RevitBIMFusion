@@ -33,20 +33,12 @@ ExportModule/
                         ├─ Проверка activeUIDocument и сохранения документа
                         ├─ TaskDialog подтверждения запуска
                         ├─ Build ExportRequest (ExportRequest.FromDocument)
-                        ├─ new ExportCoordinator(...)  ← ⚠ см. «Известные ограничения»
+                        ├─ ExportCoordinator (через DI)  ← ✅
                         └─ Для каждого формата: coordinator.Export(uidoc, type, request)
                               └─ IExportProcessor.Execute(uidoc, request) → ExportResult
 ```
 
-Контракт см. в `Core/IExportProcessor.cs`:
-
-```csharp
-ExportType  Type          { get; }   // Pdf | Dwg | Nwc
-string      FileExtension { get; }   // ".pdf" | ".zip" | ".nwc"
-string      FolderName    { get; }   // "03_PDF" | "02_DWG" | "05_NWC"
-ExportResult Execute(UIDocument uidoc, ExportRequest request);
-bool        CanExport(UIDocument uidoc);
-```
+Контракты DTO — [`ExportModule/ALGORITHM.md`](ALGORITHM.md#2-контракты-dto).
 
 ## Соглашения по папкам
 
@@ -78,21 +70,23 @@ bool        CanExport(UIDocument uidoc);
 
 1. Создать `Processors/{Fmt}ExportProcessor.cs` с реализацией `IExportProcessor`.
 2. Добавить значение в `ExportType` (`Core/IExportProcessor.cs`).
-3. Зарегистрировать в `ExportModuleModule.RegisterServices` (сейчас — вручную в словарь `ExportCoordinator`; см. ограничения ниже).
+3. Зарегистрировать в `ExportModuleModule.RegisterServices` как `services.AddTransient<IExportProcessor, FmtExportProcessor>()`.
 4. При необходимости — обновить `AGENTS.md` и `ALGORITHM.md`.
 
 ## Известные ограничения (техдолг)
 
-- `ExportCoordinator` инстанцирует процессоры через `new` в конструкторе — DI не используется, логгеры в процессорах фактически мёртвые.
-- `ExportModuleCommandHandler` сам конструирует `ExportCoordinator` с `loggerFactory.CreateLogger<>()` — обход DI.
+✅ **Исправлено:**
+- `ExportCoordinator` получает `IEnumerable<IExportProcessor>` через DI (больше не `new`).
+- `ExportModuleCommandHandler` получает `ExportCoordinator` через constructor injection.
+❌ **Остаётся:**
 - `TaskDialog` в `ExportModuleCommandHandler.Execute` не позволяет выбирать форматы — флаги `ExportConfiguration` захардкожены `true/true/true`.
 - `StopOnFirstError` объявлен в `ExportConfiguration`, но `ExportCoordinator.Export` его не уважает.
+- Логгеров `ILogger<T>` в процессорах нет — `PdfExportProcessor`, `DwgExportProcessor`, `NwcExportProcessor` не получают `ILogger` через DI.
 - `DwgExportProcessor.ExportSheetsToDwg` вызывает `Thread.Sleep(100)` на каждый лист — на больших моделях блокирует UI-поток.
 - `NwcExportProcessor.PrepareDocumentForNwcExport` без спроса удаляет CAD-связи внутри транзакции — деструктивно.
-- `ExportModuleDispatchedCommand` не помечен `[CopyResultToClipboard]`.
 
-Детальный план — в `ROADMAP.md` (раздел «ExportModule — техдолг»).
+Детальный план — в [`ROADMAP.md`](../ROADMAP.md).
 
 ## Алгоритм
 
-[`ExportModule/ALGORITHM.md`](ALGORITHM.md)
+[`ExportModule/ALGORITHM.md`](ALGORITHM.md) — per-processor детали, контракты DTO, технические особенности.

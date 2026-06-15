@@ -7,9 +7,7 @@ using WorkerBridge.Core;
 
 namespace WorkerBridge.Commands;
 
-public sealed class WorkerCommandHandler(
-    IBimTaskExecutor executor,
-    ILogger<WorkerCommandHandler> logger) : ICommandHandler
+public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<WorkerCommandHandler> logger) : ICommandHandler
 {
     public Result Execute(CommandContext context, out string message)
     {
@@ -29,9 +27,7 @@ public sealed class WorkerCommandHandler(
         try
         {
             task = TaskFileParser.Parse(taskFilePath!);
-            logger.LogInformation(
-                "Running command {Command} on {File} (commandId={CommandId})",
-                task.CommandText, task.FilePath, task.CommandId);
+            logger.LogInformation("Running command {Command} on {File} (commandId={CommandId})", task.CommandText, task.FilePath, task.CommandId);
 
             result = executor.Execute(uidoc, task);
         }
@@ -45,9 +41,7 @@ public sealed class WorkerCommandHandler(
         try
         {
             ResultFileWriter.Write(task.ResultFilePath, result);
-            logger.LogInformation(
-                "Result written to {Path}: status={Status}",
-                task.ResultFilePath, result.Status);
+            logger.LogInformation("Result written to {Path}: status={Status}", task.ResultFilePath, result.Status);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
