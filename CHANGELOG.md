@@ -7,7 +7,12 @@
 
 ## [Unreleased]
 
+### Changed
+- **Структура документации приведена к общепринятым стандартам.** `README.md` — теперь только обзор проекта (архитектура, технологии, quick start, ссылки). Удалены разделы «КРИТИЧЕСКОЕ ТРЕБОВАНИЕ: Универсальный код», «Nullable Reference Types Configuration» — перенесены в `CONTRIBUTING.md`. Все правила кодинга, сборки и CI/CD — в `CONTRIBUTING.md`, как и должно быть по стандартам.
+- **PR2 Roadmap: `CollectorHelper` → `Nice3point.Revit.Extensions`.** Заменены 6 `new FilteredElementCollector(doc)` на `doc.CollectElements()`. Заменены 2 `.OfClass(typeof(T))` на `.OfClass<T>()`. Добавлен `PackageReference Nice3point.Revit.Extensions` в `RevitUtils.csproj`. Исправлен параметр `doс` (Cyrillic) → `doc` в `GetCADIds`. Сборка проверена на всех 3 платформах (R19/R25/R26) — 0 errors.
+
 ### Added
+- **Blind spots задокументированы в `Docs/Recommendations.md`.** Добавлены 7 незадокументированных рисков: совместимость Hosting 9.0.3 на net47, отсутствие UnhandledException handler, R24/R25 не проверяются, .addin на 5 версиях, 3 мёртвые зависимости (Toolkit, ApiMacros, PolySharp на net8.0).
 - **Приоритет №1: 3 отдельные кнопки экспорта (PDF/DWG/NWC).** Вместо одной общей кнопки «Export» — три отдельные (Pdf/Dwg/NwcDispatchedCommand). Каждая кнопка запускает свой `ExportSingleHandler`, который резолвит `ExportCoordinator` и экспортирует один формат. Старый `ExportModuleCommandHandler` и `ExportModuleDispatchedCommand` удалены.
 - **M0 — Critical fixes: стабильность (5 задач).** `NwcExportProcessor.CanExport()` — убран `get_Geometry(new Options())` (OOM-бомба). `ExportCoordinator.ToDictionary` — защита от дубликатов ключей. `PrepareDocumentForNwcExport` — удалён (NWC больше не удаляет CAD-импорты). `GetOrCreate3DView` — созданный 3D-вид чистится при ошибке экспорта. `SheetModelHelper.IsValidSheet` — убран магический фильтр `sheetNumber is > 0 and < 500`.
 - **M1 — ExportModule: DI + базовая гигиена (4 задачи).** `ILogger<T>` через DI во все 3 процессора (Pdf/Dwg/NwcExportProcessor). `ExportResult` и `ExportRequest` — immutable (readonly свойства, приватные конструкторы). Пустые `catch` в `NwcExportProcessor` заменены на логирование. Мёртвый `SpinWait` удалён из `DwgExportProcessor`. `Thread.Sleep(100)` удалён из `DwgExportProcessor`.

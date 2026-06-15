@@ -81,23 +81,41 @@ public sealed class MyHandler(ILogger<MyHandler> logger, MyService service) : IC
 
 ## Критические правила
 
-### Кроссплатформенность (.NET Framework 4.8 + .NET 8.0)
+### ⚠️ КРИТИЧЕСКОЕ ТРЕБОВАНИЕ: Универсальный код
 
-**Весь код должен компилироваться на обеих платформах.** Условную компиляцию использовать только при реальном различии API:
+**ВЕСЬ код ДОЛЖЕН быть совместим сО всеми тремя платформами: .NET Framework 4.7 (R19), .NET Framework 4.8 (R23), .NET 8.0-windows (R26)**
 
+#### Правила написания кода:
+1. ✅ Пишите код, который компилируется на всех трёх платформах без условной компиляции (когда это возможно)
+2. ✅ Используйте `#if NET5_0_OR_GREATER` или `#if !NET5_0_OR_GREATER` ТОЛЬКО когда API платформ реально различаются
+3. ✅ **Обязательно проверяйте сборку на всех 3 ключевых конфигурациях:** `Debug.R19` (net47), `Debug.R23` (net48), `Debug.R26` (net8.0-windows)
+4. ❌ НИКОГДА не используйте API эксклюзивные для .NET 8.0 без защиты условной компиляцией
+5. ❌ НИКОГДА не предполагайте, что код будет работать только на одной версии платформы
+
+**Пример универсального кода:**
 ```csharp
+// Универсальная инициализация с условной компиляцией
+private static readonly Version _osVersion =
 #if NET5_0_OR_GREATER
-    var version = Environment.OSVersion.Version;
+    Environment.OSVersion.Version;  // Для .NET 5+
 #else
-    var version = GetOSVersionFromRegistry();
+    GetOSVersionFromRegistry();     // Fallback для .NET Framework 4.8
+#endif
+
+#if !NET5_0_OR_GREATER
+// Метод только для .NET Framework 4.8
+private static Version GetOSVersionFromRegistry()
+{
+    // Реализация через реестр
+}
 #endif
 ```
 
 После любых изменений **обязательно** проверять сборку на **всех 3 ключевых платформах**:
 ```powershell
-dotnet build -c "Debug.R19"   # .NET Framework 4.7 (R19)
-dotnet build -c "Debug.R23"   # .NET Framework 4.8 (R23)
-dotnet build -c "Debug.R26"   # .NET 8.0-windows (R26)
+dotnet build -c "Debug.R19"   # .NET Framework 4.7 (Revit 2019)
+dotnet build -c "Debug.R23"   # .NET Framework 4.8 (Revit 2023)
+dotnet build -c "Debug.R26"   # .NET 8.0-windows (Revit 2026)
 ```
 Эти три конфигурации покрывают все используемые .NET runtime. Пропуск любой из них — блокер для PR.
 

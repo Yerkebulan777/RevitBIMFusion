@@ -150,6 +150,12 @@ StringBuilder builder = new(folderItems.Count());
 | `BimTaskExecutor` открывает Explorer на сервере | 🟠 Medium | M5 не начат | Сервер |
 | 31 ручной `FilteredElementCollector` не использует Nice3point | 🟡 Low | Документирован | Разработчики |
 | Нет тестов (policy) | 🟢 Note | Сознательное решение | — |
+| `Microsoft.Extensions.Hosting 9.0.3` на net47 — совместимость не проверена | 🟠 Medium | Не документирован | Разработчики |
+| Нет обработчика `UnhandledException` в `Application.cs` | 🟠 Medium | Не документирован | Все пользователи |
+| `.addin` манифест не протестирован на всех 5 версиях Revit | 🟡 Low | Не документирован | Пользователи Revit 2019/2024/2026 |
+| `Nice3point.Revit.Toolkit` объявлен в `Directory.Packages.props` но не используется | 🟢 Note | Не документирован | Разработчики |
+| `Nice3point.Revit.Api.RevitAPIMacros` — мёртвая зависимость в `Directory.Packages.props` | 🟢 Note | Не документирован | Разработчики |
+| `PolySharp` включён для всех TFM — на net8.0 не нужен | 🟢 Note | Не документирован | Разработчики |
 
 ---
 
@@ -169,19 +175,33 @@ StringBuilder builder = new(folderItems.Count());
 | Performance | 7/10 | CA1860/CA1851 (M3) |
 | **Итого** | **77/100** | |
 
-### Топ-5 расхождений с best practices
+### Топ-7 расхождений с best practices
 
 1. ❌ **Нет CI/CD** — ни один Revit add-in не должен быть без CI
 2. ❌ **Nice3point.Revit.Extensions не используется** — платим за пакет, игнорируем API (0 из 34 файлов)
 3. ⚠️ **Нет тестов** — сознательное решение, но ручная верификация масштабируется плохо
-4. ❌ **Нет AssemblyVersion** — семвер есть только в ROADMAP.md
+4. ❌ **~~Нет AssemblyVersion~~** ✅ **Исправлено:** `0.4.0.0` добавлен в `Directory.Build.props`
 5. ⚠️ **31 ручной FilteredElementCollector** — задокументированный техдолг (roadmap в CONTRIBUTING.md)
+6. ⚠️ **Microsoft.Extensions.Hosting 9.0.3 на net47 — совместимость не проверена** — полагаемся на PolySharp, но end-to-end теста нет
+7. ⚠️ **Нет обработчика UnhandledException в Application.cs** — исключение вне dispatched command уронит Revit без лога
 
 ### Что делать с этим списком
 
 - **Перед каждым PR** — проверять CI-шаги (локально, пока нет CI/CD)
 - **Перед v1.0** — закрыть M0-M6, что автоматически поднимет оценку до ~85/100
 - **Раз в квартал** — пересматривать этот список и обновлять оценки
+
+### Задокументированные blind spots (добавлены 2026-06-15)
+
+| Blind spot | Severity | Статус |
+|-----------|----------|--------|
+| `Microsoft.Extensions.Hosting 9.0.3` на net47 — совместимость не проверена | 🟠 Medium | Не проверялось — полагаемся на PolySharp |
+| Нет обработчика `UnhandledException` в `Application.cs` | 🟠 Medium | Не реализовано — исключение вне команды уронит Revit без лога |
+| R24/R25 опциональны — не проверяются регулярно | 🟡 Low | Риск регрессии на непроверяемых версиях |
+| `.addin` манифест не протестирован на всех 5 версиях Revit | 🟡 Low | Проверяется только при реальном развёртывании |
+| `Nice3point.Revit.Toolkit` — объявлен, не используется | 🟢 Note | Мёртвая зависимость, можно удалить |
+| `Nice3point.Revit.Api.RevitAPIMacros` — объявлен, не используется | 🟢 Note | Мёртвая зависимость, можно удалить |
+| `PolySharp` включён для всех TFM — на net8.0 не нужен | 🟢 Note | Условное исключение для net8.0 возможно |
 
 ---
 

@@ -1,4 +1,5 @@
 using Autodesk.Revit.DB;
+using Nice3point.Revit.Extensions;
 using System.Text;
 using Document = Autodesk.Revit.DB.Document;
 
@@ -12,7 +13,7 @@ namespace RevitUtils.Helpers
         /// </summary>
         public static IList<Element> GetElements(Document doc, BuiltInCategory bic, Type revitClass, ElementFilter filter)
         {
-            return new FilteredElementCollector(doc).OfCategory(bic).OfClass(revitClass).WherePasses(filter).ToElements();
+            return doc.CollectElements().OfCategory(bic).OfClass(revitClass).WherePasses(filter).ToElements();
         }
 
 
@@ -23,7 +24,7 @@ namespace RevitUtils.Helpers
         {
             StringBuilder builder = new();
 
-            FilteredElementCollector collector = new FilteredElementCollector(doc).WhereElementIsNotElementType();
+            var collector = doc.CollectElements().WhereElementIsNotElementType();
 
             _ = builder.AppendLine($"Initial elements...");
 
@@ -43,7 +44,7 @@ namespace RevitUtils.Helpers
         public static FilteredElementCollector CollectInstancesByFamilyName(Document doc, BuiltInCategory bic, string familyName)
         {
             List<ElementFilter> filters = [new Autodesk.Revit.DB.Architecture.RoomFilter()];
-            FilteredElementCollector collector = new FilteredElementCollector(doc).OfClass(typeof(Family));
+            var collector = doc.CollectElements().OfClass<Family>();
 
             foreach (Family family in collector.OfType<Family>().Where(family => family.Name.Contains(familyName)))
             {
@@ -54,10 +55,10 @@ namespace RevitUtils.Helpers
             }
 
             LogicalOrFilter orFilter = new(filters);
-            FilteredElementCollector instanceCollector = new(doc);
-            instanceCollector = instanceCollector.OfCategory(bic);
-            instanceCollector = instanceCollector.WherePasses(orFilter);
-            instanceCollector = instanceCollector.WhereElementIsViewIndependent();
+            var instanceCollector = doc.CollectElements()
+                .OfCategory(bic)
+                .WherePasses(orFilter)
+                .WhereElementIsViewIndependent();
 
             return instanceCollector;
         }
@@ -88,7 +89,7 @@ namespace RevitUtils.Helpers
 
             LogicalOrFilter logicOrFilter = new(new ElementParameterFilter(typeRule), new ElementParameterFilter(symbolRule));
 
-            return new FilteredElementCollector(doc).OfCategory(bic).WherePasses(logicOrFilter).WhereElementIsNotElementType();
+            return doc.CollectElements().OfCategory(bic).WherePasses(logicOrFilter).WhereElementIsNotElementType();
         }
 
         /// <summary>
@@ -104,10 +105,10 @@ namespace RevitUtils.Helpers
         /// <summary>
         /// Получает коллекцию ElementId импортированных CAD
         /// </summary>
-        public static ICollection<ElementId> GetCADIds(Document doс)
+        public static ICollection<ElementId> GetCADIds(Document doc)
         {
             ElementMulticlassFilter cadFilter = new([typeof(CADLinkType), typeof(ImportInstance)]);
-            return new FilteredElementCollector(doс).WherePasses(cadFilter).ToElementIds();
+            return doc.CollectElements().WherePasses(cadFilter).ToElementIds();
         }
 
 
