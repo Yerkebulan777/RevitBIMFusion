@@ -4,6 +4,6 @@ using TelegramBotBridge.Core;
 
 namespace RevitBIMFusion.Commands.Dispatched;
 
-[Transaction(TransactionMode.ReadOnly)]
-[Regeneration(RegenerationOption.Manual)]
+[CommandBehavior(TransactionMode.ReadOnly, RegenerationOption.Manual)]
+[CopyResultToClipboard]
 public sealed class TelegramBotDispatchedCommand : DispatchedRevitCommand<TelegramBotCommandHandler>;

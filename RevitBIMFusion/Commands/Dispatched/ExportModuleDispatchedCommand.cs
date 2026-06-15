@@ -4,6 +4,5 @@ using ExportModule.Commands;
 
 namespace RevitBIMFusion.Commands.Dispatched;
 
-[Transaction(TransactionMode.ReadOnly)]
-[Regeneration(RegenerationOption.Manual)]
+[CommandBehavior(TransactionMode.ReadOnly, RegenerationOption.Manual)]
 public sealed class ExportModuleDispatchedCommand : DispatchedRevitCommand<ExportModuleCommandHandler>;
