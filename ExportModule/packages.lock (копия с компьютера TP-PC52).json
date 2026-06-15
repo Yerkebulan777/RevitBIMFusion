@@ -1,0 +1,104 @@
+{
+  "version": 2,
+  "dependencies": {
+    "net8.0-windows7.0": {
+      "Nice3point.Revit.Api.AdWindows": {
+        "type": "Direct",
+        "requested": "[2026.*, )",
+        "resolved": "2026.4.10",
+        "contentHash": "i+LB/c2VVmfxCw+jk0tFHep77K2vYQfvYaMrjCzIvNvzNPAnxS542emCCv1orlXcJC/hK7bvwacfa1qGF97bsw=="
+      },
+      "Nice3point.Revit.Api.RevitAPI": {
+        "type": "Direct",
+        "requested": "[2026.*, )",
+        "resolved": "2026.4.10",
+        "contentHash": "Kb4CHF9AKZ+49tHwdHyuKLrL1O/T6zOFUFZSOhB4lhiTao9akNmS6qTMVeD0oZo5m93dQX7CxnwloPxm1NFmRw=="
+      },
+      "Nice3point.Revit.Api.RevitAPIMacros": {
+        "type": "Direct",
+        "requested": "[2026.*, )",
+        "resolved": "2026.4.10",
+        "contentHash": "gvr2yetG4sfGIHD5gYmvQnptyyz3aUGFW7cBP0/bGopvxnYy1RCoGgIrjLFm0q34tja7zljnKaCf3Gf2/sH3hg=="
+      },
+      "Nice3point.Revit.Api.RevitAPIUI": {
+        "type": "Direct",
+        "requested": "[2026.*, )",
+        "resolved": "2026.4.10",
+        "contentHash": "/U9vJA2KZcouTSXKBstuBfz6m5TmE1WLuZyITkMoRwv51YTq5GlZszvW/v5GnCFWdwOCRtHxMsBR4cWnH/btKw=="
+      },
+      "Nice3point.Revit.Api.UIFramework": {
+        "type": "Direct",
+        "requested": "[2026.*, )",
+        "resolved": "2026.4.10",
+        "contentHash": "3ocSzjQQEtIcoAB+jHANWbBMT5FxopQYxNImOlOYx2jg9iyppSseAUDV12QLXqu/2hz6LO43jkRo9wjg14/4Jg=="
+      },
+      "Nice3point.Revit.Api.UIFrameworkServices": {
+        "type": "Direct",
+        "requested": "[2026.*, )",
+        "resolved": "2026.4.10",
+        "contentHash": "XpBW4BboGo/3Z5Oecbi8t0SR/t/EXINfiIyarN6SQn2ZmkE8AiF3Tic9iYYa9LuoaVRwFxKW2tAzKL/zwQh1WQ=="
+      },
+      "Microsoft.Extensions.DependencyInjection.Abstractions": {
+        "type": "Transitive",
+        "resolved": "9.0.3",
+        "contentHash": "TfaHPSe39NyL2wxkisRxXK7xvHGZYBZ+dy3r+mqGvnxKgAPdHkMu3QMQZI4pquP6W5FIQBqs8FJpWV8ffCgDqQ=="
+      },
+      "Microsoft.Win32.SystemEvents": {
+        "type": "Transitive",
+        "resolved": "10.0.0",
+        "contentHash": "bYdnhuD0XxcVTrxc8RyBjXo+AXYWJPnda3clhGz2Kakleyun1PyrzYV8RezT7ZYmR9OBSOgvpFQcvHo/K8Y90w=="
+      },
+      "System.Diagnostics.DiagnosticSource": {
+        "type": "Transitive",
+        "resolved": "9.0.3",
+        "contentHash": "cBA+28xDW33tSiGht/H8xvr8lnaCrgJ7EdO348AfSGsX4PPJUOULKxny/cc9DVNGExaCrtqagsnm5M2mkWIZ+g=="
+      },
+      "commonutils": {
+        "type": "Project",
+        "dependencies": {
+          "Microsoft.Extensions.Logging.Abstractions": "[9.0.3, )",
+          "Nice3point.Revit.Toolkit": "[2026.*, )",
+          "System.Drawing.Common": "[10.0.0, )"
+        }
+      },
+      "revitutils": {
+        "type": "Project",
+        "dependencies": {
+          "CommonUtils": "[1.0.0, )",
+          "Nice3point.Revit.Extensions": "[2026.*, )"
+        }
+      },
+      "Microsoft.Extensions.Logging.Abstractions": {
+        "type": "CentralTransitive",
+        "requested": "[9.0.3, )",
+        "resolved": "9.0.3",
+        "contentHash": "H/MBMLt9A/69Ux4OrV7oCKt3DcMT04o5SCqDolulzQA66TLFEpYYb4qedMs/uwrLtyHXGuDGWKZse/oa8W9AZw==",
+        "dependencies": {
+          "Microsoft.Extensions.DependencyInjection.Abstractions": "9.0.3",
+          "System.Diagnostics.DiagnosticSource": "9.0.3"
+        }
+      },
+      "Nice3point.Revit.Extensions": {
+        "type": "CentralTransitive",
+        "requested": "[2026.*, )",
+        "resolved": "2026.1.1",
+        "contentHash": "f5jNzaFIbf7ZRSVYzgpynZxA+NuBhrx6CY9qO1eBD57D/u0n9aWpp5CdsYOtZujNvjlmCvHIh21Kf4kMHOvkSA=="
+      },
+      "Nice3point.Revit.Toolkit": {
+        "type": "CentralTransitive",
+        "requested": "[2026.*, )",
+        "resolved": "2026.1.0",
+        "contentHash": "K6Oe0R4jFNDkvCfa2eDU0hWTqHQvysqs7kgEocY7I5h0yWP+7zQ8C/PZqNs1H6zPQrAwX6ndIZz+Vs4LSd3X4g=="
+      },
+      "System.Drawing.Common": {
+        "type": "CentralTransitive",
+        "requested": "[10.0.0, )",
+        "resolved": "10.0.0",
+        "contentHash": "kohT9ZZlkB5R5ifihCBnPJLdIUQGiTj1ZI6z4LKatr+F4MmIJJu7qQpBkqt9280ivtnSvlTx9qZEY+CpJ0zMkA==",
+        "dependencies": {
+          "Microsoft.Win32.SystemEvents": "10.0.0"
+        }
+      }
+    }
+  }
+}
