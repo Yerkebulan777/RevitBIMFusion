@@ -22,6 +22,18 @@
 - **Политика проекта: unit-тесты не используются.** Тестовые проекты (xUnit/NUnit и пр.) не создаются и в ROADMAP не планируются. Верификация — ручная: запуск в реальном Revit, инспекция артефактов экспорта, code review, сборка на ключевых конфигурациях.
 - **Поведение analyzer'ов на R25/R26.** После включения `EnableNETAnalyzers` сборка начала показывать 31+ новых предупреждений в `ExportModule`/`RevitUtils` (CA1822 mark-static, CA1310 StringComparison, CA1860 prefer Count>0 vs Any, CA1851 possible multiple enumeration). Это baseline — **не ошибки**, видимый список мест, которые попадают под M3 в следующих PR. Сборка по-прежнему зелёная (0 errors).
 
+### Removed
+- **YAGNI cleanup: 8 мёртвых файлов (0 вызывающих по `grep`).** Подтверждено по **имени класса** в каждом файле — каждое имя объявлено ровно один раз, в собственном файле. Удалено:
+  - `CommonUtils/Helpers/StingSimilarityHelper.cs` (плюс опечатка `Sting` → `String` в имени файла)
+  - `CommonUtils/ExplorerFolderManager.cs`
+  - `CommonUtils/PrinterApiUtility.cs`
+  - `CommonUtils/PrinterApiWrapper.cs`
+  - `CommonUtils/ProcessTasks.cs`
+  - `CommonUtils/RegistryHelper.cs`
+  - `CommonUtils/GlobalConfig.cs`
+  - `RevitUtils/Maintenance/PurgeUtilityCompatibility.cs` (вместе с пустой папкой `Maintenance/` — 1 файл в папке = YAGNI категоризация)
+- **Baseline warnings снизились** с 46 → 44 на R25 (CA-warnings, жившие в удалённых файлах). `CommonUtils` теперь без файлов в корне — только подпапки `Commands/`, `FileSystem/`, `Guards/`, `Helpers/`, `Hosting/`.
+
 ---
 
 ## [0.3.0] — 2026-06
