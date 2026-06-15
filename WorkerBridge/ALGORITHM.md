@@ -137,6 +137,4 @@
   `ExportModule.ExportCoordinator` по `commandText` (`PDF`/`DWG`/`IFC`/`NWC`/...).
 - Ввести `IBimTaskExecutor` с реализациями `Mock` и `Export`, чтобы переключение
   шло через конфиг, а не правку DI-регистрации.
-- Добавить unit-тесты на `TaskFileParser` / `ResultFileWriter` (golden JSON, atomic write на
-  файл, который уже существует).
 - Поддержать `BIMDOC`, `CLASHREP`, `AUTORES` (`AUTORES` → внешний Python-скрипт по контракту).

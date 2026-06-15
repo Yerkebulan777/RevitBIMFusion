@@ -120,12 +120,7 @@ public bool StopOnFirstError { get; set; } = false;
 - Только в `ExportCoordinator.Export` (start/finish/error + elapsed).
 - Процессоры не получают `ILogger<T>` через конструктор — нужно добавить (см. техдолг).
 
-## 6. Тестирование
-
-- Unit-тестов нет (см. `ROADMAP.md` → «Тесты»).
-- Покрытие, к которому нужно стремиться: `ExportCoordinator` с мок-процессорами, `PdfExportProcessor` с изолированной `doc.Export` (через интерфейс), сериализация `ExportRequest`/`ExportResult`.
-
-## 7. Технические особенности
+## 6. Технические особенности
 
 - **Универсальный код:** все три процессора компилируются на `net48` и `net8.0-windows` без `#if NET5_0_OR_GREATER`. Только `PdfExportProcessor` обёрнут в `#if !REVIT2019`.
 - **UI-поток:** `Thread.Sleep(100)` в DWG — единственное место, где мы блокируем UI больше чем на миллисекунды.

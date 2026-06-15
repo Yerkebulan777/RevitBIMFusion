@@ -88,7 +88,6 @@ bool        CanExport(UIDocument uidoc);
 - `DwgExportProcessor.ExportSheetsToDwg` вызывает `Thread.Sleep(100)` на каждый лист — на больших моделях блокирует UI-поток.
 - `NwcExportProcessor.PrepareDocumentForNwcExport` без спроса удаляет CAD-связи внутри транзакции — деструктивно.
 - `ExportModuleDispatchedCommand` не помечен `[CopyResultToClipboard]`.
-- Нет unit-тестов: ни на `IExportProcessor` моки, ни на `ExportCoordinator`.
 
 Детальный план — в `ROADMAP.md` (раздел «ExportModule — техдолг»).
 

@@ -30,7 +30,6 @@
 - [ ] **NWC: деструктивный `PrepareDocumentForNwcExport`.** Удаляет CAD-связи без подтверждения. Вынести в опциональный шаг с подтверждением или (лучше) убрать совсем — пусть пользователь сам решает, оставлять ли связи перед экспортом.
 - [ ] **`[CopyResultToClipboard]` на `ExportModuleDispatchedCommand`.** У `WorkerDispatchedCommand` есть, у экспорта нет — стоит добавить для удобной диагностики.
 - [ ] **`CanExport` не используется.** На `IExportProcessor` есть метод, но `ExportModuleCommandHandler` его не вызывает — кнопка на риббоне доступна всегда, пока есть активный графический вид. Включить pre-check и показать причину в `TaskDialog`.
-- [ ] **Юнит-тесты:** `IExportProcessor` mock'и + `ExportCoordinator` (start/finish/StopOnFirstError); опционально — `ExportRequest.FromDocument` с замороженным `Document`.
 
 ### WorkerBridge — production-исполнитель
 - [ ] Ввести `IBimTaskExecutor` интерфейс с реализациями `Mock` и `Export`
@@ -40,10 +39,6 @@
 ### WorkerBridge — расширение контракта
 - [ ] Поддержать команды `BIMDOC`, `CLASHREP`
 - [ ] Поддержать `AUTORES` → внешний Python-скрипт по контракту
-
-### Тесты
-- [ ] Unit-тесты: `TaskFileParser` / `ResultFileWriter` (golden JSON, атомарная запись)
-- [ ] Тест atomic write на уже существующий result-файл
 
 ---
 
@@ -60,7 +55,6 @@
 - [ ] `.editorconfig` для унификации стиля кода
 
 ### WorkerBridge
-- [ ] Интеграционные тесты с реальным Worker-оркестратором
 - [ ] Поддержка вложенных `options` (типизированные DTO по `commandText`)
 
 ---
@@ -80,6 +74,6 @@
 
 | Версия | Планируемые включения |
 |--------|----------------------|
-| v0.x | WorkerBridge production executor, IBimTaskExecutor, unit tests, **ExportModule техдолг** |
+| v0.x | WorkerBridge production executor, IBimTaskExecutor, **ExportModule техдолг** |
 | v1.0 | Stable command contract, CI/CD, 3 production-ready модуля |
 | v1.x | ParameterModule, SheetModule, NuGet packages |

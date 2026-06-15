@@ -8,8 +8,8 @@
 ## [Unreleased]
 
 ### Added
-- `IBimTaskExecutor` интерфейс и `RevitExportBimTaskExecutor` (в разработке)
-- Unit-тесты для `TaskFileParser` / `ResultFileWriter`
+- `IBimTaskExecutor` интерфейс и `BimTaskExecutor` (host-имплементация, `RevitBIMFusion/Infrastructure/Worker/`) — маппинг команд `PDF`/`DWG`/`NWC` на `ExportCoordinator`
+- `[CopyResultToClipboard]` на `ExportModuleDispatchedCommand` — результат экспорта теперь автокопируется в clipboard, как у `WorkerDispatchedCommand`
 
 ---
 
