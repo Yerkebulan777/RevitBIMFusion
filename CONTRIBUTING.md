@@ -119,6 +119,73 @@ trans.Commit();
 
 ---
 
+## Анализ стабильности: что и как может сломаться
+
+> **Перед каждым релизом или крупным рефакторингом** пройдите по чек-листу ниже.
+> Это не «найти все баги» — это найти **слабые места, которые упадут в production с потерей данных или зависанием Revit**.
+
+### Чек-лист слабых мест
+
+#### 1. UI-поток (Revit — однопоточное приложение)
+
+- [ ] **`Thread.Sleep()` на UI-потоке?** Revit зависает, Windows показывает «Программа не отвечает». Запрещено. Пример: `DwgExportProcessor.ExportSheetsToDwg` — `Thread.Sleep(100)` на каждый лист.
+- [ ] **Долгий цикл без прогресса?** >5 секунд в одном `Execute()` без `TaskDialog`/`ProgressBar` — Revit может аварийно завершиться.
+- [ ] **`SpinWait.SpinOnce()` без цикла?** Бесполезный код, вводит в заблуждение.
+
+#### 2. Память и производительность
+
+- [ ] **`get_Geometry()` на каждом элементе?** Revit вычисляет полную геометрию при каждом вызове. На проекте 100k+ элементов — минуты и гигабайты RAM. Пример: `NwcExportProcessor.CanExport()`.
+- [ ] **Коллекции без фильтрации?** `FilteredElementCollector` без `OfClass`/`OfCategory`/`WherePasses` — материализует все элементы документа.
+- [ ] **Многократный проход по одной коллекции?** Два `.ToList()` на одной и той же коллекции — двойная работа.
+
+#### 3. Данные пользователя (необратимое изменение документа)
+
+- [ ] **`doc.Delete()` без backup/подтверждения?** Элементы удаляются навсегда, откатить нельзя. Пример: `NwcExportProcessor.PrepareDocumentForNwcExport` удаляет CAD-импорты.
+- [ ] **Транзакция коммитится до основного действия?** Если экспорт упадёт после коммита — изменения уже в документе. Пример: создание `3DNavisView` до NWC-экспорта.
+- [ ] **Молчаливое исключение листов/элементов?** Пример: `SheetModelHelper.IsValidSheet` — фильтр `sheetNumber is > 0 and < 500` без логирования.
+
+#### 4. Обработка ошибок (что видит пользователь/Telegram)
+
+- [ ] **Пустой `catch` без логирования?** Ошибка проглатывается, stack trace теряется. Пример: `NwcExportProcessor.Configure3DView` — `catch { _ = transaction.RollBack(); }`.
+- [ ] **ResultFile не пишется при ошибке?** Telegram видит таймаут вместо внятного «Failed: ...». Пример: битый JSON, неожиданное исключение в `executor.Execute`.
+- [ ] **`CanExport` молча возвращает `false`?** Оператор не знает, почему экспорт не запустился.
+
+#### 5. Мёртвый код (ложное чувство безопасности)
+
+- [ ] **Неиспользуемый параметр/флаг?** Создаёт иллюзию, что фича работает. Пример: `StopOnFirstError` в `ExportConfiguration`.
+- [ ] **Неиспользуемый DI-сервис?** Регистрируется, но не резолвится никем.
+- [ ] **Неиспользуемый NuGet-пакет?** Увеличивает размер сборки, может тянуть транзитивные зависимости.
+
+### Как проверять
+
+```powershell
+# 1. Сборка — 0 errors, минимальное warnings
+cd C:/Users/y.zhumabayev/Yandex.Disk/Repository/RevitBIMFusion
+dotnet build -c "Debug.R25" 2>&1 | findstr /c:"error"
+
+# 2. Мёртвый код — поиск неиспользуемых классов
+grep -rn "class \w+Helper" RevitUtils/Helpers/ | findstr -v "UnitManager\|TransactionHelper\|SheetModelHelper"
+
+# 3. Опасные паттерны — поиск запрещённых API
+grep -rn "get_Geometry\|Thread\.Sleep\|catch\s*\{" --include="*.cs"
+
+# 4. Cross-TFM — проверить на обеих платформах
+dotnet build -c "Debug.R23"
+dotnet build -c "Debug.R25"
+```
+
+### Какие проблемы ловили раньше
+
+| Проблема | Где была | Чем грозила | Статус |
+|----------|----------|-------------|--------|
+| `get_Geometry(new Options())` на каждом элементе | `NwcExportProcessor.CanExport()` | OOM на 100k+ проектах | 🔴 В M0 |
+| `Thread.Sleep(100)` на UI-потоке | `DwgExportProcessor.ExportSheetsToDwg` | Фриз Revit на 10+ секунд | 🔴 В M0 |
+| `doc.Delete(cadImportIds)` без backup | `NwcExportProcessor.PrepareDocumentForNwcExport` | Потеря CAD-импортов | 🔴 В M0 |
+| Магический фильтр `sheetNumber < 500` | `SheetModelHelper.IsValidSheet` | Листы молча не экспортируются | 🔴 В M0 |
+| `ToDictionary` без защиты от дубликатов | `ExportCoordinator` | Crash при дубле ExportType | 🔴 В M0 |
+
+---
+
 ## Производительность
 
 ### Работа с элементами Revit
