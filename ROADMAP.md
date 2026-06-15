@@ -30,6 +30,16 @@
 
 > Оценки — S/M/L (S = ≤ 2 ч, M = полдня, L = 1–2 дня). Последовательность выбрана так, чтобы каждый milestone давал видимый результат и не ломал сборку.
 
+### M0 — Critical fixes: стабильность (S)
+
+> Цель: устранить проблемы, которые ломают плагин в production или теряют данные пользователя.
+
+- [ ] **`NwcExportProcessor.CanExport()` — убрать `get_Geometry(new Options())`.** Заменить на проверку `e.Category != null`. Текущий код вызывает вычисление геометрии на каждом элементе документа — минуты выполнения, OOM на больших проектах. — **S**.
+- [ ] **`ExportCoordinator.ToDictionary` — защита от дубликатов.** Добавить хендлер дублирующихся ключей или перейти на `AddSingleton` для `ExportCoordinator`. — **S**.
+- [ ] **`NwcExportProcessor.PrepareDocumentForNwcExport` — не удалять CAD-импорты без подтверждения.** Либо предупреждать пользователя, либо не удалять (NWC-экспорт работает и с CAD-связями). — **S**.
+- [ ] **`NwcExportProcessor.GetOrCreate3DView` — не плодить мусорные виды.** Если экспорт упал — удалить созданный 3D-вид. — **S**.
+- [ ] **`SheetModelHelper.IsValidSheet` — убрать магический фильтр `sheetNumber is > 0 and < 500`.** Либо документировать, либо заменить на явную конфигурацию. — **S**.
+
 ### M1 — ExportModule: DI + базовая гигиена (M)
 
 > Цель: убрать анти-паттерн «new в конструкторе», сделать процессоры тестируемыми и логируемыми.
@@ -37,8 +47,11 @@
 - [x] **`ExportCoordinator` принимает `IEnumerable<IExportProcessor>` через DI.** — **M**. ✅ Выполнено: `ExportCoordinator` получает процессоры через DI-контейнер (`ExportModuleModule.RegisterServices` регистрирует `IExportProcessor` реализации).
 - [x] **`ExportModuleCommandHandler` получает `ExportCoordinator` через constructor injection.** — **S**. ✅ Выполнено: хендлер принимает `ExportCoordinator` напрямую.
 - [ ] **Логгеры в `PdfExportProcessor`/`DwgExportProcessor`/`NwcExportProcessor` через DI.** `ILogger<T>` в конструктор + логирование start/finish/error per-sheet. — **S** каждый.
+- [ ] **`ExportResult` и `ExportRequest` — сделать immutable.** Заменить `class` с `public set` на `record` или `init`-only properties. — **S**.
+- [ ] **`NwcExportProcessor` — убрать пустые `catch` блоки.** Логировать ошибку через `ILogger<T>` перед RollBack. — **S**.
+- [ ] **`DwgExportProcessor` — убрать мёртвый `SpinWait`.** Нигде не используется. — **S**.
 
-**Done when:** все три процессора получают зависимости только из DI; ~~`ExportCoordinator` не делает `new`~~ ✅; ~~хэндлер не знает про `ILoggerFactory`~~ ✅.
+**Done when:** все три процессора получают зависимости только из DI; ~~`ExportCoordinator` не делает `new`~~ ✅; ~~хэндлер не знает про `ILoggerFactory`~~ ✅; `ExportResult`/`ExportRequest` immutable; пустые `catch` логируют ошибки.
 
 ### M2 — ExportModule: UX-фиксы (M)
 
@@ -47,8 +60,10 @@
 - [ ] **UI выбора форматов.** Заменить заглушку `true/true/true` на диалог с чекбоксами (`TaskDialogCommandLink`) или WPF-окно. — **M**, требует решения.
 - [ ] **`StopOnFirstError` уважается в цикле экспорта.** Прервать на `!r.IsSuccess && stopOnFirstError`. — **S**.
 - [ ] **`CanExport` pre-check перед запуском координатора.** Если ни один процессор не может — показать причину в `TaskDialog`, не стартовать. — **S**.
+- [ ] **`CanExport` — логировать причину отказа.** Каждый `return false` должен сопровождаться `_logger.LogWarning("... skipped: {Reason}", ...)`. — **S**.
+- [ ] **`DwgExportProcessor.ExportSheetsToDwg` — убрать `Thread.Sleep(100)`.** Вместо блокировки UI — нормальная обработка без задержки, либо `Task.Delay` на фоновом потоке (если причина — ожидание файловой системы). — **S**.
 
-**Done when:** пользователь явно выбирает форматы; кнопка на риббоне скрыта/неактивна, когда экспорт невозможен; `StopOnFirstError` работает.
+**Done when:** пользователь явно выбирает форматы; кнопка на риббоне скрыта/неактивна, когда экспорт невозможен; `StopOnFirstError` работает; `Thread.Sleep(100)` удалён.
 
 ### M3 — Coding Standards: правила DRY/KISS/YAGNI в IDE/CI (L)
 

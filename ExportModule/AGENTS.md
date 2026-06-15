@@ -75,15 +75,33 @@ ExportModule/
 
 ## Известные ограничения (техдолг)
 
-✅ **Исправлено:**
-- `ExportCoordinator` получает `IEnumerable<IExportProcessor>` через DI (больше не `new`).
-- `ExportModuleCommandHandler` получает `ExportCoordinator` через constructor injection.
-❌ **Остаётся:**
-- `TaskDialog` в `ExportModuleCommandHandler.Execute` не позволяет выбирать форматы — флаги `ExportConfiguration` захардкожены `true/true/true`.
-- `StopOnFirstError` объявлен в `ExportConfiguration`, но `ExportCoordinator.Export` его не уважает.
-- Логгеров `ILogger<T>` в процессорах нет — `PdfExportProcessor`, `DwgExportProcessor`, `NwcExportProcessor` не получают `ILogger` через DI.
-- `DwgExportProcessor.ExportSheetsToDwg` вызывает `Thread.Sleep(100)` на каждый лист — на больших моделях блокирует UI-поток.
-- `NwcExportProcessor.PrepareDocumentForNwcExport` без спроса удаляет CAD-связи внутри транзакции — деструктивно.
+### 🔴 Critical — сломает плагин в production
+
+- **`NwcExportProcessor.CanExport()` — performance-бомба.** Вызывает `get_Geometry(new Options())` на **каждом элементе** документа. На проекте с 100k+ элементов — минуты выполнения, гигабайты RAM, риск OOM. **Фикс:** достаточно проверки категории (`e.Category != null`).
+- **`ExportCoordinator.ToDictionary(p => p.Type)` — crash при дубликате ключа.** Если два `IExportProcessor` зарегистрированы с одинаковым `ExportType`, `ArgumentException` в рантайме при первом вызове. `ExportCoordinator` — `AddTransient`, а процессоры тоже `AddTransient` — теоретически возможна ситуация с дублем. **Фикс:** `ToDictionary(...)` с хендлером дубликатов, или `AddSingleton`.
+
+### 🟠 High — потеря данных / зависание Revit
+
+- **`DwgExportProcessor.ExportSheetsToDwg` — `Thread.Sleep(100)` на UI-потоке.** На 100 листах = 10s фриза Revit. `SpinWait spinWait = new(); spinWait.SpinOnce()` — бесполезный код. Комментарий «для стабильности» маскирует реальную проблему (гонка).
+- **`NwcExportProcessor.PrepareDocumentForNwcExport` — удаляет CAD-импорты без backup.** `doc.Delete(cadImportIds)` коммитится до основного экспорта. Если NWC-экспорт упадёт, CAD-связи потеряны навсегда.
+- **`NwcExportProcessor.GetOrCreate3DView` — permanent мусор в проекте.** 3D-вид `"3DNavisView"` создаётся и коммитится. Если экспорт упадёт — вид остаётся в браузере проекта навсегда.
+- **`SheetModelHelper.IsValidSheet` — магический фильтр `sheetNumber is > 0 and < 500`.** Листы с номером `0` или `>= 500` молча исключаются из экспорта без логирования. Никто не узнает, что лист не уехал.
+- **`ExportModuleCommandHandler` — диалог-пустышка.** `TaskDialog` говорит «выберите форматы», но UI выбора нет — только OK/Cancel. Все три формата захардкожены в `true`.
+
+### 🟡 Medium — качество кода / отладка
+
+- **Логгеров `ILogger<T>` нет нигде в ExportModule.** `PdfExportProcessor`, `DwgExportProcessor`, `NwcExportProcessor` не получают `ILogger` через DI. `ExportModuleCommandHandler` тоже без логгера. При ошибке — только `TaskDialog` пользователю, в логах тишина.
+- **`CanExport` не пишет причину отказа.** Все три `CanExport` возвращают `false` без логирования «почему». Оператор видит только «skipped: preconditions not met».
+- **`NwcExportProcessor` — пустые catch-блоки.** `catch { _ = transaction.RollBack(); }` — ошибка проглатывается, stack trace теряется.
+- **`ExportResult` и `ExportRequest` — mutable классы.** `public set` на всех свойствах. Любой процессор может мутировать общий объект.
+- **`StopOnFirstError` объявлен в `ExportConfiguration`, но `ExportCoordinator.Export` его не уважает.**
+
+### 🟢 Low — косметика
+
+- `PdfExportProcessor` — `Stopwatch` не останавливается при `success == false`.
+- `DwgExportProcessor` — `SpinWait` объявлен и дёрнут один раз, не используется в цикле.
+- `BimTaskExecutor` — `ResultFile.OutputFiles` всегда массив из 1 файла (хотя контракт поддерживает множество).
+- `SheetModelHelper.SortSheetModels` — `StringBuilder(folderItems.Count())`: конструктору передаётся `count` вместо `capacity`, `Count()` выполняется впустую.
 
 Детальный план — в [`ROADMAP.md`](../ROADMAP.md).
 

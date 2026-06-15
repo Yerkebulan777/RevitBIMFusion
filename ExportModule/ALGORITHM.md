@@ -26,9 +26,9 @@
 ### `NwcExportProcessor`
 
 - Папка выхода: `{BaseExportDirectory}\05_NWC`.
-- `PrepareDocumentForNwcExport` — удаляет CAD-связи (`CADLinkType` + `ImportInstance`) в транзакции. ⚠ Деструктивно.
-- `GetOrCreate3DView(doc, "3DNavisView")` — ищет существующий 3D-вид, иначе `View3D.CreateIsometric`.
-- `Configure3DView` — `DetailLevel = Fine`, `DisplayStyle = ShadingWithEdges`, скрывает `OST_MassForm`/`OST_Lines`, элементы с именем под `^#.*`.
+- `PrepareDocumentForNwcExport` — удаляет CAD-связи (`CADLinkType` + `ImportInstance`) в транзакции. ⚠ **Деструктивно:** если экспорт упадёт, CAD-импорты потеряны навсегда.
+- `GetOrCreate3DView(doc, "3DNavisView")` — ищет существующий 3D-вид, иначе `View3D.CreateIsometric` и коммитит транзакцию. ⚠ **Техдолг:** при сбое экспорта вид остаётся в проекте навсегда.
+- `Configure3DView` — `DetailLevel = Fine`, `DisplayStyle = ShadingWithEdges`, скрывает `OST_MassForm`/`OST_Lines`, элементы с именем под `^#.*`. ⚠ Пустой `catch` — ошибки конфигурации проглатываются.
 - `NavisworksExportOptions` (`ExportScope = View`, `Coordinates = Shared`, `ConvertElementProperties`, `ExportRoomAsAttribute`, `DivideFileIntoLevels`, без `ExportRoomGeometry`/`ExportParts`/`ExportLinks`/`ExportUrls`).
 
 ---
@@ -69,7 +69,12 @@ public bool StopOnFirstError { get; set; } = false;
 ## 3. Технические особенности
 
 - **Универсальный код:** все три процессора компилируются на `net48` и `net8.0-windows`. Только `PdfExportProcessor` обёрнут в `#if !REVIT2019`.
-- **UI-поток:** `Thread.Sleep(100)` в DWG — единственная блокировка UI.
+- **UI-поток:** `Thread.Sleep(100)` в DWG — единственная блокировка UI; вызывает фриз на больших моделях (см. техдолг в `AGENTS.md`).
 - **Транзакции:** NWC открывает свои; DWG/PDF — без транзакций (Revit сам управляет при `doc.Export`).
 - **Идемпотентность:** повторный запуск перезапишет существующий PDF/ZIP.
-- **Большие проекты:** `SheetModelHelper` исключает placeholder-листы и листы без номера.
+- **Большие проекты:** `SheetModelHelper` исключает placeholder-листы и листы с номером 0 или >= 500 (магический фильтр, см. техдолг).
+
+### 3.1 Известные проблемы производительности
+
+- **`NwcExportProcessor.CanExport()`** вызывает `get_Geometry(new Options())` на каждом элементе документа, что на проектах с 100k+ элементов приводит к минутам вычислений и гигабайтам потребления RAM. **Рекомендуемый фикс:** заменить на проверку `e.Category != null`.
+- **`DwgExportProcessor.ExportSheetsToDwg`** вызывает `Thread.Sleep(100)` на UI-потоке для каждого листа. `SpinWait` объявлен, но не используется — бесполезный код.
