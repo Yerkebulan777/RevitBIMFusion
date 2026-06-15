@@ -2,6 +2,10 @@
 
 Хелперы Revit API. Все классы stateless — используются напрямую (static methods или через DI как singleton/transient).
 
+> **Это Tier 2 в архитектуре проекта** (см. [CONTRIBUTING.md → Слои зависимостей](../../CONTRIBUTING.md#слои-зависимостей-revitutils--nice3pointrevitextensions)).
+> - **Внутри `RevitUtils`:** используй `Nice3point.Revit.Extensions` (Tier 1). `ParameterHelper.GetInstanceOrTypeParameter` (28 строк) — это `element.FindParameter(name)` (1 строка). `ViewHelper` (10 ручных `FilteredElementCollector`) — это `doc.CollectElements().OfClass<T>()`. `UnitManager` (UnitUtils) — это `value.ToMillimeters()` / `.ToFeet()`. Quick Reference — [CONTRIBUTING.md → Libraries](../../CONTRIBUTING.md#libraries-предпочитайте-проектные-зависимости-ручному-коду).
+> - **Снаружи (модули):** они должны звать нас, а не дублировать. Если в `ExportModule`/`RevitBIMFusion` нужен Revit API — добавь хелпер сюда, а не копируй паттерн.
+
 ## Геометрия
 
 | Класс | Назначение |

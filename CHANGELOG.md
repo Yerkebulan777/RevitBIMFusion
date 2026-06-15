@@ -10,12 +10,17 @@
 ### Added
 - `IBimTaskExecutor` интерфейс и `BimTaskExecutor` (host-имплементация, `RevitBIMFusion/Infrastructure/Worker/`) — маппинг команд `PDF`/`DWG`/`NWC` на `ExportCoordinator`
 - `[CopyResultToClipboard]` на `ExportModuleDispatchedCommand` — результат экспорта теперь автокопируется в clipboard, как у `WorkerDispatchedCommand`
+- **M3 — Coding Standards: правила DRY/KISS/YAGNI в IDE/CI.** `.editorconfig` с форматированием, naming-conventions (`_camelCase` для private fields, `I` prefix для интерфейсов), выбранными CA-правилами (`CA1822`, `CA1310`, `CA1860`, `CA1851`, `CA1724`, `CA1051` и др.) и IDE-стилем. В `Directory.Build.props` включён `EnableNETAnalyzers` на R25/R26 (`AnalysisLevel=latest`, `AnalysisMode=Default`). Полные определения принципов с примерами «хорошо/плохо» — в разделе «Best Practices: DRY / KISS / YAGNI» `CONTRIBUTING.md`.
+- **M3 — Новое правило «Libraries: prefer project dependencies» в `CONTRIBUTING.md`.** Quick Reference по `Nice3point.Revit.Extensions` (R25/R26): `ElementExtensions.FindParameter`, `ElementIdExtensions.ToElement<T>`, `ParameterExtensions.AsBool/AsColor/Set(bool)/Set(Color)`, `FilteredElementCollectorExtensions.CollectElements()/OfClass<T>()`, `ImperialExtensions.ToMillimeters()/ToFeet()`, `RibbonExtensions.*` (риббон). Каждое правило с before/after примером **из кода этого проекта** (`ParameterHelper.GetInstanceOrTypeParameter`, `ViewHelper.Create3DView`, `CollectorHelper.GetElements`). В `RevitUtils/AGENTS.md` добавлен warning-баннер со ссылкой на раздел.
+- **M3 — Новое правило «Слои зависимостей: RevitUtils ↔ Nice3point.Revit.Extensions» в `CONTRIBUTING.md`.** Явная трёхуровневая архитектура: Tier 3 (модули) → Tier 2 (`RevitUtils`) → Tier 1 (`Nice3point.Revit.Extensions`) → Tier 0 (`Autodesk.Revit.*`). **Аудит до введения правила:** 0/34 файлов в `RevitUtils` используют `Nice3point`, 38 ручных `new FilteredElementCollector` в `RevitUtils`, 9 ручных `FilteredElementCollector` в `ExportModule`, 0 `using RevitUtils` в хосте. Правило с конкретными нарушениями из текущего кода, диаграммой слоёв, чеклистом ревьюера и пошаговым roadmap (7+ PR для рефакторинга). Указатели в `ExportModule/AGENTS.md`, `WorkerBridge/AGENTS.md`, `RevitUtils/AGENTS.md`.
+- **Roadmap restructured по milestones (M0–M5).** 11 пунктов v0.x техдолга разнесены по M0–M2 и M4, добавлены явные release criteria для v1.0, новый трек M3 для Coding Standards, оценки S/M/L на каждый пункт.
 
 ### Removed
 - Тестовый проект `WorkerBridge.Tests` (xUnit) вместе с пакетами `Microsoft.NET.Test.Sdk`, `xunit`, `xunit.runner.visualstudio` и записями в `RevitBIMFusion.sln`. Тесты больше не входят в workflow проекта.
 
 ### Changed
 - **Политика проекта: unit-тесты не используются.** Тестовые проекты (xUnit/NUnit и пр.) не создаются и в ROADMAP не планируются. Верификация — ручная: запуск в реальном Revit, инспекция артефактов экспорта, code review, сборка на ключевых конфигурациях.
+- **Поведение analyzer'ов на R25/R26.** После включения `EnableNETAnalyzers` сборка начала показывать 31+ новых предупреждений в `ExportModule`/`RevitUtils` (CA1822 mark-static, CA1310 StringComparison, CA1860 prefer Count>0 vs Any, CA1851 possible multiple enumeration). Это baseline — **не ошибки**, видимый список мест, которые попадают под M3 в следующих PR. Сборка по-прежнему зелёная (0 errors).
 
 ---
 

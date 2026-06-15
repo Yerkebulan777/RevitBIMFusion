@@ -11,6 +11,17 @@
         <RestoreTargetFrameworks>net47;net48;net8.0-windows7.0</RestoreTargetFrameworks>
         <UseAttributeForTargetFrameworkInfoPropertyNames>false</UseAttributeForTargetFrameworkInfoPropertyNames>
         <_UseAttributeForTargetFrameworkInfoPropertyNames>false</_UseAttributeForTargetFrameworkInfoPropertyNames>
+
+        <!--
+            Code analysis (M3 of ROADMAP.md).
+            .NET SDK ships Microsoft.CodeAnalysis.NetAnalyzers for TFMs >= net5.0.
+            We enable them on R25/R26 only — net47/net48 have stale analyzer surface
+            and PolySharp polyfills already trigger false positives.
+            Per-rule severity is set in /editorconfig.
+        -->
+        <EnableNETAnalyzers Condition="'$(TargetFramework)' == 'net8.0-windows7.0'">true</EnableNETAnalyzers>
+        <AnalysisLevel Condition="'$(TargetFramework)' == 'net8.0-windows7.0'">latest</AnalysisLevel>
+        <AnalysisMode Condition="'$(TargetFramework)' == 'net8.0-windows7.0'">Default</AnalysisMode>
     </PropertyGroup>
 
     <PropertyGroup Condition="'$(Configuration)' == 'Debug.R19' Or '$(Configuration)' == 'Release.R19'">

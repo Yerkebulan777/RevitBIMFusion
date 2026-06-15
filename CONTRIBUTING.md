@@ -162,3 +162,369 @@ var rooms = new FilteredElementCollector(doc)
 3. Новый модуль — новый `ALGORITHM.md` в папке модуля
 4. Обновить `CHANGELOG.md` в секции `[Unreleased]`
 5. Для production-изменений WorkerBridge — проверить соответствие `BimPluginContract.md`
+
+---
+
+## Best Practices: DRY / KISS / YAGNI
+
+> Механически enforced через `.editorconfig` (форматирование, naming, базовые CA-правила) и Roslyn-анализаторы на R25/R26. Подробности — в milestone M3 [ROADMAP.md](ROADMAP.md).
+>
+> **Перед каждым PR задайте себе три вопроса.** Если хотя бы на один ответ «нет» — пересмотрите решение до отправки.
+
+### DRY — Don't Repeat Yourself
+
+**Один источник истины. Дублирование — это технический долг, даже если «работает».**
+
+✅ **Хорошо:**
+```csharp
+// Один раз регистрируем процессоры
+services.AddTransient<IExportProcessor, PdfExportProcessor>();
+services.AddTransient<IExportProcessor, DwgExportProcessor>();
+services.AddTransient<IExportProcessor, NwcExportProcessor>();
+```
+
+❌ **Плохо:**
+```csharp
+// Копипаст в каждом месте, где нужна зависимость
+var coordinator = new ExportCoordinator(
+    new PdfExportProcessor(),
+    new DwgExportProcessor(),
+    new NwcExportProcessor());
+```
+
+**Признаки нарушения:**
+- Один и тот же `if` / `switch` / валидация повторяется в 2+ местах
+- Список констант / маппинг форматов живёт и в коде, и в конфиге
+- Два метода в разных классах делают одно и то же
+
+**Когда НЕ выносить:** абстракция ради одной будущей точки использования — это YAGNI (см. ниже). Правило: **2+ копии → выносим; 1 копия → оставляем**.
+
+---
+
+### KISS — Keep It Simple, Stupid
+
+**Минимальное решение для текущей задачи. Никаких «на будущее», «гибче», «универсальнее».**
+
+✅ **Хорошо:**
+```csharp
+public Result Execute(CommandContext context, out string message)
+{
+    if (!exportConfig.ExportPdf && !exportConfig.ExportDwg && !exportConfig.ExportNwc)
+    {
+        message = "Выберите хотя бы один формат";
+        return Result.Cancelled;
+    }
+    // ... простой цикл
+}
+```
+
+❌ **Плохо:**
+```csharp
+// Флаг StopOnFirstError объявлен, но не используется
+// + CanExport есть в интерфейсе, но никем не вызывается
+// + диалог с кнопками, но выбор форматов невозможен
+ExportConfiguration config = new()
+{
+    ExportPdf = true, ExportDwg = true, ExportNwc = true, // ← hardcoded
+    StopOnFirstError = false                              // ← мёртвый код
+};
+```
+
+**Признаки нарушения:**
+- Метод / класс длиннее ~80 строк — разбить
+- Условные флаги, которые ни на что не влияют
+- Цепочки абстракций, где проще напрямую
+- Преждевременная параметризация «на все случаи жизни»
+
+**Когда НЕ упрощать:** сложность диктуется внешней системой (Revit API: `Transaction`, `RegenerationOption`, `UIApplication.Idling`). Тут упрощение невозможно — добавляйте комментарий WHY.
+
+---
+
+### YAGNI — You Aren't Gonna Need It
+
+**Не добавляйте фичи, интерфейсы, конфиги, абстракции, пока нет конкретного требования.**
+
+✅ **Хорошо:**
+```csharp
+// Метод, который реально вызывается и решает конкретную задачу
+public bool CanExport(UIDocument uidoc)
+{
+    return uidoc?.Document is { IsModifiable: true };
+}
+```
+
+❌ **Плохо:**
+```csharp
+// Метод-«заглушка» в интерфейсе, который никто не вызывает
+public interface IExportProcessor
+{
+    bool CanExport(UIDocument uidoc);   // ← ни один вызывающий не проверяет
+    string GetExpectedOutputPath(UIDocument uidoc, ExportRequest req); // ← unused
+    Task<ExportResult> ExecuteAsync(...);  // ← Revit API не async
+    void OnExportProgress(double pct);   // ← без подписчиков
+}
+```
+
+**Признаки нарушения:**
+- Метод / свойство есть в публичном API, но нет вызывающих (проверяется `grep`)
+- `virtual` метод, который никто не переопределяет
+- Параметр / опция, которая всегда передаётся с дефолтным значением
+- DI-регистрация, которую нельзя удалить, не сломав ничего
+
+**Правило «трёх П»:** прежде чем добавить публичный член — найдите **3 конкретных места использования** (текущих или в спринте). Не нашли — не добавляйте.
+
+---
+
+### Конфликты между правилами
+
+| Ситуация | Решение |
+|---|---|
+| DRY говорит «вынеси», KISS говорит «оставь» | KISS побеждает, пока копий < 2 |
+| YAGNI говорит «не добавляй», DRY говорит «уже 2 копии» | DRY побеждает, выносим |
+| Новое требование добавляет параметр | Добавляем параметр (не конфиг-файл, не стратегию) |
+| «А может, пригодится в другом модуле» | Не учитывается. Когда понадобится — вынесем |
+
+---
+
+## Где правила механически проверяются
+
+- **IDE (Rider / VS 2022):** подхватывает `.editorconfig` автоматически. Видите жёлтую лампочку — исправьте.
+- **CI (после M5):** `dotnet build` падает на warning-as-error, если в PR нарушены правила severity `warning`+.
+- **PR review:** чек-лист ревьюера начинается с `.editorconfig` violations, потом — содержание.
+
+**Если правило мешает** в конкретном месте — подавите точечно через `#pragma warning disable CA1822 // ← reason` с обязательным комментарием WHY. Глобальные `#pragma` без причины запрещены.
+
+---
+
+## Libraries: предпочитайте проектные зависимости ручному коду
+
+> **Правило:** если в уже подключённой зависимости есть метод/extension для вашего сценария — **используйте его**, а не пишите ручную обвязку. Это DRY (один источник истины для каждого API-паттерна) и KISS (библиотечный метод протестирован сообществом на всех поддерживаемых версиях Revit).
+>
+> **Самый частый случай в этом проекте — `Nice3point.Revit.Extensions`.** Он уже подключён (`Directory.Packages.props` → `Nice3point.Revit.Extensions`), проект от него зависит, но фактически использует **только** `Nice3point.Revit.Extensions.UI` для риббона (`RibbonPanelBuilder.cs`). Всё остальное — `ElementExtensions`, `ParameterExtensions`, `FilteredElementCollectorExtensions`, `ImperialExtensions` и т.д. — игнорируется. Это технический долг: `RevitUtils/Helpers/*.cs` содержит ручную обвязку, которую библиотека даёт из коробки.
+
+### `Nice3point.Revit.Extensions` — Quick Reference
+
+Полная справка: [wiki](https://github.com/Nice3point/RevitExtensions/wiki) · [исходники](https://github.com/Nice3point/RevitExtensions) (коммит `052612a4` — то, что собрано в `2026.1.1`; API для нашего использования одинаков на R25/R26).
+**Версия:** `$(RevitVersion).*` из `Directory.Packages.props` → R25 = `2025.2.1`, R26 = `2026.1.1`. Кросс-TFM идентичны в нашем сценарии.
+
+**Два namespace:**
+- `Nice3point.Revit.Extensions` — DB / элементы / параметры
+- `Nice3point.Revit.Extensions.UI` — риббон, контекстные меню, WPF-окна (мы уже используем)
+
+### Когда что использовать
+
+#### `ElementExtensions` / `ElementIdExtensions` / `ParameterExtensions`
+
+| ❌ Hand-rolled (сейчас в коде) | ✅ Из библиотеки |
+|---|---|
+| `element.LookupParameter(name)` + проверка `null` + для `FamilyInstance` повтор на типе | `element.FindParameter(name)` — ищет на instance И на type, без `null`-проверки в вызывающем коде |
+| `familyInstance.GetTypeId()` → `doc.GetElement(typeId) as FamilySymbol` → `.LookupParameter(name)` (см. `ParameterHelper.GetInstanceOrTypeParameter` в `RevitUtils/Helpers/ParameterHelper.cs:8-35`) | Заменяется одним `element.FindParameter(name)` |
+| `doc.GetElement(id) as T` (или `(T)doc.GetElement(id)`) | `id.ToElement<T>(doc)` — generic, возвращает `null` без cast |
+| `new ElementId((int)BuiltInParameter.X)` | `((BuiltInParameter)X).ToElementId()` |
+| `category.Id.IntegerValue == (int)BuiltInCategory.OST_Walls` | `category.Id.IsCategory(BuiltInCategory.OST_Walls)` |
+| `param.AsInteger() == 1` | `param.AsBool()` |
+| `new Color((byte)r, (byte)g, (byte)b)` через bit-packing | `param.AsColor()` |
+| `param.AsElementId().IntegerValue` → сравнение с константой | `param.AsElement()` / `param.AsElement<T>()` |
+| `param.Set(true ? 1 : 0)` | `param.Set(bool)` |
+| `param.Set(new Color(...))` через ARGB-packing | `param.Set(Color)` |
+
+#### `FilteredElementCollectorExtensions` (R25+)
+
+| ❌ Hand-rolled | ✅ Из библиотеки |
+|---|---|
+| `new FilteredElementCollector(doc).OfCategory(bic).OfClass(typeof(T)).Cast<T>()` | `doc.CollectElements().OfClass<T>().OfCategory(bic)` (chaining через `CollectElements()`) |
+| `new FilteredElementCollector(doc, viewId).WhereElementIsNotElementType()` | `doc.CollectElements(viewId).WhereElementIsNotElementType()` |
+| `new FilteredElementCollector(doc).OfCategory(bic).OfClass(typeof(ViewFamilyType)).Cast<ViewFamilyType>().First(q => q.ViewFamily == ViewFamily.ThreeDimensional)` (см. `ViewHelper.Create3DView` в `RevitUtils/Helpers/ViewHelper.cs:19-21`) | `doc.CollectElements().OfClass<ViewFamilyType>().First(vft => vft.ViewFamily == ViewFamily.ThreeDimensional)` |
+| `new FilteredElementCollector(doc).OfClass(typeof(Family))` для итерации | `doc.CollectElements().OfClass<Family>()` |
+| Ручные `WherePasses(new XxxFilter(...))` | `OfCategories(...)`, `OnLevel(level)`, `InDesignOption(opt)`, `OwnedByView(view)`, `VisibleInView(view)`, `ExcludingCategory(bic)`, `FamilySymbols(family)`, `FamilyInstances(symbol)`, `Rooms()`, `Areas()` |
+
+#### `ImperialExtensions` / `BoundingBoxXyzExtensions` / `SchemaExtensions`
+
+| ❌ Hand-rolled | ✅ Из библиотеки |
+|---|---|
+| `UnitUtils.ConvertFromInternalUnits(value, UnitTypeId.Millimeters)` | `value.ToMillimeters()` |
+| `UnitUtils.ConvertToInternalUnits(mm, UnitTypeId.Millimeters)` | `mm.ToFeet()` |
+| AABB intersection / contains: ручные min/max loops | `box.Contains(point)`, `box.Overlaps(other)`, `box.ComputeCentroid()`, `box.ComputeVertices()` |
+| `entity.Set(schemaGuid, fieldName, value)` (stringly-typed) | `entity.SaveEntity(schema, value, field)` |
+
+#### `Nice3point.Revit.Extensions.UI` — риббон (мы уже используем частично)
+
+`RibbonPanelBuilder.cs` уже применяет `CreatePanel()`, `AddPushButton<T>()`, `SetImage()`, `SetLargeImage()`, `SetToolTip()`. Эти вызовы — **образец**, по которому стоит рефакторить любое новое создание кнопок. Дополнительно доступны:
+
+| Метод | Что даёт |
+|---|---|
+| `panel.AddPullDownButton(text)`, `AddSplitButton(text)`, `AddRadioButtonGroup()`, `AddComboBox()`, `AddTextBox()`, `AddStackPanel()` | Полный набор риббон-контролов без ручного `PushButtonData` |
+| `button.AddShortcuts("RE", "NP")` / `button.TryAddShortcuts(...)` | Регистрация горячих клавиш |
+| `panel.SetBackground("Red" \| "#FF0000" \| Colors.X)` | Цвет фона панели (через internal reflection — стандартный Revit API не даёт) |
+| `button.SetLongDescription(html)` | HTML-описание в тултипе |
+| `application.ConfigureContextMenu(action)` (R2025+) | Контекстные меню: `menu.AddMenuItem<TCommand>(name)`, `AddSeparator()`, `AddSubMenu(name, sub)` |
+| `window.Show(IntPtr handle)` | WPF-окно с правильным owner (через `WindowInteropHelper` — избегаем утечки handle) |
+
+### ❌ Чего в библиотеке НЕТ (не ищите)
+
+- `ElementExtensions.GetParameterValue<T>(name)` / `TryGetParameterValue<T>(name)` — нет. Используйте `element.FindParameter(name)?.AsBool() / .AsString() / .AsDouble()`.
+- `DocumentExtensions.AsTransaction(name, action)` — нет. Используйте `using var t = new Transaction(doc, name); t.Start(); ...; t.Commit();` (мы это и так делаем).
+- `DocumentExtensions.IsExistsInModel(...)` — нет. Используйте `id.ToElement<T>(doc) is { }` (возвращает `null` для невалидных id).
+- `UIDocumentExtensions` / `UIApplicationExtensions` (заглавная `I`) — нет. Класс называется `UiApplicationExtensions` (строчная `i`).
+- `FamilySymbolExtensions`, `ViewExtensions` — нет. Семейства и виды — через `FilteredElementCollectorExtensions`.
+- Статический хелпер `Nice3point.Revit.Extensions.Revit()` — нет. «Fluent» в wiki — это просто цепочка `id.ToElement<T>()` → `element.FindParameter(...)` → `.AsDouble()` → `.ToMillimeters().Round()`.
+
+### Как это правило применяется в ревью
+
+**Checklist ревьюера (дополнение к основному):**
+1. Появился `LookupParameter` / `GetElement` / `new ElementId((int)...)` / `new FilteredElementCollector(...)` вручную? → спросить: «Есть ли это в `Nice3point.Revit.Extensions`? Покажи ссылку на wiki.»
+2. Появился `UnitUtils.Convert*`? → заменить на `ToMillimeters()` / `ToFeet()`.
+3. Появился ручной `PushButtonData` / `panel.AddItem`? → спросить, почему не `RibbonExtensions`.
+4. Появился ручной bit-packing для `Color` / `bool`? → `AsColor()` / `AsBool()` / `Set(bool)` / `Set(Color)`.
+
+**Исключение (KISS):** если библиотечный метод ведёт себя иначе, чем задокументировано, на конкретной версии Revit — оставить ручной код **с комментарием WHY** и ссылкой на issue/PR в `Nice3point/RevitExtensions`.
+
+### Roadmap для правила
+
+Сейчас в проекте ноль использований `FindParameter` / `ToElement` / `AsBool` / `CreatePanel`-стиля из этой библиотеки (только риббон). Это значит, что `RevitUtils/Helpers/{Parameter,Collector,View,Link,Geometry,Category}Helper.cs` — **готовый вход для рефакторинга по этому правилу**. Не делать всё в одном PR — по одному helper-файлу за PR, чтобы ревью оставалось обозримым.
+
+---
+
+## Слои зависимостей: `RevitUtils` ↔ `Nice3point.Revit.Extensions`
+
+> **Правило двух уровней** — касается того, **где** писать код и **какие** зависимости использовать:
+>
+> 1. **Внутри `RevitUtils`** (Tier 1 → Tier 0): используй `Nice3point.Revit.Extensions`. Если обёртка нужна поверх — оборачивай, но не дублируй то, что библиотека уже даёт.
+> 2. **В модулях** (`ExportModule`, `WorkerBridge`, хост `RevitBIMFusion`) — **Tier 2 → Tier 1**: используй `RevitUtils`. Никакого прямого `FilteredElementCollector`/`Transaction`/`UnitUtils`/`LookupParameter` в модулях, если соответствующий helper существует в `RevitUtils`.
+
+### Зачем
+
+`RevitUtils` — это **наша** общая библиотека, задуманная как раз для того, чтобы инкапсулировать Revit API. Если модули обходят её и пишут свои `FilteredElementCollector`/`Transaction` — `RevitUtils` протухает: хелперы не покрывают реальные сценарии, и у каждого модуля свой «полудубликат» (DRY нарушен). А `Nice3point.Revit.Extensions` внутри `RevitUtils` не используется — значит, мы платим за библиотеку и не используем её преимущества (KISS нарушен).
+
+### Текущее состояние (аудит, до введения правила)
+
+| Метрика | Значение | Где видно |
+|---|---|---|
+| Файлов в `RevitUtils` с `using Nice3point.Revit.Extensions` | **0 / 34** (0%) | `grep "using Nice3point" RevitUtils/` → пусто |
+| `new FilteredElementCollector(...)` в `RevitUtils` руками | **38 раз в 13 файлах** | `ViewHelper` (10), `CollectorHelper` (5), `SolidHelper` (4), `VectorHelper` (3), `SystemsHelper` (3) — все кандидаты на `CollectElements().OfClass<T>()` |
+| `using RevitUtils` в модулях (вне `RevitUtils/`) | **2 файла** — `PdfExportProcessor`, `DwgExportProcessor` (и то только `Models\`) | `grep "using RevitUtils"` в `ExportModule/`, `WorkerBridge/`, `RevitBIMFusion/` |
+| `new FilteredElementCollector(...)` в `ExportModule` руками | **9 раз** в `PdfExportProcessor`, `NwcExportProcessor`, `DwgExportProcessor` | Эти 9 строк — обход `CollectorHelper` |
+| `using RevitUtils` в хосте `RevitBIMFusion/` | **0 файлов** | `Application.cs`, `RibbonPanelBuilder.cs`, `ServiceCollectionBuilder.cs` — ни одного импорта |
+
+### Слоистая диаграмма
+
+```
+┌──────────────────────────────────────────────────────────────┐
+│ Tier 3: модули проекта (ExportModule, WorkerBridge, host)    │
+│         ↓ ДОЛЖНЫ использовать ↓                              │
+│ Tier 2: RevitUtils (этот проект, CommonUtils косвенно)       │
+│         ↓ ДОЛЖЕН использовать ↓                              │
+│ Tier 1: Nice3point.Revit.Extensions (NuGet)                   │
+│         ↓ уже зависит от ↓                                   │
+│ Tier 0: Autodesk.Revit.* (DLL, не код)                       │
+└──────────────────────────────────────────────────────────────┘
+
+Недопустимые «прыжки»:
+  ✗ Tier 3 → Tier 1 (модуль тащит Nice3point напрямую)
+  ✗ Tier 3 → Tier 0 (модуль использует Revit API напрямую)
+  ✗ Tier 2 → Tier 0 (RevitUtils дублирует то, что есть в Nice3point)
+```
+
+### Конкретные нарушения и их исправления (из текущего кода)
+
+#### В `ExportModule` (Tier 3) — нарушения
+
+```csharp
+// ExportModule/Processors/PdfExportProcessor.cs:82
+FilteredElementCollector collector = new FilteredElementCollector(uidoc.Document)
+    .OfClass(typeof(ViewSheet));
+return collector.Any();
+```
+
+```csharp
+// ExportModule/Processors/NwcExportProcessor.cs:86, 119, 122, 134, 150, 168, 213
+// — 7 ручных new FilteredElementCollector(...)
+```
+
+```csharp
+// ExportModule/Processors/NwcExportProcessor.cs:100, 147, 179
+using Transaction transaction = new(doc, "...");  // без логирования, без Rollback
+```
+
+**Должно быть:** вызов `RevitUtils.Helpers.CollectorHelper.*` (если уже есть — использовать, если нет — добавить helper в `RevitUtils`, а не дублировать в процессоре). Пример: `PdfExportProcessor.CanExport` — это классический «есть ли хоть один лист», должен стать `ViewHelper.HasSheets(doc)` или `CollectorHelper.HasAnyOfClass<ViewSheet>(doc)`.
+
+#### В `RevitUtils` (Tier 2) — нарушения
+
+```csharp
+// RevitUtils/Helpers/ParameterHelper.cs:8-35 — GetInstanceOrTypeParameter
+// 28 строк ручной работы, которую делает element.FindParameter(name)
+public static Parameter? GetInstanceOrTypeParameter(Element element, string parameterName)
+{
+    Parameter? parameter = element.LookupParameter(parameterName);
+    if (parameter is null)
+    {
+        if (element is FamilyInstance familyInstance)
+        {
+            ElementId typeId = familyInstance.GetTypeId();
+            if (typeId != ElementId.InvalidElementId)
+            {
+                Element? elementType = familyInstance.Document.GetElement(typeId);
+                if (elementType is ElementType familyType)
+                    return familyType.LookupParameter(parameterName);
+            }
+        }
+        ...
+    }
+    return parameter;
+}
+```
+
+**Должно быть:** одна строка `element.FindParameter(parameterName)` (см. Quick Reference выше). Хелпер `GetInstanceOrTypeParameter` — кандидат на удаление или превращение в тонкую обёртку над `FindParameter` с дополнительной логикой (если такая есть).
+
+```csharp
+// RevitUtils/Helpers/ViewHelper.cs:19-21 (и далее) — 10 ручных new FilteredElementCollector
+ViewFamilyType viewFamly = new FilteredElementCollector(doc)
+    .OfClass(typeof(ViewFamilyType)).Cast<ViewFamilyType>()
+    .First(q => q.ViewFamily == ViewFamily.ThreeDimensional);
+```
+
+**Должно быть:** `doc.CollectElements().OfClass<ViewFamilyType>().First(vft => vft.ViewFamily == ViewFamily.ThreeDimensional)`.
+
+#### В хосте `RevitBIMFusion/` (Tier 3) — нарушения
+
+`Application.cs`, `RibbonPanelBuilder.cs`, `ServiceCollectionBuilder.cs` — ни одного `using RevitUtils`. Если в будущем потребуется работа с документом/видами из host-кода (например, в `ServiceCollectionBuilder.Build` — `provider.GetService<ILoggerFactory>().CreateLogger(...)` — это нормально, **это не Revit API**), то весь Revit-touching код должен идти через `RevitUtils`.
+
+### Где `WorkerBridge` остаётся Tier 0-only
+
+`WorkerBridge` **корректно** не зависит от `RevitUtils` — это работа с JSON-файлами (TaskFile/ResultFile), а не с Revit. Зависимость `WorkerBridge → RevitUtils` не нужна, и вводить её — **YAGNI**. Правило выше это явно допускает: Tier 3-модуль использует Tier 2 **только если** модулю нужен Revit API.
+
+### Где `CommonUtils` остаётся Tier 0-only
+
+`CommonUtils` — это утилиты вне Revit (хостинг, JSON, guards, file system, строки). Он **не должен** зависеть от `RevitUtils` или `Nice3point.Revit.Extensions`. Зависимость `CommonUtils → RevitUtils` — **архитектурная ошибка** (нарушает направление зависимостей, ведёт к циклам в перспективе).
+
+### Как это правило применяется в ревью
+
+**Checklist ревьюера (дополнение):**
+
+1. **В модуле (Tier 3):** появился `using Autodesk.Revit.DB` (и `using RevitUtils` отсутствует) — спросить: «Почему helper не вынесен в `RevitUtils`?» Если helper нужен один раз — оставить в модуле, но с комментарием WHY. Если 2+ модуля — вынести.
+2. **В `RevitUtils` (Tier 2):** появился `new FilteredElementCollector` / `new ElementId((int)...)` / `UnitUtils.*` / `LookupParameter` — спросить: «Это есть в `Nice3point.Revit.Extensions`? Покажи ссылку на wiki.»
+3. **В `WorkerBridge` / `CommonUtils`:** появился `using RevitUtils` или `using Nice3point.Revit.Extensions` — это **красный флаг архитектуры**. Остановить PR, выяснить, нет ли цикла.
+4. **В `RevitUtils`:** появился `using Autodesk.Revit.UI` (UI-часть Revit API) — допустимо только для UI-хелперов. Чистая DB-логика не должна тянуть UI.
+5. **`RevitUtils` → `RevitBIMFusion` или обратно?** — **запрещено** в обе стороны. `RevitUtils` не знает про host.
+
+### Roadmap для правила
+
+**Tier 3 → Tier 2 (модули → RevitUtils):**
+- `ExportModule/Processors/*.cs` — 9 ручных `FilteredElementCollector` → `CollectorHelper.*` (добавить недостающие методы в `CollectorHelper` если их нет).
+- Хост `RevitBIMFusion/` — пока не нужен Revit API напрямую, но **когда** понадобится — обязательно через `RevitUtils`.
+
+**Tier 2 → Tier 1 (RevitUtils → Nice3point):**
+- `RevitUtils/Helpers/ParameterHelper.cs` — `GetInstanceOrTypeParameter` → `FindParameter` (1 строка вместо 28).
+- `RevitUtils/Helpers/CollectorHelper.cs` — 5 ручных `new FilteredElementCollector` → `doc.CollectElements().OfClass<T>()`.
+- `RevitUtils/Helpers/ViewHelper.cs` — 10 ручных `new FilteredElementCollector` → `CollectElements()`.
+- `RevitUtils/Helpers/UnitManager.cs` — `UnitUtils.*` → `ImperialExtensions.ToMillimeters()` / `.ToFeet()`.
+- `RevitUtils/Helpers/GeometryHelper.cs` / `SolidHelper.cs` / `VectorHelper.cs` — `BoundingBoxXYZ.*` / `XYZ.*` → `BoundingBoxXyzExtensions` / `ImperialExtensions` / `SchemaExtensions` где применимо.
+
+**Не делать** всё в одном PR — по одному файлу/правилу за PR. Минимум:
+- PR1: `ParameterHelper.GetInstanceOrTypeParameter` → `FindParameter`
+- PR2: `CollectorHelper` → `CollectElements`
+- PR3: `ViewHelper` (часть 1 — `Create3DView`)
+- PR4: `ViewHelper` (часть 2 — остальное)
+- PR5: `UnitManager` → `ImperialExtensions`
+- PR6: `ExportModule/PdfExportProcessor.CanExport` → `CollectorHelper.HasAnyOfClass<ViewSheet>(doc)`
+- PR7+: остальные 8 ручных `FilteredElementCollector` в `ExportModule`
