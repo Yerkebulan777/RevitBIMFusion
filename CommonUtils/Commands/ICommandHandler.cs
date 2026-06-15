@@ -18,8 +18,7 @@ public interface ICommandHandler
     /// <param name="message">
     /// Человекочитаемое сообщение о результате.
     /// Не должно быть null — используйте <see cref="string.Empty"/> при отсутствии.
-    /// Отображается в Revit Failure UI и опционально копируется в буфер обмена
-    /// (см. <see cref="CopyResultToClipboardAttribute"/>).
+    /// Отображается в Revit Failure UI.
     /// </param>
     /// <returns>
     /// Revit <see cref="Result"/>: <see cref="Result.Succeeded"/>,

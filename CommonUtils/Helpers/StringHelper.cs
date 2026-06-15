@@ -1,7 +1,5 @@
-﻿using System.Diagnostics;
-using System.IO;
+﻿using System.IO;
 using System.Text;
-using System.Windows;
 
 namespace CommonUtils.Helpers
 {
@@ -45,23 +43,5 @@ namespace CommonUtils.Helpers
 
             return string.Empty;
         }
-
-        public static void CopyToClipboard(this string text)
-        {
-            if (!string.IsNullOrEmpty(text))
-            {
-                try
-                {
-                    Clipboard.SetText(text);
-                }
-                catch (Exception ex)
-                {
-                    Debug.WriteLine(ex);
-                }
-            }
-        }
-
-
-
     }
 }

@@ -42,6 +42,7 @@
 
 ### Removed
 - **`[CopyResultToClipboard]` удалён из всех команд.** Атрибут больше не используется.
+- **Мёртвый код удалён:** `CopyResultToClipboardAttribute.cs` удалён, блок копирования из `DispatchedRevitCommand.cs` убран, `StringHelper.CopyToClipboard` удалён, вызовы из `DialogHelper.cs` убраны.
 - **Логирование: расчищены legacy-модули, добавлен WorkerBridge.** Из `LoggingExtensions.cs` удалены 8 несуществующих модулей (`SiteLayout`, `Apartography`, `AIAssistant`, `AIManager`, `ResaveGuard`, `LevelAssignment`, `LintelMaster`, `PdfTableExtractor`). Добавлен `WorkerBridge` в список модулей для отдельного файла лога. Теперь `~/Documents/RevitBIMFusion/ExportModule.log` и `WorkerBridge.log`.
 - `Docs/Architecture.md` и `Docs/Modules.md` — обновлена секция логирования.
 

@@ -1,5 +1,4 @@
 using Autodesk.Revit.UI;
-using CommonUtils.Helpers;
 using CommonUtils.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -20,8 +19,6 @@ namespace CommonUtils.Commands;
 ///   <item>Захват <see cref="CommandContext"/>.</item>
 ///   <item>Перехват исключений из handler-а.</item>
 ///   <item>Структурное логирование старта/конца/сбоя.</item>
-///   <item>Опциональное копирование результата в буфер обмена
-///         при наличии <see cref="CopyResultToClipboardAttribute"/>.</item>
 /// </list>
 /// НЕ выполняет: транзакции, форматирование сообщений, валидацию входных данных —
 /// это задача handler-а.
@@ -72,11 +69,6 @@ public abstract class DispatchedRevitCommand<THandler> : ExternalCommand
             Result = handler.Execute(context, out string message);
             ErrorMessage = message;
             logger.LogDebug("Command {Command} completed with {Result}", commandName, Result);
-
-            if (GetType().IsDefined(typeof(CopyResultToClipboardAttribute), inherit: false))
-            {
-                StringHelper.CopyToClipboard(message);
-            }
         }
         catch (Exception ex)
         {
