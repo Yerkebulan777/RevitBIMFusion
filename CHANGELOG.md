@@ -58,6 +58,16 @@
   - `RevitUtils/Maintenance/PurgeUtilityCompatibility.cs` (вместе с пустой папкой `Maintenance/` — 1 файл в папке = YAGNI категоризация)
 - **Baseline warnings снизились** с 46 → 44 на R25 (CA-warnings, жившие в удалённых файлах). `CommonUtils` теперь без файлов в корне — только подпапки `Commands/`, `FileSystem/`, `Guards/`, `Helpers/`, `Hosting/`.
 
+### Removed
+- **Неиспользуемые NuGet-пакеты: 14 версий удалены из `Directory.Packages.props`.**
+  - `CommunityToolkit.Mvvm`, `Microsoft.Extensions.Http`, `Dapper`, `Newtonsoft.Json`
+  - `System.Data.Odbc`, `System.Configuration.ConfigurationManager`
+  - `Tabula`, `ClosedXML`, `F23.StringSimilarity`
+  - `Microsoft.Windows.CsWin32`, `System.Drawing.Common`, `System.Security.Cryptography.ProtectedData`
+  - `BenchmarkDotNet`, `Microsoft.VisualStudio.DiagnosticsHub.BenchmarkDotNetDiagnosers`
+- **Дубликаты lock-файлов:** удалены 4 файла `packages.lock (копия с компьютера TP-PC52).json` из CommonUtils, RevitUtils, ExportModule, RevitBIMFusion.
+- **`System.Drawing.Common`** удалён из `CommonUtils.csproj` (пакет не используется).
+
 ---
 
 ## [0.3.0] — 2026-06

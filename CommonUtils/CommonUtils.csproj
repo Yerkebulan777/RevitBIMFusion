@@ -13,7 +13,6 @@
         <PackageReference Include="Nice3point.Revit.Api.UIFramework" PrivateAssets="All" />
         <PackageReference Include="Nice3point.Revit.Api.UIFrameworkServices" PrivateAssets="All" />
         <PackageReference Include="Nice3point.Revit.Toolkit" />
-        <PackageReference Include="System.Drawing.Common" />
     </ItemGroup>
 
 </Project>
