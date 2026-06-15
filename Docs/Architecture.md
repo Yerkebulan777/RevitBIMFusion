@@ -24,21 +24,17 @@ RevitBIMFusion.sln
 
 > **Терминологическая оговорка:** «Module» в `XxxModule.RegisterServices(IServiceCollection)` относится к **DI-регистрации** (статический метод для регистрации сервисов), а **не** к архитектурной категории «feature module». `WorkerBridgeModule` — это DI-класс в **bridge**-проекте. `ExportModuleModule` — это DI-класс в **feature-module**-проекте. Переименование этих классов (например, `WorkerBridgeRegistrator`, `ExportModuleRegistrator`) — отдельный рефакторинг, не закрытый этой правкой.
 
-## Scrutor auto-registration
+## Явная DI-регистрация (все модули)
 
-Хост использует [Scrutor](https://github.com/khellang/Scrutor) для автоматической регистрации сервисов по соглашению (convention-based). `InfrastructureModule.RegisterServices` вызывает:
+Все сервисы регистрируются явно в статических методах `XxxModule.RegisterServices(IServiceCollection)`.
+Scrutor **не используется** — при аудите выяснилось, что convention-based auto-registration
+не находил ни одного регистрируемого класса (все совпадения оказались static-классами
+или неиспользуемыми атрибутами).
 
-```csharp
-services.ConfigureServices();  // → AddScrutorServices() — сканирует сборки
-services.ConfigureDataAccess();  // на данный момент — пустышка (YAGNI)
-```
-
-Scrutor сканирует все сборки из `bin`-директории и регистрирует:
-- Классы с суффиксами `Service`, `Provider`, `Repository` — как `ImplementedInterfaces` (Scoped)
-- Классы в namespace `*.Services` — как `Self` (Transient)
-- Классы с `[ServiceLifetime]` — как `SelfWithInterfaces` (Scoped)
-
-> **Важно:** эта автоматическая регистрация — **дополнение** к явной регистрации в `XxxModule.RegisterServices()`. Она покрывает legacy-сервисы, которые ещё не переведены на явную DI-регистрацию. Новые сервисы следует регистрировать явно.
+Явная регистрация:
+- `ExportModuleModule.RegisterServices` — процессоры (`IExportProcessor`), координатор, handler
+- `WorkerBridgeModule.RegisterServices` — `WorkerCommandHandler`
+- `ServiceCollectionBuilder.Build()` — `IBimTaskExecutor, BimTaskExecutor`, Serilog
 
 ---
 

@@ -31,7 +31,6 @@
 
         <!-- Dependency Injection -->
         <PackageReference Include="Microsoft.Extensions.Hosting" />
-        <PackageReference Include="Scrutor" />
 
         <!-- Logging -->
         <PackageReference Include="Serilog">

@@ -150,6 +150,10 @@
 - [ ] Поддержать команды `BIMDOC`, `CLASHREP`
 - [ ] Поддержать `AUTORES` → внешний Python-скрипт по контракту
 - [ ] Поддержка вложенных `options` (типизированные DTO по `commandText`)
+- [ ] **Настройка путей экспорта.** Сейчас `ExportRequest.FromDocument` жёстко задаёт `BaseExportDirectory = "{RevitDir}/Export/"`. Нужно:
+  1. Читать `exportDirectory` из `TaskFile.options` (через WorkerBridge)
+  2. Если не задан — использовать дефолт `{RevitDir}/Export/` (автосоздание уже есть в процессорах через `Directory.CreateDirectory`)
+  3. Для ручного режима (кнопка риббона) — добавить `ExportConfiguration.BaseExportDirectory`
 
 ### Инфраструктура
 

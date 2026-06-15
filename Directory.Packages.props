@@ -20,7 +20,6 @@
         <PackageVersion Include="Nice3point.Revit.Api.UIFrameworkServices" Version="$(RevitVersion).*" Condition="$(RevitVersion) != ''"/>
 
         <!-- DI / Hosting -->
-        <PackageVersion Include="Scrutor" Version="6.0.1"/>
         <PackageVersion Include="Microsoft.Extensions.Hosting" Version="9.0.3"/>
         <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="9.0.3"/>
         <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="9.0.3"/>

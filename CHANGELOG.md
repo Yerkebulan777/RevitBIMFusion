@@ -77,6 +77,7 @@
   - Добавлена строка про битый JSON в таблицу трактовки результата Worker-ом
 
 ### Changed
+- **Scrutor удалён, вся DI-регистрация явная.** Scrutor auto-registration сканировал сборки по соглашению (suffix Service/Provider/Repository, `.Services` namespace, `[ServiceLifetime]`), но не находил ни одного регистрируемого класса — все совпадения были static или отсутствовали. Scrutor удалён из `Directory.Packages.props` и `RevitBIMFusion.csproj`. `ServiceCollectionExtensions.cs` упрощён до зарезервированных extensibility-точек. `ServiceLifetimeAttribute` удалён.
 - **`ExportModuleCommandHandler` — TaskDialog удалены, добавлен ILogger.** Handler больше не показывает UI-диалоги — работает в безголовом режиме. `ILogger<ExportModuleCommandHandler>` через DI. `OpenFolderAfterExport` убран.
 - **Документация: ошибки должны доходить до Telegram Bot.** В `Docs/BimPluginContract.md`, `WorkerBridge/ALGORITHM.md` документировано, что при битом JSON / неожиданном исключении исполнителя ResultFile не пишется — Telegram видит таймаут. Задача добавлена в M6 ROADMAP.
 
