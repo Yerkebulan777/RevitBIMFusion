@@ -2,6 +2,22 @@
 
 ## Статус: в активной разработке
 
+> Семантическое версионирование. До **v1.0** API считается нестабильным. Политика — manual verification: сборка на ключевых конфигурациях (`Debug.R19`/`Debug.R23`/`Debug.R25`), code review, запуск в реальном Revit. Unit-тесты не используются.
+
+---
+
+## Стратегические принципы (Best Practices)
+
+Все изменения в кодовой базе сверяются с тремя правилами. Полные определения и примеры — в [`CONTRIBUTING.md`](CONTRIBUTING.md#best-practices-dry-kiss-yagni).
+
+| Принцип | Коротко | Когда нарушать |
+|---|---|---|
+| **DRY** | Один источник истины. Дублирование логики, конфигурации, валидации — выноси в общий компонент. | Когда абстракция дороже копирования (1–2 места) |
+| **KISS** | Минимальное решение для текущей задачи. Никаких «на будущее». | Когда сложность диктуется внешней системой (Revit API) |
+| **YAGNI** | Не добавляй фичи, интерфейсы, конфиги, пока нет конкретного требования. | Никогда (это и есть определение) |
+
+Эти правила **механически enforced** через `.editorconfig` + Roslyn-анализаторы (см. трек M3 ниже).
+
 ---
 
 ## Текущее состояние (v0.x)
@@ -16,48 +32,88 @@
 | WorkerBridge: mock-исполнитель для отладки | ✅ Готово |
 | Поддержка Revit 2019 / 2023 / 2024 / 2025 / 2026 | ✅ Готово |
 | Availability controllers (10 сценариев) | ✅ Готово |
-
-> **Политика: unit-тесты не используются.** Тестовые проекты (xUnit/NUnit и пр.) не создаются, в roadmap не планируются. Верификация — ручная: запуск в реальном Revit, инспекция артефактов экспорта, code review, сборка на всех ключевых конфигурациях (`Debug.R19`/`Debug.R23`/`Debug.R25`).
-
-### ExportModule — техдолг (выявлен при code review)
-
-> Базовый экспорт PDF/DWG/NWC работает end-to-end (кнопка на риббоне → `ExportModuleCommandHandler` → `ExportCoordinator` → `IExportProcessor`). Но в реализации есть конкретные проблемы, которые нужно закрыть до v1.0.
-
-- [ ] **`ExportCoordinator` → DI.** Сейчас процессоры инстанцируются через `new` в конструкторе. Нужно: `IEnumerable<IExportProcessor>` + регистрация `services.AddTransient<IExportProcessor, PdfExportProcessor>()` и т.д. в `ExportModuleModule.RegisterServices`.
-- [ ] **`ExportModuleCommandHandler` → DI.** Сейчас сам конструирует `ExportCoordinator` с `loggerFactory.CreateLogger<>()`. Нужно: `ExportCoordinator` через constructor injection.
-- [ ] **UI выбора форматов.** Сейчас `TaskDialog` подтверждения не позволяет выбирать форматы — `ExportConfiguration` флаги захардкожены `true/true/true`. Нужен диалог с чекбоксами (или `TaskDialogCommandLink`).
-- [ ] **`StopOnFirstError`.** Объявлен в `ExportConfiguration`, но `ExportCoordinator.Export` его не уважает — обработать в `ExportModuleCommandHandler.Execute` (прервать цикл при `!r.IsSuccess && stopOnFirstError`).
-- [ ] **Логгеры в процессорах.** `PdfExportProcessor`/`DwgExportProcessor`/`NwcExportProcessor` не получают `ILogger<T>` через конструктор. Добавить и залогировать старт/finish/error per-sheet.
-- [ ] **`Thread.Sleep(100)` в DWG.** В `DwgExportProcessor.ExportSheetsToDwg` блокирует UI на каждый лист — на 500+ листах Revit покажет «не отвечает». Заменить на `SpinWait.SpinOnce()` или, лучше, периодический `Application.DoEvents`-эквивалент (для Revit — `UIApplication.Idling`).
-- [ ] **NWC: деструктивный `PrepareDocumentForNwcExport`.** Удаляет CAD-связи без подтверждения. Вынести в опциональный шаг с подтверждением или (лучше) убрать совсем — пусть пользователь сам решает, оставлять ли связи перед экспортом.
-- [ ] **`[CopyResultToClipboard]` на `ExportModuleDispatchedCommand`.** У `WorkerDispatchedCommand` есть, у экспорта нет — стоит добавить для удобной диагностики.
-- [ ] **`CanExport` не используется.** На `IExportProcessor` есть метод, но `ExportModuleCommandHandler` его не вызывает — кнопка на риббоне доступна всегда, пока есть активный графический вид. Включить pre-check и показать причину в `TaskDialog`.
-
-### WorkerBridge — production-исполнитель
-- [ ] Ввести `IBimTaskExecutor` интерфейс с реализациями `Mock` и `Export`
-- [ ] Реализовать `RevitExportBimTaskExecutor`, делегирующий в `ExportCoordinator` по `commandText` (`PDF`/`DWG`/`IFC`/`NWC`)
-- [ ] Переключение исполнителя через конфиг, без правки DI-регистрации
-
-### WorkerBridge — расширение контракта
-- [ ] Поддержать команды `BIMDOC`, `CLASHREP`
-- [ ] Поддержать `AUTORES` → внешний Python-скрипт по контракту
+| Coding rules (DRY/KISS/YAGNI) — enforce в IDE/CI | 🔄 В работе (M3) |
 
 ---
 
-## Среднесрочные задачи
+## Milestones (M0 → M4)
+
+> Оценки — S/M/L (S = ≤ 2 ч, M = полдня, L = 1–2 дня). Последовательность выбрана так, чтобы каждый milestone давал видимый результат и не ломал сборку.
+
+### M0 — Hotfixes (S)
+
+- [ ] **`[CopyResultToClipboard]` на `ExportModuleDispatchedCommand`** — S. У `WorkerDispatchedCommand` есть, у экспорта нет. Диагностика улучшится немедленно.
+
+### M1 — ExportModule: DI + базовая гигиена (M)
+
+> Цель: убрать анти-паттерн «new в конструкторе», сделать процессоры тестируемыми и логируемыми.
+
+- [ ] **`ExportCoordinator` принимает `IEnumerable<IExportProcessor>` через DI.** Заменить ручной словарь в конструкторе на `services.AddTransient<IExportProcessor, PdfExportProcessor>()` и т.д. — **M**, KISS-выигрыш.
+- [ ] **`ExportModuleCommandHandler` получает `ExportCoordinator` через constructor injection.** Убрать `loggerFactory.CreateLogger<>()` из хэндлера. — **S**.
+- [ ] **Логгеры в `PdfExportProcessor`/`DwgExportProcessor`/`NwcExportProcessor` через DI.** `ILogger<T>` в конструктор + логирование start/finish/error per-sheet. — **S** каждый.
+
+**Done when:** все три процессора получают зависимости только из DI; `ExportCoordinator` не делает `new`; хэндлер не знает про `ILoggerFactory`.
+
+### M2 — ExportModule: UX-фиксы (M)
+
+> Цель: сделать экспорт управляемым и наблюдаемым. **Требует** решения по UI-диалогу (TaskDialog с CommandLink vs. WPF-окно).
+
+- [ ] **UI выбора форматов.** Заменить заглушку `true/true/true` на диалог с чекбоксами (`TaskDialogCommandLink`) или WPF-окно. — **M**, требует решения.
+- [ ] **`StopOnFirstError` уважается в цикле экспорта.** Прервать на `!r.IsSuccess && stopOnFirstError`. — **S**.
+- [ ] **`CanExport` pre-check перед запуском координатора.** Если ни один процессор не может — показать причину в `TaskDialog`, не стартовать. — **S**.
+
+**Done when:** пользователь явно выбирает форматы; кнопка на риббоне скрыта/неактивна, когда экспорт невозможен; `StopOnFirstError` работает.
+
+### M3 — Coding Standards: правила DRY/KISS/YAGNI в IDE/CI (L)
+
+> Цель: механическое enforce код-стиля и базовых правил, без переписывания существующего кода. Включает `.editorconfig`, Roslyn-анализаторы, обновлённый `CONTRIBUTING.md`.
+
+- [ ] **`.editorconfig` в корне репозитория.** Форматирование, naming conventions, выбранные IDE/CA-правила. Подавляет шум на R19 (PolySharp-маркеры). — **M**.
+- [ ] **`Microsoft.CodeAnalysis.NetAnalyzers` через `Directory.Build.props`.** Включить analysis-level правила, отключить слишком шумные (`CA1014`, `CA1303`, `CA1848` если мешают). Кросс-TFM совместимо. — **M**.
+- [ ] **Раздел «Best Practices: DRY / KISS / YAGNI» в `CONTRIBUTING.md`.** Конкретные примеры «хорошо/плохо» для каждого принципа в контексте RevitBIMFusion. — **M**.
+- [ ] **CHANGELOG.md: `[Unreleased]` отражает введение правил.** — **S**.
+
+**Done when:** новый код автоматически проверяется в IDE; PR-review имеет объективный baseline.
+
+### M4 — WorkerBridge: production executor (L)
+
+> Цель: `IBimTaskExecutor` с двумя реализациями (`Mock`, `Export`), переключение через конфиг.
+
+- [ ] **`IBimTaskExecutor` интерфейс.** Контракт: `TaskFile → ResultFile`. — **S**.
+- [ ] **`RevitExportBimTaskExecutor`, делегирующий в `ExportCoordinator` по `commandText`.** `PDF`/`DWG`/`NWC` маппинг. — **M**.
+- [ ] **Переключение исполнителя через конфиг без правки DI-регистрации.** `appsettings.json` или env. — **M**.
+
+### M5 — v1.0 release (после M0–M4)
+
+**Release criteria для v1.0:**
+
+- [ ] Все пункты M0–M4 закрыты
+- [ ] CI/CD через GitHub Actions: сборка для всех 5 конфигураций на каждый push
+- [ ] `ROADMAP.md` секция «v0.x техдолг» полностью перенесена в CHANGELOG
+- [ ] `RevitExportBimTaskExecutor` используется в production (хотя бы один реальный кейс)
+- [ ] NuGet-пакет для `CommonUtils` / `RevitUtils` опубликован
+- [ ] `.editorconfig` принят командой, в PR review есть baseline-проверка
+
+---
+
+## Среднесрочные задачи (после v1.0)
 
 ### Новые модули
+
 - [ ] **ParameterModule** — массовое редактирование параметров элементов
 - [ ] **SheetModule** — автогенерация листов и видов по шаблону
 - [ ] **LinkModule** — управление связанными файлами (загрузка / перезагрузка / статус)
 
-### Инфраструктура
-- [ ] CI/CD через GitHub Actions (сборка для всех конфигураций, артефакты по релизам)
-- [ ] NuGet-пакет для `CommonUtils` / `RevitUtils` (переиспользование в других плагинах)
-- [ ] `.editorconfig` для унификации стиля кода
-
 ### WorkerBridge
+
+- [ ] Поддержать команды `BIMDOC`, `CLASHREP`
+- [ ] Поддержать `AUTORES` → внешний Python-скрипт по контракту
 - [ ] Поддержка вложенных `options` (типизированные DTO по `commandText`)
+
+### Инфраструктура
+
+- [ ] NuGet-пакет для `CommonUtils` / `RevitUtils` (переиспользование в других плагинах)
+- [ ] StyleCop/Analyzers второй волны (CA18xx серия — производительность)
 
 ---
 
@@ -76,6 +132,9 @@
 
 | Версия | Планируемые включения |
 |--------|----------------------|
-| v0.x | WorkerBridge production executor, IBimTaskExecutor, **ExportModule техдолг** |
-| v1.0 | Stable command contract, CI/CD, 3 production-ready модуля |
-| v1.x | ParameterModule, SheetModule, NuGet packages |
+| v0.4   | M0 (hotfixes), M1 (DI в ExportModule) |
+| v0.5   | M2 (UX-фиксы экспорта) |
+| v0.6   | M3 (Coding Standards) |
+| v0.7   | M4 (WorkerBridge production executor) |
+| **v1.0** | M5 — stable command contract, CI/CD, 3 production-ready модуля |
+| v1.x   | ParameterModule, SheetModule, NuGet packages |
