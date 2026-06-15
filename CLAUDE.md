@@ -14,7 +14,7 @@ RevitBIMFusion is an Autodesk Revit add-in for BIM automation and design tools. 
 - Revit 2025-2026 use .NET 8.0-windows
 - Write platform-agnostic code whenever possible
 - Use `#if NET5_0_OR_GREATER` or `#if !NET5_0_OR_GREATER` ONLY when framework APIs differ
-- ALWAYS test on both configurations: `Debug.R23` (net48) and `Debug.R25` (net8.0-windows)
+- ALWAYS test on all key configurations: `Debug.R19` (net47), `Debug.R23` (net48) and `Debug.R25` (net8.0-windows)
 - NEVER use .NET 8.0-exclusive APIs without conditional compilation guards
 
 ## Build Commands
@@ -33,6 +33,7 @@ dotnet clean
 ```
 
 ### Build Configurations
+- `Debug.R19`, `Release.R19` → Revit 2019, .NET Framework 4.7, `REVIT2019` defined
 - `Debug.R23`, `Release.R23` → Revit 2023, .NET Framework 4.8, `REVIT2023` defined
 - `Debug.R24`, `Release.R24` → Revit 2024, .NET Framework 4.8, `REVIT2024` defined
 - `Debug.R25`, `Release.R25` → Revit 2025, .NET 8.0-windows, `REVIT2025` defined
@@ -126,7 +127,7 @@ public sealed class MyHandler(ILogger<MyHandler> logger, MyService service) : IC
 
 ### Feature Modules
 - **ExportModule**: Export to various formats (PDF, DWG, NWC) via `ExportCoordinator` + `IExportProcessor` implementations
-- **TelegramBotBridge**: Telegram Bot contract implementation (`TaskFile` / `ResultFile` JSON; `MockTelegramExportExecutor` with 30-300s delay and 20% failure rate for local testing)
+- **WorkerBridge**: BIM Worker contract implementation (`TaskFile` / `ResultFile` JSON; см. `TelegramBot/Docs/BimPluginContract.md`); `MockBimTaskExecutor` with 30-300s delay and 20% failure rate for local testing
 
 ## Key Configuration Files
 

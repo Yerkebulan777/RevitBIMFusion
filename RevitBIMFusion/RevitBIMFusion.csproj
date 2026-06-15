@@ -54,7 +54,7 @@
         <ProjectReference Include="..\RevitUtils\RevitUtils.csproj" />
         <ProjectReference Include="..\CommonUtils\CommonUtils.csproj" />
         <ProjectReference Include="..\ExportModule\ExportModule.csproj" />
-        <ProjectReference Include="..\TelegramBotBridge\TelegramBotBridge.csproj" />
+        <ProjectReference Include="..\WorkerBridge\WorkerBridge.csproj" />
     </ItemGroup>
 
 </Project>

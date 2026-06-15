@@ -19,7 +19,9 @@ namespace ExportModule.Core
             _logger = logger;
             _processors = new Dictionary<ExportType, IExportProcessor>
             {
+#if !REVIT2019
                 { ExportType.Pdf, new PdfExportProcessor() },
+#endif
                 { ExportType.Dwg, new DwgExportProcessor() },
                 { ExportType.Nwc, new NwcExportProcessor() }
             };

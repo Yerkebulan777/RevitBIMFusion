@@ -3,6 +3,7 @@ using Autodesk.Revit.UI;
 using CommonUtils.FileSystem;
 using ExportModule.Core;
 using System.Diagnostics;
+using System.IO;
 
 namespace ExportModule.Processors
 {

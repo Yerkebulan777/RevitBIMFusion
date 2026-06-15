@@ -5,12 +5,19 @@
         <LangVersion>latest</LangVersion>
         <ImplicitUsings>true</ImplicitUsings>
         <PlatformTarget>x64</PlatformTarget>
-        <Configurations>Debug.R23;Debug.R24;Debug.R25;Debug.R26;Release.R23;Release.R24;Release.R25;Release.R26</Configurations>
+        <Configurations>Debug.R19;Debug.R23;Debug.R24;Debug.R25;Debug.R26;Release.R19;Release.R23;Release.R24;Release.R25;Release.R26</Configurations>
         <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
         <RootElementName>Project</RootElementName>
-        <RestoreTargetFrameworks>net48;net8.0-windows7.0</RestoreTargetFrameworks>
+        <RestoreTargetFrameworks>net47;net48;net8.0-windows7.0</RestoreTargetFrameworks>
         <UseAttributeForTargetFrameworkInfoPropertyNames>false</UseAttributeForTargetFrameworkInfoPropertyNames>
         <_UseAttributeForTargetFrameworkInfoPropertyNames>false</_UseAttributeForTargetFrameworkInfoPropertyNames>
+    </PropertyGroup>
+
+    <PropertyGroup Condition="'$(Configuration)' == 'Debug.R19' Or '$(Configuration)' == 'Release.R19'">
+        <RevitVersion>2019</RevitVersion>
+        <TargetFramework>net47</TargetFramework>
+        <RestoreLockFilePath>$(MSBuildProjectDirectory)\packages.$(RevitVersion).lock.json</RestoreLockFilePath>
+        <DefineConstants>$(DefineConstants);REVIT2019</DefineConstants>
     </PropertyGroup>
 
     <PropertyGroup Condition="'$(Configuration)' == 'Debug.R23' Or '$(Configuration)' == 'Release.R23'">

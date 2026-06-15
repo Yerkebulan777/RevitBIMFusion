@@ -27,4 +27,4 @@ The main application uses a modular architecture where:
 - **Infrastructure/Ui** - Ribbon panel construction (`RibbonPanelBuilder`)
 - **Infrastructure/Availability** - Command availability controllers (graphical view, view 3D, etc.)
 - **Infrastructure/DependencyInjection** - Logging and infrastructure service registration
-- **Feature modules** - `ExportModule` (PDF/DWG/NWC export via `ExportCoordinator` + `IExportProcessor`) and `TelegramBotBridge` (Telegram Bot contract: `TaskFile` / `ResultFile` JSON + mock executor)
+- **Feature modules** - `ExportModule` (PDF/DWG/NWC export via `ExportCoordinator` + `IExportProcessor`) and `WorkerBridge` (BIM Worker contract: `TaskFile` / `ResultFile` JSON + mock executor; см. `TelegramBot/Docs/BimPluginContract.md`)

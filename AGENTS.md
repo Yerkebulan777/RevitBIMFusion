@@ -20,7 +20,7 @@ msbuild RevitBIMFusion.sln /p:Configuration="Debug R25" /p:Platform="Any CPU"
 dotnet clean
 ```
 
-Build configurations: `Debug R23`, `Debug R24`, `Debug R25`, `Debug R26`, `Release R23`, `Release R24`, `Release R25`, `Release R26`
+Build configurations: `Debug R19`, `Debug R23`, `Debug R24`, `Debug R25`, `Debug R26`, `Release R19`, `Release R23`, `Release R24`, `Release R25`, `Release R26`
 
 ## Target Framework Mapping
 
@@ -102,7 +102,7 @@ Logs stored in `~/Documents/RevitBIMFusion/RevitBIMFusion.log` (Serilog file sin
 
 - **RevitBIMFusion**: Host add-in, DI setup, ribbon UI, command dispatchers
 - **ExportModule**: Export to PDF / DWG / NWC via `ExportCoordinator` and `IExportProcessor` implementations
-- **TelegramBotBridge**: Telegram Bot contract implementation — `TaskFileParser` / `ResultFileWriter` / `MockTelegramExportExecutor` (30-300s, 20% failure) / `TelegramBotCommandHandler`
+- **WorkerBridge**: BIM Worker contract implementation — `TaskFile` / `ResultFile` JSON (см. `TelegramBot/Docs/BimPluginContract.md`); `MockBimTaskExecutor` (30-300s delay, 20% failure) / `WorkerCommandHandler`
 - **CommonUtils**: Shared utilities, command infrastructure (`ICommandHandler`, `DispatchedRevitCommand<THandler>`, `CommandContext`, `CommandBehaviorAttribute`, `CopyResultToClipboardAttribute`), hosting (`ServiceProviderHost`), file system helpers
 - **RevitUtils**: Revit API helpers and extensions (CategoryHelper, GeometryHelper, ParameterHelper, etc.)
 
@@ -118,7 +118,7 @@ Logs stored in `~/Documents/RevitBIMFusion/RevitBIMFusion.log` (Serilog file sin
 - **ILRepack**: Excludes Revit assemblies (`RevitAPI*.dll`, `UIFramework.dll`, `AdWindows.dll`)
 - **Revit Context**: External commands run on UI thread — no `async/await` in `Execute` methods
 - **Transactions**: Always wrap Revit document modifications in `Transaction` blocks
-- **Universal Code**: All code must compile on both `net48` (R23/R24) and `net8.0-windows` (R25/R26). Use `#if NET5_0_OR_GREATER` only when framework APIs differ.
+- **Universal Code**: All code must compile on `net47` (R19), `net48` (R23/R24) and `net8.0-windows` (R25/R26). Use `#if NET5_0_OR_GREATER` (or `#if NET48_OR_GREATER` / `#if NET47_OR_GREATER` if needed) when framework APIs differ.
 - **Build configurations**: Use the **dot** form — `Debug.R25`, `Release.R26` — when running `dotnet build` (the space form `Debug R25` is the VS Configuration Manager display name).
 
 ## Functional Algorithms (AI guidance)
@@ -129,7 +129,7 @@ Logs stored in `~/Documents/RevitBIMFusion/RevitBIMFusion.log` (Serilog file sin
 - Dispatcher logs `Command {Command} started` / `completed with {Result}` / `threw` and (optionally) copies the result message to the clipboard.
 
 ### Module-specific notes
-- The two existing modules (`ExportModule`, `TelegramBotBridge`) do not currently ship an `ALGORITHM.md`. Each new module is encouraged to add one under `ModuleName/ALGORITHM.md` describing its domain flow.
+- `ExportModule` and `WorkerBridge` both ship their own `ALGORITHM.md`. New modules are encouraged to follow the same pattern.
 
 
 

@@ -127,7 +127,15 @@ namespace RevitUtils.Helpers
         private static Element GetViewSheetByNumber(Document document, string sheetNumber)
         {
             ParameterValueProvider pvp = new(new ElementId(BuiltInParameter.SHEET_NUMBER));
-            FilterStringRule filterRule = new(pvp, new FilterStringEquals(), sheetNumber);
+            // В R19 конструктор с caseSensitive обязателен, в R23+ — отсутствует.
+            FilterStringRule filterRule = new FilterStringRule(
+                pvp,
+                new FilterStringEquals(),
+                sheetNumber
+#if REVIT2019
+                , false
+#endif
+            );
             ElementParameterFilter sheetNumberFilter = new(filterRule);
 
             return new FilteredElementCollector(document)

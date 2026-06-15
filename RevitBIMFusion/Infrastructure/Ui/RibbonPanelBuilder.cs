@@ -22,8 +22,8 @@ internal static class RibbonPanelBuilder
             .SetLargeImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon32.png")
             .SetToolTip("Экспорт документации");
 
-        panel.AddPushButton<TelegramBotDispatchedCommand>(" Telegram Bot ")
-            .SetToolTip("Run the Telegram Bot Bridge mock — pick a task JSON to simulate a Worker invocation");
+        panel.AddPushButton<WorkerDispatchedCommand>(" Worker ")
+            .SetToolTip("Run a BIM command by the Worker contract (TaskFile/ResultFile JSON). Production: launched by Worker with a task-file CLI arg. Manual debug: pick a task JSON to simulate a Worker invocation.");
 
 
 

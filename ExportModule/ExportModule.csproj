@@ -4,6 +4,7 @@
         <RootElementName>Project</RootElementName>
         <UseAttributeForTargetFrameworkInfoPropertyNames>false</UseAttributeForTargetFrameworkInfoPropertyNames>
         <GenerateTargetFrameworkAttribute>false</GenerateTargetFrameworkAttribute>
+        <UseWPF>true</UseWPF>
     </PropertyGroup>
 
     <ItemGroup>

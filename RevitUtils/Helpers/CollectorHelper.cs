@@ -70,8 +70,21 @@ namespace RevitUtils.Helpers
             ElementId typeNameParamId = new(BuiltInParameter.ALL_MODEL_TYPE_NAME);
             ElementId familyNameParamId = new(BuiltInParameter.SYMBOL_FAMILY_NAME_PARAM);
 
-            FilterRule typeRule = ParameterFilterRuleFactory.CreateContainsRule(typeNameParamId, symbolName);
-            FilterRule symbolRule = ParameterFilterRuleFactory.CreateContainsRule(familyNameParamId, symbolName);
+            // В R19 overload без bool caseSensitive не существует, в R23+ — наоборот.
+            FilterRule typeRule = ParameterFilterRuleFactory.CreateContainsRule(
+                typeNameParamId,
+                symbolName
+#if REVIT2019
+                , false
+#endif
+            );
+            FilterRule symbolRule = ParameterFilterRuleFactory.CreateContainsRule(
+                familyNameParamId,
+                symbolName
+#if REVIT2019
+                , false
+#endif
+            );
 
             LogicalOrFilter logicOrFilter = new(new ElementParameterFilter(typeRule), new ElementParameterFilter(symbolRule));
 

@@ -1,12 +1,12 @@
 <Project>
 
-    <!-- Configure PolySharp exclusions for all net48 projects to avoid conflicts with CsWin32 and manual polyfills -->
-    <PropertyGroup Condition="'$(TargetFramework)' == 'net48'">
+    <!-- Configure PolySharp exclusions for all net4x projects (net472, net48) to avoid conflicts with CsWin32 and manual polyfills -->
+    <PropertyGroup Condition="$(TargetFramework.StartsWith('net4'))">
         <PolySharpExcludeGeneratedTypes>System.Index;System.Range;System.Runtime.CompilerServices.OverloadResolutionPriorityAttribute;System.Diagnostics.CodeAnalysis.UnscopedRefAttribute</PolySharpExcludeGeneratedTypes>
     </PropertyGroup>
 
-    <!-- Add PolySharp for all projects targeting net48 to provide polyfills for record types and modern C# features -->
-    <ItemGroup Condition="'$(TargetFramework)' == 'net48'">
+    <!-- Add PolySharp for all projects targeting net4x to provide polyfills for record types and modern C# features -->
+    <ItemGroup Condition="$(TargetFramework.StartsWith('net4'))">
         <PackageReference Include="PolySharp">
             <PrivateAssets>all</PrivateAssets>
             <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>

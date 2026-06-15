@@ -5,6 +5,10 @@ using System.IO;
 
 namespace RevitUtils.Helpers;
 
+// ForgeTypeId unavailable in REVIT2019. Хелпер завязан на SharedParameterDescriptor
+// (тоже ForgeTypeId) и на API ExternalDefinitionCreationOptions/Parameter.Create,
+// появившийся в Revit 2022. В R19 соответствующая функциональность не используется.
+#if !REVIT2019
 /// <summary>
 /// Helper for creating and binding shared (project) parameters in a Revit document.
 /// </summary>
@@ -213,3 +217,4 @@ public static class SharedParameterHelper
         }
     }
 }
+#endif

@@ -4,10 +4,15 @@ using CommonUtils.FileSystem;
 using ExportModule.Core;
 using RevitUtils.Models;
 using System.Diagnostics;
+using System.IO;
 using SheetModelUtility = RevitUtils.Helpers.SheetModelHelper;
 
 namespace ExportModule.Processors
 {
+    // PDFExportOptions как класс (с Combine/FileName/ColorDepth/HideUnreferencedViewTags/...)
+    // добавлен в Revit 2022. В Revit 2019 PDF-экспорт использует другие enum-флаги.
+    // В R19 этот процессор недоступен — координатор регистрирует его условно.
+#if !REVIT2019
     /// <summary>
     /// Процессор экспорта в PDF
     /// </summary>
@@ -107,4 +112,5 @@ namespace ExportModule.Processors
             ExplorerWindowService.OpenFolder(folderPath);
         }
     }
+#endif
 }

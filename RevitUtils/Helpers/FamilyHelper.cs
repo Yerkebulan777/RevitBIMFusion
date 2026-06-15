@@ -53,6 +53,7 @@ namespace RevitUtils.Helpers
             return nestedInstances;
         }
 
+#if !REVIT2019
         /// <summary>
         /// Создает параметр семейства, если он отсутствует, и при необходимости задает значение.
         /// </summary>
@@ -77,6 +78,7 @@ namespace RevitUtils.Helpers
 
             return parameter;
         }
+#endif
 
 
 

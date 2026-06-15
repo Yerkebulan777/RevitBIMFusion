@@ -4,6 +4,7 @@ using CommonUtils.FileSystem;
 using ExportModule.Core;
 using RevitUtils.Models;
 using System.Diagnostics;
+using System.IO;
 using System.IO.Compression;
 using SheetModelUtility = RevitUtils.Helpers.SheetModelHelper;
 

@@ -13,8 +13,11 @@ public static class RevitPurginqHelper
             BuiltInCategory.OST_Floors,
         ];
 
-        HashSet<ElementId> validTypeIds = new(100);
-        HashSet<ElementId> invalidTypeIds = new(100);
+        // HashSet<T>(int capacity) доступен начиная с .NET Core 2.0 / .NET Standard 2.0;
+        // в .NET Framework 4.7 единственный 1-аргументный конструктор — HashSet<T>(IEqualityComparer<T>),
+        // поэтому capacity-форма тут не компилируется. Оставляем дефолтную ёмкость.
+        HashSet<ElementId> validTypeIds = new HashSet<ElementId>();
+        HashSet<ElementId> invalidTypeIds = new HashSet<ElementId>();
 
         ElementMulticategoryFilter multiCategoryFilter = new(purgeBuiltInCategories);
 

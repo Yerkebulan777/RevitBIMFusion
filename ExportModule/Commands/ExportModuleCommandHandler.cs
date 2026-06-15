@@ -4,6 +4,7 @@ using CommonUtils.Commands;
 using CommonUtils.FileSystem;
 using ExportModule.Core;
 using Microsoft.Extensions.Logging;
+using System.IO;
 
 namespace ExportModule.Commands;
 

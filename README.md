@@ -4,7 +4,7 @@ RevitBIMFusion — это комплексное решение для Autodesk 
 
 ## Особенности
 
-- **Многоверсионная поддержка**: Работает с Revit 2023, 2024, 2025 и 2026
+- **Многоверсионная поддержка**: Работает с Revit 2019, 2023, 2024, 2025 и 2026
 - **Современная архитектура**: DI через Microsoft.Extensions.DependencyInjection, хостинг через Microsoft.Extensions.Hosting
 - **Структурное логирование**: Serilog с поддержкой Microsoft.Extensions.Logging
 - **Модульная структура**: Расширяемая система модулей для различных задач
@@ -17,7 +17,7 @@ RevitBIMFusion — это комплексное решение для Autodesk 
 
 ### Modules
 - **ExportModule**: Модуль экспорта в различные форматы (PDF, DWG, NWC)
-- **TelegramBotBridge**: Модуль интеграции с Telegram-ботом через контракт `TaskFile`/`ResultFile` JSON
+- **WorkerBridge**: Модуль-мост к внешнему BIM-Worker-оркестратору (контракт `TaskFile`/`ResultFile` JSON, см. `TelegramBot/Docs/BimPluginContract.md`). Может дёргаться как из Telegram-бота, так и из любого другого фронт-енда.
 
 ### Utils
 - **CommonUtils**: Общие утилиты, инфраструктура команд (`ICommandHandler`, `DispatchedRevitCommand<THandler>`, `CommandContext`), хостинг (`ServiceProviderHost`)
@@ -31,7 +31,7 @@ RevitBIMFusion — это комплексное решение для Autodesk 
 - **Nice3point.Revit.Toolkit** — Интеграция с Revit API
 
 ### Дополнительные пакеты
-- **System.Text.Json** — Работа с JSON (используется в `TelegramBotBridge`)
+- **System.Text.Json** — Работа с JSON (используется в `WorkerBridge`)
 - **Microsoft.Win32** (через `UseWPF=true`) — WPF-файловые диалоги
 
 ## ⚠️ КРИТИЧЕСКОЕ ТРЕБОВАНИЕ: Универсальный код
@@ -41,7 +41,7 @@ RevitBIMFusion — это комплексное решение для Autodesk 
 ### Правила написания кода:
 1. ✅ Пишите код, который компилируется на обеих платформах без условной компиляции (когда это возможно)
 2. ✅ Используйте `#if NET5_0_OR_GREATER` или `#if !NET5_0_OR_GREATER` ТОЛЬКО когда API платформ различаются
-3. ✅ Тестируйте сборку на обеих конфигурациях: `Debug.R23` (net48) и `Debug.R25` (net8.0-windows)
+3. ✅ Тестируйте сборку на ключевых конфигурациях: `Debug.R19` (net47), `Debug.R23` (net48) и `Debug.R25` (net8.0-windows)
 4. ❌ НИКОГДА не используйте API эксклюзивные для .NET 8.0 без защиты условной компиляцией
 5. ❌ НИКОГДА не предполагайте, что код будет работать только на одной версии платформы
 
@@ -70,13 +70,14 @@ private static Version GetOSVersionFromRegistry()
 
 Для сборки проекта требуется:
 - Visual Studio 2022
+- .NET Framework 4.7 (для Revit 2019)
 - .NET Framework 4.8 (для Revit 2023-2024)
 - .NET 8.0 SDK (для Revit 2025-2026)
-- Установленный Revit 2023-2026
+- Установленный Revit 2019, 2023-2026
 
 ### Конфигурации сборки
-- Debug R23, Debug R24, Debug R25, Debug R26
-- Release R23, Release R24, Release R25, Release R26
+- Debug R19, Debug R23, Debug R24, Debug R25, Debug R26
+- Release R19, Release R23, Release R24, Release R25, Release R26
 
 ### Настройка путей к Revit
 Путь к Revit задается в файле проекта RevitBIMFusion.csproj:

@@ -57,7 +57,15 @@ namespace RevitUtils.Helpers
 
         public static string GetDysplayUnitType(Parameter param)
         {
+#if REVIT2019
+            // Parameter.GetUnitTypeId и LabelUtils.GetLabelForSpec появились в Revit 2022.
+            // В R19 нет ни ForgeTypeId-юнитов, ни ForgeTypeId-меток. Возвращаем пустую строку
+            // как безопасный fallback (этот метод используется только для отладочной диагностики).
+            _ = param;
+            return string.Empty;
+#else
             return LabelUtils.GetLabelForSpec(param.GetUnitTypeId());
+#endif
         }
 
 
