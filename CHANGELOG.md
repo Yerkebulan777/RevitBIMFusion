@@ -77,13 +77,16 @@
   - Добавлена строка про битый JSON в таблицу трактовки результата Worker-ом
 
 ### Changed
+- **`ExportModuleCommandHandler` — TaskDialog удалены, добавлен ILogger.** Handler больше не показывает UI-диалоги (предупреждение о сохранении, выбор форматов, результат экспорта) — работает в безголовом режиме. `ILogger<ExportModuleCommandHandler>` добавлен через DI. `OpenFolderAfterExport` убран.
+
+### Changed
 - **Документация техдолга — полный аудит стабильности зафиксирован в доках.**
   - `ExportModule/AGENTS.md`: расширен раздел «Известные ограничения» — добавлены все проблемы из аудита, сгруппированные по severity (Critical / High / Medium / Low)
   - `ExportModule/ALGORITHM.md`: добавлен раздел «Известные проблемы производительности» (CanExport get_Geometry, Thread.Sleep); обновлены NWC-секции с техдолгом
   - `ROADMAP.md`:
     - Добавлен **M0 — Critical fixes: стабильность** (5 задач: CanExport, ToDictionary, CAD delete, мусорные виды, магический фильтр листов)
-    - M1: добавлены задачи на immutable ExportResult/ExportRequest, пустые catch-блоки, мёртвый SpinWait
-    - M2: добавлены задачи на CanExport-логирование и удаление Thread.Sleep(100)
+    - M1: добавлены задачи на immutable ExportResult/ExportRequest, пустые catch-блоки, мёртвый SpinWait; отмечен выполненным ILogger в хендлере
+    - M2: UI диалоги помечены выполненными, добавлены задачи на CanExport-логирование и удаление Thread.Sleep(100)
 
 ---
 

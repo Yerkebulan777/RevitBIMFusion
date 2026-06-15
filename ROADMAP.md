@@ -46,6 +46,7 @@
 
 - [x] **`ExportCoordinator` принимает `IEnumerable<IExportProcessor>` через DI.** — **M**. ✅ Выполнено: `ExportCoordinator` получает процессоры через DI-контейнер (`ExportModuleModule.RegisterServices` регистрирует `IExportProcessor` реализации).
 - [x] **`ExportModuleCommandHandler` получает `ExportCoordinator` через constructor injection.** — **S**. ✅ Выполнено: хендлер принимает `ExportCoordinator` напрямую.
+- [x] **`ILogger<ExportModuleCommandHandler>` добавлен.** — **S**. ✅ Выполнено: хендлер получает логгер через DI, UI-диалоги удалены.
 - [ ] **Логгеры в `PdfExportProcessor`/`DwgExportProcessor`/`NwcExportProcessor` через DI.** `ILogger<T>` в конструктор + логирование start/finish/error per-sheet. — **S** каждый.
 - [ ] **`ExportResult` и `ExportRequest` — сделать immutable.** Заменить `class` с `public set` на `record` или `init`-only properties. — **S**.
 - [ ] **`NwcExportProcessor` — убрать пустые `catch` блоки.** Логировать ошибку через `ILogger<T>` перед RollBack. — **S**.
@@ -57,13 +58,13 @@
 
 > Цель: сделать экспорт управляемым и наблюдаемым. **Требует** решения по UI-диалогу (TaskDialog с CommandLink vs. WPF-окно).
 
-- [ ] **UI выбора форматов.** Заменить заглушку `true/true/true` на диалог с чекбоксами (`TaskDialogCommandLink`) или WPF-окно. — **M**, требует решения.
+- [x] **UI диалоги удалены.** ExportModuleCommandHandler больше не показывает TaskDialog — работает в безголовом режиме. `ILogger` добавлен. — **S**. ✅ Выполнено.
 - [ ] **`StopOnFirstError` уважается в цикле экспорта.** Прервать на `!r.IsSuccess && stopOnFirstError`. — **S**.
-- [ ] **`CanExport` pre-check перед запуском координатора.** Если ни один процессор не может — показать причину в `TaskDialog`, не стартовать. — **S**.
+- [ ] **`CanExport` pre-check перед запуском координатора.** Если ни один процессор не может — залогировать и не стартовать. — **S**.
 - [ ] **`CanExport` — логировать причину отказа.** Каждый `return false` должен сопровождаться `_logger.LogWarning("... skipped: {Reason}", ...)`. — **S**.
 - [ ] **`DwgExportProcessor.ExportSheetsToDwg` — убрать `Thread.Sleep(100)`.** Вместо блокировки UI — нормальная обработка без задержки, либо `Task.Delay` на фоновом потоке (если причина — ожидание файловой системы). — **S**.
 
-**Done when:** пользователь явно выбирает форматы; кнопка на риббоне скрыта/неактивна, когда экспорт невозможен; `StopOnFirstError` работает; `Thread.Sleep(100)` удалён.
+**Done when:** `StopOnFirstError` работает; `Thread.Sleep(100)` удалён; `CanExport` логирует причины отказа.
 
 ### M3 — Coding Standards: правила DRY/KISS/YAGNI в IDE/CI (L)
 

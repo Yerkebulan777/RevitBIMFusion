@@ -1,13 +1,12 @@
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 using CommonUtils.Commands;
-using CommonUtils.FileSystem;
 using ExportModule.Core;
-using System.IO;
+using Microsoft.Extensions.Logging;
 
 namespace ExportModule.Commands;
 
-public sealed class ExportModuleCommandHandler(ExportCoordinator exportCoordinator) : ICommandHandler
+public sealed class ExportModuleCommandHandler(ExportCoordinator exportCoordinator, ILogger<ExportModuleCommandHandler> logger) : ICommandHandler
 {
     public Result Execute(CommandContext context, out string message)
     {
@@ -24,25 +23,15 @@ public sealed class ExportModuleCommandHandler(ExportCoordinator exportCoordinat
 
         if (doc.IsModified && string.IsNullOrEmpty(doc.PathName))
         {
-            _ = TaskDialog.Show("Предупреждение", "Документ не сохранен. Пожалуйста, сохраните документ перед экспортом.");
+            logger.LogWarning("Export cancelled: document is not saved");
+            message = "Документ не сохранен. Экспорт отменён.";
             return Result.Cancelled;
         }
 
         ExportRequest request = ExportRequest.FromDocument(doc);
 
-        TaskDialog dialog = new("Выбор форматов экспорта")
-        {
-            MainInstruction = "Выберите форматы для экспорта:",
-            MainContent = "Какие форматы вы хотите экспортировать?",
-            CommonButtons = TaskDialogCommonButtons.Ok | TaskDialogCommonButtons.Cancel,
-            DefaultButton = TaskDialogResult.Ok
-        };
-
-        if (dialog.Show() != TaskDialogResult.Ok)
-        {
-            return Result.Cancelled;
-        }
-
+        // Все доступные форматы экспортируются последовательно
+        // (в боевом режиме конфигурация задаётся через TaskFile.options)
         ExportConfiguration exportConfig = new()
         {
             ExportPdf = true,
@@ -63,30 +52,18 @@ public sealed class ExportModuleCommandHandler(ExportCoordinator exportCoordinat
         int successCount = results.Count(r => r.IsSuccess);
         int failureCount = results.Count - successCount;
 
-        var sb = new System.Text.StringBuilder();
-        sb.Append($"Экспорт завершен:\nУспешно: {successCount}\nОшибок: {failureCount}");
+        message = successCount > 0
+            ? $"Экспортировано: {successCount}, ошибок: {failureCount}"
+            : "Экспорт не выполнен";
+
+        logger.LogInformation("Export completed: {SuccessCount} succeeded, {FailureCount} failed", successCount, failureCount);
+
         if (failureCount > 0)
         {
-            sb.Append("\n\nОшибки:\n");
             foreach (ExportResult failure in results.Where(r => !r.IsSuccess))
-                sb.Append($"- {failure.Message}\n");
-        }
-        string resultMessage = sb.ToString();
-
-        _ = TaskDialog.Show("Результат экспорта", resultMessage);
-
-        if (successCount > 0 && request.OpenFolderAfterExport)
-        {
-            ExportResult? successfulResult = results.FirstOrDefault(r => r.IsSuccess);
-            if (successfulResult != null)
-            {
-                string? targetDirectory = Path.GetDirectoryName(successfulResult.OutputPath);
-                if (!string.IsNullOrEmpty(targetDirectory) && Directory.Exists(targetDirectory))
-                    ExplorerWindowService.OpenFolder(targetDirectory);
-            }
+                logger.LogWarning("Export failure: {Message}", failure.Message);
         }
 
-        message = successCount > 0 ? $"Экспортировано: {successCount}" : "Экспорт не выполнен";
         return successCount > 0 ? Result.Succeeded : Result.Failed;
     }
 }

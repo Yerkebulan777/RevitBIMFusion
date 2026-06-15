@@ -31,7 +31,7 @@ ExportModule/
               └─ DispatchedRevitCommand<ExportModuleCommandHandler> (CommonUtils)
                    └─ DI-scope → ExportModuleCommandHandler.Execute(...)
                         ├─ Проверка activeUIDocument и сохранения документа
-                        ├─ TaskDialog подтверждения запуска
+                        ├─ Экспорт всех доступных форматов (PDF/DWG/NWC)
                         ├─ Build ExportRequest (ExportRequest.FromDocument)
                         ├─ ExportCoordinator (через DI)  ← ✅
                         └─ Для каждого формата: coordinator.Export(uidoc, type, request)
@@ -86,11 +86,11 @@ ExportModule/
 - **`NwcExportProcessor.PrepareDocumentForNwcExport` — удаляет CAD-импорты без backup.** `doc.Delete(cadImportIds)` коммитится до основного экспорта. Если NWC-экспорт упадёт, CAD-связи потеряны навсегда.
 - **`NwcExportProcessor.GetOrCreate3DView` — permanent мусор в проекте.** 3D-вид `"3DNavisView"` создаётся и коммитится. Если экспорт упадёт — вид остаётся в браузере проекта навсегда.
 - **`SheetModelHelper.IsValidSheet` — магический фильтр `sheetNumber is > 0 and < 500`.** Листы с номером `0` или `>= 500` молча исключаются из экспорта без логирования. Никто не узнает, что лист не уехал.
-- **`ExportModuleCommandHandler` — диалог-пустышка.** `TaskDialog` говорит «выберите форматы», но UI выбора нет — только OK/Cancel. Все три формата захардкожены в `true`.
+- **`ExportModuleCommandHandler` теперь без UI.** Все TaskDialog удалены — Handler работает в безголовом режиме. `ILogger` добавлен через DI. `OpenFolderAfterExport` убран.
 
 ### 🟡 Medium — качество кода / отладка
 
-- **Логгеров `ILogger<T>` нет нигде в ExportModule.** `PdfExportProcessor`, `DwgExportProcessor`, `NwcExportProcessor` не получают `ILogger` через DI. `ExportModuleCommandHandler` тоже без логгера. При ошибке — только `TaskDialog` пользователю, в логах тишина.
+- **Логгеров `ILogger<T>` нет в процессорах.** `PdfExportProcessor`, `DwgExportProcessor`, `NwcExportProcessor` не получают `ILogger` через DI.
 - **`CanExport` не пишет причину отказа.** Все три `CanExport` возвращают `false` без логирования «почему». Оператор видит только «skipped: preconditions not met».
 - **`NwcExportProcessor` — пустые catch-блоки.** `catch { _ = transaction.RollBack(); }` — ошибка проглатывается, stack trace теряется.
 - **`ExportResult` и `ExportRequest` — mutable классы.** `public set` на всех свойствах. Любой процессор может мутировать общий объект.
