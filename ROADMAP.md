@@ -2,7 +2,10 @@
 
 ## Статус: в активной разработке
 
-> Семантическое версионирование. До **v1.0** API считается нестабильным. Политика — manual verification: сборка на ключевых конфигурациях (`Debug.R19`/`Debug.R23`/`Debug.R25`), code review, запуск в реальном Revit. Unit-тесты не используются.
+> Семантическое версионирование. До **v1.0** API считается нестабильным. Политика — manual verification: сборка на **трёх обязательных конфигурациях** (`Debug.R19` + `Debug.R23` + `Debug.R26`), code review, запуск в реальном Revit. Unit-тесты не используются.
+
+> **Все три платформы обязательны:** R19 (.NET Framework 4.7), R23 (.NET Framework 4.8), R26 (.NET 8.0-windows).
+> Пропуск любой из них — блокер для PR.
 
 ---
 
@@ -131,26 +134,40 @@
 
 **Done when:** список расхождений между `RevitBIMFusion` и `TelegramBot` либо закрыт, либо превращён в issues в `TelegramBot`-репо; в `BimPluginContract.md` появился `contractVersion`; бот умеет корректно интерпретировать «NotImplemented yet»; DTO/DTO-схемы совпадают; ResultFile пишется при любой ошибке.
 
-### M6 — WorkerBridge: production executor (L)
+### M6 — WorkerBridge: переключение исполнителя через конфиг (S) ✅ Частично
 
-> Цель: `IBimTaskExecutor` с двумя реализациями (`Mock`, `Export`), переключение через конфиг.
+> **Статус:** `IBimTaskExecutor` существует, `BimTaskExecutor` (production) реализован. Mock-исполнитель не нужен — исполнитель сразу production-ready.
 
-- [ ] **`IBimTaskExecutor` интерфейс.** Контракт: `TaskFile → ResultFile`. — **S**.
-- [ ] **`RevitExportBimTaskExecutor`, делегирующий в `ExportCoordinator` по `commandText`.** `PDF`/`DWG`/`NWC` маппинг. — **M**.
-- [ ] **Переключение исполнителя через конфиг без правки DI-регистрации.** `appsettings.json` или env. — **M**.
+- [x] **`IBimTaskExecutor` интерфейс.** Контракт: `TaskFile → ResultFile`. — **S**. ✅
+- [x] **`BimTaskExecutor`, делегирующий в `ExportCoordinator` по `commandText`.** `PDF`/`DWG`/`NWC` маппинг. — **M**. ✅
+- [ ] **Переключение исполнителя через конфиг без правки DI-регистрации.** `appsettings.json` или env. — **M**. ⬜
 
 ### M7 — v1.0 release (после M0–M6)
 
 **Release criteria для v1.0:**
 
-- [ ] Все пункты M0–M6 закрыты
-- [ ] CI/CD через GitHub Actions: сборка для всех 5 конфигураций на каждый push
-- [ ] `ROADMAP.md` секция «v0.x техдолг» полностью перенесена в CHANGELOG
-- [ ] `RevitExportBimTaskExecutor` используется в production (хотя бы один реальный кейс)
-- [ ] NuGet-пакет для `CommonUtils` / `RevitUtils` опубликован
+- [ ] CI/CD через GitHub Actions: сборка для всех 3 ключевых конфигураций на каждый push, ручной запуск для опциональных
+- [ ] Все пункты M2–M6 закрыты (по актуальному приоритету)
+- [ ] `BimTaskExecutor` используется в production (хотя бы один реальный кейс)
+- [ ] ~~NuGet-пакет для `CommonUtils` / `RevitUtils` опубликован~~ (YAGNI — нет потребителей)
 - [ ] `.editorconfig` принят командой, в PR review есть baseline-проверка
 - [ ] **Логирование в каждой команде и каждом экспорте** (закрывает M4)
-- [ ] **Контракт WorkerBridge ↔ TelegramBot синхронизирован** (закрывает M5)
+- [ ] **Контракт WorkerBridge ↔ TelegramBot синхронизирован** (закрывает M5, приоритет зависит от статуса бота)
+
+---
+
+## Рекомендуемый порядок работ
+
+> Основан на критическом пересмотре 2026-06-15. Полный текст — [`Docs/Recommendations.md`](Docs/Recommendations.md).
+
+| Приоритет | Работа | Обоснование |
+|-----------|--------|-------------|
+| 🔴 **1** | **CI/CD — GitHub Actions** (выделен из M7) | Без CI каждый PR рискует сломать платформу. R19 (net47) особенно уязвим — сборка только локально. |
+| 🔴 **2** | **M2 — UX-фиксы** | CanExport молча отказывает, StopOnFirstError не работает |
+| 🟠 **3** | **M4 — Logging audit** | Ключевые пути уже логируются, audit поднимет качество диагностики |
+| 🟠 **4** | **M5 — WorkerBridge sync** | 🔸 **Приоритет зависит от статуса Telegram Bot:** если бот в production → 🟠 Medium; если не введён → 🟢 Low (YAGNI) |
+| 🟢 **5** | **M3 — Coding Standards** | Analyzers уже включены. Warn-as-error имеет смысл только после CI |
+| 🟢 **6** | **M6 — WorkerBridge config switching** | YAGNI — пока один executor |
 
 ---
 
@@ -168,9 +185,8 @@
 - [ ] Поддержать `AUTORES` → внешний Python-скрипт по контракту
 - [ ] Поддержка вложенных `options` (типизированные DTO по `commandText`)
 - [ ] **Настройка путей экспорта.** Сейчас `ExportRequest.FromDocument` жёстко задаёт `BaseExportDirectory = "{RevitDir}/Export/"`. Нужно:
-  1. Читать `exportDirectory` из `TaskFile.options` (через WorkerBridge)
+  1. Для WorkerBridge: `BimTaskExecutor` создаёт `ExportRequest` с кастомным `BaseExportDirectory` из параметров команды (но **не из `TaskFile.options`** — это нарушает контракт BimPluginContract.md)
   2. Если не задан — использовать дефолт `{RevitDir}/Export/` (автосоздание уже есть в процессорах через `Directory.CreateDirectory`)
-  3. Для ручного режима (кнопка риббона) — добавить `ExportConfiguration.BaseExportDirectory`
 
 ### Инфраструктура
 
@@ -195,10 +211,10 @@
 | Версия | Планируемые включения |
 |--------|----------------------|
 | **v0.4** | **🔥 Текущая — M0 + M1 + 3 кнопки** |
-| v0.5   | M2 (UX-фиксы экспорта) |
-| v0.6   | M3 (Coding Standards) |
+| v0.5   | CI/CD (GitHub Actions) |
+| v0.6   | M2 (UX-фиксы экспорта) |
 | v0.7   | M4 (Logging audit) |
-| v0.8   | M5 (WorkerBridge ↔ TelegramBot integration audit) |
-| v0.9   | M6 (WorkerBridge production executor) |
-| **v1.0** | M7 — stable command contract, CI/CD, 3 production-ready модуля |
-| v1.x   | ParameterModule, SheetModule, NuGet packages |
+| v0.8   | M5 (WorkerBridge sync) / M3 (Coding Standards) |
+| v0.9   | M6 (WorkerBridge config switching) |
+| **v1.0** | M7 — stable, production-ready |
+| v1.x   | ParameterModule, SheetModule, NuGet packages (если появятся потребители) |

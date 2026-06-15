@@ -10,13 +10,11 @@
 | `DispatchedRevitCommand.cs` | Generic class | Revit `IExternalCommand` обёртка; создаёт DI scope, резолвит `THandler`, ловит исключения |
 | `CommandContext.cs` | Record/class | Иммутабельный снапшот: `Document`, `UiDocument`, `ActiveView`, `Selection` |
 | `CommandBehaviorAttribute.cs` | Attribute | Задаёт `TransactionMode` + `RegenerationOption`. Заменяет `[Transaction]` + `[Regeneration]`. |
-| `CopyResultToClipboardAttribute.cs` | Attribute | Помечает диспетчер для автокопирования `message` в clipboard после `Execute`. |
 
 ### Паттерн использования
 
 ```csharp
 [CommandBehavior(TransactionMode.Manual, RegenerationOption.Manual)]
-[CopyResultToClipboard]
 public sealed class MyDispatchedCommand : DispatchedRevitCommand<MyHandler>;
 
 public sealed class MyHandler(ILogger<MyHandler> logger) : ICommandHandler
@@ -54,4 +52,4 @@ var svc = ServiceProviderHost.GetRequiredService<MyService>();
 | Класс | Назначение |
 |-------|-----------|
 | `ArgumentGuard` | Проверки аргументов (`ThrowIfNull`, `ThrowIfEmpty`) |
-| `StringHelper` | Утилиты строк (в т.ч. `CopyToClipboard`, `NormalizeLength`, `ReplaceInvalidChars`) |
+| `StringHelper` | Утилиты строк (`NormalizeLength`, `ReplaceInvalidChars`) |

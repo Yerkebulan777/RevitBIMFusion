@@ -4,26 +4,31 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-RevitBIMFusion is an Autodesk Revit add-in for BIM automation and design tools. It supports Revit 2023-2026 using a modular architecture with dependency injection and structured logging.
+RevitBIMFusion is an Autodesk Revit add-in for BIM automation and design tools. It supports Revit 2019-2026 using a modular architecture with dependency injection and structured logging.
 
 ## ⚠️ CRITICAL: Cross-Platform Compatibility
 
-**ALL code MUST be compatible with BOTH .NET Framework 4.8 AND .NET 8.0-windows**
+**ALL code MUST be compatible with all target platforms**
 
-- Revit 2023-2024 use .NET Framework 4.8
-- Revit 2025-2026 use .NET 8.0-windows
+| Revit | Target Framework |
+|-------|-----------------|
+| 2019 | .NET Framework 4.7 |
+| 2023, 2024 | .NET Framework 4.8 |
+| 2025, 2026 | .NET 8.0-windows |
+
 - Write platform-agnostic code whenever possible
 - Use `#if NET5_0_OR_GREATER` or `#if !NET5_0_OR_GREATER` ONLY when framework APIs differ
-- ALWAYS test on all key configurations: `Debug.R19` (net47), `Debug.R23` (net48) and `Debug.R25` (net8.0-windows)
+- **ALWAYS test on ALL 3 key configurations:** `Debug.R19` (net47), `Debug.R23` (net48), `Debug.R26` (net8.0-windows)
 - NEVER use .NET 8.0-exclusive APIs without conditional compilation guards
+- NEVER assume only one framework will be used
 
 ## Build Commands
 
 ### Building
 ```powershell
 # Build for specific Revit version
-dotnet build -c "Debug R25"
-dotnet build -c "Release R26"
+dotnet build -c "Debug.R25"
+dotnet build -c "Release.R26"
 
 # Build all configurations
 dotnet build
@@ -32,12 +37,21 @@ dotnet build
 dotnet clean
 ```
 
-### Build Configurations
+### Build Configurations (dot form with `dotnet build`, space form in VS Configuration Manager)
 - `Debug.R19`, `Release.R19` → Revit 2019, .NET Framework 4.7, `REVIT2019` defined
 - `Debug.R23`, `Release.R23` → Revit 2023, .NET Framework 4.8, `REVIT2023` defined
 - `Debug.R24`, `Release.R24` → Revit 2024, .NET Framework 4.8, `REVIT2024` defined
 - `Debug.R25`, `Release.R25` → Revit 2025, .NET 8.0-windows, `REVIT2025` defined
 - `Debug.R26`, `Release.R26` → Revit 2026, .NET 8.0-windows, `REVIT2026` defined
+
+### ⚠️ Mandatory pre-commit verification
+Build on **ALL 3 key platforms** before every commit:
+```powershell
+dotnet build -c "Debug.R19"   # .NET Framework 4.7 (Revit 2019)
+dotnet build -c "Debug.R23"   # .NET Framework 4.8 (Revit 2023)
+dotnet build -c "Debug.R26"   # .NET 8.0-windows (Revit 2026)
+```
+These three cover all used .NET runtimes. Skipping any blocks PR.
 
 ### Running/Debugging
 - Revit launches automatically when starting debug (F5 in Visual Studio)
@@ -76,7 +90,6 @@ Commands follow a dispatch pattern separating Revit API plumbing from business l
 1. **Dispatched Command** (in `RevitBIMFusion/Commands/Dispatched/`):
    - Inherits `DispatchedRevitCommand<THandler>`
    - Decorated with `[CommandBehavior(TransactionMode, RegenerationOption)]` (replaces old `[Transaction]` + `[Regeneration]` pair)
-   - Optionally decorated with `[CopyResultToClipboard]` to copy the result message to the system clipboard
    - Automatically resolves handler from DI via `GetRequiredService<THandler>()`
 
 2. **Command Handler** (in module's `Commands/` folder):
@@ -111,8 +124,10 @@ public sealed class MyHandler(ILogger<MyHandler> logger, MyService service) : IC
 
 ### Logging
 - Use `Microsoft.Extensions.Logging.ILogger<T>` via constructor injection
-- All modules share a single log file: `~/Documents/RevitBIMFusion/RevitBIMFusion.log`
-- Serilog configured with Debug and File sinks, daily rolling interval
+- Log directory: `~/Documents/RevitBIMFusion/`
+- Each module (`ExportModule`, `WorkerBridge`) — separate `{Module}.log` file
+- Host, CommonUtils, RevitUtils — shared `RevitBIMFusion.log`
+- Serilog: Debug sink + File sink, daily rolling interval
 - Use structured logging: `_logger.LogInformation("Processing {Count} items", count)`
 
 ### MVVM Pattern
@@ -122,12 +137,12 @@ public sealed class MyHandler(ILogger<MyHandler> logger, MyService service) : IC
 
 ### Core Projects
 - **RevitBIMFusion**: Main add-in entry point, DI setup, ribbon UI, command dispatchers
-- **CommonUtils**: Shared utilities, command infrastructure (`ICommandHandler`, `DispatchedRevitCommand<THandler>`, `CommandContext`, `CommandBehaviorAttribute`, `CopyResultToClipboardAttribute`), hosting (`ServiceProviderHost`)
+- **CommonUtils**: Shared utilities, command infrastructure (`ICommandHandler`, `DispatchedRevitCommand<THandler>`, `CommandContext`, `CommandBehaviorAttribute`), hosting (`ServiceProviderHost`)
 - **RevitUtils**: Revit API helpers and extension methods
 
 ### Feature Modules
 - **ExportModule**: Export to various formats (PDF, DWG, NWC) via `ExportCoordinator` + `IExportProcessor` implementations
-- **WorkerBridge**: BIM Worker contract implementation (`TaskFile` / `ResultFile` JSON; см. [`Docs/BimPluginContract.md`](Docs/BimPluginContract.md)); `MockBimTaskExecutor` with 30-300s delay and 20% failure rate for local testing
+- **WorkerBridge**: BIM Worker contract implementation (`TaskFile` / `ResultFile` JSON; см. [`Docs/BimPluginContract.md`](Docs/BimPluginContract.md)); production executor `BimTaskExecutor` in host (`RevitBIMFusion/Infrastructure/Worker/`)
 
 ## Key Configuration Files
 
@@ -159,10 +174,12 @@ public sealed class MyHandler(ILogger<MyHandler> logger, MyService service) : IC
 - Minimize transaction count by batching modifications
 
 ### Testing Cross-Platform Code
-When making changes that could have platform-specific behavior:
-1. Build with `Debug.R23` configuration (net48)
-2. Build with `Debug.R25` configuration (net8.0-windows)
-3. Test runtime behavior in both Revit 2024 and Revit 2025+ if possible
+When making changes that could have platform-specific behavior, **always build on ALL 3 key configurations**:
+1. `Debug.R19` — .NET Framework 4.7 (Revit 2019)
+2. `Debug.R23` — .NET Framework 4.8 (Revit 2023)
+3. `Debug.R26` — .NET 8.0-windows (Revit 2026)
+
+These three cover all used .NET runtimes. Do NOT skip any.
 
 ### Common Patterns
 
@@ -200,8 +217,8 @@ Each module has its own `AGENTS.md` — load only what's relevant to the task to
 |--------|-----------|-----------|
 | RevitBIMFusion (host) | [`RevitBIMFusion/AGENTS.md`](RevitBIMFusion/AGENTS.md) | DI setup, ribbon, dispatched commands, availability controllers |
 | ExportModule | [`ExportModule/AGENTS.md`](ExportModule/AGENTS.md) | Export flow, IExportProcessor, adding new formats |
-| WorkerBridge | [`WorkerBridge/AGENTS.md`](WorkerBridge/AGENTS.md) | TaskFile/ResultFile contract, atomic write, mock executor |
-| CommonUtils | [`CommonUtils/AGENTS.md`](CommonUtils/AGENTS.md) | ICommandHandler, CommandContext, ServiceProviderHost, utilities |
+| WorkerBridge | [`WorkerBridge/AGENTS.md`](WorkerBridge/AGENTS.md) | TaskFile/ResultFile contract, atomic write, BimTaskExecutor |
+| CommonUtils | [`CommonUtils/AGENTS.md`](CommonUtils/AGENTS.md) | ICommandHandler, CommandContext, ServiceProviderHost, file system utilities |
 | RevitUtils | [`RevitUtils/AGENTS.md`](RevitUtils/AGENTS.md) | Revit API helpers by category (geometry, params, views, etc.) |
 
 Modules may also contain:
@@ -213,6 +230,7 @@ Modules may also contain:
 - [`Docs/BimPluginContract.md`](Docs/BimPluginContract.md) — TaskFile/ResultFile JSON contract (WorkerBridge)
 - [`Docs/Performance.md`](Docs/Performance.md) — performance patterns for large Revit models
 - [`Docs/Modules.md`](Docs/Modules.md) — full module index with file tables
+- [`Docs/Recommendations.md`](Docs/Recommendations.md) — strategic recommendations, risk assessment, best practices audit
 
 <!-- gitnexus:start -->
 # GitNexus — Code Intelligence

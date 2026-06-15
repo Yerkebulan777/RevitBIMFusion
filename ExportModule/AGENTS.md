@@ -80,23 +80,36 @@ PDF-кнопка доступна только на Revit 2023+ (`#if !REVIT2019
 5. Добавить кнопку в `RibbonPanelBuilder`.
 6. При необходимости — обновить `AGENTS.md` и `ALGORITHM.md`.
 
-## Известные ограничения (техдолг)
+## Результаты статического анализа (2026-06-15)
 
-> ✅ M0 (Critical fixes) и M1 (DI + гигиена) выполнены — см. [ROADMAP.md](../ROADMAP.md).
-
-### 🟠 High — потеря данных / зависание Revit
-
-- *(пусто — M0 закрыл критические проблемы)*
+> Все критические и высокие риски (M0) исправлены. Ниже — оставшиеся проблемы, найденные при полном проходе по проекту.
 
 ### 🟡 Medium — качество кода / отладка
 
-- **`CanExport` не пишет причину отказа.** Все три `CanExport` возвращают `false` без логирования «почему». Оператор видит только «skipped: preconditions not met».
-- **`StopOnFirstError` объявлен в `ExportConfiguration`, но `ExportConfiguration` удалён** — больше не актуально.
+- **`CanExport` не пишет причину отказа.** Все три `CanExport` возвращают `false` без логирования «почему». Оператор видит только «skipped: preconditions not met». (M2)
+- **`BimTaskExecutor` открывает папку экспорта в headless-режиме.** `ExportRequest.FromDocument` создаёт request с `OpenFolderAfterExport = true`. При запуске через WorkerBridge (Telegram Bot) на сервере открывается Explorer. Нужно передавать `OpenFolderAfterExport = false` явно (не читать из `TaskFile.options` — это нарушает контракт BimPluginContract.md). (M5)
+- **`Thread.Sleep(1000)` остаётся в `PathHelper.cs` и `RevitFileHelper.cs`.** Эти паузы используются для ожидания файловых операций — не в ExportModule, но потенциально медленные. Помечено для ревью в M2/M6.
+- **Пустые `catch { }` остались в `SharedParameterHelper.cs`.** Комментарий `/* best effort cleanup */` — ошибка проглатывается. Помечено для ревью в M3.
 
 ### 🟢 Low — косметика
 
-- `BimTaskExecutor` — `ResultFile.OutputFiles` всегда массив из 1 файла (хотя контракт поддерживает множество).
-- `SheetModelHelper.SortSheetModels` — `StringBuilder(folderItems.Count())`: конструктору передаётся `count` вместо `capacity`, `Count()` выполняется впустую.
+- **`BimTaskExecutor` — `ResultFile.OutputFiles` всегда массив из 1 файла** (хотя контракт поддерживает множество). (M5)
+- **`SheetModelHelper.SortSheetModels` — `StringBuilder(folderItems.Count())`:** конструктору передаётся `count` вместо `capacity`, `Count()` выполняется впустую.
+- **`CA1860: Prefer Count over Any()`** — 10 мест в ExportModule/RevitUtils, где `.Any()` на коллекциях можно заменить на проверку `.Count > 0` для производительности. Анализатор уже выдаёт предупреждения.
+
+### 🔍 Не найдено
+
+| Проверка | Результат |
+|---------|-----------|
+| Empty `catch { }` в ExportModule | ✅ Нет (M1.3) |
+| `Thread.Sleep()` в ExportModule | ✅ Нет (M1.5) |
+| `get_Geometry()` в ExportModule | ✅ Нет (M0.1) |
+| Mutable ExportResult/ExportRequest | ✅ Immutable (M1.2) |
+| Duplicate key crash в ExportCoordinator | ✅ Защита (M0.2) |
+| CAD-импорты удаляются без спроса | ✅ Нет (M0.3) |
+| Мусорные 3D-виды после ошибки NWC | ✅ Чистятся (M0.4) |
+| Магический фильтр листов | ✅ Убран (M0.5) |
+| Сборка (0 errors, 0 new warnings) | ✅ `Debug.R25` |
 
 Детальный план — в [`ROADMAP.md`](../ROADMAP.md).
 

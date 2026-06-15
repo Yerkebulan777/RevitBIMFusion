@@ -13,6 +13,13 @@
 - **M1 — ExportModule: DI + базовая гигиена (4 задачи).** `ILogger<T>` через DI во все 3 процессора (Pdf/Dwg/NwcExportProcessor). `ExportResult` и `ExportRequest` — immutable (readonly свойства, приватные конструкторы). Пустые `catch` в `NwcExportProcessor` заменены на логирование. Мёртвый `SpinWait` удалён из `DwgExportProcessor`. `Thread.Sleep(100)` удалён из `DwgExportProcessor`.
 - **ExportModule/AGENTS.md: раздел Приоритет №1 заменён на «Готово», структура обновлена.**
 - **ROADMAP.md: M0, M1, Приоритет №1 отмечены как выполненные.**
+
+### Security / Audit
+- **Docs/Recommendations.md: создан документ со стратегическими рекомендациями.** Приоритеты работ, архитектурные улучшения, процессные рекомендации (CI/CD), сводка рисков.
+- **ROADMAP.md: добавлен «Рекомендуемый порядок работ».** Приоритизация M2 → M4 → M5 → M3 → M6 с обоснованием.
+- **Docs/Recommendations.md: добавлен раздел «Оценка соответствия best practices».** SOLID (8/10), DRY/KISS/YAGNI (8/10), .NET Practices (7/10), Revit Practices (7/10), DI (9/10), Code Organization (9/10), Build/Deploy (6/10), Documentation (9/10), Error Handling (7/10), Performance (7/10). Итого: 77/100. Топ-5 расхождений: CI/CD, Nice3point.Revit.Extensions, тесты, версионирование, ручные FilteredElementCollector.
+- **AGENTS.md, CONTRIBUTING.md, ROADMAP.md, Architecture.md, README.md: все доки обновлены — обязательная проверка сборки на R19 + R23 + R26.**
+- **Полный статический анализ ExportModule.** Проверены: пустые `catch`, `Thread.Sleep`, `get_Geometry`, дубликаты ключей, immutable DTO, утечка CAD-импортов, мусорные 3D-виды, магические фильтры. В ExportModule/AGENTS.md добавлена сводная таблица «Не найдено» (все критические риски закрыты). Оставшиеся Medium/Low проблемы (CanExport без лога, BimTaskExecutor открывает папку, пустые `catch` в SharedParameterHelper) задокументированы.
 - **Документация оптимизирована:** устранены дубли, файлы ссылаются друг на друга:
   - `AGENTS.md` (root): архитектура заменена ссылками на `Docs/Architecture.md`
   - `Docs/Modules.md`: пофайловые таблицы заменены ссылками на модульные `AGENTS.md`

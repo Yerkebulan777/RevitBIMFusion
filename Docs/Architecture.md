@@ -48,7 +48,14 @@ Scrutor **не используется** — при аудите выяснил
 | 2025 | .NET 8.0-windows | R25 | `REVIT2025` |
 | 2026 | .NET 8.0-windows | R26 | `REVIT2026` |
 
-Весь код обязан компилироваться на обеих платформах. `#if NET5_0_OR_GREATER` — только когда API платформ реально различаются.
+Весь код обязан компилироваться на **всех 3 ключевых платформах**: .NET Framework 4.7 (R19), .NET Framework 4.8 (R23), .NET 8.0-windows (R26). `#if NET5_0_OR_GREATER` — только когда API платформ реально различаются.
+
+**Проверка перед каждым PR:**
+```powershell
+dotnet build -c "Debug.R19"
+dotnet build -c "Debug.R23"
+dotnet build -c "Debug.R26"
+```
 
 ---
 
@@ -117,6 +124,8 @@ public static class YourModule
 | Command Handler | `Scoped` (живёт в рамках одной команды) |
 | Stateless executor / coordinator | `Singleton` |
 | Short-lived service | `Transient` |
+
+> ⚠️ `ExportCoordinator` — `Transient` (а не Singleton), т.к. содержит per-command состояние (словарь процессоров).
 
 ---
 

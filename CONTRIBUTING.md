@@ -9,7 +9,7 @@
 - Visual Studio 2022 (или Rider)
 - .NET Framework 4.7 / 4.8 SDK
 - .NET 8.0 SDK
-- Autodesk Revit 2023–2026 (для отладки)
+- Autodesk Revit 2019–2026 (для отладки; R19 — .NET Framework 4.7, R23/R24 — .NET Framework 4.8, R25/R26 — .NET 8.0-windows)
 
 ---
 
@@ -26,13 +26,15 @@ dotnet build
 dotnet clean
 ```
 
-| Конфигурация | Framework | Версия Revit |
-|-------------|-----------|-------------|
-| Debug/Release R19 | net47 | Revit 2019 |
-| Debug/Release R23 | net48 | Revit 2023 |
-| Debug/Release R24 | net48 | Revit 2024 |
-| Debug/Release R25 | net8.0-windows | Revit 2025 |
-| Debug/Release R26 | net8.0-windows | Revit 2026 |
+| Конфигурация | Framework | Версия Revit | Статус проверки |
+|-------------|-----------|-------------|----------------|
+| Debug/Release R19 | net47 | Revit 2019 | ✅ Обязательно перед каждым PR |
+| Debug/Release R23 | net48 | Revit 2023 | ✅ Обязательно перед каждым PR |
+| Debug/Release R24 | net48 | Revit 2024 | 🟢 Опционально (R23-совместимый) |
+| Debug/Release R25 | net8.0-windows | Revit 2025 | 🟢 Опционально (R26-совместимый) |
+| Debug/Release R26 | net8.0-windows | Revit 2026 | ✅ Обязательно перед каждым PR |
+
+> **R19 (net47)**, **R23 (net48)**, **R26 (net8.0-windows)** — три платформы, обязательные к проверке. R24 и R25 проверять опционально (они используют те же рантаймы).
 
 ---
 
@@ -91,11 +93,13 @@ public sealed class MyHandler(ILogger<MyHandler> logger, MyService service) : IC
 #endif
 ```
 
-После любых изменений проверять сборку:
+После любых изменений **обязательно** проверять сборку на **всех 3 ключевых платформах**:
 ```powershell
-dotnet build -c "Debug R23"   # net48
-dotnet build -c "Debug R25"   # net8.0-windows
+dotnet build -c "Debug.R19"   # .NET Framework 4.7 (R19)
+dotnet build -c "Debug.R23"   # .NET Framework 4.8 (R23)
+dotnet build -c "Debug.R26"   # .NET 8.0-windows (R26)
 ```
+Эти три конфигурации покрывают все используемые .NET runtime. Пропуск любой из них — блокер для PR.
 
 ### Revit API
 
@@ -159,20 +163,18 @@ trans.Commit();
 ### Как проверять
 
 ```powershell
-# 1. Сборка — 0 errors, минимальное warnings
-cd C:/Users/y.zhumabayev/Yandex.Disk/Repository/RevitBIMFusion
-dotnet build -c "Debug.R25" 2>&1 | findstr /c:"error"
+# 1. Сборка — 0 errors на всех 3 платформах (обязательно!)
+dotnet build -c "Debug.R19"   # .NET Framework 4.7 (Revit 2019)
+dotnet build -c "Debug.R23"   # .NET Framework 4.8 (Revit 2023)
+dotnet build -c "Debug.R26"   # .NET 8.0-windows (Revit 2026)
 
-# 2. Мёртвый код — поиск неиспользуемых классов
-grep -rn "class \w+Helper" RevitUtils/Helpers/ | findstr -v "UnitManager\|TransactionHelper\|SheetModelHelper"
-
-# 3. Опасные паттерны — поиск запрещённых API
+# 2. Опасные паттерны — поиск запрещённых API
 grep -rn "get_Geometry\|Thread\.Sleep\|catch\s*\{" --include="*.cs"
 
-# 4. Cross-TFM — проверить на обеих платформах
-dotnet build -c "Debug.R23"
-dotnet build -c "Debug.R25"
+# 3. Cross-TFM пути — File.Move с overwrite, UiApplication, #if-секции — проверить grep'ом на NET5_0_OR_GREATER
 ```
+
+> ⚠️ RevitUtils — frozen zone. Не удаляйте существующие файлы даже если кажутся неиспользуемыми.
 
 ### Какие проблемы ловили раньше
 
@@ -225,7 +227,7 @@ var rooms = new FilteredElementCollector(doc)
 ## Pull Request
 
 1. Ветка от `master`
-2. Сборка проходит на `Debug R23` и `Debug R25`
+2. Сборка проходит на **всех 3 ключевых конфигурациях**: `Debug R19`, `Debug R23`, `Debug R26`
 3. Новый модуль — новый `ALGORITHM.md` в папке модуля
 4. Обновить `CHANGELOG.md` в секции `[Unreleased]`
 5. Для production-изменений WorkerBridge — проверить соответствие `BimPluginContract.md`

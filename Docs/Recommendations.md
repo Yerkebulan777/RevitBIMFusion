@@ -1,0 +1,202 @@
+# Рекомендации по проекту
+
+> Актуально на: 2026-06-15 | Версия: v0.4
+
+---
+
+## 1. Приоритет дальнейших работ
+
+Текущий статус: **M0 (Critical fixes) ✅ + M1 (DI/гигиена) ✅ + 3 кнопки экспорта ✅**
+
+> **Ключевое изменение:** CI/CD из M7 (v1.0) поднят на первое место. Без CI сборка на 3 платформах — только локально, ошибки R19 не ловятся до production.
+
+| Рекомендация | Приоритет | Почему | Куда смотреть |
+|-------------|-----------|--------|---------------|
+| **CI/CD — GitHub Actions** | 🔴 **Высокий** | Без CI каждый PR рискует сломать платформу. R19 (net47) особенно уязвим — сборка только локально. | Выделен из M7 в отдельный трек |
+| **M2 — UX-фиксы** | 🔴 **Высокий** | `CanExport` молча отказывает, `StopOnFirstError` не работает. | [`ROADMAP.md → M2`](../ROADMAP.md) |
+| **M4 — Logging audit** | 🟠 **Средний** | Ключевые пути уже логируются, audit поднимет диагностику. 16 `LogX` на 80 файлов — не критично. | [`ROADMAP.md → M4`](../ROADMAP.md) |
+| **M5 — WorkerBridge/Telegram** | 🟠 **Средний** / 🟢 **Низкий** | 🔸 **Приоритет зависит от статуса Telegram Bot.** Если бот в production — 🟠 Medium. Если не введён — 🟢 Low (YAGNI) | [`ROADMAP.md → M5`](../ROADMAP.md) |
+| **M3 — Coding Standards** | 🟢 **Низкий** | Analyzers включены, `.editorconfig` настроен. Warn-as-error только после CI. | [`ROADMAP.md → M3`](../ROADMAP.md) |
+| **M6 — Config switching** | 🟢 **Низкий** | YAGNI — пока один executor | [`ROADMAP.md → M6`](../ROADMAP.md) |
+
+---
+
+## 2. Архитектурные рекомендации
+
+### 2.1. Сократить число `new FilteredElementCollector` → заменить на `Nice3point.Revit.Extensions`
+
+**Проблема:** 31 ручной вызов `new FilteredElementCollector(...)` по проекту — 6 в `ExportModule`, 23 в `RevitUtils`, 2+ в остальных.
+
+**Риски:**
+- `ExportModule` (Tier 3) нарушает правило слоёв (должен идти через `RevitUtils`)
+- `RevitUtils` (Tier 2) не использует `Nice3point.Revit.Extensions` (0 из 34 файлов)
+- Дублирование логики фильтрации в каждом процессоре/хелпере
+
+**Рекомендация:**
+Рефакторинг `RevitUtils` — заменить ручные коллекторы на `Nice3point.Revit.Extensions` (`doc.CollectElements().OfClass<T>()`). **Не добавлять новые ручные хелперы** в `RevitUtils` — это усугубит проблему. Детальный roadmap — в [`CONTRIBUTING.md → Слои зависимостей`](../CONTRIBUTING.md#слои-зависимостей-revitutils--nice3pointrevitextensions).
+
+```csharp
+// ✅ Правильный паттерн для CanExport (после рефакторинга RevitUtils)
+// Вместо:
+var collector = new FilteredElementCollector(doc).OfClass(typeof(ViewSheet));
+return collector.Any();
+
+// Использовать:
+doc.CollectElements().OfClass<ViewSheet>().Any();
+
+// Или, через RevitUtils (если хелпер уже существует):
+ViewHelper.HasSheets(doc);
+```
+
+### 2.2. Убрать `OpenFolderAfterExport` из headless-режима
+
+**Проблема:** `BimTaskExecutor` (WorkerBridge — серверный режим) создаёт `ExportRequest` через `FromDocument()`, который устанавливает `OpenFolderAfterExport = true`. Это открывает Explorer на сервере.
+
+**Рекомендация:** `BimTaskExecutor` должен создавать `ExportRequest` с явным `OpenFolderAfterExport = false` при запуске через WorkerBridge. **Не читать из `TaskFile.options`** — это нарушит контракт `BimPluginContract.md`, где `options` помечен как «не читается исполнителем». См. M5.
+
+### 2.3. Immutable DTO уже хорошо, но можно пойти дальше
+
+`ExportResult` и `ExportRequest` теперь immutable (M1). **Рекомендация:** рассмотреть `record` вместо класса для DTO в новом коде:
+
+```csharp
+// Для будущих DTO:
+public record ExportResult(bool IsSuccess, string Message, TimeSpan Duration, string OutputPath);
+```
+
+Но для существующих — не менять (YAGNI — код работает).
+
+---
+
+## 3. Процессные рекомендации
+
+### 3.1. CI/CD через GitHub Actions
+
+**Текущее состояние:** Нет CI. Сборка только локально.
+
+**Рекомендация:** Добавить GitHub Actions workflow для:
+- Сборки на `Debug.R23` + `Debug.R25` на каждый push
+- Проверки `warning-as-error` (после M3)
+- Заливки `.addin` как артефакта
+
+**Минимальный `.github/workflows/build.yml` (3 платформы: R19 + R23 + R26):**
+```yaml
+name: Build RevitBIMFusion
+on: [push, pull_request]
+jobs:
+  build:
+    runs-on: windows-latest
+    strategy:
+      matrix:
+        config: [Debug.R19, Debug.R23, Debug.R26]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - run: dotnet build -c ${{ matrix.config }}
+```
+
+> `windows-latest` содержит .NET Framework 4.7+ SDK по умолчанию — отдельный SDK для net48/net47 не нужен. `dotnet-version: 8.0.x` достаточно для всех конфигураций.
+
+### 3.2. Версионирование
+
+**Текущее состояние:** `v0.4`. Semantic Versioning принят, но в коде нет `AssemblyVersion` / `FileVersion`.
+
+**Рекомендация:** Добавить `Directory.Build.props`:
+```xml
+<PropertyGroup>
+  <VersionPrefix>0.4.0</VersionPrefix>
+  <FileVersion>0.4.0.0</FileVersion>
+</PropertyGroup>
+```
+
+### 3.3. Чистка старых `obj` / `bin` дубликатов
+
+**Проблема:** В сборке видны предупреждения `MSB4011` — повторный импорт `.targets` из-за дублирующихся файлов в `obj/` (копия с компьютера TP-PC52).
+
+**Рекомендация:** `dotnet clean` + удаление дублирующихся файлов вручную.
+
+---
+
+## 4. Производительность
+
+### 4.1. `CanExport()` в `NwcExportProcessor`
+
+После M0.1 `get_Geometry()` заменён на `e.Category != null`. **Проверка:** `collector.Any()` остановится на первом же элементе с категорией — это быстро.
+
+**Но:** на пустом документе (0 элементов) всё равно будет полный проход по пустому коллектору. Это безопасно.
+
+### 4.2. Hot loop в `DwgExportProcessor`
+
+`ExportSheetsToDwg` теперь без `Thread.Sleep(100)` — фриз Revit убран. `logger.LogDebug` per-sheet — допустимо, т.к. `Debug` уровень обычно отключён в production.
+
+### 4.3. `StringBuilder` в `SheetModelHelper`
+
+```csharp
+StringBuilder builder = new(folderItems.Count());
+```
+Конструктору передаётся `Count()` как `capacity`. `folderItems` — `string[]` (из `Directory.GetFiles`), у которого есть свойство `Length`. `Count()` — LINQ-метод на `IEnumerable<>`, делает лишний проход. **Рекомендация:** `new StringBuilder(folderItems.Length)` (свойство массива, без LINQ).
+
+---
+
+## 5. Сводка текущих рисков
+
+| Риск | Severity | Статус | Кому мешает |
+|------|----------|--------|-------------|
+| Нет CI/CD — сборка только локально | 🔴 **High** | Не выделен в milestone | Все разработчики |
+| Нет логов на production | 🟠 Medium | M4 вторым приоритетом | Поддержка |
+| `CanExport` молча отказывает | 🟠 Medium | M2 первым приоритетом | Пользователи |
+| Telegram Bot может рассинхронизироваться | 🟠/🟢 Medium/Low | M5 — conditional | Интеграция |
+| `BimTaskExecutor` открывает Explorer на сервере | 🟠 Medium | M5 не начат | Сервер |
+| 31 ручной `FilteredElementCollector` не использует Nice3point | 🟡 Low | Документирован | Разработчики |
+| Нет тестов (policy) | 🟢 Note | Сознательное решение | — |
+
+---
+
+## 6. Оценка соответствия best practices (2026-06-15)
+
+| Категория | Оценка | Ключевое, что осталось |
+|-----------|--------|----------------------|
+| SOLID | 8/10 | Разделить CanExport/Execute |
+| DRY/KISS/YAGNI | 8/10 | 31 ручной FilteredElementCollector |
+| .NET Practices | 7/10 | CI/CD, версионирование |
+| Revit Practices | 7/10 | Nice3point.Revit.Extensions не используется |
+| Dependency Injection | 9/10 | — |
+| Code Organization | 9/10 | — |
+| Build/Deploy | 6/10 | **CI/CD — главный пробел** |
+| Documentation | 9/10 | ADR не ведутся |
+| Error Handling | 7/10 | CanExport без лога (M2) |
+| Performance | 7/10 | CA1860/CA1851 (M3) |
+| **Итого** | **77/100** | |
+
+### Топ-5 расхождений с best practices
+
+1. ❌ **Нет CI/CD** — ни один Revit add-in не должен быть без CI
+2. ❌ **Nice3point.Revit.Extensions не используется** — платим за пакет, игнорируем API (0 из 34 файлов)
+3. ⚠️ **Нет тестов** — сознательное решение, но ручная верификация масштабируется плохо
+4. ❌ **Нет AssemblyVersion** — семвер есть только в ROADMAP.md
+5. ⚠️ **31 ручной FilteredElementCollector** — задокументированный техдолг (roadmap в CONTRIBUTING.md)
+
+### Что делать с этим списком
+
+- **Перед каждым PR** — проверять CI-шаги (локально, пока нет CI/CD)
+- **Перед v1.0** — закрыть M0-M6, что автоматически поднимет оценку до ~85/100
+- **Раз в квартал** — пересматривать этот список и обновлять оценки
+
+---
+
+## 7. Если бы я начинал проект заново
+
+1. **Оставить** паттерн `DispatchedRevitCommand<THandler>` + DI — оправдал себя.
+2. **Использовать** `Nice3point.Revit.Extensions` с первого дня — не писать свои хелперы.
+3. **CI/CD с первого коммита** — GitHub Actions на Windows.
+4. **Immutable DTO с `record`** — меньше кода, иммутабельность бесплатно.
+5. **WorkerBridge — добавить только после спецификации Telegram Bot контракта** (когда контракт ясен). Сейчас он уже существует, и его синхронизация с ботом (M5) — актуальная задача.
+
+---
+
+## 8. История изменений документа
+
+| Дата | Изменение |
+|------|-----------|
+| 2026-06-15 | Создан. Разделы: приоритеты, архитектура, CI/CD, производительность, риски, best practices compliance |
