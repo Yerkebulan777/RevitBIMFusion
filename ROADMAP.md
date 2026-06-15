@@ -17,6 +17,8 @@
 | Поддержка Revit 2019 / 2023 / 2024 / 2025 / 2026 | ✅ Готово |
 | Availability controllers (10 сценариев) | ✅ Готово |
 
+> **Политика: unit-тесты не используются.** Тестовые проекты (xUnit/NUnit и пр.) не создаются, в roadmap не планируются. Верификация — ручная: запуск в реальном Revit, инспекция артефактов экспорта, code review, сборка на всех ключевых конфигурациях (`Debug.R19`/`Debug.R23`/`Debug.R25`).
+
 ### ExportModule — техдолг (выявлен при code review)
 
 > Базовый экспорт PDF/DWG/NWC работает end-to-end (кнопка на риббоне → `ExportModuleCommandHandler` → `ExportCoordinator` → `IExportProcessor`). Но в реализации есть конкретные проблемы, которые нужно закрыть до v1.0.

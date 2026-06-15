@@ -11,6 +11,12 @@
 - `IBimTaskExecutor` интерфейс и `BimTaskExecutor` (host-имплементация, `RevitBIMFusion/Infrastructure/Worker/`) — маппинг команд `PDF`/`DWG`/`NWC` на `ExportCoordinator`
 - `[CopyResultToClipboard]` на `ExportModuleDispatchedCommand` — результат экспорта теперь автокопируется в clipboard, как у `WorkerDispatchedCommand`
 
+### Removed
+- Тестовый проект `WorkerBridge.Tests` (xUnit) вместе с пакетами `Microsoft.NET.Test.Sdk`, `xunit`, `xunit.runner.visualstudio` и записями в `RevitBIMFusion.sln`. Тесты больше не входят в workflow проекта.
+
+### Changed
+- **Политика проекта: unit-тесты не используются.** Тестовые проекты (xUnit/NUnit и пр.) не создаются и в ROADMAP не планируются. Верификация — ручная: запуск в реальном Revit, инспекция артефактов экспорта, code review, сборка на ключевых конфигурациях.
+
 ---
 
 ## [0.3.0] — 2026-06
