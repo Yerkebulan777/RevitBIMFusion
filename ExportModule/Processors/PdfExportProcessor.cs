@@ -2,7 +2,7 @@
 using Autodesk.Revit.UI;
 using CommonUtils.FileSystem;
 using ExportModule.Core;
-using RevitUtils.Models;
+using Microsoft.Extensions.Logging;
 using System.Diagnostics;
 using System.IO;
 using SheetModelUtility = RevitUtils.Helpers.SheetModelHelper;
@@ -16,7 +16,7 @@ namespace ExportModule.Processors
     /// <summary>
     /// Процессор экспорта в PDF
     /// </summary>
-    public class PdfExportProcessor : IExportProcessor
+    public class PdfExportProcessor(ILogger<PdfExportProcessor> logger) : IExportProcessor
     {
         public ExportType Type => ExportType.Pdf;
         public string FileExtension => ".pdf";
@@ -34,12 +34,14 @@ namespace ExportModule.Processors
                 string outputFilePath = Path.Combine(exportDirectory, $"{request.RevitFileName}{FileExtension}");
 
                 // Получаем листы для экспорта
-                List<SheetModel> sheets = SheetModelUtility.GetSortedSheetModels(uidoc.Document, true, out string sheetLog);
+                List<RevitUtils.Models.SheetModel> sheets = SheetModelUtility.GetSortedSheetModels(uidoc.Document, true, out string sheetLog);
 
                 if (!sheets.Any())
                 {
                     return ExportResult.Failure("No valid sheets found for PDF export");
                 }
+
+                logger.LogInformation("Starting PDF export for {FileName}, {SheetCount} sheets", request.RevitFileName, sheets.Count);
 
                 // Создаем PDF опции
                 PDFExportOptions pdfOptions = CreatePDFOptions(request.RevitFileName,
@@ -49,9 +51,11 @@ namespace ExportModule.Processors
                 List<ElementId> sheetIds = sheets.Select(s => s.SheetId).ToList();
                 bool success = uidoc.Document.Export(exportDirectory, sheetIds, pdfOptions);
 
+                stopwatch.Stop();
+
                 if (success)
                 {
-                    stopwatch.Stop();
+                    logger.LogInformation("PDF export completed in {Elapsed:F2}s", stopwatch.Elapsed.TotalSeconds);
 
                     if (request.OpenFolderAfterExport && File.Exists(outputFilePath))
                     {
@@ -62,11 +66,14 @@ namespace ExportModule.Processors
                 }
                 else
                 {
+                    logger.LogError("PDF export failed - unknown error");
                     return ExportResult.Failure("PDF export failed - unknown error");
                 }
             }
             catch (Exception ex)
             {
+                stopwatch.Stop();
+                logger.LogError(ex, "PDF export failed");
                 return ExportResult.Failure($"PDF export exception: {ex.Message}");
             }
         }
@@ -85,7 +92,7 @@ namespace ExportModule.Processors
             return collector.Any();
         }
 
-        private PDFExportOptions CreatePDFOptions(string fileName, ColorDepthType colorType)
+        private static PDFExportOptions CreatePDFOptions(string fileName, ColorDepthType colorType)
         {
             return new PDFExportOptions
             {
@@ -107,7 +114,7 @@ namespace ExportModule.Processors
             };
         }
 
-        private void OpenFolder(string folderPath)
+        private static void OpenFolder(string folderPath)
         {
             ExplorerWindowService.OpenFolder(folderPath);
         }

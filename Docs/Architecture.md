@@ -18,7 +18,7 @@ RevitBIMFusion.sln
 | Категория | Проект в решении | Назначение | Признаки |
 |---|---|---|---|
 | **Host** | `RevitBIMFusion/` | Точка входа AddIn, DI-корень, риббон, dispatched commands. Один в решении. | Реализует `IExternalApplication` (`Application.cs`). Содержит `ServiceCollectionBuilder.Build()`. |
-| **Module** (feature) | `ExportModule/` | Пользовательская фича. Делает что-то полезное **в Revit**. | Имеет кнопку на риббоне. Имеет handler, реализующий `ICommandHandler`. Фича = «X в Revit». |
+| **Module** (feature) | `ExportModule/` | Пользовательская фича. Делает что-то полезное **в Revit**. | Имеет кнопку(и) на риббоне. Имеет handler(ы), реализующие `ICommandHandler`. Фича = «X в Revit». |
 | **Bridge** (adapter) | `WorkerBridge/` | Адаптер к внешней системе (BIM Worker / Telegram Bot) через контракт `TaskFile`/`ResultFile`. | Имеет кнопку на риббоне, но фича — **не** «сделать X в Revit», а «принять задачу от внешней системы и выполнить её». Реализует transport-протокол, а не Revit-операцию. |
 | **Infrastructure** | `CommonUtils/`, `RevitUtils/` | Stateless хелперы и примитивы. Используются другими проектами. | **Не имеют** собственных dispatched commands. Не имеют собственных кнопок. |
 
@@ -32,7 +32,7 @@ Scrutor **не используется** — при аудите выяснил
 или неиспользуемыми атрибутами).
 
 Явная регистрация:
-- `ExportModuleModule.RegisterServices` — процессоры (`IExportProcessor`), координатор, handler
+- `ExportModuleModule.RegisterServices` — процессоры (`IExportProcessor`), координатор, 3 хендлера
 - `WorkerBridgeModule.RegisterServices` — `WorkerCommandHandler`
 - `ServiceCollectionBuilder.Build()` — `IBimTaskExecutor, BimTaskExecutor`, Serilog
 
@@ -153,18 +153,20 @@ public static class YourModule
 ### Modules (feature)
 
 #### ExportModule
-Экспорт документов в PDF, DWG, NWC.
+Экспорт документов в PDF, DWG, NWC. **3 отдельные кнопки на риббоне** (PDF/DWG/NWC).
 
 ```
-ExportModuleDispatchedCommand
-  └─ ExportModuleCommandHandler (ICommandHandler) [DI: ExportCoordinator]
-       └─ ExportCoordinator [DI: IEnumerable<IExportProcessor>]
-            ├─ PdfExportProcessor  (IExportProcessor)
-            ├─ DwgExportProcessor
-            └─ NwcExportProcessor
+PdfDispatchedCommand (#if !REVIT2019)  │  DwgDispatchedCommand  │  NwcDispatchedCommand
+  └─ PdfExportCommandHandler            │  └─ DwgExportCommandHandler  │  └─ NwcExportCommandHandler
+       └─ ExportSingleHandler (базовый класс — проверка документа, вызов координатора)
+            └─ ExportCoordinator [DI: IEnumerable<IExportProcessor>]
+                 ├─ PdfExportProcessor  (IExportProcessor)
+                 ├─ DwgExportProcessor
+                 └─ NwcExportProcessor
 ```
 
-Добавить новый формат = реализовать `IExportProcessor` и зарегистрировать в `ExportModuleModule.RegisterServices`. Все процессоры и координатор резолвятся через DI — без ручного `new`.
+Добавить новый формат = реализовать `IExportProcessor`, хендлер, dispatched command и кнопку.
+Все процессоры и координатор резолвятся через DI — без ручного `new`.
 
 ### Bridges (adapter)
 

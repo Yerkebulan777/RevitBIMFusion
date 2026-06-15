@@ -12,7 +12,18 @@ namespace ExportModule.Core
         public ExportCoordinator(IEnumerable<IExportProcessor> processors, ILogger<ExportCoordinator> logger)
         {
             _logger = logger ?? throw new ArgumentNullException(nameof(logger));
-            _processors = processors.ToDictionary(p => p.Type);
+            _processors = [];
+            foreach (IExportProcessor processor in processors)
+            {
+                if (_processors.ContainsKey(processor.Type))
+                {
+                    _logger.LogWarning("Duplicate processor registration for {ExportType}, keeping first", processor.Type);
+                }
+                else
+                {
+                    _processors[processor.Type] = processor;
+                }
+            }
         }
 
         public ExportResult Export(UIDocument uidoc, ExportType type, ExportRequest request)

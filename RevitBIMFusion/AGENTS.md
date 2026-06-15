@@ -9,8 +9,10 @@ RevitBIMFusion/
 ├── Application.cs                              # ExternalApplication: старт DI + ribbon
 ├── Commands/
 │   ├── Dispatched/                             # DispatchedRevitCommand<THandler> обёртки
-│   │   ├── ExportModuleDispatchedCommand.cs
-│   │   └── WorkerDispatchedCommand.cs
+│   │   ├── PdfDispatchedCommand.cs             # PDF (#if !REVIT2019)
+│   │   ├── DwgDispatchedCommand.cs             # DWG
+│   │   ├── NwcDispatchedCommand.cs             # NWC
+│   │   └── WorkerDispatchedCommand.cs          # Worker Bridge
 │   └── General/
 │       └── StartupCommand.cs
 └── Infrastructure/
@@ -32,9 +34,9 @@ RevitBIMFusion/
     ├── Worker/
     │   └── BimTaskExecutor.cs                  # Production-исполнитель IBimTaskExecutor
     └── DependencyInjection/
-        ├── InfrastructureModule.cs             # Scrutor auto-registration
+        ├── InfrastructureModule.cs             # Зарезервировано для cross-module registrations
         ├── LoggingExtensions.cs                # Serilog: файл + Debug sink
-        └── ServiceCollectionExtensions.cs      # Scrutor-сканирование сборок
+        └── ServiceCollectionExtensions.cs      # Зарезервировано для будущих extension-точек
 ```
 
 ## Поток запуска
@@ -48,7 +50,9 @@ Revit загружает AddIn
        │    ├─ WorkerBridgeModule.RegisterServices()
        │    └─ ServiceProviderHost.Services = provider
        └─ RibbonPanelBuilder.Create(uiApp)
-            └─ panel.AddPushButton<ExportModuleDispatchedCommand>(...)
+            ├─ panel.AddPushButton<DwgDispatchedCommand>(...)
+            ├─ panel.AddPushButton<NwcDispatchedCommand>(...)
+            ├─ (#if !REVIT2019) panel.AddPushButton<PdfDispatchedCommand>(...)
             └─ panel.AddPushButton<WorkerDispatchedCommand>(...)
 ```
 

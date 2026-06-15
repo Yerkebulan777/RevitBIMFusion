@@ -17,7 +17,10 @@
 | Command dispatch pattern (`DispatchedRevitCommand<THandler>`) | ✅ Готово |
 | Dependency Injection (Microsoft.Extensions.DI) | ✅ Готово |
 | Structured logging (Serilog) | ✅ Готово |
-| ExportModule: PDF / DWG / NWC — базовая реализация | ✅ Готово (с техдолгом, см. ниже) |
+| ExportModule: PDF / DWG / NWC — базовая реализация | ✅ Готово |
+| **3 отдельные кнопки экспорта (PDF/DWG/NWC)** | ✅ **Готово (Приоритет №1)** |
+| **M0 — Critical fixes (стабильность)** | ✅ **Готово** |
+| **M1 — ExportModule: DI + гигиена** | ✅ **Готово** |
 | WorkerBridge: контракт `TaskFile` / `ResultFile` | ✅ Готово |
 | Поддержка Revit 2019 / 2023 / 2024 / 2025 / 2026 | ✅ Готово |
 | Availability controllers (10 сценариев) | ✅ Готово |
@@ -27,72 +30,61 @@
 
 ## Приоритет №1: 3 отдельные кнопки экспорта на риббоне
 
-> **В первую очередь** — заменить одну общую кнопку «Export» на три отдельные:
-> **PDF**, **DWG**, **NWC**. Каждая кнопка запускает свой процессор напрямую.
+> **Статус: ✅ ВЫПОЛНЕНО**
 
-### Почему это важно
+Вместо одной общей кнопки «Export» — три отдельные: **PDF**, **DWG**, **NWC**. Каждая запускает свой процессор напрямую через отдельный `DispatchedRevitCommand<>` + `ICommandHandler`.
 
-Сейчас одна кнопка запускает все три формата последовательно. Пользователь не может:
-- Экспортировать только PDF (без ожидания DWG+NWC)
-- Экспортировать только DWG (без PDF, который недоступен на R19)
-- Видеть прогресс по каждому формату отдельно
-- Получить ошибку по одному формату, не блокируя другие
+### Что сделано
 
-### План реализации
-
-1. Создать 3 отдельных `DispatchedRevitCommand<>`:
-   - `PdfDispatchedCommand : DispatchedRevitCommand<PdfCommandHandler>`
-   - `DwgDispatchedCommand : DispatchedRevitCommand<DwgCommandHandler>`
-   - `NwcDispatchedCommand : DispatchedRevitCommand<NwcCommandHandler>`
-2. Создать 3 handler'а (или один generic с параметром формата):
-   - Каждый резолвит `ExportCoordinator` и вызывает `Export(uidoc, ExportType.Xxx, request)`
-3. Добавить 3 кнопки в `RibbonPanelBuilder`:
-   - `panel.AddPushButton<PdfDispatchedCommand>("PDF", ...)`
-   - `panel.AddPushButton<DwgDispatchedCommand>("DWG", ...)`
-   - `panel.AddPushButton<NwcDispatchedCommand>("NWC", ...)`
-4. Каждый handler использует **только `RevitUtils.Helpers.*` и `Nice3point.RevitExtensions`**
-   — без ручного `FilteredElementCollector`, без `LookupParameter`, без `UnitUtils.*`.
-
-> **Важно:** `RevitUtils` — frozen zone (см. `RevitUtils/AGENTS.md`).
-> Если нужного хелпера нет — не дублировать, а добавить в `RevitUtils`.
+1. Созданы 3 `DispatchedRevitCommand<>`:
+   - `PdfDispatchedCommand : DispatchedRevitCommand<PdfExportCommandHandler>` (условно, `!REVIT2019`)
+   - `DwgDispatchedCommand : DispatchedRevitCommand<DwgExportCommandHandler>`
+   - `NwcDispatchedCommand : DispatchedRevitCommand<NwcExportCommandHandler>`
+2. Создан базовый класс `ExportSingleHandler` с общей логикой:
+   - Проверка активного документа
+   - `ExportRequest.FromDocument(doc)`
+   - Вызов `ExportCoordinator.Export(uidoc, type, request)`
+3. Три кнопки в `RibbonPanelBuilder`:
+   - `DWG`, `NWC` (всегда), `PDF` (только `!REVIT2019`)
+4. Старые `ExportModuleCommandHandler` и `ExportModuleDispatchedCommand` удалены.
 
 ---
 
-## Milestones (M0 → M4)
+## Milestones (M0 → M7)
 
 > Оценки — S/M/L (S = ≤ 2 ч, M = полдня, L = 1–2 дня). Последовательность выбрана так, чтобы каждый milestone давал видимый результат и не ломал сборку.
 
-### M0 — Critical fixes: стабильность (S)
+### M0 — Critical fixes: стабильность (S) ✅
 
 > Цель: устранить проблемы, которые ломают плагин в production или теряют данные пользователя.
 
-- [ ] **`NwcExportProcessor.CanExport()` — убрать `get_Geometry(new Options())`.** Заменить на проверку `e.Category != null`. Текущий код вызывает вычисление геометрии на каждом элементе документа — минуты выполнения, OOM на больших проектах. — **S**.
-- [ ] **`ExportCoordinator.ToDictionary` — защита от дубликатов.** Добавить хендлер дублирующихся ключей или перейти на `AddSingleton` для `ExportCoordinator`. — **S**.
-- [ ] **`NwcExportProcessor.PrepareDocumentForNwcExport` — не удалять CAD-импорты без подтверждения.** Либо предупреждать пользователя, либо не удалять (NWC-экспорт работает и с CAD-связями). — **S**.
-- [ ] **`NwcExportProcessor.GetOrCreate3DView` — не плодить мусорные виды.** Если экспорт упал — удалить созданный 3D-вид. — **S**.
-- [ ] **`SheetModelHelper.IsValidSheet` — убрать магический фильтр `sheetNumber is > 0 and < 500`.** Либо документировать, либо заменить на явную конфигурацию. — **S**.
+- [x] **`NwcExportProcessor.CanExport()` — убрать `get_Geometry(new Options())`.** Заменён на проверку `e.Category != null`. — **S**.
+- [x] **`ExportCoordinator.ToDictionary` — защита от дубликатов.** Добавлен хендлер дублирующихся ключей через `ContainsKey`. — **S**.
+- [x] **`NwcExportProcessor.PrepareDocumentForNwcExport` — не удалять CAD-импорты без подтверждения.** Метод удалён — NWC не трогает CAD-связи. — **S**.
+- [x] **`NwcExportProcessor.GetOrCreate3DView` — не плодить мусорные виды.** Если экспорт упал — созданный 3D-вид удаляется (флаг `viewWasCreated + exportFailed`). — **S**.
+- [x] **`SheetModelHelper.IsValidSheet` — убрать магический фильтр `sheetNumber is > 0 and < 500`.** Фильтр удалён. — **S**.
 
-### M1 — ExportModule: DI + базовая гигиена (M)
+### M1 — ExportModule: DI + базовая гигиена (M) ✅
 
 > Цель: DI вместо ручного `new`, логгеры в процессорах.
 
-- [ ] **Логгеры в `PdfExportProcessor`/`DwgExportProcessor`/`NwcExportProcessor` через DI.** `ILogger<T>` в конструктор + логирование start/finish/error per-sheet. — **S** каждый.
-- [ ] **`ExportResult` и `ExportRequest` — сделать immutable.** Заменить `class` с `public set` на `record` или `init`-only properties. — **S**.
-- [ ] **`NwcExportProcessor` — убрать пустые `catch` блоки.** Логировать ошибку через `ILogger<T>` перед RollBack. — **S**.
-- [ ] **`DwgExportProcessor` — убрать мёртвый `SpinWait`.** Нигде не используется. — **S**.
+- [x] **Логгеры в `PdfExportProcessor`/`DwgExportProcessor`/`NwcExportProcessor` через DI.** `ILogger<T>` в конструктор + логирование start/finish/error per-sheet. — **S** каждый.
+- [x] **`ExportResult` и `ExportRequest` — сделать immutable.** Заменены на readonly свойства с приватными конструкторами. — **S**.
+- [x] **`NwcExportProcessor` — убрать пустые `catch` блоки.** Логирование через `logger.LogWarning`/`LogError` перед RollBack. — **S**.
+- [x] **`DwgExportProcessor` — убрать мёртвый `SpinWait`.** Удалён. — **S**.
 
-**Done when:** все три процессора получают `ILogger<T>`; `ExportResult`/`ExportRequest` immutable; пустые `catch` логируют ошибки; `SpinWait` удалён.
+**Done when:** все три процессора получают `ILogger<T>`; `ExportResult`/`ExportRequest` immutable; пустые `catch` логируют ошибки; `SpinWait` удалён. ✅
 
 ### M2 — ExportModule: UX-фиксы (M)
 
 > Цель: управляемый экспорт, без блокировок UI.
 
+- [ ] **`DwgExportProcessor.ExportSheetsToDwg` — убрать `Thread.Sleep(100)`.** ✅ (сделано в M1).
 - [ ] **`StopOnFirstError` уважается в цикле экспорта.** Прервать на `!r.IsSuccess && stopOnFirstError`. — **S**.
 - [ ] **`CanExport` pre-check перед запуском координатора.** Если ни один процессор не может — залогировать и не стартовать. — **S**.
 - [ ] **`CanExport` — логировать причину отказа.** Каждый `return false` должен сопровождаться `_logger.LogWarning("... skipped: {Reason}", ...)`. — **S**.
-- [ ] **`DwgExportProcessor.ExportSheetsToDwg` — убрать `Thread.Sleep(100)`.** Вместо блокировки UI — нормальная обработка без задержки. — **S**.
 
-**Done when:** `StopOnFirstError` работает; `Thread.Sleep(100)` удалён; `CanExport` логирует причины отказа.
+**Done when:** `StopOnFirstError` работает; `CanExport` логирует причины отказа.
 
 ### M3 — Coding Standards: правила DRY/KISS/YAGNI в IDE/CI (L)
 
@@ -109,7 +101,7 @@
 > **Цель:** один проход по проекту, чтобы логирование перестало быть декоративным. Не «добавить логи везде» (YAGNI) — добавить в **точках, где отсутствие лога делает диагностику невозможной**.
 
 - [ ] **Coverage audit — критические пути.** Каждая команда (dispatcher): `started` / `completed` / `failed` с контекстом. Каждый экспортный процессор: `start` (формат, output dir) / `per-sheet` (sidx, sheet number, duration) / `finish` (total duration, output size) / `error` (с stack trace). `WorkerBridge`: чтение `TaskFile` / запись `ResultFile` / каждый `IBimTaskExecutor.Execute`. — **M** (пунктирный, не нужен на 100% путей).
-- [ ] **Структурное логирование — consistency check.** Все сообщения через шаблоны (`"Processing {Sheet} of {Total}"`), ни одного `$"..."` интерполятора внутри `LogX(...)`. Уже сделано: 0 матчей на `_logger.LogX(... $"{`). Проверить свежим grep'ом перед коммитом. — **S**.
+- [ ] **Структурное логирование — consistency check.** Все сообщения через шаблоны (`"Processing {Sheet} of {Total}"`), ни одного `$"..."` интерполятора внутри `LogX(...)`. Уже сделано: 0 матчей на `_logger.LogX(... $\"{`). Проверить свежим grep'ом перед коммитом. — **S**.
 - [ ] **Уровни логирования — ревизия.** Проверить, что `Debug`/`Trace` не пишут в продакшен-конфиг Serilog. `Information` — для нормального потока, `Warning` — для восстановимых ситуаций, `Error` — для исключений, `Debug` — только под условной компиляцией или `IsEnabled`-проверкой. — **S**.
 - [ ] **Исключения — логировать перед re-throw / `Result.Failed`.** `DispatchedRevitCommand<THandler>` ловит всё и конвертирует в `Result.Failed` — но **до** этого в лог должен попасть `logger.LogError(ex, "...")` с полным stack trace и контекстом (команда, документ, пользователь). — **S**.
 - [ ] **PII / paths — sanitization review.** Полные пути к файлам пользователя (`C:\Users\ivanov\...`) в `Information` логах — нежелательны. Логично маскировать до `...\filename.rvt`. Проверить, что в логи не утекают токены/секреты. — **S**.
@@ -117,7 +109,7 @@
 - [ ] **Serilog-конфиг — review.** `~/Documents/RevitBIMFusion/RevitBIMFusion.log` (file sink) — ок. Проверить: rolling policy (size-based или daily), retention (бесконечный файл → OOM диска за месяцы), уровень по умолчанию в Release vs Debug. — **S**.
 - [ ] **CHANGELOG.md: `[Unreleased]` отражает аудит.** — **S**.
 
-**Done when:** для каждой команды и каждого экспорта в логе есть `started` / `finish` / `error` с контекстом; ни одно исключение не теряется без `LogError` со stack trace; per-sheet логи либо за `IsEnabled`, либо на `Debug`; grep `_logger.LogX(... $"{` пуст.
+**Done when:** для каждой команды и каждого экспорта в логе есть `started` / `finish` / `error` с контекстом; ни одно исключение не теряется без `LogError` со stack trace; per-sheet логи либо за `IsEnabled`, либо на `Debug`; grep `_logger.LogX(... $\"{` пуст.
 
 ### M5 — WorkerBridge ↔ TelegramBot: перепроверить связку (M)
 
@@ -202,7 +194,7 @@
 
 | Версия | Планируемые включения |
 |--------|----------------------|
-| v0.4   | M1 (DI в ExportModule) |
+| **v0.4** | **🔥 Текущая — M0 + M1 + 3 кнопки** |
 | v0.5   | M2 (UX-фиксы экспорта) |
 | v0.6   | M3 (Coding Standards) |
 | v0.7   | M4 (Logging audit) |

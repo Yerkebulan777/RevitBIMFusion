@@ -8,18 +8,11 @@
 ## [Unreleased]
 
 ### Added
-- **ROADMAP.md: «Приоритет №1: 3 отдельные кнопки экспорта».** Заменить одну общую кнопку «Export» на три (PDF / DWG / NWC), каждая со своим `DispatchedRevitCommand<>` и `ICommandHandler`. Каждый handler обязан использовать `RevitUtils.Helpers.*` и `Nice3point.RevitExtensions`. Детальный план — в ROADMAP.md.
-- **ExportModule/AGENTS.md: добавлена ссылка на план 3 кнопок.** Раздел «Приоритет №1» в начале, обновлена flow-диаграмма под будущую архитектуру.
-
-### Changed
-- **Документация обновлена по коду.** `Docs/Architecture.md`, `Docs/Modules.md`, `Docs/BimPluginContract.md`, модульные `AGENTS.md`/`ALGORITHM.md`, `CommonUtils/AGENTS.md`, `ROADMAP.md` приведены в соответствие с актуальной кодовой базой:
-  - `ExportCoordinator` и `ExportModuleCommandHandler` — DI, а не ручной `new`
-  
-  - `MockBimTaskExecutor` заменён на `BimTaskExecutor` (production-ready, в хосте)
-  - Удалены упоминания несуществующих файлов (`StingSimilarityHelper`, `ProcessTasks`, и др.)
-  - `LoggingExtensions.cs` — актуализирован путь (в `DependencyInjection/`)
-  - Добавлена документация Scrutor auto-registration
-  - M0/M1 в ROADMAP — отмечены выполненные пункты
+- **Приоритет №1: 3 отдельные кнопки экспорта (PDF/DWG/NWC).** Вместо одной общей кнопки «Export» — три отдельные (Pdf/Dwg/NwcDispatchedCommand). Каждая кнопка запускает свой `ExportSingleHandler`, который резолвит `ExportCoordinator` и экспортирует один формат. Старый `ExportModuleCommandHandler` и `ExportModuleDispatchedCommand` удалены.
+- **M0 — Critical fixes: стабильность (5 задач).** `NwcExportProcessor.CanExport()` — убран `get_Geometry(new Options())` (OOM-бомба). `ExportCoordinator.ToDictionary` — защита от дубликатов ключей. `PrepareDocumentForNwcExport` — удалён (NWC больше не удаляет CAD-импорты). `GetOrCreate3DView` — созданный 3D-вид чистится при ошибке экспорта. `SheetModelHelper.IsValidSheet` — убран магический фильтр `sheetNumber is > 0 and < 500`.
+- **M1 — ExportModule: DI + базовая гигиена (4 задачи).** `ILogger<T>` через DI во все 3 процессора (Pdf/Dwg/NwcExportProcessor). `ExportResult` и `ExportRequest` — immutable (readonly свойства, приватные конструкторы). Пустые `catch` в `NwcExportProcessor` заменены на логирование. Мёртвый `SpinWait` удалён из `DwgExportProcessor`. `Thread.Sleep(100)` удалён из `DwgExportProcessor`.
+- **ExportModule/AGENTS.md: раздел Приоритет №1 заменён на «Готово», структура обновлена.**
+- **ROADMAP.md: M0, M1, Приоритет №1 отмечены как выполненные.**
 - **Документация оптимизирована:** устранены дубли, файлы ссылаются друг на друга:
   - `AGENTS.md` (root): архитектура заменена ссылками на `Docs/Architecture.md`
   - `Docs/Modules.md`: пофайловые таблицы заменены ссылками на модульные `AGENTS.md`

@@ -2,7 +2,7 @@
 using Autodesk.Revit.UI;
 using CommonUtils.FileSystem;
 using ExportModule.Core;
-using RevitUtils.Models;
+using Microsoft.Extensions.Logging;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
@@ -13,7 +13,7 @@ namespace ExportModule.Processors
     /// <summary>
     /// Процессор экспорта в DWG
     /// </summary>
-    public class DwgExportProcessor : IExportProcessor
+    public class DwgExportProcessor(ILogger<DwgExportProcessor> logger) : IExportProcessor
     {
         public ExportType Type => ExportType.Dwg;
         public string FileExtension => ".zip";
@@ -46,12 +46,14 @@ namespace ExportModule.Processors
                 _ = Directory.CreateDirectory(exportDirectory);
 
                 // Получаем листы для экспорта
-                List<SheetModel> sheets = SheetModelUtility.GetSortedSheetModels(uidoc.Document, true, out string sheetLog);
+                List<RevitUtils.Models.SheetModel> sheets = SheetModelUtility.GetSortedSheetModels(uidoc.Document, true, out string sheetLog);
 
                 if (!sheets.Any())
                 {
                     return ExportResult.Failure("No valid sheets found for DWG export");
                 }
+
+                logger.LogInformation("Starting DWG export for {FileName}, {SheetCount} sheets", request.RevitFileName, sheets.Count);
 
                 // Создаем временную папку для DWG файлов
                 string tempFolder = Path.Combine(Path.GetTempPath(), $"{request.RevitFileName}_DWG_{DateTime.Now:yyyyMMdd_HHmmss}");
@@ -69,6 +71,7 @@ namespace ExportModule.Processors
                         CreateZipFromFolder(tempFolder, zipPath);
 
                         stopwatch.Stop();
+                        logger.LogInformation("DWG export completed in {Elapsed:F2}s, {ExportedCount} sheets", stopwatch.Elapsed.TotalSeconds, exportedCount);
 
                         if (request.OpenFolderAfterExport && File.Exists(zipPath))
                         {
@@ -93,6 +96,7 @@ namespace ExportModule.Processors
             }
             catch (Exception ex)
             {
+                logger.LogError(ex, "DWG export failed");
                 return ExportResult.Failure($"DWG export exception: {ex.Message}");
             }
         }
@@ -111,12 +115,11 @@ namespace ExportModule.Processors
             return collector.Any();
         }
 
-        private int ExportSheetsToDwg(Document doc, List<SheetModel> sheets, string outputFolder)
+        private int ExportSheetsToDwg(Document doc, List<RevitUtils.Models.SheetModel> sheets, string outputFolder)
         {
             int successCount = 0;
-            SpinWait spinWait = new();
 
-            foreach (SheetModel sheet in sheets)
+            foreach (RevitUtils.Models.SheetModel sheet in sheets)
             {
                 try
                 {
@@ -128,23 +131,19 @@ namespace ExportModule.Processors
                     if (doc.Export(outputFolder, safeSheetName, sheetIds, DefaultDwgOptions))
                     {
                         successCount++;
-                        spinWait.SpinOnce();
-
-                        // Небольшая задержка для стабильности
-                        Thread.Sleep(100);
+                        logger.LogDebug("Exported sheet {SheetNumber} ({SheetName}) as DWG", sheet.SheetName, safeSheetName);
                     }
                 }
                 catch (Exception ex)
                 {
-                    // Логируем ошибку конкретного листа, но продолжаем экспорт
-                    Debug.WriteLine($"Failed to export sheet {sheet.SheetName}: {ex.Message}");
+                    logger.LogWarning(ex, "Failed to export sheet {SheetName}", sheet.SheetName);
                 }
             }
 
             return successCount;
         }
 
-        private string GetSafeFileName(string fileName)
+        private static string GetSafeFileName(string fileName)
         {
             if (string.IsNullOrWhiteSpace(fileName))
             {
@@ -158,7 +157,7 @@ namespace ExportModule.Processors
             return string.IsNullOrWhiteSpace(safeName) ? "Sheet" : safeName;
         }
 
-        private void CreateZipFromFolder(string sourceFolder, string zipPath)
+        private static void CreateZipFromFolder(string sourceFolder, string zipPath)
         {
             if (File.Exists(zipPath))
             {
@@ -168,7 +167,7 @@ namespace ExportModule.Processors
             ZipFile.CreateFromDirectory(sourceFolder, zipPath, CompressionLevel.Optimal, false);
         }
 
-        private void OpenFolder(string folderPath)
+        private static void OpenFolder(string folderPath)
         {
             ExplorerWindowService.OpenFolder(folderPath);
         }

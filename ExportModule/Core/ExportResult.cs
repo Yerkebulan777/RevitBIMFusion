@@ -1,34 +1,30 @@
-﻿namespace ExportModule.Core
+namespace ExportModule.Core;
+
+/// <summary>
+/// Результат экспорта. Immutable — после создания поля не меняются.
+/// </summary>
+public class ExportResult
 {
-    public class ExportResult
+    public bool IsSuccess { get; }
+    public string Message { get; } = string.Empty;
+    public TimeSpan Duration { get; }
+    public string OutputPath { get; } = string.Empty;
+
+    private ExportResult(bool isSuccess, string message, TimeSpan duration, string outputPath)
     {
-        public bool IsSuccess { get; set; }
-        public string Message { get; set; }
-        public TimeSpan Duration { get; set; }
-        public string OutputPath { get; set; }
+        IsSuccess = isSuccess;
+        Message = message;
+        Duration = duration;
+        OutputPath = outputPath;
+    }
 
+    public static ExportResult Success(string outputPath, TimeSpan duration)
+    {
+        return new ExportResult(true, string.Empty, duration, outputPath);
+    }
 
-        public static ExportResult Success(string outputPath, TimeSpan duration)
-        {
-            return new()
-            {
-                IsSuccess = true,
-                Duration = duration,
-                OutputPath = outputPath,
-            };
-        }
-
-
-        public static ExportResult Failure(string message)
-        {
-            return new()
-            {
-                IsSuccess = false,
-                Message = message
-            };
-        }
-
-
-
+    public static ExportResult Failure(string message)
+    {
+        return new ExportResult(false, message, TimeSpan.Zero, string.Empty);
     }
 }

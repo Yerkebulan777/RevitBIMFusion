@@ -1,4 +1,4 @@
-﻿using Autodesk.Revit.DB;
+using Autodesk.Revit.DB;
 using CommonUtils.Helpers;
 using RevitUtils.Models;
 using System.Globalization;
@@ -68,6 +68,7 @@ namespace RevitUtils.Helpers
                             string groupName = GetOrganizationGroupName(doc, viewSheet);
                             double digitNumber = ParseSheetNumber(sheetNumber);
 
+                            // M0.5: magic filter убран — все листы проходят, кроме явно невалидных (пустое имя, # в имени)
                             if (IsValidSheet(groupName, digitNumber, sheetName))
                             {
                                 yield return new SheetModel(viewSheet.Id)
@@ -200,9 +201,9 @@ namespace RevitUtils.Helpers
         {
             bool nameCheck = !string.IsNullOrWhiteSpace(sheetName) && sheetName.Length > 5;
             bool symbolCheck = !groupName.Contains("#") && !sheetName.Contains("#");
-            bool groupCheck = digitalSheetNumber is > 0 and < 500;
-
-            return symbolCheck && groupCheck && nameCheck;
+            // M0.5: Убран магический фильтр digitalSheetNumber is > 0 and < 500
+            // Листы с номерами 0, 1-500, 500+ теперь проходят одинаково.
+            return symbolCheck && nameCheck;
         }
 
         /// <summary>

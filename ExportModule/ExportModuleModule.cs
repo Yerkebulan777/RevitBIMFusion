@@ -11,10 +11,12 @@ public static class ExportModuleModule
     {
 #if !REVIT2019
         services.AddTransient<IExportProcessor, PdfExportProcessor>();
+        services.AddScoped<PdfExportCommandHandler>();
 #endif
         services.AddTransient<IExportProcessor, DwgExportProcessor>();
         services.AddTransient<IExportProcessor, NwcExportProcessor>();
         services.AddTransient<ExportCoordinator>();
-        services.AddScoped<ExportModuleCommandHandler>();
+        services.AddScoped<DwgExportCommandHandler>();
+        services.AddScoped<NwcExportCommandHandler>();
     }
 }
