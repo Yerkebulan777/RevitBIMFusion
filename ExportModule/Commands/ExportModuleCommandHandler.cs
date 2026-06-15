@@ -12,7 +12,7 @@ public sealed class ExportModuleCommandHandler(ILoggerFactory loggerFactory) : I
     public Result Execute(CommandContext context, out string message)
     {
         message = string.Empty;
-        UIDocument uidoc = CommandContext.UiApplication.ActiveUIDocument;
+        UIDocument uidoc = context.UiDocument;
 
         if (uidoc?.Document == null)
         {
