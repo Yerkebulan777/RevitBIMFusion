@@ -7,11 +7,6 @@ using System.Diagnostics;
 
 namespace ExportModule.Commands;
 
-/// <summary>
-/// Базовый класс для хендлеров экспорта одного формата.
-/// Каждый конкретный хендлер (PDF/DWG/NWC) наследуется от этого класса
-/// и передаёт свой ExportType.
-/// </summary>
 public abstract class ExportSingleHandler(
     ExportCoordinator coordinator,
     ILogger logger,
