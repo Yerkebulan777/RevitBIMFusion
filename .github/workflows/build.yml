@@ -1,0 +1,36 @@
+name: Build
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        configuration: [Debug.R19, Debug.R23, Debug.R26]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Cache NuGet
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: ${{ runner.os }}-nuget-${{ matrix.configuration }}-${{ hashFiles('**/packages.lock.json') }}
+          restore-keys: ${{ runner.os }}-nuget-${{ matrix.configuration }}-
+
+      - name: Restore ${{ matrix.configuration }}
+        run: dotnet restore -p:Configuration=${{ matrix.configuration }}
+
+      - name: Build ${{ matrix.configuration }}
+        run: dotnet build -c "${{ matrix.configuration }}" --no-restore -p:LaunchRevit=false -p:DeployAddin=false -p:DeployRevitAddin=false

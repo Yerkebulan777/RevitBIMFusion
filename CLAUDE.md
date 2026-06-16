@@ -166,6 +166,14 @@ public sealed class MyHandler(ILogger<MyHandler> logger, MyService service) : IC
 - Follow constructor injection pattern for dependencies
 - Use records for immutable data structures where appropriate
 
+### Documentation Standards
+- **ALWAYS read the relevant `AGENTS.md` and any `ALGORITHM.md` before touching a module** — they contain constraints not obvious from the code.
+- **ALWAYS update documentation when making changes**: if you add/remove/rename a class, method, public API, or configuration, update the corresponding `AGENTS.md`, `ALGORITHM.md`, or `Docs/*.md` file in the same commit.
+- When adding a new module, create its `AGENTS.md` following the structure of existing ones.
+- When changing contract formats (e.g. `TaskFile`/`ResultFile` JSON), update [`Docs/BimPluginContract.md`](Docs/BimPluginContract.md).
+- When changing the architecture, startup flow, or command pattern, update [`Docs/Architecture.md`](Docs/Architecture.md).
+- Stale documentation is treated as a bug — a PR that changes behaviour without updating docs will be rejected.
+
 ### Performance Considerations
 - Avoid creating many temporary objects in loops when processing large element collections
 - Use `IEnumerable<T>` instead of `List<T>` where possible
@@ -235,7 +243,7 @@ Modules may also contain:
 <!-- gitnexus:start -->
 # GitNexus — Code Intelligence
 
-This project is indexed by GitNexus as **RevitBIMFusion** (962 symbols, 1596 relationships, 60 execution flows). Use the GitNexus MCP tools to understand code, assess impact, and navigate safely.
+This project is indexed by GitNexus as **RevitBIMFusion** (983 symbols, 1648 relationships, 63 execution flows). Use the GitNexus MCP tools to understand code, assess impact, and navigate safely.
 
 > Index stale? Run `node .gitnexus/run.cjs analyze` from the project root — it auto-selects an available runner. No `.gitnexus/run.cjs` yet? `npx gitnexus analyze` (npm 11 crash → `npm i -g gitnexus`; #1939).
 
