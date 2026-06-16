@@ -27,7 +27,7 @@
 | **M0.5 — Dead code cleanup** | 🔄 В работе (RevitAPIMacros удалён, PolySharp уже был условным, AssemblyResolveBuffer отсутствовал; остаток — Qodana) |
 | **M0.6 — AppDomain safety** | 🔄 В работе (Log.CloseAndFlush + unsubscribe сделаны; остаток — smoke-тест в Revit) |
 | **M2 — ExportModule: UX-фиксы** | 🔄 В работе (частично закрыт, требуется verification) |
-| **M2.5 — BimTaskExecutor correctness** | ⬜ Не начат (новый, приоритет 5) |
+| **M2.5 — BimTaskExecutor correctness** | ✅ **Готово (2026-06-16)** |
 | **M3.5 — Tier 3 → Tier 2 cleanup** | ⬜ Не начат (новый, приоритет 9) |
 | **M3.6 — Error Handling audit (code review 2026-06-16)** | ⬜ Не начат (новый, приоритет 7) |
 | WorkerBridge: контракт `TaskFile` / `ResultFile` | ✅ Готово |
@@ -135,10 +135,10 @@
 > **Почему сейчас:** GitNexus-аудит 2026-06-16 выявил что `BimTaskExecutor.Execute` (`RevitBIMFusion/Infrastructure/Worker/BimTaskExecutor.cs:23`) вызывает `ExportRequest.FromDocument(uidoc.Document)`, который по дефолту ставит `OpenFolderAfterExport = true` — **на headless-сервере откроется Explorer**. `Docs/Recommendations.md:53-56` это уже знает, но в roadmap M5 это было размазано. Дополнительно: нет поля `ContractVersion` в TaskFile DTO, и unknown command возвращает "Unknown command" вместо структурного "NotImplemented yet, see BimPluginContract v0.x".
 
 - [x] **`BimTaskExecutor.Execute` → `ExportRequest.FromDocument(uidoc.Document, openFolderAfterExport: false)`.** Явное отключение открытия папки — обязательно в headless. Реализовано 2026-06-16. — **S**.
-- [ ] **Добавить поле `ContractVersion` в `TaskFile` и `ResultFile` DTO** (`WorkerBridge/Core/Contracts.cs`). Default `"0.1"`. Валидация: `task.ContractVersion` должен быть известной версией; иначе → `ResultFile.Failed("Unsupported contract version: {v}, supported: 0.1")`. — **S**.
-- [ ] **Заменить `ResultFile.Status = "done"` magic string на enum** (`Done`, `Failed`, `Cancelled`) с JSON-сериализацией в lowercase. Это разорвёт backward compat — отметить в `CHANGELOG.md` как BREAKING для 0.x→1.0. — **S**.
-- [ ] **Unknown command → `ResultFile.Failed("NotImplemented: {Command}. See BimPluginContract v0.x §Commands for supported list.")`** вместо текущего `"Unknown command: {Command}"`. Бот сможет отличить "опечатка" от "фича в плане". — **S**.
-- [ ] **Валидация `task.FilePath`** в `BimTaskExecutor.Execute`: должен существовать, иметь расширение `.rvt`. Если невалиден → `ResultFile.Failed("Invalid Revit file: {path}")`. — **S**.
+- [x] **Добавить поле `ContractVersion` в `TaskFile` и `ResultFile` DTO** (`WorkerBridge/Core/Contracts.cs`). Default `"0.1"`. Валидация: `task.ContractVersion` должен быть известной версией; иначе → `ResultFile.Failed("Unsupported contract version: {v}, supported: 0.1")`. Реализовано 2026-06-16. — **S**.
+- [x] **Заменить `ResultFile.Status = "done"` magic string на enum** (`Done`, `Failed`, `Cancelled`) с JSON-сериализацией в lowercase через `JsonStringEnumConverter(JsonNamingPolicy.CamelCase)`. Реализовано 2026-06-16. — **S**.
+- [x] **Unknown command → `ResultFile.Failed("NotImplemented: {Command}. See BimPluginContract v0.x §Commands for supported list.")`** вместо текущего `"Unknown command: {Command}"`. Реализовано 2026-06-16. — **S**.
+- [x] **Валидация `task.FilePath`** в `BimTaskExecutor.Execute`: должен существовать, иметь расширение `.rvt`. Если невалиден → `ResultFile.Failed("Invalid Revit file: {path}")`. Реализовано 2026-06-16. — **S**.
 
 **Done when:** headless-режим не открывает Explorer; `ContractVersion` валидируется на обеих сторонах контракта; magic string заменён на enum; unknown command возвращает структурную ошибку; `task.FilePath` валидируется.
 
@@ -241,10 +241,10 @@
 
 > **GitNexus-аудит 2026-06-16:** в DTO `TaskFile` и `ResultFile` нет поля `ContractVersion`. `BimTaskExecutor` (строки 17-19) возвращает `ResultFile.Failed("Unknown command: {Command}")` — неотличимо от "опечатка" или "фича в плане".
 
-- [ ] **Добавить `ContractVersion` в `TaskFile` и `ResultFile` DTO** (`WorkerBridge/Core/Contracts.cs`). Default `"0.1"`. — **S**.
-- [ ] **Валидация `task.ContractVersion`** в `BimTaskExecutor.Execute`: неподдерживаемая версия → `ResultFile.Failed("Unsupported contract version: {v}, supported: 0.1")`. — **S**.
-- [ ] **Заменить `Status = "done"` magic string** на enum (Done / Failed / Cancelled). Сериализация в lowercase для backward compat с текущим `task.ResultFilePath` reader'ом в TelegramBot. — **S**.
-- [ ] **Unknown command → `"NotImplemented: {Command}. See BimPluginContract v0.x §Commands for supported list."`** (вместо "Unknown command"). — **S**.
+- [x] **Добавить `ContractVersion` в `TaskFile` и `ResultFile` DTO** (`WorkerBridge/Core/Contracts.cs`). Default `"0.1"`. Реализовано 2026-06-16 (M2.5). — **S**.
+- [x] **Валидация `task.ContractVersion`** в `BimTaskExecutor.Execute`: неподдерживаемая версия → `ResultFile.Failed("Unsupported contract version: {v}, supported: 0.1")`. Реализовано 2026-06-16 (M2.5). — **S**.
+- [x] **Заменить `Status = "done"` magic string** на enum (Done / Failed / Cancelled). Сериализация в lowercase через `JsonStringEnumConverter(JsonNamingPolicy.CamelCase)`. Реализовано 2026-06-16 (M2.5). — **S**.
+- [x] **Unknown command → `"NotImplemented: {Command}. See BimPluginContract v0.x §Commands for supported list."`** (вместо "Unknown command"). Реализовано 2026-06-16 (M2.5). — **S**.
 - [ ] **Согласовать с `TelegramBot`-репо**: убедиться, что бот при `ContractVersion != "0.1"` НЕ слал TaskFile (а падал с понятной ошибкой), и при `Status == "failed"` с `ErrorMessage` содержащим "NotImplemented" НЕ retry'ил. — **S**.
 
 **Done when:** `ContractVersion` присутствует в DTO и валидируется; `Status` — enum; "NotImplemented" структурно отличимо от "Unknown".
