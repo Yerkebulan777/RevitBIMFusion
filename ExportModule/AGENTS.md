@@ -21,8 +21,10 @@ ExportModule/
 │   ├── IExportProcessor.cs                # Контракт процессора + ExportType enum
 │   ├── ExportRequest.cs                   # Входной DTO (immutable)
 │   ├── ExportResult.cs                    # Выходной DTO (immutable, factories)
-│   └── ExportCoordinator.cs               # Координатор: словарь процессоров
+│   ├── ExportCoordinator.cs               # Координатор: словарь процессоров + OpenFolder
+│   └── SheetLoader.cs                     # Централизованная загрузка листов (PDF/DWG)
 └── Processors/
+    ├── BaseSheetExportProcessor.cs        # Абстрактный базовый класс PDF/DWG (Template Method)
     ├── PdfExportProcessor.cs              # PDF (R23+, обёрнут в #if !REVIT2019)
     ├── DwgExportProcessor.cs              # DWG per-sheet → folder
     └── NwcExportProcessor.cs              # NavisworksExportOptions на 3D-виде
@@ -38,8 +40,12 @@ ExportModule/
                    └─ DI-scope → ExportSingleHandler.Execute(...)
                         ├─ Проверка activeUIDocument
                         ├─ Build ExportRequest (ExportRequest.FromDocument)
-                        └─ ExportCoordinator.Export(uidoc, ExportType.Xxx, request)
-                              └─ IExportProcessor.Execute(uidoc, request) → ExportResult
+                        ├─ Stopwatch.StartNew()
+                        ├─ ExportCoordinator.Export(uidoc, ExportType.Xxx, request)
+                        │     ├─ IExportProcessor.CanExport()
+                        │     ├─ IExportProcessor.Execute(uidoc, request) → ExportResult
+                        │     └─ (если success) ExplorerWindowService.OpenFolder()
+                        └─ LogInformation("completed in {Elapsed:F2}s")
 ```
 
 Каждая кнопка экспортирует **только один формат**. Ошибки одного формата не блокируют другие.
@@ -69,7 +75,7 @@ PDF-кнопка доступна только на Revit 2023+ (`#if !REVIT2019
 
 - **`TransactionMode.ReadOnly`** на всех dispatched commands — сам экспорт DWG/PDF не требует транзакции; NWC внутри себя открывает транзакции для конфигурации 3D-вида.
 - **NO `async/await` в `Execute`** — UI-поток Revit.
-- **Кэш листов** — оба процессора PDF/DWG идут через `SheetModelHelper.GetSortedSheetModels(doc, true, out _, out sheetErrors)`, который уже фильтрует листы по `CanBePrinted && !IsPlaceholder`.
+- **Кэш листов** — оба процессора PDF/DWG идут через `SheetLoader.LoadForExport(doc)` → `SheetModelHelper.GetSortedSheetModels(doc, true, out _, out sheetErrors)`, который уже фильтрует листы по `CanBePrinted && !IsPlaceholder`. Загрузка централизована в `Core/SheetLoader.cs`.
 - **Ошибки листов** — отсутствующий, пустой или состоящий только из пробелов `SheetName` является ошибкой экспорта. Это не warning и не fallback на `SheetNumber`.
 - **Накопление ошибок** — все ошибки операции собираются через `StringBuilder`; процессоры возвращают один `ExportResult.Failure(errors.ToString())`, чтобы WorkerBridge передал полный текст в `ResultFile.Failed(...)` для Telegram Bot.
 - **Контекст ошибки `SheetName`** — сообщение должно содержать минимум `SheetNumber`, чтобы пользователь мог исправить конкретный лист в Revit.

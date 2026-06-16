@@ -120,6 +120,8 @@ jobs:
 
 ## 4. Производительность
 
+> Общие паттерны оптимизации для больших Revit-моделей — [`Docs/Performance.md`](Performance.md).
+
 ### 4.1. `CanExport()` в `NwcExportProcessor`
 
 После M0.1 `get_Geometry()` заменён на `e.Category != null`. **Проверка:** `collector.Any()` остановится на первом же элементе с категорией — это быстро.

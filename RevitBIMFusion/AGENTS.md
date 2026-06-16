@@ -20,17 +20,8 @@ RevitBIMFusion/
     │   └── ServiceCollectionBuilder.cs         # Сборка IServiceProvider, регистрация модулей
     ├── Ui/
     │   └── RibbonPanelBuilder.cs               # Создание панелей и кнопок ленты
-    ├── Availability/                            # 10 контроллеров доступности
-    │   ├── DocumentAvailabilityController.cs
-    │   ├── GraphicalViewAvailabilityController.cs
-    │   ├── ProjectAvailabilityController.cs
-    │   ├── SelectionAvailabilityController.cs
-    │   ├── View3DAvailabilityController.cs
-    │   ├── ViewPlanAvailabilityController.cs
-    │   ├── ViewScheduleAvailabilityController.cs
-    │   ├── ViewSectionAvailabilityController.cs
-    │   ├── ViewSheetAvailabilityController.cs
-    │   └── FamilyAvailabilityController.cs
+    ├── Availability/                            # 1 контроллер доступности
+    │   └── GraphicalViewAvailabilityController.cs
     ├── Worker/
     │   └── BimTaskExecutor.cs                  # Production-исполнитель IBimTaskExecutor
     └── DependencyInjection/
@@ -67,18 +58,11 @@ Revit загружает AddIn
 
 Каждый контроллер реализует `IExternalCommandAvailability.IsCommandAvailable()`:
 
-| Контроллер | Условие |
-|-----------|---------|
-| `DocumentAvailabilityController` | Открытый документ |
-| `GraphicalViewAvailabilityController` | Активный графический вид |
-| `ProjectAvailabilityController` | Документ — проект (не семейство) |
-| `View3DAvailabilityController` | Активный 3D-вид |
-| `ViewSheetAvailabilityController` | Активный лист |
-| `ViewPlanAvailabilityController` | Активный вид плана |
-| `ViewSectionAvailabilityController` | Активный разрез |
-| `ViewScheduleAvailabilityController` | Активная таблица |
-| `SelectionAvailabilityController` | Есть выделение |
-| `FamilyAvailabilityController` | Документ — семейство |
+| Контроллер | Условие | Используется |
+|-----------|---------|-------------|
+| `GraphicalViewAvailabilityController` | Активный графический вид | PDF, DWG, NWC кнопки |
+
+Все три кнопки экспорта используют один контроллер — экспорт доступен, пока открыт любой графический вид.
 
 ## Алгоритм
 
