@@ -137,7 +137,7 @@ public static class ResultFileWriter
         // Попытка 1: основной путь.
         try
         {
-            Write(resultFilePath, result);
+            Write(resultFilePath!, result);
             return true;
         }
         catch (Exception primaryEx)
