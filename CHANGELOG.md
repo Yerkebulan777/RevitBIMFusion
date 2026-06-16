@@ -7,6 +7,9 @@
 
 ## [Unreleased]
 
+### Changed
+- **M2 — StopOnFirstError: дефолт изменён на `false` (collect all errors).** Аудит подтвердил, что флаг реально используется `DwgExportProcessor` → `SheetExportService.ExportSheets()` (break в per-sheet loop). По решению PM: флаг оставлен, но дефолт в `ExportRequest.FromDocument()` изменён с `true` на `false` — все ошибки собираются и возвращаются одним списком. При `true` экспорт останавливается на первой ошибке (opt-in).
+
 ### Added
 - **M5.3 — Schema sync & edge cases (2026-06-16).** Полный аудит 4 направлений + код-реализация:
   - **CLI-args validation:** `WorkerCommandHandler.ResolveTaskFilePath` проверяет формат `/command "{Cmd}" "{File}" "{TaskJson}"` (args[1]=="/command", args[4] is .json). Fallback на сканирование всех args для обратной совместимости.

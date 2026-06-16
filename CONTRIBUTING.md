@@ -441,13 +441,13 @@ public Result Execute(CommandContext context, out string message)
 
 ❌ **Плохо:**
 ```csharp
-// Флаг StopOnFirstError объявлен, но не используется
+// Параметр, который всегда передаётся с дефолтным значением
 // + CanExport есть в интерфейсе, но никем не вызывается
 // + диалог с кнопками, но выбор форматов невозможен
 ExportConfiguration config = new()
 {
     ExportPdf = true, ExportDwg = true, ExportNwc = true, // ← hardcoded
-    StopOnFirstError = false                              // ← мёртвый код
+    ContinueOnError = true                                 // ← всегда true, нигде не меняется
 };
 ```
 

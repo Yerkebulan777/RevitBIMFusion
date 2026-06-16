@@ -64,7 +64,7 @@ public interface IExportProcessor
 ```
 
 ### `ExportRequest` (immutable)
-- `RevitFilePath`, `RevitFileName`, `BaseExportDirectory`, `OpenFolderAfterExport` (default `true`), `StopOnFirstError` (default `true`).
+- `RevitFilePath`, `RevitFileName`, `BaseExportDirectory`, `OpenFolderAfterExport` (default `true`), `StopOnFirstError` (default `false`, собирать все ошибки).
 - Только чтение — приватный конструктор, фабрика `static ExportRequest FromDocument(Document doc)`.
 - **Историческое:** `UseColorForPdf` удалён в M2.6 (dead code после миграции PDF).
 

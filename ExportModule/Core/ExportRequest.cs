@@ -32,7 +32,7 @@ public class ExportRequest
     public static ExportRequest FromDocument(
         Document doc,
         bool openFolderAfterExport = true,
-        bool stopOnFirstError = true)
+        bool stopOnFirstError = false)
     {
         string revitFilePath = PathHelper.GetRevitFilePath(doc);
         string revitFileName = Path.GetFileNameWithoutExtension(revitFilePath);

@@ -17,11 +17,11 @@
 
 | Компонент | Статус |
 |-----------|--------|
-| **M0.6 — AppDomain safety** | 🔄 В работе (Log.CloseAndFlush + unsubscribe сделаны; остаток — smoke-тест в Revit) |
-| **M2 — ExportModule: UX-фиксы** | 🔄 В работе (StopOnFirstError отложен до v1.0-cleanup) |
+| **M0.6 — AppDomain safety** | ✅ Готов |
+| **M2 — ExportModule: UX-фиксы** | ✅ Готов (StopOnFirstError дефолт = false — collect all errors) |
 | **M5.2 — Contract sync (TelegramBot)** | ⏳ TelegramBot DTO не обновлены |
 | **M5.3 — Schema sync & edge cases** | ⬜ Не начат |
-| **M3 — Coding Standards** | 🔄 В работе (Qodana workflow, analyzers) |
+| **M3 — Coding Standards** | ✅ Готов |
 | **M6 — WorkerBridge config switching** | ⬜ Не начат |
 
 ---
@@ -40,9 +40,9 @@
 
 > **Цель:** управляемый экспорт, без блокировок UI.
 
-- [ ] **`StopOnFirstError` уважается в цикле экспорта.** `ExportRequest.StopOnFirstError` прерывает DWG per-sheet loop при `doc.Export(...) == false` или исключении. — **S**.
-  - **Статус (2026-06-16, по решению PM):** **отложено** до v1.0-cleanup. Текущий дизайн (и так уже работающий в PDF/NWC, см. `ExportModule/AGENTS.md:74`) — **собирать ВСЕ ошибки по всем листам** через `StringBuilder`, вернуть **один** `ExportResult.Failure(errors.ToString())` с полным списком. WorkerBridge (M5.1) отправит это в `ResultFile.ErrorMessage` для Telegram Bot. Преимущество: пользователь видит **все 5 упавших листов** из 500, а не "стоп на 5-м, остальные 495 — ?".
-  - **TODO на v1.0-cleanup:** проверить, использует ли `DwgExportProcessor.ExportSheetsToDwg` поле `request.StopOnFirstError`. Если **нет** — это **dead config** (default = `true` в `FromDocument`, но никем не читается). **Удалить** поле из `ExportRequest` и из `IExportProcessor` контракта (YAGNI). Если **да** — оставить как opt-in флаг через appsettings/env, но default = `false` (собирать все ошибки).
+- [x] **`StopOnFirstError` — проверка и фиксация решения.** Аудит подтвердил: флаг **используется** `DwgExportProcessor` → `SheetExportService.ExportSheets()` (реальный `break` при ошибке).
+  - **Решение (2026-06-16):** дефолт изменён на `false` — собирать все ошибки по всем листам. Флаг оставлен для opt-in использования (если потребуется «стоп на первой ошибке»).
+  - **Изменения:** `ExportModule/Core/ExportRequest.cs` — `stopOnFirstError = true` → `false`. Документация обновлена.
 
 **Done when:** `StopOnFirstError` либо **реализован и используется**, либо **удалён** (на v1.0-cleanup, после проверки `DwgExportProcessor`). Текущее поведение "collect all errors" — корректное.
 
@@ -100,7 +100,7 @@
 - [ ] **Все пункты M0.6, M2, M5.2 (TelegramBot), M5.3 закрыты**
 - [ ] `BimTaskExecutor` используется в production (хотя бы один реальный кейс)
 - [ ] `.editorconfig` принят командой, в PR review есть baseline-проверка
-- [ ] **`StopOnFirstError` — финальное решение:** проверить, использует ли `DwgExportProcessor.ExportSheetsToDwg` поле `request.StopOnFirstError`. Если **нет** — **удалить** поле из `ExportRequest` (dead code per YAGNI). Если **да** — оставить, но задокументировать default = `false` (collect all errors). См. M2.
+- [x] **`StopOnFirstError` — финальное решение:** флаг **используется** `DwgExportProcessor` → `SheetExportService`. Default изменён на `false` (collect all errors). См. M2.
 - [x] **Code review по best practices:** сводный чек-лист добавлен в `CONTRIBUTING.md → Code Review Checklist`.
 
 ---
