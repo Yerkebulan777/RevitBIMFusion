@@ -106,6 +106,7 @@ namespace ExportModule.Processors
         {
             if (uidoc?.Document == null)
             {
+                logger.LogWarning("NWC export skipped: active document is not available");
                 return false;
             }
 
@@ -114,7 +115,13 @@ namespace ExportModule.Processors
                 .WhereElementIsNotElementType()
                 .Where(e => e.Category != null);
 
-            return collector.Any();
+            if (!collector.Any())
+            {
+                logger.LogWarning("NWC export skipped: document contains no exportable elements with categories");
+                return false;
+            }
+
+            return true;
         }
 
         private (View3D? view, bool wasCreated) GetOrCreate3DView(Document doc, string viewName)

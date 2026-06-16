@@ -20,7 +20,7 @@ internal static class RibbonPanelBuilder
             .SetAvailabilityController<GraphicalViewAvailabilityController>()
             .SetImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon16.png")
             .SetLargeImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon32.png")
-            .SetToolTip("Экспорт листов в DWG (ZIP-архив)");
+            .SetToolTip("Экспорт листов в DWG");
 
         panel.AddPushButton<NwcDispatchedCommand>(" NWC ")
             .SetAvailabilityController<GraphicalViewAvailabilityController>()

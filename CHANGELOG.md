@@ -14,6 +14,8 @@
 - **GitNexus переиндексирован.** 962→983 символов, 1596→1648 связей, 60→63 execution flows.
 
 ### Changed
+- **M2 — ExportModule UX-фиксы.** `ExportRequest` получил `StopOnFirstError`; DWG per-sheet export теперь прерывается на первом `doc.Export(...) == false` или исключении при включенном флаге. `ExportCoordinator` делает pre-check: если выбранный процессор не может экспортировать и ни один другой зарегистрированный процессор тоже не может, экспорт не стартует. `CanExport` в PDF/DWG/NWC логирует конкретную причину отказа.
+- **DWG export больше не архивируется.** `DwgExportProcessor` экспортирует листы напрямую в `Export/02_DWG/{RevitFileName}` и возвращает путь к папке результата вместо ZIP-файла. Временная папка и `ZipFile.CreateFromDirectory` удалены.
 - **Структура документации приведена к общепринятым стандартам.** `README.md` — теперь только обзор проекта (архитектура, технологии, quick start, ссылки). Удалены разделы «КРИТИЧЕСКОЕ ТРЕБОВАНИЕ: Универсальный код», «Nullable Reference Types Configuration» — перенесены в `CONTRIBUTING.md`. Все правила кодинга, сборки и CI/CD — в `CONTRIBUTING.md`, как и должно быть по стандартам.
 - **PR2 Roadmap: `CollectorHelper` → `Nice3point.Revit.Extensions`.** Заменены 6 `new FilteredElementCollector(doc)` на `doc.CollectElements()`. Заменены 2 `.OfClass(typeof(T))` на `.OfClass<T>()`. Добавлен `PackageReference Nice3point.Revit.Extensions` в `RevitUtils.csproj`. Исправлен параметр `doс` (Cyrillic) → `doc` в `GetCADIds`. Сборка проверена на всех 3 платформах (R19/R25/R26) — 0 errors.
 

@@ -83,10 +83,10 @@
 
 > Цель: управляемый экспорт, без блокировок UI.
 
-- [ ] **`DwgExportProcessor.ExportSheetsToDwg` — убрать `Thread.Sleep(100)`.** ✅ (сделано в M1).
-- [ ] **`StopOnFirstError` уважается в цикле экспорта.** Прервать на `!r.IsSuccess && stopOnFirstError`. — **S**.
-- [ ] **`CanExport` pre-check перед запуском координатора.** Если ни один процессор не может — залогировать и не стартовать. — **S**.
-- [ ] **`CanExport` — логировать причину отказа.** Каждый `return false` должен сопровождаться `_logger.LogWarning("... skipped: {Reason}", ...)`. — **S**.
+- [x] **`DwgExportProcessor.ExportSheetsToDwg` — убрать `Thread.Sleep(100)`.** ✅ (сделано в M1).
+- [x] **`StopOnFirstError` уважается в цикле экспорта.** `ExportRequest.StopOnFirstError` прерывает DWG per-sheet loop при `doc.Export(...) == false` или исключении. — **S**.
+- [x] **`CanExport` pre-check перед запуском координатора.** Если выбранный процессор не может экспортировать и ни один другой зарегистрированный процессор тоже не может — логируется общий отказ и экспорт не стартует. — **S**.
+- [x] **`CanExport` — логировать причину отказа.** `Pdf`/`Dwg`/`Nwc` логируют причину каждого `return false`. — **S**.
 
 **Done when:** `StopOnFirstError` работает; `CanExport` логирует причины отказа.
 

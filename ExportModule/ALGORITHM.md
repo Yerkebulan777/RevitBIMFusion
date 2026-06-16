@@ -16,14 +16,12 @@
 
 ### `DwgExportProcessor`
 
-- Папка выхода: `{BaseExportDirectory}\\02_DWG`.
-- Временная папка: `%TEMP%\\{RevitFileName}_DWG_{yyyyMMdd_HHmmss}`.
-- На каждый лист: `doc.Export(tempFolder, safeSheetName, [sheetId], DefaultDwgOptions)` с
+- Папка выхода: `{BaseExportDirectory}\\02_DWG\\{RevitFileName}`.
+- На каждый лист: `doc.Export(exportDirectory, safeSheetName, [sheetId], DefaultDwgOptions)` с
   `DWGExportOptions` (Millimeter, ACIS, ACAD 2007, TrueColorPerView, HideReferencePlane, HideScopeBox, HideUnreferenceViewTags, MergedViews, SharedCoords, PreserveCoincidentLines).
 - ✅ `Thread.Sleep(100)` удалён (M1).
 - ✅ `SpinWait` удалён (M1).
-- `ZipFile.CreateFromDirectory(tempFolder, zipPath, CompressionLevel.Optimal, false)`.
-- `try/finally` чистит временную папку.
+- Архивирование удалено: DWG-файлы остаются в папке результата.
 - `ILogger<DwgExportProcessor>` через DI.
 
 ### `NwcExportProcessor`
@@ -52,7 +50,7 @@ public interface IExportProcessor
 ```
 
 ### `ExportRequest` (immutable)
-- `RevitFilePath`, `RevitFileName`, `BaseExportDirectory`, `OpenFolderAfterExport` (default `true`), `UseColorForPdf` (default `true`).
+- `RevitFilePath`, `RevitFileName`, `BaseExportDirectory`, `OpenFolderAfterExport` (default `true`), `UseColorForPdf` (default `true`), `StopOnFirstError` (default `true`).
 - Только чтение — приватный конструктор, фабрика `static ExportRequest FromDocument(Document doc)`.
 
 ### `ExportResult` (immutable)
@@ -65,6 +63,6 @@ public interface IExportProcessor
 
 - **Универсальный код:** все три процессора компилируются на `net48` и `net8.0-windows`. Только `PdfExportProcessor` обёрнут в `#if !REVIT2019` (и соответствующий хендлер + dispatched command).
 - **Транзакции:** NWC открывает свои; DWG/PDF — без транзакций (Revit сам управляет при `doc.Export`).
-- **Идемпотентность:** повторный запуск перезапишет существующий PDF/ZIP.
+- **Идемпотентность:** повторный запуск перезапишет существующий PDF/DWG/NWC результат.
 - **Большие проекты:** `NwcExportProcessor.CanExport()` проверяет только `e.Category != null` (без вызова `get_Geometry`).
 - **Иммутабельность:** `ExportRequest` и `ExportResult` — readonly после создания.

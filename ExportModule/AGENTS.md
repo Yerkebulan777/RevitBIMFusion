@@ -1,6 +1,6 @@
 # ExportModule — AI Agent Guide
 
-Экспорт активного документа Revit в **PDF**, **DWG** (zip-архив по листам) и **NWC** (Navisworks-экспорт 3D-вида).
+Экспорт активного документа Revit в **PDF**, **DWG** (папка с файлами по листам) и **NWC** (Navisworks-экспорт 3D-вида).
 
 > **⚠️ При работе с Revit API внутри этого модуля** (Tier 3): не пишите `new FilteredElementCollector(...)` / `new Transaction(...)` / `LookupParameter` / `UnitUtils.*` руками. Используйте хелперы из `RevitUtils.Helpers.*` (Tier 2). Если нужного хелпера нет — добавьте его в `RevitUtils`, а не дублируйте. Полное правило с диаграммой слоёв и списком конкретных мест для рефакторинга — в [CONTRIBUTING.md → Слои зависимостей](../../CONTRIBUTING.md#слои-зависимостей-revitutils--nice3pointrevitextensions).
 
@@ -24,7 +24,7 @@ ExportModule/
 │   └── ExportCoordinator.cs               # Координатор: словарь процессоров
 └── Processors/
     ├── PdfExportProcessor.cs              # PDF (R23+, обёрнут в #if !REVIT2019)
-    ├── DwgExportProcessor.cs              # DWG per-sheet → ZIP
+    ├── DwgExportProcessor.cs              # DWG per-sheet → folder
     └── NwcExportProcessor.cs              # NavisworksExportOptions на 3D-виде
 ```
 
@@ -55,7 +55,7 @@ PDF-кнопка доступна только на Revit 2023+ (`#if !REVIT2019
 | Тип  | Папка      | Файл на выходе              | Источник опций |
 |------|------------|------------------------------|----------------|
 | PDF  | `03_PDF`   | `{RevitFileName}.pdf`        | `PdfExportProcessor.CreatePDFOptions` |
-| DWG  | `02_DWG`   | `{RevitFileName}.zip`        | `DwgExportProcessor.DefaultDwgOptions` |
+| DWG  | `02_DWG/{RevitFileName}` | набор `.dwg` файлов по листам | `DwgExportProcessor.DefaultDwgOptions` |
 | NWC  | `05_NWC`   | `{RevitFileName}.nwc`        | `NwcExportProcessor.CreateNavisworksOptions` |
 
 ## Условная компиляция (universal code)
@@ -86,7 +86,7 @@ PDF-кнопка доступна только на Revit 2023+ (`#if !REVIT2019
 
 ### 🟡 Medium — качество кода / отладка
 
-- **`CanExport` не пишет причину отказа.** Все три `CanExport` возвращают `false` без логирования «почему». Оператор видит только «skipped: preconditions not met». (M2)
+- **`CanExport` пишет причину отказа.** Все три `CanExport` логируют конкретную причину перед `return false`; координатор дополнительно пишет общий отказ, если ни один зарегистрированный процессор не может экспортировать активный документ. (M2)
 - **`BimTaskExecutor` открывает папку экспорта в headless-режиме.** `ExportRequest.FromDocument` создаёт request с `OpenFolderAfterExport = true`. При запуске через WorkerBridge (Telegram Bot) на сервере открывается Explorer. Нужно передавать `OpenFolderAfterExport = false` явно (не читать из `TaskFile.options` — это нарушает контракт BimPluginContract.md). (M5)
 - **`Thread.Sleep(1000)` остаётся в `PathHelper.cs` и `RevitFileHelper.cs`.** Эти паузы используются для ожидания файловых операций — не в ExportModule, но потенциально медленные. Помечено для ревью в M2/M6.
 - **Пустые `catch { }` остались в `SharedParameterHelper.cs`.** Комментарий `/* best effort cleanup */` — ошибка проглатывается. Помечено для ревью в M3.

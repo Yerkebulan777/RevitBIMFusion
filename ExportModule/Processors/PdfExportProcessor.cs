@@ -82,6 +82,7 @@ namespace ExportModule.Processors
         {
             if (uidoc?.Document == null)
             {
+                logger.LogWarning("PDF export skipped: active document is not available");
                 return false;
             }
 
@@ -89,7 +90,13 @@ namespace ExportModule.Processors
             FilteredElementCollector collector = new FilteredElementCollector(uidoc.Document)
                 .OfClass(typeof(ViewSheet));
 
-            return collector.Any();
+            if (!collector.Any())
+            {
+                logger.LogWarning("PDF export skipped: document contains no sheets");
+                return false;
+            }
+
+            return true;
         }
 
         private static PDFExportOptions CreatePDFOptions(string fileName, ColorDepthType colorType)
