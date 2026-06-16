@@ -172,10 +172,10 @@ StringBuilder builder = new(folderItems.Count());
 | Code Organization | 9/10 | — |
 | Build/Deploy | 6/10 | **CI/CD — главный пробел** |
 | Documentation | 9/10 | ADR не ведутся |
-| Error Handling | 6/10 | `ResultFile` не пишется при exception (M5.1 🔴); `BimTaskExecutor` headless (M2.5 🔴); CanExport ✅ |
+| Error Handling | 8/10 | ✅ M5.1 закрыт (try/finally + `WriteSafe` + `ErrorDetails`); `BimTaskExecutor` headless (M2.5 🔴); CanExport ✅ |
 | Performance | 7/10 | CA1860/CA1851 (M3); `MinimumLevel.Debug()` пишет всегда (M4) |
 | Code Hygiene | 6/10 | Dead NuGet deps (M0.5); `AssemblyResolveBuffer` leak (M0.6) |
-| **Итого** | **74/100** | (снижено после GitNexus-аудита 2026-06-16) |
+| **Итого** | **76/100** | (+2 после закрытия M5.1: 2026-06-16) |
 
 ### Топ-7 расхождений с best practices
 
@@ -201,11 +201,17 @@ StringBuilder builder = new(folderItems.Count());
 | ~~Нет обработчика `UnhandledException` в `Application.cs`~~ | — | ✅ **Закрыт (ложный blind spot)**: обработчик УЖЕ есть в `LoggingExtensions.HookUnhandledExceptions` → `AppDomain.CurrentDomain.UnhandledException` |
 | `AssemblyResolveBuffer` в `Application.cs` — пишет, никогда не читается; `OnShutdown` не делает `Log.CloseAndFlush()` | 🟠 Medium | Не реализовано → **M0.6** |
 | `AppDomain.AssemblyResolve += OnAssemblyResolve` — никогда не отписывается, потенциальная утечка | 🟠 Medium | Не реализовано → **M0.6** |
-| `WorkerCommandHandler` — `ResultFile` не пишется при exception (`catch` → `return Result.Failed` до `ResultFileWriter.Write`) | 🔴 Critical | Не реализовано → **M5.1** (поднят приоритет) |
+| ~~`WorkerCommandHandler` — `ResultFile` не пишется при exception (`catch` → `return Result.Failed` до `ResultFileWriter.Write`)~~ | — | ✅ **Закрыт 2026-06-16**: `try/finally` в `WorkerCommandHandler.Execute` + `ResultFileWriter.WriteSafe` (fallback на `.error.json`). Manual reproduction — `Docs/WorkerBridge/ERROR_SCENARIOS.md` (6 сценариев) |
 | `BimTaskExecutor` — `OpenFolderAfterExport = true` в headless-режиме (откроет Explorer на сервере) | 🔴 High | Не реализовано → **M2.5** (выделен в отдельный milestone) |
 | `BimTaskExecutor` — `ResultFile.Status = "done"` magic string; нет `ContractVersion` поля; "Unknown command" вместо "NotImplemented yet" | 🔴 High | Не реализовано → **M5.2** |
 | `DispatchedRevitCommand.Execute` — `LogDebug` для start/finish на КАЖДУЮ команду + `MinimumLevel.Debug()` в `LoggingExtensions` (M4 говорит не писать Debug, код пишет) | 🟠 Medium | Не реализовано → **M4** (дополнен) |
 | 3× Tier 3 → Tier 0 в `CanExport` (Pdf, Dwg, NwcExportProcessor используют `new FilteredElementCollector` в обход `RevitUtils`/`Nice3point`) | 🟠 Medium | Задокументировано в `CONTRIBUTING.md:632-647` → **M3.5** (выделен) |
+| `Debug.Fail`/`Debug.WriteLine` в 5+ helper-классах (`ViewHelper`, `LinkHelper`, `PathHelper`) вместо `ILogger.LogError`. На `Release.R25/R26` исключения не доходят до Serilog-файла → **silent failure** в production | 🔴 **CRITICAL** | Code review 2026-06-16 → **M3.6** |
+| Бессмысленный `catch (Exception) { throw; }` в `TransactionHelper.cs:20-23` и `ScheduleHelper.cs:31-35` — маскирует состояние транзакции (был ли `Commit` до исключения) | 🔴 **CRITICAL** | Code review 2026-06-16 → **M3.6** |
+| Пустой `catch { }` в `SharedParameterHelper.cs:58-59` (`/* best effort cleanup */`) | 🟠 Medium | Упомянуто в `ExportModule/AGENTS.md` (известный техдолг) → **M3.6** |
+| `FilteredElementCollector` без `using` в `ViewHelper.cs:57` (`Get3dView`) — потенциальная утечка `IDisposable` на каждом вызове | 🟠 Medium | Code review 2026-06-16 → **M3.6** |
+| String concat в цикле `output += "\n" + ...` в `FailureHandlingService.cs:89` — O(N²) аллокаций на длинных списках failures | 🟢 Low | Code review 2026-06-16 → **M3.6** (performance) |
+| Wrapper-методы `OpenFolder` в 3 процессорах без добавленной логики — pure delegate, DRY/SRP violation | 🟢 Low | Code review 2026-06-16 → **M3.6** (YAGNI) |
 | `Nice3point.Revit.Toolkit` — объявлен, не используется | 🟡 Low | Мёртвая зависимость → **M0.5** |
 | `Nice3point.Revit.Api.RevitAPIMacros` — объявлен, не используется | 🟡 Low | Мёртвая зависимость → **M0.5** |
 | `PolySharp` включён для всех TFM — на net8.0 не нужен | 🟡 Low | Сделать условным → **M0.5** |

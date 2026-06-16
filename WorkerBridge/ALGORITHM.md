@@ -24,10 +24,12 @@
 
 ## Обработка ошибок
 
-- **Парсинг task-файла** — `TaskFileParser.Parse` бросает `InvalidDataException` при отсутствии обязательных полей. Хендлер ловит, логирует, возвращает `Result.Failed`. ⚠ **ResultFile не пишется** — Worker видит таймаут.
-- **Исполнение** — `BimTaskExecutor` возвращает `ResultFile.Failed(message)` при штатных ошибках (неизвестная команда, сбой экспорта) → ResultFile пишется ✅. Если `executor.Execute` кинул НЕОЖИДАННОЕ исключение — catch возвращает `Result.Failed` без записи ResultFile ⛔.
-- **Запись result-файла** — отдельный `try/catch` вокруг `ResultFileWriter.Write`. При сбое записи — Worker retry по таймауту.
-- **Cancel** — `ResolveTaskFilePath` вернул `null` (пользователь нажал Cancel) → `Result.Cancelled` без записи result-файла.
+- **Парсинг task-файла** — `TaskFileParser.Parse` бросает `InvalidDataException` при отсутствии обязательных полей. Внешний `try/catch` в `WorkerCommandHandler.Execute` ловит исключение, формирует `ResultFile.Failed("AddIn failed: {ex.Message}", ex.ToString())` со stack trace в `ErrorDetails` и записывает через `ResultFileWriter.WriteSafe` (fallback на `.error.json` рядом). Worker **всегда** видит структурную ошибку, не таймаут.
+- **Исполнение** — `BimTaskExecutor` возвращает `ResultFile.Failed(message)` при штатных ошибках (неизвестная команда, сбой экспорта) → ResultFile пишется ✅. Если `executor.Execute` кинул НЕОЖИДАННОЕ исключение — внешний `try/catch` перехватывает его, формирует `ResultFile.Failed("AddIn failed: {ex.Message}", ex.ToString())` и записывает в `task.ResultFilePath` ✅.
+- **Запись result-файла** — `ResultFileWriter.WriteSafe` гарантирует запись: основной путь → fallback `{resultFilePath}.error.json` рядом → fallback `result_error.json` в CWD. При полном провале — `LogError` с диагностикой. Worker в худшем случае получает fallback-файл, **не таймаут**.
+- **Cancel** — `ResolveTaskFilePath` вернул `null` (пользователь нажал Cancel в `OpenFileDialog`) → `Result.Cancelled` без записи result-файла. **Только** при ручной отладке; в production-CLI Worker всегда передаёт task-файл.
+
+> **Гарантия:** `try/finally` в `WorkerCommandHandler.Execute` обеспечивает, что `ResultFileWriter.WriteSafe` вызывается при ЛЮБОМ исходе, кроме `Result.Cancelled` (manual debug). Это закрывает M5.1 (CRITICAL) — Telegram Bot больше не получает таймауты при ошибках парсинга или executor-крашах.
 
 ### Ошибки экспорта для Telegram
 
@@ -37,15 +39,9 @@
 - Такие ошибки должны быть накоплены в `StringBuilder` вместе с другими ошибками операции и переданы одним сообщением.
 - Сообщение по пустому `SheetName` должно содержать контекст листа, минимум `SheetNumber`, чтобы Telegram Bot мог показать пользователю, какой лист нужно исправить.
 
-### ⚠ Техдолг: ошибки не доходят до Telegram
+### ✅ Закрыто (M5.1, 2026-06-16): ошибки доходят до Telegram
 
-В текущей реализации есть 3 сценария, где ошибка НЕ записывается в ResultFile:
-
-1. **Битый JSON / ошибка валидации TaskFile** — `TaskFileParser.Parse` кидает исключение → catch → `Result.Failed` без записи. Telegram видит таймаут.
-2. **Неожиданное исключение в executor.Execute** — catch → `Result.Failed` без записи. Telegram видит таймаут.
-3. **JSON не найден в CLI-аргументах** — в безголовом режиме `OpenFileDialog` не нужен. Сейчас возвращается `Result.Cancelled` без записи.
-
-**Что нужно сделать:** переписать `WorkerCommandHandler` так, чтобы ResultFile писался ВСЕГДА — даже при битом JSON (рядом с task-файлом) и при исключении исполнителя (в `task.ResultFilePath`). Задача — в `ROADMAP.md`, M6.
+Внешний `try/catch` в `WorkerCommandHandler.Execute` гарантирует запись `ResultFile` при ЛЮБОМ исходе. Manual reproduction для 6 сценариев (success, unknown command, executor crash, битый JSON, пустой `resultFilePath`, недоступный primary path) — в [`Docs/WorkerBridge/ERROR_SCENARIOS.md`](../Docs/WorkerBridge/ERROR_SCENARIOS.md). Поле `ErrorDetails` в `ResultFile` DTO (см. [`Docs/BimPluginContract.md`](../Docs/BimPluginContract.md)) несёт полный stack trace при неожиданных исключениях.
 
 ---
 

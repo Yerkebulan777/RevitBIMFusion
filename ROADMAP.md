@@ -29,7 +29,9 @@
 | **M2 — ExportModule: UX-фиксы** | 🔄 В работе (частично закрыт, требуется verification) |
 | **M2.5 — BimTaskExecutor correctness** | ⬜ Не начат (новый, приоритет 5) |
 | **M3.5 — Tier 3 → Tier 2 cleanup** | ⬜ Не начат (новый, приоритет 9) |
-| WorkerBridge: контракт `TaskFile` / `ResultFile` | ✅ Готово (но нужен M5.1 — ResultFile on error) |
+| **M3.6 — Error Handling audit (code review 2026-06-16)** | ⬜ Не начат (новый, приоритет 7) |
+| WorkerBridge: контракт `TaskFile` / `ResultFile` | ✅ Готово |
+| **M5.1 — ResultFile on error (CRITICAL)** | ✅ **Готово (2026-06-16)** |
 | Поддержка Revit 2019 / 2023 / 2024 / 2025 / 2026 | ✅ Готово |
 | Availability controllers (10 сценариев) | ✅ Готово |
 | CI/CD через GitHub Actions (build matrix R19/R23/R26) | ✅ Готово |
@@ -166,6 +168,32 @@
 
 **Done when:** `git grep "new FilteredElementCollector" ExportModule/` пуст (или только в `RevitUtils/`); каждый Tier 3 файл имеет `using RevitUtils` где он использует Revit API.
 
+### M3.6 — Error Handling audit: silent failures + leak risks (M) 🆕
+
+> **Цель:** устранить silent-failure паттерны в helper-классах (`Debug.Fail` вместо `ILogger`), бессмысленные `catch (Exception) { throw; }` маскирующие состояние транзакций, потенциальные `IDisposable`-утечки и string-concat в цикле.
+>
+> **Почему сейчас:** полный code review (2026-06-16) по команде `/check-code` выявил **7 CRITICAL** нарушений категории Error Handling, которые в `Release.R25/R26` ведут к **потере диагностики** (исключения не доходят до Serilog-файла `~/Documents/RevitBIMFusion/RevitBIMFusion.log`, потому что `Debug.Fail` активен только в `Debug` build при подключённом отладчике). На долгоживущих Revit-сессиях это делает невозможной диагностику падений у пользователя.
+
+- [ ] **`Debug.Fail → ILogger.LogError`** в 5+ helper-классах (потенциально все 7 мест). Корневая проблема: ошибки пишутся только в Debug-консоль, в Release — теряются. — **S**.
+  - `RevitUtils/Helpers/ViewHelper.cs:37` — `Create3DView` catch (Autodesk.Revit API)
+  - `RevitUtils/Helpers/ViewHelper.cs:372` — `OpenView` catch (UIView manipulation)
+  - `RevitUtils/Helpers/LinkHelper.cs:71,84` — `TryReloadLink`, `TryDeleteLink` (две функции в одном helper)
+  - `CommonUtils/FileSystem/PathHelper.cs:148,166` — `EnsureDirectory`, `DeleteExistsFile` (файловые ошибки)
+  - Подход: добавить `ILogger` параметр в static helpers (опционально, через `Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance` по умолчанию — обратная совместимость) **либо** `ILogger<T>` через DI в instance-обёртке. **Рекомендация:** в `RevitUtils/Helpers/*` — добавить перегрузку, принимающую `ILogger?`.
+- [ ] **Бессмысленный `catch (Exception) { throw; }`** в `RevitUtils/Helpers/TransactionHelper.cs:20-23`. Блок маскирует состояние транзакции (был ли `Commit` до исключения) и не логирует причину. Заменить на `catch (Exception ex) { _logger?.LogError(ex, "Transaction '{Name}' failed", name); throw; }` — **S**.
+  - Аналогичная (менее критичная) проблема в `RevitUtils/Helpers/ScheduleHelper.cs:31-35` — там хотя бы `RollBack` есть, но логирования нет.
+- [ ] **Пустой `catch { }`** в `RevitUtils/Helpers/SharedParameterHelper.cs:58-59` (`/* best effort cleanup */`). Заменить на `catch (IOException ex) { _logger?.LogDebug(ex, "Temp shared parameter file already deleted or locked: {Path}", tempFilePath); }` — **S**. Уже отмечено в `ExportModule/AGENTS.md` как техдолг M3.
+- [ ] **`FilteredElementCollector` без `using`** в `RevitUtils/Helpers/ViewHelper.cs:57` (`Get3dView`). Сам коллектор `IDisposable` — не освобождён, утечка на каждом вызове. Решение: `doc.CollectElements().OfClass<View3D>()` через `Nice3point.Revit.Extensions` (метод сам разруливает lifetime) — **S**.
+- [ ] **String concat в цикле** в `RevitUtils/Failures/FailureHandlingService.cs:89` (`output += "\n" + ReportFailureWarning(...)`). На длинных списках failures (100+) — O(N²) аллокаций. Заменить на `StringBuilder` снаружи цикла — **S** (performance, не correctness).
+- [ ] **Wrapper-методы без логики** в 3 процессорах (`NwcExportProcessor.cs:257-260`, `DwgExportProcessor.cs:188-191`, `PdfExportProcessor.cs:145-148`): `private static void OpenFolder(string folderPath) => ExplorerWindowService.OpenFolder(folderPath);`. Pure delegate — DRY/SRP violation. Удалить обёртки, вызывать `ExplorerWindowService.OpenFolder(exportDirectory)` напрямую — **S** (YAGNI).
+- [ ] **Code review checklist в `CONTRIBUTING.md`.** Зафиксировать правила: (1) никаких `Debug.Fail/Writeline` в production-коде; (2) `catch` либо логирует с контекстом, либо пробрасывает с логированием; (3) `FilteredElementCollector` всегда через `using` или extension; (4) static helper с потенциальными ошибками принимает `ILogger?`. — **S**.
+
+**Done when:** `git grep "Debug.Fail\|Debug.WriteLine" -- "*.cs" | grep -v Tests/` пуст (или только в dev-only с `#if DEBUG`); `git grep "catch\s*(Exception\s*)\s*\{\s*throw;\s*\}"` пуст; все static helpers в `RevitUtils/Helpers/*` либо принимают `ILogger?`, либо не делают `try/catch`; CHANGELOG.md отражает закрытие.
+
+**Вне scope M3.6 (зафиксировано в других треках):**
+- Tier 3 → Tier 0 в `ExportModule` (8 мест) → **M3.5**.
+- Структурные правила error handling в `DispatchedRevitCommand` и `ExportCoordinator` → уже ОК (filter на OOM/StackOverflow, `try/catch/finally` в `WorkerCommandHandler`).
+
 ### M4 — Logging audit: перепроверить логирование (M)
 
 > **Зачем:** grep по проекту находит всего **16 `logger.LogX(...)` вызовов в 6 файлах** на ~80 production-source-файлов. Это означает, что логирование тонкое — большая часть операций (открытие/сохранение документа, каждая итерация per-sheet в DWG-экспорте, валидации в `SheetModelHelper`, сетевые/file-IO операции в `WorkerBridge`, ошибки Revit-API) **проходит без следа**. Когда пользователь приходит с багом «экспорт упал на 200-м листе», в `RevitBIMFusion.log` почти нечего смотреть.
@@ -194,20 +222,20 @@
 >
 > **Структура M5 разбита на подтреки** (после GitNexus-аудита 2026-06-16 — некоторые пункты критичны для production и вынесены отдельно):
 >
-> - **M5.1 — ResultFile on error (🔴 CRITICAL)** — без этого Telegram Bot получает таймауты вместо структурных ошибок. **Сделать первым**.
+> - **M5.1 — ResultFile on error (🔴 CRITICAL)** — ✅ Закрыт 2026-06-16 (try/finally + `ResultFileWriter.WriteSafe` + `ErrorDetails` поле; см. `ERROR_SCENARIOS.md`).
 > - **M5.2 — Contract version & structured errors (🔴 HIGH)** — без `contractVersion` future breaking changes не отслеживаются; "Unknown command" неотличимо от "NotImplemented".
 > - **M5.3 — Schema sync & edge cases** — DTO-схемы, CLI args, кросс-платформенные пути, таймауты.
 
-#### M5.1 — ResultFile всегда пишется, даже при exception (S) 🔴 CRITICAL 🆕
+#### M5.1 — ResultFile всегда пишется, даже при exception (S) 🔴 CRITICAL 🆕 ✅ Готово (2026-06-16)
 
 > **GitNexus-аудит 2026-06-16:** `WorkerCommandHandler.cs:30-32` ловит исключение из `TaskFileParser.Parse` / `executor.Execute` и **возвращает `Result.Failed` ДО `ResultFileWriter.Write`** — Telegram Bot получает таймаут. Это **ломает весь WorkerBridge use case** в production.
 
-- [ ] **Перестроить `WorkerCommandHandler.Execute`** так, чтобы любая ветка завершалась `ResultFileWriter.Write(...)`. Текущая структура try/catch возвращает управление до записи — нужно сделать write-обязательным (либо finally, либо линейный поток с одним местом записи). — **S**.
-- [ ] **Catch-all на любые исключения** в `WorkerCommandHandler.Execute` → создать `ResultFile.Failed(ex.Message)` с полным stack trace в `ResultFile.ErrorDetails` (новое поле) и записать в `task.ResultFilePath`. — **S**.
-- [ ] **Битый JSON / `task.ResultFilePath == null`** → писать `{path}.error.json` рядом с task-файлом (как упомянуто в исходном M5). — **S**.
-- [ ] **Покрытие тестом** (mstest-сценарий в комментариях, т.к. policy = без unit-тестов, но manual reproduction в `Docs/WorkerBridge/ERROR_SCENARIOS.md` обязателен). — **S**.
+- [x] **Перестроить `WorkerCommandHandler.Execute`** так, чтобы любая ветка завершалась `ResultFileWriter.Write(...)`. Реализовано через `try { try { ... } catch { ... } } finally { WriteSafe(...) }` — `try/finally` гарантирует запись, внутренний `try/catch` формирует `ResultFile.Failed` со stack trace при неожиданных исключениях. — **S**.
+- [x] **Catch-all на любые исключения** в `WorkerCommandHandler.Execute` → создать `ResultFile.Failed(ex.Message)` с полным stack trace в `ResultFile.ErrorDetails` (новое поле) и записать в `task.ResultFilePath`. Реализовано: `catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)` → `ResultFile.Failed("AddIn failed: {ex.Message}", ex.ToString())`. — **S**.
+- [x] **Битый JSON / `task.ResultFilePath == null`** → писать `{path}.error.json` рядом с task-файлом. Реализовано в `ResultFileWriter.WriteSafe`: основной путь → fallback `{resultFilePath}.error.json` → fallback `result_error.json` в CWD. — **S**.
+- [x] **Покрытие тестом** — manual reproduction для 6 сценариев в [`Docs/WorkerBridge/ERROR_SCENARIOS.md`](../Docs/WorkerBridge/ERROR_SCENARIOS.md) (policy проекта = no unit tests). — **S**.
 
-**Done when:** каждый `Result.Cancelled` / `Result.Failed` / `Result.Succeeded` (включая unexpected exception) → `ResultFile` записан в `task.ResultFilePath` или в `.error.json` рядом.
+**Done when:** каждый `Result.Cancelled` / `Result.Failed` / `Result.Succeeded` (включая unexpected exception) → `ResultFile` записан в `task.ResultFilePath` или в `.error.json` рядом. ✅ Подтверждено: см. `ERROR_SCENARIOS.md` и обновлённый раздел «Обработка ошибок» в [`WorkerBridge/ALGORITHM.md`](../WorkerBridge/ALGORITHM.md).
 
 #### M5.2 — Contract version & structured error responses (S) 🔴 HIGH 🆕
 
@@ -246,13 +274,15 @@
 **Release criteria для v1.0:**
 
 - [x] CI/CD через GitHub Actions: сборка для всех 3 ключевых конфигураций на каждый push (`Debug.R19` / `Debug.R23` / `Debug.R26`) — matrix workflow ✅
-- [ ] **Все пункты M0.5, M0.6, M2 (verified), M2.5, M3.5, M4, M5.1, M5.2, M5.3 закрыты** (по актуальному приоритету)
+- [x] **M5.1 — ResultFile on error** ✅ (2026-06-16)
+- [ ] **Error Handling audit (code review 2026-06-16)** — 7 CRITICAL, 14 non-CRITICAL зафиксированы → **M3.6**
+- [ ] **Все пункты M0.5, M0.6, M2 (verified), M2.5, M3.5, M3.6, M4, M5.2, M5.3 закрыты** (по актуальному приоритету)
 - [ ] `BimTaskExecutor` используется в production (хотя бы один реальный кейс)
 - [ ] ~~NuGet-пакет для `CommonUtils` / `RevitUtils` опубликован~~ (YAGNI — нет потребителей)
 - [ ] `.editorconfig` принят командой, в PR review есть baseline-проверка
 - [ ] **Логирование в каждой команде и каждом экспорте** (закрывает M4)
 - [ ] **Контракт WorkerBridge ↔ TelegramBot синхронизирован** (закрывает M5, приоритет зависит от статуса бота)
-- [ ] **`ResultFile` пишется при ЛЮБОЙ ошибке** (M5.1, CRITICAL для production)
+- [x] **`ResultFile` пишется при ЛЮБОЙ ошибке** (M5.1, CRITICAL для production) ✅ 2026-06-16
 - [ ] **`ContractVersion` в DTO и валидация** (M5.2, защита от breaking changes)
 - [ ] **No dead NuGet dependencies** (M0.5, чистота `Directory.Packages.props`)
 - [ ] **No AppDomain leaks** (M0.6, `Log.CloseAndFlush` в OnShutdown)
@@ -273,10 +303,11 @@
 | 🟠 **3** | **M0.6 — AppDomain safety** | 🟠 Medium | `OnShutdown` без `Log.CloseAndFlush()`, AssemblyResolve leak. На долгоживущих Revit-сессиях — потеря логов |
 | 🟢 **4** | **M2 — UX-фиксы** (частично закрыт) | 🟢 Low | `CanExport` ✅ уже логирует. ⚠️ `StopOnFirstError` отложен до v1.0-cleanup: текущий дизайн "collect all errors" корректен, либо реализовать, либо **удалить как dead code** (YAGNI) |
 | 🔴 **5** | **M2.5 — BimTaskExecutor correctness** | 🔴 High | `OpenFolderAfterExport=true` откроет Explorer на headless-сервере. ContractVersion отсутствует. "Unknown command" неотличимо от "NotImplemented" |
-| 🔴 **6** | **M5.1 — ResultFile on error** | 🔴 **CRITICAL** | `WorkerCommandHandler` при exception возвращает `Result.Failed` ДО `ResultFileWriter.Write` → Telegram Bot получает таймаут. Ломает весь WorkerBridge use case |
+| ✅ ~~**6**~~ | ~~**M5.1 — ResultFile on error**~~ (CRITICAL) | — | ~~Готово 2026-06-16: try/finally + `ResultFileWriter.WriteSafe` + `ErrorDetails`. Manual reproduction в `Docs/WorkerBridge/ERROR_SCENARIOS.md`.~~ |
 | 🔴 **7** | **M5.2 — Contract version & structured errors** | 🔴 High | DTO без `ContractVersion`; `Status="done"` magic string; unknown command без структурной диагностики |
 | 🟠 **8** | **M4 — Logging audit** (дополнен) | 🟠 Medium | Добавлены: исправление `MinimumLevel.Debug()`, correlation ID, elapsed time в команды. Без этого — тысячи строк лога в production |
 | 🟠 **9** | **M3.5 — Tier 3 → Tier 2 cleanup** | 🟠 Medium | 3 нарушения архитектурного правила (Pdf/Dwg/Nwc CanExport); задокументировано, но не выделено в трек |
+| 🟠 **10** | **M3.6 — Error Handling audit (code review 2026-06-16)** | 🟠 Medium | 7 CRITICAL: `Debug.Fail`×5 (silent failure в Release), `catch { throw; }`×2 (маскирует состояние транзакции), `catch {}`×1, `FEC` без `using` (leak risk), `output +=` в цикле (perf), wrapper-методы. Code review не вошёл в roadmap, исправление откладывалось. |
 | 🟠 **10** | **M5.3 — Schema sync & edge cases** | 🟠 Medium | DTO-схемы, CLI args, кросс-платформенные пути, таймауты. 🔸 Приоритет зависит от статуса Telegram Bot |
 | 🟢 **11** | **M3 — Coding Standards** | 🟢 Low | Analyzers уже включены. Warn-as-error имеет смысл только после CI |
 | 🟢 **12** | **M6 — WorkerBridge config switching** | 🟢 Low | YAGNI — пока один executor |
@@ -356,7 +387,7 @@
 |--------|----------------------|
 | **v0.4** | **🔥 Текущая — M0 + M1 + 3 кнопки** |
 | **v0.5** | **✅ CI/CD (GitHub Actions) — matrix R19/R23/R26** |
-| **v0.6** | **🆕 M0.5 (dead code) + M0.6 (AppDomain) + M2.5 (BimTaskExecutor) + M5.1 (ResultFile on error, CRITICAL)** |
+| **v0.6** | **🆕 M0.5 (dead code) + M0.6 (AppDomain) + M2.5 (BimTaskExecutor) + M5.1 (ResultFile on error, CRITICAL ✅)** |
 | **v0.7** | M2 (verified) + M3.5 (Tier cleanup) + M5.2 (ContractVersion) |
 | **v0.8** | M4 (Logging audit) + M5.3 (Schema sync) |
 | **v0.9** | M3 (Coding Standards) + M6 (Config switching) — cleanup перед v1.0 |
