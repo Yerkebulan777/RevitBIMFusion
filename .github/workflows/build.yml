@@ -4,7 +4,6 @@ on:
   push:
     branches: [main, master]
   pull_request:
-    branches: [main, master]
 
 jobs:
   build:
@@ -36,12 +35,12 @@ jobs:
         run: dotnet build -c "${{ matrix.configuration }}" --no-restore -p:LaunchRevit=false -p:DeployAddin=false -p:DeployRevitAddin=false
 
       - name: Check formatting (${{ matrix.configuration }})
-        if: matrix.configuration == 'Debug.R25'
+        if: matrix.configuration == 'Debug.R26'
         run: dotnet format --verify-no-changes --no-restore -c "${{ matrix.configuration }}" --report format-report.json
         continue-on-error: true
 
       - name: Upload format report
-        if: matrix.configuration == 'Debug.R25' && always()
+        if: matrix.configuration == 'Debug.R26' && always()
         uses: actions/upload-artifact@v4
         with:
           name: format-report-${{ matrix.configuration }}

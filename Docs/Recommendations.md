@@ -18,7 +18,6 @@
 | **M0.6 — AppDomain safety** | 🟠 Средний | Остаток: smoke-тест в Revit | [`ROADMAP.md → M0.6`](../ROADMAP.md) |
 | **M2 — UX-фиксы** | 🟢 Низкий | `StopOnFirstError` отложен до v1.0-cleanup | [`ROADMAP.md → M2`](../ROADMAP.md) |
 | **M4 — Logging audit** | 🟠 Средний | 16 `LogX` на 80 файлов — диагностика | [`ROADMAP.md → M4`](../ROADMAP.md) |
-| **M5 — WorkerBridge/Telegram** | 🟠/🟢 Средний/Низкий | Зависит от статуса Telegram Bot | [`ROADMAP.md → M5`](../ROADMAP.md) |
 | **M3 — Coding Standards** | 🟢 Низкий | Analyzers включены | [`ROADMAP.md → M3`](../ROADMAP.md) |
 | **M6 — Config switching** | 🟢 Низкий | YAGNI — пока один executor | [`ROADMAP.md → M6`](../ROADMAP.md) |
 
@@ -151,7 +150,6 @@ StringBuilder builder = new(folderItems.Count());
 | Нет CI/CD — сборка только локально | 🔴 **High** | Не выделен в milestone | Все разработчики |
 | Нет логов на production | 🟠 Medium | M4 вторым приоритетом | Поддержка |
 | `CanExport` молча отказывает | 🟠 Medium | M2 первым приоритетом | Пользователи |
-| Telegram Bot может рассинхронизироваться | 🟠/🟢 Medium/Low | M5 — conditional | Интеграция |
 | `BimTaskExecutor` открывает Explorer на сервере | 🟠 Medium | M5 не начат | Сервер |
 | 31 ручной `FilteredElementCollector` не использует Nice3point | 🟡 Low | Документирован | Разработчики |
 | Нет тестов (policy) | 🟢 Note | Сознательное решение | — |
@@ -177,7 +175,7 @@ StringBuilder builder = new(folderItems.Count());
 | Code Organization | 9/10 | — |
 | Build/Deploy | 6/10 | **CI/CD — главный пробел** |
 | Documentation | 9/10 | ADR не ведутся |
-| Error Handling | 8/10 | ✅ M5.1 закрыт (try/finally + `WriteSafe` + `ErrorDetails`); `BimTaskExecutor` headless (M2.5 🔴); CanExport ✅ |
+| Error Handling | 8/10 | `BimTaskExecutor` headless (M2.5 🔴); CanExport ✅ |
 | Performance | 7/10 | CA1860/CA1851 (M3); `MinimumLevel.Debug()` пишет всегда (M4) |
 | Code Hygiene | 6/10 | Dead NuGet deps (M0.5); `AssemblyResolveBuffer` leak (M0.6) |
 | **Итого** | **76/100** | (+2 после закрытия M5.1: 2026-06-16) |
@@ -203,10 +201,8 @@ StringBuilder builder = new(folderItems.Count());
 | Blind spot | Severity | Статус |
 |-----------|----------|--------|
 | `Microsoft.Extensions.Hosting 9.0.3` на net47 — совместимость не проверена | 🟠 Medium | Не проверялось — полагаемся на PolySharp |
-| ~~Нет обработчика `UnhandledException` в `Application.cs`~~ | — | ✅ **Закрыт (ложный blind spot)**: обработчик УЖЕ есть в `LoggingExtensions.HookUnhandledExceptions` → `AppDomain.CurrentDomain.UnhandledException` |
 | `AssemblyResolveBuffer` в `Application.cs` — пишет, никогда не читается; `OnShutdown` не делает `Log.CloseAndFlush()` | 🟠 Medium | Не реализовано → **M0.6** |
 | `AppDomain.AssemblyResolve += OnAssemblyResolve` — никогда не отписывается, потенциальная утечка | 🟠 Medium | Не реализовано → **M0.6** |
-| ~~`WorkerCommandHandler` — `ResultFile` не пишется при exception (`catch` → `return Result.Failed` до `ResultFileWriter.Write`)~~ | — | ✅ **Закрыт 2026-06-16**: `try/finally` в `WorkerCommandHandler.Execute` + `ResultFileWriter.WriteSafe` (fallback на `.error.json`). Manual reproduction — `Docs/WorkerBridge/ERROR_SCENARIOS.md` (6 сценариев) |
 | `BimTaskExecutor` — `OpenFolderAfterExport = true` в headless-режиме (откроет Explorer на сервере) | 🔴 High | Не реализовано → **M2.5** (выделен в отдельный milestone) |
 | `BimTaskExecutor` — `ResultFile.Status = "done"` magic string; нет `ContractVersion` поля; "Unknown command" вместо "NotImplemented yet" | 🔴 High | Не реализовано → **M5.2** |
 | `RevitCommand.Execute` — `LogDebug` для start/finish на КАЖДУЮ команду + `MinimumLevel.Debug()` в `LoggingExtensions` (M4 говорит не писать Debug, код пишет) | 🟠 Medium | Не реализовано → **M4** (дополнен) |
@@ -231,7 +227,7 @@ StringBuilder builder = new(folderItems.Count());
 2. **Использовать** `Nice3point.Revit.Extensions` с первого дня — не писать свои хелперы.
 3. **CI/CD с первого коммита** — GitHub Actions на Windows.
 4. **Immutable DTO с `record`** — меньше кода, иммутабельность бесплатно.
-5. **WorkerBridge — добавить только после спецификации Telegram Bot контракта** (когда контракт ясен). Сейчас он уже существует, и его синхронизация с ботом (M5) — актуальная задача.
+5. **WorkerBridge** — JSON-контракт (TaskFile/ResultFile) задан в `Docs/BimPluginContract.md`.
 
 ---
 
