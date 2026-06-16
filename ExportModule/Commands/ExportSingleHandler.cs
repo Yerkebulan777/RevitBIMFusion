@@ -3,6 +3,7 @@ using Autodesk.Revit.UI;
 using CommonUtils.Commands;
 using ExportModule.Core;
 using Microsoft.Extensions.Logging;
+using System.Diagnostics;
 
 namespace ExportModule.Commands;
 
@@ -37,7 +38,9 @@ public abstract class ExportSingleHandler(
         }
 
         ExportRequest request = ExportRequest.FromDocument(doc);
+        Stopwatch sw = Stopwatch.StartNew();
         ExportResult result = coordinator.Export(uidoc, type, request);
+        sw.Stop();
 
         if (!result.IsSuccess)
         {
@@ -46,7 +49,7 @@ public abstract class ExportSingleHandler(
             return Result.Failed;
         }
 
-        logger.LogInformation("Export {ExportType} completed in {Duration}", type, result.Duration);
+        logger.LogInformation("Export {ExportType} completed in {Elapsed:F2}s", type, sw.Elapsed.TotalSeconds);
         message = $"Экспорт {type} завершен: {result.OutputPath}";
         return Result.Succeeded;
     }

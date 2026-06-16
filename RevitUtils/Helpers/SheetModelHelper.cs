@@ -336,6 +336,9 @@ namespace RevitUtils.Helpers
             return SheetBrowserSortKey.FromText([sheet.OrganizationGroupName], sheet.SheetNumber, 0);
         }
 
+        public static bool HasSheets(Document doc) =>
+            new FilteredElementCollector(doc).OfClass(typeof(ViewSheet)).FirstElement() is not null;
+
         /// <summary>
         /// Получает чистый номер листа
         /// </summary>

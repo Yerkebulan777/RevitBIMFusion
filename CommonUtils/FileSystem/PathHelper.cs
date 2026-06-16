@@ -249,7 +249,14 @@ namespace CommonUtils.FileSystem
             return false;
         }
 
+        public static string GetSafeFileName(string fileName)
+        {
+            if (string.IsNullOrWhiteSpace(fileName))
+                return "Sheet";
 
-
+            char[] invalid = Path.GetInvalidFileNameChars();
+            string safe = new(fileName.Where(c => !invalid.Contains(c)).ToArray());
+            return string.IsNullOrWhiteSpace(safe) ? "Sheet" : safe;
+        }
     }
 }

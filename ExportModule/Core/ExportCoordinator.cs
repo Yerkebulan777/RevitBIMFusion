@@ -1,6 +1,7 @@
-﻿using Autodesk.Revit.UI;
+using Autodesk.Revit.UI;
+using CommonUtils.FileSystem;
 using Microsoft.Extensions.Logging;
-using System.Diagnostics;
+using System.IO;
 
 namespace ExportModule.Core
 {
@@ -39,18 +40,22 @@ namespace ExportModule.Core
 
             _logger.LogInformation("Starting {ExportType} export for {FileName}", type, request.RevitFileName);
 
-            Stopwatch stopwatch = Stopwatch.StartNew();
-
             try
             {
                 ExportResult result = processor.Execute(uidoc, request);
-                stopwatch.Stop();
-                _logger.LogInformation("{ExportType} export completed in {ElapsedMinutes:F2} min", type, stopwatch.Elapsed.TotalMinutes);
+
+                if (result.IsSuccess && request.OpenFolderAfterExport && !string.IsNullOrEmpty(result.OutputPath))
+                {
+                    string folderToOpen = Directory.Exists(result.OutputPath)
+                        ? result.OutputPath
+                        : Path.GetDirectoryName(result.OutputPath) ?? result.OutputPath;
+                    ExplorerWindowService.OpenFolder(folderToOpen);
+                }
+
                 return result;
             }
             catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
             {
-                stopwatch.Stop();
                 _logger.LogError(ex, "Failed to export {ExportType}", type);
                 return ExportResult.Failure($"{type} export failed: {ex.Message}");
             }

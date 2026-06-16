@@ -1,9 +1,7 @@
-﻿using Autodesk.Revit.DB;
+using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
-using CommonUtils.FileSystem;
 using ExportModule.Core;
 using Microsoft.Extensions.Logging;
-using System.Diagnostics;
 using System.IO;
 using System.Text;
 
@@ -23,7 +21,6 @@ namespace ExportModule.Processors
 
         public ExportResult Execute(UIDocument uidoc, ExportRequest request)
         {
-            Stopwatch stopwatch = Stopwatch.StartNew();
             bool viewWasCreated = false;
             bool exportFailed = true;
             View3D? exportView = null;
@@ -38,7 +35,6 @@ namespace ExportModule.Processors
 
                 logger.LogInformation("Starting NWC export for {FileName}", request.RevitFileName);
 
-                // Получаем или создаем 3D вид для экспорта
                 (exportView, viewWasCreated) = GetOrCreate3DView(uidoc.Document, "3DNavisView");
 
                 if (exportView == null)
@@ -47,30 +43,20 @@ namespace ExportModule.Processors
                     return ExportResult.Failure(errors.ToString());
                 }
 
-                // Настраиваем 3D вид
                 Configure3DView(uidoc.Document, exportView);
 
-                // Создаем опции экспорта
                 NavisworksExportOptions nwcOptions = CreateNavisworksOptions(exportView.Id);
 
-                // Выполняем экспорт
                 string exportDir = Path.GetDirectoryName(outputFilePath)!;
                 string fileName = Path.GetFileNameWithoutExtension(outputFilePath);
 
                 uidoc.Document.Export(exportDir, fileName, nwcOptions);
 
-                stopwatch.Stop();
-
                 if (File.Exists(outputFilePath))
                 {
-                    if (request.OpenFolderAfterExport)
-                    {
-                        OpenFolder(exportDirectory);
-                    }
-
-                    logger.LogInformation("NWC export completed in {Elapsed:F2}s", stopwatch.Elapsed.TotalSeconds);
+                    logger.LogInformation("NWC export completed");
                     exportFailed = false;
-                    return ExportResult.Success(outputFilePath, stopwatch.Elapsed);
+                    return ExportResult.Success(outputFilePath, TimeSpan.Zero);
                 }
                 else
                 {
@@ -81,14 +67,13 @@ namespace ExportModule.Processors
             }
             catch (Exception ex)
             {
-                stopwatch.Stop();
                 logger.LogError(ex, "NWC export failed");
                 _ = errors.AppendLine($"NWC export exception: {ex.Message}");
                 return ExportResult.Failure(errors.ToString());
             }
             finally
             {
-                // M0.4: Если создали мусорный 3D-вид, а экспорт упал — удаляем
+                // M0.4: Если создали временный 3D-вид, а экспорт упал — удаляем
                 if (viewWasCreated && exportFailed && exportView != null && exportView.IsValidObject)
                 {
                     try
@@ -131,7 +116,6 @@ namespace ExportModule.Processors
 
         private (View3D? view, bool wasCreated) GetOrCreate3DView(Document doc, string viewName)
         {
-            // Ищем существующий 3D вид
             View3D? existing3DView = new FilteredElementCollector(doc)
                 .OfClass(typeof(View3D))
                 .Cast<View3D>()
@@ -143,7 +127,6 @@ namespace ExportModule.Processors
                 return (existing3DView, false);
             }
 
-            // Создаем новый 3D вид
             try
             {
                 using Transaction transaction = new(doc, "Create 3D view for NWC export");
@@ -169,7 +152,6 @@ namespace ExportModule.Processors
             catch (Exception ex)
             {
                 logger.LogWarning(ex, "Failed to create 3D view '{ViewName}', falling back to first available", viewName);
-                // Возвращаем любой доступный 3D вид
                 View3D? fallbackView = new FilteredElementCollector(doc)
                     .OfClass(typeof(View3D))
                     .Cast<View3D>()
@@ -188,11 +170,9 @@ namespace ExportModule.Processors
 
             try
             {
-                // Настройки отображения
                 view.DetailLevel = ViewDetailLevel.Fine;
                 view.DisplayStyle = DisplayStyle.ShadingWithEdges;
 
-                // Скрываем ненужные категории
                 foreach (BuiltInCategory category in CategoriesToHide)
                 {
                     ElementId categoryId = new(category);
@@ -202,7 +182,6 @@ namespace ExportModule.Processors
                     }
                 }
 
-                // Скрываем элементы начинающиеся с #
                 HideElementsWithNamePrefix(doc, view, "#");
 
                 transaction.Commit();
@@ -252,11 +231,6 @@ namespace ExportModule.Processors
                 ExportUrls = false,
                 ViewId = viewId
             };
-        }
-
-        private static void OpenFolder(string folderPath)
-        {
-            ExplorerWindowService.OpenFolder(folderPath);
         }
     }
 }
