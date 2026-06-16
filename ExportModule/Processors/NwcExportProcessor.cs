@@ -42,7 +42,6 @@ public sealed class NwcExportProcessor(
 
             logger.LogInformation("Starting NWC export for {FileName}", request.RevitFileName);
 
-            // Используем ViewHelper.Get3dView вместо inline GetOrCreate3DView
             (exportView, viewWasCreated) = GetOrCreate3DView(uidoc.Document, "3DNavisView");
 
             if (exportView == null)
@@ -71,10 +70,15 @@ public sealed class NwcExportProcessor(
             logger.LogError("NWC file was not created at {Path}", CommonUtils.FileSystem.PathHelper.SanitizeForLog(outputFilePath));
             return ExportResult.Failure($"NWC file was not created at {outputFilePath}.");
         }
-        catch (Exception ex)
+        catch (Autodesk.Revit.Exceptions.ApplicationException ex)
         {
-            logger.LogError(ex, "NWC export failed");
+            logger.LogError(ex, "NWC export failed (Revit)");
             return ExportResult.Failure($"NWC export exception: {ex.Message}");
+        }
+        catch (IOException ex)
+        {
+            logger.LogError(ex, "NWC export failed (IO)");
+            return ExportResult.Failure($"NWC export IO error: {ex.Message}");
         }
         finally
         {
@@ -95,7 +99,8 @@ public sealed class NwcExportProcessor(
             return false;
         }
 
-        bool hasElements = uidoc.Document.CollectElements()
+        using var collector = uidoc.Document.CollectElements();
+        bool hasElements = collector
             .WhereElementIsNotElementType()
             .Any(e => e.Category != null);
 
@@ -123,7 +128,8 @@ public sealed class NwcExportProcessor(
     /// </summary>
     private (View3D? view, bool wasCreated) GetOrCreate3DView(Document doc, string viewName)
     {
-        View3D? existing = doc.CollectElements()
+        using var allViews = doc.CollectElements();
+        View3D? existing = allViews
             .OfClass<View3D>()
             .Cast<View3D>()
             .FirstOrDefault(v => !v.IsTemplate && v.Name.Equals(viewName, StringComparison.OrdinalIgnoreCase));
@@ -143,7 +149,8 @@ public sealed class NwcExportProcessor(
         catch (Autodesk.Revit.Exceptions.ApplicationException ex)
         {
             logger.LogWarning(ex, "Failed to create 3D view '{ViewName}', falling back to first available", viewName);
-            View3D? fallback = doc.CollectElements()
+            using var fallbackViews = doc.CollectElements();
+            View3D? fallback = fallbackViews
                 .OfClass<View3D>()
                 .Cast<View3D>()
                 .FirstOrDefault(v => !v.IsTemplate);
@@ -187,7 +194,8 @@ public sealed class NwcExportProcessor(
     {
         try
         {
-            var elementsToHide = doc.CollectElements(view.Id)
+            using var viewCollector = doc.CollectElements(view.Id);
+            var elementsToHide = viewCollector
                 .WhereElementIsNotElementType()
                 .Where(e => e.Name is not null && e.Name.StartsWith(prefix, System.StringComparison.Ordinal))
                 .Select(e => e.Id)
