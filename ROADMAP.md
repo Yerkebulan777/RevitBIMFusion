@@ -24,8 +24,8 @@
 | **3 отдельные кнопки экспорта (PDF/DWG/NWC)** | ✅ **Готово (Приоритет №1)** |
 | **M0 — Critical fixes (стабильность)** | ✅ **Готово** |
 | **M1 — ExportModule: DI + гигиена** | ✅ **Готово** |
-| **M0.5 — Dead code cleanup** | ⬜ Не начат (новый, приоритет 2) |
-| **M0.6 — AppDomain safety** | ⬜ Не начат (новый, приоритет 3) |
+| **M0.5 — Dead code cleanup** | 🔄 В работе (RevitAPIMacros удалён, PolySharp уже был условным, AssemblyResolveBuffer отсутствовал; остаток — Qodana) |
+| **M0.6 — AppDomain safety** | 🔄 В работе (Log.CloseAndFlush + unsubscribe сделаны; остаток — smoke-тест в Revit) |
 | **M2 — ExportModule: UX-фиксы** | 🔄 В работе (частично закрыт, требуется verification) |
 | **M2.5 — BimTaskExecutor correctness** | ⬜ Не начат (новый, приоритет 5) |
 | **M3.5 — Tier 3 → Tier 2 cleanup** | ⬜ Не начат (новый, приоритет 9) |
@@ -82,9 +82,9 @@
 > **Почему сейчас:** GitNexus-аудит 2026-06-16 выявил 3 мёртвые NuGet-зависимости и нечитаемый буфер лога. `CONTRIBUTING.md` уже запрещает мёртвый код (Best Practices: Simplify & Optimize), но без явного трека эти нарушения копились.
 
 - [x] **`Nice3point.Revit.Toolkit` — НЕ УДАЛЯТЬ, используется активно.** Аудит 2026-06-16 ошибочно указал "0 использований". Фактически: `CommonUtils/CommonUtils.csproj` → `PackageReference`; `DispatchedRevitCommand.cs` (`using Nice3point.Revit.Toolkit.External`), `CommandContext.cs` (`using Nice3point.Revit.Toolkit`), `Application.cs`, `StartupCommand.cs`. Без пакета проект не соберётся. — **N/A (verified, 2026-06-16)**.
-- [ ] **Удалить `Nice3point.Revit.Api.RevitAPIMacros`** из `Directory.Packages.props`. Объявлен, **0 использований** в коде. Revit API Macros — устаревшая фича, не нужна в production add-in. — **S**.
-- [ ] **Сделать `PolySharp` условным** в `Directory.Packages.props` (только для net47/net48). На net8.0-windows polyfills не нужны — это runtime .NET 8. Текущее `<PackageVersion Include="PolySharp" Version="1.15.0"/>` подключается на всех TFM. — **S**.
-- [ ] **Удалить `AssemblyResolveBuffer`** в `Application.cs:11`. Записывается в `OnAssemblyResolve` (строка 42), но **никогда не читается, не flush'ится в лог, не отображается пользователю**. Dead-end log. Если нужна отладка AssemblyResolve — пусть пишет в `Log.Logger` напрямую. — **S**.
+- [x] **Удалить `Nice3point.Revit.Api.RevitAPIMacros`** из `Directory.Packages.props` и 4 csproj. Объявлен, **0 использований** в коде. Удалён 2026-06-16. — **S**.
+- [x] **`PolySharp` уже условный** — `Directory.Build.targets` содержит `Condition="$(TargetFramework.StartsWith('net4'))"`. Задача уже была закрыта до аудита. — **N/A (verified, 2026-06-16)**.
+- [x] **`AssemblyResolveBuffer` отсутствует** в `Application.cs` — поле не существует в текущем коде. Задача уже была закрыта ранее. — **N/A (verified, 2026-06-16)**.
 - [ ] **Аудит неиспользуемых публичных членов.** Проверить grep'ом, что **каждый** публичный метод/свойство имеет ≥1 вызывающего (вне самого класса). Подозрительные кандидаты: `ExportRequest.UseColorForPdf` (только default-значение), `ResultFile.ErrorMessage` set-only?. — **S**.
 - [ ] **Запустить Qodana** (`qodana.yaml` + `.github/workflows/qodana.yml`) и собрать первый SARIF-отчёт. Создать `qodana-baseline.json` (snapshot всех текущих нарушений) чтобы workflow не падал на существующем техдолге. — **S**.
 - [ ] **Исправить top-N нарушений** из Qodana-отчёта, относящихся к M0.5 (UnusedDeclaration, UnusedType.Global, UnusedParameter). Сокращать baseline постепенно. — **S**.
@@ -97,10 +97,10 @@
 >
 > **Почему сейчас:** GitNexus-аудит 2026-06-16 выявил что `OnShutdown` не делает `Log.CloseAndFlush()`, `AppDomain.AssemblyResolve` никогда не отписывается, `AssemblyResolveBuffer` растёт бесконечно. На долгоживущих Revit-сессиях (BIM-менеджер оставляет Revit открытым неделями) это потенциально приводит к потере последних записей в логе и росту памяти.
 
-- [ ] **`OnShutdown` → `Log.CloseAndFlush()`** перед `ServiceProviderHost.Stop()`. Без этого последние записи лога теряются при выгрузке add-in. — **S**.
-- [ ] **Отписаться от `AppDomain.AssemblyResolve` в `OnShutdown`.** Текущий `AppDomain.CurrentDomain.AssemblyResolve += OnAssemblyResolve` (строка 24) вызывается в `OnStartup`, но в `OnShutdown` нет `-= OnAssemblyResolve`. На повторной загрузке add-in (если Revit это допускает) — потенциальный дубль. — **S**.
-- [ ] **Ограничить размер `AssemblyResolveBuffer`** (например, до 100 записей с rolling-вытеснением) **или удалить** поле целиком (см. M0.5). — **S**.
-- [ ] **`TaskScheduler.UnobservedTaskException` handler** (на будущее, когда появится async — сейчас YAGNI, но каркас полезно иметь). — **S** (опционально, 5 минут).
+- [x] **`OnShutdown` → `Log.CloseAndFlush()`** перед `ServiceProviderHost.Stop()`. Без этого последние записи лога теряются при выгрузке add-in. Реализовано 2026-06-16. — **S**.
+- [x] **Отписаться от `AppDomain.AssemblyResolve` в `OnShutdown`.** `AppDomain.CurrentDomain.AssemblyResolve -= OnAssemblyResolve` добавлено первой строкой `OnShutdown`. Реализовано 2026-06-16. — **S**.
+- [x] **`AssemblyResolveBuffer` отсутствует** в `Application.cs` — поле не существует в текущем коде. Задача уже была закрыта ранее. — **N/A (verified, 2026-06-16)**.
+- [ ] **`TaskScheduler.UnobservedTaskException` handler** (на будущее, когда появится async — сейчас YAGNI, отложено). — **S** (опционально, 5 минут).
 
 **Done when:** `OnShutdown` явно flush'ит Serilog и отписывается от всех подписок; нет полей с бесконечным ростом; smoke-тест в локальном Revit: открыть → закрыть → проверить, что последние LogInformation попали в файл.
 
@@ -285,7 +285,7 @@
 - [x] **`ResultFile` пишется при ЛЮБОЙ ошибке** (M5.1, CRITICAL для production) ✅ 2026-06-16
 - [ ] **`ContractVersion` в DTO и валидация** (M5.2, защита от breaking changes)
 - [ ] **No dead NuGet dependencies** (M0.5, чистота `Directory.Packages.props`)
-- [ ] **No AppDomain leaks** (M0.6, `Log.CloseAndFlush` в OnShutdown)
+- [x] **No AppDomain leaks** (M0.6, `Log.CloseAndFlush` + unsubscribe AssemblyResolve в OnShutdown — 2026-06-16; остаток: smoke-тест в Revit)
 - [ ] **`StopOnFirstError` — финальное решение:** проверить, использует ли `DwgExportProcessor.ExportSheetsToDwg` поле `request.StopOnFirstError`. Если **нет** — **удалить** поле из `ExportRequest` (dead code per YAGNI). Если **да** — оставить, но задокументировать default = `false` (collect all errors). См. M2.
 
 ---
