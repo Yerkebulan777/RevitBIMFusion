@@ -22,8 +22,8 @@ public sealed class PrinterPdfProcessor(
     SheetExportService sheetExportService,
     PdfMerger pdfMerger) : SheetProcessorBase(logger, directoryService)
 {
-    private readonly PrinterPdfConfig _config = config;
     private readonly SheetExportService _sheetService = sheetExportService;
+    private readonly PrinterPdfConfig _config = config;
     private readonly PdfMerger _pdfMerger = pdfMerger;
 
     public override ExportType Type => ExportType.Pdf;
