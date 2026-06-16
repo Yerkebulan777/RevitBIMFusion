@@ -95,8 +95,7 @@ public sealed class NwcExportProcessor(
             return false;
         }
 
-        using FilteredElementCollector collector = new(uidoc.Document);
-        bool hasElements = collector
+        bool hasElements = uidoc.Document.CollectElements()
             .WhereElementIsNotElementType()
             .Any(e => e.Category != null);
 
@@ -188,8 +187,7 @@ public sealed class NwcExportProcessor(
     {
         try
         {
-            using FilteredElementCollector viewCollector = new(doc, view.Id);
-            var elementsToHide = viewCollector
+            var elementsToHide = doc.CollectElements(view.Id)
                 .WhereElementIsNotElementType()
                 .Where(e => e.Name is not null && e.Name.StartsWith(prefix, System.StringComparison.Ordinal))
                 .Select(e => e.Id)
