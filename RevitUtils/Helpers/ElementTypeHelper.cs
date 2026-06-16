@@ -1,42 +1,38 @@
 using Autodesk.Revit.DB;
 
-namespace RevitUtils.Helpers
+namespace RevitUtils.Helpers;
+
+/// <summary>
+/// Вспомогательный класс для работы с типами элементов Revit.
+/// </summary>
+public static class ElementTypeHelper
 {
     /// <summary>
-    /// Вспомогательный класс для работы с типами элементов Revit.
+    /// Устанавливает новое имя для типа указанного элемента.
     /// </summary>
-    public static class ElementTypeHelper
+    /// <param name="element">Элемент, тип которого нужно переименовать.</param>
+    /// <param name="newName">Новое имя для типа элемента.</param>
+    public static void SetTypeName(this Element element, string newName)
     {
-        /// <summary>
-        /// Устанавливает новое имя для типа указанного элемента.
-        /// </summary>
-        /// <param name="element">Элемент, тип которого нужно переименовать.</param>
-        /// <param name="newName">Новое имя для типа элемента.</param>
-        public static void SetTypeName(this Element element, string newName)
+        Document doc = element.Document;
+        ElementId typeId = element.GetTypeId();
+
+        if (typeId == null || typeId == ElementId.InvalidElementId)
         {
-            Document doc = element.Document;
-            ElementId typeId = element.GetTypeId();
+            return; // Элемент не имеет типа (например, сам является типом)
+        }
 
-            if (typeId == null || typeId == ElementId.InvalidElementId)
+        Element elementType = doc.GetElement(typeId);
+
+        if (elementType is ElementType currentType)
+        {
+            // Проверяем, не совпадает ли новое имя с текущим
+            if (currentType.Name == newName)
             {
-                return; // Элемент не имеет типа (например, сам является типом)
+                return; // Имя уже совпадает, нет необходимости в изменениях
             }
 
-            Element elementType = doc.GetElement(typeId);
-
-            if (elementType is ElementType currentType)
-            {
-                // Проверяем, не совпадает ли новое имя с текущим
-                if (currentType.Name == newName)
-                {
-                    return; // Имя уже совпадает, нет необходимости в изменениях
-                }
-
-                TransactionHelper.CreateTransaction(doc, $"Переименование типа в {newName}", () =>
-                {
-                    elementType!.Name = newName;
-                });
-            }
+            TransactionHelper.CreateTransaction(doc, $"Переименование типа в {newName}", () => elementType.Name = newName);
         }
     }
 }

@@ -1,4 +1,3 @@
-using Autodesk.Revit.DB;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Models;
 
@@ -44,8 +43,15 @@ public sealed class SheetExportService(ILogger<SheetExportService> logger)
         Func<SheetModel, bool> exportSheet,
         bool stopOnFirstError)
     {
-        if (sheets is null) throw new ArgumentNullException(nameof(sheets));
-        if (exportSheet is null) throw new ArgumentNullException(nameof(exportSheet));
+        if (sheets is null)
+        {
+            throw new ArgumentNullException(nameof(sheets));
+        }
+
+        if (exportSheet is null)
+        {
+            throw new ArgumentNullException(nameof(exportSheet));
+        }
 
         ErrorCollector errors = new();
         int successCount = 0;
@@ -74,7 +80,9 @@ public sealed class SheetExportService(ILogger<SheetExportService> logger)
                         sheet.SheetNumber, sheet.SheetName);
 
                     if (stopOnFirstError)
+                    {
                         break;
+                    }
                 }
             }
             catch (Exception ex)
@@ -87,7 +95,9 @@ public sealed class SheetExportService(ILogger<SheetExportService> logger)
                     sheet.SheetNumber, sheet.SheetName);
 
                 if (stopOnFirstError)
+                {
                     break;
+                }
             }
 
             // M4: периодический прогресс в Information (виден в Release)

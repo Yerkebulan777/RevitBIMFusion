@@ -1,6 +1,5 @@
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
-using Nice3point.Revit.Toolkit;
 
 namespace CommonUtils.Commands;
 
@@ -46,7 +45,10 @@ public sealed record CommandContext
     public static CommandContext Capture(string commandName, UIApplication uiapp)
     {
         if (uiapp is null)
+        {
             throw new InvalidOperationException("No active UI application.");
+        }
+
         UIDocument uidoc = uiapp.ActiveUIDocument
             ?? throw new InvalidOperationException("No active document.");
         Document document = uidoc.Document

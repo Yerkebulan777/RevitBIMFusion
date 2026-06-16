@@ -1,5 +1,5 @@
-using System.IO;
 using Microsoft.Extensions.Logging;
+using System.IO;
 
 namespace ExportModule.Services;
 
@@ -33,7 +33,8 @@ internal static class FileValidator
                 try
                 {
                     using FileStream fs = new(filePath, FileMode.Open, FileAccess.Read, FileShare.None);
-                    if (fs.Length > 0) { return true; }
+                    if (fs.Length > 0)
+                    { return true; }
                 }
                 catch (IOException)
                 {

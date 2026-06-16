@@ -4,5 +4,5 @@ namespace WorkerBridge.Core;
 
 public interface IBimTaskExecutor
 {
-    ResultFile Execute(UIDocument uidoc, TaskFile task);
+    public ResultFile Execute(UIDocument uidoc, TaskFile task);
 }

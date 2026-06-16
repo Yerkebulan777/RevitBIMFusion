@@ -1,9 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
     <PropertyGroup>
-        <RootElementName>Project</RootElementName>
-        <UseAttributeForTargetFrameworkInfoPropertyNames>false</UseAttributeForTargetFrameworkInfoPropertyNames>
-        <GenerateTargetFrameworkAttribute>false</GenerateTargetFrameworkAttribute>
         <UseWPF>true</UseWPF>
     </PropertyGroup>
 

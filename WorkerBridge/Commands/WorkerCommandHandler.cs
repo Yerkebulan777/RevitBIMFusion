@@ -1,8 +1,8 @@
-using System.IO;
 using Autodesk.Revit.UI;
 using CommonUtils.Commands;
 using Microsoft.Extensions.Logging;
 using Microsoft.Win32;
+using System.IO;
 using WorkerBridge.Core;
 
 namespace WorkerBridge.Commands;
@@ -29,14 +29,15 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
         // Стейт-машина с одним местом записи. Любой return проходит через finally.
         string? resultFilePath = null;
         string? taskFilePathForCleanup = null;
-        ResultFile resultFile = ResultFile.Failed("Worker command did not produce a result.");
+        var resultFile = ResultFile.Failed("Worker command did not produce a result.");
         Result revitResult = Result.Failed;
 
         try
         {
             try
             {
-                TaskFile task = TaskFileParser.Parse(taskFilePath!);
+                // taskFilePath гарантированно не null после проверки выше
+                TaskFile task = TaskFileParser.Parse(taskFilePath);
                 resultFilePath = task.ResultFilePath;
 
                 if (!string.IsNullOrEmpty(resultFilePath) && !IsValidFilePath(resultFilePath))
@@ -76,11 +77,11 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
         {
             // Гарантия записи: ResultFile пишется при ЛЮБОМ исходе, кроме
             // OpenFileDialog cancellation (revitResult=Cancelled, resultFilePath=null).
-            // Это критично для headless-режима (Telegram Bot) — Worker не должен ждать таймаут.
+            // Это критично для headless-режима — вызывающая система не должна ждать таймаут.
             if (revitResult != Result.Cancelled || resultFilePath is not null)
             {
                 bool primaryWritten = ResultFileWriter.WriteSafe(resultFilePath, resultFile, logger);
-                if (primaryWritten)
+                if (primaryWritten && resultFilePath is not null)
                 {
                     logger.LogInformation(
                         "Result written to {Path}: status={Status}",
@@ -89,8 +90,11 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
             }
 
             // Очистка temp-файлов: удаляем task-файл после обработки.
-            // Worker тоже чистит (CleanupTempFiles), но при AddIn-crash файл может остаться.
-            CommonUtils.FileSystem.PathHelper.CleanupFiles([taskFilePathForCleanup]);
+            // Вызывающая система может чистить файлы, но при AddIn-crash файл может остаться.
+            if (taskFilePathForCleanup is not null)
+            {
+                CommonUtils.FileSystem.PathHelper.CleanupFiles([taskFilePathForCleanup]);
+            }
         }
     }
 
@@ -99,7 +103,7 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
     /// Manual debug: OpenFileDialog при отсутствии подходящего аргумента.
     /// </summary>
     /// <remarks>
-    /// Ожидаемый формат (M5.3):
+    /// Ожидаемый формат:
     /// <c>/path/to/Revit.exe /command "{CommandText}" "{FilePath}" "{TaskFilePath}"</c>
     /// 0: исполняемый файл Revit
     /// 1: /command
@@ -132,53 +136,47 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
                 if (part.EndsWith(".json", StringComparison.OrdinalIgnoreCase)
                     && IsValidFilePath(part)
                     && File.Exists(part))
+                {
                     return part;
+                }
             }
         }
 
         return PromptForTaskFile();
     }
 
-    /// <summary>
-    /// Проверяет, что путь не ссылается на системное устройство Windows и не содержит недопустимых символов.
-    /// </summary>
-    /// <remarks>
-    /// Защита от попыток открытия: CON, PRN, AUX, NUL, COM1-9, LPT1-9, и путей с недопустимыми символами.
-    /// </remarks>
-    private static readonly string[] ReservedNames =
-    {
-        "CON", "PRN", "AUX", "NUL",
-        "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
-        "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9"
-    };
 
     private static bool IsValidFilePath(string path)
     {
         if (string.IsNullOrWhiteSpace(path))
+        {
             return false;
+        }
 
         try
         {
             char[] invalidChars = Path.GetInvalidPathChars();
             if (path.IndexOfAny(invalidChars) >= 0)
+            {
                 return false;
+            }
 
             string fileName = Path.GetFileName(path);
             if (string.IsNullOrEmpty(fileName))
+            {
                 return false;
+            }
 
             char[] invalidFileNameChars = Path.GetInvalidFileNameChars();
             if (fileName.IndexOfAny(invalidFileNameChars) >= 0)
+            {
                 return false;
+            }
 
             string baseName = Path.GetFileNameWithoutExtension(path);
             if (string.IsNullOrEmpty(baseName))
-                return false;
-
-            foreach (string reserved in ReservedNames)
             {
-                if (baseName.Equals(reserved, StringComparison.OrdinalIgnoreCase))
-                    return false;
+                return false;
             }
 
             string fullPath = Path.GetFullPath(path);

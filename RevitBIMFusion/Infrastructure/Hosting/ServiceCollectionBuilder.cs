@@ -1,10 +1,10 @@
-using System.IO;
-using System.Text.Json;
 using ExportModule;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using RevitBIMFusion.Infrastructure.DependencyInjection;
 using RevitBIMFusion.Infrastructure.Worker;
+using System.IO;
+using System.Text.Json;
 using WorkerBridge;
 using WorkerBridge.Core;
 
@@ -31,9 +31,9 @@ public static class ServiceCollectionBuilder
     {
         ServiceCollection services = new();
 
-        services.AddSerilogLogging();
+        _ = services.AddSerilogLogging();
 
-        services.AddTransient<ILogger>(sp => sp.GetRequiredService<ILoggerFactory>().CreateLogger("Default"));
+        _ = services.AddTransient<ILogger>(sp => sp.GetRequiredService<ILoggerFactory>().CreateLogger("Default"));
 
         InfraModule.RegisterServices(services);
         ExportModuleModule.RegisterServices(services);
@@ -60,7 +60,7 @@ public static class ServiceCollectionBuilder
             if (File.Exists(configPath))
             {
                 string json = File.ReadAllText(configPath);
-                using JsonDocument doc = JsonDocument.Parse(json);
+                using var doc = JsonDocument.Parse(json);
                 if (doc.RootElement.TryGetProperty("WorkerBridge", out JsonElement bridgeSection))
                 {
                     string? executorType = bridgeSection.GetProperty("ExecutorType").GetString();
@@ -82,15 +82,10 @@ public static class ServiceCollectionBuilder
 
     private static void RegisterExecutor(IServiceCollection services, WorkerBridgeConfig config)
     {
-        switch (config.ExecutorType.ToUpperInvariant())
+        _ = config.ExecutorType.ToUpperInvariant() switch
         {
-            case "MOCK":
-                services.AddSingleton<IBimTaskExecutor, MockBimTaskExecutor>();
-                break;
-            case "PRODUCTION":
-            default:
-                services.AddSingleton<IBimTaskExecutor, BimTaskExecutor>();
-                break;
-        }
+            "MOCK" => services.AddSingleton<IBimTaskExecutor, MockBimTaskExecutor>(),
+            _ => services.AddSingleton<IBimTaskExecutor, BimTaskExecutor>(),
+        };
     }
 }

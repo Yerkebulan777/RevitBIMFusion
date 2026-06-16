@@ -1,7 +1,7 @@
-using System.Diagnostics;
-using System.IO;
 using Autodesk.Revit.UI;
 using Microsoft.Extensions.Logging;
+using System.Diagnostics;
+using System.IO;
 using WorkerBridge.Core;
 
 namespace RevitBIMFusion.Infrastructure.Worker;
@@ -37,7 +37,7 @@ public sealed class MockBimTaskExecutor(ILogger<MockBimTaskExecutor> logger) : I
             "Mock: running {Command} on {File}, simulating {Delay}s delay",
             task.CommandText, task.FilePath, delay);
 
-        Stopwatch sw = Stopwatch.StartNew();
+        var sw = Stopwatch.StartNew();
 
         try
         {

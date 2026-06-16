@@ -8,7 +8,7 @@ RevitBIMFusion.sln
 ├── CommonUtils/             # Infrastructure: инфраструктура команд, хостинг
 ├── RevitUtils/              # Infrastructure: хелперы Revit API
 ├── ExportModule/            # Module (feature): экспорт PDF/DWG/NWC
-└── WorkerBridge/            # Bridge (adapter): мост к внешнему BIM Worker-оркестратору
+└── WorkerBridge/            # Bridge (adapter): принимает задачи через JSON-контракт (TaskFile/ResultFile)
 ```
 
 > **Структура плоская** (все 5 проектов в корне `.sln`) — это сознательный выбор для проекта такого размера. Категоризация (Host / Module / Bridge / Infrastructure) — **концептуальная**, не отражена в путях. Если в будущем появится второй bridge (REST API, MS Teams) или 3+ feature-модуля, имеет смысл ввести `Bridges/` и `Modules/` подпапки — см. [ROADMAP.md → M3 Coding Standards](../ROADMAP.md).
@@ -19,7 +19,7 @@ RevitBIMFusion.sln
 |---|---|---|---|
 | **Host** | `RevitBIMFusion/` | Точка входа AddIn, DI-корень, риббон, dispatched commands. Один в решении. | Реализует `IExternalApplication` (`Application.cs`). Содержит `ServiceCollectionBuilder.Build()`. |
 | **Module** (feature) | `ExportModule/` | Пользовательская фича. Делает что-то полезное **в Revit**. | Имеет кнопку(и) на риббоне. Имеет handler(ы), реализующие `ICommandHandler`. Фича = «X в Revit». |
-| **Bridge** (adapter) | `WorkerBridge/` | Адаптер к внешней системе (BIM Worker / Telegram Bot) через контракт `TaskFile`/`ResultFile`. | Имеет кнопку на риббоне, но фича — **не** «сделать X в Revit», а «принять задачу от внешней системы и выполнить её». Реализует transport-протокол, а не Revit-операцию. |
+| **Bridge** (adapter) | `WorkerBridge/` | Адаптер к внешней системе через контракт `TaskFile`/`ResultFile`. | Имеет кнопку на риббоне, но фича — **не** «сделать X в Revit», а «принять задачу от внешней системы и выполнить её». Реализует transport-протокол, а не Revit-операцию. |
 | **Infrastructure** | `CommonUtils/`, `RevitUtils/` | Stateless хелперы и примитивы. Используются другими проектами. | **Не имеют** собственных dispatched commands. Не имеют собственных кнопок. |
 
 > **Терминологическая оговорка:** «Module» в `XxxModule.RegisterServices(IServiceCollection)` относится к **DI-регистрации** (статический метод для регистрации сервисов), а **не** к архитектурной категории «feature module». `WorkerBridgeModule` — это DI-класс в **bridge**-проекте. `ExportModuleModule` — это DI-класс в **feature-module**-проекте. Переименование этих классов (например, `WorkerBridgeRegistrator`, `ExportModuleRegistrator`) — отдельный рефакторинг, не закрытый этой правкой.
@@ -199,7 +199,7 @@ PrinterPdfCommand (все версии Revit)  │  DwgCommand  │  NwcCommand
 ### Bridges (adapter)
 
 #### WorkerBridge
-Интеграция с внешним BIM Worker-оркестратором. Контракт: `TaskFile` / `ResultFile` JSON.  
+Принимает задачи через JSON-контракт (TaskFile / ResultFile).  
 Полная спецификация: [BimPluginContract.md](BimPluginContract.md)
 
 ```

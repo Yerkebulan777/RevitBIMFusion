@@ -1,62 +1,58 @@
-﻿using Autodesk.Revit.DB;
+using Autodesk.Revit.DB;
 using System.Text;
 
 
-namespace RevitUtils.Failures
+namespace RevitUtils.Failures;
+
+public sealed class WarningSwallower : IFailuresPreprocessor
 {
-    public sealed class WarningSwallower : IFailuresPreprocessor
+    private readonly StringBuilder warningText = new();
+
+    public FailureProcessingResult PreprocessFailures(FailuresAccessor failuresAccessor)
     {
-        private readonly StringBuilder warningText = new();
-
-        public FailureProcessingResult PreprocessFailures(FailuresAccessor failuresAccessor)
+        foreach (FailureMessageAccessor failure in failuresAccessor.GetFailureMessages())
         {
-            foreach (FailureMessageAccessor failure in failuresAccessor.GetFailureMessages())
+            if (failure.GetSeverity() == FailureSeverity.None)
             {
-                if (failure.GetSeverity() == FailureSeverity.None)
-                {
-                    continue;
-                }
+                continue;
+            }
 
-                IList<FailureResolutionType> resolutionList = failuresAccessor.GetAttemptedResolutionTypes(failure);
+            IList<FailureResolutionType> resolutionList = failuresAccessor.GetAttemptedResolutionTypes(failure);
 
-                if (resolutionList.Count > 1)
+            if (resolutionList.Count > 1)
+            {
+                _ = warningText.AppendLine("Cannot resolve failures");
+                return FailureProcessingResult.ProceedWithRollBack;
+            }
+            else
+            {
+                FailureResolutionType resolution = resolutionList.FirstOrDefault();
+                _ = warningText.AppendLine($"Fail: {failure.GetDescriptionText()} {resolution}");
+
+                if (resolution == FailureResolutionType.Invalid)
                 {
-                    _ = warningText.AppendLine("Cannot resolve failures");
                     return FailureProcessingResult.ProceedWithRollBack;
+                }
+                else if (resolution == FailureResolutionType.DeleteElements)
+                {
+                    ICollection<ElementId> ids = failure.GetFailingElementIds();
+                    failuresAccessor.DeleteElements(ids.ToList());
+                }
+                else if (resolution == FailureResolutionType.Others)
+                {
+                    failuresAccessor.DeleteWarning(failure);
                 }
                 else
                 {
-                    FailureResolutionType resolution = resolutionList.FirstOrDefault();
-                    _ = warningText.AppendLine($"Fail: {failure.GetDescriptionText()} {resolution}");
-
-                    if (resolution == FailureResolutionType.Invalid)
-                    {
-                        return FailureProcessingResult.ProceedWithRollBack;
-                    }
-                    else if (resolution == FailureResolutionType.DeleteElements)
-                    {
-                        ICollection<ElementId> ids = failure.GetFailingElementIds();
-                        failuresAccessor.DeleteElements(ids.ToList());
-                    }
-                    else if (resolution == FailureResolutionType.Others)
-                    {
-                        failuresAccessor.DeleteWarning(failure);
-                    }
-                    else
-                    {
-                        failuresAccessor.ResolveFailure(failure);
-                    }
-
-                    return FailureProcessingResult.ProceedWithCommit;
+                    failuresAccessor.ResolveFailure(failure);
                 }
+
+                return FailureProcessingResult.ProceedWithCommit;
             }
-            return FailureProcessingResult.Continue;
         }
-
-
-        public string GetWarningMessage()
-        {
-            return "Post Processing Failures: " + warningText.ToString();
-        }
+        return FailureProcessingResult.Continue;
     }
+
+
+    public string GetWarningMessage() => "Post Processing Failures: " + warningText.ToString();
 }

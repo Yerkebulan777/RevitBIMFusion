@@ -1,9 +1,3 @@
-using Autodesk.Revit.ApplicationServices;
-using Autodesk.Revit.DB;
-using Microsoft.Extensions.Logging;
-using RevitUtils.Models;
-using System.IO;
-
 namespace RevitUtils.Helpers;
 
 // ForgeTypeId unavailable in REVIT2019. Хелпер завязан на SharedParameterDescriptor

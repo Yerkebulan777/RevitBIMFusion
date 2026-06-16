@@ -17,7 +17,7 @@ public static class SheetBrowserSorter
             throw new ArgumentNullException(nameof(keySelector));
         }
 
-        List<IndexedItem<T>> sortedItems = items
+        var sortedItems = items
             .Select((item, index) => new IndexedItem<T>(item, index))
             .ToList();
 

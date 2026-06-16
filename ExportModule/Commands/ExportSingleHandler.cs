@@ -25,8 +25,8 @@ public abstract class ExportSingleHandler(
             return Result.Cancelled;
         }
 
-        ExportRequest request = ExportRequest.FromDocument(doc);
-        Stopwatch sw = Stopwatch.StartNew();
+        var request = ExportRequest.FromDocument(doc);
+        var sw = Stopwatch.StartNew();
         ExportResult result = coordinator.Export(uidoc, type, request);
         sw.Stop();
 

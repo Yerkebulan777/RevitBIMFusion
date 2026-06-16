@@ -43,7 +43,7 @@ public abstract class RevitCommand<THandler> : ExternalCommand
 
         using IDisposable logScope = LogContext.PushProperty("CommandId", commandId);
 
-        Stopwatch sw = Stopwatch.StartNew();
+        var sw = Stopwatch.StartNew();
         logger.LogDebug("Command {Command} started [Id={CommandId}]", commandName, commandId);
 
         CommandContext context;
@@ -102,7 +102,11 @@ public abstract class RevitCommand<THandler> : ExternalCommand
 
     private ILogger ResolveLogger()
     {
-        if (_logger is not null) return _logger;
+        if (_logger is not null)
+        {
+            return _logger;
+        }
+
         try
         {
             ILoggerFactory factory = GetServiceProvider().GetService<ILoggerFactory>()

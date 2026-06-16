@@ -12,14 +12,11 @@ public enum ResultStatus
 }
 
 /// <summary>
-/// Входной task-файл BIM-Worker контракта.
-/// Сериализуется из JSON, который кладёт Worker-оркестратор
-/// (<c>task_{CommandId}_{AttemptToken}.json</c>).
+/// Входной task-файл JSON-контракта (<c>task_{CommandId}_{AttemptToken}.json</c>).
 /// </summary>
 /// <remarks>
-/// Контракт задан в <c>TelegramBot/Docs/BimPluginContract.md</c>:
-/// Worker — источник истины, исполнитель (AddIn) только читает
-/// <see cref="ResultFilePath"/> и пишет туда result-файл.
+/// Контракт задан в <c>Docs/BimPluginContract.md</c>.
+/// AddIn только читает <see cref="ResultFilePath"/> и пишет туда result-файл.
 /// </remarks>
 public sealed record TaskFile
 {
@@ -27,7 +24,7 @@ public sealed record TaskFile
     [JsonPropertyName("contractVersion")]
     public string? ContractVersion { get; init; }
 
-    /// <summary>ID команды в таблице <c>Commands</c> оркестратора.</summary>
+    /// <summary>Уникальный ID команды.</summary>
     [JsonPropertyName("commandId")]
     public int CommandId { get; init; }
 
@@ -47,8 +44,7 @@ public sealed record TaskFile
     public string ResultFilePath { get; init; } = string.Empty;
 
     /// <summary>
-    /// Расширяемые параметры команды. Контракт резервирует поле под произвольный JSON
-    /// (сейчас Worker пишет пустой <c>{}</c>); типизирован <see cref="JsonElement"/>,
+    /// Расширяемые параметры команды. Типизирован <see cref="JsonElement"/>,
     /// чтобы не терять форму при десериализации.
     /// </summary>
     [JsonPropertyName("options")]
@@ -80,8 +76,7 @@ public sealed record ResultFile
 
     /// <summary>
     /// Полный stack trace / диагностический дамп при <see cref="Status"/> = <see cref="ResultStatus.Failed"/>.
-    /// Опционально: пишется, когда AddIn хочет передать Worker-у больше, чем короткое сообщение.
-    /// <c>null</c> в обычных "ожидаемых" сбоях (<c>Unknown command</c>, <c>Document is not saved</c> и т.п.).
+    /// Заполняется при неожиданных исключениях. <c>null</c> в обычных "ожидаемых" сбоях.
     /// </summary>
     [JsonPropertyName("errorDetails")]
     public string? ErrorDetails { get; init; }

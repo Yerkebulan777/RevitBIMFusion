@@ -3,62 +3,63 @@ using CommonUtils.FileSystem;
 using Microsoft.Extensions.Logging;
 using System.IO;
 
-namespace ExportModule.Core
-{
-    public class ExportCoordinator
-    {
-        private readonly ILogger<ExportCoordinator> _logger;
-        private readonly Dictionary<ExportType, IExportProcessor> _processors;
+namespace ExportModule.Core;
 
-        public ExportCoordinator(IEnumerable<IExportProcessor> processors, ILogger<ExportCoordinator> logger)
+public class ExportCoordinator
+{
+    private readonly ILogger<ExportCoordinator> _logger;
+    private readonly Dictionary<ExportType, IExportProcessor> _processors;
+
+    public ExportCoordinator(IEnumerable<IExportProcessor> processors, ILogger<ExportCoordinator> logger)
+    {
+        _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        _processors = [];
+        foreach (IExportProcessor processor in processors)
         {
-            _logger = logger ?? throw new ArgumentNullException(nameof(logger));
-            _processors = [];
-            foreach (IExportProcessor processor in processors)
+            if (_processors.ContainsKey(processor.Type))
             {
-                if (_processors.ContainsKey(processor.Type))
-                {
-                    _logger.LogWarning("Duplicate processor registration for {ExportType}, keeping first", processor.Type);
-                }
-                else
-                {
-                    _processors[processor.Type] = processor;
-                }
+                _logger.LogWarning("Duplicate processor registration for {ExportType}, keeping first", processor.Type);
+            }
+            else
+            {
+                _processors[processor.Type] = processor;
             }
         }
+    }
 
-        public ExportResult Export(UIDocument uidoc, ExportType type, ExportRequest request)
+    public ExportResult Export(UIDocument uidoc, ExportType type, ExportRequest request)
+    {
+        if (!_processors.TryGetValue(type, out IExportProcessor? processor))
         {
-            if (!_processors.TryGetValue(type, out IExportProcessor? processor))
-                return ExportResult.Failure($"Processor for {type} not found");
+            return ExportResult.Failure($"Processor for {type} not found");
+        }
 
-            if (!processor.CanExport(uidoc))
+        if (!processor.CanExport(uidoc))
+        {
+            _logger.LogWarning("{ExportType} export skipped: CanExport returned false", type);
+            return ExportResult.Failure($"{type} export skipped: preconditions not met");
+        }
+
+        _logger.LogInformation("Starting {ExportType} export for {FileName}", type, request.RevitFileName);
+
+        try
+        {
+            ExportResult result = processor.Execute(uidoc, request);
+
+            if (result.IsSuccess && request.OpenFolderAfterExport && !string.IsNullOrEmpty(result.OutputPath))
             {
-                _logger.LogWarning("{ExportType} export skipped: CanExport returned false", type);
-                return ExportResult.Failure($"{type} export skipped: preconditions not met");
+                string folderToOpen = Directory.Exists(result.OutputPath)
+                    ? result.OutputPath
+                    : Path.GetDirectoryName(result.OutputPath) ?? result.OutputPath;
+                ExplorerService.OpenFolder(folderToOpen);
             }
 
-            _logger.LogInformation("Starting {ExportType} export for {FileName}", type, request.RevitFileName);
-
-            try
-            {
-                ExportResult result = processor.Execute(uidoc, request);
-
-                if (result.IsSuccess && request.OpenFolderAfterExport && !string.IsNullOrEmpty(result.OutputPath))
-                {
-                    string folderToOpen = Directory.Exists(result.OutputPath)
-                        ? result.OutputPath
-                        : Path.GetDirectoryName(result.OutputPath) ?? result.OutputPath;
-                    ExplorerService.OpenFolder(folderToOpen);
-                }
-
-                return result;
-            }
-            catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
-            {
-                _logger.LogError(ex, "Failed to export {ExportType}", type);
-                return ExportResult.Failure($"{type} export failed: {ex.Message}");
-            }
+            return result;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+        {
+            _logger.LogError(ex, "Failed to export {ExportType}", type);
+            return ExportResult.Failure($"{type} export failed: {ex.Message}");
         }
     }
 }

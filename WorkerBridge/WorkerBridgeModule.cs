@@ -5,8 +5,5 @@ namespace WorkerBridge;
 
 public static class WorkerBridgeModule
 {
-    public static void RegisterServices(IServiceCollection services)
-    {
-        services.AddScoped<WorkerCommandHandler>();
-    }
+    public static void RegisterServices(IServiceCollection services) => services.AddScoped<WorkerCommandHandler>();
 }

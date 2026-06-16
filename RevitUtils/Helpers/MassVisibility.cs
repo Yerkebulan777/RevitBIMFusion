@@ -52,7 +52,7 @@ public static class MassVisibility
 
     public static void PressShowMassButton(UIApplication uiapp)
     {
-        RevitCommandId commandId = RevitCommandId.LookupCommandId("ID_SHOW_MASS_STANDARD");
+        var commandId = RevitCommandId.LookupCommandId("ID_SHOW_MASS_STANDARD");
 
         if (uiapp.CanPostCommand(commandId))
         {

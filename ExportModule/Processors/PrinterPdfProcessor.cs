@@ -1,5 +1,3 @@
-using System.Diagnostics;
-using System.IO;
 using Autodesk.Revit.DB;
 using CommonUtils.FileSystem;
 using ExportModule.Configuration;
@@ -7,6 +5,8 @@ using ExportModule.Core;
 using ExportModule.Services;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Models;
+using System.Diagnostics;
+using System.IO;
 using Exception = System.Exception;
 using Path = System.IO.Path;
 
@@ -52,12 +52,12 @@ public sealed class PrinterPdfProcessor(
         string exportDir,
         ExportRequest request)
     {
-        Stopwatch sw = Stopwatch.StartNew();
+        var sw = Stopwatch.StartNew();
         logger.LogInformation(
             "Starting PDF printer export for {FileName}, {SheetCount} sheets, printer: {Printer}",
             request.RevitFileName, sheets.Count, _config.PrinterName);
 
-        Directory.CreateDirectory(exportDir);
+        _ = Directory.CreateDirectory(exportDir);
         string tempDir = _config.TempDirectory ?? Path.GetTempPath();
 
         // Печатаем каждый лист через «Microsoft Print to PDF» (встроен в Windows 10+).
@@ -100,7 +100,7 @@ public sealed class PrinterPdfProcessor(
         }
 
         // 3. Сортируем листы в порядке SheetNumber (стабильный вывод) и сливаем
-        List<(SheetModel Sheet, string TempFilePath)> ordered = printed
+        var ordered = printed
             .OrderBy(x => x.Sheet.SheetNumber, StringComparer.OrdinalIgnoreCase)
             .ToList();
 

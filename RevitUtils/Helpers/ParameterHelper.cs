@@ -1,4 +1,4 @@
-﻿using Autodesk.Revit.DB;
+using Autodesk.Revit.DB;
 using Microsoft.Extensions.Logging;
 using Nice3point.Revit.Extensions;
 
@@ -10,10 +10,7 @@ public static class ParameterHelper
     /// Gets a parameter by name, searching both the instance and the type (FamilySymbol/ElementType).
     /// Delegates to <see cref="Nice3point.Revit.Extensions.ElementExtensions.FindParameter"/>.
     /// </summary>
-    public static Parameter? GetInstanceOrTypeParameter(Element element, string parameterName)
-    {
-        return element.FindParameter(parameterName);
-    }
+    public static Parameter? GetInstanceOrTypeParameter(Element element, string parameterName) => element.FindParameter(parameterName);
 
     public static void SetParamValue(Element element, string parameterKey, object value, StorageType storage, ILogger? logger = null)
     {
@@ -74,7 +71,7 @@ public static class ParameterHelper
                     return parameter.Set(strVal);
                 }
 
-                return parameter.Set(Convert.ToString(value)!);
+                return parameter.Set(Convert.ToString(value));
 
             default:
                 return false;

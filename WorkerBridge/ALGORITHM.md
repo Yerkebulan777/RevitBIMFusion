@@ -7,9 +7,9 @@
 
 ## Поток команды
 
-### Production (AddIn запущен Worker-оркестратором)
-1. Worker запускает Revit с CLI-аргументами: `Revit.exe /command "{CommandText}" "{FilePath}" "{TaskFilePath}"`.
-2. Revit подгружает AddIn; пользователь/Worker не взаимодействует с UI.
+### Production
+1. Revit запускается с CLI-аргументами: `Revit.exe /command "{CommandText}" "{FilePath}" "{TaskFilePath}"`.
+2. Revit подгружает AddIn; пользователь не взаимодействует с UI.
 3. `WorkerCommandHandler.ResolveTaskFilePath` сканирует `Environment.GetCommandLineArgs()`,
    находит первый существующий `*.json` — это и есть task-файл.
 4. `TaskFileParser.Parse` десериализует `TaskFile` с обязательной проверкой `commandText`, `filePath`, `resultFilePath`.
@@ -29,9 +29,9 @@
 - **Запись result-файла** — `ResultFileWriter.WriteSafe` гарантирует запись: основной путь → fallback `{resultFilePath}.error.json` рядом → fallback `result_error.json` в CWD. При полном провале — `LogError` с диагностикой. Worker в худшем случае получает fallback-файл, **не таймаут**.
 - **Cancel** — `ResolveTaskFilePath` вернул `null` (пользователь нажал Cancel в `OpenFileDialog`) → `Result.Cancelled` без записи result-файла. **Только** при ручной отладке; в production-CLI Worker всегда передаёт task-файл.
 
-> **Гарантия:** `try/finally` в `WorkerCommandHandler.Execute` обеспечивает, что `ResultFileWriter.WriteSafe` вызывается при ЛЮБОМ исходе, кроме `Result.Cancelled` (manual debug). Это закрывает M5.1 (CRITICAL) — Telegram Bot больше не получает таймауты при ошибках парсинга или executor-крашах.
+> **Гарантия:** `try/finally` в `WorkerCommandHandler.Execute` обеспечивает, что `ResultFileWriter.WriteSafe` вызывается при ЛЮБОМ исходе, кроме `Result.Cancelled` (manual debug).
 
-### Ошибки экспорта для Telegram
+### Ошибки экспорта
 
 > Правила накопления ошибок (`SheetName == null`, `StringBuilder`, per-sheet ошибки DWG) — [`ExportModule/AGENTS.md → Ключевые правила`](../ExportModule/AGENTS.md).
 
@@ -39,11 +39,7 @@
 
 - Для экспорта листов пустой, отсутствующий или состоящий только из пробелов `SheetName` — ошибка, а не предупреждение.
 - Такие ошибки должны быть накоплены в `StringBuilder` вместе с другими ошибками операции и переданы одним сообщением.
-- Сообщение по пустому `SheetName` должно содержать контекст листа, минимум `SheetNumber`, чтобы Telegram Bot мог показать пользователю, какой лист нужно исправить.
-
-### ✅ Закрыто (M5.1, 2026-06-16): ошибки доходят до Telegram
-
-Внешний `try/catch` в `WorkerCommandHandler.Execute` гарантирует запись `ResultFile` при ЛЮБОМ исходе. Manual reproduction для 6 сценариев (success, unknown command, executor crash, битый JSON, пустой `resultFilePath`, недоступный primary path) — в [`Docs/WorkerBridge/ERROR_SCENARIOS.md`](../Docs/WorkerBridge/ERROR_SCENARIOS.md). Поле `ErrorDetails` в `ResultFile` DTO (см. [`Docs/BimPluginContract.md`](../Docs/BimPluginContract.md)) несёт полный stack trace при неожиданных исключениях.
+- Сообщение по пустому `SheetName` должно содержать контекст листа, минимум `SheetNumber`, чтобы можно было показать пользователю, какой лист нужно исправить.
 
 ---
 

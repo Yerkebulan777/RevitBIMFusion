@@ -1,4 +1,4 @@
-﻿using Autodesk.Revit.DB;
+using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Events;
 using Microsoft.Extensions.Logging;
 using System.Text;
@@ -20,10 +20,7 @@ internal sealed class FailurePreprocessor : IFailuresPreprocessor
 public static class FailureService
 {
 
-    public static string ElementIdsToSemicolonDelimitedText(IEnumerable<ElementId> elementIds)
-    {
-        return string.Join("; ", elementIds.Select(elementId => elementId.ToString()));
-    }
+    public static string ElementIdsToSemicolonDelimitedText(IEnumerable<ElementId> elementIds) => string.Join("; ", elementIds.Select(elementId => elementId.ToString()));
 
     public static string ReportFailureWarning(FailureMessageAccessor failure, FailureDefinitionRegistry failureRegistry)
     {

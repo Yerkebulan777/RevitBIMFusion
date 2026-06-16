@@ -9,22 +9,21 @@ namespace ExportModule.Services;
 public sealed class ErrorCollector
 {
     private readonly StringBuilder _errors = new();
-    private int _errorCount;
 
-    public bool HasErrors => _errorCount > 0;
-    public int Count => _errorCount;
+    public bool HasErrors => Count > 0;
+    public int Count { get; private set; }
 
     public void AddError(string message)
     {
         _ = _errors.AppendLine(message);
-        _errorCount++;
+        Count++;
     }
 
     public void AddError(string format, params object?[] args)
     {
         _ = _errors.AppendFormat(format, args);
         _ = _errors.AppendLine();
-        _errorCount++;
+        Count++;
     }
 
     public override string ToString() => _errors.ToString();

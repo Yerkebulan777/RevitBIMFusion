@@ -26,5 +26,5 @@ public interface ICommandHandler
     /// Бросать исключения разрешено — диспетчер перехватит их
     /// и вернёт <see cref="Result.Failed"/> с текстом исключения.
     /// </returns>
-    Result Execute(CommandContext context, out string message);
+    public Result Execute(CommandContext context, out string message);
 }

@@ -1,7 +1,7 @@
+using Microsoft.Extensions.Logging;
 using System.IO;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using Microsoft.Extensions.Logging;
 
 namespace WorkerBridge.Core;
 
@@ -20,22 +20,26 @@ public static class TaskFileParser
     public static TaskFile Parse(string taskFilePath)
     {
         if (string.IsNullOrWhiteSpace(taskFilePath))
+        {
             throw new ArgumentException("Task file path must not be empty.", nameof(taskFilePath));
+        }
+
         if (!File.Exists(taskFilePath))
+        {
             throw new FileNotFoundException($"Task file not found: {taskFilePath}", taskFilePath);
+        }
 
         string json = File.ReadAllText(taskFilePath);
         TaskFile? task = JsonSerializer.Deserialize<TaskFile>(json, Options);
-        if (task is null)
-            throw new InvalidDataException($"Task file deserialized to null: {taskFilePath}");
-        if (string.IsNullOrWhiteSpace(task.CommandText))
-            throw new InvalidDataException("TaskFile.commandText is required.");
-        if (string.IsNullOrWhiteSpace(task.FilePath))
-            throw new InvalidDataException("TaskFile.filePath is required.");
-        if (string.IsNullOrWhiteSpace(task.ResultFilePath))
-            throw new InvalidDataException("TaskFile.resultFilePath is required.");
-
-        return task;
+        return task is null
+            ? throw new InvalidDataException($"Task file deserialized to null: {taskFilePath}")
+            : string.IsNullOrWhiteSpace(task.CommandText)
+            ? throw new InvalidDataException("TaskFile.commandText is required.")
+            : string.IsNullOrWhiteSpace(task.FilePath)
+            ? throw new InvalidDataException("TaskFile.filePath is required.")
+            : string.IsNullOrWhiteSpace(task.ResultFilePath)
+            ? throw new InvalidDataException("TaskFile.resultFilePath is required.")
+            : task;
     }
 }
 
@@ -61,13 +65,20 @@ public static class ResultFileWriter
     public static void Write(string resultFilePath, ResultFile result)
     {
         if (string.IsNullOrWhiteSpace(resultFilePath))
+        {
             throw new ArgumentException("Result file path must not be empty.", nameof(resultFilePath));
+        }
+
         if (result is null)
+        {
             throw new ArgumentNullException(nameof(result));
+        }
 
         string? directory = Path.GetDirectoryName(resultFilePath);
         if (!string.IsNullOrEmpty(directory) && !Directory.Exists(directory))
+        {
             Directory.CreateDirectory(directory);
+        }
 
         string tmpPath = resultFilePath + ".tmp";
         string json = JsonSerializer.Serialize(result, Options);
@@ -77,7 +88,10 @@ public static class ResultFileWriter
         File.Move(tmpPath, resultFilePath, overwrite: true);
 #else
         if (File.Exists(resultFilePath))
+        {
             File.Delete(resultFilePath);
+        }
+
         File.Move(tmpPath, resultFilePath);
 #endif
     }
@@ -118,7 +132,9 @@ public static class ResultFileWriter
         if (string.IsNullOrWhiteSpace(resultFilePath))
         {
             if (result.Status == ResultStatus.Done || string.IsNullOrEmpty(result.ErrorMessage))
+            {
                 return false;
+            }
 
             // Путь пуст, но статус failed — попробуем записать fallback в текущую рабочую директорию.
             string cwdFallback = Path.Combine(Directory.GetCurrentDirectory(), "result_error.json");

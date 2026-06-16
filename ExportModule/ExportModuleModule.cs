@@ -12,23 +12,23 @@ public static class ExportModuleModule
     public static void RegisterServices(IServiceCollection services)
     {
         // Configuration (M2.6): PDF printer settings — values defined in code via PrinterPdfConfig defaults.
-        services.AddSingleton(new PrinterPdfConfig());
+        _ = services.AddSingleton(new PrinterPdfConfig());
 
         // Service layer — stateless, safe as Singleton
-        services.AddSingleton<DirectoryService>();
-        services.AddSingleton<SheetExportService>();
-        services.AddSingleton<PdfMerger>();
+        _ = services.AddSingleton<DirectoryService>();
+        _ = services.AddSingleton<SheetExportService>();
+        _ = services.AddSingleton<PdfMerger>();
 
         // Processors — stateless, Singleton to avoid captive-dependency issue
         // (BimTaskExecutor is Singleton and captures ExportCoordinator)
-        services.AddSingleton<IExportProcessor, PrinterPdfProcessor>();
-        services.AddSingleton<IExportProcessor, DwgExportProcessor>();
-        services.AddSingleton<IExportProcessor, NwcExportProcessor>();
+        _ = services.AddSingleton<IExportProcessor, PrinterPdfProcessor>();
+        _ = services.AddSingleton<IExportProcessor, DwgExportProcessor>();
+        _ = services.AddSingleton<IExportProcessor, NwcExportProcessor>();
 
         // Orchestration — Singleton to match BimTaskExecutor lifetime
-        services.AddSingleton<ExportCoordinator>();
-        services.AddScoped<PrinterPdfHandler>();
-        services.AddScoped<DwgHandler>();
-        services.AddScoped<NwcHandler>();
+        _ = services.AddSingleton<ExportCoordinator>();
+        _ = services.AddScoped<PrinterPdfHandler>();
+        _ = services.AddScoped<DwgHandler>();
+        _ = services.AddScoped<NwcHandler>();
     }
 }

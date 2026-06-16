@@ -1,4 +1,4 @@
-﻿using Autodesk.Revit.DB;
+using Autodesk.Revit.DB;
 
 namespace RevitUtils.Helpers;
 
@@ -83,34 +83,22 @@ internal class FlippedDoorCheck : IPerformanceAdviserRule
     /// <summary>
     /// Возвращает описание правила.
     /// </summary>
-    public string GetDescription()
-    {
-        return m_description;
-    }
+    public string GetDescription() => m_description;
 
     /// <summary>
     /// Возвращает фильтр элементов, ограничивающий проверку исключительно дверьми.
     /// </summary>
-    public ElementFilter GetElementFilter(Document document)
-    {
-        return new ElementCategoryFilter(BuiltInCategory.OST_Doors);
-    }
+    public ElementFilter GetElementFilter(Document document) => new ElementCategoryFilter(BuiltInCategory.OST_Doors);
 
     /// <summary>
     /// Возвращает имя правила.
     /// </summary>
-    public string GetName()
-    {
-        return m_name;
-    }
+    public string GetName() => m_name;
 
     /// <summary>
     /// Сообщает, будет ли правило проходить по элементам и проверять их.
     /// </summary>
-    public bool WillCheckElements()
-    {
-        return true;
-    }
+    public bool WillCheckElements() => true;
 
     #endregion
 

@@ -1,7 +1,7 @@
-using System.IO;
 using Autodesk.Revit.UI;
 using ExportModule.Core;
 using Microsoft.Extensions.Logging;
+using System.IO;
 using WorkerBridge.Core;
 
 namespace RevitBIMFusion.Infrastructure.Worker;
@@ -46,11 +46,13 @@ public sealed class BimTaskExecutor(ExportCoordinator exportCoordinator, ILogger
                 $"NotImplemented: {task.CommandText}. See BimPluginContract v0.x \u00a7Commands for supported list.");
         }
 
-        ExportRequest request = ExportRequest.FromDocument(uidoc.Document, openFolderAfterExport: false);
+        var request = ExportRequest.FromDocument(uidoc.Document, openFolderAfterExport: false);
         ExportResult result = exportCoordinator.Export(uidoc, exportType, request);
 
         if (!result.IsSuccess)
+        {
             return ResultFile.Failed(result.Message);
+        }
 
         IReadOnlyList<string> outputFiles = string.IsNullOrEmpty(result.OutputPath)
             ? Array.Empty<string>()

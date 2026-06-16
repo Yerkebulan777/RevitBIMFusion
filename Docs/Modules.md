@@ -35,7 +35,7 @@
 
 ### WorkerBridge
 
-**Путь:** `WorkerBridge/` · **Назначение:** Мост к внешнему BIM Worker-оркестратору через контракт `TaskFile`/`ResultFile` JSON. Полная спецификация — [`BimPluginContract.md`](BimPluginContract.md).
+**Путь:** `WorkerBridge/` · **Назначение:** Принимает BIM-задачи через JSON-контракт (TaskFile/ResultFile). Полная спецификация — [`BimPluginContract.md`](BimPluginContract.md).
 
 Пофайловый состав, поток, DI — [`WorkerBridge/AGENTS.md`](../WorkerBridge/AGENTS.md).  
 Детальный алгоритм, обработка ошибок, технические особенности — [`WorkerBridge/ALGORITHM.md`](../WorkerBridge/ALGORITHM.md).

@@ -1,4 +1,4 @@
-﻿using Autodesk.Revit.DB;
+using Autodesk.Revit.DB;
 using CommonUtils.FileSystem;
 using System.IO;
 
@@ -36,7 +36,7 @@ public class ExportRequest
     {
         string revitFilePath = PathHelper.GetRevitFilePath(doc);
         string revitFileName = Path.GetFileNameWithoutExtension(revitFilePath);
-        string baseExportDirectory = Path.Combine(Path.GetDirectoryName(revitFilePath)!, "Export");
+        string baseExportDirectory = Path.Combine(Path.GetDirectoryName(revitFilePath), "Export");
 
         return new ExportRequest(
             revitFilePath,
