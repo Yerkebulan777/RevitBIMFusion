@@ -70,7 +70,9 @@ PDF-кнопка доступна только на Revit 2023+ (`#if !REVIT2019
 - **`TransactionMode.ReadOnly`** на всех dispatched commands — сам экспорт DWG/PDF не требует транзакции; NWC внутри себя открывает транзакции для конфигурации 3D-вида.
 - **NO `async/await` в `Execute`** — UI-поток Revit.
 - **Кэш листов** — оба процессора PDF/DWG идут через `SheetModelHelper.GetSortedSheetModels(doc, true, out _, out sheetErrors)`, который уже фильтрует листы по `CanBePrinted && !IsPlaceholder`.
-- **Ошибки листов** — пустой `SheetName` является ошибкой экспорта. Все ошибки собираются через `StringBuilder` и возвращаются в `ExportResult.Failure(message)`, чтобы WorkerBridge передал текст в `ResultFile.Failed(...)` для Telegram Bot.
+- **Ошибки листов** — отсутствующий, пустой или состоящий только из пробелов `SheetName` является ошибкой экспорта. Это не warning и не fallback на `SheetNumber`.
+- **Накопление ошибок** — все ошибки операции собираются через `StringBuilder`; процессоры возвращают один `ExportResult.Failure(errors.ToString())`, чтобы WorkerBridge передал полный текст в `ResultFile.Failed(...)` для Telegram Bot.
+- **Контекст ошибки `SheetName`** — сообщение должно содержать минимум `SheetNumber`, чтобы пользователь мог исправить конкретный лист в Revit.
 
 ## Как добавить новый формат
 

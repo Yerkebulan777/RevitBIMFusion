@@ -10,7 +10,7 @@
 
 - Папка выхода: `{BaseExportDirectory}\\03_PDF`.
 - Листы: `SheetModelHelper.GetSortedSheetModels(doc, true, out _, out sheetErrors)` — фильтр `CanBePrinted && !IsPlaceholder`.
-- Если у листа пустой `SheetName`, это ошибка экспорта. Ошибки листов собираются через `StringBuilder` и возвращаются в `ExportResult.Failure(...)`.
+- Если `SheetName` отсутствует или пустой, это сразу ошибка экспорта листа. Ошибки листов собираются через `StringBuilder` и возвращаются в `ExportResult.Failure(...)`.
 - Опции: `PDFExportOptions` (`Combine = true`, `ColorDepth` от `request.UseColorForPdf`, `HideScopeBoxes`, `HideReferencePlane`, `HideCropBoundaries`, `HideUnreferencedViewTags`, `ExportQuality = DPI300`, `ZoomType = Zoom`, `ZoomPercentage = 100`).
 - `doc.Export(exportDirectory, sheetIds, pdfOptions)` — один общий PDF (Combine=true).
 - `ILogger<PdfExportProcessor>` через DI.
@@ -19,7 +19,7 @@
 
 - Папка выхода: `{BaseExportDirectory}\\02_DWG\\{RevitFileName}`.
 - Листы: `SheetModelHelper.GetSortedSheetModels(doc, true, out _, out sheetErrors)`.
-- Если у листа пустой `SheetName`, это ошибка экспорта. Ошибки листов собираются через `StringBuilder` и возвращаются в `ExportResult.Failure(...)`.
+- Если `SheetName` отсутствует или пустой, это сразу ошибка экспорта листа. Ошибки листов собираются через `StringBuilder` и возвращаются в `ExportResult.Failure(...)`.
 - На каждый лист: `doc.Export(exportDirectory, safeSheetName, [sheetId], DefaultDwgOptions)` с
   `DWGExportOptions` (Millimeter, ACIS, ACAD 2007, TrueColorPerView, HideReferencePlane, HideScopeBox, HideUnreferenceViewTags, MergedViews, SharedCoords, PreserveCoincidentLines).
 - Ошибки per-sheet экспорта (`doc.Export == false` или exception) добавляются в общий `StringBuilder`. При наличии ошибок DWG возвращает `Failure` с количеством успешно выгруженных листов и полным списком ошибок.
@@ -71,6 +71,14 @@ public interface IExportProcessor
 - **Большие проекты:** `NwcExportProcessor.CanExport()` проверяет только `e.Category != null` (без вызова `get_Geometry`).
 - **Иммутабельность:** `ExportRequest` и `ExportResult` — readonly после создания.
 - **Ошибки для Telegram:** процессоры агрегируют ошибки в `StringBuilder` и передают их через `ExportResult.Failure(message)`. `BimTaskExecutor` уже конвертирует `result.Message` в `ResultFile.Failed(...)`, поэтому Telegram Bot получает тот же текст.
+
+### Правило накопления ошибок экспорта
+
+- `SheetName == null`, пустая строка или строка из пробелов — блокирующая ошибка для экспорта листов. Такой лист не должен попадать в PDF/DWG export set.
+- Ошибка по `SheetName` добавляется в общий `StringBuilder` с контекстом листа, минимум `SheetNumber`, чтобы Telegram Bot мог показать пользователю, какой лист нужно исправить.
+- Нельзя возвращать только первую ошибку, если можно собрать остальные ошибки той же операции. Процессор должен накопить сообщения в `StringBuilder`, затем вернуть один `ExportResult.Failure(errors.ToString())`.
+- Для DWG per-sheet ошибки `doc.Export == false` и исключения по отдельным листам добавляются в тот же `StringBuilder`. Итоговое сообщение должно содержать количество успешно выгруженных листов и полный список ошибок.
+- Для PDF пустой `SheetName` считается ошибкой до вызова `Document.Export(...)`, потому что объединённый PDF строится из общего набора листов.
 
 ## 4. На рассмотрение: проверка PDF-файла после `doc.Export`
 
