@@ -49,16 +49,9 @@ public abstract class RevitCommand<THandler> : ExternalCommand
         CommandContext context;
         try
         {
-#if REVIT2019
-            // В REVIT2019 нет статического Nice3point.Context.UiApplication.
-            // База ExternalCommand кладёт UIApplication в instance-property
-            // до вызова parameterless Execute().
             UIApplication uiapp = UiApplication
                 ?? throw new InvalidOperationException("No active UI application.");
             context = CommandContext.Capture(commandName, uiapp);
-#else
-            context = CommandContext.Capture(commandName);
-#endif
         }
         catch (Exception ex)
         {

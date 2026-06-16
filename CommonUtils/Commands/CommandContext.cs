@@ -21,27 +21,6 @@ public sealed record CommandContext
     /// <exception cref="InvalidOperationException">
     /// Нет активного UI приложения, документа или вида.
     /// </exception>
-    public static CommandContext Capture(string commandName)
-    {
-#if REVIT2019
-        // R19: статический Context.UiApplication отсутствует в Nice3point.Revit.Toolkit 2019.*;
-        // диспетчер обязан вызвать перегрузку ниже, передав this.UiApplication из базы.
-        throw new InvalidOperationException(
-            "CommandContext.Capture(string) is unavailable for REVIT2019. " +
-            "Use the overload CommandContext.Capture(string, UIApplication) instead.");
-#else
-        UIApplication uiapp = Context.UiApplication
-            ?? throw new InvalidOperationException("No active UI application.");
-        return Capture(commandName, uiapp);
-#endif
-    }
-
-    /// <summary>
-    /// Захватывает <see cref="CommandContext"/> по явно переданному <see cref="UIApplication"/>.
-    /// Используется в REVIT2019, где Nice3point не предоставляет статический
-    /// <c>Context.UiApplication</c>: диспетчер достаёт UIApplication из
-    /// <c>ExternalCommand.UiApplication</c> и передаёт сюда.
-    /// </summary>
     public static CommandContext Capture(string commandName, UIApplication uiapp)
     {
         if (uiapp is null)
