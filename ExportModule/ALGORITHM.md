@@ -76,14 +76,39 @@ public interface IExportProcessor
 
 ---
 
-## 3. Технические особенности
+## 3. Service Layer (ExportModule/Services/)
 
-- **Универсальный код:** все три процессора компилируются на `net47`, `net48` и `net8.0-windows`. PDF больше не требует `#if !REVIT2019` — `System.Drawing.Printing` доступен на всех целевых платформах.
+Вынесенная операционная логика, общая для нескольких процессоров. Следует принципу **code-structure**: оркестрация (бизнес-правила) остаётся в процессорах, механика (как делать операцию) — в сервисах.
+
+### `ErrorCollector`
+
+Замена `StringBuilder errors` с ad-hoc `AppendLine`. Единый формат сообщений, `HasErrors`, `ToStringWithSummary()`.
+- Конструируется внутри `SheetExportService` (`new ErrorCollector()`) — не требует DI.
+- Используется: `DwgExportProcessor` (через `SheetExportService`).
+
+### `DirectoryService`
+
+Централизованное создание папок с логгированием. Замена `Directory.CreateDirectory()` в каждом процессоре.
+- `EnsureCreated(path)` → логирует создание, возвращает path для chaining.
+- Используется: `BaseSheetExportProcessor`, `NwcExportProcessor`.
+
+### `SheetExportService`
+
+Единый цикл итерации по листам с обработкой ошибок. Замена ручного `foreach (SheetModel sheet in sheets) { try { ... } catch { errors.AppendLine } }`.
+- `ExportSheets(sheets, exportSheet, stopOnFirstError)` → `SheetExportBatchResult` со счётчиком успешных и `ErrorCollector`.
+- Callback `Func<SheetModel, bool>`: процессор решает, ЧТО экспортировать; сервис — КАК итерировать и собирать ошибки.
+- Используется: `DwgExportProcessor`.
+
+---
+
+## 4. Технические особенности
+
+- **Универсальный код:** все процессоры компилируются на `net47`, `net48` и `net8.0-windows`. PDF больше не требует `#if !REVIT2019` — `System.Drawing.Printing` доступен на всех целевых платформах.
 - **Транзакции:** NWC открывает свои; DWG/PDF — без транзакций.
 - **Идемпотентность:** повторный запуск перезапишет существующий PDF/DWG/NWC результат.
 - **Большие проекты:** `NwcExportProcessor.CanExport()` проверяет только `e.Category != null` (без вызова `get_Geometry`). `PrinterPdfExportProcessor.CanExport()` — через `ViewHelper.HasSheets(doc)`.
 - **Иммутабельность:** `ExportRequest` и `ExportResult` — readonly после создания.
-- **Ошибки для Telegram:** процессоры агрегируют ошибки в `StringBuilder` и передают их через `ExportResult.Failure(message)`. `BimTaskExecutor` уже конвертирует `result.Message` в `ResultFile.Failed(...)`, поэтому Telegram Bot получает тот же текст. Полный поток — [`WorkerBridge/ALGORITHM.md → Ошибки экспорта для Telegram`](../WorkerBridge/ALGORITHM.md).
+- **Ошибки для Telegram:** процессоры агрегируют ошибки через `ErrorCollector` и передают их через `ExportResult.Failure(message)`. `BimTaskExecutor` уже конвертирует `result.Message` в `ResultFile.Failed(...)`, поэтому Telegram Bot получает тот же текст. Полный поток — [`WorkerBridge/ALGORITHM.md → Ошибки экспорта для Telegram`](../WorkerBridge/ALGORITHM.md).
 - **Конфигурация:** настройки PDF-принтера читаются из `appsettings.json` (секция `PdfExport`) или используются hardcoded defaults при отсутствии файла.
 
 ### Правило накопления ошибок экспорта

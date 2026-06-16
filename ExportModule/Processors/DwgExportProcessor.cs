@@ -1,14 +1,17 @@
 using Autodesk.Revit.DB;
 using CommonUtils.FileSystem;
 using ExportModule.Core;
+using ExportModule.Services;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Models;
 using System.IO;
-using System.Text;
 
 namespace ExportModule.Processors
 {
-    public class DwgExportProcessor(ILogger<DwgExportProcessor> logger) : BaseSheetExportProcessor(logger)
+    public class DwgExportProcessor(
+        ILogger<DwgExportProcessor> logger,
+        SheetExportService sheetExportService,
+        DirectoryService directoryService) : BaseSheetExportProcessor(logger, directoryService)
     {
         public override ExportType Type => ExportType.Dwg;
         public override string FileExtension => ".dwg";
@@ -38,75 +41,30 @@ namespace ExportModule.Processors
         {
             logger.LogInformation("Starting DWG export for {FileName}, {SheetCount} sheets", request.RevitFileName, sheets.Count);
 
-            StringBuilder errors = new();
-            int exportedCount = ExportSheetsToDwg(doc, sheets, exportDir, request.StopOnFirstError, errors);
-
-            if (errors.Length > 0)
-            {
-                string message = $"DWG export completed with errors. Exported {exportedCount} of {sheets.Count} sheets.";
-                _ = errors.Insert(0, message + Environment.NewLine);
-                return ExportResult.Failure(errors.ToString());
-            }
-
-            if (exportedCount > 0)
-            {
-                logger.LogInformation("DWG export completed, {ExportedCount} of {Total} sheets, output: {OutputFolder}",
-                    exportedCount, sheets.Count, exportDir);
-                return ExportResult.Success(exportDir, TimeSpan.Zero);
-            }
-            else
-            {
-                return ExportResult.Failure("No sheets were successfully exported to DWG");
-            }
-        }
-
-        private int ExportSheetsToDwg(
-            Document doc,
-            List<SheetModel> sheets,
-            string outputFolder,
-            bool stopOnFirstError,
-            StringBuilder errors)
-        {
-            int successCount = 0;
-
-            foreach (SheetModel sheet in sheets)
-            {
-                try
+            SheetExportBatchResult batch = sheetExportService.ExportSheets(
+                sheets,
+                sheet =>
                 {
                     List<ElementId> sheetIds = [sheet.SheetId];
                     string safeSheetName = PathHelper.GetSafeFileName(sheet.SheetName);
+                    return doc.Export(exportDir, safeSheetName, sheetIds, DefaultDwgOptions);
+                },
+                request.StopOnFirstError);
 
-                    if (doc.Export(outputFolder, safeSheetName, sheetIds, DefaultDwgOptions))
-                    {
-                        successCount++;
-
-                        if (logger.IsEnabled(LogLevel.Debug))
-                        {
-                            logger.LogDebug("Exported sheet {SheetNumber} ({FileName}) as DWG", sheet.SheetNumber, safeSheetName);
-                        }
-                    }
-                    else
-                    {
-                        _ = errors.AppendLine($"Failed to export sheet '{sheet.SheetName}': Revit API returned false.");
-                        logger.LogWarning("Failed to export sheet {SheetName}: Revit API returned false", sheet.SheetName);
-                        if (stopOnFirstError)
-                        {
-                            break;
-                        }
-                    }
-                }
-                catch (Exception ex)
-                {
-                    _ = errors.AppendLine($"Failed to export sheet '{sheet.SheetName}': {ex.Message}");
-                    logger.LogWarning(ex, "Failed to export sheet {SheetName}", sheet.SheetName);
-                    if (stopOnFirstError)
-                    {
-                        break;
-                    }
-                }
+            if (batch.HasFailures)
+            {
+                string message = $"DWG export completed with errors. Exported {batch.SuccessCount} of {batch.TotalCount} sheets.";
+                return ExportResult.Failure(batch.Errors.ToStringWithSummary(message));
             }
 
-            return successCount;
+            if (batch.SuccessCount > 0)
+            {
+                logger.LogInformation("DWG export completed, {ExportedCount} of {Total} sheets, output: {OutputFolder}",
+                    batch.SuccessCount, batch.TotalCount, exportDir);
+                return ExportResult.Success(exportDir, TimeSpan.Zero);
+            }
+
+            return ExportResult.Failure("No sheets were successfully exported to DWG");
         }
     }
 }

@@ -8,6 +8,15 @@
 ## [Unreleased]
 
 ### Added
+- **Service Layer (code-structure рефакторинг).** Операционная логика вынесена из процессоров в `ExportModule/Services/`:
+  - `ErrorCollector.cs` — замена `StringBuilder errors` с ad-hoc `AppendLine`. `HasErrors`, `ToStringWithSummary()`.
+  - `DirectoryService.cs` — централизованное создание папок с логгированием. `EnsureCreated(path)`.
+  - `SheetExportService.cs` — единый цикл итерации по листам с try/catch, сбором ошибок и stopOnFirstError. Возвращает `SheetExportBatchResult`.
+  - `DwgExportProcessor` переведён на `SheetExportService.ExportSheets()` — удалён ручной `foreach+StringBuilder`.
+  - `BaseSheetExportProcessor` и `NwcExportProcessor` переведены на `DirectoryService.EnsureCreated()` — удалён прямой `Directory.CreateDirectory` с ручным логгированием.
+  - Все сервисы зарегистрированы в `ExportModuleModule.cs` как Transient.
+  - Сборка `Debug.R25` — 0 errors, 0 warnings.
+
 - **M2.6 — PDF printer migration (спецификация).** Полная спецификация замены внутреннего PDF-экспорта Revit API (`PdfExportProcessor`, `PDFExportOptions`, `doc.Export`) на печать через виртуальный PDF-принтер (`System.Drawing.Printing.PrintDocument`). Детали — [`pdf-export-printer-spec.md`](pdf-export-printer-spec.md).
   - Новые файлы: `PrinterPdfExportProcessor`, `PrinterPdfExportCommandHandler`, `PrinterPdfDispatchedCommand`, `PrintManager`, `PdfMerger` (PDFsharp), `PrinterPdfConfig`.
   - Удаляются: `PdfExportProcessor.cs`, `PdfExportCommandHandler.cs`, `PdfDispatchedCommand.cs`.

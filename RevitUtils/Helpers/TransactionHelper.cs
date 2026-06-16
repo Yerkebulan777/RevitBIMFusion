@@ -1,10 +1,11 @@
 ﻿using Autodesk.Revit.DB;
+using Microsoft.Extensions.Logging;
 
 namespace RevitUtils.Helpers
 {
     public static class TransactionHelper
     {
-        public static void CreateTransaction(Document doc, string name, Action action)
+        public static void CreateTransaction(Document doc, string name, Action action, ILogger? logger = null)
         {
             if (CanCreateTransaction(doc))
             {
@@ -17,8 +18,9 @@ namespace RevitUtils.Helpers
                         action?.Invoke();
                         _ = trx.Commit();
                     }
-                    catch (Exception)
+                    catch (Exception ex)
                     {
+                        logger?.LogError(ex, "Transaction '{Name}' failed", name);
                         throw;
                     }
                     finally

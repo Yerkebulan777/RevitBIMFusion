@@ -1,6 +1,6 @@
 # PDF Export — Virtual Printer Spec
 
-> **Статус:** Draft v2  
+> **Статус:** Draft v3  
 > **Дата:** 2026-06-16  
 > **Приоритет:** 🔴 Срочно (минимальная реализация — неделя)
 
@@ -13,137 +13,222 @@
 **Корневая причина:** Очередь виртуального принтера не изолирует задания от разных процессов Revit.
 
 **Решение:** Полностью отказаться от `doc.Export` с `PDFExportOptions`. Вместо этого:
-- Каждый лист печатать отдельно через Windows Print API (`System.Drawing.Printing.PrintDocument`) на **PDFCreator (pdfforge)** — виртуальный PDF-принтер с программным управлением через COM/.NET API
-- Каждый лист → временный PDF-файл с уникальным именем (GUID) → склейка в итоговый PDF через PDFsharp
-- **Печать полностью фоновая** — ни одного диалога или окна, пользователь не видит процесса печати
+- Печать через `System.Drawing.Printing.PrintDocument` на любой виртуальный PDF-принтер
+- Каждый лист → временный PDF-файл с уникальным именем (GUID) → склейка в итоговый PDF через **PDFsharp**
+- **Группировка по форматам:** листы группируются по размеру (A4, A3, A2, A1, A0), каждая группа печатается с соответствующим форматом бумаги
+- **Фоновая печать:** без диалоговых окон. Принтер должен быть настроен на Autosave/Print-to-file режим
 
 ---
 
-## 2. Виртуальный PDF-принтер: PDFCreator
+## 2. Виртуальный PDF-принтер
 
-### 2.1. Почему PDFCreator
+### 2.1. Поддерживаемые принтеры
 
-| Критерий | PDFCreator | PDF24 Creator | BullZip | MS Print to PDF |
-|----------|-----------|---------------|---------|-----------------|
-| **COM/.NET API** | ✅ Богатый COM-интерфейс | ⚠️ Только Registry + DocTool CLI | ✅ COM/.NET API | ❌ Нет |
-| **Autosave (без диалогов)** | ✅ Профиль Autosave | ⚠️ Через Output Profiles | — | ❌ Всегда диалог |
-| **Качество настройки** | ✅ DPI, цвет, сжатие, имя файла | ⚠️ Через профили | ✅ | ❌ |
-| **Лицензия** | ✅ Бесплатно (open source, AGPL) | ✅ Бесплатно | ⚠️ До 10 пользователей | ✅ Встроен |
-| **Тихая установка** | ✅ `/VERYSILENT /NORESTART` | ✅ | ✅ | Не требуется |
+| Принтер | Доступность | Autosave | Примечание |
+|---------|-------------|----------|------------|
+| **Microsoft Print to PDF** | Встроен в Windows 10/11 | Всегда | Имя: `"Microsoft Print to PDF"`. Не требует установки. |
+| **PDF24 Creator** | Бесплатно | Через Output Profiles | Имя: `"PDF24 Creator"`. Установка отдельно. |
+| **PDFCreator (pdfforge)** | Бесплатно (AGPL) | ✅ COM API | Имя: `"PDFCreator"`. Установка отдельно. |
+| **Adobe PDF** | Коммерческий | ⚠️ | Имя: `"Adobe PDF"`. Требует Acrobat. |
+| **Foxit PDF Printer** | Коммерческий | ⚠️ | Имя: `"Foxit PDF Printer"`. |
+| **Другие** | — | — | Любой принтер, доступный через `PrinterSettings.InstalledPrinters` |
 
-**PDFCreator** — единственный бесплатный виртуальный PDF-принтер с полноценным COM/.NET API, позволяющий **программно** задавать все параметры печати (имя файла, качество, цвет, DPI) без диалогов с пользователем.
+**Настройка:** имя принтера задаётся в `appsettings.json` → `PdfExport.PrinterName` (default `"Microsoft Print to PDF"`).
 
-### 1.1. Фоновая печать (критическое требование)
+### 2.2. Фоновая печать (критическое требование)
 
-**Вся печать выполняется ПОЛНОСТЬЮ В ФОНЕ** — ни одного диалогового окна, окна сохранения, окна прогресса или интерактивного вмешательства пользователя.
+Вся печать выполняется полностью в фоне — ни одного диалогового окна, окна сохранения, прогресс-бара или интерактивного вмешательства:
 
-- Пользователь нажимает кнопку PDF → экспорт начинается → через N секунд появляется результат (успех/ошибка)
-- В процессе печати **ничего не показывается**: ни `PrintDialog`, ни `SaveFileDialog`, ни окно выбора принтера, ни прогресс-бар PDFCreator
-- Для Revit это означает: `TransactionMode.ReadOnly`, UI-поток не блокируется модальными окнами
-- Для PDFCreator: обязателен режим **Autosave** + отключение всех всплывающих окон (`SuppressDialogs`, `HideProgressWindow`)
-- Для WorkerBridge (Telegram Bot): печать должна работать без графической сессии Windows (Session 0 isolation)
+- Пользователь нажимает кнопку PDF → экспорт начинается → через N секунд появляется результат
+- **Ничего не показывается:** ни `PrintDialog`, ни `SaveFileDialog`, ни окно выбора принтера
+- `TransactionMode.ReadOnly` — UI-поток не блокируется модальными окнами
+- Для WorkerBridge: печать должна работать без графической сессии Windows
 
 **Если принтер показывает хотя бы одно диалоговое окно — это баг.**
 
-### 2.2. Установка
-
-PDFCreator **не встраивается** в инсталлятор плагина. Пользователь устанавливает его самостоятельно. Плагин:
-- Проверяет наличие PDFCreator через `CanExport()` (поиск принтера по имени)
-- Если принтер не найден — предупреждает в логе и возвращает `CanExport = false`
-- `PrinterName` настраивается в `appsettings.json` (по умолчанию `"PDFCreator"`)
-
-**Инструкция для пользователя:** скачать и установить PDFCreator с [официального сайта](https://www.pdfforge.org/pdfcreator/download) (бесплатно).
-
-### 2.3. PDFCreator COM API — ключевые возможности
-
-PDFCreator предоставляет COM-интерфейс, доступный из C# через `PDFCreator.ComWrapper.dll`:
+### 2.3. Проверка принтера (CanExport)
 
 ```csharp
-// Инициализация PDFCreator
-dynamic pdfCreator = Activator.CreateInstance(Type.GetTypeFromProgID("PDFCreator.JobQueue"));
-pdfCreator.Initialize();
+public override bool CanExport(UIDocument uidoc)
+{
+    if (!base.CanExport(uidoc))
+        return false;
 
-// Настройка профиля Autosave (без диалогов)
-pdfCreator.SetProfileSetting("UseAutosave", "1");
-pdfCreator.SetProfileSetting("TargetDirectory", @"C:\temp\pdf");
-pdfCreator.SetProfileSetting("FileNameTemplate", "<Guid>");
+    string printerName = _config.PrinterName;
+    bool found = PrinterSettings.InstalledPrinters
+        .Cast<string>()
+        .Any(p => p.Equals(printerName, StringComparison.OrdinalIgnoreCase));
 
-// Настройки качества
-pdfCreator.SetProfileSetting("PdfSettings.CompressColorAndGray.Compression", "JpegHigh");
-pdfCreator.SetProfileSetting("PdfSettings.CompressColorAndGray.JpegCompressionFactor", "85");
-pdfCreator.SetProfileSetting("PdfSettings.CompressColorAndGray.Resample", "1");
-pdfCreator.SetProfileSetting("PdfSettings.CompressColorAndGray.Dpi", "300");
-pdfCreator.SetProfileSetting("PdfSettings.CompressColorAndGray.ImageResolution", "300");
-
-// Цветность
-pdfCreator.SetProfileSetting("PdfSettings.OutputFormat", "Pdf"); // или "PdfX"
-pdfCreator.SetProfileSetting("PdfSettings.ColorModel", "rgb"); // или "cmyk", "gray"
-
-// Запуск ожидания задания
-pdfCreator.WaitForJob(30); // таймаут 30 секунд
+    if (!found)
+    {
+        logger.LogWarning("PDF printer '{PrinterName}' not found. Installed: {Printers}",
+            printerName, string.Join(", ", PrinterSettings.InstalledPrinters.Cast<string>()));
+        return false;
+    }
+    return true;
+}
 ```
-
-**Параметры, доступные через COM API:**
-
-| Параметр | Значения | Описание |
-|----------|----------|----------|
-| `UseAutosave` | `"0"` / `"1"` | Режим автосохранения (без диалогов) |
-| `TargetDirectory` | путь | Папка для выходных PDF |
-| `FileNameTemplate` | шаблон | Шаблон имени файла (`<Guid>`, `<Title>`, `<DateTime:yyyyMMdd>`) |
-| `PdfSettings.OutputFormat` | `"Pdf"`, `"PdfA"`, `"PdfX"` | Формат PDF |
-| `PdfSettings.ColorModel` | `"rgb"`, `"cmyk"`, `"gray"` | Цветовая модель |
-| `PdfSettings.CompressColorAndGray.Compression` | `"JpegHigh"`, `"JpegMedium"`, `"JpegLow"`, `"Zip"` | Тип сжатия |
-| `PdfSettings.CompressColorAndGray.Dpi` | число (e.g. `"300"`) | DPI |
-| `PdfSettings.CompressColorAndGray.ImageResolution` | число | Разрешение изображений |
-| `PdfSettings.PageOrientation` | `"portrait"`, `"landscape"`, `"auto"` | Ориентация |
-| `PdfSettings.PageSize` | `"A4"`, `"A3"`, `"Letter"`, `"Default"` | Формат бумаги |
-
-> **Важно:** COM-интерфейс требует .NET Desktop Runtime. На `net8.0-windows` — доступен, на `net47`/`net48` — доступен. Регистрация COM: `SetupHelper.exe /ComInterface=Register` (выполняется при установке PDFCreator).
 
 ---
 
-## 3. Объём изменений
+## 3. Форматы листов (CRITICAL — NEW)
 
-### 3.1. Удалить (полностью)
+### 3.1. Проблема
 
-| Файл | Причина |
-|------|---------|
-| `ExportModule/Processors/PdfExportProcessor.cs` | Весь файл — использует `PDFExportOptions`, `doc.Export` |
-| `ExportModule/Commands/PdfExportCommandHandler.cs` | Весь файл — обёртка над старым процессором |
-| `RevitBIMFusion/Commands/Dispatched/PdfDispatchedCommand.cs` | Весь файл — dispatched command для старого хендлера |
-| `ExportRequest.UseColorForPdf` (свойство) | Старое поле, заменяется конфигом |
-| `ExportRequest.StopOnFirstError` (свойство) | Старое поле, больше не нужно |
-| `ExportType.Pdf` (удалить из enum) | Если не используется больше нигде, кроме удаляемого кода |
+В Revit листы на одном проекте могут быть разных размеров: A4, A3, A2, A1, A0 и нестандартные. Старый `PdfExportProcessor` через `PDFExportOptions` с `PaperFormat = Default` делегировал выбор формата Revit API — каждый лист экспортировался со своим размером.
 
-### 3.2. Создать (новые файлы)
+При печати через `PrintDocument` принтер применяет **один формат бумаги на всё задание печати**. Нельзя напечатать A4 и A3 в одном задании — принтер либо обрежет A3 до A4, либо растянет A4 до A3.
 
-| Файл | Назначение |
-|------|------------|
-| `ExportModule/Processors/PrinterPdfExportProcessor.cs` | Новый процессор: печать через PDFCreator + склейка |
-| `ExportModule/Commands/PrinterPdfExportCommandHandler.cs` | Новый хендлер |
-| `ExportModule/Infrastructure/PrintManager.cs` | Менеджер печати: отправка листа на PDFCreator через PrintDocument, настройка параметров через COM API |
-| `ExportModule/Infrastructure/PdfMerger.cs` | Склейка PDF через PDFsharp, добавление закладок |
-| `ExportModule/Infrastructure/PrinterPdfConfig.cs` | DTO для настроек принтера из конфига |
-| `ExportModule/Infrastructure/PdfCreatorComWrapper.cs` | Обёртка над COM-интерфейсом PDFCreator: инициализация, настройка профиля, ожидание задания |
+### 3.2. Решение: группировка по размеру листа
 
-### 3.3. Изменить (существующие файлы)
+```
+[Загрузка листов] → [Определение размера каждого листа] → [Группировка по формату] → [Печать по группам] → [Склейка]
+```
 
-| Файл | Изменение |
-|------|-----------|
-| `ExportModule/ExportModuleModule.cs` | Заменить регистрацию `PdfExportProcessor` → `PrinterPdfExportProcessor`; убрать `PdfExportCommandHandler` → добавить `PrinterPdfExportCommandHandler` |
-| `RevitBIMFusion/Infrastructure/Ui/RibbonPanelBuilder.cs` | Ссылка на `PdfDispatchedCommand` → `PrinterPdfDispatchedCommand` |
-| `RevitBIMFusion/Infrastructure/Hosting/ServiceCollectionBuilder.cs` | Загружать `appsettings.json` |
-| `ExportModule/Core/ExportRequest.cs` | Удалить `UseColorForPdf`, `StopOnFirstError` |
-| `ExportModule/Core/IExportProcessor.cs` | Удалить `ExportType.Pdf` из enum (проверить, используется ли в BimTaskExecutor) |
-| `Directory.Packages.props` | Добавить `PDFsharp` NuGet |
-| `ExportModule/ExportModule.csproj` | Добавить `Reference` к `PDFCreator.ComWrapper.dll` (или COM interop) |
+**Алгоритм:**
 
-### 3.4. Создать (конфигурация)
+```
+1. Для каждого листа:
+   a. Получить PrintManager: ViewSheet.GetPrintManager()
+   b. Получить PaperSize: pm.PaperSize (в 0.01 дюйма)
+   c. Конвертировать в мм: widthMm = ps.Width * 0.254, heightMm = ps.Height * 0.254
+   d. Определить стандартный формат ISO (с допуском ±5 мм):
+      - (210×297) → A4
+      - (297×420) → A3
+      - (420×594) → A2
+      - (594×841) → A1
+      - (841×1189) → A0
+      - Другое → "Custom {widthMm}x{heightMm}"
 
-| Файл | Назначение |
-|------|------------|
-| `RevitBIMFusion/appsettings.json` | Файл конфигурации с секцией `PdfExport` |
-| `RevitBIMFusion/appsettings.Development.json` | (Опционально) dev-переопределения |
+2. Группировать листы по формату:
+   - Все A4 → группа A4
+   - Все A3 → группа A3
+   - Все нестандартные → каждая в свою группу как пользовательский формат
+
+3. Для каждой группы:
+   a. Установить PrinterSettings.DefaultPageSettings.PaperSize под формат группы
+   b. Напечатать все листы группы одним заданием PrintDocument
+   c. Каждый лист → временный PDF с GUID
+
+4. PdfMerger.Merge(все tempFiles) → один PDF с разными форматами страниц
+   (PDFsharp сохраняет оригинальные размеры каждой страницы)
+```
+
+### 3.3. Определение формата листа
+
+**Метод:** `ViewSheet.GetPrintManager().PaperSize`
+
+```csharp
+private static PaperSizeInfo GetSheetPaperSize(ViewSheet sheet)
+{
+    PrintManager pm = sheet.GetPrintManager();
+    PaperSize ps = pm.PaperSize;
+    
+    double widthMm = ps.Width * 0.254;   // 1 unit = 0.01 inch; 1 inch = 25.4 mm
+    double heightMm = ps.Height * 0.254;
+    
+    // Нормализация: width < height → portrait
+    if (widthMm > heightMm)
+    {
+        (widthMm, heightMm) = (heightMm, widthMm); // swap to portrait
+    }
+    
+    return new PaperSizeInfo(widthMm, heightMm, GetIsoFormat(widthMm, heightMm));
+}
+
+private static string GetIsoFormat(double widthMm, double heightMm, double tolerance = 5)
+{
+    var isoFormats = new[]
+    {
+        ("A0", 841, 1189),
+        ("A1", 594, 841),
+        ("A2", 420, 594),
+        ("A3", 297, 420),
+        ("A4", 210, 297),
+    };
+    
+    foreach (var (name, w, h) in isoFormats)
+    {
+        if (Math.Abs(widthMm - w) <= tolerance && Math.Abs(heightMm - h) <= tolerance)
+            return name;
+    }
+    
+    // Нестандартный формат — вернуть размеры
+    return $"Custom {widthMm:F0}x{heightMm:F0}";
+}
+```
+
+**Стандартные форматы ISO:**
+
+| Формат | Ширина (мм) | Высота (мм) | Допуск |
+|--------|-------------|-------------|--------|
+| A0     | 841         | 1189        | ±5 мм |
+| A1     | 594         | 841         | ±5 мм |
+| A2     | 420         | 594         | ±5 мм |
+| A3     | 297         | 420         | ±5 мм |
+| A4     | 210         | 297         | ±5 мм |
+
+### 3.4. Печать по группам
+
+```csharp
+public void PrintSheetsByGroup(
+    Dictionary<string, List<SheetPrintJob>> groups, 
+    PrinterPdfConfig config)
+{
+    foreach (var (formatName, sheets) in groups)
+    {
+        using PrintDocument pd = new PrintDocument();
+        pd.PrinterSettings.PrinterName = config.PrinterName;
+        pd.PrinterSettings.PrintToFile = true;
+        
+        // Установка формата бумаги для группы
+        PaperSize paperSize = FindPaperSize(formatName, pd.PrinterSettings.PaperSizes);
+        if (paperSize != null)
+            pd.DefaultPageSettings.PaperSize = paperSize;
+        
+        // Настройка цвета
+        pd.DefaultPageSettings.Color = config.UseColor;
+        
+        // Печать всех листов группы
+        foreach (var sheet in sheets)
+        {
+            string tempFile = Path.Combine(config.TempDirectory, $"{sheet.Guid}.pdf");
+            pd.PrinterSettings.PrintFileName = tempFile;
+            // ... печать листа
+        }
+    }
+}
+
+private static PaperSize? FindPaperSize(string formatName, PaperSize.KnownPaperSizeCollection sizes)
+{
+    // Маппинг ISO → KnownPaperSize
+    return formatName switch
+    {
+        "A4" => GetPaperSize(sizes, KnownPaperSize.A4),
+        "A3" => GetPaperSize(sizes, KnownPaperSize.A3),
+        "A2" => GetPaperSize(sizes, KnownPaperSize.A2),
+        "A1" => GetPaperSize(sizes, KnownPaperSize.A1),
+        "A0" => GetPaperSize(sizes, KnownPaperSize.A0),
+        _ => sizes.Cast<PaperSize>().FirstOrDefault() // Default = первый доступный
+    };
+}
+```
+
+### 3.5. Производительность
+
+- `ViewSheet.GetPrintManager()` вызывается для каждого листа — на 500 листов это ~500 вызовов
+- Revit кэширует `PrintManager` для каждого листа, дополнительная загрузка незначительна
+- Количество заданий печати = количество групп форматов (обычно 1-3 группы, редко >5)
+- Склейка через PDFsharp — один проход по всем временным файлам
+
+### 3.6. Нестандартные форматы
+
+Если лист имеет нестандартный размер (не совпадает с ISO с допуском ±5 мм):
+
+1. **Попробовать найти в PrinterSettings.PaperSizes** — если принтер поддерживает этот размер, использовать его
+2. **Если нет** — использовать ближайший стандартный формат (с масштабированием содержимого) **ИЛИ** Default
+3. **Default fallback** — `PrinterSettings.DefaultPageSettings.PaperSize` (то, что установлено в принтере по умолчанию)
+4. **Логировать** — `logger.LogWarning("Sheet {Number}: non-standard size {W}x{H}mm, using nearest match", ...)`
 
 ---
 
@@ -158,109 +243,61 @@ pdfCreator.WaitForJob(30); // таймаут 30 секунд
             ├─ Проверка активного документа
             ├─ Загрузка листов через SheetLoader.LoadForExport(doc)
             ├─ Чтение конфига PrinterPdfConfig (appsettings.json)
+            ├─ CanExport → проверка наличия принтера по имени
             ├─ Создание PrintManager
             └─ PrintManager.PrintSheets(sheets, config) → ExportResult
 
 PrintManager.PrintSheets(sheets, config):
-  ├─ Инициализация PdfCreatorComWrapper (COM-соединение)
-  ├─ Настройка профиля Autosave через COM API:
-  │    ├─ UseAutosave = 1
-  │    ├─ TargetDirectory = tempDir
-  │    ├─ FileNameTemplate = <Guid>
-  │    ├─ ColorModel = rgb/gray (из конфига)
-  │    └─ Dpi = из конфига
+  ├─ Определение размера каждого листа (ViewSheet.GetPrintManager().PaperSize → мм)
+  ├─ Группировка по формату ISO (A4, A3, A2, A1, A0, Custom)
+  ├─ Для каждой группы форматов:
+  │    ├─ Выбор PaperSize из PrinterSettings
+  │    ├─ Создание PrintDocument с этим PaperSize
+  │    ├─ Для каждого листа в группе:
+  │    │    ├─ GUID = Guid.NewGuid()
+  │    │    ├─ tempFile = Path.Combine(tempDir, $"{GUID}.pdf")
+  │    │    ├─ PrintDocument.Print() → принтер → tempFile
+  │    │    ├─ File.Exists(tempFile) — bounded retry (3×500ms)
+  │    │    ├─ Fallback: поиск {GUID}*.pdf по маске
+  │    │    └─ Сбор ошибок: если ошибка → продолжаем
+  │    └─ Закрытие PrintDocument
   │
-  ├─ Для каждого листа:
-  │    ├─ GUID = Guid.NewGuid()
-  │    ├─ tempFile = Path.Combine(tempDir, $"{GUID}.pdf")
-  │    ├─ Настройка PrintDocument: printerName = "PDFCreator"
-  │    ├─ Печать листа через PrintDocument.Print()
-  │    │    └─ PDFCreator перехватывает задание → Autosave → tempDir/{GUID}.pdf
-  │    ├─ File.Exists(tempFile) — bounded retry (3×500ms)
-  │    ├─ Fallback: поиск {GUID}*.pdf по маске
-  │    └─ Сбор ошибок: если ошибка → продолжаем со следующим
-  │
-  ├─ Закрытие PdfCreatorComWrapper
   ├─ Если все листы упали → ExportResult.Failure
-  ├─ Создание PdfMerger
-  ├─ PdfMerger.Merge(tempFiles, outputPath, sheetNumbers) → итоговый PDF
+  ├─ PdfMerger.Merge(tempFiles, outputPath, sheetNumbers)
   │    └─ PDFsharp: склейка + закладки "Лист {SheetNumber}"
   ├─ Удаление временных файлов
   ├─ File.Exists(outputPath) — финальная проверка
   └─ ExportResult.Success(outputPath)
 ```
 
-### 4.2. PdfCreatorComWrapper — управление PDFCreator через COM
-
-```csharp
-public class PdfCreatorComWrapper : IDisposable
-{
-    private dynamic? _jobQueue;
-
-    public void Initialize()
-    {
-        // Создание COM-объекта PDFCreator.JobQueue
-        Type? type = Type.GetTypeFromProgID("PDFCreator.JobQueue");
-        if (type == null)
-            throw new InvalidOperationException("PDFCreator not installed. COM interface not found.");
-        
-        _jobQueue = Activator.CreateInstance(type);
-        _jobQueue.Initialize();
-        _jobQueue.Clear();
-    }
-
-    public void ConfigureAutosave(AutosaveSettings settings)
-    {
-        _jobQueue.SetProfileSetting("UseAutosave", "1");
-        _jobQueue.SetProfileSetting("TargetDirectory", settings.TempDirectory);
-        _jobQueue.SetProfileSetting("FileNameTemplate", settings.FileNameTemplate);
-        _jobQueue.SetProfileSetting("PdfSettings.ColorModel", settings.ColorModel);
-        _jobQueue.SetProfileSetting("PdfSettings.CompressColorAndGray.Dpi", settings.Dpi.ToString());
-        _jobQueue.SetProfileSetting("PdfSettings.CompressColorAndGray.ImageResolution", settings.Dpi.ToString());
-        _jobQueue.SetProfileSetting("PdfSettings.PageOrientation", settings.PageOrientation);
-        _jobQueue.SetProfileSetting("PdfSettings.PageSize", settings.PageSize);
-    }
-
-    public void WaitForJob(int timeoutSeconds)
-    {
-        _jobQueue?.WaitForJob(timeoutSeconds);
-    }
-
-    public void Dispose()
-    {
-        _jobQueue?.ReleaseComObject();
-    }
-}
-```
-
-### 4.3. Изоляция параллельных процессов
+### 4.2. Изоляция параллельных процессов
 
 - Каждый лист печатается во **временную папку с уникальным GUID в имени файла**
 - Разные процессы Revit пишут в разные временные файлы (разные GUID)
-- PDFCreator обрабатывает задания последовательно, каждое — в свой файл (GUID)
-- **Риск:** PDFCreator может добавить суффикс к имени (`{GUID} (1).pdf`). Fallback: поиск по маске `{guid}*.pdf`
+- Принтер обрабатывает задания последовательно, каждое — в свой файл
+- **Риск:** принтер может добавить суффикс к имени (`{GUID} (1).pdf`). Fallback: поиск по маске `{guid}*.pdf`
 
-### 4.4. Настройки конфига (appsettings.json)
+### 4.3. Настройки конфига (appsettings.json)
 
 ```json
 {
   "PdfExport": {
-    "PrinterName": "PDFCreator",
-    "AutosaveDirectory": "%TEMP%\\RevitBIMFusion\\PdfPrint",
-    "OutputDirectory": "{RevitDir}\\Export\\03_PDF",
-    "FileName": "{RevitFileName}.pdf",
+    "PrinterName": "Microsoft Print to PDF",
     "UseColor": true,
-    "PaperFormat": "A4",
+    "PaperFormat": "Auto",
     "Orientation": "Auto",
     "Dpi": 300,
-    "Compression": "JpegHigh",
     "MergeToOnePdf": true,
     "AddBookmarks": true,
     "TempDirectory": "%TEMP%\\RevitBIMFusion\\PdfPrint",
+    "OutputDirectory": "{RevitDir}\\Export\\03_PDF",
+    "FileName": "{RevitFileName}.pdf",
     "SheetNumberFormat": "Лист {0}",
     "ContinueOnError": true,
-    "ComTimeoutSeconds": 60,
-    "AvailablePrinters": ["PDFCreator", "PDF24 Creator", "Microsoft Print to PDF"]
+    "AutoDetectSheetFormat": true,
+    "SheetSizeToleranceMm": 5,
+    "RetryCount": 3,
+    "RetryDelayMs": 500
   }
 }
 ```
@@ -269,18 +306,21 @@ public class PdfCreatorComWrapper : IDisposable
 
 | Поле | Тип | Default | Описание |
 |------|-----|---------|----------|
-| `PrinterName` | string | `"PDFCreator"` | Имя виртуального PDF-принтера |
-| `UseColor` | bool | `true` | Цветная (`true`) или ч/б (`"gray"`) |
-| `PaperFormat` | string | `"A4"` | Формат бумаги (A4, A3, Letter, Default) |
+| `PrinterName` | string | `"Microsoft Print to PDF"` | Имя виртуального PDF-принтера |
+| `UseColor` | bool | `true` | Цветная (`true`) или ч/б (`false`) печать |
+| `PaperFormat` | string | `"Auto"` | `Auto` = авто-определение по группе; или "A4", "A3" и т.д. для принудительного |
 | `Orientation` | string | `"Auto"` | Ориентация (Auto, Portrait, Landscape) |
-| `Dpi` | int | `300` | DPI |
-| `Compression` | string | `"JpegHigh"` | Сжатие (JpegHigh, JpegMedium, JpegLow, Zip) |
+| `Dpi` | int | `300` | DPI печати |
 | `MergeToOnePdf` | bool | `true` | Склеивать все листы в один PDF |
 | `AddBookmarks` | bool | `true` | Добавлять закладки по номерам листов |
 | `TempDirectory` | string | `%TEMP%\\RevitBIMFusion\\PdfPrint` | Папка для временных файлов |
-| `ContinueOnError` | bool | `true` | Продолжать при ошибке |
-| `ComTimeoutSeconds` | int | `60` | Таймаут ожидания COM-задания PDFCreator |
-| `AvailablePrinters` | string[] | `["PDFCreator"]` | Список допустимых принтеров для CanExport |
+| `OutputDirectory` | string | `{RevitDir}\\Export\\03_PDF` | Папка для итогового PDF |
+| `FileName` | string | `{RevitFileName}.pdf` | Шаблон имени итогового файла |
+| `ContinueOnError` | bool | `true` | Продолжать при ошибке на листе |
+| `AutoDetectSheetFormat` | bool | `true` | Авто-определение формата бумаги по размеру листа |
+| `SheetSizeToleranceMm` | int | `5` | Допуск при сравнении размеров с ISO (мм) |
+| `RetryCount` | int | `3` | Попыток проверки File.Exists |
+| `RetryDelayMs` | int | `500` | Задержка между попытками (ms) |
 
 ---
 
@@ -293,6 +333,8 @@ public class PdfCreatorComWrapper : IDisposable
 **NuGet:** `PdfSharp` или `PDFsharp`  
 **Версия:** последняя стабильная (6.x+). **Проверить совместимость с net47.**
 
+**Важно:** PDFsharp **сохраняет оригинальные размеры страниц** при импорте — каждая страница из временного PDF остаётся со своим MediaBox. Это позволяет склеивать A4 и A3 в один PDF корректно.
+
 ### 5.2. Алгоритм склейки
 
 ```
@@ -301,16 +343,16 @@ PdfMerger.Merge(tempFiles[], outputPath, sheetNumbers[]):
   2. Для каждого tempFile: 
      a. OpenDocument(tempFile) — открыть временный PDF
      b. Для каждой страницы:
-        i.  CopyPage(page) → в outputDocument
+        i.  ImportPage(page) → добавить в outputDocument
         ii. Если AddBookmarks:
-            - Добавить закладку с текстом "Лист {sheetNumbers[i]}"
+            - Добавить закладку "Лист {sheetNumbers[i]}"
   3. outputDocument.Save(outputPath)
   4. outputDocument.Close()
 ```
 
 ### 5.3. Формат закладок
 
-- Текст: `"Лист {SheetNumber}"` (где `SheetNumber` — номер листа из Revit)
+- Текст: `"Лист {SheetNumber}"` (где `SheetNumber` — номер листа из Revit, строка)
 - Иерархия: плоская (все закладки одного уровня) — для первой итерации
 - Ссылка: каждая закладка указывает на соответствующую страницу в объединённом PDF
 
@@ -318,7 +360,7 @@ PdfMerger.Merge(tempFiles[], outputPath, sheetNumbers[]):
 
 ## 6. Обработка ошибок
 
-### 6.1. Error Collection
+### 6.1. Error Collection (как сейчас)
 
 - Все ошибки собираются через `StringBuilder`
 - Если `ContinueOnError = true`:
@@ -326,73 +368,39 @@ PdfMerger.Merge(tempFiles[], outputPath, sheetNumbers[]):
 - Если `ContinueOnError = false`:
   - Ошибка на листе → немедленный return Failure
 - После всех листов:
-  - Все упали → `Failure("Export failed: {N} sheets, all failed. {errorList}")`
-  - Часть упала → `Failure("Export partial: {N}/{M} sheets failed. {errorList}")`
-  - Без ошибок → `Success(outputPath)`
+  - Если все листы упали → `Failure("Export failed: {N} sheets, all failed. {errorList}")`
+  - Если часть листов упала → `Failure("Export partial: {N}/{M} sheets failed. {errorList}")`
+  - Если ошибок нет → `Success(outputPath)`
 
 ### 6.2. File.Exists проверка
 
-- После печати каждого листа: `File.Exists(tempFile)` с bounded retry (3 попытки по 500ms)
-- Fallback: поиск `{guid}*.pdf` по маске (суффиксы `(1)`, `(2)`)
-- Если найден не тот файл — поиск новых `.pdf` в `tempDir` по дате
+- После печати каждого листа:
+  - `File.Exists(tempFile)` с bounded retry (`RetryCount` попыток по `RetryDelayMs`)
+  - Если нет → поиск `{guid}*.pdf` по маске (принтер мог добавить суффикс `(1)`, `(2)`)
+  - Если нет → поиск новых `.pdf` в `tempDir` по дате создания, взять последний
+  - Если ничего → ошибка
 - После склейки: `File.Exists(outputPath)` — финальная проверка
 
-### 6.3. PDFCreator-specific ошибки
+### 6.3. Ошибки по группам
 
 | Ошибка | Причина | Обработка |
 |--------|---------|-----------|
-| `Type.GetTypeFromProgID("PDFCreator.JobQueue") == null` | PDFCreator не установлен | `CanExport = false`, `Failure("PDFCreator not installed")` |
-| COM Exception при `Initialize()` | PDFCreator не запущен или битая установка | Лог + Failure |
-| `WaitForJob` timeout | Задание не обработано за `ComTimeoutSeconds` | Retry 1 раз; если снова → ошибка |
+| Принтер не найден | `PrinterName` не совпадает с установленными | `CanExport = false`, `Failure("Printer not found")` |
+| `GetPrintManager()` exception | Лист повреждён | Добавить в ошибки, продолжить со следующим |
+| `PaperSize` не существует для формата | Принтер не поддерживает этот размер | Использовать DefaultPaperSize |
+| `PrintDocument.Print()` exception | Принтер занят, нет прав, etc. | Retry 1 раз; ошибка → добавить в список |
 | Файл не найден после печати | Принтер не создал файл | Fallback поиск + ошибка |
-| COM `ReleaseComObject` не вызывается | Утечка COM-объекта | `try/finally` в `Dispose()` |
+| Слишком много групп (>10) | Очень много нестандартных форматов | Предупреждение в лог |
 
 ---
 
-## 7. PDFCreator: установка и проверка
+## 7. Конфигурация (Configuration)
 
-### 7.1. CanExport — проверка наличия PDFCreator
-
-```csharp
-public override bool CanExport(UIDocument uidoc)
-{
-    if (!base.CanExport(uidoc))
-        return false;
-
-    try
-    {
-        Type? type = Type.GetTypeFromProgID("PDFCreator.JobQueue", throwOnError: false);
-        if (type == null)
-        {
-            logger.LogWarning("PDFCreator not found - COM interface PDFCreator.JobQueue not registered");
-            return false;
-        }
-        return true;
-    }
-    catch (Exception ex)
-    {
-        logger.LogWarning(ex, "Failed to check PDFCreator availability");
-        return false;
-    }
-}
-```
-
-### 7.2. Инструкция для пользователя
-
-1. Скачать PDFCreator с [pdfforge.org](https://www.pdfforge.org/pdfcreator/download)
-2. Установить (бесплатно, для личного и коммерческого использования)
-3. Убедиться, что принтер `"PDFCreator"` появился в списке принтеров Windows
-4. Запустить Revit — кнопка PDF станет активной
-
----
-
-## 8. Конфигурация (Configuration)
-
-### 8.1. Механизм
+### 7.1. Механизм
 
 Сейчас `appsettings.json` **не существует**. Нужно добавить:
 
-- `RevitBIMFusion/appsettings.json` — `Copy to Output Directory` или `EmbeddedResource`
+- `RevitBIMFusion/appsettings.json` — `Copy to Output Directory` (для возможности редактирования пользователем)
 - Загрузка через `Microsoft.Extensions.Configuration.Json`:
   ```csharp
   var config = new ConfigurationBuilder()
@@ -402,13 +410,61 @@ public override bool CanExport(UIDocument uidoc)
   ```
 - При отсутствии файла — все настройки берутся по умолчанию (hardcoded defaults)
 
-### 8.2. DI-регистрация
+### 7.2. DI-регистрация
 
 ```csharp
 var pdfConfig = config.GetSection("PdfExport").Get<PrinterPdfConfig>() 
     ?? new PrinterPdfConfig();
 services.AddSingleton(pdfConfig);
 ```
+
+---
+
+## 8. Объём изменений
+
+### 8.1. Удалить (полностью)
+
+| Файл | Причина |
+|------|---------|
+| `ExportModule/Processors/PdfExportProcessor.cs` | Весь файл — использует `PDFExportOptions`, `doc.Export` |
+| `ExportModule/Commands/PdfExportCommandHandler.cs` | Весь файл — обёртка над старым процессором |
+| `RevitBIMFusion/Commands/Dispatched/PdfDispatchedCommand.cs` | Весь файл — dispatched command |
+| `ExportRequest.UseColorForPdf` (свойство) | Заменяется `PdfExport.UseColor` в конфиге |
+| `ExportRequest.StopOnFirstError` (свойство) | Заменяется `PdfExport.ContinueOnError` в конфиге |
+
+### 8.2. Создать (новые файлы)
+
+| Файл | Назначение |
+|------|------------|
+| `ExportModule/Processors/PrinterPdfExportProcessor.cs` | Новый процессор: группировка по форматам + печать + склейка |
+| `ExportModule/Commands/PrinterPdfExportCommandHandler.cs` | Новый хендлер |
+| `RevitBIMFusion/Commands/Dispatched/PrinterPdfDispatchedCommand.cs` | Новый dispatched command |
+| `ExportModule/Infrastructure/PrintManager.cs` | Менеджер: PrintDocument, группировка, retry, File.Exists |
+| `ExportModule/Infrastructure/SheetSizeDetector.cs` | Определение формата листа через GetPrintManager, маппинг ISO |
+| `ExportModule/Infrastructure/PdfMerger.cs` | Склейка PDF через PDFsharp + закладки |
+| `ExportModule/Infrastructure/PrinterPdfConfig.cs` | DTO настроек из конфига (все поля из таблицы выше) |
+| `RevitBIMFusion/appsettings.json` | Файл конфигурации с секцией `PdfExport` |
+
+### 8.3. Изменить (существующие файлы)
+
+| Файл | Изменение |
+|------|-----------|
+| `ExportModule/ExportModuleModule.cs` | Заменить регистрации: PdfExportProcessor → PrinterPdfExportProcessor; PdfExportCommandHandler → PrinterPdfExportCommandHandler |
+| `RevitBIMFusion/Infrastructure/Ui/RibbonPanelBuilder.cs` | Ссылка на `PrinterPdfDispatchedCommand` (без `#if !REVIT2019`) |
+| `RevitBIMFusion/Infrastructure/Hosting/ServiceCollectionBuilder.cs` | Добавить загрузку `appsettings.json` + регистрацию `PrinterPdfConfig` |
+| `ExportModule/Core/ExportRequest.cs` | Удалить `UseColorForPdf`, `StopOnFirstError` |
+| `Directory.Packages.props` | Добавить `PDFsharp` |
+| `ExportModule/ExportModule.csproj` | Добавить ссылку на `System.Drawing.Common` (для net8.0) |
+
+### 8.4. Изменить (документация)
+
+| Файл | Изменение |
+|------|-----------|
+| `ExportModule/ALGORITHM.md` | Полностью переписать PDF-секцию |
+| `ExportModule/AGENTS.md` | Обновить структуру, поток и соглашения |
+| `ROADMAP.md` | Добавить M2.6 milestone |
+| `Docs/Architecture.md` | Обновить диаграмму ExportModule |
+| `RevitBIMFusion/AGENTS.md` | Обновить dispatched commands |
 
 ---
 
@@ -420,72 +476,70 @@ services.AddSingleton(pdfConfig);
 |-------|--------|----------|------------|
 | `PDFsharp` | 6.x | MIT | Склейка PDF, закладки |
 | `Microsoft.Extensions.Configuration.Json` | 9.0.3 | MIT | Чтение appsettings.json |
+| `System.Drawing.Common` | — | — | Уже есть в net8.0-windows; на net47/net48 встроен |
 
-### 9.2. Внешние зависимости (не NuGet)
+### 9.2. Старый код (удаляется)
 
-| Зависимость | Версия | Лицензия | Назначение |
-|-------------|--------|----------|------------|
-| **PDFCreator** от pdfforge | 5.x+ | AGPL (бесплатно) | Виртуальный PDF-принтер с COM API |
-| `PDFCreator.ComWrapper.dll` | из установки PDFCreator | — | .NET обёртка COM-интерфейса (опционально — можно через `dynamic`) |
-| `System.Drawing.Common` (net8.0) | встроен | — | PrintDocument на net8.0-windows |
-
-### 9.3. Удаляемые зависимости (из старого кода)
-
-- Ничего не удаляется — `PDFExportOptions` это часть Revit API, а не NuGet
+- `PdfExportProcessor.cs` — весь файл
+- `PdfExportCommandHandler.cs` — весь файл
+- `PdfDispatchedCommand.cs` — весь файл
+- `ExportRequest.UseColorForPdf` — свойство
+- `ExportRequest.StopOnFirstError` — свойство
 
 ---
 
 ## 10. Условная компиляция
 
-- Новый `PrinterPdfExportProcessor` **не требует** `#if !REVIT2019` — печать через `PrintDocument` и COM доступны на всех .NET версиях, включая net47 (Revit 2019)
-- **Кнопка PDF будет доступна на Revit 2019** — это новое поведение (раньше не было)
+- Новый `PrinterPdfExportProcessor` **не требует** `#if !REVIT2019` — `System.Drawing.Printing` доступен на всех платформах
+- **Кнопка PDF будет доступна на Revit 2019** — это новое поведение
 - Совместимость:
-  - `net47` (.NET Framework 4.7) — `System.Drawing.Printing` + COM встроены ✅
-  - `net48` (.NET Framework 4.8) — встроены ✅
-  - `net8.0-windows` — через `System.Drawing.Common` (Windows-only) ✅
+  - `net47` (.NET Framework 4.7) — `System.Drawing.Printing` встроен ✅
+  - `net48` (.NET Framework 4.8) — встроен ✅
+  - `net8.0-windows` — через `System.Drawing.Common` ✅
 
 ---
 
 ## 11. Этапы реализации (неделя → минимальная версия)
 
-### Итерация 1A (дни 1–2): PDFCreator COM-интеграция
+### Итерация 1 (дни 1–2): Базовая инфраструктура
 
 | Задача | Описание |
 |--------|----------|
-| 1.1 | Создать `PrinterPdfConfig` DTO с полями (PrinterName, UseColor, Dpi, Compression и т.д.) |
-| 1.2 | Создать `PdfCreatorComWrapper` — обёртка COM-интерфейса PDFCreator |
-| 1.3 | Создать `appsettings.json` с секцией `PdfExport` |
-| 1.4 | Загружать конфиг в `ServiceCollectionBuilder.Build()` |
-| 1.5 | Создать `PrintManager` — интеграция: PrintDocument → PDFCreator → Autosave |
+| 1.1 | Создать `PrinterPdfConfig` DTO |
+| 1.2 | Создать `appsettings.json` + загрузка конфига |
+| 1.3 | Создать `SheetSizeDetector` — определение формата листа через `GetPrintManager` |
+| 1.4 | Создать `PrintManager` — базовая печать одного листа через `PrintDocument` |
+| 1.5 | Добавить PDFsharp NuGet |
 
-### Итерация 1B (дни 3–4): Процессор и команда
-
-| Задача | Описание |
-|--------|----------|
-| 2.1 | Создать `PrinterPdfExportProcessor` — IExportProcessor: печать, error collection, File.Exists |
-| 2.2 | Создать `PrinterPdfExportCommandHandler` + `PrinterPdfDispatchedCommand` |
-| 2.3 | Обновить `ExportModuleModule.RegisterServices` и `RibbonPanelBuilder` |
-| 2.4 | Удалить старый код (`PdfExportProcessor`, `PdfExportCommandHandler`, `PdfDispatchedCommand`) |
-| 2.5 | Проверить `CanExport` — обнаружение PDFCreator через COM |
-
-### Итерация 2 (дни 5–6): Склейка, закладки, ошибки
+### Итерация 2 (дни 3–4): Группировка и склейка
 
 | Задача | Описание |
 |--------|----------|
-| 3.1 | Добавить PDFsharp NuGet |
-| 3.2 | Создать `PdfMerger` — склейка + закладки |
-| 3.3 | Интегрировать `PdfMerger` в `PrinterPdfExportProcessor` |
-| 3.4 | Error collection + Fallback для имени файла (поиск по маске) |
-| 3.5 | File.Exists проверки с bounded retry |
+| 2.1 | Группировка листов по формату ISO в `PrintManager` |
+| 2.2 | Печать по группам: каждая группа со своим `PaperSize` |
+| 2.3 | Создать `PdfMerger` — склейка + закладки |
+| 2.4 | File.Exists проверки с bounded retry и fallback |
 
-### Итерация 3 (день 7): Чистка и сборка
+### Итерация 3 (дни 5–6): Процессор, команда, clean up
 
 | Задача | Описание |
 |--------|----------|
-| 4.1 | Удалить `UseColorForPdf`, `StopOnFirstError` из `ExportRequest` |
-| 4.2 | Проверить `ExportType.Pdf` — удалить из enum если безопасно |
-| 4.3 | Сборка на R19/R23/R26 — проверить совместимость COM + PrintDocument |
-| 4.4 | Удаление временных файлов после склейки |
+| 3.1 | Создать `PrinterPdfExportProcessor` — полная интеграция |
+| 3.2 | Создать `PrinterPdfExportCommandHandler` + `PrinterPdfDispatchedCommand` |
+| 3.3 | Обновить `ExportModuleModule.RegisterServices` |
+| 3.4 | Обновить `RibbonPanelBuilder` (убрать `#if !REVIT2019`) |
+| 3.5 | Удалить старый код (`PdfExportProcessor`, `PdfExportCommandHandler`, `PdfDispatchedCommand`) |
+| 3.6 | Error collection — сбор ошибок per-sheet |
+
+### Итерация 4 (день 7): Чистка и сборка
+
+| Задача | Описание |
+|--------|----------|
+| 4.1 | CanExport — проверка наличия принтера |
+| 4.2 | Удалить `UseColorForPdf`, `StopOnFirstError` из `ExportRequest` |
+| 4.3 | Сборка на R19/R23/R26 — проверить совместимость |
+| 4.4 | Обновить документацию (ALGORITHM.md, AGENTS.md, ROADMAP.md) |
+| 4.5 | Удаление временных файлов после склейки |
 
 ---
 
@@ -493,33 +547,33 @@ services.AddSingleton(pdfConfig);
 
 | Риск | Вероятность | Влияние | Митигация |
 |------|------------|---------|-----------|
-| PDFCreator не установлен | Medium | Medium | CanExport проверяет COM-интерфейс; инструкция пользователю |
-| PDFCreator COM не зарегистрирован | Medium | Medium | `SetupHelper.exe /ComInterface=Register` |
-| COM на net47/net48 — утечки | Medium | Medium | `try/finally` + `Marshal.ReleaseComObject` |
-| PDFCreator Autosave не отрабатывает | Low | Medium | WaitForJob с таймаутом; fallback поиск файла |
+| `GetPrintManager()` медленный на 500+ листов | Low | Low | Revit кэширует. Тест на реальном проекте. |
+| Принтер не поддерживает смену PaperSize между группами | Low | Medium | Группы печатаются отдельными заданиями, а не в одном |
 | PDFsharp несовместим с net47 | Medium | High | Проверить версию; альтернатива — `PdfPig` (Apache 2.0) |
-| Производительность: 500 листов → 500 COM-вызовов | Low | Medium | Временные файлы в `%TEMP%`; склейка после всех листов |
-| WorkerBridge — COM в headless-режиме | Low | Low | PDFCreator работает без UI в Autosave режиме |
-| Принтер создаёт файл под другим именем | Medium | Medium | Fallback-поиск `guid*.pdf` + поиск новых файлов в папке |
+| Принтер добавляет суффикс к имени файла | Medium | Medium | Fallback-поиск по маске `guid*.pdf` |
+| Производительность: 500 листов → 500 вызовов GetPrintManager | Low | Low | ~500ms на 500 вызовов — приемлемо |
+| WorkerBridge — печать в headless-режиме | Low | Low | `PrintDocument` работает без UI; `PrintToFile = true` |
+| `System.Drawing.Common` конфликты на net8.0 | Low | Medium | `net8.0-windows` — поддерживается ✅ |
 
 ---
 
 ## 13. Acceptance Criteria
 
-1. ✅ Кнопка PDF на риббоне запускает печать через PDFCreator
+1. ✅ Кнопка PDF на риббоне запускает печать через виртуальный PDF-принтер
 2. ✅ Каждый лист печатается во временный файл с уникальным GUID
-3. ✅ Все листы склеиваются в один PDF (если `MergeToOnePdf = true`)
-4. ✅ В итоговом PDF есть закладки по номерам листов (если `AddBookmarks = true`)
-5. ✅ `File.Exists` проверяется после печати каждого листа и после склейки
-6. ✅ При ошибке на одном листе экспорт продолжается (если `ContinueOnError = true`)
-7. ✅ Собирается список всех ошибок → `ExportResult.Failure(errors)`
-8. ✅ Старый код `PdfExportProcessor` удалён
-9. ✅ Сборка проходит на R19 + R23 + R26
-10. ✅ Экспорт работает через WorkerBridge (headless)
-11. ✅ `UseColorForPdf` и `StopOnFirstError` удалены из `ExportRequest`
-12. ✅ PDFCreator обнаружен → CanExport = true; не обнаружен → false + лог
-13. ✅ PDF доступен на Revit 2019 (без `#if !REVIT2019`)
-14. ✅ PDFCreator COM-объект корректно освобождается (нет утечки)
+3. ✅ Листы группируются по размеру (A4, A3, A2, A1, A0) — каждая группа со своим PaperSize
+4. ✅ Все листы склеиваются в один PDF с сохранением разных форматов страниц
+5. ✅ В итоговом PDF есть закладки по номерам листов (если `AddBookmarks = true`)
+6. ✅ `File.Exists` проверяется после печати каждого листа (retry + fallback)
+7. ✅ При ошибке на одном листе экспорт продолжается (если `ContinueOnError = true`)
+8. ✅ Собирается список всех ошибок → `ExportResult.Failure(errors)`
+9. ✅ Старый `PdfExportProcessor`, `PdfExportCommandHandler`, `PdfDispatchedCommand` удалены
+10. ✅ Сборка проходит на R19 + R23 + R26
+11. ✅ PDF доступен на Revit 2019 (без `#if !REVIT2019`)
+12. ✅ CanExport проверяет наличие принтера по имени из конфига
+13. ✅ `UseColorForPdf` и `StopOnFirstError` удалены из `ExportRequest`
+14. ✅ `appsettings.json` создан и загружается через `ConfigurationBuilder`
+15. ✅ Временные файлы удаляются после склейки
 
 ---
 
@@ -527,12 +581,12 @@ services.AddSingleton(pdfConfig);
 
 | Термин | Описание |
 |--------|----------|
-| `PDFCreator (pdfforge)` | Бесплатный виртуальный PDF-принтер с COM-API для программного управления |
-| `PDFCreator.ComWrapper.dll` | .NET обёртка COM-интерфейса PDFCreator (из установки) |
-| `PdfCreatorComWrapper` | C# класс-обёртка для работы с PDFCreator через COM |
-| `PrintManager` | Класс для управления печатью: вызов PdfCreatorComWrapper, контроль имени файла, retry |
-| `PdfMerger` | Класс для склейки временных PDF и добавления закладок через PDFsharp |
-| `PrinterPdfConfig` | DTO с настройками принтера из appsettings.json |
-| `PrinterPdfExportProcessor` | Новый IExportProcessor — замена старому PdfExportProcessor |
-| `Autosave` | Режим PDFCreator: печать в файл без диалогов, по настроенному шаблону имени |
-| GUID-изоляция | Каждый временный PDF имеет уникальный GUID в имени, чтобы параллельные процессы не пересекались |
+| `PaperSize` | Формат бумаги (A4, A3, A2, A1, A0, Letter, Custom) |
+| `ViewSheet.GetPrintManager()` | Revit API: получение PrintManager для определения размера листа |
+| `SheetSizeDetector` | Класс: определение ISO формата листа через GetPrintManager + конвертация в мм |
+| `Группировка по формату` | Листы группируются по размеру; каждая группа печатается с соответствующим PaperSize |
+| `PrintManager` | Класс управления печатью: PrintDocument, группы, retry, File.Exists |
+| `PdfMerger` | Класс склейки временных PDF через PDFsharp + закладки |
+| `PrinterPdfConfig` | DTO настроек из appsettings.json |
+| `PrinterPdfExportProcessor` | IExportProcessor — замена старому PdfExportProcessor |
+| GUID-изоляция | Каждый временный PDF имеет уникальный GUID в имени |

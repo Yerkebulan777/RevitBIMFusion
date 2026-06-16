@@ -1,5 +1,6 @@
 using Autodesk.Revit.DB;
 using ExportModule.Core;
+using ExportModule.Services;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Models;
 using System.IO;
@@ -8,7 +9,7 @@ namespace ExportModule.Processors
 {
     // PDFExportOptions добавлен в Revit 2022. В R19 PDF-экспорт недоступен — координатор регистрирует его условно.
 #if !REVIT2019
-    public class PdfExportProcessor(ILogger<PdfExportProcessor> logger) : BaseSheetExportProcessor(logger)
+    public class PdfExportProcessor(ILogger<PdfExportProcessor> logger, DirectoryService directoryService) : BaseSheetExportProcessor(logger, directoryService)
     {
         public override ExportType Type => ExportType.Pdf;
         public override string FileExtension => ".pdf";

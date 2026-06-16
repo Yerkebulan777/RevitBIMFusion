@@ -1,13 +1,15 @@
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 using ExportModule.Core;
+using ExportModule.Services;
 using Microsoft.Extensions.Logging;
+using Nice3point.Revit.Extensions;
 using System.IO;
 using System.Text;
 
 namespace ExportModule.Processors
 {
-    public class NwcExportProcessor(ILogger<NwcExportProcessor> logger) : IExportProcessor
+    public class NwcExportProcessor(ILogger<NwcExportProcessor> logger, DirectoryService directoryService) : IExportProcessor
     {
         public ExportType Type => ExportType.Nwc;
         public string FileExtension => ".nwc";
@@ -28,8 +30,8 @@ namespace ExportModule.Processors
 
             try
             {
-                string exportDirectory = Path.Combine(request.BaseExportDirectory, FolderName);
-                _ = Directory.CreateDirectory(exportDirectory);
+                string exportDirectory = directoryService.EnsureCreated(
+                    Path.Combine(request.BaseExportDirectory, FolderName));
 
                 string outputFilePath = Path.Combine(exportDirectory, $"{request.RevitFileName}{FileExtension}");
 
@@ -100,8 +102,8 @@ namespace ExportModule.Processors
                 return false;
             }
 
-            // M0.1: Убираем get_Geometry — достаточно проверки категории
-            IEnumerable<Element> collector = new FilteredElementCollector(uidoc.Document)
+            // M3.5: doc.CollectElements() вместо ручного FilteredElementCollector
+            IEnumerable<Element> collector = uidoc.Document.CollectElements()
                 .WhereElementIsNotElementType()
                 .Where(e => e.Category != null);
 

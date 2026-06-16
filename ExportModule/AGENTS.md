@@ -10,8 +10,12 @@
 
 ```
 ExportModule/
-├── ExportModuleModule.cs                  # DI-регистрация (3 хендлера + процессоры + координатор)
+├── ExportModuleModule.cs                  # DI-регистрация (сервисы + процессоры + координатор + хендлеры)
 ├── ALGORITHM.md                           # Реальный поток и контракты
+├── Services/                              # Service layer — общая операционная логика
+│   ├── ErrorCollector.cs                  # Сбор ошибок (замена StringBuilder errors)
+│   ├── DirectoryService.cs                # Создание папок с логгированием
+│   └── SheetExportService.cs              # Итерация по листам с обработкой ошибок
 ├── Commands/
 │   ├── ExportSingleHandler.cs             # Базовый класс для single-format хендлеров
 │   ├── PrinterPdfExportCommandHandler.cs  # PDF-хендлер (все версии Revit)
@@ -33,6 +37,16 @@ ExportModule/
     ├── PdfMerger.cs                       # Склейка PDF через PDFsharp + закладки
     └── PrinterPdfConfig.cs                # DTO настроек принтера из appsettings.json
 ```
+
+### Service Layer (`Services/`)
+
+Вынесенная операционная логика, общая для нескольких процессоров. Следует принципу code-structure: оркестрация остаётся в процессорах, механика — в сервисах.
+
+| Сервис | Назначение | Потребители |
+|--------|-----------|-------------|
+| `ErrorCollector` | Замена `StringBuilder errors` с ad-hoc `AppendLine`. `HasErrors`, `ToStringWithSummary()`. Конструируется внутри `SheetExportService` (не через DI). | `SheetExportService` (внутренне) |
+| `DirectoryService` | `EnsureCreated(path)` — создание папки с логгированием. Возвращает path для chaining. | `BaseSheetExportProcessor`, `NwcExportProcessor` |
+| `SheetExportService` | `ExportSheets(sheets, exportSheet, stopOnFirstError)` — единый цикл по листам с try/catch, сбором ошибок и stopOnFirstError. Возвращает `SheetExportBatchResult`. | `DwgExportProcessor` (и будущий `PrinterPdfExportProcessor`) |
 
 ## Поток (3 кнопки на риббоне)
 
@@ -65,10 +79,10 @@ PrinterPdfExportProcessor.Execute(uidoc, request):
   ├─ Создание PrintManager
   ├─ Для каждого листа:
   │    ├─ GUID = Guid.NewGuid()
-  │    ├─ tempFile = Path.Combine(tempDir, $"{GUID}.pdf")
+  │    ├─ tempFile = Path.Combine(tempDir, ${GUID}.pdf)
   │    ├─ Печать через PrintDocument на виртуальный PDF-принтер
   │    │    └─ printerName, pageSettings, PrintToFile
-  │    ├─ File.Exists(tempFile) — bounded retry (3×500ms) + fallback по маске
+  │    ├─ File.Exists(tempFile) — bounded retry (3*500ms) + fallback по маске
   │    └─ Сбор ошибок: ошибка на листе → добавляем в список → продолжаем
   │
   ├─ Если все листы упали → ExportResult.Failure
@@ -133,8 +147,9 @@ PrinterPdfExportProcessor.Execute(uidoc, request):
 - **NO `async/await` в `Execute`** — UI-поток Revit.
 - **Кэш листов** — оба процессора PDF/DWG идут через `SheetLoader.LoadForExport(doc)` → `SheetModelHelper.GetSortedSheetModels(doc, true, out _, out sheetErrors)`, который уже фильтрует листы по `CanBePrinted && !IsPlaceholder`. Загрузка централизована в `Core/SheetLoader.cs`.
 - **Ошибки листов** — отсутствующий, пустой или состоящий только из пробелов `SheetName` является ошибкой экспорта. Это не warning и не fallback на `SheetNumber`.
-- **Накопление ошибок** — все ошибки операции собираются через `StringBuilder`; процессоры возвращают один `ExportResult.Failure(errors.ToString())`, чтобы WorkerBridge передал полный текст в `ResultFile.Failed(...)` для Telegram Bot.
+- **Накопление ошибок** — все ошибки операции собираются через `ErrorCollector`; процессоры возвращают один `ExportResult.Failure(errors.ToStringWithSummary(...))`, чтобы WorkerBridge передал полный текст в `ResultFile.Failed(...)` для Telegram Bot.
 - **Контекст ошибки `SheetName`** — сообщение должно содержать минимум `SheetNumber`, чтобы пользователь мог исправить конкретный лист в Revit.
+- **Service Layer** — операционная логика выносится в `Services/` (code-structure принцип). Не дублировать `foreach+try/catch+StringBuilder` — использовать `SheetExportService.ExportSheets()`.
 - **PrinterPdfExportProcessor: File.Exists** — после печати каждого листа проверяется существование временного файла (bounded retry). После склейки — финальная проверка выходного файла.
 - **PrinterPdfExportProcessor: изоляция** — каждый временный PDF имеет уникальный GUID. При параллельных процессах Revit файлы не пересекаются.
 - **PrinterPdfExportProcessor: PDFsharp (MIT)** — склейка и закладки. Временные файлы удаляются после склейки.
@@ -177,7 +192,8 @@ PrinterPdfExportProcessor.Execute(uidoc, request):
 | CAD-импорты удаляются без спроса | ✅ Нет (M0.3) |
 | Мусорные 3D-виды после ошибки NWC | ✅ Чистятся (M0.4) |
 | Магический фильтр листов | ✅ Убран (M0.5) |
-| Revit internal PDF export (`PDFExportOptions`, `doc.Export`) | ✅ **Заменён на принтер** (см. ниже) |
+| Revit internal PDF export (`PDFExportOptions`, `doc.Export`) | ✅ **Заменён на принтер** |
+| Service Layer duplication (`foreach+try/catch+StringBuilder`) | ✅ **Вынесено в `SheetExportService`** |
 | Сборка (0 errors, 0 new warnings) | ✅ `Debug.R25` |
 
 ### ✅ Завершено: миграция PDF на виртуальный принтер
@@ -192,8 +208,14 @@ PrinterPdfExportProcessor.Execute(uidoc, request):
 - `File.Exists` проверка с bounded retry и fallback
 - GUID-изоляция для параллельных процессов Revit
 
-Детальный план — в [`ROADMAP.md`](../ROADMAP.md) и [`pdf-export-printer-spec.md`](../pdf-export-printer-spec.md).
+### ✅ Завершено: Service Layer (2026-06-16)
+
+- `ErrorCollector` — замена `StringBuilder errors` с ad-hoc `AppendLine`
+- `DirectoryService` — централизованное создание папок с логгированием
+- `SheetExportService` — единый цикл итерации по листам с try/catch и сбором ошибок
+- `DwgExportProcessor` переведён на `SheetExportService.ExportSheets()` — удалён ручной `foreach+StringBuilder`
+- `BaseSheetExportProcessor` и `NwcExportProcessor` переведены на `DirectoryService.EnsureCreated()`
 
 ## Алгоритм
 
-[`ExportModule/ALGORITHM.md`](ALGORITHM.md) — per-processor детали, контракты DTO, технические особенности.
+[`ExportModule/ALGORITHM.md`](ALGORITHM.md) — per-processor детали, контракты DTO, технические особенности, service layer.

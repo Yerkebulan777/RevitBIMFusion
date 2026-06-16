@@ -29,6 +29,7 @@
 | **M2 — ExportModule: UX-фиксы** | 🔄 В работе (частично закрыт, требуется verification) |
 | **M2.5 — BimTaskExecutor correctness** | ✅ **Готово (2026-06-16)** |
 | **M2.6 — PDF printer migration** | 🔄 **В работе (новый, приоритет 1, срочно)** |
+| **Service Layer (ErrorCollector, DirectoryService, SheetExportService)** | ✅ **Готово (2026-06-16)** |
 | **M3.5 — Tier 3 → Tier 2 cleanup** | ⬜ Не начат (новый, приоритет 9) |
 | **M3.6 — Error Handling audit (code review 2026-06-16)** | ⬜ Не начат (новый, приоритет 7) |
 | WorkerBridge: контракт `TaskFile` / `ResultFile` | ✅ Готово |

@@ -82,11 +82,12 @@ public static class FailureHandlingService
 
         if (failures.Any())
         {
+            StringBuilder outputBuilder = new();
             try
             {
                 foreach (FailureMessageAccessor failure in failures)
                 {
-                    output += "\n" + ReportFailureWarning(failure, failureRegistry);
+                    _ = outputBuilder.AppendLine(ReportFailureWarning(failure, failureRegistry));
                     FailureSeverity failureSeverity = failure.GetSeverity();
 
                     if (failureSeverity == FailureSeverity.Warning)
@@ -116,6 +117,8 @@ public static class FailureHandlingService
                         result = FailureProcessingResult.ProceedWithRollBack;
                     }
                 }
+
+                output = outputBuilder.ToString();
             }
             catch (Exception)
             {
