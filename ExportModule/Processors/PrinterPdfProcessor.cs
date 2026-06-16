@@ -106,20 +106,7 @@ public sealed class PrinterPdfProcessor(
         bool merged = _pdfMerger.Combine(ordered, finalPath, addBookmarks: _config.AddBookmarks);
 
         // 4. Cleanup временных файлов
-        foreach ((_, string tempFile) in ordered)
-        {
-            try
-            {
-                if (File.Exists(tempFile))
-                {
-                    File.Delete(tempFile);
-                }
-            }
-            catch (Exception ex)
-            {
-                logger.LogDebug(ex, "Failed to delete temp file: {Path}", tempFile);
-            }
-        }
+        PathHelper.CleanupFiles(ordered.Select(x => x.TempFilePath), logger);
 
         sw.Stop();
 

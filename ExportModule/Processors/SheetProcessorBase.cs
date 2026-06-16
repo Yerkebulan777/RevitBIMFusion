@@ -17,7 +17,7 @@ namespace ExportModule.Processors
         public virtual bool CanExport(UIDocument uidoc) =>
             uidoc?.Document is not null && SheetModelHelper.HasSheets(uidoc.Document);
 
-        public ExportResult Execute(UIDocument uidoc, ExportRequest request)
+        public virtual ExportResult Execute(UIDocument uidoc, ExportRequest request)
         {
             try
             {

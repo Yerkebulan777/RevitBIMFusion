@@ -224,6 +224,29 @@ namespace CommonUtils.FileSystem
         }
 
         /// <summary>
+        /// Best-effort cleanup of temporary files. Skips null/empty paths.
+        /// Logs but does not throw on failure (file may be locked or already deleted by another process).
+        /// </summary>
+        public static void CleanupFiles(IEnumerable<string?> paths, ILogger? logger = null)
+        {
+            foreach (string? path in paths)
+            {
+                if (string.IsNullOrWhiteSpace(path))
+                    continue;
+
+                try
+                {
+                    if (File.Exists(path))
+                        File.Delete(path);
+                }
+                catch (Exception ex)
+                {
+                    logger?.LogWarning(ex, "Failed to delete temp file: {Path}", path);
+                }
+            }
+        }
+
+        /// <summary>
         /// Ensures uniqueness of file path
         /// </summary>
         public static string EnsureUniquePath(string path, int max = 3)

@@ -28,6 +28,7 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
 
         // Стейт-машина с одним местом записи. Любой return проходит через finally.
         string? resultFilePath = null;
+        string? taskFilePathForCleanup = null;
         ResultFile resultFile = ResultFile.Failed("Worker command did not produce a result.");
         Result revitResult = Result.Failed;
 
@@ -37,6 +38,7 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
             {
                 TaskFile task = TaskFileParser.Parse(taskFilePath!);
                 resultFilePath = task.ResultFilePath;
+                taskFilePathForCleanup = taskFilePath;
                 logger.LogInformation(
                     "Running command {Command} on {File} (commandId={CommandId})",
                     task.CommandText, task.FilePath, task.CommandId);
@@ -60,14 +62,15 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
             message = resultFile.Status == ResultStatus.Done
                 ? $"Done: {resultFile.OutputFiles.Count} outputs."
                 : $"Failed: {resultFile.ErrorMessage}";
+
             return revitResult;
         }
         finally
         {
-            // Гарантия записи: даже если что-то экзотическое упало после try (например,
-            // OOM при сериализации, недоступный диск), WriteSafe попытается fallback на
-            // .error.json рядом. Это критично для headless-режима (Telegram Bot).
-            if (revitResult != Result.Cancelled)
+            // Гарантия записи: ResultFile пишется при ЛЮБОМ исходе, кроме
+            // OpenFileDialog cancellation (revitResult=Cancelled, resultFilePath=null).
+            // Это критично для headless-режима (Telegram Bot) — Worker не должен ждать таймаут.
+            if (revitResult != Result.Cancelled || resultFilePath is not null)
             {
                 bool primaryWritten = ResultFileWriter.WriteSafe(resultFilePath, resultFile, logger);
                 if (primaryWritten)
@@ -77,16 +80,43 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
                         CommonUtils.FileSystem.PathHelper.SanitizeForLog(resultFilePath), resultFile.Status);
                 }
             }
+
+            // Очистка temp-файлов: удаляем task-файл после обработки.
+            // Worker тоже чистит (CleanupTempFiles), но при AddIn-crash файл может остаться.
+            CommonUtils.FileSystem.PathHelper.CleanupFiles([taskFilePathForCleanup]);
         }
     }
 
     /// <summary>
-    /// Production: первый CLI-аргумент Revit, указывающий на существующий .json.
+    /// Production: находит task-файл из CLI-аргументов Revit, с валидацией формата.
     /// Manual debug: OpenFileDialog при отсутствии подходящего аргумента.
     /// </summary>
+    /// <remarks>
+    /// Ожидаемый формат (M5.3):
+    /// <c>/path/to/Revit.exe /command "{CommandText}" "{FilePath}" "{TaskFilePath}"</c>
+    /// 0: исполняемый файл Revit
+    /// 1: /command
+    /// 2: commandText (напр. PDF)
+    /// 3: filePath (.rvt файл)
+    /// 4: taskFilePath (.json файл)
+    ///
+    /// Валидация: проверяет аргумент /command на позиции 1 и наличие .json на позиции 4.
+    /// Если формат не совпадает — fallback на сканирование всех args (обратная совместимость).
+    /// </remarks>
     private static string? ResolveTaskFilePath()
     {
         string[] args = Environment.GetCommandLineArgs();
+
+        // Быстрая валидация ожидаемого формата
+        if (args.Length >= 5
+            && args[1].Equals("/command", StringComparison.OrdinalIgnoreCase)
+            && args[4].EndsWith(".json", StringComparison.OrdinalIgnoreCase)
+            && File.Exists(args[4]))
+        {
+            return args[4];
+        }
+
+        // Fallback: сканирование всех args на первый существующий .json
         if (args.Length > 1)
         {
             for (int i = 1; i < args.Length; i++)
@@ -96,6 +126,7 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
                     return part;
             }
         }
+
         return PromptForTaskFile();
     }
 

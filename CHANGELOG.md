@@ -8,6 +8,13 @@
 ## [Unreleased]
 
 ### Added
+- **M5.3 — Schema sync & edge cases (2026-06-16).** Полный аудит 4 направлений + код-реализация:
+  - **CLI-args validation:** `WorkerCommandHandler.ResolveTaskFilePath` проверяет формат `/command "{Cmd}" "{File}" "{TaskJson}"` (args[1]=="/command", args[4] is .json). Fallback на сканирование всех args для обратной совместимости.
+  - **Temp cleanup:** после успешной обработки task-файл удаляется (best-effort). Worker уже чистит, но при AddIn-crash файл мог оставаться.
+  - **Cancelled semantics:** изменено условие записи ResultFile — при mid-execution cancellation (resultFilePath не null) пишется cancelled-ResultFile, чтобы Worker не ждал таймаут. OpenFileDialog cancel (resultFilePath null) по-прежнему пропускает запись.
+  - **Path normalization:** добавлен `PathHelper.NormalizeForContract()` — замена `\` на `/` для единообразия в контракте.
+  - **Документация:** разделы «CLI-аргументы», «Таймауты и Retry Policy», «Пути и Cross-Platform», обновлён «Аудит синхронизации».
+
 - **M4 — Logging audit (2026-06-16).** Все 10 пунктов закрыты:
   - **Условный MinimumLevel:** `LoggingExtensions.cs` — `#if DEBUG` → `MinimumLevel.Debug()`, `#else` → `MinimumLevel.Information()`. Debug-логи только в development.
   - **Correlation ID:** `RevitCommand<THandler>` генерирует `Guid` (`CommandId`) через `LogContext.PushProperty("CommandId", id)` — логи `ExportCoordinator`, `BimTaskExecutor` и хендлеров склеиваются по одному ID.
