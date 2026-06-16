@@ -31,9 +31,16 @@ ExportModule/
 │   ├── ExportResult.cs                    # Выходной DTO (immutable, factories)
 │   ├── ExportCoordinator.cs               # Координатор: словарь процессоров + OpenFolder
 │   └── SheetLoader.cs                     # Централизованная загрузка листов (PDF/DWG)
+├── Infrastructure/                        # (M2.6 follow-up) per-group PDF print setup
+│   ├── SheetFormatGroup.cs                # DTO: группа листов одного формата (FormatName, Min/MaxSideMm, Orientation, Sheets)
+│   ├── SheetFormatGrouper.cs              # Группировка листов по ISO/custom формату (нормализация до toleranceMm)
+│   ├── PrintSettingsManager.cs            # Per-group InSession PrintSetting (PaperSize, Orientation, ColorDepth, …)
+│   ├── CustomPaperSizeManager.cs          # Поиск/создание custom paper size через WinSpool + mutex + IsPrinterInstalled
+│   └── Native/
+│       └── PrinterApiWrapper.cs           # P/Invoke winspool.drv (AddForm/DeleteForm/OpenPrinter/ClosePrinter/SetDefaultPrinter)
 └── Processors/
     ├── SheetProcessorBase.cs        # Абстрактный базовый класс PDF/DWG (Template Method)
-    ├── PrinterPdfProcessor.cs       # (M2.6) PDF через Microsoft Print to PDF + iTextSharp merge (все версии Revit)
+    ├── PrinterPdfProcessor.cs       # (M2.6 + follow-up) PDF с per-group печатью через Microsoft Print to PDF + iTextSharp merge
     ├── DwgExportProcessor.cs              # DWG per-sheet → folder
     └── NwcExportProcessor.cs              # NavisworksExportOptions на 3D-виде
 ```
@@ -49,6 +56,18 @@ ExportModule/
 | `SheetExportService` | `ExportSheets(sheets, exportSheet, stopOnFirstError)` — единый цикл по листам с try/catch, сбором ошибок и stopOnFirstError. Возвращает `SheetExportBatchResult`. | `DwgExportProcessor`, `PrinterPdfProcessor` |
 | `FileValidator` (M2.6) | `VerifyFileWithRetry(filePath, logger, retries, delayMs)` — bounded retry для асинхронной записи принтером. | `PrinterPdfProcessor` |
 | `PdfMerger` (M2.6) | `Combine(items, outputPath, addBookmarks)` — iTextSharp `PdfCopy` + `PdfOutline` bookmarks. | `PrinterPdfProcessor` |
+
+### Infrastructure Layer (`Infrastructure/`) — M2.6 follow-up
+
+Per-group настройка печати и поддержка нестандартных форматов. Изолирована от Services, чтобы не смешивать общую операционную логику с Revit-специфичной.
+
+| Класс | Назначение | Потребители |
+|-------|-----------|-------------|
+| `SheetFormatGroup` | DTO: имя формата, мин/макс сторона в мм, ориентация, список листов | `SheetFormatGrouper`, `PrinterPdfProcessor` |
+| `SheetFormatGrouper` | `Group(sheets, toleranceMm)` — группирует листы по ISO-формату (A0–A4, ±5мм) или создаёт `Custom W x H` | `PrinterPdfProcessor` |
+| `PrintSettingsManager` | `SetupPrintSetting(doc, printer, format, orientation, color, paperSize)` — модифицирует InSession PrintSetting (PaperSize, PageOrientation, ColorDepth, hidden line options); транзакция не нужна, т.к. InSession transient. `RestoreDefaultSettings` — возврат к драйверу. | `PrinterPdfProcessor` |
+| `CustomPaperSizeManager` | `GetOrCreatePaperSize(printer, w, h, out paperSize)` — поиск в `PrinterSettings.PaperSizes` с допуском; если не найден — `AddForm` через WinSpool (защита mutex'ом). `IsPrinterInstalled(name)` — для `CanExport`. | `PrinterPdfProcessor` |
+| `Native/PrinterApiWrapper` | P/Invoke winspool.drv: `OpenPrinter`, `ClosePrinter`, `AddForm`, `DeleteForm`, `SetDefaultPrinter`, `GetLastError`. | `CustomPaperSizeManager` |
 
 ## Поток (3 кнопки на риббоне)
 
@@ -77,24 +96,27 @@ ExportModule/
 
 ```
 PrinterPdfProcessor.Execute(uidoc, request):
-  ├─ DI: PrinterPdfConfig (singleton, defaults в коде)
-  ├─ Directory.CreateDirectory(exportDir)
-  ├─ SheetExportService.ExportSheets(sheets, perSheetPrint, !_config.ContinueOnError)
-  │   └─ perSheetPrint(sheet):
-  │        ├─ tempFile = %TEMP%/{RevitFileName}_{GUID}_{SheetNumber}.pdf
-  │        ├─ doc.PrintManager.SelectNewPrintDriver(_config.PrinterName)
-  │        ├─ doc.PrintManager.PrintToFileName = tempFile
-  │        ├─ doc.GetElement(sheet.ElementId) as ViewSheet → viewSheet
-  │        ├─ doc.PrintManager.SubmitPrint(viewSheet)
-  │        └─ FileValidator.VerifyFileWithRetry(tempFile, logger, 5, 200ms)
-  │              └─ true → printed.Add((sheet, tempFile))
-  │              └─ false → return false (error в ErrorCollector)
+  ├─ CanExport(uidoc) — базовая + IsPrinterInstalled(config.PrinterName)
+  ├─ DI: PrinterPdfConfig, SheetFormatGrouper, PrintSettingsManager, CustomPaperSizeManager
+  ├─ SelectNewPrintDriver(config.PrinterName), PrintToFile = true
+  ├─ ResolveGroups(sheets):
+  │   ├─ если AutoDetectSheetFormat=true: SheetFormatGrouper.Group(sheets, toleranceMm)
+  │   └─ если false: одна группа с дефолтным PaperFormat (legacy)
   │
+  ├─ Для каждой SheetFormatGroup:
+  │   ├─ ResolvePaperSize(group):
+  │   │   ├─ ISO (A0–A4): FindMatchingPaperSize в существующих
+  │   │   └─ Custom: CustomPaperSizeManager.GetOrCreatePaperSize → AddForm через WinSpool
+  │   ├─ PrintSettingsManager.SetupPrintSetting(doc, printer, format, orient, color, paperSize)
+  │   │   └─ модифицирует InSession PrintSetting (PaperSize/Orientation/ColorDepth) + Apply()
+  │   └─ SheetExportService.ExportSheets(group.Sheets, perSheetPrint, stopOnFirstError)
+  │       └─ perSheetPrint: tempFile = {RevitFile}_{GUID}_{Sheet}.pdf → SubmitPrint → FileValidator
+  │
+  ├─ PrintSettingsManager.RestoreDefaultSettings (возврат InSession)
   ├─ Сортировка printed по SheetNumber
-  ├─ PdfMerger.Combine(ordered, finalPath, _config.AddBookmarks)
-  │   └─ iTextSharp: PdfCopy → per-sheet PdfReader → AddPage
-  │   └─ iTextSharp: PdfOutline(root, GotoLocalPage, "{SheetNumber} — {SheetName}")
-  ├─ Cleanup: File.Delete(tempFile) для каждого printed
+  ├─ PdfMerger.Combine(ordered, finalPath, addBookmarks)
+  │   └─ iTextSharp: PdfCopy → per-sheet PdfReader → AddPage + PdfOutline bookmarks
+  ├─ Cleanup temp-файлов
   └─ Return:
        - все OK        → ExportResult.Success(finalPath, elapsed)
        - частично      → ExportResult.Failure("Exported N/M sheets to {path}. Errors: ...")
@@ -121,13 +143,34 @@ PrinterPdfProcessor.Execute(uidoc, request):
 - **Без диалогов:** `doc.PrintManager.SubmitPrint` + `PrintToFileName` — полностью программно, без UI.
 - **Без COM:** нативный Revit API, не зависит от внешних библиотек.
 - **R19+:** работает на всех целевых версиях Revit (принтер встроен в Windows 10+).
-- **Headless-готовность:** на CI/Telegram Bot сервере требуется Windows 10+ с установленным принтером (по умолчанию он есть). Без принтера — fail с понятной ошибкой в логе.
+- **Headless-готовность:** на CI/Telegram Bot сервере требуется Windows 10+ с установленным принтером (по умолчанию он есть). Без принтера — fail с понятной ошибкой в логе, либо кнопка неактивна (см. `CanExport`).
 
-### Известные ограничения (отложено в M2.6‑followup)
+### Per-group печать с нестандартными форматами (M2.6 follow-up)
 
-- **Custom paper sizes:** драйвер принтера «Microsoft Print to PDF» имеет фиксированный набор форматов (A0-A4, Letter, Tabloid). Для нестандартных размеров листов (custom title block) может обрезать. Решение: WinSpool P/Invoke для создания custom форматов (отложено).
-- **Per-format PrintSetting grouping:** каждый лист печатается со своим `PrintSetting` (вместо одного `PrintSetting` на группу форматов). Оптимизация из референса RevitBIMTool — не критично для MVP.
-- **Headless/CI detection:** сейчас если принтер не установлен — `SubmitPrint` бросает exception per-sheet, все листы failed. Для CI без GUI нужно либо установить принтер, либо fallback на R23+ `doc.Export`.
+`PrinterPdfProcessor` группирует листы по физическому размеру и для каждой группы устанавливает свой `PrintSetting` с правильным `PaperSize`. Это решает проблему из спеки: лист A0 и лист A4 в одном проекте больше не печатаются с одним форматом (раньше все сжималось/растягивалось под A3).
+
+**Алгоритм:**
+
+1. `SheetFormatGrouper.Group(sheets, toleranceMm)` — нормализует (min, max) с округлением до `toleranceMm`, маппит в ISO (A0–A4) или создаёт `Custom W x H`.
+2. Для каждой группы: `CustomPaperSizeManager.GetOrCreatePaperSize` — если в `PrinterSettings.PaperSizes` нет подходящего формата, создаёт через `AddForm` WinSpool (защита `Global\\{{{AddPrinterFormat}}}` mutex).
+3. `PrintSettingsManager.SetupPrintSetting` — модифицирует `printManager.PrintSetup.InSession` PrintSetting: `PaperSize` (Revit `PaperSize`, найденный по имени в `PrintManager.PaperSizes`), `PageOrientation`, `ColorDepth`, hidden line options. **Транзакция не нужна** — InSession transient.
+4. `SheetExportService.ExportSheets` печатает все листы группы; следующая группа перезаписывает InSession.
+
+**Настройки `PrinterPdfConfig`:**
+
+| Поле | Тип | Default | Назначение |
+|------|-----|---------|-----------|
+| `AutoDetectSheetFormat` | `bool` | `true` | Группировать по TitleBlock (ШхВ) — новый режим. `false` = legacy: один PaperFormat для всех. |
+| `SheetSizeToleranceMm` | `int` | `5` | Допуск в мм при сравнении с ISO. |
+| `PaperFormat` | `PaperFormat` enum | `A3` | Default для `AutoDetectSheetFormat=false` и для fallback при неудачном создании custom. |
+| `Orientation` | `PageOrientationType` | `Landscape` | Default для `AutoDetectSheetFormat=false`. |
+| `PrinterName` | `string` | `"Microsoft Print to PDF"` | Имя принтера в Windows. |
+
+### Известные ограничения
+
+- **Custom paper sizes через WinSpool:** работает на «Microsoft Print to PDF» через `AddForm` — нужно тестирование на реальном принтере (lab testing). Если драйвер принтера игнорирует `AddForm` (некоторые драйверы PDF это делают) — fallback на ISO-формат из `PaperFormat`.
+- **Per-sheet InSession перезапись:** модифицируем `PrintSetup.InSession` на каждой группе. Если пользователь открывает Print Dialog между группами (вряд ли в headless, но возможно) — может увидеть промежуточное состояние.
+- **Mutex timeout:** `AddForm` mutex ждёт 30 сек. Если два процесса Revit пытаются одновременно создать один формат — второй ждёт. Таймаут подобран эмпирически.
 
 ## Соглашения по папкам
 
@@ -213,6 +256,17 @@ PrinterPdfProcessor.Execute(uidoc, request):
 - `StopOnFirstError` **оставлен** (используется `DwgExportProcessor`)
 - `File.Exists` проверка с bounded retry (5×200ms) — `FileValidator`
 - GUID-изоляция для параллельных процессов Revit
+
+### ✅ Завершено: per-group PDF печать + нестандартные форматы (M2.6 follow-up, 2026-06-16)
+
+- **`SheetFormatGrouper`** — группирует листы по физическому формату (TitleBlock SHEET_WIDTH/SHEET_HEIGHT), ISO A0–A4 с допуском или `Custom W x H`.
+- **`PrintSettingsManager`** — модифицирует `PrintSetup.InSession` (PaperSize, PageOrientation, ColorDepth, hidden line options) для каждой группы. Транзакция не требуется — InSession transient.
+- **`CustomPaperSizeManager`** — `FindMatchingPaperSize` (поиск с допуском в `PrinterSettings.PaperSizes`) + `GetOrCreatePaperSize` (создание через WinSpool `AddForm` под `Global\\{{{AddPrinterFormat}}}` mutex). Размеры нормализуются до `toleranceMm` (5мм).
+- **`Native/PrinterApiWrapper`** — P/Invoke winspool.drv: `OpenPrinter`, `ClosePrinter`, `AddForm`, `DeleteForm`, `SetDefaultPrinter`, `GetLastError`. Windows-only (допустимо — Revit сам Windows-only).
+- **`PrinterPdfConfig`** — добавлены `AutoDetectSheetFormat` (default `true`), `SheetSizeToleranceMm` (default `5`). `Orientation` изменён с custom `PaperOrientation` на `Autodesk.Revit.DB.PageOrientationType`.
+- **`PrinterPdfProcessor.CanExport`** — проверка `CustomPaperSizeManager.IsPrinterInstalled(config.PrinterName)` через `PrinterSettings.InstalledPrinters`. Кнопка в риббоне неактивна, если принтер не установлен.
+- **NuGet:** добавлен `System.Drawing.Common 9.0.0` (conditional для `net8.0-windows7.0`; на net47/net48 встроен в .NET Framework).
+- **Сборка:** 0 errors на R19/R23/R26.
 
 ### ✅ Завершено: Service Layer (2026-06-16)
 

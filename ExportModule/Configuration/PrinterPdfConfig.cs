@@ -1,3 +1,5 @@
+using Autodesk.Revit.DB;
+
 namespace ExportModule.Configuration;
 
 /// <summary>
@@ -28,7 +30,7 @@ public sealed class PrinterPdfConfig
     /// Ориентация по умолчанию. Fallback аналогично <see cref="PaperFormat"/>.
     /// Per-sheet определяется автоматически (width &gt; height = Landscape).
     /// </summary>
-    public PaperOrientation Orientation { get; set; } = PaperOrientation.Landscape;
+    public PageOrientationType Orientation { get; set; } = PageOrientationType.Landscape;
 
     /// <summary>Разрешение печати (DPI). 300 = печатное качество.</summary>
     public int Dpi { get; set; } = 300;
@@ -58,6 +60,20 @@ public sealed class PrinterPdfConfig
     /// <c>false</c> = по файлу на лист.
     /// </summary>
     public bool MergeToOnePdf { get; set; } = true;
+
+    /// <summary>
+    /// Автоопределение формата листа по TitleBlock (ШхВ) и группировка по формату.
+    /// <c>true</c> = для каждой группы форматов (A4, A3, A2, A1, A0, Custom) устанавливается
+    /// свой <c>PrintSetting</c> с правильным PaperSize. <c>false</c> = все листы печатаются
+    /// с <see cref="PaperFormat"/> по умолчанию (старое поведение).
+    /// </summary>
+    public bool AutoDetectSheetFormat { get; set; } = true;
+
+    /// <summary>
+    /// Допуск (в мм) при сравнении фактического размера листа со стандартным ISO-форматом.
+    /// Используется только при <see cref="AutoDetectSheetFormat"/> = <c>true</c>.
+    /// </summary>
+    public int SheetSizeToleranceMm { get; set; } = 5;
 }
 
 /// <summary>Формат бумаги для печати.</summary>
@@ -70,11 +86,4 @@ public enum PaperFormat
     A4,
     Letter,
     Tabloid
-}
-
-/// <summary>Ориентация бумаги.</summary>
-public enum PaperOrientation
-{
-    Portrait,
-    Landscape
 }

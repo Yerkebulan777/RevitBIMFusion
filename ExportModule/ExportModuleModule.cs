@@ -1,6 +1,7 @@
 using ExportModule.Commands;
 using ExportModule.Configuration;
 using ExportModule.Core;
+using ExportModule.Infrastructure;
 using ExportModule.Processors;
 using ExportModule.Services;
 using Microsoft.Extensions.DependencyInjection;
@@ -18,6 +19,11 @@ public static class ExportModuleModule
         _ = services.AddSingleton<DirectoryService>();
         _ = services.AddSingleton<SheetExportService>();
         _ = services.AddSingleton<PdfMerger>();
+
+        // M2.6 follow-up: per-group print setup + custom paper size management
+        _ = services.AddSingleton<SheetFormatGrouper>();
+        _ = services.AddSingleton<PrintSettingsManager>();
+        _ = services.AddSingleton<CustomPaperSizeManager>();
 
         // Processors — stateless, Singleton to avoid captive-dependency issue
         // (BimTaskExecutor is Singleton and captures ExportCoordinator)

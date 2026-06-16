@@ -28,6 +28,13 @@
     </ItemGroup>
 
     <ItemGroup>
+        <!-- M2.6 follow-up: Custom paper size detection (PrinterSettings/PaperSize/KnownPaperSize)
+             для нестандартных форматов листов. Только net8.0-windows: на net47/net48
+             System.Drawing.Printing встроен в .NET Framework. -->
+        <PackageReference Include="System.Drawing.Common" Condition="'$(TargetFramework)' == 'net8.0-windows7.0'" PrivateAssets="all"/>
+    </ItemGroup>
+
+    <ItemGroup>
         <ProjectReference Include="..\CommonUtils\CommonUtils.csproj"/>
         <ProjectReference Include="..\RevitUtils\RevitUtils.csproj"/>
     </ItemGroup>

@@ -28,6 +28,12 @@
         <!-- PDF (M2.6: iTextSharp 5.5.13.5 — LGPL/MPL, stable, supports net47+net48+netstandard2.0. Same lib as working RevitBIMTool reference). -->
         <PackageVersion Include="iTextSharp" Version="5.5.13.5"/>
 
+        <!-- M2.6 follow-up: System.Drawing.Printing (PrinterSettings/PaperSize/KnownPaperSize).
+             On net47/net48 — built into .NET Framework (no NuGet needed).
+             On net8.0-windows — needs System.Drawing.Common 9.0.0 (Windows-only on .NET 8+).
+             Только для net8.0-windows, чтобы не ломать net4x TFM-ы. -->
+        <PackageVersion Include="System.Drawing.Common" Version="9.0.0"/>
+
         <!-- Logging -->
         <PackageVersion Include="Serilog" Version="4.2.0"/>
         <PackageVersion Include="Serilog.Sinks.Debug" Version="3.0.0"/>
