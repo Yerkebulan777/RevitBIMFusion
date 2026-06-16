@@ -1,40 +1,21 @@
 ﻿using Autodesk.Revit.DB;
-using System.Diagnostics;
+using Microsoft.Extensions.Logging;
+using Nice3point.Revit.Extensions;
 
 namespace RevitUtils.Helpers;
 
 public static class ParameterHelper
 {
+    /// <summary>
+    /// Gets a parameter by name, searching both the instance and the type (FamilySymbol/ElementType).
+    /// Delegates to <see cref="Nice3point.Revit.Extensions.ElementExtensions.FindParameter"/>.
+    /// </summary>
     public static Parameter? GetInstanceOrTypeParameter(Element element, string parameterName)
     {
-        Parameter? parameter = element.LookupParameter(parameterName);
-
-        if (parameter is null)
-        {
-            if (element is FamilyInstance familyInstance)
-            {
-                ElementId typeId = familyInstance.GetTypeId();
-
-                if (typeId != ElementId.InvalidElementId)
-                {
-                    Element? elementType = familyInstance.Document.GetElement(typeId);
-
-                    if (elementType is ElementType familyType)
-                    {
-                        return familyType.LookupParameter(parameterName);
-                    }
-                }
-            }
-            else if (element is ElementType elementType)
-            {
-                return elementType.LookupParameter(parameterName);
-            }
-        }
-
-        return parameter;
+        return element.FindParameter(parameterName);
     }
 
-    public static void SetParamValue(Element element, string parameterKey, object value, StorageType storage)
+    public static void SetParamValue(Element element, string parameterKey, object value, StorageType storage, ILogger? logger = null)
     {
         Parameter? parameter = GetInstanceOrTypeParameter(element, parameterKey);
 
@@ -42,11 +23,11 @@ public static class ParameterHelper
         {
             if (SetValue(parameter!, value))
             {
-                Debug.WriteLine($"Значение для параметра {parameter!.Definition.Name} успешно установлено");
+                logger?.LogDebug("Parameter '{ParamName}' set successfully", parameter!.Definition.Name);
             }
             else
             {
-                Debug.WriteLine($"Не удалось установить значение для параметра {parameter!.Definition.Name}");
+                logger?.LogWarning("Failed to set value for parameter '{ParamName}'", parameter!.Definition.Name);
             }
         }
     }

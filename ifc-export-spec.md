@@ -35,7 +35,7 @@ RevitBIMFusion поддерживает экспорт PDF, DWG и NWC. Отсу
 ### 3.1. NWC как образец
 
 IFC-экспорт следует тому же паттерну, что и NWC:
-- Весь документ (не `BaseSheetExportProcessor`)
+- Весь документ (не `SheetProcessorBase`)
 - Прямая реализация `IExportProcessor`
 - `doc.Export(exportDir, fileName, options)` с `IFCExportOptions`
 
@@ -98,7 +98,7 @@ IfcExportProcessor.Execute(uidoc, request):
 | `ExportModule/Commands/*` | Нет UI-команды — IFC только через WorkerBridge |
 | `RevitBIMFusion/Commands/Dispatched/*` | Нет dispatched command |
 | `RevitBIMFusion/Infrastructure/Ui/RibbonPanelBuilder.cs` | Нет кнопки на риббоне |
-| `ExportModule/Processors/BaseSheetExportProcessor.cs` | IFC — экспорт всего документа, не листов |
+| `ExportModule/Processors/SheetProcessorBase.cs` | IFC — экспорт всего документа, не листов |
 
 ---
 

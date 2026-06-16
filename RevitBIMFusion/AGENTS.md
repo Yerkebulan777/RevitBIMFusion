@@ -8,11 +8,11 @@
 RevitBIMFusion/
 ├── Application.cs                              # ExternalApplication: старт DI + ribbon
 ├── Commands/
-│   ├── Dispatched/                             # DispatchedRevitCommand<THandler> обёртки
-│   │   ├── PrinterPdfDispatchedCommand.cs      # PDF (через виртуальный принтер, все версии Revit)
-│   │   ├── DwgDispatchedCommand.cs             # DWG
-│   │   ├── NwcDispatchedCommand.cs             # NWC
-│   │   └── WorkerDispatchedCommand.cs          # Worker Bridge
+│   ├── Dispatched/                             # RevitCommand<THandler> обёртки
+│   │   ├── PrinterPdfCommand.cs      # PDF (через виртуальный принтер, все версии Revit)
+│   │   ├── DwgCommand.cs             # DWG
+│   │   ├── NwcCommand.cs             # NWC
+│   │   └── WorkerCommand.cs          # Worker Bridge
 │   └── General/
 │       └── StartupCommand.cs
 └── Infrastructure/
@@ -21,11 +21,11 @@ RevitBIMFusion/
     ├── Ui/
     │   └── RibbonPanelBuilder.cs               # Создание панелей и кнопок ленты
     ├── Availability/                            # 1 контроллер доступности
-    │   └── GraphicalViewAvailabilityController.cs
+    │   └── ViewAvailability.cs
     ├── Worker/
     │   └── BimTaskExecutor.cs                  # Production-исполнитель IBimTaskExecutor
     └── DependencyInjection/
-        ├── InfrastructureModule.cs             # Зарезервировано для cross-module registrations
+        ├── Infrastructure.cs             # Зарезервировано для cross-module registrations
         ├── LoggingExtensions.cs                # Serilog: файл + Debug sink
         └── ServiceCollectionExtensions.cs      # Зарезервировано для будущих extension-точек
 ```
@@ -36,22 +36,22 @@ RevitBIMFusion/
 Revit загружает AddIn
   └─ Application.OnStartup(UIControlledApplication)
        ├─ ServiceCollectionBuilder.Build()
-       │    ├─ InfrastructureModule.RegisterServices()   # Serilog, базовые сервисы
+       │    ├─ Infrastructure.RegisterServices()   # Serilog, базовые сервисы
        │    ├─ ExportModuleModule.RegisterServices()
        │    ├─ WorkerBridgeModule.RegisterServices()
        │    └─ ServiceProviderHost.Services = provider
        └─ RibbonPanelBuilder.Create(uiApp)
-            ├─ panel.AddPushButton<DwgDispatchedCommand>(...)
-            ├─ panel.AddPushButton<NwcDispatchedCommand>(...)
-            ├─ panel.AddPushButton<PrinterPdfDispatchedCommand>(...)
-            └─ panel.AddPushButton<WorkerDispatchedCommand>(...)
+            ├─ panel.AddPushButton<DwgCommand>(...)
+            ├─ panel.AddPushButton<NwcCommand>(...)
+            ├─ panel.AddPushButton<PrinterPdfCommand>(...)
+            └─ panel.AddPushButton<WorkerCommand>(...)
 ```
 
 ## Добавить новый модуль
 
 1. Добавить `ProjectReference` на новый модуль в `RevitBIMFusion.csproj`
 2. Вызвать `YourModule.RegisterServices(services)` в `ServiceCollectionBuilder.Build()`
-3. Создать `YourDispatchedCommand : DispatchedRevitCommand<YourHandler>` в `Commands/Dispatched/`
+3. Создать `YourDispatchedCommand : RevitCommand<YourHandler>` в `Commands/Dispatched/`
 4. Добавить кнопку в `RibbonPanelBuilder.Create()`
 
 ## Контроллеры доступности
@@ -60,7 +60,7 @@ Revit загружает AddIn
 
 | Контроллер | Условие | Используется |
 |-----------|---------|-------------|
-| `GraphicalViewAvailabilityController` | Активный графический вид | PDF, DWG, NWC кнопки |
+| `ViewAvailability` | Активный графический вид | PDF, DWG, NWC кнопки |
 
 Все три кнопки экспорта используют один контроллер — экспорт доступен, пока открыт любой графический вид.
 

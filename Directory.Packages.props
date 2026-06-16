@@ -9,7 +9,7 @@
 
     <ItemGroup>
         <!-- Revit References -->
-        <!-- НЕ УДАЛЯТЬ: используется в CommonUtils (DispatchedRevitCommand, CommandContext) и RevitBIMFusion (Application, StartupCommand) -->
+        <!-- НЕ УДАЛЯТЬ: используется в CommonUtils (RevitCommand, CommandContext) и RevitBIMFusion (Application, StartupCommand) -->
         <PackageVersion Include="Nice3point.Revit.Toolkit" Version="$(RevitVersion).*" Condition="$(RevitVersion) != ''"/>
         <PackageVersion Include="Nice3point.Revit.Extensions" Version="$(RevitVersion).*" Condition="$(RevitVersion) != ''"/>
         <PackageVersion Include="Nice3point.Revit.Api.RevitAPI" Version="$(RevitVersion).*" Condition="$(RevitVersion) != ''"/>
@@ -24,6 +24,9 @@
         <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="9.0.3"/>
         <PackageVersion Include="Microsoft.Extensions.Logging" Version="9.0.3"/>
         <PackageVersion Include="System.Text.Json" Version="9.0.3"/>
+
+        <!-- PDF (M2.6: iTextSharp 5.5.13.5 — LGPL/MPL, stable, supports net47+net48+netstandard2.0. Same lib as working RevitBIMTool reference). -->
+        <PackageVersion Include="iTextSharp" Version="5.5.13.5"/>
 
         <!-- Logging -->
         <PackageVersion Include="Serilog" Version="4.2.0"/>

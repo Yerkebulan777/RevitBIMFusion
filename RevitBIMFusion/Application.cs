@@ -21,6 +21,7 @@ public class Application : ExternalApplication
                 if (!AssemblyResolveHooked)
                 {
                     AppDomain.CurrentDomain.AssemblyResolve += OnAssemblyResolve;
+                    TaskScheduler.UnobservedTaskException += OnUnobservedTaskException;
                     ServiceProviderHost.Initialize(ServiceCollectionBuilder.Build());
                     RibbonPanelBuilder.Create(Application);
                     AssemblyResolveHooked = true;
@@ -29,13 +30,14 @@ public class Application : ExternalApplication
         }
         catch (Exception ex)
         {
-            throw new InvalidOperationException($"Failed to initialize RevitBIMFusion application.{ex.Message}");
+            throw new InvalidOperationException("Failed to initialize RevitBIMFusion application.", ex);
         }
     }
 
     public override void OnShutdown()
     {
         AppDomain.CurrentDomain.AssemblyResolve -= OnAssemblyResolve;
+        TaskScheduler.UnobservedTaskException -= OnUnobservedTaskException;
         Log.CloseAndFlush();
         ServiceProviderHost.Stop();
     }
@@ -45,6 +47,20 @@ public class Application : ExternalApplication
         return null;
     }
 
+    private static void OnUnobservedTaskException(object? sender, UnobservedTaskExceptionEventArgs args)
+    {
+        if (args.Exception is AggregateException aggregateEx)
+        {
+            foreach (Exception innerEx in aggregateEx.InnerExceptions)
+            {
+                Log.Error(innerEx, "Unobserved task exception");
+            }
+        }
+        else if (args.Exception is Exception ex)
+        {
+            Log.Error(ex, "Unobserved task exception");
+        }
 
-
+        args.SetObserved();
+    }
 }

@@ -4,7 +4,7 @@ using System.Runtime.InteropServices;
 
 namespace CommonUtils.FileSystem
 {
-    public static class ExplorerWindowService
+    public static class ExplorerService
     {
         [DllImport("user32.dll")]
         private static extern bool SetForegroundWindow(IntPtr hWnd);

@@ -8,17 +8,44 @@
 ## [Unreleased]
 
 ### Added
+- **M4 — Logging audit (2026-06-16).** Все 10 пунктов закрыты:
+  - **Условный MinimumLevel:** `LoggingExtensions.cs` — `#if DEBUG` → `MinimumLevel.Debug()`, `#else` → `MinimumLevel.Information()`. Debug-логи только в development.
+  - **Correlation ID:** `RevitCommand<THandler>` генерирует `Guid` (`CommandId`) через `LogContext.PushProperty("CommandId", id)` — логи `ExportCoordinator`, `BimTaskExecutor` и хендлеров склеиваются по одному ID.
+  - **Elapsed time:** `Stopwatch` в `RevitCommand.Execute`. Успех: `LogInformation("Command {Command} completed with {Result} in {ElapsedMs}ms")`. Ошибка: `LogError("Command {Command} failed after {ElapsedMs}ms")`.
+  - **Serilog config review:** `retainedFileCountLimit: 31` (месяц логов), `fileSizeLimitBytes: 10 MB` на файл. Бесконечное накопление устранено.
+  - **PII sanitization:** добавлен `PathHelper.SanitizeForLog()` — маскирует `C:\Users\...` → `...\Export\file.dwg`. Применён к `Information`-логам в `DwgExportProcessor`, `PrinterPdfProcessor`, `WorkerCommandHandler`.
+  - **Progress logging:** `SheetExportService` логирует `Export progress: {N} of {Total} sheets` каждые 50 листов + финальный `Export finished`.
+  - **Coverage audit:** все команды (`DWG`, `PDF`, `NWC`) логируют `start`, `finish`/`error` на `Information`/`Error`.
+  - **Hot loop:** per-sheet логи только на `LogDebug` (невидимы в Release).
+  - **Structured logging:** grep подтверждает 0 `$`-интерполяций внутри `LogX()`.
+  - **CHANGELOG.md:** обновлён.
+  - **Build fix:** добавлен `Serilog` PackageReference в `CommonUtils.csproј`.
+
+- **M3.6 — Error Handling audit — закрытие (2026-06-16).** Оставшиеся 2 из 7 CRITICAL issues исправлены:
+  - `ScheduleHelper.cs` — добавлен `ILogger?` параметр, логирование в `catch (Exception)` перед `RollBack()`.
+  - `SharedParamHelper.cs` — пустые `catch { }` заменены на `catch (IOException ex) { logger?.LogDebug(...) }` в обоих методах.
+  - `ErrorCollector.cs` — добавлен `Count` property для progress tracking.
+  - `CONTRIBUTING.md` — добавлен чек-лист ревью по Error Handling (6 правил).
+
+- **M0.6 — AppDomain safety — TaskScheduler handler (2026-06-16).** Добавлен `TaskScheduler.UnobservedTaskException` handler: подписка в `OnStartup()`, отписка в `OnShutdown()`, логирование всех вложенных исключений + `SetObserved()`.
+
+- **M5.2 — Contract version & TelegramBot sync (2026-06-16).** Аудит расхождений между RevitBIMFusion и TelegramBot репозиторием:
+  - Созданы JSON Schema: `Docs/TaskFile.schema.json`, `Docs/ResultFile.schema.json`.
+  - Выявлены 3 CRITICAL расхождения: отсутствие `ContractVersion` в обоих DTO TelegramBot, отсутствие `ErrorDetails` в `ResultFile` TelegramBot.
+  - `Docs/BimPluginContract.md` — добавлен раздел «Аудит синхронизации с TelegramBot» с таблицей discrepancies и рекомендациями.
+  - TelegramBot pending: добавить `ContractVersion`, `ErrorDetails`, рассмотреть enum для `Status`.
+
 - **Service Layer (code-structure рефакторинг).** Операционная логика вынесена из процессоров в `ExportModule/Services/`:
   - `ErrorCollector.cs` — замена `StringBuilder errors` с ad-hoc `AppendLine`. `HasErrors`, `ToStringWithSummary()`.
   - `DirectoryService.cs` — централизованное создание папок с логгированием. `EnsureCreated(path)`.
   - `SheetExportService.cs` — единый цикл итерации по листам с try/catch, сбором ошибок и stopOnFirstError. Возвращает `SheetExportBatchResult`.
   - `DwgExportProcessor` переведён на `SheetExportService.ExportSheets()` — удалён ручной `foreach+StringBuilder`.
-  - `BaseSheetExportProcessor` и `NwcExportProcessor` переведены на `DirectoryService.EnsureCreated()` — удалён прямой `Directory.CreateDirectory` с ручным логгированием.
+  - `SheetProcessorBase` и `NwcExportProcessor` переведены на `DirectoryService.EnsureCreated()` — удалён прямой `Directory.CreateDirectory` с ручным логгированием.
   - Все сервисы зарегистрированы в `ExportModuleModule.cs` как Transient.
   - Сборка `Debug.R25` — 0 errors, 0 warnings.
 
 - **M2.6 — PDF printer migration (спецификация).** Полная спецификация замены внутреннего PDF-экспорта Revit API (`PdfExportProcessor`, `PDFExportOptions`, `doc.Export`) на печать через виртуальный PDF-принтер (`System.Drawing.Printing.PrintDocument`). Детали — [`pdf-export-printer-spec.md`](pdf-export-printer-spec.md).
-  - Новые файлы: `PrinterPdfExportProcessor`, `PrinterPdfExportCommandHandler`, `PrinterPdfDispatchedCommand`, `PrintManager`, `PdfMerger` (PDFsharp), `PrinterPdfConfig`.
+  - Новые файлы: `PrinterPdfProcessor`, `PrinterPdfHandler`, `PrinterPdfCommand`, `PrintManager`, `PdfMerger` (PDFsharp), `PrinterPdfConfig`.
   - Удаляются: `PdfExportProcessor.cs`, `PdfExportCommandHandler.cs`, `PdfDispatchedCommand.cs`.
   - Решает: перекрёстное загрязнение листов при параллельном экспорте; PDF теперь доступен на Revit 2019.
   - Технологии: `System.Drawing.Printing.PrintDocument`, PDFsharp (MIT), `appsettings.json` конфиг.
@@ -27,10 +54,10 @@
 
 ### Fixed
 - **M2.5 п.1 — `BimTaskExecutor`: headless-режим не открывает Explorer.** `ExportRequest.FromDocument` вызывался без аргументов → дефолт `openFolderAfterExport: true` → на headless-сервере (Telegram Bot) открывался Explorer после каждого экспорта. Исправлено: явный `openFolderAfterExport: false` в `BimTaskExecutor.Execute`.
-- **M0.5 — `Nice3point.Revit.Toolkit`: исправлен ошибочный аудит "0 использований".** Пакет активно используется в `CommonUtils` (`DispatchedRevitCommand`, `CommandContext`) и `RevitBIMFusion` (`Application`, `StartupCommand`). Добавлен защитный комментарий в `Directory.Packages.props`; пункт "удалить" в ROADMAP.md закрыт как N/A.
+- **M0.5 — `Nice3point.Revit.Toolkit`: исправлен ошибочный аудит "0 использований".** Пакет активно используется в `CommonUtils` (`RevitCommand`, `CommandContext`) и `RevitBIMFusion` (`Application`, `StartupCommand`). Добавлен защитный комментарий в `Directory.Packages.props`; пункт "удалить" в ROADMAP.md закрыт как N/A.
 
 ### Added
-- **M3.6 — Error Handling audit (code review 2026-06-16).** Полный `/check-code` review выявил **7 CRITICAL + 14 non-CRITICAL** нарушений, задокументированы в `ROADMAP.md → M3.6` (новый трек) и `Docs/Recommendations.md → blind spots`. Главный вывод: `Debug.Fail`/`Debug.WriteLine` в 5+ helper-классах (`ViewHelper`, `LinkHelper`, `PathHelper`) — на `Release.R25/R26` исключения **не доходят до Serilog-файла** → silent failure в production. Дополнительно: 2 бессмысленных `catch (Exception) { throw; }` маскирующих состояние транзакций, 1 пустой `catch { }` (`SharedParameterHelper:58-59`), `FilteredElementCollector` без `using` (`ViewHelper.cs:57` — leak risk), `output +=` в цикле (`FailureHandlingService.cs:89` — O(N²)), 3 wrapper-метода `OpenFolder` без логики. Реализация отложена (YAGNI — code review, не фича).
+- **M3.6 — Error Handling audit (code review 2026-06-16).** Полный `/check-code` review выявил **7 CRITICAL + 14 non-CRITICAL** нарушений, задокументированы в `ROADMAP.md → M3.6` (новый трек) и `Docs/Recommendations.md → blind spots`. Главный вывод: `Debug.Fail`/`Debug.WriteLine` в 5+ helper-классах (`ViewHelper`, `LinkHelper`, `PathHelper`) — на `Release.R25/R26` исключения **не доходят до Serilog-файла** → silent failure в production. Дополнительно: 2 бессмысленных `catch (Exception) { throw; }` маскирующих состояние транзакций, 1 пустой `catch { }` (`SharedParamHelper:58-59`), `FilteredElementCollector` без `using` (`ViewHelper.cs:57` — leak risk), `output +=` в цикле (`FailureService.cs:89` — O(N²)), 3 wrapper-метода `OpenFolder` без логики. Реализация отложена (YAGNI — code review, не фича).
 - **M5.1 — ResultFile-on-error guarantee (CRITICAL).** `WorkerCommandHandler.Execute` перестроен на `try/finally`-паттерн: `ResultFile` пишется при ЛЮБОМ исходе (success, expected fail, unknown command, неожиданный crash в `executor.Execute`, битый JSON, отсутствующий `resultFilePath`). Новый метод `ResultFileWriter.WriteSafe` — безопасная запись с fallback на `{resultFilePath}.error.json` рядом, если основной путь недоступен (нет прав, диск заполнен, файл залочен). Добавлено поле `errorDetails` (string?) в `ResultFile` DTO — full stack trace при неожиданных исключениях. `BimTaskExecutor` заменяет "Unknown command" на структурное "NotImplemented: {cmd}. See BimPluginContract v0.x §Commands" (задел под M5.2). `Docs/WorkerBridge/ERROR_SCENARIOS.md` — manual reproduction для 6 сценариев. `BimPluginContract.md` обновлён: убран техдолг-пункт, добавлен `errorDetails` в таблицу `ResultFile`, fallback-семантика зафиксирована.
 - **CI/CD: GitHub Actions build matrix** (`.github/workflows/build.yml`). Три параллельных job: `Debug.R19` (net47), `Debug.R23` (net48), `Debug.R26` (net8.0-windows). Флаги: `-p:LaunchRevit=false -p:DeployAddin=false -p:DeployRevitAddin=false`. NuGet кеш per-configuration, без `--locked-mode` (lock-файлы однозначно TFM-специфичны, несовместимы с matrix-режимом `--locked-mode`). Закрывает пункт «CI/CD через GitHub Actions» в M7 release criteria.
 - **Documentation Standards в `CLAUDE.md`.** Новое правило: читать `AGENTS.md` и `ALGORITHM.md` перед работой с модулем; обновлять доки в том же коммите что и код; устаревшая документация — баг.
@@ -45,7 +72,7 @@
 
 ### Added
 - **Blind spots задокументированы в `Docs/Recommendations.md`.** Добавлены 7 незадокументированных рисков: совместимость Hosting 9.0.3 на net47, отсутствие UnhandledException handler, R24/R25 не проверяются, .addin на 5 версиях, 3 мёртвые зависимости (Toolkit, ApiMacros, PolySharp на net8.0).
-- **Приоритет №1: 3 отдельные кнопки экспорта (PDF/DWG/NWC).** Вместо одной общей кнопки «Export» — три отдельные (Pdf/Dwg/NwcDispatchedCommand). Каждая кнопка запускает свой `ExportSingleHandler`, который резолвит `ExportCoordinator` и экспортирует один формат. Старый `ExportModuleCommandHandler` и `ExportModuleDispatchedCommand` удалены.
+- **Приоритет №1: 3 отдельные кнопки экспорта (PDF/DWG/NWC).** Вместо одной общей кнопки «Export» — три отдельные (Pdf/Dwg/NwcCommand). Каждая кнопка запускает свой `ExportSingleHandler`, который резолвит `ExportCoordinator` и экспортирует один формат. Старый `ExportModuleCommandHandler` и `ExportModuleDispatchedCommand` удалены.
 - **M0 — Critical fixes: стабильность (5 задач).** `NwcExportProcessor.CanExport()` — убран `get_Geometry(new Options())` (OOM-бомба). `ExportCoordinator.ToDictionary` — защита от дубликатов ключей. `PrepareDocumentForNwcExport` — удалён (NWC больше не удаляет CAD-импорты). `GetOrCreate3DView` — созданный 3D-вид чистится при ошибке экспорта. `SheetModelHelper.IsValidSheet` — убран магический фильтр `sheetNumber is > 0 and < 500`.
 - **M1 — ExportModule: DI + базовая гигиена (4 задачи).** `ILogger<T>` через DI во все 3 процессора (Pdf/Dwg/NwcExportProcessor). `ExportResult` и `ExportRequest` — immutable (readonly свойства, приватные конструкторы). Пустые `catch` в `NwcExportProcessor` заменены на логирование. Мёртвый `SpinWait` удалён из `DwgExportProcessor`. `Thread.Sleep(100)` удалён из `DwgExportProcessor`.
 - **ExportModule/AGENTS.md: раздел Приоритет №1 заменён на «Готово», структура обновлена.**
@@ -56,7 +83,7 @@
 - **ROADMAP.md: добавлен «Рекомендуемый порядок работ».** Приоритизация M2 → M4 → M5 → M3 → M6 с обоснованием.
 - **Docs/Recommendations.md: добавлен раздел «Оценка соответствия best practices».** SOLID (8/10), DRY/KISS/YAGNI (8/10), .NET Practices (7/10), Revit Practices (7/10), DI (9/10), Code Organization (9/10), Build/Deploy (6/10), Documentation (9/10), Error Handling (7/10), Performance (7/10). Итого: 77/100. Топ-5 расхождений: CI/CD, Nice3point.Revit.Extensions, тесты, версионирование, ручные FilteredElementCollector.
 - **AGENTS.md, CONTRIBUTING.md, ROADMAP.md, Architecture.md, README.md: все доки обновлены — обязательная проверка сборки на R19 + R23 + R26.**
-- **Полный статический анализ ExportModule.** Проверены: пустые `catch`, `Thread.Sleep`, `get_Geometry`, дубликаты ключей, immutable DTO, утечка CAD-импортов, мусорные 3D-виды, магические фильтры. В ExportModule/AGENTS.md добавлена сводная таблица «Не найдено» (все критические риски закрыты). Оставшиеся Medium/Low проблемы (CanExport без лога, BimTaskExecutor открывает папку, пустые `catch` в SharedParameterHelper) задокументированы.
+- **Полный статический анализ ExportModule.** Проверены: пустые `catch`, `Thread.Sleep`, `get_Geometry`, дубликаты ключей, immutable DTO, утечка CAD-импортов, мусорные 3D-виды, магические фильтры. В ExportModule/AGENTS.md добавлена сводная таблица «Не найдено» (все критические риски закрыты). Оставшиеся Medium/Low проблемы (CanExport без лога, BimTaskExecutor открывает папку, пустые `catch` в SharedParamHelper) задокументированы.
 - **Документация оптимизирована:** устранены дубли, файлы ссылаются друг на друга:
   - `AGENTS.md` (root): архитектура заменена ссылками на `Docs/Architecture.md`
   - `Docs/Modules.md`: пофайловые таблицы заменены ссылками на модульные `AGENTS.md`
@@ -83,7 +110,7 @@
 
 ### Removed
 - **`[CopyResultToClipboard]` удалён из всех команд.** Атрибут больше не используется.
-- **Мёртвый код удалён:** `CopyResultToClipboardAttribute.cs` удалён, блок копирования из `DispatchedRevitCommand.cs` убран, `StringHelper.CopyToClipboard` удалён, вызовы из `DialogHelper.cs` убраны.
+- **Мёртвый код удалён:** `CopyResultToClipboardAttribute.cs` удалён, блок копирования из `RevitCommand.cs` убран, `StringHelper.CopyToClipboard` удалён, вызовы из `DialogHelper.cs` убраны.
 - **Логирование: расчищены legacy-модули, добавлен WorkerBridge.** Из `LoggingExtensions.cs` удалены 8 несуществующих модулей (`SiteLayout`, `Apartography`, `AIAssistant`, `AIManager`, `ResaveGuard`, `LevelAssignment`, `LintelMaster`, `PdfTableExtractor`). Добавлен `WorkerBridge` в список модулей для отдельного файла лога. Теперь `~/Documents/RevitBIMFusion/ExportModule.log` и `WorkerBridge.log`.
 - `Docs/Architecture.md` и `Docs/Modules.md` — обновлена секция логирования.
 
@@ -172,7 +199,7 @@
 ## [0.1.0] — 2024
 
 ### Added
-- Начальная архитектура: `DispatchedRevitCommand<THandler>`, `ICommandHandler`, `CommandContext`
+- Начальная архитектура: `RevitCommand<THandler>`, `ICommandHandler`, `CommandContext`
 - Dependency Injection через `Microsoft.Extensions.Hosting`
 - Structured logging через Serilog (файл + Debug sink)
 - `ServiceCollectionBuilder` — точка сборки DI-контейнера

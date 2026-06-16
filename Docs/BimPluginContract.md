@@ -143,13 +143,86 @@ AddIn записывает в путь `task.resultFilePath`.
 
 ## Реализация в RevitBIMFusion
 
+---
+
+## JSON Schema (M5.2)
+
+Официальные JSON Schema для валидации контракта на обеих сторонах:
+
+| Документ | Файл |
+|---------|------|
+| TaskFile schema | [`Docs/TaskFile.schema.json`](TaskFile.schema.json) |
+| ResultFile schema | [`Docs/ResultFile.schema.json`](ResultFile.schema.json) |
+
+Схемы соответствуют реализации в `WorkerBridge/Core/Contracts.cs`. Рекомендуется
+использовать их для валидации на стороне Worker-оркестратора (TelegramBot).
+
+---
+
+## Аудит синхронизации с TelegramBot (M5.2, 2026-06-16)
+
+> **Дата:** 2026-06-16
+> **RevitBIMFusion:** `WorkerBridge/Core/Contracts.cs`
+> **TelegramBot:** `TelegramBot.Core/Models/TaskFile.cs`, `TelegramBot.Core/Models/ResultFile.cs`
+
+По результатам аудита выявлены следующие расхождения между реализациями контракта.
+
+### TaskFile DTO
+
+| Поле | RevitBIMFusion | TelegramBot | Статус |
+|------|---------------|-------------|--------|
+| `contractVersion` | `string?` с `[JsonPropertyName("contractVersion")]` | ❌ **Отсутствует** | ❌ **CRITICAL** |
+| `commandId` | `int` с `[JsonPropertyName("commandId")]` | `int` `CommandId` (camelCase default) | ✅ |
+| `commandText` | `string` с `[JsonPropertyName("commandText")]` | `string` `CommandText` | ✅ |
+| `filePath` | `string` с `[JsonPropertyName("filePath")]` | `string` `FilePath` (required) | ✅ |
+| `resultFilePath` | `string` с `[JsonPropertyName("resultFilePath")]` | `string` `ResultFilePath` (required) | ✅ |
+| `options` | `JsonElement?` с `[JsonPropertyName("options")]` | `Dictionary<string, string>?` `Options` | ⚠️ Тип разный, но JSON совместим |
+
+### ResultFile DTO
+
+| Поле | RevitBIMFusion | TelegramBot | Статус |
+|------|---------------|-------------|--------|
+| `contractVersion` | `string` = "0.1" с `[JsonPropertyName("contractVersion")]` | ❌ **Отсутствует** | ❌ **CRITICAL** |
+| `status` | `ResultStatus` enum (`Done`/`Failed`/`Cancelled`) с `JsonStringEnumConverter(camelCase)` | `string` `Status`, проверяет `"done"`/`"failed"` | ⚠️ `cancelled` не распознаётся, но для production OK |
+| `errorMessage` | `string?` с `[JsonPropertyName("errorMessage")]` | `string?` `ErrorMessage` | ✅ |
+| `errorDetails` | `string?` с `[JsonPropertyName("errorDetails")]` | ❌ **Отсутствует** | ❌ |
+| `outputFiles` | `IReadOnlyList<string>` с `[JsonPropertyName("outputFiles")]` | `List<string>` `OutputFiles` | ✅ |
+
+### Что нужно исправить в TelegramBot
+
+1. **Добавить `contractVersion` в `TaskFile`** — `string?` с JSON-именем `"contractVersion"`. 
+   - Если поле отсутствует — AddIn трактует как старый task-файл (совместимость).
+   - Если поле присутствует и не `"0.1"` — AddIn возвращает `ResultFile.Failed("Unsupported contract version: ...")`.
+
+2. **Добавить `contractVersion` в `ResultFile`** — `string` = `"0.1"` с JSON-именем `"contractVersion"`. 
+   - Worker может в будущем проверять версию, чтобы не читать результат от устаревшего AddIn.
+
+3. **Добавить `errorDetails` в `ResultFile`** — `string?` с JSON-именем `"errorDetails"`.
+   - Опционально: заполняется только при неожиданных исключениях (stack trace).
+   - Worker не обязан читать это поле, но может показывать пользователю для диагностики.
+
+4. **Рассмотреть `ResultStatus` enum** — вместо `string` для `Status`. Сейчас функционально OK,
+   но при добавлении `"cancelled"` в будущем понадобится обновить проверку.
+
+### Что НЕ требует изменений
+
+- `Options` type mismatch (`JsonElement?` vs `Dictionary<string, string>?`) — функционально совместимо,
+  т.к. Worker пишет `{}` и никогда не заполняет. При появлении реальных опций — синхронизировать тип.
+- JSON casing — обе стороны используют camelCase (явно или по умолчанию). ✅
+- Атомарная запись — обе стороны используют `.tmp` → rename паттерн. ✅
+
+---
+
+## Реализация в RevitBIMFusion
+
 | Контракт | Класс / файл |
 |---------|-------------|
 | Чтение TaskFile | `TaskFileParser` — `WorkerBridge/Core/JsonIo.cs` |
 | Запись ResultFile | `ResultFileWriter` — `WorkerBridge/Core/JsonIo.cs` |
 | TaskFile DTO | `TaskFile` — `WorkerBridge/Core/Contracts.cs` |
 | ResultFile DTO | `ResultFile` — `WorkerBridge/Core/Contracts.cs` |
+| JSON schemas | [`Docs/TaskFile.schema.json`](TaskFile.schema.json), [`Docs/ResultFile.schema.json`](ResultFile.schema.json) |
 | Интерфейс исполнителя | `IBimTaskExecutor` — `WorkerBridge/Core/IBimTaskExecutor.cs` |
 | Production-исполнитель | `BimTaskExecutor` — `RevitBIMFusion/Infrastructure/Worker/BimTaskExecutor.cs` (делегирует в `ExportCoordinator`) |
 | Хендлер команды | `WorkerCommandHandler` — `WorkerBridge/Commands/WorkerCommandHandler.cs` |
-| Диспетчер | `WorkerDispatchedCommand` — `RevitBIMFusion/Commands/Dispatched/` |
+| Диспетчер | `WorkerCommand` — `RevitBIMFusion/Commands/Dispatched/` |

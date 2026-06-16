@@ -1,7 +1,8 @@
 ﻿using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Architecture;
 using Autodesk.Revit.UI;
-using System.Diagnostics;
+using Microsoft.Extensions.Logging;
+using Nice3point.Revit.Extensions;
 using Color = Autodesk.Revit.DB.Color;
 using Level = Autodesk.Revit.DB.Level;
 using View = Autodesk.Revit.DB.View;
@@ -12,13 +13,14 @@ namespace RevitUtils.Helpers
     {
         #region 3dView
 
-        public static View3D Create3DView(Document doc, string viewName)
+        public static View3D Create3DView(Document doc, string viewName, ILogger? logger = null)
         {
             View3D? view3d = null;
 
-            ViewFamilyType viewFamly = new FilteredElementCollector(doc)
-                .OfClass(typeof(ViewFamilyType)).Cast<ViewFamilyType>()
-                .First(q => q.ViewFamily == ViewFamily.ThreeDimensional);
+            ViewFamilyType viewFamly = doc.CollectElements()
+                .OfClass<ViewFamilyType>()
+                .Cast<ViewFamilyType>()
+                .First(vft => vft.ViewFamily == ViewFamily.ThreeDimensional);
 
             using (Transaction trx = new(doc, "Create3DView"))
             {
@@ -34,7 +36,7 @@ namespace RevitUtils.Helpers
                     }
                     catch (Exception ex)
                     {
-                        Debug.Fail(ex.Message);
+                        logger?.LogError(ex, "Failed to create 3D view '{ViewName}' in document", viewName);
 
                         if (!trx.HasEnded())
                         {
@@ -54,7 +56,7 @@ namespace RevitUtils.Helpers
 
         public static View3D Get3dView(Document doc, string viewName = "3DView")
         {
-            foreach (View3D view3d in new FilteredElementCollector(doc).OfClass(typeof(View3D)).OfType<View3D>())
+            foreach (View3D view3d in doc.CollectElements().OfClass<View3D>())
             {
                 if (!view3d.IsTemplate && view3d.Name.Equals(viewName))
                 {
@@ -77,7 +79,7 @@ namespace RevitUtils.Helpers
             }
             Document doc = uidoc.Document;
             string viewName = prefix + level.Name.Trim();
-            foreach (ViewPlan plan in new FilteredElementCollector(doc).OfClass(typeof(ViewPlan)).OfType<ViewPlan>())
+            foreach (ViewPlan plan in doc.CollectElements().OfClass<ViewPlan>())
             {
                 if (!plan.IsTemplate && level.Id.Equals(plan.GenLevel.Id))
                 {
@@ -94,8 +96,9 @@ namespace RevitUtils.Helpers
 
             TransactionHelper.CreateTransaction(doc, "CreateFloorPlan", () =>
             {
-                ViewFamilyType vft = new FilteredElementCollector(doc)
-                .OfClass(typeof(ViewFamilyType)).Cast<ViewFamilyType>()
+                ViewFamilyType vft = doc.CollectElements()
+                .OfClass<ViewFamilyType>()
+                .Cast<ViewFamilyType>()
                 .First(x => ViewFamily.FloorPlan == x.ViewFamily);
                 floorPlan = ViewPlan.Create(doc, vft.Id, level.Id);
                 floorPlan.DisplayStyle = DisplayStyle.ShadingWithEdges;
@@ -112,7 +115,7 @@ namespace RevitUtils.Helpers
 
         #region Settings
 
-        public static void SetViewSettings(Document doc, View view, ViewDiscipline discipline, DisplayStyle style, ViewDetailLevel detail)
+        public static void SetViewSettings(Document doc, View view, ViewDiscipline discipline, DisplayStyle style, ViewDetailLevel detail, ILogger? logger = null)
         {
             using Transaction trans = new(doc);
             try
@@ -132,7 +135,7 @@ namespace RevitUtils.Helpers
             }
             finally
             {
-                Debug.WriteLine("Set View settings");
+                logger?.LogDebug("Set view settings for {ViewName}", view.Name);
             }
 
         }
@@ -186,7 +189,7 @@ namespace RevitUtils.Helpers
 
         #region Categories
 
-        public static void SetCategoriesToVisible(Document doc, View view, IList<BuiltInCategory>? toHide = default)
+        public static void SetCategoriesToVisible(Document doc, View view, IList<BuiltInCategory>? toHide = default, ILogger? logger = null)
         {
             using Transaction trx = new(doc, "CategoriesVisible");
 
@@ -220,7 +223,7 @@ namespace RevitUtils.Helpers
             }
             finally
             {
-                Debug.WriteLine("Set categories to visible");
+                logger?.LogDebug("Set categories to visible for view {ViewName}", view.Name);
 
                 if (!trx.HasEnded())
                 {
@@ -247,7 +250,7 @@ namespace RevitUtils.Helpers
             }
         }
 
-        public static bool SetCategoryVisibleSafe(View view, BuiltInCategory category)
+        public static bool SetCategoryVisibleSafe(View view, BuiltInCategory category, ILogger? logger = null)
         {
             try
             {
@@ -266,7 +269,7 @@ namespace RevitUtils.Helpers
             }
             catch (Autodesk.Revit.Exceptions.InvalidOperationException ex)
             {
-                Debug.WriteLine($"Cannot modify category {category}: {ex.Message}");
+                logger?.LogWarning(ex, "Cannot modify category visibility for {Category}", category);
             }
 
             return false;
@@ -279,9 +282,7 @@ namespace RevitUtils.Helpers
         public static ElementId GetSolidFillPatternId(Document doc)
         {
             ElementId solidFillPatternId = ElementId.InvalidElementId;
-            FilteredElementCollector collector = new FilteredElementCollector(doc)
-            .WherePasses(new ElementClassFilter(typeof(FillPatternElement)));
-            foreach (FillPatternElement fp in collector.OfType<FillPatternElement>())
+            foreach (FillPatternElement fp in doc.CollectElements().OfClass<FillPatternElement>())
             {
                 FillPattern pattern = fp.GetFillPattern();
                 if (pattern != null && pattern.IsSolidFill)
@@ -345,9 +346,9 @@ namespace RevitUtils.Helpers
 
         #region ViewSheet
 
-        public static void OpenView(UIDocument uidoc, View view)
+        public static void OpenView(UIDocument uidoc, View view, ILogger? logger = null)
         {
-            ActivateView(uidoc, view);
+            ActivateView(uidoc, view, logger);
 
             IList<UIView> allviews = uidoc.GetOpenUIViews();
 
@@ -369,14 +370,14 @@ namespace RevitUtils.Helpers
                     }
                     catch (Exception ex)
                     {
-                        Debug.Fail(ex.Message);
+                        logger?.LogError(ex, "Failed to close view {ViewId} while opening {ViewName}", uv.ViewId, view.Name);
                     }
                 }
             }
         }
 
 
-        private static void ActivateView(UIDocument uidoc, View view)
+        private static void ActivateView(UIDocument uidoc, View view, ILogger? logger = null)
         {
             lock (uidoc)
             {
@@ -387,11 +388,11 @@ namespace RevitUtils.Helpers
                 }
                 catch (Exception ex)
                 {
-                    Debug.Fail(ex.Message);
+                    logger?.LogError(ex, "Failed to activate view {ViewName}", view.Name);
                 }
                 finally
                 {
-                    Debug.WriteLine($"Activated view: {view.Name}");
+                    logger?.LogDebug("Activated view: {ViewName}", view.Name);
                 }
             }
         }
@@ -427,7 +428,7 @@ namespace RevitUtils.Helpers
         }
 
 
-        public static void HideElementsInView(Document doc, IList<Element> elements, View activeView)
+        public static void HideElementsInView(Document doc, IList<Element> elements, View activeView, ILogger? logger = null)
         {
             List<ElementId> hideIds = [];
 
@@ -455,7 +456,7 @@ namespace RevitUtils.Helpers
                 }
                 finally
                 {
-                    Debug.WriteLine("Hided elements");
+                    logger?.LogDebug("Hidden {Count} elements in view {ViewName}", hideIds.Count, activeView.Name);
 
                     if (!trx.HasEnded())
                     {
@@ -469,12 +470,11 @@ namespace RevitUtils.Helpers
         public static bool IsElementVisibleInView(this View view, Element element)
         {
             FilterRule idRule = ParameterFilterRuleFactory.CreateEqualsRule(new ElementId(BuiltInParameter.ID_PARAM), element.Id);
-            FilteredElementCollector collector = new FilteredElementCollector(element.Document, view.Id)
+            return element.Document.CollectElements(view.Id)
                 .WherePasses(new ElementCategoryFilter(element.Category.Id))
                 .WherePasses(new ElementParameterFilter(idRule))
-                .WhereElementIsNotElementType();
-
-            return collector.Any();
+                .WhereElementIsNotElementType()
+                .Any();
         }
 
     }

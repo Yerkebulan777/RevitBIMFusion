@@ -16,6 +16,11 @@
     </ItemGroup>
 
     <ItemGroup>
+        <!-- M2.6: PDF printer migration -->
+        <PackageReference Include="iTextSharp"/>
+    </ItemGroup>
+
+    <ItemGroup>
         <ProjectReference Include="..\CommonUtils\CommonUtils.csproj"/>
         <ProjectReference Include="..\RevitUtils\RevitUtils.csproj"/>
     </ItemGroup>

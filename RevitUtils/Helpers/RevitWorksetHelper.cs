@@ -1,5 +1,5 @@
 ﻿using Autodesk.Revit.DB;
-using System.Diagnostics;
+using Microsoft.Extensions.Logging;
 using System.Text;
 using System.Text.RegularExpressions;
 using View = Autodesk.Revit.DB.View;
@@ -9,7 +9,7 @@ namespace RevitUtils.Helpers
 {
     internal static class RevitWorksetHelper
     {
-        public static void SetWorksetsToVisible(Document doc, View view)
+        public static void SetWorksetsToVisible(Document doc, View view, ILogger? logger = null)
         {
             if (doc.IsWorkshared)
             {
@@ -46,11 +46,11 @@ namespace RevitUtils.Helpers
                 }
                 catch (Exception ex)
                 {
-                    Debug.Fail(ex.Message);
+                    logger?.LogError(ex, "Failed to set worksets to visible in view {ViewName}", view.Name);
                 }
                 finally
                 {
-                    Debug.WriteLine($"Set worksets to visible");
+                    logger?.LogDebug("Set worksets to visible for view {ViewName}", view.Name);
 
                     if (!trx.HasEnded())
                     {
@@ -61,7 +61,7 @@ namespace RevitUtils.Helpers
         }
 
 
-        public static void HideWorksetsByPattern(Document doc, View view, string pattern)
+        public static void HideWorksetsByPattern(Document doc, View view, string pattern, ILogger? logger = null)
         {
             IList<Workset> worksetList = new FilteredWorksetCollector(doc).OfKind(WorksetKind.UserWorkset).ToWorksets();
             worksetList = worksetList.Where(w => Regex.IsMatch(w.Name, pattern, RegexOptions.IgnoreCase)).ToList();
@@ -110,7 +110,7 @@ namespace RevitUtils.Helpers
                         }
                         finally
                         {
-                            Debug.WriteLine($"\n{builder}");
+                            logger?.LogDebug("Workset hide operation: {Info}", builder.ToString());
                         }
                     }
 

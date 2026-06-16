@@ -1,5 +1,5 @@
 ﻿using Autodesk.Revit.DB;
-using System.Diagnostics;
+using Microsoft.Extensions.Logging;
 
 
 namespace RevitUtils.Helpers
@@ -29,7 +29,7 @@ namespace RevitUtils.Helpers
         /// <summary>
         /// Получает все вложенные семействa из семейства
         /// </summary>
-        public static List<FamilyInstance> GetNestedFamilies(Document doc, FamilyInstance parent)
+        public static List<FamilyInstance> GetNestedFamilies(Document doc, FamilyInstance parent, ILogger? logger = null)
         {
             List<FamilyInstance> nestedInstances = [];
 
@@ -47,7 +47,7 @@ namespace RevitUtils.Helpers
             }
             catch (Exception ex)
             {
-                Debug.WriteLine($"Error getting nested families: {ex.Message}");
+                logger?.LogWarning(ex, "Error getting nested families for parent {ParentId}", parent.Id);
             }
 
             return nestedInstances;

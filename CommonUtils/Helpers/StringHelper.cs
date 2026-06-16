@@ -11,11 +11,12 @@ namespace CommonUtils.Helpers
         {
             if (!string.IsNullOrEmpty(textLine) && textLine.Length > lenght)
             {
-                int emptyIndex = textLine.LastIndexOf(string.Empty, lenght);
+                // Ищем последний пробел до указанной длины, чтобы оборвать на границе слова
+                int spaceIndex = textLine.LastIndexOf(' ', lenght);
 
-                if (emptyIndex != -1)
+                if (spaceIndex != -1)
                 {
-                    textLine = $"{textLine.Substring(0, emptyIndex).Trim()}...";
+                    textLine = $"{textLine.Substring(0, spaceIndex).Trim()}...";
                 }
             }
 

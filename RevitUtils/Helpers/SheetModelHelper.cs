@@ -1,5 +1,7 @@
 using Autodesk.Revit.DB;
 using CommonUtils.Helpers;
+using Microsoft.Extensions.Logging;
+using Nice3point.Revit.Extensions;
 using RevitUtils.Models;
 using System.Text;
 
@@ -85,7 +87,7 @@ namespace RevitUtils.Helpers
                 string sheetNumber = viewSheet.SheetNumber;
                 string sheetName = viewSheet.Name;
 
-                if (!SheetExportValidation.HasRequiredSheetName(sheetNumber, sheetName, errors))
+                if (!SheetValidation.HasRequiredSheetName(sheetNumber, sheetName, errors))
                 {
                     fallbackOrder++;
                     continue;
@@ -153,8 +155,8 @@ namespace RevitUtils.Helpers
 
         private static IEnumerable<ViewSheet> GetBrowserVisibleSheets(Document doc, BrowserOrganization? organization)
         {
-            IEnumerable<ViewSheet> sheets = new FilteredElementCollector(doc)
-                .OfClass(typeof(ViewSheet))
+            IEnumerable<ViewSheet> sheets = doc.CollectElements()
+                .OfClass<ViewSheet>()
                 .Cast<ViewSheet>()
                 .Where(sheet => sheet.IsValidObject && sheet.CanBePrinted && !sheet.IsPlaceholder);
 
@@ -170,11 +172,10 @@ namespace RevitUtils.Helpers
         {
             Dictionary<ElementId, FamilyInstance> titleBlocksBySheetId = [];
 
-            IEnumerable<FamilyInstance> titleBlocks = new FilteredElementCollector(doc)
+            FilteredElementCollector titleBlocks = doc.CollectElements()
                 .OfCategory(BuiltInCategory.OST_TitleBlocks)
-                .OfClass(typeof(FamilyInstance))
-                .WhereElementIsNotElementType()
-                .Cast<FamilyInstance>();
+                .OfClass<FamilyInstance>()
+                .WhereElementIsNotElementType();
 
             foreach (FamilyInstance titleBlock in titleBlocks)
             {
@@ -319,11 +320,12 @@ namespace RevitUtils.Helpers
         /// </summary>
         private static bool IsValidSheet(string groupName, string sheetName)
         {
-            bool nameCheck = !string.IsNullOrWhiteSpace(sheetName) && sheetName.Length > 5;
-            bool symbolCheck = !groupName.Contains("#") && !sheetName.Contains("#");
-            // M0.5: Убран магический фильтр digitalSheetNumber is > 0 and < 500
-            // Листы с номерами 0, 1-500, 500+ теперь проходят одинаково.
-            return symbolCheck && nameCheck;
+            // Только проверка на пустое имя и # в имени. 
+            // M0.5: убран магический фильтр digitalSheetNumber is > 0 and < 500.
+            // M3.6: убран Length > 5 — короткие имена листов больше не исключаются.
+            return !string.IsNullOrWhiteSpace(sheetName)
+                && !groupName.Contains("#")
+                && !sheetName.Contains("#");
         }
 
         private static SheetBrowserSortKey GetEffectiveSortKey(SheetModel sheet)
@@ -337,7 +339,7 @@ namespace RevitUtils.Helpers
         }
 
         public static bool HasSheets(Document doc) =>
-            new FilteredElementCollector(doc).OfClass(typeof(ViewSheet)).FirstElement() is not null;
+            doc.CollectElements().OfClass<ViewSheet>().Any();
 
         /// <summary>
         /// Получает чистый номер листа

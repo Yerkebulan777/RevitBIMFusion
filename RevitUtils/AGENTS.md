@@ -58,8 +58,8 @@
 | Класс | Назначение |
 |-------|-----------|
 | `ParameterHelper` | Get/Set параметров по имени или BuiltInParameter |
-| `SharedParameterHelper` | Работа с общими параметрами (.txt файлы) |
-| `GlobalParameterHelper` | Глобальные параметры проекта |
+| `SharedParamHelper` | Работа с общими параметрами (.txt файлы) |
+| `GlobalParamHelper` | Глобальные параметры проекта |
 
 ## Виды и листы
 
@@ -92,7 +92,7 @@
 | `LevelHelper` | Поиск ближайшего уровня, создание |
 | `GroupHelper` | Распуск и создание групп |
 | `MassHelper` | Работа с концептуальными массами |
-| `MassVisibilityHelper` | Управление видимостью масс |
+| `MassVisibility` | Управление видимостью масс |
 
 ## Связи и системы
 
@@ -111,7 +111,7 @@
 | Класс | Назначение |
 |-------|-----------|
 | `WarningSwallower` | `IFailuresPreprocessor` — подавляет предупреждения в транзакции |
-| `FailureHandlingService` | Высокоуровневая обёртка над `FailuresAccessor` |
+| `FailureService` | Высокоуровневая обёртка над `FailuresAccessor` |
 | `FailureHandlingCompatibility` | Кроссверсионные хелперы (pre/post Revit 2024 API) |
 | `RevitDialogHandler` | `IFailuresPreprocessor` для автоответа на диалоги |
 

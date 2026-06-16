@@ -7,15 +7,15 @@
 | Файл | Тип | Назначение |
 |------|-----|-----------|
 | `ICommandHandler.cs` | Interface | `Execute(CommandContext, out string message) → Result` |
-| `DispatchedRevitCommand.cs` | Generic class | Revit `IExternalCommand` обёртка; создаёт DI scope, резолвит `THandler`, ловит исключения |
+| `RevitCommand.cs` | Generic class | Revit `IExternalCommand` обёртка; создаёт DI scope, резолвит `THandler`, ловит исключения |
 | `CommandContext.cs` | Record/class | Иммутабельный снапшот: `Document`, `UiDocument`, `ActiveView`, `Selection` |
-| `CommandBehaviorAttribute.cs` | Attribute | Задаёт `TransactionMode` + `RegenerationOption`. Заменяет `[Transaction]` + `[Regeneration]`. |
+| `CommandBehavior.cs` | Attribute | Задаёт `TransactionMode` + `RegenerationOption`. Заменяет `[Transaction]` + `[Regeneration]`. |
 
 ### Паттерн использования
 
 ```csharp
 [CommandBehavior(TransactionMode.Manual, RegenerationOption.Manual)]
-public sealed class MyDispatchedCommand : DispatchedRevitCommand<MyHandler>;
+public sealed class MyDispatchedCommand : RevitCommand<MyHandler>;
 
 public sealed class MyHandler(ILogger<MyHandler> logger) : ICommandHandler
 {
@@ -44,7 +44,7 @@ var svc = ServiceProviderHost.GetRequiredService<MyService>();
 | Класс | Назначение |
 |-------|-----------|
 | `PathHelper` | Нормализация путей, cross-platform разделители |
-| `ExplorerWindowService` | Открыть папку в Explorer |
+| `ExplorerService` | Открыть папку в Explorer |
 | `FileUnlockHelper` | Разблокировка занятых файлов |
 
 ## Прочее

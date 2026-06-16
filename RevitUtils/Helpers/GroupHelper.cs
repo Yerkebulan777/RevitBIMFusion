@@ -1,5 +1,5 @@
 ﻿using Autodesk.Revit.DB;
-using System.Diagnostics;
+using Microsoft.Extensions.Logging;
 
 namespace RevitUtils.Helpers
 {
@@ -8,11 +8,11 @@ namespace RevitUtils.Helpers
         /// <summary>
         /// Разгруппировывает все группы и возвращает информацию для восстановления
         /// </summary>
-        public static Dictionary<string, List<string>> UngroupAllAndSaveInfo(Document doc)
+        public static Dictionary<string, List<string>> UngroupAllAndSaveInfo(Document doc, ILogger? logger = null)
         {
             Dictionary<string, List<string>> groupInfos = [];
 
-            CleanupUnusedGroupTypes(doc);
+            CleanupUnusedGroupTypes(doc, logger);
 
             TransactionHelper.CreateTransaction(doc, "UngroupAllGroups", () =>
             {
@@ -44,7 +44,7 @@ namespace RevitUtils.Helpers
         /// <summary>
         /// Очищает неиспользуемые типы групп
         /// </summary>
-        private static void CleanupUnusedGroupTypes(Document doc)
+        private static void CleanupUnusedGroupTypes(Document doc, ILogger? logger = null)
         {
             TransactionHelper.CreateTransaction(doc, "DeleteUnusedGroupTypes", () =>
             {
@@ -64,7 +64,7 @@ namespace RevitUtils.Helpers
                     }
                     catch (Exception ex)
                     {
-                        Debug.WriteLine($"Failed to delete group type {grt.Name}: {ex.Message}");
+                        logger?.LogWarning(ex, "Failed to delete group type {GroupTypeName}", grt.Name);
                     }
                 }
 
@@ -74,11 +74,11 @@ namespace RevitUtils.Helpers
         /// <summary>
         /// Восстанавливает группы
         /// </summary>
-        public static void RestoreGroups(Document doc, Dictionary<string, List<string>> groupInfos)
+        public static void RestoreGroups(Document doc, Dictionary<string, List<string>> groupInfos, ILogger? logger = null)
         {
             if (groupInfos == null || groupInfos.Count == 0)
             {
-                Debug.WriteLine("No groups to restore.");
+                logger?.LogDebug("No groups to restore.");
                 return;
             }
 
@@ -103,7 +103,7 @@ namespace RevitUtils.Helpers
                     }
                     catch (Exception ex)
                     {
-                        Debug.Fail($"Failed group: {kvp.Key} {ex.Message}");
+                        logger?.LogError(ex, "Failed to restore group '{GroupName}'", kvp.Key);
                     }
                 }
             });

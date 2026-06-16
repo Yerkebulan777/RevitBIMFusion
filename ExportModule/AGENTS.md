@@ -1,6 +1,6 @@
 # ExportModule — AI Agent Guide
 
-Экспорт активного документа Revit в **PDF** (через **PDFCreator** — виртуальный принтер с COM/.NET API + PDFsharp склейка), **DWG** (папка с файлами по листам) и **NWC** (Navisworks-экспорт 3D-вида).
+Экспорт активного документа Revit в **PDF** (через «Microsoft Print to PDF» — встроенный виртуальный принтер Windows 10+ + iTextSharp merge с bookmarks), **DWG** (папка с файлами по листам) и **NWC** (Navisworks-экспорт 3D-вида).
 
 > **⚠️ При работе с Revit API внутри этого модуля** (Tier 3): не пишите `new FilteredElementCollector(...)` / `new Transaction(...)` / `LookupParameter` / `UnitUtils.*` руками. Используйте хелперы из `RevitUtils.Helpers.*` (Tier 2). Если нужного хелпера нет — добавьте его в `RevitUtils`, а не дублируйте. Полное правило с диаграммой слоёв и списком конкретных мест для рефакторинга — в [CONTRIBUTING.md → Слои зависимостей](../../CONTRIBUTING.md#слои-зависимостей-revitutils--nice3pointrevitextensions).
 
@@ -15,27 +15,27 @@ ExportModule/
 ├── Services/                              # Service layer — общая операционная логика
 │   ├── ErrorCollector.cs                  # Сбор ошибок (замена StringBuilder errors)
 │   ├── DirectoryService.cs                # Создание папок с логгированием
-│   └── SheetExportService.cs              # Итерация по листам с обработкой ошибок
+│   ├── SheetExportService.cs              # Итерация по листам с обработкой ошибок
+│   ├── FileValidator.cs                   # (M2.6) verify файл создан + bounded retry
+│   └── PdfMerger.cs                       # (M2.6) склейка PDF через iTextSharp + закладки
+├── Configuration/
+│   └── PrinterPdfConfig.cs                # (M2.6) DTO настроек PDF-принтера (singleton, в коде)
 ├── Commands/
 │   ├── ExportSingleHandler.cs             # Базовый класс для single-format хендлеров
-│   ├── PrinterPdfExportCommandHandler.cs  # PDF-хендлер (все версии Revit)
-│   ├── DwgExportCommandHandler.cs         # DWG-хендлер
-│   └── NwcExportCommandHandler.cs         # NWC-хендлер
+│   ├── PrinterPdfHandler.cs  # (M2.6) PDF-хендлер (все версии Revit)
+│   ├── DwgHandler.cs         # DWG-хендлер
+│   └── NwcHandler.cs         # NWC-хендлер
 ├── Core/
 │   ├── IExportProcessor.cs                # Контракт процессора + ExportType enum
-│   ├── ExportRequest.cs                   # Входной DTO (immutable)
+│   ├── ExportRequest.cs                   # Входной DTO (immutable; StopOnFirstError для DWG)
 │   ├── ExportResult.cs                    # Выходной DTO (immutable, factories)
 │   ├── ExportCoordinator.cs               # Координатор: словарь процессоров + OpenFolder
 │   └── SheetLoader.cs                     # Централизованная загрузка листов (PDF/DWG)
-├── Processors/
-│   ├── BaseSheetExportProcessor.cs        # Абстрактный базовый класс PDF/DWG (Template Method)
-│   ├── PrinterPdfExportProcessor.cs       # PDF через виртуальный принтер + склейка (все версии Revit)
-│   ├── DwgExportProcessor.cs              # DWG per-sheet → folder
-│   └── NwcExportProcessor.cs              # NavisworksExportOptions на 3D-виде
-└── Infrastructure/
-    ├── PrintManager.cs                    # Управление печатью: PrintDocument, GUID-изоляция
-    ├── PdfMerger.cs                       # Склейка PDF через PDFsharp + закладки
-    └── PrinterPdfConfig.cs                # DTO настроек принтера из appsettings.json
+└── Processors/
+    ├── SheetProcessorBase.cs        # Абстрактный базовый класс PDF/DWG (Template Method)
+    ├── PrinterPdfProcessor.cs       # (M2.6) PDF через Microsoft Print to PDF + iTextSharp merge (все версии Revit)
+    ├── DwgExportProcessor.cs              # DWG per-sheet → folder
+    └── NwcExportProcessor.cs              # NavisworksExportOptions на 3D-виде
 ```
 
 ### Service Layer (`Services/`)
@@ -45,16 +45,18 @@ ExportModule/
 | Сервис | Назначение | Потребители |
 |--------|-----------|-------------|
 | `ErrorCollector` | Замена `StringBuilder errors` с ad-hoc `AppendLine`. `HasErrors`, `ToStringWithSummary()`. Конструируется внутри `SheetExportService` (не через DI). | `SheetExportService` (внутренне) |
-| `DirectoryService` | `EnsureCreated(path)` — создание папки с логгированием. Возвращает path для chaining. | `BaseSheetExportProcessor`, `NwcExportProcessor` |
-| `SheetExportService` | `ExportSheets(sheets, exportSheet, stopOnFirstError)` — единый цикл по листам с try/catch, сбором ошибок и stopOnFirstError. Возвращает `SheetExportBatchResult`. | `DwgExportProcessor` (и будущий `PrinterPdfExportProcessor`) |
+| `DirectoryService` | `EnsureCreated(path)` — создание папки с логгированием. Возвращает path для chaining. | `SheetProcessorBase`, `NwcExportProcessor` |
+| `SheetExportService` | `ExportSheets(sheets, exportSheet, stopOnFirstError)` — единый цикл по листам с try/catch, сбором ошибок и stopOnFirstError. Возвращает `SheetExportBatchResult`. | `DwgExportProcessor`, `PrinterPdfProcessor` |
+| `FileValidator` (M2.6) | `VerifyFileWithRetry(filePath, logger, retries, delayMs)` — bounded retry для асинхронной записи принтером. | `PrinterPdfProcessor` |
+| `PdfMerger` (M2.6) | `Combine(items, outputPath, addBookmarks)` — iTextSharp `PdfCopy` + `PdfOutline` bookmarks. | `PrinterPdfProcessor` |
 
 ## Поток (3 кнопки на риббоне)
 
 ```
-[Риббон]  PrinterPdfDispatchedCommand │ DwgDispatchedCommand │ NwcDispatchedCommand
-              └─ DispatchedRevitCommand<PrinterPdfExportCommandHandler> (CommonUtils)
-              └─ DispatchedRevitCommand<DwgExportCommandHandler>
-              └─ DispatchedRevitCommand<NwcExportCommandHandler>
+[Риббон]  PrinterPdfCommand │ DwgCommand │ NwcCommand
+              └─ RevitCommand<PrinterPdfHandler> (CommonUtils)
+              └─ RevitCommand<DwgHandler>
+              └─ RevitCommand<NwcHandler>
                    └─ DI-scope → ExportSingleHandler.Execute(...)
                         ├─ Проверка activeUIDocument
                         ├─ Build ExportRequest (ExportRequest.FromDocument)
@@ -62,66 +64,70 @@ ExportModule/
                         ├─ ExportCoordinator.Export(uidoc, ExportType.Xxx, request)
                         │     ├─ IExportProcessor.CanExport()
                         │     ├─ IExportProcessor.Execute(uidoc, request) → ExportResult
-                        │     └─ (если success) ExplorerWindowService.OpenFolder()
+                        │     └─ (если success) ExplorerService.OpenFolder()
                         └─ LogInformation("completed in {Elapsed:F2}s")
 ```
 
 Каждая кнопка экспортирует **только один формат**. Ошибки одного формата не блокируют другие.
-**PDF-кнопка доступна на всех версиях Revit, включая 2019** (через виртуальный принтер).
+**PDF-кнопка доступна на всех версиях Revit, включая 2019** (через встроенный принтер Windows 10+).
 
 Контракты DTO — [`ExportModule/ALGORITHM.md`](ALGORITHM.md#2-контракты-dto).
 
-### Поток печати PDF (PrinterPdfExportProcessor)
+### Поток печати PDF (PrinterPdfProcessor)
 
 ```
-PrinterPdfExportProcessor.Execute(uidoc, request):
-  ├─ Чтение PrinterPdfConfig из appsettings.json
-  ├─ Создание PrintManager
-  ├─ Для каждого листа:
-  │    ├─ GUID = Guid.NewGuid()
-  │    ├─ tempFile = Path.Combine(tempDir, ${GUID}.pdf)
-  │    ├─ Печать через PrintDocument на виртуальный PDF-принтер
-  │    │    └─ printerName, pageSettings, PrintToFile
-  │    ├─ File.Exists(tempFile) — bounded retry (3*500ms) + fallback по маске
-  │    └─ Сбор ошибок: ошибка на листе → добавляем в список → продолжаем
+PrinterPdfProcessor.Execute(uidoc, request):
+  ├─ DI: PrinterPdfConfig (singleton, defaults в коде)
+  ├─ Directory.CreateDirectory(exportDir)
+  ├─ SheetExportService.ExportSheets(sheets, perSheetPrint, !_config.ContinueOnError)
+  │   └─ perSheetPrint(sheet):
+  │        ├─ tempFile = %TEMP%/{RevitFileName}_{GUID}_{SheetNumber}.pdf
+  │        ├─ doc.PrintManager.SelectNewPrintDriver(_config.PrinterName)
+  │        ├─ doc.PrintManager.PrintToFileName = tempFile
+  │        ├─ doc.GetElement(sheet.ElementId) as ViewSheet → viewSheet
+  │        ├─ doc.PrintManager.SubmitPrint(viewSheet)
+  │        └─ FileValidator.VerifyFileWithRetry(tempFile, logger, 5, 200ms)
+  │              └─ true → printed.Add((sheet, tempFile))
+  │              └─ false → return false (error в ErrorCollector)
   │
-  ├─ Если все листы упали → ExportResult.Failure
-  ├─ PdfMerger.Merge(tempFiles, outputPath, sheetNumbers)
-  │    └─ PDFsharp: склейка + закладки "Лист {N}"
-  ├─ Удаление временных файлов
-  ├─ File.Exists(outputPath) — финальная проверка
-  └─ ExportResult.Success(outputPath)
+  ├─ Сортировка printed по SheetNumber
+  ├─ PdfMerger.Combine(ordered, finalPath, _config.AddBookmarks)
+  │   └─ iTextSharp: PdfCopy → per-sheet PdfReader → AddPage
+  │   └─ iTextSharp: PdfOutline(root, GotoLocalPage, "{SheetNumber} — {SheetName}")
+  ├─ Cleanup: File.Delete(tempFile) для каждого printed
+  └─ Return:
+       - все OK        → ExportResult.Success(finalPath, elapsed)
+       - частично      → ExportResult.Failure("Exported N/M sheets to {path}. Errors: ...")
+       - ничего        → ExportResult.Failure("No sheets printed. Errors: ...")
+       - merge failed  → ExportResult.Failure("PDF merge failed after N/M sheets printed. ...")
 ```
 
-## Виртуальный принтер: PDFCreator
+## Принтер: Microsoft Print to PDF (M2.6)
 
-### Почему PDFCreator
+### Почему Microsoft Print to PDF
 
-Для печати PDF используется [PDFCreator от pdfforge](https://www.pdfforge.org/pdfcreator/) — бесплатный виртуальный PDF-принтер с COM/.NET API.
+Для печати PDF используется **«Microsoft Print to PDF»** — встроенный в Windows 10+ виртуальный принтер. Управление через нативный Revit API `doc.PrintManager.SubmitPrint(viewSheet)`.
 
-| Альтернатива | COM API | Фоновая печать | Лицензия |
-|-------------|---------|---------------|----------|
-| **PDFCreator** | ✅ `PDFCreator.JobQueue` | ✅ Autosave (без диалогов) | ✅ AGPL, бесплатно |
-| PDF24 Creator | ⚠️ Registry + DocTool CLI | ⚠️ Через профили | ✅ Бесплатно |
-| BullZip | ✅ COM/.NET | — | ⚠️ До 10 пользователей |
-| MS Print to PDF | ❌ | ❌ Всегда диалог | ✅ Встроен |
+| Альтернатива | Статус | Причина отказа |
+|---|---|---|
+| **Microsoft Print to PDF** | ✅ **Выбран** | Встроен в Windows 10+, без COM/CLI/установки, нативный Revit API |
+| PDFCreator (pdfforge) | ❌ | COM API overhead, требует установки, лицензия AGPL |
+| PDF24 Creator | ❌ | Registry + CLI, требует профилей |
+| BullZip | ❌ | COM/.NET, лицензия до 10 пользователей |
+| Revit Internal (`doc.Export` + `PDFExportOptions`) | ❌ | Только R22+, перекрёстное загрязнение при параллельных процессах |
 
-### Фоновая печать (критическое требование)
+### Преимущества подхода
 
-Вся печать выполняется **полностью в фоне**:
-- Ни одного диалога: ни `PrintDialog`, ни `SaveFileDialog`, ни окна прогресса PDFCreator
-- PDFCreator в режиме **Autosave**: `UseAutosave = 1`, все окна отключены
-- Управление через COM API: `PdfCreatorComWrapper` задаёт `ColorModel`, `Dpi`, `Compression`, `FileNameTemplate=<Guid>`
-- Если принтер показывает окно — это баг
-- WorkerBridge (Telegram Bot): печать работает без графической сессии Windows
+- **Без диалогов:** `doc.PrintManager.SubmitPrint` + `PrintToFileName` — полностью программно, без UI.
+- **Без COM:** нативный Revit API, не зависит от внешних библиотек.
+- **R19+:** работает на всех целевых версиях Revit (принтер встроен в Windows 10+).
+- **Headless-готовность:** на CI/Telegram Bot сервере требуется Windows 10+ с установленным принтером (по умолчанию он есть). Без принтера — fail с понятной ошибкой в логе.
 
-### Ключевые файлы
+### Известные ограничения (отложено в M2.6‑followup)
 
-| Файл | Назначение |
-|------|------------|
-| `PdfCreatorComWrapper.cs` | Обёртка COM-интерфейса PDFCreator: `Initialize()`, `ConfigureAutosave()`, `WaitForJob()`, `Dispose()` |
-| `PrintManager.cs` | Менеджер печати: вызов PdfCreatorComWrapper, контроль временных файлов, retry |
-| `PrinterPdfConfig.cs` | DTO с настройками из `appsettings.json` |
+- **Custom paper sizes:** драйвер принтера «Microsoft Print to PDF» имеет фиксированный набор форматов (A0-A4, Letter, Tabloid). Для нестандартных размеров листов (custom title block) может обрезать. Решение: WinSpool P/Invoke для создания custom форматов (отложено).
+- **Per-format PrintSetting grouping:** каждый лист печатается со своим `PrintSetting` (вместо одного `PrintSetting` на группу форматов). Оптимизация из референса RevitBIMTool — не критично для MVP.
+- **Headless/CI detection:** сейчас если принтер не установлен — `SubmitPrint` бросает exception per-sheet, все листы failed. Для CI без GUI нужно либо установить принтер, либо fallback на R23+ `doc.Export`.
 
 ## Соглашения по папкам
 
@@ -130,7 +136,7 @@ PrinterPdfExportProcessor.Execute(uidoc, request):
 
 | Тип  | Папка      | Файл на выходе              | Источник опций |
 |------|------------|------------------------------|----------------|
-| PDF  | `03_PDF`   | `{RevitFileName}.pdf`        | `appsettings.json → PdfExport` |
+| PDF  | `03_PDF`   | `{RevitFileName}.pdf`        | `PrinterPdfConfig` (singleton, в коде) |
 | DWG  | `02_DWG/{RevitFileName}` | набор `.dwg` файлов по листам | `DwgExportProcessor.DefaultDwgOptions` |
 | NWC  | `05_NWC`   | `{RevitFileName}.nwc`        | `NwcExportProcessor.CreateNavisworksOptions` |
 
@@ -139,27 +145,27 @@ PrinterPdfExportProcessor.Execute(uidoc, request):
 | Условие | Что под ним |
 |---------|-------------|
 | `REVIT2019`  | `SheetModelHelper.GetViewSheetByNumber` — конструктор `FilterStringRule` требует булев `caseSensitive` (R23+ — нет). |
-| **–** | **PDF больше не использует `#if !REVIT2019`** — `PrinterPdfExportProcessor` печатает через `System.Drawing.Printing`, доступный на всех платформах. |
+| **–** | **PDF больше не использует `#if !REVIT2019`** — `PrinterPdfProcessor` печатает через `doc.PrintManager`, доступный на всех платформах. |
 
 ## Ключевые правила
 
 - **`TransactionMode.ReadOnly`** на всех dispatched commands — экспорт PDF/DWG/NWC не требует транзакции (NWC открывает свои внутри).
 - **NO `async/await` в `Execute`** — UI-поток Revit.
-- **Кэш листов** — оба процессора PDF/DWG идут через `SheetLoader.LoadForExport(doc)` → `SheetModelHelper.GetSortedSheetModels(doc, true, out _, out sheetErrors)`, который уже фильтрует листы по `CanBePrinted && !IsPlaceholder`. Загрузка централизована в `Core/SheetLoader.cs`.
+- **Кэш листов** — все процессоры идут через `SheetLoader.LoadForExport(doc)` → `SheetModelHelper.GetSortedSheetModels(doc, true, out _, out sheetErrors)`, который фильтрует листы по `CanBePrinted && !IsPlaceholder`. Загрузка централизована в `Core/SheetLoader.cs`.
 - **Ошибки листов** — отсутствующий, пустой или состоящий только из пробелов `SheetName` является ошибкой экспорта. Это не warning и не fallback на `SheetNumber`.
 - **Накопление ошибок** — все ошибки операции собираются через `ErrorCollector`; процессоры возвращают один `ExportResult.Failure(errors.ToStringWithSummary(...))`, чтобы WorkerBridge передал полный текст в `ResultFile.Failed(...)` для Telegram Bot.
 - **Контекст ошибки `SheetName`** — сообщение должно содержать минимум `SheetNumber`, чтобы пользователь мог исправить конкретный лист в Revit.
 - **Service Layer** — операционная логика выносится в `Services/` (code-structure принцип). Не дублировать `foreach+try/catch+StringBuilder` — использовать `SheetExportService.ExportSheets()`.
-- **PrinterPdfExportProcessor: File.Exists** — после печати каждого листа проверяется существование временного файла (bounded retry). После склейки — финальная проверка выходного файла.
-- **PrinterPdfExportProcessor: изоляция** — каждый временный PDF имеет уникальный GUID. При параллельных процессах Revit файлы не пересекаются.
-- **PrinterPdfExportProcessor: PDFsharp (MIT)** — склейка и закладки. Временные файлы удаляются после склейки.
-- **Настройки принтера** — читаются из `appsettings.json` (секция `PdfExport`). При отсутствии файла — hardcoded defaults.
+- **PrinterPdfProcessor: File.Exists** — после печати каждого листа проверяется существование временного файла (bounded retry, 5×200ms). После склейки — финальная проверка выходного файла.
+- **PrinterPdfProcessor: изоляция** — каждый временный PDF имеет уникальный GUID. При параллельных процессах Revit файлы не пересекаются.
+- **PrinterPdfProcessor: iTextSharp (LGPL/MPL)** — склейка и закладки. NuGet: `iTextSharp 5.5.13.5`. LGPL требует динамической линковки и сохранения лицензии (для open-source плагина ок).
+- **Настройки PDF** — `PrinterPdfConfig` singleton, defaults в свойствах. Изменить — отредактировать инициализатор в `ExportModuleModule.RegisterServices`.
 
 ## Как добавить новый формат
 
 1. Создать `Processors/{Fmt}ExportProcessor.cs` с реализацией `IExportProcessor`.
 2. Добавить значение в `ExportType` (`Core/IExportProcessor.cs`).
-3. Создать `{Fmt}ExportCommandHandler : ExportSingleHandler` и `{Fmt}DispatchedCommand : DispatchedRevitCommand<{Fmt}ExportCommandHandler>`.
+3. Создать `{Fmt}ExportCommandHandler : ExportSingleHandler` и `{Fmt}DispatchedCommand : RevitCommand<{Fmt}ExportCommandHandler>`.
 4. Зарегистрировать процессор и хендлер в `ExportModuleModule.RegisterServices`.
 5. Добавить кнопку в `RibbonPanelBuilder`.
 6. При необходимости — обновить `AGENTS.md` и `ALGORITHM.md`.
@@ -172,7 +178,7 @@ PrinterPdfExportProcessor.Execute(uidoc, request):
 
 - **`BimTaskExecutor` открывает папку экспорта в headless-режиме.** `ExportRequest.FromDocument` создаёт request с `OpenFolderAfterExport = true`. При запуске через WorkerBridge (Telegram Bot) на сервере открывается Explorer. Нужно передавать `OpenFolderAfterExport = false` явно (не читать из `TaskFile.options` — это нарушает контракт BimPluginContract.md). (M5)
 - **`Thread.Sleep(1000)` остаётся в `PathHelper.cs` и `RevitFileHelper.cs`.** Эти паузы используются для ожидания файловых операций — не в ExportModule, но потенциально медленные. Помечено для ревью в M2/M6.
-- **Пустые `catch { }` остались в `SharedParameterHelper.cs`.** Комментарий `/* best effort cleanup */` — ошибка проглатывается. Помечено для ревью в M3.
+- **Пустые `catch { }` остались в `SharedParamHelper.cs`.** Комментарий `/* best effort cleanup */` — ошибка проглатывается. Помечено для ревью в M3.
 
 ### 🟢 Low — косметика
 
@@ -192,20 +198,20 @@ PrinterPdfExportProcessor.Execute(uidoc, request):
 | CAD-импорты удаляются без спроса | ✅ Нет (M0.3) |
 | Мусорные 3D-виды после ошибки NWC | ✅ Чистятся (M0.4) |
 | Магический фильтр листов | ✅ Убран (M0.5) |
-| Revit internal PDF export (`PDFExportOptions`, `doc.Export`) | ✅ **Заменён на принтер** |
+| Revit internal PDF export (`PDFExportOptions`, `doc.Export`) | ✅ **Заменён на принтер** (M2.6) |
 | Service Layer duplication (`foreach+try/catch+StringBuilder`) | ✅ **Вынесено в `SheetExportService`** |
-| Сборка (0 errors, 0 new warnings) | ✅ `Debug.R25` |
+| Сборка (0 errors, 0 new warnings) | ✅ `Debug.R19`/`Debug.R23`/`Debug.R26` |
 
-### ✅ Завершено: миграция PDF на виртуальный принтер
+### ✅ Завершено: миграция PDF на виртуальный принтер (M2.6, 2026-06-16)
 
-- Старый `PdfExportProcessor` (internal Revit API) **полностью удалён** — больше не используется
-- Новый `PrinterPdfExportProcessor` — печать через `PrintDocument` на виртуальный PDF-принтер
-- Склейка и закладки через **PDFsharp (MIT)**
-- `PrinterPdfConfig` — настройки из `appsettings.json`
-- PDF доступен на **всех версиях Revit**, включая 2019 (без `#if !REVIT2019`)
-- `UseColorForPdf` удалён из `ExportRequest` → настройка цвета в конфиге
-- `StopOnFirstError` удалён из `ExportRequest` → `ContinueOnError` в конфиге
-- `File.Exists` проверка с bounded retry и fallback
+- Старый `PdfExportProcessor` (internal Revit API) **полностью удалён**
+- Новый `PrinterPdfProcessor` — печать через `doc.PrintManager.SubmitPrint` на «Microsoft Print to PDF»
+- Склейка и закладки через **iTextSharp 5.5.13.5** (LGPL/MPL, поддерживает net47+)
+- `PrinterPdfConfig` — singleton, defaults в коде (без `appsettings.json`)
+- PDF доступен на **всех версиях Revit, включая 2019** (без `#if !REVIT2019`)
+- `UseColorForPdf` удалён из `ExportRequest` (dead code)
+- `StopOnFirstError` **оставлен** (используется `DwgExportProcessor`)
+- `File.Exists` проверка с bounded retry (5×200ms) — `FileValidator`
 - GUID-изоляция для параллельных процессов Revit
 
 ### ✅ Завершено: Service Layer (2026-06-16)
@@ -214,7 +220,7 @@ PrinterPdfExportProcessor.Execute(uidoc, request):
 - `DirectoryService` — централизованное создание папок с логгированием
 - `SheetExportService` — единый цикл итерации по листам с try/catch и сбором ошибок
 - `DwgExportProcessor` переведён на `SheetExportService.ExportSheets()` — удалён ручной `foreach+StringBuilder`
-- `BaseSheetExportProcessor` и `NwcExportProcessor` переведены на `DirectoryService.EnsureCreated()`
+- `SheetProcessorBase` и `NwcExportProcessor` переведены на `DirectoryService.EnsureCreated()`
 
 ## Алгоритм
 

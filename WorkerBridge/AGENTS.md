@@ -29,7 +29,7 @@ Host (регистрирует IBimTaskExecutor):
 ## Поток
 
 ```
-WorkerDispatchedCommand (RevitBIMFusion/Commands/Dispatched/)
+WorkerCommand (RevitBIMFusion/Commands/Dispatched/)
   └─ WorkerCommandHandler.Execute(CommandContext, out message)
        ├─ ResolveTaskFilePath()            → сканирует CLI args, fallback OpenFileDialog
        ├─ TaskFileParser.Parse()           → TaskFile (валидация обязательных полей)

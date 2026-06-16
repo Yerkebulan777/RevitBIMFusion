@@ -19,7 +19,7 @@ public sealed record SheetExportBatchResult(
 /// <summary>
 /// Service for iterating over sheets with unified error handling.
 /// Replaces the duplicated foreach+try/catch+StringBuilder pattern
-/// in DwgExportProcessor and (future) PrinterPdfExportProcessor.
+/// in DwgExportProcessor and (future) PrinterPdfProcessor.
 /// </summary>
 /// <remarks>
 /// Orchestration concern: the caller decides what happens on success/failure
@@ -49,6 +49,9 @@ public sealed class SheetExportService(ILogger<SheetExportService> logger)
 
         ErrorCollector errors = new();
         int successCount = 0;
+        int total = sheets.Count;
+        const int progressInterval = 50; // Логируем прогресс каждые 50 листов
+        int nextProgressThreshold = progressInterval;
 
         foreach (SheetModel sheet in sheets)
         {
@@ -86,8 +89,26 @@ public sealed class SheetExportService(ILogger<SheetExportService> logger)
                 if (stopOnFirstError)
                     break;
             }
+
+            // M4: периодический прогресс в Information (виден в Release)
+            int processed = successCount + errors.Count;
+            if (processed >= nextProgressThreshold)
+            {
+                logger.LogInformation(
+                    "Export progress: {Processed} of {Total} sheets processed ({Success} ok, {Failed} failed)",
+                    processed, total, successCount, errors.Count);
+                nextProgressThreshold += progressInterval;
+            }
         }
 
-        return new SheetExportBatchResult(successCount, sheets.Count, errors);
+        // Финальный прогресс если листов > 0
+        if (total > 0)
+        {
+            logger.LogInformation(
+                "Export finished: {Processed} of {Total} sheets processed ({Success} ok, {Failed} failed)",
+                total, total, successCount, errors.Count);
+        }
+
+        return new SheetExportBatchResult(successCount, total, errors);
     }
 }

@@ -1,6 +1,6 @@
 ﻿using Autodesk.Revit.DB;
+using Microsoft.Extensions.Logging;
 using Microsoft.Win32;
-using System.Diagnostics;
 using System.IO;
 
 namespace CommonUtils.FileSystem
@@ -32,8 +32,25 @@ namespace CommonUtils.FileSystem
         }
 
         /// <summary>
-        /// Finds the parent project folder by the given path
+        /// Searches for a directory matching <paramref name="pattern"/> in the parent of <paramref name="filePath"/>.
+        /// Returns the matching directory path, or <c>null</c> if not found.
+        /// Unlike <see cref="LocateDirectory"/>, this method does NOT fall back to the parent directory.
         /// </summary>
+        public static string? TryFindDirectoryByPattern(string filePath, string pattern)
+        {
+            SearchOption opt = SearchOption.TopDirectoryOnly;
+            DirectoryInfo? dirInfo = Directory.GetParent(filePath);
+            return dirInfo?.FindFolder(pattern, opt);
+        }
+
+        /// <summary>
+        /// Finds the parent project folder by the given path.
+        /// If no folder matches the pattern, falls back to the parent directory of <paramref name="filePath"/>.
+        /// </summary>
+        /// <remarks>
+        /// NOTE: the fallback behavior means this method NEVER returns null when a parent directory exists.
+        /// For a strict search without fallback, use <see cref="TryFindDirectoryByPattern"/>.
+        /// </remarks>
         public static string LocateDirectory(string filePath, string pattern)
         {
             SearchOption opt = SearchOption.TopDirectoryOnly;
@@ -50,21 +67,23 @@ namespace CommonUtils.FileSystem
         }
 
         /// <summary>
-        /// Gets section name by file path
+        /// Gets section name by file path.
+        /// Searches for a folder matching one of the known section acronyms
+        /// (e.g. "AR", "AS", "KJ", etc.) in the parent chain.
         /// </summary>
         public static string GetSectionName(string filePath)
         {
             foreach (string section in SectionAcronyms)
             {
-                string tempPath = LocateDirectory(filePath, section);
+                string? foundPath = TryFindDirectoryByPattern(filePath, section);
 
-                if (!string.IsNullOrEmpty(tempPath))
+                if (foundPath is not null)
                 {
                     return section;
                 }
             }
 
-            throw new InvalidOperationException("Section not found!");
+            throw new InvalidOperationException($"Section not found for file: {filePath}");
         }
 
         /// <summary>
@@ -80,17 +99,19 @@ namespace CommonUtils.FileSystem
         }
 
         /// <summary>
-        /// Determines the section directory by file path
+        /// Determines the section directory by file path.
+        /// Searches for a folder matching one of the known section acronyms.
+        /// If none found, falls back to grandparent/parent directory of the Revit file.
         /// </summary>
         private static string LocateSectionDirectory(string filePath)
         {
             foreach (string section in SectionAcronyms)
             {
-                string tempPath = LocateDirectory(filePath, section);
+                string? foundPath = TryFindDirectoryByPattern(filePath, section);
 
-                if (!string.IsNullOrEmpty(tempPath))
+                if (foundPath is not null)
                 {
-                    return tempPath;
+                    return foundPath;
                 }
             }
 
@@ -98,6 +119,40 @@ namespace CommonUtils.FileSystem
             string? parentPath = dirInfo?.Parent?.FullName;
             string? grandParentPath = parentPath != null ? Path.GetDirectoryName(parentPath) : null;
             return grandParentPath ?? parentPath ?? dirInfo?.FullName ?? Path.GetDirectoryName(filePath) ?? filePath;
+        }
+
+        /// <summary>
+        /// Masks user-specific portion of a path for logging.
+        /// Converts "C:\Users\username\Project\Export\file.dwg" to "...\Project\Export\file.dwg".
+        /// Keeps at least the last 2 directory components + filename.
+        /// If path is short or null, returns as-is.
+        /// </summary>
+        public static string SanitizeForLog(string? path)
+        {
+            if (string.IsNullOrWhiteSpace(path))
+                return path ?? string.Empty;
+
+            try
+            {
+                string? directoryName = Path.GetDirectoryName(path);
+                string fileName = Path.GetFileName(path);
+
+                if (string.IsNullOrEmpty(directoryName))
+                    return fileName;
+
+                // Разбиваем на компоненты и берём последние 2
+                // TakeLast() не доступен на .NET Framework 4.7/4.8, используем Skip
+                string[] parts = directoryName.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                int skipCount = Math.Max(0, parts.Length - 2);
+                List<string> tail = [.. parts.Skip(skipCount)];
+                tail.Add(fileName);
+
+                return "..." + Path.DirectorySeparatorChar + string.Join(Path.DirectorySeparatorChar.ToString(), tail);
+            }
+            catch
+            {
+                return path ?? string.Empty;
+            }
         }
 
         /// <summary>
@@ -122,7 +177,7 @@ namespace CommonUtils.FileSystem
         /// <summary>
         /// Creates directory if it doesn't exist
         /// </summary>
-        public static void EnsureDirectory(string path)
+        public static void EnsureDirectory(string path, ILogger? logger = null)
         {
             if (!string.IsNullOrWhiteSpace(path))
             {
@@ -145,7 +200,7 @@ namespace CommonUtils.FileSystem
                 }
                 catch (Exception ex)
                 {
-                    Debug.Fail($"Error creating directory: {ex.Message}");
+                    logger?.LogError(ex, "Error creating directory '{Path}'", path);
                 }
             }
         }
@@ -153,7 +208,7 @@ namespace CommonUtils.FileSystem
         /// <summary>
         /// Deletes existing file at the specified path
         /// </summary>
-        public static void DeleteExistsFile(string filePath)
+        public static void DeleteExistsFile(string filePath, ILogger? logger = null)
         {
             if (File.Exists(filePath))
             {
@@ -163,7 +218,7 @@ namespace CommonUtils.FileSystem
                 }
                 catch (Exception ex)
                 {
-                    Debug.Fail($"Error deleting file: {ex.Message}");
+                    logger?.LogError(ex, "Error deleting file '{Path}'", filePath);
                 }
             }
         }
@@ -233,6 +288,8 @@ namespace CommonUtils.FileSystem
         {
             int counter = 0;
 
+            // ВНИМАНИЕ: Thread.Sleep блокирует UI-поток Revit. Этот метод вызывается
+            // только из фоновых I/O операций, не из Revit API команд.
             while (counter < duration)
             {
                 counter++;
@@ -241,7 +298,6 @@ namespace CommonUtils.FileSystem
 
                 if (File.Exists(filePath))
                 {
-                    Debug.Print($"Waiting: {counter} seconds");
                     return true;
                 }
             }

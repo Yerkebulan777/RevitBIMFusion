@@ -3,7 +3,7 @@ using Xunit;
 
 namespace RevitUtils.Tests.Helpers;
 
-public class SheetModelHelperTests
+public class SheetHelperTests
 {
     [Fact]
     public void SortByBrowserOrder_keeps_sheets_without_browser_group()

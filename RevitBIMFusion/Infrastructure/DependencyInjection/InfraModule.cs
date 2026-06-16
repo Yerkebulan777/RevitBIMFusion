@@ -5,9 +5,9 @@ namespace RevitBIMFusion.Infrastructure.DependencyInjection;
 /// <summary>
 /// Registers shared infrastructure services for the add-in.
 /// На данный момент все сервисы регистрируются в модульных RegisterServices.
-/// InfrastructureModule оставлен как точка расширения для cross-module зависимостей.
+/// InfraModule оставлен как точка расширения для cross-module зависимостей.
 /// </summary>
-public static class InfrastructureModule
+public static class InfraModule
 {
     public static void RegisterServices(IServiceCollection services)
     {

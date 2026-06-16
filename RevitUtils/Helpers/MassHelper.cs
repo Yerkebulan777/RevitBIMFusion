@@ -1,6 +1,6 @@
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Structure;
-using System.Diagnostics;
+using Microsoft.Extensions.Logging;
 using System.IO;
 
 namespace RevitUtils.Helpers;
@@ -36,14 +36,14 @@ public static class MassHelper
     /// <param name="heightInFeet">Высота формы в футах</param>
     /// <param name="baseLevel">Базовый уровень</param>
     /// <param name="configureParameters">Опциональный callback для добавления кастомных параметров в FamilyManager внутри транзакции</param>
-    public static FamilyInstance? CreateMassGeometry(Document doc, IList<Curve> boundaryCurves, double heightInFeet, Level baseLevel, Action<Document>? configureParameters = null)
+    public static FamilyInstance? CreateMassGeometry(Document doc, IList<Curve> boundaryCurves, double heightInFeet, Level baseLevel, Action<Document>? configureParameters = null, ILogger? logger = null)
     {
         if (boundaryCurves is null || boundaryCurves.Count < 3)
         {
             throw new ArgumentException($"At least 3 boundary curves required. Got: {boundaryCurves?.Count ?? 0}", nameof(boundaryCurves));
         }
 
-        string templatePath = GetMassTemplatePath(doc.Application);
+        string templatePath = GetMassTemplatePath(doc.Application, logger);
 
         if (string.IsNullOrEmpty(templatePath))
         {
@@ -99,7 +99,7 @@ public static class MassHelper
 
     }
 
-    private static string GetMassTemplatePath(Autodesk.Revit.ApplicationServices.Application app)
+    private static string GetMassTemplatePath(Autodesk.Revit.ApplicationServices.Application app, ILogger? logger = null)
     {
         const string massTemplateKeyword = "формообразующий элемент";
         string templateFolder = app.FamilyTemplatePath;
@@ -108,7 +108,7 @@ public static class MassHelper
         {
             DirectoryInfo templateDirectory = new(templateFolder);
             DirectoryInfo? rootDirectory = templateDirectory.Parent;
-            Debug.WriteLine(rootDirectory);
+            logger?.LogDebug("Mass template root directory: {Path}", rootDirectory?.FullName);
 
             if (rootDirectory == null)
             {

@@ -123,14 +123,14 @@
         "type": "Project",
         "dependencies": {
           "Microsoft.Extensions.Logging.Abstractions": "[9.0.3, )",
-          "Nice3point.Revit.Toolkit": "[2026.*, )"
+          "Nice3point.Revit.Toolkit": "[2023.*, )"
         }
       },
       "revitutils": {
         "type": "Project",
         "dependencies": {
           "CommonUtils": "[0.4.0-beta, )",
-          "Nice3point.Revit.Extensions": "[2026.*, )"
+          "Nice3point.Revit.Extensions": "[2023.*, )"
         }
       },
       "Microsoft.Extensions.Logging.Abstractions": {
@@ -145,15 +145,15 @@
       },
       "Nice3point.Revit.Extensions": {
         "type": "CentralTransitive",
-        "requested": "[2026.*, )",
-        "resolved": "2026.1.2",
-        "contentHash": "6EHZoEW+UGOx2op/VNjzPPqu/JRG6WMu8TsgKt9QUuiLrWrqSdLuvlDidvB5VX/Omth8B4x3fb0BFFvnU0E4DA=="
+        "requested": "[2023.*, )",
+        "resolved": "2023.5.2",
+        "contentHash": "MnPg3IT2YO3xIFZraDo1k+QOUpNMLyJX948SvsNmHrV5OnOl9vP5MK7Ob6aeDCKhSRKyy/XV+8Aw5hCtQiH4fA=="
       },
       "Nice3point.Revit.Toolkit": {
         "type": "CentralTransitive",
-        "requested": "[2026.*, )",
-        "resolved": "2026.1.0",
-        "contentHash": "K6Oe0R4jFNDkvCfa2eDU0hWTqHQvysqs7kgEocY7I5h0yWP+7zQ8C/PZqNs1H6zPQrAwX6ndIZz+Vs4LSd3X4g=="
+        "requested": "[2023.*, )",
+        "resolved": "2023.4.0",
+        "contentHash": "w1+nBhI8tr1E/hrHqr5EU4aUIizj2+Hoa06RGwcQI7nnPRbMTL798hmEe+VHsaDrtt2v9pzK4gZtv8uTqrYXGw=="
       }
     }
   }

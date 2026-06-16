@@ -1,7 +1,7 @@
 ﻿using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Mechanical;
 using Autodesk.Revit.DB.Plumbing;
-using System.Diagnostics;
+using Microsoft.Extensions.Logging;
 
 namespace RevitUtils.Helpers
 {
@@ -67,7 +67,7 @@ namespace RevitUtils.Helpers
         }
 
 
-        public static List<Element> FilterPipesAndFittingsByMaxDiameter(Document doc, double diameter)
+        public static List<Element> FilterPipesAndFittingsByMaxDiameter(Document doc, double diameter, ILogger? logger = null)
         {
             List<Element> result = [];
 
@@ -123,7 +123,7 @@ namespace RevitUtils.Helpers
 
             }
 
-            Debug.WriteLine($"Total pipes {result.Count} count");
+            logger?.LogDebug("Filtered pipes and fittings by max diameter: {Count} results", result.Count);
 
             return result;
         }

@@ -20,4 +20,4 @@ namespace RevitBIMFusion.Commands.Dispatched;
 /// </para>
 /// </remarks>
 [CommandBehavior(TransactionMode.ReadOnly, RegenerationOption.Manual)]
-public sealed class WorkerDispatchedCommand : DispatchedRevitCommand<WorkerCommandHandler>;
+public sealed class WorkerCommand : RevitCommand<WorkerCommandHandler>;

@@ -5,7 +5,7 @@ namespace RevitUtils.Helpers
     // ForgeTypeId unavailable in REVIT2019 — все публичные методы этого хелпера
     // завязаны на ForgeTypeId specTypeId. В R19 хелпер не компилируется.
 #if !REVIT2019
-    public static class GlobalParameterHelper
+    public static class GlobalParamHelper
     {
         /// <summary>
         /// Универсальный метод для создания или получения Глобального Параметра.

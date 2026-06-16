@@ -209,13 +209,13 @@ StringBuilder builder = new(folderItems.Count());
 | ~~`WorkerCommandHandler` — `ResultFile` не пишется при exception (`catch` → `return Result.Failed` до `ResultFileWriter.Write`)~~ | — | ✅ **Закрыт 2026-06-16**: `try/finally` в `WorkerCommandHandler.Execute` + `ResultFileWriter.WriteSafe` (fallback на `.error.json`). Manual reproduction — `Docs/WorkerBridge/ERROR_SCENARIOS.md` (6 сценариев) |
 | `BimTaskExecutor` — `OpenFolderAfterExport = true` в headless-режиме (откроет Explorer на сервере) | 🔴 High | Не реализовано → **M2.5** (выделен в отдельный milestone) |
 | `BimTaskExecutor` — `ResultFile.Status = "done"` magic string; нет `ContractVersion` поля; "Unknown command" вместо "NotImplemented yet" | 🔴 High | Не реализовано → **M5.2** |
-| `DispatchedRevitCommand.Execute` — `LogDebug` для start/finish на КАЖДУЮ команду + `MinimumLevel.Debug()` в `LoggingExtensions` (M4 говорит не писать Debug, код пишет) | 🟠 Medium | Не реализовано → **M4** (дополнен) |
+| `RevitCommand.Execute` — `LogDebug` для start/finish на КАЖДУЮ команду + `MinimumLevel.Debug()` в `LoggingExtensions` (M4 говорит не писать Debug, код пишет) | 🟠 Medium | Не реализовано → **M4** (дополнен) |
 | 3× Tier 3 → Tier 0 в `CanExport` (Pdf, Dwg, NwcExportProcessor используют `new FilteredElementCollector` в обход `RevitUtils`/`Nice3point`) | 🟠 Medium | Задокументировано в `CONTRIBUTING.md:632-647` → **M3.5** (выделен) |
 | `Debug.Fail`/`Debug.WriteLine` в 5+ helper-классах (`ViewHelper`, `LinkHelper`, `PathHelper`) вместо `ILogger.LogError`. На `Release.R25/R26` исключения не доходят до Serilog-файла → **silent failure** в production | 🔴 **CRITICAL** | Code review 2026-06-16 → **M3.6** |
 | Бессмысленный `catch (Exception) { throw; }` в `TransactionHelper.cs:20-23` и `ScheduleHelper.cs:31-35` — маскирует состояние транзакции (был ли `Commit` до исключения) | 🔴 **CRITICAL** | Code review 2026-06-16 → **M3.6** |
-| Пустой `catch { }` в `SharedParameterHelper.cs:58-59` (`/* best effort cleanup */`) | 🟠 Medium | Упомянуто в `ExportModule/AGENTS.md` (известный техдолг) → **M3.6** |
+| Пустой `catch { }` в `SharedParamHelper.cs:58-59` (`/* best effort cleanup */`) | 🟠 Medium | Упомянуто в `ExportModule/AGENTS.md` (известный техдолг) → **M3.6** |
 | `FilteredElementCollector` без `using` в `ViewHelper.cs:57` (`Get3dView`) — потенциальная утечка `IDisposable` на каждом вызове | 🟠 Medium | Code review 2026-06-16 → **M3.6** |
-| String concat в цикле `output += "\n" + ...` в `FailureHandlingService.cs:89` — O(N²) аллокаций на длинных списках failures | 🟢 Low | Code review 2026-06-16 → **M3.6** (performance) |
+| String concat в цикле `output += "\n" + ...` в `FailureService.cs:89` — O(N²) аллокаций на длинных списках failures | 🟢 Low | Code review 2026-06-16 → **M3.6** (performance) |
 | Wrapper-методы `OpenFolder` в 3 процессорах без добавленной логики — pure delegate, DRY/SRP violation | 🟢 Low | Code review 2026-06-16 → **M3.6** (YAGNI) |
 | `Nice3point.Revit.Toolkit` — объявлен, не используется | 🟡 Low | Мёртвая зависимость → **M0.5** |
 | `Nice3point.Revit.Api.RevitAPIMacros` — объявлен, не используется | 🟡 Low | Мёртвая зависимость → **M0.5** |
@@ -227,7 +227,7 @@ StringBuilder builder = new(folderItems.Count());
 
 ## 7. Если бы я начинал проект заново
 
-1. **Оставить** паттерн `DispatchedRevitCommand<THandler>` + DI — оправдал себя.
+1. **Оставить** паттерн `RevitCommand<THandler>` + DI — оправдал себя.
 2. **Использовать** `Nice3point.Revit.Extensions` с первого дня — не писать свои хелперы.
 3. **CI/CD с первого коммита** — GitHub Actions на Windows.
 4. **Immutable DTO с `record`** — меньше кода, иммутабельность бесплатно.

@@ -4,14 +4,14 @@ using Xunit;
 
 namespace RevitUtils.Tests.Helpers;
 
-public class SheetExportValidationTests
+public class SheetValidationTests
 {
     [Fact]
     public void AppendMissingSheetNameError_adds_sheet_number_context()
     {
         StringBuilder errors = new();
 
-        SheetExportValidation.AppendMissingSheetNameError(errors, "A-101");
+        SheetValidation.AppendMissingSheetNameError(errors, "A-101");
 
         string message = errors.ToString();
         Assert.Contains("A-101", message);
@@ -23,7 +23,7 @@ public class SheetExportValidationTests
     {
         StringBuilder errors = new();
 
-        bool isValid = SheetExportValidation.HasRequiredSheetName("A-102", " ", errors);
+        bool isValid = SheetValidation.HasRequiredSheetName("A-102", " ", errors);
 
         Assert.False(isValid);
         Assert.Contains("A-102", errors.ToString());

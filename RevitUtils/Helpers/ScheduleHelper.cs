@@ -1,10 +1,11 @@
 ﻿using Autodesk.Revit.DB;
+using Microsoft.Extensions.Logging;
 
 namespace RevitUtils.Helpers
 {
     public static class ScheduleHelper
     {
-        public static ViewSchedule CreateSchedule(Document doc, string name, ElementId categoryId)
+        public static ViewSchedule CreateSchedule(Document doc, string name, ElementId categoryId, ILogger? logger = null)
         {
             ViewSchedule? schedule = null;
 
@@ -28,8 +29,9 @@ namespace RevitUtils.Helpers
 
                     _ = t.Commit();
                 }
-                catch (Exception)
+                catch (Exception ex)
                 {
+                    logger?.LogError(ex, "Failed to create schedule '{ScheduleName}'", name);
                     _ = t.RollBack();
                     throw;
                 }

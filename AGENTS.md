@@ -52,7 +52,7 @@ dotnet build -c "Debug.R26"   # .NET 8.0-windows (Revit 2026)
 > Полное описание — [`Docs/Architecture.md`](Docs/Architecture.md).
 
 - **Module System:** `XxxModule.RegisterServices(IServiceCollection)` → явно в `ServiceCollectionBuilder.Build()`.
-- **Command Pattern:** `DispatchedRevitCommand<THandler>` (обёртка Revit API) → `ICommandHandler.Execute(CommandContext, out string)` (бизнес-логика).
+- **Command Pattern:** `RevitCommand<THandler>` (обёртка Revit API) → `ICommandHandler.Execute(CommandContext, out string)` (бизнес-логика).
 - **Dependency Injection:** `ServiceProviderHost.GetRequiredService<T>()` или constructor injection.
 - **Logging:** `ILogger<T>` via DI → `~/Documents/RevitBIMFusion/RevitBIMFusion.log` (Serilog).
 

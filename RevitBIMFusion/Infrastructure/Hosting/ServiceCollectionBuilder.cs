@@ -21,7 +21,7 @@ public static class ServiceCollectionBuilder
 
         services.AddTransient<ILogger>(sp => sp.GetRequiredService<ILoggerFactory>().CreateLogger("Default"));
 
-        InfrastructureModule.RegisterServices(services);
+        InfraModule.RegisterServices(services);
         ExportModuleModule.RegisterServices(services);
         WorkerBridgeModule.RegisterServices(services);
         services.AddSingleton<IBimTaskExecutor, BimTaskExecutor>();

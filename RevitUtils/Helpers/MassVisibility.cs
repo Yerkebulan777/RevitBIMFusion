@@ -1,20 +1,20 @@
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
-using System.Diagnostics;
+using Microsoft.Extensions.Logging;
 
 namespace RevitUtils.Helpers;
 
-public static class MassVisibilityHelper
+public static class MassVisibility
 {
-    public static void EnableMassVisibility(View view)
+    public static void EnableMassVisibility(View view, ILogger? logger = null)
     {
         using Transaction visibilityTrans = new(view.Document, "Enable Mass Visibility");
         _ = visibilityTrans.Start();
-        _ = EnableMassVisibilityOnView(view);
+        _ = EnableMassVisibilityOnView(view, logger);
         _ = visibilityTrans.Commit();
     }
 
-    private static bool EnableMassVisibilityOnView(View view)
+    private static bool EnableMassVisibilityOnView(View view, ILogger? logger = null)
     {
         if (view is View3D or ViewPlan)
         {
@@ -39,13 +39,13 @@ public static class MassVisibilityHelper
                 }
             }
 
-            modified |= ViewHelper.SetCategoryVisibleSafe(view, BuiltInCategory.OST_Mass);
-            modified |= ViewHelper.SetCategoryVisibleSafe(view, BuiltInCategory.OST_MassFloor);
+            modified |= ViewHelper.SetCategoryVisibleSafe(view, BuiltInCategory.OST_Mass, logger);
+            modified |= ViewHelper.SetCategoryVisibleSafe(view, BuiltInCategory.OST_MassFloor, logger);
 
             return modified;
         }
 
-        Debug.WriteLine($"View type {view.GetType().Name} does not support mass visibility.");
+        logger?.LogDebug("View type {ViewType} does not support mass visibility.", view.GetType().Name);
         return false;
     }
 

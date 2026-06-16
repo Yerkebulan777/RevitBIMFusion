@@ -238,8 +238,8 @@ private static PaperSize? FindPaperSize(string formatName, PaperSize.KnownPaperS
 
 ```
 [Кнопка PDF на риббоне]
-  └─ PrinterPdfDispatchedCommand : DispatchedRevitCommand<PrinterPdfExportCommandHandler>
-       └─ PrinterPdfExportCommandHandler.Execute()
+  └─ PrinterPdfCommand : RevitCommand<PrinterPdfHandler>
+       └─ PrinterPdfHandler.Execute()
             ├─ Проверка активного документа
             ├─ Загрузка листов через SheetLoader.LoadForExport(doc)
             ├─ Чтение конфига PrinterPdfConfig (appsettings.json)
@@ -436,9 +436,9 @@ services.AddSingleton(pdfConfig);
 
 | Файл | Назначение |
 |------|------------|
-| `ExportModule/Processors/PrinterPdfExportProcessor.cs` | Новый процессор: группировка по форматам + печать + склейка |
-| `ExportModule/Commands/PrinterPdfExportCommandHandler.cs` | Новый хендлер |
-| `RevitBIMFusion/Commands/Dispatched/PrinterPdfDispatchedCommand.cs` | Новый dispatched command |
+| `ExportModule/Processors/PrinterPdfProcessor.cs` | Новый процессор: группировка по форматам + печать + склейка |
+| `ExportModule/Commands/PrinterPdfHandler.cs` | Новый хендлер |
+| `RevitBIMFusion/Commands/Dispatched/PrinterPdfCommand.cs` | Новый dispatched command |
 | `ExportModule/Infrastructure/PrintManager.cs` | Менеджер: PrintDocument, группировка, retry, File.Exists |
 | `ExportModule/Infrastructure/SheetSizeDetector.cs` | Определение формата листа через GetPrintManager, маппинг ISO |
 | `ExportModule/Infrastructure/PdfMerger.cs` | Склейка PDF через PDFsharp + закладки |
@@ -449,8 +449,8 @@ services.AddSingleton(pdfConfig);
 
 | Файл | Изменение |
 |------|-----------|
-| `ExportModule/ExportModuleModule.cs` | Заменить регистрации: PdfExportProcessor → PrinterPdfExportProcessor; PdfExportCommandHandler → PrinterPdfExportCommandHandler |
-| `RevitBIMFusion/Infrastructure/Ui/RibbonPanelBuilder.cs` | Ссылка на `PrinterPdfDispatchedCommand` (без `#if !REVIT2019`) |
+| `ExportModule/ExportModuleModule.cs` | Заменить регистрации: PdfExportProcessor → PrinterPdfProcessor; PdfExportCommandHandler → PrinterPdfHandler |
+| `RevitBIMFusion/Infrastructure/Ui/RibbonPanelBuilder.cs` | Ссылка на `PrinterPdfCommand` (без `#if !REVIT2019`) |
 | `RevitBIMFusion/Infrastructure/Hosting/ServiceCollectionBuilder.cs` | Добавить загрузку `appsettings.json` + регистрацию `PrinterPdfConfig` |
 | `ExportModule/Core/ExportRequest.cs` | Удалить `UseColorForPdf`, `StopOnFirstError` |
 | `Directory.Packages.props` | Добавить `PDFsharp` |
@@ -490,7 +490,7 @@ services.AddSingleton(pdfConfig);
 
 ## 10. Условная компиляция
 
-- Новый `PrinterPdfExportProcessor` **не требует** `#if !REVIT2019` — `System.Drawing.Printing` доступен на всех платформах
+- Новый `PrinterPdfProcessor` **не требует** `#if !REVIT2019` — `System.Drawing.Printing` доступен на всех платформах
 - **Кнопка PDF будет доступна на Revit 2019** — это новое поведение
 - Совместимость:
   - `net47` (.NET Framework 4.7) — `System.Drawing.Printing` встроен ✅
@@ -524,8 +524,8 @@ services.AddSingleton(pdfConfig);
 
 | Задача | Описание |
 |--------|----------|
-| 3.1 | Создать `PrinterPdfExportProcessor` — полная интеграция |
-| 3.2 | Создать `PrinterPdfExportCommandHandler` + `PrinterPdfDispatchedCommand` |
+| 3.1 | Создать `PrinterPdfProcessor` — полная интеграция |
+| 3.2 | Создать `PrinterPdfHandler` + `PrinterPdfCommand` |
 | 3.3 | Обновить `ExportModuleModule.RegisterServices` |
 | 3.4 | Обновить `RibbonPanelBuilder` (убрать `#if !REVIT2019`) |
 | 3.5 | Удалить старый код (`PdfExportProcessor`, `PdfExportCommandHandler`, `PdfDispatchedCommand`) |
@@ -588,5 +588,5 @@ services.AddSingleton(pdfConfig);
 | `PrintManager` | Класс управления печатью: PrintDocument, группы, retry, File.Exists |
 | `PdfMerger` | Класс склейки временных PDF через PDFsharp + закладки |
 | `PrinterPdfConfig` | DTO настроек из appsettings.json |
-| `PrinterPdfExportProcessor` | IExportProcessor — замена старому PdfExportProcessor |
+| `PrinterPdfProcessor` | IExportProcessor — замена старому PdfExportProcessor |
 | GUID-изоляция | Каждый временный PDF имеет уникальный GUID в имени |

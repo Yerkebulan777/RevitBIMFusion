@@ -61,7 +61,7 @@ dotnet clean
 ```csharp
 // RevitBIMFusion/Commands/Dispatched/
 [CommandBehavior(TransactionMode.ReadOnly, RegenerationOption.Manual)]
-public sealed class MyDispatchedCommand : DispatchedRevitCommand<MyHandler>;
+public sealed class MyDispatchedCommand : RevitCommand<MyHandler>;
 
 // YourModule/Commands/
 public sealed class MyHandler(ILogger<MyHandler> logger, MyService service) : ICommandHandler
@@ -203,6 +203,38 @@ grep -rn "get_Geometry\|Thread\.Sleep\|catch\s*\{" --include="*.cs"
 | `doc.Delete(cadImportIds)` без backup | `NwcExportProcessor.PrepareDocumentForNwcExport` | Потеря CAD-импортов | 🔴 В M0 |
 | Магический фильтр `sheetNumber < 500` | `SheetModelHelper.IsValidSheet` | Листы молча не экспортируются | 🔴 В M0 |
 | `ToDictionary` без защиты от дубликатов | `ExportCoordinator` | Crash при дубле ExportType | 🔴 В M0 |
+| `catch { }` без логирования | `SharedParamHelper` | Ошибки clean-up temp-файлов проглатываются | 🟡 M3.6 |
+| `catch (Exception)` без логирования | `ScheduleHelper` | Ошибка удаления спецификации теряется | 🟡 M3.6 |
+| `Debug.Fail` вместо `logger.LogError` | 5+ helper-классов | Silent failure в Release | 🔴 M3.6 |
+
+### Чек-лист ревью по Error Handling (M3.6)
+
+Эти правила **дополняют** общий чек-лист слабых мест выше. Каждый PR должен проверяться на:
+
+1. **Никаких `Debug.Fail` / `Debug.WriteLine` в production-коде.** 
+   - Исключение: только под `#if DEBUG` с явным комментарием WHY.
+   - Вместо этого: `ILogger?` параметр со значением по умолчанию `null` (для static helpers).
+
+2. **`catch` всегда логирует с контекстом или пробрасывает с логированием.**
+   - ❌ `catch (Exception) { throw; }` — маскирует состояние транзакции.
+   - ✅ `catch (Exception ex) { logger?.LogError(ex, "Context"); throw; }`
+   - Пустой `catch { }` запрещён. Даже `/* best effort cleanup */` требует `catch (IOException ex) { logger?.LogDebug(ex, "..."); }`.
+
+3. **`FilteredElementCollector` всегда через `using` или `Nice3point`-extension.**
+   - `new FilteredElementCollector(...)` → `doc.CollectElements().OfClass<T>()` (Nice3point сам разруливает lifetime).
+   - Если нужен двухпроходный коллектор с viewId: `doc.CollectElements(viewId).WhereElementIsNotElementType()`.
+
+4. **Static helpers с потенциальными ошибками принимают `ILogger?`.**
+   - Параметр по умолчанию `null` для обратной совместимости.
+   - Вызывающий передаёт свой `ILogger<T>`.
+
+5. **String concat в цикле запрещён.**
+   - ❌ `output += line;` в foreach.
+   - ✅ `StringBuilder` снаружи цикла: `StringBuilder sb = new(); foreach (...) { sb.AppendLine(line); }`.
+
+6. **Wrapper-методы без собственной логики запрещены (YAGNI).**
+   - ❌ `private static void OpenFolder(string path) => ExplorerService.OpenFolder(path);`
+   - ✅ Вызывать `ExplorerService.OpenFolder(path)` напрямую.
 
 ---
 

@@ -50,8 +50,17 @@ public static class LoggingExtensions
         ];
 
         LoggerConfiguration loggerConfig = new LoggerConfiguration()
+#if DEBUG
             .MinimumLevel.Debug()
-            .WriteTo.Debug(outputTemplate: LogTemplate);
+            .WriteTo.Debug(outputTemplate: LogTemplate)
+#else
+            .MinimumLevel.Information()
+#endif
+            ;
+
+        // M4: retention 31 день, размер одного файла до 10 MB
+        const int retainedFileCount = 31;
+        const int fileSizeLimit = 10 * 1024 * 1024; // 10 MB
 
         // Добавляем отдельный файл для каждого модуля
         foreach (string module in modules)
@@ -63,6 +72,8 @@ public static class LoggingExtensions
                     moduleLogPath,
                     outputTemplate: LogTemplate,
                     rollingInterval: RollingInterval.Day,
+                    retainedFileCountLimit: retainedFileCount,
+                    fileSizeLimitBytes: fileSizeLimit,
                     shared: true));
         }
 
@@ -74,6 +85,8 @@ public static class LoggingExtensions
                 mainLogPath,
                 outputTemplate: LogTemplate,
                 rollingInterval: RollingInterval.Day,
+                retainedFileCountLimit: retainedFileCount,
+                fileSizeLimitBytes: fileSizeLimit,
                 shared: true));
 
         Serilog.ILogger logger = loggerConfig.CreateLogger();
@@ -83,7 +96,11 @@ public static class LoggingExtensions
         services.AddLogging(builder =>
         {
             builder.ClearProviders();
+#if DEBUG
             builder.SetMinimumLevel(LogLevel.Debug);
+#else
+            builder.SetMinimumLevel(LogLevel.Information);
+#endif
             builder.AddSerilog(logger, dispose: true);
         });
 

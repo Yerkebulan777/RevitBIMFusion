@@ -54,8 +54,8 @@ public sealed record CommandContext
         View activeView = uidoc.ActiveView
             ?? throw new InvalidOperationException("No active view.");
 
-        IReadOnlyList<ElementId> selection = uidoc.Selection is { } sel
-            ? (IReadOnlyList<ElementId>)sel.GetElementIds()
+        IReadOnlyList<ElementId> selection = uidoc.Selection?.GetElementIds() is { } sel
+            ? sel.ToList()
             : Array.Empty<ElementId>();
 
         return new CommandContext(

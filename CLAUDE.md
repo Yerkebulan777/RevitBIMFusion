@@ -88,7 +88,7 @@ To add a new module:
 Commands follow a dispatch pattern separating Revit API plumbing from business logic:
 
 1. **Dispatched Command** (in `RevitBIMFusion/Commands/Dispatched/`):
-   - Inherits `DispatchedRevitCommand<THandler>`
+   - Inherits `RevitCommand<THandler>`
    - Decorated with `[CommandBehavior(TransactionMode, RegenerationOption)]` (replaces old `[Transaction]` + `[Regeneration]` pair)
    - Automatically resolves handler from DI via `GetRequiredService<THandler>()`
 
@@ -102,7 +102,7 @@ Example:
 ```csharp
 // In RevitBIMFusion/Commands/Dispatched/
 [CommandBehavior(TransactionMode.ReadOnly, RegenerationOption.Manual)]
-public sealed class MyDispatchedCommand : DispatchedRevitCommand<MyHandler>;
+public sealed class MyDispatchedCommand : RevitCommand<MyHandler>;
 
 // In YourModule/Commands/
 public sealed class MyHandler(ILogger<MyHandler> logger, MyService service) : ICommandHandler
@@ -131,13 +131,13 @@ public sealed class MyHandler(ILogger<MyHandler> logger, MyService service) : IC
 - Use structured logging: `_logger.LogInformation("Processing {Count} items", count)`
 
 ### MVVM Pattern
-- **Not used.** The current architecture is handler-based (`ICommandHandler` in `CommonUtils.Commands` invoked by `DispatchedRevitCommand<THandler>`). No `ViewModels/`, no XAML `Views/`, no `CommunityToolkit.Mvvm` dependency. If a future module needs WPF UI, follow the standard WPF `UserControl` + code-behind pattern and inject services via constructor.
+- **Not used.** The current architecture is handler-based (`ICommandHandler` in `CommonUtils.Commands` invoked by `RevitCommand<THandler>`). No `ViewModels/`, no XAML `Views/`, no `CommunityToolkit.Mvvm` dependency. If a future module needs WPF UI, follow the standard WPF `UserControl` + code-behind pattern and inject services via constructor.
 
 ## Project Structure
 
 ### Core Projects
 - **RevitBIMFusion**: Main add-in entry point, DI setup, ribbon UI, command dispatchers
-- **CommonUtils**: Shared utilities, command infrastructure (`ICommandHandler`, `DispatchedRevitCommand<THandler>`, `CommandContext`, `CommandBehaviorAttribute`), hosting (`ServiceProviderHost`)
+- **CommonUtils**: Shared utilities, command infrastructure (`ICommandHandler`, `RevitCommand<THandler>`, `CommandContext`, `CommandBehavior`), hosting (`ServiceProviderHost`)
 - **RevitUtils**: Revit API helpers and extension methods
 
 ### Feature Modules

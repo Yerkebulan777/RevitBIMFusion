@@ -9,12 +9,12 @@ namespace CommonUtils.Commands;
 /// подходят для большинства read-only команд.
 /// </summary>
 [AttributeUsage(AttributeTargets.Class, Inherited = true, AllowMultiple = false)]
-public sealed class CommandBehaviorAttribute : Attribute
+public sealed class CommandBehavior : Attribute
 {
     public TransactionMode TransactionMode { get; }
     public RegenerationOption Regeneration { get; }
 
-    public CommandBehaviorAttribute(
+    public CommandBehavior(
         TransactionMode transactionMode = TransactionMode.Manual,
         RegenerationOption regeneration = RegenerationOption.Manual)
     {

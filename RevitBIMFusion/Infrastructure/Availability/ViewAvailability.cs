@@ -2,7 +2,7 @@ using Autodesk.Revit.UI;
 
 namespace RevitBIMFusion.Infrastructure.Availability;
 
-public class GraphicalViewAvailabilityController : IExternalCommandAvailability
+public class ViewAvailability : IExternalCommandAvailability
 {
     public bool IsCommandAvailable(UIApplication applicationData, CategorySet selectedCategories)
     {

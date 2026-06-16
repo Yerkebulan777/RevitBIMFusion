@@ -1,11 +1,11 @@
 ﻿using Autodesk.Revit.DB;
-using System.Diagnostics;
+using Microsoft.Extensions.Logging;
 
 namespace RevitUtils.Helpers
 {
     internal static class LinkHelper
     {
-        public static void CheckAndRemoveUnloadedLinks(Document doc)
+        public static void CheckAndRemoveUnloadedLinks(Document doc, ILogger? logger = null)
         {
             FilteredElementCollector collector = new(doc);
             collector = collector.OfClass(typeof(RevitLinkType));
@@ -36,31 +36,31 @@ namespace RevitUtils.Helpers
                                     if (!isLoaded && attachmentType == AttachmentType.Overlay)
                                     {
                                         // Если тип наложение удалить
-                                        TryDeleteLink(doc, id, linkTypeName);
+                                        TryDeleteLink(doc, id, linkTypeName, logger);
                                     }
                                     else if (!isLoaded && attachmentType == AttachmentType.Attachment)
                                     {
                                         // Если тип прикрепление загрузить
-                                        TryReloadLink(linkType, linkTypeName);
+                                        TryReloadLink(linkType, linkTypeName, logger);
                                     }
                                 }
                                 else
                                 {
-                                    TryDeleteLink(doc, id, linkTypeName);
+                                    TryDeleteLink(doc, id, linkTypeName, logger);
                                 }
                             }
                         }
                     }
 
                     TransactionStatus status = trans.Commit();
-                    Debug.WriteLine($"status: {status}");
+                    logger?.LogDebug("Link check completed with status {Status}", status);
                 }
             }
 
         }
 
 
-        private static void TryReloadLink(RevitLinkType linkType, string linkTypeName)
+        private static void TryReloadLink(RevitLinkType linkType, string linkTypeName, ILogger? logger = null)
         {
             try
             {
@@ -68,12 +68,12 @@ namespace RevitUtils.Helpers
             }
             catch (Exception ex)
             {
-                Debug.Fail("Failed Reload: " + ex.Message);
+                logger?.LogError(ex, "Failed to reload link '{LinkName}'", linkTypeName);
             }
         }
 
 
-        private static void TryDeleteLink(Document doc, ElementId id, string linkTypeName)
+        private static void TryDeleteLink(Document doc, ElementId id, string linkTypeName, ILogger? logger = null)
         {
             try
             {
@@ -81,7 +81,7 @@ namespace RevitUtils.Helpers
             }
             catch (Exception ex)
             {
-                Debug.Fail("Failed Delete: " + ex.Message);
+                logger?.LogError(ex, "Failed to delete link '{LinkName}' (id={LinkId})", linkTypeName, id);
             }
         }
 

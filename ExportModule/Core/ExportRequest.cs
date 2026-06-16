@@ -13,7 +13,6 @@ public class ExportRequest
     public string RevitFileName { get; }
     public string BaseExportDirectory { get; }
     public bool OpenFolderAfterExport { get; }
-    public bool UseColorForPdf { get; }
     public bool StopOnFirstError { get; }
 
     private ExportRequest(
@@ -21,21 +20,18 @@ public class ExportRequest
         string revitFileName,
         string baseExportDirectory,
         bool openFolderAfterExport,
-        bool useColorForPdf,
         bool stopOnFirstError)
     {
         RevitFilePath = revitFilePath;
         RevitFileName = revitFileName;
         BaseExportDirectory = baseExportDirectory;
         OpenFolderAfterExport = openFolderAfterExport;
-        UseColorForPdf = useColorForPdf;
         StopOnFirstError = stopOnFirstError;
     }
 
     public static ExportRequest FromDocument(
         Document doc,
         bool openFolderAfterExport = true,
-        bool useColorForPdf = true,
         bool stopOnFirstError = true)
     {
         string revitFilePath = PathHelper.GetRevitFilePath(doc);
@@ -47,7 +43,6 @@ public class ExportRequest
             revitFileName,
             baseExportDirectory,
             openFolderAfterExport,
-            useColorForPdf,
             stopOnFirstError);
     }
 }

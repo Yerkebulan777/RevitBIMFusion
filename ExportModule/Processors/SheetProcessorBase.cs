@@ -8,7 +8,7 @@ using RevitUtils.Models;
 
 namespace ExportModule.Processors
 {
-    public abstract class BaseSheetExportProcessor(ILogger logger, DirectoryService directoryService) : IExportProcessor
+    public abstract class SheetProcessorBase(ILogger logger, DirectoryService directoryService) : IExportProcessor
     {
         public abstract ExportType Type { get; }
         public abstract string FileExtension { get; }

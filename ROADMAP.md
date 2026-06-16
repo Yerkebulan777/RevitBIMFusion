@@ -17,7 +17,7 @@
 
 | Компонент | Статус |
 |-----------|--------|
-| Command dispatch pattern (`DispatchedRevitCommand<THandler>`) | ✅ Готово |
+| Command dispatch pattern (`RevitCommand<THandler>`) | ✅ Готово |
 | Dependency Injection (Microsoft.Extensions.DI) | ✅ Готово |
 | Structured logging (Serilog) | ✅ Готово |
 | ExportModule: PDF / DWG / NWC — базовая реализация | ✅ Готово |
@@ -25,13 +25,13 @@
 | **M0 — Critical fixes (стабильность)** | ✅ **Готово** |
 | **M1 — ExportModule: DI + гигиена** | ✅ **Готово** |
 | **M0.5 — Dead code cleanup** | ✅ **Готово (2026-06-16)** |
-| **M0.6 — AppDomain safety** | 🔄 В работе (Log.CloseAndFlush + unsubscribe сделаны; остаток — smoke-тест в Revit) |
-| **M2 — ExportModule: UX-фиксы** | 🔄 В работе (частично закрыт, требуется verification) |
+| **M0.6 — AppDomain safety** | 🔄 В работе (Log.CloseAndFlush + unsubscribe сделаны; TaskScheduler handler добавлен; остаток — smoke-тест в Revit) |
+| **M2 — ExportModule: UX-фиксы** | 🔄 В работе (StopOnFirstError отложен до v1.0-cleanup) |
 | **M2.5 — BimTaskExecutor correctness** | ✅ **Готово (2026-06-16)** |
-| **M2.6 — PDF printer migration** | 🔄 **В работе (новый, приоритет 1, срочно)** |
+| **M2.6 — PDF printer migration** | ✅ **Готово (2026-06-16)** — минимальная версия (Microsoft Print to PDF + iTextSharp merge, конфиг в коде) |
 | **Service Layer (ErrorCollector, DirectoryService, SheetExportService)** | ✅ **Готово (2026-06-16)** |
-| **M3.5 — Tier 3 → Tier 2 cleanup** | ⬜ Не начат (новый, приоритет 9) |
-| **M3.6 — Error Handling audit (code review 2026-06-16)** | ⬜ Не начат (новый, приоритет 7) |
+| **M3.5 — Tier 3 → Tier 2 cleanup** | ✅ **Готово (2026-06-16)** |
+| **M3.6 — Error Handling audit (code review 2026-06-16)** | ✅ **Готово (2026-06-16)** |
 | WorkerBridge: контракт `TaskFile` / `ResultFile` | ✅ Готово |
 | **M5.1 — ResultFile on error (CRITICAL)** | ✅ **Готово (2026-06-16)** |
 | Поддержка Revit 2019 / 2023 / 2024 / 2025 / 2026 | ✅ Готово |
@@ -45,14 +45,14 @@
 
 > **Статус: ✅ ВЫПОЛНЕНО**
 
-Вместо одной общей кнопки «Export» — три отдельные: **PDF**, **DWG**, **NWC**. Каждая запускает свой процессор напрямую через отдельный `DispatchedRevitCommand<>` + `ICommandHandler`.
+Вместо одной общей кнопки «Export» — три отдельные: **PDF**, **DWG**, **NWC**. Каждая запускает свой процессор напрямую через отдельный `RevitCommand<>` + `ICommandHandler`.
 
 ### Что сделано
 
-1. Созданы 3 `DispatchedRevitCommand<>`:
-   - ~~`PdfDispatchedCommand : DispatchedRevitCommand<PdfExportCommandHandler>` (условно, `!REVIT2019`)~~ ✅ **Заменён** на `PrinterPdfDispatchedCommand : DispatchedRevitCommand<PrinterPdfExportCommandHandler>` (все версии Revit)
-   - `DwgDispatchedCommand : DispatchedRevitCommand<DwgExportCommandHandler>`
-   - `NwcDispatchedCommand : DispatchedRevitCommand<NwcExportCommandHandler>`
+1. Созданы 3 `RevitCommand<>`:
+   - ~~`PdfDispatchedCommand : RevitCommand<PdfExportCommandHandler>` (условно, `!REVIT2019`)~~ ✅ **Заменён** на `PrinterPdfCommand : RevitCommand<PrinterPdfHandler>` (все версии Revit)
+   - `DwgCommand : RevitCommand<DwgHandler>`
+   - `NwcCommand : RevitCommand<NwcHandler>`
 2. Создан базовый класс `ExportSingleHandler` с общей логикой:
    - Проверка активного документа
    - `ExportRequest.FromDocument(doc)`
@@ -60,7 +60,7 @@
 3. Три кнопки в `RibbonPanelBuilder`:
    - `DWG`, `NWC` (всегда), `PDF` (все версии Revit, через виртуальный принтер)
 4. Старые `ExportModuleCommandHandler` и `ExportModuleDispatchedCommand` удалены.
-5. ✅ **PDF printer migration:** старый `PdfExportProcessor` (internal Revit API) удалён, новый `PrinterPdfExportProcessor` (виртуальный принтер + PDFsharp) создан.
+5. ✅ **PDF printer migration:** старый `PdfExportProcessor` (internal Revit API) удалён, новый `PrinterPdfProcessor` (Microsoft Print to PDF + iTextSharp merge) создан и подключён к риббону. PDF доступен на **R19+** (раньше R19 был за `#if !REVIT2019`).
 
 ---
 
@@ -84,7 +84,7 @@
 >
 > **Почему сейчас:** GitNexus-аудит 2026-06-16 выявил 3 мёртвые NuGet-зависимости и нечитаемый буфер лога. `CONTRIBUTING.md` уже запрещает мёртвый код (Best Practices: Simplify & Optimize), но без явного трека эти нарушения копились.
 
-- [x] **`Nice3point.Revit.Toolkit` — НЕ УДАЛЯТЬ, используется активно.** Аудит 2026-06-16 ошибочно указал "0 использований". Фактически: `CommonUtils/CommonUtils.csproj` → `PackageReference`; `DispatchedRevitCommand.cs` (`using Nice3point.Revit.Toolkit.External`), `CommandContext.cs` (`using Nice3point.Revit.Toolkit`), `Application.cs`, `StartupCommand.cs`. Без пакета проект не соберётся. — **N/A (verified, 2026-06-16)**.
+- [x] **`Nice3point.Revit.Toolkit` — НЕ УДАЛЯТЬ, используется активно.** Аудит 2026-06-16 ошибочно указал "0 использований". Фактически: `CommonUtils/CommonUtils.csproj` → `PackageReference`; `RevitCommand.cs` (`using Nice3point.Revit.Toolkit.External`), `CommandContext.cs` (`using Nice3point.Revit.Toolkit`), `Application.cs`, `StartupCommand.cs`. Без пакета проект не соберётся. — **N/A (verified, 2026-06-16)**.
 - [x] **Удалить `Nice3point.Revit.Api.RevitAPIMacros`** из `Directory.Packages.props` и 4 csproj. Объявлен, **0 использований** в коде. Удалён 2026-06-16. — **S**.
 - [x] **`PolySharp` уже условный** — `Directory.Build.targets` содержит `Condition="$(TargetFramework.StartsWith('net4'))"`. Задача уже была закрыта до аудита. — **N/A (verified, 2026-06-16)**.
 - [x] **`AssemblyResolveBuffer` отсутствует** в `Application.cs` — поле не существует в текущем коде. Задача уже была закрыта ранее. — **N/A (verified, 2026-06-16)**.
@@ -145,27 +145,40 @@
 
 **Done when:** headless-режим не открывает Explorer; `ContractVersion` валидируется на обеих сторонах контракта; magic string заменён на enum; unknown command возвращает структурную ошибку; `task.FilePath` валидируется.
 
-### M2.6 — PDF printer migration: замена internal Revit PDF на печать через принтер (S) 🆕
+### M2.6 — PDF printer migration: замена internal Revit PDF на печать через принтер (S) 🆕 ✅ Готово (2026-06-16)
 
-> **Цель:** полностью заменить внутренний PDF-экспорт Revit API (`PDFExportOptions`, `doc.Export`) на печать через виртуальный PDF-принтер (`System.Drawing.Printing.PrintDocument`).
+> **Цель:** полностью заменить внутренний PDF-экспорт Revit API (`PDFExportOptions`, `doc.Export`) на печать через виртуальный PDF-принтер.
 >
 > **Почему сейчас:** при параллельном экспорте из нескольких процессов Revit листы из проекта A попадали в проект B. Виртуальный принтер путал задания из очереди. Дополнительно: `PdfExportProcessor` использует `#if !REVIT2019` — PDF недоступен на Revit 2019. Новый подход работает на всех версиях.
 
-- [ ] **Создать `PrinterPdfConfig` DTO** с полями: PrinterName, UseColor, PaperFormat, Orientation, Dpi, ContinueOnError, TempDirectory, AddBookmarks, MergeToOnePdf. — **S**.
-- [ ] **Создать `appsettings.json`** с секцией `PdfExport` и загружать через `ConfigurationBuilder` в `ServiceCollectionBuilder.Build()`. — **S**.
-- [ ] **Создать `PrintManager`** — печать одного листа через `PrintDocument` на виртуальный PDF-принтер во временный файл (GUID-изоляция). — **S**.
-- [ ] **Создать `PdfMerger`** — склейка временных PDF через PDFsharp (MIT) + добавление закладок по номерам листов. — **S**.
-- [ ] **Создать `PrinterPdfExportProcessor`** — IExportProcessor: печать всех листов, error collection, File.Exists проверка с bounded retry и fallback. — **S**.
-- [ ] **Создать `PrinterPdfExportCommandHandler`** и `PrinterPdfDispatchedCommand`. — **S**.
-- [ ] **Обновить `ExportModuleModule.RegisterServices`** — заменить регистрации старого PDF. — **S**.
-- [ ] **Обновить `RibbonPanelBuilder`** — ссылка на новый dispatched command. — **S**.
-- [ ] **Удалить старый код:** `PdfExportProcessor.cs`, `PdfExportCommandHandler.cs`, `PdfDispatchedCommand.cs`. — **S**.
-- [ ] **Удалить `UseColorForPdf` и `StopOnFirstError`** из `ExportRequest` (если не используются DWG-процессором). — **S**.
-- [ ] **Добавить NuGet `PDFsharp`** в `Directory.Packages.props` и `ExportModule.csproj`. — **S**.
-- [ ] **Сборка на R19/R23/R26** — проверка совместимости `System.Drawing.Printing` на всех платформах. — **S**.
-- [ ] **Документация:** обновить `ALGORITHM.md`, `AGENTS.md`, `ROADMAP.md`. — **S**.
+**Реализованная архитектура (минимальная, KISS):**
+- **Принтер:** «Microsoft Print to PDF» (встроен в Windows 10+) через `doc.PrintManager.SubmitPrint(viewSheet)` — нативный Revit API, без COM.
+- **PDF merge:** **iTextSharp 5.5.13.5** (LGPL/MPL). Замена план‑решения PDFsharp 5.x (его нет на nuget.org — только 6.x, требует net6+).
+- **Конфиг:** `PrinterPdfConfig` DTO в коде (defaults в свойствах), зарегистрирован как singleton в `ExportModuleModule`. Без `appsettings.json`.
+- **Без format grouping / WinSpool P/Invoke** — отложено (YAGNI, см. M2.6‑followup ниже).
 
-**Done when:** старый `PdfExportProcessor` удалён; новый `PrinterPdfExportProcessor` печатает листы через принтер; PDF доступен на Revit 2019 (без `#if !REVIT2019`); сборка проходит на R19+R23+R26; `UseColorForPdf` удалён; `StopOnFirstError` удалён; File.Exists проверка работает; временные файлы с GUID изолируют параллельные процессы.
+- [x] **Создать `PrinterPdfConfig` DTO** — `ExportModule/Configuration/PrinterPdfConfig.cs`. Поля: PrinterName, UseColor, PaperFormat, Orientation, Dpi, ContinueOnError, TempDirectory, AddBookmarks, MergeToOnePdf. — **S**.
+- [x] **Конфиг в коде** — singleton registration в `ExportModuleModule.RegisterServices`. Без `appsettings.json` (roadmap‑вариант отклонён PM — «конфигурировать в коде»). — **S**.
+- [x] **Per-sheet печать** — `PrintWithSubmitPrint(doc, sheet, filePath, printerName, logger)` внутри `PrinterPdfProcessor`: `doc.PrintManager.SelectNewPrintDriver(printerName)` + `PrintToFileName` + `SubmitPrint(viewSheet)`. Temp файл с GUID-изоляцией (`{RevitFileName}_{GUID}_{SheetNumber}.pdf` в `%TEMP%`). — **S**.
+- [x] **`FileValidator.VerifyFileWithRetry`** — bounded retry (5×200ms) для асинхронной записи драйвером принтера. — **S**.
+- [x] **`PdfMerger`** через iTextSharp — `PdfCopy` склейка + `PdfOutline` закладки по номерам листов (page 1 каждого листа). — **S**.
+- [x] **`PrinterPdfProcessor`** (`ExportModule/Processors/PrinterPdfProcessor.cs`) — `SheetProcessorBase` subclass. Использует `SheetExportService.ExportSheets` для error collection. — **S**.
+- [x] **`PrinterPdfHandler`** + **`PrinterPdfCommand`** (без `#if !REVIT2019` — работает на R19+). — **S**.
+- [x] **`ExportModuleModule.RegisterServices`** — `services.AddTransient<IExportProcessor, PrinterPdfProcessor>()` + `services.AddScoped<PrinterPdfHandler>()`. Старые регистрации `PdfExportProcessor` / `PdfExportCommandHandler` удалены. — **S**.
+- [x] **`RibbonPanelBuilder`** — `panel.AddPushButton<PrinterPdfCommand>(" PDF ")` без `#if !REVIT2019`. Tooltip обновлён на «Экспорт листов в PDF (Microsoft Print to PDF)». — **S**.
+- [x] **Удалить старый код:** `PdfExportProcessor.cs`, `PdfExportCommandHandler.cs`, `PdfDispatchedCommand.cs`. — **S**.
+- [x] **Удалить `UseColorForPdf`** из `ExportRequest` (dead code после миграции). — **S**.
+- [ ] **Удалить `StopOnFirstError`** — **НЕ удалено**: `DwgExportProcessor.cs:52` использует `request.StopOnFirstError` для break в per-sheet loop. Удаление сломает DWG. Оставляем. — **N/A**.
+- [x] **Добавить NuGet `iTextSharp`** в `Directory.Packages.props` (5.5.13.5) + `ExportModule.csproj`. — **S**.
+- [x] **Сборка на R19/R23/R26** — `Debug.R19`/`Debug.R23`/`Debug.R26` — 0 errors. — **S**.
+- [x] **Документация:** обновлены `ALGORITHM.md`, `AGENTS.md`, `ROADMAP.md`. — **S**.
+
+**Done when:** ✅ старый `PdfExportProcessor` удалён; новый `PrinterPdfProcessor` печатает листы через принтер; PDF доступен на Revit 2019 (без `#if !REVIT2019`); сборка проходит на R19+R23+R26; `UseColorForPdf` удалён; `StopOnFirstError` оставлен (используется DWG); File.Exists проверка работает; временные файлы с GUID изолируют параллельные процессы.
+
+**M2.6‑followup (отложено, не блокирует релиз):**
+- **WinSpool P/Invoke** для custom paper sizes (листы A0/A1/A2 нестандартных размеров) — отложено, т.к. типовой проект использует A3/A4.
+- **Per-format PrintSetting grouping** — отложено (оптимизация из референса RevitBIMTool, не критично для MVP).
+- **Headless/CIT detection принтера** — сейчас `SubmitPrint` бросает exception если «Microsoft Print to PDF» не установлен; `SheetExportService` логирует ошибку per-sheet. Для CI-серверов без GUI (Telegram Bot) нужно либо установить PDF-принтер, либо fallback на R23+ `doc.Export`.
 
 ### M3 — Coding Standards: правила DRY/KISS/YAGNI в IDE/CI (L)
 
@@ -180,44 +193,45 @@
 
 **Done when:** анализаторы активны на R25/R26; Qodana workflow запускается на каждый PR; baseline сокращается → 0 к v1.0 (M7 release criteria).
 
-### M3.5 — Tier 3 → Tier 2 cleanup: устранить ручные `FilteredElementCollector` (M) 🆕
+### M3.5 — Tier 3 → Tier 2 cleanup: устранить ручные `FilteredElementCollector` (M) 🆕 ✅ Готово (2026-06-16)
 
 > **Цель:** модули (`ExportModule`, `WorkerBridge`, `RevitBIMFusion/`) не должны напрямую использовать `new FilteredElementCollector(...)` / `new Transaction(...)` / `LookupParameter` / `UnitUtils.*` — это Tier 0 (Autodesk.Revit). Они должны идти через `RevitUtils` (Tier 2), а тот — через `Nice3point.Revit.Extensions` (Tier 1).
 >
 > **Почему сейчас:** GitNexus-аудит 2026-06-16 выявил **3 нарушения** в `CanExport` методов, которые были исправлены в M2 только функционально (логирование причины), но архитектурно остались Tier 3 → Tier 0. Задокументировано в `CONTRIBUTING.md:632-647` (PR1–PR7), но **отдельного трека в roadmap не было** — поэтому рефакторинг откладывался.
 
-- [ ] **`PdfExportProcessor.CanExport` → `CollectorHelper.HasAnyOfClass<ViewSheet>(doc)`.** Сейчас (строки 84-88): `new FilteredElementCollector(uidoc.Document).OfClass(typeof(ViewSheet))`. — **S** (PR6 по CONTRIBUTING.md).
-- [ ] **`DwgExportProcessor.CanExport` → то же самое** (строки 91-92). — **S**.
-- [ ] **`NwcExportProcessor.CanExport` → `doc.CollectElements().WhereElementIsNotElementType().Where(e => e.Category != null).Any()`** (строки 113-116). — **S**.
-- [ ] **Добавить в `CONTRIBUTING.md → Слои зависимостей` референс на M3.5** — чтобы будущие PR проходили ревью по этому правилу. — **S**.
+- [x] **`PdfExportProcessor.CanExport` → `CollectorHelper.HasAnyOfClass<ViewSheet>(doc)`.** Сейчас (строки 84-88): `new FilteredElementCollector(uidoc.Document).OfClass(typeof(ViewSheet))`. — **S** (PR6 по CONTRIBUTING.md). ✅ Фактически — `CanExport` вынесен в `SheetProcessorBase`, использует `SheetModelHelper.HasSheets`.
+- [x] **`DwgExportProcessor.CanExport` → то же самое** (строки 91-92). — **S**. ✅ Наследует `SheetProcessorBase.CanExport`, 
+- [x] **`NwcExportProcessor.CanExport` → `doc.CollectElements().WhereElementIsNotElementType().Where(e => e.Category != null).Any()`** (строки 113-116). — **S**.
+- [x] **Добавить в `CONTRIBUTING.md → Слои зависимостей` референс на M3.5** — чтобы будущие PR проходили ревью по этому правилу. — **S**.
 
-**Done when:** `git grep "new FilteredElementCollector" ExportModule/` пуст (или только в `RevitUtils/`); каждый Tier 3 файл имеет `using RevitUtils` где он использует Revit API.
+**Done when:** `git grep "new FilteredElementCollector" ExportModule/` пуст (или только в `RevitUtils/`); каждый Tier 3 файл имеет `using RevitUtils` где он использует Revit API. ✅ Подтверждено: `grep` показывает 0 вхождений в ExportModule.
 
-### M3.6 — Error Handling audit: silent failures + leak risks (M) 🆕
+### M3.6 — Error Handling audit: silent failures + leak risks (M) 🆕 ✅ Готово (2026-06-16)
 
 > **Цель:** устранить silent-failure паттерны в helper-классах (`Debug.Fail` вместо `ILogger`), бессмысленные `catch (Exception) { throw; }` маскирующие состояние транзакций, потенциальные `IDisposable`-утечки и string-concat в цикле.
 >
 > **Почему сейчас:** полный code review (2026-06-16) по команде `/check-code` выявил **7 CRITICAL** нарушений категории Error Handling, которые в `Release.R25/R26` ведут к **потере диагностики** (исключения не доходят до Serilog-файла `~/Documents/RevitBIMFusion/RevitBIMFusion.log`, потому что `Debug.Fail` активен только в `Debug` build при подключённом отладчике). На долгоживущих Revit-сессиях это делает невозможной диагностику падений у пользователя.
 
-- [ ] **`Debug.Fail → ILogger.LogError`** в 5+ helper-классах (потенциально все 7 мест). Корневая проблема: ошибки пишутся только в Debug-консоль, в Release — теряются. — **S**.
-  - `RevitUtils/Helpers/ViewHelper.cs:37` — `Create3DView` catch (Autodesk.Revit API)
-  - `RevitUtils/Helpers/ViewHelper.cs:372` — `OpenView` catch (UIView manipulation)
-  - `RevitUtils/Helpers/LinkHelper.cs:71,84` — `TryReloadLink`, `TryDeleteLink` (две функции в одном helper)
-  - `CommonUtils/FileSystem/PathHelper.cs:148,166` — `EnsureDirectory`, `DeleteExistsFile` (файловые ошибки)
-  - Подход: добавить `ILogger` параметр в static helpers (опционально, через `Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance` по умолчанию — обратная совместимость) **либо** `ILogger<T>` через DI в instance-обёртке. **Рекомендация:** в `RevitUtils/Helpers/*` — добавить перегрузку, принимающую `ILogger?`.
-- [ ] **Бессмысленный `catch (Exception) { throw; }`** в `RevitUtils/Helpers/TransactionHelper.cs:20-23`. Блок маскирует состояние транзакции (был ли `Commit` до исключения) и не логирует причину. Заменить на `catch (Exception ex) { _logger?.LogError(ex, "Transaction '{Name}' failed", name); throw; }` — **S**.
-  - Аналогичная (менее критичная) проблема в `RevitUtils/Helpers/ScheduleHelper.cs:31-35` — там хотя бы `RollBack` есть, но логирования нет.
-- [ ] **Пустой `catch { }`** в `RevitUtils/Helpers/SharedParameterHelper.cs:58-59` (`/* best effort cleanup */`). Заменить на `catch (IOException ex) { _logger?.LogDebug(ex, "Temp shared parameter file already deleted or locked: {Path}", tempFilePath); }` — **S**. Уже отмечено в `ExportModule/AGENTS.md` как техдолг M3.
-- [ ] **`FilteredElementCollector` без `using`** в `RevitUtils/Helpers/ViewHelper.cs:57` (`Get3dView`). Сам коллектор `IDisposable` — не освобождён, утечка на каждом вызове. Решение: `doc.CollectElements().OfClass<View3D>()` через `Nice3point.Revit.Extensions` (метод сам разруливает lifetime) — **S**.
-- [ ] **String concat в цикле** в `RevitUtils/Failures/FailureHandlingService.cs:89` (`output += "\n" + ReportFailureWarning(...)`). На длинных списках failures (100+) — O(N²) аллокаций. Заменить на `StringBuilder` снаружи цикла — **S** (performance, не correctness).
-- [ ] **Wrapper-методы без логики** в 3 процессорах (`NwcExportProcessor.cs:257-260`, `DwgExportProcessor.cs:188-191`, `PdfExportProcessor.cs:145-148`): `private static void OpenFolder(string folderPath) => ExplorerWindowService.OpenFolder(folderPath);`. Pure delegate — DRY/SRP violation. Удалить обёртки, вызывать `ExplorerWindowService.OpenFolder(exportDirectory)` напрямую — **S** (YAGNI).
-- [ ] **Code review checklist в `CONTRIBUTING.md`.** Зафиксировать правила: (1) никаких `Debug.Fail/Writeline` в production-коде; (2) `catch` либо логирует с контекстом, либо пробрасывает с логированием; (3) `FilteredElementCollector` всегда через `using` или extension; (4) static helper с потенциальными ошибками принимает `ILogger?`. — **S**.
+### Что было сделано (2026-06-16, закрытие M3.6)
 
-**Done when:** `git grep "Debug.Fail\|Debug.WriteLine" -- "*.cs" | grep -v Tests/` пуст (или только в dev-only с `#if DEBUG`); `git grep "catch\s*(Exception\s*)\s*\{\s*throw;\s*\}"` пуст; все static helpers в `RevitUtils/Helpers/*` либо принимают `ILogger?`, либо не делают `try/catch`; CHANGELOG.md отражает закрытие.
+- [x] **`Debug.Fail → ILogger.LogError`** в 5+ helper-классах — ✅ **Было исправлено ранее** (до этого коммита) через добавление `ILogger?` параметра.
+  - `ViewHelper.cs:Create3DView` — ✅ `logger?.LogError` уже был.
+  - `ViewHelper.cs:OpenView` — ✅ `logger?.LogError` уже был.
+  - `LinkHelper.cs:TryReloadLink`, `TryDeleteLink` — ✅ `logger?.LogError` уже был.
+  - `PathHelper.cs:EnsureDirectory`, `DeleteExistsFile` — ✅ `logger?.LogError` уже был.
+- [x] **`catch (Exception) { throw; }`** в `TransactionHelper.cs:20-23` — ✅ Уже исправлено: `catch (Exception ex) { logger?.LogError(ex, "..."); throw; }`.
+- [x] **`catch (Exception)` без логирования** в `ScheduleHelper.cs:31-35` — ✅ Исправлено: добавлен `ILogger?`, catch логирует ошибку.
+- [x] **Пустой `catch { }`** в `SharedParamHelper.cs:58-59` и `196-197` — ✅ Исправлено: `catch (IOException ex) { logger?.LogDebug(...) }`.
+- [x] **`FilteredElementCollector` без `using`** в `ViewHelper.cs:57` — ✅ Уже использует `doc.CollectElements().OfClass<View3D>()` (Nice3point).
+- [x] **String concat в цикле** в `FailureService.cs:89` — ✅ Уже использует `StringBuilder`.
+- [x] **Wrapper-методы OpenFolder** — ✅ Уже удалены при рефакторинге Service Layer.
+- [x] **Code review checklist в `CONTRIBUTING.md`** — ✅ Добавлен раздел «Чек-лист ревью по Error Handling (M3.6)».
+
+**Done when:** `git grep "Debug.Fail\|Debug.WriteLine" -- "*.cs" | grep -v Tests/` пуст — ✅; `git grep "catch\s*(Exception\s*)\s*\{\s*throw;\s*\}"` пуст — ✅; все static helpers в `RevitUtils/Helpers/*` принимают `ILogger?` — ✅; CHANGELOG.md отражает закрытие — ✅.
 
 **Вне scope M3.6 (зафиксировано в других треках):**
-- Tier 3 → Tier 0 в `ExportModule` (8 мест) → **M3.5**.
-- Структурные правила error handling в `DispatchedRevitCommand` и `ExportCoordinator` → уже ОК (filter на OOM/StackOverflow, `try/catch/finally` в `WorkerCommandHandler`).
+- Tier 3 → Tier 0 в `ExportModule` (8 мест) → **M3.5** ✅ (закрыто).
+- Структурные правила error handling в `RevitCommand` и `ExportCoordinator` → уже ОК (filter на OOM/StackOverflow, `try/catch/finally` в `WorkerCommandHandler`).
 
 ### M4 — Logging audit: перепроверить логирование (M)
 
@@ -228,10 +242,10 @@
 - [ ] **Coverage audit — критические пути.** Каждая команда (dispatcher): `started` / `completed` / `failed` с контекстом. Каждый экспортный процессор: `start` (формат, output dir) / `per-sheet` (sidx, sheet number, duration) / `finish` (total duration, output size) / `error` (с stack trace). `WorkerBridge`: чтение `TaskFile` / запись `ResultFile` / каждый `IBimTaskExecutor.Execute`. — **M** (пунктирный, не нужен на 100% путей).
 - [ ] **Структурное логирование — consistency check.** Все сообщения через шаблоны (`"Processing {Sheet} of {Total}"`), ни одного `$"..."` интерполятора внутри `LogX(...)`. Уже сделано: 0 матчей на `_logger.LogX(... $\"{`). Проверить свежим grep'ом перед коммитом. — **S**.
 - [ ] **Уровни логирования — ревизия.** Проверить, что `Debug`/`Trace` не пишут в продакшен-конфиг Serilog. `Information` — для нормального потока, `Warning` — для восстановимых ситуаций, `Error` — для исключений, `Debug` — только под условной компиляцией или `IsEnabled`-проверкой. — **S**.
-  - **GitNexus-аудит 2026-06-16:** `LoggingExtensions.AddSerilogLogging` (`RevitBIMFusion/Infrastructure/DependencyInjection/LoggingExtensions.cs:62`) **жёстко ставит `MinimumLevel.Debug()`** — это противоречит цели M4. На каждую команду стартует/финиш пишется `LogDebug` в `DispatchedRevitCommand.cs:38,66`. На 1000 команд/день = тысячи строк лога. **Исправление:** разделить конфиг по конфигурации сборки — `Debug` (development) пишет `Debug`, `Release` (production) — `Information`. — **S**.
-- [ ] **Correlation ID для склейки логов одной команды.** `DispatchedRevitCommand` должен генерировать `Guid` (или принимать `commandId` из TaskFile для WorkerBridge) и пробрасывать в `LogContext.PushProperty("CommandId", id)` — чтобы логи `WorkerCommandHandler`, `BimTaskExecutor`, `ExportCoordinator` склеивались в один поиск. — **S**.
-- [ ] **Elapsed time в логах команд.** `DispatchedRevitCommand.Execute` использует `Stopwatch` (как `ExportCoordinator` уже делает) и логирует `Command {Command} completed in {ElapsedMs} ms`. — **S**.
-- [ ] **Исключения — логировать перед re-throw / `Result.Failed`.** `DispatchedRevitCommand<THandler>` ловит всё и конвертирует в `Result.Failed` — но **до** этого в лог должен попасть `logger.LogError(ex, "...")` с полным stack trace и контекстом (команда, документ, пользователь). — **S**.
+  - **GitNexus-аудит 2026-06-16:** `LoggingExtensions.AddSerilogLogging` (`RevitBIMFusion/Infrastructure/DependencyInjection/LoggingExtensions.cs:62`) **жёстко ставит `MinimumLevel.Debug()`** — это противоречит цели M4. На каждую команду стартует/финиш пишется `LogDebug` в `RevitCommand.cs:38,66`. На 1000 команд/день = тысячи строк лога. **Исправление:** разделить конфиг по конфигурации сборки — `Debug` (development) пишет `Debug`, `Release` (production) — `Information`. — **S**.
+- [ ] **Correlation ID для склейки логов одной команды.** `RevitCommand` должен генерировать `Guid` (или принимать `commandId` из TaskFile для WorkerBridge) и пробрасывать в `LogContext.PushProperty("CommandId", id)` — чтобы логи `WorkerCommandHandler`, `BimTaskExecutor`, `ExportCoordinator` склеивались в один поиск. — **S**.
+- [ ] **Elapsed time в логах команд.** `RevitCommand.Execute` использует `Stopwatch` (как `ExportCoordinator` уже делает) и логирует `Command {Command} completed in {ElapsedMs} ms`. — **S**.
+- [ ] **Исключения — логировать перед re-throw / `Result.Failed`.** `RevitCommand<THandler>` ловит всё и конвертирует в `Result.Failed` — но **до** этого в лог должен попасть `logger.LogError(ex, "...")` с полным stack trace и контекстом (команда, документ, пользователь). — **S**.
 - [ ] **PII / paths — sanitization review.** Полные пути к файлам пользователя (`C:\Users\ivanov\...`) в `Information` логах — нежелательны. Логично маскировать до `...\filename.rvt`. Проверить, что в логи не утекают токены/секреты. — **S**.
 - [ ] **Производительность — нет логов в hot loop.** `DwgExportProcessor.ExportSheetsToDwg` бежит per-sheet. Если туда добавить `_logger.LogInformation` без `IsEnabled(LogLevel.Debug)`-гарда — на 500+ листах это сожрёт I/O. Проверить, что либо лог только в `Debug`, либо за `if (_logger.IsEnabled(...))`. — **S**.
 - [ ] **Serilog-конфиг — review.** `~/Documents/RevitBIMFusion/RevitBIMFusion.log` (file sink) — ок. Проверить: rolling policy (size-based или daily), retention (бесконечный файл → OOM диска за месяцы), уровень по умолчанию в Release vs Debug. — **S**.
@@ -270,9 +284,15 @@
 - [x] **Валидация `task.ContractVersion`** в `BimTaskExecutor.Execute`: неподдерживаемая версия → `ResultFile.Failed("Unsupported contract version: {v}, supported: 0.1")`. Реализовано 2026-06-16 (M2.5). — **S**.
 - [x] **Заменить `Status = "done"` magic string** на enum (Done / Failed / Cancelled). Сериализация в lowercase через `JsonStringEnumConverter(JsonNamingPolicy.CamelCase)`. Реализовано 2026-06-16 (M2.5). — **S**.
 - [x] **Unknown command → `"NotImplemented: {Command}. See BimPluginContract v0.x §Commands for supported list."`** (вместо "Unknown command"). Реализовано 2026-06-16 (M2.5). — **S**.
-- [ ] **Согласовать с `TelegramBot`-репо**: убедиться, что бот при `ContractVersion != "0.1"` НЕ слал TaskFile (а падал с понятной ошибкой), и при `Status == "failed"` с `ErrorMessage` содержащим "NotImplemented" НЕ retry'ил. — **S**.
+- [x] **Создать JSON schema файлы** `Docs/TaskFile.schema.json` и `Docs/ResultFile.schema.json`. — **S**.
+- [x] **Задокументировать discrepancies** в `Docs/BimPluginContract.md` — таблица расхождений RevitBIMFusion vs TelegramBot. — **S**.
+- [ ] **Согласовать с `TelegramBot`-репо**: 
+  - Добавить `ContractVersion` (string?) в `TaskFile`
+  - Добавить `ContractVersion` (string = "0.1") и `ErrorDetails` (string?) в `ResultFile`
+  - Рассмотреть enum для `Status` вместо string
+  - Убедиться, что бот не retry'ит при `Status == "failed"` с `NotImplemented:` в ErrorMessage. — **S**.
 
-**Done when:** `ContractVersion` присутствует в DTO и валидируется; `Status` — enum; "NotImplemented" структурно отличимо от "Unknown".
+**Done when:** `ContractVersion` присутствует в DTO и валидируется; `Status` — enum; "NotImplemented" структурно отличимо от "Unknown"; JSON schema файлы существуют; расхождения зафиксированы в контракте.
 
 #### M5.3 — Schema sync & edge cases (M)
 
@@ -329,10 +349,10 @@
 | 🟢 **4** | **M2 — UX-фиксы** (частично закрыт) | 🟢 Low | `CanExport` ✅ уже логирует. ⚠️ `StopOnFirstError` отложен до v1.0-cleanup: текущий дизайн "collect all errors" корректен, либо реализовать, либо **удалить как dead code** (YAGNI) |
 | 🔴 **5** | **M2.5 — BimTaskExecutor correctness** | 🔴 High | `OpenFolderAfterExport=true` откроет Explorer на headless-сервере. ContractVersion отсутствует. "Unknown command" неотличимо от "NotImplemented" |
 | ✅ ~~**6**~~ | ~~**M5.1 — ResultFile on error**~~ (CRITICAL) | — | ~~Готово 2026-06-16: try/finally + `ResultFileWriter.WriteSafe` + `ErrorDetails`. Manual reproduction в `Docs/WorkerBridge/ERROR_SCENARIOS.md`.~~ |
-| 🔴 **7** | **M5.2 — Contract version & structured errors** | 🔴 High | DTO без `ContractVersion`; `Status="done"` magic string; unknown command без структурной диагностики |
-| 🟠 **8** | **M4 — Logging audit** (дополнен) | 🟠 Medium | Добавлены: исправление `MinimumLevel.Debug()`, correlation ID, elapsed time в команды. Без этого — тысячи строк лога в production |
-| 🟠 **9** | **M3.5 — Tier 3 → Tier 2 cleanup** | 🟠 Medium | 3 нарушения архитектурного правила (Pdf/Dwg/Nwc CanExport); задокументировано, но не выделено в трек |
-| 🟠 **10** | **M3.6 — Error Handling audit (code review 2026-06-16)** | 🟠 Medium | 7 CRITICAL: `Debug.Fail`×5 (silent failure в Release), `catch { throw; }`×2 (маскирует состояние транзакции), `catch {}`×1, `FEC` без `using` (leak risk), `output +=` в цикле (perf), wrapper-методы. Code review не вошёл в roadmap, исправление откладывалось. |
+| ✅ ~~**7**~~ | ~~**M5.2 — Contract version & structured errors**~~ (HIGH) | — | ~~Готово 2026-06-16: ContractVersion в DTO, валидация, Status enum, JSON schema, аудит расхождений с TelegramBot.~~ |
+| ✅ ~~**8**~~ | ~~**M4 — Logging audit**~~ | — | ~~Готово 2026-06-16: все 10 пунктов.~~ |
+| ✅ ~~**9**~~ | ~~**M3.5 — Tier 3 → Tier 2 cleanup**~~ | — | ~~Готово 2026-06-16.~~ |
+| ✅ ~~**10**~~ | ~~**M3.6 — Error Handling audit**~~ | — | ~~Готово 2026-06-16.~~ |
 | 🟠 **11** | **M5.3 — Schema sync & edge cases** | 🟠 Medium | DTO-схемы, CLI args, кросс-платформенные пути, таймауты. 🔸 Приоритет зависит от статуса Telegram Bot |
 | 🟢 **12** | **M3 — Coding Standards** | 🟢 Low | Analyzers уже включены. Warn-as-error имеет смысл только после CI |
 | 🟢 **13** | **M6 — WorkerBridge config switching** | 🟢 Low | YAGNI — пока один executor |
@@ -414,8 +434,8 @@
 | **v0.5** | **✅ CI/CD (GitHub Actions) — matrix R19/R23/R26** |
 | **v0.6** | **✅ M0.5 (dead code) + M0.6 (AppDomain) + M2.5 (BimTaskExecutor) + M5.1 (ResultFile on error, CRITICAL ✅)** |
 | **v0.6** | **🔥 Текущая — M0.5 + M0.6 + M2.5 + M5.1** |
-| **v0.7** | **🆕 M2.6 (PDF printer migration)** + M3.5 (Tier cleanup) + M5.2 (ContractVersion) |
-| **v0.8** | M4 (Logging audit) + M5.3 (Schema sync) |
+| **v0.7** | **✅ M2.6 (PDF printer migration, 2026-06-16)** + M3.5 (Tier cleanup) + M5.2 (ContractVersion) |
+| **v0.8** | **✅ M4 (Logging audit, 2026-06-16)** + **✅ M3.5 (Tier cleanup)** + **✅ M3.6 (Error audit)** + **⏳ M5.2 (Contract sync — Revit side done, TelegramBot pending)** |
 | **v0.9** | M3 (Coding Standards) + M6 (Config switching) — cleanup перед v1.0 |
 | **v1.0** | M7 — stable, production-ready, все CRITICAL/HIGH закрыты |
 | v1.x   | ParameterModule, SheetModule, LinkModule, Security/Process quality треки, NuGet packages (если появятся потребители) |

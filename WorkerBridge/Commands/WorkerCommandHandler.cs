@@ -74,7 +74,7 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
                 {
                     logger.LogInformation(
                         "Result written to {Path}: status={Status}",
-                        resultFilePath, resultFile.Status);
+                        CommonUtils.FileSystem.PathHelper.SanitizeForLog(resultFilePath), resultFile.Status);
                 }
             }
         }

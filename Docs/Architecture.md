@@ -91,11 +91,11 @@ Revit загружает AddIn
 ### 1. Dispatched Command (в `RevitBIMFusion/Commands/Dispatched/`)
 ```csharp
 [CommandBehavior(TransactionMode.ReadOnly, RegenerationOption.Manual)]
-public sealed class MyDispatchedCommand : DispatchedRevitCommand<MyHandler>;
+public sealed class MyDispatchedCommand : RevitCommand<MyHandler>;
 ```
 - Это точка входа Revit API
 - Декоратор `[CommandBehavior]` задаёт Transaction + Regeneration режимы
-- `DispatchedRevitCommand<THandler>` создаёт DI scope, резолвит хендлер, передаёт `CommandContext`
+- `RevitCommand<THandler>` создаёт DI scope, резолвит хендлер, передаёт `CommandContext`
 
 ### 2. Command Handler (в папке модуля)
 ```csharp
@@ -179,11 +179,11 @@ public static class YourModule
 Экспорт документов в PDF (через виртуальный принтер), DWG, NWC. **3 отдельные кнопки на риббоне** (PDF/DWG/NWC).
 
 ```
-PrinterPdfDispatchedCommand (все версии Revit)  │  DwgDispatchedCommand  │  NwcDispatchedCommand
-  └─ PrinterPdfExportCommandHandler              │  └─ DwgExportCommandHandler  │  └─ NwcExportCommandHandler
+PrinterPdfCommand (все версии Revit)  │  DwgCommand  │  NwcCommand
+  └─ PrinterPdfHandler              │  └─ DwgHandler  │  └─ NwcHandler
        └─ ExportSingleHandler (базовый класс — проверка документа, вызов координатора)
             └─ ExportCoordinator [DI: IEnumerable<IExportProcessor>]
-                 ├─ PrinterPdfExportProcessor  (IExportProcessor) — виртуальный принтер + PDFsharp
+                 ├─ PrinterPdfProcessor  (IExportProcessor) — виртуальный принтер + PDFsharp
                  │    ├─ PrintManager          (печать через System.Drawing.Printing)
                  │    ├─ PdfMerger             (склейка + закладки через PDFsharp)
                  │    └─ PrinterPdfConfig      (настройки из appsettings.json)
@@ -191,7 +191,7 @@ PrinterPdfDispatchedCommand (все версии Revit)  │  DwgDispatchedComma
                  └─ NwcExportProcessor
 ```
 
-> **Важно:** старый `PdfExportProcessor` (internal Revit API через `PDFExportOptions`, `doc.Export`) **полностью удалён**. Заменён на `PrinterPdfExportProcessor` — печать каждого листа во временный PDF через виртуальный принтер, склейка через PDFsharp. PDF доступен на всех версиях Revit, включая 2019.
+> **Важно:** старый `PdfExportProcessor` (internal Revit API через `PDFExportOptions`, `doc.Export`) **полностью удалён**. Заменён на `PrinterPdfProcessor` — печать каждого листа во временный PDF через виртуальный принтер, склейка через PDFsharp. PDF доступен на всех версиях Revit, включая 2019.
 
 Добавить новый формат = реализовать `IExportProcessor`, хендлер, dispatched command и кнопку.
 Все процессоры и координатор резолвятся через DI — без ручного `new`.
@@ -203,7 +203,7 @@ PrinterPdfDispatchedCommand (все версии Revit)  │  DwgDispatchedComma
 Полная спецификация: [BimPluginContract.md](BimPluginContract.md)
 
 ```
-WorkerDispatchedCommand
+WorkerCommand
   └─ WorkerCommandHandler (ICommandHandler)
        ├─ TaskFileParser          (читает task.json из CLI-аргументов или OpenFileDialog)
        ├─ IBimTaskExecutor        (DI: BimTaskExecutor в хосте → ExportCoordinator)

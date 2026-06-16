@@ -1,5 +1,6 @@
 using Autodesk.Revit.ApplicationServices;
 using Autodesk.Revit.DB;
+using Microsoft.Extensions.Logging;
 using RevitUtils.Models;
 using System.IO;
 
@@ -12,7 +13,7 @@ namespace RevitUtils.Helpers;
 /// <summary>
 /// Helper for creating and binding shared (project) parameters in a Revit document.
 /// </summary>
-public static class SharedParameterHelper
+public static class SharedParamHelper
 {
     private const string DefinitionGroupName = "RevitBIMFusion";
 
@@ -24,7 +25,7 @@ public static class SharedParameterHelper
     /// <param name="doc">The Revit document.</param>
     /// <param name="app">The Revit application (needed for shared parameter file access).</param>
     /// <param name="descriptors">Parameter descriptors to ensure.</param>
-    public static void EnsureProjectSharedParameters(Document doc, Application app, IEnumerable<SharedParameterDescriptor> descriptors)
+    public static void EnsureProjectSharedParameters(Document doc, Application app, IEnumerable<SharedParameterDescriptor> descriptors, ILogger? logger = null)
     {
         string originalFilePath = app.SharedParametersFilename;
         string tempFilePath = Path.Combine(Path.GetTempPath(), $"RevitBIMFusion_{Guid.NewGuid():N}.txt");
@@ -56,7 +57,7 @@ public static class SharedParameterHelper
             app.SharedParametersFilename = originalFilePath;
 
             try { File.Delete(tempFilePath); }
-            catch { /* best effort cleanup */ }
+            catch (IOException ex) { logger?.LogDebug(ex, "Temp shared parameter file already deleted or locked: {Path}", tempFilePath); }
         }
     }
 
@@ -149,7 +150,7 @@ public static class SharedParameterHelper
     /// <summary>
     /// Adds a shared parameter to a family document.
     /// </summary>
-    public static void AddSharedParameterToFamily(Document familyDoc, Application app, SharedParameterDescriptor descriptor)
+    public static void AddSharedParameterToFamily(Document familyDoc, Application app, SharedParameterDescriptor descriptor, ILogger? logger = null)
     {
         if (!familyDoc.IsFamilyDocument)
         {
@@ -213,7 +214,7 @@ public static class SharedParameterHelper
             app.SharedParametersFilename = originalFilePath;
 
             try { File.Delete(tempFilePath); }
-            catch { /* best effort cleanup */ }
+            catch (IOException ex) { logger?.LogDebug(ex, "Temp shared parameter family file already deleted or locked: {Path}", tempFilePath); }
         }
     }
 }

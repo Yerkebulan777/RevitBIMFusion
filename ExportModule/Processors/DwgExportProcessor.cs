@@ -11,7 +11,7 @@ namespace ExportModule.Processors
     public class DwgExportProcessor(
         ILogger<DwgExportProcessor> logger,
         SheetExportService sheetExportService,
-        DirectoryService directoryService) : BaseSheetExportProcessor(logger, directoryService)
+        DirectoryService directoryService) : SheetProcessorBase(logger, directoryService)
     {
         public override ExportType Type => ExportType.Dwg;
         public override string FileExtension => ".dwg";
@@ -60,7 +60,7 @@ namespace ExportModule.Processors
             if (batch.SuccessCount > 0)
             {
                 logger.LogInformation("DWG export completed, {ExportedCount} of {Total} sheets, output: {OutputFolder}",
-                    batch.SuccessCount, batch.TotalCount, exportDir);
+                    batch.SuccessCount, batch.TotalCount, PathHelper.SanitizeForLog(exportDir));
                 return ExportResult.Success(exportDir, TimeSpan.Zero);
             }
 

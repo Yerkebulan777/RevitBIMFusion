@@ -2,7 +2,7 @@ using System.Text;
 
 namespace RevitUtils.Helpers;
 
-public static class SheetExportValidation
+public static class SheetValidation
 {
     public static bool HasRequiredSheetName(string sheetNumber, string? sheetName, StringBuilder errors)
     {

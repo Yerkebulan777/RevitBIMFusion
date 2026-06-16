@@ -1,5 +1,5 @@
 ﻿using Autodesk.Revit.DB;
-using System.Diagnostics;
+using Microsoft.Extensions.Logging;
 
 namespace RevitUtils.Helpers
 {
@@ -125,7 +125,7 @@ namespace RevitUtils.Helpers
         }
 
 
-        public static void CreateDirectShape(this Solid solid, Document doc, BuiltInCategory builtIn = BuiltInCategory.OST_GenericModel)
+        public static void CreateDirectShape(this Solid solid, Document doc, BuiltInCategory builtIn = BuiltInCategory.OST_GenericModel, ILogger? logger = null)
         {
             if (solid == null || solid.Volume < 0.5)
             {
@@ -146,7 +146,7 @@ namespace RevitUtils.Helpers
                 }
                 catch (Exception ex)
                 {
-                    Debug.WriteLine(ex);
+                    logger?.LogError(ex, "Failed to create DirectShape from solid");
                     if (!trx.HasEnded())
                     {
                         _ = trx.RollBack();

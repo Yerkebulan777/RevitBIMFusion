@@ -1,6 +1,6 @@
 ﻿using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Events;
-using System.Diagnostics;
+using Microsoft.Extensions.Logging;
 using System.Text;
 
 namespace RevitUtils.Failures;
@@ -11,13 +11,13 @@ internal sealed class FailurePreprocessor : IFailuresPreprocessor
 
     public FailureProcessingResult PreprocessFailures(FailuresAccessor failuresAccessor)
     {
-        FailureProcessingResult result = FailureHandlingService.ProcessFailures(failuresAccessor, out string output);
+        FailureProcessingResult result = FailureService.ProcessFailures(failuresAccessor, out string output);
         Output = output;
         return result;
     }
 }
 
-public static class FailureHandlingService
+public static class FailureService
 {
     private static string _latestOutput = string.Empty;
 
@@ -154,7 +154,7 @@ public static class FailureHandlingService
         args.SetProcessingResult(result);
     }
 
-    public static string WithFailuresProcessingHandler(Autodesk.Revit.ApplicationServices.Application app, Func<string> action)
+    public static string WithFailuresProcessingHandler(Autodesk.Revit.ApplicationServices.Application app, Func<string> action, ILogger? logger = null)
     {
         string result = string.Empty;
 
@@ -172,7 +172,7 @@ public static class FailureHandlingService
         catch (Exception ex)
         {
             result = ex.Message;
-            Debug.Fail(result);
+            logger?.LogError(ex, "FailuresProcessingHandler failed");
         }
         finally
         {

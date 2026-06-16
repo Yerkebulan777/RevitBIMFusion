@@ -49,7 +49,7 @@ namespace ExportModule.Core
                     string folderToOpen = Directory.Exists(result.OutputPath)
                         ? result.OutputPath
                         : Path.GetDirectoryName(result.OutputPath) ?? result.OutputPath;
-                    ExplorerWindowService.OpenFolder(folderToOpen);
+                    ExplorerService.OpenFolder(folderToOpen);
                 }
 
                 return result;

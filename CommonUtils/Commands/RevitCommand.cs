@@ -4,6 +4,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Nice3point.Revit.Toolkit.External;
+using Serilog.Context;
+using System.Diagnostics;
 
 namespace CommonUtils.Commands;
 
@@ -24,7 +26,7 @@ namespace CommonUtils.Commands;
 /// это задача handler-а.
 /// </remarks>
 /// <typeparam name="THandler">Тип обработчика команды, зарегистрированного в DI.</typeparam>
-public abstract class DispatchedRevitCommand<THandler> : ExternalCommand
+public abstract class RevitCommand<THandler> : ExternalCommand
     where THandler : class, ICommandHandler
 {
     private ILogger? _logger;
@@ -36,8 +38,13 @@ public abstract class DispatchedRevitCommand<THandler> : ExternalCommand
     public override void Execute()
     {
         string commandName = GetType().Name;
+        string commandId = Guid.NewGuid().ToString("N");
         ILogger logger = ResolveLogger();
-        logger.LogDebug("Command {Command} started", commandName);
+
+        using IDisposable logScope = LogContext.PushProperty("CommandId", commandId);
+
+        Stopwatch sw = Stopwatch.StartNew();
+        logger.LogDebug("Command {Command} started [Id={CommandId}]", commandName, commandId);
 
         CommandContext context;
         try
@@ -62,17 +69,32 @@ public abstract class DispatchedRevitCommand<THandler> : ExternalCommand
         }
 
         using IServiceScope scope = GetServiceProvider().CreateScope();
-        THandler handler = scope.ServiceProvider.GetRequiredService<THandler>();
+        THandler handler;
+        try
+        {
+            handler = scope.ServiceProvider.GetRequiredService<THandler>();
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Command {Command} failed to resolve handler {Handler}", commandName, typeof(THandler).Name);
+            Result = Result.Failed;
+            ErrorMessage = ex.Message;
+            return;
+        }
 
         try
         {
             Result = handler.Execute(context, out string message);
             ErrorMessage = message;
-            logger.LogDebug("Command {Command} completed with {Result}", commandName, Result);
+            sw.Stop();
+            logger.LogInformation("Command {Command} completed with {Result} in {ElapsedMs}ms [Id={CommandId}]",
+                commandName, Result, sw.ElapsedMilliseconds, commandId);
         }
         catch (Exception ex)
         {
-            logger.LogError(ex, "Command {Command} threw", commandName);
+            sw.Stop();
+            logger.LogError(ex, "Command {Command} failed after {ElapsedMs}ms [Id={CommandId}]",
+                commandName, sw.ElapsedMilliseconds, commandId);
             Result = Result.Failed;
             ErrorMessage = ex.Message;
         }
