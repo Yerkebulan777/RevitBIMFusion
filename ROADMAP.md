@@ -24,7 +24,12 @@
 | **3 отдельные кнопки экспорта (PDF/DWG/NWC)** | ✅ **Готово (Приоритет №1)** |
 | **M0 — Critical fixes (стабильность)** | ✅ **Готово** |
 | **M1 — ExportModule: DI + гигиена** | ✅ **Готово** |
-| WorkerBridge: контракт `TaskFile` / `ResultFile` | ✅ Готово |
+| **M0.5 — Dead code cleanup** | ⬜ Не начат (новый, приоритет 2) |
+| **M0.6 — AppDomain safety** | ⬜ Не начат (новый, приоритет 3) |
+| **M2 — ExportModule: UX-фиксы** | 🔄 В работе (частично закрыт, требуется verification) |
+| **M2.5 — BimTaskExecutor correctness** | ⬜ Не начат (новый, приоритет 5) |
+| **M3.5 — Tier 3 → Tier 2 cleanup** | ⬜ Не начат (новый, приоритет 9) |
+| WorkerBridge: контракт `TaskFile` / `ResultFile` | ✅ Готово (но нужен M5.1 — ResultFile on error) |
 | Поддержка Revit 2019 / 2023 / 2024 / 2025 / 2026 | ✅ Готово |
 | Availability controllers (10 сценариев) | ✅ Готово |
 | CI/CD через GitHub Actions (build matrix R19/R23/R26) | ✅ Готово |
@@ -68,6 +73,35 @@
 - [x] **`NwcExportProcessor.GetOrCreate3DView` — не плодить мусорные виды.** Если экспорт упал — созданный 3D-вид удаляется (флаг `viewWasCreated + exportFailed`). — **S**.
 - [x] **`SheetModelHelper.IsValidSheet` — убрать магический фильтр `sheetNumber is > 0 and < 500`.** Фильтр удалён. — **S**.
 
+### M0.5 — Dead code cleanup: NuGet-зависимости и неиспользуемые сущности (S) 🆕
+
+> **Цель:** убрать мёртвый код — неиспользуемые пакеты, dead-end буферы, неиспользуемые флаги. Меньше кода = меньше багов, меньше surface для атаки, меньше шума в CI.
+>
+> **Почему сейчас:** GitNexus-аудит 2026-06-16 выявил 3 мёртвые NuGet-зависимости и нечитаемый буфер лога. `CONTRIBUTING.md` уже запрещает мёртвый код (Best Practices: Simplify & Optimize), но без явного трека эти нарушения копились.
+
+- [ ] **Удалить `Nice3point.Revit.Toolkit`** из `Directory.Packages.props`. Объявлен (`PackageVersion Include="Nice3point.Revit.Toolkit" Version="$(RevitVersion).*"`), но **0 использований** в коде. Контрибьюторы путают его с `Nice3point.Revit.Extensions`. — **S**.
+- [ ] **Удалить `Nice3point.Revit.Api.RevitAPIMacros`** из `Directory.Packages.props`. Объявлен, **0 использований** в коде. Revit API Macros — устаревшая фича, не нужна в production add-in. — **S**.
+- [ ] **Сделать `PolySharp` условным** в `Directory.Packages.props` (только для net47/net48). На net8.0-windows polyfills не нужны — это runtime .NET 8. Текущее `<PackageVersion Include="PolySharp" Version="1.15.0"/>` подключается на всех TFM. — **S**.
+- [ ] **Удалить `AssemblyResolveBuffer`** в `Application.cs:11`. Записывается в `OnAssemblyResolve` (строка 42), но **никогда не читается, не flush'ится в лог, не отображается пользователю**. Dead-end log. Если нужна отладка AssemblyResolve — пусть пишет в `Log.Logger` напрямую. — **S**.
+- [ ] **Аудит неиспользуемых публичных членов.** Проверить grep'ом, что **каждый** публичный метод/свойство имеет ≥1 вызывающего (вне самого класса). Подозрительные кандидаты: `ExportRequest.UseColorForPdf` (только default-значение), `ResultFile.ErrorMessage` set-only?. — **S**.
+- [ ] **Запустить Qodana** (`qodana.yaml` + `.github/workflows/qodana.yml`) и собрать первый SARIF-отчёт. Создать `qodana-baseline.json` (snapshot всех текущих нарушений) чтобы workflow не падал на существующем техдолге. — **S**.
+- [ ] **Исправить top-N нарушений** из Qodana-отчёта, относящихся к M0.5 (UnusedDeclaration, UnusedType.Global, UnusedParameter). Сокращать baseline постепенно. — **S**.
+
+**Done when:** `Directory.Packages.props` содержит только реально используемые пакеты; `Application.cs` не имеет dead-end полей; `git grep` подтверждает ≥1 использование для каждого публичного члена; Qodana workflow запущен и `qodana-baseline.json` существует. PR — один за другим, не батчем.
+
+### M0.6 — AppDomain safety: graceful shutdown и отсутствие утечек (S) 🆕
+
+> **Цель:** устранить утечки `Application.cs` и обеспечить надёжное завершение работы.
+>
+> **Почему сейчас:** GitNexus-аудит 2026-06-16 выявил что `OnShutdown` не делает `Log.CloseAndFlush()`, `AppDomain.AssemblyResolve` никогда не отписывается, `AssemblyResolveBuffer` растёт бесконечно. На долгоживущих Revit-сессиях (BIM-менеджер оставляет Revit открытым неделями) это потенциально приводит к потере последних записей в логе и росту памяти.
+
+- [ ] **`OnShutdown` → `Log.CloseAndFlush()`** перед `ServiceProviderHost.Stop()`. Без этого последние записи лога теряются при выгрузке add-in. — **S**.
+- [ ] **Отписаться от `AppDomain.AssemblyResolve` в `OnShutdown`.** Текущий `AppDomain.CurrentDomain.AssemblyResolve += OnAssemblyResolve` (строка 24) вызывается в `OnStartup`, но в `OnShutdown` нет `-= OnAssemblyResolve`. На повторной загрузке add-in (если Revit это допускает) — потенциальный дубль. — **S**.
+- [ ] **Ограничить размер `AssemblyResolveBuffer`** (например, до 100 записей с rolling-вытеснением) **или удалить** поле целиком (см. M0.5). — **S**.
+- [ ] **`TaskScheduler.UnobservedTaskException` handler** (на будущее, когда появится async — сейчас YAGNI, но каркас полезно иметь). — **S** (опционально, 5 минут).
+
+**Done when:** `OnShutdown` явно flush'ит Serilog и отписывается от всех подписок; нет полей с бесконечным ростом; smoke-тест в локальном Revit: открыть → закрыть → проверить, что последние LogInformation попали в файл.
+
 ### M1 — ExportModule: DI + базовая гигиена (M) ✅
 
 > Цель: DI вместо ручного `new`, логгеры в процессорах.
@@ -84,19 +118,53 @@
 > Цель: управляемый экспорт, без блокировок UI.
 
 - [x] **`DwgExportProcessor.ExportSheetsToDwg` — убрать `Thread.Sleep(100)`.** ✅ (сделано в M1).
-- [x] **`StopOnFirstError` уважается в цикле экспорта.** `ExportRequest.StopOnFirstError` прерывает DWG per-sheet loop при `doc.Export(...) == false` или исключении. — **S**.
+- [ ] **`StopOnFirstError` уважается в цикле экспорта.** `ExportRequest.StopOnFirstError` прерывает DWG per-sheet loop при `doc.Export(...) == false` или исключении. — **S**.
+  - **Статус (2026-06-16, по решению PM):** **отложено** до v1.0-cleanup. Текущий дизайн (и так уже работающий в PDF/NWC, см. `ExportModule/AGENTS.md:74`) — **собирать ВСЕ ошибки по всем листам** через `StringBuilder`, вернуть **один** `ExportResult.Failure(errors.ToString())` с полным списком. WorkerBridge (M5.1) отправит это в `ResultFile.ErrorMessage` для Telegram Bot. Преимущество: пользователь видит **все 5 упавших листов** из 500, а не "стоп на 5-м, остальные 495 — ?".
+  - **TODO на v1.0-cleanup:** проверить, использует ли `DwgExportProcessor.ExportSheetsToDwg` поле `request.StopOnFirstError`. Если **нет** — это **dead config** (default = `true` в `FromDocument`, но никем не читается). **Удалить** поле из `ExportRequest` и из `IExportProcessor` контракта (YAGNI). Если **да** — оставить как opt-in флаг через appsettings/env, но default = `false` (собирать все ошибки).
 - [x] **`CanExport` pre-check перед запуском координатора.** Проверяется только выбранный процессор: это сохраняет точную причину отказа и не запускает лишние collectors других форматов. — **S**.
 - [x] **`CanExport` — логировать причину отказа.** `Pdf`/`Dwg`/`Nwc` логируют причину каждого `return false`. — **S**.
 
-**Done when:** `StopOnFirstError` работает; `CanExport` логирует причины отказа.
+**Done when:** `CanExport` логирует причины отказа; `StopOnFirstError` либо **реализован и используется**, либо **удалён** (на v1.0-cleanup, после проверки `DwgExportProcessor`). Текущее поведение "collect all errors" — корректное.
+
+### M2.5 — BimTaskExecutor correctness: headless-режим и contract version (S) 🆕
+
+> **Цель:** `BimTaskExecutor` корректно работает в headless-режиме (Telegram Bot) и явно версионизирует контракт.
+>
+> **Почему сейчас:** GitNexus-аудит 2026-06-16 выявил что `BimTaskExecutor.Execute` (`RevitBIMFusion/Infrastructure/Worker/BimTaskExecutor.cs:23`) вызывает `ExportRequest.FromDocument(uidoc.Document)`, который по дефолту ставит `OpenFolderAfterExport = true` — **на headless-сервере откроется Explorer**. `Docs/Recommendations.md:53-56` это уже знает, но в roadmap M5 это было размазано. Дополнительно: нет поля `ContractVersion` в TaskFile DTO, и unknown command возвращает "Unknown command" вместо структурного "NotImplemented yet, see BimPluginContract v0.x".
+
+- [ ] **`BimTaskExecutor.Execute` → `ExportRequest.FromDocument(uidoc.Document, openFolderAfterExport: false)`.** Явное отключение открытия папки — обязательно в headless. Альтернатива: добавить параметр `bool isHeadless` в `IBimTaskExecutor.Execute`, и пусть `WorkerCommandHandler` передаёт `true`. — **S**.
+- [ ] **Добавить поле `ContractVersion` в `TaskFile` и `ResultFile` DTO** (`WorkerBridge/Core/Contracts.cs`). Default `"0.1"`. Валидация: `task.ContractVersion` должен быть известной версией; иначе → `ResultFile.Failed("Unsupported contract version: {v}, supported: 0.1")`. — **S**.
+- [ ] **Заменить `ResultFile.Status = "done"` magic string на enum** (`Done`, `Failed`, `Cancelled`) с JSON-сериализацией в lowercase. Это разорвёт backward compat — отметить в `CHANGELOG.md` как BREAKING для 0.x→1.0. — **S**.
+- [ ] **Unknown command → `ResultFile.Failed("NotImplemented: {Command}. See BimPluginContract v0.x §Commands for supported list.")`** вместо текущего `"Unknown command: {Command}"`. Бот сможет отличить "опечатка" от "фича в плане". — **S**.
+- [ ] **Валидация `task.FilePath`** в `BimTaskExecutor.Execute`: должен существовать, иметь расширение `.rvt`. Если невалиден → `ResultFile.Failed("Invalid Revit file: {path}")`. — **S**.
+
+**Done when:** headless-режим не открывает Explorer; `ContractVersion` валидируется на обеих сторонах контракта; magic string заменён на enum; unknown command возвращает структурную ошибку; `task.FilePath` валидируется.
 
 ### M3 — Coding Standards: правила DRY/KISS/YAGNI в IDE/CI (L)
 
 > Цель: механическое enforce код-стиля и базовых правил.
+>
+> **Инфраструктура:** `qodana.yaml` + `.github/workflows/qodana.yml` уже добавлены (2026-06-16, аналог TelegramBot). Qodana profile `qodana.recommended` покрывает: dead code, unused declarations, CA-правила, style, naming. На каждый push/PR запускается на `ubuntu-latest` (быстрее, чем `windows-latest` для build matrix), результат — SARIF + (опционально) Qodana Cloud.
 
 - [ ] **`Microsoft.CodeAnalysis.NetAnalyzers` через `Directory.Build.props`.** Включить analysis-level правила, отключить слишком шумные (`CA1014`, `CA1303`, `CA1848` если мешают). Кросс-TFM совместимо. — **M**.
+- [ ] **Активировать Qodana workflow** (`.github/workflows/qodana.yml`) на первом PR. Создать `qodana-baseline.json` из существующих нарушений. — **S**.
+- [ ] **Постепенно сокращать baseline** — после каждого M0.5/M3.5 PR удалять соответствующие entries из `qodana-baseline.json`. — **M**.
+- [ ] **Опционально: `dotnet format --verify-no-changes`** в `.github/workflows/build.yml` — проверяет соблюдение `.editorconfig` whitespace-правил (Qodana это не покрывает). — **S**.
 
-**Done when:** анализаторы активны на R25/R26.
+**Done when:** анализаторы активны на R25/R26; Qodana workflow запускается на каждый PR; baseline сокращается → 0 к v1.0 (M7 release criteria).
+
+### M3.5 — Tier 3 → Tier 2 cleanup: устранить ручные `FilteredElementCollector` (M) 🆕
+
+> **Цель:** модули (`ExportModule`, `WorkerBridge`, `RevitBIMFusion/`) не должны напрямую использовать `new FilteredElementCollector(...)` / `new Transaction(...)` / `LookupParameter` / `UnitUtils.*` — это Tier 0 (Autodesk.Revit). Они должны идти через `RevitUtils` (Tier 2), а тот — через `Nice3point.Revit.Extensions` (Tier 1).
+>
+> **Почему сейчас:** GitNexus-аудит 2026-06-16 выявил **3 нарушения** в `CanExport` методов, которые были исправлены в M2 только функционально (логирование причины), но архитектурно остались Tier 3 → Tier 0. Задокументировано в `CONTRIBUTING.md:632-647` (PR1–PR7), но **отдельного трека в roadmap не было** — поэтому рефакторинг откладывался.
+
+- [ ] **`PdfExportProcessor.CanExport` → `CollectorHelper.HasAnyOfClass<ViewSheet>(doc)`.** Сейчас (строки 84-88): `new FilteredElementCollector(uidoc.Document).OfClass(typeof(ViewSheet))`. — **S** (PR6 по CONTRIBUTING.md).
+- [ ] **`DwgExportProcessor.CanExport` → то же самое** (строки 91-92). — **S**.
+- [ ] **`NwcExportProcessor.CanExport` → `doc.CollectElements().WhereElementIsNotElementType().Where(e => e.Category != null).Any()`** (строки 113-116). — **S**.
+- [ ] **Добавить в `CONTRIBUTING.md → Слои зависимостей` референс на M3.5** — чтобы будущие PR проходили ревью по этому правилу. — **S**.
+
+**Done when:** `git grep "new FilteredElementCollector" ExportModule/` пуст (или только в `RevitUtils/`); каждый Tier 3 файл имеет `using RevitUtils` где он использует Revit API.
 
 ### M4 — Logging audit: перепроверить логирование (M)
 
@@ -107,6 +175,9 @@
 - [ ] **Coverage audit — критические пути.** Каждая команда (dispatcher): `started` / `completed` / `failed` с контекстом. Каждый экспортный процессор: `start` (формат, output dir) / `per-sheet` (sidx, sheet number, duration) / `finish` (total duration, output size) / `error` (с stack trace). `WorkerBridge`: чтение `TaskFile` / запись `ResultFile` / каждый `IBimTaskExecutor.Execute`. — **M** (пунктирный, не нужен на 100% путей).
 - [ ] **Структурное логирование — consistency check.** Все сообщения через шаблоны (`"Processing {Sheet} of {Total}"`), ни одного `$"..."` интерполятора внутри `LogX(...)`. Уже сделано: 0 матчей на `_logger.LogX(... $\"{`). Проверить свежим grep'ом перед коммитом. — **S**.
 - [ ] **Уровни логирования — ревизия.** Проверить, что `Debug`/`Trace` не пишут в продакшен-конфиг Serilog. `Information` — для нормального потока, `Warning` — для восстановимых ситуаций, `Error` — для исключений, `Debug` — только под условной компиляцией или `IsEnabled`-проверкой. — **S**.
+  - **GitNexus-аудит 2026-06-16:** `LoggingExtensions.AddSerilogLogging` (`RevitBIMFusion/Infrastructure/DependencyInjection/LoggingExtensions.cs:62`) **жёстко ставит `MinimumLevel.Debug()`** — это противоречит цели M4. На каждую команду стартует/финиш пишется `LogDebug` в `DispatchedRevitCommand.cs:38,66`. На 1000 команд/день = тысячи строк лога. **Исправление:** разделить конфиг по конфигурации сборки — `Debug` (development) пишет `Debug`, `Release` (production) — `Information`. — **S**.
+- [ ] **Correlation ID для склейки логов одной команды.** `DispatchedRevitCommand` должен генерировать `Guid` (или принимать `commandId` из TaskFile для WorkerBridge) и пробрасывать в `LogContext.PushProperty("CommandId", id)` — чтобы логи `WorkerCommandHandler`, `BimTaskExecutor`, `ExportCoordinator` склеивались в один поиск. — **S**.
+- [ ] **Elapsed time в логах команд.** `DispatchedRevitCommand.Execute` использует `Stopwatch` (как `ExportCoordinator` уже делает) и логирует `Command {Command} completed in {ElapsedMs} ms`. — **S**.
 - [ ] **Исключения — логировать перед re-throw / `Result.Failed`.** `DispatchedRevitCommand<THandler>` ловит всё и конвертирует в `Result.Failed` — но **до** этого в лог должен попасть `logger.LogError(ex, "...")` с полным stack trace и контекстом (команда, документ, пользователь). — **S**.
 - [ ] **PII / paths — sanitization review.** Полные пути к файлам пользователя (`C:\Users\ivanov\...`) в `Information` логах — нежелательны. Логично маскировать до `...\filename.rvt`. Проверить, что в логи не утекают токены/секреты. — **S**.
 - [ ] **Производительность — нет логов в hot loop.** `DwgExportProcessor.ExportSheetsToDwg` бежит per-sheet. Если туда добавить `_logger.LogInformation` без `IsEnabled(LogLevel.Debug)`-гарда — на 500+ листах это сожрёт I/O. Проверить, что либо лог только в `Debug`, либо за `if (_logger.IsEnabled(...))`. — **S**.
@@ -120,20 +191,47 @@
 > **Зачем:** `Docs/BimPluginContract.md` — это единственная точка стыка между этим репозиторием и **отдельным** репозиторием `TelegramBot` (проиндексирован в GitNexus рядом с `RevitBIMFusion`, в `C:\Users\y.zhumabayev\Repository\TelegramBot`). Когда оба репо эволюционируют параллельно, контракт может разойтись: новое поле в `TaskFile` появится в одном, но не в другом; статусная строка сменит casing; таймауты не сойдутся. До того, как M5 (production executor) пойдёт в прод, нужно убедиться, что обе стороны говорят на одном языке.
 >
 > **Цель:** один проход end-to-end, чтобы контракт, реализация и UI бота не разъезжались. **Не «переписать бота»** (он в другом репо) — только сверить и зафиксировать расхождения, потом либо закрыть тут, либо выдать issue в `TelegramBot`.
+>
+> **Структура M5 разбита на подтреки** (после GitNexus-аудита 2026-06-16 — некоторые пункты критичны для production и вынесены отдельно):
+>
+> - **M5.1 — ResultFile on error (🔴 CRITICAL)** — без этого Telegram Bot получает таймауты вместо структурных ошибок. **Сделать первым**.
+> - **M5.2 — Contract version & structured errors (🔴 HIGH)** — без `contractVersion` future breaking changes не отслеживаются; "Unknown command" неотличимо от "NotImplemented".
+> - **M5.3 — Schema sync & edge cases** — DTO-схемы, CLI args, кросс-платформенные пути, таймауты.
 
+#### M5.1 — ResultFile всегда пишется, даже при exception (S) 🔴 CRITICAL 🆕
+
+> **GitNexus-аудит 2026-06-16:** `WorkerCommandHandler.cs:30-32` ловит исключение из `TaskFileParser.Parse` / `executor.Execute` и **возвращает `Result.Failed` ДО `ResultFileWriter.Write`** — Telegram Bot получает таймаут. Это **ломает весь WorkerBridge use case** в production.
+
+- [ ] **Перестроить `WorkerCommandHandler.Execute`** так, чтобы любая ветка завершалась `ResultFileWriter.Write(...)`. Текущая структура try/catch возвращает управление до записи — нужно сделать write-обязательным (либо finally, либо линейный поток с одним местом записи). — **S**.
+- [ ] **Catch-all на любые исключения** в `WorkerCommandHandler.Execute` → создать `ResultFile.Failed(ex.Message)` с полным stack trace в `ResultFile.ErrorDetails` (новое поле) и записать в `task.ResultFilePath`. — **S**.
+- [ ] **Битый JSON / `task.ResultFilePath == null`** → писать `{path}.error.json` рядом с task-файлом (как упомянуто в исходном M5). — **S**.
+- [ ] **Покрытие тестом** (mstest-сценарий в комментариях, т.к. policy = без unit-тестов, но manual reproduction в `Docs/WorkerBridge/ERROR_SCENARIOS.md` обязателен). — **S**.
+
+**Done when:** каждый `Result.Cancelled` / `Result.Failed` / `Result.Succeeded` (включая unexpected exception) → `ResultFile` записан в `task.ResultFilePath` или в `.error.json` рядом.
+
+#### M5.2 — Contract version & structured error responses (S) 🔴 HIGH 🆕
+
+> **GitNexus-аудит 2026-06-16:** в DTO `TaskFile` и `ResultFile` нет поля `ContractVersion`. `BimTaskExecutor` (строки 17-19) возвращает `ResultFile.Failed("Unknown command: {Command}")` — неотличимо от "опечатка" или "фича в плане".
+
+- [ ] **Добавить `ContractVersion` в `TaskFile` и `ResultFile` DTO** (`WorkerBridge/Core/Contracts.cs`). Default `"0.1"`. — **S**.
+- [ ] **Валидация `task.ContractVersion`** в `BimTaskExecutor.Execute`: неподдерживаемая версия → `ResultFile.Failed("Unsupported contract version: {v}, supported: 0.1")`. — **S**.
+- [ ] **Заменить `Status = "done"` magic string** на enum (Done / Failed / Cancelled). Сериализация в lowercase для backward compat с текущим `task.ResultFilePath` reader'ом в TelegramBot. — **S**.
+- [ ] **Unknown command → `"NotImplemented: {Command}. See BimPluginContract v0.x §Commands for supported list."`** (вместо "Unknown command"). — **S**.
+- [ ] **Согласовать с `TelegramBot`-репо**: убедиться, что бот при `ContractVersion != "0.1"` НЕ слал TaskFile (а падал с понятной ошибкой), и при `Status == "failed"` с `ErrorMessage` содержащим "NotImplemented" НЕ retry'ил. — **S**.
+
+**Done when:** `ContractVersion` присутствует в DTO и валидируется; `Status` — enum; "NotImplemented" структурно отличимо от "Unknown".
+
+#### M5.3 — Schema sync & edge cases (M)
 
 - [ ] **Сверить TaskFile/ResultFile DTO с ботом.** Поля `commandId` / `commandText` / `filePath` / `resultFilePath` / `options` (TaskFile) и `status` / `errorMessage` / `outputFiles` (ResultFile) — в каждом из репо лежат свои классы. Идентичны ли casing, JSON-имена, optional-семантика? Рекомендация: вынести в shared JSON-schema (`Docs/TaskFile.schema.json` / `ResultFile.schema.json`) и валидировать на обеих сторонах. — **M**.
-- [ ] **Валидация обязательных полей.** `TaskFileParser.Parse` валидирует обязательные поля (упомянуто в контракте, стр. 71). Проверить, что бот тоже валидирует **свой** вход перед записью TaskFile. И наоборот — что AddIn не пишет `ResultFile` с `status="done"` и пустым `outputFiles` без валидации со своей стороны. — **S**.
+- [ ] **Валидация обязательных полей.** `TaskFileParser.Parse` валидирует обязательные поля (упомянуто в контракте, стр. 71). Проверить, что бот тоже валидирует **свой** вход перед записью TaskFile. И наоборот — что AddIn не пишет `ResultFile` с `Status="done"` и пустым `OutputFiles` без валидации со своей стороны. — **S**.
 - [ ] **CLI-аргументы (`Revit.exe /command ...`).** Контракт (стр. 67-68) фиксирует три аргумента. Бот может запускать Revit иначе (через `Process.Start` с другим набором args) — сверить, что `WorkerCommandHandler.ResolveTaskFilePath` понимает оба формата. — **S**.
 - [ ] **Timeout / retry policy.** Контракт упоминает «ResultFile отсутствует по таймауту → retry» (стр. 92), но конкретного таймаута нет. Согласовать с ботом: дефолт (60s? 5min?), `commandText`-specific (DWG на 500 листов = дольше), backoff. — **M**.
 - [ ] **Кросс-платформенные пути.** Контракт пишет `"C:/Projects/building.rvt"` (прямой слэш). Бот может передавать Windows-стиль `"C:\\Projects\\..."`. `JsonIo` парсит — но `Environment.GetCommandLineArgs` и `Path.Combine` в Windows-стиле могут сломаться на UNC- или путях с пробелами. Проверить end-to-end. — **S**.
-- [ ] **Команды в roadmap контракта vs. реализация.** `BIMDOC`, `CLASHREP`, `AUTORES`, `IFC` (строки 102-107) — все `🔜 план`. Бот может уже слать одну из них; AddIn вернёт `ResultFile.Failed("Unknown command: IFC")`. Согласовать с ботом, что бот НЕ шлёт неподдерживаемые команды, а AddIn умеет отвечать структурной ошибкой (не «Unknown command», а «NotImplemented yet, see BimPluginContract v0.x»). — **S**.
 - [ ] **Ошибки и cancelled-семантика.** Контракт (стр. 93) говорит: «AddIn вернул `Result.Cancelled` → ResultFile не пишется; Worker трактует как таймаут». Проверить, что бот корректно различает «пользователь нажал Cancel» и «AddIn завис», и не спамит retry на cancel. — **S**.
-- [ ] **Версионирование контракта.** Сейчас контракт в `BimPluginContract.md` без явной версии. Ввести `contractVersion: "0.x"` в TaskFile/ResultFile или в комментарий файла, чтобы будущие breaking changes можно было отслеживать. — **S**.
-- [ ] **Ошибки всегда пишутся в ResultFile.** Сейчас при битом JSON или неожиданном исключении `executor.Execute` ResultFile не пишется — Telegram видит таймаут. Нужно переписать `WorkerCommandHandler`: всегда писать `ResultFile.Failed`, даже при исключении. Для битого JSON — писать `.error.json` рядом с task-файлом. — **S**.
 - [ ] **CHANGELOG.md: `[Unreleased]` отражает результаты аудита.** — **S**.
 
-**Done when:** список расхождений между `RevitBIMFusion` и `TelegramBot` либо закрыт, либо превращён в issues в `TelegramBot`-репо; в `BimPluginContract.md` появился `contractVersion`; бот умеет корректно интерпретировать «NotImplemented yet»; DTO/DTO-схемы совпадают; ResultFile пишется при любой ошибке.
+**Done when:** список расхождений между `RevitBIMFusion` и `TelegramBot` либо закрыт, либо превращён в issues в `TelegramBot`-репо; DTO/DTO-схемы совпадают; schema-файлы в `Docs/*.schema.json` существуют и валидируются.
 
 ### M6 — WorkerBridge: переключение исполнителя через конфиг (S) ✅ Частично
 
@@ -148,27 +246,40 @@
 **Release criteria для v1.0:**
 
 - [x] CI/CD через GitHub Actions: сборка для всех 3 ключевых конфигураций на каждый push (`Debug.R19` / `Debug.R23` / `Debug.R26`) — matrix workflow ✅
-- [ ] Все пункты M2–M6 закрыты (по актуальному приоритету)
+- [ ] **Все пункты M0.5, M0.6, M2 (verified), M2.5, M3.5, M4, M5.1, M5.2, M5.3 закрыты** (по актуальному приоритету)
 - [ ] `BimTaskExecutor` используется в production (хотя бы один реальный кейс)
 - [ ] ~~NuGet-пакет для `CommonUtils` / `RevitUtils` опубликован~~ (YAGNI — нет потребителей)
 - [ ] `.editorconfig` принят командой, в PR review есть baseline-проверка
 - [ ] **Логирование в каждой команде и каждом экспорте** (закрывает M4)
 - [ ] **Контракт WorkerBridge ↔ TelegramBot синхронизирован** (закрывает M5, приоритет зависит от статуса бота)
+- [ ] **`ResultFile` пишется при ЛЮБОЙ ошибке** (M5.1, CRITICAL для production)
+- [ ] **`ContractVersion` в DTO и валидация** (M5.2, защита от breaking changes)
+- [ ] **No dead NuGet dependencies** (M0.5, чистота `Directory.Packages.props`)
+- [ ] **No AppDomain leaks** (M0.6, `Log.CloseAndFlush` в OnShutdown)
+- [ ] **`StopOnFirstError` — финальное решение:** проверить, использует ли `DwgExportProcessor.ExportSheetsToDwg` поле `request.StopOnFirstError`. Если **нет** — **удалить** поле из `ExportRequest` (dead code per YAGNI). Если **да** — оставить, но задокументировать default = `false` (collect all errors). См. M2.
 
 ---
 
 ## Рекомендуемый порядок работ
 
-> Основан на критическом пересмотре 2026-06-15. Полный текст — [`Docs/Recommendations.md`](Docs/Recommendations.md).
+> Основан на критическом GitNexus-пересмотре **2026-06-16**. Полный текст — [`Docs/Recommendations.md`](Docs/Recommendations.md).
+>
+> **Принцип упорядочения:** (1) CRITICAL gaps, ломающие production; (2) Dead code cleanup (снижает surface area); (3) Уже начатые milestones (M2, M4); (4) Headless-mode (M2.5); (5) Контракт (M5.1, M5.2); (6) Рефакторинг (M3.5); (7) Долгосрочные (M3, M6).
 
-| Приоритет | Работа | Обоснование |
-|-----------|--------|-------------|
-| ✅ ~~**1**~~ | ~~**CI/CD — GitHub Actions**~~ (выделен из M7) | Готово: `.github/workflows/build.yml`, matrix R19/R23/R26. |
-| 🔴 **2** | **M2 — UX-фиксы** | CanExport молча отказывает, StopOnFirstError не работает |
-| 🟠 **3** | **M4 — Logging audit** | Ключевые пути уже логируются, audit поднимет качество диагностики |
-| 🟠 **4** | **M5 — WorkerBridge sync** | 🔸 **Приоритет зависит от статуса Telegram Bot:** если бот в production → 🟠 Medium; если не введён → 🟢 Low (YAGNI) |
-| 🟢 **5** | **M3 — Coding Standards** | Analyzers уже включены. Warn-as-error имеет смысл только после CI |
-| 🟢 **6** | **M6 — WorkerBridge config switching** | YAGNI — пока один executor |
+| Приоритет | Работа | Severity | Обоснование |
+|-----------|--------|----------|-------------|
+| ✅ ~~**1**~~ | ~~**CI/CD — GitHub Actions**~~ (выделен из M7) | — | Готово: `.github/workflows/build.yml`, matrix R19/R23/R26. |
+| 🟠 **2** | **M0.5 — Dead code cleanup** | 🟡 Low (но приоритет по запросу) | `Nice3point.Revit.Toolkit`, `RevitAPIMacros`, `AssemblyResolveBuffer` — мёртвый код, удаление = меньше багов и путаницы |
+| 🟠 **3** | **M0.6 — AppDomain safety** | 🟠 Medium | `OnShutdown` без `Log.CloseAndFlush()`, AssemblyResolve leak. На долгоживущих Revit-сессиях — потеря логов |
+| 🟢 **4** | **M2 — UX-фиксы** (частично закрыт) | 🟢 Low | `CanExport` ✅ уже логирует. ⚠️ `StopOnFirstError` отложен до v1.0-cleanup: текущий дизайн "collect all errors" корректен, либо реализовать, либо **удалить как dead code** (YAGNI) |
+| 🔴 **5** | **M2.5 — BimTaskExecutor correctness** | 🔴 High | `OpenFolderAfterExport=true` откроет Explorer на headless-сервере. ContractVersion отсутствует. "Unknown command" неотличимо от "NotImplemented" |
+| 🔴 **6** | **M5.1 — ResultFile on error** | 🔴 **CRITICAL** | `WorkerCommandHandler` при exception возвращает `Result.Failed` ДО `ResultFileWriter.Write` → Telegram Bot получает таймаут. Ломает весь WorkerBridge use case |
+| 🔴 **7** | **M5.2 — Contract version & structured errors** | 🔴 High | DTO без `ContractVersion`; `Status="done"` magic string; unknown command без структурной диагностики |
+| 🟠 **8** | **M4 — Logging audit** (дополнен) | 🟠 Medium | Добавлены: исправление `MinimumLevel.Debug()`, correlation ID, elapsed time в команды. Без этого — тысячи строк лога в production |
+| 🟠 **9** | **M3.5 — Tier 3 → Tier 2 cleanup** | 🟠 Medium | 3 нарушения архитектурного правила (Pdf/Dwg/Nwc CanExport); задокументировано, но не выделено в трек |
+| 🟠 **10** | **M5.3 — Schema sync & edge cases** | 🟠 Medium | DTO-схемы, CLI args, кросс-платформенные пути, таймауты. 🔸 Приоритет зависит от статуса Telegram Bot |
+| 🟢 **11** | **M3 — Coding Standards** | 🟢 Low | Analyzers уже включены. Warn-as-error имеет смысл только после CI |
+| 🟢 **12** | **M6 — WorkerBridge config switching** | 🟢 Low | YAGNI — пока один executor |
 
 ---
 
@@ -191,9 +302,37 @@
 
 ### Инфраструктура
 
-- [ ] **Диаграмма кодовой базы** — визуализация всех логических взаимосвязей: модули → сервисы → команды → DI-регистрации. Источник данных — граф GitNexus (962+ символов, 1648 связей). Формат: Mermaid в `Docs/Architecture.md` и/или интерактивная HTML-карта через `gitnexus wiki`. Охватить: command dispatch flow, модульные зависимости, IExportProcessor-иерархию, WorkerBridge-контракт.
+- [ ] **Диаграмма кодовой базы** — визуализация всех логических взаимосвязей: модули → сервисы → команды → DI-регистрации. Источник данных — граф GitNexus (1048 символов, 1831 связь, 77 execution flows). Формат: Mermaid в `Docs/Architecture.md` и/или интерактивная HTML-карта через `gitnexus wiki`. Охватить: command dispatch flow, модульные зависимости, IExportProcessor-иерархию, WorkerBridge-контракт. **Предусловие:** индекс GitNexus актуален (см. M0.5 — `npx gitnexus analyze` в корне, иначе диаграммы будут показывать мусор).
 - [ ] NuGet-пакет для `CommonUtils` / `RevitUtils` (переиспользование в других плагинах)
 - [ ] StyleCop/Analyzers второй волны (CA18xx серия — производительность)
+
+### Security & Input Validation 🆕
+
+> **Контекст:** GitNexus-аудит 2026-06-16 не выявил **критических** security gaps, но M5 (Telegram Bot) открывает attack surface: произвольный JSON читается в `TaskFileParser.Parse`, произвольный путь в `WorkerCommandHandler.ResolveTaskFilePath`, `task.FilePath` берётся из ненадёжного источника. **После M5.1/M5.2, до v1.0.**
+
+- [ ] **JSON schema validation** для `TaskFile` / `ResultFile` (не только ручные проверки в `TaskFileParser`). Использовать `JsonSchema.Net` или `NJsonSchema`. **M**.
+- [ ] **Path traversal prevention** в `WorkerCommandHandler.ResolveTaskFilePath`: нормализовать путь, проверить что он внутри allowed directory (например, `%TEMP%\RevitWorker\Tasks\`). **S**.
+- [ ] **`.rvt` file signature check** в `BimTaskExecutor`: первые 4 байта файла должны быть валидным Revit header. Защита от подмены `.txt` с расширением `.rvt`. **S**.
+- [ ] **Размер TaskFile ограничить** (например, ≤ 1 MB) — защита от malicious huge files. **S**.
+- [ ] **PII / paths sanitization в логах** (см. M4) — перенесено в M4 как часть logging audit. **S**.
+
+### Observability & Metrics 🆕
+
+> **Контекст:** M4 закрывает logging. После него — структурированные метрики для мониторинга в production (особенно для headless WorkerBridge, где нет UI-обратной связи).
+
+- [ ] **`ExportMetrics` DTO** в `ExportResult`: `{ SheetsCount, Duration, OutputSize, ErrorsCount }`. `ExportCoordinator` уже измеряет elapsed; добавить остальные поля. — **S**.
+- [ ] **Serilog → OpenTelemetry sink** (один NuGet + одна строка в `LoggingExtensions`). Полезно для headless-режима, где логи не интерактивны. — **M**.
+- [ ] **Per-sheet metrics** в `DwgExportProcessor` (sidx, sheet number, duration per sheet) — для бот-отчётов "5 из 500 готово". — **M**.
+
+### Process Quality 🆕
+
+> **Контекст:** рекомендации из внешнего аудита (см. `.omo/drafts/roadmap-gaps-audit.md`). Перед v1.0 — формализовать процесс разработки, который сейчас полностью implicit.
+
+- [ ] **`.github/PULL_REQUEST_TEMPLATE.md`** с секциями: Summary, Related issue, Type of change, Test plan (3 platforms built), CHANGELOG entry, BimPluginContract impact. — **S** (15 минут).
+- [ ] **`.github/ISSUE_TEMPLATE/`** — `bug_report.md` и `feature_request.md`. — **S** (LOW priority, можно отложить).
+- [ ] **`CODEOWNERS`** файл — привязать `RevitUtils/` к core maintainer, `ExportModule/` к фичевому owner'у. — **S**.
+- [ ] **`Docs/USER_GUIDE.md`** на русском: установка, что делают 3 кнопки, где лежит лог, что такое "Worker". **HIGH priority** — это самый крупный gap для конечного пользователя. — **M**.
+- [ ] **`Docs/INSTALLATION.md`**: per-user vs per-machine install, .addin манифест тестирование, MSIX как опция. — **M**.
 
 ---
 
@@ -201,8 +340,9 @@
 
 - Поддержка Revit 2027+ (по мере выхода)
 - REST/WebSocket интерфейс вместо файлового контракта (если Worker перейдёт на API)
-- Installer / MSIX-пакет для деплоя без ручного копирования `.addin`
-- Мониторинг производительности (OpenTelemetry / Prometheus экспортёр)
+- **Installer / MSIX-пакет** для деплоя без ручного копирования `.addin` (**продвинуто в среднесрочные** как часть Process Quality — ручной копипаст `.addin` это реальная user-facing боль)
+- Мониторинг производительности (OpenTelemetry / Prometheus экспортёр) — **частично продвинуто в Observability**
+- Архитектурные диаграммы (Mermaid + `gitnexus wiki`) — в среднесрочных
 
 ---
 
@@ -210,13 +350,15 @@
 
 Проект следует [Semantic Versioning](https://semver.org/). До v1.0 API считается нестабильным.
 
+> **Версии 0.5–0.9 пересмотрены 2026-06-16** с учётом новых milestones (M0.5, M0.6, M2.5, M3.5, M5.1/2/3). Главные принципы: (1) dead code cleanup как можно раньше; (2) M5.1 (ResultFile-on-error) блокирует любую production-выкатку WorkerBridge.
+
 | Версия | Планируемые включения |
 |--------|----------------------|
 | **v0.4** | **🔥 Текущая — M0 + M1 + 3 кнопки** |
 | **v0.5** | **✅ CI/CD (GitHub Actions) — matrix R19/R23/R26** |
-| v0.6   | M2 (UX-фиксы экспорта) |
-| v0.7   | M4 (Logging audit) |
-| v0.8   | M5 (WorkerBridge sync) / M3 (Coding Standards) |
-| v0.9   | M6 (WorkerBridge config switching) |
-| **v1.0** | M7 — stable, production-ready |
-| v1.x   | ParameterModule, SheetModule, NuGet packages (если появятся потребители) |
+| **v0.6** | **🆕 M0.5 (dead code) + M0.6 (AppDomain) + M2.5 (BimTaskExecutor) + M5.1 (ResultFile on error, CRITICAL)** |
+| **v0.7** | M2 (verified) + M3.5 (Tier cleanup) + M5.2 (ContractVersion) |
+| **v0.8** | M4 (Logging audit) + M5.3 (Schema sync) |
+| **v0.9** | M3 (Coding Standards) + M6 (Config switching) — cleanup перед v1.0 |
+| **v1.0** | M7 — stable, production-ready, все CRITICAL/HIGH закрыты |
+| v1.x   | ParameterModule, SheetModule, LinkModule, Security/Process quality треки, NuGet packages (если появятся потребители) |

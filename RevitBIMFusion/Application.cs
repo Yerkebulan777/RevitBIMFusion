@@ -10,7 +10,6 @@ public class Application : ExternalApplication
 {
     public static bool AssemblyResolveHooked;
     public static readonly object AssemblyResolveLock = new();
-    public static readonly List<string> AssemblyResolveBuffer = [];
 
     public override void OnStartup()
     {
@@ -29,7 +28,6 @@ public class Application : ExternalApplication
         }
         catch (Exception ex)
         {
-            AssemblyResolveBuffer.Add(ex.ToString());
             throw new InvalidOperationException($"Failed to initialize RevitBIMFusion application.{ex.Message}");
         }
     }
@@ -41,15 +39,6 @@ public class Application : ExternalApplication
 
     private Assembly? OnAssemblyResolve(object? sender, ResolveEventArgs args)
     {
-        string timestamp = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff");
-        string requesting = args.RequestingAssembly?.FullName ?? "<unknown>";
-        string message = $"AssemblyResolve: {timestamp} | Requesting='{requesting}'";
-
-        lock (AssemblyResolveLock)
-        {
-            AssemblyResolveBuffer.Add(message);
-        }
-
         return null;
     }
 

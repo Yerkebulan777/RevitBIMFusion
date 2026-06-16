@@ -15,6 +15,10 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
         UIDocument uidoc = context.UiDocument;
 
         string? taskFilePath = ResolveTaskFilePath();
+
+        // Единственный сценарий, когда ResultFile НЕ пишется: пользователь нажал Cancel
+        // в OpenFileDialog при ручной отладке. В production-CLI Worker всегда кладёт task-файл,
+        // и ResolveTaskFilePath находит его в Environment.GetCommandLineArgs.
         if (string.IsNullOrEmpty(taskFilePath))
         {
             message = "Cancelled: no task file selected.";
@@ -22,38 +26,58 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
             return Result.Cancelled;
         }
 
-        TaskFile task;
-        ResultFile result;
-        try
-        {
-            task = TaskFileParser.Parse(taskFilePath!);
-            logger.LogInformation("Running command {Command} on {File} (commandId={CommandId})", task.CommandText, task.FilePath, task.CommandId);
-
-            result = executor.Execute(uidoc, task);
-        }
-        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
-        {
-            logger.LogError(ex, "Execution failed for {Path}", taskFilePath);
-            message = $"Failed: {ex.Message}";
-            return Result.Failed;
-        }
+        // Стейт-машина с одним местом записи. Любой return проходит через finally.
+        string? resultFilePath = null;
+        ResultFile resultFile = ResultFile.Failed("Worker command did not produce a result.");
+        Result revitResult = Result.Failed;
 
         try
         {
-            ResultFileWriter.Write(task.ResultFilePath, result);
-            logger.LogInformation("Result written to {Path}: status={Status}", task.ResultFilePath, result.Status);
-        }
-        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
-        {
-            logger.LogError(ex, "Failed to write result file to {Path}", task.ResultFilePath);
-            message = $"Result write failed: {ex.Message}";
-            return Result.Failed;
-        }
+            try
+            {
+                TaskFile task = TaskFileParser.Parse(taskFilePath!);
+                resultFilePath = task.ResultFilePath;
+                logger.LogInformation(
+                    "Running command {Command} on {File} (commandId={CommandId})",
+                    task.CommandText, task.FilePath, task.CommandId);
 
-        message = result.Status == "done"
-            ? $"Done: {result.OutputFiles.Count} outputs."
-            : $"Failed: {result.ErrorMessage}";
-        return result.Status == "done" ? Result.Succeeded : Result.Failed;
+                resultFile = executor.Execute(uidoc, task);
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+            {
+                // Битый JSON, отсутствующее поле, неожиданный crash в executor.Execute —
+                // ВСЁ попадает сюда. Сформировать ResultFile.Failed со stack trace и записать
+                // в finally, чтобы Worker увидел ошибку, а не таймаут.
+                logger.LogError(ex, "Execution failed for task {Path}", taskFilePath);
+                resultFile = ResultFile.Failed(
+                    $"AddIn failed: {ex.Message}",
+                    ex.ToString());
+            }
+
+            // Маппинг ResultFile → Revit Result + UI-message.
+            // Это чистая трансформация; никаких исключений здесь быть не должно.
+            revitResult = resultFile.Status == "done" ? Result.Succeeded : Result.Failed;
+            message = resultFile.Status == "done"
+                ? $"Done: {resultFile.OutputFiles.Count} outputs."
+                : $"Failed: {resultFile.ErrorMessage}";
+            return revitResult;
+        }
+        finally
+        {
+            // Гарантия записи: даже если что-то экзотическое упало после try (например,
+            // OOM при сериализации, недоступный диск), WriteSafe попытается fallback на
+            // .error.json рядом. Это критично для headless-режима (Telegram Bot).
+            if (revitResult != Result.Cancelled)
+            {
+                bool primaryWritten = ResultFileWriter.WriteSafe(resultFilePath, resultFile, logger);
+                if (primaryWritten)
+                {
+                    logger.LogInformation(
+                        "Result written to {Path}: status={Status}",
+                        resultFilePath, resultFile.Status);
+                }
+            }
+        }
     }
 
     /// <summary>

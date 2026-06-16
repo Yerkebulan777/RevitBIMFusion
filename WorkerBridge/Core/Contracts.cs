@@ -62,6 +62,15 @@ public sealed record ResultFile
     [JsonPropertyName("errorMessage")]
     public string? ErrorMessage { get; init; }
 
+    /// <summary>
+    /// Полный stack trace / диагностический дамп при <see cref="Status"/> = <c>"failed"</c>.
+    /// Опционально: пишется, когда AddIn хочет передать Worker-у больше, чем короткое сообщение
+    /// (например, неожиданное исключение из <c>executor.Execute</c>). <c>null</c> в обычных
+    /// "ожидаемых" сбоях (<c>Unknown command</c>, <c>Document is not saved</c> и т.п.).
+    /// </summary>
+    [JsonPropertyName("errorDetails")]
+    public string? ErrorDetails { get; init; }
+
     /// <summary>Список созданных файлов при <see cref="Status"/> = <c>"done"</c>.</summary>
     [JsonPropertyName("outputFiles")]
     public IReadOnlyList<string> OutputFiles { get; init; } = Array.Empty<string>();
@@ -71,4 +80,7 @@ public sealed record ResultFile
 
     public static ResultFile Failed(string errorMessage) =>
         new() { Status = "failed", ErrorMessage = errorMessage, OutputFiles = Array.Empty<string>() };
+
+    public static ResultFile Failed(string errorMessage, string errorDetails) =>
+        new() { Status = "failed", ErrorMessage = errorMessage, ErrorDetails = errorDetails, OutputFiles = Array.Empty<string>() };
 }

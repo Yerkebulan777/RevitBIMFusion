@@ -19,7 +19,8 @@ public sealed class BimTaskExecutor(ExportCoordinator exportCoordinator, ILogger
         if (!CommandMap.TryGetValue(task.CommandText, out ExportType exportType))
         {
             logger.LogWarning("Unknown BIM command: {Command}", task.CommandText);
-            return ResultFile.Failed($"Unknown command: {task.CommandText}");
+            return ResultFile.Failed(
+                $"NotImplemented: {task.CommandText}. See BimPluginContract v0.x \u00a7Commands for supported list.");
         }
 
         ExportRequest request = ExportRequest.FromDocument(uidoc.Document);

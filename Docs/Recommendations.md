@@ -151,11 +151,12 @@ StringBuilder builder = new(folderItems.Count());
 | 31 ручной `FilteredElementCollector` не использует Nice3point | 🟡 Low | Документирован | Разработчики |
 | Нет тестов (policy) | 🟢 Note | Сознательное решение | — |
 | `Microsoft.Extensions.Hosting 9.0.3` на net47 — совместимость не проверена | 🟠 Medium | Не документирован | Разработчики |
-| Нет обработчика `UnhandledException` в `Application.cs` | 🟠 Medium | Не документирован | Все пользователи |
+| `AssemblyResolveBuffer` в `Application.cs` — пишет, никогда не читается; `OnShutdown` не делает `Log.CloseAndFlush()` | 🟠 Medium | Не документирован → **M0.6** | Все пользователи |
+| `AppDomain.AssemblyResolve += OnAssemblyResolve` — никогда не отписывается, потенциальная утечка | 🟠 Medium | Не документирован → **M0.6** | Все пользователи |
 | `.addin` манифест не протестирован на всех 5 версиях Revit | 🟡 Low | Не документирован | Пользователи Revit 2019/2024/2026 |
-| `Nice3point.Revit.Toolkit` объявлен в `Directory.Packages.props` но не используется | 🟢 Note | Не документирован | Разработчики |
-| `Nice3point.Revit.Api.RevitAPIMacros` — мёртвая зависимость в `Directory.Packages.props` | 🟢 Note | Не документирован | Разработчики |
-| `PolySharp` включён для всех TFM — на net8.0 не нужен | 🟢 Note | Не документирован | Разработчики |
+| `Nice3point.Revit.Toolkit` объявлен в `Directory.Packages.props` но не используется | 🟡 Low | Не документирован → **M0.5** | Разработчики |
+| `Nice3point.Revit.Api.RevitAPIMacros` — мёртвая зависимость в `Directory.Packages.props` | 🟡 Low | Не документирован → **M0.5** | Разработчики |
+| `PolySharp` включён для всех TFM — на net8.0 не нужен | 🟡 Low | Не документирован → **M0.5** | Разработчики |
 
 ---
 
@@ -171,9 +172,10 @@ StringBuilder builder = new(folderItems.Count());
 | Code Organization | 9/10 | — |
 | Build/Deploy | 6/10 | **CI/CD — главный пробел** |
 | Documentation | 9/10 | ADR не ведутся |
-| Error Handling | 7/10 | CanExport без лога (M2) |
-| Performance | 7/10 | CA1860/CA1851 (M3) |
-| **Итого** | **77/100** | |
+| Error Handling | 6/10 | `ResultFile` не пишется при exception (M5.1 🔴); `BimTaskExecutor` headless (M2.5 🔴); CanExport ✅ |
+| Performance | 7/10 | CA1860/CA1851 (M3); `MinimumLevel.Debug()` пишет всегда (M4) |
+| Code Hygiene | 6/10 | Dead NuGet deps (M0.5); `AssemblyResolveBuffer` leak (M0.6) |
+| **Итого** | **74/100** | (снижено после GitNexus-аудита 2026-06-16) |
 
 ### Топ-7 расхождений с best practices
 
@@ -191,17 +193,24 @@ StringBuilder builder = new(folderItems.Count());
 - **Перед v1.0** — закрыть M0-M6, что автоматически поднимет оценку до ~85/100
 - **Раз в квартал** — пересматривать этот список и обновлять оценки
 
-### Задокументированные blind spots (добавлены 2026-06-15)
+### Задокументированные blind spots (обновлено 2026-06-16)
 
 | Blind spot | Severity | Статус |
 |-----------|----------|--------|
 | `Microsoft.Extensions.Hosting 9.0.3` на net47 — совместимость не проверена | 🟠 Medium | Не проверялось — полагаемся на PolySharp |
-| Нет обработчика `UnhandledException` в `Application.cs` | 🟠 Medium | Не реализовано — исключение вне команды уронит Revit без лога |
+| ~~Нет обработчика `UnhandledException` в `Application.cs`~~ | — | ✅ **Закрыт (ложный blind spot)**: обработчик УЖЕ есть в `LoggingExtensions.HookUnhandledExceptions` → `AppDomain.CurrentDomain.UnhandledException` |
+| `AssemblyResolveBuffer` в `Application.cs` — пишет, никогда не читается; `OnShutdown` не делает `Log.CloseAndFlush()` | 🟠 Medium | Не реализовано → **M0.6** |
+| `AppDomain.AssemblyResolve += OnAssemblyResolve` — никогда не отписывается, потенциальная утечка | 🟠 Medium | Не реализовано → **M0.6** |
+| `WorkerCommandHandler` — `ResultFile` не пишется при exception (`catch` → `return Result.Failed` до `ResultFileWriter.Write`) | 🔴 Critical | Не реализовано → **M5.1** (поднят приоритет) |
+| `BimTaskExecutor` — `OpenFolderAfterExport = true` в headless-режиме (откроет Explorer на сервере) | 🔴 High | Не реализовано → **M2.5** (выделен в отдельный milestone) |
+| `BimTaskExecutor` — `ResultFile.Status = "done"` magic string; нет `ContractVersion` поля; "Unknown command" вместо "NotImplemented yet" | 🔴 High | Не реализовано → **M5.2** |
+| `DispatchedRevitCommand.Execute` — `LogDebug` для start/finish на КАЖДУЮ команду + `MinimumLevel.Debug()` в `LoggingExtensions` (M4 говорит не писать Debug, код пишет) | 🟠 Medium | Не реализовано → **M4** (дополнен) |
+| 3× Tier 3 → Tier 0 в `CanExport` (Pdf, Dwg, NwcExportProcessor используют `new FilteredElementCollector` в обход `RevitUtils`/`Nice3point`) | 🟠 Medium | Задокументировано в `CONTRIBUTING.md:632-647` → **M3.5** (выделен) |
+| `Nice3point.Revit.Toolkit` — объявлен, не используется | 🟡 Low | Мёртвая зависимость → **M0.5** |
+| `Nice3point.Revit.Api.RevitAPIMacros` — объявлен, не используется | 🟡 Low | Мёртвая зависимость → **M0.5** |
+| `PolySharp` включён для всех TFM — на net8.0 не нужен | 🟡 Low | Сделать условным → **M0.5** |
 | R24/R25 опциональны — не проверяются регулярно | 🟡 Low | Риск регрессии на непроверяемых версиях |
 | `.addin` манифест не протестирован на всех 5 версиях Revit | 🟡 Low | Проверяется только при реальном развёртывании |
-| `Nice3point.Revit.Toolkit` — объявлен, не используется | 🟢 Note | Мёртвая зависимость, можно удалить |
-| `Nice3point.Revit.Api.RevitAPIMacros` — объявлен, не используется | 🟢 Note | Мёртвая зависимость, можно удалить |
-| `PolySharp` включён для всех TFM — на net8.0 не нужен | 🟢 Note | Условное исключение для net8.0 возможно |
 
 ---
 
@@ -220,3 +229,4 @@ StringBuilder builder = new(folderItems.Count());
 | Дата | Изменение |
 |------|-----------|
 | 2026-06-15 | Создан. Разделы: приоритеты, архитектура, CI/CD, производительность, риски, best practices compliance |
+| 2026-06-16 | GitNexus-аудит. Удалён blind spot `Нет UnhandledException` — он уже есть в `LoggingExtensions.HookUnhandledExceptions`. Добавлены: `AssemblyResolveBuffer` (dead-end log), `AppDomain.AssemblyResolve` leak. Dead-dependencies (`Nice3point.Revit.Toolkit`, `RevitAPIMacros`, `PolySharp` на net8.0) — перенесены в **M0.5** roadmap. |

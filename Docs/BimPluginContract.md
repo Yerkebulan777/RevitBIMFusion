@@ -54,11 +54,23 @@ AddIn записывает в путь `task.resultFilePath`.
 }
 ```
 
+```json
+{
+  "status": "failed",
+  "errorMessage": "AddIn failed: Object reference not set to an instance of an object.",
+  "errorDetails": "System.NullReferenceException: ...\n   at WorkerBridge.Commands.WorkerCommandHandler.Execute ...",
+  "outputFiles": []
+}
+```
+
 | Поле | Тип | Описание |
-|------|-----|---------|
+|------|-----|----------|
 | `status` | `string` | `"done"` или `"failed"` |
-| `errorMessage` | `string?` | Сообщение об ошибке. `null` при `done` |
+| `errorMessage` | `string?` | Краткое сообщение об ошибке. `null` при `done` |
+| `errorDetails` | `string?` | Полный stack trace / диагностика. `null` при `done` и при "ожидаемых" сбоях. Заполняется при неожиданных исключениях (см. M5.1) |
 | `outputFiles` | `string[]` | Пути к созданным файлам. Может быть пустым |
+
+> **`errorDetails` — non-breaking addition.** TelegramBot может игнорировать это поле на своей стороне: контракт расширен аддитивно, старые reader-ы не сломаются.
 
 ---
 
@@ -86,23 +98,26 @@ AddIn записывает в путь `task.resultFilePath`.
 
 ---
 
-**ResultFile пишется ВСЕГДА** при любом исходе выполнения команды (успех, ошибка, неизвестная команда).
+**ResultFile пишется ВСЕГДА** при любом исходе выполнения команды (успех, ошибка, неизвестная команда, битый JSON, неожиданный crash в исполнителе). Реализация — `try/finally` в `WorkerCommandHandler.Execute` + `ResultFileWriter.WriteSafe`.
 
 Единственные исключения:
-1. Пользователь отменил выбор task-файла в диалоге (тогда `Result.Cancelled` возвращается без записи).
-2. `TaskFileParser.Parse` не прошёл валидацию (битый JSON, пустые `commandText`/`filePath`/`resultFilePath`) — исключение уходит в catch, ResultFile не пишется (см. таблицу ниже).
-3. `executor.Execute` кинул НЕОЖИДАННОЕ исключение (не `ResultFile.Failed()`, а crash) — текущая реализация `WorkerCommandHandler` ловит исключение и возвращает `Result.Failed` **без записи ResultFile**. Worker видит таймаут.
+1. Пользователь отменил выбор task-файла в диалоге (`OpenFileDialog` → `Cancel`). Тогда `Result.Cancelled` возвращается без записи. **Только** для manual debug.
+2. **`task.ResultFilePath` пуст или null** — в этом случае AddIn пытается записать fallback в `result_error.json` в текущей рабочей директории. Если и это не удалось — запись молча игнорируется (Worker увидит таймаут).
+3. **Запись в основной путь упала** (нет прав, диск заполнен, файл залочен) — AddIn пишет `resultFilePath + ".error.json"` рядом. Worker читает fallback-файл, если основной отсутствует.
+4. **AddIn не может запуститься** (ошибка CLI, Revit crash до вызова хендлера) — Revit возвращает exit code ≠ 0, ResultFile не пишется. Это вне нашего контроля.
 
-> **⚠️ Техдолг:** пункты 2 и 3 означают, что Telegram Bot не получает уведомление об ошибке — только таймаут. Для безголового режима нужно всегда писать `ResultFile.Failed(...)`, даже при битом JSON или исключении исполнителя. Задача — в `ROADMAP.md`, M6.
+Подробности сценариев и manual reproduction — в [`WorkerBridge/ERROR_SCENARIOS.md`](WorkerBridge/ERROR_SCENARIOS.md).
 
 ## Как Worker трактует результат
 
 | Ситуация | Поведение Worker |
 |---------|-----------------|
 | `result.status = "done"` | Команда выполнена успешно |
-| `result.status = "failed"` | Команда провалилась, Worker может retry |
-| ResultFile отсутствует по таймауту | Worker считает попытку провалившейся, retry |
-| TaskFile не прошёл валидацию (битый JSON, пустые поля) | AddIn возвращает `Result.Failed`, ResultFile **не пишется**. Worker видит таймаут |
+| `result.status = "failed"`, `resultFile` по основному пути | Команда провалилась, Worker может retry |
+| `result.status = "failed"`, есть `resultFile.errorDetails` | Дополнительная диагностика для пользователя / dev-лога |
+| `resultFile` по основному пути отсутствует, есть `.error.json` рядом | Worker читает fallback-файл, поведение как для `failed` |
+| ResultFile отсутствует по таймауту (и нет fallback) | Worker считает попытку провалившейся, retry |
+| Пользователь нажал Cancel в OpenFileDialog | AddIn вернул `Result.Cancelled`. **Только** при ручной отладке; в production-CLI Worker всегда передаёт task-файл |
 | AddIn не может запуститься (ошибка CLI, нет файла) | Revit возвращает exit code ≠ 0; ResultFile не пишется |
 
 ---
@@ -114,10 +129,12 @@ AddIn записывает в путь `task.resultFilePath`.
 | `PDF` | Экспорт листов в PDF | ✅ |
 | `DWG` | Экспорт в AutoCAD DWG | ✅ |
 | `NWC` | Экспорт в Navisworks NWC | ✅ |
-| `IFC` | Экспорт в IFC | 🔜 план |
-| `BIMDOC` | BIM-документация | 🔜 план |
-| `CLASHREP` | Clash report | 🔜 план |
-| `AUTORES` | Автоматическое разрешение коллизий | 🔜 план |
+| `IFC` | Экспорт в IFC | 🔜 план → `NotImplemented: IFC. See BimPluginContract v0.x §Commands for supported list.` |
+| `BIMDOC` | BIM-документация | 🔜 план → то же |
+| `CLASHREP` | Clash report | 🔜 план → то же |
+| `AUTORES` | Автоматическое разрешение коллизий | 🔜 план → то же |
+
+> **Unknown command → `NotImplemented`-ошибка** (начиная с M5.1, см. M5.2). Worker может отличить "опечатка" / "фича в плане" по префиксу `NotImplemented:`.
 
 ---
 

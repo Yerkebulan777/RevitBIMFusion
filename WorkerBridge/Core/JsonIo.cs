@@ -1,6 +1,7 @@
 using System.IO;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Microsoft.Extensions.Logging;
 
 namespace WorkerBridge.Core;
 
@@ -51,6 +52,11 @@ public static class ResultFileWriter
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
     };
 
+    /// <summary>
+    /// Основной путь записи. Может бросить <see cref="ArgumentException"/> при пустом пути
+    /// или <see cref="IOException"/>, если целевая директория недоступна. Если запись
+    /// провалилась на rename — <c>.tmp</c>-файл остаётся на диске как диагностика.
+    /// </summary>
     public static void Write(string resultFilePath, ResultFile result)
     {
         if (string.IsNullOrWhiteSpace(resultFilePath))
@@ -73,5 +79,84 @@ public static class ResultFileWriter
             File.Delete(resultFilePath);
         File.Move(tmpPath, resultFilePath);
 #endif
+    }
+
+    /// <summary>
+    /// Безопасная запись, которая НИКОГДА не бросает исключение наружу. Гарантирует,
+    /// что Worker увидит <see cref="ResultFile"/> в одном из двух мест:
+    /// <list type="number">
+    ///   <item><c>resultFilePath</c> — основной путь из <c>TaskFile.resultFilePath</c>.</item>
+    ///   <item><c>{resultFilePath}.error.json</c> — fallback рядом, если основной путь
+    ///         пуст или первая попытка записи упала (битый диск, нет прав, залочен файл).</item>
+    /// </list>
+    /// Используется в <c>WorkerCommandHandler</c> для гарантии записи при ЛЮБОМ исходе
+    /// (включая неожиданные исключения из <c>executor.Execute</c>). Подробности — в
+    /// <c>Docs/WorkerBridge/ERROR_SCENARIOS.md</c>.
+    /// </summary>
+    /// <param name="resultFilePath">Желаемый путь записи (из <c>TaskFile.resultFilePath</c>).</param>
+    /// <param name="result">Результат для записи.</param>
+    /// <param name="fallbackLogger">
+    /// Опциональный логгер для диагностики fallback-сценариев. Если не задан — запись
+    /// fallback-файла происходит молча (но возвращаемое значение всё равно сигнализирует об успехе).
+    /// </param>
+    /// <returns>
+    /// <c>true</c> — записано в <paramref name="resultFilePath"/>;
+    /// <c>false</c> — записано в <c>.error.json</c> рядом, либо не записано никуда
+    /// (если <paramref name="resultFilePath"/> пуст И <see cref="ResultFile.Status"/> == <c>"done"</c> —
+    /// отмену пользователем не логируем как ошибку).
+    /// </returns>
+    public static bool WriteSafe(string? resultFilePath, ResultFile result, ILogger? fallbackLogger = null)
+    {
+        if (result is null)
+        {
+            fallbackLogger?.LogError("ResultFileWriter.WriteSafe called with null result");
+            return false;
+        }
+
+        // Пустой путь + ожидаемая отмена пользователем — допустимо ничего не писать.
+        if (string.IsNullOrWhiteSpace(resultFilePath))
+        {
+            if (result.Status == "done" || string.IsNullOrEmpty(result.ErrorMessage))
+                return false;
+
+            // Путь пуст, но статус failed — попробуем записать fallback в текущую рабочую директорию.
+            string cwdFallback = Path.Combine(Directory.GetCurrentDirectory(), "result_error.json");
+            try
+            {
+                Write(cwdFallback, result);
+                fallbackLogger?.LogWarning("ResultFile has no path; fallback written to {Path}", cwdFallback);
+                return false;
+            }
+            catch (Exception ex)
+            {
+                fallbackLogger?.LogError(ex, "Failed to write fallback ResultFile to {Path}", cwdFallback);
+                return false;
+            }
+        }
+
+        // Попытка 1: основной путь.
+        try
+        {
+            Write(resultFilePath, result);
+            return true;
+        }
+        catch (Exception primaryEx)
+        {
+            fallbackLogger?.LogWarning(primaryEx, "Primary ResultFile write failed at {Path}, attempting .error.json fallback", resultFilePath);
+        }
+
+        // Попытка 2: .error.json рядом.
+        string fallbackPath = resultFilePath + ".error.json";
+        try
+        {
+            Write(fallbackPath, result);
+            fallbackLogger?.LogInformation("ResultFile fallback written to {Path}", fallbackPath);
+            return false;
+        }
+        catch (Exception fallbackEx)
+        {
+            fallbackLogger?.LogError(fallbackEx, "Fallback ResultFile write also failed at {Path}", fallbackPath);
+            return false;
+        }
     }
 }
