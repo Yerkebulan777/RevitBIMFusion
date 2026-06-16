@@ -16,13 +16,6 @@ public abstract class ExportSingleHandler(
     {
         message = string.Empty;
         UIDocument uidoc = context.UiDocument;
-
-        if (uidoc?.Document == null)
-        {
-            message = "Нет активного документа";
-            return Result.Failed;
-        }
-
         Document doc = uidoc.Document;
 
         if (doc.IsModified && string.IsNullOrEmpty(doc.PathName))

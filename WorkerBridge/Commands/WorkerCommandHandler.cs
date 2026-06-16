@@ -38,6 +38,14 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
             {
                 TaskFile task = TaskFileParser.Parse(taskFilePath!);
                 resultFilePath = task.ResultFilePath;
+
+                // Валидация resultFilePath перед использованием
+                if (!string.IsNullOrEmpty(resultFilePath) && !IsValidFilePath(resultFilePath))
+                {
+                    logger.LogError("Invalid result file path from task: {Path}", resultFilePath);
+                    throw new ArgumentException($"Invalid result file path: {resultFilePath}");
+                }
+
                 taskFilePathForCleanup = taskFilePath;
                 logger.LogInformation(
                     "Running command {Command} on {File} (commandId={CommandId})",
@@ -111,6 +119,7 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
         if (args.Length >= 5
             && args[1].Equals("/command", StringComparison.OrdinalIgnoreCase)
             && args[4].EndsWith(".json", StringComparison.OrdinalIgnoreCase)
+            && IsValidFilePath(args[4])
             && File.Exists(args[4]))
         {
             return args[4];
@@ -122,12 +131,72 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
             for (int i = 1; i < args.Length; i++)
             {
                 string part = args[i];
-                if (part.EndsWith(".json", StringComparison.OrdinalIgnoreCase) && File.Exists(part))
+                if (part.EndsWith(".json", StringComparison.OrdinalIgnoreCase)
+                    && IsValidFilePath(part)
+                    && File.Exists(part))
                     return part;
             }
         }
 
         return PromptForTaskFile();
+    }
+
+    /// <summary>
+    /// Проверяет, что путь не ссылается на системное устройство Windows и не содержит недопустимых символов.
+    /// </summary>
+    /// <remarks>
+    /// Защита от попыток открытия: CON, PRN, AUX, NUL, COM1-9, LPT1-9, и путей с недопустимыми символами.
+    /// </remarks>
+    private static bool IsValidFilePath(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+            return false;
+
+        try
+        {
+            // Проверка на недопустимые символы в пути
+            char[] invalidChars = Path.GetInvalidPathChars();
+            if (path.IndexOfAny(invalidChars) >= 0)
+                return false;
+
+            // Извлечение имени файла без расширения для проверки на зарезервированные имена
+            string fileName = Path.GetFileName(path);
+            if (string.IsNullOrEmpty(fileName))
+                return false;
+
+            // Проверка имени файла на недопустимые символы
+            char[] invalidFileNameChars = Path.GetInvalidFileNameChars();
+            if (fileName.IndexOfAny(invalidFileNameChars) >= 0)
+                return false;
+
+            // Удаление расширения для проверки базового имени
+            string baseName = Path.GetFileNameWithoutExtension(path);
+            if (string.IsNullOrEmpty(baseName))
+                return false;
+
+            // Зарезервированные имена устройств Windows (регистронезависимо)
+            string[] reservedNames =
+            {
+                "CON", "PRN", "AUX", "NUL",
+                "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+                "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9"
+            };
+
+            foreach (string reserved in reservedNames)
+            {
+                if (baseName.Equals(reserved, StringComparison.OrdinalIgnoreCase))
+                    return false;
+            }
+
+            // Проверка на валидность пути через Path API
+            string fullPath = Path.GetFullPath(path);
+            return !string.IsNullOrEmpty(fullPath);
+        }
+        catch
+        {
+            // Любое исключение при валидации = невалидный путь
+            return false;
+        }
     }
 
     private static string? PromptForTaskFile()

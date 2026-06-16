@@ -19,7 +19,6 @@ internal sealed class FailurePreprocessor : IFailuresPreprocessor
 
 public static class FailureService
 {
-    private static string _latestOutput = string.Empty;
 
     public static string ElementIdsToSemicolonDelimitedText(IEnumerable<ElementId> elementIds)
     {
@@ -146,17 +145,18 @@ public static class FailureService
         failuresAccessor.SetFailureHandlingOptions(failureOptions);
     }
 
-    private static void HandleFailures(object? sender, FailuresProcessingEventArgs args)
-    {
-        FailuresAccessor failuresAccessor = args.GetFailuresAccessor();
-        FailureProcessingResult result = ProcessFailures(failuresAccessor, out _latestOutput);
-        SetFailuresAccessorFailureOptions(failuresAccessor);
-        args.SetProcessingResult(result);
-    }
-
     public static string WithFailuresProcessingHandler(Autodesk.Revit.ApplicationServices.Application app, Func<string> action, ILogger? logger = null)
     {
         string result = string.Empty;
+        string latestOutput = string.Empty;
+
+        void HandleFailures(object? sender, FailuresProcessingEventArgs args)
+        {
+            FailuresAccessor failuresAccessor = args.GetFailuresAccessor();
+            FailureProcessingResult processingResult = ProcessFailures(failuresAccessor, out latestOutput);
+            SetFailuresAccessorFailureOptions(failuresAccessor);
+            args.SetProcessingResult(processingResult);
+        }
 
         app.FailuresProcessing += HandleFailures;
 
@@ -164,9 +164,9 @@ public static class FailureService
         {
             result = action();
 
-            if (!string.IsNullOrWhiteSpace(_latestOutput))
+            if (!string.IsNullOrWhiteSpace(latestOutput))
             {
-                result += $"\n FailuresProcessingHandler: {_latestOutput}";
+                result += $"\n FailuresProcessingHandler: {latestOutput}";
             }
         }
         catch (Exception ex)

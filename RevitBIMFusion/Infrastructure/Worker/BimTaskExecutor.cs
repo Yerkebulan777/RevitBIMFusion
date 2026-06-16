@@ -17,10 +17,14 @@ public sealed class BimTaskExecutor(ExportCoordinator exportCoordinator, ILogger
 
     public ResultFile Execute(UIDocument uidoc, TaskFile task)
     {
-        if (!string.IsNullOrEmpty(task.ContractVersion) && task.ContractVersion != "0.1")
+        if (!string.IsNullOrEmpty(task.ContractVersion))
         {
-            logger.LogWarning("Unsupported contract version: {Version}", task.ContractVersion);
-            return ResultFile.Failed($"Unsupported contract version: {task.ContractVersion}, supported: 0.1");
+            string majorVersion = task.ContractVersion.Split('.')[0];
+            if (majorVersion != "0")
+            {
+                logger.LogWarning("Unsupported contract version: {Version}", task.ContractVersion);
+                return ResultFile.Failed($"Unsupported contract version: {task.ContractVersion}, supported: 0.x");
+            }
         }
 
         if (!task.FilePath.EndsWith(".rvt", StringComparison.OrdinalIgnoreCase))

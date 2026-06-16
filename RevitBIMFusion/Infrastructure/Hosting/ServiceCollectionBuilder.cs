@@ -74,7 +74,7 @@ public static class ServiceCollectionBuilder
         catch (Exception ex)
         {
             // Fallback на Production при битом JSON
-            System.Diagnostics.Debug.WriteLine($"Failed to load WorkerBridge config: {ex.Message}");
+            Console.Error.WriteLine($"Failed to load WorkerBridge config: {ex.Message}");
         }
 
         return new WorkerBridgeConfig();

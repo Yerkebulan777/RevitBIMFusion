@@ -97,11 +97,11 @@ namespace ExportModule.Processors
                 return false;
             }
 
-            IEnumerable<Element> collector = uidoc.Document.CollectElements()
+            bool hasElements = new FilteredElementCollector(uidoc.Document)
                 .WhereElementIsNotElementType()
-                .Where(e => e.Category != null);
+                .Any(e => e.Category != null);
 
-            if (!collector.Any())
+            if (!hasElements)
             {
                 logger.LogWarning("NWC export skipped: document contains no exportable elements with categories");
                 return false;
@@ -125,16 +125,14 @@ namespace ExportModule.Processors
         /// </summary>
         private (View3D? view, bool wasCreated) GetOrCreate3DView(Document doc, string viewName)
         {
-            // Проверяем, существует ли уже вид с таким именем
-            bool exists = doc.CollectElements()
+            View3D? existing = doc.CollectElements()
                 .OfClass<View3D>()
                 .Cast<View3D>()
-                .Any(v => !v.IsTemplate && v.Name.Equals(viewName, StringComparison.OrdinalIgnoreCase));
+                .FirstOrDefault(v => !v.IsTemplate && v.Name.Equals(viewName, StringComparison.OrdinalIgnoreCase));
 
-            if (exists)
+            if (existing != null)
             {
                 logger.LogDebug("Using existing 3D view '{ViewName}'", viewName);
-                View3D existing = ViewHelper.Get3dView(doc, viewName);
                 return (existing, false);
             }
 

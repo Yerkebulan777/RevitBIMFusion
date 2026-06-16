@@ -14,18 +14,19 @@ public static class ExportModuleModule
         // Configuration (M2.6): PDF printer settings — values defined in code via PrinterPdfConfig defaults.
         services.AddSingleton(new PrinterPdfConfig());
 
-        // Service layer
-        services.AddTransient<DirectoryService>();
-        services.AddTransient<SheetExportService>();
-        services.AddTransient<PdfMerger>();
+        // Service layer — stateless, safe as Singleton
+        services.AddSingleton<DirectoryService>();
+        services.AddSingleton<SheetExportService>();
+        services.AddSingleton<PdfMerger>();
 
-        // Processors
-        services.AddTransient<IExportProcessor, PrinterPdfProcessor>();
-        services.AddTransient<IExportProcessor, DwgExportProcessor>();
-        services.AddTransient<IExportProcessor, NwcExportProcessor>();
+        // Processors — stateless, Singleton to avoid captive-dependency issue
+        // (BimTaskExecutor is Singleton and captures ExportCoordinator)
+        services.AddSingleton<IExportProcessor, PrinterPdfProcessor>();
+        services.AddSingleton<IExportProcessor, DwgExportProcessor>();
+        services.AddSingleton<IExportProcessor, NwcExportProcessor>();
 
-        // Orchestration
-        services.AddTransient<ExportCoordinator>();
+        // Orchestration — Singleton to match BimTaskExecutor lifetime
+        services.AddSingleton<ExportCoordinator>();
         services.AddScoped<PrinterPdfHandler>();
         services.AddScoped<DwgHandler>();
         services.AddScoped<NwcHandler>();

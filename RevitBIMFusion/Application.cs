@@ -3,14 +3,13 @@ using Nice3point.Revit.Toolkit.External;
 using RevitBIMFusion.Infrastructure.Hosting;
 using RevitBIMFusion.Infrastructure.Ui;
 using Serilog;
-using System.Reflection;
 
 namespace RevitBIMFusion;
 
 public class Application : ExternalApplication
 {
-    public static bool AssemblyResolveHooked;
-    public static readonly object AssemblyResolveLock = new();
+    private static bool _assemblyResolveHooked;
+    private static readonly object AssemblyResolveLock = new();
 
     public override void OnStartup()
     {
@@ -18,13 +17,12 @@ public class Application : ExternalApplication
         {
             lock (AssemblyResolveLock)
             {
-                if (!AssemblyResolveHooked)
+                if (!_assemblyResolveHooked)
                 {
-                    AppDomain.CurrentDomain.AssemblyResolve += OnAssemblyResolve;
                     TaskScheduler.UnobservedTaskException += OnUnobservedTaskException;
                     ServiceProviderHost.Initialize(ServiceCollectionBuilder.Build());
                     RibbonPanelBuilder.Create(Application);
-                    AssemblyResolveHooked = true;
+                    _assemblyResolveHooked = true;
                 }
             }
         }
@@ -36,15 +34,9 @@ public class Application : ExternalApplication
 
     public override void OnShutdown()
     {
-        AppDomain.CurrentDomain.AssemblyResolve -= OnAssemblyResolve;
         TaskScheduler.UnobservedTaskException -= OnUnobservedTaskException;
         Log.CloseAndFlush();
         ServiceProviderHost.Stop();
-    }
-
-    private Assembly? OnAssemblyResolve(object? sender, ResolveEventArgs args)
-    {
-        return null;
     }
 
     private static void OnUnobservedTaskException(object? sender, UnobservedTaskExceptionEventArgs args)
@@ -55,10 +47,6 @@ public class Application : ExternalApplication
             {
                 Log.Error(innerEx, "Unobserved task exception");
             }
-        }
-        else if (args.Exception is Exception ex)
-        {
-            Log.Error(ex, "Unobserved task exception");
         }
 
         args.SetObserved();
