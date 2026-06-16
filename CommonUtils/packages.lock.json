@@ -35,12 +35,6 @@
         "resolved": "2019.2.11",
         "contentHash": "RB+miDvykFUq0IvP6ZeV4uOOI5b5y++ZhxKChB+MVOBuvcOR2AcCvufFloJ2u48UqceIDlPJ5QuEk+0fibfyPQ=="
       },
-      "Nice3point.Revit.Api.RevitAPIMacros": {
-        "type": "Direct",
-        "requested": "[2019.*, )",
-        "resolved": "2019.2.1",
-        "contentHash": "a2vpV2h+xyKZMVpEQvwYyQ1NqJ3JSyJ/8VhWg8QDvk41h5T7aCqYOq3Nf9h7HxqvAx4DUB5QeFphZFN6CUuUzQ=="
-      },
       "Nice3point.Revit.Api.RevitAPIUI": {
         "type": "Direct",
         "requested": "[2019.*, )",

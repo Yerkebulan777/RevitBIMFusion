@@ -2,6 +2,7 @@
 using Nice3point.Revit.Toolkit.External;
 using RevitBIMFusion.Infrastructure.Hosting;
 using RevitBIMFusion.Infrastructure.Ui;
+using Serilog;
 using System.Reflection;
 
 namespace RevitBIMFusion;
@@ -34,6 +35,8 @@ public class Application : ExternalApplication
 
     public override void OnShutdown()
     {
+        AppDomain.CurrentDomain.AssemblyResolve -= OnAssemblyResolve;
+        Log.CloseAndFlush();
         ServiceProviderHost.Stop();
     }
 
