@@ -22,7 +22,7 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
         if (string.IsNullOrEmpty(taskFilePath))
         {
             message = "Cancelled: no task file selected.";
-            logger.LogInformation(message);
+            logger.LogInformation("Cancelled: no task file selected.");
             return Result.Cancelled;
         }
 
