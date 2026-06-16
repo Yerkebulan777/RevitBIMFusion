@@ -1,3 +1,4 @@
+using System.IO;
 using Autodesk.Revit.UI;
 using ExportModule.Core;
 using Microsoft.Extensions.Logging;
@@ -16,6 +17,24 @@ public sealed class BimTaskExecutor(ExportCoordinator exportCoordinator, ILogger
 
     public ResultFile Execute(UIDocument uidoc, TaskFile task)
     {
+        if (!string.IsNullOrEmpty(task.ContractVersion) && task.ContractVersion != "0.1")
+        {
+            logger.LogWarning("Unsupported contract version: {Version}", task.ContractVersion);
+            return ResultFile.Failed($"Unsupported contract version: {task.ContractVersion}, supported: 0.1");
+        }
+
+        if (!task.FilePath.EndsWith(".rvt", StringComparison.OrdinalIgnoreCase))
+        {
+            logger.LogWarning("Invalid file extension: {Path}", task.FilePath);
+            return ResultFile.Failed($"Invalid file: expected .rvt extension, got: {task.FilePath}");
+        }
+
+        if (!File.Exists(task.FilePath))
+        {
+            logger.LogWarning("BIM file not found: {Path}", task.FilePath);
+            return ResultFile.Failed($"File not found: {task.FilePath}");
+        }
+
         if (!CommandMap.TryGetValue(task.CommandText, out ExportType exportType))
         {
             logger.LogWarning("Unknown BIM command: {Command}", task.CommandText);
@@ -33,6 +52,6 @@ public sealed class BimTaskExecutor(ExportCoordinator exportCoordinator, ILogger
             ? Array.Empty<string>()
             : new[] { result.OutputPath };
 
-        return new ResultFile { Status = "done", OutputFiles = outputFiles };
+        return ResultFile.Done(outputFiles);
     }
 }

@@ -3,6 +3,14 @@ using System.Text.Json.Serialization;
 
 namespace WorkerBridge.Core;
 
+/// <summary>Статус выполнения BIM-команды в result-файле.</summary>
+public enum ResultStatus
+{
+    Done,
+    Failed,
+    Cancelled,
+}
+
 /// <summary>
 /// Входной task-файл BIM-Worker контракта.
 /// Сериализуется из JSON, который кладёт Worker-оркестратор
@@ -15,6 +23,10 @@ namespace WorkerBridge.Core;
 /// </remarks>
 public sealed record TaskFile
 {
+    /// <summary>Версия контракта. <c>null</c> — допустимо для старых task-файлов без поля.</summary>
+    [JsonPropertyName("contractVersion")]
+    public string? ContractVersion { get; init; }
+
     /// <summary>ID команды в таблице <c>Commands</c> оркестратора.</summary>
     [JsonPropertyName("commandId")]
     public int CommandId { get; init; }
@@ -23,7 +35,7 @@ public sealed record TaskFile
     [JsonPropertyName("commandText")]
     public string CommandText { get; init; } = string.Empty;
 
-    /// <summary>Полный путь к исходному BIM-файлу.</summary>
+    /// <summary>Полный путь к исходному BIM-файлу (.rvt).</summary>
     [JsonPropertyName("filePath")]
     public string FilePath { get; init; } = string.Empty;
 
@@ -48,39 +60,45 @@ public sealed record TaskFile
 /// Пишется исполнителем атомарно в <see cref="TaskFile.ResultFilePath"/>.
 /// </summary>
 /// <remarks>
-/// Контракт (<c>BimPluginContract.md</c>): <see cref="Status"/> принимает только
-/// <c>"done"</c> или <c>"failed"</c>. При <c>failed</c> заполняется <see cref="ErrorMessage"/>,
-/// при <c>done</c> — <see cref="OutputFiles"/>.
+/// Контракт (<c>BimPluginContract.md</c>): <see cref="Status"/> сериализуется как
+/// <c>"done"</c> или <c>"failed"</c> (camelCase). При <c>Failed</c> заполняется
+/// <see cref="ErrorMessage"/>; при <c>Done</c> — <see cref="OutputFiles"/>.
 /// </remarks>
 public sealed record ResultFile
 {
-    /// <summary><c>"done"</c> или <c>"failed"</c>. Любое другое значение считается битым result-файлом.</summary>
-    [JsonPropertyName("status")]
-    public string Status { get; init; } = "failed";
+    /// <summary>Версия контракта result-файла. Всегда <c>"0.1"</c>.</summary>
+    [JsonPropertyName("contractVersion")]
+    public string ContractVersion { get; init; } = "0.1";
 
-    /// <summary>Сообщение об ошибке при <see cref="Status"/> = <c>"failed"</c>.</summary>
+    /// <summary>Статус выполнения команды. Сериализуется в JSON как <c>"done"</c>/<c>"failed"</c>/<c>"cancelled"</c>.</summary>
+    [JsonPropertyName("status")]
+    public ResultStatus Status { get; init; } = ResultStatus.Failed;
+
+    /// <summary>Сообщение об ошибке при <see cref="Status"/> = <see cref="ResultStatus.Failed"/>.</summary>
     [JsonPropertyName("errorMessage")]
     public string? ErrorMessage { get; init; }
 
     /// <summary>
-    /// Полный stack trace / диагностический дамп при <see cref="Status"/> = <c>"failed"</c>.
-    /// Опционально: пишется, когда AddIn хочет передать Worker-у больше, чем короткое сообщение
-    /// (например, неожиданное исключение из <c>executor.Execute</c>). <c>null</c> в обычных
-    /// "ожидаемых" сбоях (<c>Unknown command</c>, <c>Document is not saved</c> и т.п.).
+    /// Полный stack trace / диагностический дамп при <see cref="Status"/> = <see cref="ResultStatus.Failed"/>.
+    /// Опционально: пишется, когда AddIn хочет передать Worker-у больше, чем короткое сообщение.
+    /// <c>null</c> в обычных "ожидаемых" сбоях (<c>Unknown command</c>, <c>Document is not saved</c> и т.п.).
     /// </summary>
     [JsonPropertyName("errorDetails")]
     public string? ErrorDetails { get; init; }
 
-    /// <summary>Список созданных файлов при <see cref="Status"/> = <c>"done"</c>.</summary>
+    /// <summary>Список созданных файлов при <see cref="Status"/> = <see cref="ResultStatus.Done"/>.</summary>
     [JsonPropertyName("outputFiles")]
     public IReadOnlyList<string> OutputFiles { get; init; } = Array.Empty<string>();
 
     public static ResultFile Done() =>
-        new() { Status = "done", ErrorMessage = null, OutputFiles = Array.Empty<string>() };
+        new() { Status = ResultStatus.Done };
+
+    public static ResultFile Done(IReadOnlyList<string> outputFiles) =>
+        new() { Status = ResultStatus.Done, OutputFiles = outputFiles };
 
     public static ResultFile Failed(string errorMessage) =>
-        new() { Status = "failed", ErrorMessage = errorMessage, OutputFiles = Array.Empty<string>() };
+        new() { Status = ResultStatus.Failed, ErrorMessage = errorMessage };
 
     public static ResultFile Failed(string errorMessage, string errorDetails) =>
-        new() { Status = "failed", ErrorMessage = errorMessage, ErrorDetails = errorDetails, OutputFiles = Array.Empty<string>() };
+        new() { Status = ResultStatus.Failed, ErrorMessage = errorMessage, ErrorDetails = errorDetails };
 }

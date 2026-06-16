@@ -56,8 +56,8 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
 
             // Маппинг ResultFile → Revit Result + UI-message.
             // Это чистая трансформация; никаких исключений здесь быть не должно.
-            revitResult = resultFile.Status == "done" ? Result.Succeeded : Result.Failed;
-            message = resultFile.Status == "done"
+            revitResult = resultFile.Status == ResultStatus.Done ? Result.Succeeded : Result.Failed;
+            message = resultFile.Status == ResultStatus.Done
                 ? $"Done: {resultFile.OutputFiles.Count} outputs."
                 : $"Failed: {resultFile.ErrorMessage}";
             return revitResult;

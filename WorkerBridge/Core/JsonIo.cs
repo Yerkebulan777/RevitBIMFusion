@@ -50,6 +50,7 @@ public static class ResultFileWriter
     {
         WriteIndented = true,
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
     };
 
     /// <summary>
@@ -116,7 +117,7 @@ public static class ResultFileWriter
         // Пустой путь + ожидаемая отмена пользователем — допустимо ничего не писать.
         if (string.IsNullOrWhiteSpace(resultFilePath))
         {
-            if (result.Status == "done" || string.IsNullOrEmpty(result.ErrorMessage))
+            if (result.Status == ResultStatus.Done || string.IsNullOrEmpty(result.ErrorMessage))
                 return false;
 
             // Путь пуст, но статус failed — попробуем записать fallback в текущую рабочую директорию.

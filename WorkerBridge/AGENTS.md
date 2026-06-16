@@ -43,6 +43,9 @@ WorkerDispatchedCommand (RevitBIMFusion/Commands/Dispatched/)
 - **Атомарная запись:** `result.tmp` → rename. `ResultFileWriter` делает это автоматически.
 - `File.Move(src, dst, overwrite: true)` доступен только на .NET 5+; для net48 используется `Delete + Move` под `#if NET5_0_OR_GREATER`.
 - `WorkerCommandHandler` принимает `IBimTaskExecutor` через constructor injection — резолвится из DI-контейнера хоста.
+- **`ResultFile.Status` — enum `ResultStatus`** (`Done`, `Failed`, `Cancelled`), сериализуется в JSON как `"done"`/`"failed"`/`"cancelled"` через `JsonStringEnumConverter(JsonNamingPolicy.CamelCase)`. Не сравнивать со строками напрямую.
+- **`task.ContractVersion`** — если указан, обязан быть `"0.1"`. Валидируется в `BimTaskExecutor.Execute` (не в `TaskFileParser.Parse`, т.к. это domain-логика исполнителя).
+- **`task.FilePath`** валидируется в `BimTaskExecutor.Execute`: должен иметь расширение `.rvt` и существовать на диске.
 
 ## DI Lifetimes
 

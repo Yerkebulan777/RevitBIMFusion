@@ -16,6 +16,7 @@ Worker кладёт `TaskFile` в согласованную папку. AddIn �
 
 ```json
 {
+  "contractVersion": "0.1",
   "commandId": 42,
   "commandText": "PDF",
   "filePath": "C:/Projects/building.rvt",
@@ -26,9 +27,10 @@ Worker кладёт `TaskFile` в согласованную папку. AddIn �
 
 | Поле | Тип | Обязательное | Описание |
 |------|-----|:---:|---------|
+| `contractVersion` | `string?` | ❌ | Версия контракта. Если указана — должна быть `"0.1"`. Отсутствие поля допустимо (backward compat со старыми task-файлами). Неизвестная версия → `ResultFile.Failed("Unsupported contract version: ...")`. |
 | `commandId` | `int` | ✅ | Уникальный ID команды на стороне Worker |
 | `commandText` | `string` | ✅ | Тип команды: `PDF`, `DWG`, `NWC` (см. таблицу ниже) |
-| `filePath` | `string` | ✅ | Абсолютный путь к `.rvt` файлу |
+| `filePath` | `string` | ✅ | Абсолютный путь к `.rvt` файлу. AddIn валидирует: расширение `.rvt` + файл существует. |
 | `resultFilePath` | `string` | ✅ | Абсолютный путь куда AddIn **обязан** записать ResultFile |
 | `options` | `JsonElement?` | ❌ | Расширяемый JSON с доп. параметрами. Исполнитель не читает (Worker пишет `{}`). Типизирован как `System.Text.Json.JsonElement?` чтобы не терять форму сложных JSON-объектов при десериализации. |
 
@@ -40,14 +42,15 @@ AddIn записывает в путь `task.resultFilePath`.
 
 ```json
 {
+  "contractVersion": "0.1",
   "status": "done",
-  "errorMessage": null,
   "outputFiles": ["C:/Export/Sheet-A1.pdf"]
 }
 ```
 
 ```json
 {
+  "contractVersion": "0.1",
   "status": "failed",
   "errorMessage": "Document is not saved",
   "outputFiles": []
@@ -56,6 +59,7 @@ AddIn записывает в путь `task.resultFilePath`.
 
 ```json
 {
+  "contractVersion": "0.1",
   "status": "failed",
   "errorMessage": "AddIn failed: Object reference not set to an instance of an object.",
   "errorDetails": "System.NullReferenceException: ...\n   at WorkerBridge.Commands.WorkerCommandHandler.Execute ...",
@@ -65,12 +69,11 @@ AddIn записывает в путь `task.resultFilePath`.
 
 | Поле | Тип | Описание |
 |------|-----|----------|
-| `status` | `string` | `"done"` или `"failed"` |
+| `contractVersion` | `string` | Всегда `"0.1"`. |
+| `status` | `ResultStatus` (enum) | `"done"`, `"failed"` или `"cancelled"`. Сериализуется в JSON как camelCase-строка через `JsonStringEnumConverter`. |
 | `errorMessage` | `string?` | Краткое сообщение об ошибке. `null` при `done` |
-| `errorDetails` | `string?` | Полный stack trace / диагностика. `null` при `done` и при "ожидаемых" сбоях. Заполняется при неожиданных исключениях (см. M5.1) |
+| `errorDetails` | `string?` | Полный stack trace / диагностика. `null` при `done` и при "ожидаемых" сбоях. Заполняется при неожиданных исключениях. |
 | `outputFiles` | `string[]` | Пути к созданным файлам. Может быть пустым |
-
-> **`errorDetails` — non-breaking addition.** TelegramBot может игнорировать это поле на своей стороне: контракт расширен аддитивно, старые reader-ы не сломаются.
 
 ---
 
@@ -79,7 +82,7 @@ AddIn записывает в путь `task.resultFilePath`.
 1. Revit запускается Worker-оркестратором с любыми CLI-аргументами. Worker может передавать путь к task-файлу через аргумент (в любом формате), но может не передавать.
 2. `WorkerCommandHandler.ResolveTaskFilePath` сканирует `Environment.GetCommandLineArgs()` — берёт **первый существующий** аргумент, оканчивающийся на `.json`. Позиция аргумента не важна.
 3. **Fallback для ручной отладки:** если ни один аргумент не является существующим `.json` — показывает `OpenFileDialog`.
-4. `TaskFileParser.Parse` десериализует JSON, валидирует обязательные поля `commandText`, `filePath`, `resultFilePath`.
+4. `TaskFileParser.Parse` десериализует JSON, валидирует обязательные поля `commandText`, `filePath`, `resultFilePath`. `BimTaskExecutor.Execute` дополнительно валидирует: `contractVersion` (если указан — должен быть `"0.1"`), `filePath` (расширение `.rvt` + файл существует).
 5. При отсутствии обязательных полей кидает `InvalidDataException` (ResultFile не пишется).
 
 ---
