@@ -1,6 +1,6 @@
 # ExportModule — AI Agent Guide
 
-Экспорт активного документа Revit в **PDF**, **DWG** (папка с файлами по листам) и **NWC** (Navisworks-экспорт 3D-вида).
+Экспорт активного документа Revit в **PDF** (через **PDFCreator** — виртуальный принтер с COM/.NET API + PDFsharp склейка), **DWG** (папка с файлами по листам) и **NWC** (Navisworks-экспорт 3D-вида).
 
 > **⚠️ При работе с Revit API внутри этого модуля** (Tier 3): не пишите `new FilteredElementCollector(...)` / `new Transaction(...)` / `LookupParameter` / `UnitUtils.*` руками. Используйте хелперы из `RevitUtils.Helpers.*` (Tier 2). Если нужного хелпера нет — добавьте его в `RevitUtils`, а не дублируйте. Полное правило с диаграммой слоёв и списком конкретных мест для рефакторинга — в [CONTRIBUTING.md → Слои зависимостей](../../CONTRIBUTING.md#слои-зависимостей-revitutils--nice3pointrevitextensions).
 
@@ -14,7 +14,7 @@ ExportModule/
 ├── ALGORITHM.md                           # Реальный поток и контракты
 ├── Commands/
 │   ├── ExportSingleHandler.cs             # Базовый класс для single-format хендлеров
-│   ├── PdfExportCommandHandler.cs         # PDF-хендлер (#if !REVIT2019)
+│   ├── PrinterPdfExportCommandHandler.cs  # PDF-хендлер (все версии Revit)
 │   ├── DwgExportCommandHandler.cs         # DWG-хендлер
 │   └── NwcExportCommandHandler.cs         # NWC-хендлер
 ├── Core/
@@ -23,18 +23,22 @@ ExportModule/
 │   ├── ExportResult.cs                    # Выходной DTO (immutable, factories)
 │   ├── ExportCoordinator.cs               # Координатор: словарь процессоров + OpenFolder
 │   └── SheetLoader.cs                     # Централизованная загрузка листов (PDF/DWG)
-└── Processors/
-    ├── BaseSheetExportProcessor.cs        # Абстрактный базовый класс PDF/DWG (Template Method)
-    ├── PdfExportProcessor.cs              # PDF (R23+, обёрнут в #if !REVIT2019)
-    ├── DwgExportProcessor.cs              # DWG per-sheet → folder
-    └── NwcExportProcessor.cs              # NavisworksExportOptions на 3D-виде
+├── Processors/
+│   ├── BaseSheetExportProcessor.cs        # Абстрактный базовый класс PDF/DWG (Template Method)
+│   ├── PrinterPdfExportProcessor.cs       # PDF через виртуальный принтер + склейка (все версии Revit)
+│   ├── DwgExportProcessor.cs              # DWG per-sheet → folder
+│   └── NwcExportProcessor.cs              # NavisworksExportOptions на 3D-виде
+└── Infrastructure/
+    ├── PrintManager.cs                    # Управление печатью: PrintDocument, GUID-изоляция
+    ├── PdfMerger.cs                       # Склейка PDF через PDFsharp + закладки
+    └── PrinterPdfConfig.cs                # DTO настроек принтера из appsettings.json
 ```
 
 ## Поток (3 кнопки на риббоне)
 
 ```
-[Риббон]  PdfDispatchedCommand │ DwgDispatchedCommand │ NwcDispatchedCommand
-              └─ DispatchedRevitCommand<PdfExportCommandHandler> (CommonUtils)
+[Риббон]  PrinterPdfDispatchedCommand │ DwgDispatchedCommand │ NwcDispatchedCommand
+              └─ DispatchedRevitCommand<PrinterPdfExportCommandHandler> (CommonUtils)
               └─ DispatchedRevitCommand<DwgExportCommandHandler>
               └─ DispatchedRevitCommand<NwcExportCommandHandler>
                    └─ DI-scope → ExportSingleHandler.Execute(...)
@@ -49,18 +53,70 @@ ExportModule/
 ```
 
 Каждая кнопка экспортирует **только один формат**. Ошибки одного формата не блокируют другие.
-PDF-кнопка доступна только на Revit 2023+ (`#if !REVIT2019`).
+**PDF-кнопка доступна на всех версиях Revit, включая 2019** (через виртуальный принтер).
 
 Контракты DTO — [`ExportModule/ALGORITHM.md`](ALGORITHM.md#2-контракты-dto).
 
+### Поток печати PDF (PrinterPdfExportProcessor)
+
+```
+PrinterPdfExportProcessor.Execute(uidoc, request):
+  ├─ Чтение PrinterPdfConfig из appsettings.json
+  ├─ Создание PrintManager
+  ├─ Для каждого листа:
+  │    ├─ GUID = Guid.NewGuid()
+  │    ├─ tempFile = Path.Combine(tempDir, $"{GUID}.pdf")
+  │    ├─ Печать через PrintDocument на виртуальный PDF-принтер
+  │    │    └─ printerName, pageSettings, PrintToFile
+  │    ├─ File.Exists(tempFile) — bounded retry (3×500ms) + fallback по маске
+  │    └─ Сбор ошибок: ошибка на листе → добавляем в список → продолжаем
+  │
+  ├─ Если все листы упали → ExportResult.Failure
+  ├─ PdfMerger.Merge(tempFiles, outputPath, sheetNumbers)
+  │    └─ PDFsharp: склейка + закладки "Лист {N}"
+  ├─ Удаление временных файлов
+  ├─ File.Exists(outputPath) — финальная проверка
+  └─ ExportResult.Success(outputPath)
+```
+
+## Виртуальный принтер: PDFCreator
+
+### Почему PDFCreator
+
+Для печати PDF используется [PDFCreator от pdfforge](https://www.pdfforge.org/pdfcreator/) — бесплатный виртуальный PDF-принтер с COM/.NET API.
+
+| Альтернатива | COM API | Фоновая печать | Лицензия |
+|-------------|---------|---------------|----------|
+| **PDFCreator** | ✅ `PDFCreator.JobQueue` | ✅ Autosave (без диалогов) | ✅ AGPL, бесплатно |
+| PDF24 Creator | ⚠️ Registry + DocTool CLI | ⚠️ Через профили | ✅ Бесплатно |
+| BullZip | ✅ COM/.NET | — | ⚠️ До 10 пользователей |
+| MS Print to PDF | ❌ | ❌ Всегда диалог | ✅ Встроен |
+
+### Фоновая печать (критическое требование)
+
+Вся печать выполняется **полностью в фоне**:
+- Ни одного диалога: ни `PrintDialog`, ни `SaveFileDialog`, ни окна прогресса PDFCreator
+- PDFCreator в режиме **Autosave**: `UseAutosave = 1`, все окна отключены
+- Управление через COM API: `PdfCreatorComWrapper` задаёт `ColorModel`, `Dpi`, `Compression`, `FileNameTemplate=<Guid>`
+- Если принтер показывает окно — это баг
+- WorkerBridge (Telegram Bot): печать работает без графической сессии Windows
+
+### Ключевые файлы
+
+| Файл | Назначение |
+|------|------------|
+| `PdfCreatorComWrapper.cs` | Обёртка COM-интерфейса PDFCreator: `Initialize()`, `ConfigureAutosave()`, `WaitForJob()`, `Dispose()` |
+| `PrintManager.cs` | Менеджер печати: вызов PdfCreatorComWrapper, контроль временных файлов, retry |
+| `PrinterPdfConfig.cs` | DTO с настройками из `appsettings.json` |
+
 ## Соглашения по папкам
 
-Все процессоры пишут в `{BaseExportDirectory}\\{FolderName}\\`. По умолчанию
-`ExportRequest.FromDocument` кладёт базу в `{RevitFolder}\\Export`.
+Все процессоры пишут в `{BaseExportDirectory}\{FolderName}\`. По умолчанию
+`ExportRequest.FromDocument` кладёт базу в `{RevitFolder}\Export`.
 
 | Тип  | Папка      | Файл на выходе              | Источник опций |
 |------|------------|------------------------------|----------------|
-| PDF  | `03_PDF`   | `{RevitFileName}.pdf`        | `PdfExportProcessor.CreatePDFOptions` |
+| PDF  | `03_PDF`   | `{RevitFileName}.pdf`        | `appsettings.json → PdfExport` |
 | DWG  | `02_DWG/{RevitFileName}` | набор `.dwg` файлов по листам | `DwgExportProcessor.DefaultDwgOptions` |
 | NWC  | `05_NWC`   | `{RevitFileName}.nwc`        | `NwcExportProcessor.CreateNavisworksOptions` |
 
@@ -68,17 +124,21 @@ PDF-кнопка доступна только на Revit 2023+ (`#if !REVIT2019
 
 | Условие | Что под ним |
 |---------|-------------|
-| `!REVIT2019` | `PdfExportProcessor.cs`, `PdfExportCommandHandler.cs`, `PdfDispatchedCommand.cs`, PDF-кнопка в риббоне |
 | `REVIT2019`  | `SheetModelHelper.GetViewSheetByNumber` — конструктор `FilterStringRule` требует булев `caseSensitive` (R23+ — нет). |
+| **–** | **PDF больше не использует `#if !REVIT2019`** — `PrinterPdfExportProcessor` печатает через `System.Drawing.Printing`, доступный на всех платформах. |
 
 ## Ключевые правила
 
-- **`TransactionMode.ReadOnly`** на всех dispatched commands — сам экспорт DWG/PDF не требует транзакции; NWC внутри себя открывает транзакции для конфигурации 3D-вида.
+- **`TransactionMode.ReadOnly`** на всех dispatched commands — экспорт PDF/DWG/NWC не требует транзакции (NWC открывает свои внутри).
 - **NO `async/await` в `Execute`** — UI-поток Revit.
 - **Кэш листов** — оба процессора PDF/DWG идут через `SheetLoader.LoadForExport(doc)` → `SheetModelHelper.GetSortedSheetModels(doc, true, out _, out sheetErrors)`, который уже фильтрует листы по `CanBePrinted && !IsPlaceholder`. Загрузка централизована в `Core/SheetLoader.cs`.
 - **Ошибки листов** — отсутствующий, пустой или состоящий только из пробелов `SheetName` является ошибкой экспорта. Это не warning и не fallback на `SheetNumber`.
 - **Накопление ошибок** — все ошибки операции собираются через `StringBuilder`; процессоры возвращают один `ExportResult.Failure(errors.ToString())`, чтобы WorkerBridge передал полный текст в `ResultFile.Failed(...)` для Telegram Bot.
 - **Контекст ошибки `SheetName`** — сообщение должно содержать минимум `SheetNumber`, чтобы пользователь мог исправить конкретный лист в Revit.
+- **PrinterPdfExportProcessor: File.Exists** — после печати каждого листа проверяется существование временного файла (bounded retry). После склейки — финальная проверка выходного файла.
+- **PrinterPdfExportProcessor: изоляция** — каждый временный PDF имеет уникальный GUID. При параллельных процессах Revit файлы не пересекаются.
+- **PrinterPdfExportProcessor: PDFsharp (MIT)** — склейка и закладки. Временные файлы удаляются после склейки.
+- **Настройки принтера** — читаются из `appsettings.json` (секция `PdfExport`). При отсутствии файла — hardcoded defaults.
 
 ## Как добавить новый формат
 
@@ -89,14 +149,12 @@ PDF-кнопка доступна только на Revit 2023+ (`#if !REVIT2019
 5. Добавить кнопку в `RibbonPanelBuilder`.
 6. При необходимости — обновить `AGENTS.md` и `ALGORITHM.md`.
 
-## Результаты статического анализа (2026-06-15)
+## Результаты статического анализа (2026-06-16)
 
 > Все критические и высокие риски (M0) исправлены. Ниже — оставшиеся проблемы, найденные при полном проходе по проекту.
 
 ### 🟡 Medium — качество кода / отладка
 
-- **`CanExport` пишет причину отказа.** Все три `CanExport` логируют конкретную причину перед `return false`; координатор проверяет только выбранный процессор, чтобы не запускать лишние collectors других форматов. (M2)
-- **PDF success без проверки файла.** Сейчас `PdfExportProcessor` доверяет `doc.Export(...) == true`. Проверку фактического `{RevitFileName}.pdf` нужно рассмотреть отдельно: она полезна против ложного success, но может дать false negative, если Revit создаёт файл с задержкой или альтернативным именем. Подробности — [`ALGORITHM.md`](ALGORITHM.md#4-на-рассмотрение-проверка-pdf-файла-после-docexport).
 - **`BimTaskExecutor` открывает папку экспорта в headless-режиме.** `ExportRequest.FromDocument` создаёт request с `OpenFolderAfterExport = true`. При запуске через WorkerBridge (Telegram Bot) на сервере открывается Explorer. Нужно передавать `OpenFolderAfterExport = false` явно (не читать из `TaskFile.options` — это нарушает контракт BimPluginContract.md). (M5)
 - **`Thread.Sleep(1000)` остаётся в `PathHelper.cs` и `RevitFileHelper.cs`.** Эти паузы используются для ожидания файловых операций — не в ExportModule, но потенциально медленные. Помечено для ревью в M2/M6.
 - **Пустые `catch { }` остались в `SharedParameterHelper.cs`.** Комментарий `/* best effort cleanup */` — ошибка проглатывается. Помечено для ревью в M3.
@@ -119,9 +177,22 @@ PDF-кнопка доступна только на Revit 2023+ (`#if !REVIT2019
 | CAD-импорты удаляются без спроса | ✅ Нет (M0.3) |
 | Мусорные 3D-виды после ошибки NWC | ✅ Чистятся (M0.4) |
 | Магический фильтр листов | ✅ Убран (M0.5) |
+| Revit internal PDF export (`PDFExportOptions`, `doc.Export`) | ✅ **Заменён на принтер** (см. ниже) |
 | Сборка (0 errors, 0 new warnings) | ✅ `Debug.R25` |
 
-Детальный план — в [`ROADMAP.md`](../ROADMAP.md).
+### ✅ Завершено: миграция PDF на виртуальный принтер
+
+- Старый `PdfExportProcessor` (internal Revit API) **полностью удалён** — больше не используется
+- Новый `PrinterPdfExportProcessor` — печать через `PrintDocument` на виртуальный PDF-принтер
+- Склейка и закладки через **PDFsharp (MIT)**
+- `PrinterPdfConfig` — настройки из `appsettings.json`
+- PDF доступен на **всех версиях Revit**, включая 2019 (без `#if !REVIT2019`)
+- `UseColorForPdf` удалён из `ExportRequest` → настройка цвета в конфиге
+- `StopOnFirstError` удалён из `ExportRequest` → `ContinueOnError` в конфиге
+- `File.Exists` проверка с bounded retry и fallback
+- GUID-изоляция для параллельных процессов Revit
+
+Детальный план — в [`ROADMAP.md`](../ROADMAP.md) и [`pdf-export-printer-spec.md`](../pdf-export-printer-spec.md).
 
 ## Алгоритм
 

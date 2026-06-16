@@ -9,7 +9,7 @@ RevitBIMFusion/
 ├── Application.cs                              # ExternalApplication: старт DI + ribbon
 ├── Commands/
 │   ├── Dispatched/                             # DispatchedRevitCommand<THandler> обёртки
-│   │   ├── PdfDispatchedCommand.cs             # PDF (#if !REVIT2019)
+│   │   ├── PrinterPdfDispatchedCommand.cs      # PDF (через виртуальный принтер, все версии Revit)
 │   │   ├── DwgDispatchedCommand.cs             # DWG
 │   │   ├── NwcDispatchedCommand.cs             # NWC
 │   │   └── WorkerDispatchedCommand.cs          # Worker Bridge
@@ -43,7 +43,7 @@ Revit загружает AddIn
        └─ RibbonPanelBuilder.Create(uiApp)
             ├─ panel.AddPushButton<DwgDispatchedCommand>(...)
             ├─ panel.AddPushButton<NwcDispatchedCommand>(...)
-            ├─ (#if !REVIT2019) panel.AddPushButton<PdfDispatchedCommand>(...)
+            ├─ panel.AddPushButton<PrinterPdfDispatchedCommand>(...)
             └─ panel.AddPushButton<WorkerDispatchedCommand>(...)
 ```
 

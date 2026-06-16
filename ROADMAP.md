@@ -28,6 +28,7 @@
 | **M0.6 — AppDomain safety** | 🔄 В работе (Log.CloseAndFlush + unsubscribe сделаны; остаток — smoke-тест в Revit) |
 | **M2 — ExportModule: UX-фиксы** | 🔄 В работе (частично закрыт, требуется verification) |
 | **M2.5 — BimTaskExecutor correctness** | ✅ **Готово (2026-06-16)** |
+| **M2.6 — PDF printer migration** | 🔄 **В работе (новый, приоритет 1, срочно)** |
 | **M3.5 — Tier 3 → Tier 2 cleanup** | ⬜ Не начат (новый, приоритет 9) |
 | **M3.6 — Error Handling audit (code review 2026-06-16)** | ⬜ Не начат (новый, приоритет 7) |
 | WorkerBridge: контракт `TaskFile` / `ResultFile` | ✅ Готово |
@@ -48,7 +49,7 @@
 ### Что сделано
 
 1. Созданы 3 `DispatchedRevitCommand<>`:
-   - `PdfDispatchedCommand : DispatchedRevitCommand<PdfExportCommandHandler>` (условно, `!REVIT2019`)
+   - ~~`PdfDispatchedCommand : DispatchedRevitCommand<PdfExportCommandHandler>` (условно, `!REVIT2019`)~~ ✅ **Заменён** на `PrinterPdfDispatchedCommand : DispatchedRevitCommand<PrinterPdfExportCommandHandler>` (все версии Revit)
    - `DwgDispatchedCommand : DispatchedRevitCommand<DwgExportCommandHandler>`
    - `NwcDispatchedCommand : DispatchedRevitCommand<NwcExportCommandHandler>`
 2. Создан базовый класс `ExportSingleHandler` с общей логикой:
@@ -56,8 +57,9 @@
    - `ExportRequest.FromDocument(doc)`
    - Вызов `ExportCoordinator.Export(uidoc, type, request)`
 3. Три кнопки в `RibbonPanelBuilder`:
-   - `DWG`, `NWC` (всегда), `PDF` (только `!REVIT2019`)
+   - `DWG`, `NWC` (всегда), `PDF` (все версии Revit, через виртуальный принтер)
 4. Старые `ExportModuleCommandHandler` и `ExportModuleDispatchedCommand` удалены.
+5. ✅ **PDF printer migration:** старый `PdfExportProcessor` (internal Revit API) удалён, новый `PrinterPdfExportProcessor` (виртуальный принтер + PDFsharp) создан.
 
 ---
 
@@ -141,6 +143,28 @@
 - [x] **Валидация `task.FilePath`** в `BimTaskExecutor.Execute`: должен существовать, иметь расширение `.rvt`. Если невалиден → `ResultFile.Failed("Invalid Revit file: {path}")`. Реализовано 2026-06-16. — **S**.
 
 **Done when:** headless-режим не открывает Explorer; `ContractVersion` валидируется на обеих сторонах контракта; magic string заменён на enum; unknown command возвращает структурную ошибку; `task.FilePath` валидируется.
+
+### M2.6 — PDF printer migration: замена internal Revit PDF на печать через принтер (S) 🆕
+
+> **Цель:** полностью заменить внутренний PDF-экспорт Revit API (`PDFExportOptions`, `doc.Export`) на печать через виртуальный PDF-принтер (`System.Drawing.Printing.PrintDocument`).
+>
+> **Почему сейчас:** при параллельном экспорте из нескольких процессов Revit листы из проекта A попадали в проект B. Виртуальный принтер путал задания из очереди. Дополнительно: `PdfExportProcessor` использует `#if !REVIT2019` — PDF недоступен на Revit 2019. Новый подход работает на всех версиях.
+
+- [ ] **Создать `PrinterPdfConfig` DTO** с полями: PrinterName, UseColor, PaperFormat, Orientation, Dpi, ContinueOnError, TempDirectory, AddBookmarks, MergeToOnePdf. — **S**.
+- [ ] **Создать `appsettings.json`** с секцией `PdfExport` и загружать через `ConfigurationBuilder` в `ServiceCollectionBuilder.Build()`. — **S**.
+- [ ] **Создать `PrintManager`** — печать одного листа через `PrintDocument` на виртуальный PDF-принтер во временный файл (GUID-изоляция). — **S**.
+- [ ] **Создать `PdfMerger`** — склейка временных PDF через PDFsharp (MIT) + добавление закладок по номерам листов. — **S**.
+- [ ] **Создать `PrinterPdfExportProcessor`** — IExportProcessor: печать всех листов, error collection, File.Exists проверка с bounded retry и fallback. — **S**.
+- [ ] **Создать `PrinterPdfExportCommandHandler`** и `PrinterPdfDispatchedCommand`. — **S**.
+- [ ] **Обновить `ExportModuleModule.RegisterServices`** — заменить регистрации старого PDF. — **S**.
+- [ ] **Обновить `RibbonPanelBuilder`** — ссылка на новый dispatched command. — **S**.
+- [ ] **Удалить старый код:** `PdfExportProcessor.cs`, `PdfExportCommandHandler.cs`, `PdfDispatchedCommand.cs`. — **S**.
+- [ ] **Удалить `UseColorForPdf` и `StopOnFirstError`** из `ExportRequest` (если не используются DWG-процессором). — **S**.
+- [ ] **Добавить NuGet `PDFsharp`** в `Directory.Packages.props` и `ExportModule.csproj`. — **S**.
+- [ ] **Сборка на R19/R23/R26** — проверка совместимости `System.Drawing.Printing` на всех платформах. — **S**.
+- [ ] **Документация:** обновить `ALGORITHM.md`, `AGENTS.md`, `ROADMAP.md`. — **S**.
+
+**Done when:** старый `PdfExportProcessor` удалён; новый `PrinterPdfExportProcessor` печатает листы через принтер; PDF доступен на Revit 2019 (без `#if !REVIT2019`); сборка проходит на R19+R23+R26; `UseColorForPdf` удалён; `StopOnFirstError` удалён; File.Exists проверка работает; временные файлы с GUID изолируют параллельные процессы.
 
 ### M3 — Coding Standards: правила DRY/KISS/YAGNI в IDE/CI (L)
 
@@ -388,7 +412,7 @@
 | **v0.4** | **🔥 Текущая — M0 + M1 + 3 кнопки** |
 | **v0.5** | **✅ CI/CD (GitHub Actions) — matrix R19/R23/R26** |
 | **v0.6** | **🆕 M0.5 (dead code) + M0.6 (AppDomain) + M2.5 (BimTaskExecutor) + M5.1 (ResultFile on error, CRITICAL ✅)** |
-| **v0.7** | M2 (verified) + M3.5 (Tier cleanup) + M5.2 (ContractVersion) |
+| **v0.7** | **🆕 M2.6 (PDF printer migration)** + M3.5 (Tier cleanup) + M5.2 (ContractVersion) |
 | **v0.8** | M4 (Logging audit) + M5.3 (Schema sync) |
 | **v0.9** | M3 (Coding Standards) + M6 (Config switching) — cleanup перед v1.0 |
 | **v1.0** | M7 — stable, production-ready, все CRITICAL/HIGH закрыты |

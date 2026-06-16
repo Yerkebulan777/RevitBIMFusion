@@ -7,6 +7,15 @@
 
 ## [Unreleased]
 
+### Added
+- **M2.6 — PDF printer migration (спецификация).** Полная спецификация замены внутреннего PDF-экспорта Revit API (`PdfExportProcessor`, `PDFExportOptions`, `doc.Export`) на печать через виртуальный PDF-принтер (`System.Drawing.Printing.PrintDocument`). Детали — [`pdf-export-printer-spec.md`](pdf-export-printer-spec.md).
+  - Новые файлы: `PrinterPdfExportProcessor`, `PrinterPdfExportCommandHandler`, `PrinterPdfDispatchedCommand`, `PrintManager`, `PdfMerger` (PDFsharp), `PrinterPdfConfig`.
+  - Удаляются: `PdfExportProcessor.cs`, `PdfExportCommandHandler.cs`, `PdfDispatchedCommand.cs`.
+  - Решает: перекрёстное загрязнение листов при параллельном экспорте; PDF теперь доступен на Revit 2019.
+  - Технологии: `System.Drawing.Printing.PrintDocument`, PDFsharp (MIT), `appsettings.json` конфиг.
+  - Статус: спецификация утверждена, реализация — ближайшая неделя.
+- **Документация обновлена под PDF printer migration.** `ExportModule/ALGORITHM.md`, `ExportModule/AGENTS.md`, `ROADMAP.md` (M2.6 трек), `Docs/Recommendations.md`, `Docs/Architecture.md`, `RevitBIMFusion/AGENTS.md`, `CHANGELOG.md`.
+
 ### Fixed
 - **M2.5 п.1 — `BimTaskExecutor`: headless-режим не открывает Explorer.** `ExportRequest.FromDocument` вызывался без аргументов → дефолт `openFolderAfterExport: true` → на headless-сервере (Telegram Bot) открывался Explorer после каждого экспорта. Исправлено: явный `openFolderAfterExport: false` в `BimTaskExecutor.Execute`.
 - **M0.5 — `Nice3point.Revit.Toolkit`: исправлен ошибочный аудит "0 использований".** Пакет активно используется в `CommonUtils` (`DispatchedRevitCommand`, `CommandContext`) и `RevitBIMFusion` (`Application`, `StartupCommand`). Добавлен защитный комментарий в `Directory.Packages.props`; пункт "удалить" в ROADMAP.md закрыт как N/A.

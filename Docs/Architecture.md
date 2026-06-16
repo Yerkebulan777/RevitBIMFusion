@@ -176,17 +176,22 @@ public static class YourModule
 ### Modules (feature)
 
 #### ExportModule
-Экспорт документов в PDF, DWG, NWC. **3 отдельные кнопки на риббоне** (PDF/DWG/NWC).
+Экспорт документов в PDF (через виртуальный принтер), DWG, NWC. **3 отдельные кнопки на риббоне** (PDF/DWG/NWC).
 
 ```
-PdfDispatchedCommand (#if !REVIT2019)  │  DwgDispatchedCommand  │  NwcDispatchedCommand
-  └─ PdfExportCommandHandler            │  └─ DwgExportCommandHandler  │  └─ NwcExportCommandHandler
+PrinterPdfDispatchedCommand (все версии Revit)  │  DwgDispatchedCommand  │  NwcDispatchedCommand
+  └─ PrinterPdfExportCommandHandler              │  └─ DwgExportCommandHandler  │  └─ NwcExportCommandHandler
        └─ ExportSingleHandler (базовый класс — проверка документа, вызов координатора)
             └─ ExportCoordinator [DI: IEnumerable<IExportProcessor>]
-                 ├─ PdfExportProcessor  (IExportProcessor)
+                 ├─ PrinterPdfExportProcessor  (IExportProcessor) — виртуальный принтер + PDFsharp
+                 │    ├─ PrintManager          (печать через System.Drawing.Printing)
+                 │    ├─ PdfMerger             (склейка + закладки через PDFsharp)
+                 │    └─ PrinterPdfConfig      (настройки из appsettings.json)
                  ├─ DwgExportProcessor
                  └─ NwcExportProcessor
 ```
+
+> **Важно:** старый `PdfExportProcessor` (internal Revit API через `PDFExportOptions`, `doc.Export`) **полностью удалён**. Заменён на `PrinterPdfExportProcessor` — печать каждого листа во временный PDF через виртуальный принтер, склейка через PDFsharp. PDF доступен на всех версиях Revit, включая 2019.
 
 Добавить новый формат = реализовать `IExportProcessor`, хендлер, dispatched command и кнопку.
 Все процессоры и координатор резолвятся через DI — без ручного `new`.

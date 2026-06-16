@@ -1,23 +1,26 @@
 # Рекомендации по проекту
 
-> Актуально на: 2026-06-15 | Версия: v0.4
+> Актуально на: 2026-06-16 | Версия: v0.6
 
 ---
 
 ## 1. Приоритет дальнейших работ
 
-Текущий статус: **M0 (Critical fixes) ✅ + M1 (DI/гигиена) ✅ + 3 кнопки экспорта ✅**
+Текущий статус: **M0 (Critical fixes) ✅ + M1 (DI/гигиена) ✅ + 3 кнопки экспорта ✅ + M2.6 (PDF printer migration) 🔄**
 
-> **Ключевое изменение:** CI/CD из M7 (v1.0) поднят на первое место. Без CI сборка на 3 платформах — только локально, ошибки R19 не ловятся до production.
+> **Ключевое изменение:** M2.6 (PDF printer migration) поднят на первое место — критическая проблема параллельного экспорта и отсутствие PDF на Revit 2019.
 
 | Рекомендация | Приоритет | Почему | Куда смотреть |
 |-------------|-----------|--------|---------------|
-| **CI/CD — GitHub Actions** | 🔴 **Высокий** | Без CI каждый PR рискует сломать платформу. R19 (net47) особенно уязвим — сборка только локально. | Выделен из M7 в отдельный трек |
-| **M2 — UX-фиксы** | 🔴 **Высокий** | `CanExport` молча отказывает, `StopOnFirstError` не работает. | [`ROADMAP.md → M2`](../ROADMAP.md) |
-| **M4 — Logging audit** | 🟠 **Средний** | Ключевые пути уже логируются, audit поднимет диагностику. 16 `LogX` на 80 файлов — не критично. | [`ROADMAP.md → M4`](../ROADMAP.md) |
-| **M5 — WorkerBridge/Telegram** | 🟠 **Средний** / 🟢 **Низкий** | 🔸 **Приоритет зависит от статуса Telegram Bot.** Если бот в production — 🟠 Medium. Если не введён — 🟢 Low (YAGNI) | [`ROADMAP.md → M5`](../ROADMAP.md) |
-| **M3 — Coding Standards** | 🟢 **Низкий** | Analyzers включены, `.editorconfig` настроен. Warn-as-error только после CI. | [`ROADMAP.md → M3`](../ROADMAP.md) |
-| **M6 — Config switching** | 🟢 **Низкий** | YAGNI — пока один executor | [`ROADMAP.md → M6`](../ROADMAP.md) |
+| **🔴 M2.6 — PDF printer migration** | 🔴 **Срочно (неделя)** | Замена `doc.Export` с `PDFExportOptions` на печать через виртуальный принтер. Решает проблему перекрёстного загрязнения листов при параллельном экспорте и добавляет PDF на Revit 2019. | [`ROADMAP.md → M2.6`](../ROADMAP.md) · [`pdf-export-printer-spec.md`](../pdf-export-printer-spec.md) |
+| **CI/CD — GitHub Actions** | ✅ **Готово** | Matrix R19/R23/R26 — `.github/workflows/build.yml` | |
+| **M0.5 — Dead code cleanup** | 🟠 Средний | NuGet-зависимости, Qodana baseline | [`ROADMAP.md → M0.5`](../ROADMAP.md) |
+| **M0.6 — AppDomain safety** | 🟠 Средний | Остаток: smoke-тест в Revit | [`ROADMAP.md → M0.6`](../ROADMAP.md) |
+| **M2 — UX-фиксы** | 🟢 Низкий | `StopOnFirstError` отложен до v1.0-cleanup | [`ROADMAP.md → M2`](../ROADMAP.md) |
+| **M4 — Logging audit** | 🟠 Средний | 16 `LogX` на 80 файлов — диагностика | [`ROADMAP.md → M4`](../ROADMAP.md) |
+| **M5 — WorkerBridge/Telegram** | 🟠/🟢 Средний/Низкий | Зависит от статуса Telegram Bot | [`ROADMAP.md → M5`](../ROADMAP.md) |
+| **M3 — Coding Standards** | 🟢 Низкий | Analyzers включены | [`ROADMAP.md → M3`](../ROADMAP.md) |
+| **M6 — Config switching** | 🟢 Низкий | YAGNI — пока один executor | [`ROADMAP.md → M6`](../ROADMAP.md) |
 
 ---
 
