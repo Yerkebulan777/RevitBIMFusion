@@ -141,7 +141,7 @@ public sealed class NwcExportProcessor(
             logger.LogDebug("Created new 3D view '{ViewName}'", viewName);
             return (created, true);
         }
-        catch (Exception ex)
+        catch (Autodesk.Revit.Exceptions.ApplicationException ex)
         {
             logger.LogWarning(ex, "Failed to create 3D view '{ViewName}', falling back to first available", viewName);
             View3D? fallback = doc.CollectElements()
@@ -177,7 +177,7 @@ public sealed class NwcExportProcessor(
             _ = transaction.Commit();
             logger.LogDebug("Configured 3D view '{ViewName}'", view.Name);
         }
-        catch (Exception ex)
+        catch (Autodesk.Revit.Exceptions.ApplicationException ex)
         {
             _ = transaction.RollBack();
             logger.LogWarning(ex, "Failed to configure 3D view '{ViewName}'", view.Name);
@@ -201,7 +201,7 @@ public sealed class NwcExportProcessor(
                 logger.LogDebug("Hidden {Count} elements with name prefix '{Prefix}'", elementsToHide.Count, prefix);
             }
         }
-        catch (Exception ex)
+        catch (Autodesk.Revit.Exceptions.ApplicationException ex)
         {
             logger.LogWarning(ex, "Failed to hide elements by name prefix '{Prefix}'", prefix);
         }
@@ -233,7 +233,7 @@ public sealed class NwcExportProcessor(
             _ = doc.Delete(view.Id);
             _ = tx.Commit();
         }
-        catch (Exception ex)
+        catch (Autodesk.Revit.Exceptions.ApplicationException ex)
         {
             logger.LogWarning(ex, "Failed to clean up temporary 3D view");
         }

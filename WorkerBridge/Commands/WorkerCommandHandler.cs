@@ -182,7 +182,10 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
             string fullPath = Path.GetFullPath(path);
             return !string.IsNullOrEmpty(fullPath);
         }
-        catch (Exception)
+        catch (Exception ex) when (ex is ArgumentException
+                                    or PathTooLongException
+                                    or NotSupportedException
+                                    or IOException)
         {
             return false;
         }
