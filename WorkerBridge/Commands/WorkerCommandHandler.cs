@@ -147,6 +147,13 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
     /// <remarks>
     /// Защита от попыток открытия: CON, PRN, AUX, NUL, COM1-9, LPT1-9, и путей с недопустимыми символами.
     /// </remarks>
+    private static readonly string[] ReservedNames =
+    {
+        "CON", "PRN", "AUX", "NUL",
+        "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+        "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9"
+    };
+
     private static bool IsValidFilePath(string path)
     {
         if (string.IsNullOrWhiteSpace(path))
@@ -154,47 +161,33 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
 
         try
         {
-            // Проверка на недопустимые символы в пути
             char[] invalidChars = Path.GetInvalidPathChars();
             if (path.IndexOfAny(invalidChars) >= 0)
                 return false;
 
-            // Извлечение имени файла без расширения для проверки на зарезервированные имена
             string fileName = Path.GetFileName(path);
             if (string.IsNullOrEmpty(fileName))
                 return false;
 
-            // Проверка имени файла на недопустимые символы
             char[] invalidFileNameChars = Path.GetInvalidFileNameChars();
             if (fileName.IndexOfAny(invalidFileNameChars) >= 0)
                 return false;
 
-            // Удаление расширения для проверки базового имени
             string baseName = Path.GetFileNameWithoutExtension(path);
             if (string.IsNullOrEmpty(baseName))
                 return false;
 
-            // Зарезервированные имена устройств Windows (регистронезависимо)
-            string[] reservedNames =
-            {
-                "CON", "PRN", "AUX", "NUL",
-                "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
-                "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9"
-            };
-
-            foreach (string reserved in reservedNames)
+            foreach (string reserved in ReservedNames)
             {
                 if (baseName.Equals(reserved, StringComparison.OrdinalIgnoreCase))
                     return false;
             }
 
-            // Проверка на валидность пути через Path API
             string fullPath = Path.GetFullPath(path);
             return !string.IsNullOrEmpty(fullPath);
         }
-        catch
+        catch (Exception)
         {
-            // Любое исключение при валидации = невалидный путь
             return false;
         }
     }
