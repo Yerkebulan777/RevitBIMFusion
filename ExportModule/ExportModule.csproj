@@ -15,6 +15,9 @@
         <PackageReference Include="Nice3point.Revit.Api.RevitAPIUI" PrivateAssets="All"/>
         <PackageReference Include="Nice3point.Revit.Api.UIFramework" PrivateAssets="All"/>
         <PackageReference Include="Nice3point.Revit.Api.UIFrameworkServices" PrivateAssets="All"/>
+        <!-- System.Text.Json: required by ExportRequest for passing per-task options
+             from WorkerBridge (JsonElement) through to the export pipeline. -->
+        <PackageReference Include="System.Text.Json"/>
     </ItemGroup>
 
     <ItemGroup>

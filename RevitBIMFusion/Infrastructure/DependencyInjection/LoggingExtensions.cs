@@ -161,15 +161,36 @@ public static class LoggingExtensions
 
     private static void OnUnhandledException(object sender, UnhandledExceptionEventArgs args)
     {
-        if (args.ExceptionObject is Exception ex)
+        // Log.Fatal may throw if the Serilog pipeline is already disposed (e.g. a
+        // previous fatal already triggered CloseAndFlush). Swallow the logging
+        // exception — there is nothing useful to do from this handler and we don't
+        // want to mask the original fatal with a NullReferenceException.
+        try
         {
-            Log.Fatal(ex, "Domain unhandled exception");
+            if (args.ExceptionObject is Exception ex)
+            {
+                Log.Fatal(ex, "Domain unhandled exception");
+            }
+            else
+            {
+                Log.Fatal("Domain unhandled exception: {ExceptionObject}", args.ExceptionObject);
+            }
         }
-        else
+        catch
         {
-            Log.Fatal("Domain unhandled exception: {ExceptionObject}", args.ExceptionObject);
+            // Intentionally swallowed — see comment above.
         }
 
-        Log.CloseAndFlush();
+        // Idempotent close: Log.CloseAndFlush throws on an already-closed logger
+        // (Serilog replaces it with SilentLogger after the first close). Catch to
+        // keep the unhandled-exception handler crash-free.
+        try
+        {
+            Log.CloseAndFlush();
+        }
+        catch
+        {
+            // Logger already closed; nothing more to do.
+        }
     }
 }

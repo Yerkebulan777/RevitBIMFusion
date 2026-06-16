@@ -47,7 +47,28 @@ public class DwgExportProcessor(
             {
                 List<ElementId> sheetIds = [sheet.SheetId];
                 string safeSheetName = PathHelper.GetSafeFileName(sheet.SheetName);
-                _ = doc.Export(exportDir, safeSheetName, sheetIds, DefaultDwgOptions);
+                string expectedFile = Path.Combine(exportDir, $"{safeSheetName}.dwg");
+
+                // doc.Export returns false on failure (no permissions, disk full,
+                // Revit internal error). Previously the return value was discarded
+                // with `_ = ...; return true;` — failures were silently reported
+                // as success, leading to empty output directories.
+                bool exportOk = doc.Export(exportDir, safeSheetName, sheetIds, DefaultDwgOptions);
+                if (!exportOk)
+                {
+                    logger.LogWarning("doc.Export returned false for sheet {Sheet}", sheet.SheetNumber);
+                    return false;
+                }
+
+                // Verify the file landed on disk — doc.Export can return true even
+                // when the file is missing in some race conditions (e.g. antivirus
+                // quarantine, transient I/O).
+                if (!File.Exists(expectedFile))
+                {
+                    logger.LogWarning("DWG file not found after export: {Path}", PathHelper.SanitizeForLog(expectedFile));
+                    return false;
+                }
+
                 return true;
             },
             request.StopOnFirstError);

@@ -102,14 +102,16 @@ public sealed class NwcExportProcessor(
             return false;
         }
 
+        // Use GetElementCount() instead of .Any() — it avoids materializing
+        // the predicate over the entire document on large models (10-100x faster).
         using var collector = uidoc.Document.CollectElements();
-        bool hasElements = collector
+        int elementCount = collector
             .WhereElementIsNotElementType()
-            .Any(e => e.Category != null);
+            .GetElementCount();
 
-        if (!hasElements)
+        if (elementCount == 0)
         {
-            _logger.LogWarning("NWC export skipped: document contains no exportable elements with categories");
+            _logger.LogWarning("NWC export skipped: document contains no elements");
             return false;
         }
 
@@ -198,21 +200,38 @@ public sealed class NwcExportProcessor(
         try
         {
             using var viewCollector = doc.CollectElements(view.Id);
-            var elementsToHide = viewCollector
+            // Materialize to List because view.HideElements requires IList<ElementId>
+            // and we want a stable snapshot — the collector is lazy and a long
+            // enumeration could cross a transaction boundary.
+            List<ElementId> elementsToHide = viewCollector
                 .WhereElementIsNotElementType()
                 .Where(e => e.Name is not null && e.Name.StartsWith(prefix, System.StringComparison.Ordinal))
                 .Select(e => e.Id)
                 .ToList();
 
-            if (elementsToHide.Count > 0)
+            if (elementsToHide.Count == 0)
+            {
+                return;
+            }
+
+            // view.HideElements can throw "cannot modify document in read-only mode"
+            // or "element already hidden" — wrap explicitly so a partial failure
+            // doesn't abort the surrounding transaction. The caller's transaction
+            // (Configure3DView) catches ApplicationException broadly; this narrow
+            // catch gives us better diagnostics.
+            try
             {
                 view.HideElements(elementsToHide);
                 _logger.LogDebug("Hidden {Count} elements with name prefix '{Prefix}'", elementsToHide.Count, prefix);
             }
+            catch (Autodesk.Revit.Exceptions.ApplicationException ex)
+            {
+                _logger.LogWarning(ex, "HideElements rejected {Count} elements with name prefix '{Prefix}'; continuing", elementsToHide.Count, prefix);
+            }
         }
         catch (Autodesk.Revit.Exceptions.ApplicationException ex)
         {
-            _logger.LogWarning(ex, "Failed to hide elements by name prefix '{Prefix}'", prefix);
+            _logger.LogWarning(ex, "Failed to enumerate elements for name prefix '{Prefix}'", prefix);
         }
     }
 

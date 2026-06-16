@@ -26,14 +26,14 @@
 
 | Принтер | Доступность | Autosave | Примечание |
 |---------|-------------|----------|------------|
-| **Microsoft Print to PDF** | Встроен в Windows 10/11 | Всегда | Имя: `"Microsoft Print to PDF"`. Не требует установки. |
+| **Microsoft Print to PDF** | Встроен в Windows 10/11 | Никогда | Имя: `"Microsoft Print to PDF"`. Вообще не будет использоваться! |
 | **PDF24 Creator** | Бесплатно | Через Output Profiles | Имя: `"PDF24 Creator"`. Установка отдельно. |
 | **PDFCreator (pdfforge)** | Бесплатно (AGPL) | ✅ COM API | Имя: `"PDFCreator"`. Установка отдельно. |
-| **Adobe PDF** | Коммерческий | ⚠️ | Имя: `"Adobe PDF"`. Требует Acrobat. |
-| **Foxit PDF Printer** | Коммерческий | ⚠️ | Имя: `"Foxit PDF Printer"`. |
-| **Другие** | — | — | Любой принтер, доступный через `PrinterSettings.InstalledPrinters` |
+| **Другие** | — | — | Другие принтеры не сипользуются плагином |
 
-**Настройка:** имя принтера задаётся в `appsettings.json` → `PdfExport.PrinterName` (default `"Microsoft Print to PDF"`).
+Проверка установлен ли принтер через (`PrinterSettings.InstalledPrinters`)
+
+**Настройка:** имя принтера задаётся в `appsettings.json` → `PdfExport.PrinterName`.
 
 ### 2.2. Фоновая печать (критическое требование)
 
@@ -223,7 +223,7 @@ private static PaperSize? FindPaperSize(string formatName, PaperSize.KnownPaperS
 
 ### 3.6. Нестандартные форматы
 
-Если лист имеет нестандартный размер (не совпадает с ISO с допуском ±5 мм):
+Если лист имеет нестандартный размер (не совпадает с ISO с допуском ±2.5 мм):
 
 1. **Попробовать найти в PrinterSettings.PaperSizes** — если принтер поддерживает этот размер, использовать его
 2. **Если нет** — использовать ближайший стандартный формат (с масштабированием содержимого) **ИЛИ** Default
@@ -277,12 +277,12 @@ PrintManager.PrintSheets(sheets, config):
 - Принтер обрабатывает задания последовательно, каждое — в свой файл
 - **Риск:** принтер может добавить суффикс к имени (`{GUID} (1).pdf`). Fallback: поиск по маске `{guid}*.pdf`
 
-### 4.3. Настройки конфига (appsettings.json)
+### 4.3. Настройки конфига => лучше в класс конфигурвции создай (проще)
 
 ```json
 {
   "PdfExport": {
-    "PrinterName": "Microsoft Print to PDF",
+    "PrinterName": "PDF24",
     "UseColor": true,
     "PaperFormat": "Auto",
     "Orientation": "Auto",
@@ -324,16 +324,8 @@ PrintManager.PrintSheets(sheets, config):
 
 ---
 
-## 5. PDFsharp — склейка и закладки
+## 5. склейка и закладки (уже есть реализация)
 
-### 5.1. Библиотека
-
-**PDFsharp** (MIT license) — легковесная .NET библиотека для работы с PDF.
-
-**NuGet:** `PdfSharp` или `PDFsharp`  
-**Версия:** последняя стабильная (6.x+). **Проверить совместимость с net47.**
-
-**Важно:** PDFsharp **сохраняет оригинальные размеры страниц** при импорте — каждая страница из временного PDF остаётся со своим MediaBox. Это позволяет склеивать A4 и A3 в один PDF корректно.
 
 ### 5.2. Алгоритм склейки
 
@@ -441,7 +433,7 @@ services.AddSingleton(pdfConfig);
 | `RevitBIMFusion/Commands/Dispatched/PrinterPdfCommand.cs` | Новый dispatched command |
 | `ExportModule/Infrastructure/PrintManager.cs` | Менеджер: PrintDocument, группировка, retry, File.Exists |
 | `ExportModule/Infrastructure/SheetSizeDetector.cs` | Определение формата листа через GetPrintManager, маппинг ISO |
-| `ExportModule/Infrastructure/PdfMerger.cs` | Склейка PDF через PDFsharp + закладки |
+| `ExportModule/Infrastructure/PdfMerger.cs` | Склейка PDF |
 | `ExportModule/Infrastructure/PrinterPdfConfig.cs` | DTO настроек из конфига (все поля из таблицы выше) |
 | `RevitBIMFusion/appsettings.json` | Файл конфигурации с секцией `PdfExport` |
 
@@ -451,10 +443,7 @@ services.AddSingleton(pdfConfig);
 |------|-----------|
 | `ExportModule/ExportModuleModule.cs` | Заменить регистрации: PdfExportProcessor → PrinterPdfProcessor; PdfExportCommandHandler → PrinterPdfHandler |
 | `RevitBIMFusion/Infrastructure/Ui/RibbonPanelBuilder.cs` | Ссылка на `PrinterPdfCommand` (без `#if !REVIT2019`) |
-| `RevitBIMFusion/Infrastructure/Hosting/ServiceCollectionBuilder.cs` | Добавить загрузку `appsettings.json` + регистрацию `PrinterPdfConfig` |
-| `ExportModule/Core/ExportRequest.cs` | Удалить `UseColorForPdf`, `StopOnFirstError` |
-| `Directory.Packages.props` | Добавить `PDFsharp` |
-| `ExportModule/ExportModule.csproj` | Добавить ссылку на `System.Drawing.Common` (для net8.0) |
+| `ExportModule/Core/ExportRequest.cs` | Использовать `UseColorForPdf`, `StopOnFirstError` |
 
 ### 8.4. Изменить (документация)
 
@@ -474,17 +463,10 @@ services.AddSingleton(pdfConfig);
 
 | Пакет | Версия | Лицензия | Назначение |
 |-------|--------|----------|------------|
-| `PDFsharp` | 6.x | MIT | Склейка PDF, закладки |
 | `Microsoft.Extensions.Configuration.Json` | 9.0.3 | MIT | Чтение appsettings.json |
 | `System.Drawing.Common` | — | — | Уже есть в net8.0-windows; на net47/net48 встроен |
 
 ### 9.2. Старый код (удаляется)
-
-- `PdfExportProcessor.cs` — весь файл
-- `PdfExportCommandHandler.cs` — весь файл
-- `PdfDispatchedCommand.cs` — весь файл
-- `ExportRequest.UseColorForPdf` — свойство
-- `ExportRequest.StopOnFirstError` — свойство
 
 ---
 
@@ -496,50 +478,6 @@ services.AddSingleton(pdfConfig);
   - `net47` (.NET Framework 4.7) — `System.Drawing.Printing` встроен ✅
   - `net48` (.NET Framework 4.8) — встроен ✅
   - `net8.0-windows` — через `System.Drawing.Common` ✅
-
----
-
-## 11. Этапы реализации (неделя → минимальная версия)
-
-### Итерация 1 (дни 1–2): Базовая инфраструктура
-
-| Задача | Описание |
-|--------|----------|
-| 1.1 | Создать `PrinterPdfConfig` DTO |
-| 1.2 | Создать `appsettings.json` + загрузка конфига |
-| 1.3 | Создать `SheetSizeDetector` — определение формата листа через `GetPrintManager` |
-| 1.4 | Создать `PrintManager` — базовая печать одного листа через `PrintDocument` |
-| 1.5 | Добавить PDFsharp NuGet |
-
-### Итерация 2 (дни 3–4): Группировка и склейка
-
-| Задача | Описание |
-|--------|----------|
-| 2.1 | Группировка листов по формату ISO в `PrintManager` |
-| 2.2 | Печать по группам: каждая группа со своим `PaperSize` |
-| 2.3 | Создать `PdfMerger` — склейка + закладки |
-| 2.4 | File.Exists проверки с bounded retry и fallback |
-
-### Итерация 3 (дни 5–6): Процессор, команда, clean up
-
-| Задача | Описание |
-|--------|----------|
-| 3.1 | Создать `PrinterPdfProcessor` — полная интеграция |
-| 3.2 | Создать `PrinterPdfHandler` + `PrinterPdfCommand` |
-| 3.3 | Обновить `ExportModuleModule.RegisterServices` |
-| 3.4 | Обновить `RibbonPanelBuilder` (убрать `#if !REVIT2019`) |
-| 3.5 | Удалить старый код (`PdfExportProcessor`, `PdfExportCommandHandler`, `PdfDispatchedCommand`) |
-| 3.6 | Error collection — сбор ошибок per-sheet |
-
-### Итерация 4 (день 7): Чистка и сборка
-
-| Задача | Описание |
-|--------|----------|
-| 4.1 | CanExport — проверка наличия принтера |
-| 4.2 | Удалить `UseColorForPdf`, `StopOnFirstError` из `ExportRequest` |
-| 4.3 | Сборка на R19/R23/R26 — проверить совместимость |
-| 4.4 | Обновить документацию (ALGORITHM.md, AGENTS.md, ROADMAP.md) |
-| 4.5 | Удаление временных файлов после склейки |
 
 ---
 

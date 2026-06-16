@@ -2,6 +2,7 @@ using Autodesk.Revit.UI;
 using ExportModule.Core;
 using Microsoft.Extensions.Logging;
 using System.IO;
+using System.Text.Json;
 using WorkerBridge.Core;
 
 namespace RevitBIMFusion.Infrastructure.Worker;
@@ -19,7 +20,13 @@ public sealed class BimTaskExecutor(ExportCoordinator exportCoordinator, ILogger
     {
         if (!string.IsNullOrEmpty(task.ContractVersion))
         {
-            string majorVersion = task.ContractVersion.Split('.')[0];
+            // Split('.', 2) is the .NET Core 2.0+ overload — unavailable on
+            // .NET Framework 4.7 (R19). Use the (string[], StringSplitOptions) form
+            // to get the same behaviour cross-target.
+            int dotIndex = task.ContractVersion.IndexOf('.');
+            string majorVersion = dotIndex >= 0
+                ? task.ContractVersion.Substring(0, dotIndex)
+                : task.ContractVersion;
             if (majorVersion != "0")
             {
                 logger.LogWarning("Unsupported contract version: {Version}", task.ContractVersion);
@@ -46,7 +53,23 @@ public sealed class BimTaskExecutor(ExportCoordinator exportCoordinator, ILogger
                 $"NotImplemented: {task.CommandText}. See BimPluginContract v0.x \u00a7Commands for supported list.");
         }
 
-        var request = ExportRequest.FromDocument(uidoc.Document, openFolderAfterExport: false);
+        // Parse per-task options (JsonElement → ExportRequest.TaskOptions).
+        // Recognized keys (case-insensitive):
+        //   - "continueOnError"  : bool — if true, keep going after a sheet fails
+        //   - "addBookmarks"     : bool — for PDF: add sheet-number bookmarks (logged, threading into PrinterPdfConfig is a follow-up)
+        //   - "openFolder"       : bool — if true, open Explorer after export (default false in headless)
+        // Unknown keys are preserved in TaskOptions and ignored — processors
+        // can pull them via ExportRequest.GetBoolOption.
+        JsonElement? options = task.Options;
+        bool stopOnFirstError = !GetContinueOnError(options);
+        bool openFolder = GetOpenFolder(options);
+        LogPdfOptions(options);
+
+        var request = ExportRequest.FromDocument(
+            uidoc.Document,
+            openFolderAfterExport: openFolder,
+            stopOnFirstError: stopOnFirstError,
+            taskOptions: options);
         ExportResult result = exportCoordinator.Export(uidoc, exportType, request);
 
         if (!result.IsSuccess)
@@ -59,5 +82,72 @@ public sealed class BimTaskExecutor(ExportCoordinator exportCoordinator, ILogger
             : new[] { result.OutputPath };
 
         return ResultFile.Done(outputFiles);
+    }
+
+    private static bool GetContinueOnError(JsonElement? options)
+    {
+        if (options is not { ValueKind: JsonValueKind.Object } obj)
+        {
+            return false;
+        }
+
+        foreach (JsonProperty property in obj.EnumerateObject())
+        {
+            if (string.Equals(property.Name, "continueOnError", StringComparison.OrdinalIgnoreCase))
+            {
+                return property.Value.ValueKind switch
+                {
+                    JsonValueKind.True => true,
+                    JsonValueKind.False => false,
+                    _ => false,
+                };
+            }
+        }
+
+        return false;
+    }
+
+    private static bool GetOpenFolder(JsonElement? options)
+    {
+        if (options is not { ValueKind: JsonValueKind.Object } obj)
+        {
+            return false;
+        }
+
+        foreach (JsonProperty property in obj.EnumerateObject())
+        {
+            if (string.Equals(property.Name, "openFolder", StringComparison.OrdinalIgnoreCase))
+            {
+                return property.Value.ValueKind switch
+                {
+                    JsonValueKind.True => true,
+                    JsonValueKind.False => false,
+                    _ => false,
+                };
+            }
+        }
+
+        return false;
+    }
+
+    private void LogPdfOptions(JsonElement? options)
+    {
+        if (options is not { ValueKind: JsonValueKind.Object } obj)
+        {
+            return;
+        }
+
+        foreach (JsonProperty property in obj.EnumerateObject())
+        {
+            if (string.Equals(property.Name, "addBookmarks", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(property.Name, "paperFormat", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(property.Name, "orientation", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(property.Name, "dpi", StringComparison.OrdinalIgnoreCase))
+            {
+                logger.LogInformation(
+                    "Task option received: {Key}={Value} (threading into PrinterPdfConfig is a follow-up)",
+                    property.Name, property.Value);
+            }
+        }
     }
 }

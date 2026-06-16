@@ -23,7 +23,7 @@ internal static class FileValidator
     public static bool VerifyFileWithRetry(
         string filePath,
         ILogger? logger = null,
-        int retries = 3,
+        int retries = 5,
         int delayMs = 200)
     {
         for (int attempt = 1; attempt <= retries; attempt++)

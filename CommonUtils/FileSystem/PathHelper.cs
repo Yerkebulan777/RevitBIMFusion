@@ -121,6 +121,7 @@ public static class PathHelper
     /// <summary>
     /// Masks user-specific portion of a path for logging.
     /// Converts "C:\Users\username\Project\Export\file.dwg" to "...\Project\Export\file.dwg".
+    /// Converts "\\server\share\Project\file.dwg" to "\\server\...\Project\file.dwg".
     /// Keeps at least the last 2 directory components + filename.
     /// If path is short or null, returns as-is.
     /// </summary>
@@ -141,6 +142,13 @@ public static class PathHelper
                 return fileName;
             }
 
+            // UNC paths ("\\server\share\...") have a leading empty element after
+            // split, and the first two non-empty segments are server + share, which
+            // must be preserved (they identify the actual resource). Mask only the
+            // tail beyond share.
+            bool isUnc = directoryName.StartsWith(@"\\", StringComparison.Ordinal)
+                         || directoryName.StartsWith("//", StringComparison.Ordinal);
+
             // Разбиваем на компоненты и берём последние 2
             // TakeLast() не доступен на .NET Framework 4.7/4.8, используем Skip
             string[] parts = directoryName.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
@@ -148,7 +156,10 @@ public static class PathHelper
             List<string> tail = [.. parts.Skip(skipCount)];
             tail.Add(fileName);
 
-            return "..." + Path.DirectorySeparatorChar + string.Join(Path.DirectorySeparatorChar.ToString(), tail);
+            string joined = string.Join(Path.DirectorySeparatorChar.ToString(), tail);
+            return isUnc
+                ? @"\\" + @"..." + Path.DirectorySeparatorChar + joined
+                : "..." + Path.DirectorySeparatorChar + joined;
         }
         catch
         {
@@ -163,15 +174,29 @@ public static class PathHelper
     {
         inputPath = Path.GetFullPath(inputPath);
 
-        // Registry.CurrentUser and OpenSubKey are available only on Windows
-        using (RegistryKey? key = Registry.CurrentUser.OpenSubKey("Network\\" + inputPath[0]))
+#if WINDOWS
+        // Registry.CurrentUser and OpenSubKey are available only on Windows.
+        // Guard the entire block so the method remains callable on cross-platform
+        // tests (where Microsoft.Win32.Registry throws PlatformNotSupportedException).
+        if (string.IsNullOrEmpty(inputPath))
         {
+            return inputPath;
+        }
+
+        try
+        {
+            using RegistryKey? key = Registry.CurrentUser.OpenSubKey("Network\\" + inputPath[0]);
             if (key?.GetValue("RemotePath") is string remotePath && !string.IsNullOrEmpty(remotePath))
             {
                 inputPath = remotePath + inputPath.Substring(2);
             }
         }
-
+        catch (Exception)
+        {
+            // Registry access can fail in locked-down environments (services, CI,
+            // sandboxed processes). Fall through with the original path.
+        }
+#endif
         return inputPath;
     }
 

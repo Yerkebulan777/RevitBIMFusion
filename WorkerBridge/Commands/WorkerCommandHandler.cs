@@ -193,6 +193,15 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
 
     private static string? PromptForTaskFile()
     {
+        // Headless guard: on servers / CI / Telegram-Bot worker, Environment.UserInteractive
+        // is false and ShowDialog() would either hang waiting for an invisible window
+        // manager or return false. Surface the failure as a clean null so the handler
+        // returns Result.Cancelled (no result-file written) instead of timing out.
+        if (!Environment.UserInteractive)
+        {
+            return null;
+        }
+
         // OpenFileDialog (Microsoft.Win32) не реализует IDisposable
         // ни на .NET Framework, ни на .NET 8.0-windows. Просто new().
         OpenFileDialog dlg = new()

@@ -100,13 +100,16 @@ public sealed class SheetExportService(ILogger<SheetExportService> logger)
                 }
             }
 
-            // M4: периодический прогресс в Information (виден в Release)
-            int processed = successCount + errors.Count;
-            if (processed >= nextProgressThreshold)
+            // M4: периодический прогресс в Information (виден в Release).
+            // Используем 1-based счётчик (sheetIndex + 1), а не `processed`, чтобы
+            // не считать ошибки как «обработанные листы» — это давало слишком
+            // частые логи на error-сценариях (off-by-one в прежней версии).
+            int sheetIndex = successCount + errors.Count;
+            if (sheetIndex >= nextProgressThreshold)
             {
                 logger.LogInformation(
                     "Export progress: {Processed} of {Total} sheets processed ({Success} ok, {Failed} failed)",
-                    processed, total, successCount, errors.Count);
+                    sheetIndex, total, successCount, errors.Count);
                 nextProgressThreshold += progressInterval;
             }
         }

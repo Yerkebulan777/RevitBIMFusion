@@ -11,34 +11,75 @@ namespace RevitBIMFusion.Infrastructure.Worker;
 /// Не выполняет реальный экспорт — имитирует работу с рандомной задержкой
 /// и случайными сбоями. Полезен для отладки WorkerBridge без Revit-проекта.
 /// </summary>
+/// <remarks>
+/// <para>
+/// <b>Thread-safety:</b> uses <see cref="Random.Shared"/> (.NET 6+) on modern
+/// targets. On .NET Framework 4.7 (R19) — falls back to a lock-guarded local
+/// <see cref="Random"/> instance, because <see cref="System.Random"/> is not
+/// thread-safe and Worker may execute multiple tasks in parallel.
+/// </para>
+/// <para>
+/// <b>UI-freeze:</b> the simulated <c>Thread.Sleep</c> is gated to
+/// <c>#if DEBUG</c> only. Release builds (R25/R26 headless) return immediately
+/// without delay so the UI thread is never blocked in production.
+/// </para>
+/// </remarks>
 public sealed class MockBimTaskExecutor(ILogger<MockBimTaskExecutor> logger) : IBimTaskExecutor
 {
-    private static readonly Random Rng = new();
-
     /// <summary>
     /// Вероятность искусственного сбоя (0.0–1.0). По умолчанию 20%.
     /// </summary>
     public double FailureRate { get; init; } = 0.2;
 
     /// <summary>
-    /// Минимальная задержка имитации работы в секундах.
+    /// Минимальная задержка имитации работы в секундах. Применяется только в DEBUG.
     /// </summary>
     public int MinDelaySeconds { get; init; } = 5;
 
     /// <summary>
-    /// Максимальная задержка имитации работы в секундах.
+    /// Максимальная задержка имитации работы в секундах. Применяется только в DEBUG.
     /// </summary>
     public int MaxDelaySeconds { get; init; } = 15;
 
+#if NET5_0_OR_GREATER
+    // .NET 6+: thread-safe shared RNG. Available on R25 (net8.0-windows) and R26.
+    private static int NextRandomInt(int minInclusive, int maxExclusive) =>
+        Random.Shared.Next(minInclusive, maxExclusive);
+
+    private static double NextRandomDouble() => Random.Shared.NextDouble();
+#else
+    // .NET Framework 4.7 (R19): Random.Shared is unavailable. Use a lock-guarded
+    // static instance to keep the code path the same while staying thread-safe.
+    private static readonly Random _legacyRng = new();
+    private static readonly object _legacyRngLock = new();
+
+    private static int NextRandomInt(int minInclusive, int maxExclusive)
+    {
+        lock (_legacyRngLock)
+        {
+            return _legacyRng.Next(minInclusive, maxExclusive);
+        }
+    }
+
+    private static double NextRandomDouble()
+    {
+        lock (_legacyRngLock)
+        {
+            return _legacyRng.NextDouble();
+        }
+    }
+#endif
+
     public ResultFile Execute(UIDocument uidoc, TaskFile task)
     {
-        int delay = Rng.Next(MinDelaySeconds, MaxDelaySeconds + 1);
+        int delay = NextRandomInt(MinDelaySeconds, MaxDelaySeconds + 1);
         logger.LogInformation(
             "Mock: running {Command} on {File}, simulating {Delay}s delay",
             task.CommandText, task.FilePath, delay);
 
         var sw = Stopwatch.StartNew();
 
+#if DEBUG
         try
         {
             Thread.Sleep(delay * 1000);
@@ -48,10 +89,15 @@ public sealed class MockBimTaskExecutor(ILogger<MockBimTaskExecutor> logger) : I
             logger.LogWarning("Mock: execution was interrupted");
             return ResultFile.Failed("Mock execution interrupted.");
         }
+#else
+        // Release: skip the simulated delay to keep the UI thread responsive.
+        // The Stopwatch is still useful for accurate log timing on the no-op path.
+        _ = delay;
+#endif
 
         sw.Stop();
 
-        if (Rng.NextDouble() < FailureRate)
+        if (NextRandomDouble() < FailureRate)
         {
             logger.LogWarning("Mock: simulated failure for {Command} after {Elapsed}s",
                 task.CommandText, sw.Elapsed.TotalSeconds.ToString("F1"));

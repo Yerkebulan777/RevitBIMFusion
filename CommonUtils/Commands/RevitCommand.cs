@@ -30,6 +30,7 @@ public abstract class RevitCommand<THandler> : ExternalCommand
     where THandler : class, ICommandHandler
 {
     private ILogger? _logger;
+    private readonly object _loggerLock = new();
 
     protected virtual IServiceProvider GetServiceProvider()
         => ServiceProviderHost.Services
@@ -49,7 +50,12 @@ public abstract class RevitCommand<THandler> : ExternalCommand
         CommandContext context;
         try
         {
-            UIApplication uiapp = Application
+            // ExternalCommand instance property UiApplication is set by the
+            // Nice3point base class before parameterless Execute() is called.
+            // Works on all target frameworks (R19, R23, R26) without conditional
+            // compilation. On R19 the static Nice3point.Context.UiApplication is
+            // unavailable, so the instance property is the only reliable source.
+            UIApplication uiapp = UiApplication
                 ?? throw new InvalidOperationException("No active UI application.");
             context = CommandContext.Capture(commandName, uiapp);
         }
@@ -95,21 +101,36 @@ public abstract class RevitCommand<THandler> : ExternalCommand
 
     private ILogger ResolveLogger()
     {
-        if (_logger is not null)
+        // Double-check locking: avoid lock overhead on every Execute call once
+        // the logger has been resolved, while keeping the resolve itself thread-safe
+        // in case Revit reuses the command instance from multiple threads.
+        ILogger? cached = _logger;
+        if (cached is not null)
         {
-            return _logger;
+            return cached;
         }
 
-        try
+        lock (_loggerLock)
         {
-            ILoggerFactory factory = GetServiceProvider().GetService<ILoggerFactory>()
-                ?? NullLoggerFactory.Instance;
-            _logger = factory.CreateLogger(GetType());
+            if (_logger is not null)
+            {
+                return _logger;
+            }
+
+            try
+            {
+                ILoggerFactory factory = GetServiceProvider().GetService<ILoggerFactory>()
+                    ?? NullLoggerFactory.Instance;
+                _logger = factory.CreateLogger(GetType());
+            }
+            catch (Exception ex)
+            {
+                // Best-effort fallback: log via Serilog static if available, then return a NullLogger
+                // so the rest of Execute() doesn't NRE on the logger reference.
+                Serilog.Log.Warning(ex, "Failed to resolve ILoggerFactory for {Command}; using NullLogger", GetType().Name);
+                _logger = NullLoggerFactory.Instance.CreateLogger(GetType());
+            }
+            return _logger;
         }
-        catch
-        {
-            _logger = NullLoggerFactory.Instance.CreateLogger(GetType());
-        }
-        return _logger;
     }
 }

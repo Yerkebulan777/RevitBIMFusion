@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Logging;
 using System.IO;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -29,7 +30,7 @@ public static class TaskFileParser
             throw new FileNotFoundException($"Task file not found: {taskFilePath}", taskFilePath);
         }
 
-        string json = File.ReadAllText(taskFilePath);
+        string json = File.ReadAllText(taskFilePath, Encoding.UTF8);
         TaskFile? task = JsonSerializer.Deserialize<TaskFile>(json, Options);
         return task is null
             ? throw new InvalidDataException($"Task file deserialized to null: {taskFilePath}")
