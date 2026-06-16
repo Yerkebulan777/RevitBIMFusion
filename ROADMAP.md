@@ -101,6 +101,7 @@
 - [ ] `BimTaskExecutor` используется в production (хотя бы один реальный кейс)
 - [ ] `.editorconfig` принят командой, в PR review есть baseline-проверка
 - [ ] **`StopOnFirstError` — финальное решение:** проверить, использует ли `DwgExportProcessor.ExportSheetsToDwg` поле `request.StopOnFirstError`. Если **нет** — **удалить** поле из `ExportRequest` (dead code per YAGNI). Если **да** — оставить, но задокументировать default = `false` (collect all errors). См. M2.
+- [x] **Code review по best practices:** сводный чек-лист добавлен в `CONTRIBUTING.md → Code Review Checklist`.
 
 ---
 

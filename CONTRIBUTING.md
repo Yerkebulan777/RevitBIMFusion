@@ -284,6 +284,76 @@ var rooms = new FilteredElementCollector(doc)
 
 ---
 
+## Code Review Checklist
+
+> Сводный чек-лист для ревью PR. Объединяет правила из разделов выше и milestones M3, M7 [ROADMAP.md](ROADMAP.md).
+> Проходить **перед каждым merge**.
+
+### 1. Сборка и CI
+
+- [ ] **Сборка на 3 платформах:** `Debug.R19` (net47), `Debug.R23` (net48), `Debug.R26` (net8.0-windows) — 0 errors
+- [ ] `dotnet format --verify-no-changes` проходит (если CI не проверил)
+- [ ] Qodana baseline не увеличился (новые violations — только с `#pragma warning disable` + WHY)
+
+### 2. SOLID и архитектура
+
+- [ ] **Single Responsibility:** каждый класс/метод решает одну задачу. Метод > 80 строк — кандидат на разбитие.
+- [ ] **Open/Closed:** новые форматы экспорта — через `IExportProcessor`, не модификацией `ExportCoordinator`.
+- [ ] **Dependency Inversion:** зависимости через constructor injection (DI), не через `new` или статику.
+- [ ] **Слои зависимостей:** модули (Tier 3) → `RevitUtils` (Tier 2) → `Nice3point` (Tier 1). Никаких прыжков Tier 3 → Tier 1 без комментария WHY.
+- [ ] `WorkerBridge` и `CommonUtils` НЕ должны импортировать `RevitUtils` (нарушение слоёв зависимостей — Tier 0-модули не видят Tier 2).
+
+### 3. DRY / KISS / YAGNI
+
+- [ ] **DRY:** нет копипаста (2+ одинаковых фрагмента → вынести).
+- [ ] **KISS:** решение минимально для текущей задачи. Нет «на будущее», «гибче», «универсальнее».
+- [ ] **YAGNI:** нет мёртвого кода (параметры, методы, DI-регистрации, NuGet-пакеты без потребителей). Проверить `grep`'ом.
+- [ ] **Конфликты правил:** KISS побеждает при < 2 копий, DRY при ≥ 2 копиях.
+
+### 4. .NET Conventions и стиль
+
+- [ ] **Nullable Reference Types:** не добавлять `#nullable enable` — включено глобально.
+- [ ] **`ILogger<T>`** через DI для handler'ов. Структурированные сообщения: `LogInformation("{Count} items", count)`, не `LogInformation($"{count} items")`.
+- [ ] **Именование:** PascalCase для классов/методов/свойств, `_camelCase` для private полей, `I`-префикс для интерфейсов.
+- [ ] **`sealed`** для классов без наследования.
+- [ ] **`record`** для иммутабельных DTO.
+- [ ] **Комментарии** — только WHY, не WHAT.
+
+### 5. Обработка ошибок (M3.6)
+
+- [ ] **Нет `Debug.Fail` / `Debug.WriteLine`** в production-коде (только под `#if DEBUG` с WHY).
+- [ ] **`catch` всегда логирует** с контекстом: `LogError(ex, "...")`. Пустой `catch { }` запрещён.
+- [ ] **Static helpers** с потенциальными ошибками принимают `ILogger? = null`.
+- [ ] **String concat в цикле** — только через `StringBuilder`.
+- [ ] **Wrapper-методы без логики** запрещены — вызывать напрямую.
+
+### 6. Revit API безопасность
+
+- [ ] **Нет `Thread.Sleep()`** на UI-потоке Revit.
+- [ ] **Нет `get_Geometry(new Options())`** на каждом элементе (OOM на 100k+).
+- [ ] **`FilteredElementCollector`** — с `OfClass`/`OfCategory`, не материализовать всю коллекцию.
+- [ ] **Изменения документа** — только внутри `Transaction`.
+- [ ] **`doc.Delete()`** — с backup или подтверждением.
+- [ ] **Нет async/await** в `Execute` методах — Revit UI thread.
+
+### 7. Nice3point.Revit.Extensions (Libraries правило)
+
+- [ ] **Нет ручного `LookupParameter`** — использовать `element.FindParameter(name)`.
+- [ ] **Нет ручного `doc.GetElement(id) as T`** — использовать `id.ToElement<T>(doc)`.
+- [ ] **Нет ручного `new FilteredElementCollector(...)`** — использовать `doc.CollectElements().OfClass<T>()`.
+- [ ] **Нет ручного `UnitUtils.Convert*`** — использовать `.ToMillimeters()` / `.ToFeet()`.
+- [ ] **Нет ручного `new PushButtonData`** — использовать `panel.AddPushButton<T>()`.
+
+### 8. Документация
+
+- [ ] **`CHANGELOG.md`** обновлён в `[Unreleased]`.
+- [ ] Для нового модуля: `AGENTS.md`, `ALGORITHM.md`.
+- [ ] Для изменения контракта: `Docs/BimPluginContract.md`.
+- [ ] Для изменения архитектуры: `Docs/Architecture.md`.
+- [ ] Для изменения публичного API: соответствующий `AGENTS.md`.
+
+---
+
 ## Best Practices: Simplify & Optimize
 
 > **Главный принцип проекта: кодовая база должна быть максимально простой и производительной.**
