@@ -1,13 +1,15 @@
 <Project Sdk="Nice3point.Revit.Sdk/6.0.2">
 
-    <!-- Main properties -->
-    <PropertyGroup>
-        <UseWPF>true</UseWPF>
+		<!-- Main properties -->
+		<PropertyGroup>
+				<UseWPF>true</UseWPF>
 		<RootElementName>Project</RootElementName>
-        <EnableDynamicLoading>true</EnableDynamicLoading>
-        <UseAttributeForTargetFrameworkInfoPropertyNames>false</UseAttributeForTargetFrameworkInfoPropertyNames>
-        <GenerateTargetFrameworkAttribute>false</GenerateTargetFrameworkAttribute>
-    </PropertyGroup>
+				<EnableDynamicLoading>true</EnableDynamicLoading>
+				<UseAttributeForTargetFrameworkInfoPropertyNames>false</UseAttributeForTargetFrameworkInfoPropertyNames>
+				<GenerateTargetFrameworkAttribute>false</GenerateTargetFrameworkAttribute>
+				<!-- Подавляем NU1701 для legacy .NET Framework пакетов (iTextSharp) -->
+				<NoWarn>$(NoWarn);NU1701</NoWarn>
+		</PropertyGroup>
 
     <!-- Deployment configuration -->
     <PropertyGroup>

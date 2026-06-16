@@ -5,17 +5,6 @@ namespace ExportModule.Configuration;
 /// <para>
 /// Значения задаются в коде (дефолты в свойствах ниже). Чтобы переопределить —
 /// отредактируй инициализатор <c>new PrinterPdfConfig() { ... }</c> в
-/// <c>ExportModuleModule.RegisterServices</c>.
-/// </para>
-/// <para>
-/// <b>Внимание (Phase 2):</b> <see cref="PaperFormat"/>, <see cref="Orientation"/>
-/// и <see cref="Dpi"/> действуют как <i>fallback</i> для листов без TitleBlock.
-/// Реальный размер бумаги определяется per-sheet из
-/// <c>TitleBlock.SHEET_WIDTH / SHEET_HEIGHT</c> (см. референс <c>RevitBIMTool</c>).
-/// </para>
-/// <para>
-/// Источник: <see cref="ROADMAP"/> M2.6 (PDF printer migration).
-/// </para>
 /// </summary>
 public sealed class PrinterPdfConfig
 {

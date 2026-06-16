@@ -49,7 +49,7 @@ public abstract class RevitCommand<THandler> : ExternalCommand
         CommandContext context;
         try
         {
-            UIApplication uiapp = UiApplication
+            UIApplication uiapp = Application
                 ?? throw new InvalidOperationException("No active UI application.");
             context = CommandContext.Capture(commandName, uiapp);
         }

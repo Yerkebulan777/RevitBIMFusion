@@ -5,6 +5,8 @@
         <UseAttributeForTargetFrameworkInfoPropertyNames>false</UseAttributeForTargetFrameworkInfoPropertyNames>
         <GenerateTargetFrameworkAttribute>false</GenerateTargetFrameworkAttribute>
         <UseWPF>true</UseWPF>
+        <!-- Подавляем NU1701 для iTextSharp (legacy .NET Framework пакет) -->
+        <NoWarn>$(NoWarn);NU1701</NoWarn>
     </PropertyGroup>
 
     <ItemGroup>
@@ -17,7 +19,9 @@
 
     <ItemGroup>
         <!-- M2.6: PDF printer migration -->
-        <PackageReference Include="iTextSharp"/>
+        <PackageReference Include="iTextSharp">
+            <!-- Подавляем NU1701: iTextSharp 5.5.13.5 - legacy .NET Framework пакет, но работает на .NET 8 -->
+        </PackageReference>
     </ItemGroup>
 
     <ItemGroup>

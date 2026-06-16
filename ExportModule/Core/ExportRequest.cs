@@ -36,7 +36,8 @@ public class ExportRequest
     {
         string revitFilePath = PathHelper.GetRevitFilePath(doc);
         string revitFileName = Path.GetFileNameWithoutExtension(revitFilePath);
-        string baseExportDirectory = Path.Combine(Path.GetDirectoryName(revitFilePath), "Export");
+        string? directoryName = Path.GetDirectoryName(revitFilePath);
+        string baseExportDirectory = Path.Combine(directoryName ?? string.Empty, "Export");
 
         return new ExportRequest(
             revitFilePath,

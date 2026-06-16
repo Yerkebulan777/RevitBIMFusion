@@ -6,21 +6,23 @@ public class VectorHelper
 {
     public static XYZ CalculateCentroid(IEnumerable<XYZ> points)
     {
-        int count = points.Count();
+        XYZ[] pointsArray = points as XYZ[] ?? points.ToArray();
+        int count = pointsArray.Length;
 
-        double avgX = points.Sum(p => p.X) / count;
-        double avgY = points.Sum(p => p.Y) / count;
-        double avgZ = points.Sum(p => p.Z) / count;
+        double avgX = pointsArray.Sum(p => p.X) / count;
+        double avgY = pointsArray.Sum(p => p.Y) / count;
+        double avgZ = pointsArray.Sum(p => p.Z) / count;
 
         return new XYZ(avgX, avgY, avgZ);
     }
 
     public static XYZ CalculateAverageDirection(IEnumerable<XYZ> directions)
     {
+        XYZ[] directionsArray = directions as XYZ[] ?? directions.ToArray();
         double mxx = 0, mxy = 0, mxz = 0;
         double myy = 0, myz = 0, mzz = 0;
 
-        foreach (XYZ vec in directions)
+        foreach (XYZ vec in directionsArray)
         {
             if (!vec.IsZeroLength())
             {
@@ -35,7 +37,7 @@ public class VectorHelper
 
         XYZ eigenvector = new XYZ(1, 1, 1).Normalize();
 
-        for (int idx = 0; idx < directions.Count(); idx++)
+        for (int idx = 0; idx < directionsArray.Length; idx++)
         {
             double newX = (mxx * eigenvector.X) + (mxy * eigenvector.Y) + (mxz * eigenvector.Z);
             double newY = (mxy * eigenvector.X) + (myy * eigenvector.Y) + (myz * eigenvector.Z);

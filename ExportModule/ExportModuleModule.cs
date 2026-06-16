@@ -11,7 +11,7 @@ public static class ExportModuleModule
 {
     public static void RegisterServices(IServiceCollection services)
     {
-        // Configuration (M2.6): PDF printer settings — values defined in code via PrinterPdfConfig defaults.
+        // Configuration: PDF printer settings — values defined in code via PrinterPdfConfig defaults.
         _ = services.AddSingleton(new PrinterPdfConfig());
 
         // Service layer — stateless, safe as Singleton
