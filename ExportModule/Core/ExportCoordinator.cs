@@ -33,16 +33,6 @@ namespace ExportModule.Core
 
             if (!processor.CanExport(uidoc))
             {
-                bool anyProcessorCanExport = _processors.Values
-                    .Where(p => !ReferenceEquals(p, processor))
-                    .Any(p => p.CanExport(uidoc));
-
-                if (!anyProcessorCanExport)
-                {
-                    _logger.LogWarning("Export skipped: no registered processor can export the active document");
-                    return ExportResult.Failure("Export skipped: no processor can export the active document");
-                }
-
                 _logger.LogWarning("{ExportType} export skipped: CanExport returned false", type);
                 return ExportResult.Failure($"{type} export skipped: preconditions not met");
             }

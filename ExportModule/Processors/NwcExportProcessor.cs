@@ -5,6 +5,7 @@ using ExportModule.Core;
 using Microsoft.Extensions.Logging;
 using System.Diagnostics;
 using System.IO;
+using System.Text;
 
 namespace ExportModule.Processors
 {
@@ -26,6 +27,7 @@ namespace ExportModule.Processors
             bool viewWasCreated = false;
             bool exportFailed = true;
             View3D? exportView = null;
+            StringBuilder errors = new();
 
             try
             {
@@ -41,7 +43,8 @@ namespace ExportModule.Processors
 
                 if (exportView == null)
                 {
-                    return ExportResult.Failure("Cannot create 3D view for NWC export");
+                    _ = errors.AppendLine("Cannot create 3D view for NWC export.");
+                    return ExportResult.Failure(errors.ToString());
                 }
 
                 // Настраиваем 3D вид
@@ -51,7 +54,7 @@ namespace ExportModule.Processors
                 NavisworksExportOptions nwcOptions = CreateNavisworksOptions(exportView.Id);
 
                 // Выполняем экспорт
-                string exportDir = Path.GetDirectoryName(outputFilePath);
+                string exportDir = Path.GetDirectoryName(outputFilePath)!;
                 string fileName = Path.GetFileNameWithoutExtension(outputFilePath);
 
                 uidoc.Document.Export(exportDir, fileName, nwcOptions);
@@ -72,14 +75,16 @@ namespace ExportModule.Processors
                 else
                 {
                     logger.LogError("NWC file was not created at {Path}", outputFilePath);
-                    return ExportResult.Failure("NWC file was not created");
+                    _ = errors.AppendLine($"NWC file was not created at {outputFilePath}.");
+                    return ExportResult.Failure(errors.ToString());
                 }
             }
             catch (Exception ex)
             {
                 stopwatch.Stop();
                 logger.LogError(ex, "NWC export failed");
-                return ExportResult.Failure($"NWC export exception: {ex.Message}");
+                _ = errors.AppendLine($"NWC export exception: {ex.Message}");
+                return ExportResult.Failure(errors.ToString());
             }
             finally
             {
@@ -198,7 +203,7 @@ namespace ExportModule.Processors
                 }
 
                 // Скрываем элементы начинающиеся с #
-                HideElementsByPattern(doc, view, @"^#.*");
+                HideElementsWithNamePrefix(doc, view, "#");
 
                 transaction.Commit();
                 logger.LogDebug("Configured 3D view '{ViewName}'", view.Name);
@@ -210,25 +215,25 @@ namespace ExportModule.Processors
             }
         }
 
-        private void HideElementsByPattern(Document doc, View view, string pattern)
+        private void HideElementsWithNamePrefix(Document doc, View view, string prefix)
         {
             try
             {
                 List<ElementId> elementsToHide = new FilteredElementCollector(doc, view.Id)
                     .WhereElementIsNotElementType()
-                    .Where(e => e.Name is not null && System.Text.RegularExpressions.Regex.IsMatch(e.Name, pattern))
+                    .Where(e => e.Name is not null && e.Name.StartsWith(prefix, StringComparison.Ordinal))
                     .Select(e => e.Id)
                     .ToList();
 
-                if (elementsToHide.Any())
+                if (elementsToHide.Count > 0)
                 {
                     view.HideElements(elementsToHide);
-                    logger.LogDebug("Hidden {Count} elements matching pattern '{Pattern}'", elementsToHide.Count, pattern);
+                    logger.LogDebug("Hidden {Count} elements with name prefix '{Prefix}'", elementsToHide.Count, prefix);
                 }
             }
             catch (Exception ex)
             {
-                logger.LogWarning(ex, "Failed to hide elements by pattern '{Pattern}'", pattern);
+                logger.LogWarning(ex, "Failed to hide elements by name prefix '{Prefix}'", prefix);
             }
         }
 

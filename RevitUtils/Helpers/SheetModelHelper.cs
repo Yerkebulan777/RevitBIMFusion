@@ -10,30 +10,55 @@ namespace RevitUtils.Helpers
         /// <summary>
         /// Получает и сортирует модели листов для последующей печати
         /// </summary>
+        public static List<SheetModel> GetSortedSheetModels(Document doc, bool colorEnabled)
+        {
+            return GetSortedSheetModels(doc, colorEnabled, includeLog: false, out _, out _);
+        }
+
         public static List<SheetModel> GetSortedSheetModels(Document doc, bool colorEnabled, out string output)
         {
+            return GetSortedSheetModels(doc, colorEnabled, includeLog: true, out output, out _);
+        }
+
+        public static List<SheetModel> GetSortedSheetModels(Document doc, bool colorEnabled, out string output, out string errors)
+        {
+            return GetSortedSheetModels(doc, colorEnabled, includeLog: true, out output, out errors);
+        }
+
+        private static List<SheetModel> GetSortedSheetModels(
+            Document doc,
+            bool colorEnabled,
+            bool includeLog,
+            out string output,
+            out string errors)
+        {
             StringBuilder builder = new();
+            StringBuilder errorBuilder = new();
             BrowserOrganization? organization = BrowserOrganization.GetCurrentBrowserOrganizationForSheets(doc);
 
             List<SheetModel> sortedSheets = SortSheetModels(
-                GetSheetModels(doc, colorEnabled, organization),
+                GetSheetModels(doc, colorEnabled, organization, errorBuilder),
                 IsDescending(organization));
 
-            string currentGroup = string.Empty;
-
-            foreach (SheetModel sheet in sortedSheets)
+            if (includeLog)
             {
-                if (currentGroup != sheet.OrganizationGroupName)
+                string currentGroup = string.Empty;
+
+                foreach (SheetModel sheet in sortedSheets)
                 {
-                    currentGroup = sheet.OrganizationGroupName;
-                    _ = builder.AppendLine($"📁 Group: {currentGroup}");
+                    if (currentGroup != sheet.OrganizationGroupName)
+                    {
+                        currentGroup = sheet.OrganizationGroupName;
+                        _ = builder.AppendLine($"📁 Group: {currentGroup}");
+                    }
+
+                    _ = builder.AppendLine($" 📄 {sheet.SheetNumber} - {sheet.SheetName} ({sheet.WidthInMm}x{sheet.HeightInMm})");
+
                 }
-
-                _ = builder.AppendLine($" 📄 {sheet.SheetNumber} - {sheet.SheetName} ({sheet.WidthInMm}x{sheet.HeightInMm})");
-
             }
 
             output = builder.ToString();
+            errors = errorBuilder.ToString();
 
             return sortedSheets;
         }
@@ -43,46 +68,55 @@ namespace RevitUtils.Helpers
         /// </summary>
         public static IEnumerable<SheetModel> GetSheetModels(Document doc, bool colorEnabled)
         {
-            return GetSheetModels(doc, colorEnabled, BrowserOrganization.GetCurrentBrowserOrganizationForSheets(doc));
+            return GetSheetModels(doc, colorEnabled, BrowserOrganization.GetCurrentBrowserOrganizationForSheets(doc), new StringBuilder());
         }
 
-        private static IEnumerable<SheetModel> GetSheetModels(Document doc, bool colorEnabled, BrowserOrganization? organization)
+        private static IEnumerable<SheetModel> GetSheetModels(
+            Document doc,
+            bool colorEnabled,
+            BrowserOrganization? organization,
+            StringBuilder errors)
         {
             int fallbackOrder = 0;
+            Dictionary<ElementId, FamilyInstance> titleBlocksBySheetId = GetTitleBlocksBySheetId(doc);
 
             foreach (ViewSheet viewSheet in GetBrowserVisibleSheets(doc, organization))
             {
-                FamilyInstance? titleBlock = GetTitleBlock(doc, viewSheet);
+                string sheetNumber = viewSheet.SheetNumber;
+                string sheetName = viewSheet.Name;
+
+                if (!SheetExportValidation.HasRequiredSheetName(sheetNumber, sheetName, errors))
+                {
+                    fallbackOrder++;
+                    continue;
+                }
+
+                FamilyInstance? titleBlock = titleBlocksBySheetId.TryGetValue(viewSheet.Id, out FamilyInstance? mappedTitleBlock)
+                    ? mappedTitleBlock
+                    : null;
 
                 if (titleBlock != null)
                 {
                     double widthInMm = UnitManager.FootToMm(titleBlock.get_Parameter(BuiltInParameter.SHEET_WIDTH).AsDouble());
                     double heightInMm = UnitManager.FootToMm(titleBlock.get_Parameter(BuiltInParameter.SHEET_HEIGHT).AsDouble());
 
-                    string sheetNumber = viewSheet.SheetNumber;
-                    string sheetName = viewSheet.Name;
+                    IReadOnlyList<string> folderPath = GetOrganizationFolderPath(organization, viewSheet);
+                    string groupName = GetOrganizationGroupName(folderPath);
 
-                    if (viewSheet.CanBePrinted && !viewSheet.IsPlaceholder)
+                    // M0.5: magic filter убран — все листы проходят, кроме явно невалидных (пустое имя, # в имени)
+                    if (IsValidSheet(groupName, sheetName))
                     {
-                        PageOrientationType orientation = GetOrientation(widthInMm, heightInMm);
-                        IReadOnlyList<string> folderPath = GetOrganizationFolderPath(organization, viewSheet);
-                        string groupName = GetOrganizationGroupName(folderPath);
-
-                        // M0.5: magic filter убран — все листы проходят, кроме явно невалидных (пустое имя, # в имени)
-                        if (IsValidSheet(groupName, sheetName))
+                        yield return new SheetModel(viewSheet.Id)
                         {
-                            yield return new SheetModel(viewSheet.Id)
-                            {
-                                SheetNumber = sheetNumber,
-                                OrganizationGroupName = groupName,
-                                BrowserSortKey = GetBrowserSortKey(organization, viewSheet, folderPath, fallbackOrder),
-                                IsColorEnabled = colorEnabled,
-                                Orientation = orientation,
-                                HeightInMm = heightInMm,
-                                WidthInMm = widthInMm,
-                                SheetName = sheetName,
-                            };
-                        }
+                            SheetNumber = sheetNumber,
+                            OrganizationGroupName = groupName,
+                            BrowserSortKey = GetBrowserSortKey(organization, viewSheet, folderPath, fallbackOrder),
+                            IsColorEnabled = colorEnabled,
+                            Orientation = GetOrientation(widthInMm, heightInMm),
+                            HeightInMm = heightInMm,
+                            WidthInMm = widthInMm,
+                            SheetName = sheetName,
+                        };
                     }
                 }
 
@@ -132,13 +166,27 @@ namespace RevitUtils.Helpers
             return sheets.Where(sheet => organization.AreFiltersSatisfied(sheet.Id));
         }
 
-        private static FamilyInstance? GetTitleBlock(Document doc, ViewSheet viewSheet)
+        private static Dictionary<ElementId, FamilyInstance> GetTitleBlocksBySheetId(Document doc)
         {
-            return new FilteredElementCollector(doc, viewSheet.Id)
+            Dictionary<ElementId, FamilyInstance> titleBlocksBySheetId = [];
+
+            IEnumerable<FamilyInstance> titleBlocks = new FilteredElementCollector(doc)
                 .OfCategory(BuiltInCategory.OST_TitleBlocks)
                 .OfClass(typeof(FamilyInstance))
                 .WhereElementIsNotElementType()
-                .FirstElement() as FamilyInstance;
+                .Cast<FamilyInstance>();
+
+            foreach (FamilyInstance titleBlock in titleBlocks)
+            {
+                ElementId ownerViewId = titleBlock.OwnerViewId;
+
+                if (ownerViewId != ElementId.InvalidElementId && !titleBlocksBySheetId.ContainsKey(ownerViewId))
+                {
+                    titleBlocksBySheetId[ownerViewId] = titleBlock;
+                }
+            }
+
+            return titleBlocksBySheetId;
         }
 
         /// <summary>
@@ -191,7 +239,13 @@ namespace RevitUtils.Helpers
                 return string.Empty;
             }
 
-            StringBuilder builder = new(folderPath.Count);
+            int capacity = 0;
+            foreach (string folderName in folderPath)
+            {
+                capacity += folderName.Length;
+            }
+
+            StringBuilder builder = new(capacity);
 
             foreach (string folderName in folderPath)
             {

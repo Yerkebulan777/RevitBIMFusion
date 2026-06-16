@@ -69,7 +69,8 @@ PDF-кнопка доступна только на Revit 2023+ (`#if !REVIT2019
 
 - **`TransactionMode.ReadOnly`** на всех dispatched commands — сам экспорт DWG/PDF не требует транзакции; NWC внутри себя открывает транзакции для конфигурации 3D-вида.
 - **NO `async/await` в `Execute`** — UI-поток Revit.
-- **Кэш листов** — оба процессора PDF/DWG идут через `SheetModelHelper.GetSortedSheetModels(doc, true, out _)`, который уже фильтрует листы по `CanBePrinted && !IsPlaceholder`.
+- **Кэш листов** — оба процессора PDF/DWG идут через `SheetModelHelper.GetSortedSheetModels(doc, true, out _, out sheetErrors)`, который уже фильтрует листы по `CanBePrinted && !IsPlaceholder`.
+- **Ошибки листов** — пустой `SheetName` является ошибкой экспорта. Все ошибки собираются через `StringBuilder` и возвращаются в `ExportResult.Failure(message)`, чтобы WorkerBridge передал текст в `ResultFile.Failed(...)` для Telegram Bot.
 
 ## Как добавить новый формат
 
@@ -86,7 +87,8 @@ PDF-кнопка доступна только на Revit 2023+ (`#if !REVIT2019
 
 ### 🟡 Medium — качество кода / отладка
 
-- **`CanExport` пишет причину отказа.** Все три `CanExport` логируют конкретную причину перед `return false`; координатор дополнительно пишет общий отказ, если ни один зарегистрированный процессор не может экспортировать активный документ. (M2)
+- **`CanExport` пишет причину отказа.** Все три `CanExport` логируют конкретную причину перед `return false`; координатор проверяет только выбранный процессор, чтобы не запускать лишние collectors других форматов. (M2)
+- **PDF success без проверки файла.** Сейчас `PdfExportProcessor` доверяет `doc.Export(...) == true`. Проверку фактического `{RevitFileName}.pdf` нужно рассмотреть отдельно: она полезна против ложного success, но может дать false negative, если Revit создаёт файл с задержкой или альтернативным именем. Подробности — [`ALGORITHM.md`](ALGORITHM.md#4-на-рассмотрение-проверка-pdf-файла-после-docexport).
 - **`BimTaskExecutor` открывает папку экспорта в headless-режиме.** `ExportRequest.FromDocument` создаёт request с `OpenFolderAfterExport = true`. При запуске через WorkerBridge (Telegram Bot) на сервере открывается Explorer. Нужно передавать `OpenFolderAfterExport = false` явно (не читать из `TaskFile.options` — это нарушает контракт BimPluginContract.md). (M5)
 - **`Thread.Sleep(1000)` остаётся в `PathHelper.cs` и `RevitFileHelper.cs`.** Эти паузы используются для ожидания файловых операций — не в ExportModule, но потенциально медленные. Помечено для ревью в M2/M6.
 - **Пустые `catch { }` остались в `SharedParameterHelper.cs`.** Комментарий `/* best effort cleanup */` — ошибка проглатывается. Помечено для ревью в M3.

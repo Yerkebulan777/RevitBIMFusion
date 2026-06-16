@@ -5,6 +5,7 @@ using ExportModule.Core;
 using Microsoft.Extensions.Logging;
 using System.Diagnostics;
 using System.IO;
+using System.Text;
 using SheetModelUtility = RevitUtils.Helpers.SheetModelHelper;
 
 namespace ExportModule.Processors
@@ -41,14 +42,26 @@ namespace ExportModule.Processors
 
             try
             {
+                StringBuilder errors = new();
                 string exportDirectory = Path.Combine(request.BaseExportDirectory, FolderName, request.RevitFileName);
                 
                 _ = Directory.CreateDirectory(exportDirectory);
 
                 // Получаем листы для экспорта
-                List<RevitUtils.Models.SheetModel> sheets = SheetModelUtility.GetSortedSheetModels(uidoc.Document, true, out string sheetLog);
+                List<RevitUtils.Models.SheetModel> sheets = SheetModelUtility.GetSortedSheetModels(
+                    uidoc.Document,
+                    true,
+                    out _,
+                    out string sheetErrors);
 
-                if (!sheets.Any())
+                _ = errors.Append(sheetErrors);
+
+                if (errors.Length > 0)
+                {
+                    return ExportResult.Failure(errors.ToString());
+                }
+
+                if (sheets.Count == 0)
                 {
                     return ExportResult.Failure("No valid sheets found for DWG export");
                 }
@@ -56,7 +69,14 @@ namespace ExportModule.Processors
                 logger.LogInformation("Starting DWG export for {FileName}, {SheetCount} sheets", request.RevitFileName, sheets.Count);
 
                 // Экспортируем каждый лист в отдельный DWG
-                int exportedCount = ExportSheetsToDwg(uidoc.Document, sheets, exportDirectory, request.StopOnFirstError);
+                int exportedCount = ExportSheetsToDwg(uidoc.Document, sheets, exportDirectory, request.StopOnFirstError, errors);
+
+                if (errors.Length > 0)
+                {
+                    string message = $"DWG export completed with errors. Exported {exportedCount} of {sheets.Count} sheets.";
+                    _ = errors.Insert(0, message + Environment.NewLine);
+                    return ExportResult.Failure(errors.ToString());
+                }
 
                 if (exportedCount > 0)
                 {
@@ -82,7 +102,9 @@ namespace ExportModule.Processors
             catch (Exception ex)
             {
                 logger.LogError(ex, "DWG export failed");
-                return ExportResult.Failure($"DWG export exception: {ex.Message}");
+                StringBuilder errors = new();
+                _ = errors.AppendLine($"DWG export exception: {ex.Message}");
+                return ExportResult.Failure(errors.ToString());
             }
         }
 
@@ -91,7 +113,7 @@ namespace ExportModule.Processors
             // Проверяем наличие листов
             FilteredElementCollector collector = new FilteredElementCollector(uidoc.Document).OfClass(typeof(ViewSheet));
 
-            if (!collector.Any())
+            if (collector.FirstElement() == null)
             {
                 logger.LogWarning("DWG export skipped: document contains no sheets");
                 return false;
@@ -100,7 +122,12 @@ namespace ExportModule.Processors
             return true;
         }
 
-        private int ExportSheetsToDwg(Document doc, List<RevitUtils.Models.SheetModel> sheets, string outputFolder, bool stopOnFirstError)
+        private int ExportSheetsToDwg(
+            Document doc,
+            List<RevitUtils.Models.SheetModel> sheets,
+            string outputFolder,
+            bool stopOnFirstError,
+            StringBuilder errors)
         {
             int successCount = 0;
 
@@ -110,16 +137,20 @@ namespace ExportModule.Processors
                 {
                     List<ElementId> sheetIds = [sheet.SheetId];
 
-                    // Создаем безопасное имя файла
                     string safeSheetName = GetSafeFileName(sheet.SheetName);
 
                     if (doc.Export(outputFolder, safeSheetName, sheetIds, DefaultDwgOptions))
                     {
                         successCount++;
-                        logger.LogDebug("Exported sheet {SheetNumber} ({SheetName}) as DWG", sheet.SheetName, safeSheetName);
+
+                        if (logger.IsEnabled(LogLevel.Debug))
+                        {
+                            logger.LogDebug("Exported sheet {SheetNumber} ({FileName}) as DWG", sheet.SheetNumber, safeSheetName);
+                        }
                     }
                     else
                     {
+                        _ = errors.AppendLine($"Failed to export sheet '{sheet.SheetName}': Revit API returned false.");
                         logger.LogWarning("Failed to export sheet {SheetName}: Revit API returned false", sheet.SheetName);
                         if (stopOnFirstError)
                         {
@@ -129,6 +160,7 @@ namespace ExportModule.Processors
                 }
                 catch (Exception ex)
                 {
+                    _ = errors.AppendLine($"Failed to export sheet '{sheet.SheetName}': {ex.Message}");
                     logger.LogWarning(ex, "Failed to export sheet {SheetName}", sheet.SheetName);
                     if (stopOnFirstError)
                     {
@@ -147,7 +179,6 @@ namespace ExportModule.Processors
                 return "Sheet";
             }
 
-            // Удаляем недопустимые символы для имени файла
             char[] invalidChars = Path.GetInvalidFileNameChars();
             string safeName = new(fileName.Where(c => !invalidChars.Contains(c)).ToArray());
 

@@ -9,7 +9,8 @@
 ### `PdfExportProcessor` (`#if !REVIT2019`)
 
 - Папка выхода: `{BaseExportDirectory}\\03_PDF`.
-- Листы: `SheetModelHelper.GetSortedSheetModels(doc, true, out _)` — фильтр `CanBePrinted && !IsPlaceholder`.
+- Листы: `SheetModelHelper.GetSortedSheetModels(doc, true, out _, out sheetErrors)` — фильтр `CanBePrinted && !IsPlaceholder`.
+- Если у листа пустой `SheetName`, это ошибка экспорта. Ошибки листов собираются через `StringBuilder` и возвращаются в `ExportResult.Failure(...)`.
 - Опции: `PDFExportOptions` (`Combine = true`, `ColorDepth` от `request.UseColorForPdf`, `HideScopeBoxes`, `HideReferencePlane`, `HideCropBoundaries`, `HideUnreferencedViewTags`, `ExportQuality = DPI300`, `ZoomType = Zoom`, `ZoomPercentage = 100`).
 - `doc.Export(exportDirectory, sheetIds, pdfOptions)` — один общий PDF (Combine=true).
 - `ILogger<PdfExportProcessor>` через DI.
@@ -17,8 +18,11 @@
 ### `DwgExportProcessor`
 
 - Папка выхода: `{BaseExportDirectory}\\02_DWG\\{RevitFileName}`.
+- Листы: `SheetModelHelper.GetSortedSheetModels(doc, true, out _, out sheetErrors)`.
+- Если у листа пустой `SheetName`, это ошибка экспорта. Ошибки листов собираются через `StringBuilder` и возвращаются в `ExportResult.Failure(...)`.
 - На каждый лист: `doc.Export(exportDirectory, safeSheetName, [sheetId], DefaultDwgOptions)` с
   `DWGExportOptions` (Millimeter, ACIS, ACAD 2007, TrueColorPerView, HideReferencePlane, HideScopeBox, HideUnreferenceViewTags, MergedViews, SharedCoords, PreserveCoincidentLines).
+- Ошибки per-sheet экспорта (`doc.Export == false` или exception) добавляются в общий `StringBuilder`. При наличии ошибок DWG возвращает `Failure` с количеством успешно выгруженных листов и полным списком ошибок.
 - ✅ `Thread.Sleep(100)` удалён (M1).
 - ✅ `SpinWait` удалён (M1).
 - Архивирование удалено: DWG-файлы остаются в папке результата.
@@ -29,7 +33,7 @@
 - Папка выхода: `{BaseExportDirectory}\\05_NWC`.
 - ✅ `PrepareDocumentForNwcExport` удалён — CAD-импорты больше не удаляются (M0).
 - `GetOrCreate3DView(doc, "3DNavisView")` — ищет существующий 3D-вид, иначе `View3D.CreateIsometric`. ✅ При ошибке экспорта созданный вид автоматически удаляется (M0.4).
-- `Configure3DView` — `DetailLevel = Fine`, `DisplayStyle = ShadingWithEdges`, скрывает `OST_MassForm`/`OST_Lines`, элементы с именем под `^#.*`. ✅ Пустые `catch` заменены на `logger.LogWarning` (M1).
+- `Configure3DView` — `DetailLevel = Fine`, `DisplayStyle = ShadingWithEdges`, скрывает `OST_MassForm`/`OST_Lines`, элементы с именем, начинающимся с `#`. ✅ Пустые `catch` заменены на `logger.LogWarning` (M1).
 - `NavisworksExportOptions` (`ExportScope = View`, `Coordinates = Shared`, `ConvertElementProperties`, `ExportRoomAsAttribute`, `DivideFileIntoLevels`, без `ExportRoomGeometry`/`ExportParts`/`ExportLinks`/`ExportUrls`).
 - `ILogger<NwcExportProcessor>` через DI.
 
@@ -66,3 +70,12 @@ public interface IExportProcessor
 - **Идемпотентность:** повторный запуск перезапишет существующий PDF/DWG/NWC результат.
 - **Большие проекты:** `NwcExportProcessor.CanExport()` проверяет только `e.Category != null` (без вызова `get_Geometry`).
 - **Иммутабельность:** `ExportRequest` и `ExportResult` — readonly после создания.
+- **Ошибки для Telegram:** процессоры агрегируют ошибки в `StringBuilder` и передают их через `ExportResult.Failure(message)`. `BimTaskExecutor` уже конвертирует `result.Message` в `ResultFile.Failed(...)`, поэтому Telegram Bot получает тот же текст.
+
+## 4. На рассмотрение: проверка PDF-файла после `doc.Export`
+
+Сейчас `PdfExportProcessor` считает экспорт успешным, если `Document.Export(...)` вернул `true`. Стоит рассмотреть дополнительную проверку `File.Exists({RevitFileName}.pdf)` перед `ExportResult.Success`.
+
+**Почему это полезно:** Revit API может завершить вызов без исключения, но итоговый файл может не появиться из-за прав доступа, блокировки файла, вмешательства PDF-драйвера или особенностей имени/пути. Без проверки UI и WorkerBridge получают ложный success и путь к отсутствующему файлу.
+
+**Риск изменения:** если Revit создаёт PDF под альтернативным именем или с задержкой файловой системы, немедленный `File.Exists` может дать false negative. Перед внедрением нужно проверить реальные R23/R24/R25/R26 сценарии и, при необходимости, искать файл по ожидаемому имени с коротким bounded retry без `Thread.Sleep` на UI-потоке.

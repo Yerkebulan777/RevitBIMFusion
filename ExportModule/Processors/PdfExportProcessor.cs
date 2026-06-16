@@ -5,6 +5,7 @@ using ExportModule.Core;
 using Microsoft.Extensions.Logging;
 using System.Diagnostics;
 using System.IO;
+using System.Text;
 using SheetModelUtility = RevitUtils.Helpers.SheetModelHelper;
 
 namespace ExportModule.Processors
@@ -28,15 +29,27 @@ namespace ExportModule.Processors
 
             try
             {
+                StringBuilder errors = new();
                 string exportDirectory = Path.Combine(request.BaseExportDirectory, FolderName);
                 _ = Directory.CreateDirectory(exportDirectory);
 
                 string outputFilePath = Path.Combine(exportDirectory, $"{request.RevitFileName}{FileExtension}");
 
                 // Получаем листы для экспорта
-                List<RevitUtils.Models.SheetModel> sheets = SheetModelUtility.GetSortedSheetModels(uidoc.Document, true, out string sheetLog);
+                List<RevitUtils.Models.SheetModel> sheets = SheetModelUtility.GetSortedSheetModels(
+                    uidoc.Document,
+                    true,
+                    out _,
+                    out string sheetErrors);
 
-                if (!sheets.Any())
+                _ = errors.Append(sheetErrors);
+
+                if (errors.Length > 0)
+                {
+                    return ExportResult.Failure(errors.ToString());
+                }
+
+                if (sheets.Count == 0)
                 {
                     return ExportResult.Failure("No valid sheets found for PDF export");
                 }
@@ -48,7 +61,12 @@ namespace ExportModule.Processors
                     request.UseColorForPdf ? ColorDepthType.Color : ColorDepthType.GrayScale);
 
                 // Выполняем экспорт
-                List<ElementId> sheetIds = sheets.Select(s => s.SheetId).ToList();
+                List<ElementId> sheetIds = new(sheets.Count);
+                foreach (RevitUtils.Models.SheetModel sheet in sheets)
+                {
+                    sheetIds.Add(sheet.SheetId);
+                }
+
                 bool success = uidoc.Document.Export(exportDirectory, sheetIds, pdfOptions);
 
                 stopwatch.Stop();
@@ -66,15 +84,18 @@ namespace ExportModule.Processors
                 }
                 else
                 {
+                    _ = errors.AppendLine("PDF export failed: Revit API returned false.");
                     logger.LogError("PDF export failed - unknown error");
-                    return ExportResult.Failure("PDF export failed - unknown error");
+                    return ExportResult.Failure(errors.ToString());
                 }
             }
             catch (Exception ex)
             {
                 stopwatch.Stop();
                 logger.LogError(ex, "PDF export failed");
-                return ExportResult.Failure($"PDF export exception: {ex.Message}");
+                StringBuilder errors = new();
+                _ = errors.AppendLine($"PDF export exception: {ex.Message}");
+                return ExportResult.Failure(errors.ToString());
             }
         }
 
@@ -90,7 +111,7 @@ namespace ExportModule.Processors
             FilteredElementCollector collector = new FilteredElementCollector(uidoc.Document)
                 .OfClass(typeof(ViewSheet));
 
-            if (!collector.Any())
+            if (collector.FirstElement() == null)
             {
                 logger.LogWarning("PDF export skipped: document contains no sheets");
                 return false;
