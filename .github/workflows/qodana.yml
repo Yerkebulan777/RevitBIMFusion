@@ -28,6 +28,6 @@ jobs:
       - name: Qodana Scan
         uses: JetBrains/qodana-action@v2024.3
         with:
-          args: --baseline qodana-baseline.json
+          args: --baseline,qodana-baseline.json
         env:
           QODANA_TOKEN: ${{ secrets.QODANA_TOKEN }}

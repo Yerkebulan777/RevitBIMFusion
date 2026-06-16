@@ -35,10 +35,6 @@ exclude:
       - "**/obj/**"
       - "**/bin/**"
 
-licenseRules:
-  - keys: [ "MIT", "Apache-2.0", "BSD-3-Clause", "BSD-2-Clause", "MS-PL", "0BSD" ]
-    allowed: true
-
 bootstrap: |
   dotnet restore -p:Configuration=Debug.R25
 

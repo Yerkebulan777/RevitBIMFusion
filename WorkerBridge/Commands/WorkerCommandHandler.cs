@@ -39,7 +39,6 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
                 TaskFile task = TaskFileParser.Parse(taskFilePath!);
                 resultFilePath = task.ResultFilePath;
 
-                // Валидация resultFilePath перед использованием
                 if (!string.IsNullOrEmpty(resultFilePath) && !IsValidFilePath(resultFilePath))
                 {
                     logger.LogError("Invalid result file path from task: {Path}", resultFilePath);
@@ -115,7 +114,6 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
     {
         string[] args = Environment.GetCommandLineArgs();
 
-        // Быстрая валидация ожидаемого формата
         if (args.Length >= 5
             && args[1].Equals("/command", StringComparison.OrdinalIgnoreCase)
             && args[4].EndsWith(".json", StringComparison.OrdinalIgnoreCase)
