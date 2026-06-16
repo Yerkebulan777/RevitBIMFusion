@@ -101,13 +101,9 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
 
     private static string? PromptForTaskFile()
     {
-        // OpenFileDialog реализует IDisposable на .NET Framework, но НЕ на .NET 8.0-windows.
-        // conditional using — единственный кросс-платформенный способ.
-#if NET5_0_OR_GREATER
+        // OpenFileDialog (Microsoft.Win32) не реализует IDisposable
+        // ни на .NET Framework, ни на .NET 8.0-windows. Просто new().
         OpenFileDialog dlg = new()
-#else
-        using OpenFileDialog dlg = new()
-#endif
         {
             Title = "Select Worker Task File",
             Filter = "Task JSON files (*.json)|*.json|All files (*.*)|*.*",

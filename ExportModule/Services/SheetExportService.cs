@@ -44,8 +44,8 @@ public sealed class SheetExportService(ILogger<SheetExportService> logger)
         Func<SheetModel, bool> exportSheet,
         bool stopOnFirstError)
     {
-        ArgumentNullException.ThrowIfNull(sheets);
-        ArgumentNullException.ThrowIfNull(exportSheet);
+        if (sheets is null) throw new ArgumentNullException(nameof(sheets));
+        if (exportSheet is null) throw new ArgumentNullException(nameof(exportSheet));
 
         ErrorCollector errors = new();
         int successCount = 0;

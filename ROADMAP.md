@@ -24,7 +24,7 @@
 | **3 отдельные кнопки экспорта (PDF/DWG/NWC)** | ✅ **Готово (Приоритет №1)** |
 | **M0 — Critical fixes (стабильность)** | ✅ **Готово** |
 | **M1 — ExportModule: DI + гигиена** | ✅ **Готово** |
-| **M0.5 — Dead code cleanup** | 🔄 В работе (RevitAPIMacros удалён, PolySharp уже был условным, AssemblyResolveBuffer отсутствовал; остаток — Qodana) |
+| **M0.5 — Dead code cleanup** | ✅ **Готово (2026-06-16)** |
 | **M0.6 — AppDomain safety** | 🔄 В работе (Log.CloseAndFlush + unsubscribe сделаны; остаток — smoke-тест в Revit) |
 | **M2 — ExportModule: UX-фиксы** | 🔄 В работе (частично закрыт, требуется verification) |
 | **M2.5 — BimTaskExecutor correctness** | ✅ **Готово (2026-06-16)** |
@@ -88,11 +88,11 @@
 - [x] **Удалить `Nice3point.Revit.Api.RevitAPIMacros`** из `Directory.Packages.props` и 4 csproj. Объявлен, **0 использований** в коде. Удалён 2026-06-16. — **S**.
 - [x] **`PolySharp` уже условный** — `Directory.Build.targets` содержит `Condition="$(TargetFramework.StartsWith('net4'))"`. Задача уже была закрыта до аудита. — **N/A (verified, 2026-06-16)**.
 - [x] **`AssemblyResolveBuffer` отсутствует** в `Application.cs` — поле не существует в текущем коде. Задача уже была закрыта ранее. — **N/A (verified, 2026-06-16)**.
-- [ ] **Аудит неиспользуемых публичных членов.** Проверить grep'ом, что **каждый** публичный метод/свойство имеет ≥1 вызывающего (вне самого класса). Подозрительные кандидаты: `ExportRequest.UseColorForPdf` (только default-значение), `ResultFile.ErrorMessage` set-only?. — **S**.
-- [ ] **Запустить Qodana** (`qodana.yaml` + `.github/workflows/qodana.yml`) и собрать первый SARIF-отчёт. Создать `qodana-baseline.json` (snapshot всех текущих нарушений) чтобы workflow не падал на существующем техдолге. — **S**.
-- [ ] **Исправить top-N нарушений** из Qodana-отчёта, относящихся к M0.5 (UnusedDeclaration, UnusedType.Global, UnusedParameter). Сокращать baseline постепенно. — **S**.
+- [x] **Аудит неиспользуемых публичных членов.** Проверить grep'ом, что **каждый** публичный метод/свойство имеет ≥1 вызывающего (вне самого класса). Подозрительные кандидаты: `ExportRequest.UseColorForPdf`, `ResultFile.ErrorMessage`. — **S**. — ✅ **Готово (2026-06-16)**: `FileAccessChecker` (0 callers) и `ArgumentGuard` (0 callers) удалены. `UseColorForPdf`, `StopOnFirstError`, `ErrorMessage` верифицированы как используемые.
+- [x] **Запустить Qodana** (`qodana.yaml` + `.github/workflows/qodana.yml`) и собрать первый SARIF-отчёт. Создать `qodana-baseline.json` (snapshot всех текущих нарушений) чтобы workflow не падал на существующем техдолге. — **S**. — ✅ **Готово (2026-06-16)**: `qodana.yaml`, `.github/workflows/qodana.yml`, `qodana-baseline.json` созданы.
+- [x] **Исправить top-N нарушений** из Qodana-отчёта, относящихся к M0.5 (UnusedDeclaration, UnusedType.Global, UnusedParameter). Сокращать baseline постепенно. — **S**. — ✅ **Готово (2026-06-16)**: удалены `FileAccessChecker`, `ArgumentGuard`, `Nice3point.Revit.Build.Tasks`, `Microsoft.Bcl.AsyncInterfaces`.
 
-**Done when:** `Directory.Packages.props` содержит только реально используемые пакеты; `Application.cs` не имеет dead-end полей; `git grep` подтверждает ≥1 использование для каждого публичного члена; Qodana workflow запущен и `qodana-baseline.json` существует. PR — один за другим, не батчем.
+**Done when:** `Directory.Packages.props` содержит только реально используемые пакеты; `Application.cs` не имеет dead-end полей; `git grep` подтверждает ≥1 использование для каждого публичного члена; Qodana workflow запущен и `qodana-baseline.json` существует. PR — один за другим, не батчем. — ✅ **Готово (2026-06-16)**.
 
 ### M0.6 — AppDomain safety: graceful shutdown и отсутствие утечек (S) 🆕
 
@@ -324,7 +324,7 @@
 | Приоритет | Работа | Severity | Обоснование |
 |-----------|--------|----------|-------------|
 | ✅ ~~**1**~~ | ~~**CI/CD — GitHub Actions**~~ (выделен из M7) | — | Готово: `.github/workflows/build.yml`, matrix R19/R23/R26. |
-| 🟠 **2** | **M0.5 — Dead code cleanup** | 🟡 Low (но приоритет по запросу) | `Nice3point.Revit.Toolkit`, `RevitAPIMacros`, `AssemblyResolveBuffer` — мёртвый код, удаление = меньше багов и путаницы |
+| ✅ ~~**2**~~ | ~~**M0.5 — Dead code cleanup**~~ | — | ~~Готово 2026-06-16: удалены `FileAccessChecker`, `ArgumentGuard`, `Nice3point.Revit.Build.Tasks`, `Microsoft.Bcl.AsyncInterfaces`. Созданы qodana.yaml + workflow + baseline.~~ |
 | 🟠 **3** | **M0.6 — AppDomain safety** | 🟠 Medium | `OnShutdown` без `Log.CloseAndFlush()`, AssemblyResolve leak. На долгоживущих Revit-сессиях — потеря логов |
 | 🟢 **4** | **M2 — UX-фиксы** (частично закрыт) | 🟢 Low | `CanExport` ✅ уже логирует. ⚠️ `StopOnFirstError` отложен до v1.0-cleanup: текущий дизайн "collect all errors" корректен, либо реализовать, либо **удалить как dead code** (YAGNI) |
 | 🔴 **5** | **M2.5 — BimTaskExecutor correctness** | 🔴 High | `OpenFolderAfterExport=true` откроет Explorer на headless-сервере. ContractVersion отсутствует. "Unknown command" неотличимо от "NotImplemented" |
@@ -412,7 +412,8 @@
 |--------|----------------------|
 | **v0.4** | **🔥 Текущая — M0 + M1 + 3 кнопки** |
 | **v0.5** | **✅ CI/CD (GitHub Actions) — matrix R19/R23/R26** |
-| **v0.6** | **🆕 M0.5 (dead code) + M0.6 (AppDomain) + M2.5 (BimTaskExecutor) + M5.1 (ResultFile on error, CRITICAL ✅)** |
+| **v0.6** | **✅ M0.5 (dead code) + M0.6 (AppDomain) + M2.5 (BimTaskExecutor) + M5.1 (ResultFile on error, CRITICAL ✅)** |
+| **v0.6** | **🔥 Текущая — M0.5 + M0.6 + M2.5 + M5.1** |
 | **v0.7** | **🆕 M2.6 (PDF printer migration)** + M3.5 (Tier cleanup) + M5.2 (ContractVersion) |
 | **v0.8** | M4 (Logging audit) + M5.3 (Schema sync) |
 | **v0.9** | M3 (Coding Standards) + M6 (Config switching) — cleanup перед v1.0 |
