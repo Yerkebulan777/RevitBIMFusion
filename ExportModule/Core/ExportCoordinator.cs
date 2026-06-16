@@ -1,60 +1,65 @@
-﻿using Autodesk.Revit.UI;
-using ExportModule.Processors;
+using Autodesk.Revit.UI;
+using CommonUtils.FileSystem;
 using Microsoft.Extensions.Logging;
-using System.Diagnostics;
+using System.IO;
 
-namespace ExportModule.Core
+namespace ExportModule.Core;
+
+public class ExportCoordinator
 {
-    /// <summary>
-    /// Координатор экспорта - управляет всеми процессорами
-    /// </summary>
-    public class ExportCoordinator
-    {
-        private readonly ILogger<ExportCoordinator> _logger;
-        private readonly Dictionary<ExportType, IExportProcessor> _processors;
+    private readonly ILogger<ExportCoordinator> _logger;
+    private readonly Dictionary<ExportType, IExportProcessor> _processors;
 
-        public ExportCoordinator(ILogger<ExportCoordinator> logger)
+    public ExportCoordinator(IEnumerable<IExportProcessor> processors, ILogger<ExportCoordinator> logger)
+    {
+        _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        _processors = [];
+        foreach (IExportProcessor processor in processors)
         {
-            CommonUtils.Guards.ArgumentNullException.ThrowIfNull(logger, nameof(logger));
-            _logger = logger;
-            _processors = new Dictionary<ExportType, IExportProcessor>
+            if (_processors.ContainsKey(processor.Type))
             {
-                { ExportType.Pdf, new PdfExportProcessor() },
-                { ExportType.Dwg, new DwgExportProcessor() },
-                { ExportType.Nwc, new NwcExportProcessor() }
-            };
+                _logger.LogWarning("Duplicate processor registration for {ExportType}, keeping first", processor.Type);
+            }
+            else
+            {
+                _processors[processor.Type] = processor;
+            }
+        }
+    }
+
+    public ExportResult Export(UIDocument uidoc, ExportType type, ExportRequest request)
+    {
+        if (!_processors.TryGetValue(type, out IExportProcessor? processor))
+        {
+            return ExportResult.Failure($"Processor for {type} not found");
         }
 
-        /// <summary>
-        /// Экспорт в один формат
-        /// </summary>
-        public ExportResult Export(UIDocument uidoc, ExportType type, ExportRequest request)
+        if (!processor.CanExport(uidoc))
         {
-            if (!_processors.TryGetValue(type, out IExportProcessor processor))
+            _logger.LogWarning("{ExportType} export skipped: CanExport returned false", type);
+            return ExportResult.Failure($"{type} export skipped: preconditions not met");
+        }
+
+        _logger.LogInformation("Starting {ExportType} export for {FileName}", type, request.RevitFileName);
+
+        try
+        {
+            ExportResult result = processor.Execute(uidoc, request);
+
+            if (result.IsSuccess && request.OpenFolderAfterExport && !string.IsNullOrEmpty(result.OutputPath))
             {
-                return ExportResult.Failure($"Processor for {type} not found");
+                string folderToOpen = Directory.Exists(result.OutputPath)
+                    ? result.OutputPath
+                    : Path.GetDirectoryName(result.OutputPath) ?? result.OutputPath;
+                ExplorerService.OpenFolder(folderToOpen);
             }
 
-            _logger.LogInformation("Starting {ExportType} export for {FileName}", type, request.RevitFileName);
-
-            Stopwatch stopwatch = Stopwatch.StartNew();
-
-            try
-            {
-                ExportResult result = processor.Execute(uidoc, request);
-
-                stopwatch.Stop();
-
-                _logger.LogInformation("{ExportType} export completed in {ElapsedMinutes:F2} min", type, stopwatch.Elapsed.TotalMinutes);
-
-                return result;
-            }
-            catch (Exception ex)
-            {
-                stopwatch.Stop();
-                _logger.LogError(ex, "Failed to export {ExportType}", type);
-                return ExportResult.Failure($"{type} export failed: {ex.Message}");
-            }
+            return result;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+        {
+            _logger.LogError(ex, "Failed to export {ExportType}", type);
+            return ExportResult.Failure($"{type} export failed: {ex.Message}");
         }
     }
 }

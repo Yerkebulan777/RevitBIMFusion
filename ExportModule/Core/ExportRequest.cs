@@ -1,46 +1,48 @@
-﻿using Autodesk.Revit.DB;
+using Autodesk.Revit.DB;
 using CommonUtils.FileSystem;
 using System.IO;
 
-namespace ExportModule.Core
+namespace ExportModule.Core;
+
+/// <summary>
+/// Запрос на экспорт. Immutable — после создания поля не меняются.
+/// </summary>
+public class ExportRequest
 {
-    /// <summary>
-    /// Запрос на экспорт
-    /// </summary>
-    public class ExportRequest
+    public string RevitFilePath { get; }
+    public string RevitFileName { get; }
+    public string BaseExportDirectory { get; }
+    public bool OpenFolderAfterExport { get; }
+    public bool StopOnFirstError { get; }
+
+    private ExportRequest(
+        string revitFilePath,
+        string revitFileName,
+        string baseExportDirectory,
+        bool openFolderAfterExport,
+        bool stopOnFirstError)
     {
-        public string RevitFilePath { get; set; }
-        public string RevitFileName { get; set; }
-        public string BaseExportDirectory { get; set; }
-        public bool OpenFolderAfterExport { get; set; } = true;
-        public bool UseColorForPdf { get; set; } = true;
-
-        public static ExportRequest FromDocument(Document doc)
-        {
-            string revitFilePath = PathHelper.GetRevitFilePath(doc);
-            string revitFileName = Path.GetFileNameWithoutExtension(revitFilePath);
-            string baseExportDirectory = Path.Combine(Path.GetDirectoryName(revitFilePath), "Export");
-
-            return new ExportRequest
-            {
-                RevitFilePath = revitFilePath,
-                RevitFileName = revitFileName,
-                BaseExportDirectory = baseExportDirectory
-            };
-        }
+        RevitFilePath = revitFilePath;
+        RevitFileName = revitFileName;
+        BaseExportDirectory = baseExportDirectory;
+        OpenFolderAfterExport = openFolderAfterExport;
+        StopOnFirstError = stopOnFirstError;
     }
 
-    /// <summary>
-    /// Конфигурация экспорта
-    /// </summary>
-    public class ExportConfiguration
+    public static ExportRequest FromDocument(
+        Document doc,
+        bool openFolderAfterExport = true,
+        bool stopOnFirstError = false)
     {
-        public bool ExportPdf { get; set; } = true;
-        public bool ExportDwg { get; set; } = true;
-        public bool ExportNwc { get; set; } = true;
-        public bool StopOnFirstError { get; set; } = false;
+        string revitFilePath = PathHelper.GetRevitFilePath(doc);
+        string revitFileName = Path.GetFileNameWithoutExtension(revitFilePath);
+        string baseExportDirectory = Path.Combine(Path.GetDirectoryName(revitFilePath), "Export");
+
+        return new ExportRequest(
+            revitFilePath,
+            revitFileName,
+            baseExportDirectory,
+            openFolderAfterExport,
+            stopOnFirstError);
     }
-
-
-
 }

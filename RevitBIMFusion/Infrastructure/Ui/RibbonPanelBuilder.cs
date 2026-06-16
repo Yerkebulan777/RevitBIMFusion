@@ -1,4 +1,5 @@
 using Autodesk.Revit.UI;
+using Nice3point.Revit.Extensions.UI;
 using RevitBIMFusion.Commands.Dispatched;
 using RevitBIMFusion.Infrastructure.Availability;
 
@@ -15,19 +16,25 @@ internal static class RibbonPanelBuilder
 
         RibbonPanel panel = application.CreatePanel("Commands", "RevitBIMFusion");
 
-        panel.AddPushButton<SiteLayoutDispatchedCommand>(" SiteLayout ")
-            .SetAvailabilityController<GraphicalViewAvailabilityController>()
+        _ = panel.AddPushButton<DwgCommand>(" DWG ")
+            .SetAvailabilityController<ViewAvailability>()
             .SetImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon16.png")
             .SetLargeImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon32.png")
-            .SetToolTip("Концептуальная посадка зданий");
+            .SetToolTip("Р­РєСЃРїРѕСЂС‚ Р»РёСЃС‚РѕРІ РІ DWG");
 
-        //panel.AddPushButton<ApartographyDispatchedCommand>("Apartography")
-        //    .SetAvailabilityController<GraphicalViewAvailabilityController>()
-        //    .SetImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon16.png")
-        //    .SetLargeImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon32.png")
-        //    .SetToolTip("Автоматическая квартирография");
+        _ = panel.AddPushButton<NwcCommand>(" NWC ")
+            .SetAvailabilityController<ViewAvailability>()
+            .SetImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon16.png")
+            .SetLargeImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon32.png")
+            .SetToolTip("Р­РєСЃРїРѕСЂС‚ 3D-РІРёРґР° РІ NWC (Navisworks)");
 
+        _ = panel.AddPushButton<PrinterPdfCommand>(" PDF ")
+            .SetAvailabilityController<ViewAvailability>()
+            .SetImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon16.png")
+            .SetLargeImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon32.png")
+            .SetToolTip("Р­РєСЃРїРѕСЂС‚ Р»РёСЃС‚РѕРІ РІ PDF (Microsoft Print to PDF)");
 
-
+        _ = panel.AddPushButton<WorkerCommand>(" Worker ")
+            .SetToolTip("Run a BIM command by the Worker contract (TaskFile/ResultFile JSON). Production: launched by Worker with a task-file CLI arg. Manual debug: pick a task JSON to simulate a Worker invocation.");
     }
 }

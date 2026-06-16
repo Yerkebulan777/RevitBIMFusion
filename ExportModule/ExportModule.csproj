@@ -4,15 +4,20 @@
         <RootElementName>Project</RootElementName>
         <UseAttributeForTargetFrameworkInfoPropertyNames>false</UseAttributeForTargetFrameworkInfoPropertyNames>
         <GenerateTargetFrameworkAttribute>false</GenerateTargetFrameworkAttribute>
+        <UseWPF>true</UseWPF>
     </PropertyGroup>
 
     <ItemGroup>
         <PackageReference Include="Nice3point.Revit.Api.RevitAPI" PrivateAssets="All"/>
         <PackageReference Include="Nice3point.Revit.Api.AdWindows" PrivateAssets="All"/>
         <PackageReference Include="Nice3point.Revit.Api.RevitAPIUI" PrivateAssets="All"/>
-        <PackageReference Include="Nice3point.Revit.Api.RevitAPIMacros" PrivateAssets="All"/>
         <PackageReference Include="Nice3point.Revit.Api.UIFramework" PrivateAssets="All"/>
         <PackageReference Include="Nice3point.Revit.Api.UIFrameworkServices" PrivateAssets="All"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <!-- M2.6: PDF printer migration -->
+        <PackageReference Include="iTextSharp"/>
     </ItemGroup>
 
     <ItemGroup>

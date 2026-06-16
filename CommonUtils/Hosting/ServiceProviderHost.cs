@@ -18,12 +18,9 @@ public static class ServiceProviderHost
 
     public static T GetRequiredService<T>() where T : class
     {
-        if (Services is null)
-        {
-            throw new InvalidOperationException("Service provider is not initialized.");
-        }
-
-        return Services.GetRequiredService<T>();
+        return Services is null
+            ? throw new InvalidOperationException("Service provider is not initialized.")
+            : Services.GetRequiredService<T>();
     }
 
     public static void Stop()

@@ -1,0 +1,46 @@
+# Qodana configuration for RevitBIMFusion
+# See https://www.jetbrains.com/help/qodana/getting-started.html
+version: "1.0"
+linter: jetbrains/qodana-dotnet-community:2024.3
+
+profile:
+  name: qodana.recommended
+
+include:
+  - name: UnusedDeclaration
+  - name: UnusedType.Global
+  - name: UnusedParameter
+  - name: UnusedMember.Global
+
+exclude:
+  # PrivateAssets=All Revit API references look unused to Qodana
+  - name: UnusedDeclaration
+    paths:
+      - "**/RevitAPI*.dll"
+      - "**/AdWindows.dll"
+      - "**/UIFramework*.dll"
+      - "**/CommonUtils/CommonUtils.csproj"
+      - "**/ExportModule/ExportModule.csproj"
+      - "**/WorkerBridge/WorkerBridge.csproj"
+      - "**/RevitUtils/RevitUtils.csproj"
+      - "**/RevitBIMFusion/RevitBIMFusion.csproj"
+
+  # PolySharp polyfills trigger false positives on net4x
+  - name: RedundantUsingDirective
+    paths:
+      - "**/PolySharp/**"
+
+  # Generated files
+  - name: All
+    paths:
+      - "**/obj/**"
+      - "**/bin/**"
+
+bootstrap: |
+  dotnet restore -p:Configuration=Debug.R25
+
+dotnet:
+  build: |
+    dotnet build -c Debug.R25 --no-restore -p:LaunchRevit=false -p:DeployAddin=false -p:DeployRevitAddin=false
+
+failThreshold: 50

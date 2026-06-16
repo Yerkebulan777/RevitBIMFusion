@@ -1,25 +1,39 @@
-﻿using Autodesk.Revit.DB;
+using Autodesk.Revit.DB;
 using CommonUtils.Helpers;
+using Nice3point.Revit.Extensions;
 using RevitUtils.Models;
-using System.Globalization;
 using System.Text;
-using System.Text.RegularExpressions;
 
-namespace RevitUtils.Helpers
+namespace RevitUtils.Helpers;
+
+public static class SheetModelHelper
 {
-    public static class SheetModelHelper
+    /// <summary>
+    /// Получает и сортирует модели листов для последующей печати
+    /// </summary>
+    public static List<SheetModel> GetSortedSheetModels(Document doc, bool colorEnabled) => GetSortedSheetModels(doc, colorEnabled, includeLog: false, out _, out _);
+
+    public static List<SheetModel> GetSortedSheetModels(Document doc, bool colorEnabled, out string output) => GetSortedSheetModels(doc, colorEnabled, includeLog: true, out output, out _);
+
+    public static List<SheetModel> GetSortedSheetModels(Document doc, bool colorEnabled, out string output, out string errors) => GetSortedSheetModels(doc, colorEnabled, includeLog: true, out output, out errors);
+
+    private static List<SheetModel> GetSortedSheetModels(
+        Document doc,
+        bool colorEnabled,
+        bool includeLog,
+        out string output,
+        out string errors)
     {
-        private static readonly Regex NumberPattern = new(@"[^0-9,.]", RegexOptions.Compiled);
+        StringBuilder builder = new();
+        StringBuilder errorBuilder = new();
+        var organization = BrowserOrganization.GetCurrentBrowserOrganizationForSheets(doc);
 
-        /// <summary>
-        /// Получает и сортирует модели листов для последующей печати
-        /// </summary>
-        public static List<SheetModel> GetSortedSheetModels(Document doc, bool colorEnabled, out string output)
+        List<SheetModel> sortedSheets = SortSheetModels(
+            GetSheetModels(doc, colorEnabled, organization, errorBuilder),
+            IsDescending(organization));
+
+        if (includeLog)
         {
-            StringBuilder builder = new();
-
-            List<SheetModel> sortedSheets = SortSheetModels(GetSheetModels(doc, colorEnabled));
-
             string currentGroup = string.Empty;
 
             foreach (SheetModel sheet in sortedSheets)
@@ -30,181 +44,269 @@ namespace RevitUtils.Helpers
                     _ = builder.AppendLine($"📁 Group: {currentGroup}");
                 }
 
-                _ = builder.AppendLine($" 📄 {sheet.DigitalSheetNumber} - {sheet.SheetName} ({sheet.WidthInMm}x{sheet.HeightInMm})");
+                _ = builder.AppendLine($" 📄 {sheet.SheetNumber} - {sheet.SheetName} ({sheet.WidthInMm}x{sheet.HeightInMm})");
 
             }
-
-            output = builder.ToString();
-
-            return sortedSheets;
         }
 
-        /// <summary>
-        /// Получает и группирует данные листов для последующей печати
-        /// </summary>
-        public static IEnumerable<SheetModel> GetSheetModels(Document doc, bool colorEnabled)
+        output = builder.ToString();
+        errors = errorBuilder.ToString();
+
+        return sortedSheets;
+    }
+
+    /// <summary>
+    /// Получает и группирует данные листов для последующей печати
+    /// </summary>
+    public static IEnumerable<SheetModel> GetSheetModels(Document doc, bool colorEnabled) => GetSheetModels(doc, colorEnabled, BrowserOrganization.GetCurrentBrowserOrganizationForSheets(doc), new StringBuilder());
+
+    private static IEnumerable<SheetModel> GetSheetModels(
+        Document doc,
+        bool colorEnabled,
+        BrowserOrganization? organization,
+        StringBuilder errors)
+    {
+        int fallbackOrder = 0;
+        Dictionary<ElementId, FamilyInstance> titleBlocksBySheetId = GetTitleBlocksBySheetId(doc);
+
+        foreach (ViewSheet viewSheet in GetBrowserVisibleSheets(doc, organization))
         {
-            BuiltInCategory bic = BuiltInCategory.OST_TitleBlocks;
-            FilteredElementCollector collector = new FilteredElementCollector(doc).OfCategory(bic);
-            collector = collector.OfClass(typeof(FamilyInstance)).WhereElementIsNotElementType();
+            string sheetNumber = viewSheet.SheetNumber;
+            string sheetName = viewSheet.Name;
 
-            foreach (Element elem in collector)
+            if (!SheetValidation.HasRequiredSheetName(sheetNumber, sheetName, errors))
             {
-                if (elem is FamilyInstance titleBlock)
+                fallbackOrder++;
+                continue;
+            }
+
+            FamilyInstance? titleBlock = titleBlocksBySheetId.TryGetValue(viewSheet.Id, out FamilyInstance? mappedTitleBlock)
+                ? mappedTitleBlock
+                : null;
+
+            if (titleBlock != null)
+            {
+                double widthInMm = UnitManager.FootToMm(titleBlock.get_Parameter(BuiltInParameter.SHEET_WIDTH).AsDouble());
+                double heightInMm = UnitManager.FootToMm(titleBlock.get_Parameter(BuiltInParameter.SHEET_HEIGHT).AsDouble());
+
+                IReadOnlyList<string> folderPath = GetOrganizationFolderPath(organization, viewSheet);
+                string groupName = GetOrganizationGroupName(folderPath);
+
+                // M0.5: magic filter убран — все листы проходят, кроме явно невалидных (пустое имя, # в имени)
+                if (IsValidSheet(groupName, sheetName))
                 {
-                    double widthInMm = UnitManager.FootToMm(titleBlock.get_Parameter(BuiltInParameter.SHEET_WIDTH).AsDouble());
-                    double heightInMm = UnitManager.FootToMm(titleBlock.get_Parameter(BuiltInParameter.SHEET_HEIGHT).AsDouble());
-
-                    string sheetNumber = titleBlock.get_Parameter(BuiltInParameter.SHEET_NUMBER).AsString();
-                    string sheetName = titleBlock.get_Parameter(BuiltInParameter.SHEET_NAME).AsString();
-
-                    Element sheetInstance = GetViewSheetByNumber(doc, sheetNumber);
-
-                    if (sheetInstance is ViewSheet viewSheet && viewSheet.IsValidObject)
+                    yield return new SheetModel(viewSheet.Id)
                     {
-                        if (viewSheet.CanBePrinted && !viewSheet.IsPlaceholder)
-                        {
-                            PageOrientationType orientation = GetOrientation(widthInMm, heightInMm);
-                            string groupName = GetOrganizationGroupName(doc, viewSheet);
-                            double digitNumber = ParseSheetNumber(sheetNumber);
-
-                            if (IsValidSheet(groupName, digitNumber, sheetName))
-                            {
-                                yield return new SheetModel(viewSheet.Id)
-                                {
-                                    OrganizationGroupName = groupName,
-                                    DigitalSheetNumber = digitNumber,
-                                    IsColorEnabled = colorEnabled,
-                                    Orientation = orientation,
-                                    HeightInMm = heightInMm,
-                                    WidthInMm = widthInMm,
-                                    SheetName = sheetName,
-                                };
-                            }
-                        }
-                    }
+                        SheetNumber = sheetNumber,
+                        OrganizationGroupName = groupName,
+                        BrowserSortKey = GetBrowserSortKey(organization, viewSheet, folderPath, fallbackOrder),
+                        IsColorEnabled = colorEnabled,
+                        Orientation = GetOrientation(widthInMm, heightInMm),
+                        HeightInMm = heightInMm,
+                        WidthInMm = widthInMm,
+                        SheetName = sheetName,
+                    };
                 }
             }
-        }
 
-        /// <summary>
-        /// Сортирует модели листов с фильтрацией по группам
-        /// </summary>
-        public static List<SheetModel> SortSheetModels(IEnumerable<SheetModel> sheetModels)
+            fallbackOrder++;
+        }
+    }
+
+    /// <summary>
+    /// Сортирует модели листов в порядке браузера Revit
+    /// </summary>
+    public static List<SheetModel> SortSheetModels(IEnumerable<SheetModel> sheetModels, bool descending = false)
+    {
+        return sheetModels == null
+            ? throw new ArgumentNullException(nameof(sheetModels), "Sheet models collection cannot be null.")
+            : SheetBrowserSorter.SortByBrowserOrder(sheetModels, GetEffectiveSortKey, descending);
+    }
+
+    /// <summary>
+    /// Форматирует имя листа по заданным параметрам
+    /// </summary>
+    public static string FormatSheetName(string projectName, string groupName, string sheetNumber, string viewSheetName)
+    {
+        string normalizedNumber = NormalizeSheetNumber(sheetNumber);
+
+        string sheetTitle = string.IsNullOrWhiteSpace(groupName)
+            ? $"{projectName} - Лист-{normalizedNumber} - {viewSheetName}"
+            : $"{projectName} - Лист-{groupName}-{normalizedNumber} - {viewSheetName}";
+
+        return sheetTitle.NormalizeLength().ReplaceInvalidChars();
+    }
+
+    private static IEnumerable<ViewSheet> GetBrowserVisibleSheets(Document doc, BrowserOrganization? organization)
+    {
+        IEnumerable<ViewSheet> sheets = doc.CollectElements()
+            .OfClass<ViewSheet>()
+            .Cast<ViewSheet>()
+            .Where(sheet => sheet.IsValidObject && sheet.CanBePrinted && !sheet.IsPlaceholder);
+
+        return organization == null ? sheets : sheets.Where(sheet => organization.AreFiltersSatisfied(sheet.Id));
+    }
+
+    private static Dictionary<ElementId, FamilyInstance> GetTitleBlocksBySheetId(Document doc)
+    {
+        Dictionary<ElementId, FamilyInstance> titleBlocksBySheetId = [];
+
+        FilteredElementCollector titleBlocks = doc.CollectElements()
+            .OfCategory(BuiltInCategory.OST_TitleBlocks)
+            .OfClass<FamilyInstance>()
+            .WhereElementIsNotElementType();
+
+        foreach (FamilyInstance titleBlock in titleBlocks)
         {
-            if (sheetModels != null)
+            ElementId ownerViewId = titleBlock.OwnerViewId;
+
+            if (ownerViewId != ElementId.InvalidElementId && !titleBlocksBySheetId.ContainsKey(ownerViewId))
             {
-                if (sheetModels.Any(sm => !string.IsNullOrWhiteSpace(sm.OrganizationGroupName)))
-                {
-                    sheetModels = sheetModels.Where(sm => !string.IsNullOrWhiteSpace(sm.OrganizationGroupName));
-                }
-
-                return sheetModels
-                    .OrderBy(sm => sm.OrganizationGroupName)
-                    .ThenBy(sm => sm.DigitalSheetNumber).ToList();
+                titleBlocksBySheetId[ownerViewId] = titleBlock;
             }
-
-            throw new ArgumentNullException(nameof(sheetModels), "Sheet models collection cannot be null.");
         }
 
-        /// <summary>
-        /// Форматирует имя листа по заданным параметрам
-        /// </summary>
-        public static string FormatSheetName(string projectName, string groupName, string sheetNumber, string viewSheetName)
+        return titleBlocksBySheetId;
+    }
+
+    /// <summary>
+    /// Определяет ориентацию страницы по ширине и высоте
+    /// </summary>
+    private static PageOrientationType GetOrientation(double width, double height) => width > height ? PageOrientationType.Landscape : PageOrientationType.Portrait;
+
+    private static IReadOnlyList<string> GetOrganizationFolderPath(BrowserOrganization? organization, ViewSheet viewSheet)
+    {
+        if (organization == null)
         {
-            string normalizedNumber = NormalizeSheetNumber(sheetNumber);
-
-            string sheetTitle = string.IsNullOrWhiteSpace(groupName)
-                ? $"{projectName} - Лист-{normalizedNumber} - {viewSheetName}"
-                : $"{projectName} - Лист-{groupName}-{normalizedNumber} - {viewSheetName}";
-
-            return sheetTitle.NormalizeLength().ReplaceInvalidChars();
+            return [];
         }
 
-        /// <summary>
-        /// Получает ViewSheet по номеру листа
-        /// </summary>
-        private static Element GetViewSheetByNumber(Document document, string sheetNumber)
-        {
-            ParameterValueProvider pvp = new(new ElementId(BuiltInParameter.SHEET_NUMBER));
-            FilterStringRule filterRule = new(pvp, new FilterStringEquals(), sheetNumber);
-            ElementParameterFilter sheetNumberFilter = new(filterRule);
+        IList<FolderItemInfo> folderItems = organization.GetFolderItems(viewSheet.Id);
 
-            return new FilteredElementCollector(document)
-                .OfClass(typeof(ViewSheet))
-                .WherePasses(sheetNumberFilter)
-                .FirstElement();
+        if (folderItems.Count == 0)
+        {
+            return [];
         }
 
-        /// <summary>
-        /// Определяет ориентацию страницы по ширине и высоте
-        /// </summary>
-        private static PageOrientationType GetOrientation(double width, double height)
+        List<string> folderPath = [];
+
+        foreach (FolderItemInfo folderInfo in folderItems)
         {
-            return width > height ? PageOrientationType.Landscape : PageOrientationType.Portrait;
-        }
-
-        /// <summary>
-        /// Получает имя организационной группы
-        /// </summary>
-        private static string GetOrganizationGroupName(Document doc, ViewSheet viewSheet)
-        {
-            BrowserOrganization organization = BrowserOrganization.GetCurrentBrowserOrganizationForSheets(doc);
-
-            IList<FolderItemInfo> folderItems = organization.GetFolderItems(viewSheet.Id);
-
-            if (folderItems.Any())
+            if (folderInfo != null && folderInfo.IsValidObject)
             {
-                StringBuilder builder = new(folderItems.Count());
+                string folderName = folderInfo.Name;
 
-                foreach (FolderItemInfo folderInfo in folderItems)
+                if (!string.IsNullOrWhiteSpace(folderName))
                 {
-                    if (folderInfo != null && folderInfo.IsValidObject)
-                    {
-                        string folderName = folderInfo.Name;
-
-                        if (!string.IsNullOrWhiteSpace(folderName))
-                        {
-                            _ = builder.Append(folderName.Trim());
-                        }
-                    }
+                    folderPath.Add(folderName.Trim());
                 }
-
-                return builder.ToString().ReplaceInvalidChars();
             }
+        }
 
+        return folderPath;
+    }
+
+    /// <summary>
+    /// Получает имя организационной группы
+    /// </summary>
+    private static string GetOrganizationGroupName(IReadOnlyList<string> folderPath)
+    {
+        if (folderPath.Count == 0)
+        {
             return string.Empty;
         }
 
-        /// <summary>
-        /// Парсит номер листа для получения числового значения
-        /// </summary>
-        private static double ParseSheetNumber(string sheetNumber)
+        int capacity = 0;
+        foreach (string folderName in folderPath)
         {
-            string digitNumber = NumberPattern.Replace(sheetNumber, string.Empty);
-            return double.TryParse(digitNumber, NumberStyles.Float, CultureInfo.InvariantCulture, out double number) ? number : 0;
+            capacity += folderName.Length;
         }
 
-        /// <summary>
-        /// Проверяет валидность модели листа
-        /// </summary>
-        private static bool IsValidSheet(string groupName, double digitalSheetNumber, string sheetName)
-        {
-            bool nameCheck = !string.IsNullOrWhiteSpace(sheetName) && sheetName.Length > 5;
-            bool symbolCheck = !groupName.Contains("#") && !sheetName.Contains("#");
-            bool groupCheck = digitalSheetNumber is > 0 and < 500;
+        StringBuilder builder = new(capacity);
 
-            return symbolCheck && groupCheck && nameCheck;
+        foreach (string folderName in folderPath)
+        {
+            _ = builder.Append(folderName);
         }
 
-        /// <summary>
-        /// Получает чистый номер листа
-        /// </summary>
-        private static string NormalizeSheetNumber(string inputSheetNumber)
-        {
-            return inputSheetNumber.ReplaceInvalidChars().TrimStart('0').TrimEnd('.');
-        }
-
-
+        return builder.ToString().ReplaceInvalidChars();
     }
+
+    private static SheetBrowserSortKey GetBrowserSortKey(
+        BrowserOrganization? organization,
+        ViewSheet viewSheet,
+        IReadOnlyList<string> folderPath,
+        int fallbackOrder)
+    {
+        if (organization == null)
+        {
+            return SheetBrowserSortKey.FromText(folderPath, viewSheet.SheetNumber, fallbackOrder);
+        }
+
+        ElementId sortingParameterId = GetSortingParameterId(organization);
+
+        if (sortingParameterId == ElementId.InvalidElementId)
+        {
+            return SheetBrowserSortKey.FromText(folderPath, viewSheet.SheetNumber, fallbackOrder);
+        }
+
+        Parameter? parameter = GetParameterById(viewSheet, sortingParameterId);
+
+        return parameter == null
+            ? SheetBrowserSortKey.FromText(folderPath, viewSheet.SheetNumber, fallbackOrder)
+            : parameter.StorageType switch
+            {
+                StorageType.Double => SheetBrowserSortKey.FromNumber(folderPath, parameter.AsDouble(), fallbackOrder),
+                StorageType.Integer => SheetBrowserSortKey.FromNumber(folderPath, parameter.AsInteger(), fallbackOrder),
+                StorageType.String => SheetBrowserSortKey.FromText(folderPath, parameter.AsString(), fallbackOrder),
+                _ => SheetBrowserSortKey.FromText(folderPath, parameter.AsValueString(), fallbackOrder),
+            };
+    }
+
+    private static ElementId GetSortingParameterId(BrowserOrganization organization) => organization.SortingParameterId;
+
+    private static bool IsDescending(BrowserOrganization? organization) => organization?.SortingOrder == SortingOrder.Descending;
+
+    private static Parameter? GetParameterById(Element element, ElementId parameterId)
+    {
+        foreach (Parameter parameter in element.GetOrderedParameters())
+        {
+            if (parameter.Id == parameterId)
+            {
+                return parameter;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Проверяет валидность модели листа
+    /// </summary>
+    private static bool IsValidSheet(string groupName, string sheetName)
+    {
+        // Только проверка на пустое имя и # в имени. 
+        // M0.5: убран магический фильтр digitalSheetNumber is > 0 and < 500.
+        // M3.6: убран Length > 5 — короткие имена листов больше не исключаются.
+        return !string.IsNullOrWhiteSpace(sheetName)
+            && !groupName.Contains("#")
+            && !sheetName.Contains("#");
+    }
+
+    private static SheetBrowserSortKey GetEffectiveSortKey(SheetModel sheet)
+    {
+        return sheet.BrowserSortKey.IsExplicit
+            ? sheet.BrowserSortKey
+            : SheetBrowserSortKey.FromText([sheet.OrganizationGroupName], sheet.SheetNumber, 0);
+    }
+
+    public static bool HasSheets(Document doc) =>
+        doc.CollectElements().OfClass<ViewSheet>().Any();
+
+    /// <summary>
+    /// Получает чистый номер листа
+    /// </summary>
+    private static string NormalizeSheetNumber(string inputSheetNumber) => inputSheetNumber.ReplaceInvalidChars().TrimStart('0').TrimEnd('.');
+
+
 }

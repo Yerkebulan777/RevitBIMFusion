@@ -1,251 +1,247 @@
-﻿using Autodesk.Revit.DB;
+using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
-using CommonUtils.FileSystem;
 using ExportModule.Core;
-using System.Diagnostics;
+using ExportModule.Services;
+using Microsoft.Extensions.Logging;
+using Nice3point.Revit.Extensions;
+using RevitUtils.Helpers;
+using RevitUtils.Models;
+using System.IO;
 
-namespace ExportModule.Processors
+namespace ExportModule.Processors;
+
+public sealed class NwcExportProcessor(
+    ILogger<NwcExportProcessor> logger,
+    DirectoryService directoryService) : SheetProcessorBase(logger, directoryService)
 {
-    public class NwcExportProcessor : IExportProcessor
+    public override ExportType Type => ExportType.Nwc;
+    public override string FileExtension => ".nwc";
+    public override string FolderName => "05_NWC";
+
+    private static readonly BuiltInCategory[] CategoriesToHide =
+    [
+        BuiltInCategory.OST_MassForm,
+        BuiltInCategory.OST_Lines
+    ];
+
+    /// <summary>
+    /// NWC не использует sheets. Execute полностью переопределён.
+    /// </summary>
+    public override ExportResult Execute(UIDocument uidoc, ExportRequest request)
     {
-        public ExportType Type => ExportType.Nwc;
-        public string FileExtension => ".nwc";
-        public string FolderName => "05_NWC";
+        bool viewWasCreated = false;
+        bool exportFailed = true;
+        View3D? exportView = null;
 
-        private static readonly BuiltInCategory[] CategoriesToHide = new[]
+        try
         {
-            BuiltInCategory.OST_MassForm,
-            BuiltInCategory.OST_Lines
-        };
+            string exportDirectory = directoryService.EnsureCreated(
+                Path.Combine(request.BaseExportDirectory, FolderName));
 
-        public ExportResult Execute(UIDocument uidoc, ExportRequest request)
-        {
-            Stopwatch stopwatch = Stopwatch.StartNew();
+            string outputFilePath = Path.Combine(exportDirectory, $"{request.RevitFileName}{FileExtension}");
 
-            try
+            logger.LogInformation("Starting NWC export for {FileName}", request.RevitFileName);
+
+            (exportView, viewWasCreated) = GetOrCreate3DView(uidoc.Document, "3DNavisView");
+
+            if (exportView == null)
             {
-                string exportDirectory = Path.Combine(request.BaseExportDirectory, FolderName);
-                _ = Directory.CreateDirectory(exportDirectory);
-
-                string outputFilePath = Path.Combine(exportDirectory, $"{request.RevitFileName}{FileExtension}");
-
-                // Подготавливаем документ для экспорта
-                PrepareDocumentForNwcExport(uidoc.Document);
-
-                // Получаем или создаем 3D вид для экспорта
-                View3D exportView = GetOrCreate3DView(uidoc.Document, "3DNavisView");
-
-                if (exportView == null)
-                {
-                    return ExportResult.Failure("Cannot create 3D view for NWC export");
-                }
-
-                // Настраиваем 3D вид
-                Configure3DView(uidoc.Document, exportView);
-
-                // Создаем опции экспорта
-                NavisworksExportOptions nwcOptions = CreateNavisworksOptions(exportView.Id);
-
-                // Выполняем экспорт
-                string exportDir = Path.GetDirectoryName(outputFilePath);
-                string fileName = Path.GetFileNameWithoutExtension(outputFilePath);
-
-                uidoc.Document.Export(exportDir, fileName, nwcOptions);
-
-                stopwatch.Stop();
-
-                if (File.Exists(outputFilePath))
-                {
-                    if (request.OpenFolderAfterExport)
-                    {
-                        OpenFolder(exportDirectory);
-                    }
-
-                    return ExportResult.Success(outputFilePath, stopwatch.Elapsed);
-                }
-                else
-                {
-                    return ExportResult.Failure("NWC file was not created");
-                }
-            }
-            catch (Exception ex)
-            {
-                return ExportResult.Failure($"NWC export exception: {ex.Message}");
-            }
-        }
-
-        public bool CanExport(UIDocument uidoc)
-        {
-            if (uidoc?.Document == null)
-            {
-                return false;
+                return ExportResult.Failure("Cannot create 3D view for NWC export.");
             }
 
-            // Проверяем что документ содержит 3D геометрию
-            IEnumerable<Element> collector = new FilteredElementCollector(uidoc.Document)
-                .WhereElementIsNotElementType()
-                .Where(e => e.Category != null && e.get_Geometry(new Options()) != null);
+            Configure3DView(uidoc.Document, exportView);
 
-            return collector.Any();
-        }
+            NavisworksExportOptions nwcOptions = CreateNavisworksOptions(exportView.Id);
 
-        private void PrepareDocumentForNwcExport(Document doc)
-        {
-            // Удаляем импортированные CAD файлы если они есть
-            List<ElementId> cadImportIds = GetLinkedAndImportedCADIds(doc);
+            string exportDir = Path.GetDirectoryName(outputFilePath);
+            string fileName = Path.GetFileNameWithoutExtension(outputFilePath);
 
-            if (cadImportIds.Any())
+            uidoc.Document.Export(exportDir, fileName, nwcOptions);
+
+            if (File.Exists(outputFilePath))
             {
-                using Transaction transaction = new(doc, "Remove CAD imports for NWC export");
-                _ = transaction.Start();
+                long fileSize = new FileInfo(outputFilePath).Length;
+                logger.LogInformation("NWC export completed: {Size} bytes", fileSize);
+                exportFailed = false;
+                return ExportResult.Success(outputFilePath, TimeSpan.Zero,
+                    sheetsCount: 1, outputSizeBytes: fileSize);
+            }
 
-                try
-                {
-                    _ = doc.Delete(cadImportIds);
-                    _ = transaction.Commit();
-                }
-                catch
-                {
-                    _ = transaction.RollBack();
-                }
+            logger.LogError("NWC file was not created at {Path}", CommonUtils.FileSystem.PathHelper.SanitizeForLog(outputFilePath));
+            return ExportResult.Failure($"NWC file was not created at {outputFilePath}.");
+        }
+        catch (Autodesk.Revit.Exceptions.ApplicationException ex)
+        {
+            logger.LogError(ex, "NWC export failed (Revit)");
+            return ExportResult.Failure($"NWC export exception: {ex.Message}");
+        }
+        catch (IOException ex)
+        {
+            logger.LogError(ex, "NWC export failed (IO)");
+            return ExportResult.Failure($"NWC export IO error: {ex.Message}");
+        }
+        finally
+        {
+            // M0.4: Если создали временный 3D-вид, а экспорт упал — удаляем.
+            // На успехе вид остаётся для переиспользования в следующих экспортах.
+            if (viewWasCreated && exportFailed && exportView != null && exportView.IsValidObject)
+            {
+                CleanupTemporaryView(uidoc.Document, exportView);
             }
         }
+    }
 
-        private static List<ElementId> GetLinkedAndImportedCADIds(Document doc)
+    public override bool CanExport(UIDocument uidoc)
+    {
+        if (uidoc?.Document == null)
         {
-            List<ElementId> cadIds = [];
-
-            ICollection<ElementId> cadLinkTypes = new FilteredElementCollector(doc)
-                .OfClass(typeof(CADLinkType)).ToElementIds();
-
-            ICollection<ElementId> cadImports = new FilteredElementCollector(doc)
-                .OfClass(typeof(ImportInstance)).ToElementIds();
-
-            cadIds.AddRange(cadLinkTypes);
-            cadIds.AddRange(cadImports);
-
-            return cadIds;
+            logger.LogWarning("NWC export skipped: active document is not available");
+            return false;
         }
 
-        private View3D GetOrCreate3DView(Document doc, string viewName)
+        using var collector = uidoc.Document.CollectElements();
+        bool hasElements = collector
+            .WhereElementIsNotElementType()
+            .Any(e => e.Category != null);
+
+        if (!hasElements)
         {
-            // Ищем существующий 3D вид
-            View3D existing3DView = new FilteredElementCollector(doc)
-                .OfClass(typeof(View3D))
+            logger.LogWarning("NWC export skipped: document contains no exportable elements with categories");
+            return false;
+        }
+
+        return true;
+    }
+
+    protected override string GetExportDirectory(ExportRequest request) =>
+        Path.Combine(request.BaseExportDirectory, FolderName);
+
+    /// <summary>
+    /// NWC не использует sheets. ExportCore не вызывается — Execute переопределён.
+    /// </summary>
+    protected override ExportResult ExportCore(Document doc, List<SheetModel> sheets, string exportDir, ExportRequest request)
+        => throw new InvalidOperationException("NwcExportProcessor uses overridden Execute, not ExportCore");
+
+    /// <summary>
+    /// Находит или создаёт 3D-вид для NWC экспорта через ViewHelper.
+    /// Возвращает кортеж (view, wasCreated) для отслеживания созданных видов.
+    /// </summary>
+    private (View3D? view, bool wasCreated) GetOrCreate3DView(Document doc, string viewName)
+    {
+        using var allViews = doc.CollectElements();
+        View3D? existing = allViews
+            .OfClass<View3D>()
+            .Cast<View3D>()
+            .FirstOrDefault(v => !v.IsTemplate && v.Name.Equals(viewName, StringComparison.OrdinalIgnoreCase));
+
+        if (existing != null)
+        {
+            logger.LogDebug("Using existing 3D view '{ViewName}'", viewName);
+            return (existing, false);
+        }
+
+        try
+        {
+            View3D created = ViewHelper.Create3DView(doc, viewName, logger);
+            logger.LogDebug("Created new 3D view '{ViewName}'", viewName);
+            return (created, true);
+        }
+        catch (Autodesk.Revit.Exceptions.ApplicationException ex)
+        {
+            logger.LogWarning(ex, "Failed to create 3D view '{ViewName}', falling back to first available", viewName);
+            using var fallbackViews = doc.CollectElements();
+            View3D? fallback = fallbackViews
+                .OfClass<View3D>()
                 .Cast<View3D>()
-                .FirstOrDefault(v => v.Name.Equals(viewName, StringComparison.OrdinalIgnoreCase));
+                .FirstOrDefault(v => !v.IsTemplate);
 
-            if (existing3DView != null)
-            {
-                return existing3DView;
-            }
-
-            // Создаем новый 3D вид
-            try
-            {
-                using Transaction transaction = new(doc, "Create 3D view for NWC export");
-                _ = transaction.Start();
-
-                ViewFamilyType viewFamilyType = new FilteredElementCollector(doc)
-                    .OfClass(typeof(ViewFamilyType))
-                    .Cast<ViewFamilyType>()
-                    .FirstOrDefault(vft => vft.ViewFamily == ViewFamily.ThreeDimensional);
-
-                if (viewFamilyType != null)
-                {
-                    View3D view3D = View3D.CreateIsometric(doc, viewFamilyType.Id);
-                    view3D.Name = viewName;
-                    _ = transaction.Commit();
-                    return view3D;
-                }
-
-                _ = transaction.RollBack();
-            }
-            catch
-            {
-                // Возвращаем любой доступный 3D вид
-                return new FilteredElementCollector(doc)
-                    .OfClass(typeof(View3D))
-                    .Cast<View3D>()
-                    .FirstOrDefault(v => !v.IsTemplate);
-            }
-
-            return null;
+            return (fallback, false);
         }
+    }
 
-        private void Configure3DView(Document doc, View3D view)
+    private void Configure3DView(Document doc, View3D view)
+    {
+        using Transaction transaction = new(doc, "Configure 3D view for NWC export");
+        _ = transaction.Start();
+
+        try
         {
-            using Transaction transaction = new(doc, "Configure 3D view for NWC export");
-            _ = transaction.Start();
+            view.DetailLevel = ViewDetailLevel.Fine;
+            view.DisplayStyle = DisplayStyle.ShadingWithEdges;
 
-            try
+            foreach (BuiltInCategory category in CategoriesToHide)
             {
-                // Настройки отображения
-                view.DetailLevel = ViewDetailLevel.Fine;
-                view.DisplayStyle = DisplayStyle.ShadingWithEdges;
-
-                // Скрываем ненужные категории
-                foreach (BuiltInCategory category in CategoriesToHide)
+                ElementId categoryId = new(category);
+                if (view.CanCategoryBeHidden(categoryId))
                 {
-                    ElementId categoryId = new(category);
-                    if (view.CanCategoryBeHidden(categoryId))
-                    {
-                        view.SetCategoryHidden(categoryId, true);
-                    }
-                }
-
-                // Скрываем элементы начинающиеся с #
-                HideElementsByPattern(doc, view, @"^#.*");
-
-                _ = transaction.Commit();
-            }
-            catch
-            {
-                _ = transaction.RollBack();
-            }
-        }
-
-        private void HideElementsByPattern(Document doc, View view, string pattern)
-        {
-            try
-            {
-                List<ElementId> elementsToHide = new FilteredElementCollector(doc, view.Id)
-                    .WhereElementIsNotElementType()
-                    .Where(e => e.Name is not null && System.Text.RegularExpressions.Regex.IsMatch(e.Name, pattern))
-                    .Select(e => e.Id)
-                    .ToList();
-
-                if (elementsToHide.Any())
-                {
-                    view.HideElements(elementsToHide);
+                    view.SetCategoryHidden(categoryId, true);
                 }
             }
-            catch
+
+            HideElementsWithNamePrefix(doc, view, "#");
+
+            _ = transaction.Commit();
+            logger.LogDebug("Configured 3D view '{ViewName}'", view.Name);
+        }
+        catch (Autodesk.Revit.Exceptions.ApplicationException ex)
+        {
+            _ = transaction.RollBack();
+            logger.LogWarning(ex, "Failed to configure 3D view '{ViewName}'", view.Name);
+        }
+    }
+
+    private void HideElementsWithNamePrefix(Document doc, View view, string prefix)
+    {
+        try
+        {
+            using var viewCollector = doc.CollectElements(view.Id);
+            var elementsToHide = viewCollector
+                .WhereElementIsNotElementType()
+                .Where(e => e.Name is not null && e.Name.StartsWith(prefix, System.StringComparison.Ordinal))
+                .Select(e => e.Id)
+                .ToList();
+
+            if (elementsToHide.Count > 0)
             {
-                // Игнорируем ошибки скрытия элементов
+                view.HideElements(elementsToHide);
+                logger.LogDebug("Hidden {Count} elements with name prefix '{Prefix}'", elementsToHide.Count, prefix);
             }
         }
-
-        private NavisworksExportOptions CreateNavisworksOptions(ElementId viewId)
+        catch (Autodesk.Revit.Exceptions.ApplicationException ex)
         {
-            return new NavisworksExportOptions
-            {
-                ExportScope = NavisworksExportScope.View,
-                Coordinates = NavisworksCoordinates.Shared,
-                ConvertElementProperties = true,
-                ExportRoomAsAttribute = true,
-                DivideFileIntoLevels = true,
-                ExportRoomGeometry = false,
-                ExportParts = false,
-                ExportLinks = false,
-                ExportUrls = false,
-                ViewId = viewId
-            };
+            logger.LogWarning(ex, "Failed to hide elements by name prefix '{Prefix}'", prefix);
         }
+    }
 
-        private void OpenFolder(string folderPath)
+    private static NavisworksExportOptions CreateNavisworksOptions(ElementId viewId)
+    {
+        return new NavisworksExportOptions
         {
-            ExplorerWindowService.OpenFolder(folderPath);
+            ExportScope = NavisworksExportScope.View,
+            Coordinates = NavisworksCoordinates.Shared,
+            ConvertElementProperties = true,
+            ExportRoomAsAttribute = true,
+            DivideFileIntoLevels = true,
+            ExportRoomGeometry = false,
+            ExportParts = false,
+            ExportLinks = false,
+            ExportUrls = false,
+            ViewId = viewId
+        };
+    }
+
+    private void CleanupTemporaryView(Document doc, View3D view)
+    {
+        try
+        {
+            using Transaction tx = new(doc, "Clean up NWC export view");
+            _ = tx.Start();
+            _ = doc.Delete(view.Id);
+            _ = tx.Commit();
+        }
+        catch (Autodesk.Revit.Exceptions.ApplicationException ex)
+        {
+            logger.LogWarning(ex, "Failed to clean up temporary 3D view");
         }
     }
 }

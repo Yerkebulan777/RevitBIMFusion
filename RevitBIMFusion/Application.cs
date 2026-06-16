@@ -2,16 +2,14 @@
 using Nice3point.Revit.Toolkit.External;
 using RevitBIMFusion.Infrastructure.Hosting;
 using RevitBIMFusion.Infrastructure.Ui;
-using System.Reflection;
+using Serilog;
 
 namespace RevitBIMFusion;
 
-[UsedImplicitly]
 public class Application : ExternalApplication
 {
-    public static bool AssemblyResolveHooked;
-    public static readonly object AssemblyResolveLock = new();
-    public static readonly List<string> AssemblyResolveBuffer = [];
+    private static bool _assemblyResolveHooked;
+    private static readonly object AssemblyResolveLock = new();
 
     public override void OnStartup()
     {
@@ -19,41 +17,38 @@ public class Application : ExternalApplication
         {
             lock (AssemblyResolveLock)
             {
-                if (!AssemblyResolveHooked)
+                if (!_assemblyResolveHooked)
                 {
-                    AppDomain.CurrentDomain.AssemblyResolve += OnAssemblyResolve;
+                    TaskScheduler.UnobservedTaskException += OnUnobservedTaskException;
                     ServiceProviderHost.Initialize(ServiceCollectionBuilder.Build());
                     RibbonPanelBuilder.Create(Application);
-                    AssemblyResolveHooked = true;
+                    _assemblyResolveHooked = true;
                 }
             }
         }
         catch (Exception ex)
         {
-            AssemblyResolveBuffer.Add(ex.ToString());
-            throw new InvalidOperationException($"Failed to initialize RevitBIMFusion application.{ex.Message}");
+            throw new InvalidOperationException("Failed to initialize RevitBIMFusion application.", ex);
         }
     }
 
     public override void OnShutdown()
     {
+        TaskScheduler.UnobservedTaskException -= OnUnobservedTaskException;
+        Log.CloseAndFlush();
         ServiceProviderHost.Stop();
     }
 
-    private Assembly? OnAssemblyResolve(object? sender, ResolveEventArgs args)
+    private static void OnUnobservedTaskException(object? sender, UnobservedTaskExceptionEventArgs args)
     {
-        string timestamp = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff");
-        string requesting = args.RequestingAssembly?.FullName ?? "<unknown>";
-        string message = $"AssemblyResolve: {timestamp} | Requesting='{requesting}'";
-
-        lock (AssemblyResolveLock)
+        if (args.Exception is AggregateException aggregateEx)
         {
-            AssemblyResolveBuffer.Add(message);
+            foreach (Exception innerEx in aggregateEx.InnerExceptions)
+            {
+                Log.Error(innerEx, "Unobserved task exception");
+            }
         }
 
-        return null;
+        args.SetObserved();
     }
-
-
-
 }

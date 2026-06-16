@@ -1,175 +1,76 @@
-﻿using Autodesk.Revit.DB;
-using Autodesk.Revit.UI;
+using Autodesk.Revit.DB;
 using CommonUtils.FileSystem;
 using ExportModule.Core;
+using ExportModule.Services;
+using Microsoft.Extensions.Logging;
 using RevitUtils.Models;
-using System.Diagnostics;
-using System.IO.Compression;
-using SheetModelUtility = RevitUtils.SheetModelHelper;
+using System.IO;
 
-namespace ExportModule.Processors
+namespace ExportModule.Processors;
+
+public class DwgExportProcessor(
+    ILogger<DwgExportProcessor> logger,
+    SheetExportService sheetExportService,
+    DirectoryService directoryService) : SheetProcessorBase(logger, directoryService)
 {
-    /// <summary>
-    /// Процессор экспорта в DWG
-    /// </summary>
-    public class DwgExportProcessor : IExportProcessor
+    public override ExportType Type => ExportType.Dwg;
+    public override string FileExtension => ".dwg";
+    public override string FolderName => "02_DWG";
+
+    private static readonly DWGExportOptions DefaultDwgOptions = new()
     {
-        public ExportType Type => ExportType.Dwg;
-        public string FileExtension => ".zip";
-        public string FolderName => "02_DWG";
+        ACAPreference = ACAObjectPreference.Geometry,
+        Colors = ExportColorMode.TrueColorPerView,
+        PropOverrides = PropOverrideMode.ByEntity,
+        ExportOfSolids = SolidGeometry.ACIS,
+        TextTreatment = TextTreatment.Exact,
+        TargetUnit = ExportUnit.Millimeter,
+        FileVersion = ACADVersion.R2007,
+        PreserveCoincidentLines = true,
+        HideUnreferenceViewTags = true,
+        HideReferencePlane = true,
+        SharedCoords = true,
+        HideScopeBox = true,
+        MergedViews = true,
+    };
 
-        private static readonly DWGExportOptions DefaultDwgOptions = new()
-        {
-            ACAPreference = ACAObjectPreference.Geometry,
-            Colors = ExportColorMode.TrueColorPerView,
-            PropOverrides = PropOverrideMode.ByEntity,
-            ExportOfSolids = SolidGeometry.ACIS,
-            TextTreatment = TextTreatment.Exact,
-            TargetUnit = ExportUnit.Millimeter,
-            FileVersion = ACADVersion.R2007,
-            PreserveCoincidentLines = true,
-            HideUnreferenceViewTags = true,
-            HideReferencePlane = true,
-            SharedCoords = true,
-            HideScopeBox = true,
-            MergedViews = true,
-        };
+    protected override string GetExportDirectory(ExportRequest request) =>
+        Path.Combine(request.BaseExportDirectory, FolderName, request.RevitFileName);
 
-        public ExportResult Execute(UIDocument uidoc, ExportRequest request)
-        {
-            Stopwatch stopwatch = Stopwatch.StartNew();
+    protected override ExportResult ExportCore(Document doc, List<SheetModel> sheets, string exportDir, ExportRequest request)
+    {
+        logger.LogInformation("Starting DWG export for {FileName}, {SheetCount} sheets", request.RevitFileName, sheets.Count);
 
-            try
+        SheetExportBatchResult batch = sheetExportService.ExportSheets(
+            sheets,
+            sheet =>
             {
-                string exportDirectory = Path.Combine(request.BaseExportDirectory, FolderName);
-                _ = Directory.CreateDirectory(exportDirectory);
+                List<ElementId> sheetIds = [sheet.SheetId];
+                string safeSheetName = PathHelper.GetSafeFileName(sheet.SheetName);
+                _ = doc.Export(exportDir, safeSheetName, sheetIds, DefaultDwgOptions);
+                return true;
+            },
+            request.StopOnFirstError);
 
-                // Получаем листы для экспорта
-                List<SheetModel> sheets = SheetModelUtility.GetSortedSheetModels(uidoc.Document, true, out string sheetLog);
+        int errorsCount = batch.Errors.Count;
+        long outputSizeBytes = PathHelper.EstimateDirectorySize(exportDir);
 
-                if (!sheets.Any())
-                {
-                    return ExportResult.Failure("No valid sheets found for DWG export");
-                }
-
-                // Создаем временную папку для DWG файлов
-                string tempFolder = Path.Combine(Path.GetTempPath(), $"{request.RevitFileName}_DWG_{DateTime.Now:yyyyMMdd_HHmmss}");
-                _ = Directory.CreateDirectory(tempFolder);
-
-                try
-                {
-                    // Экспортируем каждый лист в отдельный DWG
-                    int exportedCount = ExportSheetsToDwg(uidoc.Document, sheets, tempFolder);
-
-                    if (exportedCount > 0)
-                    {
-                        // Создаем ZIP архив
-                        string zipPath = Path.Combine(exportDirectory, $"{request.RevitFileName}{FileExtension}");
-                        CreateZipFromFolder(tempFolder, zipPath);
-
-                        stopwatch.Stop();
-
-                        if (request.OpenFolderAfterExport && File.Exists(zipPath))
-                        {
-                            OpenFolder(exportDirectory);
-                        }
-
-                        return ExportResult.Success(zipPath, stopwatch.Elapsed);
-                    }
-                    else
-                    {
-                        return ExportResult.Failure("No sheets were successfully exported to DWG");
-                    }
-                }
-                finally
-                {
-                    // Очищаем временную папку
-                    if (Directory.Exists(tempFolder))
-                    {
-                        Directory.Delete(tempFolder, true);
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                return ExportResult.Failure($"DWG export exception: {ex.Message}");
-            }
+        if (batch.HasFailures)
+        {
+            string message = $"DWG export completed with errors. Exported {batch.SuccessCount} of {batch.TotalCount} sheets.";
+            return ExportResult.Failure(batch.Errors.ToStringWithSummary(message),
+                sheetsCount: sheets.Count, errorsCount: errorsCount);
         }
 
-        public bool CanExport(UIDocument uidoc)
+        if (batch.SuccessCount > 0)
         {
-            if (uidoc?.Document == null)
-            {
-                return false;
-            }
-
-            // Проверяем наличие листов
-            FilteredElementCollector collector = new FilteredElementCollector(uidoc.Document)
-                .OfClass(typeof(ViewSheet));
-
-            return collector.Any();
+            logger.LogInformation("DWG export completed, {ExportedCount} of {Total} sheets, output: {OutputFolder}",
+                batch.SuccessCount, batch.TotalCount, PathHelper.SanitizeForLog(exportDir));
+            return ExportResult.Success(exportDir, TimeSpan.Zero,
+                sheetsCount: sheets.Count, outputSizeBytes: outputSizeBytes);
         }
 
-        private int ExportSheetsToDwg(Document doc, List<SheetModel> sheets, string outputFolder)
-        {
-            int successCount = 0;
-            SpinWait spinWait = new();
-
-            foreach (SheetModel sheet in sheets)
-            {
-                try
-                {
-                    List<ElementId> sheetIds = [sheet.SheetId];
-
-                    // Создаем безопасное имя файла
-                    string safeSheetName = GetSafeFileName(sheet.SheetName);
-
-                    if (doc.Export(outputFolder, safeSheetName, sheetIds, DefaultDwgOptions))
-                    {
-                        successCount++;
-                        spinWait.SpinOnce();
-
-                        // Небольшая задержка для стабильности
-                        Thread.Sleep(100);
-                    }
-                }
-                catch (Exception ex)
-                {
-                    // Логируем ошибку конкретного листа, но продолжаем экспорт
-                    Debug.WriteLine($"Failed to export sheet {sheet.SheetName}: {ex.Message}");
-                }
-            }
-
-            return successCount;
-        }
-
-        private string GetSafeFileName(string fileName)
-        {
-            if (string.IsNullOrWhiteSpace(fileName))
-            {
-                return "Sheet";
-            }
-
-            // Удаляем недопустимые символы для имени файла
-            char[] invalidChars = Path.GetInvalidFileNameChars();
-            string safeName = new(fileName.Where(c => !invalidChars.Contains(c)).ToArray());
-
-            return string.IsNullOrWhiteSpace(safeName) ? "Sheet" : safeName;
-        }
-
-        private void CreateZipFromFolder(string sourceFolder, string zipPath)
-        {
-            if (File.Exists(zipPath))
-            {
-                File.Delete(zipPath);
-            }
-
-            ZipFile.CreateFromDirectory(sourceFolder, zipPath, CompressionLevel.Optimal, false);
-        }
-
-        private void OpenFolder(string folderPath)
-        {
-            ExplorerWindowService.OpenFolder(folderPath);
-        }
+        return ExportResult.Failure("No sheets were successfully exported to DWG",
+            sheetsCount: sheets.Count, errorsCount: errorsCount);
     }
 }

@@ -1,5 +1,4 @@
 ﻿using Autodesk.Revit.UI;
-using CommonUtils.Helpers;
 using Microsoft.Extensions.Logging;
 
 namespace RevitUtils.Helpers;
@@ -7,14 +6,12 @@ namespace RevitUtils.Helpers;
 public static class DialogHelper
 {
     /// <summary>
-    /// Отображает результат с копированием в буфер обмена
+    /// Отображает информационное сообщение.
     /// </summary>
     public static void ShowInfo(string title, string message)
     {
         if (!string.IsNullOrWhiteSpace(message))
         {
-            StringHelper.CopyToClipboard(message);
-
             TaskDialog dialog = new(title)
             {
                 MainContent = message,
@@ -27,14 +24,12 @@ public static class DialogHelper
     }
 
     /// <summary>
-    /// Отображает ошибку
+    /// Отображает сообщение об ошибке.
     /// </summary>
     public static void ShowError(string title, string message, ILogger? logger = null)
     {
         if (!string.IsNullOrWhiteSpace(message))
         {
-            StringHelper.CopyToClipboard(message);
-
             logger?.LogError(message);
 
             TaskDialog dialog = new(title)
@@ -47,7 +42,4 @@ public static class DialogHelper
             _ = dialog.Show();
         }
     }
-
-
-
 }

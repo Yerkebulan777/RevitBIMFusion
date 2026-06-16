@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <UseWPF>true</UseWPF>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="System.Text.Json" />
+        <PackageReference Include="Nice3point.Revit.Api.RevitAPI" PrivateAssets="All"/>
+        <PackageReference Include="Nice3point.Revit.Api.AdWindows" PrivateAssets="All"/>
+        <PackageReference Include="Nice3point.Revit.Api.RevitAPIUI" PrivateAssets="All"/>
+        <PackageReference Include="Nice3point.Revit.Api.UIFramework" PrivateAssets="All"/>
+        <PackageReference Include="Nice3point.Revit.Api.UIFrameworkServices" PrivateAssets="All"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\CommonUtils\CommonUtils.csproj"/>
+    </ItemGroup>
+
+</Project>

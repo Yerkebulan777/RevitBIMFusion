@@ -1,6 +1,6 @@
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Structure;
-using System.Diagnostics;
+using Microsoft.Extensions.Logging;
 using System.IO;
 
 namespace RevitUtils.Helpers;
@@ -36,14 +36,14 @@ public static class MassHelper
     /// <param name="heightInFeet">Высота формы в футах</param>
     /// <param name="baseLevel">Базовый уровень</param>
     /// <param name="configureParameters">Опциональный callback для добавления кастомных параметров в FamilyManager внутри транзакции</param>
-    public static FamilyInstance? CreateMassGeometry(Document doc, IList<Curve> boundaryCurves, double heightInFeet, Level baseLevel, Action<Document>? configureParameters = null)
+    public static FamilyInstance? CreateMassGeometry(Document doc, IList<Curve> boundaryCurves, double heightInFeet, Level baseLevel, Action<Document>? configureParameters = null, ILogger? logger = null)
     {
         if (boundaryCurves is null || boundaryCurves.Count < 3)
         {
             throw new ArgumentException($"At least 3 boundary curves required. Got: {boundaryCurves?.Count ?? 0}", nameof(boundaryCurves));
         }
 
-        string templatePath = GetMassTemplatePath(doc.Application);
+        string templatePath = GetMassTemplatePath(doc.Application, logger);
 
         if (string.IsNullOrEmpty(templatePath))
         {
@@ -84,21 +84,18 @@ public static class MassHelper
 
             Family family = familyDoc.LoadFamily(doc, new FamilyLoadOptions());
 
-            if (family is null)
-            {
-                throw new InvalidOperationException("Failed to load family into project document.");
-            }
-
-            return PlaceMassInstance(doc, family, baseLevel);
+            return family is null
+                ? throw new InvalidOperationException("Failed to load family into project document.")
+                : PlaceMassInstance(doc, family, baseLevel);
         }
         finally
         {
-            familyDoc.Close(false);
+            _ = familyDoc.Close(false);
         }
 
     }
 
-    private static string GetMassTemplatePath(Autodesk.Revit.ApplicationServices.Application app)
+    private static string GetMassTemplatePath(Autodesk.Revit.ApplicationServices.Application app, ILogger? logger = null)
     {
         const string massTemplateKeyword = "формообразующий элемент";
         string templateFolder = app.FamilyTemplatePath;
@@ -107,7 +104,7 @@ public static class MassHelper
         {
             DirectoryInfo templateDirectory = new(templateFolder);
             DirectoryInfo? rootDirectory = templateDirectory.Parent;
-            Debug.WriteLine(rootDirectory);
+            logger?.LogDebug("Mass template root directory: {Path}", rootDirectory?.FullName);
 
             if (rootDirectory == null)
             {
@@ -117,14 +114,9 @@ public static class MassHelper
             string[] familyFiles = Directory.GetFiles(rootDirectory.FullName, "*.rft", SearchOption.AllDirectories);
             string templatePath = familyFiles.FirstOrDefault(f => f.Contains(massTemplateKeyword)) ?? string.Empty;
 
-            if (string.IsNullOrEmpty(templatePath) || !File.Exists(templatePath))
-            {
-                throw new Exception("Не удалось найти шаблон формы!");
-            }
-            else
-            {
-                return templatePath;
-            }
+            return string.IsNullOrEmpty(templatePath) || !File.Exists(templatePath)
+                ? throw new Exception("Не удалось найти шаблон формы!")
+                : templatePath;
         }
 
         return string.Empty;
@@ -138,7 +130,7 @@ public static class MassHelper
         }
 
         double planeElevation = GetAverageElevation(boundaryCurves);
-        Plane plane = Plane.CreateByNormalAndOrigin(XYZ.BasisZ, new XYZ(0, 0, planeElevation));
+        var plane = Plane.CreateByNormalAndOrigin(XYZ.BasisZ, new XYZ(0, 0, planeElevation));
         IList<Curve> projectedCurves = ProjectCurvesToPlane(boundaryCurves, plane);
 
         // Сортируем кривые для создания замкнутого контура
@@ -147,7 +139,7 @@ public static class MassHelper
 
         // --- NEW VALIDATION START ---
         // 1. Проверка на самопересечения
-        var intersection = GeometryHelper.GetSelfIntersection(sortedCurves);
+        (int Index1, int Index2)? intersection = GeometryHelper.GetSelfIntersection(sortedCurves);
         if (intersection != null)
         {
             throw new InvalidOperationException($"Контур имеет самопересечение между линиями {intersection.Value.Index1} и {intersection.Value.Index2}.");
@@ -162,12 +154,12 @@ public static class MassHelper
         }
         catch (Autodesk.Revit.Exceptions.ArgumentException argEx)
         {
-             // Частая ошибка: The curves do not form a closed loop.
-             throw new InvalidOperationException($"Revit не может создать замкнутый контур из данных линий. Возможно есть микро-разрывы или наложения. {argEx.Message}", argEx);
+            // Частая ошибка: The curves do not form a closed loop.
+            throw new InvalidOperationException($"Revit не может создать замкнутый контур из данных линий. Возможно есть микро-разрывы или наложения. {argEx.Message}", argEx);
         }
         // --- NEW VALIDATION END ---
 
-        SketchPlane sketchPlane = SketchPlane.Create(familyDoc, plane);
+        var sketchPlane = SketchPlane.Create(familyDoc, plane);
 
         if (sketchPlane is null)
         {
@@ -210,12 +202,9 @@ public static class MassHelper
             throw new InvalidOperationException($"Failed to create model curve for curve {currentIndex} ({curveInfo}). Error: {ex.Message}", ex);
         }
 
-        if (profile.Size != sortedCurves.Count)
-        {
-            throw new InvalidOperationException($"Profile reference count ({profile.Size}) doesn't match sorted curves count ({sortedCurves.Count}).");
-        }
-
-        return profile;
+        return profile.Size != sortedCurves.Count
+            ? throw new InvalidOperationException($"Profile reference count ({profile.Size}) doesn't match sorted curves count ({sortedCurves.Count}).")
+            : profile;
     }
 
     private static double GetAverageElevation(IList<Curve> curves)
@@ -268,26 +257,26 @@ public static class MassHelper
         switch (curve)
         {
             case Line:
-            {
-                XYZ start = ProjectPointToPlane(curve.GetEndPoint(0), origin, normal);
-                XYZ end = ProjectPointToPlane(curve.GetEndPoint(1), origin, normal);
-                return start.DistanceTo(end) > 0 ? Line.CreateBound(start, end) : curve;
-            }
+                {
+                    XYZ start = ProjectPointToPlane(curve.GetEndPoint(0), origin, normal);
+                    XYZ end = ProjectPointToPlane(curve.GetEndPoint(1), origin, normal);
+                    return start.DistanceTo(end) > 0 ? Line.CreateBound(start, end) : curve;
+                }
             case Arc arc:
-            {
-                XYZ start = ProjectPointToPlane(arc.GetEndPoint(0), origin, normal);
-                XYZ end = ProjectPointToPlane(arc.GetEndPoint(1), origin, normal);
-                XYZ mid = ProjectPointToPlane(arc.Evaluate(0.5, true), origin, normal);
+                {
+                    XYZ start = ProjectPointToPlane(arc.GetEndPoint(0), origin, normal);
+                    XYZ end = ProjectPointToPlane(arc.GetEndPoint(1), origin, normal);
+                    XYZ mid = ProjectPointToPlane(arc.Evaluate(0.5, true), origin, normal);
 
-                try
-                {
-                    return Arc.Create(start, end, mid);
+                    try
+                    {
+                        return Arc.Create(start, end, mid);
+                    }
+                    catch
+                    {
+                        return curve;
+                    }
                 }
-                catch
-                {
-                    return curve;
-                }
-            }
             default:
                 return curve;
         }

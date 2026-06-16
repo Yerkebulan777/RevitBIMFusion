@@ -1,13 +1,26 @@
-using AIAssistant;
-using AIManager;
-using Apartography;
+using ExportModule;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using ResaveGuard;
 using RevitBIMFusion.Infrastructure.DependencyInjection;
-using SiteLayout;
+using RevitBIMFusion.Infrastructure.Worker;
+using System.IO;
+using System.Text.Json;
+using WorkerBridge;
+using WorkerBridge.Core;
 
 namespace RevitBIMFusion.Infrastructure.Hosting;
+
+/// <summary>
+/// Конфигурация WorkerBridge из appsettings.json.
+/// </summary>
+public sealed record WorkerBridgeConfig
+{
+    /// <summary>
+    /// Тип исполнителя: "Production" (BimTaskExecutor) или "Mock" (MockBimTaskExecutor).
+    /// По умолчанию "Production".
+    /// </summary>
+    public string ExecutorType { get; init; } = "Production";
+}
 
 /// <summary>
 /// Собирает и конфигурирует все сервисы приложения.
@@ -18,16 +31,17 @@ public static class ServiceCollectionBuilder
     {
         ServiceCollection services = new();
 
-        services.AddSerilogLogging();
+        _ = services.AddSerilogLogging();
 
-        services.AddTransient<ILogger>(sp => sp.GetRequiredService<ILoggerFactory>().CreateLogger("Default"));
+        _ = services.AddTransient<ILogger>(sp => sp.GetRequiredService<ILoggerFactory>().CreateLogger("Default"));
 
-        InfrastructureModule.RegisterServices(services);
-        ApartographyModule.RegisterServices(services);
-        AIAssistantModule.RegisterServices(services);
-        ResaveGuardModule.RegisterServices(services);
-        SiteLayoutModule.RegisterServices(services);
-        AIManagerModule.RegisterServices(services);
+        InfraModule.RegisterServices(services);
+        ExportModuleModule.RegisterServices(services);
+        WorkerBridgeModule.RegisterServices(services);
+
+        // M6: переключение исполнителя через конфиг без правки кода
+        WorkerBridgeConfig config = LoadWorkerBridgeConfig();
+        RegisterExecutor(services, config);
 
         ServiceProvider provider = services.BuildServiceProvider();
 
@@ -36,5 +50,42 @@ public static class ServiceCollectionBuilder
             .LogInformation("Service provider built successfully");
 
         return provider;
+    }
+
+    private static WorkerBridgeConfig LoadWorkerBridgeConfig()
+    {
+        try
+        {
+            string configPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "appsettings.json");
+            if (File.Exists(configPath))
+            {
+                string json = File.ReadAllText(configPath);
+                using var doc = JsonDocument.Parse(json);
+                if (doc.RootElement.TryGetProperty("WorkerBridge", out JsonElement bridgeSection))
+                {
+                    string? executorType = bridgeSection.GetProperty("ExecutorType").GetString();
+                    if (!string.IsNullOrEmpty(executorType))
+                    {
+                        return new WorkerBridgeConfig { ExecutorType = executorType };
+                    }
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            // Fallback на Production при битом JSON
+            Console.Error.WriteLine($"Failed to load WorkerBridge config: {ex.Message}");
+        }
+
+        return new WorkerBridgeConfig();
+    }
+
+    private static void RegisterExecutor(IServiceCollection services, WorkerBridgeConfig config)
+    {
+        _ = config.ExecutorType.ToUpperInvariant() switch
+        {
+            "MOCK" => services.AddSingleton<IBimTaskExecutor, MockBimTaskExecutor>(),
+            _ => services.AddSingleton<IBimTaskExecutor, BimTaskExecutor>(),
+        };
     }
 }

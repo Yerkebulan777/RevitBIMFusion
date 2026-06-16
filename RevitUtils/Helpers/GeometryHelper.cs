@@ -1,4 +1,4 @@
-﻿using Autodesk.Revit.DB;
+using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Architecture;
 
 namespace RevitUtils.Helpers;
@@ -134,7 +134,7 @@ public static class GeometryHelper
             maxJoinTolerance = joinTolerance;
         }
 
-        List<Curve> remaining = curves.Where(c => c is not null).ToList();
+        var remaining = curves.Where(c => c is not null).ToList();
         if (remaining.Count == 0)
         {
             return [];
@@ -363,10 +363,7 @@ public static class GeometryHelper
         return Math.Round(mm, 1).ToString();
     }
 
-    private static XYZ MinPoint(XYZ first, XYZ second)
-    {
-        return ComparePoint(first, second) <= 0 ? first : second;
-    }
+    private static XYZ MinPoint(XYZ first, XYZ second) => ComparePoint(first, second) <= 0 ? first : second;
 
     private static int ComparePoint(XYZ first, XYZ second)
     {
@@ -377,12 +374,7 @@ public static class GeometryHelper
         }
 
         int yCompare = first.Y.CompareTo(second.Y);
-        if (yCompare != 0)
-        {
-            return yCompare;
-        }
-
-        return first.Z.CompareTo(second.Z);
+        return yCompare != 0 ? yCompare : first.Z.CompareTo(second.Z);
     }
 
     /// <summary>
@@ -575,21 +567,16 @@ public static class GeometryHelper
     /// </summary>
     public static IList<Curve> EnsureClockwise(IList<Curve> curves, XYZ normal)
     {
-        CurveLoop loop = CurveLoop.Create(curves);
+        var loop = CurveLoop.Create(curves);
 
         // Если CounterClockwise (против часовой) -> True (для BasisZ это "вверх", стандартно)
         // Мы хотим Clockwise.
-        if (loop.IsCounterclockwise(normal))
-        {
-            return ReverseCurves(curves);
-        }
-
-        return curves;
+        return loop.IsCounterclockwise(normal) ? ReverseCurves(curves) : curves;
     }
 
     private static IList<Curve> ReverseCurves(IList<Curve> curves)
     {
-        List<Curve> reversed = new List<Curve>(curves.Count);
+        var reversed = new List<Curve>(curves.Count);
 
         // Идем с конца списка к началу
         for (int i = curves.Count - 1; i >= 0; i--)
@@ -685,7 +672,7 @@ public static class GeometryHelper
         double minY2 = Math.Min(p2_0.Y, p2_1.Y);
         double maxY2 = Math.Max(p2_0.Y, p2_1.Y);
 
-        return (minX1 <= maxX2 && maxX1 >= minX2) &&
-               (minY1 <= maxY2 && maxY1 >= minY2);
+        return minX1 <= maxX2 && maxX1 >= minX2 &&
+               minY1 <= maxY2 && maxY1 >= minY2;
     }
 }

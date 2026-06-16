@@ -2,6 +2,10 @@ using Autodesk.Revit.DB;
 
 namespace RevitUtils.Models;
 
+// ForgeTypeId появился в Revit 2022 и недоступен в Revit 2019.
+// Этот тип — часть API обёрток для shared-параметров, актуальных только для R22+.
+// В R19 соответствующая функциональность в проекте не используется, поэтому тип просто отсутствует.
+#if !REVIT2019
 /// <summary>
 /// Describes a shared parameter to be created and bound in a Revit project.
 /// </summary>
@@ -18,3 +22,4 @@ public sealed record SharedParameterDescriptor(
     ForgeTypeId GroupTypeId,
     BuiltInCategory Category,
     bool IsInstance = false);
+#endif

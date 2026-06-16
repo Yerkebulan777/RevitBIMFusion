@@ -5,38 +5,57 @@
         <LangVersion>latest</LangVersion>
         <ImplicitUsings>true</ImplicitUsings>
         <PlatformTarget>x64</PlatformTarget>
-        <Configurations>Debug.R23;Debug.R24;Debug.R25;Debug.R26;Release.R23;Release.R24;Release.R25;Release.R26</Configurations>
+        <Configurations>Debug.R19;Debug.R23;Debug.R24;Debug.R25;Debug.R26;Release.R19;Release.R23;Release.R24;Release.R25;Release.R26</Configurations>
         <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
-        <RootElementName>Project</RootElementName>
-        <RestoreTargetFrameworks>net48;net8.0-windows7.0</RestoreTargetFrameworks>
+        <RestoreTargetFrameworks>net47;net48;net8.0-windows7.0</RestoreTargetFrameworks>
         <UseAttributeForTargetFrameworkInfoPropertyNames>false</UseAttributeForTargetFrameworkInfoPropertyNames>
+        <_UseAttributeForTargetFrameworkInfoPropertyNames>false</_UseAttributeForTargetFrameworkInfoPropertyNames>
+
+        <!-- Assembly versioning (SemVer) -->
+        <VersionPrefix>0.4.0</VersionPrefix>
+        <VersionSuffix>beta</VersionSuffix>
+        <AssemblyVersion>0.4.0.0</AssemblyVersion>
+        <FileVersion>0.4.0.0</FileVersion>
+
+        <!--
+            Code analysis (M3 of ROADMAP.md).
+            .NET SDK ships Microsoft.CodeAnalysis.NetAnalyzers for TFMs >= net5.0.
+            We enable them on R25/R26 only — net47/net48 have stale analyzer surface
+            and PolySharp polyfills already trigger false positives.
+            Per-rule severity is set in /editorconfig.
+        -->
+        <EnableNETAnalyzers Condition="'$(TargetFramework)' == 'net8.0-windows7.0'">true</EnableNETAnalyzers>
+        <AnalysisLevel Condition="'$(TargetFramework)' == 'net8.0-windows7.0'">latest</AnalysisLevel>
+        <AnalysisMode Condition="'$(TargetFramework)' == 'net8.0-windows7.0'">Default</AnalysisMode>
+    </PropertyGroup>
+
+    <PropertyGroup Condition="'$(Configuration)' == 'Debug.R19' Or '$(Configuration)' == 'Release.R19'">
+        <RevitVersion>2019</RevitVersion>
+        <TargetFramework>net47</TargetFramework>
+        <DefineConstants>$(DefineConstants);REVIT2019</DefineConstants>
     </PropertyGroup>
 
     <PropertyGroup Condition="'$(Configuration)' == 'Debug.R23' Or '$(Configuration)' == 'Release.R23'">
         <RevitVersion>2023</RevitVersion>
         <TargetFramework>net48</TargetFramework>
-        <RestoreLockFilePath>$(MSBuildProjectDirectory)\packages.$(RevitVersion).lock.json</RestoreLockFilePath>
         <DefineConstants>$(DefineConstants);REVIT2023</DefineConstants>
     </PropertyGroup>
 
     <PropertyGroup Condition="'$(Configuration)' == 'Debug.R24' Or '$(Configuration)' == 'Release.R24'">
         <RevitVersion>2024</RevitVersion>
         <TargetFramework>net48</TargetFramework>
-        <RestoreLockFilePath>$(MSBuildProjectDirectory)\packages.$(RevitVersion).lock.json</RestoreLockFilePath>
         <DefineConstants>$(DefineConstants);REVIT2024</DefineConstants>
     </PropertyGroup>
 
     <PropertyGroup Condition="'$(Configuration)' == 'Debug.R25' Or '$(Configuration)' == 'Release.R25'">
         <RevitVersion>2025</RevitVersion>
         <TargetFramework>net8.0-windows7.0</TargetFramework>
-        <RestoreLockFilePath>$(MSBuildProjectDirectory)\packages.$(RevitVersion).lock.json</RestoreLockFilePath>
         <DefineConstants>$(DefineConstants);REVIT2025</DefineConstants>
     </PropertyGroup>
 
     <PropertyGroup Condition="'$(Configuration)' == 'Debug.R26' Or '$(Configuration)' == 'Release.R26'">
         <RevitVersion>2026</RevitVersion>
         <TargetFramework>net8.0-windows7.0</TargetFramework>
-        <RestoreLockFilePath>$(MSBuildProjectDirectory)\packages.$(RevitVersion).lock.json</RestoreLockFilePath>
         <DefineConstants>$(DefineConstants);REVIT2026</DefineConstants>
     </PropertyGroup>
 
