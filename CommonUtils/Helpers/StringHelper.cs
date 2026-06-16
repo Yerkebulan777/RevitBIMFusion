@@ -15,9 +15,9 @@ namespace CommonUtils.Helpers
                 int spaceIndex = textLine.LastIndexOf(' ', lenght);
 
                 if (spaceIndex != -1)
-                {
                     textLine = $"{textLine.Substring(0, spaceIndex).Trim()}...";
-                }
+                else
+                    textLine = $"{textLine.Substring(0, lenght).Trim()}...";
             }
 
             return textLine;

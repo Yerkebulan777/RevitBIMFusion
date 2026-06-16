@@ -30,10 +30,14 @@ internal static class FileValidator
         {
             if (File.Exists(filePath))
             {
-                FileInfo info = new(filePath);
-                if (info.Length > 0)
+                try
                 {
-                    return true;
+                    using FileStream fs = new(filePath, FileMode.Open, FileAccess.Read, FileShare.None);
+                    if (fs.Length > 0) { return true; }
+                }
+                catch (IOException)
+                {
+                    // File still locked by printer driver — retry
                 }
             }
 

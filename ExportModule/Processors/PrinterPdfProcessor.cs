@@ -164,6 +164,7 @@ public sealed class PrinterPdfProcessor(
                 printManager.SelectNewPrintDriver(printerName);
             }
 
+            printManager.PrintToFile = true;
             printManager.PrintToFileName = filePath;
             PathHelper.DeleteExistsFile(filePath);
             return printManager.SubmitPrint(viewSheet);

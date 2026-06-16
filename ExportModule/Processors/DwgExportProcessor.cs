@@ -47,7 +47,8 @@ namespace ExportModule.Processors
                 {
                     List<ElementId> sheetIds = [sheet.SheetId];
                     string safeSheetName = PathHelper.GetSafeFileName(sheet.SheetName);
-                    return doc.Export(exportDir, safeSheetName, sheetIds, DefaultDwgOptions);
+                    doc.Export(exportDir, safeSheetName, sheetIds, DefaultDwgOptions);
+                    return true;
                 },
                 request.StopOnFirstError);
 

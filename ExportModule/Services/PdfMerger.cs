@@ -75,7 +75,7 @@ public sealed class PdfMerger(ILogger<PdfMerger> logger)
                                 : $"{sheet.SheetNumber} — {sheet.SheetName}";
                             _ = new PdfOutline(
                                 copy.RootOutline,
-                                PdfAction.GotoLocalPage(absolutePage, new PdfDestination(absolutePage), null),
+                                PdfAction.GotoLocalPage(absolutePage, new PdfDestination(PdfDestination.FIT), copy),
                                 title);
                         }
                     }

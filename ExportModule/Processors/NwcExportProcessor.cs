@@ -97,7 +97,8 @@ namespace ExportModule.Processors
                 return false;
             }
 
-            bool hasElements = new FilteredElementCollector(uidoc.Document)
+            using FilteredElementCollector collector = new(uidoc.Document);
+            bool hasElements = collector
                 .WhereElementIsNotElementType()
                 .Any(e => e.Category != null);
 
@@ -189,7 +190,8 @@ namespace ExportModule.Processors
         {
             try
             {
-                System.Collections.Generic.List<ElementId> elementsToHide = new FilteredElementCollector(doc, view.Id)
+                using FilteredElementCollector viewCollector = new(doc, view.Id);
+                System.Collections.Generic.List<ElementId> elementsToHide = viewCollector
                     .WhereElementIsNotElementType()
                     .Where(e => e.Name is not null && e.Name.StartsWith(prefix, System.StringComparison.Ordinal))
                     .Select(e => e.Id)
