@@ -57,6 +57,8 @@ dotnet build -c "Debug.R23"
 dotnet build -c "Debug.R26"
 ```
 
+> Команды сборки, конфигурации и правила кросс-платформенного кода — [`CLAUDE.md`](../CLAUDE.md).
+
 ## CI/CD
 
 GitHub Actions workflow: `.github/workflows/build.yml`
@@ -152,7 +154,7 @@ public static class YourModule
 | `ActiveView` | `View` | Текущий активный вид |
 | `Selection` | `Selection` | Текущее выделение |
 
-> Не используйте статический `Context.UiApplication` из Nice3point.Revit.Toolkit — используйте `CommandContext`.
+> Не используйте статический `Context.UiApplication` из Nice3point.Revit.Toolkit — используйте `CommandContext`. Детали реализации — [`CommonUtils/AGENTS.md`](../CommonUtils/AGENTS.md).
 
 ---
 
@@ -217,3 +219,5 @@ WorkerDispatchedCommand
 4. Вызвать `YourModule.RegisterServices(services)` в `ServiceCollectionBuilder.Build()`
 5. Создать диспетчер в `RevitBIMFusion/Commands/Dispatched/`
 6. Добавить кнопку в `RibbonPanelBuilder`
+
+> Список существующих dispatched commands, ribbon-кнопок и availability controllers — [`RevitBIMFusion/AGENTS.md`](../RevitBIMFusion/AGENTS.md).

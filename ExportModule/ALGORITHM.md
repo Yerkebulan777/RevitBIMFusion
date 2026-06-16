@@ -70,7 +70,7 @@ public interface IExportProcessor
 - **Идемпотентность:** повторный запуск перезапишет существующий PDF/DWG/NWC результат.
 - **Большие проекты:** `NwcExportProcessor.CanExport()` проверяет только `e.Category != null` (без вызова `get_Geometry`).
 - **Иммутабельность:** `ExportRequest` и `ExportResult` — readonly после создания.
-- **Ошибки для Telegram:** процессоры агрегируют ошибки в `StringBuilder` и передают их через `ExportResult.Failure(message)`. `BimTaskExecutor` уже конвертирует `result.Message` в `ResultFile.Failed(...)`, поэтому Telegram Bot получает тот же текст.
+- **Ошибки для Telegram:** процессоры агрегируют ошибки в `StringBuilder` и передают их через `ExportResult.Failure(message)`. `BimTaskExecutor` уже конвертирует `result.Message` в `ResultFile.Failed(...)`, поэтому Telegram Bot получает тот же текст. Полный поток — [`WorkerBridge/ALGORITHM.md → Ошибки экспорта для Telegram`](../WorkerBridge/ALGORITHM.md).
 
 ### Правило накопления ошибок экспорта
 

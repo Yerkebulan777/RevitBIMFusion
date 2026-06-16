@@ -175,47 +175,12 @@ public sealed class MyHandler(ILogger<MyHandler> logger, MyService service) : IC
 - Stale documentation is treated as a bug — a PR that changes behaviour without updating docs will be rejected.
 
 ### Performance Considerations
-- Avoid creating many temporary objects in loops when processing large element collections
-- Use `IEnumerable<T>` instead of `List<T>` where possible
-- Consider caching frequently accessed Revit data
-- Be mindful of GC pressure when working with large models
-- Minimize transaction count by batching modifications
 
-### Testing Cross-Platform Code
-When making changes that could have platform-specific behavior, **always build on ALL 3 key configurations**:
-1. `Debug.R19` — .NET Framework 4.7 (Revit 2019)
-2. `Debug.R23` — .NET Framework 4.8 (Revit 2023)
-3. `Debug.R26` — .NET 8.0-windows (Revit 2026)
-
-These three cover all used .NET runtimes. Do NOT skip any.
+Паттерны для больших моделей — [`Docs/Performance.md`](Docs/Performance.md).
 
 ### Common Patterns
 
-**Creating a transaction:**
-```csharp
-using Transaction trans = new(doc, "Transaction Name");
-trans.Start();
-// Modify document
-trans.Commit();
-```
-
-**Filtering elements:**
-```csharp
-var rooms = new FilteredElementCollector(doc)
-    .OfClass(typeof(SpatialElement))
-    .OfCategory(BuiltInCategory.OST_Rooms)
-    .Cast<Room>()
-    .Where(r => r.Area > 0);
-```
-
-**Conditional compilation for framework differences:**
-```csharp
-#if NET5_0_OR_GREATER
-    var version = Environment.OSVersion.Version;
-#else
-    var version = GetOSVersionFromRegistry();
-#endif
-```
+Примеры транзакций, `FilteredElementCollector`, условной компиляции — [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ## Module-Specific Documentation
 

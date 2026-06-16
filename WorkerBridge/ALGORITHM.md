@@ -33,6 +33,8 @@
 
 ### Ошибки экспорта для Telegram
 
+> Правила накопления ошибок (`SheetName == null`, `StringBuilder`, per-sheet ошибки DWG) — [`ExportModule/AGENTS.md → Ключевые правила`](../ExportModule/AGENTS.md).
+
 `ExportModule` передаёт штатные ошибки экспорта в `ExportResult.Failure(message)`, а `BimTaskExecutor` записывает этот текст в `ResultFile.Failed(message)`.
 
 - Для экспорта листов пустой, отсутствующий или состоящий только из пробелов `SheetName` — ошибка, а не предупреждение.

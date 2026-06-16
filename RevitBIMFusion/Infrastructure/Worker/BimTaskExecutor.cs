@@ -23,7 +23,7 @@ public sealed class BimTaskExecutor(ExportCoordinator exportCoordinator, ILogger
                 $"NotImplemented: {task.CommandText}. See BimPluginContract v0.x \u00a7Commands for supported list.");
         }
 
-        ExportRequest request = ExportRequest.FromDocument(uidoc.Document);
+        ExportRequest request = ExportRequest.FromDocument(uidoc.Document, openFolderAfterExport: false);
         ExportResult result = exportCoordinator.Export(uidoc, exportType, request);
 
         if (!result.IsSuccess)

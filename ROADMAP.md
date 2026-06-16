@@ -81,7 +81,7 @@
 >
 > **Почему сейчас:** GitNexus-аудит 2026-06-16 выявил 3 мёртвые NuGet-зависимости и нечитаемый буфер лога. `CONTRIBUTING.md` уже запрещает мёртвый код (Best Practices: Simplify & Optimize), но без явного трека эти нарушения копились.
 
-- [ ] **Удалить `Nice3point.Revit.Toolkit`** из `Directory.Packages.props`. Объявлен (`PackageVersion Include="Nice3point.Revit.Toolkit" Version="$(RevitVersion).*"`), но **0 использований** в коде. Контрибьюторы путают его с `Nice3point.Revit.Extensions`. — **S**.
+- [x] **`Nice3point.Revit.Toolkit` — НЕ УДАЛЯТЬ, используется активно.** Аудит 2026-06-16 ошибочно указал "0 использований". Фактически: `CommonUtils/CommonUtils.csproj` → `PackageReference`; `DispatchedRevitCommand.cs` (`using Nice3point.Revit.Toolkit.External`), `CommandContext.cs` (`using Nice3point.Revit.Toolkit`), `Application.cs`, `StartupCommand.cs`. Без пакета проект не соберётся. — **N/A (verified, 2026-06-16)**.
 - [ ] **Удалить `Nice3point.Revit.Api.RevitAPIMacros`** из `Directory.Packages.props`. Объявлен, **0 использований** в коде. Revit API Macros — устаревшая фича, не нужна в production add-in. — **S**.
 - [ ] **Сделать `PolySharp` условным** в `Directory.Packages.props` (только для net47/net48). На net8.0-windows polyfills не нужны — это runtime .NET 8. Текущее `<PackageVersion Include="PolySharp" Version="1.15.0"/>` подключается на всех TFM. — **S**.
 - [ ] **Удалить `AssemblyResolveBuffer`** в `Application.cs:11`. Записывается в `OnAssemblyResolve` (строка 42), но **никогда не читается, не flush'ится в лог, не отображается пользователю**. Dead-end log. Если нужна отладка AssemblyResolve — пусть пишет в `Log.Logger` напрямую. — **S**.
@@ -134,7 +134,7 @@
 >
 > **Почему сейчас:** GitNexus-аудит 2026-06-16 выявил что `BimTaskExecutor.Execute` (`RevitBIMFusion/Infrastructure/Worker/BimTaskExecutor.cs:23`) вызывает `ExportRequest.FromDocument(uidoc.Document)`, который по дефолту ставит `OpenFolderAfterExport = true` — **на headless-сервере откроется Explorer**. `Docs/Recommendations.md:53-56` это уже знает, но в roadmap M5 это было размазано. Дополнительно: нет поля `ContractVersion` в TaskFile DTO, и unknown command возвращает "Unknown command" вместо структурного "NotImplemented yet, see BimPluginContract v0.x".
 
-- [ ] **`BimTaskExecutor.Execute` → `ExportRequest.FromDocument(uidoc.Document, openFolderAfterExport: false)`.** Явное отключение открытия папки — обязательно в headless. Альтернатива: добавить параметр `bool isHeadless` в `IBimTaskExecutor.Execute`, и пусть `WorkerCommandHandler` передаёт `true`. — **S**.
+- [x] **`BimTaskExecutor.Execute` → `ExportRequest.FromDocument(uidoc.Document, openFolderAfterExport: false)`.** Явное отключение открытия папки — обязательно в headless. Реализовано 2026-06-16. — **S**.
 - [ ] **Добавить поле `ContractVersion` в `TaskFile` и `ResultFile` DTO** (`WorkerBridge/Core/Contracts.cs`). Default `"0.1"`. Валидация: `task.ContractVersion` должен быть известной версией; иначе → `ResultFile.Failed("Unsupported contract version: {v}, supported: 0.1")`. — **S**.
 - [ ] **Заменить `ResultFile.Status = "done"` magic string на enum** (`Done`, `Failed`, `Cancelled`) с JSON-сериализацией в lowercase. Это разорвёт backward compat — отметить в `CHANGELOG.md` как BREAKING для 0.x→1.0. — **S**.
 - [ ] **Unknown command → `ResultFile.Failed("NotImplemented: {Command}. See BimPluginContract v0.x §Commands for supported list.")`** вместо текущего `"Unknown command: {Command}"`. Бот сможет отличить "опечатка" от "фича в плане". — **S**.
@@ -308,9 +308,9 @@
 | 🟠 **8** | **M4 — Logging audit** (дополнен) | 🟠 Medium | Добавлены: исправление `MinimumLevel.Debug()`, correlation ID, elapsed time в команды. Без этого — тысячи строк лога в production |
 | 🟠 **9** | **M3.5 — Tier 3 → Tier 2 cleanup** | 🟠 Medium | 3 нарушения архитектурного правила (Pdf/Dwg/Nwc CanExport); задокументировано, но не выделено в трек |
 | 🟠 **10** | **M3.6 — Error Handling audit (code review 2026-06-16)** | 🟠 Medium | 7 CRITICAL: `Debug.Fail`×5 (silent failure в Release), `catch { throw; }`×2 (маскирует состояние транзакции), `catch {}`×1, `FEC` без `using` (leak risk), `output +=` в цикле (perf), wrapper-методы. Code review не вошёл в roadmap, исправление откладывалось. |
-| 🟠 **10** | **M5.3 — Schema sync & edge cases** | 🟠 Medium | DTO-схемы, CLI args, кросс-платформенные пути, таймауты. 🔸 Приоритет зависит от статуса Telegram Bot |
-| 🟢 **11** | **M3 — Coding Standards** | 🟢 Low | Analyzers уже включены. Warn-as-error имеет смысл только после CI |
-| 🟢 **12** | **M6 — WorkerBridge config switching** | 🟢 Low | YAGNI — пока один executor |
+| 🟠 **11** | **M5.3 — Schema sync & edge cases** | 🟠 Medium | DTO-схемы, CLI args, кросс-платформенные пути, таймауты. 🔸 Приоритет зависит от статуса Telegram Bot |
+| 🟢 **12** | **M3 — Coding Standards** | 🟢 Low | Analyzers уже включены. Warn-as-error имеет смысл только после CI |
+| 🟢 **13** | **M6 — WorkerBridge config switching** | 🟢 Low | YAGNI — пока один executor |
 
 ---
 
