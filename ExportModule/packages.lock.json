@@ -1,130 +1,65 @@
 {
   "version": 2,
   "dependencies": {
-    ".NETFramework,Version=v4.7": {
-      "Microsoft.NETFramework.ReferenceAssemblies": {
-        "type": "Direct",
-        "requested": "[1.0.3, )",
-        "resolved": "1.0.3",
-        "contentHash": "vUc9Npcs14QsyOD01tnv/m8sQUnGTGOw1BCmKcv77LBJY7OxhJ+zJF7UD/sCL3lYNFuqmQEVlkfS4Quif6FyYg==",
-        "dependencies": {
-          "Microsoft.NETFramework.ReferenceAssemblies.net47": "1.0.3"
-        }
-      },
+    "net8.0-windows7.0": {
       "Nice3point.Revit.Api.AdWindows": {
         "type": "Direct",
-        "requested": "[2019.*, )",
-        "resolved": "2019.2.11",
-        "contentHash": "J6/RN8Ym3/TuKF+SIddm1Jsx7/jHefIMW6spfT3Zs3VqsgRL5oR5OOtT2CDCCMexnDJ7udiiQ9kDTXU1Ldxujw=="
+        "requested": "[2026.*, )",
+        "resolved": "2026.4.10",
+        "contentHash": "i+LB/c2VVmfxCw+jk0tFHep77K2vYQfvYaMrjCzIvNvzNPAnxS542emCCv1orlXcJC/hK7bvwacfa1qGF97bsw=="
       },
       "Nice3point.Revit.Api.RevitAPI": {
         "type": "Direct",
-        "requested": "[2019.*, )",
-        "resolved": "2019.2.11",
-        "contentHash": "RB+miDvykFUq0IvP6ZeV4uOOI5b5y++ZhxKChB+MVOBuvcOR2AcCvufFloJ2u48UqceIDlPJ5QuEk+0fibfyPQ=="
+        "requested": "[2026.*, )",
+        "resolved": "2026.4.10",
+        "contentHash": "Kb4CHF9AKZ+49tHwdHyuKLrL1O/T6zOFUFZSOhB4lhiTao9akNmS6qTMVeD0oZo5m93dQX7CxnwloPxm1NFmRw=="
       },
       "Nice3point.Revit.Api.RevitAPIMacros": {
         "type": "Direct",
-        "requested": "[2019.*, )",
-        "resolved": "2019.2.1",
-        "contentHash": "a2vpV2h+xyKZMVpEQvwYyQ1NqJ3JSyJ/8VhWg8QDvk41h5T7aCqYOq3Nf9h7HxqvAx4DUB5QeFphZFN6CUuUzQ=="
+        "requested": "[2026.*, )",
+        "resolved": "2026.4.10",
+        "contentHash": "gvr2yetG4sfGIHD5gYmvQnptyyz3aUGFW7cBP0/bGopvxnYy1RCoGgIrjLFm0q34tja7zljnKaCf3Gf2/sH3hg=="
       },
       "Nice3point.Revit.Api.RevitAPIUI": {
         "type": "Direct",
-        "requested": "[2019.*, )",
-        "resolved": "2019.2.11",
-        "contentHash": "sRfDje7hFZawEnJDRrBRrToFx4UOYxIMC/wArtEMAeIs7vbdKJ6HxjHdTWQe+SBqFROOBR7AT3YXRFkjGuCU6A=="
+        "requested": "[2026.*, )",
+        "resolved": "2026.4.10",
+        "contentHash": "/U9vJA2KZcouTSXKBstuBfz6m5TmE1WLuZyITkMoRwv51YTq5GlZszvW/v5GnCFWdwOCRtHxMsBR4cWnH/btKw=="
       },
       "Nice3point.Revit.Api.UIFramework": {
         "type": "Direct",
-        "requested": "[2019.*, )",
-        "resolved": "2019.2.11",
-        "contentHash": "WLc3XFC0ecK2fcL539mqM95ZSlnxsKvclhqlEHnFkjrSf5F18a75SlXUV4lsgYO05tswpQ+zFk+PhjQN7Rs8Hg=="
+        "requested": "[2026.*, )",
+        "resolved": "2026.4.10",
+        "contentHash": "3ocSzjQQEtIcoAB+jHANWbBMT5FxopQYxNImOlOYx2jg9iyppSseAUDV12QLXqu/2hz6LO43jkRo9wjg14/4Jg=="
       },
       "Nice3point.Revit.Api.UIFrameworkServices": {
         "type": "Direct",
-        "requested": "[2019.*, )",
-        "resolved": "2019.2.1",
-        "contentHash": "x4y9NBI37JjGTzO/DTomKsu8T7dw9WghQjY/+JWtWo0oBp28eDh6qqe68sJHibhsSxh8XGlK/2uSJDkPmv126A=="
-      },
-      "PolySharp": {
-        "type": "Direct",
-        "requested": "[1.15.0, )",
-        "resolved": "1.15.0",
-        "contentHash": "FbU0El+EEjdpuIX4iDbeS7ki1uzpJPx8vbqOzEtqnl1GZeAGJfq+jCbxeJL2y0EPnUNk8dRnnqR2xnYXg9Tf+g=="
-      },
-      "JetBrains.Annotations": {
-        "type": "Transitive",
-        "resolved": "2022.3.1",
-        "contentHash": "11nsS3+lFICGkztVs9PP2NRItxf9fF+qD6xEW/T0YGto52zj07wseUeBdMAU1ah9HNVTDZyRC1u4NWdtJScwhw=="
+        "requested": "[2026.*, )",
+        "resolved": "2026.4.10",
+        "contentHash": "XpBW4BboGo/3Z5Oecbi8t0SR/t/EXINfiIyarN6SQn2ZmkE8AiF3Tic9iYYa9LuoaVRwFxKW2tAzKL/zwQh1WQ=="
       },
       "Microsoft.Extensions.DependencyInjection.Abstractions": {
         "type": "Transitive",
         "resolved": "9.0.3",
-        "contentHash": "TfaHPSe39NyL2wxkisRxXK7xvHGZYBZ+dy3r+mqGvnxKgAPdHkMu3QMQZI4pquP6W5FIQBqs8FJpWV8ffCgDqQ==",
-        "dependencies": {
-          "Microsoft.Bcl.AsyncInterfaces": "9.0.3",
-          "System.Threading.Tasks.Extensions": "4.5.4"
-        }
-      },
-      "Microsoft.NETFramework.ReferenceAssemblies.net47": {
-        "type": "Transitive",
-        "resolved": "1.0.3",
-        "contentHash": "s2ik8oLVJHVcQPVNHq+X5UfpQP6RsvoixtWzuW2qZvYjRickfC70OXpCmEUgTxjWumS4qZfZ3ZGR1yH7ATc4Wg=="
-      },
-      "System.Buffers": {
-        "type": "Transitive",
-        "resolved": "4.6.1",
-        "contentHash": "N8GXpmiLMtljq7gwvyS+1QvKT/W2J8sNAvx+HVg4NGmsG/H+2k/y9QI23auLJRterrzCiDH+IWAw4V/GPwsMlw=="
+        "contentHash": "TfaHPSe39NyL2wxkisRxXK7xvHGZYBZ+dy3r+mqGvnxKgAPdHkMu3QMQZI4pquP6W5FIQBqs8FJpWV8ffCgDqQ=="
       },
       "System.Diagnostics.DiagnosticSource": {
         "type": "Transitive",
         "resolved": "9.0.3",
-        "contentHash": "cBA+28xDW33tSiGht/H8xvr8lnaCrgJ7EdO348AfSGsX4PPJUOULKxny/cc9DVNGExaCrtqagsnm5M2mkWIZ+g==",
-        "dependencies": {
-          "System.Memory": "4.5.5",
-          "System.Runtime.CompilerServices.Unsafe": "6.0.0"
-        }
-      },
-      "System.Numerics.Vectors": {
-        "type": "Transitive",
-        "resolved": "4.6.1",
-        "contentHash": "sQxefTnhagrhoq2ReR0D/6K0zJcr9Hrd6kikeXsA1I8kOCboTavcUC4r7TSfpKFeE163uMuxZcyfO1mGO3EN8Q=="
-      },
-      "System.Runtime.CompilerServices.Unsafe": {
-        "type": "Transitive",
-        "resolved": "6.1.2",
-        "contentHash": "2hBr6zdbIBTDE3EhK7NSVNdX58uTK6iHW/P/Axmm9sl1xoGSLqDvMtpecn226TNwHByFokYwJmt/aQQNlO5CRw=="
-      },
-      "System.Threading.Tasks.Extensions": {
-        "type": "Transitive",
-        "resolved": "4.5.4",
-        "contentHash": "zteT+G8xuGu6mS+mzDzYXbzS7rd3K6Fjb9RiZlYlJPam2/hU7JCBZBVEcywNuR+oZ1ncTvc/cq0faRr3P01OVg==",
-        "dependencies": {
-          "System.Runtime.CompilerServices.Unsafe": "4.5.3"
-        }
+        "contentHash": "cBA+28xDW33tSiGht/H8xvr8lnaCrgJ7EdO348AfSGsX4PPJUOULKxny/cc9DVNGExaCrtqagsnm5M2mkWIZ+g=="
       },
       "commonutils": {
         "type": "Project",
         "dependencies": {
           "Microsoft.Extensions.Logging.Abstractions": "[9.0.3, )",
-          "Nice3point.Revit.Toolkit": "[2019.*, )"
+          "Nice3point.Revit.Toolkit": "[2026.*, )"
         }
       },
       "revitutils": {
         "type": "Project",
         "dependencies": {
           "CommonUtils": "[0.4.0-beta, )",
-          "Nice3point.Revit.Extensions": "[2019.*, )"
-        }
-      },
-      "Microsoft.Bcl.AsyncInterfaces": {
-        "type": "CentralTransitive",
-        "requested": "[9.0.3, )",
-        "resolved": "9.0.3",
-        "contentHash": "oFFX9Ls8dnNUBCD9yzRzHTY8tqvv+CiX43B8L8DjrM8BqYTAlORYaJf6+KXNtSC2bD1135yV8OxzcZFaluow5w==",
-        "dependencies": {
-          "System.Threading.Tasks.Extensions": "4.5.4"
+          "Nice3point.Revit.Extensions": "[2026.*, )"
         }
       },
       "Microsoft.Extensions.Logging.Abstractions": {
@@ -134,36 +69,20 @@
         "contentHash": "H/MBMLt9A/69Ux4OrV7oCKt3DcMT04o5SCqDolulzQA66TLFEpYYb4qedMs/uwrLtyHXGuDGWKZse/oa8W9AZw==",
         "dependencies": {
           "Microsoft.Extensions.DependencyInjection.Abstractions": "9.0.3",
-          "System.Buffers": "4.5.1",
-          "System.Diagnostics.DiagnosticSource": "9.0.3",
-          "System.Memory": "4.5.5"
+          "System.Diagnostics.DiagnosticSource": "9.0.3"
         }
       },
       "Nice3point.Revit.Extensions": {
         "type": "CentralTransitive",
-        "requested": "[2019.*, )",
-        "resolved": "2019.5.2",
-        "contentHash": "a3wwIFFCVxlfjfWUuYQ7gPis8w7BXgEeYXWqWIgAEA++GtD2GRY3E+FBWS1oj6BNpgn2dmr55VnMKVDXOODYWQ=="
+        "requested": "[2026.*, )",
+        "resolved": "2026.1.2",
+        "contentHash": "6EHZoEW+UGOx2op/VNjzPPqu/JRG6WMu8TsgKt9QUuiLrWrqSdLuvlDidvB5VX/Omth8B4x3fb0BFFvnU0E4DA=="
       },
       "Nice3point.Revit.Toolkit": {
         "type": "CentralTransitive",
-        "requested": "[2019.*, )",
-        "resolved": "2019.0.12",
-        "contentHash": "2VzEchry4NGqgBn84uMJUdVPMYe0SK5e5ayAnSd9yni1anSELvFBFchABxOuFHisBbZqrc6Z5fa34NRibR9J0Q==",
-        "dependencies": {
-          "JetBrains.Annotations": "2022.3.1"
-        }
-      },
-      "System.Memory": {
-        "type": "CentralTransitive",
-        "requested": "[4.6.3, )",
-        "resolved": "4.6.3",
-        "contentHash": "qdcDOgnFZY40+Q9876JUHnlHu7bosOHX8XISRoH94fwk6hgaeQGSgfZd8srWRZNt5bV9ZW2TljcegDNxsf+96A==",
-        "dependencies": {
-          "System.Buffers": "4.6.1",
-          "System.Numerics.Vectors": "4.6.1",
-          "System.Runtime.CompilerServices.Unsafe": "6.1.2"
-        }
+        "requested": "[2026.*, )",
+        "resolved": "2026.1.0",
+        "contentHash": "K6Oe0R4jFNDkvCfa2eDU0hWTqHQvysqs7kgEocY7I5h0yWP+7zQ8C/PZqNs1H6zPQrAwX6ndIZz+Vs4LSd3X4g=="
       }
     }
   }
