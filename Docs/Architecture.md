@@ -57,6 +57,18 @@ dotnet build -c "Debug.R23"
 dotnet build -c "Debug.R26"
 ```
 
+## CI/CD
+
+GitHub Actions workflow: `.github/workflows/build.yml`
+
+- Триггер: `push` / `pull_request` на ветки `main`, `master`
+- Matrix: `Debug.R19` | `Debug.R23` | `Debug.R26` — три параллельных job на `windows-latest`
+- Restore: `dotnet restore -p:Configuration=<cfg>` (конфигурация-специфично, без `--locked-mode`)
+- Build: `dotnet build -c <cfg> --no-restore -p:LaunchRevit=false -p:DeployAddin=false -p:DeployRevitAddin=false`
+- NuGet кеш per-configuration (ключ включает `${{ matrix.configuration }}`)
+
+> **Почему без `--locked-mode`:** `packages.lock.json` в каждом проекте содержит ровно одну TFM-секцию (ту, что была при последнем `dotnet restore`). `--locked-mode` требует точного совпадения TFM — в matrix-режиме это невозможно без отдельного lock-файла на каждую конфигурацию. Lock-файлы коммитятся как справочник зависимостей, но не как строгий enforcement в CI.
+
 ---
 
 ## Поток запуска

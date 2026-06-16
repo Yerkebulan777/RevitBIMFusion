@@ -27,6 +27,7 @@
 | WorkerBridge: контракт `TaskFile` / `ResultFile` | ✅ Готово |
 | Поддержка Revit 2019 / 2023 / 2024 / 2025 / 2026 | ✅ Готово |
 | Availability controllers (10 сценариев) | ✅ Готово |
+| CI/CD через GitHub Actions (build matrix R19/R23/R26) | ✅ Готово |
 | Coding rules (DRY/KISS/YAGNI) — enforce в IDE/CI | 🔄 В работе (M3) |
 
 ---
@@ -146,7 +147,7 @@
 
 **Release criteria для v1.0:**
 
-- [ ] CI/CD через GitHub Actions: сборка для всех 3 ключевых конфигураций на каждый push, ручной запуск для опциональных
+- [x] CI/CD через GitHub Actions: сборка для всех 3 ключевых конфигураций на каждый push (`Debug.R19` / `Debug.R23` / `Debug.R26`) — matrix workflow ✅
 - [ ] Все пункты M2–M6 закрыты (по актуальному приоритету)
 - [ ] `BimTaskExecutor` используется в production (хотя бы один реальный кейс)
 - [ ] ~~NuGet-пакет для `CommonUtils` / `RevitUtils` опубликован~~ (YAGNI — нет потребителей)
@@ -162,7 +163,7 @@
 
 | Приоритет | Работа | Обоснование |
 |-----------|--------|-------------|
-| 🔴 **1** | **CI/CD — GitHub Actions** (выделен из M7) | Без CI каждый PR рискует сломать платформу. R19 (net47) особенно уязвим — сборка только локально. |
+| ✅ ~~**1**~~ | ~~**CI/CD — GitHub Actions**~~ (выделен из M7) | Готово: `.github/workflows/build.yml`, matrix R19/R23/R26. |
 | 🔴 **2** | **M2 — UX-фиксы** | CanExport молча отказывает, StopOnFirstError не работает |
 | 🟠 **3** | **M4 — Logging audit** | Ключевые пути уже логируются, audit поднимет качество диагностики |
 | 🟠 **4** | **M5 — WorkerBridge sync** | 🔸 **Приоритет зависит от статуса Telegram Bot:** если бот в production → 🟠 Medium; если не введён → 🟢 Low (YAGNI) |
@@ -190,6 +191,7 @@
 
 ### Инфраструктура
 
+- [ ] **Диаграмма кодовой базы** — визуализация всех логических взаимосвязей: модули → сервисы → команды → DI-регистрации. Источник данных — граф GitNexus (962+ символов, 1648 связей). Формат: Mermaid в `Docs/Architecture.md` и/или интерактивная HTML-карта через `gitnexus wiki`. Охватить: command dispatch flow, модульные зависимости, IExportProcessor-иерархию, WorkerBridge-контракт.
 - [ ] NuGet-пакет для `CommonUtils` / `RevitUtils` (переиспользование в других плагинах)
 - [ ] StyleCop/Analyzers второй волны (CA18xx серия — производительность)
 
@@ -211,7 +213,7 @@
 | Версия | Планируемые включения |
 |--------|----------------------|
 | **v0.4** | **🔥 Текущая — M0 + M1 + 3 кнопки** |
-| v0.5   | CI/CD (GitHub Actions) |
+| **v0.5** | **✅ CI/CD (GitHub Actions) — matrix R19/R23/R26** |
 | v0.6   | M2 (UX-фиксы экспорта) |
 | v0.7   | M4 (Logging audit) |
 | v0.8   | M5 (WorkerBridge sync) / M3 (Coding Standards) |

@@ -7,6 +7,12 @@
 
 ## [Unreleased]
 
+### Added
+- **CI/CD: GitHub Actions build matrix** (`.github/workflows/build.yml`). Три параллельных job: `Debug.R19` (net47), `Debug.R23` (net48), `Debug.R26` (net8.0-windows). Флаги: `-p:LaunchRevit=false -p:DeployAddin=false -p:DeployRevitAddin=false`. NuGet кеш per-configuration, без `--locked-mode` (lock-файлы однозначно TFM-специфичны, несовместимы с matrix-режимом `--locked-mode`). Закрывает пункт «CI/CD через GitHub Actions» в M7 release criteria.
+- **Documentation Standards в `CLAUDE.md`.** Новое правило: читать `AGENTS.md` и `ALGORITHM.md` перед работой с модулем; обновлять доки в том же коммите что и код; устаревшая документация — баг.
+- **Диаграмма кодовой базы в `ROADMAP.md`.** Добавлен пункт в «Инфраструктура»: Mermaid-диаграмма всех логических взаимосвязей (модули → сервисы → команды → DI) в `Docs/Architecture.md`, источник — граф GitNexus.
+- **GitNexus переиндексирован.** 962→983 символов, 1596→1648 связей, 60→63 execution flows.
+
 ### Changed
 - **Структура документации приведена к общепринятым стандартам.** `README.md` — теперь только обзор проекта (архитектура, технологии, quick start, ссылки). Удалены разделы «КРИТИЧЕСКОЕ ТРЕБОВАНИЕ: Универсальный код», «Nullable Reference Types Configuration» — перенесены в `CONTRIBUTING.md`. Все правила кодинга, сборки и CI/CD — в `CONTRIBUTING.md`, как и должно быть по стандартам.
 - **PR2 Roadmap: `CollectorHelper` → `Nice3point.Revit.Extensions`.** Заменены 6 `new FilteredElementCollector(doc)` на `doc.CollectElements()`. Заменены 2 `.OfClass(typeof(T))` на `.OfClass<T>()`. Добавлен `PackageReference Nice3point.Revit.Extensions` в `RevitUtils.csproj`. Исправлен параметр `doс` (Cyrillic) → `doc` в `GetCADIds`. Сборка проверена на всех 3 платформах (R19/R25/R26) — 0 errors.
