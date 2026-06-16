@@ -6,8 +6,10 @@ namespace RevitUtils.Models
     {
         public ElementId ElementId { get; } = elementId;
         public ElementId SheetId { get; } = elementId;
+        public string SheetNumber { get; set; } = string.Empty;
         public required string SheetName { get; set; }
         public required string OrganizationGroupName { get; set; }
+        public SheetBrowserSortKey BrowserSortKey { get; set; } = SheetBrowserSortKey.Empty;
         public PageOrientationType Orientation { get; set; }
         public double DigitalSheetNumber { get; set; }
         public bool IsColorEnabled { get; set; }
