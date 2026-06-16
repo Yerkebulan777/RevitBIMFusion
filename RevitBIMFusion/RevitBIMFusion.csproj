@@ -42,6 +42,11 @@
 
     </ItemGroup>
 
+    <!-- Configuration -->
+    <ItemGroup>
+        <Content Include="appsettings.json" CopyToOutputDirectory="PreserveNewest" />
+    </ItemGroup>
+
     <!-- Resources -->
     <ItemGroup>
         <Resource Include="Resources\Icons\RibbonIcon16.png" />

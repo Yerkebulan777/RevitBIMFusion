@@ -51,20 +51,26 @@ namespace ExportModule.Processors
                 },
                 request.StopOnFirstError);
 
+            int errorsCount = batch.Errors.Count;
+            long outputSizeBytes = PathHelper.EstimateDirectorySize(exportDir);
+
             if (batch.HasFailures)
             {
                 string message = $"DWG export completed with errors. Exported {batch.SuccessCount} of {batch.TotalCount} sheets.";
-                return ExportResult.Failure(batch.Errors.ToStringWithSummary(message));
+                return ExportResult.Failure(batch.Errors.ToStringWithSummary(message),
+                    sheetsCount: sheets.Count, errorsCount: errorsCount);
             }
 
             if (batch.SuccessCount > 0)
             {
                 logger.LogInformation("DWG export completed, {ExportedCount} of {Total} sheets, output: {OutputFolder}",
                     batch.SuccessCount, batch.TotalCount, PathHelper.SanitizeForLog(exportDir));
-                return ExportResult.Success(exportDir, TimeSpan.Zero);
+                return ExportResult.Success(exportDir, TimeSpan.Zero,
+                    sheetsCount: sheets.Count, outputSizeBytes: outputSizeBytes);
             }
 
-            return ExportResult.Failure("No sheets were successfully exported to DWG");
+            return ExportResult.Failure("No sheets were successfully exported to DWG",
+                sheetsCount: sheets.Count, errorsCount: errorsCount);
         }
     }
 }

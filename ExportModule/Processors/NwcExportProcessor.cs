@@ -63,9 +63,11 @@ namespace ExportModule.Processors
 
                 if (File.Exists(outputFilePath))
                 {
-                    logger.LogInformation("NWC export completed");
+                    long fileSize = new FileInfo(outputFilePath).Length;
+                    logger.LogInformation("NWC export completed: {Size} bytes", fileSize);
                     exportFailed = false;
-                    return ExportResult.Success(outputFilePath, TimeSpan.Zero);
+                    return ExportResult.Success(outputFilePath, TimeSpan.Zero,
+                        sheetsCount: 1, outputSizeBytes: fileSize);
                 }
 
                 logger.LogError("NWC file was not created at {Path}", CommonUtils.FileSystem.PathHelper.SanitizeForLog(outputFilePath));

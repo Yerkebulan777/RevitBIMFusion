@@ -22,7 +22,7 @@
 | **M5.2 — Contract sync (TelegramBot)** | ⏳ TelegramBot DTO не обновлены |
 | **M5.3 — Schema sync & edge cases** | ⬜ Не начат |
 | **M3 — Coding Standards** | ✅ Готов |
-| **M6 — WorkerBridge config switching** | ⬜ Не начат |
+| **M6 — WorkerBridge config switching** | ✅ Готов |
 
 ---
 
@@ -91,7 +91,7 @@
 
 ### M6 — WorkerBridge: переключение исполнителя через конфиг (S)
 
-- [ ] **Переключение исполнителя через конфиг без правки DI-регистрации.** `appsettings.json` или env. — **M**.
+- [x] **Переключение исполнителя через конфиг без правки DI-регистрации.** Создан `appsettings.json` с секцией `WorkerBridge.ExecutorType` ("Production" / "Mock"). `ServiceCollectionBuilder` читает конфиг и регистрирует `BimTaskExecutor` или `MockBimTaskExecutor` в зависимости от значения. Создан `MockBimTaskExecutor` с настраиваемой задержкой (5–15с) и вероятностью сбоя (20%).
 
 ### M7 — v1.0 release (после M0–M6)
 
@@ -151,7 +151,7 @@
 
 > **Контекст:** M4 закрывает logging. После него — структурированные метрики для мониторинга в production (особенно для headless WorkerBridge, где нет UI-обратной связи).
 
-- [ ] **`ExportMetrics` DTO** в `ExportResult`: `{ SheetsCount, Duration, OutputSize, ErrorsCount }`. `ExportCoordinator` уже измеряет elapsed; добавить остальные поля. — **S**.
+- [x] **`ExportMetrics` DTO** в `ExportResult`: `{ SheetsCount, Duration, OutputSize, ErrorsCount }`. Добавлены поля `SheetsCount`, `ErrorsCount`, `OutputSizeBytes`. `DwgExportProcessor`, `PrinterPdfProcessor`, `NwcExportProcessor` передают метрики. — **S**.
 - [ ] **Serilog → OpenTelemetry sink** (один NuGet + одна строка в `LoggingExtensions`). Полезно для headless-режима, где логи не интерактивны. — **M**.
 - [ ] **Per-sheet metrics** в `DwgExportProcessor` (sidx, sheet number, duration per sheet) — для бот-отчётов "5 из 500 готово". — **M**.
 
@@ -162,7 +162,7 @@
 - [ ] **`.github/PULL_REQUEST_TEMPLATE.md`** с секциями: Summary, Related issue, Type of change, Test plan (3 platforms built), CHANGELOG entry, BimPluginContract impact. — **S**.
 - [ ] **`.github/ISSUE_TEMPLATE/`** — `bug_report.md` и `feature_request.md`. — **S**.
 - [ ] **`CODEOWNERS`** файл — привязать `RevitUtils/` к core maintainer, `ExportModule/` к фичевому owner'у. — **S**.
-- [ ] **`Docs/USER_GUIDE.md`** на русском: установка, что делают 3 кнопки, где лежит лог, что такое "Worker". **HIGH priority** — самый крупный gap для конечного пользователя. — **M**.
+- [x] **`Docs/USER_GUIDE.md`** на русском: установка, что делают 3 кнопки, где лежит лог, что такое "Worker". — **M**.
 - [ ] **`Docs/INSTALLATION.md`**: per-user vs per-machine install, .addin манифест тестирование, MSIX как опция. — **M**.
 
 ---

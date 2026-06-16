@@ -9,6 +9,9 @@
 
 ### Changed
 - **M2 — StopOnFirstError: дефолт изменён на `false` (collect all errors).** Аудит подтвердил, что флаг реально используется `DwgExportProcessor` → `SheetExportService.ExportSheets()` (break в per-sheet loop). По решению PM: флаг оставлен, но дефолт в `ExportRequest.FromDocument()` изменён с `true` на `false` — все ошибки собираются и возвращаются одним списком. При `true` экспорт останавливается на первой ошибке (opt-in).
+- **M6 — WorkerBridge: переключение исполнителя через конфиг.** Создан `appsettings.json` с секцией `WorkerBridge.ExecutorType` ("Production" / "Mock"). `ServiceCollectionBuilder` читает конфиг и регистрирует `BimTaskExecutor` или `MockBimTaskExecutor` в зависимости от значения. Реализован `MockBimTaskExecutor` с настраиваемой задержкой (5–15с) и вероятностью сбоя (20%).
+- **ExportMetrics — поля метрик в ExportResult.** Добавлены `SheetsCount`, `ErrorsCount`, `OutputSizeBytes` в `ExportResult`. Все три процессора (DWG, PDF, NWC) передают метрики. Добавлен `PathHelper.EstimateDirectorySize()`.
+- **Docs/USER_GUIDE.md — инструкция для пользователя.** Установка, использование 3 кнопок, расположение логов, режим Worker, FAQ.
 
 ### Added
 - **M5.3 — Schema sync & edge cases (2026-06-16).** Полный аудит 4 направлений + код-реализация:

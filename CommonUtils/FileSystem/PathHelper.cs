@@ -337,5 +337,25 @@ namespace CommonUtils.FileSystem
             string safe = new(fileName.Where(c => !invalid.Contains(c)).ToArray());
             return string.IsNullOrWhiteSpace(safe) ? "Sheet" : safe;
         }
+
+        /// <summary>
+        /// Estimates the total size of all files in a directory in bytes.
+        /// Returns 0 if the directory doesn't exist or an error occurs.
+        /// </summary>
+        public static long EstimateDirectorySize(string directoryPath)
+        {
+            if (!Directory.Exists(directoryPath))
+                return 0;
+
+            try
+            {
+                return Directory.EnumerateFiles(directoryPath, "*", SearchOption.AllDirectories)
+                    .Sum(file => new FileInfo(file).Length);
+            }
+            catch
+            {
+                return 0;
+            }
+        }
     }
 }

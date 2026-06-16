@@ -90,10 +90,13 @@ public sealed class PrinterPdfProcessor(
             },
             stopOnFirstError: !_config.ContinueOnError);
 
+        int errorsCount = batch.Errors.Count;
+
         if (batch.SuccessCount == 0)
         {
             return ExportResult.Failure(
-                $"No sheets printed. Errors: {batch.Errors.ToStringWithSummary("All sheets failed")}");
+                $"No sheets printed. Errors: {batch.Errors.ToStringWithSummary("All sheets failed")}",
+                sheetsCount: sheets.Count, errorsCount: errorsCount);
         }
 
         // 3. Сортируем листы в порядке SheetNumber (стабильный вывод) и сливаем
@@ -110,25 +113,30 @@ public sealed class PrinterPdfProcessor(
 
         sw.Stop();
 
+        long outputSizeBytes = File.Exists(finalPath) ? new FileInfo(finalPath).Length : 0;
+
         if (!merged)
         {
             return ExportResult.Failure(
                 $"PDF merge failed after {batch.SuccessCount}/{batch.TotalCount} sheets printed. "
-                + $"Errors: {batch.Errors.ToStringWithSummary("Merge failed")}");
+                + $"Errors: {batch.Errors.ToStringWithSummary("Merge failed")}",
+                sheetsCount: sheets.Count, errorsCount: errorsCount);
         }
 
         if (batch.HasFailures)
         {
             return ExportResult.Failure(
                 $"Exported {batch.SuccessCount}/{batch.TotalCount} sheets to {finalPath}. "
-                + $"Errors: {batch.Errors.ToStringWithSummary("Partial success")}");
+                + $"Errors: {batch.Errors.ToStringWithSummary("Partial success")}",
+                sheetsCount: sheets.Count, errorsCount: errorsCount);
         }
 
         logger.LogInformation(
             "PDF export completed in {Elapsed}ms: {Output}",
             sw.ElapsedMilliseconds, PathHelper.SanitizeForLog(finalPath));
 
-        return ExportResult.Success(finalPath, sw.Elapsed);
+        return ExportResult.Success(finalPath, sw.Elapsed,
+            sheetsCount: sheets.Count, outputSizeBytes: outputSizeBytes);
     }
 
     private static bool PrintWithSubmitPrint(
