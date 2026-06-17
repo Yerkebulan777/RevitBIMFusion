@@ -47,9 +47,11 @@ public sealed class PrinterPdfProcessor(
     private string _tempDir = null!;
     private string _revitFileName = null!;
     private ErrorCollector _errors = null!;
+    private Document _activeDocument = null!;
     private PrintManager _printManager = null!;
 
     private List<(SheetModel Sheet, string TempFilePath)> _printed = null!;
+
 
     protected override ExportResult ExportCore(Document doc, List<SheetModel> sheets, string exportDir, ExportRequest request)
     {
@@ -57,8 +59,10 @@ public sealed class PrinterPdfProcessor(
 
         _printManager = ConfigurePrinter(doc);
         _revitFileName = request.RevitFileName;
+
         _tempDir = Path.GetTempPath();
         _errors = new ErrorCollector();
+        _activeDocument = doc;
         _printed = [];
 
         IReadOnlyList<SheetFormatGroup> groups = paperSizeManager.Group(sheets);
@@ -76,7 +80,7 @@ public sealed class PrinterPdfProcessor(
     }
 
     /// <summary>
-    /// Выбирает драйвер принтера (если нужно) и включает режим печати в файл.
+    /// Выбирает драйвер принтера и включает режим печати в файл.
     /// </summary>
     private PrintManager ConfigurePrinter(Document doc)
     {
@@ -93,7 +97,7 @@ public sealed class PrinterPdfProcessor(
 
     /// <summary>
     /// Итерирует по группам форматов и печатает листы каждой группы.
-    /// Использует per-execution context (см. <see cref="_doc"/>, <see cref="_printManager"/>,
+    /// Использует per-execution context (см. <see cref="_activeDocument"/>, <see cref="_printManager"/>,
     /// <see cref="_revitFileName"/>, <see cref="_tempDir"/>, <see cref="_errors"/>, <see cref="_printed"/>).
     /// </summary>
     private void PrintAllGroups(Document doc, IReadOnlyList<SheetFormatGroup> groups)
@@ -115,7 +119,7 @@ public sealed class PrinterPdfProcessor(
     /// Применяет per-group настройки <see cref="PrintParameters"/> (PaperSize, Orientation, ColorDepth).
     /// Возвращает <c>false</c> если настройка не удалась (paperSize = null).
     /// </summary>
-    private bool ApplyGroupSettings(Document doc,SheetFormatGroup group, SysPaperSize? paperSize)
+    private bool ApplyGroupSettings(Document doc, SheetFormatGroup group, SysPaperSize? paperSize)
     {
         bool setupOk = printSettingsManager.SetupPrintSetting(doc, config.PrinterName, group.FormatName, group.Orientation, group.IsColorEnabled, paperSize);
 
@@ -136,9 +140,7 @@ public sealed class PrinterPdfProcessor(
     /// </summary>
     private void PrintGroupSheets(SheetFormatGroup group)
     {
-        SheetExportBatchResult groupResult = sheetExportService.ExportSheets(group.Sheets,
-            TryPrintSheet,
-            stopOnFirstError: !config.ContinueOnError);
+        SheetExportBatchResult groupResult = sheetExportService.ExportSheets(group.Sheets, TryPrintSheet, stopOnFirstError: !config.ContinueOnError);
 
         if (groupResult.Errors.HasErrors)
         {
@@ -165,7 +167,7 @@ public sealed class PrinterPdfProcessor(
     /// </summary>
     private bool TryPrintSheet(SheetModel sheet)
     {
-        if (_doc.GetElement(sheet.ElementId) is not ViewSheet viewSheet)
+        if (_activeDocument.GetElement(sheet.ElementId) is not ViewSheet viewSheet)
         {
             return false;
         }
