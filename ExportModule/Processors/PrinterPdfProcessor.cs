@@ -44,21 +44,17 @@ public sealed class PrinterPdfProcessor(
 
     protected override string GetExportDirectory(ExportRequest request) => Path.Combine(request.BaseExportDirectory, FolderName);
 
-    // Per-execution context. Set once in ExportCore and reused by helpers instead
-    // of threading the same values through every method signature. See
-    // Docs/Recommendations.md §3.4 for the rationale.
-    private Document _doc = null!;
-    private PrintManager _printManager = null!;
-    private string _revitFileName = null!;
     private string _tempDir = null!;
+    private string _revitFileName = null!;
     private ErrorCollector _errors = null!;
+    private PrintManager _printManager = null!;
+
     private List<(SheetModel Sheet, string TempFilePath)> _printed = null!;
 
     protected override ExportResult ExportCore(Document doc, List<SheetModel> sheets, string exportDir, ExportRequest request)
     {
         logger.LogInformation("Starting PDF printer export {SheetCount} sheets, printer: {Printer}", sheets.Count, config.PrinterName);
 
-        _doc = doc;
         _printManager = ConfigurePrinter(doc);
         _revitFileName = request.RevitFileName;
         _tempDir = Path.GetTempPath();
@@ -121,7 +117,7 @@ public sealed class PrinterPdfProcessor(
     /// </summary>
     private bool ApplyGroupSettings(SheetFormatGroup group, SysPaperSize? paperSize)
     {
-        bool setupOk = printSettingsManager.SetupPrintSetting(_doc, config.PrinterName, group.FormatName, group.Orientation, group.IsColorEnabled, paperSize);
+        bool setupOk = printSettingsManager.SetupPrintSetting(Document doc, config.PrinterName, group.FormatName, group.Orientation, group.IsColorEnabled, paperSize);
 
         if (setupOk)
         {

@@ -202,7 +202,6 @@ Modules may also contain:
 - [`Docs/Architecture.md`](Docs/Architecture.md) — solution structure, startup flow, command pattern
 - [`Docs/BimPluginContract.md`](Docs/BimPluginContract.md) — TaskFile/ResultFile JSON contract (WorkerBridge)
 - [`Docs/Performance.md`](Docs/Performance.md) — performance patterns for large Revit models
-- [`Docs/Modules.md`](Docs/Modules.md) — full module index with file tables
 - [`Docs/Recommendations.md`](Docs/Recommendations.md) — strategic recommendations, risk assessment, best practices audit
 
 <!-- gitnexus:start -->
