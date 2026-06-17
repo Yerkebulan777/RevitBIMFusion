@@ -4,6 +4,7 @@ using CommonUtils.FileSystem;
 using ExportModule.Configuration;
 using ExportModule.Core;
 using ExportModule.Infrastructure;
+using ExportModule.Infrastructure.Printers;
 using ExportModule.Services;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Models;
@@ -32,19 +33,28 @@ public sealed class PrinterPdfProcessor(
     public override string FileExtension => ".pdf";
     public override string FolderName => "03_PDF";
 
-    /// <summary>Кнопка доступна только если принтер реально установлен в Windows.</summary>
-    public override bool CanExport(UIDocument uidoc) => CustomPaperSizeManager.IsPrinterInstalled(config.PrinterName);
+    /// <summary>Кнопка доступна только если хотя бы один виртуальный принтер установлен.</summary>
+    public override bool CanExport(UIDocument uidoc) => VirtualPrinterQueue.All.Any(p => p.IsInstalled());
 
     protected override string GetExportDirectory(ExportRequest request) => Path.Combine(request.BaseExportDirectory, FolderName);
 
     protected override ExportResult ExportCore(Document doc, List<SheetModel> sheets, string exportDir, ExportRequest request)
     {
-        logger.LogInformation("Starting PDF printer export {SheetCount} sheets, printer: {Printer}", sheets.Count, config.PrinterName);
+        using VirtualPrinterQueue? queue = VirtualPrinterQueue.TryAcquire(TimeSpan.FromMinutes(30));
+        if (queue is null)
+            return ExportResult.Failure(
+                "No virtual PDF printer available (PDF24/PDFCreator not installed or queue timeout)",
+                sheetsCount: sheets.Count, errorsCount: 0);
+
+        VirtualPrinterBase printer = queue.Printer;
+        string printerName = printer.PrinterName;
+
+        logger.LogInformation("Starting PDF printer export {SheetCount} sheets, printer: {Printer}", sheets.Count, printerName);
 
         PrintManager printManager = doc.PrintManager;
 
-        if (!string.IsNullOrEmpty(config.PrinterName) && !printManager.PrinterName.Equals(config.PrinterName, StringComparison.OrdinalIgnoreCase))
-            printManager.SelectNewPrintDriver(config.PrinterName);
+        if (!printManager.PrinterName.Equals(printerName, StringComparison.OrdinalIgnoreCase))
+            printManager.SelectNewPrintDriver(printerName);
 
         printManager.PrintToFile = true;
 
@@ -53,15 +63,16 @@ public sealed class PrinterPdfProcessor(
         ErrorCollector errors = new();
         List<(SheetModel Sheet, string TempFilePath)> printed = [];
 
-        IReadOnlyList<SheetFormatGroup> groups = paperSizeManager.Group(sheets);
+        IReadOnlyList<SheetFormatGroup> groups = paperSizeManager.Group(sheets, printerName);
 
+        printer.Initialize(tempDir);
         try
         {
             foreach (SheetFormatGroup group in groups)
             {
-                paperSizeManager.GetOrCreatePaperSize(config.PrinterName, group.MinSideMm, group.MaxSideMm, out SysPaperSize? paperSize);
+                paperSizeManager.GetOrCreatePaperSize(printerName, group.MinSideMm, group.MaxSideMm, out SysPaperSize? paperSize);
 
-                if (!printSettingsManager.SetupPrintSetting(doc, config.PrinterName, group.FormatName, group.Orientation, group.IsColorEnabled, paperSize))
+                if (!printSettingsManager.SetupPrintSetting(doc, printerName, group.FormatName, group.Orientation, group.IsColorEnabled, paperSize))
                 {
                     errors.AddError("Failed to setup print setting for {Format}", group.FormatName);
                     logger.LogWarning("Skipping format group {Format} - setup failed", group.FormatName);
@@ -70,7 +81,7 @@ public sealed class PrinterPdfProcessor(
 
                 SheetExportBatchResult groupResult = sheetExportService.ExportSheets(
                     group.Sheets,
-                    sheet => TryPrintSheet(sheet, doc, printManager, tempDir, revitFileName, printed),
+                    sheet => TryPrintSheet(sheet, doc, printManager, tempDir, revitFileName, printerName, printed),
                     stopOnFirstError: !config.ContinueOnError);
 
                 if (groupResult.Errors.HasErrors)
@@ -79,7 +90,8 @@ public sealed class PrinterPdfProcessor(
         }
         finally
         {
-            printSettingsManager.RestoreDefaultSettings(doc, config.PrinterName);
+            printer.Restore();
+            printSettingsManager.RestoreDefaultSettings(doc, printerName);
         }
 
         return FinalizeExport(exportDir, sheets, groups.Count, printed, errors, revitFileName);
@@ -91,6 +103,7 @@ public sealed class PrinterPdfProcessor(
         PrintManager printManager,
         string tempDir,
         string revitFileName,
+        string printerName,
         List<(SheetModel Sheet, string TempFilePath)> printed)
     {
         if (doc.GetElement(sheet.ElementId) is not ViewSheet viewSheet)
@@ -117,7 +130,7 @@ public sealed class PrinterPdfProcessor(
         {
             logger.LogError(ex,
                 "SubmitPrint failed for sheet {Sheet} (printer: {Printer})",
-                sheet.SheetNumber, config.PrinterName);
+                sheet.SheetNumber, printerName);
             return false;
         }
     }

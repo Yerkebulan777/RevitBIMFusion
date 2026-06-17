@@ -35,28 +35,12 @@ public sealed class CustomPaperSizeManager(ILogger<CustomPaperSizeManager> logge
 
     private const int TimeoutMs = 100;
 
-    public static bool IsPrinterInstalled(string printerName)
-    {
-        if (!string.IsNullOrWhiteSpace(printerName))
-        {
-            try
-            {
-                return new SysPrinterSettings { PrinterName = printerName }.IsValid;
-            }
-            catch
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
     /// <summary>
     /// Группирует листы по формату. Возвращает непустой список, либо пустой (если на входе пусто).
     /// </summary>
     /// <param name="sheets">Листы, уже отсортированные по SheetNumber.</param>
-    public IReadOnlyList<SheetFormatGroup> Group(IReadOnlyList<SheetModel> sheets)
+    /// <param name="printerName">Имя принтера для поиска существующих PaperSize в драйвере.</param>
+    public IReadOnlyList<SheetFormatGroup> Group(IReadOnlyList<SheetModel> sheets, string printerName)
     {
         if (sheets is null)
         {
@@ -73,7 +57,7 @@ public sealed class CustomPaperSizeManager(ILogger<CustomPaperSizeManager> logge
         {
             if (IsValidSheetSize(sheet, out double minSide, out double maxSide))
             {
-                string formatName = ResolveFormatName(minSide, maxSide);
+                string formatName = ResolveFormatName(printerName, minSide, maxSide);
                 SheetFormatGroup group = GetOrCreateGroup(groups, formatName, sheet, minSide, maxSide);
                 group.Sheets.Add(sheet);
             }
@@ -111,11 +95,11 @@ public sealed class CustomPaperSizeManager(ILogger<CustomPaperSizeManager> logge
         return found;
     }
 
-    private string ResolveFormatName(double minSide, double maxSide)
+    private string ResolveFormatName(string printerName, double minSide, double maxSide)
     {
-        if (TryFindPaperSize(config.PrinterName, minSide, maxSide, out SysPaperSize? paperSize) && !string.IsNullOrEmpty(paperSize?.PaperName))
+        if (TryFindPaperSize(printerName, minSide, maxSide, out SysPaperSize? paperSize) && !string.IsNullOrEmpty(paperSize?.PaperName))
         {
-            logger.LogInformation("Found existing paper size for {Min}x{Max}mm on printer '{Printer}'", minSide, maxSide, config.PrinterName);
+            logger.LogInformation("Found existing paper size for {Min}x{Max}mm on printer '{Printer}'", minSide, maxSide, printerName);
             return paperSize!.PaperName;
         }
 
