@@ -1,6 +1,6 @@
 # ExportModule — AI Agent Guide
 
-Экспорт активного документа Revit в **PDF** (через «Microsoft Print to PDF» — встроенный виртуальный принтер Windows 10+ + iTextSharp merge с bookmarks), **DWG** (папка с файлами по листам) и **NWC** (Navisworks-экспорт 3D-вида).
+Экспорт активного документа Revit в **PDF** (через виртуальный принтер + iTextSharp merge с bookmarks), **DWG** (папка с файлами по листам) и **NWC** (Navisworks-экспорт 3D-вида).
 
 > **⚠️ При работе с Revit API внутри этого модуля** (Tier 3): не пишите `new FilteredElementCollector(...)` / `new Transaction(...)` / `LookupParameter` / `UnitUtils.*` руками. Используйте хелперы из `RevitUtils.Helpers.*` (Tier 2). Если нужного хелпера нет — добавьте его в `RevitUtils`, а не дублируйте. Полное правило с диаграммой слоёв и списком конкретных мест для рефакторинга — в [CONTRIBUTING.md → Слои зависимостей](../../CONTRIBUTING.md#слои-зависимостей-revitutils--nice3pointrevitextensions).
 
@@ -40,7 +40,7 @@ ExportModule/
 │       └── PrinterApiWrapper.cs           # P/Invoke winspool.drv (AddForm/DeleteForm/OpenPrinter/ClosePrinter/SetDefaultPrinter)
 └── Processors/
     ├── SheetProcessorBase.cs        # Абстрактный базовый класс PDF/DWG (Template Method)
-    ├── PrinterPdfProcessor.cs       # (M2.6 + follow-up) PDF с per-group печатью через Microsoft Print to PDF + iTextSharp merge
+    ├── PrinterPdfProcessor.cs       # (M2.6 + follow-up) PDF с per-group печатью через виртуальный принтер + iTextSharp merge
     ├── DwgExportProcessor.cs              # DWG per-sheet → folder
     └── NwcExportProcessor.cs              # NavisworksExportOptions на 3D-виде
 ```
@@ -88,7 +88,7 @@ Per-group настройка печати и поддержка нестанда
 ```
 
 Каждая кнопка экспортирует **только один формат**. Ошибки одного формата не блокируют другие.
-**PDF-кнопка доступна на всех версиях Revit, включая 2019** (через встроенный принтер Windows 10+).
+**PDF-кнопка доступна на всех версиях Revit, включая 2019** (через виртуальный принтер).
 
 Контракты DTO — [`ExportModule/ALGORITHM.md`](ALGORITHM.md#2-контракты-dto).
 
@@ -124,15 +124,15 @@ PrinterPdfProcessor.Execute(uidoc, request):
        - merge failed  → ExportResult.Failure("PDF merge failed after N/M sheets printed. ...")
 ```
 
-## Принтер: Microsoft Print to PDF (M2.6)
+## Принтер для PDF (M2.6)
 
-### Почему Microsoft Print to PDF
+### Почему виртуальный принтер
 
-Для печати PDF используется **«Microsoft Print to PDF»** — встроенный в Windows 10+ виртуальный принтер. Управление через нативный Revit API `doc.PrintManager.SubmitPrint(viewSheet)`.
+Для печати PDF используется виртуальный принтер (например, «PDF24» или другой установленный в системе). Управление через нативный Revit API `doc.PrintManager.SubmitPrint(viewSheet)`.
 
 | Альтернатива | Статус | Причина отказа |
 |---|---|---|
-| **Microsoft Print to PDF** | ✅ **Выбран** | Встроен в Windows 10+, без COM/CLI/установки, нативный Revit API |
+| **Виртуальный принтер** | ✅ **Выбран** | Без COM/CLI/установки (если уже есть в системе), нативный Revit API |
 | PDFCreator (pdfforge) | ❌ | COM API overhead, требует установки, лицензия AGPL |
 | PDF24 Creator | ❌ | Registry + CLI, требует профилей |
 | BullZip | ❌ | COM/.NET, лицензия до 10 пользователей |
@@ -142,8 +142,8 @@ PrinterPdfProcessor.Execute(uidoc, request):
 
 - **Без диалогов:** `doc.PrintManager.SubmitPrint` + `PrintToFileName` — полностью программно, без UI.
 - **Без COM:** нативный Revit API, не зависит от внешних библиотек.
-- **R19+:** работает на всех целевых версиях Revit (принтер встроен в Windows 10+).
-- **Headless-готовность:** на CI/Telegram Bot сервере требуется Windows 10+ с установленным принтером (по умолчанию он есть). Без принтера — fail с понятной ошибкой в логе, либо кнопка неактивна (см. `CanExport`).
+- **R19+:** работает на всех целевых версиях Revit.
+- **Headless-готовность:** на CI/Telegram Bot сервере требуется Windows с установленным принтером. Без принтера — fail с понятной ошибкой в логе, либо кнопка неактивна (см. `CanExport`).
 
 ### Per-group печать с нестандартными форматами (M2.6 follow-up)
 
@@ -164,11 +164,11 @@ PrinterPdfProcessor.Execute(uidoc, request):
 | `SheetSizeToleranceMm` | `int` | `5` | Допуск в мм при сравнении с ISO. |
 | `PaperFormat` | `PaperFormat` enum | `A3` | Default для `AutoDetectSheetFormat=false` и для fallback при неудачном создании custom. |
 | `Orientation` | `PageOrientationType` | `Landscape` | Default для `AutoDetectSheetFormat=false`. |
-| `PrinterName` | `string` | `"Microsoft Print to PDF"` | Имя принтера в Windows. |
+| `PrinterName` | `string` | `string.Empty` | Имя принтера в Windows. |
 
 ### Известные ограничения
 
-- **Custom paper sizes через WinSpool:** работает на «Microsoft Print to PDF» через `AddForm` — нужно тестирование на реальном принтере (lab testing). Если драйвер принтера игнорирует `AddForm` (некоторые драйверы PDF это делают) — fallback на ISO-формат из `PaperFormat`.
+- **Custom paper sizes через WinSpool:** работает через `AddForm` — нужно тестирование на реальном принтере (lab testing). Если драйвер принтера игнорирует `AddForm` (некоторые драйверы PDF это делают) — fallback на ISO-формат из `PaperFormat`.
 - **Per-sheet InSession перезапись:** модифицируем `PrintSetup.InSession` на каждой группе. Если пользователь открывает Print Dialog между группами (вряд ли в headless, но возможно) — может увидеть промежуточное состояние.
 - **Mutex timeout:** `AddForm` mutex ждёт 30 сек. Если два процесса Revit пытаются одновременно создать один формат — второй ждёт. Таймаут подобран эмпирически.
 
@@ -248,7 +248,7 @@ PrinterPdfProcessor.Execute(uidoc, request):
 ### ✅ Завершено: миграция PDF на виртуальный принтер (M2.6, 2026-06-16)
 
 - Старый `PdfExportProcessor` (internal Revit API) **полностью удалён**
-- Новый `PrinterPdfProcessor` — печать через `doc.PrintManager.SubmitPrint` на «Microsoft Print to PDF»
+- Новый `PrinterPdfProcessor` — печать через `doc.PrintManager.SubmitPrint` на виртуальный принтер
 - Склейка и закладки через **iTextSharp 5.5.13.5** (LGPL/MPL, поддерживает net47+)
 - `PrinterPdfConfig` — singleton, defaults в коде (без `appsettings.json`)
 - PDF доступен на **всех версиях Revit, включая 2019** (без `#if !REVIT2019`)

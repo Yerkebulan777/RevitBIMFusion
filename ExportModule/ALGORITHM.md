@@ -8,10 +8,10 @@
 
 ### `PrinterPdfProcessor` (все версии Revit, включая 2019)
 
-> **Замена `PdfExportProcessor` (M2.6, готово 2026-06-16).** Вместо внутреннего PDF-экспорта Revit API (`PDFExportOptions`, `doc.Export`) используется **«Microsoft Print to PDF»** (встроен в Windows 10+) через нативный `doc.PrintManager.SubmitPrint(viewSheet)`.
+> **Замена `PdfExportProcessor` (M2.6, готово 2026-06-16).** Вместо внутреннего PDF-экспорта Revit API (`PDFExportOptions`, `doc.Export`) используется виртуальный PDF-принтер через нативный `doc.PrintManager.SubmitPrint(viewSheet)`.
 
 - **Мотивация:** внутренний Revit PDF-экспорт (`doc.Export` с `PDFExportOptions`) приводил к перекрёстному загрязнению листов при параллельном экспорте из нескольких процессов Revit. Виртуальный принтер, обрабатывающий одновременные задания, путал выходные файлы.
-- **Принтер:** «Microsoft Print to PDF» — встроен в Windows 10+. Не требует установки. На headless/CI-серверах без GUI — `SubmitPrint` бросает exception, `SheetExportService` логирует ошибку per-sheet.
+- **Принтер:** любой установленный в системе виртуальный PDF-принтер (задается в `PrinterPdfConfig`). На headless/CI-серверах без GUI — `SubmitPrint` бросает exception, `SheetExportService` логирует ошибку per-sheet.
 - **Per-sheet печать:** для каждого листа — `doc.PrintManager.SelectNewPrintDriver(_config.PrinterName)` + `PrintToFileName` + `SubmitPrint(viewSheet)`. Temp файл в `%TEMP%` (или `_config.TempDirectory`) с GUID в имени для изоляции параллельных процессов.
 - **Изоляция:** каждый лист → временный PDF с уникальным GUID (`{RevitFileName}_{Guid.NewGuid():N}_{SheetNumber}.pdf`) → склейка в итоговый PDF через **iTextSharp 5.5.13.5** (LGPL/MPL).
 - **PDF merge:** `PdfMerger.Combine(items, outputPath, addBookmarks)` — `PdfCopy` склеивает все temp PDF, добавляет outline-закладки по номерам листов на первую страницу каждого листа.
@@ -73,7 +73,7 @@ public interface IExportProcessor
 - Только чтение — приватный конструктор, фабрики `Success(outputPath, duration)`, `Failure(message)`.
 
 ### `PrinterPdfConfig` (singleton, M2.6)
-- `PrinterName` (default `"Microsoft Print to PDF"`), `UseColor`, `PaperFormat` (enum: A0..A4, Letter, Tabloid), `Orientation` (Portrait, Landscape), `Dpi` (300), `ContinueOnError`, `TempDirectory` (null = `%TEMP%`), `AddBookmarks` (true), `MergeToOnePdf` (true).
+- `PrinterName` (default `string.Empty`), `UseColor`, `PaperFormat` (enum: A0..A4, Letter, Tabloid), `Orientation` (Portrait, Landscape), `Dpi` (300), `ContinueOnError`, `TempDirectory` (null = `%TEMP%`), `AddBookmarks` (true), `MergeToOnePdf` (true).
 - Defaults захардкожены в свойствах. Изменить — отредактировать инициализатор в `ExportModuleModule.RegisterServices` (одна строка, в коде).
 - **Семантика fallback:** `PaperFormat` / `Orientation` / `Dpi` действуют как **fallback** для листов без TitleBlock или когда создание custom paper size не удалось. Реальный размер бумаги per-sheet определяется в `doc.PrintManager` через драйвер принтера.
 
@@ -104,7 +104,7 @@ public interface IExportProcessor
 
 ### `FileValidator` (M2.6)
 
-Проверка, что файл создан на диске, с bounded retry. Принтеры (особенно «Microsoft Print to PDF») пишут в файл асинхронно после возврата из `SubmitPrint` — между «SubmitPrint вернул true» и реальным появлением файла может пройти 100-500 мс.
+Проверка, что файл создан на диске, с bounded retry. Принтеры пишут в файл асинхронно после возврата из `SubmitPrint` — между «SubmitPrint вернул true» и реальным появлением файла может пройти 100-500 мс.
 - `VerifyFileWithRetry(filePath, logger, retries, delayMs)` → `true` если файл появился и его размер > 0.
 - Используется: `PrinterPdfProcessor` после каждого `SubmitPrint`.
 
@@ -164,7 +164,7 @@ public interface IExportProcessor
 - `ExportModule/Configuration/PrinterPdfConfig.cs` — DTO конфига (singleton, defaults в коде)
 
 **Ключевые архитектурные решения:**
-1. **Принтер** — «Microsoft Print to PDF» (встроен в Windows 10+, не требует установки/COM). Не рассматривали PDFCreator (COM overhead, требует установки), PDF24 (registry + CLI), BullZip (лицензия).
+1. **Принтер** — любой установленный в системе виртуальный PDF-принтер (не требует COM). Не рассматривали PDFCreator (COM overhead, требует установки), PDF24 (registry + CLI), BullZip (лицензия).
 2. **PDF merge** — iTextSharp 5.5.13.5 (LGPL/MPL, net47+). PDFsharp 5.x **не существует** на nuget.org (только 6.x для net6+), поэтому отказались от PDFsharp.
 3. **Конфиг в коде** — по решению PM, без `appsettings.json`. Defaults в свойствах `PrinterPdfConfig`, переопределение через инициализатор в `ExportModuleModule.RegisterServices`.
 4. **Без `WinSpool P/Invoke` / format grouping** — отложено (YAGNI, см. M2.6‑followup в ROADMAP).

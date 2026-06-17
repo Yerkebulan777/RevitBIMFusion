@@ -19,5 +19,5 @@ namespace RevitBIMFusion.Commands.Dispatched;
 /// хендлер показывает диалог выбора task-файла.
 /// </para>
 /// </remarks>
-[CommandBehavior(TransactionMode.ReadOnly, RegenerationOption.Manual)]
+[CommandBehavior(TransactionMode.Manual, RegenerationOption.Manual)]
 public sealed class WorkerCommand : RevitCommand<WorkerCommandHandler>;

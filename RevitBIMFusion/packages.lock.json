@@ -456,6 +456,8 @@
         "type": "Project",
         "dependencies": {
           "CommonUtils": "[0.4.0-beta, )",
+          "Microsoft.Extensions.Logging.Abstractions": "[9.0.3, )",
+          "Nice3point.Revit.Extensions": "[2023.*, )",
           "RevitUtils": "[0.4.0-beta, )",
           "System.Text.Json": "[9.0.3, )",
           "iTextSharp": "[5.5.13.5, )"

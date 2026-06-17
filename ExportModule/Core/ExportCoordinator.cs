@@ -55,7 +55,7 @@ public class ExportCoordinator
                 string outputPath = result.OutputPath;
                 string folderToOpen = Directory.Exists(outputPath)
                     ? outputPath
-                    : File.Exists(outputPath) ? Path.GetDirectoryName(outputPath) ?? outputPath : Path.GetDirectoryName(outputPath) ?? outputPath;
+                    : Path.GetDirectoryName(outputPath) ?? string.Empty;
 
                 if (!string.IsNullOrEmpty(folderToOpen))
                 {

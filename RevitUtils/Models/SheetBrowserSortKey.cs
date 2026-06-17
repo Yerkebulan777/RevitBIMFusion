@@ -24,7 +24,7 @@ public sealed class SheetBrowserSortKey
     public int FallbackOrder { get; }
     public bool IsExplicit { get; }
 
-    public static SheetBrowserSortKey FromText(IEnumerable<string> folderPath, string? sortText, int fallbackOrder) => new(NormalizeFolderPath(folderPath), sortText ?? string.Empty, null, fallbackOrder, true);
+    public static SheetBrowserSortKey FromText(IEnumerable<string> folderPath, string? sortText, int fallbackOrder) => new(NormalizeFolderPath(folderPath), sortText, null, fallbackOrder, true);
 
     public static SheetBrowserSortKey FromNumber(IEnumerable<string> folderPath, double sortNumber, int fallbackOrder) => new(NormalizeFolderPath(folderPath), null, sortNumber, fallbackOrder, true);
 

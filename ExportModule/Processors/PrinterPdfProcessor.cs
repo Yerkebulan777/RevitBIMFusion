@@ -41,7 +41,7 @@ public sealed class PrinterPdfProcessor(
 
     /// <summary>
     /// Кнопка доступна только если принтер реально установлен в Windows
-    /// (проверка через <c>PrinterSettings.InstalledPrinters</c>).
+    /// (проверка через <c>PrinterSettings. InstalledPrinters</c>).
     /// </summary>
     public override bool CanExport(UIDocument uidoc) =>
         base.CanExport(uidoc)
@@ -85,10 +85,9 @@ public sealed class PrinterPdfProcessor(
 
             SysPaperSize? paperSize = ResolvePaperSize(group);
 
-            // Per-group setup InSession PrintSetting (транзакция не нужна — InSession transient)
-            bool setupOk = printSettingsManager.SetupPrintSetting(
-                doc, config.PrinterName, group.FormatName,
-                group.Orientation, group.IsColorEnabled, paperSize);
+        bool setupOk = printSettingsManager.SetupPrintSetting(
+            doc, config.PrinterName, group.FormatName,
+            group.Orientation, group.IsColorEnabled, paperSize);
 
             if (!setupOk)
             {
@@ -112,7 +111,6 @@ public sealed class PrinterPdfProcessor(
             }
         }
 
-        // Восстанавливаем дефолтные настройки печати
         printSettingsManager.RestoreDefaultSettings(doc, config.PrinterName);
 
         int errorsCount = errors.Count;

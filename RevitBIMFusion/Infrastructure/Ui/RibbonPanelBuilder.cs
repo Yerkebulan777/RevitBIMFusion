@@ -32,7 +32,7 @@ internal static class RibbonPanelBuilder
             .SetAvailabilityController<ViewAvailability>()
             .SetImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon16.png")
             .SetLargeImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon32.png")
-            .SetToolTip("Экспорт листов в PDF (Microsoft Print to PDF)");
+            .SetToolTip("Экспорт листов в PDF");
 
         _ = panel.AddPushButton<WorkerCommand>(" Worker ")
             .SetToolTip("Run a BIM command by the Worker contract (TaskFile/ResultFile JSON). Production: launched by Worker with a task-file CLI arg. Manual debug: pick a task JSON to simulate a Worker invocation.");

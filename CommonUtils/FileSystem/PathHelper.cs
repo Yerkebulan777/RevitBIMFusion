@@ -54,7 +54,7 @@ public static class PathHelper
     {
         SearchOption opt = SearchOption.TopDirectoryOnly;
         DirectoryInfo? dirInfo = Directory.GetParent(filePath);
-        return dirInfo == null ? Path.GetDirectoryName(filePath) ?? filePath : dirInfo.FindFolder(pattern, opt) ?? dirInfo.FullName;
+        return dirInfo == null ? (Path.GetDirectoryName(filePath) ?? filePath) : (dirInfo.FindFolder(pattern, opt) ?? dirInfo.FullName);
     }
 
     /// <summary>
@@ -173,7 +173,7 @@ public static class PathHelper
     {
         inputPath = Path.GetFullPath(inputPath);
 
-#if WINDOWS
+#if NETFRAMEWORK
         // Registry.CurrentUser and OpenSubKey are available only on Windows.
         // Guard the entire block so the method remains callable on cross-platform
         // tests (where Microsoft.Win32.Registry throws PlatformNotSupportedException).
@@ -184,7 +184,7 @@ public static class PathHelper
 
         try
         {
-            using RegistryKey? key = Registry.CurrentUser.OpenSubKey("Network\\" + inputPath[0]);
+            using Microsoft.Win32.RegistryKey? key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey("Network\\" + inputPath[0]);
             if (key?.GetValue("RemotePath") is string remotePath && !string.IsNullOrEmpty(remotePath))
             {
                 inputPath = remotePath + inputPath.Substring(2);

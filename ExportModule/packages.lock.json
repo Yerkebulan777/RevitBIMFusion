@@ -11,6 +11,18 @@
           "BouncyCastle.Cryptography": "2.6.2"
         }
       },
+      "Microsoft.Extensions.Logging.Abstractions": {
+        "type": "Direct",
+        "requested": "[9.0.3, )",
+        "resolved": "9.0.3",
+        "contentHash": "H/MBMLt9A/69Ux4OrV7oCKt3DcMT04o5SCqDolulzQA66TLFEpYYb4qedMs/uwrLtyHXGuDGWKZse/oa8W9AZw==",
+        "dependencies": {
+          "Microsoft.Extensions.DependencyInjection.Abstractions": "9.0.3",
+          "System.Buffers": "4.5.1",
+          "System.Diagnostics.DiagnosticSource": "9.0.3",
+          "System.Memory": "4.5.5"
+        }
+      },
       "Nice3point.Revit.Api.AdWindows": {
         "type": "Direct",
         "requested": "[2023.*, )",
@@ -40,6 +52,12 @@
         "requested": "[2023.*, )",
         "resolved": "2023.1.90",
         "contentHash": "QrXZG4n180yX0Qx/2qJp3f2RNbDa8O9iwkdKc8sxq3DAjiM0gAJgRqkWQNBEJfDjsCHRBjiHx6ggjWrZnh+4aQ=="
+      },
+      "Nice3point.Revit.Extensions": {
+        "type": "Direct",
+        "requested": "[2023.*, )",
+        "resolved": "2023.5.2",
+        "contentHash": "MnPg3IT2YO3xIFZraDo1k+QOUpNMLyJX948SvsNmHrV5OnOl9vP5MK7Ob6aeDCKhSRKyy/XV+8Aw5hCtQiH4fA=="
       },
       "PolySharp": {
         "type": "Direct",
@@ -159,24 +177,6 @@
           "CommonUtils": "[0.4.0-beta, )",
           "Nice3point.Revit.Extensions": "[2023.*, )"
         }
-      },
-      "Microsoft.Extensions.Logging.Abstractions": {
-        "type": "CentralTransitive",
-        "requested": "[9.0.3, )",
-        "resolved": "9.0.3",
-        "contentHash": "H/MBMLt9A/69Ux4OrV7oCKt3DcMT04o5SCqDolulzQA66TLFEpYYb4qedMs/uwrLtyHXGuDGWKZse/oa8W9AZw==",
-        "dependencies": {
-          "Microsoft.Extensions.DependencyInjection.Abstractions": "9.0.3",
-          "System.Buffers": "4.5.1",
-          "System.Diagnostics.DiagnosticSource": "9.0.3",
-          "System.Memory": "4.5.5"
-        }
-      },
-      "Nice3point.Revit.Extensions": {
-        "type": "CentralTransitive",
-        "requested": "[2023.*, )",
-        "resolved": "2023.5.2",
-        "contentHash": "MnPg3IT2YO3xIFZraDo1k+QOUpNMLyJX948SvsNmHrV5OnOl9vP5MK7Ob6aeDCKhSRKyy/XV+8Aw5hCtQiH4fA=="
       },
       "Nice3point.Revit.Toolkit": {
         "type": "CentralTransitive",
