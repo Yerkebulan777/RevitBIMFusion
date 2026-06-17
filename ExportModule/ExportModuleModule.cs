@@ -1,5 +1,4 @@
 using ExportModule.Commands;
-using ExportModule.Configuration;
 using ExportModule.Core;
 using ExportModule.Infrastructure;
 using ExportModule.Processors;
@@ -12,13 +11,10 @@ public static class ExportModuleModule
 {
     public static void RegisterServices(IServiceCollection services)
     {
-        // Configuration: PDF printer settings — values defined in code via PrinterPdfConfig defaults.
-        _ = services.AddSingleton(new PrinterPdfConfig());
 
         // Service layer — stateless, safe as Singleton
         _ = services.AddSingleton<DirectoryService>();
         _ = services.AddSingleton<SheetExportService>();
-        _ = services.AddSingleton<PdfMerger>();
 
         // Follow-up: per-group print setup + custom paper size management
         _ = services.AddSingleton<PrintSettingsManager>();

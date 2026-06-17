@@ -11,16 +11,17 @@ namespace ExportModule.Services;
 /// <summary>
 /// Слияние PDF-файлов с добавлением закладок.
 /// </summary>
-public sealed class PdfMerger(ILogger<PdfMerger> logger)
+public static class PdfMerger
 {
     /// <summary>
     /// Объединяет временные PDF в один файл.
     /// </summary>
     /// <param name="items">Пары (модель листа, путь к файлу).</param>
     /// <param name="outputPath">Путь к итоговому файлу.</param>
+    /// <param name="logger">Логгер для диагностических сообщений.</param>
     /// <param name="addBookmarks">Добавлять ли закладки (по умолчанию true).</param>
     /// <returns>True, если успешно.</returns>
-    public bool Combine(IReadOnlyList<(SheetModel Sheet, string TempFilePath)>? items, string outputPath, bool addBookmarks = true)
+    public static bool Combine(IReadOnlyList<(SheetModel Sheet, string TempFilePath)>? items, string outputPath, ILogger logger, bool addBookmarks = true)
     {
         if (items is null || items.Count == 0)
         {
@@ -36,8 +37,8 @@ public sealed class PdfMerger(ILogger<PdfMerger> logger)
 
         try
         {
-            int totalPages = MergePages(items, outputPath, addBookmarks);
-            return FinalizeMerge(items.Count, totalPages, outputPath);
+            int totalPages = MergePages(items, outputPath, addBookmarks, logger);
+            return FinalizeMerge(items.Count, totalPages, outputPath, logger);
         }
         catch (Exception ex)
         {
@@ -51,10 +52,11 @@ public sealed class PdfMerger(ILogger<PdfMerger> logger)
     /// Открывает <see cref="PdfCopy"/> на запись и прогоняет все страницы.
     /// Возвращает количество записанных страниц.
     /// </summary>
-    private int MergePages(
+    private static int MergePages(
         IReadOnlyList<(SheetModel Sheet, string TempFilePath)> items,
         string outputPath,
-        bool addBookmarks)
+        bool addBookmarks,
+        ILogger logger)
     {
         using FileStream stream = new(outputPath, FileMode.Create);
         using Document document = new();
@@ -65,7 +67,7 @@ public sealed class PdfMerger(ILogger<PdfMerger> logger)
 
         foreach ((SheetModel sheet, string tempPath) in items)
         {
-            totalPages = AppendSheetPages(copy, sheet, tempPath, addBookmarks, totalPages);
+            totalPages = AppendSheetPages(copy, sheet, tempPath, addBookmarks, totalPages, logger);
         }
 
         return totalPages;
@@ -76,7 +78,7 @@ public sealed class PdfMerger(ILogger<PdfMerger> logger)
     /// Закладка ставится только на первую страницу (для многостраничных листов).
     /// Возвращает обновлённый счётчик totalPages.
     /// </summary>
-    private int AppendSheetPages(PdfCopy copy, SheetModel sheet, string tempPath, bool addBookmarks, int totalPages)
+    private static int AppendSheetPages(PdfCopy copy, SheetModel sheet, string tempPath, bool addBookmarks, int totalPages, ILogger logger)
     {
         if (!File.Exists(tempPath))
         {
@@ -88,7 +90,7 @@ public sealed class PdfMerger(ILogger<PdfMerger> logger)
 
         for (int pageNum = 1; pageNum <= reader.NumberOfPages; pageNum++)
         {
-            totalPages = AppendSinglePage(copy, sheet, reader, pageNum, addBookmarks, totalPages);
+            totalPages = AppendSinglePage(copy, sheet, reader, pageNum, addBookmarks, totalPages, logger);
         }
 
         return totalPages;
@@ -98,7 +100,7 @@ public sealed class PdfMerger(ILogger<PdfMerger> logger)
     /// Добавляет одну страницу в <see cref="PdfCopy"/>; ставит закладку если это первая
     /// страница листа и <paramref name="addBookmarks"/> = true.
     /// </summary>
-    private int AppendSinglePage(PdfCopy copy, SheetModel sheet, PdfReader reader, int pageNum, bool addBookmarks, int totalPages)
+    private static int AppendSinglePage(PdfCopy copy, SheetModel sheet, PdfReader reader, int pageNum, bool addBookmarks, int totalPages, ILogger logger)
     {
         try
         {
@@ -135,7 +137,7 @@ public sealed class PdfMerger(ILogger<PdfMerger> logger)
     /// <summary>
     /// Логирует результат merge и удаляет пустой выходной файл (если страниц 0).
     /// </summary>
-    private bool FinalizeMerge(int sheetCount, int totalPages, string outputPath)
+    private static bool FinalizeMerge(int sheetCount, int totalPages, string outputPath, ILogger logger)
     {
         if (totalPages == 0)
         {

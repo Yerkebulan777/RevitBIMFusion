@@ -1,4 +1,3 @@
-using ExportModule.Configuration;
 using ExportModule.Infrastructure.Native;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Models;
@@ -13,10 +12,9 @@ namespace ExportModule.Infrastructure;
 /// Группировка листов по физическому формату и поиск/создание форматов бумаги
 /// на уровне драйвера принтера (WinSpool).
 /// Размеры хранятся в микрометрах (µm); сравнение в <see cref="FindPaper"/> идёт в тех же единицах.
-/// <c>PrinterPdfConfig.SheetSizeTolerance</c> (мм) — допуск по каждой стороне при поиске
-/// существующего формата в драйвере принтера и ISO-сопоставлении.
+/// Допуск 5 мм по каждой стороне при поиске существующего формата в драйвере принтера и ISO-сопоставлении.
 /// </summary>
-public sealed class CustomPaperSizeManager(ILogger<CustomPaperSizeManager> logger, PrinterPdfConfig config)
+public sealed class CustomPaperSizeManager(ILogger<CustomPaperSizeManager> logger)
 {
     private readonly ConcurrentDictionary<(string PrinterName, double MinUm, double MaxUm), SysPaperSize> _lookupCache = new();
 
@@ -30,8 +28,9 @@ public sealed class CustomPaperSizeManager(ILogger<CustomPaperSizeManager> logge
     ];
 
     private const string GlobalMutexName = "Global\\{{{AddPrinterFormat}}}";
-    private readonly int _toleranceUm = config.SheetSizeTolerance * 1000;
-    private readonly int _toleranceMm = config.SheetSizeTolerance;
+    private const int SheetSizeToleranceMm = 5;
+    private const int _toleranceUm = SheetSizeToleranceMm * 1000;
+    private const int _toleranceMm = SheetSizeToleranceMm;
 
     private const int TimeoutMs = 100;
 

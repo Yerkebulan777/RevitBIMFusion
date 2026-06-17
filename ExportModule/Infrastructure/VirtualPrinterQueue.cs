@@ -27,8 +27,8 @@ internal sealed class VirtualPrinterQueue : IDisposable
 
     private VirtualPrinterQueue(VirtualPrinterBase[] installed, Mutex[] mutexes, int acquiredIndex)
     {
-        _installed = installed;
         _mutexes = mutexes;
+        _installed = installed;
         _acquiredIndex = acquiredIndex;
     }
 
@@ -39,6 +39,7 @@ internal sealed class VirtualPrinterQueue : IDisposable
     public static VirtualPrinterQueue? TryAcquire(TimeSpan timeout)
     {
         VirtualPrinterBase[] installed = [.. _allPrinters.Where(p => p.IsInstalled())];
+
         if (installed.Length == 0)
         {
             return null;
@@ -47,6 +48,7 @@ internal sealed class VirtualPrinterQueue : IDisposable
         Mutex[] mutexes = [.. installed.Select(p => new Mutex(false, $@"Global\VirtualPrinter_{p.PrinterName}"))];
 
         int idx;
+
         try
         {
             idx = WaitHandle.WaitAny(mutexes, timeout);
@@ -77,12 +79,17 @@ internal sealed class VirtualPrinterQueue : IDisposable
         }
 
         _disposed = true;
+
         try
-        { _mutexes[_acquiredIndex].ReleaseMutex(); }
-        catch (ApplicationException) { }
-        foreach (Mutex m in _mutexes)
         {
-            m.Dispose();
+            _mutexes[_acquiredIndex].ReleaseMutex();
+        }
+        finally
+        {
+            foreach (Mutex m in _mutexes)
+            {
+                m.Dispose();
+            }
         }
     }
 }

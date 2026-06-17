@@ -1,7 +1,6 @@
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 using CommonUtils.FileSystem;
-using ExportModule.Configuration;
 using ExportModule.Core;
 using ExportModule.Infrastructure;
 using ExportModule.Infrastructure.Printers;
@@ -23,9 +22,7 @@ namespace ExportModule.Processors;
 public sealed class PrinterPdfProcessor(
     ILogger<PrinterPdfProcessor> logger,
     DirectoryService directoryService,
-    PrinterPdfConfig config,
     SheetExportService sheetExportService,
-    PdfMerger pdfMerger,
     PrintSettingsManager printSettingsManager,
     CustomPaperSizeManager paperSizeManager) : SheetProcessorBase(logger, directoryService)
 {
@@ -41,6 +38,7 @@ public sealed class PrinterPdfProcessor(
     protected override ExportResult ExportCore(Document doc, List<SheetModel> sheets, string exportDir, ExportRequest request)
     {
         using var queue = VirtualPrinterQueue.TryAcquire(TimeSpan.FromMinutes(30));
+
         if (queue is null)
         {
             return ExportResult.Failure(
@@ -74,23 +72,24 @@ public sealed class PrinterPdfProcessor(
         {
             foreach (SheetFormatGroup group in groups)
             {
-                _ = paperSizeManager.GetOrCreatePaperSize(printerName, group.MinSideMm, group.MaxSideMm, out SysPaperSize? paperSize);
-
-                if (!printSettingsManager.SetupPrintSetting(doc, printerName, group.FormatName, group.Orientation, group.IsColorEnabled, paperSize))
+                if (paperSizeManager.GetOrCreatePaperSize(printerName, group.MinSideMm, group.MaxSideMm, out SysPaperSize? paperSize))
                 {
-                    errors.AddError("Failed to setup print setting for {Format}", group.FormatName);
-                    logger.LogWarning("Skipping format group {Format} - setup failed", group.FormatName);
-                    continue;
-                }
+                    if (!printSettingsManager.SetupPrintSetting(doc, printerName, group.FormatName, group.Orientation, group.IsColorEnabled, paperSize))
+                    {
+                        errors.AddError("Failed to setup print setting for {Format}", group.FormatName);
+                        logger.LogWarning("Skipping format group {Format} - setup failed", group.FormatName);
+                        continue;
+                    }
 
-                SheetExportBatchResult groupResult = sheetExportService.ExportSheets(
-                    group.Sheets,
-                    sheet => TryPrintSheet(sheet, doc, printManager, tempDir, revitFileName, printerName, printed),
-                    stopOnFirstError: !config.ContinueOnError);
+                    SheetExportBatchResult groupResult = sheetExportService.ExportSheets(
+                        group.Sheets,
+                        sheet => TryPrintSheet(sheet, doc, printManager, tempDir, revitFileName, printerName, printed),
+                        stopOnFirstError: false);
 
-                if (groupResult.Errors.HasErrors)
-                {
-                    errors.AddError("Format {Format}: {ErrorCount} error(s): {Details}", group.FormatName, groupResult.Errors.Count, groupResult.Errors.ToString().TrimEnd());
+                    if (groupResult.Errors.HasErrors)
+                    {
+                        errors.AddError("Format {Format}: {ErrorCount} error(s): {Details}", group.FormatName, groupResult.Errors.Count, groupResult.Errors.ToString().TrimEnd());
+                    }
                 }
             }
         }
@@ -154,7 +153,7 @@ public sealed class PrinterPdfProcessor(
 
         List<(SheetModel Sheet, string TempFilePath)> ordered = [.. printed.OrderBy(x => x.Sheet.SheetNumber, StringComparer.OrdinalIgnoreCase)];
         string finalPath = Path.Combine(exportDir, $"{revitFileName}{FileExtension}");
-        bool merged = pdfMerger.Combine(ordered, finalPath);
+        bool merged = PdfMerger.Combine(ordered, finalPath, logger);
         PathHelper.CleanupFiles(ordered.Select(x => x.TempFilePath), logger);
 
         if (!merged)
