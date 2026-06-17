@@ -165,6 +165,7 @@ public sealed class MyHandler(ILogger<MyHandler> logger, MyService service) : IC
 - Use latest C# language features compatible with both target frameworks
 - Follow constructor injection pattern for dependencies
 - Use records for immutable data structures where appropriate
+- **Laconic code**: eliminate shallow wrappers, single-use pass-through variables, and duplicated patterns. Prefer inlining over indirection that adds no value.
 
 ### Documentation Standards
 - **ALWAYS read the relevant `AGENTS.md` and any `ALGORITHM.md` before touching a module** — they contain constraints not obvious from the code.

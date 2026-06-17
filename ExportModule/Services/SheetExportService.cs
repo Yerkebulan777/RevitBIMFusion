@@ -12,7 +12,6 @@ public sealed record SheetExportBatchResult(
     ErrorCollector Errors)
 {
     public bool HasFailures => Errors.HasErrors;
-    public bool AllSucceeded => SuccessCount == TotalCount && !Errors.HasErrors;
 }
 
 /// <summary>
@@ -145,6 +144,6 @@ public sealed class SheetExportService(ILogger<SheetExportService> logger)
 
         logger.LogInformation(
             "Export finished: {Processed} of {Total} sheets processed ({Success} ok, {Failed} failed)",
-            total, total, successCount, failedCount);
+            successCount + failedCount, total, successCount, failedCount);
     }
 }

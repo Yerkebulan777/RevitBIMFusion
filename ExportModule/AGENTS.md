@@ -93,33 +93,30 @@ Per-group настройка печати и поддержка нестанда
 ### Поток печати PDF (PrinterPdfProcessor)
 
 ```
-PrinterPdfProcessor.Execute(uidoc, request):
-  ├─ CanExport(uidoc) — базовая + IsPrinterInstalled(config.PrinterName)
-  ├─ DI: PrinterPdfConfig, PrintSettingsManager, CustomPaperSizeManager
+PrinterPdfProcessor.ExportCore(doc, sheets, exportDir, request):
+  ├─ CanExport(uidoc) — IsPrinterInstalled(config.PrinterName)
   ├─ SelectNewPrintDriver(config.PrinterName), PrintToFile = true
-  ├─ ResolveGroups(sheets):
-  │   ├─ если AutoDetectSheetFormat=true: CustomPaperSizeManager.Group(sheets)
-  │   └─ если false: одна группа с дефолтным PaperFormat (legacy)
+  ├─ CustomPaperSizeManager.Group(sheets) → IReadOnlyList<SheetFormatGroup>
   │
   ├─ Для каждой SheetFormatGroup:
-  │   ├─ ResolvePaperSize(group):
-  │   │   ├─ ISO (A0–A4): FindMatchingPaperSize в существующих
-  │   │   └─ Custom: CustomPaperSizeManager.GetOrCreatePaperSize → AddForm через WinSpool
+  │   ├─ GetOrCreatePaperSize(printer, minMm, maxMm) → SysPaperSize?
+  │   │   └─ Custom: WinSpool AddForm (mutex-защита) → повторный FindPaper
   │   ├─ PrintSettingsManager.SetupPrintSetting(doc, printer, format, orient, color, paperSize)
-  │   │   └─ модифицирует InSession PrintSetting (PaperSize/Orientation/ColorDepth) + Apply()
-  │   └─ SheetExportService.ExportSheets(group.Sheets, perSheetPrint, stopOnFirstError)
-  │       └─ perSheetPrint: tempFile = {RevitFile}_{GUID}_{Sheet}.pdf → SubmitPrint → FileValidator
+  │   │   └─ InSession PrintSetting: PaperSize/Orientation/ColorDepth + Apply()
+  │   └─ SheetExportService.ExportSheets(group.Sheets, TryPrintSheet, stopOnFirstError)
+  │       └─ TryPrintSheet: tempFile = {RevitFile}_{GUID}_{Sheet}.pdf → SubmitPrint → FileValidator
   │
   ├─ PrintSettingsManager.RestoreDefaultSettings (возврат InSession)
-  ├─ Сортировка printed по SheetNumber
-  ├─ PdfMerger.Combine(ordered, finalPath, addBookmarks)
-  │   └─ iTextSharp: PdfCopy → per-sheet PdfReader → AddPage + PdfOutline bookmarks
-  ├─ Cleanup temp-файлов
-  └─ Return:
-       - все OK        → ExportResult.Success(finalPath, elapsed)
-       - частично      → ExportResult.Failure("Exported N/M sheets to {path}. Errors: ...")
-       - ничего        → ExportResult.Failure("No sheets printed. Errors: ...")
-       - merge failed  → ExportResult.Failure("PDF merge failed after N/M sheets printed. ...")
+  └─ FinalizeExport:
+      ├─ Сортировка printed по SheetNumber
+      ├─ PdfMerger.Combine(ordered, finalPath)
+      │   └─ iTextSharp: PdfCopy → per-sheet PdfReader → AddPage + PdfOutline bookmarks
+      ├─ Cleanup temp-файлов
+      └─ Return:
+           - все OK        → ExportResult.Success(finalPath, elapsed)
+           - частично      → ExportResult.Failure("Exported N/M sheets to {path}. Errors: ...")
+           - ничего        → ExportResult.Failure("No sheets printed. Errors: ...")
+           - merge failed  → ExportResult.Failure("PDF merge failed after N/M sheets printed. ...")
 ```
 
 ## Принтер для PDF (M2.6)
@@ -280,8 +277,8 @@ PrinterPdfProcessor.Execute(uidoc, request):
   ISO-форматов A0–A4 в `PrinterSettings.PaperSizes`. Опечатка `treshold` → `threshold` заодно.
 - **`GetOrCreatePaperSize`** — убран безусловный `throw InvalidOperationException` в конце метода.
   Теперь возвращает `bool`, при `paperSize == null` пишет `LogWarning` (без падения).
-  `PrinterPdfProcessor.ResolvePaperSize` уже корректно обрабатывает `null` → группа пропускается
-  через `ApplyGroupSettings` → лист идёт в `ErrorCollector` с понятным сообщением.
+  `PrinterPdfProcessor.ExportCore` корректно обрабатывает `null` paperSize → группа пропускается,
+  ошибка записывается в `ErrorCollector` с понятным сообщением.
 - **Doc-комментарий** класса уточнён: размеры в **µm**, `Tolerance = 5000 µm = 5 mm`
   (раньше говорилось «в миллиметрах», что вводило в заблуждение).
 - **`PostCloseDelayMs`** снижен с **1000 мс → 100 мс**. `ClosePrinter` синхронный; 1 сек паузы
