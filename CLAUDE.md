@@ -142,7 +142,7 @@ public sealed class MyHandler(ILogger<MyHandler> logger, MyService service) : IC
 
 ### Feature Modules
 - **ExportModule**: Export to various formats (PDF, DWG, NWC) via `ExportCoordinator` + `IExportProcessor` implementations
-- **WorkerBridge**: BIM Worker contract implementation (`TaskFile` / `ResultFile` JSON; см. [`Docs/BimPluginContract.md`](Docs/BimPluginContract.md)); production executor `BimTaskExecutor` in host (`RevitBIMFusion/Infrastructure/Worker/`)
+- **WorkerBridge**: BIM Worker contract implementation (`TaskFile` / `ResultFile` JSON; see [`Docs/BimPluginContract.md`](Docs/BimPluginContract.md)); production executor `BimTaskExecutor` in host (`RevitBIMFusion/Infrastructure/Worker/`)
 
 ## Key Configuration Files
 
@@ -168,8 +168,8 @@ public sealed class MyHandler(ILogger<MyHandler> logger, MyService service) : IC
 - **Laconic code**: eliminate shallow wrappers, single-use pass-through variables, and duplicated patterns. Prefer inlining over indirection that adds no value.
 
 ### Documentation Standards
-- **ALWAYS read the relevant `AGENTS.md` and any `ALGORITHM.md` before touching a module** — they contain constraints not obvious from the code.
-- **ALWAYS update documentation when making changes**: if you add/remove/rename a class, method, public API, or configuration, update the corresponding `AGENTS.md`, `ALGORITHM.md`, or `Docs/*.md` file in the same commit.
+- **ALWAYS read the relevant `AGENTS.md` before touching a module** — it contains constraints not obvious from the code.
+- **ALWAYS update documentation when making changes**: if you add/remove/rename a class, method, public API, or configuration, update the corresponding `AGENTS.md` or `Docs/*.md` file in the same commit.
 - When adding a new module, create its `AGENTS.md` following the structure of existing ones.
 - When changing contract formats (e.g. `TaskFile`/`ResultFile` JSON), update [`Docs/BimPluginContract.md`](Docs/BimPluginContract.md).
 - When changing the architecture, startup flow, or command pattern, update [`Docs/Architecture.md`](Docs/Architecture.md).
@@ -177,26 +177,23 @@ public sealed class MyHandler(ILogger<MyHandler> logger, MyService service) : IC
 
 ### Performance Considerations
 
-Паттерны для больших моделей — [`Docs/Performance.md`](Docs/Performance.md).
+Patterns for large models are documented in [`Docs/Performance.md`](Docs/Performance.md).
 
 ### Common Patterns
 
-Примеры транзакций, `FilteredElementCollector`, условной компиляции — [`CONTRIBUTING.md`](CONTRIBUTING.md).
+Examples for transactions, `FilteredElementCollector`, and conditional compilation are documented in [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ## Module-Specific Documentation
 
 Each module has its own `AGENTS.md` — load only what's relevant to the task to keep context lean:
 
-| Module | AGENTS.md | Содержимое |
+| Module | AGENTS.md | Contents |
 |--------|-----------|-----------|
 | RevitBIMFusion (host) | [`RevitBIMFusion/AGENTS.md`](RevitBIMFusion/AGENTS.md) | DI setup, ribbon, dispatched commands, availability controllers |
 | ExportModule | [`ExportModule/AGENTS.md`](ExportModule/AGENTS.md) | Export flow, IExportProcessor, adding new formats |
 | WorkerBridge | [`WorkerBridge/AGENTS.md`](WorkerBridge/AGENTS.md) | TaskFile/ResultFile contract, atomic write, BimTaskExecutor |
 | CommonUtils | [`CommonUtils/AGENTS.md`](CommonUtils/AGENTS.md) | ICommandHandler, CommandContext, ServiceProviderHost, file system utilities |
 | RevitUtils | [`RevitUtils/AGENTS.md`](RevitUtils/AGENTS.md) | Revit API helpers by category (geometry, params, views, etc.) |
-
-Modules may also contain:
-- `ModuleName/ALGORITHM.md`: Detailed algorithm documentation
 
 ## Documentation
 
@@ -208,7 +205,7 @@ Modules may also contain:
 <!-- gitnexus:start -->
 # GitNexus — Code Intelligence
 
-This project is indexed by GitNexus as **RevitBIMFusion** (1230 symbols, 2298 relationships, 100 execution flows). Use the GitNexus MCP tools to understand code, assess impact, and navigate safely.
+This project is indexed by GitNexus as **RevitBIMFusion** (1183 symbols, 2233 relationships, 96 execution flows). Use the GitNexus MCP tools to understand code, assess impact, and navigate safely.
 
 > Index stale? Run `node .gitnexus/run.cjs analyze` from the project root — it auto-selects an available runner. No `.gitnexus/run.cjs` yet? `npx gitnexus analyze` (npm 11 crash → `npm i -g gitnexus`; #1939).
 

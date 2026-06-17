@@ -1,33 +1,32 @@
 # WorkerBridge — AI Agent Guide
 
-Принимает BIM-задачи через JSON-контракт (TaskFile/ResultFile).  
-Полный контракт: [`Docs/BimPluginContract.md`](../Docs/BimPluginContract.md)
+Accepts BIM tasks through the JSON contract (`TaskFile`/`ResultFile`).
+Full contract: [`Docs/BimPluginContract.md`](../Docs/BimPluginContract.md)
 
-> **Зависимости:** `WorkerBridge` зависит от `RevitUtils` (для `RevitUtils.Commands` — `ICommandHandler`, `CommandContext`) и от `CommonUtils` (для `PathHelper`). Revit API доступен транзитивно через `Nice3point.Revit.Api.RevitAPIUI` (`PrivateAssets="All"`).
+> **Dependencies:** `WorkerBridge` depends on `RevitUtils` for `RevitUtils.Commands` (`ICommandHandler`, `CommandContext`) and on `CommonUtils` for `PathHelper`. The Revit API is available transitively through `Nice3point.Revit.Api.RevitAPIUI` (`PrivateAssets="All"`).
 >
-> **Архитектурная граница:** любая новая бизнес-логика с Revit API внутри `WorkerBridge` — **архитектурная ошибка**. Выносите её в `RevitBIMFusion/Infrastructure/Worker/` (через `IBimTaskExecutor`) и вызывайте из host-кода. Правило — в [CONTRIBUTING.md → Слои зависимостей](../../CONTRIBUTING.md#слои-зависимостей-revitutils--nice3pointrevitextensions).
+> **Architecture boundary:** any new business logic that uses the Revit API inside `WorkerBridge` is an **architecture error**. Move it to `RevitBIMFusion/Infrastructure/Worker/` through `IBimTaskExecutor` and call it from host code. The rule is documented in [CONTRIBUTING.md → Dependency Layers](../CONTRIBUTING.md#dependency-layers-revitutils--nice3pointrevitextensions).
 
-## Структура
+## Structure
 
 ```
 WorkerBridge/
-├── WorkerBridgeModule.cs           # DI-регистрация (только WorkerCommandHandler)
+├── WorkerBridgeModule.cs           # DI registration, WorkerCommandHandler only
 ├── Commands/
-│   └── WorkerCommandHandler.cs     # ICommandHandler — основной поток
+│   └── WorkerCommandHandler.cs     # ICommandHandler, main flow
 └── Core/
-    ├── Contracts.cs                # TaskFile, ResultFile DTO
-    ├── IBimTaskExecutor.cs         # Интерфейс исполнителя BIM-команд
+    ├── Contracts.cs                # TaskFile, ResultFile DTOs
+    ├── IBimTaskExecutor.cs         # BIM command executor interface
     └── JsonIo.cs                   # TaskFileParser, ResultFileWriter
 
-Host (регистрирует IBimTaskExecutor):
+Host registers IBimTaskExecutor:
   RevitBIMFusion/Infrastructure/Worker/
-  ├── BimTaskExecutor.cs            # Production-исполнитель → ExportCoordinator
-  └── MockBimTaskExecutor.cs        # Mock-исполнитель для отладки bridge-сценариев
+  ├── BimTaskExecutor.cs            # Production executor → ExportCoordinator
+  └── MockBimTaskExecutor.cs        # Mock executor for bridge-scenario debugging
 ```
 
-Реальный исполнитель (`BimTaskExecutor`) живёт в `RevitBIMFusion/Infrastructure/Worker/`,  
-т.к. он зависит от `ExportCoordinator` из `ExportModule`, которого нет в ссылках `WorkerBridge`.  
-Исполнитель выбирается хостом через `RevitBIMFusion/appsettings.json`:
+The real executor (`BimTaskExecutor`) lives in `RevitBIMFusion/Infrastructure/Worker/` because it depends on `ExportCoordinator` from `ExportModule`, which is not referenced by `WorkerBridge`.
+The host selects the executor through `RevitBIMFusion/appsettings.json`:
 
 ```json
 {
@@ -37,37 +36,37 @@ Host (регистрирует IBimTaskExecutor):
 }
 ```
 
-Допустимые значения: `Production` и `Mock`. `MockBimTaskExecutor` имитирует задержку и случайные сбои для отладки WorkerBridge без реального экспорта.
+Allowed values are `Production` and `Mock`. `MockBimTaskExecutor` simulates delay and random failures for WorkerBridge debugging without a real export.
 
-## Поток
+## Flow
 
 ```
 WorkerCommand (RevitBIMFusion/Commands/Dispatched/)
   └─ WorkerCommandHandler.Execute(CommandContext, out message)
-       ├─ ResolveTaskFilePath()            → сканирует CLI args, fallback OpenFileDialog
-       ├─ TaskFileParser.Parse()           → TaskFile (валидация обязательных полей)
-       ├─ IBimTaskExecutor.Execute(uidoc)  → выполнение (BimTaskExecutor → ExportCoordinator или Mock)
-       └─ ResultFileWriter.Write(task.ResultFilePath, resultFile)  ← ОБЯЗАТЕЛЬНО этот путь!
+       ├─ ResolveTaskFilePath()            → scans CLI args, falls back to OpenFileDialog
+       ├─ TaskFileParser.Parse()           → TaskFile, required-field validation
+       ├─ IBimTaskExecutor.Execute(uidoc)  → execution (BimTaskExecutor → ExportCoordinator, or Mock)
+       └─ ResultFileWriter.Write(task.ResultFilePath, resultFile)  ← MUST use this path
 ```
 
-## Критические правила
+## Critical Rules
 
-- **`task.ResultFilePath` — источник истины.** AddIn обязан писать result именно туда. Никогда не вычислять путь самостоятельно.
-- **Атомарная запись:** `result.tmp` → rename. `ResultFileWriter` делает это автоматически.
-- `File.Move(src, dst, overwrite: true)` доступен только на .NET 5+; для net48 используется `Delete + Move` под `#if NET5_0_OR_GREATER`.
-- `WorkerCommandHandler` принимает `IBimTaskExecutor` через constructor injection — резолвится из DI-контейнера хоста.
-- **`ResultFile.Status` — enum `ResultStatus`** (`Done`, `Failed`, `Cancelled`), сериализуется в JSON как `"done"`/`"failed"`/`"cancelled"` через `JsonStringEnumConverter(JsonNamingPolicy.CamelCase)`. Не сравнивать со строками напрямую.
-- **`task.ContractVersion`** — если указан, поддерживается major version `0.x`. Валидируется в `BimTaskExecutor.Execute` (не в `TaskFileParser.Parse`, т.к. это domain-логика исполнителя).
-- **`task.FilePath`** валидируется в `BimTaskExecutor.Execute`: должен иметь расширение `.rvt` и существовать на диске.
-- **`task.Options`** читает только whitelist: `continueOnError`, `openFolder`, PDF-related ключи (`addBookmarks`, `paperFormat`, `orientation`, `dpi`) логируются как follow-up. Неизвестные ключи игнорируются.
+- **`task.ResultFilePath` is the source of truth.** The add-in must write the result exactly there. Never compute the path independently.
+- **Atomic write:** `result.tmp` → rename. `ResultFileWriter` handles this automatically.
+- `File.Move(src, dst, overwrite: true)` is available only on .NET 5+; net48 uses `Delete + Move` behind `#if NET5_0_OR_GREATER`.
+- `WorkerCommandHandler` receives `IBimTaskExecutor` through constructor injection; it is resolved from the host DI container.
+- **`ResultFile.Status` is the `ResultStatus` enum** (`Done`, `Failed`, `Cancelled`), serialized to JSON as `"done"`/`"failed"`/`"cancelled"` through `JsonStringEnumConverter(JsonNamingPolicy.CamelCase)`. Do not compare it to raw strings.
+- **`task.ContractVersion`** supports major version `0.x` when specified. It is validated in `BimTaskExecutor.Execute`, not in `TaskFileParser.Parse`, because this is executor domain logic.
+- **`task.FilePath`** is validated in `BimTaskExecutor.Execute`: it must have the `.rvt` extension and exist on disk.
+- **`task.Options`** reads only the whitelist: `continueOnError`, `openFolder`; PDF-related keys (`addBookmarks`, `paperFormat`, `orientation`, `dpi`) are logged as follow-up. Unknown keys are ignored.
 
 ## DI Lifetimes
 
 ```csharp
-// WorkerBridgeModule (только handler):
+// WorkerBridgeModule, handler only:
 services.AddScoped<WorkerCommandHandler>();
 
-// ServiceCollectionBuilder (host — регистрирует cross-module зависимость):
+// ServiceCollectionBuilder, host registers the cross-module dependency:
 // WorkerBridge.ExecutorType = "Production"
 services.AddSingleton<IBimTaskExecutor, BimTaskExecutor>();
 
@@ -75,16 +74,14 @@ services.AddSingleton<IBimTaskExecutor, BimTaskExecutor>();
 services.AddSingleton<IBimTaskExecutor, MockBimTaskExecutor>();
 ```
 
-`IBimTaskExecutor` регистрируется в `ServiceCollectionBuilder.Build()`, а **не** в `WorkerBridgeModule`, т.к. конфигурация исполнителя — ответственность хоста.
+`IBimTaskExecutor` is registered in `ServiceCollectionBuilder.Build()`, **not** in `WorkerBridgeModule`, because executor configuration is the host's responsibility.
 
-## Добавить новую команду
+## Add a New Command
 
-Расширить `BimTaskExecutor.CommandMap` (`RevitBIMFusion/Infrastructure/Worker/`):
+Extend `BimTaskExecutor.CommandMap` in `RevitBIMFusion/Infrastructure/Worker/`:
+
 ```csharp
 ["IFC"] = ExportType.Ifc,
 ```
-И добавить соответствующий `IExportProcessor` в `ExportModule`.
 
-## Алгоритм
-
-[`WorkerBridge/ALGORITHM.md`](ALGORITHM.md) — детальный поток, обработка ошибок, технические особенности.
+Then add the matching `IExportProcessor` in `ExportModule`.

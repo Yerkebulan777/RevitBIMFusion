@@ -1,43 +1,43 @@
-# RevitBIMFusion (хост) — AI Agent Guide
+# RevitBIMFusion (Host) — AI Agent Guide
 
-Точка входа add-in, DI-сборка, лента Revit, диспетчеры команд.
+Add-in entry point, DI composition, Revit ribbon, and command dispatchers.
 
-## Структура
+## Structure
 
 ```
 RevitBIMFusion/
-├── Application.cs                              # ExternalApplication: старт DI + ribbon
+├── Application.cs                              # ExternalApplication: DI startup + ribbon
 ├── Commands/
-│   ├── Dispatched/                             # RevitCommand<THandler> обёртки
-│   │   ├── PrinterPdfCommand.cs      # PDF (через виртуальный принтер, все версии Revit)
-│   │   ├── DwgCommand.cs             # DWG
-│   │   ├── NwcCommand.cs             # NWC
-│   │   └── WorkerCommand.cs          # Worker Bridge
+│   ├── Dispatched/                             # RevitCommand<THandler> wrappers
+│   │   ├── PrinterPdfCommand.cs                # PDF through virtual printer, all Revit versions
+│   │   ├── DwgCommand.cs                       # DWG
+│   │   ├── NwcCommand.cs                       # NWC
+│   │   └── WorkerCommand.cs                    # Worker Bridge
 │   └── General/
 │       └── StartupCommand.cs
 └── Infrastructure/
     ├── Hosting/
-    │   └── ServiceCollectionBuilder.cs         # Сборка IServiceProvider, регистрация модулей
+    │   └── ServiceCollectionBuilder.cs         # IServiceProvider composition, module registration
     ├── Ui/
-    │   └── RibbonPanelBuilder.cs               # Создание панелей и кнопок ленты
-    ├── Availability/                            # 1 контроллер доступности
+    │   └── RibbonPanelBuilder.cs               # Ribbon panel and button creation
+    ├── Availability/                           # Availability controller
     │   └── ViewAvailability.cs
     ├── Worker/
-    │   ├── BimTaskExecutor.cs                  # Production-исполнитель IBimTaskExecutor
-    │   └── MockBimTaskExecutor.cs              # Mock-исполнитель для отладки WorkerBridge
+    │   ├── BimTaskExecutor.cs                  # Production IBimTaskExecutor implementation
+    │   └── MockBimTaskExecutor.cs              # Mock executor for WorkerBridge debugging
     └── DependencyInjection/
-        ├── Infrastructure.cs             # Зарезервировано для cross-module registrations
-        ├── LoggingExtensions.cs                # Serilog: файл + Debug sink
-        └── ServiceCollectionExtensions.cs      # Зарезервировано для будущих extension-точек
+        ├── Infrastructure.cs                   # Reserved for cross-module registrations
+        ├── LoggingExtensions.cs                # Serilog: file + Debug sink
+        └── ServiceCollectionExtensions.cs      # Reserved for future extension points
 ```
 
-## Поток запуска
+## Startup Flow
 
 ```
-Revit загружает AddIn
+Revit loads the add-in
   └─ Application.OnStartup(UIControlledApplication)
        ├─ ServiceCollectionBuilder.Build()
-       │    ├─ Infrastructure.RegisterServices()   # Serilog, базовые сервисы
+       │    ├─ Infrastructure.RegisterServices()   # Serilog, base services
        │    ├─ ExportModuleModule.RegisterServices()
        │    ├─ WorkerBridgeModule.RegisterServices()
        │    ├─ appsettings.json → WorkerBridge.ExecutorType
@@ -50,14 +50,14 @@ Revit загружает AddIn
             └─ panel.AddPushButton<WorkerCommand>(...)
 ```
 
-## Добавить новый модуль
+## Add a New Module
 
-1. Добавить `ProjectReference` на новый модуль в `RevitBIMFusion.csproj`
-2. Вызвать `YourModule.RegisterServices(services)` в `ServiceCollectionBuilder.Build()`
-3. Создать `YourDispatchedCommand : RevitCommand<YourHandler>` в `Commands/Dispatched/`
-4. Добавить кнопку в `RibbonPanelBuilder.Create()`
+1. Add a `ProjectReference` to the new module in `RevitBIMFusion.csproj`.
+2. Call `YourModule.RegisterServices(services)` in `ServiceCollectionBuilder.Build()`.
+3. Create `YourDispatchedCommand : RevitCommand<YourHandler>` in `Commands/Dispatched/`.
+4. Add the button in `RibbonPanelBuilder.Create()`.
 
-## WorkerBridge executor config
+## WorkerBridge Executor Config
 
 `RevitBIMFusion/appsettings.json`:
 
@@ -69,21 +69,17 @@ Revit загружает AddIn
 }
 ```
 
-| Значение | Исполнитель | Назначение |
-|----------|-------------|------------|
-| `Production` | `BimTaskExecutor` | Реальный экспорт через `ExportCoordinator` |
-| `Mock` | `MockBimTaskExecutor` | Отладка WorkerBridge без реального экспорта |
+| Value | Executor | Purpose |
+|-------|----------|---------|
+| `Production` | `BimTaskExecutor` | Real export through `ExportCoordinator` |
+| `Mock` | `MockBimTaskExecutor` | WorkerBridge debugging without a real export |
 
-## Контроллеры доступности
+## Availability Controllers
 
-Каждый контроллер реализует `IExternalCommandAvailability.IsCommandAvailable()`:
+Each controller implements `IExternalCommandAvailability.IsCommandAvailable()`.
 
-| Контроллер | Условие | Используется |
-|-----------|---------|-------------|
-| `ViewAvailability` | Активный графический вид | PDF, DWG, NWC кнопки |
+| Controller | Condition | Used By |
+|------------|-----------|---------|
+| `ViewAvailability` | Active graphical view | PDF, DWG, NWC buttons |
 
-Все три кнопки экспорта используют один контроллер — экспорт доступен, пока открыт любой графический вид.
-
-## Алгоритм
-
-Описание потока команд и архитектуры — в [`Docs/Architecture.md`](../Docs/Architecture.md).
+All three export buttons use the same controller. Export is available while any graphical view is open.

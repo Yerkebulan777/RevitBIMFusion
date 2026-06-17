@@ -1,29 +1,29 @@
-# RevitBIMFusion — Руководство пользователя
+# RevitBIMFusion — User Guide
 
-**RevitBIMFusion** — плагин для Autodesk Revit (2019–2026), который автоматизирует экспорт листов в PDF, DWG и NWC и поддерживает Worker-режим для внешней автоматизации.
+**RevitBIMFusion** is an Autodesk Revit add-in for Revit 2019-2026. It automates sheet export to PDF, DWG, and NWC, and also supports Worker mode for external automation.
 
 ---
 
-## Установка
+## Installation
 
-### Требования
+### Requirements
 
-| Программа | Версия |
-|-----------|--------|
-| Autodesk Revit | 2019, 2023, 2024, 2025 или 2026 |
-| Windows | 10 или 11 (64-bit) |
-| PDF-принтер | «Microsoft Print to PDF» (встроен в Windows 10+) |
+| Program | Version |
+|---------|---------|
+| Autodesk Revit | 2019, 2023, 2024, 2025, or 2026 |
+| Windows | 10 or 11, 64-bit |
+| PDF virtual printer | PDF24 or PDFCreator |
 
-### Установка плагина
+### Install the Add-In
 
-1. Скачайте последнюю версию сборки из релизов
-2. Скопируйте файлы в одну из папок:
-   - **Для текущего пользователя:** `%APPDATA%\Autodesk\Revit\Addins\{RevitVersion}\`
-   - **Для всех пользователей:** `%PROGRAMDATA%\Autodesk\Revit\Addins\{RevitVersion}\`
-3. Убедитесь, что `.addin` файл и `.dll` сборки лежат рядом
-4. Запустите Revit — на ленте появится вкладка «BIM Fusion» с кнопками экспорта и Worker
+1. Download the latest build from releases.
+2. Copy the files to one of these folders:
+   - **Current user:** `%APPDATA%\Autodesk\Revit\Addins\{RevitVersion}\`
+   - **All users:** `%PROGRAMDATA%\Autodesk\Revit\Addins\{RevitVersion}\`
+3. Make sure the `.addin` file and `.dll` assemblies are in the same folder.
+4. Start Revit. The **BIM Fusion** ribbon tab appears with export and Worker buttons.
 
-Где `{RevitVersion}` — версия Revit:
+`{RevitVersion}` is the Revit version:
 - Revit 2019 → `2019`
 - Revit 2023 → `2023`
 - Revit 2024 → `2024`
@@ -32,103 +32,103 @@
 
 ---
 
-## Использование
+## Usage
 
-После установки в Revit появится вкладка **«BIM Fusion»** на ленте:
+After installation, Revit shows the **BIM Fusion** ribbon tab:
 
-| Кнопка | Формат | Что делает |
-|--------|--------|-----------|
-| **PDF** | `.pdf` | Печатает все листы через «Microsoft Print to PDF», склеивает в один PDF с закладками по номерам листов |
-| **DWG** | `.dwg` | Экспортирует каждый лист в отдельный DWG-файл |
-| **NWC** | `.nwc` | Экспортирует 3D-вид в Navisworks NWC |
-| **Worker** | JSON | Выполняет задачу из TaskFile для внешнего оркестратора |
+| Button | Format | Action |
+|--------|--------|--------|
+| **PDF** | `.pdf` | Prints all sheets through an installed virtual PDF printer and merges them into one PDF with bookmarks by sheet number |
+| **DWG** | `.dwg` | Exports each sheet to a separate DWG file |
+| **NWC** | `.nwc` | Exports a 3D view to Navisworks NWC |
+| **Worker** | JSON | Executes a task from `TaskFile` for an external orchestrator |
 
-### Как работает экспорт
+### Export Flow
 
-1. Откройте проект в Revit
-2. Нажмите одну из трёх кнопок на вкладке «BIM Fusion»
-3. Дождитесь завершения — файлы появятся в папке `Export` рядом с вашим Revit-проектом:
+1. Open a project in Revit.
+2. Click one of the three export buttons on the **BIM Fusion** tab.
+3. Wait for completion. Files are written to the `Export` folder next to the Revit project:
 
 ```
-ВашПроект/
-├── ВашПроект.rvt
+YourProject/
+├── YourProject.rvt
 └── Export/
-    ├── 02_DWG/        # DWG-файлы (по листу)
-    ├── 03_PDF/        # PDF-файл (все листы в одном)
-    └── 05_NWC/        # NWC-файл (3D-вид)
+    ├── 02_DWG/        # DWG files, one per sheet
+    ├── 03_PDF/        # Single PDF file with all sheets
+    └── 05_NWC/        # NWC file from the 3D view
 ```
 
-### PDF: особенности
+### PDF Notes
 
-- **Требуется PDF-принтер Windows**. Имя принтера задаётся в `PrinterPdfConfig.PrinterName`; если оно пустое или принтер не установлен, PDF-кнопка будет недоступна.
-- Все листы склеиваются в **один PDF-файл** с закладками по номерам/названиям листов.
-- Поддерживает листы любых форматов (A4, A3, A2, A1, A0 и нестандартные).
+- **A supported virtual PDF printer is required.** The add-in currently detects PDF24 and PDFCreator through `VirtualPrinterQueue`; if neither is installed, the PDF button is unavailable.
+- All sheets are merged into **one PDF file** with bookmarks by sheet number/name.
+- Sheets of any size are supported, including A4, A3, A2, A1, A0, and custom sizes.
 
-### DWG: особенности
+### DWG Notes
 
-- Каждый лист экспортируется в **отдельный DWG-файл**.
-- Имена файлов формируются из названий листов.
-- Настройки DWG: AutoCAD 2007, миллиметры, TrueColor.
+- Each sheet is exported to a **separate DWG file**.
+- File names are generated from sheet names.
+- DWG settings: AutoCAD 2007, millimeters, TrueColor.
 
-### NWC: особенности
+### NWC Notes
 
-- Экспортирует 3D-вид с настройками: Fine, ShadingWithEdges.
-- Скрывает массы и линии.
-- Использует общие координаты (Shared Coordinates).
-
----
-
-## Где искать логи
-
-Логи плагина сохраняются в папке `Мои документы\RevitBIMFusion\`:
-
-| Файл | Содержит |
-|------|---------|
-| `RevitBIMFusion.log` | Основные логи приложения |
-| `ExportModule.log` | Логи экспорта PDF/DWG/NWC |
-| `WorkerBridge.log` | Логи работы с BIM Worker (если используется) |
-
-Логи хранятся **31 день**, каждый файл **до 10 МБ**.
+- Exports a 3D view with Fine detail and ShadingWithEdges.
+- Hides masses and lines.
+- Uses shared coordinates.
 
 ---
 
-## Режим «Worker» (для автоматизации)
+## Logs
 
-RevitBIMFusion поддерживает работу через **BIM Worker** — внешний оркестратор, который запускает Revit и отправляет команды на экспорт через JSON-файлы.
+Add-in logs are saved to `Documents\RevitBIMFusion\`:
 
-В этом режиме:
-- Revit запускается с CLI-аргументами Worker-задачи
-- Команды приходят через `TaskFile` (JSON)
-- Результат записывается в `ResultFile` (JSON)
-- Логи пишутся в `WorkerBridge.log`
-- Исполнитель выбирается через `RevitBIMFusion/appsettings.json`: `Production` для реального экспорта, `Mock` для отладки bridge-сценариев
+| File | Contents |
+|------|----------|
+| `RevitBIMFusion.log` | Main application logs |
+| `ExportModule.log` | PDF/DWG/NWC export logs |
+| `WorkerBridge.log` | BIM Worker logs, when Worker mode is used |
 
-Этот режим **не требуется** для обычного использования через кнопки на ленте.
-
----
-
-## Часто задаваемые вопросы
-
-### ❓ Плагин не появился в Revit
-
-1. Проверьте, что файлы лежат в правильной папке (см. «Установка»)
-2. Проверьте версию Revit — плагин должен соответствовать вашей версии
-3. Проверьте логи: `%APPDATA%\Autodesk\Revit\Addins\{RevitVersion}\RevitBIMFusion.log`
-
-### ❓ PDF-кнопка недоступна или ошибка «Printer not found»
-
-Убедитесь, что в Windows установлен PDF-принтер, а `PrinterPdfConfig.PrinterName` совпадает с его именем. Для встроенного принтера Windows это обычно «Microsoft Print to PDF».
-
-### ❓ Сколько листов можно экспортировать?
-
-Ограничений нет. На 500+ листах экспорт может занять несколько минут. Прогресс отображается в логах каждые 50 листов.
-
-### ❓ Можно ли отменить экспорт?
-
-Revit не поддерживает отмену внешних команд. Экспорт выполняется до конца всех листов или до первой ошибки, в зависимости от настроек запуска.
+Logs are retained for **31 days**. Each file is capped at **10 MB**.
 
 ---
 
-## Поддержка
+## Worker Mode for Automation
 
-По вопросам работы плагина обращайтесь к разработчику через issues в репозитории проекта.
+RevitBIMFusion supports **BIM Worker** mode: an external orchestrator starts Revit and sends export commands through JSON files.
+
+In this mode:
+- Revit starts with Worker task CLI arguments.
+- Commands arrive through `TaskFile` JSON.
+- Results are written to `ResultFile` JSON.
+- Logs are written to `WorkerBridge.log`.
+- The executor is selected through `RevitBIMFusion/appsettings.json`: `Production` for real export, `Mock` for bridge-scenario debugging.
+
+This mode is **not required** for normal ribbon-button usage.
+
+---
+
+## FAQ
+
+### The Add-In Does Not Appear in Revit
+
+1. Check that the files are in the correct folder. See [Installation](#installation).
+2. Check the Revit version. The add-in build must match your Revit version.
+3. Check the logs in `Documents\RevitBIMFusion\`.
+
+### The PDF Button Is Unavailable or Export Reports That No Virtual PDF Printer Is Available
+
+Install PDF24 or PDFCreator and restart Revit. The add-in detects installed supported printers automatically.
+
+### How Many Sheets Can Be Exported?
+
+There is no fixed limit. Exporting 500+ sheets can take several minutes. Progress is logged every 50 sheets.
+
+### Can Export Be Cancelled?
+
+Revit does not support cancelling external commands. Export runs until all sheets are processed or until the first error, depending on startup options.
+
+---
+
+## Support
+
+For add-in questions, contact the developer through issues in the project repository.

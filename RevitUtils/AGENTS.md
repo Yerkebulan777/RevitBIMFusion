@@ -1,63 +1,63 @@
 # RevitUtils — AI Agent Guide
 
-## 🔒 RevitUtils — не удалять существующие файлы
+## RevitUtils — Do Not Delete Existing Files
 
-**Существующие файлы в `RevitUtils/` (`Commands/`, `Helpers/`, `Failures/`, `Models/`) НЕ УДАЛЯТЬ.**
+**Do not delete existing files in `RevitUtils/` (`Commands/`, `Helpers/`, `Failures/`, `Models/`).**
 
-Даже если код выглядит мёртвым (нет внешних вызывающих) — он остаётся как есть.
-Причина: это стабильный слой хелперов, работающий на всех версиях Revit (2019–2026).
-Файлы могут быть нужны для совместимости со старыми проектами.
+Even if code looks unused because there are no external callers, keep it as-is.
+Reason: this is the stable helper layer that works across all supported Revit versions (2019-2026).
+Files may be required for compatibility with older projects.
 
-> ✅ **Что разрешено:**
-> - Добавлять **новые** хелперы, если нужного API нет в `Nice3point.RevitExtensions`
-> - Рефакторить существующие хелперы (улучшать читаемость, убирать дубли, добавлять null-проверки)
-> - Добавлять `ILogger` в хелперы для диагностики
-> - Обновлять код под новые версии Revit (добавлять `#if`-секции, менять устаревшие API)
+> **Allowed:**
+> - Add **new** helpers when the required API does not exist in `Nice3point.RevitExtensions`.
+> - Refactor existing helpers to improve readability, remove duplication, or add null checks.
+> - Add `ILogger` to helpers for diagnostics.
+> - Update code for new Revit versions by adding `#if` sections or replacing deprecated APIs.
 >
-> ❌ **Что запрещено:**
-> - Удалять файлы целиком (даже если кажутся неиспользуемыми)
-> - Переименовывать классы/методы без сохранения обратной совместимости (Obsolete-атрибут + forwarding)
+> **Forbidden:**
+> - Delete whole files, even if they appear unused.
+> - Rename classes or methods without preserving backward compatibility through an `Obsolete` attribute and forwarding.
 
 ---
 
-Команды + хелперы Revit API. Все классы stateless — используются напрямую (static methods или через DI как singleton/transient).
+Commands and Revit API helpers. All classes are stateless and are used directly, either as static methods or through DI as singleton/transient services.
 
-> ## ⚠️ RevitUtils ОБЯЗАН использовать Nice3point.RevitExtensions
+> ## RevitUtils Must Use Nice3point.RevitExtensions
 >
-> **Жёсткое правило:** любой код в `RevitUtils` сначала проверяется на наличие в [Nice3point.RevitExtensions](https://github.com/Nice3point/RevitExtensions).
-> Если библиотека предоставляет API — используем его, а не пишем ручную обвязку.
+> **Strict rule:** before writing any code in `RevitUtils`, first check whether [Nice3point.RevitExtensions](https://github.com/Nice3point/RevitExtensions) already provides the API.
+> If the library provides it, use the library instead of writing manual wrapper code.
 >
-> ### Что это значит на практике
+> ### Practical Meaning
 >
-> | Вместо этого (ручной код) | Используй это (библиотека) |
+> | Instead of this manual code | Use this library API |
 > |---|---|
-> | `element.LookupParameter(name)` + проверка `null` + поиск на типе | `element.FindParameter(name)` — ищет сразу и на instance, и на type |
-> | `doc.GetElement(id) as T` | `id.ToElement<T>(doc)` — generic, без cast |
+> | `element.LookupParameter(name)` + `null` check + type lookup | `element.FindParameter(name)` — searches both instance and type |
+> | `doc.GetElement(id) as T` | `id.ToElement<T>(doc)` — generic, no cast |
 > | `new ElementId((int)BuiltInParameter.X)` | `((BuiltInParameter)X).ToElementId()` |
 > | `new FilteredElementCollector(doc).OfClass(typeof(T))` | `doc.CollectElements().OfClass<T>()` |
 > | `UnitUtils.ConvertFromInternalUnits(v, UnitTypeId.Millimeters)` | `v.ToMillimeters()` |
 > | `param.AsInteger() == 1` | `param.AsBool()` |
-> | `param.Set(true ? 1 : 0)` | `param.Set(bool)` или `param.Set(Color)` |
+> | `param.Set(true ? 1 : 0)` | `param.Set(bool)` or `param.Set(Color)` |
 >
-> Полный Quick Reference — [CONTRIBUTING.md → Libraries](../../CONTRIBUTING.md#libraries-предпочитайте-проектные-зависимости-ручному-коду).
+> Full quick reference: [CONTRIBUTING.md → Libraries](../CONTRIBUTING.md#libraries-prefer-project-dependencies-to-manual-code).
 >
-> Ссылка на репозиторий: [github.com/Nice3point/RevitExtensions](https://github.com/Nice3point/RevitExtensions)
+> Repository: [github.com/Nice3point/RevitExtensions](https://github.com/Nice3point/RevitExtensions)
 >
-> **Снаружи (модули):** они должны звать нас, а не дублировать. Если в `ExportModule`/`RevitBIMFusion` нужен Revit API — добавь хелпер сюда, а не копируй паттерн.
+> **Outside this layer:** modules must call RevitUtils instead of duplicating Revit API patterns. If `ExportModule` or `RevitBIMFusion` needs Revit API logic, add a helper here instead of copying the pattern.
 
-## Команды (`Commands/`)
+## Commands (`Commands/`)
 
-| Файл | Тип | Назначение |
-|------|-----|-----------|
-| `RevitCommand.cs` | Generic class | Revit `IExternalCommand` обёртка; создаёт DI scope, резолвит `THandler`, ловит исключения |
+| File | Type | Purpose |
+|------|------|---------|
+| `RevitCommand.cs` | Generic class | Revit `IExternalCommand` wrapper; creates DI scope, resolves `THandler`, catches exceptions |
 | `ICommandHandler.cs` | Interface | `Execute(CommandContext, out string message) → Result` |
-| `CommandContext.cs` | Record | Иммутабельный снапшот: `Document`, `UiDocument`, `ActiveView`, `Selection` |
-| `CommandBehavior.cs` | Attribute | Задаёт `TransactionMode` + `RegenerationOption`. Заменяет `[Transaction]` + `[Regeneration]`. |
-| `ExternalCommandExtensions.cs` | Extensions | Хелперы `ExternalCommand` для резолва handler-а из DI |
+| `CommandContext.cs` | Record | Immutable snapshot: `Document`, `UiDocument`, `ActiveView`, `Selection` |
+| `CommandBehavior.cs` | Attribute | Sets `TransactionMode` + `RegenerationOption`; replaces `[Transaction]` + `[Regeneration]` |
+| `ExternalCommandExtensions.cs` | Extensions | `ExternalCommand` helpers for resolving handlers from DI |
 
-> Перенесены из `CommonUtils.Commands` в рамках миграции на Revit-free CommonUtils.
+> These types were moved from `CommonUtils.Commands` as part of the migration to Revit-free CommonUtils.
 
-### Паттерн использования
+### Usage Pattern
 
 ```csharp
 [CommandBehavior(TransactionMode.Manual, RegenerationOption.Manual)]
@@ -74,82 +74,82 @@ public sealed class MyHandler(ILogger<MyHandler> logger) : ICommandHandler
 }
 ```
 
-## Геометрия
+## Geometry
 
-| Класс | Назначение |
-|-------|-----------|
-| `GeometryHelper` | Получение геометрии элементов, солиды, BoundingBox |
-| `SolidHelper` | Операции с Solid: объём, пересечения, булевы операции |
-| `VectorHelper` | Работа с XYZ-векторами: нормализация, углы, проекции |
+| Class | Purpose |
+|-------|---------|
+| `GeometryHelper` | Element geometry, solids, bounding boxes |
+| `SolidHelper` | Solid operations: volume, intersections, boolean operations |
+| `VectorHelper` | XYZ vector operations: normalization, angles, projections |
 
-## Параметры
+## Parameters
 
-| Класс | Назначение |
-|-------|-----------|
-| `ParameterHelper` | Get/Set параметров по имени или BuiltInParameter |
-| `SharedParamHelper` | Работа с общими параметрами (.txt файлы) |
-| `GlobalParamHelper` | Глобальные параметры проекта |
+| Class | Purpose |
+|-------|---------|
+| `ParameterHelper` | Get/set parameters by name or `BuiltInParameter` |
+| `SharedParamHelper` | Shared parameters (`.txt` files) |
+| `GlobalParamHelper` | Project global parameters |
 
-## Виды и листы
+## Views and Sheets
 
-| Класс | Назначение |
-|-------|-----------|
-| `ViewHelper` | Поиск видов по типу, имени, уровню |
-| `SheetModelHelper` | Построение `SheetModel` из листов |
-| `ScheduleHelper` | Экспорт и работа с таблицами |
-| `SheetModel` | DTO: лист + размещённые виды |
+| Class | Purpose |
+|-------|---------|
+| `ViewHelper` | Find views by type, name, level |
+| `SheetModelHelper` | Build `SheetModel` from sheets |
+| `ScheduleHelper` | Schedule export and schedule helpers |
+| `SheetModel` | DTO: sheet + placed views |
 
-## Семейства и типы
+## Families and Types
 
-| Класс | Назначение |
-|-------|-----------|
-| `FamilyHelper` | Загрузка, поиск, вставка семейств |
-| `FamilyLoadOptions` | `IFamilyLoadOptions` — стратегия при загрузке |
-| `ElementTypeHelper` | Поиск и дублирование типов элементов |
+| Class | Purpose |
+|-------|---------|
+| `FamilyHelper` | Load, find, insert families |
+| `FamilyLoadOptions` | `IFamilyLoadOptions` strategy for loading |
+| `ElementTypeHelper` | Find and duplicate element types |
 
-## Категории и коллекторы
+## Categories and Collectors
 
-| Класс | Назначение |
-|-------|-----------|
-| `CategoryHelper` | Получение категорий, проверка видимости |
-| `CollectorHelper` | Shortcut-методы для `FilteredElementCollector` |
+| Class | Purpose |
+|-------|---------|
+| `CategoryHelper` | Get categories, check visibility |
+| `CollectorHelper` | Shortcut methods for `FilteredElementCollector` |
 
-## Уровни, группы, массы
+## Levels, Groups, Masses
 
-| Класс | Назначение |
-|-------|-----------|
-| `LevelHelper` | Поиск ближайшего уровня, создание |
-| `GroupHelper` | Распуск и создание групп |
-| `MassHelper` | Работа с концептуальными массами |
-| `MassVisibility` | Управление видимостью масс |
+| Class | Purpose |
+|-------|---------|
+| `LevelHelper` | Find nearest level, create levels |
+| `GroupHelper` | Ungroup and create groups |
+| `MassHelper` | Conceptual mass helpers |
+| `MassVisibility` | Mass visibility management |
 
-## Связи и системы
+## Links and Systems
 
-| Класс | Назначение |
-|-------|-----------|
-| `LinkHelper` | Загрузка/перезагрузка/статус RVT-связей |
-| `SystemsHelper` | MEP-системы: трубы, воздуховоды |
-| `RevitWorksetHelper` | Рабочие наборы (worksharing) |
+| Class | Purpose |
+|-------|---------|
+| `LinkHelper` | Load/reload/status for linked RVT files |
+| `SystemsHelper` | MEP systems: pipes, ducts |
+| `RevitWorksetHelper` | Worksets and worksharing |
 
-## Единицы
+## Units
 
-`UnitManager` — конвертация между внутренними единицами Revit и UI-единицами (ForgeTypeId vs DisplayUnitType для pre-2021).
+`UnitManager` converts between Revit internal units and UI units (`ForgeTypeId` vs `DisplayUnitType` for pre-2021).
 
-## Сбои и диалоги
+## Failures and Dialogs
 
-| Класс | Назначение |
-|-------|-----------|
-| `WarningSwallower` | `IFailuresPreprocessor` — подавляет предупреждения в транзакции |
-| `FailureService` | Высокоуровневая обёртка над `FailuresAccessor` |
-| `FailureHandlingCompatibility` | Кроссверсионные хелперы (pre/post Revit 2024 API) |
-| `RevitDialogHandler` | `IFailuresPreprocessor` для автоответа на диалоги |
+| Class | Purpose |
+|-------|---------|
+| `WarningSwallower` | `IFailuresPreprocessor` that suppresses transaction warnings |
+| `FailureService` | High-level wrapper over `FailuresAccessor` |
+| `FailureHandlingCompatibility` | Cross-version helpers for pre/post Revit 2024 API |
+| `RevitDialogHandler` | `IFailuresPreprocessor` for automatic dialog responses |
 
-## Прочее
+## Miscellaneous
 
-| Класс | Назначение |
-|-------|-----------|
-| `RevitFileHelper` | Работа с файлами Revit (path parsing, version check) |
-| `FilePathHelper` | Пути экспортных файлов |
-| `ClashHelper` | Определение геометрических коллизий |
-| `PerformanceAdviser` | Запуск Revit Performance Adviser |
-| `SharedParameterDescriptor` | DTO описания общего параметра |
+| Class | Purpose |
+|-------|---------|
+| `RevitFileHelper` | Revit file helpers: path parsing, version checks |
+| `FilePathHelper` | Export file paths |
+| `ClashHelper` | Geometric clash detection |
+| `PerformanceAdviser` | Runs Revit Performance Adviser |
+| `SharedParameterDescriptor` | Shared-parameter descriptor DTO |

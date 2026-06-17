@@ -1,79 +1,79 @@
 # RevitBIMFusion
 
-RevitBIMFusion — это комплексное решение для Autodesk Revit, предназначенное для автоматизации и расширения функциональности BIM-проектирования. Плагин поддерживает Revit версии 2019–2026 и построен на современной архитектуре с использованием Dependency Injection, модульной структуры и структурированного логирования.
+RevitBIMFusion is an Autodesk Revit add-in for BIM automation and design tooling. It supports Revit 2019-2026 and uses a modular architecture with dependency injection and structured logging.
 
-## Особенности
+## Features
 
-- **Многоверсионная поддержка**: Работает с Revit 2019–2026
-- **Современная архитектура**: DI через `Microsoft.Extensions.DependencyInjection`, хостинг через `Microsoft.Extensions.Hosting`
-- **Структурное логирование**: Serilog с поддержкой `Microsoft.Extensions.Logging`
-- **Модульная структура**: Расширяемая система модулей
-- **3 отдельные кнопки экспорта**: PDF / DWG / NWC на риббоне
-- **WorkerBridge**: Интеграция с внешним BIM Worker-оркестратором (Telegram Bot) через JSON-контракт
-- **Кроссплатформенность**: Поддержка .NET Framework 4.7/4.8 и .NET 8.0-windows
+- **Multi-version support:** works with Revit 2019-2026.
+- **Modern architecture:** DI through `Microsoft.Extensions.DependencyInjection`, hosting through `Microsoft.Extensions.Hosting`.
+- **Structured logging:** Serilog with `Microsoft.Extensions.Logging` integration.
+- **Modular structure:** extensible feature-module system.
+- **Three separate export buttons:** PDF / DWG / NWC on the ribbon.
+- **WorkerBridge:** integration with an external BIM Worker orchestrator (Telegram Bot) through a JSON contract.
+- **Cross-target support:** .NET Framework 4.7/4.8 and .NET 8.0-windows.
 
-## Архитектура
+## Architecture
 
 ```
 RevitBIMFusion.sln
-├── RevitBIMFusion/      (Host)   — точка входа, DI-корень, риббон
-├── CommonUtils/         (Infra)  — инфраструктура команд, хостинг
-├── RevitUtils/          (Infra)  — хелперы Revit API (frozen zone)
-├── ExportModule/        (Module) — экспорт PDF/DWG/NWC
-└── WorkerBridge/        (Bridge) — мост к внешнему BIM Worker
+├── RevitBIMFusion/      (Host)   — entry point, DI root, ribbon
+├── CommonUtils/         (Infra)  — hosting and shared utilities
+├── RevitUtils/          (Infra)  — Revit API helpers (frozen zone)
+├── ExportModule/        (Module) — PDF/DWG/NWC export
+└── WorkerBridge/        (Bridge) — bridge to the external BIM Worker
 ```
 
-> Подробная диаграмма архитектуры, потоки запуска и паттерн команд — в [`Docs/Architecture.md`](Docs/Architecture.md).
+> The detailed architecture diagram, startup flows, and command pattern are documented in [`Docs/Architecture.md`](Docs/Architecture.md).
 
-## Технологии
+## Technologies
 
-| Библиотека | Назначение |
-|-----------|-----------|
-| `Microsoft.Extensions.Hosting` | DI и хостинг |
-| `Serilog` + `Serilog.Extensions.Logging` | Логирование |
-| `Nice3point.Revit.Toolkit` | Интеграция с Revit API |
-| `System.Text.Json` | JSON (WorkerBridge) |
+| Library | Purpose |
+|---------|---------|
+| `Microsoft.Extensions.Hosting` | DI and hosting |
+| `Serilog` + `Serilog.Extensions.Logging` | Logging |
+| `Nice3point.Revit.Toolkit` | Revit API integration |
+| `System.Text.Json` | JSON for WorkerBridge |
 
-## Быстрый старт
+## Quick Start
 
 ```powershell
 dotnet build -c "Debug.R25"
 ```
 
-> Все команды сборки, правила кодинга и CI/CD — в [`CONTRIBUTING.md`](CONTRIBUTING.md).
+> Build commands, coding rules, and CI/CD guidance are in [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
-## Документация
+## Documentation
 
-| Файл | Содержимое |
-|------|-----------|
-| [`CONTRIBUTING.md`](CONTRIBUTING.md) | Правила разработки, сборка, PR-процесс, coding standards |
-| [`Docs/Architecture.md`](Docs/Architecture.md) | Архитектура решения, поток запуска, паттерн команд |
-| [`Docs/BimPluginContract.md`](Docs/BimPluginContract.md) | Контракт TaskFile/ResultFile JSON для WorkerBridge |
-| [`Docs/TaskFile.schema.json`](Docs/TaskFile.schema.json), [`Docs/ResultFile.schema.json`](Docs/ResultFile.schema.json) | JSON Schema для WorkerBridge-контракта |
-| [`Docs/Performance.md`](Docs/Performance.md) | Паттерны производительности |
-| [`Docs/Recommendations.md`](Docs/Recommendations.md) | Стратегические рекомендации, риски, best practices |
-| [`Docs/USER_GUIDE.md`](Docs/USER_GUIDE.md) | Пользовательское руководство |
+| File | Contents |
+|------|----------|
+| [`CONTRIBUTING.md`](CONTRIBUTING.md) | Development rules, build, PR process, coding standards |
+| [`Docs/Architecture.md`](Docs/Architecture.md) | Solution architecture, startup flow, command pattern |
+| [`Docs/BimPluginContract.md`](Docs/BimPluginContract.md) | `TaskFile`/`ResultFile` JSON contract for WorkerBridge |
+| [`Docs/TaskFile.schema.json`](Docs/TaskFile.schema.json), [`Docs/ResultFile.schema.json`](Docs/ResultFile.schema.json) | JSON Schema for the WorkerBridge contract |
+| [`Docs/Performance.md`](Docs/Performance.md) | Performance patterns |
+| [`Docs/Recommendations.md`](Docs/Recommendations.md) | Strategic recommendations, risks, best practices |
+| [`Docs/USER_GUIDE.md`](Docs/USER_GUIDE.md) | User guide |
 
-### AGENTS.md по модулям (для AI-агентов)
+### Module AGENTS.md for AI Agents
 
-| Модуль | AGENTS.md |
+| Module | AGENTS.md |
 |--------|-----------|
-| RevitBIMFusion (хост) | [`RevitBIMFusion/AGENTS.md`](RevitBIMFusion/AGENTS.md) |
+| RevitBIMFusion (host) | [`RevitBIMFusion/AGENTS.md`](RevitBIMFusion/AGENTS.md) |
 | ExportModule | [`ExportModule/AGENTS.md`](ExportModule/AGENTS.md) |
 | WorkerBridge | [`WorkerBridge/AGENTS.md`](WorkerBridge/AGENTS.md) |
 | CommonUtils | [`CommonUtils/AGENTS.md`](CommonUtils/AGENTS.md) |
 | RevitUtils | [`RevitUtils/AGENTS.md`](RevitUtils/AGENTS.md) |
 
-## Поддержка версий
+## Version Support
 
-| Revit | Target Framework | Конфигурация | Статус |
-|-------|-----------------|-------------|--------|
-| 2019  | .NET Framework 4.7 | R19 | ✅ Поддерживается |
-| 2023  | .NET Framework 4.8 | R23 | ✅ Поддерживается |
-| 2024  | .NET Framework 4.8 | R24 | ✅ Поддерживается |
-| 2025  | .NET 8.0-windows | R25 | ✅ Поддерживается |
-| 2026  | .NET 8.0-windows | R26 | ✅ Поддерживается |
+| Revit | Target Framework | Configuration | Status |
+|-------|------------------|---------------|--------|
+| 2019  | .NET Framework 4.7 | R19 | Supported |
+| 2023  | .NET Framework 4.8 | R23 | Supported |
+| 2024  | .NET Framework 4.8 | R24 | Supported |
+| 2025  | .NET 8.0-windows | R25 | Supported |
+| 2026  | .NET 8.0-windows | R26 | Supported |
 
-## Лицензия
+## License
 
-Проект распространяется под лицензией MIT. Подробности — в файле [`LICENSE.txt`](LICENSE.txt).
+The project is distributed under the MIT license. See [`LICENSE.txt`](LICENSE.txt) for details.

@@ -1,35 +1,35 @@
 # Performance Guide
 
-Рекомендации по производительности и управлению памятью в RevitBIMFusion.
+Performance guidance for RevitBIMFusion.
 
-> Правила кроссплатформенности (.NET 4.8 / .NET 8.0) — в [CONTRIBUTING.md](../CONTRIBUTING.md#кроссплатформенность-net-framework-48--net-80).
+> Cross-target rules for .NET Framework 4.7/4.8 and .NET 8.0-windows are documented in [CONTRIBUTING.md](../CONTRIBUTING.md#cross-target-compatibility).
 
 ---
 
-## 1. Работа с коллекциями элементов
+## 1. Element Collections
 
-Предпочитать `IEnumerable<T>` вместо `List<T>` — отложенная материализация не загружает лишнего в память:
+Prefer `IEnumerable<T>` over `List<T>` when immediate materialization is not required:
 
 ```csharp
 var rooms = new FilteredElementCollector(doc)
     .OfClass(typeof(SpatialElement))
     .OfCategory(BuiltInCategory.OST_Rooms)
     .Cast<Room>()
-    .Where(r => r.Area > 0);   // не материализуется до foreach/ToList
+    .Where(r => r.Area > 0);   // not materialized until foreach/ToList
 ```
 
-- Не вызывать `.ToList()` без причины
-- `Span<T>` / `Memory<T>` для временных вычислений над массивами и строками
-- Не создавать временные объекты в tight loops при больших коллекциях
+- Do not call `.ToList()` without a reason.
+- Use `Span<T>` / `Memory<T>` for temporary calculations over arrays and strings when it is compatible with the target framework.
+- Avoid temporary object allocation in tight loops over large collections.
 
 ---
 
-## 2. Транзакции
+## 2. Transactions
 
-Каждая транзакция — overhead. Батчить изменения:
+Every transaction has overhead. Batch document changes:
 
 ```csharp
-// Плохо: N транзакций
+// Bad: N transactions
 foreach (var elem in elements)
 {
     using var t = new Transaction(doc, "Update");
@@ -38,7 +38,7 @@ foreach (var elem in elements)
     t.Commit();
 }
 
-// Хорошо: 1 транзакция
+// Good: one transaction
 using var t = new Transaction(doc, "Batch Update");
 t.Start();
 foreach (var elem in elements)
@@ -48,50 +48,50 @@ t.Commit();
 
 ---
 
-## 3. Кэширование данных Revit
+## 3. Revit Data Caching
 
-Геометрия и параметры — дорогие вызовы. Кэшировать в рамках одной команды:
+Geometry and parameter calls are expensive. Cache within a single command execution:
 
 ```csharp
-// Получить один раз, использовать много раз
 var levelById = new FilteredElementCollector(doc)
     .OfClass(typeof(Level))
     .Cast<Level>()
     .ToDictionary(l => l.Id);
 ```
 
-`WeakReference` для кэширования крупных объектов, которые GC может освободить при давлении.
+Use `WeakReference` only for large objects that can be recreated and may be released by the GC under pressure.
 
 ---
 
 ## 4. LINQ
 
-- Избегать цепочек с множеством промежуточных материализаций
-- `.Any()` вместо `.Count() > 0`
-- `.FirstOrDefault()` вместо `.Where(...).First()`
-- При сложных запросах — разбить на именованные переменные для читаемости
+- Avoid chains with multiple intermediate materializations.
+- Prefer `.Any()` when you only need to know whether an enumerable has items.
+- Prefer `.Count > 0` for collections that expose `Count`.
+- Prefer `.FirstOrDefault(predicate)` over `.Where(predicate).FirstOrDefault()`.
+- Split complex queries into named variables when it improves readability.
 
 ---
 
-## 5. Многопоточность
+## 5. Multithreading
 
-Revit API **не thread-safe**. Нельзя обращаться к `Document`, элементам, параметрам из фонового потока.
+The Revit API is **not thread-safe**. Do not access `Document`, elements, parameters, views, or transactions from a background thread.
 
-Допустимо в фоне:
-- Чистые вычисления над примитивными данными (числа, строки)
-- I/O (чтение/запись файлов) без Revit API
+Allowed in background work:
+- Pure calculations over primitive data such as numbers and strings.
+- File I/O that does not touch the Revit API.
 
-Для CPU-тяжёлых задач без Revit API — `Task.Run` разрешён, но результат применять обратно на UI-потоке через `IExternalEventHandler`.
+For CPU-heavy work without Revit API access, `Task.Run` is allowed, but apply results back on the Revit UI thread through `IExternalEventHandler`.
 
 ---
 
-## 6. Профилирование
+## 6. Profiling
 
-| Инструмент | Когда |
-|-----------|-------|
-| **Visual Studio Diagnostic Tools** | Быстрый анализ во время отладки |
-| **dotTrace** | Production-профилирование CPU |
-| **dotMemory** | Утечки памяти, анализ GC |
-| **BenchmarkDotNet** | Микробенчмарки критических путей (уже в `Directory.Packages.props`) |
+| Tool | Use Case |
+|------|----------|
+| Visual Studio Diagnostic Tools | Quick analysis during debugging |
+| dotTrace | Production CPU profiling |
+| dotMemory | Memory leaks and GC analysis |
+| BenchmarkDotNet | Microbenchmarks for critical paths; already listed in `Directory.Packages.props` |
 
-Профилировать до оптимизации — не оптимизировать вслепую.
+Profile before optimizing. Do not optimize blindly.

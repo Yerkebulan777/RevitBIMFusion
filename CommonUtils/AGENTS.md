@@ -1,32 +1,32 @@
 # CommonUtils — AI Agent Guide
 
-Общая инфраструктура: хостинг, файловые утилиты. Используется всеми модулями.
+Shared infrastructure: hosting and file utilities. Used by all modules.
 
-> **Команды (`RevitCommand`, `ICommandHandler`, `CommandContext`, `CommandBehavior`) перенесены в [`RevitUtils.Commands`](../RevitUtils/AGENTS.md#commands).**
-> CommonUtils теперь Revit-free и содержит только инфраструктурный код.
+> **Commands (`RevitCommand`, `ICommandHandler`, `CommandContext`, `CommandBehavior`) were moved to [`RevitUtils.Commands`](../RevitUtils/AGENTS.md#commands).**
+> CommonUtils is now Revit-free and contains only infrastructure code.
 
-## Хостинг (`Hosting/`)
+## Hosting (`Hosting/`)
 
-`ServiceProviderHost.cs` — хранит корневой `IServiceProvider`.
+`ServiceProviderHost.cs` stores the root `IServiceProvider`.
 
 ```csharp
-// Прямой доступ (когда DI недоступен):
+// Direct access when DI is unavailable:
 var svc = ServiceProviderHost.GetRequiredService<MyService>();
 ```
 
-Предпочитать constructor injection; `GetRequiredService` — только при отсутствии DI-контекста.
+Prefer constructor injection. Use `GetRequiredService` only when there is no DI context.
 
-## Файловая система (`FileSystem/`)
+## File System (`FileSystem/`)
 
-| Класс | Назначение |
-|-------|-----------|
-| `PathHelper` | Нормализация путей, cross-platform разделители |
-| `ExplorerService` | Открыть папку в Explorer |
-| `FileUnlockHelper` | Разблокировка занятых файлов |
+| Class | Purpose |
+|-------|---------|
+| `PathHelper` | Path normalization and cross-platform separators |
+| `ExplorerService` | Opens a folder in Explorer |
+| `FileUnlockHelper` | Unlocks files that are currently in use |
 
-## Прочее
+## Miscellaneous
 
-| Класс | Назначение |
-|-------|-----------|
-| `ArgumentGuard` | Проверки аргументов (`ThrowIfNull`, `ThrowIfEmpty`) |
-| `StringHelper` | Утилиты строк (`NormalizeLength`, `ReplaceInvalidChars`) |
+| Class | Purpose |
+|-------|---------|
+| `ArgumentGuard` | Argument validation (`ThrowIfNull`, `ThrowIfEmpty`) |
+| `StringHelper` | String utilities (`NormalizeLength`, `ReplaceInvalidChars`) |

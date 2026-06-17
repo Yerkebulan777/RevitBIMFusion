@@ -1,21 +1,21 @@
 # AGENTS.md
 
-This file extends [`CLAUDE.md`](CLAUDE.md) for WARP (warp.dev). Full project guidance is in CLAUDE.md — read it first.
+This file extends [`CLAUDE.md`](CLAUDE.md) for WARP (warp.dev). Full project guidance is in CLAUDE.md. Read it first.
 
 ## Module AGENTS.md
 
-| Module | File | Содержимое |
-|--------|------|-----------|
+| Module | File | Contents |
+|--------|------|----------|
 | RevitBIMFusion (host) | [`RevitBIMFusion/AGENTS.md`](RevitBIMFusion/AGENTS.md) | DI setup, ribbon, dispatched commands, availability controllers |
-| ExportModule | [`ExportModule/AGENTS.md`](ExportModule/AGENTS.md) | Export flow, IExportProcessor, adding new formats |
-| WorkerBridge | [`WorkerBridge/AGENTS.md`](WorkerBridge/AGENTS.md) | TaskFile/ResultFile contract, atomic write, BimTaskExecutor |
-| CommonUtils | [`CommonUtils/AGENTS.md`](CommonUtils/AGENTS.md) | ServiceProviderHost, файловые утилиты |
-| RevitUtils | [`RevitUtils/AGENTS.md`](RevitUtils/AGENTS.md) | Команды (RevitCommand, ICommandHandler) + Revit API helpers |
+| ExportModule | [`ExportModule/AGENTS.md`](ExportModule/AGENTS.md) | Export flow, `IExportProcessor`, adding new formats |
+| WorkerBridge | [`WorkerBridge/AGENTS.md`](WorkerBridge/AGENTS.md) | `TaskFile`/`ResultFile` contract, atomic write, `BimTaskExecutor` |
+| CommonUtils | [`CommonUtils/AGENTS.md`](CommonUtils/AGENTS.md) | `ServiceProviderHost`, file utilities |
+| RevitUtils | [`RevitUtils/AGENTS.md`](RevitUtils/AGENTS.md) | Commands (`RevitCommand`, `ICommandHandler`) and Revit API helpers |
 
 <!-- gitnexus:start -->
 # GitNexus — Code Intelligence
 
-This project is indexed by GitNexus as **RevitBIMFusion** (1230 symbols, 2298 relationships, 100 execution flows). Use the GitNexus MCP tools to understand code, assess impact, and navigate safely.
+This project is indexed by GitNexus as **RevitBIMFusion** (1183 symbols, 2233 relationships, 96 execution flows). Use the GitNexus MCP tools to understand code, assess impact, and navigate safely.
 
 > Index stale? Run `node .gitnexus/run.cjs analyze` from the project root — it auto-selects an available runner. No `.gitnexus/run.cjs` yet? `npx gitnexus analyze` (npm 11 crash → `npm i -g gitnexus`; #1939).
 

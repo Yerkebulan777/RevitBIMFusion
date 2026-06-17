@@ -1,182 +1,88 @@
-# Рекомендации по проекту
+# Recommendations
 
-> Актуально на: 2026-06-17 | Версия: v0.x
+Strategic recommendations for the current pre-`v1.0` state of RevitBIMFusion.
 
-Этот документ фиксирует текущие инженерные рекомендации. Закрытые этапы не
-дублируются здесь как задачи; актуальный backlog находится в [`ROADMAP.md`](../ROADMAP.md).
+## 1. Priority Summary
 
----
+| Priority | Recommendation | Reason |
+|----------|----------------|--------|
+| 1 | Synchronize the WorkerBridge contract with TelegramBot | DTO/schema/retry mismatches cause timeouts and false retries |
+| 2 | Strengthen input validation | `TaskFile`, paths, and `.rvt` files come from outside the add-in and must be treated as untrusted |
+| 3 | Formalize the PR/issue process | Before `v1.0`, checks, templates, and ownership need to be reproducible |
+| 4 | Continue `RevitUtils` modernization | Manual Revit API boilerplate should move toward `Nice3point.Revit.Extensions` |
+| 5 | Add observability for headless WorkerBridge | Without UI access, diagnostics must rely on structured logs, correlation ids, and metrics |
 
-## 1. Главные приоритеты
+## 2. Architecture Recommendations
 
-| Приоритет | Рекомендация | Почему |
-|-----------|--------------|--------|
-| 1 | Синхронизировать WorkerBridge-контракт с TelegramBot | Несовпадение DTO/schema/retry semantics приведёт к таймаутам и ложным retry |
-| 2 | Усилить input validation | `TaskFile`, пути и `.rvt` файл приходят извне и должны считаться недоверенными |
-| 3 | Формализовать PR/issue process | Перед `v1.0` нужны воспроизводимые проверки, шаблоны и владельцы зон |
-| 4 | Продолжить модернизацию `RevitUtils` | Ручной Revit API boilerplate нужно постепенно заменять на `Nice3point.Revit.Extensions` |
-| 5 | Добавить observability для headless WorkerBridge | Без UI диагностика должна идти через structured logs, correlation id и метрики |
+### 2.1 Keep Revit API Boilerplate in RevitUtils
 
----
+`ExportModule`, the host, and future feature modules should not duplicate low-level `FilteredElementCollector`, `LookupParameter`, `UnitUtils.*`, or `Transaction` patterns. If a scenario repeats or is needed outside one class, add a helper to `RevitUtils`.
 
-## 2. Архитектурные рекомендации
+Inside `RevitUtils`, first check `Nice3point.Revit.Extensions`. If it already provides a safe API such as `FindParameter`, `ToElement<T>`, `CollectElements()`, or `ToMillimeters()`, use that API instead of writing manual wrappers.
 
-### 2.1. Revit API access
+### 2.2 Keep WorkerBridge Options Whitelisted
 
-`ExportModule`, host и будущие feature modules не должны копировать низкоуровневые
-паттерны `FilteredElementCollector`, `LookupParameter`, `UnitUtils.*`, `Transaction`
-без необходимости. Если сценарий повторяется или нужен за пределами одного класса,
-вносите helper в `RevitUtils`.
-
-Внутри `RevitUtils` сначала проверяйте `Nice3point.Revit.Extensions`. Если библиотека
-уже даёт безопасный API (`FindParameter`, `ToElement<T>`, `CollectElements()`,
-`ToMillimeters()`), используйте его вместо ручной обвязки.
-
-### 2.2. WorkerBridge options
-
-`TaskFile.options` должен оставаться whitelist-контрактом, а не свободным конфигом
-для всего AddIn. Сейчас поддержаны `continueOnError` и `openFolder`, PDF-related
-ключи логируются как follow-up. Перед расширением списка обновляйте:
+`TaskFile.options` must remain a whitelist contract, not a free-form configuration surface for the whole add-in. Currently supported keys are `continueOnError` and `openFolder`; PDF-related keys are logged as follow-up. Before adding keys, update:
 
 - `Docs/BimPluginContract.md`
-- `Docs/TaskFile.schema.json`
-- TelegramBot DTO/schema
-- `ROADMAP.md`, если изменение создаёт новый backlog
+- `WorkerBridge/AGENTS.md`
+- `ROADMAP.md` if the change creates follow-up work
 
-### 2.3. Headless defaults
+### 2.3 Keep WorkerBridge Server-Safe
 
-WorkerBridge должен быть безопасен для сервера:
+WorkerBridge must be safe for server execution:
 
-- `openFolder` по умолчанию `false`
-- ошибки возвращаются через `ResultFile`, а не через UI
-- долгие операции не блокируют без прогресса или диагностики
-- логи содержат `commandId` / correlation context
+- `openFolder` defaults to `false`
+- errors return through `ResultFile`, not UI dialogs
+- long operations provide progress or diagnostics
+- logs include `commandId` / correlation context when available
 
-### 2.4. Per-execution context: выносите «сквозные» переменные в поля класса
+### 2.4 Use Per-Execution Context for Deep Private Call Chains
 
-**Проблема.** В процессорах/пайплайнах часто появляются переменные, которые
-**инициализируются один раз** в точке входа (`Execute` / `ExportCore` / ...)
-и затем **прокидываются через 3–5 private-методов** подряд, потому что каждый
-помощник «в глубине» нуждается в них. Типичные примеры:
+When a processor or command initializes values once in an entry point and then passes them through several private helpers, consider storing those values in private per-execution fields.
 
-- `Document doc` — передан в `Execute` из Revit API
-- `string revitFileName` — из `ExportRequest`
-- `string tempDir` — `Path.GetTempPath()` или аналог
-- `PrintManager printManager` — конфигурируется один раз, используется в N хелперах
-- `ErrorCollector errors` и `List<...> printed` — аккумуляторы результатов
-  пайплайна
+Use this pattern when:
 
-Когда такие переменные становятся параметрами **всех** методов цепочки,
-сигнатуры превращаются в шум:
+- the value is initialized once at the command entry point
+- the value is read by two or more private helpers in the same class
+- the class lifetime matches one command execution
 
-```csharp
-// АНТИПАТТЕРН: одно и то же значение течёт через 4 метода
-PrintAllGroups(doc, printManager, groups, revitFileName, errors, printed);
-PrintGroupSheets(doc, printManager, group, revitFileName, tempDir, errors, printed);
-TryPrintSheet(doc, sheet, revitFileName, tempDir, printManager, printed);
-```
+Do not use this pattern when:
 
-**Рекомендация.** Для processor/command классов, чьё время жизни — одна
-команда Revit, вводите **per-execution context** как набор private-полей.
-Инициализируйте их в точке входа и читайте напрямую в хелперах.
+- the value changes between items, sheets, or groups
+- the context crosses class or module boundaries
+- the service is singleton or otherwise long-lived
+- the value is used only in one method
 
-```csharp
-public sealed class PrinterPdfProcessor(...) : SheetProcessorBase(...)
-{
-    // Per-execution context. Set once in ExportCore and reused by helpers.
-    private Document _doc = null!;
-    private PrintManager _printManager = null!;
-    private string _revitFileName = null!;
-    private string _tempDir = null!;
-    private ErrorCollector _errors = null!;
-    private List<(SheetModel Sheet, string TempFilePath)> _printed = null!;
+Additional rules:
 
-    protected override ExportResult ExportCore(Document doc, List<SheetModel> sheets,
-        string exportDir, ExportRequest request)
-    {
-        _doc = doc;
-        _printManager = ConfigurePrinter(doc);
-        _revitFileName = request.RevitFileName;
-        _tempDir = Path.GetTempPath();
-        _errors = new ErrorCollector();
-        _printed = [];
+- initialize all fields in one block at the start of `Execute`/`ExportCore`
+- use `= null!;` for nullable reference types when assignment is guaranteed before use
+- do not make per-execution state `static`
+- keep DI services such as `logger`, `config`, and `*Service` as constructor dependencies
 
-        // ... helpers читают поля напрямую:
-        PrintAllGroups(groups);                      // без 6 параметров
-        return FinalizeExport(exportDir, sheets, n); // без request, printed, errors
-    }
-}
-```
+## 3. Process Recommendations
 
-**Когда применять.**
+- Before PR review, build `Debug.R19`, `Debug.R23`, and `Debug.R26`.
+- For WorkerBridge changes, verify JSON Schema and `Docs/BimPluginContract.md`.
+- Update user-facing documentation when behavior changes.
+- When closing roadmap work, remove it from `ROADMAP.md` instead of leaving checked-off backlog items.
+- Treat explicitly dated audit documents as historical snapshots.
 
-- ✅ Значение инициализируется один раз в точке входа и **не меняется** в
-  рамках одного вызова команды.
-- ✅ Значение читается в 2+ private-хелперах внутри одного класса.
-- ✅ Класс живёт ровно столько, сколько выполняется одна команда (processors,
-  command handlers, pipeline runners).
+## 4. Risks Before v1.0
 
-**Когда НЕ применять.**
+| Risk | Severity | Tracking |
+|------|----------|----------|
+| TelegramBot and AddIn diverge on DTO/schema | High | `ROADMAP.md` -> WorkerBridge contract sync |
+| Untrusted `TaskFile` can point to unexpected paths | High | `ROADMAP.md` -> Security & input validation |
+| Installation documentation is missing | Medium | `ROADMAP.md` -> Process quality |
+| Manual Revit API boilerplate keeps growing | Medium | `ROADMAP.md` -> RevitUtils modernization |
+| Headless diagnostics are insufficient | Low | `ROADMAP.md` -> Observability |
 
-- ❌ Значение меняется между вызовами (например, per-sheet/per-group параметр
-  вроде `group.Orientation`) — оставляйте параметром метода, иначе
-  замаскируете control flow.
-- ❌ Длинные пайплайны, где хочется прокинуть контекст через границы
-  классов/модулей — тогда лучше явный `record Context(...)` или DI-сервис.
-- ❌ Singleton / long-lived сервисы, которые обрабатывают параллельные
-  вызовы — поле общего состояния станет race condition. Используйте
-  `Scoped` lifetime или передавайте значения явно.
-- ❌ Значение используется только в одном методе — поле не нужно, держите
-  локальной переменной.
+## 5. Recommended PR Order
 
-**Дополнительные правила.**
-
-- Инициализируйте все поля **в одном блоке** в начале `Execute`/`ExportCore` —
-  читатель должен видеть «состояние на входе» одним взглядом.
-- Для nullable reference types используйте `= null!;` — это явно говорит
-  «поле будет присвоено до первого использования, и компилятор не должен
-  ругаться».
-- Документируйте блок полей XML-комментарием со ссылкой на эту секцию
-  (`See Docs/Recommendations.md §2.4`), чтобы новые контрибьюторы понимали
-  мотивацию.
-- Не делайте поля `static` — это всё per-execution состояние, не shared state.
-
-**Связанные правила.**
-
-- DI-сервисы, зарегистрированные в конструкторе (`logger`, `config`,
-  `*Service`), **остаются параметрами** — это инфраструктура, не контекст.
-- Входные аргументы метода `Execute`/`ExportCore` (`request`, `sheets`,
-  `exportDir`), которые **не прокидываются глубже**, остаются параметрами —
-  они означают «вход пайплайна», а не «состояние на весь вызов».
-
----
-
-## 3. Процессные рекомендации
-
-- Перед PR запускать три сборки: `Debug.R19`, `Debug.R23`, `Debug.R26`.
-- Для WorkerBridge-изменений сверять JSON Schema и `BimPluginContract.md`.
-- Для изменения публичного поведения обновлять user-facing docs.
-- Для закрытия roadmap-задачи удалять её из `ROADMAP.md`, а не оставлять `[x]`.
-- Старые audit-документы считать историческими снапшотами, если они явно датированы.
-
----
-
-## 4. Риски перед v1.0
-
-| Риск | Severity | Где вести |
-|------|----------|-----------|
-| TelegramBot и AddIn расходятся по DTO/schema | High | `ROADMAP.md` → WorkerBridge contract sync |
-| Недоверенный `TaskFile` может указывать неожиданные пути | High | `ROADMAP.md` → Security & input validation |
-| Нет installation docs | Medium | `ROADMAP.md` → Process quality |
-| Ручной Revit API boilerplate продолжает расти | Medium | `ROADMAP.md` → RevitUtils modernization |
-| Headless-диагностика недостаточна | Low | `ROADMAP.md` → Observability |
-
----
-
-## 5. Рекомендованный порядок PR
-
-1. WorkerBridge schema/DTO sync с TelegramBot.
-2. Security validation для task/result paths и размера TaskFile.
-3. PR/issue templates + CODEOWNERS + `Docs/INSTALLATION.md`.
-4. Небольшие PR по одному helper-файлу в `RevitUtils`.
-5. Correlation id и per-sheet metrics для WorkerBridge/export logs.
+1. WorkerBridge schema/DTO sync with TelegramBot.
+2. Security validation for task/result paths and TaskFile size.
+3. Installation and PR process documentation.
+4. Small PRs by one helper file in `RevitUtils`.
+5. Correlation id and per-sheet metrics for WorkerBridge/export logs.

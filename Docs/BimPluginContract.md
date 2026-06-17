@@ -1,18 +1,18 @@
 # BIM Plugin Contract
 
-Спецификация JSON-контракта для **Revit AddIn** (RevitBIMFusion).
+JSON contract specification for the **Revit AddIn** (RevitBIMFusion).
 
-## Обзор
+## Overview
 
-AddIn читает `TaskFile`, выполняет команду, атомарно пишет `ResultFile` в путь `task.resultFilePath`.
+The add-in reads `TaskFile`, executes the command, and atomically writes `ResultFile` to `task.resultFilePath`.
 
-> **Критично:** AddIn обязан использовать `resultFilePath` из task-файла, а не выводить собственный путь.
+> **Critical:** the add-in must use `resultFilePath` from the task file. It must not derive its own result path.
 
 ---
 
 ## TaskFile
 
-**Имя файла:** `task_{commandId}_{attemptToken}.json`
+**File name:** `task_{commandId}_{attemptToken}.json`
 
 ```json
 {
@@ -25,35 +25,35 @@ AddIn читает `TaskFile`, выполняет команду, атомарн
 }
 ```
 
-| Поле | Тип | Обязательное | Описание |
-|------|-----|:---:|---------|
-| `contractVersion` | `string?` | ❌ | Версия контракта. Если указана — должна иметь поддержанный major version `0.x`. Отсутствие поля допустимо (backward compat со старыми task-файлами). Неизвестная major version → `ResultFile.Failed("Unsupported contract version: ...")`. |
-| `commandId` | `int` | ✅ | Уникальный ID команды |
-| `commandText` | `string` | ✅ | Тип команды: `PDF`, `DWG`, `NWC` (см. таблицу ниже) |
-| `filePath` | `string` | ✅ | Абсолютный путь к `.rvt` файлу. AddIn валидирует: расширение `.rvt` + файл существует. |
-| `resultFilePath` | `string` | ✅ | Абсолютный путь куда AddIn **обязан** записать ResultFile |
-| `options` | `JsonElement?` | ❌ | Расширяемый JSON с доп. параметрами. Типизирован как `System.Text.Json.JsonElement?` чтобы не терять форму сложных JSON-объектов при десериализации. Поддержанные ключи перечислены ниже; неизвестные ключи игнорируются. |
+| Field | Type | Required | Description |
+|-------|------|:--------:|-------------|
+| `contractVersion` | `string?` | no | Contract version. When specified, major version `0.x` must be supported. Missing value is allowed for backward compatibility with older task files. Unknown major version returns `ResultFile.Failed("Unsupported contract version: ...")`. |
+| `commandId` | `int` | yes | Unique command id |
+| `commandText` | `string` | yes | Command type: `PDF`, `DWG`, `NWC`; see supported commands below |
+| `filePath` | `string` | yes | Absolute path to the `.rvt` file. The add-in validates `.rvt` extension and file existence. |
+| `resultFilePath` | `string` | yes | Absolute path where the add-in **must** write `ResultFile` |
+| `options` | `JsonElement?` | no | Extensible JSON object for additional parameters. It is typed as `System.Text.Json.JsonElement?` to preserve complex JSON shape during deserialization. Supported keys are listed below; unknown keys are ignored. |
 
-### Поддержанные `options`
+### Supported `options`
 
-`BimTaskExecutor` читает только небольшой whitelist ключей. Все имена сравниваются case-insensitive.
+`BimTaskExecutor` reads only a small whitelist of keys. Names are compared case-insensitively.
 
-| Ключ | Тип | Default | Команды | Описание |
-|------|-----|---------|---------|----------|
-| `continueOnError` | `bool` | `false` | PDF, DWG | Если `true`, экспорт продолжает обработку листов после ошибки. Внутри AddIn это инвертируется в `StopOnFirstError = false`. |
-| `openFolder` | `bool` | `false` для WorkerBridge | PDF, DWG, NWC | Если `true`, после успешного экспорта открывает папку в Explorer. Для headless/TelegramBot обычно оставлять `false`. |
-| `addBookmarks` | `bool` | текущая настройка `PrinterPdfConfig` | PDF | Сейчас логируется как принятая опция; прямое подключение к `PrinterPdfConfig` — follow-up. |
-| `paperFormat` | `string` | текущая настройка `PrinterPdfConfig` | PDF | Сейчас логируется как принятая опция; прямое подключение — follow-up. |
-| `orientation` | `string` | текущая настройка `PrinterPdfConfig` | PDF | Сейчас логируется как принятая опция; прямое подключение — follow-up. |
-| `dpi` | `number` | текущая настройка `PrinterPdfConfig` | PDF | Сейчас логируется как принятая опция; прямое подключение — follow-up. |
+| Key | Type | Default | Commands | Description |
+|-----|------|---------|----------|-------------|
+| `continueOnError` | `bool` | `false` | PDF, DWG | If `true`, sheet export continues after an error. Inside the add-in this maps to `StopOnFirstError = false`. |
+| `openFolder` | `bool` | `false` for WorkerBridge | PDF, DWG, NWC | If `true`, Explorer opens after a successful export. Usually keep `false` for headless/TelegramBot execution. |
+| `addBookmarks` | `bool` | current `PrinterPdfConfig` setting | PDF | Currently logged as an accepted option; direct wiring to `PrinterPdfConfig` is follow-up work. |
+| `paperFormat` | `string` | current `PrinterPdfConfig` setting | PDF | Currently logged as an accepted option; direct wiring is follow-up work. |
+| `orientation` | `string` | current `PrinterPdfConfig` setting | PDF | Currently logged as an accepted option; direct wiring is follow-up work. |
+| `dpi` | `number` | current `PrinterPdfConfig` setting | PDF | Currently logged as an accepted option; direct wiring is follow-up work. |
 
-Неизвестные ключи сохраняются в `ExportRequest.TaskOptions`, но процессоры могут их игнорировать.
+Unknown keys remain in `ExportRequest.TaskOptions`, but processors may ignore them.
 
 ---
 
 ## ResultFile
 
-AddIn записывает в путь `task.resultFilePath`.
+The add-in writes this file to `task.resultFilePath`.
 
 ```json
 {
@@ -82,152 +82,146 @@ AddIn записывает в путь `task.resultFilePath`.
 }
 ```
 
-| Поле | Тип | Описание |
-|------|-----|----------|
-| `contractVersion` | `string` | Всегда `"0.1"`. |
-| `status` | `ResultStatus` (enum) | `"done"`, `"failed"` или `"cancelled"`. Сериализуется в JSON как camelCase-строка через `JsonStringEnumConverter`. |
-| `errorMessage` | `string?` | Краткое сообщение об ошибке. `null` при `done` |
-| `errorDetails` | `string?` | Полный stack trace / диагностика. `null` при `done` и при "ожидаемых" сбоях. Заполняется при неожиданных исключениях. |
-| `outputFiles` | `string[]` | Пути к созданным файлам. Может быть пустым |
+| Field | Type | Description |
+|-------|------|-------------|
+| `contractVersion` | `string` | Always `"0.1"`. |
+| `status` | `ResultStatus` enum | `"done"`, `"failed"`, or `"cancelled"`. Serialized as a camelCase JSON string through `JsonStringEnumConverter`. |
+| `errorMessage` | `string?` | Short error message. `null` when `done`. |
+| `errorDetails` | `string?` | Full stack trace / diagnostics. `null` when `done` and for expected failures. Filled for unexpected exceptions. |
+| `outputFiles` | `string[]` | Created file paths. May be empty. |
 
 ---
 
-## CLI-аргументы
+## CLI Arguments
 
-Revit.exe запускается с тремя аргументами:
+Revit.exe is launched with three command arguments:
 
-```
+```text
 /path/to/Revit.exe /command "{CommandText}" "{FilePath}" "{TaskFilePath}"
 ```
 
-| Позиция | Аргумент | Пример | Обязательный |
-|:-------:|---------|--------|:------------:|
-| 0 | Исполняемый файл Revit | `Revit.exe` или полный путь | ✅ |
-| 1 | `/command` | Ключ команды Revit API | ✅ |
-| 2 | `commandText` | `"PDF"` | ✅ |
-| 3 | `filePath` | `"C:\\Projects\\building.rvt"` | ✅ |
-| 4 | `taskFilePath` | `"C:\\Temp\\task_42_abc123.json"` | ✅ |
+| Position | Argument | Example | Required |
+|:--------:|----------|---------|:--------:|
+| 0 | Revit executable | `Revit.exe` or full path | yes |
+| 1 | `/command` | Revit API command key | yes |
+| 2 | `commandText` | `"PDF"` | yes |
+| 3 | `filePath` | `"C:\\Projects\\building.rvt"` | yes |
+| 4 | `taskFilePath` | `"C:\\Temp\\task_42_abc123.json"` | yes |
 
-> **Важно:** аргументы передаются Revit.exe в **кавычках** (`"..."`), чтобы корректно обрабатывать пути с пробелами.
+> **Important:** pass arguments to Revit.exe in quotes (`"..."`) so paths with spaces are handled correctly.
 
-### Алгоритм ResolveTaskFilePath
+### ResolveTaskFilePath Flow
 
-`WorkerCommandHandler.ResolveTaskFilePath` работает следующим образом:
+`WorkerCommandHandler.ResolveTaskFilePath`:
 
-1. Сканирует `Environment.GetCommandLineArgs()` — берёт **первый существующий** аргумент, оканчивающийся на `.json`.
-2. Позиция JSON-аргумента не важна — это делает `ResolveTaskFilePath` нечувствительным к порядку аргументов.
-3. Проверяет `File.Exists()` — найденный путь должен указывать на существующий файл.
-4. **Fallback для ручной отладки:** если ни один аргумент не является существующим `.json` — показывает `OpenFileDialog` для выбора task-файла вручную.
+1. Scans `Environment.GetCommandLineArgs()` and takes the **first existing** argument ending in `.json`.
+2. Does not depend on the JSON argument position, which makes the flow tolerant to argument ordering.
+3. Requires `File.Exists()` for the discovered path.
+4. Falls back to `OpenFileDialog` for manual debugging when no argument is an existing `.json` file.
 
-### Кросс-совместимость
+### Compatibility
 
-- **Обратные слэши** (`\`) и **прямые слэши** (`/`) в путях корректно обрабатываются — `File.Exists`, `Path.GetDirectoryName` и `Path.Combine` на Windows работают с обоими разделителями.
-- **Пробелы в путях:** должны быть заключены в кавычки при передаче через CLI. JSON-сериализация (`System.Text.Json`) корректно экранирует пути с пробелами.
-- **UNC-пути** (`\\server\share\file.rvt`) поддерживаются через стандартные .NET I/O API.
-- **Git Bash / WSL стиль** (`/c/Projects/file.rvt`) **НЕ поддерживается** — Windows-native пути обязательны.
-
----
-
-## Как AddIn читает TaskFile
-
-1. Revit запускается с CLI-аргументами (см. § CLI-аргументы).
-2. `WorkerCommandHandler.ResolveTaskFilePath` находит JSON-аргумент.
-3. `TaskFileParser.Parse` десериализует JSON, валидирует обязательные поля `commandText`, `filePath`, `resultFilePath`. `BimTaskExecutor.Execute` дополнительно валидирует: `contractVersion` (поддерживается major version `0.x`), `filePath` (расширение `.rvt` + файл существует).
-4. При отсутствии обязательных полей кидает `InvalidDataException` (ResultFile не пишется).
+- Backslashes (`\`) and forward slashes (`/`) in paths are handled correctly by Windows .NET I/O APIs.
+- Paths with spaces must be quoted in CLI arguments. `System.Text.Json` escapes paths correctly in JSON.
+- UNC paths (`\\server\share\file.rvt`) are supported through standard .NET I/O APIs.
+- Git Bash / WSL paths such as `/c/Projects/file.rvt` are **not supported**. Windows-native paths are required.
 
 ---
 
-## Как AddIn пишет ResultFile
+## How the Add-In Reads TaskFile
 
-Атомарная запись через `.tmp` → rename. Реализация в `ResultFileWriter.Write`:
-
-1. Создаёт директорию `resultFilePath`, если её нет.
-2. Сериализует `ResultFile` в `{resultFilePath}.tmp`.
-3. Переименовывает `.tmp` в `resultFilePath`:
-   - На .NET 5+ (`REVIT2025`/`REVIT2026`): `File.Move(tmp, resultFilePath, overwrite: true)`
-   - На .NET Framework 4.x (`REVIT2019`/`REVIT2023`/`REVIT2024`): `File.Delete(resultFilePath) + File.Move(tmp, resultFilePath)`
-
-Это гарантирует атомарность записи.
+1. Revit starts with CLI arguments.
+2. `WorkerCommandHandler.ResolveTaskFilePath` finds the JSON argument.
+3. `TaskFileParser.Parse` deserializes JSON and validates required fields: `commandText`, `filePath`, `resultFilePath`.
+4. `BimTaskExecutor.Execute` additionally validates `contractVersion` (major version `0.x`) and `filePath` (`.rvt` extension + file exists).
+5. Missing required fields throw `InvalidDataException`.
 
 ---
 
-**ResultFile пишется ВСЕГДА** при любом исходе выполнения команды (успех, ошибка, неизвестная команда, битый JSON, неожиданный crash в исполнителе). Реализация — `try/finally` в `WorkerCommandHandler.Execute` + `ResultFileWriter.WriteSafe`.
+## How the Add-In Writes ResultFile
 
-### Исключения (когда ResultFile НЕ пишется)
+Atomic write uses `.tmp` -> rename in `ResultFileWriter.Write`:
 
-1. **Отмена выбора task-файла** (`OpenFileDialog` → `Cancel`). AddIn возвращает `Result.Cancelled` без записи ResultFile. Это **только** для manual debug; в production task-файл всегда передаётся.
-2. **`task.ResultFilePath` пуст или null** — AddIn пытается записать fallback в `result_error.json` в текущей директории. Если не удалось — запись игнорируется.
-3. **Запись в основной путь упала** (нет прав, диск заполнен, файл залочен) — AddIn пишет `resultFilePath + ".error.json"` рядом.
-4. **AddIn не может запуститься** (ошибка CLI, Revit crash до вызова хендлера) — вне нашего контроля.
+1. Create the `resultFilePath` directory if needed.
+2. Serialize `ResultFile` to `{resultFilePath}.tmp`.
+3. Rename `.tmp` to `resultFilePath`:
+   - .NET 5+ (`REVIT2025`/`REVIT2026`): `File.Move(tmp, resultFilePath, overwrite: true)`
+   - .NET Framework 4.x (`REVIT2019`/`REVIT2023`/`REVIT2024`): `File.Delete(resultFilePath) + File.Move(tmp, resultFilePath)`
+
+This guarantees atomic result publication from the worker's point of view.
+
+`ResultFile` is written for every command outcome: success, expected error, unknown command, invalid JSON, or unexpected executor exception. The implementation uses `try/finally` in `WorkerCommandHandler.Execute` plus `ResultFileWriter.WriteSafe`.
+
+### Cases Where ResultFile Is Not Written to the Primary Path
+
+1. **Task-file selection cancelled** (`OpenFileDialog` -> Cancel). The add-in returns `Result.Cancelled` without writing `ResultFile`. This is only for manual debug; production always passes a task file.
+2. **`task.ResultFilePath` is empty or null.** The add-in attempts fallback write to `result_error.json` in the current directory.
+3. **Primary-path write failed** because of permissions, disk space, or file lock. The add-in writes `resultFilePath + ".error.json"` next to the target.
+4. **The add-in cannot start** because Revit crashes or command startup fails before the handler runs. This is outside the contract implementation.
 
 ---
 
-## Пути и Cross-Platform
+## Paths
 
-### Формат путей
+All contract paths are **absolute Windows paths** with a drive letter:
 
-Все пути в контракте — **абсолютные Windows-пути** с буквой диска:
-
-```
-C:\Projects\building.rvt           # Windows-стиль (обратные слэши)
-C:/Projects/building.rvt            # Альтернативный стиль (прямые слэши) — также поддерживается
+```text
+C:\Projects\building.rvt
+C:/Projects/building.rvt
 ```
 
-### Нормализация
+The add-in does not normalize separators. Windows .NET I/O APIs handle both styles.
 
-AddIn **не нормализует** разделители путей. Все .NET I/O API (`File.Exists`, `Path.Combine`, `Path.GetDirectoryName`) на Windows корректно обрабатывают оба стиля.
+Unsupported path styles:
 
-### Что НЕ поддерживается
-
-| Стиль | Пример | Причина |
-|-------|--------|--------|
-| Git Bash | `/c/Projects/file.rvt` | Не является Windows-путем |
-| WSL | `/mnt/c/Projects/file.rvt` | Linux-путь для Windows |
-| Относительные пути | `../Projects/file.rvt` | Рабочая директория неизвестна |
-| root-относительные | `\Projects\file.rvt` | Нет буквы диска |
+| Style | Example | Reason |
+|-------|---------|--------|
+| Git Bash | `/c/Projects/file.rvt` | Not a Windows path |
+| WSL | `/mnt/c/Projects/file.rvt` | Linux path for Windows |
+| Relative paths | `../Projects/file.rvt` | Working directory is unknown |
+| Root-relative paths | `\Projects\file.rvt` | Missing drive letter |
 
 ---
 
-## Поддерживаемые команды (`commandText`)
+## Supported Commands (`commandText`)
 
-| Значение | Описание | Статус |
-|---------|---------|:------:|
-| `PDF` | Экспорт листов в PDF | ✅ |
-| `DWG` | Экспорт в AutoCAD DWG | ✅ |
-| `NWC` | Экспорт в Navisworks NWC | ✅ |
-| `IFC` | Экспорт в IFC | 🔜 план → `NotImplemented: IFC. See BimPluginContract v0.x §Commands for supported list.` |
-| `BIMDOC` | BIM-документация | 🔜 план → то же |
-| `CLASHREP` | Clash report | 🔜 план → то же |
-| `AUTORES` | Автоматическое разрешение коллизий | 🔜 план → то же |
+| Value | Description | Status |
+|-------|-------------|:------:|
+| `PDF` | Export sheets to PDF | supported |
+| `DWG` | Export to AutoCAD DWG | supported |
+| `NWC` | Export to Navisworks NWC | supported |
+| `IFC` | Export to IFC | planned -> `NotImplemented: IFC. See BimPluginContract v0.x §Commands for supported list.` |
+| `BIMDOC` | BIM documentation | planned -> same |
+| `CLASHREP` | Clash report | planned -> same |
+| `AUTORES` | Automatic clash resolution | planned -> same |
 
-> **Unknown command → `NotImplemented`-ошибка.** Префикс `NotImplemented:` позволяет различать "опечатка" / "фича в плане".
+Unknown commands return a `NotImplemented:` error prefix so callers can distinguish typo/unsupported feature cases from transient failures.
 
 ---
 
 ## JSON Schema
 
-Официальные JSON Schema для валидации контракта на обеих сторонах:
+Official JSON Schemas for validating the contract on both sides:
 
-| Документ | Файл |
-|---------|------|
+| Document | File |
+|----------|------|
 | TaskFile schema | [`TaskFile.schema.json`](TaskFile.schema.json) |
 | ResultFile schema | [`ResultFile.schema.json`](ResultFile.schema.json) |
 
-Схемы соответствуют реализации в `WorkerBridge/Core/Contracts.cs`. Рекомендуется использовать их для валидации на обеих сторонах.
+Schemas match the implementation in `WorkerBridge/Core/Contracts.cs`. Use them for validation on both sides.
 
 ---
 
-## Реализация в RevitBIMFusion
+## RevitBIMFusion Implementation
 
-| Контракт | Класс / файл |
-|---------|-------------|
-| Чтение TaskFile | `TaskFileParser` — `WorkerBridge/Core/JsonIo.cs` |
-| Запись ResultFile | `ResultFileWriter` — `WorkerBridge/Core/JsonIo.cs` |
-| TaskFile DTO | `TaskFile` — `WorkerBridge/Core/Contracts.cs` |
-| ResultFile DTO | `ResultFile` — `WorkerBridge/Core/Contracts.cs` |
+| Contract Area | Class / File |
+|---------------|--------------|
+| TaskFile read | `TaskFileParser` in `WorkerBridge/Core/JsonIo.cs` |
+| ResultFile write | `ResultFileWriter` in `WorkerBridge/Core/JsonIo.cs` |
+| TaskFile DTO | `TaskFile` in `WorkerBridge/Core/Contracts.cs` |
+| ResultFile DTO | `ResultFile` in `WorkerBridge/Core/Contracts.cs` |
 | JSON schemas | [`TaskFile.schema.json`](TaskFile.schema.json), [`ResultFile.schema.json`](ResultFile.schema.json) |
-| Интерфейс исполнителя | `IBimTaskExecutor` — `WorkerBridge/Core/IBimTaskExecutor.cs` |
-| Production-исполнитель | `BimTaskExecutor` — `RevitBIMFusion/Infrastructure/Worker/BimTaskExecutor.cs` (делегирует в `ExportCoordinator`) |
-| Хендлер команды | `WorkerCommandHandler` — `WorkerBridge/Commands/WorkerCommandHandler.cs` |
-| Диспетчер | `WorkerCommand` — `RevitBIMFusion/Commands/Dispatched/` |
-
+| Executor interface | `IBimTaskExecutor` in `WorkerBridge/Core/IBimTaskExecutor.cs` |
+| Production executor | `BimTaskExecutor` in `RevitBIMFusion/Infrastructure/Worker/BimTaskExecutor.cs`; delegates to `ExportCoordinator` |
+| Command handler | `WorkerCommandHandler` in `WorkerBridge/Commands/WorkerCommandHandler.cs` |
+| Dispatched command | `WorkerCommand` in `RevitBIMFusion/Commands/Dispatched/` |

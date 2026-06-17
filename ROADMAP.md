@@ -1,11 +1,10 @@
 # Roadmap
 
-## Статус
+## Status
 
-Проект находится в активной разработке до `v1.0`. API и JSON-контракт считаются
-нестабильными до первого стабильного релиза.
+The project is under active development until `v1.0`. APIs and the JSON contract are considered unstable until the first stable release.
 
-Перед каждым PR обязательна ручная проверка трёх ключевых конфигураций:
+Every PR must be manually verified on the three key configurations:
 
 ```powershell
 dotnet build -c "Debug.R19"   # Revit 2019 / .NET Framework 4.7
@@ -13,114 +12,113 @@ dotnet build -c "Debug.R23"   # Revit 2023 / .NET Framework 4.8
 dotnet build -c "Debug.R26"   # Revit 2026 / .NET 8.0-windows
 ```
 
-Эти конфигурации покрывают все три runtime-платформы. Пропуск любой из них —
-блокер для PR.
+These configurations cover all three runtime platforms. Skipping any of them blocks the PR.
 
 ---
 
-## Текущий фокус
+## Current Focus
 
-| Приоритет | Трек | Риск | Суть |
-|-----------|------|------|------|
-| 1 | WorkerBridge contract sync | High | Синхронизировать DTO, JSON Schema и retry/timeout semantics с TelegramBot |
-| 2 | Security & input validation | High | Ограничить доверие к TaskFile, путям и входным файлам |
-| 3 | Process quality | Medium | Довести PR/issue templates, CODEOWNERS и installation docs |
-| 4 | RevitUtils modernization | Medium | Постепенно заменить ручной Revit API boilerplate на `Nice3point.Revit.Extensions` |
-| 5 | Observability | Low | Добавить production-метрики и трассировку для headless-режима |
+| Priority | Track | Risk | Scope |
+|----------|-------|------|-------|
+| 1 | WorkerBridge contract sync | High | Synchronize DTOs, JSON Schema, and retry/timeout semantics with TelegramBot |
+| 2 | Security & input validation | High | Restrict trust in `TaskFile`, paths, and input files |
+| 3 | Process quality | Medium | Finish PR/issue templates, CODEOWNERS, and installation docs |
+| 4 | RevitUtils modernization | Medium | Gradually replace manual Revit API boilerplate with `Nice3point.Revit.Extensions` |
+| 5 | Observability | Low | Add production metrics and tracing for headless mode |
 
 ---
 
-## До v1.0
+## Before v1.0
 
-### WorkerBridge contract sync
+### WorkerBridge Contract Sync
 
-- [ ] Синхронизировать `TaskFile` DTO с TelegramBot: `contractVersion`, `commandId`, `commandText`, `filePath`, `resultFilePath`, `options`.
-- [ ] Синхронизировать `ResultFile` DTO с TelegramBot: `contractVersion`, `status`, `errorMessage`, `errorDetails`, `outputFiles`.
-- [ ] Зафиксировать одинаковый enum/casing для `status`: `done`, `failed`, `cancelled`.
-- [ ] Подключить `Docs/TaskFile.schema.json` и `Docs/ResultFile.schema.json` к валидации на обеих сторонах.
-- [ ] Согласовать поведение TelegramBot для `NotImplemented:` ошибок: не retry'ить неподдерживаемые команды.
-- [ ] Согласовать timeout/retry policy: базовый timeout, backoff, отдельные лимиты для долгих экспортов.
-- [ ] Сверить CLI-запуск Revit: `/command "{CommandText}" "{FilePath}" "{TaskFilePath}"`, пути с пробелами, UNC-пути.
-- [ ] Зафиксировать cancelled-семантику: пользовательская отмена manual debug не должна выглядеть как зависание production worker.
+- [ ] Synchronize the `TaskFile` DTO with TelegramBot: `contractVersion`, `commandId`, `commandText`, `filePath`, `resultFilePath`, `options`.
+- [ ] Synchronize the `ResultFile` DTO with TelegramBot: `contractVersion`, `status`, `errorMessage`, `errorDetails`, `outputFiles`.
+- [ ] Lock down shared enum/casing for `status`: `done`, `failed`, `cancelled`.
+- [ ] Wire `Docs/TaskFile.schema.json` and `Docs/ResultFile.schema.json` into validation on both sides.
+- [ ] Agree on TelegramBot behavior for `NotImplemented:` errors: unsupported commands must not be retried.
+- [ ] Agree on timeout/retry policy: base timeout, backoff, and separate limits for long-running exports.
+- [ ] Verify Revit CLI startup: `/command "{CommandText}" "{FilePath}" "{TaskFilePath}"`, paths with spaces, and UNC paths.
+- [ ] Lock down cancelled semantics: user cancellation in manual debug must not look like a hung production worker.
 
-**Done when:** DTO и schema совпадают в обоих репозиториях, edge cases превращены в закрытые задачи или issues TelegramBot, production retry не маскирует ожидаемые ошибки.
+**Done when:** DTOs and schemas match in both repositories, edge cases are converted into closed tasks or TelegramBot issues, and production retry does not mask expected errors.
 
-### Security & input validation
+### Security & Input Validation
 
-- [ ] Валидировать `TaskFile` и `ResultFile` по JSON Schema, а не только ручными guard clauses.
-- [ ] Ограничить размер TaskFile, например `<= 1 MB`, до десериализации.
-- [ ] Нормализовать `taskFilePath` в `WorkerCommandHandler.ResolveTaskFilePath` и ограничить allowed directory для production-режима.
-- [ ] Валидировать `task.ResultFilePath`: абсолютный Windows-путь, допустимая директория, запрет device paths.
-- [ ] Проверять `.rvt` входной файл глубже расширения: существование, доступность, ожидаемый Revit-файл или безопасный fallback.
-- [ ] Явно валидировать `WorkerBridge.ExecutorType`: разрешены только `Production` и `Mock`; неизвестное значение должно логироваться как ошибка конфигурации.
-- [ ] Решить политику `TaskFile.options`: какие ключи officially supported, какие игнорируются, какие запрещены.
+- [ ] Validate `TaskFile` and `ResultFile` with JSON Schema, not only manual guard clauses.
+- [ ] Limit `TaskFile` size, for example `<= 1 MB`, before deserialization.
+- [ ] Normalize `taskFilePath` in `WorkerCommandHandler.ResolveTaskFilePath` and restrict the allowed directory in production mode.
+- [ ] Validate `task.ResultFilePath`: absolute Windows path, allowed directory, no device paths.
+- [ ] Validate the `.rvt` input more deeply than extension: existence, availability, expected Revit file, or safe fallback.
+- [ ] Explicitly validate `WorkerBridge.ExecutorType`: only `Production` and `Mock` are allowed; unknown values must be logged as configuration errors.
+- [ ] Decide the `TaskFile.options` policy: which keys are officially supported, ignored, or forbidden.
 
-**Done when:** недоверенные JSON и пути не могут заставить AddIn читать/писать вне разрешённого сценария, а TelegramBot получает структурированную ошибку вместо таймаута.
+**Done when:** untrusted JSON and paths cannot make the add-in read/write outside the allowed scenario, and TelegramBot receives a structured error instead of a timeout.
 
-### Process quality
+### Process Quality
 
-- [ ] Добавить `.github/PULL_REQUEST_TEMPLATE.md` с секциями: Summary, Related issue, Type of change, Test plan, 3-platform build, BimPluginContract impact.
-- [ ] Добавить `.github/ISSUE_TEMPLATE/bug_report.md`.
-- [ ] Добавить `.github/ISSUE_TEMPLATE/feature_request.md`.
-- [ ] Добавить `CODEOWNERS` для ключевых зон: `RevitUtils/`, `ExportModule/`, `WorkerBridge/`, `Docs/`.
-- [ ] Добавить `Docs/INSTALLATION.md`: per-user/per-machine install, `.addin` manifest, ручное тестирование, MSIX как опция.
-- [ ] Решить нужен ли `CHANGELOG.md`; если нужен — добавить и закрепить формат, если нет — убрать ссылки на него из PR-процесса.
+- [ ] Add `.github/PULL_REQUEST_TEMPLATE.md` with these sections: Summary, Related issue, Type of change, Test plan, 3-platform build, BimPluginContract impact.
+- [ ] Add `.github/ISSUE_TEMPLATE/bug_report.md`.
+- [ ] Add `.github/ISSUE_TEMPLATE/feature_request.md`.
+- [ ] Add `CODEOWNERS` for key areas: `RevitUtils/`, `ExportModule/`, `WorkerBridge/`, `Docs/`.
+- [ ] Add `Docs/INSTALLATION.md`: per-user/per-machine install, `.addin` manifest, manual testing, MSIX as an option.
+- [ ] Decide whether `CHANGELOG.md` is needed. If yes, add it and lock down the format; if no, remove references to it from the PR process.
 
-**Done when:** новый PR можно проверить по шаблону без устных договорённостей, установка описана отдельно от user guide.
+**Done when:** a new PR can be reviewed from templates without verbal agreements, and installation is documented separately from the user guide.
 
-### RevitUtils modernization
+### RevitUtils Modernization
 
-- [ ] `RevitUtils/Helpers/ParameterHelper.cs`: заменить ручной поиск instance/type параметров на `FindParameter`, сохранив обратную совместимость API.
-- [ ] `RevitUtils/Helpers/CollectorHelper.cs`: заменить ручные `FilteredElementCollector` boilerplate на `CollectElements()` там, где это кросс-TFM совместимо.
-- [ ] `RevitUtils/Helpers/ViewHelper.cs`: постепенно перевести поиск view types/views на `Nice3point.Revit.Extensions`.
-- [ ] `RevitUtils/Helpers/UnitManager.cs`: оценить замену `UnitUtils.*` на `ToMillimeters()` / `ToFeet()` с учётом pre-2021 API.
-- [ ] `ExportModule/Processors/*.cs`: убрать оставшиеся прямые обходы `RevitUtils`, если для сценария уже есть helper.
-- [ ] Зафиксировать исключения, где прямой Revit API проще и безопаснее, комментарием `WHY`.
+- [ ] `RevitUtils/Helpers/ParameterHelper.cs`: replace manual instance/type parameter lookup with `FindParameter`, preserving API backward compatibility.
+- [ ] `RevitUtils/Helpers/CollectorHelper.cs`: replace manual `FilteredElementCollector` boilerplate with `CollectElements()` where it is cross-TFM compatible.
+- [ ] `RevitUtils/Helpers/ViewHelper.cs`: gradually migrate view type/view lookup to `Nice3point.Revit.Extensions`.
+- [ ] `RevitUtils/Helpers/UnitManager.cs`: evaluate replacing `UnitUtils.*` with `ToMillimeters()` / `ToFeet()` while accounting for the pre-2021 API.
+- [ ] `ExportModule/Processors/*.cs`: remove remaining direct bypasses around `RevitUtils` when the scenario already has a helper.
+- [ ] Document exceptions where direct Revit API usage is simpler and safer with a `WHY` comment.
 
-**Done when:** новые Revit API сценарии добавляются через `RevitUtils`, а не копируют collector/parameter/transaction boilerplate в feature modules.
+**Done when:** new Revit API scenarios are added through `RevitUtils` instead of copying collector/parameter/transaction boilerplate into feature modules.
 
 ### Observability
 
-- [ ] Добавить Serilog sink или adapter для OpenTelemetry в headless-сценариях.
-- [ ] Добавить per-sheet metrics для DWG/PDF: номер листа, длительность, результат, путь.
-- [ ] Протащить export metrics в `ResultFile` или отдельный sidecar, если TelegramBot должен показывать прогресс/статистику.
-- [ ] Добавить correlation id из `TaskFile.commandId` в scope логирования WorkerBridge.
+- [ ] Add a Serilog sink or adapter for OpenTelemetry in headless scenarios.
+- [ ] Add per-sheet metrics for DWG/PDF: sheet number, duration, result, path.
+- [ ] Propagate export metrics to `ResultFile` or a sidecar file if TelegramBot needs to show progress/statistics.
+- [ ] Add correlation id from `TaskFile.commandId` to WorkerBridge logging scope.
 
-**Done when:** production worker можно диагностировать по логам/метрикам без доступа к UI Revit.
+**Done when:** the production worker can be diagnosed from logs/metrics without access to the Revit UI.
 
 ---
 
-## После v1.0
+## After v1.0
 
-### Новые модули
+### New Modules
 
-- [ ] `ParameterModule` — массовое редактирование параметров элементов.
-- [ ] `SheetModule` — автогенерация листов и видов по шаблону.
-- [ ] `LinkModule` — управление связанными файлами: загрузка, перезагрузка, статус.
+- [ ] `ParameterModule` — bulk editing of element parameters.
+- [ ] `SheetModule` — automatic sheet and view generation from a template.
+- [ ] `LinkModule` — linked-file management: load, reload, status.
 
 ### WorkerBridge
 
-- [ ] Поддержать команды `IFC`, `BIMDOC`, `CLASHREP`.
-- [ ] Поддержать `AUTORES` через внешний Python-скрипт по контракту.
-- [ ] Типизировать `TaskFile.options` по `commandText`.
-- [ ] Настроить кастомный `BaseExportDirectory` для WorkerBridge без нарушения контракта.
-- [ ] Рассмотреть REST/WebSocket transport вместо файлового контракта, если Worker перейдёт на API.
+- [ ] Support `IFC`, `BIMDOC`, and `CLASHREP` commands.
+- [ ] Support `AUTORES` through an external Python script that follows the contract.
+- [ ] Type `TaskFile.options` by `commandText`.
+- [ ] Configure custom `BaseExportDirectory` for WorkerBridge without breaking the contract.
+- [ ] Consider REST/WebSocket transport instead of the file contract if Worker moves to an API.
 
-### Инфраструктура
+### Infrastructure
 
-- [ ] Диаграмма кодовой базы: Mermaid в `Docs/Architecture.md` или интерактивная карта через `gitnexus wiki`.
-- [ ] NuGet-пакеты для `CommonUtils` / `RevitUtils`, если появятся внешние потребители.
-- [ ] Installer/MSIX для деплоя без ручного копирования `.addin`.
-- [ ] Вторая волна analyzers: performance rules (`CA18xx`) и точечные suppressions с `WHY`.
+- [ ] Codebase diagram: Mermaid in `Docs/Architecture.md` or an interactive map through `gitnexus wiki`.
+- [ ] NuGet packages for `CommonUtils` / `RevitUtils` if external consumers appear.
+- [ ] Installer/MSIX for deployment without manual `.addin` copying.
+- [ ] Second analyzer wave: performance rules (`CA18xx`) and targeted suppressions with `WHY`.
 
 ---
 
-## Версионирование
+## Versioning
 
-Проект следует [Semantic Versioning](https://semver.org/).
+The project follows [Semantic Versioning](https://semver.org/).
 
-| Версия | Планируемое содержание |
-|--------|------------------------|
+| Version | Planned Scope |
+|---------|---------------|
 | `v0.9` | WorkerBridge contract sync, security validation, process docs |
-| `v1.0` | Stable JSON contract, production-ready WorkerBridge, закрытые High/Critical риски |
-| `v1.x` | Новые feature modules, installer, расширенные метрики, дополнительные transports |
+| `v1.0` | Stable JSON contract, production-ready WorkerBridge, closed High/Critical risks |
+| `v1.x` | New feature modules, installer, extended metrics, additional transports |
