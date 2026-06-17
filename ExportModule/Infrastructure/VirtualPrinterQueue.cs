@@ -69,7 +69,7 @@ internal sealed class VirtualPrinterQueue : IDisposable
         if (_disposed)
             return;
         _disposed = true;
-        try { _mutexes[_acquiredIndex].ReleaseMutex(); } catch { }
+        try { _mutexes[_acquiredIndex].ReleaseMutex(); } catch (ApplicationException) { }
         foreach (Mutex m in _mutexes)
             m.Dispose();
     }

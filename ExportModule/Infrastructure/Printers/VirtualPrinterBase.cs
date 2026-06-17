@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using SysPrinterSettings = System.Drawing.Printing.PrinterSettings;
 
 namespace ExportModule.Infrastructure.Printers;
@@ -14,7 +15,7 @@ internal abstract class VirtualPrinterBase
         {
             return new SysPrinterSettings { PrinterName = PrinterName }.IsValid;
         }
-        catch
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
         {
             return false;
         }
