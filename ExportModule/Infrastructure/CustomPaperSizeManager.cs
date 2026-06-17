@@ -21,8 +21,9 @@ public sealed class CustomPaperSizeManager(ILogger<CustomPaperSizeManager> logge
     private readonly ConcurrentDictionary<(string PrinterName, double MinUm, double MaxUm), SysPaperSize> _lookupCache = new();
 
     private const string GlobalMutexName = "Global\\{{{AddPrinterFormat}}}";
-    private readonly int _toleranceMm = config.SheetSizeTolerance;
     private readonly int _toleranceUm = config.SheetSizeTolerance * 1000;
+    private readonly int _toleranceMm = config.SheetSizeTolerance;
+
     private const int TimeoutMs = 100;
 
     public static bool IsPrinterInstalled(string printerName)

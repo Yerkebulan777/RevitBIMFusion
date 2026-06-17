@@ -65,7 +65,7 @@ public sealed class PrinterPdfProcessor(
 
         try
         {
-            PrintAllGroups(groups);
+            PrintAllGroups(doc, groups);
         }
         finally
         {
@@ -96,13 +96,13 @@ public sealed class PrinterPdfProcessor(
     /// Использует per-execution context (см. <see cref="_doc"/>, <see cref="_printManager"/>,
     /// <see cref="_revitFileName"/>, <see cref="_tempDir"/>, <see cref="_errors"/>, <see cref="_printed"/>).
     /// </summary>
-    private void PrintAllGroups(IReadOnlyList<SheetFormatGroup> groups)
+    private void PrintAllGroups(Document doc, IReadOnlyList<SheetFormatGroup> groups)
     {
         foreach (SheetFormatGroup group in groups)
         {
             SysPaperSize? paperSize = ResolvePaperSize(group);
 
-            if (!ApplyGroupSettings(group, paperSize))
+            if (!ApplyGroupSettings(doc, group, paperSize))
             {
                 continue;
             }
@@ -115,9 +115,9 @@ public sealed class PrinterPdfProcessor(
     /// Применяет per-group настройки <see cref="PrintParameters"/> (PaperSize, Orientation, ColorDepth).
     /// Возвращает <c>false</c> если настройка не удалась (paperSize = null).
     /// </summary>
-    private bool ApplyGroupSettings(SheetFormatGroup group, SysPaperSize? paperSize)
+    private bool ApplyGroupSettings(Document doc,SheetFormatGroup group, SysPaperSize? paperSize)
     {
-        bool setupOk = printSettingsManager.SetupPrintSetting(Document doc, config.PrinterName, group.FormatName, group.Orientation, group.IsColorEnabled, paperSize);
+        bool setupOk = printSettingsManager.SetupPrintSetting(doc, config.PrinterName, group.FormatName, group.Orientation, group.IsColorEnabled, paperSize);
 
         if (setupOk)
         {
@@ -137,7 +137,7 @@ public sealed class PrinterPdfProcessor(
     private void PrintGroupSheets(SheetFormatGroup group)
     {
         SheetExportBatchResult groupResult = sheetExportService.ExportSheets(group.Sheets,
-            sheet => TryPrintSheet(sheet),
+            TryPrintSheet,
             stopOnFirstError: !config.ContinueOnError);
 
         if (groupResult.Errors.HasErrors)
