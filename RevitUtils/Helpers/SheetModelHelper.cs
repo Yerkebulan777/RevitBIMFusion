@@ -151,10 +151,11 @@ public static class SheetModelHelper
     {
         Dictionary<ElementId, FamilyInstance> titleBlocksBySheetId = [];
 
+        // OfClass<FamilyInstance>() already excludes ElementType descendants
+        // (FamilySymbol, etc.), so WhereElementIsNotElementType is redundant.
         FilteredElementCollector titleBlocks = doc.CollectElements()
             .OfCategory(BuiltInCategory.OST_TitleBlocks)
-            .OfClass<FamilyInstance>()
-            .WhereElementIsNotElementType();
+            .OfClass<FamilyInstance>();
 
         foreach (FamilyInstance titleBlock in titleBlocks)
         {

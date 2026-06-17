@@ -63,8 +63,8 @@ dotnet build -c "Debug.R26"   # .NET 8.0-windows (Revit 2026)
 | `RevitBIMFusion/` | Host | Точка входа, DI, ribbon, dispatched commands | [`AGENTS.md`](RevitBIMFusion/AGENTS.md) |
 | `ExportModule/` | Feature | Экспорт PDF/DWG/NWC | [`AGENTS.md`](ExportModule/AGENTS.md) · [`ALGORITHM.md`](ExportModule/ALGORITHM.md) |
 | `WorkerBridge/` | Bridge | Мост к BIM Worker (TaskFile/ResultFile JSON) | [`AGENTS.md`](WorkerBridge/AGENTS.md) · [`ALGORITHM.md`](WorkerBridge/ALGORITHM.md) |
-| `CommonUtils/` | Infrastructure | Инфраструктура команд, хостинг | [`AGENTS.md`](CommonUtils/AGENTS.md) |
-| `RevitUtils/` | Infrastructure | Хелперы Revit API | [`AGENTS.md`](RevitUtils/AGENTS.md) |
+| `CommonUtils/` | Infrastructure | Хостинг, файловые утилиты | [`AGENTS.md`](CommonUtils/AGENTS.md) |
+| `RevitUtils/` | Infrastructure | Команды + хелперы Revit API | [`AGENTS.md`](RevitUtils/AGENTS.md) |
 
 ## Critical Gotchas
 
@@ -81,8 +81,8 @@ dotnet build -c "Debug.R26"   # .NET 8.0-windows (Revit 2026)
 | RevitBIMFusion (host) | [`RevitBIMFusion/AGENTS.md`](RevitBIMFusion/AGENTS.md) | DI setup, ribbon, dispatched commands, availability controllers |
 | ExportModule | [`ExportModule/AGENTS.md`](ExportModule/AGENTS.md) | Export flow, IExportProcessor, adding new formats |
 | WorkerBridge | [`WorkerBridge/AGENTS.md`](WorkerBridge/AGENTS.md) | TaskFile/ResultFile contract, atomic write, BimTaskExecutor |
-| CommonUtils | [`CommonUtils/AGENTS.md`](CommonUtils/AGENTS.md) | ICommandHandler, CommandContext, ServiceProviderHost, utilities |
-| RevitUtils | [`RevitUtils/AGENTS.md`](RevitUtils/AGENTS.md) | Revit API helpers by category (geometry, params, views, etc.) |
+| CommonUtils | [`CommonUtils/AGENTS.md`](CommonUtils/AGENTS.md) | ServiceProviderHost, файловые утилиты |
+| RevitUtils | [`RevitUtils/AGENTS.md`](RevitUtils/AGENTS.md) | Команды (RevitCommand, ICommandHandler) + Revit API helpers |
 
 ## Documentation
 
@@ -91,13 +91,13 @@ dotnet build -c "Debug.R26"   # .NET 8.0-windows (Revit 2026)
 - [`Docs/Performance.md`](Docs/Performance.md) — performance patterns for Revit element processing
 - [`Docs/Modules.md`](Docs/Modules.md) — full module index with file tables
 - [`CONTRIBUTING.md`](CONTRIBUTING.md) — coding standards (DRY/KISS/YAGNI), layers, Nice3point reference
-- [`ROADMAP.md`](ROADMAP.md) — development roadmap with priorities M0–M7
+- [`ROADMAP.md`](ROADMAP.md) — актуальный backlog до v1.0 и после v1.0
 - [`Docs/Recommendations.md`](Docs/Recommendations.md) — strategic recommendations, risk assessment, best practices audit
 
 <!-- gitnexus:start -->
 # GitNexus — Code Intelligence
 
-This project is indexed by GitNexus as **RevitBIMFusion** (1270 symbols, 2220 relationships, 89 execution flows). Use the GitNexus MCP tools to understand code, assess impact, and navigate safely.
+This project is indexed by GitNexus as **RevitBIMFusion** (1312 symbols, 2253 relationships, 87 execution flows). Use the GitNexus MCP tools to understand code, assess impact, and navigate safely.
 
 > Index stale? Run `node .gitnexus/run.cjs analyze` from the project root — it auto-selects an available runner. No `.gitnexus/run.cjs` yet? `npx gitnexus analyze` (npm 11 crash → `npm i -g gitnexus`; #1939).
 

@@ -26,8 +26,11 @@ public abstract class SheetProcessorBase(ILogger logger, DirectoryService direct
             SheetLoader.LoadResult loaded = SheetLoader.LoadForExport(uidoc.Document);
             return !loaded.IsValid ? ExportResult.Failure(loaded.Error!) : ExportCore(uidoc.Document, loaded.Sheets, exportDir, request);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
+            // Mirror ExportCoordinator's filter so fatal errors propagate to the
+            // CLR (Revit handles those with a controlled crash) and only recoverable
+            // exceptions are caught here as ExportResult.Failure.
             logger.LogError(ex, "{Type} export failed", Type);
             return ExportResult.Failure($"{Type} export exception: {ex.Message}");
         }

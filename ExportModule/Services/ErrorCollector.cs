@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 
 namespace ExportModule.Services;
@@ -21,7 +22,11 @@ public sealed class ErrorCollector
 
     public void AddError(string format, params object?[] args)
     {
-        _ = _errors.AppendFormat(format, args);
+        // AppendFormat uses current culture by default — that means a Russian-locale
+        // worker bot would format 1.5 as "1,5" inside error messages, which then
+        // breaks downstream parsing in the orchestrator. Force InvariantCulture so
+        // error strings are reproducible across machines.
+        _ = _errors.AppendFormat(CultureInfo.InvariantCulture, format, args);
         _ = _errors.AppendLine();
         Count++;
     }

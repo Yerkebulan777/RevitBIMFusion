@@ -8,7 +8,7 @@
   "properties": {
     "contractVersion": {
       "type": "string",
-      "description": "Версия контракта. Если указана — должна быть \"0.1\". Отсутствие поля допустимо (backward compat).",
+      "description": "Версия контракта. Если указана — должна иметь major version 0.x. Отсутствие поля допустимо (backward compat).",
       "pattern": "^0\\.[0-9]+$"
     },
     "commandId": {
@@ -33,10 +33,39 @@
     },
     "options": {
       "oneOf": [
-        { "type": "object" },
+        {
+          "type": "object",
+          "properties": {
+            "continueOnError": {
+              "type": "boolean",
+              "description": "Если true, AddIn продолжает обработку листов после ошибки."
+            },
+            "openFolder": {
+              "type": "boolean",
+              "description": "Если true, AddIn открывает папку результата после успешного экспорта. Default для WorkerBridge: false."
+            },
+            "addBookmarks": {
+              "type": "boolean",
+              "description": "PDF option. Сейчас логируется как follow-up к PrinterPdfConfig."
+            },
+            "paperFormat": {
+              "type": "string",
+              "description": "PDF option. Сейчас логируется как follow-up к PrinterPdfConfig."
+            },
+            "orientation": {
+              "type": "string",
+              "description": "PDF option. Сейчас логируется как follow-up к PrinterPdfConfig."
+            },
+            "dpi": {
+              "type": "number",
+              "description": "PDF option. Сейчас логируется как follow-up к PrinterPdfConfig."
+            }
+          },
+          "additionalProperties": true
+        },
         { "type": "null" }
       ],
-      "description": "Расширяемые параметры команды. Worker пишет пустой {}; тип — произвольный JSON объект."
+      "description": "Расширяемые параметры команды. AddIn читает whitelist ключей и игнорирует неизвестные."
     }
   },
   "examples": [

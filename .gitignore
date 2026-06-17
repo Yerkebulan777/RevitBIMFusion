@@ -35,6 +35,12 @@ bld/
 
 # Visual Studio 2015/2017 cache/options directory
 .vs/
+
+# JetBrains Rider / IntelliJ IDEA local project state
+.idea/
+
+# GitNexus local index/cache
+.gitnexus/
 # Uncomment if you have tasks that create the project's static files in wwwroot
 #wwwroot/
 
@@ -370,3 +376,4 @@ FodyWeavers.xsd
 
 # Omo boulder workspace (plan/evidence/notepad metadata, not source)
 .omo/
+nul

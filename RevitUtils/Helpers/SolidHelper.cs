@@ -218,14 +218,15 @@ public static class SolidHelper
     private static XYZ ComputeCentroidFromPoints(IEnumerable<XYZ> points)
     {
         XYZ centroid = XYZ.Zero;
-        if (points.Any())
+        XYZ[] pointsArray = points as XYZ[] ?? points.ToArray();
+        if (pointsArray.Length > 0)
         {
             double sumX = 0;
             double sumY = 0;
             double sumZ = 0;
             int count = 0;
 
-            foreach (XYZ point in points)
+            foreach (XYZ point in pointsArray)
             {
                 sumX += point.X;
                 sumY += point.Y;

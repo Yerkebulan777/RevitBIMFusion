@@ -2,7 +2,7 @@
 
 ## 🔒 RevitUtils — не удалять существующие файлы
 
-**Существующие файлы в `RevitUtils/` (`Helpers/`, `Failures/`, `Models/`) НЕ УДАЛЯТЬ.**
+**Существующие файлы в `RevitUtils/` (`Commands/`, `Helpers/`, `Failures/`, `Models/`) НЕ УДАЛЯТЬ.**
 
 Даже если код выглядит мёртвым (нет внешних вызывающих) — он остаётся как есть.
 Причина: это стабильный слой хелперов, работающий на всех версиях Revit (2019–2026).
@@ -20,7 +20,7 @@
 
 ---
 
-Хелперы Revit API. Все классы stateless — используются напрямую (static methods или через DI как singleton/transient).
+Команды + хелперы Revit API. Все классы stateless — используются напрямую (static methods или через DI как singleton/transient).
 
 > ## ⚠️ RevitUtils ОБЯЗАН использовать Nice3point.RevitExtensions
 >
@@ -44,6 +44,35 @@
 > Ссылка на репозиторий: [github.com/Nice3point/RevitExtensions](https://github.com/Nice3point/RevitExtensions)
 >
 > **Снаружи (модули):** они должны звать нас, а не дублировать. Если в `ExportModule`/`RevitBIMFusion` нужен Revit API — добавь хелпер сюда, а не копируй паттерн.
+
+## Команды (`Commands/`)
+
+| Файл | Тип | Назначение |
+|------|-----|-----------|
+| `RevitCommand.cs` | Generic class | Revit `IExternalCommand` обёртка; создаёт DI scope, резолвит `THandler`, ловит исключения |
+| `ICommandHandler.cs` | Interface | `Execute(CommandContext, out string message) → Result` |
+| `CommandContext.cs` | Record | Иммутабельный снапшот: `Document`, `UiDocument`, `ActiveView`, `Selection` |
+| `CommandBehavior.cs` | Attribute | Задаёт `TransactionMode` + `RegenerationOption`. Заменяет `[Transaction]` + `[Regeneration]`. |
+| `ExternalCommandExtensions.cs` | Extensions | Хелперы `ExternalCommand` для резолва handler-а из DI |
+
+> Перенесены из `CommonUtils.Commands` в рамках миграции на Revit-free CommonUtils.
+
+### Паттерн использования
+
+```csharp
+[CommandBehavior(TransactionMode.Manual, RegenerationOption.Manual)]
+public sealed class MyDispatchedCommand : RevitCommand<MyHandler>;
+
+public sealed class MyHandler(ILogger<MyHandler> logger) : ICommandHandler
+{
+    public Result Execute(CommandContext context, out string message)
+    {
+        // context.Document, context.UiDocument, context.ActiveView, context.Selection
+        message = "Done";
+        return Result.Succeeded;
+    }
+}
+```
 
 ## Геометрия
 

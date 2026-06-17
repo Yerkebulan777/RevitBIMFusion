@@ -1,4 +1,4 @@
-﻿using CommonUtils.Hosting;
+using CommonUtils.Hosting;
 using Nice3point.Revit.Toolkit.External;
 using RevitBIMFusion.Infrastructure.Hosting;
 using RevitBIMFusion.Infrastructure.Ui;
@@ -8,32 +8,40 @@ namespace RevitBIMFusion;
 
 public class Application : ExternalApplication
 {
-    private static bool _assemblyResolveHooked;
-    private static readonly object AssemblyResolveLock = new();
+    // Interlocked.CompareExchange on int gives us a thread-safe, lock-free
+    // "only initialize once" guard. 0 = not initialized, 1 = initialized.
+    private static int _initialized;
 
     public override void OnStartup()
     {
+        // Atomic test-and-set: only the first caller proceeds with the body.
+        if (Interlocked.CompareExchange(ref _initialized, 1, 0) != 0)
+        {
+            return;
+        }
+
         try
         {
-            lock (AssemblyResolveLock)
-            {
-                if (!_assemblyResolveHooked)
-                {
-                    TaskScheduler.UnobservedTaskException += OnUnobservedTaskException;
-                    ServiceProviderHost.Initialize(ServiceCollectionBuilder.Build());
-                    RibbonPanelBuilder.Create(Application);
-                    _assemblyResolveHooked = true;
-                }
-            }
+            TaskScheduler.UnobservedTaskException += OnUnobservedTaskException;
+            ServiceProviderHost.Initialize(ServiceCollectionBuilder.Build());
+            RibbonPanelBuilder.Create(Application);
         }
         catch (Exception ex)
         {
+            // Roll the flag back so a retry (e.g. OnShutdown → reload) can recover.
+            _ = Interlocked.Exchange(ref _initialized, 0);
             throw new InvalidOperationException("Failed to initialize RevitBIMFusion application.", ex);
         }
     }
 
     public override void OnShutdown()
     {
+        // Only undo work that OnStartup actually did.
+        if (Volatile.Read(ref _initialized) == 0)
+        {
+            return;
+        }
+
         TaskScheduler.UnobservedTaskException -= OnUnobservedTaskException;
         Log.CloseAndFlush();
         ServiceProviderHost.Stop();
@@ -41,14 +49,27 @@ public class Application : ExternalApplication
 
     private static void OnUnobservedTaskException(object? sender, UnobservedTaskExceptionEventArgs args)
     {
-        if (args.Exception is AggregateException aggregateEx)
+        // This handler can fire on the GC thread after OnShutdown has called
+        // Log.CloseAndFlush. Log.* then references a disposed SilentLogger.
+        // Swallow any logging failure silently — the alternative is a process
+        // crash during finalization, which is strictly worse than a missing log line.
+        try
         {
-            foreach (Exception innerEx in aggregateEx.InnerExceptions)
+            if (args.Exception is AggregateException aggregateEx)
             {
-                Log.Error(innerEx, "Unobserved task exception");
+                foreach (Exception innerEx in aggregateEx.InnerExceptions)
+                {
+                    Log.Error(innerEx, "Unobserved task exception");
+                }
             }
         }
-
-        args.SetObserved();
+        catch
+        {
+            // Intentionally swallowed — see comment above.
+        }
+        finally
+        {
+            args.SetObserved();
+        }
     }
 }

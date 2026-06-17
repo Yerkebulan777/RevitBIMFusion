@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Logging;
 using System.IO;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -10,7 +11,7 @@ namespace WorkerBridge.Core;
 /// </summary>
 public static class TaskFileParser
 {
-    private static readonly JsonSerializerOptions Options = new()
+    private static readonly JsonSerializerOptions ReadOptions = new()
     {
         PropertyNameCaseInsensitive = true,
         ReadCommentHandling = JsonCommentHandling.Skip,
@@ -29,8 +30,8 @@ public static class TaskFileParser
             throw new FileNotFoundException($"Task file not found: {taskFilePath}", taskFilePath);
         }
 
-        string json = File.ReadAllText(taskFilePath);
-        TaskFile? task = JsonSerializer.Deserialize<TaskFile>(json, Options);
+        string json = File.ReadAllText(taskFilePath, Encoding.UTF8);
+        TaskFile? task = JsonSerializer.Deserialize<TaskFile>(json, ReadOptions);
         return task is null
             ? throw new InvalidDataException($"Task file deserialized to null: {taskFilePath}")
             : string.IsNullOrWhiteSpace(task.CommandText)
@@ -50,7 +51,7 @@ public static class TaskFileParser
 /// </summary>
 public static class ResultFileWriter
 {
-    private static readonly JsonSerializerOptions Options = new()
+    private static readonly JsonSerializerOptions WriteOptions = new()
     {
         WriteIndented = true,
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
@@ -75,23 +76,16 @@ public static class ResultFileWriter
         }
 
         string? directory = Path.GetDirectoryName(resultFilePath);
-        if (!string.IsNullOrEmpty(directory) && !Directory.Exists(directory))
-        {
-            Directory.CreateDirectory(directory);
-        }
+        CommonUtils.FileSystem.PathHelper.EnsureDirectory(directory);
 
         string tmpPath = resultFilePath + ".tmp";
-        string json = JsonSerializer.Serialize(result, Options);
+        string json = JsonSerializer.Serialize(result, WriteOptions);
         File.WriteAllText(tmpPath, json);
 
 #if NET5_0_OR_GREATER
         File.Move(tmpPath, resultFilePath, overwrite: true);
 #else
-        if (File.Exists(resultFilePath))
-        {
-            File.Delete(resultFilePath);
-        }
-
+        CommonUtils.FileSystem.PathHelper.DeleteExistsFile(resultFilePath);
         File.Move(tmpPath, resultFilePath);
 #endif
     }

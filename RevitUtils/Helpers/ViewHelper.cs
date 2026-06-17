@@ -376,21 +376,21 @@ public static class ViewHelper
 
     private static void ActivateView(UIDocument uidoc, View view, ILogger? logger = null)
     {
-        lock (uidoc)
+        // NOTE: No lock here on purpose. Revit API is single-threaded (UI thread);
+        // locking the UIDocument would only give a false sense of thread-safety
+        // and can deadlock if another component locks uidoc in a different order.
+        try
         {
-            try
-            {
-                uidoc.ActiveView = view;
-                uidoc.RefreshActiveView();
-            }
-            catch (Exception ex)
-            {
-                logger?.LogError(ex, "Failed to activate view {ViewName}", view.Name);
-            }
-            finally
-            {
-                logger?.LogDebug("Activated view: {ViewName}", view.Name);
-            }
+            uidoc.ActiveView = view;
+            uidoc.RefreshActiveView();
+        }
+        catch (Exception ex)
+        {
+            logger?.LogError(ex, "Failed to activate view {ViewName}", view.Name);
+        }
+        finally
+        {
+            logger?.LogDebug("Activated view: {ViewName}", view.Name);
         }
     }
 

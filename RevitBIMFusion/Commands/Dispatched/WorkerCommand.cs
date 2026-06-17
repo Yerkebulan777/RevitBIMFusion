@@ -1,5 +1,5 @@
 using Autodesk.Revit.Attributes;
-using CommonUtils.Commands;
+using RevitUtils.Commands;
 using WorkerBridge.Commands;
 
 namespace RevitBIMFusion.Commands.Dispatched;
@@ -19,5 +19,5 @@ namespace RevitBIMFusion.Commands.Dispatched;
 /// хендлер показывает диалог выбора task-файла.
 /// </para>
 /// </remarks>
-[CommandBehavior(TransactionMode.ReadOnly, RegenerationOption.Manual)]
+[CommandBehavior(TransactionMode.Manual, RegenerationOption.Manual)]
 public sealed class WorkerCommand : RevitCommand<WorkerCommandHandler>;

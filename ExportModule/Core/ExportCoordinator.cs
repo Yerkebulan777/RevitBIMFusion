@@ -48,10 +48,19 @@ public class ExportCoordinator
 
             if (result.IsSuccess && request.OpenFolderAfterExport && !string.IsNullOrEmpty(result.OutputPath))
             {
-                string folderToOpen = Directory.Exists(result.OutputPath)
-                    ? result.OutputPath
-                    : Path.GetDirectoryName(result.OutputPath) ?? result.OutputPath;
-                ExplorerService.OpenFolder(folderToOpen);
+                // Prefer the output itself if it's a directory (DWG: per-sheet folder,
+                // NWC/PDF: a file). If the path is a file, open its parent directory.
+                // Fall back to no-op if neither resolves — never pass a file path to
+                // OpenFolder (Explorer would try to open the file as a folder).
+                string outputPath = result.OutputPath;
+                string folderToOpen = Directory.Exists(outputPath)
+                    ? outputPath
+                    : Path.GetDirectoryName(outputPath) ?? string.Empty;
+
+                if (!string.IsNullOrEmpty(folderToOpen))
+                {
+                    ExplorerService.OpenFolder(folderToOpen);
+                }
             }
 
             return result;

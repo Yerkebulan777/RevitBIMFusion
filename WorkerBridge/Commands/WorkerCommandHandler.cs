@@ -1,7 +1,8 @@
 using Autodesk.Revit.UI;
-using CommonUtils.Commands;
+using CommonUtils.FileSystem;
 using Microsoft.Extensions.Logging;
 using Microsoft.Win32;
+using RevitUtils.Commands;
 using System.IO;
 using WorkerBridge.Core;
 
@@ -37,10 +38,10 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
             try
             {
                 // taskFilePath гарантированно не null после проверки выше
-                TaskFile task = TaskFileParser.Parse(taskFilePath);
+                TaskFile task = TaskFileParser.Parse(taskFilePath!);
                 resultFilePath = task.ResultFilePath;
 
-                if (!string.IsNullOrEmpty(resultFilePath) && !IsValidFilePath(resultFilePath))
+                if (!string.IsNullOrEmpty(resultFilePath) && !PathHelper.IsValidFilePath(resultFilePath))
                 {
                     logger.LogError("Invalid result file path from task: {Path}", resultFilePath);
                     throw new ArgumentException($"Invalid result file path: {resultFilePath}");
@@ -85,7 +86,7 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
                 {
                     logger.LogInformation(
                         "Result written to {Path}: status={Status}",
-                        CommonUtils.FileSystem.PathHelper.SanitizeForLog(resultFilePath), resultFile.Status);
+                        PathHelper.SanitizeForLog(resultFilePath), resultFile.Status);
                 }
             }
 
@@ -93,7 +94,7 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
             // Вызывающая система может чистить файлы, но при AddIn-crash файл может остаться.
             if (taskFilePathForCleanup is not null)
             {
-                CommonUtils.FileSystem.PathHelper.CleanupFiles([taskFilePathForCleanup]);
+                PathHelper.CleanupFiles([taskFilePathForCleanup]);
             }
         }
     }
@@ -121,7 +122,7 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
         if (args.Length >= 5
             && args[1].Equals("/command", StringComparison.OrdinalIgnoreCase)
             && args[4].EndsWith(".json", StringComparison.OrdinalIgnoreCase)
-            && IsValidFilePath(args[4])
+            && PathHelper.IsValidFilePath(args[4])
             && File.Exists(args[4]))
         {
             return args[4];
@@ -134,7 +135,7 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
             {
                 string part = args[i];
                 if (part.EndsWith(".json", StringComparison.OrdinalIgnoreCase)
-                    && IsValidFilePath(part)
+                    && PathHelper.IsValidFilePath(part)
                     && File.Exists(part))
                 {
                     return part;
@@ -145,54 +146,17 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
         return PromptForTaskFile();
     }
 
-
-    private static bool IsValidFilePath(string path)
-    {
-        if (string.IsNullOrWhiteSpace(path))
-        {
-            return false;
-        }
-
-        try
-        {
-            char[] invalidChars = Path.GetInvalidPathChars();
-            if (path.IndexOfAny(invalidChars) >= 0)
-            {
-                return false;
-            }
-
-            string fileName = Path.GetFileName(path);
-            if (string.IsNullOrEmpty(fileName))
-            {
-                return false;
-            }
-
-            char[] invalidFileNameChars = Path.GetInvalidFileNameChars();
-            if (fileName.IndexOfAny(invalidFileNameChars) >= 0)
-            {
-                return false;
-            }
-
-            string baseName = Path.GetFileNameWithoutExtension(path);
-            if (string.IsNullOrEmpty(baseName))
-            {
-                return false;
-            }
-
-            string fullPath = Path.GetFullPath(path);
-            return !string.IsNullOrEmpty(fullPath);
-        }
-        catch (Exception ex) when (ex is ArgumentException
-                                    or PathTooLongException
-                                    or NotSupportedException
-                                    or IOException)
-        {
-            return false;
-        }
-    }
-
     private static string? PromptForTaskFile()
     {
+        // Headless guard: on servers / CI / Telegram-Bot worker, Environment.UserInteractive
+        // is false and ShowDialog() would either hang waiting for an invisible window
+        // manager or return false. Surface the failure as a clean null so the handler
+        // returns Result.Cancelled (no result-file written) instead of timing out.
+        if (!Environment.UserInteractive)
+        {
+            return null;
+        }
+
         // OpenFileDialog (Microsoft.Win32) не реализует IDisposable
         // ни на .NET Framework, ни на .NET 8.0-windows. Просто new().
         OpenFileDialog dlg = new()

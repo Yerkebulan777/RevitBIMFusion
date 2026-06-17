@@ -10,21 +10,14 @@ using WorkerBridge.Core;
 
 namespace RevitBIMFusion.Infrastructure.Hosting;
 
-/// <summary>
-/// Конфигурация WorkerBridge из appsettings.json.
-/// </summary>
+/// <summary>Конфигурация WorkerBridge.</summary>
 public sealed record WorkerBridgeConfig
 {
-    /// <summary>
-    /// Тип исполнителя: "Production" (BimTaskExecutor) или "Mock" (MockBimTaskExecutor).
-    /// По умолчанию "Production".
-    /// </summary>
+    /// <summary>Тип исполнителя: Production или Mock.</summary>
     public string ExecutorType { get; init; } = "Production";
 }
 
-/// <summary>
-/// Собирает и конфигурирует все сервисы приложения.
-/// </summary>
+/// <summary>Сборка и настройка сервисов.</summary>
 public static class ServiceCollectionBuilder
 {
     public static IServiceProvider Build()
@@ -39,7 +32,7 @@ public static class ServiceCollectionBuilder
         ExportModuleModule.RegisterServices(services);
         WorkerBridgeModule.RegisterServices(services);
 
-        // M6: переключение исполнителя через конфиг без правки кода
+        // Переключение исполнителя через конфиг.
         WorkerBridgeConfig config = LoadWorkerBridgeConfig();
         RegisterExecutor(services, config);
 

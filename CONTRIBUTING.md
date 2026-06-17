@@ -17,7 +17,7 @@
 
 ```powershell
 # Конкретная конфигурация
-dotnet build -c "Debug R25"
+dotnet build -c "Debug.R25"
 
 # Все конфигурации
 dotnet build
@@ -34,7 +34,7 @@ dotnet clean
 | Debug/Release R25 | net8.0-windows | Revit 2025 | 🟢 Опционально (R26-совместимый) |
 | Debug/Release R26 | net8.0-windows | Revit 2026 | ✅ Обязательно перед каждым PR |
 
-> **R19 (net47)**, **R23 (net48)**, **R26 (net8.0-windows)** — три платформы, обязательные к проверке. R24 и R25 проверять опционально (они используют те же рантаймы).
+> **R19 (net47)**, **R23 (net48)**, **R26 (net8.0-windows)** — три платформы, обязательные к проверке. R24 и R25 проверять опционально (они используют те же рантаймы). Для `dotnet build` используется форма с точкой (`Debug.R25`); форма с пробелом (`Debug R25`) — имя конфигурации Visual Studio/MSBuild.
 
 ---
 
@@ -277,16 +277,16 @@ var rooms = new FilteredElementCollector(doc)
 ## Pull Request
 
 1. Ветка от `master`
-2. Сборка проходит на **всех 3 ключевых конфигурациях**: `Debug R19`, `Debug R23`, `Debug R26`
+2. Сборка проходит на **всех 3 ключевых конфигурациях**: `Debug.R19`, `Debug.R23`, `Debug.R26`
 3. Новый модуль — новый `ALGORITHM.md` в папке модуля
-4. Обновить `CHANGELOG.md` в секции `[Unreleased]`
-5. Для production-изменений WorkerBridge — проверить соответствие `BimPluginContract.md`
+4. Для production-изменений WorkerBridge — проверить соответствие `BimPluginContract.md` и JSON Schema
+5. Если `CHANGELOG.md` будет добавлен в проект — обновлять секцию `[Unreleased]`
 
 ---
 
 ## Code Review Checklist
 
-> Сводный чек-лист для ревью PR. Объединяет правила из разделов выше и milestones M3, M7 [ROADMAP.md](ROADMAP.md).
+> Сводный чек-лист для ревью PR. Объединяет правила из разделов выше и актуальный backlog [ROADMAP.md](ROADMAP.md).
 > Проходить **перед каждым merge**.
 
 ### 1. Сборка и CI
@@ -313,14 +313,20 @@ var rooms = new FilteredElementCollector(doc)
 ### 4. .NET Conventions и стиль
 
 - [ ] **Nullable Reference Types:** не добавлять `#nullable enable` — включено глобально.
-- [ ] **`ILogger<T>`** через DI для handler'ов. Структурированные сообщения: `LogInformation("{Count} items", count)`, не `LogInformation($"{count} items")`.
+- [ ] **`ILogger<T>`** через DI для handler'ов. Структурированные лаконичные сообщения: `LogInformation("{Count} items", count)`, не `LogInformation($"{count} items")`.
 - [ ] **Именование:** PascalCase для классов/методов/свойств, `_camelCase` для private полей, `I`-префикс для интерфейсов.
 - [ ] **`sealed`** для классов без наследования.
 - [ ] **`record`** для иммутабельных DTO.
 - [ ] **Комментарии** — только WHY, не WHAT.
 
-### 5. Обработка ошибок (M3.6)
+### 5. Обработка ошибок 
 
+- [ ] **Запрещено множественное `try/catch` в одном методе** — нечитаемо. Метод должен содержать максимум один `try/catch`.
+- [ ] **`try/catch` заменять на guard clauses** (проверки с `if/return`) где возможно:
+     - Вместо `try { obj = GetX() ?? throw; } catch { ... }` → `var x = GetX(); if (x is null) { log; return; }`
+     - `GetRequiredService<T>()` → `GetService<T>()` + `if (handler is null) { log; return; }`
+     - `try { Capture(...) }` → `if (!TryCapture(..., out context, out error)) { log; return; }`
+- [ ] **Единственный допустимый `try/catch`** — вызов внешнего/непредсказуемого кода (например, `handler.Execute()`).
 - [ ] **Нет `Debug.Fail` / `Debug.WriteLine`** в production-коде (только под `#if DEBUG` с WHY).
 - [ ] **`catch` всегда логирует** с контекстом: `LogError(ex, "...")`. Пустой `catch { }` запрещён.
 - [ ] **Static helpers** с потенциальными ошибками принимают `ILogger? = null`.
@@ -346,7 +352,8 @@ var rooms = new FilteredElementCollector(doc)
 
 ### 8. Документация
 
-- [ ] **`CHANGELOG.md`** обновлён в `[Unreleased]`.
+- [ ] `ROADMAP.md` обновлён, если задача закрывает или меняет backlog.
+- [ ] `CHANGELOG.md` обновлён, если файл появится в проекте и изменение user-facing.
 - [ ] Для нового модуля: `AGENTS.md`, `ALGORITHM.md`.
 - [ ] Для изменения контракта: `Docs/BimPluginContract.md`.
 - [ ] Для изменения архитектуры: `Docs/Architecture.md`.
@@ -390,7 +397,7 @@ var rooms = new FilteredElementCollector(doc)
 
 ## DRY / KISS / YAGNI
 
-> Механически enforced через `.editorconfig` (форматирование, naming, базовые CA-правила) и Roslyn-анализаторы на R25/R26. Подробности — в milestone M3 [ROADMAP.md](ROADMAP.md).
+> Механически enforced через `.editorconfig`, `Directory.Build.props`, Roslyn-анализаторы и Qodana. Подробности — в актуальном backlog [ROADMAP.md](ROADMAP.md).
 
 ### DRY — Don't Repeat Yourself
 
@@ -399,7 +406,7 @@ var rooms = new FilteredElementCollector(doc)
 ✅ **Хорошо:**
 ```csharp
 // Один раз регистрируем процессоры
-services.AddTransient<IExportProcessor, PdfExportProcessor>();
+services.AddTransient<IExportProcessor, PrinterPdfProcessor>();
 services.AddTransient<IExportProcessor, DwgExportProcessor>();
 services.AddTransient<IExportProcessor, NwcExportProcessor>();
 ```
@@ -408,7 +415,7 @@ services.AddTransient<IExportProcessor, NwcExportProcessor>();
 ```csharp
 // Копипаст в каждом месте, где нужна зависимость
 var coordinator = new ExportCoordinator(
-    new PdfExportProcessor(),
+    new PrinterPdfProcessor(),
     new DwgExportProcessor(),
     new NwcExportProcessor());
 ```
@@ -623,8 +630,8 @@ public interface IExportProcessor
 |---|---|---|
 | Файлов в `RevitUtils` с `using Nice3point.Revit.Extensions` | **0 / 34** (0%) | `grep "using Nice3point" RevitUtils/` → пусто |
 | `new FilteredElementCollector(...)` в `RevitUtils` руками | **38 раз в 13 файлах** | `ViewHelper` (10), `CollectorHelper` (5), `SolidHelper` (4), `VectorHelper` (3), `SystemsHelper` (3) — все кандидаты на `CollectElements().OfClass<T>()` |
-| `using RevitUtils` в модулях (вне `RevitUtils/`) | **2 файла** — `PdfExportProcessor`, `DwgExportProcessor` (и то только `Models\`) | `grep "using RevitUtils"` в `ExportModule/`, `WorkerBridge/`, `RevitBIMFusion/` |
-| `new FilteredElementCollector(...)` в `ExportModule` руками | **9 раз** в `PdfExportProcessor`, `NwcExportProcessor`, `DwgExportProcessor` | Эти 9 строк — обход `CollectorHelper` |
+| `using RevitUtils` в модулях (вне `RevitUtils/`) | Проверять актуальным `rg "using RevitUtils" ExportModule WorkerBridge RevitBIMFusion` | Число меняется по мере рефакторинга |
+| `new FilteredElementCollector(...)` в `ExportModule` руками | Проверять актуальным `rg "new FilteredElementCollector" ExportModule` | Старый `PdfExportProcessor` удалён; текущие нарушения фиксировать по фактическому grep |
 | `using RevitUtils` в хосте `RevitBIMFusion/` | **0 файлов** | `Application.cs`, `RibbonPanelBuilder.cs`, `ServiceCollectionBuilder.cs` — ни одного импорта |
 
 ### Слоистая диаграмма
@@ -651,10 +658,9 @@ public interface IExportProcessor
 #### В `ExportModule` (Tier 3) — нарушения
 
 ```csharp
-// ExportModule/Processors/PdfExportProcessor.cs:82
-FilteredElementCollector collector = new FilteredElementCollector(uidoc.Document)
-    .OfClass(typeof(ViewSheet));
-return collector.Any();
+// Исторический пример из удалённого PdfExportProcessor:
+// ручной FilteredElementCollector в feature module.
+// Текущий PDF-процессор должен идти через SheetLoader/ViewHelper.
 ```
 
 ```csharp
@@ -667,7 +673,7 @@ return collector.Any();
 using Transaction transaction = new(doc, "...");  // без логирования, без Rollback
 ```
 
-**Должно быть:** вызов `RevitUtils.Helpers.CollectorHelper.*` (если уже есть — использовать, если нет — добавить helper в `RevitUtils`, а не дублировать в процессоре). Пример: `PdfExportProcessor.CanExport` — это классический «есть ли хоть один лист», должен стать `ViewHelper.HasSheets(doc)` или `CollectorHelper.HasAnyOfClass<ViewSheet>(doc)`.
+**Должно быть:** вызов `RevitUtils.Helpers.*` (если уже есть — использовать, если нет — добавить helper в `RevitUtils`, а не дублировать в процессоре). Пример: проверка «есть ли хоть один лист» должна идти через `ViewHelper.HasSheets(doc)` или аналогичный helper.
 
 #### В `RevitUtils` (Tier 2) — нарушения
 
@@ -747,5 +753,4 @@ ViewFamilyType viewFamly = new FilteredElementCollector(doc)
 - PR3: `ViewHelper` (часть 1 — `Create3DView`)
 - PR4: `ViewHelper` (часть 2 — остальное)
 - PR5: `UnitManager` → `ImperialExtensions`
-- PR6: `ExportModule/PdfExportProcessor.CanExport` → `CollectorHelper.HasAnyOfClass<ViewSheet>(doc)`
-- PR7+: остальные 8 ручных `FilteredElementCollector` в `ExportModule`
+- PR6+: оставшиеся ручные `FilteredElementCollector` в `ExportModule` → `RevitUtils.Helpers.*`

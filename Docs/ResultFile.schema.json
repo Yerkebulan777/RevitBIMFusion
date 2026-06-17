@@ -17,12 +17,12 @@
       "enum": ["done", "failed", "cancelled"]
     },
     "errorMessage": {
-      "type": "string",
+      "type": ["string", "null"],
       "description": "Краткое сообщение об ошибке. Заполняется при status=failed. null при done.",
       "default": null
     },
     "errorDetails": {
-      "type": "string",
+      "type": ["string", "null"],
       "description": "Полный stack trace / диагностика. Опционально: заполняется при неожиданных исключениях. null при done и при ожидаемых сбоях.",
       "default": null
     },

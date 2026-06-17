@@ -23,7 +23,8 @@ RevitBIMFusion/
     ├── Availability/                            # 1 контроллер доступности
     │   └── ViewAvailability.cs
     ├── Worker/
-    │   └── BimTaskExecutor.cs                  # Production-исполнитель IBimTaskExecutor
+    │   ├── BimTaskExecutor.cs                  # Production-исполнитель IBimTaskExecutor
+    │   └── MockBimTaskExecutor.cs              # Mock-исполнитель для отладки WorkerBridge
     └── DependencyInjection/
         ├── Infrastructure.cs             # Зарезервировано для cross-module registrations
         ├── LoggingExtensions.cs                # Serilog: файл + Debug sink
@@ -39,6 +40,8 @@ Revit загружает AddIn
        │    ├─ Infrastructure.RegisterServices()   # Serilog, базовые сервисы
        │    ├─ ExportModuleModule.RegisterServices()
        │    ├─ WorkerBridgeModule.RegisterServices()
+       │    ├─ appsettings.json → WorkerBridge.ExecutorType
+       │    ├─ IBimTaskExecutor = BimTaskExecutor | MockBimTaskExecutor
        │    └─ ServiceProviderHost.Services = provider
        └─ RibbonPanelBuilder.Create(uiApp)
             ├─ panel.AddPushButton<DwgCommand>(...)
@@ -53,6 +56,23 @@ Revit загружает AddIn
 2. Вызвать `YourModule.RegisterServices(services)` в `ServiceCollectionBuilder.Build()`
 3. Создать `YourDispatchedCommand : RevitCommand<YourHandler>` в `Commands/Dispatched/`
 4. Добавить кнопку в `RibbonPanelBuilder.Create()`
+
+## WorkerBridge executor config
+
+`RevitBIMFusion/appsettings.json`:
+
+```json
+{
+  "WorkerBridge": {
+    "ExecutorType": "Production"
+  }
+}
+```
+
+| Значение | Исполнитель | Назначение |
+|----------|-------------|------------|
+| `Production` | `BimTaskExecutor` | Реальный экспорт через `ExportCoordinator` |
+| `Mock` | `MockBimTaskExecutor` | Отладка WorkerBridge без реального экспорта |
 
 ## Контроллеры доступности
 

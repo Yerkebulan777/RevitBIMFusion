@@ -15,6 +15,7 @@
 
     <ItemGroup>
         <ProjectReference Include="..\CommonUtils\CommonUtils.csproj"/>
+        <ProjectReference Include="..\RevitUtils\RevitUtils.csproj"/>
     </ItemGroup>
 
 </Project>

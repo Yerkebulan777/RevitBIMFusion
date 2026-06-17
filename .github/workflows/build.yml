@@ -4,12 +4,60 @@ on:
   push:
     branches: [main, master]
   pull_request:
-    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
+  repository-hygiene:
+    name: Repository hygiene
+    runs-on: windows-2022
+    timeout-minutes: 5
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate .gitignore
+        shell: pwsh
+        run: |
+          $requiredPatterns = @(
+            ".vs/",
+            ".idea/",
+            ".gitnexus/",
+            ".claude/",
+            ".omo/",
+            "*.binlog",
+            "nul"
+          )
+
+          $gitignore = Get-Content .gitignore -ErrorAction Stop
+          $missing = $requiredPatterns | Where-Object { $_ -notin $gitignore }
+
+          if ($missing.Count -gt 0) {
+            Write-Error ".gitignore is missing required local-artifact patterns: $($missing -join ', ')"
+            exit 1
+          }
+
+      - name: Ensure ignored files are not tracked
+        shell: pwsh
+        run: |
+          $trackedIgnored = git ls-files -c -i --exclude-standard
+
+          if ($trackedIgnored) {
+            Write-Error "Tracked files match .gitignore. Remove them from the index with: git rm --cached -- $($trackedIgnored -join ' ')"
+            exit 1
+          }
+
   build:
-    runs-on: windows-latest
+    name: Build ${{ matrix.configuration }}
+    runs-on: windows-2022
     timeout-minutes: 15
+    needs: repository-hygiene
     strategy:
       fail-fast: false
       matrix:
@@ -26,23 +74,73 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.nuget/packages
-          key: ${{ runner.os }}-nuget-${{ matrix.configuration }}-${{ hashFiles('**/packages.lock.json') }}
-          restore-keys: ${{ runner.os }}-nuget-${{ matrix.configuration }}-
+          key: ${{ runner.os }}-nuget-${{ hashFiles('Directory.Packages.props', '**/*.csproj', '**/packages.lock.json') }}
+          restore-keys: ${{ runner.os }}-nuget-
 
       - name: Restore ${{ matrix.configuration }}
-        run: dotnet restore -p:Configuration=${{ matrix.configuration }}
+        run: dotnet restore RevitBIMFusion.sln -p:Configuration=${{ matrix.configuration }}
 
       - name: Build ${{ matrix.configuration }}
-        run: dotnet build -c "${{ matrix.configuration }}" --no-restore -p:LaunchRevit=false -p:DeployAddin=false -p:DeployRevitAddin=false
+        run: dotnet build RevitBIMFusion.sln -c "${{ matrix.configuration }}" --no-restore -p:LaunchRevit=false -p:DeployAddin=false -p:DeployRevitAddin=false
 
-      - name: Check formatting (${{ matrix.configuration }})
-        if: matrix.configuration == 'Debug.R25'
-        run: dotnet format --verify-no-changes --no-restore -c "${{ matrix.configuration }}" --report format-report.json
-        continue-on-error: true
+  dead-code-analysis:
+    name: Dead code analysis
+    runs-on: windows-2022
+    timeout-minutes: 15
+    needs: repository-hygiene
 
-      - name: Upload format report
-        if: matrix.configuration == 'Debug.R25' && always()
-        uses: actions/upload-artifact@v4
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
         with:
-          name: format-report-${{ matrix.configuration }}
-          path: format-report.json
+          dotnet-version: '8.0.x'
+
+      - name: Cache NuGet
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: ${{ runner.os }}-nuget-${{ hashFiles('Directory.Packages.props', '**/*.csproj', '**/packages.lock.json') }}
+          restore-keys: ${{ runner.os }}-nuget-
+
+      - name: Restore Debug.R26
+        run: dotnet restore RevitBIMFusion.sln -p:Configuration=Debug.R26
+
+      - name: Analyze unused code
+        run: >
+          dotnet build RevitBIMFusion.sln
+          -c "Debug.R26"
+          --no-restore
+          -p:LaunchRevit=false
+          -p:DeployAddin=false
+          -p:DeployRevitAddin=false
+          -p:EnforceCodeStyleInBuild=true
+          -p:WarningsAsErrors=CA1801%3BCA1811%3BIDE0051%3BIDE0060
+
+  dependency-audit:
+    name: Dependency audit
+    runs-on: windows-2022
+    timeout-minutes: 10
+    needs: repository-hygiene
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Cache NuGet
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: ${{ runner.os }}-nuget-${{ hashFiles('Directory.Packages.props', '**/*.csproj', '**/packages.lock.json') }}
+          restore-keys: ${{ runner.os }}-nuget-
+
+      - name: Audit NuGet vulnerabilities
+        run: >
+          dotnet restore RevitBIMFusion.sln
+          -p:Configuration=Debug.R26
+          -p:NuGetAudit=true
+          -p:NuGetAuditMode=all
+          -p:WarningsAsErrors=NU1901%3BNU1902%3BNU1903%3BNU1904

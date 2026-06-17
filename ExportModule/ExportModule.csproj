@@ -5,6 +5,8 @@
         <UseAttributeForTargetFrameworkInfoPropertyNames>false</UseAttributeForTargetFrameworkInfoPropertyNames>
         <GenerateTargetFrameworkAttribute>false</GenerateTargetFrameworkAttribute>
         <UseWPF>true</UseWPF>
+        <!-- Подавляем NU1701 для iTextSharp (legacy .NET Framework пакет) -->
+        <NoWarn>$(NoWarn);NU1701</NoWarn>
     </PropertyGroup>
 
     <ItemGroup>
@@ -13,11 +15,25 @@
         <PackageReference Include="Nice3point.Revit.Api.RevitAPIUI" PrivateAssets="All"/>
         <PackageReference Include="Nice3point.Revit.Api.UIFramework" PrivateAssets="All"/>
         <PackageReference Include="Nice3point.Revit.Api.UIFrameworkServices" PrivateAssets="All"/>
+        <PackageReference Include="Nice3point.Revit.Extensions"/>
+        <PackageReference Include="Microsoft.Extensions.Logging.Abstractions"/>
+        <!-- System.Text.Json: required by ExportRequest for passing per-task options
+             from WorkerBridge (JsonElement) through to the export pipeline. -->
+        <PackageReference Include="System.Text.Json"/>
     </ItemGroup>
 
     <ItemGroup>
         <!-- M2.6: PDF printer migration -->
-        <PackageReference Include="iTextSharp"/>
+        <PackageReference Include="iTextSharp">
+            <!-- Подавляем NU1701: iTextSharp 5.5.13.5 - legacy .NET Framework пакет, но работает на .NET 8 -->
+        </PackageReference>
+    </ItemGroup>
+
+    <ItemGroup>
+        <!-- M2.6 follow-up: Custom paper size detection (PrinterSettings/PaperSize/KnownPaperSize)
+             для нестандартных форматов листов. Только net8.0-windows: на net47/net48
+             System.Drawing.Printing встроен в .NET Framework. -->
+        <PackageReference Include="System.Drawing.Common" Condition="'$(TargetFramework)' == 'net8.0-windows7.0'" PrivateAssets="all"/>
     </ItemGroup>
 
     <ItemGroup>

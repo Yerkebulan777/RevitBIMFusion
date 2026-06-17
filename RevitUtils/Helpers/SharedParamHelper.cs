@@ -1,9 +1,3 @@
-using Autodesk.Revit.ApplicationServices;
-using Autodesk.Revit.DB;
-using Microsoft.Extensions.Logging;
-using RevitUtils.Models;
-using System.IO;
-
 namespace RevitUtils.Helpers;
 
 // ForgeTypeId unavailable in REVIT2019. Хелпер завязан на SharedParameterDescriptor
@@ -56,7 +50,8 @@ public static class SharedParamHelper
         {
             app.SharedParametersFilename = originalFilePath;
 
-            try { File.Delete(tempFilePath); }
+            try
+            { File.Delete(tempFilePath); }
             catch (IOException ex) { logger?.LogDebug(ex, "Temp shared parameter file already deleted or locked: {Path}", tempFilePath); }
         }
     }
@@ -207,13 +202,14 @@ public static class SharedParamHelper
                 familyManager.RemoveParameter(existingParam);
             }
 
-            familyManager.AddParameter(definition, descriptor.GroupTypeId, descriptor.IsInstance);
+            _ = familyManager.AddParameter(definition, descriptor.GroupTypeId, descriptor.IsInstance);
         }
         finally
         {
             app.SharedParametersFilename = originalFilePath;
 
-            try { File.Delete(tempFilePath); }
+            try
+            { File.Delete(tempFilePath); }
             catch (IOException ex) { logger?.LogDebug(ex, "Temp shared parameter family file already deleted or locked: {Path}", tempFilePath); }
         }
     }

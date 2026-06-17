@@ -1,6 +1,7 @@
 using Autodesk.Revit.DB;
-using CommonUtils.FileSystem;
+using RevitUtils.Helpers;
 using System.IO;
+using System.Text.Json;
 
 namespace ExportModule.Core;
 
@@ -9,40 +10,67 @@ namespace ExportModule.Core;
 /// </summary>
 public class ExportRequest
 {
-    public string RevitFilePath { get; }
     public string RevitFileName { get; }
     public string BaseExportDirectory { get; }
     public bool OpenFolderAfterExport { get; }
     public bool StopOnFirstError { get; }
 
+    /// <summary>
+    /// Per-task опции от Worker-оркестратора (TaskFile.options).
+    /// <c>null</c> если task-файл не содержит поля <c>options</c>.
+    /// Процессоры могут читать конкретные поля, игнорируя неизвестные.
+    /// </summary>
+    public JsonElement? TaskOptions { get; }
+
     private ExportRequest(
-        string revitFilePath,
         string revitFileName,
         string baseExportDirectory,
         bool openFolderAfterExport,
-        bool stopOnFirstError)
+        bool stopOnFirstError,
+        JsonElement? taskOptions)
     {
-        RevitFilePath = revitFilePath;
         RevitFileName = revitFileName;
         BaseExportDirectory = baseExportDirectory;
         OpenFolderAfterExport = openFolderAfterExport;
         StopOnFirstError = stopOnFirstError;
+        TaskOptions = taskOptions;
     }
 
     public static ExportRequest FromDocument(
         Document doc,
         bool openFolderAfterExport = true,
-        bool stopOnFirstError = false)
+        bool stopOnFirstError = false,
+        JsonElement? taskOptions = null)
     {
-        string revitFilePath = PathHelper.GetRevitFilePath(doc);
+        string revitFilePath = FilePathHelper.GetRevitFilePath(doc);
         string revitFileName = Path.GetFileNameWithoutExtension(revitFilePath);
-        string baseExportDirectory = Path.Combine(Path.GetDirectoryName(revitFilePath), "Export");
+        string? directoryName = Path.GetDirectoryName(revitFilePath);
+        string baseExportDirectory = Path.Combine(directoryName ?? string.Empty, "Export");
 
         return new ExportRequest(
-            revitFilePath,
             revitFileName,
             baseExportDirectory,
             openFolderAfterExport,
-            stopOnFirstError);
+            stopOnFirstError,
+            taskOptions);
+    }
+
+    /// <summary>
+    /// Читает boolean-опцию из <see cref="TaskOptions"/> с заданным именем.
+    /// Возвращает <paramref name="defaultValue"/> если опция отсутствует или
+    /// имеет неподдерживаемый тип.
+    /// </summary>
+    public bool GetBoolOption(string name, bool defaultValue)
+    {
+        return TaskOptions is not { ValueKind: JsonValueKind.Object } options
+            ? defaultValue
+            : !options.TryGetProperty(name, out JsonElement element)
+            ? defaultValue
+            : element.ValueKind switch
+            {
+                JsonValueKind.True => true,
+                JsonValueKind.False => false,
+                _ => defaultValue,
+            };
     }
 }

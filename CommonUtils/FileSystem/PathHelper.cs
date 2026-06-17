@@ -1,6 +1,4 @@
-using Autodesk.Revit.DB;
 using Microsoft.Extensions.Logging;
-using Microsoft.Win32;
 using System.IO;
 
 namespace CommonUtils.FileSystem;
@@ -8,28 +6,6 @@ namespace CommonUtils.FileSystem;
 public static class PathHelper
 {
     private static readonly string[] SectionAcronyms = { "AR", "AS", "APT", "KJ", "KR", "KG", "OV", "VK", "EOM", "EM", "PS", "SS", "OViK", "APT", "BIM" };
-
-    public static string GetProjectDirectory(Document doc, out string revitFilePath)
-    {
-        revitFilePath = GetRevitFilePath(doc);
-        return LocateDirectory(revitFilePath, "*PROJECT*");
-    }
-
-    public static string GetExportDirectory(Document doc, out string revitFilePath, string folderName)
-    {
-        revitFilePath = GetRevitFilePath(doc);
-        return DetermineDirectory(revitFilePath, folderName);
-    }
-
-    public static string GetRevitFilePath(Document document)
-    {
-        if (document.IsWorkshared && !document.IsDetached)
-        {
-            ModelPath modelPath = document.GetWorksharingCentralModelPath();
-            return ModelPathUtils.ConvertModelPathToUserVisiblePath(modelPath);
-        }
-        return document.PathName;
-    }
 
     /// <summary>
     /// Searches for a directory matching <paramref name="pattern"/> in the parent of <paramref name="filePath"/>.
@@ -55,7 +31,7 @@ public static class PathHelper
     {
         SearchOption opt = SearchOption.TopDirectoryOnly;
         DirectoryInfo? dirInfo = Directory.GetParent(filePath);
-        return dirInfo == null ? Path.GetDirectoryName(filePath) ?? filePath : dirInfo.FindFolder(pattern, opt) ?? dirInfo.FullName;
+        return dirInfo == null ? (Path.GetDirectoryName(filePath) ?? filePath) : (dirInfo.FindFolder(pattern, opt) ?? dirInfo.FullName);
     }
 
     /// <summary>
@@ -121,6 +97,7 @@ public static class PathHelper
     /// <summary>
     /// Masks user-specific portion of a path for logging.
     /// Converts "C:\Users\username\Project\Export\file.dwg" to "...\Project\Export\file.dwg".
+    /// Converts "\\server\share\Project\file.dwg" to "\\server\...\Project\file.dwg".
     /// Keeps at least the last 2 directory components + filename.
     /// If path is short or null, returns as-is.
     /// </summary>
@@ -141,6 +118,13 @@ public static class PathHelper
                 return fileName;
             }
 
+            // UNC paths ("\\server\share\...") have a leading empty element after
+            // split, and the first two non-empty segments are server + share, which
+            // must be preserved (they identify the actual resource). Mask only the
+            // tail beyond share.
+            bool isUnc = directoryName.StartsWith(@"\\", StringComparison.Ordinal)
+                         || directoryName.StartsWith("//", StringComparison.Ordinal);
+
             // Разбиваем на компоненты и берём последние 2
             // TakeLast() не доступен на .NET Framework 4.7/4.8, используем Skip
             string[] parts = directoryName.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
@@ -148,7 +132,10 @@ public static class PathHelper
             List<string> tail = [.. parts.Skip(skipCount)];
             tail.Add(fileName);
 
-            return "..." + Path.DirectorySeparatorChar + string.Join(Path.DirectorySeparatorChar.ToString(), tail);
+            string joined = string.Join(Path.DirectorySeparatorChar.ToString(), tail);
+            return isUnc
+                ? @"\\" + @"..." + Path.DirectorySeparatorChar + joined
+                : "..." + Path.DirectorySeparatorChar + joined;
         }
         catch
         {
@@ -163,15 +150,29 @@ public static class PathHelper
     {
         inputPath = Path.GetFullPath(inputPath);
 
-        // Registry.CurrentUser and OpenSubKey are available only on Windows
-        using (RegistryKey? key = Registry.CurrentUser.OpenSubKey("Network\\" + inputPath[0]))
+#if NETFRAMEWORK
+        // Registry.CurrentUser and OpenSubKey are available only on Windows.
+        // Guard the entire block so the method remains callable on cross-platform
+        // tests (where Microsoft.Win32.Registry throws PlatformNotSupportedException).
+        if (string.IsNullOrEmpty(inputPath))
         {
+            return inputPath;
+        }
+
+        try
+        {
+            using Microsoft.Win32.RegistryKey? key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey("Network\\" + inputPath[0]);
             if (key?.GetValue("RemotePath") is string remotePath && !string.IsNullOrEmpty(remotePath))
             {
                 inputPath = remotePath + inputPath.Substring(2);
             }
         }
-
+        catch (Exception)
+        {
+            // Registry access can fail in locked-down environments (services, CI,
+            // sandboxed processes). Fall through with the original path.
+        }
+#endif
         return inputPath;
     }
 
@@ -364,6 +365,55 @@ public static class PathHelper
         catch
         {
             return 0;
+        }
+    }
+
+    /// <summary>
+    /// Validates whether the specified path is a valid file system path.
+    /// Checks for invalid characters, empty file name, and resolvable full path.
+    /// </summary>
+    public static bool IsValidFilePath(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return false;
+        }
+
+        try
+        {
+            char[] invalidChars = Path.GetInvalidPathChars();
+            if (path.IndexOfAny(invalidChars) >= 0)
+            {
+                return false;
+            }
+
+            string fileName = Path.GetFileName(path);
+            if (string.IsNullOrEmpty(fileName))
+            {
+                return false;
+            }
+
+            char[] invalidFileNameChars = Path.GetInvalidFileNameChars();
+            if (fileName.IndexOfAny(invalidFileNameChars) >= 0)
+            {
+                return false;
+            }
+
+            string baseName = Path.GetFileNameWithoutExtension(path);
+            if (string.IsNullOrEmpty(baseName))
+            {
+                return false;
+            }
+
+            string fullPath = Path.GetFullPath(path);
+            return !string.IsNullOrEmpty(fullPath);
+        }
+        catch (Exception ex) when (ex is ArgumentException
+                                    or PathTooLongException
+                                    or NotSupportedException
+                                    or IOException)
+        {
+            return false;
         }
     }
 }

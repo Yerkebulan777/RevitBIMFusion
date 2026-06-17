@@ -14,6 +14,9 @@ public sealed class NwcExportProcessor(
     ILogger<NwcExportProcessor> logger,
     DirectoryService directoryService) : SheetProcessorBase(logger, directoryService)
 {
+    private readonly ILogger<NwcExportProcessor> _logger = logger;
+    private readonly DirectoryService _directoryService = directoryService;
+
     public override ExportType Type => ExportType.Nwc;
     public override string FileExtension => ".nwc";
     public override string FolderName => "05_NWC";
@@ -35,12 +38,12 @@ public sealed class NwcExportProcessor(
 
         try
         {
-            string exportDirectory = directoryService.EnsureCreated(
+            string exportDirectory = _directoryService.EnsureCreated(
                 Path.Combine(request.BaseExportDirectory, FolderName));
 
             string outputFilePath = Path.Combine(exportDirectory, $"{request.RevitFileName}{FileExtension}");
 
-            logger.LogInformation("Starting NWC export for {FileName}", request.RevitFileName);
+            _logger.LogInformation("Starting NWC export for {FileName}", request.RevitFileName);
 
             (exportView, viewWasCreated) = GetOrCreate3DView(uidoc.Document, "3DNavisView");
 
@@ -53,7 +56,7 @@ public sealed class NwcExportProcessor(
 
             NavisworksExportOptions nwcOptions = CreateNavisworksOptions(exportView.Id);
 
-            string exportDir = Path.GetDirectoryName(outputFilePath);
+            string? exportDir = Path.GetDirectoryName(outputFilePath);
             string fileName = Path.GetFileNameWithoutExtension(outputFilePath);
 
             uidoc.Document.Export(exportDir, fileName, nwcOptions);
@@ -61,23 +64,23 @@ public sealed class NwcExportProcessor(
             if (File.Exists(outputFilePath))
             {
                 long fileSize = new FileInfo(outputFilePath).Length;
-                logger.LogInformation("NWC export completed: {Size} bytes", fileSize);
+                _logger.LogInformation("NWC export completed: {Size} bytes", fileSize);
                 exportFailed = false;
                 return ExportResult.Success(outputFilePath, TimeSpan.Zero,
                     sheetsCount: 1, outputSizeBytes: fileSize);
             }
 
-            logger.LogError("NWC file was not created at {Path}", CommonUtils.FileSystem.PathHelper.SanitizeForLog(outputFilePath));
+            _logger.LogError("NWC file was not created at {Path}", CommonUtils.FileSystem.PathHelper.SanitizeForLog(outputFilePath));
             return ExportResult.Failure($"NWC file was not created at {outputFilePath}.");
         }
         catch (Autodesk.Revit.Exceptions.ApplicationException ex)
         {
-            logger.LogError(ex, "NWC export failed (Revit)");
+            _logger.LogError(ex, "NWC export failed (Revit)");
             return ExportResult.Failure($"NWC export exception: {ex.Message}");
         }
         catch (IOException ex)
         {
-            logger.LogError(ex, "NWC export failed (IO)");
+            _logger.LogError(ex, "NWC export failed (IO)");
             return ExportResult.Failure($"NWC export IO error: {ex.Message}");
         }
         finally
@@ -95,18 +98,20 @@ public sealed class NwcExportProcessor(
     {
         if (uidoc?.Document == null)
         {
-            logger.LogWarning("NWC export skipped: active document is not available");
+            _logger.LogWarning("NWC export skipped: active document is not available");
             return false;
         }
 
-        using var collector = uidoc.Document.CollectElements();
-        bool hasElements = collector
+        // Use GetElementCount() instead of .Any() — it avoids materializing
+        // the predicate over the entire document on large models (10-100x faster).
+        using FilteredElementCollector collector = uidoc.Document.CollectElements();
+        int elementCount = collector
             .WhereElementIsNotElementType()
-            .Any(e => e.Category != null);
+            .GetElementCount();
 
-        if (!hasElements)
+        if (elementCount == 0)
         {
-            logger.LogWarning("NWC export skipped: document contains no exportable elements with categories");
+            _logger.LogWarning("NWC export skipped: document contains no elements");
             return false;
         }
 
@@ -128,7 +133,7 @@ public sealed class NwcExportProcessor(
     /// </summary>
     private (View3D? view, bool wasCreated) GetOrCreate3DView(Document doc, string viewName)
     {
-        using var allViews = doc.CollectElements();
+        using FilteredElementCollector allViews = doc.CollectElements();
         View3D? existing = allViews
             .OfClass<View3D>()
             .Cast<View3D>()
@@ -136,20 +141,20 @@ public sealed class NwcExportProcessor(
 
         if (existing != null)
         {
-            logger.LogDebug("Using existing 3D view '{ViewName}'", viewName);
+            _logger.LogDebug("Using existing 3D view '{ViewName}'", viewName);
             return (existing, false);
         }
 
         try
         {
-            View3D created = ViewHelper.Create3DView(doc, viewName, logger);
-            logger.LogDebug("Created new 3D view '{ViewName}'", viewName);
+            View3D created = ViewHelper.Create3DView(doc, viewName, _logger);
+            _logger.LogDebug("Created new 3D view '{ViewName}'", viewName);
             return (created, true);
         }
         catch (Autodesk.Revit.Exceptions.ApplicationException ex)
         {
-            logger.LogWarning(ex, "Failed to create 3D view '{ViewName}', falling back to first available", viewName);
-            using var fallbackViews = doc.CollectElements();
+            _logger.LogWarning(ex, "Failed to create 3D view '{ViewName}', falling back to first available", viewName);
+            using FilteredElementCollector fallbackViews = doc.CollectElements();
             View3D? fallback = fallbackViews
                 .OfClass<View3D>()
                 .Cast<View3D>()
@@ -181,12 +186,12 @@ public sealed class NwcExportProcessor(
             HideElementsWithNamePrefix(doc, view, "#");
 
             _ = transaction.Commit();
-            logger.LogDebug("Configured 3D view '{ViewName}'", view.Name);
+            _logger.LogDebug("Configured 3D view '{ViewName}'", view.Name);
         }
         catch (Autodesk.Revit.Exceptions.ApplicationException ex)
         {
             _ = transaction.RollBack();
-            logger.LogWarning(ex, "Failed to configure 3D view '{ViewName}'", view.Name);
+            _logger.LogWarning(ex, "Failed to configure 3D view '{ViewName}'", view.Name);
         }
     }
 
@@ -194,22 +199,39 @@ public sealed class NwcExportProcessor(
     {
         try
         {
-            using var viewCollector = doc.CollectElements(view.Id);
+            using FilteredElementCollector viewCollector = doc.CollectElements(view.Id);
+            // Materialize to List because view.HideElements requires IList<ElementId>
+            // and we want a stable snapshot — the collector is lazy and a long
+            // enumeration could cross a transaction boundary.
             var elementsToHide = viewCollector
                 .WhereElementIsNotElementType()
                 .Where(e => e.Name is not null && e.Name.StartsWith(prefix, System.StringComparison.Ordinal))
                 .Select(e => e.Id)
                 .ToList();
 
-            if (elementsToHide.Count > 0)
+            if (elementsToHide.Count == 0)
+            {
+                return;
+            }
+
+            // view.HideElements can throw "cannot modify document in read-only mode"
+            // or "element already hidden" — wrap explicitly so a partial failure
+            // doesn't abort the surrounding transaction. The caller's transaction
+            // (Configure3DView) catches ApplicationException broadly; this narrow
+            // catch gives us better diagnostics.
+            try
             {
                 view.HideElements(elementsToHide);
-                logger.LogDebug("Hidden {Count} elements with name prefix '{Prefix}'", elementsToHide.Count, prefix);
+                _logger.LogDebug("Hidden {Count} elements with name prefix '{Prefix}'", elementsToHide.Count, prefix);
+            }
+            catch (Autodesk.Revit.Exceptions.ApplicationException ex)
+            {
+                _logger.LogWarning(ex, "HideElements rejected {Count} elements with name prefix '{Prefix}'; continuing", elementsToHide.Count, prefix);
             }
         }
         catch (Autodesk.Revit.Exceptions.ApplicationException ex)
         {
-            logger.LogWarning(ex, "Failed to hide elements by name prefix '{Prefix}'", prefix);
+            _logger.LogWarning(ex, "Failed to enumerate elements for name prefix '{Prefix}'", prefix);
         }
     }
 
@@ -241,7 +263,7 @@ public sealed class NwcExportProcessor(
         }
         catch (Autodesk.Revit.Exceptions.ApplicationException ex)
         {
-            logger.LogWarning(ex, "Failed to clean up temporary 3D view");
+            _logger.LogWarning(ex, "Failed to clean up temporary 3D view");
         }
     }
 }

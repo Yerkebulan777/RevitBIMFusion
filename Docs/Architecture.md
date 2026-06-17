@@ -5,8 +5,8 @@
 ```
 RevitBIMFusion.sln
 ├── RevitBIMFusion/          # Host: точка входа, DI, риббон, диспетчеры команд
-├── CommonUtils/             # Infrastructure: инфраструктура команд, хостинг
-├── RevitUtils/              # Infrastructure: хелперы Revit API
+├── CommonUtils/             # Infrastructure: хостинг, файловые утилиты
+├── RevitUtils/              # Infrastructure: команды (RevitCommand, ICommandHandler) + хелперы Revit API
 ├── ExportModule/            # Module (feature): экспорт PDF/DWG/NWC
 └── WorkerBridge/            # Bridge (adapter): принимает задачи через JSON-контракт (TaskFile/ResultFile)
 ```
@@ -20,7 +20,7 @@ RevitBIMFusion.sln
 | **Host** | `RevitBIMFusion/` | Точка входа AddIn, DI-корень, риббон, dispatched commands. Один в решении. | Реализует `IExternalApplication` (`Application.cs`). Содержит `ServiceCollectionBuilder.Build()`. |
 | **Module** (feature) | `ExportModule/` | Пользовательская фича. Делает что-то полезное **в Revit**. | Имеет кнопку(и) на риббоне. Имеет handler(ы), реализующие `ICommandHandler`. Фича = «X в Revit». |
 | **Bridge** (adapter) | `WorkerBridge/` | Адаптер к внешней системе через контракт `TaskFile`/`ResultFile`. | Имеет кнопку на риббоне, но фича — **не** «сделать X в Revit», а «принять задачу от внешней системы и выполнить её». Реализует transport-протокол, а не Revit-операцию. |
-| **Infrastructure** | `CommonUtils/`, `RevitUtils/` | Stateless хелперы и примитивы. Используются другими проектами. | **Не имеют** собственных dispatched commands. Не имеют собственных кнопок. |
+| **Infrastructure** | `CommonUtils/`, `RevitUtils/` | Stateless хелперы и примитивы. `CommonUtils` — хостинг, файловые утилиты; `RevitUtils` — команды (`RevitCommand`, `ICommandHandler`) + Revit API хелперы. Используются другими проектами. | **Не имеют** собственных dispatched commands. Не имеют собственных кнопок. |
 
 > **Терминологическая оговорка:** «Module» в `XxxModule.RegisterServices(IServiceCollection)` относится к **DI-регистрации** (статический метод для регистрации сервисов), а **не** к архитектурной категории «feature module». `WorkerBridgeModule` — это DI-класс в **bridge**-проекте. `ExportModuleModule` — это DI-класс в **feature-module**-проекте. Переименование этих классов (например, `WorkerBridgeRegistrator`, `ExportModuleRegistrator`) — отдельный рефакторинг, не закрытый этой правкой.
 
@@ -154,7 +154,7 @@ public static class YourModule
 | `ActiveView` | `View` | Текущий активный вид |
 | `Selection` | `Selection` | Текущее выделение |
 
-> Не используйте статический `Context.UiApplication` из Nice3point.Revit.Toolkit — используйте `CommandContext`. Детали реализации — [`CommonUtils/AGENTS.md`](../CommonUtils/AGENTS.md).
+> Не используйте статический `Context.UiApplication` из Nice3point.Revit.Toolkit — используйте `CommandContext`. Детали реализации — [`RevitUtils/AGENTS.md`](../RevitUtils/AGENTS.md).
 
 ---
 
@@ -183,15 +183,15 @@ PrinterPdfCommand (все версии Revit)  │  DwgCommand  │  NwcCommand
   └─ PrinterPdfHandler              │  └─ DwgHandler  │  └─ NwcHandler
        └─ ExportSingleHandler (базовый класс — проверка документа, вызов координатора)
             └─ ExportCoordinator [DI: IEnumerable<IExportProcessor>]
-                 ├─ PrinterPdfProcessor  (IExportProcessor) — виртуальный принтер + PDFsharp
+                 ├─ PrinterPdfProcessor  (IExportProcessor) — виртуальный принтер + iTextSharp
                  │    ├─ PrintManager          (печать через System.Drawing.Printing)
-                 │    ├─ PdfMerger             (склейка + закладки через PDFsharp)
-                 │    └─ PrinterPdfConfig      (настройки из appsettings.json)
+                 │    ├─ PdfMerger             (склейка + закладки через iTextSharp)
+                 │    └─ PrinterPdfConfig      (singleton defaults в DI)
                  ├─ DwgExportProcessor
                  └─ NwcExportProcessor
 ```
 
-> **Важно:** старый `PdfExportProcessor` (internal Revit API через `PDFExportOptions`, `doc.Export`) **полностью удалён**. Заменён на `PrinterPdfProcessor` — печать каждого листа во временный PDF через виртуальный принтер, склейка через PDFsharp. PDF доступен на всех версиях Revit, включая 2019.
+> **Важно:** старый `PdfExportProcessor` (internal Revit API через `PDFExportOptions`, `doc.Export`) **полностью удалён**. Заменён на `PrinterPdfProcessor` — печать каждого листа во временный PDF через виртуальный принтер, склейка через iTextSharp. PDF доступен на всех версиях Revit, включая 2019.
 
 Добавить новый формат = реализовать `IExportProcessor`, хендлер, dispatched command и кнопку.
 Все процессоры и координатор резолвятся через DI — без ручного `new`.
@@ -210,7 +210,7 @@ WorkerCommand
        └─ ResultFileWriter        (атомарная запись result.json)
 ```
 
-`BimTaskExecutor` живёт в `RevitBIMFusion/Infrastructure/Worker/` и делегирует в `ExportCoordinator` из `ExportModule`. Production-исполнитель регистрируется в `ServiceCollectionBuilder` как `AddSingleton<IBimTaskExecutor, BimTaskExecutor>()`.
+`BimTaskExecutor` живёт в `RevitBIMFusion/Infrastructure/Worker/` и делегирует в `ExportCoordinator` из `ExportModule`. Исполнитель выбирается в `ServiceCollectionBuilder` по `RevitBIMFusion/appsettings.json`: `WorkerBridge.ExecutorType = "Production"` регистрирует `BimTaskExecutor`, `"Mock"` регистрирует `MockBimTaskExecutor`.
 
 > **Это не feature module**, хотя и зарегистрирован через `WorkerBridgeModule.RegisterServices(...)` и имеет кнопку на риббоне. Это **bridge** — адаптер к внешней системе. Когда появится второй bridge (REST API, MS Teams) — выделить в `Bridges/WorkerBridge/` отдельной подпапкой.
 

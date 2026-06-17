@@ -1,6 +1,7 @@
 using ExportModule.Commands;
 using ExportModule.Configuration;
 using ExportModule.Core;
+using ExportModule.Infrastructure;
 using ExportModule.Processors;
 using ExportModule.Services;
 using Microsoft.Extensions.DependencyInjection;
@@ -11,13 +12,17 @@ public static class ExportModuleModule
 {
     public static void RegisterServices(IServiceCollection services)
     {
-        // Configuration (M2.6): PDF printer settings — values defined in code via PrinterPdfConfig defaults.
+        // Configuration: PDF printer settings — values defined in code via PrinterPdfConfig defaults.
         _ = services.AddSingleton(new PrinterPdfConfig());
 
         // Service layer — stateless, safe as Singleton
         _ = services.AddSingleton<DirectoryService>();
         _ = services.AddSingleton<SheetExportService>();
         _ = services.AddSingleton<PdfMerger>();
+
+        // Follow-up: per-group print setup + custom paper size management
+        _ = services.AddSingleton<PrintSettingsManager>();
+        _ = services.AddSingleton<CustomPaperSizeManager>();
 
         // Processors — stateless, Singleton to avoid captive-dependency issue
         // (BimTaskExecutor is Singleton and captures ExportCoordinator)

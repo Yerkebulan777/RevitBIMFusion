@@ -23,6 +23,16 @@ public static class RevitFileHelper
     }
 
 
+    /// <summary>
+    /// Проверяет, истёк ли таймаут, отсчитываемый от <paramref name="startTime"/>.
+    /// </summary>
+    /// <param name="startTime">Время начала отсчёта (передаётся по ссылке — вызывающий
+    /// может использовать это для последующих проверок; в текущей реализации значение
+    /// не мутируется, ref оставлен для совместимости с существующими вызовами).</param>
+    /// <param name="timer">Длительность таймаута в <b>минутах</b>. По умолчанию 100 минут
+    /// (≈1.6 часа). <b>Не путать с секундами</b> — единица измерения зашита в имени
+    /// параметра и в <c>TimeSpan.FromMinutes</c> ниже.</param>
+    /// <returns><c>true</c> если <c>DateTime.Now - startTime &gt; timer minutes</c>.</returns>
     public static bool IsTimeOut(ref DateTime startTime, int timer = 100)
     {
         var duration = TimeSpan.FromMinutes(timer);

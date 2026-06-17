@@ -15,6 +15,8 @@
 Пофайловый состав — [`RevitBIMFusion/AGENTS.md`](../RevitBIMFusion/AGENTS.md).
 
 > **Логирование:** `LoggingExtensions.AddSerilogLogging()` → `~/Documents/RevitBIMFusion/`. Каждый модуль (`ExportModule`, `WorkerBridge`) — отдельный файл `{Module}.log`. Хост, CommonUtils, RevitUtils — в общий `RevitBIMFusion.log`. Serilog, Debug-level, daily rotation.
+>
+> **WorkerBridge executor:** `RevitBIMFusion/appsettings.json` управляет `WorkerBridge.ExecutorType` (`Production` / `Mock`). Production делегирует в `ExportCoordinator`, Mock имитирует выполнение для отладки bridge-сценариев.
 
 ---
 
@@ -35,7 +37,7 @@
 
 ### WorkerBridge
 
-**Путь:** `WorkerBridge/` · **Назначение:** Принимает BIM-задачи через JSON-контракт (TaskFile/ResultFile). Полная спецификация — [`BimPluginContract.md`](BimPluginContract.md).
+**Путь:** `WorkerBridge/` · **Назначение:** Принимает BIM-задачи через JSON-контракт (TaskFile/ResultFile). Полная спецификация — [`BimPluginContract.md`](BimPluginContract.md), схемы — [`TaskFile.schema.json`](TaskFile.schema.json) и [`ResultFile.schema.json`](ResultFile.schema.json).
 
 Пофайловый состав, поток, DI — [`WorkerBridge/AGENTS.md`](../WorkerBridge/AGENTS.md).  
 Детальный алгоритм, обработка ошибок, технические особенности — [`WorkerBridge/ALGORITHM.md`](../WorkerBridge/ALGORITHM.md).
