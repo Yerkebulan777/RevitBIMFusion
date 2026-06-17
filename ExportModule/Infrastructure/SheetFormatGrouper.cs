@@ -1,7 +1,9 @@
-using Autodesk.Revit.DB;
+using ExportModule.Configuration;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Models;
 using System.Globalization;
+
+using SysPaperSize = System.Drawing.Printing.PaperSize;
 
 namespace ExportModule.Infrastructure;
 
@@ -18,17 +20,11 @@ namespace ExportModule.Infrastructure;
 ///   <item>Сгруппировать по ключу (minSide, maxSide).</item>
 /// </list>
 /// </summary>
-public sealed class SheetFormatGrouper(ILogger<SheetFormatGrouper> logger)
+public sealed class SheetFormatGrouper(
+    ILogger<SheetFormatGrouper> logger,
+    PrinterPdfConfig config,
+    CustomPaperSizeManager paperSizeManager)
 {
-    private static readonly (string Name, int MinSideMm, int MaxSideMm)[] IsoFormats =
-    [
-        ("A0", 841, 1189),
-        ("A1", 594, 841),
-        ("A2", 420, 594),
-        ("A3", 297, 420),
-        ("A4", 210, 297),
-    ];
-
     /// <summary>
     /// Группирует листы по формату. Возвращает непустой список, либо пустой (если на входе пусто).
     /// </summary>
@@ -49,60 +45,59 @@ public sealed class SheetFormatGrouper(ILogger<SheetFormatGrouper> logger)
 
         foreach (SheetModel sheet in sheets)
         {
-            if (!TryNormalize(sheet, toleranceMm, out double minSide, out double maxSide))
+            if (IsValidSheetSize(sheet, out double minSide, out double maxSide))
             {
-                logger.LogWarning(
-                    "Skipping sheet {Sheet} — invalid dimensions {Width}x{Height}mm",
-                    sheet.SheetNumber, sheet.WidthInMm, sheet.HeightInMm);
-                continue;
+                string formatName = ResolveFormatName(minSide, maxSide, toleranceMm);
+                SheetFormatGroup group = GetOrCreateGroup(groups, formatName, sheet, minSide, maxSide);
+                group.Sheets.Add(sheet);
             }
-
-            string formatName = ResolveFormatName(minSide, maxSide, toleranceMm);
-            SheetFormatGroup group = GetOrCreateGroup(groups, formatName, sheet, minSide, maxSide);
-            group.Sheets.Add(sheet);
         }
 
         List<SheetFormatGroup> result = [.. groups.Values];
-        logger.LogInformation(
-            "Grouped {SheetCount} sheets into {GroupCount} format groups",
-            sheets.Count, result.Count);
+        logger.LogInformation("Grouped {SheetCount} sheets into {GroupCount} format groups", sheets.Count, result.Count);
         return result;
     }
 
-    /// <summary>
-    /// Сопоставляет (min, max) с ISO форматом. Если не попадает в A0-A4 в пределах
-    /// допуска — возвращает <c>"Custom {min} x {max}"</c>.
-    /// </summary>
-    public static string ResolveFormatName(double minSideMm, double maxSideMm, int toleranceMm)
+    private string ResolveFormatName(double minSide, double maxSide, int toleranceMm)
     {
-        foreach ((string name, int isoMin, int isoMax) in IsoFormats)
+        if (paperSizeManager.TryFindPaperSize(config.PrinterName, minSide, maxSide, out SysPaperSize? paperSize) && !string.IsNullOrEmpty(paperSize?.PaperName))
         {
-            if (Math.Abs(minSideMm - isoMin) <= toleranceMm
-                && Math.Abs(maxSideMm - isoMax) <= toleranceMm)
-            {
-                return name;
-            }
+            logger.LogInformation("Found existing paper size for {Min}x{Max}mm on printer '{Printer}'", minSide, maxSide, config.PrinterName);
+            return paperSize!.PaperName;
         }
 
-        return string.Format(CultureInfo.InvariantCulture, "Custom {0:F0} x {1:F0}", minSideMm, maxSideMm);
+        return minSide switch
+        {
+            double _ when IsApproximatelyEqual(minSide, 841, toleranceMm) && IsApproximatelyEqual(maxSide, 1189, toleranceMm) => "A0",
+            double _ when IsApproximatelyEqual(minSide, 594, toleranceMm) && IsApproximatelyEqual(maxSide, 841, toleranceMm) => "A1",
+            double _ when IsApproximatelyEqual(minSide, 420, toleranceMm) && IsApproximatelyEqual(maxSide, 594, toleranceMm) => "A2",
+            double _ when IsApproximatelyEqual(minSide, 297, toleranceMm) && IsApproximatelyEqual(maxSide, 420, toleranceMm) => "A3",
+            double _ when IsApproximatelyEqual(minSide, 210, toleranceMm) && IsApproximatelyEqual(maxSide, 297, toleranceMm) => "A4",
+
+            _ => $"Custom {minSide.ToString("F0", CultureInfo.InvariantCulture)} x {maxSide.ToString("F0", CultureInfo.InvariantCulture)}"
+        };
     }
+
+    private static bool IsApproximatelyEqual(double value, double target, int tolerance) => Math.Abs(value - target) < tolerance;
 
     /// <summary>
     /// Нормализует размеры листа: short side, long side, оба округлены вверх до <paramref name="toleranceMm"/>.
     /// Округление — для устойчивости к дробным значениям из TitleBlock.
     /// </summary>
-    private static bool TryNormalize(SheetModel sheet, int toleranceMm, out double minSide, out double maxSide)
+    private static bool IsValidSheetSize(SheetModel sheet, out double minSide, out double maxSide)
     {
-        if (sheet.WidthInMm <= 0 || sheet.HeightInMm <= 0)
+        bool isValid = sheet.WidthInMm > 0 && sheet.HeightInMm > 0;
+
+        minSide = 0;
+        maxSide = 0;
+
+        if (isValid)
         {
-            minSide = 0;
-            maxSide = 0;
-            return false;
+            minSide = Math.Round(Math.Min(sheet.WidthInMm, sheet.HeightInMm), MidpointRounding.AwayFromZero);
+            maxSide = Math.Round(Math.Max(sheet.WidthInMm, sheet.HeightInMm), MidpointRounding.AwayFromZero);
         }
 
-        minSide = Math.Ceiling(Math.Min(sheet.WidthInMm, sheet.HeightInMm) / toleranceMm) * toleranceMm;
-        maxSide = Math.Ceiling(Math.Max(sheet.WidthInMm, sheet.HeightInMm) / toleranceMm) * toleranceMm;
-        return true;
+        return isValid;
     }
 
     private static SheetFormatGroup GetOrCreateGroup(

@@ -13,7 +13,7 @@ namespace ExportModule.Services;
 /// </summary>
 internal static class FileValidator
 {
-    private static readonly HashSet<string> ReservedDeviceNames = new(StringComparer.OrdinalIgnoreCase)
+    private static readonly HashSet<string> _reservedDeviceNames = new(StringComparer.OrdinalIgnoreCase)
     {
         "CON", "PRN", "AUX", "NUL",
         "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
@@ -25,13 +25,9 @@ internal static class FileValidator
     /// </summary>
     /// <param name="filePath">Ожидаемый путь к PDF.</param>
     /// <param name="retries">Максимум попыток (по умолчанию 5).</param>
-    /// <param name="delayMs">Пауза между попытками, мс (по умолчанию 200).</param>
+    /// <param name="delayMs">Пауза между попытками, мс (по умолчанию 100).</param>
     /// <returns><c>true</c> если файл появился и его размер &gt; 0.</returns>
-    public static bool VerifyFileWithRetry(
-        string filePath,
-        ILogger? logger = null,
-        int retries = 5,
-        int delayMs = 200)
+    public static bool VerifyFileWithRetry(string filePath, ILogger? logger = null, int retries = 5, int delayMs = 100)
     {
         if (IsDevicePath(filePath))
         {
@@ -93,6 +89,6 @@ internal static class FileValidator
             candidate = candidate.Substring(0, candidate.Length - 1);
         }
 
-        return ReservedDeviceNames.Contains(candidate);
+        return _reservedDeviceNames.Contains(candidate);
     }
 }

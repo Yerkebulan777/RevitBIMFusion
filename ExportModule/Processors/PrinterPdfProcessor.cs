@@ -41,23 +41,21 @@ public sealed class PrinterPdfProcessor(
     /// <summary>
     /// Кнопка доступна только если принтер реально установлен в Windows.
     /// </summary>
-    public override bool CanExport(UIDocument uidoc) =>
-        CustomPaperSizeManager.IsPrinterInstalled(config.PrinterName);
+    public override bool CanExport(UIDocument uidoc) => CustomPaperSizeManager.IsPrinterInstalled(config.PrinterName);
 
-    protected override string GetExportDirectory(ExportRequest request) =>
-        Path.Combine(request.BaseExportDirectory, FolderName);
+    protected override string GetExportDirectory(ExportRequest request) => Path.Combine(request.BaseExportDirectory, FolderName);
 
     protected override ExportResult ExportCore(Document doc, List<SheetModel> sheets, string exportDir, ExportRequest request)
     {
-        logger.LogInformation(
-            "Starting PDF printer export for {FileName}, {SheetCount} sheets, printer: {Printer}",
-            request.RevitFileName, sheets.Count, config.PrinterName);
+        logger.LogInformation("Starting PDF printer export {SheetCount} sheets, printer: {Printer}", sheets.Count, config.PrinterName);
 
         PrintManager printManager = ConfigurePrinter(doc);
+
         IReadOnlyList<SheetFormatGroup> groups = formatGrouper.Group(sheets, config.SheetSizeTolerance);
 
-        ErrorCollector errors = new();
         List<(SheetModel Sheet, string TempFilePath)> printed = [];
+
+        ErrorCollector errors = new();
 
         try
         {
@@ -161,8 +159,7 @@ public sealed class PrinterPdfProcessor(
         ErrorCollector errors,
         List<(SheetModel Sheet, string TempFilePath)> printed)
     {
-        SheetExportBatchResult groupResult = sheetExportService.ExportSheets(
-            group.Sheets,
+        SheetExportBatchResult groupResult = sheetExportService.ExportSheets(group.Sheets,
             sheet => TryPrintSheet(doc, sheet, revitFileName, tempDir, printManager, printed),
             stopOnFirstError: !config.ContinueOnError);
 
@@ -180,8 +177,8 @@ public sealed class PrinterPdfProcessor(
     /// </summary>
     private SysPaperSize? ResolvePaperSize(SheetFormatGroup group)
     {
-        _ = paperSizeManager.GetOrCreatePaperSize(
-            config.PrinterName, group.MinSideMm, group.MaxSideMm, out SysPaperSize? paperSize);
+        _ = paperSizeManager.GetOrCreatePaperSize(config.PrinterName, group.MinSideMm, group.MaxSideMm, out SysPaperSize? paperSize);
+
         return paperSize;
     }
 

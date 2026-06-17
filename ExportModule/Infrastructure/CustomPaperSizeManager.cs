@@ -13,17 +13,14 @@ namespace ExportModule.Infrastructure;
 /// формата в драйвере принтера. Значение пробрасывается из <c>PrinterPdfConfig.SheetSizeTolerance</c>
 /// через DI (см. <c>ExportModuleModule.RegisterServices</c>).
 /// </summary>
-public sealed class CustomPaperSizeManager(
-    ILogger<CustomPaperSizeManager> logger,
-    int toleranceMm = 5)
+public sealed class CustomPaperSizeManager(ILogger<CustomPaperSizeManager> logger, int toleranceMm = 5)
 {
-    private readonly int _toleranceUm = toleranceMm * 1000;
-    private const int MutexTimeoutSec = 30;
-    private const int PostCloseDelayMs = 100;
+    private readonly ConcurrentDictionary<(string PrinterName, double MinUm, double MaxUm), SysPaperSize> _lookupCache = new();
 
     private const string GlobalMutexName = "Global\\{{{AddPrinterFormat}}}";
+    private readonly int _toleranceUm = toleranceMm * 1000;
+    private const int TimeoutMs = 100;
 
-    private readonly ConcurrentDictionary<(string PrinterName, double MinUm, double MaxUm), SysPaperSize?> _lookupCache = new();
 
     public static bool IsPrinterInstalled(string printerName)
     {
@@ -48,33 +45,44 @@ public sealed class CustomPaperSizeManager(
 
         (string printerName, double minUm, double maxUm) key = (printerName, minUm, maxUm);
 
-        if (_lookupCache.TryGetValue(key, out SysPaperSize? cached))
+        if (!_lookupCache.TryGetValue(key, out paperSize))
         {
-            paperSize = cached;
-            return cached is not null;
+            paperSize = FindPaper(printerName, minUm, maxUm);
+
+            if (paperSize is null && CreatePaperFormat(printerName, minUm, maxUm))
+            {
+                paperSize = FindPaper(printerName, minUm, maxUm);
+
+                if (paperSize is not null)
+                {
+                    _lookupCache[key] = paperSize;
+                }
+            }
+        }
+
+        return paperSize is not null;
+    }
+
+    public bool TryFindPaperSize(string printerName, double widthMm, double heightMm, out SysPaperSize? paperSize)
+    {
+        (double minUm, double maxUm) = ToMicrometers(widthMm, heightMm);
+
+        (string printerName, double minUm, double maxUm) key = (printerName, minUm, maxUm);
+
+        if (_lookupCache.TryGetValue(key, out paperSize))
+        {
+            return true;
         }
 
         paperSize = FindPaper(printerName, minUm, maxUm);
 
-        if (paperSize is null && CreatePaperFormat(printerName, minUm, maxUm))
+        if (paperSize is not null)
         {
-            paperSize = FindPaper(printerName, minUm, maxUm);
-
-            if (paperSize is not null)
-            {
-                _lookupCache[key] = paperSize;
-                logger.LogInformation("Added custom paper format: {FormatName}", paperSize.PaperName);
-            }
+            _lookupCache[key] = paperSize;
+            return true;
         }
 
-        if (paperSize is null)
-        {
-            logger.LogWarning(
-                "Failed to resolve paper size {Width}x{Height}mm on printer {Printer}",
-                widthMm, heightMm, printerName);
-        }
-
-        return paperSize is not null;
+        return false;
     }
 
     /// <summary>
@@ -88,21 +96,22 @@ public sealed class CustomPaperSizeManager(
 
         if (settings.IsValid)
         {
-            double threshold = _toleranceUm;
+            double thresholdUm = _toleranceUm;
 
             foreach (SysPaperSize size in settings.PaperSizes)
             {
-                (double curMin, double curMax) = PaperSizeToMicrometers(size);
+                (double curMinUm, double curMaxUm) = PaperSizeToMicrometers(size);
 
-                double minDiff = Math.Abs(curMin - minUm);
-                double maxDiff = Math.Abs(curMax - maxUm);
+                double minDiff = Math.Abs(curMinUm - minUm);
+                double maxDiff = Math.Abs(curMaxUm - maxUm);
 
-                if (minDiff < threshold && maxDiff < threshold)
+                if (minDiff < thresholdUm && maxDiff < thresholdUm)
                 {
-                    threshold = Math.Max(minDiff, maxDiff);
+                    thresholdUm = Math.Max(minDiff, maxDiff);
+
                     matchedPaper = size;
 
-                    if (threshold < 100)
+                    if (thresholdUm < 100)
                     {
                         break;
                     }
@@ -137,7 +146,7 @@ public sealed class CustomPaperSizeManager(
 
         using var mutex = new Mutex(false, GlobalMutexName);
 
-        if (mutex.WaitOne(TimeSpan.FromSeconds(MutexTimeoutSec)))
+        if (mutex.WaitOne(TimeSpan.FromMilliseconds(TimeoutMs)))
         {
             try
             {
@@ -212,7 +221,7 @@ public sealed class CustomPaperSizeManager(
     {
         if (h != IntPtr.Zero && PrinterApiWrapper.ClosePrinter(h))
         {
-            Thread.Sleep(PostCloseDelayMs);
+            Thread.Sleep(TimeoutMs);
         }
     }
 
