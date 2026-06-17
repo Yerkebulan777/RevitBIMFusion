@@ -112,35 +112,35 @@ public sealed class PrinterPdfProcessor(
         string printerName,
         List<(SheetModel Sheet, string TempFilePath)> printed)
     {
-        if (doc.GetElement(sheet.ElementId) is not ViewSheet viewSheet)
+        if (doc.GetElement(sheet.ElementId) is ViewSheet viewSheet)
         {
-            return false;
-        }
+            string safeNumber = PathHelper.GetSafeFileName(sheet.SheetNumber);
+            string tempFile = Path.Combine(tempDir, $"{revitFileName}_{Guid.NewGuid():N}_{safeNumber}.pdf");
+            PathHelper.DeleteExistsFile(tempFile);
 
-        string safeNumber = PathHelper.GetSafeFileName(sheet.SheetNumber);
-        string tempFile = Path.Combine(tempDir, $"{revitFileName}_{Guid.NewGuid():N}_{safeNumber}.pdf");
-        PathHelper.DeleteExistsFile(tempFile);
-
-        try
-        {
-            printManager.PrintToFileName = tempFile;
-            bool submitted = printManager.SubmitPrint(viewSheet);
-
-            if (submitted && FileValidator.VerifyFileWithRetry(tempFile, logger))
+            try
             {
-                printed.Add((sheet, tempFile));
-                return true;
-            }
+                printManager.PrintToFileName = tempFile;
+                bool submitted = printManager.SubmitPrint(viewSheet);
 
-            return false;
+                if (submitted && FileValidator.VerifyFileWithRetry(tempFile, logger))
+                {
+                    printed.Add((sheet, tempFile));
+                    return true;
+                }
+
+                return false;
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex,
+                    "SubmitPrint failed for sheet {Sheet} (printer: {Printer})",
+                    sheet.SheetNumber, printerName);
+                return false;
+            }
         }
-        catch (Exception ex)
-        {
-            logger.LogError(ex,
-                "SubmitPrint failed for sheet {Sheet} (printer: {Printer})",
-                sheet.SheetNumber, printerName);
-            return false;
-        }
+
+        return false;
     }
 
     private ExportResult FinalizeExport(string exportDir, List<SheetModel> sheets, int groupCount, List<(SheetModel Sheet, string TempFilePath)> printed, ErrorCollector errors, string revitFileName)
