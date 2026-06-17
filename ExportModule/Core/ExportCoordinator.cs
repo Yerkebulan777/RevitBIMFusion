@@ -53,19 +53,9 @@ public class ExportCoordinator
                 // Fall back to no-op if neither resolves — never pass a file path to
                 // OpenFolder (Explorer would try to open the file as a folder).
                 string outputPath = result.OutputPath;
-                string folderToOpen;
-                if (Directory.Exists(outputPath))
-                {
-                    folderToOpen = outputPath;
-                }
-                else if (File.Exists(outputPath))
-                {
-                    folderToOpen = Path.GetDirectoryName(outputPath) ?? outputPath;
-                }
-                else
-                {
-                    folderToOpen = Path.GetDirectoryName(outputPath) ?? outputPath;
-                }
+                string folderToOpen = Directory.Exists(outputPath)
+                    ? outputPath
+                    : File.Exists(outputPath) ? Path.GetDirectoryName(outputPath) ?? outputPath : Path.GetDirectoryName(outputPath) ?? outputPath;
 
                 if (!string.IsNullOrEmpty(folderToOpen))
                 {

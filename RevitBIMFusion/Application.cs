@@ -1,4 +1,4 @@
-﻿using CommonUtils.Hosting;
+using CommonUtils.Hosting;
 using Nice3point.Revit.Toolkit.External;
 using RevitBIMFusion.Infrastructure.Hosting;
 using RevitBIMFusion.Infrastructure.Ui;
@@ -29,7 +29,7 @@ public class Application : ExternalApplication
         catch (Exception ex)
         {
             // Roll the flag back so a retry (e.g. OnShutdown → reload) can recover.
-            Interlocked.Exchange(ref _initialized, 0);
+            _ = Interlocked.Exchange(ref _initialized, 0);
             throw new InvalidOperationException("Failed to initialize RevitBIMFusion application.", ex);
         }
     }

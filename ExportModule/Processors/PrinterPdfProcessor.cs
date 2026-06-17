@@ -51,7 +51,7 @@ public sealed class PrinterPdfProcessor(
 
     protected override ExportResult ExportCore(Document doc, List<SheetModel> sheets, string exportDir, ExportRequest request)
     {
-        Stopwatch sw = Stopwatch.StartNew();
+        var sw = Stopwatch.StartNew();
         logger.LogInformation(
             "Starting PDF printer export for {FileName}, {SheetCount} sheets, printer: {Printer}",
             request.RevitFileName, sheets.Count, config.PrinterName);
@@ -125,7 +125,7 @@ public sealed class PrinterPdfProcessor(
         }
 
         // Сортируем по SheetNumber и сливаем
-        List<(SheetModel Sheet, string TempFilePath)> ordered = printed
+        var ordered = printed
             .OrderBy(x => x.Sheet.SheetNumber, StringComparer.OrdinalIgnoreCase)
             .ToList();
 

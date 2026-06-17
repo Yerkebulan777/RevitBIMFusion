@@ -104,7 +104,7 @@ public sealed class NwcExportProcessor(
 
         // Use GetElementCount() instead of .Any() — it avoids materializing
         // the predicate over the entire document on large models (10-100x faster).
-        using var collector = uidoc.Document.CollectElements();
+        using FilteredElementCollector collector = uidoc.Document.CollectElements();
         int elementCount = collector
             .WhereElementIsNotElementType()
             .GetElementCount();
@@ -133,7 +133,7 @@ public sealed class NwcExportProcessor(
     /// </summary>
     private (View3D? view, bool wasCreated) GetOrCreate3DView(Document doc, string viewName)
     {
-        using var allViews = doc.CollectElements();
+        using FilteredElementCollector allViews = doc.CollectElements();
         View3D? existing = allViews
             .OfClass<View3D>()
             .Cast<View3D>()
@@ -154,7 +154,7 @@ public sealed class NwcExportProcessor(
         catch (Autodesk.Revit.Exceptions.ApplicationException ex)
         {
             _logger.LogWarning(ex, "Failed to create 3D view '{ViewName}', falling back to first available", viewName);
-            using var fallbackViews = doc.CollectElements();
+            using FilteredElementCollector fallbackViews = doc.CollectElements();
             View3D? fallback = fallbackViews
                 .OfClass<View3D>()
                 .Cast<View3D>()
@@ -199,11 +199,11 @@ public sealed class NwcExportProcessor(
     {
         try
         {
-            using var viewCollector = doc.CollectElements(view.Id);
+            using FilteredElementCollector viewCollector = doc.CollectElements(view.Id);
             // Materialize to List because view.HideElements requires IList<ElementId>
             // and we want a stable snapshot — the collector is lazy and a long
             // enumeration could cross a transaction boundary.
-            List<ElementId> elementsToHide = viewCollector
+            var elementsToHide = viewCollector
                 .WhereElementIsNotElementType()
                 .Where(e => e.Name is not null && e.Name.StartsWith(prefix, System.StringComparison.Ordinal))
                 .Select(e => e.Id)

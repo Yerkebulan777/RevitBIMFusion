@@ -1,7 +1,6 @@
-using System.Globalization;
-using System.Security;
 using ExportModule.Infrastructure.Native;
 using Microsoft.Extensions.Logging;
+using System.Globalization;
 using SysPaperSize = System.Drawing.Printing.PaperSize;
 using SysPrinterSettings = System.Drawing.Printing.PrinterSettings;
 using SysPrinterUnit = System.Drawing.Printing.PrinterUnit;
@@ -220,7 +219,9 @@ public sealed class CustomPaperSizeManager(ILogger<CustomPaperSizeManager> logge
         {
             if (hasHandle)
             {
-                try { mutex.ReleaseMutex(); } catch (ApplicationException) { /* mutex wasn't owned */ }
+                try
+                { mutex.ReleaseMutex(); }
+                catch (ApplicationException) { /* mutex wasn't owned */ }
             }
 
             if (hPrinter != IntPtr.Zero)
@@ -243,7 +244,10 @@ internal static class PrinterUnitConvert
 {
     public static double Convert(double value, SysPrinterUnit from, SysPrinterUnit to)
     {
-        if (from == to) return value;
+        if (from == to)
+        {
+            return value;
+        }
 
         // Сначала в сотые доли мм (базовая единица)
         double hundredthsMm = from switch

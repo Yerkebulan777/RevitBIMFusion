@@ -55,16 +55,13 @@ public static class FamilyHelper
     {
         FamilyParameter? parameter = familyManager.get_Parameter(paramName);
 
-        if (parameter is null)
-        {
-            parameter = familyManager.AddParameter(paramName, groupTypeId, specTypeId, isInstance);
-        }
+        parameter ??= familyManager.AddParameter(paramName, groupTypeId, specTypeId, isInstance);
 
         if (value.HasValue)
         {
             if (familyManager.CurrentType is null)
             {
-                familyManager.NewType("Default");
+                _ = familyManager.NewType("Default");
             }
 
             familyManager.Set(parameter, value.Value);

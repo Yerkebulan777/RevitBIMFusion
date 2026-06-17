@@ -36,6 +36,7 @@ public abstract class RevitCommand<THandler> : ExternalCommand
         => ServiceProviderHost.Services
            ?? throw new InvalidOperationException("Service provider is not initialized.");
 
+    [Obsolete]
     public override void Execute()
     {
         string commandName = GetType().Name;

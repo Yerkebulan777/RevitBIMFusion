@@ -66,21 +66,15 @@ public class ExportRequest
     /// </summary>
     public bool GetBoolOption(string name, bool defaultValue)
     {
-        if (TaskOptions is not { ValueKind: JsonValueKind.Object } options)
-        {
-            return defaultValue;
-        }
-
-        if (!options.TryGetProperty(name, out JsonElement element))
-        {
-            return defaultValue;
-        }
-
-        return element.ValueKind switch
-        {
-            JsonValueKind.True => true,
-            JsonValueKind.False => false,
-            _ => defaultValue,
-        };
+        return TaskOptions is not { ValueKind: JsonValueKind.Object } options
+            ? defaultValue
+            : !options.TryGetProperty(name, out JsonElement element)
+            ? defaultValue
+            : element.ValueKind switch
+            {
+                JsonValueKind.True => true,
+                JsonValueKind.False => false,
+                _ => defaultValue,
+            };
     }
 }

@@ -20,7 +20,7 @@ public static class ExportModuleModule
         _ = services.AddSingleton<SheetExportService>();
         _ = services.AddSingleton<PdfMerger>();
 
-        // M2.6 follow-up: per-group print setup + custom paper size management
+        //  follow-up: per-group print setup + custom paper size management
         _ = services.AddSingleton<SheetFormatGrouper>();
         _ = services.AddSingleton<PrintSettingsManager>();
         _ = services.AddSingleton<CustomPaperSizeManager>();

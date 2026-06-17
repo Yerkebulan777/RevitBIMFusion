@@ -56,7 +56,8 @@ public static class SharedParamHelper
         {
             app.SharedParametersFilename = originalFilePath;
 
-            try { File.Delete(tempFilePath); }
+            try
+            { File.Delete(tempFilePath); }
             catch (IOException ex) { logger?.LogDebug(ex, "Temp shared parameter file already deleted or locked: {Path}", tempFilePath); }
         }
     }
@@ -207,13 +208,14 @@ public static class SharedParamHelper
                 familyManager.RemoveParameter(existingParam);
             }
 
-            familyManager.AddParameter(definition, descriptor.GroupTypeId, descriptor.IsInstance);
+            _ = familyManager.AddParameter(definition, descriptor.GroupTypeId, descriptor.IsInstance);
         }
         finally
         {
             app.SharedParametersFilename = originalFilePath;
 
-            try { File.Delete(tempFilePath); }
+            try
+            { File.Delete(tempFilePath); }
             catch (IOException ex) { logger?.LogDebug(ex, "Temp shared parameter family file already deleted or locked: {Path}", tempFilePath); }
         }
     }
