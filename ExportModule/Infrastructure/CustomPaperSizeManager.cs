@@ -1,26 +1,29 @@
+using ExportModule.Configuration;
 using ExportModule.Infrastructure.Native;
 using Microsoft.Extensions.Logging;
+using RevitUtils.Models;
 using System.Collections.Concurrent;
+using System.Globalization;
 using SysPaperSize = System.Drawing.Printing.PaperSize;
 using SysPrinterSettings = System.Drawing.Printing.PrinterSettings;
 
 namespace ExportModule.Infrastructure;
 
 /// <summary>
-/// Поиск и создание форматов бумаги на уровне драйвера принтера (WinSpool).
+/// Группировка листов по физическому формату и поиск/создание форматов бумаги
+/// на уровне драйвера принтера (WinSpool).
 /// Размеры хранятся в микрометрах (µm); сравнение в <see cref="FindPaper"/> идёт в тех же единицах.
-/// <paramref name="toleranceMm"/> (мм) — допуск по каждой стороне при поиске существующего
-/// формата в драйвере принтера. Значение пробрасывается из <c>PrinterPdfConfig.SheetSizeTolerance</c>
-/// через DI (см. <c>ExportModuleModule.RegisterServices</c>).
+/// <c>PrinterPdfConfig.SheetSizeTolerance</c> (мм) — допуск по каждой стороне при поиске
+/// существующего формата в драйвере принтера и ISO-сопоставлении.
 /// </summary>
-public sealed class CustomPaperSizeManager(ILogger<CustomPaperSizeManager> logger, int toleranceMm = 5)
+public sealed class CustomPaperSizeManager(ILogger<CustomPaperSizeManager> logger, PrinterPdfConfig config)
 {
     private readonly ConcurrentDictionary<(string PrinterName, double MinUm, double MaxUm), SysPaperSize> _lookupCache = new();
 
     private const string GlobalMutexName = "Global\\{{{AddPrinterFormat}}}";
-    private readonly int _toleranceUm = toleranceMm * 1000;
+    private readonly int _toleranceMm = config.SheetSizeTolerance;
+    private readonly int _toleranceUm = config.SheetSizeTolerance * 1000;
     private const int TimeoutMs = 100;
-
 
     public static bool IsPrinterInstalled(string printerName)
     {
@@ -37,6 +40,38 @@ public sealed class CustomPaperSizeManager(ILogger<CustomPaperSizeManager> logge
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// Группирует листы по формату. Возвращает непустой список, либо пустой (если на входе пусто).
+    /// </summary>
+    /// <param name="sheets">Листы, уже отсортированные по SheetNumber.</param>
+    public IReadOnlyList<SheetFormatGroup> Group(IReadOnlyList<SheetModel> sheets)
+    {
+        if (sheets is null)
+        {
+            throw new ArgumentNullException(nameof(sheets));
+        }
+        if (sheets.Count == 0)
+        {
+            return [];
+        }
+
+        Dictionary<string, SheetFormatGroup> groups = new(StringComparer.OrdinalIgnoreCase);
+
+        foreach (SheetModel sheet in sheets)
+        {
+            if (IsValidSheetSize(sheet, out double minSide, out double maxSide))
+            {
+                string formatName = ResolveFormatName(minSide, maxSide);
+                SheetFormatGroup group = GetOrCreateGroup(groups, formatName, sheet, minSide, maxSide);
+                group.Sheets.Add(sheet);
+            }
+        }
+
+        List<SheetFormatGroup> result = [.. groups.Values];
+        logger.LogInformation("Grouped {SheetCount} sheets into {GroupCount} format groups", sheets.Count, result.Count);
+        return result;
     }
 
     public bool GetOrCreatePaperSize(string printerName, double widthMm, double heightMm, out SysPaperSize? paperSize)
@@ -83,6 +118,72 @@ public sealed class CustomPaperSizeManager(ILogger<CustomPaperSizeManager> logge
         }
 
         return false;
+    }
+
+    private string ResolveFormatName(double minSide, double maxSide)
+    {
+        if (TryFindPaperSize(config.PrinterName, minSide, maxSide, out SysPaperSize? paperSize) && !string.IsNullOrEmpty(paperSize?.PaperName))
+        {
+            logger.LogInformation("Found existing paper size for {Min}x{Max}mm on printer '{Printer}'", minSide, maxSide, config.PrinterName);
+            return paperSize!.PaperName;
+        }
+
+        return minSide switch
+        {
+            double _ when IsApproximatelyEqual(minSide, 841) && IsApproximatelyEqual(maxSide, 1189) => "A0",
+            double _ when IsApproximatelyEqual(minSide, 594) && IsApproximatelyEqual(maxSide, 841) => "A1",
+            double _ when IsApproximatelyEqual(minSide, 420) && IsApproximatelyEqual(maxSide, 594) => "A2",
+            double _ when IsApproximatelyEqual(minSide, 297) && IsApproximatelyEqual(maxSide, 420) => "A3",
+            double _ when IsApproximatelyEqual(minSide, 210) && IsApproximatelyEqual(maxSide, 297) => "A4",
+
+            _ => $"Custom {minSide.ToString("F0", CultureInfo.InvariantCulture)} x {maxSide.ToString("F0", CultureInfo.InvariantCulture)}"
+        };
+    }
+
+    private bool IsApproximatelyEqual(double value, double target) => Math.Abs(value - target) < _toleranceMm;
+
+    /// <summary>
+    /// Нормализует размеры листа: short side, long side, оба округлены до целых мм.
+    /// Округление — для устойчивости к дробным значениям из TitleBlock.
+    /// </summary>
+    private static bool IsValidSheetSize(SheetModel sheet, out double minSide, out double maxSide)
+    {
+        bool isValid = sheet.WidthInMm > 0 && sheet.HeightInMm > 0;
+
+        minSide = 0;
+        maxSide = 0;
+
+        if (isValid)
+        {
+            minSide = Math.Round(Math.Min(sheet.WidthInMm, sheet.HeightInMm), MidpointRounding.AwayFromZero);
+            maxSide = Math.Round(Math.Max(sheet.WidthInMm, sheet.HeightInMm), MidpointRounding.AwayFromZero);
+        }
+
+        return isValid;
+    }
+
+    private static SheetFormatGroup GetOrCreateGroup(
+        Dictionary<string, SheetFormatGroup> groups,
+        string formatName,
+        SheetModel firstSheet,
+        double minSide,
+        double maxSide)
+    {
+        if (groups.TryGetValue(formatName, out SheetFormatGroup? existing))
+        {
+            return existing;
+        }
+
+        SheetFormatGroup created = new()
+        {
+            FormatName = formatName,
+            MinSideMm = minSide,
+            MaxSideMm = maxSide,
+            Orientation = firstSheet.Orientation,
+            IsColorEnabled = firstSheet.IsColorEnabled,
+        };
+        groups[formatName] = created;
+        return created;
     }
 
     /// <summary>
@@ -237,7 +338,4 @@ public sealed class CustomPaperSizeManager(ILogger<CustomPaperSizeManager> logge
             ImageableArea = { Left = 0, Top = 0, Right = width, Bottom = height },
         };
     }
-
-
-
 }

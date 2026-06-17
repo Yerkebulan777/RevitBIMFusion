@@ -30,7 +30,6 @@ public sealed class PrinterPdfProcessor(
     PrinterPdfConfig config,
     SheetExportService sheetExportService,
     PdfMerger pdfMerger,
-    SheetFormatGrouper formatGrouper,
     PrintSettingsManager printSettingsManager,
     CustomPaperSizeManager paperSizeManager) : SheetProcessorBase(logger, directoryService)
 {
@@ -51,7 +50,7 @@ public sealed class PrinterPdfProcessor(
 
         PrintManager printManager = ConfigurePrinter(doc);
 
-        IReadOnlyList<SheetFormatGroup> groups = formatGrouper.Group(sheets, config.SheetSizeTolerance);
+        IReadOnlyList<SheetFormatGroup> groups = paperSizeManager.Group(sheets);
 
         List<(SheetModel Sheet, string TempFilePath)> printed = [];
 

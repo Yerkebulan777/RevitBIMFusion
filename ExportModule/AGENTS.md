@@ -33,9 +33,8 @@ ExportModule/
 │   └── SheetLoader.cs                     # Централизованная загрузка листов (PDF/DWG)
 ├── Infrastructure/                        # (M2.6 follow-up) per-group PDF print setup
 │   ├── SheetFormatGroup.cs                # DTO: группа листов одного формата (FormatName, Min/MaxSideMm, Orientation, Sheets)
-│   ├── SheetFormatGrouper.cs              # Группировка листов по ISO/custom формату (нормализация до toleranceMm)
 │   ├── PrintSettingsManager.cs            # Per-group InSession PrintSetting (PaperSize, Orientation, ColorDepth, …)
-│   ├── CustomPaperSizeManager.cs          # Поиск/создание custom paper size через WinSpool + mutex + IsPrinterInstalled
+│   ├── CustomPaperSizeManager.cs          # Группировка листов + поиск/создание custom paper size через WinSpool + mutex + IsPrinterInstalled
 │   └── Native/
 │       └── PrinterApiWrapper.cs           # P/Invoke winspool.drv (AddForm/DeleteForm/OpenPrinter/ClosePrinter)
 └── Processors/
@@ -63,10 +62,9 @@ Per-group настройка печати и поддержка нестанда
 
 | Класс | Назначение | Потребители |
 |-------|-----------|-------------|
-| `SheetFormatGroup` | DTO: имя формата, мин/макс сторона в мм, ориентация, список листов | `SheetFormatGrouper`, `PrinterPdfProcessor` |
-| `SheetFormatGrouper` | `Group(sheets, toleranceMm)` — группирует листы по ISO-формату (A0–A4, ±5мм) или создаёт `Custom W x H` | `PrinterPdfProcessor` |
+| `SheetFormatGroup` | DTO: имя формата, мин/макс сторона в мм, ориентация, список листов | `CustomPaperSizeManager`, `PrinterPdfProcessor` |
 | `PrintSettingsManager` | `SetupPrintSetting(doc, printer, format, orientation, color, paperSize)` — модифицирует InSession PrintSetting (PaperSize, PageOrientation, ColorDepth, hidden line options); транзакция не нужна, т.к. InSession transient. `RestoreDefaultSettings` — возврат к драйверу. | `PrinterPdfProcessor` |
-| `CustomPaperSizeManager` | `GetOrCreatePaperSize(printer, w, h, out paperSize)` — поиск в `PrinterSettings.PaperSizes` с допуском; если не найден — `AddForm` через WinSpool (защита mutex'ом). `IsPrinterInstalled(name)` — для `CanExport`. | `PrinterPdfProcessor` |
+| `CustomPaperSizeManager` | `Group(sheets)` — группирует листы по ISO/custom формату; `GetOrCreatePaperSize(printer, w, h, out paperSize)` — поиск в `PrinterSettings.PaperSizes` с допуском; если не найден — `AddForm` через WinSpool (защита mutex'ом). `IsPrinterInstalled(name)` — для `CanExport`. | `PrinterPdfProcessor` |
 | `Native/PrinterApiWrapper` | P/Invoke winspool.drv: `OpenPrinter`, `ClosePrinter`, `AddForm`, `DeleteForm`, `GetLastError`. | `CustomPaperSizeManager` |
 
 ## Поток (3 кнопки на риббоне)
@@ -97,10 +95,10 @@ Per-group настройка печати и поддержка нестанда
 ```
 PrinterPdfProcessor.Execute(uidoc, request):
   ├─ CanExport(uidoc) — базовая + IsPrinterInstalled(config.PrinterName)
-  ├─ DI: PrinterPdfConfig, SheetFormatGrouper, PrintSettingsManager, CustomPaperSizeManager
+  ├─ DI: PrinterPdfConfig, PrintSettingsManager, CustomPaperSizeManager
   ├─ SelectNewPrintDriver(config.PrinterName), PrintToFile = true
   ├─ ResolveGroups(sheets):
-  │   ├─ если AutoDetectSheetFormat=true: SheetFormatGrouper.Group(sheets, toleranceMm)
+  │   ├─ если AutoDetectSheetFormat=true: CustomPaperSizeManager.Group(sheets)
   │   └─ если false: одна группа с дефолтным PaperFormat (legacy)
   │
   ├─ Для каждой SheetFormatGroup:
@@ -151,7 +149,7 @@ PrinterPdfProcessor.Execute(uidoc, request):
 
 **Алгоритм:**
 
-1. `SheetFormatGrouper.Group(sheets, toleranceMm)` — нормализует (min, max) с округлением до `toleranceMm`, маппит в ISO (A0–A4) или создаёт `Custom W x H`.
+1. `CustomPaperSizeManager.Group(sheets)` — нормализует (min, max) с округлением до целых мм, маппит в ISO (A0–A4) или создаёт `Custom W x H`.
 2. Для каждой группы: `CustomPaperSizeManager.GetOrCreatePaperSize` — если в `PrinterSettings.PaperSizes` нет подходящего формата, создаёт через `AddForm` WinSpool (защита `Global\\{{{AddPrinterFormat}}}` mutex).
 3. `PrintSettingsManager.SetupPrintSetting` — модифицирует `printManager.PrintSetup.InSession` PrintSetting: `PaperSize` (Revit `PaperSize`, найденный по имени в `PrintManager.PaperSizes`), `PageOrientation`, `ColorDepth`, hidden line options. **Транзакция не нужна** — InSession transient.
 4. `SheetExportService.ExportSheets` печатает все листы группы; следующая группа перезаписывает InSession.
@@ -259,9 +257,8 @@ PrinterPdfProcessor.Execute(uidoc, request):
 
 ### ✅ Завершено: per-group PDF печать + нестандартные форматы (M2.6 follow-up, 2026-06-16)
 
-- **`SheetFormatGrouper`** — группирует листы по физическому формату (TitleBlock SHEET_WIDTH/SHEET_HEIGHT), ISO A0–A4 с допуском или `Custom W x H`.
 - **`PrintSettingsManager`** — модифицирует `PrintSetup.InSession` (PaperSize, PageOrientation, ColorDepth, hidden line options) для каждой группы. Транзакция не требуется — InSession transient.
-- **`CustomPaperSizeManager`** — `FindMatchingPaperSize` (поиск с допуском в `PrinterSettings.PaperSizes`) + `GetOrCreatePaperSize` (создание через WinSpool `AddForm` под `Global\\{{{AddPrinterFormat}}}` mutex). Размеры нормализуются до `toleranceMm` (5мм).
+- **`CustomPaperSizeManager`** — группирует листы по физическому формату (TitleBlock SHEET_WIDTH/SHEET_HEIGHT), ISO A0–A4 с допуском или `Custom W x H`; `FindMatchingPaperSize` (поиск с допуском в `PrinterSettings.PaperSizes`) + `GetOrCreatePaperSize` (создание через WinSpool `AddForm` под `Global\\{{{AddPrinterFormat}}}` mutex). Размеры нормализуются до целых мм, допуск берётся из `PrinterPdfConfig.SheetSizeTolerance`.
 - **`Native/PrinterApiWrapper`** — P/Invoke winspool.drv: `OpenPrinter`, `ClosePrinter`, `AddForm`, `DeleteForm`, `GetLastError`. Windows-only (допустимо — Revit сам Windows-only).
 - **`PrinterPdfConfig`** — добавлены `AutoDetectSheetFormat` (default `true`), `SheetSizeToleranceMm` (default `5`). `Orientation` изменён с custom `PaperOrientation` на `Autodesk.Revit.DB.PageOrientationType`.
 - **`PrinterPdfProcessor.CanExport`** — проверка `CustomPaperSizeManager.IsPrinterInstalled(config.PrinterName)` через `PrinterSettings.InstalledPrinters`. Кнопка в риббоне неактивна, если принтер не установлен.
