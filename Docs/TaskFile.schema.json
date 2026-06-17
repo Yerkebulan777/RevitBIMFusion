@@ -46,19 +46,19 @@
             },
             "addBookmarks": {
               "type": "boolean",
-              "description": "PDF option. Сейчас логируется как follow-up к PrinterPdfConfig."
+              "description": "PDF option. Сейчас логируется как принятая опция; прямое подключение к PDF-процессору запланировано отдельно."
             },
             "paperFormat": {
               "type": "string",
-              "description": "PDF option. Сейчас логируется как follow-up к PrinterPdfConfig."
+              "description": "PDF option. Сейчас логируется как принятая опция; текущий PDF-процессор сам определяет формат бумаги по листам."
             },
             "orientation": {
               "type": "string",
-              "description": "PDF option. Сейчас логируется как follow-up к PrinterPdfConfig."
+              "description": "PDF option. Сейчас логируется как принятая опция; текущий PDF-процессор сам определяет ориентацию по листам."
             },
             "dpi": {
               "type": "number",
-              "description": "PDF option. Сейчас логируется как follow-up к PrinterPdfConfig."
+              "description": "PDF option. Сейчас логируется как принятая опция; текущий PDF-процессор использует настройки качества печати Revit."
             }
           },
           "additionalProperties": true

@@ -1,3 +1,4 @@
+using Autodesk.Revit.DB;
 using ExportModule.Infrastructure.Native;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Models;
@@ -9,7 +10,7 @@ using SysPrinterSettings = System.Drawing.Printing.PrinterSettings;
 namespace ExportModule.Infrastructure;
 
 /// <summary>
-/// Группировка листов по физическому формату и поиск/создание форматов бумаги
+/// Группировка листов по физическому формату, ориентации и цветности, а также поиск/создание форматов бумаги
 /// на уровне драйвера принтера (WinSpool).
 /// Размеры хранятся в микрометрах (µm); сравнение в <see cref="FindPaper"/> идёт в тех же единицах.
 /// Допуск 5 мм по каждой стороне при поиске существующего формата в драйвере принтера и ISO-сопоставлении.
@@ -50,7 +51,7 @@ public sealed class CustomPaperSizeManager(ILogger<CustomPaperSizeManager> logge
             return [];
         }
 
-        Dictionary<string, SheetFormatGroup> groups = new(StringComparer.OrdinalIgnoreCase);
+        Dictionary<(string FormatName, PageOrientationType Orientation, bool IsColorEnabled), SheetFormatGroup> groups = [];
 
         foreach (SheetModel sheet in sheets)
         {
@@ -142,13 +143,15 @@ public sealed class CustomPaperSizeManager(ILogger<CustomPaperSizeManager> logge
     }
 
     private static SheetFormatGroup GetOrCreateGroup(
-        Dictionary<string, SheetFormatGroup> groups,
+        Dictionary<(string FormatName, PageOrientationType Orientation, bool IsColorEnabled), SheetFormatGroup> groups,
         string formatName,
         SheetModel firstSheet,
         double minSide,
         double maxSide)
     {
-        if (groups.TryGetValue(formatName, out SheetFormatGroup? existing))
+        var key = (formatName, firstSheet.Orientation, firstSheet.IsColorEnabled);
+
+        if (groups.TryGetValue(key, out SheetFormatGroup? existing))
         {
             return existing;
         }
@@ -161,7 +164,7 @@ public sealed class CustomPaperSizeManager(ILogger<CustomPaperSizeManager> logge
             Orientation = firstSheet.Orientation,
             IsColorEnabled = firstSheet.IsColorEnabled,
         };
-        groups[formatName] = created;
+        groups[key] = created;
         return created;
     }
 

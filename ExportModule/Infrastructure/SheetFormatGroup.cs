@@ -4,7 +4,7 @@ using RevitUtils.Models;
 namespace ExportModule.Infrastructure;
 
 /// <summary>
-/// Группа листов с одинаковым физическим форматом бумаги.
+/// Группа листов с одинаковым физическим форматом бумаги, ориентацией и цветностью.
 /// Используется для печати по группам: каждая группа печатается отдельным заданием
 /// с собственным <c>PrintSetting</c> (PaperSize + PageOrientation + ColorDepth).
 /// <para>

@@ -63,6 +63,16 @@ YourProject/
 - **A supported virtual PDF printer is required.** The add-in currently detects PDF24 and PDFCreator through `VirtualPrinterQueue`; if neither is installed, the PDF button is unavailable.
 - All sheets are merged into **one PDF file** with bookmarks by sheet number/name.
 - Sheets of any size are supported, including A4, A3, A2, A1, A0, and custom sizes.
+- Mixed portrait/landscape sheets are printed in separate format groups so each group receives the correct Revit `PrintSetting`.
+- Windows custom paper sizes are created through the local print spooler for the selected PDF driver. If Windows or the driver refuses a custom form, the affected format group is reported as an export error.
+
+### Supported PDF Printers on Windows
+
+| Printer | Status | Notes |
+|---------|--------|-------|
+| PDF24 | Supported | Uses the current user's PDF24 registry profile for automatic save. PDF24 v10+ stores settings under `HKCU\SOFTWARE\PDF24`. |
+| PDFCreator | Supported | Uses PDFCreator automatic mode with predefined output directory/name and skipped print dialog. |
+| Microsoft Print to PDF | Not supported | It is available in Windows 10/11, but it does not provide a stable app-level autosave profile for unattended Revit export. |
 
 ### DWG Notes
 

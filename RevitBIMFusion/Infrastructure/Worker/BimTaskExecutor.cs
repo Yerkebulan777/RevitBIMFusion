@@ -56,7 +56,7 @@ public sealed class BimTaskExecutor(ExportCoordinator exportCoordinator, ILogger
         // Parse per-task options (JsonElement → ExportRequest.TaskOptions).
         // Recognized keys (case-insensitive):
         //   - "continueOnError"  : bool — if true, keep going after a sheet fails
-        //   - "addBookmarks"     : bool — for PDF: add sheet-number bookmarks (logged, threading into PrinterPdfConfig is a follow-up)
+        //   - "addBookmarks"     : bool — for PDF: logged as accepted, direct processor wiring is a follow-up
         //   - "openFolder"       : bool — if true, open Explorer after export (default false in headless)
         // Unknown keys are preserved in TaskOptions and ignored — processors
         // can pull them via ExportRequest.GetBoolOption.
@@ -145,7 +145,7 @@ public sealed class BimTaskExecutor(ExportCoordinator exportCoordinator, ILogger
                 || string.Equals(property.Name, "dpi", StringComparison.OrdinalIgnoreCase))
             {
                 logger.LogInformation(
-                    "Task option received: {Key}={Value} (threading into PrinterPdfConfig is a follow-up)",
+                    "Task option received: {Key}={Value} (direct PDF processor wiring is a follow-up)",
                     property.Name, property.Value);
             }
         }

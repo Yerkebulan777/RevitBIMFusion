@@ -42,10 +42,10 @@ The add-in reads `TaskFile`, executes the command, and atomically writes `Result
 |-----|------|---------|----------|-------------|
 | `continueOnError` | `bool` | `false` | PDF, DWG | If `true`, sheet export continues after an error. Inside the add-in this maps to `StopOnFirstError = false`. |
 | `openFolder` | `bool` | `false` for WorkerBridge | PDF, DWG, NWC | If `true`, Explorer opens after a successful export. Usually keep `false` for headless/TelegramBot execution. |
-| `addBookmarks` | `bool` | current `PrinterPdfConfig` setting | PDF | Currently logged as an accepted option; direct wiring to `PrinterPdfConfig` is follow-up work. |
-| `paperFormat` | `string` | current `PrinterPdfConfig` setting | PDF | Currently logged as an accepted option; direct wiring is follow-up work. |
-| `orientation` | `string` | current `PrinterPdfConfig` setting | PDF | Currently logged as an accepted option; direct wiring is follow-up work. |
-| `dpi` | `number` | current `PrinterPdfConfig` setting | PDF | Currently logged as an accepted option; direct wiring is follow-up work. |
+| `addBookmarks` | `bool` | `true` | PDF | Currently logged as an accepted option; direct PDF processor wiring is follow-up work. Bookmarks are always enabled by current code. |
+| `paperFormat` | `string` | auto | PDF | Currently logged as an accepted option; current code auto-detects paper size per sheet group. |
+| `orientation` | `string` | auto | PDF | Currently logged as an accepted option; current code auto-detects orientation per sheet group. |
+| `dpi` | `number` | driver/Revit default | PDF | Currently logged as an accepted option; current code uses Revit print quality defaults. |
 
 Unknown keys remain in `ExportRequest.TaskOptions`, but processors may ignore them.
 

@@ -84,12 +84,19 @@ public sealed class PrinterPdfProcessor(
                     SheetExportBatchResult groupResult = sheetExportService.ExportSheets(
                         group.Sheets,
                         sheet => TryPrintSheet(sheet, doc, printManager, tempDir, revitFileName, printerName, printed),
-                        stopOnFirstError: false);
+                        stopOnFirstError: request.StopOnFirstError);
 
                     if (groupResult.Errors.HasErrors)
                     {
                         errors.AddError("Format {Format}: {ErrorCount} error(s): {Details}", group.FormatName, groupResult.Errors.Count, groupResult.Errors.ToString().TrimEnd());
                     }
+                }
+                else
+                {
+                    errors.AddError("Failed to find or create paper size for {Format} ({Min}x{Max}mm)", group.FormatName, group.MinSideMm, group.MaxSideMm);
+                    logger.LogWarning(
+                        "Skipping format group {Format} - paper size {Min}x{Max}mm is unavailable on printer {Printer}",
+                        group.FormatName, group.MinSideMm, group.MaxSideMm, printerName);
                 }
             }
         }

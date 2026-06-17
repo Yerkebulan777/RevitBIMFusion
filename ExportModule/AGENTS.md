@@ -15,8 +15,6 @@ ExportModule/
 │   ├── SheetExportService.cs              # Sheet iteration with error handling
 │   ├── FileValidator.cs                   # File-created verification with bounded retry
 │   └── PdfMerger.cs                       # PDF merge through iTextSharp + bookmarks
-├── Configuration/
-│   └── PrinterPdfConfig.cs                # PDF printer settings DTO, singleton in code
 ├── Commands/
 │   ├── ExportSingleHandler.cs             # Base class for single-format handlers
 │   ├── PrinterPdfHandler.cs               # PDF handler, all Revit versions
@@ -102,7 +100,7 @@ PrinterPdfProcessor.ExportCore(doc, sheets, exportDir, request)
   ├─ for each SheetFormatGroup:
   │    ├─ GetOrCreatePaperSize(...)
   │    ├─ PrintSettingsManager.SetupPrintSetting(...)
-  │    └─ SheetExportService.ExportSheets(group.Sheets, TryPrintSheet, stopOnFirstError)
+  │    └─ SheetExportService.ExportSheets(group.Sheets, TryPrintSheet, request.StopOnFirstError)
   ├─ finally: printer.Restore(), restore print settings, release printer mutex
   └─ FinalizeExport:
        ├─ sort printed sheets by SheetNumber
@@ -119,28 +117,29 @@ PDF export uses a virtual printer through native Revit `doc.PrintManager.SubmitP
 |--------|--------|--------|
 | PDF24 | Supported | Headless through `SOFTWARE\PDF24\Services\PDF`; native Revit API |
 | PDFCreator | Supported | Headless through `SOFTWARE\pdfforge\PDFCreator\...`; SkipPrintDialog |
+| Microsoft Print to PDF | Not used | No app-level autosave profile; Revit `PrintToFileName` alone is not enough for reliable unattended export |
 | BullZip | Not used | COM/.NET and licensing constraints |
 | Revit internal PDF export | Not used | R22+ only and unsafe with parallel Revit processes |
 
 `VirtualPrinterQueue.TryAcquire(timeout)` waits for a free printer using `WaitHandle.WaitAny(mutexes, timeout)`. Named mutexes (`Global\VirtualPrinter_{PrinterName}`) ensure two Revit processes do not use the same printer at the same time. `AbandonedMutexException` from a crashed process is handled gracefully.
 
+### OS / Driver Notes (verified 2026-06-17)
+
+- Windows 10/11 still expose custom paper forms through the Win32 Print Spooler form API (`AddForm`, `DeleteForm`, `EnumForms`) and `FORM_INFO_1`. `FORM_INFO_1.Size` / `ImageableArea` use 0.001 mm units, matching the module's internal micrometer conversion.
+- Creating printer forms can require printer administration rights depending on driver policy. Failure is logged and returned as an export error for the affected format group.
+- PDF24 Creator v10+ stores user settings under `HKCU\SOFTWARE\PDF24`; current code writes the PDF service profile under `HKCU\SOFTWARE\PDF24\Services\PDF` for autosave.
+- PDFCreator supports automatic mode only when filename and target directory are predefined and the printer/profile is configured for autosave. Current code writes those settings to the default conversion profile before export.
+
 ## Per-Group Printing and Custom Sizes
 
-`PrinterPdfProcessor` groups sheets by physical size and applies the correct `PrintSetting` per group. This prevents A0 and A4 sheets from being printed with one shared format.
+`PrinterPdfProcessor` groups sheets by physical size, orientation, and color mode, then applies the correct `PrintSetting` per group. This prevents A0/A4 or portrait/landscape sheets from being printed with one shared format.
 
-1. `CustomPaperSizeManager.Group(sheets, printerName)` normalizes min/max sides to whole millimeters and maps sheets to ISO A0-A4 or `Custom W x H`.
+1. `CustomPaperSizeManager.Group(sheets, printerName)` normalizes min/max sides to whole millimeters, maps sheets to ISO A0-A4 or `Custom W x H`, and splits groups by orientation/color.
 2. `CustomPaperSizeManager.GetOrCreatePaperSize` finds a matching driver paper size or creates one through WinSpool `AddForm` under a named mutex.
 3. `PrintSettingsManager.SetupPrintSetting` modifies `printManager.PrintSetup.InSession` for `PaperSize`, `PageOrientation`, `ColorDepth`, and hidden line options. No transaction is required because InSession is transient.
 4. `SheetExportService.ExportSheets` prints every sheet in the group. The next group overwrites InSession settings.
 
-`PrinterPdfConfig`:
-
-| Field | Type | Default | Purpose |
-|-------|------|---------|---------|
-| `ContinueOnError` | `bool` | `false` | Continue exporting remaining sheets after one sheet fails |
-| `SheetSizeTolerance` | `int` | `5` | Tolerance in mm when matching ISO formats and driver paper sizes |
-
-The printer name is no longer configured. It is selected dynamically through `VirtualPrinterQueue`.
+The printer name is not configured. It is selected dynamically through `VirtualPrinterQueue`. The sheet size tolerance is a constant in `CustomPaperSizeManager` (`5 mm`) for ISO matching and driver paper-size lookup.
 
 ## Folder Conventions
 
@@ -171,7 +170,7 @@ All processors write to `{BaseExportDirectory}\{FolderName}\`. By default, `Expo
 - After printing each PDF sheet, verify temp file existence with bounded retry.
 - Each temp PDF has a GUID in its name to isolate parallel Revit processes.
 - PDF merge and bookmarks use `iTextSharp 5.5.13.5` (LGPL/MPL). Keep dynamic linking and license preservation.
-- PDF settings live in singleton `PrinterPdfConfig`; change defaults in `ExportModuleModule.RegisterServices`.
+- PDF printer selection is dynamic; do not reintroduce a configured printer name unless queueing and parallel-process isolation are preserved.
 
 ## Add a New Format
 
@@ -233,7 +232,7 @@ All critical and high M0 risks found in the full project pass were fixed. Remain
 - Added `PrintSettingsManager`.
 - Added `CustomPaperSizeManager` for ISO/custom size grouping and WinSpool `AddForm`.
 - Added `PrinterApiWrapper` for winspool P/Invoke.
-- Added `SheetSizeTolerance` to `PrinterPdfConfig`.
+- Added a `5 mm` sheet-size tolerance in `CustomPaperSizeManager`.
 - Changed `PrinterPdfProcessor.CanExport` to check installed PDF24/PDFCreator printers.
 - Added conditional `System.Drawing.Common` for `net8.0-windows7.0`.
 
@@ -249,6 +248,13 @@ All critical and high M0 risks found in the full project pass were fixed. Remain
 
 - Added `VirtualPrinterQueue` with `WaitHandle.WaitAny` over named mutexes.
 - Added `VirtualPrinterBase`, `Pdf24VirtualPrinter`, and `PdfCreatorVirtualPrinter`.
-- Removed `PrinterPdfConfig.PrinterName`; printer selection is dynamic.
+- Removed configured PDF printer name; printer selection is dynamic.
 - Replaced `CustomPaperSizeManager.IsPrinterInstalled()` with `VirtualPrinterBase.IsInstalled()`.
 - Added `printerName` parameter to `CustomPaperSizeManager.Group`.
+
+### PDF Correctness Cleanup (2026-06-17)
+
+- `PrinterPdfProcessor` now respects `ExportRequest.StopOnFirstError` for PDF sheet printing.
+- Missing/uncreatable paper sizes now produce an explicit export error instead of silently skipping a format group.
+- `CustomPaperSizeManager.Group` groups by format, orientation, and color so portrait/landscape sheets with the same physical size receive separate print settings.
+- Removed stale PDF config DTO references from docs; that class no longer exists.
