@@ -4,6 +4,7 @@ using CommonUtils.FileSystem;
 using ExportModule.Configuration;
 using ExportModule.Core;
 using ExportModule.Infrastructure;
+using ExportModule.Infrastructure.Printers;
 using ExportModule.Services;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Models;
@@ -18,11 +19,6 @@ namespace ExportModule.Processors;
 /// PDF-экспорт через виртуальный принтер. Группирует листы по физическому
 /// формату (A4, A3, A2, A1, A0, Custom) и для каждой группы устанавливает
 /// свой <c>PrintSetting</c> с правильным PaperSize + PageOrientation.
-/// <para>
-/// Источник паттерна (группировка + per-group setup): <c>RevitBIMTool/Utils/ExportPDF/PrintHelper.cs</c>,
-/// <c>PrintSettingsManager.cs</c>. Кастомные форматы создаются через WinSpool
-/// <c>AddForm</c> (<see cref="CustomPaperSizeManager"/>).
-/// </para>
 /// </summary>
 public sealed class PrinterPdfProcessor(
     ILogger<PrinterPdfProcessor> logger,
@@ -37,154 +33,84 @@ public sealed class PrinterPdfProcessor(
     public override string FileExtension => ".pdf";
     public override string FolderName => "03_PDF";
 
-    /// <summary>
-    /// Кнопка доступна только если принтер реально установлен в Windows.
-    /// </summary>
-    public override bool CanExport(UIDocument uidoc) => CustomPaperSizeManager.IsPrinterInstalled(config.PrinterName);
+    /// <summary>Кнопка доступна только если хотя бы один виртуальный принтер установлен.</summary>
+    public override bool CanExport(UIDocument uidoc) => VirtualPrinterQueue.All.Any(p => p.IsInstalled());
 
     protected override string GetExportDirectory(ExportRequest request) => Path.Combine(request.BaseExportDirectory, FolderName);
 
     protected override ExportResult ExportCore(Document doc, List<SheetModel> sheets, string exportDir, ExportRequest request)
     {
-        logger.LogInformation("Starting PDF printer export {SheetCount} sheets, printer: {Printer}", sheets.Count, config.PrinterName);
+        using VirtualPrinterQueue? queue = VirtualPrinterQueue.TryAcquire(TimeSpan.FromMinutes(30));
+        if (queue is null)
+            return ExportResult.Failure(
+                "No virtual PDF printer available (PDF24/PDFCreator not installed or queue timeout)",
+                sheetsCount: sheets.Count, errorsCount: 0);
 
-        PrintManager printManager = ConfigurePrinter(doc);
+        VirtualPrinterBase printer = queue.Printer;
+        string printerName = printer.PrinterName;
 
-        IReadOnlyList<SheetFormatGroup> groups = paperSizeManager.Group(sheets);
+        logger.LogInformation("Starting PDF printer export {SheetCount} sheets, printer: {Printer}", sheets.Count, printerName);
 
+        PrintManager printManager = doc.PrintManager;
+
+        if (!printManager.PrinterName.Equals(printerName, StringComparison.OrdinalIgnoreCase))
+            printManager.SelectNewPrintDriver(printerName);
+
+        printManager.PrintToFile = true;
+
+        string tempDir = Path.GetTempPath();
+        string revitFileName = request.RevitFileName;
+        ErrorCollector errors = new();
         List<(SheetModel Sheet, string TempFilePath)> printed = [];
 
-        ErrorCollector errors = new();
+        IReadOnlyList<SheetFormatGroup> groups = paperSizeManager.Group(sheets, printerName);
 
+        printer.Initialize(tempDir);
         try
         {
-            PrintAllGroups(doc, printManager, groups, request.RevitFileName, config.TempDirectory, errors, printed);
+            foreach (SheetFormatGroup group in groups)
+            {
+                paperSizeManager.GetOrCreatePaperSize(printerName, group.MinSideMm, group.MaxSideMm, out SysPaperSize? paperSize);
+
+                if (!printSettingsManager.SetupPrintSetting(doc, printerName, group.FormatName, group.Orientation, group.IsColorEnabled, paperSize))
+                {
+                    errors.AddError("Failed to setup print setting for {Format}", group.FormatName);
+                    logger.LogWarning("Skipping format group {Format} - setup failed", group.FormatName);
+                    continue;
+                }
+
+                SheetExportBatchResult groupResult = sheetExportService.ExportSheets(
+                    group.Sheets,
+                    sheet => TryPrintSheet(sheet, doc, printManager, tempDir, revitFileName, printerName, printed),
+                    stopOnFirstError: !config.ContinueOnError);
+
+                if (groupResult.Errors.HasErrors)
+                    errors.AddError("Format {Format}: {ErrorCount} error(s): {Details}", group.FormatName, groupResult.Errors.Count, groupResult.Errors.ToString().TrimEnd());
+            }
         }
         finally
         {
-            printSettingsManager.RestoreDefaultSettings(doc, config.PrinterName);
+            printer.Restore();
+            printSettingsManager.RestoreDefaultSettings(doc, printerName);
         }
 
-        return FinalizeExport(exportDir, request, sheets, printed, groups.Count, errors);
+        return FinalizeExport(exportDir, sheets, groups.Count, printed, errors, revitFileName);
     }
 
-    /// <summary>
-    /// Выбирает драйвер принтера (если нужно) и включает режим печати в файл.
-    /// </summary>
-    private PrintManager ConfigurePrinter(Document doc)
-    {
-        PrintManager printManager = doc.PrintManager;
-
-        if (!string.IsNullOrEmpty(config.PrinterName) && !printManager.PrinterName.Equals(config.PrinterName, StringComparison.OrdinalIgnoreCase))
-        {
-            printManager.SelectNewPrintDriver(config.PrinterName);
-        }
-
-        printManager.PrintToFile = true;
-        return printManager;
-    }
-
-    /// <summary>
-    /// Итерирует по группам форматов и печатает листы каждой группы.
-    /// Накапливает ошибки в <paramref name="errors"/> и успешные результаты в <paramref name="printed"/>.
-    /// </summary>
-    private void PrintAllGroups(Document doc, PrintManager printManager, IReadOnlyList<SheetFormatGroup> groups, string revitFileName, ErrorCollector errors, List<(SheetModel Sheet, string TempFilePath)> printed)
-    {
-        string effectiveTempDir = Path.GetTempPath();
-
-        foreach (SheetFormatGroup group in groups)
-        {
-            LogGroupStart(group);
-
-            SysPaperSize? paperSize = ResolvePaperSize(group);
-
-            if (!ApplyGroupSettings(doc, group, paperSize, errors))
-            {
-                continue;
-            }
-
-            PrintGroupSheets(doc, printManager, group, revitFileName, effectiveTempDir, errors, printed);
-        }
-    }
-
-    private void LogGroupStart(SheetFormatGroup group) =>
-        logger.LogInformation(
-            "Processing format group: {Format} ({Min}x{Max}mm, orientation={Orientation}, {SheetCount} sheets)",
-            group.FormatName, group.MinSideMm, group.MaxSideMm, group.Orientation, group.Sheets.Count);
-
-    /// <summary>
-    /// Применяет per-group настройки <see cref="PrintParameters"/> (PaperSize, Orientation, ColorDepth).
-    /// Возвращает <c>false</c> если настройка не удалась (paperSize = null).
-    /// </summary>
-    private bool ApplyGroupSettings(Document doc, SheetFormatGroup group, SysPaperSize? paperSize, ErrorCollector errors)
-    {
-        bool setupOk = printSettingsManager.SetupPrintSetting(doc, config.PrinterName, group.FormatName, group.Orientation, group.IsColorEnabled, paperSize);
-
-        if (setupOk)
-        {
-            return true;
-        }
-
-        errors.AddError("Failed to setup print setting for {Format}", group.FormatName);
-        logger.LogWarning("Skipping format group {Format} - setup failed", group.FormatName);
-
-        return false;
-    }
-
-    /// <summary>
-    /// Печатает все листы группы через <see cref="SheetExportService.ExportSheets"/>.
-    /// Ошибки per-sheet накапливаются в <paramref name="errors"/> (с префиксом формата).
-    /// </summary>
-    private void PrintGroupSheets(
-        Document doc,
-        PrintManager printManager,
-        SheetFormatGroup group,
-        string revitFileName,
-        string tempDir,
-        ErrorCollector errors,
-        List<(SheetModel Sheet, string TempFilePath)> printed)
-    {
-        SheetExportBatchResult groupResult = sheetExportService.ExportSheets(group.Sheets,
-            sheet => TryPrintSheet(doc, sheet, revitFileName, tempDir, printManager, printed),
-            stopOnFirstError: !config.ContinueOnError);
-
-        if (groupResult.Errors.HasErrors)
-        {
-            errors.AddError(
-                "Format {Format}: {ErrorCount} error(s): {Details}",
-                group.FormatName, groupResult.Errors.Count, groupResult.Errors.ToString().TrimEnd());
-        }
-    }
-
-    /// <summary>
-    /// Возвращает <see cref="SysPaperSize"/> для группы через <see cref="CustomPaperSizeManager.GetOrCreatePaperSize"/>.
-    /// Возвращает <c>null</c>, если формат недоступен — тогда группа пропускается.
-    /// </summary>
-    private SysPaperSize? ResolvePaperSize(SheetFormatGroup group)
-    {
-        _ = paperSizeManager.GetOrCreatePaperSize(config.PrinterName, group.MinSideMm, group.MaxSideMm, out SysPaperSize? paperSize);
-
-        return paperSize;
-    }
-
-    /// <summary>
-    /// Печатает один лист: <c>SubmitPrint</c> + bounded retry проверки файла.
-    /// При успехе добавляет пару в <paramref name="printed"/>.
-    /// </summary>
     private bool TryPrintSheet(
-        Document doc,
         SheetModel sheet,
-        string revitFileName,
-        string tempDir,
+        Document doc,
         PrintManager printManager,
+        string tempDir,
+        string revitFileName,
+        string printerName,
         List<(SheetModel Sheet, string TempFilePath)> printed)
     {
         if (doc.GetElement(sheet.ElementId) is not ViewSheet viewSheet)
-        {
             return false;
-        }
 
-        string tempFile = BuildTempFilePath(tempDir, revitFileName, sheet.SheetNumber);
+        string safeNumber = PathHelper.GetSafeFileName(sheet.SheetNumber);
+        string tempFile = Path.Combine(tempDir, $"{revitFileName}_{Guid.NewGuid():N}_{safeNumber}.pdf");
         PathHelper.DeleteExistsFile(tempFile);
 
         try
@@ -204,27 +130,18 @@ public sealed class PrinterPdfProcessor(
         {
             logger.LogError(ex,
                 "SubmitPrint failed for sheet {Sheet} (printer: {Printer})",
-                sheet.SheetNumber, config.PrinterName);
+                sheet.SheetNumber, printerName);
             return false;
         }
     }
 
-    private static string BuildTempFilePath(string tempDir, string revitFileName, string sheetNumber)
-    {
-        string safeNumber = PathHelper.GetSafeFileName(sheetNumber);
-        return Path.Combine(tempDir, $"{revitFileName}_{Guid.NewGuid():N}_{safeNumber}.pdf");
-    }
-
-    /// <summary>
-    /// Финализация экспорта: сортировка → merge → cleanup → построение <see cref="ExportResult"/>.
-    /// </summary>
     private ExportResult FinalizeExport(
         string exportDir,
-        ExportRequest request,
         List<SheetModel> sheets,
-        List<(SheetModel Sheet, string TempFilePath)> printed,
         int groupCount,
-        ErrorCollector errors)
+        List<(SheetModel Sheet, string TempFilePath)> printed,
+        ErrorCollector errors,
+        string revitFileName)
     {
         if (printed.Count == 0)
         {
@@ -233,8 +150,8 @@ public sealed class PrinterPdfProcessor(
                 sheetsCount: sheets.Count, errorsCount: errors.Count);
         }
 
-        List<(SheetModel Sheet, string TempFilePath)> ordered = OrderBySheetNumber(printed);
-        string finalPath = Path.Combine(exportDir, $"{request.RevitFileName}{FileExtension}");
+        List<(SheetModel Sheet, string TempFilePath)> ordered = [.. printed.OrderBy(x => x.Sheet.SheetNumber, StringComparer.OrdinalIgnoreCase)];
+        string finalPath = Path.Combine(exportDir, $"{revitFileName}{FileExtension}");
         bool merged = pdfMerger.Combine(ordered, finalPath);
         PathHelper.CleanupFiles(ordered.Select(x => x.TempFilePath), logger);
 
@@ -263,8 +180,4 @@ public sealed class PrinterPdfProcessor(
         return ExportResult.Success(finalPath, TimeSpan.Zero,
             sheetsCount: sheets.Count, outputSizeBytes: outputSizeBytes);
     }
-
-    private static List<(SheetModel Sheet, string TempFilePath)> OrderBySheetNumber(
-        List<(SheetModel Sheet, string TempFilePath)> printed) =>
-        [.. printed.OrderBy(x => x.Sheet.SheetNumber, StringComparer.OrdinalIgnoreCase)];
 }

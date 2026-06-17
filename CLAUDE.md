@@ -165,6 +165,7 @@ public sealed class MyHandler(ILogger<MyHandler> logger, MyService service) : IC
 - Use latest C# language features compatible with both target frameworks
 - Follow constructor injection pattern for dependencies
 - Use records for immutable data structures where appropriate
+- **Laconic code**: eliminate shallow wrappers, single-use pass-through variables, and duplicated patterns. Prefer inlining over indirection that adds no value.
 
 ### Documentation Standards
 - **ALWAYS read the relevant `AGENTS.md` and any `ALGORITHM.md` before touching a module** — they contain constraints not obvious from the code.
@@ -202,13 +203,12 @@ Modules may also contain:
 - [`Docs/Architecture.md`](Docs/Architecture.md) — solution structure, startup flow, command pattern
 - [`Docs/BimPluginContract.md`](Docs/BimPluginContract.md) — TaskFile/ResultFile JSON contract (WorkerBridge)
 - [`Docs/Performance.md`](Docs/Performance.md) — performance patterns for large Revit models
-- [`Docs/Modules.md`](Docs/Modules.md) — full module index with file tables
 - [`Docs/Recommendations.md`](Docs/Recommendations.md) — strategic recommendations, risk assessment, best practices audit
 
 <!-- gitnexus:start -->
 # GitNexus — Code Intelligence
 
-This project is indexed by GitNexus as **RevitBIMFusion** (1312 symbols, 2253 relationships, 87 execution flows). Use the GitNexus MCP tools to understand code, assess impact, and navigate safely.
+This project is indexed by GitNexus as **RevitBIMFusion** (1230 symbols, 2298 relationships, 100 execution flows). Use the GitNexus MCP tools to understand code, assess impact, and navigate safely.
 
 > Index stale? Run `node .gitnexus/run.cjs analyze` from the project root — it auto-selects an available runner. No `.gitnexus/run.cjs` yet? `npx gitnexus analyze` (npm 11 crash → `npm i -g gitnexus`; #1939).
 

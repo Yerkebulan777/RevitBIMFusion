@@ -20,33 +20,27 @@ public sealed class CustomPaperSizeManager(ILogger<CustomPaperSizeManager> logge
 {
     private readonly ConcurrentDictionary<(string PrinterName, double MinUm, double MaxUm), SysPaperSize> _lookupCache = new();
 
+    private static readonly (double MinMm, double MaxMm, string Name)[] _isoFormats =
+    [
+        (841, 1189, "A0"),
+        (594, 841, "A1"),
+        (420, 594, "A2"),
+        (297, 420, "A3"),
+        (210, 297, "A4"),
+    ];
+
     private const string GlobalMutexName = "Global\\{{{AddPrinterFormat}}}";
-    private readonly int _toleranceMm = config.SheetSizeTolerance;
     private readonly int _toleranceUm = config.SheetSizeTolerance * 1000;
+    private readonly int _toleranceMm = config.SheetSizeTolerance;
+
     private const int TimeoutMs = 100;
-
-    public static bool IsPrinterInstalled(string printerName)
-    {
-        if (!string.IsNullOrWhiteSpace(printerName))
-        {
-            try
-            {
-                return new SysPrinterSettings { PrinterName = printerName }.IsValid;
-            }
-            catch
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
 
     /// <summary>
     /// Группирует листы по формату. Возвращает непустой список, либо пустой (если на входе пусто).
     /// </summary>
     /// <param name="sheets">Листы, уже отсортированные по SheetNumber.</param>
-    public IReadOnlyList<SheetFormatGroup> Group(IReadOnlyList<SheetModel> sheets)
+    /// <param name="printerName">Имя принтера для поиска существующих PaperSize в драйвере.</param>
+    public IReadOnlyList<SheetFormatGroup> Group(IReadOnlyList<SheetModel> sheets, string printerName)
     {
         if (sheets is null)
         {
@@ -63,7 +57,7 @@ public sealed class CustomPaperSizeManager(ILogger<CustomPaperSizeManager> logge
         {
             if (IsValidSheetSize(sheet, out double minSide, out double maxSide))
             {
-                string formatName = ResolveFormatName(minSide, maxSide);
+                string formatName = ResolveFormatName(printerName, minSide, maxSide);
                 SheetFormatGroup group = GetOrCreateGroup(groups, formatName, sheet, minSide, maxSide);
                 group.Sheets.Add(sheet);
             }
@@ -77,67 +71,45 @@ public sealed class CustomPaperSizeManager(ILogger<CustomPaperSizeManager> logge
     public bool GetOrCreatePaperSize(string printerName, double widthMm, double heightMm, out SysPaperSize? paperSize)
     {
         (double minUm, double maxUm) = ToMicrometers(widthMm, heightMm);
-
-        (string printerName, double minUm, double maxUm) key = (printerName, minUm, maxUm);
-
-        if (!_lookupCache.TryGetValue(key, out paperSize))
-        {
-            paperSize = FindPaper(printerName, minUm, maxUm);
-
-            if (paperSize is null && CreatePaperFormat(printerName, minUm, maxUm))
-            {
-                paperSize = FindPaper(printerName, minUm, maxUm);
-
-                if (paperSize is not null)
-                {
-                    _lookupCache[key] = paperSize;
-                }
-            }
-        }
-
+        paperSize = GetCachedOrFind(printerName, minUm, maxUm);
+        if (paperSize is null && CreatePaperFormat(printerName, minUm, maxUm))
+            paperSize = GetCachedOrFind(printerName, minUm, maxUm);
         return paperSize is not null;
     }
 
     public bool TryFindPaperSize(string printerName, double widthMm, double heightMm, out SysPaperSize? paperSize)
     {
         (double minUm, double maxUm) = ToMicrometers(widthMm, heightMm);
-
-        (string printerName, double minUm, double maxUm) key = (printerName, minUm, maxUm);
-
-        if (_lookupCache.TryGetValue(key, out paperSize))
-        {
-            return true;
-        }
-
-        paperSize = FindPaper(printerName, minUm, maxUm);
-
-        if (paperSize is not null)
-        {
-            _lookupCache[key] = paperSize;
-            return true;
-        }
-
-        return false;
+        paperSize = GetCachedOrFind(printerName, minUm, maxUm);
+        return paperSize is not null;
     }
 
-    private string ResolveFormatName(double minSide, double maxSide)
+    private SysPaperSize? GetCachedOrFind(string printerName, double minUm, double maxUm)
     {
-        if (TryFindPaperSize(config.PrinterName, minSide, maxSide, out SysPaperSize? paperSize) && !string.IsNullOrEmpty(paperSize?.PaperName))
+        var key = (printerName, minUm, maxUm);
+        if (_lookupCache.TryGetValue(key, out SysPaperSize? cached))
+            return cached;
+        SysPaperSize? found = FindPaper(printerName, minUm, maxUm);
+        if (found is not null)
+            _lookupCache[key] = found;
+        return found;
+    }
+
+    private string ResolveFormatName(string printerName, double minSide, double maxSide)
+    {
+        if (TryFindPaperSize(printerName, minSide, maxSide, out SysPaperSize? paperSize) && !string.IsNullOrEmpty(paperSize?.PaperName))
         {
-            logger.LogInformation("Found existing paper size for {Min}x{Max}mm on printer '{Printer}'", minSide, maxSide, config.PrinterName);
+            logger.LogInformation("Found existing paper size for {Min}x{Max}mm on printer '{Printer}'", minSide, maxSide, printerName);
             return paperSize!.PaperName;
         }
 
-        return minSide switch
+        foreach ((double minMm, double maxMm, string name) in _isoFormats)
         {
-            double _ when IsApproximatelyEqual(minSide, 841) && IsApproximatelyEqual(maxSide, 1189) => "A0",
-            double _ when IsApproximatelyEqual(minSide, 594) && IsApproximatelyEqual(maxSide, 841) => "A1",
-            double _ when IsApproximatelyEqual(minSide, 420) && IsApproximatelyEqual(maxSide, 594) => "A2",
-            double _ when IsApproximatelyEqual(minSide, 297) && IsApproximatelyEqual(maxSide, 420) => "A3",
-            double _ when IsApproximatelyEqual(minSide, 210) && IsApproximatelyEqual(maxSide, 297) => "A4",
+            if (IsApproximatelyEqual(minSide, minMm) && IsApproximatelyEqual(maxSide, maxMm))
+                return name;
+        }
 
-            _ => $"Custom {minSide.ToString("F0", CultureInfo.InvariantCulture)} x {maxSide.ToString("F0", CultureInfo.InvariantCulture)}"
-        };
+        return $"Custom {minSide.ToString("F0", CultureInfo.InvariantCulture)} x {maxSide.ToString("F0", CultureInfo.InvariantCulture)}";
     }
 
     private bool IsApproximatelyEqual(double value, double target) => Math.Abs(value - target) < _toleranceMm;
@@ -148,18 +120,15 @@ public sealed class CustomPaperSizeManager(ILogger<CustomPaperSizeManager> logge
     /// </summary>
     private static bool IsValidSheetSize(SheetModel sheet, out double minSide, out double maxSide)
     {
-        bool isValid = sheet.WidthInMm > 0 && sheet.HeightInMm > 0;
-
-        minSide = 0;
-        maxSide = 0;
-
-        if (isValid)
+        if (sheet.WidthInMm <= 0 || sheet.HeightInMm <= 0)
         {
-            minSide = Math.Round(Math.Min(sheet.WidthInMm, sheet.HeightInMm), MidpointRounding.AwayFromZero);
-            maxSide = Math.Round(Math.Max(sheet.WidthInMm, sheet.HeightInMm), MidpointRounding.AwayFromZero);
+            minSide = maxSide = 0;
+            return false;
         }
 
-        return isValid;
+        minSide = Math.Round(Math.Min(sheet.WidthInMm, sheet.HeightInMm), MidpointRounding.AwayFromZero);
+        maxSide = Math.Round(Math.Max(sheet.WidthInMm, sheet.HeightInMm), MidpointRounding.AwayFromZero);
+        return true;
     }
 
     private static SheetFormatGroup GetOrCreateGroup(

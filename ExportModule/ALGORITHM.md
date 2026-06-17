@@ -11,8 +11,9 @@
 > **Замена `PdfExportProcessor` (M2.6, готово 2026-06-16).** Вместо внутреннего PDF-экспорта Revit API (`PDFExportOptions`, `doc.Export`) используется виртуальный PDF-принтер через нативный `doc.PrintManager.SubmitPrint(viewSheet)`.
 
 - **Мотивация:** внутренний Revit PDF-экспорт (`doc.Export` с `PDFExportOptions`) приводил к перекрёстному загрязнению листов при параллельном экспорте из нескольких процессов Revit. Виртуальный принтер, обрабатывающий одновременные задания, путал выходные файлы.
-- **Принтер:** любой установленный в системе виртуальный PDF-принтер (задается в `PrinterPdfConfig`). На headless/CI-серверах без GUI — `SubmitPrint` бросает exception, `SheetExportService` логирует ошибку per-sheet.
-- **Per-sheet печать:** для каждого листа — `doc.PrintManager.SelectNewPrintDriver(_config.PrinterName)` + `PrintToFileName` + `SubmitPrint(viewSheet)`. Temp файл в `%TEMP%` (или `_config.TempDirectory`) с GUID в имени для изоляции параллельных процессов.
+- **Принтер:** PDF24 или PDFCreator — выбирается через `VirtualPrinterQueue.TryAcquire(30 min)`. Первый свободный (установленный) принтер захватывается Named Mutex'ом; второй процесс Revit ждёт. `AbandonedMutexException` от упавшего процесса обрабатывается без ошибки.
+- **Инициализация принтера:** `printer.Initialize(tempDir)` — запись реестровых ключей для headless-режима (подавление диалогов, auto-save). `printer.Restore()` — возврат дефолтных значений в finally.
+- **Per-sheet печать:** для каждого листа — `doc.PrintManager.SelectNewPrintDriver(printerName)` + `PrintToFileName` + `SubmitPrint(viewSheet)`. Temp файл в `%TEMP%` с GUID в имени для изоляции параллельных процессов.
 - **Изоляция:** каждый лист → временный PDF с уникальным GUID (`{RevitFileName}_{Guid.NewGuid():N}_{SheetNumber}.pdf`) → склейка в итоговый PDF через **iTextSharp 5.5.13.5** (LGPL/MPL).
 - **PDF merge:** `PdfMerger.Combine(items, outputPath, addBookmarks)` — `PdfCopy` склеивает все temp PDF, добавляет outline-закладки по номерам листов на первую страницу каждого листа.
 - **Папка выхода:** `{BaseExportDirectory}\03_PDF`. Итоговый файл: `{RevitFileName}.pdf`.
@@ -73,9 +74,10 @@ public interface IExportProcessor
 - Только чтение — приватный конструктор, фабрики `Success(outputPath, duration)`, `Failure(message)`.
 
 ### `PrinterPdfConfig` (singleton, M2.6)
-- `PrinterName` (default `string.Empty`), `UseColor`, `PaperFormat` (enum: A0..A4, Letter, Tabloid), `Orientation` (Portrait, Landscape), `Dpi` (300), `ContinueOnError`, `TempDirectory` (null = `%TEMP%`), `AddBookmarks` (true), `MergeToOnePdf` (true).
-- Defaults захардкожены в свойствах. Изменить — отредактировать инициализатор в `ExportModuleModule.RegisterServices` (одна строка, в коде).
-- **Семантика fallback:** `PaperFormat` / `Orientation` / `Dpi` действуют как **fallback** для листов без TitleBlock или когда создание custom paper size не удалось. Реальный размер бумаги per-sheet определяется в `doc.PrintManager` через драйвер принтера.
+- `ContinueOnError` (default `false`) — продолжать при ошибке листа.
+- `SheetSizeTolerance` (default `5` мм) — допуск при ISO-сопоставлении и поиске PaperSize в драйвере.
+- Принтер не задаётся конфигом — выбирается через `VirtualPrinterQueue` (PDF24 / PDFCreator).
+- Defaults захардкожены в свойствах. Изменить — отредактировать инициализатор в `ExportModuleModule.RegisterServices`.
 
 ---
 

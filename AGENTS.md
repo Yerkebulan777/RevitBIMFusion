@@ -1,78 +1,6 @@
 # AGENTS.md
 
-This file provides guidance to WARP (warp.dev) when working with code in this repository.
-
-## Project Overview
-
-RevitBIMFusion is a multi-version Autodesk Revit add-in for BIM automation. It supports Revit 2019-2026 across different .NET frameworks using a modular architecture with dependency injection.
-
-> **Архитектура, модульная система, паттерн команд, DI, логгирование** — в [`Docs/Architecture.md`](Docs/Architecture.md).  
-> **Полный индекс файлов по модулям** — в [`Docs/Modules.md`](Docs/Modules.md).
-
-## Build Commands
-
-```powershell
-# Build specific Revit version (use dot form for dotnet build)
-dotnet build -c "Debug.R25"
-dotnet build -c "Release.R26"
-
-# Build with MSBuild (alternative — space form)
-msbuild RevitBIMFusion.sln /p:Configuration="Debug R25" /p:Platform="Any CPU"
-
-# Clean
-dotnet clean
-```
-
-Build configurations: `Debug.R19`, `Debug.R23`, `Debug.R24`, `Debug.R25`, `Debug.R26`, `Release.R19`, `Release.R23`, `Release.R24`, `Release.R25`, `Release.R26`
-
-> `Debug.R25` (dot form) for `dotnet build`; `Debug R25` (space form) for VS Configuration Manager / MSBuild.
-
-### ⚠️ Обязательная проверка всех платформ
-
-**Перед каждым коммитом/PR проверять сборку на 3 ключевых конфигурациях:**
-```powershell
-dotnet build -c "Debug.R19"   # .NET Framework 4.7 (Revit 2019)
-dotnet build -c "Debug.R23"   # .NET Framework 4.8 (Revit 2023)
-dotnet build -c "Debug.R26"   # .NET 8.0-windows (Revit 2026)
-```
-Это покрывает все 3 целевые платформы. Пропуск любой из них — блокер для PR.
-
-## Target Framework Mapping
-
-| Revit Version | Framework | Compiler Directive |
-|---------------|-----------|-------------------|
-| 2019 | net47 | `REVIT2019` |
-| 2023, 2024 | net48 | `REVIT2023`, `REVIT2024` |
-| 2025, 2026 | net8.0-windows | `REVIT2025`, `REVIT2026` |
-
-> ⚠️ Весь код **обязан компилироваться** на всех 3 платформах. Правила, директивы `#if NET5_0_OR_GREATER` и примеры — [`CLAUDE.md → Cross-Platform Compatibility`](CLAUDE.md).
-
-## Architecture Quick Reference
-
-> Полное описание — [`Docs/Architecture.md`](Docs/Architecture.md).
-
-- **Module System:** `XxxModule.RegisterServices(IServiceCollection)` → явно в `ServiceCollectionBuilder.Build()`.
-- **Command Pattern:** `RevitCommand<THandler>` (обёртка Revit API) → `ICommandHandler.Execute(CommandContext, out string)` (бизнес-логика).
-- **Dependency Injection:** `ServiceProviderHost.GetRequiredService<T>()` или constructor injection.
-- **Logging:** `ILogger<T>` via DI → `~/Documents/RevitBIMFusion/RevitBIMFusion.log` (Serilog).
-
-### Key Projects
-
-| Проект | Категория | Назначение | Документация |
-|--------|-----------|-----------|-------------|
-| `RevitBIMFusion/` | Host | Точка входа, DI, ribbon, dispatched commands | [`AGENTS.md`](RevitBIMFusion/AGENTS.md) |
-| `ExportModule/` | Feature | Экспорт PDF/DWG/NWC | [`AGENTS.md`](ExportModule/AGENTS.md) · [`ALGORITHM.md`](ExportModule/ALGORITHM.md) |
-| `WorkerBridge/` | Bridge | Мост к BIM Worker (TaskFile/ResultFile JSON) | [`AGENTS.md`](WorkerBridge/AGENTS.md) · [`ALGORITHM.md`](WorkerBridge/ALGORITHM.md) |
-| `CommonUtils/` | Infrastructure | Хостинг, файловые утилиты | [`AGENTS.md`](CommonUtils/AGENTS.md) |
-| `RevitUtils/` | Infrastructure | Команды + хелперы Revit API | [`AGENTS.md`](RevitUtils/AGENTS.md) |
-
-## Critical Gotchas
-
-- **Nullable Reference Types**: Enabled globally — do NOT add `#nullable enable` to individual files
-- **ILRepack**: Excludes Revit assemblies (`RevitAPI*.dll`, `UIFramework.dll`, `AdWindows.dll`)
-- **Revit Context**: External commands run on UI thread — no `async/await` in `Execute` methods
-- **Transactions**: Always wrap Revit document modifications in `Transaction` blocks
-- **Build configurations**: Use the **dot** form — `Debug.R25`, `Release.R26` — when running `dotnet build` (the space form `Debug R25` is the VS Configuration Manager display name)
+This file extends [`CLAUDE.md`](CLAUDE.md) for WARP (warp.dev). Full project guidance is in CLAUDE.md — read it first.
 
 ## Module AGENTS.md
 
@@ -84,20 +12,10 @@ dotnet build -c "Debug.R26"   # .NET 8.0-windows (Revit 2026)
 | CommonUtils | [`CommonUtils/AGENTS.md`](CommonUtils/AGENTS.md) | ServiceProviderHost, файловые утилиты |
 | RevitUtils | [`RevitUtils/AGENTS.md`](RevitUtils/AGENTS.md) | Команды (RevitCommand, ICommandHandler) + Revit API helpers |
 
-## Documentation
-
-- [`Docs/Architecture.md`](Docs/Architecture.md) — solution structure, startup flow, command pattern, module system
-- [`Docs/BimPluginContract.md`](Docs/BimPluginContract.md) — TaskFile/ResultFile JSON contract for WorkerBridge
-- [`Docs/Performance.md`](Docs/Performance.md) — performance patterns for Revit element processing
-- [`Docs/Modules.md`](Docs/Modules.md) — full module index with file tables
-- [`CONTRIBUTING.md`](CONTRIBUTING.md) — coding standards (DRY/KISS/YAGNI), layers, Nice3point reference
-- [`ROADMAP.md`](ROADMAP.md) — актуальный backlog до v1.0 и после v1.0
-- [`Docs/Recommendations.md`](Docs/Recommendations.md) — strategic recommendations, risk assessment, best practices audit
-
 <!-- gitnexus:start -->
 # GitNexus — Code Intelligence
 
-This project is indexed by GitNexus as **RevitBIMFusion** (1312 symbols, 2253 relationships, 87 execution flows). Use the GitNexus MCP tools to understand code, assess impact, and navigate safely.
+This project is indexed by GitNexus as **RevitBIMFusion** (1230 symbols, 2298 relationships, 100 execution flows). Use the GitNexus MCP tools to understand code, assess impact, and navigate safely.
 
 > Index stale? Run `node .gitnexus/run.cjs analyze` from the project root — it auto-selects an available runner. No `.gitnexus/run.cjs` yet? `npx gitnexus analyze` (npm 11 crash → `npm i -g gitnexus`; #1939).
 

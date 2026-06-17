@@ -31,10 +31,15 @@ ExportModule/
 │   ├── ExportResult.cs                    # Выходной DTO (immutable, factories)
 │   ├── ExportCoordinator.cs               # Координатор: словарь процессоров + OpenFolder
 │   └── SheetLoader.cs                     # Централизованная загрузка листов (PDF/DWG)
-├── Infrastructure/                        # per-group PDF print setup
+├── Infrastructure/                        # per-group PDF print setup + printer queue
 │   ├── SheetFormatGroup.cs                # DTO: группа листов одного формата (FormatName, Min/MaxSideMm, Orientation, Sheets)
 │   ├── PrintSettingsManager.cs            # Per-group InSession PrintSetting (PaperSize, Orientation, ColorDepth, …)
-│   ├── CustomPaperSizeManager.cs          # Группировка листов + поиск/создание custom paper size через WinSpool + mutex + IsPrinterInstalled
+│   ├── CustomPaperSizeManager.cs          # Группировка листов + поиск/создание custom paper size через WinSpool + mutex
+│   ├── VirtualPrinterQueue.cs             # Межпроцессная очередь принтеров (WaitHandle.WaitAny + Named Mutex)
+│   ├── Printers/
+│   │   ├── VirtualPrinterBase.cs          # Абстрактный принтер: PrinterName, IsInstalled(), Initialize/Restore
+│   │   ├── Pdf24VirtualPrinter.cs         # PDF24: реестр SOFTWARE\PDF24\Services\PDF
+│   │   └── PdfCreatorVirtualPrinter.cs    # PDFCreator: реестр SOFTWARE\pdfforge\PDFCreator\…
 │   └── Native/
 │       └── PrinterApiWrapper.cs           # P/Invoke winspool.drv (AddForm/DeleteForm/OpenPrinter/ClosePrinter)
 └── Processors/
@@ -64,7 +69,11 @@ Per-group настройка печати и поддержка нестанда
 |-------|-----------|-------------|
 | `SheetFormatGroup` | DTO: имя формата, мин/макс сторона в мм, ориентация, список листов | `CustomPaperSizeManager`, `PrinterPdfProcessor` |
 | `PrintSettingsManager` | `SetupPrintSetting(doc, printer, format, orientation, color, paperSize)` — модифицирует InSession PrintSetting (PaperSize, PageOrientation, ColorDepth, hidden line options); транзакция не нужна, т.к. InSession transient. `RestoreDefaultSettings` — возврат к драйверу. | `PrinterPdfProcessor` |
-| `CustomPaperSizeManager` | `Group(sheets)` — группирует листы по ISO/custom формату; `GetOrCreatePaperSize(printer, w, h, out paperSize)` — поиск в `PrinterSettings.PaperSizes` с допуском; если не найден — `AddForm` через WinSpool (защита mutex'ом). `IsPrinterInstalled(name)` — для `CanExport`. | `PrinterPdfProcessor` |
+| `VirtualPrinterQueue` | `TryAcquire(timeout)` — ждёт свободный принтер из установленных (`WaitHandle.WaitAny`), захватывает Named Mutex `Global\VirtualPrinter_{Name}`. `Dispose()` освобождает Mutex. `All` — список всех зарегистрированных принтеров. | `PrinterPdfProcessor` |
+| `Printers/VirtualPrinterBase` | Базовый класс: `PrinterName`, `IsInstalled()` (через `PrinterSettings.IsValid`), абстрактные `Initialize(outputDir)` / `Restore()`. | `VirtualPrinterQueue` |
+| `Printers/Pdf24VirtualPrinter` | Инициализирует `SOFTWARE\PDF24\Services\PDF`: `Handler=autoSave`, папка, подавление диалогов. | `VirtualPrinterQueue._allPrinters` |
+| `Printers/PdfCreatorVirtualPrinter` | Инициализирует `SOFTWARE\pdfforge\PDFCreator\…`: AutoSave, SkipPrintDialog, без OpenViewer. | `VirtualPrinterQueue._allPrinters` |
+| `CustomPaperSizeManager` | `Group(sheets, printerName)` — группирует листы по ISO/custom формату; `GetOrCreatePaperSize(printer, w, h, out paperSize)` — поиск в `PrinterSettings.PaperSizes` с допуском; если не найден — `AddForm` через WinSpool (защита mutex'ом). | `PrinterPdfProcessor` |
 | `Native/PrinterApiWrapper` | P/Invoke winspool.drv: `OpenPrinter`, `ClosePrinter`, `AddForm`, `DeleteForm`, `GetLastError`. | `CustomPaperSizeManager` |
 
 ## Поток (3 кнопки на риббоне)
@@ -93,48 +102,53 @@ Per-group настройка печати и поддержка нестанда
 ### Поток печати PDF (PrinterPdfProcessor)
 
 ```
-PrinterPdfProcessor.Execute(uidoc, request):
-  ├─ CanExport(uidoc) — базовая + IsPrinterInstalled(config.PrinterName)
-  ├─ DI: PrinterPdfConfig, PrintSettingsManager, CustomPaperSizeManager
-  ├─ SelectNewPrintDriver(config.PrinterName), PrintToFile = true
-  ├─ ResolveGroups(sheets):
-  │   ├─ если AutoDetectSheetFormat=true: CustomPaperSizeManager.Group(sheets)
-  │   └─ если false: одна группа с дефолтным PaperFormat (legacy)
+PrinterPdfProcessor.ExportCore(doc, sheets, exportDir, request):
+  ├─ CanExport(uidoc) — VirtualPrinterQueue.All.Any(p => p.IsInstalled())
+  ├─ VirtualPrinterQueue.TryAcquire(30 min) → queue (null = нет принтеров / таймаут)
+  ├─ printer = queue.Printer; printerName = printer.PrinterName
+  ├─ SelectNewPrintDriver(printerName), PrintToFile = true
+  ├─ CustomPaperSizeManager.Group(sheets, printerName) → IReadOnlyList<SheetFormatGroup>
+  ├─ printer.Initialize(tempDir)   ← registry headless-настройка
   │
   ├─ Для каждой SheetFormatGroup:
-  │   ├─ ResolvePaperSize(group):
-  │   │   ├─ ISO (A0–A4): FindMatchingPaperSize в существующих
-  │   │   └─ Custom: CustomPaperSizeManager.GetOrCreatePaperSize → AddForm через WinSpool
-  │   ├─ PrintSettingsManager.SetupPrintSetting(doc, printer, format, orient, color, paperSize)
-  │   │   └─ модифицирует InSession PrintSetting (PaperSize/Orientation/ColorDepth) + Apply()
-  │   └─ SheetExportService.ExportSheets(group.Sheets, perSheetPrint, stopOnFirstError)
-  │       └─ perSheetPrint: tempFile = {RevitFile}_{GUID}_{Sheet}.pdf → SubmitPrint → FileValidator
+  │   ├─ GetOrCreatePaperSize(printerName, minMm, maxMm) → SysPaperSize?
+  │   │   └─ Custom: WinSpool AddForm (mutex-защита) → повторный FindPaper
+  │   ├─ PrintSettingsManager.SetupPrintSetting(doc, printerName, format, orient, color, paperSize)
+  │   │   └─ InSession PrintSetting: PaperSize/Orientation/ColorDepth + Apply()
+  │   └─ SheetExportService.ExportSheets(group.Sheets, TryPrintSheet, stopOnFirstError)
+  │       └─ TryPrintSheet: tempFile = {RevitFile}_{GUID}_{Sheet}.pdf → SubmitPrint → FileValidator
   │
-  ├─ PrintSettingsManager.RestoreDefaultSettings (возврат InSession)
-  ├─ Сортировка printed по SheetNumber
-  ├─ PdfMerger.Combine(ordered, finalPath, addBookmarks)
-  │   └─ iTextSharp: PdfCopy → per-sheet PdfReader → AddPage + PdfOutline bookmarks
-  ├─ Cleanup temp-файлов
-  └─ Return:
-       - все OK        → ExportResult.Success(finalPath, elapsed)
-       - частично      → ExportResult.Failure("Exported N/M sheets to {path}. Errors: ...")
-       - ничего        → ExportResult.Failure("No sheets printed. Errors: ...")
-       - merge failed  → ExportResult.Failure("PDF merge failed after N/M sheets printed. ...")
+  ├─ finally: printer.Restore(); PrintSettingsManager.RestoreDefaultSettings (возврат InSession)
+  │           queue.Dispose() — освобождает Named Mutex принтера
+  └─ FinalizeExport:
+      ├─ Сортировка printed по SheetNumber
+      ├─ PdfMerger.Combine(ordered, finalPath)
+      │   └─ iTextSharp: PdfCopy → per-sheet PdfReader → AddPage + PdfOutline bookmarks
+      ├─ Cleanup temp-файлов
+      └─ Return:
+           - все OK        → ExportResult.Success(finalPath, elapsed)
+           - частично      → ExportResult.Failure("Exported N/M sheets to {path}. Errors: ...")
+           - ничего        → ExportResult.Failure("No sheets printed. Errors: ...")
+           - merge failed  → ExportResult.Failure("PDF merge failed after N/M sheets printed. ...")
+           - нет принтера  → ExportResult.Failure("No virtual PDF printer available ...")
 ```
 
 ## Принтер для PDF (M2.6)
 
 ### Почему виртуальный принтер
 
-Для печати PDF используется виртуальный принтер (например, «PDF24» или другой установленный в системе). Управление через нативный Revit API `doc.PrintManager.SubmitPrint(viewSheet)`.
+Для печати PDF используется виртуальный принтер. Управление через нативный Revit API `doc.PrintManager.SubmitPrint(viewSheet)`. Принтер выбирается динамически из очереди установленных.
 
 | Альтернатива | Статус | Причина отказа |
 |---|---|---|
-| **Виртуальный принтер** | ✅ **Выбран** | Без COM/CLI/установки (если уже есть в системе), нативный Revit API |
-| PDFCreator (pdfforge) | ❌ | COM API overhead, требует установки, лицензия AGPL |
-| PDF24 Creator | ❌ | Registry + CLI, требует профилей |
+| **PDF24** | ✅ **Поддержан** | Headless через реестр `SOFTWARE\PDF24\Services\PDF`; нативный Revit API |
+| **PDFCreator** | ✅ **Поддержан** | Headless через реестр `SOFTWARE\pdfforge\PDFCreator\…`; SkipPrintDialog |
 | BullZip | ❌ | COM/.NET, лицензия до 10 пользователей |
 | Revit Internal (`doc.Export` + `PDFExportOptions`) | ❌ | Только R22+, перекрёстное загрязнение при параллельных процессах |
+
+### Межпроцессная очередь (`VirtualPrinterQueue`)
+
+`TryAcquire(timeout)` ждёт свободный принтер через `WaitHandle.WaitAny(mutexes, timeout)` — первый освободившийся побеждает. Named Mutex `Global\VirtualPrinter_{PrinterName}` обеспечивает кросспроцессную эксклюзивность (два процесса Revit не используют один принтер одновременно). `AbandonedMutexException` от упавшего процесса — handled gracefully.
 
 ### Преимущества подхода
 
@@ -158,11 +172,10 @@ PrinterPdfProcessor.Execute(uidoc, request):
 
 | Поле | Тип | Default | Назначение |
 |------|-----|---------|-----------|
-| `AutoDetectSheetFormat` | `bool` | `true` | Группировать по TitleBlock (ШхВ) — новый режим. `false` = legacy: один PaperFormat для всех. |
-| `SheetSizeToleranceMm` | `int` | `5` | Допуск в мм при сравнении с ISO. |
-| `PaperFormat` | `PaperFormat` enum | `A3` | Default для `AutoDetectSheetFormat=false` и для fallback при неудачном создании custom. |
-| `Orientation` | `PageOrientationType` | `Landscape` | Default для `AutoDetectSheetFormat=false`. |
-| `PrinterName` | `string` | `string.Empty` | Имя принтера в Windows. |
+| `ContinueOnError` | `bool` | `false` | Продолжать экспорт остальных листов при ошибке одного. |
+| `SheetSizeTolerance` | `int` | `5` | Допуск в мм при сравнении с ISO-форматами и при поиске PaperSize в драйвере. |
+
+Принтер больше не задаётся конфигом — выбирается динамически через `VirtualPrinterQueue`.
 
 ### Известные ограничения
 
@@ -261,7 +274,7 @@ PrinterPdfProcessor.Execute(uidoc, request):
 - **`CustomPaperSizeManager`** — группирует листы по физическому формату (TitleBlock SHEET_WIDTH/SHEET_HEIGHT), ISO A0–A4 с допуском или `Custom W x H`; `FindMatchingPaperSize` (поиск с допуском в `PrinterSettings.PaperSizes`) + `GetOrCreatePaperSize` (создание через WinSpool `AddForm` под `Global\\{{{AddPrinterFormat}}}` mutex). Размеры нормализуются до целых мм, допуск берётся из `PrinterPdfConfig.SheetSizeTolerance`.
 - **`Native/PrinterApiWrapper`** — P/Invoke winspool.drv: `OpenPrinter`, `ClosePrinter`, `AddForm`, `DeleteForm`, `GetLastError`. Windows-only (допустимо — Revit сам Windows-only).
 - **`PrinterPdfConfig`** — добавлены `AutoDetectSheetFormat` (default `true`), `SheetSizeToleranceMm` (default `5`). `Orientation` изменён с custom `PaperOrientation` на `Autodesk.Revit.DB.PageOrientationType`.
-- **`PrinterPdfProcessor.CanExport`** — проверка `CustomPaperSizeManager.IsPrinterInstalled(config.PrinterName)` через `PrinterSettings.InstalledPrinters`. Кнопка в риббоне неактивна, если принтер не установлен.
+- **`PrinterPdfProcessor.CanExport`** — `VirtualPrinterQueue.All.Any(p => p.IsInstalled())`. Кнопка в риббоне неактивна, если ни PDF24, ни PDFCreator не установлены.
 - **NuGet:** добавлен `System.Drawing.Common 9.0.0` (conditional для `net8.0-windows7.0`; на net47/net48 встроен в .NET Framework).
 - **Сборка:** 0 errors на R19/R23/R26.
 
@@ -280,8 +293,8 @@ PrinterPdfProcessor.Execute(uidoc, request):
   ISO-форматов A0–A4 в `PrinterSettings.PaperSizes`. Опечатка `treshold` → `threshold` заодно.
 - **`GetOrCreatePaperSize`** — убран безусловный `throw InvalidOperationException` в конце метода.
   Теперь возвращает `bool`, при `paperSize == null` пишет `LogWarning` (без падения).
-  `PrinterPdfProcessor.ResolvePaperSize` уже корректно обрабатывает `null` → группа пропускается
-  через `ApplyGroupSettings` → лист идёт в `ErrorCollector` с понятным сообщением.
+  `PrinterPdfProcessor.ExportCore` корректно обрабатывает `null` paperSize → группа пропускается,
+  ошибка записывается в `ErrorCollector` с понятным сообщением.
 - **Doc-комментарий** класса уточнён: размеры в **µm**, `Tolerance = 5000 µm = 5 mm`
   (раньше говорилось «в миллиметрах», что вводило в заблуждение).
 - **`PostCloseDelayMs`** снижен с **1000 мс → 100 мс**. `ClosePrinter` синхронный; 1 сек паузы
@@ -289,6 +302,15 @@ PrinterPdfProcessor.Execute(uidoc, request):
   освобождения хэндла спулером. Если в проде появятся гонки — добавить bounded retry.
 - **`DeleteForm`** — добавлен `LogDebug` с `Win32 error` при возврате `false` (для диагностики
   редких случаев, когда `AddForm` падает сразу после). Не шумит в Info-логе.
+- **Сборка:** 0 errors на `Debug.R19` / `Debug.R23` / `Debug.R26`.
+
+### Завершено: межпроцессная очередь виртуальных принтеров (2026-06-17)
+
+- **`VirtualPrinterQueue`** — `WaitHandle.WaitAny` на `Mutex[]`; первый свободный принтер захватывается; `AbandonedMutexException` обрабатывается без ошибки.
+- **`VirtualPrinterBase`** + **`Pdf24VirtualPrinter`** + **`PdfCreatorVirtualPrinter`** — реестровая headless-инициализация принтеров без диалогов.
+- **`PrinterPdfConfig.PrinterName` удалён** — принтер выбирается динамически; конфиг содержит только `ContinueOnError` и `SheetSizeTolerance`.
+- **`CustomPaperSizeManager.IsPrinterInstalled` удалён** — заменён на `VirtualPrinterBase.IsInstalled()`.
+- **`CustomPaperSizeManager.Group`** — добавлен параметр `printerName` (ранее брался из конфига).
 - **Сборка:** 0 errors на `Debug.R19` / `Debug.R23` / `Debug.R26`.
 
 ## Алгоритм

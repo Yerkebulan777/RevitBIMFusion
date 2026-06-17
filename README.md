@@ -51,7 +51,6 @@ dotnet build -c "Debug.R25"
 | [`Docs/BimPluginContract.md`](Docs/BimPluginContract.md) | Контракт TaskFile/ResultFile JSON для WorkerBridge |
 | [`Docs/TaskFile.schema.json`](Docs/TaskFile.schema.json), [`Docs/ResultFile.schema.json`](Docs/ResultFile.schema.json) | JSON Schema для WorkerBridge-контракта |
 | [`Docs/Performance.md`](Docs/Performance.md) | Паттерны производительности |
-| [`Docs/Modules.md`](Docs/Modules.md) | Полный индекс модулей с таблицами файлов |
 | [`Docs/Recommendations.md`](Docs/Recommendations.md) | Стратегические рекомендации, риски, best practices |
 | [`Docs/USER_GUIDE.md`](Docs/USER_GUIDE.md) | Пользовательское руководство |
 

@@ -1,3 +1,7 @@
+using Autodesk.Revit.DB;
+using RevitExceptions = Autodesk.Revit.Exceptions;
+using Microsoft.Extensions.Logging;
+
 namespace RevitUtils.Helpers;
 
 // ForgeTypeId unavailable in REVIT2019 — все публичные методы этого хелпера
@@ -37,7 +41,6 @@ public static class GlobalParamHelper
             }
         }
 
-        // Если документ уже в транзакции, выполняем без создания новой
         if (doc.IsModifiable)
         {
             CreateOrGetParameter();
@@ -75,7 +78,7 @@ public static class GlobalParamHelper
     /// <param name="param">Параметр элемента для связывания</param>
     /// <param name="globalParamId">Id глобального параметра</param>
     /// <returns>True если связывание успешно</returns>
-    public static bool AssociateParameterWithGlobal(Parameter param, ElementId globalParamId)
+    public static bool AssociateParameterWithGlobal(Parameter param, ElementId globalParamId, ILogger? logger = null)
     {
         if (param == null || param.IsReadOnly || globalParamId == ElementId.InvalidElementId)
         {
@@ -84,20 +87,19 @@ public static class GlobalParamHelper
 
         try
         {
-            // Проверяем, не связан ли уже параметр с этим глобальным параметром
             ElementId existingAssociation = param.GetAssociatedGlobalParameter();
 
             if (existingAssociation == globalParamId)
             {
-                return true; // Уже связан
+                return true;
             }
 
             param.AssociateWithGlobalParameter(globalParamId);
             return true;
         }
-        catch
+        catch (RevitExceptions.ApplicationException ex)
         {
-            // Параметр не может быть связан с глобальным параметром
+            logger?.LogDebug(ex, "Cannot associate parameter {Name} with global {Id}", param.Definition.Name, globalParamId);
             return false;
         }
     }

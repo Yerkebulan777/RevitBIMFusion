@@ -4,142 +4,7 @@
 
 ---
 
-## Требования
 
-- Visual Studio 2022 (или Rider)
-- .NET Framework 4.7 / 4.8 SDK
-- .NET 8.0 SDK
-- Autodesk Revit 2019–2026 (для отладки; R19 — .NET Framework 4.7, R23/R24 — .NET Framework 4.8, R25/R26 — .NET 8.0-windows)
-
----
-
-## Сборка
-
-```powershell
-# Конкретная конфигурация
-dotnet build -c "Debug.R25"
-
-# Все конфигурации
-dotnet build
-
-# Очистка
-dotnet clean
-```
-
-| Конфигурация | Framework | Версия Revit | Статус проверки |
-|-------------|-----------|-------------|----------------|
-| Debug/Release R19 | net47 | Revit 2019 | ✅ Обязательно перед каждым PR |
-| Debug/Release R23 | net48 | Revit 2023 | ✅ Обязательно перед каждым PR |
-| Debug/Release R24 | net48 | Revit 2024 | 🟢 Опционально (R23-совместимый) |
-| Debug/Release R25 | net8.0-windows | Revit 2025 | 🟢 Опционально (R26-совместимый) |
-| Debug/Release R26 | net8.0-windows | Revit 2026 | ✅ Обязательно перед каждым PR |
-
-> **R19 (net47)**, **R23 (net48)**, **R26 (net8.0-windows)** — три платформы, обязательные к проверке. R24 и R25 проверять опционально (они используют те же рантаймы). Для `dotnet build` используется форма с точкой (`Debug.R25`); форма с пробелом (`Debug R25`) — имя конфигурации Visual Studio/MSBuild.
-
----
-
-## Добавление нового модуля
-
-1. Создать проект (`YourModule/YourModule.csproj`) с SDK `Microsoft.NET.Sdk`
-2. Добавить `YourModule/YourModuleModule.cs` со статическим методом:
-   ```csharp
-   public static class YourModuleModule
-   {
-       public static void RegisterServices(IServiceCollection services)
-       {
-           services.AddScoped<YourCommandHandler>();
-           services.AddTransient<YourService>();
-       }
-   }
-   ```
-3. Зарегистрировать в `RevitBIMFusion/Infrastructure/Hosting/ServiceCollectionBuilder.cs`
-4. Добавить `ProjectReference` в `RevitBIMFusion/RevitBIMFusion.csproj`
-5. Создать `YourModule/ALGORITHM.md` с описанием алгоритма
-
-### Добавление команды
-
-```csharp
-// RevitBIMFusion/Commands/Dispatched/
-[CommandBehavior(TransactionMode.ReadOnly, RegenerationOption.Manual)]
-public sealed class MyDispatchedCommand : RevitCommand<MyHandler>;
-
-// YourModule/Commands/
-public sealed class MyHandler(ILogger<MyHandler> logger, MyService service) : ICommandHandler
-{
-    public Result Execute(CommandContext context, out string message)
-    {
-        // context.Document, context.UiDocument, context.ActiveView, context.Selection
-        message = "Done";
-        return Result.Succeeded;
-    }
-}
-```
-
-Зарегистрировать кнопку в `RibbonPanelBuilder.cs`.
-
----
-
-## Критические правила
-
-### ⚠️ КРИТИЧЕСКОЕ ТРЕБОВАНИЕ: Универсальный код
-
-**ВЕСЬ код ДОЛЖЕН быть совместим сО всеми тремя платформами: .NET Framework 4.7 (R19), .NET Framework 4.8 (R23), .NET 8.0-windows (R26)**
-
-#### Правила написания кода:
-1. ✅ Пишите код, который компилируется на всех трёх платформах без условной компиляции (когда это возможно)
-2. ✅ Используйте `#if NET5_0_OR_GREATER` или `#if !NET5_0_OR_GREATER` ТОЛЬКО когда API платформ реально различаются
-3. ✅ **Обязательно проверяйте сборку на всех 3 ключевых конфигурациях:** `Debug.R19` (net47), `Debug.R23` (net48), `Debug.R26` (net8.0-windows)
-4. ❌ НИКОГДА не используйте API эксклюзивные для .NET 8.0 без защиты условной компиляцией
-5. ❌ НИКОГДА не предполагайте, что код будет работать только на одной версии платформы
-
-**Пример универсального кода:**
-```csharp
-// Универсальная инициализация с условной компиляцией
-private static readonly Version _osVersion =
-#if NET5_0_OR_GREATER
-    Environment.OSVersion.Version;  // Для .NET 5+
-#else
-    GetOSVersionFromRegistry();     // Fallback для .NET Framework 4.8
-#endif
-
-#if !NET5_0_OR_GREATER
-// Метод только для .NET Framework 4.8
-private static Version GetOSVersionFromRegistry()
-{
-    // Реализация через реестр
-}
-#endif
-```
-
-После любых изменений **обязательно** проверять сборку на **всех 3 ключевых платформах**:
-```powershell
-dotnet build -c "Debug.R19"   # .NET Framework 4.7 (Revit 2019)
-dotnet build -c "Debug.R23"   # .NET Framework 4.8 (Revit 2023)
-dotnet build -c "Debug.R26"   # .NET 8.0-windows (Revit 2026)
-```
-Эти три конфигурации покрывают все используемые .NET runtime. Пропуск любой из них — блокер для PR.
-
-### Revit API
-
-- **NO async/await** в `Execute` методах — Revit UI thread
-- Изменения документа — только внутри `Transaction`
-- Режим транзакции задавать через `[CommandBehavior(TransactionMode, ...)]`
-
-```csharp
-using Transaction trans = new(context.Document, "Name");
-trans.Start();
-// ...modify document...
-trans.Commit();
-```
-
-### DI и логирование
-
-- Зависимости только через constructor injection
-- `ILogger<T>` — обязательно для handler'ов
-- Структурированные сообщения: `_logger.LogInformation("Processing {Count} items", count)`
-- Lifetime: `AddScoped` для handler'ов, `AddSingleton` для stateless-сервисов
-
----
 
 ## Анализ стабильности: что и как может сломаться
 
@@ -194,18 +59,6 @@ grep -rn "get_Geometry\|Thread\.Sleep\|catch\s*\{" --include="*.cs"
 
 > ⚠️ RevitUtils — frozen zone. Не удаляйте существующие файлы даже если кажутся неиспользуемыми.
 
-### Какие проблемы ловили раньше
-
-| Проблема | Где была | Чем грозила | Статус |
-|----------|----------|-------------|--------|
-| `get_Geometry(new Options())` на каждом элементе | `NwcExportProcessor.CanExport()` | OOM на 100k+ проектах | 🔴 В M0 |
-| `Thread.Sleep(100)` на UI-потоке | `DwgExportProcessor.ExportSheetsToDwg` | Фриз Revit на 10+ секунд | 🔴 В M0 |
-| `doc.Delete(cadImportIds)` без backup | `NwcExportProcessor.PrepareDocumentForNwcExport` | Потеря CAD-импортов | 🔴 В M0 |
-| Магический фильтр `sheetNumber < 500` | `SheetModelHelper.IsValidSheet` | Листы молча не экспортируются | 🔴 В M0 |
-| `ToDictionary` без защиты от дубликатов | `ExportCoordinator` | Crash при дубле ExportType | 🔴 В M0 |
-| `catch { }` без логирования | `SharedParamHelper` | Ошибки clean-up temp-файлов проглатываются | 🟡 M3.6 |
-| `catch (Exception)` без логирования | `ScheduleHelper` | Ошибка удаления спецификации теряется | 🟡 M3.6 |
-| `Debug.Fail` вместо `logger.LogError` | 5+ helper-классов | Silent failure в Release | 🔴 M3.6 |
 
 ### Чек-лист ревью по Error Handling (M3.6)
 
@@ -238,31 +91,6 @@ grep -rn "get_Geometry\|Thread\.Sleep\|catch\s*\{" --include="*.cs"
 
 ---
 
-## Производительность
-
-### Работа с элементами Revit
-
-```csharp
-// Prefer IEnumerable over List for large collections
-var rooms = new FilteredElementCollector(doc)
-    .OfClass(typeof(SpatialElement))
-    .OfCategory(BuiltInCategory.OST_Rooms)
-    .Cast<Room>()
-    .Where(r => r.Area > 0);   // deferred — не материализуется без ToList/foreach
-```
-
-- Минимизировать число транзакций — батчить изменения
-- Не создавать лишних временных объектов в циклах при больших коллекциях
-- Кэшировать часто запрашиваемые данные Revit (геометрия, параметры) в рамках команды
-- `Span<T>` / `Memory<T>` для временных вычислений над строками и массивами
-
-### Профилирование
-
-- dotTrace / dotMemory для production-профилирования
-- Visual Studio Diagnostic Tools для быстрого анализа
-- BenchmarkDotNet (уже в `Directory.Packages.props`) для микробенчмарков критических путей
-
----
 
 ## Стиль кода
 
