@@ -5,6 +5,7 @@ using ExportModule.Infrastructure;
 using ExportModule.Processors;
 using ExportModule.Services;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace ExportModule;
 
@@ -23,7 +24,13 @@ public static class ExportModuleModule
         //  follow-up: per-group print setup + custom paper size management
         _ = services.AddSingleton<SheetFormatGrouper>();
         _ = services.AddSingleton<PrintSettingsManager>();
-        _ = services.AddSingleton<CustomPaperSizeManager>();
+
+        // CustomPaperSizeManager получает toleranceMm из конфига — иначе использовался бы
+        // захардкоженный 5 мм, и изменение PrinterPdfConfig.SheetSizeTolerance не работало бы
+        // на этапе поиска существующего формата в драйвере принтера.
+        _ = services.AddSingleton<CustomPaperSizeManager>(sp => new(
+            sp.GetRequiredService<ILogger<CustomPaperSizeManager>>(),
+            sp.GetRequiredService<PrinterPdfConfig>().SheetSizeTolerance));
 
         // Processors — stateless, Singleton to avoid captive-dependency issue
         // (BimTaskExecutor is Singleton and captures ExportCoordinator)

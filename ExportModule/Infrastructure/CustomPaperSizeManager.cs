@@ -8,19 +8,22 @@ namespace ExportModule.Infrastructure;
 
 /// <summary>
 /// Поиск и создание форматов бумаги на уровне драйвера принтера (WinSpool).
-/// Размеры хранятся в микрометрах (long), а сравнение с допуском выполняется в миллиметрах.
+/// Размеры хранятся в микрометрах (µm); сравнение в <see cref="FindPaper"/> идёт в тех же единицах.
+/// <paramref name="toleranceMm"/> (мм) — допуск по каждой стороне при поиске существующего
+/// формата в драйвере принтера. Значение пробрасывается из <c>PrinterPdfConfig.SheetSizeTolerance</c>
+/// через DI (см. <c>ExportModuleModule.RegisterServices</c>).
 /// </summary>
-public sealed class CustomPaperSizeManager(ILogger<CustomPaperSizeManager> logger)
+public sealed class CustomPaperSizeManager(
+    ILogger<CustomPaperSizeManager> logger,
+    int toleranceMm = 5)
 {
-    public const int Tolerance = 5000;
+    private readonly int _toleranceUm = toleranceMm * 1000;
     private const int MutexTimeoutSec = 30;
-    private const int PostCloseDelayMs = 1000;
-    private const double CentiInchToUm = 25.4 * 1000 / 100.0;
+    private const int PostCloseDelayMs = 100;
 
     private const string GlobalMutexName = "Global\\{{{AddPrinterFormat}}}";
 
-    private static readonly ConcurrentDictionary<string, SysPrinterSettings> _settingsCache = new(StringComparer.OrdinalIgnoreCase);
-    private readonly ConcurrentDictionary<(string Printer, long MinUm, long MaxUm), SysPaperSize?> _lookupCache = new();
+    private readonly ConcurrentDictionary<(string PrinterName, double MinUm, double MaxUm), SysPaperSize?> _lookupCache = new();
 
     public static bool IsPrinterInstalled(string printerName)
     {
@@ -28,7 +31,7 @@ public sealed class CustomPaperSizeManager(ILogger<CustomPaperSizeManager> logge
         {
             try
             {
-                return GetSettings(printerName).IsValid;
+                return new SysPrinterSettings { PrinterName = printerName }.IsValid;
             }
             catch
             {
@@ -41,14 +44,9 @@ public sealed class CustomPaperSizeManager(ILogger<CustomPaperSizeManager> logge
 
     public bool GetOrCreatePaperSize(string printerName, double widthMm, double heightMm, out SysPaperSize? paperSize)
     {
-        if (string.IsNullOrWhiteSpace(printerName))
-        {
-            paperSize = null;
-            return false;
-        }
+        (double minUm, double maxUm) = ToMicrometers(widthMm, heightMm);
 
-        (long minUm, long maxUm) = ToMicrometers(widthMm, heightMm);
-        (string printerName, long minUm, long maxUm) key = (printerName, minUm, maxUm);
+        (string printerName, double minUm, double maxUm) key = (printerName, minUm, maxUm);
 
         if (_lookupCache.TryGetValue(key, out SysPaperSize? cached))
         {
@@ -56,82 +54,87 @@ public sealed class CustomPaperSizeManager(ILogger<CustomPaperSizeManager> logge
             return cached is not null;
         }
 
-        string formatName = $"Custom {minUm / 1000:F0} x {maxUm / 1000:F0}";
+        paperSize = FindPaper(printerName, minUm, maxUm);
 
-        paperSize = FindPaper(printerName, formatName, minUm, maxUm);
-
-        if (paperSize is null && CreatePaperFormat(printerName, formatName, minUm, maxUm))
+        if (paperSize is null && CreatePaperFormat(printerName, minUm, maxUm))
         {
-            paperSize = FindPaper(printerName, formatName, minUm, maxUm);
+            paperSize = FindPaper(printerName, minUm, maxUm);
 
             if (paperSize is not null)
             {
-                logger.LogInformation("Added custom paper format: {FormatName}", formatName);
+                _lookupCache[key] = paperSize;
+                logger.LogInformation("Added custom paper format: {FormatName}", paperSize.PaperName);
             }
         }
 
-        _lookupCache[key] = paperSize;
-
         if (paperSize is null)
         {
-            logger.LogWarning("Could not obtain paper size {MinUm}x{MaxUm}um on {Printer}", minUm, maxUm, printerName);
+            logger.LogWarning(
+                "Failed to resolve paper size {Width}x{Height}mm on printer {Printer}",
+                widthMm, heightMm, printerName);
         }
 
         return paperSize is not null;
     }
 
     /// <summary>
-    /// Поиск PaperSize по приоритету: точное имя → точный размер (мкм) → размер с допуском.
+    /// Поиск PaperSize → размер с минимальным допуском.
     /// </summary>
-    public static SysPaperSize? FindPaper(string printerName, string formatName, long minUm, long maxUm)
+    private SysPaperSize? FindPaper(string printerName, double minUm, double maxUm)
     {
-        SysPrinterSettings ps = GetSettings(printerName);
+        var settings = new SysPrinterSettings { PrinterName = printerName };
 
-        if (ps.IsValid)
+        SysPaperSize? matchedPaper = null;
+
+        if (settings.IsValid)
         {
-            SysPaperSize? toleranceMatch = null;
+            double threshold = _toleranceUm;
 
-            foreach (SysPaperSize size in ps.PaperSizes)
+            foreach (SysPaperSize size in settings.PaperSizes)
             {
-                if (!string.Equals(size.PaperName, formatName, StringComparison.OrdinalIgnoreCase))
-                {
-                    (long curMin, long curMax) = PaperSizeToMicrometers(size);
+                (double curMin, double curMax) = PaperSizeToMicrometers(size);
 
-                    if (Math.Abs(curMin - minUm) < Tolerance && Math.Abs(curMax - maxUm) < Tolerance)
+                double minDiff = Math.Abs(curMin - minUm);
+                double maxDiff = Math.Abs(curMax - maxUm);
+
+                if (minDiff < threshold && maxDiff < threshold)
+                {
+                    threshold = Math.Max(minDiff, maxDiff);
+                    matchedPaper = size;
+
+                    if (threshold < 100)
                     {
-                        toleranceMatch = size;
+                        break;
                     }
                 }
-
-                toleranceMatch = size;
             }
-
-            return toleranceMatch;
         }
 
-        return null;
+        return matchedPaper;
     }
 
-    private static SysPrinterSettings GetSettings(string name) => _settingsCache.GetOrAdd(name, n => new SysPrinterSettings { PrinterName = n });
-
-    private static (long MinUm, long MaxUm) ToMicrometers(double wMm, double hMm)
+    private static (double MinUm, double MaxUm) PaperSizeToMicrometers(SysPaperSize size)
     {
-        long w = (long)Math.Round(wMm * 1000, MidpointRounding.AwayFromZero);
-        long h = (long)Math.Round(hMm * 1000, MidpointRounding.AwayFromZero);
+        const double hundredthInchToUm = 254d;
 
-        return (Math.Min(w, h), Math.Max(w, h));
+        double widthUm = Math.Round(size.Width * hundredthInchToUm, MidpointRounding.AwayFromZero);
+        double heightUm = Math.Round(size.Height * hundredthInchToUm, MidpointRounding.AwayFromZero);
+
+        return (Math.Min(widthUm, heightUm), Math.Max(widthUm, heightUm));
     }
 
-    private static (long MinUm, long MaxUm) PaperSizeToMicrometers(SysPaperSize s)
+    private static (double MinUm, double MaxUm) ToMicrometers(double wMm, double hMm)
     {
-        long w = (long)Math.Round(s.Width * CentiInchToUm, MidpointRounding.AwayFromZero);
-        long h = (long)Math.Round(s.Height * CentiInchToUm, MidpointRounding.AwayFromZero);
+        double widthUm = Math.Round(wMm * 1000, MidpointRounding.AwayFromZero);
+        double heightUm = Math.Round(hMm * 1000, MidpointRounding.AwayFromZero);
 
-        return (Math.Min(w, h), Math.Max(w, h));
+        return (Math.Min(widthUm, heightUm), Math.Max(widthUm, heightUm));
     }
 
-    private bool CreatePaperFormat(string printerName, string formatName, long minUm, long maxUm)
+    private bool CreatePaperFormat(string printerName, double minUm, double maxUm)
     {
+        string formatName = $"Custom {minUm / 1000:F0} x {maxUm / 1000:F0}";
+
         using var mutex = new Mutex(false, GlobalMutexName);
 
         if (mutex.WaitOne(TimeSpan.FromSeconds(MutexTimeoutSec)))
@@ -155,29 +158,37 @@ public sealed class CustomPaperSizeManager(ILogger<CustomPaperSizeManager> logge
         return false;
     }
 
-    private bool TryAddForm(string printerName, string formatName, long minUm, long maxUm)
+    private bool TryAddForm(string printerName, string formatName, double minUm, double maxUm)
     {
-        if (!TryOpenPrinter(printerName, out IntPtr h))
+        if (TryOpenPrinter(printerName, out IntPtr h))
         {
-            return false;
-        }
-
-        try
-        {
-            _ = PrinterApiWrapper.DeleteForm(h, formatName);
-            PrinterApiWrapper.FormInfo1 info = BuildFormInfo(formatName, minUm, maxUm);
-            if (PrinterApiWrapper.AddForm(h, 1, ref info))
+            try
             {
-                return true;
-            }
+                if (!PrinterApiWrapper.DeleteForm(h, formatName))
+                {
+                    int deleteErr = PrinterApiWrapper.GetLastError();
+                    logger.LogDebug(
+                        "DeleteForm returned false for {Format}, Win32 error: {Error} (expected if format did not exist)",
+                        formatName, deleteErr);
+                }
 
-            logger.LogWarning("AddForm failed for {Format}, Win32 error: {Error}", formatName, PrinterApiWrapper.GetLastError());
-            return false;
+                PrinterApiWrapper.FormInfo1 info = BuildFormInfo(formatName, minUm, maxUm);
+
+                if (PrinterApiWrapper.AddForm(h, 1, ref info))
+                {
+                    return true;
+                }
+
+                logger.LogWarning("AddForm failed for {Format}, Win32 error: {Error}", formatName, PrinterApiWrapper.GetLastError());
+                return false;
+            }
+            finally
+            {
+                TryClosePrinter(h);
+            }
         }
-        finally
-        {
-            TryClosePrinter(h);
-        }
+
+        return false;
     }
 
     private bool TryOpenPrinter(string printerName, out IntPtr hPrinter)
@@ -205,17 +216,19 @@ public sealed class CustomPaperSizeManager(ILogger<CustomPaperSizeManager> logge
         }
     }
 
-    private static PrinterApiWrapper.FormInfo1 BuildFormInfo(string formatName, long minUm, long maxUm)
+    private static PrinterApiWrapper.FormInfo1 BuildFormInfo(string formatName, double minUm, double maxUm)
     {
-        int w = (int)Math.Min(minUm, int.MaxValue);
-        int h = (int)Math.Min(maxUm, int.MaxValue);
+        int width = (int)Math.Min(minUm, int.MaxValue);
+        int height = (int)Math.Min(maxUm, int.MaxValue);
+
         return new()
         {
             pName = formatName,
-            Size = { Width = w, Height = h },
-            ImageableArea = { Left = 0, Top = 0, Right = w, Bottom = h },
+            Size = { Width = width, Height = height },
+            ImageableArea = { Left = 0, Top = 0, Right = width, Bottom = height },
         };
     }
+
 
 
 }

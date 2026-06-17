@@ -37,7 +37,7 @@ ExportModule/
 │   ├── PrintSettingsManager.cs            # Per-group InSession PrintSetting (PaperSize, Orientation, ColorDepth, …)
 │   ├── CustomPaperSizeManager.cs          # Поиск/создание custom paper size через WinSpool + mutex + IsPrinterInstalled
 │   └── Native/
-│       └── PrinterApiWrapper.cs           # P/Invoke winspool.drv (AddForm/DeleteForm/OpenPrinter/ClosePrinter/SetDefaultPrinter)
+│       └── PrinterApiWrapper.cs           # P/Invoke winspool.drv (AddForm/DeleteForm/OpenPrinter/ClosePrinter)
 └── Processors/
     ├── SheetProcessorBase.cs        # Абстрактный базовый класс PDF/DWG (Template Method)
     ├── PrinterPdfProcessor.cs       # (M2.6 + follow-up) PDF с per-group печатью через виртуальный принтер + iTextSharp merge
@@ -67,7 +67,7 @@ Per-group настройка печати и поддержка нестанда
 | `SheetFormatGrouper` | `Group(sheets, toleranceMm)` — группирует листы по ISO-формату (A0–A4, ±5мм) или создаёт `Custom W x H` | `PrinterPdfProcessor` |
 | `PrintSettingsManager` | `SetupPrintSetting(doc, printer, format, orientation, color, paperSize)` — модифицирует InSession PrintSetting (PaperSize, PageOrientation, ColorDepth, hidden line options); транзакция не нужна, т.к. InSession transient. `RestoreDefaultSettings` — возврат к драйверу. | `PrinterPdfProcessor` |
 | `CustomPaperSizeManager` | `GetOrCreatePaperSize(printer, w, h, out paperSize)` — поиск в `PrinterSettings.PaperSizes` с допуском; если не найден — `AddForm` через WinSpool (защита mutex'ом). `IsPrinterInstalled(name)` — для `CanExport`. | `PrinterPdfProcessor` |
-| `Native/PrinterApiWrapper` | P/Invoke winspool.drv: `OpenPrinter`, `ClosePrinter`, `AddForm`, `DeleteForm`, `SetDefaultPrinter`, `GetLastError`. | `CustomPaperSizeManager` |
+| `Native/PrinterApiWrapper` | P/Invoke winspool.drv: `OpenPrinter`, `ClosePrinter`, `AddForm`, `DeleteForm`, `GetLastError`. | `CustomPaperSizeManager` |
 
 ## Поток (3 кнопки на риббоне)
 
@@ -262,7 +262,7 @@ PrinterPdfProcessor.Execute(uidoc, request):
 - **`SheetFormatGrouper`** — группирует листы по физическому формату (TitleBlock SHEET_WIDTH/SHEET_HEIGHT), ISO A0–A4 с допуском или `Custom W x H`.
 - **`PrintSettingsManager`** — модифицирует `PrintSetup.InSession` (PaperSize, PageOrientation, ColorDepth, hidden line options) для каждой группы. Транзакция не требуется — InSession transient.
 - **`CustomPaperSizeManager`** — `FindMatchingPaperSize` (поиск с допуском в `PrinterSettings.PaperSizes`) + `GetOrCreatePaperSize` (создание через WinSpool `AddForm` под `Global\\{{{AddPrinterFormat}}}` mutex). Размеры нормализуются до `toleranceMm` (5мм).
-- **`Native/PrinterApiWrapper`** — P/Invoke winspool.drv: `OpenPrinter`, `ClosePrinter`, `AddForm`, `DeleteForm`, `SetDefaultPrinter`, `GetLastError`. Windows-only (допустимо — Revit сам Windows-only).
+- **`Native/PrinterApiWrapper`** — P/Invoke winspool.drv: `OpenPrinter`, `ClosePrinter`, `AddForm`, `DeleteForm`, `GetLastError`. Windows-only (допустимо — Revit сам Windows-only).
 - **`PrinterPdfConfig`** — добавлены `AutoDetectSheetFormat` (default `true`), `SheetSizeToleranceMm` (default `5`). `Orientation` изменён с custom `PaperOrientation` на `Autodesk.Revit.DB.PageOrientationType`.
 - **`PrinterPdfProcessor.CanExport`** — проверка `CustomPaperSizeManager.IsPrinterInstalled(config.PrinterName)` через `PrinterSettings.InstalledPrinters`. Кнопка в риббоне неактивна, если принтер не установлен.
 - **NuGet:** добавлен `System.Drawing.Common 9.0.0` (conditional для `net8.0-windows7.0`; на net47/net48 встроен в .NET Framework).
@@ -275,6 +275,24 @@ PrinterPdfProcessor.Execute(uidoc, request):
 - `SheetExportService` — единый цикл итерации по листам с try/catch и сбором ошибок
 - `DwgExportProcessor` переведён на `SheetExportService.ExportSheets()` — удалён ручной `foreach+StringBuilder`
 - `SheetProcessorBase` и `NwcExportProcessor` переведены на `DirectoryService.EnsureCreated()`
+
+### ✅ Завершено: Critical fix в `CustomPaperSizeManager` (2026-06-17)
+
+- **`FindPaper`** — добавлена отсутствовавшая строка `matchedPaper = size;` внутри цикла.
+  Без неё функция всегда возвращала `null` (даже при точном совпадении), ломая lookup существующих
+  ISO-форматов A0–A4 в `PrinterSettings.PaperSizes`. Опечатка `treshold` → `threshold` заодно.
+- **`GetOrCreatePaperSize`** — убран безусловный `throw InvalidOperationException` в конце метода.
+  Теперь возвращает `bool`, при `paperSize == null` пишет `LogWarning` (без падения).
+  `PrinterPdfProcessor.ResolvePaperSize` уже корректно обрабатывает `null` → группа пропускается
+  через `ApplyGroupSettings` → лист идёт в `ErrorCollector` с понятным сообщением.
+- **Doc-комментарий** класса уточнён: размеры в **µm**, `Tolerance = 5000 µm = 5 mm`
+  (раньше говорилось «в миллиметрах», что вводило в заблуждение).
+- **`PostCloseDelayMs`** снижен с **1000 мс → 100 мс**. `ClosePrinter` синхронный; 1 сек паузы
+  на каждом успешном `CreatePaperFormat` блокировала UI-поток Revit. 100 мс достаточно для
+  освобождения хэндла спулером. Если в проде появятся гонки — добавить bounded retry.
+- **`DeleteForm`** — добавлен `LogDebug` с `Win32 error` при возврате `false` (для диагностики
+  редких случаев, когда `AddForm` падает сразу после). Не шумит в Info-логе.
+- **Сборка:** 0 errors на `Debug.R19` / `Debug.R23` / `Debug.R26`.
 
 ## Алгоритм
 
