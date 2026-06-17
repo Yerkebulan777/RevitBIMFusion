@@ -44,28 +44,39 @@ public sealed class PrinterPdfProcessor(
 
     protected override string GetExportDirectory(ExportRequest request) => Path.Combine(request.BaseExportDirectory, FolderName);
 
+    // Per-execution context. Set once in ExportCore and reused by helpers instead
+    // of threading the same values through every method signature. See
+    // Docs/Recommendations.md §3.4 for the rationale.
+    private Document _doc = null!;
+    private PrintManager _printManager = null!;
+    private string _revitFileName = null!;
+    private string _tempDir = null!;
+    private ErrorCollector _errors = null!;
+    private List<(SheetModel Sheet, string TempFilePath)> _printed = null!;
+
     protected override ExportResult ExportCore(Document doc, List<SheetModel> sheets, string exportDir, ExportRequest request)
     {
         logger.LogInformation("Starting PDF printer export {SheetCount} sheets, printer: {Printer}", sheets.Count, config.PrinterName);
 
-        PrintManager printManager = ConfigurePrinter(doc);
+        _doc = doc;
+        _printManager = ConfigurePrinter(doc);
+        _revitFileName = request.RevitFileName;
+        _tempDir = Path.GetTempPath();
+        _errors = new ErrorCollector();
+        _printed = [];
 
         IReadOnlyList<SheetFormatGroup> groups = paperSizeManager.Group(sheets);
 
-        List<(SheetModel Sheet, string TempFilePath)> printed = [];
-
-        ErrorCollector errors = new();
-
         try
         {
-            PrintAllGroups(doc, printManager, groups, request.RevitFileName, config.TempDirectory, errors, printed);
+            PrintAllGroups(groups);
         }
         finally
         {
             printSettingsManager.RestoreDefaultSettings(doc, config.PrinterName);
         }
 
-        return FinalizeExport(exportDir, request, sheets, printed, groups.Count, errors);
+        return FinalizeExport(exportDir, sheets, groups.Count);
     }
 
     /// <summary>
@@ -86,46 +97,38 @@ public sealed class PrinterPdfProcessor(
 
     /// <summary>
     /// Итерирует по группам форматов и печатает листы каждой группы.
-    /// Накапливает ошибки в <paramref name="errors"/> и успешные результаты в <paramref name="printed"/>.
+    /// Использует per-execution context (см. <see cref="_doc"/>, <see cref="_printManager"/>,
+    /// <see cref="_revitFileName"/>, <see cref="_tempDir"/>, <see cref="_errors"/>, <see cref="_printed"/>).
     /// </summary>
-    private void PrintAllGroups(Document doc, PrintManager printManager, IReadOnlyList<SheetFormatGroup> groups, string revitFileName, ErrorCollector errors, List<(SheetModel Sheet, string TempFilePath)> printed)
+    private void PrintAllGroups(IReadOnlyList<SheetFormatGroup> groups)
     {
-        string effectiveTempDir = Path.GetTempPath();
-
         foreach (SheetFormatGroup group in groups)
         {
-            LogGroupStart(group);
-
             SysPaperSize? paperSize = ResolvePaperSize(group);
 
-            if (!ApplyGroupSettings(doc, group, paperSize, errors))
+            if (!ApplyGroupSettings(group, paperSize))
             {
                 continue;
             }
 
-            PrintGroupSheets(doc, printManager, group, revitFileName, effectiveTempDir, errors, printed);
+            PrintGroupSheets(group);
         }
     }
-
-    private void LogGroupStart(SheetFormatGroup group) =>
-        logger.LogInformation(
-            "Processing format group: {Format} ({Min}x{Max}mm, orientation={Orientation}, {SheetCount} sheets)",
-            group.FormatName, group.MinSideMm, group.MaxSideMm, group.Orientation, group.Sheets.Count);
 
     /// <summary>
     /// Применяет per-group настройки <see cref="PrintParameters"/> (PaperSize, Orientation, ColorDepth).
     /// Возвращает <c>false</c> если настройка не удалась (paperSize = null).
     /// </summary>
-    private bool ApplyGroupSettings(Document doc, SheetFormatGroup group, SysPaperSize? paperSize, ErrorCollector errors)
+    private bool ApplyGroupSettings(SheetFormatGroup group, SysPaperSize? paperSize)
     {
-        bool setupOk = printSettingsManager.SetupPrintSetting(doc, config.PrinterName, group.FormatName, group.Orientation, group.IsColorEnabled, paperSize);
+        bool setupOk = printSettingsManager.SetupPrintSetting(_doc, config.PrinterName, group.FormatName, group.Orientation, group.IsColorEnabled, paperSize);
 
         if (setupOk)
         {
             return true;
         }
 
-        errors.AddError("Failed to setup print setting for {Format}", group.FormatName);
+        _errors.AddError("Failed to setup print setting for {Format}", group.FormatName);
         logger.LogWarning("Skipping format group {Format} - setup failed", group.FormatName);
 
         return false;
@@ -133,24 +136,17 @@ public sealed class PrinterPdfProcessor(
 
     /// <summary>
     /// Печатает все листы группы через <see cref="SheetExportService.ExportSheets"/>.
-    /// Ошибки per-sheet накапливаются в <paramref name="errors"/> (с префиксом формата).
+    /// Ошибки per-sheet накапливаются в <see cref="_errors"/> (с префиксом формата).
     /// </summary>
-    private void PrintGroupSheets(
-        Document doc,
-        PrintManager printManager,
-        SheetFormatGroup group,
-        string revitFileName,
-        string tempDir,
-        ErrorCollector errors,
-        List<(SheetModel Sheet, string TempFilePath)> printed)
+    private void PrintGroupSheets(SheetFormatGroup group)
     {
         SheetExportBatchResult groupResult = sheetExportService.ExportSheets(group.Sheets,
-            sheet => TryPrintSheet(doc, sheet, revitFileName, tempDir, printManager, printed),
+            sheet => TryPrintSheet(sheet),
             stopOnFirstError: !config.ContinueOnError);
 
         if (groupResult.Errors.HasErrors)
         {
-            errors.AddError(
+            _errors.AddError(
                 "Format {Format}: {ErrorCount} error(s): {Details}",
                 group.FormatName, groupResult.Errors.Count, groupResult.Errors.ToString().TrimEnd());
         }
@@ -169,32 +165,26 @@ public sealed class PrinterPdfProcessor(
 
     /// <summary>
     /// Печатает один лист: <c>SubmitPrint</c> + bounded retry проверки файла.
-    /// При успехе добавляет пару в <paramref name="printed"/>.
+    /// При успехе добавляет пару в <see cref="_printed"/>.
     /// </summary>
-    private bool TryPrintSheet(
-        Document doc,
-        SheetModel sheet,
-        string revitFileName,
-        string tempDir,
-        PrintManager printManager,
-        List<(SheetModel Sheet, string TempFilePath)> printed)
+    private bool TryPrintSheet(SheetModel sheet)
     {
-        if (doc.GetElement(sheet.ElementId) is not ViewSheet viewSheet)
+        if (_doc.GetElement(sheet.ElementId) is not ViewSheet viewSheet)
         {
             return false;
         }
 
-        string tempFile = BuildTempFilePath(tempDir, revitFileName, sheet.SheetNumber);
+        string tempFile = BuildTempFilePath(sheet.SheetNumber);
         PathHelper.DeleteExistsFile(tempFile);
 
         try
         {
-            printManager.PrintToFileName = tempFile;
-            bool submitted = printManager.SubmitPrint(viewSheet);
+            _printManager.PrintToFileName = tempFile;
+            bool submitted = _printManager.SubmitPrint(viewSheet);
 
             if (submitted && FileValidator.VerifyFileWithRetry(tempFile, logger))
             {
-                printed.Add((sheet, tempFile));
+                _printed.Add((sheet, tempFile));
                 return true;
             }
 
@@ -209,49 +199,44 @@ public sealed class PrinterPdfProcessor(
         }
     }
 
-    private static string BuildTempFilePath(string tempDir, string revitFileName, string sheetNumber)
+    private string BuildTempFilePath(string sheetNumber)
     {
         string safeNumber = PathHelper.GetSafeFileName(sheetNumber);
-        return Path.Combine(tempDir, $"{revitFileName}_{Guid.NewGuid():N}_{safeNumber}.pdf");
+        return Path.Combine(_tempDir, $"{_revitFileName}_{Guid.NewGuid():N}_{safeNumber}.pdf");
     }
 
     /// <summary>
     /// Финализация экспорта: сортировка → merge → cleanup → построение <see cref="ExportResult"/>.
+    /// Использует per-execution context (<see cref="_printed"/>, <see cref="_errors"/>, <see cref="_revitFileName"/>).
     /// </summary>
-    private ExportResult FinalizeExport(
-        string exportDir,
-        ExportRequest request,
-        List<SheetModel> sheets,
-        List<(SheetModel Sheet, string TempFilePath)> printed,
-        int groupCount,
-        ErrorCollector errors)
+    private ExportResult FinalizeExport(string exportDir, List<SheetModel> sheets, int groupCount)
     {
-        if (printed.Count == 0)
+        if (_printed.Count == 0)
         {
             return ExportResult.Failure(
-                $"No sheets printed. {errors.ToStringWithSummary("All groups failed")}",
-                sheetsCount: sheets.Count, errorsCount: errors.Count);
+                $"No sheets printed. {_errors.ToStringWithSummary("All groups failed")}",
+                sheetsCount: sheets.Count, errorsCount: _errors.Count);
         }
 
-        List<(SheetModel Sheet, string TempFilePath)> ordered = OrderBySheetNumber(printed);
-        string finalPath = Path.Combine(exportDir, $"{request.RevitFileName}{FileExtension}");
+        List<(SheetModel Sheet, string TempFilePath)> ordered = OrderBySheetNumber(_printed);
+        string finalPath = Path.Combine(exportDir, $"{_revitFileName}{FileExtension}");
         bool merged = pdfMerger.Combine(ordered, finalPath);
         PathHelper.CleanupFiles(ordered.Select(x => x.TempFilePath), logger);
 
         if (!merged)
         {
             return ExportResult.Failure(
-                $"PDF merge failed after {printed.Count}/{sheets.Count} sheets printed. "
-                + errors.ToStringWithSummary("Merge failed"),
-                sheetsCount: sheets.Count, errorsCount: errors.Count);
+                $"PDF merge failed after {_printed.Count}/{sheets.Count} sheets printed. "
+                + _errors.ToStringWithSummary("Merge failed"),
+                sheetsCount: sheets.Count, errorsCount: _errors.Count);
         }
 
-        if (errors.HasErrors)
+        if (_errors.HasErrors)
         {
             return ExportResult.Failure(
-                $"Exported {printed.Count}/{sheets.Count} sheets to {finalPath}. "
-                + errors.ToStringWithSummary("Partial success"),
-                sheetsCount: sheets.Count, errorsCount: errors.Count);
+                $"Exported {_printed.Count}/{sheets.Count} sheets to {finalPath}. "
+                + _errors.ToStringWithSummary("Partial success"),
+                sheetsCount: sheets.Count, errorsCount: _errors.Count);
         }
 
         long outputSizeBytes = File.Exists(finalPath) ? new FileInfo(finalPath).Length : 0;

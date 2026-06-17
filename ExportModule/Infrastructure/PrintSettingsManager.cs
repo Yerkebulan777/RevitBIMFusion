@@ -31,62 +31,45 @@ public sealed class PrintSettingsManager(ILogger<PrintSettingsManager> logger)
     /// <param name="colorEnabled">Цветная печать.</param>
     /// <param name="paperSize">PaperSize в System.Drawing.Printing (найденный или только что созданный).</param>
     /// <returns><c>true</c> если настройки успешно применены.</returns>
-    public bool SetupPrintSetting(
-        Document doc,
-        string printerName,
-        string formatName,
-        PageOrientationType orientation,
-        bool colorEnabled,
-        SysPaperSize? paperSize)
+    public bool SetupPrintSetting(Document doc, string printerName, string formatName, PageOrientationType orientation, bool colorEnabled, SysPaperSize? paperSize)
     {
-        if (doc is null)
+        if (paperSize is not null)
         {
-            throw new ArgumentNullException(nameof(doc));
-        }
-
-        if (string.IsNullOrWhiteSpace(formatName))
-        {
-            throw new ArgumentException("Format name must be specified", nameof(formatName));
-        }
-
-        if (paperSize is null)
-        {
-            logger.LogWarning("No PaperSize provided for format {Format}; cannot setup print setting", formatName);
-            return false;
-        }
-
-        try
-        {
-            PrintManager printManager = doc.PrintManager;
-
-            // Конвертация SysPaperSize (System.Drawing.Printing) → Revit PaperSize по имени.
-            // PrintManager.PaperSizes содержит список, который Revit знает для текущего драйвера.
-            PaperSize? revitPaperSize = FindRevitPaperSize(printManager, paperSize.PaperName);
-            if (revitPaperSize is null)
+            try
             {
-                logger.LogWarning("Revit PaperSize not found for {Format} on {Printer}", formatName, printerName);
+                PrintManager printManager = doc.PrintManager;
+
+                // Конвертация SysPaperSize (System.Drawing.Printing) → Revit PaperSize по имени.
+                // PrintManager.PaperSizes содержит список, который Revit знает для текущего драйвера.
+                PaperSize? revitPaperSize = FindRevitPaperSize(printManager, paperSize.PaperName);
+
+                if (revitPaperSize is null)
+                {
+                    logger.LogWarning("Revit PaperSize not found for {Format} on {Printer}", formatName, printerName);
+                    return false;
+                }
+
+                IPrintSetting printSetting = EnsureInSessionPrintSetting(printManager);
+                PrintParameters pp = printSetting.PrintParameters;
+
+                ApplyQualityParameters(pp);
+                ApplyFormat(pp, revitPaperSize, orientation, colorEnabled);
+
+                printManager.PrintSetup.CurrentPrintSetting = printSetting;
+                printManager.Apply();
+
+                logger.LogInformation("Print setting applied: {Format} ({Width}x{Height} on {Printer})", formatName, paperSize.Width, paperSize.Height, printerName);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "SetupPrintSetting failed for {Format} on {Printer}", formatName, printerName);
                 return false;
             }
-
-            IPrintSetting printSetting = EnsureInSessionPrintSetting(printManager);
-            PrintParameters pp = printSetting.PrintParameters;
-
-            ApplyQualityParameters(pp);
-            ApplyFormat(pp, revitPaperSize, orientation, colorEnabled);
-
-            printManager.PrintSetup.CurrentPrintSetting = printSetting;
-            printManager.Apply();
-
-            logger.LogInformation(
-                "Print setting applied: {Format} ({Width}x{Height} on {Printer})",
-                formatName, paperSize.Width, paperSize.Height, printerName);
-            return true;
         }
-        catch (Exception ex)
-        {
-            logger.LogError(ex, "SetupPrintSetting failed for {Format} on {Printer}", formatName, printerName);
-            return false;
-        }
+
+        logger.LogWarning("No PaperSize provided for format {Format}; cannot setup print setting", formatName);
+        return false;
     }
 
     /// <summary>
@@ -95,14 +78,10 @@ public sealed class PrintSettingsManager(ILogger<PrintSettingsManager> logger)
     /// </summary>
     public void RestoreDefaultSettings(Document doc, string printerName)
     {
-        if (doc is null)
-        {
-            throw new ArgumentNullException(nameof(doc));
-        }
-
         try
         {
             PrintManager printManager = doc.PrintManager;
+
             EnsurePrinterSelected(printManager, printerName);
 
             printManager.PrintSetup.CurrentPrintSetting = printManager.PrintSetup.InSession;

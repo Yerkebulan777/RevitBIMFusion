@@ -65,6 +65,103 @@ WorkerBridge должен быть безопасен для сервера:
 - долгие операции не блокируют без прогресса или диагностики
 - логи содержат `commandId` / correlation context
 
+### 3.4. Per-execution context: выносите «сквозные» переменные в поля класса
+
+**Проблема.** В процессорах/пайплайнах часто появляются переменные, которые
+**инициализируются один раз** в точке входа (`Execute` / `ExportCore` / ...)
+и затем **прокидываются через 3–5 private-методов** подряд, потому что каждый
+помощник «в глубине» нуждается в них. Типичные примеры:
+
+- `Document doc` — передан в `Execute` из Revit API
+- `string revitFileName` — из `ExportRequest`
+- `string tempDir` — `Path.GetTempPath()` или аналог
+- `PrintManager printManager` — конфигурируется один раз, используется в N хелперах
+- `ErrorCollector errors` и `List<...> printed` — аккумуляторы результатов
+  пайплайна
+
+Когда такие переменные становятся параметрами **всех** методов цепочки,
+сигнатуры превращаются в шум:
+
+```csharp
+// АНТИПАТТЕРН: одно и то же значение течёт через 4 метода
+PrintAllGroups(doc, printManager, groups, revitFileName, errors, printed);
+PrintGroupSheets(doc, printManager, group, revitFileName, tempDir, errors, printed);
+TryPrintSheet(doc, sheet, revitFileName, tempDir, printManager, printed);
+```
+
+**Рекомендация.** Для processor/command классов, чьё время жизни — одна
+команда Revit, вводите **per-execution context** как набор private-полей.
+Инициализируйте их в точке входа и читайте напрямую в хелперах.
+
+```csharp
+public sealed class PrinterPdfProcessor(...) : SheetProcessorBase(...)
+{
+    // Per-execution context. Set once in ExportCore and reused by helpers.
+    private Document _doc = null!;
+    private PrintManager _printManager = null!;
+    private string _revitFileName = null!;
+    private string _tempDir = null!;
+    private ErrorCollector _errors = null!;
+    private List<(SheetModel Sheet, string TempFilePath)> _printed = null!;
+
+    protected override ExportResult ExportCore(Document doc, List<SheetModel> sheets,
+        string exportDir, ExportRequest request)
+    {
+        _doc = doc;
+        _printManager = ConfigurePrinter(doc);
+        _revitFileName = request.RevitFileName;
+        _tempDir = Path.GetTempPath();
+        _errors = new ErrorCollector();
+        _printed = [];
+
+        // ... helpers читают поля напрямую:
+        PrintAllGroups(groups);                      // без 6 параметров
+        return FinalizeExport(exportDir, sheets, n); // без request, printed, errors
+    }
+}
+```
+
+**Когда применять.**
+
+- ✅ Значение инициализируется один раз в точке входа и **не меняется** в
+  рамках одного вызова команды.
+- ✅ Значение читается в 2+ private-хелперах внутри одного класса.
+- ✅ Класс живёт ровно столько, сколько выполняется одна команда (processors,
+  command handlers, pipeline runners).
+
+**Когда НЕ применять.**
+
+- ❌ Значение меняется между вызовами (например, per-sheet/per-group параметр
+  вроде `group.Orientation`) — оставляйте параметром метода, иначе
+  замаскируете control flow.
+- ❌ Длинные пайплайны, где хочется прокинуть контекст через границы
+  классов/модулей — тогда лучше явный `record Context(...)` или DI-сервис.
+- ❌ Singleton / long-lived сервисы, которые обрабатывают параллельные
+  вызовы — поле общего состояния станет race condition. Используйте
+  `Scoped` lifetime или передавайте значения явно.
+- ❌ Значение используется только в одном методе — поле не нужно, держите
+  локальной переменной.
+
+**Дополнительные правила.**
+
+- Инициализируйте все поля **в одном блоке** в начале `Execute`/`ExportCore` —
+  читатель должен видеть «состояние на входе» одним взглядом.
+- Для nullable reference types используйте `= null!;` — это явно говорит
+  «поле будет присвоено до первого использования, и компилятор не должен
+  ругаться».
+- Документируйте блок полей XML-комментарием со ссылкой на эту секцию
+  (`See Docs/Recommendations.md §3.4`), чтобы новые контрибьюторы понимали
+  мотивацию.
+- Не делайте поля `static` — это всё per-execution состояние, не shared state.
+
+**Связанные правила.**
+
+- DI-сервисы, зарегистрированные в конструкторе (`logger`, `config`,
+  `*Service`), **остаются параметрами** — это инфраструктура, не контекст.
+- Входные аргументы метода `Execute`/`ExportCore` (`request`, `sheets`,
+  `exportDir`), которые **не прокидываются глубже**, остаются параметрами —
+  они означают «вход пайплайна», а не «состояние на весь вызов».
+
 ---
 
 ## 4. Процессные рекомендации
