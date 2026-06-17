@@ -27,10 +27,11 @@ public static class SheetModelHelper
         StringBuilder builder = new();
         StringBuilder errorBuilder = new();
         var organization = BrowserOrganization.GetCurrentBrowserOrganizationForSheets(doc);
+        bool isDescending = IsDescending(organization);
 
         List<SheetModel> sortedSheets = SortSheetModels(
-            GetSheetModels(doc, colorEnabled, organization, errorBuilder),
-            IsDescending(organization));
+            GetSheetModels(doc, colorEnabled, organization, errorBuilder, isDescending),
+            isDescending);
 
         if (includeLog)
         {
@@ -58,13 +59,14 @@ public static class SheetModelHelper
     /// <summary>
     /// Получает и группирует данные листов для последующей печати
     /// </summary>
-    public static IEnumerable<SheetModel> GetSheetModels(Document doc, bool colorEnabled) => GetSheetModels(doc, colorEnabled, BrowserOrganization.GetCurrentBrowserOrganizationForSheets(doc), new StringBuilder());
+    public static IEnumerable<SheetModel> GetSheetModels(Document doc, bool colorEnabled) => GetSheetModels(doc, colorEnabled, BrowserOrganization.GetCurrentBrowserOrganizationForSheets(doc), new StringBuilder(), false);
 
     private static IEnumerable<SheetModel> GetSheetModels(
         Document doc,
         bool colorEnabled,
         BrowserOrganization? organization,
-        StringBuilder errors)
+        StringBuilder errors,
+        bool isDescending)
     {
         int fallbackOrder = 0;
         Dictionary<ElementId, FamilyInstance> titleBlocksBySheetId = GetTitleBlocksBySheetId(doc);
@@ -100,6 +102,7 @@ public static class SheetModelHelper
                         SheetNumber = sheetNumber,
                         OrganizationGroupName = groupName,
                         BrowserSortKey = GetBrowserSortKey(organization, viewSheet, folderPath, fallbackOrder),
+                        IsBrowserDescending = isDescending,
                         IsColorEnabled = colorEnabled,
                         Orientation = GetOrientation(widthInMm, heightInMm),
                         HeightInMm = heightInMm,
@@ -120,7 +123,7 @@ public static class SheetModelHelper
     {
         return sheetModels == null
             ? throw new ArgumentNullException(nameof(sheetModels), "Sheet models collection cannot be null.")
-            : SheetBrowserSorter.SortByBrowserOrder(sheetModels, GetEffectiveSortKey, descending);
+            : SheetBrowserSorter.SortByBrowserOrder(sheetModels, sheet => sheet.GetEffectiveSortKey(), descending);
     }
 
     /// <summary>
@@ -292,13 +295,6 @@ public static class SheetModelHelper
         return !string.IsNullOrWhiteSpace(sheetName)
             && !groupName.Contains("#")
             && !sheetName.Contains("#");
-    }
-
-    private static SheetBrowserSortKey GetEffectiveSortKey(SheetModel sheet)
-    {
-        return sheet.BrowserSortKey.IsExplicit
-            ? sheet.BrowserSortKey
-            : SheetBrowserSortKey.FromText([sheet.OrganizationGroupName], sheet.SheetNumber, 0);
     }
 
     public static bool HasSheets(Document doc) =>

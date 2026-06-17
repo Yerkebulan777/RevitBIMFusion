@@ -10,6 +10,7 @@ public class SheetModel(ElementId elementId)
     public required string SheetName { get; set; }
     public required string OrganizationGroupName { get; set; }
     public SheetBrowserSortKey BrowserSortKey { get; set; } = SheetBrowserSortKey.Empty;
+    public bool IsBrowserDescending { get; set; }
     public PageOrientationType Orientation { get; set; }
     public double DigitalSheetNumber { get; set; }
     public bool IsColorEnabled { get; set; }
@@ -18,4 +19,9 @@ public class SheetModel(ElementId elementId)
     public bool IsSuccessfully { get; set; }
     public string? RevitFilePath { get; set; }
     public string? TempFilePath { get; set; }
+
+    public SheetBrowserSortKey GetEffectiveSortKey() =>
+        BrowserSortKey.IsExplicit
+            ? BrowserSortKey
+            : SheetBrowserSortKey.FromText([OrganizationGroupName], SheetNumber, 0);
 }

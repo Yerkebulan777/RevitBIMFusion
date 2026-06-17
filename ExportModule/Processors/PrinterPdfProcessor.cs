@@ -158,7 +158,10 @@ public sealed class PrinterPdfProcessor(
                 sheetsCount: sheets.Count, errorsCount: errors.Count);
         }
 
-        List<(SheetModel Sheet, string TempFilePath)> ordered = [.. printed.OrderBy(x => x.Sheet.SheetNumber, StringComparer.OrdinalIgnoreCase)];
+        List<(SheetModel Sheet, string TempFilePath)> ordered = SheetBrowserSorter.SortByBrowserOrder(
+            printed,
+            x => x.Sheet.GetEffectiveSortKey(),
+            printed[0].Sheet.IsBrowserDescending);
         string finalPath = Path.Combine(exportDir, $"{revitFileName}{FileExtension}");
         bool merged = PdfMerger.Combine(ordered, finalPath, logger);
         PathHelper.CleanupFiles(ordered.Select(x => x.TempFilePath), logger);
