@@ -21,12 +21,23 @@ WorkerBridge/
 
 Host (регистрирует IBimTaskExecutor):
   RevitBIMFusion/Infrastructure/Worker/
-  └── BimTaskExecutor.cs            # Production-исполнитель → ExportCoordinator
+  ├── BimTaskExecutor.cs            # Production-исполнитель → ExportCoordinator
+  └── MockBimTaskExecutor.cs        # Mock-исполнитель для отладки bridge-сценариев
 ```
 
 Реальный исполнитель (`BimTaskExecutor`) живёт в `RevitBIMFusion/Infrastructure/Worker/`,  
 т.к. он зависит от `ExportCoordinator` из `ExportModule`, которого нет в ссылках `WorkerBridge`.  
-`MockBimTaskExecutor` **не существует** — исполнитель сразу production-ready.
+Исполнитель выбирается хостом через `RevitBIMFusion/appsettings.json`:
+
+```json
+{
+  "WorkerBridge": {
+    "ExecutorType": "Production"
+  }
+}
+```
+
+Допустимые значения: `Production` и `Mock`. `MockBimTaskExecutor` имитирует задержку и случайные сбои для отладки WorkerBridge без реального экспорта.
 
 ## Поток
 
@@ -35,7 +46,7 @@ WorkerCommand (RevitBIMFusion/Commands/Dispatched/)
   └─ WorkerCommandHandler.Execute(CommandContext, out message)
        ├─ ResolveTaskFilePath()            → сканирует CLI args, fallback OpenFileDialog
        ├─ TaskFileParser.Parse()           → TaskFile (валидация обязательных полей)
-       ├─ IBimTaskExecutor.Execute(uidoc)  → выполнение (BimTaskExecutor → ExportCoordinator)
+       ├─ IBimTaskExecutor.Execute(uidoc)  → выполнение (BimTaskExecutor → ExportCoordinator или Mock)
        └─ ResultFileWriter.Write(task.ResultFilePath, resultFile)  ← ОБЯЗАТЕЛЬНО этот путь!
 ```
 
@@ -46,8 +57,9 @@ WorkerCommand (RevitBIMFusion/Commands/Dispatched/)
 - `File.Move(src, dst, overwrite: true)` доступен только на .NET 5+; для net48 используется `Delete + Move` под `#if NET5_0_OR_GREATER`.
 - `WorkerCommandHandler` принимает `IBimTaskExecutor` через constructor injection — резолвится из DI-контейнера хоста.
 - **`ResultFile.Status` — enum `ResultStatus`** (`Done`, `Failed`, `Cancelled`), сериализуется в JSON как `"done"`/`"failed"`/`"cancelled"` через `JsonStringEnumConverter(JsonNamingPolicy.CamelCase)`. Не сравнивать со строками напрямую.
-- **`task.ContractVersion`** — если указан, обязан быть `"0.1"`. Валидируется в `BimTaskExecutor.Execute` (не в `TaskFileParser.Parse`, т.к. это domain-логика исполнителя).
+- **`task.ContractVersion`** — если указан, поддерживается major version `0.x`. Валидируется в `BimTaskExecutor.Execute` (не в `TaskFileParser.Parse`, т.к. это domain-логика исполнителя).
 - **`task.FilePath`** валидируется в `BimTaskExecutor.Execute`: должен иметь расширение `.rvt` и существовать на диске.
+- **`task.Options`** читает только whitelist: `continueOnError`, `openFolder`, PDF-related ключи (`addBookmarks`, `paperFormat`, `orientation`, `dpi`) логируются как follow-up. Неизвестные ключи игнорируются.
 
 ## DI Lifetimes
 
@@ -56,7 +68,11 @@ WorkerCommand (RevitBIMFusion/Commands/Dispatched/)
 services.AddScoped<WorkerCommandHandler>();
 
 // ServiceCollectionBuilder (host — регистрирует cross-module зависимость):
+// WorkerBridge.ExecutorType = "Production"
 services.AddSingleton<IBimTaskExecutor, BimTaskExecutor>();
+
+// WorkerBridge.ExecutorType = "Mock"
+services.AddSingleton<IBimTaskExecutor, MockBimTaskExecutor>();
 ```
 
 `IBimTaskExecutor` регистрируется в `ServiceCollectionBuilder.Build()`, а **не** в `WorkerBridgeModule`, т.к. конфигурация исполнителя — ответственность хоста.

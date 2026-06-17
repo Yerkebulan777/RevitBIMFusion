@@ -102,13 +102,13 @@ public interface IExportProcessor
 - Callback `Func<SheetModel, bool>`: процессор решает, ЧТО экспортировать; сервис — КАК итерировать и собирать ошибки.
 - Используется: `DwgExportProcessor`, `PrinterPdfProcessor`.
 
-### `FileValidator` (M2.6)
+### `FileValidator`
 
 Проверка, что файл создан на диске, с bounded retry. Принтеры пишут в файл асинхронно после возврата из `SubmitPrint` — между «SubmitPrint вернул true» и реальным появлением файла может пройти 100-500 мс.
 - `VerifyFileWithRetry(filePath, logger, retries, delayMs)` → `true` если файл появился и его размер > 0.
 - Используется: `PrinterPdfProcessor` после каждого `SubmitPrint`.
 
-### `PdfMerger` (M2.6)
+### `PdfMerger`
 
 Склейка per-sheet PDF в один итоговый файл + добавление закладок по номерам листов. Использует **iTextSharp 5.5.13.5** (LGPL/MPL).
 - `Combine(items, outputPath, addBookmarks)` → `bool` (успех merge).
@@ -146,7 +146,7 @@ public interface IExportProcessor
 
 ---
 
-## 5. Миграция: PdfExportProcessor → PrinterPdfProcessor (M2.6, ✅ 2026-06-16)
+## 5. Миграция: PdfExportProcessor → PrinterPdfProcessor (готово 2026-06-16)
 
 Старый `PdfExportProcessor` (Revit internal API через `PDFExportOptions`, `doc.Export`) **полностью удалён**:
 - `ExportModule/Processors/PdfExportProcessor.cs` — удалён
@@ -167,7 +167,7 @@ public interface IExportProcessor
 1. **Принтер** — любой установленный в системе виртуальный PDF-принтер (не требует COM). Не рассматривали PDFCreator (COM overhead, требует установки), PDF24 (registry + CLI), BullZip (лицензия).
 2. **PDF merge** — iTextSharp 5.5.13.5 (LGPL/MPL, net47+). PDFsharp 5.x **не существует** на nuget.org (только 6.x для net6+), поэтому отказались от PDFsharp.
 3. **Конфиг в коде** — по решению PM, без `appsettings.json`. Defaults в свойствах `PrinterPdfConfig`, переопределение через инициализатор в `ExportModuleModule.RegisterServices`.
-4. **Без `WinSpool P/Invoke` / format grouping** — отложено (YAGNI, см. M2.6‑followup в ROADMAP).
+4. **Per-group печать и WinSpool P/Invoke** — реализованы в `CustomPaperSizeManager`, `PrintSettingsManager` и `Native/PrinterApiWrapper`.
 
 **Smoke-test в реальном Revit** (требует R19+ инсталла) — не выполнено в рамках этой итерации. Проверить:
 1. Открыть проект с листами A3.

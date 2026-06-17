@@ -1,5 +1,7 @@
 # StopOnFirstError — смена дефолта и фиксация решения
 
+> Историческая спека выполненной правки. Актуальный backlog ведётся в [`../../ROADMAP.md`](../../ROADMAP.md).
+
 ## Статус
 
 **Spec-фаза.** Согласовано с PM. Реализация после утверждения spec.
@@ -50,7 +52,7 @@
 | `ExportModule/ALGORITHM.md` | Строка 67: обновить `default true` → `default false` |
 | `CONTRIBUTING.md` | Примеры мёртвого кода с `StopOnFirstError` — обновить (флаг больше не мёртвый, но дефолт изменён) |
 | `ROADMAP.md` | Отметить M2/M7 пункт как выполненный, убрать из TODO |
-| `CHANGELOG.md` | Добавить запись в `[Unreleased]` |
+| `CHANGELOG.md` | Не применяется: файл отсутствует в проекте |
 
 ### НЕ менять
 
@@ -68,6 +70,6 @@
 ## Done criteria
 
 - [ ] `ExportRequest.FromDocument` дефолт `stopOnFirstError = false`
-- [ ] Документация обновлена (ALGORITHM.md, ROADMAP.md, CHANGELOG.md)
+- Документация обновлена (ALGORITHM.md, ROADMAP.md; CHANGELOG.md отсутствует).
 - [ ] Сборка на 3 платформах — 0 errors
 - [ ] Git commit

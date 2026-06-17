@@ -91,7 +91,7 @@ dotnet build -c "Debug.R26"   # .NET 8.0-windows (Revit 2026)
 - [`Docs/Performance.md`](Docs/Performance.md) — performance patterns for Revit element processing
 - [`Docs/Modules.md`](Docs/Modules.md) — full module index with file tables
 - [`CONTRIBUTING.md`](CONTRIBUTING.md) — coding standards (DRY/KISS/YAGNI), layers, Nice3point reference
-- [`ROADMAP.md`](ROADMAP.md) — development roadmap with priorities M0–M7
+- [`ROADMAP.md`](ROADMAP.md) — актуальный backlog до v1.0 и после v1.0
 - [`Docs/Recommendations.md`](Docs/Recommendations.md) — strategic recommendations, risk assessment, best practices audit
 
 <!-- gitnexus:start -->

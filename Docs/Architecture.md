@@ -183,15 +183,15 @@ PrinterPdfCommand (все версии Revit)  │  DwgCommand  │  NwcCommand
   └─ PrinterPdfHandler              │  └─ DwgHandler  │  └─ NwcHandler
        └─ ExportSingleHandler (базовый класс — проверка документа, вызов координатора)
             └─ ExportCoordinator [DI: IEnumerable<IExportProcessor>]
-                 ├─ PrinterPdfProcessor  (IExportProcessor) — виртуальный принтер + PDFsharp
+                 ├─ PrinterPdfProcessor  (IExportProcessor) — виртуальный принтер + iTextSharp
                  │    ├─ PrintManager          (печать через System.Drawing.Printing)
-                 │    ├─ PdfMerger             (склейка + закладки через PDFsharp)
-                 │    └─ PrinterPdfConfig      (настройки из appsettings.json)
+                 │    ├─ PdfMerger             (склейка + закладки через iTextSharp)
+                 │    └─ PrinterPdfConfig      (singleton defaults в DI)
                  ├─ DwgExportProcessor
                  └─ NwcExportProcessor
 ```
 
-> **Важно:** старый `PdfExportProcessor` (internal Revit API через `PDFExportOptions`, `doc.Export`) **полностью удалён**. Заменён на `PrinterPdfProcessor` — печать каждого листа во временный PDF через виртуальный принтер, склейка через PDFsharp. PDF доступен на всех версиях Revit, включая 2019.
+> **Важно:** старый `PdfExportProcessor` (internal Revit API через `PDFExportOptions`, `doc.Export`) **полностью удалён**. Заменён на `PrinterPdfProcessor` — печать каждого листа во временный PDF через виртуальный принтер, склейка через iTextSharp. PDF доступен на всех версиях Revit, включая 2019.
 
 Добавить новый формат = реализовать `IExportProcessor`, хендлер, dispatched command и кнопку.
 Все процессоры и координатор резолвятся через DI — без ручного `new`.
@@ -210,7 +210,7 @@ WorkerCommand
        └─ ResultFileWriter        (атомарная запись result.json)
 ```
 
-`BimTaskExecutor` живёт в `RevitBIMFusion/Infrastructure/Worker/` и делегирует в `ExportCoordinator` из `ExportModule`. Production-исполнитель регистрируется в `ServiceCollectionBuilder` как `AddSingleton<IBimTaskExecutor, BimTaskExecutor>()`.
+`BimTaskExecutor` живёт в `RevitBIMFusion/Infrastructure/Worker/` и делегирует в `ExportCoordinator` из `ExportModule`. Исполнитель выбирается в `ServiceCollectionBuilder` по `RevitBIMFusion/appsettings.json`: `WorkerBridge.ExecutorType = "Production"` регистрирует `BimTaskExecutor`, `"Mock"` регистрирует `MockBimTaskExecutor`.
 
 > **Это не feature module**, хотя и зарегистрирован через `WorkerBridgeModule.RegisterServices(...)` и имеет кнопку на риббоне. Это **bridge** — адаптер к внешней системе. Когда появится второй bridge (REST API, MS Teams) — выделить в `Bridges/WorkerBridge/` отдельной подпапкой.
 

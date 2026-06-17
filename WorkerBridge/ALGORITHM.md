@@ -13,7 +13,7 @@
 3. `WorkerCommandHandler.ResolveTaskFilePath` сканирует `Environment.GetCommandLineArgs()`,
    находит первый существующий `*.json` — это и есть task-файл.
 4. `TaskFileParser.Parse` десериализует `TaskFile` с обязательной проверкой `commandText`, `filePath`, `resultFilePath`.
-5. `IBimTaskExecutor.Execute` (BimTaskExecutor → ExportCoordinator) выполняет команду.
+5. `IBimTaskExecutor.Execute` выполняет команду. Реализация выбирается хостом через `WorkerBridge.ExecutorType`: `Production` → `BimTaskExecutor` → `ExportCoordinator`, `Mock` → `MockBimTaskExecutor`.
 6. `ResultFileWriter.Write` атомарно пишет `ResultFile` в `task.resultFilePath` (`.tmp` → rename).
 
 ### Manual debug (кнопка риббона "Worker")
@@ -38,8 +38,18 @@
 `ExportModule` передаёт штатные ошибки экспорта в `ExportResult.Failure(message)`, а `BimTaskExecutor` записывает этот текст в `ResultFile.Failed(message)`.
 
 - Для экспорта листов пустой, отсутствующий или состоящий только из пробелов `SheetName` — ошибка, а не предупреждение.
-- Такие ошибки должны быть накоплены в `StringBuilder` вместе с другими ошибками операции и переданы одним сообщением.
+- Такие ошибки должны быть накоплены через `ErrorCollector` вместе с другими ошибками операции и переданы одним сообщением.
 - Сообщение по пустому `SheetName` должно содержать контекст листа, минимум `SheetNumber`, чтобы можно было показать пользователю, какой лист нужно исправить.
+
+### TaskFile.options
+
+`BimTaskExecutor` читает только whitelist ключей:
+
+| Ключ | Поведение |
+|------|-----------|
+| `continueOnError` | `true` → продолжать экспорт листов после ошибки; `false` или отсутствие → останов на первой ошибке для WorkerBridge |
+| `openFolder` | `true` → открыть Explorer после успешного экспорта; default в WorkerBridge — `false` |
+| `addBookmarks`, `paperFormat`, `orientation`, `dpi` | PDF-related ключи сейчас логируются как follow-up к `PrinterPdfConfig` |
 
 ---
 
@@ -49,11 +59,13 @@
 - `File.Move(src, dst, overwrite: true)` — только .NET 5+; для net48 `Delete + Move` под `#if NET5_0_OR_GREATER`.
 - `Environment.GetCommandLineArgs()` — единственный кросс-версионный способ получить CLI-аргументы. Сканируем все токены (кроме `args[0]`) и берём первый существующий `*.json`.
 - `OpenFileDialog` требует `UseWPF=true` в `.csproj`.
+- `contractVersion` поддерживает major version `0.x`; `ResultFile` пишет текущую версию `"0.1"`.
+- `MockBimTaskExecutor` в DEBUG имитирует задержку, в Release не блокирует UI-поток искусственным sleep.
 
 ---
 
 ## Что в плане
 
 - Поддержать команды `IFC`, `BIMDOC`, `CLASHREP`, `AUTORES`.
-- Ввести переключение исполнителя через конфиг (не правку DI).
-- Версионирование контракта (`contractVersion` в TaskFile/ResultFile).
+- Подключить JSON Schema validation к чтению TaskFile/ResultFile.
+- Синхронизировать DTO/schema/retry semantics с TelegramBot.

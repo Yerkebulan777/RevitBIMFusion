@@ -27,12 +27,27 @@ AddIn читает `TaskFile`, выполняет команду, атомарн
 
 | Поле | Тип | Обязательное | Описание |
 |------|-----|:---:|---------|
-| `contractVersion` | `string?` | ❌ | Версия контракта. Если указана — должна быть `"0.1"`. Отсутствие поля допустимо (backward compat со старыми task-файлами). Неизвестная версия → `ResultFile.Failed("Unsupported contract version: ...")`. |
+| `contractVersion` | `string?` | ❌ | Версия контракта. Если указана — должна иметь поддержанный major version `0.x`. Отсутствие поля допустимо (backward compat со старыми task-файлами). Неизвестная major version → `ResultFile.Failed("Unsupported contract version: ...")`. |
 | `commandId` | `int` | ✅ | Уникальный ID команды |
 | `commandText` | `string` | ✅ | Тип команды: `PDF`, `DWG`, `NWC` (см. таблицу ниже) |
 | `filePath` | `string` | ✅ | Абсолютный путь к `.rvt` файлу. AddIn валидирует: расширение `.rvt` + файл существует. |
 | `resultFilePath` | `string` | ✅ | Абсолютный путь куда AddIn **обязан** записать ResultFile |
-| `options` | `JsonElement?` | ❌ | Расширяемый JSON с доп. параметрами. Типизирован как `System.Text.Json.JsonElement?` чтобы не терять форму сложных JSON-объектов при десериализации. |
+| `options` | `JsonElement?` | ❌ | Расширяемый JSON с доп. параметрами. Типизирован как `System.Text.Json.JsonElement?` чтобы не терять форму сложных JSON-объектов при десериализации. Поддержанные ключи перечислены ниже; неизвестные ключи игнорируются. |
+
+### Поддержанные `options`
+
+`BimTaskExecutor` читает только небольшой whitelist ключей. Все имена сравниваются case-insensitive.
+
+| Ключ | Тип | Default | Команды | Описание |
+|------|-----|---------|---------|----------|
+| `continueOnError` | `bool` | `false` | PDF, DWG | Если `true`, экспорт продолжает обработку листов после ошибки. Внутри AddIn это инвертируется в `StopOnFirstError = false`. |
+| `openFolder` | `bool` | `false` для WorkerBridge | PDF, DWG, NWC | Если `true`, после успешного экспорта открывает папку в Explorer. Для headless/TelegramBot обычно оставлять `false`. |
+| `addBookmarks` | `bool` | текущая настройка `PrinterPdfConfig` | PDF | Сейчас логируется как принятая опция; прямое подключение к `PrinterPdfConfig` — follow-up. |
+| `paperFormat` | `string` | текущая настройка `PrinterPdfConfig` | PDF | Сейчас логируется как принятая опция; прямое подключение — follow-up. |
+| `orientation` | `string` | текущая настройка `PrinterPdfConfig` | PDF | Сейчас логируется как принятая опция; прямое подключение — follow-up. |
+| `dpi` | `number` | текущая настройка `PrinterPdfConfig` | PDF | Сейчас логируется как принятая опция; прямое подключение — follow-up. |
+
+Неизвестные ключи сохраняются в `ExportRequest.TaskOptions`, но процессоры могут их игнорировать.
 
 ---
 
@@ -117,7 +132,7 @@ Revit.exe запускается с тремя аргументами:
 
 1. Revit запускается с CLI-аргументами (см. § CLI-аргументы).
 2. `WorkerCommandHandler.ResolveTaskFilePath` находит JSON-аргумент.
-3. `TaskFileParser.Parse` десериализует JSON, валидирует обязательные поля `commandText`, `filePath`, `resultFilePath`. `BimTaskExecutor.Execute` дополнительно валидирует: `contractVersion` (если указан — должен быть `"0.1"`), `filePath` (расширение `.rvt` + файл существует).
+3. `TaskFileParser.Parse` десериализует JSON, валидирует обязательные поля `commandText`, `filePath`, `resultFilePath`. `BimTaskExecutor.Execute` дополнительно валидирует: `contractVersion` (поддерживается major version `0.x`), `filePath` (расширение `.rvt` + файл существует).
 4. При отсутствии обязательных полей кидает `InvalidDataException` (ResultFile не пишется).
 
 ---
@@ -195,8 +210,8 @@ AddIn **не нормализует** разделители путей. Все 
 
 | Документ | Файл |
 |---------|------|
-| TaskFile schema | [`Docs/TaskFile.schema.json`](TaskFile.schema.json) |
-| ResultFile schema | [`Docs/ResultFile.schema.json`](ResultFile.schema.json) |
+| TaskFile schema | [`TaskFile.schema.json`](TaskFile.schema.json) |
+| ResultFile schema | [`ResultFile.schema.json`](ResultFile.schema.json) |
 
 Схемы соответствуют реализации в `WorkerBridge/Core/Contracts.cs`. Рекомендуется использовать их для валидации на обеих сторонах.
 
@@ -210,7 +225,7 @@ AddIn **не нормализует** разделители путей. Все 
 | Запись ResultFile | `ResultFileWriter` — `WorkerBridge/Core/JsonIo.cs` |
 | TaskFile DTO | `TaskFile` — `WorkerBridge/Core/Contracts.cs` |
 | ResultFile DTO | `ResultFile` — `WorkerBridge/Core/Contracts.cs` |
-| JSON schemas | [`Docs/TaskFile.schema.json`](TaskFile.schema.json), [`Docs/ResultFile.schema.json`](ResultFile.schema.json) |
+| JSON schemas | [`TaskFile.schema.json`](TaskFile.schema.json), [`ResultFile.schema.json`](ResultFile.schema.json) |
 | Интерфейс исполнителя | `IBimTaskExecutor` — `WorkerBridge/Core/IBimTaskExecutor.cs` |
 | Production-исполнитель | `BimTaskExecutor` — `RevitBIMFusion/Infrastructure/Worker/BimTaskExecutor.cs` (делегирует в `ExportCoordinator`) |
 | Хендлер команды | `WorkerCommandHandler` — `WorkerBridge/Commands/WorkerCommandHandler.cs` |

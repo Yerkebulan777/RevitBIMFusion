@@ -5,6 +5,8 @@
 > **Метод:** Static analysis + cross-reference, без запуска кода  
 > **Охват:** ~85 .cs файлов, 5 модулей, ~6 600 LOC, 3 целевые платформы (R19 / R23 / R26)  
 > **Контекст:** Предыдущие аудиты — в [`Docs/Recommendations.md`](Recommendations.md) (best-practices score 76/100, 2026-06-15) и [`ExportModule/AGENTS.md`](../ExportModule/AGENTS.md) (M0–M1 закрыты, M2.6 in progress)
+>
+> **Исторический снапшот:** часть находок уже закрыта после аудита. Актуальный backlog ведётся в [`ROADMAP.md`](../ROADMAP.md), текущие рекомендации — в [`Docs/Recommendations.md`](Recommendations.md).
 
 ---
 
@@ -217,7 +219,7 @@ Comment "Thread.Sleep блокирует UI-поток Revit" (line 319) **пр�
 
 **Файл:** `ExportModule/Services/FileValidator.cs:23-28` vs `ExportModule/Processors/PrinterPdfProcessor.cs:80`
 
-Method defaults `retries=3, delayMs=200`, но в `PrinterPdfProcessor` вызов без параметров → defaults. **Расхождение с AGENTS.md** (line 5-6: "5×200ms").
+На момент аудита method defaults были `retries=3, delayMs=200`, а в `PrinterPdfProcessor` вызов был без параметров → defaults. **Историческое расхождение с AGENTS.md**. Текущее состояние после правок: `FileValidator` по умолчанию использует `5×100ms`.
 
 **Фикс:** сделать defaults `5, 200` в методе.
 
@@ -437,7 +439,7 @@ AGENTS.md: `WorkerCommandHandler.ResolveTaskFilePath() → сканирует CL
 ### AD-5. `ExportModule/AGENTS.md:138` — M2.6 promises → проверить реализацию
 **Файл:** `ExportModule/AGENTS.md:155-162`
 
-Promises "M2.6: bounded retry 5×200ms" — реализация в `FileValidator.cs:27-28` defaults = `3, 200` (см. H-11). **Расхождение документации и кода**.
+На момент аудита AGENTS обещал "bounded retry 5×200ms", а реализация в `FileValidator.cs` была `3×200ms` (см. H-11). **Историческое расхождение документации и кода**. Текущее состояние после правок: документация и код указывают `5×100ms`.
 
 ### AD-6. `ServiceProviderHost` — Service Locator антипаттерн
 **Файл:** `CommonUtils/Hosting/ServiceProviderHost.cs:5-34`

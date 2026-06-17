@@ -75,8 +75,7 @@ public sealed class PrinterPdfProcessor(
     {
         PrintManager printManager = doc.PrintManager;
 
-        if (!string.IsNullOrEmpty(config.PrinterName)
-            && !printManager.PrinterName.Equals(config.PrinterName, StringComparison.OrdinalIgnoreCase))
+        if (!string.IsNullOrEmpty(config.PrinterName) && !printManager.PrinterName.Equals(config.PrinterName, StringComparison.OrdinalIgnoreCase))
         {
             printManager.SelectNewPrintDriver(config.PrinterName);
         }
@@ -105,13 +104,12 @@ public sealed class PrinterPdfProcessor(
             LogGroupStart(group);
 
             SysPaperSize? paperSize = ResolvePaperSize(group);
-            if (!ApplyGroupSettings(doc, printManager, group, paperSize, errors))
+            if (!ApplyGroupSettings(doc, group, paperSize, errors))
             {
                 continue;
             }
 
-            PrintGroupSheets(
-                doc, printManager, group, revitFileName, effectiveTempDir, errors, printed);
+            PrintGroupSheets(doc, printManager, group, revitFileName, effectiveTempDir, errors, printed);
         }
     }
 
@@ -126,7 +124,6 @@ public sealed class PrinterPdfProcessor(
     /// </summary>
     private bool ApplyGroupSettings(
         Document doc,
-        PrintManager printManager,
         SheetFormatGroup group,
         SysPaperSize? paperSize,
         ErrorCollector errors)
