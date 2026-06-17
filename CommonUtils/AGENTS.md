@@ -1,32 +1,9 @@
 # CommonUtils — AI Agent Guide
 
-Общая инфраструктура: команды, хостинг, файловые утилиты. Используется всеми модулями.
+Общая инфраструктура: хостинг, файловые утилиты. Используется всеми модулями.
 
-## Команды (`Commands/`)
-
-| Файл | Тип | Назначение |
-|------|-----|-----------|
-| `ICommandHandler.cs` | Interface | `Execute(CommandContext, out string message) → Result` |
-| `RevitCommand.cs` | Generic class | Revit `IExternalCommand` обёртка; создаёт DI scope, резолвит `THandler`, ловит исключения |
-| `CommandContext.cs` | Record/class | Иммутабельный снапшот: `Document`, `UiDocument`, `ActiveView`, `Selection` |
-| `CommandBehavior.cs` | Attribute | Задаёт `TransactionMode` + `RegenerationOption`. Заменяет `[Transaction]` + `[Regeneration]`. |
-
-### Паттерн использования
-
-```csharp
-[CommandBehavior(TransactionMode.Manual, RegenerationOption.Manual)]
-public sealed class MyDispatchedCommand : RevitCommand<MyHandler>;
-
-public sealed class MyHandler(ILogger<MyHandler> logger) : ICommandHandler
-{
-    public Result Execute(CommandContext context, out string message)
-    {
-        // context.Document, context.UiDocument, context.ActiveView, context.Selection
-        message = "Done";
-        return Result.Succeeded;
-    }
-}
-```
+> **Команды (`RevitCommand`, `ICommandHandler`, `CommandContext`, `CommandBehavior`) перенесены в [`RevitUtils.Commands`](../RevitUtils/AGENTS.md#commands).**
+> CommonUtils теперь Revit-free и содержит только инфраструктурный код.
 
 ## Хостинг (`Hosting/`)
 

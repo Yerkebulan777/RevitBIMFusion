@@ -1,5 +1,5 @@
 using Autodesk.Revit.DB;
-using CommonUtils.FileSystem;
+using RevitUtils.Helpers;
 using System.IO;
 using System.Text.Json;
 
@@ -10,7 +10,6 @@ namespace ExportModule.Core;
 /// </summary>
 public class ExportRequest
 {
-    public string RevitFilePath { get; }
     public string RevitFileName { get; }
     public string BaseExportDirectory { get; }
     public bool OpenFolderAfterExport { get; }
@@ -24,14 +23,12 @@ public class ExportRequest
     public JsonElement? TaskOptions { get; }
 
     private ExportRequest(
-        string revitFilePath,
         string revitFileName,
         string baseExportDirectory,
         bool openFolderAfterExport,
         bool stopOnFirstError,
         JsonElement? taskOptions)
     {
-        RevitFilePath = revitFilePath;
         RevitFileName = revitFileName;
         BaseExportDirectory = baseExportDirectory;
         OpenFolderAfterExport = openFolderAfterExport;
@@ -45,13 +42,12 @@ public class ExportRequest
         bool stopOnFirstError = false,
         JsonElement? taskOptions = null)
     {
-        string revitFilePath = PathHelper.GetRevitFilePath(doc);
+        string revitFilePath = FilePathHelper.GetRevitFilePath(doc);
         string revitFileName = Path.GetFileNameWithoutExtension(revitFilePath);
         string? directoryName = Path.GetDirectoryName(revitFilePath);
         string baseExportDirectory = Path.Combine(directoryName ?? string.Empty, "Export");
 
         return new ExportRequest(
-            revitFilePath,
             revitFileName,
             baseExportDirectory,
             openFolderAfterExport,

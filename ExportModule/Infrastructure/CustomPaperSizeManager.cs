@@ -1,269 +1,221 @@
 using ExportModule.Infrastructure.Native;
 using Microsoft.Extensions.Logging;
-using System.Globalization;
+using System.Collections.Concurrent;
 using SysPaperSize = System.Drawing.Printing.PaperSize;
 using SysPrinterSettings = System.Drawing.Printing.PrinterSettings;
-using SysPrinterUnit = System.Drawing.Printing.PrinterUnit;
 
 namespace ExportModule.Infrastructure;
 
 /// <summary>
-/// Управление нестандартными (custom) форматами бумаги на уровне драйвера принтера.
-/// <para>
-/// Алгоритм (как в референсе <c>PrinterApiUtility.cs</c>):
-/// </para>
-/// <list type="number">
-///   <item>Нормализовать размеры (округление вверх до ближайших <c>5 мм</c>).</item>
-///   <item>Найти существующий PaperSize с допуском.</item>
-///   <item>Если не найден — создать custom формат через WinSpool <c>AddForm</c>.</item>
-/// </list>
-/// <para>
-/// Все вызовы <c>AddForm</c> защищены <see cref="Mutex"/> с именем
-/// <c>Global\\{{{AddPrinterFormat}}}</c>, чтобы параллельные процессы Revit
-/// не создали дубликаты.
-/// </para>
+/// Поиск и создание форматов бумаги на уровне драйвера принтера (WinSpool).
+/// Размеры хранятся в микрометрах (long), а сравнение с допуском выполняется в миллиметрах.
 /// </summary>
 public sealed class CustomPaperSizeManager(ILogger<CustomPaperSizeManager> logger)
 {
+    public const int Tolerance = 5000;
+    private const int MutexTimeoutSec = 30;
+    private const int PostCloseDelayMs = 1000;
+    private const double CentiInchToUm = 25.4 * 1000 / 100.0;
+
     private const string GlobalMutexName = "Global\\{{{AddPrinterFormat}}}";
 
-    /// <summary>
-    /// Нормализует размеры: округляет вверх до ближайших <paramref name="threshold"/> мм.
-    /// Возвращает пару <c>(minSide, maxSide)</c> — ширина и высота не зависят от ориентации.
-    /// </summary>
-    private static (double MinSide, double MaxSide) NormalizeDimensions(double widthMm, double heightMm, int threshold = 5)
+    private static readonly ConcurrentDictionary<string, SysPrinterSettings> _settingsCache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<(string Printer, long MinUm, long MaxUm), SysPaperSize?> _lookupCache = new();
+
+    public static bool IsPrinterInstalled(string printerName)
     {
-        double minSide = Math.Ceiling(Math.Min(widthMm, heightMm) / threshold) * threshold;
-        double maxSide = Math.Ceiling(Math.Max(widthMm, heightMm) / threshold) * threshold;
-        return (minSide, maxSide);
+        if (!string.IsNullOrWhiteSpace(printerName))
+        {
+            try
+            {
+                return GetSettings(printerName).IsValid;
+            }
+            catch
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public bool GetOrCreatePaperSize(string printerName, double widthMm, double heightMm, out SysPaperSize? paperSize)
+    {
+        if (string.IsNullOrWhiteSpace(printerName))
+        {
+            paperSize = null;
+            return false;
+        }
+
+        (long minUm, long maxUm) = ToMicrometers(widthMm, heightMm);
+        (string printerName, long minUm, long maxUm) key = (printerName, minUm, maxUm);
+
+        if (_lookupCache.TryGetValue(key, out SysPaperSize? cached))
+        {
+            paperSize = cached;
+            return cached is not null;
+        }
+
+        string formatName = $"Custom {minUm / 1000:F0} x {maxUm / 1000:F0}";
+
+        paperSize = FindPaper(printerName, formatName, minUm, maxUm);
+
+        if (paperSize is null && CreatePaperFormat(printerName, formatName, minUm, maxUm))
+        {
+            paperSize = FindPaper(printerName, formatName, minUm, maxUm);
+
+            if (paperSize is not null)
+            {
+                logger.LogInformation("Added custom paper format: {FormatName}", formatName);
+            }
+        }
+
+        _lookupCache[key] = paperSize;
+
+        if (paperSize is null)
+        {
+            logger.LogWarning("Could not obtain paper size {MinUm}x{MaxUm}um on {Printer}", minUm, maxUm, printerName);
+        }
+
+        return paperSize is not null;
     }
 
     /// <summary>
-    /// Проверяет, что принтер с указанным именем установлен в Windows.
-    /// Используется в <c>CanExport</c> для отключения кнопки, если принтер недоступен.
+    /// Поиск PaperSize по приоритету: точное имя → точный размер (мкм) → размер с допуском.
     /// </summary>
-    public static bool IsPrinterInstalled(string printerName)
+    public static SysPaperSize? FindPaper(string printerName, string formatName, long minUm, long maxUm)
     {
-        if (string.IsNullOrWhiteSpace(printerName))
+        SysPrinterSettings ps = GetSettings(printerName);
+
+        if (ps.IsValid)
+        {
+            SysPaperSize? toleranceMatch = null;
+
+            foreach (SysPaperSize size in ps.PaperSizes)
+            {
+                if (!string.Equals(size.PaperName, formatName, StringComparison.OrdinalIgnoreCase))
+                {
+                    (long curMin, long curMax) = PaperSizeToMicrometers(size);
+
+                    if (Math.Abs(curMin - minUm) < Tolerance && Math.Abs(curMax - maxUm) < Tolerance)
+                    {
+                        toleranceMatch = size;
+                    }
+                }
+
+                toleranceMatch = size;
+            }
+
+            return toleranceMatch;
+        }
+
+        return null;
+    }
+
+    private static SysPrinterSettings GetSettings(string name) => _settingsCache.GetOrAdd(name, n => new SysPrinterSettings { PrinterName = n });
+
+    private static (long MinUm, long MaxUm) ToMicrometers(double wMm, double hMm)
+    {
+        long w = (long)Math.Round(wMm * 1000, MidpointRounding.AwayFromZero);
+        long h = (long)Math.Round(hMm * 1000, MidpointRounding.AwayFromZero);
+
+        return (Math.Min(w, h), Math.Max(w, h));
+    }
+
+    private static (long MinUm, long MaxUm) PaperSizeToMicrometers(SysPaperSize s)
+    {
+        long w = (long)Math.Round(s.Width * CentiInchToUm, MidpointRounding.AwayFromZero);
+        long h = (long)Math.Round(s.Height * CentiInchToUm, MidpointRounding.AwayFromZero);
+
+        return (Math.Min(w, h), Math.Max(w, h));
+    }
+
+    private bool CreatePaperFormat(string printerName, string formatName, long minUm, long maxUm)
+    {
+        using var mutex = new Mutex(false, GlobalMutexName);
+
+        if (mutex.WaitOne(TimeSpan.FromSeconds(MutexTimeoutSec)))
+        {
+            try
+            {
+                return TryAddForm(printerName, formatName, minUm, maxUm);
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "CreatePaperFormat failed: {Message}", ex.Message);
+                return false;
+            }
+            finally
+            {
+                mutex.ReleaseMutex();
+            }
+        }
+
+        logger.LogWarning("Mutex timeout for {Format}", formatName);
+        return false;
+    }
+
+    private bool TryAddForm(string printerName, string formatName, long minUm, long maxUm)
+    {
+        if (!TryOpenPrinter(printerName, out IntPtr h))
         {
             return false;
         }
 
         try
         {
-            return SysPrinterSettings.InstalledPrinters
-                .Cast<string>()
-                .Any(p => p.Equals(printerName, StringComparison.OrdinalIgnoreCase));
+            _ = PrinterApiWrapper.DeleteForm(h, formatName);
+            PrinterApiWrapper.FormInfo1 info = BuildFormInfo(formatName, minUm, maxUm);
+            if (PrinterApiWrapper.AddForm(h, 1, ref info))
+            {
+                return true;
+            }
+
+            logger.LogWarning("AddForm failed for {Format}, Win32 error: {Error}", formatName, PrinterApiWrapper.GetLastError());
+            return false;
         }
-        catch (Exception)
+        finally
         {
-            // Если Spooler service недоступен — лучше разрешить попытку,
-            // чем заблокировать кнопку. SubmitPrint даст конкретную ошибку.
-            return true;
+            TryClosePrinter(h);
         }
     }
 
-    /// <summary>
-    /// Получает существующий формат бумаги или создаёт новый.
-    /// </summary>
-    /// <param name="printerName">Имя принтера в Windows.</param>
-    /// <param name="widthInMm">Ширина листа в мм (из TitleBlock).</param>
-    /// <param name="heightInMm">Высота листа в мм (из TitleBlock).</param>
-    /// <param name="paperSize">Найденный/созданный <see cref="SysPaperSize"/>.</param>
-    /// <param name="threshold">Допуск округления в мм (по умолчанию 5).</param>
-    /// <returns><c>true</c> если формат доступен (найден или только что создан).</returns>
-    public bool GetOrCreatePaperSize(
-        string printerName,
-        double widthInMm,
-        double heightInMm,
-        out SysPaperSize? paperSize,
-        int threshold = 5)
+    private bool TryOpenPrinter(string printerName, out IntPtr hPrinter)
     {
-        if (string.IsNullOrWhiteSpace(printerName))
+        var defaults = new PrinterApiWrapper.PrinterDefaults
         {
-            throw new ArgumentException("Printer name must be specified", nameof(printerName));
-        }
+            DesiredAccess = PrinterApiWrapper.PrinterAccessAdminister | PrinterApiWrapper.PrinterAccessUse,
+        };
 
-        (double minSide, double maxSide) = NormalizeDimensions(widthInMm, heightInMm, threshold);
-        paperSize = FindMatchingPaperSize(minSide, maxSide, threshold);
-
-        if (paperSize != null)
+        if (PrinterApiWrapper.OpenPrinter(printerName, out hPrinter, ref defaults))
         {
             return true;
         }
 
-        string formatName = string.Format(CultureInfo.InvariantCulture, "Custom {0} x {1}", minSide, maxSide);
-
-        if (CreatePaperFormat(printerName, formatName, minSide, maxSide))
-        {
-            paperSize = FindMatchingPaperSize(minSide, maxSide, threshold);
-            if (paperSize != null)
-            {
-                logger.LogInformation("Added custom paper format: {FormatName}", formatName);
-                return true;
-            }
-        }
-
-        logger.LogWarning("Failed to obtain paper size {Width}x{Height}mm on {Printer}", minSide, maxSide, printerName);
+        logger.LogWarning("OpenPrinter failed for {Printer}", printerName);
+        hPrinter = IntPtr.Zero;
         return false;
     }
 
-    /// <summary>
-    /// Ищет существующий формат бумаги в PrinterSettings, соответствующий заданным размерам.
-    /// <para>
-    /// Сравнение выполняется в <c>ThousandthsOfAnInch</c> — это единица, в которой
-    /// <see cref="SysPaperSize.Width"/> и <see cref="SysPaperSize.Height"/> возвращаются
-    /// у <c>System.Drawing.Printing.PrinterSettings.PaperSizes</c> (см. <c>PrinterUnit</c>).
-    /// </para>
-    /// </summary>
-    public static SysPaperSize? FindMatchingPaperSize(double minSideInMm, double maxSideInMm, int threshold = 5)
+    private static void TryClosePrinter(IntPtr h)
     {
-        // На net47/net48 PrinterSettings НЕ IDisposable — на net8.0-windows IDisposable.
-        // Используем явный dispose-паттерн, чтобы покрыть обе ветки.
-        SysPrinterSettings prntSettings = new();
-        try
+        if (h != IntPtr.Zero && PrinterApiWrapper.ClosePrinter(h))
         {
-            const SysPrinterUnit unitInMm = SysPrinterUnit.TenthsOfAMillimeter;
-            const SysPrinterUnit unitInInch = SysPrinterUnit.ThousandthsOfAnInch;
-
-            int toleranceInch = Convert.ToInt32(PrinterUnitConvert.Convert(threshold, unitInMm, unitInInch));
-            int searchMinSide = Convert.ToInt32(PrinterUnitConvert.Convert(minSideInMm, unitInMm, unitInInch));
-            int searchMaxSide = Convert.ToInt32(PrinterUnitConvert.Convert(maxSideInMm, unitInMm, unitInInch));
-
-            foreach (SysPaperSize size in prntSettings.PaperSizes)
-            {
-                int currentMinSide = Math.Min(size.Width, size.Height);
-                int currentMaxSide = Math.Max(size.Width, size.Height);
-
-                int diffMinSide = Math.Abs(searchMinSide - currentMinSide);
-                int diffMaxSide = Math.Abs(searchMaxSide - currentMaxSide);
-
-                if (diffMinSide < toleranceInch && diffMaxSide < toleranceInch)
-                {
-                    return size;
-                }
-            }
+            Thread.Sleep(PostCloseDelayMs);
         }
-        finally
-        {
-            (prntSettings as IDisposable)?.Dispose();
-        }
-
-        return null;
     }
 
-    /// <summary>
-    /// Создаёт custom paper size на уровне драйвера принтера через WinSpool <c>AddForm</c>.
-    /// Защищено глобальным mutex для защиты от гонок между параллельными процессами Revit.
-    /// </summary>
-    private bool CreatePaperFormat(string printerName, string formatName, double minSideInMm, double maxSideInMm)
+    private static PrinterApiWrapper.FormInfo1 BuildFormInfo(string formatName, long minUm, long maxUm)
     {
-        IntPtr hPrinter = IntPtr.Zero;
-        bool success = false;
-
-        using Mutex mutex = new(false, GlobalMutexName);
-        bool hasHandle = false;
-        try
+        int w = (int)Math.Min(minUm, int.MaxValue);
+        int h = (int)Math.Min(maxUm, int.MaxValue);
+        return new()
         {
-            hasHandle = mutex.WaitOne(TimeSpan.FromSeconds(30));
-            if (!hasHandle)
-            {
-                logger.LogWarning("Could not acquire mutex {Mutex} within 30s; skipping {Format}", GlobalMutexName, formatName);
-                return false;
-            }
-
-            // WinSpool оперирует размерами в 0.001 мм (микрометры)
-            int width = (int)(minSideInMm * 1000.0);
-            int height = (int)(maxSideInMm * 1000.0);
-
-            PrinterApiWrapper.PrinterDefaults defaults = new()
-            {
-                pDatatype = null,
-                pDevMode = IntPtr.Zero,
-                DesiredAccess = PrinterApiWrapper.PrinterAccessAdminister | PrinterApiWrapper.PrinterAccessUse,
-            };
-
-            if (!PrinterApiWrapper.OpenPrinter(printerName, out hPrinter, ref defaults))
-            {
-                logger.LogWarning("OpenPrinter failed for {Printer}", printerName);
-                return false;
-            }
-
-            // Удаляем предыдущий формат с таким же именем, если он остался
-            _ = PrinterApiWrapper.DeleteForm(hPrinter, formatName);
-
-            PrinterApiWrapper.FormInfo1 formInfo = new()
-            {
-                Flags = 0,
-                pName = formatName,
-            };
-            formInfo.Size.Width = width;
-            formInfo.Size.Height = height;
-            formInfo.ImageableArea.Left = 0;
-            formInfo.ImageableArea.Top = 0;
-            formInfo.ImageableArea.Right = width;
-            formInfo.ImageableArea.Bottom = height;
-
-            success = PrinterApiWrapper.AddForm(hPrinter, 1, ref formInfo);
-            if (!success)
-            {
-                int error = PrinterApiWrapper.GetLastError();
-                logger.LogWarning("AddForm failed for {Format}, Win32 error: {Error}", formatName, error);
-            }
-        }
-        catch (Exception ex)
-        {
-            logger.LogError(ex, "CreatePaperFormat failed: {Message}", ex.Message);
-        }
-        finally
-        {
-            if (hasHandle)
-            {
-                try
-                { mutex.ReleaseMutex(); }
-                catch (ApplicationException) { /* mutex wasn't owned */ }
-            }
-
-            if (hPrinter != IntPtr.Zero)
-            {
-                _ = PrinterApiWrapper.ClosePrinter(hPrinter);
-                // Пауза чтобы spooler обработал изменения формы
-                Thread.Sleep(500);
-            }
-        }
-
-        return success;
-    }
-}
-
-/// <summary>
-/// Конвертер единиц для System.Drawing.Printing (т.к. этот API не предоставляет
-/// встроенного конвертера в .NET 8). Реализован через коэффициенты.
-/// </summary>
-internal static class PrinterUnitConvert
-{
-    public static double Convert(double value, SysPrinterUnit from, SysPrinterUnit to)
-    {
-        if (from == to)
-        {
-            return value;
-        }
-
-        // Сначала в сотые доли мм (базовая единица)
-        double hundredthsMm = from switch
-        {
-            SysPrinterUnit.Display => value / 100.0,
-            SysPrinterUnit.TenthsOfAMillimeter => value / 10.0,
-            SysPrinterUnit.ThousandthsOfAnInch => value * 25.4 / 1000.0,
-            _ => throw new ArgumentOutOfRangeException(nameof(from), from, "Unsupported PrinterUnit"),
-        };
-
-        return to switch
-        {
-            SysPrinterUnit.Display => hundredthsMm * 100.0,
-            SysPrinterUnit.TenthsOfAMillimeter => hundredthsMm * 10.0,
-            SysPrinterUnit.ThousandthsOfAnInch => hundredthsMm * 1000.0 / 25.4,
-            _ => throw new ArgumentOutOfRangeException(nameof(to), to, "Unsupported PrinterUnit"),
+            pName = formatName,
+            Size = { Width = w, Height = h },
+            ImageableArea = { Left = 0, Top = 0, Right = w, Bottom = h },
         };
     }
+
+
 }

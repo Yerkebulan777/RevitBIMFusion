@@ -18,88 +18,143 @@ public sealed class PdfMerger(ILogger<PdfMerger> logger)
     /// </summary>
     /// <param name="items">Пары (модель листа, путь к файлу).</param>
     /// <param name="outputPath">Путь к итоговому файлу.</param>
-    /// <param name="addBookmarks">Добавлять ли закладки.</param>
+    /// <param name="addBookmarks">Добавлять ли закладки (по умолчанию true).</param>
     /// <returns>True, если успешно.</returns>
-    public bool Combine(IReadOnlyList<(SheetModel Sheet, string TempFilePath)>? items, string outputPath,  bool addBookmarks)
+    public bool Combine(IReadOnlyList<(SheetModel Sheet, string TempFilePath)>? items, string outputPath, bool addBookmarks = true)
     {
-        if (items is not null && items.Count != 0)
+        if (items is null || items.Count == 0)
         {
-            if (File.Exists(outputPath))
-            {
-                File.Delete(outputPath);
-            }
-
-            try
-            {
-                using FileStream stream = new(outputPath, FileMode.Create);
-                using Document document = new();
-                using PdfCopy copy = new(document, stream);
-                document.Open();
-
-                int totalPages = 0;
-
-                foreach ((SheetModel sheet, string tempPath) in items)
-                {
-                    if (!File.Exists(tempPath))
-                    {
-                        logger.LogWarning("Temp PDF not found, skipping: {Path}", tempPath);
-                        continue;
-                    }
-
-                    using PdfReader reader = new(tempPath);
-                    int pageCount = reader.NumberOfPages;
-
-                    for (int pageNum = 1; pageNum <= pageCount; pageNum++)
-                    {
-                        try
-                        {
-                            PdfImportedPage page = copy.GetImportedPage(reader, pageNum);
-                            int absolutePage = ++totalPages;
-                            copy.AddPage(page);
-
-                            if (addBookmarks && pageNum == 1)
-                            {
-                                // Закладка на первую страницу листа.
-                                string title = string.IsNullOrEmpty(sheet.SheetNumber)
-                                    ? sheet.SheetName
-                                    : $"{sheet.SheetNumber} — {sheet.SheetName}";
-                                _ = new PdfOutline(
-                                    copy.RootOutline,
-                                    PdfAction.GotoLocalPage(absolutePage, new PdfDestination(PdfDestination.FIT), copy),
-                                    title);
-                            }
-                        }
-                        catch (Exception ex)
-                        {
-                            logger.LogError(ex, "Failed to add page {Page} from {Path}", pageNum, tempPath);
-                        }
-                    }
-                }
-
-                logger.LogInformation("Merged {Sheets} sheets → {Pages} pages → {Output}", items.Count, totalPages, Path.GetFileName(outputPath));
-
-                if (totalPages == 0)
-                {
-                    logger.LogError("Merge produced 0 pages; deleting output file");
-                    if (File.Exists(outputPath))
-                    {
-                        File.Delete(outputPath);
-                    }
-
-                    return false;
-                }
-
-                return true;
-            }
-            catch (Exception ex)
-            {
-                logger.LogError(ex, "PDF merge failed: {Message}", ex.Message);
-                return false;
-            }
+            logger.LogWarning("PdfMerger.Combine called with empty items list");
+            return false;
         }
 
-        // Ошибка: пустой список файлов.
-        logger.LogWarning("PdfMerger.Combine called with empty items list");
-        return false;
+        // iTextSharp не перезаписывает существующий файл.
+        if (File.Exists(outputPath))
+        {
+            File.Delete(outputPath);
+        }
+
+        try
+        {
+            int totalPages = MergePages(items, outputPath, addBookmarks);
+            return FinalizeMerge(items.Count, totalPages, outputPath);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "PDF merge failed: {Message}", ex.Message);
+            TryDeleteOutput(outputPath);
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Открывает <see cref="PdfCopy"/> на запись и прогоняет все страницы.
+    /// Возвращает количество записанных страниц.
+    /// </summary>
+    private int MergePages(
+        IReadOnlyList<(SheetModel Sheet, string TempFilePath)> items,
+        string outputPath,
+        bool addBookmarks)
+    {
+        using FileStream stream = new(outputPath, FileMode.Create);
+        using Document document = new();
+        using PdfCopy copy = new(document, stream);
+        document.Open();
+
+        int totalPages = 0;
+
+        foreach ((SheetModel sheet, string tempPath) in items)
+        {
+            totalPages = AppendSheetPages(copy, sheet, tempPath, addBookmarks, totalPages);
+        }
+
+        return totalPages;
+    }
+
+    /// <summary>
+    /// Добавляет все страницы одного листа в <see cref="PdfCopy"/>.
+    /// Закладка ставится только на первую страницу (для многостраничных листов).
+    /// Возвращает обновлённый счётчик totalPages.
+    /// </summary>
+    private int AppendSheetPages(PdfCopy copy, SheetModel sheet, string tempPath, bool addBookmarks, int totalPages)
+    {
+        if (!File.Exists(tempPath))
+        {
+            logger.LogWarning("Temp PDF not found, skipping: {Path}", tempPath);
+            return totalPages;
+        }
+
+        using PdfReader reader = new(tempPath);
+
+        for (int pageNum = 1; pageNum <= reader.NumberOfPages; pageNum++)
+        {
+            totalPages = AppendSinglePage(copy, sheet, reader, pageNum, addBookmarks, totalPages);
+        }
+
+        return totalPages;
+    }
+
+    /// <summary>
+    /// Добавляет одну страницу в <see cref="PdfCopy"/>; ставит закладку если это первая
+    /// страница листа и <paramref name="addBookmarks"/> = true.
+    /// </summary>
+    private int AppendSinglePage(PdfCopy copy, SheetModel sheet, PdfReader reader, int pageNum, bool addBookmarks, int totalPages)
+    {
+        try
+        {
+            PdfImportedPage page = copy.GetImportedPage(reader, pageNum);
+            int absolutePage = ++totalPages;
+            copy.AddPage(page);
+
+            if (addBookmarks && pageNum == 1)
+            {
+                AddBookmark(copy, absolutePage, BuildBookmarkTitle(sheet));
+            }
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Failed to add page {Page} from {Path}", pageNum, reader.ToString());
+        }
+
+        return totalPages;
+    }
+
+    private static void AddBookmark(PdfCopy copy, int absolutePage, string title)
+    {
+        _ = new PdfOutline(
+            copy.RootOutline,
+            PdfAction.GotoLocalPage(absolutePage, new PdfDestination(PdfDestination.FIT), copy),
+            title);
+    }
+
+    private static string BuildBookmarkTitle(SheetModel sheet) =>
+        string.IsNullOrEmpty(sheet.SheetNumber)
+            ? sheet.SheetName
+            : $"{sheet.SheetNumber} — {sheet.SheetName}";
+
+    /// <summary>
+    /// Логирует результат merge и удаляет пустой выходной файл (если страниц 0).
+    /// </summary>
+    private bool FinalizeMerge(int sheetCount, int totalPages, string outputPath)
+    {
+        if (totalPages == 0)
+        {
+            logger.LogError("Merge produced 0 pages; deleting output file");
+            TryDeleteOutput(outputPath);
+            return false;
+        }
+
+        logger.LogInformation(
+            "Merged {Sheets} sheets → {Pages} pages → {Output}",
+            sheetCount, totalPages, Path.GetFileName(outputPath));
+        return true;
+    }
+
+    private static void TryDeleteOutput(string outputPath)
+    {
+        if (File.Exists(outputPath))
+        {
+            File.Delete(outputPath);
+        }
     }
 }

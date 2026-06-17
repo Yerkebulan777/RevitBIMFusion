@@ -73,7 +73,7 @@ Per-group настройка печати и поддержка нестанда
 
 ```
 [Риббон]  PrinterPdfCommand │ DwgCommand │ NwcCommand
-              └─ RevitCommand<PrinterPdfHandler> (CommonUtils)
+              └─ RevitCommand<PrinterPdfHandler> (RevitUtils.Commands)
               └─ RevitCommand<DwgHandler>
               └─ RevitCommand<NwcHandler>
                    └─ DI-scope → ExportSingleHandler.Execute(...)

@@ -33,14 +33,13 @@ public sealed class SheetFormatGrouper(ILogger<SheetFormatGrouper> logger)
     /// Группирует листы по формату. Возвращает непустой список, либо пустой (если на входе пусто).
     /// </summary>
     /// <param name="sheets">Листы, уже отсортированные по SheetNumber.</param>
-    /// <param name="toleranceMm">Допуск в мм для сравнения с ISO (по умолчанию 5).</param>
-    public IReadOnlyList<SheetFormatGroup> Group(IReadOnlyList<SheetModel> sheets, int toleranceMm = 5)
+    /// <param name="toleranceMm">Допуск в мм для сравнения с ISO и округления размеров.</param>
+    public IReadOnlyList<SheetFormatGroup> Group(IReadOnlyList<SheetModel> sheets, int toleranceMm)
     {
         if (sheets is null)
         {
             throw new ArgumentNullException(nameof(sheets));
         }
-
         if (sheets.Count == 0)
         {
             return [];
@@ -50,7 +49,7 @@ public sealed class SheetFormatGrouper(ILogger<SheetFormatGrouper> logger)
 
         foreach (SheetModel sheet in sheets)
         {
-            if (sheet.WidthInMm <= 0 || sheet.HeightInMm <= 0)
+            if (!TryNormalize(sheet, toleranceMm, out double minSide, out double maxSide))
             {
                 logger.LogWarning(
                     "Skipping sheet {Sheet} — invalid dimensions {Width}x{Height}mm",
@@ -58,30 +57,8 @@ public sealed class SheetFormatGrouper(ILogger<SheetFormatGrouper> logger)
                 continue;
             }
 
-            // Нормализация: всегда (min, max) — ориентация определяется отдельно
-            double minSide = Math.Min(sheet.WidthInMm, sheet.HeightInMm);
-            double maxSide = Math.Max(sheet.WidthInMm, sheet.HeightInMm);
-
-            // Округление до toleranceMm для устойчивости к дробным размерам
-            minSide = Math.Ceiling(minSide / toleranceMm) * toleranceMm;
-            maxSide = Math.Ceiling(maxSide / toleranceMm) * toleranceMm;
-
             string formatName = ResolveFormatName(minSide, maxSide, toleranceMm);
-            PageOrientationType orientation = sheet.Orientation;
-
-            if (!groups.TryGetValue(formatName, out SheetFormatGroup? group))
-            {
-                group = new SheetFormatGroup
-                {
-                    FormatName = formatName,
-                    MinSideMm = minSide,
-                    MaxSideMm = maxSide,
-                    Orientation = orientation,
-                    IsColorEnabled = sheet.IsColorEnabled,
-                };
-                groups[formatName] = group;
-            }
-
+            SheetFormatGroup group = GetOrCreateGroup(groups, formatName, sheet, minSide, maxSide);
             group.Sheets.Add(sheet);
         }
 
@@ -96,7 +73,7 @@ public sealed class SheetFormatGrouper(ILogger<SheetFormatGrouper> logger)
     /// Сопоставляет (min, max) с ISO форматом. Если не попадает в A0-A4 в пределах
     /// допуска — возвращает <c>"Custom {min} x {max}"</c>.
     /// </summary>
-    public static string ResolveFormatName(double minSideMm, double maxSideMm, int toleranceMm = 5)
+    public static string ResolveFormatName(double minSideMm, double maxSideMm, int toleranceMm)
     {
         foreach ((string name, int isoMin, int isoMax) in IsoFormats)
         {
@@ -108,5 +85,47 @@ public sealed class SheetFormatGrouper(ILogger<SheetFormatGrouper> logger)
         }
 
         return string.Format(CultureInfo.InvariantCulture, "Custom {0:F0} x {1:F0}", minSideMm, maxSideMm);
+    }
+
+    /// <summary>
+    /// Нормализует размеры листа: short side, long side, оба округлены вверх до <paramref name="toleranceMm"/>.
+    /// Округление — для устойчивости к дробным значениям из TitleBlock.
+    /// </summary>
+    private static bool TryNormalize(SheetModel sheet, int toleranceMm, out double minSide, out double maxSide)
+    {
+        if (sheet.WidthInMm <= 0 || sheet.HeightInMm <= 0)
+        {
+            minSide = 0;
+            maxSide = 0;
+            return false;
+        }
+
+        minSide = Math.Ceiling(Math.Min(sheet.WidthInMm, sheet.HeightInMm) / toleranceMm) * toleranceMm;
+        maxSide = Math.Ceiling(Math.Max(sheet.WidthInMm, sheet.HeightInMm) / toleranceMm) * toleranceMm;
+        return true;
+    }
+
+    private static SheetFormatGroup GetOrCreateGroup(
+        Dictionary<string, SheetFormatGroup> groups,
+        string formatName,
+        SheetModel firstSheet,
+        double minSide,
+        double maxSide)
+    {
+        if (groups.TryGetValue(formatName, out SheetFormatGroup? existing))
+        {
+            return existing;
+        }
+
+        SheetFormatGroup created = new()
+        {
+            FormatName = formatName,
+            MinSideMm = minSide,
+            MaxSideMm = maxSide,
+            Orientation = firstSheet.Orientation,
+            IsColorEnabled = firstSheet.IsColorEnabled,
+        };
+        groups[formatName] = created;
+        return created;
     }
 }

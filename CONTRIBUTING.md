@@ -321,6 +321,12 @@ var rooms = new FilteredElementCollector(doc)
 
 ### 5. Обработка ошибок (M3.6)
 
+- [ ] **Запрещено множественное `try/catch` в одном методе** — нечитаемо. Метод должен содержать максимум один `try/catch`.
+- [ ] **`try/catch` заменять на guard clauses** (проверки с `if/return`) где возможно:
+     - Вместо `try { obj = GetX() ?? throw; } catch { ... }` → `var x = GetX(); if (x is null) { log; return; }`
+     - `GetRequiredService<T>()` → `GetService<T>()` + `if (handler is null) { log; return; }`
+     - `try { Capture(...) }` → `if (!TryCapture(..., out context, out error)) { log; return; }`
+- [ ] **Единственный допустимый `try/catch`** — вызов внешнего/непредсказуемого кода (например, `handler.Execute()`).
 - [ ] **Нет `Debug.Fail` / `Debug.WriteLine`** в production-коде (только под `#if DEBUG` с WHY).
 - [ ] **`catch` всегда логирует** с контекстом: `LogError(ex, "...")`. Пустой `catch { }` запрещён.
 - [ ] **Static helpers** с потенциальными ошибками принимают `ILogger? = null`.

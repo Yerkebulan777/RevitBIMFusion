@@ -5,9 +5,9 @@ using SysPaperSize = System.Drawing.Printing.PaperSize;
 namespace ExportModule.Infrastructure;
 
 /// <summary>
-/// Управляет настройками печати Revit (<see cref="Autodesk.Revit.DB.PrintParameters"/>)
-/// на уровне текущего <c>InSession</c> PrintSetting — без создания постоянных
-/// именованных настроек в документе.
+/// Управляет настройками печати Revit (<see cref="PrintParameters"/>) на уровне
+/// текущего <c>InSession</c> PrintSetting — без создания постоянных именованных
+/// настроек в документе.
 /// <para>
 /// Это позволяет переключать формат бумаги между группами листов внутри одного
 /// экспорта, не модифицируя проект постоянно (транзакция не требуется).
@@ -25,8 +25,8 @@ public sealed class PrintSettingsManager(ILogger<PrintSettingsManager> logger)
     /// т.к. InSession PrintSetting — транзитный объект.
     /// </summary>
     /// <param name="doc">Документ Revit (для доступа к PrintManager).</param>
-    /// <param name="printerName">Имя принтера (для выбора драйвера, если нужно).</param>
-    /// <param name="formatName">Имя формата для логов (например <c>"A4"</c> или <c>"Custom 297 x 210"</c>).</param>
+    /// <param name="printerName">Имя принтера (для логов).</param>
+    /// <param name="formatName">Имя формата (например <c>"A4"</c> или <c>"Custom 297 x 210"</c>).</param>
     /// <param name="orientation">Ориентация страницы (определяется по w/h группы).</param>
     /// <param name="colorEnabled">Цветная печать.</param>
     /// <param name="paperSize">PaperSize в System.Drawing.Printing (найденный или только что созданный).</param>
@@ -58,47 +58,29 @@ public sealed class PrintSettingsManager(ILogger<PrintSettingsManager> logger)
         try
         {
             PrintManager printManager = doc.PrintManager;
-            PrintSetup printSetup = printManager.PrintSetup;
 
-            // Убедимся, что используем InSession (transient) — не трогаем сохранённые настройки проекта.
-            printSetup.CurrentPrintSetting = printSetup.InSession;
-            IPrintSetting currentPrintSetting = printSetup.CurrentPrintSetting;
-            PrintParameters printParameters = currentPrintSetting.PrintParameters;
-
-            // Стандартные параметры качества — портированы из референса
-            printParameters.ViewLinksinBlue = false;
-            currentPrintSetting.PrintParameters.HideReforWorkPlanes = true;
-            currentPrintSetting.PrintParameters.HideUnreferencedViewTags = true;
-            currentPrintSetting.PrintParameters.HideCropBoundaries = true;
-            currentPrintSetting.PrintParameters.HideScopeBoxes = true;
-            currentPrintSetting.PrintParameters.MaskCoincidentLines = false;
-            currentPrintSetting.PrintParameters.ReplaceHalftoneWithThinLines = false;
-            currentPrintSetting.PrintParameters.ZoomType = ZoomType.Zoom;
-            currentPrintSetting.PrintParameters.RasterQuality = RasterQualityType.Medium;
-            currentPrintSetting.PrintParameters.PaperPlacement = PaperPlacementType.Margins;
-            currentPrintSetting.PrintParameters.HiddenLineViews = HiddenLineViewsType.VectorProcessing;
-            currentPrintSetting.PrintParameters.ColorDepth = colorEnabled ? ColorDepthType.Color : ColorDepthType.BlackLine;
-            currentPrintSetting.PrintParameters.PageOrientation = orientation;
-
-            // PaperSize из WinSpool (в единицах 0.001 мм или 0.001 дюйма) → нужно преобразовать
-            // в PaperSize из Revit (которое берётся из PrintManager.PaperSizes по имени).
+            // Конвертация SysPaperSize (System.Drawing.Printing) → Revit PaperSize по имени.
+            // PrintManager.PaperSizes содержит список, который Revit знает для текущего драйвера.
             PaperSize? revitPaperSize = FindRevitPaperSize(printManager, paperSize.PaperName);
-            if (revitPaperSize != null)
+            if (revitPaperSize is null)
             {
-                currentPrintSetting.PrintParameters.PaperSize = revitPaperSize;
-                currentPrintSetting.PrintParameters.Zoom = 100;
-                currentPrintSetting.PrintParameters.MarginType = MarginType.PrinterLimit;
-
-                printManager.PrintSetup.CurrentPrintSetting = currentPrintSetting;
-                printManager.Apply();
-
-                logger.LogInformation("Print setting applied: {Format} ({Width}x{Height} on {Printer})",
-                    formatName, paperSize.Width, paperSize.Height, printerName);
-                return true;
+                logger.LogWarning("Revit PaperSize not found for {Format} on {Printer}", formatName, printerName);
+                return false;
             }
 
-            logger.LogWarning("Revit PaperSize not found for {Format} on {Printer}", formatName, printerName);
-            return false;
+            IPrintSetting printSetting = EnsureInSessionPrintSetting(printManager);
+            PrintParameters pp = printSetting.PrintParameters;
+
+            ApplyQualityParameters(pp);
+            ApplyFormat(pp, revitPaperSize, orientation, colorEnabled);
+
+            printManager.PrintSetup.CurrentPrintSetting = printSetting;
+            printManager.Apply();
+
+            logger.LogInformation(
+                "Print setting applied: {Format} ({Width}x{Height} on {Printer})",
+                formatName, paperSize.Width, paperSize.Height, printerName);
+            return true;
         }
         catch (Exception ex)
         {
@@ -121,11 +103,7 @@ public sealed class PrintSettingsManager(ILogger<PrintSettingsManager> logger)
         try
         {
             PrintManager printManager = doc.PrintManager;
-            if (!string.IsNullOrWhiteSpace(printerName)
-                && !printManager.PrinterName.Equals(printerName, StringComparison.OrdinalIgnoreCase))
-            {
-                printManager.SelectNewPrintDriver(printerName);
-            }
+            EnsurePrinterSelected(printManager, printerName);
 
             printManager.PrintSetup.CurrentPrintSetting = printManager.PrintSetup.InSession;
             printManager.Apply();
@@ -133,6 +111,58 @@ public sealed class PrintSettingsManager(ILogger<PrintSettingsManager> logger)
         catch (Exception ex)
         {
             logger.LogWarning(ex, "RestoreDefaultSettings failed for {Printer}", printerName);
+        }
+    }
+
+    /// <summary>
+    /// Переключает <see cref="PrintSetup.CurrentPrintSetting"/> на <see cref="PrintSetup.InSession"/>
+    /// (transient) — чтобы модификации не записывались в файл проекта.
+    /// </summary>
+    private static IPrintSetting EnsureInSessionPrintSetting(PrintManager printManager)
+    {
+        PrintSetup printSetup = printManager.PrintSetup;
+        printSetup.CurrentPrintSetting = printSetup.InSession;
+        return printSetup.CurrentPrintSetting;
+    }
+
+    /// <summary>
+    /// Стандартные параметры качества печати (портированы из референса <c>RevitBIMTool</c>).
+    /// Применяются к каждой группе — они одинаковы для всех форматов.
+    /// </summary>
+    private static void ApplyQualityParameters(PrintParameters pp)
+    {
+        pp.ViewLinksinBlue = false;
+        pp.HideReforWorkPlanes = true;
+        pp.HideUnreferencedViewTags = true;
+        pp.HideCropBoundaries = true;
+        pp.HideScopeBoxes = true;
+        pp.MaskCoincidentLines = false;
+        pp.ReplaceHalftoneWithThinLines = false;
+        pp.ZoomType = ZoomType.Zoom;
+        pp.Zoom = 100;
+        pp.RasterQuality = RasterQualityType.Medium;
+        pp.PaperPlacement = PaperPlacementType.Margins;
+        pp.MarginType = MarginType.PrinterLimit;
+        pp.HiddenLineViews = HiddenLineViewsType.VectorProcessing;
+    }
+
+    /// <summary>
+    /// Параметры, специфичные для формата: PaperSize, ориентация, цвет.
+    /// Меняются на каждой группе.
+    /// </summary>
+    private static void ApplyFormat(PrintParameters pp, PaperSize revitPaperSize, PageOrientationType orientation, bool colorEnabled)
+    {
+        pp.PaperSize = revitPaperSize;
+        pp.PageOrientation = orientation;
+        pp.ColorDepth = colorEnabled ? ColorDepthType.Color : ColorDepthType.BlackLine;
+    }
+
+    private static void EnsurePrinterSelected(PrintManager printManager, string printerName)
+    {
+        if (!string.IsNullOrWhiteSpace(printerName)
+            && !printManager.PrinterName.Equals(printerName, StringComparison.OrdinalIgnoreCase))
+        {
+            printManager.SelectNewPrintDriver(printerName);
         }
     }
 

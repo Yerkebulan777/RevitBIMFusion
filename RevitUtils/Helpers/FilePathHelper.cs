@@ -3,7 +3,7 @@ using CommonUtils.FileSystem;
 
 namespace RevitUtils.Helpers;
 
-internal static class FilePathHelper
+public static class FilePathHelper
 {
     public static string GetProjectDirectory(Document doc, out string revitFilePath)
     {

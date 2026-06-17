@@ -1,4 +1,3 @@
-using Autodesk.Revit.DB;
 using Microsoft.Extensions.Logging;
 using System.IO;
 
@@ -7,28 +6,6 @@ namespace CommonUtils.FileSystem;
 public static class PathHelper
 {
     private static readonly string[] SectionAcronyms = { "AR", "AS", "APT", "KJ", "KR", "KG", "OV", "VK", "EOM", "EM", "PS", "SS", "OViK", "APT", "BIM" };
-
-    public static string GetProjectDirectory(Document doc, out string revitFilePath)
-    {
-        revitFilePath = GetRevitFilePath(doc);
-        return LocateDirectory(revitFilePath, "*PROJECT*");
-    }
-
-    public static string GetExportDirectory(Document doc, out string revitFilePath, string folderName)
-    {
-        revitFilePath = GetRevitFilePath(doc);
-        return DetermineDirectory(revitFilePath, folderName);
-    }
-
-    public static string GetRevitFilePath(Document document)
-    {
-        if (document.IsWorkshared && !document.IsDetached)
-        {
-            ModelPath modelPath = document.GetWorksharingCentralModelPath();
-            return ModelPathUtils.ConvertModelPathToUserVisiblePath(modelPath);
-        }
-        return document.PathName;
-    }
 
     /// <summary>
     /// Searches for a directory matching <paramref name="pattern"/> in the parent of <paramref name="filePath"/>.
@@ -388,6 +365,55 @@ public static class PathHelper
         catch
         {
             return 0;
+        }
+    }
+
+    /// <summary>
+    /// Validates whether the specified path is a valid file system path.
+    /// Checks for invalid characters, empty file name, and resolvable full path.
+    /// </summary>
+    public static bool IsValidFilePath(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return false;
+        }
+
+        try
+        {
+            char[] invalidChars = Path.GetInvalidPathChars();
+            if (path.IndexOfAny(invalidChars) >= 0)
+            {
+                return false;
+            }
+
+            string fileName = Path.GetFileName(path);
+            if (string.IsNullOrEmpty(fileName))
+            {
+                return false;
+            }
+
+            char[] invalidFileNameChars = Path.GetInvalidFileNameChars();
+            if (fileName.IndexOfAny(invalidFileNameChars) >= 0)
+            {
+                return false;
+            }
+
+            string baseName = Path.GetFileNameWithoutExtension(path);
+            if (string.IsNullOrEmpty(baseName))
+            {
+                return false;
+            }
+
+            string fullPath = Path.GetFullPath(path);
+            return !string.IsNullOrEmpty(fullPath);
+        }
+        catch (Exception ex) when (ex is ArgumentException
+                                    or PathTooLongException
+                                    or NotSupportedException
+                                    or IOException)
+        {
+            return false;
         }
     }
 }

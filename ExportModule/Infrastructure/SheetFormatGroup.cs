@@ -36,7 +36,8 @@ public sealed class SheetFormatGroup
     public PageOrientationType Orientation { get; set; }
 
     /// <summary>
-    /// Цветная печать. Значение наследуется из <see cref="Configuration.PrinterPdfConfig.UseColor"/>.
+    /// Цветная печать. Значение наследуется из <see cref="RevitUtils.Models.SheetModel.IsColorEnabled"/>
+    /// первого листа группы.
     /// </summary>
     public bool IsColorEnabled { get; set; }
 

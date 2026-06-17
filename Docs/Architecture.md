@@ -5,8 +5,8 @@
 ```
 RevitBIMFusion.sln
 ├── RevitBIMFusion/          # Host: точка входа, DI, риббон, диспетчеры команд
-├── CommonUtils/             # Infrastructure: инфраструктура команд, хостинг
-├── RevitUtils/              # Infrastructure: хелперы Revit API
+├── CommonUtils/             # Infrastructure: хостинг, файловые утилиты
+├── RevitUtils/              # Infrastructure: команды (RevitCommand, ICommandHandler) + хелперы Revit API
 ├── ExportModule/            # Module (feature): экспорт PDF/DWG/NWC
 └── WorkerBridge/            # Bridge (adapter): принимает задачи через JSON-контракт (TaskFile/ResultFile)
 ```
@@ -20,7 +20,7 @@ RevitBIMFusion.sln
 | **Host** | `RevitBIMFusion/` | Точка входа AddIn, DI-корень, риббон, dispatched commands. Один в решении. | Реализует `IExternalApplication` (`Application.cs`). Содержит `ServiceCollectionBuilder.Build()`. |
 | **Module** (feature) | `ExportModule/` | Пользовательская фича. Делает что-то полезное **в Revit**. | Имеет кнопку(и) на риббоне. Имеет handler(ы), реализующие `ICommandHandler`. Фича = «X в Revit». |
 | **Bridge** (adapter) | `WorkerBridge/` | Адаптер к внешней системе через контракт `TaskFile`/`ResultFile`. | Имеет кнопку на риббоне, но фича — **не** «сделать X в Revit», а «принять задачу от внешней системы и выполнить её». Реализует transport-протокол, а не Revit-операцию. |
-| **Infrastructure** | `CommonUtils/`, `RevitUtils/` | Stateless хелперы и примитивы. Используются другими проектами. | **Не имеют** собственных dispatched commands. Не имеют собственных кнопок. |
+| **Infrastructure** | `CommonUtils/`, `RevitUtils/` | Stateless хелперы и примитивы. `CommonUtils` — хостинг, файловые утилиты; `RevitUtils` — команды (`RevitCommand`, `ICommandHandler`) + Revit API хелперы. Используются другими проектами. | **Не имеют** собственных dispatched commands. Не имеют собственных кнопок. |
 
 > **Терминологическая оговорка:** «Module» в `XxxModule.RegisterServices(IServiceCollection)` относится к **DI-регистрации** (статический метод для регистрации сервисов), а **не** к архитектурной категории «feature module». `WorkerBridgeModule` — это DI-класс в **bridge**-проекте. `ExportModuleModule` — это DI-класс в **feature-module**-проекте. Переименование этих классов (например, `WorkerBridgeRegistrator`, `ExportModuleRegistrator`) — отдельный рефакторинг, не закрытый этой правкой.
 
@@ -154,7 +154,7 @@ public static class YourModule
 | `ActiveView` | `View` | Текущий активный вид |
 | `Selection` | `Selection` | Текущее выделение |
 
-> Не используйте статический `Context.UiApplication` из Nice3point.Revit.Toolkit — используйте `CommandContext`. Детали реализации — [`CommonUtils/AGENTS.md`](../CommonUtils/AGENTS.md).
+> Не используйте статический `Context.UiApplication` из Nice3point.Revit.Toolkit — используйте `CommandContext`. Детали реализации — [`RevitUtils/AGENTS.md`](../RevitUtils/AGENTS.md).
 
 ---
 

@@ -63,8 +63,8 @@ dotnet build -c "Debug.R26"   # .NET 8.0-windows (Revit 2026)
 | `RevitBIMFusion/` | Host | Точка входа, DI, ribbon, dispatched commands | [`AGENTS.md`](RevitBIMFusion/AGENTS.md) |
 | `ExportModule/` | Feature | Экспорт PDF/DWG/NWC | [`AGENTS.md`](ExportModule/AGENTS.md) · [`ALGORITHM.md`](ExportModule/ALGORITHM.md) |
 | `WorkerBridge/` | Bridge | Мост к BIM Worker (TaskFile/ResultFile JSON) | [`AGENTS.md`](WorkerBridge/AGENTS.md) · [`ALGORITHM.md`](WorkerBridge/ALGORITHM.md) |
-| `CommonUtils/` | Infrastructure | Инфраструктура команд, хостинг | [`AGENTS.md`](CommonUtils/AGENTS.md) |
-| `RevitUtils/` | Infrastructure | Хелперы Revit API | [`AGENTS.md`](RevitUtils/AGENTS.md) |
+| `CommonUtils/` | Infrastructure | Хостинг, файловые утилиты | [`AGENTS.md`](CommonUtils/AGENTS.md) |
+| `RevitUtils/` | Infrastructure | Команды + хелперы Revit API | [`AGENTS.md`](RevitUtils/AGENTS.md) |
 
 ## Critical Gotchas
 
@@ -81,8 +81,8 @@ dotnet build -c "Debug.R26"   # .NET 8.0-windows (Revit 2026)
 | RevitBIMFusion (host) | [`RevitBIMFusion/AGENTS.md`](RevitBIMFusion/AGENTS.md) | DI setup, ribbon, dispatched commands, availability controllers |
 | ExportModule | [`ExportModule/AGENTS.md`](ExportModule/AGENTS.md) | Export flow, IExportProcessor, adding new formats |
 | WorkerBridge | [`WorkerBridge/AGENTS.md`](WorkerBridge/AGENTS.md) | TaskFile/ResultFile contract, atomic write, BimTaskExecutor |
-| CommonUtils | [`CommonUtils/AGENTS.md`](CommonUtils/AGENTS.md) | ICommandHandler, CommandContext, ServiceProviderHost, utilities |
-| RevitUtils | [`RevitUtils/AGENTS.md`](RevitUtils/AGENTS.md) | Revit API helpers by category (geometry, params, views, etc.) |
+| CommonUtils | [`CommonUtils/AGENTS.md`](CommonUtils/AGENTS.md) | ServiceProviderHost, файловые утилиты |
+| RevitUtils | [`RevitUtils/AGENTS.md`](RevitUtils/AGENTS.md) | Команды (RevitCommand, ICommandHandler) + Revit API helpers |
 
 ## Documentation
 

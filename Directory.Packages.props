@@ -9,7 +9,7 @@
 
     <ItemGroup>
         <!-- Revit References -->
-        <!-- НЕ УДАЛЯТЬ: используется в CommonUtils (RevitCommand, CommandContext) и RevitBIMFusion (Application, StartupCommand) -->
+        <!-- НЕ УДАЛЯТЬ: используется в RevitUtils (RevitCommand, CommandContext) и RevitBIMFusion (Application, StartupCommand) -->
         <PackageVersion Include="Nice3point.Revit.Toolkit" Version="$(RevitVersion).*" Condition="$(RevitVersion) != ''"/>
         <PackageVersion Include="Nice3point.Revit.Extensions" Version="$(RevitVersion).*" Condition="$(RevitVersion) != ''"/>
         <PackageVersion Include="Nice3point.Revit.Api.RevitAPI" Version="$(RevitVersion).*" Condition="$(RevitVersion) != ''"/>

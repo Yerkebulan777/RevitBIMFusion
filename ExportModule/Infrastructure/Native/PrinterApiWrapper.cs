@@ -52,10 +52,6 @@ internal static class PrinterApiWrapper
         public Rect ImageableArea;
     }
 
-    [DllImport(Winspool, EntryPoint = "SetDefaultPrinter", SetLastError = true, CharSet = CharSet.Unicode, ExactSpelling = false, CallingConvention = CallingConvention.StdCall)]
-    [SuppressUnmanagedCodeSecurity]
-    public static extern bool SetDefaultPrinter([MarshalAs(UnmanagedType.LPTStr)] string printerName);
-
     [DllImport(Winspool, EntryPoint = "OpenPrinter", SetLastError = true, CharSet = CharSet.Unicode, ExactSpelling = false, CallingConvention = CallingConvention.StdCall)]
     [SuppressUnmanagedCodeSecurity]
     internal static extern bool OpenPrinter([MarshalAs(UnmanagedType.LPTStr)] string printerName, out IntPtr phPrinter, ref PrinterDefaults pd);

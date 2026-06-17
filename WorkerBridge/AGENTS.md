@@ -3,7 +3,9 @@
 Принимает BIM-задачи через JSON-контракт (TaskFile/ResultFile).  
 Полный контракт: [`Docs/BimPluginContract.md`](../Docs/BimPluginContract.md)
 
-> **Зависимости:** `WorkerBridge` намеренно **НЕ зависит** от `RevitUtils` и `Nice3point.Revit.Extensions`. Это Tier 0-only модуль (JSON-файлы `TaskFile`/`ResultFile`, сериализация). Если вам понадобилось что-то из Revit API внутри `WorkerBridge` — это **архитектурная ошибка**: вынесите в отдельный helper-адаптер (например, в `RevitBIMFusion/Infrastructure/Worker/`) и вызывайте его из host-кода, а не из `WorkerBridge`. Правило — в [CONTRIBUTING.md → Слои зависимостей](../../CONTRIBUTING.md#слои-зависимостей-revitutils--nice3pointrevitextensions).
+> **Зависимости:** `WorkerBridge` зависит от `RevitUtils` (для `RevitUtils.Commands` — `ICommandHandler`, `CommandContext`) и от `CommonUtils` (для `PathHelper`). Revit API доступен транзитивно через `Nice3point.Revit.Api.RevitAPIUI` (`PrivateAssets="All"`).
+>
+> **Архитектурная граница:** любая новая бизнес-логика с Revit API внутри `WorkerBridge` — **архитектурная ошибка**. Выносите её в `RevitBIMFusion/Infrastructure/Worker/` (через `IBimTaskExecutor`) и вызывайте из host-кода. Правило — в [CONTRIBUTING.md → Слои зависимостей](../../CONTRIBUTING.md#слои-зависимостей-revitutils--nice3pointrevitextensions).
 
 ## Структура
 
