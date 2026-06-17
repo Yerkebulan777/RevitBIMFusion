@@ -37,10 +37,10 @@ exclude:
       - "**/bin/**"
 
 bootstrap: |
-  dotnet restore -p:Configuration=Debug.R25
+  dotnet restore -p:Configuration=Debug.R25 -p:EnableWindowsTargeting=true
 
 dotnet:
   build: |
-    dotnet build -c Debug.R25 --no-restore -p:LaunchRevit=false -p:DeployAddin=false -p:DeployRevitAddin=false
+    dotnet build -c Debug.R25 --no-restore -p:EnableWindowsTargeting=true -p:LaunchRevit=false -p:DeployAddin=false -p:DeployRevitAddin=false
 
-failThreshold: 50
+failThreshold: 0

@@ -88,22 +88,16 @@ public sealed class PrinterPdfProcessor(
     /// Итерирует по группам форматов и печатает листы каждой группы.
     /// Накапливает ошибки в <paramref name="errors"/> и успешные результаты в <paramref name="printed"/>.
     /// </summary>
-    private void PrintAllGroups(
-        Document doc,
-        PrintManager printManager,
-        IReadOnlyList<SheetFormatGroup> groups,
-        string revitFileName,
-        string? tempDir,
-        ErrorCollector errors,
-        List<(SheetModel Sheet, string TempFilePath)> printed)
+    private void PrintAllGroups(Document doc, PrintManager printManager, IReadOnlyList<SheetFormatGroup> groups, string revitFileName, ErrorCollector errors, List<(SheetModel Sheet, string TempFilePath)> printed)
     {
-        string effectiveTempDir = tempDir ?? Path.GetTempPath();
+        string effectiveTempDir = Path.GetTempPath();
 
         foreach (SheetFormatGroup group in groups)
         {
             LogGroupStart(group);
 
             SysPaperSize? paperSize = ResolvePaperSize(group);
+
             if (!ApplyGroupSettings(doc, group, paperSize, errors))
             {
                 continue;
@@ -122,15 +116,9 @@ public sealed class PrinterPdfProcessor(
     /// Применяет per-group настройки <see cref="PrintParameters"/> (PaperSize, Orientation, ColorDepth).
     /// Возвращает <c>false</c> если настройка не удалась (paperSize = null).
     /// </summary>
-    private bool ApplyGroupSettings(
-        Document doc,
-        SheetFormatGroup group,
-        SysPaperSize? paperSize,
-        ErrorCollector errors)
+    private bool ApplyGroupSettings(Document doc, SheetFormatGroup group, SysPaperSize? paperSize, ErrorCollector errors)
     {
-        bool setupOk = printSettingsManager.SetupPrintSetting(
-            doc, config.PrinterName, group.FormatName,
-            group.Orientation, group.IsColorEnabled, paperSize);
+        bool setupOk = printSettingsManager.SetupPrintSetting(doc, config.PrinterName, group.FormatName, group.Orientation, group.IsColorEnabled, paperSize);
 
         if (setupOk)
         {
@@ -139,6 +127,7 @@ public sealed class PrinterPdfProcessor(
 
         errors.AddError("Failed to setup print setting for {Format}", group.FormatName);
         logger.LogWarning("Skipping format group {Format} - setup failed", group.FormatName);
+
         return false;
     }
 

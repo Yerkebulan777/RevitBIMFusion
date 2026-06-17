@@ -16,7 +16,7 @@ concurrency:
 jobs:
   repository-hygiene:
     name: Repository hygiene
-    runs-on: windows-latest
+    runs-on: windows-2022
     timeout-minutes: 5
 
     steps:
@@ -55,7 +55,7 @@ jobs:
 
   build:
     name: Build ${{ matrix.configuration }}
-    runs-on: windows-latest
+    runs-on: windows-2022
     timeout-minutes: 15
     needs: repository-hygiene
     strategy:
@@ -82,3 +82,65 @@ jobs:
 
       - name: Build ${{ matrix.configuration }}
         run: dotnet build RevitBIMFusion.sln -c "${{ matrix.configuration }}" --no-restore -p:LaunchRevit=false -p:DeployAddin=false -p:DeployRevitAddin=false
+
+  dead-code-analysis:
+    name: Dead code analysis
+    runs-on: windows-2022
+    timeout-minutes: 15
+    needs: repository-hygiene
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Cache NuGet
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: ${{ runner.os }}-nuget-${{ hashFiles('Directory.Packages.props', '**/*.csproj', '**/packages.lock.json') }}
+          restore-keys: ${{ runner.os }}-nuget-
+
+      - name: Restore Debug.R26
+        run: dotnet restore RevitBIMFusion.sln -p:Configuration=Debug.R26
+
+      - name: Analyze unused code
+        run: >
+          dotnet build RevitBIMFusion.sln
+          -c "Debug.R26"
+          --no-restore
+          -p:LaunchRevit=false
+          -p:DeployAddin=false
+          -p:DeployRevitAddin=false
+          -p:EnforceCodeStyleInBuild=true
+          -p:WarningsAsErrors=CA1801%3BCA1811%3BIDE0051%3BIDE0060
+
+  dependency-audit:
+    name: Dependency audit
+    runs-on: windows-2022
+    timeout-minutes: 10
+    needs: repository-hygiene
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Cache NuGet
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: ${{ runner.os }}-nuget-${{ hashFiles('Directory.Packages.props', '**/*.csproj', '**/packages.lock.json') }}
+          restore-keys: ${{ runner.os }}-nuget-
+
+      - name: Audit NuGet vulnerabilities
+        run: >
+          dotnet restore RevitBIMFusion.sln
+          -p:Configuration=Debug.R26
+          -p:NuGetAudit=true
+          -p:NuGetAuditMode=all
+          -p:WarningsAsErrors=NU1901%3BNU1902%3BNU1903%3BNU1904
