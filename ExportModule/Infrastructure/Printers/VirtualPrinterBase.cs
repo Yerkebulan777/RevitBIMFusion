@@ -10,7 +10,10 @@ internal abstract class VirtualPrinterBase
     public bool IsInstalled()
     {
         if (string.IsNullOrWhiteSpace(PrinterName))
+        {
             return false;
+        }
+
         try
         {
             return new SysPrinterSettings { PrinterName = PrinterName }.IsValid;

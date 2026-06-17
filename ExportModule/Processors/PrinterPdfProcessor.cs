@@ -40,11 +40,13 @@ public sealed class PrinterPdfProcessor(
 
     protected override ExportResult ExportCore(Document doc, List<SheetModel> sheets, string exportDir, ExportRequest request)
     {
-        using VirtualPrinterQueue? queue = VirtualPrinterQueue.TryAcquire(TimeSpan.FromMinutes(30));
+        using var queue = VirtualPrinterQueue.TryAcquire(TimeSpan.FromMinutes(30));
         if (queue is null)
+        {
             return ExportResult.Failure(
                 "No virtual PDF printer available (PDF24/PDFCreator not installed or queue timeout)",
                 sheetsCount: sheets.Count, errorsCount: 0);
+        }
 
         VirtualPrinterBase printer = queue.Printer;
         string printerName = printer.PrinterName;
@@ -54,7 +56,9 @@ public sealed class PrinterPdfProcessor(
         PrintManager printManager = doc.PrintManager;
 
         if (!printManager.PrinterName.Equals(printerName, StringComparison.OrdinalIgnoreCase))
+        {
             printManager.SelectNewPrintDriver(printerName);
+        }
 
         printManager.PrintToFile = true;
 
@@ -70,7 +74,7 @@ public sealed class PrinterPdfProcessor(
         {
             foreach (SheetFormatGroup group in groups)
             {
-                paperSizeManager.GetOrCreatePaperSize(printerName, group.MinSideMm, group.MaxSideMm, out SysPaperSize? paperSize);
+                _ = paperSizeManager.GetOrCreatePaperSize(printerName, group.MinSideMm, group.MaxSideMm, out SysPaperSize? paperSize);
 
                 if (!printSettingsManager.SetupPrintSetting(doc, printerName, group.FormatName, group.Orientation, group.IsColorEnabled, paperSize))
                 {
@@ -85,7 +89,9 @@ public sealed class PrinterPdfProcessor(
                     stopOnFirstError: !config.ContinueOnError);
 
                 if (groupResult.Errors.HasErrors)
+                {
                     errors.AddError("Format {Format}: {ErrorCount} error(s): {Details}", group.FormatName, groupResult.Errors.Count, groupResult.Errors.ToString().TrimEnd());
+                }
             }
         }
         finally
@@ -107,7 +113,9 @@ public sealed class PrinterPdfProcessor(
         List<(SheetModel Sheet, string TempFilePath)> printed)
     {
         if (doc.GetElement(sheet.ElementId) is not ViewSheet viewSheet)
+        {
             return false;
+        }
 
         string safeNumber = PathHelper.GetSafeFileName(sheet.SheetNumber);
         string tempFile = Path.Combine(tempDir, $"{revitFileName}_{Guid.NewGuid():N}_{safeNumber}.pdf");
@@ -135,13 +143,7 @@ public sealed class PrinterPdfProcessor(
         }
     }
 
-    private ExportResult FinalizeExport(
-        string exportDir,
-        List<SheetModel> sheets,
-        int groupCount,
-        List<(SheetModel Sheet, string TempFilePath)> printed,
-        ErrorCollector errors,
-        string revitFileName)
+    private ExportResult FinalizeExport(string exportDir, List<SheetModel> sheets, int groupCount, List<(SheetModel Sheet, string TempFilePath)> printed, ErrorCollector errors, string revitFileName)
     {
         if (printed.Count == 0)
         {

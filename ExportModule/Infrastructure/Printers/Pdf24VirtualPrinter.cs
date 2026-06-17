@@ -10,7 +10,7 @@ internal sealed class Pdf24VirtualPrinter : VirtualPrinterBase
 
     public override void Initialize(string outputDirectory)
     {
-        using RegistryKey key = Registry.CurrentUser.CreateSubKey(RegPath)!;
+        using RegistryKey key = Registry.CurrentUser.CreateSubKey(RegPath);
         key.SetValue("Handler", "autoSave");
         key.SetValue("AutoSaveDir", outputDirectory);
         key.SetValue("AutoSaveShowProgress", 0, RegistryValueKind.DWord);
@@ -23,7 +23,7 @@ internal sealed class Pdf24VirtualPrinter : VirtualPrinterBase
 
     public override void Restore()
     {
-        using RegistryKey key = Registry.CurrentUser.CreateSubKey(RegPath)!;
+        using RegistryKey key = Registry.CurrentUser.CreateSubKey(RegPath);
         string desktop = Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
         key.SetValue("AutoSaveDir", desktop);
         key.SetValue("AutoSaveUseFileCmd", 0, RegistryValueKind.DWord);

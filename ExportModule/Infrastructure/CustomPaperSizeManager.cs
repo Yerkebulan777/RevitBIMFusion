@@ -73,7 +73,10 @@ public sealed class CustomPaperSizeManager(ILogger<CustomPaperSizeManager> logge
         (double minUm, double maxUm) = ToMicrometers(widthMm, heightMm);
         paperSize = GetCachedOrFind(printerName, minUm, maxUm);
         if (paperSize is null && CreatePaperFormat(printerName, minUm, maxUm))
+        {
             paperSize = GetCachedOrFind(printerName, minUm, maxUm);
+        }
+
         return paperSize is not null;
     }
 
@@ -86,12 +89,18 @@ public sealed class CustomPaperSizeManager(ILogger<CustomPaperSizeManager> logge
 
     private SysPaperSize? GetCachedOrFind(string printerName, double minUm, double maxUm)
     {
-        var key = (printerName, minUm, maxUm);
+        (string printerName, double minUm, double maxUm) key = (printerName, minUm, maxUm);
         if (_lookupCache.TryGetValue(key, out SysPaperSize? cached))
+        {
             return cached;
+        }
+
         SysPaperSize? found = FindPaper(printerName, minUm, maxUm);
         if (found is not null)
+        {
             _lookupCache[key] = found;
+        }
+
         return found;
     }
 
@@ -106,7 +115,9 @@ public sealed class CustomPaperSizeManager(ILogger<CustomPaperSizeManager> logge
         foreach ((double minMm, double maxMm, string name) in _isoFormats)
         {
             if (IsApproximatelyEqual(minSide, minMm) && IsApproximatelyEqual(maxSide, maxMm))
+            {
                 return name;
+            }
         }
 
         return $"Custom {minSide.ToString("F0", CultureInfo.InvariantCulture)} x {maxSide.ToString("F0", CultureInfo.InvariantCulture)}";
