@@ -39,7 +39,6 @@ public static class GlobalParamHelper
             }
         }
 
-        // Если документ уже в транзакции, выполняем без создания новой
         if (doc.IsModifiable)
         {
             CreateOrGetParameter();
@@ -86,20 +85,18 @@ public static class GlobalParamHelper
 
         try
         {
-            // Проверяем, не связан ли уже параметр с этим глобальным параметром
             ElementId existingAssociation = param.GetAssociatedGlobalParameter();
 
             if (existingAssociation == globalParamId)
             {
-                return true; // Уже связан
+                return true;
             }
 
             param.AssociateWithGlobalParameter(globalParamId);
             return true;
         }
-        catch
+        catch (Exception)
         {
-            // Параметр не может быть связан с глобальным параметром
             return false;
         }
     }
