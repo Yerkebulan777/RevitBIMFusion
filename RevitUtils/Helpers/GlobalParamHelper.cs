@@ -1,4 +1,6 @@
 using Autodesk.Revit.DB;
+using RevitExceptions = Autodesk.Revit.Exceptions;
+using Microsoft.Extensions.Logging;
 
 namespace RevitUtils.Helpers;
 
@@ -76,7 +78,7 @@ public static class GlobalParamHelper
     /// <param name="param">Параметр элемента для связывания</param>
     /// <param name="globalParamId">Id глобального параметра</param>
     /// <returns>True если связывание успешно</returns>
-    public static bool AssociateParameterWithGlobal(Parameter param, ElementId globalParamId)
+    public static bool AssociateParameterWithGlobal(Parameter param, ElementId globalParamId, ILogger? logger = null)
     {
         if (param == null || param.IsReadOnly || globalParamId == ElementId.InvalidElementId)
         {
@@ -95,8 +97,9 @@ public static class GlobalParamHelper
             param.AssociateWithGlobalParameter(globalParamId);
             return true;
         }
-        catch (Exception)
+        catch (RevitExceptions.ApplicationException ex)
         {
+            logger?.LogDebug(ex, "Cannot associate parameter {Name} with global {Id}", param.Definition.Name, globalParamId);
             return false;
         }
     }
