@@ -370,3 +370,4 @@ FodyWeavers.xsd
 
 # Omo boulder workspace (plan/evidence/notepad metadata, not source)
 .omo/
+nul
