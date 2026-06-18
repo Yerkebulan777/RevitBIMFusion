@@ -1,43 +1,56 @@
 using Autodesk.Revit.UI;
 using CommonUtils.FileSystem;
 using Microsoft.Extensions.Logging;
-using Microsoft.Win32;
 using RevitUtils.Commands;
-using System.IO;
 using WorkerBridge.Core;
+using WorkerBridge.Services;
 
 namespace WorkerBridge.Commands;
 
+/// <summary>
+/// Orchestrates the BIM Worker flow:
+/// <list type="number">
+///   <item>Resolve the task-file path through CLI args or a manual file picker.</item>
+///   <item>Parse the task JSON and validate the result path.</item>
+///   <item>Run the command through <see cref="IBimTaskExecutor"/>.</item>
+///   <item>Map the resulting <see cref="ResultFile"/> to a Revit Result and UI message.</item>
+///   <item>Atomically write the result file and clean up the task file in a finally block
+///         so the worker always observes an outcome, never a timeout.</item>
+/// </list>
+/// <para>
+/// Input/output translation lives in <see cref="TaskFilePathResolver"/> and
+/// <see cref="ResultMapper"/>. Persistence and cleanup live in <see cref="ResultFileWriter"/>
+/// and <see cref="PathHelper"/>. This handler owns only the orchestration order and the
+/// single source of truth for "what ResultFile to write on every path through Execute".
+/// </para>
+/// </summary>
 public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<WorkerCommandHandler> logger) : ICommandHandler
 {
     public Result Execute(CommandContext context, out string message)
     {
-        message = string.Empty;
-        UIDocument uidoc = context.UiDocument;
-
-        string? taskFilePath = ResolveTaskFilePath();
-
-        // Единственный сценарий, когда ResultFile НЕ пишется: пользователь нажал Cancel
-        // в OpenFileDialog при ручной отладке. В production-CLI Worker всегда кладёт task-файл,
-        // и ResolveTaskFilePath находит его в Environment.GetCommandLineArgs.
+        string? taskFilePath = TaskFilePathResolver.Resolve();
         if (string.IsNullOrEmpty(taskFilePath))
         {
+            // Only path that does NOT write a result file: the user cancelled the picker
+            // (or headless host returned null). Production-CLI always has a task file
+            // at args[4], so this branch is manual-debug only.
             message = "Cancelled: no task file selected.";
             logger.LogInformation("Cancelled: no task file selected.");
             return Result.Cancelled;
         }
 
-        // Стейт-машина с одним местом записи. Любой return проходит через finally.
+        // Single source of truth for "what gets written": any return path below must
+        // pass through finally with a populated resultFile/resultFilePath pair.
         string? resultFilePath = null;
         string? taskFilePathForCleanup = null;
-        var resultFile = ResultFile.Failed("Worker command did not produce a result.");
+        ResultFile resultFile = ResultFile.Failed("Worker command did not produce a result.");
         Result revitResult = Result.Failed;
 
         try
         {
             try
             {
-                // taskFilePath гарантированно не null после проверки выше
+                // taskFilePath is guaranteed non-null above.
                 TaskFile task = TaskFileParser.Parse(taskFilePath!);
                 resultFilePath = task.ResultFilePath;
 
@@ -52,33 +65,25 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
                     "Running command {Command} on {File} (commandId={CommandId})",
                     task.CommandText, task.FilePath, task.CommandId);
 
-                resultFile = executor.Execute(uidoc, task);
+                resultFile = executor.Execute(context.UiDocument, task);
             }
             catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
             {
-                // Битый JSON, отсутствующее поле, неожиданный crash в executor.Execute —
-                // ВСЁ попадает сюда. Сформировать ResultFile.Failed со stack trace и записать
-                // в finally, чтобы Worker увидел ошибку, а не таймаут.
+                // Bad JSON, missing field, unexpected crash in executor.Execute — all
+                // land here. Build a ResultFile.Failed with the stack trace so the worker
+                // sees a structured error, not a timeout.
                 logger.LogError(ex, "Execution failed for task {Path}", taskFilePath);
-                resultFile = ResultFile.Failed(
-                    $"AddIn failed: {ex.Message}",
-                    ex.ToString());
+                resultFile = ResultFile.Failed($"AddIn failed: {ex.Message}", ex.ToString());
             }
 
-            // Маппинг ResultFile → Revit Result + UI-message.
-            // Это чистая трансформация; никаких исключений здесь быть не должно.
-            revitResult = resultFile.Status == ResultStatus.Done ? Result.Succeeded : Result.Failed;
-            message = resultFile.Status == ResultStatus.Done
-                ? $"Done: {resultFile.OutputFiles.Count} outputs."
-                : $"Failed: {resultFile.ErrorMessage}";
-
+            (revitResult, message) = ResultMapper.ToRevitResult(resultFile);
             return revitResult;
         }
         finally
         {
-            // Гарантия записи: ResultFile пишется при ЛЮБОМ исходе, кроме
-            // OpenFileDialog cancellation (revitResult=Cancelled, resultFilePath=null).
-            // Это критично для headless-режима — вызывающая система не должна ждать таймаут.
+            // Guarantee write: result file is produced for every outcome except the
+            // OpenFileDialog-cancellation case (revitResult == Cancelled and resultFilePath
+            // is null). This is what stops the orchestrator from waiting on a timeout.
             if (revitResult != Result.Cancelled || resultFilePath is not null)
             {
                 bool primaryWritten = ResultFileWriter.WriteSafe(resultFilePath, resultFile, logger);
@@ -90,82 +95,12 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
                 }
             }
 
-            // Очистка temp-файлов: удаляем task-файл после обработки.
-            // Вызывающая система может чистить файлы, но при AddIn-crash файл может остаться.
+            // Clean up the task file. The orchestrator can clean it up itself, but if
+            // the AddIn crashed the file may still be on disk.
             if (taskFilePathForCleanup is not null)
             {
                 PathHelper.CleanupFiles([taskFilePathForCleanup]);
             }
         }
-    }
-
-    /// <summary>
-    /// Production: находит task-файл из CLI-аргументов Revit, с валидацией формата.
-    /// Manual debug: OpenFileDialog при отсутствии подходящего аргумента.
-    /// </summary>
-    /// <remarks>
-    /// Ожидаемый формат:
-    /// <c>/path/to/Revit.exe /command "{CommandText}" "{FilePath}" "{TaskFilePath}"</c>
-    /// 0: исполняемый файл Revit
-    /// 1: /command
-    /// 2: commandText (напр. PDF)
-    /// 3: filePath (.rvt файл)
-    /// 4: taskFilePath (.json файл)
-    ///
-    /// Валидация: проверяет аргумент /command на позиции 1 и наличие .json на позиции 4.
-    /// Если формат не совпадает — fallback на сканирование всех args (обратная совместимость).
-    /// </remarks>
-    private static string? ResolveTaskFilePath()
-    {
-        string[] args = Environment.GetCommandLineArgs();
-
-        if (args.Length >= 5
-            && args[1].Equals("/command", StringComparison.OrdinalIgnoreCase)
-            && args[4].EndsWith(".json", StringComparison.OrdinalIgnoreCase)
-            && PathHelper.IsValidFilePath(args[4])
-            && File.Exists(args[4]))
-        {
-            return args[4];
-        }
-
-        // Fallback: сканирование всех args на первый существующий .json
-        if (args.Length > 1)
-        {
-            for (int i = 1; i < args.Length; i++)
-            {
-                string part = args[i];
-                if (part.EndsWith(".json", StringComparison.OrdinalIgnoreCase)
-                    && PathHelper.IsValidFilePath(part)
-                    && File.Exists(part))
-                {
-                    return part;
-                }
-            }
-        }
-
-        return PromptForTaskFile();
-    }
-
-    private static string? PromptForTaskFile()
-    {
-        // Headless guard: on servers / CI / Telegram-Bot worker, Environment.UserInteractive
-        // is false and ShowDialog() would either hang waiting for an invisible window
-        // manager or return false. Surface the failure as a clean null so the handler
-        // returns Result.Cancelled (no result-file written) instead of timing out.
-        if (!Environment.UserInteractive)
-        {
-            return null;
-        }
-
-        // OpenFileDialog (Microsoft.Win32) не реализует IDisposable
-        // ни на .NET Framework, ни на .NET 8.0-windows. Просто new().
-        OpenFileDialog dlg = new()
-        {
-            Title = "Select Worker Task File",
-            Filter = "Task JSON files (*.json)|*.json|All files (*.*)|*.*",
-            CheckFileExists = true,
-            Multiselect = false,
-        };
-        return dlg.ShowDialog() == true ? dlg.FileName : null;
     }
 }

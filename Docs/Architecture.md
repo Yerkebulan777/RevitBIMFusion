@@ -67,6 +67,8 @@ Revit loads the add-in
        └─ RibbonPanelBuilder.Create()        -> ribbon buttons + availability controllers
 ```
 
+> Every dispatched command (`DwgCommand`, `NwcCommand`, `PrinterPdfCommand`, `WorkerCommand`) is wrapped in a `ToolkitResolveScope` (see `RevitUtils/AGENTS.md → Commands`). On R23+ the scope delegates to `Nice3point.Revit.Toolkit.Helpers.ResolveHelper.BeginAssemblyResolveScope` for plugin-folder assembly resolution; on R19 the scope is a no-op because the API is absent in the 2019.x toolkit.
+
 ## Command Pattern
 
 Each command has two classes.

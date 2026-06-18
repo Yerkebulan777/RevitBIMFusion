@@ -49,7 +49,7 @@ Commands and Revit API helpers. All classes are stateless and are used directly,
 
 | File | Type | Purpose |
 |------|------|---------|
-| `RevitCommand.cs` | Generic class | Revit `IExternalCommand` wrapper; creates DI scope, resolves `THandler`, catches exceptions |
+| `RevitCommand.cs` | Generic class | Revit `IExternalCommand` wrapper; creates DI scope, resolves `THandler`, catches exceptions. Wraps every command body in `ToolkitResolveScope` (reflection-based bridge to `Nice3point.Revit.Toolkit.Helpers.ResolveHelper.BeginAssemblyResolveScope`) so plugin-folder assemblies resolve automatically on R23+; on R19 the scope is a no-op because the API is absent in the 2019.x toolkit |
 | `ICommandHandler.cs` | Interface | `Execute(CommandContext, out string message) → Result` |
 | `CommandContext.cs` | Record | Immutable snapshot: `Document`, `UiDocument`, `ActiveView`, `Selection` |
 | `ExternalCommandExtensions.cs` | Extensions | `ExternalCommand` helpers for resolving handlers from DI |

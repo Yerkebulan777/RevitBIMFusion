@@ -50,6 +50,8 @@ Revit loads the add-in
             └─ panel.AddPushButton<WorkerCommand>(...)
 ```
 
+> Each dispatched command runs inside a `ToolkitResolveScope` (see `RevitUtils/AGENTS.md → Commands`) so assemblies living in the add-in folder resolve automatically on R23+ via `Nice3point.Revit.Toolkit.ResolveHelper`. On R19 the scope is a no-op because the API is not present in the 2019.x toolkit.
+
 ## Add a New Module
 
 1. Add a `ProjectReference` to the new module in `RevitBIMFusion.csproj`.

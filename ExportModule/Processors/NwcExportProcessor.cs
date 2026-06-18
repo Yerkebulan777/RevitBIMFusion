@@ -12,7 +12,7 @@ namespace ExportModule.Processors;
 
 public sealed class NwcExportProcessor(
     ILogger<NwcExportProcessor> logger,
-    DirectoryService directoryService) : SheetProcessorBase(logger, directoryService)
+    DirectoryService directoryService) : SheetProcessorBase(directoryService)
 {
     private readonly ILogger<NwcExportProcessor> _logger = logger;
     private readonly DirectoryService _directoryService = directoryService;

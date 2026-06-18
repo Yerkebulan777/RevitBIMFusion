@@ -2,7 +2,6 @@ using CommonUtils.Hosting;
 using Nice3point.Revit.Toolkit.External;
 using RevitBIMFusion.Infrastructure.Hosting;
 using RevitBIMFusion.Infrastructure.Ui;
-using RevitUtils.Hosting;
 using Serilog;
 
 namespace RevitBIMFusion;
@@ -15,13 +14,6 @@ public class Application : ExternalApplication
 
     public override void OnStartup()
     {
-        // Must run BEFORE ServiceCollectionBuilder.Build(): it transitively
-        // resolves System.Diagnostics.ActivityTraceId via Microsoft.Extensions.*
-        // hosting/logging, which fails if FabricationPartBrowser or PnIDModeler
-        // have already loaded their incomplete v4.0.1.0 of DiagnosticSource.
-        // Idempotent — safe even if a static constructor somewhere else also calls it.
-        AssemblyResolver.Install();
-
         // Atomic test-and-set: only the first caller proceeds with the body.
         if (Interlocked.CompareExchange(ref _initialized, 1, 0) != 0)
         {

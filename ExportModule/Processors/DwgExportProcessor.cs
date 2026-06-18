@@ -11,7 +11,7 @@ namespace ExportModule.Processors;
 public class DwgExportProcessor(
     ILogger<DwgExportProcessor> logger,
     SheetExportService sheetExportService,
-    DirectoryService directoryService) : SheetProcessorBase(logger, directoryService)
+    DirectoryService directoryService) : SheetProcessorBase(directoryService)
 {
     public override ExportType Type => ExportType.Dwg;
     public override string FileExtension => ".dwg";

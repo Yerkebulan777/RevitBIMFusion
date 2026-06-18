@@ -13,7 +13,10 @@ Full contract: [`Docs/BimPluginContract.md`](../Docs/BimPluginContract.md)
 WorkerBridge/
 ├── WorkerBridgeModule.cs           # DI registration, WorkerCommandHandler only
 ├── Commands/
-│   └── WorkerCommandHandler.cs     # ICommandHandler, main flow
+│   └── WorkerCommandHandler.cs     # ICommandHandler, orchestration only (~100 lines)
+├── Services/
+│   ├── TaskFilePathResolver.cs     # CLI args + OpenFileDialog fallback, headless-safe
+│   └── ResultMapper.cs             # ResultFile → (Revit Result, UI message)
 └── Core/
     ├── Contracts.cs                # TaskFile, ResultFile DTOs
     ├── IBimTaskExecutor.cs         # BIM command executor interface
@@ -38,15 +41,25 @@ The host selects the executor through `RevitBIMFusion/appsettings.json`:
 
 Allowed values are `Production` and `Mock`. `MockBimTaskExecutor` simulates delay and random failures for WorkerBridge debugging without a real export.
 
+## Service Layer
+
+Per `code-structure`: `Commands/` owns orchestration, `Services/` owns reusable mechanics.
+
+| Service | Purpose | Used by |
+|---------|---------|---------|
+| `TaskFilePathResolver.Resolve()` | Scans Revit CLI args for the task JSON, falls back to `OpenFileDialog` (suppressed in non-interactive hosts). | `WorkerCommandHandler` |
+| `ResultMapper.ToRevitResult(ResultFile)` | Pure transformation from `ResultFile` to the `(Result, message)` pair that `IExternalCommand` returns. | `WorkerCommandHandler` |
+
 ## Flow
 
 ```
 WorkerCommand (RevitBIMFusion/Commands/Dispatched/)
   └─ WorkerCommandHandler.Execute(CommandContext, out message)
-       ├─ ResolveTaskFilePath()            → scans CLI args, falls back to OpenFileDialog
-       ├─ TaskFileParser.Parse()           → TaskFile, required-field validation
-       ├─ IBimTaskExecutor.Execute(uidoc)  → execution (BimTaskExecutor → ExportCoordinator, or Mock)
-       └─ ResultFileWriter.Write(task.ResultFilePath, resultFile)  ← MUST use this path
+       ├─ TaskFilePathResolver.Resolve()  → CLI args, or OpenFileDialog
+       ├─ TaskFileParser.Parse()          → TaskFile, required-field validation
+       ├─ IBimTaskExecutor.Execute(uidoc) → execution (BimTaskExecutor → ExportCoordinator, or Mock)
+       ├─ ResultMapper.ToRevitResult()    → (Result, message)
+       └─ ResultFileWriter.WriteSafe()    ← MUST use this path
 ```
 
 ## Critical Rules
