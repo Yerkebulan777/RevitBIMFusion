@@ -21,14 +21,11 @@ namespace RevitUtils.Hosting;
 /// throws <see cref="System.TypeLoadException"/> at <c>OnStartup</c>.
 /// </para>
 /// <para>
-/// Similarly, <c>Microsoft.Bcl.AsyncInterfaces</c> can be pinned to a different
-/// version by transitive dependencies (e.g. <c>System.Text.Json</c> 9.x pulls
-/// in <c>Microsoft.Bcl.AsyncInterfaces</c> 9.x), while
-/// <c>Microsoft.Extensions.DependencyInjection</c> 3.1.32 was compiled against
-/// version 1.0.0.0. On .NET Framework this version mismatch causes
-/// <c>MissingMethodException</c> when JIT-compiling <c>BuildServiceProvider()</c>
-/// because <c>ServiceProvider</c> implements <c>IAsyncDisposable</c> from the
-/// expected version of <c>Microsoft.Bcl.AsyncInterfaces</c>.
+/// Similarly, <c>Microsoft.Bcl.AsyncInterfaces</c> may be loaded at a different
+/// version by another add-in. All <c>Microsoft.Extensions.*</c> packages are
+/// pinned to 9.0.x across all target frameworks so that the
+/// <c>Microsoft.Bcl.AsyncInterfaces</c> version is consistent and
+/// <c>BuildServiceProvider()</c> does not throw <c>MissingMethodException</c>.
 /// </para>
 /// <para>
 /// Other Revit add-ins (e.g. those shipping Microsoft.Extensions.* 5.x or 6.x)
@@ -80,12 +77,38 @@ public static class AssemblyResolver
         }
 
         AppDomain.CurrentDomain.AssemblyResolve += OnAssemblyResolve;
+        ForceLoadProblematicAssemblies();
+    }
+
+    private static void ForceLoadProblematicAssemblies()
+    {
+        string? addinDir = Path.GetDirectoryName(typeof(AssemblyResolver).Assembly.Location);
+        if (addinDir is null) return;
+
+        foreach (string name in KnownProblemAssemblies)
+        {
+            string path = Path.Combine(addinDir, $"{name}.dll");
+            if (!File.Exists(path)) continue;
+
+            try
+            {
+                // Loading with LoadFrom into Load context.
+                // This helps if the assembly is not yet loaded or
+                // if we want to ensure OUR version is preferred in some scenarios.
+                var asm = Assembly.LoadFrom(path);
+                Console.WriteLine($"[RevitBIMFusion] Force loaded {name} from {path} (Version: {asm.GetName().Version})");
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[RevitBIMFusion] Failed to force load {name}: {ex.Message}");
+            }
+        }
     }
 
     private static Assembly? OnAssemblyResolve(object? sender, ResolveEventArgs args)
     {
         var requested = new AssemblyName(args.Name);
-        if (!KnownProblemAssemblies.Contains(requested.Name))
+        if (requested.Name is null || !KnownProblemAssemblies.Contains(requested.Name))
         {
             return null;
         }
@@ -101,6 +124,21 @@ public static class AssemblyResolver
         }
 
         string assemblyPath = Path.Combine(addinDir, $"{requested.Name}.dll");
-        return File.Exists(assemblyPath) ? Assembly.LoadFrom(assemblyPath) : null;
+        if (File.Exists(assemblyPath))
+        {
+            try
+            {
+                var assembly = Assembly.LoadFrom(assemblyPath);
+                // We use Console.WriteLine because LogManager might not be initialized yet
+                Console.WriteLine($"[RevitBIMFusion] Resolved {requested.Name} to {assemblyPath} (Version: {assembly.GetName().Version})");
+                return assembly;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[RevitBIMFusion] Failed to load {requested.Name} from {assemblyPath}: {ex.Message}");
+            }
+        }
+
+        return null;
     }
 }

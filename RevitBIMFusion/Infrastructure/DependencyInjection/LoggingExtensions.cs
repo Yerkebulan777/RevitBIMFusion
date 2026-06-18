@@ -13,7 +13,7 @@ namespace RevitBIMFusion.Infrastructure.DependencyInjection;
 /// </summary>
 public static class LoggingExtensions
 {
-    private const string LogLayout = "${longdate} [${level:format=Truncate(3):uppercase=true}] ${logger}: ${message}${onexception:${newline}${exception:format=tostring}}";
+    private const string LogLayout = "${longdate} [${level:uppercase=true:truncate=3}] ${logger}: ${message}${onexception:${newline}${exception:format=tostring}}";
     private static int _unhandledHooked;
 
     /// <summary>
@@ -126,6 +126,12 @@ public static class LoggingExtensions
 #else
             builder.SetMinimumLevel(Microsoft.Extensions.Logging.LogLevel.Information);
 #endif
+            // AddNLog(ILoggingBuilder) lives in NLog.Extensions.Logging.ConfigureExtensions
+            // on both 1.7.x and 5.x — kept stable across our pinned NLog package set
+            // (1.7.5 for net4x, 5.2.0 for net8.0-windows). The MissingMethodException
+            // we saw on R19 was caused by NLog 5.x being resolved against the older
+            // Microsoft.Extensions.Logging ABI on net47, NOT by the extension method
+            // moving — Directory.Packages.props now pins the right NLog line per TFM.
             builder.AddNLog();
         });
 
