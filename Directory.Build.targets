@@ -13,4 +13,29 @@
         </PackageReference>
     </ItemGroup>
 
+
+    <!-- Clean both the publish staging dir and the Revit AddIns deploy dir
+         before each build so stale DLLs from removed/updated NuGet packages
+         never pollute the output. Without this, changing package versions
+         leaves old assemblies behind (e.g. 8.x and 9.x Microsoft.Extensions.*
+         mixed together) causing MissingMethodException at Revit startup.
+         PublishAddin copies from TargetDir → AddinPublishDir without removing
+         stale files first; DeployAddin then copies that staging dir to
+         AddinDeployDir. Both must be cleaned to break the stale-file cycle. -->
+    <Target Name="CleanBeforePublish"
+            BeforeTargets="PublishAddin"
+            Condition="'$(PublishAddin)' == 'true' AND '$(AddinPublishDir)' != '' AND '$(AssemblyName)' != ''">
+        <RemoveDir Directories="$(AddinPublishDir)\$(AssemblyName)"
+                   Condition="Exists('$(AddinPublishDir)\$(AssemblyName)')" />
+    </Target>
+
+    <Target Name="CleanBeforeDeploy"
+            BeforeTargets="DeployAddin"
+            Condition="'$(DeployAddin)' == 'true' AND '$(AddinDeployDir)' != '' AND '$(AssemblyName)' != ''">
+        <RemoveDir Directories="$(AddinDeployDir)\$(AssemblyName)"
+                   Condition="Exists('$(AddinDeployDir)\$(AssemblyName)')" />
+        <Delete Files="$(AddinDeployDir)\$(AssemblyName).addin"
+                Condition="Exists('$(AddinDeployDir)\$(AssemblyName).addin')" />
+    </Target>
+
 </Project>
