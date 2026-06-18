@@ -1,3 +1,6 @@
+using Autodesk.Revit.DB;
+using Microsoft.Extensions.Logging;
+
 namespace RevitUtils.Helpers;
 
 // ForgeTypeId unavailable in REVIT2019 — все публичные методы этого хелпера
@@ -93,7 +96,7 @@ public static class GlobalParamHelper
             param.AssociateWithGlobalParameter(globalParamId);
             return true;
         }
-        catch (RevitExceptions.ApplicationException ex)
+        catch (Autodesk.Revit.Exceptions.ApplicationException ex)
         {
             logger?.LogDebug(ex, "Cannot associate parameter {Name} with global {Id}", param.Definition.Name, globalParamId);
             return false;
