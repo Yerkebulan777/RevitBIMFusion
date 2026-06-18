@@ -34,8 +34,13 @@
          8.0.x supports net8.0-windows, so the same pin is safe for R25/R26. -->
     <PackageVersion Include="Microsoft.Extensions.Hosting" Version="[8.0.1]" />
     <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="[8.0.1]" />
+    <!-- 9.0.x of Abstractions moves AddOptions and breaks binding with DI 8.0.1
+         on .NET Framework 4.7/4.8 (MissingMethodException at startup).
+         Pin to 8.0.2 to match Logging.Abstractions. -->
+    <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="[8.0.2]" />
     <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="[8.0.2]" />
     <PackageVersion Include="Microsoft.Extensions.Logging" Version="[8.0.1]" />
+    <PackageVersion Include="Microsoft.Extensions.Options" Version="[8.0.2]" />
     <PackageVersion Include="System.Text.Json" Version="9.0.3" />
     <!-- PDF (M2.6: iTextSharp 5.5.13.5 — LGPL/MPL, stable, supports net47+net48+netstandard2.0. Same lib as working RevitBIMTool reference). -->
     <PackageVersion Include="iTextSharp" Version="5.5.13.5" />
