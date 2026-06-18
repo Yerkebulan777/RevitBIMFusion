@@ -200,6 +200,8 @@ catch { }
 
 ## Comments
 
+- Comments MUST be in Russian.
+- Comments MUST be concise and minimal — one short sentence or phrase.
 - No comments explaining WHAT — well-named identifiers do that.
 - Comments ONLY for WHY: hidden constraints, non-obvious invariants, workarounds for specific bugs.
 - No TODO/FIXME in committed code — open an issue in the issue tracker instead.
