@@ -10,7 +10,9 @@ public static class RevitFileHelper
     public static int GetRevitVersion()
     {
         int revitVersion = 0;
-#if REVIT2023
+#if REVIT2019
+        revitVersion = 2019;
+#elif REVIT2023
         revitVersion = 2023;
 #elif REVIT2024
         revitVersion = 2024;
