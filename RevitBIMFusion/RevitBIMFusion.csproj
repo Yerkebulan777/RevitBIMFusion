@@ -32,26 +32,10 @@
         <!-- MVVM -->
 
         <!-- Dependency Injection -->
+        <PackageReference Include="Microsoft.Extensions.Logging" />
 
-        <!-- Logging -->
-        <PackageReference Include="NLog" />
-        <PackageReference Include="NLog.Extensions.Logging" />
+        <!-- Logging: uses the in-house CommonUtils.Logging provider; no NLog dependency. -->
 
-    </ItemGroup>
-
-    <!-- R19 fix: NLog.Extensions.Logging 1.7.5 transitively pulls
-         Microsoft.Extensions.Logging 2.1.0, which collides with the
-         Microsoft.Extensions.Logging 9.0.3 used by our code and the
-         AddLogging(...) call. The two assemblies define incompatible
-         ILoggingBuilder tokens, so the extension method AddNLog resolves
-         at compile time but throws MissingMethodException at runtime.
-         CentralPackageTransitivePinningEnabled in Directory.Packages.props
-         would normally pin 2.1.0 upward, but that conflicts with the
-         NLog 1.7.5 / NLog 4.7.15 contract. Override here: drop the
-         transitively-pinned 2.1.0 on net4x so the project binds against
-         the single 9.0.3 assembly referenced via Directory.Packages.props. -->
-    <ItemGroup Condition="'$(TargetFramework)' == 'net47' Or '$(TargetFramework)' == 'net48'">
-      <PackageReference Update="Microsoft.Extensions.Logging" Version="9.0.3" />
     </ItemGroup>
 
     <!-- Configuration -->

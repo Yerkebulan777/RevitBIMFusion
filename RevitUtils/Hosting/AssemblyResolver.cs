@@ -129,7 +129,7 @@ public static class AssemblyResolver
             try
             {
                 var assembly = Assembly.LoadFrom(assemblyPath);
-                // We use Console.WriteLine because LogManager might not be initialized yet
+                // We use Console.WriteLine because BimLogManager might not be initialized yet
                 Console.WriteLine($"[RevitBIMFusion] Resolved {requested.Name} to {assemblyPath} (Version: {assembly.GetName().Version})");
                 return assembly;
             }

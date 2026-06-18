@@ -1,24 +1,46 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using CommonUtils.Logging;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using NLog;
-using NLog.Config;
-using NLog.Targets;
-using NLog.Extensions.Logging;
-using System.IO;
 
 namespace RevitBIMFusion.Infrastructure.DependencyInjection;
 
 /// <summary>
-/// Extension methods for configuring NLog logging
+/// Extension methods for configuring file-based logging in
+/// <c>RevitBIMFusion</c>. Replaces the previous NLog wiring with the
+/// in-house <see cref="BimLogProvider"/> while keeping the same public
+/// surface (<see cref="AddNLogLogging"/>) and the same on-disk behaviour.
 /// </summary>
+/// <remarks>
+/// <para>
+/// Per-module log files live in <c>~/Documents/RevitBIMFusion/{Module}.log</c>;
+/// everything that doesn't match a module prefix goes to
+/// <c>~/Documents/RevitBIMFusion/RevitBIMFusion.log</c>. Files roll at 10 MB
+/// and on a daily boundary, with at most 31 archives retained.
+/// </para>
+/// <para>
+/// In <c>DEBUG</c> builds, records are also written to
+/// <see cref="System.Diagnostics.Debug"/> so they surface in the Visual
+/// Studio debugger output — mirroring the previous NLog Debug target.
+/// </para>
+/// </remarks>
 public static class LoggingExtensions
 {
-    private const string LogLayout = "${longdate} [${level:uppercase=true:truncate=3}] ${logger}: ${message}${onexception:${newline}${exception:format=tostring}}";
+    /// <summary>List of module names that get their own log file.</summary>
+    private static readonly IReadOnlyList<string> Modules = new[]
+    {
+        "ExportModule",
+        "WorkerBridge",
+    };
+
     private static int _unhandledHooked;
 
     /// <summary>
-    /// Configures NLog logging with per-module log files.
-    /// Logs are saved to MyDocuments/RevitBIMFusion/{ModuleName}.log
+    /// Configures the in-house file logger with per-module log files.
+    /// Logs are saved to <c>MyDocuments/RevitBIMFusion/{ModuleName}.log</c>;
+    /// everything else goes to <c>MyDocuments/RevitBIMFusion/RevitBIMFusion.log</c>.
     /// </summary>
     public static IServiceCollection AddNLogLogging(this IServiceCollection services)
     {
@@ -30,109 +52,18 @@ public static class LoggingExtensions
         string documentsPath = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
         string logDir = Path.Combine(documentsPath, "RevitBIMFusion");
 
-        try
-        {
-            if (!Directory.Exists(logDir))
-            {
-                Directory.CreateDirectory(logDir);
-            }
-        }
-        catch (Exception ex)
-        {
-            Console.WriteLine($"Failed to create log directory: {ex.Message}");
-        }
-
-        // Список модулей для создания отдельных файлов логов
-        // Каждый модуль пишет в ~/Documents/RevitBIMFusion/{ModuleName}.log
-        // Всё остальное (хост, CommonUtils, RevitUtils) → RevitBIMFusion.log
-        string[] modules =
-        [
-            "ExportModule",
-            "WorkerBridge"
-        ];
-
-        var config = new LoggingConfiguration();
-
-        // M4: retention 31 день, размер одного файла до 10 MB
-        const int retainedFileCount = 31;
-        const int fileSizeLimit = 10 * 1024 * 1024; // 10 MB
-
-#if DEBUG
-        // Debug output target (attached debugger or Debug.WriteLine)
-        var debugTarget = new DebugTarget("debug")
-        {
-            Layout = LogLayout
-        };
-        config.AddTarget(debugTarget);
-#endif
-
-        // Добавляем отдельный файл для каждого модуля
-        foreach (string module in modules)
-        {
-            string moduleLogPath = Path.Combine(logDir, $"{module}.log");
-            var fileTarget = new FileTarget($"file_{module}")
-            {
-                FileName = moduleLogPath,
-                Layout = LogLayout,
-                ArchiveEvery = FileArchivePeriod.Day,
-                MaxArchiveFiles = retainedFileCount,
-                ArchiveAboveSize = fileSizeLimit,
-                ConcurrentWrites = true,
-                KeepFileOpen = true,
-            };
-            config.AddTarget(fileTarget);
-
-            // Rule: only loggers whose name starts with ModuleName.*
-            var rule = new LoggingRule($"{module}.*", fileTarget);
-            rule.EnableLoggingForLevels(NLog.LogLevel.Debug, NLog.LogLevel.Fatal);
-            rule.Final = true; // Don't also write module logs to the main file
-            config.LoggingRules.Add(rule);
-        }
-
-        // Добавляем общий файл для основного приложения (RevitBIMFusion и CommonUtils)
-        string mainLogPath = Path.Combine(logDir, "RevitBIMFusion.log");
-        var mainFileTarget = new FileTarget("file_main")
-        {
-            FileName = mainLogPath,
-            Layout = LogLayout,
-            ArchiveEvery = FileArchivePeriod.Day,
-            MaxArchiveFiles = retainedFileCount,
-            ArchiveAboveSize = fileSizeLimit,
-            ConcurrentWrites = true,
-            KeepFileOpen = true,
-        };
-        config.AddTarget(mainFileTarget);
-
-        // Catch-all rule: everything that didn't match module rules (Final=true above)
-        var mainRule = new LoggingRule("*", mainFileTarget);
-        mainRule.EnableLoggingForLevels(NLog.LogLevel.Debug, NLog.LogLevel.Fatal);
-        config.LoggingRules.Add(mainRule);
-
-#if DEBUG
-        // Debug target matches everything (no Final, so logs also go to files)
-        var debugRule = new LoggingRule("*", debugTarget);
-        debugRule.EnableLoggingForLevels(NLog.LogLevel.Debug, NLog.LogLevel.Fatal);
-        config.LoggingRules.Add(debugRule);
-#endif
-
-        // Apply NLog configuration
-        LogManager.Configuration = config;
+        BimLogManager.Configure(logDir, Modules);
 
         services.AddLogging(builder =>
         {
             builder.ClearProviders();
 #if DEBUG
             builder.SetMinimumLevel(Microsoft.Extensions.Logging.LogLevel.Debug);
+            builder.AddProvider(new BimLogProvider(BimLogManager.ResolveLogger, writeToDebug: true));
 #else
             builder.SetMinimumLevel(Microsoft.Extensions.Logging.LogLevel.Information);
+            builder.AddProvider(new BimLogProvider(BimLogManager.ResolveLogger, writeToDebug: false));
 #endif
-            // AddNLog(ILoggingBuilder) lives in NLog.Extensions.Logging.ConfigureExtensions
-            // on both 1.7.x and 5.x — kept stable across our pinned NLog package set
-            // (1.7.5 for net4x, 5.2.0 for net8.0-windows). The MissingMethodException
-            // we saw on R19 was caused by NLog 5.x being resolved against the older
-            // Microsoft.Extensions.Logging ABI on net47, NOT by the extension method
-            // moving — Directory.Packages.props now pins the right NLog line per TFM.
-            builder.AddNLog();
         });
 
         HookUnhandledExceptions();
@@ -152,12 +83,13 @@ public static class LoggingExtensions
 
     private static void OnUnhandledException(object sender, UnhandledExceptionEventArgs args)
     {
-        // LogManager.GetLogger may reinitialize NLog if already shut down.
-        // Wrap in try-catch to avoid masking the original fatal with a
-        // secondary exception from logging infrastructure.
+        // GetLogger must not throw — the unhandled-exception hook is the
+        // last line of defence and a logging failure here would mask the
+        // original fatal. We mirror the previous NLog behaviour: try, swallow
+        // any exception, then shut the manager down.
         try
         {
-            NLog.ILogger logger = LogManager.GetLogger("UnhandledException");
+            IBimLegacyLogger logger = BimLogManager.GetLogger("UnhandledException");
             if (args.ExceptionObject is Exception ex)
             {
                 logger.Fatal(ex, "Domain unhandled exception");
@@ -172,10 +104,9 @@ public static class LoggingExtensions
             // Intentionally swallowed — see comment above.
         }
 
-        // Idempotent shutdown: safe to call even if already shut down.
         try
         {
-            LogManager.Shutdown();
+            BimLogManager.Shutdown();
         }
         catch
         {

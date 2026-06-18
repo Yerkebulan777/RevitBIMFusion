@@ -20,9 +20,9 @@
     <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="9.0.3" />
     <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="9.0.3" />
     <!-- Microsoft.Extensions.Logging 9.0.3 supports netstandard2.0, so it loads on net4x too.
-         Pinning the same major on all TFMs avoids AddNLog extension-method resolution picking
-         a newer overload from one assembly and a non-matching target type from another
-         (the MissingMethodException seen on R19). -->
+         Pinning the same major on all TFMs keeps the AddLogging(ILoggingBuilder) call site
+         binding to a single assembly version, avoiding runtime token mismatches across
+         add-ins loaded into the same Revit process. -->
     <PackageVersion Include="Microsoft.Extensions.Logging" Version="9.0.3" />
     <PackageVersion Include="System.Text.Json" Version="9.0.3" />
     <!-- PDF (M2.6: iTextSharp 5.5.13.5 — LGPL/MPL, stable, supports net47+net48+netstandard2.0. Same lib as working RevitBIMTool reference). -->
@@ -32,19 +32,8 @@
              On net8.0-windows — needs System.Drawing.Common 9.0.0 (Windows-only on .NET 8+).
              Только для net8.0-windows, чтобы не ломать net4x TFM-ы. -->
     <PackageVersion Include="System.Drawing.Common" Version="9.0.0" />
-    <!-- Logging -->
+    <!-- Logging: in-house CommonUtils.Logging provider; no NLog dependency. -->
     <PackageVersion Include="System.Diagnostics.DiagnosticSource" Version="9.0.3" Condition="'$(TargetFramework)' == 'net8.0-windows7.0'" />
-    <PackageVersion Include="NLog" Version="5.3.4" />
-    <!-- NLog.Extensions.Logging: split by TFM.
-         net4x (R19/R23/R24) must use 1.7.x — the only line whose AddNLog lives in
-         NLog.Extensions.Logging and is compatible with the Microsoft.Extensions.Logging
-         version that the .NET Framework BCL can host. 5.x moved AddNLog into
-         NLog.Extensions.Logging.ConfigureExtensions and triggers MissingMethodException
-         on R19 ("Method not found: AddNLog(ILoggingBuilder)").
-         net8.0-windows can keep 5.x where the new namespace is wired up by
-         Microsoft.Extensions.Logging 9. -->
-    <PackageVersion Include="NLog.Extensions.Logging" Version="1.7.5" Condition="'$(TargetFramework)' == 'net47' Or '$(TargetFramework)' == 'net48'" />
-    <PackageVersion Include="NLog.Extensions.Logging" Version="5.2.0" Condition="'$(TargetFramework)' == 'net8.0-windows7.0'" />
     <!-- Polyfills (net4x) -->
     <PackageVersion Include="PolySharp" Version="1.15.0" />
     <PackageVersion Include="System.ValueTuple" Version="4.6.1" />
