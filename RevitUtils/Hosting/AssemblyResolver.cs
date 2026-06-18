@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+using System;
 using System.IO;
 using System.Reflection;
 
@@ -23,7 +23,7 @@ namespace RevitUtils.Hosting;
 /// <para>
 /// Similarly, <c>Microsoft.Bcl.AsyncInterfaces</c> may be loaded at a different
 /// version by another add-in. All <c>Microsoft.Extensions.*</c> packages are
-/// pinned to 9.0.x across all target frameworks so that the
+/// pinned to 8.0.x across all target frameworks so that the
 /// <c>Microsoft.Bcl.AsyncInterfaces</c> version is consistent and
 /// <c>BuildServiceProvider()</c> does not throw <c>MissingMethodException</c>.
 /// </para>
@@ -54,12 +54,18 @@ public static class AssemblyResolver
     private const string BclAsyncInterfacesAssemblyName = "Microsoft.Bcl.AsyncInterfaces";
     private const string DiAssemblyName = "Microsoft.Extensions.DependencyInjection";
     private const string DiAbstractionsAssemblyName = "Microsoft.Extensions.DependencyInjection.Abstractions";
-    private static readonly HashSet<string> KnownProblemAssemblies = new(StringComparer.Ordinal)
+    private const string LoggingAssemblyName = "Microsoft.Extensions.Logging";
+    private const string LoggingAbstractionsAssemblyName = "Microsoft.Extensions.Logging.Abstractions";
+    private const string SystemTextJsonAssemblyName = "System.Text.Json";
+    private static readonly string[] KnownProblemAssemblies = new[]
     {
         DiagnosticSourceAssemblyName,
         BclAsyncInterfacesAssemblyName,
         DiAssemblyName,
         DiAbstractionsAssemblyName,
+        LoggingAssemblyName,
+        LoggingAbstractionsAssemblyName,
+        SystemTextJsonAssemblyName,
     };
 
     private static int _installed;
@@ -83,24 +89,51 @@ public static class AssemblyResolver
     private static void ForceLoadProblematicAssemblies()
     {
         string? addinDir = Path.GetDirectoryName(typeof(AssemblyResolver).Assembly.Location);
-        if (addinDir is null) return;
+        if (addinDir is null)
+            return;
 
+        // If an older version is already loaded into the default load context,
+        // we cannot replace it on .NET Framework. Preloading our copy as early
+        // as possible increases the chance that the CLR binds to our version.
         foreach (string name in KnownProblemAssemblies)
         {
-            string path = Path.Combine(addinDir, $"{name}.dll");
-            if (!File.Exists(path)) continue;
-
             try
             {
-                // Loading with LoadFrom into Load context.
-                // This helps if the assembly is not yet loaded or
-                // if we want to ensure OUR version is preferred in some scenarios.
+                Assembly? already = null;
+                foreach (var a in AppDomain.CurrentDomain.GetAssemblies())
+                {
+                    try
+                    {
+                        if (string.Equals(a.GetName().Name, name, StringComparison.Ordinal))
+                        {
+                            already = a;
+                            break;
+                        }
+                    }
+                    catch
+                    {
+                        // ignore broken assembly
+                    }
+                }
+                if (already != null)
+                {
+                    Console.WriteLine($"[RevitBIMFusion] {name} already loaded: {already.GetName().Version}");
+                    continue;
+                }
+
+                string path = Path.Combine(addinDir, $"{name}.dll");
+                if (!File.Exists(path))
+                {
+                    Console.WriteLine($"[RevitBIMFusion] {name} not found next to add-in, skip preload");
+                    continue;
+                }
+
                 var asm = Assembly.LoadFrom(path);
-                Console.WriteLine($"[RevitBIMFusion] Force loaded {name} from {path} (Version: {asm.GetName().Version})");
+                Console.WriteLine($"[RevitBIMFusion] Preloaded {name} from {path} (Version: {asm.GetName().Version})");
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[RevitBIMFusion] Failed to force load {name}: {ex.Message}");
+                Console.WriteLine($"[RevitBIMFusion] Failed to preload {name}: {ex.Message}");
             }
         }
     }
@@ -108,34 +141,49 @@ public static class AssemblyResolver
     private static Assembly? OnAssemblyResolve(object? sender, ResolveEventArgs args)
     {
         var requested = new AssemblyName(args.Name);
-        if (requested.Name is null || !KnownProblemAssemblies.Contains(requested.Name))
+        if (requested.Name is null || Array.IndexOf(KnownProblemAssemblies, requested.Name) < 0)
         {
             return null;
         }
 
-        // The add-in's deployment directory is the canonical home for our
-        // assemblies. Use RevitUtils' own assembly location as the anchor —
-        // it is co-deployed with the host add-in, so the target file sits
-        // in the same directory regardless of which subfolder Nice3point uses.
         string? addinDir = Path.GetDirectoryName(typeof(AssemblyResolver).Assembly.Location);
         if (addinDir is null)
         {
             return null;
         }
 
-        string assemblyPath = Path.Combine(addinDir, $"{requested.Name}.dll");
-        if (File.Exists(assemblyPath))
+        // Prefer the highest available version in our folder if multiple copies exist.
+        string[] candidates = Directory.GetFiles(addinDir, $"{requested.Name}.dll", SearchOption.TopDirectoryOnly);
+        string? bestPath = null;
+        Version? bestVersion = null;
+        foreach (string candidate in candidates)
         {
             try
             {
-                var assembly = Assembly.LoadFrom(assemblyPath);
-                // We use Console.WriteLine because BimLogManager might not be initialized yet
-                Console.WriteLine($"[RevitBIMFusion] Resolved {requested.Name} to {assemblyPath} (Version: {assembly.GetName().Version})");
+                var nameInfo = AssemblyName.GetAssemblyName(candidate);
+                if (bestVersion is null || nameInfo.Version > bestVersion)
+                {
+                    bestVersion = nameInfo.Version;
+                    bestPath = candidate;
+                }
+            }
+            catch
+            {
+                // ignore broken file
+            }
+        }
+
+        if (bestPath != null && File.Exists(bestPath))
+        {
+            try
+            {
+                var assembly = Assembly.LoadFrom(bestPath);
+                Console.WriteLine($"[RevitBIMFusion] Resolved {requested.Name} to {bestPath} (Version: {assembly.GetName().Version})");
                 return assembly;
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[RevitBIMFusion] Failed to load {requested.Name} from {assemblyPath}: {ex.Message}");
+                Console.WriteLine($"[RevitBIMFusion] Failed to load {requested.Name} from {bestPath}: {ex.Message}");
             }
         }
 
