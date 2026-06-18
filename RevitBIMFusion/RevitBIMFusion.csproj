@@ -32,16 +32,14 @@
         <!-- MVVM -->
 
         <!-- Dependency Injection -->
-        <PackageReference Include="Microsoft.Extensions.Hosting" />
 
         <!-- Logging -->
-        <PackageReference Include="System.Diagnostics.DiagnosticSource" />
         <PackageReference Include="Serilog">
           <TreatAsUsed>true</TreatAsUsed>
         </PackageReference>
         <PackageReference Include="Serilog.Sinks.Debug" />
         <PackageReference Include="Serilog.Sinks.File" />
-        <PackageReference Include="Serilog.Extensions.Hosting" />
+        <PackageReference Include="Serilog.Extensions.Logging" />
 
     </ItemGroup>
 
