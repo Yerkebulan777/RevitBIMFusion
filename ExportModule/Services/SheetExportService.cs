@@ -6,10 +6,7 @@ namespace ExportModule.Services;
 /// <summary>
 /// Result of a sheet export batch operation.
 /// </summary>
-public sealed record SheetExportBatchResult(
-    int SuccessCount,
-    int TotalCount,
-    ErrorCollector Errors)
+public sealed record SheetExportBatchResult(int SuccessCount, int TotalCount, ErrorCollector Errors)
 {
     public bool HasFailures => Errors.HasErrors;
 }
@@ -38,10 +35,7 @@ public sealed class SheetExportService(ILogger<SheetExportService> logger)
     /// Per-sheet функция экспорта. Возвращает <c>true</c> при успехе, <c>false</c> при ошибке.
     /// </param>
     /// <param name="stopOnFirstError">Если <c>true</c> — остановка на первой ошибке.</param>
-    public SheetExportBatchResult ExportSheets(
-        IReadOnlyList<SheetModel> sheets,
-        Func<SheetModel, bool> exportSheet,
-        bool stopOnFirstError)
+    public SheetExportBatchResult ExportSheets(IReadOnlyList<SheetModel> sheets, Func<SheetModel, bool> exportSheet, bool stopOnFirstError)
     {
         if (sheets is null)
         {
