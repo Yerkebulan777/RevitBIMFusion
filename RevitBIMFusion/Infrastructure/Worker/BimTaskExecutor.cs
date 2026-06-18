@@ -23,7 +23,7 @@ public sealed class BimTaskExecutor(ExportCoordinator exportCoordinator, ILogger
             // Split('.', 2) is the .NET Core 2.0+ overload — unavailable on
             // .NET Framework 4.7 (R19). Use the (string[], StringSplitOptions) form
             // to get the same behaviour cross-target.
-            int dotIndex = task.ContractVersion.IndexOf('.');
+            int dotIndex = task.ContractVersion!.IndexOf('.');
             string majorVersion = dotIndex >= 0
                 ? task.ContractVersion.Substring(0, dotIndex)
                 : task.ContractVersion;

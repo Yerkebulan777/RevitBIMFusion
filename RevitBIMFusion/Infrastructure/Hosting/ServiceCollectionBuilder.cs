@@ -59,7 +59,7 @@ public static class ServiceCollectionBuilder
                     string? executorType = bridgeSection.GetProperty("ExecutorType").GetString();
                     if (!string.IsNullOrEmpty(executorType))
                     {
-                        return new WorkerBridgeConfig { ExecutorType = executorType };
+                        return new WorkerBridgeConfig { ExecutorType = executorType! };
                     }
                 }
             }
