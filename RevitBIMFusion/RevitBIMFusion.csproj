@@ -31,7 +31,11 @@
 
         <!-- MVVM -->
 
-        <!-- Dependency Injection -->
+        <!-- Dependency Injection.
+             Version is pinned in Directory.Packages.props alongside
+             Microsoft.Extensions.Logging.Abstractions 8.0.2; see the
+             package-version comment there for the MissingMethodException /
+             Unsafe.ByteOffset reason. -->
         <PackageReference Include="Microsoft.Extensions.Logging" />
 
         <!-- Logging: uses the in-house CommonUtils.Logging provider; no NLog dependency. -->

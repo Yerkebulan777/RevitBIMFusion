@@ -57,7 +57,7 @@ WorkerCommand (RevitBIMFusion/Commands/Dispatched/)
   └─ WorkerCommandHandler.Execute(CommandContext, out message)
        ├─ TaskFilePathResolver.Resolve()  → CLI args, or OpenFileDialog
        ├─ TaskFileParser.Parse()          → TaskFile, required-field validation
-       ├─ IBimTaskExecutor.Execute(uidoc) → execution (BimTaskExecutor → ExportCoordinator, or Mock)
+       ├─ IBimTaskExecutor.Execute(app)   → execution (BimTaskExecutor opens task.FilePath safely → ExportCoordinator, or Mock)
        ├─ ResultMapper.ToRevitResult()    → (Result, message)
        └─ ResultFileWriter.WriteSafe()    ← MUST use this path
 ```
@@ -66,11 +66,13 @@ WorkerCommand (RevitBIMFusion/Commands/Dispatched/)
 
 - **`task.ResultFilePath` is the source of truth.** The add-in must write the result exactly there. Never compute the path independently.
 - **Atomic write:** `result.tmp` → rename. `ResultFileWriter` handles this automatically.
+- **Worker CLI must not pass `task.FilePath` as a Revit file-open argument.** Pass only the task JSON path; `BimTaskExecutor` opens `task.FilePath` itself with safe `OpenOptions`.
 - `File.Move(src, dst, overwrite: true)` is available only on .NET 5+; net48 uses `Delete + Move` behind `#if NET5_0_OR_GREATER`.
 - `WorkerCommandHandler` receives `IBimTaskExecutor` through constructor injection; it is resolved from the host DI container.
 - **`ResultFile.Status` is the `ResultStatus` enum** (`Done`, `Failed`, `Cancelled`), serialized to JSON as `"done"`/`"failed"`/`"cancelled"` through `JsonStringEnumConverter(JsonNamingPolicy.CamelCase)`. Do not compare it to raw strings.
 - **`task.ContractVersion`** supports major version `0.x` when specified. It is validated in `BimTaskExecutor.Execute`, not in `TaskFileParser.Parse`, because this is executor domain logic.
 - **`task.FilePath`** is validated in `BimTaskExecutor.Execute`: it must have the `.rvt` extension and exist on disk.
+- **Revit file open safety:** any automated WorkerBridge flow that opens `task.FilePath` must use Revit `OpenOptions` with `Audit = true` and detach from central before processing (for workshared models, prefer `DetachAndPreserveWorksets` unless explicitly documented otherwise). Never process the original central/local file in-place.
 - **`task.Options`** reads only the whitelist: `continueOnError`, `openFolder`; PDF-related keys (`addBookmarks`, `paperFormat`, `orientation`, `dpi`) are logged as follow-up. Unknown keys are ignored.
 
 ## DI Lifetimes

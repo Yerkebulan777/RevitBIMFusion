@@ -1,3 +1,4 @@
+using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 using ExportModule.Core;
 using Microsoft.Extensions.Logging;
@@ -16,7 +17,7 @@ public sealed class BimTaskExecutor(ExportCoordinator exportCoordinator, ILogger
         ["NWC"] = ExportType.Nwc,
     };
 
-    public ResultFile Execute(UIDocument uidoc, TaskFile task)
+    public ResultFile Execute(UIApplication application, TaskFile task)
     {
         if (!string.IsNullOrEmpty(task.ContractVersion))
         {
@@ -65,6 +66,38 @@ public sealed class BimTaskExecutor(ExportCoordinator exportCoordinator, ILogger
         bool openFolder = GetOpenFolder(options);
         LogPdfOptions(options);
 
+        ModelPath modelPath = ModelPathUtils.ConvertUserVisiblePathToModelPath(task.FilePath);
+        OpenOptions openOptions = CreateWorkerOpenOptions();
+        Document? document = null;
+
+        try
+        {
+            logger.LogInformation(
+                "Opening Revit file with Audit={Audit} and DetachFromCentralOption={DetachOption}: {Path}",
+                openOptions.Audit, openOptions.DetachFromCentralOption, task.FilePath);
+
+            document = application.Application.OpenDocumentFile(modelPath, openOptions);
+            var uidoc = new UIDocument(document);
+
+            return ExecuteExport(uidoc, task, exportType, options, openFolder, stopOnFirstError);
+        }
+        finally
+        {
+            if (document is not null && document.IsValidObject)
+            {
+                document.Close(false);
+            }
+        }
+    }
+
+    private ResultFile ExecuteExport(
+        UIDocument uidoc,
+        TaskFile task,
+        ExportType exportType,
+        JsonElement? options,
+        bool openFolder,
+        bool stopOnFirstError)
+    {
         var request = ExportRequest.FromDocument(
             uidoc.Document,
             openFolderAfterExport: openFolder,
@@ -82,6 +115,19 @@ public sealed class BimTaskExecutor(ExportCoordinator exportCoordinator, ILogger
             : new[] { result.OutputPath };
 
         return ResultFile.Done(outputFiles);
+    }
+
+    private static OpenOptions CreateWorkerOpenOptions()
+    {
+        var options = new OpenOptions
+        {
+            Audit = true,
+            DetachFromCentralOption = DetachFromCentralOption.DetachAndPreserveWorksets,
+        };
+
+        options.SetOpenWorksetsConfiguration(new WorksetConfiguration(WorksetConfigurationOption.OpenAllWorksets));
+
+        return options;
     }
 
     private static bool GetContinueOnError(JsonElement? options)

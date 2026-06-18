@@ -23,7 +23,7 @@
     },
     "filePath": {
       "type": "string",
-      "description": "Абсолютный путь к исходному .rvt файлу. AddIn валидирует: расширение .rvt + файл существует.",
+      "description": "Абсолютный путь к исходному .rvt файлу. AddIn валидирует: расширение .rvt + файл существует. Автоматические worker-потоки должны открывать Revit-файл только с Audit=true и detach from central, чтобы не менять исходный файл.",
       "minLength": 1
     },
     "resultFilePath": {

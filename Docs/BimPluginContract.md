@@ -30,9 +30,15 @@ The add-in reads `TaskFile`, executes the command, and atomically writes `Result
 | `contractVersion` | `string?` | no | Contract version. When specified, major version `0.x` must be supported. Missing value is allowed for backward compatibility with older task files. Unknown major version returns `ResultFile.Failed("Unsupported contract version: ...")`. |
 | `commandId` | `int` | yes | Unique command id |
 | `commandText` | `string` | yes | Command type: `PDF`, `DWG`, `NWC`; see supported commands below |
-| `filePath` | `string` | yes | Absolute path to the `.rvt` file. The add-in validates `.rvt` extension and file existence. |
+| `filePath` | `string` | yes | Absolute path to the `.rvt` file. The add-in validates `.rvt` extension and file existence. Revit files opened by automated worker flows must always be opened with audit enabled and detached from central before processing. |
 | `resultFilePath` | `string` | yes | Absolute path where the add-in **must** write `ResultFile` |
 | `options` | `JsonElement?` | no | Extensible JSON object for additional parameters. It is typed as `System.Text.Json.JsonElement?` to preserve complex JSON shape during deserialization. Supported keys are listed below; unknown keys are ignored. |
+
+### Revit File Open Safety
+
+Any automated flow that opens `task.filePath` must use Revit `OpenOptions` with `Audit = true` and detach the model from central before export or other processing. For workshared models, use a detach option such as `DetachAndPreserveWorksets` unless a documented command requires a different detached state.
+
+This rule protects the source `.rvt` from accidental central/local modification during headless worker execution. Do not open the task file directly in-place from WorkerBridge automation.
 
 ### Supported `options`
 
@@ -94,10 +100,10 @@ The add-in writes this file to `task.resultFilePath`.
 
 ## CLI Arguments
 
-Revit.exe is launched with three command arguments:
+Revit.exe is launched with command arguments that identify the Revit external command and the task JSON:
 
 ```text
-/path/to/Revit.exe /command "{CommandText}" "{FilePath}" "{TaskFilePath}"
+/path/to/Revit.exe /command "{CommandText}" "{TaskFilePath}"
 ```
 
 | Position | Argument | Example | Required |
@@ -105,10 +111,11 @@ Revit.exe is launched with three command arguments:
 | 0 | Revit executable | `Revit.exe` or full path | yes |
 | 1 | `/command` | Revit API command key | yes |
 | 2 | `commandText` | `"PDF"` | yes |
-| 3 | `filePath` | `"C:\\Projects\\building.rvt"` | yes |
-| 4 | `taskFilePath` | `"C:\\Temp\\task_42_abc123.json"` | yes |
+| 3 | `taskFilePath` | `"C:\\Temp\\task_42_abc123.json"` | yes |
 
 > **Important:** pass arguments to Revit.exe in quotes (`"..."`) so paths with spaces are handled correctly.
+>
+> **Do not pass the `.rvt` path as a Revit file-open argument.** The `.rvt` path belongs only in `TaskFile.filePath`; the add-in opens it itself with audit enabled and detach-from-central options. Passing the model path directly to Revit can open the original file before the add-in can apply those safety options.
 
 ### ResolveTaskFilePath Flow
 
@@ -130,11 +137,12 @@ Revit.exe is launched with three command arguments:
 
 ## How the Add-In Reads TaskFile
 
-1. Revit starts with CLI arguments.
+1. Revit starts with CLI arguments. The CLI must include the task JSON path, not the `.rvt` as a file-open argument.
 2. `WorkerCommandHandler.ResolveTaskFilePath` finds the JSON argument.
 3. `TaskFileParser.Parse` deserializes JSON and validates required fields: `commandText`, `filePath`, `resultFilePath`.
 4. `BimTaskExecutor.Execute` additionally validates `contractVersion` (major version `0.x`) and `filePath` (`.rvt` extension + file exists).
-5. Missing required fields throw `InvalidDataException`.
+5. `BimTaskExecutor.Execute` opens `filePath` through `Application.OpenDocumentFile(ModelPath, OpenOptions)` with `Audit = true` and `DetachFromCentralOption.DetachAndPreserveWorksets`, runs the export on that detached document, then closes it without saving.
+6. Missing required fields throw `InvalidDataException`.
 
 ---
 

@@ -65,7 +65,7 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
                     "Running command {Command} on {File} (commandId={CommandId})",
                     task.CommandText, task.FilePath, task.CommandId);
 
-                resultFile = executor.Execute(context.UiDocument, task);
+                resultFile = executor.Execute(context.ExternalCommandData.Application, task);
             }
             catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
             {

@@ -70,7 +70,7 @@ public sealed class MockBimTaskExecutor(ILogger<MockBimTaskExecutor> logger) : I
     }
 #endif
 
-    public ResultFile Execute(UIDocument uidoc, TaskFile task)
+    public ResultFile Execute(UIApplication application, TaskFile task)
     {
         int delay = NextRandomInt(MinDelaySeconds, MaxDelaySeconds + 1);
         logger.LogInformation(
