@@ -4,5 +4,6 @@ using RevitUtils.Commands;
 
 namespace RevitBIMFusion.Commands.Dispatched;
 
-[CommandBehavior(TransactionMode.ReadOnly, RegenerationOption.Manual)]
+[Transaction(TransactionMode.ReadOnly)]
+[Regeneration(RegenerationOption.Manual)]
 public sealed class DwgCommand : RevitCommand<DwgHandler>;

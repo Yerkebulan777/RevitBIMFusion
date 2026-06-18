@@ -82,7 +82,6 @@ public sealed class PrinterPdfProcessor(
                     }
 
 
-
                     SheetExportBatchResult groupResult = sheetExportService.ExportSheets(
                         group.Sheets,
                         sheet => TryPrintSheet(sheet, doc, printManager, tempDir, revitFileName, printerName, printed),

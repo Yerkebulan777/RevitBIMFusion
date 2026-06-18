@@ -76,12 +76,13 @@ Each command has two classes.
 Located in `RevitBIMFusion/Commands/Dispatched/`:
 
 ```csharp
-[CommandBehavior(TransactionMode.ReadOnly, RegenerationOption.Manual)]
+[Transaction(TransactionMode.ReadOnly)]
+[Regeneration(RegenerationOption.Manual)]
 public sealed class MyDispatchedCommand : RevitCommand<MyHandler>;
 ```
 
 - Revit API entry point.
-- `[CommandBehavior]` sets transaction and regeneration modes.
+- `[Transaction]` + `[Regeneration]` set transaction and regeneration modes (Revit requires these exact types via reflection).
 - `RevitCommand<THandler>` creates a DI scope, resolves the handler, and passes `CommandContext`.
 
 ### 2. Command Handler

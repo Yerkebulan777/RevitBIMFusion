@@ -7,5 +7,6 @@ namespace RevitBIMFusion.Commands.Dispatched;
 /// <summary>
 /// Dispatched Revit command для кнопки «PDF» на риббоне.
 /// </summary>
-[CommandBehavior(TransactionMode.ReadOnly, RegenerationOption.Manual)]
+[Transaction(TransactionMode.ReadOnly)]
+[Regeneration(RegenerationOption.Manual)]
 public sealed class PrinterPdfCommand : RevitCommand<PrinterPdfHandler>;

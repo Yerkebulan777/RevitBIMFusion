@@ -52,7 +52,6 @@ Commands and Revit API helpers. All classes are stateless and are used directly,
 | `RevitCommand.cs` | Generic class | Revit `IExternalCommand` wrapper; creates DI scope, resolves `THandler`, catches exceptions |
 | `ICommandHandler.cs` | Interface | `Execute(CommandContext, out string message) → Result` |
 | `CommandContext.cs` | Record | Immutable snapshot: `Document`, `UiDocument`, `ActiveView`, `Selection` |
-| `CommandBehavior.cs` | Attribute | Sets `TransactionMode` + `RegenerationOption`; replaces `[Transaction]` + `[Regeneration]` |
 | `ExternalCommandExtensions.cs` | Extensions | `ExternalCommand` helpers for resolving handlers from DI |
 
 > These types were moved from `CommonUtils.Commands` as part of the migration to Revit-free CommonUtils.
@@ -60,7 +59,8 @@ Commands and Revit API helpers. All classes are stateless and are used directly,
 ### Usage Pattern
 
 ```csharp
-[CommandBehavior(TransactionMode.Manual, RegenerationOption.Manual)]
+[Transaction(TransactionMode.Manual)]
+[Regeneration(RegenerationOption.Manual)]
 public sealed class MyDispatchedCommand : RevitCommand<MyHandler>;
 
 public sealed class MyHandler(ILogger<MyHandler> logger) : ICommandHandler

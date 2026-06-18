@@ -250,7 +250,7 @@ foreach (var element in elements)
 }
 ```
 
-- Use `[CommandBehavior(TransactionMode, RegenerationOption)]` on dispatched commands instead of `[Transaction]` + `[Regeneration]`.
+- Use `[Transaction(TransactionMode)]` + `[Regeneration(RegenerationOption)]` on dispatched commands (Revit requires these exact types via reflection).
 - Access Revit context via `CommandContext` (`Document`, `UiDocument`, `ActiveView`, `Selection`). Do not use static `Context.UiApplication`.
 - Cache expensive Revit data (geometry, parameters, levels) within a single command execution.
 - Use `Nice3point.RevitExtensions` helpers — never duplicate Revit API patterns manually.

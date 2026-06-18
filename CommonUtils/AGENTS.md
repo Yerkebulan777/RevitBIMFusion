@@ -2,7 +2,7 @@
 
 Shared infrastructure: hosting and file utilities. Used by all modules.
 
-> **Commands (`RevitCommand`, `ICommandHandler`, `CommandContext`, `CommandBehavior`) were moved to [`RevitUtils.Commands`](../RevitUtils/AGENTS.md#commands).**
+> **Commands (`RevitCommand`, `ICommandHandler`, `CommandContext`) were moved to [`RevitUtils.Commands`](../RevitUtils/AGENTS.md#commands).**
 > CommonUtils is now Revit-free and contains only infrastructure code.
 
 ## Hosting (`Hosting/`)

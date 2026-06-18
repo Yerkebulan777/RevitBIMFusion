@@ -89,7 +89,7 @@ Commands follow a dispatch pattern separating Revit API plumbing from business l
 
 1. **Dispatched Command** (in `RevitBIMFusion/Commands/Dispatched/`):
    - Inherits `RevitCommand<THandler>`
-   - Decorated with `[CommandBehavior(TransactionMode, RegenerationOption)]` (replaces old `[Transaction]` + `[Regeneration]` pair)
+   - Decorated with `[Transaction(TransactionMode)]` + `[Regeneration(RegenerationOption)]` from `Autodesk.Revit.Attributes` (Revit requires these exact types via reflection)
    - Automatically resolves handler from DI via `GetRequiredService<THandler>()`
 
 2. **Command Handler** (in module's `Commands/` folder):
@@ -101,7 +101,8 @@ Commands follow a dispatch pattern separating Revit API plumbing from business l
 Example:
 ```csharp
 // In RevitBIMFusion/Commands/Dispatched/
-[CommandBehavior(TransactionMode.ReadOnly, RegenerationOption.Manual)]
+[Transaction(TransactionMode.ReadOnly)]
+[Regeneration(RegenerationOption.Manual)]
 public sealed class MyDispatchedCommand : RevitCommand<MyHandler>;
 
 // In YourModule/Commands/
@@ -137,7 +138,7 @@ public sealed class MyHandler(ILogger<MyHandler> logger, MyService service) : IC
 
 ### Core Projects
 - **RevitBIMFusion**: Main add-in entry point, DI setup, ribbon UI, command dispatchers
-- **CommonUtils**: Shared utilities, command infrastructure (`ICommandHandler`, `RevitCommand<THandler>`, `CommandContext`, `CommandBehavior`), hosting (`ServiceProviderHost`)
+- **CommonUtils**: Shared utilities, command infrastructure (`ICommandHandler`, `RevitCommand<THandler>`, `CommandContext`), hosting (`ServiceProviderHost`)
 - **RevitUtils**: Revit API helpers and extension methods
 
 ### Feature Modules
