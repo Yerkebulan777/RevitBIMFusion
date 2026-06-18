@@ -1,0 +1,264 @@
+# C# Coding Style Guide
+
+## Naming
+
+- Types, methods, properties: `PascalCase`.
+- Private fields: `_camelCase`.
+- Local variables, parameters: `camelCase`.
+- Constants: `PascalCase` (NOT `ALL_CAPS`).
+- Interfaces: `I` prefix — `IExportProcessor`, `IRepository`.
+- Identifiers must be descriptive and self-evident. Prefer clarity over brevity. Exceptions: loop counters (`i`, `j`, `k`) and industry-standard abbreviations (`ctx`, `cfg`, `app`, `msg`, `path`, `id`, `dto`, `db`).
+- NEVER use non-standard abbreviations: `prcs`, `expt`, `hndlr`, `mgr2`, `svc2` — forbidden.
+- Avoid repeating the class name in member names: `OrderService._service` → wrong; `OrderService._repo` → correct.
+- Names must be self-evident — if a name needs a comment, rename it.
+
+## Declarations & Modern C#
+
+- Use **file-scoped namespaces** (`namespace MyApp;`) to reduce nesting.
+- Use `var` when type is obvious from the RHS; explicit type otherwise.
+- Prefer `string`/`int`/`bool` over `String`/`Int32`/`Boolean`.
+- `readonly` on fields that never change after construction.
+- `sealed` on classes not designed for inheritance.
+- Use `record` for immutable DTOs and value objects. Use standard `class` for EF Core entities or mutable state.
+- Use C# 8+ **`using` declarations** (`using var stream = ...;`) instead of nested `using` blocks to reduce vertical nesting.
+
+## Constructors
+
+- PREFER **primary constructor** syntax for classes that only store injected dependencies. Use `_camelCase` directly in the signature to treat them as captured private fields:
+
+```csharp
+// ✓ — primary constructor with captured private fields
+public sealed class OrderService(ILogger<OrderService> _logger, IOrderRepository _repo) : IOrderService
+
+// ✗ — use primary constructor instead
+public sealed class OrderService
+{
+    private readonly ILogger<OrderService> _logger;
+    private readonly IOrderRepository _repo;
+
+    public OrderService(ILogger<OrderService> logger, IOrderRepository repo)
+    {
+        _logger = logger;
+        _repo = repo;
+    }
+}
+```
+
+- Use a traditional constructor only when the body contains logic beyond field assignment.
+
+## Async & Concurrency
+
+- Suffix methods returning `Task` or `ValueTask` with `Async` (except `Main` or top-level statements).
+- NEVER use `async void` (except for UI event handlers).
+- Prefer `ValueTask` over `Task` in hot paths where the result is often completed synchronously.
+- Use `ConfigureAwait(false)` in library/background code to avoid `SynchronizationContext` overhead.
+
+## Method Design
+
+- Max ~30 lines per method; above ~80 lines is a strong split signal.
+- Single responsibility — the method name describes exactly what it does.
+- Wrapper methods that only delegate without adding logic are FORBIDDEN — inline the call instead.
+- **Guard clauses first:** early return over nested `if`:
+
+```csharp
+// ✓ — guard clause
+public Result Process(Order order)
+{
+    if (order is null) return Result.Fail("order is null");
+    if (!order.IsValid) return Result.Fail("invalid order");
+
+    // main logic here
+}
+
+// ✗ — deeply nested
+public Result Process(Order order)
+{
+    if (order is not null)
+    {
+        if (order.IsValid)
+        {
+            // main logic buried here
+        }
+    }
+}
+```
+
+## Method Parameters
+
+- ≤ 3 parameters: write on a single line.
+
+```csharp
+void Export(string path, bool overwrite, Encoding encoding) { }  // ✓
+```
+
+- ≥ 4 parameters: one parameter per line:
+
+```csharp
+void Export(
+    string path,
+    bool overwrite,
+    Encoding encoding,
+    ExportOptions options) { }
+```
+
+- Apply the same rule to call sites when the call exceeds ~120 chars.
+- > 5 parameters: MUST be refactored — extract related parameters into a `record` or options class:
+
+```csharp
+// ✗
+void Process(string path, bool color, int dpi, bool overwrite, string format, bool addBookmarks) { }
+
+// ✓
+void Process(string path, ExportOptions options) { }
+
+public record ExportOptions(bool Color, int Dpi, bool Overwrite, string Format, bool AddBookmarks);
+```
+
+## Null Safety & Exceptions
+
+- Nullable reference types should be enabled globally in `Directory.Build.props` — DO NOT add `#nullable enable` to individual files.
+- NEVER add null guards for DI-injected parameters — guaranteed non-null by `GetRequiredService`.
+- NEVER add null guards for values the compiler/nullable-analysis already tracks as non-null.
+- Use `ArgumentNullException.ThrowIfNull(param)` for public API boundaries instead of manual `if` checks.
+- Add null checks ONLY at system boundaries: user input, deserialized JSON, external API responses.
+
+## Logging
+
+- Use `Microsoft.Extensions.Logging.ILogger<T>` via constructor injection.
+- Log only at meaningful boundaries: entry/exit of significant operations, error paths, external I/O, observable state changes.
+- NEVER log inside tight loops — one summary log after the loop.
+- NEVER use string interpolation — use named structured placeholders:
+
+```csharp
+_logger.LogInformation("Processed {Count} orders in {ElapsedMs} ms", count, elapsed); // ✓
+_logger.LogInformation($"Processed {count} orders");                                    // ✗
+```
+
+- Level rules:
+  - `LogDebug` — trace data, internal state, values useful only during debugging.
+  - `LogInformation` — observable progress, successful operations that matter to operators.
+  - `LogWarning` — recoverable issues, degraded mode, unexpected but non-fatal state.
+  - `LogError` — failures that require attention; always include exception when available.
+- One log per operation at the highest relevant level — do NOT duplicate the same event up the call stack.
+
+## Error Handling
+
+- Prefer guard clauses over exception-driven control flow.
+- Use `try/catch` only around external/unpredictable code: external APIs, file I/O, third-party libraries.
+- At most one `try/catch` per method unless there is a strong reason.
+- Empty `catch { }` is FORBIDDEN — always log with context or rethrow:
+
+```csharp
+// ✓
+catch (IOException ex)
+{
+    _logger.LogError(ex, "Failed to write file {Path}", path);
+    throw;
+}
+
+// ✗
+catch { }
+```
+
+- No `Debug.Fail` / `Debug.WriteLine` in production code except under `#if DEBUG` with a WHY comment.
+
+## LINQ & Collections
+
+- Method syntax only — no query syntax (`from x in y where ...`).
+- Prefer `IEnumerable<T>` over `List<T>` when immediate materialization is not needed.
+- Do NOT call `.ToList()` without a reason.
+- Prefer `.Any()` for general `IEnumerable<T>`. Use `.Count > 0` only when the type is statically known to be `ICollection<T>` / `List<T>` in hot paths.
+- Prefer `.FirstOrDefault(predicate)` over `.Where(predicate).FirstOrDefault()`.
+- NEVER use LINQ inside tight loops or hot paths — materialize once outside the loop.
+- Max 3 chained operators before extracting to a named variable or method.
+- String concatenation in loops uses `StringBuilder`.
+
+## Performance
+
+- Avoid temporary object allocation in tight loops over large collections.
+- Cache expensive computations within a single operation scope.
+- Use `Span<T>` / `Memory<T>` for temporary calculations over arrays and strings where applicable.
+- Profile before optimizing — do not optimize blindly.
+
+## Code Quality
+
+- **DRY** — one source of truth. Two or more identical fragments must be extracted.
+  - Signs of violation:
+    - The same `if`/`switch`/validation appears in two or more places.
+    - Constants or format mappings live both in code and config.
+    - Two methods in different classes differ only by name.
+- **YAGNI** — minimal solution for the current task:
+  - No unused flags, parameters, DI registrations, or packages.
+  - No dead code — remove unused classes, methods, and DI registrations immediately.
+- **KISS** — fewer than two copies → inline; real duplication → extract.
+- **Prefer explicit over implicit:**
+  - Explicit DI registration instead of auto-scanning.
+  - Explicit parameters instead of broad configuration surfaces.
+  - Direct calls instead of unnecessary abstraction chains.
+- **Single Responsibility** — each class and method has one job.
+- **Dependency Inversion** — dependencies come through constructor injection, not `new` or statics.
+
+## Comments
+
+- No comments explaining WHAT — well-named identifiers do that.
+- Comments ONLY for WHY: hidden constraints, non-obvious invariants, workarounds for specific bugs.
+- No TODO/FIXME in committed code — open an issue in the issue tracker instead.
+
+## File & Type Organization
+
+- One public type per file; filename matches type name.
+- Member order: fields → constructors → properties → public methods → private methods.
+- No `#region` blocks.
+- Implicit usings enabled globally — do NOT duplicate standard `using` directives.
+
+## Revit API
+
+Rules specific to Revit add-in development.
+
+- NEVER use `async/await` inside `Execute` methods — Revit commands run on the UI thread.
+- NEVER use `Thread.Sleep()` or `SpinWait` on the Revit UI thread — freezes Revit.
+- NEVER call `get_Geometry(new Options())` on every element — cache or pre-filter.
+- NEVER use unfiltered `FilteredElementCollector` — always apply `OfClass`/`OfCategory`/`WherePasses` before materializing:
+
+```csharp
+// ✓
+var sheets = doc.CollectElements()
+    .OfClass<ViewSheet>()
+    .WhereElementIsNotElementType()
+    .Cast<ViewSheet>();
+
+// ✗
+new FilteredElementCollector(doc).Cast<Element>()...
+```
+
+- One `Transaction` per coherent document change — NOT per element:
+
+```csharp
+// ✓
+using var tx = new Transaction(doc, "Update parameters");
+tx.Start();
+foreach (var element in elements) element.FindParameter("Mark")?.Set("A");
+tx.Commit();
+
+// ✗
+foreach (var element in elements)
+{
+    using var tx = new Transaction(doc, "Update");
+    tx.Start();
+    element.FindParameter("Mark")?.Set("A");
+    tx.Commit();
+}
+```
+
+- Use `[CommandBehavior(TransactionMode, RegenerationOption)]` on dispatched commands instead of `[Transaction]` + `[Regeneration]`.
+- Access Revit context via `CommandContext` (`Document`, `UiDocument`, `ActiveView`, `Selection`). Do not use static `Context.UiApplication`.
+- Cache expensive Revit data (geometry, parameters, levels) within a single command execution.
+- Use `Nice3point.RevitExtensions` helpers — never duplicate Revit API patterns manually.
+- No `doc.Delete()` without backup or explicit user confirmation.
+- Use `element.FindParameter(name)` not `LookupParameter`. Use `id.ToElement<T>(doc)` not `doc.GetElement(id) as T`.
+- **Use `ExternalEvent` to safely execute Transactions and modify the Revit document from background threads, modal dialogs, or external UI.**
+
+## Tooling & Organization
+
+- Enforce rules via `.editorconfig` and Roslyn Analyzers (e.g., `SonarAnalyzer.CSharp`, `Meziantou.Analyzer`) — IDE should catch violations automatically.
+- Use a `GlobalUsings.cs` file for project-wide common namespaces to keep individual files clean.

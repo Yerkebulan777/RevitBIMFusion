@@ -37,16 +37,6 @@ public sealed class SheetExportService(ILogger<SheetExportService> logger)
     /// <param name="stopOnFirstError">Если <c>true</c> — остановка на первой ошибке.</param>
     public SheetExportBatchResult ExportSheets(IReadOnlyList<SheetModel> sheets, Func<SheetModel, bool> exportSheet, bool stopOnFirstError)
     {
-        if (sheets is null)
-        {
-            throw new ArgumentNullException(nameof(sheets));
-        }
-
-        if (exportSheet is null)
-        {
-            throw new ArgumentNullException(nameof(exportSheet));
-        }
-
         ErrorCollector errors = new();
         int successCount = 0;
         int failedCount = 0;
@@ -72,12 +62,7 @@ public sealed class SheetExportService(ILogger<SheetExportService> logger)
     /// Выполняет <paramref name="exportSheet"/> под try/catch, логирует результат,
     /// добавляет ошибку в <paramref name="errors"/>. Возвращает <c>true</c> если была ошибка.
     /// </summary>
-    private bool TryExportSheet(
-        SheetModel sheet,
-        Func<SheetModel, bool> exportSheet,
-        ErrorCollector errors,
-        ref int successCount,
-        ref int failedCount)
+    private bool TryExportSheet(SheetModel sheet, Func<SheetModel, bool> exportSheet, ErrorCollector errors, ref int successCount, ref int failedCount)
     {
         try
         {
@@ -126,6 +111,7 @@ public sealed class SheetExportService(ILogger<SheetExportService> logger)
         logger.LogInformation(
             "Export progress: {Processed} of {Total} sheets processed ({Success} ok, {Failed} failed)",
             processed, total, successCount, failedCount);
+
         nextProgressThreshold += ProgressInterval;
     }
 

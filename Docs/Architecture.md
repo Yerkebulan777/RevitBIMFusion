@@ -44,15 +44,7 @@ All services are registered explicitly in static `XxxModule.RegisterServices(ISe
 
 All code must compile on the three key platforms: .NET Framework 4.7 (R19), .NET Framework 4.8 (R23), and .NET 8.0-windows (R26). Use `#if NET5_0_OR_GREATER` only when platform APIs actually differ.
 
-Pre-PR verification:
-
-```powershell
-dotnet build -c "Debug.R19"
-dotnet build -c "Debug.R23"
-dotnet build -c "Debug.R26"
-```
-
-Build commands, configurations, and cross-target coding rules are documented in [`CLAUDE.md`](../CLAUDE.md).
+Build commands, configurations, and cross-target coding rules: [`CLAUDE.md`](../CLAUDE.md).
 
 ## CI/CD
 
@@ -153,12 +145,12 @@ Do not use static `Context.UiApplication` from Nice3point.Revit.Toolkit. Use `Co
 
 ## Logging
 
-- Use `ILogger<T>` through constructor injection.
 - Directory: `~/Documents/RevitBIMFusion/`.
 - Each module (`ExportModule`, `WorkerBridge`) writes a separate `{Module}.log`.
 - Host, CommonUtils, and RevitUtils write to shared `RevitBIMFusion.log`.
 - Serilog sinks: Debug + File, daily rolling interval.
-- Use structured logging: `_logger.LogInformation("Processing {Count} items", count)`.
+
+Logging conventions (structured placeholders, levels, rules): [`CLAUDE.md → Logging`](../CLAUDE.md).
 
 ## Feature Modules
 

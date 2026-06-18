@@ -40,12 +40,9 @@ Before every release or major refactor, review the checklist below. The goal is 
 
 ## Verification Commands
 
-```powershell
-# Build all three key platforms.
-dotnet build -c "Debug.R19"   # Revit 2019 / .NET Framework 4.7
-dotnet build -c "Debug.R23"   # Revit 2023 / .NET Framework 4.8
-dotnet build -c "Debug.R26"   # Revit 2026 / .NET 8.0-windows
+Build commands and platform targets: see [`CLAUDE.md → Build Commands`](CLAUDE.md).
 
+```powershell
 # Search for dangerous patterns.
 rg "Thread\.Sleep|SpinWait|Debug\.Fail|Debug\.WriteLine|catch\s*\{\s*\}" -g "*.cs"
 
@@ -57,13 +54,7 @@ rg "File\.Move|Context\.UiApplication|NET5_0_OR_GREATER|REVIT20" -g "*.cs"
 
 ## Code Style
 
-- Nullable Reference Types are enabled globally. Do not add `#nullable enable` to individual files.
-- Implicit usings are enabled. Do not duplicate standard `using` directives.
-- Comments should explain non-obvious WHY, not WHAT.
-- Use `record` for immutable DTOs where appropriate.
-- Use `sealed` for classes that are not designed for inheritance.
-- Prefer constructor injection over service location.
-- Keep code laconic: remove shallow wrappers, single-use pass-through variables, and repeated patterns.
+See [`CODESTYLEGUIDE.md`](CODESTYLEGUIDE.md) for all coding conventions.
 
 ## PR Rules
 
@@ -199,20 +190,7 @@ Signs of violation:
 
 ## Cross-Target Compatibility
 
-All code must support:
-
-| Revit | Target Framework |
-|-------|------------------|
-| 2019 | .NET Framework 4.7 |
-| 2023, 2024 | .NET Framework 4.8 |
-| 2025, 2026 | .NET 8.0-windows |
-
-Rules:
-
-- Use `#if NET5_0_OR_GREATER` only when framework APIs differ.
-- Use `#if REVIT20XX` only when Revit APIs differ.
-- Do not use .NET 8-only APIs without guards.
-- Test `Debug.R19`, `Debug.R23`, and `Debug.R26` before PR.
+See [`CLAUDE.md → ⚠️ CRITICAL: Cross-Platform Compatibility`](CLAUDE.md) for platform targets, framework mapping, and coding rules.
 
 ## Transactions
 

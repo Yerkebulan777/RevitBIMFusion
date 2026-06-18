@@ -153,19 +153,9 @@ public sealed class MyHandler(ILogger<MyHandler> logger, MyService service) : IC
 
 ## Development Guidelines
 
-### Revit API Constraints
-- Commands execute on UI thread - **NO async/await in Execute methods**
-- Wrap document modifications in `Transaction` blocks
-- Use appropriate transaction modes via `[CommandBehavior(TransactionMode, ...)]` attribute
-- Access Revit context via the `CommandContext` parameter passed to `Execute` — use `context.Document`, `context.UiDocument`, `context.ActiveView`, `context.Selection`. Do **not** use static `Context.UiApplication` from Nice3point.Revit.Toolkit (the old static surface on `CommandContext` was removed in favor of the immutable snapshot)
+### C# Code Style
 
-### Code Standards
-- **Nullable Reference Types**: Enabled globally in Directory.Build.props - DO NOT add `#nullable enable` to individual files
-- Use implicit usings (enabled globally)
-- Use latest C# language features compatible with both target frameworks
-- Follow constructor injection pattern for dependencies
-- Use records for immutable data structures where appropriate
-- **Laconic code**: eliminate shallow wrappers, single-use pass-through variables, and duplicated patterns. Prefer inlining over indirection that adds no value.
+See [CODESTYLEGUIDE.md](CODESTYLEGUIDE.md) for all C# and Revit API coding conventions.
 
 ### Documentation Standards
 - **ALWAYS read the relevant `AGENTS.md` before touching a module** — it contains constraints not obvious from the code.
