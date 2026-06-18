@@ -1,4 +1,4 @@
-﻿using Autodesk.Revit.Attributes;
+using Autodesk.Revit.Attributes;
 using Nice3point.Revit.Toolkit.External;
 
 namespace RevitBIMFusion.Commands.General;

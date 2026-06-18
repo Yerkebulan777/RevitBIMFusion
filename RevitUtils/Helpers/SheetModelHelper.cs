@@ -267,7 +267,19 @@ public static class SheetModelHelper
             };
     }
 
-    private static ElementId GetSortingParameterId(BrowserOrganization organization) => organization.SortingParameterId;
+    private static ElementId GetSortingParameterId(BrowserOrganization organization)
+    {
+        // WHY: BrowserOrganization.SortingParameterId is deprecated in Revit 2026 in favour of
+        // getSortingParameterIdPath (returns an array of ElementId for nested folders). The new
+        // method has different semantics (path vs. single id) and requires a dedicated migration
+        // pass with call-site review across the helpers using this getter.
+        // Until that migration is reviewed, keep the deprecated property on R26 and silence the
+        // deprecation warning — the single-id return value is still what the existing callers
+        // (e.g. SheetBrowserSortKey resolution) expect for the common single-level case.
+#pragma warning disable CS0618
+        return organization.SortingParameterId;
+#pragma warning restore CS0618
+    }
 
     private static bool IsDescending(BrowserOrganization? organization) => organization?.SortingOrder == SortingOrder.Descending;
 

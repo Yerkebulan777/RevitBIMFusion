@@ -12,6 +12,12 @@ This file extends [`CLAUDE.md`](CLAUDE.md) for WARP (warp.dev). Full project gui
 | CommonUtils | [`CommonUtils/AGENTS.md`](CommonUtils/AGENTS.md) | `ServiceProviderHost`, file utilities |
 | RevitUtils | [`RevitUtils/AGENTS.md`](RevitUtils/AGENTS.md) | Commands (`RevitCommand`, `ICommandHandler`) and Revit API helpers |
 
+## Slash Commands
+
+| Command | Description |
+|---------|-------------|
+| [`/build-all-revit`](.opencode/command/build-all-revit.md) | Run `dotnet format` and sequentially build `Debug.R19` → `Debug.R23` → `Debug.R26` with a conservative auto-fix loop for compile errors. Code **must** remain compatible with all three target frameworks (`net47`, `net48`, `net8.0-windows7.0`); `PolySharp` 1.15.0 polyfills are auto-injected on `net4x` only. |
+
 <!-- gitnexus:start -->
 # GitNexus — Code Intelligence
 

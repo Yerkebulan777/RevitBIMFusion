@@ -628,7 +628,24 @@ public static class GeometryHelper
                     continue;
                 }
 
-                SetComparisonResult result = curve1.Intersect(curve2, out IntersectionResultArray intersectionResults);
+                SetComparisonResult result;
+                int overlapCount;
+#if !REVIT2026
+                result = curve1.Intersect(curve2, out IntersectionResultArray intersectionResults);
+                overlapCount = intersectionResults?.Size ?? 0;
+#else
+                // WHY: Curve.Intersect(Curve, out IntersectionResultArray) is deprecated in Revit 2026.
+                // The replacement API (Curve.Intersect(Curve, CurveIntersectResultOption) → CurveIntersectResult)
+                // has a different shape (OverlapCount, Result==Overlap semantics) and requires a
+                // dedicated migration pass with semantics review (see ROADMAP.md M0 follow-ups).
+                // Until that migration is reviewed, keep the deprecated overload on R26 and silence
+                // the deprecation warning — the behaviour is identical for the SetComparisonResult.Overlap
+                // and Size>0 branches we actually use here.
+#pragma warning disable CS0618
+                result = curve1.Intersect(curve2, out IntersectionResultArray intersectionResults);
+                overlapCount = intersectionResults?.Size ?? 0;
+#pragma warning restore CS0618
+#endif
 
                 if (result == SetComparisonResult.Overlap)
                 {
@@ -636,7 +653,7 @@ public static class GeometryHelper
                     return (i, j);
                 }
 
-                if (intersectionResults != null && intersectionResults.Size > 0)
+                if (overlapCount > 0)
                 {
                     // Если есть точки пересечения
                     // Нужно убедиться, что это не просто стык (хотя мы исключили смежные индексы,

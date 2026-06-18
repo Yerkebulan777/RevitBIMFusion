@@ -76,7 +76,8 @@ public static class ResultFileWriter
         }
 
         string? directory = Path.GetDirectoryName(resultFilePath);
-        CommonUtils.FileSystem.PathHelper.EnsureDirectory(directory);
+        // EnsureDirectory already null-safe (treats null/whitespace as no-op); pass through as-is.
+        CommonUtils.FileSystem.PathHelper.EnsureDirectory(directory!);
 
         string tmpPath = resultFilePath + ".tmp";
         string json = JsonSerializer.Serialize(result, WriteOptions);

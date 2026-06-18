@@ -123,7 +123,7 @@ public sealed class CustomPaperSizeManager(ILogger<CustomPaperSizeManager> logge
         return $"Custom {minSide.ToString("F0", CultureInfo.InvariantCulture)} x {maxSide.ToString("F0", CultureInfo.InvariantCulture)}";
     }
 
-    private bool IsApproximatelyEqual(double value, double target) => Math.Abs(value - target) < _toleranceMm;
+    private static bool IsApproximatelyEqual(double value, double target) => Math.Abs(value - target) < _toleranceMm;
 
     /// <summary>
     /// Нормализует размеры листа: short side, long side, оба округлены до целых мм.
@@ -171,7 +171,7 @@ public sealed class CustomPaperSizeManager(ILogger<CustomPaperSizeManager> logge
     /// <summary>
     /// Поиск PaperSize → размер с минимальным допуском.
     /// </summary>
-    private SysPaperSize? FindPaper(string printerName, double minUm, double maxUm)
+    private static SysPaperSize? FindPaper(string printerName, double minUm, double maxUm)
     {
         var settings = new SysPrinterSettings { PrinterName = printerName };
 

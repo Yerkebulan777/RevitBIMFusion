@@ -1,4 +1,4 @@
-﻿using Autodesk.Revit.UI;
+using Autodesk.Revit.UI;
 using Microsoft.Extensions.Logging;
 
 namespace RevitUtils.Helpers;
