@@ -27,7 +27,7 @@ RevitBIMFusion/
     │   └── MockBimTaskExecutor.cs              # Mock executor for WorkerBridge debugging
     └── DependencyInjection/
         ├── Infrastructure.cs                   # Reserved for cross-module registrations
-        ├── LoggingExtensions.cs                # Serilog: file + Debug sink
+        ├── LoggingExtensions.cs                # NLog: file + Debug target
         └── ServiceCollectionExtensions.cs      # Reserved for future extension points
 ```
 

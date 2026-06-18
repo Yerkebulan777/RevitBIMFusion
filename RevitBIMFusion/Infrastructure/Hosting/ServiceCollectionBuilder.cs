@@ -24,7 +24,7 @@ public static class ServiceCollectionBuilder
     {
         ServiceCollection services = new();
 
-        _ = services.AddSerilogLogging();
+        _ = services.AddNLogLogging();
 
         _ = services.AddTransient<ILogger>(sp => sp.GetRequiredService<ILoggerFactory>().CreateLogger("Default"));
 

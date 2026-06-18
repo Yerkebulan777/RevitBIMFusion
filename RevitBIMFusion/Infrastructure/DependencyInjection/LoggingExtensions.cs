@@ -1,24 +1,26 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using Serilog;
-using Serilog.Events;
+using NLog;
+using NLog.Config;
+using NLog.Targets;
+using NLog.Extensions.Logging;
 using System.IO;
 
 namespace RevitBIMFusion.Infrastructure.DependencyInjection;
 
 /// <summary>
-/// Extension methods for configuring Serilog logging
+/// Extension methods for configuring NLog logging
 /// </summary>
 public static class LoggingExtensions
 {
-    private const string LogTemplate = "{Timestamp:yyyy-MM-dd HH:mm:ss} [{Level:u3}] {SourceContext}: {Message:lj}{NewLine}{Exception}";
+    private const string LogLayout = "${longdate} [${level:format=Truncate(3):uppercase=true}] ${logger}: ${message}${onexception:${newline}${exception:format=tostring}}";
     private static int _unhandledHooked;
 
     /// <summary>
-    /// Configures Serilog logging with per-module log files.
+    /// Configures NLog logging with per-module log files.
     /// Logs are saved to MyDocuments/RevitBIMFusion/{ModuleName}.log
     /// </summary>
-    public static IServiceCollection AddSerilogLogging(this IServiceCollection services)
+    public static IServiceCollection AddNLogLogging(this IServiceCollection services)
     {
         if (services is null)
         {
@@ -49,104 +51,87 @@ public static class LoggingExtensions
             "WorkerBridge"
         ];
 
-        LoggerConfiguration loggerConfig = new LoggerConfiguration()
-#if DEBUG
-            .MinimumLevel.Debug()
-            .WriteTo.Debug(outputTemplate: LogTemplate)
-#else
-            .MinimumLevel.Information()
-#endif
-            ;
+        var config = new LoggingConfiguration();
 
         // M4: retention 31 день, размер одного файла до 10 MB
         const int retainedFileCount = 31;
         const int fileSizeLimit = 10 * 1024 * 1024; // 10 MB
 
+#if DEBUG
+        // Debug output target (attached debugger or Debug.WriteLine)
+        var debugTarget = new DebugTarget("debug")
+        {
+            Layout = LogLayout
+        };
+        config.AddTarget(debugTarget);
+#endif
+
         // Добавляем отдельный файл для каждого модуля
         foreach (string module in modules)
         {
             string moduleLogPath = Path.Combine(logDir, $"{module}.log");
-            loggerConfig.WriteTo.Logger(lc => lc
-                .Filter.ByIncludingOnly(evt => IsModuleEvent(evt, module))
-                .WriteTo.File(
-                    moduleLogPath,
-                    outputTemplate: LogTemplate,
-                    rollingInterval: RollingInterval.Day,
-                    retainedFileCountLimit: retainedFileCount,
-                    fileSizeLimitBytes: fileSizeLimit,
-                    shared: true));
+            var fileTarget = new FileTarget($"file_{module}")
+            {
+                FileName = moduleLogPath,
+                Layout = LogLayout,
+                ArchiveEvery = FileArchivePeriod.Day,
+                MaxArchiveFiles = retainedFileCount,
+                ArchiveAboveSize = fileSizeLimit,
+                ConcurrentWrites = true,
+                KeepFileOpen = true,
+            };
+            config.AddTarget(fileTarget);
+
+            // Rule: only loggers whose name starts with ModuleName.*
+            var rule = new LoggingRule($"{module}.*", fileTarget);
+            rule.EnableLoggingForLevels(NLog.LogLevel.Debug, NLog.LogLevel.Fatal);
+            rule.Final = true; // Don't also write module logs to the main file
+            config.LoggingRules.Add(rule);
         }
 
         // Добавляем общий файл для основного приложения (RevitBIMFusion и CommonUtils)
         string mainLogPath = Path.Combine(logDir, "RevitBIMFusion.log");
-        loggerConfig.WriteTo.Logger(lc => lc
-            .Filter.ByIncludingOnly(evt => IsMainAppEvent(evt, modules))
-            .WriteTo.File(
-                mainLogPath,
-                outputTemplate: LogTemplate,
-                rollingInterval: RollingInterval.Day,
-                retainedFileCountLimit: retainedFileCount,
-                fileSizeLimitBytes: fileSizeLimit,
-                shared: true));
+        var mainFileTarget = new FileTarget("file_main")
+        {
+            FileName = mainLogPath,
+            Layout = LogLayout,
+            ArchiveEvery = FileArchivePeriod.Day,
+            MaxArchiveFiles = retainedFileCount,
+            ArchiveAboveSize = fileSizeLimit,
+            ConcurrentWrites = true,
+            KeepFileOpen = true,
+        };
+        config.AddTarget(mainFileTarget);
 
-        Serilog.ILogger logger = loggerConfig.CreateLogger();
+        // Catch-all rule: everything that didn't match module rules (Final=true above)
+        var mainRule = new LoggingRule("*", mainFileTarget);
+        mainRule.EnableLoggingForLevels(NLog.LogLevel.Debug, NLog.LogLevel.Fatal);
+        config.LoggingRules.Add(mainRule);
 
-        Log.Logger = logger;
+#if DEBUG
+        // Debug target matches everything (no Final, so logs also go to files)
+        var debugRule = new LoggingRule("*", debugTarget);
+        debugRule.EnableLoggingForLevels(NLog.LogLevel.Debug, NLog.LogLevel.Fatal);
+        config.LoggingRules.Add(debugRule);
+#endif
+
+        // Apply NLog configuration
+        LogManager.Configuration = config;
 
         services.AddLogging(builder =>
         {
             builder.ClearProviders();
 #if DEBUG
-            builder.SetMinimumLevel(LogLevel.Debug);
+            builder.SetMinimumLevel(Microsoft.Extensions.Logging.LogLevel.Debug);
 #else
-            builder.SetMinimumLevel(LogLevel.Information);
+            builder.SetMinimumLevel(Microsoft.Extensions.Logging.LogLevel.Information);
 #endif
-            builder.AddSerilog(logger, dispose: true);
+            builder.AddNLog();
         });
 
-        services.AddSingleton(logger);
         HookUnhandledExceptions();
 
         return services;
-    }
-
-    /// <summary>
-    /// Проверяет, относится ли событие логирования к указанному модулю
-    /// </summary>
-    private static bool IsModuleEvent(LogEvent evt, string moduleName)
-    {
-        if (evt.Properties.TryGetValue("SourceContext", out LogEventPropertyValue? sourceContextValue))
-        {
-            string sourceContext = sourceContextValue.ToString().Trim('"');
-            return sourceContext.StartsWith(moduleName, StringComparison.OrdinalIgnoreCase);
-        }
-
-        return false;
-    }
-
-    /// <summary>
-    /// Проверяет, относится ли событие к основному приложению (не к модулям)
-    /// </summary>
-    private static bool IsMainAppEvent(LogEvent evt, string[] modules)
-    {
-        if (evt.Properties.TryGetValue("SourceContext", out LogEventPropertyValue? sourceContextValue))
-        {
-            string sourceContext = sourceContextValue.ToString().Trim('"');
-
-            // Проверяем, что событие не относится ни к одному из модулей
-            foreach (string module in modules)
-            {
-                if (sourceContext.StartsWith(module, StringComparison.OrdinalIgnoreCase))
-                {
-                    return false;
-                }
-            }
-
-            // Событие относится к основному приложению
-            return true;
-        }
-
-        return true; // По умолчанию считаем событием основного приложения
     }
 
     private static void HookUnhandledExceptions()
@@ -161,19 +146,19 @@ public static class LoggingExtensions
 
     private static void OnUnhandledException(object sender, UnhandledExceptionEventArgs args)
     {
-        // Log.Fatal may throw if the Serilog pipeline is already disposed (e.g. a
-        // previous fatal already triggered CloseAndFlush). Swallow the logging
-        // exception — there is nothing useful to do from this handler and we don't
-        // want to mask the original fatal with a NullReferenceException.
+        // LogManager.GetLogger may reinitialize NLog if already shut down.
+        // Wrap in try-catch to avoid masking the original fatal with a
+        // secondary exception from logging infrastructure.
         try
         {
+            NLog.ILogger logger = LogManager.GetLogger("UnhandledException");
             if (args.ExceptionObject is Exception ex)
             {
-                Log.Fatal(ex, "Domain unhandled exception");
+                logger.Fatal(ex, "Domain unhandled exception");
             }
             else
             {
-                Log.Fatal("Domain unhandled exception: {ExceptionObject}", args.ExceptionObject);
+                logger.Fatal("Domain unhandled exception: {ExceptionObject}", args.ExceptionObject);
             }
         }
         catch
@@ -181,16 +166,14 @@ public static class LoggingExtensions
             // Intentionally swallowed — see comment above.
         }
 
-        // Idempotent close: Log.CloseAndFlush throws on an already-closed logger
-        // (Serilog replaces it with SilentLogger after the first close). Catch to
-        // keep the unhandled-exception handler crash-free.
+        // Idempotent shutdown: safe to call even if already shut down.
         try
         {
-            Log.CloseAndFlush();
+            LogManager.Shutdown();
         }
         catch
         {
-            // Logger already closed; nothing more to do.
+            // Logger already shut down; nothing more to do.
         }
     }
 }

@@ -1,9 +1,9 @@
 using CommonUtils.Hosting;
 using Nice3point.Revit.Toolkit.External;
+using NLog;
 using RevitBIMFusion.Infrastructure.Hosting;
 using RevitBIMFusion.Infrastructure.Ui;
 using RevitUtils.Hosting;
-using Serilog;
 
 namespace RevitBIMFusion;
 
@@ -51,23 +51,25 @@ public class Application : ExternalApplication
         }
 
         TaskScheduler.UnobservedTaskException -= OnUnobservedTaskException;
-        Log.CloseAndFlush();
+        LogManager.Shutdown();
         ServiceProviderHost.Stop();
     }
 
     private static void OnUnobservedTaskException(object? sender, UnobservedTaskExceptionEventArgs args)
     {
         // This handler can fire on the GC thread after OnShutdown has called
-        // Log.CloseAndFlush. Log.* then references a disposed SilentLogger.
-        // Swallow any logging failure silently — the alternative is a process
-        // crash during finalization, which is strictly worse than a missing log line.
+        // LogManager.Shutdown. LogManager.GetLogger may then re-initialize
+        // NLog internally. Swallow any logging failure silently — the
+        // alternative is a process crash during finalization, which is
+        // strictly worse than a missing log line.
         try
         {
+            NLog.ILogger logger = LogManager.GetLogger("Application");
             if (args.Exception is AggregateException aggregateEx)
             {
                 foreach (Exception innerEx in aggregateEx.InnerExceptions)
                 {
-                    Log.Error(innerEx, "Unobserved task exception");
+                    logger.Error(innerEx, "Unobserved task exception");
                 }
             }
         }

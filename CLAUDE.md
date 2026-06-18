@@ -128,7 +128,7 @@ public sealed class MyHandler(ILogger<MyHandler> logger, MyService service) : IC
 - Log directory: `~/Documents/RevitBIMFusion/`
 - Each module (`ExportModule`, `WorkerBridge`) — separate `{Module}.log` file
 - Host, CommonUtils, RevitUtils — shared `RevitBIMFusion.log`
-- Serilog: Debug sink + File sink, daily rolling interval
+- NLog: Debug target + File target, daily rolling, 31 files retention, 10 MB per file
 - Use structured logging: `_logger.LogInformation("Processing {Count} items", count)`
 
 ### MVVM Pattern

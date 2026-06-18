@@ -34,12 +34,8 @@
         <!-- Dependency Injection -->
 
         <!-- Logging -->
-        <PackageReference Include="Serilog">
-          <TreatAsUsed>true</TreatAsUsed>
-        </PackageReference>
-        <PackageReference Include="Serilog.Sinks.Debug" />
-        <PackageReference Include="Serilog.Sinks.File" />
-        <PackageReference Include="Serilog.Extensions.Logging" />
+        <PackageReference Include="NLog" />
+        <PackageReference Include="NLog.Extensions.Logging" />
 
     </ItemGroup>
 

@@ -30,7 +30,7 @@ RevitBIMFusion.sln
 | Library | Purpose |
 |---------|---------|
 | `Microsoft.Extensions.Hosting` | DI and hosting |
-| `Serilog` + `Serilog.Extensions.Logging` | Logging |
+| `NLog` + `NLog.Extensions.Logging` | Logging |
 | `Nice3point.Revit.Toolkit` | Revit API integration |
 | `System.Text.Json` | JSON for WorkerBridge |
 
