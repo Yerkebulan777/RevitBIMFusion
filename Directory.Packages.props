@@ -1,14 +1,13 @@
 <Project>
   <!-- Global NuGet configuration.
-       CentralPackageTransitivePinningEnabled is ON: this is the only mode
-       in which PackageVersion entries below are respected as hard pins for
-       direct references. The Microsoft.Extensions.* family is intentionally
-       pinned to 8.0.x because 9.x targets netstandard2.0 with a dependency
-       on System.Runtime.CompilerServices.Unsafe 6.0+ for the generic-byref
-       Unsafe.ByteOffset<T>(ref T, ref T) helper. The CLR binder on
-       .NET Framework 4.7/4.8 cannot resolve that method at type-initializer
-       time, throwing MissingMethodException on first LogValuesFormatter use
-       (triggers inside RevitCommand<>.ExecuteCore -> logger.LogError). -->
+       CentralPackageFloatingVersionsEnabled stays ON so the Nice3point.Revit.*
+       floating versions ($(RevitVersion).*) keep working. The
+       Microsoft.Extensions.* family is pinned to 8.0.x via
+       PackageVersion entries below, and the host RevitBIMFusion.csproj
+       also adds exact VersionOverride ranges on the direct Microsoft.Extensions.*
+       references; without that override the resolver floors PackageVersion
+       and still upgrades to 9.0.0 because CentralPackageFloatingVersionsEnabled
+       treats plain 8.0.x versions as minimums. -->
   <PropertyGroup>
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
     <CentralPackageFloatingVersionsEnabled>true</CentralPackageFloatingVersionsEnabled>
@@ -25,19 +24,18 @@
     <PackageVersion Include="Nice3point.Revit.Api.UIFramework" Version="$(RevitVersion).*" Condition="$(RevitVersion) != ''" />
     <PackageVersion Include="Nice3point.Revit.Api.UIFrameworkServices" Version="$(RevitVersion).*" Condition="$(RevitVersion) != ''" />
     <!-- DI / Hosting.
-         The whole Microsoft.Extensions.* family is pinned to 8.0.2 because
-         9.x targets netstandard2.0 with a dependency on
+         The whole Microsoft.Extensions.* family is pinned to exact 8.0.x
+         versions because 9.x targets netstandard2.0 with a dependency on
          System.Runtime.CompilerServices.Unsafe 6.0+ for the generic-byref
          Unsafe.ByteOffset<T>(ref T, ref T) helper. The CLR binder on
          .NET Framework 4.7/4.8 cannot resolve that method at type-initializer
          time, throwing MissingMethodException on first LogValuesFormatter use
          (triggers inside RevitCommand<>.ExecuteCore -> logger.LogError).
-         8.0.2 supports net8.0-windows, so unifying on a single major works
-         for every TFM in this solution. -->
-    <PackageVersion Include="Microsoft.Extensions.Hosting" Version="8.0.1" />
-    <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="8.0.1" />
-    <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="8.0.2" />
-    <PackageVersion Include="Microsoft.Extensions.Logging" Version="8.0.2" />
+         8.0.x supports net8.0-windows, so the same pin is safe for R25/R26. -->
+    <PackageVersion Include="Microsoft.Extensions.Hosting" Version="[8.0.1]" />
+    <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="[8.0.1]" />
+    <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="[8.0.2]" />
+    <PackageVersion Include="Microsoft.Extensions.Logging" Version="[8.0.1]" />
     <PackageVersion Include="System.Text.Json" Version="9.0.3" />
     <!-- PDF (M2.6: iTextSharp 5.5.13.5 — LGPL/MPL, stable, supports net47+net48+netstandard2.0. Same lib as working RevitBIMTool reference). -->
     <PackageVersion Include="iTextSharp" Version="5.5.13.5" />

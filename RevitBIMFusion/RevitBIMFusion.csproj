@@ -32,11 +32,18 @@
         <!-- MVVM -->
 
         <!-- Dependency Injection.
-             Version is pinned in Directory.Packages.props alongside
-             Microsoft.Extensions.Logging.Abstractions 8.0.2; see the
-             package-version comment there for the MissingMethodException /
-             Unsafe.ByteOffset reason. -->
-        <PackageReference Include="Microsoft.Extensions.Logging" />
+             Exact VersionOverride ranges pin the resolved package to 8.0.x
+             below the 9.0.x floor implied by CentralPackageFloatingVersionsEnabled.
+             9.x of Microsoft.Extensions.Logging.Abstractions contains a
+             LogValuesFormatter type-initializer that calls the generic-byref
+             System.Runtime.CompilerServices.Unsafe.ByteOffset<T>(ref T, ref T),
+             which the .NET Framework 4.7/4.8 CLR binder cannot resolve at
+             type-initializer time (throws MissingMethodException, surfaced
+             as TypeInitializationException from RevitCommand<>.ExecuteCore
+             on the first logger.LogError call). 8.0.x targets net8.0-windows
+             too, so the same override is safe for the R25/R26 TFM. -->
+        <PackageReference Include="Microsoft.Extensions.Logging" VersionOverride="[8.0.1]" />
+        <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" VersionOverride="[8.0.2]" />
 
         <!-- Logging: uses the in-house CommonUtils.Logging provider; no NLog dependency. -->
 
