@@ -1,8 +1,7 @@
-using System.Reflection;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
-using CommonUtils.Hosting;
-using Microsoft.Extensions.Logging;
+using CommonUtils.Logging;
+using System.Reflection;
 
 namespace RevitUtils.Commands;
 
@@ -28,18 +27,18 @@ public abstract class RevitCommand<THandler> : IExternalCommand
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
-            ILogger? logger = TryGetLogger();
-            logger?.LogError(ex, "Command {CommandName} failed", typeof(THandler).Name);
+            IBimLegacyLogger? logger = TryGetLogger();
+            logger?.Error(ex, "Command {0} failed", typeof(THandler).Name);
             message = ex.Message;
             return Result.Failed;
         }
     }
 
-    private static ILogger? TryGetLogger()
+    private static IBimLegacyLogger? TryGetLogger()
     {
         try
         {
-            return ServiceProviderHost.GetRequiredService<ILogger<RevitCommand<THandler>>>();
+            return BimLogManager.GetLogger(typeof(THandler).FullName ?? typeof(THandler).Name);
         }
         catch
         {

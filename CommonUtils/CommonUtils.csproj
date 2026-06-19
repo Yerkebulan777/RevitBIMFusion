@@ -4,9 +4,10 @@
         <UseWPF>true</UseWPF>
     </PropertyGroup>
 
+    <!-- Microsoft.Extensions.Logging.Abstractions is used only for ILogger<T> surface.
+         No DI container (Microsoft.Extensions.DependencyInjection) is needed. -->
     <ItemGroup>
         <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
-        <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
     </ItemGroup>
 
 </Project>

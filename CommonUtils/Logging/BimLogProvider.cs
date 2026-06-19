@@ -1,7 +1,5 @@
-using System;
-using System.Collections.Concurrent;
-using System.Collections.Generic;
 using Microsoft.Extensions.Logging;
+using System.Collections.Concurrent;
 
 namespace CommonUtils.Logging;
 
@@ -19,17 +17,17 @@ public sealed class BimLogProvider : ILoggerProvider
 {
     private readonly ConcurrentDictionary<string, BimMelLogger> _loggers = new(StringComparer.Ordinal);
     private readonly Func<string, BimLogger> _resolve;
-    private readonly bool _writeToDebug;
 
     public BimLogProvider()
-        : this(BimLogManager.ResolveLogger, writeToDebug: false)
+        : this(BimLogManager.ResolveLogger, writeToDebug: false, minLevel: LogLevel.Trace)
     {
     }
 
-    public BimLogProvider(Func<string, BimLogger> resolve, bool writeToDebug)
+    public BimLogProvider(Func<string, BimLogger> resolve, bool writeToDebug, LogLevel minLevel = LogLevel.Trace)
     {
         _resolve = resolve ?? throw new ArgumentNullException(nameof(resolve));
-        _writeToDebug = writeToDebug;
+        WriteToDebug = writeToDebug;
+        MinLevel = minLevel;
     }
 
     /// <summary>
@@ -37,24 +35,19 @@ public sealed class BimLogProvider : ILoggerProvider
     /// <see cref="System.Diagnostics.Debug.WriteLine(object?)"/> so they show
     /// up in the Visual Studio debugger output. Mirrors NLog's Debug target.
     /// </summary>
-    public bool WriteToDebug
-    {
-        get => _writeToDebug;
-    }
+    public bool WriteToDebug { get; }
+
+    /// <summary>Minimum log level to emit. Records below this level are silently dropped.</summary>
+    public LogLevel MinLevel { get; }
 
     public ILogger CreateLogger(string categoryName)
     {
-        if (categoryName is null)
-        {
-            throw new ArgumentNullException(nameof(categoryName));
-        }
-        return _loggers.GetOrAdd(categoryName, name => new BimMelLogger(name, _resolve, _writeToDebug));
+        return categoryName is null
+            ? throw new ArgumentNullException(nameof(categoryName))
+            : (ILogger)_loggers.GetOrAdd(categoryName, name => new BimMelLogger(name, _resolve, WriteToDebug, MinLevel));
     }
 
-    public void Dispose()
-    {
-        _loggers.Clear();
-    }
+    public void Dispose() => _loggers.Clear();
 }
 
 /// <summary>
@@ -68,17 +61,19 @@ internal sealed class BimMelLogger : ILogger
     private readonly string _categoryName;
     private readonly Func<string, BimLogger> _resolve;
     private readonly bool _writeToDebug;
+    private readonly LogLevel _minLevel;
 
-    internal BimMelLogger(string categoryName, Func<string, BimLogger> resolve, bool writeToDebug)
+    internal BimMelLogger(string categoryName, Func<string, BimLogger> resolve, bool writeToDebug, LogLevel minLevel = LogLevel.Trace)
     {
         _categoryName = categoryName;
         _resolve = resolve;
         _writeToDebug = writeToDebug;
+        _minLevel = minLevel;
     }
 
     public IDisposable? BeginScope<TState>(TState state) where TState : notnull => NullScope.Instance;
 
-    public bool IsEnabled(LogLevel logLevel) => logLevel != LogLevel.None;
+    public bool IsEnabled(LogLevel logLevel) => logLevel != LogLevel.None && logLevel >= _minLevel;
 
     public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
     {

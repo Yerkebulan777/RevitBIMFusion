@@ -2,7 +2,6 @@ using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 using ExportModule.Core;
 using ExportModule.Services;
-using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
 using RevitUtils.Models;
 

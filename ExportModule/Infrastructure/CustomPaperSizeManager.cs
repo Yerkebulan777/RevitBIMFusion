@@ -149,7 +149,7 @@ public sealed class CustomPaperSizeManager(ILogger<CustomPaperSizeManager> logge
         double minSide,
         double maxSide)
     {
-        var key = (formatName, firstSheet.Orientation, firstSheet.IsColorEnabled);
+        (string formatName, PageOrientationType Orientation, bool IsColorEnabled) key = (formatName, firstSheet.Orientation, firstSheet.IsColorEnabled);
 
         if (groups.TryGetValue(key, out SheetFormatGroup? existing))
         {

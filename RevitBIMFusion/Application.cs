@@ -1,7 +1,6 @@
-using CommonUtils.Hosting;
 using CommonUtils.Logging;
 using Nice3point.Revit.Toolkit.External;
-using RevitBIMFusion.Infrastructure.Hosting;
+using RevitBIMFusion.Infrastructure;
 using RevitBIMFusion.Infrastructure.Ui;
 using RevitUtils.Hosting;
 
@@ -15,7 +14,7 @@ public class Application : ExternalApplication
 
     public override void OnStartup()
     {
-        // Must run BEFORE ServiceCollectionBuilder.Build(): it transitively
+        // Must run BEFORE AppServices.Initialize(): it transitively
         // resolves System.Diagnostics.ActivityTraceId via Microsoft.Extensions.*
         // hosting/logging, which fails if FabricationPartBrowser or PnIDModeler
         // have already loaded their incomplete v4.0.1.0 of DiagnosticSource.
@@ -31,7 +30,7 @@ public class Application : ExternalApplication
         try
         {
             TaskScheduler.UnobservedTaskException += OnUnobservedTaskException;
-            ServiceProviderHost.Initialize(ServiceCollectionBuilder.Build());
+            AppServices.Initialize();
             RibbonPanelBuilder.Create(Application);
         }
         catch (Exception ex)
@@ -52,7 +51,6 @@ public class Application : ExternalApplication
 
         TaskScheduler.UnobservedTaskException -= OnUnobservedTaskException;
         BimLogManager.Shutdown();
-        ServiceProviderHost.Stop();
     }
 
     private static void OnUnobservedTaskException(object? sender, UnobservedTaskExceptionEventArgs args)

@@ -19,6 +19,13 @@ namespace ExportModule.Processors;
 /// формату (A4, A3, A2, A1, A0, Custom) и для каждой группы устанавливает
 /// свой <c>PrintSetting</c> с правильным PaperSize + PageOrientation.
 /// </summary>
+/// <remarks>
+/// <para>
+/// Архитектура по code-structure: 
+/// <c>ExportCore</c> — оркестрация (что и в каком порядке),
+/// приватные методы — сервисные блоки (как выполнить шаг).
+/// </para>
+/// </remarks>
 public sealed class PrinterPdfProcessor(
     ILogger<PrinterPdfProcessor> logger,
     DirectoryService directoryService,
@@ -35,10 +42,14 @@ public sealed class PrinterPdfProcessor(
 
     protected override string GetExportDirectory(ExportRequest request) => Path.Combine(request.BaseExportDirectory, FolderName);
 
+    // ────────────────────────────────────────────────────────────────────
+    //  ExportCore — оркестрация шагов (что и в каком порядке)
+    // ────────────────────────────────────────────────────────────────────
+
     protected override ExportResult ExportCore(Document doc, List<SheetModel> sheets, string exportDir, ExportRequest request)
     {
+        // Шаг 1: Захватить виртуальный принтер
         using var queue = VirtualPrinterQueue.TryAcquire(TimeSpan.FromMinutes(30));
-
         if (queue is null)
         {
             return ExportResult.Failure(
@@ -49,108 +60,150 @@ public sealed class PrinterPdfProcessor(
         VirtualPrinterBase printer = queue.Printer;
         string printerName = printer.PrinterName;
 
-        logger.LogInformation("Starting PDF printer export {SheetCount} sheets, printer: {Printer}", sheets.Count, printerName);
+        // Шаг 2: Настроить PrintManager на виртуальный принтер
+        PrintManager printManager = SetupPrintManager(doc, printer, printerName);
 
-        PrintManager printManager = doc.PrintManager;
+        // Шаг 3: Сгруппировать листы по формату и напечатать каждую группу
+        logger.LogInformation("Starting PDF printer export {SheetCount} sheets, printer: {Printer}",
+            sheets.Count, printerName);
 
-        if (!printManager.PrinterName.Equals(printerName, StringComparison.OrdinalIgnoreCase))
-        {
-            printManager.SelectNewPrintDriver(printerName);
-        }
-
-        printManager.PrintToFile = true;
-
-        string tempDir = Path.GetTempPath();
-        string revitFileName = request.RevitFileName;
         ErrorCollector errors = new();
         List<(SheetModel Sheet, string TempFilePath)> printed = [];
-
         IReadOnlyList<SheetFormatGroup> groups = paperSizeManager.Group(sheets, printerName);
 
-        printer.Initialize(tempDir);
         try
         {
             foreach (SheetFormatGroup group in groups)
             {
-                if (paperSizeManager.GetOrCreatePaperSize(printerName, group.MinSideMm, group.MaxSideMm, out SysPaperSize? paperSize))
-                {
-                    if (!printSettingsManager.SetupPrintSetting(doc, printerName, group.FormatName, group.Orientation, group.IsColorEnabled, paperSize))
-                    {
-                        errors.AddError("Failed to setup print setting for {Format}", group.FormatName);
-                        logger.LogWarning("Skipping format group {Format} - setup failed", group.FormatName);
-                        continue;
-                    }
-
-
-                    SheetExportBatchResult groupResult = sheetExportService.ExportSheets(
-                        group.Sheets,
-                        sheet => TryPrintSheet(sheet, doc, printManager, tempDir, revitFileName, printerName, printed),
-                        stopOnFirstError: request.StopOnFirstError);
-
-                    if (groupResult.Errors.HasErrors)
-                    {
-                        errors.AddError("Format {Format}: {ErrorCount} error(s): {Details}", group.FormatName, groupResult.Errors.Count, groupResult.Errors.ToString().TrimEnd());
-                    }
-                }
-                else
-                {
-                    errors.AddError("Failed to find or create paper size for {Format} ({Min}x{Max}mm)", group.FormatName, group.MinSideMm, group.MaxSideMm);
-                    logger.LogWarning(
-                        "Skipping format group {Format} - paper size {Min}x{Max}mm is unavailable on printer {Printer}",
-                        group.FormatName, group.MinSideMm, group.MaxSideMm, printerName);
-                }
+                PrintFormatGroup(doc, printManager, printerName, group, request, errors, printed);
             }
         }
         finally
         {
+            // Шаг 4: Восстановить принтер и настройки печати
             printer.Restore();
             printSettingsManager.RestoreDefaultSettings(doc, printerName);
         }
 
-        return FinalizeExport(exportDir, sheets, groups.Count, printed, errors, revitFileName);
+        // Шаг 5: Слить temp-файлы и вернуть результат
+        return MergeAndReturn(exportDir, sheets, groups.Count, printed, errors, request.RevitFileName);
     }
 
-    private bool TryPrintSheet(
+    // ────────────────────────────────────────────────────────────────────
+    //  Сервисные блоки (как выполнить шаг)
+    // ────────────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// Настраивает <see cref="PrintManager"/> на указанный виртуальный принтер.
+    /// </summary>
+    private static PrintManager SetupPrintManager(Document doc, VirtualPrinterBase printer, string printerName)
+    {
+        PrintManager printManager = doc.PrintManager;
+        if (!printManager.PrinterName.Equals(printerName, StringComparison.OrdinalIgnoreCase))
+        {
+            printManager.SelectNewPrintDriver(printerName);
+        }
+        printManager.PrintToFile = true;
+
+        printer.Initialize(Path.GetTempPath());
+        return printManager;
+    }
+
+    /// <summary>
+    /// Печатает одну группу листов одинакового формата.
+    /// </summary>
+    private void PrintFormatGroup(
+        Document doc,
+        PrintManager printManager,
+        string printerName,
+        SheetFormatGroup group,
+        ExportRequest request,
+        ErrorCollector errors,
+        List<(SheetModel Sheet, string TempFilePath)> printed)
+    {
+        // 3a: Убедиться, что PaperSize существует для данного формата
+        if (!paperSizeManager.GetOrCreatePaperSize(printerName, group.MinSideMm, group.MaxSideMm, out SysPaperSize? paperSize))
+        {
+            errors.AddError("Failed to find or create paper size for {0} ({1}x{2}mm)",
+                group.FormatName, group.MinSideMm, group.MaxSideMm);
+            logger.LogWarning(
+                "Skipping format group {Format} - paper size {Min}x{Max}mm is unavailable on printer {Printer}",
+                group.FormatName, group.MinSideMm, group.MaxSideMm, printerName);
+            return;
+        }
+
+        // 3b: Настроить параметры печати для этого формата
+        if (!printSettingsManager.SetupPrintSetting(doc, printerName, group.FormatName,
+                group.Orientation, group.IsColorEnabled, paperSize))
+        {
+            errors.AddError("Failed to setup print setting for {0}", group.FormatName);
+            logger.LogWarning("Skipping format group {Format} - setup failed", group.FormatName);
+            return;
+        }
+
+        // 3c: Напечатать все листы группы
+        SheetExportBatchResult groupResult = sheetExportService.ExportSheets(
+            group.Sheets,
+            sheet => TryPrintSingleSheet(sheet, doc, printManager, printerName, request.RevitFileName, printed),
+            stopOnFirstError: request.StopOnFirstError);
+
+        if (groupResult.Errors.HasErrors)
+        {
+            errors.AddError("Format {0}: {1} error(s): {2}",
+                group.FormatName, groupResult.Errors.Count, groupResult.Errors.ToString().TrimEnd());
+        }
+    }
+
+    /// <summary>
+    /// Печатает один лист во временный PDF-файл. Возвращает <c>true</c> при успехе.
+    /// </summary>
+    private bool TryPrintSingleSheet(
         SheetModel sheet,
         Document doc,
         PrintManager printManager,
-        string tempDir,
-        string revitFileName,
         string printerName,
+        string revitFileName,
         List<(SheetModel Sheet, string TempFilePath)> printed)
     {
-        if (doc.GetElement(sheet.ElementId) is ViewSheet viewSheet)
+        if (doc.GetElement(sheet.ElementId) is not ViewSheet viewSheet)
         {
-            string safeNumber = PathHelper.GetSafeFileName(sheet.SheetNumber);
-            string tempFile = Path.Combine(tempDir, $"{revitFileName}_{Guid.NewGuid():N}_{safeNumber}.pdf");
-            PathHelper.DeleteExistsFile(tempFile);
-
-            try
-            {
-                printManager.PrintToFileName = tempFile;
-                bool submitted = printManager.SubmitPrint(viewSheet);
-
-                if (submitted && FileValidator.VerifyFileWithRetry(tempFile, logger))
-                {
-                    printed.Add((sheet, tempFile));
-                    return true;
-                }
-
-                return false;
-            }
-            catch (Exception ex)
-            {
-                logger.LogError(ex,
-                    "SubmitPrint failed for sheet {Sheet} (printer: {Printer})",
-                    sheet.SheetNumber, printerName);
-                return false;
-            }
+            return false;
         }
 
-        return false;
+        string safeNumber = PathHelper.GetSafeFileName(sheet.SheetNumber);
+        string tempFile = Path.Combine(
+            Path.GetTempPath(), $"{revitFileName}_{Guid.NewGuid():N}_{safeNumber}.pdf");
+        PathHelper.DeleteExistsFile(tempFile);
+
+        try
+        {
+            printManager.PrintToFileName = tempFile;
+            if (!printManager.SubmitPrint(viewSheet) || !FileValidator.VerifyFileWithRetry(tempFile, logger))
+            {
+                return false;
+            }
+
+            printed.Add((sheet, tempFile));
+            return true;
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "SubmitPrint failed for sheet {Sheet} (printer: {Printer})",
+                sheet.SheetNumber, printerName);
+            return false;
+        }
     }
 
-    private ExportResult FinalizeExport(string exportDir, List<SheetModel> sheets, int groupCount, List<(SheetModel Sheet, string TempFilePath)> printed, ErrorCollector errors, string revitFileName)
+    /// <summary>
+    /// Сливает временные PDF, чистит temp-файлы и возвращает <see cref="ExportResult"/>.
+    /// </summary>
+    private ExportResult MergeAndReturn(
+        string exportDir,
+        List<SheetModel> sheets,
+        int groupCount,
+        List<(SheetModel Sheet, string TempFilePath)> printed,
+        ErrorCollector errors,
+        string revitFileName)
     {
         if (printed.Count == 0)
         {
@@ -159,10 +212,12 @@ public sealed class PrinterPdfProcessor(
                 sheetsCount: sheets.Count, errorsCount: errors.Count);
         }
 
+        // Сортировать по порядку из Project Browser перед merge
         List<(SheetModel Sheet, string TempFilePath)> ordered = SheetBrowserSorter.SortByBrowserOrder(
             printed,
             x => x.Sheet.GetEffectiveSortKey(),
             printed[0].Sheet.IsBrowserDescending);
+
         string finalPath = Path.Combine(exportDir, $"{revitFileName}{FileExtension}");
         bool merged = PdfMerger.Combine(ordered, finalPath, logger);
         PathHelper.CleanupFiles(ordered.Select(x => x.TempFilePath), logger);
@@ -183,13 +238,11 @@ public sealed class PrinterPdfProcessor(
                 sheetsCount: sheets.Count, errorsCount: errors.Count);
         }
 
-        long outputSizeBytes = File.Exists(finalPath) ? new FileInfo(finalPath).Length : 0;
-
         logger.LogInformation(
             "PDF export completed across {GroupCount} format groups: {Output}",
             groupCount, PathHelper.SanitizeForLog(finalPath));
 
-        return ExportResult.Success(finalPath, TimeSpan.Zero,
-            sheetsCount: sheets.Count, outputSizeBytes: outputSizeBytes);
+        return ExportResultBuilder.FromMergedPdf(finalPath, sheets.Count,
+            File.Exists(finalPath) ? new FileInfo(finalPath).Length : 0);
     }
 }

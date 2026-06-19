@@ -1,8 +1,5 @@
-using System;
 using System.Collections.Concurrent;
-using System.Collections.Generic;
 using System.IO;
-using System.Threading;
 
 namespace CommonUtils.Logging;
 
@@ -30,14 +27,13 @@ public static class BimLogManager
     private static BimLogger? _mainLogger;
     private static readonly ConcurrentDictionary<string, BimLogger> ModuleLoggers = new(StringComparer.Ordinal);
     private static readonly ConcurrentDictionary<string, IBimLegacyLogger> LegacyLoggers = new(StringComparer.Ordinal);
-    private static string _logDirectory = string.Empty;
     private static int _initialized;
 
     /// <summary>Per-module log file names. Names match NLog's catch-all routing.</summary>
     public static IReadOnlyList<string> Modules { get; private set; } = Array.Empty<string>();
 
     /// <summary>Root directory all log files are written to.</summary>
-    public static string LogDirectory => _logDirectory;
+    public static string LogDirectory { get; private set; } = string.Empty;
 
     /// <summary>
     /// (Re)configures the manager. Safe to call multiple times — the
@@ -63,15 +59,15 @@ public static class BimLogManager
 
             try
             {
-                Directory.CreateDirectory(logDirectory);
+                _ = Directory.CreateDirectory(logDirectory);
             }
             catch (IOException ex)
             {
                 Console.WriteLine($"[BimLog] Failed to create log directory '{logDirectory}': {ex.Message}");
             }
 
-            _logDirectory = logDirectory;
-            Modules = new List<string>(modules);
+            LogDirectory = logDirectory;
+            Modules = [.. modules];
             ModuleLoggers.Clear();
             LegacyLoggers.Clear();
 
@@ -84,7 +80,7 @@ public static class BimLogManager
             string mainPath = Path.Combine(logDirectory, "RevitBIMFusion.log");
             _mainLogger = new BimLogger(mainPath);
 
-            Interlocked.Exchange(ref _initialized, 1);
+            _ = Interlocked.Exchange(ref _initialized, 1);
         }
     }
 
@@ -132,14 +128,7 @@ public static class BimLogManager
     /// Use this from places that don't go through MEL (e.g. the unhandled
     /// exception hook in <c>Application</c>).
     /// </summary>
-    public static IBimLegacyLogger GetLogger(string name)
-    {
-        if (name is null)
-        {
-            throw new ArgumentNullException(nameof(name));
-        }
-        return LegacyLoggers.GetOrAdd(name, key => new BimLegacyLogger(key));
-    }
+    public static IBimLegacyLogger GetLogger(string name) => name is null ? throw new ArgumentNullException(nameof(name)) : LegacyLoggers.GetOrAdd(name, key => new BimLegacyLogger(key));
 
     /// <summary>
     /// Flushes and disposes all managed <see cref="BimLogger"/> instances.
@@ -192,17 +181,15 @@ public static class BimLogManager
 /// </remarks>
 public interface IBimLegacyLogger
 {
-    void Trace(string message, params object?[] args);
-    void Debug(string message, params object?[] args);
-    void Info(string message, params object?[] args);
-    void Warn(string message, params object?[] args);
-    void Warn(Exception exception, string message, params object?[] args);
-#pragma warning disable CA1716 // Identifiers should not match keywords — preserved for NLog-compatible API surface
-    void Error(string message, params object?[] args);
-    void Error(Exception exception, string message, params object?[] args);
-#pragma warning restore CA1716
-    void Fatal(string message, params object?[] args);
-    void Fatal(Exception exception, string message, params object?[] args);
+    public void Trace(string message, params object?[] args);
+    public void Debug(string message, params object?[] args);
+    public void Info(string message, params object?[] args);
+    public void Warn(string message, params object?[] args);
+    public void Warn(Exception exception, string message, params object?[] args);
+    public void Error(string message, params object?[] args);
+    public void Error(Exception exception, string message, params object?[] args);
+    public void Fatal(string message, params object?[] args);
+    public void Fatal(Exception exception, string message, params object?[] args);
 }
 
 internal sealed class BimLegacyLogger : IBimLegacyLogger

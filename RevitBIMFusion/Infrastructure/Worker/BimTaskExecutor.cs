@@ -1,4 +1,3 @@
-using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 using ExportModule.Core;
 using Microsoft.Extensions.Logging;
@@ -85,7 +84,7 @@ public sealed class BimTaskExecutor(ExportCoordinator exportCoordinator, ILogger
         {
             if (document is not null && document.IsValidObject)
             {
-                document.Close(false);
+                _ = document.Close(false);
             }
         }
     }

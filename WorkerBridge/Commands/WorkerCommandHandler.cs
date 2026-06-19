@@ -43,7 +43,7 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
         // pass through finally with a populated resultFile/resultFilePath pair.
         string? resultFilePath = null;
         string? taskFilePathForCleanup = null;
-        ResultFile resultFile = ResultFile.Failed("Worker command did not produce a result.");
+        var resultFile = ResultFile.Failed("Worker command did not produce a result.");
         Result revitResult = Result.Failed;
 
         try

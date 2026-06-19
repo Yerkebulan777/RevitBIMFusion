@@ -31,33 +31,20 @@
 
         <!-- MVVM -->
 
-        <!-- Dependency Injection.
-             Exact VersionOverride ranges pin the resolved package to 8.0.x
-             below the 9.0.x floor implied by CentralPackageFloatingVersionsEnabled.
-             9.x of Microsoft.Extensions.Logging.Abstractions contains a
-             LogValuesFormatter type-initializer that calls the generic-byref
-             System.Runtime.CompilerServices.Unsafe.ByteOffset<T>(ref T, ref T),
-             which the .NET Framework 4.7/4.8 CLR binder cannot resolve at
-             type-initializer time (throws MissingMethodException, surfaced
-             as TypeInitializationException from RevitCommand<>.ExecuteCore
-             on the first logger.LogError call).
-             Additionally, 9.0.x of Abstractions moves AddOptions and breaks
-             binding with DI 8.0.x on .NET Framework.
-             8.0.x targets net8.0-windows too, so the same override is safe
-             for the R25/R26 TFM. -->
-        <PackageReference Include="Microsoft.Extensions.DependencyInjection" VersionOverride="[8.0.1]" />
-        <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" VersionOverride="[8.0.2]" />
-        <PackageReference Include="Microsoft.Extensions.Options" VersionOverride="[8.0.2]" />
-        <PackageReference Include="Microsoft.Extensions.Logging" VersionOverride="[8.0.1]" />
-        <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" VersionOverride="[8.0.2]" />
-
-        <!-- Logging: uses the in-house CommonUtils.Logging provider; no NLog dependency. -->
+        <!-- Logging: in-house CommonUtils.Logging via AppLoggerFactory; no DI container. -->
 
     </ItemGroup>
 
     <!-- Configuration -->
     <ItemGroup>
         <Content Include="appsettings.json" CopyToOutputDirectory="PreserveNewest" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <None Include="App.config">
+            <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+            <TargetPath>$(TargetFileName).config</TargetPath>
+        </None>
     </ItemGroup>
 
     <!-- Resources -->

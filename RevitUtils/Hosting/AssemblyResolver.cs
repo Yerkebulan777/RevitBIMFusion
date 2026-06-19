@@ -1,4 +1,3 @@
-using System;
 using System.IO;
 using System.Reflection;
 
@@ -90,7 +89,9 @@ public static class AssemblyResolver
     {
         string? addinDir = Path.GetDirectoryName(typeof(AssemblyResolver).Assembly.Location);
         if (addinDir is null)
+        {
             return;
+        }
 
         // If an older version is already loaded into the default load context,
         // we cannot replace it on .NET Framework. Preloading our copy as early
@@ -100,7 +101,7 @@ public static class AssemblyResolver
             try
             {
                 Assembly? already = null;
-                foreach (var a in AppDomain.CurrentDomain.GetAssemblies())
+                foreach (Assembly? a in AppDomain.CurrentDomain.GetAssemblies())
                 {
                     try
                     {

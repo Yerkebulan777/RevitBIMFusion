@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Concurrent;
 using System.Globalization;
 using System.IO;
@@ -75,7 +74,7 @@ public sealed class BimLogger : IDisposable
         _shutdown = new CancellationTokenSource();
         _currentArchiveDay = DateTime.Now.Date;
 
-        Directory.CreateDirectory(_archiveDirectory);
+        _ = Directory.CreateDirectory(_archiveDirectory);
         _currentFileSize = File.Exists(_baseFilePath) ? new FileInfo(_baseFilePath).Length : 0L;
 
         _writerThread = new Thread(WriterLoop)
@@ -105,7 +104,7 @@ public sealed class BimLogger : IDisposable
         // logger.
         try
         {
-            _queue.TryAdd(line);
+            _ = _queue.TryAdd(line);
         }
         catch
         {
@@ -116,18 +115,18 @@ public sealed class BimLogger : IDisposable
     private static string FormatLine(DateTime timestamp, BimLogLevel level, string logger, string message, Exception? exception)
     {
         var sb = new StringBuilder(160);
-        sb.Append(timestamp.ToString(DateFormat, CultureInfo.InvariantCulture));
-        sb.Append(" [");
-        sb.Append(LevelCode(level));
-        sb.Append("] ");
-        sb.Append(logger);
-        sb.Append(": ");
-        sb.Append(message ?? string.Empty);
+        _ = sb.Append(timestamp.ToString(DateFormat, CultureInfo.InvariantCulture));
+        _ = sb.Append(" [");
+        _ = sb.Append(LevelCode(level));
+        _ = sb.Append("] ");
+        _ = sb.Append(logger);
+        _ = sb.Append(": ");
+        _ = sb.Append(message ?? string.Empty);
 
         if (exception is not null)
         {
-            sb.Append(ExceptionNewlineToken);
-            sb.Append(exception.ToString());
+            _ = sb.Append(ExceptionNewlineToken);
+            _ = sb.Append(exception.ToString());
         }
 
         return sb.ToString();
@@ -350,7 +349,7 @@ public sealed class BimLogger : IDisposable
         {
             if (_writerThread.IsAlive)
             {
-                _writerThread.Join(FlushIntervalMs * 4);
+                _ = _writerThread.Join(FlushIntervalMs * 4);
             }
         }
         catch
