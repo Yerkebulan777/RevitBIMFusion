@@ -36,6 +36,19 @@ namespace RevitUtils.Hosting;
 /// compiled against. Both assemblies are therefore included in the resolver.
 /// </para>
 /// <para>
+/// <c>System.Runtime.CompilerServices.Unsafe</c>, <c>System.Memory</c> and
+/// <c>System.Buffers</c> are included because another add-in (or Revit itself)
+/// may already have an older copy of one of them loaded in the AppDomain. If
+/// our compiled reference needs a newer API (e.g. the <c>Unsafe.ByteOffset</c>
+/// ref-struct overload used internally by <c>Span&lt;T&gt;</c>/<c>Memory&lt;T&gt;</c>),
+/// binding to the older copy throws <see cref="MissingMethodException"/> wrapped
+/// in a <see cref="TypeInitializationException"/> the first time logging code
+/// touches a <c>Span</c>. An assembly-level <c>App.config</c> bindingRedirect
+/// does <b>not</b> fix this for a class library hosted inside Revit.exe — only
+/// Revit.exe's own config is consulted for binding policy — so this resolver is
+/// the only effective fix.
+/// </para>
+/// <para>
 /// <see cref="Install"/> registers an <see cref="AppDomain.AssemblyResolve"/>
 /// handler that loads this add-in's own copy of known-problem assemblies
 /// whenever the CLR fails to resolve them. This is the standard escape hatch
@@ -56,6 +69,9 @@ public static class AssemblyResolver
     private const string LoggingAssemblyName = "Microsoft.Extensions.Logging";
     private const string LoggingAbstractionsAssemblyName = "Microsoft.Extensions.Logging.Abstractions";
     private const string SystemTextJsonAssemblyName = "System.Text.Json";
+    private const string UnsafeAssemblyName = "System.Runtime.CompilerServices.Unsafe";
+    private const string MemoryAssemblyName = "System.Memory";
+    private const string BuffersAssemblyName = "System.Buffers";
     private static readonly string[] KnownProblemAssemblies = new[]
     {
         DiagnosticSourceAssemblyName,
@@ -65,6 +81,9 @@ public static class AssemblyResolver
         LoggingAssemblyName,
         LoggingAbstractionsAssemblyName,
         SystemTextJsonAssemblyName,
+        UnsafeAssemblyName,
+        MemoryAssemblyName,
+        BuffersAssemblyName,
     };
 
     private static int _installed;
