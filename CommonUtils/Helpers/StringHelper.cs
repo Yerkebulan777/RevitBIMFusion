@@ -70,15 +70,15 @@ public static class StringHelper
         int[] prev = new int[n + 1];
         int[] curr = new int[n + 1];
 
-        for (int i = 0; i <= n; i++)
+        for (int idx = 0; idx <= n; idx++)
         {
-            prev[i] = i;
+            prev[idx] = idx;
         }
 
-        for (int j = 1; j <= m; j++)
+        for (int jux = 1; jux <= m; jux++)
         {
-            curr[0] = j;
-            char tj = t[j - 1];
+            curr[0] = jux;
+            char tj = t[jux - 1];
 
             for (int i = 1; i <= n; i++)
             {

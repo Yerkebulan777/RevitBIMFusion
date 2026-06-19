@@ -1,5 +1,6 @@
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
+using CommonUtils.Helpers;
 using ExportModule.Core;
 using ExportModule.Services;
 using Microsoft.Extensions.Logging;
@@ -108,6 +109,7 @@ public sealed class NwcExportProcessor : SheetProcessorBase
         const string viewName = "3DNavisView";
 
         (View3D? view, bool wasCreated) = FindOrCreate3DView(doc, viewName);
+
         if (view is not null)
         {
             Configure3DView(doc, view);
@@ -153,7 +155,7 @@ public sealed class NwcExportProcessor : SheetProcessorBase
         View3D? existing = allViews
             .OfClass<View3D>()
             .Cast<View3D>()
-            .FirstOrDefault(v => !v.IsTemplate && v.Name.Equals(viewName, StringComparison.OrdinalIgnoreCase));
+            .LastOrDefault(view => !view.IsTemplate && view.Name.SimilarityTo(viewName) > 0.5);
 
         if (existing != null)
         {
