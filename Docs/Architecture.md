@@ -4,8 +4,8 @@
 
 ```
 RevitBIMFusion.sln
-├── RevitBIMFusion/          # Host: entry point, DI, ribbon, dispatched commands
-├── CommonUtils/             # Infrastructure: hosting and file utilities
+├── RevitBIMFusion/          # Host: entry point, AppServices, ribbon, dispatched commands
+├── CommonUtils/             # Infrastructure: logging and file utilities
 ├── RevitUtils/              # Infrastructure: commands + Revit API helpers
 ├── ExportModule/            # Feature module: PDF/DWG/NWC export
 └── WorkerBridge/            # Bridge adapter: JSON contract tasks (TaskFile/ResultFile)
@@ -17,20 +17,18 @@ The structure is intentionally flat: all five projects are at the solution root.
 
 | Category | Project | Purpose | Identifiers |
 |----------|---------|---------|-------------|
-| Host | `RevitBIMFusion/` | Add-in entry point, DI root, ribbon, dispatched commands | Implements `IExternalApplication`; contains `ServiceCollectionBuilder.Build()` |
+| Host | `RevitBIMFusion/` | Add-in entry point, manual composition root, ribbon, dispatched commands | Implements `IExternalApplication`; contains `AppServices.Initialize()` |
 | Module | `ExportModule/` | User-facing feature that does useful work in Revit | Has ribbon buttons and handlers implementing `ICommandHandler` |
 | Bridge | `WorkerBridge/` | Adapter to an external system through `TaskFile`/`ResultFile` | Implements a transport/protocol boundary, not a Revit operation itself |
 | Infrastructure | `CommonUtils/`, `RevitUtils/` | Stateless helpers and primitives | No own dispatched commands or ribbon buttons |
 
-`XxxModule.RegisterServices(IServiceCollection)` refers to DI registration, not necessarily the feature-module category. For example, `WorkerBridgeModule` is a DI registration class inside a bridge project.
+Module projects are conceptual boundaries. Runtime wiring is centralized in the host composition root instead of distributed registration methods.
 
-## Explicit DI Registration
+## Explicit Composition
 
-All services are registered explicitly in static `XxxModule.RegisterServices(IServiceCollection)` methods. Scrutor is not used.
+Services are wired explicitly in the host composition root. Scrutor is not used.
 
-- `ExportModuleModule.RegisterServices`: processors (`IExportProcessor`), coordinator, handlers, services
-- `WorkerBridgeModule.RegisterServices`: `WorkerCommandHandler`
-- `ServiceCollectionBuilder.Build()`: `IBimTaskExecutor`, executor selection, Serilog, base services
+- `AppServices.Initialize()`: configures logging, constructs export services/processors/coordinator, selects `IBimTaskExecutor`, and publishes the `HandlerRegistry` resolver.
 
 ## Target Frameworks
 
@@ -63,7 +61,7 @@ GitHub Actions workflow: `.github/workflows/build.yml`
 ```
 Revit loads the add-in
   └─ Application.OnStartup()
-       ├─ ServiceCollectionBuilder.Build()   -> IServiceProvider -> ServiceProviderHost.Services
+       ├─ AppServices.Initialize()           -> services + HandlerRegistry resolver
        └─ RibbonPanelBuilder.Create()        -> ribbon buttons + availability controllers
 ```
 
@@ -85,7 +83,7 @@ public sealed class MyDispatchedCommand : RevitCommand<MyHandler>;
 
 - Revit API entry point.
 - `[Transaction]` + `[Regeneration]` set transaction and regeneration modes (Revit requires these exact types via reflection).
-- `RevitCommand<THandler>` creates a DI scope, resolves the handler, and passes `CommandContext`.
+- `RevitCommand<THandler>` resolves the handler through `HandlerRegistry` and passes `CommandContext`.
 
 ### 2. Command Handler
 
@@ -108,30 +106,15 @@ public sealed class MyHandler(ILogger<MyHandler> logger, MyService service) : IC
 
 ## Module System
 
-Each module is a separate C# project:
+Each module is a separate C# project. Modules are wired in `AppServices.Initialize()` in the `RevitBIMFusion` project.
 
-```csharp
-public static class YourModule
-{
-    public static void RegisterServices(IServiceCollection services)
-    {
-        services.AddScoped<YourHandler>();
-        services.AddTransient<YourService>();
-    }
-}
-```
-
-Modules are registered in `ServiceCollectionBuilder.Build()` in the `RevitBIMFusion` project.
-
-Typical lifetimes:
+Typical effective lifetimes:
 
 | Type | Lifetime |
 |------|----------|
-| Command handler | `Scoped`, one command execution |
-| Stateless executor / coordinator | `Singleton` |
-| Short-lived service | `Transient` |
-
-`ExportCoordinator` is `Transient` because it holds per-command processor dictionary state.
+| Command handler | Created per command execution |
+| Stateless executor / coordinator | Reused for the host lifetime |
+| Short-lived service | Constructed explicitly by `AppServices` |
 
 ## CommandContext
 
@@ -151,7 +134,7 @@ Do not use static `Context.UiApplication` from Nice3point.Revit.Toolkit. Use `Co
 - Directory: `~/Documents/RevitBIMFusion/`.
 - Each module (`ExportModule`, `WorkerBridge`) writes a separate `{Module}.log`.
 - Host, CommonUtils, and RevitUtils write to shared `RevitBIMFusion.log`.
-- Serilog sinks: Debug + File, daily rolling interval.
+- `CommonUtils.Logging` writes synchronously and flushes each record immediately; DEBUG builds also mirror records to `System.Diagnostics.Debug`.
 
 Logging conventions (structured placeholders, levels, rules): [`CLAUDE.md → Logging`](../CLAUDE.md).
 
@@ -165,7 +148,7 @@ Exports documents to PDF through virtual printers, DWG, and NWC. The ribbon has 
 PrinterPdfCommand   DwgCommand   NwcCommand
   └─ PrinterPdfHandler
        └─ ExportSingleHandler
-            └─ ExportCoordinator [DI: IEnumerable<IExportProcessor>]
+            └─ ExportCoordinator [processors supplied by AppServices]
                  ├─ PrinterPdfProcessor
                  ├─ DwgExportProcessor
                  └─ NwcExportProcessor
@@ -189,16 +172,16 @@ WorkerCommand
        └─ ResultFileWriter
 ```
 
-`BimTaskExecutor` lives in `RevitBIMFusion/Infrastructure/Worker/` and delegates to `ExportCoordinator` from `ExportModule`. The executor is selected in `ServiceCollectionBuilder` through `RevitBIMFusion/appsettings.json`: `WorkerBridge.ExecutorType = "Production"` registers `BimTaskExecutor`; `"Mock"` registers `MockBimTaskExecutor`.
+`BimTaskExecutor` lives in `RevitBIMFusion/Infrastructure/Worker/` and delegates to `ExportCoordinator` from `ExportModule`. The executor is selected in `AppServices.CreateExecutor()` through `RevitBIMFusion/appsettings.json`: `WorkerBridge.ExecutorType = "Production"` creates `BimTaskExecutor`; `"Mock"` creates `MockBimTaskExecutor`.
 
 WorkerBridge is a bridge, not a feature module. It adapts an external system to the add-in.
 
 ## Add a New Module
 
 1. Create a C# project `YourModule`.
-2. Add `YourModule.cs` with `static RegisterServices(IServiceCollection)`.
-3. Add `<ProjectReference>` in `RevitBIMFusion.csproj`.
-4. Call `YourModule.RegisterServices(services)` in `ServiceCollectionBuilder.Build()`.
+2. Add `<ProjectReference>` in `RevitBIMFusion.csproj`.
+3. Construct required services/processors in `AppServices.Initialize()`.
+4. Add handler creation to `AppServices.ResolveHandlerType(...)`.
 5. Create a dispatched command in `RevitBIMFusion/Commands/Dispatched/`.
 6. Add a button in `RibbonPanelBuilder`.
 

@@ -16,8 +16,7 @@ RevitBIMFusion/
 │   └── General/
 │       └── StartupCommand.cs
 └── Infrastructure/
-    ├── Hosting/
-    │   └── ServiceCollectionBuilder.cs         # IServiceProvider composition, module registration
+    ├── AppServices.cs                          # Manual composition root + logger setup
     ├── Ui/
     │   └── RibbonPanelBuilder.cs               # Ribbon panel and button creation
     ├── Availability/                           # Availability controller
@@ -25,10 +24,6 @@ RevitBIMFusion/
     ├── Worker/
     │   ├── BimTaskExecutor.cs                  # Production IBimTaskExecutor implementation
     │   └── MockBimTaskExecutor.cs              # Mock executor for WorkerBridge debugging
-    └── DependencyInjection/
-        ├── Infrastructure.cs                   # Reserved for cross-module registrations
-        ├── LoggingExtensions.cs                # Custom file logger (CommonUtils.Logging); per-module files + Debug target on DEBUG
-        └── ServiceCollectionExtensions.cs      # Reserved for future extension points
 ```
 
 ## Startup Flow
@@ -36,13 +31,12 @@ RevitBIMFusion/
 ```
 Revit loads the add-in
   └─ Application.OnStartup(UIControlledApplication)
-       ├─ ServiceCollectionBuilder.Build()
-       │    ├─ Infrastructure.RegisterServices()   # Serilog, base services
-       │    ├─ ExportModuleModule.RegisterServices()
-       │    ├─ WorkerBridgeModule.RegisterServices()
+       ├─ AppServices.Initialize()
+       │    ├─ ConfigureLogging()                  # CommonUtils.Logging files under Documents/RevitBIMFusion
+       │    ├─ construct export services/processors/coordinator
        │    ├─ appsettings.json → WorkerBridge.ExecutorType
        │    ├─ IBimTaskExecutor = BimTaskExecutor | MockBimTaskExecutor
-       │    └─ ServiceProviderHost.Services = provider
+       │    └─ HandlerRegistry.SetResolver(...)
        └─ RibbonPanelBuilder.Create(uiApp)
             ├─ panel.AddPushButton<DwgCommand>(...)
             ├─ panel.AddPushButton<NwcCommand>(...)
@@ -55,9 +49,10 @@ Revit loads the add-in
 ## Add a New Module
 
 1. Add a `ProjectReference` to the new module in `RevitBIMFusion.csproj`.
-2. Call `YourModule.RegisterServices(services)` in `ServiceCollectionBuilder.Build()`.
-3. Create `YourDispatchedCommand : RevitCommand<YourHandler>` in `Commands/Dispatched/`.
-4. Add the button in `RibbonPanelBuilder.Create()`.
+2. Construct the module services/processors in `AppServices.Initialize()`.
+3. Add handler creation to `AppServices.ResolveHandlerType(...)`.
+4. Create `YourDispatchedCommand : RevitCommand<YourHandler>` in `Commands/Dispatched/`.
+5. Add the button in `RibbonPanelBuilder.Create()`.
 
 ## WorkerBridge Executor Config
 

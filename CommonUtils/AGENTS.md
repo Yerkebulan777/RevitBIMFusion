@@ -1,20 +1,9 @@
 # CommonUtils — AI Agent Guide
 
-Shared infrastructure: hosting and file utilities. Used by all modules.
+Shared infrastructure: logging and file utilities. Used by all modules.
 
 > **Commands (`RevitCommand`, `ICommandHandler`, `CommandContext`) were moved to [`RevitUtils.Commands`](../RevitUtils/AGENTS.md#commands).**
 > CommonUtils is now Revit-free and contains only infrastructure code.
-
-## Hosting (`Hosting/`)
-
-`ServiceProviderHost.cs` stores the root `IServiceProvider`.
-
-```csharp
-// Direct access when DI is unavailable:
-var svc = ServiceProviderHost.GetRequiredService<MyService>();
-```
-
-Prefer constructor injection. Use `GetRequiredService` only when there is no DI context.
 
 ## File System (`FileSystem/`)
 
@@ -38,15 +27,13 @@ In-house file logger that replaces the previous NLog dependency. Works on
 
 | Type | Purpose |
 |------|---------|
-| `BimLogManager` | Static facade. `Configure(dir, modules)` sets up per-module `BimLogger` instances; `GetLogger(name)` returns an NLog-style logger; `Shutdown()` flushes and disposes every writer. |
-| `BimLogger` | Background-thread, thread-safe rolling file writer. 10 MB / day rotation, 31 archives retained, NLog-compatible layout (`{longdate} [{LEVEL}] {logger}: {message}{exception?newline+exception}`). |
+| `BimLogManager` | Static facade. `Configure(dir, modules)` sets up per-module `BimLogger` instances; `GetLogger(name)` returns an NLog-style logger; `Shutdown()` disposes every logger. |
+| `BimLogger` | Simple synchronous, thread-safe file writer. Each record is appended and flushed immediately so logs are visible during a running Revit session. Uses NLog-compatible layout (`{longdate} [{LEVEL}] {logger}: {message}{exception?newline+exception}`). |
 | `BimLogProvider` | MEL `ILoggerProvider`; routes records to the per-module `BimLogger` selected from the category name. |
 | `IBimLegacyLogger` | Minimal NLog-style logger surface used by the `Application` unhandled-exception hook (so we don't need to inject `ILogger` there). |
 
-> The host wires everything up via
-> `RevitBIMFusion.Infrastructure.DependencyInjection.LoggingExtensions.AddNLogLogging`
-> — the method name and signature are preserved for backward compatibility.
+> The host wires everything up in `RevitBIMFusion.Infrastructure.AppServices.ConfigureLogging`.
 > Records written from `ILogger<T>` (the standard MEL abstraction) keep
-> working unchanged: the `BimLogProvider` is added to the MEL pipeline at
-> startup, and category names like `ExportModule.*` / `WorkerBridge.*` are
-> routed to their own files; everything else goes to `RevitBIMFusion.log`.
+> working unchanged: `AppLoggerFactory` creates loggers backed by `BimLogProvider`,
+> and category names like `ExportModule.*` / `WorkerBridge.*` are routed to their
+> own files; everything else goes to `RevitBIMFusion.log`.

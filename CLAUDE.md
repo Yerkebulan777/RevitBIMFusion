@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-RevitBIMFusion is an Autodesk Revit add-in for BIM automation and design tools. It supports Revit 2019-2026 using a modular architecture with dependency injection and structured logging.
+RevitBIMFusion is an Autodesk Revit add-in for BIM automation and design tools. It supports Revit 2019-2026 using explicit host composition, command handlers, and structured logging.
 
 ## ⚠️ CRITICAL: Cross-Platform Compatibility
 
@@ -61,28 +61,18 @@ These three cover all used .NET runtimes. Skipping any blocks PR.
 ## Architecture
 
 ### Module System
-The application uses a modular architecture where each feature is a separate module:
+The application uses a modular project layout, but the host currently wires services manually:
 
-1. **Module Registration**: Each module has a static `RegisterServices(IServiceCollection)` method
-2. **Module Discovery**: Modules are registered in `ServiceCollectionBuilder.Build()`
-3. **Service Lifetime**: Use appropriate lifetimes (Transient for stateless, Scoped for command handlers)
-
-Example module structure:
-```csharp
-public static class YourModule
-{
-    public static void RegisterServices(IServiceCollection services)
-    {
-        services.AddScoped<YourCommandHandler>();
-        services.AddTransient<YourService>();
-    }
-}
-```
+1. **Composition Root**: `RevitBIMFusion.Infrastructure.AppServices.Initialize()` constructs long-lived services and processors.
+2. **Handler Resolution**: `HandlerRegistry.SetResolver(...)` publishes the host resolver used by dispatched commands.
+3. **Service Lifetime**: handlers are created per command execution; stateless services/processors are reused by `AppServices`.
 
 To add a new module:
-1. Create project folder with `*Module.cs` containing `RegisterServices` method
-2. Register module in `ServiceCollectionBuilder.Build()` in RevitBIMFusion project
-3. Add project reference to RevitBIMFusion.csproj
+1. Create the module project and implementation classes.
+2. Add a project reference to `RevitBIMFusion.csproj`.
+3. Construct the module services/processors in `AppServices.Initialize()`.
+4. Register handler creation in `AppServices.ResolveHandlerType(...)`.
+5. Add a dispatched command and ribbon button in the host.
 
 ### Command Pattern
 Commands follow a dispatch pattern separating Revit API plumbing from business logic:
@@ -90,7 +80,7 @@ Commands follow a dispatch pattern separating Revit API plumbing from business l
 1. **Dispatched Command** (in `RevitBIMFusion/Commands/Dispatched/`):
    - Inherits `RevitCommand<THandler>`
    - Decorated with `[Transaction(TransactionMode)]` + `[Regeneration(RegenerationOption)]` from `Autodesk.Revit.Attributes` (Revit requires these exact types via reflection)
-   - Automatically resolves handler from DI via `GetRequiredService<THandler>()`
+   - Resolves the handler through `HandlerRegistry`, which is initialized by `AppServices`
 
 2. **Command Handler** (in module's `Commands/` folder):
    - Implements `ICommandHandler`
@@ -117,18 +107,17 @@ public sealed class MyHandler(ILogger<MyHandler> logger, MyService service) : IC
 }
 ```
 
-### Dependency Injection
-- Services registered in module's `RegisterServices` method (static, no interface)
-- Constructor injection in handlers and services
-- Global service access via `ServiceProviderHost.GetRequiredService<T>()` from `CommonUtils.Hosting`
-- No convention-based registration; lifetimes are explicit (typically `AddScoped` for handlers, `AddSingleton` for stateless executors, `AddTransient` for short-lived services)
+### Composition
+- Services are wired explicitly in `AppServices`; there is no active `Microsoft.Extensions.DependencyInjection` container.
+- Constructor injection is still used for handlers and services; `AppServices` supplies the dependencies directly.
+- No convention-based registration; when adding a dependency, update the composition root explicitly.
 
 ### Logging
 - Use `Microsoft.Extensions.Logging.ILogger<T>` via constructor injection
 - Log directory: `~/Documents/RevitBIMFusion/`
 - Each module (`ExportModule`, `WorkerBridge`) — separate `{Module}.log` file
 - Host, CommonUtils, RevitUtils — shared `RevitBIMFusion.log`
-- NLog: Debug target + File target, daily rolling, 31 files retention, 10 MB per file
+- In-house `CommonUtils.Logging` backend: synchronous append-per-record files, per-module routing, Debug output in DEBUG builds
 - Use structured logging: `_logger.LogInformation("Processing {Count} items", count)`
 
 ### MVVM Pattern
@@ -137,8 +126,8 @@ public sealed class MyHandler(ILogger<MyHandler> logger, MyService service) : IC
 ## Project Structure
 
 ### Core Projects
-- **RevitBIMFusion**: Main add-in entry point, DI setup, ribbon UI, command dispatchers
-- **CommonUtils**: Shared utilities, command infrastructure (`ICommandHandler`, `RevitCommand<THandler>`, `CommandContext`), hosting (`ServiceProviderHost`)
+- **RevitBIMFusion**: Main add-in entry point, `AppServices` composition root, ribbon UI, command dispatchers
+- **CommonUtils**: Shared utilities, logging, file helpers
 - **RevitUtils**: Revit API helpers and extension methods
 
 ### Feature Modules
@@ -180,10 +169,10 @@ Each module has its own `AGENTS.md` — load only what's relevant to the task to
 
 | Module | AGENTS.md | Contents |
 |--------|-----------|-----------|
-| RevitBIMFusion (host) | [`RevitBIMFusion/AGENTS.md`](RevitBIMFusion/AGENTS.md) | DI setup, ribbon, dispatched commands, availability controllers |
+| RevitBIMFusion (host) | [`RevitBIMFusion/AGENTS.md`](RevitBIMFusion/AGENTS.md) | `AppServices` composition, ribbon, dispatched commands, availability controllers |
 | ExportModule | [`ExportModule/AGENTS.md`](ExportModule/AGENTS.md) | Export flow, IExportProcessor, adding new formats |
 | WorkerBridge | [`WorkerBridge/AGENTS.md`](WorkerBridge/AGENTS.md) | TaskFile/ResultFile contract, atomic write, BimTaskExecutor |
-| CommonUtils | [`CommonUtils/AGENTS.md`](CommonUtils/AGENTS.md) | ICommandHandler, CommandContext, ServiceProviderHost, file system utilities |
+| CommonUtils | [`CommonUtils/AGENTS.md`](CommonUtils/AGENTS.md) | logging, file system utilities |
 | RevitUtils | [`RevitUtils/AGENTS.md`](RevitUtils/AGENTS.md) | Revit API helpers by category (geometry, params, views, etc.) |
 
 ## Documentation

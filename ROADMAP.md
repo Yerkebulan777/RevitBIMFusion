@@ -79,7 +79,7 @@ These configurations cover all three runtime platforms. Skipping any of them blo
 
 ### Observability
 
-- [ ] Add a Serilog sink or adapter for OpenTelemetry in headless scenarios.
+- [ ] Add an OpenTelemetry adapter for `CommonUtils.Logging` in headless scenarios.
 - [ ] Add per-sheet metrics for DWG/PDF: sheet number, duration, result, path.
 - [ ] Propagate export metrics to `ResultFile` or a sidecar file if TelegramBot needs to show progress/statistics.
 - [ ] Add correlation id from `TaskFile.commandId` to WorkerBridge logging scope.

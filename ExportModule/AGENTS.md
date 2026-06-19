@@ -178,7 +178,7 @@ All processors write to `{BaseExportDirectory}\{FolderName}\`. By default, `Expo
 2. Add a value to `ExportType` in `Core/IExportProcessor.cs`.
 3. Create `{Fmt}Handler : ExportSingleHandler`.
 4. Create `{Fmt}Command : RevitCommand<{Fmt}Handler>` in the host dispatched commands.
-5. Register the processor and handler in `ExportModuleModule.RegisterServices`.
+5. Construct the processor in `AppServices.Initialize()` and add handler creation in `AppServices.ResolveHandlerType(...)`.
 6. Add a ribbon button in `RibbonPanelBuilder`.
 7. Update `AGENTS.md` and relevant `Docs/*.md` files when behavior or public contracts change.
 

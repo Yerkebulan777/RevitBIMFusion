@@ -6,10 +6,10 @@ This file extends [`CLAUDE.md`](CLAUDE.md) for WARP (warp.dev). Full project gui
 
 | Module | File | Contents |
 |--------|------|----------|
-| RevitBIMFusion (host) | [`RevitBIMFusion/AGENTS.md`](RevitBIMFusion/AGENTS.md) | DI setup, ribbon, dispatched commands, availability controllers |
+| RevitBIMFusion (host) | [`RevitBIMFusion/AGENTS.md`](RevitBIMFusion/AGENTS.md) | `AppServices` composition, ribbon, dispatched commands, availability controllers |
 | ExportModule | [`ExportModule/AGENTS.md`](ExportModule/AGENTS.md) | Export flow, `IExportProcessor`, adding new formats |
 | WorkerBridge | [`WorkerBridge/AGENTS.md`](WorkerBridge/AGENTS.md) | `TaskFile`/`ResultFile` contract, atomic write, `BimTaskExecutor` |
-| CommonUtils | [`CommonUtils/AGENTS.md`](CommonUtils/AGENTS.md) | `ServiceProviderHost`, file utilities |
+| CommonUtils | [`CommonUtils/AGENTS.md`](CommonUtils/AGENTS.md) | logging, file utilities |
 | RevitUtils | [`RevitUtils/AGENTS.md`](RevitUtils/AGENTS.md) | Commands (`RevitCommand`, `ICommandHandler`) and Revit API helpers |
 
 ## Slash Commands

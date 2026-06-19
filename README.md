@@ -1,12 +1,12 @@
 # RevitBIMFusion
 
-RevitBIMFusion is an Autodesk Revit add-in for BIM automation and design tooling. It supports Revit 2019-2026 and uses a modular architecture with dependency injection and structured logging.
+RevitBIMFusion is an Autodesk Revit add-in for BIM automation and design tooling. It supports Revit 2019-2026 and uses explicit host composition with structured logging.
 
 ## Features
 
 - **Multi-version support:** works with Revit 2019-2026.
-- **Modern architecture:** DI through `Microsoft.Extensions.DependencyInjection`, hosting through `Microsoft.Extensions.Hosting`.
-- **Structured logging:** Serilog with `Microsoft.Extensions.Logging` integration.
+- **Explicit composition:** host-owned `AppServices` wires services, command handlers, and WorkerBridge executors.
+- **Structured logging:** `Microsoft.Extensions.Logging` surface backed by the in-house `CommonUtils.Logging` file logger.
 - **Modular structure:** extensible feature-module system.
 - **Three separate export buttons:** PDF / DWG / NWC on the ribbon.
 - **WorkerBridge:** integration with an external BIM Worker orchestrator (Telegram Bot) through a JSON contract.
@@ -16,8 +16,8 @@ RevitBIMFusion is an Autodesk Revit add-in for BIM automation and design tooling
 
 ```
 RevitBIMFusion.sln
-├── RevitBIMFusion/      (Host)   — entry point, DI root, ribbon
-├── CommonUtils/         (Infra)  — hosting and shared utilities
+├── RevitBIMFusion/      (Host)   — entry point, AppServices composition root, ribbon
+├── CommonUtils/         (Infra)  — logging and shared utilities
 ├── RevitUtils/          (Infra)  — Revit API helpers (frozen zone)
 ├── ExportModule/        (Module) — PDF/DWG/NWC export
 └── WorkerBridge/        (Bridge) — bridge to the external BIM Worker
@@ -29,8 +29,8 @@ RevitBIMFusion.sln
 
 | Library | Purpose |
 |---------|---------|
-| `Microsoft.Extensions.Hosting` | DI and hosting |
-| `NLog` + `NLog.Extensions.Logging` | Logging |
+| `AppServices` / `HandlerRegistry` | Host composition and command handler resolution |
+| `CommonUtils.Logging` + `Microsoft.Extensions.Logging.Abstractions` | Logging |
 | `Nice3point.Revit.Toolkit` | Revit API integration |
 | `System.Text.Json` | JSON for WorkerBridge |
 

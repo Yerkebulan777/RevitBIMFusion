@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Globalization;
 using System.IO;
 using System.Text;
@@ -35,16 +34,15 @@ namespace CommonUtils.Logging;
 /// not renamed or moved.
 /// </para>
 /// <para>
-/// Designed to be safe to call from any thread. A single background
-/// drain is used to coalesce concurrent writes — see <see cref="Enqueue"/>.
+/// Designed to be safe to call from any thread. Writes are intentionally
+/// synchronous and flushed per record so a live Revit session always leaves
+/// readable logs on disk.
 /// </para>
 /// </remarks>
 public sealed class BimLogger : IDisposable
 {
     private const string DateFormat = "yyyy-MM-dd HH:mm:ss.ffff zzz";
     private const string ExceptionNewlineToken = "\r\n";
-    private const int FlushIntervalMs = 250;
-    private const int MaxQueuedRecords = 4096;
 
     private readonly string _baseFilePath;
     private readonly string _archiveDirectory;
@@ -53,12 +51,8 @@ public sealed class BimLogger : IDisposable
     private readonly int _maxArchiveFiles;
     private readonly bool _archiveEveryDay;
     private readonly bool _overwriteOnInit;
-    private readonly BlockingCollection<string> _queue;
-    private readonly Thread _writerThread;
-    private readonly CancellationTokenSource _shutdown;
     private readonly object _stateLock = new();
 
-    private StreamWriter? _writer;
     private long _currentFileSize;
     private DateTime _currentArchiveDay;
     private int _sequenceNumber;
@@ -80,8 +74,6 @@ public sealed class BimLogger : IDisposable
         _maxArchiveFiles = options.MaxArchiveFiles;
         _archiveEveryDay = options.ArchiveEveryDay;
         _overwriteOnInit = options.OverwriteOnInit;
-        _queue = new BlockingCollection<string>(new ConcurrentQueue<string>(), MaxQueuedRecords);
-        _shutdown = new CancellationTokenSource();
         _currentArchiveDay = DateTime.Now.Date;
 
         _ = Directory.CreateDirectory(_archiveDirectory);
@@ -103,18 +95,10 @@ public sealed class BimLogger : IDisposable
         }
 
         _currentFileSize = File.Exists(_baseFilePath) ? new FileInfo(_baseFilePath).Length : 0L;
-
-        _writerThread = new Thread(WriterLoop)
-        {
-            IsBackground = true,
-            Name = $"BimLogger-{_baseName}",
-        };
-        _writerThread.Start();
     }
 
     /// <summary>
-    /// Appends a single log line. Safe to call concurrently.
-    /// Returns immediately — actual disk I/O is performed by the writer thread.
+    /// Appends a single log line and flushes it to disk. Safe to call concurrently.
     /// </summary>
     public void Write(DateTime timestamp, BimLogLevel level, string logger, string message, Exception? exception)
     {
@@ -125,13 +109,9 @@ public sealed class BimLogger : IDisposable
 
         string line = FormatLine(timestamp, level, logger, message, exception);
 
-        // BlockingCollection.TryAdd never blocks here (we use ConcurrentQueue
-        // unbounded) — but it can return false during shutdown. Dropping a
-        // record is acceptable: we explicitly do not want to throw from a
-        // logger.
         try
         {
-            _ = _queue.TryAdd(line);
+            WriteLineCore(line);
         }
         catch
         {
@@ -170,33 +150,6 @@ public sealed class BimLogger : IDisposable
         _ => "INF",
     };
 
-    private void WriterLoop()
-    {
-        try
-        {
-            foreach (string line in _queue.GetConsumingEnumerable(_shutdown.Token))
-            {
-                WriteLineCore(line);
-            }
-        }
-        catch (OperationCanceledException)
-        {
-            // Shutdown requested — flush whatever is left.
-            while (_queue.TryTake(out string? remaining))
-            {
-                WriteLineCore(remaining);
-            }
-        }
-        catch
-        {
-            // The writer thread must never crash the host process.
-        }
-        finally
-        {
-            CloseWriter();
-        }
-    }
-
     private void WriteLineCore(string line)
     {
         // Size of the line on disk in bytes (UTF-8, no BOM). Approximation
@@ -213,15 +166,12 @@ public sealed class BimLogger : IDisposable
 
             try
             {
-                EnsureWriter();
-                _writer!.WriteLine(line);
+                File.AppendAllText(_baseFilePath, line + Environment.NewLine, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
                 _currentFileSize += byteCount;
             }
             catch
             {
-                // Disk full, file locked, etc. — try to drop the writer
-                // so the next call can reopen it.
-                CloseWriter();
+                // Disk full, file locked, etc. — best-effort logging only.
             }
         }
     }
@@ -235,7 +185,6 @@ public sealed class BimLogger : IDisposable
 
     private void Rotate(DateTime now)
     {
-        CloseWriter();
         _currentArchiveDay = now.Date;
 
         if (!File.Exists(_baseFilePath))
@@ -244,9 +193,23 @@ public sealed class BimLogger : IDisposable
         }
 
         // When ArchiveEveryDay is off the file name is stable across days —
-        // entries keep appending to the same per-module log file.
+        // entries keep writing to the same per-module log file. On size
+        // rollover we truncate the active file in place: this is simple and
+        // avoids leaving stale archives behind in Revit add-in folders.
         if (!_archiveEveryDay)
         {
+            try
+            {
+                File.Delete(_baseFilePath);
+            }
+            catch
+            {
+                // If a reader locked the file, keep appending; the next write
+                // will try again if the size limit is still exceeded.
+                return;
+            }
+
+            _currentFileSize = 0L;
             return;
         }
 
@@ -316,43 +279,6 @@ public sealed class BimLogger : IDisposable
         }
     }
 
-    private void EnsureWriter()
-    {
-        if (_writer is not null)
-        {
-            return;
-        }
-
-        FileStream stream = new(_baseFilePath, FileMode.Append, FileAccess.Write, FileShare.ReadWrite);
-        _writer = new StreamWriter(stream, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false))
-        {
-            AutoFlush = false,
-        };
-    }
-
-    private void CloseWriter()
-    {
-        try
-        {
-            _writer?.Flush();
-        }
-        catch
-        {
-            // Ignore.
-        }
-
-        try
-        {
-            _writer?.Dispose();
-        }
-        catch
-        {
-            // Ignore.
-        }
-
-        _writer = null;
-    }
-
     public void Dispose()
     {
         if (_disposed)
@@ -361,39 +287,6 @@ public sealed class BimLogger : IDisposable
         }
 
         _disposed = true;
-        try
-        {
-            _shutdown.Cancel();
-        }
-        catch
-        {
-            // Ignore.
-        }
-
-        try
-        {
-            _queue.CompleteAdding();
-        }
-        catch
-        {
-            // Ignore.
-        }
-
-        try
-        {
-            if (_writerThread.IsAlive)
-            {
-                _ = _writerThread.Join(FlushIntervalMs * 4);
-            }
-        }
-        catch
-        {
-            // Ignore.
-        }
-
-        CloseWriter();
-        _queue.Dispose();
-        _shutdown.Dispose();
     }
 }
 
