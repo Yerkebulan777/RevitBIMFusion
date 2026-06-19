@@ -19,6 +19,8 @@ public class SheetModel(ElementId elementId)
     public bool IsSuccessfully { get; set; }
     public string? RevitFilePath { get; set; }
     public string? TempFilePath { get; set; }
+    public double MinSideMm { get; set; }
+    public double MaxSideMm { get; set; }
 
     public SheetBrowserSortKey GetEffectiveSortKey() =>
         BrowserSortKey.IsExplicit

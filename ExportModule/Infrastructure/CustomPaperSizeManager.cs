@@ -46,8 +46,11 @@ public sealed class CustomPaperSizeManager(ILogger<CustomPaperSizeManager> logge
         {
             if (IsValidSheetSize(sheet, out double minSide, out double maxSide))
             {
+                sheet.MinSideMm = minSide;
+                sheet.MaxSideMm = maxSide;
+
                 string formatName = ResolveFormatName(printerName, minSide, maxSide);
-                SheetFormatGroup group = GetOrCreateGroup(groups, formatName, sheet, minSide, maxSide);
+                SheetFormatGroup group = GetOrCreateGroup(groups, formatName, sheet);
                 group.Sheets.Add(sheet);
             }
         }
@@ -128,13 +131,9 @@ public sealed class CustomPaperSizeManager(ILogger<CustomPaperSizeManager> logge
         return true;
     }
 
-    private static SheetFormatGroup GetOrCreateGroup(Dictionary<(string FormatName, PageOrientationType Orientation, bool IsColorEnabled), SheetFormatGroup> groups,
-        string formatName,
-        SheetModel firstSheet,
-        double minSide,
-        double maxSide)
+    private static SheetFormatGroup GetOrCreateGroup(Dictionary<(string FormatName, PageOrientationType Orientation, bool IsColorEnabled), SheetFormatGroup> groups, string formatName, SheetModel sheet)
     {
-        (string formatName, PageOrientationType Orientation, bool IsColorEnabled) key = (formatName, firstSheet.Orientation, firstSheet.IsColorEnabled);
+        (string formatName, PageOrientationType Orientation, bool IsColorEnabled) key = (formatName, sheet.Orientation, sheet.IsColorEnabled);
 
         if (groups.TryGetValue(key, out SheetFormatGroup? existing))
         {
@@ -144,12 +143,14 @@ public sealed class CustomPaperSizeManager(ILogger<CustomPaperSizeManager> logge
         SheetFormatGroup created = new()
         {
             FormatName = formatName,
-            MinSideMm = minSide,
-            MaxSideMm = maxSide,
-            Orientation = firstSheet.Orientation,
-            IsColorEnabled = firstSheet.IsColorEnabled,
+            MinSideMm = sheet.MinSideMm,
+            MaxSideMm = sheet.MaxSideMm,
+            Orientation = sheet.Orientation,
+            IsColorEnabled = sheet.IsColorEnabled,
         };
+
         groups[key] = created;
+
         return created;
     }
 
