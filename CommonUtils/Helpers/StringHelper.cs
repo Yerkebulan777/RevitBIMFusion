@@ -1,11 +1,14 @@
-using System.IO;
 using System.Text;
 
 namespace CommonUtils.Helpers;
 
 public static class StringHelper
 {
-    private static readonly HashSet<char> _invalidChars = [.. Path.GetInvalidFileNameChars()];
+    private static readonly HashSet<char> _invalidChars =
+    [
+        '\\', '/', ':', '*', '?', '"', '<', '>', '|',
+        ';', '=', '\'', ',', '{', '}', '[', ']', '~',
+    ];
 
     /// <summary>
     /// Возвращает элемент с максимальным текстовым сходством к <paramref name="text"/>,
@@ -45,7 +48,7 @@ public static class StringHelper
 
         int maxLen = Math.Max(a.Length, b.Length);
 
-        return 1.0 - (double)LevenshteinDistance(a, b) / maxLen;
+        return 1.0 - ((double)LevenshteinDistance(a, b) / maxLen);
     }
 
     // Левенштейн с двумя строками вместо полной матрицы — O(n*m) время, O(min(n,m)) память.
@@ -99,27 +102,27 @@ public static class StringHelper
 
     public static string ReplaceInvalidChars(this string text)
     {
-        if (!string.IsNullOrWhiteSpace(text))
+        if (string.IsNullOrWhiteSpace(text))
         {
-            text = text.Trim();
-
-            StringBuilder result = new(text.Length);
-
-            foreach (char c in text)
-            {
-                if (!_invalidChars.Contains(c))
-                {
-                    _ = result.Append(c);
-                }
-            }
-
-            string output = result.ToString();
-
-            output = output.Trim();
-            output = output.TrimEnd('.');
-            return output.TrimStart('0');
+            return string.Empty;
         }
 
-        return string.Empty;
+        StringBuilder sb = new(text.Length);
+
+        foreach (char c in text.Where(c => !_invalidChars.Contains(c)))
+        {
+            _ = sb.Append(c);
+        }
+
+        // Span, чтобы обрезать края без выделения лишней памяти
+        ReadOnlySpan<char> result = sb.ToString()
+            .AsSpan()
+            .Trim()
+            .TrimEnd('.')
+            .TrimStart('0');
+
+        return result.ToString();
     }
+
+
 }
