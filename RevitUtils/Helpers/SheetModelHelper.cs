@@ -140,7 +140,9 @@ public static class SheetModelHelper
         return titleBlocksBySheetId;
     }
 
+
     private static PageOrientationType GetOrientation(double width, double height) => width > height ? PageOrientationType.Landscape : PageOrientationType.Portrait;
+
 
     private static IReadOnlyList<string> GetOrganizationFolderPath(BrowserOrganization? organization, ViewSheet viewSheet)
     {
