@@ -9,15 +9,22 @@ using RevitUtils.Models;
 
 namespace ExportModule.Processors;
 
-public sealed class NwcExportProcessor(
-    ILogger<NwcExportProcessor> _logger,
-    DirectoryService _directoryService) : SheetProcessorBase(_directoryService, _logger)
+public sealed class NwcExportProcessor : SheetProcessorBase
 {
+    private readonly ILogger<NwcExportProcessor> _logger;
+    private readonly DirectoryService _directoryService;
+
+    public NwcExportProcessor(ILogger<NwcExportProcessor> logger, DirectoryService directoryService) : base(directoryService: directoryService, logger: logger)
+    {
+        _logger = logger;
+        _directoryService = directoryService;
+    }
+
     public override ExportType Type => ExportType.Nwc;
     public override string FileExtension => ".nwc";
     public override string FolderName => "05_NWC";
 
-    private static readonly BuiltInCategory[] CategoriesToHide =
+    private static readonly BuiltInCategory[] _categoriesToHide =
     [
         BuiltInCategory.OST_MassForm,
         BuiltInCategory.OST_Lines
@@ -176,14 +183,15 @@ public sealed class NwcExportProcessor(
     private void Configure3DView(Document doc, View3D view)
     {
         using Transaction transaction = new(doc, "Configure 3D view for NWC export");
-        _ = transaction.Start();
+
+        transaction.Start();
 
         try
         {
             view.DetailLevel = ViewDetailLevel.Fine;
             view.DisplayStyle = DisplayStyle.ShadingWithEdges;
 
-            foreach (BuiltInCategory category in CategoriesToHide)
+            foreach (BuiltInCategory category in _categoriesToHide)
             {
                 ElementId categoryId = new(category);
                 if (view.CanCategoryBeHidden(categoryId))
@@ -194,12 +202,12 @@ public sealed class NwcExportProcessor(
 
             HideElementsWithNamePrefix(doc, view, "#");
 
-            _ = transaction.Commit();
+            transaction.Commit();
             _logger.LogDebug("Configured 3D view '{ViewName}'", view.Name);
         }
         catch (Autodesk.Revit.Exceptions.ApplicationException ex)
         {
-            _ = transaction.RollBack();
+            transaction.RollBack();
             _logger.LogWarning(ex, "Failed to configure 3D view '{ViewName}'", view.Name);
         }
     }

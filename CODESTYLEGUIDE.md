@@ -105,24 +105,18 @@ public Result Process(Order order)
 
 ## Method Parameters
 
-- ≤ 3 parameters: write on a single line.
+### Formatting
+
+- Все параметры — в одну строку (горизонтально). Хард-лимит в 5 параметров делает переносы излишними.
 
 ```csharp
-void Export(string path, bool overwrite, Encoding encoding) { }  // ✓
+void Export(string path, bool overwrite, Encoding encoding) { }                          // ✓
+void Export(string path, bool overwrite, Encoding encoding, ExportOptions options) { }    // ✓
 ```
 
-- ≥ 4 parameters: one parameter per line:
+### Hard Limit
 
-```csharp
-void Export(
-    string path,
-    bool overwrite,
-    Encoding encoding,
-    ExportOptions options) { }
-```
-
-- Apply the same rule to call sites when the call exceeds ~120 chars.
-- > 5 parameters: MUST be refactored — extract related parameters into a `record` or options class:
+- **Maximum 5 parameters per method.** Если методу требуется 6 и более параметров — извлеките связанные параметры в DTO (`record` или options-класс). Лимит включает параметры primary constructor:
 
 ```csharp
 // ✗

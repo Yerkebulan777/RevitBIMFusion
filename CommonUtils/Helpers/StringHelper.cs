@@ -5,7 +5,7 @@ namespace CommonUtils.Helpers;
 
 public static class StringHelper
 {
-    private static readonly HashSet<char> InvalidChars = [.. Path.GetInvalidFileNameChars()];
+    private static readonly HashSet<char> _invalidChars = [.. Path.GetInvalidFileNameChars()];
 
     public static string NormalizeLength(this string textLine, int lenght = 100)
     {
@@ -22,7 +22,7 @@ public static class StringHelper
 
     public static string ReplaceInvalidChars(this string text)
     {
-        if (!string.IsNullOrEmpty(text))
+        if (!string.IsNullOrWhiteSpace(text))
         {
             text = text.Trim();
 
@@ -30,13 +30,17 @@ public static class StringHelper
 
             foreach (char c in text)
             {
-                if (!InvalidChars.Contains(c))
+                if (!_invalidChars.Contains(c))
                 {
                     _ = result.Append(c);
                 }
             }
 
-            return result.ToString();
+            string output = result.ToString();
+
+            output = output.Trim();
+            output = output.TrimEnd('.');
+            return output.TrimStart('0');
         }
 
         return string.Empty;

@@ -66,7 +66,7 @@ public static class SheetModelHelper
                 IReadOnlyList<string> folderPath = GetOrganizationFolderPath(organization, viewSheet);
                 string groupName = GetOrganizationGroupName(folderPath);
 
-                if (IsValidSheet(groupName, sheetName))
+                if (IsValidSheetName(groupName, sheetName))
                 {
                     yield return new SheetModel(viewSheet.Id)
                     {
@@ -225,12 +225,7 @@ public static class SheetModelHelper
             };
     }
 
-    private static ElementId GetSortingParameterId(BrowserOrganization organization) =>
-        // WHY: BrowserOrganization.SortingParameterId устарел в Revit 2026 в пользу
-        // getSortingParameterIdPath (возвращает массив ElementId для вложенных папок).
-        // Новый метод имеет другую семантику и требует отдельного прохода миграции
-        // с проверкой всех вызывающих мест. До миграции — оставляем deprecated свойство.
-        organization.SortingParameterId;
+    private static ElementId GetSortingParameterId(BrowserOrganization organization) => organization.SortingParameterId;
 
     private static bool IsDescending(BrowserOrganization? organization) => organization?.SortingOrder == SortingOrder.Descending;
 
@@ -247,16 +242,14 @@ public static class SheetModelHelper
         return null;
     }
 
-    private static bool IsValidSheet(string groupName, string sheetName)
+    private static bool IsValidSheetName(string groupName, string sheetName)
     {
-        // Только проверка на пустое имя и символ # — остальные фильтры удалены намеренно.
         return !string.IsNullOrWhiteSpace(sheetName)
             && !groupName.Contains("#")
             && !sheetName.Contains("#");
     }
 
-    public static bool HasSheets(Document doc) =>
-        doc.CollectElements().OfClass<ViewSheet>().Any();
+    public static bool HasSheets(Document doc) => doc.CollectElements().OfClass<ViewSheet>().Any();
 
-    private static string NormalizeSheetNumber(string inputSheetNumber) => inputSheetNumber.ReplaceInvalidChars().TrimStart('0').TrimEnd('.');
+    private static string NormalizeSheetNumber(string inputSheetNumber) => inputSheetNumber.ReplaceInvalidChars();
 }
