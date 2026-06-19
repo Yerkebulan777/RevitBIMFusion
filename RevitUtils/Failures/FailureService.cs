@@ -153,6 +153,20 @@ public static class FailureService
             FailureProcessingResult processingResult = ProcessFailures(failuresAccessor, out latestOutput);
             SetFailuresAccessorFailureOptions(failuresAccessor);
             args.SetProcessingResult(processingResult);
+
+            // Emit every failure batch through the supplied logger so it
+            // reaches the file log even when the caller discards `result`.
+            if (logger is not null && !string.IsNullOrWhiteSpace(latestOutput))
+            {
+                try
+                {
+                    logger.LogWarning("Revit failures processed:\n{FailureOutput}", latestOutput);
+                }
+                catch
+                {
+                    // Never throw from an event handler or a logger.
+                }
+            }
         }
 
         app.FailuresProcessing += HandleFailures;

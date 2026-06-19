@@ -1,5 +1,6 @@
 using Autodesk.Revit.UI;
 using Autodesk.Revit.UI.Events;
+using Microsoft.Extensions.Logging;
 using System.Text;
 
 namespace RevitUtils.Failures;
@@ -56,6 +57,20 @@ public static class RevitDialogHandler
     }
 
     public static string WithDialogBoxShowingHandler(UIApplication uiapp, Func<string> action)
+        => WithDialogBoxShowingHandler(uiapp, logger: null, action);
+
+    /// <summary>
+    /// Same as <see cref="WithDialogBoxShowingHandler(UIApplication, Func{string})"/>,
+    /// but every caught dialog is also emitted through the supplied
+    /// <see cref="ILogger"/> (when non-null) so the entry reaches the file
+    /// logger even if the caller's <c>result</c> is discarded.
+    /// </summary>
+    /// <remarks>
+    /// TaskDialogs are logged at <see cref="LogLevel.Warning"/> and
+    /// plain MessageBox dialogs at <see cref="LogLevel.Error"/>, matching
+    /// the typical severity of the underlying Revit failure.
+    /// </remarks>
+    public static string WithDialogBoxShowingHandler(UIApplication uiapp, ILogger? logger, Func<string> action)
     {
         string result = string.Empty;
 
@@ -63,9 +78,26 @@ public static class RevitDialogHandler
         {
             string output = HandleDialogShowingEvent(sender, e);
 
-            if (!string.IsNullOrWhiteSpace(output))
+            if (string.IsNullOrWhiteSpace(output))
             {
-                result += "\n DialogEventHandler: " + output;
+                return;
+            }
+
+            result += "\n DialogEventHandler: " + output;
+
+            if (logger is null)
+            {
+                return;
+            }
+
+            try
+            {
+                LogLevel level = e is TaskDialogShowingEventArgs ? LogLevel.Warning : LogLevel.Error;
+                logger.Log(level, "Revit dialog suppressed: {DialogOutput}", output);
+            }
+            catch
+            {
+                // Logging must never throw out of a Revit event handler.
             }
         }
 

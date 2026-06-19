@@ -1,4 +1,5 @@
 using Autodesk.Revit.DB;
+using Microsoft.Extensions.Logging;
 
 namespace RevitUtils.Failures;
 
@@ -16,6 +17,8 @@ public static class FailuresHanding
     public static void SetFailuresAccessorFailureOptions(FailuresAccessor failuresAccessor) => FailureService.SetFailuresAccessorFailureOptions(failuresAccessor);
 
     public static string WithFailuresProcessingHandler(Autodesk.Revit.ApplicationServices.Application app, Func<string> action) => FailureService.WithFailuresProcessingHandler(app, action);
+
+    public static string WithFailuresProcessingHandler(Autodesk.Revit.ApplicationServices.Application app, Func<string> action, ILogger? logger) => FailureService.WithFailuresProcessingHandler(app, action, logger);
 }
 
 internal sealed class FailuresPreprocessor : IFailuresPreprocessor
