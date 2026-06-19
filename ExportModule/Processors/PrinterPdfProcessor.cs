@@ -56,6 +56,9 @@ public sealed class PrinterPdfProcessor(
         // Шаг 2: Настроить PrintManager на виртуальный принтер
         PrintManager printManager = SetupPrintManager(doc, printer, printerName);
 
+        // Цветность одна для всего экспорта (не зависит от формата листа) — ставится один раз
+        printSettingsManager.SetColorMode(doc, printerName, sheets[0].IsColorEnabled);
+
         // Шаг 3: Сгруппировать листы по формату и напечатать каждую группу
         logger.LogInformation("Starting PDF printer export {SheetCount} sheets, printer: {Printer}",
             sheets.Count, printerName);

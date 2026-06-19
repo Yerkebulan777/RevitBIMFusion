@@ -40,7 +40,7 @@ public sealed class CustomPaperSizeManager(ILogger<CustomPaperSizeManager> logge
             return [];
         }
 
-        Dictionary<(string FormatName, PageOrientationType Orientation, bool IsColorEnabled), SheetFormatGroup> groups = [];
+        Dictionary<(string FormatName, PageOrientationType Orientation), SheetFormatGroup> groups = [];
 
         foreach (SheetModel sheet in sheets)
         {
@@ -82,6 +82,7 @@ public sealed class CustomPaperSizeManager(ILogger<CustomPaperSizeManager> logge
     private SysPaperSize? GetCachedOrFind(string printerName, double minUm, double maxUm)
     {
         (string printerName, double minUm, double maxUm) key = (printerName, minUm, maxUm);
+
         if (_lookupCache.TryGetValue(key, out SysPaperSize? cached))
         {
             return cached;
@@ -131,9 +132,9 @@ public sealed class CustomPaperSizeManager(ILogger<CustomPaperSizeManager> logge
         return true;
     }
 
-    private static SheetFormatGroup GetOrCreateGroup(Dictionary<(string FormatName, PageOrientationType Orientation, bool IsColorEnabled), SheetFormatGroup> groups, string formatName, SheetModel sheet)
+    private static SheetFormatGroup GetOrCreateGroup(Dictionary<(string FormatName, PageOrientationType Orientation), SheetFormatGroup> groups, string formatName, SheetModel sheet)
     {
-        (string formatName, PageOrientationType Orientation, bool IsColorEnabled) key = (formatName, sheet.Orientation, sheet.IsColorEnabled);
+        (string formatName, PageOrientationType Orientation) key = (formatName, sheet.Orientation);
 
         if (groups.TryGetValue(key, out SheetFormatGroup? existing))
         {
@@ -146,7 +147,6 @@ public sealed class CustomPaperSizeManager(ILogger<CustomPaperSizeManager> logge
             MinSideMm = sheet.MinSideMm,
             MaxSideMm = sheet.MaxSideMm,
             Orientation = sheet.Orientation,
-            IsColorEnabled = sheet.IsColorEnabled,
         };
 
         groups[key] = created;

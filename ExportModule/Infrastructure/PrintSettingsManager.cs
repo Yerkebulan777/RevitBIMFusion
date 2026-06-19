@@ -30,7 +30,7 @@ public sealed class PrintSettingsManager(ILogger<PrintSettingsManager> logger)
                 PrintParameters pp = printSetting.PrintParameters;
 
                 ApplyQualityParameters(pp);
-                ApplyFormat(pp, revitPaperSize, group.Orientation, group.IsColorEnabled);
+                ApplyFormat(pp, revitPaperSize, group.Orientation);
 
                 printManager.PrintSetup.CurrentPrintSetting = printSetting;
                 printManager.Apply();
@@ -48,6 +48,26 @@ public sealed class PrintSettingsManager(ILogger<PrintSettingsManager> logger)
 
         logger.LogWarning("No PaperSize provided for format {Format}; cannot setup print setting", group.FormatName);
         return false;
+    }
+
+    /// <summary>Устанавливает цветность печати один раз для всего экспорта (не зависит от формата листа).</summary>
+    public bool SetColorMode(Document doc, string printerName, bool isColorEnabled)
+    {
+        try
+        {
+            PrintManager printManager = doc.PrintManager;
+            IPrintSetting printSetting = EnsureInSessionPrintSetting(printManager);
+            printSetting.PrintParameters.ColorDepth = isColorEnabled ? ColorDepthType.Color : ColorDepthType.BlackLine;
+
+            printManager.PrintSetup.CurrentPrintSetting = printSetting;
+            printManager.Apply();
+            return true;
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "SetColorMode failed for {Printer}", printerName);
+            return false;
+        }
     }
 
     /// <summary>Сбрасывает InSession PrintSetting к драйверу принтера.</summary>
@@ -94,12 +114,11 @@ public sealed class PrintSettingsManager(ILogger<PrintSettingsManager> logger)
         pp.HiddenLineViews = HiddenLineViewsType.VectorProcessing;
     }
 
-    /// <summary>Параметры формата: PaperSize, ориентация, цвет.</summary>
-    private static void ApplyFormat(PrintParameters pp, PaperSize revitPaperSize, PageOrientationType orientation, bool colorEnabled)
+    /// <summary>Параметры формата: PaperSize, ориентация.</summary>
+    private static void ApplyFormat(PrintParameters pp, PaperSize revitPaperSize, PageOrientationType orientation)
     {
         pp.PaperSize = revitPaperSize;
         pp.PageOrientation = orientation;
-        pp.ColorDepth = colorEnabled ? ColorDepthType.Color : ColorDepthType.BlackLine;
     }
 
     private static void EnsurePrinterSelected(PrintManager printManager, string printerName)

@@ -94,6 +94,7 @@ PrinterPdfProcessor.ExportCore(doc, sheets, exportDir, request)
   ├─ CanExport(uidoc): at least one supported virtual printer is installed
   ├─ VirtualPrinterQueue.TryAcquire(30 min)
   ├─ SelectNewPrintDriver(printerName), PrintToFile = true
+  ├─ PrintSettingsManager.SetColorMode(doc, printerName, isColorEnabled) — once for the whole export
   ├─ CustomPaperSizeManager.Group(sheets, printerName)
   ├─ printer.Initialize(tempDir)
   ├─ for each SheetFormatGroup:
@@ -131,12 +132,13 @@ PDF export uses a virtual printer through native Revit `doc.PrintManager.SubmitP
 
 ## Per-Group Printing and Custom Sizes
 
-`PrinterPdfProcessor` groups sheets by physical size, orientation, and color mode, then applies the correct `PrintSetting` per group. This prevents A0/A4 or portrait/landscape sheets from being printed with one shared format.
+`PrinterPdfProcessor` groups sheets by physical size and orientation, then applies the correct `PrintSetting` per group. This prevents A0/A4 or portrait/landscape sheets from being printed with one shared format. Color mode is **not** a grouping key: `IsColorEnabled` is the same value for every sheet in an export (set once in `SheetLoader`/`SheetModelHelper`), so it is applied once via `PrintSettingsManager.SetColorMode` before the group loop, not re-applied per group.
 
-1. `CustomPaperSizeManager.Group(sheets, printerName)` normalizes min/max sides to whole millimeters, maps sheets to ISO A0-A4 or `Custom W x H`, and splits groups by orientation/color.
-2. `CustomPaperSizeManager.GetOrCreatePaperSize` finds a matching driver paper size or creates one through WinSpool `AddForm` under a named mutex.
-3. `PrintSettingsManager.SetupPrintSetting` modifies `printManager.PrintSetup.InSession` for `PaperSize`, `PageOrientation`, `ColorDepth`, and hidden line options. No transaction is required because InSession is transient.
-4. `SheetExportService.ExportSheets` prints every sheet in the group. The next group overwrites InSession settings.
+1. `PrintSettingsManager.SetColorMode(doc, printerName, isColorEnabled)` sets `ColorDepth` on the InSession `PrintSetting` once for the whole export.
+2. `CustomPaperSizeManager.Group(sheets, printerName)` normalizes min/max sides to whole millimeters, maps sheets to ISO A0-A4 or `Custom W x H`, and splits groups by orientation.
+3. `CustomPaperSizeManager.GetOrCreatePaperSize` finds a matching driver paper size or creates one through WinSpool `AddForm` under a named mutex.
+4. `PrintSettingsManager.SetupPrintSetting` modifies `printManager.PrintSetup.InSession` for `PaperSize`, `PageOrientation`, and hidden line options. No transaction is required because InSession is transient.
+5. `SheetExportService.ExportSheets` prints every sheet in the group. The next group overwrites `PaperSize`/`PageOrientation` on InSession but leaves `ColorDepth` untouched.
 
 The printer name is not configured. It is selected dynamically through `VirtualPrinterQueue`. The sheet size tolerance is a constant in `CustomPaperSizeManager` (`5 mm`) for ISO matching and driver paper-size lookup.
 
@@ -256,3 +258,9 @@ All critical and high M0 risks found in the full project pass were fixed. Remain
 - Missing/uncreatable paper sizes now produce an explicit export error instead of silently skipping a format group.
 - `CustomPaperSizeManager.Group` groups by format, orientation, and color so portrait/landscape sheets with the same physical size receive separate print settings.
 - Removed stale PDF config DTO references from docs; that class no longer exists.
+
+### Removed Color from Grouping Key (2026-06-19)
+
+- `IsColorEnabled` is the same value for every sheet in one export (set once in `SheetLoader`/`SheetModelHelper`), so grouping by it was pointless — `CustomPaperSizeManager.Group` now groups by format and orientation only.
+- Removed `SheetFormatGroup.IsColorEnabled`.
+- Added `PrintSettingsManager.SetColorMode(doc, printerName, isColorEnabled)`; `PrinterPdfProcessor` calls it once before the format-group loop instead of re-applying `ColorDepth` per group.

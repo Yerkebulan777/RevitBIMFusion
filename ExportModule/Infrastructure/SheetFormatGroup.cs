@@ -18,9 +18,6 @@ public sealed class SheetFormatGroup
     /// <summary>Ориентация страницы.</summary>
     public PageOrientationType Orientation { get; set; }
 
-    /// <summary>Цветная печать.</summary>
-    public bool IsColorEnabled { get; set; }
-
     /// <summary>Листы группы.</summary>
     public List<SheetModel> Sheets { get; set; } = [];
 }
