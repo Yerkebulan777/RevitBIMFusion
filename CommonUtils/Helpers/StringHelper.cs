@@ -11,7 +11,7 @@ public static class StringHelper
     /// Возвращает элемент с максимальным текстовым сходством к <paramref name="text"/>,
     /// если оно не меньше <paramref name="factor"/>; иначе default(T).
     /// </summary>
-    public static T? FuzzyFirstOrDefault<T>(this IEnumerable<T> source, Func<T, string> selector, string text, double factor = 0.5)
+    public static T? FuzzyOrDefault<T>(this IEnumerable<T> source, Func<T, string> selector, string text, double factor = 0.5)
     {
         T? best = default;
         double bestScore = factor;
@@ -20,7 +20,7 @@ public static class StringHelper
         {
             double score = selector(item).SimilarityTo(text);
 
-            if (score >= bestScore)
+            if (score > bestScore)
             {
                 bestScore = score;
                 best = item;
@@ -33,23 +33,15 @@ public static class StringHelper
     /// <summary>
     /// Коэффициент текстового сходства 0..1 на основе расстояния Левенштейна.
     /// </summary>
-    public static double SimilarityTo(this string a, string b, StringComparison comparison = StringComparison.OrdinalIgnoreCase)
+    public static double SimilarityTo(this string a, string b)
     {
-        if (string.IsNullOrEmpty(a) && string.IsNullOrEmpty(b))
-        {
-            return 1.0;
-        }
-
         if (string.IsNullOrEmpty(a) || string.IsNullOrEmpty(b))
         {
-            return 0.0;
+            throw new ArgumentException("Strings must not be null or empty.");
         }
 
-        if (comparison is StringComparison.OrdinalIgnoreCase or StringComparison.InvariantCultureIgnoreCase or StringComparison.CurrentCultureIgnoreCase)
-        {
-            a = a.ToUpperInvariant();
-            b = b.ToUpperInvariant();
-        }
+        a = a.ToUpperInvariant();
+        b = b.ToUpperInvariant();
 
         int maxLen = Math.Max(a.Length, b.Length);
 
@@ -92,14 +84,14 @@ public static class StringHelper
         return prev[n];
     }
 
-    public static string NormalizeLength(this string textLine, int lenght = 100)
+    public static string NormalizeLength(this string textLine, int lenghtIndex = 100)
     {
-        if (!string.IsNullOrEmpty(textLine) && textLine.Length > lenght)
+        if (!string.IsNullOrEmpty(textLine) && textLine.Length > lenghtIndex)
         {
             // Ищем последний пробел до указанной длины, чтобы оборвать на границе слова
-            int spaceIndex = textLine.LastIndexOf(' ', lenght);
+            int spaceIndex = textLine.LastIndexOf(' ', lenghtIndex);
 
-            textLine = spaceIndex != -1 ? $"{textLine.Substring(0, spaceIndex).Trim()}..." : $"{textLine.Substring(0, lenght).Trim()}...";
+            textLine = spaceIndex != -1 ? $"{textLine.Substring(0, spaceIndex).Trim()}..." : $"{textLine.Substring(0, lenghtIndex).Trim()}...";
         }
 
         return textLine;
