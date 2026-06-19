@@ -143,6 +143,13 @@ public sealed class MyHandler(ILogger<MyHandler> logger, MyService service) : IC
 
 ## Development Guidelines
 
+### Primary Programming Rule
+
+- Keep code as simple as possible while still solving the task completely.
+- Prefer the most stable implementation that works on **all supported frameworks** (`net47`, `net48`, `net8.0-windows`) without framework-specific surprises.
+- Do not introduce clever abstractions, modern APIs, or language features if a simpler cross-framework solution is enough.
+- When compatibility and elegance conflict, compatibility and predictable behavior across all Revit targets win.
+
 ### C# Code Style
 
 See [CODESTYLEGUIDE.md](CODESTYLEGUIDE.md) for all C# and Revit API coding conventions.

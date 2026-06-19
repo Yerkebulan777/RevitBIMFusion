@@ -1,5 +1,13 @@
 # C# Coding Style Guide
 
+## Core Rule
+
+- Code must be as simple as possible while still working correctly.
+- The preferred solution is the simplest stable solution that works across all target frameworks: `net47`, `net48`, and `net8.0-windows`.
+- Avoid clever abstractions, unnecessary indirection, and framework-specific APIs unless they are required for the task.
+- If a modern C# or .NET API is not available on every target framework, use a compatible implementation or guard it with explicit conditional compilation.
+- Stability across all supported Revit versions is more important than stylistic elegance.
+
 ## Naming
 
 - Types, methods, properties: `PascalCase`.
