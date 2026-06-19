@@ -7,6 +7,91 @@ public static class StringHelper
 {
     private static readonly HashSet<char> _invalidChars = [.. Path.GetInvalidFileNameChars()];
 
+    /// <summary>
+    /// Возвращает элемент с максимальным текстовым сходством к <paramref name="text"/>,
+    /// если оно не меньше <paramref name="factor"/>; иначе default(T).
+    /// </summary>
+    public static T? FuzzyFirstOrDefault<T>(this IEnumerable<T> source, Func<T, string> selector, string text, double factor = 0.5)
+    {
+        T? best = default;
+        double bestScore = factor;
+
+        foreach (T item in source)
+        {
+            double score = selector(item).SimilarityTo(text);
+
+            if (score >= bestScore)
+            {
+                bestScore = score;
+                best = item;
+            }
+        }
+
+        return best;
+    }
+
+    /// <summary>
+    /// Коэффициент текстового сходства 0..1 на основе расстояния Левенштейна.
+    /// </summary>
+    public static double SimilarityTo(this string a, string b, StringComparison comparison = StringComparison.OrdinalIgnoreCase)
+    {
+        if (string.IsNullOrEmpty(a) && string.IsNullOrEmpty(b))
+        {
+            return 1.0;
+        }
+
+        if (string.IsNullOrEmpty(a) || string.IsNullOrEmpty(b))
+        {
+            return 0.0;
+        }
+
+        if (comparison is StringComparison.OrdinalIgnoreCase or StringComparison.InvariantCultureIgnoreCase or StringComparison.CurrentCultureIgnoreCase)
+        {
+            a = a.ToUpperInvariant();
+            b = b.ToUpperInvariant();
+        }
+
+        int maxLen = Math.Max(a.Length, b.Length);
+
+        return 1.0 - (double)LevenshteinDistance(a, b) / maxLen;
+    }
+
+    // Левенштейн с двумя строками вместо полной матрицы — O(n*m) время, O(min(n,m)) память.
+    private static int LevenshteinDistance(string s, string t)
+    {
+        if (s.Length > t.Length)
+        {
+            (s, t) = (t, s);
+        }
+
+        int n = s.Length;
+        int m = t.Length;
+
+        int[] prev = new int[n + 1];
+        int[] curr = new int[n + 1];
+
+        for (int i = 0; i <= n; i++)
+        {
+            prev[i] = i;
+        }
+
+        for (int j = 1; j <= m; j++)
+        {
+            curr[0] = j;
+            char tj = t[j - 1];
+
+            for (int i = 1; i <= n; i++)
+            {
+                int cost = s[i - 1] == tj ? 0 : 1;
+                curr[i] = Math.Min(Math.Min(curr[i - 1] + 1, prev[i] + 1), prev[i - 1] + cost);
+            }
+
+            (prev, curr) = (curr, prev);
+        }
+
+        return prev[n];
+    }
+
     public static string NormalizeLength(this string textLine, int lenght = 100)
     {
         if (!string.IsNullOrEmpty(textLine) && textLine.Length > lenght)

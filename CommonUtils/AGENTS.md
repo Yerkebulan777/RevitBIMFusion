@@ -18,7 +18,7 @@ Shared infrastructure: logging and file utilities. Used by all modules.
 
 | Class | Purpose |
 |-------|---------|
-| `StringHelper` | String utilities (`NormalizeLength`, `ReplaceInvalidChars`) |
+| `StringHelper` | String utilities (`NormalizeLength`, `ReplaceInvalidChars`, `SimilarityTo`, `FuzzyFirstOrDefault`) |
 
 ## Logging (`Logging/`)
 
