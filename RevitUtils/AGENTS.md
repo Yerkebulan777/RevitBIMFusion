@@ -87,8 +87,6 @@ public sealed class MyHandler(ILogger<MyHandler> logger) : ICommandHandler
 | Class | Purpose |
 |-------|---------|
 | `ParameterHelper` | Get/set parameters by name or `BuiltInParameter` |
-| `SharedParamHelper` | Shared parameters (`.txt` files) |
-| `GlobalParamHelper` | Project global parameters |
 
 ## Views and Sheets
 
@@ -152,4 +150,3 @@ public sealed class MyHandler(ILogger<MyHandler> logger) : ICommandHandler
 | `FilePathHelper` | Export file paths |
 | `ClashHelper` | Geometric clash detection |
 | `PerformanceAdviser` | Runs Revit Performance Adviser |
-| `SharedParameterDescriptor` | Shared-parameter descriptor DTO |

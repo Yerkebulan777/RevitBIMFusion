@@ -11,13 +11,11 @@ Shared infrastructure: logging and file utilities. Used by all modules.
 |-------|---------|
 | `PathHelper` | Path normalization and cross-platform separators |
 | `ExplorerService` | Opens a folder in Explorer |
-| `FileUnlockHelper` | Unlocks files that are currently in use |
 
 ## Miscellaneous
 
 | Class | Purpose |
 |-------|---------|
-| `ArgumentGuard` | Argument validation (`ThrowIfNull`, `ThrowIfEmpty`) |
 | `StringHelper` | String utilities (`NormalizeLength`, `ReplaceInvalidChars`) |
 
 ## Logging (`Logging/`)

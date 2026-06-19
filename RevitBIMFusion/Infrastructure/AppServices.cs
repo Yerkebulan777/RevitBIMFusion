@@ -7,7 +7,6 @@ using ExportModule.Processors;
 using ExportModule.Services;
 using RevitBIMFusion.Infrastructure.Worker;
 using System.IO;
-using System.Text.Json;
 using WorkerBridge.Commands;
 using WorkerBridge.Core;
 
@@ -166,29 +165,6 @@ public static class AppServices
 
     private static IBimTaskExecutor CreateExecutor()
     {
-        try
-        {
-            string configPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "appsettings.json");
-            if (File.Exists(configPath))
-            {
-                string json = File.ReadAllText(configPath);
-                using var doc = JsonDocument.Parse(json);
-                if (doc.RootElement.TryGetProperty("WorkerBridge", out JsonElement bridgeSection) &&
-                    bridgeSection.TryGetProperty("ExecutorType", out JsonElement executorType))
-                {
-                    string? type = executorType.GetString();
-                    if (string.Equals(type, "MOCK", StringComparison.OrdinalIgnoreCase))
-                    {
-                        return new MockBimTaskExecutor(AppLoggerFactory.CreateLogger<MockBimTaskExecutor>());
-                    }
-                }
-            }
-        }
-        catch
-        {
-            // Fallback to Production
-        }
-
         return new BimTaskExecutor(_exportCoordinator!, AppLoggerFactory.CreateLogger<BimTaskExecutor>());
     }
 

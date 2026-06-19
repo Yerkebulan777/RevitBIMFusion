@@ -8,7 +8,6 @@ Exports the active Revit document to **PDF** through a virtual printer and iText
 
 ```
 ExportModule/
-├── ExportModuleModule.cs                  # DI registration: services, processors, coordinator, handlers
 ├── Services/                              # Shared operational logic
 │   ├── ErrorCollector.cs                  # Error accumulation
 │   ├── DirectoryService.cs                # Directory creation with logging
@@ -190,7 +189,6 @@ All critical and high M0 risks found in the full project pass were fixed. Remain
 
 - `TaskFile.options` is partially supported. `BimTaskExecutor` reads `continueOnError` and `openFolder`; PDF-related keys are currently logged as follow-up.
 - `Thread.Sleep(1000)` remains in `PathHelper.cs` and `RevitFileHelper.cs` for file-operation waits. Review in M2/M6.
-- Empty `catch { }` remains in `SharedParamHelper.cs`; review in M3.
 
 ### Low
 

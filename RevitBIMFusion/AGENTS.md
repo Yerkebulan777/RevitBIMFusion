@@ -8,22 +8,19 @@ Add-in entry point, DI composition, Revit ribbon, and command dispatchers.
 RevitBIMFusion/
 ├── Application.cs                              # ExternalApplication: DI startup + ribbon
 ├── Commands/
-│   ├── Dispatched/                             # RevitCommand<THandler> wrappers
-│   │   ├── PrinterPdfCommand.cs                # PDF through virtual printer, all Revit versions
-│   │   ├── DwgCommand.cs                       # DWG
-│   │   ├── NwcCommand.cs                       # NWC
-│   │   └── WorkerCommand.cs                    # Worker Bridge
-│   └── General/
-│       └── StartupCommand.cs
+│   └── Dispatched/                             # RevitCommand<THandler> wrappers
+│       ├── PrinterPdfCommand.cs                # PDF through virtual printer, all Revit versions
+│       ├── DwgCommand.cs                       # DWG
+│       ├── NwcCommand.cs                       # NWC
+│       └── WorkerCommand.cs                    # Worker Bridge
 └── Infrastructure/
     ├── AppServices.cs                          # Manual composition root + logger setup
     ├── Ui/
     │   └── RibbonPanelBuilder.cs               # Ribbon panel and button creation
     ├── Availability/                           # Availability controller
     │   └── ViewAvailability.cs
-    ├── Worker/
-    │   ├── BimTaskExecutor.cs                  # Production IBimTaskExecutor implementation
-    │   └── MockBimTaskExecutor.cs              # Mock executor for WorkerBridge debugging
+    └── Worker/
+        └── BimTaskExecutor.cs                  # Production IBimTaskExecutor implementation
 ```
 
 ## Startup Flow
@@ -34,8 +31,7 @@ Revit loads the add-in
        ├─ AppServices.Initialize()
        │    ├─ ConfigureLogging()                  # CommonUtils.Logging files under Documents/RevitBIMFusion
        │    ├─ construct export services/processors/coordinator
-       │    ├─ appsettings.json → WorkerBridge.ExecutorType
-       │    ├─ IBimTaskExecutor = BimTaskExecutor | MockBimTaskExecutor
+       │    ├─ IBimTaskExecutor = BimTaskExecutor
        │    └─ HandlerRegistry.SetResolver(...)
        └─ RibbonPanelBuilder.Create(uiApp)
             ├─ panel.AddPushButton<DwgCommand>(...)
@@ -53,23 +49,6 @@ Revit loads the add-in
 3. Add handler creation to `AppServices.ResolveHandlerType(...)`.
 4. Create `YourDispatchedCommand : RevitCommand<YourHandler>` in `Commands/Dispatched/`.
 5. Add the button in `RibbonPanelBuilder.Create()`.
-
-## WorkerBridge Executor Config
-
-`RevitBIMFusion/appsettings.json`:
-
-```json
-{
-  "WorkerBridge": {
-    "ExecutorType": "Production"
-  }
-}
-```
-
-| Value | Executor | Purpose |
-|-------|----------|---------|
-| `Production` | `BimTaskExecutor` | Real export through `ExportCoordinator` |
-| `Mock` | `MockBimTaskExecutor` | WorkerBridge debugging without a real export |
 
 ## Availability Controllers
 

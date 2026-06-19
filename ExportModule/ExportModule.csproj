@@ -2,9 +2,6 @@
 
     <PropertyGroup>
         <RootElementName>Project</RootElementName>
-        <UseAttributeForTargetFrameworkInfoPropertyNames>false</UseAttributeForTargetFrameworkInfoPropertyNames>
-        <GenerateTargetFrameworkAttribute>false</GenerateTargetFrameworkAttribute>
-        <UseWPF>true</UseWPF>
         <!-- Подавляем NU1701 для iTextSharp (legacy .NET Framework пакет) -->
         <NoWarn>$(NoWarn);NU1701</NoWarn>
     </PropertyGroup>
