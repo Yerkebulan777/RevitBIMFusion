@@ -6,7 +6,7 @@ using System.Text;
 namespace CommonUtils.Logging;
 
 /// <summary>
-/// Thread-safe rolling file logger used by <see cref="BimLogManager"/>.
+/// Thread-safe file logger used by <see cref="BimLogManager"/>.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -19,11 +19,20 @@ namespace CommonUtils.Logging;
 /// (<c>2026-06-18 14:33:21.1234 +06:00</c>).
 /// </para>
 /// <para>
-/// Archives are produced when the file grows past <see cref="FileSizeLimit"/>
-/// (default 10 MB) or on the first write of a new calendar day
-/// (<see cref="ArchiveEveryDay"/>). At most <see cref="MaxArchiveFiles"/>
-/// archives (default 31) are kept on disk. Archive file names are
-/// <c>{baseName}.{yyyyMMdd}.{seq}.log</c>.
+/// Per-file overwrite policy: the file name is the only key — the date
+/// is informational and is recorded inside the log line, not in the file
+/// name. On every host start the active log file is deleted and recreated
+/// empty (see <see cref="BimLoggerOptions.OverwriteOnInit"/>), so a fresh
+/// run always produces a clean log. Size-based rotation remains enabled
+/// (10 MB default) to keep a single run from growing without bound, but
+/// rotated files are not date-stamped.
+/// </para>
+/// <para>
+/// Date-stamped archives (<c>{baseName}.{yyyyMMdd}.{seq}.log</c>) are
+/// only produced when <see cref="BimLoggerOptions.ArchiveEveryDay"/> is
+/// enabled. With it off (the default), day-rollover is tracked internally
+/// so the running size counter stays accurate, but the file itself is
+/// not renamed or moved.
 /// </para>
 /// <para>
 /// Designed to be safe to call from any thread. A single background
@@ -34,7 +43,6 @@ public sealed class BimLogger : IDisposable
 {
     private const string DateFormat = "yyyy-MM-dd HH:mm:ss.ffff zzz";
     private const string ExceptionNewlineToken = "\r\n";
-    private const string BaseDateFormat = "yyyyMMdd";
     private const int FlushIntervalMs = 250;
     private const int MaxQueuedRecords = 4096;
 
@@ -44,6 +52,7 @@ public sealed class BimLogger : IDisposable
     private readonly long _fileSizeLimit;
     private readonly int _maxArchiveFiles;
     private readonly bool _archiveEveryDay;
+    private readonly bool _overwriteOnInit;
     private readonly BlockingCollection<string> _queue;
     private readonly Thread _writerThread;
     private readonly CancellationTokenSource _shutdown;
@@ -70,11 +79,29 @@ public sealed class BimLogger : IDisposable
         _fileSizeLimit = options.FileSizeLimit;
         _maxArchiveFiles = options.MaxArchiveFiles;
         _archiveEveryDay = options.ArchiveEveryDay;
+        _overwriteOnInit = options.OverwriteOnInit;
         _queue = new BlockingCollection<string>(new ConcurrentQueue<string>(), MaxQueuedRecords);
         _shutdown = new CancellationTokenSource();
         _currentArchiveDay = DateTime.Now.Date;
 
         _ = Directory.CreateDirectory(_archiveDirectory);
+
+        if (_overwriteOnInit && File.Exists(_baseFilePath))
+        {
+            // Per-file overwrite semantics: every host start begins with an
+            // empty log file keyed by name. Date is intentionally NOT used in
+            // the file name — re-runs replace the previous file in place.
+            try
+            {
+                File.Delete(_baseFilePath);
+            }
+            catch
+            {
+                // If the file is locked by a reader, fall through to append
+                // mode. Rotation logic below will still keep the size bounded.
+            }
+        }
+
         _currentFileSize = File.Exists(_baseFilePath) ? new FileInfo(_baseFilePath).Length : 0L;
 
         _writerThread = new Thread(WriterLoop)
@@ -212,6 +239,13 @@ public sealed class BimLogger : IDisposable
         _currentArchiveDay = now.Date;
 
         if (!File.Exists(_baseFilePath))
+        {
+            return;
+        }
+
+        // When ArchiveEveryDay is off the file name is stable across days —
+        // entries keep appending to the same per-module log file.
+        if (!_archiveEveryDay)
         {
             return;
         }
@@ -380,6 +414,28 @@ public enum BimLogLevel
 /// <summary>
 /// Tunables for <see cref="BimLogger"/>.
 /// </summary>
+/// <remarks>
+/// <para>
+/// The defaults implement a per-file overwrite policy: every host start
+/// resets the active log file in place, identified by file name only —
+/// the date is part of the log line, not the file name. Date-based
+/// archives are therefore disabled by default.
+/// </para>
+/// <para>
+/// Size-based rotation is still on (10 MB) so a single run cannot grow
+/// the file without bound, but rotated files use the configured file
+/// name unchanged. <see cref="MaxArchiveFiles"/> only applies when
+/// <see cref="ArchiveEveryDay"/> is enabled.
+/// </para>
+/// <para>
+/// <see cref="RetentionDays"/> is applied by <see cref="BimLogManager.Configure"/>
+/// across the whole log directory: every <c>*.log</c> file whose
+/// <c>File.GetCreationTime</c> is older than the window is removed
+/// before the new loggers open their files. This bounds the total
+/// number of stale log files left behind by previous runs or by any
+/// process that bypasses the per-file overwrite policy.
+/// </para>
+/// </remarks>
 public sealed class BimLoggerOptions
 {
     public static readonly BimLoggerOptions Default = new();
@@ -387,9 +443,30 @@ public sealed class BimLoggerOptions
     /// <summary>Maximum file size in bytes before rotation. 0 disables size-based rotation.</summary>
     public long FileSizeLimit { get; init; } = 10L * 1024L * 1024L;
 
-    /// <summary>Maximum number of archive files retained. 0 keeps everything.</summary>
+    /// <summary>Maximum number of archive files retained. 0 keeps everything. Only used when <see cref="ArchiveEveryDay"/> is true.</summary>
     public int MaxArchiveFiles { get; init; } = 31;
 
-    /// <summary>When true, the active file rolls over at the calendar day boundary.</summary>
-    public bool ArchiveEveryDay { get; init; } = true;
+    /// <summary>
+    /// When true, the active file rolls over at the calendar day boundary
+    /// and the previous day is archived to a date-stamped file.
+    /// Disabled by default — file name stays stable across days.
+    /// </summary>
+    public bool ArchiveEveryDay { get; init; } = false;
+
+    /// <summary>
+    /// When true (default), the existing log file is deleted on logger
+    /// construction so every run starts with an empty log. The file name
+    /// is the only key — the date inside the file is informational, not
+    /// part of the file name.
+    /// </summary>
+    public bool OverwriteOnInit { get; init; } = true;
+
+    /// <summary>
+    /// Maximum age in days of <c>*.log</c> files in the log directory.
+    /// Files whose <c>File.GetCreationTime</c> is older than this
+    /// window are deleted by <see cref="BimLogManager.Configure"/> on
+    /// every (re)configure. <c>0</c> disables retention — nothing is
+    /// ever removed by age. Default is <c>7</c> (one week).
+    /// </summary>
+    public int RetentionDays { get; init; } = 7;
 }

@@ -142,6 +142,8 @@ public static class AppServices
         string documentsPath = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
         string logDir = Path.Combine(documentsPath, "RevitBIMFusion");
 
+        // Per-module file + catch-all (RevitBIMFusion.log). Each file is
+        // reset on every host start — see BimLoggerOptions.
         string[] modules = ["ExportModule", "WorkerBridge"];
         BimLogManager.Configure(logDir, modules);
 

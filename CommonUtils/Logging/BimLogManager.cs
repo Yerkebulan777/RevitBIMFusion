@@ -39,6 +39,14 @@ public static class BimLogManager
     /// (Re)configures the manager. Safe to call multiple times — the
     /// previous loggers are flushed and disposed first.
     /// </summary>
+    /// <remarks>
+    /// As part of (re)configuration, every <c>*.log</c> file in
+    /// <paramref name="logDirectory"/> whose
+    /// <c>File.GetCreationTime</c> is older than
+    /// <see cref="BimLoggerOptions.RetentionDays"/> is deleted before
+    /// the new per-module loggers are created. This bounds the total
+    /// number of stale log files left behind by previous runs.
+    /// </remarks>
     /// <param name="logDirectory">Directory all log files are written to. Created if missing.</param>
     /// <param name="modules">List of module names that get their own log file (e.g. <c>ExportModule</c>).</param>
     public static void Configure(string logDirectory, IReadOnlyList<string> modules)
@@ -71,16 +79,83 @@ public static class BimLogManager
             ModuleLoggers.Clear();
             LegacyLoggers.Clear();
 
+            BimLoggerOptions options = BimLoggerOptions.Default;
+
+            // Sweep stale *.log before opening new writers so files about to
+            // be overwritten still go through the age check.
+            ApplyRetention(logDirectory, options.RetentionDays);
+
             foreach (string module in modules)
             {
                 string path = Path.Combine(logDirectory, $"{module}.log");
-                ModuleLoggers[module] = new BimLogger(path);
+                ModuleLoggers[module] = new BimLogger(path, options);
             }
 
             string mainPath = Path.Combine(logDirectory, "RevitBIMFusion.log");
-            _mainLogger = new BimLogger(mainPath);
+            _mainLogger = new BimLogger(mainPath, options);
 
             _ = Interlocked.Exchange(ref _initialized, 1);
+        }
+    }
+
+    /// <summary>
+    /// Deletes every <c>*.log</c> file in <paramref name="logDirectory"/>
+    /// whose <c>File.GetCreationTime</c> is older than
+    /// <paramref name="retentionDays"/> days from now. Files that fail
+    /// to open (locked by a reader) or fail to delete are skipped — the
+    /// goal is best-effort cleanup, not strict accounting.
+    /// </summary>
+    /// <param name="logDirectory">Absolute path to the log directory.</param>
+    /// <param name="retentionDays">Maximum age in days. <c>0</c> disables the cleanup.</param>
+    private static void ApplyRetention(string logDirectory, int retentionDays)
+    {
+        if (retentionDays <= 0 || string.IsNullOrWhiteSpace(logDirectory))
+        {
+            return;
+        }
+
+        DateTime cutoff = DateTime.Now.AddDays(-retentionDays);
+
+        string[] candidates;
+        try
+        {
+            candidates = Directory.GetFiles(logDirectory, "*.log", SearchOption.TopDirectoryOnly);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Console.WriteLine($"[BimLog] Retention scan failed for '{logDirectory}': {ex.Message}");
+            return;
+        }
+
+        foreach (string file in candidates)
+        {
+            DateTime createdUtc;
+            try
+            {
+                createdUtc = File.GetCreationTime(file);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // Skip locked / unreadable files. Better to leave one stale
+                // log on disk than to crash the host during configuration.
+                Console.WriteLine($"[BimLog] Retention: cannot stat '{Path.GetFileName(file)}': {ex.Message}");
+                continue;
+            }
+
+            if (createdUtc >= cutoff)
+            {
+                continue;
+            }
+
+            try
+            {
+                File.Delete(file);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // File in use by another process — leave it for next run.
+                Console.WriteLine($"[BimLog] Retention: cannot delete stale '{Path.GetFileName(file)}': {ex.Message}");
+            }
         }
     }
 
