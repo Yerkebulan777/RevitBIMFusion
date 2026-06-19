@@ -9,8 +9,8 @@ using SysPrinterSettings = System.Drawing.Printing.PrinterSettings;
 
 namespace ExportModule.Infrastructure;
 
-/// <summary>Группировка листов по формату и поиск/создание форматов бумаги в WinSpool. Размеры в микрометрах.</summary>
-public sealed class CustomPaperSizeManager(ILogger<CustomPaperSizeManager> logger)
+/// <summary>Группировка листов по формату и поиск/создание форматов бумаги в WinSpool.</summary>
+public sealed class PaperSizeManager(ILogger<PaperSizeManager> logger)
 {
     private readonly ConcurrentDictionary<(string PrinterName, double MinUm, double MaxUm), SysPaperSize> _lookupCache = new();
 
@@ -23,23 +23,13 @@ public sealed class CustomPaperSizeManager(ILogger<CustomPaperSizeManager> logge
         (210, 297, "A4"),
     ];
 
-    private const int SheetSizeToleranceMm = 5;
     private const string GlobalMutexName = "Global\\{{{AddPrinterFormat}}}";
-
+    private const int SheetSizeToleranceMm = 5;
     private const int TimeoutMs = 100;
 
     /// <summary>Группирует листы по формату.</summary>
     public IReadOnlyList<SheetFormatGroup> Group(IReadOnlyList<SheetModel> sheets, string printerName)
     {
-        if (sheets is null)
-        {
-            throw new ArgumentNullException(nameof(sheets));
-        }
-        if (sheets.Count == 0)
-        {
-            return [];
-        }
-
         Dictionary<(string FormatName, PageOrientationType Orientation), SheetFormatGroup> groups = [];
 
         foreach (SheetModel sheet in sheets)
@@ -63,7 +53,9 @@ public sealed class CustomPaperSizeManager(ILogger<CustomPaperSizeManager> logge
     public bool GetOrCreatePaperSize(string printerName, SheetFormatGroup group, out SysPaperSize? paperSize)
     {
         (double minUm, double maxUm) = ToMicrometers(group.MinSideMm, group.MaxSideMm);
+
         paperSize = GetCachedOrFind(printerName, minUm, maxUm);
+
         if (paperSize is null && CreatePaperFormat(printerName, minUm, maxUm))
         {
             paperSize = GetCachedOrFind(printerName, minUm, maxUm);

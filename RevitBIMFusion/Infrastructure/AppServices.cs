@@ -19,7 +19,7 @@ public static class AppServices
     private static DirectoryService? _directoryService;
     private static SheetExportService? _sheetExportService;
     private static PrintSettingsManager? _printSettingsManager;
-    private static CustomPaperSizeManager? _customPaperSizeManager;
+    private static PaperSizeManager? _customPaperSizeManager;
     private static DwgExportProcessor? _dwgProcessor;
     private static NwcExportProcessor? _nwcProcessor;
     private static PrinterPdfProcessor? _pdfProcessor;
@@ -53,7 +53,7 @@ public static class AppServices
                 _directoryService = new DirectoryService(AppLoggerFactory.CreateLogger<DirectoryService>());
                 _sheetExportService = new SheetExportService(AppLoggerFactory.CreateLogger<SheetExportService>());
                 _printSettingsManager = new PrintSettingsManager(AppLoggerFactory.CreateLogger<PrintSettingsManager>());
-                _customPaperSizeManager = new CustomPaperSizeManager(AppLoggerFactory.CreateLogger<CustomPaperSizeManager>());
+                _customPaperSizeManager = new PaperSizeManager(AppLoggerFactory.CreateLogger<PaperSizeManager>());
 
                 // ── 2. Processors ──────────────────────────────────────
                 _dwgProcessor = new DwgExportProcessor(

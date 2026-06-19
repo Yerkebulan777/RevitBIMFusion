@@ -19,7 +19,7 @@ public sealed class PrinterPdfProcessor(
     DirectoryService directoryService,
     SheetExportService sheetExportService,
     PrintSettingsManager printSettingsManager,
-    CustomPaperSizeManager paperSizeManager) : SheetProcessorBase(directoryService)
+    PaperSizeManager paperSizeManager) : SheetProcessorBase(directoryService)
 {
     public override ExportType Type => ExportType.Pdf;
     public override string FileExtension => ".pdf";
