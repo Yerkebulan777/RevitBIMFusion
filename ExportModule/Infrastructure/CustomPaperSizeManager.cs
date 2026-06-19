@@ -23,10 +23,8 @@ public sealed class CustomPaperSizeManager(ILogger<CustomPaperSizeManager> logge
         (210, 297, "A4"),
     ];
 
-    private const string GlobalMutexName = "Global\\{{{AddPrinterFormat}}}";
     private const int SheetSizeToleranceMm = 5;
-    private const int _toleranceUm = SheetSizeToleranceMm * 1000;
-    private const int _toleranceMm = SheetSizeToleranceMm;
+    private const string GlobalMutexName = "Global\\{{{AddPrinterFormat}}}";
 
     private const int TimeoutMs = 100;
 
@@ -114,7 +112,7 @@ public sealed class CustomPaperSizeManager(ILogger<CustomPaperSizeManager> logge
         return $"Custom {minSide.ToString("F0", CultureInfo.InvariantCulture)} x {maxSide.ToString("F0", CultureInfo.InvariantCulture)}";
     }
 
-    private static bool IsApproximatelyEqual(double value, double target) => Math.Abs(value - target) < _toleranceMm;
+    private static bool IsApproximatelyEqual(double value, double target) => Math.Abs(value - target) < SheetSizeToleranceMm;
 
     /// <summary>Нормализует размеры листа: short side, long side, оба округлены до целых мм.</summary>
     private static bool IsValidSheetSize(SheetModel sheet, out double minSide, out double maxSide)
@@ -165,7 +163,7 @@ public sealed class CustomPaperSizeManager(ILogger<CustomPaperSizeManager> logge
 
         if (settings.IsValid)
         {
-            double thresholdUm = _toleranceUm;
+            double thresholdUm = SheetSizeToleranceMm * 1000;
 
             foreach (SysPaperSize size in settings.PaperSizes)
             {
@@ -180,7 +178,7 @@ public sealed class CustomPaperSizeManager(ILogger<CustomPaperSizeManager> logge
 
                     matchedPaper = size;
 
-                    if (thresholdUm < 100)
+                    if (thresholdUm < 1000)
                     {
                         break;
                     }

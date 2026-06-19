@@ -2,6 +2,7 @@ using Autodesk.Revit.UI;
 using CommonUtils.FileSystem;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Commands;
+using RevitUtils.Helpers;
 using WorkerBridge.Core;
 using WorkerBridge.Services;
 
@@ -96,6 +97,19 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
             if (taskFilePathForCleanup is not null)
             {
                 PathHelper.CleanupFiles([taskFilePathForCleanup]);
+            }
+
+            // After all commands in the worker flow are executed and the result is
+            // persisted, terminate the Revit process so the orchestrator does not
+            // have to manage Revit lifetime. This is the expected end-state for
+            // headless bot-driven runs.
+            //
+            // Must run AFTER ResultFileWriter.WriteSafe above: Process.Kill() is
+            // synchronous and would prevent the atomic write from completing,
+            // causing the worker to time out on a missing result file.
+            if (revitResult != Result.Cancelled)
+            {
+                RevitFileHelper.CloseRevitApplication(context.ExternalCommandData.Application, context.Document);
             }
         }
     }
