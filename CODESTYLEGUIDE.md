@@ -208,11 +208,33 @@ catch { }
 
 ## Comments
 
-- Comments MUST be in Russian.
-- Comments MUST be concise and minimal — one short sentence or phrase.
-- No comments explaining WHAT — well-named identifiers do that.
-- Comments ONLY for WHY: hidden constraints, non-obvious invariants, workarounds for specific bugs.
-- No TODO/FIXME in committed code — open an issue in the issue tracker instead.
+- Все комментарии — на русском языке.
+- Комментарии лаконичные: одна короткая фраза, без многословных пояснений.
+- Никаких комментариев, объясняющих ЧТО делает код — для этого есть имена идентификаторов.
+- Комментарии только для ПОЧЕМУ: скрытые ограничения, неочевидные инварианты, обходы багов в платформе/API.
+- Никаких `TODO`/`FIXME` в коммитах — создавайте задачу в issue-трекере.
+
+### XML-doc комментарии (`///`)
+
+XML-doc комментарии используются **только** в формате `<summary>` и **только** на публичных API:
+
+```csharp
+/// <summary>Сохраняет документ по указанному пути с указанными опциями.</summary>
+public static void SaveAs(Document doc, string filePath, WorksharingSaveAsOptions? options = null, int maxBackups = 25)
+```
+
+- Только тег `<summary>` — одна строка на русском.
+- Запрещены: `<remarks>`, `<param>`, `<returns>`, `<exception>`, `<example>`, `<typeparam>`, `<value>`.
+- Запрещены вложенные XML-теги внутри `<summary>`: `<see cref>`, `<paramref>`, `<c>`, `<typeparamref>` — описание должно быть plain text.
+- Если сигнатура метода требует пояснений по параметрам/возврату/исключениям — дайте им выразительные имена. Дублировать их в XML-doc запрещено.
+- На `private`/`internal` членах XML-doc не пишется.
+- XML-doc — это контракт публичного API. Не используйте XML-doc на методах, которые не являются частью публичного контракта модуля.
+
+### Inline-комментарии (`//`)
+
+- Inline-комментарии допустимы для пояснения неочевидных решений, обходов известных багов Revit API, и привязки к внешнему коду (issue-трекер, RFC).
+- Формат: `// <краткое пояснение>`. Блок из нескольких строк допустим, но каждая строка должна нести смысл.
+- Не дублируйте XML-doc inline-комментарием на той же сущности.
 
 ## File & Type Organization
 

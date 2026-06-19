@@ -1,33 +1,12 @@
 namespace CommonUtils.Commands;
 
-/// <summary>
-/// Static handler registry that resolves command handlers via a configurable
-/// delegate. Used by <c>RevitCommand&lt;T&gt;</c> to create handlers without a
-/// DI container.
-/// </summary>
-/// <remarks>
-/// <para>
-/// At startup, <c>AppServices.Initialize()</c> calls <see cref="SetResolver"/>
-/// to register the resolver function. During command execution,
-/// <c>ExternalCommandExtensions.ResolveHandler&lt;T&gt;()</c> calls
-/// <see cref="Resolve&lt;T&gt;"/> to get the handler instance.
-/// </para>
-/// <para>
-/// This indirection avoids a circular project reference: both RevitUtils and
-/// RevitBIMFusion reference CommonUtils, so the registry lives here, while the
-/// actual handler creation logic lives in RevitBIMFusion (where all services
-/// are known).
-/// </para>
-/// </remarks>
+/// <summary>Реестр хендлеров команд. Разрешает хендлеры через делегат без DI-контейнера.</summary>
 public static class HandlerRegistry
 {
     private static Func<Type, object>? _resolver;
     private static int _initialized;
 
-    /// <summary>
-    /// Sets the resolver function. Must be called once at startup before any
-    /// command is executed. Throws if called more than once.
-    /// </summary>
+    /// <summary>Устанавливает функцию-резолвер. Вызывается один раз при старте.</summary>
     public static void SetResolver(Func<Type, object> resolver)
     {
         if (Interlocked.CompareExchange(ref _initialized, 1, 0) != 0)
@@ -39,12 +18,7 @@ public static class HandlerRegistry
         _resolver = resolver ?? throw new ArgumentNullException(nameof(resolver));
     }
 
-    /// <summary>
-    /// Resolves a handler of type <typeparamref name="T"/>.
-    /// </summary>
-    /// <exception cref="InvalidOperationException">
-    /// Thrown if <see cref="SetResolver"/> has not been called yet.
-    /// </exception>
+    /// <summary>Возвращает хендлер типа <typeparamref name="T"/>.</summary>
     public static T Resolve<T>() where T : class
     {
         Func<Type, object>? resolver = Volatile.Read(ref _resolver);

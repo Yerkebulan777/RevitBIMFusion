@@ -3,16 +3,10 @@ using WorkerBridge.Core;
 
 namespace WorkerBridge.Services;
 
-/// <summary>
-/// Pure transformation from <see cref="ResultFile"/> to the (Revit Result, UI message)
-/// pair that <see cref="IExternalCommand"/> implementations must return.
-/// </summary>
+/// <summary>Чистая трансформация ResultFile в (Revit Result, UI message).</summary>
 public static class ResultMapper
 {
-    /// <summary>
-    /// Maps the result of a BIM command to a Revit <see cref="Result"/> code and a
-    /// human-readable UI message. The transformation is total — it does not throw.
-    /// </summary>
+    /// <summary>Маппит ResultFile в Revit Result и UI message. Трансформация total — не бросает.</summary>
     public static (Result RevitResult, string Message) ToRevitResult(ResultFile resultFile)
     {
         return resultFile.Status switch

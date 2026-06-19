@@ -1,8 +1,6 @@
 namespace ExportModule.Core;
 
-/// <summary>
-/// Результат экспорта. Immutable — после создания поля не меняются.
-/// </summary>
+/// <summary>Результат экспорта. Immutable.</summary>
 public class ExportResult
 {
     public bool IsSuccess { get; }

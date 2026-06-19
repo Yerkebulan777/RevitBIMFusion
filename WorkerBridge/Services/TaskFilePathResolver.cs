@@ -4,27 +4,10 @@ using System.IO;
 
 namespace WorkerBridge.Services;
 
-/// <summary>
-/// Resolves the path of the BIM task file that the add-in should execute.
-/// </summary>
-/// <remarks>
-/// <para>
-/// Production: parses Revit CLI arguments looking for the first existing <c>.json</c>
-/// file (typical layout: <c>Revit.exe /command "PDF" "..." "/path/to/task.json"</c>).
-/// </para>
-/// <para>
-/// Manual debug: when no CLI task file is found, prompts the user through
-/// <see cref="OpenFileDialog"/>. The dialog is suppressed in non-interactive
-/// hosts (servers, CI, Telegram-Bot worker) so a worker can never hang on an
-/// invisible window manager.
-/// </para>
-/// </remarks>
+/// <summary>Разрешает путь к BIM task-файлу (CLI args или OpenFileDialog для отладки).</summary>
 public static class TaskFilePathResolver
 {
-    /// <summary>
-    /// Returns the absolute path of the task file to process, or <c>null</c> if the
-    /// user cancelled the picker / no file could be resolved.
-    /// </summary>
+    /// <summary>Возвращает абсолютный путь к task-файлу или null при отмене.</summary>
     public static string? Resolve()
     {
         string[] args = Environment.GetCommandLineArgs();

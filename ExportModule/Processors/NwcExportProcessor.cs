@@ -27,14 +27,7 @@ public sealed class NwcExportProcessor(
         BuiltInCategory.OST_Lines
     ];
 
-    /// <summary>
-    /// NWC не использует sheets. Execute полностью переопределён.
-    /// </summary>
-    /// <remarks>
-    /// По code-structure: оркестрация шагов (что и в каком порядке) — здесь.
-    /// Конкретные механики (создание вида, настройка, экспорт, очистка) — в
-    /// приватных сервисных блоках с явными параметрами и возвратами.
-    /// </remarks>
+    /// <summary>NWC не использует листы. Execute полностью переопределён.</summary>
     public override ExportResult Execute(UIDocument uidoc, ExportRequest request)
     {
         _logger.LogInformation("Starting NWC export for {FileName}", request.RevitFileName);
@@ -90,9 +83,7 @@ public sealed class NwcExportProcessor(
     protected override string GetExportDirectory(ExportRequest request) =>
         Path.Combine(request.BaseExportDirectory, FolderName);
 
-    /// <summary>
-    /// NWC не использует sheets. ExportCore не вызывается — Execute переопределён.
-    /// </summary>
+    /// <summary>NWC не использует листы. ExportCore не вызывается.</summary>
     protected override ExportResult ExportCore(Document doc, List<SheetModel> sheets, string exportDir, ExportRequest request)
         => throw new InvalidOperationException("NwcExportProcessor uses overridden Execute, not ExportCore");
 
@@ -116,10 +107,7 @@ public sealed class NwcExportProcessor(
     //  Сервисные блоки
     // ────────────────────────────────────────────────────────────────────
 
-    /// <summary>
-    /// Находит или создаёт 3D-вид для NWC экспорта. Возвращает контекст
-    /// с флагом <c>WasCreated</c> для управления очисткой.
-    /// </summary>
+    /// <summary>Находит или создаёт 3D-вид для NWC-экспорта. Возвращает контекст с флагом WasCreated.</summary>
     private NwcViewContext Prepare3DView(Document doc)
     {
         const string viewName = "3DNavisView";
@@ -133,9 +121,7 @@ public sealed class NwcExportProcessor(
         return new NwcViewContext(view, wasCreated);
     }
 
-    /// <summary>
-    /// Выполняет экспорт в NWC, логирует результат.
-    /// </summary>
+    /// <summary>Выполняет экспорт в NWC и логирует результат.</summary>
     private NwcExportResult RunNwcExport(Document doc, View3D view, string outputPath)
     {
         NavisworksExportOptions options = new()
@@ -167,10 +153,7 @@ public sealed class NwcExportProcessor(
         return new NwcExportResult(fileExists, outputPath, fileSize);
     }
 
-    /// <summary>
-    /// Находит или создаёт 3D-вид. Флаг <c>wasCreated</c> указывает,
-    /// что вид был создан (а не найден существующий).
-    /// </summary>
+    /// <summary>Находит или создаёт 3D-вид. Флаг wasCreated=true, если вид был создан.</summary>
     private (View3D? view, bool wasCreated) FindOrCreate3DView(Document doc, string viewName)
     {
         using FilteredElementCollector allViews = doc.CollectElements();

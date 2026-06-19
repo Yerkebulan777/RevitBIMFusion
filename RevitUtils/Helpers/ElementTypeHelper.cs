@@ -2,16 +2,10 @@ using Autodesk.Revit.DB;
 
 namespace RevitUtils.Helpers;
 
-/// <summary>
-/// Вспомогательный класс для работы с типами элементов Revit.
-/// </summary>
+/// <summary>Помощник для работы с типами элементов.</summary>
 public static class ElementTypeHelper
 {
-    /// <summary>
-    /// Устанавливает новое имя для типа указанного элемента.
-    /// </summary>
-    /// <param name="element">Элемент, тип которого нужно переименовать.</param>
-    /// <param name="newName">Новое имя для типа элемента.</param>
+    /// <summary>Устанавливает новое имя для типа элемента.</summary>
     public static void SetTypeName(this Element element, string newName)
     {
         Document doc = element.Document;

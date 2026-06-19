@@ -59,17 +59,7 @@ public static class RevitDialogHandler
     public static string WithDialogBoxShowingHandler(UIApplication uiapp, Func<string> action)
         => WithDialogBoxShowingHandler(uiapp, logger: null, action);
 
-    /// <summary>
-    /// Same as <see cref="WithDialogBoxShowingHandler(UIApplication, Func{string})"/>,
-    /// but every caught dialog is also emitted through the supplied
-    /// <see cref="ILogger"/> (when non-null) so the entry reaches the file
-    /// logger even if the caller's <c>result</c> is discarded.
-    /// </summary>
-    /// <remarks>
-    /// TaskDialogs are logged at <see cref="LogLevel.Warning"/> and
-    /// plain MessageBox dialogs at <see cref="LogLevel.Error"/>, matching
-    /// the typical severity of the underlying Revit failure.
-    /// </remarks>
+    /// <summary>Выполняет действие, перехватывая диалоги Revit, и пишет их в лог.</summary>
     public static string WithDialogBoxShowingHandler(UIApplication uiapp, ILogger? logger, Func<string> action)
     {
         string result = string.Empty;

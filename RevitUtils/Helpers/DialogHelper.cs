@@ -5,9 +5,7 @@ namespace RevitUtils.Helpers;
 
 public static class DialogHelper
 {
-    /// <summary>
-    /// Отображает информационное сообщение.
-    /// </summary>
+    /// <summary>Показывает информационное сообщение.</summary>
     public static void ShowInfo(string title, string message)
     {
         if (!string.IsNullOrWhiteSpace(message))
@@ -23,9 +21,7 @@ public static class DialogHelper
         }
     }
 
-    /// <summary>
-    /// Отображает сообщение об ошибке.
-    /// </summary>
+    /// <summary>Показывает сообщение об ошибке.</summary>
     public static void ShowError(string title, string message, ILogger? logger = null)
     {
         if (!string.IsNullOrWhiteSpace(message))

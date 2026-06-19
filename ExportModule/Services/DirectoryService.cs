@@ -3,15 +3,10 @@ using System.IO;
 
 namespace ExportModule.Services;
 
-/// <summary>
-/// Service for directory operations with consistent logging.
-/// </summary>
+/// <summary>Сервис операций с директориями с единообразным логированием.</summary>
 public sealed class DirectoryService(ILogger<DirectoryService> logger)
 {
-    /// <summary>
-    /// Ensures a directory exists, creating it if necessary.
-    /// Returns the same path for chaining.
-    /// </summary>
+    /// <summary>Создаёт директорию, если её нет, и возвращает путь для цепочки вызовов.</summary>
     public string EnsureCreated(string path)
     {
         if (!Directory.Exists(path))

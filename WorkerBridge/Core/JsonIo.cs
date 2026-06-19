@@ -6,9 +6,7 @@ using System.Text.Json.Serialization;
 
 namespace WorkerBridge.Core;
 
-/// <summary>
-/// Десериализует <see cref="TaskFile"/> из JSON-файла, заданного Worker-оркестратором.
-/// </summary>
+/// <summary>Десериализует TaskFile из JSON-файла, заданного Worker-оркестратором.</summary>
 public static class TaskFileParser
 {
     private static readonly JsonSerializerOptions ReadOptions = new()
@@ -44,11 +42,7 @@ public static class TaskFileParser
     }
 }
 
-/// <summary>
-/// Пишет <see cref="ResultFile"/> в указанный путь атомарно: сначала <c>.tmp</c>, затем rename.
-/// Контракт <c>BimPluginContract.md</c> требует атомарной записи, чтобы Worker не
-/// прочитал частичный JSON в момент, когда исполнитель ещё не закончил.
-/// </summary>
+/// <summary>Пишет ResultFile атомарно: сначала .tmp, затем rename.</summary>
 public static class ResultFileWriter
 {
     private static readonly JsonSerializerOptions WriteOptions = new()
@@ -58,11 +52,7 @@ public static class ResultFileWriter
         Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
     };
 
-    /// <summary>
-    /// Основной путь записи. Может бросить <see cref="ArgumentException"/> при пустом пути
-    /// или <see cref="IOException"/>, если целевая директория недоступна. Если запись
-    /// провалилась на rename — <c>.tmp</c>-файл остаётся на диске как диагностика.
-    /// </summary>
+    /// <summary>Основной путь записи. При ошибке .tmp остаётся на диске для диагностики.</summary>
     public static void Write(string resultFilePath, ResultFile result)
     {
         if (string.IsNullOrWhiteSpace(resultFilePath))
@@ -91,30 +81,7 @@ public static class ResultFileWriter
 #endif
     }
 
-    /// <summary>
-    /// Безопасная запись, которая НИКОГДА не бросает исключение наружу. Гарантирует,
-    /// что Worker увидит <see cref="ResultFile"/> в одном из двух мест:
-    /// <list type="number">
-    ///   <item><c>resultFilePath</c> — основной путь из <c>TaskFile.resultFilePath</c>.</item>
-    ///   <item><c>{resultFilePath}.error.json</c> — fallback рядом, если основной путь
-    ///         пуст или первая попытка записи упала (битый диск, нет прав, залочен файл).</item>
-    /// </list>
-    /// Используется в <c>WorkerCommandHandler</c> для гарантии записи при ЛЮБОМ исходе
-    /// (включая неожиданные исключения из <c>executor.Execute</c>). Подробности — в
-    /// <c>Docs/WorkerBridge/ERROR_SCENARIOS.md</c>.
-    /// </summary>
-    /// <param name="resultFilePath">Желаемый путь записи (из <c>TaskFile.resultFilePath</c>).</param>
-    /// <param name="result">Результат для записи.</param>
-    /// <param name="fallbackLogger">
-    /// Опциональный логгер для диагностики fallback-сценариев. Если не задан — запись
-    /// fallback-файла происходит молча (но возвращаемое значение всё равно сигнализирует об успехе).
-    /// </param>
-    /// <returns>
-    /// <c>true</c> — записано в <paramref name="resultFilePath"/>;
-    /// <c>false</c> — записано в <c>.error.json</c> рядом, либо не записано никуда
-    /// (если <paramref name="resultFilePath"/> пуст И <see cref="ResultFile.Status"/> == <c>"done"</c> —
-    /// отмену пользователем не логируем как ошибку).
-    /// </returns>
+    /// <summary>Безопасная запись: основной путь, иначе .error.json, иначе cwd. Никогда не бросает наружу.</summary>
     public static bool WriteSafe(string? resultFilePath, ResultFile result, ILogger? fallbackLogger = null)
     {
         if (result is null)

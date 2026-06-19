@@ -3,14 +3,7 @@ using System.IO;
 
 namespace ExportModule.Services;
 
-/// <summary>
-/// Проверяет, что файл создан на диске. Принтеры (особенно «Microsoft Print to
-/// PDF») пишут в файл асинхронно после возврата из <c>SubmitPrint</c> — между
-/// «SubmitPrint вернул true» и реальным появлением файла может пройти 100-500 мс.
-/// <para>
-/// Источник: референс <c>RevitBIMTool/Utils/Common/FileValidator.cs</c>.
-/// </para>
-/// </summary>
+/// <summary>Проверяет, что файл создан на диске (с bounded retry).</summary>
 internal static class FileValidator
 {
     private static readonly HashSet<string> _reservedDeviceNames = new(StringComparer.OrdinalIgnoreCase)
@@ -20,13 +13,7 @@ internal static class FileValidator
         "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
     };
 
-    /// <summary>
-    /// Ожидает появления файла с bounded retry.
-    /// </summary>
-    /// <param name="filePath">Ожидаемый путь к PDF.</param>
-    /// <param name="retries">Максимум попыток (по умолчанию 5).</param>
-    /// <param name="delayMs">Пауза между попытками, мс (по умолчанию 100).</param>
-    /// <returns><c>true</c> если файл появился и его размер &gt; 0.</returns>
+    /// <summary>Ожидает появления файла с bounded retry.</summary>
     public static bool VerifyFileWithRetry(string filePath, ILogger? logger = null, int retries = 5, int delayMs = 100)
     {
         if (IsDevicePath(filePath))

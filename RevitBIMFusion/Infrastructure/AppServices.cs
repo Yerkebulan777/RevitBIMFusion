@@ -12,15 +12,7 @@ using WorkerBridge.Core;
 
 namespace RevitBIMFusion.Infrastructure;
 
-/// <summary>
-/// Static composition root — replaces the DI container with manual wiring.
-/// Owns the lifetime of every singleton service and creates command handlers
-/// on demand.
-/// </summary>
-/// <remarks>
-/// Call <see cref="Initialize"/> once from <c>Application.OnStartup</c> after
-/// <see cref="RevitUtils.Hosting.AssemblyResolver.Install"/>.
-/// </remarks>
+/// <summary>Composition root. Создаёт синглтоны и резолвит хендлеры команд.</summary>
 public static class AppServices
 {
     // ── Singletons ──────────────────────────────────────────────────────
@@ -38,12 +30,7 @@ public static class AppServices
 
     // ── Initialisation ──────────────────────────────────────────────────
 
-    /// <summary>
-    /// Builds the entire object graph and configures the in-house file logger.
-    /// Thread-safe via double-checked locking: <see cref="_initialized"/>
-    /// is published <b>after</b> all allocations succeed, so a failed init
-    /// never poisons the process — a subsequent call will retry.
-    /// </summary>
+    /// <summary>Строит граф объектов и настраивает файловый логгер. Thread-safe.</summary>
     public static void Initialize()
     {
         if (Volatile.Read(ref _initialized) != 0)
@@ -110,9 +97,7 @@ public static class AppServices
 
     // ── Handler resolution ─────────────────────────────────────────────
 
-    /// <summary>
-    /// Resolves a handler by type. Called via <see cref="HandlerRegistry"/>.
-    /// </summary>
+    /// <summary>Резолвит хендлер по типу. Вызывается из HandlerRegistry.</summary>
     private static object ResolveHandlerType(Type type)
     {
         if (type == typeof(PrinterPdfHandler))
@@ -168,9 +153,7 @@ public static class AppServices
         return new BimTaskExecutor(_exportCoordinator!, AppLoggerFactory.CreateLogger<BimTaskExecutor>());
     }
 
-    /// <summary>
-    /// Resets all static fields so a retry after a failed init can start fresh.
-    /// </summary>
+    /// <summary>Сбрасывает статические поля, чтобы повторная инициализация стартовала с чистого листа.</summary>
     private static void ClearPartialState()
     {
         _directoryService = null;

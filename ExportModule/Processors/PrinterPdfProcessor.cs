@@ -13,18 +13,7 @@ using SysPaperSize = System.Drawing.Printing.PaperSize;
 
 namespace ExportModule.Processors;
 
-/// <summary>
-/// PDF-экспорт через виртуальный принтер. Группирует листы по физическому
-/// формату (A4, A3, A2, A1, A0, Custom) и для каждой группы устанавливает
-/// свой <c>PrintSetting</c> с правильным PaperSize + PageOrientation.
-/// </summary>
-/// <remarks>
-/// <para>
-/// Архитектура по code-structure:
-/// <c>ExportCore</c> — оркестрация (что и в каком порядке),
-/// приватные методы — сервисные блоки (как выполнить шаг).
-/// </para>
-/// </remarks>
+/// <summary>PDF-экспорт через виртуальный принтер с группировкой по формату.</summary>
 public sealed class PrinterPdfProcessor(
     ILogger<PrinterPdfProcessor> logger,
     DirectoryService directoryService,
@@ -36,7 +25,7 @@ public sealed class PrinterPdfProcessor(
     public override string FileExtension => ".pdf";
     public override string FolderName => "03_PDF";
 
-    /// <summary>Кнопка доступна только если хотя бы один виртуальный принтер установлен.</summary>
+    /// <summary>Доступен, если установлен хотя бы один виртуальный принтер.</summary>
     public override bool CanExport(UIDocument uidoc) => VirtualPrinterQueue.All.Any(p => p.IsInstalled());
 
     protected override string GetExportDirectory(ExportRequest request) => Path.Combine(request.BaseExportDirectory, FolderName);
@@ -92,9 +81,7 @@ public sealed class PrinterPdfProcessor(
     //  Сервисные блоки (как выполнить шаг)
     // ────────────────────────────────────────────────────────────────────
 
-    /// <summary>
-    /// Настраивает <see cref="PrintManager"/> на указанный виртуальный принтер.
-    /// </summary>
+    /// <summary>Настраивает PrintManager на указанный виртуальный принтер.</summary>
     private static PrintManager SetupPrintManager(Document doc, VirtualPrinterBase printer, string printerName)
     {
         PrintManager printManager = doc.PrintManager;
@@ -108,9 +95,7 @@ public sealed class PrinterPdfProcessor(
         return printManager;
     }
 
-    /// <summary>
-    /// Печатает одну группу листов одинакового формата.
-    /// </summary>
+    /// <summary>Печатает одну группу листов одинакового формата.</summary>
     private void PrintFormatGroup(
         Document doc,
         PrintManager printManager,
@@ -153,9 +138,7 @@ public sealed class PrinterPdfProcessor(
         }
     }
 
-    /// <summary>
-    /// Печатает один лист во временный PDF-файл. Возвращает <c>true</c> при успехе.
-    /// </summary>
+    /// <summary>Печатает один лист во временный PDF-файл. Возвращает true при успехе.</summary>
     private bool TryPrintSingleSheet(
         SheetModel sheet,
         Document doc,
@@ -193,9 +176,7 @@ public sealed class PrinterPdfProcessor(
         }
     }
 
-    /// <summary>
-    /// Сливает временные PDF, чистит temp-файлы и возвращает <see cref="ExportResult"/>.
-    /// </summary>
+    /// <summary>Сливает временные PDF, чистит temp-файлы и возвращает результат.</summary>
     private ExportResult MergeAndReturn(
         string exportDir,
         List<SheetModel> sheets,

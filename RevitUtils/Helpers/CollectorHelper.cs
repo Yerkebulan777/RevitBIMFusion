@@ -8,15 +8,11 @@ namespace RevitUtils.Helpers;
 
 public static class CollectorHelper
 {
-    /// <summary>
-    /// Получает элементы по категории и классу
-    /// </summary>
+    /// <summary>Получает элементы по категории и классу.</summary>
     public static IList<Element> GetElements(Document doc, BuiltInCategory bic, Type revitClass, ElementFilter filter) => doc.CollectElements().OfCategory(bic).OfClass(revitClass).WherePasses(filter).ToElements();
 
 
-    /// <summary>
-    /// Информация о коллекторе с применением фильтров
-    /// </summary>
+    /// <summary>Возвращает коллектор и строку с информацией о применённых фильтрах.</summary>
     public static (FilteredElementCollector, string) DiagnoseWithFilters(Document doc, params ElementFilter[] filters)
     {
         StringBuilder builder = new();
@@ -35,9 +31,7 @@ public static class CollectorHelper
         return (collector, builder.ToString());
     }
 
-    /// <summary>
-    /// Собирает элементы по категории и имени семейства
-    /// </summary>
+    /// <summary>Собирает экземпляры по категории и имени семейства.</summary>
     public static FilteredElementCollector CollectInstancesByFamilyName(Document doc, BuiltInCategory bic, string familyName)
     {
         List<ElementFilter> filters = [new Autodesk.Revit.DB.Architecture.RoomFilter()];
@@ -60,9 +54,7 @@ public static class CollectorHelper
         return instanceCollector;
     }
 
-    /// <summary>
-    /// Собирает элементы по категории и имени символа
-    /// </summary>
+    /// <summary>Собирает экземпляры по категории и имени символа.</summary>
     public static FilteredElementCollector CollectInstancesBySymbolName(Document doc, BuiltInCategory bic, string symbolName)
     {
         ElementId typeNameParamId = new(BuiltInParameter.ALL_MODEL_TYPE_NAME);
@@ -89,9 +81,7 @@ public static class CollectorHelper
         return doc.CollectElements().OfCategory(bic).WherePasses(logicOrFilter).WhereElementIsNotElementType();
     }
 
-    /// <summary>
-    /// Создает фильтр по конкретному параметру
-    /// </summary>
+    /// <summary>Создаёт фильтр по числовому параметру.</summary>
     public static ElementParameterFilter BuildNumericParameterFilter(BuiltInParameter bip, FilterNumericRuleEvaluator evaluator, ElementId elemId)
     {
         ParameterValueProvider valueProvider = new(new ElementId(bip));
@@ -99,9 +89,7 @@ public static class CollectorHelper
         return new ElementParameterFilter(filterRule);
     }
 
-    /// <summary>
-    /// Получает коллекцию ElementId импортированных CAD
-    /// </summary>
+    /// <summary>Возвращает идентификаторы импортированных CAD-связей.</summary>
     public static ICollection<ElementId> GetCADIds(Document doc)
     {
         ElementMulticlassFilter cadFilter = new([typeof(CADLinkType), typeof(ImportInstance)]);

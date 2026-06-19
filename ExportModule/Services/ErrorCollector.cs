@@ -3,10 +3,7 @@ using System.Text;
 
 namespace ExportModule.Services;
 
-/// <summary>
-/// Collects error messages during export operations.
-/// Replaces the ad-hoc StringBuilder errors pattern across processors.
-/// </summary>
+/// <summary>Сборщик сообщений об ошибках во время экспорта.</summary>
 public sealed class ErrorCollector
 {
     private readonly StringBuilder _errors = new();
@@ -33,9 +30,7 @@ public sealed class ErrorCollector
 
     public override string ToString() => _errors.ToString();
 
-    /// <summary>
-    /// Prepends a summary message before all collected errors.
-    /// </summary>
+    /// <summary>Добавляет сводное сообщение перед всеми собранными ошибками.</summary>
     public string ToStringWithSummary(string summary)
     {
         return HasErrors

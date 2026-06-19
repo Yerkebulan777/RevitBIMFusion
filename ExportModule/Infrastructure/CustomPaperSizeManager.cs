@@ -9,12 +9,7 @@ using SysPrinterSettings = System.Drawing.Printing.PrinterSettings;
 
 namespace ExportModule.Infrastructure;
 
-/// <summary>
-/// Группировка листов по физическому формату, ориентации и цветности, а также поиск/создание форматов бумаги
-/// на уровне драйвера принтера (WinSpool).
-/// Размеры хранятся в микрометрах (µm); сравнение в <see cref="FindPaper"/> идёт в тех же единицах.
-/// Допуск 5 мм по каждой стороне при поиске существующего формата в драйвере принтера и ISO-сопоставлении.
-/// </summary>
+/// <summary>Группировка листов по формату и поиск/создание форматов бумаги в WinSpool. Размеры в микрометрах.</summary>
 public sealed class CustomPaperSizeManager(ILogger<CustomPaperSizeManager> logger)
 {
     private readonly ConcurrentDictionary<(string PrinterName, double MinUm, double MaxUm), SysPaperSize> _lookupCache = new();
@@ -35,11 +30,7 @@ public sealed class CustomPaperSizeManager(ILogger<CustomPaperSizeManager> logge
 
     private const int TimeoutMs = 100;
 
-    /// <summary>
-    /// Группирует листы по формату. Возвращает непустой список, либо пустой (если на входе пусто).
-    /// </summary>
-    /// <param name="sheets">Листы, уже отсортированные по SheetNumber.</param>
-    /// <param name="printerName">Имя принтера для поиска существующих PaperSize в драйвере.</param>
+    /// <summary>Группирует листы по формату.</summary>
     public IReadOnlyList<SheetFormatGroup> Group(IReadOnlyList<SheetModel> sheets, string printerName)
     {
         if (sheets is null)
@@ -125,10 +116,7 @@ public sealed class CustomPaperSizeManager(ILogger<CustomPaperSizeManager> logge
 
     private static bool IsApproximatelyEqual(double value, double target) => Math.Abs(value - target) < _toleranceMm;
 
-    /// <summary>
-    /// Нормализует размеры листа: short side, long side, оба округлены до целых мм.
-    /// Округление — для устойчивости к дробным значениям из TitleBlock.
-    /// </summary>
+    /// <summary>Нормализует размеры листа: short side, long side, оба округлены до целых мм.</summary>
     private static bool IsValidSheetSize(SheetModel sheet, out double minSide, out double maxSide)
     {
         if (sheet.WidthInMm <= 0 || sheet.HeightInMm <= 0)
@@ -168,9 +156,7 @@ public sealed class CustomPaperSizeManager(ILogger<CustomPaperSizeManager> logge
         return created;
     }
 
-    /// <summary>
-    /// Поиск PaperSize → размер с минимальным допуском.
-    /// </summary>
+    /// <summary>Ищет PaperSize с минимальным допуском.</summary>
     private static SysPaperSize? FindPaper(string printerName, double minUm, double maxUm)
     {
         var settings = new SysPrinterSettings { PrinterName = printerName };

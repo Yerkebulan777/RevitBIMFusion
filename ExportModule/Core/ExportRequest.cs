@@ -5,9 +5,7 @@ using System.Text.Json;
 
 namespace ExportModule.Core;
 
-/// <summary>
-/// Запрос на экспорт. Immutable — после создания поля не меняются.
-/// </summary>
+/// <summary>Запрос на экспорт. Immutable.</summary>
 public class ExportRequest
 {
     public string RevitFileName { get; }
@@ -15,11 +13,7 @@ public class ExportRequest
     public bool OpenFolderAfterExport { get; }
     public bool StopOnFirstError { get; }
 
-    /// <summary>
-    /// Per-task опции от Worker-оркестратора (TaskFile.options).
-    /// <c>null</c> если task-файл не содержит поля <c>options</c>.
-    /// Процессоры могут читать конкретные поля, игнорируя неизвестные.
-    /// </summary>
+    /// <summary>Per-task опции от Worker-оркестратора (TaskFile.options).</summary>
     public JsonElement? TaskOptions { get; }
 
     private ExportRequest(
@@ -55,11 +49,7 @@ public class ExportRequest
             taskOptions);
     }
 
-    /// <summary>
-    /// Читает boolean-опцию из <see cref="TaskOptions"/> с заданным именем.
-    /// Возвращает <paramref name="defaultValue"/> если опция отсутствует или
-    /// имеет неподдерживаемый тип.
-    /// </summary>
+    /// <summary>Читает boolean-опцию из TaskOptions. Возвращает defaultValue при отсутствии или неверном типе.</summary>
     public bool GetBoolOption(string name, bool defaultValue)
     {
         return TaskOptions is not { ValueKind: JsonValueKind.Object } options

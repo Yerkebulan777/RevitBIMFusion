@@ -4,25 +4,16 @@ using Microsoft.Extensions.Logging;
 
 namespace RevitUtils.Helpers;
 
-/// <summary>
-/// Статический класс для работы с вложенными семействами в редакторе семейств
-/// </summary>
+/// <summary>Помощник для работы с вложенными семействами.</summary>
 public static class FamilyHelper
 {
-    /// <summary>
-    /// Получает элемент-основу, в котором размещен экземпляр семейства
-    /// </summary>
-    /// <returns>Элемент-основа или null, если основа отсутствует</returns>
+    /// <summary>Возвращает элемент-основу для экземпляра семейства или null.</summary>
     public static Element? GetHost(FamilyInstance instance) => instance?.Host;
 
-    /// <summary>
-    /// Находит родительское семейство по экземпляру вложенного семейства
-    /// </summary>
+    /// <summary>Находит родительское семейство по экземпляру вложенного семейства.</summary>
     public static Element? GetParentFamily(FamilyInstance nestedInstance) => nestedInstance?.SuperComponent;
 
-    /// <summary>
-    /// Получает все вложенные семействa из семейства
-    /// </summary>
+    /// <summary>Возвращает все вложенные семейства из родительского экземпляра.</summary>
     public static List<FamilyInstance> GetNestedFamilies(Document doc, FamilyInstance parent, ILogger? logger = null)
     {
         List<FamilyInstance> nestedInstances = [];
@@ -48,9 +39,7 @@ public static class FamilyHelper
     }
 
 #if !REVIT2019
-    /// <summary>
-    /// Создает параметр семейства, если он отсутствует, и при необходимости задает значение.
-    /// </summary>
+    /// <summary>Создаёт параметр семейства, если его нет, и при необходимости задаёт значение.</summary>
     public static FamilyParameter CreateParameter(FamilyManager familyManager, string paramName, ForgeTypeId specTypeId, ForgeTypeId groupTypeId, bool isInstance, double? value = null)
     {
         FamilyParameter? parameter = familyManager.get_Parameter(paramName);

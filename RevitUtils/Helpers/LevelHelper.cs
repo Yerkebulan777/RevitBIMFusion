@@ -4,9 +4,7 @@ namespace RevitUtils.Helpers;
 
 public static class LevelHelper
 {
-    /// <summary>
-    /// Получает список уровней, которые имеют высоту меньше заданного максимума
-    /// </summary>
+    /// <summary>Возвращает уровни ниже указанной отметки (метры), отсортированные по высоте.</summary>
     public static List<Level> GetSortedLevels(Document doc, double elevationLimitMeters = 100)
     {
         FilterNumericLess evaluator = new();
@@ -19,9 +17,7 @@ public static class LevelHelper
             .OrderBy(x => x.ProjectElevation)];
     }
 
-    /// <summary>
-    /// Получает базовый уровень (отметка 0.000)
-    /// </summary>
+    /// <summary>Возвращает базовый уровень (отметка около 0.000).</summary>
     public static Level GetBaseLevel(Document doc)
     {
         const double epsilon = 1E-3;

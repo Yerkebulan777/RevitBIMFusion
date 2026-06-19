@@ -2,12 +2,7 @@ using ExportModule.Infrastructure.Printers;
 
 namespace ExportModule.Infrastructure;
 
-/// <summary>
-/// Межпроцессная очередь виртуальных принтеров.
-/// <see cref="TryAcquire"/> блокируется до освобождения любого принтера,
-/// затем захватывает его именованный Mutex на время экспорта.
-/// Dispose освобождает Mutex.
-/// </summary>
+/// <summary>Межпроцессная очередь виртуальных принтеров с именованными Mutex.</summary>
 internal sealed class VirtualPrinterQueue : IDisposable
 {
     private static readonly VirtualPrinterBase[] _allPrinters =
@@ -32,10 +27,7 @@ internal sealed class VirtualPrinterQueue : IDisposable
         _acquiredIndex = acquiredIndex;
     }
 
-    /// <summary>
-    /// Ожидает любой свободный принтер из установленных.
-    /// Возвращает <c>null</c> при таймауте или если ни один принтер не установлен.
-    /// </summary>
+    /// <summary>Ожидает любой свободный принтер из установленных. Возвращает null при таймауте.</summary>
     public static VirtualPrinterQueue? TryAcquire(TimeSpan timeout)
     {
         VirtualPrinterBase[] installed = [.. _allPrinters.Where(p => p.IsInstalled())];

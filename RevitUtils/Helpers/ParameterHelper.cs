@@ -6,10 +6,7 @@ namespace RevitUtils.Helpers;
 
 public static class ParameterHelper
 {
-    /// <summary>
-    /// Gets a parameter by name, searching both the instance and the type (FamilySymbol/ElementType).
-    /// Delegates to <see cref="Nice3point.Revit.Extensions.ElementExtensions.FindParameter"/>.
-    /// </summary>
+    /// <summary>Возвращает параметр по имени с поиском в экземпляре и типе.</summary>
     public static Parameter? GetInstanceOrTypeParameter(Element element, string parameterName) => element.FindParameter(parameterName);
 
     public static void SetParamValue(Element element, string parameterKey, object value, StorageType storage, ILogger? logger = null)

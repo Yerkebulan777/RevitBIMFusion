@@ -28,14 +28,7 @@ public static class MassHelper
         });
     }
 
-    /// <summary>
-    /// Создаёт геометрию формы (Mass) из кривых границ.
-    /// </summary>
-    /// <param name="doc">Project document</param>
-    /// <param name="boundaryCurves">Кривые границ контура</param>
-    /// <param name="heightInFeet">Высота формы в футах</param>
-    /// <param name="baseLevel">Базовый уровень</param>
-    /// <param name="configureParameters">Опциональный callback для добавления кастомных параметров в FamilyManager внутри транзакции</param>
+    /// <summary>Создаёт геометрию формы (Mass) из кривых границ.</summary>
     public static FamilyInstance? CreateMassGeometry(Document doc, IList<Curve> boundaryCurves, double heightInFeet, Level baseLevel, Action<Document>? configureParameters = null, ILogger? logger = null)
     {
         if (boundaryCurves is null || boundaryCurves.Count < 3)

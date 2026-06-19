@@ -4,33 +4,10 @@ using SysPaperSize = System.Drawing.Printing.PaperSize;
 
 namespace ExportModule.Infrastructure;
 
-/// <summary>
-/// Управляет настройками печати Revit (<see cref="PrintParameters"/>) на уровне
-/// текущего <c>InSession</c> PrintSetting — без создания постоянных именованных
-/// настроек в документе.
-/// <para>
-/// Это позволяет переключать формат бумаги между группами листов внутри одного
-/// экспорта, не модифицируя проект постоянно (транзакция не требуется).
-/// </para>
-/// <para>
-/// Источник паттерна: <c>RevitBIMTool/Utils/ExportPDF/PrintSettingsManager.cs</c>.
-/// Главное отличие — не вызываем <c>SaveAs</c>, остаёмся в InSession.
-/// </para>
-/// </summary>
+/// <summary>Управление настройками печати InSession без сохранения в документ.</summary>
 public sealed class PrintSettingsManager(ILogger<PrintSettingsManager> logger)
 {
-    /// <summary>
-    /// Устанавливает параметры печати для группы формата на текущий InSession PrintSetting.
-    /// Применяет изменения через <c>PrintManager.Apply</c>; транзакция не требуется,
-    /// т.к. InSession PrintSetting — транзитный объект.
-    /// </summary>
-    /// <param name="doc">Документ Revit (для доступа к PrintManager).</param>
-    /// <param name="printerName">Имя принтера (для логов).</param>
-    /// <param name="formatName">Имя формата (например <c>"A4"</c> или <c>"Custom 297 x 210"</c>).</param>
-    /// <param name="orientation">Ориентация страницы (определяется по w/h группы).</param>
-    /// <param name="colorEnabled">Цветная печать.</param>
-    /// <param name="paperSize">PaperSize в System.Drawing.Printing (найденный или только что созданный).</param>
-    /// <returns><c>true</c> если настройки успешно применены.</returns>
+    /// <summary>Устанавливает параметры печати для группы формата.</summary>
     public bool SetupPrintSetting(Document doc, string printerName, string formatName, PageOrientationType orientation, bool colorEnabled, SysPaperSize? paperSize)
     {
         if (paperSize is not null)
@@ -72,10 +49,7 @@ public sealed class PrintSettingsManager(ILogger<PrintSettingsManager> logger)
         return false;
     }
 
-    /// <summary>
-    /// Сбрасывает InSession PrintSetting к драйверу принтера.
-    /// Вызывается после завершения экспорта — приводит PrintManager в нейтральное состояние.
-    /// </summary>
+    /// <summary>Сбрасывает InSession PrintSetting к драйверу принтера.</summary>
     public void RestoreDefaultSettings(Document doc, string printerName)
     {
         try
@@ -93,10 +67,7 @@ public sealed class PrintSettingsManager(ILogger<PrintSettingsManager> logger)
         }
     }
 
-    /// <summary>
-    /// Переключает <see cref="PrintSetup.CurrentPrintSetting"/> на <see cref="PrintSetup.InSession"/>
-    /// (transient) — чтобы модификации не записывались в файл проекта.
-    /// </summary>
+    /// <summary>Переключает CurrentPrintSetting на InSession (transient).</summary>
     private static IPrintSetting EnsureInSessionPrintSetting(PrintManager printManager)
     {
         PrintSetup printSetup = printManager.PrintSetup;
@@ -104,10 +75,7 @@ public sealed class PrintSettingsManager(ILogger<PrintSettingsManager> logger)
         return printSetup.CurrentPrintSetting;
     }
 
-    /// <summary>
-    /// Стандартные параметры качества печати (портированы из референса <c>RevitBIMTool</c>).
-    /// Применяются к каждой группе — они одинаковы для всех форматов.
-    /// </summary>
+    /// <summary>Стандартные параметры качества печати (одинаковы для всех форматов).</summary>
     private static void ApplyQualityParameters(PrintParameters pp)
     {
         pp.ViewLinksinBlue = false;
@@ -125,10 +93,7 @@ public sealed class PrintSettingsManager(ILogger<PrintSettingsManager> logger)
         pp.HiddenLineViews = HiddenLineViewsType.VectorProcessing;
     }
 
-    /// <summary>
-    /// Параметры, специфичные для формата: PaperSize, ориентация, цвет.
-    /// Меняются на каждой группе.
-    /// </summary>
+    /// <summary>Параметры формата: PaperSize, ориентация, цвет.</summary>
     private static void ApplyFormat(PrintParameters pp, PaperSize revitPaperSize, PageOrientationType orientation, bool colorEnabled)
     {
         pp.PaperSize = revitPaperSize;

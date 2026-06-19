@@ -40,18 +40,14 @@ public static class ScheduleHelper
         return schedule;
     }
 
-    /// <summary>
-    /// Добавляет поле в спецификацию по встроенному параметру (BuiltInParameter).
-    /// </summary>
+    /// <summary>Добавляет поле в спецификацию по встроенному параметру.</summary>
     public static ScheduleField? AddField(Document doc, ViewSchedule schedule, BuiltInParameter bip)
     {
         ElementId paramId = new(bip);
         return AddField(doc, schedule, paramId);
     }
 
-    /// <summary>
-    /// Добавляет поле в спецификацию по ID параметра или находит его по имени среди доступных полей.
-    /// </summary>
+    /// <summary>Добавляет поле в спецификацию по ID параметра.</summary>
     public static ScheduleField? AddField(Document doc, ViewSchedule schedule, ElementId paramId)
     {
         ScheduleDefinition definition = schedule.Definition;
@@ -62,9 +58,7 @@ public static class ScheduleHelper
         return schedulableField != null ? definition.AddField(schedulableField) : null;
     }
 
-    /// <summary>
-    /// Добавляет поле по имени (полезно для общих параметров или параметров проекта).
-    /// </summary>
+    /// <summary>Добавляет поле по имени (для общих параметров).</summary>
     public static ScheduleField? AddFieldByName(Document doc, ViewSchedule schedule, string paramName)
     {
         ScheduleDefinition definition = schedule.Definition;
@@ -81,13 +75,7 @@ public static class ScheduleHelper
         return null;
     }
 
-    /// <summary>
-    /// Добавляет фильтр в спецификацию.
-    /// </summary>
-    /// <param name="schedule">Спецификация</param>
-    /// <param name="fieldId">ID поля спецификации (ScheduleField.FieldId)</param>
-    /// <param name="filterType">Тип фильтра (равно, больше, содержит...)</param>
-    /// <param name="value">Значение (double, int, string или ElementId)</param>
+    /// <summary>Добавляет фильтр в спецификацию.</summary>
     public static void AddFilter(ViewSchedule schedule, ScheduleFieldId fieldId, ScheduleFilterType filterType, object value)
     {
         ScheduleDefinition definition = schedule.Definition;
@@ -116,9 +104,7 @@ public static class ScheduleHelper
         }
     }
 
-    /// <summary>
-    /// Настраивает сортировку/группирование.
-    /// </summary>
+    /// <summary>Настраивает сортировку и группирование в спецификации.</summary>
     public static void AddSorting(ViewSchedule schedule, ScheduleFieldId fieldId, bool ascending = true, bool header = false, bool footer = false, bool blankLine = false)
     {
         ScheduleDefinition definition = schedule.Definition;
@@ -134,14 +120,10 @@ public static class ScheduleHelper
         definition.AddSortGroupField(sortField);
     }
 
-    /// <summary>
-    /// Скрывает поле (например, если оно нужно только для фильтрации).
-    /// </summary>
+    /// <summary>Скрывает поле спецификации.</summary>
     public static void HideField(ViewSchedule schedule, ScheduleField field) => field.IsHidden = true;
 
-    /// <summary>
-    /// Устанавливает галочку "Для каждого экземпляра" (Itemize every instance).
-    /// </summary>
+    /// <summary>Включает режим «Для каждого экземпляра».</summary>
     public static void SetItemizeEveryInstance(ViewSchedule schedule, bool enable) => schedule.Definition.IsItemized = enable;
 
     private static bool IsScheduleNameUnique(Document doc, string name)

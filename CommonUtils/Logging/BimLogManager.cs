@@ -3,24 +3,7 @@ using System.IO;
 
 namespace CommonUtils.Logging;
 
-/// <summary>
-/// Static facade that owns the lifetime of every <see cref="BimLogger"/>
-/// instance and exposes a small subset of NLog's <c>LogManager</c> API.
-/// </summary>
-/// <remarks>
-/// <para>
-/// Callers (typically the unhandled-exception hook in
-/// <c>Application.OnStartup</c> / <c>OnShutdown</c>) use
-/// <see cref="GetLogger"/> and <see cref="Shutdown"/> to interact with the
-/// logging infrastructure without going through MEL.
-/// </para>
-/// <para>
-/// <see cref="Configure"/> is called once by
-/// <c>LoggingExtensions.AddNLogLogging</c> during DI setup. Subsequent calls
-/// re-initialize the manager — the same idempotent behaviour NLog
-/// provided with <c>LogManager.Configuration = config</c>.
-/// </para>
-/// </remarks>
+/// <summary>Фасад для управления жизненным циклом логгеров.</summary>
 public static class BimLogManager
 {
     private static readonly object InitLock = new();
@@ -29,26 +12,13 @@ public static class BimLogManager
     private static readonly ConcurrentDictionary<string, IBimLegacyLogger> LegacyLoggers = new(StringComparer.Ordinal);
     private static int _initialized;
 
-    /// <summary>Per-module log file names. Names match NLog's catch-all routing.</summary>
+    /// <summary>Имена файлов логов по модулям.</summary>
     public static IReadOnlyList<string> Modules { get; private set; } = Array.Empty<string>();
 
-    /// <summary>Root directory all log files are written to.</summary>
+    /// <summary>Корневая директория для всех лог-файлов.</summary>
     public static string LogDirectory { get; private set; } = string.Empty;
 
-    /// <summary>
-    /// (Re)configures the manager. Safe to call multiple times — the
-    /// previous loggers are flushed and disposed first.
-    /// </summary>
-    /// <remarks>
-    /// As part of (re)configuration, every <c>*.log</c> file in
-    /// <paramref name="logDirectory"/> whose
-    /// <c>File.GetCreationTime</c> is older than
-    /// <see cref="BimLoggerOptions.RetentionDays"/> is deleted before
-    /// the new per-module loggers are created. This bounds the total
-    /// number of stale log files left behind by previous runs.
-    /// </remarks>
-    /// <param name="logDirectory">Directory all log files are written to. Created if missing.</param>
-    /// <param name="modules">List of module names that get their own log file (e.g. <c>ExportModule</c>).</param>
+    /// <summary>Настраивает менеджер логов. Безопасно вызывать многократно.</summary>
     public static void Configure(string logDirectory, IReadOnlyList<string> modules)
     {
         if (string.IsNullOrWhiteSpace(logDirectory))
@@ -98,15 +68,7 @@ public static class BimLogManager
         }
     }
 
-    /// <summary>
-    /// Deletes every <c>*.log</c> file in <paramref name="logDirectory"/>
-    /// whose <c>File.GetCreationTime</c> is older than
-    /// <paramref name="retentionDays"/> days from now. Files that fail
-    /// to open (locked by a reader) or fail to delete are skipped — the
-    /// goal is best-effort cleanup, not strict accounting.
-    /// </summary>
-    /// <param name="logDirectory">Absolute path to the log directory.</param>
-    /// <param name="retentionDays">Maximum age in days. <c>0</c> disables the cleanup.</param>
+    /// <summary>Удаляет устаревшие лог-файлы по сроку давности.</summary>
     private static void ApplyRetention(string logDirectory, int retentionDays)
     {
         if (retentionDays <= 0 || string.IsNullOrWhiteSpace(logDirectory))
@@ -159,11 +121,7 @@ public static class BimLogManager
         }
     }
 
-    /// <summary>
-    /// Returns the <see cref="BimLogger"/> that should receive records for
-    /// the given category name. <c>ExportModule.Foo</c> → the
-    /// <c>ExportModule</c> logger; everything else → the main logger.
-    /// </summary>
+    /// <summary>Возвращает логгер по имени категории.</summary>
     public static BimLogger ResolveLogger(string categoryName)
     {
         foreach (string module in Modules)
@@ -198,17 +156,10 @@ public static class BimLogManager
         return _mainLogger;
     }
 
-    /// <summary>
-    /// Returns a logger facade compatible with NLog's <c>ILogger</c> shape.
-    /// Use this from places that don't go through MEL (e.g. the unhandled
-    /// exception hook in <c>Application</c>).
-    /// </summary>
+    /// <summary>Возвращает NLog-совместимый логгер по имени.</summary>
     public static IBimLegacyLogger GetLogger(string name) => name is null ? throw new ArgumentNullException(nameof(name)) : LegacyLoggers.GetOrAdd(name, key => new BimLegacyLogger(key));
 
-    /// <summary>
-    /// Flushes and disposes all managed <see cref="BimLogger"/> instances.
-    /// Idempotent.
-    /// </summary>
+    /// <summary>Сбрасывает и освобождает все логгеры. Идемпотентно.</summary>
     public static void Shutdown()
     {
         if (Interlocked.Exchange(ref _initialized, 0) == 0 && _mainLogger is null && ModuleLoggers.IsEmpty)
@@ -246,14 +197,7 @@ public static class BimLogManager
     }
 }
 
-/// <summary>
-/// Minimal NLog-style logger surface used by the unhandled-exception hook.
-/// </summary>
-/// <remarks>
-/// We deliberately keep the surface small (<c>Trace/Debug/Info/Warn/Error/Fatal</c>
-/// + an <c>Error/Fatal(Exception, ...)</c> overload) so callers don't need
-/// to depend on NLog types. The class is thread-safe.
-/// </remarks>
+/// <summary>Минимальный NLog-совместимый логгер для хука необработанных исключений.</summary>
 public interface IBimLegacyLogger
 {
     public void Trace(string message, params object?[] args);

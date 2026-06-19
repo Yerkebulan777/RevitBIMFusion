@@ -377,9 +377,7 @@ public static class GeometryHelper
         return yCompare != 0 ? yCompare : first.Z.CompareTo(second.Z);
     }
 
-    /// <summary>
-    /// Вычисляет площадь плоского замкнутого контура (поддерживает дуги через тесселляцию)
-    /// </summary>
+    /// <summary>Вычисляет площадь плоского замкнутого контура (с тесселляцией дуг).</summary>
     public static double CalculatePolygonArea(IList<Curve> curves)
     {
         if (curves == null || curves.Count < 3)
@@ -423,9 +421,7 @@ public static class GeometryHelper
         return Math.Abs(area) / 2.0;
     }
 
-    /// <summary>
-    /// Рекурсивно суммирует объём всех Solid в геометрии (в кубических футах).
-    /// </summary>
+    /// <summary>Рекурсивно суммирует объём всех Solid в геометрии (в футах³).</summary>
     public static double GetSolidVolume(GeometryObject geometryObject)
     {
         switch (geometryObject)
@@ -446,9 +442,7 @@ public static class GeometryHelper
         }
     }
 
-    /// <summary>
-    /// Рекурсивно находит максимальную площадь нижней горизонтальной грани (Footprint).
-    /// </summary>
+    /// <summary>Рекурсивно находит максимальную площадь нижней горизонтальной грани.</summary>
     public static void GetMaxHorizontalDownFaceArea(GeometryObject geometryObject, ref double maxAreaSqFt)
     {
         switch (geometryObject)
@@ -561,10 +555,7 @@ public static class GeometryHelper
         }
     }
 
-    /// <summary>
-    /// Обеспечивает ориентацию контура по часовой стрелке.
-    /// Если контур ориентирован против часовой стрелки, список инвертируется и каждая кривая разворачивается.
-    /// </summary>
+    /// <summary>Разворачивает контур по часовой стрелке, если он ориентирован против.</summary>
     public static IList<Curve> EnsureClockwise(IList<Curve> curves, XYZ normal)
     {
         var loop = CurveLoop.Create(curves);
@@ -587,11 +578,7 @@ public static class GeometryHelper
         return reversed;
     }
 
-    /// <summary>
-    /// Проверяет, имеет ли набор кривых самопересечения.
-    /// Возвращает кортеж (индекс1, индекс2) первой пересекающейся пары, или null, если пересечений нет.
-    /// Считается, что кривые упорядочены (i соединяется с i+1).
-    /// </summary>
+    /// <summary>Проверяет набор кривых на самопересечения. Возвращает индексы первой пересекающейся пары или null.</summary>
     public static (int Index1, int Index2)? GetSelfIntersection(IList<Curve> curves)
     {
         if (curves == null || curves.Count < 3)

@@ -15,13 +15,7 @@ public sealed class WarningSwallower : IFailuresPreprocessor
     {
     }
 
-    /// <summary>
-    /// Creates a preprocessor that suppresses transaction warnings. When
-    /// <paramref name="logger"/> is non-null, every failure processed
-    /// during <see cref="PreprocessFailures"/> is also emitted through it
-    /// so the swallowed warnings are persisted to the file log instead of
-    /// vanishing silently.
-    /// </summary>
+    /// <summary>Создаёт подавитель предупреждений. При заданном логгере — пишет подавленные предупреждения в лог.</summary>
     public WarningSwallower(ILogger? logger)
     {
         _logger = logger;

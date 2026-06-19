@@ -4,26 +4,10 @@ using System.IO;
 
 namespace ExportModule.Services;
 
-/// <summary>
-/// Shared helper to build <see cref="ExportResult"/> from a
-/// <see cref="SheetExportBatchResult"/>. Centralises the success/failure
-/// branching logic so every sheet-based processor does it the same way.
-/// </summary>
-/// <remarks>
-/// This is a pure transformation — no I/O, no logging, no side effects beyond
-/// the directory-size estimation which is a read-only filesystem query.
-/// </remarks>
+/// <summary>Помощник для построения ExportResult из результата пакетной обработки.</summary>
 public static class ExportResultBuilder
 {
-    /// <summary>
-    /// Builds an <see cref="ExportResult"/> from a batch result and export
-    /// directory. The caller must provide the total sheet count because not
-    /// all batches process every sheet (some may be skipped by pre-checks).
-    /// </summary>
-    /// <param name="batch">Result of <c>SheetExportService.ExportSheets</c>.</param>
-    /// <param name="exportDir">Directory where exported files were placed.</param>
-    /// <param name="totalSheets">Total number of sheets in the original list (for diagnostics).</param>
-    /// <param name="formatLabel">Optional label for log-like messages (e.g. "DWG", "PDF").</param>
+    /// <summary>Строит ExportResult из результата пакетной обработки и директории экспорта.</summary>
     public static ExportResult FromBatch(
         SheetExportBatchResult batch,
         string exportDir,
@@ -54,9 +38,7 @@ public static class ExportResultBuilder
             errorsCount: batch.Errors.Count);
     }
 
-    /// <summary>
-    /// Builds a success result for a single-output-file export (e.g. NWC, merged PDF).
-    /// </summary>
+    /// <summary>Строит успешный результат для однофайлового экспорта (NWC, merged PDF).</summary>
     public static ExportResult FromSingleFile(string outputPath, int sheetCount = 1)
     {
         long fileSize = File.Exists(outputPath) ? new FileInfo(outputPath).Length : 0;
@@ -64,10 +46,7 @@ public static class ExportResultBuilder
             sheetsCount: sheetCount, outputSizeBytes: fileSize);
     }
 
-    /// <summary>
-    /// Builds a success result for a merged-PDF export where the final output
-    /// is a single file (not a directory).
-    /// </summary>
+    /// <summary>Строит успешный результат для merged-PDF (один выходной файл).</summary>
     public static ExportResult FromMergedPdf(string outputPath, int totalSheets, long fileSize)
     {
         return ExportResult.Success(outputPath, TimeSpan.Zero,

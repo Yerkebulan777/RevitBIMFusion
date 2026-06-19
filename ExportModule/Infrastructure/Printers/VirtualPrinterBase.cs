@@ -24,7 +24,7 @@ internal abstract class VirtualPrinterBase
         }
     }
 
-    /// <summary>Настраивает реестр принтера для headless-экспорта (без диалогов).</summary>
+    /// <summary>Настраивает реестр принтера для headless-экспорта.</summary>
     public abstract void Initialize(string outputDirectory);
 
     /// <summary>Восстанавливает настройки реестра по умолчанию.</summary>

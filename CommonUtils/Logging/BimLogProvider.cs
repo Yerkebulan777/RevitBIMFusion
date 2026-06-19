@@ -3,16 +3,7 @@ using System.Collections.Concurrent;
 
 namespace CommonUtils.Logging;
 
-/// <summary>
-/// MEL <see cref="ILoggerProvider"/> that routes log records to a
-/// <see cref="BimLogger"/> selected from <see cref="BimLogManager"/> based on
-/// the category name. Replaces the NLog <c>AddNLog</c> provider.
-/// </summary>
-/// <remarks>
-/// The provider must be added to <c>ILoggingBuilder</c> via the standard
-/// <c>AddProvider</c> API. The <see cref="BimLogManager"/> static state
-/// must be initialised first (see <c>LoggingExtensions.AddNLogLogging</c>).
-/// </remarks>
+/// <summary>MEL-провайдер, маршрутизирующий записи в BimLogger по имени категории.</summary>
 public sealed class BimLogProvider : ILoggerProvider
 {
     private readonly ConcurrentDictionary<string, BimMelLogger> _loggers = new(StringComparer.Ordinal);
@@ -30,14 +21,10 @@ public sealed class BimLogProvider : ILoggerProvider
         MinLevel = minLevel;
     }
 
-    /// <summary>
-    /// When <c>true</c>, log records are also written to
-    /// <see cref="System.Diagnostics.Debug.WriteLine(object?)"/> so they show
-    /// up in the Visual Studio debugger output. Mirrors NLog's Debug target.
-    /// </summary>
+    /// <summary>Дублировать записи в System.Diagnostics.Debug.</summary>
     public bool WriteToDebug { get; }
 
-    /// <summary>Minimum log level to emit. Records below this level are silently dropped.</summary>
+    /// <summary>Минимальный уровень логирования.</summary>
     public LogLevel MinLevel { get; }
 
     public ILogger CreateLogger(string categoryName)
@@ -50,12 +37,7 @@ public sealed class BimLogProvider : ILoggerProvider
     public void Dispose() => _loggers.Clear();
 }
 
-/// <summary>
-/// MEL <see cref="ILogger"/> implementation that forwards records to a
-/// <see cref="BimLogger"/>. Resolves the target <see cref="BimLogger"/> on
-/// first write (or when <see cref="BimLogManager.Configure"/> is called
-/// again) so re-configuration just works.
-/// </summary>
+/// <summary>MEL-логгер, делегирующий записи в BimLogger.</summary>
 internal sealed class BimMelLogger : ILogger
 {
     private readonly string _categoryName;

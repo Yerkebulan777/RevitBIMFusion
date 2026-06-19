@@ -8,10 +8,7 @@ using System.IO;
 
 namespace ExportModule.Processors;
 
-/// <summary>
-/// DWG-экспорт. <c>ExportCore</c> — оркестрация (что делать),
-/// <c>ExportSingleSheet</c> — сервисный блок (как сделать).
-/// </summary>
+/// <summary>DWG-экспорт: оркестрация в ExportCore, сервисный блок в TryExportSingleSheet.</summary>
 public class DwgExportProcessor(
     ILogger<DwgExportProcessor> logger,
     SheetExportService sheetExportService,
@@ -65,10 +62,7 @@ public class DwgExportProcessor(
     //  Сервисный блок
     // ────────────────────────────────────────────────────────────────────
 
-    /// <summary>
-    /// Экспортирует один лист в DWG. Возвращает <c>true</c> если файл создан.
-    /// Логирует предупреждения для диагностики.
-    /// </summary>
+    /// <summary>Экспортирует один лист в DWG. Возвращает true, если файл создан.</summary>
     private bool TryExportSingleSheet(Document doc, SheetModel sheet, string exportDir)
     {
         List<ElementId> sheetIds = [sheet.SheetId];

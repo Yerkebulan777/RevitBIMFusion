@@ -7,23 +7,7 @@ using WorkerBridge.Services;
 
 namespace WorkerBridge.Commands;
 
-/// <summary>
-/// Orchestrates the BIM Worker flow:
-/// <list type="number">
-///   <item>Resolve the task-file path through CLI args or a manual file picker.</item>
-///   <item>Parse the task JSON and validate the result path.</item>
-///   <item>Run the command through <see cref="IBimTaskExecutor"/>.</item>
-///   <item>Map the resulting <see cref="ResultFile"/> to a Revit Result and UI message.</item>
-///   <item>Atomically write the result file and clean up the task file in a finally block
-///         so the worker always observes an outcome, never a timeout.</item>
-/// </list>
-/// <para>
-/// Input/output translation lives in <see cref="TaskFilePathResolver"/> and
-/// <see cref="ResultMapper"/>. Persistence and cleanup live in <see cref="ResultFileWriter"/>
-/// and <see cref="PathHelper"/>. This handler owns only the orchestration order and the
-/// single source of truth for "what ResultFile to write on every path through Execute".
-/// </para>
-/// </summary>
+/// <summary>Оркестрация BIM-Worker flow: resolve path → parse → execute → map → write atomically.</summary>
 public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<WorkerCommandHandler> logger) : ICommandHandler
 {
     public Result Execute(CommandContext context, out string message)

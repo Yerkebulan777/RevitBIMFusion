@@ -11,16 +11,10 @@ public enum ResultStatus
     Cancelled,
 }
 
-/// <summary>
-/// Входной task-файл JSON-контракта (<c>task_{CommandId}_{AttemptToken}.json</c>).
-/// </summary>
-/// <remarks>
-/// Контракт задан в <c>Docs/BimPluginContract.md</c>.
-/// AddIn только читает <see cref="ResultFilePath"/> и пишет туда result-файл.
-/// </remarks>
+/// <summary>Входной task-файл JSON-контракта.</summary>
 public sealed record TaskFile
 {
-    /// <summary>Версия контракта. <c>null</c> — допустимо для старых task-файлов без поля.</summary>
+    /// <summary>Версия контракта. null — допустимо для старых task-файлов без поля.</summary>
     [JsonPropertyName("contractVersion")]
     public string? ContractVersion { get; init; }
 
@@ -28,7 +22,7 @@ public sealed record TaskFile
     [JsonPropertyName("commandId")]
     public int CommandId { get; init; }
 
-    /// <summary>Код команды (<c>PDF</c>, <c>DWG</c>, <c>IFC</c>, <c>BIMDOC</c>, <c>NWC</c>, <c>CLASHREP</c>, <c>AUTORES</c>, ...).</summary>
+    /// <summary>Код команды (PDF, DWG, IFC, BIMDOC, NWC, CLASHREP, AUTORES, ...).</summary>
     [JsonPropertyName("commandText")]
     public string CommandText { get; init; } = string.Empty;
 
@@ -36,52 +30,35 @@ public sealed record TaskFile
     [JsonPropertyName("filePath")]
     public string FilePath { get; init; } = string.Empty;
 
-    /// <summary>
-    /// Полный путь, по которому исполнитель обязан записать <see cref="ResultFile"/>.
-    /// Worker читает результат строго отсюда.
-    /// </summary>
+    /// <summary>Путь, по которому исполнитель обязан записать ResultFile.</summary>
     [JsonPropertyName("resultFilePath")]
     public string ResultFilePath { get; init; } = string.Empty;
 
-    /// <summary>
-    /// Расширяемые параметры команды. Типизирован <see cref="JsonElement"/>,
-    /// чтобы не терять форму при десериализации.
-    /// </summary>
+    /// <summary>Расширяемые параметры команды.</summary>
     [JsonPropertyName("options")]
     public JsonElement? Options { get; init; }
 }
 
-/// <summary>
-/// Выходной result-файл BIM-Worker контракта.
-/// Пишется исполнителем атомарно в <see cref="TaskFile.ResultFilePath"/>.
-/// </summary>
-/// <remarks>
-/// Контракт (<c>BimPluginContract.md</c>): <see cref="Status"/> сериализуется как
-/// <c>"done"</c> или <c>"failed"</c> (camelCase). При <c>Failed</c> заполняется
-/// <see cref="ErrorMessage"/>; при <c>Done</c> — <see cref="OutputFiles"/>.
-/// </remarks>
+/// <summary>Выходной result-файл BIM-Worker контракта. Пишется атомарно в TaskFile.ResultFilePath.</summary>
 public sealed record ResultFile
 {
-    /// <summary>Версия контракта result-файла. Всегда <c>"0.1"</c>.</summary>
+    /// <summary>Версия контракта result-файла. Всегда "0.1".</summary>
     [JsonPropertyName("contractVersion")]
     public string ContractVersion { get; init; } = "0.1";
 
-    /// <summary>Статус выполнения команды. Сериализуется в JSON как <c>"done"</c>/<c>"failed"</c>/<c>"cancelled"</c>.</summary>
+    /// <summary>Статус выполнения команды.</summary>
     [JsonPropertyName("status")]
     public ResultStatus Status { get; init; } = ResultStatus.Failed;
 
-    /// <summary>Сообщение об ошибке при <see cref="Status"/> = <see cref="ResultStatus.Failed"/>.</summary>
+    /// <summary>Сообщение об ошибке при Status = Failed.</summary>
     [JsonPropertyName("errorMessage")]
     public string? ErrorMessage { get; init; }
 
-    /// <summary>
-    /// Полный stack trace / диагностический дамп при <see cref="Status"/> = <see cref="ResultStatus.Failed"/>.
-    /// Заполняется при неожиданных исключениях. <c>null</c> в обычных "ожидаемых" сбоях.
-    /// </summary>
+    /// <summary>Полный stack trace при неожиданных исключениях.</summary>
     [JsonPropertyName("errorDetails")]
     public string? ErrorDetails { get; init; }
 
-    /// <summary>Список созданных файлов при <see cref="Status"/> = <see cref="ResultStatus.Done"/>.</summary>
+    /// <summary>Список созданных файлов при Status = Done.</summary>
     [JsonPropertyName("outputFiles")]
     public IReadOnlyList<string> OutputFiles { get; init; } = Array.Empty<string>();
 

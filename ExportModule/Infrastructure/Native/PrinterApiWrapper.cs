@@ -3,15 +3,7 @@ using System.Security;
 
 namespace ExportModule.Infrastructure.Native;
 
-/// <summary>
-/// P/Invoke-обёртки для Win32 Spool API. Используются для создания нестандартных
-/// (custom) форматов бумаги на уровне драйвера принтера — это нужно, когда лист
-/// имеет нестандартный размер (custom title block) и стандартные A0-A4 не подходят.
-/// <para>
-/// Источник: <c>RevitBIMTool/Utils/ExportPDF/PrinterApiWrapper.cs</c>.
-/// Все вызовы Windows-only (winspool.drv) — допустимо, так как Revit сам Windows-only.
-/// </para>
-/// </summary>
+/// <summary>P/Invoke-обёртки для Win32 Spool API (winspool.drv).</summary>
 internal static class PrinterApiWrapper
 {
     private const string Winspool = "winspool.drv";
@@ -60,11 +52,7 @@ internal static class PrinterApiWrapper
     [SuppressUnmanagedCodeSecurity]
     internal static extern bool ClosePrinter(IntPtr phPrinter);
 
-    /// <summary>
-    /// Создаёт новый формат бумаги на уровне драйвера принтера.
-    /// Размеры в <c>0.001 мм</c> (т.е. микрометры × 1000) — это формат, который
-    /// ожидает WinSpool. <paramref name="level"/> = 1 для <c>FORM_INFO_1</c>.
-    /// </summary>
+    /// <summary>Создаёт формат бумаги на уровне драйвера. Размеры в 0.001 мм.</summary>
     [DllImport(Winspool, EntryPoint = "AddFormW", SetLastError = true, CharSet = CharSet.Unicode, ExactSpelling = true, CallingConvention = CallingConvention.StdCall)]
     [SuppressUnmanagedCodeSecurity]
     internal static extern bool AddForm(IntPtr phPrinter, int level, ref FormInfo1 form);

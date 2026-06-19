@@ -25,9 +25,7 @@ internal class FlippedDoorCheck : IPerformanceAdviserRule
 
     #region Реализация IPerformanceAdviserRule
 
-    /// <summary>
-    /// Выполняет подготовительные действия перед проверкой элементов: инициализирует список перевернутых дверей.
-    /// </summary>
+    /// <summary>Инициализирует список перевёрнутых дверей перед проверкой.</summary>
     public void InitCheck(Document document)
     {
         if (m_FlippedDoors == null)
@@ -42,10 +40,7 @@ internal class FlippedDoorCheck : IPerformanceAdviserRule
         return;
     }
 
-    /// <summary>
-    /// Выполняет основную логику правила: проверяет элемент, отфильтрованный методом GetElementFilter(),
-    /// убеждается, что это экземпляр семейства, и добавляет его в список, если дверь перевернута по направлению.
-    /// </summary>
+    /// <summary>Проверяет элемент и добавляет его в список, если дверь перевёрнута.</summary>
 
     public void ExecuteElementCheck(Document document, Element element)
     {
@@ -58,9 +53,7 @@ internal class FlippedDoorCheck : IPerformanceAdviserRule
         }
     }
 
-    /// <summary>
-    /// Завершает проверку: публикует предупреждение, если в списке остались перевернутые двери.
-    /// </summary>
+    /// <summary>Публикует предупреждение, если найдены перевёрнутые двери.</summary>
     public void FinalizeCheck(Document document)
     {
         if (m_FlippedDoors.Count == 0)
@@ -80,24 +73,16 @@ internal class FlippedDoorCheck : IPerformanceAdviserRule
         }
     }
 
-    /// <summary>
-    /// Возвращает описание правила.
-    /// </summary>
+    /// <summary>Возвращает описание правила.</summary>
     public string GetDescription() => m_description;
 
-    /// <summary>
-    /// Возвращает фильтр элементов, ограничивающий проверку исключительно дверьми.
-    /// </summary>
+    /// <summary>Возвращает фильтр элементов (только двери).</summary>
     public ElementFilter GetElementFilter(Document document) => new ElementCategoryFilter(BuiltInCategory.OST_Doors);
 
-    /// <summary>
-    /// Возвращает имя правила.
-    /// </summary>
+    /// <summary>Возвращает имя правила.</summary>
     public string GetName() => m_name;
 
-    /// <summary>
-    /// Сообщает, будет ли правило проходить по элементам и проверять их.
-    /// </summary>
+    /// <summary>Сообщает, проходит ли правило по элементам.</summary>
     public bool WillCheckElements() => true;
 
     #endregion

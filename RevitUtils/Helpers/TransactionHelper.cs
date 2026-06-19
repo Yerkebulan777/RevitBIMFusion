@@ -34,9 +34,7 @@ public static class TransactionHelper
         }
     }
 
-    /// <summary>
-    /// Проверяет, можно ли выполнить транзакцию в документе
-    /// </summary>
+    /// <summary>Проверяет, можно ли выполнить транзакцию в документе.</summary>
     public static bool CanCreateTransaction(Document doc) => doc != null && doc.IsValidObject && !doc.IsReadOnly && doc.IsModifiable;
 
 

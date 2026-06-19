@@ -4,41 +4,7 @@ using System.Text;
 
 namespace CommonUtils.Logging;
 
-/// <summary>
-/// Thread-safe file logger used by <see cref="BimLogManager"/>.
-/// </summary>
-/// <remarks>
-/// <para>
-/// Replaces the NLog file target. Writes a single line per record in the
-/// NLog-compatible layout:
-///
-/// <c>{longdate} [{LEVEL}] {logger}: {message}{exception?newline+exception}</c>
-///
-/// Where <c>longdate</c> is ISO-8601 with offset
-/// (<c>2026-06-18 14:33:21.1234 +06:00</c>).
-/// </para>
-/// <para>
-/// Per-file overwrite policy: the file name is the only key — the date
-/// is informational and is recorded inside the log line, not in the file
-/// name. On every host start the active log file is deleted and recreated
-/// empty (see <see cref="BimLoggerOptions.OverwriteOnInit"/>), so a fresh
-/// run always produces a clean log. Size-based rotation remains enabled
-/// (10 MB default) to keep a single run from growing without bound, but
-/// rotated files are not date-stamped.
-/// </para>
-/// <para>
-/// Date-stamped archives (<c>{baseName}.{yyyyMMdd}.{seq}.log</c>) are
-/// only produced when <see cref="BimLoggerOptions.ArchiveEveryDay"/> is
-/// enabled. With it off (the default), day-rollover is tracked internally
-/// so the running size counter stays accurate, but the file itself is
-/// not renamed or moved.
-/// </para>
-/// <para>
-/// Designed to be safe to call from any thread. Writes are intentionally
-/// synchronous and flushed per record so a live Revit session always leaves
-/// readable logs on disk.
-/// </para>
-/// </remarks>
+/// <summary>Потокобезопасный файловый логгер.</summary>
 public sealed class BimLogger : IDisposable
 {
     private const string DateFormat = "yyyy-MM-dd HH:mm:ss.ffff zzz";
@@ -97,9 +63,7 @@ public sealed class BimLogger : IDisposable
         _currentFileSize = File.Exists(_baseFilePath) ? new FileInfo(_baseFilePath).Length : 0L;
     }
 
-    /// <summary>
-    /// Appends a single log line and flushes it to disk. Safe to call concurrently.
-    /// </summary>
+    /// <summary>Дописывает строку лога и сбрасывает её на диск. Потокобезопасно.</summary>
     public void Write(DateTime timestamp, BimLogLevel level, string logger, string message, Exception? exception)
     {
         if (_disposed)
@@ -290,10 +254,7 @@ public sealed class BimLogger : IDisposable
     }
 }
 
-/// <summary>
-/// Log severity levels recognised by the custom logger. Mapped 1:1 to
-/// NLog levels so existing log analysis tools keep working.
-/// </summary>
+/// <summary>Уровни логирования, совместимые с NLog.</summary>
 public enum BimLogLevel
 {
     Trace,
@@ -304,62 +265,23 @@ public enum BimLogLevel
     Fatal,
 }
 
-/// <summary>
-/// Tunables for <see cref="BimLogger"/>.
-/// </summary>
-/// <remarks>
-/// <para>
-/// The defaults implement a per-file overwrite policy: every host start
-/// resets the active log file in place, identified by file name only —
-/// the date is part of the log line, not the file name. Date-based
-/// archives are therefore disabled by default.
-/// </para>
-/// <para>
-/// Size-based rotation is still on (10 MB) so a single run cannot grow
-/// the file without bound, but rotated files use the configured file
-/// name unchanged. <see cref="MaxArchiveFiles"/> only applies when
-/// <see cref="ArchiveEveryDay"/> is enabled.
-/// </para>
-/// <para>
-/// <see cref="RetentionDays"/> is applied by <see cref="BimLogManager.Configure"/>
-/// across the whole log directory: every <c>*.log</c> file whose
-/// <c>File.GetCreationTime</c> is older than the window is removed
-/// before the new loggers open their files. This bounds the total
-/// number of stale log files left behind by previous runs or by any
-/// process that bypasses the per-file overwrite policy.
-/// </para>
-/// </remarks>
+/// <summary>Параметры настройки логгера.</summary>
 public sealed class BimLoggerOptions
 {
     public static readonly BimLoggerOptions Default = new();
 
-    /// <summary>Maximum file size in bytes before rotation. 0 disables size-based rotation.</summary>
+    /// <summary>Максимальный размер файла (байт) до ротации. 0 отключает ротацию по размеру.</summary>
     public long FileSizeLimit { get; init; } = 10L * 1024L * 1024L;
 
-    /// <summary>Maximum number of archive files retained. 0 keeps everything. Only used when <see cref="ArchiveEveryDay"/> is true.</summary>
+    /// <summary>Максимум архивных файлов. 0 — без ограничений. Используется только при ArchiveEveryDay = true.</summary>
     public int MaxArchiveFiles { get; init; } = 31;
 
-    /// <summary>
-    /// When true, the active file rolls over at the calendar day boundary
-    /// and the previous day is archived to a date-stamped file.
-    /// Disabled by default — file name stays stable across days.
-    /// </summary>
+    /// <summary>Архивировать файл при смене дня. По умолчанию выключено.</summary>
     public bool ArchiveEveryDay { get; init; } = false;
 
-    /// <summary>
-    /// When true (default), the existing log file is deleted on logger
-    /// construction so every run starts with an empty log. The file name
-    /// is the only key — the date inside the file is informational, not
-    /// part of the file name.
-    /// </summary>
+    /// <summary>Очищать файл при инициализации. По умолчанию true.</summary>
     public bool OverwriteOnInit { get; init; } = true;
 
-    /// <summary>
-    /// Maximum age in days of <c>*.log</c> files in the log directory.
-    /// Files whose <c>File.GetCreationTime</c> is older than this
-    /// window are deleted by <see cref="BimLogManager.Configure"/> on
-    /// every (re)configure. <c>0</c> disables retention — nothing is
-    /// ever removed by age. Default is <c>7</c> (one week).
-    /// </summary>
+    /// <summary>Срок хранения лог-файлов (дни). 0 — без очистки. По умолчанию 7.</summary>
     public int RetentionDays { get; init; } = 7;
 }

@@ -7,11 +7,7 @@ public static class PathHelper
 {
     private static readonly string[] SectionAcronyms = { "AR", "AS", "APT", "KJ", "KR", "KG", "OV", "VK", "EOM", "EM", "PS", "SS", "OViK", "APT", "BIM" };
 
-    /// <summary>
-    /// Searches for a directory matching <paramref name="pattern"/> in the parent of <paramref name="filePath"/>.
-    /// Returns the matching directory path, or <c>null</c> if not found.
-    /// Unlike <see cref="LocateDirectory"/>, this method does NOT fall back to the parent directory.
-    /// </summary>
+    /// <summary>Ищет директорию по шаблону в родителе указанного пути. Возвращает null, если не найдено.</summary>
     public static string? TryFindDirectoryByPattern(string filePath, string pattern)
     {
         SearchOption opt = SearchOption.TopDirectoryOnly;
@@ -19,14 +15,7 @@ public static class PathHelper
         return dirInfo?.FindFolder(pattern, opt);
     }
 
-    /// <summary>
-    /// Finds the parent project folder by the given path.
-    /// If no folder matches the pattern, falls back to the parent directory of <paramref name="filePath"/>.
-    /// </summary>
-    /// <remarks>
-    /// NOTE: the fallback behavior means this method NEVER returns null when a parent directory exists.
-    /// For a strict search without fallback, use <see cref="TryFindDirectoryByPattern"/>.
-    /// </remarks>
+    /// <summary>Находит родительскую папку проекта по шаблону. Если не найдено — возвращает родительскую директорию.</summary>
     public static string LocateDirectory(string filePath, string pattern)
     {
         SearchOption opt = SearchOption.TopDirectoryOnly;
@@ -34,16 +23,10 @@ public static class PathHelper
         return dirInfo == null ? (Path.GetDirectoryName(filePath) ?? filePath) : (dirInfo.FindFolder(pattern, opt) ?? dirInfo.FullName);
     }
 
-    /// <summary>
-    /// Find folder by mask pattern
-    /// </summary>
+    /// <summary>Находит папку по маске.</summary>
     private static string? FindFolder(this DirectoryInfo dirInfo, string pattern, SearchOption opt) => Directory.GetDirectories(dirInfo.FullName, pattern, opt).FirstOrDefault();
 
-    /// <summary>
-    /// Gets section name by file path.
-    /// Searches for a folder matching one of the known section acronyms
-    /// (e.g. "AR", "AS", "KJ", etc.) in the parent chain.
-    /// </summary>
+    /// <summary>Возвращает имя раздела (AR, AS, KJ и т.д.) по пути к файлу.</summary>
     public static string GetSectionName(string filePath)
     {
         foreach (string section in SectionAcronyms)
@@ -59,9 +42,7 @@ public static class PathHelper
         throw new InvalidOperationException($"Section not found for file: {filePath}");
     }
 
-    /// <summary>
-    /// Determines the directory for saving files in the section
-    /// </summary>
+    /// <summary>Определяет директорию для сохранения файлов раздела.</summary>
     public static string DetermineDirectory(string filePath, string folderName)
     {
         string sectionPath = LocateSectionDirectory(filePath);
@@ -71,11 +52,7 @@ public static class PathHelper
         return targetDirectory;
     }
 
-    /// <summary>
-    /// Determines the section directory by file path.
-    /// Searches for a folder matching one of the known section acronyms.
-    /// If none found, falls back to grandparent/parent directory of the Revit file.
-    /// </summary>
+    /// <summary>Определяет директорию раздела по пути к файлу.</summary>
     private static string LocateSectionDirectory(string filePath)
     {
         foreach (string section in SectionAcronyms)
@@ -94,13 +71,7 @@ public static class PathHelper
         return grandParentPath ?? parentPath ?? dirInfo?.FullName ?? Path.GetDirectoryName(filePath) ?? filePath;
     }
 
-    /// <summary>
-    /// Masks user-specific portion of a path for logging.
-    /// Converts "C:\Users\username\Project\Export\file.dwg" to "...\Project\Export\file.dwg".
-    /// Converts "\\server\share\Project\file.dwg" to "\\server\...\Project\file.dwg".
-    /// Keeps at least the last 2 directory components + filename.
-    /// If path is short or null, returns as-is.
-    /// </summary>
+    /// <summary>Маскирует пользовательскую часть пути для логов.</summary>
     public static string SanitizeForLog(string? path)
     {
         if (string.IsNullOrWhiteSpace(path))
@@ -143,9 +114,7 @@ public static class PathHelper
         }
     }
 
-    /// <summary>
-    /// Gets UNC path for network resource
-    /// </summary>
+    /// <summary>Возвращает UNC-путь для сетевого ресурса.</summary>
     public static string GetUNCPath(string inputPath)
     {
         inputPath = Path.GetFullPath(inputPath);
@@ -176,9 +145,7 @@ public static class PathHelper
         return inputPath;
     }
 
-    /// <summary>
-    /// Creates directory if it doesn't exist
-    /// </summary>
+    /// <summary>Создаёт директорию, если её нет.</summary>
     public static void EnsureDirectory(string path, ILogger? logger = null)
     {
         if (!string.IsNullOrWhiteSpace(path))
@@ -207,9 +174,7 @@ public static class PathHelper
         }
     }
 
-    /// <summary>
-    /// Deletes existing file at the specified path
-    /// </summary>
+    /// <summary>Удаляет существующий файл.</summary>
     public static void DeleteExistsFile(string filePath, ILogger? logger = null)
     {
         if (File.Exists(filePath))
@@ -225,10 +190,7 @@ public static class PathHelper
         }
     }
 
-    /// <summary>
-    /// Best-effort cleanup of temporary files. Skips null/empty paths.
-    /// Logs but does not throw on failure (file may be locked or already deleted by another process).
-    /// </summary>
+    /// <summary>Очищает временные файлы. Пропускает null/пустые пути, не бросает исключения при неудаче.</summary>
     public static void CleanupFiles(IEnumerable<string?> paths, ILogger? logger = null)
     {
         foreach (string? path in paths)
@@ -252,9 +214,7 @@ public static class PathHelper
         }
     }
 
-    /// <summary>
-    /// Ensures uniqueness of file path
-    /// </summary>
+    /// <summary>Обеспечивает уникальность пути, добавляя суффикс (1), (2)…</summary>
     public static string EnsureUniquePath(string path, int max = 3)
     {
         if (File.Exists(path))
@@ -293,9 +253,7 @@ public static class PathHelper
         return path;
     }
 
-    /// <summary>
-    /// Moves all files from one directory to another
-    /// </summary>
+    /// <summary>Перемещает все файлы из одной директории в другую.</summary>
     public static void MoveAllFiles(string source, string destination)
     {
         EnsureDirectory(destination);
@@ -310,9 +268,7 @@ public static class PathHelper
         }
     }
 
-    /// <summary>
-    /// Waits for file existence within the specified duration
-    /// </summary>
+    /// <summary>Ожидает появления файла в течение указанного времени (секунды).</summary>
     public static bool AwaitExistsFile(string filePath, int duration = 300)
     {
         int counter = 0;
@@ -346,10 +302,7 @@ public static class PathHelper
         return string.IsNullOrWhiteSpace(safe) ? "Sheet" : safe;
     }
 
-    /// <summary>
-    /// Estimates the total size of all files in a directory in bytes.
-    /// Returns 0 if the directory doesn't exist or an error occurs.
-    /// </summary>
+    /// <summary>Оценивает суммарный размер файлов в директории (в байтах).</summary>
     public static long EstimateDirectorySize(string directoryPath)
     {
         if (!Directory.Exists(directoryPath))
@@ -368,10 +321,7 @@ public static class PathHelper
         }
     }
 
-    /// <summary>
-    /// Validates whether the specified path is a valid file system path.
-    /// Checks for invalid characters, empty file name, and resolvable full path.
-    /// </summary>
+    /// <summary>Проверяет, является ли путь валидным путём файловой системы.</summary>
     public static bool IsValidFilePath(string path)
     {
         if (string.IsNullOrWhiteSpace(path))

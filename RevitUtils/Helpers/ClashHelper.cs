@@ -5,9 +5,7 @@ namespace RevitUtils.Helpers;
 
 internal static class ClashHelper
 {
-    /// <summary>
-    ///  Получение воздуховодов и труб, пересекающихся с заданным узлом.
-    /// </summary>
+    /// <summary>Возвращает воздуховоды и трубы, пересекающиеся с заданным узлом.</summary>
     public static FilteredElementCollector GetMepClashes(HostObject host)
     {
         Document doc = host.Document;

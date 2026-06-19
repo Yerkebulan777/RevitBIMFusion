@@ -8,9 +8,7 @@ namespace RevitUtils.Helpers;
 
 public static class SheetModelHelper
 {
-    /// <summary>
-    /// Получает и сортирует модели листов для последующей печати
-    /// </summary>
+    /// <summary>Получает и сортирует модели листов для последующей печати.</summary>
     public static List<SheetModel> GetSortedSheetModels(Document doc, bool colorEnabled) => GetSortedSheetModels(doc, colorEnabled, includeLog: false, out _, out _);
 
     public static List<SheetModel> GetSortedSheetModels(Document doc, bool colorEnabled, out string output) => GetSortedSheetModels(doc, colorEnabled, includeLog: true, out output, out _);
@@ -56,9 +54,7 @@ public static class SheetModelHelper
         return sortedSheets;
     }
 
-    /// <summary>
-    /// Получает и группирует данные листов для последующей печати
-    /// </summary>
+    /// <summary>Получает и группирует данные листов для последующей печати.</summary>
     public static IEnumerable<SheetModel> GetSheetModels(Document doc, bool colorEnabled) => GetSheetModels(doc, colorEnabled, BrowserOrganization.GetCurrentBrowserOrganizationForSheets(doc), new StringBuilder(), false);
 
     private static IEnumerable<SheetModel> GetSheetModels(
@@ -116,9 +112,7 @@ public static class SheetModelHelper
         }
     }
 
-    /// <summary>
-    /// Сортирует модели листов в порядке браузера Revit
-    /// </summary>
+    /// <summary>Сортирует модели листов в порядке браузера Revit.</summary>
     public static List<SheetModel> SortSheetModels(IEnumerable<SheetModel> sheetModels, bool descending = false)
     {
         return sheetModels == null
@@ -126,9 +120,7 @@ public static class SheetModelHelper
             : SheetBrowserSorter.SortByBrowserOrder(sheetModels, sheet => sheet.GetEffectiveSortKey(), descending);
     }
 
-    /// <summary>
-    /// Форматирует имя листа по заданным параметрам
-    /// </summary>
+    /// <summary>Форматирует имя листа по заданным параметрам.</summary>
     public static string FormatSheetName(string projectName, string groupName, string sheetNumber, string viewSheetName)
     {
         string normalizedNumber = NormalizeSheetNumber(sheetNumber);
@@ -173,9 +165,7 @@ public static class SheetModelHelper
         return titleBlocksBySheetId;
     }
 
-    /// <summary>
-    /// Определяет ориентацию страницы по ширине и высоте
-    /// </summary>
+    /// <summary>Определяет ориентацию страницы по ширине и высоте.</summary>
     private static PageOrientationType GetOrientation(double width, double height) => width > height ? PageOrientationType.Landscape : PageOrientationType.Portrait;
 
     private static IReadOnlyList<string> GetOrganizationFolderPath(BrowserOrganization? organization, ViewSheet viewSheet)
@@ -210,9 +200,7 @@ public static class SheetModelHelper
         return folderPath;
     }
 
-    /// <summary>
-    /// Получает имя организационной группы
-    /// </summary>
+    /// <summary>Получает имя организационной группы.</summary>
     private static string GetOrganizationGroupName(IReadOnlyList<string> folderPath)
     {
         if (folderPath.Count == 0)
@@ -292,9 +280,7 @@ public static class SheetModelHelper
         return null;
     }
 
-    /// <summary>
-    /// Проверяет валидность модели листа
-    /// </summary>
+    /// <summary>Проверяет валидность модели листа.</summary>
     private static bool IsValidSheet(string groupName, string sheetName)
     {
         // Только проверка на пустое имя и # в имени. 
@@ -308,9 +294,7 @@ public static class SheetModelHelper
     public static bool HasSheets(Document doc) =>
         doc.CollectElements().OfClass<ViewSheet>().Any();
 
-    /// <summary>
-    /// Получает чистый номер листа
-    /// </summary>
+    /// <summary>Получает чистый номер листа (без недопустимых символов и ведущих нулей).</summary>
     private static string NormalizeSheetNumber(string inputSheetNumber) => inputSheetNumber.ReplaceInvalidChars().TrimStart('0').TrimEnd('.');
 
 
