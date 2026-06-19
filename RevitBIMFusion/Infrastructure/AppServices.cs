@@ -34,7 +34,7 @@ public static class AppServices
     private static PrinterPdfProcessor? _pdfProcessor;
     private static ExportCoordinator? _exportCoordinator;
     private static IBimTaskExecutor? _executor;
-    private static readonly object InitLock = new();
+    private static readonly object _initLock = new();
     private static int _initialized;
 
     // ── Initialisation ──────────────────────────────────────────────────
@@ -52,7 +52,7 @@ public static class AppServices
             return;
         }
 
-        lock (InitLock)
+        lock (_initLock)
         {
             if (_initialized != 0)
             {
@@ -116,23 +116,28 @@ public static class AppServices
     /// </summary>
     private static object ResolveHandlerType(Type type)
     {
-        return type == typeof(PrinterPdfHandler)
-            ? new PrinterPdfHandler(
-                _exportCoordinator!,
-                AppLoggerFactory.CreateLogger<PrinterPdfHandler>())
-            : type == typeof(DwgHandler)
-            ? new DwgHandler(
-                _exportCoordinator!,
-                AppLoggerFactory.CreateLogger<DwgHandler>())
-            : type == typeof(NwcHandler)
-            ? new NwcHandler(
-                _exportCoordinator!,
-                AppLoggerFactory.CreateLogger<NwcHandler>())
-            : type == typeof(WorkerCommandHandler)
-            ? (object)new WorkerCommandHandler(
-                _executor!,
-                AppLoggerFactory.CreateLogger<WorkerCommandHandler>())
-            : throw new InvalidOperationException($"Unknown handler type: {type.Name}. Register it in {nameof(AppServices)}.{nameof(ResolveHandlerType)}.");
+        if (type == typeof(PrinterPdfHandler))
+        {
+            return new PrinterPdfHandler(_exportCoordinator!, AppLoggerFactory.CreateLogger<PrinterPdfHandler>());
+        }
+
+        if (type == typeof(DwgHandler))
+        {
+            return new DwgHandler(_exportCoordinator!, AppLoggerFactory.CreateLogger<DwgHandler>());
+        }
+
+        if (type == typeof(NwcHandler))
+        {
+            return new NwcHandler(_exportCoordinator!, AppLoggerFactory.CreateLogger<NwcHandler>());
+        }
+
+        if (type == typeof(WorkerCommandHandler))
+        {
+            // Note: WorkerCommandHandler is the only one that depends on the executor
+            return new WorkerCommandHandler(_executor!, AppLoggerFactory.CreateLogger<WorkerCommandHandler>());
+        }
+
+        throw new InvalidOperationException($"Unknown handler type: {type.Name}. Register it in {nameof(AppServices)}.{nameof(ResolveHandlerType)}.");
     }
 
     // ── Private helpers ────────────────────────────────────────────────
