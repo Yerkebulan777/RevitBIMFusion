@@ -72,8 +72,20 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
                 // Bad JSON, missing field, unexpected crash in executor.Execute — all
                 // land here. Build a ResultFile.Failed with the stack trace so the worker
                 // sees a structured error, not a timeout.
+                // For TypeInitializationException (e.g. PerTypeValues`1 on a bad
+                // System.Runtime.CompilerServices.Unsafe binding) the runtime-generated
+                // Message is just "The type initializer for 'X' threw an exception."
+                // and the actual cause (MissingMethodException / FileLoadException)
+                // hides inside InnerException. Surface it explicitly so the worker bot's
+                // HTML report (Elements column, errorDetails) shows the real root cause
+                // on the first failure, not after a manual InnerException drill-down.
                 logger.LogError(ex, "Execution failed for task {Path}", taskFilePath);
-                resultFile = ResultFile.Failed($"AddIn failed: {ex.Message}", ex.ToString());
+                string errorMessage = $"AddIn failed: {ex.Message}";
+                if (ex is TypeInitializationException && ex.InnerException is not null)
+                {
+                    errorMessage = $"AddIn failed: {ex.InnerException.GetType().Name}: {ex.InnerException.Message}";
+                }
+                resultFile = ResultFile.Failed(errorMessage, ex.ToString());
             }
 
             (revitResult, message) = ResultMapper.ToRevitResult(resultFile);
