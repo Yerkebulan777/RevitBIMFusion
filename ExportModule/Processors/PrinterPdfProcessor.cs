@@ -36,6 +36,11 @@ public sealed class PrinterPdfProcessor(
 
     protected override ExportResult ExportCore(Document doc, List<SheetModel> sheets, string exportDir, ExportRequest request)
     {
+        // Полный путь системной temp-папки — печатаем один раз на экспорт,
+        // чтобы в логах был виден реальный каталог, куда виртуальный принтер пишет PDF.
+        string tempPath = Path.GetTempPath();
+        logger.LogInformation("PDF export TempPath: {TempPath}", PathHelper.SanitizeForLog(tempPath));
+
         // Шаг 1: Захватить виртуальный принтер
         using var queue = VirtualPrinterQueue.TryAcquire(TimeSpan.FromMinutes(30));
         if (queue is null)
@@ -156,6 +161,8 @@ public sealed class PrinterPdfProcessor(
         string tempFile = Path.Combine(
             Path.GetTempPath(), $"{revitFileName}_{Guid.NewGuid():N}_{safeNumber}.pdf");
         PathHelper.DeleteExistsFile(tempFile);
+        logger.LogDebug("PDF temp file for sheet {Sheet} (printer: {Printer}): {TempFile}",
+            sheet.SheetNumber, printerName, PathHelper.SanitizeForLog(tempFile));
 
         try
         {
