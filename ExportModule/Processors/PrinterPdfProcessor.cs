@@ -64,7 +64,7 @@ public sealed class PrinterPdfProcessor(
             sheets.Count, printerName);
 
         ErrorCollector errors = new();
-        List<(SheetModel Sheet, string TempFilePath)> printed = [];
+        List<SheetModel> printed = [];
         IReadOnlyList<SheetFormatGroup> groups = paperSizeManager.Group(sheets, printerName);
 
         try
@@ -103,7 +103,9 @@ public sealed class PrinterPdfProcessor(
         return printManager;
     }
 
-    /// <summary>Печатает одну группу листов одинакового формата.</summary>
+    /// <summary>
+    /// Печатает одну группу листов одинакового формата.
+    /// </summary>
     private void PrintFormatGroup(
         Document doc,
         PrintManager printManager,
@@ -111,16 +113,14 @@ public sealed class PrinterPdfProcessor(
         SheetFormatGroup group,
         ExportRequest request,
         ErrorCollector errors,
-        List<(SheetModel Sheet, string TempFilePath)> printed)
+        List<SheetModel> printed)
     {
         // 3a: Убедиться, что PaperSize существует для данного формата
         if (!paperSizeManager.GetOrCreatePaperSize(printerName, group, out SysPaperSize? paperSize))
         {
-            errors.AddError("Failed to find or create paper size for {0} ({1}x{2}mm)",
-                group.FormatName, group.MinSideMm, group.MaxSideMm);
-            logger.LogWarning(
-                "Skipping format group {Format} - paper size {Min}x{Max}mm is unavailable on printer {Printer}",
-                group.FormatName, group.MinSideMm, group.MaxSideMm, printerName);
+            errors.AddError("Skipping format group, failed to find or create paper size for {0}.", group.FormatName);
+            logger.LogWarning("Skipping format group, failed to find or create paper size for {0}.", group.FormatName);
+
             return;
         }
 
@@ -151,7 +151,7 @@ public sealed class PrinterPdfProcessor(
         Document doc,
         PrintManager printManager,
         string revitFileName,
-        List<(SheetModel Sheet, string TempFilePath)> printed)
+        List<SheetModel> printed)
     {
         if (doc.GetElement(sheet.ElementId) is not ViewSheet viewSheet)
         {
@@ -173,7 +173,8 @@ public sealed class PrinterPdfProcessor(
                 return false;
             }
 
-            printed.Add((sheet, tempFile));
+            sheet.TempFilePath = tempFile;
+            printed.Add(sheet);
             return true;
         }
         catch (Exception ex)
@@ -188,7 +189,7 @@ public sealed class PrinterPdfProcessor(
         string exportDir,
         List<SheetModel> sheets,
         int groupCount,
-        List<(SheetModel Sheet, string TempFilePath)> printed,
+        List<SheetModel> printed,
         ErrorCollector errors,
         string revitFileName)
     {
@@ -200,10 +201,10 @@ public sealed class PrinterPdfProcessor(
         }
 
         // Сортировать по порядку из Project Browser перед merge
-        List<(SheetModel Sheet, string TempFilePath)> ordered = SheetBrowserSorter.SortByBrowserOrder(
+        List<SheetModel> ordered = SheetBrowserSorter.SortByBrowserOrder(
             printed,
-            x => x.Sheet.GetEffectiveSortKey(),
-            printed[0].Sheet.IsBrowserDescending);
+            x => x.GetEffectiveSortKey(),
+            printed[0].IsBrowserDescending);
 
         string finalPath = Path.Combine(exportDir, $"{revitFileName}{FileExtension}");
         bool merged = PdfMerger.Combine(ordered, finalPath, logger);

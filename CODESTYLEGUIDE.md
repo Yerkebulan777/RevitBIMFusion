@@ -122,6 +122,25 @@ void Process(string path, ExportOptions options) { }
 public record ExportOptions(bool Color, int Dpi, bool Overwrite, string Format, bool AddBookmarks);
 ```
 
+### DTO Enrichment Instead of Tuple Passthrough
+
+When a DTO already has a property for auxiliary data, set it on the DTO directly — do **not** carry it alongside in a tuple. Passing `List<(Dto, string Extra)>` when `Dto.Extra { get; set; }` already exists is structural duplication that multiplies change points and complicates method signatures.
+
+```csharp
+// ✗ — TempFilePath already exists on SheetModel, but is carried separately in a tuple
+List<(SheetModel Sheet, string TempFilePath)> printed = [];
+printed.Add((sheet, tempFile));
+// PdfMerger signature: IReadOnlyList<(SheetModel Sheet, string TempFilePath)>
+
+// ✓ — SheetModel.TempFilePath is populated in-place; the list holds SheetModel only
+List<SheetModel> printed = [];
+sheet.TempFilePath = tempFile;
+printed.Add(sheet);
+// PdfMerger signature: IReadOnlyList<SheetModel>
+```
+
+**Rule:** if a DTO has a setter for data you are about to carry alongside in a tuple — remove the tuple and assign the value into the DTO. Every downstream consumer (`PdfMerger`, sorter, cleanup) reads `sheet.TempFilePath` directly instead of unpacking a tuple.
+
 ## Null Safety & Exceptions
 
 - Nullable reference types should be enabled globally in `Directory.Build.props` — DO NOT add `#nullable enable` to individual files.

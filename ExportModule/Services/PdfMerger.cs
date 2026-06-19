@@ -12,7 +12,7 @@ namespace ExportModule.Services;
 public static class PdfMerger
 {
     /// <summary>Объединяет временные PDF в один файл.</summary>
-    public static bool Combine(IReadOnlyList<(SheetModel Sheet, string TempFilePath)>? items, string outputPath, ILogger logger, bool addBookmarks = true)
+    public static bool Combine(IReadOnlyList<SheetModel>? items, string outputPath, ILogger logger, bool addBookmarks = true)
     {
         if (items is null || items.Count == 0)
         {
@@ -41,7 +41,7 @@ public static class PdfMerger
 
     /// <summary>Открывает PdfCopy на запись и прогоняет все страницы. Возвращает число записанных страниц.</summary>
     private static int MergePages(
-        IReadOnlyList<(SheetModel Sheet, string TempFilePath)> items,
+        IReadOnlyList<SheetModel> items,
         string outputPath,
         bool addBookmarks,
         ILogger logger)
@@ -53,20 +53,21 @@ public static class PdfMerger
 
         int totalPages = 0;
 
-        foreach ((SheetModel sheet, string tempPath) in items)
+        foreach (SheetModel sheet in items)
         {
-            totalPages = AppendSheetPages(copy, sheet, tempPath, addBookmarks, totalPages, logger);
+            totalPages = AppendSheetPages(copy, sheet, addBookmarks, totalPages, logger);
         }
 
         return totalPages;
     }
 
     /// <summary>Добавляет все страницы листа. Закладка только на первой странице.</summary>
-    private static int AppendSheetPages(PdfCopy copy, SheetModel sheet, string tempPath, bool addBookmarks, int totalPages, ILogger logger)
+    private static int AppendSheetPages(PdfCopy copy, SheetModel sheet, bool addBookmarks, int totalPages, ILogger logger)
     {
-        if (!File.Exists(tempPath))
+        string? tempPath = sheet.TempFilePath;
+        if (tempPath is null || !File.Exists(tempPath))
         {
-            logger.LogWarning("Temp PDF not found, skipping: {Path}", tempPath);
+            logger.LogWarning("Temp PDF not found, skipping: {Path}", tempPath ?? "(null)");
             return totalPages;
         }
 
