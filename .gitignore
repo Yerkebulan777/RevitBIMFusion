@@ -380,3 +380,8 @@ FodyWeavers.xsd
 # Omo boulder workspace (plan/evidence/notepad metadata, not source)
 .omo/
 nul
+/RevitUtils/packages.lock.json
+/WorkerBridge/packages.lock.json
+/RevitBIMFusion/packages.lock.json
+/ExportModule/packages.lock.json
+/CommonUtils/packages.lock.json
