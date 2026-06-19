@@ -67,6 +67,9 @@ BenchmarkDotNet.Artifacts/
 # .NET Core
 project.lock.json
 project.fragment.lock.json
+# NuGet packages.lock.json mutates on every restore (transitive version drift);
+# reproducibility is provided by the cache key in .github/workflows/build.yml.
+packages.lock.json
 artifacts/
 
 # ASP.NET Scaffolding
