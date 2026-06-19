@@ -108,9 +108,7 @@ public static class SheetModelHelper
 
     private static IEnumerable<ViewSheet> GetBrowserVisibleSheets(Document doc, BrowserOrganization? organization)
     {
-        IEnumerable<ViewSheet> sheets = doc.CollectElements()
-            .OfClass<ViewSheet>()
-            .Cast<ViewSheet>()
+        IEnumerable<ViewSheet> sheets = doc.CollectElements().OfClass<ViewSheet>().Cast<ViewSheet>()
             .Where(sheet => sheet.IsValidObject && sheet.CanBePrinted && !sheet.IsPlaceholder);
 
         return organization == null ? sheets : sheets.Where(sheet => organization.AreFiltersSatisfied(sheet.Id));
@@ -178,32 +176,29 @@ public static class SheetModelHelper
 
     private static string GetOrganizationGroupName(IReadOnlyList<string> folderPath)
     {
-        if (folderPath.Count == 0)
+        if (folderPath.Count > 0)
         {
-            return string.Empty;
+            int capacity = 0;
+
+            foreach (string folderName in folderPath)
+            {
+                capacity += folderName.Length;
+            }
+
+            StringBuilder builder = new(capacity);
+
+            foreach (string folderName in folderPath)
+            {
+                _ = builder.Append(folderName);
+            }
+
+            return builder.ToString().ReplaceInvalidChars();
         }
 
-        int capacity = 0;
-        foreach (string folderName in folderPath)
-        {
-            capacity += folderName.Length;
-        }
-
-        StringBuilder builder = new(capacity);
-
-        foreach (string folderName in folderPath)
-        {
-            _ = builder.Append(folderName);
-        }
-
-        return builder.ToString().ReplaceInvalidChars();
+        return string.Empty;
     }
 
-    private static SheetBrowserSortKey GetBrowserSortKey(
-        BrowserOrganization? organization,
-        ViewSheet viewSheet,
-        IReadOnlyList<string> folderPath,
-        int fallbackOrder)
+    private static SheetBrowserSortKey GetBrowserSortKey(BrowserOrganization? organization, ViewSheet viewSheet, IReadOnlyList<string> folderPath, int fallbackOrder)
     {
         if (organization == null)
         {
