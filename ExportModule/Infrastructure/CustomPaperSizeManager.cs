@@ -57,9 +57,9 @@ public sealed class CustomPaperSizeManager(ILogger<CustomPaperSizeManager> logge
         return result;
     }
 
-    public bool GetOrCreatePaperSize(string printerName, double widthMm, double heightMm, out SysPaperSize? paperSize)
+    public bool GetOrCreatePaperSize(string printerName, SheetFormatGroup group, out SysPaperSize? paperSize)
     {
-        (double minUm, double maxUm) = ToMicrometers(widthMm, heightMm);
+        (double minUm, double maxUm) = ToMicrometers(group.MinSideMm, group.MaxSideMm);
         paperSize = GetCachedOrFind(printerName, minUm, maxUm);
         if (paperSize is null && CreatePaperFormat(printerName, minUm, maxUm))
         {
@@ -128,8 +128,7 @@ public sealed class CustomPaperSizeManager(ILogger<CustomPaperSizeManager> logge
         return true;
     }
 
-    private static SheetFormatGroup GetOrCreateGroup(
-        Dictionary<(string FormatName, PageOrientationType Orientation, bool IsColorEnabled), SheetFormatGroup> groups,
+    private static SheetFormatGroup GetOrCreateGroup(Dictionary<(string FormatName, PageOrientationType Orientation, bool IsColorEnabled), SheetFormatGroup> groups,
         string formatName,
         SheetModel firstSheet,
         double minSide,

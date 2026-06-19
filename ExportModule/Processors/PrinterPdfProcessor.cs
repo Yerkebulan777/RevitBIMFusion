@@ -111,7 +111,7 @@ public sealed class PrinterPdfProcessor(
         List<(SheetModel Sheet, string TempFilePath)> printed)
     {
         // 3a: Убедиться, что PaperSize существует для данного формата
-        if (!paperSizeManager.GetOrCreatePaperSize(printerName, group.MinSideMm, group.MaxSideMm, out SysPaperSize? paperSize))
+        if (!paperSizeManager.GetOrCreatePaperSize(printerName, group, out SysPaperSize? paperSize))
         {
             errors.AddError("Failed to find or create paper size for {0} ({1}x{2}mm)",
                 group.FormatName, group.MinSideMm, group.MaxSideMm);
@@ -122,8 +122,7 @@ public sealed class PrinterPdfProcessor(
         }
 
         // 3b: Настроить параметры печати для этого формата
-        if (!printSettingsManager.SetupPrintSetting(doc, printerName, group.FormatName,
-                group.Orientation, group.IsColorEnabled, paperSize))
+        if (!printSettingsManager.SetupPrintSetting(doc, printerName, group, paperSize))
         {
             errors.AddError("Failed to setup print setting for {0}", group.FormatName);
             logger.LogWarning("Skipping format group {Format} - setup failed", group.FormatName);

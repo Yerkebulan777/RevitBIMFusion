@@ -4,33 +4,33 @@
     "net8.0-windows7.0": {
       "Nice3point.Revit.Api.AdWindows": {
         "type": "Direct",
-        "requested": "[2026.*, )",
-        "resolved": "2026.4.10",
-        "contentHash": "i+LB/c2VVmfxCw+jk0tFHep77K2vYQfvYaMrjCzIvNvzNPAnxS542emCCv1orlXcJC/hK7bvwacfa1qGF97bsw=="
+        "requested": "[2025.*, )",
+        "resolved": "2025.4.50",
+        "contentHash": "brhyjo6q1DX+mcDLOVPG93YqFi6WSYTniH3BIkU3JQWeHhRBg7WZTfZ8Wo2Ba3cH7Dh1+zBnSrIgTVEr8kdAXQ=="
       },
       "Nice3point.Revit.Api.RevitAPI": {
         "type": "Direct",
-        "requested": "[2026.*, )",
-        "resolved": "2026.4.10",
-        "contentHash": "Kb4CHF9AKZ+49tHwdHyuKLrL1O/T6zOFUFZSOhB4lhiTao9akNmS6qTMVeD0oZo5m93dQX7CxnwloPxm1NFmRw=="
+        "requested": "[2025.*, )",
+        "resolved": "2025.4.50",
+        "contentHash": "NeoGX1A4TTNAtykG5GVDg7aqKur1xZ1bIQZsl2UBsM+1IBF3/lFJy0YWMx29ndJXn6mZb3Ju6tOYBvS9VvUIbg=="
       },
       "Nice3point.Revit.Api.RevitAPIUI": {
         "type": "Direct",
-        "requested": "[2026.*, )",
-        "resolved": "2026.4.10",
-        "contentHash": "/U9vJA2KZcouTSXKBstuBfz6m5TmE1WLuZyITkMoRwv51YTq5GlZszvW/v5GnCFWdwOCRtHxMsBR4cWnH/btKw=="
+        "requested": "[2025.*, )",
+        "resolved": "2025.4.50",
+        "contentHash": "FCogEBlvk78ezXP+CahzpopbjNnZctc/Y1ZJd4OPRghqFFiApZeX+8cQD+7tHFA+UhLKRJhl5rL8HT23dd6jOg=="
       },
       "Nice3point.Revit.Api.UIFramework": {
         "type": "Direct",
-        "requested": "[2026.*, )",
-        "resolved": "2026.4.10",
-        "contentHash": "3ocSzjQQEtIcoAB+jHANWbBMT5FxopQYxNImOlOYx2jg9iyppSseAUDV12QLXqu/2hz6LO43jkRo9wjg14/4Jg=="
+        "requested": "[2025.*, )",
+        "resolved": "2025.4.50",
+        "contentHash": "7z4DVeJgtbT1Ddo3MXuFRNgYMDzGRJ4x3aYKi5Jt18T8n+Og4SGHi2jrcjB1FzT4d6UgXtxBLJUzk7WCnkZdOQ=="
       },
       "Nice3point.Revit.Api.UIFrameworkServices": {
         "type": "Direct",
-        "requested": "[2026.*, )",
-        "resolved": "2026.4.10",
-        "contentHash": "XpBW4BboGo/3Z5Oecbi8t0SR/t/EXINfiIyarN6SQn2ZmkE8AiF3Tic9iYYa9LuoaVRwFxKW2tAzKL/zwQh1WQ=="
+        "requested": "[2025.*, )",
+        "resolved": "2025.4.50",
+        "contentHash": "sltdAxQbMLcfyXBkr9l1BLk8n17AvyfaKOtHKFH2y3TPo6neWYNrXvL86mmGwR5fSVmwNO3CFKGZ4/HEpgc09Q=="
       },
       "System.Text.Json": {
         "type": "Direct",
@@ -67,8 +67,8 @@
         "type": "Project",
         "dependencies": {
           "CommonUtils": "[0.4.0-beta, )",
-          "Nice3point.Revit.Extensions": "[2026.*, )",
-          "Nice3point.Revit.Toolkit": "[2026.*, )"
+          "Nice3point.Revit.Extensions": "[2025.*, )",
+          "Nice3point.Revit.Toolkit": "[2025.*, )"
         }
       },
       "Microsoft.Extensions.Logging.Abstractions": {
@@ -82,15 +82,15 @@
       },
       "Nice3point.Revit.Extensions": {
         "type": "CentralTransitive",
-        "requested": "[2026.*, )",
-        "resolved": "2026.1.2",
-        "contentHash": "6EHZoEW+UGOx2op/VNjzPPqu/JRG6WMu8TsgKt9QUuiLrWrqSdLuvlDidvB5VX/Omth8B4x3fb0BFFvnU0E4DA=="
+        "requested": "[2025.*, )",
+        "resolved": "2025.2.2",
+        "contentHash": "TNXBWvz6Z4r4Buk+K587KqaRCw2YXSeq2te6W15c7TgHL1e1w6nVtGYhypTyevqr/2FJ5bY0wsTshWLw6dunFQ=="
       },
       "Nice3point.Revit.Toolkit": {
         "type": "CentralTransitive",
-        "requested": "[2026.*, )",
-        "resolved": "2026.1.0",
-        "contentHash": "K6Oe0R4jFNDkvCfa2eDU0hWTqHQvysqs7kgEocY7I5h0yWP+7zQ8C/PZqNs1H6zPQrAwX6ndIZz+Vs4LSd3X4g=="
+        "requested": "[2025.*, )",
+        "resolved": "2025.2.0",
+        "contentHash": "Te+lciDB7LJ+5fK7zlwHAwLeDkAjyPgS3cz+qjVKCyJ/77hZvn+fjR6AHLWtVOat9eQoB8KsXr0AxHKEgg4ZZw=="
       }
     }
   }

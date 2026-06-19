@@ -14,18 +14,19 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
     public Result Execute(CommandContext context, out string message)
     {
         string? taskFilePath = TaskFilePathResolver.Resolve();
+
         if (string.IsNullOrEmpty(taskFilePath))
         {
-            // Only path that does NOT write a result file: the user cancelled the picker
-            // (or headless host returned null). Production-CLI always has a task file
-            // at args[4], so this branch is manual-debug only.
+            // Только путь, который НЕ записывает файл результата: пользователь отменил выбор.
+            // (или хост без головного алгоритма возвращает null). Production-CLI всегда имеет файл задачи
+            // at args[4], так что эта ветка является только для ручной отладки.
             message = "Cancelled: no task file selected.";
             logger.LogInformation("Cancelled: no task file selected.");
             return Result.Cancelled;
         }
 
-        // Single source of truth for "what gets written": any return path below must
-        // pass through finally with a populated resultFile/resultFilePath pair.
+        // Единственный источник правды для «того, что пишется»: любой обратный путь ниже должен
+        // проходит наконец с заполненной парой resultFile/resultFilePath.
         string? resultFilePath = null;
         string? taskFilePathForCleanup = null;
         var resultFile = ResultFile.Failed("Worker command did not produce a result.");
@@ -54,16 +55,16 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
             }
             catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
             {
-                // Bad JSON, missing field, unexpected crash in executor.Execute — all
-                // land here. Build a ResultFile.Failed with the stack trace so the worker
-                // sees a structured error, not a timeout.
-                // For TypeInitializationException (e.g. PerTypeValues`1 on a bad
+                // Неверный JSON, недостающее поле, неожиданный сбой в исполнителе.Execute - все
+                // приземлиться здесь. Построить ResultFile.Ошибка с stack trace, так что рабочий
+                // видит структурированную ошибку, а не тайм-аут.
+                // Для TypeInitializationException (например, PerTypeValues`1 на плохом
                 // System.Runtime.CompilerServices.Unsafe binding) the runtime-generated
-                // Message is just "The type initializer for 'X' threw an exception."
-                // and the actual cause (MissingMethodException / FileLoadException)
-                // hides inside InnerException. Surface it explicitly so the worker bot's
-                // HTML report (Elements column, errorDetails) shows the real root cause
-                // on the first failure, not after a manual InnerException drill-down.
+                // Сообщение просто «Инициализатор типа для 'X' создал исключение.»
+                // и фактическая причина (MissingMethodException / FileLoadException)
+                // скрывается внутри InnerException. Явно выявляй это, чтобы рабочий бот
+                // HTML-отчет (столбец Elements, errorDetails) показывает реальную коренную причину
+                // при первой неисправности, а не после ручного прогула InnerException.
                 logger.LogError(ex, "Execution failed for task {Path}", taskFilePath);
                 string errorMessage = $"AddIn failed: {ex.Message}";
                 if (ex is TypeInitializationException && ex.InnerException is not null)
@@ -74,6 +75,7 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
             }
 
             (revitResult, message) = ResultMapper.ToRevitResult(resultFile);
+
             return revitResult;
         }
         finally
@@ -99,18 +101,7 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
                 PathHelper.CleanupFiles([taskFilePathForCleanup]);
             }
 
-            // After all commands in the worker flow are executed and the result is
-            // persisted, terminate the Revit process so the orchestrator does not
-            // have to manage Revit lifetime. This is the expected end-state for
-            // headless bot-driven runs.
-            //
-            // Must run AFTER ResultFileWriter.WriteSafe above: Process.Kill() is
-            // synchronous and would prevent the atomic write from completing,
-            // causing the worker to time out on a missing result file.
-            if (revitResult != Result.Cancelled)
-            {
-                RevitFileHelper.CloseRevitApplication(context.ExternalCommandData.Application, context.Document);
-            }
+            RevitFileHelper.CloseRevitApplication(context.ExternalCommandData.Application, context.Document);
         }
     }
 }

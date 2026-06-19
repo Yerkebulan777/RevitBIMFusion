@@ -8,7 +8,7 @@ namespace ExportModule.Infrastructure;
 public sealed class PrintSettingsManager(ILogger<PrintSettingsManager> logger)
 {
     /// <summary>Устанавливает параметры печати для группы формата.</summary>
-    public bool SetupPrintSetting(Document doc, string printerName, string formatName, PageOrientationType orientation, bool colorEnabled, SysPaperSize? paperSize)
+    public bool SetupPrintSetting(Document doc, string printerName, SheetFormatGroup group, SysPaperSize? paperSize)
     {
         if (paperSize is not null)
         {
@@ -22,7 +22,7 @@ public sealed class PrintSettingsManager(ILogger<PrintSettingsManager> logger)
 
                 if (revitPaperSize is null)
                 {
-                    logger.LogWarning("Revit PaperSize not found for {Format} on {Printer}", formatName, printerName);
+                    logger.LogWarning("Revit PaperSize not found for {Format} on {Printer}", group.FormatName, printerName);
                     return false;
                 }
 
@@ -30,22 +30,23 @@ public sealed class PrintSettingsManager(ILogger<PrintSettingsManager> logger)
                 PrintParameters pp = printSetting.PrintParameters;
 
                 ApplyQualityParameters(pp);
-                ApplyFormat(pp, revitPaperSize, orientation, colorEnabled);
+                ApplyFormat(pp, revitPaperSize, group.Orientation, group.IsColorEnabled);
 
                 printManager.PrintSetup.CurrentPrintSetting = printSetting;
                 printManager.Apply();
 
-                logger.LogInformation("Print setting applied: {Format} ({Width}x{Height} on {Printer})", formatName, paperSize.Width, paperSize.Height, printerName);
+                logger.LogInformation("Print setting applied: {Format} ({Min}x{Max}mm, {Width}x{Height} on {Printer})",
+                    group.FormatName, group.MinSideMm, group.MaxSideMm, paperSize.Width, paperSize.Height, printerName);
                 return true;
             }
             catch (Exception ex)
             {
-                logger.LogError(ex, "SetupPrintSetting failed for {Format} on {Printer}", formatName, printerName);
+                logger.LogError(ex, "SetupPrintSetting failed for {Format} on {Printer}", group.FormatName, printerName);
                 return false;
             }
         }
 
-        logger.LogWarning("No PaperSize provided for format {Format}; cannot setup print setting", formatName);
+        logger.LogWarning("No PaperSize provided for format {Format}; cannot setup print setting", group.FormatName);
         return false;
     }
 
