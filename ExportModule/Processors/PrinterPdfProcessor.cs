@@ -54,10 +54,10 @@ public sealed class PrinterPdfProcessor(
         string printerName = printer.PrinterName;
 
         // Шаг 2: Настроить PrintManager на виртуальный принтер
-        PrintManager printManager = SetupPrintManager(doc, printer, printerName);
+        PrintManager printManager = SetupPrintManager(doc, printer);
 
         // Цветность одна для всего экспорта (не зависит от формата листа) — ставится один раз
-        printSettingsManager.SetColorMode(doc, printerName, sheets[0].IsColorEnabled);
+        printSettingsManager.SetColorMode(doc, sheets[0].IsColorEnabled);
 
         // Шаг 3: Сгруппировать листы по формату и напечатать каждую группу
         logger.LogInformation("Starting PDF printer export {SheetCount} sheets, printer: {Printer}",
@@ -90,12 +90,12 @@ public sealed class PrinterPdfProcessor(
     // ────────────────────────────────────────────────────────────────────
 
     /// <summary>Настраивает PrintManager на указанный виртуальный принтер.</summary>
-    private static PrintManager SetupPrintManager(Document doc, VirtualPrinterBase printer, string printerName)
+    private static PrintManager SetupPrintManager(Document doc, VirtualPrinterBase printer)
     {
         PrintManager printManager = doc.PrintManager;
-        if (!printManager.PrinterName.Equals(printerName, StringComparison.OrdinalIgnoreCase))
+        if (!printManager.PrinterName.Equals(printer.PrinterName, StringComparison.OrdinalIgnoreCase))
         {
-            printManager.SelectNewPrintDriver(printerName);
+            printManager.SelectNewPrintDriver(printer.PrinterName);
         }
         printManager.PrintToFile = true;
 
@@ -125,7 +125,7 @@ public sealed class PrinterPdfProcessor(
         }
 
         // 3b: Настроить параметры печати для этого формата
-        if (!printSettingsManager.SetupPrintSetting(doc, printerName, group, paperSize))
+        if (!printSettingsManager.SetupPrintSetting(doc, group, paperSize))
         {
             errors.AddError("Failed to setup print setting for {0}", group.FormatName);
             logger.LogWarning("Skipping format group {Format} - setup failed", group.FormatName);
@@ -135,7 +135,7 @@ public sealed class PrinterPdfProcessor(
         // 3c: Напечатать все листы группы
         SheetExportBatchResult groupResult = sheetExportService.ExportSheets(
             group.Sheets,
-            sheet => TryPrintSingleSheet(sheet, doc, printManager, printerName, request.RevitFileName, printed),
+            sheet => TryPrintSingleSheet(sheet, doc, printManager, request.RevitFileName, printed),
             stopOnFirstError: request.StopOnFirstError);
 
         if (groupResult.Errors.HasErrors)
@@ -150,7 +150,6 @@ public sealed class PrinterPdfProcessor(
         SheetModel sheet,
         Document doc,
         PrintManager printManager,
-        string printerName,
         string revitFileName,
         List<(SheetModel Sheet, string TempFilePath)> printed)
     {
@@ -163,8 +162,8 @@ public sealed class PrinterPdfProcessor(
         string tempFile = Path.Combine(
             Path.GetTempPath(), $"{revitFileName}_{Guid.NewGuid():N}_{safeNumber}.pdf");
         PathHelper.DeleteExistsFile(tempFile);
-        logger.LogDebug("PDF temp file for sheet {Sheet} (printer: {Printer}): {TempFile}",
-            sheet.SheetNumber, printerName, PathHelper.SanitizeForLog(tempFile));
+        logger.LogDebug("PDF temp file for sheet {Sheet}: {TempFile}",
+            sheet.SheetNumber, PathHelper.SanitizeForLog(tempFile));
 
         try
         {
@@ -179,8 +178,7 @@ public sealed class PrinterPdfProcessor(
         }
         catch (Exception ex)
         {
-            logger.LogError(ex, "SubmitPrint failed for sheet {Sheet} (printer: {Printer})",
-                sheet.SheetNumber, printerName);
+            logger.LogError(ex, "SubmitPrint failed for sheet {Sheet}", sheet.SheetNumber);
             return false;
         }
     }

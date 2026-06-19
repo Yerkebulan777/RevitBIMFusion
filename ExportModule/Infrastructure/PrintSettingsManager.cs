@@ -8,21 +8,21 @@ namespace ExportModule.Infrastructure;
 public sealed class PrintSettingsManager(ILogger<PrintSettingsManager> logger)
 {
     /// <summary>Устанавливает параметры печати для группы формата.</summary>
-    public bool SetupPrintSetting(Document doc, string printerName, SheetFormatGroup group, SysPaperSize? paperSize)
+    public bool SetupPrintSetting(Document doc, SheetFormatGroup group, SysPaperSize? paperSize)
     {
         if (paperSize is not null)
         {
+            // Вынесено до try: если PrintManager недоступен — метод пусть упадёт сразу, а не маскирует исключение в catch.
+            PrintManager printManager = doc.PrintManager;
             try
             {
-                PrintManager printManager = doc.PrintManager;
-
                 // Конвертация SysPaperSize (System.Drawing.Printing) → Revit PaperSize по имени.
                 // PrintManager.PaperSizes содержит список, который Revit знает для текущего драйвера.
                 PaperSize? revitPaperSize = FindRevitPaperSize(printManager, paperSize.PaperName);
 
                 if (revitPaperSize is null)
                 {
-                    logger.LogWarning("Revit PaperSize not found for {Format} on {Printer}", group.FormatName, printerName);
+                    logger.LogWarning("Revit PaperSize not found for {Format} on {Printer}", group.FormatName, printManager.PrinterName);
                     return false;
                 }
 
@@ -36,12 +36,12 @@ public sealed class PrintSettingsManager(ILogger<PrintSettingsManager> logger)
                 printManager.Apply();
 
                 logger.LogInformation("Print setting applied: {Format} ({Min}x{Max}mm, {Width}x{Height} on {Printer})",
-                    group.FormatName, group.MinSideMm, group.MaxSideMm, paperSize.Width, paperSize.Height, printerName);
+                    group.FormatName, group.MinSideMm, group.MaxSideMm, paperSize.Width, paperSize.Height, printManager.PrinterName);
                 return true;
             }
             catch (Exception ex)
             {
-                logger.LogError(ex, "SetupPrintSetting failed for {Format} on {Printer}", group.FormatName, printerName);
+                logger.LogError(ex, "SetupPrintSetting failed for {Format} on {Printer}", group.FormatName, printManager.PrinterName);
                 return false;
             }
         }
@@ -51,11 +51,12 @@ public sealed class PrintSettingsManager(ILogger<PrintSettingsManager> logger)
     }
 
     /// <summary>Устанавливает цветность печати один раз для всего экспорта (не зависит от формата листа).</summary>
-    public bool SetColorMode(Document doc, string printerName, bool isColorEnabled)
+    public bool SetColorMode(Document doc, bool isColorEnabled)
     {
+        // Вынесено до try: если PrintManager недоступен — метод пусть упадёт сразу, а не маскирует исключение в catch.
+        PrintManager printManager = doc.PrintManager;
         try
         {
-            PrintManager printManager = doc.PrintManager;
             IPrintSetting printSetting = EnsureInSessionPrintSetting(printManager);
             printSetting.PrintParameters.ColorDepth = isColorEnabled ? ColorDepthType.Color : ColorDepthType.BlackLine;
 
@@ -65,7 +66,7 @@ public sealed class PrintSettingsManager(ILogger<PrintSettingsManager> logger)
         }
         catch (Exception ex)
         {
-            logger.LogError(ex, "SetColorMode failed for {Printer}", printerName);
+            logger.LogError(ex, "SetColorMode failed for {Printer}", printManager.PrinterName);
             return false;
         }
     }
