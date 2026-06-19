@@ -2,7 +2,6 @@ using iTextSharp.text;
 using iTextSharp.text.pdf;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Models;
-using System.IO;
 using Exception = System.Exception;
 using Path = System.IO.Path;
 

@@ -15,10 +15,12 @@ public sealed class SheetExportService(ILogger<SheetExportService> logger)
     /// <summary>Интервал логирования прогресса (листов).</summary>
     private const int ProgressInterval = 50;
 
+    private ErrorCollector _errors = null!;
+
     /// <summary>Итерирует по листам, вызывая функцию экспорта и собирая ошибки.</summary>
     public SheetExportBatchResult ExportSheets(IReadOnlyList<SheetModel> sheets, Func<SheetModel, bool> exportSheet, bool stopOnFirstError)
     {
-        ErrorCollector errors = new();
+        _errors = new();
         int successCount = 0;
         int failedCount = 0;
         int total = sheets.Count;
@@ -26,7 +28,7 @@ public sealed class SheetExportService(ILogger<SheetExportService> logger)
 
         foreach (SheetModel sheet in sheets)
         {
-            bool shouldStop = TryExportSheet(sheet, exportSheet, errors, ref successCount, ref failedCount);
+            bool shouldStop = TryExportSheet(sheet, exportSheet, ref successCount, ref failedCount);
             LogProgressIfNeeded(total, successCount, failedCount, ref nextProgressThreshold);
 
             if (shouldStop && stopOnFirstError)
@@ -36,11 +38,10 @@ public sealed class SheetExportService(ILogger<SheetExportService> logger)
         }
 
         LogFinalProgress(total, successCount, failedCount);
-        return new SheetExportBatchResult(successCount, total, errors);
+        return new SheetExportBatchResult(successCount, total, _errors);
     }
 
-    /// <summary>Выполняет экспорт листа с обработкой ошибок. Возвращает true, если была ошибка.</summary>
-    private bool TryExportSheet(SheetModel sheet, Func<SheetModel, bool> exportSheet, ErrorCollector errors, ref int successCount, ref int failedCount)
+    private bool TryExportSheet(SheetModel sheet, Func<SheetModel, bool> exportSheet, ref int successCount, ref int failedCount)
     {
         try
         {
@@ -54,7 +55,7 @@ public sealed class SheetExportService(ILogger<SheetExportService> logger)
             }
 
             failedCount++;
-            errors.AddError(
+            _errors.AddError(
                 "Failed to export sheet '{SheetNumber} - {SheetName}': export function returned false.",
                 sheet.SheetNumber, sheet.SheetName);
             logger.LogWarning(
@@ -62,10 +63,10 @@ public sealed class SheetExportService(ILogger<SheetExportService> logger)
                 sheet.SheetNumber, sheet.SheetName);
             return true;
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
             failedCount++;
-            errors.AddError(
+            _errors.AddError(
                 "Failed to export sheet '{SheetNumber} - {SheetName}': {Message}",
                 sheet.SheetNumber, sheet.SheetName, ex.Message);
             logger.LogWarning(ex,
@@ -75,7 +76,6 @@ public sealed class SheetExportService(ILogger<SheetExportService> logger)
         }
     }
 
-    /// <summary>Логирует прогресс каждые ProgressInterval обработанных листов.</summary>
     private void LogProgressIfNeeded(int total, int successCount, int failedCount, ref int nextProgressThreshold)
     {
         int processed = successCount + failedCount;

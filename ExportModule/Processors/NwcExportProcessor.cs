@@ -6,17 +6,13 @@ using Microsoft.Extensions.Logging;
 using Nice3point.Revit.Extensions;
 using RevitUtils.Helpers;
 using RevitUtils.Models;
-using System.IO;
 
 namespace ExportModule.Processors;
 
 public sealed class NwcExportProcessor(
-    ILogger<NwcExportProcessor> logger,
-    DirectoryService directoryService) : SheetProcessorBase(directoryService)
+    ILogger<NwcExportProcessor> _logger,
+    DirectoryService _directoryService) : SheetProcessorBase(_directoryService, _logger)
 {
-    private readonly ILogger<NwcExportProcessor> _logger = logger;
-    private readonly DirectoryService _directoryService = directoryService;
-
     public override ExportType Type => ExportType.Nwc;
     public override string FileExtension => ".nwc";
     public override string FolderName => "05_NWC";
@@ -32,22 +28,18 @@ public sealed class NwcExportProcessor(
     {
         _logger.LogInformation("Starting NWC export for {FileName}", request.RevitFileName);
 
-        // Шаг 1: Подготовить директорию экспорта
         string exportDir = _directoryService.EnsureCreated(
             Path.Combine(request.BaseExportDirectory, FolderName));
 
-        // Шаг 2: Получить или создать 3D-вид для NWC
         NwcViewContext viewCtx = Prepare3DView(uidoc.Document);
         if (viewCtx.View is null)
         {
             return ExportResult.Failure("Cannot create 3D view for NWC export.");
         }
 
-        // Шаг 3: Выполнить NWC-экспорт
         string outputPath = Path.Combine(exportDir, $"{request.RevitFileName}{FileExtension}");
         NwcExportResult exportResult = RunNwcExport(uidoc.Document, viewCtx.View, outputPath);
 
-        // Шаг 4: Очистить временный вид, если экспорт упал
         if (viewCtx.WasCreated && !exportResult.Succeeded && viewCtx.View.IsValidObject)
         {
             CleanupTemporaryView(uidoc.Document, viewCtx.View);
@@ -64,8 +56,7 @@ public sealed class NwcExportProcessor(
             return false;
         }
 
-        // Use GetElementCount() instead of .Any() — it avoids materializing
-        // the predicate over the entire document on large models (10-100x faster).
+        // GetElementCount() быстрее .Any() на больших моделях — не материализует предикат.
         using FilteredElementCollector collector = uidoc.Document.CollectElements();
         int elementCount = collector
             .WhereElementIsNotElementType()
@@ -91,10 +82,8 @@ public sealed class NwcExportProcessor(
     //  Типы данных для явных возвратов
     // ────────────────────────────────────────────────────────────────────
 
-    /// <summary>Результат подготовки 3D-вида.</summary>
     private sealed record NwcViewContext(View3D? View, bool WasCreated);
 
-    /// <summary>Результат NWC-экспорта.</summary>
     private sealed record NwcExportResult(bool Succeeded, string OutputPath, long FileSize)
     {
         public ExportResult ToExportResult() =>
@@ -107,7 +96,6 @@ public sealed class NwcExportProcessor(
     //  Сервисные блоки
     // ────────────────────────────────────────────────────────────────────
 
-    /// <summary>Находит или создаёт 3D-вид для NWC-экспорта. Возвращает контекст с флагом WasCreated.</summary>
     private NwcViewContext Prepare3DView(Document doc)
     {
         const string viewName = "3DNavisView";
@@ -121,7 +109,6 @@ public sealed class NwcExportProcessor(
         return new NwcViewContext(view, wasCreated);
     }
 
-    /// <summary>Выполняет экспорт в NWC и логирует результат.</summary>
     private NwcExportResult RunNwcExport(Document doc, View3D view, string outputPath)
     {
         NavisworksExportOptions options = new()
@@ -153,7 +140,6 @@ public sealed class NwcExportProcessor(
         return new NwcExportResult(fileExists, outputPath, fileSize);
     }
 
-    /// <summary>Находит или создаёт 3D-вид. Флаг wasCreated=true, если вид был создан.</summary>
     private (View3D? view, bool wasCreated) FindOrCreate3DView(Document doc, string viewName)
     {
         using FilteredElementCollector allViews = doc.CollectElements();
@@ -223,10 +209,9 @@ public sealed class NwcExportProcessor(
         try
         {
             using FilteredElementCollector viewCollector = doc.CollectElements(view.Id);
-            // Materialize to List because view.HideElements requires IList<ElementId>
-            // and we want a stable snapshot — the collector is lazy and a long
-            // enumeration could cross a transaction boundary.
-            var elementsToHide = viewCollector
+            // Материализуем в List: view.HideElements требует IList<ElementId>,
+            // а ленивый коллектор может пересечь границу транзакции.
+            List<ElementId> elementsToHide = viewCollector
                 .WhereElementIsNotElementType()
                 .Where(e => e.Name is not null && e.Name.StartsWith(prefix, System.StringComparison.Ordinal))
                 .Select(e => e.Id)
@@ -237,11 +222,9 @@ public sealed class NwcExportProcessor(
                 return;
             }
 
-            // view.HideElements can throw "cannot modify document in read-only mode"
-            // or "element already hidden" — wrap explicitly so a partial failure
-            // doesn't abort the surrounding transaction. The caller's transaction
-            // (Configure3DView) catches ApplicationException broadly; this narrow
-            // catch gives us better diagnostics.
+            // view.HideElements может бросить "cannot modify document in read-only mode"
+            // или "element already hidden" — узкий catch даёт точную диагностику
+            // без прерывания внешней транзакции Configure3DView.
             try
             {
                 view.HideElements(elementsToHide);

@@ -1,5 +1,7 @@
 # RevitBIMFusion (Host) — AI Agent Guide
 
+> Code conventions and priorities: [`CODESTYLEGUIDE.md`](../CODESTYLEGUIDE.md).
+
 Add-in entry point, DI composition, Revit ribbon, and command dispatchers.
 
 ## Structure

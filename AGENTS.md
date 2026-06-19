@@ -1,6 +1,7 @@
 # AGENTS.md
 
 This file extends [`CLAUDE.md`](CLAUDE.md) for WARP (warp.dev). Full project guidance is in CLAUDE.md. Read it first.
+Code conventions and priorities: [`CODESTYLEGUIDE.md`](CODESTYLEGUIDE.md).
 
 ## Module AGENTS.md
 

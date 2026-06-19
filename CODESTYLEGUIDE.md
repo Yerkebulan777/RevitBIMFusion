@@ -1,5 +1,15 @@
 # C# Coding Style Guide
 
+## Programming Priorities
+
+When making any implementation decision, apply priorities **in order** — higher wins when they conflict:
+
+1. **Stability** — correctness and predictable behavior on all supported frameworks (`net47`, `net48`, `net8.0-windows`) and Revit versions. A working solution on all targets beats an elegant one on one.
+2. **Simplicity** — minimum code for maximum functionality. No speculative abstractions, no boilerplate for hypothetical needs. Simpler cross-framework solution beats clever modern API.
+3. **Performance** — efficient algorithms, avoid unnecessary allocations — but only after 1 and 2 are satisfied. Optimize proven hot paths only; see [`Docs/Performance.md`](Docs/Performance.md).
+
+These are a decision tie-breaker, not permission to neglect any of them.
+
 ## Core Rule
 
 - Code must be as simple as possible while still working correctly.
@@ -66,6 +76,8 @@ public sealed class OrderService
 - Max ~30 lines per method; above ~80 lines is a strong split signal.
 - Single responsibility — the method name describes exactly what it does.
 - Wrapper methods that only delegate without adding logic are FORBIDDEN — inline the call instead.
+- **No overloads for optional behaviour** — design one signature with the full set of parameters the method actually needs. Use default values (`bool includeLog = false`) instead of creating multiple public overloads that differ only by which parameters they expose or forward. Overloads are permitted only when the parameter types genuinely differ (e.g. `string` vs `Stream`).
+- **No dead parameters** — every parameter in every signature MUST be used inside the method body. A parameter that is accepted but silently dropped (never read, never forwarded) is FORBIDDEN. Remove it or wire it through.
 - **Guard clauses first:** early return over nested `if`:
 
 ```csharp

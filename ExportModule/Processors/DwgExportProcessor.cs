@@ -4,7 +4,6 @@ using ExportModule.Core;
 using ExportModule.Services;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Models;
-using System.IO;
 
 namespace ExportModule.Processors;
 
@@ -12,7 +11,7 @@ namespace ExportModule.Processors;
 public class DwgExportProcessor(
     ILogger<DwgExportProcessor> logger,
     SheetExportService sheetExportService,
-    DirectoryService directoryService) : SheetProcessorBase(directoryService)
+    DirectoryService directoryService) : SheetProcessorBase(directoryService, logger)
 {
     public override ExportType Type => ExportType.Dwg;
     public override string FileExtension => ".dwg";

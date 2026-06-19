@@ -1,5 +1,6 @@
 using Autodesk.Revit.DB;
 using CommonUtils.Helpers;
+using Microsoft.Extensions.Logging;
 using Nice3point.Revit.Extensions;
 using RevitUtils.Models;
 using System.Text;
@@ -9,29 +10,15 @@ namespace RevitUtils.Helpers;
 public static class SheetModelHelper
 {
     /// <summary>Получает и сортирует модели листов для последующей печати.</summary>
-    public static List<SheetModel> GetSortedSheetModels(Document doc, bool colorEnabled) => GetSortedSheetModels(doc, colorEnabled, includeLog: false, out _, out _);
-
-    public static List<SheetModel> GetSortedSheetModels(Document doc, bool colorEnabled, out string output) => GetSortedSheetModels(doc, colorEnabled, includeLog: true, out output, out _);
-
-    public static List<SheetModel> GetSortedSheetModels(Document doc, bool colorEnabled, out string output, out string errors) => GetSortedSheetModels(doc, colorEnabled, includeLog: true, out output, out errors);
-
-    private static List<SheetModel> GetSortedSheetModels(
-        Document doc,
-        bool colorEnabled,
-        bool includeLog,
-        out string output,
-        out string errors)
+    public static List<SheetModel> GetSortedSheetModels(Document doc, out string errors, ILogger? logger = null)
     {
-        StringBuilder builder = new();
         StringBuilder errorBuilder = new();
-        var organization = BrowserOrganization.GetCurrentBrowserOrganizationForSheets(doc);
+        BrowserOrganization organization = BrowserOrganization.GetCurrentBrowserOrganizationForSheets(doc);
         bool isDescending = IsDescending(organization);
 
-        List<SheetModel> sortedSheets = SortSheetModels(
-            GetSheetModels(doc, colorEnabled, organization, errorBuilder, isDescending),
-            isDescending);
+        List<SheetModel> sortedSheets = SortSheetModels(GetSheetModels(doc, organization, errorBuilder, isDescending), isDescending);
 
-        if (includeLog)
+        if (logger?.IsEnabled(LogLevel.Debug) == true)
         {
             string currentGroup = string.Empty;
 
@@ -40,29 +27,18 @@ public static class SheetModelHelper
                 if (currentGroup != sheet.OrganizationGroupName)
                 {
                     currentGroup = sheet.OrganizationGroupName;
-                    _ = builder.AppendLine($"📁 Group: {currentGroup}");
+                    logger.LogDebug("Группа листов: {Group}", currentGroup);
                 }
 
-                _ = builder.AppendLine($" 📄 {sheet.SheetNumber} - {sheet.SheetName} ({sheet.WidthInMm}x{sheet.HeightInMm})");
-
+                logger.LogDebug("Лист: {Number} - {Name} ({W}x{H})", sheet.SheetNumber, sheet.SheetName, sheet.WidthInMm, sheet.HeightInMm);
             }
         }
 
-        output = builder.ToString();
         errors = errorBuilder.ToString();
-
         return sortedSheets;
     }
 
-    /// <summary>Получает и группирует данные листов для последующей печати.</summary>
-    public static IEnumerable<SheetModel> GetSheetModels(Document doc, bool colorEnabled) => GetSheetModels(doc, colorEnabled, BrowserOrganization.GetCurrentBrowserOrganizationForSheets(doc), new StringBuilder(), false);
-
-    private static IEnumerable<SheetModel> GetSheetModels(
-        Document doc,
-        bool colorEnabled,
-        BrowserOrganization? organization,
-        StringBuilder errors,
-        bool isDescending)
+    private static IEnumerable<SheetModel> GetSheetModels(Document doc, BrowserOrganization? organization, StringBuilder errors, bool isDescending)
     {
         int fallbackOrder = 0;
         Dictionary<ElementId, FamilyInstance> titleBlocksBySheetId = GetTitleBlocksBySheetId(doc);
@@ -90,7 +66,6 @@ public static class SheetModelHelper
                 IReadOnlyList<string> folderPath = GetOrganizationFolderPath(organization, viewSheet);
                 string groupName = GetOrganizationGroupName(folderPath);
 
-                // M0.5: magic filter убран — все листы проходят, кроме явно невалидных (пустое имя, # в имени)
                 if (IsValidSheet(groupName, sheetName))
                 {
                     yield return new SheetModel(viewSheet.Id)
@@ -99,7 +74,6 @@ public static class SheetModelHelper
                         OrganizationGroupName = groupName,
                         BrowserSortKey = GetBrowserSortKey(organization, viewSheet, folderPath, fallbackOrder),
                         IsBrowserDescending = isDescending,
-                        IsColorEnabled = colorEnabled,
                         Orientation = GetOrientation(widthInMm, heightInMm),
                         HeightInMm = heightInMm,
                         WidthInMm = widthInMm,
@@ -146,26 +120,26 @@ public static class SheetModelHelper
     {
         Dictionary<ElementId, FamilyInstance> titleBlocksBySheetId = [];
 
-        // OfClass<FamilyInstance>() already excludes ElementType descendants
-        // (FamilySymbol, etc.), so WhereElementIsNotElementType is redundant.
         FilteredElementCollector titleBlocks = doc.CollectElements()
             .OfCategory(BuiltInCategory.OST_TitleBlocks)
             .OfClass<FamilyInstance>();
 
-        foreach (FamilyInstance titleBlock in titleBlocks)
+        foreach (Element element in titleBlocks)
         {
-            ElementId ownerViewId = titleBlock.OwnerViewId;
-
-            if (ownerViewId != ElementId.InvalidElementId && !titleBlocksBySheetId.ContainsKey(ownerViewId))
+            if (element is FamilyInstance titleBlock)
             {
-                titleBlocksBySheetId[ownerViewId] = titleBlock;
+                ElementId ownerViewId = titleBlock.OwnerViewId;
+
+                if (ownerViewId != ElementId.InvalidElementId)
+                {
+                    titleBlocksBySheetId[ownerViewId] = titleBlock;
+                }
             }
         }
 
         return titleBlocksBySheetId;
     }
 
-    /// <summary>Определяет ориентацию страницы по ширине и высоте.</summary>
     private static PageOrientationType GetOrientation(double width, double height) => width > height ? PageOrientationType.Landscape : PageOrientationType.Portrait;
 
     private static IReadOnlyList<string> GetOrganizationFolderPath(BrowserOrganization? organization, ViewSheet viewSheet)
@@ -200,7 +174,6 @@ public static class SheetModelHelper
         return folderPath;
     }
 
-    /// <summary>Получает имя организационной группы.</summary>
     private static string GetOrganizationGroupName(IReadOnlyList<string> folderPath)
     {
         if (folderPath.Count == 0)
@@ -256,13 +229,10 @@ public static class SheetModelHelper
     }
 
     private static ElementId GetSortingParameterId(BrowserOrganization organization) =>
-        // WHY: BrowserOrganization.SortingParameterId is deprecated in Revit 2026 in favour of
-        // getSortingParameterIdPath (returns an array of ElementId for nested folders). The new
-        // method has different semantics (path vs. single id) and requires a dedicated migration
-        // pass with call-site review across the helpers using this getter.
-        // Until that migration is reviewed, keep the deprecated property on R26 and silence the
-        // deprecation warning — the single-id return value is still what the existing callers
-        // (e.g. SheetBrowserSortKey resolution) expect for the common single-level case.
+        // WHY: BrowserOrganization.SortingParameterId устарел в Revit 2026 в пользу
+        // getSortingParameterIdPath (возвращает массив ElementId для вложенных папок).
+        // Новый метод имеет другую семантику и требует отдельного прохода миграции
+        // с проверкой всех вызывающих мест. До миграции — оставляем deprecated свойство.
         organization.SortingParameterId;
 
     private static bool IsDescending(BrowserOrganization? organization) => organization?.SortingOrder == SortingOrder.Descending;
@@ -280,12 +250,9 @@ public static class SheetModelHelper
         return null;
     }
 
-    /// <summary>Проверяет валидность модели листа.</summary>
     private static bool IsValidSheet(string groupName, string sheetName)
     {
-        // Только проверка на пустое имя и # в имени. 
-        // M0.5: убран магический фильтр digitalSheetNumber is > 0 and < 500.
-        // M3.6: убран Length > 5 — короткие имена листов больше не исключаются.
+        // Только проверка на пустое имя и символ # — остальные фильтры удалены намеренно.
         return !string.IsNullOrWhiteSpace(sheetName)
             && !groupName.Contains("#")
             && !sheetName.Contains("#");
@@ -294,8 +261,5 @@ public static class SheetModelHelper
     public static bool HasSheets(Document doc) =>
         doc.CollectElements().OfClass<ViewSheet>().Any();
 
-    /// <summary>Получает чистый номер листа (без недопустимых символов и ведущих нулей).</summary>
     private static string NormalizeSheetNumber(string inputSheetNumber) => inputSheetNumber.ReplaceInvalidChars().TrimStart('0').TrimEnd('.');
-
-
 }

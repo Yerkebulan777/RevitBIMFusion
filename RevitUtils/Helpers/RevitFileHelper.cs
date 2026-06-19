@@ -74,7 +74,7 @@ public static class RevitFileHelper
     }
 
 
-    static void TerminateActiveDocument(UIApplication uiapp, Document document)
+    private static void TerminateActiveDocument(UIApplication uiapp, Document document)
     {
         try
         {
@@ -86,7 +86,7 @@ public static class RevitFileHelper
         }
         finally
         {
-            document = uiapp.ActiveUIDocument.Document;
+            _ = uiapp.ActiveUIDocument.Document;
         }
     }
 

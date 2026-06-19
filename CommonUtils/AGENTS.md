@@ -1,5 +1,7 @@
 # CommonUtils — AI Agent Guide
 
+> Code conventions and priorities: [`CODESTYLEGUIDE.md`](../CODESTYLEGUIDE.md).
+
 Shared infrastructure: logging and file utilities. Used by all modules.
 
 > **Commands (`RevitCommand`, `ICommandHandler`, `CommandContext`) were moved to [`RevitUtils.Commands`](../RevitUtils/AGENTS.md#commands).**

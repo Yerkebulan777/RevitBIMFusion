@@ -1,5 +1,7 @@
 # RevitUtils — AI Agent Guide
 
+> Code conventions and priorities: [`CODESTYLEGUIDE.md`](../CODESTYLEGUIDE.md).
+
 ## RevitUtils — Do Not Delete Existing Files
 
 **Do not delete existing files in `RevitUtils/` (`Commands/`, `Helpers/`, `Failures/`, `Models/`).**

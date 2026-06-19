@@ -148,10 +148,7 @@ public static class AppServices
         HookUnhandledExceptions();
     }
 
-    private static IBimTaskExecutor CreateExecutor()
-    {
-        return new BimTaskExecutor(_exportCoordinator!, AppLoggerFactory.CreateLogger<BimTaskExecutor>());
-    }
+    private static IBimTaskExecutor CreateExecutor() => new BimTaskExecutor(_exportCoordinator!, AppLoggerFactory.CreateLogger<BimTaskExecutor>());
 
     /// <summary>Сбрасывает статические поля, чтобы повторная инициализация стартовала с чистого листа.</summary>
     private static void ClearPartialState()

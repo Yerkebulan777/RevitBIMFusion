@@ -1,6 +1,5 @@
 using Autodesk.Revit.DB;
 using RevitUtils.Helpers;
-using System.IO;
 using System.Text.Json;
 
 namespace ExportModule.Core;
@@ -13,15 +12,13 @@ public class ExportRequest
     public bool OpenFolderAfterExport { get; }
     public bool StopOnFirstError { get; }
 
-    /// <summary>Per-task опции от Worker-оркестратора (TaskFile.options).</summary>
+    /// <summary>
+    /// Per-task опции от Worker-оркестратора (TaskFile.options).
+    /// </summary>
     public JsonElement? TaskOptions { get; }
+    public bool IsColorEnabled { get; internal set; }
 
-    private ExportRequest(
-        string revitFileName,
-        string baseExportDirectory,
-        bool openFolderAfterExport,
-        bool stopOnFirstError,
-        JsonElement? taskOptions)
+    private ExportRequest(string revitFileName, string baseExportDirectory, bool openFolderAfterExport, bool stopOnFirstError, JsonElement? taskOptions)
     {
         RevitFileName = revitFileName;
         BaseExportDirectory = baseExportDirectory;
@@ -30,16 +27,12 @@ public class ExportRequest
         TaskOptions = taskOptions;
     }
 
-    public static ExportRequest FromDocument(
-        Document doc,
-        bool openFolderAfterExport = true,
-        bool stopOnFirstError = false,
-        JsonElement? taskOptions = null)
+    public static ExportRequest FromDocument(Document doc, bool openFolderAfterExport = true, bool stopOnFirstError = false, JsonElement? taskOptions = null)
     {
         string revitFilePath = FilePathHelper.GetRevitFilePath(doc);
+        string directoryName = Path.GetDirectoryName(revitFilePath);
         string revitFileName = Path.GetFileNameWithoutExtension(revitFilePath);
-        string? directoryName = Path.GetDirectoryName(revitFilePath);
-        string baseExportDirectory = Path.Combine(directoryName ?? string.Empty, "Export");
+        string baseExportDirectory = Path.Combine(directoryName, "Export");
 
         return new ExportRequest(
             revitFileName,
@@ -49,18 +42,5 @@ public class ExportRequest
             taskOptions);
     }
 
-    /// <summary>Читает boolean-опцию из TaskOptions. Возвращает defaultValue при отсутствии или неверном типе.</summary>
-    public bool GetBoolOption(string name, bool defaultValue)
-    {
-        return TaskOptions is not { ValueKind: JsonValueKind.Object } options
-            ? defaultValue
-            : !options.TryGetProperty(name, out JsonElement element)
-            ? defaultValue
-            : element.ValueKind switch
-            {
-                JsonValueKind.True => true,
-                JsonValueKind.False => false,
-                _ => defaultValue,
-            };
-    }
+
 }

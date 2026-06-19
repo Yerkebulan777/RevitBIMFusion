@@ -1,5 +1,7 @@
 # WorkerBridge — AI Agent Guide
 
+> Code conventions and priorities: [`CODESTYLEGUIDE.md`](../CODESTYLEGUIDE.md).
+
 Accepts BIM tasks through the JSON contract (`TaskFile`/`ResultFile`).
 Full contract: [`Docs/BimPluginContract.md`](../Docs/BimPluginContract.md)
 

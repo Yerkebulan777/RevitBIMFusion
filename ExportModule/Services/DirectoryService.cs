@@ -1,5 +1,4 @@
 using Microsoft.Extensions.Logging;
-using System.IO;
 
 namespace ExportModule.Services;
 

@@ -1,5 +1,7 @@
 # ExportModule — AI Agent Guide
 
+> Code conventions and priorities: [`CODESTYLEGUIDE.md`](../CODESTYLEGUIDE.md).
+
 Exports the active Revit document to **PDF** through a virtual printer and iTextSharp merge with bookmarks, **DWG** as per-sheet files, and **NWC** through Navisworks export from a 3D view.
 
 > **When using the Revit API inside this Tier 3 module:** do not hand-write `new FilteredElementCollector(...)`, `new Transaction(...)`, `LookupParameter`, or `UnitUtils.*` patterns. Use helpers from `RevitUtils.Helpers.*` (Tier 2). If the helper does not exist, add it to `RevitUtils` instead of duplicating the pattern. Full layering rule: [CONTRIBUTING.md -> Dependency Layers](../CONTRIBUTING.md#2-solid-and-architecture).
