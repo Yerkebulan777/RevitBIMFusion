@@ -28,20 +28,10 @@ internal class FlippedDoorCheck : IPerformanceAdviserRule
     /// <summary>Инициализирует список перевёрнутых дверей перед проверкой.</summary>
     public void InitCheck(Document document)
     {
-        if (m_FlippedDoors == null)
-        {
-            m_FlippedDoors = [];
-        }
-        else
-        {
-            m_FlippedDoors.Clear();
-        }
-
-        return;
+        m_FlippedDoors.Clear();
     }
 
     /// <summary>Проверяет элемент и добавляет его в список, если дверь перевёрнута.</summary>
-
     public void ExecuteElementCheck(Document document, Element element)
     {
         if (element is FamilyInstance doorCurrent)
@@ -64,7 +54,7 @@ internal class FlippedDoorCheck : IPerformanceAdviserRule
         // Передаём идентификаторы перевёрнутых дверей обработчику оповещений Revit.
         FailureMessage fm = new(m_doorWarningId);
         _ = fm.SetFailingElements(m_FlippedDoors);
-        Transaction failureReportingTransaction = new(document, "Failure reporting transaction");
+        using Transaction failureReportingTransaction = new(document, "Failure reporting transaction");
         _ = failureReportingTransaction.Start();
         _ = document.PostFailure(fm);
         _ = failureReportingTransaction.Commit();
