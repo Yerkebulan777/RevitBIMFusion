@@ -23,7 +23,7 @@ public sealed class PaperSizeManager(ILogger<PaperSizeManager> logger)
         (210, 297, "A4"),
     ];
 
-    private const string GlobalMutexName = @"Global\BIMFusion_AddPrinterFormat";
+    private const string GlobalMutexName = @"Global\AddPrinterFormat";
     private const int SheetSizeToleranceMm = 5;
     private const int TimeoutMs = 100;
 
@@ -34,7 +34,7 @@ public sealed class PaperSizeManager(ILogger<PaperSizeManager> logger)
 
         foreach (SheetModel sheet in sheets)
         {
-            if (IsValidSheetSize(sheet, out double minSide, out double maxSide))
+            if (TryNormalizeSheetSize(sheet, out double minSide, out double maxSide))
             {
                 sheet.MinSideMm = minSide;
                 sheet.MaxSideMm = maxSide;
@@ -87,7 +87,7 @@ public sealed class PaperSizeManager(ILogger<PaperSizeManager> logger)
         return found;
     }
 
-    // ponytail: ISO match or Custom WxH label — FindPaper handles dimension matching later
+    // FindPaper handles dimension matching later
     private static string ResolveFormatName(double minSide, double maxSide)
     {
         foreach ((double minMm, double maxMm, string name) in _isoFormats)
@@ -103,18 +103,19 @@ public sealed class PaperSizeManager(ILogger<PaperSizeManager> logger)
 
     private static bool IsApproximatelyEqual(double value, double target) => Math.Abs(value - target) < SheetSizeToleranceMm;
 
-    /// <summary>Нормализует размеры листа: short side, long side, оба округлены до целых мм.</summary>
-    private static bool IsValidSheetSize(SheetModel sheet, out double minSide, out double maxSide)
+    /// <summary>Нормализует размеры листа: short side, long side, оба округлены до целых мм. Возвращает false, если размеры не валидны.</summary>
+    private static bool TryNormalizeSheetSize(SheetModel sheet, out double minSide, out double maxSide)
     {
-        if (sheet.WidthInMm <= 0 || sheet.HeightInMm <= 0)
+        if (sheet.WidthInMm > SheetSizeToleranceMm && sheet.HeightInMm > SheetSizeToleranceMm)
         {
-            minSide = maxSide = 0;
-            return false;
+            minSide = Math.Round(Math.Min(sheet.WidthInMm, sheet.HeightInMm), MidpointRounding.AwayFromZero);
+            maxSide = Math.Round(Math.Max(sheet.WidthInMm, sheet.HeightInMm), MidpointRounding.AwayFromZero);
+
+            return true;
         }
 
-        minSide = Math.Round(Math.Min(sheet.WidthInMm, sheet.HeightInMm), MidpointRounding.AwayFromZero);
-        maxSide = Math.Round(Math.Max(sheet.WidthInMm, sheet.HeightInMm), MidpointRounding.AwayFromZero);
-        return true;
+        minSide = maxSide = 0;
+        return false;
     }
 
     private static SheetFormatGroup GetOrCreateGroup(Dictionary<(string FormatName, PageOrientationType Orientation), SheetFormatGroup> groups, string formatName, SheetModel sheet)
