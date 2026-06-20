@@ -16,7 +16,6 @@ The add-in reads `TaskFile`, executes the command, and atomically writes `Result
 
 ```json
 {
-  "contractVersion": "0.1",
   "commandId": 42,
   "commandText": "PDF",
   "filePath": "C:/Projects/building.rvt",
@@ -27,7 +26,6 @@ The add-in reads `TaskFile`, executes the command, and atomically writes `Result
 
 | Field | Type | Required | Description |
 |-------|------|:--------:|-------------|
-| `contractVersion` | `string?` | no | Contract version. When specified, major version `0.x` must be supported. Missing value is allowed for backward compatibility with older task files. Unknown major version returns `ResultFile.Failed("Unsupported contract version: ...")`. |
 | `commandId` | `int` | yes | Unique command id |
 | `commandText` | `string` | yes | Command type: `PDF`, `DWG`, `NWC`; see supported commands below |
 | `filePath` | `string` | yes | Absolute path to the `.rvt` file. The add-in validates `.rvt` extension and file existence. Revit files opened by automated worker flows must always be opened with audit enabled and detached from central before processing. |
@@ -63,7 +61,6 @@ The add-in writes this file to `task.resultFilePath`.
 
 ```json
 {
-  "contractVersion": "0.1",
   "status": "done",
   "outputFiles": ["C:/Export/Sheet-A1.pdf"]
 }
@@ -71,7 +68,6 @@ The add-in writes this file to `task.resultFilePath`.
 
 ```json
 {
-  "contractVersion": "0.1",
   "status": "failed",
   "errorMessage": "Document is not saved",
   "outputFiles": []
@@ -80,7 +76,6 @@ The add-in writes this file to `task.resultFilePath`.
 
 ```json
 {
-  "contractVersion": "0.1",
   "status": "failed",
   "errorMessage": "AddIn failed: Object reference not set to an instance of an object.",
   "errorDetails": "System.NullReferenceException: ...\n   at WorkerBridge.Commands.WorkerCommandHandler.Execute ...",
@@ -90,7 +85,6 @@ The add-in writes this file to `task.resultFilePath`.
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `contractVersion` | `string` | Always `"0.1"`. |
 | `status` | `ResultStatus` enum | `"done"`, `"failed"`, or `"cancelled"`. Serialized as a camelCase JSON string through `JsonStringEnumConverter`. |
 | `errorMessage` | `string?` | Short error message. `null` when `done`. |
 | `errorDetails` | `string?` | Full stack trace / diagnostics. `null` when `done` and for expected failures. Filled for unexpected exceptions. |
@@ -140,7 +134,7 @@ Revit.exe is launched with command arguments that identify the Revit external co
 1. Revit starts with CLI arguments. The CLI must include the task JSON path, not the `.rvt` as a file-open argument.
 2. `WorkerCommandHandler.ResolveTaskFilePath` finds the JSON argument.
 3. `TaskFileParser.Parse` deserializes JSON and validates required fields: `commandText`, `filePath`, `resultFilePath`.
-4. `BimTaskExecutor.Execute` additionally validates `contractVersion` (major version `0.x`) and `filePath` (`.rvt` extension + file exists).
+4. `BimTaskExecutor.Execute` additionally validates `filePath` (`.rvt` extension + file exists).
 5. `BimTaskExecutor.Execute` opens `filePath` through `Application.OpenDocumentFile(ModelPath, OpenOptions)` with `Audit = true` and `DetachFromCentralOption.DetachAndPreserveWorksets`, runs the export on that detached document, then closes it without saving.
 6. Missing required fields throw `InvalidDataException`.
 

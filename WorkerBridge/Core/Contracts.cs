@@ -14,10 +14,6 @@ public enum ResultStatus
 /// <summary>Входной task-файл JSON-контракта.</summary>
 public sealed record TaskFile
 {
-    /// <summary>Версия контракта. null — допустимо для старых task-файлов без поля.</summary>
-    [JsonPropertyName("contractVersion")]
-    public string? ContractVersion { get; init; }
-
     /// <summary>Уникальный ID команды.</summary>
     [JsonPropertyName("commandId")]
     public int CommandId { get; init; }

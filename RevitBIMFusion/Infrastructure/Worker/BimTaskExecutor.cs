@@ -18,23 +18,6 @@ public sealed class BimTaskExecutor(ExportCoordinator exportCoordinator, ILogger
 
     public ResultFile Execute(UIApplication application, TaskFile task)
     {
-        if (!string.IsNullOrEmpty(task.ContractVersion))
-        {
-            // Split('.', 2) is the .NET Core 2.0+ overload — unavailable on
-            // .NET Framework 4.7 (R19). Use the (string[], StringSplitOptions) form
-            // to get the same behaviour cross-target.
-            int dotIndex = task.ContractVersion!.IndexOf('.');
-            string majorVersion = dotIndex >= 0
-                ? task.ContractVersion.Substring(0, dotIndex)
-                : task.ContractVersion;
-
-            if (majorVersion != "0")
-            {
-                logger.LogWarning("Unsupported contract version: {Version}", task.ContractVersion);
-                return ResultFile.Failed($"Unsupported contract version: {task.ContractVersion}, supported: 0.x");
-            }
-        }
-
         if (!task.FilePath.EndsWith(".rvt", StringComparison.OrdinalIgnoreCase))
         {
             logger.LogWarning("Invalid file extension: {Path}", task.FilePath);

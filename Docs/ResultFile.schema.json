@@ -4,13 +4,8 @@
   "title": "ResultFile",
   "description": "Выходной result-файл BIM-Worker контракта. AddIn пишет атомарно в TaskFile.resultFilePath.",
   "type": "object",
-  "required": ["contractVersion", "status", "outputFiles"],
+  "required": ["status", "outputFiles"],
   "properties": {
-    "contractVersion": {
-      "type": "string",
-      "description": "Версия контракта. Всегда \"0.1\".",
-      "const": "0.1"
-    },
     "status": {
       "type": "string",
       "description": "Статус выполнения команды. Сериализуется в camelCase: done, failed, cancelled.",
@@ -37,18 +32,15 @@
   },
   "examples": [
     {
-      "contractVersion": "0.1",
       "status": "done",
       "outputFiles": ["C:/Export/Sheet-A1.pdf"]
     },
     {
-      "contractVersion": "0.1",
       "status": "failed",
       "errorMessage": "Document is not saved",
       "outputFiles": []
     },
     {
-      "contractVersion": "0.1",
       "status": "failed",
       "errorMessage": "AddIn failed: Object reference not set to an instance of an object.",
       "errorDetails": "System.NullReferenceException: ...\n   at WorkerBridge.Commands.WorkerCommandHandler.Execute ...",

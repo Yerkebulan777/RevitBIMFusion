@@ -71,7 +71,6 @@ WorkerCommand (RevitBIMFusion/Commands/Dispatched/)
 - `File.Move(src, dst, overwrite: true)` is available only on .NET 5+; net48 uses `Delete + Move` behind `#if NET5_0_OR_GREATER`.
 - `WorkerCommandHandler` receives `IBimTaskExecutor` through constructor injection; the host creates it through `AppServices.ResolveHandlerType(...)`.
 - **`ResultFile.Status` is the `ResultStatus` enum** (`Done`, `Failed`, `Cancelled`), serialized to JSON as `"done"`/`"failed"`/`"cancelled"` through `JsonStringEnumConverter(JsonNamingPolicy.CamelCase)`. Do not compare it to raw strings.
-- **`task.ContractVersion`** supports major version `0.x` when specified. It is validated in `BimTaskExecutor.Execute`, not in `TaskFileParser.Parse`, because this is executor domain logic.
 - **`task.FilePath`** is validated in `BimTaskExecutor.Execute`: it must have the `.rvt` extension and exist on disk.
 - **Revit file open safety:** any automated WorkerBridge flow that opens `task.FilePath` must use Revit `OpenOptions` with `Audit = true` and detach from central before processing (for workshared models, prefer `DetachAndPreserveWorksets` unless explicitly documented otherwise). Never process the original central/local file in-place.
 - **`task.Options`** reads only the whitelist: `continueOnError`, `openFolder`; PDF-related keys (`addBookmarks`, `paperFormat`, `orientation`, `dpi`) are logged as follow-up. Unknown keys are ignored.

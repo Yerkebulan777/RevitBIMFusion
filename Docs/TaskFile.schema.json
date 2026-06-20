@@ -6,11 +6,6 @@
   "type": "object",
   "required": ["commandId", "commandText", "filePath", "resultFilePath"],
   "properties": {
-    "contractVersion": {
-      "type": "string",
-      "description": "Версия контракта. Если указана — должна иметь major version 0.x. Отсутствие поля допустимо (backward compat).",
-      "pattern": "^0\\.[0-9]+$"
-    },
     "commandId": {
       "type": "integer",
       "description": "ID команды из таблицы Commands оркестратора.",
@@ -70,7 +65,6 @@
   },
   "examples": [
     {
-      "contractVersion": "0.1",
       "commandId": 42,
       "commandText": "PDF",
       "filePath": "C:/Projects/building.rvt",
