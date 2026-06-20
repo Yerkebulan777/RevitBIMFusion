@@ -42,10 +42,6 @@ public sealed record TaskFile
 /// <summary>Выходной result-файл BIM-Worker контракта. Пишется атомарно в TaskFile.ResultFilePath.</summary>
 public sealed record ResultFile
 {
-    /// <summary>Версия контракта result-файла. Всегда "0.1".</summary>
-    [JsonPropertyName("contractVersion")]
-    public string ContractVersion { get; init; } = "0.1";
-
     /// <summary>Статус выполнения команды.</summary>
     [JsonPropertyName("status")]
     public ResultStatus Status { get; init; } = ResultStatus.Failed;
@@ -62,12 +58,9 @@ public sealed record ResultFile
     [JsonPropertyName("outputFiles")]
     public IReadOnlyList<string> OutputFiles { get; init; } = Array.Empty<string>();
 
-    public static ResultFile Done(IReadOnlyList<string> outputFiles) =>
-        new() { Status = ResultStatus.Done, OutputFiles = outputFiles };
+    public static ResultFile Done(IReadOnlyList<string> outputFiles) => new() { Status = ResultStatus.Done, OutputFiles = outputFiles };
 
-    public static ResultFile Failed(string errorMessage) =>
-        new() { Status = ResultStatus.Failed, ErrorMessage = errorMessage };
+    public static ResultFile Failed(string errorMessage) => new() { Status = ResultStatus.Failed, ErrorMessage = errorMessage };
 
-    public static ResultFile Failed(string errorMessage, string errorDetails) =>
-        new() { Status = ResultStatus.Failed, ErrorMessage = errorMessage, ErrorDetails = errorDetails };
+    public static ResultFile Failed(string errorMessage, string errorDetails) => new() { Status = ResultStatus.Failed, ErrorMessage = errorMessage, ErrorDetails = errorDetails };
 }
