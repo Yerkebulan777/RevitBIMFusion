@@ -87,13 +87,7 @@ public sealed class BimTaskExecutor(ExportCoordinator exportCoordinator, ILogger
         }
     }
 
-    private ResultFile ExecuteExport(
-        UIDocument uidoc,
-        TaskFile task,
-        ExportType exportType,
-        JsonElement? options,
-        bool openFolder,
-        bool stopOnFirstError)
+    private ResultFile ExecuteExport(UIDocument uidoc, TaskFile task, ExportType exportType, JsonElement? options, bool openFolder, bool stopOnFirstError)
     {
         var request = ExportRequest.FromDocument(
             uidoc.Document,

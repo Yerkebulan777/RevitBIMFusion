@@ -39,6 +39,7 @@ public sealed class PrinterPdfProcessor(
     protected override ExportResult ExportCore(Document doc, List<SheetModel> sheets, ExportRequest request)
     {
         string exportDir = GetExportDirectory(request);
+
         string tempPath = request.TempDirectory;
 
         logger.LogInformation("PDF export TempPath: {TempPath}", PathHelper.SanitizeForLog(tempPath));
