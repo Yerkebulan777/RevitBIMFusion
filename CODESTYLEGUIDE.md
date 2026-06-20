@@ -2,20 +2,20 @@
 
 ## Programming Priorities
 
-When making any implementation decision, apply priorities **in order** — higher wins when they conflict:
+Apply in this order; the higher one wins on conflict:
 
-1. **Stability** — correctness and predictable behavior on all supported frameworks (`net47`, `net48`, `net8.0-windows`) and Revit versions. A working solution on all targets beats an elegant one on one.
-2. **Simplicity** — minimum code for maximum functionality. No speculative abstractions, no boilerplate for hypothetical needs. Simpler cross-framework solution beats clever modern API.
-3. **Performance** — efficient algorithms, avoid unnecessary allocations — but only after 1 and 2 are satisfied. Optimize proven hot paths only; see [`Docs/Performance.md`](Docs/Performance.md).
+1. **Stability** — correctness and predictable behavior on all supported frameworks (`net47`, `net48`, `net8.0-windows`) and Revit versions. Working on all targets beats elegant on one.
+2. **Simplicity** — minimum code for maximum functionality. No speculative abstractions, no boilerplate for hypothetical needs. Simpler cross-framework solution beats a clever modern API.
+3. **Performance** — efficient algorithms, no unnecessary allocations — only after 1 and 2 are satisfied. Optimize proven hot paths only; see [`Docs/Performance.md`](Docs/Performance.md).
 
-These are a decision tie-breaker, not permission to neglect any of them.
+Tie-breaker only — not license to neglect any of them.
 
 ## Core Rule
 
 - Code must be as simple as possible while still working correctly.
-- The preferred solution is the simplest stable solution that works across all target frameworks: `net47`, `net48`, and `net8.0-windows`.
-- Avoid clever abstractions, unnecessary indirection, and framework-specific APIs unless they are required for the task.
-- If a modern C# or .NET API is not available on every target framework, use a compatible implementation or guard it with explicit conditional compilation.
+- Prefer the simplest solution stable across all target frameworks: `net47`, `net48`, `net8.0-windows`.
+- Avoid clever abstractions, unnecessary indirection, and framework-specific APIs unless the task requires them.
+- If a modern C# or .NET API isn't available on every target framework, use a compatible alternative or guard it with conditional compilation.
 - Stability across all supported Revit versions is more important than stylistic elegance.
 
 ## Naming
@@ -76,8 +76,8 @@ public sealed class OrderService
 - Max ~30 lines per method; above ~80 lines is a strong split signal.
 - Single responsibility — the method name describes exactly what it does.
 - Wrapper methods that only delegate without adding logic are FORBIDDEN — inline the call instead.
-- **No overloads for optional behaviour** — design one signature with the full set of parameters the method actually needs. Use default values (`bool includeLog = false`) instead of creating multiple public overloads that differ only by which parameters they expose or forward. Overloads are permitted only when the parameter types genuinely differ (e.g. `string` vs `Stream`).
-- **No dead parameters** — every parameter in every signature MUST be used inside the method body. A parameter that is accepted but silently dropped (never read, never forwarded) is FORBIDDEN. Remove it or wire it through.
+- **No overloads for optional behaviour** — one signature with the full set of parameters the method needs. Use default values (`bool includeLog = false`) instead of overloads that differ only by which parameters they expose or forward. Overloads are allowed only when the parameter types genuinely differ (e.g. `string` vs `Stream`).
+- **No dead parameters** — every parameter MUST be used inside the method body. Accepted-but-dropped parameters (never read, never forwarded) are FORBIDDEN — remove or wire them through.
 - **Guard clauses first:** early return over nested `if`:
 
 ```csharp
@@ -107,7 +107,7 @@ public Result Process(Order order)
 
 ### Formatting
 
-- Все параметры — в одну строку (горизонтально). Хард-лимит в 5 параметров делает переносы излишними.
+- All parameters go on a single line (horizontal). The hard limit of 5 parameters makes wrapping unnecessary.
 
 ```csharp
 void Export(string path, bool overwrite, Encoding encoding) { }                          // ✓
@@ -116,7 +116,7 @@ void Export(string path, bool overwrite, Encoding encoding, ExportOptions option
 
 ### Hard Limit
 
-- **Maximum 5 parameters per method.** Если методу требуется 6 и более параметров — извлеките связанные параметры в DTO (`record` или options-класс). Лимит включает параметры primary constructor:
+- **Maximum 5 parameters per method.** If a method needs 6 or more parameters, extract the related parameters into a DTO (`record` or options class). The limit includes primary constructor parameters:
 
 ```csharp
 // ✗
@@ -130,7 +130,7 @@ public record ExportOptions(bool Color, int Dpi, bool Overwrite, string Format, 
 
 ### DTO Enrichment Instead of Tuple Passthrough
 
-When a DTO already has a property for auxiliary data, set it on the DTO directly — do **not** carry it alongside in a tuple. Passing `List<(Dto, string Extra)>` when `Dto.Extra { get; set; }` already exists is structural duplication that multiplies change points and complicates method signatures.
+If a DTO already has a property for auxiliary data, set it there directly — do **not** carry it alongside in a tuple. Passing `List<(Dto, string Extra)>` when `Dto.Extra { get; set; }` already exists duplicates structure and complicates method signatures.
 
 ```csharp
 // ✗ — TempFilePath already exists on SheetModel, but is carried separately in a tuple
@@ -145,7 +145,7 @@ printed.Add(sheet);
 // PdfMerger signature: IReadOnlyList<SheetModel>
 ```
 
-**Rule:** if a DTO has a setter for data you are about to carry alongside in a tuple — remove the tuple and assign the value into the DTO. Every downstream consumer (`PdfMerger`, sorter, cleanup) reads `sheet.TempFilePath` directly instead of unpacking a tuple.
+**Rule:** if a DTO has a setter for data you're about to tuple-pack — skip the tuple, assign into the DTO instead. Downstream consumers (`PdfMerger`, sorter, cleanup) then read `sheet.TempFilePath` directly instead of unpacking a tuple.
 
 ## Null Safety & Exceptions
 
@@ -233,33 +233,33 @@ catch { }
 
 ## Comments
 
-- Все комментарии — на русском языке.
-- Комментарии лаконичные: одна короткая фраза, без многословных пояснений.
-- Никаких комментариев, объясняющих ЧТО делает код — для этого есть имена идентификаторов.
-- Комментарии только для ПОЧЕМУ: скрытые ограничения, неочевидные инварианты, обходы багов в платформе/API.
-- Никаких `TODO`/`FIXME` в коммитах — создавайте задачу в issue-трекере.
+- All comments must be written in Russian.
+- Comments must be concise: one short phrase, no verbose explanations.
+- No comments that explain WHAT the code does — identifier names already cover that.
+- Comments only for WHY: hidden constraints, non-obvious invariants, workarounds for platform/API bugs.
+- No `TODO`/`FIXME` in commits — file a task in the issue tracker instead.
 
-### XML-doc комментарии (`///`)
+### XML-doc comments (`///`)
 
-XML-doc комментарии используются **только** в формате `<summary>` и **только** на публичных API:
+XML-doc comments are used **only** in `<summary>` form and **only** on public APIs:
 
 ```csharp
 /// <summary>Сохраняет документ по указанному пути с указанными опциями.</summary>
 public static void SaveAs(Document doc, string filePath, WorksharingSaveAsOptions? options = null, int maxBackups = 25)
 ```
 
-- Только тег `<summary>` — одна строка на русском.
-- Запрещены: `<remarks>`, `<param>`, `<returns>`, `<exception>`, `<example>`, `<typeparam>`, `<value>`.
-- Запрещены вложенные XML-теги внутри `<summary>`: `<see cref>`, `<paramref>`, `<c>`, `<typeparamref>` — описание должно быть plain text.
-- Если сигнатура метода требует пояснений по параметрам/возврату/исключениям — дайте им выразительные имена. Дублировать их в XML-doc запрещено.
-- На `private`/`internal` членах XML-doc не пишется.
-- XML-doc — это контракт публичного API. Не используйте XML-doc на методах, которые не являются частью публичного контракта модуля.
+- Only the `<summary>` tag — a single line, written in Russian.
+- Forbidden: `<remarks>`, `<param>`, `<returns>`, `<exception>`, `<example>`, `<typeparam>`, `<value>`.
+- Forbidden nested XML tags inside `<summary>`: `<see cref>`, `<paramref>`, `<c>`, `<typeparamref>` — the description must be plain text.
+- If a method signature needs clarification on parameters/return value/exceptions, give them expressive names instead. Duplicating that in XML-doc is forbidden.
+- No XML-doc on `private`/`internal` members.
+- XML-doc is the public API contract. Do not write XML-doc on methods that are not part of the module's public contract.
 
-### Inline-комментарии (`//`)
+### Inline comments (`//`)
 
-- Inline-комментарии допустимы для пояснения неочевидных решений, обходов известных багов Revit API, и привязки к внешнему коду (issue-трекер, RFC).
-- Формат: `// <краткое пояснение>`. Блок из нескольких строк допустим, но каждая строка должна нести смысл.
-- Не дублируйте XML-doc inline-комментарием на той же сущности.
+- Inline comments are allowed to explain non-obvious decisions, workarounds for known Revit API bugs, and links to external references (issue tracker, RFC).
+- Format: `// <short explanation>`. A multi-line block is allowed, but every line must carry meaning.
+- Do not duplicate an XML-doc comment with an inline comment on the same entity.
 
 ## File & Type Organization
 
