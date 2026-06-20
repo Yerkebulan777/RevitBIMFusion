@@ -136,25 +136,16 @@ public sealed class NwcExportProcessor : SheetProcessorBase
 
         string? exportDir = Path.GetDirectoryName(outputPath);
         string fileName = Path.GetFileNameWithoutExtension(outputPath);
+
         doc.Export(exportDir, fileName, options);
 
-        bool fileExists = File.Exists(outputPath);
-        long fileSize = fileExists ? new FileInfo(outputPath).Length : 0;
-
-        if (fileExists)
-        {
-            _logger.LogInformation("NWC export completed: {Size} bytes", fileSize);
-        }
-
-        return new NwcExportResult(fileExists, outputPath, fileSize);
+        return new NwcExportResult(File.Exists(outputPath), outputPath, new FileInfo(outputPath).Length);
     }
 
     private (View3D? view, bool wasCreated) FindOrCreate3DView(Document doc, string viewName)
     {
         using FilteredElementCollector allViews = doc.CollectElements();
-        View3D? existing = allViews
-            .OfClass<View3D>()
-            .Cast<View3D>()
+        View3D? existing = allViews.OfClass<View3D>().Cast<View3D>()
             .LastOrDefault(view => !view.IsTemplate && view.Name.SimilarityTo(viewName) > 0.5);
 
         if (existing != null)
@@ -172,13 +163,7 @@ public sealed class NwcExportProcessor : SheetProcessorBase
         catch (Autodesk.Revit.Exceptions.ApplicationException ex)
         {
             _logger.LogWarning(ex, "Failed to create 3D view '{ViewName}', falling back to first available", viewName);
-            using FilteredElementCollector fallbackViews = doc.CollectElements();
-            View3D? fallback = fallbackViews
-                .OfClass<View3D>()
-                .Cast<View3D>()
-                .FirstOrDefault(v => !v.IsTemplate);
-
-            return (fallback, false);
+            return (null, false);
         }
     }
 

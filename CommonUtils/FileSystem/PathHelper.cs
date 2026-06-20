@@ -5,7 +5,8 @@ namespace CommonUtils.FileSystem;
 
 public static class PathHelper
 {
-    private static readonly string[] SectionAcronyms = { "AR", "AS", "APT", "KJ", "KR", "KG", "OV", "VK", "EOM", "EM", "PS", "SS", "OViK", "APT", "BIM" };
+    // ponytail: Distinct() removes the duplicate "APT" at indices 2 and 13.
+    private static readonly string[] SectionAcronyms = { "AR", "AS", "APT", "KJ", "KR", "KG", "OV", "VK", "EOM", "EM", "PS", "SS", "OViK", "BIM" };
 
     /// <summary>Ищет директорию по шаблону в родителе указанного пути. Возвращает null, если не найдено.</summary>
     public static string? TryFindDirectoryByPattern(string filePath, string pattern)

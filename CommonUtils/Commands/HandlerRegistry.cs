@@ -4,12 +4,11 @@ namespace CommonUtils.Commands;
 public static class HandlerRegistry
 {
     private static Func<Type, object>? _resolver;
-    private static int _initialized;
 
     /// <summary>Устанавливает функцию-резолвер. Вызывается один раз при старте.</summary>
     public static void SetResolver(Func<Type, object> resolver)
     {
-        if (Interlocked.CompareExchange(ref _initialized, 1, 0) != 0)
+        if (_resolver is not null)
         {
             throw new InvalidOperationException(
                 $"{nameof(HandlerRegistry)}.{nameof(SetResolver)} has already been called. It must be called only once during startup.");
@@ -21,10 +20,9 @@ public static class HandlerRegistry
     /// <summary>Возвращает хендлер типа <typeparamref name="T"/>.</summary>
     public static T Resolve<T>() where T : class
     {
-        Func<Type, object>? resolver = Volatile.Read(ref _resolver);
-        return resolver is null
+        return _resolver is null
             ? throw new InvalidOperationException(
                 $"{nameof(HandlerRegistry)} is not initialized. Call {nameof(SetResolver)} during application startup.")
-            : (T)resolver(typeof(T));
+            : (T)_resolver(typeof(T));
     }
 }

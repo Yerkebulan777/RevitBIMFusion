@@ -43,10 +43,6 @@ public static class ViewHelper
                         status = trx.RollBack();
                     }
                 }
-                finally
-                {
-                    viewFamly.Dispose();
-                }
             }
         }
 

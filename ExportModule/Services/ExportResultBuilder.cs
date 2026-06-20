@@ -44,11 +44,4 @@ public static class ExportResultBuilder
         return ExportResult.Success(outputPath, TimeSpan.Zero,
             sheetsCount: sheetCount, outputSizeBytes: fileSize);
     }
-
-    /// <summary>Строит успешный результат для merged-PDF (один выходной файл).</summary>
-    public static ExportResult FromMergedPdf(string outputPath, int totalSheets, long fileSize)
-    {
-        return ExportResult.Success(outputPath, TimeSpan.Zero,
-            sheetsCount: totalSheets, outputSizeBytes: fileSize);
-    }
 }

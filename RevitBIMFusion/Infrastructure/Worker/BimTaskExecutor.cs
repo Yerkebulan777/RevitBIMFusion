@@ -53,13 +53,11 @@ public sealed class BimTaskExecutor(ExportCoordinator exportCoordinator, ILogger
                 $"NotImplemented: {task.CommandText}. See BimPluginContract v0.x \u00a7Commands for supported list.");
         }
 
-        // Parse per-task options (JsonElement → ExportRequest.TaskOptions).
+        // Parse per-task options (JsonElement → exported via ExportRequest).
         // Recognized keys (case-insensitive):
         //   - "continueOnError"  : bool — if true, keep going after a sheet fails
-        //   - "addBookmarks"     : bool — for PDF: logged as accepted, direct processor wiring is a follow-up
         //   - "openFolder"       : bool — if true, open Explorer after export (default false in headless)
-        // Unknown keys are preserved in TaskOptions and ignored — processors
-        // can pull them via ExportRequest.GetBoolOption.
+        // Unknown keys are preserved in TaskOptions and ignored.
         JsonElement? options = task.Options;
         bool stopOnFirstError = !GetContinueOnError(options);
         bool openFolder = GetOpenFolder(options);

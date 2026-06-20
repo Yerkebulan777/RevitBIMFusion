@@ -51,10 +51,6 @@ public static class BimLogManager
 
             BimLoggerOptions options = BimLoggerOptions.Default;
 
-            // Sweep stale *.log before opening new writers so files about to
-            // be overwritten still go through the age check.
-            ApplyRetention(logDirectory, options.RetentionDays);
-
             foreach (string module in modules)
             {
                 string path = Path.Combine(logDirectory, $"{module}.log");
@@ -65,59 +61,6 @@ public static class BimLogManager
             _mainLogger = new BimLogger(mainPath, options);
 
             _ = Interlocked.Exchange(ref _initialized, 1);
-        }
-    }
-
-    /// <summary>Удаляет устаревшие лог-файлы по сроку давности.</summary>
-    private static void ApplyRetention(string logDirectory, int retentionDays)
-    {
-        if (retentionDays <= 0 || string.IsNullOrWhiteSpace(logDirectory))
-        {
-            return;
-        }
-
-        DateTime cutoff = DateTime.Now.AddDays(-retentionDays);
-
-        string[] candidates;
-        try
-        {
-            candidates = Directory.GetFiles(logDirectory, "*.log", SearchOption.TopDirectoryOnly);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            Console.WriteLine($"[BimLog] Retention scan failed for '{logDirectory}': {ex.Message}");
-            return;
-        }
-
-        foreach (string file in candidates)
-        {
-            DateTime createdUtc;
-            try
-            {
-                createdUtc = File.GetCreationTime(file);
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                // Skip locked / unreadable files. Better to leave one stale
-                // log on disk than to crash the host during configuration.
-                Console.WriteLine($"[BimLog] Retention: cannot stat '{Path.GetFileName(file)}': {ex.Message}");
-                continue;
-            }
-
-            if (createdUtc >= cutoff)
-            {
-                continue;
-            }
-
-            try
-            {
-                File.Delete(file);
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                // File in use by another process — leave it for next run.
-                Console.WriteLine($"[BimLog] Retention: cannot delete stale '{Path.GetFileName(file)}': {ex.Message}");
-            }
         }
     }
 
@@ -169,28 +112,7 @@ public static class BimLogManager
 
         lock (InitLock)
         {
-            foreach (BimLogger logger in ModuleLoggers.Values)
-            {
-                try
-                {
-                    logger.Dispose();
-                }
-                catch (Exception ex)
-                {
-                    Console.WriteLine($"[BimLog] Dispose failed for module logger: {ex.Message}");
-                }
-            }
             ModuleLoggers.Clear();
-
-            try
-            {
-                _mainLogger?.Dispose();
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine($"[BimLog] Dispose failed for main logger: {ex.Message}");
-            }
-
             _mainLogger = null;
             LegacyLoggers.Clear();
         }

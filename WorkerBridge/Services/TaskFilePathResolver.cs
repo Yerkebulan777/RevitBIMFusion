@@ -22,21 +22,6 @@ public static class TaskFilePathResolver
             return args[4];
         }
 
-        // Fallback: scan all args for the first existing .json (back-compat for
-        // older orchestrators that do not place the task file at args[4]).
-        if (args.Length > 1)
-        {
-            foreach (string part in args.Skip(1))
-            {
-                if (part.EndsWith(".json", StringComparison.OrdinalIgnoreCase)
-                    && PathHelper.IsValidFilePath(part)
-                    && File.Exists(part))
-                {
-                    return part;
-                }
-            }
-        }
-
         return PromptForTaskFile();
     }
 

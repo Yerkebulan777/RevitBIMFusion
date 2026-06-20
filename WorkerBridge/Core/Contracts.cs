@@ -62,9 +62,6 @@ public sealed record ResultFile
     [JsonPropertyName("outputFiles")]
     public IReadOnlyList<string> OutputFiles { get; init; } = Array.Empty<string>();
 
-    public static ResultFile Done() =>
-        new() { Status = ResultStatus.Done };
-
     public static ResultFile Done(IReadOnlyList<string> outputFiles) =>
         new() { Status = ResultStatus.Done, OutputFiles = outputFiles };
 

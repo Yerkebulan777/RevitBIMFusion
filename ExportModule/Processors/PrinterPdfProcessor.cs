@@ -211,7 +211,6 @@ public sealed class PrinterPdfProcessor(
             "PDF export completed across {GroupCount} format groups: {Output}",
             groupCount, PathHelper.SanitizeForLog(finalPath));
 
-        return ExportResultBuilder.FromMergedPdf(finalPath, sheets.Count,
-            File.Exists(finalPath) ? new FileInfo(finalPath).Length : 0);
+        return ExportResultBuilder.FromSingleFile(finalPath, sheets.Count);
     }
 }

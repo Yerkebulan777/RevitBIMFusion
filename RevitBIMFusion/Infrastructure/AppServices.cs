@@ -88,8 +88,7 @@ public static class AppServices
             catch
             {
                 // Leave _initialized at 0 so a retry (OnStartup rollback +
-                // reload) can recover. Clear partial state to avoid leaks.
-                ClearPartialState();
+                // reload) can recover.
                 throw;
             }
         }
@@ -149,20 +148,6 @@ public static class AppServices
     }
 
     private static IBimTaskExecutor CreateExecutor() => new BimTaskExecutor(_exportCoordinator!, AppLoggerFactory.CreateLogger<BimTaskExecutor>());
-
-    /// <summary>Сбрасывает статические поля, чтобы повторная инициализация стартовала с чистого листа.</summary>
-    private static void ClearPartialState()
-    {
-        _directoryService = null;
-        _sheetExportService = null;
-        _printSettingsManager = null;
-        _customPaperSizeManager = null;
-        _dwgProcessor = null;
-        _nwcProcessor = null;
-        _pdfProcessor = null;
-        _exportCoordinator = null;
-        _executor = null;
-    }
 
     private static bool IsDebug() =>
 #if DEBUG

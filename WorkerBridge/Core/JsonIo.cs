@@ -73,12 +73,9 @@ public static class ResultFileWriter
         string json = JsonSerializer.Serialize(result, WriteOptions);
         File.WriteAllText(tmpPath, json);
 
-#if NET5_0_OR_GREATER
-        File.Move(tmpPath, resultFilePath, overwrite: true);
-#else
+        // ponytail: Delete+Move works on all TFs; overwrite:true is .NET 5+ only.
         CommonUtils.FileSystem.PathHelper.DeleteExistsFile(resultFilePath);
         File.Move(tmpPath, resultFilePath);
-#endif
     }
 
     /// <summary>Безопасная запись: основной путь, иначе .error.json, иначе cwd. Никогда не бросает наружу.</summary>
