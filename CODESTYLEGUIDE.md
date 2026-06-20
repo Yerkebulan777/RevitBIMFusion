@@ -273,7 +273,6 @@ public static void SaveAs(Document doc, string filePath, WorksharingSaveAsOption
 Rules specific to Revit add-in development.
 
 - NEVER use `async/await` inside `Execute` methods — Revit commands run on the UI thread.
-- NEVER use `Thread.Sleep()` or `SpinWait` on the Revit UI thread — freezes Revit.
 - NEVER call `get_Geometry(new Options())` on every element — cache or pre-filter.
 - NEVER use unfiltered `FilteredElementCollector` — always apply `OfClass`/`OfCategory`/`WherePasses` before materializing:
 

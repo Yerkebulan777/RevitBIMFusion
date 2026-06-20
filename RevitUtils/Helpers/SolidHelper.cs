@@ -37,7 +37,8 @@ public static class SolidHelper
         Solid? largest = null;
         double largestVolume = 0;
 
-        GeometryElement geomElem = element.get_Geometry(new Options());
+        using Options options = new() { DetailLevel = ViewDetailLevel.Fine, ComputeReferences = false };
+        GeometryElement geomElem = element.get_Geometry(options);
         foreach (GeometryObject obj in geomElem.GetTransformed(global))
         {
             if (obj is Solid solid && solid.Faces.Size > 0 && solid.Volume > minVolume && solid.Volume > largestVolume)
@@ -189,7 +190,8 @@ public static class SolidHelper
     {
         List<XYZ> points = [];
 
-        GeometryElement geometryElement = instance.get_Geometry(new Options());
+        using Options options = new() { DetailLevel = ViewDetailLevel.Fine, ComputeReferences = false };
+        GeometryElement geometryElement = instance.get_Geometry(options);
 
         foreach (GeometryObject geometryObject in geometryElement.GetTransformed(global))
         {
