@@ -87,7 +87,6 @@ public sealed class PaperSizeManager(ILogger<PaperSizeManager> logger)
         return found;
     }
 
-    // FindPaper handles dimension matching later
     private static string ResolveFormatName(double minSide, double maxSide)
     {
         foreach ((double minMm, double maxMm, string name) in _isoFormats)

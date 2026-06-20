@@ -58,19 +58,17 @@ internal class FlippedDoorCheck : IPerformanceAdviserRule
     {
         if (m_FlippedDoors.Count == 0)
         {
-            System.Diagnostics.Debug.WriteLine("No doors were flipped.  Test passed.");
+            return;
         }
-        else
-        {
-            // Передаём идентификаторы перевёрнутых дверей обработчику оповещений Revit.
-            FailureMessage fm = new(m_doorWarningId);
-            _ = fm.SetFailingElements(m_FlippedDoors);
-            Transaction failureReportingTransaction = new(document, "Failure reporting transaction");
-            _ = failureReportingTransaction.Start();
-            _ = document.PostFailure(fm);
-            _ = failureReportingTransaction.Commit();
-            m_FlippedDoors.Clear();
-        }
+
+        // Передаём идентификаторы перевёрнутых дверей обработчику оповещений Revit.
+        FailureMessage fm = new(m_doorWarningId);
+        _ = fm.SetFailingElements(m_FlippedDoors);
+        Transaction failureReportingTransaction = new(document, "Failure reporting transaction");
+        _ = failureReportingTransaction.Start();
+        _ = document.PostFailure(fm);
+        _ = failureReportingTransaction.Commit();
+        m_FlippedDoors.Clear();
     }
 
     /// <summary>Возвращает описание правила.</summary>

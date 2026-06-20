@@ -33,14 +33,12 @@ public sealed class BimTaskExecutor(ExportCoordinator exportCoordinator, ILogger
         if (!_commandMap.TryGetValue(task.CommandText, out ExportType exportType))
         {
             logger.LogWarning("Unknown BIM command: {Command}", task.CommandText);
-            return ResultFile.Failed(
-                $"NotImplemented: {task.CommandText}. See BimPluginContract v0.x \u00a7Commands for supported list.");
+            return ResultFile.Failed($"NotImplemented: {task.CommandText}. See BimPluginContract Commands for supported list.");
         }
 
         JsonElement? options = task.Options;
         bool stopOnFirstError = !GetBoolOption(options, "continueOnError");
         bool openFolder = GetBoolOption(options, "openFolder");
-        LogPdfOptions(options);
 
         ModelPath modelPath = ModelPathUtils.ConvertUserVisiblePathToModelPath(task.FilePath);
         OpenOptions openOptions = CreateWorkerOpenOptions();
@@ -108,26 +106,5 @@ public sealed class BimTaskExecutor(ExportCoordinator exportCoordinator, ILogger
         }
 
         return false;
-    }
-
-    private void LogPdfOptions(JsonElement? options)
-    {
-        if (options is not { ValueKind: JsonValueKind.Object } obj)
-        {
-            return;
-        }
-
-        foreach (JsonProperty property in obj.EnumerateObject())
-        {
-            if (string.Equals(property.Name, "addBookmarks", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(property.Name, "paperFormat", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(property.Name, "orientation", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(property.Name, "dpi", StringComparison.OrdinalIgnoreCase))
-            {
-                logger.LogInformation(
-                    "Task option received: {Key}={Value} (direct PDF processor wiring is a follow-up)",
-                    property.Name, property.Value);
-            }
-        }
     }
 }

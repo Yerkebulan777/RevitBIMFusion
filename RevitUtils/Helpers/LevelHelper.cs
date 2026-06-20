@@ -38,7 +38,6 @@ public static class LevelHelper
 
         if (levels.Count > 0)
         {
-            Console.WriteLine($"Found {levels.Count} levels.");
             return levels.OrderBy(l => Math.Abs(l.ProjectElevation)).First();
         }
 
