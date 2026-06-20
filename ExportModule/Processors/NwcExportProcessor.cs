@@ -83,7 +83,7 @@ public sealed class NwcExportProcessor : SheetProcessorBase
         Path.Combine(request.BaseExportDirectory, FolderName);
 
     /// <summary>NWC не использует листы. ExportCore не вызывается.</summary>
-    protected override ExportResult ExportCore(Document doc, List<SheetModel> sheets, string exportDir, ExportRequest request)
+    protected override ExportResult ExportCore(Document doc, List<SheetModel> sheets, ExportRequest request)
         => throw new InvalidOperationException("NwcExportProcessor uses overridden Execute, not ExportCore");
 
     // ────────────────────────────────────────────────────────────────────

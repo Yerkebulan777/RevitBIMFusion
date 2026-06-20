@@ -9,6 +9,7 @@ public class ExportRequest
 {
     public string RevitFileName { get; }
     public string BaseExportDirectory { get; }
+    public string TempDirectory { get; }
     public bool OpenFolderAfterExport { get; }
     public bool StopOnFirstError { get; }
 
@@ -18,16 +19,17 @@ public class ExportRequest
     public JsonElement? TaskOptions { get; }
     public bool IsColorEnabled { get; internal set; }
 
-    private ExportRequest(string revitFileName, string baseExportDirectory, bool openFolderAfterExport, bool stopOnFirstError, JsonElement? taskOptions)
+    private ExportRequest(string revitFileName, string baseExportDirectory, string tempDirectory, bool openFolderAfterExport, bool stopOnFirstError, JsonElement? taskOptions)
     {
         RevitFileName = revitFileName;
         BaseExportDirectory = baseExportDirectory;
+        TempDirectory = tempDirectory;
         OpenFolderAfterExport = openFolderAfterExport;
         StopOnFirstError = stopOnFirstError;
         TaskOptions = taskOptions;
     }
 
-    public static ExportRequest FromDocument(Document doc, bool openFolderAfterExport = true, bool stopOnFirstError = false, JsonElement? taskOptions = null)
+    public static ExportRequest FromDocument(Document doc, bool openFolderAfterExport = true, bool stopOnFirstError = false, JsonElement? taskOptions = null, string? tempDirectory = null)
     {
         string revitFilePath = FilePathHelper.GetRevitFilePath(doc);
         string directoryName = Path.GetDirectoryName(revitFilePath);
@@ -37,6 +39,7 @@ public class ExportRequest
         return new ExportRequest(
             revitFileName,
             baseExportDirectory,
+            tempDirectory ?? Path.GetTempPath(),
             openFolderAfterExport,
             stopOnFirstError,
             taskOptions);

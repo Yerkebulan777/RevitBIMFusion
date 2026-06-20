@@ -22,10 +22,10 @@ public abstract class SheetProcessorBase(DirectoryService directoryService, ILog
         // Обработка исключений живёт в ExportCoordinator — он единственная точка
         // оркестрации, которая переводит «экспортёр бросил исключение» в ExportResult.Failure.
         // Перехват здесь создаст двойную обёртку сообщений.
-        string exportDir = directoryService.EnsureCreated(GetExportDirectory(request));
+        directoryService.EnsureCreated(GetExportDirectory(request));
 
         SheetLoader.LoadResult loaded = SheetLoader.LoadForExport(uidoc.Document, logger);
-        return !loaded.IsValid ? ExportResult.Failure(loaded.Error!) : ExportCore(uidoc.Document, loaded.Sheets, exportDir, request);
+        return !loaded.IsValid ? ExportResult.Failure(loaded.Error!) : ExportCore(uidoc.Document, loaded.Sheets, request);
     }
 
     protected abstract string GetExportDirectory(ExportRequest request);
@@ -33,6 +33,5 @@ public abstract class SheetProcessorBase(DirectoryService directoryService, ILog
     protected abstract ExportResult ExportCore(
         Document doc,
         List<SheetModel> sheets,
-        string exportDir,
         ExportRequest request);
 }

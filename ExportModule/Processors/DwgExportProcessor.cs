@@ -41,8 +41,10 @@ public class DwgExportProcessor(
     //  Оркестрация
     // ────────────────────────────────────────────────────────────────────
 
-    protected override ExportResult ExportCore(Document doc, List<SheetModel> sheets, string exportDir, ExportRequest request)
+    protected override ExportResult ExportCore(Document doc, List<SheetModel> sheets, ExportRequest request)
     {
+        string exportDir = GetExportDirectory(request);
+
         logger.LogInformation("Starting DWG export for {FileName}, {SheetCount} sheets",
             request.RevitFileName, sheets.Count);
 
