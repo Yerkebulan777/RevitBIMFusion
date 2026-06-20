@@ -38,9 +38,14 @@ public static class StringHelper
     /// </summary>
     public static double SimilarityTo(this string a, string b)
     {
-        if (string.IsNullOrEmpty(a) || string.IsNullOrEmpty(b))
+        if (string.IsNullOrEmpty(a))
         {
-            throw new ArgumentException("Strings must not be null or empty.");
+            throw new ArgumentException("String must not be null or empty.", nameof(a));
+        }
+
+        if (string.IsNullOrEmpty(b))
+        {
+            throw new ArgumentException("String must not be null or empty.", nameof(b));
         }
 
         a = a.ToUpperInvariant();
@@ -94,7 +99,7 @@ public static class StringHelper
             // Ищем последний пробел до указанной длины, чтобы оборвать на границе слова
             int spaceIndex = textLine.LastIndexOf(' ', lengthIndex);
 
-            textLine = spaceIndex != -1 ? $"{textLine.Substring(0, spaceIndex).Trim()}..." : $"{textLine.Substring(0, lengthIndex).Trim()}...";
+            textLine = spaceIndex != -1 ? $"{textLine.Substring(0, spaceIndex)}..." : $"{textLine.Substring(0, lengthIndex)}...";
         }
 
         return textLine;
@@ -114,12 +119,11 @@ public static class StringHelper
             _ = sb.Append(c);
         }
 
-        // Span, чтобы обрезать края без выделения лишней памяти
+        // ponytail: Span slicing avoids 2 extra string allocs from chained Trim calls.
         ReadOnlySpan<char> result = sb.ToString()
             .AsSpan()
             .Trim()
-            .TrimEnd('.')
-            .TrimStart('0');
+            .TrimEnd('.');
 
         return result.ToString();
     }
