@@ -27,6 +27,7 @@ public sealed class BimTaskExecutor(ExportCoordinator exportCoordinator, ILogger
             string majorVersion = dotIndex >= 0
                 ? task.ContractVersion.Substring(0, dotIndex)
                 : task.ContractVersion;
+
             if (majorVersion != "0")
             {
                 logger.LogWarning("Unsupported contract version: {Version}", task.ContractVersion);
