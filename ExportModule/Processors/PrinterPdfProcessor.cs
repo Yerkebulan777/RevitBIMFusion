@@ -54,7 +54,7 @@ public sealed class PrinterPdfProcessor(
         string printerName = printer.PrinterName;
 
         // Шаг 2: Настроить PrintManager на виртуальный принтер
-        PrintManager printManager = SetupPrintManager(doc, printer);
+        PrintManager printManager = SetupPrintManager(doc, printer, tempPath);
 
         // Цветность одна для всего экспорта — ставится один раз
         printSettingsManager.SetColorMode(doc, request.IsColorEnabled);
@@ -72,7 +72,7 @@ public sealed class PrinterPdfProcessor(
         {
             foreach (SheetFormatGroup group in groups)
             {
-                PrintFormatGroup(doc, printManager, printerName, group, request, printed);
+                PrintFormatGroup(doc, printManager, printerName, group, request, tempPath, printed);
             }
         }
         finally
@@ -90,20 +90,23 @@ public sealed class PrinterPdfProcessor(
     //  Сервисные блоки (как выполнить шаг)
     // ────────────────────────────────────────────────────────────────────
 
-    private static PrintManager SetupPrintManager(Document doc, VirtualPrinterBase printer)
+    private static PrintManager SetupPrintManager(Document doc, VirtualPrinterBase printer, string tempPath)
     {
         PrintManager printManager = doc.PrintManager;
+
         if (!printManager.PrinterName.Equals(printer.PrinterName, StringComparison.OrdinalIgnoreCase))
         {
             printManager.SelectNewPrintDriver(printer.PrinterName);
         }
+
         printManager.PrintToFile = true;
 
-        printer.Initialize(Path.GetTempPath());
+        printer.Initialize(tempPath);
+
         return printManager;
     }
 
-    private void PrintFormatGroup(Document doc, PrintManager printManager, string printerName, SheetFormatGroup group, ExportRequest request, List<SheetModel> printed)
+    private void PrintFormatGroup(Document doc, PrintManager printManager, string printerName, SheetFormatGroup group, ExportRequest request, string tempPath, List<SheetModel> printed)
     {
         // 3a: Убедиться, что PaperSize существует для данного формата
         if (!paperSizeManager.GetOrCreatePaperSize(printerName, group, out SysPaperSize? paperSize))
@@ -124,7 +127,7 @@ public sealed class PrinterPdfProcessor(
 
         // 3c: Напечатать все листы группы
         SheetExportBatchResult groupResult = sheetExportService.ExportSheets(group.Sheets,
-            sheet => TryPrintSingleSheet(sheet, doc, printManager, request.RevitFileName, printed),
+            sheet => TryPrintSingleSheet(sheet, doc, printManager, request.RevitFileName, tempPath, printed),
             stopOnFirstError: request.StopOnFirstError);
 
         if (groupResult.Errors.HasErrors)
@@ -134,13 +137,13 @@ public sealed class PrinterPdfProcessor(
         }
     }
 
-    private bool TryPrintSingleSheet(SheetModel sheet, Document doc, PrintManager printManager, string revitFileName, List<SheetModel> printed)
+    private bool TryPrintSingleSheet(SheetModel sheet, Document doc, PrintManager printManager, string revitFileName, string tempPath, List<SheetModel> printed)
     {
         if (doc.GetElement(sheet.ElementId) is ViewSheet viewSheet)
         {
             string safeNumber = PathHelper.GetSafeFileName(sheet.SheetNumber);
 
-            string tempFile = Path.Combine(Path.GetTempPath(), $"{revitFileName}_{Guid.NewGuid():N}_{safeNumber}.pdf");
+            string tempFile = Path.Combine(tempPath, $"{revitFileName}_{Guid.NewGuid():N}_{safeNumber}.pdf");
 
             logger.LogDebug("PDF temp file for sheet {Sheet}: {TempFile}", sheet.SheetNumber, PathHelper.SanitizeForLog(tempFile));
 
