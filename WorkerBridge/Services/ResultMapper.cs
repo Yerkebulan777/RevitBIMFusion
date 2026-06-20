@@ -11,7 +11,7 @@ public static class ResultMapper
     {
         return resultFile.Status switch
         {
-            ResultStatus.Done => (Result.Succeeded, $"Done: {resultFile.OutputFiles.Count} outputs."),
+            ResultStatus.Done => (Result.Succeeded, $"Done: {resultFile.OutputFiles} outputs."),
             ResultStatus.Cancelled => (Result.Cancelled, $"Cancelled: {resultFile.ErrorMessage}"),
             _ => (Result.Failed, $"Failed: {resultFile.ErrorMessage}"),
         };

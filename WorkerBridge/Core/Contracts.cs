@@ -56,11 +56,13 @@ public sealed record ResultFile
 
     /// <summary>Список созданных файлов при Status = Done.</summary>
     [JsonPropertyName("outputFiles")]
-    public IReadOnlyList<string> OutputFiles { get; init; } = Array.Empty<string>();
+    public string? OutputFiles { get; init; }
 
-    public static ResultFile Done(IReadOnlyList<string> outputFiles) => new() { Status = ResultStatus.Done, OutputFiles = outputFiles };
+
+    public static ResultFile Done(string outputFiles) => new() { Status = ResultStatus.Done, OutputFiles = outputFiles };
 
     public static ResultFile Failed(string errorMessage) => new() { Status = ResultStatus.Failed, ErrorMessage = errorMessage };
 
     public static ResultFile Failed(string errorMessage, string errorDetails) => new() { Status = ResultStatus.Failed, ErrorMessage = errorMessage, ErrorDetails = errorDetails };
+
 }

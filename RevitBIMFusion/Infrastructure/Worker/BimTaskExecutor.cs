@@ -92,11 +92,7 @@ public sealed class BimTaskExecutor(ExportCoordinator exportCoordinator, ILogger
             return ResultFile.Failed(result.Message);
         }
 
-        IReadOnlyList<string> outputFiles = string.IsNullOrEmpty(result.OutputPath)
-            ? Array.Empty<string>()
-            : new[] { result.OutputPath };
-
-        return ResultFile.Done(outputFiles);
+        return ResultFile.Done(result.OutputPath);
     }
 
     private static OpenOptions CreateWorkerOpenOptions()
