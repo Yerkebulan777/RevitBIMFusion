@@ -9,7 +9,7 @@ namespace RevitBIMFusion.Infrastructure.Worker;
 
 public sealed class BimTaskExecutor(ExportCoordinator exportCoordinator, ILogger<BimTaskExecutor> logger) : IBimTaskExecutor
 {
-    private static readonly Dictionary<string, ExportType> CommandMap = new(StringComparer.OrdinalIgnoreCase)
+    private static readonly Dictionary<string, ExportType> _commandMap = new(StringComparer.OrdinalIgnoreCase)
     {
         ["PDF"] = ExportType.Pdf,
         ["DWG"] = ExportType.Dwg,
@@ -46,18 +46,13 @@ public sealed class BimTaskExecutor(ExportCoordinator exportCoordinator, ILogger
             return ResultFile.Failed($"File not found: {task.FilePath}");
         }
 
-        if (!CommandMap.TryGetValue(task.CommandText, out ExportType exportType))
+        if (!_commandMap.TryGetValue(task.CommandText, out ExportType exportType))
         {
             logger.LogWarning("Unknown BIM command: {Command}", task.CommandText);
             return ResultFile.Failed(
                 $"NotImplemented: {task.CommandText}. See BimPluginContract v0.x \u00a7Commands for supported list.");
         }
 
-        // Parse per-task options (JsonElement → exported via ExportRequest).
-        // Recognized keys (case-insensitive):
-        //   - "continueOnError"  : bool — if true, keep going after a sheet fails
-        //   - "openFolder"       : bool — if true, open Explorer after export (default false in headless)
-        // Unknown keys are preserved in TaskOptions and ignored.
         JsonElement? options = task.Options;
         bool stopOnFirstError = !GetContinueOnError(options);
         bool openFolder = GetOpenFolder(options);
@@ -69,14 +64,13 @@ public sealed class BimTaskExecutor(ExportCoordinator exportCoordinator, ILogger
 
         try
         {
-            logger.LogInformation(
-                "Opening Revit file with Audit={Audit} and DetachFromCentralOption={DetachOption}: {Path}",
+            logger.LogInformation("Opening Revit file with Audit={Audit} and DetachFromCentralOption={DetachOption}: {Path}",
                 openOptions.Audit, openOptions.DetachFromCentralOption, task.FilePath);
 
             document = application.Application.OpenDocumentFile(modelPath, openOptions);
             var uidoc = new UIDocument(document);
 
-            return ExecuteExport(uidoc, task, exportType, options, openFolder, stopOnFirstError);
+            return ExecuteExport(uidoc, exportType, options, openFolder, stopOnFirstError);
         }
         finally
         {
@@ -87,7 +81,7 @@ public sealed class BimTaskExecutor(ExportCoordinator exportCoordinator, ILogger
         }
     }
 
-    private ResultFile ExecuteExport(UIDocument uidoc, TaskFile task, ExportType exportType, JsonElement? options, bool openFolder, bool stopOnFirstError)
+    private ResultFile ExecuteExport(UIDocument uidoc, ExportType exportType, JsonElement? options, bool openFolder, bool stopOnFirstError)
     {
         var request = ExportRequest.FromDocument(uidoc.Document, openFolder, stopOnFirstError, options);
 
