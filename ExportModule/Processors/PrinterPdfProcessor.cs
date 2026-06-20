@@ -66,7 +66,7 @@ public sealed class PrinterPdfProcessor(
 
         List<SheetModel> printed = [];
 
-        IReadOnlyList<SheetFormatGroup> groups = paperSizeManager.Group(sheets, printerName);
+        IReadOnlyList<SheetFormatGroup> groups = paperSizeManager.Group(sheets);
 
         try
         {

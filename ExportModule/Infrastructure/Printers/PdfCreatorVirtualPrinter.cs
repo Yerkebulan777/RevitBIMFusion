@@ -33,5 +33,16 @@ internal sealed class PdfCreatorVirtualPrinter : VirtualPrinterBase
         using RegistryKey key = Registry.CurrentUser.CreateSubKey(RegPath);
         key.SetValue("TargetDirectory", "<Desktop>");
         key.SetValue("FileNameTemplate", "<Title>");
+        key.SetValue("ShowOnlyErrorNotifications", "False");
+        key.SetValue("ShowAllNotifications", "True");
+        key.SetValue("ShowQuickActions", "True");
+        key.SetValue("SkipPrintDialog", "False");
+        key.SetValue("ShowProgress", "True");
+
+        using RegistryKey autoSave = Registry.CurrentUser.CreateSubKey(RegPath + @"\AutoSave");
+        autoSave.SetValue("Enabled", "False");
+
+        using RegistryKey openViewer = Registry.CurrentUser.CreateSubKey(RegPath + @"\OpenViewer");
+        openViewer.SetValue("Enabled", "True");
     }
 }

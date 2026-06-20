@@ -23,12 +23,12 @@ public sealed class PaperSizeManager(ILogger<PaperSizeManager> logger)
         (210, 297, "A4"),
     ];
 
-    private const string GlobalMutexName = "Global\\{{{AddPrinterFormat}}}";
+    private const string GlobalMutexName = @"Global\BIMFusion_AddPrinterFormat";
     private const int SheetSizeToleranceMm = 5;
     private const int TimeoutMs = 100;
 
     /// <summary>Группирует листы по формату.</summary>
-    public IReadOnlyList<SheetFormatGroup> Group(IReadOnlyList<SheetModel> sheets, string printerName)
+    public IReadOnlyList<SheetFormatGroup> Group(IReadOnlyList<SheetModel> sheets)
     {
         Dictionary<(string FormatName, PageOrientationType Orientation), SheetFormatGroup> groups = [];
 
@@ -39,9 +39,14 @@ public sealed class PaperSizeManager(ILogger<PaperSizeManager> logger)
                 sheet.MinSideMm = minSide;
                 sheet.MaxSideMm = maxSide;
 
-                string formatName = ResolveFormatName(printerName, minSide, maxSide);
+                string formatName = ResolveFormatName(minSide, maxSide);
                 SheetFormatGroup group = GetOrCreateGroup(groups, formatName, sheet);
                 group.Sheets.Add(sheet);
+            }
+            else
+            {
+                logger.LogWarning("Skipping sheet with invalid size: {Sheet} (W={Width}mm, H={Height}mm)",
+                    sheet.SheetNumber, sheet.WidthInMm, sheet.HeightInMm);
             }
         }
 
@@ -64,13 +69,6 @@ public sealed class PaperSizeManager(ILogger<PaperSizeManager> logger)
         return paperSize is not null;
     }
 
-    public bool TryFindPaperSize(string printerName, double widthMm, double heightMm, out SysPaperSize? paperSize)
-    {
-        (double minUm, double maxUm) = ToMicrometers(widthMm, heightMm);
-        paperSize = GetCachedOrFind(printerName, minUm, maxUm);
-        return paperSize is not null;
-    }
-
     private SysPaperSize? GetCachedOrFind(string printerName, double minUm, double maxUm)
     {
         (string printerName, double minUm, double maxUm) key = (printerName, minUm, maxUm);
@@ -89,14 +87,9 @@ public sealed class PaperSizeManager(ILogger<PaperSizeManager> logger)
         return found;
     }
 
-    private string ResolveFormatName(string printerName, double minSide, double maxSide)
+    // ponytail: ISO match or Custom WxH label — FindPaper handles dimension matching later
+    private static string ResolveFormatName(double minSide, double maxSide)
     {
-        if (TryFindPaperSize(printerName, minSide, maxSide, out SysPaperSize? paperSize) && !string.IsNullOrEmpty(paperSize?.PaperName))
-        {
-            logger.LogInformation("Found existing paper size for {Min}x{Max}mm on printer '{Printer}'", minSide, maxSide, printerName);
-            return paperSize!.PaperName;
-        }
-
         foreach ((double minMm, double maxMm, string name) in _isoFormats)
         {
             if (IsApproximatelyEqual(minSide, minMm) && IsApproximatelyEqual(maxSide, maxMm))
@@ -278,9 +271,9 @@ public sealed class PaperSizeManager(ILogger<PaperSizeManager> logger)
 
     private static void TryClosePrinter(IntPtr h)
     {
-        if (h != IntPtr.Zero && PrinterApiWrapper.ClosePrinter(h))
+        if (h != IntPtr.Zero)
         {
-            Thread.Sleep(TimeoutMs);
+            PrinterApiWrapper.ClosePrinter(h);
         }
     }
 
