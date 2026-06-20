@@ -54,8 +54,8 @@ public sealed class BimTaskExecutor(ExportCoordinator exportCoordinator, ILogger
         }
 
         JsonElement? options = task.Options;
-        bool stopOnFirstError = !GetContinueOnError(options);
-        bool openFolder = GetOpenFolder(options);
+        bool stopOnFirstError = !GetBoolOption(options, "continueOnError");
+        bool openFolder = GetBoolOption(options, "openFolder");
         LogPdfOptions(options);
 
         ModelPath modelPath = ModelPathUtils.ConvertUserVisiblePathToModelPath(task.FilePath);
@@ -112,7 +112,7 @@ public sealed class BimTaskExecutor(ExportCoordinator exportCoordinator, ILogger
         return options;
     }
 
-    private static bool GetContinueOnError(JsonElement? options)
+    private static bool GetBoolOption(JsonElement? options, string name)
     {
         if (options is not { ValueKind: JsonValueKind.Object } obj)
         {
@@ -121,37 +121,9 @@ public sealed class BimTaskExecutor(ExportCoordinator exportCoordinator, ILogger
 
         foreach (JsonProperty property in obj.EnumerateObject())
         {
-            if (string.Equals(property.Name, "continueOnError", StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(property.Name, name, StringComparison.OrdinalIgnoreCase))
             {
-                return property.Value.ValueKind switch
-                {
-                    JsonValueKind.True => true,
-                    JsonValueKind.False => false,
-                    _ => false,
-                };
-            }
-        }
-
-        return false;
-    }
-
-    private static bool GetOpenFolder(JsonElement? options)
-    {
-        if (options is not { ValueKind: JsonValueKind.Object } obj)
-        {
-            return false;
-        }
-
-        foreach (JsonProperty property in obj.EnumerateObject())
-        {
-            if (string.Equals(property.Name, "openFolder", StringComparison.OrdinalIgnoreCase))
-            {
-                return property.Value.ValueKind switch
-                {
-                    JsonValueKind.True => true,
-                    JsonValueKind.False => false,
-                    _ => false,
-                };
+                return property.Value.ValueKind == JsonValueKind.True;
             }
         }
 

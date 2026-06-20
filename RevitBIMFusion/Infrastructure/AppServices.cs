@@ -1,6 +1,5 @@
 using CommonUtils.Commands;
 using CommonUtils.Logging;
-using ExportModule.Commands;
 using ExportModule.Core;
 using ExportModule.Infrastructure;
 using ExportModule.Processors;
@@ -76,19 +75,17 @@ public static class AppServices
                 IExportProcessor[] processors = [_dwgProcessor, _nwcProcessor, _pdfProcessor];
                 _exportCoordinator = new ExportCoordinator(processors, AppLoggerFactory.CreateLogger<ExportCoordinator>());
 
-                // ── 4. Executor first (no handler calls happen during init) ─
+                // ── 4. Executor (only caller is WorkerBridge) ──────────
                 _executor = CreateExecutor();
 
                 // ── 5. Publish resolver LAST — only when everything is ready ─
                 HandlerRegistry.SetResolver(ResolveHandlerType);
 
-                // Publish success: all subsequent callers see initialized.
                 Volatile.Write(ref _initialized, 1);
             }
             catch
             {
-                // Leave _initialized at 0 so a retry (OnStartup rollback +
-                // reload) can recover.
+                // Leave _initialized at 0 so a retry (OnStartup rollback + reload) can recover.
                 throw;
             }
         }
@@ -99,24 +96,11 @@ public static class AppServices
     /// <summary>Резолвит хендлер по типу. Вызывается из HandlerRegistry.</summary>
     private static object ResolveHandlerType(Type type)
     {
-        if (type == typeof(PrinterPdfHandler))
-        {
-            return new PrinterPdfHandler(_exportCoordinator!, AppLoggerFactory.CreateLogger<PrinterPdfHandler>());
-        }
-
-        if (type == typeof(DwgHandler))
-        {
-            return new DwgHandler(_exportCoordinator!, AppLoggerFactory.CreateLogger<DwgHandler>());
-        }
-
-        if (type == typeof(NwcHandler))
-        {
-            return new NwcHandler(_exportCoordinator!, AppLoggerFactory.CreateLogger<NwcHandler>());
-        }
-
+        // ponytail: WorkerBridge is the only execution path. The three legacy
+        // format handlers (PDF/DWG/NWC) are removed; those formats are still
+        // exportable, but only when the Worker drives them through a TaskFile.
         if (type == typeof(WorkerCommandHandler))
         {
-            // Note: WorkerCommandHandler is the only one that depends on the executor
             return new WorkerCommandHandler(_executor!, AppLoggerFactory.CreateLogger<WorkerCommandHandler>());
         }
 

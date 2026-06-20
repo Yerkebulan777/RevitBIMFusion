@@ -10,17 +10,12 @@ Add-in entry point, DI composition, Revit ribbon, and command dispatchers.
 RevitBIMFusion/
 ├── Application.cs                              # ExternalApplication: DI startup + ribbon
 ├── Commands/
-│   └── Dispatched/                             # RevitCommand<THandler> wrappers
-│       ├── PrinterPdfCommand.cs                # PDF through virtual printer, all Revit versions
-│       ├── DwgCommand.cs                       # DWG
-│       ├── NwcCommand.cs                       # NWC
-│       └── WorkerCommand.cs                    # Worker Bridge
+│   └── Dispatched/
+│       └── WorkerCommand.cs                    # Worker Bridge — single ribbon button
 └── Infrastructure/
     ├── AppServices.cs                          # Manual composition root + logger setup
     ├── Ui/
-    │   └── RibbonPanelBuilder.cs               # Ribbon panel and button creation
-    ├── Availability/                           # Availability controller
-    │   └── ViewAvailability.cs
+    │   └── RibbonPanelBuilder.cs               # Single-button ribbon (Worker only)
     └── Worker/
         └── BimTaskExecutor.cs                  # Production IBimTaskExecutor implementation
 ```
@@ -36,9 +31,6 @@ Revit loads the add-in
        │    ├─ IBimTaskExecutor = BimTaskExecutor
        │    └─ HandlerRegistry.SetResolver(...)
        └─ RibbonPanelBuilder.Create(uiApp)
-            ├─ panel.AddPushButton<DwgCommand>(...)
-            ├─ panel.AddPushButton<NwcCommand>(...)
-            ├─ panel.AddPushButton<PrinterPdfCommand>(...)
             └─ panel.AddPushButton<WorkerCommand>(...)
 ```
 
@@ -54,10 +46,10 @@ Revit loads the add-in
 
 ## Availability Controllers
 
-Each controller implements `IExternalCommandAvailability.IsCommandAvailable()`.
+Removed. The legacy `ViewAvailability` controller (PDF/DWG/NWC buttons) was deleted when the three export buttons were removed; the Worker button has no availability guard — it is always enabled.
 
-| Controller | Condition | Used By |
-|------------|-----------|---------|
-| `ViewAvailability` | Active graphical view | PDF, DWG, NWC buttons |
+## Execution Paths
 
-All three export buttons use the same controller. Export is available while any graphical view is open.
+The host has exactly one execution path: the WorkerBridge. The three legacy format buttons
+(PDF, DWG, NWC) were removed. PDF, DWG, and NWC are still exportable — but only when the
+external Worker drives them through a `TaskFile` (see `WorkerBridge/AGENTS.md`).

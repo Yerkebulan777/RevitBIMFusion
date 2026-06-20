@@ -17,8 +17,8 @@ The structure is intentionally flat: all five projects are at the solution root.
 
 | Category | Project | Purpose | Identifiers |
 |----------|---------|---------|-------------|
-| Host | `RevitBIMFusion/` | Add-in entry point, manual composition root, ribbon, dispatched commands | Implements `IExternalApplication`; contains `AppServices.Initialize()` |
-| Module | `ExportModule/` | User-facing feature that does useful work in Revit | Has ribbon buttons and handlers implementing `ICommandHandler` |
+| Host | `RevitBIMFusion/` | Add-in entry point, manual composition root, single `Worker` ribbon button | Implements `IExternalApplication`; contains `AppServices.Initialize()` |
+| Module | `ExportModule/` | Feature library: PDF/DWG/NWC export processors reachable through `ExportCoordinator` | No ribbon buttons of its own; reached only through the Worker |
 | Bridge | `WorkerBridge/` | Adapter to an external system through `TaskFile`/`ResultFile` | Implements a transport/protocol boundary, not a Revit operation itself |
 | Infrastructure | `CommonUtils/`, `RevitUtils/` | Stateless helpers and primitives | No own dispatched commands or ribbon buttons |
 
@@ -62,10 +62,10 @@ GitHub Actions workflow: `.github/workflows/build.yml`
 Revit loads the add-in
   └─ Application.OnStartup()
        ├─ AppServices.Initialize()           -> services + HandlerRegistry resolver
-       └─ RibbonPanelBuilder.Create()        -> ribbon buttons + availability controllers
+       └─ RibbonPanelBuilder.Create()        -> single Worker ribbon button
 ```
 
-> Every dispatched command (`DwgCommand`, `NwcCommand`, `PrinterPdfCommand`, `WorkerCommand`) is wrapped in a `ToolkitResolveScope` (see `RevitUtils/AGENTS.md → Commands`). On R23+ the scope delegates to `Nice3point.Revit.Toolkit.Helpers.ResolveHelper.BeginAssemblyResolveScope` for plugin-folder assembly resolution; on R19 the scope is a no-op because the API is absent in the 2019.x toolkit.
+> The single dispatched command (`WorkerCommand`) is wrapped in a `ToolkitResolveScope` (see `RevitUtils/AGENTS.md → Commands`). On R23+ the scope delegates to `Nice3point.Revit.Toolkit.Helpers.ResolveHelper.BeginAssemblyResolveScope` for plugin-folder assembly resolution; on R19 the scope is a no-op because the API is absent in the 2019.x toolkit.
 
 ## Command Pattern
 
@@ -142,12 +142,13 @@ Logging conventions (structured placeholders, levels, rules): [`CLAUDE.md → Lo
 
 ### ExportModule
 
-Exports documents to PDF through virtual printers, DWG, and NWC. The ribbon has three separate buttons: PDF, DWG, and NWC.
+Exports documents to PDF through virtual printers, DWG, and NWC. Reachable only through the
+WorkerBridge — the module has no ribbon buttons of its own.
 
 ```
-PrinterPdfCommand   DwgCommand   NwcCommand
-  └─ PrinterPdfHandler
-       └─ ExportSingleHandler
+WorkerCommand
+  └─ WorkerCommandHandler
+       └─ IBimTaskExecutor → BimTaskExecutor
             └─ ExportCoordinator [processors supplied by AppServices]
                  ├─ PrinterPdfProcessor
                  ├─ DwgExportProcessor
@@ -156,7 +157,10 @@ PrinterPdfCommand   DwgCommand   NwcCommand
 
 The old internal Revit PDF exporter (`PDFExportOptions`, `doc.Export`) has been removed. `PrinterPdfProcessor` prints each sheet to a temporary PDF through a virtual printer and merges results through iTextSharp. PDF export is available on all supported Revit versions, including 2019.
 
-Adding a new format means implementing `IExportProcessor`, adding a handler, adding a dispatched command, registering services, and adding a ribbon button.
+Adding a new format means implementing `IExportProcessor`, adding a value to `ExportType`,
+constructing the processor in `AppServices.Initialize()`, and adding the command name to
+`BimTaskExecutor._commandMap`. No ribbon button or dispatched command is needed — the format
+becomes reachable through `task.commandText` in the Worker's `TaskFile`.
 
 ## Bridges
 
@@ -182,7 +186,6 @@ WorkerBridge is a bridge, not a feature module. It adapts an external system to 
 2. Add `<ProjectReference>` in `RevitBIMFusion.csproj`.
 3. Construct required services/processors in `AppServices.Initialize()`.
 4. Add handler creation to `AppServices.ResolveHandlerType(...)`.
-5. Create a dispatched command in `RevitBIMFusion/Commands/Dispatched/`.
-6. Add a button in `RibbonPanelBuilder`.
+5. If the module needs its own UI surface, create a dispatched command in `RevitBIMFusion/Commands/Dispatched/` and a button in `RibbonPanelBuilder`. **The host no longer ships per-format ribbon buttons** — formats are added by extending `BimTaskExecutor._commandMap` and `ExportType`, not by adding new buttons.
 
-Existing dispatched commands, ribbon buttons, and availability controllers are documented in [`RevitBIMFusion/AGENTS.md`](../RevitBIMFusion/AGENTS.md).
+The single current dispatched command, ribbon button, and host wiring are documented in [`RevitBIMFusion/AGENTS.md`](../RevitBIMFusion/AGENTS.md).

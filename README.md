@@ -8,7 +8,7 @@ RevitBIMFusion is an Autodesk Revit add-in for BIM automation and design tooling
 - **Explicit composition:** host-owned `AppServices` wires services, command handlers, and WorkerBridge executors.
 - **Structured logging:** `Microsoft.Extensions.Logging` surface backed by the in-house `CommonUtils.Logging` file logger.
 - **Modular structure:** extensible feature-module system.
-- **Three separate export buttons:** PDF / DWG / NWC on the ribbon.
+- **Single ribbon button** (`Worker`) — the only entry point. All exports (PDF, DWG, NWC) are driven by an external orchestrator through the `TaskFile`/`ResultFile` JSON contract.
 - **WorkerBridge:** integration with an external BIM Worker orchestrator (Telegram Bot) through a JSON contract.
 - **Cross-target support:** .NET Framework 4.7/4.8 and .NET 8.0-windows.
 

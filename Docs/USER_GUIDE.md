@@ -1,6 +1,6 @@
 # RevitBIMFusion — User Guide
 
-**RevitBIMFusion** is an Autodesk Revit add-in for Revit 2019-2026. It automates sheet export to PDF, DWG, and NWC, and also supports Worker mode for external automation.
+**RevitBIMFusion** is an Autodesk Revit add-in for Revit 2019-2026. It exposes a single **Worker** button; all exports (PDF, DWG, NWC) are driven by an external orchestrator through the `TaskFile`/`ResultFile` JSON contract. The add-in has no per-format buttons on the ribbon.
 
 ---
 
@@ -21,7 +21,7 @@
    - **Current user:** `%APPDATA%\Autodesk\Revit\Addins\{RevitVersion}\`
    - **All users:** `%PROGRAMDATA%\Autodesk\Revit\Addins\{RevitVersion}\`
 3. Make sure the `.addin` file and `.dll` assemblies are in the same folder.
-4. Start Revit. The **BIM Fusion** ribbon tab appears with export and Worker buttons.
+4. Start Revit. The **BIM Fusion** ribbon tab appears with a single **Worker** button.
 
 `{RevitVersion}` is the Revit version:
 - Revit 2019 → `2019`
@@ -34,20 +34,32 @@
 
 ## Usage
 
-After installation, Revit shows the **BIM Fusion** ribbon tab:
+After installation, Revit shows the **BIM Fusion** ribbon tab with a single button:
 
-| Button | Format | Action |
-|--------|--------|--------|
-| **PDF** | `.pdf` | Prints all sheets through an installed virtual PDF printer and merges them into one PDF with bookmarks by sheet number |
-| **DWG** | `.dwg` | Exports each sheet to a separate DWG file |
-| **NWC** | `.nwc` | Exports a 3D view to Navisworks NWC |
-| **Worker** | JSON | Executes a task from `TaskFile` for an external orchestrator |
+| Button | Action |
+|--------|--------|
+| **Worker** | Executes a task from `TaskFile` for an external orchestrator (PDF, DWG, NWC are all available through the worker) |
 
-### Export Flow
+There is no per-format button on the ribbon. All exports go through the WorkerBridge: the
+external orchestrator starts Revit with a `TaskFile`, the add-in runs the export, and the
+result is written back as a `ResultFile`. Manual debugging is also possible from the ribbon:
+clicking **Worker** opens a file dialog to pick a `TaskFile` JSON.
+
+### Worker Flow (Production)
+
+1. The orchestrator (Telegram Bot, CI job, custom script) starts Revit with the
+   `TaskFile` path as a CLI argument. Revit must be configured to load the add-in.
+2. The add-in opens the requested `TaskFile.FilePath` with safe `OpenOptions`
+   (audit, detach from central) and runs the export.
+3. The result is written atomically to `TaskFile.ResultFilePath`. The orchestrator
+   reads the `ResultFile` JSON for status, output paths, and error details.
+
+### Worker Flow (Manual Debug)
 
 1. Open a project in Revit.
-2. Click one of the three export buttons on the **BIM Fusion** tab.
-3. Wait for completion. Files are written to the `Export` folder next to the Revit project:
+2. Click the **Worker** button on the **BIM Fusion** tab.
+3. Pick a `TaskFile` JSON. The add-in runs the export against the active document.
+4. Files are written to the `Export` folder next to the Revit project:
 
 ```
 YourProject/
@@ -60,7 +72,7 @@ YourProject/
 
 ### PDF Notes
 
-- **A supported virtual PDF printer is required.** The add-in currently detects PDF24 and PDFCreator through `VirtualPrinterQueue`; if neither is installed, the PDF button is unavailable.
+- **A supported virtual PDF printer is required.** The add-in currently detects PDF24 and PDFCreator through `VirtualPrinterQueue`; if neither is installed, the PDF task fails with an explicit error.
 - All sheets are merged into **one PDF file** with bookmarks by sheet number/name.
 - Sheets of any size are supported, including A4, A3, A2, A1, A0, and custom sizes.
 - Mixed portrait/landscape sheets are printed in separate format groups so each group receives the correct Revit `PrintSetting`.
@@ -104,7 +116,9 @@ Logs are retained for **31 days**. Each file is capped at **10 MB**.
 
 ## Worker Mode for Automation
 
-RevitBIMFusion supports **BIM Worker** mode: an external orchestrator starts Revit and sends export commands through JSON files.
+RevitBIMFusion is built around the **BIM Worker** mode: an external orchestrator starts
+Revit and sends export commands through JSON files. The **Worker** ribbon button exists
+to support manual debugging — the add-in has no other UI surface for export.
 
 In this mode:
 - Revit starts with Worker task CLI arguments.
@@ -113,7 +127,7 @@ In this mode:
 - Logs are written to `WorkerBridge.log`.
 - The executor is selected through `RevitBIMFusion/appsettings.json`: `Production` for real export, `Mock` for bridge-scenario debugging.
 
-This mode is **not required** for normal ribbon-button usage.
+For the full JSON contract see [`BimPluginContract.md`](BimPluginContract.md).
 
 ---
 
@@ -125,7 +139,7 @@ This mode is **not required** for normal ribbon-button usage.
 2. Check the Revit version. The add-in build must match your Revit version.
 3. Check the logs in `Documents\RevitBIMFusion\`.
 
-### The PDF Button Is Unavailable or Export Reports That No Virtual PDF Printer Is Available
+### The PDF Task Fails With "No Virtual PDF Printer Available"
 
 Install PDF24 or PDFCreator and restart Revit. The add-in detects installed supported printers automatically.
 
@@ -135,7 +149,7 @@ There is no fixed limit. Exporting 500+ sheets can take several minutes. Progres
 
 ### Can Export Be Cancelled?
 
-Revit does not support cancelling external commands. Export runs until all sheets are processed or until the first error, depending on startup options.
+Revit does not support cancelling external commands. Export runs until all sheets are processed or until the first error, depending on the `continueOnError` option in the `TaskFile.options` block.
 
 ---
 

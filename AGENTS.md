@@ -7,7 +7,7 @@ Code conventions and priorities: [`CODESTYLEGUIDE.md`](CODESTYLEGUIDE.md).
 
 | Module | File | Contents |
 |--------|------|----------|
-| RevitBIMFusion (host) | [`RevitBIMFusion/AGENTS.md`](RevitBIMFusion/AGENTS.md) | `AppServices` composition, ribbon, dispatched commands, availability controllers |
+| RevitBIMFusion (host) | [`RevitBIMFusion/AGENTS.md`](RevitBIMFusion/AGENTS.md) | `AppServices` composition, ribbon (single `Worker` button), `WorkerCommand` |
 | ExportModule | [`ExportModule/AGENTS.md`](ExportModule/AGENTS.md) | Export flow, `IExportProcessor`, adding new formats |
 | WorkerBridge | [`WorkerBridge/AGENTS.md`](WorkerBridge/AGENTS.md) | `TaskFile`/`ResultFile` contract, atomic write, `BimTaskExecutor` |
 | CommonUtils | [`CommonUtils/AGENTS.md`](CommonUtils/AGENTS.md) | logging, file utilities |

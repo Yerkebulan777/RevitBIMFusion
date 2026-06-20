@@ -16,11 +16,6 @@ ExportModule/
 │   ├── SheetExportService.cs              # Sheet iteration with error handling
 │   ├── FileValidator.cs                   # File-created verification with bounded retry
 │   └── PdfMerger.cs                       # PDF merge through iTextSharp + bookmarks
-├── Commands/
-│   ├── ExportSingleHandler.cs             # Base class for single-format handlers
-│   ├── PrinterPdfHandler.cs               # PDF handler, all Revit versions
-│   ├── DwgHandler.cs                      # DWG handler
-│   └── NwcHandler.cs                      # NWC handler
 ├── Core/
 │   ├── IExportProcessor.cs                # Processor contract + ExportType enum
 │   ├── ExportRequest.cs                   # Input DTO, immutable
@@ -72,22 +67,29 @@ Per-group print setup and custom-paper support. Kept separate from Services so s
 | `CustomPaperSizeManager` | Groups sheets and finds/creates paper sizes through WinSpool | `PrinterPdfProcessor` |
 | `PrinterApiWrapper` | P/Invoke wrapper for `OpenPrinter`, `ClosePrinter`, `AddForm`, `DeleteForm`, `GetLastError` | `CustomPaperSizeManager` |
 
-## Ribbon Flow
+## Worker Flow
+
+The legacy `ExportSingleHandler` and per-format `*Handler` classes were removed when the
+PDF/DWG/NWC ribbon buttons were deleted. The processors are still reachable, but only
+through the WorkerBridge:
 
 ```
-Ribbon: PrinterPdfCommand | DwgCommand | NwcCommand
-  └─ RevitCommand<THandler> (RevitUtils.Commands)
-       └─ DI scope -> ExportSingleHandler.Execute(...)
-            ├─ validate active UIDocument
-            ├─ build ExportRequest from document
-            ├─ ExportCoordinator.Export(uidoc, ExportType.Xxx, request)
-            │    ├─ IExportProcessor.CanExport()
-            │    ├─ IExportProcessor.Execute(uidoc, request) -> ExportResult
-            │    └─ ExplorerService.OpenFolder() on success when enabled
-            └─ log elapsed time
+Ribbon: WorkerCommand
+  └─ RevitCommand<WorkerCommandHandler>
+       └─ DI scope -> WorkerCommandHandler.Execute(context, out message)
+            ├─ TaskFilePathResolver.Resolve()  → CLI args, or OpenFileDialog
+            ├─ TaskFileParser.Parse()         → TaskFile
+            ├─ IBimTaskExecutor.Execute(app)  → BimTaskExecutor
+            │    └─ ExportCoordinator.Export(uidoc, ExportType.Xxx, request)
+            │         ├─ IExportProcessor.CanExport()
+            │         ├─ IExportProcessor.Execute(uidoc, request) -> ExportResult
+            │         └─ ExplorerService.OpenFolder() on success when enabled
+            ├─ ResultMapper.ToRevitResult()   → (Result, message)
+            └─ ResultFileWriter.WriteSafe()   → atomic result file
 ```
 
-Each button exports **one format only**. Errors in one format do not block other formats. The PDF button is available on all supported Revit versions, including 2019.
+The processors themselves are unchanged. Each format (PDF/DWG/NWC) is reachable when the
+Worker drives it with the matching `CommandText` in the task file.
 
 ## PrinterPdfProcessor Flow
 
@@ -179,11 +181,12 @@ All processors write to `{BaseExportDirectory}\{FolderName}\`. By default, `Expo
 
 1. Create `Processors/{Fmt}ExportProcessor.cs` implementing `IExportProcessor`.
 2. Add a value to `ExportType` in `Core/IExportProcessor.cs`.
-3. Create `{Fmt}Handler : ExportSingleHandler`.
-4. Create `{Fmt}Command : RevitCommand<{Fmt}Handler>` in the host dispatched commands.
-5. Construct the processor in `AppServices.Initialize()` and add handler creation in `AppServices.ResolveHandlerType(...)`.
-6. Add a ribbon button in `RibbonPanelBuilder`.
-7. Update `AGENTS.md` and relevant `Docs/*.md` files when behavior or public contracts change.
+3. Add the command name to `_commandMap` in `RevitBIMFusion/Infrastructure/Worker/BimTaskExecutor.cs`.
+4. Construct the processor in `AppServices.Initialize()`.
+5. Update `AGENTS.md` and relevant `Docs/*.md` files when behavior or public contracts change.
+
+The legacy steps 3–6 (handler, dispatched command, ribbon button) are no longer applicable —
+formats are reachable only through the WorkerBridge.
 
 ## Static Analysis Snapshot (2026-06-16)
 
