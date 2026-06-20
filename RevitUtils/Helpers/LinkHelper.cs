@@ -23,31 +23,28 @@ internal static class LinkHelper
                     {
                         string linkTypeName = linkType.Name;
 
-                        lock (doc)
+                        if (!linkNames.ContainsKey(linkTypeName))
                         {
-                            if (!linkNames.ContainsKey(linkTypeName))
+                            linkNames.Add(linkTypeName, linkType);
+
+                            AttachmentType attachmentType = linkType.AttachmentType;
+
+                            bool isLoaded = RevitLinkType.IsLoaded(doc, linkType.Id);
+
+                            if (!isLoaded && attachmentType == AttachmentType.Overlay)
                             {
-                                linkNames.Add(linkTypeName, linkType);
-
-                                AttachmentType attachmentType = linkType.AttachmentType;
-
-                                bool isLoaded = RevitLinkType.IsLoaded(doc, linkType.Id);
-
-                                if (!isLoaded && attachmentType == AttachmentType.Overlay)
-                                {
-                                    // Если тип наложение удалить
-                                    TryDeleteLink(doc, id, linkTypeName, logger);
-                                }
-                                else if (!isLoaded && attachmentType == AttachmentType.Attachment)
-                                {
-                                    // Если тип прикрепление загрузить
-                                    TryReloadLink(linkType, linkTypeName, logger);
-                                }
-                            }
-                            else
-                            {
+                                // Если тип наложение удалить
                                 TryDeleteLink(doc, id, linkTypeName, logger);
                             }
+                            else if (!isLoaded && attachmentType == AttachmentType.Attachment)
+                            {
+                                // Если тип прикрепление загрузить
+                                TryReloadLink(linkType, linkTypeName, logger);
+                            }
+                        }
+                        else
+                        {
+                            TryDeleteLink(doc, id, linkTypeName, logger);
                         }
                     }
                 }

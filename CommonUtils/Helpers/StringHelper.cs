@@ -87,14 +87,14 @@ public static class StringHelper
         return prev[n];
     }
 
-    public static string NormalizeLength(this string textLine, int lenghtIndex = 100)
+    public static string NormalizeLength(this string textLine, int lengthIndex = 100)
     {
-        if (!string.IsNullOrEmpty(textLine) && textLine.Length > lenghtIndex)
+        if (!string.IsNullOrEmpty(textLine) && textLine.Length > lengthIndex)
         {
             // Ищем последний пробел до указанной длины, чтобы оборвать на границе слова
-            int spaceIndex = textLine.LastIndexOf(' ', lenghtIndex);
+            int spaceIndex = textLine.LastIndexOf(' ', lengthIndex);
 
-            textLine = spaceIndex != -1 ? $"{textLine.Substring(0, spaceIndex).Trim()}..." : $"{textLine.Substring(0, lenghtIndex).Trim()}...";
+            textLine = spaceIndex != -1 ? $"{textLine.Substring(0, spaceIndex).Trim()}..." : $"{textLine.Substring(0, lengthIndex).Trim()}...";
         }
 
         return textLine;

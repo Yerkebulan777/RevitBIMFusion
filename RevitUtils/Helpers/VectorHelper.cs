@@ -6,14 +6,18 @@ public class VectorHelper
 {
     public static XYZ CalculateCentroid(IEnumerable<XYZ> points)
     {
-        XYZ[] pointsArray = points as XYZ[] ?? points.ToArray();
-        int count = pointsArray.Length;
+        double sumX = 0, sumY = 0, sumZ = 0;
+        int count = 0;
 
-        double avgX = pointsArray.Sum(p => p.X) / count;
-        double avgY = pointsArray.Sum(p => p.Y) / count;
-        double avgZ = pointsArray.Sum(p => p.Z) / count;
+        foreach (XYZ p in points)
+        {
+            sumX += p.X;
+            sumY += p.Y;
+            sumZ += p.Z;
+            count++;
+        }
 
-        return new XYZ(avgX, avgY, avgZ);
+        return count > 0 ? new XYZ(sumX / count, sumY / count, sumZ / count) : XYZ.Zero;
     }
 
     public static XYZ CalculateAverageDirection(IEnumerable<XYZ> directions)

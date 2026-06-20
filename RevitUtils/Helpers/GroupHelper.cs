@@ -10,8 +10,6 @@ public static class GroupHelper
     {
         Dictionary<string, List<string>> groupInfos = [];
 
-        CleanupUnusedGroupTypes(doc, logger);
-
         TransactionHelper.CreateTransaction(doc, "UngroupAllGroups", () =>
         {
             var groups = new FilteredElementCollector(doc).OfClass(typeof(Group)).OfType<Group>().ToList();
@@ -53,7 +51,7 @@ public static class GroupHelper
             {
                 try
                 {
-                    if (grt.Groups.Size == 0 || grt.Groups.IsEmpty)
+                    if (grt.Groups.IsEmpty)
                     {
                         _ = doc.Delete(grt.Id);
                     }

@@ -27,30 +27,27 @@ public static class SolidHelper
     }
 
 
-    public static Solid? GetSolid(this Element element, in Transform global, double tolerance = 0.005)
+    public static Solid? GetSolid(this Element element, in Transform global, double minVolume = 0.005)
     {
-        Solid? result = null;
-
-        if (element.IsValidObject)
+        if (!element.IsValidObject)
         {
-            GeometryElement geomElem = element.get_Geometry(new Options());
-            foreach (GeometryObject obj in geomElem.GetTransformed(global))
-            {
-                if (obj is Solid solid && solid.Faces.Size > 0)
-                {
-                    double volume = solid.Volume;
+            return null;
+        }
 
-                    if (volume > tolerance)
-                    {
-                        tolerance = volume;
-                        result = solid;
-                        break;
-                    }
-                }
+        Solid? largest = null;
+        double largestVolume = 0;
+
+        GeometryElement geomElem = element.get_Geometry(new Options());
+        foreach (GeometryObject obj in geomElem.GetTransformed(global))
+        {
+            if (obj is Solid solid && solid.Faces.Size > 0 && solid.Volume > minVolume && solid.Volume > largestVolume)
+            {
+                largestVolume = solid.Volume;
+                largest = solid;
             }
         }
 
-        return result;
+        return largest;
     }
 
 
@@ -209,34 +206,7 @@ public static class SolidHelper
             }
         }
 
-        XYZ centroid = ComputeCentroidFromPoints(points);
-
-        return centroid;
-    }
-
-
-    private static XYZ ComputeCentroidFromPoints(IEnumerable<XYZ> points)
-    {
-        XYZ centroid = XYZ.Zero;
-        XYZ[] pointsArray = points as XYZ[] ?? points.ToArray();
-        if (pointsArray.Length > 0)
-        {
-            double sumX = 0;
-            double sumY = 0;
-            double sumZ = 0;
-            int count = 0;
-
-            foreach (XYZ point in pointsArray)
-            {
-                sumX += point.X;
-                sumY += point.Y;
-                sumZ += point.Z;
-                count++;
-            }
-
-            centroid = new XYZ(sumX / count, sumY / count, sumZ / count);
-        }
-        return centroid;
+        return VectorHelper.CalculateCentroid(points);
     }
 
 

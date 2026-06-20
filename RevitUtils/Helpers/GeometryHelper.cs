@@ -7,26 +7,19 @@ public static class GeometryHelper
 {
     public static XYZ GetLocationPoint(Element element)
     {
-        XYZ locationPoint = XYZ.Zero;
-
-        BoundingBoxXYZ bbox = element.get_BoundingBox(null);
-
         if (element.Location is LocationPoint locationPnt)
         {
-            locationPoint = locationPnt.Point;
+            return locationPnt.Point;
         }
+
         if (element.Location is LocationCurve locationCurve)
         {
-            locationPoint = locationCurve.Curve.Evaluate(0.5, true);
+            return locationCurve.Curve.Evaluate(0.5, true);
         }
 
-        if (bbox != null && bbox.Enabled)
-        {
-            XYZ bboxCenter = (bbox.Min + bbox.Max) * 0.5;
-            locationPoint = (locationPoint + bboxCenter) * 0.5;
-        }
-
-        return locationPoint;
+        // ponytail: bbox centre as fallback when no LocationPoint/LocationCurve.
+        BoundingBoxXYZ bbox = element.get_BoundingBox(null);
+        return bbox is { Enabled: true } ? (bbox.Min + bbox.Max) * 0.5 : XYZ.Zero;
     }
 
     public static List<Element> GetElementsInRoom(IList<Element> elements, Room room)

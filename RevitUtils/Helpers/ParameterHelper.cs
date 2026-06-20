@@ -42,37 +42,14 @@ public static class ParameterHelper
 
     private static bool SetValue(Parameter parameter, object value)
     {
-        switch (parameter.StorageType)
+        // ponytail: direct type match only — Convert fallback hides type bugs.
+        return parameter.StorageType switch
         {
-            case StorageType.Double:
-
-                if (value is double doubleVal)
-                {
-                    return parameter.Set(doubleVal);
-                }
-                return parameter.Set(Convert.ToDouble(value));
-
-            case StorageType.Integer:
-
-                if (value is int intVal)
-                {
-                    return parameter.Set(intVal);
-                }
-
-                return parameter.Set(Convert.ToInt32(value));
-
-            case StorageType.String:
-
-                if (value is string strVal)
-                {
-                    return parameter.Set(strVal);
-                }
-
-                return parameter.Set(Convert.ToString(value));
-
-            default:
-                return false;
-        }
+            StorageType.Double => value is double doubleVal && parameter.Set(doubleVal),
+            StorageType.Integer => value is int intVal && parameter.Set(intVal),
+            StorageType.String => value is string strVal && parameter.Set(strVal),
+            _ => false,
+        };
     }
 
 
