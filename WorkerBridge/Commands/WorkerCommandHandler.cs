@@ -66,7 +66,9 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
                 // HTML-отчет (столбец Elements, errorDetails) показывает реальную коренную причину
                 // при первой неисправности, а не после ручного прогула InnerException.
                 logger.LogError(ex, "Execution failed for task {Path}", taskFilePath);
+
                 string errorMessage = $"AddIn failed: {ex.Message}";
+
                 if (ex is TypeInitializationException && ex.InnerException is not null)
                 {
                     errorMessage = $"AddIn failed: {ex.InnerException.GetType().Name}: {ex.InnerException.Message}";
