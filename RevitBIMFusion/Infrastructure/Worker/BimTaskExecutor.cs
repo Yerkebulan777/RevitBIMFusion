@@ -18,49 +18,54 @@ public sealed class BimTaskExecutor(ExportCoordinator exportCoordinator, ILogger
 
     public ResultFile Execute(UIApplication application, TaskFile task)
     {
-        if (!task.FilePath.EndsWith(".rvt", StringComparison.OrdinalIgnoreCase))
+        if (File.Exists(task.FilePath))
         {
-            logger.LogWarning("Invalid file extension: {Path}", task.FilePath);
-            return ResultFile.Failed($"Invalid file: expected .rvt extension, got: {task.FilePath}");
-        }
+            UIDocument? uidoc = null;
 
-        if (!File.Exists(task.FilePath))
-        {
-            logger.LogWarning("BIM file not found: {Path}", task.FilePath);
-            return ResultFile.Failed($"File not found: {task.FilePath}");
-        }
+            JsonElement? options = task.Options;
 
-        if (!_commandMap.TryGetValue(task.CommandText, out ExportType exportType))
-        {
-            logger.LogWarning("Unknown BIM command: {Command}", task.CommandText);
-            return ResultFile.Failed($"NotImplemented: {task.CommandText}. See BimPluginContract Commands for supported list.");
-        }
+            var fileInfo = new FileInfo(task.FilePath);
 
-        JsonElement? options = task.Options;
-        bool stopOnFirstError = !GetBoolOption(options, "continueOnError");
-        bool openFolder = GetBoolOption(options, "openFolder");
-
-        ModelPath modelPath = ModelPathUtils.ConvertUserVisiblePathToModelPath(task.FilePath);
-        OpenOptions openOptions = CreateWorkerOpenOptions();
-        Document? document = null;
-
-        try
-        {
-            logger.LogInformation("Opening Revit file with Audit={Audit} and DetachFromCentralOption={DetachOption}: {Path}",
-                openOptions.Audit, openOptions.DetachFromCentralOption, task.FilePath);
-
-            document = application.Application.OpenDocumentFile(modelPath, openOptions);
-            var uidoc = new UIDocument(document);
-
-            return ExecuteExport(uidoc, exportType, options, openFolder, stopOnFirstError);
-        }
-        finally
-        {
-            if (document is not null && document.IsValidObject)
+            if (fileInfo.Extension.Equals(".rvt", StringComparison.OrdinalIgnoreCase))
             {
-                _ = document.Close(false);
+                if (_commandMap.TryGetValue(task.CommandText, out ExportType exportType))
+                {
+                    bool openFolder = GetBoolOption(options, "openFolder");
+
+                    bool stopOnFirstError = !GetBoolOption(options, "continueOnError");
+
+                    ModelPath modelPath = ModelPathUtils.ConvertUserVisiblePathToModelPath(task.FilePath);
+
+                    OpenOptions openOptions = CreateWorkerOpenOptions();
+
+                    try
+                    {
+                        logger.LogInformation("Opening Revit file with : {Path}", task.FilePath);
+
+                        uidoc = application.OpenAndActivateDocument(modelPath, openOptions, true);
+
+                        return ExecuteExport(uidoc, exportType, options, openFolder, stopOnFirstError);
+                    }
+                    finally
+                    {
+                        if (uidoc is not null && uidoc.IsValidObject && uidoc.Document.Close(false))
+                        {
+                            // Log that the document was closed successfully
+                        }
+                    }
+                }
+
+                logger.LogWarning("Unknown BIM command: {Command}", task.CommandText);
+                return ResultFile.Failed($"NotImplemented: {task.CommandText}.");
             }
+
+            logger.LogWarning("Invalid file extension: {Path}", task.FilePath);
+            return ResultFile.Failed($"Invalid file: expected .rvt extension, got: {fileInfo.Extension}");
+
         }
+
+        logger.LogWarning("BIM file not found: {Path}", task.FilePath);
+        return ResultFile.Failed($"File not found: {task.FilePath}");
     }
 
     private ResultFile ExecuteExport(UIDocument uidoc, ExportType exportType, JsonElement? options, bool openFolder, bool stopOnFirstError)
@@ -69,12 +74,7 @@ public sealed class BimTaskExecutor(ExportCoordinator exportCoordinator, ILogger
 
         ExportResult result = exportCoordinator.Export(uidoc, exportType, request);
 
-        if (!result.IsSuccess)
-        {
-            return ResultFile.Failed(result.Message);
-        }
-
-        return ResultFile.Done(result.OutputPath);
+        return !result.IsSuccess ? ResultFile.Failed(result.Message) : ResultFile.Done(result.OutputPath);
     }
 
     private static OpenOptions CreateWorkerOpenOptions()
@@ -92,17 +92,12 @@ public sealed class BimTaskExecutor(ExportCoordinator exportCoordinator, ILogger
 
     private static bool GetBoolOption(JsonElement? options, string name)
     {
-        if (options is not { ValueKind: JsonValueKind.Object } obj)
+        if (options is { ValueKind: JsonValueKind.Object } obj)
         {
-            return false;
-        }
-
-        foreach (JsonProperty property in obj.EnumerateObject())
-        {
-            if (string.Equals(property.Name, name, StringComparison.OrdinalIgnoreCase))
-            {
-                return property.Value.ValueKind == JsonValueKind.True;
-            }
+            // Найдите свойство с указанным именем и верните его логическое значение, если оно найдено.
+            return obj.EnumerateObject()
+                .Where(property => string.Equals(property.Name, name, StringComparison.OrdinalIgnoreCase))
+                .Select(property => property.Value.ValueKind == JsonValueKind.True).FirstOrDefault();
         }
 
         return false;
