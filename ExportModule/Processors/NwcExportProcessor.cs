@@ -139,7 +139,14 @@ public sealed class NwcExportProcessor : SheetProcessorBase
 
         doc.Export(exportDir, fileName, options);
 
-        return new NwcExportResult(File.Exists(outputPath), outputPath, new FileInfo(outputPath).Length);
+        bool fileExists = File.Exists(outputPath);
+        
+        if (!fileExists)
+        {
+            _logger.LogWarning("NWC doc.Export completed but file was not created at {OutputPath}", outputPath);
+        }
+
+        return new NwcExportResult(fileExists, outputPath, fileExists ? new FileInfo(outputPath).Length : 0);
     }
 
     private (View3D? view, bool wasCreated) FindOrCreate3DView(Document doc, string viewName)
