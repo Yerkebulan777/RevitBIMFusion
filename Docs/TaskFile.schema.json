@@ -13,7 +13,7 @@
     },
     "commandText": {
       "type": "string",
-      "description": "Код команды: PDF, DWG, NWC, IFC, BIMDOC, CLASHREP, AUTORES.",
+      "description": "Код команды: PDF, DWG, NWC, IFC.",
       "minLength": 1
     },
     "filePath": {
@@ -34,33 +34,13 @@
             "continueOnError": {
               "type": "boolean",
               "description": "Если true, AddIn продолжает обработку листов после ошибки."
-            },
-            "openFolder": {
-              "type": "boolean",
-              "description": "Если true, AddIn открывает папку результата после успешного экспорта. Default для WorkerBridge: false."
-            },
-            "addBookmarks": {
-              "type": "boolean",
-              "description": "PDF option. Сейчас логируется как принятая опция; прямое подключение к PDF-процессору запланировано отдельно."
-            },
-            "paperFormat": {
-              "type": "string",
-              "description": "PDF option. Сейчас логируется как принятая опция; текущий PDF-процессор сам определяет формат бумаги по листам."
-            },
-            "orientation": {
-              "type": "string",
-              "description": "PDF option. Сейчас логируется как принятая опция; текущий PDF-процессор сам определяет ориентацию по листам."
-            },
-            "dpi": {
-              "type": "number",
-              "description": "PDF option. Сейчас логируется как принятая опция; текущий PDF-процессор использует настройки качества печати Revit."
             }
           },
-          "additionalProperties": true
+          "additionalProperties": false
         },
         { "type": "null" }
       ],
-      "description": "Расширяемые параметры команды. AddIn читает whitelist ключей и игнорирует неизвестные."
+      "description": "Поддерживаемые параметры команды. Неизвестные ключи не входят в контракт."
     }
   },
   "examples": [

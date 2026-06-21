@@ -30,8 +30,6 @@ public sealed class BimTaskExecutor(ExportCoordinator exportCoordinator, ILogger
             {
                 if (_commandMap.TryGetValue(task.CommandText, out ExportType exportType))
                 {
-                    bool openFolder = GetBoolOption(options, "openFolder");
-
                     bool stopOnFirstError = !GetBoolOption(options, "continueOnError");
 
                     ModelPath modelPath = ModelPathUtils.ConvertUserVisiblePathToModelPath(task.FilePath);
@@ -44,7 +42,7 @@ public sealed class BimTaskExecutor(ExportCoordinator exportCoordinator, ILogger
 
                         uidoc = application.OpenAndActivateDocument(modelPath, openOptions, true);
 
-                        return ExecuteExport(uidoc, exportType, options, openFolder, stopOnFirstError);
+                        return ExecuteExport(uidoc, exportType, options, stopOnFirstError);
                     }
                     finally
                     {
@@ -68,9 +66,13 @@ public sealed class BimTaskExecutor(ExportCoordinator exportCoordinator, ILogger
         return ResultFile.Failed($"File not found: {task.FilePath}");
     }
 
-    private ResultFile ExecuteExport(UIDocument uidoc, ExportType exportType, JsonElement? options, bool openFolder, bool stopOnFirstError)
+    private ResultFile ExecuteExport(UIDocument uidoc, ExportType exportType, JsonElement? options, bool stopOnFirstError)
     {
-        var request = ExportRequest.FromDocument(uidoc.Document, openFolder, stopOnFirstError, options);
+        var request = ExportRequest.FromDocument(
+            uidoc.Document,
+            openFolderAfterExport: false,
+            stopOnFirstError: stopOnFirstError,
+            taskOptions: options);
 
         ExportResult result = exportCoordinator.Export(uidoc, exportType, request);
 

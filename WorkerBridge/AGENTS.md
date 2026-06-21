@@ -73,7 +73,7 @@ WorkerCommand (RevitBIMFusion/Commands/Dispatched/)
 - **`ResultFile.Status` is the `ResultStatus` enum** (`Done`, `Failed`, `Cancelled`), serialized to JSON as `"done"`/`"failed"`/`"cancelled"` through `JsonStringEnumConverter(JsonNamingPolicy.CamelCase)`. Do not compare it to raw strings.
 - **`task.FilePath`** is validated in `BimTaskExecutor.Execute`: it must have the `.rvt` extension and exist on disk.
 - **Revit file open safety:** any automated WorkerBridge flow that opens `task.FilePath` must use Revit `OpenOptions` with `Audit = true` and detach from central before processing (for workshared models, prefer `DetachAndPreserveWorksets` unless explicitly documented otherwise). Never process the original central/local file in-place.
-- **`task.Options`** reads only the whitelist: `continueOnError`, `openFolder`; PDF-related keys (`addBookmarks`, `paperFormat`, `orientation`, `dpi`) are logged as follow-up. Unknown keys are ignored.
+- **`task.Options`** is a closed contract whitelist: `continueOnError`. Unknown keys are outside the contract. `openFolder`, `addBookmarks`, `paperFormat`, `orientation`, and `dpi` must not appear in TaskFile.
 
 ## Host Wiring
 

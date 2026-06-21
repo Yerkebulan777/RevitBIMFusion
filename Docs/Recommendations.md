@@ -22,7 +22,7 @@ Inside `RevitUtils`, first check `Nice3point.Revit.Extensions`. If it already pr
 
 ### 2.2 Keep WorkerBridge Options Whitelisted
 
-`TaskFile.options` must remain a whitelist contract, not a free-form configuration surface for the whole add-in. Currently supported keys are `continueOnError` and `openFolder`; PDF-related keys are logged as follow-up. Before adding keys, update:
+`TaskFile.options` must remain a closed whitelist contract, not a free-form configuration surface for the whole add-in. Currently supported key is `continueOnError`. Before adding keys, update:
 
 - `Docs/BimPluginContract.md`
 - `WorkerBridge/AGENTS.md`
@@ -32,7 +32,7 @@ Inside `RevitUtils`, first check `Nice3point.Revit.Extensions`. If it already pr
 
 WorkerBridge must be safe for server execution:
 
-- `openFolder` defaults to `false`
+- WorkerBridge never opens Explorer after export
 - errors return through `ResultFile`, not UI dialogs
 - long operations provide progress or diagnostics
 - logs include `commandId` / correlation context when available

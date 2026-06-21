@@ -30,7 +30,7 @@ The add-in reads `TaskFile`, executes the command, and atomically writes `Result
 | `commandText` | `string` | yes | Command type: `PDF`, `DWG`, `NWC`; see supported commands below |
 | `filePath` | `string` | yes | Absolute path to the `.rvt` file. The add-in validates `.rvt` extension and file existence. Revit files opened by automated worker flows must always be opened with audit enabled and detached from central before processing. |
 | `resultFilePath` | `string` | yes | Absolute path where the add-in **must** write `ResultFile` |
-| `options` | `JsonElement?` | no | Extensible JSON object for additional parameters. It is typed as `System.Text.Json.JsonElement?` to preserve complex JSON shape during deserialization. Supported keys are listed below; unknown keys are ignored. |
+| `options` | `JsonElement?` | no | Closed JSON object for supported command parameters. Supported keys are listed below. Unknown keys are outside the contract. |
 
 ### Revit File Open Safety
 
@@ -40,18 +40,19 @@ This rule protects the source `.rvt` from accidental central/local modification 
 
 ### Supported `options`
 
-`BimTaskExecutor` reads only a small whitelist of keys. Names are compared case-insensitively.
+`TaskFile.options` is a closed whitelist. Names are compared case-insensitively by the add-in.
 
 | Key | Type | Default | Commands | Description |
 |-----|------|---------|----------|-------------|
 | `continueOnError` | `bool` | `false` | PDF, DWG | If `true`, sheet export continues after an error. Inside the add-in this maps to `StopOnFirstError = false`. |
-| `openFolder` | `bool` | `false` for WorkerBridge | PDF, DWG, NWC | If `true`, Explorer opens after a successful export. Usually keep `false` for headless/TelegramBot execution. |
-| `addBookmarks` | `bool` | `true` | PDF | Currently logged as an accepted option; direct PDF processor wiring is follow-up work. Bookmarks are always enabled by current code. |
-| `paperFormat` | `string` | auto | PDF | Currently logged as an accepted option; current code auto-detects paper size per sheet group. |
-| `orientation` | `string` | auto | PDF | Currently logged as an accepted option; current code auto-detects orientation per sheet group. |
-| `dpi` | `number` | driver/Revit default | PDF | Currently logged as an accepted option; current code uses Revit print quality defaults. |
 
-Unknown keys remain in `ExportRequest.TaskOptions`, but processors may ignore them.
+Unknown keys are outside the TaskFile contract and must not be written by Worker/server code. WorkerBridge never opens Explorer after export, and `openFolder` must not appear in TaskFile.
+
+PDF export behavior is owned by the add-in code, not TaskFile options:
+
+- bookmarks are always enabled by the current PDF merge path;
+- paper format and orientation are auto-detected from sheet sizes;
+- DPI/print quality comes from Revit and the selected virtual printer.
 
 ---
 
