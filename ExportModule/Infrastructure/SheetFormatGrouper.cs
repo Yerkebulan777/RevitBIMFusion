@@ -1,0 +1,101 @@
+using Autodesk.Revit.DB;
+using Microsoft.Extensions.Logging;
+using RevitUtils.Models;
+using System.Globalization;
+
+namespace ExportModule.Infrastructure;
+
+/// <summary>Группировка листов по физическому формату (ISO A0-A4 или Custom WxH) и ориентации.</summary>
+public sealed class SheetFormatGrouper(ILogger<SheetFormatGrouper> logger)
+{
+    private static readonly (double MinMm, double MaxMm, string Name)[] _isoFormats =
+    [
+        (841, 1189, "A0"),
+        (594, 841, "A1"),
+        (420, 594, "A2"),
+        (297, 420, "A3"),
+        (210, 297, "A4"),
+    ];
+
+    private const int SheetSizeToleranceMm = 5;
+
+    /// <summary>Группирует листы по формату.</summary>
+    public IReadOnlyList<SheetFormatGroup> Group(IReadOnlyList<SheetModel> sheets)
+    {
+        Dictionary<(string FormatName, PageOrientationType Orientation), SheetFormatGroup> groups = [];
+
+        foreach (SheetModel sheet in sheets)
+        {
+            if (TryNormalizeSheetSize(sheet, out double minSide, out double maxSide))
+            {
+                sheet.MinSideMm = minSide;
+                sheet.MaxSideMm = maxSide;
+
+                string formatName = ResolveFormatName(minSide, maxSide);
+                SheetFormatGroup group = GetOrCreateGroup(groups, formatName, sheet);
+                group.Sheets.Add(sheet);
+            }
+            else
+            {
+                logger.LogWarning("Skipping sheet with invalid size: {Sheet} (W={Width}mm, H={Height}mm)",
+                    sheet.SheetNumber, sheet.WidthInMm, sheet.HeightInMm);
+            }
+        }
+
+        List<SheetFormatGroup> result = [.. groups.Values];
+        logger.LogInformation("Grouped {SheetCount} sheets into {GroupCount} format groups", sheets.Count, result.Count);
+        return result;
+    }
+
+    private static string ResolveFormatName(double minSide, double maxSide)
+    {
+        foreach ((double minMm, double maxMm, string name) in _isoFormats)
+        {
+            if (IsApproximatelyEqual(minSide, minMm) && IsApproximatelyEqual(maxSide, maxMm))
+            {
+                return name;
+            }
+        }
+
+        return $"Custom {minSide.ToString("F0", CultureInfo.InvariantCulture)} x {maxSide.ToString("F0", CultureInfo.InvariantCulture)}";
+    }
+
+    private static bool IsApproximatelyEqual(double value, double target) => Math.Abs(value - target) < SheetSizeToleranceMm;
+
+    /// <summary>Нормализует размеры листа: short side, long side, оба округлены до целых мм. Возвращает false, если размеры не валидны.</summary>
+    private static bool TryNormalizeSheetSize(SheetModel sheet, out double minSide, out double maxSide)
+    {
+        if (sheet.WidthInMm > SheetSizeToleranceMm && sheet.HeightInMm > SheetSizeToleranceMm)
+        {
+            minSide = Math.Round(Math.Min(sheet.WidthInMm, sheet.HeightInMm), MidpointRounding.AwayFromZero);
+            maxSide = Math.Round(Math.Max(sheet.WidthInMm, sheet.HeightInMm), MidpointRounding.AwayFromZero);
+
+            return true;
+        }
+
+        minSide = maxSide = 0;
+        return false;
+    }
+
+    private static SheetFormatGroup GetOrCreateGroup(Dictionary<(string FormatName, PageOrientationType Orientation), SheetFormatGroup> groups, string formatName, SheetModel sheet)
+    {
+        (string formatName, PageOrientationType Orientation) key = (formatName, sheet.Orientation);
+
+        if (groups.TryGetValue(key, out SheetFormatGroup? existing))
+        {
+            return existing;
+        }
+
+        SheetFormatGroup created = new()
+        {
+            FormatName = formatName,
+            MinSideMm = sheet.MinSideMm,
+            MaxSideMm = sheet.MaxSideMm,
+            Orientation = sheet.Orientation,
+        };
+
+        groups[key] = created;
+
+        return created;
+    }
+}

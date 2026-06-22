@@ -18,7 +18,8 @@ public static class AppServices
     private static DirectoryService? _directoryService;
     private static SheetExportService? _sheetExportService;
     private static PrintSettingsManager? _printSettingsManager;
-    private static PaperSizeManager? _customPaperSizeManager;
+    private static SheetFormatGrouper? _sheetFormatGrouper;
+    private static PaperSizeManager? _paperSizeManager;
     private static DwgExportProcessor? _dwgProcessor;
     private static NwcExportProcessor? _nwcProcessor;
     private static PrinterPdfProcessor? _pdfProcessor;
@@ -46,48 +47,43 @@ public static class AppServices
 
             ConfigureLogging();
 
-            try
-            {
-                // ── 1. Leaf services (depend only on loggers) ──────────
-                _directoryService = new DirectoryService(AppLoggerFactory.CreateLogger<DirectoryService>());
-                _sheetExportService = new SheetExportService(AppLoggerFactory.CreateLogger<SheetExportService>());
-                _printSettingsManager = new PrintSettingsManager(AppLoggerFactory.CreateLogger<PrintSettingsManager>());
-                _customPaperSizeManager = new PaperSizeManager(AppLoggerFactory.CreateLogger<PaperSizeManager>());
+            // ── 1. Leaf services (depend only on loggers) ──────────
+            _directoryService = new DirectoryService(AppLoggerFactory.CreateLogger<DirectoryService>());
+            _sheetExportService = new SheetExportService(AppLoggerFactory.CreateLogger<SheetExportService>());
+            _printSettingsManager = new PrintSettingsManager(AppLoggerFactory.CreateLogger<PrintSettingsManager>());
+            _sheetFormatGrouper = new SheetFormatGrouper(AppLoggerFactory.CreateLogger<SheetFormatGrouper>());
+            _paperSizeManager = new PaperSizeManager(AppLoggerFactory.CreateLogger<PaperSizeManager>());
 
-                // ── 2. Processors ──────────────────────────────────────
-                _dwgProcessor = new DwgExportProcessor(
-                    AppLoggerFactory.CreateLogger<DwgExportProcessor>(),
-                    _sheetExportService,
-                    _directoryService);
+            // ── 2. Processors ──────────────────────────────────────
+            _dwgProcessor = new DwgExportProcessor(
+                AppLoggerFactory.CreateLogger<DwgExportProcessor>(),
+                _sheetExportService,
+                _directoryService);
 
-                _nwcProcessor = new NwcExportProcessor(
-                    AppLoggerFactory.CreateLogger<NwcExportProcessor>(),
-                    _directoryService);
+            _nwcProcessor = new NwcExportProcessor(
+                AppLoggerFactory.CreateLogger<NwcExportProcessor>(),
+                _directoryService);
 
-                _pdfProcessor = new PrinterPdfProcessor(
-                    AppLoggerFactory.CreateLogger<PrinterPdfProcessor>(),
-                    _directoryService,
-                    _sheetExportService,
-                    _printSettingsManager,
-                    _customPaperSizeManager);
+            _pdfProcessor = new PrinterPdfProcessor(
+                AppLoggerFactory.CreateLogger<PrinterPdfProcessor>(),
+                _directoryService,
+                _sheetExportService,
+                _printSettingsManager,
+                _sheetFormatGrouper,
+                _paperSizeManager);
 
-                // ── 3. Coordinator ─────────────────────────────────────
-                IExportProcessor[] processors = [_dwgProcessor, _nwcProcessor, _pdfProcessor];
-                _exportCoordinator = new ExportCoordinator(processors, AppLoggerFactory.CreateLogger<ExportCoordinator>());
+            // ── 3. Coordinator ─────────────────────────────────────
+            IExportProcessor[] processors = [_dwgProcessor, _nwcProcessor, _pdfProcessor];
+            _exportCoordinator = new ExportCoordinator(processors, AppLoggerFactory.CreateLogger<ExportCoordinator>());
 
-                // ── 4. Executor (only caller is WorkerBridge) ──────────
-                _executor = CreateExecutor();
+            // ── 4. Executor (only caller is WorkerBridge) ──────────
+            _executor = CreateExecutor();
 
-                // ── 5. Publish resolver LAST — only when everything is ready ─
-                HandlerRegistry.SetResolver(ResolveHandlerType);
+            // ── 5. Publish resolver LAST — only when everything is ready ─
+            HandlerRegistry.SetResolver(ResolveHandlerType);
 
-                Volatile.Write(ref _initialized, 1);
-            }
-            catch
-            {
-                // Leave _initialized at 0 so a retry (OnStartup rollback + reload) can recover.
-                throw;
-            }
+            // _initialized остаётся 0 при исключении выше — retry (OnStartup rollback + reload) может восстановиться.
+            Volatile.Write(ref _initialized, 1);
         }
     }
 
@@ -133,13 +129,14 @@ public static class AppServices
 
     private static IBimTaskExecutor CreateExecutor() => new BimTaskExecutor(_exportCoordinator!, AppLoggerFactory.CreateLogger<BimTaskExecutor>());
 
-    private static bool IsDebug() =>
+    private static bool IsDebug()
+    {
 #if DEBUG
-        true;
+        return true;
 #else
         return false;
 #endif
-
+    }
 
     private static void HookUnhandledExceptions() => AppDomain.CurrentDomain.UnhandledException += OnUnhandledException;
 
@@ -157,18 +154,19 @@ public static class AppServices
                 logger.Fatal("Domain unhandled exception: {0}", args.ExceptionObject);
             }
         }
-        catch
+        catch (Exception logEx)
         {
-            // Intentionally swallowed — last line of defence.
+            // Last line of defence — file logger itself failed, fall back to Debug output.
+            System.Diagnostics.Debug.WriteLine($"Logger failed during unhandled exception handling: {logEx}");
         }
 
         try
         {
             BimLogManager.Shutdown();
         }
-        catch
+        catch (Exception shutdownEx)
         {
-            // Nothing more to do.
+            System.Diagnostics.Debug.WriteLine($"BimLogManager.Shutdown failed: {shutdownEx}");
         }
     }
 }

@@ -14,64 +14,58 @@ internal sealed class VirtualPrinterQueue : IDisposable
     /// <summary>Таймаут ожидания захвата виртуального принтера. Значение 5 минут выбрано как компромисс между ожиданием освобождения принтера и обратной связью для пользователя.</summary>
     private static readonly TimeSpan PrinterAcquireTimeout = TimeSpan.FromMinutes(5);
 
-    private readonly VirtualPrinterBase[] _installed;
-    private readonly Mutex[] _mutexes;
+    private readonly (VirtualPrinterBase Printer, Mutex Mutex)[] _slots;
     private readonly int _acquiredIndex;
     private bool _disposed;
 
     public static IReadOnlyList<VirtualPrinterBase> All => _allPrinters;
 
-    public VirtualPrinterBase Printer => _installed[_acquiredIndex];
+    public VirtualPrinterBase Printer => _slots[_acquiredIndex].Printer;
 
-    private VirtualPrinterQueue(VirtualPrinterBase[] installed, Mutex[] mutexes, int acquiredIndex)
+    private VirtualPrinterQueue((VirtualPrinterBase Printer, Mutex Mutex)[] slots, int acquiredIndex)
     {
-        _mutexes = mutexes;
-        _installed = installed;
+        _slots = slots;
         _acquiredIndex = acquiredIndex;
     }
 
     /// <summary>Ожидает любой свободный принтер из установленных. Возвращает null при таймауте.</summary>
     public static VirtualPrinterQueue? TryAcquire(TimeSpan? timeout = null)
     {
-        VirtualPrinterBase[] installed = [.. _allPrinters.Where(p => p.IsInstalled())];
+        (VirtualPrinterBase Printer, Mutex Mutex)[] slots =
+        [
+            .. _allPrinters.Where(p => p.IsInstalled())
+                .Select(p => (p, new Mutex(false, $@"Global\VirtualPrinter_{p.PrinterName}")))
+        ];
 
-        if (installed.Length != 0)
+        if (slots.Length == 0)
         {
-            Mutex[] mutexes = [.. installed.Select(p => new Mutex(false, $@"Global\VirtualPrinter_{p.PrinterName}"))];
-
-            int idx;
-
-            try
-            {
-                idx = WaitHandle.WaitAny(mutexes, timeout ?? PrinterAcquireTimeout);
-            }
-            catch (AbandonedMutexException ex)
-            {
-                idx = ex.MutexIndex;
-                // Освободить остальные mutex'ы для предотвращения deadlock в других процессах
-                for (int i = 0; i < mutexes.Length; i++)
-                {
-                    if (i != idx)
-                    {
-                        mutexes[i].Dispose();
-                    }
-                }
-            }
-
-            if (idx == WaitHandle.WaitTimeout)
-            {
-                foreach (Mutex m in mutexes)
-                {
-                    m.Dispose();
-                }
-
-                return null;
-            }
-
-            return new VirtualPrinterQueue(installed, mutexes, idx);
+            return null;
         }
 
-        return null;
+        Mutex[] handles = [.. slots.Select(s => s.Mutex)];
+
+        int idx;
+        try
+        {
+            idx = WaitHandle.WaitAny(handles, timeout ?? PrinterAcquireTimeout);
+        }
+        catch (AbandonedMutexException ex)
+        {
+            // Прежний владелец (другой процесс Revit) завершился аварийно — мьютекс всё равно наш.
+            idx = ex.MutexIndex;
+        }
+
+        if (idx == WaitHandle.WaitTimeout)
+        {
+            foreach (Mutex m in handles)
+            {
+                m.Dispose();
+            }
+
+            return null;
+        }
+
+        return new VirtualPrinterQueue(slots, idx);
     }
 
     public void Dispose()
@@ -85,13 +79,13 @@ internal sealed class VirtualPrinterQueue : IDisposable
 
         try
         {
-            _mutexes[_acquiredIndex].ReleaseMutex();
+            _slots[_acquiredIndex].Mutex.ReleaseMutex();
         }
         finally
         {
-            foreach (Mutex m in _mutexes)
+            foreach ((_, Mutex mutex) in _slots)
             {
-                m.Dispose();
+                mutex.Dispose();
             }
         }
     }

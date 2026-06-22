@@ -78,7 +78,7 @@ public sealed class PrintSettingsManager(ILogger<PrintSettingsManager> logger)
         {
             PrintManager printManager = doc.PrintManager;
 
-            EnsurePrinterSelected(printManager, printerName);
+            PrintDriverSelector.EnsureSelected(printManager, printerName);
 
             printManager.PrintSetup.CurrentPrintSetting = printManager.PrintSetup.InSession;
 
@@ -121,15 +121,6 @@ public sealed class PrintSettingsManager(ILogger<PrintSettingsManager> logger)
     {
         pp.PaperSize = revitPaperSize;
         pp.PageOrientation = orientation;
-    }
-
-    private static void EnsurePrinterSelected(PrintManager printManager, string printerName)
-    {
-        if (!string.IsNullOrWhiteSpace(printerName)
-            && !printManager.PrinterName.Equals(printerName, StringComparison.OrdinalIgnoreCase))
-        {
-            printManager.SelectNewPrintDriver(printerName);
-        }
     }
 
     private static PaperSize? FindRevitPaperSize(PrintManager printManager, string paperName)

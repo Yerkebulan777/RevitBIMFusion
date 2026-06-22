@@ -19,6 +19,7 @@ public sealed class PrinterPdfProcessor(
     DirectoryService directoryService,
     SheetExportService sheetExportService,
     PrintSettingsManager printSettingsManager,
+    SheetFormatGrouper sheetFormatGrouper,
     PaperSizeManager paperSizeManager) : SheetProcessorBase(directoryService, logger)
 {
     public override ExportType Type => ExportType.Pdf;
@@ -68,7 +69,7 @@ public sealed class PrinterPdfProcessor(
 
         List<SheetModel> printed = [];
 
-        IReadOnlyList<SheetFormatGroup> groups = paperSizeManager.Group(sheets);
+        IReadOnlyList<SheetFormatGroup> groups = sheetFormatGrouper.Group(sheets);
 
         try
         {
@@ -96,10 +97,7 @@ public sealed class PrinterPdfProcessor(
     {
         PrintManager printManager = doc.PrintManager;
 
-        if (!printManager.PrinterName.Equals(printer.PrinterName, StringComparison.OrdinalIgnoreCase))
-        {
-            printManager.SelectNewPrintDriver(printer.PrinterName);
-        }
+        PrintDriverSelector.EnsureSelected(printManager, printer.PrinterName);
 
         printManager.PrintToFile = true;
 
