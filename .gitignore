@@ -15,6 +15,12 @@ obj/
 # Editors
 .vscode/
 .idea/
+.vs/
+
+# Tool and agent directories
+.gitnexus/
+.claude/
+.omo/
 
 # OS generated files
 .DS_Store
@@ -27,6 +33,10 @@ x64/
 x86/
 build/
 dist/
+*.binlog
+
+# Windows reserved filename
+nul
 
 # NuGet packages
 *.nupkg
