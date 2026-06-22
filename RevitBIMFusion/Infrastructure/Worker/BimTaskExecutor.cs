@@ -20,52 +20,50 @@ public sealed class BimTaskExecutor(ExportCoordinator exportCoordinator, ILogger
 
     public ResultFile Execute(UIApplication application, TaskFile task)
     {
-        if (File.Exists(task.FilePath))
+        if (!File.Exists(task.FilePath))
         {
-            UIDocument? uidoc = null;
-
-            JsonElement? options = task.Options;
-
-            var fileInfo = new FileInfo(task.FilePath);
-
-            if (fileInfo.Extension.Equals(".rvt", StringComparison.OrdinalIgnoreCase))
-            {
-                if (_commandMap.TryGetValue(task.CommandText, out ExportType exportType))
-                {
-                    bool stopOnFirstError = !GetBoolOption(options, "continueOnError");
-
-                    ModelPath modelPath = ModelPathUtils.ConvertUserVisiblePathToModelPath(task.FilePath);
-
-                    OpenOptions openOptions = CreateWorkerOpenOptions();
-
-                    try
-                    {
-                        logger.LogInformation("Opening Revit file with : {Path}", task.FilePath);
-
-                        uidoc = application.OpenAndActivateDocument(modelPath, openOptions, true);
-
-                        return ExecuteExport(uidoc, exportType, options, stopOnFirstError);
-                    }
-                    finally
-                    {
-                        if (uidoc is not null && uidoc.IsValidObject && uidoc.Document.Close(false))
-                        {
-                            // Log that the document was closed successfully
-                        }
-                    }
-                }
-
-                logger.LogWarning("NotImplemented: {0}", task.CommandText);
-                return ResultFile.Failed($"NotImplemented: {task.CommandText}.");
-            }
-
-            logger.LogWarning("Invalid file extension: {0}", fileInfo.Extension);
-            return ResultFile.Failed($"Invalid file extension: {fileInfo.Extension}");
-
+            logger.LogWarning("File not found: {0}", task.FilePath);
+            return ResultFile.Failed($"File not found: {task.FilePath}");
         }
 
-        logger.LogWarning("File not found: {0}", task.FilePath);
-        return ResultFile.Failed($"File not found: {task.FilePath}");
+        var fileInfo = new FileInfo(task.FilePath);
+
+        if (!fileInfo.Extension.Equals(".rvt", StringComparison.OrdinalIgnoreCase))
+        {
+            logger.LogWarning("Invalid file extension: {0}", fileInfo.Extension);
+            return ResultFile.Failed($"Invalid file extension: {fileInfo.Extension}");
+        }
+
+        if (!_commandMap.TryGetValue(task.CommandText, out ExportType exportType))
+        {
+            logger.LogWarning("NotImplemented: {0}", task.CommandText);
+            return ResultFile.Failed($"NotImplemented: {task.CommandText}.");
+        }
+
+        JsonElement? options = task.Options;
+        bool stopOnFirstError = !GetBoolOption(options, "continueOnError");
+
+        ModelPath modelPath = ModelPathUtils.ConvertUserVisiblePathToModelPath(task.FilePath);
+
+        OpenOptions openOptions = CreateWorkerOpenOptions();
+
+        UIDocument? uidoc = null;
+
+        try
+        {
+            logger.LogInformation("Opening Revit file with : {Path}", task.FilePath);
+
+            uidoc = application.OpenAndActivateDocument(modelPath, openOptions, true);
+
+            return ExecuteExport(uidoc, exportType, options, stopOnFirstError);
+        }
+        finally
+        {
+            if (uidoc is not null && uidoc.IsValidObject && !uidoc.Document.Close(false))
+            {
+                logger.LogWarning("Failed to close document: {Path}", task.FilePath);
+            }
+        }
     }
 
     private ResultFile ExecuteExport(UIDocument uidoc, ExportType exportType, JsonElement? options, bool stopOnFirstError)
@@ -94,10 +92,13 @@ public sealed class BimTaskExecutor(ExportCoordinator exportCoordinator, ILogger
     {
         if (options is { ValueKind: JsonValueKind.Object } obj)
         {
-            // Найдите свойство с указанным именем и верните его логическое значение, если оно найдено.
-            return obj.EnumerateObject()
-                .Where(property => string.Equals(property.Name, name, StringComparison.OrdinalIgnoreCase))
-                .Select(property => property.Value.ValueKind == JsonValueKind.True).FirstOrDefault();
+            foreach (JsonProperty property in obj.EnumerateObject())
+            {
+                if (string.Equals(property.Name, name, StringComparison.OrdinalIgnoreCase))
+                {
+                    return property.Value.ValueKind == JsonValueKind.True;
+                }
+            }
         }
 
         return false;
