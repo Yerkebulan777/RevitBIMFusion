@@ -47,17 +47,6 @@ public sealed class PrintSettingsManager(ILogger<PrintSettingsManager> logger)
         printManager.Apply();
     }
 
-    /// <summary>Сбрасывает InSession PrintSetting к драйверу принтера.</summary>
-    public static void RestoreDefaultSettings(Document doc, string printerName)
-    {
-        PrintManager printManager = doc.PrintManager;
-
-        PrintDriverSelector.EnsureSelected(printManager, printerName);
-
-        printManager.PrintSetup.CurrentPrintSetting = printManager.PrintSetup.InSession;
-
-        printManager.Apply();
-    }
 
     /// <summary>Переключает CurrentPrintSetting на InSession (transient).</summary>
     private static IPrintSetting EnsureInSessionPrintSetting(PrintManager printManager)

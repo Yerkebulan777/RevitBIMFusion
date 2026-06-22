@@ -5,7 +5,6 @@ namespace ExportModule.Infrastructure.Printers;
 internal sealed class Pdf24VirtualPrinter : VirtualPrinterBase
 {
     private const string RegPath = @"SOFTWARE\PDF24\Services\PDF";
-
     public override string PrinterName => "PDF24";
 
     public override void Initialize(string outputDirectory)
@@ -18,22 +17,21 @@ internal sealed class Pdf24VirtualPrinter : VirtualPrinterBase
         key.SetValue("AutoSaveOverwriteFile", 1, RegistryValueKind.DWord);
         key.SetValue("AutoSaveUseFileChooser", 0, RegistryValueKind.DWord);
         key.SetValue("AutoSaveOpenDir", 0, RegistryValueKind.DWord);
-        key.SetValue("AutoSaveFilename", "$fileName");
         key.SetValue("AutoSaveProfile", "default/medium");
+        key.SetValue("AutoSaveFilename", "$fileName");
     }
 
-    public override void Restore()
+    public override void ResetToDefaults()
     {
-        using RegistryKey? key = TryOpenKeyForRestore(RegPath);
-        if (key is null)
-        {
-            return;
-        }
-
         string desktop = Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
-        key.SetValue("AutoSaveDir", desktop);
-        key.SetValue("AutoSaveUseFileCmd", 0, RegistryValueKind.DWord);
-        key.SetValue("ShellCmd", string.Empty);
-        key.SetValue("AutoSaveFilename", "$fileName");
+        using RegistryKey? key = TryOpenKeyForRestore(RegPath);
+
+        if (key is not null)
+        {
+            key.SetValue("AutoSaveDir", desktop);
+            key.SetValue("ShellCmd", string.Empty);
+            key.SetValue("AutoSaveFilename", "$fileName");
+            key.SetValue("AutoSaveUseFileCmd", 0, RegistryValueKind.DWord);
+        }
     }
 }

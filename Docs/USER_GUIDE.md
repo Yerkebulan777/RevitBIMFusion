@@ -10,8 +10,7 @@
 
 | Program | Version |
 |---------|---------|
-| Autodesk Revit | 2019, 2023, 2024, 2025, or 2026 |
-| Windows | 10 or 11, 64-bit |
+| Autodesk Revit | 2019, 2023, 2024, 2025, 2026 |
 | PDF virtual printer | PDF24 or PDFCreator |
 
 ### Install the Add-In

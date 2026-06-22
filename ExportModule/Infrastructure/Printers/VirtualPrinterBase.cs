@@ -30,7 +30,7 @@ internal abstract class VirtualPrinterBase
     public abstract void Initialize(string outputDirectory);
 
     /// <summary>Восстанавливает настройки реестра по умолчанию.</summary>
-    public abstract void Restore();
+    public abstract void ResetToDefaults();
 
     /// <summary>Открывает (создаёт) ключ реестра для настройки принтера. Бросает с понятным сообщением при отказе доступа.</summary>
     protected static RegistryKey OpenKeyOrThrow(string path)

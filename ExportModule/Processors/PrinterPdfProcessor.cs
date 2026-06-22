@@ -26,7 +26,7 @@ public sealed class PrinterPdfProcessor(
     public override string FileExtension => ".pdf";
     public override string FolderName => "03_PDF";
 
-    private ErrorCollector _errors = null!;
+    private readonly ErrorCollector _errors = new();
 
     /// <summary>Доступен, если установлен хотя бы один виртуальный принтер.</summary>
     public override bool CanExport(UIDocument uidoc) => VirtualPrinterQueue.All.Any(p => p.IsInstalled());
@@ -60,12 +60,10 @@ public sealed class PrinterPdfProcessor(
         PrintManager printManager = SetupPrintManager(doc, printer, tempPath);
 
         // Цветность одна для всего экспорта — ставится один раз
-        printSettingsManager.SetColorMode(doc, request.IsColorEnabled);
+        PrintSettingsManager.SetColorMode(doc, request.IsColorEnabled);
 
         // Шаг 3: Сгруппировать листы по формату и напечатать каждую группу
         logger.LogInformation("Starting PDF printer export {SheetCount} sheets, printer: {Printer}", sheets.Count, printerName);
-
-        _errors = new();
 
         List<SheetModel> printed = [];
 
@@ -80,9 +78,7 @@ public sealed class PrinterPdfProcessor(
         }
         finally
         {
-            printer.Restore();
-            printSettingsManager.RestoreDefaultSettings(doc, printerName);
-
+            printer.ResetToDefaults();
         }
 
         // Шаг 5: Слить temp-файлы и вернуть результат
@@ -108,29 +104,28 @@ public sealed class PrinterPdfProcessor(
 
     private void PrintFormatGroup(Document doc, PrintManager printManager, string printerName, SheetFormatGroup group, ExportRequest request, string tempPath, List<SheetModel> printed)
     {
-        // 3a: Убедиться, что PaperSize существует для данного формата
-        if (!paperSizeManager.GetOrCreatePaperSize(printerName, group, out SysPaperSize? paperSize))
+        // Убедиться, что PaperSize существует для данного формата
+        if (paperSizeManager.GetOrCreatePaperSize(printerName, group, out SysPaperSize? paperSize))
+        {
+            // Настроить параметры печати для этого формата.
+            // SetupPrintSetting бросает исключение при ошибке настройки — это setup-код,
+            // и сбой должен пробрасываться, чтобы стек-трейс дошёл до Telegram-бота.
+            printSettingsManager.SetupPrintSetting(doc, group, paperSize!);
+
+            // Напечатать все листы группы
+            SheetExportBatchResult result = sheetExportService.ExportSheets(group.Sheets,
+                sheet => TryPrintSingleSheet(sheet, doc, printManager, request.RevitFileName, tempPath, printed),
+                stopOnFirstError: request.StopOnFirstError);
+
+            if (result.Errors.HasErrors)
+            {
+                _errors.AddError("Format {0}: {1} error(s): {2}", group.FormatName, result.Errors.Count, result.Errors.ToString());
+            }
+        }
+        else
         {
             _errors.AddError("Skipping format group, failed to find or create paper size for {0}.", group.FormatName);
             logger.LogWarning("Skipping format group, failed to find or create paper size for {0}.", group.FormatName);
-
-            return;
-        }
-
-        // 3b: Настроить параметры печати для этого формата.
-        // SetupPrintSetting бросает исключение при ошибке настройки — это setup-код,
-        // и сбой должен пробрасываться, чтобы стек-трейс дошёл до Telegram-бота.
-        printSettingsManager.SetupPrintSetting(doc, group, paperSize);
-
-        // 3c: Напечатать все листы группы
-        SheetExportBatchResult groupResult = sheetExportService.ExportSheets(group.Sheets,
-            sheet => TryPrintSingleSheet(sheet, doc, printManager, request.RevitFileName, tempPath, printed),
-            stopOnFirstError: request.StopOnFirstError);
-
-        if (groupResult.Errors.HasErrors)
-        {
-            _errors.AddError("Format {0}: {1} error(s): {2}",
-                group.FormatName, groupResult.Errors.Count, groupResult.Errors.ToString().TrimEnd());
         }
     }
 
@@ -167,50 +162,41 @@ public sealed class PrinterPdfProcessor(
         return false;
     }
 
-    private ExportResult MergeAndReturn(
-        string exportDir,
-        List<SheetModel> sheets,
-        int groupCount,
-        List<SheetModel> printed,
-        string revitFileName)
+    private ExportResult MergeAndReturn(string exportDir, List<SheetModel> sheets, int groupCount, List<SheetModel> printed, string revitFileName)
     {
-        if (printed.Count == 0)
+        if (printed.Count != 0)
         {
-            return ExportResult.Failure(
-                $"No sheets printed. {_errors.ToStringWithSummary("All groups failed")}",
-                sheetsCount: sheets.Count, errorsCount: _errors.Count);
+            // Сортировать по порядку из Project Browser перед merge
+            List<SheetModel> ordered = SheetBrowserSorter.SortByBrowserOrder(printed, x => x.GetEffectiveSortKey(), printed[0].IsBrowserDescending);
+
+            string finalPath = Path.Combine(exportDir, $"{revitFileName}{FileExtension}");
+            bool merged = PdfMerger.Combine(ordered, finalPath, logger);
+
+            PathHelper.CleanupFiles(paths: ordered.Select(x => x.TempFilePath), logger: logger);
+
+            if (!merged)
+            {
+                return ExportResult.Failure(
+                    $"PDF merge failed after {printed.Count}/{sheets.Count} sheets printed. "
+                    + _errors.ToStringWithSummary("Merge failed"),
+                    sheetsCount: sheets.Count, errorsCount: _errors.Count);
+            }
+
+            if (_errors.HasErrors)
+            {
+                return ExportResult.Failure(
+                    $"Exported {printed.Count}/{sheets.Count} sheets to {finalPath}. "
+                    + _errors.ToStringWithSummary("Partial success"),
+                    sheetsCount: sheets.Count, errorsCount: _errors.Count);
+            }
+
+            logger.LogInformation(
+                "PDF export completed across {GroupCount} format groups: {Output}",
+                groupCount, PathHelper.SanitizeForLog(finalPath));
+
+            return ExportResultBuilder.FromSingleFile(finalPath, sheets.Count);
         }
 
-        // Сортировать по порядку из Project Browser перед merge
-        List<SheetModel> ordered = SheetBrowserSorter.SortByBrowserOrder(
-            printed,
-            x => x.GetEffectiveSortKey(),
-            printed[0].IsBrowserDescending);
-
-        string finalPath = Path.Combine(exportDir, $"{revitFileName}{FileExtension}");
-        bool merged = PdfMerger.Combine(ordered, finalPath, logger);
-        PathHelper.CleanupFiles(ordered.Select(x => x.TempFilePath), logger);
-
-        if (!merged)
-        {
-            return ExportResult.Failure(
-                $"PDF merge failed after {printed.Count}/{sheets.Count} sheets printed. "
-                + _errors.ToStringWithSummary("Merge failed"),
-                sheetsCount: sheets.Count, errorsCount: _errors.Count);
-        }
-
-        if (_errors.HasErrors)
-        {
-            return ExportResult.Failure(
-                $"Exported {printed.Count}/{sheets.Count} sheets to {finalPath}. "
-                + _errors.ToStringWithSummary("Partial success"),
-                sheetsCount: sheets.Count, errorsCount: _errors.Count);
-        }
-
-        logger.LogInformation(
-            "PDF export completed across {GroupCount} format groups: {Output}",
-            groupCount, PathHelper.SanitizeForLog(finalPath));
-
-        return ExportResultBuilder.FromSingleFile(finalPath, sheets.Count);
+        return ExportResult.Failure($"No sheets printed. {_errors.ToStringWithSummary("All groups failed")}", sheets.Count, _errors.Count);
     }
 }

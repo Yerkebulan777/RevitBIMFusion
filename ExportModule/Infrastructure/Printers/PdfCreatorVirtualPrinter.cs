@@ -28,7 +28,7 @@ internal sealed class PdfCreatorVirtualPrinter : VirtualPrinterBase
         openViewer.SetValue("OpenWithPdfArchitect", "False");
     }
 
-    public override void Restore()
+    public override void ResetToDefaults()
     {
         using RegistryKey? key = TryOpenKeyForRestore(RegPath);
         if (key is null)
