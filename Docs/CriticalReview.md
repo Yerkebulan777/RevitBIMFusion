@@ -1,4 +1,5 @@
-# Critical Review: статус замечаний по TelegramBot
+льные пункты поясн#понятнее
+ Critical Review: статус замечаний по TelegramBot
 
 ## Внешние code review (cross-project)
 
@@ -10,9 +11,6 @@
 
 **Файл:** `C:\Users\y.zhumabayev\Yandex.Disk\Repository\RevitBIMFusion\ExportModule\Infrastructure\PrintSettingsManager.cs`
 **Дата:** 2026-06-22
-**Применённые безопасные правки:**
-1. `NotImplementedException` → `KeyNotFoundException` в `FindRevitPaperSize` (строка 107). Семантика "не реализовано" неверна — метод реализован, но запрошенный paper size не найден в текущем print driver. В проекте исключение нигде не перехватывается по типу, поведение для вызывающего кода идентично (исключение пробрасывается наверх).
-
 **Класс замечаний:** не требуют немедленного исправления, рассмотреть при следующем рефакторинге.
 
 ---
@@ -40,16 +38,12 @@
 
 ---
 
-#### Категория 3: Error Handling — частично OK
+#### Категория 3: Error Handling
 
 **[E1] Нет защиты от `printManager.Apply()` при отсутствии InSession**
 - Местоположение: `SetupPrintSetting` (строки 27-36), `SetColorMode` (строки 46-51)
 - Суть: `EnsureInSessionPrintSetting` берёт `printSetup.InSession` без проверки на `null`. Если Revit по какой-то причине не инициализировал InSession (например, при headless экспорте без UI) — будет `NullReferenceException` глубоко в Revit API с непрозрачным stack trace.
 - Действие: оставить как есть. Если потребуется — добавить `ArgumentNullException.ThrowIfNull(printSetup.InSession)` с поясняющим сообщением.
-
-**[E2] `FindRevitPaperSize` — перебор всех `PaperSizes` без раннего выхода при ошибке**
-- Местоположение: строки 97-108
-- Статус: уже исправлено (фикс применён). Исключение теперь `KeyNotFoundException` с информативным сообщением.
 
 ---
 
@@ -84,7 +78,6 @@
 
 ---
 
-**Итог:** применён 1 фикс (`NotImplementedException` → `KeyNotFoundException`).
-Остальное — стилистика, потенциальные улучшения, документирование контрактов.
+**Итог:** все замечания — стилистика, потенциальные улучшения, документирование контрактов.
 Ни одно из замечаний не блокирует merge.
 
