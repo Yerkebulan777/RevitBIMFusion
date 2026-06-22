@@ -125,7 +125,6 @@ See [`CODESTYLEGUIDE.md`](CODESTYLEGUIDE.md) for all coding conventions.
 
 ### 8. Documentation
 
-- [ ] `ROADMAP.md` is updated when a task closes or changes backlog.
 - [ ] `CHANGELOG.md` is updated if the file exists and the change is user-facing.
 - [ ] New modules include `AGENTS.md`.
 - [ ] Contract changes update `Docs/BimPluginContract.md`.

@@ -63,15 +63,14 @@ The add-in writes this file to `task.resultFilePath`.
 ```json
 {
   "status": "done",
-  "outputFiles": ["C:/Export/Sheet-A1.pdf"]
+  "outputFiles": "C:/Export/building.pdf"
 }
 ```
 
 ```json
 {
   "status": "failed",
-  "errorMessage": "Document is not saved",
-  "outputFiles": []
+  "errorMessage": "Document is not saved"
 }
 ```
 
@@ -79,17 +78,18 @@ The add-in writes this file to `task.resultFilePath`.
 {
   "status": "failed",
   "errorMessage": "AddIn failed: Object reference not set to an instance of an object.",
-  "errorDetails": "System.NullReferenceException: ...\n   at WorkerBridge.Commands.WorkerCommandHandler.Execute ...",
-  "outputFiles": []
+  "errorDetails": "System.NullReferenceException: ...\n   at WorkerBridge.Commands.WorkerCommandHandler.Execute ..."
 }
 ```
+
+> `ResultFileWriter` serializes with `JsonIgnoreCondition.WhenWritingNull` — a `null` field (including `outputFiles` on failure) is **omitted from the JSON entirely**, not written as `null` or `[]`.
 
 | Field | Type | Description |
 |-------|------|-------------|
 | `status` | `ResultStatus` enum | `"done"`, `"failed"`, or `"cancelled"`. Serialized as a camelCase JSON string through `JsonStringEnumConverter`. |
 | `errorMessage` | `string?` | Short, human-readable error for the user. Format: `<Category> in <Location>: <reason>`. `null` when `done`. The category is a Russian phrase mapped from the exception type (e.g. `Сбой настройки` for `InvalidOperationException`, `Нет доступа` for `UnauthorizedAccessException`). The location is the first non-system frame from the stack trace. |
 | `errorDetails` | `string?` | Full stack trace / diagnostics from `Exception.ToString()`. `null` when `done` and for expected failures. Filled for every unexpected exception that propagates from the export pipeline. |
-| `outputFiles` | `string[]` | Created file paths. May be empty. |
+| `outputFiles` | `string?` | **Despite the plural name, this is a single nullable path, not an array.** `ResultFile.OutputFiles` and every layer feeding it (`ExportResult.OutputPath`, `BimTaskExecutor`) carry exactly one string end-to-end. For PDF/NWC it is the one merged/exported file. For DWG (one `.dwg` per sheet) it is the **export directory**, not a list of the individual sheet files — the contract currently has no way to report per-sheet DWG paths. `null`/absent when `status` is `failed` with no output produced. |
 
 ### Error Reporting Convention
 
@@ -120,14 +120,14 @@ Revit.exe is launched with command arguments that identify the Revit external co
 >
 > **Do not pass the `.rvt` path as a Revit file-open argument.** The `.rvt` path belongs only in `TaskFile.filePath`; the add-in opens it itself with audit enabled and detach-from-central options. Passing the model path directly to Revit can open the original file before the add-in can apply those safety options.
 
-### ResolveTaskFilePath Flow
+### TaskFilePathResolver.Resolve Flow
 
-`WorkerCommandHandler.ResolveTaskFilePath`:
+`WorkerBridge/Services/TaskFilePathResolver.cs` — `TaskFilePathResolver.Resolve()`:
 
-1. Scans `Environment.GetCommandLineArgs()` and takes the **first existing** argument ending in `.json`.
-2. Does not depend on the JSON argument position, which makes the flow tolerant to argument ordering.
-3. Requires `File.Exists()` for the discovered path.
-4. Falls back to `OpenFileDialog` for manual debugging when no argument is an existing `.json` file.
+1. Reads `Environment.GetCommandLineArgs()`.
+2. Fast path checks a **fixed position**, `args[4]`, and only if `args.Length >= 5`, `args[1]` equals `/command` (case-insensitive), `args[4]` ends with `.json`, the path shape is valid, and the file exists. This is a single positional check, not a scan across all arguments — if any condition fails, it falls straight to step 3.
+   > ⚠ This expects 5 argv positions (`exe`, `/command`, then two more before the json path at index 4). The worked CLI example below shows only 4 positions (`exe`, `/command`, `commandText`, `taskFilePath`) — verify the actual launch command used by the orchestrator against this fixed index before relying on either as ground truth.
+3. Falls back to `OpenFileDialog` for manual debugging — but only when `Environment.UserInteractive` is `true`. On a headless host (server/CI/Telegram-Bot worker) it returns `null` immediately instead of risking a hang on an invisible dialog.
 
 ### Compatibility
 
@@ -141,11 +141,11 @@ Revit.exe is launched with command arguments that identify the Revit external co
 ## How the Add-In Reads TaskFile
 
 1. Revit starts with CLI arguments. The CLI must include the task JSON path, not the `.rvt` as a file-open argument.
-2. `WorkerCommandHandler.ResolveTaskFilePath` finds the JSON argument.
-3. `TaskFileParser.Parse` deserializes JSON and validates required fields: `commandText`, `filePath`, `resultFilePath`.
+2. `TaskFilePathResolver.Resolve()` finds the JSON argument (see the flow above) or returns `null`, which makes `WorkerCommandHandler.Execute` return `Result.Cancelled` without writing a `ResultFile`.
+3. `TaskFileParser.Parse` deserializes JSON and validates required fields (`commandText`, `filePath`, `resultFilePath`) plus the shape of `resultFilePath`. **This call happens before `WorkerCommandHandler`'s `try/finally`** — a parse failure throws out of `Execute` and is caught only by the outer `RevitCommand<THandler>` wrapper (`Result.Failed`, logged), with **no `ResultFile` written**. Treat parse-time failures as outside the "always get a result file" guarantee until that gap is closed.
 4. `BimTaskExecutor.Execute` additionally validates `filePath` (`.rvt` extension + file exists).
-5. `BimTaskExecutor.Execute` opens `filePath` through `Application.OpenDocumentFile(ModelPath, OpenOptions)` with `Audit = true` and `DetachFromCentralOption.DetachAndPreserveWorksets`, runs the export on that detached document, then closes it without saving.
-6. Missing required fields throw `InvalidDataException`.
+5. `BimTaskExecutor.Execute` opens `filePath` through `UIApplication.OpenAndActivateDocument(ModelPath, OpenOptions, activate: true)` with `Audit = true`, `DetachFromCentralOption.DetachAndPreserveWorksets`, and `WorksetConfiguration(OpenAllWorksets)`, runs the export on that detached document, then closes it without saving (`Document.Close(false)` in a `finally`).
+6. Missing required fields throw `InvalidDataException`; an invalid `resultFilePath` shape throws `ArgumentException`. Both happen inside `TaskFileParser.Parse` and inherit the caveat in step 3.
 
 ---
 
@@ -155,20 +155,19 @@ Atomic write uses `.tmp` -> rename in `ResultFileWriter.Write`:
 
 1. Create the `resultFilePath` directory if needed.
 2. Serialize `ResultFile` to `{resultFilePath}.tmp`.
-3. Rename `.tmp` to `resultFilePath`:
-   - .NET 5+ (`REVIT2025`/`REVIT2026`): `File.Move(tmp, resultFilePath, overwrite: true)`
-   - .NET Framework 4.x (`REVIT2019`/`REVIT2023`/`REVIT2024`): `File.Delete(resultFilePath) + File.Move(tmp, resultFilePath)`
+3. `PathHelper.DeleteExistsFile(resultFilePath)` then `File.Move(tmp, resultFilePath)`.
 
-This guarantees atomic result publication from the worker's point of view.
+This is the same `Delete + Move` sequence on **every** target framework — there is no `#if NET5_0_OR_GREATER` branch. `File.Move(src, dst, overwrite: true)` exists only on .NET 5+, so the implementation deliberately stays with the framework-agnostic `Delete + Move` pair instead of branching per target.
 
-`ResultFile` is written for every command outcome: success, expected error, unknown command, invalid JSON, or unexpected executor exception. The implementation uses `try/finally` in `WorkerCommandHandler.Execute` plus `ResultFileWriter.WriteSafe`.
+`ResultFile` is written for every outcome that reaches `WorkerCommandHandler`'s `try/finally`: success, expected (caught) error, unknown command, or unexpected executor exception. It is **not** written for outcomes that happen earlier — see case 5 below. The implementation uses `try/finally` in `WorkerCommandHandler.Execute` plus `ResultFileWriter.WriteSafe`.
 
 ### Cases Where ResultFile Is Not Written to the Primary Path
 
-1. **Task-file selection cancelled** (`OpenFileDialog` -> Cancel). The add-in returns `Result.Cancelled` without writing `ResultFile`. This is only for manual debug; production always passes a task file.
+1. **Task-file selection cancelled** (`OpenFileDialog` -> Cancel, or headless host with `Environment.UserInteractive == false`). `TaskFilePathResolver.Resolve()` returns `null`; the add-in returns `Result.Cancelled` without writing `ResultFile`. This is only for manual debug; production always passes a task file.
 2. **`task.ResultFilePath` is empty or null.** The add-in attempts fallback write to `result_error.json` in the current directory.
 3. **Primary-path write failed** because of permissions, disk space, or file lock. The add-in writes `resultFilePath + ".error.json"` next to the target.
 4. **The add-in cannot start** because Revit crashes or command startup fails before the handler runs. This is outside the contract implementation.
+5. **`TaskFileParser.Parse` throws** (invalid JSON, missing required field, invalid `resultFilePath` shape). This call sits before `WorkerCommandHandler`'s `try/finally`, so no `ResultFile` is written at all — the exception is only caught and logged by the outer `RevitCommand<THandler>` wrapper, which returns `Result.Failed` to Revit with no structured output for the orchestrator. Known gap, not yet fixed.
 
 ---
 

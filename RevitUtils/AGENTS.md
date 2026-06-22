@@ -98,6 +98,8 @@ public sealed class MyHandler(ILogger<MyHandler> logger) : ICommandHandler
 | `SheetModelHelper` | Build `SheetModel` from sheets |
 | `ScheduleHelper` | Schedule export and schedule helpers |
 | `SheetModel` | DTO: sheet + placed views |
+| `SheetValidation` | `HasRequiredSheetName` — validates a sheet has a non-empty name, appends a formatted error otherwise |
+| `SheetBrowserSorter` / `SheetBrowserSortKey` | Sorts a list by Project Browser order (folder path, then number/text key, stable on ties) |
 
 ## Families and Types
 
@@ -114,22 +116,31 @@ public sealed class MyHandler(ILogger<MyHandler> logger) : ICommandHandler
 | `CategoryHelper` | Get categories, check visibility |
 | `CollectorHelper` | Shortcut methods for `FilteredElementCollector` |
 
-## Levels, Groups, Masses
+## Levels and Groups
 
 | Class | Purpose |
 |-------|---------|
 | `LevelHelper` | Find nearest level, create levels |
 | `GroupHelper` | Ungroup and create groups |
-| `MassHelper` | Conceptual mass helpers |
-| `MassVisibility` | Mass visibility management |
 
-## Links and Systems
+## Links and Worksets
 
 | Class | Purpose |
 |-------|---------|
 | `LinkHelper` | Load/reload/status for linked RVT files |
-| `SystemsHelper` | MEP systems: pipes, ducts |
 | `RevitWorksetHelper` | Worksets and worksharing |
+
+## Transactions
+
+| Class | Purpose |
+|-------|---------|
+| `TransactionHelper` | `CreateTransaction(doc, name, action)` — runs `action` inside a transaction with commit/rollback and logging; `CanCreateTransaction(doc)` guard |
+
+## Hosting (`Hosting/`)
+
+| Class | Purpose |
+|-------|---------|
+| `AssemblyResolver` | Resolves DLL version conflicts caused by other Revit add-ins loading older copies of `System.Text.Json`, `Microsoft.Extensions.Logging`, `System.Diagnostics.DiagnosticSource`, etc. into the shared `AppDomain`. `Install()` is idempotent and is called once from `Application.OnStartup()` **before** `AppServices.Initialize()` (logging/DI transitively need the correct versions). |
 
 ## Units
 

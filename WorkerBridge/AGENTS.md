@@ -3,7 +3,7 @@
 > Code conventions and priorities: [`CODESTYLEGUIDE.md`](../CODESTYLEGUIDE.md).
 
 Accepts BIM tasks through the JSON contract (`TaskFile`/`ResultFile`).
-Full contract: [`Docs/BimPluginContract.md`](../Docs/BimPluginContract.md)
+Full contract: [`Docs/BimPluginContract.md`](../Docs/BimPluginContract.md). Step-by-step execution trace: [`Docs/CommandExecutionAlgorithm.md`](../Docs/CommandExecutionAlgorithm.md).
 
 > **Dependencies:** `WorkerBridge` depends on `RevitUtils` for `RevitUtils.Commands` (`ICommandHandler`, `CommandContext`) and on `CommonUtils` for `PathHelper`. The Revit API is available transitively through `Nice3point.Revit.Api.RevitAPIUI` (`PrivateAssets="All"`).
 >
@@ -14,7 +14,7 @@ Full contract: [`Docs/BimPluginContract.md`](../Docs/BimPluginContract.md)
 ```
 WorkerBridge/
 ├── Commands/
-│   └── WorkerCommandHandler.cs     # ICommandHandler, orchestration only (~100 lines)
+│   └── WorkerCommandHandler.cs     # ICommandHandler, orchestration only (~75 lines)
 ├── Services/
 │   ├── TaskFilePathResolver.cs     # CLI args + OpenFileDialog fallback, headless-safe
 │   ├── ResultMapper.cs             # ResultFile → (Revit Result, UI message)
@@ -26,22 +26,11 @@ WorkerBridge/
 
 Host registers IBimTaskExecutor:
   RevitBIMFusion/Infrastructure/Worker/
-  ├── BimTaskExecutor.cs            # Production executor → ExportCoordinator
-  └── MockBimTaskExecutor.cs        # Mock executor for bridge-scenario debugging
+  └── BimTaskExecutor.cs            # the only IBimTaskExecutor implementation → ExportCoordinator
 ```
 
 The real executor (`BimTaskExecutor`) lives in `RevitBIMFusion/Infrastructure/Worker/` because it depends on `ExportCoordinator` from `ExportModule`, which is not referenced by `WorkerBridge`.
-The host selects the executor through `RevitBIMFusion/appsettings.json`:
-
-```json
-{
-  "WorkerBridge": {
-    "ExecutorType": "Production"
-  }
-}
-```
-
-Allowed values are `Production` and `Mock`. `MockBimTaskExecutor` simulates delay and random failures for WorkerBridge debugging without a real export.
+`AppServices.CreateExecutor()` always returns `new BimTaskExecutor(...)` — there is no `appsettings.json`, no config switch, and no mock/test executor in the current code. If WorkerBridge-only debugging without a real export is needed again, add an `IBimTaskExecutor` test double and wire the switch back into `AppServices`; do not assume one exists.
 
 ## Service Layer
 
@@ -58,19 +47,26 @@ Per `code-structure`: `Commands/` owns orchestration, `Services/` owns reusable 
 ```
 WorkerCommand (RevitBIMFusion/Commands/Dispatched/)
   └─ WorkerCommandHandler.Execute(CommandContext, out message)
-       ├─ TaskFilePathResolver.Resolve()  → CLI args, or OpenFileDialog
-       ├─ TaskFileParser.Parse()          → TaskFile, required-field + ResultFilePath shape validation
-       ├─ IBimTaskExecutor.Execute(app)   → execution (BimTaskExecutor opens task.FilePath safely → ExportCoordinator, or Mock)
-       ├─ ResultMapper.ToRevitResult()    → (Result, message)
-       └─ ResultFileWriter.WriteSafe()    ← MUST use this path
+       ├─ TaskFilePathResolver.Resolve()      → CLI args, or OpenFileDialog; null → Result.Cancelled, no ResultFile
+       ├─ TaskFileParser.Parse()              → TaskFile, required-field + ResultFilePath shape validation
+       │                                        ⚠ NOT inside the try/finally below — a parse failure throws
+       │                                          out of Execute and no ResultFile is written for it (see Critical Rules).
+       ├─ try
+       │    ├─ IBimTaskExecutor.Execute(app)  → BimTaskExecutor opens task.FilePath safely → ExportCoordinator
+       │    ├─ catch → WorkerErrorFormatter.FormatUserError(ex) → ResultFile.Failed(message, ex.ToString())
+       │    └─ ResultMapper.ToRevitResult()   → (Result, message)
+       └─ finally
+            ├─ ResultFileWriter.WriteSafe()   ← MUST use this path
+            └─ RevitFileHelper.CloseRevitApplication(...)
 ```
 
 ## Critical Rules
 
 - **`task.ResultFilePath` is the source of truth.** The add-in must write the result exactly there. Never compute the path independently.
-- **Atomic write:** `result.tmp` → rename. `ResultFileWriter` handles this automatically.
+- **Atomic write:** `result.tmp` → `File.Delete(resultFilePath)` + `File.Move(tmp, resultFilePath)` (`ResultFileWriter.Write`). Same code path on every target framework — `overwrite: true` `File.Move` is .NET 5+ only, so the implementation deliberately stays with `Delete + Move` everywhere instead of branching on `#if NET5_0_OR_GREATER`.
+- **`TaskFileParser.Parse()` runs before the `try/finally` in `WorkerCommandHandler.Execute`.** A parse failure (invalid JSON, missing `commandText`/`filePath`/`resultFilePath`, invalid `resultFilePath` shape) throws out of `Execute` without writing a `ResultFile` — it is not covered by the "always write a result" guarantee. Move the call inside the `try` if that gap needs closing.
+- **`ResultFile.OutputFiles` is a single nullable `string`, not an array**, despite the JSON field name. Every layer underneath (`ExportResult.OutputPath`, `BimTaskExecutor.ExecuteExport`) carries exactly one path end-to-end. For DWG (one `.dwg` file per sheet) that one path is the export directory, not a file list — there is currently no way to report individual per-sheet output paths through the contract.
 - **Worker CLI must not pass `task.FilePath` as a Revit file-open argument.** Pass only the task JSON path; `BimTaskExecutor` opens `task.FilePath` itself with safe `OpenOptions`.
-- `File.Move(src, dst, overwrite: true)` is available only on .NET 5+; net48 uses `Delete + Move` behind `#if NET5_0_OR_GREATER`.
 - `WorkerCommandHandler` receives `IBimTaskExecutor` through constructor injection; the host creates it through `AppServices.ResolveHandlerType(...)`.
 - **`ResultFile.Status` is the `ResultStatus` enum** (`Done`, `Failed`, `Cancelled`), serialized to JSON as `"done"`/`"failed"`/`"cancelled"` through `JsonStringEnumConverter(JsonNamingPolicy.CamelCase)`. Do not compare it to raw strings.
 - **`task.FilePath`** is validated in `BimTaskExecutor.Execute`: it must have the `.rvt` extension and exist on disk.
@@ -83,17 +79,16 @@ WorkerCommand (RevitBIMFusion/Commands/Dispatched/)
 // AppServices.ResolveHandlerType:
 return new WorkerCommandHandler(_executor!, AppLoggerFactory.CreateLogger<WorkerCommandHandler>());
 
-// AppServices.CreateExecutor:
-return executorType == "Mock"
-    ? new MockBimTaskExecutor(AppLoggerFactory.CreateLogger<MockBimTaskExecutor>())
-    : new BimTaskExecutor(_exportCoordinator!, AppLoggerFactory.CreateLogger<BimTaskExecutor>());
+// AppServices.CreateExecutor — no config, no switch, one implementation:
+private static IBimTaskExecutor CreateExecutor() =>
+    new BimTaskExecutor(_exportCoordinator!, AppLoggerFactory.CreateLogger<BimTaskExecutor>());
 ```
 
 `IBimTaskExecutor` is selected and owned by the host, **not** by `WorkerBridge`, because executor configuration is the host's responsibility.
 
 ## Add a New Command
 
-Extend `BimTaskExecutor.CommandMap` in `RevitBIMFusion/Infrastructure/Worker/`:
+Extend the private `_commandMap` field on `BimTaskExecutor` in `RevitBIMFusion/Infrastructure/Worker/`:
 
 ```csharp
 ["IFC"] = ExportType.Ifc,

@@ -18,7 +18,7 @@
         <FileVersion>0.4.0.0</FileVersion>
 
         <!--
-            Code analysis (M3 of ROADMAP.md).
+            Code analysis (milestone M3).
             .NET SDK ships Microsoft.CodeAnalysis.NetAnalyzers for TFMs >= net5.0.
             We enable them on R25/R26 only — net47/net48 have stale analyzer surface
             and PolySharp polyfills already trigger false positives.

@@ -6,6 +6,13 @@ Exports the active Revit document to **PDF** through a virtual printer and iText
 
 > **When using the Revit API inside this Tier 3 module:** do not hand-write `new FilteredElementCollector(...)`, `new Transaction(...)`, `LookupParameter`, or `UnitUtils.*` patterns. Use helpers from `RevitUtils.Helpers.*` (Tier 2). If the helper does not exist, add it to `RevitUtils` instead of duplicating the pattern. Full layering rule: [CONTRIBUTING.md -> Dependency Layers](../CONTRIBUTING.md#2-solid-and-architecture).
 
+## Open Recommendations (Not Implemented)
+
+| Doc | Topic |
+|-----|-------|
+| [`Docs/ExportDirectoryDuplication.md`](../Docs/ExportDirectoryDuplication.md) | `GetExportDirectory` duplicated/inconsistent across the three processors |
+| [`Docs/RetryPattern.md`](../Docs/RetryPattern.md) | `FileValidator.VerifyFileWithRetry` uses fixed-delay `Thread.Sleep`; proposal is exponential backoff |
+
 ## Structure
 
 ```
@@ -79,11 +86,11 @@ through the WorkerBridge:
 
 ```
 Ribbon: WorkerCommand
-  └─ RevitCommand<WorkerCommandHandler>
-       └─ DI scope -> WorkerCommandHandler.Execute(context, out message)
+  └─ RevitCommand<WorkerCommandHandler>          # ToolkitResolveScope + HandlerRegistry.Resolve<T>(), no DI container
+       └─ WorkerCommandHandler.Execute(context, out message)
             ├─ TaskFilePathResolver.Resolve()  → CLI args, or OpenFileDialog
             ├─ TaskFileParser.Parse()         → TaskFile
-            ├─ IBimTaskExecutor.Execute(app)  → BimTaskExecutor
+            ├─ IBimTaskExecutor.Execute(app)  → BimTaskExecutor (only implementation)
             │    └─ ExportCoordinator.Export(uidoc, ExportType.Xxx, request)
             │         ├─ IExportProcessor.CanExport()
             │         ├─ IExportProcessor.Execute(uidoc, request) -> ExportResult
@@ -91,6 +98,8 @@ Ribbon: WorkerCommand
             ├─ ResultMapper.ToRevitResult()   → (Result, message)
             └─ ResultFileWriter.WriteSafe()   → atomic result file
 ```
+
+Full step-by-step trace including error handling and ResultFile edge cases: [`Docs/CommandExecutionAlgorithm.md`](../Docs/CommandExecutionAlgorithm.md).
 
 The processors themselves are unchanged. Each format (PDF/DWG/NWC) is reachable when the
 Worker drives it with the matching `CommandText` in the task file.

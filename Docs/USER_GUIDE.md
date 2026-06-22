@@ -21,7 +21,7 @@
    - **Current user:** `%APPDATA%\Autodesk\Revit\Addins\{RevitVersion}\`
    - **All users:** `%PROGRAMDATA%\Autodesk\Revit\Addins\{RevitVersion}\`
 3. Make sure the `.addin` file and `.dll` assemblies are in the same folder.
-4. Start Revit. The **BIM Fusion** ribbon tab appears with a single **Worker** button.
+4. Start Revit. A **RevitBIMFusion** ribbon tab appears with a **Commands** panel holding a single **Worker** button.
 
 `{RevitVersion}` is the Revit version:
 - Revit 2019 → `2019`
@@ -34,7 +34,7 @@
 
 ## Usage
 
-After installation, Revit shows the **BIM Fusion** ribbon tab with a single button:
+After installation, Revit shows the **RevitBIMFusion** ribbon tab with a single button:
 
 | Button | Action |
 |--------|--------|
@@ -57,7 +57,7 @@ clicking **Worker** opens a file dialog to pick a `TaskFile` JSON.
 ### Worker Flow (Manual Debug)
 
 1. Open a project in Revit.
-2. Click the **Worker** button on the **BIM Fusion** tab.
+2. Click the **Worker** button on the **RevitBIMFusion** tab.
 3. Pick a `TaskFile` JSON. The add-in runs the export against the active document.
 4. Files are written to the `Export` folder next to the Revit project:
 
@@ -125,7 +125,6 @@ In this mode:
 - Commands arrive through `TaskFile` JSON.
 - Results are written to `ResultFile` JSON.
 - Logs are written to `WorkerBridge.log`.
-- The executor is selected through `RevitBIMFusion/appsettings.json`: `Production` for real export, `Mock` for bridge-scenario debugging.
 
 For the full JSON contract see [`BimPluginContract.md`](BimPluginContract.md).
 

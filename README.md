@@ -48,6 +48,7 @@ dotnet build -c "Debug.R25"
 |------|----------|
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | Development rules, build, PR process, coding standards |
 | [`Docs/Architecture.md`](Docs/Architecture.md) | Solution architecture, startup flow, command pattern |
+| [`Docs/CommandExecutionAlgorithm.md`](Docs/CommandExecutionAlgorithm.md) | Step-by-step trace of one command execution, from Revit startup to `ResultFile` |
 | [`Docs/BimPluginContract.md`](Docs/BimPluginContract.md) | `TaskFile`/`ResultFile` JSON contract for WorkerBridge |
 | [`Docs/TaskFile.schema.json`](Docs/TaskFile.schema.json), [`Docs/ResultFile.schema.json`](Docs/ResultFile.schema.json) | JSON Schema for the WorkerBridge contract |
 | [`Docs/Performance.md`](Docs/Performance.md) | Performance patterns |

@@ -178,9 +178,11 @@ Each module has its own `AGENTS.md` — load only what's relevant to the task to
 ## Documentation
 
 - [`Docs/Architecture.md`](Docs/Architecture.md) — solution structure, startup flow, command pattern
+- [`Docs/CommandExecutionAlgorithm.md`](Docs/CommandExecutionAlgorithm.md) — step-by-step trace of one command execution, from Revit startup to `ResultFile`
 - [`Docs/BimPluginContract.md`](Docs/BimPluginContract.md) — TaskFile/ResultFile JSON contract (WorkerBridge)
 - [`Docs/Performance.md`](Docs/Performance.md) — performance patterns for large Revit models
 - [`Docs/Recommendations.md`](Docs/Recommendations.md) — strategic recommendations, risk assessment, best practices audit
+- [`Docs/USER_GUIDE.md`](Docs/USER_GUIDE.md) — end-user installation and usage guide
 
 <!-- gitnexus:start -->
 # GitNexus — Code Intelligence

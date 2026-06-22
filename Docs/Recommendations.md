@@ -26,7 +26,6 @@ Inside `RevitUtils`, first check `Nice3point.Revit.Extensions`. If it already pr
 
 - `Docs/BimPluginContract.md`
 - `WorkerBridge/AGENTS.md`
-- `ROADMAP.md` if the change creates follow-up work
 
 ### 2.3 Keep WorkerBridge Server-Safe
 
@@ -66,18 +65,17 @@ Additional rules:
 - Before PR review, build `Debug.R19`, `Debug.R23`, and `Debug.R26`.
 - For WorkerBridge changes, verify JSON Schema and `Docs/BimPluginContract.md`.
 - Update user-facing documentation when behavior changes.
-- When closing roadmap work, remove it from `ROADMAP.md` instead of leaving checked-off backlog items.
 - Treat explicitly dated audit documents as historical snapshots.
 
 ## 4. Risks Before v1.0
 
-| Risk | Severity | Tracking |
-|------|----------|----------|
-| TelegramBot and AddIn diverge on DTO/schema | High | `ROADMAP.md` -> WorkerBridge contract sync |
-| Untrusted `TaskFile` can point to unexpected paths | High | `ROADMAP.md` -> Security & input validation |
-| Installation documentation is missing | Medium | `ROADMAP.md` -> Process quality |
-| Manual Revit API boilerplate keeps growing | Medium | `ROADMAP.md` -> RevitUtils modernization |
-| Headless diagnostics are insufficient | Low | `ROADMAP.md` -> Observability |
+| Risk | Severity |
+|------|----------|
+| TelegramBot and AddIn diverge on DTO/schema | High |
+| Untrusted `TaskFile` can point to unexpected paths | High |
+| Installation documentation is missing | Medium |
+| Manual Revit API boilerplate keeps growing | Medium |
+| Headless diagnostics are insufficient | Low |
 
 ## 5. Recommended PR Order
 

@@ -61,11 +61,16 @@ GitHub Actions workflow: `.github/workflows/build.yml`
 ```
 Revit loads the add-in
   └─ Application.OnStartup()
+       ├─ AssemblyResolver.Install()         -> RevitUtils.Hosting; MUST run first (see below)
        ├─ AppServices.Initialize()           -> services + HandlerRegistry resolver
        └─ RibbonPanelBuilder.Create()        -> single Worker ribbon button
 ```
 
+> `AssemblyResolver.Install()` runs before `AppServices.Initialize()` because the composition root transitively pulls in `Microsoft.Extensions.Logging`/`System.Text.Json`, which can already be loaded at an incompatible version by another Revit add-in sharing the same `AppDomain`. Details: [`RevitUtils/AGENTS.md → Hosting`](../RevitUtils/AGENTS.md).
+>
 > The single dispatched command (`WorkerCommand`) is wrapped in a `ToolkitResolveScope` (see `RevitUtils/AGENTS.md → Commands`). On R23+ the scope delegates to `Nice3point.Revit.Toolkit.Helpers.ResolveHelper.BeginAssemblyResolveScope` for plugin-folder assembly resolution; on R19 the scope is a no-op because the API is absent in the 2019.x toolkit.
+
+Full step-by-step trace from Revit startup through a Worker command execution: [`Docs/CommandExecutionAlgorithm.md`](CommandExecutionAlgorithm.md).
 
 ## Command Pattern
 
@@ -176,7 +181,7 @@ WorkerCommand
        └─ ResultFileWriter
 ```
 
-`BimTaskExecutor` lives in `RevitBIMFusion/Infrastructure/Worker/` and delegates to `ExportCoordinator` from `ExportModule`. The executor is selected in `AppServices.CreateExecutor()` through `RevitBIMFusion/appsettings.json`: `WorkerBridge.ExecutorType = "Production"` creates `BimTaskExecutor`; `"Mock"` creates `MockBimTaskExecutor`.
+`BimTaskExecutor` lives in `RevitBIMFusion/Infrastructure/Worker/` and delegates to `ExportCoordinator` from `ExportModule`. `AppServices.CreateExecutor()` always constructs `BimTaskExecutor` — there is no `appsettings.json` and no alternate/mock executor in the current code.
 
 WorkerBridge is a bridge, not a feature module. It adapts an external system to the add-in.
 

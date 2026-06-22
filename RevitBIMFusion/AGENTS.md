@@ -24,15 +24,18 @@ RevitBIMFusion/
 
 ```
 Revit loads the add-in
-  └─ Application.OnStartup(UIControlledApplication)
+  └─ Application.OnStartup()
+       ├─ AssemblyResolver.Install()                # RevitUtils.Hosting — MUST run first, see note below
        ├─ AppServices.Initialize()
        │    ├─ ConfigureLogging()                  # CommonUtils.Logging files under Documents/RevitBIMFusion
        │    ├─ construct export services/processors/coordinator
-       │    ├─ IBimTaskExecutor = BimTaskExecutor
+       │    ├─ IBimTaskExecutor = new BimTaskExecutor(...)   # only implementation; no config switch
        │    └─ HandlerRegistry.SetResolver(...)
        └─ RibbonPanelBuilder.Create(uiApp)
-            └─ panel.AddPushButton<WorkerCommand>(...)
+            └─ panel.AddPushButton<WorkerCommand>(" Worker ")   # panel "Commands" on the "RevitBIMFusion" ribbon tab
 ```
+
+`AssemblyResolver.Install()` must run before `AppServices.Initialize()`: the composition root transitively pulls in `Microsoft.Extensions.Logging`/`System.Text.Json`, which fail to resolve correctly if another add-in already loaded an incompatible version into the shared `AppDomain`. See [`RevitUtils/AGENTS.md → Hosting`](../RevitUtils/AGENTS.md).
 
 > Each dispatched command runs inside a `ToolkitResolveScope` (see `RevitUtils/AGENTS.md → Commands`) so assemblies living in the add-in folder resolve automatically on R23+ via `Nice3point.Revit.Toolkit.ResolveHelper`. On R19 the scope is a no-op because the API is not present in the 2019.x toolkit.
 

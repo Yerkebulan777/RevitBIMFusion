@@ -1,6 +1,6 @@
 # EditorConfig: https://editorconfig.org
 # Enforces RevitBIMFusion coding standards (DRY / KISS / YAGNI).
-# Format documented in CONTRIBUTING.md, milestone M3 of ROADMAP.md.
+# Format documented in CONTRIBUTING.md, milestone M3.
 #
 # Rule index (see CONTRIBUTING.md for full text + examples):
 #   - "Best Practices: DRY / KISS / YAGNI"     — root-level design rules
