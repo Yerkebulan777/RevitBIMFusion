@@ -6,7 +6,7 @@ namespace CommonUtils.FileSystem;
 public static class PathHelper
 {
     // ponytail: Distinct() removes the duplicate "APT" at indices 2 and 13.
-    private static readonly string[] SectionAcronyms = { "AR", "AS", "APT", "KJ", "KR", "KG", "OV", "VK", "EOM", "EM", "PS", "SS", "OViK", "BIM" };
+    private static readonly string[] _sectionAcronyms = { "AR", "AS", "APT", "KJ", "KR", "KG", "OV", "VK", "EOM", "EM", "PS", "SS", "OViK", "BIM" };
 
     /// <summary>Ищет директорию по шаблону в родителе указанного пути. Возвращает null, если не найдено.</summary>
     public static string? TryFindDirectoryByPattern(string filePath, string pattern)
@@ -30,7 +30,7 @@ public static class PathHelper
     /// <summary>Возвращает имя раздела (AR, AS, KJ и т.д.) по пути к файлу.</summary>
     public static string GetSectionName(string filePath)
     {
-        foreach (string section in SectionAcronyms)
+        foreach (string section in _sectionAcronyms)
         {
             string? foundPath = TryFindDirectoryByPattern(filePath, section);
 
@@ -56,7 +56,7 @@ public static class PathHelper
     /// <summary>Определяет директорию раздела по пути к файлу.</summary>
     private static string LocateSectionDirectory(string filePath)
     {
-        foreach (string section in SectionAcronyms)
+        foreach (string section in _sectionAcronyms)
         {
             string? foundPath = TryFindDirectoryByPattern(filePath, section);
 
@@ -94,8 +94,7 @@ public static class PathHelper
             // split, and the first two non-empty segments are server + share, which
             // must be preserved (they identify the actual resource). Mask only the
             // tail beyond share.
-            bool isUnc = directoryName.StartsWith(@"\\", StringComparison.Ordinal)
-                         || directoryName.StartsWith("//", StringComparison.Ordinal);
+            bool isUnc = directoryName.StartsWith(@"\\", StringComparison.Ordinal) || directoryName.StartsWith("//", StringComparison.Ordinal);
 
             // Разбиваем на компоненты и берём последние 2
             // TakeLast() не доступен на .NET Framework 4.7/4.8, используем Skip
@@ -105,6 +104,7 @@ public static class PathHelper
             tail.Add(fileName);
 
             string joined = string.Join(Path.DirectorySeparatorChar.ToString(), tail);
+
             return isUnc
                 ? @"\\" + @"..." + Path.DirectorySeparatorChar + joined
                 : "..." + Path.DirectorySeparatorChar + joined;
@@ -192,25 +192,23 @@ public static class PathHelper
     }
 
     /// <summary>Очищает временные файлы. Пропускает null/пустые пути, не бросает исключения при неудаче.</summary>
-    public static void CleanupFiles(IEnumerable<string?> paths, ILogger? logger = null)
+    public static void CleanupFiles(IEnumerable<string> paths, ILogger? logger = null)
     {
-        foreach (string? path in paths)
+        foreach (string path in paths)
         {
-            if (string.IsNullOrWhiteSpace(path))
+            if (!string.IsNullOrWhiteSpace(path))
             {
-                continue;
-            }
-
-            try
-            {
-                if (File.Exists(path))
+                try
                 {
-                    File.Delete(path);
+                    if (File.Exists(path))
+                    {
+                        File.Delete(path);
+                    }
                 }
-            }
-            catch (Exception ex)
-            {
-                logger?.LogWarning(ex, "Failed to delete temp file: {Path}", path);
+                catch (Exception ex)
+                {
+                    logger?.LogWarning(ex, "Failed to delete temp file: {Path}", path);
+                }
             }
         }
     }

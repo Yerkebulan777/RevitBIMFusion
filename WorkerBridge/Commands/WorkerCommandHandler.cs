@@ -13,36 +13,25 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
 {
     public Result Execute(CommandContext context, out string message)
     {
+        var resultFile = ResultFile.Failed("Worker command did not produce a result.");
         string? taskFilePath = TaskFilePathResolver.Resolve();
+        Result revitResult = Result.Failed;
 
         if (string.IsNullOrEmpty(taskFilePath))
         {
-            // Только путь, который НЕ записывает файл результата: пользователь отменил выбор.
-            // (или хост без головного алгоритма возвращает null). Production-CLI всегда имеет файл задачи
-            // at args[4], так что эта ветка является только для ручной отладки.
             message = "Cancelled: no task file selected.";
             logger.LogInformation("Cancelled: no task file selected.");
             return Result.Cancelled;
         }
 
-        // Единственный источник правды для «того, что пишется»: любой обратный путь ниже должен
-        // проходит наконец с заполненной парой resultFile/resultFilePath.
-        string? resultFilePath = null;
-        string? taskFilePathForCleanup = null;
-        var resultFile = ResultFile.Failed("Worker command did not produce a result.");
-        Result revitResult = Result.Failed;
+        TaskFile task = TaskFileParser.Parse(taskFilePath!);
+        string resultFilePath = task.ResultFilePath;
 
         try
         {
             try
             {
-                // taskFilePath is guaranteed non-null above. Parse validates ResultFilePath shape.
-                TaskFile task = TaskFileParser.Parse(taskFilePath!);
-                resultFilePath = task.ResultFilePath;
-                taskFilePathForCleanup = taskFilePath;
-                logger.LogInformation(
-                    "Running command {Command} on {File} (commandId={CommandId})",
-                    task.CommandText, task.FilePath, task.CommandId);
+                logger.LogInformation("Running command {Command} on {File} (commandId={CommandId})", task.CommandText, task.FilePath, task.CommandId);
 
                 resultFile = executor.Execute(context.ExternalCommandData.Application, task);
             }
@@ -66,6 +55,7 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
             if (revitResult != Result.Cancelled || resultFilePath is not null)
             {
                 bool primaryWritten = ResultFileWriter.WriteSafe(resultFilePath, resultFile, logger);
+
                 if (primaryWritten && resultFilePath is not null)
                 {
                     logger.LogInformation(
@@ -74,11 +64,9 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
                 }
             }
 
-            // Clean up the task file. The orchestrator can clean it up itself, but if
-            // the AddIn crashed the file may still be on disk.
-            if (taskFilePathForCleanup is not null)
+            if (taskFilePath is not null)
             {
-                PathHelper.CleanupFiles([taskFilePathForCleanup]);
+                PathHelper.CleanupFiles([taskFilePath]);
             }
 
             RevitFileHelper.CloseRevitApplication(context.ExternalCommandData.Application, context.Document);
