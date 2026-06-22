@@ -32,7 +32,7 @@ public static class WorkerErrorFormatter
         InvalidOperationException => "Сбой настройки",
         IOException => "Ошибка ввода-вывода",
         PlatformNotSupportedException => "Платформа не поддерживается",
-        Autodesk.Revit.Exceptions.OperationCanceledException => "Операция отменена",
+        OperationCanceledException => "Операция отменена",
         ArgumentException => "Некорректные аргументы",
         _ => "Сбой экспорта",
     };

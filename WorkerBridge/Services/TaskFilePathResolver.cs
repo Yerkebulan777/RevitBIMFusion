@@ -7,22 +7,46 @@ namespace WorkerBridge.Services;
 /// <summary>Разрешает путь к BIM task-файлу (CLI args или OpenFileDialog для отладки).</summary>
 public static class TaskFilePathResolver
 {
+    /// <summary>
+    /// Фиксированный литерал, который orchestrator передаёт в argv на позиции 2.
+    /// Регистрируется в Revit .addin-манифесте как <c>&lt;CommandName&gt;</c> через
+    /// <c>Nice3point.Revit.Toolkit</c> и не меняется между запусками. Реальный тип
+    /// команды (PDF / DWG / NWC) лежит в <c>task.json → commandText</c>, а не в argv.
+    /// </summary>
+    public const string DispatcherLiteral = "WORKER";
+
     /// <summary>Возвращает абсолютный путь к task-файлу или null при отмене.</summary>
     public static string? Resolve()
     {
+        // Authoritative contract (Docs/BimPluginContract.md §CLI Arguments):
+        //
+        //   args[0] = Revit.exe
+        //   args[1] = "/command"      — обязательный флаг Revit API
+        //   args[2] = "WORKER"        — фиксированный dispatcher, см. DispatcherLiteral
+        //   args[3] = <path to task.json>
+        //
+        // Никаких дополнительных флагов orchestrator не передаёт. Это даёт нам
+        // стабильную позиционную схему: если argv содержит лишний слот между
+        // dispatcher'ом и task.json, это нарушение контракта со стороны orchestrator'а,
+        // и add-in НЕ угадывает — он логирует и возвращает null.
         string[] args = Environment.GetCommandLineArgs();
 
-        // Fast path: well-known CLI layout — args[1]="/command", args[4] is the task file.
-        if (args.Length >= 5
-            && args[1].Equals("/command", StringComparison.OrdinalIgnoreCase)
-            && args[4].EndsWith(".json", StringComparison.OrdinalIgnoreCase)
-            && PathHelper.IsValidFilePath(args[4])
-            && File.Exists(args[4]))
+        if (args.Length < 4
+            || !args[1].Equals("/command", StringComparison.OrdinalIgnoreCase)
+            || !args[2].Equals(DispatcherLiteral, StringComparison.OrdinalIgnoreCase))
         {
-            return args[4];
+            return PromptForTaskFile();
         }
 
-        return PromptForTaskFile();
+        string candidate = args[3];
+        if (!candidate.EndsWith(".json", StringComparison.OrdinalIgnoreCase)
+            || !PathHelper.IsValidFilePath(candidate)
+            || !File.Exists(candidate))
+        {
+            return PromptForTaskFile();
+        }
+
+        return candidate;
     }
 
     private static string? PromptForTaskFile()

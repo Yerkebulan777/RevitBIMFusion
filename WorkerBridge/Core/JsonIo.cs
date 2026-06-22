@@ -101,7 +101,14 @@ public static class ResultFileWriter
         File.Move(tmpPath, resultFilePath);
     }
 
-    /// <summary>Безопасная запись: основной путь, иначе .error.json, иначе cwd. Никогда не бросает наружу.</summary>
+    /// <summary>
+    /// Безопасная запись: основной путь → fallback в <c>{resultFilePath}.error.json</c> рядом.
+    /// Никогда не бросает наружу. Никогда не вычисляет путь сам (cwd/temp) —
+    /// контракт BimPluginContract.md §TaskFile Location запрещает add-in'у
+    /// выводить путь к ResultFile самостоятельно. Если <paramref name="resultFilePath"/>
+    /// пустой — write не производится (вызывающий код уже решил, что result не нужен,
+    /// например при ручной отмене через OpenFileDialog).
+    /// </summary>
     public static bool WriteSafe(string? resultFilePath, ResultFile result, ILogger? fallbackLogger = null)
     {
         if (result is null)
@@ -110,27 +117,11 @@ public static class ResultFileWriter
             return false;
         }
 
-        // Пустой путь + ожидаемая отмена пользователем — допустимо ничего не писать.
         if (string.IsNullOrWhiteSpace(resultFilePath))
         {
-            if (result.Status == ResultStatus.Done || string.IsNullOrEmpty(result.ErrorMessage))
-            {
-                return false;
-            }
-
-            // Путь пуст, но статус failed — попробуем записать fallback в текущую рабочую директорию.
-            string cwdFallback = Path.Combine(Directory.GetCurrentDirectory(), "result_error.json");
-            try
-            {
-                Write(cwdFallback, result);
-                fallbackLogger?.LogWarning("ResultFile has no path; fallback written to {Path}", cwdFallback);
-                return false;
-            }
-            catch (Exception ex)
-            {
-                fallbackLogger?.LogError(ex, "Failed to write fallback ResultFile to {Path}", cwdFallback);
-                return false;
-            }
+            // Контракт §Cases, п.2: resultFilePath пуст → result не пишется.
+            // Orchestrator всё равно не знал бы, куда смотреть.
+            return false;
         }
 
         // Попытка 1: основной путь.
@@ -141,10 +132,14 @@ public static class ResultFileWriter
         }
         catch (Exception primaryEx)
         {
-            fallbackLogger?.LogWarning(primaryEx, "Primary ResultFile write failed at {Path}, attempting .error.json fallback", resultFilePath);
+            fallbackLogger?.LogWarning(
+                primaryEx,
+                "Primary ResultFile write failed at {Path}, attempting .error.json fallback",
+                resultFilePath);
         }
 
-        // Попытка 2: .error.json рядом.
+        // Попытка 2: .error.json рядом с основным путём — diag для support.
+        // Тот же каталог, что orchestrator уже видит → его логгер может подобрать.
         string fallbackPath = resultFilePath + ".error.json";
         try
         {
@@ -154,7 +149,10 @@ public static class ResultFileWriter
         }
         catch (Exception fallbackEx)
         {
-            fallbackLogger?.LogError(fallbackEx, "Fallback ResultFile write also failed at {Path}", fallbackPath);
+            fallbackLogger?.LogError(
+                fallbackEx,
+                "Fallback ResultFile write also failed at {Path}",
+                fallbackPath);
             return false;
         }
     }
