@@ -35,8 +35,7 @@ public sealed class PrintSettingsManager(ILogger<PrintSettingsManager> logger)
                 printManager.PrintSetup.CurrentPrintSetting = printSetting;
                 printManager.Apply();
 
-                logger.LogInformation("Print setting applied: {Format} ({Min}x{Max}mm, {Width}x{Height} on {Printer})",
-                    group.FormatName, group.MinSideMm, group.MaxSideMm, paperSize.Width, paperSize.Height, printManager.PrinterName);
+                logger.LogInformation("Print setting applied: {Format} ({Width}x{Height})", group.FormatName, paperSize.Width, paperSize.Height);
                 return true;
             }
             catch (Exception ex)
