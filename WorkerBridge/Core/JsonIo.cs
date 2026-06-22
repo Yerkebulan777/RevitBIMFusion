@@ -30,17 +30,38 @@ public static class TaskFileParser
 
         string json = File.ReadAllText(taskFilePath, Encoding.UTF8);
         TaskFile? task = JsonSerializer.Deserialize<TaskFile>(json, ReadOptions);
-        return task is null
-            ? throw new InvalidDataException($"Task file deserialized to null: {taskFilePath}")
-            : string.IsNullOrWhiteSpace(task.CommandText)
-            ? throw new InvalidDataException("TaskFile.commandText is required.")
-            : string.IsNullOrWhiteSpace(task.FilePath)
-            ? throw new InvalidDataException("TaskFile.filePath is required.")
-            : string.IsNullOrWhiteSpace(task.ResultFilePath)
-            ? throw new InvalidDataException("TaskFile.resultFilePath is required.")
-            : !CommonUtils.FileSystem.PathHelper.IsValidFilePath(task.ResultFilePath)
-            ? throw new ArgumentException($"Invalid result file path: {task.ResultFilePath}")
-            : task;
+
+        if (task is null)
+        {
+            throw new InvalidDataException($"Task file deserialized to null: {taskFilePath}");
+        }
+
+        EnsureRequiredFields(task);
+
+        if (!CommonUtils.FileSystem.PathHelper.IsValidFilePath(task.ResultFilePath))
+        {
+            throw new ArgumentException($"Invalid result file path: {task.ResultFilePath}");
+        }
+
+        return task;
+    }
+
+    private static void EnsureRequiredFields(TaskFile task)
+    {
+        if (string.IsNullOrWhiteSpace(task.CommandText))
+        {
+            throw new InvalidDataException("TaskFile.commandText is required.");
+        }
+
+        if (string.IsNullOrWhiteSpace(task.FilePath))
+        {
+            throw new InvalidDataException("TaskFile.filePath is required.");
+        }
+
+        if (string.IsNullOrWhiteSpace(task.ResultFilePath))
+        {
+            throw new InvalidDataException("TaskFile.resultFilePath is required.");
+        }
     }
 }
 
