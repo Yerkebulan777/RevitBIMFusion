@@ -68,7 +68,7 @@ public sealed class PrinterPdfProcessor(
         {
             foreach (SheetFormatGroup group in groups)
             {
-                PrintFormatGroup(doc, printManager, printerName, group, request, tempPath, printed, errors);
+                PrintFormatGroup(doc, printerName, group, request, tempPath, printed, errors);
             }
         }
         finally
@@ -97,7 +97,7 @@ public sealed class PrinterPdfProcessor(
         return printManager;
     }
 
-    private void PrintFormatGroup(Document doc, PrintManager printManager, string printerName, SheetFormatGroup group, ExportRequest request, string tempPath, List<SheetModel> printed, ErrorCollector errors)
+    private void PrintFormatGroup(Document doc, string printerName, SheetFormatGroup group, ExportRequest request, string tempPath, List<SheetModel> printed, ErrorCollector errors)
     {
         // Убедиться, что PaperSize существует для данного формата
         if (paperSizeManager.GetOrCreatePaperSize(printerName, group, out SysPaperSize? paperSize))
@@ -109,7 +109,7 @@ public sealed class PrinterPdfProcessor(
 
             // Напечатать все листы группы
             SheetExportBatchResult result = sheetExportService.ExportSheets(group.Sheets,
-                sheet => TryPrintSingleSheet(sheet, doc, printManager, request.RevitFileName, tempPath, printed),
+                sheet => TryPrintSingleSheet(sheet, doc, request.RevitFileName, tempPath, printed),
                 stopOnFirstError: request.StopOnFirstError);
 
             if (result.Errors.HasErrors)
@@ -124,7 +124,7 @@ public sealed class PrinterPdfProcessor(
         }
     }
 
-    private bool TryPrintSingleSheet(SheetModel sheet, Document doc, PrintManager printManager, string revitFileName, string tempPath, List<SheetModel> printed)
+    private bool TryPrintSingleSheet(SheetModel sheet, Document doc, string revitFileName, string tempPath, List<SheetModel> printed)
     {
         if (doc.GetElement(sheet.ElementId) is ViewSheet viewSheet)
         {
@@ -134,24 +134,17 @@ public sealed class PrinterPdfProcessor(
 
             logger.LogDebug("PDF temp file for sheet {Sheet}: {TempFile}", sheet.SheetNumber, PathHelper.SanitizeForLog(tempFile));
 
-            PathHelper.DeleteExistsFile(tempFile);
+            PrintManager printManager = doc.PrintManager;
 
-            try
-            {
-                printManager.PrintToFileName = tempFile;
+            printManager.PrintToFileName = tempFile;
 
-                if (printManager.SubmitPrint(viewSheet) && FileValidator.VerifyFileWithRetry(tempFile, logger))
-                {
-                    sheet.TempFilePath = tempFile;
-                    printed.Add(sheet);
-                    return true;
-                }
-            }
-            catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+            if (printManager.SubmitPrint(viewSheet) && FileValidator.VerifyFileWithRetry(tempFile, logger))
             {
-                logger.LogError(ex, "SubmitPrint failed for sheet {Sheet}", sheet.SheetNumber);
-                return false;
+                sheet.TempFilePath = tempFile;
+                printed.Add(sheet);
+                return true;
             }
+
         }
 
         return false;
