@@ -18,7 +18,6 @@ public sealed class PrinterPdfProcessor(
     ILogger<PrinterPdfProcessor> logger,
     DirectoryService directoryService,
     SheetExportService sheetExportService,
-    PrintSettingsManager printSettingsManager,
     SheetFormatGrouper sheetFormatGrouper,
     PaperSizeManager paperSizeManager) : SheetProcessorBase(directoryService, logger)
 {
@@ -106,7 +105,7 @@ public sealed class PrinterPdfProcessor(
             // Настроить параметры печати для этого формата.
             // SetupPrintSetting бросает исключение при ошибке настройки — это setup-код,
             // и сбой должен пробрасываться, чтобы стек-трейс дошёл до Telegram-бота.
-            printSettingsManager.SetupPrintSetting(doc, group, paperSize!);
+            PrintSettingsManager.SetupPrintSetting(doc, group, paperSize!);
 
             // Напечатать все листы группы
             SheetExportBatchResult result = sheetExportService.ExportSheets(group.Sheets,
