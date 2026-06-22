@@ -75,8 +75,50 @@ public sealed class OrderService
 
 - Max ~30 lines per method; above ~80 lines is a strong split signal.
 - Single responsibility — the method name describes exactly what it does.
-- Wrapper methods that only delegate without adding logic are FORBIDDEN — inline the call instead.
 - **No overloads for optional behaviour** — one signature with the full set of parameters the method needs. Use default values (`bool includeLog = false`) instead of overloads that differ only by which parameters they expose or forward. Overloads are allowed only when the parameter types genuinely differ (e.g. `string` vs `Stream`).
+
+### Wrapper methods
+
+A wrapper method is one whose body is a single forward to another method, with no added logic (no transformation, no validation, no logging, no exception translation, no orchestration). Inline the call at the call site.
+
+```csharp
+// ✗ — pure forward, no value
+public CommandContext CreateContext(ExternalCommandData data) => CommandContext.Create(data);
+
+// ✓ — inlined at the (single) call site
+var context = CommandContext.Create(commandData);
+```
+
+The rule covers all of the following forms — they are the same anti-pattern:
+
+- Expression-bodied method: `public X Method() => _inner.X();` or `public X Method(args) => Other.Method(args);` where all arguments are forwarded verbatim.
+- Block-bodied method: `{ return _inner.X(args); }` or `{ _inner.X(); }`.
+- Computed property on a record/DTO: `public bool HasFailures => Errors.HasErrors;` when the call site already has `Errors` in hand.
+- Static property that exposes a private static field with no transformation: `public static IReadOnlyList<T> All => _items;` over a `private static readonly` field of the same type.
+- Extension method whose `this` receiver is discarded (`_`). A discarded receiver is not an extension method — it is a static call dressed up as one. Drop the `this`, drop the `_`, call the static method directly.
+
+```csharp
+// ✗ — discarded receiver, smells like extension but is a static call
+public static THandler ResolveHandler<THandler>(this ExternalCommandData _)
+    where THandler : class, ICommandHandler
+    => HandlerRegistry.Resolve<THandler>();
+
+// ✓ — static call at the (single) call site
+var handler = HandlerRegistry.Resolve<THandler>();
+```
+
+#### Exceptions — when a wrapper is acceptable
+
+A wrapper is acceptable when it exists to satisfy one of the following external contracts. In every such case, the method MUST carry a `// WHY:` comment in Russian naming the contract; no XML-doc, no remarks.
+
+- **Interface contract** — the method exists only because an external interface (`IBimLegacyLogger`, `ILogger<T>`, `IExternalCommand`, …) requires it. Example: `BimLogManager.BimLegacyLogger` has 9 pass-through methods that all forward to `Write(...)`; they exist because `IBimLegacyLogger` declares them and the unhandled-exception hook needs NLog-style calls without an MEL dependency. Collapse them only if the interface is also collapsed.
+- **DI seam** — a thin adapter from a concrete class to an interface registered in the composition root. Mark it `internal sealed` if the seam is private; collapse it when the seam is removed.
+- **Cross-version stability** — a `RevitUtils` helper that exposes a Nice3point.RevitExtensions API on every supported Revit version. Per `RevitUtils/AGENTS.md`, these cannot be deleted or renamed without an `[Obsolete]` + forwarding shim, so a thin pass-through is the correct maintenance state until the shim is consumed.
+- **`override` базового виртуального метода** — `ToString()`, `Equals(object)`, `Dispose()`, `GetHashCode()` и т.п. Это контракт `System.Object` / `IDisposable`, не wrapper. Не рефакторить «чтобы убрать обёртку».
+- **Template-метод в абстрактном базовом классе** — не-`virtual` реализация в `abstract`-базе, использующая `abstract`-свойство наследника. Наследник не должен переопределять такой метод: если переопределяет, значит логика специфична — переносите её в наследника и помечайте метод `abstract`. Пример: `VirtualPrinterBase.IsInstalled` живёт в базе, `Initialize`/`ResetToDefaults` — `abstract`, потому что зависят от драйвера.
+
+If none of the four exceptions applies, the wrapper is a violation — inline the call.
+
 - **No dead parameters** — every parameter MUST be used inside the method body. Accepted-but-dropped parameters (never read, never forwarded) are FORBIDDEN — remove or wire them through.
 - **Guard clauses first:** early return over nested `if`:
 
@@ -240,7 +282,12 @@ catch { }
   - Direct calls instead of unnecessary abstraction chains.
 - **Single Responsibility** — each class and method has one job.
 - **Dependency Inversion** — dependencies come through constructor injection, not `new` or statics.
-- **Wrapper-класс, который только делегирует вызовы в другой класс без добавления логики — нарушение DRY/SRP.** Промежуточный слой без поведения — это лишний indirection. Исключение: если обёртка добавляет кросс-cutting concern (логирование, кеширование, политика retry), это уже не «только делегация».
+- **Wrapper-класс, который только делегирует вызовы в другой класс без добавления логики — нарушение DRY/SRP.** Промежуточный слой без поведения — это лишний indirection. Исключения и формальные правила — см. [Wrapper methods](#wrapper-methods) выше. Краткий список легитимных причин оставить wrapper-класс:
+  - контракт внешнего интерфейса (например, `BimLogManager.BimLegacyLogger` для `IBimLegacyLogger` или `AppLoggerFactory.LoggerAdapter<T>` для MEL `ILogger<T>`);
+  - DI-шов между конкретным классом и интерфейсом в composition root;
+  - стабилизационный фасад для cross-Revit-version compat в `RevitUtils` (см. `RevitUtils/AGENTS.md`).
+  
+  В любом из этих случаев класс помечается `// WHY: <контракт | DI-шов | version-stability>` над каждым wrapper-методом. Без комментария «почему это обёртка» — нарушение.
 - **Redundant null-check на объекте, гарантированно non-null через DI или guard-clause выше — нарушение.** Пример: `ILogger<T>` приходит через `GetRequiredService` — проверять `if (logger is null)` не нужно. Nullable-анализатор уже отслеживает это; ручной `if`-чек создаёт шум и провоцирует desync между комментарием и реальной гарантией.
 - **Дублирование кода 3+ раза — извлекать в утилитный метод или `static`-класс.** Два раза — оставлять как есть (см. KISS). Три и больше — нарушение DRY.
 - **`StringBuilder` обязателен для конкатенации в циклах.** `s += x` в `for` создаёт новую строку на каждой итерации (квадратичная сложность). Используйте `StringBuilder` или `string.Join`.
@@ -275,6 +322,32 @@ public static void SaveAs(Document doc, string filePath, WorksharingSaveAsOption
 - Inline comments are allowed to explain non-obvious decisions, workarounds for known Revit API bugs, and links to external references (issue tracker, RFC).
 - Format: `// <short explanation>`. A multi-line block is allowed, but every line must carry meaning.
 - Do not duplicate an XML-doc comment with an inline comment on the same entity.
+
+### `// WHY:`-комментарии для wrapper-методов и wrapper-классов
+
+Когда wrapper-метод или wrapper-класс допустим по одной из причин из [Wrapper methods](#wrapper-methods) (контракт интерфейса, DI-шов, cross-version stability), над ним ставится однострочный комментарий формата:
+
+```csharp
+// WHY: <контракт | DI-шов | version-stability>
+public X Method() => Other.X();
+```
+
+Примеры:
+
+```csharp
+// WHY: контракт IBimLegacyLogger (NLog-совместимая поверхность для хука необработанных исключений)
+public void Error(Exception exception, string message, params object?[] args)
+    => Write(BimLogLevel.Error, message, args, exception);
+
+// WHY: обязательный MEL-адаптер ILogger<T> поверх ILogger (BimLogProvider не отдаёт generic)
+public bool IsEnabled(LogLevel logLevel) => _inner.IsEnabled(logLevel);
+```
+
+Правила:
+- Только для wrapper-методов, перечисленных в исключениях. Не комментировать «почему» у методов, у которых есть реальная логика.
+- Только `// WHY:`, без XML-doc, без `<remarks>`, без `<summary>`-дублирования.
+- Текст — на русском, одна строка, ≤ 80 символов.
+- Над каждым wrapper-методом класса ставится отдельный `// WHY:`. Не один комментарий на весь класс — это не объясняет, почему именно этот метод делегирует.
 
 ## File & Type Organization
 

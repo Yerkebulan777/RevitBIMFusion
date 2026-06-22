@@ -12,24 +12,19 @@ public sealed record SheetExportBatchResult(int SuccessCount, int TotalCount, Er
 /// <summary>Итерация по листам с единообразной обработкой ошибок.</summary>
 public sealed class SheetExportService(ILogger<SheetExportService> logger)
 {
-    /// <summary>Интервал логирования прогресса (листов).</summary>
-    private const int ProgressInterval = 50;
-
     private ErrorCollector _errors = null!;
 
     /// <summary>Итерирует по листам, вызывая функцию экспорта и собирая ошибки.</summary>
     public SheetExportBatchResult ExportSheets(IReadOnlyList<SheetModel> sheets, Func<SheetModel, bool> exportSheet, bool stopOnFirstError)
     {
         _errors = new();
-        int successCount = 0;
-        int failedCount = 0;
-        int total = sheets.Count;
-        int nextProgressThreshold = ProgressInterval;
+        var failedCount = 0;
+        var successCount = 0;
+        var total = sheets.Count;
 
         foreach (SheetModel sheet in sheets)
         {
             bool shouldStop = TryExportSheet(sheet, exportSheet, ref successCount, ref failedCount);
-            LogProgressIfNeeded(total, successCount, failedCount, ref nextProgressThreshold);
 
             if (shouldStop && stopOnFirstError)
             {
@@ -37,7 +32,11 @@ public sealed class SheetExportService(ILogger<SheetExportService> logger)
             }
         }
 
-        LogFinalProgress(total, successCount, failedCount);
+        if (total > 0)
+        {
+            logger.LogInformation("Export finished: {Processed}/{Total} sheets ({Success} ok, {Failed} failed)", successCount + failedCount, total, successCount, failedCount);
+        }
+
         return new SheetExportBatchResult(successCount, total, _errors);
     }
 
@@ -64,28 +63,5 @@ public sealed class SheetExportService(ILogger<SheetExportService> logger)
             logger.LogWarning(ex, "Failed to export sheet {SheetNumber} ({SheetName})", sheet.SheetNumber, sheet.SheetName);
             return true;
         }
-    }
-
-    private void LogProgressIfNeeded(int total, int successCount, int failedCount, ref int nextProgressThreshold)
-    {
-        int processed = successCount + failedCount;
-        if (processed < nextProgressThreshold)
-        {
-            return;
-        }
-
-        logger.LogInformation("Export progress: {Processed}/{Total} sheets ({Success} ok, {Failed} failed)", processed, total, successCount, failedCount);
-
-        nextProgressThreshold += ProgressInterval;
-    }
-
-    private void LogFinalProgress(int total, int successCount, int failedCount)
-    {
-        if (total == 0)
-        {
-            return;
-        }
-
-        logger.LogInformation("Export finished: {Processed}/{Total} sheets ({Success} ok, {Failed} failed)", successCount + failedCount, total, successCount, failedCount);
     }
 }

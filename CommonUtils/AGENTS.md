@@ -44,3 +44,14 @@ In-house file logger that replaces the previous NLog dependency. Works on
 > working unchanged: `AppLoggerFactory` creates loggers backed by `BimLogProvider`,
 > and category names like `ExportModule.*` / `WorkerBridge.*` are routed to their
 > own files; everything else goes to `RevitBIMFusion.log`.
+
+## Wrapper-классы (обоснованные исключения)
+
+В этом модуле есть два класса, формально подпадающих под запрет wrapper-классов ([CODESTYLEGUIDE.md → Code Quality](../CODESTYLEGUIDE.md#code-quality)), но оставленных по уважительной причине. **Не удалять, не «упрощать», не сливать** без отдельного решения.
+
+| Класс | Файл | Причина | Помечать методы `// WHY:` |
+|---|---|---|---|
+| `BimLogManager.BimLegacyLogger` | `Logging/BimLogManager.cs:136-186` | **Контракт `IBimLegacyLogger`.** Класс реализует 9-методный NLog-style интерфейс, чтобы хук необработанных исключений в `Application` и `AppServices` мог вызывать `logger.Error(ex, "...")` без зависимости от MEL (MEL не работает на `AppDomain.UnhandledException` без явной регистрации). Каждый из 9 методов — форвард в `Write(level, message, args, exception)`. | `// WHY: контракт IBimLegacyLogger (NLog-совместимая поверхность для хука необработанных исключений)` |
+| `AppLoggerFactory.LoggerAdapter<T>` | `Logging/AppLoggerFactory.cs:45-61` | **Обязательный MEL-адаптер `ILogger<T>`.** MEL не предоставляет дефолтной реализации `ILogger<T>` поверх `ILogger`, поэтому нужен явный адаптер. Все 3 метода — форвард в `_inner`. | `// WHY: обязательный MEL-адаптер ILogger<T> поверх ILogger (BimLogProvider не отдаёт generic)` |
+
+Полные правила — в [CODESTYLEGUIDE.md → Wrapper methods](../CODESTYLEGUIDE.md#wrapper-methods) и [CODESTYLEGUIDE.md → `// WHY:`-комментарии](../CODESTYLEGUIDE.md#why-комментарии-для-wrapper-методов-и-wrapper-классов).

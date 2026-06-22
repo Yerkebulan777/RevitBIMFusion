@@ -20,6 +20,26 @@ Files may be required for compatibility with older projects.
 > - Delete whole files, even if they appear unused.
 > - Rename classes or methods without preserving backward compatibility through an `Obsolete` attribute and forwarding.
 
+## Wrapper methods and extension methods
+
+`RevitUtils` — стабилизационный слой. Поэтому здесь легитимны wrapper-методы, если они удовлетворяют одному из исключений в [CODESTYLEGUIDE.md → Wrapper methods](../CODESTYLEGUIDE.md#wrapper-methods) — обычно это **cross-version stability** (форвард вызова в `Nice3point.RevitExtensions` API) или **interface contract** (`ICommandHandler`, `IExternalCommand`, `IDisposable`, `IFailuresPreprocessor` и т.п.).
+
+Каждый такой wrapper-метод помечается `// WHY: <контракт | version-stability>`-комментарием на русском. Без комментария — нарушение (правило см. в [`// WHY:`-комментарии](../CODESTYLEGUIDE.md#why-комментарии-для-wrapper-методов-и-wrapper-классов)).
+
+**Запрещено**, даже в стабилизационном слое:
+- Extension-метод с отброшенным `this`-получателем (`_`):
+
+  ```csharp
+  // ✗ — не extension-метод, а статический вызов, наряженный под extension
+  public static THandler ResolveHandler<THandler>(this ExternalCommandData _)
+      where THandler : class, ICommandHandler
+      => HandlerRegistry.Resolve<THandler>();
+  ```
+
+  Это wrapper-метод, притворяющийся extension-методом. Перепишите как прямой вызов `HandlerRegistry.Resolve<THandler>()` в `RevitCommand.ExecuteCore` или подобном — и замените extension на `using static HandlerRegistry;` или прямую ссылку.
+
+- Wrapper-метод с типом возврата, совпадающим с типом свойства, и без добавленной логики: `public static ElementId GetSortingParameterId(BrowserOrganization org) => org.SortingParameterId;` — inline в единственный call site, удалите метод.
+
 ---
 
 Commands and Revit API helpers. All classes are stateless and are used directly, either as static methods or through DI as singleton/transient services.
