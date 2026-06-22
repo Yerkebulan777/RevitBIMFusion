@@ -79,11 +79,9 @@ public sealed class PrinterPdfProcessor(
         }
         finally
         {
-            try { printer.Restore(); }
-            catch (Exception ex) { logger.LogError(ex, "Failed to restore printer settings for {Printer}", printerName); }
-            
-            try { printSettingsManager.RestoreDefaultSettings(doc, printerName); }
-            catch (Exception ex) { logger.LogError(ex, "Failed to restore default print settings for {Printer}", printerName); }
+            printer.Restore();
+            printSettingsManager.RestoreDefaultSettings(doc, printerName);
+
         }
 
         // Шаг 5: Слить temp-файлы и вернуть результат

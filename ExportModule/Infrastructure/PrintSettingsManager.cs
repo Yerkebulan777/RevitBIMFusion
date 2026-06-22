@@ -62,6 +62,7 @@ public sealed class PrintSettingsManager(ILogger<PrintSettingsManager> logger)
 
             printManager.PrintSetup.CurrentPrintSetting = printSetting;
             printManager.Apply();
+
             return true;
         }
         catch (Exception ex)
@@ -81,6 +82,7 @@ public sealed class PrintSettingsManager(ILogger<PrintSettingsManager> logger)
             EnsurePrinterSelected(printManager, printerName);
 
             printManager.PrintSetup.CurrentPrintSetting = printManager.PrintSetup.InSession;
+
             printManager.Apply();
         }
         catch (Exception ex)
