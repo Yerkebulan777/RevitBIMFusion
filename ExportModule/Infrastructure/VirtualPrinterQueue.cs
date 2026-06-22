@@ -52,6 +52,7 @@ internal sealed class VirtualPrinterQueue : IDisposable
         catch (AbandonedMutexException ex)
         {
             // Прежний владелец (другой процесс Revit) завершился аварийно — мьютекс всё равно наш.
+            // Это единственный ожидаемый сбой WaitAny; всё остальное пробрасывается как setup-ошибка.
             idx = ex.MutexIndex;
         }
 

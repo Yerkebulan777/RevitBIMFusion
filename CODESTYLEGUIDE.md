@@ -176,8 +176,8 @@ _logger.LogInformation($"Processed {count} orders");                            
 
 ## Error Handling
 
-- Prefer guard clauses over exception-driven control flow.
-- Use `try/catch` only around external/unpredictable code: external APIs, file I/O, third-party libraries.
+- **Setup code must throw, not catch.** `try/catch` is for operation code (I/O, network, third-party calls whose failure is expected and recoverable). It is NOT for setup code — any call that configures the application, its dependencies, or the environment it runs in. If a setup call fails, the system is misconfigured; let the exception propagate so the stack trace points at the root cause during debug. A swallowed setup exception turns a 5-second fix into hours of guessing. This applies to printer drivers, registry, `PrintManager.Apply`, WinSpool, mutex acquire, file logger init, DI composition, config loading, and any other third-party API initialization.
+- Use `try/catch` only around external/unpredictable code: external APIs, file I/O, third-party libraries. Convert failures into `ExportResult.Failure(...)` only at the user-facing orchestration boundary, never inside the setup call itself.
 - At most one `try/catch` per method unless there is a strong reason.
 - Empty `catch { }` is FORBIDDEN — always log with context or rethrow:
 
@@ -194,6 +194,16 @@ catch { }
 ```
 
 - No `Debug.Fail` / `Debug.WriteLine` in production code except under `#if DEBUG` with a WHY comment.
+- **`catch (Exception)` без type-фильтра — нарушение.** Ловите конкретный тип (`IOException`, `InvalidOperationException`, `AbandonedMutexException`, …). Если нужно поймать «почти всё» — используйте `when (ex is not OutOfMemoryException and not StackOverflowException)`. Голый `catch (Exception)` скрывает ошибки, которые пробрасывать необходимо (setup-сбои, программные баги, OOM-условия).
+- **Пустой `catch` без логирования или реакции — нарушение.** Каждый `catch` либо логирует с контекстом, либо пробрасывает (`throw;` для сохранения stack trace, либо `throw new …(…)` для обёртки с человеческим сообщением), либо возвращает осмысленный fallback. «Проглотить и идти дальше» — самый частый источник трудно-диагностируемых багов.
+- **Лог-сообщения внутри `try` — кратко.** Только имя операции и ключевые параметры (`"SetupPrintSetting failed for {Format} on {Printer}"`). Stack trace, InnerException, параметры окружения — в `errorDetails` для дебага, не в каждом `try`.
+
+## Resource Management
+
+- **Все `IDisposable` оборачиваются в `using` или `using var`.** Без исключений. Категории: подключения к БД (`SqlConnection`, `DbContext`, `OracleConnection`), транзакции (`DbTransaction`, `SqlTransaction`, любой `ITransaction`), потоки (`Stream`, `StreamReader`, `StreamWriter`, `BinaryReader`, `BinaryWriter`), HTTP (`HttpClient`, `HttpResponseMessage`), любой Revit API-объект с `IDisposable` (`Transaction`, `SubTransaction`, `FailureHandlingOptions`, …). Единственное исключение — объекты, чей жизненный цикл управляется DI-контейнером.
+- **`new HttpClient()` в коде приложения — запрещён.** Используйте `IHttpClientFactory` или singleton-инстанс, иначе socket exhaustion под нагрузкой.
+- **Mutex/Semaphore сбрасываются через `try/finally` или `using`.** `Mutex.ReleaseMutex()` / `Semaphore.Release()` всегда в `finally`, чтобы быть уверенным в освобождении при исключении.
+- **Парные операции (Open/Close, Acquire/Release) — атомарны относительно исключений.** Если первая операция выбросила, не выполнять парную «очистку» вручную — это не та точка, где мы что-то захватили.
 
 ## LINQ & Collections
 
@@ -230,6 +240,11 @@ catch { }
   - Direct calls instead of unnecessary abstraction chains.
 - **Single Responsibility** — each class and method has one job.
 - **Dependency Inversion** — dependencies come through constructor injection, not `new` or statics.
+- **Wrapper-класс, который только делегирует вызовы в другой класс без добавления логики — нарушение DRY/SRP.** Промежуточный слой без поведения — это лишний indirection. Исключение: если обёртка добавляет кросс-cutting concern (логирование, кеширование, политика retry), это уже не «только делегация».
+- **Redundant null-check на объекте, гарантированно non-null через DI или guard-clause выше — нарушение.** Пример: `ILogger<T>` приходит через `GetRequiredService` — проверять `if (logger is null)` не нужно. Nullable-анализатор уже отслеживает это; ручной `if`-чек создаёт шум и провоцирует desync между комментарием и реальной гарантией.
+- **Дублирование кода 3+ раза — извлекать в утилитный метод или `static`-класс.** Два раза — оставлять как есть (см. KISS). Три и больше — нарушение DRY.
+- **`StringBuilder` обязателен для конкатенации в циклах.** `s += x` в `for` создаёт новую строку на каждой итерации (квадратичная сложность). Используйте `StringBuilder` или `string.Join`.
+- **Никогда `async void`.** Только `async Task` / `async Task<T>`. `async void` нельзя `await`-нуть, исключения из него попадают в `SynchronizationContext` и крашат процесс. Исключение — обработчики событий, и то с явным `try/catch` внутри.
 
 ## Comments
 

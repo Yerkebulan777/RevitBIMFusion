@@ -106,71 +106,68 @@ public sealed class PaperSizeManager(ILogger<PaperSizeManager> logger)
 
         using var mutex = new Mutex(false, GlobalMutexName);
 
-        if (mutex.WaitOne(TimeSpan.FromMilliseconds(TimeoutMs)))
+        if (!mutex.WaitOne(TimeSpan.FromMilliseconds(TimeoutMs)))
         {
-            try
-            {
-                return TryAddForm(printerName, formatName, minUm, maxUm);
-            }
-            catch (Exception ex)
-            {
-                logger.LogError(ex, "CreatePaperFormat failed: {Message}", ex.Message);
-                return false;
-            }
-            finally
-            {
-                mutex.ReleaseMutex();
-            }
+            // Mutex timeout — другая параллельная операция создаёт формат. Это ожидаемая ситуация гонки;
+            // вызывающий GetOrCreatePaperSize повторит FindPaper в следующей итерации, и формат уже будет.
+            logger.LogWarning("Mutex timeout for {Format}; another process holds the form-creation lock", formatName);
+            return false;
         }
 
-        logger.LogWarning("Mutex timeout for {Format}", formatName);
-        return false;
+        try
+        {
+            return TryAddForm(printerName, formatName, minUm, maxUm);
+        }
+        finally
+        {
+            mutex.ReleaseMutex();
+        }
     }
 
     private bool TryAddForm(string printerName, string formatName, double minUm, double maxUm)
     {
-        if (TryOpenPrinter(printerName, out IntPtr h))
+        if (!TryOpenPrinter(printerName, out IntPtr h))
         {
-            try
-            {
-                SysPaperSize? existingPaper = null;
-                try
-                {
-                    existingPaper = FindPaper(printerName, minUm, maxUm);
-                }
-                catch { /* Игнорируем ошибки поиска */ }
-
-                if (existingPaper is not null)
-                {
-                    logger.LogDebug("Paper format {Format} already exists, skipping AddForm", formatName);
-                    return true;
-                }
-
-                if (!PrinterApiWrapper.DeleteForm(h, formatName))
-                {
-                    int deleteErr = PrinterApiWrapper.GetLastError();
-                    logger.LogDebug(
-                        "DeleteForm returned false for {Format}, Win32 error: {Error} (expected if format did not exist)",
-                        formatName, deleteErr);
-                }
-
-                PrinterApiWrapper.FormInfo1 info = BuildFormInfo(formatName, minUm, maxUm);
-
-                if (PrinterApiWrapper.AddForm(h, 1, ref info))
-                {
-                    return true;
-                }
-
-                logger.LogWarning("AddForm failed for {Format}, Win32 error: {Error}", formatName, PrinterApiWrapper.GetLastError());
-                return false;
-            }
-            finally
-            {
-                TryClosePrinter(h);
-            }
+            return false;
         }
 
-        return false;
+        try
+        {
+            // Повторный FindPaper: если формат уже создан (предыдущим запуском), AddForm не нужен.
+            // Если FindPaper падает — это исключительная ситуация, не пустой catch: ошибка пробрасывается.
+            SysPaperSize? existingPaper = FindPaper(printerName, minUm, maxUm);
+
+            if (existingPaper is not null)
+            {
+                logger.LogDebug("Paper format {Format} already exists, skipping AddForm", formatName);
+                return true;
+            }
+
+            if (!PrinterApiWrapper.DeleteForm(h, formatName))
+            {
+                int deleteErr = PrinterApiWrapper.GetLastError();
+                logger.LogDebug(
+                    "DeleteForm returned false for {Format}, Win32 error: {Error} (expected if format did not exist)",
+                    formatName, deleteErr);
+            }
+
+            PrinterApiWrapper.FormInfo1 info = BuildFormInfo(formatName, minUm, maxUm);
+
+            if (PrinterApiWrapper.AddForm(h, 1, ref info))
+            {
+                return true;
+            }
+
+            int lastErr = PrinterApiWrapper.GetLastError();
+            throw new InvalidOperationException(
+                $"PaperSizeManager: AddForm failed for format '{formatName}' on printer '{printerName}'. "
+                + $"Win32 error: {lastErr}. This is a printer-driver / spooler configuration issue — "
+                + $"check that the current user has permission to add printer forms.");
+        }
+        finally
+        {
+            TryClosePrinter(h);
+        }
     }
 
     private bool TryOpenPrinter(string printerName, out IntPtr hPrinter)

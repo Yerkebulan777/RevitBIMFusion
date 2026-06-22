@@ -66,8 +66,14 @@ public class ExportCoordinator
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
-            _logger.LogError(ex, "Failed to export {ExportType}", type);
-            return ExportResult.Failure($"{type} export failed: {ex.Message}");
+            // Логируем для дебага и пробрасываем: `throw;` (без аргумента) сохраняет исходный
+            // stack trace нетронутым. WorkerCommandHandler поймает исключение и положит
+            // ex.ToString() в ResultFile.ErrorDetails — Telegram-бот увидит полную диагностику.
+            // Глотать исключение и подменять его на ExportResult.Failure("...") здесь нельзя:
+            // это setup-код, и ошибка настройки должна быть видна, а не превращена в
+            // безличный "PDF export failed: <message>".
+            _logger.LogError(ex, "Export {ExportType} failed", type);
+            throw;
         }
     }
 }

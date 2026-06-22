@@ -4,90 +4,65 @@ using SysPaperSize = System.Drawing.Printing.PaperSize;
 
 namespace ExportModule.Infrastructure;
 
-/// <summary>Управление настройками печати InSession без сохранения в документ.</summary>
+/// <summary>
+/// Управление настройками печати InSession без сохранения в документ.
+/// </summary>
 public sealed class PrintSettingsManager(ILogger<PrintSettingsManager> logger)
 {
     /// <summary>Устанавливает параметры печати для группы формата.</summary>
-    public bool SetupPrintSetting(Document doc, SheetFormatGroup group, SysPaperSize? paperSize)
+    public void SetupPrintSetting(Document doc, SheetFormatGroup group, SysPaperSize? paperSize)
     {
-        if (paperSize is not null)
+        if (paperSize is null)
         {
-            // Вынесено до try: если PrintManager недоступен — метод пусть упадёт сразу, а не маскирует исключение в catch.
-            PrintManager printManager = doc.PrintManager;
-            try
-            {
-                // Конвертация SysPaperSize (System.Drawing.Printing) → Revit PaperSize по имени.
-                // PrintManager.PaperSizes содержит список, который Revit знает для текущего драйвера.
-                PaperSize? revitPaperSize = FindRevitPaperSize(printManager, paperSize.PaperName);
-
-                if (revitPaperSize is null)
-                {
-                    logger.LogWarning("Revit PaperSize not found for {Format} on {Printer}", group.FormatName, printManager.PrinterName);
-                    return false;
-                }
-
-                IPrintSetting printSetting = EnsureInSessionPrintSetting(printManager);
-                PrintParameters pp = printSetting.PrintParameters;
-
-                ApplyQualityParameters(pp);
-                ApplyFormat(pp, revitPaperSize, group.Orientation);
-
-                printManager.PrintSetup.CurrentPrintSetting = printSetting;
-                printManager.Apply();
-
-                logger.LogInformation("Print setting applied: {Format} ({Width}x{Height})", group.FormatName, paperSize.Width, paperSize.Height);
-                return true;
-            }
-            catch (Exception ex)
-            {
-                logger.LogError(ex, "SetupPrintSetting failed for {Format} on {Printer}", group.FormatName, printManager.PrinterName);
-                return false;
-            }
+            throw new InvalidOperationException(
+                $"No PaperSize provided for format '{group.FormatName}'. Cannot setup print setting. "
+                + "PaperSizeManager must create the driver paper size before SetupPrintSetting is called.");
         }
 
-        logger.LogWarning("No PaperSize provided for format {Format}; cannot setup print setting", group.FormatName);
-        return false;
+        // Прямой доступ к PrintManager: если Revit API не может его вернуть, исключение пробрасывается
+        // через WorkerCommandHandler в ResultFile, и Telegram-бот видит структурированную ошибку.
+        PrintManager printManager = doc.PrintManager;
+
+        // Конвертация SysPaperSize (System.Drawing.Printing) → Revit PaperSize по имени.
+        // PrintManager.PaperSizes содержит список, который Revit знает для текущего драйвера.
+        PaperSize revitPaperSize = FindRevitPaperSize(printManager, paperSize.PaperName);
+
+        IPrintSetting printSetting = EnsureInSessionPrintSetting(printManager);
+        PrintParameters pp = printSetting.PrintParameters;
+
+        ApplyQualityParameters(pp);
+        ApplyFormat(pp, revitPaperSize, group.Orientation);
+
+        printManager.PrintSetup.CurrentPrintSetting = printSetting;
+        printManager.Apply();
+
+        logger.LogInformation(
+            "Print setting applied: {Format} ({Width}x{Height}) on {Printer}",
+            group.FormatName, paperSize.Width, paperSize.Height, printManager.PrinterName);
     }
 
     /// <summary>Устанавливает цветность печати один раз для всего экспорта (не зависит от формата листа).</summary>
-    public bool SetColorMode(Document doc, bool isColorEnabled)
+    public void SetColorMode(Document doc, bool isColorEnabled)
     {
-        // Вынесено до try: если PrintManager недоступен — метод пусть упадёт сразу, а не маскирует исключение в catch.
         PrintManager printManager = doc.PrintManager;
-        try
-        {
-            IPrintSetting printSetting = EnsureInSessionPrintSetting(printManager);
-            printSetting.PrintParameters.ColorDepth = isColorEnabled ? ColorDepthType.Color : ColorDepthType.BlackLine;
 
-            printManager.PrintSetup.CurrentPrintSetting = printSetting;
-            printManager.Apply();
+        IPrintSetting printSetting = EnsureInSessionPrintSetting(printManager);
+        printSetting.PrintParameters.ColorDepth = isColorEnabled ? ColorDepthType.Color : ColorDepthType.BlackLine;
 
-            return true;
-        }
-        catch (Exception ex)
-        {
-            logger.LogError(ex, "SetColorMode failed for {Printer}", printManager.PrinterName);
-            return false;
-        }
+        printManager.PrintSetup.CurrentPrintSetting = printSetting;
+        printManager.Apply();
     }
 
     /// <summary>Сбрасывает InSession PrintSetting к драйверу принтера.</summary>
     public void RestoreDefaultSettings(Document doc, string printerName)
     {
-        try
-        {
-            PrintManager printManager = doc.PrintManager;
+        PrintManager printManager = doc.PrintManager;
 
-            PrintDriverSelector.EnsureSelected(printManager, printerName);
+        PrintDriverSelector.EnsureSelected(printManager, printerName);
 
-            printManager.PrintSetup.CurrentPrintSetting = printManager.PrintSetup.InSession;
+        printManager.PrintSetup.CurrentPrintSetting = printManager.PrintSetup.InSession;
 
-            printManager.Apply();
-        }
-        catch (Exception ex)
-        {
-            logger.LogWarning(ex, "RestoreDefaultSettings failed for {Printer}", printerName);
-        }
+        printManager.Apply();
     }
 
     /// <summary>Переключает CurrentPrintSetting на InSession (transient).</summary>
@@ -101,19 +76,19 @@ public sealed class PrintSettingsManager(ILogger<PrintSettingsManager> logger)
     /// <summary>Стандартные параметры качества печати (одинаковы для всех форматов).</summary>
     private static void ApplyQualityParameters(PrintParameters pp)
     {
-        pp.ViewLinksinBlue = false;
-        pp.HideReforWorkPlanes = true;
-        pp.HideUnreferencedViewTags = true;
-        pp.HideCropBoundaries = true;
-        pp.HideScopeBoxes = true;
-        pp.MaskCoincidentLines = false;
-        pp.ReplaceHalftoneWithThinLines = false;
-        pp.ZoomType = ZoomType.Zoom;
         pp.Zoom = 100;
-        pp.RasterQuality = RasterQualityType.Medium;
-        pp.PaperPlacement = PaperPlacementType.Margins;
-        pp.MarginType = MarginType.PrinterLimit;
-        pp.HiddenLineViews = HiddenLineViewsType.VectorProcessing;
+        pp.ZoomType = ZoomType.Zoom;
+        pp.HideScopeBoxes = true; // Скрываем ScopeBox.
+        pp.ViewLinksinBlue = false; // Не печатаем ссылки на виды в синем цвете.
+        pp.HideCropBoundaries = true; // Скрываем границы обрезки на листе.
+        pp.HideReforWorkPlanes = true; // Скрываем границы рабочих плоскостей на листе.
+        pp.MaskCoincidentLines = false; // Не маскируем совпадающие линии на листе.
+        pp.HideUnreferencedViewTags = true; // Скрываем непомеченные теги видов на листе.
+        pp.ReplaceHalftoneWithThinLines = false; // Не заменяем полутоновые линии на тонкие.
+        pp.MarginType = MarginType.PrinterLimit;  // Используем ограничения драйвера принтера.
+        pp.RasterQuality = RasterQualityType.Medium; // Среднее качество растрового изображения.
+        pp.PaperPlacement = PaperPlacementType.Margins; // Размещение бумаги по полям.
+        pp.HiddenLineViews = HiddenLineViewsType.VectorProcessing; // Векторная обработка скрытых линий.
     }
 
     /// <summary>Параметры формата: PaperSize, ориентация.</summary>
@@ -123,7 +98,8 @@ public sealed class PrintSettingsManager(ILogger<PrintSettingsManager> logger)
         pp.PageOrientation = orientation;
     }
 
-    private static PaperSize? FindRevitPaperSize(PrintManager printManager, string paperName)
+
+    private static PaperSize FindRevitPaperSize(PrintManager printManager, string paperName)
     {
         foreach (PaperSize size in printManager.PaperSizes)
         {
@@ -133,6 +109,6 @@ public sealed class PrintSettingsManager(ILogger<PrintSettingsManager> logger)
             }
         }
 
-        return null;
+        throw new NotImplementedException($"Paper size '{paperName}' not found.");
     }
 }

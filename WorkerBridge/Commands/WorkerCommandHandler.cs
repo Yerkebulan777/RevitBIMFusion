@@ -1,3 +1,7 @@
+using System.Diagnostics;
+using System.IO;
+using System.Reflection;
+using System.Security;
 using Autodesk.Revit.UI;
 using CommonUtils.FileSystem;
 using Microsoft.Extensions.Logging;
@@ -55,24 +59,23 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
             }
             catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
             {
-                // Неверный JSON, недостающее поле, неожиданный сбой в исполнителе.Execute - все
-                // приземлиться здесь. Построить ResultFile.Ошибка с stack trace, так что рабочий
-                // видит структурированную ошибку, а не тайм-аут.
+                // Неверный JSON, недостающее поле, неожиданный сбой в исполнителе.Execute — всё
+                // приземляется здесь. Формируем ResultFile.Failed со структурированным сообщением
+                // (errorMessage — короткое, для Telegram) и полным stack trace (errorDetails — для дебага).
                 // Для TypeInitializationException (например, PerTypeValues`1 на плохом
-                // System.Runtime.CompilerServices.Unsafe binding) the runtime-generated
-                // Сообщение просто «Инициализатор типа для 'X' создал исключение.»
-                // и фактическая причина (MissingMethodException / FileLoadException)
-                // скрывается внутри InnerException. Явно выявляй это, чтобы рабочий бот
-                // HTML-отчет (столбец Elements, errorDetails) показывает реальную коренную причину
-                // при первой неисправности, а не после ручного прогула InnerException.
+                // System.Runtime.CompilerServices.Unsafe binding) runtime-generated
+                // сообщение просто «Инициализатор типа для 'X' создал исключение.»,
+                // а реальная причина (MissingMethodException / FileLoadException) скрыта
+                // в InnerException. Разворачиваем её явно, чтобы Telegram-бот показал
+                // реальную коренную причину, а не голое «TypeInitializationException».
                 logger.LogError(ex, "Execution failed for task {Path}", taskFilePath);
 
-                string errorMessage = $"AddIn failed: {ex.Message}";
+                Exception rootCause = ex is TypeInitializationException && ex.InnerException is not null
+                    ? ex.InnerException
+                    : ex;
 
-                if (ex is TypeInitializationException && ex.InnerException is not null)
-                {
-                    errorMessage = $"AddIn failed: {ex.InnerException.GetType().Name}: {ex.InnerException.Message}";
-                }
+                string errorMessage = FormatUserError(rootCause);
+
                 resultFile = ResultFile.Failed(errorMessage, ex.ToString());
             }
 
@@ -105,5 +108,66 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
 
             RevitFileHelper.CloseRevitApplication(context.ExternalCommandData.Application, context.Document);
         }
+    }
+
+    /// <summary>
+    /// Формирует короткое, понятное пользователю сообщение об ошибке для Telegram.
+    /// Берёт категорию из типа исключения и место первой строки stack trace.
+    /// Полный stack trace при этом сохраняется в ResultFile.ErrorDetails.
+    /// </summary>
+    private static string FormatUserError(Exception ex)
+    {
+        string category = ClassifyError(ex);
+        string location = ExtractLocation(ex) ?? "неизвестно";
+
+        return string.IsNullOrWhiteSpace(ex.Message)
+            ? $"{category} в {location}"
+            : $"{category} в {location}: {ex.Message}";
+    }
+
+    /// <summary>Маппит тип исключения в человекочитаемую категорию.</summary>
+    private static string ClassifyError(Exception ex) => ex switch
+    {
+        // Конкретные типы идут первыми — иначе базовый IOException их перекроет (CS8510).
+        System.IO.FileNotFoundException => "Файл не найден",
+        System.IO.DirectoryNotFoundException => "Папка не найдена",
+        UnauthorizedAccessException => "Нет доступа",
+        SecurityException => "Нет доступа",
+        InvalidOperationException => "Сбой настройки",
+        System.IO.IOException => "Ошибка ввода-вывода",
+        System.PlatformNotSupportedException => "Платформа не поддерживается",
+        Autodesk.Revit.Exceptions.OperationCanceledException => "Операция отменена",
+        ArgumentException => "Некорректные аргументы",
+        _ => "Сбой экспорта",
+    };
+
+    /// <summary>Извлекает первое осмысленное имя метода/файла из stack trace.</summary>
+    private static string? ExtractLocation(Exception ex)
+    {
+        StackTrace st = new(ex, fNeedFileInfo: true);
+        for (int i = 0; i < st.FrameCount; i++)
+        {
+            StackFrame? frame = st.GetFrame(i);
+            if (frame is null) continue;
+            MethodBase? method = frame.GetMethod();
+            if (method is null) continue;
+
+            // Пропускаем системные/инфраструктурные фреймы, чтобы не светить их пользователю.
+            // null-forgiving после явной проверки — старый null-flow-анализатор net47
+            // не распознаёт string.IsNullOrEmpty как достаточный, поэтому используем `!`.
+            string? declType = method.DeclaringType?.FullName;
+            if (string.IsNullOrEmpty(declType)) continue;
+            if (declType!.StartsWith("System.", StringComparison.Ordinal)) continue;
+            if (declType!.StartsWith("Microsoft.", StringComparison.Ordinal)) continue;
+
+            string? fileName = frame.GetFileName();
+            int line = frame.GetFileLineNumber();
+            string loc = string.IsNullOrEmpty(fileName)
+                ? $"{declType}.{method.Name}"
+                : $"{declType}.{method.Name} ({Path.GetFileName(fileName!)}:{line})";
+            return loc;
+        }
+
+        return null;
     }
 }

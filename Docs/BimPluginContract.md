@@ -87,9 +87,17 @@ The add-in writes this file to `task.resultFilePath`.
 | Field | Type | Description |
 |-------|------|-------------|
 | `status` | `ResultStatus` enum | `"done"`, `"failed"`, or `"cancelled"`. Serialized as a camelCase JSON string through `JsonStringEnumConverter`. |
-| `errorMessage` | `string?` | Short error message. `null` when `done`. |
-| `errorDetails` | `string?` | Full stack trace / diagnostics. `null` when `done` and for expected failures. Filled for unexpected exceptions. |
+| `errorMessage` | `string?` | Short, human-readable error for the user. Format: `<Category> in <Location>: <reason>`. `null` when `done`. The category is a Russian phrase mapped from the exception type (e.g. `Сбой настройки` for `InvalidOperationException`, `Нет доступа` for `UnauthorizedAccessException`). The location is the first non-system frame from the stack trace. |
+| `errorDetails` | `string?` | Full stack trace / diagnostics from `Exception.ToString()`. `null` when `done` and for expected failures. Filled for every unexpected exception that propagates from the export pipeline. |
 | `outputFiles` | `string[]` | Created file paths. May be empty. |
+
+### Error Reporting Convention
+
+`errorMessage` is what the Telegram bot shows to the user. It is short enough for a chat message and points at **what went wrong** + **where in the code** it happened. The bot should not need to parse it; it should display it as-is.
+
+`errorDetails` is what the user (or support) can copy and paste for debugging. It contains the full stack trace and is preserved verbatim. The bot may surface it under a "show details" affordance or include it in a developer log channel.
+
+Setup errors (printer configuration, registry access, WinSpool, file logger init) propagate as exceptions to the boundary catch in `WorkerCommandHandler.Execute`, which fills both fields. This guarantees that the user always sees a structured failure with a location — never a silent drop, never a timeout.
 
 ---
 

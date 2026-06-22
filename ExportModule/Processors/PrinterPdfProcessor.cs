@@ -117,13 +117,10 @@ public sealed class PrinterPdfProcessor(
             return;
         }
 
-        // 3b: Настроить параметры печати для этого формата
-        if (!printSettingsManager.SetupPrintSetting(doc, group, paperSize))
-        {
-            _errors.AddError("Failed to setup print setting for {0}", group.FormatName);
-            logger.LogWarning("Skipping format group {Format} - setup failed", group.FormatName);
-            return;
-        }
+        // 3b: Настроить параметры печати для этого формата.
+        // SetupPrintSetting бросает исключение при ошибке настройки — это setup-код,
+        // и сбой должен пробрасываться, чтобы стек-трейс дошёл до Telegram-бота.
+        printSettingsManager.SetupPrintSetting(doc, group, paperSize);
 
         // 3c: Напечатать все листы группы
         SheetExportBatchResult groupResult = sheetExportService.ExportSheets(group.Sheets,
