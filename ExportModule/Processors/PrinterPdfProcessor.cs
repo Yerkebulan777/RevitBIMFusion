@@ -45,7 +45,7 @@ public sealed class PrinterPdfProcessor(
 
         logger.LogInformation("PDF export TempPath: {TempPath}", PathHelper.SanitizeForLog(tempPath));
 
-        // Шаг 1: Захватить виртуальный принтер
+        // Захватить виртуальный принтер
         using var queue = VirtualPrinterQueue.TryAcquire();
 
         if (queue is null)
@@ -56,13 +56,13 @@ public sealed class PrinterPdfProcessor(
         VirtualPrinterBase printer = queue.Printer;
         string printerName = printer.PrinterName;
 
-        // Шаг 2: Настроить PrintManager на виртуальный принтер
+        // Настроить PrintManager на виртуальный принтер
         PrintManager printManager = SetupPrintManager(doc, printer, tempPath);
 
         // Цветность одна для всего экспорта — ставится один раз
         PrintSettingsManager.SetColorMode(doc, request.IsColorEnabled);
 
-        // Шаг 3: Сгруппировать листы по формату и напечатать каждую группу
+        // Сгруппировать листы по формату и напечатать каждую группу
         logger.LogInformation("Starting PDF printer export {SheetCount} sheets, printer: {Printer}", sheets.Count, printerName);
 
         List<SheetModel> printed = [];
@@ -164,12 +164,13 @@ public sealed class PrinterPdfProcessor(
 
     private ExportResult MergeAndReturn(string exportDir, List<SheetModel> sheets, int groupCount, List<SheetModel> printed, string revitFileName)
     {
-        if (printed.Count != 0)
+        if (printed.Count > 0)
         {
             // Сортировать по порядку из Project Browser перед merge
             List<SheetModel> ordered = SheetBrowserSorter.SortByBrowserOrder(printed, x => x.GetEffectiveSortKey(), printed[0].IsBrowserDescending);
 
             string finalPath = Path.Combine(exportDir, $"{revitFileName}{FileExtension}");
+
             bool merged = PdfMerger.Combine(ordered, finalPath, logger);
 
             PathHelper.CleanupFiles(paths: ordered.Select(x => x.TempFilePath), logger: logger);
@@ -190,7 +191,7 @@ public sealed class PrinterPdfProcessor(
                     sheetsCount: sheets.Count, errorsCount: _errors.Count);
             }
 
-        logger.LogInformation("PDF export completed: {Groups} groups, output={Output}", groupCount, PathHelper.SanitizeForLog(finalPath));
+            logger.LogInformation("PDF export completed: {Groups} groups, output={Output}", groupCount, PathHelper.SanitizeForLog(finalPath));
 
             return ExportResultBuilder.FromSingleFile(finalPath, sheets.Count);
         }

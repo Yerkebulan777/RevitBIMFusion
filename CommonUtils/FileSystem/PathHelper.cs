@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Logging;
 using System.IO;
+using System.Linq;
 
 namespace CommonUtils.FileSystem;
 
@@ -192,23 +193,20 @@ public static class PathHelper
     }
 
     /// <summary>Очищает временные файлы. Пропускает null/пустые пути, не бросает исключения при неудаче.</summary>
-    public static void CleanupFiles(IEnumerable<string> paths, ILogger? logger = null)
+    public static void CleanupFiles(IEnumerable<string?> paths, ILogger? logger = null)
     {
-        foreach (string path in paths)
+        foreach (string? path in paths.Where(p => !string.IsNullOrWhiteSpace(p)))
         {
-            if (!string.IsNullOrWhiteSpace(path))
+            try
             {
-                try
+                if (File.Exists(path))
                 {
-                    if (File.Exists(path))
-                    {
-                        File.Delete(path);
-                    }
+                    File.Delete(path);
                 }
-                catch (Exception ex)
-                {
-                    logger?.LogWarning(ex, "Failed to delete temp file: {Path}", path);
-                }
+            }
+            catch (Exception ex)
+            {
+                logger?.LogWarning(ex, "Failed to delete temp file: {Path}", path);
             }
         }
     }

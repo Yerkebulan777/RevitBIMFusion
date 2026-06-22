@@ -39,6 +39,7 @@ public sealed class PaperSizeManager(ILogger<PaperSizeManager> logger)
         }
 
         SysPaperSize? found = FindPaper(printerName, minUm, maxUm);
+
         if (found is not null)
         {
             _lookupCache[key] = found;
