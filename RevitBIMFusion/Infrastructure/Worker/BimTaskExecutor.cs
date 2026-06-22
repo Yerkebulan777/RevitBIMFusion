@@ -16,6 +16,8 @@ public sealed class BimTaskExecutor(ExportCoordinator exportCoordinator, ILogger
         ["NWC"] = ExportType.Nwc,
     };
 
+    private readonly bool _openFolderAfterExport = true;
+
     public ResultFile Execute(UIApplication application, TaskFile task)
     {
         if (File.Exists(task.FilePath))
@@ -68,11 +70,7 @@ public sealed class BimTaskExecutor(ExportCoordinator exportCoordinator, ILogger
 
     private ResultFile ExecuteExport(UIDocument uidoc, ExportType exportType, JsonElement? options, bool stopOnFirstError)
     {
-        var request = ExportRequest.FromDocument(
-            uidoc.Document,
-            openFolderAfterExport: false,
-            stopOnFirstError: stopOnFirstError,
-            taskOptions: options);
+        var request = ExportRequest.FromDocument(uidoc.Document, _openFolderAfterExport, stopOnFirstError, options);
 
         ExportResult result = exportCoordinator.Export(uidoc, exportType, request);
 

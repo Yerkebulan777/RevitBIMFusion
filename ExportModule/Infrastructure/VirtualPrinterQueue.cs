@@ -5,16 +5,13 @@ namespace ExportModule.Infrastructure;
 /// <summary>Межпроцессная очередь виртуальных принтеров с именованными Mutex.</summary>
 internal sealed class VirtualPrinterQueue : IDisposable
 {
+    private static readonly TimeSpan _printerAcquireTimeout = TimeSpan.FromMinutes(5);
+    private readonly (VirtualPrinterBase Printer, Mutex Mutex)[] _slots;
     private static readonly VirtualPrinterBase[] _allPrinters =
     [
         new Pdf24VirtualPrinter(),
         new PdfCreatorVirtualPrinter(),
     ];
-
-    /// <summary>Таймаут ожидания захвата виртуального принтера. Значение 5 минут выбрано как компромисс между ожиданием освобождения принтера и обратной связью для пользователя.</summary>
-    private static readonly TimeSpan PrinterAcquireTimeout = TimeSpan.FromMinutes(5);
-
-    private readonly (VirtualPrinterBase Printer, Mutex Mutex)[] _slots;
     private readonly int _acquiredIndex;
     private bool _disposed;
 
@@ -33,26 +30,18 @@ internal sealed class VirtualPrinterQueue : IDisposable
     {
         (VirtualPrinterBase Printer, Mutex Mutex)[] slots =
         [
-            .. _allPrinters.Where(p => p.IsInstalled())
-                .Select(p => (p, new Mutex(false, $@"Global\VirtualPrinter_{p.PrinterName}")))
+            .. _allPrinters.Where(p => p.IsInstalled()).Select(p => (p, new Mutex(false, $@"Global\VirtualPrinter{p.PrinterName}")))
         ];
-
-        if (slots.Length == 0)
-        {
-            return null;
-        }
 
         Mutex[] handles = [.. slots.Select(s => s.Mutex)];
 
         int idx;
         try
         {
-            idx = WaitHandle.WaitAny(handles, timeout ?? PrinterAcquireTimeout);
+            idx = WaitHandle.WaitAny(handles, timeout ?? _printerAcquireTimeout);
         }
         catch (AbandonedMutexException ex)
         {
-            // Прежний владелец (другой процесс Revit) завершился аварийно — мьютекс всё равно наш.
-            // Это единственный ожидаемый сбой WaitAny; всё остальное пробрасывается как setup-ошибка.
             idx = ex.MutexIndex;
         }
 

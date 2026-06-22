@@ -10,15 +10,8 @@ namespace ExportModule.Infrastructure;
 public sealed class PrintSettingsManager(ILogger<PrintSettingsManager> logger)
 {
     /// <summary>Устанавливает параметры печати для группы формата.</summary>
-    public void SetupPrintSetting(Document doc, SheetFormatGroup group, SysPaperSize? paperSize)
+    public void SetupPrintSetting(Document doc, SheetFormatGroup group, SysPaperSize paperSize)
     {
-        if (paperSize is null)
-        {
-            throw new InvalidOperationException(
-                $"No PaperSize provided for format '{group.FormatName}'. Cannot setup print setting. "
-                + "PaperSizeManager must create the driver paper size before SetupPrintSetting is called.");
-        }
-
         // Прямой доступ к PrintManager: если Revit API не может его вернуть, исключение пробрасывается
         // через WorkerCommandHandler в ResultFile, и Telegram-бот видит структурированную ошибку.
         PrintManager printManager = doc.PrintManager;
@@ -42,7 +35,7 @@ public sealed class PrintSettingsManager(ILogger<PrintSettingsManager> logger)
     }
 
     /// <summary>Устанавливает цветность печати один раз для всего экспорта (не зависит от формата листа).</summary>
-    public void SetColorMode(Document doc, bool isColorEnabled)
+    public static void SetColorMode(Document doc, bool isColorEnabled)
     {
         PrintManager printManager = doc.PrintManager;
 
@@ -50,11 +43,12 @@ public sealed class PrintSettingsManager(ILogger<PrintSettingsManager> logger)
         printSetting.PrintParameters.ColorDepth = isColorEnabled ? ColorDepthType.Color : ColorDepthType.BlackLine;
 
         printManager.PrintSetup.CurrentPrintSetting = printSetting;
+
         printManager.Apply();
     }
 
     /// <summary>Сбрасывает InSession PrintSetting к драйверу принтера.</summary>
-    public void RestoreDefaultSettings(Document doc, string printerName)
+    public static void RestoreDefaultSettings(Document doc, string printerName)
     {
         PrintManager printManager = doc.PrintManager;
 
