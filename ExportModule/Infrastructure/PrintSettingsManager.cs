@@ -10,11 +10,25 @@ namespace ExportModule.Infrastructure;
 /// </summary>
 public static class PrintSettingsManager
 {
-    // Lazy: AppLoggerFactory инициализируется в AppServices.Initialize() до первого
-    // обращения к процессорам экспорта, поэтому обращение через Lazy безопасно.
-    // Категория задана строкой, так как статический класс нельзя использовать как generic-аргумент ILogger<T>.
-    private static readonly Lazy<ILogger> _logger
-        = new(() => AppLoggerFactory.CreateLogger("PrintSettingsManager"));
+    private static readonly ILogger _logger = AppLoggerFactory.CreateLogger("PrintSettingsManager");
+
+    /// <summary>Стандартные параметры качества печати (одинаковы для всех форматов).</summary>
+    private static class QualityDefaults
+    {
+        public const int Zoom = 100;
+        public const ZoomType ZoomType = ZoomType.Zoom;
+        public const bool HideScopeBoxes = true;
+        public const bool ViewLinksinBlue = false;
+        public const bool HideCropBoundaries = true;
+        public const bool HideReforWorkPlanes = true;
+        public const bool MaskCoincidentLines = false;
+        public const bool HideUnreferencedViewTags = true;
+        public const bool ReplaceHalftoneWithThinLines = false;
+        public const MarginType MarginType = MarginType.PrinterLimit;
+        public const RasterQualityType RasterQuality = RasterQualityType.Medium;
+        public const PaperPlacementType PaperPlacement = PaperPlacementType.Margins;
+        public const HiddenLineViewsType HiddenLineViews = HiddenLineViewsType.VectorProcessing;
+    }
 
     /// <summary>Устанавливает параметры печати для группы формата.</summary>
     public static void SetupPrintSetting(Document doc, SheetFormatGroup group, SysPaperSize paperSize)
@@ -29,13 +43,28 @@ public static class PrintSettingsManager
 
         ApplyQualityParameters(printParameters);
 
-        ApplyFormat(printParameters, revitPaperSize, group.Orientation);
+        // Параметры формата: PaperSize, ориентация.
+        printParameters.PaperSize = revitPaperSize;
+        printParameters.PageOrientation = group.Orientation;
 
         printManager.PrintSetup.CurrentPrintSetting = printSetting;
 
         printManager.Apply();
 
-        _logger.Value.LogDebug("Print setting: {Format} {Width}x{Height} on {Printer}", group.FormatName, paperSize.Width, paperSize.Height, printManager.PrinterName);
+        _logger.LogDebug("Print setting: {Format} {Width}x{Height} on {Printer}", group.FormatName, paperSize.Width, paperSize.Height, printManager.PrinterName);
+    }
+
+    /// <summary>Переключает PrintManager на printerName, если он ещё не выбран.</summary>
+    /// <remarks>
+    /// <para><b>Внимание:</b> <c>SelectNewPrintDriver</c> сбрасывает <c>InSession</c> print setting в Revit.</para>
+    /// <para>Если вызывающий код опирался на <c>InSession</c> до вызова этого метода — оно пропадёт.</para>
+    /// </remarks>
+    public static void EnsureSelected(PrintManager printManager, string printerName)
+    {
+        if (!printManager.PrinterName.Equals(printerName, StringComparison.OrdinalIgnoreCase))
+        {
+            printManager.SelectNewPrintDriver(printerName);
+        }
     }
 
     /// <summary>Устанавливает цветность печати один раз для всего экспорта (не зависит от формата листа).</summary>
@@ -51,19 +80,11 @@ public static class PrintSettingsManager
         printManager.Apply();
     }
 
-    /// <summary>Переключает PrintManager на printerName, если он ещё не выбран.</summary>
-    public static void EnsureSelected(PrintManager printManager, string printerName)
-    {
-        if (!printManager.PrinterName.Equals(printerName, StringComparison.OrdinalIgnoreCase))
-        {
-            printManager.SelectNewPrintDriver(printerName);
-        }
-    }
-
     /// <summary>Переключает CurrentPrintSetting на InSession (transient).</summary>
     private static IPrintSetting EnsureInSessionPrintSetting(PrintManager printManager)
     {
         PrintSetup printSetup = printManager.PrintSetup;
+        ArgumentNullException.ThrowIfNull(printSetup.InSession, nameof(printSetup.InSession));
         printSetup.CurrentPrintSetting = printSetup.InSession;
         return printSetup.CurrentPrintSetting;
     }
@@ -71,28 +92,20 @@ public static class PrintSettingsManager
     /// <summary>Стандартные параметры качества печати (одинаковы для всех форматов).</summary>
     private static void ApplyQualityParameters(PrintParameters printParams)
     {
-        printParams.Zoom = 100;
-        printParams.ZoomType = ZoomType.Zoom;
-        printParams.HideScopeBoxes = true;
-        printParams.ViewLinksinBlue = false;
-        printParams.HideCropBoundaries = true;
-        printParams.HideReforWorkPlanes = true;
-        printParams.MaskCoincidentLines = false;
-        printParams.HideUnreferencedViewTags = true;
-        printParams.ReplaceHalftoneWithThinLines = false;
-        printParams.MarginType = MarginType.PrinterLimit;
-        printParams.RasterQuality = RasterQualityType.Medium;
-        printParams.PaperPlacement = PaperPlacementType.Margins;
-        printParams.HiddenLineViews = HiddenLineViewsType.VectorProcessing;
+        printParams.Zoom = QualityDefaults.Zoom;
+        printParams.ZoomType = QualityDefaults.ZoomType;
+        printParams.HideScopeBoxes = QualityDefaults.HideScopeBoxes;
+        printParams.ViewLinksinBlue = QualityDefaults.ViewLinksinBlue;
+        printParams.HideCropBoundaries = QualityDefaults.HideCropBoundaries;
+        printParams.HideReforWorkPlanes = QualityDefaults.HideReforWorkPlanes;
+        printParams.MaskCoincidentLines = QualityDefaults.MaskCoincidentLines;
+        printParams.HideUnreferencedViewTags = QualityDefaults.HideUnreferencedViewTags;
+        printParams.ReplaceHalftoneWithThinLines = QualityDefaults.ReplaceHalftoneWithThinLines;
+        printParams.MarginType = QualityDefaults.MarginType;
+        printParams.RasterQuality = QualityDefaults.RasterQuality;
+        printParams.PaperPlacement = QualityDefaults.PaperPlacement;
+        printParams.HiddenLineViews = QualityDefaults.HiddenLineViews;
     }
-
-    /// <summary>Параметры формата: PaperSize, ориентация.</summary>
-    private static void ApplyFormat(PrintParameters printParams, PaperSize revitPaperSize, PageOrientationType orientation)
-    {
-        printParams.PaperSize = revitPaperSize;
-        printParams.PageOrientation = orientation;
-    }
-
 
     private static PaperSize FindRevitPaperSize(PrintManager printManager, string paperName)
     {
