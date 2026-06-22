@@ -1,7 +1,13 @@
 # Паттерн Retry с экспоненциальной задержкой
 
-> **Статус: предложение, не реализовано.** Описание текущего кода (`FileValidator.VerifyFileWithRetry`, синхронный `Thread.Sleep` с фиксированной задержкой) актуально.
-Экспоненциальный backoff из этого документа в код не внедрён.
+> **Статус: предложение, не реализовано (отложено).**
+> Описание текущего кода (`FileValidator.VerifyFileWithRetry`, синхронный `Thread.Sleep` с фиксированной задержкой) актуально.
+> Экспоненциальный backoff из этого документа в код не внедрён.
+> **Решение:** после анализа (см. [Performance.md — Async/Await and Revit Thread Context](Performance.md#51-asyncawait-and-revit-thread-context)) принято оставить синхронный `Thread.Sleep` с фиксированной задержкой.
+>
+> **Причины:** 1) Propagation async через 5+ слоёв pipeline не оправдывает экономию 0–500ms блокировки UI. 2) Revit pipeline остаётся синхронным. 3) `FileValidator` не содержит Revit API вызовов — `Thread.Sleep` безопасен.
+>
+> Если в будущем pipeline станет нативно асинхронным (не-Revit бэкенд), экспоненциальный backoff будет полезен как ready-made решение.
 
 ## Что это такое?
 

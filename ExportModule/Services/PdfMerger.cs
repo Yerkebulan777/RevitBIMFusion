@@ -77,6 +77,8 @@ public static class PdfMerger
             totalPages = AppendSinglePage(copy, sheet, reader, pageNum, addBookmarks, totalPages, logger);
         }
 
+        copy.FreeReader(reader);
+
         return totalPages;
     }
 

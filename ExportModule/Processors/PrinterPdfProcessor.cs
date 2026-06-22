@@ -7,6 +7,7 @@ using ExportModule.Infrastructure.Printers;
 using ExportModule.Services;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Models;
+using System.Threading;
 
 using Path = System.IO.Path;
 using SysPaperSize = System.Drawing.Printing.PaperSize;
@@ -24,7 +25,7 @@ public sealed class PrinterPdfProcessor(
     public override string FileExtension => ".pdf";
     public override string FolderName => "03_PDF";
 
-    private readonly ErrorCollector _errors = new();
+    private static long _tempFileCounter;
 
     /// <summary>Доступен, если установлен хотя бы один виртуальный принтер.</summary>
     public override bool CanExport(UIDocument uidoc) => VirtualPrinterQueue.All.Any(p => p.IsInstalled());
@@ -51,6 +52,7 @@ public sealed class PrinterPdfProcessor(
             return ExportResult.Failure("No virtual PDF printer available", sheetsCount: sheets.Count, errorsCount: 0);
         }
 
+        var errors = new ErrorCollector();
         List<SheetModel> printed = [];
 
         VirtualPrinterBase printer = queue.Printer;
@@ -67,7 +69,7 @@ public sealed class PrinterPdfProcessor(
         {
             foreach (SheetFormatGroup group in groups)
             {
-                PrintFormatGroup(doc, printManager, printerName, group, request, tempPath, printed);
+                PrintFormatGroup(doc, printManager, printerName, group, request, tempPath, printed, errors);
             }
         }
         finally
@@ -76,7 +78,7 @@ public sealed class PrinterPdfProcessor(
         }
 
         // Шаг 5: Слить temp-файлы и вернуть результат
-        return MergeAndReturn(exportDir, sheets, groups.Count, printed, request.RevitFileName);
+        return MergeAndReturn(exportDir, sheets, groups.Count, printed, request.RevitFileName, errors);
     }
 
     // ────────────────────────────────────────────────────────────────────
@@ -96,7 +98,7 @@ public sealed class PrinterPdfProcessor(
         return printManager;
     }
 
-    private void PrintFormatGroup(Document doc, PrintManager printManager, string printerName, SheetFormatGroup group, ExportRequest request, string tempPath, List<SheetModel> printed)
+    private void PrintFormatGroup(Document doc, PrintManager printManager, string printerName, SheetFormatGroup group, ExportRequest request, string tempPath, List<SheetModel> printed, ErrorCollector errors)
     {
         // Убедиться, что PaperSize существует для данного формата
         if (paperSizeManager.GetOrCreatePaperSize(printerName, group, out SysPaperSize? paperSize))
@@ -113,12 +115,12 @@ public sealed class PrinterPdfProcessor(
 
             if (result.Errors.HasErrors)
             {
-                _errors.AddError("Format {0}: {1} error(s): {2}", group.FormatName, result.Errors.Count, result.Errors.ToString());
+                errors.AddError("Format {0}: {1} error(s): {2}", group.FormatName, result.Errors.Count, result.Errors.ToString());
             }
         }
         else
         {
-            _errors.AddError("Skipping format group, failed to find or create paper size for {0}.", group.FormatName);
+            errors.AddError("Skipping format group, failed to find or create paper size for {0}.", group.FormatName);
             logger.LogWarning("Skipping format group, failed to find or create paper size for {0}.", group.FormatName);
         }
     }
@@ -129,7 +131,7 @@ public sealed class PrinterPdfProcessor(
         {
             string safeNumber = PathHelper.GetSafeFileName(sheet.SheetNumber);
 
-            string tempFile = Path.Combine(tempPath, $"{revitFileName}_{Guid.NewGuid():N}_{safeNumber}.pdf");
+            string tempFile = Path.Combine(tempPath, $"{revitFileName}_{Interlocked.Increment(ref _tempFileCounter)}_{safeNumber}.pdf");
 
             logger.LogDebug("PDF temp file for sheet {Sheet}: {TempFile}", sheet.SheetNumber, PathHelper.SanitizeForLog(tempFile));
 
@@ -156,7 +158,7 @@ public sealed class PrinterPdfProcessor(
         return false;
     }
 
-    private ExportResult MergeAndReturn(string exportDir, List<SheetModel> sheets, int groupCount, List<SheetModel> printed, string revitFileName)
+    private ExportResult MergeAndReturn(string exportDir, List<SheetModel> sheets, int groupCount, List<SheetModel> printed, string revitFileName, ErrorCollector errors)
     {
         if (printed.Count > 0)
         {
@@ -173,16 +175,16 @@ public sealed class PrinterPdfProcessor(
             {
                 return ExportResult.Failure(
                     $"PDF merge failed after {printed.Count}/{sheets.Count} sheets printed. "
-                    + _errors.ToStringWithSummary("Merge failed"),
-                    sheetsCount: sheets.Count, errorsCount: _errors.Count);
+                    + errors.ToStringWithSummary("Merge failed"),
+                    sheetsCount: sheets.Count, errorsCount: errors.Count);
             }
 
-            if (_errors.HasErrors)
+            if (errors.HasErrors)
             {
                 return ExportResult.Failure(
                     $"Exported {printed.Count}/{sheets.Count} sheets to {finalPath}. "
-                    + _errors.ToStringWithSummary("Partial success"),
-                    sheetsCount: sheets.Count, errorsCount: _errors.Count);
+                    + errors.ToStringWithSummary("Partial success"),
+                    sheetsCount: sheets.Count, errorsCount: errors.Count);
             }
 
             logger.LogInformation("PDF export completed: {Groups} groups, output={Output}", groupCount, PathHelper.SanitizeForLog(finalPath));
@@ -190,6 +192,6 @@ public sealed class PrinterPdfProcessor(
             return ExportResultBuilder.FromSingleFile(finalPath, sheets.Count);
         }
 
-        return ExportResult.Failure($"No sheets printed. {_errors.ToStringWithSummary("All groups failed")}", sheets.Count, _errors.Count);
+        return ExportResult.Failure($"No sheets printed. {errors.ToStringWithSummary("All groups failed")}", sheets.Count, errors.Count);
     }
 }

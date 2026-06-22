@@ -101,6 +101,62 @@ Setup errors (printer configuration, registry access, WinSpool, file logger init
 
 ---
 
+## TaskFile Location
+
+`TaskFile` and `ResultFile` are exchanged through a **fixed, well-known directory** — the same directory on
+both sides. This directory is part of the contract, not a per-side implementation detail.
+
+**The orchestrator (Worker) writes `TaskFile` to this directory, the add-in reads it from there and writes
+`ResultFile` back to `task.resultFilePath` in the same directory.** Neither side may substitute its own
+`Path.GetTempPath()`, environment-derived temp folder, or any other path: `Path.GetTempPath()` resolves to
+different directories for processes running under different user accounts (e.g. a Windows service vs. an
+interactive Revit session) and for service profiles (`LocalSystem`, `NetworkService`) that the add-in has no
+access to. The orchestrator and the add-in must agree on a directory that both can read and write.
+
+The default path is:
+
+```text
+%USERPROFILE%\Documents\RevitBIMFusion\TaskDirectory\
+```
+
+(resolved to `C:\Users\<user>\Documents\RevitBIMFusion\TaskDirectory\` for an interactive user). The
+orchestrator may override it through configuration; whichever value is used **must be identical on both
+sides** of the contract and is communicated to the add-in through `TaskFile.resultFilePath` (a fully
+qualified absolute path, not a directory the add-in derives on its own).
+
+### Rules
+
+- The add-in **must not** compute a result path on its own. It must use `task.resultFilePath` verbatim.
+- The add-in **must not** write `ResultFile` to `Path.GetTempPath()`, the current working directory, or any
+  path it derived locally. Doing so silently breaks the contract — the orchestrator will not find the file
+  and will fall back to exit-code interpretation, which loses structured error data.
+- The add-in **must** create the `resultFilePath` directory if it does not exist (the orchestrator also
+  creates the directory at startup, but the add-in cannot rely on that).
+- The orchestrator is responsible for cleaning up `TaskFile`/`ResultFile` after a successful or terminal
+  attempt. The add-in does not need to delete the files it reads or writes.
+
+### Why not `Path.GetTempPath()`
+
+`Path.GetTempPath()` is **not a contract location** for three independent reasons, in order of severity:
+
+1. **Cross-account mismatch.** Worker typically runs as a Windows service or scheduled task under one user
+   account; the Revit AddIn runs inside an interactive Revit session under another. Each account has its
+   own `%TEMP%` (e.g. `C:\Windows\System32\config\systemprofile\AppData\Local\Temp\` for `LocalSystem`,
+   `C:\Users\<user>\AppData\Local\Temp\` for the interactive user). Each side writing to its own `TempPath`
+   means the other side cannot see the file.
+2. **Service-profile isolation.** Even when both run as the same user, services that impersonate
+   `LocalSystem` have a temp directory the interactive Revit session cannot access without elevation. The
+   add-in would either fail to open the task file (access denied) or fail to write the result.
+3. **Volatility.** `%TEMP%` is not a stable location — Disk Cleanup, third-party cleaners, reboot, and
+   profile recreation can all remove files mid-execution. A long Revit export (1–3 hours) cannot rely on
+   the temp directory surviving the attempt.
+
+The `TaskDirectory` resolves these: it is an ordinary, persistent folder on a path both processes can
+reach, and the orchestrator documents its location to the add-in by embedding the full `resultFilePath`
+into every `TaskFile`.
+
+---
+
 ## CLI Arguments
 
 Revit.exe is launched with command arguments that identify the Revit external command and the task JSON:

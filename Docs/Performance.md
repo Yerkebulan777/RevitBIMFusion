@@ -83,6 +83,54 @@ Allowed in background work:
 
 For CPU-heavy work without Revit API access, `Task.Run` is allowed, but apply results back on the Revit UI thread through `IExternalEventHandler`.
 
+### 5.1 Async/Await and Revit Thread Context
+
+`async/await` is **not recommended for Revit command handlers**. Reasons:
+
+1. **Revit commands (`IExternalCommand`) run on the UI thread** and must remain synchronous. The `SynchronizationContext` is a `WindowsFormsSynchronizationContext` managed by Revit. Using `await` captures this context and resumes on the UI thread, which is technically safe — but the architectural cost of propagating `async Task<>` through the entire call chain (handler → service → processor → interface) outweighs the benefit in most cases.
+
+2. **`async/await` does not make Revit API calls thread-safe.** The Revit API still requires all calls on the UI thread. `await` does not change this constraint — it only frees the UI thread during the awaited operation. If the operation needs to call back into Revit, it must marshal back to the UI thread.
+
+3. **`Task.Delay` is preferred over `Thread.Sleep` only when the caller is already async.** In synchronous code (the common case), `Thread.Sleep` is simpler and correct. The practical delay is typically small (e.g. 100-500ms in `FileValidator.VerifyFileWithRetry`).
+
+#### Decision: `FileValidator.VerifyFileWithRetry` — Thread.Sleep retained
+
+`FileValidator.VerifyFileWithRetry` polls for a temp PDF file after `PrintManager.SubmitPrint`. Virtual printers (PDF24, PDFCreator) write the file asynchronously through the Windows Spooler, so polling is required.
+
+- The method contains **zero Revit API calls** — only `File.Exists`, `FileStream` open, and `stream.Length`.
+- Switching to `async` + `Task.Delay` would require propagating `Task<>` through 5+ layers: `TryPrintSingleSheet` → `SheetExportService.ExportSheets` → `PrintFormatGroup` → `ExportCore` → `SheetProcessorBase.Execute` → `IExportProcessor.Execute`.
+- Typical wait time: **0ms** (file found on first attempt), rarely up to 500ms (5 retries × 100ms).
+
+**Verdict:** Keep `Thread.Sleep`. The propagation cost of async across the entire pipeline does not justify saving 0–500ms of UI thread blocking.
+
+If in the future the pipeline becomes natively async (e.g., for a non-Revit backend), the conversion would start from the innermost I/O operation:
+
+```csharp
+// If/When converted:
+public static async Task<bool> VerifyFileWithRetryAsync(
+    string filePath, ILogger? logger = null,
+    int retries = 5, int delayMs = 100)
+{
+    for (int attempt = 1; attempt <= retries; attempt++)
+    {
+        if (File.Exists(filePath))
+        {
+            try
+            {
+                using var fs = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.None);
+                if (fs.Length > 0) return true;
+            }
+            catch (IOException) { /* locked — retry */ }
+        }
+        if (attempt < retries)
+            await Task.Delay(delayMs); // не блокирует UI-поток
+    }
+    return false;
+}
+```
+
+> See [`Docs/RetryPattern.md`](RetryPattern.md) for the exponential-backoff proposal (not implemented).
+
 ---
 
 ## 6. Profiling
