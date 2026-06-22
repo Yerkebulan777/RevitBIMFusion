@@ -12,16 +12,19 @@ internal static class FileValidator
         "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
     };
 
+    private const int DefaultRetries = 5;
+    private const int DefaultDelayMs = 100;
+
     /// <summary>Ожидает появления файла с bounded retry.</summary>
-    public static bool VerifyFileWithRetry(string filePath, ILogger? logger = null, int retries = 5, int delayMs = 100)
+    public static bool VerifyFileWithRetry(string filePath, ILogger logger)
     {
         if (IsDevicePath(filePath))
         {
-            logger?.LogWarning("Path points to a device, not a file: {Path}", filePath);
+            logger.LogWarning("Path points to a device, not a file: {Path}", filePath);
             return false;
         }
 
-        for (int attempt = 1; attempt <= retries; attempt++)
+        for (int attempt = 1; attempt <= DefaultRetries; attempt++)
         {
             if (File.Exists(filePath))
             {
@@ -39,18 +42,18 @@ internal static class FileValidator
                 }
                 catch (NotSupportedException)
                 {
-                    logger?.LogWarning("Path is not a regular file: {Path}", filePath);
+                    logger.LogWarning("Path is not a regular file: {Path}", filePath);
                     return false;
                 }
             }
 
-            if (attempt < retries)
+            if (attempt < DefaultRetries)
             {
-                Thread.Sleep(delayMs);
+                Thread.Sleep(DefaultDelayMs);
             }
         }
 
-        logger?.LogWarning("File not found after {Retries} retries: {Path}", retries, filePath);
+        logger.LogWarning("File not found after {Retries} retries: {Path}", DefaultRetries, filePath);
         return false;
     }
 

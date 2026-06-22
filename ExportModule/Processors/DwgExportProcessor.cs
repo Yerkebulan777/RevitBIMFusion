@@ -13,8 +13,7 @@ public class DwgExportProcessor(
     SheetExportService sheetExportService) : SheetProcessorBase(logger)
 {
     public override ExportType Type => ExportType.Dwg;
-    public override string FileExtension => ".dwg";
-    public override string FolderName => "02_DWG";
+    private const string FolderName = "02_DWG";
 
     private static readonly DWGExportOptions DefaultDwgOptions = new()
     {

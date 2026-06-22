@@ -27,22 +27,6 @@ public static class PathHelper
     /// <summary>Находит папку по маске.</summary>
     private static string? FindFolder(this DirectoryInfo dirInfo, string pattern, SearchOption opt) => Directory.GetDirectories(dirInfo.FullName, pattern, opt).FirstOrDefault();
 
-    /// <summary>Возвращает имя раздела (AR, AS, KJ и т.д.) по пути к файлу.</summary>
-    public static string GetSectionName(string filePath)
-    {
-        foreach (string section in _sectionAcronyms)
-        {
-            string? foundPath = TryFindDirectoryByPattern(filePath, section);
-
-            if (foundPath is not null)
-            {
-                return section;
-            }
-        }
-
-        throw new InvalidOperationException($"Section not found for file: {filePath}");
-    }
-
     /// <summary>Определяет директорию для сохранения файлов раздела.</summary>
     public static string DetermineDirectory(string filePath, string folderName)
     {
@@ -113,37 +97,6 @@ public static class PathHelper
         {
             return path ?? string.Empty;
         }
-    }
-
-    /// <summary>Возвращает UNC-путь для сетевого ресурса.</summary>
-    public static string GetUNCPath(string inputPath)
-    {
-        inputPath = Path.GetFullPath(inputPath);
-
-#if NETFRAMEWORK
-        // Registry.CurrentUser and OpenSubKey are available only on Windows.
-        // Guard the entire block so the method remains callable on cross-platform
-        // tests (where Microsoft.Win32.Registry throws PlatformNotSupportedException).
-        if (string.IsNullOrEmpty(inputPath))
-        {
-            return inputPath;
-        }
-
-        try
-        {
-            using Microsoft.Win32.RegistryKey? key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey("Network\\" + inputPath[0]);
-            if (key?.GetValue("RemotePath") is string remotePath && !string.IsNullOrEmpty(remotePath))
-            {
-                inputPath = remotePath + inputPath.Substring(2);
-            }
-        }
-        catch (Exception)
-        {
-            // Registry access can fail in locked-down environments (services, CI,
-            // sandboxed processes). Fall through with the original path.
-        }
-#endif
-        return inputPath;
     }
 
     /// <summary>Создаёт директорию, если её нет.</summary>
@@ -219,82 +172,6 @@ public static class PathHelper
                 logger?.LogWarning(ex, "Failed to delete temp file: {Path}", path);
             }
         }
-    }
-
-    /// <summary>Обеспечивает уникальность пути, добавляя суффикс (1), (2)…</summary>
-    public static string EnsureUniquePath(string path, int max = 3)
-    {
-        if (File.Exists(path))
-        {
-            int counter = 1;
-            string ext = Path.GetExtension(path);
-            string dir = Path.GetDirectoryName(path) ?? string.Empty;
-            string name = Path.GetFileNameWithoutExtension(path);
-
-            while (true)
-            {
-                string candidate = Path.Combine(dir, $"{name}({counter}){ext}");
-
-                if (!File.Exists(candidate))
-                {
-                    return candidate;
-                }
-
-                counter++;
-
-                if (counter > max)
-                {
-                    // Cleanup previous candidates and the original file, then keep original name
-                    for (int i = 1; i < counter; i++)
-                    {
-                        string oldCandidate = Path.Combine(dir, $"{name}({i}){ext}");
-                        DeleteExistsFile(oldCandidate);
-                    }
-
-                    DeleteExistsFile(path);
-                    return path;
-                }
-            }
-        }
-
-        return path;
-    }
-
-    /// <summary>Перемещает все файлы из одной директории в другую.</summary>
-    public static void MoveAllFiles(string source, string destination)
-    {
-        EnsureDirectory(destination);
-        DirectoryInfo directory = new(source);
-
-        foreach (FileInfo info in directory.EnumerateFiles())
-        {
-            string targetPath = Path.Combine(destination, info.Name);
-            // Remove existing target before move to avoid IOException
-            DeleteExistsFile(targetPath);
-            File.Move(info.FullName, targetPath);
-        }
-    }
-
-    /// <summary>Ожидает появления файла в течение указанного времени (секунды).</summary>
-    public static bool AwaitExistsFile(string filePath, int duration = 300)
-    {
-        int counter = 0;
-
-        // ВНИМАНИЕ: Thread.Sleep блокирует UI-поток Revit. Этот метод вызывается
-        // только из фоновых I/O операций, не из Revit API команд.
-        while (counter < duration)
-        {
-            counter++;
-
-            Thread.Sleep(1000);
-
-            if (File.Exists(filePath))
-            {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     public static string GetSafeFileName(string fileName)

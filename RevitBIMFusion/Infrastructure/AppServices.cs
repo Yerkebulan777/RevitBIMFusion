@@ -4,6 +4,7 @@ using ExportModule.Core;
 using ExportModule.Infrastructure;
 using ExportModule.Processors;
 using ExportModule.Services;
+using Microsoft.Extensions.Logging;
 using RevitBIMFusion.Infrastructure.Worker;
 using System.IO;
 using WorkerBridge.Commands;
@@ -100,7 +101,7 @@ public static class AppServices
         string logDir = Path.Combine(documentsPath, "RevitBIMFusion");
 
         // Per-module file + catch-all (RevitBIMFusion.log). Each file is
-        // reset on every host start — see BimLoggerOptions.
+        // reset on every host start.
         string[] modules = ["ExportModule", "WorkerBridge"];
         BimLogManager.Configure(logDir, modules);
 
@@ -132,14 +133,14 @@ public static class AppServices
     {
         try
         {
-            IBimLegacyLogger logger = BimLogManager.GetLogger("UnhandledException");
+            ILogger logger = AppLoggerFactory.CreateLogger("AppServices");
             if (args.ExceptionObject is Exception ex)
             {
-                logger.Fatal(ex, "Domain unhandled exception");
+                logger.LogCritical(ex, "Domain unhandled exception");
             }
             else
             {
-                logger.Fatal("Domain unhandled exception: {0}", args.ExceptionObject);
+                logger.LogCritical("Domain unhandled exception: {ExceptionObject}", args.ExceptionObject);
             }
         }
         catch (Exception logEx)

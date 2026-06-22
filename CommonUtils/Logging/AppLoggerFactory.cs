@@ -27,20 +27,6 @@ public static class AppLoggerFactory
     /// <summary>Создаёт или возвращает логгер по имени категории.</summary>
     public static ILogger CreateLogger(string categoryName) => GetOrCreateInner(categoryName);
 
-    private static ILogger GetOrCreateInner(string categoryName)
-    {
-        if (_provider is null)
-        {
-            // Lazy-init with file-only (no debug output). This ensures logging
-            // always works even if Initialize() was not called explicitly.
-            _ = Interlocked.CompareExchange(ref _provider,
-                new BimLogProvider(BimLogManager.ResolveLogger, writeToDebug: false),
-                null);
-        }
-
-        return LoggerCache.GetOrAdd(categoryName, name => _provider.CreateLogger(name));
-    }
-
     /// <summary>Адаптер обычного ILogger к типизированному ILogger T.</summary>
     private sealed class LoggerAdapter<T> : ILogger<T> where T : class
     {
@@ -58,5 +44,19 @@ public static class AppLoggerFactory
 
         public IDisposable? BeginScope<TState>(TState state) where TState : notnull
             => _inner.BeginScope(state);
+    }
+
+    private static ILogger GetOrCreateInner(string categoryName)
+    {
+        if (_provider is null)
+        {
+            // Lazy-init with file-only (no debug output). This ensures logging
+            // always works even if Initialize() was not called explicitly.
+            _ = Interlocked.CompareExchange(ref _provider,
+                new BimLogProvider(BimLogManager.ResolveLogger, writeToDebug: false),
+                null);
+        }
+
+        return LoggerCache.GetOrAdd(categoryName, name => _provider.CreateLogger(name));
     }
 }

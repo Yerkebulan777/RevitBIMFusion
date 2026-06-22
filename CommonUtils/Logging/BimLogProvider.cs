@@ -53,7 +53,7 @@ internal sealed class BimMelLogger : ILogger
         _minLevel = minLevel;
     }
 
-    public IDisposable? BeginScope<TState>(TState state) where TState : notnull => NullScope.Instance;
+    public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
 
     public bool IsEnabled(LogLevel logLevel) => logLevel != LogLevel.None && logLevel >= _minLevel;
 
@@ -75,13 +75,12 @@ internal sealed class BimMelLogger : ILogger
             return;
         }
 
-        BimLogLevel mapped = MapLevel(logLevel);
         DateTime timestamp = DateTime.Now;
 
         try
         {
             BimLogger target = _resolve(_categoryName);
-            target.Write(timestamp, mapped, _categoryName, message, exception);
+            target.Write(timestamp, logLevel, _categoryName, message, exception);
         }
         catch
         {
@@ -92,38 +91,15 @@ internal sealed class BimMelLogger : ILogger
         {
             try
             {
-                System.Diagnostics.Debug.WriteLine(BuildDebugLine(timestamp, mapped, _categoryName, message, exception));
+                System.Diagnostics.Debug.WriteLine(
+                    exception is null
+                        ? $"{timestamp:yyyy-MM-dd HH:mm:ss.ffff zzz} [{logLevel}] {_categoryName}: {message}"
+                        : $"{timestamp:yyyy-MM-dd HH:mm:ss.ffff zzz} [{logLevel}] {_categoryName}: {message}\r\n{exception}");
             }
             catch
             {
                 // Ignore.
             }
-        }
-    }
-
-    private static string BuildDebugLine(DateTime timestamp, BimLogLevel level, string category, string message, Exception? exception)
-    {
-        return exception is null
-            ? $"{timestamp:yyyy-MM-dd HH:mm:ss.ffff zzz} [{level}] {category}: {message}"
-            : $"{timestamp:yyyy-MM-dd HH:mm:ss.ffff zzz} [{level}] {category}: {message}\r\n{exception}";
-    }
-
-    private static BimLogLevel MapLevel(LogLevel level) => level switch
-    {
-        LogLevel.Trace => BimLogLevel.Trace,
-        LogLevel.Debug => BimLogLevel.Debug,
-        LogLevel.Information => BimLogLevel.Info,
-        LogLevel.Warning => BimLogLevel.Warn,
-        LogLevel.Error => BimLogLevel.Error,
-        LogLevel.Critical => BimLogLevel.Fatal,
-        _ => BimLogLevel.Info,
-    };
-
-    private sealed class NullScope : IDisposable
-    {
-        public static readonly NullScope Instance = new();
-        public void Dispose()
-        {
         }
     }
 }

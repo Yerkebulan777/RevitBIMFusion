@@ -21,8 +21,8 @@ public sealed class PrinterPdfProcessor(
     PaperSizeManager paperSizeManager) : SheetProcessorBase(logger)
 {
     public override ExportType Type => ExportType.Pdf;
-    public override string FileExtension => ".pdf";
-    public override string FolderName => "03_PDF";
+    private const string FileExtension = ".pdf";
+    private const string FolderName = "03_PDF";
 
     private static long _tempFileCounter;
 
@@ -48,7 +48,7 @@ public sealed class PrinterPdfProcessor(
 
         if (queue is null)
         {
-            return ExportResult.Failure("No virtual PDF printer available", sheetsCount: sheets.Count, errorsCount: 0);
+            return ExportResult.Failure("No virtual PDF printer available");
         }
 
         var errors = new ErrorCollector();
@@ -174,23 +174,21 @@ public sealed class PrinterPdfProcessor(
             {
                 return ExportResult.Failure(
                     $"PDF merge failed after {printed.Count}/{sheets.Count} sheets printed. "
-                    + errors.ToStringWithSummary("Merge failed"),
-                    sheetsCount: sheets.Count, errorsCount: errors.Count);
+                    + errors.ToStringWithSummary("Merge failed"));
             }
 
             if (errors.HasErrors)
             {
                 return ExportResult.Failure(
                     $"Exported {printed.Count}/{sheets.Count} sheets to {finalPath}. "
-                    + errors.ToStringWithSummary("Partial success"),
-                    sheetsCount: sheets.Count, errorsCount: errors.Count);
+                    + errors.ToStringWithSummary("Partial success"));
             }
 
             logger.LogInformation("PDF export completed: {Groups} groups, output={Output}", groupCount, PathHelper.SanitizeForLog(finalPath));
 
-            return ExportResultBuilder.FromSingleFile(finalPath, sheets.Count);
+            return ExportResultBuilder.FromSingleFile(finalPath);
         }
 
-        return ExportResult.Failure($"No sheets printed. {errors.ToStringWithSummary("All groups failed")}", sheets.Count, errors.Count);
+        return ExportResult.Failure($"No sheets printed. {errors.ToStringWithSummary("All groups failed")}");
     }
 }

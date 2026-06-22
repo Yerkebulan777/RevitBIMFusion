@@ -11,7 +11,7 @@ namespace ExportModule.Services;
 public static class PdfMerger
 {
     /// <summary>Объединяет временные PDF в один файл.</summary>
-    public static bool Combine(IReadOnlyList<SheetModel>? items, string outputPath, ILogger logger, bool addBookmarks = true)
+    public static bool Combine(IReadOnlyList<SheetModel>? items, string outputPath, ILogger logger)
     {
         if (items is null || items.Count == 0)
         {
@@ -27,7 +27,7 @@ public static class PdfMerger
 
         try
         {
-            int totalPages = MergePages(items, outputPath, addBookmarks, logger);
+            int totalPages = MergePages(items, outputPath, logger);
             return FinalizeMerge(items.Count, totalPages, outputPath, logger);
         }
         catch (Exception ex)
@@ -42,7 +42,6 @@ public static class PdfMerger
     private static int MergePages(
         IReadOnlyList<SheetModel> items,
         string outputPath,
-        bool addBookmarks,
         ILogger logger)
     {
         using FileStream stream = new(outputPath, FileMode.Create);
@@ -54,14 +53,14 @@ public static class PdfMerger
 
         foreach (SheetModel sheet in items)
         {
-            totalPages = AppendSheetPages(copy, sheet, addBookmarks, totalPages, logger);
+            totalPages = AppendSheetPages(copy, sheet, totalPages, logger);
         }
 
         return totalPages;
     }
 
     /// <summary>Добавляет все страницы листа. Закладка только на первой странице.</summary>
-    private static int AppendSheetPages(PdfCopy copy, SheetModel sheet, bool addBookmarks, int totalPages, ILogger logger)
+    private static int AppendSheetPages(PdfCopy copy, SheetModel sheet, int totalPages, ILogger logger)
     {
         string? tempPath = sheet.TempFilePath;
         if (tempPath is null || !File.Exists(tempPath))
@@ -74,7 +73,7 @@ public static class PdfMerger
 
         for (int pageNum = 1; pageNum <= reader.NumberOfPages; pageNum++)
         {
-            totalPages = AppendSinglePage(copy, sheet, reader, pageNum, addBookmarks, totalPages, logger);
+            totalPages = AppendSinglePage(copy, sheet, reader, pageNum, totalPages, logger);
         }
 
         copy.FreeReader(reader);
@@ -83,7 +82,7 @@ public static class PdfMerger
     }
 
     /// <summary>Добавляет одну страницу в PdfCopy и ставит закладку на первой странице листа.</summary>
-    private static int AppendSinglePage(PdfCopy copy, SheetModel sheet, PdfReader reader, int pageNum, bool addBookmarks, int totalPages, ILogger logger)
+    private static int AppendSinglePage(PdfCopy copy, SheetModel sheet, PdfReader reader, int pageNum, int totalPages, ILogger logger)
     {
         try
         {
@@ -91,7 +90,7 @@ public static class PdfMerger
             int absolutePage = ++totalPages;
             copy.AddPage(page);
 
-            if (addBookmarks && pageNum == 1)
+            if (pageNum == 1)
             {
                 AddBookmark(copy, absolutePage, BuildBookmarkTitle(sheet));
             }

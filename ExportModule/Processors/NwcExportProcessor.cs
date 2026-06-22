@@ -11,18 +11,18 @@ using RevitUtils.Models;
 
 namespace ExportModule.Processors;
 
-public sealed class NwcExportProcessor : SheetProcessorBase
+public sealed class NwcExportProcessor : IExportProcessor
 {
     private readonly ILogger<NwcExportProcessor> _logger;
 
-    public NwcExportProcessor(ILogger<NwcExportProcessor> logger) : base(logger: logger)
+    public NwcExportProcessor(ILogger<NwcExportProcessor> logger)
     {
         _logger = logger;
     }
 
-    public override ExportType Type => ExportType.Nwc;
-    public override string FileExtension => ".nwc";
-    public override string FolderName => "05_NWC";
+    public ExportType Type => ExportType.Nwc;
+    private const string FileExtension = ".nwc";
+    private const string FolderName = "05_NWC";
 
     private static readonly BuiltInCategory[] _categoriesToHide =
     [
@@ -31,7 +31,7 @@ public sealed class NwcExportProcessor : SheetProcessorBase
     ];
 
     /// <summary>NWC не использует листы. Execute полностью переопределён.</summary>
-    public override ExportResult Execute(UIDocument uidoc, ExportRequest request)
+    public ExportResult Execute(UIDocument uidoc, ExportRequest request)
     {
         _logger.LogInformation("Starting NWC export for {FileName}", request.RevitFileName);
 
@@ -55,7 +55,7 @@ public sealed class NwcExportProcessor : SheetProcessorBase
         return exportResult.ToExportResult();
     }
 
-    public override bool CanExport(UIDocument uidoc)
+    public bool CanExport(UIDocument uidoc)
     {
         if (uidoc?.Document == null)
         {
@@ -78,13 +78,6 @@ public sealed class NwcExportProcessor : SheetProcessorBase
         return true;
     }
 
-    protected override string GetExportDirectory(ExportRequest request) =>
-        Path.Combine(request.BaseExportDirectory, FolderName);
-
-    /// <summary>NWC не использует листы. ExportCore не вызывается.</summary>
-    protected override ExportResult ExportCore(Document doc, List<SheetModel> sheets, ExportRequest request)
-        => throw new InvalidOperationException("NwcExportProcessor uses overridden Execute, not ExportCore");
-
     // ────────────────────────────────────────────────────────────────────
     //  Типы данных для явных возвратов
     // ────────────────────────────────────────────────────────────────────
@@ -95,7 +88,7 @@ public sealed class NwcExportProcessor : SheetProcessorBase
     {
         public ExportResult ToExportResult() =>
             Succeeded
-                ? ExportResultBuilder.FromSingleFile(OutputPath, sheetCount: 1)
+                ? ExportResultBuilder.FromSingleFile(OutputPath)
                 : ExportResult.Failure($"NWC file was not created at {OutputPath}.");
     }
 

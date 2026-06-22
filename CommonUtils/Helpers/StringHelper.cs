@@ -11,29 +11,6 @@ public static class StringHelper
     ];
 
     /// <summary>
-    /// Возвращает элемент с максимальным текстовым сходством к <paramref name="text"/>,
-    /// если оно не меньше <paramref name="factor"/>; иначе default(T).
-    /// </summary>
-    public static T? FuzzyOrDefault<T>(this IEnumerable<T> source, Func<T, string> selector, string text, double factor = 0.5)
-    {
-        T? best = default;
-        double bestScore = factor;
-
-        foreach (T item in source)
-        {
-            double score = selector(item).SimilarityTo(text);
-
-            if (score > bestScore)
-            {
-                bestScore = score;
-                best = item;
-            }
-        }
-
-        return best;
-    }
-
-    /// <summary>
     /// Коэффициент текстового сходства 0..1 на основе расстояния Левенштейна.
     /// </summary>
     public static double SimilarityTo(this string a, string b)

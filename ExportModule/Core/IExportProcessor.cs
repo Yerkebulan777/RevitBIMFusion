@@ -8,12 +8,6 @@ public interface IExportProcessor
     /// <summary>Тип экспорта.</summary>
     public ExportType Type { get; }
 
-    /// <summary>Расширение выходного файла.</summary>
-    public string FileExtension { get; }
-
-    /// <summary>Название папки для экспорта.</summary>
-    public string FolderName { get; }
-
     /// <summary>Выполняет экспорт.</summary>
     public ExportResult Execute(UIDocument uidoc, ExportRequest request);
 

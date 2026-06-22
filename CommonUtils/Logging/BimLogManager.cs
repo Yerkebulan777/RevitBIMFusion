@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using System.Collections.Concurrent;
 using System.IO;
 
@@ -9,7 +10,6 @@ public static class BimLogManager
     private static readonly object InitLock = new();
     private static BimLogger? _mainLogger;
     private static readonly ConcurrentDictionary<string, BimLogger> ModuleLoggers = new(StringComparer.Ordinal);
-    private static readonly ConcurrentDictionary<string, IBimLegacyLogger> LegacyLoggers = new(StringComparer.Ordinal);
     private static int _initialized;
 
     /// <summary>Имена файлов логов по модулям.</summary>
@@ -47,18 +47,15 @@ public static class BimLogManager
             LogDirectory = logDirectory;
             Modules = [.. modules];
             ModuleLoggers.Clear();
-            LegacyLoggers.Clear();
-
-            BimLoggerOptions options = BimLoggerOptions.Default;
 
             foreach (string module in modules)
             {
                 string path = Path.Combine(logDirectory, $"{module}.log");
-                ModuleLoggers[module] = new BimLogger(path, options);
+                ModuleLoggers[module] = new BimLogger(path);
             }
 
             string mainPath = Path.Combine(logDirectory, "RevitBIMFusion.log");
-            _mainLogger = new BimLogger(mainPath, options);
+            _mainLogger = new BimLogger(mainPath);
 
             _ = Interlocked.Exchange(ref _initialized, 1);
         }
@@ -99,9 +96,6 @@ public static class BimLogManager
         return _mainLogger;
     }
 
-    /// <summary>Возвращает NLog-совместимый логгер по имени.</summary>
-    public static IBimLegacyLogger GetLogger(string name) => name is null ? throw new ArgumentNullException(nameof(name)) : LegacyLoggers.GetOrAdd(name, key => new BimLegacyLogger(key));
-
     /// <summary>Сбрасывает и освобождает все логгеры. Идемпотентно.</summary>
     public static void Shutdown()
     {
@@ -114,9 +108,13 @@ public static class BimLogManager
         {
             ModuleLoggers.Clear();
             _mainLogger = null;
-            LegacyLoggers.Clear();
         }
     }
+
+    /// <summary>Возвращает NLog-совместимый логгер по имени.</summary>
+    public static IBimLegacyLogger GetLogger(string name) => name is null
+        ? throw new ArgumentNullException(nameof(name))
+        : new BimLegacyLogger(name);
 }
 
 /// <summary>Минимальный NLog-совместимый логгер для хука необработанных исключений.</summary>
@@ -127,8 +125,10 @@ public interface IBimLegacyLogger
     public void Info(string message, params object?[] args);
     public void Warn(string message, params object?[] args);
     public void Warn(Exception exception, string message, params object?[] args);
+#pragma warning disable CA1716 // Error is part of the NLog-compatible surface used by RevitUtils; renaming would break consumers.
     public void Error(string message, params object?[] args);
     public void Error(Exception exception, string message, params object?[] args);
+#pragma warning restore CA1716
     public void Fatal(string message, params object?[] args);
     public void Fatal(Exception exception, string message, params object?[] args);
 }
@@ -142,17 +142,17 @@ internal sealed class BimLegacyLogger : IBimLegacyLogger
         _name = name;
     }
 
-    public void Trace(string message, params object?[] args) => Write(BimLogLevel.Trace, message, args, null);
-    public void Debug(string message, params object?[] args) => Write(BimLogLevel.Debug, message, args, null);
-    public void Info(string message, params object?[] args) => Write(BimLogLevel.Info, message, args, null);
-    public void Warn(string message, params object?[] args) => Write(BimLogLevel.Warn, message, args, null);
-    public void Warn(Exception exception, string message, params object?[] args) => Write(BimLogLevel.Warn, message, args, exception);
-    public void Error(string message, params object?[] args) => Write(BimLogLevel.Error, message, args, null);
-    public void Error(Exception exception, string message, params object?[] args) => Write(BimLogLevel.Error, message, args, exception);
-    public void Fatal(string message, params object?[] args) => Write(BimLogLevel.Fatal, message, args, null);
-    public void Fatal(Exception exception, string message, params object?[] args) => Write(BimLogLevel.Fatal, message, args, exception);
+    public void Trace(string message, params object?[] args) => Write(LogLevel.Trace, message, args, null);
+    public void Debug(string message, params object?[] args) => Write(LogLevel.Debug, message, args, null);
+    public void Info(string message, params object?[] args) => Write(LogLevel.Information, message, args, null);
+    public void Warn(string message, params object?[] args) => Write(LogLevel.Warning, message, args, null);
+    public void Warn(Exception exception, string message, params object?[] args) => Write(LogLevel.Warning, message, args, exception);
+    public void Error(string message, params object?[] args) => Write(LogLevel.Error, message, args, null);
+    public void Error(Exception exception, string message, params object?[] args) => Write(LogLevel.Error, message, args, exception);
+    public void Fatal(string message, params object?[] args) => Write(LogLevel.Critical, message, args, null);
+    public void Fatal(Exception exception, string message, params object?[] args) => Write(LogLevel.Critical, message, args, exception);
 
-    private void Write(BimLogLevel level, string message, object?[] args, Exception? exception)
+    private void Write(LogLevel level, string message, object?[] args, Exception? exception)
     {
         try
         {

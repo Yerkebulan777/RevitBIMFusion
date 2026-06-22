@@ -1,4 +1,3 @@
-using CommonUtils.FileSystem;
 using ExportModule.Core;
 
 namespace ExportModule.Services;
@@ -14,34 +13,21 @@ public static class ExportResultBuilder
         string? formatLabel = null)
     {
         string label = formatLabel ?? "Export";
-        long outputSizeBytes = PathHelper.EstimateDirectorySize(exportDir);
 
         if (batch.HasFailures)
         {
             string message = $"{label} completed with errors. Exported {batch.SuccessCount} of {batch.TotalCount} sheets.";
-            return ExportResult.Failure(
-                batch.Errors.ToStringWithSummary(message),
-                sheetsCount: totalSheets,
-                errorsCount: batch.Errors.Count);
+            return ExportResult.Failure(batch.Errors.ToStringWithSummary(message));
         }
 
         return batch.SuccessCount > 0
-            ? ExportResult.Success(
-                exportDir,
-                TimeSpan.Zero,
-                sheetsCount: totalSheets,
-                outputSizeBytes: outputSizeBytes)
-            : ExportResult.Failure(
-            $"No sheets were successfully exported to {label}",
-            sheetsCount: totalSheets,
-            errorsCount: batch.Errors.Count);
+            ? ExportResult.Success(exportDir)
+            : ExportResult.Failure($"No sheets were successfully exported to {label}");
     }
 
     /// <summary>Строит успешный результат для однофайлового экспорта (NWC, merged PDF).</summary>
-    public static ExportResult FromSingleFile(string outputPath, int sheetCount = 1)
+    public static ExportResult FromSingleFile(string outputPath)
     {
-        long fileSize = File.Exists(outputPath) ? new FileInfo(outputPath).Length : 0;
-        return ExportResult.Success(outputPath, TimeSpan.Zero,
-            sheetsCount: sheetCount, outputSizeBytes: fileSize);
+        return ExportResult.Success(outputPath);
     }
 }

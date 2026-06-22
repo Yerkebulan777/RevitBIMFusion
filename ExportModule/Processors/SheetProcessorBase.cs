@@ -11,8 +11,6 @@ namespace ExportModule.Processors;
 public abstract class SheetProcessorBase(ILogger logger) : IExportProcessor
 {
     public abstract ExportType Type { get; }
-    public abstract string FileExtension { get; }
-    public abstract string FolderName { get; }
 
     public virtual bool CanExport(UIDocument uidoc) => SheetModelHelper.HasSheets(uidoc.Document);
 

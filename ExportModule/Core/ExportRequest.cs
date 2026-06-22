@@ -1,6 +1,5 @@
 using Autodesk.Revit.DB;
 using RevitUtils.Helpers;
-using System.Text.Json;
 
 namespace ExportModule.Core;
 
@@ -12,17 +11,13 @@ public class ExportRequest
     public required string TempDirectory { get; init; }
     public bool OpenFolderAfterExport { get; init; }
     public bool StopOnFirstError { get; init; }
-
-    /// <summary>
-    /// Per-task опции от Worker-оркестратора (TaskFile.options).
-    /// </summary>
-    public JsonElement? TaskOptions { get; init; }
     public bool IsColorEnabled { get; internal set; }
 
-    public static ExportRequest FromDocument(Document doc, bool openFolderAfterExport = true, bool stopOnFirstError = false, JsonElement? taskOptions = null)
+    public static ExportRequest FromDocument(Document doc, bool openFolderAfterExport = true, bool stopOnFirstError = false)
     {
         string revitFilePath = FilePathHelper.GetRevitFilePath(doc);
-        string directoryName = Path.GetDirectoryName(revitFilePath);
+        string directoryName = Path.GetDirectoryName(revitFilePath)
+            ?? throw new InvalidOperationException("Could not determine document directory.");
 
         return new ExportRequest
         {
@@ -31,7 +26,6 @@ public class ExportRequest
             OpenFolderAfterExport = openFolderAfterExport,
             StopOnFirstError = stopOnFirstError,
             TempDirectory = Path.GetTempPath(),
-            TaskOptions = taskOptions,
         };
     }
 }

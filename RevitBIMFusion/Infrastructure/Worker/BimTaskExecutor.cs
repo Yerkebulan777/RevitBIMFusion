@@ -16,8 +16,6 @@ public sealed class BimTaskExecutor(ExportCoordinator exportCoordinator, ILogger
         ["NWC"] = ExportType.Nwc,
     };
 
-    private readonly bool _openFolderAfterExport = true;
-
     public ResultFile Execute(UIApplication application, TaskFile task)
     {
         if (!File.Exists(task.FilePath))
@@ -41,6 +39,7 @@ public sealed class BimTaskExecutor(ExportCoordinator exportCoordinator, ILogger
         }
 
         JsonElement? options = task.Options;
+
         bool stopOnFirstError = !GetBoolOption(options, "continueOnError");
 
         ModelPath modelPath = ModelPathUtils.ConvertUserVisiblePathToModelPath(task.FilePath);
@@ -55,7 +54,7 @@ public sealed class BimTaskExecutor(ExportCoordinator exportCoordinator, ILogger
 
             uidoc = application.OpenAndActivateDocument(modelPath, openOptions, true);
 
-            return ExecuteExport(uidoc, exportType, options, stopOnFirstError);
+            return ExecuteExport(uidoc, exportType, stopOnFirstError);
         }
         finally
         {
@@ -66,9 +65,9 @@ public sealed class BimTaskExecutor(ExportCoordinator exportCoordinator, ILogger
         }
     }
 
-    private ResultFile ExecuteExport(UIDocument uidoc, ExportType exportType, JsonElement? options, bool stopOnFirstError)
+    private ResultFile ExecuteExport(UIDocument uidoc, ExportType exportType, bool stopOnFirstError)
     {
-        var request = ExportRequest.FromDocument(uidoc.Document, _openFolderAfterExport, stopOnFirstError, options);
+        var request = ExportRequest.FromDocument(uidoc.Document, openFolderAfterExport: true, stopOnFirstError);
 
         ExportResult result = exportCoordinator.Export(uidoc, exportType, request);
 

@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using System.Globalization;
 using System.IO;
 using System.Text;
@@ -11,22 +12,18 @@ public sealed class BimLogger
     private const string ExceptionNewlineToken = "\r\n";
 
     private readonly string _baseFilePath;
-    private readonly long _fileSizeLimit;
     private readonly bool _overwriteOnInit;
     private readonly object _stateLock = new();
 
-    public BimLogger(string filePath, BimLoggerOptions? options = null)
+    public BimLogger(string filePath, bool overwriteOnInit = true)
     {
         if (string.IsNullOrWhiteSpace(filePath))
         {
             throw new ArgumentException("File path must not be empty.", nameof(filePath));
         }
 
-        options ??= BimLoggerOptions.Default;
-
         _baseFilePath = filePath;
-        _fileSizeLimit = options.FileSizeLimit;
-        _overwriteOnInit = options.OverwriteOnInit;
+        _overwriteOnInit = overwriteOnInit;
 
         string dir = Path.GetDirectoryName(filePath) ?? Directory.GetCurrentDirectory();
         _ = Directory.CreateDirectory(dir);
@@ -45,7 +42,7 @@ public sealed class BimLogger
     }
 
     /// <summary>Дописывает строку лога и сбрасывает её на диск. Потокобезопасно.</summary>
-    public void Write(DateTime timestamp, BimLogLevel level, string logger, string message, Exception? exception)
+    public void Write(DateTime timestamp, LogLevel level, string logger, string message, Exception? exception)
     {
         string line = FormatLine(timestamp, level, logger, message, exception);
 
@@ -59,7 +56,7 @@ public sealed class BimLogger
         }
     }
 
-    private static string FormatLine(DateTime timestamp, BimLogLevel level, string logger, string message, Exception? exception)
+    private static string FormatLine(DateTime timestamp, LogLevel level, string logger, string message, Exception? exception)
     {
         var sb = new StringBuilder(160);
         _ = sb.Append(timestamp.ToString(DateFormat, CultureInfo.InvariantCulture));
@@ -79,14 +76,14 @@ public sealed class BimLogger
         return sb.ToString();
     }
 
-    private static string LevelCode(BimLogLevel level) => level switch
+    private static string LevelCode(LogLevel level) => level switch
     {
-        BimLogLevel.Trace => "TRC",
-        BimLogLevel.Debug => "DBG",
-        BimLogLevel.Info => "INF",
-        BimLogLevel.Warn => "WRN",
-        BimLogLevel.Error => "ERR",
-        BimLogLevel.Fatal => "FTL",
+        LogLevel.Trace => "TRC",
+        LogLevel.Debug => "DBG",
+        LogLevel.Information => "INF",
+        LogLevel.Warning => "WRN",
+        LogLevel.Error => "ERR",
+        LogLevel.Critical => "FTL",
         _ => "INF",
     };
 
@@ -94,24 +91,6 @@ public sealed class BimLogger
     {
         lock (_stateLock)
         {
-            // ponytail: truncate in-place when limit exceeded — no rotation/archiving.
-            // OverwriteOnInit=true resets logs every session; retention is unnecessary.
-            if (_fileSizeLimit > 0 && File.Exists(_baseFilePath))
-            {
-                long size = new FileInfo(_baseFilePath).Length;
-                if (size + Encoding.UTF8.GetByteCount(line) > _fileSizeLimit)
-                {
-                    try
-                    {
-                        File.Delete(_baseFilePath);
-                    }
-                    catch
-                    {
-                        return;
-                    }
-                }
-            }
-
             try
             {
                 File.AppendAllText(_baseFilePath, line + Environment.NewLine,
@@ -123,28 +102,4 @@ public sealed class BimLogger
             }
         }
     }
-
-}
-
-/// <summary>Уровни логирования, совместимые с NLog.</summary>
-public enum BimLogLevel
-{
-    Trace,
-    Debug,
-    Info,
-    Warn,
-    Error,
-    Fatal,
-}
-
-/// <summary>Параметры настройки логгера.</summary>
-public sealed class BimLoggerOptions
-{
-    public static readonly BimLoggerOptions Default = new();
-
-    /// <summary>Максимальный размер файла (байт). 0 — без ограничения.</summary>
-    public long FileSizeLimit { get; init; } = 10L * 1024L * 1024L;
-
-    /// <summary>Очищать файл при инициализации.</summary>
-    public bool OverwriteOnInit { get; init; } = true;
 }

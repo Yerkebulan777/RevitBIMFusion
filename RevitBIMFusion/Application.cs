@@ -1,4 +1,5 @@
 using CommonUtils.Logging;
+using Microsoft.Extensions.Logging;
 using Nice3point.Revit.Toolkit.External;
 using RevitBIMFusion.Infrastructure;
 using RevitBIMFusion.Infrastructure.Ui;
@@ -62,12 +63,12 @@ public class Application : ExternalApplication
         // strictly worse than a missing log line.
         try
         {
-            IBimLegacyLogger logger = BimLogManager.GetLogger("Application");
+            ILogger<Application> logger = AppLoggerFactory.CreateLogger<Application>();
             if (args.Exception is AggregateException aggregateEx)
             {
                 foreach (Exception innerEx in aggregateEx.InnerExceptions)
                 {
-                    logger.Error(innerEx, "Unobserved task exception");
+                    logger.LogError(innerEx, "Unobserved task exception");
                 }
             }
         }
