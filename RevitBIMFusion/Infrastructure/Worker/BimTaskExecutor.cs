@@ -55,16 +55,16 @@ public sealed class BimTaskExecutor(ExportCoordinator exportCoordinator, ILogger
                     }
                 }
 
-                logger.LogWarning("Unknown BIM command: {Command}", task.CommandText);
+                logger.LogWarning("NotImplemented: {0}", task.CommandText);
                 return ResultFile.Failed($"NotImplemented: {task.CommandText}.");
             }
 
-            logger.LogWarning("Invalid file extension: {Path}", task.FilePath);
-            return ResultFile.Failed($"Invalid file: expected .rvt extension, got: {fileInfo.Extension}");
+            logger.LogWarning("Invalid file extension: {0}", fileInfo.Extension);
+            return ResultFile.Failed($"Invalid file extension: {fileInfo.Extension}");
 
         }
 
-        logger.LogWarning("BIM file not found: {Path}", task.FilePath);
+        logger.LogWarning("File not found: {0}", task.FilePath);
         return ResultFile.Failed($"File not found: {task.FilePath}");
     }
 
