@@ -52,15 +52,15 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
         }
         finally
         {
+            // Запишите файл результатов, если это возможно, но не переопределите отмененный результат Revit, чтобы обеспечить правильную очистку.
             if (revitResult != Result.Cancelled || resultFilePath is not null)
             {
+                // Запишите файл результатов в безопасном режиме, чтобы избежать перезаписи существующего файла результатов.
                 bool primaryWritten = ResultFileWriter.WriteSafe(resultFilePath, resultFile, logger);
 
                 if (primaryWritten && resultFilePath is not null)
                 {
-                    logger.LogInformation(
-                        "Result written to {Path}: status={Status}",
-                        PathHelper.SanitizeForLog(resultFilePath), resultFile.Status);
+                    logger.LogInformation("Result written to {Path}: status={Status}", PathHelper.SanitizeForLog(resultFilePath), resultFile.Status);
                 }
             }
 
