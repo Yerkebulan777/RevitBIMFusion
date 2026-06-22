@@ -17,7 +17,8 @@ WorkerBridge/
 │   └── WorkerCommandHandler.cs     # ICommandHandler, orchestration only (~100 lines)
 ├── Services/
 │   ├── TaskFilePathResolver.cs     # CLI args + OpenFileDialog fallback, headless-safe
-│   └── ResultMapper.cs             # ResultFile → (Revit Result, UI message)
+│   ├── ResultMapper.cs             # ResultFile → (Revit Result, UI message)
+│   └── WorkerErrorFormatter.cs     # Exception → short user-facing message (category + location)
 └── Core/
     ├── Contracts.cs                # TaskFile, ResultFile DTOs
     ├── IBimTaskExecutor.cs         # BIM command executor interface
@@ -50,6 +51,7 @@ Per `code-structure`: `Commands/` owns orchestration, `Services/` owns reusable 
 |---------|---------|---------|
 | `TaskFilePathResolver.Resolve()` | Scans Revit CLI args for the task JSON, falls back to `OpenFileDialog` (suppressed in non-interactive hosts). | `WorkerCommandHandler` |
 | `ResultMapper.ToRevitResult(ResultFile)` | Pure transformation from `ResultFile` to the `(Result, message)` pair that `IExternalCommand` returns. | `WorkerCommandHandler` |
+| `WorkerErrorFormatter.FormatUserError(Exception)` | Classifies the exception type and extracts the first non-framework stack frame into a short, Telegram-friendly message. | `WorkerCommandHandler` |
 
 ## Flow
 
@@ -57,7 +59,7 @@ Per `code-structure`: `Commands/` owns orchestration, `Services/` owns reusable 
 WorkerCommand (RevitBIMFusion/Commands/Dispatched/)
   └─ WorkerCommandHandler.Execute(CommandContext, out message)
        ├─ TaskFilePathResolver.Resolve()  → CLI args, or OpenFileDialog
-       ├─ TaskFileParser.Parse()          → TaskFile, required-field validation
+       ├─ TaskFileParser.Parse()          → TaskFile, required-field + ResultFilePath shape validation
        ├─ IBimTaskExecutor.Execute(app)   → execution (BimTaskExecutor opens task.FilePath safely → ExportCoordinator, or Mock)
        ├─ ResultMapper.ToRevitResult()    → (Result, message)
        └─ ResultFileWriter.WriteSafe()    ← MUST use this path

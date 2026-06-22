@@ -38,6 +38,8 @@ public static class TaskFileParser
             ? throw new InvalidDataException("TaskFile.filePath is required.")
             : string.IsNullOrWhiteSpace(task.ResultFilePath)
             ? throw new InvalidDataException("TaskFile.resultFilePath is required.")
+            : !CommonUtils.FileSystem.PathHelper.IsValidFilePath(task.ResultFilePath)
+            ? throw new ArgumentException($"Invalid result file path: {task.ResultFilePath}")
             : task;
     }
 }
