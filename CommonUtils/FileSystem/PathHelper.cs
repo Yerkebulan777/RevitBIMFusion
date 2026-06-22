@@ -176,6 +176,17 @@ public static class PathHelper
         }
     }
 
+    /// <summary>Создаёт директорию, если её нет, и возвращает путь для цепочки вызовов.</summary>
+    public static string EnsureCreated(string path)
+    {
+        if (!string.IsNullOrWhiteSpace(path) && !Directory.Exists(path))
+        {
+            _ = Directory.CreateDirectory(path);
+        }
+
+        return path;
+    }
+
     /// <summary>Удаляет существующий файл.</summary>
     public static void DeleteExistsFile(string filePath, ILogger? logger = null)
     {

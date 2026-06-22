@@ -36,7 +36,7 @@ protected override string GetExportDirectory(ExportRequest request) =>
 ```csharp
 public override ExportResult Execute(UIDocument uidoc, ExportRequest request)
 {
-    string exportDir = _directoryService.EnsureCreated(
+    string exportDir = PathHelper.EnsureCreated(
         Path.Combine(request.BaseExportDirectory, FolderName));
     // где FolderName = "05_NWC"
 }

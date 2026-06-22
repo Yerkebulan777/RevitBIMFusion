@@ -1,5 +1,6 @@
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
+using CommonUtils.FileSystem;
 using CommonUtils.Helpers;
 using ExportModule.Core;
 using ExportModule.Services;
@@ -13,12 +14,10 @@ namespace ExportModule.Processors;
 public sealed class NwcExportProcessor : SheetProcessorBase
 {
     private readonly ILogger<NwcExportProcessor> _logger;
-    private readonly DirectoryService _directoryService;
 
-    public NwcExportProcessor(ILogger<NwcExportProcessor> logger, DirectoryService directoryService) : base(directoryService: directoryService, logger: logger)
+    public NwcExportProcessor(ILogger<NwcExportProcessor> logger) : base(logger: logger)
     {
         _logger = logger;
-        _directoryService = directoryService;
     }
 
     public override ExportType Type => ExportType.Nwc;
@@ -36,7 +35,7 @@ public sealed class NwcExportProcessor : SheetProcessorBase
     {
         _logger.LogInformation("Starting NWC export for {FileName}", request.RevitFileName);
 
-        string exportDir = _directoryService.EnsureCreated(
+        string exportDir = PathHelper.EnsureCreated(
             Path.Combine(request.BaseExportDirectory, FolderName));
 
         NwcViewContext viewCtx = Prepare3DView(uidoc.Document);

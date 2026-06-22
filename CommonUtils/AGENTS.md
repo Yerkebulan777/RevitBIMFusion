@@ -17,7 +17,7 @@ Shared infrastructure: logging and file utilities. Used by all modules.
 
 | Class | Purpose |
 |-------|---------|
-| `PathHelper` | Path normalization and cross-platform separators |
+| `PathHelper` | Path normalization, cross-platform separators, section-name resolution, and directory operations (`EnsureDirectory`, `EnsureCreated`) |
 | `ExplorerService` | Opens a folder in Explorer |
 
 ## Miscellaneous

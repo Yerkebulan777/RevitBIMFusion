@@ -10,8 +10,7 @@ namespace ExportModule.Processors;
 /// <summary>DWG-экспорт: оркестрация в ExportCore, сервисный блок в TryExportSingleSheet.</summary>
 public class DwgExportProcessor(
     ILogger<DwgExportProcessor> logger,
-    SheetExportService sheetExportService,
-    DirectoryService directoryService) : SheetProcessorBase(directoryService, logger)
+    SheetExportService sheetExportService) : SheetProcessorBase(logger)
 {
     public override ExportType Type => ExportType.Dwg;
     public override string FileExtension => ".dwg";

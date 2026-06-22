@@ -19,10 +19,10 @@ Exports the active Revit document to **PDF** through a virtual printer and iText
 ExportModule/
 ├── Services/                              # Shared operational logic
 │   ├── ErrorCollector.cs                  # Error accumulation
-│   ├── DirectoryService.cs                # Directory creation with logging
 │   ├── SheetExportService.cs              # Sheet iteration with error handling
 │   ├── FileValidator.cs                   # File-created verification with bounded retry
-│   └── PdfMerger.cs                       # PDF merge through iTextSharp + bookmarks
+│   ├── PdfMerger.cs                       # PDF merge through iTextSharp + bookmarks
+│   └── ExportResultBuilder.cs             # ExportResult factory from batch/single-file results
 ├── Core/
 │   ├── IExportProcessor.cs                # Processor contract + ExportType enum
 │   ├── ExportRequest.cs                   # Input DTO, immutable
@@ -56,10 +56,12 @@ Shared operational logic used by several processors. Orchestration stays in proc
 | Service | Purpose | Consumers |
 |---------|---------|-----------|
 | `ErrorCollector` | Replaces ad-hoc `StringBuilder` error accumulation. Provides `HasErrors` and `ToStringWithSummary()`. | `SheetExportService` |
-| `DirectoryService` | `EnsureCreated(path)` creates directories with logging and returns the path for chaining. | `SheetProcessorBase`, `NwcExportProcessor` |
 | `SheetExportService` | `ExportSheets(sheets, exportSheet, stopOnFirstError)` centralizes per-sheet loop, try/catch, error accumulation, and `stopOnFirstError`. | `DwgExportProcessor`, `PrinterPdfProcessor` |
 | `FileValidator` | `VerifyFileWithRetry(filePath, logger, retries, delayMs)` waits for printer-created files. | `PrinterPdfProcessor` |
 | `PdfMerger` | `Combine(items, outputPath, addBookmarks)` merges PDFs through iTextSharp and creates bookmarks. | `PrinterPdfProcessor` |
+| `ExportResultBuilder` | Factory for `ExportResult` from single-file or batch results. | `PrinterPdfProcessor`, `DwgExportProcessor`, `NwcExportProcessor` |
+
+> Directory creation lives in `CommonUtils.FileSystem.PathHelper.EnsureCreated` — no module-local `DirectoryService`; processors call the static utility directly.
 
 ## Infrastructure Layer
 

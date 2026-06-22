@@ -1,14 +1,14 @@
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
+using CommonUtils.FileSystem;
 using ExportModule.Core;
-using ExportModule.Services;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
 using RevitUtils.Models;
 
 namespace ExportModule.Processors;
 
-public abstract class SheetProcessorBase(DirectoryService directoryService, ILogger logger) : IExportProcessor
+public abstract class SheetProcessorBase(ILogger logger) : IExportProcessor
 {
     public abstract ExportType Type { get; }
     public abstract string FileExtension { get; }
@@ -18,7 +18,7 @@ public abstract class SheetProcessorBase(DirectoryService directoryService, ILog
 
     public virtual ExportResult Execute(UIDocument uidoc, ExportRequest request)
     {
-        directoryService.EnsureCreated(GetExportDirectory(request));
+        PathHelper.EnsureCreated(GetExportDirectory(request));
 
         SheetLoader.LoadResult loaded = SheetLoader.LoadForExport(uidoc.Document, logger);
 

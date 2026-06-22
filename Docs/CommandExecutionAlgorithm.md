@@ -10,8 +10,9 @@ Revit.exe запускается (Worker-оркестратор передаёт
        ├─ AssemblyResolver.Install()                             [RevitUtils/Hosting/AssemblyResolver.cs]
        ├─ AppServices.Initialize()                                [RevitBIMFusion/Infrastructure/AppServices.cs]
        │    ├─ ConfigureLogging()
-       │    ├─ создание DirectoryService, SheetExportService, PrintSettingsManager,
-       │    │  SheetFormatGrouper, PaperSizeManager (синглтоны)
+       │    ├─ создание SheetExportService, PrintSettingsManager,
+       │    │  SheetFormatGrouper, PaperSizeManager (синглтоны;
+       │    │  directory creation moved to CommonUtils.PathHelper.EnsureCreated)
        │    ├─ создание DwgExportProcessor, NwcExportProcessor, PrinterPdfProcessor
        │    ├─ ExportCoordinator(processors)
        │    ├─ _executor = new BimTaskExecutor(_exportCoordinator)   ← единственная реализация
@@ -59,7 +60,7 @@ Revit.exe запускается (Worker-оркестратор передаёт
 Ручная композиция без DI-контейнера ([`RevitBIMFusion/Infrastructure/AppServices.cs`](../RevitBIMFusion/Infrastructure/AppServices.cs)), под `lock` + `Volatile`-флагом (идемпотентно):
 
 1. `ConfigureLogging()` — настраивает `CommonUtils.Logging` (файлы в `Documents/RevitBIMFusion/`) и хук необработанных исключений.
-2. Конструирует stateless-синглтоны: `DirectoryService`, `SheetExportService`, `PrintSettingsManager`, `SheetFormatGrouper`, `PaperSizeManager`.
+2. Конструирует stateless-синглтоны: `SheetExportService`, `PrintSettingsManager`, `SheetFormatGrouper`, `PaperSizeManager` (directory creation moved to `CommonUtils.PathHelper.EnsureCreated`).
 3. Конструирует три процессора экспорта (`DwgExportProcessor`, `NwcExportProcessor`, `PrinterPdfProcessor`), передавая им нужные синглтоны.
 4. Собирает `ExportCoordinator` из массива `IExportProcessor[]`.
 5. `_executor = CreateExecutor()` → **всегда** `new BimTaskExecutor(_exportCoordinator, ...)`. Нет `appsettings.json`, нет переключателя Production/Mock, нет mock-реализации в коде — `CreateExecutor()` без параметров.
@@ -130,7 +131,7 @@ Revit.exe запускается (Worker-оркестратор передаёт
 
 ```
 SheetProcessorBase.Execute(uidoc, request)
-  ├─ directoryService.EnsureCreated(GetExportDirectory(request))
+  ├─ PathHelper.EnsureCreated(GetExportDirectory(request))
   ├─ SheetLoader.LoadForExport(doc) → список SheetModel или ошибка
   └─ ExportCore(doc, sheets, request)   ← абстрактный, реализуется в каждом процессоре
 ```
@@ -155,7 +156,7 @@ SheetProcessorBase.Execute(uidoc, request)
 
 Полностью переопределяет `Execute` (не использует листы/`SheetLoader`/`ExportCore`):
 
-1. `_directoryService.EnsureCreated(...)` — дублирует вычисление пути, которое также доступно через `GetExportDirectory` (см. [`Docs/ExportDirectoryDuplication.md`](ExportDirectoryDuplication.md) — открытая рекомендация, не исправлено).
+1. `PathHelper.EnsureCreated(...)` — дублирует вычисление пути, которое также доступно через `GetExportDirectory` (см. [`Docs/ExportDirectoryDuplication.md`](ExportDirectoryDuplication.md) — открытая рекомендация, не исправлено).
 2. `Prepare3DView` — находит существующий вид `"3DNavisView"` (similarity > 0.5) или создаёт новый; настраивает `DetailLevel.Fine`, `DisplayStyle.ShadingWithEdges`, скрывает `OST_MassForm`/`OST_Lines` и элементы с именем на `#`.
 3. `doc.Export(dir, name, NavisworksExportOptions { ExportScope = View, Coordinates = Shared, ... })`.
 4. Если вид был создан временно и экспорт не удался — вид удаляется (`CleanupTemporaryView`).

@@ -15,7 +15,6 @@ namespace RevitBIMFusion.Infrastructure;
 public static class AppServices
 {
     // ── Singletons ──────────────────────────────────────────────────────
-    private static DirectoryService? _directoryService;
     private static SheetExportService? _sheetExportService;
     private static SheetFormatGrouper? _sheetFormatGrouper;
     private static PaperSizeManager? _paperSizeManager;
@@ -47,7 +46,6 @@ public static class AppServices
             ConfigureLogging();
 
             // ── 1. Leaf services (depend only on loggers) ──────────
-            _directoryService = new DirectoryService(AppLoggerFactory.CreateLogger<DirectoryService>());
             _sheetExportService = new SheetExportService(AppLoggerFactory.CreateLogger<SheetExportService>());
             _sheetFormatGrouper = new SheetFormatGrouper(AppLoggerFactory.CreateLogger<SheetFormatGrouper>());
             _paperSizeManager = new PaperSizeManager(AppLoggerFactory.CreateLogger<PaperSizeManager>());
@@ -55,16 +53,13 @@ public static class AppServices
             // ── 2. Processors ──────────────────────────────────────
             _dwgProcessor = new DwgExportProcessor(
                 AppLoggerFactory.CreateLogger<DwgExportProcessor>(),
-                _sheetExportService,
-                _directoryService);
+                _sheetExportService);
 
             _nwcProcessor = new NwcExportProcessor(
-                AppLoggerFactory.CreateLogger<NwcExportProcessor>(),
-                _directoryService);
+                AppLoggerFactory.CreateLogger<NwcExportProcessor>());
 
             _pdfProcessor = new PrinterPdfProcessor(
                 AppLoggerFactory.CreateLogger<PrinterPdfProcessor>(),
-                _directoryService,
                 _sheetExportService,
                 _sheetFormatGrouper,
                 _paperSizeManager);

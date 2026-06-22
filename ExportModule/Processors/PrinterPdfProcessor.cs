@@ -16,10 +16,9 @@ namespace ExportModule.Processors;
 /// <summary>PDF-экспорт через виртуальный принтер с группировкой по формату.</summary>
 public sealed class PrinterPdfProcessor(
     ILogger<PrinterPdfProcessor> logger,
-    DirectoryService directoryService,
     SheetExportService sheetExportService,
     SheetFormatGrouper sheetFormatGrouper,
-    PaperSizeManager paperSizeManager) : SheetProcessorBase(directoryService, logger)
+    PaperSizeManager paperSizeManager) : SheetProcessorBase(logger)
 {
     public override ExportType Type => ExportType.Pdf;
     public override string FileExtension => ".pdf";
