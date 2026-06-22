@@ -51,6 +51,15 @@ public static class PrintSettingsManager
         printManager.Apply();
     }
 
+    /// <summary>Переключает PrintManager на printerName, если он ещё не выбран.</summary>
+    public static void EnsureSelected(PrintManager printManager, string printerName)
+    {
+        if (!printManager.PrinterName.Equals(printerName, StringComparison.OrdinalIgnoreCase))
+        {
+            printManager.SelectNewPrintDriver(printerName);
+        }
+    }
+
     /// <summary>Переключает CurrentPrintSetting на InSession (transient).</summary>
     private static IPrintSetting EnsureInSessionPrintSetting(PrintManager printManager)
     {
@@ -95,6 +104,6 @@ public static class PrintSettingsManager
             }
         }
 
-        throw new NotImplementedException($"Paper size '{paperName}' not found.");
+        throw new KeyNotFoundException($"Paper size '{paperName}' not found in current print driver.");
     }
 }

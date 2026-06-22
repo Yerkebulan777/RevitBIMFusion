@@ -32,8 +32,7 @@ ExportModule/
 ├── Infrastructure/
 │   ├── SheetFormatGroup.cs                # Group of sheets with the same physical format
 │   ├── SheetFormatGrouper.cs              # Sheet grouping by physical format/orientation (ISO or Custom WxH)
-│   ├── PrintSettingsManager.cs            # Per-group InSession PrintSetting setup (quality/format/color)
-│   ├── PrintDriverSelector.cs             # Selects the active PrintManager driver (SelectNewPrintDriver)
+│   ├── PrintSettingsManager.cs            # Per-group InSession PrintSetting setup (quality/format/color) + driver selection
 │   ├── PaperSizeManager.cs                # Custom paper size find/create through WinSpool
 │   ├── VirtualPrinterQueue.cs             # Interprocess virtual-printer queue
 │   ├── Printers/
@@ -71,8 +70,7 @@ Per-group print setup and custom-paper support. Kept separate from Services so s
 |-------|---------|-----------|
 | `SheetFormatGroup` | DTO: format name, min/max side in mm, orientation, sheets | `SheetFormatGrouper`, `PaperSizeManager`, `PrinterPdfProcessor` |
 | `SheetFormatGrouper` | Groups sheets by physical format (ISO A0-A4 or `Custom W x H`) and orientation. Domain logic — no Win32/registry. | `PrinterPdfProcessor` |
-| `PrintSettingsManager` | Sets `PrintSetup.InSession` for paper size, orientation, color depth, hidden line options; restores defaults | `PrinterPdfProcessor` |
-| `PrintDriverSelector` | `EnsureSelected(printManager, printerName)` — the single place that calls `PrintManager.SelectNewPrintDriver`. Kept separate from `PrintSettingsManager` (driver selection vs. print parameters are different concerns). | `PrinterPdfProcessor`, `PrintSettingsManager` |
+| `PrintSettingsManager` | Sets `PrintSetup.InSession` for paper size, orientation, color depth, hidden line options; `EnsureSelected(printManager, printerName)` selects the active `PrintManager` driver. | `PrinterPdfProcessor` |
 | `VirtualPrinterQueue` | `TryAcquire(timeout)` waits for an installed free printer and locks a named mutex; `Dispose()` releases it | `PrinterPdfProcessor` |
 | `VirtualPrinterBase` | Base printer abstraction: `PrinterName`, `IsInstalled()`, `Initialize(outputDir)`, `Restore()`; protected `OpenKeyOrThrow`/`TryOpenKeyForRestore` registry helpers shared by subclasses | `VirtualPrinterQueue` |
 | `Pdf24VirtualPrinter` | Headless PDF24 registry initialization | `VirtualPrinterQueue` |
@@ -112,7 +110,7 @@ Worker drives it with the matching `CommandText` in the task file.
 PrinterPdfProcessor.ExportCore(doc, sheets, exportDir, request)
   ├─ CanExport(uidoc): at least one supported virtual printer is installed
   ├─ VirtualPrinterQueue.TryAcquire(5 min)
-  ├─ PrintDriverSelector.EnsureSelected(printManager, printerName), PrintToFile = true
+  ├─ PrintSettingsManager.EnsureSelected(printManager, printerName), PrintToFile = true
   ├─ PrintSettingsManager.SetColorMode(doc, isColorEnabled) — once for the whole export
   ├─ SheetFormatGrouper.Group(sheets)
   ├─ printer.Initialize(tempDir)
@@ -120,7 +118,7 @@ PrinterPdfProcessor.ExportCore(doc, sheets, exportDir, request)
   │    ├─ PaperSizeManager.GetOrCreatePaperSize(...)
   │    ├─ PrintSettingsManager.SetupPrintSetting(...)
   │    └─ SheetExportService.ExportSheets(group.Sheets, TryPrintSheet, request.StopOnFirstError)
-  ├─ finally: printer.Restore(), PrintSettingsManager.RestoreDefaultSettings (incl. PrintDriverSelector.EnsureSelected), release printer mutex
+  ├─ finally: printer.Restore(), release printer mutex
   └─ FinalizeExport:
        ├─ sort printed sheets by SheetNumber
        ├─ PdfMerger.Combine(...)
@@ -159,7 +157,7 @@ PDF export uses a virtual printer through native Revit `doc.PrintManager.SubmitP
 4. `PrintSettingsManager.SetupPrintSetting` modifies `printManager.PrintSetup.InSession` for `PaperSize`, `PageOrientation`, and hidden line options. No transaction is required because InSession is transient.
 5. `SheetExportService.ExportSheets` prints every sheet in the group. The next group overwrites `PaperSize`/`PageOrientation` on InSession but leaves `ColorDepth` untouched.
 
-The printer name is not configured. It is selected dynamically through `VirtualPrinterQueue` and applied through `PrintDriverSelector`. The `5 mm` sheet size tolerance exists as a separate constant in both `SheetFormatGrouper` (ISO matching) and `PaperSizeManager` (driver paper-size lookup) — same value, kept independent so the two classes don't need to share state.
+The printer name is not configured. It is selected dynamically through `VirtualPrinterQueue` and applied through `PrintSettingsManager.EnsureSelected`. The `5 mm` sheet size tolerance exists as a separate constant in both `SheetFormatGrouper` (ISO matching) and `PaperSizeManager` (driver paper-size lookup) — same value, kept independent so the two classes don't need to share state.
 
 ## Folder Conventions
 
@@ -288,7 +286,7 @@ All critical and high M0 risks found in the full project pass were fixed. Remain
 ### Printer Stack Simplification (2026-06-22)
 
 - `CustomPaperSizeManager` renamed to `PaperSizeManager` in an earlier, separate change (this doc had not caught up — fixed now).
-- Extracted `PrintDriverSelector.EnsureSelected(printManager, printerName)` — was duplicated inline in `PrinterPdfProcessor.SetupPrintManager` and as `PrintSettingsManager.EnsurePrinterSelected`. Driver selection and print-parameter setup are different concerns; `PrintSettingsManager` no longer touches `SelectNewPrintDriver`.
+- Extracted `EnsureSelected(printManager, printerName)` from inline code in `PrinterPdfProcessor.SetupPrintManager` and from the old `PrintSettingsManager.EnsurePrinterSelected`. Driver selection and print-parameter setup are different concerns; the method lives on `PrintSettingsManager` (no separate `PrintDriverSelector` class).
 - Added `VirtualPrinterBase.OpenKeyOrThrow`/`TryOpenKeyForRestore` registry helpers; removed 4 duplicated try/catch blocks from `Pdf24VirtualPrinter`/`PdfCreatorVirtualPrinter`.
 - Simplified `VirtualPrinterQueue`: merged parallel `_installed`/`_mutexes` arrays into one `(Printer, Mutex)[]`; removed a no-op mutex-disposal branch in the `AbandonedMutexException` handler (disposing a never-acquired local `Mutex` handle has no effect on other processes — the original "prevent deadlock" comment was incorrect).
 - Split `PaperSizeManager.Group` out into a new `SheetFormatGrouper` — sheet-format grouping is domain logic (no Win32/registry), `PaperSizeManager` now only does WinSpool paper-size lookup/creation. Wired into `AppServices.Initialize()` as a new singleton, injected into `PrinterPdfProcessor`.

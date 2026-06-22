@@ -139,7 +139,7 @@ SheetProcessorBase.Execute(uidoc, request)
 **PDF** (`PrinterPdfProcessor`, папка `03_PDF`, файл `{RevitFileName}.pdf`):
 
 1. `VirtualPrinterQueue.TryAcquire()` (таймаут 5 мин по умолчанию) — блокирует один из установленных виртуальных принтеров (PDF24/PDFCreator) через именованный `Mutex`. Нет свободного — `ExportResult.Failure("No virtual PDF printer available")`.
-2. `PrintDriverSelector.EnsureSelected` + `printManager.PrintToFile = true` + `printer.Initialize(tempPath)`.
+2. `PrintSettingsManager.EnsureSelected` + `printManager.PrintToFile = true` + `printer.Initialize(tempPath)`.
 3. `printSettingsManager.SetColorMode(doc, request.IsColorEnabled)` — один раз на весь экспорт (не на группу — цвет одинаков для всех листов).
 4. `sheetFormatGrouper.Group(sheets)` — группировка по формату (ISO A0–A4 или `Custom W×H`) и ориентации.
 5. На каждую группу: `PaperSizeManager.GetOrCreatePaperSize` → `PrintSettingsManager.SetupPrintSetting` → `SheetExportService.ExportSheets(...)`, печатает каждый лист во временный PDF с GUID в имени, проверяет создание файла через `FileValidator.VerifyFileWithRetry` (5 попыток, 100 мс, синхронный `Thread.Sleep`).

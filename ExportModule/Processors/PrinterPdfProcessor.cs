@@ -31,9 +31,6 @@ public sealed class PrinterPdfProcessor(
 
     protected override string GetExportDirectory(ExportRequest request) => Path.Combine(request.BaseExportDirectory, FolderName);
 
-    // ────────────────────────────────────────────────────────────────────
-    //  ExportCore — оркестрация шагов (что и в каком порядке)
-    // ────────────────────────────────────────────────────────────────────
 
     protected override ExportResult ExportCore(Document doc, List<SheetModel> sheets, ExportRequest request)
     {
@@ -43,7 +40,6 @@ public sealed class PrinterPdfProcessor(
 
         logger.LogInformation("PDF export TempPath: {TempPath}", PathHelper.SanitizeForLog(tempPath));
 
-        // Захватить виртуальный принтер
         using var queue = VirtualPrinterQueue.TryAcquire();
 
         if (queue is null)
@@ -51,8 +47,8 @@ public sealed class PrinterPdfProcessor(
             return ExportResult.Failure("No virtual PDF printer available");
         }
 
-        var errors = new ErrorCollector();
         List<SheetModel> printed = [];
+        var errors = new ErrorCollector();
 
         VirtualPrinterBase printer = queue.Printer;
         string printerName = printer.VirtualPrinterName;
@@ -61,7 +57,6 @@ public sealed class PrinterPdfProcessor(
 
         // Настроить PrintManager на виртуальный принтер
         PrintManager printManager = SetupPrintManager(doc, printer, tempPath);
-
         IReadOnlyList<SheetFormatGroup> groups = sheetFormatGrouper.Group(sheets);
 
         try
@@ -88,7 +83,7 @@ public sealed class PrinterPdfProcessor(
     {
         PrintManager printManager = doc.PrintManager;
 
-        PrintDriverSelector.EnsureSelected(printManager, printer.VirtualPrinterName);
+        PrintSettingsManager.EnsureSelected(printManager, printer.VirtualPrinterName);
 
         printManager.PrintToFile = true;
 
