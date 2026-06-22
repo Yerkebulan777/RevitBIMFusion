@@ -7,18 +7,18 @@ namespace ExportModule.Infrastructure.Printers;
 
 internal abstract class VirtualPrinterBase
 {
-    public abstract string PrinterName { get; }
+    public abstract string VirtualPrinterName { get; }
 
     public bool IsInstalled()
     {
-        if (string.IsNullOrWhiteSpace(PrinterName))
+        if (string.IsNullOrWhiteSpace(VirtualPrinterName))
         {
             return false;
         }
 
         try
         {
-            return new SysPrinterSettings { PrinterName = PrinterName }.IsValid;
+            return new SysPrinterSettings { PrinterName = VirtualPrinterName }.IsValid;
         }
         catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
         {

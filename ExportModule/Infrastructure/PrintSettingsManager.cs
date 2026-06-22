@@ -5,7 +5,7 @@ using SysPaperSize = System.Drawing.Printing.PaperSize;
 namespace ExportModule.Infrastructure;
 
 /// <summary>
-/// Управление настройками печати InSession без сохранения в документ.
+/// Управление настройками печати.
 /// </summary>
 public sealed class PrintSettingsManager(ILogger<PrintSettingsManager> logger)
 {

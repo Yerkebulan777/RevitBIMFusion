@@ -5,7 +5,7 @@ namespace ExportModule.Infrastructure.Printers;
 internal sealed class Pdf24VirtualPrinter : VirtualPrinterBase
 {
     private const string RegPath = @"SOFTWARE\PDF24\Services\PDF";
-    public override string PrinterName => "PDF24";
+    public override string VirtualPrinterName => "PDF24";
 
     public override void Initialize(string outputDirectory)
     {

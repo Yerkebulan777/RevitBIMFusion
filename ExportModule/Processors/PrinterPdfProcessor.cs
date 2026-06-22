@@ -53,19 +53,15 @@ public sealed class PrinterPdfProcessor(
             return ExportResult.Failure("No virtual PDF printer available", sheetsCount: sheets.Count, errorsCount: 0);
         }
 
+        List<SheetModel> printed = [];
+
         VirtualPrinterBase printer = queue.Printer;
-        string printerName = printer.PrinterName;
+        string printerName = printer.VirtualPrinterName;
+
+        PrintSettingsManager.SetColorMode(doc, request.IsColorEnabled);
 
         // Настроить PrintManager на виртуальный принтер
         PrintManager printManager = SetupPrintManager(doc, printer, tempPath);
-
-        // Цветность одна для всего экспорта — ставится один раз
-        PrintSettingsManager.SetColorMode(doc, request.IsColorEnabled);
-
-        // Сгруппировать листы по формату и напечатать каждую группу
-        logger.LogInformation("Starting PDF printer export {SheetCount} sheets, printer: {Printer}", sheets.Count, printerName);
-
-        List<SheetModel> printed = [];
 
         IReadOnlyList<SheetFormatGroup> groups = sheetFormatGrouper.Group(sheets);
 
@@ -93,7 +89,7 @@ public sealed class PrinterPdfProcessor(
     {
         PrintManager printManager = doc.PrintManager;
 
-        PrintDriverSelector.EnsureSelected(printManager, printer.PrinterName);
+        PrintDriverSelector.EnsureSelected(printManager, printer.VirtualPrinterName);
 
         printManager.PrintToFile = true;
 

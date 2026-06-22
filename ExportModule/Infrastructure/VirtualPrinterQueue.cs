@@ -30,7 +30,7 @@ internal sealed class VirtualPrinterQueue : IDisposable
     {
         (VirtualPrinterBase Printer, Mutex Mutex)[] slots =
         [
-            .. _allPrinters.Where(p => p.IsInstalled()).Select(p => (p, new Mutex(false, $@"Global\VirtualPrinter{p.PrinterName}")))
+            .. _allPrinters.Where(p => p.IsInstalled()).Select(p => (p, new Mutex(false, $@"Global\VirtualPrinter{p.VirtualPrinterName}")))
         ];
 
         Mutex[] handles = [.. slots.Select(s => s.Mutex)];

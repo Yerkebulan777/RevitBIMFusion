@@ -6,7 +6,7 @@ internal sealed class PdfCreatorVirtualPrinter : VirtualPrinterBase
 {
     private const string RegPath = @"SOFTWARE\pdfforge\PDFCreator\Settings\ConversionProfiles\0";
 
-    public override string PrinterName => "PDFCreator";
+    public override string VirtualPrinterName => "PDFCreator";
 
     public override void Initialize(string outputDirectory)
     {
