@@ -11,6 +11,9 @@ internal sealed class VirtualPrinterQueue : IDisposable
         new PdfCreatorVirtualPrinter(),
     ];
 
+    /// <summary>Таймаут ожидания захвата виртуального принтера. Значение 5 минут выбрано как компромисс между ожиданием освобождения принтера и обратной связью для пользователя.</summary>
+    private static readonly TimeSpan PrinterAcquireTimeout = TimeSpan.FromMinutes(5);
+
     private readonly VirtualPrinterBase[] _installed;
     private readonly Mutex[] _mutexes;
     private readonly int _acquiredIndex;
@@ -28,7 +31,7 @@ internal sealed class VirtualPrinterQueue : IDisposable
     }
 
     /// <summary>Ожидает любой свободный принтер из установленных. Возвращает null при таймауте.</summary>
-    public static VirtualPrinterQueue? TryAcquire(TimeSpan timeout)
+    public static VirtualPrinterQueue? TryAcquire(TimeSpan? timeout = null)
     {
         VirtualPrinterBase[] installed = [.. _allPrinters.Where(p => p.IsInstalled())];
 
@@ -40,11 +43,19 @@ internal sealed class VirtualPrinterQueue : IDisposable
 
             try
             {
-                idx = WaitHandle.WaitAny(mutexes, timeout);
+                idx = WaitHandle.WaitAny(mutexes, timeout ?? PrinterAcquireTimeout);
             }
             catch (AbandonedMutexException ex)
             {
                 idx = ex.MutexIndex;
+                // Освободить остальные mutex'ы для предотвращения deadlock в других процессах
+                for (int i = 0; i < mutexes.Length; i++)
+                {
+                    if (i != idx)
+                    {
+                        mutexes[i].Dispose();
+                    }
+                }
             }
 
             if (idx == WaitHandle.WaitTimeout)

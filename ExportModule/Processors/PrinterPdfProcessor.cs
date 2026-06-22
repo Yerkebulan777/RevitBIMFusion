@@ -45,7 +45,7 @@ public sealed class PrinterPdfProcessor(
         logger.LogInformation("PDF export TempPath: {TempPath}", PathHelper.SanitizeForLog(tempPath));
 
         // Шаг 1: Захватить виртуальный принтер
-        using var queue = VirtualPrinterQueue.TryAcquire(TimeSpan.FromMinutes(30));
+        using var queue = VirtualPrinterQueue.TryAcquire();
 
         if (queue is null)
         {
@@ -79,9 +79,11 @@ public sealed class PrinterPdfProcessor(
         }
         finally
         {
-            printer.Restore();
-            // Шаг 4: Восстановить принтер и настройки печати
-            printSettingsManager.RestoreDefaultSettings(doc, printerName);
+            try { printer.Restore(); }
+            catch (Exception ex) { logger.LogError(ex, "Failed to restore printer settings for {Printer}", printerName); }
+            
+            try { printSettingsManager.RestoreDefaultSettings(doc, printerName); }
+            catch (Exception ex) { logger.LogError(ex, "Failed to restore default print settings for {Printer}", printerName); }
         }
 
         // Шаг 5: Слить temp-файлы и вернуть результат

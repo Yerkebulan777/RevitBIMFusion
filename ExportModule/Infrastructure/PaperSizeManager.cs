@@ -225,6 +225,19 @@ public sealed class PaperSizeManager(ILogger<PaperSizeManager> logger)
         {
             try
             {
+                SysPaperSize? existingPaper = null;
+                try
+                {
+                    existingPaper = FindPaper(printerName, minUm, maxUm);
+                }
+                catch { /* Игнорируем ошибки поиска */ }
+
+                if (existingPaper is not null)
+                {
+                    logger.LogDebug("Paper format {Format} already exists, skipping AddForm", formatName);
+                    return true;
+                }
+
                 if (!PrinterApiWrapper.DeleteForm(h, formatName))
                 {
                     int deleteErr = PrinterApiWrapper.GetLastError();

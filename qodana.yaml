@@ -1,7 +1,7 @@
 # Qodana configuration for RevitBIMFusion
 # See https://www.jetbrains.com/help/qodana/getting-started.html
 version: "1.0"
-linter: jetbrains/qodana-dotnet-community:2024.3
+linter: jetbrains/qodana-cdnet:2025.2-eap
 
 profile:
   name: qodana.recommended
