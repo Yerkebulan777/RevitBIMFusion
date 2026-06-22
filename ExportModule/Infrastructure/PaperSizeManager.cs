@@ -141,9 +141,7 @@ public sealed class PaperSizeManager(ILogger<PaperSizeManager> logger)
                 if (!PrinterApiWrapper.DeleteForm(hPrinter, formatName))
                 {
                     int deleteErr = PrinterApiWrapper.GetLastError();
-                    logger.LogDebug(
-                        "DeleteForm returned false for {Format}, Win32 error: {Error} (expected if format did not exist)",
-                        formatName, deleteErr);
+                    logger.LogDebug("DeleteForm skipped for {Format}, Win32 error: {Error} (expected if absent)", formatName, deleteErr);
                 }
 
                 PrinterApiWrapper.FormInfo1 info = BuildFormInfo(formatName, minUm, maxUm);

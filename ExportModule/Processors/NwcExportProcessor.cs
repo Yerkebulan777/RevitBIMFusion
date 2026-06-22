@@ -254,7 +254,7 @@ public sealed class NwcExportProcessor : SheetProcessorBase
         }
         catch (Autodesk.Revit.Exceptions.ApplicationException ex)
         {
-            _logger.LogWarning(ex, "Failed to clean up temporary 3D view");
+            _logger.LogError(ex, "Failed to clean up temporary 3D view (leak)");
         }
     }
 }

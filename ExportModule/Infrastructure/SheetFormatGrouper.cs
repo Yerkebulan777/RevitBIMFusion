@@ -37,8 +37,7 @@ public sealed class SheetFormatGrouper(ILogger<SheetFormatGrouper> logger)
             }
             else
             {
-                logger.LogWarning("Skipping sheet with invalid size: {Sheet} (W={Width}mm, H={Height}mm)",
-                    sheet.SheetNumber, sheet.WidthInMm, sheet.HeightInMm);
+                logger.LogWarning("Skipping sheet {Sheet}: invalid size W={Width}mm H={Height}mm", sheet.SheetNumber, sheet.WidthInMm, sheet.HeightInMm);
             }
         }
 

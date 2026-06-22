@@ -127,11 +127,17 @@ public static class ViewHelper
                 view3D.DetailLevel = detail;
 
                 _ = trans.Commit();
+                logger?.LogDebug("Set view settings for {ViewName}", view.Name);
             }
         }
-        finally
+        catch (Exception ex)
         {
-            logger?.LogDebug("Set view settings for {ViewName}", view.Name);
+            if (!trans.HasEnded())
+            {
+                _ = trans.RollBack();
+            }
+            logger?.LogError(ex, "SetViewSettings failed for {ViewName}", view.Name);
+            throw;
         }
 
     }
@@ -215,16 +221,17 @@ public static class ViewHelper
                 }
 
                 _ = trx.Commit();
+                logger?.LogDebug("Set categories to visible for view {ViewName}", view.Name);
             }
         }
-        finally
+        catch (Exception ex)
         {
-            logger?.LogDebug("Set categories to visible for view {ViewName}", view.Name);
-
             if (!trx.HasEnded())
             {
                 _ = trx.RollBack();
             }
+            logger?.LogError(ex, "SetCategoriesToVisible failed for {ViewName}", view.Name);
+            throw;
         }
 
     }
@@ -379,14 +386,11 @@ public static class ViewHelper
         {
             uidoc.ActiveView = view;
             uidoc.RefreshActiveView();
+            logger?.LogDebug("Activated view: {ViewName}", view.Name);
         }
         catch (Exception ex)
         {
             logger?.LogError(ex, "Failed to activate view {ViewName}", view.Name);
-        }
-        finally
-        {
-            logger?.LogDebug("Activated view: {ViewName}", view.Name);
         }
     }
 

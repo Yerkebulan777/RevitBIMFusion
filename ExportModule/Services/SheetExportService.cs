@@ -48,30 +48,20 @@ public sealed class SheetExportService(ILogger<SheetExportService> logger)
             if (exportSheet(sheet))
             {
                 successCount++;
-                logger.LogDebug(
-                    "Exported sheet {SheetNumber} ({SheetName})",
-                    sheet.SheetNumber, sheet.SheetName);
+                logger.LogDebug("Exported sheet {SheetNumber} ({SheetName})", sheet.SheetNumber, sheet.SheetName);
                 return false;
             }
 
             failedCount++;
-            _errors.AddError(
-                "Failed to export sheet '{SheetNumber} - {SheetName}': export function returned false.",
-                sheet.SheetNumber, sheet.SheetName);
-            logger.LogWarning(
-                "Failed to export sheet {SheetNumber} ({SheetName}): export returned false",
-                sheet.SheetNumber, sheet.SheetName);
+            _errors.AddError("Failed to export sheet '{SheetNumber} - {SheetName}': export function returned false.", sheet.SheetNumber, sheet.SheetName);
+            logger.LogWarning("Failed to export sheet {SheetNumber} ({SheetName}): export returned false", sheet.SheetNumber, sheet.SheetName);
             return true;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
             failedCount++;
-            _errors.AddError(
-                "Failed to export sheet '{SheetNumber} - {SheetName}': {Message}",
-                sheet.SheetNumber, sheet.SheetName, ex.Message);
-            logger.LogWarning(ex,
-                "Failed to export sheet {SheetNumber} ({SheetName})",
-                sheet.SheetNumber, sheet.SheetName);
+            _errors.AddError("Failed to export sheet '{SheetNumber} - {SheetName}': {Message}", sheet.SheetNumber, sheet.SheetName, ex.Message);
+            logger.LogWarning(ex, "Failed to export sheet {SheetNumber} ({SheetName})", sheet.SheetNumber, sheet.SheetName);
             return true;
         }
     }
@@ -84,9 +74,7 @@ public sealed class SheetExportService(ILogger<SheetExportService> logger)
             return;
         }
 
-        logger.LogInformation(
-            "Export progress: {Processed} of {Total} sheets processed ({Success} ok, {Failed} failed)",
-            processed, total, successCount, failedCount);
+        logger.LogInformation("Export progress: {Processed}/{Total} sheets ({Success} ok, {Failed} failed)", processed, total, successCount, failedCount);
 
         nextProgressThreshold += ProgressInterval;
     }
@@ -98,8 +86,6 @@ public sealed class SheetExportService(ILogger<SheetExportService> logger)
             return;
         }
 
-        logger.LogInformation(
-            "Export finished: {Processed} of {Total} sheets processed ({Success} ok, {Failed} failed)",
-            successCount + failedCount, total, successCount, failedCount);
+        logger.LogInformation("Export finished: {Processed}/{Total} sheets ({Success} ok, {Failed} failed)", successCount + failedCount, total, successCount, failedCount);
     }
 }

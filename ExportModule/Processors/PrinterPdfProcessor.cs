@@ -190,9 +190,7 @@ public sealed class PrinterPdfProcessor(
                     sheetsCount: sheets.Count, errorsCount: _errors.Count);
             }
 
-            logger.LogInformation(
-                "PDF export completed across {GroupCount} format groups: {Output}",
-                groupCount, PathHelper.SanitizeForLog(finalPath));
+        logger.LogInformation("PDF export completed: {Groups} groups, output={Output}", groupCount, PathHelper.SanitizeForLog(finalPath));
 
             return ExportResultBuilder.FromSingleFile(finalPath, sheets.Count);
         }

@@ -29,9 +29,7 @@ public sealed class PrintSettingsManager(ILogger<PrintSettingsManager> logger)
         printManager.PrintSetup.CurrentPrintSetting = printSetting;
         printManager.Apply();
 
-        logger.LogInformation(
-            "Print setting applied: {Format} ({Width}x{Height}) on {Printer}",
-            group.FormatName, paperSize.Width, paperSize.Height, printManager.PrinterName);
+        logger.LogDebug("Print setting: {Format} {Width}x{Height} on {Printer}", group.FormatName, paperSize.Width, paperSize.Height, printManager.PrinterName);
     }
 
     /// <summary>Устанавливает цветность печати один раз для всего экспорта (не зависит от формата листа).</summary>

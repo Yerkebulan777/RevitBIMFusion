@@ -36,8 +36,8 @@ public sealed class BimTaskExecutor(ExportCoordinator exportCoordinator, ILogger
 
         if (!_commandMap.TryGetValue(task.CommandText, out ExportType exportType))
         {
-            logger.LogWarning("NotImplemented: {0}", task.CommandText);
-            return ResultFile.Failed($"NotImplemented: {task.CommandText}.");
+            logger.LogError("Unsupported command: {0}", task.CommandText);
+            return ResultFile.Failed($"Unsupported command: {task.CommandText}.");
         }
 
         JsonElement? options = task.Options;
@@ -51,7 +51,7 @@ public sealed class BimTaskExecutor(ExportCoordinator exportCoordinator, ILogger
 
         try
         {
-            logger.LogInformation("Opening Revit file with : {Path}", task.FilePath);
+            logger.LogInformation("Opening Revit file: {Path}", task.FilePath);
 
             uidoc = application.OpenAndActivateDocument(modelPath, openOptions, true);
 

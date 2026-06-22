@@ -45,16 +45,11 @@ public class DwgExportProcessor(
     {
         string exportDir = GetExportDirectory(request);
 
-        logger.LogInformation("Starting DWG export for {FileName}, {SheetCount} sheets",
-            request.RevitFileName, sheets.Count);
+        logger.LogInformation("Starting DWG export: file={File}, sheets={Count}", request.RevitFileName, sheets.Count);
 
-        SheetExportBatchResult batch = sheetExportService.ExportSheets(
-            sheets,
-            sheet => TryExportSingleSheet(doc, sheet, exportDir),
-            request.StopOnFirstError);
+        SheetExportBatchResult batch = sheetExportService.ExportSheets(sheets, sheet => TryExportSingleSheet(doc, sheet, exportDir), request.StopOnFirstError);
 
-        logger.LogInformation("DWG export completed, {ExportedCount} of {Total} sheets, output: {Output}",
-            batch.SuccessCount, batch.TotalCount, PathHelper.SanitizeForLog(exportDir));
+        logger.LogInformation("DWG export done: {Exported}/{Total} sheets, output={Output}", batch.SuccessCount, batch.TotalCount, PathHelper.SanitizeForLog(exportDir));
 
         return ExportResultBuilder.FromBatch(batch, exportDir, sheets.Count, "DWG");
     }

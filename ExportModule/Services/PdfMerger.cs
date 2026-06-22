@@ -96,7 +96,7 @@ public static class PdfMerger
         }
         catch (Exception ex)
         {
-            logger.LogError(ex, "Failed to add page {Page} from {Path}", pageNum, reader.ToString());
+            logger.LogError(ex, "Failed to add page {Page} from {Path}", pageNum, sheet.TempFilePath);
         }
 
         return totalPages;
@@ -125,9 +125,7 @@ public static class PdfMerger
             return false;
         }
 
-        logger.LogInformation(
-            "Merged {Sheets} sheets → {Pages} pages → {Output}",
-            sheetCount, totalPages, Path.GetFileName(outputPath));
+        logger.LogInformation("Merged {Sheets} sheets into {Pages} pages: {Output}", sheetCount, totalPages, Path.GetFileName(outputPath));
         return true;
     }
 
