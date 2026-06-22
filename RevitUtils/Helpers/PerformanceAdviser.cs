@@ -8,7 +8,7 @@ internal class FlippedDoorCheck : IPerformanceAdviserRule
     private readonly string m_description;
     private readonly FailureDefinitionId m_doorWarningId;
     private readonly FailureDefinition m_doorWarning;
-    private List<ElementId> m_FlippedDoors = [];
+    private readonly List<ElementId> m_FlippedDoors = [];
 
     #region Конструктор
 
@@ -26,10 +26,7 @@ internal class FlippedDoorCheck : IPerformanceAdviserRule
     #region Реализация IPerformanceAdviserRule
 
     /// <summary>Инициализирует список перевёрнутых дверей перед проверкой.</summary>
-    public void InitCheck(Document document)
-    {
-        m_FlippedDoors.Clear();
-    }
+    public void InitCheck(Document document) => m_FlippedDoors.Clear();
 
     /// <summary>Проверяет элемент и добавляет его в список, если дверь перевёрнута.</summary>
     public void ExecuteElementCheck(Document document, Element element)

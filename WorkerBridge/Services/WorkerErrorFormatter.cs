@@ -1,4 +1,3 @@
-using System;
 using System.Diagnostics;
 using System.IO;
 using System.Reflection;
@@ -44,15 +43,33 @@ public static class WorkerErrorFormatter
         for (int i = 0; i < st.FrameCount; i++)
         {
             StackFrame? frame = st.GetFrame(i);
-            if (frame is null) continue;
+            if (frame is null)
+            {
+                continue;
+            }
+
             MethodBase? method = frame.GetMethod();
-            if (method is null) continue;
+            if (method is null)
+            {
+                continue;
+            }
 
             // Пропускаем системные/инфраструктурные фреймы, чтобы не светить их пользователю.
             string? declType = method.DeclaringType?.FullName;
-            if (string.IsNullOrEmpty(declType)) continue;
-            if (declType!.StartsWith("System.", StringComparison.Ordinal)) continue;
-            if (declType!.StartsWith("Microsoft.", StringComparison.Ordinal)) continue;
+            if (string.IsNullOrEmpty(declType))
+            {
+                continue;
+            }
+
+            if (declType!.StartsWith("System.", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            if (declType!.StartsWith("Microsoft.", StringComparison.Ordinal))
+            {
+                continue;
+            }
 
             string? fileName = frame.GetFileName();
             int line = frame.GetFileLineNumber();

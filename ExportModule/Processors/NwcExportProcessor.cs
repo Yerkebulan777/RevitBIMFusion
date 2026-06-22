@@ -139,7 +139,7 @@ public sealed class NwcExportProcessor : SheetProcessorBase
         doc.Export(exportDir, fileName, options);
 
         bool fileExists = File.Exists(outputPath);
-        
+
         if (!fileExists)
         {
             _logger.LogWarning("NWC doc.Export completed but file was not created at {OutputPath}", outputPath);
@@ -177,7 +177,7 @@ public sealed class NwcExportProcessor : SheetProcessorBase
     {
         using Transaction transaction = new(doc, "Configure 3D view for NWC export");
 
-        transaction.Start();
+        _ = transaction.Start();
 
         try
         {
@@ -195,12 +195,12 @@ public sealed class NwcExportProcessor : SheetProcessorBase
 
             HideElementsWithNamePrefix(doc, view, "#");
 
-            transaction.Commit();
+            _ = transaction.Commit();
             _logger.LogDebug("Configured 3D view '{ViewName}'", view.Name);
         }
         catch (Autodesk.Revit.Exceptions.ApplicationException ex)
         {
-            transaction.RollBack();
+            _ = transaction.RollBack();
             _logger.LogWarning(ex, "Failed to configure 3D view '{ViewName}'", view.Name);
         }
     }
@@ -212,7 +212,7 @@ public sealed class NwcExportProcessor : SheetProcessorBase
             using FilteredElementCollector viewCollector = doc.CollectElements(view.Id);
             // Материализуем в List: view.HideElements требует IList<ElementId>,
             // а ленивый коллектор может пересечь границу транзакции.
-            List<ElementId> elementsToHide = viewCollector
+            var elementsToHide = viewCollector
                 .WhereElementIsNotElementType()
                 .Where(e => e.Name is not null && e.Name.StartsWith(prefix, System.StringComparison.Ordinal))
                 .Select(e => e.Id)

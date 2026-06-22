@@ -12,7 +12,7 @@ public class ExportCoordinator
     public ExportCoordinator(IEnumerable<IExportProcessor> processors, ILogger<ExportCoordinator> logger)
     {
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
-        _processors = new Dictionary<ExportType, IExportProcessor>();
+        _processors = [];
 
         foreach (IExportProcessor processor in processors)
         {

@@ -87,12 +87,9 @@ public static class AppServices
         // ponytail: WorkerBridge is the only execution path. The three legacy
         // format handlers (PDF/DWG/NWC) are removed; those formats are still
         // exportable, but only when the Worker drives them through a TaskFile.
-        if (type == typeof(WorkerCommandHandler))
-        {
-            return new WorkerCommandHandler(_executor!, AppLoggerFactory.CreateLogger<WorkerCommandHandler>());
-        }
-
-        throw new InvalidOperationException($"Unknown handler type: {type.Name}. Register it in {nameof(AppServices)}.{nameof(ResolveHandlerType)}.");
+        return type == typeof(WorkerCommandHandler)
+            ? (object)new WorkerCommandHandler(_executor!, AppLoggerFactory.CreateLogger<WorkerCommandHandler>())
+            : throw new InvalidOperationException($"Unknown handler type: {type.Name}. Register it in {nameof(AppServices)}.{nameof(ResolveHandlerType)}.");
     }
 
     // ── Private helpers ────────────────────────────────────────────────
@@ -121,14 +118,13 @@ public static class AppServices
 
     private static IBimTaskExecutor CreateExecutor() => new BimTaskExecutor(_exportCoordinator!, AppLoggerFactory.CreateLogger<BimTaskExecutor>());
 
-    private static bool IsDebug()
-    {
+    private static bool IsDebug() =>
 #if DEBUG
-        return true;
+        true;
 #else
         return false;
 #endif
-    }
+
 
     private static void HookUnhandledExceptions() => AppDomain.CurrentDomain.UnhandledException += OnUnhandledException;
 

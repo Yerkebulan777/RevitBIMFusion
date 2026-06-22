@@ -13,7 +13,7 @@ public static class SheetModelHelper
     public static List<SheetModel> GetSortedSheetModels(Document doc, out string errors, ILogger? logger = null)
     {
         StringBuilder errorBuilder = new();
-        BrowserOrganization organization = BrowserOrganization.GetCurrentBrowserOrganizationForSheets(doc);
+        var organization = BrowserOrganization.GetCurrentBrowserOrganizationForSheets(doc);
         bool isDescending = IsDescending(organization);
 
         List<SheetModel> sortedSheets = SortSheetModels(GetSheetModels(doc, organization, errorBuilder, isDescending), isDescending);

@@ -1,6 +1,5 @@
 using Microsoft.Extensions.Logging;
 using System.IO;
-using System.Linq;
 
 namespace CommonUtils.FileSystem;
 

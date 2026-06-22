@@ -72,7 +72,7 @@ public sealed class BimTaskExecutor(ExportCoordinator exportCoordinator, ILogger
 
         ExportResult result = exportCoordinator.Export(uidoc, exportType, request);
 
-        return !result.IsSuccess ? ResultFile.Failed(result.Message) : ResultFile.Done(result.OutputPath);
+        return result.IsSuccess ? ResultFile.Done(result.OutputPath) : ResultFile.Failed(result.Message);
     }
 
     private static OpenOptions CreateWorkerOpenOptions()
@@ -90,17 +90,6 @@ public sealed class BimTaskExecutor(ExportCoordinator exportCoordinator, ILogger
 
     private static bool GetBoolOption(JsonElement? options, string name)
     {
-        if (options is { ValueKind: JsonValueKind.Object } obj)
-        {
-            foreach (JsonProperty property in obj.EnumerateObject())
-            {
-                if (string.Equals(property.Name, name, StringComparison.OrdinalIgnoreCase))
-                {
-                    return property.Value.ValueKind == JsonValueKind.True;
-                }
-            }
-        }
-
-        return false;
+        return options is { ValueKind: JsonValueKind.Object } obj && obj.TryGetProperty(name, out JsonElement value) && value.ValueKind == JsonValueKind.True;
     }
 }

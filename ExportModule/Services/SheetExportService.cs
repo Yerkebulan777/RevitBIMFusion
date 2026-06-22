@@ -18,9 +18,9 @@ public sealed class SheetExportService(ILogger<SheetExportService> logger)
     public SheetExportBatchResult ExportSheets(IReadOnlyList<SheetModel> sheets, Func<SheetModel, bool> exportSheet, bool stopOnFirstError)
     {
         _errors = new();
-        var failedCount = 0;
-        var successCount = 0;
-        var total = sheets.Count;
+        int failedCount = 0;
+        int successCount = 0;
+        int total = sheets.Count;
 
         foreach (SheetModel sheet in sheets)
         {

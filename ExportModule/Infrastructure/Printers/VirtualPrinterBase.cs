@@ -1,6 +1,6 @@
+using Microsoft.Win32;
 using System.ComponentModel;
 using System.Security;
-using Microsoft.Win32;
 using SysPrinterSettings = System.Drawing.Printing.PrinterSettings;
 
 namespace ExportModule.Infrastructure.Printers;

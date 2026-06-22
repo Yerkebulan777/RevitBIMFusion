@@ -39,14 +39,11 @@ public static class TaskFilePathResolver
         }
 
         string candidate = args[3];
-        if (!candidate.EndsWith(".json", StringComparison.OrdinalIgnoreCase)
+        return !candidate.EndsWith(".json", StringComparison.OrdinalIgnoreCase)
             || !PathHelper.IsValidFilePath(candidate)
-            || !File.Exists(candidate))
-        {
-            return PromptForTaskFile();
-        }
-
-        return candidate;
+            || !File.Exists(candidate)
+            ? PromptForTaskFile()
+            : candidate;
     }
 
     private static string? PromptForTaskFile()

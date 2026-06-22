@@ -38,12 +38,9 @@ public static class TaskFileParser
 
         EnsureRequiredFields(task);
 
-        if (!CommonUtils.FileSystem.PathHelper.IsValidFilePath(task.ResultFilePath))
-        {
-            throw new ArgumentException($"Invalid result file path: {task.ResultFilePath}");
-        }
-
-        return task;
+        return !CommonUtils.FileSystem.PathHelper.IsValidFilePath(task.ResultFilePath)
+            ? throw new ArgumentException($"Invalid result file path: {task.ResultFilePath}")
+            : task;
     }
 
     private static void EnsureRequiredFields(TaskFile task)

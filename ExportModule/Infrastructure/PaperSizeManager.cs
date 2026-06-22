@@ -188,7 +188,7 @@ public sealed class PaperSizeManager(ILogger<PaperSizeManager> logger)
     {
         if (h != IntPtr.Zero)
         {
-            PrinterApiWrapper.ClosePrinter(h);
+            _ = PrinterApiWrapper.ClosePrinter(h);
         }
     }
 

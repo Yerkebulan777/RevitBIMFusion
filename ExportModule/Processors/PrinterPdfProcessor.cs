@@ -7,7 +7,6 @@ using ExportModule.Infrastructure.Printers;
 using ExportModule.Services;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Models;
-using System.Threading;
 
 using Path = System.IO.Path;
 using SysPaperSize = System.Drawing.Printing.PaperSize;

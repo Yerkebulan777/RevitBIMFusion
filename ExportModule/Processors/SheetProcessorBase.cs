@@ -18,7 +18,7 @@ public abstract class SheetProcessorBase(ILogger logger) : IExportProcessor
 
     public virtual ExportResult Execute(UIDocument uidoc, ExportRequest request)
     {
-        PathHelper.EnsureCreated(GetExportDirectory(request));
+        _ = PathHelper.EnsureCreated(GetExportDirectory(request));
 
         SheetLoader.LoadResult loaded = SheetLoader.LoadForExport(uidoc.Document, logger);
 

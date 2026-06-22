@@ -17,9 +17,8 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
     public Result Execute(CommandContext context, out string message)
     {
         // Default: пишем failed-"no result produced" в resultFilePath, как только он станет известен.
-        ResultFile resultFile = ResultFile.Failed("Worker command did not produce a result.");
+        var resultFile = ResultFile.Failed("Worker command did not produce a result.");
         string? resultFilePath = null;
-        Result revitResult = Result.Failed;
 
         try
         {
@@ -78,6 +77,7 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
                 resultFile = ResultFile.Failed(errorMessage, ex.ToString());
             }
 
+            Result revitResult;
             (revitResult, message) = ResultMapper.ToRevitResult(resultFile);
             return revitResult;
         }

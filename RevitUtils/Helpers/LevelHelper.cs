@@ -36,12 +36,9 @@ public static class LevelHelper
 
         List<Level> levels = [.. new FilteredElementCollector(doc).OfClass(typeof(Level)).WherePasses(rangeFilter).Cast<Level>()];
 
-        if (levels.Count > 0)
-        {
-            return levels.OrderBy(l => Math.Abs(l.ProjectElevation)).First();
-        }
-
-        throw new InvalidOperationException("Base level not found!");
+        return levels.Count > 0
+            ? levels.OrderBy(l => Math.Abs(l.ProjectElevation)).First()
+            : throw new InvalidOperationException("Base level not found!");
     }
 
     public static Level? FindLevelByElevation(IEnumerable<Level> levels, double elevation, double toleranceMm = 1)
