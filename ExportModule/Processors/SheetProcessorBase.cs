@@ -20,7 +20,13 @@ public abstract class SheetProcessorBase(ILogger logger) : IExportProcessor
 
         SheetLoader.LoadResult loaded = SheetLoader.LoadForExport(uidoc.Document, logger);
 
-        return !loaded.IsValid ? ExportResult.Failure(loaded.Error!) : ExportCore(uidoc.Document, loaded.Sheets, request);
+        if (!loaded.IsValid)
+        {
+            return ExportResult.Failure(loaded.Error!);
+        }
+
+        request.IsColorEnabled = loaded.Sheets.Any(sheet => sheet.IsColorEnabled);
+        return ExportCore(uidoc.Document, loaded.Sheets, request);
     }
 
     protected abstract string GetExportDirectory(ExportRequest request);

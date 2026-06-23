@@ -74,6 +74,7 @@ public static class SheetModelHelper
                         OrganizationGroupName = groupName,
                         BrowserSortKey = GetBrowserSortKey(organization, viewSheet, folderPath, fallbackOrder),
                         IsBrowserDescending = isDescending,
+                        IsColorEnabled = SectionColorResolver.IsColorEnabled(folderPath),
                         Orientation = GetOrientation(widthInMm, heightInMm),
                         HeightInMm = heightInMm,
                         WidthInMm = widthInMm,

@@ -152,7 +152,7 @@ PDF export uses a virtual printer through native Revit `doc.PrintManager.SubmitP
 
 ## Per-Group Printing and Custom Sizes
 
-`PrinterPdfProcessor` groups sheets by physical size and orientation, then applies the correct `PrintSetting` per group. This prevents A0/A4 or portrait/landscape sheets from being printed with one shared format. Color mode is **not** a grouping key: `IsColorEnabled` is the same value for every sheet in an export (set once in `SheetLoader`/`SheetModelHelper`), so it is applied once via `PrintSettingsManager.SetColorMode` before the group loop, not re-applied per group.
+`PrinterPdfProcessor` groups sheets by physical size and orientation, then applies the correct `PrintSetting` per group. This prevents A0/A4 or portrait/landscape sheets from being printed with one shared format. Color mode is **not** a grouping key: `SheetModelHelper` resolves section color per sheet through `CommonUtils.Helpers.SectionColorResolver`; `SheetProcessorBase` then sets one export-level `ExportRequest.IsColorEnabled` value. If any exported sheet belongs to a color section (AR/AS/APT or MEP), the whole PDF export prints in color; pure KJ/KR/KG exports print black-line. Revit printer color mode is still applied once via `PrintSettingsManager.SetColorMode` before the group loop, not re-applied per group.
 
 1. `SetupPrintManager` selects the virtual printer driver via `PrintSettingsManager.EnsureSelected`. **Must run before any InSession writes** — `SelectNewPrintDriver` resets the InSession `PrintSetting` in Revit; any `ColorDepth` or other setting applied before driver selection is silently discarded.
 2. `PrintSettingsManager.SetColorMode(doc, isColorEnabled)` sets `ColorDepth` on the InSession `PrintSetting` once for the whole export (after driver selection).
@@ -322,7 +322,7 @@ All critical and high M0 risks found in the full project pass were fixed. Remain
 
 ### Removed Color from Grouping Key (2026-06-19)
 
-- `IsColorEnabled` is the same value for every sheet in one export (set once in `SheetLoader`/`SheetModelHelper`), so grouping by it was pointless — `CustomPaperSizeManager.Group` now groups by format and orientation only.
+- Printer color mode is one value per export, so grouping by `IsColorEnabled` was pointless — `CustomPaperSizeManager.Group` now groups by format and orientation only.
 - Removed `SheetFormatGroup.IsColorEnabled`.
 - Added `PrintSettingsManager.SetColorMode(doc, printerName, isColorEnabled)`; `PrinterPdfProcessor` calls it once before the format-group loop instead of re-applying `ColorDepth` per group.
 

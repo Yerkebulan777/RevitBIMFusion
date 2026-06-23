@@ -1,6 +1,6 @@
 # Алгоритм выполнения команд
 
-Сквозная трасса одного запуска: от старта Revit до записи `ResultFile`. Каждый шаг — точная ссылка на класс/метод в текущем коде (проверено 2026-06-22). Архитектурный обзор и обоснования решений — в [`Architecture.md`](Architecture.md); полный JSON-контракт — в [`BimPluginContract.md`](BimPluginContract.md). Этот файл — алгоритм, не архитектура: что вызывается, в каком порядке, что происходит на каждой ветке (успех/отмена/ошибка).
+Сквозная трасса одного запуска: от старта Revit до записи `ResultFile`. Каждый шаг — точная ссылка на класс/метод в текущем коде (проверено 2026-06-23). Архитектурный обзор и обоснования решений — в [`Architecture.md`](Architecture.md); полный JSON-контракт — в [`BimPluginContract.md`](BimPluginContract.md). Этот файл — алгоритм, не архитектура: что вызывается, в каком порядке, что происходит на каждой ветке (успех/отмена/ошибка).
 
 ## Общая схема
 
@@ -133,6 +133,7 @@ Revit.exe запускается (Worker-оркестратор передаёт
 SheetProcessorBase.Execute(uidoc, request)
   ├─ PathHelper.EnsureCreated(GetExportDirectory(request))
   ├─ SheetLoader.LoadForExport(doc) → список SheetModel или ошибка
+  ├─ request.IsColorEnabled = sheets.Any(sheet => sheet.IsColorEnabled)
   └─ ExportCore(doc, sheets, request)   ← абстрактный, реализуется в каждом процессоре
 ```
 
@@ -140,7 +141,7 @@ SheetProcessorBase.Execute(uidoc, request)
 
 1. `VirtualPrinterQueue.TryAcquire()` (таймаут 5 мин по умолчанию) — блокирует один из установленных виртуальных принтеров (PDF24/PDFCreator) через именованный `Mutex`. Нет свободного — `ExportResult.Failure("No virtual PDF printer available")`.
 2. `PrintSettingsManager.EnsureSelected` + `printManager.PrintToFile = true` + `printer.Initialize(tempPath)`.
-3. `printSettingsManager.SetColorMode(doc, request.IsColorEnabled)` — один раз на весь экспорт (не на группу — цвет одинаков для всех листов).
+3. `printSettingsManager.SetColorMode(doc, request.IsColorEnabled)` — один раз на весь экспорт. `SheetModelHelper` определяет раздел листа через `SectionColorResolver`: AR/AS/APT и MEP (`OV`, `VK`, `EOM`, `EM`, `PS`, `SS`, `OViK`) печатаются цветом, KJ/KR/KG — ч/б. Если в одном наборе есть хотя бы один цветной раздел, весь PDF export печатается цветом, потому что Revit printer color mode общий на export.
 4. `sheetFormatGrouper.Group(sheets)` — группировка по формату (ISO A0–A4 или `Custom W×H`) и ориентации.
 5. На каждую группу: `PaperSizeManager.GetOrCreatePaperSize` → `PrintSettingsManager.SetupPrintSetting` → `SheetExportService.ExportSheets(...)`, печатает каждый лист во временный PDF с GUID в имени, проверяет создание файла через `FileValidator.VerifyFileWithRetry` (5 попыток, 100 мс, синхронный `Thread.Sleep`).
 6. `finally`: `printer.Restore()` + `PrintSettingsManager.RestoreDefaultSettings`.

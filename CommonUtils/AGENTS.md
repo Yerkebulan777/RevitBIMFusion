@@ -19,6 +19,7 @@ Shared infrastructure: logging and file utilities. Used by all modules.
 |-------|---------|
 | `PathHelper` | Path normalization, cross-platform separators, section-name resolution, and directory operations (`EnsureDirectory`, `EnsureCreated`) |
 | `ExplorerService` | Opens a folder in Explorer |
+| `SectionColorResolver` | Resolves BIM section names/codes to export color mode: AR/AS/APT and MEP sections print in color; KJ/KR/KG print black-line. Handles Latin and Cyrillic section codes. |
 
 ## Miscellaneous
 
