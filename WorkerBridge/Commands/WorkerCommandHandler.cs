@@ -2,6 +2,7 @@ using Autodesk.Revit.UI;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Commands;
 using RevitUtils.Helpers;
+using System.Text.Json;
 using WorkerBridge.Core;
 using WorkerBridge.Services;
 
@@ -24,12 +25,11 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
         {
             // ── 1. Resolve task file path ─────────────────────────────────────
             string? taskFilePath = TaskFilePathResolver.Resolve();
+
             if (string.IsNullOrEmpty(taskFilePath))
             {
-                // Headless production-режим без task.json: тихая отмена без result-файла
-                // (контракт §Cases Where ResultFile Is Not Written, п.1). Не баг.
                 message = "Cancelled: no task file selected.";
-                logger.LogInformation("Cancelled: no task file selected.");
+                logger.LogInformation(message);
                 return Result.Cancelled;
             }
 
@@ -59,11 +59,11 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
             // ── 3. Execute + map ───────────────────────────────────────────────
             try
             {
-                logger.LogInformation(
-                    "Running command {Command} on {File} (commandId={CommandId})",
-                    task.CommandText, task.FilePath, task.CommandId);
+                logger.LogInformation("Running command {Command} on {File} (commandId={CommandId})", task.CommandText, task.FilePath, task.CommandId);
 
-                resultFile = executor.Execute(context.ExternalCommandData.Application, task);
+                bool stopOnFirstError = !GetBoolOption(task.Options, "continueOnError");
+
+                resultFile = executor.Execute(context.ExternalCommandData.Application, task, stopOnFirstError);
             }
             catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
             {
@@ -103,4 +103,6 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
             RevitFileHelper.CloseRevitApplication(context.ExternalCommandData.Application, context.Document);
         }
     }
+
+    private static bool GetBoolOption(JsonElement? options, string name) => options is { ValueKind: JsonValueKind.Object } obj && obj.TryGetProperty(name, out JsonElement value) && value.ValueKind == JsonValueKind.True;
 }

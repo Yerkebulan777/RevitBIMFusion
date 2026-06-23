@@ -2,7 +2,6 @@ using Autodesk.Revit.UI;
 using ExportModule.Core;
 using Microsoft.Extensions.Logging;
 using System.IO;
-using System.Text.Json;
 using WorkerBridge.Core;
 
 namespace RevitBIMFusion.Infrastructure.Worker;
@@ -16,7 +15,7 @@ public sealed class BimTaskExecutor(ExportCoordinator exportCoordinator, ILogger
         ["NWC"] = ExportType.Nwc,
     };
 
-    public ResultFile Execute(UIApplication application, TaskFile task)
+    public ResultFile Execute(UIApplication application, TaskFile task, bool stopOnFirstError)
     {
         if (!File.Exists(task.FilePath))
         {
@@ -37,10 +36,6 @@ public sealed class BimTaskExecutor(ExportCoordinator exportCoordinator, ILogger
             logger.LogError("Unsupported command: {0}", task.CommandText);
             return ResultFile.Failed($"Unsupported command: {task.CommandText}.");
         }
-
-        JsonElement? options = task.Options;
-
-        bool stopOnFirstError = !GetBoolOption(options, "continueOnError");
 
         ModelPath modelPath = ModelPathUtils.ConvertUserVisiblePathToModelPath(task.FilePath);
 
@@ -86,6 +81,4 @@ public sealed class BimTaskExecutor(ExportCoordinator exportCoordinator, ILogger
 
         return options;
     }
-
-    private static bool GetBoolOption(JsonElement? options, string name) => options is { ValueKind: JsonValueKind.Object } obj && obj.TryGetProperty(name, out JsonElement value) && value.ValueKind == JsonValueKind.True;
 }
