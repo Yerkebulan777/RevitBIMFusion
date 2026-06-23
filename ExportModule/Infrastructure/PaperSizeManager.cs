@@ -130,8 +130,6 @@ public sealed class PaperSizeManager(ILogger<PaperSizeManager> logger)
         {
             try
             {
-                // Повторный FindPaper: если формат уже создан (предыдущим запуском), AddForm не нужен.
-                // Если FindPaper падает — это исключительная ситуация, не пустой catch: ошибка пробрасывается.
                 SysPaperSize? existingPaper = FindPaper(printerName, minUm, maxUm);
 
                 if (existingPaper is not null)
@@ -154,6 +152,7 @@ public sealed class PaperSizeManager(ILogger<PaperSizeManager> logger)
                 }
 
                 int lastErr = Marshal.GetLastWin32Error();
+
                 throw new InvalidOperationException(
                     $"PaperSizeManager: AddForm failed for format '{formatName}' on printer '{printerName}'. "
                     + $"Win32 error: {lastErr}. This is a printer-driver / spooler configuration issue — "
@@ -185,13 +184,7 @@ public sealed class PaperSizeManager(ILogger<PaperSizeManager> logger)
         return false;
     }
 
-    private static void TryClosePrinter(IntPtr h)
-    {
-        if (h != IntPtr.Zero)
-        {
-            _ = PrinterApiWrapper.ClosePrinter(h);
-        }
-    }
+    private static bool TryClosePrinter(IntPtr h) => h != IntPtr.Zero && PrinterApiWrapper.ClosePrinter(h);
 
     private static PrinterApiWrapper.FormInfo1 BuildFormInfo(string formatName, double minUm, double maxUm)
     {

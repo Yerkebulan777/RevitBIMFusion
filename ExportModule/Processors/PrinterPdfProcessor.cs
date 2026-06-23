@@ -14,10 +14,7 @@ using SysPaperSize = System.Drawing.Printing.PaperSize;
 namespace ExportModule.Processors;
 
 /// <summary>PDF-экспорт через виртуальный принтер с группировкой по формату.</summary>
-public sealed class PrinterPdfProcessor(
-    ILogger<PrinterPdfProcessor> logger,
-    SheetExportService sheetExportService,
-    PaperSizeManager paperSizeManager) : SheetProcessorBase(logger)
+public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, SheetExportService sheetExportService, PaperSizeManager paperSizeManager) : SheetProcessorBase(logger)
 {
     public override ExportType Type => ExportType.Pdf;
     private const string FileExtension = ".pdf";
