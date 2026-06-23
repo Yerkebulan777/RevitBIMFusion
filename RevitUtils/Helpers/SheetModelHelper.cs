@@ -3,7 +3,6 @@ using CommonUtils.Helpers;
 using Microsoft.Extensions.Logging;
 using Nice3point.Revit.Extensions;
 using RevitUtils.Models;
-using System.Diagnostics;
 using System.Text;
 
 namespace RevitUtils.Helpers;
@@ -46,7 +45,6 @@ public static class SheetModelHelper
                         BrowserSortKey = sortkey,
                         SheetNumber = sheetNumber,
                         OrganizationGroupName = groupName,
-                        IsBrowserDescending = isDescending,
                         Orientation = orientation,
                         HeightInMm = heightInMm,
                         WidthInMm = widthInMm,
@@ -113,7 +111,7 @@ public static class SheetModelHelper
 
         foreach (FolderItemInfo? folderInfo in organization.GetFolderItems(viewSheet.Id))
         {
-            if (folderInfo?.IsValidObject)
+            if (folderInfo?.IsValidObject == true)
             {
                 string folderName = folderInfo.Name;
                 if (!string.IsNullOrWhiteSpace(folderName))

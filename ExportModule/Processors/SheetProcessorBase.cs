@@ -16,21 +16,24 @@ public abstract class SheetProcessorBase(ILogger logger) : IExportProcessor
 
     public virtual ExportResult Execute(UIDocument uidoc, ExportRequest request)
     {
-        _ = PathHelper.EnsureCreated(GetExportDirectory(request));
+        string exportDirectory = PathHelper.EnsureCreated(GetExportDirectory(request));
 
-        SheetLoader.LoadResult loaded = SheetLoader.LoadForExport(uidoc.Document, logger);
+        request.IsColorEnabled = SectionColorResolver.IsColorEnabled(exportDirectory);
 
-        if (!loaded.IsValid)
+        logger.LogInformation("Exporting sheets to {ExportDirectory}",  exportDirectory);
+
+        IEnumerable<SheetModel> sheets = SheetModelHelper.GetSheetModels(uidoc.Document, logger);
+
+        if (!sheets.Any())
         {
-            return ExportResult.Failure(loaded.Error!);
+            return ExportResult.Failure("No valid sheets found for export");
         }
 
-        request.IsColorEnabled = loaded.Sheets.Any(sheet => sheet.IsColorEnabled);
-        return ExportCore(uidoc.Document, loaded.Sheets, request);
+        return ExportCore(uidoc.Document, sheets, request);
     }
 
     protected abstract string GetExportDirectory(ExportRequest request);
 
-    protected abstract ExportResult ExportCore(Document doc, List<SheetModel> sheets, ExportRequest request);
+    protected abstract ExportResult ExportCore(Document doc, IEnumerable<SheetModel> sheets, ExportRequest request);
 
 }

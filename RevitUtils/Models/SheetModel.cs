@@ -10,10 +10,8 @@ public class SheetModel(ElementId elementId)
     public required string SheetName { get; set; }
     public required string OrganizationGroupName { get; set; }
     public SheetBrowserSortKey BrowserSortKey { get; set; } = SheetBrowserSortKey.Empty;
-    public bool IsBrowserDescending { get; set; }
     public PageOrientationType Orientation { get; set; }
     public double DigitalSheetNumber { get; set; }
-    public bool IsColorEnabled { get; set; }
     public double HeightInMm { get; set; }
     public double WidthInMm { get; set; }
     public bool IsSuccessfully { get; set; }
@@ -21,9 +19,4 @@ public class SheetModel(ElementId elementId)
     public string? TempFilePath { get; set; }
     public double MinSideMm { get; set; }
     public double MaxSideMm { get; set; }
-
-    public SheetBrowserSortKey GetEffectiveSortKey() =>
-        BrowserSortKey.IsExplicit
-            ? BrowserSortKey
-            : SheetBrowserSortKey.FromText([OrganizationGroupName], SheetNumber);
 }

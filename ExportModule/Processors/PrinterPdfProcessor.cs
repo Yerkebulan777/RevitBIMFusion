@@ -143,7 +143,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
         if (printed.Count > 0)
         {
             // Сортировать по порядку из Project Browser перед merge
-            List<SheetModel> ordered = SheetBrowserSorter.SortByBrowserOrder(printed, x => x.GetEffectiveSortKey(), printed[0].IsBrowserDescending);
+            List<SheetModel> ordered = SheetBrowserSorter.SortByBrowserOrder(printed, x => x.BrowserSortKey, true);
 
             string finalPath = Path.Combine(exportDir, $"{revitFileName}{FileExtension}");
 

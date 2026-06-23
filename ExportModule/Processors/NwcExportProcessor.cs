@@ -34,10 +34,10 @@ public sealed class NwcExportProcessor : IExportProcessor
     {
         _logger.LogInformation("Starting NWC export for {FileName}", request.RevitFileName);
 
-        string exportDir = PathHelper.EnsureCreated(
-            Path.Combine(request.BaseExportDirectory, FolderName));
+        string exportDir = PathHelper.EnsureCreated(Path.Combine(request.BaseExportDirectory, FolderName));
 
         NwcViewContext viewCtx = Prepare3DView(uidoc.Document);
+
         if (viewCtx.View is null)
         {
             return ExportResult.Failure("Cannot create 3D view for NWC export.");
