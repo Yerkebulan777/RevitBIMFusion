@@ -56,13 +56,8 @@ public static class PathHelper
     }
 
     /// <summary>Маскирует пользовательскую часть пути для логов.</summary>
-    public static string SanitizeForLog(string? path)
+    public static string SanitizeForLog(string path)
     {
-        if (string.IsNullOrWhiteSpace(path))
-        {
-            return path ?? string.Empty;
-        }
-
         try
         {
             string? directoryName = Path.GetDirectoryName(path);
@@ -94,7 +89,7 @@ public static class PathHelper
         }
         catch
         {
-            return path ?? string.Empty;
+            return string.Empty;
         }
     }
 

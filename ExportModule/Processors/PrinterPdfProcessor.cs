@@ -25,14 +25,11 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
     /// <summary>Доступен, если установлен хотя бы один виртуальный принтер.</summary>
     public override bool CanExport(UIDocument uidoc) => VirtualPrinterQueue.All.Any(p => p.IsInstalled());
 
-    protected override string GetExportDirectory(ExportRequest request) => Path.Combine(request.BaseExportDirectory, FolderName);
-
-
     protected override ExportResult ExportCore(Document doc, IEnumerable<SheetModel> sheets, ExportRequest request)
     {
-        string exportDir = GetExportDirectory(request);
-
         string tempPath = request.TempDirectory;
+
+        string exportDir = Path.Combine(request.BaseExportDirectory, FolderName);
 
         logger.LogInformation("PDF export TempPath: {TempPath}", PathHelper.SanitizeForLog(tempPath));
 
@@ -173,4 +170,6 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
 
         return ExportResult.Failure($"No sheets printed. {errors.ToStringWithSummary("All groups failed")}");
     }
+
+    protected override string GetExportDirectory(ExportRequest request) => throw new NotImplementedException();
 }
