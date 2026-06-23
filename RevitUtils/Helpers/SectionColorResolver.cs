@@ -1,90 +1,99 @@
-using System.Text;
-
 namespace RevitUtils.Helpers;
 
 public static class SectionColorResolver
 {
-    private static readonly HashSet<string> _colorEnabledCodes = new(StringComparer.Ordinal)
-    {
-        "AR", "AS", "APT", "АР", "АС", "АПТ",
-        "OV", "VK", "EOM", "EM", "PS", "SS", "OVIK",
-        "ОВ", "ВК", "ЭОМ", "ЭМ", "ПС", "СС", "ОВИК",
-    };
+    private const string ProjectFolderName = "01_PROJECT";
 
-    private static readonly HashSet<string> _colorDisabledCodes = new(StringComparer.Ordinal)
-    {
-        "KJ", "KR", "KG", "КЖ", "КР", "КГ",
-    };
-
-    private static readonly string[] _knownCodes = [.. _colorEnabledCodes.Concat(_colorDisabledCodes).OrderByDescending(code => code.Length)];
+    private static readonly string[] _colorEnabledSuffixes = ["AR", "AS", "APT", "OV", "VK", "EOM", "EM", "PS", "SS", "OVIK"];
+    private static readonly string[] _colorDisabledSuffixes = ["KJ", "KR", "KG"];
 
     public static bool IsColorEnabled(string inputPath)
     {
-        for (int index = names.Count - 1; index >= 0; index--)
-        {
-            if (TryResolve(names[index], out bool isColorEnabled))
-            {
-                return isColorEnabled;
-            }
-        }
-
-        return false;
+        return TryGetSectionBounds(inputPath, out int sectionStart, out int sectionLength)
+            && TryResolveSuffix(inputPath, sectionStart, sectionLength, out bool isColorEnabled)
+            && isColorEnabled;
     }
 
-    private static bool TryResolve(string? sectionName, out bool isColorEnabled)
+    private static bool TryGetSectionBounds(string inputPath, out int sectionStart, out int sectionLength)
     {
-        isColorEnabled = false;
+        sectionStart = 0;
+        sectionLength = 0;
 
-        if (sectionName == null || sectionName.Trim().Length == 0)
+        if (string.IsNullOrWhiteSpace(inputPath))
         {
             return false;
         }
 
-        foreach (string token in GetTokens(sectionName))
+        int projectStart = FindSegmentStart(inputPath, ProjectFolderName);
+        if (projectStart < 0)
         {
-            if (TryResolveToken(token, out isColorEnabled))
+            return false;
+        }
+
+        sectionStart = projectStart + ProjectFolderName.Length;
+        while (sectionStart < inputPath.Length && IsSeparator(inputPath[sectionStart]))
+        {
+            sectionStart++;
+        }
+
+        if (sectionStart == inputPath.Length)
+        {
+            return false;
+        }
+
+        int sectionEnd = sectionStart;
+        while (sectionEnd < inputPath.Length && !IsSeparator(inputPath[sectionEnd]))
+        {
+            sectionEnd++;
+        }
+
+        sectionLength = sectionEnd - sectionStart;
+        return true;
+    }
+
+    private static int FindSegmentStart(string path, string segment)
+    {
+        int index = 0;
+
+        while (index < path.Length)
+        {
+            int found = path.IndexOf(segment, index, StringComparison.OrdinalIgnoreCase);
+            if (found < 0)
             {
+                return -1;
+            }
+
+            int before = found - 1;
+            int after = found + segment.Length;
+
+            if ((found == 0 || IsSeparator(path[before]))
+                && (after == path.Length || IsSeparator(path[after])))
+            {
+                return found;
+            }
+
+            index = found + segment.Length;
+        }
+
+        return -1;
+    }
+
+    private static bool TryResolveSuffix(string path, int sectionStart, int sectionLength, out bool isColorEnabled)
+    {
+        foreach (string suffix in _colorEnabledSuffixes)
+        {
+            if (EndsWithSuffix(path, sectionStart, sectionLength, suffix))
+            {
+                isColorEnabled = true;
                 return true;
             }
         }
 
-        return false;
-    }
-
-    private static IEnumerable<string> GetTokens(string sectionName)
-    {
-        StringBuilder token = new(sectionName.Length);
-
-        foreach (char c in sectionName)
+        foreach (string suffix in _colorDisabledSuffixes)
         {
-            if (char.IsLetterOrDigit(c))
+            if (EndsWithSuffix(path, sectionStart, sectionLength, suffix))
             {
-                _ = token.Append(char.ToUpperInvariant(c));
-                continue;
-            }
-
-            if (token.Length > 0)
-            {
-                yield return token.ToString();
-                _ = token.Clear();
-            }
-        }
-
-        if (token.Length > 0)
-        {
-            yield return token.ToString();
-        }
-    }
-
-    private static bool TryResolveToken(string token, out bool isColorEnabled)
-    {
-        string candidate = TrimLeadingDigits(token);
-
-        foreach (string code in _knownCodes)
-        {
-            if (candidate == code || IsCodeWithNumericSuffix(candidate, code))
-            {
-                isColorEnabled = _colorEnabledCodes.Contains(code);
+                isColorEnabled = false;
                 return true;
             }
         }
@@ -93,22 +102,17 @@ public static class SectionColorResolver
         return false;
     }
 
-    private static string TrimLeadingDigits(string token)
+    private static bool EndsWithSuffix(string path, int sectionStart, int sectionLength, string suffix)
     {
-        int index = 0;
-
-        while (index < token.Length && char.IsDigit(token[index]))
+        if (sectionLength < suffix.Length)
         {
-            index++;
+            return false;
         }
 
-        return index == 0 ? token : token.Substring(index);
+        int suffixStart = sectionStart + sectionLength - suffix.Length;
+
+        return string.Compare(path, suffixStart, suffix, 0, suffix.Length, StringComparison.OrdinalIgnoreCase) == 0;
     }
 
-    private static bool IsCodeWithNumericSuffix(string token, string code)
-    {
-        return token.Length > code.Length
-            && token.StartsWith(code, StringComparison.Ordinal)
-            && char.IsDigit(token[code.Length]);
-    }
+    private static bool IsSeparator(char c) => c == '\\' || c == '/';
 }
