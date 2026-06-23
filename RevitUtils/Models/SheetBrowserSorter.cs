@@ -2,24 +2,9 @@ namespace RevitUtils.Models;
 
 public static class SheetBrowserSorter
 {
-    public static List<T> SortByBrowserOrder<T>(
-        IEnumerable<T> items,
-        Func<T, SheetBrowserSortKey> keySelector,
-        bool descending = false)
+    public static List<T> SortByBrowserOrder<T>(IEnumerable<T> items, Func<T, SheetBrowserSortKey> keySelector, bool descending = false)
     {
-        if (items == null)
-        {
-            throw new ArgumentNullException(nameof(items));
-        }
-
-        if (keySelector == null)
-        {
-            throw new ArgumentNullException(nameof(keySelector));
-        }
-
-        var sortedItems = items
-            .Select((item, index) => new IndexedItem<T>(item, index))
-            .ToList();
+        var sortedItems = items.Select((item, index) => new IndexedItem<T>(item, index)).ToList();
 
         sortedItems.Sort((left, right) =>
         {
@@ -27,7 +12,7 @@ public static class SheetBrowserSorter
             return comparison != 0 ? comparison : left.Index.CompareTo(right.Index);
         });
 
-        return sortedItems.Select(item => item.Item).ToList();
+        return [.. sortedItems.Select(item => item.Item)];
     }
 
     private static int CompareKeys(SheetBrowserSortKey leftKey, SheetBrowserSortKey rightKey, bool descending)

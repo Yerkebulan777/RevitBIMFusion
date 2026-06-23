@@ -2,11 +2,7 @@ namespace RevitUtils.Models;
 
 public sealed class SheetBrowserSortKey
 {
-    private SheetBrowserSortKey(
-        IReadOnlyList<string> folderPath,
-        string? sortText,
-        double? sortNumber,
-        bool isExplicit)
+    private SheetBrowserSortKey(IReadOnlyList<string> folderPath, string? sortText, double? sortNumber, bool isExplicit)
     {
         FolderPath = folderPath;
         SortText = sortText;
@@ -32,4 +28,7 @@ public sealed class SheetBrowserSortKey
             .Select(folder => folder.Trim())
             .ToArray();
     }
+
+
+
 }

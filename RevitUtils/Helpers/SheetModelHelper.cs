@@ -9,40 +9,18 @@ namespace RevitUtils.Helpers;
 
 public static class SheetModelHelper
 {
-    /// <summary>Получает и сортирует модели листов для последующей печати.</summary>
-    public static List<SheetModel> GetSortedSheetModels(Document doc, out string errors, ILogger? logger = null)
+    /// <summary>Получает модели листов для последующей печати.</summary>
+    public static IEnumerable<SheetModel> GetSheetModels(Document doc, ILogger logger)
     {
-        StringBuilder errorBuilder = new();
         var organization = BrowserOrganization.GetCurrentBrowserOrganizationForSheets(doc);
-        bool isDescending = IsDescending(organization);
 
-        List<SheetModel> sortedSheets = SortSheetModels(GetSheetModels(doc, organization, errorBuilder, isDescending), isDescending);
-
-        if (logger?.IsEnabled(LogLevel.Debug) == true)
-        {
-            string currentGroup = string.Empty;
-
-            foreach (SheetModel sheet in sortedSheets)
-            {
-                if (currentGroup != sheet.OrganizationGroupName)
-                {
-                    currentGroup = sheet.OrganizationGroupName;
-                    logger.LogDebug("Группа листов: {Group}", currentGroup);
-                }
-
-                logger.LogDebug("Лист: {Number} - {Name} ({W}x{H})", sheet.SheetNumber, sheet.SheetName, sheet.WidthInMm, sheet.HeightInMm);
-            }
-        }
-
-        errors = errorBuilder.ToString();
-        return sortedSheets;
-    }
-
-    private static IEnumerable<SheetModel> GetSheetModels(Document doc, BrowserOrganization organization, StringBuilder errors, bool isDescending)
-    {
         Dictionary<ElementId, FamilyInstance> titleBlocksBySheetId = GetTitleBlocksBySheetId(doc);
 
-        foreach (ViewSheet viewSheet in GetBrowserVisibleSheets(doc, organization))
+        IEnumerable<ViewSheet> validSeets = GetBrowserVisibleSheets(doc, organization);
+
+        bool isDescending = IsDescending(organization);
+
+        foreach (ViewSheet viewSheet in validSeets)
         {
             string sheetName = viewSheet.Name;
             string sheetNumber = viewSheet.SheetNumber;
@@ -79,14 +57,6 @@ public static class SheetModelHelper
         }
     }
 
-    /// <summary>Сортирует модели листов в порядке браузера Revit.</summary>
-    public static List<SheetModel> SortSheetModels(IEnumerable<SheetModel> sheetModels, bool descending = false)
-    {
-        return sheetModels == null
-            ? throw new ArgumentNullException(nameof(sheetModels), "Sheet models collection cannot be null.")
-            : SheetBrowserSorter.SortByBrowserOrder(sheetModels, sheet => sheet.GetEffectiveSortKey(), descending);
-    }
-
     /// <summary>Форматирует имя листа по заданным параметрам.</summary>
     public static string FormatSheetName(string projectName, string groupName, string sheetNumber, string viewSheetName)
     {
@@ -100,12 +70,12 @@ public static class SheetModelHelper
         return sheetName.ReplaceInvalidChars();
     }
 
-    private static IEnumerable<ViewSheet> GetBrowserVisibleSheets(Document doc, BrowserOrganization? organization)
+    private static IEnumerable<ViewSheet> GetBrowserVisibleSheets(Document doc, BrowserOrganization organization)
     {
         IEnumerable<ViewSheet> sheets = doc.CollectElements().OfClass<ViewSheet>().Cast<ViewSheet>()
             .Where(sheet => sheet.IsValidObject && sheet.CanBePrinted && !sheet.IsPlaceholder);
 
-        return organization == null ? sheets : sheets.Where(sheet => organization.AreFiltersSatisfied(sheet.Id));
+        return sheets.Where(sheet => organization.AreFiltersSatisfied(sheet.Id));
     }
 
     private static Dictionary<ElementId, FamilyInstance> GetTitleBlocksBySheetId(Document doc)
@@ -192,29 +162,26 @@ public static class SheetModelHelper
 
     private static SheetBrowserSortKey GetBrowserSortKey(BrowserOrganization organization, ViewSheet viewSheet, IReadOnlyList<string> folderPath)
     {
-        ElementId sortingParameterId = GetSortingParameterId(organization);
+        ElementId sortingParameterId = organization.SortingParameterId;
 
-        if (sortingParameterId == ElementId.InvalidElementId)
+        if (sortingParameterId != ElementId.InvalidElementId)
         {
-            return SheetBrowserSortKey.FromText(folderPath, viewSheet.SheetNumber);
-        }
+            Parameter? parameter = GetParameterById(viewSheet, sortingParameterId);
 
-        Parameter? parameter = GetParameterById(viewSheet, sortingParameterId);
-
-        return parameter == null
-            ? SheetBrowserSortKey.FromText(folderPath, viewSheet.SheetNumber)
-            : parameter.StorageType switch
+            return parameter.StorageType switch
             {
                 StorageType.Double => SheetBrowserSortKey.FromNumber(folderPath, parameter.AsDouble()),
                 StorageType.Integer => SheetBrowserSortKey.FromNumber(folderPath, parameter.AsInteger()),
                 StorageType.String => SheetBrowserSortKey.FromText(folderPath, parameter.AsString()),
                 _ => SheetBrowserSortKey.FromText(folderPath, parameter.AsValueString()),
             };
+        }
+
+        return SheetBrowserSortKey.FromText(folderPath, viewSheet.SheetNumber);
     }
 
-    private static ElementId GetSortingParameterId(BrowserOrganization organization) => organization.SortingParameterId;
 
-    private static bool IsDescending(BrowserOrganization? organization) => organization?.SortingOrder == SortingOrder.Descending;
+    private static bool IsDescending(BrowserOrganization organization) => organization.SortingOrder == SortingOrder.Descending;
 
     private static Parameter? GetParameterById(Element element, ElementId parameterId)
     {
