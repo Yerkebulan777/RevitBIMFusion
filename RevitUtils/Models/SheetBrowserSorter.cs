@@ -41,14 +41,7 @@ public static class SheetBrowserSorter
 
         int leafComparison = CompareLeafValue(leftKey, rightKey);
 
-        if (descending)
-        {
-            leafComparison = -leafComparison;
-        }
-
-        return leafComparison != 0
-            ? leafComparison
-            : leftKey.FallbackOrder.CompareTo(rightKey.FallbackOrder);
+        return descending ? -leafComparison : leafComparison;
     }
 
     private static int CompareFolderPath(IReadOnlyList<string> leftPath, IReadOnlyList<string> rightPath)

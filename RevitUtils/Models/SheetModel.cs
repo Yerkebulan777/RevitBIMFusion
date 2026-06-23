@@ -25,5 +25,5 @@ public class SheetModel(ElementId elementId)
     public SheetBrowserSortKey GetEffectiveSortKey() =>
         BrowserSortKey.IsExplicit
             ? BrowserSortKey
-            : SheetBrowserSortKey.FromText([OrganizationGroupName], SheetNumber, 0);
+            : SheetBrowserSortKey.FromText([OrganizationGroupName], SheetNumber);
 }

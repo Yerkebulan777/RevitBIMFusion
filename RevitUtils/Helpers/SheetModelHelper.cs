@@ -40,50 +40,43 @@ public static class SheetModelHelper
 
     private static IEnumerable<SheetModel> GetSheetModels(Document doc, BrowserOrganization? organization, StringBuilder errors, bool isDescending)
     {
-        int fallbackOrder = 0;
         Dictionary<ElementId, FamilyInstance> titleBlocksBySheetId = GetTitleBlocksBySheetId(doc);
 
         foreach (ViewSheet viewSheet in GetBrowserVisibleSheets(doc, organization))
         {
-            string sheetNumber = viewSheet.SheetNumber;
             string sheetName = viewSheet.Name;
+            string sheetNumber = viewSheet.SheetNumber;
 
-            if (!SheetValidation.HasRequiredSheetName(sheetNumber, sheetName, errors))
+            if (SheetValidation.HasRequiredSheetName(sheetNumber, sheetName, errors))
             {
-                fallbackOrder++;
-                continue;
-            }
-
-            FamilyInstance? titleBlock = titleBlocksBySheetId.TryGetValue(viewSheet.Id, out FamilyInstance? mappedTitleBlock)
-                ? mappedTitleBlock
-                : null;
-
-            if (titleBlock != null)
-            {
-                double widthInMm = UnitManager.FootToMm(titleBlock.get_Parameter(BuiltInParameter.SHEET_WIDTH).AsDouble());
-                double heightInMm = UnitManager.FootToMm(titleBlock.get_Parameter(BuiltInParameter.SHEET_HEIGHT).AsDouble());
-
-                IReadOnlyList<string> folderPath = GetOrganizationFolderPath(organization, viewSheet);
-                string groupName = GetOrganizationGroupName(folderPath);
-
-                if (IsValidSheetName(groupName, sheetName))
+                if (titleBlocksBySheetId.TryGetValue(viewSheet.Id, out FamilyInstance? titleBlock))
                 {
-                    yield return new SheetModel(viewSheet.Id)
+                    double widthInMm = UnitManager.FootToMm(titleBlock.get_Parameter(BuiltInParameter.SHEET_WIDTH).AsDouble());
+                    double heightInMm = UnitManager.FootToMm(titleBlock.get_Parameter(BuiltInParameter.SHEET_HEIGHT).AsDouble());
+
+                    IReadOnlyList<string> folderPath = GetOrganizationFolderPath(organization, viewSheet);
+                    string groupName = GetOrganizationGroupName(folderPath);
+
+                    if (IsValidSheetName(groupName, sheetName))
                     {
-                        SheetNumber = sheetNumber,
-                        OrganizationGroupName = groupName,
-                        BrowserSortKey = GetBrowserSortKey(organization, viewSheet, folderPath, fallbackOrder),
-                        IsBrowserDescending = isDescending,
-                        IsColorEnabled = SectionColorResolver.IsColorEnabled(folderPath),
-                        Orientation = GetOrientation(widthInMm, heightInMm),
-                        HeightInMm = heightInMm,
-                        WidthInMm = widthInMm,
-                        SheetName = sheetName,
-                    };
+                        var sortkey = GetBrowserSortKey(organization, viewSheet, folderPath);
+
+                        var orientation = GetOrientation(widthInMm, heightInMm);
+
+                        yield return new SheetModel(viewSheet.Id)
+                        {
+                            BrowserSortKey = sortkey,
+                            SheetNumber = sheetNumber,
+                            OrganizationGroupName = groupName,
+                            IsBrowserDescending = isDescending,
+                            Orientation = orientation,
+                            HeightInMm = heightInMm,
+                            WidthInMm = widthInMm,
+                            SheetName = sheetName,
+                        };
+                    }
                 }
             }
-
-            fallbackOrder++;
         }
     }
 
@@ -145,34 +138,32 @@ public static class SheetModelHelper
 
     private static IReadOnlyList<string> GetOrganizationFolderPath(BrowserOrganization? organization, ViewSheet viewSheet)
     {
-        if (organization == null)
+        if (organization != null)
         {
-            return [];
-        }
+            IList<FolderItemInfo> folderItems = organization.GetFolderItems(viewSheet.Id);
 
-        IList<FolderItemInfo> folderItems = organization.GetFolderItems(viewSheet.Id);
-
-        if (folderItems.Count == 0)
-        {
-            return [];
-        }
-
-        List<string> folderPath = [];
-
-        foreach (FolderItemInfo folderInfo in folderItems)
-        {
-            if (folderInfo != null && folderInfo.IsValidObject)
+            if (folderItems.Count > 0)
             {
-                string folderName = folderInfo.Name;
+                List<string> folderPath = [];
 
-                if (!string.IsNullOrWhiteSpace(folderName))
+                foreach (FolderItemInfo folderInfo in folderItems)
                 {
-                    folderPath.Add(folderName.Trim());
+                    if (folderInfo != null && folderInfo.IsValidObject)
+                    {
+                        string folderName = folderInfo.Name;
+
+                        if (!string.IsNullOrWhiteSpace(folderName))
+                        {
+                            folderPath.Add(folderName.Trim());
+                        }
+                    }
                 }
+
+                return folderPath;
             }
         }
 
-        return folderPath;
+        return [];
     }
 
     private static string GetOrganizationGroupName(IReadOnlyList<string> folderPath)
@@ -199,30 +190,30 @@ public static class SheetModelHelper
         return string.Empty;
     }
 
-    private static SheetBrowserSortKey GetBrowserSortKey(BrowserOrganization? organization, ViewSheet viewSheet, IReadOnlyList<string> folderPath, int fallbackOrder)
+    private static SheetBrowserSortKey GetBrowserSortKey(BrowserOrganization? organization, ViewSheet viewSheet, IReadOnlyList<string> folderPath)
     {
         if (organization == null)
         {
-            return SheetBrowserSortKey.FromText(folderPath, viewSheet.SheetNumber, fallbackOrder);
+            return SheetBrowserSortKey.FromText(folderPath, viewSheet.SheetNumber);
         }
 
         ElementId sortingParameterId = GetSortingParameterId(organization);
 
         if (sortingParameterId == ElementId.InvalidElementId)
         {
-            return SheetBrowserSortKey.FromText(folderPath, viewSheet.SheetNumber, fallbackOrder);
+            return SheetBrowserSortKey.FromText(folderPath, viewSheet.SheetNumber);
         }
 
         Parameter? parameter = GetParameterById(viewSheet, sortingParameterId);
 
         return parameter == null
-            ? SheetBrowserSortKey.FromText(folderPath, viewSheet.SheetNumber, fallbackOrder)
+            ? SheetBrowserSortKey.FromText(folderPath, viewSheet.SheetNumber)
             : parameter.StorageType switch
             {
-                StorageType.Double => SheetBrowserSortKey.FromNumber(folderPath, parameter.AsDouble(), fallbackOrder),
-                StorageType.Integer => SheetBrowserSortKey.FromNumber(folderPath, parameter.AsInteger(), fallbackOrder),
-                StorageType.String => SheetBrowserSortKey.FromText(folderPath, parameter.AsString(), fallbackOrder),
-                _ => SheetBrowserSortKey.FromText(folderPath, parameter.AsValueString(), fallbackOrder),
+                StorageType.Double => SheetBrowserSortKey.FromNumber(folderPath, parameter.AsDouble()),
+                StorageType.Integer => SheetBrowserSortKey.FromNumber(folderPath, parameter.AsInteger()),
+                StorageType.String => SheetBrowserSortKey.FromText(folderPath, parameter.AsString()),
+                _ => SheetBrowserSortKey.FromText(folderPath, parameter.AsValueString()),
             };
     }
 

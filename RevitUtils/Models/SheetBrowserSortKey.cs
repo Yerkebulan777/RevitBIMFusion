@@ -6,27 +6,24 @@ public sealed class SheetBrowserSortKey
         IReadOnlyList<string> folderPath,
         string? sortText,
         double? sortNumber,
-        int fallbackOrder,
         bool isExplicit)
     {
         FolderPath = folderPath;
         SortText = sortText;
         SortNumber = sortNumber;
-        FallbackOrder = fallbackOrder;
         IsExplicit = isExplicit;
     }
 
-    public static SheetBrowserSortKey Empty { get; } = new([], null, null, 0, false);
+    public static SheetBrowserSortKey Empty { get; } = new([], null, null, false);
 
     public IReadOnlyList<string> FolderPath { get; }
     public string? SortText { get; }
     public double? SortNumber { get; }
-    public int FallbackOrder { get; }
     public bool IsExplicit { get; }
 
-    public static SheetBrowserSortKey FromText(IEnumerable<string> folderPath, string? sortText, int fallbackOrder) => new(NormalizeFolderPath(folderPath), sortText, null, fallbackOrder, true);
+    public static SheetBrowserSortKey FromText(IEnumerable<string> folderPath, string? sortText) => new(NormalizeFolderPath(folderPath), sortText, null, true);
 
-    public static SheetBrowserSortKey FromNumber(IEnumerable<string> folderPath, double sortNumber, int fallbackOrder) => new(NormalizeFolderPath(folderPath), null, sortNumber, fallbackOrder, true);
+    public static SheetBrowserSortKey FromNumber(IEnumerable<string> folderPath, double sortNumber) => new(NormalizeFolderPath(folderPath), null, sortNumber, true);
 
     private static IReadOnlyList<string> NormalizeFolderPath(IEnumerable<string> folderPath)
     {

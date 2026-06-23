@@ -16,19 +16,11 @@ public static class SectionColorResolver
         "KJ", "KR", "KG", "КЖ", "КР", "КГ",
     };
 
-    private static readonly string[] _knownCodes = _colorEnabledCodes
-        .Concat(_colorDisabledCodes)
-        .OrderByDescending(code => code.Length)
-        .ToArray();
+    private static readonly string[] _knownCodes = [.. _colorEnabledCodes.Concat(_colorDisabledCodes).OrderByDescending(code => code.Length)];
 
     public static bool IsColorEnabled(IEnumerable<string?> sectionNames)
     {
-        if (sectionNames == null)
-        {
-            throw new ArgumentNullException(nameof(sectionNames));
-        }
-
-        List<string?> names = sectionNames.ToList();
+        List<string?> names = [.. sectionNames];
 
         for (int index = names.Count - 1; index >= 0; index--)
         {
