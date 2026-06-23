@@ -1,6 +1,7 @@
 using ExportModule.Infrastructure.Native;
 using Microsoft.Extensions.Logging;
 using System.Collections.Concurrent;
+using System.Runtime.InteropServices;
 using SysPaperSize = System.Drawing.Printing.PaperSize;
 using SysPrinterSettings = System.Drawing.Printing.PrinterSettings;
 
@@ -141,7 +142,7 @@ public sealed class PaperSizeManager(ILogger<PaperSizeManager> logger)
 
                 if (!PrinterApiWrapper.DeleteForm(hPrinter, formatName))
                 {
-                    int deleteErr = PrinterApiWrapper.GetLastError();
+                    int deleteErr = Marshal.GetLastWin32Error();
                     logger.LogDebug("DeleteForm skipped for {Format}, Win32 error: {Error} (expected if absent)", formatName, deleteErr);
                 }
 
@@ -152,7 +153,7 @@ public sealed class PaperSizeManager(ILogger<PaperSizeManager> logger)
                     return true;
                 }
 
-                int lastErr = PrinterApiWrapper.GetLastError();
+                int lastErr = Marshal.GetLastWin32Error();
                 throw new InvalidOperationException(
                     $"PaperSizeManager: AddForm failed for format '{formatName}' on printer '{printerName}'. "
                     + $"Win32 error: {lastErr}. This is a printer-driver / spooler configuration issue — "

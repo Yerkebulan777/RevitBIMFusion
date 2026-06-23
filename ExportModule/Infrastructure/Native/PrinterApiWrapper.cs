@@ -61,7 +61,4 @@ internal static class PrinterApiWrapper
     [SuppressUnmanagedCodeSecurity]
     internal static extern bool DeleteForm(IntPtr hPrinter, [MarshalAs(UnmanagedType.LPTStr)] string pName);
 
-    [DllImport("kernel32.dll", EntryPoint = "GetLastError", SetLastError = false, ExactSpelling = true, CallingConvention = CallingConvention.StdCall)]
-    [SuppressUnmanagedCodeSecurity]
-    internal static extern int GetLastError();
 }

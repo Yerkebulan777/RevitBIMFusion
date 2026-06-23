@@ -11,7 +11,7 @@ Revit.exe запускается (Worker-оркестратор передаёт
        ├─ AppServices.Initialize()                                [RevitBIMFusion/Infrastructure/AppServices.cs]
        │    ├─ ConfigureLogging()
        │    ├─ создание SheetExportService, PrintSettingsManager,
-       │    │  SheetFormatGrouper, PaperSizeManager (синглтоны;
+       │    │  PaperSizeManager (синглтоны; SheetFormatGrouper static;
        │    │  directory creation moved to CommonUtils.PathHelper.EnsureCreated)
        │    ├─ создание DwgExportProcessor, NwcExportProcessor, PrinterPdfProcessor
        │    ├─ ExportCoordinator(processors)
@@ -60,7 +60,7 @@ Revit.exe запускается (Worker-оркестратор передаёт
 Ручная композиция без DI-контейнера ([`RevitBIMFusion/Infrastructure/AppServices.cs`](../RevitBIMFusion/Infrastructure/AppServices.cs)), под `lock` + `Volatile`-флагом (идемпотентно):
 
 1. `ConfigureLogging()` — настраивает `CommonUtils.Logging` (файлы в `Documents/RevitBIMFusion/`) и хук необработанных исключений.
-2. Конструирует stateless-синглтоны: `SheetExportService`, `PrintSettingsManager`, `SheetFormatGrouper`, `PaperSizeManager` (directory creation moved to `CommonUtils.PathHelper.EnsureCreated`).
+2. Конструирует stateless-синглтоны: `SheetExportService`, `PrintSettingsManager`, `PaperSizeManager`; `SheetFormatGrouper` используется как static domain helper (directory creation moved to `CommonUtils.PathHelper.EnsureCreated`).
 3. Конструирует три процессора экспорта (`DwgExportProcessor`, `NwcExportProcessor`, `PrinterPdfProcessor`), передавая им нужные синглтоны.
 4. Собирает `ExportCoordinator` из массива `IExportProcessor[]`.
 5. `_executor = CreateExecutor()` → **всегда** `new BimTaskExecutor(_exportCoordinator, ...)`. Нет `appsettings.json`, нет переключателя Production/Mock, нет mock-реализации в коде — `CreateExecutor()` без параметров.

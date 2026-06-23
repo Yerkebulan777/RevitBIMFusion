@@ -17,7 +17,6 @@ namespace ExportModule.Processors;
 public sealed class PrinterPdfProcessor(
     ILogger<PrinterPdfProcessor> logger,
     SheetExportService sheetExportService,
-    SheetFormatGrouper sheetFormatGrouper,
     PaperSizeManager paperSizeManager) : SheetProcessorBase(logger)
 {
     public override ExportType Type => ExportType.Pdf;
@@ -53,11 +52,12 @@ public sealed class PrinterPdfProcessor(
         VirtualPrinterBase printer = queue.Printer;
         string printerName = printer.VirtualPrinterName;
 
-        PrintSettingsManager.SetColorMode(doc, request.IsColorEnabled);
-
-        // Настроить PrintManager на виртуальный принтер
+        // Настроить PrintManager на виртуальный принтер до применения настроек:
+        // SelectNewPrintDriver сбрасывает InSession — см. EnsureSelected remarks.
         PrintManager printManager = SetupPrintManager(doc, printer, tempPath);
-        IReadOnlyList<SheetFormatGroup> groups = sheetFormatGrouper.Group(sheets);
+
+        PrintSettingsManager.SetColorMode(doc, request.IsColorEnabled);
+        IReadOnlyList<SheetFormatGroup> groups = SheetFormatGrouper.Group(sheets, logger);
 
         try
         {
@@ -74,10 +74,6 @@ public sealed class PrinterPdfProcessor(
         // Шаг 5: Слить temp-файлы и вернуть результат
         return MergeAndReturn(exportDir, sheets, groups.Count, printed, request.RevitFileName, errors);
     }
-
-    // ────────────────────────────────────────────────────────────────────
-    //  Сервисные блоки (как выполнить шаг)
-    // ────────────────────────────────────────────────────────────────────
 
     private static PrintManager SetupPrintManager(Document doc, VirtualPrinterBase printer, string tempPath)
     {

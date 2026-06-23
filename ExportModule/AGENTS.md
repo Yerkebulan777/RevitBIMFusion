@@ -76,7 +76,7 @@ Per-group print setup and custom-paper support. Kept separate from Services so s
 | `Pdf24VirtualPrinter` | Headless PDF24 registry initialization | `VirtualPrinterQueue` |
 | `PdfCreatorVirtualPrinter` | Headless PDFCreator registry initialization | `VirtualPrinterQueue` |
 | `PaperSizeManager` | Finds/creates custom paper sizes through WinSpool for an already-grouped `SheetFormatGroup`. Pure Win32 mechanic — no grouping logic. | `PrinterPdfProcessor` |
-| `PrinterApiWrapper` | P/Invoke wrapper for `OpenPrinter`, `ClosePrinter`, `AddForm`, `DeleteForm`, `GetLastError` | `PaperSizeManager` |
+| `PrinterApiWrapper` | P/Invoke wrapper for `OpenPrinter`, `ClosePrinter`, `AddForm`, `DeleteForm` (winspool.drv). Error codes read via `Marshal.GetLastWin32Error()` after each call. | `PaperSizeManager` |
 
 ## Worker Flow
 
@@ -110,17 +110,20 @@ Worker drives it with the matching `CommandText` in the task file.
 PrinterPdfProcessor.ExportCore(doc, sheets, exportDir, request)
   ├─ CanExport(uidoc): at least one supported virtual printer is installed
   ├─ VirtualPrinterQueue.TryAcquire(5 min)
-  ├─ PrintSettingsManager.EnsureSelected(printManager, printerName), PrintToFile = true
+  ├─ SetupPrintManager(doc, printer, tempDir)
+  │    ├─ PrintSettingsManager.EnsureSelected(printManager, printerName)  ← must be first;
+  │    │    SelectNewPrintDriver resets InSession — any settings applied before this call are lost
+  │    └─ printManager.PrintToFile = true, printer.Initialize(tempDir)
   ├─ PrintSettingsManager.SetColorMode(doc, isColorEnabled) — once for the whole export
-  ├─ SheetFormatGrouper.Group(sheets)
-  ├─ printer.Initialize(tempDir)
+  │    (after EnsureSelected so InSession is not reset afterwards)
+  ├─ SheetFormatGrouper.Group(sheets, logger)
   ├─ for each SheetFormatGroup:
   │    ├─ PaperSizeManager.GetOrCreatePaperSize(...)
-  │    ├─ PrintSettingsManager.SetupPrintSetting(...)
+  │    ├─ PrintSettingsManager.SetupPrintSetting(...)  ← writes QualityDefaults + PaperSize + Orientation; does NOT touch ColorDepth
   │    └─ SheetExportService.ExportSheets(group.Sheets, TryPrintSheet, request.StopOnFirstError)
-  ├─ finally: printer.Restore(), release printer mutex
+  ├─ finally: printer.ResetToDefaults(), release printer mutex
   └─ FinalizeExport:
-       ├─ sort printed sheets by SheetNumber
+       ├─ sort printed sheets by browser order
        ├─ PdfMerger.Combine(...)
        ├─ cleanup temp files
        └─ return ExportResult
@@ -151,13 +154,53 @@ PDF export uses a virtual printer through native Revit `doc.PrintManager.SubmitP
 
 `PrinterPdfProcessor` groups sheets by physical size and orientation, then applies the correct `PrintSetting` per group. This prevents A0/A4 or portrait/landscape sheets from being printed with one shared format. Color mode is **not** a grouping key: `IsColorEnabled` is the same value for every sheet in an export (set once in `SheetLoader`/`SheetModelHelper`), so it is applied once via `PrintSettingsManager.SetColorMode` before the group loop, not re-applied per group.
 
-1. `PrintSettingsManager.SetColorMode(doc, isColorEnabled)` sets `ColorDepth` on the InSession `PrintSetting` once for the whole export.
-2. `SheetFormatGrouper.Group(sheets)` normalizes min/max sides to whole millimeters, maps sheets to ISO A0-A4 or `Custom W x H`, and splits groups by orientation. Pure domain logic, no Win32/registry.
-3. `PaperSizeManager.GetOrCreatePaperSize` finds a matching driver paper size or creates one through WinSpool `AddForm` under a named mutex.
-4. `PrintSettingsManager.SetupPrintSetting` modifies `printManager.PrintSetup.InSession` for `PaperSize`, `PageOrientation`, and hidden line options. No transaction is required because InSession is transient.
-5. `SheetExportService.ExportSheets` prints every sheet in the group. The next group overwrites `PaperSize`/`PageOrientation` on InSession but leaves `ColorDepth` untouched.
+1. `SetupPrintManager` selects the virtual printer driver via `PrintSettingsManager.EnsureSelected`. **Must run before any InSession writes** — `SelectNewPrintDriver` resets the InSession `PrintSetting` in Revit; any `ColorDepth` or other setting applied before driver selection is silently discarded.
+2. `PrintSettingsManager.SetColorMode(doc, isColorEnabled)` sets `ColorDepth` on the InSession `PrintSetting` once for the whole export (after driver selection).
+3. `SheetFormatGrouper.Group(sheets, logger)` normalizes min/max sides to whole millimeters, maps sheets to ISO A0-A4 or `Custom W x H`, and splits groups by orientation. Pure domain logic, no Win32/registry.
+4. `PaperSizeManager.GetOrCreatePaperSize` finds a matching driver paper size or creates one through WinSpool `AddForm` under a named mutex.
+5. `PrintSettingsManager.SetupPrintSetting` modifies `printManager.PrintSetup.InSession` for `PaperSize`, `PageOrientation`, and quality defaults. No transaction is required because InSession is transient. Does **not** touch `ColorDepth` — the value from step 2 is preserved across all groups.
+6. `SheetExportService.ExportSheets` prints every sheet in the group. The next group overwrites `PaperSize`/`PageOrientation` on InSession but leaves `ColorDepth` untouched.
 
 The printer name is not configured. It is selected dynamically through `VirtualPrinterQueue` and applied through `PrintSettingsManager.EnsureSelected`. The `5 mm` sheet size tolerance exists as a separate constant in both `SheetFormatGrouper` (ISO matching) and `PaperSizeManager` (driver paper-size lookup) — same value, kept independent so the two classes don't need to share state.
+
+## Print Settings Rationale
+
+`PrintSettingsManager.QualityDefaults` defines a fixed set of Revit `PrintParameters` values applied to every export group. The table below explains **why** each value is set to what it is, so reviewers can verify correctness against the Revit API and change values intentionally.
+
+### `PrintParameters` fields
+
+| Field | Value | Why |
+|-------|-------|-----|
+| `ZoomType` | `ZoomType.Zoom` | Required when `Zoom` is set explicitly. Using `FitToPage` would scale sheets unpredictably on custom paper sizes. |
+| `Zoom` | `100` | Full scale (1:1). Revit API: `Zoom` is only read when `ZoomType == Zoom`. |
+| `PaperPlacement` | `PaperPlacementType.Margins` | Places the sheet origin at the printer margin boundary. Combined with `MarginType.PrinterLimit`, the sheet is printed flush to the printable area — correct for BIM sheets where the sheet size matches the paper size. `Center` would attempt to split remaining whitespace, which is zero for exact-fit sheets. |
+| `MarginType` | `MarginType.PrinterLimit` | Use the printer driver's physical margin (non-printable border). For virtual PDF printers this is typically 0, so the sheet fills the page. `UserDefined` is not needed since we don't add custom offsets. |
+| `RasterQuality` | `RasterQualityType.High` | Raster images and view-render inserts in sheets are downsampled at this setting. `High` preserves detail in scanned drawings and rendered views embedded in sheets. `Medium` was the previous value but caused visible artefacts on raster-heavy sheets. |
+| `HiddenLineViews` | `HiddenLineViewsType.VectorProcessing` | Produces crisp vector lines in the PDF for views using hidden-line display. `RasterProcessing` converts everything to a raster bitmap and produces larger file sizes with blurry lines at zoom. |
+| `ColorDepth` | _not set here_ | Set separately by `SetColorMode` once per export based on `ExportRequest.IsColorEnabled`. `QualityDefaults` intentionally omits it to avoid overwriting the per-export color choice during per-group setup. |
+| `HideScopeBoxes` | `true` | Scope boxes are construction aids, not part of the deliverable. Hiding them matches the default Revit print dialog setting. |
+| `HideCropBoundaries` | `true` | Crop boundaries are view construction artefacts. Printed sheets should not show them. |
+| `HideReforWorkPlanes` | `true` | Reference planes and work planes are construction aids; never printed in production. |
+| `HideUnreferencedViewTags` | `true` | View tags that reference a view not on any printed sheet would appear dangling. Hiding them avoids annotation noise. |
+| `ViewLinksinBlue` | `false` | Blue highlighting of Revit links is a model-navigation aid, not a drawing presentation convention. |
+| `MaskCoincidentLines` | `false` | Masking coincident lines merges overlapping edges; for BIM detail drawings this can erase intentional double-line patterns (wall sections, door thresholds). Disabled intentionally. |
+| `ReplaceHalftoneWithThinLines` | `false` | Halftone (grey) elements should print as designed. Replacing them with thin black lines distorts the drawing's tone hierarchy (e.g., underlying utilities vs. new construction). |
+
+### `PrintSetup.InSession` (transient print setting)
+
+Revit's `PrintSetup` has two modes:
+- **Named settings** — persisted in the Revit document; visible in the Print dialog.
+- **InSession** — transient; exists only for the current session; never saved to the document.
+
+`PrintSettingsManager` always writes to `InSession` via `EnsureInSessionPrintSetting`. This is deliberate: named print settings stored in the document would accumulate with every export run and pollute the model. InSession is reset when a new printer driver is selected (`SelectNewPrintDriver`) — this is the Revit API contract that forces `SetupPrintManager` (driver selection) to run before any InSession writes.
+
+### `PrintManager.Apply()`
+
+`Apply()` commits the current `CurrentPrintSetting` to the `PrintManager`. It must be called after every modification to take effect. `SetColorMode` and `SetupPrintSetting` both call `Apply()`. Because all writes target the same `InSession` object, later `Apply()` calls accumulate (not overwrite) fields that were not changed by the later call — `ColorDepth` set by `SetColorMode` survives subsequent `SetupPrintSetting` + `Apply()` calls because `ApplyQualityParameters` does not touch `ColorDepth`.
+
+### `Marshal.GetLastWin32Error()` vs P/Invoke `GetLastError`
+
+All `PrinterApiWrapper` P/Invoke declarations use `SetLastError = true`. This causes the P/Invoke marshaller to capture `GetLastError()` **immediately** after the native call returns and store it in a thread-local slot accessible via `Marshal.GetLastWin32Error()`. Calling `GetLastError` through a second P/Invoke (as was done previously) risks reading a stale value overwritten by CLR internals between the original call and the `GetLastError` call. Always use `Marshal.GetLastWin32Error()` after `SetLastError = true` P/Invoke declarations.
 
 ## Folder Conventions
 
@@ -289,4 +332,4 @@ All critical and high M0 risks found in the full project pass were fixed. Remain
 - Extracted `EnsureSelected(printManager, printerName)` from inline code in `PrinterPdfProcessor.SetupPrintManager` and from the old `PrintSettingsManager.EnsurePrinterSelected`. Driver selection and print-parameter setup are different concerns; the method lives on `PrintSettingsManager` (no separate `PrintDriverSelector` class).
 - Added `VirtualPrinterBase.OpenKeyOrThrow`/`TryOpenKeyForRestore` registry helpers; removed 4 duplicated try/catch blocks from `Pdf24VirtualPrinter`/`PdfCreatorVirtualPrinter`.
 - Simplified `VirtualPrinterQueue`: merged parallel `_installed`/`_mutexes` arrays into one `(Printer, Mutex)[]`; removed a no-op mutex-disposal branch in the `AbandonedMutexException` handler (disposing a never-acquired local `Mutex` handle has no effect on other processes — the original "prevent deadlock" comment was incorrect).
-- Split `PaperSizeManager.Group` out into a new `SheetFormatGrouper` — sheet-format grouping is domain logic (no Win32/registry), `PaperSizeManager` now only does WinSpool paper-size lookup/creation. Wired into `AppServices.Initialize()` as a new singleton, injected into `PrinterPdfProcessor`.
+- Split `PaperSizeManager.Group` out into `SheetFormatGrouper` — sheet-format grouping is domain logic (no Win32/registry), `PaperSizeManager` now only does WinSpool paper-size lookup/creation. `SheetFormatGrouper` is static and called directly by `PrinterPdfProcessor`.

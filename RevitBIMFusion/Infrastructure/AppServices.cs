@@ -17,7 +17,6 @@ public static class AppServices
 {
     // ── Singletons ──────────────────────────────────────────────────────
     private static SheetExportService? _sheetExportService;
-    private static SheetFormatGrouper? _sheetFormatGrouper;
     private static PaperSizeManager? _paperSizeManager;
     private static DwgExportProcessor? _dwgProcessor;
     private static NwcExportProcessor? _nwcProcessor;
@@ -48,7 +47,6 @@ public static class AppServices
 
             // ── 1. Leaf services (depend only on loggers) ──────────
             _sheetExportService = new SheetExportService(AppLoggerFactory.CreateLogger<SheetExportService>());
-            _sheetFormatGrouper = new SheetFormatGrouper(AppLoggerFactory.CreateLogger<SheetFormatGrouper>());
             _paperSizeManager = new PaperSizeManager(AppLoggerFactory.CreateLogger<PaperSizeManager>());
 
             // ── 2. Processors ──────────────────────────────────────
@@ -62,7 +60,6 @@ public static class AppServices
             _pdfProcessor = new PrinterPdfProcessor(
                 AppLoggerFactory.CreateLogger<PrinterPdfProcessor>(),
                 _sheetExportService,
-                _sheetFormatGrouper,
                 _paperSizeManager);
 
             // ── 3. Coordinator ─────────────────────────────────────

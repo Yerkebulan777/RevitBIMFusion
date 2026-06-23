@@ -25,7 +25,7 @@ public static class PrintSettingsManager
         public const bool HideUnreferencedViewTags = true;
         public const bool ReplaceHalftoneWithThinLines = false;
         public const MarginType MarginType = MarginType.PrinterLimit;
-        public const RasterQualityType RasterQuality = RasterQualityType.Medium;
+        public const RasterQualityType RasterQuality = RasterQualityType.High;
         public const PaperPlacementType PaperPlacement = PaperPlacementType.Margins;
         public const HiddenLineViewsType HiddenLineViews = HiddenLineViewsType.VectorProcessing;
     }
@@ -84,7 +84,10 @@ public static class PrintSettingsManager
     private static IPrintSetting EnsureInSessionPrintSetting(PrintManager printManager)
     {
         PrintSetup printSetup = printManager.PrintSetup;
-        ArgumentNullException.ThrowIfNull(printSetup.InSession, nameof(printSetup.InSession));
+
+        if (printSetup.InSession is null)
+            throw new InvalidOperationException("PrintSetup.InSession is null — Revit print subsystem not initialized or printer not selected.");
+
         printSetup.CurrentPrintSetting = printSetup.InSession;
         return printSetup.CurrentPrintSetting;
     }

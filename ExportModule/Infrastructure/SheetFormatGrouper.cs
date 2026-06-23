@@ -6,7 +6,7 @@ using System.Globalization;
 namespace ExportModule.Infrastructure;
 
 /// <summary>Группировка листов по физическому формату (ISO A0-A4 или Custom WxH) и ориентации.</summary>
-public sealed class SheetFormatGrouper(ILogger<SheetFormatGrouper> logger)
+public static class SheetFormatGrouper
 {
     private static readonly (double MinMm, double MaxMm, string Name)[] _isoFormats =
     [
@@ -20,7 +20,7 @@ public sealed class SheetFormatGrouper(ILogger<SheetFormatGrouper> logger)
     private const int SheetSizeToleranceMm = 5;
 
     /// <summary>Группирует листы по формату.</summary>
-    public IReadOnlyList<SheetFormatGroup> Group(IReadOnlyList<SheetModel> sheets)
+    public static IReadOnlyList<SheetFormatGroup> Group(IReadOnlyList<SheetModel> sheets, ILogger logger)
     {
         Dictionary<(string FormatName, PageOrientationType Orientation), SheetFormatGroup> groups = [];
 
