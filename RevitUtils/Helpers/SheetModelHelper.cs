@@ -156,7 +156,7 @@ public static class SheetModelHelper
 
         if (sortingParameter.Id != ElementId.InvalidElementId)
         {
-            // ПРОВЕРИТЬ В РУЧНУЮ КАКОЙ StorageType и вытащить значение
+            // ПРОВЕРИТЬ В РУЧНУЮ КАКОЙ StorageType и какое вытащит значение
 
             return sortingParameter.StorageType switch
             {
