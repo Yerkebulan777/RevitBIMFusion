@@ -19,7 +19,10 @@ public sealed class SheetBrowserSortKey
 
     public static SheetBrowserSortKey FromText(IEnumerable<string> folderPath, string? sortText) => new(NormalizeFolderPath(folderPath), sortText, null, true);
 
-    public static SheetBrowserSortKey FromNumber(IEnumerable<string> folderPath, double sortNumber) => new(NormalizeFolderPath(folderPath), null, sortNumber, true);
+    public static SheetBrowserSortKey FromNumber(IEnumerable<string> folderPath, double sortNumber)
+    {
+        return new(NormalizeFolderPath(folderPath), null, sortNumber, true);
+    }
 
     private static IReadOnlyList<string> NormalizeFolderPath(IEnumerable<string> folderPath)
     {

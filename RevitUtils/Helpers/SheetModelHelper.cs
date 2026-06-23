@@ -3,6 +3,7 @@ using CommonUtils.Helpers;
 using Microsoft.Extensions.Logging;
 using Nice3point.Revit.Extensions;
 using RevitUtils.Models;
+using System.Diagnostics;
 using System.Text;
 
 namespace RevitUtils.Helpers;
@@ -25,7 +26,7 @@ public static class SheetModelHelper
             string sheetName = viewSheet.Name;
             string sheetNumber = viewSheet.SheetNumber;
 
-            if (titleBlocksBySheetId.TryGetValue(viewSheet.Id, out FamilyInstance? titleBlock))
+            if (titleBlocksBySheetId.TryGetValue(viewSheet.Id, out FamilyInstance titleBlock))
             {
                 double widthInMm = UnitManager.FootToMm(titleBlock.get_Parameter(BuiltInParameter.SHEET_WIDTH).AsDouble());
                 double heightInMm = UnitManager.FootToMm(titleBlock.get_Parameter(BuiltInParameter.SHEET_HEIGHT).AsDouble());
@@ -60,7 +61,7 @@ public static class SheetModelHelper
     /// <summary>Форматирует имя листа по заданным параметрам.</summary>
     public static string FormatSheetName(string projectName, string groupName, string sheetNumber, string viewSheetName)
     {
-        string normalizedNumber = NormalizeSheetNumber(sheetNumber);
+        string normalizedNumber = sheetNumber.ReplaceInvalidChars();
 
         string sheetTitle = string.IsNullOrWhiteSpace(groupName)
             ? $"{projectName} - Лист-{normalizedNumber} - {viewSheetName}"
@@ -106,34 +107,23 @@ public static class SheetModelHelper
     private static PageOrientationType GetOrientation(double width, double height) => width > height ? PageOrientationType.Landscape : PageOrientationType.Portrait;
 
 
-    private static IReadOnlyList<string> GetOrganizationFolderPath(BrowserOrganization? organization, ViewSheet viewSheet)
+    private static IReadOnlyList<string> GetOrganizationFolderPath(BrowserOrganization organization, ViewSheet viewSheet)
     {
-        if (organization != null)
+        List<string> folderPath = [];
+
+        foreach (FolderItemInfo? folderInfo in organization.GetFolderItems(viewSheet.Id))
         {
-            IList<FolderItemInfo> folderItems = organization.GetFolderItems(viewSheet.Id);
-
-            if (folderItems.Count > 0)
+            if (folderInfo?.IsValidObject)
             {
-                List<string> folderPath = [];
-
-                foreach (FolderItemInfo folderInfo in folderItems)
+                string folderName = folderInfo.Name;
+                if (!string.IsNullOrWhiteSpace(folderName))
                 {
-                    if (folderInfo != null && folderInfo.IsValidObject)
-                    {
-                        string folderName = folderInfo.Name;
-
-                        if (!string.IsNullOrWhiteSpace(folderName))
-                        {
-                            folderPath.Add(folderName.Trim());
-                        }
-                    }
+                    folderPath.Add(folderName.Trim());
                 }
-
-                return folderPath;
             }
         }
 
-        return [];
+        return folderPath;
     }
 
     private static string GetOrganizationGroupName(IReadOnlyList<string> folderPath)
@@ -162,10 +152,12 @@ public static class SheetModelHelper
 
     private static SheetBrowserSortKey GetBrowserSortKey(BrowserOrganization organization, ViewSheet viewSheet, IReadOnlyList<string> folderPath)
     {
-        Parameter sortingParameter = GetParameterById(organization);
+        Parameter sortingParameter = GetSortingParameter(organization);
 
         if (sortingParameter.Id != ElementId.InvalidElementId)
         {
+            // ПРОВЕРИТЬ В РУЧНУЮ КАКОЙ StorageType и вытащить значение
+
             return sortingParameter.StorageType switch
             {
                 StorageType.Double => SheetBrowserSortKey.FromNumber(folderPath, sortingParameter.AsDouble()),
@@ -178,10 +170,9 @@ public static class SheetModelHelper
         return SheetBrowserSortKey.FromText(folderPath, viewSheet.SheetNumber);
     }
 
-
     private static bool IsDescending(BrowserOrganization organization) => organization.SortingOrder == SortingOrder.Descending;
 
-    private static Parameter GetParameterById(BrowserOrganization organization)
+    private static Parameter GetSortingParameter(BrowserOrganization organization)
     {
         ElementId sortingParameterId = organization.SortingParameterId;
 
@@ -209,7 +200,6 @@ public static class SheetModelHelper
 
     public static bool HasSheets(Document doc) => doc.CollectElements().OfClass<ViewSheet>().Any();
 
-    private static string NormalizeSheetNumber(string inputSheetNumber) => inputSheetNumber.ReplaceInvalidChars();
 
 
 }
