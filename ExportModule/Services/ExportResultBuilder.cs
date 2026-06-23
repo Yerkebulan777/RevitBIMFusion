@@ -26,8 +26,5 @@ public static class ExportResultBuilder
     }
 
     /// <summary>Строит успешный результат для однофайлового экспорта (NWC, merged PDF).</summary>
-    public static ExportResult FromSingleFile(string outputPath)
-    {
-        return ExportResult.Success(outputPath);
-    }
+    public static ExportResult FromSingleFile(string outputPath) => ExportResult.Success(outputPath);
 }

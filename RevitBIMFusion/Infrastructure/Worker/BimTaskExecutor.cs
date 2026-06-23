@@ -87,8 +87,5 @@ public sealed class BimTaskExecutor(ExportCoordinator exportCoordinator, ILogger
         return options;
     }
 
-    private static bool GetBoolOption(JsonElement? options, string name)
-    {
-        return options is { ValueKind: JsonValueKind.Object } obj && obj.TryGetProperty(name, out JsonElement value) && value.ValueKind == JsonValueKind.True;
-    }
+    private static bool GetBoolOption(JsonElement? options, string name) => options is { ValueKind: JsonValueKind.Object } obj && obj.TryGetProperty(name, out JsonElement value) && value.ValueKind == JsonValueKind.True;
 }

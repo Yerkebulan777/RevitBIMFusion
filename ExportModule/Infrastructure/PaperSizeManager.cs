@@ -160,7 +160,7 @@ public sealed class PaperSizeManager(ILogger<PaperSizeManager> logger)
             }
             finally
             {
-                TryClosePrinter(hPrinter);
+                _ = TryClosePrinter(hPrinter);
             }
         }
 

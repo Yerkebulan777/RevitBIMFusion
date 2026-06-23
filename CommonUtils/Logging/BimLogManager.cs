@@ -125,10 +125,8 @@ public interface IBimLegacyLogger
     public void Info(string message, params object?[] args);
     public void Warn(string message, params object?[] args);
     public void Warn(Exception exception, string message, params object?[] args);
-#pragma warning disable CA1716 // Error is part of the NLog-compatible surface used by RevitUtils; renaming would break consumers.
     public void Error(string message, params object?[] args);
     public void Error(Exception exception, string message, params object?[] args);
-#pragma warning restore CA1716
     public void Fatal(string message, params object?[] args);
     public void Fatal(Exception exception, string message, params object?[] args);
 }

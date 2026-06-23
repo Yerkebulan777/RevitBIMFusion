@@ -7,7 +7,6 @@ using ExportModule.Services;
 using Microsoft.Extensions.Logging;
 using Nice3point.Revit.Extensions;
 using RevitUtils.Helpers;
-using RevitUtils.Models;
 
 namespace ExportModule.Processors;
 

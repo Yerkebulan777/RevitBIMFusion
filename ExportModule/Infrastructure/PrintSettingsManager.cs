@@ -86,7 +86,9 @@ public static class PrintSettingsManager
         PrintSetup printSetup = printManager.PrintSetup;
 
         if (printSetup.InSession is null)
+        {
             throw new InvalidOperationException("PrintSetup.InSession is null — Revit print subsystem not initialized or printer not selected.");
+        }
 
         printSetup.CurrentPrintSetting = printSetup.InSession;
         return printSetup.CurrentPrintSetting;

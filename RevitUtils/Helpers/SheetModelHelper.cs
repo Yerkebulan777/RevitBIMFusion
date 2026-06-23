@@ -38,7 +38,7 @@ public static class SheetModelHelper
         return sortedSheets;
     }
 
-    private static IEnumerable<SheetModel> GetSheetModels(Document doc, BrowserOrganization? organization, StringBuilder errors, bool isDescending)
+    private static IEnumerable<SheetModel> GetSheetModels(Document doc, BrowserOrganization organization, StringBuilder errors, bool isDescending)
     {
         Dictionary<ElementId, FamilyInstance> titleBlocksBySheetId = GetTitleBlocksBySheetId(doc);
 
@@ -47,36 +47,35 @@ public static class SheetModelHelper
             string sheetName = viewSheet.Name;
             string sheetNumber = viewSheet.SheetNumber;
 
-            if (SheetValidation.HasRequiredSheetName(sheetNumber, sheetName, errors))
+            if (titleBlocksBySheetId.TryGetValue(viewSheet.Id, out FamilyInstance? titleBlock))
             {
-                if (titleBlocksBySheetId.TryGetValue(viewSheet.Id, out FamilyInstance? titleBlock))
+                double widthInMm = UnitManager.FootToMm(titleBlock.get_Parameter(BuiltInParameter.SHEET_WIDTH).AsDouble());
+                double heightInMm = UnitManager.FootToMm(titleBlock.get_Parameter(BuiltInParameter.SHEET_HEIGHT).AsDouble());
+
+                IReadOnlyList<string> folderPath = GetOrganizationFolderPath(organization, viewSheet);
+
+                string groupName = GetOrganizationGroupName(folderPath);
+
+                if (IsValidSheetName(groupName, sheetName, sheetNumber))
                 {
-                    double widthInMm = UnitManager.FootToMm(titleBlock.get_Parameter(BuiltInParameter.SHEET_WIDTH).AsDouble());
-                    double heightInMm = UnitManager.FootToMm(titleBlock.get_Parameter(BuiltInParameter.SHEET_HEIGHT).AsDouble());
+                    SheetBrowserSortKey sortkey = GetBrowserSortKey(organization, viewSheet, folderPath);
 
-                    IReadOnlyList<string> folderPath = GetOrganizationFolderPath(organization, viewSheet);
-                    string groupName = GetOrganizationGroupName(folderPath);
+                    PageOrientationType orientation = GetOrientation(widthInMm, heightInMm);
 
-                    if (IsValidSheetName(groupName, sheetName))
+                    yield return new SheetModel(viewSheet.Id)
                     {
-                        var sortkey = GetBrowserSortKey(organization, viewSheet, folderPath);
-
-                        var orientation = GetOrientation(widthInMm, heightInMm);
-
-                        yield return new SheetModel(viewSheet.Id)
-                        {
-                            BrowserSortKey = sortkey,
-                            SheetNumber = sheetNumber,
-                            OrganizationGroupName = groupName,
-                            IsBrowserDescending = isDescending,
-                            Orientation = orientation,
-                            HeightInMm = heightInMm,
-                            WidthInMm = widthInMm,
-                            SheetName = sheetName,
-                        };
-                    }
+                        BrowserSortKey = sortkey,
+                        SheetNumber = sheetNumber,
+                        OrganizationGroupName = groupName,
+                        IsBrowserDescending = isDescending,
+                        Orientation = orientation,
+                        HeightInMm = heightInMm,
+                        WidthInMm = widthInMm,
+                        SheetName = sheetName,
+                    };
                 }
             }
+
         }
     }
 
@@ -97,7 +96,8 @@ public static class SheetModelHelper
             ? $"{projectName} - Лист-{normalizedNumber} - {viewSheetName}"
             : $"{projectName} - Лист-{groupName}-{normalizedNumber} - {viewSheetName}";
 
-        return sheetTitle.NormalizeLength().ReplaceInvalidChars();
+        string sheetName = sheetTitle.NormalizeLength();
+        return sheetName.ReplaceInvalidChars();
     }
 
     private static IEnumerable<ViewSheet> GetBrowserVisibleSheets(Document doc, BrowserOrganization? organization)
@@ -190,13 +190,8 @@ public static class SheetModelHelper
         return string.Empty;
     }
 
-    private static SheetBrowserSortKey GetBrowserSortKey(BrowserOrganization? organization, ViewSheet viewSheet, IReadOnlyList<string> folderPath)
+    private static SheetBrowserSortKey GetBrowserSortKey(BrowserOrganization organization, ViewSheet viewSheet, IReadOnlyList<string> folderPath)
     {
-        if (organization == null)
-        {
-            return SheetBrowserSortKey.FromText(folderPath, viewSheet.SheetNumber);
-        }
-
         ElementId sortingParameterId = GetSortingParameterId(organization);
 
         if (sortingParameterId == ElementId.InvalidElementId)
@@ -234,12 +229,7 @@ public static class SheetModelHelper
         return null;
     }
 
-    private static bool IsValidSheetName(string groupName, string sheetName)
-    {
-        return !string.IsNullOrWhiteSpace(sheetName)
-            && !groupName.Contains("#")
-            && !sheetName.Contains("#");
-    }
+    private static bool IsValidSheetName(string groupName, string sheetName, string sheetNumber) => !string.IsNullOrWhiteSpace(sheetName) && !string.IsNullOrWhiteSpace(sheetNumber) && !groupName.Contains("#") && !sheetName.Contains("#");
 
     public static bool HasSheets(Document doc) => doc.CollectElements().OfClass<ViewSheet>().Any();
 
