@@ -162,18 +162,16 @@ public static class SheetModelHelper
 
     private static SheetBrowserSortKey GetBrowserSortKey(BrowserOrganization organization, ViewSheet viewSheet, IReadOnlyList<string> folderPath)
     {
-        ElementId sortingParameterId = organization.SortingParameterId;
+        Parameter sortingParameter = GetParameterById(organization);
 
-        if (sortingParameterId != ElementId.InvalidElementId)
+        if (sortingParameter.Id != ElementId.InvalidElementId)
         {
-            Parameter? parameter = GetParameterById(viewSheet, sortingParameterId);
-
-            return parameter.StorageType switch
+            return sortingParameter.StorageType switch
             {
-                StorageType.Double => SheetBrowserSortKey.FromNumber(folderPath, parameter.AsDouble()),
-                StorageType.Integer => SheetBrowserSortKey.FromNumber(folderPath, parameter.AsInteger()),
-                StorageType.String => SheetBrowserSortKey.FromText(folderPath, parameter.AsString()),
-                _ => SheetBrowserSortKey.FromText(folderPath, parameter.AsValueString()),
+                StorageType.Double => SheetBrowserSortKey.FromNumber(folderPath, sortingParameter.AsDouble()),
+                StorageType.Integer => SheetBrowserSortKey.FromNumber(folderPath, sortingParameter.AsInteger()),
+                StorageType.String => SheetBrowserSortKey.FromText(folderPath, sortingParameter.AsString()),
+                _ => SheetBrowserSortKey.FromText(folderPath, sortingParameter.AsValueString()),
             };
         }
 
@@ -183,17 +181,28 @@ public static class SheetModelHelper
 
     private static bool IsDescending(BrowserOrganization organization) => organization.SortingOrder == SortingOrder.Descending;
 
-    private static Parameter? GetParameterById(Element element, ElementId parameterId)
+    private static Parameter GetParameterById(BrowserOrganization organization)
     {
-        foreach (Parameter parameter in element.GetOrderedParameters())
+        ElementId sortingParameterId = organization.SortingParameterId;
+
+        var bip = (BuiltInParameter)sortingParameterId.IntegerValue;
+
+        Parameter? orgParameter = organization.FindParameter(bip);
+
+        if (orgParameter is not null)
         {
-            if (parameter.Id == parameterId)
+            return orgParameter;
+        }
+
+        foreach (Parameter parameter in organization.GetOrderedParameters())
+        {
+            if (parameter.Id == sortingParameterId)
             {
                 return parameter;
             }
         }
 
-        return null;
+        throw new NotImplementedException("SortingParameterId failed");
     }
 
     private static bool IsValidSheetName(string groupName, string sheetName, string sheetNumber) => !string.IsNullOrWhiteSpace(sheetName) && !string.IsNullOrWhiteSpace(sheetNumber) && !groupName.Contains("#") && !sheetName.Contains("#");
@@ -201,4 +210,6 @@ public static class SheetModelHelper
     public static bool HasSheets(Document doc) => doc.CollectElements().OfClass<ViewSheet>().Any();
 
     private static string NormalizeSheetNumber(string inputSheetNumber) => inputSheetNumber.ReplaceInvalidChars();
+
+
 }

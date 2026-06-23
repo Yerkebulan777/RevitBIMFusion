@@ -7,34 +7,34 @@ namespace RevitUtils.Helpers;
 public static class ParameterHelper
 {
     /// <summary>Возвращает параметр по имени с поиском в экземпляре и типе.</summary>
-    public static Parameter? GetInstanceOrTypeParameter(Element element, string parameterName) => element.FindParameter(parameterName);
+    public static Parameter? GetParameterByName(Element element, string parameterName) => element.FindParameter(parameterName);
 
-    public static void SetParamValue(Element element, string parameterKey, object value, StorageType storage, ILogger? logger = null)
+    public static void SetParamValue(Element element, string parameterName, object value, StorageType storage, ILogger? logger = null)
     {
-        Parameter? parameter = GetInstanceOrTypeParameter(element, parameterKey);
+        Parameter? parameter = element.FindParameter(parameterName);
 
-        if (ValidateParameter(parameter, storage))
+        if (ValidateParameter(parameter, storage, logger) && !SetValue(parameter!, value))
         {
-            if (SetValue(parameter!, value))
-            {
-                logger?.LogDebug("Parameter '{ParamName}' set successfully", parameter!.Definition.Name);
-            }
-            else
-            {
-                logger?.LogWarning("Failed to set value for parameter '{ParamName}'", parameter!.Definition.Name);
-            }
+            logger?.LogWarning("Failed to set value for parameter '{ParamName}'", parameter!.Definition.Name);
         }
     }
 
-    private static bool ValidateParameter(Parameter? parameter, StorageType storageType)
+    private static bool ValidateParameter(Parameter? parameter, StorageType storageType, ILogger? logger = null)
     {
-        if (parameter is null || parameter.IsReadOnly)
+        if (parameter is null)
         {
+            logger?.LogWarning("Is null '{ParamName}'", parameter!.Definition.Name);
+            return false;
+        }
+        else if (parameter.IsReadOnly)
+        {
+            logger?.LogWarning("IsReadOnly parameter '{ParamName}'", parameter!.Definition.Name);
             return false;
         }
         else if (parameter.StorageType != storageType)
         {
-            throw new InvalidOperationException($"Неверный тип {parameter.Definition.Name}");
+            logger?.LogWarning("Is {StorageType} '{ParamName}'", parameter.StorageType, parameter!.Definition.Name);
+            return false;
         }
 
         return true;
@@ -42,12 +42,11 @@ public static class ParameterHelper
 
     private static bool SetValue(Parameter parameter, object value)
     {
-        // ponytail: direct type match only — Convert fallback hides type bugs.
         return parameter.StorageType switch
         {
-            StorageType.Double => value is double doubleVal && parameter.Set(doubleVal),
             StorageType.Integer => value is int intVal && parameter.Set(intVal),
             StorageType.String => value is string strVal && parameter.Set(strVal),
+            StorageType.Double => value is double doubleVal && parameter.Set(doubleVal),
             _ => false,
         };
     }
