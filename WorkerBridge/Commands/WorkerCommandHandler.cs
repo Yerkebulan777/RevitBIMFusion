@@ -20,6 +20,7 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
         // Default: пишем failed-"no result produced" в resultFilePath, как только он станет известен.
         var resultFile = ResultFile.Failed("Worker command did not produce a result.");
         string? resultFilePath = null;
+        TaskFile? task = null;
 
         try
         {
@@ -32,12 +33,7 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
                 logger.LogInformation(message);
                 return Result.Cancelled;
             }
-
-            // ── 2. Parse TaskFile ──────────────────────────────────────────────
-            // Parse ВНУТРИ try: parse-failure должна давать структурированный
-            // ResultFile.Failed в try/finally → orchestrator видит, что произошло,
-            // а не падает в exit-code fallback. Контракт §Cases, п.5.
-            TaskFile task;
+          
             try
             {
                 task = TaskFileParser.Parse(taskFilePath!);
@@ -89,6 +85,7 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
             if (resultFilePath is not null)
             {
                 bool primaryWritten = ResultFileWriter.WriteSafe(resultFilePath, resultFile, logger);
+
                 if (primaryWritten)
                 {
                     logger.LogInformation(
