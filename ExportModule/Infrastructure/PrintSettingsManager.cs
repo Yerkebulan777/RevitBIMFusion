@@ -15,8 +15,6 @@ public static class PrintSettingsManager
     /// <summary>Стандартные параметры качества печати (одинаковы для всех форматов).</summary>
     private static class QualityDefaults
     {
-        public const int Zoom = 100;
-        public const ZoomType ZoomType = ZoomType.Zoom;
         public const bool HideScopeBoxes = true;
         public const bool ViewLinksinBlue = false;
         public const bool HideCropBoundaries = true;
@@ -24,10 +22,13 @@ public static class PrintSettingsManager
         public const bool MaskCoincidentLines = false;
         public const bool HideUnreferencedViewTags = true;
         public const bool ReplaceHalftoneWithThinLines = false;
+        
         public const MarginType MarginType = MarginType.PrinterLimit;
         public const RasterQualityType RasterQuality = RasterQualityType.High;
         public const PaperPlacementType PaperPlacement = PaperPlacementType.Margins;
         public const HiddenLineViewsType HiddenLineViews = HiddenLineViewsType.VectorProcessing;
+        public const ZoomType ZoomType = ZoomType.Zoom;
+        public const int Zoom = 100;
     }
 
     /// <summary>Устанавливает параметры печати для группы формата.</summary>

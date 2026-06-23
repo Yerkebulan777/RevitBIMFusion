@@ -15,12 +15,12 @@ public sealed class SheetExportService(ILogger<SheetExportService> logger)
     private ErrorCollector _errors = null!;
 
     /// <summary>Итерирует по листам, вызывая функцию экспорта и собирая ошибки.</summary>
-    public SheetExportBatchResult ExportSheets(IReadOnlyList<SheetModel> sheets, Func<SheetModel, bool> exportSheet, bool stopOnFirstError)
+    public SheetExportBatchResult ExportSheets(IEnumerable<SheetModel> sheets, Func<SheetModel, bool> exportSheet, bool stopOnFirstError)
     {
         _errors = new();
         int failedCount = 0;
         int successCount = 0;
-        int total = sheets.Count;
+        int total = sheets.Count();
 
         foreach (SheetModel sheet in sheets)
         {

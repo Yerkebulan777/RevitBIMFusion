@@ -28,7 +28,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
     protected override string GetExportDirectory(ExportRequest request) => Path.Combine(request.BaseExportDirectory, FolderName);
 
 
-    protected override ExportResult ExportCore(Document doc, List<SheetModel> sheets, ExportRequest request)
+    protected override ExportResult ExportCore(Document doc, IEnumerable<SheetModel> sheets, ExportRequest request)
     {
         string exportDir = GetExportDirectory(request);
 
@@ -138,7 +138,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
         return false;
     }
 
-    private ExportResult MergeAndReturn(string exportDir, List<SheetModel> sheets, int groupCount, List<SheetModel> printed, string revitFileName, ErrorCollector errors)
+    private ExportResult MergeAndReturn(string exportDir, IEnumerable<SheetModel> sheets, int groupCount, List<SheetModel> printed, string revitFileName, ErrorCollector errors)
     {
         if (printed.Count > 0)
         {
@@ -154,14 +154,14 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
             if (!merged)
             {
                 return ExportResult.Failure(
-                    $"PDF merge failed after {printed.Count}/{sheets.Count} sheets printed. "
+                    $"PDF merge failed after {printed.Count}/{sheets.Count()} sheets printed. "
                     + errors.ToStringWithSummary("Merge failed"));
             }
 
             if (errors.HasErrors)
             {
                 return ExportResult.Failure(
-                    $"Exported {printed.Count}/{sheets.Count} sheets to {finalPath}. "
+                    $"Exported {printed.Count}/{sheets.Count()} sheets to {finalPath}. "
                     + errors.ToStringWithSummary("Partial success"));
             }
 

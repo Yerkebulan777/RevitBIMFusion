@@ -8,9 +8,7 @@ using RevitUtils.Models;
 namespace ExportModule.Processors;
 
 /// <summary>DWG-экспорт: оркестрация в ExportCore, сервисный блок в TryExportSingleSheet.</summary>
-public class DwgExportProcessor(
-    ILogger<DwgExportProcessor> logger,
-    SheetExportService sheetExportService) : SheetProcessorBase(logger)
+public class DwgExportProcessor(ILogger<DwgExportProcessor> logger, SheetExportService sheetExportService) : SheetProcessorBase(logger)
 {
     public override ExportType Type => ExportType.Dwg;
     private const string FolderName = "02_DWG";
@@ -39,17 +37,17 @@ public class DwgExportProcessor(
     //  Оркестрация
     // ────────────────────────────────────────────────────────────────────
 
-    protected override ExportResult ExportCore(Document doc, List<SheetModel> sheets, ExportRequest request)
+    protected override ExportResult ExportCore(Document doc, IEnumerable<SheetModel> sheets, ExportRequest request)
     {
         string exportDir = GetExportDirectory(request);
 
-        logger.LogInformation("Starting DWG export: file={File}, sheets={Count}", request.RevitFileName, sheets.Count);
+        logger.LogInformation("Starting DWG export: file={File}, sheets={Count}", request.RevitFileName, sheets.Count());
 
         SheetExportBatchResult batch = sheetExportService.ExportSheets(sheets, sheet => TryExportSingleSheet(doc, sheet, exportDir), request.StopOnFirstError);
 
         logger.LogInformation("DWG export done: {Exported}/{Total} sheets, output={Output}", batch.SuccessCount, batch.TotalCount, PathHelper.SanitizeForLog(exportDir));
 
-        return ExportResultBuilder.FromBatch(batch, exportDir, sheets.Count, "DWG");
+        return ExportResultBuilder.FromBatch(batch, exportDir, sheets.Count(), "DWG");
     }
 
     // ────────────────────────────────────────────────────────────────────
@@ -84,4 +82,5 @@ public class DwgExportProcessor(
 
         return true;
     }
+
 }
