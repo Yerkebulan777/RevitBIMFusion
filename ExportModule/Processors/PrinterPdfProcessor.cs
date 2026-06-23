@@ -54,6 +54,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
         PrintManager printManager = SetupPrintManager(doc, printer, tempPath);
 
         PrintSettingsManager.SetColorMode(doc, request.IsColorEnabled);
+
         IReadOnlyList<SheetFormatGroup> groups = SheetFormatGrouper.Group(sheets, logger);
 
         try
