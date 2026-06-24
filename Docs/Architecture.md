@@ -76,7 +76,9 @@ Full step-by-step execution trace: [`Docs/CommandExecutionAlgorithm.md`](Command
 
 Each command has two classes.
 
-### 1. Dispatched Command
+Two dispatched command base classes exist depending on whether the command needs an open document.
+
+### 1a. Dispatched Command — requires active document
 
 Located in `RevitBIMFusion/Commands/Dispatched/`:
 
@@ -86,19 +88,43 @@ Located in `RevitBIMFusion/Commands/Dispatched/`:
 public sealed class MyDispatchedCommand : RevitCommand<MyHandler>;
 ```
 
-- Revit API entry point.
-- `[Transaction]` + `[Regeneration]` set transaction and regeneration modes (Revit requires these exact types via reflection).
-- `RevitCommand<THandler>` resolves the handler through `HandlerRegistry` and passes `CommandContext`.
+- `RevitCommand<THandler>` calls `CommandContext.Create()` — throws `InvalidOperationException` if no project is open.
+- Passes `CommandContext` (snapshot of `Document`, `UiDocument`, `ActiveView`, `Selection`) to the handler.
+
+### 1b. Dispatched Command — opens its own document
+
+Use when the command must run without a pre-opened project (e.g. `WorkerCommand`):
+
+```csharp
+[Transaction(TransactionMode.Manual)]
+[Regeneration(RegenerationOption.Manual)]
+public sealed class WorkerCommand : RevitApplicationCommand<WorkerCommandHandler>;
+```
+
+- `RevitApplicationCommand<THandler>` skips `CommandContext.Create()` entirely.
+- Passes `ExternalCommandData` directly; the handler opens documents itself via `application.OpenAndActivateDocument`.
 
 ### 2. Command Handler
 
-Located in the module:
+Located in the module. Handler interface depends on the base class:
 
 ```csharp
-public sealed class MyHandler(ILogger<MyHandler> logger, MyService service) : ICommandHandler
+// For RevitCommand<T> — requires active document
+public sealed class MyHandler(ILogger<MyHandler> logger) : ICommandHandler
 {
     public Result Execute(CommandContext context, out string message)
     {
+        message = "Success";
+        return Result.Succeeded;
+    }
+}
+
+// For RevitApplicationCommand<T> — opens own document
+public sealed class WorkerCommandHandler(IBimTaskExecutor executor) : IApplicationCommandHandler
+{
+    public Result Execute(ExternalCommandData commandData, out string message)
+    {
+        // commandData.Application.OpenAndActivateDocument(...)
         message = "Success";
         return Result.Succeeded;
     }

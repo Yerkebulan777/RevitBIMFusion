@@ -57,6 +57,8 @@ public static class RevitFileHelper
     }
 
 
+    public static void CloseRevitApplication(UIApplication uiapp) => CloseRevitApplication(uiapp, null!);
+
     public static void CloseRevitApplication(UIApplication uiapp, Document document)
     {
         try

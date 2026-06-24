@@ -13,9 +13,9 @@ namespace WorkerBridge.Commands;
 /// Всегда пишет ResultFile для каждого случая, который дошёл до try/finally —
 /// parse-failure, executor-исключение, успех, ожидаемая отмена.
 /// </summary>
-public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<WorkerCommandHandler> logger) : ICommandHandler
+public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<WorkerCommandHandler> logger) : IApplicationCommandHandler
 {
-    public Result Execute(CommandContext context, out string message)
+    public Result Execute(ExternalCommandData commandData, out string message)
     {
         // Default: пишем failed-"no result produced" в resultFilePath, как только он станет известен.
         var resultFile = ResultFile.Failed("Worker command did not produce a result.");
@@ -59,7 +59,7 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
 
                 bool stopOnFirstError = !GetBoolOption(task.Options, "continueOnError");
 
-                resultFile = executor.Execute(context.ExternalCommandData.Application, task, stopOnFirstError);
+                resultFile = executor.Execute(commandData.Application, task, stopOnFirstError);
             }
             catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
             {
@@ -95,9 +95,12 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
                 }
             }
 
-            // ── 5. Terminate Revit (headless Worker run) ──────────────────────
-            // Это by design: orchestrator запустил revit.exe и ждёт exit-code.
-            RevitFileHelper.CloseRevitApplication(context.ExternalCommandData.Application, context.Document);
+            // ── 5. Terminate Revit (headless Worker run only) ─────────────────
+            // Interactive button click: keep Revit open after export.
+            if (TaskFilePathResolver.IsHeadlessLaunch())
+            {
+                RevitFileHelper.CloseRevitApplication(commandData.Application);
+            }
         }
     }
 

@@ -5,7 +5,7 @@
 Accepts BIM tasks through the JSON contract (`TaskFile`/`ResultFile`).
 Full contract: [`Docs/BimPluginContract.md`](../Docs/BimPluginContract.md). Step-by-step execution trace: [`Docs/CommandExecutionAlgorithm.md`](../Docs/CommandExecutionAlgorithm.md).
 
-> **Dependencies:** `WorkerBridge` depends on `RevitUtils` for `RevitUtils.Commands` (`ICommandHandler`, `CommandContext`) and on `CommonUtils` for `PathHelper`. The Revit API is available transitively through `Nice3point.Revit.Api.RevitAPIUI` (`PrivateAssets="All"`).
+> **Dependencies:** `WorkerBridge` depends on `RevitUtils` for `RevitUtils.Commands` (`IApplicationCommandHandler`, `ExternalCommandData`) and on `CommonUtils` for `PathHelper`. The Revit API is available transitively through `Nice3point.Revit.Api.RevitAPIUI` (`PrivateAssets="All"`).
 >
 > **Architecture boundary:** any new business logic that uses the Revit API inside `WorkerBridge` is an **architecture error**. Move it to `RevitBIMFusion/Infrastructure/Worker/` through `IBimTaskExecutor` and call it from host code. The rule is documented in [CONTRIBUTING.md → Dependency Layers](../CONTRIBUTING.md#dependency-layers-revitutils--nice3pointrevitextensions).
 
@@ -14,9 +14,9 @@ Full contract: [`Docs/BimPluginContract.md`](../Docs/BimPluginContract.md). Step
 ```
 WorkerBridge/
 ├── Commands/
-│   └── WorkerCommandHandler.cs     # ICommandHandler, orchestration only (~75 lines)
+│   └── WorkerCommandHandler.cs     # IApplicationCommandHandler, orchestration only (~75 lines)
 ├── Services/
-│   ├── TaskFilePathResolver.cs     # CLI args + OpenFileDialog fallback, headless-safe
+│   ├── TaskFilePathResolver.cs     # CLI args + OpenFileDialog fallback; IsHeadlessLaunch()
 │   ├── ResultMapper.cs             # ResultFile → (Revit Result, UI message)
 │   └── WorkerErrorFormatter.cs     # Exception → short user-facing message (category + location)
 └── Core/
@@ -39,6 +39,7 @@ Per `code-structure`: `Commands/` owns orchestration, `Services/` owns reusable 
 | Service | Purpose | Used by |
 |---------|---------|---------|
 | `TaskFilePathResolver.Resolve()` | Scans Revit CLI args for the task JSON, falls back to `OpenFileDialog` (suppressed in non-interactive hosts). | `WorkerCommandHandler` |
+| `TaskFilePathResolver.IsHeadlessLaunch()` | Returns `true` when Revit was launched by the orchestrator via CLI (`args[2] == "WORKER"`). Used to decide whether to close Revit after export. | `WorkerCommandHandler` |
 | `ResultMapper.ToRevitResult(ResultFile)` | Pure transformation from `ResultFile` to the `(Result, message)` pair that `IExternalCommand` returns. | `WorkerCommandHandler` |
 | `WorkerErrorFormatter.FormatUserError(Exception)` | Classifies the exception type and extracts the first non-framework stack frame into a short, Telegram-friendly message. | `WorkerCommandHandler` |
 
@@ -46,19 +47,20 @@ Per `code-structure`: `Commands/` owns orchestration, `Services/` owns reusable 
 
 ```
 WorkerCommand (RevitBIMFusion/Commands/Dispatched/)
-  └─ WorkerCommandHandler.Execute(CommandContext, out message)
-       ├─ TaskFilePathResolver.Resolve()      → strict positional check (args[1]=/command, args[2]=WORKER, args[3]=task.json);
-       │                                        null → OpenFileDialog fallback (debug only) → Result.Cancelled, no ResultFile
-       ├─ try
-       │    ├─ TaskFileParser.Parse()         → TaskFile, required-field + ResultFilePath shape validation
-       │    │                                    (parse failures caught by inner try; if resultFilePath was never established
-       │    │                                     we cannot write a ResultFile — see §Critical Rules, "Parse inside try")
-       │    ├─ IBimTaskExecutor.Execute(app)  → BimTaskExecutor opens task.FilePath safely → ExportCoordinator
-       │    ├─ catch → WorkerErrorFormatter.FormatUserError(ex) → ResultFile.Failed(message, ex.ToString())
-       │    └─ ResultMapper.ToRevitResult()   → (Result, message)
-       └─ finally
-            ├─ ResultFileWriter.WriteSafe()   ← MUST use this path; never derives a path on its own
-            └─ RevitFileHelper.CloseRevitApplication(...)
+  └─ RevitApplicationCommand<WorkerCommandHandler>   ← no CommandContext.Create(); works without open project
+       └─ WorkerCommandHandler.Execute(ExternalCommandData, out message)
+            ├─ TaskFilePathResolver.Resolve()      → strict positional check (args[1]=/command, args[2]=WORKER, args[3]=task.json);
+            │                                        null → OpenFileDialog fallback (interactive only) → Result.Cancelled, no ResultFile
+            ├─ try
+            │    ├─ TaskFileParser.Parse()         → TaskFile, required-field + ResultFilePath shape validation
+            │    │                                    (parse failures caught by inner try; returns Result.Cancelled, no ResultFile)
+            │    ├─ IBimTaskExecutor.Execute(app)  → BimTaskExecutor opens task.FilePath safely → ExportCoordinator
+            │    ├─ catch → WorkerErrorFormatter.FormatUserError(ex) → ResultFile.Failed(message, ex.ToString())
+            │    └─ ResultMapper.ToRevitResult()   → (Result, message)
+            └─ finally
+                 ├─ ResultFileWriter.WriteSafe()   ← MUST use this path; never derives a path on its own
+                 └─ if TaskFilePathResolver.IsHeadlessLaunch():
+                      RevitFileHelper.CloseRevitApplication(app)   ← interactive button click keeps Revit open
 ```
 
 ## Critical Rules

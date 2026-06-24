@@ -71,14 +71,16 @@ Commands and Revit API helpers. All classes are stateless and are used directly,
 
 | File | Type | Purpose |
 |------|------|---------|
-| `RevitCommand.cs` | Generic class | Revit `IExternalCommand` wrapper; creates DI scope, resolves `THandler`, catches exceptions. Wraps every command body in `ToolkitResolveScope` (reflection-based bridge to `Nice3point.Revit.Toolkit.Helpers.ResolveHelper.BeginAssemblyResolveScope`) so plugin-folder assemblies resolve automatically on R23+; on R19 the scope is a no-op because the API is absent in the 2019.x toolkit |
-| `ICommandHandler.cs` | Interface | `Execute(CommandContext, out string message) → Result` |
-| `CommandContext.cs` | Record | Immutable snapshot: `Document`, `UiDocument`, `ActiveView`, `Selection` |
+| `RevitCommand.cs` | Generic class | Revit `IExternalCommand` wrapper; creates `CommandContext` (requires active UI document), resolves `THandler : ICommandHandler`, catches exceptions. Wraps every command body in `ToolkitResolveScope` |
+| `ICommandHandler.cs` | Interface | `Execute(CommandContext, out string message) → Result` — for commands that require an active document |
+| `CommandContext.cs` | Record | Immutable snapshot: `Document`, `UiDocument`, `ActiveView`, `Selection`. Throws `InvalidOperationException` when `ActiveUIDocument` is null |
+| `RevitApplicationCommand.cs` | Generic class | Base for commands that do **not** require an active UI document. Resolves `THandler : IApplicationCommandHandler` and passes `ExternalCommandData` directly — no `CommandContext.Create()` call. Used by `WorkerCommand` |
+| `IApplicationCommandHandler.cs` | Interface | `Execute(ExternalCommandData, out string message) → Result` — handler contract for commands that open their own documents (e.g. Worker) |
 | `ExternalCommandExtensions.cs` | Extensions | `ExternalCommand` helpers for resolving handlers from DI |
 
 > These types were moved from `CommonUtils.Commands` as part of the migration to Revit-free CommonUtils.
 
-### Usage Pattern
+### Usage Pattern — document-dependent command
 
 ```csharp
 [Transaction(TransactionMode.Manual)]
@@ -90,6 +92,26 @@ public sealed class MyHandler(ILogger<MyHandler> logger) : ICommandHandler
     public Result Execute(CommandContext context, out string message)
     {
         // context.Document, context.UiDocument, context.ActiveView, context.Selection
+        message = "Done";
+        return Result.Succeeded;
+    }
+}
+```
+
+### Usage Pattern — command that opens its own document
+
+Use when the command must run even when no Revit project is open (e.g. Worker):
+
+```csharp
+[Transaction(TransactionMode.Manual)]
+[Regeneration(RegenerationOption.Manual)]
+public sealed class MyDispatchedCommand : RevitApplicationCommand<MyHandler>;
+
+public sealed class MyHandler(ILogger<MyHandler> logger) : IApplicationCommandHandler
+{
+    public Result Execute(ExternalCommandData commandData, out string message)
+    {
+        // commandData.Application — open documents yourself via OpenAndActivateDocument
         message = "Done";
         return Result.Succeeded;
     }

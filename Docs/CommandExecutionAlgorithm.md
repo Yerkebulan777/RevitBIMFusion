@@ -21,15 +21,15 @@ Revit.exe запускается (Worker-оркестратор передаёт
             └─ панель "Commands" на вкладке "RevitBIMFusion" → кнопка " Worker "
 
 Пользователь жмёт Worker (или Revit стартует с CLI-аргументом от оркестратора)
-  └─ WorkerCommand : RevitCommand<WorkerCommandHandler>         [RevitBIMFusion/Commands/Dispatched/WorkerCommand.cs]
-       └─ RevitCommand<T>.Execute                                [RevitUtils/Commands/RevitCommand.cs]
-            ├─ ToolkitResolveScope.Enter(...)                     (no-op на R19, см. ниже)
+  └─ WorkerCommand : RevitApplicationCommand<WorkerCommandHandler>  [RevitBIMFusion/Commands/Dispatched/WorkerCommand.cs]
+       └─ RevitApplicationCommand<T>.Execute                         [RevitUtils/Commands/RevitApplicationCommand.cs]
+            ├─ ToolkitResolveScope.Enter(...)                         (no-op на R19, см. ниже)
             ├─ HandlerRegistry.Resolve<WorkerCommandHandler>()
-            └─ WorkerCommandHandler.Execute(context, out message) [WorkerBridge/Commands/WorkerCommandHandler.cs]
+            └─ WorkerCommandHandler.Execute(commandData, out message) [WorkerBridge/Commands/WorkerCommandHandler.cs]
                  ├─ TaskFilePathResolver.Resolve()
-                 ├─ TaskFileParser.Parse(path)                    ⚠ вне try/finally, см. «Известные ограничения»
                  ├─ try
-                 │    ├─ IBimTaskExecutor.Execute(app, task)       → BimTaskExecutor
+                 │    ├─ TaskFileParser.Parse(path)                   (inner try; parse failure → Result.Cancelled, no ResultFile)
+                 │    ├─ IBimTaskExecutor.Execute(app, task)           → BimTaskExecutor
                  │    │    ├─ открыть filePath безопасно
                  │    │    ├─ выбрать процессор по _commandMap[task.CommandText]
                  │    │    └─ ExportCoordinator.Export(uidoc, type, request)
@@ -40,8 +40,8 @@ Revit.exe запускается (Worker-оркестратор передаёт
                  │    └─ ResultMapper.ToRevitResult(resultFile) → (Result, message)
                  └─ finally
                       ├─ ResultFileWriter.WriteSafe(resultFilePath, resultFile)
-                      ├─ PathHelper.CleanupFiles([taskFilePath])
-                      └─ RevitFileHelper.CloseRevitApplication(app, doc)
+                      └─ if TaskFilePathResolver.IsHeadlessLaunch():
+                           RevitFileHelper.CloseRevitApplication(app)  ← интерактивный запуск оставляет Revit открытым
 ```
 
 ## Этап 1 — старт Revit
@@ -70,38 +70,43 @@ Revit.exe запускается (Worker-оркестратор передаёт
 
 ## Этап 2 — диспетчеризация команды
 
-`WorkerCommand : RevitCommand<WorkerCommandHandler>` ([`RevitBIMFusion/Commands/Dispatched/WorkerCommand.cs`](../RevitBIMFusion/Commands/Dispatched/WorkerCommand.cs)) — единственная Revit-команда хоста, `[Transaction(Manual)]` + `[Regeneration(Manual)]` (обязательны для Revit-рефлексии).
+`WorkerCommand : RevitApplicationCommand<WorkerCommandHandler>` ([`RevitBIMFusion/Commands/Dispatched/WorkerCommand.cs`](../RevitBIMFusion/Commands/Dispatched/WorkerCommand.cs)) — единственная Revit-команда хоста, `[Transaction(Manual)]` + `[Regeneration(Manual)]` (обязательны для Revit-рефлексии).
 
-`RevitCommand<THandler>.Execute` ([`RevitUtils/Commands/RevitCommand.cs`](../RevitUtils/Commands/RevitCommand.cs)):
+`WorkerCommand` наследует `RevitApplicationCommand<THandler>` ([`RevitUtils/Commands/RevitApplicationCommand.cs`](../RevitUtils/Commands/RevitApplicationCommand.cs)), а не `RevitCommand<THandler>`, потому что Worker сам открывает файл и не требует открытого проекта в Revit на момент вызова.
+
+`RevitApplicationCommand<THandler>.Execute` ([`RevitUtils/Commands/RevitApplicationCommand.cs`](../RevitUtils/Commands/RevitApplicationCommand.cs)):
 
 1. `ToolkitResolveScope.Enter(GetType())` — рефлективный мост к `Nice3point.Revit.Toolkit.Helpers.ResolveHelper.BeginAssemblyResolveScope`. На R23+ резолвит сборки из папки плагина; на R19 метод в тулките отсутствует → `NoOpDisposable`, шаг тихо пропускается.
-2. `CommandContext context = commandData.CreateContext()` — снимок `Document`/`UiDocument`/`ActiveView`/`Selection`.
-3. `THandler handler = commandData.ResolveHandler<THandler>()` — внутри это `HandlerRegistry.Resolve<THandler>()`.
-4. `handler.Execute(context, out message)`.
-5. Любое исключение (кроме `OutOfMemoryException`/`StackOverflowException`) — лог в `BimLogManager`, `message = ex.Message`, возврат `Result.Failed`. **Это единственная защита от необработанных исключений из хендлера** — см. «Известные ограничения».
+2. `THandler handler = HandlerRegistry.Resolve<THandler>()`.
+3. `handler.Execute(commandData, out message)` — `ExternalCommandData` передаётся напрямую; `CommandContext.Create()` **не вызывается** (нет требования к открытому документу).
+4. Любое исключение (кроме `OutOfMemoryException`/`StackOverflowException`) — лог в `BimLogManager`, `message = ex.Message`, возврат `Result.Failed`.
 
 ## Этап 3 — WorkerCommandHandler.Execute
 
 [`WorkerBridge/Commands/WorkerCommandHandler.cs`](../WorkerBridge/Commands/WorkerCommandHandler.cs):
 
-1. `TaskFilePathResolver.Resolve()` — см. Этап 3.1. `null` → `message = "Cancelled..."`, лог, **`return Result.Cancelled` без записи `ResultFile`** (это нормально только для ручной отладки; продакшен всегда передаёт task-файл).
-2. `TaskFileParser.Parse(taskFilePath)` — десериализация + валидация обязательных полей. **Вызывается до `try/finally`.** Если бросает исключение (невалидный JSON, отсутствует `commandText`/`filePath`/`resultFilePath`, некорректный `resultFilePath`) — оно вылетает из `Execute` необработанным на этом уровне и попадает только в catch из Этапа 2 (`RevitCommand<T>`). `ResultFile` в этом случае **не пишется**.
-3. `try`:
-   - `executor.Execute(application, task)` → `BimTaskExecutor` (Этап 4).
-   - `catch (Exception ex) when (не OOM/StackOverflow)`: если `ex is TypeInitializationException` с `InnerException`, берётся `InnerException` как первопричина; `WorkerErrorFormatter.FormatUserError(rootCause)` строит короткое русскоязычное сообщение; `resultFile = ResultFile.Failed(errorMessage, ex.ToString())`.
+Хендлер реализует `IApplicationCommandHandler` и принимает `ExternalCommandData` напрямую (не `CommandContext`).
+
+1. `TaskFilePathResolver.Resolve()` — см. Этап 3.1. `null` → `message = "Cancelled..."`, лог, **`return Result.Cancelled` без записи `ResultFile`** (нормально для интерактивной отмены диалога; продакшен всегда передаёт task-файл).
+2. `try` (внешний):
+   - Внутренний `try`: `TaskFileParser.Parse(taskFilePath)` — десериализация + валидация обязательных полей. Ошибка парсинга перехватывается внутренним `catch` → `return Result.Cancelled`, `ResultFile` **не пишется** (путь ещё не известен).
+   - `executor.Execute(commandData.Application, task)` → `BimTaskExecutor` (Этап 4).
+   - `catch (Exception ex) when (не OOM/StackOverflow)`: если `ex is TypeInitializationException` с `InnerException`, берётся `InnerException` как первопричина; `WorkerErrorFormatter.FormatUserError(rootCause)` строит короткое сообщение; `resultFile = ResultFile.Failed(errorMessage, ex.ToString())`.
    - `ResultMapper.ToRevitResult(resultFile)` → `(Result revitResult, string message)`.
-4. `finally` (выполняется всегда, кроме случая 1):
+3. `finally`:
    - `ResultFileWriter.WriteSafe(resultFilePath, resultFile, logger)` — атомарная запись, см. Этап 5.
-   - `PathHelper.CleanupFiles([taskFilePath])` — удаляет task-файл.
-   - `RevitFileHelper.CloseRevitApplication(application, document)`.
+   - `if (TaskFilePathResolver.IsHeadlessLaunch())` → `RevitFileHelper.CloseRevitApplication(commandData.Application)`. При интерактивном нажатии кнопки Revit остаётся открытым.
 
 ### Этап 3.1 — TaskFilePathResolver.Resolve()
 
 [`WorkerBridge/Services/TaskFilePathResolver.cs`](../WorkerBridge/Services/TaskFilePathResolver.cs):
 
 1. `Environment.GetCommandLineArgs()`.
-2. Единственная проверка фиксированной позиции: `args.Length >= 5 && args[1] == "/command" && args[4]` заканчивается на `.json`, путь валиден и существует на диске. **Не сканирует** остальные аргументы — если позиция 4 не подходит, сразу переходит к шагу 3.
-3. `PromptForTaskFile()`: на headless-хосте (`Environment.UserInteractive == false` — сервер/CI/Telegram-Worker) сразу возвращает `null`, чтобы не зависнуть на скрытом диалоге. Иначе показывает `OpenFileDialog`; `Cancel` → `null`.
+2. Проверка через `HasWorkerCliArgs(args)`: `args.Length >= 4 && args[1] == "/command" && args[2] == "WORKER"`. Если не совпадает — переходит к шагу 3 (интерактивный режим).
+3. Headless-путь (CLI): проверяет `args[3]` — должен заканчиваться на `.json`, быть валидным путём и существовать на диске. При несоответствии — переходит к шагу 4.
+4. `PromptForTaskFile()`: на headless-хосте (`Environment.UserInteractive == false` — сервер/CI/Telegram-Worker) сразу возвращает `null`, чтобы не зависнуть на скрытом диалоге. Иначе показывает `OpenFileDialog`; `Cancel` → `null`.
+
+`IsHeadlessLaunch()` вызывает `HasWorkerCliArgs(args)` повторно в `finally` — определяет, нужно ли завершать Revit после экспорта.
 
 ### Этап 4 — BimTaskExecutor.Execute
 
@@ -172,11 +177,9 @@ SheetProcessorBase.Execute(uidoc, request)
 
 `ResultFile.Status` — enum `Done`/`Failed`/`Cancelled`, сериализуется в `"done"`/`"failed"`/`"cancelled"` через `JsonStringEnumConverter(CamelCase)`.
 
-## Известные ограничения (актуально на 2026-06-22)
+## Известные ограничения (актуально на 2026-06-24)
 
 Зафиксированы при сверке документации с кодом — не исправлены, только задокументированы:
 
 1. **`ResultFile.OutputFiles` — это `string?`, не массив**, хотя имя поля во множественном числе. Вся цепочка (`ExportResult.OutputPath` → `BimTaskExecutor` → `ResultFile`) несёт ровно один путь. Для DWG (по файлу на лист) это путь к **каталогу**, а не список файлов листов — контракт сейчас не умеет сообщать пути отдельных DWG-файлов.
-2. **`TaskFileParser.Parse()` вызывается до `try/finally`** в `WorkerCommandHandler.Execute`. Ошибка парсинга (битый JSON, отсутствующее обязательное поле) выходит из метода необработанной и перехватывается только верхним `RevitCommand<T>` — `ResultFile` в этом случае не пишется, гарантия «результат всегда записывается» не выполняется для этой ветки.
-3. **`TaskFilePathResolver.Resolve()` проверяет фиксированную позицию `args[4]`**, а не сканирует аргументы командной строки. Пример CLI-вызова в `BimPluginContract.md` показывает только 4 позиции (exe, `/command`, commandText, taskFilePath) — на одну меньше, чем требует код. Стоит сверить с реальной командой запуска Revit у оркестратора.
-4. **Нет mock/тестового `IBimTaskExecutor` и `appsettings.json`.** `AppServices.CreateExecutor()` всегда создаёт `BimTaskExecutor` — конфигурация Production/Mock, которая раньше упоминалась в документации, в коде отсутствует.
+2. **Нет mock/тестового `IBimTaskExecutor` и `appsettings.json`.** `AppServices.CreateExecutor()` всегда создаёт `BimTaskExecutor` — конфигурация Production/Mock, которая раньше упоминалась в документации, в коде отсутствует.

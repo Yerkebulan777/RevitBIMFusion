@@ -15,6 +15,9 @@ public static class TaskFilePathResolver
     /// </summary>
     public const string DispatcherLiteral = "WORKER";
 
+    /// <summary>True when Revit was launched by the orchestrator via CLI (args[2] == "WORKER").</summary>
+    public static bool IsHeadlessLaunch() => HasWorkerCliArgs(Environment.GetCommandLineArgs());
+
     /// <summary>Возвращает абсолютный путь к task-файлу или null при отмене.</summary>
     public static string? Resolve()
     {
@@ -31,9 +34,7 @@ public static class TaskFilePathResolver
         // и add-in НЕ угадывает — он логирует и возвращает null.
         string[] args = Environment.GetCommandLineArgs();
 
-        if (args.Length < 4
-            || !args[1].Equals("/command", StringComparison.OrdinalIgnoreCase)
-            || !args[2].Equals(DispatcherLiteral, StringComparison.OrdinalIgnoreCase))
+        if (!HasWorkerCliArgs(args))
         {
             return PromptForTaskFile();
         }
@@ -45,6 +46,11 @@ public static class TaskFilePathResolver
             ? PromptForTaskFile()
             : candidate;
     }
+
+    private static bool HasWorkerCliArgs(string[] args) =>
+        args.Length >= 4
+        && args[1].Equals("/command", StringComparison.OrdinalIgnoreCase)
+        && args[2].Equals(DispatcherLiteral, StringComparison.OrdinalIgnoreCase);
 
     private static string? PromptForTaskFile()
     {

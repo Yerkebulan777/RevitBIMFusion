@@ -174,7 +174,11 @@ public static class SheetModelHelper
     {
         ElementId sortingParameterId = organization.SortingParameterId;
 
+#if NET5_0_OR_GREATER
+        var bip = (BuiltInParameter)(int)sortingParameterId.Value;
+#else
         var bip = (BuiltInParameter)sortingParameterId.IntegerValue;
+#endif
 
         Parameter? orgParameter = organization.FindParameter(bip);
 
