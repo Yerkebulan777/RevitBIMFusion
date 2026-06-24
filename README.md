@@ -51,9 +51,10 @@ dotnet build -c "Debug.R25"
 | [`Docs/CommandExecutionAlgorithm.md`](Docs/CommandExecutionAlgorithm.md) | Step-by-step trace of one command execution, from Revit startup to `ResultFile` |
 | [`Docs/BimPluginContract.md`](Docs/BimPluginContract.md) | `TaskFile`/`ResultFile` JSON contract for WorkerBridge |
 | [`Docs/TaskFile.schema.json`](Docs/TaskFile.schema.json), [`Docs/ResultFile.schema.json`](Docs/ResultFile.schema.json) | JSON Schema for the WorkerBridge contract |
-| [`Docs/Performance.md`](Docs/Performance.md) | Performance patterns |
+| [`Docs/Performance.md`](Docs/Performance.md) | Performance patterns & guidelines |
 | [`Docs/Recommendations.md`](Docs/Recommendations.md) | Strategic recommendations, risks, best practices |
-| [`Docs/USER_GUIDE.md`](Docs/USER_GUIDE.md) | User guide |
+| [`Docs/ExportDirectoryDuplication.md`](Docs/ExportDirectoryDuplication.md) | Analysis of export directory logic duplication |
+| [`Docs/USER_GUIDE.md`](Docs/USER_GUIDE.md) | End-user installation & usage guide |
 
 ### Module AGENTS.md for AI Agents
 

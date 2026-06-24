@@ -33,7 +33,7 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
                 logger.LogInformation(message);
                 return Result.Cancelled;
             }
-          
+
             try
             {
                 task = TaskFileParser.Parse(taskFilePath!);

@@ -29,7 +29,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
     {
         string tempPath = request.TempDirectory;
 
-        string exportDir = Path.Combine(request.BaseExportDirectory, FolderName);
+        string exportDir = GetExportDirectory(request);
 
         logger.LogInformation("PDF export TempPath: {TempPath}", PathHelper.SanitizeForLog(tempPath));
 
@@ -171,5 +171,6 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
         return ExportResult.Failure($"No sheets printed. {errors.ToStringWithSummary("All groups failed")}");
     }
 
-    protected override string GetExportDirectory(ExportRequest request) => throw new NotImplementedException();
+    protected override string GetExportDirectory(ExportRequest request) =>
+        Path.Combine(request.BaseExportDirectory, FolderName);
 }

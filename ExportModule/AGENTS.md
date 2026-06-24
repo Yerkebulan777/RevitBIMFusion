@@ -291,13 +291,13 @@ All critical and high M0 risks found in the full project pass were fixed. Remain
 ### Per-Group PDF Printing and Custom Formats (2026-06-16)
 
 - Added `PrintSettingsManager`.
-- Added `CustomPaperSizeManager` for ISO/custom size grouping and WinSpool `AddForm`.
+- Added `PaperSizeManager` for ISO/custom size grouping and WinSpool `AddForm`.
 - Added `PrinterApiWrapper` for winspool P/Invoke.
-- Added a `5 mm` sheet-size tolerance in `CustomPaperSizeManager`.
+- Added a `5 mm` sheet-size tolerance in `PaperSizeManager`.
 - Changed `PrinterPdfProcessor.CanExport` to check installed PDF24/PDFCreator printers.
 - Added conditional `System.Drawing.Common` for `net8.0-windows7.0`.
 
-### Critical Fix in `CustomPaperSizeManager` (2026-06-17)
+### Critical Fix in `PaperSizeManager` (2026-06-17)
 
 - Fixed `FindPaper` by assigning `matchedPaper = size`.
 - Removed unconditional trailing `throw InvalidOperationException` from `GetOrCreatePaperSize`.
@@ -310,25 +310,25 @@ All critical and high M0 risks found in the full project pass were fixed. Remain
 - Added `VirtualPrinterQueue` with `WaitHandle.WaitAny` over named mutexes.
 - Added `VirtualPrinterBase`, `Pdf24VirtualPrinter`, and `PdfCreatorVirtualPrinter`.
 - Removed configured PDF printer name; printer selection is dynamic.
-- Replaced `CustomPaperSizeManager.IsPrinterInstalled()` with `VirtualPrinterBase.IsInstalled()`.
-- Added `printerName` parameter to `CustomPaperSizeManager.Group`.
+- Replaced `PaperSizeManager.IsPrinterInstalled()` with `VirtualPrinterBase.IsInstalled()`.
+- Added `printerName` parameter to `PaperSizeManager.Group`.
 
 ### PDF Correctness Cleanup (2026-06-17)
 
 - `PrinterPdfProcessor` now respects `ExportRequest.StopOnFirstError` for PDF sheet printing.
 - Missing/uncreatable paper sizes now produce an explicit export error instead of silently skipping a format group.
-- `CustomPaperSizeManager.Group` groups by format, orientation, and color so portrait/landscape sheets with the same physical size receive separate print settings.
+- `SheetFormatGrouper.Group` groups by format, orientation, and color so portrait/landscape sheets with the same physical size receive separate print settings.
 - Removed stale PDF config DTO references from docs; that class no longer exists.
 
 ### Removed Color from Grouping Key (2026-06-19)
 
-- Printer color mode is one value per export, so grouping by `IsColorEnabled` was pointless — `CustomPaperSizeManager.Group` now groups by format and orientation only.
+- Printer color mode is one value per export, so grouping by `IsColorEnabled` was pointless — `SheetFormatGrouper.Group` now groups by format and orientation only.
 - Removed `SheetFormatGroup.IsColorEnabled`.
 - Added `PrintSettingsManager.SetColorMode(doc, printerName, isColorEnabled)`; `PrinterPdfProcessor` calls it once before the format-group loop instead of re-applying `ColorDepth` per group.
 
 ### Printer Stack Simplification (2026-06-22)
 
-- `CustomPaperSizeManager` renamed to `PaperSizeManager` in an earlier, separate change (this doc had not caught up — fixed now).
+- ~~`CustomPaperSizeManager` renamed to `PaperSizeManager` in an earlier, separate change (this doc had not caught up — fixed now).~~
 - Extracted `EnsureSelected(printManager, printerName)` from inline code in `PrinterPdfProcessor.SetupPrintManager` and from the old `PrintSettingsManager.EnsurePrinterSelected`. Driver selection and print-parameter setup are different concerns; the method lives on `PrintSettingsManager` (no separate `PrintDriverSelector` class).
 - Added `VirtualPrinterBase.OpenKeyOrThrow`/`TryOpenKeyForRestore` registry helpers; removed 4 duplicated try/catch blocks from `Pdf24VirtualPrinter`/`PdfCreatorVirtualPrinter`.
 - Simplified `VirtualPrinterQueue`: merged parallel `_installed`/`_mutexes` arrays into one `(Printer, Mutex)[]`; removed a no-op mutex-disposal branch in the `AbandonedMutexException` handler (disposing a never-acquired local `Mutex` handle has no effect on other processes — the original "prevent deadlock" comment was incorrect).

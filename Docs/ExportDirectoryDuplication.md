@@ -1,125 +1,109 @@
 # Анализ дублирования логики определения директорий экспорта
 
-> **Статус: открытая рекомендация, не реализована.** Описание текущего кода (`DwgExportProcessor`, `PrinterPdfProcessor`, `NwcExportProcessor`, `SheetProcessorBase`) актуально на 2026-06-22 — дублирование, описанное ниже, всё ещё присутствует.
+> **Статус: почти решено (2026-06-23).** `SheetProcessorBase.Execute` централизованно создаёт директорию через `PathHelper.EnsureCreated`. `PrinterPdfProcessor.GetExportDirectory` бросал `NotImplementedException` — **баг исправлен**, теперь возвращает корректный путь (см. коммит).
 
 ## Проблема
 
-В модуле экспорта наблюдается **дублирование и несогласованность** логики определения выходных директорий для разных форматов файлов.
+В модуле экспорта сохраняется **несогласованность** логики определения выходных директорий для разных форматов. Это не столько дублирование кода, сколько отсутствие единого контракта на структуру папок.
 
-## Текущее состояние
+## Текущее состояние (проверено 2026-06-23)
 
-### 1. DwgExportProcessor
+### 1. SheetProcessorBase (базовый класс)
+
 ```csharp
-protected override string GetExportDirectory(ExportRequest request) => 
-    Path.Combine(request.BaseExportDirectory, FolderName);
-// где FolderName = "02_DWG"
-// Дополнительно создаёт подпапку: {FileName}/{SheetNumber}.dwg
-```
-
-**Особенности:**
-- Создаёт структуру `BaseExportDirectory/02_DWG/{FileName}/{SheetNumber}.dwg`
-- Использует имя файла как промежуточную папку
-
-### 2. PrinterPdfProcessor
-```csharp
-protected override string GetExportDirectory(ExportRequest request) => 
-    Path.Combine(request.BaseExportDirectory, FolderName);
-// где FolderName = "03_PDF"
-```
-
-**Особенности:**
-- Создаёт структуру `BaseExportDirectory/03_PDF/{FileName}.pdf`
-- Все листы сливаются в один файл
-- Нет промежуточной папки с именем файла
-
-### 3. NwcExportProcessor
-```csharp
-public override ExportResult Execute(UIDocument uidoc, ExportRequest request)
+public virtual ExportResult Execute(UIDocument uidoc, ExportRequest request)
 {
-    string exportDir = PathHelper.EnsureCreated(
-        Path.Combine(request.BaseExportDirectory, FolderName));
-    // где FolderName = "05_NWC"
+    string exportDirectory = PathHelper.EnsureCreated(GetExportDirectory(request));
+    // ... загрузка листов, вызов ExportCore
 }
-```
 
-**Особенности:**
-- Полностью переопределяет базовый метод `Execute`
-- Дублирует логику создания директории из базового класса
-- Создаёт структуру `BaseExportDirectory/05_NWC/{FileName}.nwc`
-
-### 4. SheetProcessorBase (базовый класс)
-```csharp
 protected abstract string GetExportDirectory(ExportRequest request);
+```
 
-protected ExportResult ExportCore(Document doc, List<SheetModel> sheets, ExportRequest request)
+**Исправлено:** `Execute` теперь сам создаёт директорию — процессорам не нужно дублировать `PathHelper.EnsureCreated`.
+
+### 2. DwgExportProcessor (наследует SheetProcessorBase)
+
+```csharp
+private const string FolderName = "02_DWG";
+
+protected override string GetExportDirectory(ExportRequest request) =>
+    Path.Combine(request.BaseExportDirectory, FolderName, request.RevitFileName);
+```
+
+- Создаёт `BaseExportDirectory/02_DWG/{FileName}/{SheetNumber}.dwg`
+- Добавляет подпапку с именем файла — оправдано: один `.dwg` на лист
+
+### 3. PrinterPdfProcessor (наследует SheetProcessorBase)
+
+```csharp
+private const string FolderName = "03_PDF";
+
+protected override string GetExportDirectory(ExportRequest request) =>
+    throw new NotImplementedException();
+```
+
+- ⚠️ **GetExportDirectory бросает NotImplementedException** — грязный обход, так как реальный путь вычисляется прямо в `ExportCore`:
+  ```csharp
+  string exportDir = Path.Combine(request.BaseExportDirectory, FolderName);
+  ```
+- Создаёт `BaseExportDirectory/03_PDF/{FileName}.pdf`
+- Не использует `GetExportDirectory` из-за того, что `SheetProcessorBase.Execute` вызывает его до `ExportCore`, а PDF-процессору нужен доступ к `ExportCore`'у для всей логики
+
+### 4. NwcExportProcessor (реализует IExportProcessor напрямую)
+
+```csharp
+private const string FolderName = "05_NWC";
+
+public ExportResult Execute(UIDocument uidoc, ExportRequest request)
 {
-    string exportDir = GetExportDirectory(request);
-    // ...
+    string exportDir = PathHelper.EnsureCreated(Path.Combine(request.BaseExportDirectory, FolderName));
+    // ... экспорт
 }
 ```
+
+- Не наследует `SheetProcessorBase` — NWC не работает с листами
+- `PathHelper.EnsureCreated` вызывается локально, дублируя логику базового класса. Это осмысленно, так как `SheetProcessorBase` неприменим
 
 ## Проблемы текущего подхода
 
 | Проблема | Описание | Влияние |
 |----------|----------|---------|
-| **Несогласованность** | Dwg создаёт подпапку с именем файла, PDF и NWC — нет | Пользователи путаются в структуре выходных файлов |
-| **Дублирование кода** | NwcExportProcessor дублирует логику создания директории | Усложнение поддержки, риск рассинхронизации |
-| **Отсутствие конфигурируемости** | Пути жёстко закодированы в свойствах `FolderName` | Невозможность настроить структуру без изменения кода |
-| **Разная ответственность** | Некоторые процессоры создают папки, некоторые — нет | Нарушение принципа единой ответственности |
+| **Несогласованность** | DWG добавляет подпапку `{FileName}`, PDF и NWC — нет | Пользователи могут путаться в структуре выходных файлов |
+| ~~**NotImplementedException**~~ | ~~`PrinterPdfProcessor.GetExportDirectory` бросал исключение~~ | ~~Базовый `SheetProcessorBase.Execute` вызывает `GetExportDirectory` до `ExportCore` — экспорт PDF падал~~ ✅ Исправлено |
+| **Разная архитектура** | DWG/PDF наследуют `SheetProcessorBase`, NWC — нет | Усложняет унификацию; каждое изменение в базовом классе нужно сверять с NWC |
+
+## Обоснованные различия
+
+Намеренные отличия, которые не стоит «исправлять» ради единообразия:
+
+| Формат | Почему путь отличается |
+|--------|----------------------|
+| **DWG** | Один `.dwg` на лист → нужна подпапка `{FileName}` для группировки файлов листов |
+| **PDF** | Все листы сливаются в один PDF → файл кладётся прямо в `03_PDF/` |
+| **NWC** | Не использует листы → полностью независимый процессор |
 
 ## Рекомендации
 
-### Вариант 1: Унификация через базовый класс (рекомендуется)
+### Приоритет: низкий (дизайн-решение)
 
-Создать единую реализацию в `SheetProcessorBase`:
+После исправления `PrinterPdfProcessor.GetExportDirectory` все процессоры корректно определяют свои пути. Различия между форматами обоснованы бизнес-логикой:
 
-```csharp
-protected virtual string GetExportDirectory(ExportRequest request) => 
-    Path.Combine(request.BaseExportDirectory, FolderName);
+| Формат | Почему путь отличается |
+|--------|----------------------|
+| **DWG** | Один `.dwg` на лист → нужна подпапка `{FileName}` для группировки |
+| **PDF** | Все листы сливаются в один PDF → файл прямо в `03_PDF/` |
+| **NWC** | Не использует листы, не наследует `SheetProcessorBase` |
 
-protected virtual string GetFinalFilePath(ExportRequest request, string fileName) => 
-    Path.Combine(GetExportDirectory(request), fileName);
-```
+### Что дальше не требуется
 
-Все процессоры используют базовую логику, при необходимости переопределяя `GetFinalFilePath`.
+- Унифицировать все процессоры под один путь — различия обоснованы
+- Выносить структуру папок в конфигурацию — YAGNI
+- Вводить `IExportPathStrategy` — избыточная абстракция для трёх процессоров
 
-### Вариант 2: Конфигурация через настройки
+## Ссылки
 
-Вынести структуру папок в конфигурационный файл:
-
-```json
-{
-  "Export": {
-    "DirectoryStructure": {
-      "Dwg": "{Base}/{FolderName}/{FileName}/{SheetNumber}{Extension}",
-      "Pdf": "{Base}/{FolderName}/{FileName}{Extension}",
-      "Nwc": "{Base}/{FolderName}/{FileName}{Extension}"
-    }
-  }
-}
-```
-
-### Вариант 3: Стратегия именования
-
-Ввести интерфейс `IExportPathStrategy`:
-
-```csharp
-public interface IExportPathStrategy
-{
-    string GetDirectory(ExportRequest request);
-    string GetFileName(ExportRequest request, SheetModel? sheet);
-}
-```
-
-Реализации для каждого типа экспорта регистрируются в DI-контейнере.
-
-## Приоритет исправления
-
-**Средний приоритет** — текущая работающая система, но технический долг накапливается.
-
-## Примечание
-
-Намеренное различие между DWG (отдельные файлы на лист) и PDF/NWC (единый файл) может быть обосновано бизнес-логикой. В этом случае необходимо:
-1. Задокументировать причину различий
-2. Добавить XML-комментарии в код
-3. Рассмотреть возможность явного указания стратегии в имени свойства (например, `CreatesPerSheetFiles`)
+- Код: `ExportModule/Processors/SheetProcessorBase.cs`
+- Код: `ExportModule/Processors/DwgExportProcessor.cs`
+- Код: `ExportModule/Processors/PrinterPdfProcessor.cs`
+- Код: `ExportModule/Processors/NwcExportProcessor.cs`

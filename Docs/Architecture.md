@@ -61,16 +61,16 @@ GitHub Actions workflow: `.github/workflows/build.yml`
 ```
 Revit loads the add-in
   └─ Application.OnStartup()
-       ├─ AssemblyResolver.Install()         -> RevitUtils.Hosting; MUST run first (see below)
+       ├─ AssemblyResolver.Install()         -> RevitUtils.Hosting; MUST run first
        ├─ AppServices.Initialize()           -> services + HandlerRegistry resolver
        └─ RibbonPanelBuilder.Create()        -> single Worker ribbon button
 ```
 
-> `AssemblyResolver.Install()` runs before `AppServices.Initialize()` because the composition root transitively pulls in `Microsoft.Extensions.Logging`/`System.Text.Json`, which can already be loaded at an incompatible version by another Revit add-in sharing the same `AppDomain`. Details: [`RevitUtils/AGENTS.md → Hosting`](../RevitUtils/AGENTS.md).
+> `AssemblyResolver.Install()` runs before `AppServices.Initialize()` — the composition root pulls in `Microsoft.Extensions.Logging`/`System.Text.Json`, which another add-in may have already loaded at an incompatible version. Details: [`RevitUtils/AGENTS.md → Hosting`](../RevitUtils/AGENTS.md).
 >
-> The single dispatched command (`WorkerCommand`) is wrapped in a `ToolkitResolveScope` (see `RevitUtils/AGENTS.md → Commands`). On R23+ the scope delegates to `Nice3point.Revit.Toolkit.Helpers.ResolveHelper.BeginAssemblyResolveScope` for plugin-folder assembly resolution; on R19 the scope is a no-op because the API is absent in the 2019.x toolkit.
+> The dispatched command (`WorkerCommand`) runs inside a `ToolkitResolveScope` (see [`RevitUtils/AGENTS.md → Commands`](../RevitUtils/AGENTS.md#commands)).
 
-Full step-by-step trace from Revit startup through a Worker command execution: [`Docs/CommandExecutionAlgorithm.md`](CommandExecutionAlgorithm.md).
+Full step-by-step execution trace: [`Docs/CommandExecutionAlgorithm.md`](CommandExecutionAlgorithm.md).
 
 ## Command Pattern
 
@@ -147,25 +147,13 @@ Logging conventions (structured placeholders, levels, rules): [`CLAUDE.md → Lo
 
 ### ExportModule
 
-Exports documents to PDF through virtual printers, DWG, and NWC. Reachable only through the
-WorkerBridge — the module has no ribbon buttons of its own.
+Exports documents to PDF (virtual printer + iTextSharp merge), DWG (per-sheet `.dwg` files), and NWC (Navisworks 3D view export). Reachable only through the WorkerBridge — no ribbon buttons of its own.
 
-```
-WorkerCommand
-  └─ WorkerCommandHandler
-       └─ IBimTaskExecutor → BimTaskExecutor
-            └─ ExportCoordinator [processors supplied by AppServices]
-                 ├─ PrinterPdfProcessor
-                 ├─ DwgExportProcessor
-                 └─ NwcExportProcessor
-```
+- **Processors:** `PrinterPdfProcessor`, `DwgExportProcessor`, `NwcExportProcessor` — all implement `IExportProcessor`.
+- **Orchestration:** `ExportCoordinator` selects the processor by `ExportType`.
+- **Adding a format:** Implement `IExportProcessor` → add `ExportType` value → register in `AppServices.Initialize()` → add to `BimTaskExecutor._commandMap`. No ribbon button needed.
 
-The old internal Revit PDF exporter (`PDFExportOptions`, `doc.Export`) has been removed. `PrinterPdfProcessor` prints each sheet to a temporary PDF through a virtual printer and merges results through iTextSharp. PDF export is available on all supported Revit versions, including 2019.
-
-Adding a new format means implementing `IExportProcessor`, adding a value to `ExportType`,
-constructing the processor in `AppServices.Initialize()`, and adding the command name to
-`BimTaskExecutor._commandMap`. No ribbon button or dispatched command is needed — the format
-becomes reachable through `task.commandText` in the Worker's `TaskFile`.
+> Detailed structure, print pipeline, and per-group flow: [`ExportModule/AGENTS.md`](../ExportModule/AGENTS.md).
 
 ## Bridges
 
