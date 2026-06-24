@@ -3,11 +3,7 @@
        CentralPackageFloatingVersionsEnabled stays ON so the Nice3point.Revit.*
        floating versions ($(RevitVersion).*) keep working. The
        Microsoft.Extensions.* family is pinned to 8.0.x via
-       PackageVersion entries below, and the host RevitBIMFusion.csproj
-       also adds exact VersionOverride ranges on the direct Microsoft.Extensions.*
-       references; without that override the resolver floors PackageVersion
-       and still upgrades to 9.0.0 because CentralPackageFloatingVersionsEnabled
-       treats plain 8.0.x versions as minimums. -->
+       PackageVersion entries below. -->
   <PropertyGroup>
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
     <CentralPackageFloatingVersionsEnabled>true</CentralPackageFloatingVersionsEnabled>
@@ -25,7 +21,6 @@
     <PackageVersion Include="Nice3point.Revit.Api.UIFrameworkServices" Version="$(RevitVersion).*" Condition="$(RevitVersion) != ''" />
     <!-- Logging: ILogger<T> surface (abstractions only, no DI container). -->
     <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="[8.0.2]" />
-    <PackageVersion Include="System.Text.Json" Version="9.0.3" />
     <!-- PDF (M2.6: iTextSharp 5.5.13.5 — LGPL/MPL, stable, supports net47+net48+netstandard2.0. Same lib as working RevitBIMTool reference). -->
     <PackageVersion Include="iTextSharp" Version="5.5.13.5" />
     <!-- M2.6 follow-up: System.Drawing.Printing (PrinterSettings/PaperSize/KnownPaperSize).

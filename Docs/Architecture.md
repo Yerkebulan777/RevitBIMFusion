@@ -8,7 +8,7 @@ RevitBIMFusion.sln
 ├── CommonUtils/             # Infrastructure: logging and file utilities
 ├── RevitUtils/              # Infrastructure: commands + Revit API helpers
 ├── ExportModule/            # Feature module: PDF/DWG/NWC export
-└── WorkerBridge/            # Bridge adapter: JSON contract tasks (TaskFile/ResultFile)
+└── WorkerBridge/            # Bridge adapter: XML contract tasks (TaskFile/ResultFile)
 ```
 
 The structure is intentionally flat: all five projects are at the solution root. Host / Module / Bridge / Infrastructure are conceptual categories, not folder names. If the project later gains another bridge or several feature modules, introduce `Bridges/` and `Modules/` folders.
@@ -66,7 +66,7 @@ Revit loads the add-in
        └─ RibbonPanelBuilder.Create()        -> single Worker ribbon button
 ```
 
-> `AssemblyResolver.Install()` runs before `AppServices.Initialize()` — the composition root pulls in `Microsoft.Extensions.Logging`/`System.Text.Json`, which another add-in may have already loaded at an incompatible version. Details: [`RevitUtils/AGENTS.md → Hosting`](../RevitUtils/AGENTS.md).
+> `AssemblyResolver.Install()` runs before `AppServices.Initialize()` — the composition root pulls in `Microsoft.Extensions.Logging`, which another add-in may have already loaded at an incompatible version. Details: [`RevitUtils/AGENTS.md → Hosting`](../RevitUtils/AGENTS.md).
 >
 > The dispatched command (`WorkerCommand`) runs inside a `ToolkitResolveScope` (see [`RevitUtils/AGENTS.md → Commands`](../RevitUtils/AGENTS.md#commands)).
 
@@ -185,7 +185,7 @@ Exports documents to PDF (virtual printer + iTextSharp merge), DWG (per-sheet `.
 
 ### WorkerBridge
 
-Accepts tasks through the JSON contract (`TaskFile` / `ResultFile`). Full specification: [`Docs/BimPluginContract.md`](BimPluginContract.md).
+Accepts tasks through the XML contract (`TaskFile` / `ResultFile`). Full specification: [`Docs/BimPluginContract.md`](BimPluginContract.md).
 
 ```
 WorkerCommand

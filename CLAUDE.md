@@ -132,7 +132,7 @@ public sealed class MyHandler(ILogger<MyHandler> logger, MyService service) : IC
 
 ### Feature Modules
 - **ExportModule**: Export to various formats (PDF, DWG, NWC) via `ExportCoordinator` + `IExportProcessor` implementations
-- **WorkerBridge**: BIM Worker contract implementation (`TaskFile` / `ResultFile` JSON; see [`Docs/BimPluginContract.md`](Docs/BimPluginContract.md)); production executor `BimTaskExecutor` in host (`RevitBIMFusion/Infrastructure/Worker/`)
+- **WorkerBridge**: BIM Worker contract implementation (`TaskFile` / `ResultFile` XML; see [`Docs/BimPluginContract.md`](Docs/BimPluginContract.md)); production executor `BimTaskExecutor` in host (`RevitBIMFusion/Infrastructure/Worker/`)
 
 ## Key Configuration Files
 
@@ -151,7 +151,7 @@ See [CODESTYLEGUIDE.md](CODESTYLEGUIDE.md) — programming priorities (stability
 - **ALWAYS read the relevant `AGENTS.md` before touching a module** — it contains constraints not obvious from the code.
 - **ALWAYS update documentation when making changes**: if you add/remove/rename a class, method, public API, or configuration, update the corresponding `AGENTS.md` or `Docs/*.md` file in the same commit.
 - When adding a new module, create its `AGENTS.md` following the structure of existing ones.
-- When changing contract formats (e.g. `TaskFile`/`ResultFile` JSON), update [`Docs/BimPluginContract.md`](Docs/BimPluginContract.md).
+- When changing contract formats (e.g. `TaskFile`/`ResultFile` XML), update [`Docs/BimPluginContract.md`](Docs/BimPluginContract.md).
 - When changing the architecture, startup flow, or command pattern, update [`Docs/Architecture.md`](Docs/Architecture.md).
 - Stale documentation is treated as a bug — a PR that changes behaviour without updating docs will be rejected.
 
@@ -179,7 +179,7 @@ Each module has its own `AGENTS.md` — load only what's relevant to the task to
 
 - [`Docs/Architecture.md`](Docs/Architecture.md) — solution structure, startup flow, command pattern
 - [`Docs/CommandExecutionAlgorithm.md`](Docs/CommandExecutionAlgorithm.md) — step-by-step trace of one command execution, from Revit startup to `ResultFile`
-- [`Docs/BimPluginContract.md`](Docs/BimPluginContract.md) — TaskFile/ResultFile JSON contract (WorkerBridge)
+- [`Docs/BimPluginContract.md`](Docs/BimPluginContract.md) — TaskFile/ResultFile XML contract (WorkerBridge)
 - [`Docs/Performance.md`](Docs/Performance.md) — performance patterns for large Revit models
 - [`Docs/Recommendations.md`](Docs/Recommendations.md) — strategic recommendations, risk assessment, best practices audit
 - [`Docs/USER_GUIDE.md`](Docs/USER_GUIDE.md) — end-user installation and usage guide
@@ -187,7 +187,7 @@ Each module has its own `AGENTS.md` — load only what's relevant to the task to
 <!-- gitnexus:start -->
 # GitNexus — Code Intelligence
 
-This project is indexed by GitNexus as **RevitBIMFusion** (1194 symbols, 2313 relationships, 99 execution flows). Use the GitNexus MCP tools to understand code, assess impact, and navigate safely.
+This project is indexed by GitNexus as **RevitBIMFusion** (1217 symbols, 2339 relationships, 100 execution flows). Use the GitNexus MCP tools to understand code, assess impact, and navigate safely.
 
 > Index stale? Run `node .gitnexus/run.cjs analyze` from the project root — it auto-selects an available runner. No `.gitnexus/run.cjs` yet? `npx gitnexus analyze` (npm 11 crash → `npm i -g gitnexus`; #1939).
 

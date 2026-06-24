@@ -61,7 +61,7 @@ See [`CODESTYLEGUIDE.md`](CODESTYLEGUIDE.md) for all coding conventions.
 1. Branch from `master`.
 2. Build all three key configurations: `Debug.R19`, `Debug.R23`, `Debug.R26`.
 3. New modules require a module-level `AGENTS.md`.
-4. WorkerBridge production changes must be checked against `Docs/BimPluginContract.md` and JSON Schema.
+4. WorkerBridge production changes must be checked against `Docs/BimPluginContract.md` and XML Schema.
 5. If `CHANGELOG.md` is added later, update `[Unreleased]` for user-facing changes.
 
 ## PR Review Checklist

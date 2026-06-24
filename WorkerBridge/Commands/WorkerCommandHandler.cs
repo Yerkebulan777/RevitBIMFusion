@@ -2,7 +2,6 @@ using Autodesk.Revit.UI;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Commands;
 using RevitUtils.Helpers;
-using System.Text.Json;
 using WorkerBridge.Core;
 using WorkerBridge.Services;
 
@@ -80,7 +79,7 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
         finally
         {
             // ── 4. Atomic write ResultFile (best-effort, never throws) ───────
-            // Очистку task.json делает orchestrator (контракт §TaskFile Location Rules);
+            // Очистку task.xml делает orchestrator (контракт §TaskFile Location Rules);
             // add-in НИКОГДА не удаляет task-файл.
             if (resultFilePath is not null)
             {
@@ -104,5 +103,6 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
         }
     }
 
-    private static bool GetBoolOption(JsonElement? options, string name) => options is { ValueKind: JsonValueKind.Object } obj && obj.TryGetProperty(name, out JsonElement value) && value.ValueKind == JsonValueKind.True;
+    private static bool GetBoolOption(IReadOnlyDictionary<string, string> options, string name) =>
+        options.TryGetValue(name, out string? value) && bool.TryParse(value, out bool result) && result;
 }

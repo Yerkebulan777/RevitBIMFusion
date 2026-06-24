@@ -63,7 +63,7 @@ Additional rules:
 ## 3. Process Recommendations
 
 - Before PR review, build `Debug.R19`, `Debug.R23`, and `Debug.R26`.
-- For WorkerBridge changes, verify JSON Schema and `Docs/BimPluginContract.md`.
+- For WorkerBridge changes, verify XML Schema and `Docs/BimPluginContract.md`.
 - Update user-facing documentation when behavior changes.
 - Treat explicitly dated audit documents as historical snapshots.
 

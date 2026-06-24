@@ -1,6 +1,6 @@
 # RevitBIMFusion — User Guide
 
-**RevitBIMFusion** is an Autodesk Revit add-in for Revit 2019-2026. It exposes a single **Worker** button; all exports (PDF, DWG, NWC) are driven by an external orchestrator through the `TaskFile`/`ResultFile` JSON contract. The add-in has no per-format buttons on the ribbon.
+**RevitBIMFusion** is an Autodesk Revit add-in for Revit 2019-2026. It exposes a single **Worker** button; all exports (PDF, DWG, NWC) are driven by an external orchestrator through the `TaskFile`/`ResultFile` XML contract. The add-in has no per-format buttons on the ribbon.
 
 ---
 
@@ -42,7 +42,7 @@ After installation, Revit shows the **RevitBIMFusion** ribbon tab with a single 
 There is no per-format button on the ribbon. All exports go through the WorkerBridge: the
 external orchestrator starts Revit with a `TaskFile`, the add-in runs the export, and the
 result is written back as a `ResultFile`. Manual debugging is also possible from the ribbon:
-clicking **Worker** opens a file dialog to pick a `TaskFile` JSON.
+clicking **Worker** opens a file dialog to pick a `TaskFile` XML.
 
 ### Worker Flow (Production)
 
@@ -51,13 +51,13 @@ clicking **Worker** opens a file dialog to pick a `TaskFile` JSON.
 2. The add-in opens the requested `TaskFile.FilePath` with safe `OpenOptions`
    (audit, detach from central) and runs the export.
 3. The result is written atomically to `TaskFile.ResultFilePath`. The orchestrator
-   reads the `ResultFile` JSON for status, output paths, and error details.
+   reads the `ResultFile` XML for status, output paths, and error details.
 
 ### Worker Flow (Manual Debug)
 
 1. Open a project in Revit.
 2. Click the **Worker** button on the **RevitBIMFusion** tab.
-3. Pick a `TaskFile` JSON. The add-in runs the export against the active document.
+3. Pick a `TaskFile` XML. The add-in runs the export against the active document.
 4. Files are written to the `Export` folder next to the Revit project:
 
 ```
@@ -116,16 +116,16 @@ Logs are retained for **31 days**. Each file is capped at **10 MB**.
 ## Worker Mode for Automation
 
 RevitBIMFusion is built around the **BIM Worker** mode: an external orchestrator starts
-Revit and sends export commands through JSON files. The **Worker** ribbon button exists
+Revit and sends export commands through XML files. The **Worker** ribbon button exists
 to support manual debugging — the add-in has no other UI surface for export.
 
 In this mode:
 - Revit starts with Worker task CLI arguments.
-- Commands arrive through `TaskFile` JSON.
-- Results are written to `ResultFile` JSON.
+- Commands arrive through `TaskFile` XML.
+- Results are written to `ResultFile` XML.
 - Logs are written to `WorkerBridge.log`.
 
-For the full JSON contract see [`BimPluginContract.md`](BimPluginContract.md).
+For the full XML contract see [`BimPluginContract.md`](BimPluginContract.md).
 
 ---
 

@@ -11,7 +11,7 @@ public static class TaskFilePathResolver
     /// Фиксированный литерал, который orchestrator передаёт в argv на позиции 2.
     /// Регистрируется в Revit .addin-манифесте как <c>&lt;CommandName&gt;</c> через
     /// <c>Nice3point.Revit.Toolkit</c> и не меняется между запусками. Реальный тип
-    /// команды (PDF / DWG / NWC) лежит в <c>task.json → commandText</c>, а не в argv.
+    /// команды (PDF / DWG / NWC) лежит в <c>task.xml → commandText</c>, а не в argv.
     /// </summary>
     public const string DispatcherLiteral = "WORKER";
 
@@ -26,11 +26,11 @@ public static class TaskFilePathResolver
         //   args[0] = Revit.exe
         //   args[1] = "/command"      — обязательный флаг Revit API
         //   args[2] = "WORKER"        — фиксированный dispatcher, см. DispatcherLiteral
-        //   args[3] = <path to task.json>
+        //   args[3] = <path to task.xml>
         //
         // Никаких дополнительных флагов orchestrator не передаёт. Это даёт нам
         // стабильную позиционную схему: если argv содержит лишний слот между
-        // dispatcher'ом и task.json, это нарушение контракта со стороны orchestrator'а,
+        // dispatcher'ом и task.xml, это нарушение контракта со стороны orchestrator'а,
         // и add-in НЕ угадывает — он логирует и возвращает null.
         string[] args = Environment.GetCommandLineArgs();
 
@@ -40,7 +40,7 @@ public static class TaskFilePathResolver
         }
 
         string candidate = args[3];
-        return !candidate.EndsWith(".json", StringComparison.OrdinalIgnoreCase)
+        return !candidate.EndsWith(".xml", StringComparison.OrdinalIgnoreCase)
             || !PathHelper.IsValidFilePath(candidate)
             || !File.Exists(candidate)
             ? PromptForTaskFile()
@@ -68,7 +68,7 @@ public static class TaskFilePathResolver
         OpenFileDialog dlg = new()
         {
             Title = "Select Worker Task File",
-            Filter = "Task JSON files (*.json)|*.json|All files (*.*)|*.*",
+            Filter = "Task XML files (*.xml)|*.xml|All files (*.*)|*.*",
             CheckFileExists = true,
             Multiselect = false,
         };

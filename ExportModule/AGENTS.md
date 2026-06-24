@@ -250,7 +250,7 @@ All critical and high M0 risks found in the full project pass were fixed. Remain
 
 ### Medium
 
-- `TaskFile.options` is a closed contract whitelist. `BimTaskExecutor` reads only `continueOnError`; `openFolder`, `addBookmarks`, `paperFormat`, `orientation`, and `dpi` are not part of the TaskFile contract.
+- `TaskFile.options` is a closed XML contract whitelist. `BimTaskExecutor` reads only `continueOnError`; `openFolder`, `addBookmarks`, `paperFormat`, `orientation`, and `dpi` are not part of the TaskFile contract.
 - `Thread.Sleep(1000)` remains in `PathHelper.cs` and `RevitFileHelper.cs` for file-operation waits. Review in M2/M6.
 
 ### Low

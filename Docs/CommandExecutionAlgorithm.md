@@ -1,6 +1,6 @@
 # Алгоритм выполнения команд
 
-Сквозная трасса одного запуска: от старта Revit до записи `ResultFile`. Каждый шаг — точная ссылка на класс/метод в текущем коде (проверено 2026-06-23). Архитектурный обзор и обоснования решений — в [`Architecture.md`](Architecture.md); полный JSON-контракт — в [`BimPluginContract.md`](BimPluginContract.md). Этот файл — алгоритм, не архитектура: что вызывается, в каком порядке, что происходит на каждой ветке (успех/отмена/ошибка).
+Сквозная трасса одного запуска: от старта Revit до записи `ResultFile`. Каждый шаг — точная ссылка на класс/метод в текущем коде (проверено 2026-06-24). Архитектурный обзор и обоснования решений — в [`Architecture.md`](Architecture.md); полный XML-контракт — в [`BimPluginContract.md`](BimPluginContract.md). Этот файл — алгоритм, не архитектура: что вызывается, в каком порядке, что происходит на каждой ветке (успех/отмена/ошибка).
 
 ## Общая схема
 
@@ -48,7 +48,7 @@ Revit.exe запускается (Worker-оркестратор передаёт
 
 `Application.OnStartup()` ([`RevitBIMFusion/Application.cs`](../RevitBIMFusion/Application.cs)):
 
-1. `AssemblyResolver.Install()` — **должен** выполниться первым. Регистрирует `AppDomain.AssemblyResolve` и заранее подгружает «проблемные» сборки (`System.Text.Json`, `Microsoft.Extensions.Logging*`, `System.Diagnostics.DiagnosticSource` и др.), которые другие Revit-плагины могут успеть загрузить в неподходящей версии раньше нас. `AppServices.Initialize()` транзитивно тянет эти же сборки — без резолвера логирование/композиция могут упасть.
+1. `AssemblyResolver.Install()` — **должен** выполниться первым. Регистрирует `AppDomain.AssemblyResolve` и заранее подгружает «проблемные» сборки (`Microsoft.Extensions.Logging*`, `System.Diagnostics.DiagnosticSource` и др.), которые другие Revit-плагины могут успеть загрузить в неподходящей версии раньше нас. `AppServices.Initialize()` транзитивно тянет эти же сборки — без резолвера логирование/композиция могут упасть.
 2. Атомарный guard `Interlocked.CompareExchange` — повторный `OnStartup` (например, после reload) не выполняет инициализацию дважды.
 3. `AppServices.Initialize()` — единственный composition root, см. Этап 1.1.
 4. `RibbonPanelBuilder.Create(Application)` — создаёт панель `"Commands"` на вкладке `"RevitBIMFusion"` с одной кнопкой `" Worker "` ([`RevitBIMFusion/Infrastructure/Ui/RibbonPanelBuilder.cs`](../RevitBIMFusion/Infrastructure/Ui/RibbonPanelBuilder.cs)).
@@ -103,7 +103,7 @@ Revit.exe запускается (Worker-оркестратор передаёт
 
 1. `Environment.GetCommandLineArgs()`.
 2. Проверка через `HasWorkerCliArgs(args)`: `args.Length >= 4 && args[1] == "/command" && args[2] == "WORKER"`. Если не совпадает — переходит к шагу 3 (интерактивный режим).
-3. Headless-путь (CLI): проверяет `args[3]` — должен заканчиваться на `.json`, быть валидным путём и существовать на диске. При несоответствии — переходит к шагу 4.
+3. Headless-путь (CLI): проверяет `args[3]` — должен заканчиваться на `.xml`, быть валидным путём и существовать на диске. При несоответствии — переходит к шагу 4.
 4. `PromptForTaskFile()`: на headless-хосте (`Environment.UserInteractive == false` — сервер/CI/Telegram-Worker) сразу возвращает `null`, чтобы не зависнуть на скрытом диалоге. Иначе показывает `OpenFileDialog`; `Cancel` → `null`.
 
 `IsHeadlessLaunch()` вызывает `HasWorkerCliArgs(args)` повторно в `finally` — определяет, нужно ли завершать Revit после экспорта.
@@ -169,13 +169,13 @@ SheetProcessorBase.Execute(uidoc, request)
 
 ## Этап 5 — запись ResultFile
 
-`ResultFileWriter` ([`WorkerBridge/Core/JsonIo.cs`](../WorkerBridge/Core/JsonIo.cs)):
+`ResultFileWriter` ([`WorkerBridge/Core/XmlIo.cs`](../WorkerBridge/Core/XmlIo.cs)):
 
 - **`Write`**: сериализует в `{resultFilePath}.tmp`, затем `PathHelper.DeleteExistsFile(resultFilePath)` + `File.Move(tmp, resultFilePath)`. Одна и та же последовательность на всех целевых платформах — нет ветвления `#if NET5_0_OR_GREATER` (`overwrite: true` у `File.Move` доступен только на .NET 5+, поэтому код намеренно использует `Delete + Move` везде).
-- **`WriteSafe`** — три попытки: основной путь → `{resultFilePath}.error.json` → (если путь изначально пуст и статус не `Done`) `result_error.json` в текущей рабочей директории. Никогда не бросает наружу.
-- `null`-поля (`errorMessage`, `errorDetails`, `outputFiles`) опускаются из JSON целиком (`JsonIgnoreCondition.WhenWritingNull`), а не пишутся как `null`.
+- **`WriteSafe`** — две попытки: основной путь → `{resultFilePath}.error.xml` рядом с основным путём. Никогда не бросает наружу.
+- Пустые optional-поля (`errorMessage`, `errorDetails`, `outputFiles`) не записываются в XML.
 
-`ResultFile.Status` — enum `Done`/`Failed`/`Cancelled`, сериализуется в `"done"`/`"failed"`/`"cancelled"` через `JsonStringEnumConverter(CamelCase)`.
+`ResultFile.Status` — enum `Done`/`Failed`/`Cancelled`, сериализуется в `done`/`failed`/`cancelled`.
 
 ## Известные ограничения (актуально на 2026-06-24)
 

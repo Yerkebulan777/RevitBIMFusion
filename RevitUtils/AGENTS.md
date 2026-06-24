@@ -183,7 +183,7 @@ public sealed class MyHandler(ILogger<MyHandler> logger) : IApplicationCommandHa
 
 | Class | Purpose |
 |-------|---------|
-| `AssemblyResolver` | Resolves DLL version conflicts caused by other Revit add-ins loading older copies of `System.Text.Json`, `Microsoft.Extensions.Logging`, `System.Diagnostics.DiagnosticSource`, etc. into the shared `AppDomain`. `Install()` is idempotent and is called once from `Application.OnStartup()` **before** `AppServices.Initialize()` (logging/DI transitively need the correct versions). |
+| `AssemblyResolver` | Resolves DLL version conflicts caused by other Revit add-ins loading older copies of `Microsoft.Extensions.Logging`, `System.Diagnostics.DiagnosticSource`, etc. into the shared `AppDomain`. `Install()` is idempotent and is called once from `Application.OnStartup()` **before** `AppServices.Initialize()` (logging transitively needs the correct versions). |
 
 ## Units
 

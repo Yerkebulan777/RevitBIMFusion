@@ -12,7 +12,6 @@ public static class AssemblyResolver
     private const string DiAbstractionsAssemblyName = "Microsoft.Extensions.DependencyInjection.Abstractions";
     private const string LoggingAssemblyName = "Microsoft.Extensions.Logging";
     private const string LoggingAbstractionsAssemblyName = "Microsoft.Extensions.Logging.Abstractions";
-    private const string SystemTextJsonAssemblyName = "System.Text.Json";
     private const string UnsafeAssemblyName = "System.Runtime.CompilerServices.Unsafe";
     private const string MemoryAssemblyName = "System.Memory";
     private const string BuffersAssemblyName = "System.Buffers";
@@ -24,7 +23,6 @@ public static class AssemblyResolver
         DiAbstractionsAssemblyName,
         LoggingAssemblyName,
         LoggingAbstractionsAssemblyName,
-        SystemTextJsonAssemblyName,
         UnsafeAssemblyName,
         MemoryAssemblyName,
         BuffersAssemblyName,

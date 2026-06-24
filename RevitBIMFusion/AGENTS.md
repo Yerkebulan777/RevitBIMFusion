@@ -35,7 +35,7 @@ Revit loads the add-in
             └─ panel.AddPushButton<WorkerCommand>(" Worker ")   # panel "Commands" on the "RevitBIMFusion" ribbon tab
 ```
 
-`AssemblyResolver.Install()` must run before `AppServices.Initialize()`: the composition root transitively pulls in `Microsoft.Extensions.Logging`/`System.Text.Json`, which fail to resolve correctly if another add-in already loaded an incompatible version into the shared `AppDomain`. See [`RevitUtils/AGENTS.md → Hosting`](../RevitUtils/AGENTS.md).
+`AssemblyResolver.Install()` must run before `AppServices.Initialize()`: the composition root transitively pulls in `Microsoft.Extensions.Logging`, which can fail to resolve correctly if another add-in already loaded an incompatible version into the shared `AppDomain`. See [`RevitUtils/AGENTS.md → Hosting`](../RevitUtils/AGENTS.md).
 
 > Each dispatched command runs inside a `ToolkitResolveScope` (see `RevitUtils/AGENTS.md → Commands`) so assemblies living in the add-in folder resolve automatically on R23+ via `Nice3point.Revit.Toolkit.ResolveHelper`. On R19 the scope is a no-op because the API is not present in the 2019.x toolkit.
 
@@ -62,11 +62,11 @@ external Worker drives them through a `TaskFile` (see `WorkerBridge/AGENTS.md`).
 The host's only command (`WorkerCommand`) is invoked by the external orchestrator as:
 
 ```text
-Revit.exe /command "WORKER" "C:\Users\<user>\Documents\RevitBIMFusion\TaskDirectory\task_42_abc.json"
+Revit.exe /command "WORKER" "C:\Users\<user>\Documents\RevitBIMFusion\TaskDirectory\task_42_abc.xml"
 ```
 
-Exactly four argv positions, strictly positional. `args[2]` is the fixed dispatcher literal `"WORKER"` — it exists only to satisfy Revit API's external-command selection and is **not** the export type. The real command (PDF / DWG / NWC) lives in `TaskFile.commandText` and is read by `BimTaskExecutor._commandMap` from the JSON, not from argv. The dispatcher literal is exposed as `WorkerBridge.Services.TaskFilePathResolver.DispatcherLiteral` and must stay in sync with the orchestrator's `ArgumentsTemplate`.
+Exactly four argv positions, strictly positional. `args[2]` is the fixed dispatcher literal `"WORKER"` — it exists only to satisfy Revit API's external-command selection and is **not** the export type. The real command (PDF / DWG / NWC) lives in `TaskFile.commandText` and is read by `BimTaskExecutor._commandMap` from the XML task, not from argv. The dispatcher literal is exposed as `WorkerBridge.Services.TaskFilePathResolver.DispatcherLiteral` and must stay in sync with the orchestrator's `ArgumentsTemplate`.
 
 Do not pass `task.FilePath` (the `.rvt`) as a Revit file-open argument; the add-in opens it itself with `Audit = true` and `DetachFromCentralOption.DetachAndPreserveWorksets` (see `BimTaskExecutor.CreateWorkerOpenOptions`). Do not insert extra flags (`/language`, `/nosplash`, etc.) between the dispatcher and `taskFilePath` — the layout is positional and rejects any deviation.
 
-Full contract, error-message rules, and orchestrator-side processing live in `Docs/BimPluginContract.md`. The WorkerBridge self-check protocol (3-TFM build, schema parity, smoke test, cross-repo appsettings sync) is in `WorkerBridge/AGENTS.md → Self-Check Protocol` and is mandatory before any PR that touches `WorkerBridge/`.
+Full contract, error-message rules, and orchestrator-side processing live in `Docs/BimPluginContract.md`. The WorkerBridge self-check protocol (3-TFM build, XSD parity, smoke test, cross-repo appsettings sync) is in `WorkerBridge/AGENTS.md → Self-Check Protocol` and is mandatory before any PR that touches `WorkerBridge/`.
