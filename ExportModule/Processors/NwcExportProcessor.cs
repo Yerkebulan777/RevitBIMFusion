@@ -10,15 +10,8 @@ using RevitUtils.Helpers;
 
 namespace ExportModule.Processors;
 
-public sealed class NwcExportProcessor : IExportProcessor
+public sealed class NwcExportProcessor(ILogger<NwcExportProcessor> logger) : IExportProcessor
 {
-    private readonly ILogger<NwcExportProcessor> _logger;
-
-    public NwcExportProcessor(ILogger<NwcExportProcessor> logger)
-    {
-        _logger = logger;
-    }
-
     public ExportType Type => ExportType.Nwc;
     private const string FileExtension = ".nwc";
     private const string FolderName = "05_NWC";
@@ -32,7 +25,7 @@ public sealed class NwcExportProcessor : IExportProcessor
     /// <summary>NWC не использует листы. Execute полностью переопределён.</summary>
     public ExportResult Execute(UIDocument uidoc, ExportRequest request)
     {
-        _logger.LogInformation("Starting NWC export for {FileName}", request.RevitFileName);
+        logger.LogInformation("Starting NWC export for {FileName}", request.RevitFileName);
 
         string exportDir = PathHelper.EnsureCreated(Path.Combine(request.BaseExportDirectory, FolderName));
 
@@ -58,7 +51,7 @@ public sealed class NwcExportProcessor : IExportProcessor
     {
         if (uidoc?.Document == null)
         {
-            _logger.LogWarning("NWC export skipped: active document is not available");
+            logger.LogWarning("NWC export skipped: active document is not available");
             return false;
         }
 
@@ -70,7 +63,7 @@ public sealed class NwcExportProcessor : IExportProcessor
 
         if (elementCount == 0)
         {
-            _logger.LogWarning("NWC export skipped: document contains no elements");
+            logger.LogWarning("NWC export skipped: document contains no elements");
             return false;
         }
 
@@ -134,7 +127,7 @@ public sealed class NwcExportProcessor : IExportProcessor
 
         if (!fileExists)
         {
-            _logger.LogWarning("NWC doc.Export completed but file was not created at {OutputPath}", outputPath);
+            logger.LogWarning("NWC doc.Export completed but file was not created at {OutputPath}", outputPath);
         }
 
         return new NwcExportResult(fileExists, outputPath, fileExists ? new FileInfo(outputPath).Length : 0);
@@ -148,19 +141,19 @@ public sealed class NwcExportProcessor : IExportProcessor
 
         if (existing != null)
         {
-            _logger.LogDebug("Using existing 3D view '{ViewName}'", viewName);
+            logger.LogDebug("Using existing 3D view '{ViewName}'", viewName);
             return (existing, false);
         }
 
         try
         {
-            View3D created = ViewHelper.Create3DView(doc, viewName, _logger);
-            _logger.LogDebug("Created new 3D view '{ViewName}'", viewName);
+            View3D created = ViewHelper.Create3DView(doc, viewName, logger);
+            logger.LogDebug("Created new 3D view '{ViewName}'", viewName);
             return (created, true);
         }
         catch (Autodesk.Revit.Exceptions.ApplicationException ex)
         {
-            _logger.LogWarning(ex, "Failed to create 3D view '{ViewName}', falling back to first available", viewName);
+            logger.LogWarning(ex, "Failed to create 3D view '{ViewName}', falling back to first available", viewName);
             return (null, false);
         }
     }
@@ -188,12 +181,12 @@ public sealed class NwcExportProcessor : IExportProcessor
             HideElementsWithNamePrefix(doc, view, "#");
 
             _ = transaction.Commit();
-            _logger.LogDebug("Configured 3D view '{ViewName}'", view.Name);
+            logger.LogDebug("Configured 3D view '{ViewName}'", view.Name);
         }
         catch (Autodesk.Revit.Exceptions.ApplicationException ex)
         {
             _ = transaction.RollBack();
-            _logger.LogWarning(ex, "Failed to configure 3D view '{ViewName}'", view.Name);
+            logger.LogWarning(ex, "Failed to configure 3D view '{ViewName}'", view.Name);
         }
     }
 
@@ -221,16 +214,16 @@ public sealed class NwcExportProcessor : IExportProcessor
             try
             {
                 view.HideElements(elementsToHide);
-                _logger.LogDebug("Hidden {Count} elements with name prefix '{Prefix}'", elementsToHide.Count, prefix);
+                logger.LogDebug("Hidden {Count} elements with name prefix '{Prefix}'", elementsToHide.Count, prefix);
             }
             catch (Autodesk.Revit.Exceptions.ApplicationException ex)
             {
-                _logger.LogWarning(ex, "HideElements rejected {Count} elements with name prefix '{Prefix}'; continuing", elementsToHide.Count, prefix);
+                logger.LogWarning(ex, "HideElements rejected {Count} elements with name prefix '{Prefix}'; continuing", elementsToHide.Count, prefix);
             }
         }
         catch (Autodesk.Revit.Exceptions.ApplicationException ex)
         {
-            _logger.LogWarning(ex, "Failed to enumerate elements for name prefix '{Prefix}'", prefix);
+            logger.LogWarning(ex, "Failed to enumerate elements for name prefix '{Prefix}'", prefix);
         }
     }
 
@@ -245,7 +238,7 @@ public sealed class NwcExportProcessor : IExportProcessor
         }
         catch (Autodesk.Revit.Exceptions.ApplicationException ex)
         {
-            _logger.LogError(ex, "Failed to clean up temporary 3D view (leak)");
+            logger.LogError(ex, "Failed to clean up temporary 3D view (leak)");
         }
     }
 }

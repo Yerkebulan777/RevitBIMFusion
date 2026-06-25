@@ -18,7 +18,7 @@ public abstract class SheetProcessorBase(ILogger logger) : IExportProcessor
     {
         string exportDirectory = PathHelper.EnsureCreated(GetExportDirectory(request));
 
-        request.IsColorEnabled = SectionColorResolver.IsColorEnabled(exportDirectory);
+        request = request with { IsColorEnabled = SectionColorResolver.IsColorEnabled(exportDirectory) };
 
         logger.LogInformation("Exporting sheets to {ExportDirectory}",  exportDirectory);
 

@@ -76,7 +76,6 @@ Commands and Revit API helpers. All classes are stateless and are used directly,
 | `CommandContext.cs` | Record | Immutable snapshot: `Document`, `UiDocument`, `ActiveView`, `Selection`. Throws `InvalidOperationException` when `ActiveUIDocument` is null |
 | `RevitApplicationCommand.cs` | Generic class | Base for commands that do **not** require an active UI document. Resolves `THandler : IApplicationCommandHandler` and passes `ExternalCommandData` directly — no `CommandContext.Create()` call. Used by `WorkerCommand` |
 | `IApplicationCommandHandler.cs` | Interface | `Execute(ExternalCommandData, out string message) → Result` — handler contract for commands that open their own documents (e.g. Worker) |
-| `ExternalCommandExtensions.cs` | Extensions | `ExternalCommand` helpers for resolving handlers from DI |
 
 > These types were moved from `CommonUtils.Commands` as part of the migration to Revit-free CommonUtils.
 

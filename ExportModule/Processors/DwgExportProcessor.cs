@@ -39,15 +39,17 @@ public class DwgExportProcessor(ILogger<DwgExportProcessor> logger, SheetExportS
 
     protected override ExportResult ExportCore(Document doc, IEnumerable<SheetModel> sheets, ExportRequest request)
     {
+        // Материализуем один раз: ниже Count и ExportSheets перечисляют коллекцию.
+        List<SheetModel> sheetList = sheets.ToList();
         string exportDir = GetExportDirectory(request);
 
-        logger.LogInformation("Starting DWG export: file={File}, sheets={Count}", request.RevitFileName, sheets.Count());
+        logger.LogInformation("Starting DWG export: file={File}, sheets={Count}", request.RevitFileName, sheetList.Count);
 
-        SheetExportBatchResult batch = sheetExportService.ExportSheets(sheets, sheet => TryExportSingleSheet(doc, sheet, exportDir), request.StopOnFirstError);
+        SheetExportBatchResult batch = sheetExportService.ExportSheets(sheetList, sheet => TryExportSingleSheet(doc, sheet, exportDir), request.StopOnFirstError);
 
         logger.LogInformation("DWG export done: {Exported}/{Total} sheets, output={Output}", batch.SuccessCount, batch.TotalCount, PathHelper.SanitizeForLog(exportDir));
 
-        return ExportResultBuilder.FromBatch(batch, exportDir, sheets.Count(), "DWG");
+        return ExportResultBuilder.FromBatch(batch, exportDir, sheetList.Count, "DWG");
     }
 
     // ────────────────────────────────────────────────────────────────────

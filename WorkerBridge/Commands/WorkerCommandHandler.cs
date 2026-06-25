@@ -14,61 +14,65 @@ namespace WorkerBridge.Commands;
 /// </summary>
 public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<WorkerCommandHandler> logger) : IApplicationCommandHandler
 {
-    public const bool StopOnFirstError = false;
-
     public Result Execute(ExternalCommandData commandData, out string message)
     {
         var resultFile = ResultFile.Failed("Worker command did not produce a result.");
         Result revitResult = Result.Cancelled;
         string? resultFilePath = null;
 
-        // ── 1. Resolve task file path ──────────────────────────────
+        // ── 1. Resolve + parse + execute ─────────────────────────────
         if (TaskFilePathResolver.TryResolve(out string? taskFilePath))
         {
             try
             {
-                TaskFile? task = TaskFileParser.Parse(taskFilePath!);
+                TaskFile task = TaskFileParser.Parse(taskFilePath!);
 
                 resultFilePath = task.ResultFilePath;
 
-                logger.LogInformation("Running cmd {0} on {1} (commandId={2})", task.CommandText, task.FilePath, task.CommandId);
+                logger.LogInformation("Running cmd {CommandText} on {FilePath} (commandId={CommandId})",
+                    task.CommandText, task.FilePath, task.CommandId);
 
-                resultFile = executor.Execute(commandData.Application, task, StopOnFirstError);
+                resultFile = executor.Execute(commandData.Application, task);
             }
             catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
             {
-                logger.LogError(ex, "Execution failed for task {0}", taskFilePath);
+                logger.LogError(ex, "Execution failed for task {TaskPath}", taskFilePath);
 
                 Exception rootCause = ex is TypeInitializationException && ex.InnerException is not null ? ex.InnerException : ex;
 
-                string errorMessage = ErrorFormatter.FormatUserError(rootCause);
-
-                resultFile = ResultFile.Failed(errorMessage, ex.ToString());
+                resultFile = ResultFile.Failed(ErrorFormatter.FormatUserError(rootCause), ex.ToString());
             }
-        }
 
-        // ── 4. Атомное письмо ResultFile (старание, никогда не бросает) ───────
-        if (resultFilePath is not null && ResultFileWriter.WriteSafe(resultFilePath, resultFile, logger))
-        {
-            logger.LogInformation("Result written to {0}: status={1}", resultFilePath, resultFile.Status);
-        }
-
-        // ── 5. Terminate Revit (headless Worker run only) ─────────────────
-        if (TaskFilePathResolver.IsHeadlessLaunch())
-        {
+            // ── 2. Map result + write ResultFile atomically ──────────
+            // resultFilePath задан только при успешном парсинге TaskFile. Сбой парсинга
+            // → Result.Cancelled без записи ResultFile (контракт BimPluginContract.md).
             if (resultFilePath is not null)
             {
                 (revitResult, message) = ResultMapper.ToRevitResult(resultFile);
-            }
 
+                if (ResultFileWriter.WriteSafe(resultFilePath, resultFile, logger))
+                {
+                    logger.LogInformation("Result written to {Path}: status={Status}", resultFilePath, resultFile.Status);
+                }
+            }
+            else
+            {
+                message = "Cancelled: task file could not be parsed.";
+                logger.LogWarning(message);
+            }
+        }
+        else
+        {
+            message = "Cancelled: no task file selected.";
+            logger.LogInformation(message);
+        }
+
+        // ── 3. Terminate Revit (headless Worker run only) ────────────
+        if (TaskFilePathResolver.IsHeadlessLaunch())
+        {
             RevitFileHelper.CloseRevitApplication(commandData.Application);
         }
 
-        message = "Cancelled: no task file selected.";
-        logger.LogInformation(message);
         return revitResult;
     }
-
-
-
 }

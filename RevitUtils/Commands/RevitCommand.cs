@@ -1,5 +1,6 @@
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
+using CommonUtils.Commands;
 using CommonUtils.Logging;
 using System.Reflection;
 
@@ -20,8 +21,8 @@ public abstract class RevitCommand<THandler> : IExternalCommand
     {
         try
         {
-            CommandContext context = commandData.CreateContext();
-            THandler handler = commandData.ResolveHandler<THandler>();
+            CommandContext context = CommandContext.Create(commandData);
+            THandler handler = HandlerRegistry.Resolve<THandler>();
 
             return handler.Execute(context, out message);
         }

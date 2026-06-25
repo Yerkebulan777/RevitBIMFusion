@@ -3,15 +3,15 @@ using RevitUtils.Helpers;
 
 namespace ExportModule.Core;
 
-/// <summary>Запрос на экспорт. Immutable.</summary>
-public class ExportRequest
+/// <summary>Запрос на экспорт. Immutable record.</summary>
+public sealed record ExportRequest
 {
     public required string RevitFileName { get; init; }
     public required string BaseExportDirectory { get; init; }
     public required string TempDirectory { get; init; }
     public bool OpenFolderAfterExport { get; init; }
     public bool StopOnFirstError { get; init; }
-    public bool IsColorEnabled { get; internal set; }
+    public bool IsColorEnabled { get; init; }
 
     public static ExportRequest FromDocument(Document doc, bool openFolderAfterExport = true, bool stopOnFirstError = false)
     {

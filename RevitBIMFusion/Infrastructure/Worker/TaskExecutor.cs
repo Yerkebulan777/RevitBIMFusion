@@ -15,27 +15,29 @@ public sealed class TaskExecutor(ExportCoordinator exportCoordinator, ILogger<Ta
         ["NWC"] = ExportType.Nwc,
     };
 
-    public ResultFile Execute(UIApplication application, TaskFile task, bool stopOnFirstError)
+    public ResultFile Execute(UIApplication application, TaskFile task)
     {
         var fileInfo = new FileInfo(task.FilePath);
 
         if (!fileInfo.Exists)
         {
-            logger.LogWarning("File not found: {0}", task.FilePath);
+            logger.LogWarning("File not found: {Path}", task.FilePath);
             return ResultFile.Failed($"File not found: {task.FilePath}");
         }
 
         if (!fileInfo.Extension.Equals(".rvt", StringComparison.OrdinalIgnoreCase))
         {
-            logger.LogWarning("Invalid file extension: {0}", fileInfo.Extension);
+            logger.LogWarning("Invalid file extension: {Extension}", fileInfo.Extension);
             return ResultFile.Failed($"Invalid file extension: {fileInfo.Extension}");
         }
 
         if (!_commandMap.TryGetValue(task.CommandText, out ExportType exportType))
         {
-            logger.LogError("Unsupported command: {0}", task.CommandText);
+            logger.LogError("Unsupported command: {Command}", task.CommandText);
             return ResultFile.Failed($"Unsupported command: {task.CommandText}.");
         }
+
+        bool stopOnFirstError = !GetContinueOnError(task);
 
         OpenOptions openOptions = CreateWorkerOpenOptions();
 
@@ -47,6 +49,13 @@ public sealed class TaskExecutor(ExportCoordinator exportCoordinator, ILogger<Ta
 
         return ExecuteExport(uidoc, exportType, stopOnFirstError);
     }
+
+    // continueOnError — единственный поддерживаемый ключ TaskFile.options (BimPluginContract.md).
+    // По контракту дефолт false → экспорт останавливается на первой ошибке (StopOnFirstError = true).
+    private static bool GetContinueOnError(TaskFile task) =>
+        task.Options.TryGetValue("continueOnError", out string? raw)
+        && bool.TryParse(raw, out bool value)
+        && value;
 
     private ResultFile ExecuteExport(UIDocument uidoc, ExportType exportType, bool stopOnFirstError)
     {

@@ -24,10 +24,12 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
     private static long _tempFileCounter;
 
     /// <summary>Доступен, если установлен хотя бы один виртуальный принтер.</summary>
-    public override bool CanExport(UIDocument uidoc) => VirtualPrinterQueue.All.Any(p => p.IsInstalled());
+    public override bool CanExport(UIDocument uidoc) => VirtualPrinterQueue.AnyPrinterInstalled();
 
     protected override ExportResult ExportCore(Document doc, IEnumerable<SheetModel> sheets, ExportRequest request)
     {
+        // Материализуем один раз: SheetFormatGrouper и MergeAndReturn ниже перечисляют коллекцию.
+        List<SheetModel> sheetList = sheets.ToList();
         string tempPath = request.TempDirectory;
 
         string exportDir = GetExportDirectory(request);
@@ -53,7 +55,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
 
         PrintSettingsManager.SetColorMode(doc, request.IsColorEnabled);
 
-        IReadOnlyList<SheetFormatGroup> groups = SheetFormatGrouper.Group(sheets, logger);
+        IReadOnlyList<SheetFormatGroup> groups = SheetFormatGrouper.Group(sheetList, logger);
 
         try
         {
@@ -68,7 +70,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
         }
 
         // Шаг 5: Слить temp-файлы и вернуть результат
-        return MergeAndReturn(doc, exportDir, sheets, groups.Count, printed, request.RevitFileName, errors);
+        return MergeAndReturn(doc, exportDir, sheetList.Count, groups.Count, printed, request.RevitFileName, errors);
     }
 
     private static PrintManager SetupPrintManager(Document doc, VirtualPrinterBase printer, string tempPath)
@@ -137,7 +139,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
         return false;
     }
 
-    private ExportResult MergeAndReturn(Document doc, string exportDir, IEnumerable<SheetModel> sheets, int groupCount, List<SheetModel> printed, string revitFileName, ErrorCollector errors)
+    private ExportResult MergeAndReturn(Document doc, string exportDir, int totalSheetCount, int groupCount, List<SheetModel> printed, string revitFileName, ErrorCollector errors)
     {
         if (printed.Count > 0)
         {
@@ -153,14 +155,14 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
             if (!merged)
             {
                 return ExportResult.Failure(
-                    $"PDF merge failed after {printed.Count}/{sheets.Count()} sheets printed. "
+                    $"PDF merge failed after {printed.Count}/{totalSheetCount} sheets printed. "
                     + errors.ToStringWithSummary("Merge failed"));
             }
 
             if (errors.HasErrors)
             {
                 return ExportResult.Failure(
-                    $"Exported {printed.Count}/{sheets.Count()} sheets to {finalPath}. "
+                    $"Exported {printed.Count}/{totalSheetCount} sheets to {finalPath}. "
                     + errors.ToStringWithSummary("Partial success"));
             }
 

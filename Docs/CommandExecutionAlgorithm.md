@@ -1,185 +1,185 @@
-# Алгоритм выполнения команд
+﻿# РђР»РіРѕСЂРёС‚Рј РІС‹РїРѕР»РЅРµРЅРёСЏ РєРѕРјР°РЅРґ
 
-Сквозная трасса одного запуска: от старта Revit до записи `ResultFile`. Каждый шаг — точная ссылка на класс/метод в текущем коде (проверено 2026-06-24). Архитектурный обзор и обоснования решений — в [`Architecture.md`](Architecture.md); полный XML-контракт — в [`BimPluginContract.md`](BimPluginContract.md). Этот файл — алгоритм, не архитектура: что вызывается, в каком порядке, что происходит на каждой ветке (успех/отмена/ошибка).
+РЎРєРІРѕР·РЅР°СЏ С‚СЂР°СЃСЃР° РѕРґРЅРѕРіРѕ Р·Р°РїСѓСЃРєР°: РѕС‚ СЃС‚Р°СЂС‚Р° Revit РґРѕ Р·Р°РїРёСЃРё `ResultFile`. РљР°Р¶РґС‹Р№ С€Р°Рі вЂ” С‚РѕС‡РЅР°СЏ СЃСЃС‹Р»РєР° РЅР° РєР»Р°СЃСЃ/РјРµС‚РѕРґ РІ С‚РµРєСѓС‰РµРј РєРѕРґРµ (РїСЂРѕРІРµСЂРµРЅРѕ 2026-06-24). РђСЂС…РёС‚РµРєС‚СѓСЂРЅС‹Р№ РѕР±Р·РѕСЂ Рё РѕР±РѕСЃРЅРѕРІР°РЅРёСЏ СЂРµС€РµРЅРёР№ вЂ” РІ [`Architecture.md`](Architecture.md); РїРѕР»РЅС‹Р№ XML-РєРѕРЅС‚СЂР°РєС‚ вЂ” РІ [`BimPluginContract.md`](BimPluginContract.md). Р­С‚РѕС‚ С„Р°Р№Р» вЂ” Р°Р»РіРѕСЂРёС‚Рј, РЅРµ Р°СЂС…РёС‚РµРєС‚СѓСЂР°: С‡С‚Рѕ РІС‹Р·С‹РІР°РµС‚СЃСЏ, РІ РєР°РєРѕРј РїРѕСЂСЏРґРєРµ, С‡С‚Рѕ РїСЂРѕРёСЃС…РѕРґРёС‚ РЅР° РєР°Р¶РґРѕР№ РІРµС‚РєРµ (СѓСЃРїРµС…/РѕС‚РјРµРЅР°/РѕС€РёР±РєР°).
 
-## Общая схема
+## РћР±С‰Р°СЏ СЃС…РµРјР°
 
 ```
-Revit.exe запускается (Worker-оркестратор передаёт путь к TaskFile в CLI)
-  └─ Application.OnStartup()                                    [RevitBIMFusion/Application.cs]
-       ├─ AssemblyResolver.Install()                             [RevitUtils/Hosting/AssemblyResolver.cs]
-       ├─ AppServices.Initialize()                                [RevitBIMFusion/Infrastructure/AppServices.cs]
-       │    ├─ ConfigureLogging()
-       │    ├─ создание SheetExportService, PrintSettingsManager,
-       │    │  PaperSizeManager (синглтоны; SheetFormatGrouper static;
-       │    │  directory creation moved to CommonUtils.PathHelper.EnsureCreated)
-       │    ├─ создание DwgExportProcessor, NwcExportProcessor, PrinterPdfProcessor
-       │    ├─ ExportCoordinator(processors)
-       │    ├─ _executor = new BimTaskExecutor(_exportCoordinator)   ← единственная реализация
-       │    └─ HandlerRegistry.SetResolver(ResolveHandlerType)
-       └─ RibbonPanelBuilder.Create(uiApp)
-            └─ панель "Commands" на вкладке "RevitBIMFusion" → кнопка " Worker "
+Revit.exe Р·Р°РїСѓСЃРєР°РµС‚СЃСЏ (Worker-РѕСЂРєРµСЃС‚СЂР°С‚РѕСЂ РїРµСЂРµРґР°С‘С‚ РїСѓС‚СЊ Рє TaskFile РІ CLI)
+  в””в”Ђ Application.OnStartup()                                    [RevitBIMFusion/Application.cs]
+       в”њв”Ђ AssemblyResolver.Install()                             [RevitUtils/Hosting/AssemblyResolver.cs]
+       в”њв”Ђ AppServices.Initialize()                                [RevitBIMFusion/Infrastructure/AppServices.cs]
+       в”‚    в”њв”Ђ ConfigureLogging()
+       в”‚    в”њв”Ђ СЃРѕР·РґР°РЅРёРµ SheetExportService, PrintSettingsManager,
+       в”‚    в”‚  PaperSizeManager (СЃРёРЅРіР»С‚РѕРЅС‹; SheetFormatGrouper static;
+       в”‚    в”‚  directory creation moved to CommonUtils.PathHelper.EnsureCreated)
+       в”‚    в”њв”Ђ СЃРѕР·РґР°РЅРёРµ DwgExportProcessor, NwcExportProcessor, PrinterPdfProcessor
+       в”‚    в”њв”Ђ ExportCoordinator(processors)
+       в”‚    в”њв”Ђ _executor = new TaskExecutor(_exportCoordinator)   в†ђ РµРґРёРЅСЃС‚РІРµРЅРЅР°СЏ СЂРµР°Р»РёР·Р°С†РёСЏ
+       в”‚    в””в”Ђ HandlerRegistry.SetResolver(ResolveHandlerType)
+       в””в”Ђ RibbonPanelBuilder.Create(uiApp)
+            в””в”Ђ РїР°РЅРµР»СЊ "Commands" РЅР° РІРєР»Р°РґРєРµ "RevitBIMFusion" в†’ РєРЅРѕРїРєР° " Worker "
 
-Пользователь жмёт Worker (или Revit стартует с CLI-аргументом от оркестратора)
-  └─ WorkerCommand : RevitApplicationCommand<WorkerCommandHandler>  [RevitBIMFusion/Commands/Dispatched/WorkerCommand.cs]
-       └─ RevitApplicationCommand<T>.Execute                         [RevitUtils/Commands/RevitApplicationCommand.cs]
-            ├─ ToolkitResolveScope.Enter(...)                         (no-op на R19, см. ниже)
-            ├─ HandlerRegistry.Resolve<WorkerCommandHandler>()
-            └─ WorkerCommandHandler.Execute(commandData, out message) [WorkerBridge/Commands/WorkerCommandHandler.cs]
-                 ├─ TaskFilePathResolver.TryResolve()
-                 ├─ try
-                 │    ├─ TaskFileParser.Parse(path)                   (inner try; parse failure → Result.Cancelled, no ResultFile)
-                 │    ├─ IBimTaskExecutor.Execute(app, task)           → BimTaskExecutor
-                 │    │    ├─ открыть filePath безопасно
-                 │    │    ├─ выбрать процессор по _commandMap[task.CommandText]
-                 │    │    └─ ExportCoordinator.Export(uidoc, type, request)
-                 │    │         ├─ IExportProcessor.CanExport(uidoc)
-                 │    │         ├─ IExportProcessor.Execute(uidoc, request) → ExportResult
-                 │    │         └─ ExplorerService.OpenFolder(...) — если включено и export успешен
-                 │    ├─ catch → WorkerErrorFormatter.FormatUserError(ex) → ResultFile.Failed(...)
-                 │    └─ ResultMapper.ToRevitResult(resultFile) → (Result, message)
-                 └─ finally
-                      ├─ ResultFileWriter.WriteSafe(resultFilePath, resultFile)
-                      └─ if TaskFilePathResolver.IsHeadlessLaunch():
-                           RevitFileHelper.CloseRevitApplication(app)  ← интерактивный запуск оставляет Revit открытым
+РџРѕР»СЊР·РѕРІР°С‚РµР»СЊ Р¶РјС‘С‚ Worker (РёР»Рё Revit СЃС‚Р°СЂС‚СѓРµС‚ СЃ CLI-Р°СЂРіСѓРјРµРЅС‚РѕРј РѕС‚ РѕСЂРєРµСЃС‚СЂР°С‚РѕСЂР°)
+  в””в”Ђ WorkerCommand : RevitApplicationCommand<WorkerCommandHandler>  [RevitBIMFusion/Commands/Dispatched/WorkerCommand.cs]
+       в””в”Ђ RevitApplicationCommand<T>.Execute                         [RevitUtils/Commands/RevitApplicationCommand.cs]
+            в”њв”Ђ ToolkitResolveScope.Enter(...)                         (no-op РЅР° R19, СЃРј. РЅРёР¶Рµ)
+            в”њв”Ђ HandlerRegistry.Resolve<WorkerCommandHandler>()
+            в””в”Ђ WorkerCommandHandler.Execute(commandData, out message) [WorkerBridge/Commands/WorkerCommandHandler.cs]
+                 в”њв”Ђ TaskFilePathResolver.TryResolve()
+                 в”њв”Ђ try
+                 в”‚    в”њв”Ђ TaskFileParser.Parse(path)                   (inner try; parse failure в†’ Result.Cancelled, no ResultFile)
+                 в”‚    в”њв”Ђ IBimTaskExecutor.Execute(app, task)           в†’ TaskExecutor
+                 в”‚    в”‚    в”њв”Ђ РѕС‚РєСЂС‹С‚СЊ filePath Р±РµР·РѕРїР°СЃРЅРѕ
+                 в”‚    в”‚    в”њв”Ђ РІС‹Р±СЂР°С‚СЊ РїСЂРѕС†РµСЃСЃРѕСЂ РїРѕ _commandMap[task.CommandText]
+                 в”‚    в”‚    в””в”Ђ ExportCoordinator.Export(uidoc, type, request)
+                 в”‚    в”‚         в”њв”Ђ IExportProcessor.CanExport(uidoc)
+                 в”‚    в”‚         в”њв”Ђ IExportProcessor.Execute(uidoc, request) в†’ ExportResult
+                 в”‚    в”‚         в””в”Ђ ExplorerService.OpenFolder(...) вЂ” РµСЃР»Рё РІРєР»СЋС‡РµРЅРѕ Рё export СѓСЃРїРµС€РµРЅ
+                 в”‚    в”њв”Ђ catch в†’ WorkerErrorFormatter.FormatUserError(ex) в†’ ResultFile.Failed(...)
+                 в”‚    в””в”Ђ ResultMapper.ToRevitResult(resultFile) в†’ (Result, message)
+                 в””в”Ђ finally
+                      в”њв”Ђ ResultFileWriter.WriteSafe(resultFilePath, resultFile)
+                      в””в”Ђ if TaskFilePathResolver.IsHeadlessLaunch():
+                           RevitFileHelper.CloseRevitApplication(app)  в†ђ РёРЅС‚РµСЂР°РєС‚РёРІРЅС‹Р№ Р·Р°РїСѓСЃРє РѕСЃС‚Р°РІР»СЏРµС‚ Revit РѕС‚РєСЂС‹С‚С‹Рј
 ```
 
-## Этап 1 — старт Revit
+## Р­С‚Р°Рї 1 вЂ” СЃС‚Р°СЂС‚ Revit
 
 `Application.OnStartup()` ([`RevitBIMFusion/Application.cs`](../RevitBIMFusion/Application.cs)):
 
-1. `AssemblyResolver.Install()` — **должен** выполниться первым. Регистрирует `AppDomain.AssemblyResolve` и заранее подгружает «проблемные» сборки (`Microsoft.Extensions.Logging*`, `System.Diagnostics.DiagnosticSource` и др.), которые другие Revit-плагины могут успеть загрузить в неподходящей версии раньше нас. `AppServices.Initialize()` транзитивно тянет эти же сборки — без резолвера логирование/композиция могут упасть.
-2. Атомарный guard `Interlocked.CompareExchange` — повторный `OnStartup` (например, после reload) не выполняет инициализацию дважды.
-3. `AppServices.Initialize()` — единственный composition root, см. Этап 1.1.
-4. `RibbonPanelBuilder.Create(Application)` — создаёт панель `"Commands"` на вкладке `"RevitBIMFusion"` с одной кнопкой `" Worker "` ([`RevitBIMFusion/Infrastructure/Ui/RibbonPanelBuilder.cs`](../RevitBIMFusion/Infrastructure/Ui/RibbonPanelBuilder.cs)).
+1. `AssemblyResolver.Install()` вЂ” **РґРѕР»Р¶РµРЅ** РІС‹РїРѕР»РЅРёС‚СЊСЃСЏ РїРµСЂРІС‹Рј. Р РµРіРёСЃС‚СЂРёСЂСѓРµС‚ `AppDomain.AssemblyResolve` Рё Р·Р°СЂР°РЅРµРµ РїРѕРґРіСЂСѓР¶Р°РµС‚ В«РїСЂРѕР±Р»РµРјРЅС‹РµВ» СЃР±РѕСЂРєРё (`Microsoft.Extensions.Logging*`, `System.Diagnostics.DiagnosticSource` Рё РґСЂ.), РєРѕС‚РѕСЂС‹Рµ РґСЂСѓРіРёРµ Revit-РїР»Р°РіРёРЅС‹ РјРѕРіСѓС‚ СѓСЃРїРµС‚СЊ Р·Р°РіСЂСѓР·РёС‚СЊ РІ РЅРµРїРѕРґС…РѕРґСЏС‰РµР№ РІРµСЂСЃРёРё СЂР°РЅСЊС€Рµ РЅР°СЃ. `AppServices.Initialize()` С‚СЂР°РЅР·РёС‚РёРІРЅРѕ С‚СЏРЅРµС‚ СЌС‚Рё Р¶Рµ СЃР±РѕСЂРєРё вЂ” Р±РµР· СЂРµР·РѕР»РІРµСЂР° Р»РѕРіРёСЂРѕРІР°РЅРёРµ/РєРѕРјРїРѕР·РёС†РёСЏ РјРѕРіСѓС‚ СѓРїР°СЃС‚СЊ.
+2. РђС‚РѕРјР°СЂРЅС‹Р№ guard `Interlocked.CompareExchange` вЂ” РїРѕРІС‚РѕСЂРЅС‹Р№ `OnStartup` (РЅР°РїСЂРёРјРµСЂ, РїРѕСЃР»Рµ reload) РЅРµ РІС‹РїРѕР»РЅСЏРµС‚ РёРЅРёС†РёР°Р»РёР·Р°С†РёСЋ РґРІР°Р¶РґС‹.
+3. `AppServices.Initialize()` вЂ” РµРґРёРЅСЃС‚РІРµРЅРЅС‹Р№ composition root, СЃРј. Р­С‚Р°Рї 1.1.
+4. `RibbonPanelBuilder.Create(Application)` вЂ” СЃРѕР·РґР°С‘С‚ РїР°РЅРµР»СЊ `"Commands"` РЅР° РІРєР»Р°РґРєРµ `"RevitBIMFusion"` СЃ РѕРґРЅРѕР№ РєРЅРѕРїРєРѕР№ `" Worker "` ([`RevitBIMFusion/Infrastructure/Ui/RibbonPanelBuilder.cs`](../RevitBIMFusion/Infrastructure/Ui/RibbonPanelBuilder.cs)).
 
-Любое исключение в шагах 3–4 откатывает guard (`Interlocked.Exchange(ref _initialized, 0)`) и пробрасывается дальше как `InvalidOperationException` — повторная попытка старта может восстановиться.
+Р›СЋР±РѕРµ РёСЃРєР»СЋС‡РµРЅРёРµ РІ С€Р°РіР°С… 3вЂ“4 РѕС‚РєР°С‚С‹РІР°РµС‚ guard (`Interlocked.Exchange(ref _initialized, 0)`) Рё РїСЂРѕР±СЂР°СЃС‹РІР°РµС‚СЃСЏ РґР°Р»СЊС€Рµ РєР°Рє `InvalidOperationException` вЂ” РїРѕРІС‚РѕСЂРЅР°СЏ РїРѕРїС‹С‚РєР° СЃС‚Р°СЂС‚Р° РјРѕР¶РµС‚ РІРѕСЃСЃС‚Р°РЅРѕРІРёС‚СЊСЃСЏ.
 
-### Этап 1.1 — AppServices.Initialize()
+### Р­С‚Р°Рї 1.1 вЂ” AppServices.Initialize()
 
-Ручная композиция без DI-контейнера ([`RevitBIMFusion/Infrastructure/AppServices.cs`](../RevitBIMFusion/Infrastructure/AppServices.cs)), под `lock` + `Volatile`-флагом (идемпотентно):
+Р СѓС‡РЅР°СЏ РєРѕРјРїРѕР·РёС†РёСЏ Р±РµР· DI-РєРѕРЅС‚РµР№РЅРµСЂР° ([`RevitBIMFusion/Infrastructure/AppServices.cs`](../RevitBIMFusion/Infrastructure/AppServices.cs)), РїРѕРґ `lock` + `Volatile`-С„Р»Р°РіРѕРј (РёРґРµРјРїРѕС‚РµРЅС‚РЅРѕ):
 
-1. `ConfigureLogging()` — настраивает `CommonUtils.Logging` (файлы в `Documents/RevitBIMFusion/`) и хук необработанных исключений.
-2. Конструирует stateless-синглтоны: `SheetExportService`, `PrintSettingsManager`, `PaperSizeManager`; `SheetFormatGrouper` используется как static domain helper (directory creation moved to `CommonUtils.PathHelper.EnsureCreated`).
-3. Конструирует три процессора экспорта (`DwgExportProcessor`, `NwcExportProcessor`, `PrinterPdfProcessor`), передавая им нужные синглтоны.
-4. Собирает `ExportCoordinator` из массива `IExportProcessor[]`.
-5. `_executor = CreateExecutor()` → **всегда** `new BimTaskExecutor(_exportCoordinator, ...)`. Нет `appsettings.json`, нет переключателя Production/Mock, нет mock-реализации в коде — `CreateExecutor()` без параметров.
-6. `HandlerRegistry.SetResolver(ResolveHandlerType)` — публикуется **последним**, когда граф объектов уже готов.
+1. `ConfigureLogging()` вЂ” РЅР°СЃС‚СЂР°РёРІР°РµС‚ `CommonUtils.Logging` (С„Р°Р№Р»С‹ РІ `Documents/RevitBIMFusion/`) Рё С…СѓРє РЅРµРѕР±СЂР°Р±РѕС‚Р°РЅРЅС‹С… РёСЃРєР»СЋС‡РµРЅРёР№.
+2. РљРѕРЅСЃС‚СЂСѓРёСЂСѓРµС‚ stateless-СЃРёРЅРіР»С‚РѕРЅС‹: `SheetExportService`, `PrintSettingsManager`, `PaperSizeManager`; `SheetFormatGrouper` РёСЃРїРѕР»СЊР·СѓРµС‚СЃСЏ РєР°Рє static domain helper (directory creation moved to `CommonUtils.PathHelper.EnsureCreated`).
+3. РљРѕРЅСЃС‚СЂСѓРёСЂСѓРµС‚ С‚СЂРё РїСЂРѕС†РµСЃСЃРѕСЂР° СЌРєСЃРїРѕСЂС‚Р° (`DwgExportProcessor`, `NwcExportProcessor`, `PrinterPdfProcessor`), РїРµСЂРµРґР°РІР°СЏ РёРј РЅСѓР¶РЅС‹Рµ СЃРёРЅРіР»С‚РѕРЅС‹.
+4. РЎРѕР±РёСЂР°РµС‚ `ExportCoordinator` РёР· РјР°СЃСЃРёРІР° `IExportProcessor[]`.
+5. `_executor = CreateExecutor()` в†’ **РІСЃРµРіРґР°** `new TaskExecutor(_exportCoordinator, ...)`. РќРµС‚ `appsettings.json`, РЅРµС‚ РїРµСЂРµРєР»СЋС‡Р°С‚РµР»СЏ Production/Mock, РЅРµС‚ mock-СЂРµР°Р»РёР·Р°С†РёРё РІ РєРѕРґРµ вЂ” `CreateExecutor()` Р±РµР· РїР°СЂР°РјРµС‚СЂРѕРІ.
+6. `HandlerRegistry.SetResolver(ResolveHandlerType)` вЂ” РїСѓР±Р»РёРєСѓРµС‚СЃСЏ **РїРѕСЃР»РµРґРЅРёРј**, РєРѕРіРґР° РіСЂР°С„ РѕР±СЉРµРєС‚РѕРІ СѓР¶Рµ РіРѕС‚РѕРІ.
 
-`ResolveHandlerType(Type type)` — единственная ветка: `WorkerCommandHandler` → `new WorkerCommandHandler(_executor, logger)`. Любой другой тип бросает `InvalidOperationException` (нет других хендлеров — три legacy-кнопки PDF/DWG/NWC удалены).
+`ResolveHandlerType(Type type)` вЂ” РµРґРёРЅСЃС‚РІРµРЅРЅР°СЏ РІРµС‚РєР°: `WorkerCommandHandler` в†’ `new WorkerCommandHandler(_executor, logger)`. Р›СЋР±РѕР№ РґСЂСѓРіРѕР№ С‚РёРї Р±СЂРѕСЃР°РµС‚ `InvalidOperationException` (РЅРµС‚ РґСЂСѓРіРёС… С…РµРЅРґР»РµСЂРѕРІ вЂ” С‚СЂРё legacy-РєРЅРѕРїРєРё PDF/DWG/NWC СѓРґР°Р»РµРЅС‹).
 
-## Этап 2 — диспетчеризация команды
+## Р­С‚Р°Рї 2 вЂ” РґРёСЃРїРµС‚С‡РµСЂРёР·Р°С†РёСЏ РєРѕРјР°РЅРґС‹
 
-`WorkerCommand : RevitApplicationCommand<WorkerCommandHandler>` ([`RevitBIMFusion/Commands/Dispatched/WorkerCommand.cs`](../RevitBIMFusion/Commands/Dispatched/WorkerCommand.cs)) — единственная Revit-команда хоста, `[Transaction(Manual)]` + `[Regeneration(Manual)]` (обязательны для Revit-рефлексии).
+`WorkerCommand : RevitApplicationCommand<WorkerCommandHandler>` ([`RevitBIMFusion/Commands/Dispatched/WorkerCommand.cs`](../RevitBIMFusion/Commands/Dispatched/WorkerCommand.cs)) вЂ” РµРґРёРЅСЃС‚РІРµРЅРЅР°СЏ Revit-РєРѕРјР°РЅРґР° С…РѕСЃС‚Р°, `[Transaction(Manual)]` + `[Regeneration(Manual)]` (РѕР±СЏР·Р°С‚РµР»СЊРЅС‹ РґР»СЏ Revit-СЂРµС„Р»РµРєСЃРёРё).
 
-`WorkerCommand` наследует `RevitApplicationCommand<THandler>` ([`RevitUtils/Commands/RevitApplicationCommand.cs`](../RevitUtils/Commands/RevitApplicationCommand.cs)), а не `RevitCommand<THandler>`, потому что Worker сам открывает файл и не требует открытого проекта в Revit на момент вызова.
+`WorkerCommand` РЅР°СЃР»РµРґСѓРµС‚ `RevitApplicationCommand<THandler>` ([`RevitUtils/Commands/RevitApplicationCommand.cs`](../RevitUtils/Commands/RevitApplicationCommand.cs)), Р° РЅРµ `RevitCommand<THandler>`, РїРѕС‚РѕРјСѓ С‡С‚Рѕ Worker СЃР°Рј РѕС‚РєСЂС‹РІР°РµС‚ С„Р°Р№Р» Рё РЅРµ С‚СЂРµР±СѓРµС‚ РѕС‚РєСЂС‹С‚РѕРіРѕ РїСЂРѕРµРєС‚Р° РІ Revit РЅР° РјРѕРјРµРЅС‚ РІС‹Р·РѕРІР°.
 
 `RevitApplicationCommand<THandler>.Execute` ([`RevitUtils/Commands/RevitApplicationCommand.cs`](../RevitUtils/Commands/RevitApplicationCommand.cs)):
 
-1. `ToolkitResolveScope.Enter(GetType())` — рефлективный мост к `Nice3point.Revit.Toolkit.Helpers.ResolveHelper.BeginAssemblyResolveScope`. На R23+ резолвит сборки из папки плагина; на R19 метод в тулките отсутствует → `NoOpDisposable`, шаг тихо пропускается.
+1. `ToolkitResolveScope.Enter(GetType())` вЂ” СЂРµС„Р»РµРєС‚РёРІРЅС‹Р№ РјРѕСЃС‚ Рє `Nice3point.Revit.Toolkit.Helpers.ResolveHelper.BeginAssemblyResolveScope`. РќР° R23+ СЂРµР·РѕР»РІРёС‚ СЃР±РѕСЂРєРё РёР· РїР°РїРєРё РїР»Р°РіРёРЅР°; РЅР° R19 РјРµС‚РѕРґ РІ С‚СѓР»РєРёС‚Рµ РѕС‚СЃСѓС‚СЃС‚РІСѓРµС‚ в†’ `NoOpDisposable`, С€Р°Рі С‚РёС…Рѕ РїСЂРѕРїСѓСЃРєР°РµС‚СЃСЏ.
 2. `THandler handler = HandlerRegistry.Resolve<THandler>()`.
-3. `handler.Execute(commandData, out message)` — `ExternalCommandData` передаётся напрямую; `CommandContext.Create()` **не вызывается** (нет требования к открытому документу).
-4. Любое исключение (кроме `OutOfMemoryException`/`StackOverflowException`) — лог в `BimLogManager`, `message = ex.Message`, возврат `Result.Failed`.
+3. `handler.Execute(commandData, out message)` вЂ” `ExternalCommandData` РїРµСЂРµРґР°С‘С‚СЃСЏ РЅР°РїСЂСЏРјСѓСЋ; `CommandContext.Create()` **РЅРµ РІС‹Р·С‹РІР°РµС‚СЃСЏ** (РЅРµС‚ С‚СЂРµР±РѕРІР°РЅРёСЏ Рє РѕС‚РєСЂС‹С‚РѕРјСѓ РґРѕРєСѓРјРµРЅС‚Сѓ).
+4. Р›СЋР±РѕРµ РёСЃРєР»СЋС‡РµРЅРёРµ (РєСЂРѕРјРµ `OutOfMemoryException`/`StackOverflowException`) вЂ” Р»РѕРі РІ `BimLogManager`, `message = ex.Message`, РІРѕР·РІСЂР°С‚ `Result.Failed`.
 
-## Этап 3 — WorkerCommandHandler.Execute
+## Р­С‚Р°Рї 3 вЂ” WorkerCommandHandler.Execute
 
 [`WorkerBridge/Commands/WorkerCommandHandler.cs`](../WorkerBridge/Commands/WorkerCommandHandler.cs):
 
-Хендлер реализует `IApplicationCommandHandler` и принимает `ExternalCommandData` напрямую (не `CommandContext`).
+РҐРµРЅРґР»РµСЂ СЂРµР°Р»РёР·СѓРµС‚ `IApplicationCommandHandler` Рё РїСЂРёРЅРёРјР°РµС‚ `ExternalCommandData` РЅР°РїСЂСЏРјСѓСЋ (РЅРµ `CommandContext`).
 
-1. `TaskFilePathResolver.TryResolve()` — см. Этап 3.1. `false` → `message = "Cancelled..."`, лог, **`return Result.Cancelled` без записи `ResultFile`** (нормально для интерактивной отмены диалога; продакшен всегда передаёт task-файл).
-2. `try` (внешний):
-   - Внутренний `try`: `TaskFileParser.Parse(taskFilePath)` — десериализация + валидация обязательных полей. Ошибка парсинга перехватывается внутренним `catch` → `return Result.Cancelled`, `ResultFile` **не пишется** (путь ещё не известен).
-   - `executor.Execute(commandData.Application, task)` → `BimTaskExecutor` (Этап 4).
-   - `catch (Exception ex) when (не OOM/StackOverflow)`: если `ex is TypeInitializationException` с `InnerException`, берётся `InnerException` как первопричина; `WorkerErrorFormatter.FormatUserError(rootCause)` строит короткое сообщение; `resultFile = ResultFile.Failed(errorMessage, ex.ToString())`.
-   - `ResultMapper.ToRevitResult(resultFile)` → `(Result revitResult, string message)`.
+1. `TaskFilePathResolver.TryResolve()` вЂ” СЃРј. Р­С‚Р°Рї 3.1. `false` в†’ `message = "Cancelled..."`, Р»РѕРі, **`return Result.Cancelled` Р±РµР· Р·Р°РїРёСЃРё `ResultFile`** (РЅРѕСЂРјР°Р»СЊРЅРѕ РґР»СЏ РёРЅС‚РµСЂР°РєС‚РёРІРЅРѕР№ РѕС‚РјРµРЅС‹ РґРёР°Р»РѕРіР°; РїСЂРѕРґР°РєС€РµРЅ РІСЃРµРіРґР° РїРµСЂРµРґР°С‘С‚ task-С„Р°Р№Р»).
+2. `try` (РІРЅРµС€РЅРёР№):
+   - Р’РЅСѓС‚СЂРµРЅРЅРёР№ `try`: `TaskFileParser.Parse(taskFilePath)` вЂ” РґРµСЃРµСЂРёР°Р»РёР·Р°С†РёСЏ + РІР°Р»РёРґР°С†РёСЏ РѕР±СЏР·Р°С‚РµР»СЊРЅС‹С… РїРѕР»РµР№. РћС€РёР±РєР° РїР°СЂСЃРёРЅРіР° РїРµСЂРµС…РІР°С‚С‹РІР°РµС‚СЃСЏ РІРЅСѓС‚СЂРµРЅРЅРёРј `catch` в†’ `return Result.Cancelled`, `ResultFile` **РЅРµ РїРёС€РµС‚СЃСЏ** (РїСѓС‚СЊ РµС‰С‘ РЅРµ РёР·РІРµСЃС‚РµРЅ).
+   - `executor.Execute(commandData.Application, task)` в†’ `TaskExecutor` (Р­С‚Р°Рї 4).
+   - `catch (Exception ex) when (РЅРµ OOM/StackOverflow)`: РµСЃР»Рё `ex is TypeInitializationException` СЃ `InnerException`, Р±РµСЂС‘С‚СЃСЏ `InnerException` РєР°Рє РїРµСЂРІРѕРїСЂРёС‡РёРЅР°; `WorkerErrorFormatter.FormatUserError(rootCause)` СЃС‚СЂРѕРёС‚ РєРѕСЂРѕС‚РєРѕРµ СЃРѕРѕР±С‰РµРЅРёРµ; `resultFile = ResultFile.Failed(errorMessage, ex.ToString())`.
+   - `ResultMapper.ToRevitResult(resultFile)` в†’ `(Result revitResult, string message)`.
 3. `finally`:
-   - `ResultFileWriter.WriteSafe(resultFilePath, resultFile, logger)` — атомарная запись, см. Этап 5.
-   - `if (TaskFilePathResolver.IsHeadlessLaunch())` → `RevitFileHelper.CloseRevitApplication(commandData.Application)`. При интерактивном нажатии кнопки Revit остаётся открытым.
+   - `ResultFileWriter.WriteSafe(resultFilePath, resultFile, logger)` вЂ” Р°С‚РѕРјР°СЂРЅР°СЏ Р·Р°РїРёСЃСЊ, СЃРј. Р­С‚Р°Рї 5.
+   - `if (TaskFilePathResolver.IsHeadlessLaunch())` в†’ `RevitFileHelper.CloseRevitApplication(commandData.Application)`. РџСЂРё РёРЅС‚РµСЂР°РєС‚РёРІРЅРѕРј РЅР°Р¶Р°С‚РёРё РєРЅРѕРїРєРё Revit РѕСЃС‚Р°С‘С‚СЃСЏ РѕС‚РєСЂС‹С‚С‹Рј.
 
-### Этап 3.1 — TaskFilePathResolver.TryResolve()
+### Р­С‚Р°Рї 3.1 вЂ” TaskFilePathResolver.TryResolve()
 
 [`WorkerBridge/Services/TaskFilePathResolver.cs`](../WorkerBridge/Services/TaskFilePathResolver.cs):
 
 1. `Environment.GetCommandLineArgs()`.
-2. Проверка через `HasWorkerCliArgs(args)`: `args.Length == 4 && args[1] == "/command" && args[2] == "WORKER"`. Если не совпадает — переходит к шагу 3 (интерактивный режим).
-3. Headless-путь (CLI): проверяет `args[3]` — должен заканчиваться на `.xml`, быть валидным путём и существовать на диске. При несоответствии — переходит к шагу 4.
-4. `PromptForTaskFile()`: на headless-хосте (`Environment.UserInteractive == false` — сервер/CI/Telegram-Worker) сразу возвращает `null`, чтобы не зависнуть на скрытом диалоге. Иначе показывает `OpenFileDialog`; `Cancel` → `false` из `TryResolve()`.
+2. РџСЂРѕРІРµСЂРєР° С‡РµСЂРµР· `HasWorkerCliArgs(args)`: `args.Length == 4 && args[1] == "/command" && args[2] == "WORKER"`. Р•СЃР»Рё РЅРµ СЃРѕРІРїР°РґР°РµС‚ вЂ” РїРµСЂРµС…РѕРґРёС‚ Рє С€Р°РіСѓ 3 (РёРЅС‚РµСЂР°РєС‚РёРІРЅС‹Р№ СЂРµР¶РёРј).
+3. Headless-РїСѓС‚СЊ (CLI): РїСЂРѕРІРµСЂСЏРµС‚ `args[3]` вЂ” РґРѕР»Р¶РµРЅ Р·Р°РєР°РЅС‡РёРІР°С‚СЊСЃСЏ РЅР° `.xml`, Р±С‹С‚СЊ РІР°Р»РёРґРЅС‹Рј РїСѓС‚С‘Рј Рё СЃСѓС‰РµСЃС‚РІРѕРІР°С‚СЊ РЅР° РґРёСЃРєРµ. РџСЂРё РЅРµСЃРѕРѕС‚РІРµС‚СЃС‚РІРёРё вЂ” РїРµСЂРµС…РѕРґРёС‚ Рє С€Р°РіСѓ 4.
+4. `PromptForTaskFile()`: РЅР° headless-С…РѕСЃС‚Рµ (`Environment.UserInteractive == false` вЂ” СЃРµСЂРІРµСЂ/CI/Telegram-Worker) СЃСЂР°Р·Сѓ РІРѕР·РІСЂР°С‰Р°РµС‚ `null`, С‡С‚РѕР±С‹ РЅРµ Р·Р°РІРёСЃРЅСѓС‚СЊ РЅР° СЃРєСЂС‹С‚РѕРј РґРёР°Р»РѕРіРµ. РРЅР°С‡Рµ РїРѕРєР°Р·С‹РІР°РµС‚ `OpenFileDialog`; `Cancel` в†’ `false` РёР· `TryResolve()`.
 
-`IsHeadlessLaunch()` вызывает `HasWorkerCliArgs(args)` повторно в `finally` — определяет, нужно ли завершать Revit после экспорта.
+`IsHeadlessLaunch()` РІС‹Р·С‹РІР°РµС‚ `HasWorkerCliArgs(args)` РїРѕРІС‚РѕСЂРЅРѕ РІ `finally` вЂ” РѕРїСЂРµРґРµР»СЏРµС‚, РЅСѓР¶РЅРѕ Р»Рё Р·Р°РІРµСЂС€Р°С‚СЊ Revit РїРѕСЃР»Рµ СЌРєСЃРїРѕСЂС‚Р°.
 
-### Этап 4 — BimTaskExecutor.Execute
+### Р­С‚Р°Рї 4 вЂ” TaskExecutor.Execute
 
-[`RevitBIMFusion/Infrastructure/Worker/BimTaskExecutor.cs`](../RevitBIMFusion/Infrastructure/Worker/BimTaskExecutor.cs):
+[`RevitBIMFusion/Infrastructure/Worker/TaskExecutor.cs`](../RevitBIMFusion/Infrastructure/Worker/TaskExecutor.cs):
 
-1. `File.Exists(task.FilePath)` и расширение `.rvt` — иначе `ResultFile.Failed(...)` без открытия Revit-файла.
-2. `_commandMap[task.CommandText]` (`PDF`/`DWG`/`NWC`, без учёта регистра) → `ExportType`. Не найдено → `ResultFile.Failed("NotImplemented: {CommandText}.")`.
-3. `GetBoolOption(task.Options, "continueOnError")` — единственный поддерживаемый ключ `TaskFile.options`; инвертируется в `stopOnFirstError`.
-4. `ModelPathUtils.ConvertUserVisiblePathToModelPath(task.FilePath)` + `OpenOptions { Audit = true, DetachFromCentralOption = DetachAndPreserveWorksets }` с `WorksetConfiguration(OpenAllWorksets)`.
-5. `application.OpenAndActivateDocument(modelPath, openOptions, true)` — открывает документ безопасно (не трогает central/local напрямую).
-6. `ExecuteExport(uidoc, exportType, options, stopOnFirstError)` → строит `ExportRequest.FromDocument(...)`, вызывает `exportCoordinator.Export(uidoc, exportType, request)`, мапит `ExportResult` в `ResultFile.Done(result.OutputPath)` / `ResultFile.Failed(result.Message)`.
-7. `finally`: `uidoc.Document.Close(false)` — закрывает без сохранения. Не удаётся закрыть → `LogWarning`, не бросает.
+1. `File.Exists(task.FilePath)` Рё СЂР°СЃС€РёСЂРµРЅРёРµ `.rvt` вЂ” РёРЅР°С‡Рµ `ResultFile.Failed(...)` Р±РµР· РѕС‚РєСЂС‹С‚РёСЏ Revit-С„Р°Р№Р»Р°.
+2. `_commandMap[task.CommandText]` (`PDF`/`DWG`/`NWC`, Р±РµР· СѓС‡С‘С‚Р° СЂРµРіРёСЃС‚СЂР°) в†’ `ExportType`. РќРµ РЅР°Р№РґРµРЅРѕ в†’ `ResultFile.Failed("NotImplemented: {CommandText}.")`.
+3. `GetContinueOnError(task)` вЂ” РµРґРёРЅСЃС‚РІРµРЅРЅС‹Р№ РїРѕРґРґРµСЂР¶РёРІР°РµРјС‹Р№ РєР»СЋС‡ `TaskFile.options`; РёРЅРІРµСЂС‚РёСЂСѓРµС‚СЃСЏ РІ `stopOnFirstError`.
+4. `ModelPathUtils.ConvertUserVisiblePathToModelPath(task.FilePath)` + `OpenOptions { Audit = true, DetachFromCentralOption = DetachAndPreserveWorksets }` СЃ `WorksetConfiguration(OpenAllWorksets)`.
+5. `application.OpenAndActivateDocument(modelPath, openOptions, true)` вЂ” РѕС‚РєСЂС‹РІР°РµС‚ РґРѕРєСѓРјРµРЅС‚ Р±РµР·РѕРїР°СЃРЅРѕ (РЅРµ С‚СЂРѕРіР°РµС‚ central/local РЅР°РїСЂСЏРјСѓСЋ).
+6. `ExecuteExport(uidoc, exportType, options, stopOnFirstError)` в†’ СЃС‚СЂРѕРёС‚ `ExportRequest.FromDocument(...)`, РІС‹Р·С‹РІР°РµС‚ `exportCoordinator.Export(uidoc, exportType, request)`, РјР°РїРёС‚ `ExportResult` РІ `ResultFile.Done(result.OutputPath)` / `ResultFile.Failed(result.Message)`.
+7. `finally`: `uidoc.Document.Close(false)` вЂ” Р·Р°РєСЂС‹РІР°РµС‚ Р±РµР· СЃРѕС…СЂР°РЅРµРЅРёСЏ. РќРµ СѓРґР°С‘С‚СЃСЏ Р·Р°РєСЂС‹С‚СЊ в†’ `LogWarning`, РЅРµ Р±СЂРѕСЃР°РµС‚.
 
-### Этап 4.1 — ExportCoordinator.Export
+### Р­С‚Р°Рї 4.1 вЂ” ExportCoordinator.Export
 
 [`ExportModule/Core/ExportCoordinator.cs`](../ExportModule/Core/ExportCoordinator.cs):
 
-1. Процессор не зарегистрирован для `type` → `ExportResult.Failure(...)`.
-2. `processor.CanExport(uidoc)` — `false` → `ExportResult.Failure("... preconditions not met")` (например, для PDF — ни один виртуальный принтер не установлен).
-3. `processor.Execute(uidoc, request)` — основная работа, см. Этап 4.2 ниже по форматам.
-4. Исключение из `Execute` **не перехватывается** здесь — логируется и пробрасывается (`throw;`) дальше, в catch Этапа 3. Это намеренно: setup-ошибки (принтер, реестр) должны быть видны как полный stack trace в `ResultFile.ErrorDetails`, а не превращаться в обезличенный `ExportResult.Failure`.
-5. Успех + `request.OpenFolderAfterExport` + непустой `OutputPath` → `ExplorerService.OpenFolder(...)`. Если `OutputPath` — каталог (DWG), открывает его; если файл (PDF/NWC), открывает родительский каталог.
+1. РџСЂРѕС†РµСЃСЃРѕСЂ РЅРµ Р·Р°СЂРµРіРёСЃС‚СЂРёСЂРѕРІР°РЅ РґР»СЏ `type` в†’ `ExportResult.Failure(...)`.
+2. `processor.CanExport(uidoc)` вЂ” `false` в†’ `ExportResult.Failure("... preconditions not met")` (РЅР°РїСЂРёРјРµСЂ, РґР»СЏ PDF вЂ” РЅРё РѕРґРёРЅ РІРёСЂС‚СѓР°Р»СЊРЅС‹Р№ РїСЂРёРЅС‚РµСЂ РЅРµ СѓСЃС‚Р°РЅРѕРІР»РµРЅ).
+3. `processor.Execute(uidoc, request)` вЂ” РѕСЃРЅРѕРІРЅР°СЏ СЂР°Р±РѕС‚Р°, СЃРј. Р­С‚Р°Рї 4.2 РЅРёР¶Рµ РїРѕ С„РѕСЂРјР°С‚Р°Рј.
+4. РСЃРєР»СЋС‡РµРЅРёРµ РёР· `Execute` **РЅРµ РїРµСЂРµС…РІР°С‚С‹РІР°РµС‚СЃСЏ** Р·РґРµСЃСЊ вЂ” Р»РѕРіРёСЂСѓРµС‚СЃСЏ Рё РїСЂРѕР±СЂР°СЃС‹РІР°РµС‚СЃСЏ (`throw;`) РґР°Р»СЊС€Рµ, РІ catch Р­С‚Р°РїР° 3. Р­С‚Рѕ РЅР°РјРµСЂРµРЅРЅРѕ: setup-РѕС€РёР±РєРё (РїСЂРёРЅС‚РµСЂ, СЂРµРµСЃС‚СЂ) РґРѕР»Р¶РЅС‹ Р±С‹С‚СЊ РІРёРґРЅС‹ РєР°Рє РїРѕР»РЅС‹Р№ stack trace РІ `ResultFile.ErrorDetails`, Р° РЅРµ РїСЂРµРІСЂР°С‰Р°С‚СЊСЃСЏ РІ РѕР±РµР·Р»РёС‡РµРЅРЅС‹Р№ `ExportResult.Failure`.
+5. РЈСЃРїРµС… + `request.OpenFolderAfterExport` + РЅРµРїСѓСЃС‚РѕР№ `OutputPath` в†’ `ExplorerService.OpenFolder(...)`. Р•СЃР»Рё `OutputPath` вЂ” РєР°С‚Р°Р»РѕРі (DWG), РѕС‚РєСЂС‹РІР°РµС‚ РµРіРѕ; РµСЃР»Рё С„Р°Р№Р» (PDF/NWC), РѕС‚РєСЂС‹РІР°РµС‚ СЂРѕРґРёС‚РµР»СЊСЃРєРёР№ РєР°С‚Р°Р»РѕРі.
 
-### Этап 4.2 — процессоры по форматам
+### Р­С‚Р°Рї 4.2 вЂ” РїСЂРѕС†РµСЃСЃРѕСЂС‹ РїРѕ С„РѕСЂРјР°С‚Р°Рј
 
-Все три реализуют `IExportProcessor` ([`ExportModule/Core/IExportProcessor.cs`](../ExportModule/Core/IExportProcessor.cs)) и (кроме NWC) наследуют `SheetProcessorBase` ([`ExportModule/Processors/SheetProcessorBase.cs`](../ExportModule/Processors/SheetProcessorBase.cs)):
+Р’СЃРµ С‚СЂРё СЂРµР°Р»РёР·СѓСЋС‚ `IExportProcessor` ([`ExportModule/Core/IExportProcessor.cs`](../ExportModule/Core/IExportProcessor.cs)) Рё (РєСЂРѕРјРµ NWC) РЅР°СЃР»РµРґСѓСЋС‚ `SheetProcessorBase` ([`ExportModule/Processors/SheetProcessorBase.cs`](../ExportModule/Processors/SheetProcessorBase.cs)):
 
 ```
 SheetProcessorBase.Execute(uidoc, request)
-  ├─ PathHelper.EnsureCreated(GetExportDirectory(request))
-  ├─ SheetLoader.LoadForExport(doc) → список SheetModel или ошибка
-  ├─ request.IsColorEnabled = sheets.Any(sheet => sheet.IsColorEnabled)
-  └─ ExportCore(doc, sheets, request)   ← абстрактный, реализуется в каждом процессоре
+  в”њв”Ђ PathHelper.EnsureCreated(GetExportDirectory(request))
+  в”њв”Ђ SheetModelHelper.GetSheetModels(doc) в†’ СЃРїРёСЃРѕРє SheetModel РёР»Рё РѕС€РёР±РєР°
+  в”њв”Ђ request = request with { IsColorEnabled = SectionColorResolver.IsColorEnabled(exportDirectory) }
+  в””в”Ђ ExportCore(doc, sheets, request)   в†ђ Р°Р±СЃС‚СЂР°РєС‚РЅС‹Р№, СЂРµР°Р»РёР·СѓРµС‚СЃСЏ РІ РєР°Р¶РґРѕРј РїСЂРѕС†РµСЃСЃРѕСЂРµ
 ```
 
-**PDF** (`PrinterPdfProcessor`, папка `03_PDF`, файл `{RevitFileName}.pdf`):
+**PDF** (`PrinterPdfProcessor`, РїР°РїРєР° `03_PDF`, С„Р°Р№Р» `{RevitFileName}.pdf`):
 
-1. `VirtualPrinterQueue.TryAcquire()` (таймаут 5 мин по умолчанию) — блокирует один из установленных виртуальных принтеров (PDF24/PDFCreator) через именованный `Mutex`. Нет свободного — `ExportResult.Failure("No virtual PDF printer available")`.
+1. `VirtualPrinterQueue.TryAcquire()` (С‚Р°Р№РјР°СѓС‚ 5 РјРёРЅ РїРѕ СѓРјРѕР»С‡Р°РЅРёСЋ) вЂ” Р±Р»РѕРєРёСЂСѓРµС‚ РѕРґРёРЅ РёР· СѓСЃС‚Р°РЅРѕРІР»РµРЅРЅС‹С… РІРёСЂС‚СѓР°Р»СЊРЅС‹С… РїСЂРёРЅС‚РµСЂРѕРІ (PDF24/PDFCreator) С‡РµСЂРµР· РёРјРµРЅРѕРІР°РЅРЅС‹Р№ `Mutex`. РќРµС‚ СЃРІРѕР±РѕРґРЅРѕРіРѕ вЂ” `ExportResult.Failure("No virtual PDF printer available")`.
 2. `PrintSettingsManager.EnsureSelected` + `printManager.PrintToFile = true` + `printer.Initialize(tempPath)`.
-3. `printSettingsManager.SetColorMode(doc, request.IsColorEnabled)` — один раз на весь экспорт. `SheetModelHelper` определяет раздел листа через `SectionColorResolver`: AR/AS/APT и MEP (`OV`, `VK`, `EOM`, `EM`, `PS`, `SS`, `OViK`) печатаются цветом, KJ/KR/KG — ч/б. Если в одном наборе есть хотя бы один цветной раздел, весь PDF export печатается цветом, потому что Revit printer color mode общий на export.
-4. `sheetFormatGrouper.Group(sheets)` — группировка по формату (ISO A0–A4 или `Custom W×H`) и ориентации.
-5. На каждую группу: `PaperSizeManager.GetOrCreatePaperSize` → `PrintSettingsManager.SetupPrintSetting` → `SheetExportService.ExportSheets(...)`, печатает каждый лист во временный PDF с GUID в имени, проверяет создание файла через `FileValidator.VerifyFileWithRetry` (5 попыток, 100 мс, синхронный `Thread.Sleep`).
+3. `printSettingsManager.SetColorMode(doc, request.IsColorEnabled)` вЂ” РѕРґРёРЅ СЂР°Р· РЅР° РІРµСЃСЊ СЌРєСЃРїРѕСЂС‚. `SheetModelHelper` РѕРїСЂРµРґРµР»СЏРµС‚ СЂР°Р·РґРµР» Р»РёСЃС‚Р° С‡РµСЂРµР· `SectionColorResolver`: AR/AS/APT Рё MEP (`OV`, `VK`, `EOM`, `EM`, `PS`, `SS`, `OViK`) РїРµС‡Р°С‚Р°СЋС‚СЃСЏ С†РІРµС‚РѕРј, KJ/KR/KG вЂ” С‡/Р±. Р•СЃР»Рё РІ РѕРґРЅРѕРј РЅР°Р±РѕСЂРµ РµСЃС‚СЊ С…РѕС‚СЏ Р±С‹ РѕРґРёРЅ С†РІРµС‚РЅРѕР№ СЂР°Р·РґРµР», РІРµСЃСЊ PDF export РїРµС‡Р°С‚Р°РµС‚СЃСЏ С†РІРµС‚РѕРј, РїРѕС‚РѕРјСѓ С‡С‚Рѕ Revit printer color mode РѕР±С‰РёР№ РЅР° export.
+4. `sheetFormatGrouper.Group(sheets)` вЂ” РіСЂСѓРїРїРёСЂРѕРІРєР° РїРѕ С„РѕСЂРјР°С‚Сѓ (ISO A0вЂ“A4 РёР»Рё `Custom WГ—H`) Рё РѕСЂРёРµРЅС‚Р°С†РёРё.
+5. РќР° РєР°Р¶РґСѓСЋ РіСЂСѓРїРїСѓ: `PaperSizeManager.GetOrCreatePaperSize` в†’ `PrintSettingsManager.SetupPrintSetting` в†’ `SheetExportService.ExportSheets(...)`, РїРµС‡Р°С‚Р°РµС‚ РєР°Р¶РґС‹Р№ Р»РёСЃС‚ РІРѕ РІСЂРµРјРµРЅРЅС‹Р№ PDF СЃ GUID РІ РёРјРµРЅРё, РїСЂРѕРІРµСЂСЏРµС‚ СЃРѕР·РґР°РЅРёРµ С„Р°Р№Р»Р° С‡РµСЂРµР· `FileValidator.VerifyFileWithRetry` (5 РїРѕРїС‹С‚РѕРє, 100 РјСЃ, СЃРёРЅС…СЂРѕРЅРЅС‹Р№ `Thread.Sleep`).
 6. `finally`: `printer.Restore()` + `PrintSettingsManager.RestoreDefaultSettings`.
-7. Сортировка напечатанных листов по порядку Project Browser (`SheetSortingService.GetOrderedSheets` через `SheetBrowserComparer`), `PdfMerger.Combine(...)` через iTextSharp с закладками, удаление temp-файлов, возврат `ExportResultBuilder.FromSingleFile(finalPath, ...)`.
+7. РЎРѕСЂС‚РёСЂРѕРІРєР° РЅР°РїРµС‡Р°С‚Р°РЅРЅС‹С… Р»РёСЃС‚РѕРІ РїРѕ РїРѕСЂСЏРґРєСѓ Project Browser (`SheetSortingService.GetOrderedSheets` С‡РµСЂРµР· `SheetBrowserComparer`), `PdfMerger.Combine(...)` С‡РµСЂРµР· iTextSharp СЃ Р·Р°РєР»Р°РґРєР°РјРё, СѓРґР°Р»РµРЅРёРµ temp-С„Р°Р№Р»РѕРІ, РІРѕР·РІСЂР°С‚ `ExportResultBuilder.FromSingleFile(finalPath, ...)`.
 
-**DWG** (`DwgExportProcessor`, папка `02_DWG/{RevitFileName}/`, один `.dwg` на лист):
+**DWG** (`DwgExportProcessor`, РїР°РїРєР° `02_DWG/{RevitFileName}/`, РѕРґРёРЅ `.dwg` РЅР° Р»РёСЃС‚):
 
 1. `SheetExportService.ExportSheets(sheets, TryExportSingleSheet, request.StopOnFirstError)`.
-2. На лист: `doc.Export(exportDir, safeSheetName, [sheetId], DefaultDwgOptions)`, затем проверка `File.Exists` на ожидаемом пути (защита от случаев, когда `doc.Export` вернул `true`, но файла нет).
-3. `ExportResultBuilder.FromBatch(batch, exportDir, ...)` — `OutputPath` результата — **каталог**, не список файлов листов.
+2. РќР° Р»РёСЃС‚: `doc.Export(exportDir, safeSheetName, [sheetId], DefaultDwgOptions)`, Р·Р°С‚РµРј РїСЂРѕРІРµСЂРєР° `File.Exists` РЅР° РѕР¶РёРґР°РµРјРѕРј РїСѓС‚Рё (Р·Р°С‰РёС‚Р° РѕС‚ СЃР»СѓС‡Р°РµРІ, РєРѕРіРґР° `doc.Export` РІРµСЂРЅСѓР» `true`, РЅРѕ С„Р°Р№Р»Р° РЅРµС‚).
+3. `ExportResultBuilder.FromBatch(batch, exportDir, ...)` вЂ” `OutputPath` СЂРµР·СѓР»СЊС‚Р°С‚Р° вЂ” **РєР°С‚Р°Р»РѕРі**, РЅРµ СЃРїРёСЃРѕРє С„Р°Р№Р»РѕРІ Р»РёСЃС‚РѕРІ.
 
-**NWC** (`NwcExportProcessor`, папка `05_NWC`, файл `{RevitFileName}.nwc`):
+**NWC** (`NwcExportProcessor`, РїР°РїРєР° `05_NWC`, С„Р°Р№Р» `{RevitFileName}.nwc`):
 
-Полностью переопределяет `Execute` (не использует листы/`SheetLoader`/`ExportCore`):
+РџРѕР»РЅРѕСЃС‚СЊСЋ РїРµСЂРµРѕРїСЂРµРґРµР»СЏРµС‚ `Execute` (РЅРµ РёСЃРїРѕР»СЊР·СѓРµС‚ Р»РёСЃС‚С‹/`SheetModelHelper`/`ExportCore`):
 
-1. `PathHelper.EnsureCreated(...)` — дублирует вычисление пути, которое также доступно через `GetExportDirectory` (см. [`Docs/ExportDirectoryDuplication.md`](ExportDirectoryDuplication.md) — открытая рекомендация, не исправлено).
-2. `Prepare3DView` — находит существующий вид `"3DNavisView"` (similarity > 0.5) или создаёт новый; настраивает `DetailLevel.Fine`, `DisplayStyle.ShadingWithEdges`, скрывает `OST_MassForm`/`OST_Lines` и элементы с именем на `#`.
+1. `PathHelper.EnsureCreated(...)` вЂ” РґСѓР±Р»РёСЂСѓРµС‚ РІС‹С‡РёСЃР»РµРЅРёРµ РїСѓС‚Рё, РєРѕС‚РѕСЂРѕРµ С‚Р°РєР¶Рµ РґРѕСЃС‚СѓРїРЅРѕ С‡РµСЂРµР· `GetExportDirectory` (СЃРј. [`Docs/ExportDirectoryDuplication.md`](ExportDirectoryDuplication.md) вЂ” РѕС‚РєСЂС‹С‚Р°СЏ СЂРµРєРѕРјРµРЅРґР°С†РёСЏ, РЅРµ РёСЃРїСЂР°РІР»РµРЅРѕ).
+2. `Prepare3DView` вЂ” РЅР°С…РѕРґРёС‚ СЃСѓС‰РµСЃС‚РІСѓСЋС‰РёР№ РІРёРґ `"3DNavisView"` (similarity > 0.5) РёР»Рё СЃРѕР·РґР°С‘С‚ РЅРѕРІС‹Р№; РЅР°СЃС‚СЂР°РёРІР°РµС‚ `DetailLevel.Fine`, `DisplayStyle.ShadingWithEdges`, СЃРєСЂС‹РІР°РµС‚ `OST_MassForm`/`OST_Lines` Рё СЌР»РµРјРµРЅС‚С‹ СЃ РёРјРµРЅРµРј РЅР° `#`.
 3. `doc.Export(dir, name, NavisworksExportOptions { ExportScope = View, Coordinates = Shared, ... })`.
-4. Если вид был создан временно и экспорт не удался — вид удаляется (`CleanupTemporaryView`).
+4. Р•СЃР»Рё РІРёРґ Р±С‹Р» СЃРѕР·РґР°РЅ РІСЂРµРјРµРЅРЅРѕ Рё СЌРєСЃРїРѕСЂС‚ РЅРµ СѓРґР°Р»СЃСЏ вЂ” РІРёРґ СѓРґР°Р»СЏРµС‚СЃСЏ (`CleanupTemporaryView`).
 
-## Этап 5 — запись ResultFile
+## Р­С‚Р°Рї 5 вЂ” Р·Р°РїРёСЃСЊ ResultFile
 
 `ResultFileWriter` ([`WorkerBridge/Core/XmlIo.cs`](../WorkerBridge/Core/XmlIo.cs)):
 
-- **`Write`**: сериализует в `{resultFilePath}.tmp`, затем `PathHelper.DeleteExistsFile(resultFilePath)` + `File.Move(tmp, resultFilePath)`. Одна и та же последовательность на всех целевых платформах — нет ветвления `#if NET5_0_OR_GREATER` (`overwrite: true` у `File.Move` доступен только на .NET 5+, поэтому код намеренно использует `Delete + Move` везде).
-- **`WriteSafe`** — две попытки: основной путь → `{resultFilePath}.error.xml` рядом с основным путём. Никогда не бросает наружу.
-- Пустые optional-поля (`errorMessage`, `errorDetails`, `outputFiles`) не записываются в XML.
+- **`Write`**: СЃРµСЂРёР°Р»РёР·СѓРµС‚ РІ `{resultFilePath}.tmp`, Р·Р°С‚РµРј `PathHelper.DeleteExistsFile(resultFilePath)` + `File.Move(tmp, resultFilePath)`. РћРґРЅР° Рё С‚Р° Р¶Рµ РїРѕСЃР»РµРґРѕРІР°С‚РµР»СЊРЅРѕСЃС‚СЊ РЅР° РІСЃРµС… С†РµР»РµРІС‹С… РїР»Р°С‚С„РѕСЂРјР°С… вЂ” РЅРµС‚ РІРµС‚РІР»РµРЅРёСЏ `#if NET5_0_OR_GREATER` (`overwrite: true` Сѓ `File.Move` РґРѕСЃС‚СѓРїРµРЅ С‚РѕР»СЊРєРѕ РЅР° .NET 5+, РїРѕСЌС‚РѕРјСѓ РєРѕРґ РЅР°РјРµСЂРµРЅРЅРѕ РёСЃРїРѕР»СЊР·СѓРµС‚ `Delete + Move` РІРµР·РґРµ).
+- **`WriteSafe`** вЂ” РґРІРµ РїРѕРїС‹С‚РєРё: РѕСЃРЅРѕРІРЅРѕР№ РїСѓС‚СЊ в†’ `{resultFilePath}.error.xml` СЂСЏРґРѕРј СЃ РѕСЃРЅРѕРІРЅС‹Рј РїСѓС‚С‘Рј. РќРёРєРѕРіРґР° РЅРµ Р±СЂРѕСЃР°РµС‚ РЅР°СЂСѓР¶Сѓ.
+- РџСѓСЃС‚С‹Рµ optional-РїРѕР»СЏ (`errorMessage`, `errorDetails`, `outputFiles`) РЅРµ Р·Р°РїРёСЃС‹РІР°СЋС‚СЃСЏ РІ XML.
 
-`ResultFile.Status` — enum `Done`/`Failed`/`Cancelled`, сериализуется в `done`/`failed`/`cancelled`.
+`ResultFile.Status` вЂ” enum `Done`/`Failed`/`Cancelled`, СЃРµСЂРёР°Р»РёР·СѓРµС‚СЃСЏ РІ `done`/`failed`/`cancelled`.
 
-## Известные ограничения (актуально на 2026-06-24)
+## РР·РІРµСЃС‚РЅС‹Рµ РѕРіСЂР°РЅРёС‡РµРЅРёСЏ (Р°РєС‚СѓР°Р»СЊРЅРѕ РЅР° 2026-06-24)
 
-Зафиксированы при сверке документации с кодом — не исправлены, только задокументированы:
+Р—Р°С„РёРєСЃРёСЂРѕРІР°РЅС‹ РїСЂРё СЃРІРµСЂРєРµ РґРѕРєСѓРјРµРЅС‚Р°С†РёРё СЃ РєРѕРґРѕРј вЂ” РЅРµ РёСЃРїСЂР°РІР»РµРЅС‹, С‚РѕР»СЊРєРѕ Р·Р°РґРѕРєСѓРјРµРЅС‚РёСЂРѕРІР°РЅС‹:
 
-1. **`ResultFile.OutputFiles` — это `string?`, не массив**, хотя имя поля во множественном числе. Вся цепочка (`ExportResult.OutputPath` → `BimTaskExecutor` → `ResultFile`) несёт ровно один путь. Для DWG (по файлу на лист) это путь к **каталогу**, а не список файлов листов — контракт сейчас не умеет сообщать пути отдельных DWG-файлов.
-2. **Нет mock/тестового `IBimTaskExecutor` и `appsettings.json`.** `AppServices.CreateExecutor()` всегда создаёт `BimTaskExecutor` — конфигурация Production/Mock, которая раньше упоминалась в документации, в коде отсутствует.
+1. **`ResultFile.OutputFiles` вЂ” СЌС‚Рѕ `string?`, РЅРµ РјР°СЃСЃРёРІ**, С…РѕС‚СЏ РёРјСЏ РїРѕР»СЏ РІРѕ РјРЅРѕР¶РµСЃС‚РІРµРЅРЅРѕРј С‡РёСЃР»Рµ. Р’СЃСЏ С†РµРїРѕС‡РєР° (`ExportResult.OutputPath` в†’ `TaskExecutor` в†’ `ResultFile`) РЅРµСЃС‘С‚ СЂРѕРІРЅРѕ РѕРґРёРЅ РїСѓС‚СЊ. Р”Р»СЏ DWG (РїРѕ С„Р°Р№Р»Сѓ РЅР° Р»РёСЃС‚) СЌС‚Рѕ РїСѓС‚СЊ Рє **РєР°С‚Р°Р»РѕРіСѓ**, Р° РЅРµ СЃРїРёСЃРѕРє С„Р°Р№Р»РѕРІ Р»РёСЃС‚РѕРІ вЂ” РєРѕРЅС‚СЂР°РєС‚ СЃРµР№С‡Р°СЃ РЅРµ СѓРјРµРµС‚ СЃРѕРѕР±С‰Р°С‚СЊ РїСѓС‚Рё РѕС‚РґРµР»СЊРЅС‹С… DWG-С„Р°Р№Р»РѕРІ.
+2. **РќРµС‚ mock/С‚РµСЃС‚РѕРІРѕРіРѕ `IBimTaskExecutor` Рё `appsettings.json`.** `AppServices.CreateExecutor()` РІСЃРµРіРґР° СЃРѕР·РґР°С‘С‚ `TaskExecutor` вЂ” РєРѕРЅС„РёРіСѓСЂР°С†РёСЏ Production/Mock, РєРѕС‚РѕСЂР°СЏ СЂР°РЅСЊС€Рµ СѓРїРѕРјРёРЅР°Р»Р°СЃСЊ РІ РґРѕРєСѓРјРµРЅС‚Р°С†РёРё, РІ РєРѕРґРµ РѕС‚СЃСѓС‚СЃС‚РІСѓРµС‚.

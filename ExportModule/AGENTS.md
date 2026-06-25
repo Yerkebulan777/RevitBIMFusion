@@ -1,4 +1,4 @@
-# ExportModule — AI Agent Guide
+﻿# ExportModule вЂ” AI Agent Guide
 
 > Code conventions and priorities: [`CODESTYLEGUIDE.md`](../CODESTYLEGUIDE.md).
 
@@ -17,33 +17,32 @@ Exports the active Revit document to **PDF** through a virtual printer and iText
 
 ```
 ExportModule/
-├── Services/                              # Shared operational logic
-│   ├── SheetExportService.cs              # Sheet iteration with error handling
-│   ├── PdfMerger.cs                       # PDF merge through iTextSharp + bookmarks
-│   └── ExportResultBuilder.cs             # ExportResult factory from batch/single-file results
-├── Core/
-│   ├── IExportProcessor.cs                # Processor contract + ExportType enum
-│   ├── ExportRequest.cs                   # Input DTO, immutable
-│   ├── ExportResult.cs                    # Output DTO, immutable factories
-│   ├── ExportCoordinator.cs               # Processor dictionary + OpenFolder behavior
-│   └── SheetLoader.cs                     # Central sheet loading for PDF/DWG
-├── Infrastructure/
-│   ├── SheetFormatGroup.cs                # Group of sheets with the same physical format
-│   ├── SheetFormatGrouper.cs              # Sheet grouping by physical format/orientation (ISO or Custom WxH)
-│   ├── PrintSettingsManager.cs            # Per-group InSession PrintSetting setup (quality/format/color) + driver selection
-│   ├── PaperSizeManager.cs                # Custom paper size find/create through WinSpool
-│   ├── VirtualPrinterQueue.cs             # Interprocess virtual-printer queue
-│   ├── Printers/
-│   │   ├── VirtualPrinterBase.cs
-│   │   ├── Pdf24VirtualPrinter.cs
-│   │   └── PdfCreatorVirtualPrinter.cs
-│   └── Native/
-│       └── PrinterApiWrapper.cs           # P/Invoke winspool.drv
-└── Processors/
-    ├── SheetProcessorBase.cs              # Template Method base for PDF/DWG
-    ├── PrinterPdfProcessor.cs             # Virtual-printer PDF + iTextSharp merge
-    ├── DwgExportProcessor.cs              # DWG per sheet
-    └── NwcExportProcessor.cs              # NavisworksExportOptions on a 3D view
+в”њв”Ђв”Ђ Services/                              # Shared operational logic
+в”‚   в”њв”Ђв”Ђ SheetExportService.cs              # Sheet iteration with error handling
+в”‚   в”њв”Ђв”Ђ PdfMerger.cs                       # PDF merge through iTextSharp + bookmarks
+в”‚   в””в”Ђв”Ђ ExportResultBuilder.cs             # ExportResult factory from batch/single-file results
+в”њв”Ђв”Ђ Core/
+в”‚   в”њв”Ђв”Ђ IExportProcessor.cs                # Processor contract + ExportType enum
+в”‚   в”њв”Ђв”Ђ ExportRequest.cs                   # Input DTO, immutable
+в”‚   в”њв”Ђв”Ђ ExportResult.cs                    # Output DTO, immutable factories
+в”‚   в”њв”Ђв”Ђ ExportCoordinator.cs               # Processor dictionary + OpenFolder behavior
+в”њв”Ђв”Ђ Infrastructure/
+в”‚   в”њв”Ђв”Ђ SheetFormatGroup.cs                # Group of sheets with the same physical format
+в”‚   в”њв”Ђв”Ђ SheetFormatGrouper.cs              # Sheet grouping by physical format/orientation (ISO or Custom WxH)
+в”‚   в”њв”Ђв”Ђ PrintSettingsManager.cs            # Per-group InSession PrintSetting setup (quality/format/color) + driver selection
+в”‚   в”њв”Ђв”Ђ PaperSizeManager.cs                # Custom paper size find/create through WinSpool
+в”‚   в”њв”Ђв”Ђ VirtualPrinterQueue.cs             # Interprocess virtual-printer queue
+в”‚   в”њв”Ђв”Ђ Printers/
+в”‚   в”‚   в”њв”Ђв”Ђ VirtualPrinterBase.cs
+в”‚   в”‚   в”њв”Ђв”Ђ Pdf24VirtualPrinter.cs
+в”‚   в”‚   в””в”Ђв”Ђ PdfCreatorVirtualPrinter.cs
+в”‚   в””в”Ђв”Ђ Native/
+в”‚       в””в”Ђв”Ђ PrinterApiWrapper.cs           # P/Invoke winspool.drv
+в””в”Ђв”Ђ Processors/
+    в”њв”Ђв”Ђ SheetProcessorBase.cs              # Template Method base for PDF/DWG
+    в”њв”Ђв”Ђ PrinterPdfProcessor.cs             # Virtual-printer PDF + iTextSharp merge
+    в”њв”Ђв”Ђ DwgExportProcessor.cs              # DWG per sheet
+    в””в”Ђв”Ђ NwcExportProcessor.cs              # NavisworksExportOptions on a 3D view
 ```
 
 ## Service Layer
@@ -56,9 +55,9 @@ Shared operational logic used by several processors. Orchestration stays in proc
 | `PdfMerger` | `Combine(items, outputPath, addBookmarks)` merges PDFs through iTextSharp and creates bookmarks. | `PrinterPdfProcessor` |
 | `ExportResultBuilder` | Factory for `ExportResult` from single-file or batch results. | `PrinterPdfProcessor`, `DwgExportProcessor`, `NwcExportProcessor` |
 
-> Directory creation lives in `CommonUtils.FileSystem.PathHelper.EnsureCreated` — no module-local `DirectoryService`; processors call the static utility directly.
-> Error accumulation lives in `CommonUtils.Diagnostics.ErrorCollector` — moved out of `ExportModule.Services` because it has no Revit/export-specific dependencies.
-> File-created verification lives in `CommonUtils.FileSystem.FileValidator.VerifyFileWithRetry` — moved out of `ExportModule.Services` for the same reason.
+> Directory creation lives in `CommonUtils.FileSystem.PathHelper.EnsureCreated` вЂ” no module-local `DirectoryService`; processors call the static utility directly.
+> Error accumulation lives in `CommonUtils.Diagnostics.ErrorCollector` вЂ” moved out of `ExportModule.Services` because it has no Revit/export-specific dependencies.
+> File-created verification lives in `CommonUtils.FileSystem.FileValidator.VerifyFileWithRetry` вЂ” moved out of `ExportModule.Services` for the same reason.
 
 ## Infrastructure Layer
 
@@ -67,13 +66,13 @@ Per-group print setup and custom-paper support. Kept separate from Services so s
 | Class | Purpose | Consumers |
 |-------|---------|-----------|
 | `SheetFormatGroup` | DTO: format name, min/max side in mm, orientation, sheets | `SheetFormatGrouper`, `PaperSizeManager`, `PrinterPdfProcessor` |
-| `SheetFormatGrouper` | Groups sheets by physical format (ISO A0-A4 or `Custom W x H`) and orientation. Domain logic — no Win32/registry. | `PrinterPdfProcessor` |
+| `SheetFormatGrouper` | Groups sheets by physical format (ISO A0-A4 or `Custom W x H`) and orientation. Domain logic вЂ” no Win32/registry. | `PrinterPdfProcessor` |
 | `PrintSettingsManager` | Sets `PrintSetup.InSession` for paper size, orientation, color depth, hidden line options; `EnsureSelected(printManager, printerName)` selects the active `PrintManager` driver. | `PrinterPdfProcessor` |
 | `VirtualPrinterQueue` | `TryAcquire(timeout)` waits for an installed free printer and locks a named mutex; `Dispose()` releases it | `PrinterPdfProcessor` |
 | `VirtualPrinterBase` | Base printer abstraction: `PrinterName`, `IsInstalled()`, `Initialize(outputDir)`, `Restore()`; protected `OpenKeyOrThrow`/`TryOpenKeyForRestore` registry helpers shared by subclasses | `VirtualPrinterQueue` |
 | `Pdf24VirtualPrinter` | Headless PDF24 registry initialization | `VirtualPrinterQueue` |
 | `PdfCreatorVirtualPrinter` | Headless PDFCreator registry initialization | `VirtualPrinterQueue` |
-| `PaperSizeManager` | Finds/creates custom paper sizes through WinSpool for an already-grouped `SheetFormatGroup`. Pure Win32 mechanic — no grouping logic. | `PrinterPdfProcessor` |
+| `PaperSizeManager` | Finds/creates custom paper sizes through WinSpool for an already-grouped `SheetFormatGroup`. Pure Win32 mechanic вЂ” no grouping logic. | `PrinterPdfProcessor` |
 | `PrinterApiWrapper` | P/Invoke wrapper for `OpenPrinter`, `ClosePrinter`, `AddForm`, `DeleteForm` (winspool.drv). Error codes read via `Marshal.GetLastWin32Error()` after each call. | `PaperSizeManager` |
 
 ## Worker Flow
@@ -84,17 +83,17 @@ through the WorkerBridge:
 
 ```
 Ribbon: WorkerCommand
-  └─ RevitCommand<WorkerCommandHandler>          # ToolkitResolveScope + HandlerRegistry.Resolve<T>(), no DI container
-       └─ WorkerCommandHandler.Execute(context, out message)
-            ├─ TaskFilePathResolver.TryResolve()  → CLI args, or OpenFileDialog
-            ├─ TaskFileParser.Parse()         → TaskFile
-            ├─ IBimTaskExecutor.Execute(app)  → BimTaskExecutor (only implementation)
-            │    └─ ExportCoordinator.Export(uidoc, ExportType.Xxx, request)
-            │         ├─ IExportProcessor.CanExport()
-            │         ├─ IExportProcessor.Execute(uidoc, request) -> ExportResult
-            │         └─ ExplorerService.OpenFolder() on success when enabled
-            ├─ ResultMapper.ToRevitResult()   → (Result, message)
-            └─ ResultFileWriter.WriteSafe()   → atomic result file
+  в””в”Ђ RevitCommand<WorkerCommandHandler>          # ToolkitResolveScope + HandlerRegistry.Resolve<T>(), no DI container
+       в””в”Ђ WorkerCommandHandler.Execute(context, out message)
+            в”њв”Ђ TaskFilePathResolver.TryResolve()  в†’ CLI args, or OpenFileDialog
+            в”њв”Ђ TaskFileParser.Parse()         в†’ TaskFile
+            в”њв”Ђ IBimTaskExecutor.Execute(app)  в†’ TaskExecutor (only implementation)
+            в”‚    в””в”Ђ ExportCoordinator.Export(uidoc, ExportType.Xxx, request)
+            в”‚         в”њв”Ђ IExportProcessor.CanExport()
+            в”‚         в”њв”Ђ IExportProcessor.Execute(uidoc, request) -> ExportResult
+            в”‚         в””в”Ђ ExplorerService.OpenFolder() on success when enabled
+            в”њв”Ђ ResultMapper.ToRevitResult()   в†’ (Result, message)
+            в””в”Ђ ResultFileWriter.WriteSafe()   в†’ atomic result file
 ```
 
 Full step-by-step trace including error handling and ResultFile edge cases: [`Docs/CommandExecutionAlgorithm.md`](../Docs/CommandExecutionAlgorithm.md).
@@ -106,25 +105,25 @@ Worker drives it with the matching `CommandText` in the task file.
 
 ```
 PrinterPdfProcessor.ExportCore(doc, sheets, exportDir, request)
-  ├─ CanExport(uidoc): at least one supported virtual printer is installed
-  ├─ VirtualPrinterQueue.TryAcquire(5 min)
-  ├─ SetupPrintManager(doc, printer, tempDir)
-  │    ├─ PrintSettingsManager.EnsureSelected(printManager, printerName)  ← must be first;
-  │    │    SelectNewPrintDriver resets InSession — any settings applied before this call are lost
-  │    └─ printManager.PrintToFile = true, printer.Initialize(tempDir)
-  ├─ PrintSettingsManager.SetColorMode(doc, isColorEnabled) — once for the whole export
-  │    (after EnsureSelected so InSession is not reset afterwards)
-  ├─ SheetFormatGrouper.Group(sheets, logger)
-  ├─ for each SheetFormatGroup:
-  │    ├─ PaperSizeManager.GetOrCreatePaperSize(...)
-  │    ├─ PrintSettingsManager.SetupPrintSetting(...)  ← writes QualityDefaults + PaperSize + Orientation; does NOT touch ColorDepth
-  │    └─ SheetExportService.ExportSheets(group.Sheets, TryPrintSheet, request.StopOnFirstError)
-  ├─ finally: printer.ResetToDefaults(), release printer mutex
-  └─ FinalizeExport:
-       ├─ sort printed sheets by browser order
-       ├─ PdfMerger.Combine(...)
-       ├─ cleanup temp files
-       └─ return ExportResult
+  в”њв”Ђ CanExport(uidoc): at least one supported virtual printer is installed
+  в”њв”Ђ VirtualPrinterQueue.TryAcquire(5 min)
+  в”њв”Ђ SetupPrintManager(doc, printer, tempDir)
+  в”‚    в”њв”Ђ PrintSettingsManager.EnsureSelected(printManager, printerName)  в†ђ must be first;
+  в”‚    в”‚    SelectNewPrintDriver resets InSession вЂ” any settings applied before this call are lost
+  в”‚    в””в”Ђ printManager.PrintToFile = true, printer.Initialize(tempDir)
+  в”њв”Ђ PrintSettingsManager.SetColorMode(doc, isColorEnabled) вЂ” once for the whole export
+  в”‚    (after EnsureSelected so InSession is not reset afterwards)
+  в”њв”Ђ SheetFormatGrouper.Group(sheets, logger)
+  в”њв”Ђ for each SheetFormatGroup:
+  в”‚    в”њв”Ђ PaperSizeManager.GetOrCreatePaperSize(...)
+  в”‚    в”њв”Ђ PrintSettingsManager.SetupPrintSetting(...)  в†ђ writes QualityDefaults + PaperSize + Orientation; does NOT touch ColorDepth
+  в”‚    в””в”Ђ SheetExportService.ExportSheets(group.Sheets, TryPrintSheet, request.StopOnFirstError)
+  в”њв”Ђ finally: printer.ResetToDefaults(), release printer mutex
+  в””в”Ђ FinalizeExport:
+       в”њв”Ђ sort printed sheets by browser order
+       в”њв”Ђ PdfMerger.Combine(...)
+       в”њв”Ђ cleanup temp files
+       в””в”Ђ return ExportResult
 ```
 
 ## PDF Printer Support
@@ -152,14 +151,14 @@ PDF export uses a virtual printer through native Revit `doc.PrintManager.SubmitP
 
 `PrinterPdfProcessor` groups sheets by physical size and orientation, then applies the correct `PrintSetting` per group. This prevents A0/A4 or portrait/landscape sheets from being printed with one shared format. Color mode is **not** a grouping key: `SheetProcessorBase` resolves it once from the export path through `RevitUtils.Helpers.SectionColorResolver`. The resolver finds the folder after `01_PROJECT` and checks its suffix: AR/AS/APT and MEP (`OV`, `VK`, `EOM`, `EM`, `PS`, `SS`, `OViK`) print in color; KJ/KR/KG prints black-line. Revit printer color mode is still applied once via `PrintSettingsManager.SetColorMode` before the group loop, not re-applied per group.
 
-1. `SetupPrintManager` selects the virtual printer driver via `PrintSettingsManager.EnsureSelected`. **Must run before any InSession writes** — `SelectNewPrintDriver` resets the InSession `PrintSetting` in Revit; any `ColorDepth` or other setting applied before driver selection is silently discarded.
+1. `SetupPrintManager` selects the virtual printer driver via `PrintSettingsManager.EnsureSelected`. **Must run before any InSession writes** вЂ” `SelectNewPrintDriver` resets the InSession `PrintSetting` in Revit; any `ColorDepth` or other setting applied before driver selection is silently discarded.
 2. `PrintSettingsManager.SetColorMode(doc, isColorEnabled)` sets `ColorDepth` on the InSession `PrintSetting` once for the whole export (after driver selection).
 3. `SheetFormatGrouper.Group(sheets, logger)` normalizes min/max sides to whole millimeters, maps sheets to ISO A0-A4 or `Custom W x H`, and splits groups by orientation. Pure domain logic, no Win32/registry.
 4. `PaperSizeManager.GetOrCreatePaperSize` finds a matching driver paper size or creates one through WinSpool `AddForm` under a named mutex.
-5. `PrintSettingsManager.SetupPrintSetting` modifies `printManager.PrintSetup.InSession` for `PaperSize`, `PageOrientation`, and quality defaults. No transaction is required because InSession is transient. Does **not** touch `ColorDepth` — the value from step 2 is preserved across all groups.
+5. `PrintSettingsManager.SetupPrintSetting` modifies `printManager.PrintSetup.InSession` for `PaperSize`, `PageOrientation`, and quality defaults. No transaction is required because InSession is transient. Does **not** touch `ColorDepth` вЂ” the value from step 2 is preserved across all groups.
 6. `SheetExportService.ExportSheets` prints every sheet in the group. The next group overwrites `PaperSize`/`PageOrientation` on InSession but leaves `ColorDepth` untouched.
 
-The printer name is not configured. It is selected dynamically through `VirtualPrinterQueue` and applied through `PrintSettingsManager.EnsureSelected`. The `5 mm` sheet size tolerance exists as a separate constant in both `SheetFormatGrouper` (ISO matching) and `PaperSizeManager` (driver paper-size lookup) — same value, kept independent so the two classes don't need to share state.
+The printer name is not configured. It is selected dynamically through `VirtualPrinterQueue` and applied through `PrintSettingsManager.EnsureSelected`. The `5 mm` sheet size tolerance exists as a separate constant in both `SheetFormatGrouper` (ISO matching) and `PaperSizeManager` (driver paper-size lookup) вЂ” same value, kept independent so the two classes don't need to share state.
 
 ## Print Settings Rationale
 
@@ -171,7 +170,7 @@ The printer name is not configured. It is selected dynamically through `VirtualP
 |-------|-------|-----|
 | `ZoomType` | `ZoomType.Zoom` | Required when `Zoom` is set explicitly. Using `FitToPage` would scale sheets unpredictably on custom paper sizes. |
 | `Zoom` | `100` | Full scale (1:1). Revit API: `Zoom` is only read when `ZoomType == Zoom`. |
-| `PaperPlacement` | `PaperPlacementType.Margins` | Places the sheet origin at the printer margin boundary. Combined with `MarginType.PrinterLimit`, the sheet is printed flush to the printable area — correct for BIM sheets where the sheet size matches the paper size. `Center` would attempt to split remaining whitespace, which is zero for exact-fit sheets. |
+| `PaperPlacement` | `PaperPlacementType.Margins` | Places the sheet origin at the printer margin boundary. Combined with `MarginType.PrinterLimit`, the sheet is printed flush to the printable area вЂ” correct for BIM sheets where the sheet size matches the paper size. `Center` would attempt to split remaining whitespace, which is zero for exact-fit sheets. |
 | `MarginType` | `MarginType.PrinterLimit` | Use the printer driver's physical margin (non-printable border). For virtual PDF printers this is typically 0, so the sheet fills the page. `UserDefined` is not needed since we don't add custom offsets. |
 | `RasterQuality` | `RasterQualityType.High` | Raster images and view-render inserts in sheets are downsampled at this setting. `High` preserves detail in scanned drawings and rendered views embedded in sheets. `Medium` was the previous value but caused visible artefacts on raster-heavy sheets. |
 | `HiddenLineViews` | `HiddenLineViewsType.VectorProcessing` | Produces crisp vector lines in the PDF for views using hidden-line display. `RasterProcessing` converts everything to a raster bitmap and produces larger file sizes with blurry lines at zoom. |
@@ -187,14 +186,14 @@ The printer name is not configured. It is selected dynamically through `VirtualP
 ### `PrintSetup.InSession` (transient print setting)
 
 Revit's `PrintSetup` has two modes:
-- **Named settings** — persisted in the Revit document; visible in the Print dialog.
-- **InSession** — transient; exists only for the current session; never saved to the document.
+- **Named settings** вЂ” persisted in the Revit document; visible in the Print dialog.
+- **InSession** вЂ” transient; exists only for the current session; never saved to the document.
 
-`PrintSettingsManager` always writes to `InSession` via `EnsureInSessionPrintSetting`. This is deliberate: named print settings stored in the document would accumulate with every export run and pollute the model. InSession is reset when a new printer driver is selected (`SelectNewPrintDriver`) — this is the Revit API contract that forces `SetupPrintManager` (driver selection) to run before any InSession writes.
+`PrintSettingsManager` always writes to `InSession` via `EnsureInSessionPrintSetting`. This is deliberate: named print settings stored in the document would accumulate with every export run and pollute the model. InSession is reset when a new printer driver is selected (`SelectNewPrintDriver`) вЂ” this is the Revit API contract that forces `SetupPrintManager` (driver selection) to run before any InSession writes.
 
 ### `PrintManager.Apply()`
 
-`Apply()` commits the current `CurrentPrintSetting` to the `PrintManager`. It must be called after every modification to take effect. `SetColorMode` and `SetupPrintSetting` both call `Apply()`. Because all writes target the same `InSession` object, later `Apply()` calls accumulate (not overwrite) fields that were not changed by the later call — `ColorDepth` set by `SetColorMode` survives subsequent `SetupPrintSetting` + `Apply()` calls because `ApplyQualityParameters` does not touch `ColorDepth`.
+`Apply()` commits the current `CurrentPrintSetting` to the `PrintManager`. It must be called after every modification to take effect. `SetColorMode` and `SetupPrintSetting` both call `Apply()`. Because all writes target the same `InSession` object, later `Apply()` calls accumulate (not overwrite) fields that were not changed by the later call вЂ” `ColorDepth` set by `SetColorMode` survives subsequent `SetupPrintSetting` + `Apply()` calls because `ApplyQualityParameters` does not touch `ColorDepth`.
 
 ### `Marshal.GetLastWin32Error()` vs P/Invoke `GetLastError`
 
@@ -221,7 +220,7 @@ All processors write to `{BaseExportDirectory}\{FolderName}\`. By default, `Expo
 
 - All dispatched export commands use `TransactionMode.ReadOnly`; PDF/DWG/NWC export does not require a command-level transaction.
 - No `async/await` in `Execute`; Revit commands run on the UI thread.
-- All PDF/DWG processors load sheets through `SheetLoader.LoadForExport(doc)`.
+- All PDF/DWG processors load sheets through `SheetModelHelper.GetSheetModels(doc)`.
 - Missing, empty, or whitespace-only `SheetName` is an export error, not a warning and not a fallback to `SheetNumber`.
 - Operation errors are accumulated through `ErrorCollector` and returned as one `ExportResult.Failure(...)`.
 - `SheetName` error messages must include at least `SheetNumber`.
@@ -235,11 +234,11 @@ All processors write to `{BaseExportDirectory}\{FolderName}\`. By default, `Expo
 
 1. Create `Processors/{Fmt}ExportProcessor.cs` implementing `IExportProcessor`.
 2. Add a value to `ExportType` in `Core/IExportProcessor.cs`.
-3. Add the command name to `_commandMap` in `RevitBIMFusion/Infrastructure/Worker/BimTaskExecutor.cs`.
+3. Add the command name to `_commandMap` in `RevitBIMFusion/Infrastructure/Worker/TaskExecutor.cs`.
 4. Construct the processor in `AppServices.Initialize()`.
 5. Update `AGENTS.md` and relevant `Docs/*.md` files when behavior or public contracts change.
 
-The legacy steps 3–6 (handler, dispatched command, ribbon button) are no longer applicable —
+The legacy steps 3вЂ“6 (handler, dispatched command, ribbon button) are no longer applicable вЂ”
 formats are reachable only through the WorkerBridge.
 
 ## Static Analysis Snapshot (2026-06-16)
@@ -248,12 +247,12 @@ All critical and high M0 risks found in the full project pass were fixed. Remain
 
 ### Medium
 
-- `TaskFile.options` is a closed XML contract whitelist. `BimTaskExecutor` reads only `continueOnError`; `openFolder`, `addBookmarks`, `paperFormat`, `orientation`, and `dpi` are not part of the TaskFile contract.
+- `TaskFile.options` is a closed XML contract whitelist. `TaskExecutor` reads only `continueOnError`; `openFolder`, `addBookmarks`, `paperFormat`, `orientation`, and `dpi` are not part of the TaskFile contract.
 - `Thread.Sleep(1000)` remains in `PathHelper.cs` and `RevitFileHelper.cs` for file-operation waits. Review in M2/M6.
 
 ### Low
 
-- `BimTaskExecutor` currently returns one output file even though `ResultFile.OutputFiles` supports many.
+- `TaskExecutor` currently returns one output file even though `ResultFile.OutputFiles` supports many.
 - `SheetModelHelper.SortSheetModels` passes `Count()` as `StringBuilder` capacity and does unnecessary work.
 - `CA1860: Prefer Count over Any()` exists in several ExportModule/RevitUtils locations where collection `Count > 0` would be cheaper.
 
@@ -320,14 +319,14 @@ All critical and high M0 risks found in the full project pass were fixed. Remain
 
 ### Removed Color from Grouping Key (2026-06-19)
 
-- Printer color mode is one value per export, so grouping by `IsColorEnabled` was pointless — `SheetFormatGrouper.Group` now groups by format and orientation only.
+- Printer color mode is one value per export, so grouping by `IsColorEnabled` was pointless вЂ” `SheetFormatGrouper.Group` now groups by format and orientation only.
 - Removed `SheetFormatGroup.IsColorEnabled`.
 - Added `PrintSettingsManager.SetColorMode(doc, printerName, isColorEnabled)`; `PrinterPdfProcessor` calls it once before the format-group loop instead of re-applying `ColorDepth` per group.
 
 ### Printer Stack Simplification (2026-06-22)
 
-- ~~`CustomPaperSizeManager` renamed to `PaperSizeManager` in an earlier, separate change (this doc had not caught up — fixed now).~~
+- ~~`CustomPaperSizeManager` renamed to `PaperSizeManager` in an earlier, separate change (this doc had not caught up вЂ” fixed now).~~
 - Extracted `EnsureSelected(printManager, printerName)` from inline code in `PrinterPdfProcessor.SetupPrintManager` and from the old `PrintSettingsManager.EnsurePrinterSelected`. Driver selection and print-parameter setup are different concerns; the method lives on `PrintSettingsManager` (no separate `PrintDriverSelector` class).
 - Added `VirtualPrinterBase.OpenKeyOrThrow`/`TryOpenKeyForRestore` registry helpers; removed 4 duplicated try/catch blocks from `Pdf24VirtualPrinter`/`PdfCreatorVirtualPrinter`.
-- Simplified `VirtualPrinterQueue`: merged parallel `_installed`/`_mutexes` arrays into one `(Printer, Mutex)[]`; removed a no-op mutex-disposal branch in the `AbandonedMutexException` handler (disposing a never-acquired local `Mutex` handle has no effect on other processes — the original "prevent deadlock" comment was incorrect).
-- Split `PaperSizeManager.Group` out into `SheetFormatGrouper` — sheet-format grouping is domain logic (no Win32/registry), `PaperSizeManager` now only does WinSpool paper-size lookup/creation. `SheetFormatGrouper` is static and called directly by `PrinterPdfProcessor`.
+- Simplified `VirtualPrinterQueue`: merged parallel `_installed`/`_mutexes` arrays into one `(Printer, Mutex)[]`; removed a no-op mutex-disposal branch in the `AbandonedMutexException` handler (disposing a never-acquired local `Mutex` handle has no effect on other processes вЂ” the original "prevent deadlock" comment was incorrect).
+- Split `PaperSizeManager.Group` out into `SheetFormatGrouper` вЂ” sheet-format grouping is domain logic (no Win32/registry), `PaperSizeManager` now only does WinSpool paper-size lookup/creation. `SheetFormatGrouper` is static and called directly by `PrinterPdfProcessor`.
