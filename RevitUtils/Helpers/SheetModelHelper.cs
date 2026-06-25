@@ -1,6 +1,5 @@
 using Autodesk.Revit.DB;
 using CommonUtils.Helpers;
-using Microsoft.Extensions.Logging;
 using Nice3point.Revit.Extensions;
 using RevitUtils.Models;
 
@@ -9,7 +8,7 @@ namespace RevitUtils.Helpers;
 public static class SheetModelHelper
 {
     /// <summary>Получает модели листов для последующей печати.</summary>
-    public static IEnumerable<SheetModel> GetSheetModels(Document doc, ILogger logger)
+    public static IEnumerable<SheetModel> GetSheetModels(Document doc)
     {
         var organization = BrowserOrganization.GetCurrentBrowserOrganizationForSheets(doc);
 
@@ -33,13 +32,10 @@ public static class SheetModelHelper
 
                 if (IsValidSheetName(groupName, sheetName, sheetNumber))
                 {
-                    SheetBrowserSortKey sortkey = GetBrowserSortKey(organization, viewSheet, folderPath, logger);
-
                     PageOrientationType orientation = GetOrientation(widthInMm, heightInMm);
 
                     yield return new SheetModel(viewSheet.Id)
                     {
-                        BrowserSortKey = sortkey,
                         SheetNumber = sheetNumber,
                         OrganizationGroupName = groupName,
                         Orientation = orientation,
@@ -127,55 +123,6 @@ public static class SheetModelHelper
         return folderPath.Count > 0
             ? string.Join(string.Empty, folderPath).ReplaceInvalidChars()
             : string.Empty;
-    }
-
-    private static SheetBrowserSortKey GetBrowserSortKey(BrowserOrganization organization, ViewSheet viewSheet, IReadOnlyList<string> folderPath, ILogger logger)
-    {
-        Parameter? sortingParameter = GetSortingParameter(organization, logger);
-
-        if (sortingParameter != null && sortingParameter.Id != ElementId.InvalidElementId)
-        {
-            return sortingParameter.StorageType switch
-            {
-                StorageType.Double => SheetBrowserSortKey.FromNumber(folderPath, sortingParameter.AsDouble()),
-                StorageType.Integer => SheetBrowserSortKey.FromNumber(folderPath, sortingParameter.AsInteger()),
-                StorageType.String => SheetBrowserSortKey.FromText(folderPath, sortingParameter.AsString()),
-                StorageType.ElementId => SheetBrowserSortKey.FromText(folderPath, sortingParameter.AsElement()?.Name ?? string.Empty),
-                _ => SheetBrowserSortKey.FromText(folderPath, sortingParameter.AsValueString()),
-            };
-        }
-
-        return SheetBrowserSortKey.FromText(folderPath, viewSheet.SheetNumber);
-    }
-
-    private static Parameter? GetSortingParameter(BrowserOrganization organization, ILogger logger)
-    {
-#if REVIT2026
-        // WHY: version-stability — SortingParameterId устарел в Revit 2026, replacement через GetSortingParameterIdPath
-        IList<ElementId> path = organization.GetSortingParameterIdPath();
-        // Последний ElementId — это leaf-параметр, чьё значение управляет сортировкой;
-        // предыдущие id в path — только hops по ссылкам, не сами параметры сортировки.
-        ElementId sortingParameterId = path is { Count: > 0 } ? path[^1] : ElementId.InvalidElementId;
-#else
-#pragma warning disable CS0618
-        ElementId sortingParameterId = organization.SortingParameterId;
-#pragma warning restore CS0618
-#endif
-
-        logger.LogDebug("Sorting parameter ID: {SortingParameterId}", sortingParameterId);
-
-        if (sortingParameterId != ElementId.InvalidElementId)
-        {
-            foreach (Parameter parameter in organization.GetOrderedParameters())
-            {
-                if (parameter.Id == sortingParameterId)
-                {
-                    return parameter;
-                }
-            }
-        }
-
-        return null;
     }
 
     private static bool IsValidSheetName(string groupName, string sheetName, string sheetNumber) => !string.IsNullOrWhiteSpace(sheetName) && !string.IsNullOrWhiteSpace(sheetNumber) && !groupName.Contains("#") && !sheetName.Contains("#");

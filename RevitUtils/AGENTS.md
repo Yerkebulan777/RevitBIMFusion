@@ -142,7 +142,7 @@ public sealed class MyHandler(ILogger<MyHandler> logger) : IApplicationCommandHa
 | `ScheduleHelper` | Schedule export and schedule helpers |
 | `SheetModel` | DTO: sheet + placed views |
 | `SheetValidation` | `HasRequiredSheetName` — validates a sheet has a non-empty name, appends a formatted error otherwise |
-| `SheetBrowserSorter` / `SheetBrowserSortKey` | Sorts a list by Project Browser order (folder path, then number/text key, stable on ties) |
+| `SheetSortingService` / `SheetBrowserComparer` | Sorts sheets by Project Browser order (folder groups → sorting param → sheet number → name) via live `BrowserOrganization`; cross-version bridge `RevitVersionBridge` handles deprecated R2026 members |
 
 ## Families and Types
 

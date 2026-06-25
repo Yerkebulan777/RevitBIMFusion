@@ -9,7 +9,6 @@ public class SheetModel(ElementId elementId)
     public string SheetNumber { get; set; } = string.Empty;
     public required string SheetName { get; set; }
     public required string OrganizationGroupName { get; set; }
-    public SheetBrowserSortKey BrowserSortKey { get; set; } = SheetBrowserSortKey.Empty;
     public PageOrientationType Orientation { get; set; }
     public double HeightInMm { get; set; }
     public double WidthInMm { get; set; }

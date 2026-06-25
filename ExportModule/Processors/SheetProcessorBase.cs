@@ -22,7 +22,7 @@ public abstract class SheetProcessorBase(ILogger logger) : IExportProcessor
 
         logger.LogInformation("Exporting sheets to {ExportDirectory}",  exportDirectory);
 
-        IEnumerable<SheetModel> sheets = SheetModelHelper.GetSheetModels(uidoc.Document, logger);
+        IEnumerable<SheetModel> sheets = SheetModelHelper.GetSheetModels(uidoc.Document);
 
         if (!sheets.Any())
         {

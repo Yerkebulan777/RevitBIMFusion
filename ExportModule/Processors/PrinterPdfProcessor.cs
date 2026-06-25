@@ -68,7 +68,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
         }
 
         // Шаг 5: Слить temp-файлы и вернуть результат
-        return MergeAndReturn(exportDir, sheets, groups.Count, printed, request.RevitFileName, errors);
+        return MergeAndReturn(doc, exportDir, sheets, groups.Count, printed, request.RevitFileName, errors);
     }
 
     private static PrintManager SetupPrintManager(Document doc, VirtualPrinterBase printer, string tempPath)
@@ -137,12 +137,12 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
         return false;
     }
 
-    private ExportResult MergeAndReturn(string exportDir, IEnumerable<SheetModel> sheets, int groupCount, List<SheetModel> printed, string revitFileName, ErrorCollector errors)
+    private ExportResult MergeAndReturn(Document doc, string exportDir, IEnumerable<SheetModel> sheets, int groupCount, List<SheetModel> printed, string revitFileName, ErrorCollector errors)
     {
         if (printed.Count > 0)
         {
             // Сортировать по порядку из Project Browser перед merge
-            List<SheetModel> ordered = SheetBrowserSorter.SortByBrowserOrder(printed, x => x.BrowserSortKey, true);
+            List<SheetModel> ordered = OrderByBrowser(doc, printed);
 
             string finalPath = Path.Combine(exportDir, $"{revitFileName}{FileExtension}");
 
@@ -170,6 +170,22 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
         }
 
         return ExportResult.Failure($"No sheets printed. {errors.ToStringWithSummary("All groups failed")}");
+    }
+
+    /// <summary>Сортирует печатанные модели листов в порядке Project Browser через SheetSortingService.</summary>
+    private static List<SheetModel> OrderByBrowser(Document doc, List<SheetModel> printed)
+    {
+        // Печатанные листы уже отфильтрованы от placeholder в SheetModelHelper.GetBrowserVisibleSheets.
+        Dictionary<ElementId, SheetModel> sheetByViewId = printed.ToDictionary(sheet => sheet.SheetId);
+
+        List<ViewSheet> viewSheets = printed
+            .Select(sheet => doc.GetElement(sheet.SheetId))
+            .OfType<ViewSheet>()
+            .ToList();
+
+        IEnumerable<ViewSheet> orderedViews = doc.GetOrderedSheets(viewSheets, excludePlaceholders: false);
+
+        return orderedViews.Select(view => sheetByViewId[view.Id]).ToList();
     }
 
     protected override string GetExportDirectory(ExportRequest request) =>

@@ -150,7 +150,7 @@ SheetProcessorBase.Execute(uidoc, request)
 4. `sheetFormatGrouper.Group(sheets)` — группировка по формату (ISO A0–A4 или `Custom W×H`) и ориентации.
 5. На каждую группу: `PaperSizeManager.GetOrCreatePaperSize` → `PrintSettingsManager.SetupPrintSetting` → `SheetExportService.ExportSheets(...)`, печатает каждый лист во временный PDF с GUID в имени, проверяет создание файла через `FileValidator.VerifyFileWithRetry` (5 попыток, 100 мс, синхронный `Thread.Sleep`).
 6. `finally`: `printer.Restore()` + `PrintSettingsManager.RestoreDefaultSettings`.
-7. Сортировка напечатанных листов по порядку Project Browser (`SheetBrowserSorter`), `PdfMerger.Combine(...)` через iTextSharp с закладками, удаление temp-файлов, возврат `ExportResultBuilder.FromSingleFile(finalPath, ...)`.
+7. Сортировка напечатанных листов по порядку Project Browser (`SheetSortingService.GetOrderedSheets` через `SheetBrowserComparer`), `PdfMerger.Combine(...)` через iTextSharp с закладками, удаление temp-файлов, возврат `ExportResultBuilder.FromSingleFile(finalPath, ...)`.
 
 **DWG** (`DwgExportProcessor`, папка `02_DWG/{RevitFileName}/`, один `.dwg` на лист):
 
