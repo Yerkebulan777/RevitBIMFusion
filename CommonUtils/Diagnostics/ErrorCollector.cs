@@ -1,9 +1,10 @@
 using System.Globalization;
 using System.Text;
 
-namespace ExportModule.Services;
+namespace CommonUtils.Diagnostics;
 
-/// <summary>Сборщик сообщений об ошибках во время экспорта.</summary>
+/// <summary>Сборщик сообщений об ошибках. Заменяет ad-hoc StringBuilder-накопление.
+/// Используется в ExportModule, но не зависит от Revit/API — чистая коллекция строк с InvariantCulture.</summary>
 public sealed class ErrorCollector
 {
     private readonly StringBuilder _errors = new();

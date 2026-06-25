@@ -1,3 +1,4 @@
+using CommonUtils.Diagnostics;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Models;
 

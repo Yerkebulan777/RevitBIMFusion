@@ -1,9 +1,10 @@
 using Microsoft.Extensions.Logging;
+using System.IO;
 
-namespace ExportModule.Services;
+namespace CommonUtils.FileSystem;
 
 /// <summary>Проверяет, что файл создан на диске (с bounded retry).</summary>
-internal static class FileValidator
+public static class FileValidator
 {
     private static readonly HashSet<string> _reservedDeviceNames = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -64,7 +65,7 @@ internal static class FileValidator
             return false;
         }
 
-        string normalized = path!.Trim();
+        string normalized = path.Trim();
 
         if (normalized.StartsWith("\\\\.\\", StringComparison.Ordinal))
         {

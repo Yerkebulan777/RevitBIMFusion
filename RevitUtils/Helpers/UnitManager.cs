@@ -18,7 +18,7 @@ public static class UnitManager
 
     public static double FootToMt(double length, int baseValue = 3) => Math.Round(length * footToMm / 1000, baseValue);
 
-    public static double FootToMm(double length, int baseValue = 3) => baseValue * Math.Round(length * footToMm / baseValue);
+    public static double FootToMm(double length, int baseValue = 3) => Math.Round(length * footToMm, baseValue);
 
     public static double CubicFootToCubicMeter(double volume) => volume * cubicFootToCubicMeter;
 
@@ -28,7 +28,7 @@ public static class UnitManager
 
     public static double MeterSqToFootSq(double areaSqM) => areaSqM / sqfToSqm;
 
-    public static string GetDysplayUnitType(Parameter param)
+    public static string GetDisplayUnitType(Parameter param)
     {
 #if REVIT2019
         // Parameter.GetUnitTypeId и LabelUtils.GetLabelForSpec появились в Revit 2022.

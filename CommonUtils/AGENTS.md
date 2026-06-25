@@ -19,7 +19,14 @@ Shared infrastructure: logging and file utilities. Used by all modules.
 |-------|---------|
 | `PathHelper` | Path normalization, cross-platform separators, section-name resolution, and directory operations (`EnsureDirectory`, `EnsureCreated`) |
 | `ExplorerService` | Opens a folder in Explorer |
+| `FileValidator` | `VerifyFileWithRetry(filePath, logger)` — bounded-retry check that a file was created on disk and is non-empty (waits for virtual-printer output). Rejects Windows device paths (`CON`, `PRN`, `COM1`, etc.). |
 | `SectionColorResolver` | Resolves BIM section names/codes to export color mode: AR/AS/APT and MEP sections print in color; KJ/KR/KG print black-line. Handles Latin and Cyrillic section codes. |
+
+## Diagnostics (`Diagnostics/`)
+
+| Class | Purpose |
+|-------|---------|
+| `ErrorCollector` | Generic StringBuilder-based error accumulator. `AddError(msg)` / `AddError(format, args)` (InvariantCulture), `HasErrors`, `Count`, `ToStringWithSummary(summary)`. No Revit dependencies — usable from any module. |
 
 ## Miscellaneous
 

@@ -18,9 +18,7 @@ Exports the active Revit document to **PDF** through a virtual printer and iText
 ```
 ExportModule/
 ├── Services/                              # Shared operational logic
-│   ├── ErrorCollector.cs                  # Error accumulation
 │   ├── SheetExportService.cs              # Sheet iteration with error handling
-│   ├── FileValidator.cs                   # File-created verification with bounded retry
 │   ├── PdfMerger.cs                       # PDF merge through iTextSharp + bookmarks
 │   └── ExportResultBuilder.cs             # ExportResult factory from batch/single-file results
 ├── Core/
@@ -54,13 +52,13 @@ Shared operational logic used by several processors. Orchestration stays in proc
 
 | Service | Purpose | Consumers |
 |---------|---------|-----------|
-| `ErrorCollector` | Replaces ad-hoc `StringBuilder` error accumulation. Provides `HasErrors` and `ToStringWithSummary()`. | `SheetExportService` |
 | `SheetExportService` | `ExportSheets(sheets, exportSheet, stopOnFirstError)` centralizes per-sheet loop, try/catch, error accumulation, and `stopOnFirstError`. | `DwgExportProcessor`, `PrinterPdfProcessor` |
-| `FileValidator` | `VerifyFileWithRetry(filePath, logger, retries, delayMs)` waits for printer-created files. | `PrinterPdfProcessor` |
 | `PdfMerger` | `Combine(items, outputPath, addBookmarks)` merges PDFs through iTextSharp and creates bookmarks. | `PrinterPdfProcessor` |
 | `ExportResultBuilder` | Factory for `ExportResult` from single-file or batch results. | `PrinterPdfProcessor`, `DwgExportProcessor`, `NwcExportProcessor` |
 
 > Directory creation lives in `CommonUtils.FileSystem.PathHelper.EnsureCreated` — no module-local `DirectoryService`; processors call the static utility directly.
+> Error accumulation lives in `CommonUtils.Diagnostics.ErrorCollector` — moved out of `ExportModule.Services` because it has no Revit/export-specific dependencies.
+> File-created verification lives in `CommonUtils.FileSystem.FileValidator.VerifyFileWithRetry` — moved out of `ExportModule.Services` for the same reason.
 
 ## Infrastructure Layer
 

@@ -205,4 +205,4 @@ public sealed class MyHandler(ILogger<MyHandler> logger) : IApplicationCommandHa
 | `RevitFileHelper` | Revit file helpers: path parsing, version checks |
 | `FilePathHelper` | Export file paths |
 | `ClashHelper` | Geometric clash detection |
-| `PerformanceAdviser` | Runs Revit Performance Adviser |
+| `FlippedDoorCheck` | `IPerformanceAdviserRule` implementation that flags face-flipped doors (`FamilyInstance.FacingFlipped`) and posts a Revit warning. File renamed from `PerformanceAdviser.cs` to match the class name. |
