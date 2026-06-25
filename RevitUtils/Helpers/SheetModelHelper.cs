@@ -182,7 +182,7 @@ public static class SheetModelHelper
             }
         }
 
-        throw new NotImplementedException("SortingParameterId failed");
+        throw new NotImplementedException("GetSortingParameter failed");
     }
 
     private static bool IsValidSheetName(string groupName, string sheetName, string sheetNumber) => !string.IsNullOrWhiteSpace(sheetName) && !string.IsNullOrWhiteSpace(sheetNumber) && !groupName.Contains("#") && !sheetName.Contains("#");
