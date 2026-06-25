@@ -14,49 +14,26 @@ namespace WorkerBridge.Commands;
 /// </summary>
 public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<WorkerCommandHandler> logger) : IApplicationCommandHandler
 {
+    public const bool StopOnFirstError = false;
+
     public Result Execute(ExternalCommandData commandData, out string message)
     {
-        // Default: пишем failed-"no result produced" в resultFilePath, как только он станет известен.
         var resultFile = ResultFile.Failed("Worker command did not produce a result.");
+        Result revitResult = Result.Cancelled;
         string? resultFilePath = null;
 
-        try
+        // ── 1. Resolve task file path ─────────────────────────────────────
+        if (TaskFilePathResolver.TryResolve(out string? taskFilePath))
         {
-            // ── 1. Resolve task file path ─────────────────────────────────────
-            if (!TaskFilePathResolver.TryResolve(out string? taskFilePath))
-            {
-                message = "Cancelled: no task file selected.";
-                logger.LogInformation(message);
-                return Result.Cancelled;
-            }
-
-            TaskFile? task;
             try
             {
-                task = TaskFileParser.Parse(taskFilePath!);
-            }
-            catch (Exception parseEx) when (parseEx is not OutOfMemoryException and not StackOverflowException)
-            {
-                logger.LogError(parseEx, "Failed to parse task file {Path}", taskFilePath);
+                TaskFile? task = TaskFileParser.Parse(taskFilePath!);
 
-                // Без resultFilePath мы не знаем, куда писать — задача пришла битой.
-                // Возвращаем Result.Cancelled: orchestrator увидит exit code и
-                // разберётся по своему retry-плану. Не делаем cwdFallback —
-                // контракт запрещает add-in'у вычислять путь самому.
-                message = $"Failed: invalid task file: {parseEx.Message}";
-                return Result.Cancelled;
-            }
+                resultFilePath = task.ResultFilePath;
 
-            resultFilePath = task.ResultFilePath;
-
-            // ── 3. Execute + map ───────────────────────────────────────────────
-            try
-            {
                 logger.LogInformation("Running command {Command} on {File} (commandId={CommandId})", task.CommandText, task.FilePath, task.CommandId);
 
-                bool stopOnFirstError = !GetBoolOption(task.Options, "continueOnError");
-
-                resultFile = executor.Execute(commandData.Application, task, stopOnFirstError);
+                resultFile = executor.Execute(commandData.Application, task, StopOnFirstError);
             }
             catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
             {
@@ -69,28 +46,30 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
                 string errorMessage = WorkerErrorFormatter.FormatUserError(rootCause);
                 resultFile = ResultFile.Failed(errorMessage, ex.ToString());
             }
-
-            Result revitResult;
-            (revitResult, message) = ResultMapper.ToRevitResult(resultFile);
-            return revitResult;
         }
-        finally
+
+        // ── 4. Атомное письмо ResultFile (старание, никогда не бросает) ───────
+        if (resultFilePath is not null && ResultFileWriter.WriteSafe(resultFilePath, resultFile, logger))
         {
-            // ── 4. Atomic write ResultFile (best-effort, never throws) ───────
-            if (resultFilePath is not null && ResultFileWriter.WriteSafe(resultFilePath, resultFile, logger))
+            logger.LogInformation("Result written to {Path}: status={Status}", resultFilePath, resultFile.Status);
+        }
+
+        // ── 5. Terminate Revit (headless Worker run only) ─────────────────
+        if (TaskFilePathResolver.IsHeadlessLaunch())
+        {
+            if (resultFilePath is not null)
             {
-                logger.LogInformation("Result written to {Path}: status={Status}", resultFilePath, resultFile.Status);
+                (revitResult, message) = ResultMapper.ToRevitResult(resultFile);
             }
 
-            // ── 5. Terminate Revit (headless Worker run only) ─────────────────
-            // Interactive button click: keep Revit open after export.
-            if (TaskFilePathResolver.IsHeadlessLaunch())
-            {
-                RevitFileHelper.CloseRevitApplication(commandData.Application);
-            }
+            RevitFileHelper.CloseRevitApplication(commandData.Application);
         }
+
+        message = "Cancelled: no task file selected.";
+        logger.LogInformation(message);
+        return revitResult;
     }
 
-    private static bool GetBoolOption(IReadOnlyDictionary<string, string> options, string name) =>
-        options.TryGetValue(name, out string? value) && bool.TryParse(value, out bool result) && result;
+
+
 }

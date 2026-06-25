@@ -133,15 +133,9 @@ public static class ResultFileWriter
     /// </summary>
     public static bool WriteSafe(string? resultFilePath, ResultFile result, ILogger? fallbackLogger = null)
     {
-        if (result is null)
+        if (result is null || string.IsNullOrWhiteSpace(resultFilePath))
         {
-            fallbackLogger?.LogError("ResultFileWriter.WriteSafe called with null result");
-            return false;
-        }
-
-        if (string.IsNullOrWhiteSpace(resultFilePath))
-        {
-            // Контракт §Cases, п.2: resultFilePath пуст → result не пишется.
+            fallbackLogger?.LogError("ResultFile write skipped: result is null or resultFilePath is empty");
             return false;
         }
 
@@ -152,10 +146,7 @@ public static class ResultFileWriter
         }
         catch (Exception primaryEx) when (primaryEx is not OutOfMemoryException and not StackOverflowException)
         {
-            fallbackLogger?.LogWarning(
-                primaryEx,
-                "Primary ResultFile write failed at {Path}, attempting .error.xml fallback",
-                resultFilePath);
+            fallbackLogger?.LogWarning(primaryEx, "Primary ResultFile write failed at {Path}, attempting .error.xml fallback", resultFilePath);
         }
 
         string fallbackPath = resultFilePath + ".error.xml";
@@ -177,9 +168,7 @@ public static class ResultFileWriter
 
     private static XDocument CreateDocument(ResultFile result)
     {
-        var root = new XElement(
-            "resultFile",
-            new XElement("status", ToContractStatus(result.Status)));
+        var root = new XElement("resultFile", new XElement("status", ToContractStatus(result.Status)));
 
         AddOptionalElement(root, "errorMessage", result.ErrorMessage);
         AddOptionalElement(root, "errorDetails", result.ErrorDetails);
