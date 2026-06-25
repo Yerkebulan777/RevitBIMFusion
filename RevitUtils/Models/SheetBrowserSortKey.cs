@@ -2,26 +2,24 @@ namespace RevitUtils.Models;
 
 public sealed class SheetBrowserSortKey
 {
-    private SheetBrowserSortKey(IReadOnlyList<string> folderPath, string? sortText, double? sortNumber, bool isExplicit)
+    private SheetBrowserSortKey(IReadOnlyList<string> folderPath, string? sortText, double? sortNumber)
     {
         FolderPath = folderPath;
         SortText = sortText;
         SortNumber = sortNumber;
-        IsExplicit = isExplicit;
     }
 
-    public static SheetBrowserSortKey Empty { get; } = new([], null, null, false);
+    public static SheetBrowserSortKey Empty { get; } = new([], null, null);
 
     public IReadOnlyList<string> FolderPath { get; }
     public string? SortText { get; }
     public double? SortNumber { get; }
-    public bool IsExplicit { get; }
 
-    public static SheetBrowserSortKey FromText(IEnumerable<string> folderPath, string? sortText) => new(NormalizeFolderPath(folderPath), sortText, null, true);
+    public static SheetBrowserSortKey FromText(IEnumerable<string> folderPath, string? sortText) => new(NormalizeFolderPath(folderPath), sortText, null);
 
     public static SheetBrowserSortKey FromNumber(IEnumerable<string> folderPath, double sortNumber)
     {
-        return new(NormalizeFolderPath(folderPath), null, sortNumber, true);
+        return new(NormalizeFolderPath(folderPath), null, sortNumber);
     }
 
     private static IReadOnlyList<string> NormalizeFolderPath(IEnumerable<string> folderPath)
@@ -31,7 +29,4 @@ public sealed class SheetBrowserSortKey
             .Select(folder => folder.Trim())
             .ToArray();
     }
-
-
-
 }

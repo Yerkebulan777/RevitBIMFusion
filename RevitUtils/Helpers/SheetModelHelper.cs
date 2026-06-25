@@ -3,7 +3,6 @@ using CommonUtils.Helpers;
 using Microsoft.Extensions.Logging;
 using Nice3point.Revit.Extensions;
 using RevitUtils.Models;
-using System.Text;
 
 namespace RevitUtils.Helpers;
 
@@ -16,11 +15,9 @@ public static class SheetModelHelper
 
         Dictionary<ElementId, FamilyInstance> titleBlocksBySheetId = GetTitleBlocksBySheetId(doc);
 
-        IEnumerable<ViewSheet> validSeets = GetBrowserVisibleSheets(doc, organization);
+        IEnumerable<ViewSheet> validSheets = GetBrowserVisibleSheets(doc, organization);
 
-        bool isDescending = IsDescending(organization);
-
-        foreach (ViewSheet viewSheet in validSeets)
+        foreach (ViewSheet viewSheet in validSheets)
         {
             string sheetName = viewSheet.Name;
             string sheetNumber = viewSheet.SheetNumber;
@@ -36,7 +33,7 @@ public static class SheetModelHelper
 
                 if (IsValidSheetName(groupName, sheetName, sheetNumber))
                 {
-                    SheetBrowserSortKey sortkey = GetBrowserSortKey(organization, viewSheet, folderPath);
+                    SheetBrowserSortKey sortkey = GetBrowserSortKey(organization, viewSheet, folderPath, logger);
 
                     PageOrientationType orientation = GetOrientation(widthInMm, heightInMm);
 
@@ -114,6 +111,7 @@ public static class SheetModelHelper
             if (folderInfo?.IsValidObject == true)
             {
                 string folderName = folderInfo.Name;
+
                 if (!string.IsNullOrWhiteSpace(folderName))
                 {
                     folderPath.Add(folderName.Trim());
@@ -126,41 +124,23 @@ public static class SheetModelHelper
 
     private static string GetOrganizationGroupName(IReadOnlyList<string> folderPath)
     {
-        if (folderPath.Count > 0)
-        {
-            int capacity = 0;
-
-            foreach (string folderName in folderPath)
-            {
-                capacity += folderName.Length;
-            }
-
-            StringBuilder builder = new(capacity);
-
-            foreach (string folderName in folderPath)
-            {
-                _ = builder.Append(folderName);
-            }
-
-            return builder.ToString().ReplaceInvalidChars();
-        }
-
-        return string.Empty;
+        return folderPath.Count > 0
+            ? string.Join(string.Empty, folderPath).ReplaceInvalidChars()
+            : string.Empty;
     }
 
-    private static SheetBrowserSortKey GetBrowserSortKey(BrowserOrganization organization, ViewSheet viewSheet, IReadOnlyList<string> folderPath)
+    private static SheetBrowserSortKey GetBrowserSortKey(BrowserOrganization organization, ViewSheet viewSheet, IReadOnlyList<string> folderPath, ILogger logger)
     {
-        Parameter sortingParameter = GetSortingParameter(organization);
+        Parameter? sortingParameter = GetSortingParameter(organization, logger);
 
-        if (sortingParameter.Id != ElementId.InvalidElementId)
+        if (sortingParameter != null && sortingParameter.Id != ElementId.InvalidElementId)
         {
-            // ПРОВЕРИТЬ В РУЧНУЮ КАКОЙ StorageType и какое вытащит значение
-
             return sortingParameter.StorageType switch
             {
                 StorageType.Double => SheetBrowserSortKey.FromNumber(folderPath, sortingParameter.AsDouble()),
                 StorageType.Integer => SheetBrowserSortKey.FromNumber(folderPath, sortingParameter.AsInteger()),
                 StorageType.String => SheetBrowserSortKey.FromText(folderPath, sortingParameter.AsString()),
+                StorageType.ElementId => SheetBrowserSortKey.FromText(folderPath, sortingParameter.AsElement()?.Name ?? string.Empty),
                 _ => SheetBrowserSortKey.FromText(folderPath, sortingParameter.AsValueString()),
             };
         }
@@ -168,21 +148,34 @@ public static class SheetModelHelper
         return SheetBrowserSortKey.FromText(folderPath, viewSheet.SheetNumber);
     }
 
-    private static bool IsDescending(BrowserOrganization organization) => organization.SortingOrder == SortingOrder.Descending;
-
-    private static Parameter GetSortingParameter(BrowserOrganization organization)
+    private static Parameter? GetSortingParameter(BrowserOrganization organization, ILogger logger)
     {
+#if REVIT2026
+        // WHY: version-stability — SortingParameterId устарел в Revit 2026, replacement через GetSortingParameterIdPath
+        IList<ElementId> path = organization.GetSortingParameterIdPath();
+        // Последний ElementId — это leaf-параметр, чьё значение управляет сортировкой;
+        // предыдущие id в path — только hops по ссылкам, не сами параметры сортировки.
+        ElementId sortingParameterId = path is { Count: > 0 } ? path[^1] : ElementId.InvalidElementId;
+#else
+#pragma warning disable CS0618
         ElementId sortingParameterId = organization.SortingParameterId;
+#pragma warning restore CS0618
+#endif
 
-        foreach (Parameter parameter in organization.GetOrderedParameters())
+        logger.LogDebug("Sorting parameter ID: {SortingParameterId}", sortingParameterId);
+
+        if (sortingParameterId != ElementId.InvalidElementId)
         {
-            if (parameter.Id == sortingParameterId)
+            foreach (Parameter parameter in organization.GetOrderedParameters())
             {
-                return parameter;
+                if (parameter.Id == sortingParameterId)
+                {
+                    return parameter;
+                }
             }
         }
 
-        throw new NotImplementedException("GetSortingParameter failed");
+        return null;
     }
 
     private static bool IsValidSheetName(string groupName, string sheetName, string sheetNumber) => !string.IsNullOrWhiteSpace(sheetName) && !string.IsNullOrWhiteSpace(sheetNumber) && !groupName.Contains("#") && !sheetName.Contains("#");

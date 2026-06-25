@@ -11,11 +11,8 @@ public class SheetModel(ElementId elementId)
     public required string OrganizationGroupName { get; set; }
     public SheetBrowserSortKey BrowserSortKey { get; set; } = SheetBrowserSortKey.Empty;
     public PageOrientationType Orientation { get; set; }
-    public double DigitalSheetNumber { get; set; }
     public double HeightInMm { get; set; }
     public double WidthInMm { get; set; }
-    public bool IsSuccessfully { get; set; }
-    public string? RevitFilePath { get; set; }
     public string? TempFilePath { get; set; }
     public double MinSideMm { get; set; }
     public double MaxSideMm { get; set; }
