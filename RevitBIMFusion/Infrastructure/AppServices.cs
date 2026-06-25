@@ -114,7 +114,7 @@ public static class AppServices
         HookUnhandledExceptions();
     }
 
-    private static IBimTaskExecutor CreateExecutor() => new BimTaskExecutor(_exportCoordinator!, AppLoggerFactory.CreateLogger<BimTaskExecutor>());
+    private static IBimTaskExecutor CreateExecutor() => new TaskExecutor(_exportCoordinator!, AppLoggerFactory.CreateLogger<TaskExecutor>());
 
     private static bool IsDebug() =>
 #if DEBUG

@@ -6,7 +6,7 @@ using WorkerBridge.Core;
 
 namespace RevitBIMFusion.Infrastructure.Worker;
 
-public sealed class BimTaskExecutor(ExportCoordinator exportCoordinator, ILogger<BimTaskExecutor> logger) : IBimTaskExecutor
+public sealed class TaskExecutor(ExportCoordinator exportCoordinator, ILogger<TaskExecutor> logger) : IBimTaskExecutor
 {
     private static readonly Dictionary<string, ExportType> _commandMap = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -17,13 +17,13 @@ public sealed class BimTaskExecutor(ExportCoordinator exportCoordinator, ILogger
 
     public ResultFile Execute(UIApplication application, TaskFile task, bool stopOnFirstError)
     {
-        if (!File.Exists(task.FilePath))
+        var fileInfo = new FileInfo(task.FilePath);
+
+        if (!fileInfo.Exists)
         {
             logger.LogWarning("File not found: {0}", task.FilePath);
             return ResultFile.Failed($"File not found: {task.FilePath}");
         }
-
-        var fileInfo = new FileInfo(task.FilePath);
 
         if (!fileInfo.Extension.Equals(".rvt", StringComparison.OrdinalIgnoreCase))
         {
@@ -37,13 +37,13 @@ public sealed class BimTaskExecutor(ExportCoordinator exportCoordinator, ILogger
             return ResultFile.Failed($"Unsupported command: {task.CommandText}.");
         }
 
-        ModelPath modelPath = ModelPathUtils.ConvertUserVisiblePathToModelPath(task.FilePath);
-
         OpenOptions openOptions = CreateWorkerOpenOptions();
 
-        logger.LogInformation("Opening Revit file: {Path}", task.FilePath);
+        ModelPath modelPath = ModelPathUtils.ConvertUserVisiblePathToModelPath(task.FilePath);
 
         UIDocument? uidoc = application.OpenAndActivateDocument(modelPath, openOptions, detachAndPrompt: true);
+
+        logger.LogInformation("Revit file opened: {Path}", task.FilePath);
 
         return ExecuteExport(uidoc, exportType, stopOnFirstError);
     }
