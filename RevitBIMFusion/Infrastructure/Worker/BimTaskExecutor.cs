@@ -41,23 +41,11 @@ public sealed class BimTaskExecutor(ExportCoordinator exportCoordinator, ILogger
 
         OpenOptions openOptions = CreateWorkerOpenOptions();
 
-        UIDocument? uidoc = null;
+        logger.LogInformation("Opening Revit file: {Path}", task.FilePath);
 
-        try
-        {
-            logger.LogInformation("Opening Revit file: {Path}", task.FilePath);
+        UIDocument? uidoc = application.OpenAndActivateDocument(modelPath, openOptions, detachAndPrompt: true);
 
-            uidoc = application.OpenAndActivateDocument(modelPath, openOptions, true);
-
-            return ExecuteExport(uidoc, exportType, stopOnFirstError);
-        }
-        finally
-        {
-            if (uidoc is not null && uidoc.IsValidObject && !uidoc.Document.Close(false))
-            {
-                logger.LogWarning("Failed to close document: {Path}", task.FilePath);
-            }
-        }
+        return ExecuteExport(uidoc, exportType, stopOnFirstError);
     }
 
     private ResultFile ExecuteExport(UIDocument uidoc, ExportType exportType, bool stopOnFirstError)
@@ -66,7 +54,16 @@ public sealed class BimTaskExecutor(ExportCoordinator exportCoordinator, ILogger
 
         ExportResult result = exportCoordinator.Export(uidoc, exportType, request);
 
-        return result.IsSuccess ? ResultFile.Done(result.OutputPath) : ResultFile.Failed(result.Message);
+        if (result.IsSuccess)
+        {
+            logger.LogInformation("Export successful: {OutputPath}", result.OutputPath);
+            return ResultFile.Done(result.OutputPath);
+        }
+        else
+        {
+            logger.LogError("Export failed: {Message}", result.Message);
+            return ResultFile.Failed(result.Message);
+        }
     }
 
     private static OpenOptions CreateWorkerOpenOptions()
