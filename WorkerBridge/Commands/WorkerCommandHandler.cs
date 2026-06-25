@@ -19,20 +19,18 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
         // Default: пишем failed-"no result produced" в resultFilePath, как только он станет известен.
         var resultFile = ResultFile.Failed("Worker command did not produce a result.");
         string? resultFilePath = null;
-        TaskFile? task = null;
 
         try
         {
             // ── 1. Resolve task file path ─────────────────────────────────────
-            string? taskFilePath = TaskFilePathResolver.Resolve();
-
-            if (string.IsNullOrEmpty(taskFilePath))
+            if (!TaskFilePathResolver.TryResolve(out string? taskFilePath))
             {
                 message = "Cancelled: no task file selected.";
                 logger.LogInformation(message);
                 return Result.Cancelled;
             }
 
+            TaskFile? task;
             try
             {
                 task = TaskFileParser.Parse(taskFilePath!);
@@ -79,19 +77,9 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
         finally
         {
             // ── 4. Atomic write ResultFile (best-effort, never throws) ───────
-            // Очистку task.xml делает orchestrator (контракт §TaskFile Location Rules);
-            // add-in НИКОГДА не удаляет task-файл.
-            if (resultFilePath is not null)
+            if (resultFilePath is not null && ResultFileWriter.WriteSafe(resultFilePath, resultFile, logger))
             {
-                bool primaryWritten = ResultFileWriter.WriteSafe(resultFilePath, resultFile, logger);
-
-                if (primaryWritten)
-                {
-                    logger.LogInformation(
-                        "Result written to {Path}: status={Status}",
-                        CommonUtils.FileSystem.PathHelper.SanitizeForLog(resultFilePath),
-                        resultFile.Status);
-                }
+                logger.LogInformation("Result written to {Path}: status={Status}", resultFilePath, resultFile.Status);
             }
 
             // ── 5. Terminate Revit (headless Worker run only) ─────────────────

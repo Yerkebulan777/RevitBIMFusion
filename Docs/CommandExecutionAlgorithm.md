@@ -26,7 +26,7 @@ Revit.exe запускается (Worker-оркестратор передаёт
             ├─ ToolkitResolveScope.Enter(...)                         (no-op на R19, см. ниже)
             ├─ HandlerRegistry.Resolve<WorkerCommandHandler>()
             └─ WorkerCommandHandler.Execute(commandData, out message) [WorkerBridge/Commands/WorkerCommandHandler.cs]
-                 ├─ TaskFilePathResolver.Resolve()
+                 ├─ TaskFilePathResolver.TryResolve()
                  ├─ try
                  │    ├─ TaskFileParser.Parse(path)                   (inner try; parse failure → Result.Cancelled, no ResultFile)
                  │    ├─ IBimTaskExecutor.Execute(app, task)           → BimTaskExecutor
@@ -87,7 +87,7 @@ Revit.exe запускается (Worker-оркестратор передаёт
 
 Хендлер реализует `IApplicationCommandHandler` и принимает `ExternalCommandData` напрямую (не `CommandContext`).
 
-1. `TaskFilePathResolver.Resolve()` — см. Этап 3.1. `null` → `message = "Cancelled..."`, лог, **`return Result.Cancelled` без записи `ResultFile`** (нормально для интерактивной отмены диалога; продакшен всегда передаёт task-файл).
+1. `TaskFilePathResolver.TryResolve()` — см. Этап 3.1. `false` → `message = "Cancelled..."`, лог, **`return Result.Cancelled` без записи `ResultFile`** (нормально для интерактивной отмены диалога; продакшен всегда передаёт task-файл).
 2. `try` (внешний):
    - Внутренний `try`: `TaskFileParser.Parse(taskFilePath)` — десериализация + валидация обязательных полей. Ошибка парсинга перехватывается внутренним `catch` → `return Result.Cancelled`, `ResultFile` **не пишется** (путь ещё не известен).
    - `executor.Execute(commandData.Application, task)` → `BimTaskExecutor` (Этап 4).
@@ -97,14 +97,14 @@ Revit.exe запускается (Worker-оркестратор передаёт
    - `ResultFileWriter.WriteSafe(resultFilePath, resultFile, logger)` — атомарная запись, см. Этап 5.
    - `if (TaskFilePathResolver.IsHeadlessLaunch())` → `RevitFileHelper.CloseRevitApplication(commandData.Application)`. При интерактивном нажатии кнопки Revit остаётся открытым.
 
-### Этап 3.1 — TaskFilePathResolver.Resolve()
+### Этап 3.1 — TaskFilePathResolver.TryResolve()
 
 [`WorkerBridge/Services/TaskFilePathResolver.cs`](../WorkerBridge/Services/TaskFilePathResolver.cs):
 
 1. `Environment.GetCommandLineArgs()`.
-2. Проверка через `HasWorkerCliArgs(args)`: `args.Length >= 4 && args[1] == "/command" && args[2] == "WORKER"`. Если не совпадает — переходит к шагу 3 (интерактивный режим).
+2. Проверка через `HasWorkerCliArgs(args)`: `args.Length == 4 && args[1] == "/command" && args[2] == "WORKER"`. Если не совпадает — переходит к шагу 3 (интерактивный режим).
 3. Headless-путь (CLI): проверяет `args[3]` — должен заканчиваться на `.xml`, быть валидным путём и существовать на диске. При несоответствии — переходит к шагу 4.
-4. `PromptForTaskFile()`: на headless-хосте (`Environment.UserInteractive == false` — сервер/CI/Telegram-Worker) сразу возвращает `null`, чтобы не зависнуть на скрытом диалоге. Иначе показывает `OpenFileDialog`; `Cancel` → `null`.
+4. `PromptForTaskFile()`: на headless-хосте (`Environment.UserInteractive == false` — сервер/CI/Telegram-Worker) сразу возвращает `null`, чтобы не зависнуть на скрытом диалоге. Иначе показывает `OpenFileDialog`; `Cancel` → `false` из `TryResolve()`.
 
 `IsHeadlessLaunch()` вызывает `HasWorkerCliArgs(args)` повторно в `finally` — определяет, нужно ли завершать Revit после экспорта.
 

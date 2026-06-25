@@ -88,7 +88,7 @@ through the WorkerBridge:
 Ribbon: WorkerCommand
   └─ RevitCommand<WorkerCommandHandler>          # ToolkitResolveScope + HandlerRegistry.Resolve<T>(), no DI container
        └─ WorkerCommandHandler.Execute(context, out message)
-            ├─ TaskFilePathResolver.Resolve()  → CLI args, or OpenFileDialog
+            ├─ TaskFilePathResolver.TryResolve()  → CLI args, or OpenFileDialog
             ├─ TaskFileParser.Parse()         → TaskFile
             ├─ IBimTaskExecutor.Execute(app)  → BimTaskExecutor (only implementation)
             │    └─ ExportCoordinator.Export(uidoc, ExportType.Xxx, request)

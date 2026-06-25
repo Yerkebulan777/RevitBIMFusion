@@ -4,74 +4,71 @@ using System.IO;
 
 namespace WorkerBridge.Services;
 
-/// <summary>Разрешает путь к BIM task-файлу (CLI args или OpenFileDialog для отладки).</summary>
+/// <summary>Определяет путь к файлу задачи из CLI или через диалог выбора файла.</summary>
 public static class TaskFilePathResolver
 {
-    /// <summary>
-    /// Фиксированный литерал, который orchestrator передаёт в argv на позиции 2.
-    /// Регистрируется в Revit .addin-манифесте как <c>&lt;CommandName&gt;</c> через
-    /// <c>Nice3point.Revit.Toolkit</c> и не меняется между запусками. Реальный тип
-    /// команды (PDF / DWG / NWC) лежит в <c>task.xml → commandText</c>, а не в argv.
-    /// </summary>
+    /// <summary>Константа команды.</summary>
     public const string DispatcherLiteral = "WORKER";
 
-    /// <summary>True when Revit was launched by the orchestrator via CLI (args[2] == "WORKER").</summary>
+    /// <summary>Возвращает true, если Revit запущен orchestrator'ом через CLI.</summary>
     public static bool IsHeadlessLaunch() => HasWorkerCliArgs(Environment.GetCommandLineArgs());
 
-    /// <summary>Возвращает абсолютный путь к task-файлу или null при отмене.</summary>
-    public static string? Resolve()
+    /// <summary>Пробует определить путь к файлу задачи.</summary>
+    public static bool TryResolve(out string? taskFilePath)
     {
-        // Authoritative contract (Docs/BimPluginContract.md §CLI Arguments):
-        //
-        //   args[0] = Revit.exe
-        //   args[1] = "/command"      — обязательный флаг Revit API
-        //   args[2] = "WORKER"        — фиксированный dispatcher, см. DispatcherLiteral
-        //   args[3] = <path to task.xml>
-        //
-        // Никаких дополнительных флагов orchestrator не передаёт. Это даёт нам
-        // стабильную позиционную схему: если argv содержит лишний слот между
-        // dispatcher'ом и task.xml, это нарушение контракта со стороны orchestrator'а,
-        // и add-in НЕ угадывает — он логирует и возвращает null.
         string[] args = Environment.GetCommandLineArgs();
+
+        if (TryResolveCliTaskFile(args, out taskFilePath))
+        {
+            return true;
+        }
+
+        taskFilePath = PromptForTaskFile();
+        return !string.IsNullOrEmpty(taskFilePath);
+    }
+
+    internal static bool TryResolveCliTaskFile(string[] args, out string? taskFilePath)
+    {
+        taskFilePath = null;
 
         if (!HasWorkerCliArgs(args))
         {
-            return PromptForTaskFile();
+            return false;
         }
 
         string candidate = args[3];
-        return !candidate.EndsWith(".xml", StringComparison.OrdinalIgnoreCase)
+        if (!candidate.EndsWith(".xml", StringComparison.OrdinalIgnoreCase)
             || !PathHelper.IsValidFilePath(candidate)
-            || !File.Exists(candidate)
-            ? PromptForTaskFile()
-            : candidate;
+            || !File.Exists(candidate))
+        {
+            return false;
+        }
+
+        taskFilePath = candidate;
+        return true;
     }
 
-    private static bool HasWorkerCliArgs(string[] args) =>
-        args.Length >= 4
+    private static bool HasWorkerCliArgs(string[] args) => args.Length == 4
         && args[1].Equals("/command", StringComparison.OrdinalIgnoreCase)
         && args[2].Equals(DispatcherLiteral, StringComparison.OrdinalIgnoreCase);
 
     private static string? PromptForTaskFile()
     {
-        // Headless guard: on servers / CI / Telegram-Bot worker, Environment.UserInteractive
-        // is false and ShowDialog() would either hang waiting for an invisible window
-        // manager or return false. Surface the failure as a clean null so the handler
-        // returns Result.Cancelled (no result-file written) instead of timing out.
-        if (!Environment.UserInteractive)
+        if (Environment.UserInteractive)
         {
-            return null;
-        }
+            OpenFileDialog dlg = new()
+            {
+                Title = "Select Worker Task File",
+                Filter = "XML files (*.xml)|*.xml",
+                CheckFileExists = true,
+                Multiselect = false,
+            };
 
-        // OpenFileDialog (Microsoft.Win32) does not implement IDisposable on either
-        // .NET Framework or .NET 8.0-windows. Plain new() is correct.
-        OpenFileDialog dlg = new()
-        {
-            Title = "Select Worker Task File",
-            Filter = "Task XML files (*.xml)|*.xml|All files (*.*)|*.*",
-            CheckFileExists = true,
-            Multiselect = false,
-        };
-        return dlg.ShowDialog() == true ? dlg.FileName : null;
+            if (true == dlg.ShowDialog())
+            {
+                return dlg.FileName;
+            }
+        }
+        return null;
     }
 }

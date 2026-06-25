@@ -16,7 +16,7 @@ XML contract specification for the **Revit AddIn** (RevitBIMFusion).
   - [4.2 Why Not `Path.GetTempPath()`](#42-why-not-pathgettemppath)
 - [5. CLI Arguments](#5-cli-arguments)
   - [5.1 Format](#51-format)
-  - [5.2 TaskFilePathResolver.Resolve Flow](#52-taskfilepathresolverresolve-flow)
+  - [5.2 TaskFilePathResolver.TryResolve Flow](#52-taskfilepathresolvertryresolve-flow)
   - [5.3 Compatibility](#53-compatibility)
 - [6. Contract Execution Flow](#6-contract-execution-flow)
   - [6.1 How the Add-In Reads TaskFile](#61-how-the-add-in-reads-taskfile)
@@ -205,20 +205,20 @@ The dispatcher literal is exposed as `WorkerBridge.Services.TaskFilePathResolver
 > - **Do not pass the `.rvt` path as a Revit file-open argument.** The `.rvt` path belongs only in `TaskFile.filePath`; the add-in opens it itself with `Audit = true` and `DetachFromCentralOption.DetachAndPreserveWorksets`.
 > - **Do not insert extra flags** (`/language`, `/nosplash`, etc.) between the dispatcher and `taskFilePath`. The argv layout is strictly positional.
 
-### 5.2 TaskFilePathResolver.Resolve Flow
+### 5.2 TaskFilePathResolver.TryResolve Flow
 
-`WorkerBridge/Services/TaskFilePathResolver.cs` — `TaskFilePathResolver.Resolve()`:
+`WorkerBridge/Services/TaskFilePathResolver.cs` — `TaskFilePathResolver.TryResolve()`:
 
 1. Reads `Environment.GetCommandLineArgs()`.
 2. **Validates the fixed layout** in this order:
-   - `args.Length >= 4` (otherwise fallback to step 4)
+   - `args.Length == 4` (otherwise fallback to step 4)
    - `args[1].Equals("/command", OrdinalIgnoreCase)`
    - `args[2].Equals(DispatcherLiteral, OrdinalIgnoreCase)` (currently `"WORKER"`)
    If any check fails → step 4.
 3. **Reads `args[3]` as the candidate task path.** Validates `.xml` extension (case-insensitive), valid file path, and file existence. If any check fails → step 4.
-4. **Falls back to `OpenFileDialog`** for manual debugging — but only when `Environment.UserInteractive` is `true`. On a headless host (server/CI/Telegram-Bot worker) it returns `null` immediately to avoid hanging on an invisible dialog.
+4. **Falls back to `OpenFileDialog`** for manual debugging — but only when `Environment.UserInteractive` is `true`. On a headless host (server/CI/Telegram-Bot worker) it returns `false` immediately to avoid hanging on an invisible dialog.
 
-The resolver never scans beyond `args[3]` and never invents a path. If the orchestrator's argv is malformed, the add-in does **not** guess — it falls back to interactive prompt (debug) or returns `null` (headless production).
+The resolver never scans beyond `args[3]` and never invents a path. If the orchestrator's argv is malformed, the add-in does **not** guess — it falls back to interactive prompt (debug) or returns `false` (headless production).
 
 ### 5.3 Compatibility
 
@@ -234,7 +234,7 @@ The resolver never scans beyond `args[3]` and never invents a path. If the orche
 ### 6.1 How the Add-In Reads TaskFile
 
 1. Revit starts with CLI arguments. The CLI must include the task XML path, **not** the `.rvt` as a file-open argument.
-2. `TaskFilePathResolver.Resolve()` checks `args[3]` for an existing `.xml`. If none is found, `WorkerCommandHandler.Execute` returns `Result.Cancelled` without writing a `ResultFile` — the only legitimate "no result" path.
+2. `TaskFilePathResolver.TryResolve()` checks `args[3]` for an existing `.xml`. If none is found, `WorkerCommandHandler.Execute` returns `Result.Cancelled` without writing a `ResultFile` — the only legitimate "no result" path.
 3. `TaskFileParser.Parse` reads XML and validates required fields (`commandText`, `filePath`, `resultFilePath`) plus the shape of `resultFilePath`. The call sits **inside** `WorkerCommandHandler.Execute`'s `try/finally` so a parse failure is caught at the boundary.
    - If parse fails: add-in returns `Result.Cancelled` with no `ResultFile` (no valid `resultFilePath` to write to). The orchestrator should treat this as a parse-time failure and fall back to its retry policy.
 4. `BimTaskExecutor.Execute` additionally validates `filePath` (`.rvt` extension + file exists).
@@ -259,7 +259,7 @@ This is the same `Delete + Move` sequence on **every** target framework — ther
 
 ### 6.3 Cases Where ResultFile Is Not Written
 
-1. **Task-file selection cancelled** (`OpenFileDialog` → Cancel, or headless host with `Environment.UserInteractive == false`). `TaskFilePathResolver.Resolve()` returns `null`; add-in returns `Result.Cancelled` without writing `ResultFile`.
+1. **Task-file selection cancelled** (`OpenFileDialog` → Cancel, or headless host with `Environment.UserInteractive == false`). `TaskFilePathResolver.TryResolve()` returns `false`; add-in returns `Result.Cancelled` without writing `ResultFile`.
 2. **`task.ResultFilePath` is empty or null** (parse succeeded but field is missing/blank). `ResultFileWriter.WriteSafe` returns `false` — no cwd/temp fallback (the add-in must never invent a destination).
 3. **`TaskFileParser.Parse` throws** (invalid XML, missing required field, invalid `resultFilePath` shape). Exception caught by inner `try` in `WorkerCommandHandler.Execute`; no `ResultFile` written since no `resultFilePath` was established.
 4. **Primary-path write failed** (permissions, disk space, file lock). The add-in attempts `resultFilePath + ".error.xml"` next to the target. If that also fails, no `ResultFile` is written.

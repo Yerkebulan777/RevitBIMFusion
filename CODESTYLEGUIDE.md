@@ -152,8 +152,8 @@ public Result Process(Order order)
 - All parameters go on a single line (horizontal). The hard limit of 5 parameters makes wrapping unnecessary.
 
 ```csharp
-void Export(string path, bool overwrite, Encoding encoding) { }                          // ✓
-void Export(string path, bool overwrite, Encoding encoding, ExportOptions options) { }    // ✓
+	void Export(string path, bool overwrite, Encoding encoding) { }                          // ✓
+	void Export(string path, bool overwrite, Encoding encoding, ExportOptions options) { }    // ✓
 ```
 
 ### Hard Limit

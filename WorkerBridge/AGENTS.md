@@ -38,7 +38,7 @@ Per `code-structure`: `Commands/` owns orchestration, `Services/` owns reusable 
 
 | Service | Purpose | Used by |
 |---------|---------|---------|
-| `TaskFilePathResolver.Resolve()` | Scans Revit CLI args for the task XML, falls back to `OpenFileDialog` (suppressed in non-interactive hosts). | `WorkerCommandHandler` |
+| `TaskFilePathResolver.TryResolve()` | Scans Revit CLI args for the task XML, falls back to `OpenFileDialog` (suppressed in non-interactive hosts). | `WorkerCommandHandler` |
 | `TaskFilePathResolver.IsHeadlessLaunch()` | Returns `true` when Revit was launched by the orchestrator via CLI (`args[2] == "WORKER"`). Used to decide whether to close Revit after export. | `WorkerCommandHandler` |
 | `ResultMapper.ToRevitResult(ResultFile)` | Pure transformation from `ResultFile` to the `(Result, message)` pair that `IExternalCommand` returns. | `WorkerCommandHandler` |
 | `WorkerErrorFormatter.FormatUserError(Exception)` | Classifies the exception type and extracts the first non-framework stack frame into a short, Telegram-friendly message. | `WorkerCommandHandler` |
@@ -49,7 +49,7 @@ Per `code-structure`: `Commands/` owns orchestration, `Services/` owns reusable 
 WorkerCommand (RevitBIMFusion/Commands/Dispatched/)
   └─ RevitApplicationCommand<WorkerCommandHandler>   ← no CommandContext.Create(); works without open project
        └─ WorkerCommandHandler.Execute(ExternalCommandData, out message)
-            ├─ TaskFilePathResolver.Resolve()      → strict positional check (args[1]=/command, args[2]=WORKER, args[3]=task.xml);
+            ├─ TaskFilePathResolver.TryResolve()   → strict positional check (args[1]=/command, args[2]=WORKER, args[3]=task.xml);
             │                                        null → OpenFileDialog fallback (interactive only) → Result.Cancelled, no ResultFile
             ├─ try
             │    ├─ TaskFileParser.Parse()         → TaskFile, required-field + ResultFilePath shape validation
@@ -88,7 +88,7 @@ Any change touching `WorkerBridge/` MUST pass these checks **before** the change
 3. `dotnet build "RevitBIMFusion.sln" -c "Debug.R23"` — same.
 4. `dotnet build "RevitBIMFusion.sln" -c "Debug.R26"` — same.
 5. If `Core/Contracts.cs` or `Core/XmlIo.cs` was touched, re-verify `Docs/TaskFile.schema.xsd` and `Docs/ResultFile.schema.xsd` match the C# DTOs field-by-field. XML Schema is the contract; the C# is one implementation of it.
-6. If CLI behaviour changed (anything in `Services/TaskFilePathResolver.cs` or `Commands/WorkerCommandHandler.cs`), update `Docs/BimPluginContract.md §CLI Arguments` and `§TaskFilePathResolver.Resolve Flow` in the same commit. The orchestrator (`…\TelegramBot\`) reads the contract doc, not the C# code.
+6. If CLI behaviour changed (anything in `Services/TaskFilePathResolver.cs` or `Commands/WorkerCommandHandler.cs`), update `Docs/BimPluginContract.md §CLI Arguments` and `§TaskFilePathResolver.TryResolve Flow` in the same commit. The orchestrator (`…\TelegramBot\`) reads the contract doc, not the C# code.
 7. **Cross-repo action item (cannot be done from this repo):** `TelegramBot.Worker/appsettings.json → Worker:Commands.*.ArgumentsTemplate` must be updated to use the dispatcher literal `WORKER` (case-insensitive) at `args[2]`. The orchestrator previously passed the real command text (e.g. `PDF`) at `args[2]`, which was a contract violation masked by the old permissive resolver. After this commit the add-in rejects any value other than `WORKER` — production runs that still pass `PDF`/`DWG`/`NWC` at `args[2]` will return `Result.Cancelled` with no `ResultFile`. The orchestrator's `ArgumentsTemplate` must be changed in the **same release** as this add-in update, otherwise all headless runs will appear as silent no-ops. The dispatcher literal is a single constant — `WorkerBridge.Services.TaskFilePathResolver.DispatcherLiteral` — and the orchestrator must match it byte-for-byte.
 8. No new `File.Move(..., overwrite: true)`, no new `Path.Exists` (use `File.Exists`/`Directory.Exists`), no new `init`-only properties without verifying PolySharp coverage. These are the §7 cross-target hazards.
 9. **Smoke test** before merge: from a Windows shell with `Debug.R26` deployed, run
