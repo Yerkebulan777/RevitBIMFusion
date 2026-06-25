@@ -73,8 +73,7 @@ public static class TaskFileParser
         return values;
     }
 
-    private static XElement? FindElement(XElement root, string name) =>
-        root.Elements().FirstOrDefault(element => element.Name.LocalName.Equals(name, StringComparison.OrdinalIgnoreCase));
+    private static XElement? FindElement(XElement root, string name) => root.Elements().FirstOrDefault(element => element.Name.LocalName.Equals(name, StringComparison.OrdinalIgnoreCase));
 
     private static void EnsureRequiredFields(TaskFile task)
     {
@@ -101,25 +100,18 @@ public static class ResultFileWriter
     /// <summary>Основной путь записи. При ошибке .tmp остаётся на диске для диагностики.</summary>
     public static void Write(string resultFilePath, ResultFile result)
     {
-        if (string.IsNullOrWhiteSpace(resultFilePath))
-        {
-            throw new ArgumentException("Result file path must not be empty.", nameof(resultFilePath));
-        }
+        string directory = Path.GetDirectoryName(resultFilePath);
 
-        if (result is null)
-        {
-            throw new ArgumentNullException(nameof(result));
-        }
-
-        string? directory = Path.GetDirectoryName(resultFilePath);
-        CommonUtils.FileSystem.PathHelper.EnsureDirectory(directory ?? string.Empty);
+        CommonUtils.FileSystem.PathHelper.EnsureDirectory(directory);
 
         string tmpPath = resultFilePath + ".tmp";
         XDocument document = CreateDocument(result);
+
         document.Save(tmpPath);
 
-        // ponytail: Delete+Move работает на всех TFM; overwrite:true есть только в .NET 5+.
+        // Move работает на всех TFM; overwrite: true есть только в .NET 5+.
         CommonUtils.FileSystem.PathHelper.DeleteExistsFile(resultFilePath);
+
         File.Move(tmpPath, resultFilePath);
     }
 
@@ -131,39 +123,22 @@ public static class ResultFileWriter
     /// пустой — write не производится (вызывающий код уже решил, что result не нужен,
     /// например при ручной отмене через OpenFileDialog).
     /// </summary>
-    public static bool WriteSafe(string? resultFilePath, ResultFile result, ILogger? fallbackLogger = null)
+    public static bool WriteSafe(string? resultFilePath, ResultFile result, ILogger logger)
     {
-        if (result is null || string.IsNullOrWhiteSpace(resultFilePath))
+        if (result is not null && !string.IsNullOrWhiteSpace(resultFilePath))
         {
-            fallbackLogger?.LogError("ResultFile write skipped: result is null or resultFilePath is empty");
-            return false;
+            try
+            {
+                Write(resultFilePath!, result);
+                return true;
+            }
+            catch (Exception primaryEx) when (primaryEx is not OutOfMemoryException and not StackOverflowException)
+            {
+                logger.LogWarning(primaryEx, "Primary ResultFile write failed at {Path}, attempting .error.xml fallback", resultFilePath);
+            }
         }
 
-        try
-        {
-            Write(resultFilePath!, result);
-            return true;
-        }
-        catch (Exception primaryEx) when (primaryEx is not OutOfMemoryException and not StackOverflowException)
-        {
-            fallbackLogger?.LogWarning(primaryEx, "Primary ResultFile write failed at {Path}, attempting .error.xml fallback", resultFilePath);
-        }
-
-        string fallbackPath = resultFilePath + ".error.xml";
-        try
-        {
-            Write(fallbackPath, result);
-            fallbackLogger?.LogInformation("ResultFile fallback written to {Path}", fallbackPath);
-            return false;
-        }
-        catch (Exception fallbackEx) when (fallbackEx is not OutOfMemoryException and not StackOverflowException)
-        {
-            fallbackLogger?.LogError(
-                fallbackEx,
-                "Fallback ResultFile write also failed at {Path}",
-                fallbackPath);
-            return false;
-        }
+        return false;
     }
 
     private static XDocument CreateDocument(ResultFile result)
@@ -191,4 +166,6 @@ public static class ResultFileWriter
             root.Add(new XElement(name, value));
         }
     }
+
+
 }

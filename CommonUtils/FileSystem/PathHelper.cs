@@ -106,12 +106,13 @@ public static class PathHelper
 
                     if (Path.HasExtension(path))
                     {
-                        directoryPath = Path.GetDirectoryName(path) ?? path;
+                        directoryPath = Path.GetDirectoryName(path);
                     }
 
                     if (!Directory.Exists(directoryPath))
                     {
-                        _ = Directory.CreateDirectory(directoryPath);
+                        DirectoryInfo dirInfo = Directory.CreateDirectory(directoryPath);
+                        logger?.LogDebug("Directory created: '{Path}'", dirInfo.FullName);
                     }
                 }
             }
