@@ -22,7 +22,7 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
         Result revitResult = Result.Cancelled;
         string? resultFilePath = null;
 
-        // ── 1. Resolve task file path ─────────────────────────────────────
+        // ── 1. Resolve task file path ──────────────────────────────
         if (TaskFilePathResolver.TryResolve(out string? taskFilePath))
         {
             try
@@ -31,19 +31,18 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
 
                 resultFilePath = task.ResultFilePath;
 
-                logger.LogInformation("Running command {Command} on {File} (commandId={CommandId})", task.CommandText, task.FilePath, task.CommandId);
+                logger.LogInformation("Running cmd {0} on {1} (commandId={2})", task.CommandText, task.FilePath, task.CommandId);
 
                 resultFile = executor.Execute(commandData.Application, task, StopOnFirstError);
             }
             catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
             {
-                logger.LogError(ex, "Execution failed for task {Path}", taskFilePath);
+                logger.LogError(ex, "Execution failed for task {0}", taskFilePath);
 
-                Exception rootCause = ex is TypeInitializationException && ex.InnerException is not null
-                    ? ex.InnerException
-                    : ex;
+                Exception rootCause = ex is TypeInitializationException && ex.InnerException is not null ? ex.InnerException : ex;
 
-                string errorMessage = WorkerErrorFormatter.FormatUserError(rootCause);
+                string errorMessage = ErrorFormatter.FormatUserError(rootCause);
+
                 resultFile = ResultFile.Failed(errorMessage, ex.ToString());
             }
         }
@@ -51,7 +50,7 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
         // ── 4. Атомное письмо ResultFile (старание, никогда не бросает) ───────
         if (resultFilePath is not null && ResultFileWriter.WriteSafe(resultFilePath, resultFile, logger))
         {
-            logger.LogInformation("Result written to {Path}: status={Status}", resultFilePath, resultFile.Status);
+            logger.LogInformation("Result written to {0}: status={1}", resultFilePath, resultFile.Status);
         }
 
         // ── 5. Terminate Revit (headless Worker run only) ─────────────────

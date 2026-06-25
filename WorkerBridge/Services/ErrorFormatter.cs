@@ -6,7 +6,7 @@ using System.Security;
 namespace WorkerBridge.Services;
 
 /// <summary>Формирует короткое, понятное пользователю сообщение об ошибке для Telegram.</summary>
-public static class WorkerErrorFormatter
+public static class ErrorFormatter
 {
     /// <summary>Берёт категорию из типа исключения и место первой строки stack trace.
     /// Полный stack trace при этом сохраняется отдельно (ResultFile.ErrorDetails).</summary>
@@ -56,6 +56,7 @@ public static class WorkerErrorFormatter
 
             // Пропускаем системные/инфраструктурные фреймы, чтобы не светить их пользователю.
             string? declType = method.DeclaringType?.FullName;
+
             if (string.IsNullOrEmpty(declType))
             {
                 continue;
