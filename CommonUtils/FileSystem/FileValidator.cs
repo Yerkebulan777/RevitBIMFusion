@@ -65,7 +65,7 @@ public static class FileValidator
             return false;
         }
 
-        string normalized = path.Trim();
+        string normalized = path!.Trim();
 
         if (normalized.StartsWith("\\\\.\\", StringComparison.Ordinal))
         {
