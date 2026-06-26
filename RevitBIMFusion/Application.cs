@@ -51,6 +51,7 @@ public class Application : ExternalApplication
         }
 
         TaskScheduler.UnobservedTaskException -= OnUnobservedTaskException;
+        BimLogManager.WriteBanner($"RevitBIMFusion stopped | {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
         BimLogManager.Shutdown();
     }
 

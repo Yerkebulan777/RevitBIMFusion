@@ -1,34 +1,24 @@
 using Microsoft.Extensions.Logging;
-using System.Collections.Concurrent;
 using System.IO;
 
 namespace CommonUtils.Logging;
 
-/// <summary>Фасад для управления жизненным циклом логгеров.</summary>
+/// <summary>Facade for managing the single log file lifecycle.</summary>
 public static class BimLogManager
 {
     private static readonly object InitLock = new();
-    private static BimLogger? _mainLogger;
-    private static readonly ConcurrentDictionary<string, BimLogger> ModuleLoggers = new(StringComparer.Ordinal);
+    private static BimLogger? _logger;
     private static int _initialized;
 
-    /// <summary>Имена файлов логов по модулям.</summary>
-    public static IReadOnlyList<string> Modules { get; private set; } = Array.Empty<string>();
-
-    /// <summary>Корневая директория для всех лог-файлов.</summary>
+    /// <summary>Log file directory.</summary>
     public static string LogDirectory { get; private set; } = string.Empty;
 
-    /// <summary>Настраивает менеджер логов. Безопасно вызывать многократно.</summary>
-    public static void Configure(string logDirectory, IReadOnlyList<string> modules)
+    /// <summary>Configures the manager. Safe to call multiple times. All output goes to RevitBIMFusion.log.</summary>
+    public static void Configure(string logDirectory)
     {
         if (string.IsNullOrWhiteSpace(logDirectory))
         {
             throw new ArgumentException("Log directory must not be empty.", nameof(logDirectory));
-        }
-
-        if (modules is null)
-        {
-            throw new ArgumentNullException(nameof(modules));
         }
 
         lock (InitLock)
@@ -45,79 +35,66 @@ public static class BimLogManager
             }
 
             LogDirectory = logDirectory;
-            Modules = [.. modules];
-            ModuleLoggers.Clear();
-
-            foreach (string module in modules)
-            {
-                string path = Path.Combine(logDirectory, $"{module}.log");
-                ModuleLoggers[module] = new BimLogger(path);
-            }
-
-            string mainPath = Path.Combine(logDirectory, "RevitBIMFusion.log");
-            _mainLogger = new BimLogger(mainPath);
+            string path = Path.Combine(logDirectory, "RevitBIMFusion.log");
+            _logger = new BimLogger(path);
 
             _ = Interlocked.Exchange(ref _initialized, 1);
         }
     }
 
-    /// <summary>Возвращает логгер по имени категории.</summary>
-    public static BimLogger ResolveLogger(string categoryName)
-    {
-        foreach (string module in Modules)
-        {
-            if (categoryName.StartsWith(module + ".", StringComparison.Ordinal) ||
-                string.Equals(categoryName, module, StringComparison.Ordinal))
-            {
-                if (ModuleLoggers.TryGetValue(module, out BimLogger? logger))
-                {
-                    return logger;
-                }
-            }
-        }
-
-        return GetMain();
-    }
+    /// <summary>Returns the main logger. Used by MEL provider and legacy logger.</summary>
+    public static BimLogger ResolveLogger(string categoryName) => GetMain();
 
     private static BimLogger GetMain()
     {
-        if (_mainLogger is null)
+        if (_logger is null)
         {
-            // Defensive: callers may invoke GetLogger before Configure (e.g.
-            // static constructors). Fall back to a temp file under the
-            // user's documents folder so we never throw from a logger.
+            // Defensive: callers may invoke before Configure (e.g. static constructors).
+            // Fall back to a temp file under the user's documents folder.
             string fallback = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
                 "RevitBIMFusion",
                 "RevitBIMFusion.log");
-            _mainLogger = new BimLogger(fallback);
+            _logger = new BimLogger(fallback);
         }
 
-        return _mainLogger;
+        return _logger;
     }
 
-    /// <summary>Сбрасывает и освобождает все логгеры. Идемпотентно.</summary>
+    /// <summary>Writes a session boundary banner to the log file.</summary>
+    public static void WriteBanner(string text)
+    {
+        try
+        {
+            GetMain().WriteBanner(text);
+        }
+        catch
+        {
+            // Never throw from a logger.
+        }
+    }
+
+    /// <summary>Disposes the logger. Idempotent.</summary>
     public static void Shutdown()
     {
-        if (Interlocked.Exchange(ref _initialized, 0) == 0 && _mainLogger is null && ModuleLoggers.IsEmpty)
+        if (Interlocked.Exchange(ref _initialized, 0) == 0 && _logger is null)
         {
             return;
         }
 
         lock (InitLock)
         {
-            ModuleLoggers.Clear();
-            _mainLogger = null;
+            _logger = null;
         }
     }
 
-    /// <summary>Возвращает NLog-совместимый логгер по имени.</summary>
+    /// <summary>Returns an NLog-compatible logger by name.</summary>
     public static IBimLegacyLogger GetLogger(string name) => name is null
         ? throw new ArgumentNullException(nameof(name))
         : new BimLegacyLogger(name);
 }
 
-/// <summary>Минимальный NLog-совместимый логгер для хука необработанных исключений.</summary>
+/// <summary>Minimal NLog-compatible logger for the unhandled-exception hook.</summary>
 public interface IBimLegacyLogger
 {
     public void Trace(string message, params object?[] args);
@@ -131,6 +108,7 @@ public interface IBimLegacyLogger
     public void Fatal(Exception exception, string message, params object?[] args);
 }
 
+// WHY: контракт IBimLegacyLogger (NLog-совместимая поверхность для хука необработанных исключений)
 internal sealed class BimLegacyLogger : IBimLegacyLogger
 {
     private readonly string _name;
@@ -160,8 +138,6 @@ internal sealed class BimLegacyLogger : IBimLegacyLogger
         }
         catch (Exception ex)
         {
-            // Never throw from a logger — the logging system itself is the
-            // last thing we want to crash the host over.
             Console.WriteLine($"[BimLog] Write failed for '{_name}': {ex.Message}");
         }
     }

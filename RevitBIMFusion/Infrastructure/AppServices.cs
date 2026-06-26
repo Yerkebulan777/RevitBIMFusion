@@ -97,14 +97,11 @@ public static class AppServices
         string documentsPath = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
         string logDir = Path.Combine(documentsPath, "RevitBIMFusion");
 
-        // Per-module file + catch-all (RevitBIMFusion.log). Each file is
-        // reset on every host start.
-        string[] modules = ["ExportModule", "WorkerBridge"];
-        BimLogManager.Configure(logDir, modules);
+        // Single log file (RevitBIMFusion.log), reset on every host start.
+        BimLogManager.Configure(logDir);
+        BimLogManager.WriteBanner($"RevitBIMFusion started | {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
 
-        // Match previous LoggingExtensions behaviour:
-        // - DEBUG builds: min level = Debug (includes Debug, Info, Warn, Error, Fatal)
-        // - RELEASE builds: min level = Information (skips Trace and Debug)
+        // DEBUG: min level = Debug | RELEASE: min level = Information
         bool isDebug = IsDebug();
         Microsoft.Extensions.Logging.LogLevel minLevel = isDebug
             ? Microsoft.Extensions.Logging.LogLevel.Debug
