@@ -1,6 +1,7 @@
 using Autodesk.Revit.UI;
 using ExportModule.Core;
 using Microsoft.Extensions.Logging;
+using RevitUtils.Helpers;
 using System.IO;
 using WorkerBridge.Core;
 
@@ -46,6 +47,8 @@ public sealed class TaskExecutor(ExportCoordinator exportCoordinator, ILogger<Ta
         UIDocument? uidoc = application.OpenAndActivateDocument(modelPath, openOptions, detachAndPrompt: true);
 
         logger.LogInformation("Revit file opened: {Path}", task.FilePath);
+
+        LinkHelper.CheckAndRemoveUnloadedLinks(uidoc.Document, logger);
 
         return ExecuteExport(uidoc, exportType, stopOnFirstError, task.FilePath);
     }

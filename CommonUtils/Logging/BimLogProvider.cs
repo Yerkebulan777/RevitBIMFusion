@@ -9,11 +9,6 @@ public sealed class BimLogProvider : ILoggerProvider
     private readonly ConcurrentDictionary<string, BimMelLogger> _loggers = new(StringComparer.Ordinal);
     private readonly Func<string, BimLogger> _resolve;
 
-    public BimLogProvider()
-        : this(BimLogManager.ResolveLogger, writeToDebug: false, minLevel: LogLevel.Trace)
-    {
-    }
-
     public BimLogProvider(Func<string, BimLogger> resolve, bool writeToDebug, LogLevel minLevel = LogLevel.Trace)
     {
         _resolve = resolve ?? throw new ArgumentNullException(nameof(resolve));
