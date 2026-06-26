@@ -125,6 +125,13 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
 
             PrintManager printManager = doc.PrintManager;
 
+            // Удалить остаток от прошлых прогонов: _tempFileCounter обнуляется при каждом
+            // старте процесса TaskExecutor, поэтому имена temp-файлов совпадают между
+            // запусками для одного .rvt. Revit.SubmitPrint бросает
+            // InvalidOperationException("The files already exist!"), если файл по пути
+            // PrintToFileName уже существует на момент отправки задания на печать.
+            PathHelper.DeleteExistsFile(tempFile, logger);
+
             printManager.PrintToFileName = tempFile;
 
             if (printManager.SubmitPrint(viewSheet) && FileValidator.VerifyFileWithRetry(tempFile, logger))
