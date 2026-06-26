@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging;
+using System.Diagnostics;
 using System.IO;
 
 namespace CommonUtils.FileSystem;
@@ -13,10 +14,10 @@ public static class FileValidator
         "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
     };
 
-    // Тяжёлые листы (титул с растрами) могут.spool'иться >500мс; 5×100 было слишком тесно.
-    // 10×200 = потолок 2с на один проблемный лист (успешные возвращаются сразу на первой проверке).
-    private const int DefaultRetries = 10;
-    private const int DefaultDelayMs = 200;
+    // Deadline, не число попыток: тяжёлый титул может spool'иться несколько секунд, и точная
+    // граница по времени читается проще, чем счётчик. 10с потолок / 100мс опрос = ~100 проверок.
+    private const int DefaultTimeoutMs = 10_000;
+    private const int PollIntervalMs = 100;
 
     /// <summary>Ожидает появления файла с bounded retry.</summary>
     public static bool VerifyFileWithRetry(string filePath, ILogger logger)
@@ -27,7 +28,16 @@ public static class FileValidator
             return false;
         }
 
-        for (int attempt = 1; attempt <= DefaultRetries; attempt++)
+        // Deadline через Stopwatch (System.Diagnostics) вместо счётчика попыток. Thread.Sleep и
+        // Stopwatch работают в потоке команды Revit API: это обычный managed-поток; запрет Revit — на
+        // вызов самого API из другого потока и на возврат в него через async/await, а не на
+        // блокирующие примитивы. PDF24 пишет PDF отдельным процессом через спулер, поэтому
+        // блокировать этот поток ожиданием — корректно и неизбежно (файл нужен перед merge).
+        // FileSystemWatcher.WaitForChanged здесь не подходит: для print-spool он ненадёжен —
+        // пропускает события и не подтверждает, что драйвер закрыл файл.
+        var sw = Stopwatch.StartNew();
+
+        while (sw.ElapsedMilliseconds < DefaultTimeoutMs)
         {
             if (File.Exists(filePath))
             {
@@ -50,14 +60,17 @@ public static class FileValidator
                 }
             }
 
-            if (attempt < DefaultRetries)
+            int remaining = (int)(DefaultTimeoutMs - sw.ElapsedMilliseconds);
+            if (remaining <= 0)
             {
-                Thread.Sleep(DefaultDelayMs);
+                break;
             }
+
+            Thread.Sleep(Math.Min(PollIntervalMs, remaining));
         }
 
-        logger.LogWarning("File not produced after {Retries} retries: expected {Path}. Recent files in temp dir: {Recent}",
-            DefaultRetries, filePath, ListRecentFiles(filePath));
+        logger.LogWarning("File not produced within {Timeout}ms: expected {Path}. Recent files in temp dir: {Recent}",
+            DefaultTimeoutMs, filePath, ListRecentFiles(filePath));
         return false;
     }
 
