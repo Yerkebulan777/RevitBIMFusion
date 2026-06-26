@@ -16,7 +16,6 @@ internal static class RibbonPanelBuilder
         RibbonPanel panel = application.CreatePanel("Commands", "RevitBIMFusion");
         string assemblyLocation = typeof(RibbonPanelBuilder).Assembly.Location;
 
-        // ponytail: одна кнопка — экспорт идёт только через WorkerBridge.
         // Ручная отладка: выбрать task XML и имитировать Worker-запуск.
         // Worker доступен всегда, даже без открытого документа — он сам открывает
         // RVT-файл по task.FilePath. AvailabilityClassName отключает стандартное
@@ -24,7 +23,7 @@ internal static class RibbonPanelBuilder
         var buttonData = new PushButtonData("Worker", " Worker ", assemblyLocation, typeof(WorkerCommand).FullName)
         {
             AvailabilityClassName = typeof(WorkerAvailability).FullName,
-            ToolTip = "Run a BIM command by the Worker contract (TaskFile/ResultFile XML). Production: launched by Worker with a task-file CLI arg. Manual debug: pick a task XML to simulate a Worker invocation."
+            ToolTip = "Run a BIM command by the Worker contract (TaskFile/ResultFile XML)."
         };
 
         panel.AddItem(buttonData);
