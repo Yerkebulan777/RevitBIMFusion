@@ -12,19 +12,8 @@ public class ExportCoordinator
     public ExportCoordinator(IEnumerable<IExportProcessor> processors, ILogger<ExportCoordinator> logger)
     {
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
-        _processors = [];
-
-        foreach (IExportProcessor processor in processors)
-        {
-            if (_processors.ContainsKey(processor.Type))
-            {
-                _logger.LogWarning("Duplicate processor registration for {ExportType}, keeping first", processor.Type);
-            }
-            else
-            {
-                _processors[processor.Type] = processor;
-            }
-        }
+        // ponytail: AppServices собирает массив как литерал — дубликат невозможен, ToDictionary fail-fast.
+        _processors = processors.ToDictionary(p => p.Type);
     }
 
     public ExportResult Export(UIDocument uidoc, ExportType type, ExportRequest request)

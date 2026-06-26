@@ -181,25 +181,6 @@ public static class PathHelper
         return string.IsNullOrWhiteSpace(safe) ? "Sheet" : safe;
     }
 
-    /// <summary>Оценивает суммарный размер файлов в директории (в байтах).</summary>
-    public static long EstimateDirectorySize(string directoryPath)
-    {
-        if (!Directory.Exists(directoryPath))
-        {
-            return 0;
-        }
-
-        try
-        {
-            return Directory.EnumerateFiles(directoryPath, "*", SearchOption.AllDirectories)
-                .Sum(file => new FileInfo(file).Length);
-        }
-        catch
-        {
-            return 0;
-        }
-    }
-
     /// <summary>Проверяет, является ли путь валидным путём файловой системы.</summary>
     public static bool IsValidFilePath(string path)
     {
