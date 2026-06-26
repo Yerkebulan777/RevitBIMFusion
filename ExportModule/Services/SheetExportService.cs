@@ -5,7 +5,7 @@ using RevitUtils.Models;
 namespace ExportModule.Services;
 
 /// <summary>Результат пакетного экспорта листов.</summary>
-public sealed record SheetExportBatchResult(int SuccessCount, int TotalCount, ErrorCollector Errors)
+public sealed record SheetExportBatchResult(int SuccessCount, int TotalCount, int SkippedCount, ErrorCollector Errors)
 {
     public bool HasFailures => Errors.HasErrors;
 }
@@ -33,12 +33,15 @@ public sealed class SheetExportService(ILogger<SheetExportService> logger)
             }
         }
 
+        int skipped = total - successCount - failedCount;
+
         if (total > 0)
         {
-            logger.LogInformation("Export finished: {Processed}/{Total} sheets ({Success} ok, {Failed} failed)", successCount + failedCount, total, successCount, failedCount);
+            logger.LogInformation("Export finished: {Success}/{Total} sheets ok, {Failed} failed, {Skipped} skipped",
+                successCount, total, failedCount, skipped);
         }
 
-        return new SheetExportBatchResult(successCount, total, _errors);
+        return new SheetExportBatchResult(successCount, total, skipped, _errors);
     }
 
     private bool TryExportSheet(SheetModel sheet, Func<SheetModel, bool> exportSheet, ref int successCount, ref int failedCount)

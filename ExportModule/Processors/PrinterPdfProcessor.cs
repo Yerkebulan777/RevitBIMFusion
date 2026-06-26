@@ -101,6 +101,12 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
                 sheet => TryPrintSingleSheet(sheet, doc, request.RevitFileName, tempPath, printed),
                 stopOnFirstError: request.StopOnFirstError);
 
+            if (result.SkippedCount > 0)
+            {
+                logger.LogWarning("Format {Format}: stopped on first error — {Skipped} of {Total} sheet(s) not processed (stopOnFirstError=true)",
+                    group.FormatName, result.SkippedCount, result.TotalCount);
+            }
+
             if (result.Errors.HasErrors)
             {
                 errors.AddError("Format {0}: {1} error(s): {2}", group.FormatName, result.Errors.Count, result.Errors.ToString());
@@ -117,7 +123,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
     {
         if (doc.GetElement(sheet.ElementId) is ViewSheet viewSheet)
         {
-            string safeNumber = PathHelper.GetSafeFileName(sheet.SheetNumber);
+            string safeNumber = PathHelper.GetAsciiSafeFileName(sheet.SheetNumber);
 
             string tempFile = Path.Combine(tempPath, $"{revitFileName}_{Interlocked.Increment(ref _tempFileCounter)}_{safeNumber}.pdf");
 
@@ -134,13 +140,22 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
 
             printManager.PrintToFileName = tempFile;
 
-            if (printManager.SubmitPrint(viewSheet) && FileValidator.VerifyFileWithRetry(tempFile, logger))
+            if (!printManager.SubmitPrint(viewSheet))
             {
-                sheet.TempFilePath = tempFile;
-                printed.Add(sheet);
-                return true;
+                logger.LogWarning("Sheet {SheetNumber} ({SheetName}): SubmitPrint returned false", sheet.SheetNumber, sheet.SheetName);
+                return false;
             }
 
+            if (!FileValidator.VerifyFileWithRetry(tempFile, logger))
+            {
+                logger.LogWarning("Sheet {SheetNumber} ({SheetName}): print job accepted but PDF not produced (driver name mismatch or slow spool) — see 'Recent files' above",
+                    sheet.SheetNumber, sheet.SheetName);
+                return false;
+            }
+
+            sheet.TempFilePath = tempFile;
+            printed.Add(sheet);
+            return true;
         }
 
         return false;
@@ -168,9 +183,11 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
 
             if (errors.HasErrors)
             {
-                return ExportResult.Failure(
-                    $"Exported {printed.Count}/{totalSheetCount} sheets to {finalPath}. "
-                    + errors.ToStringWithSummary("Partial success"));
+                int missing = totalSheetCount - printed.Count;
+                return ExportResult.Partial(
+                    $"Exported {printed.Count}/{totalSheetCount} sheets to {PathHelper.SanitizeForLog(finalPath)}. "
+                    + $"{missing} sheet(s) missing. "
+                    + errors.ToStringWithSummary("Failed sheets"));
             }
 
             logger.LogInformation("PDF export completed: {Groups} groups, output={Output}", groupCount, PathHelper.SanitizeForLog(finalPath));

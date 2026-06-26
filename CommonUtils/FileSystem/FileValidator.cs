@@ -13,8 +13,10 @@ public static class FileValidator
         "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
     };
 
-    private const int DefaultRetries = 5;
-    private const int DefaultDelayMs = 100;
+    // Тяжёлые листы (титул с растрами) могут.spool'иться >500мс; 5×100 было слишком тесно.
+    // 10×200 = потолок 2с на один проблемный лист (успешные возвращаются сразу на первой проверке).
+    private const int DefaultRetries = 10;
+    private const int DefaultDelayMs = 200;
 
     /// <summary>Ожидает появления файла с bounded retry.</summary>
     public static bool VerifyFileWithRetry(string filePath, ILogger logger)
@@ -54,8 +56,37 @@ public static class FileValidator
             }
         }
 
-        logger.LogWarning("File not found after {Retries} retries: {Path}", DefaultRetries, filePath);
+        logger.LogWarning("File not produced after {Retries} retries: expected {Path}. Recent files in temp dir: {Recent}",
+            DefaultRetries, filePath, ListRecentFiles(filePath));
         return false;
+    }
+
+    /// <summary>Недавние PDF в каталоге ожидаемого файла. Диагностика рассогласования имён:
+    /// драйвер виртуального принтера может записать файл не под тем именем (например
+    /// выкинуть кириллицу из номера листа), и тогда ждать ожидаемый путь бесполезно —
+    /// список реальных файлов сразу вскрывает причину.</summary>
+    private static string ListRecentFiles(string expectedPath)
+    {
+        try
+        {
+            string? dir = Path.GetDirectoryName(expectedPath);
+            if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir))
+            {
+                return "temp dir not found";
+            }
+
+            string[] recent = Directory.GetFiles(dir, "*.pdf")
+                .OrderByDescending(File.GetLastWriteTime)
+                .Take(5)
+                .Select(Path.GetFileName)
+                .ToArray();
+
+            return recent.Length > 0 ? string.Join(", ", recent) : "none";
+        }
+        catch (Exception)
+        {
+            return "unable to list temp dir";
+        }
     }
 
     private static bool IsDevicePath(string? path)

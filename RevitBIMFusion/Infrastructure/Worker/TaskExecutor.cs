@@ -68,11 +68,19 @@ public sealed class TaskExecutor(ExportCoordinator exportCoordinator, ILogger<Ta
             logger.LogInformation("Export successful: {OutputPath}", result.OutputPath);
             return ResultFile.Done(result.OutputPath);
         }
+
+        // Partial: часть листов экспортирована, deliverable неполный → wire-статус остаётся Failed
+        // (контракт result-файла не имеет partial), но логируем как предупреждение, а не ошибку.
+        if (result.IsPartial)
+        {
+            logger.LogWarning("Export completed with errors: {Message}", result.Message);
+        }
         else
         {
             logger.LogError("Export failed: {Message}", result.Message);
-            return ResultFile.Failed(result.Message);
         }
+
+        return ResultFile.Failed(result.Message);
     }
 
     private static OpenOptions CreateWorkerOpenOptions()

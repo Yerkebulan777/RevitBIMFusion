@@ -181,6 +181,22 @@ public static class PathHelper
         return string.IsNullOrWhiteSpace(safe) ? "Sheet" : safe;
     }
 
+    /// <summary>Санитизирует имя файла до ASCII. Для temp-файлов виртуального принтера:
+    /// не-ASCII (например кириллица в номере листа «1и») может рассогласоваться между
+    /// PrintToFileName и фактическим именем, которое записывает драйвер, после чего
+    /// ожидаемый файл так и не появляется. Уникальность имён обеспечивает счётчик в вызывающем коде.</summary>
+    public static string GetAsciiSafeFileName(string fileName)
+    {
+        if (string.IsNullOrWhiteSpace(fileName))
+        {
+            return "Sheet";
+        }
+
+        char[] invalid = Path.GetInvalidFileNameChars();
+        string safe = new(fileName.Where(c => c < 128 && !invalid.Contains(c)).ToArray());
+        return string.IsNullOrWhiteSpace(safe) ? "Sheet" : safe;
+    }
+
     /// <summary>Проверяет, является ли путь валидным путём файловой системы.</summary>
     public static bool IsValidFilePath(string path)
     {
