@@ -195,7 +195,7 @@ public sealed class MyHandler(ILogger<MyHandler> logger) : IApplicationCommandHa
 | `WarningSwallower` | `IFailuresPreprocessor` that suppresses transaction warnings |
 | `FailureService` | High-level wrapper over `FailuresAccessor` |
 | `FailureHandlingCompatibility` | Cross-version helpers for pre/post Revit 2024 API |
-| `RevitDialogHandler` | `UIApplication.DialogBoxShowing` handler (not `IFailuresPreprocessor` — auto-answers modal Revit dialogs). `HandleDialogShowingEvent` is subscribed/unsubscribed by `TaskExecutor.Execute` around the headless open+export so the Worker never hangs waiting for a dialog. `WithDialogBoxShowingHandler` is unused — has a bug (`result = action()` clobbers the text accumulated by the event handler), do not use until fixed. |
+| `RevitDialogHandler` | `UIApplication.DialogBoxShowing` helper for headless Worker runs. Auto-answers known modal dialogs, falls back to `OK` for unknown ones, and logs `DialogId`, kind, selected result, reason, and override status. Not an `IFailuresPreprocessor`. |
 
 ## Miscellaneous
 

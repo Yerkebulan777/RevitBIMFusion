@@ -116,13 +116,13 @@ Revit.exe Р·Р°РїСѓСЃРєР°РµС‚СЃСЏ (Worker-РѕСЂРєРµ
 2. `_commandMap[task.CommandText]` (`PDF`/`DWG`/`NWC`, Р±РµР· СѓС‡С‘С‚Р° СЂРµРіРёСЃС‚СЂР°) в†’ `ExportType`. РќРµ РЅР°Р№РґРµРЅРѕ в†’ `ResultFile.Failed("NotImplemented: {CommandText}.")`.
 3. `GetContinueOnError(task)` вЂ” РµРґРёРЅСЃС‚РІРµРЅРЅС‹Р№ РїРѕРґРґРµСЂР¶РёРІР°РµРјС‹Р№ РєР»СЋС‡ `TaskFile.options`; РёРЅРІРµСЂС‚РёСЂСѓРµС‚СЃСЏ РІ `stopOnFirstError`.
 4. `ModelPathUtils.ConvertUserVisiblePathToModelPath(task.FilePath)` + `OpenOptions { Audit = true, DetachFromCentralOption = DetachAndPreserveWorksets }` СЃ `WorksetConfiguration(OpenAllWorksets)`.
-5. `application.DialogBoxShowing += OnDialogShowing` (`TaskExecutor.OnDialogShowing` в†’ `RevitDialogHandler.HandleDialogShowingEvent`) вЂ” headless run has no user to dismiss modal dialogs, so they must be auto-answered or the Worker hangs.
+5. `application.DialogBoxShowing += OnDialogShowing` (`TaskExecutor` в†’ `RevitDialogHandler`) вЂ” auto-answers modal dialogs during headless open/export and logs `DialogId`, kind, result, reason, and unknown fallback.
 6. `try`:
    - `application.OpenAndActivateDocument(modelPath, openOptions, true)` вЂ” РѕС‚РєСЂС‹РІР°РµС‚ РґРѕРєСѓРјРµРЅС‚ Р±РµР·РѕРїР°СЃРЅРѕ (РЅРµ С‚СЂРѕРіР°РµС‚ central/local РЅР°РїСЂСЏРјСѓСЋ).
    - `uidoc is null` в†’ `ResultFile.Failed(...)` (Revit returned no document; guards the previously-unchecked `UIDocument?`).
    - `LinkHelper.CheckAndRemoveUnloadedLinks(uidoc.Document, logger)` вЂ” drops unloaded overlay links, reloads unloaded attachments, before export runs.
    - `ExecuteExport(uidoc, exportType, options, stopOnFirstError)` в†’ СЃС‚СЂРѕРёС‚ `ExportRequest.FromDocument(...)`, РІС‹Р·С‹РІР°РµС‚ `exportCoordinator.Export(uidoc, exportType, request)`, РјР°РїРёС‚ `ExportResult` РІ `ResultFile.Done(result.OutputPath)` / `ResultFile.Failed(result.Message)`.
-7. `finally`: `application.DialogBoxShowing -= OnDialogShowing`. The document itself is **not** closed here вЂ” `RevitFileHelper.CloseRevitApplication(app)` in Р­С‚Р°Рї 3's outer `finally` closes the whole Revit process for headless launches.
+7. `finally`: `application.DialogBoxShowing -= OnDialogShowing`. The document is not closed here; the outer `finally` closes the headless Revit process.
 
 ### Р­С‚Р°Рї 4.1 вЂ” ExportCoordinator.Export
 

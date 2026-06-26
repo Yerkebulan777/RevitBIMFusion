@@ -49,6 +49,7 @@ public sealed class TaskExecutor(ExportCoordinator exportCoordinator, ILogger<Ta
         // Headless run: no user to dismiss modal dialogs (audit warnings, missing third-party updater, etc.),
         // so they must be auto-resolved or the Worker hangs indefinitely.
         application.DialogBoxShowing += OnDialogShowing;
+        logger.LogInformation("Revit dialog suppression enabled for {Path}", task.FilePath);
 
         try
         {
@@ -69,6 +70,7 @@ public sealed class TaskExecutor(ExportCoordinator exportCoordinator, ILogger<Ta
         finally
         {
             application.DialogBoxShowing -= OnDialogShowing;
+            logger.LogInformation("Revit dialog suppression disabled for {Path}", task.FilePath);
         }
     }
 

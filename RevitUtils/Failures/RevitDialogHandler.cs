@@ -15,26 +15,21 @@ public static class RevitDialogHandler
 
     public static string HandleDialogShowingEvent(object? sender, DialogBoxShowingEventArgs args)
     {
-        int dialogResult = IdOk;
         StringBuilder messageBuilder = new();
         try
         {
             string dialogId = args.DialogId;
+            bool isTaskDialog = args is TaskDialogShowingEventArgs;
+            (int dialogResult, string resultReason, bool isKnownDialog) = GetDialogDecision(dialogId, isTaskDialog);
 
             _ = messageBuilder.AppendLine($"DialogId: {dialogId}");
+            _ = messageBuilder.AppendLine("DialogKind: " + GetDialogKind(args));
+            _ = messageBuilder.AppendLine("SelectedResult: " + dialogResult);
+            _ = messageBuilder.AppendLine("ResultReason: " + resultReason);
 
             if (args is TaskDialogShowingEventArgs taskEventArgs)
             {
                 _ = messageBuilder.AppendLine("\tMessage: " + taskEventArgs.Message);
-
-                if (taskEventArgs.DialogId == "TaskDialog_Missing_Third_Party_Updater")
-                {
-                    dialogResult = 1001;
-                }
-                if (taskEventArgs.DialogId == "TaskDialog_Location_Position_Changed")
-                {
-                    dialogResult = 1002;
-                }
             }
             else if (args is MessageBoxShowingEventArgs messageEventArgs)
             {
@@ -42,12 +37,21 @@ public static class RevitDialogHandler
                 _ = messageBuilder.AppendLine("\tDialogType: " + messageEventArgs.DialogType);
             }
 
+            if (!isKnownDialog)
+            {
+                _ = messageBuilder.AppendLine("Unknown dialog: using fallback OK");
+            }
+
             if (args.OverrideResult(dialogResult))
             {
                 _ = messageBuilder.AppendLine("Send key: " + dialogResult);
             }
+            else
+            {
+                _ = messageBuilder.AppendLine("OverrideResult rejected: " + dialogResult);
+            }
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
             _ = messageBuilder.AppendLine("Caught exception in dialog event handler!");
             _ = messageBuilder.AppendLine("SendExceptionAsync message: " + ex.Message);
@@ -62,7 +66,7 @@ public static class RevitDialogHandler
     /// <summary>Выполняет действие, перехватывая диалоги Revit, и пишет их в лог.</summary>
     public static string WithDialogBoxShowingHandler(UIApplication uiapp, ILogger? logger, Func<string> action)
     {
-        string result = string.Empty;
+        string dialogOutput = string.Empty;
 
         void dialogShowingEventHandler(object? sender, DialogBoxShowingEventArgs e)
         {
@@ -73,7 +77,7 @@ public static class RevitDialogHandler
                 return;
             }
 
-            result += "\n DialogEventHandler: " + output;
+            dialogOutput += "\n DialogEventHandler: " + output;
 
             if (logger is null)
             {
@@ -85,9 +89,10 @@ public static class RevitDialogHandler
                 LogLevel level = e is TaskDialogShowingEventArgs ? LogLevel.Warning : LogLevel.Error;
                 logger.Log(level, "Revit dialog suppressed: {DialogOutput}", output);
             }
-            catch
+            catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
             {
-                // Logging must never throw out of a Revit event handler.
+                // Логирование не должно падать из Revit event handler.
+                dialogOutput += "\n DialogEventHandler logging failed: " + ex.Message;
             }
         }
 
@@ -95,13 +100,31 @@ public static class RevitDialogHandler
 
         try
         {
-            result = action();
+            return action() + dialogOutput;
         }
         finally
         {
             uiapp.DialogBoxShowing -= dialogShowingEventHandler;
         }
-
-        return result;
     }
+
+    private static (int Result, string Reason, bool IsKnown) GetDialogDecision(string dialogId, bool isTaskDialog)
+    {
+        if (!isTaskDialog)
+        {
+            return (IdOk, "default OK for non-TaskDialog", true);
+        }
+
+        return dialogId switch
+        {
+            "TaskDialog_Missing_Third_Party_Updater" => (1002, "continue without third-party updater", true),
+            "TaskDialog_Location_Position_Changed" => (1002, "keep opened model location state", true),
+            _ => (IdOk, "fallback OK for unknown TaskDialog", false),
+        };
+    }
+
+    private static string GetDialogKind(DialogBoxShowingEventArgs args)
+        => args is TaskDialogShowingEventArgs
+            ? "TaskDialog"
+            : args is MessageBoxShowingEventArgs ? "MessageBox" : "DialogBox";
 }

@@ -73,10 +73,10 @@ Full contract, error-message rules, and orchestrator-side processing live in `Do
 
 ## TaskExecutor - Headless Safety Net
 
-`TaskExecutor.Execute` runs unattended (no user to dismiss a modal dialog), so it wraps the open+export sequence:
+`TaskExecutor.Execute` runs unattended, so open+export has a small safety net:
 
-- Subscribes `application.DialogBoxShowing += OnDialogShowing` before calling `OpenAndActivateDocument`, unsubscribes in `finally`. `OnDialogShowing` forwards to `RevitUtils.Failures.RevitDialogHandler.HandleDialogShowingEvent`, which auto-answers Revit's modal dialogs so a stray prompt cannot hang the Worker.
+- Wraps `OpenAndActivateDocument` + export in `DialogBoxShowing` subscription. `OnDialogShowing` calls `RevitDialogHandler.HandleDialogShowingEvent`, auto-answers known Revit dialogs, logs `DialogId`, kind, selected result, reason, and unknown fallback.
 - Guards the `UIDocument?` returned by `OpenAndActivateDocument` - `null` returns `ResultFile.Failed(...)` instead of throwing `NullReferenceException`.
 - Calls `RevitUtils.Helpers.LinkHelper.CheckAndRemoveUnloadedLinks(uidoc.Document, logger)` right after opening the document, before export - drops unloaded overlay links and reloads unloaded attachments so export does not run against stale link state.
 
-No transaction is opened anywhere in the export pipeline, so `FailureService`/`WarningSwallower` (`IFailuresPreprocessor`) are not wired in here - only the dialog path needed a safety net.
+No transaction is opened in the export pipeline, so `FailureService`/`WarningSwallower` are not wired here.
