@@ -70,3 +70,13 @@ Exactly four argv positions, strictly positional. `args[2]` is the fixed dispatc
 Do not pass `task.FilePath` (the `.rvt`) as a Revit file-open argument; the add-in opens it itself with `Audit = true` and `DetachFromCentralOption.DetachAndPreserveWorksets` (see `TaskExecutor.CreateWorkerOpenOptions`). Do not insert extra flags (`/language`, `/nosplash`, etc.) between the dispatcher and `taskFilePath` вЂ” the layout is positional and rejects any deviation.
 
 Full contract, error-message rules, and orchestrator-side processing live in `Docs/BimPluginContract.md`. The WorkerBridge self-check protocol (3-TFM build, XSD parity, smoke test, cross-repo appsettings sync) is in `WorkerBridge/AGENTS.md в†’ Self-Check Protocol` and is mandatory before any PR that touches `WorkerBridge/`.
+
+## TaskExecutor - Headless Safety Net
+
+`TaskExecutor.Execute` runs unattended (no user to dismiss a modal dialog), so it wraps the open+export sequence:
+
+- Subscribes `application.DialogBoxShowing += OnDialogShowing` before calling `OpenAndActivateDocument`, unsubscribes in `finally`. `OnDialogShowing` forwards to `RevitUtils.Failures.RevitDialogHandler.HandleDialogShowingEvent`, which auto-answers Revit's modal dialogs so a stray prompt cannot hang the Worker.
+- Guards the `UIDocument?` returned by `OpenAndActivateDocument` - `null` returns `ResultFile.Failed(...)` instead of throwing `NullReferenceException`.
+- Calls `RevitUtils.Helpers.LinkHelper.CheckAndRemoveUnloadedLinks(uidoc.Document, logger)` right after opening the document, before export - drops unloaded overlay links and reloads unloaded attachments so export does not run against stale link state.
+
+No transaction is opened anywhere in the export pipeline, so `FailureService`/`WarningSwallower` (`IFailuresPreprocessor`) are not wired in here - only the dialog path needed a safety net.

@@ -1,6 +1,8 @@
 using Autodesk.Revit.UI;
+using Autodesk.Revit.UI.Events;
 using ExportModule.Core;
 using Microsoft.Extensions.Logging;
+using RevitUtils.Failures;
 using RevitUtils.Helpers;
 using System.IO;
 using WorkerBridge.Core;
@@ -44,13 +46,40 @@ public sealed class TaskExecutor(ExportCoordinator exportCoordinator, ILogger<Ta
 
         ModelPath modelPath = ModelPathUtils.ConvertUserVisiblePathToModelPath(task.FilePath);
 
-        UIDocument? uidoc = application.OpenAndActivateDocument(modelPath, openOptions, detachAndPrompt: true);
+        // Headless run: no user to dismiss modal dialogs (audit warnings, missing third-party updater, etc.),
+        // so they must be auto-resolved or the Worker hangs indefinitely.
+        application.DialogBoxShowing += OnDialogShowing;
 
-        logger.LogInformation("Revit file opened: {Path}", task.FilePath);
+        try
+        {
+            UIDocument? uidoc = application.OpenAndActivateDocument(modelPath, openOptions, detachAndPrompt: true);
 
-        LinkHelper.CheckAndRemoveUnloadedLinks(uidoc.Document, logger);
+            if (uidoc is null)
+            {
+                logger.LogError("Failed to open document: {Path}", task.FilePath);
+                return ResultFile.Failed($"Failed to open document: {task.FilePath}");
+            }
 
-        return ExecuteExport(uidoc, exportType, stopOnFirstError, task.FilePath);
+            logger.LogInformation("Revit file opened: {Path}", task.FilePath);
+
+            LinkHelper.CheckAndRemoveUnloadedLinks(uidoc.Document, logger);
+
+            return ExecuteExport(uidoc, exportType, stopOnFirstError, task.FilePath);
+        }
+        finally
+        {
+            application.DialogBoxShowing -= OnDialogShowing;
+        }
+    }
+
+    private void OnDialogShowing(object? sender, DialogBoxShowingEventArgs e)
+    {
+        string output = RevitDialogHandler.HandleDialogShowingEvent(sender, e);
+
+        if (!string.IsNullOrWhiteSpace(output))
+        {
+            logger.LogWarning("Revit dialog suppressed: {DialogOutput}", output);
+        }
     }
 
     // continueOnError — единственный поддерживаемый ключ TaskFile.options (BimPluginContract.md).

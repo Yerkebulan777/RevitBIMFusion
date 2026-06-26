@@ -169,7 +169,7 @@ public sealed class MyHandler(ILogger<MyHandler> logger) : IApplicationCommandHa
 
 | Class | Purpose |
 |-------|---------|
-| `LinkHelper` | Load/reload/status for linked RVT files |
+| `LinkHelper` | Load/reload/status for linked RVT files. `CheckAndRemoveUnloadedLinks` is public and called by `TaskExecutor.Execute` after every headless document open (drops unloaded overlay links, reloads unloaded attachments). `InsertRevitLinks` is unused outside this file. |
 | `RevitWorksetHelper` | Worksets and worksharing |
 
 ## Transactions
@@ -195,7 +195,7 @@ public sealed class MyHandler(ILogger<MyHandler> logger) : IApplicationCommandHa
 | `WarningSwallower` | `IFailuresPreprocessor` that suppresses transaction warnings |
 | `FailureService` | High-level wrapper over `FailuresAccessor` |
 | `FailureHandlingCompatibility` | Cross-version helpers for pre/post Revit 2024 API |
-| `RevitDialogHandler` | `IFailuresPreprocessor` for automatic dialog responses |
+| `RevitDialogHandler` | `UIApplication.DialogBoxShowing` handler (not `IFailuresPreprocessor` — auto-answers modal Revit dialogs). `HandleDialogShowingEvent` is subscribed/unsubscribed by `TaskExecutor.Execute` around the headless open+export so the Worker never hangs waiting for a dialog. `WithDialogBoxShowingHandler` is unused — has a bug (`result = action()` clobbers the text accumulated by the event handler), do not use until fixed. |
 
 ## Miscellaneous
 
