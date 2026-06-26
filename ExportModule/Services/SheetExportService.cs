@@ -60,7 +60,7 @@ public sealed class SheetExportService(ILogger<SheetExportService> logger)
             logger.LogWarning("Failed to export sheet {SheetNumber} ({SheetName}): export returned false", sheet.SheetNumber, sheet.SheetName);
             return true;
         }
-        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+        catch (Exception ex)
         {
             failedCount++;
             _errors.AddError("Failed to export sheet '{0} - {1}': {2}", sheet.SheetNumber, sheet.SheetName, ex.Message);
