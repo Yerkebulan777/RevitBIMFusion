@@ -47,7 +47,7 @@ public sealed class TaskExecutor(ExportCoordinator exportCoordinator, ILogger<Ta
 
         logger.LogInformation("Revit file opened: {Path}", task.FilePath);
 
-        return ExecuteExport(uidoc, exportType, stopOnFirstError);
+        return ExecuteExport(uidoc, exportType, stopOnFirstError, task.FilePath);
     }
 
     // continueOnError — единственный поддерживаемый ключ TaskFile.options (BimPluginContract.md).
@@ -57,9 +57,12 @@ public sealed class TaskExecutor(ExportCoordinator exportCoordinator, ILogger<Ta
         && bool.TryParse(raw, out bool value)
         && value;
 
-    private ResultFile ExecuteExport(UIDocument uidoc, ExportType exportType, bool stopOnFirstError)
+    private ResultFile ExecuteExport(UIDocument uidoc, ExportType exportType, bool stopOnFirstError, string revitFilePath)
     {
-        var request = ExportRequest.FromDocument(uidoc.Document, openFolderAfterExport: true, stopOnFirstError);
+        var request = ExportRequest.FromDocument(uidoc.Document, openFolderAfterExport: true, stopOnFirstError) with
+        {
+            RevitFileName = Path.GetFileNameWithoutExtension(revitFilePath),
+        };
 
         ExportResult result = exportCoordinator.Export(uidoc, exportType, request);
 
