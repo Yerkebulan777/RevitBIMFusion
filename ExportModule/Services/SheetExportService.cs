@@ -53,14 +53,14 @@ public sealed class SheetExportService(ILogger<SheetExportService> logger)
             }
 
             failedCount++;
-            _errors.AddError("Failed to export sheet '{SheetNumber} - {SheetName}': export function returned false.", sheet.SheetNumber, sheet.SheetName);
+            _errors.AddError("Failed to export sheet '{0} - {1}': export function returned false.", sheet.SheetNumber, sheet.SheetName);
             logger.LogWarning("Failed to export sheet {SheetNumber} ({SheetName}): export returned false", sheet.SheetNumber, sheet.SheetName);
             return true;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
             failedCount++;
-            _errors.AddError("Failed to export sheet '{SheetNumber} - {SheetName}': {Message}", sheet.SheetNumber, sheet.SheetName, ex.Message);
+            _errors.AddError("Failed to export sheet '{0} - {1}': {2}", sheet.SheetNumber, sheet.SheetName, ex.Message);
             logger.LogWarning(ex, "Failed to export sheet {SheetNumber} ({SheetName})", sheet.SheetNumber, sheet.SheetName);
             return true;
         }
