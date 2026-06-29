@@ -10,7 +10,7 @@ namespace ExportModule.Infrastructure;
 /// </summary>
 public static class PrintSettingsManager
 {
-    private static readonly ILogger _logger = AppLoggerFactory.CreateLogger("PrintSettingsManager");
+    private static readonly ILogger _logger = LoggerFactory.CreateLogger("PrintSettingsManager");
 
     /// <summary>Устанавливает параметры печати для группы формата.</summary>
     public static void SetupPrintSetting(Document doc, SheetFormatGroup group, SysPaperSize paperSize)

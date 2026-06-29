@@ -40,28 +40,28 @@ public static class AppServices
             ConfigureLogging();
 
             // ── 1. Leaf services (depend only on loggers) ──────────
-            var sheetExportService = new SheetExportService(AppLoggerFactory.CreateLogger<SheetExportService>());
-            var paperSizeManager = new PaperSizeManager(AppLoggerFactory.CreateLogger<PaperSizeManager>());
+            var sheetExportService = new SheetExportService(LoggerFactory.CreateLogger<SheetExportService>());
+            var paperSizeManager = new PaperSizeManager(LoggerFactory.CreateLogger<PaperSizeManager>());
 
             // ── 2. Processors ──────────────────────────────────────
             var dwgProcessor = new DwgExportProcessor(
-                AppLoggerFactory.CreateLogger<DwgExportProcessor>(),
+                LoggerFactory.CreateLogger<DwgExportProcessor>(),
                 sheetExportService);
 
             var nwcProcessor = new NwcExportProcessor(
-                AppLoggerFactory.CreateLogger<NwcExportProcessor>());
+                LoggerFactory.CreateLogger<NwcExportProcessor>());
 
             var pdfProcessor = new PrinterPdfProcessor(
-                AppLoggerFactory.CreateLogger<PrinterPdfProcessor>(),
+                LoggerFactory.CreateLogger<PrinterPdfProcessor>(),
                 sheetExportService,
                 paperSizeManager);
 
             // ── 3. Coordinator ─────────────────────────────────────
             IExportProcessor[] processors = [dwgProcessor, nwcProcessor, pdfProcessor];
-            var exportCoordinator = new ExportCoordinator(processors, AppLoggerFactory.CreateLogger<ExportCoordinator>());
+            var exportCoordinator = new ExportCoordinator(processors, LoggerFactory.CreateLogger<ExportCoordinator>());
 
             // ── 4. Executor (only caller is WorkerBridge) ──────────
-            _executor = new TaskExecutor(exportCoordinator, AppLoggerFactory.CreateLogger<TaskExecutor>());
+            _executor = new TaskExecutor(exportCoordinator, LoggerFactory.CreateLogger<TaskExecutor>());
 
             // ── 5. Publish resolver LAST — only when everything is ready ─
             HandlerRegistry.SetResolver(ResolveHandlerType);
@@ -80,7 +80,7 @@ public static class AppServices
         // format handlers (PDF/DWG/NWC) are removed; those formats are still
         // exportable, but only when the Worker drives them through a TaskFile.
         return type == typeof(WorkerCommandHandler)
-            ? (object)new WorkerCommandHandler(_executor!, AppLoggerFactory.CreateLogger<WorkerCommandHandler>())
+            ? (object)new WorkerCommandHandler(_executor!, LoggerFactory.CreateLogger<WorkerCommandHandler>())
             : throw new InvalidOperationException($"Unknown handler type: {type.Name}. Register it in {nameof(AppServices)}.{nameof(ResolveHandlerType)}.");
     }
 
@@ -100,7 +100,7 @@ public static class AppServices
         Microsoft.Extensions.Logging.LogLevel minLevel = isDebug
             ? Microsoft.Extensions.Logging.LogLevel.Debug
             : Microsoft.Extensions.Logging.LogLevel.Information;
-        AppLoggerFactory.Initialize(writeToDebug: isDebug, minLevel: minLevel);
+        LoggerFactory.Initialize(writeToDebug: isDebug, minLevel: minLevel);
 
         HookUnhandledExceptions();
     }
@@ -119,7 +119,7 @@ public static class AppServices
     {
         try
         {
-            ILogger logger = AppLoggerFactory.CreateLogger("AppServices");
+            ILogger logger = LoggerFactory.CreateLogger("AppServices");
             if (args.ExceptionObject is Exception ex)
             {
                 logger.LogCritical(ex, "Domain unhandled exception");

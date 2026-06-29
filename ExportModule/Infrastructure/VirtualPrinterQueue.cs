@@ -14,7 +14,7 @@ internal sealed class VirtualPrinterQueue : IDisposable
         new Pdf24VirtualPrinter(),
         new PdfCreatorVirtualPrinter(),
     ];
-    private static readonly ILogger _logger = AppLoggerFactory.CreateLogger("VirtualPrinterQueue");
+    private static readonly ILogger _logger = LoggerFactory.CreateLogger("VirtualPrinterQueue");
     private readonly int _acquiredIndex;
     private bool _disposed;
 

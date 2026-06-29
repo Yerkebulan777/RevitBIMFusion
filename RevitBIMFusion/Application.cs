@@ -42,7 +42,7 @@ public class Application : ExternalApplication
     {
         try
         {
-            ILogger<Application> logger = AppLoggerFactory.CreateLogger<Application>();
+            ILogger<Application> logger = LoggerFactory.CreateLogger<Application>();
 
             if (args.Exception is AggregateException aggregateEx)
             {

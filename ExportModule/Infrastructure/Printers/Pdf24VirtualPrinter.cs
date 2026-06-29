@@ -22,7 +22,7 @@ internal sealed class Pdf24VirtualPrinter : VirtualPrinterBase
         key.SetValue("AutoSaveFilename", "$fileName");
 
         // Доказательство настройки драйвера: ключевые значения headless-экспорта применены.
-        Logger.LogInformation(
+        _logger.LogInformation(
             "Configured {Printer} for headless export: outputDir={Dir}, autosave=on, profile={Profile}, filenameTemplate={Tpl}, dialogs=off, overwrite=on",
             VirtualPrinterName, outputDirectory, "default/medium", "$fileName");
     }
