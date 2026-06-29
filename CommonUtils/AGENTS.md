@@ -20,7 +20,6 @@ Shared infrastructure: logging and file utilities. Used by all modules.
 | `PathHelper` | Path normalization, cross-platform separators, section-name resolution, and directory operations (`EnsureCreated`) |
 | `ExplorerService` | Opens a folder in Explorer |
 | `FileValidator` | `VerifyFileWithRetry(filePath, logger)` — bounded-retry check that a file was created on disk and is non-empty (waits for virtual-printer output). Rejects Windows device paths (`CON`, `PRN`, `COM1`, etc.). |
-| `SectionColorResolver` | Resolves BIM section names/codes to export color mode: AR/AS/APT and MEP sections print in color; KJ/KR/KG print black-line. Handles Latin and Cyrillic section codes. |
 
 ## Diagnostics (`Diagnostics/`)
 
@@ -32,7 +31,7 @@ Shared infrastructure: logging and file utilities. Used by all modules.
 
 | Class | Purpose |
 |-------|---------|
-| `StringHelper` | String utilities (`NormalizeLength`, `ReplaceInvalidChars`, `SimilarityTo`, `FuzzyFirstOrDefault`) |
+| `StringHelper` | String utilities (`NormalizeLength`, `ReplaceInvalidChars`, `SimilarityTo`) |
 
 ## Logging (`Logging/`)
 
@@ -43,13 +42,13 @@ In-house file logger that replaces the previous external dependency. Works on
 |------|---------|
 | `LogManager` | Static facade. `Configure(dir)` sets up the single file logger; `ResolveLogger(name)` returns it; `Shutdown()` releases it. |
 | `BimLogger` | Simple synchronous, thread-safe file writer. Each record is appended and flushed immediately so logs are visible during a running Revit session. Uses a flat file layout (`{longdate} [{LEVEL}] {logger}: {message}{exception?newline+exception}`). |
-| `LogProvider` | Caches MEL category loggers and routes every record to the single `BimLogger`. |
-| `LoggerFactory` | Owns one `LogProvider`; `CreateLogger<T>()` returns one cached `ILogger<T>` per type. |
+| `BimMelLogger` | `ILogger` adapter routing one category's records to the single `BimLogger`. |
+| `LoggerFactory` | `CreateLogger<T>()` returns one cached `ILogger<T>` per type (cached via a static generic field — no separate cache needed). |
 
 > The host wires everything up in `RevitBIMFusion.Infrastructure.AppServices.ConfigureLogging`.
 > Records written from `ILogger<T>` (the standard MEL abstraction) keep
-> working unchanged: `LoggerFactory` creates category loggers backed by
-> `LogProvider`; every category is written to `RevitBIMFusion.log`.
+> working unchanged: `LoggerFactory` creates a `BimMelLogger` per category;
+> every category is written to `RevitBIMFusion.log`.
 
 ## Wrapper-классы (обоснованные исключения)
 

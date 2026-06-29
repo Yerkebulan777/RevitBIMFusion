@@ -262,7 +262,7 @@ This is the same `Delete + Move` sequence on **every** target framework вЂ” 
 1. **Task-file selection cancelled** (`OpenFileDialog` в†’ Cancel, or headless host with `Environment.UserInteractive == false`). `TaskFilePathResolver.TryResolve()` returns `false`; add-in returns `Result.Cancelled` without writing `ResultFile`.
 2. **`task.ResultFilePath` is empty or null** (parse succeeded but field is missing/blank). `ResultFileWriter.WriteSafe` returns `false` вЂ” no cwd/temp fallback (the add-in must never invent a destination).
 3. **`TaskFileParser.Parse` throws** (invalid XML, missing required field, invalid `resultFilePath` shape). Exception caught by inner `try` in `WorkerCommandHandler.Execute`; no `ResultFile` written since no `resultFilePath` was established.
-4. **Primary-path write failed** (permissions, disk space, file lock). The add-in attempts `resultFilePath + ".error.xml"` next to the target. If that also fails, no `ResultFile` is written.
+4. **Primary-path write failed** (permissions, disk space, file lock). `ResultFileWriter.WriteSafe` logs the exception and returns `false`; no `ResultFile` is written and no fallback path is attempted.
 5. **The add-in cannot start** вЂ” Revit crashes before the handler runs. This is outside the contract implementation.
 
 ---

@@ -7,8 +7,6 @@ namespace CommonUtils.Logging;
 /// </summary>
 public static class LoggerFactory
 {
-    private static readonly LogProvider _provider = new(LogManager.ResolveLogger);
-
     /// <summary>
     /// Возвращает единственный ILogger категории T.
     /// </summary>
@@ -16,7 +14,7 @@ public static class LoggerFactory
 
     private sealed class LoggerAdapter<T>(ILogger _logger) : ILogger<T> where T : class
     {
-        internal static readonly ILogger<T> _instance = new LoggerAdapter<T>(_provider.CreateLogger(typeof(T).FullName ?? typeof(T).Name));
+        internal static readonly ILogger<T> _instance = new LoggerAdapter<T>(new BimMelLogger(typeof(T).FullName ?? typeof(T).Name, LogManager.ResolveLogger));
 
         // обязательный MEL-адаптер ILogger<T> поверх ILogger
         public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) => _logger.Log(logLevel, eventId, state, exception, formatter);

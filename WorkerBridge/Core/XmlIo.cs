@@ -117,8 +117,7 @@ public static class ResultFileWriter
     }
 
     /// <summary>
-    /// Безопасная запись: основной путь → fallback в <c>{resultFilePath}.error.xml</c> рядом.
-    /// Никогда не бросает наружу. Никогда не вычисляет путь сам (cwd/temp) —
+    /// Безопасная запись: никогда не бросает наружу и никогда не вычисляет путь сам (cwd/temp) —
     /// контракт BimPluginContract.md §TaskFile Location запрещает add-in'у
     /// выводить путь к ResultFile самостоятельно. Если <paramref name="resultFilePath"/>
     /// пустой — write не производится (вызывающий код уже решил, что result не нужен,
@@ -135,7 +134,7 @@ public static class ResultFileWriter
             }
             catch (Exception primaryEx) when (primaryEx is not OutOfMemoryException and not StackOverflowException)
             {
-                logger.LogWarning(primaryEx, "Primary ResultFile write failed at {Path}, attempting .error.xml fallback", resultFilePath);
+                logger.LogWarning(primaryEx, "Primary ResultFile write failed at {Path}", resultFilePath);
             }
         }
 

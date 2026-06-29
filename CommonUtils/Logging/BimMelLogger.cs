@@ -1,24 +1,6 @@
 using Microsoft.Extensions.Logging;
-using System.Collections.Concurrent;
 
 namespace CommonUtils.Logging;
-
-/// <summary>MEL-провайдер, маршрутизирующий записи в BimLogger по имени категории.</summary>
-public sealed class LogProvider
-{
-    private readonly ConcurrentDictionary<string, BimMelLogger> _loggers = new(StringComparer.Ordinal);
-    private readonly Func<string, BimLogger> _resolve;
-
-    public LogProvider(Func<string, BimLogger> resolve) =>
-        _resolve = resolve ?? throw new ArgumentNullException(nameof(resolve));
-
-    public ILogger CreateLogger(string categoryName)
-    {
-        return categoryName is null
-            ? throw new ArgumentNullException(nameof(categoryName))
-            : _loggers.GetOrAdd(categoryName, name => new BimMelLogger(name, _resolve));
-    }
-}
 
 /// <summary>MEL-логгер, делегирующий записи в BimLogger.</summary>
 internal sealed class BimMelLogger : ILogger
@@ -59,7 +41,7 @@ internal sealed class BimMelLogger : ILogger
             BimLogger target = _resolve(_categoryName);
             target.Write(DateTime.Now, logLevel, _categoryName, message, exception);
         }
-        catch
+        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
             // Логгер не должен прерывать вызывающую операцию.
         }

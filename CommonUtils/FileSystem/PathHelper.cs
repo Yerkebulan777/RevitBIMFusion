@@ -159,14 +159,9 @@ public static class PathHelper
     /// ожидаемый файл так и не появляется. Уникальность имён обеспечивает счётчик в вызывающем коде.</summary>
     public static string GetAsciiSafeFileName(string fileName)
     {
-        if (string.IsNullOrWhiteSpace(fileName))
-        {
-            return "Sheet";
-        }
-
-        char[] invalid = Path.GetInvalidFileNameChars();
-        string safe = new(fileName.Where(c => c < 128 && !invalid.Contains(c)).ToArray());
-        return string.IsNullOrWhiteSpace(safe) ? "Sheet" : safe;
+        string safe = GetSafeFileName(fileName);
+        string ascii = new(safe.Where(c => c < 128).ToArray());
+        return string.IsNullOrWhiteSpace(ascii) ? "Sheet" : ascii;
     }
 
     /// <summary>Проверяет, является ли путь валидным путём файловой системы.</summary>

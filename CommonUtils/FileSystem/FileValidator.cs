@@ -20,20 +20,6 @@ public static class FileValidator
     private const int PollIntervalMs = 100;
 
     /// <summary>
-    /// Выполняет экспорт (через <c>Func&lt;bool&gt;</c>) и проверяет создание файла с bounded retry.
-    /// </summary>
-    public static bool Verify(Func<bool> exportAction, string expectedPath, ILogger logger)
-    {
-        if (!exportAction())
-        {
-            logger.LogWarning("Export action returned false, expected file: {Path}", PathHelper.SanitizeForLog(expectedPath));
-            return false;
-        }
-
-        return VerifyFileWithRetry(expectedPath, logger);
-    }
-
-    /// <summary>
     /// Выполняет экспорт (через <c>Action</c>, void) и проверяет создание файла с bounded retry.
     /// </summary>
     public static bool Verify(Action exportAction, string expectedPath, ILogger logger)

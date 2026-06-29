@@ -2,7 +2,6 @@
 
 		<!-- Main properties -->
 		<PropertyGroup>
-				<UseWPF>true</UseWPF>
 		<RootElementName>Project</RootElementName>
 				<EnableDynamicLoading>true</EnableDynamicLoading>
 				<!-- Подавляем NU1701 для legacy .NET Framework пакетов (iTextSharp) -->
