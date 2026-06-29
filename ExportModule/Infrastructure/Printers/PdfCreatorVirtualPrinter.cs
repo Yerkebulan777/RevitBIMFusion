@@ -26,6 +26,11 @@ internal sealed class PdfCreatorVirtualPrinter : VirtualPrinterBase
         using RegistryKey openViewer = OpenKeyOrThrow(RegPath + @"\OpenViewer");
         openViewer.SetValue("Enabled", "False");
         openViewer.SetValue("OpenWithPdfArchitect", "False");
+
+        // Доказательство настройки драйвера: ключевые значения headless-экспорта применены.
+        Logger.LogInformation(
+            "Configured {Printer} for headless export: outputDir={Dir}, autosave=on, filenameTemplate={Tpl}, dialogs=off, openViewer=off, overwrite=on",
+            VirtualPrinterName, outputDirectory, "<InputFilename>");
     }
 
     public override void ResetToDefaults()

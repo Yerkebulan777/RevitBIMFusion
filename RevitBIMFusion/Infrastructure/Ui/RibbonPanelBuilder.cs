@@ -26,6 +26,9 @@ internal static class RibbonPanelBuilder
             ToolTip = "Run a BIM command by the Worker contract (TaskFile/ResultFile XML)."
         };
 
-        panel.AddItem(buttonData);
+        _ = panel.AddItem(buttonData);
     }
+
+
+
 }

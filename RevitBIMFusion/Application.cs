@@ -28,7 +28,13 @@ public class Application : ExternalApplication
     public override void OnShutdown()
     {
         TaskScheduler.UnobservedTaskException -= OnUnobservedTaskException;
-        BimLogManager.WriteBanner($"RevitBIMFusion stopped | {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
+
+        // Статус последней команды (Done/Failed/Cancelled) или null, если команда не выполнялась
+        // (например, интерактивный запуск с последующим закрытием Revit).
+        string? status = SessionStatus.Last;
+        string suffix = status is null ? string.Empty : $" ({status})";
+
+        BimLogManager.WriteBanner($"Session stopped{suffix} | {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
         BimLogManager.Shutdown();
     }
 

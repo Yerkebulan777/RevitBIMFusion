@@ -1,4 +1,5 @@
 using Autodesk.Revit.UI;
+using CommonUtils.Logging;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Commands;
 using RevitUtils.Helpers;
@@ -68,6 +69,9 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
         }
 
         // ── 3. Terminate Revit (headless Worker run only) ────────────
+        // Статус последней команды — для финального баннера лога при останове Revit.
+        SessionStatus.Set(resultFile.Status.ToString());
+
         if (TaskFilePathResolver.IsHeadlessLaunch())
         {
             RevitFileHelper.CloseRevitApplication(commandData.Application);

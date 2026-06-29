@@ -99,7 +99,7 @@ public static class AppServices
 
         // Single log file (RevitBIMFusion.log), reset on every host start.
         BimLogManager.Configure(logDir);
-        BimLogManager.WriteBanner($"RevitBIMFusion started | {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
+        BimLogManager.WriteBanner($"Session started | {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
 
         // DEBUG: min level = Debug | RELEASE: min level = Information
         bool isDebug = IsDebug();

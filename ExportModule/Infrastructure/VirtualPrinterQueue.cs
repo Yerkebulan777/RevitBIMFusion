@@ -1,4 +1,6 @@
+using CommonUtils.Logging;
 using ExportModule.Infrastructure.Printers;
+using Microsoft.Extensions.Logging;
 
 namespace ExportModule.Infrastructure;
 
@@ -12,6 +14,7 @@ internal sealed class VirtualPrinterQueue : IDisposable
         new Pdf24VirtualPrinter(),
         new PdfCreatorVirtualPrinter(),
     ];
+    private static readonly ILogger _logger = AppLoggerFactory.CreateLogger("VirtualPrinterQueue");
     private readonly int _acquiredIndex;
     private bool _disposed;
 
@@ -28,6 +31,17 @@ internal sealed class VirtualPrinterQueue : IDisposable
     /// <summary>Ожидает любой свободный принтер из установленных. Возвращает null при таймауте.</summary>
     public static VirtualPrinterQueue? TryAcquire(TimeSpan? timeout = null)
     {
+        string[] installed = _allPrinters.Where(p => p.IsInstalled()).Select(p => p.VirtualPrinterName).ToArray();
+
+        if (installed.Length == 0)
+        {
+            _logger.LogError("No supported virtual PDF printer installed (checked: {Checked})",
+                string.Join(", ", _allPrinters.Select(p => p.VirtualPrinterName)));
+            return null;
+        }
+
+        _logger.LogInformation("Installed virtual printers: {Printers}", string.Join(", ", installed));
+
         (VirtualPrinterBase Printer, Mutex Mutex)[] slots =
         [
             .. _allPrinters.Where(p => p.IsInstalled()).Select(p => (p, new Mutex(false, $@"Global\VirtualPrinter{p.VirtualPrinterName}")))
@@ -52,8 +66,12 @@ internal sealed class VirtualPrinterQueue : IDisposable
                 m.Dispose();
             }
 
+            _logger.LogError("Virtual printer acquire timed out after {Timeout}s (all installed printers busy)",
+                (int)(timeout ?? _printerAcquireTimeout).TotalSeconds);
             return null;
         }
+
+        _logger.LogInformation("Acquired virtual printer: {Printer}", slots[idx].Printer.VirtualPrinterName);
 
         return new VirtualPrinterQueue(slots, idx);
     }

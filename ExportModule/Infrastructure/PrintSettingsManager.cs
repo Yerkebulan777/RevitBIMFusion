@@ -62,10 +62,30 @@ public static class PrintSettingsManager
     /// </remarks>
     public static void EnsureSelected(PrintManager printManager, string printerName)
     {
-        if (!printManager.PrinterName.Equals(printerName, StringComparison.OrdinalIgnoreCase))
+        if (printManager.PrinterName.Equals(printerName, StringComparison.OrdinalIgnoreCase))
         {
-            printManager.SelectNewPrintDriver(printerName);
+            // Доказательство: драйвер уже выбран, раннее возвращение без смены.
+            _logger.LogInformation("Print driver already selected: {Printer}", printerName);
+            return;
         }
+
+        // Перед сменой драйвера уйти с любого именованного PrintSetting, привязанного к другому
+        // драйверу (например, DWF-экспортной настройки «Программа экспорта Revit DWF_...»).
+        // Иначе Revit валидирует активный PrintSetting против нового драйвера и выбрасывает диалог
+        // "cannot be used with ... print settings", который (при авто-подтверждении) молча сбрасывает
+        // InSession — это приводит к обрезанию всех листов дефолтным форматом бумаги. InSession
+        // нейтрален к драйверу, поэтому конфликт не возникает.
+        PrintSetup printSetup = printManager.PrintSetup;
+        if (printSetup.InSession is null)
+        {
+            throw new InvalidOperationException("PrintSetup.InSession is null — Revit print subsystem not initialized.");
+        }
+
+        printSetup.CurrentPrintSetting = printSetup.InSession;
+
+        printManager.SelectNewPrintDriver(printerName);
+
+        _logger.LogInformation("Print driver switched to {Printer}", printerName);
     }
 
     /// <summary>Устанавливает цветность печати один раз для всего экспорта (не зависит от формата листа).</summary>
@@ -73,12 +93,15 @@ public static class PrintSettingsManager
     {
         PrintManager printManager = doc.PrintManager;
 
-        IPrintSetting printSetting = EnsureInSessionPrintSetting(printManager);
-        printSetting.PrintParameters.ColorDepth = isColorEnabled ? ColorDepthType.Color : ColorDepthType.BlackLine;
+        IPrintSet setting = EnsureInSessionPrintSetting(printManager);
+        ColorDepthType colorMode = isColorEnabled ? ColorDepthType.Color : ColorDepthType.BlackLine;
+        printSetting.PrintParameters.ColorDepth = colorMode;
 
         printManager.PrintSetup.CurrentPrintSetting = printSetting;
 
         printManager.Apply();
+
+        _logger.LogInformation("Color mode set: {Mode}", colorMode);
     }
 
     /// <summary>Переключает CurrentPrintSetting на InSession (transient).</summary>

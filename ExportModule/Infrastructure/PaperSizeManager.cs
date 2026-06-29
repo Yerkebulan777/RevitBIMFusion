@@ -22,9 +22,23 @@ public sealed class PaperSizeManager(ILogger<PaperSizeManager> logger)
 
         paperSize = GetCachedOrFind(printerName, minUm, maxUm);
 
+        bool foundExisting = paperSize is not null;
+
         if (paperSize is null && CreatePaperFormat(printerName, minUm, maxUm))
         {
             paperSize = GetCachedOrFind(printerName, minUm, maxUm);
+        }
+
+        if (paperSize is not null)
+        {
+            logger.LogDebug("Paper size for {Format} ({Orientation}): {Source} '{Name}' {MinMm:F0}x{MaxMm:F0}mm on {Printer}",
+                group.FormatName, group.Orientation,
+                foundExisting ? "found" : "created",
+                paperSize.PaperName, group.MinSideMm, group.MaxSideMm, printerName);
+        }
+        else
+        {
+            logger.LogWarning("No paper size available for {Format} ({Orientation}) on {Printer}", group.FormatName, group.Orientation, printerName);
         }
 
         return paperSize is not null;
@@ -134,7 +148,7 @@ public sealed class PaperSizeManager(ILogger<PaperSizeManager> logger)
 
                 if (existingPaper is not null)
                 {
-                    logger.LogDebug("Paper format {Format} already exists, skipping AddForm", formatName);
+                    // Race: формат добавлен другим процессом после нашего FindPaper — found/created логируется в GetOrCreatePaperSize.
                     return true;
                 }
 

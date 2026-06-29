@@ -89,9 +89,10 @@ public sealed class BimLogger
     }
 
     /// <summary>
-    /// Shortens fully-qualified category names for readability.
-    /// ExportModule.Services.SheetExportService → ExportModule.SheetExportService
+    /// Shortens fully-qualified category names to the class name (last segment).
+    /// ExportModule.Services.SheetExportService → SheetExportService
     /// AppServices → AppServices
+    /// Имена классов-логгеров в проекте уникальны, поэтому модульная приставка не нужна.
     /// </summary>
     internal static string ShortenLogger(string logger)
     {
@@ -101,19 +102,9 @@ public sealed class BimLogger
         }
 
         int lastDot = logger.LastIndexOf('.');
-        if (lastDot < 0)
-        {
-            return logger;
-        }
 
-        int firstDot = logger.IndexOf('.');
-        if (firstDot == lastDot)
-        {
-            return logger;
-        }
-
-        // First segment (module) + last segment (class name)
-        return logger.Substring(0, firstDot) + logger.Substring(lastDot);
+        // Last segment = class name. No dot → already a short name.
+        return lastDot < 0 ? logger : logger.Substring(lastDot + 1);
     }
 
     private static string LevelCode(LogLevel level) => level switch

@@ -2,6 +2,7 @@ using Autodesk.Revit.UI;
 using Autodesk.Revit.UI.Events;
 using Microsoft.Extensions.Logging;
 using System.Text;
+using System.Threading;
 
 namespace RevitUtils.Failures;
 
@@ -12,6 +13,9 @@ public static class RevitDialogHandler
     public const int IdYes = 6;
     public const int IdNo = 7;
     public const int IdClose = 8;
+
+    /// <summary>Пауза перед закрытием TaskDialog, чтобы пользователь успел прочитать диалог (секунды).</summary>
+    private const int TaskDialogDisplayDelaySeconds = 3;
 
     public static string HandleDialogShowingEvent(object? sender, DialogBoxShowingEventArgs args)
     {
@@ -24,31 +28,30 @@ public static class RevitDialogHandler
 
             _ = messageBuilder.AppendLine($"DialogId: {dialogId}");
             _ = messageBuilder.AppendLine("DialogKind: " + GetDialogKind(args));
-            _ = messageBuilder.AppendLine("SelectedResult: " + dialogResult);
-            _ = messageBuilder.AppendLine("ResultReason: " + resultReason);
-
-            if (args is TaskDialogShowingEventArgs taskEventArgs)
+            // У Revit API нет свойства Title ни у TaskDialogShowingEventArgs, ни у MessageBoxShowingEventArgs;
+            // единственный осмысленный идентификатор диалога — это DialogId (уже выше). Для MessageBox
+            // дополнительно выводим числовой DialogType.
+            if (args is MessageBoxShowingEventArgs mbArgs)
             {
-                _ = messageBuilder.AppendLine("\tMessage: " + taskEventArgs.Message);
+                _ = messageBuilder.AppendLine("DialogType: " + mbArgs.DialogType);
             }
-            else if (args is MessageBoxShowingEventArgs messageEventArgs)
-            {
-                _ = messageBuilder.AppendLine("\tMessage: " + messageEventArgs.Message);
-                _ = messageBuilder.AppendLine("\tDialogType: " + messageEventArgs.DialogType);
-            }
+            _ = messageBuilder.AppendLine("Message: " + GetDialogMessage(args));
+            _ = messageBuilder.AppendLine($"Action: {resultReason} (id={dialogResult})");
 
-            if (!isKnownDialog)
+            // TaskDialog: удержать диалог видимым, чтобы пользователь успел его прочитать,
+            // затем закрыть выбранным результатом. MessageBox закрывается сразу.
+            if (isTaskDialog)
             {
-                _ = messageBuilder.AppendLine("Unknown dialog: using fallback OK");
+                Thread.Sleep(TimeSpan.FromSeconds(TaskDialogDisplayDelaySeconds));
             }
 
             if (args.OverrideResult(dialogResult))
             {
-                _ = messageBuilder.AppendLine("Send key: " + dialogResult);
+                _ = messageBuilder.AppendLine($"Closed: OverrideResult={dialogResult}");
             }
             else
             {
-                _ = messageBuilder.AppendLine("OverrideResult rejected: " + dialogResult);
+                _ = messageBuilder.AppendLine($"Closed: OverrideResult rejected (id={dialogResult})");
             }
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
@@ -59,6 +62,13 @@ public static class RevitDialogHandler
 
         return messageBuilder.ToString();
     }
+
+    private static string GetDialogMessage(DialogBoxShowingEventArgs args) => args switch
+    {
+        TaskDialogShowingEventArgs taskArgs => taskArgs.Message ?? string.Empty,
+        MessageBoxShowingEventArgs msgArgs => msgArgs.Message ?? string.Empty,
+        _ => "(unknown dialog kind)",
+    };
 
     public static string WithDialogBoxShowingHandler(UIApplication uiapp, Func<string> action)
         => WithDialogBoxShowingHandler(uiapp, logger: null, action);

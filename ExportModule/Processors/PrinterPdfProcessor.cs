@@ -73,7 +73,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
         return MergeAndReturn(doc, exportDir, sheetList.Count, groups.Count, printed, request.RevitFileName, errors);
     }
 
-    private static PrintManager SetupPrintManager(Document doc, VirtualPrinterBase printer, string tempPath)
+    private PrintManager SetupPrintManager(Document doc, VirtualPrinterBase printer, string tempPath)
     {
         PrintManager printManager = doc.PrintManager;
 
@@ -82,6 +82,10 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
         printManager.PrintToFile = true;
 
         printer.Initialize(tempPath);
+
+        // Подтверждение: драйвер реально выбран в PrintManager Revit, печать в файл включена.
+        logger.LogInformation("PrintManager ready: driver={Driver}, PrintToFile={PrintToFile}",
+            printManager.PrinterName, printManager.PrintToFile);
 
         return printManager;
     }
@@ -125,9 +129,10 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
         {
             string safeNumber = PathHelper.GetAsciiSafeFileName(sheet.SheetNumber);
 
+            // Общая temp-папка логируется один раз в ExportCore; per-sheet пути только засоряют лог.
+            // Успешный прогресс каждого листа логируется в SheetExportService ("Exported sheet ...").
+            // Здесь остаётся только логирование ошибок (SubmitPrint=false, PDF не создан).
             string tempFile = Path.Combine(tempPath, $"{revitFileName}_{Interlocked.Increment(ref _tempFileCounter)}_{safeNumber}.pdf");
-
-            logger.LogDebug("PDF temp file for sheet {Sheet}: {TempFile}", sheet.SheetNumber, PathHelper.SanitizeForLog(tempFile));
 
             PrintManager printManager = doc.PrintManager;
 

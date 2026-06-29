@@ -51,7 +51,8 @@ public sealed class SheetExportService(ILogger<SheetExportService> logger)
             if (exportSheet(sheet))
             {
                 successCount++;
-                logger.LogDebug("Exported sheet {SheetNumber} ({SheetName})", sheet.SheetNumber, sheet.SheetName);
+                // Успешный прогресс не логируется per-sheet, чтобы не засорять логи.
+                // Итог по группе логируется в ExportSheets ("Export finished: N/M ok").
                 return false;
             }
 

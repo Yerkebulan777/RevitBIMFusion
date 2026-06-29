@@ -1,3 +1,5 @@
+using CommonUtils.Logging;
+using Microsoft.Extensions.Logging;
 using Microsoft.Win32;
 using System.ComponentModel;
 using System.Security;
@@ -7,6 +9,9 @@ namespace ExportModule.Infrastructure.Printers;
 
 internal abstract class VirtualPrinterBase
 {
+    /// <summary>Общий логгер для обоих виртуальных принтеров — настройка драйвера пишется в один раздел лога.</summary>
+    protected static readonly ILogger Logger = AppLoggerFactory.CreateLogger(nameof(VirtualPrinterBase));
+
     public abstract string VirtualPrinterName { get; }
 
     public bool IsInstalled()

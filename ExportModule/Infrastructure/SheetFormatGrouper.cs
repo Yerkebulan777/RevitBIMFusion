@@ -42,7 +42,16 @@ public static class SheetFormatGrouper
         }
 
         List<SheetFormatGroup> result = [.. groups.Values];
+
         logger.LogInformation("Grouped {SheetCount} sheets into {GroupCount} format groups", sheets.Count(), result.Count);
+
+        // Состав групп: "A2 Landscape=23; A1 Portrait=10; ..." — диагностика распределения листов по форматам.
+        if (logger.IsEnabled(LogLevel.Debug))
+        {
+            string breakdown = string.Join("; ", result.Select(g => $"{g.FormatName} {g.Orientation}={g.Sheets.Count}"));
+            logger.LogDebug("Format groups breakdown: {Breakdown}", breakdown);
+        }
+
         return result;
     }
 
