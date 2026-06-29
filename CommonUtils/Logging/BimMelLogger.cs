@@ -6,9 +6,9 @@ namespace CommonUtils.Logging;
 internal sealed class BimMelLogger : ILogger
 {
     private readonly string _categoryName;
-    private readonly Func<string, BimLogger> _resolve;
+    private readonly Func<BimLogger> _resolve;
 
-    internal BimMelLogger(string categoryName, Func<string, BimLogger> resolve)
+    internal BimMelLogger(string categoryName, Func<BimLogger> resolve)
     {
         _categoryName = categoryName;
         _resolve = resolve;
@@ -38,7 +38,7 @@ internal sealed class BimMelLogger : ILogger
 
         try
         {
-            BimLogger target = _resolve(_categoryName);
+            BimLogger target = _resolve();
             target.Write(DateTime.Now, logLevel, _categoryName, message, exception);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)

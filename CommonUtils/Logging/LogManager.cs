@@ -37,7 +37,7 @@ public static class LogManager
         }
     }
 
-    public static BimLogger ResolveLogger(string categoryName)
+    public static BimLogger ResolveLogger()
     {
         if (_logger is null)
         {

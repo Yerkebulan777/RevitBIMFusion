@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 
 namespace CommonUtils.FileSystem;
@@ -54,13 +55,15 @@ public static class DirectoryLocator
     }
 
     /// <summary>Создаёт директорию, если её нет, и возвращает путь для цепочки вызовов.</summary>
-    public static string EnsureCreated(string path)
+    [return: NotNullIfNotNull(nameof(path))]
+    public static string? EnsureCreated(string? path)
     {
-        if (!string.IsNullOrWhiteSpace(path) && !Directory.Exists(path))
+        if (string.IsNullOrWhiteSpace(path))
         {
-            _ = Directory.CreateDirectory(path);
+            return path;
         }
 
+        _ = Directory.CreateDirectory(path);
         return path;
     }
 }

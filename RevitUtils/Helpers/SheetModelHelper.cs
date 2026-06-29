@@ -21,7 +21,7 @@ public static class SheetModelHelper
             string sheetName = viewSheet.Name;
             string sheetNumber = viewSheet.SheetNumber;
 
-            if (titleBlocksBySheetId.TryGetValue(viewSheet.Id, out FamilyInstance titleBlock))
+            if (titleBlocksBySheetId.TryGetValue(viewSheet.Id, out FamilyInstance? titleBlock))
             {
                 double widthInMm = UnitManager.FootToMm(titleBlock.get_Parameter(BuiltInParameter.SHEET_WIDTH).AsDouble());
                 double heightInMm = UnitManager.FootToMm(titleBlock.get_Parameter(BuiltInParameter.SHEET_HEIGHT).AsDouble());

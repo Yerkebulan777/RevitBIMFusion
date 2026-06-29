@@ -24,7 +24,7 @@ public static class RevitDialogHandler
         {
             string dialogId = args.DialogId;
             bool isTaskDialog = args is TaskDialogShowingEventArgs;
-            (int dialogResult, string resultReason, bool isKnownDialog) = GetDialogDecision(dialogId, isTaskDialog);
+            (int dialogResult, string resultReason) = GetDialogDecision(dialogId, isTaskDialog);
 
             _ = messageBuilder.AppendLine($"DialogId: {dialogId}");
             _ = messageBuilder.AppendLine("DialogKind: " + GetDialogKind(args));
@@ -118,18 +118,18 @@ public static class RevitDialogHandler
         }
     }
 
-    private static (int Result, string Reason, bool IsKnown) GetDialogDecision(string dialogId, bool isTaskDialog)
+    private static (int Result, string Reason) GetDialogDecision(string dialogId, bool isTaskDialog)
     {
         if (!isTaskDialog)
         {
-            return (IdOk, "default OK for non-TaskDialog", true);
+            return (IdOk, "default OK for non-TaskDialog");
         }
 
         return dialogId switch
         {
-            "TaskDialog_Missing_Third_Party_Updater" => (1002, "continue without third-party updater", true),
-            "TaskDialog_Location_Position_Changed" => (1002, "keep opened model location state", true),
-            _ => (IdOk, "fallback OK for unknown TaskDialog", false),
+            "TaskDialog_Missing_Third_Party_Updater" => (1002, "continue without third-party updater"),
+            "TaskDialog_Location_Position_Changed" => (1002, "keep opened model location state"),
+            _ => (IdOk, "fallback OK for unknown TaskDialog"),
         };
     }
 

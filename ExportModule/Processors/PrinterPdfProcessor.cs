@@ -27,11 +27,9 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
     /// <summary>Доступен, если установлен хотя бы один виртуальный принтер.</summary>
     public override bool CanExport(UIDocument uidoc) => VirtualPrinterQueue.AnyPrinterInstalled();
 
-    protected override ExportResult ExportCore(Document doc, IReadOnlyCollection<SheetModel> sheets, ExportRequest request)
+    protected override ExportResult ExportCore(Document doc, IReadOnlyCollection<SheetModel> sheets, ExportRequest request, string exportDir)
     {
         string tempPath = Path.GetTempPath();
-
-        string exportDir = GetExportDirectory(request);
 
         logger.LogInformation("PDF export TempPath: {TempPath}", PathNormalizer.SanitizeForLog(tempPath));
 

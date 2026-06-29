@@ -100,7 +100,7 @@ public static class FileValidator
             string[] recent = Directory.GetFiles(dir, "*.pdf")
                 .OrderByDescending(File.GetLastWriteTime)
                 .Take(5)
-                .Select(Path.GetFileName)
+                .Select(path => Path.GetFileName(path) ?? path)
                 .ToArray();
 
             return recent.Length > 0 ? string.Join(", ", recent) : "none";

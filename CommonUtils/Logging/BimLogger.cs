@@ -9,7 +9,7 @@ namespace CommonUtils.Logging;
 /// <summary>Thread-safe file logger. All output goes to a single RevitBIMFusion.log.</summary>
 public sealed class BimLogger
 {
-    private readonly string? _filePath;
+    private readonly string _filePath;
     private readonly object _lock = new();
     private const string DateFormat = "yyyy-MM-dd HH:mm:ss";
     private static readonly Encoding _utf8NoBom = new UTF8Encoding(false);

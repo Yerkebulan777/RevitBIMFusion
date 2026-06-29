@@ -102,7 +102,7 @@ Worker drives it with the matching `CommandText` in the task file.
 ## PrinterPdfProcessor Flow
 
 ```
-PrinterPdfProcessor.ExportCore(doc, sheets, exportDir, request)
+PrinterPdfProcessor.ExportCore(doc, sheets, request, exportDir)
   в”њв”Ђ CanExport(uidoc): at least one supported virtual printer is installed
   в”њв”Ђ VirtualPrinterQueue.TryAcquire(5 min)
   в”њв”Ђ SetupPrintManager(doc, printer, tempDir)

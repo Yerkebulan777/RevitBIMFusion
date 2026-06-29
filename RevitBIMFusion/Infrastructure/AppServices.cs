@@ -104,10 +104,8 @@ public static class AppServices
         string documentsPath = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
         string logDir = Path.Combine(documentsPath, "RevitBIMFusion");
         LogManager.Configure(logDir);
-        HookUnhandledExceptions();
+        AppDomain.CurrentDomain.UnhandledException += OnUnhandledException;
     }
-
-    private static void HookUnhandledExceptions() => AppDomain.CurrentDomain.UnhandledException += OnUnhandledException;
 
     private static void OnUnhandledException(object sender, UnhandledExceptionEventArgs args)
     {

@@ -1,6 +1,6 @@
 # Анализ дублирования логики определения директорий экспорта
 
-> **Статус: почти решено (2026-06-23).** `SheetProcessorBase.Execute` централизованно создаёт директорию через `DirectoryLocator.EnsureCreated`. `PrinterPdfProcessor.GetExportDirectory` бросал `NotImplementedException` — **баг исправлен**, теперь возвращает корректный путь (см. коммит).
+> **Статус: решено (2026-06-29).** `SheetProcessorBase.Execute` вычисляет директорию один раз через `GetExportDirectory` + `DirectoryLocator.EnsureCreated` и передаёт её в `ExportCore` параметром. `DwgExportProcessor` и `PrinterPdfProcessor` больше не пересчитывают путь внутри `ExportCore`.
 
 ## Проблема
 
@@ -13,14 +13,17 @@
 ```csharp
 public virtual ExportResult Execute(UIDocument uidoc, ExportRequest request)
 {
-    string exportDirectory = DirectoryLocator.EnsureCreated(GetExportDirectory(request));
-    // ... загрузка листов, вызов ExportCore
+    string exportDirectory = GetExportDirectory(request);
+    _ = DirectoryLocator.EnsureCreated(exportDirectory);
+    // ... загрузка листов
+    return ExportCore(uidoc.Document, sheets, request, exportDirectory);
 }
 
 protected abstract string GetExportDirectory(ExportRequest request);
+protected abstract ExportResult ExportCore(Document doc, IReadOnlyCollection<SheetModel> sheets, ExportRequest request, string exportDirectory);
 ```
 
-**Исправлено:** `Execute` теперь сам создаёт директорию — процессорам не нужно дублировать `DirectoryLocator.EnsureCreated`.
+**Исправлено:** `Execute` вычисляет директорию один раз и передаёт её в `ExportCore` параметром — процессоры не пересчитывают и не дублируют `GetExportDirectory`/`DirectoryLocator.EnsureCreated`.
 
 ### 2. DwgExportProcessor (наследует SheetProcessorBase)
 
@@ -29,6 +32,11 @@ private const string FolderName = "02_DWG";
 
 protected override string GetExportDirectory(ExportRequest request) =>
     Path.Combine(request.BaseExportDirectory, FolderName, request.RevitFileName);
+
+protected override ExportResult ExportCore(Document doc, IReadOnlyCollection<SheetModel> sheets, ExportRequest request, string exportDir)
+{
+    // exportDir передан из Execute, не пересчитывается
+}
 ```
 
 - Создаёт `BaseExportDirectory/02_DWG/{FileName}/{SheetNumber}.dwg`
@@ -40,15 +48,15 @@ protected override string GetExportDirectory(ExportRequest request) =>
 private const string FolderName = "03_PDF";
 
 protected override string GetExportDirectory(ExportRequest request) =>
-    throw new NotImplementedException();
+    Path.Combine(request.BaseExportDirectory, FolderName);
+
+protected override ExportResult ExportCore(Document doc, IReadOnlyCollection<SheetModel> sheets, ExportRequest request, string exportDir)
+{
+    // exportDir передан из Execute, не пересчитывается
+}
 ```
 
-- ⚠️ **GetExportDirectory бросает NotImplementedException** — грязный обход, так как реальный путь вычисляется прямо в `ExportCore`:
-  ```csharp
-  string exportDir = Path.Combine(request.BaseExportDirectory, FolderName);
-  ```
 - Создаёт `BaseExportDirectory/03_PDF/{FileName}.pdf`
-- Не использует `GetExportDirectory` из-за того, что `SheetProcessorBase.Execute` вызывает его до `ExportCore`, а PDF-процессору нужен доступ к `ExportCore`'у для всей логики
 
 ### 4. NwcExportProcessor (реализует IExportProcessor напрямую)
 
