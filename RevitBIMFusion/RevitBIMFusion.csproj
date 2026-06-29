@@ -24,7 +24,7 @@
         <PackageReference Include="Nice3point.Revit.Api.RevitAPIUI" />
         <PackageReference Include="Nice3point.Revit.Extensions" />
 
-        <!-- Logging: in-house CommonUtils.Logging via AppLoggerFactory; no DI container. -->
+        <!-- Logging: in-house CommonUtils.Logging via LoggerFactory; no DI container. -->
     </ItemGroup>
 
     <ItemGroup>

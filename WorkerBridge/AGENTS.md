@@ -99,11 +99,11 @@ If any step is skipped, the PR must say so. Silent skips are the root cause of t
 
 ```csharp
 // AppServices.ResolveHandlerType:
-return new WorkerCommandHandler(_executor!, AppLoggerFactory.CreateLogger<WorkerCommandHandler>());
+return new WorkerCommandHandler(_executor!, LoggerFactory.CreateLogger<WorkerCommandHandler>());
 
 // AppServices.CreateExecutor вЂ” no config, no switch, one implementation:
 private static IBimTaskExecutor CreateExecutor() =>
-    new TaskExecutor(_exportCoordinator!, AppLoggerFactory.CreateLogger<TaskExecutor>());
+    new TaskExecutor(_exportCoordinator!, LoggerFactory.CreateLogger<TaskExecutor>());
 ```
 
 `IBimTaskExecutor` is selected and owned by the host, **not** by `WorkerBridge`, because executor configuration is the host's responsibility.

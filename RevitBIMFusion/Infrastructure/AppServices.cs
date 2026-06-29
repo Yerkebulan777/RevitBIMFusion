@@ -4,7 +4,6 @@ using ExportModule.Core;
 using ExportModule.Infrastructure;
 using ExportModule.Processors;
 using ExportModule.Services;
-using Microsoft.Extensions.Logging;
 using RevitBIMFusion.Infrastructure.Worker;
 using System.IO;
 using WorkerBridge.Commands;
@@ -95,23 +94,8 @@ public static class AppServices
         BimLogManager.Configure(logDir);
         BimLogManager.WriteBanner($"Session started | {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
 
-        // DEBUG: min level = Debug | RELEASE: min level = Information
-        bool isDebug = IsDebug();
-        Microsoft.Extensions.Logging.LogLevel minLevel = isDebug
-            ? Microsoft.Extensions.Logging.LogLevel.Debug
-            : Microsoft.Extensions.Logging.LogLevel.Information;
-        LoggerFactory.Initialize(writeToDebug: isDebug, minLevel: minLevel);
-
         HookUnhandledExceptions();
     }
-
-    private static bool IsDebug() =>
-#if DEBUG
-        true;
-#else
-        return false;
-#endif
-
 
     private static void HookUnhandledExceptions() => AppDomain.CurrentDomain.UnhandledException += OnUnhandledException;
 
@@ -119,14 +103,14 @@ public static class AppServices
     {
         try
         {
-            ILogger logger = LoggerFactory.CreateLogger("AppServices");
+            IBimLegacyLogger logger = BimLogManager.GetLogger(nameof(AppServices));
             if (args.ExceptionObject is Exception ex)
             {
-                logger.LogCritical(ex, "Domain unhandled exception");
+                logger.Fatal(ex, "Domain unhandled exception");
             }
             else
             {
-                logger.LogCritical("Domain unhandled exception: {ExceptionObject}", args.ExceptionObject);
+                logger.Fatal("Domain unhandled exception: {0}", args.ExceptionObject);
             }
         }
         catch (Exception logEx)

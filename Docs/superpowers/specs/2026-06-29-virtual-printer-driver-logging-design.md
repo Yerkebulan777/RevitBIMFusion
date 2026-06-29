@@ -31,7 +31,7 @@
 ### Принципы
 
 1. **Доказательство живёт рядом с конфигурацией.** Логируем там, где принимается решение / применяется настройка, а не в одном месте «сборщика».
-2. **Логгер в базе принтеров.** `VirtualPrinterBase` создаёт `ILogger` через `AppLoggerFactory.CreateLogger(VirtualPrinterName)` — тот же паттерн, что в `VirtualPrinterQueue`. Наследники получают доступ к защищённому свойству. Публичный контракт не меняется, DI не затрагивается.
+2. **Логгер в базе принтеров.** `VirtualPrinterBase` получает `ILogger<VirtualPrinterBase>` через `LoggerFactory.CreateLogger<VirtualPrinterBase>()` — тот же паттерн, что в `VirtualPrinterQueue`. Наследники получают доступ к защищённому полю. Публичный контракт не меняется, DI не затрагивается.
 3. **Специфика настройки — в наследниках.** Только `Pdf24`/`PdfCreator` знают, какие ключи реестра значимы для headless-экспорта (профиль, autosave, диалоги, шаблон имени). Поэтому INF-строку с деталями формирует каждый наследник.
 
 ## Изменения
@@ -42,7 +42,7 @@
 
 ```csharp
 protected readonly ILogger Logger =
-    AppLoggerFactory.CreateLogger(nameof(VirtualPrinterBase));
+    LoggerFactory.CreateLogger<VirtualPrinterBase>();
 ```
 
 Категория одна (`VirtualPrinterBase`) — чтобы оба принтера писали в один раздел лога. Наследники используют его напрямую.

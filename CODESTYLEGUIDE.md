@@ -283,7 +283,7 @@ catch { }
 - **Single Responsibility** — each class and method has one job.
 - **Dependency Inversion** — dependencies come through constructor injection, not `new` or statics.
 - **Wrapper-класс, который только делегирует вызовы в другой класс без добавления логики — нарушение DRY/SRP.** Промежуточный слой без поведения — это лишний indirection. Исключения и формальные правила — см. [Wrapper methods](#wrapper-methods) выше. Краткий список легитимных причин оставить wrapper-класс:
-  - контракт внешнего интерфейса (например, `BimLogManager.BimLegacyLogger` для `IBimLegacyLogger` или `AppLoggerFactory.LoggerAdapter<T>` для MEL `ILogger<T>`);
+  - контракт внешнего интерфейса (например, `BimLogManager.BimLegacyLogger` для `IBimLegacyLogger` или `LoggerFactory.LoggerAdapter<T>` для MEL `ILogger<T>`);
   - DI-шов между конкретным классом и интерфейсом в composition root;
   - стабилизационный фасад для cross-Revit-version compat в `RevitUtils` (см. `RevitUtils/AGENTS.md`).
   
@@ -339,7 +339,7 @@ public X Method() => Other.X();
 public void Error(Exception exception, string message, params object?[] args)
     => Write(BimLogLevel.Error, message, args, exception);
 
-// WHY: обязательный MEL-адаптер ILogger<T> поверх ILogger (BimLogProvider не отдаёт generic)
+// WHY: обязательный MEL-адаптер ILogger<T> поверх ILogger
 public bool IsEnabled(LogLevel logLevel) => _inner.IsEnabled(logLevel);
 ```
 
