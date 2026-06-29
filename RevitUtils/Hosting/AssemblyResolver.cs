@@ -8,7 +8,6 @@ public static class AssemblyResolver
 {
     private const string DiagnosticSourceAssemblyName = "System.Diagnostics.DiagnosticSource";
     private const string BclAsyncInterfacesAssemblyName = "Microsoft.Bcl.AsyncInterfaces";
-    private const string DiAssemblyName = "Microsoft.Extensions.DependencyInjection";
     private const string DiAbstractionsAssemblyName = "Microsoft.Extensions.DependencyInjection.Abstractions";
     private const string LoggingAssemblyName = "Microsoft.Extensions.Logging";
     private const string LoggingAbstractionsAssemblyName = "Microsoft.Extensions.Logging.Abstractions";
@@ -19,7 +18,6 @@ public static class AssemblyResolver
     {
         DiagnosticSourceAssemblyName,
         BclAsyncInterfacesAssemblyName,
-        DiAssemblyName,
         DiAbstractionsAssemblyName,
         LoggingAssemblyName,
         LoggingAbstractionsAssemblyName,
