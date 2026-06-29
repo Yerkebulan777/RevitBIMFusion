@@ -12,17 +12,22 @@ using WorkerBridge.Core;
 
 namespace RevitBIMFusion.Infrastructure;
 
-/// <summary>Composition root. Создаёт синглтоны и резолвит хендлеры команд.</summary>
+/// <summary>
+/// Создаёт синглтоны и резолвит хендлеры команд.
+/// </summary>
 public static class AppServices
 {
     // ── Singletons ──────────────────────────────────────────────────────
+
     private static IBimTaskExecutor? _executor;
     private static readonly object _initLock = new();
     private static int _initialized;
 
     // ── Initialisation ──────────────────────────────────────────────────
 
-    /// <summary>Строит граф объектов и настраивает файловый логгер. Thread-safe.</summary>
+    /// <summary>
+    /// Строит граф объектов и настраивает файловый логгер. Thread-safe.
+    /// </summary>
     public static void Initialize()
     {
         if (Volatile.Read(ref _initialized) != 0)
@@ -104,6 +109,7 @@ public static class AppServices
         try
         {
             ILegacyLogger logger = LogManager.GetLogger(nameof(AppServices));
+
             if (args.ExceptionObject is Exception ex)
             {
                 logger.Fatal(ex, "Domain unhandled exception");
@@ -115,7 +121,7 @@ public static class AppServices
         }
         catch (Exception logEx)
         {
-            // Last line of defence — file logger itself failed, fall back to Debug output.
+            // Последняя линия защиты - сам файл-логгер не сработал, возвращайтесь к выходу Debug.
             System.Diagnostics.Debug.WriteLine($"Logger failed during unhandled exception handling: {logEx}");
         }
 
@@ -128,4 +134,6 @@ public static class AppServices
             System.Diagnostics.Debug.WriteLine($"LogManager.Shutdown failed: {shutdownEx}");
         }
     }
+
+
 }

@@ -17,7 +17,6 @@ public class Application : ExternalApplication
         {
             AppServices.Initialize();
             RibbonPanelBuilder.Create(Application);
-            // Подключите неотслеживаемые исключения задач к журналу.
             TaskScheduler.UnobservedTaskException += LogUnobservedTaskException;
         }
         catch (Exception ex)
@@ -26,11 +25,9 @@ public class Application : ExternalApplication
         }
     }
 
-    public override void OnShutdown()
-    {
-        TaskScheduler.UnobservedTaskException -= LogUnobservedTaskException;
-        LogManager.Shutdown();
-    }
+
+    public override void OnShutdown() => TaskScheduler.UnobservedTaskException -= LogUnobservedTaskException;
+
 
     private static void LogUnobservedTaskException(object? sender, UnobservedTaskExceptionEventArgs args)
     {
@@ -48,7 +45,11 @@ public class Application : ExternalApplication
         }
         finally
         {
+            LogManager.Shutdown();
             args.SetObserved();
         }
     }
+
+
+
 }
