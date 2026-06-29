@@ -37,7 +37,7 @@ Revit.exe Р·Р°РїСѓСЃРєР°РµС‚СЃСЏ (Worker-РѕСЂРєРµ
                  в”‚    в”‚         в”њв”Ђ IExportProcessor.Execute(uidoc, request) в†’ ExportResult
                  в”‚    в”‚         в””в”Ђ ExplorerService.OpenFolder(...) вЂ” РµСЃР»Рё РІРєР»СЋС‡РµРЅРѕ Рё export СѓСЃРїРµС€РµРЅ
                  в”‚    в”њв”Ђ catch в†’ WorkerErrorFormatter.FormatUserError(ex) в†’ ResultFile.Failed(...)
-                 в”‚    в””в”Ђ ResultMapper.ToRevitResult(resultFile) в†’ (Result, message)
+                 в”‚    в””в”Ђ inline ResultStatus switch в†’ (Result, message)
                  в””в”Ђ finally
                       в”њв”Ђ ResultFileWriter.WriteSafe(resultFilePath, resultFile)
                       в””в”Ђ if TaskFilePathResolver.IsHeadlessLaunch():
@@ -92,7 +92,7 @@ Revit.exe Р·Р°РїСѓСЃРєР°РµС‚СЃСЏ (Worker-РѕСЂРєРµ
    - Р’РЅСѓС‚СЂРµРЅРЅРёР№ `try`: `TaskFileParser.Parse(taskFilePath)` вЂ” РґРµСЃРµСЂРёР°Р»РёР·Р°С†РёСЏ + РІР°Р»РёРґР°С†РёСЏ РѕР±СЏР·Р°С‚РµР»СЊРЅС‹С… РїРѕР»РµР№. РћС€РёР±РєР° РїР°СЂСЃРёРЅРіР° РїРµСЂРµС…РІР°С‚С‹РІР°РµС‚СЃСЏ РІРЅСѓС‚СЂРµРЅРЅРёРј `catch` в†’ `return Result.Cancelled`, `ResultFile` **РЅРµ РїРёС€РµС‚СЃСЏ** (РїСѓС‚СЊ РµС‰С‘ РЅРµ РёР·РІРµСЃС‚РµРЅ).
    - `executor.Execute(commandData.Application, task)` в†’ `TaskExecutor` (Р­С‚Р°Рї 4).
    - `catch (Exception ex) when (РЅРµ OOM/StackOverflow)`: РµСЃР»Рё `ex is TypeInitializationException` СЃ `InnerException`, Р±РµСЂС‘С‚СЃСЏ `InnerException` РєР°Рє РїРµСЂРІРѕРїСЂРёС‡РёРЅР°; `WorkerErrorFormatter.FormatUserError(rootCause)` СЃС‚СЂРѕРёС‚ РєРѕСЂРѕС‚РєРѕРµ СЃРѕРѕР±С‰РµРЅРёРµ; `resultFile = ResultFile.Failed(errorMessage, ex.ToString())`.
-   - `ResultMapper.ToRevitResult(resultFile)` в†’ `(Result revitResult, string message)`.
+   - inline `ResultStatus` switch в†’ `(Result revitResult, string message)`.
 3. `finally`:
    - `ResultFileWriter.WriteSafe(resultFilePath, resultFile, logger)` вЂ” Р°С‚РѕРјР°СЂРЅР°СЏ Р·Р°РїРёСЃСЊ, СЃРј. Р­С‚Р°Рї 5.
    - `if (TaskFilePathResolver.IsHeadlessLaunch())` в†’ `RevitFileHelper.CloseRevitApplication(commandData.Application)`. РџСЂРё РёРЅС‚РµСЂР°РєС‚РёРІРЅРѕРј РЅР°Р¶Р°С‚РёРё РєРЅРѕРїРєРё Revit РѕСЃС‚Р°С‘С‚СЃСЏ РѕС‚РєСЂС‹С‚С‹Рј.
@@ -132,7 +132,7 @@ Revit.exe Р·Р°РїСѓСЃРєР°РµС‚СЃСЏ (Worker-РѕСЂРєРµ
 2. `processor.CanExport(uidoc)` вЂ” `false` в†’ `ExportResult.Failure("... preconditions not met")` (РЅР°РїСЂРёРјРµСЂ, РґР»СЏ PDF вЂ” РЅРё РѕРґРёРЅ РІРёСЂС‚СѓР°Р»СЊРЅС‹Р№ РїСЂРёРЅС‚РµСЂ РЅРµ СѓСЃС‚Р°РЅРѕРІР»РµРЅ).
 3. `processor.Execute(uidoc, request)` вЂ” РѕСЃРЅРѕРІРЅР°СЏ СЂР°Р±РѕС‚Р°, СЃРј. Р­С‚Р°Рї 4.2 РЅРёР¶Рµ РїРѕ С„РѕСЂРјР°С‚Р°Рј.
 4. РСЃРєР»СЋС‡РµРЅРёРµ РёР· `Execute` **РЅРµ РїРµСЂРµС…РІР°С‚С‹РІР°РµС‚СЃСЏ** Р·РґРµСЃСЊ вЂ” Р»РѕРіРёСЂСѓРµС‚СЃСЏ Рё РїСЂРѕР±СЂР°СЃС‹РІР°РµС‚СЃСЏ (`throw;`) РґР°Р»СЊС€Рµ, РІ catch Р­С‚Р°РїР° 3. Р­С‚Рѕ РЅР°РјРµСЂРµРЅРЅРѕ: setup-РѕС€РёР±РєРё (РїСЂРёРЅС‚РµСЂ, СЂРµРµСЃС‚СЂ) РґРѕР»Р¶РЅС‹ Р±С‹С‚СЊ РІРёРґРЅС‹ РєР°Рє РїРѕР»РЅС‹Р№ stack trace РІ `ResultFile.ErrorDetails`, Р° РЅРµ РїСЂРµРІСЂР°С‰Р°С‚СЊСЃСЏ РІ РѕР±РµР·Р»РёС‡РµРЅРЅС‹Р№ `ExportResult.Failure`.
-5. РЈСЃРїРµС… + `request.OpenFolderAfterExport` + РЅРµРїСѓСЃС‚РѕР№ `OutputPath` в†’ `ExplorerService.OpenFolder(...)`. Р•СЃР»Рё `OutputPath` вЂ” РєР°С‚Р°Р»РѕРі (DWG), РѕС‚РєСЂС‹РІР°РµС‚ РµРіРѕ; РµСЃР»Рё С„Р°Р№Р» (PDF/NWC), РѕС‚РєСЂС‹РІР°РµС‚ СЂРѕРґРёС‚РµР»СЊСЃРєРёР№ РєР°С‚Р°Р»РѕРі.
+5. РЈСЃРїРµС… + РЅРµРїСѓСЃС‚РѕР№ `OutputPath` в†’ `ExplorerService.OpenFolder(...)`. Р•СЃР»Рё `OutputPath` вЂ” РєР°С‚Р°Р»РѕРі (DWG), РѕС‚РєСЂС‹РІР°РµС‚ РµРіРѕ; РµСЃР»Рё С„Р°Р№Р» (PDF/NWC), РѕС‚РєСЂС‹РІР°РµС‚ СЂРѕРґРёС‚РµР»СЊСЃРєРёР№ РєР°С‚Р°Р»РѕРі.
 
 ### Р­С‚Р°Рї 4.2 вЂ” РїСЂРѕС†РµСЃСЃРѕСЂС‹ РїРѕ С„РѕСЂРјР°С‚Р°Рј
 
@@ -154,13 +154,13 @@ SheetProcessorBase.Execute(uidoc, request)
 4. `sheetFormatGrouper.Group(sheets)` вЂ” РіСЂСѓРїРїРёСЂРѕРІРєР° РїРѕ С„РѕСЂРјР°С‚Сѓ (ISO A0вЂ“A4 РёР»Рё `Custom WГ—H`) Рё РѕСЂРёРµРЅС‚Р°С†РёРё.
 5. РќР° РєР°Р¶РґСѓСЋ РіСЂСѓРїРїСѓ: `PaperSizeManager.GetOrCreatePaperSize` в†’ `PrintSettingsManager.SetupPrintSetting` в†’ `SheetExportService.ExportSheets(...)`, РїРµС‡Р°С‚Р°РµС‚ РєР°Р¶РґС‹Р№ Р»РёСЃС‚ РІРѕ РІСЂРµРјРµРЅРЅС‹Р№ PDF СЃ GUID РІ РёРјРµРЅРё, РїСЂРѕРІРµСЂСЏРµС‚ СЃРѕР·РґР°РЅРёРµ С„Р°Р№Р»Р° С‡РµСЂРµР· `FileValidator.VerifyFileWithRetry` (5 РїРѕРїС‹С‚РѕРє, 100 РјСЃ, СЃРёРЅС…СЂРѕРЅРЅС‹Р№ `Thread.Sleep`).
 6. `finally`: `printer.Restore()` + `PrintSettingsManager.RestoreDefaultSettings`.
-7. РЎРѕСЂС‚РёСЂРѕРІРєР° РЅР°РїРµС‡Р°С‚Р°РЅРЅС‹С… Р»РёСЃС‚РѕРІ РїРѕ РїРѕСЂСЏРґРєСѓ Project Browser (`SheetSortingService.GetOrderedSheets` С‡РµСЂРµР· `SheetBrowserComparer`), `PdfMerger.Combine(...)` С‡РµСЂРµР· iTextSharp СЃ Р·Р°РєР»Р°РґРєР°РјРё, СѓРґР°Р»РµРЅРёРµ temp-С„Р°Р№Р»РѕРІ, РІРѕР·РІСЂР°С‚ `ExportResultBuilder.FromSingleFile(finalPath, ...)`.
+7. РЎРѕСЂС‚РёСЂРѕРІРєР° РЅР°РїРµС‡Р°С‚Р°РЅРЅС‹С… Р»РёСЃС‚РѕРІ РїРѕ РїРѕСЂСЏРґРєСѓ Project Browser (`SheetSortingService.GetOrderedSheets` С‡РµСЂРµР· `SheetBrowserComparer`), `PdfMerger.Combine(...)` С‡РµСЂРµР· iTextSharp СЃ Р·Р°РєР»Р°РґРєР°РјРё, СѓРґР°Р»РµРЅРёРµ temp-С„Р°Р№Р»РѕРІ, РІРѕР·РІСЂР°С‚ `ExportResult.Success(finalPath)`.
 
 **DWG** (`DwgExportProcessor`, РїР°РїРєР° `02_DWG/{RevitFileName}/`, РѕРґРёРЅ `.dwg` РЅР° Р»РёСЃС‚):
 
 1. `SheetExportService.ExportSheets(sheets, TryExportSingleSheet, request.StopOnFirstError)`.
 2. РќР° Р»РёСЃС‚: `doc.Export(exportDir, safeSheetName, [sheetId], DefaultDwgOptions)`, Р·Р°С‚РµРј РїСЂРѕРІРµСЂРєР° `File.Exists` РЅР° РѕР¶РёРґР°РµРјРѕРј РїСѓС‚Рё (Р·Р°С‰РёС‚Р° РѕС‚ СЃР»СѓС‡Р°РµРІ, РєРѕРіРґР° `doc.Export` РІРµСЂРЅСѓР» `true`, РЅРѕ С„Р°Р№Р»Р° РЅРµС‚).
-3. `ExportResultBuilder.FromBatch(batch, exportDir, ...)` вЂ” `OutputPath` СЂРµР·СѓР»СЊС‚Р°С‚Р° вЂ” **РєР°С‚Р°Р»РѕРі**, РЅРµ СЃРїРёСЃРѕРє С„Р°Р№Р»РѕРІ Р»РёСЃС‚РѕРІ.
+3. Р РµР·СѓР»СЊС‚Р°С‚ РїР°РєРµС‚Р° РїСЂРµРѕР±СЂР°Р·СѓРµС‚СЃСЏ РІ `ExportResult`; `OutputPath` СѓСЃРїРµС€РЅРѕРіРѕ СЂРµР·СѓР»СЊС‚Р°С‚Р° вЂ” **РєР°С‚Р°Р»РѕРі**, РЅРµ СЃРїРёСЃРѕРє С„Р°Р№Р»РѕРІ Р»РёСЃС‚РѕРІ.
 
 **NWC** (`NwcExportProcessor`, РїР°РїРєР° `05_NWC`, С„Р°Р№Р» `{RevitFileName}.nwc`):
 

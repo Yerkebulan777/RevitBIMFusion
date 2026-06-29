@@ -16,12 +16,6 @@ namespace RevitBIMFusion.Infrastructure;
 public static class AppServices
 {
     // ── Singletons ──────────────────────────────────────────────────────
-    private static SheetExportService? _sheetExportService;
-    private static PaperSizeManager? _paperSizeManager;
-    private static DwgExportProcessor? _dwgProcessor;
-    private static NwcExportProcessor? _nwcProcessor;
-    private static PrinterPdfProcessor? _pdfProcessor;
-    private static ExportCoordinator? _exportCoordinator;
     private static IBimTaskExecutor? _executor;
     private static readonly object _initLock = new();
     private static int _initialized;
@@ -46,28 +40,28 @@ public static class AppServices
             ConfigureLogging();
 
             // ── 1. Leaf services (depend only on loggers) ──────────
-            _sheetExportService = new SheetExportService(AppLoggerFactory.CreateLogger<SheetExportService>());
-            _paperSizeManager = new PaperSizeManager(AppLoggerFactory.CreateLogger<PaperSizeManager>());
+            var sheetExportService = new SheetExportService(AppLoggerFactory.CreateLogger<SheetExportService>());
+            var paperSizeManager = new PaperSizeManager(AppLoggerFactory.CreateLogger<PaperSizeManager>());
 
             // ── 2. Processors ──────────────────────────────────────
-            _dwgProcessor = new DwgExportProcessor(
+            var dwgProcessor = new DwgExportProcessor(
                 AppLoggerFactory.CreateLogger<DwgExportProcessor>(),
-                _sheetExportService);
+                sheetExportService);
 
-            _nwcProcessor = new NwcExportProcessor(
+            var nwcProcessor = new NwcExportProcessor(
                 AppLoggerFactory.CreateLogger<NwcExportProcessor>());
 
-            _pdfProcessor = new PrinterPdfProcessor(
+            var pdfProcessor = new PrinterPdfProcessor(
                 AppLoggerFactory.CreateLogger<PrinterPdfProcessor>(),
-                _sheetExportService,
-                _paperSizeManager);
+                sheetExportService,
+                paperSizeManager);
 
             // ── 3. Coordinator ─────────────────────────────────────
-            IExportProcessor[] processors = [_dwgProcessor, _nwcProcessor, _pdfProcessor];
-            _exportCoordinator = new ExportCoordinator(processors, AppLoggerFactory.CreateLogger<ExportCoordinator>());
+            IExportProcessor[] processors = [dwgProcessor, nwcProcessor, pdfProcessor];
+            var exportCoordinator = new ExportCoordinator(processors, AppLoggerFactory.CreateLogger<ExportCoordinator>());
 
             // ── 4. Executor (only caller is WorkerBridge) ──────────
-            _executor = CreateExecutor();
+            _executor = new TaskExecutor(exportCoordinator, AppLoggerFactory.CreateLogger<TaskExecutor>());
 
             // ── 5. Publish resolver LAST — only when everything is ready ─
             HandlerRegistry.SetResolver(ResolveHandlerType);
@@ -110,8 +104,6 @@ public static class AppServices
 
         HookUnhandledExceptions();
     }
-
-    private static IBimTaskExecutor CreateExecutor() => new TaskExecutor(_exportCoordinator!, AppLoggerFactory.CreateLogger<TaskExecutor>());
 
     private static bool IsDebug() =>
 #if DEBUG

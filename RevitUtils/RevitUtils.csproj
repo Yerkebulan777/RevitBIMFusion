@@ -7,11 +7,8 @@
     <ItemGroup>
         <!-- Logging is handled by CommonUtils.Logging. No MEL DI needed here. -->
         <PackageReference Include="Nice3point.Revit.Api.RevitAPI" PrivateAssets="All"/>
-        <PackageReference Include="Nice3point.Revit.Api.AdWindows" PrivateAssets="All"/>
         <PackageReference Include="Nice3point.Revit.Api.RevitAPIUI" PrivateAssets="All"/>
-        <PackageReference Include="Nice3point.Revit.Api.UIFramework" PrivateAssets="All"/>
         <PackageReference Include="Nice3point.Revit.Extensions"/>
-        <PackageReference Include="Nice3point.Revit.Api.UIFrameworkServices" PrivateAssets="All"/>
         <PackageReference Include="Nice3point.Revit.Toolkit" />
     </ItemGroup>
 

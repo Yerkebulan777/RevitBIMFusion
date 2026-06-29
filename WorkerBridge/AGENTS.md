@@ -17,7 +17,6 @@ WorkerBridge/
 в”‚   в””в”Ђв”Ђ WorkerCommandHandler.cs     # IApplicationCommandHandler, orchestration only (~75 lines)
 в”њв”Ђв”Ђ Services/
 в”‚   в”њв”Ђв”Ђ TaskFilePathResolver.cs     # CLI args + OpenFileDialog fallback; IsHeadlessLaunch()
-в”‚   в”њв”Ђв”Ђ ResultMapper.cs             # ResultFile в†’ (Revit Result, UI message)
 в”‚   в””в”Ђв”Ђ WorkerErrorFormatter.cs     # Exception в†’ short user-facing message (category + location)
 в””в”Ђв”Ђ Core/
     в”њв”Ђв”Ђ Contracts.cs                # TaskFile, ResultFile DTOs
@@ -40,7 +39,6 @@ Per `code-structure`: `Commands/` owns orchestration, `Services/` owns reusable 
 |---------|---------|---------|
 | `TaskFilePathResolver.TryResolve()` | Scans Revit CLI args for the task XML, falls back to `OpenFileDialog` (suppressed in non-interactive hosts). | `WorkerCommandHandler` |
 | `TaskFilePathResolver.IsHeadlessLaunch()` | Returns `true` when Revit was launched by the orchestrator via CLI (`args[2] == "WORKER"`). Used to decide whether to close Revit after export. | `WorkerCommandHandler` |
-| `ResultMapper.ToRevitResult(ResultFile)` | Pure transformation from `ResultFile` to the `(Result, message)` pair that `IExternalCommand` returns. | `WorkerCommandHandler` |
 | `WorkerErrorFormatter.FormatUserError(Exception)` | Classifies the exception type and extracts the first non-framework stack frame into a short, Telegram-friendly message. | `WorkerCommandHandler` |
 
 ## Flow
@@ -56,7 +54,7 @@ WorkerCommand (RevitBIMFusion/Commands/Dispatched/)
             в”‚    в”‚                                    (parse failures caught by inner try; returns Result.Cancelled, no ResultFile)
             в”‚    в”њв”Ђ IBimTaskExecutor.Execute(app)  в†’ TaskExecutor opens task.FilePath safely в†’ ExportCoordinator
             в”‚    в”њв”Ђ catch в†’ WorkerErrorFormatter.FormatUserError(ex) в†’ ResultFile.Failed(message, ex.ToString())
-            в”‚    в””в”Ђ ResultMapper.ToRevitResult()   в†’ (Result, message)
+            в”‚    в””в”Ђ inline ResultStatus switch     в†’ (Result, message)
             в””в”Ђ finally
                  в”њв”Ђ ResultFileWriter.WriteSafe()   в†ђ MUST use this path; never derives a path on its own
                  в””в”Ђ if TaskFilePathResolver.IsHeadlessLaunch():

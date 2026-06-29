@@ -29,22 +29,24 @@ public sealed class NwcExportProcessor(ILogger<NwcExportProcessor> logger) : IEx
 
         string exportDir = PathHelper.EnsureCreated(Path.Combine(request.BaseExportDirectory, FolderName));
 
-        NwcViewContext viewCtx = Prepare3DView(uidoc.Document);
+        (View3D? view, bool wasCreated) = Prepare3DView(uidoc.Document);
 
-        if (viewCtx.View is null)
+        if (view is null)
         {
             return ExportResult.Failure("Cannot create 3D view for NWC export.");
         }
 
         string outputPath = Path.Combine(exportDir, $"{request.RevitFileName}{FileExtension}");
-        NwcExportResult exportResult = RunNwcExport(uidoc.Document, viewCtx.View, outputPath);
+        bool succeeded = RunNwcExport(uidoc.Document, view, outputPath);
 
-        if (viewCtx.WasCreated && !exportResult.Succeeded && viewCtx.View.IsValidObject)
+        if (wasCreated && !succeeded && view.IsValidObject)
         {
-            CleanupTemporaryView(uidoc.Document, viewCtx.View);
+            CleanupTemporaryView(uidoc.Document, view);
         }
 
-        return exportResult.ToExportResult();
+        return succeeded
+            ? ExportResult.Success(outputPath)
+            : ExportResult.Failure($"NWC file was not created at {outputPath}.");
     }
 
     public bool CanExport(UIDocument uidoc)
@@ -70,25 +72,7 @@ public sealed class NwcExportProcessor(ILogger<NwcExportProcessor> logger) : IEx
         return true;
     }
 
-    // ────────────────────────────────────────────────────────────────────
-    //  Типы данных для явных возвратов
-    // ────────────────────────────────────────────────────────────────────
-
-    private sealed record NwcViewContext(View3D? View, bool WasCreated);
-
-    private sealed record NwcExportResult(bool Succeeded, string OutputPath, long FileSize)
-    {
-        public ExportResult ToExportResult() =>
-            Succeeded
-                ? ExportResultBuilder.FromSingleFile(OutputPath)
-                : ExportResult.Failure($"NWC file was not created at {OutputPath}.");
-    }
-
-    // ────────────────────────────────────────────────────────────────────
-    //  Сервисные блоки
-    // ────────────────────────────────────────────────────────────────────
-
-    private NwcViewContext Prepare3DView(Document doc)
+    private (View3D? View, bool WasCreated) Prepare3DView(Document doc)
     {
         const string viewName = "3DNavisView";
 
@@ -99,10 +83,10 @@ public sealed class NwcExportProcessor(ILogger<NwcExportProcessor> logger) : IEx
             Configure3DView(doc, view);
         }
 
-        return new NwcViewContext(view, wasCreated);
+        return (view, wasCreated);
     }
 
-    private NwcExportResult RunNwcExport(Document doc, View3D view, string outputPath)
+    private bool RunNwcExport(Document doc, View3D view, string outputPath)
     {
         NavisworksExportOptions options = new()
         {
@@ -130,7 +114,7 @@ public sealed class NwcExportProcessor(ILogger<NwcExportProcessor> logger) : IEx
             logger.LogWarning("NWC doc.Export completed but file was not created at {OutputPath}", outputPath);
         }
 
-        return new NwcExportResult(fileExists, outputPath, fileExists ? new FileInfo(outputPath).Length : 0);
+        return fileExists;
     }
 
     private (View3D? view, bool wasCreated) FindOrCreate3DView(Document doc, string viewName)

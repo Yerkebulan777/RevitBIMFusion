@@ -28,7 +28,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
 
     protected override ExportResult ExportCore(Document doc, IReadOnlyCollection<SheetModel> sheets, ExportRequest request)
     {
-        string tempPath = request.TempDirectory;
+        string tempPath = Path.GetTempPath();
 
         string exportDir = GetExportDirectory(request);
 
@@ -195,7 +195,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
 
             logger.LogInformation("PDF export completed: {Groups} groups, output={Output}", groupCount, PathHelper.SanitizeForLog(finalPath));
 
-            return ExportResultBuilder.FromSingleFile(finalPath);
+            return ExportResult.Success(finalPath);
         }
 
         return ExportResult.Failure($"No sheets printed. {errors.ToStringWithSummary("All groups failed")}");

@@ -10,9 +10,6 @@ public static class BimLogManager
     private static BimLogger? _logger;
     private static int _initialized;
 
-    /// <summary>Log file directory.</summary>
-    public static string LogDirectory { get; private set; } = string.Empty;
-
     /// <summary>Configures the manager. Safe to call multiple times. All output goes to RevitBIMFusion.log.</summary>
     public static void Configure(string logDirectory)
     {
@@ -34,7 +31,6 @@ public static class BimLogManager
                 Console.WriteLine($"[BimLog] Failed to create log directory '{logDirectory}': {ex.Message}");
             }
 
-            LogDirectory = logDirectory;
             string path = Path.Combine(logDirectory, "RevitBIMFusion.log");
             _logger = new BimLogger(path);
 

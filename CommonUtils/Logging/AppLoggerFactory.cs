@@ -1,5 +1,4 @@
 using Microsoft.Extensions.Logging;
-using System.Collections.Concurrent;
 
 namespace CommonUtils.Logging;
 
@@ -7,12 +6,10 @@ namespace CommonUtils.Logging;
 public static class AppLoggerFactory
 {
     private static BimLogProvider? _provider;
-    private static readonly ConcurrentDictionary<string, ILogger> LoggerCache = new(StringComparer.Ordinal);
 
     /// <summary>Инициализирует фабрику. Можно вызывать многократно.</summary>
     public static void Initialize(bool writeToDebug = false, LogLevel minLevel = LogLevel.Trace)
     {
-        LoggerCache.Clear();
         _ = Interlocked.Exchange(ref _provider, new BimLogProvider(BimLogManager.ResolveLogger, writeToDebug, minLevel));
     }
 
@@ -57,6 +54,6 @@ public static class AppLoggerFactory
                 null);
         }
 
-        return LoggerCache.GetOrAdd(categoryName, name => _provider.CreateLogger(name));
+        return _provider!.CreateLogger(categoryName);
     }
 }

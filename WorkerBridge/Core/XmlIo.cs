@@ -100,9 +100,10 @@ public static class ResultFileWriter
     /// <summary>Основной путь записи. При ошибке .tmp остаётся на диске для диагностики.</summary>
     public static void Write(string resultFilePath, ResultFile result)
     {
-        string directory = Path.GetDirectoryName(resultFilePath);
+        string directory = Path.GetDirectoryName(resultFilePath)
+            ?? throw new InvalidDataException("ResultFile path must include a directory.");
 
-        CommonUtils.FileSystem.PathHelper.EnsureDirectory(directory);
+        _ = Directory.CreateDirectory(directory);
 
         string tmpPath = resultFilePath + ".tmp";
         XDocument document = CreateDocument(result);

@@ -22,9 +22,6 @@
         <!-- Revit API -->
         <PackageReference Include="Nice3point.Revit.Api.RevitAPI" />
         <PackageReference Include="Nice3point.Revit.Api.RevitAPIUI" />
-        <PackageReference Include="Nice3point.Revit.Api.UIFrameworkServices" />
-		<PackageReference Include="Nice3point.Revit.Api.UIFramework" />
-		<PackageReference Include="Nice3point.Revit.Api.AdWindows" />
         <PackageReference Include="Nice3point.Revit.Extensions" />
 
         <!-- Logging: in-house CommonUtils.Logging via AppLoggerFactory; no DI container. -->

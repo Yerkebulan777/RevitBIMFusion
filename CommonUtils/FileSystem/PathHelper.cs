@@ -31,8 +31,7 @@ public static class PathHelper
     {
         string sectionPath = LocateSectionDirectory(filePath);
         string targetDirectory = Path.Combine(sectionPath, folderName);
-        // Ensure the target directory itself exists
-        EnsureDirectory(targetDirectory);
+        _ = Directory.CreateDirectory(targetDirectory);
         return targetDirectory;
     }
 
@@ -90,36 +89,6 @@ public static class PathHelper
         catch
         {
             return string.Empty;
-        }
-    }
-
-    /// <summary>Создаёт директорию, если её нет.</summary>
-    public static void EnsureDirectory(string path, ILogger? logger = null)
-    {
-        if (!string.IsNullOrWhiteSpace(path))
-        {
-            try
-            {
-                if (Path.IsPathRooted(path))
-                {
-                    string directoryPath = path;
-
-                    if (Path.HasExtension(path))
-                    {
-                        directoryPath = Path.GetDirectoryName(path);
-                    }
-
-                    if (!Directory.Exists(directoryPath))
-                    {
-                        DirectoryInfo dirInfo = Directory.CreateDirectory(directoryPath);
-                        logger?.LogDebug("Directory created: '{Path}'", dirInfo.FullName);
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                logger?.LogError(ex, "Error creating directory '{Path}'", path);
-            }
         }
     }
 

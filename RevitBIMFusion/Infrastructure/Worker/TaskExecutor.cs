@@ -91,7 +91,7 @@ public sealed class TaskExecutor(ExportCoordinator exportCoordinator, ILogger<Ta
 
     private ResultFile ExecuteExport(UIDocument uidoc, ExportType exportType, bool stopOnFirstError, string revitFilePath)
     {
-        var request = ExportRequest.FromDocument(uidoc.Document, openFolderAfterExport: true, stopOnFirstError) with
+        var request = ExportRequest.FromDocument(uidoc.Document, stopOnFirstError) with
         {
             RevitFileName = Path.GetFileNameWithoutExtension(revitFilePath),
         };

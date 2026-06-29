@@ -8,12 +8,10 @@ public sealed record ExportRequest
 {
     public required string RevitFileName { get; init; }
     public required string BaseExportDirectory { get; init; }
-    public required string TempDirectory { get; init; }
-    public bool OpenFolderAfterExport { get; init; }
     public bool StopOnFirstError { get; init; }
     public bool IsColorEnabled { get; init; }
 
-    public static ExportRequest FromDocument(Document doc, bool openFolderAfterExport = true, bool stopOnFirstError = false)
+    public static ExportRequest FromDocument(Document doc, bool stopOnFirstError = false)
     {
         string revitFilePath = FilePathHelper.GetRevitFilePath(doc);
         string directoryName = Path.GetDirectoryName(revitFilePath)
@@ -23,9 +21,7 @@ public sealed record ExportRequest
         {
             RevitFileName = Path.GetFileNameWithoutExtension(revitFilePath),
             BaseExportDirectory = Path.Combine(directoryName, "Export"),
-            OpenFolderAfterExport = openFolderAfterExport,
             StopOnFirstError = stopOnFirstError,
-            TempDirectory = Path.GetTempPath(),
         };
     }
 }

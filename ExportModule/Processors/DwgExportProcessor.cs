@@ -47,7 +47,15 @@ public class DwgExportProcessor(ILogger<DwgExportProcessor> logger, SheetExportS
 
         logger.LogInformation("DWG export done: {Exported}/{Total} sheets, output={Output}", batch.SuccessCount, batch.TotalCount, PathHelper.SanitizeForLog(exportDir));
 
-        return ExportResultBuilder.FromBatch(batch, exportDir, sheets.Count, "DWG");
+        if (batch.HasFailures)
+        {
+            string message = $"DWG completed with errors. Exported {batch.SuccessCount} of {batch.TotalCount} sheets.";
+            return ExportResult.Failure(batch.Errors.ToStringWithSummary(message));
+        }
+
+        return batch.SuccessCount > 0
+            ? ExportResult.Success(exportDir)
+            : ExportResult.Failure("No sheets were successfully exported to DWG");
     }
 
     // ────────────────────────────────────────────────────────────────────

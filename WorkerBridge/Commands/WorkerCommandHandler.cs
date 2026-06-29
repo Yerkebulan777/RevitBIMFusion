@@ -49,7 +49,12 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
             // → Result.Cancelled без записи ResultFile (контракт BimPluginContract.md).
             if (resultFilePath is not null)
             {
-                (revitResult, message) = ResultMapper.ToRevitResult(resultFile);
+                (revitResult, message) = resultFile.Status switch
+                {
+                    ResultStatus.Done => (Result.Succeeded, $"Done: {resultFile.OutputFiles} outputs."),
+                    ResultStatus.Cancelled => (Result.Cancelled, $"Cancelled: {resultFile.ErrorMessage}"),
+                    _ => (Result.Failed, $"Failed: {resultFile.ErrorMessage}"),
+                };
 
                 if (ResultFileWriter.WriteSafe(resultFilePath, resultFile, logger))
                 {
@@ -70,7 +75,7 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
 
         // ── 3. Terminate Revit (headless Worker run only) ────────────
         // Статус последней команды — для финального баннера лога при останове Revit.
-        SessionStatus.Set(resultFile.Status.ToString());
+        SessionStatus.Last = resultFile.Status.ToString();
 
         if (TaskFilePathResolver.IsHeadlessLaunch())
         {

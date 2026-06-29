@@ -20,7 +20,6 @@ ExportModule/
 в”њв”Ђв”Ђ Services/                              # Shared operational logic
 в”‚   в”њв”Ђв”Ђ SheetExportService.cs              # Sheet iteration with error handling
 в”‚   в”њв”Ђв”Ђ PdfMerger.cs                       # PDF merge through iTextSharp + bookmarks
-в”‚   в””в”Ђв”Ђ ExportResultBuilder.cs             # ExportResult factory from batch/single-file results
 в”њв”Ђв”Ђ Core/
 в”‚   в”њв”Ђв”Ђ IExportProcessor.cs                # Processor contract + ExportType enum
 в”‚   в”њв”Ђв”Ђ ExportRequest.cs                   # Input DTO, immutable
@@ -53,7 +52,6 @@ Shared operational logic used by several processors. Orchestration stays in proc
 |---------|---------|-----------|
 | `SheetExportService` | `ExportSheets(sheets, exportSheet, stopOnFirstError)` centralizes per-sheet loop, try/catch, error accumulation, and `stopOnFirstError`. | `DwgExportProcessor`, `PrinterPdfProcessor` |
 | `PdfMerger` | `Combine(items, outputPath, addBookmarks)` merges PDFs through iTextSharp and creates bookmarks. | `PrinterPdfProcessor` |
-| `ExportResultBuilder` | Factory for `ExportResult` from single-file or batch results. | `PrinterPdfProcessor`, `DwgExportProcessor`, `NwcExportProcessor` |
 
 > Directory creation lives in `CommonUtils.FileSystem.PathHelper.EnsureCreated` вЂ” no module-local `DirectoryService`; processors call the static utility directly.
 > Error accumulation lives in `CommonUtils.Diagnostics.ErrorCollector` вЂ” moved out of `ExportModule.Services` because it has no Revit/export-specific dependencies.
@@ -92,7 +90,7 @@ Ribbon: WorkerCommand
             в”‚         в”њв”Ђ IExportProcessor.CanExport()
             в”‚         в”њв”Ђ IExportProcessor.Execute(uidoc, request) -> ExportResult
             в”‚         в””в”Ђ ExplorerService.OpenFolder() on success when enabled
-            в”њв”Ђ ResultMapper.ToRevitResult()   в†’ (Result, message)
+            в”њв”Ђ inline ResultStatus switch     в†’ (Result, message)
             в””в”Ђ ResultFileWriter.WriteSafe()   в†’ atomic result file
 ```
 
@@ -116,7 +114,7 @@ PrinterPdfProcessor.ExportCore(doc, sheets, exportDir, request)
   в”њв”Ђ SheetFormatGrouper.Group(sheets, logger)
   в”њв”Ђ for each SheetFormatGroup:
   в”‚    в”њв”Ђ PaperSizeManager.GetOrCreatePaperSize(...)
-  в”‚    в”њв”Ђ PrintSettingsManager.SetupPrintSetting(...)  в†ђ writes QualityDefaults + PaperSize + Orientation; does NOT touch ColorDepth
+  в”‚    в”њв”Ђ PrintSettingsManager.SetupPrintSetting(...)  в†ђ writes quality defaults + PaperSize + Orientation; does NOT touch ColorDepth
   в”‚    в””в”Ђ SheetExportService.ExportSheets(group.Sheets, TryPrintSheet, request.StopOnFirstError)
   в”њв”Ђ finally: printer.ResetToDefaults(), release printer mutex
   в””в”Ђ FinalizeExport:
@@ -162,7 +160,7 @@ The printer name is not configured. It is selected dynamically through `VirtualP
 
 ## Print Settings Rationale
 
-`PrintSettingsManager.QualityDefaults` defines a fixed set of Revit `PrintParameters` values applied to every export group. The table below explains **why** each value is set to what it is, so reviewers can verify correctness against the Revit API and change values intentionally.
+`PrintSettingsManager.ApplyQualityParameters` applies a fixed set of Revit `PrintParameters` values to every export group. The table below explains **why** each value is set to what it is, so reviewers can verify correctness against the Revit API and change values intentionally.
 
 ### `PrintParameters` fields
 
@@ -174,7 +172,7 @@ The printer name is not configured. It is selected dynamically through `VirtualP
 | `MarginType` | `MarginType.PrinterLimit` | Use the printer driver's physical margin (non-printable border). For virtual PDF printers this is typically 0, so the sheet fills the page. `UserDefined` is not needed since we don't add custom offsets. |
 | `RasterQuality` | `RasterQualityType.High` | Raster images and view-render inserts in sheets are downsampled at this setting. `High` preserves detail in scanned drawings and rendered views embedded in sheets. `Medium` was the previous value but caused visible artefacts on raster-heavy sheets. |
 | `HiddenLineViews` | `HiddenLineViewsType.VectorProcessing` | Produces crisp vector lines in the PDF for views using hidden-line display. `RasterProcessing` converts everything to a raster bitmap and produces larger file sizes with blurry lines at zoom. |
-| `ColorDepth` | _not set here_ | Set separately by `SetColorMode` once per export based on `ExportRequest.IsColorEnabled`. `QualityDefaults` intentionally omits it to avoid overwriting the per-export color choice during per-group setup. |
+| `ColorDepth` | _not set here_ | Set separately by `SetColorMode` once per export based on `ExportRequest.IsColorEnabled`. `ApplyQualityParameters` intentionally omits it to avoid overwriting the per-export color choice during per-group setup. |
 | `HideScopeBoxes` | `true` | Scope boxes are construction aids, not part of the deliverable. Hiding them matches the default Revit print dialog setting. |
 | `HideCropBoundaries` | `true` | Crop boundaries are view construction artefacts. Printed sheets should not show them. |
 | `HideReforWorkPlanes` | `true` | Reference planes and work planes are construction aids; never printed in production. |

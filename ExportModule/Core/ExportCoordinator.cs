@@ -35,7 +35,7 @@ public class ExportCoordinator
         {
             ExportResult result = processor.Execute(uidoc, request);
 
-            if (result.IsSuccess && request.OpenFolderAfterExport && !string.IsNullOrEmpty(result.OutputPath))
+            if (result.IsSuccess && !string.IsNullOrEmpty(result.OutputPath))
             {
                 // Prefer the output itself if it's a directory (DWG: per-sheet folder,
                 // NWC/PDF: a file). If the path is a file, open its parent directory.
