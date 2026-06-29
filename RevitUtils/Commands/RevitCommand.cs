@@ -1,7 +1,7 @@
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 using CommonUtils.Commands;
-using CommonUtils.Logging;
+using RevitUtils.Helpers;
 using System.Reflection;
 
 namespace RevitUtils.Commands;
@@ -28,22 +28,7 @@ public abstract class RevitCommand<THandler> : IExternalCommand
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
-            ILegacyLogger? logger = TryGetLogger();
-            logger?.Error(ex, "Command {0} failed", typeof(THandler).Name);
-            message = ex.Message;
-            return Result.Failed;
-        }
-    }
-
-    private static ILegacyLogger? TryGetLogger()
-    {
-        try
-        {
-            return LogManager.GetLogger(typeof(THandler).FullName ?? typeof(THandler).Name);
-        }
-        catch
-        {
-            return null;
+            return CommandExecutionHelper.HandleCommandFailure<THandler>(ex, ref message);
         }
     }
 }

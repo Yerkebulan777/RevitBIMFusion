@@ -72,10 +72,12 @@ public class DwgExportProcessor(ILogger<DwgExportProcessor> logger, SheetExportS
         string expectedFile = Path.Combine(exportDir, $"{safeSheetName}.dwg");
 
         // doc.Export returns false on failure (no permissions, disk full,
-        // Revit internal error). ExportValidator.Verify with Func<bool>
+        // Revit internal error). FileValidator.Verify with Func<bool>
         // runs the export and checks File.Exists after — covers both the
         // return value and race conditions (antivirus quarantine, etc.).
-        return ExportValidator.Verify(
+        // Unlike the old ExportValidator, FileValidator.Verify uses bounded
+        // retry (VerifyFileWithRetry) to handle slow disk I/O.
+        return FileValidator.Verify(
             () => doc.Export(exportDir, safeSheetName, sheetIds, DefaultDwgOptions),
             expectedFile,
             logger);

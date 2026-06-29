@@ -4,6 +4,7 @@ using ExportModule.Core;
 using ExportModule.Infrastructure;
 using ExportModule.Processors;
 using ExportModule.Services;
+using Microsoft.Extensions.Logging;
 using RevitBIMFusion.Infrastructure.Worker;
 using System.IO;
 using WorkerBridge.Commands;
@@ -17,6 +18,10 @@ namespace RevitBIMFusion.Infrastructure;
 /// </summary>
 public static class AppServices
 {
+    private sealed class LogCategory
+    {
+    }
+
     // ── Singletons ──────────────────────────────────────────────────────
 
     private static IBimTaskExecutor? _executor;
@@ -108,15 +113,15 @@ public static class AppServices
     {
         try
         {
-            ILegacyLogger logger = LogManager.GetLogger(nameof(AppServices));
+            ILogger<LogCategory> logger = LoggerFactory.CreateLogger<LogCategory>();
 
             if (args.ExceptionObject is Exception ex)
             {
-                logger.Fatal(ex, "Domain unhandled exception");
+                logger.LogCritical(ex, "Domain unhandled exception");
             }
             else
             {
-                logger.Fatal("Domain unhandled exception: {0}", args.ExceptionObject);
+                logger.LogCritical("Domain unhandled exception: {ExceptionObject}", args.ExceptionObject);
             }
         }
         catch (Exception logEx)

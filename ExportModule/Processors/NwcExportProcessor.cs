@@ -80,9 +80,9 @@ public sealed class NwcExportProcessor(ILogger<NwcExportProcessor> logger, NwcVi
         string? exportDir = Path.GetDirectoryName(outputPath);
         string fileName = Path.GetFileNameWithoutExtension(outputPath);
 
-        // doc.Export is void (no return value); ExportValidator.Verify with Action
-        // runs the export and checks File.Exists after.
-        return ExportValidator.Verify(
+        // doc.Export is void (no return value); FileValidator.Verify with Action
+        // runs the export and checks File.Exists after (with bounded retry).
+        return FileValidator.Verify(
             () => doc.Export(exportDir, fileName, options),
             outputPath,
             logger);
