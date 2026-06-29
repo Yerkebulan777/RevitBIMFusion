@@ -22,7 +22,7 @@ public static class PrintSettingsManager
         public const bool MaskCoincidentLines = false;
         public const bool HideUnreferencedViewTags = true;
         public const bool ReplaceHalftoneWithThinLines = false;
-        
+
         public const MarginType MarginType = MarginType.PrinterLimit;
         public const RasterQualityType RasterQuality = RasterQualityType.High;
         public const PaperPlacementType PaperPlacement = PaperPlacementType.Margins;
@@ -93,7 +93,7 @@ public static class PrintSettingsManager
     {
         PrintManager printManager = doc.PrintManager;
 
-        IPrintSet setting = EnsureInSessionPrintSetting(printManager);
+        IPrintSetting printSetting = EnsureInSessionPrintSetting(printManager);
         ColorDepthType colorMode = isColorEnabled ? ColorDepthType.Color : ColorDepthType.BlackLine;
         printSetting.PrintParameters.ColorDepth = colorMode;
 

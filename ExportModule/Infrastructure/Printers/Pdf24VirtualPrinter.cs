@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using Microsoft.Win32;
 
 namespace ExportModule.Infrastructure.Printers;
