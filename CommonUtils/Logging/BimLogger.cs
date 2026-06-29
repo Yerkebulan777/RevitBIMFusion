@@ -12,7 +12,7 @@ public sealed class BimLogger
     private readonly string? _filePath;
     private readonly object _lock = new();
     private const string DateFormat = "yyyy-MM-dd HH:mm:ss";
-    private static readonly Encoding _utf8NoBom = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
+    private static readonly Encoding _utf8NoBom = new UTF8Encoding(false);
 
     public BimLogger(string filePath, bool overwriteOnInit = true)
     {
