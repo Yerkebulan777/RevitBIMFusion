@@ -20,7 +20,7 @@ public static class SheetFormatGrouper
     private const int SheetSizeToleranceMm = 5;
 
     /// <summary>Группирует листы по формату.</summary>
-    public static IReadOnlyList<SheetFormatGroup> Group(IEnumerable<SheetModel> sheets, ILogger logger)
+    public static IReadOnlyList<SheetFormatGroup> Group(IReadOnlyCollection<SheetModel> sheets, ILogger logger)
     {
         Dictionary<(string FormatName, PageOrientationType Orientation), SheetFormatGroup> groups = [];
 
@@ -43,7 +43,7 @@ public static class SheetFormatGrouper
 
         List<SheetFormatGroup> result = [.. groups.Values];
 
-        logger.LogInformation("Grouped {SheetCount} sheets into {GroupCount} format groups", sheets.Count(), result.Count);
+        logger.LogInformation("Grouped {SheetCount} sheets into {GroupCount} format groups", sheets.Count, result.Count);
 
         // Состав групп: "A2 Landscape=23; A1 Portrait=10; ..." — диагностика распределения листов по форматам.
         if (logger.IsEnabled(LogLevel.Debug))

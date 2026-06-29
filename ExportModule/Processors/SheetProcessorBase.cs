@@ -20,11 +20,11 @@ public abstract class SheetProcessorBase(ILogger logger) : IExportProcessor
 
         request = request with { IsColorEnabled = SectionColorResolver.IsColorEnabled(exportDirectory) };
 
-        logger.LogInformation("Exporting sheets to {ExportDirectory}",  exportDirectory);
+        logger.LogInformation("Exporting sheets to {ExportDirectory}", exportDirectory);
 
-        IEnumerable<SheetModel> sheets = SheetModelHelper.GetSheetModels(uidoc.Document);
+        List<SheetModel> sheets = [.. SheetModelHelper.GetSheetModels(uidoc.Document)];
 
-        if (!sheets.Any())
+        if (sheets.Count == 0)
         {
             return ExportResult.Failure("No valid sheets found for export");
         }
@@ -34,6 +34,6 @@ public abstract class SheetProcessorBase(ILogger logger) : IExportProcessor
 
     protected abstract string GetExportDirectory(ExportRequest request);
 
-    protected abstract ExportResult ExportCore(Document doc, IEnumerable<SheetModel> sheets, ExportRequest request);
+    protected abstract ExportResult ExportCore(Document doc, IReadOnlyCollection<SheetModel> sheets, ExportRequest request);
 
 }

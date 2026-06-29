@@ -221,6 +221,7 @@ All processors write to `{BaseExportDirectory}\{FolderName}\`. By default, `Expo
 - All dispatched export commands use `TransactionMode.ReadOnly`; PDF/DWG/NWC export does not require a command-level transaction.
 - No `async/await` in `Execute`; Revit commands run on the UI thread.
 - All PDF/DWG processors load sheets through `SheetModelHelper.GetSheetModels(doc)`.
+- `SheetProcessorBase` materializes sheets once; downstream services reuse the resulting `IReadOnlyCollection` without copying.
 - Missing, empty, or whitespace-only `SheetName` is an export error, not a warning and not a fallback to `SheetNumber`.
 - Operation errors are accumulated through `ErrorCollector` and returned as one `ExportResult.Failure(...)`.
 - `SheetName` error messages must include at least `SheetNumber`.

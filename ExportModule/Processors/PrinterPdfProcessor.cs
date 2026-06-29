@@ -26,10 +26,8 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
     /// <summary>Доступен, если установлен хотя бы один виртуальный принтер.</summary>
     public override bool CanExport(UIDocument uidoc) => VirtualPrinterQueue.AnyPrinterInstalled();
 
-    protected override ExportResult ExportCore(Document doc, IEnumerable<SheetModel> sheets, ExportRequest request)
+    protected override ExportResult ExportCore(Document doc, IReadOnlyCollection<SheetModel> sheets, ExportRequest request)
     {
-        // Материализуем один раз: SheetFormatGrouper и MergeAndReturn ниже перечисляют коллекцию.
-        List<SheetModel> sheetList = sheets.ToList();
         string tempPath = request.TempDirectory;
 
         string exportDir = GetExportDirectory(request);
@@ -55,7 +53,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
 
         PrintSettingsManager.SetColorMode(doc, request.IsColorEnabled);
 
-        IReadOnlyList<SheetFormatGroup> groups = SheetFormatGrouper.Group(sheetList, logger);
+        IReadOnlyList<SheetFormatGroup> groups = SheetFormatGrouper.Group(sheets, logger);
 
         try
         {
@@ -70,7 +68,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
         }
 
         // Шаг 5: Слить temp-файлы и вернуть результат
-        return MergeAndReturn(doc, exportDir, sheetList.Count, groups.Count, printed, request.RevitFileName, errors);
+        return MergeAndReturn(doc, exportDir, sheets.Count, groups.Count, printed, request.RevitFileName, errors);
     }
 
     private PrintManager SetupPrintManager(Document doc, VirtualPrinterBase printer, string tempPath)
