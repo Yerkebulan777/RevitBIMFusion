@@ -1,4 +1,3 @@
-using Microsoft.Extensions.Logging;
 using System.IO;
 
 namespace CommonUtils.Logging;
@@ -65,77 +64,6 @@ public static class LogManager
         lock (_initLock)
         {
             _logger = null;
-        }
-    }
-
-    /// <summary>Returns a fallback logger by name for the unhandled-exception hook.</summary>
-    public static ILegacyLogger GetLogger(string name) => name is null
-        ? throw new ArgumentNullException(nameof(name))
-        : new BimLegacyLogger(name);
-}
-
-/// <summary>Minimal fallback logger for the unhandled-exception hook.</summary>
-public interface ILegacyLogger
-{
-    public void Trace(string message, params object?[] args);
-    public void Debug(string message, params object?[] args);
-    public void Info(string message, params object?[] args);
-    public void Warn(string message, params object?[] args);
-    public void Warn(Exception exception, string message, params object?[] args);
-    public void Error(string message, params object?[] args);
-    public void Error(Exception exception, string message, params object?[] args);
-    public void Fatal(string message, params object?[] args);
-    public void Fatal(Exception exception, string message, params object?[] args);
-}
-
-// WHY: контракт ILegacyLogger (поверхность для хука необработанных исключений без MEL-зависимости)
-internal sealed class BimLegacyLogger : ILegacyLogger
-{
-    private readonly string _name;
-
-    internal BimLegacyLogger(string name)
-    {
-        _name = name;
-    }
-
-    public void Trace(string message, params object?[] args) => Write(LogLevel.Trace, message, args, null);
-    public void Debug(string message, params object?[] args) => Write(LogLevel.Debug, message, args, null);
-    public void Info(string message, params object?[] args) => Write(LogLevel.Information, message, args, null);
-    public void Warn(string message, params object?[] args) => Write(LogLevel.Warning, message, args, null);
-    public void Warn(Exception exception, string message, params object?[] args) => Write(LogLevel.Warning, message, args, exception);
-    public void Error(string message, params object?[] args) => Write(LogLevel.Error, message, args, null);
-    public void Error(Exception exception, string message, params object?[] args) => Write(LogLevel.Error, message, args, exception);
-    public void Fatal(string message, params object?[] args) => Write(LogLevel.Critical, message, args, null);
-    public void Fatal(Exception exception, string message, params object?[] args) => Write(LogLevel.Critical, message, args, exception);
-
-    private void Write(LogLevel level, string message, object?[] args, Exception? exception)
-    {
-        try
-        {
-            BimLogger logger = LogManager.ResolveLogger(_name);
-            string formatted = FormatMessage(message, args);
-            logger.Write(DateTime.Now, level, _name, formatted, exception);
-        }
-        catch (Exception ex)
-        {
-            Console.WriteLine($"[BimLog] Write failed for '{_name}': {ex.Message}");
-        }
-    }
-
-    private static string FormatMessage(string message, object?[] args)
-    {
-        if (args is null || args.Length == 0)
-        {
-            return message ?? string.Empty;
-        }
-
-        try
-        {
-            return string.Format(System.Globalization.CultureInfo.InvariantCulture, message ?? string.Empty, args);
-        }
-        catch
-        {
-            return message ?? string.Empty;
         }
     }
 }

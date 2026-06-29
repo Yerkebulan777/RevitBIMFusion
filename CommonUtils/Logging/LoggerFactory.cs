@@ -7,7 +7,7 @@ namespace CommonUtils.Logging;
 /// </summary>
 public static class LoggerFactory
 {
-    private static readonly LogProvider _provider = new(LogManager.ResolveLogger, writeToDebug: false);
+    private static readonly LogProvider _provider = new(LogManager.ResolveLogger);
 
     /// <summary>
     /// Возвращает единственный ILogger категории T.

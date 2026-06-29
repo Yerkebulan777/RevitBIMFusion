@@ -1,7 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
     <PropertyGroup>
-        <UseWPF>true</UseWPF>
     </PropertyGroup>
 
     <!-- Microsoft.Extensions.Logging.Abstractions is used only for ILogger<T> surface.

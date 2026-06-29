@@ -21,7 +21,6 @@ public static class FileValidator
 
     /// <summary>
     /// Выполняет экспорт (через <c>Func&lt;bool&gt;</c>) и проверяет создание файла с bounded retry.
-    /// Единый API вместо <c>ExportValidator.Verify</c>.
     /// </summary>
     public static bool Verify(Func<bool> exportAction, string expectedPath, ILogger logger)
     {
@@ -36,7 +35,6 @@ public static class FileValidator
 
     /// <summary>
     /// Выполняет экспорт (через <c>Action</c>, void) и проверяет создание файла с bounded retry.
-    /// Единый API вместо <c>ExportValidator.Verify</c>.
     /// </summary>
     public static bool Verify(Action exportAction, string expectedPath, ILogger logger)
     {

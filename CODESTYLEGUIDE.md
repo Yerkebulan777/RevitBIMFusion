@@ -111,7 +111,7 @@ var handler = HandlerRegistry.Resolve<THandler>();
 
 A wrapper is acceptable when it exists to satisfy one of the following external contracts. In every such case, the method MUST carry a `// WHY:` comment in Russian naming the contract; no XML-doc, no remarks.
 
-- **Interface contract** — the method exists only because an external interface (`ILegacyLogger`, `ILogger<T>`, `IExternalCommand`, …) requires it. Example: `BimLegacyLogger` has 9 pass-through methods that all forward to `Write(...)`; they exist because `ILegacyLogger` declares them and the unhandled-exception hook needs ILegacyLogger-style calls without an MEL dependency. Collapse them only if the interface is also collapsed.
+- **Interface contract** — the method exists only because an external interface (`ILogger<T>`, `IExternalCommand`, …) requires it. Collapse the wrapper only if the interface is also collapsed.
 - **DI seam** — a thin adapter from a concrete class to an interface registered in the composition root. Mark it `internal sealed` if the seam is private; collapse it when the seam is removed.
 - **Cross-version stability** — a `RevitUtils` helper that exposes a Nice3point.RevitExtensions API on every supported Revit version. Per `RevitUtils/AGENTS.md`, these cannot be deleted or renamed without an `[Obsolete]` + forwarding shim, so a thin pass-through is the correct maintenance state until the shim is consumed.
 - **`override` базового виртуального метода** — `ToString()`, `Equals(object)`, `Dispose()`, `GetHashCode()` и т.п. Это контракт `System.Object` / `IDisposable`, не wrapper. Не рефакторить «чтобы убрать обёртку».
@@ -283,7 +283,7 @@ catch { }
 - **Single Responsibility** — each class and method has one job.
 - **Dependency Inversion** — dependencies come through constructor injection, not `new` or statics.
 - **Wrapper-класс, который только делегирует вызовы в другой класс без добавления логики — нарушение DRY/SRP.** Промежуточный слой без поведения — это лишний indirection. Исключения и формальные правила — см. [Wrapper methods](#wrapper-methods) выше. Краткий список легитимных причин оставить wrapper-класс:
-  - контракт внешнего интерфейса (например, `BimLegacyLogger` для `ILegacyLogger` или `LoggerFactory.LoggerAdapter<T>` для MEL `ILogger<T>`);
+  - контракт внешнего интерфейса (например, `LoggerFactory.LoggerAdapter<T>` для MEL `ILogger<T>`);
   - DI-шов между конкретным классом и интерфейсом в composition root;
   - стабилизационный фасад для cross-Revit-version compat в `RevitUtils` (см. `RevitUtils/AGENTS.md`).
   
@@ -335,10 +335,6 @@ public X Method() => Other.X();
 Примеры:
 
 ```csharp
-// WHY: контракт ILegacyLogger (поверхность для хука необработанных исключений без MEL-зависимости)
-public void Error(Exception exception, string message, params object?[] args)
-    => Write(BimLogLevel.Error, message, args, exception);
-
 // WHY: обязательный MEL-адаптер ILogger<T> поверх ILogger
 public bool IsEnabled(LogLevel logLevel) => _inner.IsEnabled(logLevel);
 ```

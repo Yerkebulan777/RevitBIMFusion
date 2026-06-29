@@ -5,10 +5,7 @@ using RevitUtils.Models;
 namespace ExportModule.Services;
 
 /// <summary>Результат пакетного экспорта листов.</summary>
-public sealed record SheetExportBatchResult(int SuccessCount, int TotalCount, int SkippedCount, ErrorCollector Errors)
-{
-    public bool HasFailures => Errors.HasErrors;
-}
+public sealed record SheetExportBatchResult(int SuccessCount, int TotalCount, int SkippedCount, ErrorCollector Errors);
 
 /// <summary>Итерация по листам с единообразной обработкой ошибок.</summary>
 public sealed class SheetExportService(ILogger<SheetExportService> logger)
