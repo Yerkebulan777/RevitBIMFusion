@@ -1,3 +1,4 @@
+using CommonUtils.FileSystem;
 using Microsoft.Extensions.Logging;
 using System.Globalization;
 using System.IO;
@@ -8,52 +9,26 @@ namespace CommonUtils.Logging;
 /// <summary>Thread-safe file logger. All output goes to a single RevitBIMFusion.log.</summary>
 public sealed class BimLogger
 {
-    private const string DateFormat = "yyyy-MM-dd HH:mm:ss";
-
-    private static readonly Encoding Utf8NoBom = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
-    private readonly string _filePath;
+    private readonly string? _filePath;
     private readonly object _lock = new();
+    private const string DateFormat = "yyyy-MM-dd HH:mm:ss";
+    private static readonly Encoding _utf8NoBom = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
 
     public BimLogger(string filePath, bool overwriteOnInit = true)
     {
-        if (string.IsNullOrWhiteSpace(filePath))
-        {
-            throw new ArgumentException("File path must not be empty.", nameof(filePath));
-        }
-
-        _filePath = filePath;
-
-        string dir = Path.GetDirectoryName(filePath) ?? Directory.GetCurrentDirectory();
-        _ = Directory.CreateDirectory(dir);
+        _filePath = filePath ?? throw new ArgumentNullException(nameof(filePath));
 
         if (overwriteOnInit)
         {
-            try
-            {
-                File.Delete(filePath);
-            }
-            catch
-            {
-                // File locked by reader — append to existing file.
-            }
+            PathHelper.DeleteExistsFile(filePath);
         }
+
+        _ = PathHelper.EnsureCreated(Path.GetDirectoryName(filePath));
     }
 
-    /// <summary>Writes a session boundary banner to the log file.</summary>
-    public void WriteBanner(string text)
-    {
-        string line = $"══ {text} ══";
-        try
-        {
-            WriteLine(line);
-        }
-        catch
-        {
-            // Best-effort logging — never throw from a logger.
-        }
-    }
-
-    /// <summary>Appends a log record and flushes to disk. Thread-safe.</summary>
+    /// <summary>
+    /// Appends a log record and flushes to disk. Thread-safe.
+    /// </summary>
     public void Write(DateTime timestamp, LogLevel level, string logger, string message, Exception? exception)
     {
         string line = FormatLine(timestamp, level, logger, message, exception);
@@ -71,6 +46,7 @@ public sealed class BimLogger
     private static string FormatLine(DateTime timestamp, LogLevel level, string logger, string message, Exception? exception)
     {
         var sb = new StringBuilder(256);
+
         _ = sb.Append(timestamp.ToString(DateFormat, CultureInfo.InvariantCulture));
         _ = sb.Append(' ');
         _ = sb.Append(LevelCode(level));
@@ -109,13 +85,13 @@ public sealed class BimLogger
 
     private static string LevelCode(LogLevel level) => level switch
     {
-        LogLevel.Trace => "TRC",
-        LogLevel.Debug => "DBG",
         LogLevel.Information => "INF",
         LogLevel.Warning => "WRN",
+        LogLevel.Trace => "TRC",
+        LogLevel.Debug => "DBG",
         LogLevel.Error => "ERR",
         LogLevel.Critical => "FTL",
-        _ => "INF",
+        _ => "DBG",
     };
 
     private void WriteLine(string line)
@@ -124,7 +100,7 @@ public sealed class BimLogger
         {
             try
             {
-                File.AppendAllText(_filePath, line + Environment.NewLine, Utf8NoBom);
+                File.AppendAllText(_filePath, line + Environment.NewLine, _utf8NoBom);
             }
             catch
             {

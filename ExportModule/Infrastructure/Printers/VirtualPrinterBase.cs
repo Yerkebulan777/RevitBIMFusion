@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Win32;
 using System.ComponentModel;
 using System.Security;
+
 using SysPrinterSettings = System.Drawing.Printing.PrinterSettings;
 
 namespace ExportModule.Infrastructure.Printers;
@@ -33,19 +34,24 @@ internal abstract class VirtualPrinterBase
         }
     }
 
-    /// <summary>Настраивает реестр принтера для headless-экспорта.</summary>
+    /// <summary>
+    /// Настраивает реестр принтера для headless-экспорта.
+    /// </summary>
     public abstract void Initialize(string outputDirectory);
 
-    /// <summary>Восстанавливает настройки реестра по умолчанию.</summary>
+    /// <summary>
+    /// Восстанавливает настройки реестра по умолчанию.
+    /// </summary>
     public abstract void ResetToDefaults();
 
-    /// <summary>Открывает (создаёт) ключ реестра для настройки принтера. Бросает с понятным сообщением при отказе доступа.</summary>
+    /// <summary>
+    /// Открывает (создаёт) ключ реестра для настройки принтера.
+    /// </summary>
     protected static RegistryKey OpenKeyOrThrow(string path)
     {
         try
         {
-            return Registry.CurrentUser.CreateSubKey(path, RegistryKeyPermissionCheck.ReadWriteSubTree)
-                ?? throw new InvalidOperationException($"Registry path not accessible: {path}");
+            return Registry.CurrentUser.CreateSubKey(path, RegistryKeyPermissionCheck.ReadWriteSubTree) ?? throw new InvalidOperationException($"Registry path not accessible: {path}");
         }
         catch (SecurityException ex)
         {
@@ -57,7 +63,10 @@ internal abstract class VirtualPrinterBase
         }
     }
 
-    /// <summary>Открывает ключ реестра для восстановления настроек. Молча возвращает null при отказе доступа — это не должно прерывать экспорт.</summary>
+    /// <summary>
+    /// Открывает ключ реестра для восстановления настроек.
+    /// Молча возвращает null при отказе доступа — это не должно прерывать экспорт.
+    /// </summary>
     protected static RegistryKey? TryOpenKeyForRestore(string path)
     {
         try

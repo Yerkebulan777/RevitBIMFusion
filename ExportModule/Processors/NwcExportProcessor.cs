@@ -1,26 +1,18 @@
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 using CommonUtils.FileSystem;
-using CommonUtils.Helpers;
 using ExportModule.Core;
 using ExportModule.Services;
 using Microsoft.Extensions.Logging;
 using Nice3point.Revit.Extensions;
-using RevitUtils.Helpers;
 
 namespace ExportModule.Processors;
 
-public sealed class NwcExportProcessor(ILogger<NwcExportProcessor> logger) : IExportProcessor
+public sealed class NwcExportProcessor(ILogger<NwcExportProcessor> logger, NwcViewService viewService) : IExportProcessor
 {
     public ExportType Type => ExportType.Nwc;
     private const string FileExtension = ".nwc";
     private const string FolderName = "05_NWC";
-
-    private static readonly BuiltInCategory[] _categoriesToHide =
-    [
-        BuiltInCategory.OST_MassForm,
-        BuiltInCategory.OST_Lines
-    ];
 
     /// <summary>NWC не использует листы. Execute полностью переопределён.</summary>
     public ExportResult Execute(UIDocument uidoc, ExportRequest request)
@@ -29,7 +21,7 @@ public sealed class NwcExportProcessor(ILogger<NwcExportProcessor> logger) : IEx
 
         string exportDir = PathHelper.EnsureCreated(Path.Combine(request.BaseExportDirectory, FolderName));
 
-        (View3D? view, bool wasCreated) = Prepare3DView(uidoc.Document);
+        (View3D? view, bool wasCreated) = viewService.PrepareForExport(uidoc.Document);
 
         if (view is null)
         {
@@ -39,10 +31,7 @@ public sealed class NwcExportProcessor(ILogger<NwcExportProcessor> logger) : IEx
         string outputPath = Path.Combine(exportDir, $"{request.RevitFileName}{FileExtension}");
         bool succeeded = RunNwcExport(uidoc.Document, view, outputPath);
 
-        if (wasCreated && !succeeded && view.IsValidObject)
-        {
-            CleanupTemporaryView(uidoc.Document, view);
-        }
+        viewService.CleanupFailedExport(uidoc.Document, view, wasCreated && !succeeded);
 
         return succeeded
             ? ExportResult.Success(outputPath)
@@ -72,20 +61,6 @@ public sealed class NwcExportProcessor(ILogger<NwcExportProcessor> logger) : IEx
         return true;
     }
 
-    private (View3D? View, bool WasCreated) Prepare3DView(Document doc)
-    {
-        const string viewName = "3DNavisView";
-
-        (View3D? view, bool wasCreated) = FindOrCreate3DView(doc, viewName);
-
-        if (view is not null)
-        {
-            Configure3DView(doc, view);
-        }
-
-        return (view, wasCreated);
-    }
-
     private bool RunNwcExport(Document doc, View3D view, string outputPath)
     {
         NavisworksExportOptions options = new()
@@ -105,124 +80,11 @@ public sealed class NwcExportProcessor(ILogger<NwcExportProcessor> logger) : IEx
         string? exportDir = Path.GetDirectoryName(outputPath);
         string fileName = Path.GetFileNameWithoutExtension(outputPath);
 
-        doc.Export(exportDir, fileName, options);
-
-        bool fileExists = File.Exists(outputPath);
-
-        if (!fileExists)
-        {
-            logger.LogWarning("NWC doc.Export completed but file was not created at {OutputPath}", outputPath);
-        }
-
-        return fileExists;
-    }
-
-    private (View3D? view, bool wasCreated) FindOrCreate3DView(Document doc, string viewName)
-    {
-        using FilteredElementCollector allViews = doc.CollectElements();
-        View3D? existing = allViews.OfClass<View3D>().Cast<View3D>()
-            .LastOrDefault(view => !view.IsTemplate && view.Name.SimilarityTo(viewName) > 0.5);
-
-        if (existing != null)
-        {
-            logger.LogDebug("Using existing 3D view '{ViewName}'", viewName);
-            return (existing, false);
-        }
-
-        try
-        {
-            View3D created = ViewHelper.Create3DView(doc, viewName, logger);
-            logger.LogDebug("Created new 3D view '{ViewName}'", viewName);
-            return (created, true);
-        }
-        catch (Autodesk.Revit.Exceptions.ApplicationException ex)
-        {
-            logger.LogWarning(ex, "Failed to create 3D view '{ViewName}', falling back to first available", viewName);
-            return (null, false);
-        }
-    }
-
-    private void Configure3DView(Document doc, View3D view)
-    {
-        using Transaction transaction = new(doc, "Configure 3D view for NWC export");
-
-        _ = transaction.Start();
-
-        try
-        {
-            view.DetailLevel = ViewDetailLevel.Fine;
-            view.DisplayStyle = DisplayStyle.ShadingWithEdges;
-
-            foreach (BuiltInCategory category in _categoriesToHide)
-            {
-                ElementId categoryId = new(category);
-                if (view.CanCategoryBeHidden(categoryId))
-                {
-                    view.SetCategoryHidden(categoryId, true);
-                }
-            }
-
-            HideElementsWithNamePrefix(doc, view, "#");
-
-            _ = transaction.Commit();
-            logger.LogDebug("Configured 3D view '{ViewName}'", view.Name);
-        }
-        catch (Autodesk.Revit.Exceptions.ApplicationException ex)
-        {
-            _ = transaction.RollBack();
-            logger.LogWarning(ex, "Failed to configure 3D view '{ViewName}'", view.Name);
-        }
-    }
-
-    private void HideElementsWithNamePrefix(Document doc, View view, string prefix)
-    {
-        try
-        {
-            using FilteredElementCollector viewCollector = doc.CollectElements(view.Id);
-            // Материализуем в List: view.HideElements требует IList<ElementId>,
-            // а ленивый коллектор может пересечь границу транзакции.
-            var elementsToHide = viewCollector
-                .WhereElementIsNotElementType()
-                .Where(e => e.Name is not null && e.Name.StartsWith(prefix, System.StringComparison.Ordinal))
-                .Select(e => e.Id)
-                .ToList();
-
-            if (elementsToHide.Count == 0)
-            {
-                return;
-            }
-
-            // view.HideElements может бросить "cannot modify document in read-only mode"
-            // или "element already hidden" — узкий catch даёт точную диагностику
-            // без прерывания внешней транзакции Configure3DView.
-            try
-            {
-                view.HideElements(elementsToHide);
-                logger.LogDebug("Hidden {Count} elements with name prefix '{Prefix}'", elementsToHide.Count, prefix);
-            }
-            catch (Autodesk.Revit.Exceptions.ApplicationException ex)
-            {
-                logger.LogWarning(ex, "HideElements rejected {Count} elements with name prefix '{Prefix}'; continuing", elementsToHide.Count, prefix);
-            }
-        }
-        catch (Autodesk.Revit.Exceptions.ApplicationException ex)
-        {
-            logger.LogWarning(ex, "Failed to enumerate elements for name prefix '{Prefix}'", prefix);
-        }
-    }
-
-    private void CleanupTemporaryView(Document doc, View3D view)
-    {
-        try
-        {
-            using Transaction tx = new(doc, "Clean up NWC export view");
-            _ = tx.Start();
-            _ = doc.Delete(view.Id);
-            _ = tx.Commit();
-        }
-        catch (Autodesk.Revit.Exceptions.ApplicationException ex)
-        {
-            logger.LogError(ex, "Failed to clean up temporary 3D view (leak)");
-        }
+        // doc.Export is void (no return value); ExportValidator.Verify with Action
+        // runs the export and checks File.Exists after.
+        return ExportValidator.Verify(
+            () => doc.Export(exportDir, fileName, options),
+            outputPath,
+            logger);
     }
 }

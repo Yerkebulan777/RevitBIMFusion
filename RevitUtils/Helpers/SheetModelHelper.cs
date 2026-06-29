@@ -129,6 +129,18 @@ public static class SheetModelHelper
 
     public static bool HasSheets(Document doc) => doc.CollectElements().OfClass<ViewSheet>().Any();
 
+    /// <summary>Сортирует листы в порядке Project Browser.</summary>
+    public static List<SheetModel> OrderByBrowser(Document doc, IReadOnlyCollection<SheetModel> sheets)
+    {
+        Dictionary<ElementId, SheetModel> sheetByViewId = sheets.ToDictionary(sheet => sheet.SheetId);
 
+        List<ViewSheet> viewSheets = sheets
+            .Select(sheet => doc.GetElement(sheet.SheetId))
+            .OfType<ViewSheet>()
+            .ToList();
 
+        IEnumerable<ViewSheet> orderedViews = doc.GetOrderedSheets(viewSheets, excludePlaceholders: false);
+
+        return orderedViews.Select(view => sheetByViewId[view.Id]).ToList();
+    }
 }

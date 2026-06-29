@@ -4,9 +4,9 @@ using System.IO;
 namespace CommonUtils.Logging;
 
 /// <summary>Facade for managing the single log file lifecycle.</summary>
-public static class BimLogManager
+public static class LogManager
 {
-    private static readonly object InitLock = new();
+    private static readonly object _initLock = new();
     private static BimLogger? _logger;
     private static int _initialized;
 
@@ -18,7 +18,7 @@ public static class BimLogManager
             throw new ArgumentException("Log directory must not be empty.", nameof(logDirectory));
         }
 
-        lock (InitLock)
+        lock (_initLock)
         {
             Shutdown();
 
@@ -38,10 +38,7 @@ public static class BimLogManager
         }
     }
 
-    /// <summary>Returns the main logger. Used by MEL provider and legacy logger.</summary>
-    public static BimLogger ResolveLogger(string categoryName) => GetMain();
-
-    private static BimLogger GetMain()
+    public static BimLogger ResolveLogger(string categoryName)
     {
         if (_logger is null)
         {
@@ -57,19 +54,6 @@ public static class BimLogManager
         return _logger;
     }
 
-    /// <summary>Writes a session boundary banner to the log file.</summary>
-    public static void WriteBanner(string text)
-    {
-        try
-        {
-            GetMain().WriteBanner(text);
-        }
-        catch
-        {
-            // Never throw from a logger.
-        }
-    }
-
     /// <summary>Disposes the logger. Idempotent.</summary>
     public static void Shutdown()
     {
@@ -78,20 +62,20 @@ public static class BimLogManager
             return;
         }
 
-        lock (InitLock)
+        lock (_initLock)
         {
             _logger = null;
         }
     }
 
-    /// <summary>Returns an NLog-compatible logger by name.</summary>
-    public static IBimLegacyLogger GetLogger(string name) => name is null
+    /// <summary>Returns a fallback logger by name for the unhandled-exception hook.</summary>
+    public static ILegacyLogger GetLogger(string name) => name is null
         ? throw new ArgumentNullException(nameof(name))
         : new BimLegacyLogger(name);
 }
 
-/// <summary>Minimal NLog-compatible logger for the unhandled-exception hook.</summary>
-public interface IBimLegacyLogger
+/// <summary>Minimal fallback logger for the unhandled-exception hook.</summary>
+public interface ILegacyLogger
 {
     public void Trace(string message, params object?[] args);
     public void Debug(string message, params object?[] args);
@@ -104,8 +88,8 @@ public interface IBimLegacyLogger
     public void Fatal(Exception exception, string message, params object?[] args);
 }
 
-// WHY: контракт IBimLegacyLogger (NLog-совместимая поверхность для хука необработанных исключений)
-internal sealed class BimLegacyLogger : IBimLegacyLogger
+// WHY: контракт ILegacyLogger (поверхность для хука необработанных исключений без MEL-зависимости)
+internal sealed class BimLegacyLogger : ILegacyLogger
 {
     private readonly string _name;
 
@@ -128,7 +112,7 @@ internal sealed class BimLegacyLogger : IBimLegacyLogger
     {
         try
         {
-            BimLogger logger = BimLogManager.ResolveLogger(_name);
+            BimLogger logger = LogManager.ResolveLogger(_name);
             string formatted = FormatMessage(message, args);
             logger.Write(DateTime.Now, level, _name, formatted, exception);
         }

@@ -7,7 +7,7 @@ namespace CommonUtils.Logging;
 /// </summary>
 public static class LoggerFactory
 {
-    private static readonly LogProvider _provider = new(BimLogManager.ResolveLogger, writeToDebug: false);
+    private static readonly LogProvider _provider = new(LogManager.ResolveLogger, writeToDebug: false);
 
     /// <summary>
     /// Возвращает единственный ILogger категории T.
@@ -18,15 +18,13 @@ public static class LoggerFactory
     {
         internal static readonly ILogger<T> _instance = new LoggerAdapter<T>(_provider.CreateLogger(typeof(T).FullName ?? typeof(T).Name));
 
-        // WHY: обязательный MEL-адаптер ILogger<T> поверх ILogger
-        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
-            => _logger.Log(logLevel, eventId, state, exception, formatter);
+        // обязательный MEL-адаптер ILogger<T> поверх ILogger
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) => _logger.Log(logLevel, eventId, state, exception, formatter);
 
-        // WHY: обязательный MEL-адаптер ILogger<T> поверх ILogger
+        // обязательный MEL-адаптер ILogger<T> поверх ILogger
         public bool IsEnabled(LogLevel logLevel) => _logger.IsEnabled(logLevel);
 
-        // WHY: обязательный MEL-адаптер ILogger<T> поверх ILogger
-        public IDisposable? BeginScope<TState>(TState state) where TState : notnull
-            => _logger.BeginScope(state);
+        // обязательный MEL-адаптер ILogger<T> поверх ILogger
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => _logger.BeginScope(state);
     }
 }

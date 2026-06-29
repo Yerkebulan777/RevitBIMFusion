@@ -9,6 +9,7 @@ using System.IO;
 using WorkerBridge.Commands;
 using WorkerBridge.Core;
 
+
 namespace RevitBIMFusion.Infrastructure;
 
 /// <summary>Composition root. Создаёт синглтоны и резолвит хендлеры команд.</summary>
@@ -47,8 +48,11 @@ public static class AppServices
                 LoggerFactory.CreateLogger<DwgExportProcessor>(),
                 sheetExportService);
 
+            var nwcViewService = new NwcViewService(LoggerFactory.CreateLogger<NwcViewService>());
+
             var nwcProcessor = new NwcExportProcessor(
-                LoggerFactory.CreateLogger<NwcExportProcessor>());
+                LoggerFactory.CreateLogger<NwcExportProcessor>(),
+                nwcViewService);
 
             var pdfProcessor = new PrinterPdfProcessor(
                 LoggerFactory.CreateLogger<PrinterPdfProcessor>(),
@@ -89,11 +93,7 @@ public static class AppServices
     {
         string documentsPath = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
         string logDir = Path.Combine(documentsPath, "RevitBIMFusion");
-
-        // Single log file (RevitBIMFusion.log), reset on every host start.
-        BimLogManager.Configure(logDir);
-        BimLogManager.WriteBanner($"Session started | {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
-
+        LogManager.Configure(logDir);
         HookUnhandledExceptions();
     }
 
@@ -103,7 +103,7 @@ public static class AppServices
     {
         try
         {
-            IBimLegacyLogger logger = BimLogManager.GetLogger(nameof(AppServices));
+            ILegacyLogger logger = LogManager.GetLogger(nameof(AppServices));
             if (args.ExceptionObject is Exception ex)
             {
                 logger.Fatal(ex, "Domain unhandled exception");
@@ -121,11 +121,11 @@ public static class AppServices
 
         try
         {
-            BimLogManager.Shutdown();
+            LogManager.Shutdown();
         }
         catch (Exception shutdownEx)
         {
-            System.Diagnostics.Debug.WriteLine($"BimLogManager.Shutdown failed: {shutdownEx}");
+            System.Diagnostics.Debug.WriteLine($"LogManager.Shutdown failed: {shutdownEx}");
         }
     }
 }

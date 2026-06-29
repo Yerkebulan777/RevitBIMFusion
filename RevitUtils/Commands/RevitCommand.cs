@@ -28,18 +28,18 @@ public abstract class RevitCommand<THandler> : IExternalCommand
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
-            IBimLegacyLogger? logger = TryGetLogger();
+            ILegacyLogger? logger = TryGetLogger();
             logger?.Error(ex, "Command {0} failed", typeof(THandler).Name);
             message = ex.Message;
             return Result.Failed;
         }
     }
 
-    private static IBimLegacyLogger? TryGetLogger()
+    private static ILegacyLogger? TryGetLogger()
     {
         try
         {
-            return BimLogManager.GetLogger(typeof(THandler).FullName ?? typeof(THandler).Name);
+            return LogManager.GetLogger(typeof(THandler).FullName ?? typeof(THandler).Name);
         }
         catch
         {

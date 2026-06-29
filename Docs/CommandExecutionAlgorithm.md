@@ -79,7 +79,7 @@ Revit.exe Р·Р°РїСѓСЃРєР°РµС‚СЃСЏ (Worker-РѕСЂРєРµ
 1. `ToolkitResolveScope.Enter(GetType())` вЂ” СЂРµС„Р»РµРєС‚РёРІРЅС‹Р№ РјРѕСЃС‚ Рє `Nice3point.Revit.Toolkit.Helpers.ResolveHelper.BeginAssemblyResolveScope`. РќР° R23+ СЂРµР·РѕР»РІРёС‚ СЃР±РѕСЂРєРё РёР· РїР°РїРєРё РїР»Р°РіРёРЅР°; РЅР° R19 РјРµС‚РѕРґ РІ С‚СѓР»РєРёС‚Рµ РѕС‚СЃСѓС‚СЃС‚РІСѓРµС‚ в†’ `NoOpDisposable`, С€Р°Рі С‚РёС…Рѕ РїСЂРѕРїСѓСЃРєР°РµС‚СЃСЏ.
 2. `THandler handler = HandlerRegistry.Resolve<THandler>()`.
 3. `handler.Execute(commandData, out message)` вЂ” `ExternalCommandData` РїРµСЂРµРґР°С‘С‚СЃСЏ РЅР°РїСЂСЏРјСѓСЋ; `CommandContext.Create()` **РЅРµ РІС‹Р·С‹РІР°РµС‚СЃСЏ** (РЅРµС‚ С‚СЂРµР±РѕРІР°РЅРёСЏ Рє РѕС‚РєСЂС‹С‚РѕРјСѓ РґРѕРєСѓРјРµРЅС‚Сѓ).
-4. Р›СЋР±РѕРµ РёСЃРєР»СЋС‡РµРЅРёРµ (РєСЂРѕРјРµ `OutOfMemoryException`/`StackOverflowException`) вЂ” Р»РѕРі РІ `BimLogManager`, `message = ex.Message`, РІРѕР·РІСЂР°С‚ `Result.Failed`.
+4. Р›СЋР±РѕРµ РёСЃРєР»СЋС‡РµРЅРёРµ (РєСЂРѕРјРµ `OutOfMemoryException`/`StackOverflowException`) вЂ” Р»РѕРі РІ `LogManager`, `message = ex.Message`, РІРѕР·РІСЂР°С‚ `Result.Failed`.
 
 ## Р­С‚Р°Рї 3 вЂ” WorkerCommandHandler.Execute
 

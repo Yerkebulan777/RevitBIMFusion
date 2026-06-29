@@ -5,6 +5,8 @@ using ExportModule.Services;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Models;
 
+using Path = System.IO.Path;
+
 namespace ExportModule.Processors;
 
 /// <summary>DWG-экспорт: оркестрация в ExportCore, сервисный блок в TryExportSingleSheet.</summary>
@@ -70,25 +72,13 @@ public class DwgExportProcessor(ILogger<DwgExportProcessor> logger, SheetExportS
         string expectedFile = Path.Combine(exportDir, $"{safeSheetName}.dwg");
 
         // doc.Export returns false on failure (no permissions, disk full,
-        // Revit internal error). Previously the return value was discarded
-        // with `_ = ...; return true;` — failures were silently reported
-        // as success, leading to empty output directories.
-        if (!doc.Export(exportDir, safeSheetName, sheetIds, DefaultDwgOptions))
-        {
-            logger.LogWarning("doc.Export returned false for sheet {Sheet}", sheet.SheetNumber);
-            return false;
-        }
-
-        // Verify the file landed on disk — doc.Export can return true even
-        // when the file is missing in some race conditions (e.g. antivirus
-        // quarantine, transient I/O).
-        if (!File.Exists(expectedFile))
-        {
-            logger.LogWarning("DWG file not found after export: {Path}", PathHelper.SanitizeForLog(expectedFile));
-            return false;
-        }
-
-        return true;
+        // Revit internal error). ExportValidator.Verify with Func<bool>
+        // runs the export and checks File.Exists after — covers both the
+        // return value and race conditions (antivirus quarantine, etc.).
+        return ExportValidator.Verify(
+            () => doc.Export(exportDir, safeSheetName, sheetIds, DefaultDwgOptions),
+            expectedFile,
+            logger);
     }
 
 }

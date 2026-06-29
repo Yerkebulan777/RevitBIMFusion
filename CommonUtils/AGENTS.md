@@ -36,16 +36,16 @@ Shared infrastructure: logging and file utilities. Used by all modules.
 
 ## Logging (`Logging/`)
 
-In-house file logger that replaces the previous NLog dependency. Works on
+In-house file logger that replaces the previous external dependency. Works on
 `net47`, `net48`, and `net8.0-windows7.0` from a single source tree.
 
 | Type | Purpose |
 |------|---------|
-| `BimLogManager` | Static facade. `Configure(dir)` sets up the single file logger; `GetLogger(name)` returns an NLog-style logger; `Shutdown()` releases it. |
-| `BimLogger` | Simple synchronous, thread-safe file writer. Each record is appended and flushed immediately so logs are visible during a running Revit session. Uses NLog-compatible layout (`{longdate} [{LEVEL}] {logger}: {message}{exception?newline+exception}`). |
+| `LogManager` | Static facade. `Configure(dir)` sets up the single file logger; `GetLogger(name)` returns an `ILegacyLogger`-style logger; `Shutdown()` releases it. |
+| `BimLogger` | Simple synchronous, thread-safe file writer. Each record is appended and flushed immediately so logs are visible during a running Revit session. Uses a flat file layout (`{longdate} [{LEVEL}] {logger}: {message}{exception?newline+exception}`). |
 | `LogProvider` | MEL `ILoggerProvider`; caches category loggers and routes every record to the single `BimLogger`. |
 | `LoggerFactory` | Owns one `LogProvider`; `CreateLogger<T>()` returns one cached `ILogger<T>` per type. |
-| `IBimLegacyLogger` | Minimal NLog-style logger surface used by the `Application` unhandled-exception hook (so we don't need to inject `ILogger` there). |
+| `ILegacyLogger` | Minimal fallback logger interface used by the `Application` unhandled-exception hook (so we don't need to inject `ILogger` there). |
 
 > The host wires everything up in `RevitBIMFusion.Infrastructure.AppServices.ConfigureLogging`.
 > Records written from `ILogger<T>` (the standard MEL abstraction) keep
@@ -58,7 +58,7 @@ In-house file logger that replaces the previous NLog dependency. Works on
 
 | Класс | Файл | Причина | Помечать методы `// WHY:` |
 |---|---|---|---|
-| `BimLogManager.BimLegacyLogger` | `Logging/BimLogManager.cs:136-186` | **Контракт `IBimLegacyLogger`.** Класс реализует 9-методный NLog-style интерфейс, чтобы хук необработанных исключений в `Application` и `AppServices` мог вызывать `logger.Error(ex, "...")` без зависимости от MEL (MEL не работает на `AppDomain.UnhandledException` без явной регистрации). Каждый из 9 методов — форвард в `Write(level, message, args, exception)`. | `// WHY: контракт IBimLegacyLogger (NLog-совместимая поверхность для хука необработанных исключений)` |
+| `BimLegacyLogger` | `Logging/LogManager.cs:92-132` | **Контракт `ILegacyLogger`.** Класс реализует 9-методный `ILegacyLogger`-интерфейс, чтобы хук необработанных исключений в `Application` и `AppServices` мог вызывать `logger.Error(ex, "...")` без зависимости от MEL (MEL не работает на `AppDomain.UnhandledException` без явной регистрации). Каждый из 9 методов — форвард в `Write(level, message, args, exception)`. | `// WHY: контракт ILegacyLogger (поверхность для хука необработанных исключений без MEL-зависимости)` |
 | `LoggerFactory.LoggerAdapter<T>` | `Logging/LoggerFactory.cs` | **Обязательный MEL-адаптер `ILogger<T>`.** MEL не предоставляет дефолтной реализации `ILogger<T>` поверх `ILogger`, поэтому нужен явный адаптер. Все 3 метода — форвард в `_inner`. | `// WHY: обязательный MEL-адаптер ILogger<T> поверх ILogger` |
 
 Полные правила — в [CODESTYLEGUIDE.md → Wrapper methods](../CODESTYLEGUIDE.md#wrapper-methods) и [CODESTYLEGUIDE.md → `// WHY:`-комментарии](../CODESTYLEGUIDE.md#why-комментарии-для-wrapper-методов-и-wrapper-классов).

@@ -72,7 +72,7 @@ Expected: FAIL, потому что текущий `CreateLogger<T>()` созд�
 
 ```csharp
 private static readonly LogProvider Provider =
-    new(BimLogManager.ResolveLogger, writeToDebug: false);
+    new(LogManager.ResolveLogger, writeToDebug: false);
 
 public static ILogger<T> CreateLogger<T>() where T : class => Logger<T>.Instance;
 
@@ -91,7 +91,7 @@ private static class Logger<T> where T : class
 Использовать `CreateLogger<PrintSettingsManager>()`,
 `CreateLogger<VirtualPrinterQueue>()` и
 `CreateLogger<VirtualPrinterBase>()`. В обработчике необработанных исключений
-использовать существующий `BimLogManager.GetLogger(nameof(AppServices))`;
+использовать существующий `LogManager.GetLogger(nameof(AppServices))`;
 вызов `LoggerFactory.Initialize(...)` удалить.
 
 - [x] **Step 3: Подтвердить прохождение теста**

@@ -17,7 +17,8 @@ public class Application : ExternalApplication
         {
             AppServices.Initialize();
             RibbonPanelBuilder.Create(Application);
-            TaskScheduler.UnobservedTaskException += OnUnobservedTaskException;
+            // Подключите неотслеживаемые исключения задач к журналу.
+            TaskScheduler.UnobservedTaskException += LogUnobservedTaskException;
         }
         catch (Exception ex)
         {
@@ -27,18 +28,11 @@ public class Application : ExternalApplication
 
     public override void OnShutdown()
     {
-        TaskScheduler.UnobservedTaskException -= OnUnobservedTaskException;
-
-        // Статус последней команды (Done/Failed/Cancelled) или null, если команда не выполнялась
-        // (например, интерактивный запуск с последующим закрытием Revit).
-        string? status = SessionStatus.Last;
-        string suffix = status is null ? string.Empty : $" ({status})";
-
-        BimLogManager.WriteBanner($"Session stopped{suffix} | {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
-        BimLogManager.Shutdown();
+        TaskScheduler.UnobservedTaskException -= LogUnobservedTaskException;
+        LogManager.Shutdown();
     }
 
-    private static void OnUnobservedTaskException(object? sender, UnobservedTaskExceptionEventArgs args)
+    private static void LogUnobservedTaskException(object? sender, UnobservedTaskExceptionEventArgs args)
     {
         try
         {

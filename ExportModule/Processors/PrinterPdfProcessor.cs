@@ -7,6 +7,7 @@ using ExportModule.Infrastructure;
 using ExportModule.Infrastructure.Printers;
 using ExportModule.Services;
 using Microsoft.Extensions.Logging;
+using RevitUtils.Helpers;
 using RevitUtils.Models;
 
 using Path = System.IO.Path;
@@ -169,7 +170,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
         if (printed.Count > 0)
         {
             // Сортировать по порядку из Project Browser перед merge
-            List<SheetModel> ordered = OrderByBrowser(doc, printed);
+            List<SheetModel> ordered = SheetModelHelper.OrderByBrowser(doc, printed);
 
             string finalPath = Path.Combine(exportDir, $"{revitFileName}{FileExtension}");
 
@@ -199,22 +200,6 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
         }
 
         return ExportResult.Failure($"No sheets printed. {errors.ToStringWithSummary("All groups failed")}");
-    }
-
-    /// <summary>Сортирует печатанные модели листов в порядке Project Browser через SheetSortingService.</summary>
-    private static List<SheetModel> OrderByBrowser(Document doc, List<SheetModel> printed)
-    {
-        // Печатанные листы уже отфильтрованы от placeholder в SheetModelHelper.GetBrowserVisibleSheets.
-        Dictionary<ElementId, SheetModel> sheetByViewId = printed.ToDictionary(sheet => sheet.SheetId);
-
-        List<ViewSheet> viewSheets = printed
-            .Select(sheet => doc.GetElement(sheet.SheetId))
-            .OfType<ViewSheet>()
-            .ToList();
-
-        IEnumerable<ViewSheet> orderedViews = doc.GetOrderedSheets(viewSheets, excludePlaceholders: false);
-
-        return orderedViews.Select(view => sheetByViewId[view.Id]).ToList();
     }
 
     protected override string GetExportDirectory(ExportRequest request) =>

@@ -67,10 +67,11 @@ public static class PathHelper
                 return fileName;
             }
 
-            // UNC paths ("\\server\share\...") have a leading empty element after
-            // split, and the first two non-empty segments are server + share, which
-            // must be preserved (they identify the actual resource). Mask only the
-            // tail beyond share.
+            // Пути UNC ("  общий доступ к серверу ...") имеют ведущий пустой элемент после
+            // разделить, а первые два непустых сегмента - сервер + общий доступ, которые
+            // должен быть сохранен (они идентифицируют фактический ресурс).
+            // Маскировать только tail beyond share.
+
             bool isUnc = directoryName.StartsWith(@"\\", StringComparison.Ordinal) || directoryName.StartsWith("//", StringComparison.Ordinal);
 
             // Разбиваем на компоненты и берём последние 2
@@ -92,7 +93,9 @@ public static class PathHelper
         }
     }
 
-    /// <summary>Создаёт директорию, если её нет, и возвращает путь для цепочки вызовов.</summary>
+    /// <summary>
+    /// Создаёт директорию, если её нет, и возвращает путь для цепочки вызовов.
+    /// </summary>
     public static string EnsureCreated(string path)
     {
         if (!string.IsNullOrWhiteSpace(path) && !Directory.Exists(path))
