@@ -33,7 +33,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
 
         string exportDir = GetExportDirectory(request);
 
-        logger.LogInformation("PDF export TempPath: {TempPath}", PathHelper.SanitizeForLog(tempPath));
+        logger.LogInformation("PDF export TempPath: {TempPath}", PathNormalizer.SanitizeForLog(tempPath));
 
         using var queue = VirtualPrinterQueue.TryAcquire();
 
@@ -126,7 +126,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
     {
         if (doc.GetElement(sheet.ElementId) is ViewSheet viewSheet)
         {
-            string safeNumber = PathHelper.GetAsciiSafeFileName(sheet.SheetNumber);
+            string safeNumber = PathNormalizer.GetAsciiSafeFileName(sheet.SheetNumber);
 
             // Общая temp-папка логируется один раз в ExportCore; per-sheet пути только засоряют лог.
             // Успешный прогресс каждого листа логируется в SheetExportService ("Exported sheet ...").
@@ -140,7 +140,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
             // запусками для одного .rvt. Revit.SubmitPrint бросает
             // InvalidOperationException("The files already exist!"), если файл по пути
             // PrintToFileName уже существует на момент отправки задания на печать.
-            PathHelper.DeleteExistsFile(tempFile, logger);
+            FileCleaner.DeleteExistsFile(tempFile, logger);
 
             printManager.PrintToFileName = tempFile;
 
@@ -176,7 +176,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
 
             bool merged = PdfMerger.Combine(ordered, finalPath, logger);
 
-            PathHelper.CleanupFiles(paths: ordered.Select(x => x.TempFilePath), logger: logger);
+            FileCleaner.CleanupFiles(paths: ordered.Select(x => x.TempFilePath), logger: logger);
 
             if (!merged)
             {
@@ -189,12 +189,12 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
             {
                 int missing = totalSheetCount - printed.Count;
                 return ExportResult.Partial(
-                    $"Exported {printed.Count}/{totalSheetCount} sheets to {PathHelper.SanitizeForLog(finalPath)}. "
+                    $"Exported {printed.Count}/{totalSheetCount} sheets to {PathNormalizer.SanitizeForLog(finalPath)}. "
                     + $"{missing} sheet(s) missing. "
                     + errors.ToStringWithSummary("Failed sheets"));
             }
 
-            logger.LogInformation("PDF export completed: {Groups} groups, output={Output}", groupCount, PathHelper.SanitizeForLog(finalPath));
+            logger.LogInformation("PDF export completed: {Groups} groups, output={Output}", groupCount, PathNormalizer.SanitizeForLog(finalPath));
 
             return ExportResult.Success(finalPath);
         }

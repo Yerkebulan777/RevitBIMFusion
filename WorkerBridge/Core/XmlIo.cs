@@ -34,7 +34,7 @@ public static class TaskFileParser
 
         EnsureRequiredFields(task);
 
-        return !CommonUtils.FileSystem.PathHelper.IsValidFilePath(task.ResultFilePath)
+        return !CommonUtils.FileSystem.PathValidator.IsValidFilePath(task.ResultFilePath)
             ? throw new ArgumentException($"Invalid result file path: {task.ResultFilePath}")
             : task;
     }
@@ -111,7 +111,7 @@ public static class ResultFileWriter
         document.Save(tmpPath);
 
         // Move работает на всех TFM; overwrite: true есть только в .NET 5+.
-        CommonUtils.FileSystem.PathHelper.DeleteExistsFile(resultFilePath);
+        CommonUtils.FileSystem.FileCleaner.DeleteExistsFile(resultFilePath);
 
         File.Move(tmpPath, resultFilePath);
     }

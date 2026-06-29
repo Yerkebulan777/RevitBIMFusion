@@ -47,7 +47,7 @@ public class DwgExportProcessor(ILogger<DwgExportProcessor> logger, SheetExportS
 
         SheetExportBatchResult batch = sheetExportService.ExportSheets(sheets, sheet => TryExportSingleSheet(doc, sheet, exportDir), request.StopOnFirstError);
 
-        logger.LogInformation("DWG export done: {Exported}/{Total} sheets, output={Output}", batch.SuccessCount, batch.TotalCount, PathHelper.SanitizeForLog(exportDir));
+        logger.LogInformation("DWG export done: {Exported}/{Total} sheets, output={Output}", batch.SuccessCount, batch.TotalCount, PathNormalizer.SanitizeForLog(exportDir));
 
         if (batch.Errors.HasErrors)
         {
@@ -68,7 +68,7 @@ public class DwgExportProcessor(ILogger<DwgExportProcessor> logger, SheetExportS
     private bool TryExportSingleSheet(Document doc, SheetModel sheet, string exportDir)
     {
         List<ElementId> sheetIds = [sheet.SheetId];
-        string safeSheetName = PathHelper.GetSafeFileName(sheet.SheetName);
+        string safeSheetName = PathNormalizer.GetSafeFileName(sheet.SheetName);
         string expectedFile = Path.Combine(exportDir, $"{safeSheetName}.dwg");
 
         // Bounded retry даёт Revit время записать DWG на диск.

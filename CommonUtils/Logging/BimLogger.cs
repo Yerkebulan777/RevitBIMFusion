@@ -20,10 +20,10 @@ public sealed class BimLogger
 
         if (overwriteOnInit)
         {
-            PathHelper.DeleteExistsFile(filePath);
+            FileCleaner.DeleteExistsFile(filePath);
         }
 
-        _ = PathHelper.EnsureCreated(Path.GetDirectoryName(filePath));
+        _ = DirectoryLocator.EnsureCreated(Path.GetDirectoryName(filePath));
     }
 
     /// <summary>

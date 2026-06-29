@@ -1,6 +1,6 @@
 # Анализ дублирования логики определения директорий экспорта
 
-> **Статус: почти решено (2026-06-23).** `SheetProcessorBase.Execute` централизованно создаёт директорию через `PathHelper.EnsureCreated`. `PrinterPdfProcessor.GetExportDirectory` бросал `NotImplementedException` — **баг исправлен**, теперь возвращает корректный путь (см. коммит).
+> **Статус: почти решено (2026-06-23).** `SheetProcessorBase.Execute` централизованно создаёт директорию через `DirectoryLocator.EnsureCreated`. `PrinterPdfProcessor.GetExportDirectory` бросал `NotImplementedException` — **баг исправлен**, теперь возвращает корректный путь (см. коммит).
 
 ## Проблема
 
@@ -13,14 +13,14 @@
 ```csharp
 public virtual ExportResult Execute(UIDocument uidoc, ExportRequest request)
 {
-    string exportDirectory = PathHelper.EnsureCreated(GetExportDirectory(request));
+    string exportDirectory = DirectoryLocator.EnsureCreated(GetExportDirectory(request));
     // ... загрузка листов, вызов ExportCore
 }
 
 protected abstract string GetExportDirectory(ExportRequest request);
 ```
 
-**Исправлено:** `Execute` теперь сам создаёт директорию — процессорам не нужно дублировать `PathHelper.EnsureCreated`.
+**Исправлено:** `Execute` теперь сам создаёт директорию — процессорам не нужно дублировать `DirectoryLocator.EnsureCreated`.
 
 ### 2. DwgExportProcessor (наследует SheetProcessorBase)
 
@@ -57,13 +57,13 @@ private const string FolderName = "05_NWC";
 
 public ExportResult Execute(UIDocument uidoc, ExportRequest request)
 {
-    string exportDir = PathHelper.EnsureCreated(Path.Combine(request.BaseExportDirectory, FolderName));
+    string exportDir = DirectoryLocator.EnsureCreated(Path.Combine(request.BaseExportDirectory, FolderName));
     // ... экспорт
 }
 ```
 
 - Не наследует `SheetProcessorBase` — NWC не работает с листами
-- `PathHelper.EnsureCreated` вызывается локально, дублируя логику базового класса. Это осмысленно, так как `SheetProcessorBase` неприменим
+- `DirectoryLocator.EnsureCreated` вызывается локально, дублируя логику базового класса. Это осмысленно, так как `SheetProcessorBase` неприменим
 
 ## Проблемы текущего подхода
 

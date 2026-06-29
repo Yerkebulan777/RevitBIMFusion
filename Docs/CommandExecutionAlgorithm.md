@@ -12,7 +12,7 @@ Revit.exe Р·Р°РїСѓСЃРєР°РµС‚СЃСЏ (Worker-РѕСЂРєРµ
        в”‚    в”њв”Ђ ConfigureLogging()
        в”‚    в”њв”Ђ СЃРѕР·РґР°РЅРёРµ SheetExportService, PrintSettingsManager,
        в”‚    в”‚  PaperSizeManager (СЃРёРЅРіР»С‚РѕРЅС‹; SheetFormatGrouper static;
-       в”‚    в”‚  directory creation moved to CommonUtils.PathHelper.EnsureCreated)
+       в”‚    в”‚  directory creation moved to CommonUtils.DirectoryLocator.EnsureCreated)
        в”‚    в”њв”Ђ СЃРѕР·РґР°РЅРёРµ DwgExportProcessor, NwcExportProcessor, PrinterPdfProcessor
        в”‚    в”њв”Ђ ExportCoordinator(processors)
        в”‚    в”њв”Ђ _executor = new TaskExecutor(_exportCoordinator)   в†ђ РµРґРёРЅСЃС‚РІРµРЅРЅР°СЏ СЂРµР°Р»РёР·Р°С†РёСЏ
@@ -60,7 +60,7 @@ Revit.exe Р·Р°РїСѓСЃРєР°РµС‚СЃСЏ (Worker-РѕСЂРєРµ
 Р СѓС‡РЅР°СЏ РєРѕРјРїРѕР·РёС†РёСЏ Р±РµР· DI-РєРѕРЅС‚РµР№РЅРµСЂР° ([`RevitBIMFusion/Infrastructure/AppServices.cs`](../RevitBIMFusion/Infrastructure/AppServices.cs)), РїРѕРґ `lock` + `Volatile`-С„Р»Р°РіРѕРј (РёРґРµРјРїРѕС‚РµРЅС‚РЅРѕ):
 
 1. `ConfigureLogging()` вЂ” РЅР°СЃС‚СЂР°РёРІР°РµС‚ `CommonUtils.Logging` (С„Р°Р№Р»С‹ РІ `Documents/RevitBIMFusion/`) Рё С…СѓРє РЅРµРѕР±СЂР°Р±РѕС‚Р°РЅРЅС‹С… РёСЃРєР»СЋС‡РµРЅРёР№.
-2. РљРѕРЅСЃС‚СЂСѓРёСЂСѓРµС‚ stateless-СЃРёРЅРіР»С‚РѕРЅС‹: `SheetExportService`, `PrintSettingsManager`, `PaperSizeManager`; `SheetFormatGrouper` РёСЃРїРѕР»СЊР·СѓРµС‚СЃСЏ РєР°Рє static domain helper (directory creation moved to `CommonUtils.PathHelper.EnsureCreated`).
+2. РљРѕРЅСЃС‚СЂСѓРёСЂСѓРµС‚ stateless-СЃРёРЅРіР»С‚РѕРЅС‹: `SheetExportService`, `PrintSettingsManager`, `PaperSizeManager`; `SheetFormatGrouper` РёСЃРїРѕР»СЊР·СѓРµС‚СЃСЏ РєР°Рє static domain helper (directory creation moved to `CommonUtils.DirectoryLocator.EnsureCreated`).
 3. РљРѕРЅСЃС‚СЂСѓРёСЂСѓРµС‚ С‚СЂРё РїСЂРѕС†РµСЃСЃРѕСЂР° СЌРєСЃРїРѕСЂС‚Р° (`DwgExportProcessor`, `NwcExportProcessor`, `PrinterPdfProcessor`), РїРµСЂРµРґР°РІР°СЏ РёРј РЅСѓР¶РЅС‹Рµ СЃРёРЅРіР»С‚РѕРЅС‹.
 4. РЎРѕР±РёСЂР°РµС‚ `ExportCoordinator` РёР· РјР°СЃСЃРёРІР° `IExportProcessor[]`.
 5. `_executor = CreateExecutor()` в†’ **РІСЃРµРіРґР°** `new TaskExecutor(_exportCoordinator, ...)`. РќРµС‚ `appsettings.json`, РЅРµС‚ РїРµСЂРµРєР»СЋС‡Р°С‚РµР»СЏ Production/Mock, РЅРµС‚ mock-СЂРµР°Р»РёР·Р°С†РёРё РІ РєРѕРґРµ вЂ” `CreateExecutor()` Р±РµР· РїР°СЂР°РјРµС‚СЂРѕРІ.
@@ -140,7 +140,7 @@ Revit.exe Р·Р°РїСѓСЃРєР°РµС‚СЃСЏ (Worker-РѕСЂРєРµ
 
 ```
 SheetProcessorBase.Execute(uidoc, request)
-  в”њв”Ђ PathHelper.EnsureCreated(GetExportDirectory(request))
+  в”њв”Ђ DirectoryLocator.EnsureCreated(GetExportDirectory(request))
   в”њв”Ђ SheetModelHelper.GetSheetModels(doc) в†’ СЃРїРёСЃРѕРє SheetModel РёР»Рё РѕС€РёР±РєР°
   в”њв”Ђ request = request with { IsColorEnabled = SectionColorResolver.IsColorEnabled(exportDirectory) }
   в””в”Ђ ExportCore(doc, sheets, request)   в†ђ Р°Р±СЃС‚СЂР°РєС‚РЅС‹Р№, СЂРµР°Р»РёР·СѓРµС‚СЃСЏ РІ РєР°Р¶РґРѕРј РїСЂРѕС†РµСЃСЃРѕСЂРµ
@@ -166,7 +166,7 @@ SheetProcessorBase.Execute(uidoc, request)
 
 РџРѕР»РЅРѕСЃС‚СЊСЋ РїРµСЂРµРѕРїСЂРµРґРµР»СЏРµС‚ `Execute` (РЅРµ РёСЃРїРѕР»СЊР·СѓРµС‚ Р»РёСЃС‚С‹/`SheetModelHelper`/`ExportCore`):
 
-1. `PathHelper.EnsureCreated(...)` вЂ” РґСѓР±Р»РёСЂСѓРµС‚ РІС‹С‡РёСЃР»РµРЅРёРµ РїСѓС‚Рё, РєРѕС‚РѕСЂРѕРµ С‚Р°РєР¶Рµ РґРѕСЃС‚СѓРїРЅРѕ С‡РµСЂРµР· `GetExportDirectory` (СЃРј. [`Docs/ExportDirectoryDuplication.md`](ExportDirectoryDuplication.md) вЂ” РѕС‚РєСЂС‹С‚Р°СЏ СЂРµРєРѕРјРµРЅРґР°С†РёСЏ, РЅРµ РёСЃРїСЂР°РІР»РµРЅРѕ).
+1. `DirectoryLocator.EnsureCreated(...)` вЂ” РґСѓР±Р»РёСЂСѓРµС‚ РІС‹С‡РёСЃР»РµРЅРёРµ РїСѓС‚Рё, РєРѕС‚РѕСЂРѕРµ С‚Р°РєР¶Рµ РґРѕСЃС‚СѓРїРЅРѕ С‡РµСЂРµР· `GetExportDirectory` (СЃРј. [`Docs/ExportDirectoryDuplication.md`](ExportDirectoryDuplication.md) вЂ” РѕС‚РєСЂС‹С‚Р°СЏ СЂРµРєРѕРјРµРЅРґР°С†РёСЏ, РЅРµ РёСЃРїСЂР°РІР»РµРЅРѕ).
 2. `Prepare3DView` вЂ” РЅР°С…РѕРґРёС‚ СЃСѓС‰РµСЃС‚РІСѓСЋС‰РёР№ РІРёРґ `"3DNavisView"` (similarity > 0.5) РёР»Рё СЃРѕР·РґР°С‘С‚ РЅРѕРІС‹Р№; РЅР°СЃС‚СЂР°РёРІР°РµС‚ `DetailLevel.Fine`, `DisplayStyle.ShadingWithEdges`, СЃРєСЂС‹РІР°РµС‚ `OST_MassForm`/`OST_Lines` Рё СЌР»РµРјРµРЅС‚С‹ СЃ РёРјРµРЅРµРј РЅР° `#`.
 3. `doc.Export(dir, name, NavisworksExportOptions { ExportScope = View, Coordinates = Shared, ... })`.
 4. Р•СЃР»Рё РІРёРґ Р±С‹Р» СЃРѕР·РґР°РЅ РІСЂРµРјРµРЅРЅРѕ Рё СЌРєСЃРїРѕСЂС‚ РЅРµ СѓРґР°Р»СЃСЏ вЂ” РІРёРґ СѓРґР°Р»СЏРµС‚СЃСЏ (`CleanupTemporaryView`).
@@ -175,7 +175,7 @@ SheetProcessorBase.Execute(uidoc, request)
 
 `ResultFileWriter` ([`WorkerBridge/Core/XmlIo.cs`](../WorkerBridge/Core/XmlIo.cs)):
 
-- **`Write`**: СЃРµСЂРёР°Р»РёР·СѓРµС‚ РІ `{resultFilePath}.tmp`, Р·Р°С‚РµРј `PathHelper.DeleteExistsFile(resultFilePath)` + `File.Move(tmp, resultFilePath)`. РћРґРЅР° Рё С‚Р° Р¶Рµ РїРѕСЃР»РµРґРѕРІР°С‚РµР»СЊРЅРѕСЃС‚СЊ РЅР° РІСЃРµС… С†РµР»РµРІС‹С… РїР»Р°С‚С„РѕСЂРјР°С… вЂ” РЅРµС‚ РІРµС‚РІР»РµРЅРёСЏ `#if NET5_0_OR_GREATER` (`overwrite: true` Сѓ `File.Move` РґРѕСЃС‚СѓРїРµРЅ С‚РѕР»СЊРєРѕ РЅР° .NET 5+, РїРѕСЌС‚РѕРјСѓ РєРѕРґ РЅР°РјРµСЂРµРЅРЅРѕ РёСЃРїРѕР»СЊР·СѓРµС‚ `Delete + Move` РІРµР·РґРµ).
+- **`Write`**: СЃРµСЂРёР°Р»РёР·СѓРµС‚ РІ `{resultFilePath}.tmp`, Р·Р°С‚РµРј `FileCleaner.DeleteExistsFile(resultFilePath)` + `File.Move(tmp, resultFilePath)`. РћРґРЅР° Рё С‚Р° Р¶Рµ РїРѕСЃР»РµРґРѕРІР°С‚РµР»СЊРЅРѕСЃС‚СЊ РЅР° РІСЃРµС… С†РµР»РµРІС‹С… РїР»Р°С‚С„РѕСЂРјР°С… вЂ” РЅРµС‚ РІРµС‚РІР»РµРЅРёСЏ `#if NET5_0_OR_GREATER` (`overwrite: true` Сѓ `File.Move` РґРѕСЃС‚СѓРїРµРЅ С‚РѕР»СЊРєРѕ РЅР° .NET 5+, РїРѕСЌС‚РѕРјСѓ РєРѕРґ РЅР°РјРµСЂРµРЅРЅРѕ РёСЃРїРѕР»СЊР·СѓРµС‚ `Delete + Move` РІРµР·РґРµ).
 - **`WriteSafe`** вЂ” РґРІРµ РїРѕРїС‹С‚РєРё: РѕСЃРЅРѕРІРЅРѕР№ РїСѓС‚СЊ в†’ `{resultFilePath}.error.xml` СЂСЏРґРѕРј СЃ РѕСЃРЅРѕРІРЅС‹Рј РїСѓС‚С‘Рј. РќРёРєРѕРіРґР° РЅРµ Р±СЂРѕСЃР°РµС‚ РЅР°СЂСѓР¶Сѓ.
 - РџСѓСЃС‚С‹Рµ optional-РїРѕР»СЏ (`errorMessage`, `errorDetails`, `outputFiles`) РЅРµ Р·Р°РїРёСЃС‹РІР°СЋС‚СЃСЏ РІ XML.
 

@@ -53,7 +53,7 @@ Shared operational logic used by several processors. Orchestration stays in proc
 | `SheetExportService` | `ExportSheets(sheets, exportSheet, stopOnFirstError)` centralizes per-sheet loop, try/catch, error accumulation, and `stopOnFirstError`. | `DwgExportProcessor`, `PrinterPdfProcessor` |
 | `PdfMerger` | `Combine(items, outputPath, addBookmarks)` merges PDFs through iTextSharp and creates bookmarks. | `PrinterPdfProcessor` |
 
-> Directory creation lives in `CommonUtils.FileSystem.PathHelper.EnsureCreated` вЂ” no module-local `DirectoryService`; processors call the static utility directly.
+> Directory creation lives in `CommonUtils.FileSystem.DirectoryLocator.EnsureCreated` вЂ” no module-local `DirectoryService`; processors call the static utility directly.
 > Error accumulation lives in `CommonUtils.Diagnostics.ErrorCollector` вЂ” moved out of `ExportModule.Services` because it has no Revit/export-specific dependencies.
 > File-created verification lives in `CommonUtils.FileSystem.FileValidator.VerifyFileWithRetry` вЂ” moved out of `ExportModule.Services` for the same reason.
 
@@ -247,7 +247,7 @@ All critical and high M0 risks found in the full project pass were fixed. Remain
 ### Medium
 
 - `TaskFile.options` is a closed XML contract whitelist. `TaskExecutor` reads only `continueOnError`; `openFolder`, `addBookmarks`, `paperFormat`, `orientation`, and `dpi` are not part of the TaskFile contract.
-- `Thread.Sleep(1000)` remains in `PathHelper.cs` and `RevitFileHelper.cs` for file-operation waits. Review in M2/M6.
+- `Thread.Sleep(1000)` remains in `FileValidator.cs` and `RevitFileHelper.cs` for file-operation waits. Review in M2/M6.
 
 ### Low
 

@@ -251,7 +251,7 @@ Atomic write uses `.tmp` в†’ rename in `ResultFileWriter.Write`:
 
 1. Create the `resultFilePath` directory if needed.
 2. Serialize `ResultFile` to `{resultFilePath}.tmp`.
-3. `PathHelper.DeleteExistsFile(resultFilePath)` then `File.Move(tmp, resultFilePath)`.
+3. `FileCleaner.DeleteExistsFile(resultFilePath)` then `File.Move(tmp, resultFilePath)`.
 
 This is the same `Delete + Move` sequence on **every** target framework вЂ” there is no `#if NET5_0_OR_GREATER` branch. `File.Move(src, dst, overwrite: true)` exists only on .NET 5+, so the implementation deliberately stays with the framework-agnostic `Delete + Move` pair.
 

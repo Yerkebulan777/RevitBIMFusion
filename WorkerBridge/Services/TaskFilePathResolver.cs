@@ -38,7 +38,7 @@ public static class TaskFilePathResolver
 
         string candidate = args[3];
         if (!candidate.EndsWith(".xml", StringComparison.OrdinalIgnoreCase)
-            || !PathHelper.IsValidFilePath(candidate)
+            || !PathValidator.IsValidFilePath(candidate)
             || !File.Exists(candidate))
         {
             return false;
