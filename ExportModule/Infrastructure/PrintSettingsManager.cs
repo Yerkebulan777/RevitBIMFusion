@@ -2,6 +2,7 @@ using Autodesk.Revit.DB;
 using CommonUtils.Logging;
 using Microsoft.Extensions.Logging;
 using SysPaperSize = System.Drawing.Printing.PaperSize;
+using SysPrinterSettings = System.Drawing.Printing.PrinterSettings;
 
 namespace ExportModule.Infrastructure;
 
@@ -11,6 +12,10 @@ namespace ExportModule.Infrastructure;
 public static class PrintSettingsManager
 {
     private static readonly ILogger _logger = LoggerFactory.CreateLogger<LoggerCategory>();
+
+    // TODO: убрать после диагностики paper-size бага (PDF24 печатает Letter вместо запрошенного формата).
+    // true = именованный PrintSetting (тест), false = откат на InSession (см. AGENTS.md).
+    private static readonly bool UseNamedPrintSettingDiagnostic = true;
 
     private sealed class LoggerCategory
     {
@@ -24,6 +29,8 @@ public static class PrintSettingsManager
         // Конвертация SysPaperSize (System.Drawing.Printing) → Revit PaperSize по имени.
         PaperSize revitPaperSize = FindRevitPaperSize(printManager, paperSize.PaperName);
 
+        _logger.LogDebug("Revit PaperSize matched: '{Name}'", revitPaperSize.Name);
+
         IPrintSetting printSetting = EnsureInSessionPrintSetting(printManager);
         PrintParameters printParameters = printSetting.PrintParameters;
 
@@ -35,10 +42,64 @@ public static class PrintSettingsManager
 
         printManager.PrintSetup.CurrentPrintSetting = printSetting;
 
-        printManager.Apply();
+        if (UseNamedPrintSettingDiagnostic)
+        {
+            // ВРЕМЕННО (диагностика): именованный PrintSetting вместо InSession — проверка гипотезы,
+            // что Revit не применяет PaperSize к InSession для нестандартных форм PDF24 и тихо
+            // печатает в дефолтный формат очереди. AGENTS.md документирует InSession как осознанный
+            // выбор (именованные настройки засоряют модель) — это не постоянная замена, только тест.
+            string diagSettingName = $"RBF_DIAG_{group.FormatName}_{group.Orientation}";
+            SaveAsNamedPrintSetting(doc, printManager, diagSettingName);
+        }
+        else
+        {
+            printManager.Apply();
+        }
+
+        LogDriverDefaultPaperSize(printManager.PrinterName, group.FormatName, group.Orientation);
 
         _logger.LogDebug("Print setting: {Format} {Orientation}, RevitPaperSize='{RevitPaperName}', SysPaperSize='{SysPaperName}' {WidthIn100In}x{HeightIn100In} (1/100in) on {Printer}",
             group.FormatName, group.Orientation, revitPaperSize.Name, paperSize.PaperName, paperSize.Width, paperSize.Height, printManager.PrinterName);
+    }
+
+    /// <summary>Сохраняет текущий InSession как именованный PrintSetting и делает его текущим. Перезаписывает существующий с тем же именем.</summary>
+    private static void SaveAsNamedPrintSetting(Document doc, PrintManager printManager, string settingName)
+    {
+        using Transaction t = new(doc, "RBF diagnostic print setting");
+        t.Start();
+
+        PrintSetting? existing = new FilteredElementCollector(doc)
+            .OfClass(typeof(PrintSetting))
+            .Cast<PrintSetting>()
+            .FirstOrDefault(p => p.Name == settingName);
+
+        if (existing is not null)
+        {
+            doc.Delete(existing.Id);
+        }
+
+        printManager.PrintSetup.SaveAs(settingName);
+
+        t.Commit();
+
+        printManager.Apply();
+    }
+
+    /// <summary>Диагностика: дефолтный формат бумаги драйвера на текущий момент (best-effort, не равен DEVMODE конкретного задания печати).</summary>
+    private static void LogDriverDefaultPaperSize(string printerName, string formatName, PageOrientationType orientation)
+    {
+        try
+        {
+            var settings = new SysPrinterSettings { PrinterName = printerName };
+            SysPaperSize current = settings.DefaultPageSettings.PaperSize;
+
+            _logger.LogDebug("Driver default paper for {Format} {Orientation}: '{Name}' Kind={Kind} {Width}x{Height} (1/100in)",
+                formatName, orientation, current.PaperName, current.Kind, current.Width, current.Height);
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or System.Drawing.Printing.InvalidPrinterException)
+        {
+            _logger.LogDebug("Could not read driver default paper size: {Message}", ex.Message);
+        }
     }
 
     /// <summary>Переключает PrintManager на printerName, если он ещё не выбран.</summary>
