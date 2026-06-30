@@ -6,14 +6,14 @@ using System.Text;
 namespace CommonUtils.Logging;
 
 /// <summary>Thread-safe file logger. All output goes to a single RevitBIMFusion.log.</summary>
-public sealed class BimLogger
+public sealed class AppLogger
 {
     private readonly string _filePath;
     private readonly object _lock = new();
     private const string DateFormat = "yyyy-MM-dd HH:mm:ss";
     private static readonly Encoding _utf8NoBom = new UTF8Encoding(false);
 
-    public BimLogger(string filePath, bool overwriteOnInit = true)
+    public AppLogger(string filePath, bool overwriteOnInit = true)
     {
         _filePath = filePath ?? throw new ArgumentNullException(nameof(filePath));
 
@@ -22,7 +22,7 @@ public sealed class BimLogger
             FileCleaner.DeleteExistsFile(filePath);
         }
 
-        _ = DirectoryLocator.EnsureCreated(Path.GetDirectoryName(filePath));
+        DirectoryLocator.EnsureCreated(Path.GetDirectoryName(filePath));
     }
 
     /// <summary>

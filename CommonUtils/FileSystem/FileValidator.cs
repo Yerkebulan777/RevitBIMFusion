@@ -17,7 +17,9 @@ public static class FileValidator
         return VerifyFileWithRetry(expectedPath, logger);
     }
 
-    /// <summary>Ожидает появления файла с bounded retry.</summary>
+    /// <summary>
+    /// Ожидает появления файла с bounded retry.
+    /// </summary>
     public static bool VerifyFileWithRetry(string filePath, ILogger logger)
     {
         int retryCount = 0;

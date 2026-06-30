@@ -2,13 +2,13 @@ using Microsoft.Extensions.Logging;
 
 namespace CommonUtils.Logging;
 
-/// <summary>MEL-логгер, делегирующий записи в BimLogger.</summary>
+/// <summary>MEL-логгер, делегирующий записи в AppLogger.</summary>
 internal sealed class BimMelLogger : ILogger
 {
     private readonly string _categoryName;
-    private readonly Func<BimLogger> _resolve;
+    private readonly Func<AppLogger> _resolve;
 
-    internal BimMelLogger(string categoryName, Func<BimLogger> resolve)
+    internal BimMelLogger(string categoryName, Func<AppLogger> resolve)
     {
         _categoryName = categoryName;
         _resolve = resolve;
@@ -38,7 +38,7 @@ internal sealed class BimMelLogger : ILogger
 
         try
         {
-            BimLogger target = _resolve();
+            AppLogger target = _resolve();
             target.Write(DateTime.Now, logLevel, _categoryName, message, exception);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)

@@ -31,7 +31,7 @@ public static class AppServices
             return;
         }
 
-        ConfigureLogging();
+        LogManager.ResolveLogger();
 
         // ── 1. Leaf services (depend only on loggers) ──────────
         var sheetExportService = new SheetExportService(LoggerFactory.CreateLogger<SheetExportService>());
@@ -80,12 +80,6 @@ public static class AppServices
             : throw new InvalidOperationException($"Unknown handler type: {type.Name}. Register it in {nameof(AppServices)}.{nameof(ResolveHandlerType)}.");
     }
 
-    // ── Private helpers ────────────────────────────────────────────────
 
-    private static void ConfigureLogging()
-    {
-        string documentsPath = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
-        string logDir = Path.Combine(documentsPath, "RevitBIMFusion");
-        LogManager.Configure(logDir);
-    }
+
 }
