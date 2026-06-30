@@ -10,7 +10,6 @@ using System.IO;
 using WorkerBridge.Commands;
 using WorkerBridge.Core;
 
-
 namespace RevitBIMFusion.Infrastructure;
 
 /// <summary>
@@ -19,63 +18,54 @@ namespace RevitBIMFusion.Infrastructure;
 public static class AppServices
 {
     private static IBimTaskExecutor? _executor;
-    private static readonly object _initLock = new();
-    private static int _initialized;
+    private static bool _initialized;
 
     // ── Initialisation ──────────────────────────────────────────────────
 
     /// <summary>
-    /// Строит граф объектов и настраивает файловый логгер. Thread-safe.
+    /// Строит граф объектов и настраивает файловый логгер. Вызывается один раз из Application.OnStartup() на UI-потоке.
     /// </summary>
     public static void Initialize()
     {
-        if (Volatile.Read(ref _initialized) != 0)
+        if (_initialized)
         {
             return;
         }
 
-        lock (_initLock)
-        {
-            if (_initialized != 0)
-            {
-                return;
-            }
+        ConfigureLogging();
 
-            ConfigureLogging();
+        // ── 1. Leaf services (depend only on loggers) ──────────
+        var sheetExportService = new SheetExportService(LoggerFactory.CreateLogger<SheetExportService>());
+        var paperSizeManager = new PaperSizeManager(LoggerFactory.CreateLogger<PaperSizeManager>());
 
-            // ── 1. Leaf services (depend only on loggers) ──────────
-            var sheetExportService = new SheetExportService(LoggerFactory.CreateLogger<SheetExportService>());
-            var paperSizeManager = new PaperSizeManager(LoggerFactory.CreateLogger<PaperSizeManager>());
+        // ── 2. Processors ──────────────────────────────────────
+        var dwgProcessor = new DwgExportProcessor(
+            LoggerFactory.CreateLogger<DwgExportProcessor>(),
+            sheetExportService);
 
-            // ── 2. Processors ──────────────────────────────────────
-            var dwgProcessor = new DwgExportProcessor(
-                LoggerFactory.CreateLogger<DwgExportProcessor>(),
-                sheetExportService);
+        var nwcViewService = new NwcViewService(LoggerFactory.CreateLogger<NwcViewService>());
 
-            var nwcViewService = new NwcViewService(LoggerFactory.CreateLogger<NwcViewService>());
+        var nwcProcessor = new NwcExportProcessor(
+            LoggerFactory.CreateLogger<NwcExportProcessor>(),
+            nwcViewService);
 
-            var nwcProcessor = new NwcExportProcessor(
-                LoggerFactory.CreateLogger<NwcExportProcessor>(),
-                nwcViewService);
+        var pdfProcessor = new PrinterPdfProcessor(
+            LoggerFactory.CreateLogger<PrinterPdfProcessor>(),
+            sheetExportService,
+            paperSizeManager);
 
-            var pdfProcessor = new PrinterPdfProcessor(
-                LoggerFactory.CreateLogger<PrinterPdfProcessor>(),
-                sheetExportService,
-                paperSizeManager);
+        // ── 3. Coordinator ─────────────────────────────────────
+        IExportProcessor[] processors = [dwgProcessor, nwcProcessor, pdfProcessor];
+        var exportCoordinator = new ExportCoordinator(processors, LoggerFactory.CreateLogger<ExportCoordinator>());
 
-            // ── 3. Coordinator ─────────────────────────────────────
-            IExportProcessor[] processors = [dwgProcessor, nwcProcessor, pdfProcessor];
-            var exportCoordinator = new ExportCoordinator(processors, LoggerFactory.CreateLogger<ExportCoordinator>());
+        // ── 4. Executor (only caller is WorkerBridge) ──────────
+        _executor = new TaskExecutor(exportCoordinator, LoggerFactory.CreateLogger<TaskExecutor>());
 
-            // ── 4. Executor (only caller is WorkerBridge) ──────────
-            _executor = new TaskExecutor(exportCoordinator, LoggerFactory.CreateLogger<TaskExecutor>());
+        // ── 5. Publish resolver LAST — only when everything is ready ─
+        HandlerRegistry.SetResolver(ResolveHandlerType);
 
-            // ── 5. Publish resolver LAST — only when everything is ready ─
-            HandlerRegistry.SetResolver(ResolveHandlerType);
-
-            // _initialized остаётся 0 при исключении выше — retry (OnStartup rollback + reload) может восстановиться.
-            Volatile.Write(ref _initialized, 1);
-        }
+        // _initialized остаётся false при исключении выше — повторный вызов Initialize() может восстановиться.
+        _initialized = true;
     }
 
     // ── Handler resolution ─────────────────────────────────────────────
@@ -99,6 +89,4 @@ public static class AppServices
         string logDir = Path.Combine(documentsPath, "RevitBIMFusion");
         LogManager.Configure(logDir);
     }
-
-
 }
