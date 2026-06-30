@@ -28,7 +28,7 @@ ExportModule/
 в”њв”Ђв”Ђ Infrastructure/
 в”‚   в”њв”Ђв”Ђ SheetFormatGroup.cs                # Group of sheets with the same physical format
 в”‚   в”њв”Ђв”Ђ SheetFormatGrouper.cs              # Sheet grouping by physical format/orientation (ISO or Custom WxH)
-в”‚   в”њв”Ђв”Ђ PrintSettingsManager.cs            # Per-group InSession PrintSetting setup (quality/format/color) + driver selection
+в”‚   в”њв”Ђв”Ђ PrintSettingsManager.cs            # Per-group named PrintSetting setup (quality/format/color) + driver selection
 в”‚   в”њв”Ђв”Ђ PaperSizeManager.cs                # Custom paper size find/create through WinSpool
 в”‚   в”њв”Ђв”Ђ VirtualPrinterQueue.cs             # Interprocess virtual-printer queue
 в”‚   в”њв”Ђв”Ђ Printers/
@@ -65,7 +65,7 @@ Per-group print setup and custom-paper support. Kept separate from Services so s
 |-------|---------|-----------|
 | `SheetFormatGroup` | DTO: format name, min/max side in mm, orientation, sheets | `SheetFormatGrouper`, `PaperSizeManager`, `PrinterPdfProcessor` |
 | `SheetFormatGrouper` | Groups sheets by physical format (ISO A0-A4 or `Custom W x H`) and orientation. Domain logic вЂ” no Win32/registry. | `PrinterPdfProcessor` |
-| `PrintSettingsManager` | Sets `PrintSetup.InSession` for paper size, orientation, color depth, hidden line options; `EnsureSelected(printManager, printerName)` selects the active `PrintManager` driver. | `PrinterPdfProcessor` |
+| `PrintSettingsManager` | Sets a named `PrintSetting` per format/orientation group for paper size, orientation, color depth, hidden line options; `EnsureSelected(printManager, printerName)` selects the active `PrintManager` driver. | `PrinterPdfProcessor` |
 | `VirtualPrinterQueue` | `TryAcquire(timeout)` waits for an installed free printer and locks a named mutex; `Dispose()` releases it | `PrinterPdfProcessor` |
 | `VirtualPrinterBase` | Base printer abstraction: `PrinterName`, `IsInstalled()`, `Initialize(outputDir)`, `Restore()`; protected `OpenKeyOrThrow`/`TryOpenKeyForRestore` registry helpers shared by subclasses | `VirtualPrinterQueue` |
 | `Pdf24VirtualPrinter` | Headless PDF24 registry initialization | `VirtualPrinterQueue` |
@@ -153,8 +153,8 @@ PDF export uses a virtual printer through native Revit `doc.PrintManager.SubmitP
 2. `PrintSettingsManager.SetColorMode(doc, isColorEnabled)` sets `ColorDepth` on the InSession `PrintSetting` once for the whole export (after driver selection).
 3. `SheetFormatGrouper.Group(sheets, logger)` normalizes min/max sides to whole millimeters, maps sheets to ISO A0-A4 or `Custom W x H`, and splits groups by orientation. Pure domain logic, no Win32/registry.
 4. `PaperSizeManager.GetOrCreatePaperSize` finds a matching driver paper size or creates one through WinSpool `AddForm` under a named mutex.
-5. `PrintSettingsManager.SetupPrintSetting` modifies `printManager.PrintSetup.InSession` for `PaperSize`, `PageOrientation`, and quality defaults. No transaction is required because InSession is transient. Does **not** touch `ColorDepth` вЂ” the value from step 2 is preserved across all groups.
-6. `SheetExportService.ExportSheets` prints every sheet in the group. The next group overwrites `PaperSize`/`PageOrientation` on InSession but leaves `ColorDepth` untouched.
+5. `PrintSettingsManager.SetupPrintSetting` modifies `printManager.PrintSetup.InSession` for `PaperSize`, `PageOrientation`, and quality defaults, then snapshots it into a named `PrintSetting` (`RBF_{Format}_{Orientation}`) via `SaveAs` (transacted, overwrites a same-name setting from a prior run). `ColorDepth` from step 2 is carried into the snapshot because `SaveAs` captures the InSession object as-is.
+6. `SheetExportService.ExportSheets` prints every sheet in the group against the named setting. The next group's `EnsureInSessionPrintSetting` switches `CurrentPrintSetting` back to InSession (untouched `ColorDepth`, stale `PaperSize`/`PageOrientation` from before this loop) before overwriting `PaperSize`/`PageOrientation` again.
 
 The printer name is not configured. It is selected dynamically through `VirtualPrinterQueue` and applied through `PrintSettingsManager.EnsureSelected`. The `5 mm` sheet size tolerance exists as a separate constant in both `SheetFormatGrouper` (ISO matching) and `PaperSizeManager` (driver paper-size lookup) вЂ” same value, kept independent so the two classes don't need to share state.
 
@@ -181,17 +181,21 @@ The printer name is not configured. It is selected dynamically through `VirtualP
 | `MaskCoincidentLines` | `false` | Masking coincident lines merges overlapping edges; for BIM detail drawings this can erase intentional double-line patterns (wall sections, door thresholds). Disabled intentionally. |
 | `ReplaceHalftoneWithThinLines` | `false` | Halftone (grey) elements should print as designed. Replacing them with thin black lines distorts the drawing's tone hierarchy (e.g., underlying utilities vs. new construction). |
 
-### `PrintSetup.InSession` (transient print setting)
+### `PrintSetup.InSession` vs. named `PrintSetting`
 
 Revit's `PrintSetup` has two modes:
 - **Named settings** вЂ” persisted in the Revit document; visible in the Print dialog.
 - **InSession** вЂ” transient; exists only for the current session; never saved to the document.
 
-`PrintSettingsManager` always writes to `InSession` via `EnsureInSessionPrintSetting`. This is deliberate: named print settings stored in the document would accumulate with every export run and pollute the model. InSession is reset when a new printer driver is selected (`SelectNewPrintDriver`) вЂ” this is the Revit API contract that forces `SetupPrintManager` (driver selection) to run before any InSession writes.
+`SetColorMode` writes `ColorDepth` to `InSession` once per export (`EnsureInSessionPrintSetting`). `SetupPrintSetting` also stages `PaperSize`/`PageOrientation`/quality on `InSession`, but then calls `SaveAsNamedPrintSetting`, which snapshots that InSession state into a named `PrintSetting` per format/orientation group and applies it as `CurrentPrintSetting` before printing.
+
+**This was a deliberate change away from InSession-only, made after a confirmed bug (2026-06-30): PDF24 ignored `PaperSize` set on `InSession` for non-standard custom paper sizes and silently fell back to the print queue's default format (e.g. Letter) instead of the requested sheet size.** Named `PrintSetting` does not have this problem. The previous design (InSession-only, to avoid polluting the document with print settings) is documented in git history for context but is **not** safe to revert to without re-verifying the PDF24 paper-size bug is actually fixed upstream.
+
+вљ пёЏ **Potential problem to watch for:** `SaveAsNamedPrintSetting` overwrites a setting with the same name (`RBF_{Format}_{Orientation}`) on every run, so repeat exports of the same document do not accumulate settings indefinitely. But every _distinct_ format/orientation combination seen by a document creates one new named `PrintSetting` that is never deleted. Models exported in many different sheet formats over time will accumulate `RBF_*` print settings. If this becomes visible/annoying in the Print dialog, the fix is a cleanup pass (delete all `RBF_*` `PrintSetting`s) at the start or end of export вЂ” not a revert to InSession, since that reintroduces the paper-size bug.
 
 ### `PrintManager.Apply()`
 
-`Apply()` commits the current `CurrentPrintSetting` to the `PrintManager`. It must be called after every modification to take effect. `SetColorMode` and `SetupPrintSetting` both call `Apply()`. Because all writes target the same `InSession` object, later `Apply()` calls accumulate (not overwrite) fields that were not changed by the later call вЂ” `ColorDepth` set by `SetColorMode` survives subsequent `SetupPrintSetting` + `Apply()` calls because `ApplyQualityParameters` does not touch `ColorDepth`.
+`Apply()` commits the current `CurrentPrintSetting` to the `PrintManager`. It must be called after every modification to take effect. `SetColorMode` calls `Apply()` directly; `SetupPrintSetting` calls it indirectly through `SaveAsNamedPrintSetting`. Because the named setting is snapshotted from the same `InSession` object `SetColorMode` wrote to, `ColorDepth` is captured in every group's named setting without `ApplyQualityParameters` touching it.
 
 ### `Marshal.GetLastWin32Error()` vs P/Invoke `GetLastError`
 
@@ -321,6 +325,13 @@ All critical and high M0 risks found in the full project pass were fixed. Remain
 - Printer color mode is one value per export, so grouping by `IsColorEnabled` was pointless вЂ” `SheetFormatGrouper.Group` now groups by format and orientation only.
 - Removed `SheetFormatGroup.IsColorEnabled`.
 - Added `PrintSettingsManager.SetColorMode(doc, printerName, isColorEnabled)`; `PrinterPdfProcessor` calls it once before the format-group loop instead of re-applying `ColorDepth` per group.
+
+### Named PrintSetting for Custom Paper Sizes (2026-06-30)
+
+- Confirmed root cause of wrong-sheet-format PDFs: PDF24 ignored `PaperSize` set on `InSession` for non-standard custom paper sizes and printed the driver's default queue format (e.g. Letter) instead.
+- `PrintSettingsManager.SetupPrintSetting` now always snapshots the staged `InSession` state into a named `PrintSetting` per format/orientation group via `SaveAs`, instead of printing directly against `InSession`.
+- Removed the temporary diagnostic toggle (`UseNamedPrintSettingDiagnostic`) and the driver-default-paper diagnostic logging used to confirm the hypothesis вЂ” named `PrintSetting` is now the permanent behavior, not a test path.
+- See [Print Settings Rationale](#print-settings-rationale) for the named-vs-InSession tradeoff and the `RBF_*` setting accumulation caveat.
 
 ### Printer Stack Simplification (2026-06-22)
 
