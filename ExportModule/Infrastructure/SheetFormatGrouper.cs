@@ -34,6 +34,9 @@ public static class SheetFormatGrouper
                 string formatName = ResolveFormatName(minSide, maxSide);
                 SheetFormatGroup group = GetOrCreateGroup(groups, formatName, sheet);
                 group.Sheets.Add(sheet);
+
+                logger.LogDebug("Sheet {Sheet}: raw {RawW:F1}x{RawH:F1}mm -> {MinSide:F0}x{MaxSide:F0}mm ({Orientation}) -> format {Format}",
+                    sheet.SheetNumber, sheet.WidthInMm, sheet.HeightInMm, minSide, maxSide, sheet.Orientation, formatName);
             }
             else
             {

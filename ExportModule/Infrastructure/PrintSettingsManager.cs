@@ -37,7 +37,8 @@ public static class PrintSettingsManager
 
         printManager.Apply();
 
-        _logger.LogDebug("Print setting: {Format} {Width}x{Height} on {Printer}", group.FormatName, paperSize.Width, paperSize.Height, printManager.PrinterName);
+        _logger.LogDebug("Print setting: {Format} {Orientation}, RevitPaperSize='{RevitPaperName}', SysPaperSize='{SysPaperName}' {WidthIn100In}x{HeightIn100In} (1/100in) on {Printer}",
+            group.FormatName, group.Orientation, revitPaperSize.Name, paperSize.PaperName, paperSize.Width, paperSize.Height, printManager.PrinterName);
     }
 
     /// <summary>Переключает PrintManager на printerName, если он ещё не выбран.</summary>

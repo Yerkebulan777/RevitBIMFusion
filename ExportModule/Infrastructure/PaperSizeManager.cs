@@ -31,10 +31,15 @@ public sealed class PaperSizeManager(ILogger<PaperSizeManager> logger)
 
         if (paperSize is not null)
         {
-            logger.LogDebug("Paper size for {Format} ({Orientation}): {Source} '{Name}' {MinMm:F0}x{MaxMm:F0}mm on {Printer}",
+            (double matchedMinUm, double matchedMaxUm) = PaperSizeToMicrometers(paperSize);
+            double minDiffMm = Math.Abs(matchedMinUm - minUm) / 1000;
+            double maxDiffMm = Math.Abs(matchedMaxUm - maxUm) / 1000;
+
+            logger.LogDebug("Paper size for {Format} ({Orientation}): {Source} '{Name}' {MatchedMinMm:F1}x{MatchedMaxMm:F1}mm on {Printer}, requested {ReqMinMm:F0}x{ReqMaxMm:F0}mm, diff {MinDiffMm:F1}/{MaxDiffMm:F1}mm",
                 group.FormatName, group.Orientation,
                 foundExisting ? "found" : "created",
-                paperSize.PaperName, group.MinSideMm, group.MaxSideMm, printerName);
+                paperSize.PaperName, matchedMinUm / 1000, matchedMaxUm / 1000, printerName,
+                group.MinSideMm, group.MaxSideMm, minDiffMm, maxDiffMm);
         }
         else
         {
@@ -64,11 +69,13 @@ public sealed class PaperSizeManager(ILogger<PaperSizeManager> logger)
     }
 
     /// <summary>Ищет PaperSize с минимальным допуском.</summary>
-    private static SysPaperSize? FindPaper(string printerName, double minUm, double maxUm)
+    private SysPaperSize? FindPaper(string printerName, double minUm, double maxUm)
     {
         var settings = new SysPrinterSettings { PrinterName = printerName };
 
         SysPaperSize? matchedPaper = null;
+        SysPaperSize? nearestMiss = null;
+        double nearestMissDiffUm = double.MaxValue;
 
         if (settings.IsValid)
         {
@@ -81,9 +88,17 @@ public sealed class PaperSizeManager(ILogger<PaperSizeManager> logger)
                 double minDiff = Math.Abs(curMinUm - minUm);
                 double maxDiff = Math.Abs(curMaxUm - maxUm);
 
+                double diffUm = Math.Max(minDiff, maxDiff);
+
+                if (diffUm < nearestMissDiffUm)
+                {
+                    nearestMissDiffUm = diffUm;
+                    nearestMiss = size;
+                }
+
                 if (minDiff < thresholdUm && maxDiff < thresholdUm)
                 {
-                    thresholdUm = Math.Max(minDiff, maxDiff);
+                    thresholdUm = diffUm;
 
                     matchedPaper = size;
 
@@ -93,6 +108,13 @@ public sealed class PaperSizeManager(ILogger<PaperSizeManager> logger)
                     }
                 }
             }
+        }
+
+        if (matchedPaper is null && nearestMiss is not null)
+        {
+            logger.LogDebug("No paper size within {ToleranceMm}mm tolerance for {MinMm:F0}x{MaxMm:F0}mm on {Printer}; nearest is '{Name}' {NearestMinMm:F1}x{NearestMaxMm:F1}mm (off by {DiffMm:F1}mm)",
+                SheetSizeToleranceMm, minUm / 1000, maxUm / 1000, printerName,
+                nearestMiss.PaperName, PaperSizeToMicrometers(nearestMiss).MinUm / 1000, PaperSizeToMicrometers(nearestMiss).MaxUm / 1000, nearestMissDiffUm / 1000);
         }
 
         return matchedPaper;
