@@ -18,12 +18,6 @@ namespace RevitBIMFusion.Infrastructure;
 /// </summary>
 public static class AppServices
 {
-    private sealed class LogCategory
-    {
-    }
-
-    // ── Singletons ──────────────────────────────────────────────────────
-
     private static IBimTaskExecutor? _executor;
     private static readonly object _initLock = new();
     private static int _initialized;
@@ -104,39 +98,6 @@ public static class AppServices
         string documentsPath = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
         string logDir = Path.Combine(documentsPath, "RevitBIMFusion");
         LogManager.Configure(logDir);
-
-        AppDomain.CurrentDomain.UnhandledException += OnUnhandledException;
-    }
-
-    private static void OnUnhandledException(object sender, UnhandledExceptionEventArgs args)
-    {
-        try
-        {
-            ILogger<LogCategory> logger = LoggerFactory.CreateLogger<LogCategory>();
-
-            if (args.ExceptionObject is Exception ex)
-            {
-                logger.LogCritical(ex, "Domain unhandled exception");
-            }
-            else
-            {
-                logger.LogCritical("Domain unhandled exception: {ExceptionObject}", args.ExceptionObject);
-            }
-        }
-        catch (Exception logEx)
-        {
-            // Последняя линия защиты - сам файл-логгер не сработал, возвращайтесь к выходу Debug.
-            System.Diagnostics.Debug.WriteLine($"Logger failed during unhandled exception handling: {logEx}");
-        }
-
-        try
-        {
-            LogManager.Shutdown();
-        }
-        catch (Exception shutdownEx)
-        {
-            System.Diagnostics.Debug.WriteLine($"LogManager.Shutdown failed: {shutdownEx}");
-        }
     }
 
 
