@@ -18,8 +18,9 @@ public sealed record ExportRequest
 
         return new ExportRequest
         {
+            BaseExportDirectory = DirectoryLocator.GetBaseDirectory(revitFilePath, out string _),
             RevitFileName = Path.GetFileNameWithoutExtension(revitFilePath),
-            BaseExportDirectory = DirectoryLocator.GetBaseDirectory(revitFilePath),
+            IsColorEnabled = DirectoryLocator.IsColorEnabled(revitFilePath),
             StopOnFirstError = stopOnFirstError,
         };
     }

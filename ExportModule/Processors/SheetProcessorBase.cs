@@ -18,9 +18,6 @@ public abstract class SheetProcessorBase(ILogger logger) : IExportProcessor
     {
         string exportDirectory = GetExportDirectory(request);
         exportDirectory = DirectoryLocator.EnsureCreated(exportDirectory);
-
-        request = request with { IsColorEnabled = SectionColorResolver.IsColorEnabled(exportDirectory) };
-
         logger.LogInformation("Exporting sheets to {ExportDirectory}", exportDirectory);
 
         List<SheetModel> sheets = [.. SheetModelHelper.GetSheetModels(uidoc.Document)];
