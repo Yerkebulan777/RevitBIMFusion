@@ -8,13 +8,7 @@ public static class FilePathHelper
     public static string GetProjectDirectory(Document doc, out string revitFilePath)
     {
         revitFilePath = GetRevitFilePath(doc);
-        return DirectoryLocator.LocateDirectory(revitFilePath, "*PROJECT*");
-    }
-
-    public static string GetExportDirectory(Document doc, out string revitFilePath, string folderName)
-    {
-        revitFilePath = GetRevitFilePath(doc);
-        return DirectoryLocator.DetermineDirectory(revitFilePath, folderName);
+        return DirectoryLocator.GetProjectDirectory(revitFilePath);
     }
 
     public static string GetRevitFilePath(Document document)

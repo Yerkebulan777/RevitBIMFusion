@@ -29,7 +29,6 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Docs", "Docs", "{EC5B4593-1
 		Docs\Architecture.md = Docs\Architecture.md
 		Docs\BimPluginContract.md = Docs\BimPluginContract.md
 		Docs\Modules.md = Docs\Modules.md
-		Docs\Performance.md = Docs\Performance.md
 	EndProjectSection
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Bridge", "Bridge", "{7E65E2B7-A3AB-4797-A147-286F9F8134AE}"

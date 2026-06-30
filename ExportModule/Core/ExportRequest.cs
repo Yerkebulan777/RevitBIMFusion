@@ -1,4 +1,5 @@
 using Autodesk.Revit.DB;
+using CommonUtils.FileSystem;
 using RevitUtils.Helpers;
 
 namespace ExportModule.Core;
@@ -14,13 +15,11 @@ public sealed record ExportRequest
     public static ExportRequest FromDocument(Document doc, bool stopOnFirstError = false)
     {
         string revitFilePath = FilePathHelper.GetRevitFilePath(doc);
-        string directoryName = Path.GetDirectoryName(revitFilePath)
-            ?? throw new InvalidOperationException("Could not determine document directory.");
 
         return new ExportRequest
         {
             RevitFileName = Path.GetFileNameWithoutExtension(revitFilePath),
-            BaseExportDirectory = Path.Combine(directoryName, "Export"),
+            BaseExportDirectory = DirectoryLocator.GetBaseExportDirectory(revitFilePath),
             StopOnFirstError = stopOnFirstError,
         };
     }

@@ -203,7 +203,7 @@ All `PrinterApiWrapper` P/Invoke declarations use `SetLastError = true`. This ca
 
 ## Folder Conventions
 
-All processors write to `{BaseExportDirectory}\{FolderName}\`. By default, `ExportRequest.FromDocument` sets the base directory to `{RevitFolder}\Export`.
+All processors write to `{BaseExportDirectory}\{FolderName}\`. `ExportRequest.FromDocument` sets the base directory through `DirectoryLocator.GetBaseExportDirectory(revitFilePath)`: for `...\01_PROJECT\{Section}\01_RVT\model.rvt` it returns `...\01_PROJECT\{Section}`. If the project convention is absent, it falls back to `{RevitFolder}\Export`.
 
 | Type | Folder | Output |
 |------|--------|--------|

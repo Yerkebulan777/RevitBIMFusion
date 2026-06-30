@@ -6,7 +6,7 @@ Apply in this order; the higher one wins on conflict:
 
 1. **Stability** — correctness and predictable behavior on all supported frameworks (`net47`, `net48`, `net8.0-windows`) and Revit versions. Working on all targets beats elegant on one.
 2. **Simplicity** — minimum code for maximum functionality. No speculative abstractions, no boilerplate for hypothetical needs. Simpler cross-framework solution beats a clever modern API.
-3. **Performance** — efficient algorithms, no unnecessary allocations — only after 1 and 2 are satisfied. Optimize proven hot paths only; see [`Docs/Performance.md`](Docs/Performance.md).
+3. **Performance** — efficient algorithms, no unnecessary allocations — only after 1 and 2 are satisfied. Optimize proven hot paths only.
 
 Tie-breaker only — not license to neglect any of them.
 

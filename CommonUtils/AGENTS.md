@@ -19,7 +19,7 @@ Shared infrastructure: logging and file utilities. Used by all modules.
 |-------|---------|
 | `PathValidator` | `IsValidFilePath(path)` — filesystem path validity check |
 | `PathNormalizer` | `SanitizeForLog`, `GetSafeFileName`, `GetAsciiSafeFileName` — cross-platform name/log normalization |
-| `DirectoryLocator` | `LocateDirectory`, `DetermineDirectory`, `TryFindDirectoryByPattern`, `EnsureCreated` — section-name resolution and directory operations |
+| `DirectoryLocator` | `GetProjectDirectory`, `GetBaseExportDirectory`, `EnsureCreated` — project/section export paths and directory creation |
 | `FileCleaner` | `DeleteExistsFile`, `CleanupFiles` — best-effort file deletion |
 | `ExplorerService` | Opens a folder in Explorer |
 | `FileValidator` | `VerifyFileWithRetry(filePath, logger)` — bounded-retry check that a file was created on disk and is non-empty (waits for virtual-printer output). Rejects Windows device paths (`CON`, `PRN`, `COM1`, etc.). |

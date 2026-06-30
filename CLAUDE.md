@@ -155,10 +155,6 @@ See [CODESTYLEGUIDE.md](CODESTYLEGUIDE.md) — programming priorities (stability
 - When changing the architecture, startup flow, or command pattern, update [`Docs/Architecture.md`](Docs/Architecture.md).
 - Stale documentation is treated as a bug — a PR that changes behaviour without updating docs will be rejected.
 
-### Performance Considerations
-
-Patterns for large models are documented in [`Docs/Performance.md`](Docs/Performance.md).
-
 ### Common Patterns
 
 Examples for transactions, `FilteredElementCollector`, and conditional compilation are documented in [`CONTRIBUTING.md`](CONTRIBUTING.md).
@@ -180,14 +176,12 @@ Each module has its own `AGENTS.md` — load only what's relevant to the task to
 - [`Docs/Architecture.md`](Docs/Architecture.md) — solution structure, startup flow, command pattern
 - [`Docs/CommandExecutionAlgorithm.md`](Docs/CommandExecutionAlgorithm.md) — step-by-step trace of one command execution, from Revit startup to `ResultFile`
 - [`Docs/BimPluginContract.md`](Docs/BimPluginContract.md) — TaskFile/ResultFile XML contract (WorkerBridge)
-- [`Docs/Performance.md`](Docs/Performance.md) — performance patterns for large Revit models
-- [`Docs/Recommendations.md`](Docs/Recommendations.md) — strategic recommendations, risk assessment, best practices audit
 - [`Docs/USER_GUIDE.md`](Docs/USER_GUIDE.md) — end-user installation and usage guide
 
 <!-- gitnexus:start -->
 # GitNexus — Code Intelligence
 
-This project is indexed by GitNexus as **RevitBIMFusion** (1153 symbols, 2122 relationships, 78 execution flows). Use the GitNexus MCP tools to understand code, assess impact, and navigate safely.
+This project is indexed by GitNexus as **RevitBIMFusion** (1128 symbols, 2097 relationships, 79 execution flows). Use the GitNexus MCP tools to understand code, assess impact, and navigate safely.
 
 > Index stale? Run `node .gitnexus/run.cjs analyze` from the project root — it auto-selects an available runner. No `.gitnexus/run.cjs` yet? `npx gitnexus analyze` (npm 11 crash → `npm i -g gitnexus`; #1939).
 
