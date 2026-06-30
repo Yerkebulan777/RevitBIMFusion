@@ -70,11 +70,9 @@ public static class FileValidator
                 return "temp dir not found";
             }
 
-            string[] recent = Directory.GetFiles(dir, "*.pdf")
-                .OrderByDescending(File.GetLastWriteTime)
-                .Take(5)
-                .Select(path => Path.GetFileName(path) ?? path)
-                .ToArray();
+            string[] recent = [.. Directory.GetFiles(dir, "*.pdf")
+                .OrderByDescending(File.GetLastWriteTime).Take(5)
+                .Select(path => Path.GetFileName(path) ?? path)];
 
             return recent.Length > 0 ? string.Join(", ", recent) : "none";
         }
@@ -83,7 +81,6 @@ public static class FileValidator
             return "unable to list temp dir";
         }
     }
-
 
 
 }
