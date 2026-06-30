@@ -22,8 +22,8 @@ public static class FileValidator
     /// </summary>
     public static bool VerifyFileWithRetry(string filePath, ILogger logger)
     {
-        const int maxAttempts = 50;
         const int initialDelayMs = 1000;
+        const int maxAttempts = 100;
         const int delayMs = 100;
 
         Thread.Sleep(initialDelayMs);
@@ -46,8 +46,7 @@ public static class FileValidator
             {
                 logger.LogDebug(ex, "File is locked during: {Message}", ex.Message);
             }
-
-            if (attempt < maxAttempts)
+            finally
             {
                 Thread.Sleep(delayMs);
             }
