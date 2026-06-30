@@ -21,7 +21,8 @@ public static class AppServices
     // ── Initialisation ──────────────────────────────────────────────────
 
     /// <summary>
-    /// Строит граф объектов и настраивает файловый логгер. Вызывается один раз из Application.OnStartup() на UI-потоке.
+    /// Строит граф объектов и настраивает файловый логгер.
+    /// Вызывается один раз из Application.OnStartup() на UI-потоке.
     /// </summary>
     public static void Initialize()
     {

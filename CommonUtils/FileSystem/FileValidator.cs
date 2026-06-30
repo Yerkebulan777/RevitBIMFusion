@@ -1,84 +1,60 @@
 using Microsoft.Extensions.Logging;
-using System.Diagnostics;
 
 namespace CommonUtils.FileSystem;
 
-/// <summary>Проверяет, что файл создан на диске (с bounded retry).</summary>
+/// <summary>
+/// Проверяет, что файл создан на диске (с bounded retry).
+/// </summary>
 public static class FileValidator
 {
-    private static readonly HashSet<string> _reservedDeviceNames = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "CON", "PRN", "AUX", "NUL",
-        "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
-        "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
-    };
-
-    // Deadline, не число попыток: тяжёлый титул может spool'иться несколько секунд, и точная
-    // граница по времени читается проще, чем счётчик. 10с потолок / 100мс опрос = ~100 проверок.
-    private const int DefaultTimeoutMs = 10_000;
-    private const int PollIntervalMs = 100;
-
     /// <summary>
     /// Выполняет экспорт (через <c>Action</c>, void) и проверяет создание файла с bounded retry.
     /// </summary>
     public static bool Verify(Action exportAction, string expectedPath, ILogger logger)
     {
         exportAction();
+
         return VerifyFileWithRetry(expectedPath, logger);
     }
 
     /// <summary>Ожидает появления файла с bounded retry.</summary>
     public static bool VerifyFileWithRetry(string filePath, ILogger logger)
     {
-        if (IsDevicePath(filePath))
-        {
-            logger.LogWarning("Path points to a device, not a file: {Path}", filePath);
-            return false;
-        }
+        int retryCount = 0;
+        const int maxRetry = 10;
+        const int minDelayMs = 100;
+        const int maxDelayMs = 1000;
+        var rundom = new Random();
 
-        // Deadline через Stopwatch (System.Diagnostics) вместо счётчика попыток. Thread.Sleep и
-        // Stopwatch работают в потоке команды Revit API: это обычный managed-поток; запрет Revit — на
-        // вызов самого API из другого потока и на возврат в него через async/await, а не на
-        // блокирующие примитивы. PDF24 пишет PDF отдельным процессом через спулер, поэтому
-        // блокировать этот поток ожиданием — корректно и неизбежно (файл нужен перед merge).
-        // FileSystemWatcher.WaitForChanged здесь не подходит: для print-spool он ненадёжен —
-        // пропускает события и не подтверждает, что драйвер закрыл файл.
-        var sw = Stopwatch.StartNew();
-
-        while (sw.ElapsedMilliseconds < DefaultTimeoutMs)
+        while (retryCount < maxRetry)
         {
-            if (File.Exists(filePath))
+            try
             {
-                try
+                int randomFactor = rundom.Next(minDelayMs, maxDelayMs);
+                Thread.Sleep(TimeSpan.FromMilliseconds(randomFactor));
+
+                if (File.Exists(filePath))
                 {
                     using FileStream fs = new(filePath, FileMode.Open, FileAccess.Read, FileShare.None);
+
                     if (fs.Length > 0)
                     {
                         return true;
                     }
                 }
-                catch (IOException)
-                {
-                    // File still locked by printer driver — retry
-                }
-                catch (NotSupportedException)
-                {
-                    logger.LogWarning("Path is not a regular file: {Path}", filePath);
-                    return false;
-                }
             }
-
-            int remaining = (int)(DefaultTimeoutMs - sw.ElapsedMilliseconds);
-            if (remaining <= 0)
+            catch (NotSupportedException ex)
             {
-                break;
+                logger.LogWarning(ex, "Is not a regular file: {Message}", ex.Message);
+                return false;
             }
-
-            Thread.Sleep(Math.Min(PollIntervalMs, remaining));
+            finally
+            {
+                retryCount++;
+            }
         }
 
-        logger.LogWarning("File not produced within {Timeout}ms: expected {Path}. Recent files in temp dir: {Recent}",
-            DefaultTimeoutMs, filePath, ListRecentFiles(filePath));
+        logger.LogWarning("Recent files in temp dir: {Recent}", ListRecentFiles(filePath));
         return false;
     }
 
@@ -110,27 +86,6 @@ public static class FileValidator
         }
     }
 
-    private static bool IsDevicePath(string? path)
-    {
-        if (string.IsNullOrWhiteSpace(path))
-        {
-            return false;
-        }
 
-        string normalized = path!.Trim();
 
-        if (normalized.StartsWith("\\\\.\\", StringComparison.Ordinal))
-        {
-            return true;
-        }
-
-        string candidate = Path.GetFileName(normalized.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
-
-        if (candidate.EndsWith(":", StringComparison.Ordinal))
-        {
-            candidate = candidate.Substring(0, candidate.Length - 1);
-        }
-
-        return _reservedDeviceNames.Contains(candidate);
-    }
 }

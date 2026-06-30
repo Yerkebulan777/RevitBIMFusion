@@ -45,12 +45,12 @@ public static class PathNormalizer
     {
         if (string.IsNullOrWhiteSpace(fileName))
         {
-            return "Sheet";
+            throw new ArgumentNullException("fileName", "File name cannot be null or whitespace.");
         }
 
         char[] invalid = Path.GetInvalidFileNameChars();
-        string safe = new(fileName.Where(c => !invalid.Contains(c)).ToArray());
-        return string.IsNullOrWhiteSpace(safe) ? "Sheet" : safe;
+        string safe = new([.. fileName.Where(c => !invalid.Contains(c))]);
+        return safe;
     }
 
     /// <summary>Санитизирует имя файла до ASCII. Для temp-файлов виртуального принтера:

@@ -15,7 +15,7 @@ public class DwgExportProcessor(ILogger<DwgExportProcessor> logger, SheetExportS
     public override ExportType Type => ExportType.Dwg;
     private const string FolderName = "02_DWG";
 
-    private static readonly DWGExportOptions DefaultDwgOptions = new()
+    private static readonly DWGExportOptions _defaultDwgOptions = new()
     {
         ACAPreference = ACAObjectPreference.Geometry,
         Colors = ExportColorMode.TrueColorPerView,
@@ -39,13 +39,13 @@ public class DwgExportProcessor(ILogger<DwgExportProcessor> logger, SheetExportS
     //  Оркестрация
     // ────────────────────────────────────────────────────────────────────
 
-    protected override ExportResult ExportCore(Document doc, IReadOnlyCollection<SheetModel> sheets, ExportRequest request, string exportDir)
+    protected override ExportResult ExportCore(Document doc, IReadOnlyCollection<SheetModel> sheets, ExportRequest request, string exportDirectory)
     {
         logger.LogInformation("Starting DWG export: file={File}, sheets={Count}", request.RevitFileName, sheets.Count);
 
-        SheetExportBatchResult batch = sheetExportService.ExportSheets(sheets, sheet => TryExportSingleSheet(doc, sheet, exportDir), request.StopOnFirstError);
+        SheetExportBatchResult batch = sheetExportService.ExportSheets(sheets, sheet => TryExportSingleSheet(doc, sheet, exportDirectory), request.StopOnFirstError);
 
-        logger.LogInformation("DWG export done: {Exported}/{Total} sheets, output={Output}", batch.SuccessCount, batch.TotalCount, PathNormalizer.SanitizeForLog(exportDir));
+        logger.LogInformation("DWG export done: {Exported}/{Total} sheets, output={Output}", batch.SuccessCount, batch.TotalCount, PathNormalizer.SanitizeForLog(exportDirectory));
 
         if (batch.Errors.HasErrors)
         {
@@ -54,7 +54,7 @@ public class DwgExportProcessor(ILogger<DwgExportProcessor> logger, SheetExportS
         }
 
         return batch.SuccessCount > 0
-            ? ExportResult.Success(exportDir)
+            ? ExportResult.Success(exportDirectory)
             : ExportResult.Failure("No sheets were successfully exported to DWG");
     }
 
@@ -70,10 +70,10 @@ public class DwgExportProcessor(ILogger<DwgExportProcessor> logger, SheetExportS
         string expectedFile = Path.Combine(exportDir, $"{safeSheetName}.dwg");
 
         // Bounded retry даёт Revit время записать DWG на диск.
-        return FileValidator.Verify(
-            () => doc.Export(exportDir, safeSheetName, sheetIds, DefaultDwgOptions),
+        return FileValidator.Verify(() => doc.Export(exportDir, safeSheetName, sheetIds, _defaultDwgOptions),
             expectedFile,
             logger);
     }
+
 
 }

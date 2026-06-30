@@ -53,7 +53,9 @@ public static class DirectoryLocator
         return grandParentPath ?? parentPath ?? dirInfo?.FullName ?? Path.GetDirectoryName(filePath) ?? filePath;
     }
 
-    /// <summary>Создаёт директорию, если её нет, и возвращает путь для цепочки вызовов.</summary>
+    /// <summary>
+    /// Создаёт директорию, если её нет, и возвращает путь для цепочки вызовов.
+    /// </summary>
     [return: NotNullIfNotNull(nameof(path))]
     public static string? EnsureCreated(string? path)
     {
@@ -62,7 +64,6 @@ public static class DirectoryLocator
             return path;
         }
 
-        _ = Directory.CreateDirectory(path);
-        return path;
+        return Directory.CreateDirectory(path).FullName;
     }
 }
