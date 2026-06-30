@@ -32,8 +32,8 @@ public static class FileValidator
         {
             try
             {
-                int randomFactor = random.Next(minDelayMs, maxDelayMs);
-                Thread.Sleep(randomFactor);
+                Thread.Sleep(random.Next(minDelayMs, maxDelayMs));
+
                 if (File.Exists(filePath))
                 {
                     using FileStream fs = new(filePath, FileMode.Open, FileAccess.Read, FileShare.None);
@@ -44,15 +44,9 @@ public static class FileValidator
                     }
                 }
             }
-            catch (NotSupportedException ex)
-            {
-                logger.LogWarning(ex, "Is not a regular file: {Message}", ex.Message);
-                return false;
-            }
             catch (IOException ex)
             {
-                logger.LogDebug(ex, "File is locked during export retry: {FilePath}", filePath);
-                continue;
+                logger.LogDebug(ex, "File is locked during: {Message}", ex.Message);
             }
             finally
             {
