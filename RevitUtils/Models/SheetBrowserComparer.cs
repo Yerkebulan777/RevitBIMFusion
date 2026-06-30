@@ -21,9 +21,20 @@ public sealed class SheetBrowserComparer : IComparer<ViewSheet>
     /// <summary>Иерархическое сравнение двух листов по активным правилам обозревателя проекта.</summary>
     public int Compare(ViewSheet? x, ViewSheet? y)
     {
-        if (ReferenceEquals(x, y)) return 0;
-        if (x is null) return -1;
-        if (y is null) return 1;
+        if (ReferenceEquals(x, y))
+        {
+            return 0;
+        }
+
+        if (x is null)
+        {
+            return -1;
+        }
+
+        if (y is null)
+        {
+            return 1;
+        }
 
         // 1. Правила группировки (папки)
         foreach (FolderOptions option in _folderOptions)
@@ -31,7 +42,10 @@ public sealed class SheetBrowserComparer : IComparer<ViewSheet>
             int cmp = string.Compare(GetParamValueString(x, option.ParameterId),
                 GetParamValueString(y, option.ParameterId), StringComparison.OrdinalIgnoreCase);
 
-            if (cmp != 0) return cmp;
+            if (cmp != 0)
+            {
+                return cmp;
+            }
         }
 
         // 2. Основной параметр сортировки
@@ -40,12 +54,18 @@ public sealed class SheetBrowserComparer : IComparer<ViewSheet>
             int cmp = string.Compare(GetParamValueString(x, _sortingParamId),
                 GetParamValueString(y, _sortingParamId), StringComparison.OrdinalIgnoreCase);
 
-            if (cmp != 0) return cmp;
+            if (cmp != 0)
+            {
+                return cmp;
+            }
         }
 
         // 3. Fallback на номер листа (BuiltInParameter.SHEET_NUMBER)
         int sheetNumberCmp = string.Compare(x.SheetNumber, y.SheetNumber, StringComparison.OrdinalIgnoreCase);
-        if (sheetNumberCmp != 0) return sheetNumberCmp;
+        if (sheetNumberCmp != 0)
+        {
+            return sheetNumberCmp;
+        }
 
         // 4. Fallback на имя листа
         return string.Compare(x.Name, y.Name, StringComparison.OrdinalIgnoreCase);
@@ -53,39 +73,37 @@ public sealed class SheetBrowserComparer : IComparer<ViewSheet>
 
     private string GetParamValueString(ViewSheet sheet, ElementId paramId)
     {
-        if (paramId is null || paramId == ElementId.InvalidElementId) return string.Empty;
+        if (paramId is null || paramId == ElementId.InvalidElementId)
+        {
+            return string.Empty;
+        }
 
         long rawId = paramId.GetRawValue();
 
         // BuiltInParameter кодируется отрицательным raw-значением; у shared/project-параметров — положительный ElementId.
         // get_Parameter(ElementId) отсутствует в нативном API — shared-параметры ищем перебором по Id.
-        Parameter? param;
-        if (rawId < 0)
-        {
-            param = sheet.get_Parameter((BuiltInParameter)(int)rawId);
-        }
-        else
-        {
-            param = FindParameterById(sheet, paramId);
-        }
+        Parameter? param = rawId < 0 ? sheet.get_Parameter((BuiltInParameter)(int)rawId) : FindParameterById(sheet, paramId);
 
-        if (param is null || !param.HasValue) return string.Empty;
-
-        return param.StorageType switch
-        {
-            StorageType.String => param.AsString() ?? string.Empty,
-            StorageType.Integer => param.AsValueString() ?? param.AsInteger().ToString(),
-            StorageType.Double => param.AsValueString() ?? param.AsDouble().ToString("F6"),
-            StorageType.ElementId => GetReferencedElementName(param.AsElementId()),
-            _ => string.Empty,
-        };
+        return param is null || !param.HasValue
+            ? string.Empty
+            : param.StorageType switch
+            {
+                StorageType.String => param.AsString() ?? string.Empty,
+                StorageType.Integer => param.AsValueString() ?? param.AsInteger().ToString(),
+                StorageType.Double => param.AsValueString() ?? param.AsDouble().ToString("F6"),
+                StorageType.ElementId => GetReferencedElementName(param.AsElementId()),
+                _ => string.Empty,
+            };
     }
 
     private static Parameter? FindParameterById(ViewSheet sheet, ElementId paramId)
     {
         foreach (Parameter parameter in sheet.GetOrderedParameters())
         {
-            if (parameter.Id == paramId) return parameter;
+            if (parameter.Id == paramId)
+            {
+                return parameter;
+            }
         }
 
         return null;
@@ -93,9 +111,12 @@ public sealed class SheetBrowserComparer : IComparer<ViewSheet>
 
     private string GetReferencedElementName(ElementId refId)
     {
-        if (refId == ElementId.InvalidElementId) return string.Empty;
+        if (refId == ElementId.InvalidElementId)
+        {
+            return string.Empty;
+        }
 
-        Element? refElement = refId.ToElement(_doc);
+        var refElement = refId.ToElement(_doc);
 
         return refElement?.Name ?? string.Empty;
     }

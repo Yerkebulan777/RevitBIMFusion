@@ -11,21 +11,30 @@ public static class BrowserOrganizationExtensions
     public static IList<FolderOptions> GetFolderOptions(this BrowserOrganization org)
     {
         var options = new List<FolderOptions>();
-        if (org is null) return options;
+        if (org is null)
+        {
+            return options;
+        }
 
         Document doc = org.Document;
-        if (doc is null) return options;
+        if (doc is null)
+        {
+            return options;
+        }
 
         ViewSheet? sampleSheet = doc.CollectElements()
             .OfClass<ViewSheet>()
             .Cast<ViewSheet>()
             .FirstOrDefault(sheet => !sheet.IsPlaceholder);
 
-        if (sampleSheet is null) return options;
+        if (sampleSheet is null)
+        {
+            return options;
+        }
 
         try
         {
-            foreach (var item in org.GetFolderItems(sampleSheet.Id))
+            foreach (FolderItemInfo? item in org.GetFolderItems(sampleSheet.Id))
             {
                 ElementId paramId = RevitVersionBridge.GetGroupingParamId(item);
 

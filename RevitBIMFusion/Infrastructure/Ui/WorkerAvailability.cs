@@ -6,8 +6,5 @@ namespace RevitBIMFusion.Infrastructure.Ui;
 /// Worker сам открывает RVT-файл по task.FilePath и не требует активного документа.</summary>
 public sealed class WorkerAvailability : IExternalCommandAvailability
 {
-    public bool IsCommandAvailable(UIApplication applicationData, CategorySet selectedCategories)
-    {
-        return true;
-    }
+    public bool IsCommandAvailable(UIApplication applicationData, CategorySet selectedCategories) => true;
 }

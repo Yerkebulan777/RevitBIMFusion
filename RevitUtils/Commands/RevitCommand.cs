@@ -21,7 +21,7 @@ public abstract class RevitCommand<THandler> : IExternalCommand
     {
         try
         {
-            CommandContext context = CommandContext.Create(commandData);
+            var context = CommandContext.Create(commandData);
             THandler handler = HandlerRegistry.Resolve<THandler>();
 
             return handler.Execute(context, out message);

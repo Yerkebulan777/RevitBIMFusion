@@ -4,7 +4,6 @@ using ExportModule.Core;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Failures;
 using RevitUtils.Helpers;
-using System.IO;
 using WorkerBridge.Core;
 
 namespace RevitBIMFusion.Infrastructure.Worker;
@@ -91,7 +90,7 @@ public sealed class TaskExecutor(ExportCoordinator exportCoordinator, ILogger<Ta
 
     private ResultFile ExecuteExport(UIDocument uidoc, ExportType exportType, bool stopOnFirstError, string revitFilePath)
     {
-        var request = ExportRequest.FromDocument(uidoc.Document, stopOnFirstError) with
+        ExportRequest request = ExportRequest.FromDocument(uidoc.Document, stopOnFirstError) with
         {
             RevitFileName = Path.GetFileNameWithoutExtension(revitFilePath),
         };

@@ -1,5 +1,3 @@
-using System.IO;
-
 namespace CommonUtils.Logging;
 
 /// <summary>Facade for managing the single log file lifecycle.</summary>

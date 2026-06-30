@@ -12,7 +12,7 @@ public static class SheetSortingService
             ? sheets.Where(sheet => !sheet.IsPlaceholder)
             : sheets;
 
-        BrowserOrganization? organization = BrowserOrganization.GetCurrentBrowserOrganizationForSheets(doc);
+        var organization = BrowserOrganization.GetCurrentBrowserOrganizationForSheets(doc);
 
         if (organization is null)
         {

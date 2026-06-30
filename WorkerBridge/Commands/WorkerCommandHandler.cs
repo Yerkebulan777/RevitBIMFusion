@@ -16,13 +16,14 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
 {
     public Result Execute(ExternalCommandData commandData, out string message)
     {
-        var resultFile = ResultFile.Failed("Worker command did not produce a result.");
+        _ = ResultFile.Failed("Worker command did not produce a result.");
         Result revitResult = Result.Cancelled;
         string? resultFilePath = null;
 
         // ── 1. Resolve + parse + execute ─────────────────────────────
         if (TaskFilePathResolver.TryResolve(out string? taskFilePath))
         {
+            ResultFile? resultFile;
             try
             {
                 TaskFile task = TaskFileParser.Parse(taskFilePath!);

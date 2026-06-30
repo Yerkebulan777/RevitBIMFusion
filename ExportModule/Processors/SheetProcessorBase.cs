@@ -25,12 +25,9 @@ public abstract class SheetProcessorBase(ILogger logger) : IExportProcessor
 
         List<SheetModel> sheets = [.. SheetModelHelper.GetSheetModels(uidoc.Document)];
 
-        if (sheets.Count == 0)
-        {
-            return ExportResult.Failure("No valid sheets found for export");
-        }
-
-        return ExportCore(uidoc.Document, sheets, request, exportDirectory);
+        return sheets.Count == 0
+            ? ExportResult.Failure("No valid sheets found for export")
+            : ExportCore(uidoc.Document, sheets, request, exportDirectory);
     }
 
     protected abstract string GetExportDirectory(ExportRequest request);

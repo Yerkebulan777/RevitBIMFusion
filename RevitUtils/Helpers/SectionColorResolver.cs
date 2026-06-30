@@ -114,5 +114,5 @@ public static class SectionColorResolver
         return string.Compare(path, suffixStart, suffix, 0, suffix.Length, StringComparison.OrdinalIgnoreCase) == 0;
     }
 
-    private static bool IsSeparator(char c) => c == '\\' || c == '/';
+    private static bool IsSeparator(char c) => c is '\\' or '/';
 }

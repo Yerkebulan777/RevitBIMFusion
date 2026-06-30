@@ -2,7 +2,6 @@ using Autodesk.Revit.UI;
 using Autodesk.Revit.UI.Events;
 using Microsoft.Extensions.Logging;
 using System.Text;
-using System.Threading;
 
 namespace RevitUtils.Failures;
 
@@ -45,14 +44,9 @@ public static class RevitDialogHandler
                 Thread.Sleep(TimeSpan.FromSeconds(TaskDialogDisplayDelaySeconds));
             }
 
-            if (args.OverrideResult(dialogResult))
-            {
-                _ = messageBuilder.AppendLine($"Closed: OverrideResult={dialogResult}");
-            }
-            else
-            {
-                _ = messageBuilder.AppendLine($"Closed: OverrideResult rejected (id={dialogResult})");
-            }
+            _ = args.OverrideResult(dialogResult)
+                ? messageBuilder.AppendLine($"Closed: OverrideResult={dialogResult}")
+                : messageBuilder.AppendLine($"Closed: OverrideResult rejected (id={dialogResult})");
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {

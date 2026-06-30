@@ -20,7 +20,7 @@ public static class TaskFileParser
             throw new FileNotFoundException($"Task file not found: {taskFilePath}", taskFilePath);
         }
 
-        XDocument document = XDocument.Load(taskFilePath, LoadOptions.None);
+        var document = XDocument.Load(taskFilePath, LoadOptions.None);
         XElement root = document.Root ?? throw new InvalidDataException($"Task file has no root element: {taskFilePath}");
 
         var task = new TaskFile

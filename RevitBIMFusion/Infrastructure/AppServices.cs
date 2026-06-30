@@ -4,9 +4,7 @@ using ExportModule.Core;
 using ExportModule.Infrastructure;
 using ExportModule.Processors;
 using ExportModule.Services;
-using Microsoft.Extensions.Logging;
 using RevitBIMFusion.Infrastructure.Worker;
-using System.IO;
 using WorkerBridge.Commands;
 using WorkerBridge.Core;
 

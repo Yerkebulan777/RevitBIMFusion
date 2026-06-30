@@ -1,5 +1,3 @@
-using System.IO;
-
 namespace CommonUtils.FileSystem;
 
 public static class PathNormalizer
