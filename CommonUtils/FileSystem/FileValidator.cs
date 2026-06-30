@@ -49,8 +49,9 @@ public static class FileValidator
                 logger.LogWarning(ex, "Is not a regular file: {Message}", ex.Message);
                 return false;
             }
-            catch (IOException)
+            catch (IOException ex)
             {
+                logger.LogDebug(ex, "File is locked during export retry: {FilePath}", filePath);
                 continue;
             }
             finally
