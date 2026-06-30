@@ -17,7 +17,7 @@ public abstract class SheetProcessorBase(ILogger logger) : IExportProcessor
     public virtual ExportResult Execute(UIDocument uidoc, ExportRequest request)
     {
         string exportDirectory = GetExportDirectory(request);
-        _ = DirectoryLocator.EnsureCreated(exportDirectory);
+        exportDirectory = DirectoryLocator.EnsureCreated(exportDirectory);
 
         request = request with { IsColorEnabled = SectionColorResolver.IsColorEnabled(exportDirectory) };
 

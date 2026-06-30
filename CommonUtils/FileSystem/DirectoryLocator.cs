@@ -6,7 +6,9 @@ public static class DirectoryLocator
 {
     private static readonly string[] _sectionAcronyms = { "AR", "AS", "APT", "KJ", "KR", "KG", "OV", "VK", "EOM", "EM", "PS", "SS", "OViK", "BIM" };
 
-    /// <summary>Определяет базовую директорию экспорта по пути к RVT-файлу.</summary>
+    /// <summary>
+    /// Определяет базовую директорию экспорта по пути к RVT-файлу.
+    /// </summary>
     public static string GetBaseDirectory(string revitFilePath)
     {
         DirectoryInfo fileDirectory = Directory.GetParent(revitFilePath);

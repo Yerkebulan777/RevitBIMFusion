@@ -137,7 +137,6 @@ public sealed class MyHandler(ILogger<MyHandler> logger) : IApplicationCommandHa
 |-------|---------|
 | `ViewHelper` | Find views by type, name, level |
 | `SheetModelHelper` | Build `SheetModel` from sheets |
-| `SectionColorResolver` | Resolves export color mode from the section folder after `01_PROJECT` |
 | `ScheduleHelper` | Schedule export and schedule helpers |
 | `SheetModel` | DTO: sheet + placed views |
 | `SheetValidation` | `HasRequiredSheetName` — validates a sheet has a non-empty name, appends a formatted error otherwise |

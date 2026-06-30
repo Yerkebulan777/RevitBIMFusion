@@ -129,7 +129,9 @@ public static class PrintSettingsManager
         return printSetup.CurrentPrintSetting;
     }
 
-    /// <summary>Стандартные параметры качества печати (одинаковы для всех форматов).</summary>
+    /// <summary>
+    /// Стандартные параметры качества печати (одинаковы для всех форматов).
+    /// </summary>
     private static void ApplyQualityParameters(PrintParameters printParams)
     {
         printParams.Zoom = 100;
@@ -142,7 +144,7 @@ public static class PrintSettingsManager
         printParams.HideUnreferencedViewTags = true;
         printParams.ReplaceHalftoneWithThinLines = false;
         printParams.MarginType = MarginType.PrinterLimit;
-        printParams.RasterQuality = RasterQualityType.High;
+        printParams.RasterQuality = RasterQualityType.Medium;
         printParams.PaperPlacement = PaperPlacementType.Margins;
         printParams.HiddenLineViews = HiddenLineViewsType.VectorProcessing;
     }

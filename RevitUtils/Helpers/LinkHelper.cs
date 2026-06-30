@@ -9,51 +9,59 @@ public static class LinkHelper
     {
         FilteredElementCollector collector = new(doc);
         collector = collector.OfClass(typeof(RevitLinkType));
-        using Transaction trans = new(doc, "CheckLinks");
-        Dictionary<string, RevitLinkType> linkNames = [];
-        if (TransactionStatus.Started == trans.Start())
+
+        if (collector.GetElementCount() != 0)
         {
-            if (0 < collector.GetElementCount())
+            using Transaction trans = new(doc, "CheckLinks");
+
+            trans.Start();
+
+            Dictionary<string, RevitLinkType> linkNames = [];
+
+            foreach (ElementId id in collector.ToElementIds())
             {
-                foreach (ElementId id in collector.ToElementIds())
+                Element element = doc.GetElement(id);
+                if (element is RevitLinkType linkType)
                 {
-                    Element element = doc.GetElement(id);
-
-                    if (element is RevitLinkType linkType)
-                    {
-                        string linkTypeName = linkType.Name;
-
-                        if (!linkNames.ContainsKey(linkTypeName))
-                        {
-                            linkNames.Add(linkTypeName, linkType);
-
-                            AttachmentType attachmentType = linkType.AttachmentType;
-
-                            bool isLoaded = RevitLinkType.IsLoaded(doc, linkType.Id);
-
-                            if (!isLoaded && attachmentType == AttachmentType.Overlay)
-                            {
-                                // Если тип наложение удалить
-                                TryDeleteLink(doc, id, linkTypeName, logger);
-                            }
-                            else if (!isLoaded && attachmentType == AttachmentType.Attachment)
-                            {
-                                // Если тип прикрепление загрузить
-                                TryReloadLink(linkType, linkTypeName, logger);
-                            }
-                        }
-                        else
-                        {
-                            TryDeleteLink(doc, id, linkTypeName, logger);
-                        }
-                    }
+                    ProcessRevitLink(doc, id, linkType, linkNames, logger);
                 }
-
-                TransactionStatus status = trans.Commit();
-                logger?.LogDebug("Link check completed with status {Status}", status);
             }
+
+            TransactionStatus status = trans.Commit();
+            logger?.LogDebug("Link check completed with status {Status}", status);
+        }
+    }
+
+
+    private static void ProcessRevitLink(Document doc, ElementId id, RevitLinkType linkType, Dictionary<string, RevitLinkType> linkNames, ILogger? logger)
+    {
+        string linkTypeName = linkType.Name;
+
+        if (linkNames.ContainsKey(linkTypeName))
+        {
+            TryDeleteLink(doc, id, linkTypeName, logger);
+            return;
         }
 
+        linkNames.Add(linkTypeName, linkType);
+
+        if (RevitLinkType.IsLoaded(doc, linkType.Id))
+        {
+            return;
+        }
+
+        AttachmentType attachmentType = linkType.AttachmentType;
+
+        if (attachmentType == AttachmentType.Overlay)
+        {
+            // Если тип наложение удалить
+            TryDeleteLink(doc, id, linkTypeName, logger);
+        }
+        else if (attachmentType == AttachmentType.Attachment)
+        {
+            // Если тип прикрепление загрузить
+            TryReloadLink(linkType, linkTypeName, logger);
+        }
     }
 
 
@@ -88,11 +96,12 @@ public static class LinkHelper
         RevitLinkOptions options = new(false);
 
         using Transaction transaction = new(doc);
+
         if (transaction.Start("InsertRevitLinks") == TransactionStatus.Started)
         {
             foreach (string filePath in filePaths)
             {
-                ModelPath modelPath = ModelPathUtils.ConvertUserVisiblePathToModelPath(filePath) ?? throw new InvalidOperationException($"Invalid model path for {filePath}");
+                ModelPath modelPath = ModelPathUtils.ConvertUserVisiblePathToModelPath(filePath);
                 LinkLoadResult result = RevitLinkType.Create(doc, modelPath, options);
 
                 if (result.LoadResult == LinkLoadResultType.LinkLoaded)
