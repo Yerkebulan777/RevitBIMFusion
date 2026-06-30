@@ -56,10 +56,12 @@ public static class FileValidator
         return false;
     }
 
-    /// <summary>Недавние PDF в каталоге ожидаемого файла. Диагностика рассогласования имён:
+    /// <summary>
+    /// Недавние PDF в каталоге ожидаемого файла. Диагностика рассогласования имён:
     /// драйвер виртуального принтера может записать файл не под тем именем (например
     /// выкинуть кириллицу из номера листа), и тогда ждать ожидаемый путь бесполезно —
-    /// список реальных файлов сразу вскрывает причину.</summary>
+    /// список реальных файлов сразу вскрывает причину.
+    /// </summary>
     private static string ListRecentFiles(string expectedPath)
     {
         try
@@ -81,7 +83,6 @@ public static class FileValidator
             return "unable to list temp dir";
         }
     }
-
 
 
 }
