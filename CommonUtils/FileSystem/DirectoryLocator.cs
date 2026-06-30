@@ -4,53 +4,44 @@ namespace CommonUtils.FileSystem;
 
 public static class DirectoryLocator
 {
-    private const string ProjectFolderName = "01_PROJECT";
-    private const string ExportFolderName = "Export";
     private static readonly string[] _sectionAcronyms = { "AR", "AS", "APT", "KJ", "KR", "KG", "OV", "VK", "EOM", "EM", "PS", "SS", "OViK", "BIM" };
 
-    /// <summary>Определяет директорию проекта по пути к файлу.</summary>
-    public static string GetProjectDirectory(string filePath)
+    /// <summary>Определяет базовую директорию экспорта по пути к RVT-файлу.</summary>
+    public static string GetBaseDirectory(string revitFilePath)
     {
-        if (string.IsNullOrWhiteSpace(filePath))
+        DirectoryInfo fileDirectory = Directory.GetParent(revitFilePath);
+
+        for (int idx = 0; idx < _sectionAcronyms.Length; idx++)
         {
-            throw new ArgumentException("File path is required.", nameof(filePath));
+            string sectionSuffix = $@"_{_sectionAcronyms[idx]}";
+
+            DirectoryInfo? sectionDirectory = FindAncestor(fileDirectory, sectionSuffix);
+
+            if (sectionDirectory is not null)
+            {
+                return sectionDirectory.FullName;
+            }
         }
 
-        DirectoryInfo? projectDirectory = FindAncestor(Directory.GetParent(filePath), ProjectFolderName);
-        return projectDirectory?.FullName ?? Path.GetDirectoryName(filePath) ?? filePath;
+        return fileDirectory.FullName;
     }
 
-    /// <summary>Определяет базовую директорию экспорта по пути к RVT-файлу.</summary>
-    public static string GetBaseExportDirectory(string revitFilePath)
+    /// <summary>
+    /// Находит ближайшую родительскую директорию с указанным именем.
+    /// </summary>
+    private static DirectoryInfo? FindAncestor(DirectoryInfo directory, string name)
     {
-        if (string.IsNullOrWhiteSpace(revitFilePath))
+        while (directory is not null)
         {
-            throw new ArgumentException("Revit file path is required.", nameof(revitFilePath));
-        }
-
-        DirectoryInfo? fileDirectory = Directory.GetParent(revitFilePath);
-        DirectoryInfo? projectDirectory = FindAncestor(fileDirectory, ProjectFolderName);
-
-        if (projectDirectory is not null)
-        {
-            DirectoryInfo? current = fileDirectory;
-
-            while (current is not null
-                && !string.Equals(current.Parent?.FullName, projectDirectory.FullName, StringComparison.OrdinalIgnoreCase))
+            if (directory.Name.Contains(name, StringComparison.OrdinalIgnoreCase))
             {
-                current = current.Parent;
+                return directory;
             }
 
-            if (current is not null && _sectionAcronyms.Any(section =>
-                current.Name.Equals(section, StringComparison.OrdinalIgnoreCase)
-                || current.Name.EndsWith("_" + section, StringComparison.OrdinalIgnoreCase)))
-            {
-                return current.FullName;
-            }
+            directory = directory.Parent;
         }
 
-        string? revitDirectory = Path.GetDirectoryName(revitFilePath);
-        return Path.Combine(revitDirectory ?? revitFilePath, ExportFolderName);
+        return null;
     }
 
     /// <summary>
@@ -67,18 +58,5 @@ public static class DirectoryLocator
         return Directory.CreateDirectory(path).FullName;
     }
 
-    private static DirectoryInfo? FindAncestor(DirectoryInfo? directory, string name)
-    {
-        while (directory is not null)
-        {
-            if (directory.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
-            {
-                return directory;
-            }
 
-            directory = directory.Parent;
-        }
-
-        return null;
-    }
 }

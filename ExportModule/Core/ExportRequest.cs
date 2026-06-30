@@ -4,7 +4,7 @@ using RevitUtils.Helpers;
 
 namespace ExportModule.Core;
 
-/// <summary>Запрос на экспорт. Immutable record.</summary>
+/// <summary>Запрос на экспорт</summary>
 public sealed record ExportRequest
 {
     public required string RevitFileName { get; init; }
@@ -19,7 +19,7 @@ public sealed record ExportRequest
         return new ExportRequest
         {
             RevitFileName = Path.GetFileNameWithoutExtension(revitFilePath),
-            BaseExportDirectory = DirectoryLocator.GetBaseExportDirectory(revitFilePath),
+            BaseExportDirectory = DirectoryLocator.GetBaseDirectory(revitFilePath),
             StopOnFirstError = stopOnFirstError,
         };
     }
