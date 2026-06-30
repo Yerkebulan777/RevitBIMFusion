@@ -12,6 +12,19 @@ public static class LoggerFactory
     /// </summary>
     public static ILogger<T> CreateLogger<T>() where T : class => LoggerAdapter<T>._logger;
 
+    /// <summary>
+    /// Возвращает ILogger для явно заданной категории.
+    /// </summary>
+    public static ILogger CreateLogger(string categoryName)
+    {
+        if (string.IsNullOrWhiteSpace(categoryName))
+        {
+            throw new ArgumentException("Logger category name is required.", nameof(categoryName));
+        }
+
+        return new BimMelLogger(categoryName, LogManager.ResolveLogger);
+    }
+
     private sealed class LoggerAdapter<T>(ILogger log) : ILogger<T> where T : class
     {
         internal static readonly ILogger<T> _logger = new LoggerAdapter<T>(new BimMelLogger(typeof(T).FullName ?? typeof(T).Name, LogManager.ResolveLogger));

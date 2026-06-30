@@ -10,11 +10,7 @@ namespace ExportModule.Infrastructure;
 /// </summary>
 public static class PrintSettingsManager
 {
-    private static readonly ILogger _logger = LoggerFactory.CreateLogger<LoggerCategory>();
-
-    private sealed class LoggerCategory
-    {
-    }
+    private static readonly ILogger _logger = LoggerFactory.CreateLogger(nameof(PrintSettingsManager));
 
     /// <summary>Устанавливает параметры печати для группы формата.</summary>
     public static void SetupPrintSetting(Document doc, SheetFormatGroup group, SysPaperSize paperSize)
@@ -38,9 +34,9 @@ public static class PrintSettingsManager
         printManager.PrintSetup.CurrentPrintSetting = printSetting;
 
         // Именованный PrintSetting вместо InSession: Revit не применяет PaperSize к InSession
-        // для нестандартных форм у PDF24 и тихо печатает в дефолтный формат очереди драйвера.
-        // Подтверждено диагностикой 2026-06-30 — InSession не годится для custom paper size.
-        string settingName = $"RBF_{group.FormatName}_{group.Orientation}";
+        // и тихо печатает в дефолтный формат очереди драйвера.
+        // InSession не годится для custom paper size.
+        string settingName = $"{group.FormatName}_{group.Orientation}";
         SaveAsNamedPrintSetting(doc, printManager, settingName);
 
         _logger.LogDebug("Print setting: {Format} {Orientation}, RevitPaperSize='{RevitPaperName}', SysPaperSize='{SysPaperName}' {WidthIn100In}x{HeightIn100In} (1/100in) on {Printer}",
@@ -51,6 +47,7 @@ public static class PrintSettingsManager
     private static void SaveAsNamedPrintSetting(Document doc, PrintManager printManager, string settingName)
     {
         using Transaction t = new(doc, "RBF print setting");
+
         t.Start();
 
         PrintSetting? existing = new FilteredElementCollector(doc)

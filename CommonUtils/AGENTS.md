@@ -46,7 +46,7 @@ In-house file logger that replaces the previous external dependency. Works on
 | `LogManager` | Static facade. `Configure(dir)` sets up the single file logger; `ResolveLogger()` returns it; `Shutdown()` releases it. |
 | `BimLogger` | Simple synchronous, thread-safe file writer. Each record is appended and flushed immediately so logs are visible during a running Revit session. Uses a flat file layout (`{longdate} [{LEVEL}] {logger}: {message}{exception?newline+exception}`). |
 | `BimMelLogger` | `ILogger` adapter routing one category's records to the single `BimLogger`. |
-| `LoggerFactory` | `CreateLogger<T>()` returns one cached `ILogger<T>` per type (cached via a static generic field — no separate cache needed). |
+| `LoggerFactory` | `CreateLogger<T>()` returns one cached `ILogger<T>` per type (cached via a static generic field — no separate cache needed). `CreateLogger(string)` is for static classes that cannot be used as `ILogger<T>` categories. |
 
 > The host wires everything up in `RevitBIMFusion.Infrastructure.AppServices.ConfigureLogging`.
 > Records written from `ILogger<T>` (the standard MEL abstraction) keep
