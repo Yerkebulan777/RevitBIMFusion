@@ -22,18 +22,16 @@ public static class FileValidator
     /// </summary>
     public static bool VerifyFileWithRetry(string filePath, ILogger logger)
     {
-        int retryCount = 0;
-        const int maxRetry = 10;
-        const int minDelayMs = 100;
-        const int maxDelayMs = 1000;
-        var random = new Random();
+        const int maxAttempts = 50;
+        const int initialDelayMs = 1000;
+        const int delayMs = 100;
 
-        while (retryCount < maxRetry)
+        Thread.Sleep(initialDelayMs);
+
+        for (int attempt = 1; attempt <= maxAttempts; attempt++)
         {
             try
             {
-                Thread.Sleep(random.Next(minDelayMs, maxDelayMs));
-
                 if (File.Exists(filePath))
                 {
                     using FileStream fs = new(filePath, FileMode.Open, FileAccess.Read, FileShare.None);
@@ -48,9 +46,10 @@ public static class FileValidator
             {
                 logger.LogDebug(ex, "File is locked during: {Message}", ex.Message);
             }
-            finally
+
+            if (attempt < maxAttempts)
             {
-                retryCount++;
+                Thread.Sleep(delayMs);
             }
         }
 

@@ -91,7 +91,7 @@ For CPU-heavy work without Revit API access, `Task.Run` is allowed, but apply re
 
 2. **`async/await` does not make Revit API calls thread-safe.** The Revit API still requires all calls on the UI thread. `await` does not change this constraint — it only frees the UI thread during the awaited operation. If the operation needs to call back into Revit, it must marshal back to the UI thread.
 
-3. **`Task.Delay` is preferred over `Thread.Sleep` only when the caller is already async.** In synchronous code (the common case), `Thread.Sleep` is simpler and correct. The practical delay is typically small (e.g. 100-500ms in `FileValidator.VerifyFileWithRetry`).
+3. **`Task.Delay` is preferred over `Thread.Sleep` only when the caller is already async.** In synchronous code (the common case), `Thread.Sleep` is simpler and correct. The practical delay is bounded and small (up to about 6s in `FileValidator.VerifyFileWithRetry`).
 
 #### Decision: `FileValidator.VerifyFileWithRetry` — Thread.Sleep retained
 
@@ -99,9 +99,9 @@ For CPU-heavy work without Revit API access, `Task.Run` is allowed, but apply re
 
 - The method contains **zero Revit API calls** — only `File.Exists`, `FileStream` open, and `stream.Length`.
 - Switching to `async` + `Task.Delay` would require propagating `Task<>` through 5+ layers: `TryPrintSingleSheet` → `SheetExportService.ExportSheets` → `PrintFormatGroup` → `ExportCore` → `SheetProcessorBase.Execute` → `IExportProcessor.Execute`.
-- Typical wait time: **0ms** (file found on first attempt), rarely up to 500ms (5 retries × 100ms).
+- Typical wait time: **about 1s** (initial printer-spool wait), rarely up to about 6s (1s initial wait + 50 attempts × 100ms).
 
-**Verdict:** Keep `Thread.Sleep`. The propagation cost of async across the entire pipeline does not justify saving 0–500ms of UI thread blocking.
+**Verdict:** Keep `Thread.Sleep`. The propagation cost of async across the entire pipeline does not justify replacing this bounded synchronous wait.
 
 If in the future the pipeline becomes natively async (e.g., for a non-Revit backend), the conversion would start from the innermost I/O operation:
 
