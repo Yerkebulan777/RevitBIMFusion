@@ -26,15 +26,14 @@ public static class FileValidator
         const int maxRetry = 10;
         const int minDelayMs = 100;
         const int maxDelayMs = 1000;
-        var rundom = new Random();
+        var random = new Random();
 
         while (retryCount < maxRetry)
         {
             try
             {
-                int randomFactor = rundom.Next(minDelayMs, maxDelayMs);
-                Thread.Sleep(TimeSpan.FromMilliseconds(randomFactor));
-
+                int randomFactor = random.Next(minDelayMs, maxDelayMs);
+                Thread.Sleep(randomFactor);
                 if (File.Exists(filePath))
                 {
                     using FileStream fs = new(filePath, FileMode.Open, FileAccess.Read, FileShare.None);
@@ -49,6 +48,10 @@ public static class FileValidator
             {
                 logger.LogWarning(ex, "Is not a regular file: {Message}", ex.Message);
                 return false;
+            }
+            catch (IOException)
+            {
+                continue;
             }
             finally
             {
