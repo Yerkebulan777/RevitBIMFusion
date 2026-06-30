@@ -39,8 +39,7 @@ public static class PrintSettingsManager
         string settingName = $"{group.FormatName}_{group.Orientation}";
         SaveAsNamedPrintSetting(doc, printManager, settingName);
 
-        _logger.LogDebug("Print setting: {Format} {Orientation}, RevitPaperSize='{RevitPaperName}', SysPaperSize='{SysPaperName}' {WidthIn100In}x{HeightIn100In} (1/100in) on {Printer}",
-            group.FormatName, group.Orientation, revitPaperSize.Name, paperSize.PaperName, paperSize.Width, paperSize.Height, printManager.PrinterName);
+        _logger.LogDebug("Print setting: {Format}, RevitPaperSize='{RevitPaperName}', SysPaperSize='{SysPaperName}' on {Printer}", group.FormatName, revitPaperSize.Name, paperSize.PaperName, printManager.PrinterName);
     }
 
     /// <summary>Сохраняет текущий InSession как именованный PrintSetting и делает его текущим. Перезаписывает существующий с тем же именем.</summary>
@@ -51,8 +50,7 @@ public static class PrintSettingsManager
         t.Start();
 
         PrintSetting? existing = new FilteredElementCollector(doc)
-            .OfClass(typeof(PrintSetting))
-            .Cast<PrintSetting>()
+            .OfClass(typeof(PrintSetting)).Cast<PrintSetting>()
             .FirstOrDefault(p => p.Name == settingName);
 
         if (existing is not null)
@@ -67,11 +65,9 @@ public static class PrintSettingsManager
         printManager.Apply();
     }
 
-    /// <summary>Переключает PrintManager на printerName, если он ещё не выбран.</summary>
-    /// <remarks>
-    /// <para><b>Внимание:</b> <c>SelectNewPrintDriver</c> сбрасывает <c>InSession</c> print setting в Revit.</para>
-    /// <para>Если вызывающий код опирался на <c>InSession</c> до вызова этого метода — оно пропадёт.</para>
-    /// </remarks>
+    /// <summary>
+    /// Переключает PrintManager на printerName, если он ещё не выбран.
+    /// </summary>
     public static void EnsureSelected(PrintManager printManager, string printerName)
     {
         if (printManager.PrinterName.Equals(printerName, StringComparison.OrdinalIgnoreCase))
@@ -88,6 +84,7 @@ public static class PrintSettingsManager
         // InSession — это приводит к обрезанию всех листов дефолтным форматом бумаги. InSession
         // нейтрален к драйверу, поэтому конфликт не возникает.
         PrintSetup printSetup = printManager.PrintSetup;
+
         if (printSetup.InSession is null)
         {
             throw new InvalidOperationException("PrintSetup.InSession is null — Revit print subsystem not initialized.");
@@ -116,7 +113,9 @@ public static class PrintSettingsManager
         _logger.LogInformation("Color mode set: {Mode}", colorMode);
     }
 
-    /// <summary>Переключает CurrentPrintSetting на InSession (transient).</summary>
+    /// <summary>
+    /// Переключает CurrentPrintSetting на InSession (transient).
+    /// </summary>
     private static IPrintSetting EnsureInSessionPrintSetting(PrintManager printManager)
     {
         PrintSetup printSetup = printManager.PrintSetup;

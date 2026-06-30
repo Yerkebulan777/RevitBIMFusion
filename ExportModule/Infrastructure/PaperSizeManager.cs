@@ -1,6 +1,5 @@
 using ExportModule.Infrastructure.Native;
 using Microsoft.Extensions.Logging;
-using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
 using SysPaperSize = System.Drawing.Printing.PaperSize;
 using SysPrinterSettings = System.Drawing.Printing.PrinterSettings;
@@ -10,7 +9,7 @@ namespace ExportModule.Infrastructure;
 /// <summary>Поиск/создание форматов бумаги в WinSpool для группы листов (см. <see cref="SheetFormatGrouper"/> для группировки).</summary>
 public sealed class PaperSizeManager(ILogger<PaperSizeManager> logger)
 {
-    private readonly ConcurrentDictionary<(string PrinterName, double MinUm, double MaxUm), SysPaperSize> _lookupCache = new();
+    private readonly Dictionary<(string PrinterName, double MinUm, double MaxUm), SysPaperSize> _lookupCache = [];
 
     private const string GlobalMutexName = @"Global\AddPrinterFormat";
     private const int SheetSizeToleranceMm = 5;

@@ -6,12 +6,12 @@ Exports the active Revit document to **PDF** through a virtual printer and iText
 
 > **When using the Revit API inside this Tier 3 module:** do not hand-write `new FilteredElementCollector(...)`, `new Transaction(...)`, `LookupParameter`, or `UnitUtils.*` patterns. Use helpers from `RevitUtils.Helpers.*` (Tier 2). If the helper does not exist, add it to `RevitUtils` instead of duplicating the pattern. Full layering rule: [CONTRIBUTING.md -> Dependency Layers](../CONTRIBUTING.md#2-solid-and-architecture).
 
-## Open Recommendations (Not Implemented)
+## Closed Recommendations
 
-| Doc | Topic |
-|-----|-------|
-| [`Docs/ExportDirectoryDuplication.md`](../Docs/ExportDirectoryDuplication.md) | `GetExportDirectory` duplicated/inconsistent across the three processors |
-| [`Docs/RetryPattern.md`](../Docs/RetryPattern.md) | `FileValidator.VerifyFileWithRetry` uses fixed-delay `Thread.Sleep`; proposal is exponential backoff |
+| Doc | Topic | Resolution |
+|-----|-------|-----------|
+| [`Docs/ExportDirectoryDuplication.md`](../Docs/ExportDirectoryDuplication.md) | `GetExportDirectory` duplicated/inconsistent across the three processors | Resolved 2026-06-29 — `SheetProcessorBase.Execute` computes the path once and passes it to `ExportCore`; per-format folder differences (DWG subfolder vs flat PDF/NWC) are intentional |
+| [`Docs/RetryPattern.md`](../Docs/RetryPattern.md) | `FileValidator.VerifyFileWithRetry` uses fixed-delay `Thread.Sleep`; proposal is exponential backoff | Declined — kept synchronous fixed delay (see doc for rationale); also out of `ExportModule` scope, lives in `CommonUtils` |
 
 ## Structure
 
