@@ -4,6 +4,6 @@ namespace WorkerBridge.Core;
 
 public interface IBimTaskExecutor
 {
-    /// <summary>Выполняет BIM-команду. continueOnError читается из task.Options самим исполнителем.</summary>
+    /// <summary>Выполняет BIM-команду.</summary>
     public ResultFile Execute(UIApplication application, TaskFile task);
 }

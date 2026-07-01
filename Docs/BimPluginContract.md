@@ -48,9 +48,7 @@ The add-in reads `TaskFile`, executes the command, and atomically writes `Result
   <commandText>PDF</commandText>
   <filePath>C:/Projects/building.rvt</filePath>
   <resultFilePath>C:/Tasks/result_42_abc123.xml</resultFilePath>
-  <options>
-    <continueOnError>false</continueOnError>
-  </options>
+  <options />
 </taskFile>
 ```
 
@@ -62,7 +60,7 @@ The add-in reads `TaskFile`, executes the command, and atomically writes `Result
 | `commandText` | `string` | yes | Command type: `PDF`, `DWG`, `NWC`; see [В§8 Supported Commands](#8-supported-commands) |
 | `filePath` | `string` | yes | Absolute path to the `.rvt` file. The add-in validates `.rvt` extension and file existence. **Automated worker flows must open with `Audit=true` and detach from central before processing.** |
 | `resultFilePath` | `string` | yes | Absolute path where the add-in **must** write `ResultFile` |
-| `options` | XML element | no | Closed XML element for supported command parameters. See [В§2.2 Options](#22-options). Unknown keys are outside the contract. |
+| `options` | XML element | no | Reserved empty element for future command parameters. See [В§2.2 Options](#22-options). |
 
 ### **Revit File Open Safety**
 
@@ -74,13 +72,7 @@ This protects the source `.rvt` from accidental central/local modification durin
 
 ### 2.2 Options
 
-`TaskFile.options` is a **closed whitelist**. Names are compared case-insensitively.
-
-| Key | Type | Default | Commands | Description |
-|-----|------|---------|----------|-------------|
-| `continueOnError` | `bool` | `false` | PDF, DWG | If `true`, sheet export continues after an error (maps to `StopOnFirstError = false`) |
-
-Unknown keys must not appear in TaskFile. `openFolder`, `addBookmarks`, `paperFormat`, `orientation`, and `dpi` are **not** part of the contract.
+`TaskFile.options` is reserved for future command parameters and must currently be empty.
 
 PDF export behavior is owned by the add-in, not TaskFile options:
 - Bookmarks are always enabled in the PDF merge

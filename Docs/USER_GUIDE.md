@@ -147,7 +147,7 @@ There is no fixed limit. Exporting 500+ sheets can take several minutes. Progres
 
 ### Can Export Be Cancelled?
 
-Revit does not support cancelling external commands. Export runs until all sheets are processed or until the first error, depending on the `continueOnError` option in the `TaskFile.options` block.
+Revit does not support cancelling external commands. Export stops on the first error.
 
 ---
 

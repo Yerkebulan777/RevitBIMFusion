@@ -39,8 +39,6 @@ public sealed class TaskExecutor(ExportCoordinator exportCoordinator, ILogger<Ta
             return ResultFile.Failed($"Unsupported command: {task.CommandText}.");
         }
 
-        bool stopOnFirstError = !GetContinueOnError(task);
-
         OpenOptions openOptions = CreateWorkerOpenOptions();
 
         ModelPath modelPath = ModelPathUtils.ConvertUserVisiblePathToModelPath(task.FilePath);
@@ -63,7 +61,7 @@ public sealed class TaskExecutor(ExportCoordinator exportCoordinator, ILogger<Ta
 
             LinkHelper.CheckAndRemoveUnloadedLinks(uidoc.Document, logger);
 
-            return ExecuteExport(uidoc, exportType, stopOnFirstError, task.FilePath);
+            return ExecuteExport(uidoc, exportType, true, task.FilePath);
         }
         finally
         {
@@ -80,13 +78,6 @@ public sealed class TaskExecutor(ExportCoordinator exportCoordinator, ILogger<Ta
             logger.LogWarning("Revit dialog suppressed: {DialogOutput}", output);
         }
     }
-
-    // continueOnError — единственный поддерживаемый ключ TaskFile.options (BimPluginContract.md).
-    // По контракту дефолт false → экспорт останавливается на первой ошибке (StopOnFirstError = true).
-    private static bool GetContinueOnError(TaskFile task) =>
-        task.Options.TryGetValue("continueOnError", out string? raw)
-        && bool.TryParse(raw, out bool value)
-        && value;
 
     private ResultFile ExecuteExport(UIDocument uidoc, ExportType exportType, bool stopOnFirstError, string revitFilePath)
     {
