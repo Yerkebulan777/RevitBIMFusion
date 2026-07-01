@@ -16,7 +16,6 @@ Test-Pdf24ParallelPrint.ps1
 #>
 
 param(
-    [int]$PrinterCount = 5,
     [string]$BaseName = "PDF24",
     [int]$PageCount = 8,
     [string]$OutputRoot = "$env:USERPROFILE\PDF24-ParallelTest",
@@ -25,33 +24,31 @@ param(
 
 $ErrorActionPreference = "Stop"
 
+# Количество клонов зафиксировано жёстко (9) — см. Install-Pdf24Printers.ps1.
+$PrinterCount = 9
+
 if (-not (Test-Path $OutputRoot)) {
     New-Item -ItemType Directory -Path $OutputRoot | Out-Null
 }
 
-# Берём РЕАЛЬНЫЕ имена клонов, а не диапазон 1..N — нумерация может быть с
-# дырами (клон удалили вручную/скриптом), и 1..N тогда бьёт по несуществующим
-# именам вместо реально установленных.
-$pattern = "^$([regex]::Escape($BaseName))-\d+$"
-$installedClones = Get-Printer -ErrorAction SilentlyContinue |
-    Where-Object { $_.Name -match $pattern } |
-    Sort-Object { [int]($_.Name -replace "^$([regex]::Escape($BaseName))-", '') }
+# Проверяем каждый из 9 ожидаемых клонов по имени. Отсутствующий принтер —
+# не ошибка всего прогона, просто сообщение и пропуск (не перелимитируем
+# количество, не подставляем другие клоны вместо недостающих).
+$expectedNames = 1..$PrinterCount | ForEach-Object { "$BaseName-$_" }
+$testClones = @()
+foreach ($name in $expectedNames) {
+    $printer = Get-Printer -Name $name -ErrorAction SilentlyContinue
+    if (-not $printer) {
+        Write-Host "Принтер '$name' не найден." -ForegroundColor Yellow
+        continue
+    }
+    $testClones += $printer
+}
 
-if (-not $installedClones) {
-    Write-Error "Клонов '$BaseName-N' не найдено. Сначала запусти Install-Pdf24Printers.ps1."
+if (-not $testClones) {
+    Write-Error "Ни один из клонов '$BaseName-1'..'$BaseName-$PrinterCount' не найден. Сначала запусти Install-Pdf24Printers.ps1."
     exit 1
 }
-
-if ($PrinterCount -gt $installedClones.Count) {
-    Write-Warning "Запрошено $PrinterCount принтеров, установлено только $($installedClones.Count). Ограничиваю PrinterCount до $($installedClones.Count)."
-    $PrinterCount = $installedClones.Count
-}
-if ($PrinterCount -le 0) {
-    Write-Error "PrinterCount <= 0, тестировать нечего."
-    exit 1
-}
-
-$testClones = $installedClones | Select-Object -First $PrinterCount
 
 $printJob = {
     param($PrinterName, $Index, $PageCount)
@@ -106,7 +103,7 @@ $printJob = {
     }
 }
 
-Write-Host "Запуск $PrinterCount параллельных заданий печати ($PageCount стр. каждое)..."
+Write-Host "Запуск $($testClones.Count) параллельных заданий печати ($PageCount стр. каждое)..."
 
 # foreach по $testClones напрямую (не диапазоном индексов) — PowerShell 1..0
 # для пустого набора даёт "1, 0" вместо пустой последовательности, что раньше
@@ -173,3 +170,39 @@ if ($missing -eq 0 -and $tiny -eq 0) {
 $csvPath = Join-Path $OutputRoot "report_$(Get-Date -Format 'yyyyMMdd_HHmmss').csv"
 $results | Export-Csv -Path $csvPath -NoTypeInformation -Encoding UTF8
 Write-Host "Отчёт сохранён: $csvPath"
+
+# Диагностика PDF24: $doc.Print() отчитывается по спулингу Windows, а
+# реальную конвертацию делает резидент pdf24.exe асинхронно ПОСЛЕ Print() —
+# Ok=true в $results этого не видит. Два известных источника расхождения:
+# 1) выбранные для теста клоны сидят на одном порту -> пишут в один
+#    registry-профиль (см. шапку Install-Pdf24Printers.ps1);
+# 2) резидент запущен раньше, чем клоны создавались/чинились -> не подхватил
+#    их Services-ключи (см. "Известные грабли" в Guide.md).
+Write-Host ""
+Write-Host "Диагностика PDF24 (порты клонов, резидент pdf24.exe)..."
+
+$sourcePrinter = Get-Printer -Name $BaseName -ErrorAction SilentlyContinue
+$portCheckList = $testClones
+if ($sourcePrinter) {
+    # сравниваем и с портом источника — клон, севший на порт базового "PDF24",
+    # тоже пишет в общий registry-профиль, даже если среди клонов коллизий нет
+    $portCheckList = @([PSCustomObject]@{ Name = $sourcePrinter.Name; PortName = $sourcePrinter.PortName }) + $testClones
+}
+$duplicatePorts = $portCheckList | Group-Object PortName | Where-Object { $_.Count -gt 1 }
+if ($duplicatePorts) {
+    foreach ($group in $duplicatePorts) {
+        Write-Host "ПОРТ ОБЩИЙ: $($group.Name) -> $($group.Group.Name -join ', ')" -ForegroundColor Red
+    }
+    Write-Host "Общий порт = общий registry-профиль PDF24 -> задания друг друга затирают/конфликтуют. Прогони Install-Pdf24Printers.ps1 заново — он пересоздаёт клоны с общим портом." -ForegroundColor Red
+} else {
+    Write-Host "Порты клонов уникальны — коллизий нет." -ForegroundColor Green
+}
+
+$currentSessionId = (Get-Process -Id $PID).SessionId
+$pdf24Proc = Get-Process pdf24 -ErrorAction SilentlyContinue | Where-Object { $_.SessionId -eq $currentSessionId }
+if ($pdf24Proc) {
+    Write-Host "Резидент pdf24.exe: запущен (PID $($pdf24Proc[0].Id), с $($pdf24Proc[0].StartTime))."
+    Write-Host "Если клоны создавались/чинились ПОСЛЕ этого времени — резидент их Services-ключи не подхватил. Перезапусти его вручную или прогони Install-Pdf24Printers.ps1 заново." -ForegroundColor Yellow
+} else {
+    Write-Host "Резидент pdf24.exe в текущей сессии не найден — autosave-профили клонов не подхватятся, конвертация уйдёт в дефолт/диалог." -ForegroundColor Red
+}
