@@ -58,7 +58,6 @@ public sealed class TaskExecutor(ExportCoordinator exportCoordinator, ILogger<Ta
             }
 
             logger.LogInformation("Revit file opened: {Path}", task.FilePath);
-
             LinkHelper.CheckAndRemoveUnloadedLinks(uidoc.Document, logger);
 
             return ExecuteExport(uidoc, exportType, true, task.FilePath);
