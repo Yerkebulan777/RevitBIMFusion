@@ -5,12 +5,12 @@ namespace CommonUtils.FileSystem;
 public static class DirectoryLocator
 {
     private static readonly string[] _colorSectionSuffixes = ["AR", "AS", "APT", "OV", "VK", "EOM", "EM", "PS", "SS", "OVIK"];
-    private static readonly string[] _sectionAcronyms = { "AR", "AS", "APT", "KJ", "KR", "KG", "OV", "VK", "EOM", "EM", "PS", "SS", "OViK", "BIM" };
+    private static readonly string[] _sectionAcronyms = ["AR", "AS", "APT", "KJ", "KR", "KG", "OV", "VK", "EOM", "EM", "PS", "SS", "OViK", "BIM"];
 
     /// <summary>
     /// Определяет базовую директорию экспорта по пути к RVT-файлу.
     /// </summary>
-    public static string GetBaseDirectory(string revitFilePath,  out string sectionName)
+    public static string GetBaseDirectory(string revitFilePath, out string sectionName)
     {
         DirectoryInfo fileDirectory = Directory.GetParent(revitFilePath);
 
@@ -68,6 +68,7 @@ public static class DirectoryLocator
 
         return Directory.CreateDirectory(path).FullName;
     }
+
 
 
 }
