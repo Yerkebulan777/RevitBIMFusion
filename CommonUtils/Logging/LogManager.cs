@@ -12,8 +12,7 @@ public static class LogManager
     {
         lock (_lockObj)
         {
-            _logger ??= new AppLogger(_logPath);
-            return new AppLogger(_logPath);
+            return _logger ??= new AppLogger(_logPath);
         }
     }
 

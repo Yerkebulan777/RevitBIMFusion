@@ -1,6 +1,4 @@
-using Autodesk.Revit.DB;
 using CommonUtils.FileSystem;
-using RevitUtils.Helpers;
 
 namespace ExportModule.Core;
 
@@ -12,10 +10,9 @@ public sealed record ExportRequest
     public bool StopOnFirstError { get; init; }
     public bool IsColorEnabled { get; init; }
 
-    public static ExportRequest FromDocument(Document doc, bool stopOnFirstError = false)
+    /// <summary>Собирает запрос из пути к RVT-файлу: путь — единый источник для всех полей.</summary>
+    public static ExportRequest FromRevitPath(string revitFilePath, bool stopOnFirstError = false)
     {
-        string revitFilePath = FilePathHelper.GetRevitFilePath(doc);
-
         return new ExportRequest
         {
             BaseDirectory = DirectoryLocator.GetBaseDirectory(revitFilePath, out string _),

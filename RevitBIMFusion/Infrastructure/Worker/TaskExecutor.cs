@@ -1,5 +1,6 @@
 using Autodesk.Revit.UI;
 using Autodesk.Revit.UI.Events;
+using CommonUtils.FileSystem;
 using ExportModule.Core;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Failures;
@@ -80,10 +81,11 @@ public sealed class TaskExecutor(ExportCoordinator exportCoordinator, ILogger<Ta
 
     private ResultFile ExecuteExport(UIDocument uidoc, ExportType exportType, bool stopOnFirstError, string revitFilePath)
     {
-        ExportRequest request = ExportRequest.FromDocument(uidoc.Document, stopOnFirstError) with
-        {
-            RevitFileName = Path.GetFileNameWithoutExtension(revitFilePath),
-        };
+        ExportRequest request = ExportRequest.FromRevitPath(revitFilePath, stopOnFirstError);
+
+        logger.LogInformation("Export base: {BaseDirectory} (source: {RevitPath})",
+            PathNormalizer.SanitizeForLog(request.BaseDirectory),
+            PathNormalizer.SanitizeForLog(revitFilePath));
 
         ExportResult result = exportCoordinator.Export(uidoc, exportType, request);
 
