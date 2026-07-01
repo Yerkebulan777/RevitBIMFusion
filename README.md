@@ -50,7 +50,6 @@ dotnet build -c "Debug.R25"
 | [`Docs/CommandExecutionAlgorithm.md`](Docs/CommandExecutionAlgorithm.md) | Step-by-step trace of one command execution, from Revit startup to `ResultFile` |
 | [`Docs/BimPluginContract.md`](Docs/BimPluginContract.md) | `TaskFile`/`ResultFile` XML contract for WorkerBridge |
 | [`Docs/TaskFile.schema.xsd`](Docs/TaskFile.schema.xsd), [`Docs/ResultFile.schema.xsd`](Docs/ResultFile.schema.xsd) | XML Schema for the WorkerBridge contract |
-| [`Docs/ExportDirectoryDuplication.md`](Docs/ExportDirectoryDuplication.md) | Analysis of export directory logic duplication |
 | [`Docs/USER_GUIDE.md`](Docs/USER_GUIDE.md) | End-user installation & usage guide |
 
 ### Module AGENTS.md for AI Agents

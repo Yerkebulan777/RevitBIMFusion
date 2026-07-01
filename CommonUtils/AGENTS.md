@@ -19,7 +19,8 @@ Shared infrastructure: logging and file utilities. Used by all modules.
 |-------|---------|
 | `PathValidator` | `IsValidFilePath(path)` — filesystem path validity check |
 | `PathNormalizer` | `SanitizeForLog`, `GetSafeFileName`, `GetAsciiSafeFileName` — cross-platform name/log normalization |
-| `DirectoryLocator` | `GetBaseDirectory`, `EnsureCreated` — section export paths and directory creation |
+| `DirectoryLocator` | `GetBaseDirectory`, `EnsureCreated`, `IsColorEnabled` — section export paths, directory creation, and color-mode detection from section suffix |
+| ~~`SectionColorResolver`~~ | **Merged into `DirectoryLocator`.** `IsColorEnabled()` moved directly to `DirectoryLocator`; the separate class no longer exists. |
 | `SectionColorResolver` | Determines export color mode from the section directory found by `DirectoryLocator` |
 | `FileCleaner` | `DeleteExistsFile`, `CleanupFiles` — best-effort file deletion |
 | `ExplorerService` | Opens a folder in Explorer |

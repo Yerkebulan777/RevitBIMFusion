@@ -8,10 +8,10 @@ Exports the active Revit document to **PDF** through a virtual printer and iText
 
 ## Closed Recommendations
 
-| Doc | Topic | Resolution |
-|-----|-------|-----------|
-| [`Docs/ExportDirectoryDuplication.md`](../Docs/ExportDirectoryDuplication.md) | `GetExportDirectory` duplicated/inconsistent across the three processors | Resolved 2026-06-29 — `SheetProcessorBase.Execute` computes the path once and passes it to `ExportCore`; per-format folder differences (DWG subfolder vs flat PDF/NWC) are intentional |
-| [`Docs/RetryPattern.md`](../Docs/RetryPattern.md) | `FileValidator.VerifyFileWithRetry` uses fixed-delay `Thread.Sleep`; proposal is exponential backoff | Declined — kept synchronous fixed delay (see doc for rationale); also out of `ExportModule` scope, lives in `CommonUtils` |
+| Topic | Resolution |
+|-------|-----------|
+| `GetExportDirectory` duplicated/inconsistent across the three processors | Resolved 2026-06-29 — `SheetProcessorBase.Execute` computes the path once and passes it to `ExportCore`; per-format folder differences (DWG subfolder vs flat PDF/NWC) are intentional |
+| `FileValidator.VerifyFileWithRetry` uses fixed-delay `Thread.Sleep`; proposal is exponential backoff | Declined — kept synchronous fixed delay; out of `ExportModule` scope, lives in `CommonUtils` |
 
 ## Structure
 
@@ -147,7 +147,7 @@ PDF export uses a virtual printer through native Revit `doc.PrintManager.SubmitP
 
 ## Per-Group Printing and Custom Sizes
 
-`PrinterPdfProcessor` groups sheets by physical size and orientation, then applies the correct `PrintSetting` per group. This prevents A0/A4 or portrait/landscape sheets from being printed with one shared format. Color mode is **not** a grouping key: `SheetProcessorBase` resolves it once from the export path through `CommonUtils.FileSystem.SectionColorResolver`. The resolver finds the section folder through `DirectoryLocator` and checks its suffix: AR/AS/APT and MEP (`OV`, `VK`, `EOM`, `EM`, `PS`, `SS`, `OViK`) print in color; other sections print black-line. Revit printer color mode is still applied once via `PrintSettingsManager.SetColorMode` before the group loop, not re-applied per group.
+`PrinterPdfProcessor` groups sheets by physical size and orientation, then applies the correct `PrintSetting` per group. This prevents A0/A4 or portrait/landscape sheets from being printed with one shared format. Color mode is **not** a grouping key: `ExportRequest.FromDocument` resolves it once via `CommonUtils.FileSystem.DirectoryLocator.IsColorEnabled(path)`, which checks the section suffix against the color-section list (AR/AS/APT and MEP: OV, VK, EOM, EM, PS, SS, OViK). Color sections print in color; other sections print black-line. Revit printer color mode is then applied once via `PrintSettingsManager.SetColorMode` before the group loop, not re-applied per group.
 
 1. `SetupPrintManager` selects the virtual printer driver via `PrintSettingsManager.EnsureSelected`. **Must run before any InSession writes** вЂ” `SelectNewPrintDriver` resets the InSession `PrintSetting` in Revit; any `ColorDepth` or other setting applied before driver selection is silently discarded.
 2. `PrintSettingsManager.SetColorMode(doc, isColorEnabled)` sets `ColorDepth` on the InSession `PrintSetting` once for the whole export (after driver selection).
