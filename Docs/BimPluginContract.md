@@ -34,6 +34,8 @@ XML contract specification for the **Revit AddIn** (RevitBIMFusion).
 The add-in reads `TaskFile`, executes the command, and atomically writes `ResultFile` to `task.resultFilePath`.
 
 > **Critical:** the add-in must use `resultFilePath` from the task file. It must not derive its own result path.
+>
+> **Revit language:** the orchestrator must launch the Russian (`RU`) version of Revit. Language selection is an orchestrator prerequisite and must not add or reorder the four CLI arguments defined in [§5 CLI Arguments](#5-cli-arguments).
 
 ---
 
