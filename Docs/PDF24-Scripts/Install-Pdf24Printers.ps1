@@ -1,4 +1,4 @@
-<#
+﻿<#
 Install-Pdf24Printers.ps1
 Клонирует уже установленный принтер PDF24 в N отдельных очередей Windows,
 каждая на своём PDF24-порте и своём registry-сервисе -> независимый
@@ -9,7 +9,9 @@ autosave-профиль на клон, задания не перезаписы�
 сажает все клоны на ОДИН и тот же \\.\pipe\PDFPrint, из-за чего PDF24 путает
 их как одно и то же устройство и все задания пишут в один registry-профиль
 "PDF" (HKCU:\Software\PDF24\Services\PDF). pdf24-PrinterInstall.exe addService
-выделяет каждому принтеру свой порт + свой Services-ключ.
+выделяет каждому принтеру свой порт, но Services-ключ (HKCU) реально НЕ
+записывает (проверено — addService no-op со стороны registry в этой сборке
+PDF24) — скрипт пишет ключ сам и перезапускает резидент pdf24.exe в конце.
 
 Требует: PDF24 уже установлен (стандартный принтер "PDF24" в системе).
 Запуск: от администратора (создание принтера/порта требует прав админа).
@@ -41,46 +43,112 @@ if (-not $installer) {
 }
 
 try {
-    Get-Printer -Name $SourcePrinterName | Out-Null
+    $sourcePrinter = Get-Printer -Name $SourcePrinterName
 } catch {
     Write-Error "Принтер '$SourcePrinterName' не найден. Сначала установи PDF24."
     exit 1
 }
+$sourcePort = $sourcePrinter.PortName
+# сюда копим порты уже обработанных клонов + источника -> ловим коллизию
+# (клон сидит на чужом/общем порту) сразу по ходу цикла, а не постфактум.
+$seenPorts = [System.Collections.Generic.HashSet[string]]::new()
+[void]$seenPorts.Add($sourcePort)
 
 if (-not (Test-Path $OutputDir)) {
     New-Item -ItemType Directory -Path $OutputDir | Out-Null
+}
+
+# addService НЕ пишет HKCU-ключ вообще (проверено: 100% повторяемо, вне
+# зависимости от elevation, даже после >5с ожидания ключ не появляется —
+# это не race condition, а нерабочий IPC в текущей сборке PDF24).
+# Пишем ключ сами и здесь же чиним его для уже существующих принтеров —
+# раньше existing-ветка полагалась только на наличие принтера и не видела,
+# что ключ мог не записаться/потеряться после переустановки PDF24.
+function Set-Pdf24AutoSaveRegistry {
+    param([string]$Name, [string]$OutputDir)
+
+    $expected = [ordered]@{
+        Handler                = "autoSave"
+        AutoSaveDir            = $OutputDir
+        AutoSaveShowProgress   = 0
+        AutoSaveOverwriteFile  = 1
+        AutoSaveUseFileChooser = 0
+        AutoSaveOpenDir        = 0
+        # статичное имя на клон (не $fileName) -> файл всегда узнаваем по принтеру,
+        # без коллизий между клонами при параллельном прогоне
+        AutoSaveFilename       = $Name
+    }
+
+    $regPath = "HKCU:\Software\PDF24\Services\$Name"
+    $before = if (Test-Path $regPath) { Get-ItemProperty -Path $regPath -ErrorAction SilentlyContinue } else { $null }
+    $wasCorrect = $before -and -not ($expected.Keys | Where-Object { "$($before.$_)" -ne "$($expected[$_])" })
+
+    if ($wasCorrect) {
+        return $true
+    }
+
+    if (-not (Test-Path $regPath)) {
+        New-Item -Path $regPath -Force | Out-Null
+    }
+    foreach ($key in $expected.Keys) {
+        $type = if ($key -eq "Handler" -or $key -eq "AutoSaveDir" -or $key -eq "AutoSaveFilename") { "String" } else { "DWord" }
+        Set-ItemProperty -Path $regPath -Name $key -Value $expected[$key] -Type $type
+    }
+
+    return $false
+}
+
+function Install-Pdf24Clone {
+    param([string]$Name, [string]$OutputDir)
+
+    # -serviceName делает имя Services-ключа предсказуемым (=$Name),
+    # иначе пришлось бы угадывать, как PDF24 назвал сервис сам.
+    & $installer installPrinter -printerName $Name -serviceName $Name addService
+    if ($LASTEXITCODE -ne 0) {
+        throw "pdf24-PrinterInstall.exe (addService) вернул код $LASTEXITCODE"
+    }
+    Set-Pdf24AutoSaveRegistry -Name $Name -OutputDir $OutputDir | Out-Null
 }
 
 $results = foreach ($i in 1..$Count) {
     $name = "$BaseName-$i"
     $existing = Get-Printer -Name $name -ErrorAction SilentlyContinue
     if ($existing) {
-        [PSCustomObject]@{ Name = $name; Status = "Уже существует" }
+        try {
+            if ($existing.PortName -eq $sourcePort -or $seenPorts.Contains($existing.PortName)) {
+                # порт общий с источником/другим клоном -> задания снова пишут
+                # в один registry-профиль (см. шапку файла). Регистрозаписью
+                # тут не отделаться — порт назначается только при создании,
+                # поэтому пересоздаём: deletePrinter снимает порт+сервис,
+                # addService выдаёт новый уникальный порт.
+                & $installer deletePrinter -printerName $name
+                if ($LASTEXITCODE -ne 0) {
+                    throw "pdf24-PrinterInstall.exe (deletePrinter) вернул код $LASTEXITCODE"
+                }
+                Install-Pdf24Clone -Name $name -OutputDir $OutputDir
+                $newPort = (Get-Printer -Name $name).PortName
+                # Add возвращает false, если порт уже был в сете -> пересоздание
+                # не помогло (PDF24 снова выдал чужой/общий порт). Раньше
+                # результат отбрасывался ([void]) и статус врал про успех.
+                if ($seenPorts.Add($newPort)) {
+                    [PSCustomObject]@{ Name = $name; Status = "Уже существовал, порт общий -> пересоздан ($newPort)" }
+                } else {
+                    [PSCustomObject]@{ Name = $name; Status = "Уже существовал, пересоздание НЕ помогло — новый порт снова общий ($newPort)" }
+                }
+            } else {
+                [void]$seenPorts.Add($existing.PortName)
+                $wasCorrect = Set-Pdf24AutoSaveRegistry -Name $name -OutputDir $OutputDir
+                $status = if ($wasCorrect) { "Уже существует (реестр ок)" } else { "Уже существует (реестр починен)" }
+                [PSCustomObject]@{ Name = $name; Status = $status }
+            }
+        } catch {
+            [PSCustomObject]@{ Name = $name; Status = "Уже существует, починить не удалось: $($_.Exception.Message)" }
+        }
         continue
     }
     try {
-        # -serviceName делает имя Services-ключа предсказуемым (=$name),
-        # иначе пришлось бы угадывать, как PDF24 назвал сервис сам.
-        & $installer installPrinter -printerName $name -serviceName $name addService
-        if ($LASTEXITCODE -ne 0) {
-            throw "pdf24-PrinterInstall.exe вернул код $LASTEXITCODE"
-        }
-
-        $regPath = "HKCU:\Software\PDF24\Services\$name"
-        if (-not (Test-Path $regPath)) {
-            throw "Registry-ключ $regPath не создан — addService не сработал как ожидалось"
-        }
-
-        Set-ItemProperty -Path $regPath -Name "Handler" -Value "autoSave"
-        Set-ItemProperty -Path $regPath -Name "AutoSaveDir" -Value $OutputDir
-        Set-ItemProperty -Path $regPath -Name "AutoSaveShowProgress" -Value 0 -Type DWord
-        Set-ItemProperty -Path $regPath -Name "AutoSaveOverwriteFile" -Value 1 -Type DWord
-        Set-ItemProperty -Path $regPath -Name "AutoSaveUseFileChooser" -Value 0 -Type DWord
-        Set-ItemProperty -Path $regPath -Name "AutoSaveOpenDir" -Value 0 -Type DWord
-        # статичное имя на клон (не $fileName) -> файл всегда узнаваем по принтеру,
-        # без коллизий между клонами при параллельном прогоне
-        Set-ItemProperty -Path $regPath -Name "AutoSaveFilename" -Value $name
-
+        Install-Pdf24Clone -Name $name -OutputDir $OutputDir
+        [void]$seenPorts.Add((Get-Printer -Name $name).PortName)
         [PSCustomObject]@{ Name = $name; Status = "Создан (порт+сервис свои, autosave -> $OutputDir\$name.pdf)" }
     } catch {
         [PSCustomObject]@{ Name = $name; Status = "Ошибка: $($_.Exception.Message)" }
@@ -88,6 +156,23 @@ $results = foreach ($i in 1..$Count) {
 }
 
 $results | Format-Table -AutoSize
+
+# Резидент pdf24.exe кэширует список Services при старте — раз мы писали ключи
+# напрямую (без addService IPC), он их не увидит, пока не перезапустится.
+# Только СВОЯ сессия: на RDP/терминал-сервере у каждого юзера свой pdf24.exe
+# в своей SessionId — "-ne 0" ловил их все и валил чужие резиденты чужим юзерам.
+$currentSessionId = (Get-Process -Id $PID).SessionId
+$pdf24Proc = Get-Process pdf24 -ErrorAction SilentlyContinue | Where-Object { $_.SessionId -eq $currentSessionId }
+if ($pdf24Proc) {
+    Write-Host "Перезапуск резидента pdf24.exe в текущей сессии (чтобы подхватил новые Services-ключи)..."
+    $pdf24Exe = $pdf24Proc[0].Path
+    $pdf24Proc | Stop-Process -Force
+    Start-Sleep -Seconds 2
+    if ($pdf24Exe) { Start-Process $pdf24Exe }
+    Start-Sleep -Seconds 2
+} else {
+    Write-Host "Резидент pdf24.exe в текущей сессии не найден — пропускаю рестарт."
+}
 
 Write-Host ""
 Write-Host "Проверка (должны быть разные порты у каждого клона):"

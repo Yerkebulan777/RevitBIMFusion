@@ -1,11 +1,14 @@
-<#
+﻿<#
 Uninstall-Pdf24Printers.ps1
-Откат Install-Pdf24Printers.ps1: удаляет клоны PDF24-1..N (принтер + порт +
-registry-сервис через pdf24-PrinterInstall.exe), оставляет исходный "PDF24".
+Откат Install-Pdf24Printers.ps1: удаляет все клоны "$BaseName-N" (принтер +
+порт + registry-сервис через pdf24-PrinterInstall.exe), оставляет исходный
+"PDF24". Клоны ищутся по имени в системе (Get-Printer), а не по фиксированному
+диапазону 1..N — иначе при расхождении -Count между install и uninstall
+(например, ставили -Count 12, удаляют дефолтным -Count 9) лишние клоны
+остались бы висеть неудалёнными.
 #>
 
 param(
-    [int]$Count = 9,
     [string]$BaseName = "PDF24"
 )
 
@@ -23,13 +26,14 @@ $installerCandidates = @(
 )
 $installer = $installerCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
 
-$results = foreach ($i in 1..$Count) {
-    $name = "$BaseName-$i"
-    $existing = Get-Printer -Name $name -ErrorAction SilentlyContinue
-    if (-not $existing) {
-        [PSCustomObject]@{ Name = $name; Status = "Не найден (уже удалён)" }
-        continue
-    }
+$pattern = "^$([regex]::Escape($BaseName))-\d+$"
+$clones = Get-Printer | Where-Object { $_.Name -match $pattern } | Sort-Object Name
+if (-not $clones) {
+    Write-Host "Клонов '$BaseName-N' не найдено — нечего удалять."
+}
+
+$results = foreach ($existing in $clones) {
+    $name = $existing.Name
     try {
         if ($installer) {
             # deletePrinter снимает и порт, и registry-сервис — то, что
@@ -55,6 +59,21 @@ $results = foreach ($i in 1..$Count) {
 }
 
 $results | Format-Table -AutoSize
+
+# deletePrinter не всегда чистит порт (проверено — на машине оставались
+# \\.\pipe\PDFPrint-N без единого принтера). Метём все бесхозные PDFPrint-порты,
+# не только те, что относились к удалённым сейчас клонам — заодно уберёт мусор
+# от прошлых ручных экспериментов.
+$usedPorts = Get-Printer | Select-Object -ExpandProperty PortName
+$orphanPorts = Get-PrinterPort | Where-Object { $_.Name -like "\\.\pipe\PDFPrint*" -and $_.Name -notin $usedPorts }
+foreach ($port in $orphanPorts) {
+    try {
+        Remove-PrinterPort -Name $port.Name -ErrorAction Stop
+        Write-Host "Бесхозный порт удалён: $($port.Name)"
+    } catch {
+        Write-Host "Не удалось удалить порт $($port.Name): $($_.Exception.Message)"
+    }
+}
 
 Write-Host ""
 Write-Host "Готово. Оставшиеся принтеры:"

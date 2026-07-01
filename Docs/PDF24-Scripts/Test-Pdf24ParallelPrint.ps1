@@ -1,4 +1,4 @@
-<#
+﻿<#
 Test-Pdf24ParallelPrint.ps1
 Проверка реальной параллельности печати на N клонах PDF24 (см. Install-Pdf24Printers.ps1).
 Каждый принтер получает job в отдельном PowerShell-джобе (свой процесс/runspace),
@@ -28,6 +28,30 @@ $ErrorActionPreference = "Stop"
 if (-not (Test-Path $OutputRoot)) {
     New-Item -ItemType Directory -Path $OutputRoot | Out-Null
 }
+
+# Берём РЕАЛЬНЫЕ имена клонов, а не диапазон 1..N — нумерация может быть с
+# дырами (клон удалили вручную/скриптом), и 1..N тогда бьёт по несуществующим
+# именам вместо реально установленных.
+$pattern = "^$([regex]::Escape($BaseName))-\d+$"
+$installedClones = Get-Printer -ErrorAction SilentlyContinue |
+    Where-Object { $_.Name -match $pattern } |
+    Sort-Object { [int]($_.Name -replace "^$([regex]::Escape($BaseName))-", '') }
+
+if (-not $installedClones) {
+    Write-Error "Клонов '$BaseName-N' не найдено. Сначала запусти Install-Pdf24Printers.ps1."
+    exit 1
+}
+
+if ($PrinterCount -gt $installedClones.Count) {
+    Write-Warning "Запрошено $PrinterCount принтеров, установлено только $($installedClones.Count). Ограничиваю PrinterCount до $($installedClones.Count)."
+    $PrinterCount = $installedClones.Count
+}
+if ($PrinterCount -le 0) {
+    Write-Error "PrinterCount <= 0, тестировать нечего."
+    exit 1
+}
+
+$testClones = $installedClones | Select-Object -First $PrinterCount
 
 $printJob = {
     param($PrinterName, $Index, $PageCount)
@@ -84,9 +108,14 @@ $printJob = {
 
 Write-Host "Запуск $PrinterCount параллельных заданий печати ($PageCount стр. каждое)..."
 
-$jobs = foreach ($i in 1..$PrinterCount) {
-    $name = "$BaseName-$i"
-    Start-Job -Name $name -ScriptBlock $printJob -ArgumentList $name, $i, $PageCount
+# foreach по $testClones напрямую (не диапазоном индексов) — PowerShell 1..0
+# для пустого набора даёт "1, 0" вместо пустой последовательности, что раньше
+# запускало джобы на мусорные имена при нуле установленных клонов.
+$jobs = @()
+$idx = 0
+foreach ($clone in $testClones) {
+    $idx++
+    $jobs += Start-Job -Name $clone.Name -ScriptBlock $printJob -ArgumentList $clone.Name, $idx, $PageCount
 }
 
 Wait-Job -Job $jobs | Out-Null
@@ -113,7 +142,7 @@ if ($overlaps -gt 0) {
 # слой 2: PDF24 autosave пишет на диск асинхронно после Print() -> подождать файлы
 Write-Host ""
 Write-Host "Проверка выходных файлов в $OutputDir (ждём до 20с)..."
-$expectedFiles = 1..$PrinterCount | ForEach-Object { Join-Path $OutputDir "$BaseName-$_.pdf" }
+$expectedFiles = $testClones | ForEach-Object { Join-Path $OutputDir "$($_.Name).pdf" }
 $deadline = (Get-Date).AddSeconds(20)
 do {
     $foundCount = ($expectedFiles | Where-Object { Test-Path $_ }).Count
