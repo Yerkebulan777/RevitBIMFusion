@@ -59,15 +59,7 @@ public static class DirectoryLocator
     /// Создаёт директорию, если её нет, и возвращает путь для цепочки вызовов.
     /// </summary>
     [return: NotNullIfNotNull(nameof(path))]
-    public static string? EnsureCreated(string? path)
-    {
-        if (string.IsNullOrWhiteSpace(path))
-        {
-            return path;
-        }
-
-        return Directory.CreateDirectory(path).FullName;
-    }
+    public static string? EnsureCreated(string path) => Directory.CreateDirectory(path).FullName;
 
 
 
