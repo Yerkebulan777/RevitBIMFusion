@@ -70,8 +70,6 @@ Revit loads the add-in
 >
 > The dispatched command (`WorkerCommand`) runs inside a `ToolkitResolveScope` (see [`RevitUtils/AGENTS.md в†’ Commands`](../RevitUtils/AGENTS.md#commands)).
 
-Full step-by-step execution trace: [`Docs/CommandExecutionAlgorithm.md`](CommandExecutionAlgorithm.md).
-
 ## Command Pattern
 
 Each command has two classes.
@@ -173,7 +171,7 @@ Logging conventions (structured placeholders, levels, rules): [`CLAUDE.md в†�
 
 ### ExportModule
 
-Exports documents to PDF (virtual printer + iTextSharp merge), DWG (per-sheet `.dwg` files), and NWC (Navisworks 3D view export). Reachable only through the WorkerBridge вЂ” no ribbon buttons of its own.
+Exports documents to PDF (virtual printer + iTextSharp merge), DWG (per-sheet `.dwg` files), and NWC (Navisworks 3D view export). Reachable only through the WorkerBridge вЂ” no ribbon buttons of its own. PDF printer availability comes from the Windows Spooler list: `PDF24`, positive-numbered `PDF24-N` clones, and the optional `PDFCreator` fallback are acquired through separate global mutexes.
 
 - **Processors:** `PrinterPdfProcessor`, `DwgExportProcessor`, `NwcExportProcessor` вЂ” all implement `IExportProcessor`.
 - **Orchestration:** `ExportCoordinator` selects the processor by `ExportType`.

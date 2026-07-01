@@ -1,10 +1,7 @@
 using CommonUtils.Logging;
 using Microsoft.Extensions.Logging;
 using Microsoft.Win32;
-using System.ComponentModel;
 using System.Security;
-
-using SysPrinterSettings = System.Drawing.Printing.PrinterSettings;
 
 namespace ExportModule.Infrastructure.Printers;
 
@@ -16,23 +13,6 @@ internal abstract class VirtualPrinterBase
     protected static readonly ILogger _logger = LoggerFactory.CreateLogger<VirtualPrinterBase>();
 
     public abstract string VirtualPrinterName { get; }
-
-    public bool IsInstalled()
-    {
-        if (string.IsNullOrWhiteSpace(VirtualPrinterName))
-        {
-            return false;
-        }
-
-        try
-        {
-            return new SysPrinterSettings { PrinterName = VirtualPrinterName }.IsValid;
-        }
-        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
-        {
-            return false;
-        }
-    }
 
     /// <summary>
     /// Настраивает реестр принтера для headless-экспорта.

@@ -9,6 +9,7 @@ RevitBIMFusion is an Autodesk Revit add-in for BIM automation and design tooling
 - **Structured logging:** `Microsoft.Extensions.Logging` surface backed by the in-house `CommonUtils.Logging` file logger.
 - **Modular structure:** extensible feature-module system.
 - **Single ribbon button** (`Worker`) — the only entry point. All exports (PDF, DWG, NWC) are driven by an external orchestrator through the `TaskFile`/`ResultFile` XML contract.
+- **Parallel PDF export:** automatically uses installed `PDF24`, positive-numbered `PDF24-N` clones, or the optional `PDFCreator` fallback with one interprocess lock per queue.
 - **WorkerBridge:** integration with an external BIM Worker orchestrator (Telegram Bot) through an XML contract.
 - **Cross-target support:** .NET Framework 4.7/4.8 and .NET 8.0-windows.
 
@@ -47,10 +48,10 @@ dotnet build -c "Debug.R25"
 |------|----------|
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | Development rules, build, PR process, coding standards |
 | [`Docs/Architecture.md`](Docs/Architecture.md) | Solution architecture, startup flow, command pattern |
-| [`Docs/CommandExecutionAlgorithm.md`](Docs/CommandExecutionAlgorithm.md) | Step-by-step trace of one command execution, from Revit startup to `ResultFile` |
 | [`Docs/BimPluginContract.md`](Docs/BimPluginContract.md) | `TaskFile`/`ResultFile` XML contract for WorkerBridge |
 | [`Docs/TaskFile.schema.xsd`](Docs/TaskFile.schema.xsd), [`Docs/ResultFile.schema.xsd`](Docs/ResultFile.schema.xsd) | XML Schema for the WorkerBridge contract |
 | [`Docs/USER_GUIDE.md`](Docs/USER_GUIDE.md) | End-user installation & usage guide |
+| [`Docs/PDF24-Scripts/Guide.md`](Docs/PDF24-Scripts/Guide.md) | PDF24 clone installation, validation, parallel test, and removal |
 
 ### Module AGENTS.md for AI Agents
 

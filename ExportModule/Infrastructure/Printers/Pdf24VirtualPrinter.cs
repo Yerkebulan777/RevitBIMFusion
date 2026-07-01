@@ -5,12 +5,23 @@ namespace ExportModule.Infrastructure.Printers;
 
 internal sealed class Pdf24VirtualPrinter : VirtualPrinterBase
 {
-    private const string RegPath = @"SOFTWARE\PDF24\Services\PDF";
-    public override string VirtualPrinterName => "PDF24";
+    private const string ServiceRoot = @"SOFTWARE\PDF24\Services\";
+
+    public override string VirtualPrinterName { get; }
+    internal string RegistryPath { get; }
+
+    internal Pdf24VirtualPrinter(string virtualPrinterName)
+    {
+        VirtualPrinterName = virtualPrinterName;
+        RegistryPath = ServiceRoot
+            + (string.Equals(virtualPrinterName, "PDF24", StringComparison.OrdinalIgnoreCase)
+                ? "PDF"
+                : virtualPrinterName);
+    }
 
     public override void Initialize(string outputDirectory)
     {
-        using RegistryKey key = OpenKeyOrThrow(RegPath);
+        using RegistryKey key = OpenKeyOrThrow(RegistryPath);
 
         key.SetValue("Handler", "autoSave");
         key.SetValue("AutoSaveDir", outputDirectory);
@@ -27,7 +38,7 @@ internal sealed class Pdf24VirtualPrinter : VirtualPrinterBase
     public override void ResetToDefaults()
     {
         string desktop = Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
-        using RegistryKey? key = TryOpenKeyForRestore(RegPath);
+        using RegistryKey? key = TryOpenKeyForRestore(RegistryPath);
 
         if (key is not null)
         {

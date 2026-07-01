@@ -11,7 +11,7 @@
 | Program | Version |
 |---------|---------|
 | Autodesk Revit | 2019, 2023, 2024, 2025, 2026 |
-| PDF virtual printer | PDF24 or PDFCreator |
+| PDF virtual printer | PDF24 (recommended; `PDF24-N` clones supported) or optional PDFCreator |
 
 ### Install the Add-In
 
@@ -71,7 +71,8 @@ YourProject/
 
 ### PDF Notes
 
-- **A supported virtual PDF printer is required.** The add-in currently detects PDF24 and PDFCreator through `VirtualPrinterQueue`; if neither is installed, the PDF task fails with an explicit error.
+- **A supported virtual PDF printer is required.** The add-in detects PDF24, installed positive-numbered clones such as `PDF24-1`, and PDFCreator through `VirtualPrinterQueue`; if none is installed, the PDF task fails with an explicit error.
+- Installation is checked against the Windows Spooler printer list. Registry keys alone are not accepted because they can remain after a printer is removed.
 - All sheets are merged into **one PDF file** with bookmarks by sheet number/name.
 - Sheets of any size are supported, including A4, A3, A2, A1, A0, and custom sizes.
 - Mixed portrait/landscape sheets are printed in separate format groups so each group receives the correct Revit `PrintSetting`.
@@ -82,7 +83,8 @@ YourProject/
 | Printer | Status | Notes |
 |---------|--------|-------|
 | PDF24 | Supported | Uses the current user's PDF24 registry profile for automatic save. PDF24 v10+ stores settings under `HKCU\SOFTWARE\PDF24`. |
-| PDFCreator | Supported | Uses PDFCreator automatic mode with predefined output directory/name and skipped print dialog. |
+| PDF24-N clones | Supported | Detected automatically and used in parallel through separate `HKCU\SOFTWARE\PDF24\Services\PDF24-N` profiles and interprocess locks. |
+| PDFCreator | Optional fallback | Used only when installed; no PDFCreator registry access occurs when it is absent. |
 | Microsoft Print to PDF | Not supported | It is available in Windows 10/11, but it does not provide a stable app-level autosave profile for unattended Revit export. |
 
 ### DWG Notes
@@ -137,9 +139,20 @@ For the full XML contract see [`BimPluginContract.md`](BimPluginContract.md).
 2. Check the Revit version. The add-in build must match your Revit version.
 3. Check the logs in `Documents\RevitBIMFusion\`.
 
-### The PDF Task Fails With "No Virtual PDF Printer Available"
+### The PDF Task Fails With "Pdf export skipped: preconditions not met"
 
-Install PDF24 or PDFCreator and restart Revit. The add-in detects installed supported printers automatically.
+Run `Get-Printer` and confirm that `PDF24` or at least one positive-numbered clone such as `PDF24-1` exists. Install or repair PDF24, then restart Revit. A leftover registry key does not count as an installed printer.
+
+To verify that a PDF24 queue is also bound to the correct port and service profile, run:
+
+```powershell
+.\Docs\PDF24-Scripts\Test-Pdf24PrinterBinding.ps1 -PrinterName "PDF24-1" -ServiceName "PDF24-1"
+```
+
+PDFCreator is optional and is ignored when not installed.
+
+For parallel workers, `ExportModule.log` records the exact assignment as
+`Selected virtual PDF printer: PDF24-N; Revit PID=<pid>`.
 
 ### How Many Sheets Can Be Exported?
 

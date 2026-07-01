@@ -66,9 +66,9 @@ Per-group print setup and custom-paper support. Kept separate from Services so s
 | `SheetFormatGroup` | DTO: format name, min/max side in mm, orientation, sheets | `SheetFormatGrouper`, `PaperSizeManager`, `PrinterPdfProcessor` |
 | `SheetFormatGrouper` | Groups sheets by physical format (ISO A0-A4 or `Custom W x H`) and orientation. Domain logic вЂ” no Win32/registry. | `PrinterPdfProcessor` |
 | `PrintSettingsManager` | Sets a named `PrintSetting` per format/orientation group for paper size, orientation, color depth, hidden line options; `EnsureSelected(printManager, printerName)` selects the active `PrintManager` driver. | `PrinterPdfProcessor` |
-| `VirtualPrinterQueue` | `TryAcquire(timeout)` waits for an installed free printer and locks a named mutex; `Dispose()` releases it | `PrinterPdfProcessor` |
-| `VirtualPrinterBase` | Base printer abstraction: `PrinterName`, `IsInstalled()`, `Initialize(outputDir)`, `Restore()`; protected `OpenKeyOrThrow`/`TryOpenKeyForRestore` registry helpers shared by subclasses | `VirtualPrinterQueue` |
-| `Pdf24VirtualPrinter` | Headless PDF24 registry initialization | `VirtualPrinterQueue` |
+| `VirtualPrinterQueue` | Discovers `PDF24`, positive-numbered `PDF24-N` clones, and `PDFCreator`; `TryAcquire(timeout)` locks a free queue with a named mutex; `Dispose()` releases it | `PrinterPdfProcessor` |
+| `VirtualPrinterBase` | Base printer abstraction: `VirtualPrinterName`, `Initialize(outputDir)`, `ResetToDefaults()`; protected `OpenKeyOrThrow`/`TryOpenKeyForRestore` registry helpers shared by subclasses | `VirtualPrinterQueue` |
+| `Pdf24VirtualPrinter` | Headless PDF24 registry initialization for `Services\PDF` or a clone's `Services\PDF24-N` profile | `VirtualPrinterQueue` |
 | `PdfCreatorVirtualPrinter` | Headless PDFCreator registry initialization | `VirtualPrinterQueue` |
 | `PaperSizeManager` | Finds/creates custom paper sizes through WinSpool for an already-grouped `SheetFormatGroup`. Pure Win32 mechanic вЂ” no grouping logic. | `PrinterPdfProcessor` |
 | `PrinterApiWrapper` | P/Invoke wrapper for `OpenPrinter`, `ClosePrinter`, `AddForm`, `DeleteForm` (winspool.drv). Error codes read via `Marshal.GetLastWin32Error()` after each call. | `PaperSizeManager` |
@@ -93,8 +93,6 @@ Ribbon: WorkerCommand
             в”њв”Ђ inline ResultStatus switch     в†’ (Result, message)
             в””в”Ђ ResultFileWriter.WriteSafe()   в†’ atomic result file
 ```
-
-Full step-by-step trace including error handling and ResultFile edge cases: [`Docs/CommandExecutionAlgorithm.md`](../Docs/CommandExecutionAlgorithm.md).
 
 The processors themselves are unchanged. Each format (PDF/DWG/NWC) is reachable when the
 Worker drives it with the matching `CommandText` in the task file.
@@ -131,18 +129,21 @@ PDF export uses a virtual printer through native Revit `doc.PrintManager.SubmitP
 | Option | Status | Reason |
 |--------|--------|--------|
 | PDF24 | Supported | Headless through `SOFTWARE\PDF24\Services\PDF`; native Revit API |
-| PDFCreator | Supported | Headless through `SOFTWARE\pdfforge\PDFCreator\...`; SkipPrintDialog |
+| PDF24-N clones | Supported | Discovered dynamically, sorted by numeric suffix, and configured through their matching `SOFTWARE\PDF24\Services\PDF24-N` profiles |
+| PDFCreator | Optional fallback | Headless through `SOFTWARE\pdfforge\PDFCreator\...`; ignored when not installed |
 | Microsoft Print to PDF | Not used | No app-level autosave profile; Revit `PrintToFileName` alone is not enough for reliable unattended export |
 | BullZip | Not used | COM/.NET and licensing constraints |
 | Revit internal PDF export | Not used | R22+ only and unsafe with parallel Revit processes |
 
-`VirtualPrinterQueue.TryAcquire(timeout)` waits for a free printer using `WaitHandle.WaitAny(mutexes, timeout)`. Named mutexes (`Global\VirtualPrinter_{PrinterName}`) ensure two Revit processes do not use the same printer at the same time. `AbandonedMutexException` from a crashed process is handled gracefully.
+`VirtualPrinterQueue` uses `System.Drawing.Printing.PrinterSettings.InstalledPrinters` as the installation source of truth; registry keys are not installation evidence because they can be stale. `TryAcquire(timeout)` reads that list again, then waits for a free supported queue using `WaitHandle.WaitAny(mutexes, timeout)`. Named mutexes (`Global\VirtualPrinter{PrinterName}`) ensure two Revit processes do not use the same printer at the same time while allowing different PDF24 clones to print in parallel. `AbandonedMutexException` from a crashed process is handled gracefully. A Win32 failure while reading the Spooler list is logged and treated as no available printer.
+
+Every successful acquisition writes one unambiguous INF record: `Selected virtual PDF printer: <name>; Revit PID=<pid>`. The PID identifies the owning Revit process when several workers append to the same log.
 
 ### OS / Driver Notes (verified 2026-06-17)
 
 - Windows 10/11 still expose custom paper forms through the Win32 Print Spooler form API (`AddForm`, `DeleteForm`, `EnumForms`) and `FORM_INFO_1`. `FORM_INFO_1.Size` / `ImageableArea` use 0.001 mm units, matching the module's internal micrometer conversion.
 - Creating printer forms can require printer administration rights depending on driver policy. Failure is logged and returned as an export error for the affected format group.
-- PDF24 Creator v10+ stores user settings under `HKCU\SOFTWARE\PDF24`; current code writes the PDF service profile under `HKCU\SOFTWARE\PDF24\Services\PDF` for autosave.
+- PDF24 Creator v10+ stores user settings under `HKCU\SOFTWARE\PDF24`; current code writes autosave settings to `Services\PDF` for the standard queue or `Services\PDF24-N` for a selected clone.
 - PDFCreator supports automatic mode only when filename and target directory are predefined and the printer/profile is configured for autosave. Current code writes those settings to the default conversion profile before export.
 
 ## Per-Group Printing and Custom Sizes
@@ -310,7 +311,6 @@ All critical and high M0 risks found in the full project pass were fixed. Remain
 - Added `VirtualPrinterQueue` with `WaitHandle.WaitAny` over named mutexes.
 - Added `VirtualPrinterBase`, `Pdf24VirtualPrinter`, and `PdfCreatorVirtualPrinter`.
 - Removed configured PDF printer name; printer selection is dynamic.
-- Replaced `PaperSizeManager.IsPrinterInstalled()` with `VirtualPrinterBase.IsInstalled()`.
 - Added `printerName` parameter to `PaperSizeManager.Group`.
 
 ### PDF Correctness Cleanup (2026-06-17)
@@ -340,3 +340,9 @@ All critical and high M0 risks found in the full project pass were fixed. Remain
 - Added `VirtualPrinterBase.OpenKeyOrThrow`/`TryOpenKeyForRestore` registry helpers; removed 4 duplicated try/catch blocks from `Pdf24VirtualPrinter`/`PdfCreatorVirtualPrinter`.
 - Simplified `VirtualPrinterQueue`: merged parallel `_installed`/`_mutexes` arrays into one `(Printer, Mutex)[]`; removed a no-op mutex-disposal branch in the `AbandonedMutexException` handler (disposing a never-acquired local `Mutex` handle has no effect on other processes вЂ” the original "prevent deadlock" comment was incorrect).
 - Split `PaperSizeManager.Group` out into `SheetFormatGrouper` вЂ” sheet-format grouping is domain logic (no Win32/registry), `PaperSizeManager` now only does WinSpool paper-size lookup/creation. `SheetFormatGrouper` is static and called directly by `PrinterPdfProcessor`.
+
+### Dynamic PDF24 Clone Pool (2026-07-01)
+
+- Replaced the fixed `PDF24`/`PDFCreator` list with Windows Spooler discovery of `PDF24`, positive-numbered `PDF24-N` clones, and optional `PDFCreator`.
+- Each selected PDF24 queue writes to its own `Services\PDF` or `Services\PDF24-N` profile and keeps the existing per-printer global mutex.
+- Removed the redundant `VirtualPrinterBase.IsInstalled()` check; registry keys are not used as installation evidence.

@@ -174,7 +174,6 @@ Each module has its own `AGENTS.md` — load only what's relevant to the task to
 ## Documentation
 
 - [`Docs/Architecture.md`](Docs/Architecture.md) — solution structure, startup flow, command pattern
-- [`Docs/CommandExecutionAlgorithm.md`](Docs/CommandExecutionAlgorithm.md) — step-by-step trace of one command execution, from Revit startup to `ResultFile`
 - [`Docs/BimPluginContract.md`](Docs/BimPluginContract.md) — TaskFile/ResultFile XML contract (WorkerBridge)
 - [`Docs/USER_GUIDE.md`](Docs/USER_GUIDE.md) — end-user installation and usage guide
 

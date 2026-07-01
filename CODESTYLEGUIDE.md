@@ -115,7 +115,7 @@ A wrapper is acceptable when it exists to satisfy one of the following external 
 - **DI seam** — a thin adapter from a concrete class to an interface registered in the composition root. Mark it `internal sealed` if the seam is private; collapse it when the seam is removed.
 - **Cross-version stability** — a `RevitUtils` helper that exposes a Nice3point.RevitExtensions API on every supported Revit version. Per `RevitUtils/AGENTS.md`, these cannot be deleted or renamed without an `[Obsolete]` + forwarding shim, so a thin pass-through is the correct maintenance state until the shim is consumed.
 - **`override` базового виртуального метода** — `ToString()`, `Equals(object)`, `Dispose()`, `GetHashCode()` и т.п. Это контракт `System.Object` / `IDisposable`, не wrapper. Не рефакторить «чтобы убрать обёртку».
-- **Template-метод в абстрактном базовом классе** — не-`virtual` реализация в `abstract`-базе, использующая `abstract`-свойство наследника. Наследник не должен переопределять такой метод: если переопределяет, значит логика специфична — переносите её в наследника и помечайте метод `abstract`. Пример: `VirtualPrinterBase.IsInstalled` живёт в базе, `Initialize`/`ResetToDefaults` — `abstract`, потому что зависят от драйвера.
+- **Template-метод в абстрактном базовом классе** — не-`virtual` реализация в `abstract`-базе, использующая `abstract`-свойство наследника. Наследник не должен переопределять такой метод: если переопределяет, значит логика специфична — переносите её в наследника и помечайте метод `abstract`. Пример: `SheetProcessorBase.Execute` живёт в базе, а `ExportCore`/`GetExportDirectory` — `abstract`, потому что зависят от формата экспорта.
 
 If none of the four exceptions applies, the wrapper is a violation — inline the call.
 

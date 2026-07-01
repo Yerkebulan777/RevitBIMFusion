@@ -78,6 +78,7 @@ PDF export behavior is owned by the add-in, not TaskFile options:
 - Bookmarks are always enabled in the PDF merge
 - Paper format and orientation are auto-detected from sheet sizes
 - DPI/print quality come from Revit and the selected virtual printer
+- Printer availability is checked through Windows Spooler, not registry-key existence; without `PDF24`, a positive-numbered `PDF24-N` clone, or `PDFCreator`, the PDF command fails its precondition without starting export
 
 ---
 

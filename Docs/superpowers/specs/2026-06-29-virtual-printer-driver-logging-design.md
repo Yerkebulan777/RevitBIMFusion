@@ -12,7 +12,7 @@
 | Место | Логируется сейчас | Уровень |
 |---|---|---|
 | `VirtualPrinterQueue.TryAcquire` — список установленных | `Installed virtual printers: ...` | INF |
-| `VirtualPrinterQueue.TryAcquire` — выбор | `Acquired virtual printer: PDF24` | INF |
+| `VirtualPrinterQueue.TryAcquire` — выбор | `Selected virtual PDF printer: PDF24; Revit PID=12345` | INF |
 | `VirtualPrinterQueue` — ни одного не установлено | `No supported virtual PDF printer installed` | ERR |
 | `PrintSettingsManager.EnsureSelected` — смена драйвера | `Print driver switched to PDF24` | INF |
 | `PrintSettingsManager.EnsureSelected` — уже выбран | **ранний `return`, тишина** | — |
@@ -108,7 +108,7 @@ _logger.LogInformation("Color mode set: {Mode}", depth);
 
 ```
 INF VirtualPrinterQueue: Installed virtual printers: PDF24, PDFCreator
-INF VirtualPrinterQueue: Acquired virtual printer: PDF24
+INF VirtualPrinterQueue: Selected virtual PDF printer: PDF24; Revit PID=12345
 INF VirtualPrinterBase: Configured PDF24 for headless export: outputDir=.../temp, autosave=on, profile=default/medium, filenameTemplate=$fileName, dialogs=off, overwrite=on
 INF PrintSettingsManager: Print driver switched to PDF24
 INF PrinterPdfProcessor: PrintManager ready: driver=PDF24, PrintToFile=True
