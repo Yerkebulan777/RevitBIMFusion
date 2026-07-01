@@ -26,6 +26,19 @@ param(
 
 $ErrorActionPreference = "Stop"
 
+$bindingValidator = Join-Path $PSScriptRoot "Test-Pdf24PrinterBinding.ps1"
+if (-not (Test-Path -LiteralPath $bindingValidator)) {
+    Write-Error "Не найден проверяющий скрипт '$bindingValidator'."
+    exit 1
+}
+
+# PowerShell "1..0" даёт 2 элемента (1, 0), не пустоту -> без guard'а
+# -Count 0/отрицательный создал бы мусорные клоны вместо нуля.
+if ($Count -le 0) {
+    Write-Error "-Count должен быть > 0 (получено: $Count)."
+    exit 1
+}
+
 $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 if (-not $isAdmin) {
     Write-Error "Запусти PowerShell от администратора (установка принтера/порта требует прав admin)."
@@ -56,6 +69,28 @@ $seenPorts = [System.Collections.Generic.HashSet[string]]::new()
 
 if (-not (Test-Path $OutputDir)) {
     New-Item -ItemType Directory -Path $OutputDir | Out-Null
+}
+
+# deletePrinter снимает принтер, но порт-объект в реестре спулера иногда
+# остаётся висеть ("занят") — spooler не отпускает handle сам. Без рестарта
+# спулера следующий addService на этот же порт падает/путается.
+function Remove-Pdf24OrphanPort {
+    param([string]$PortName)
+    if (-not $PortName) { return }
+    try {
+        Remove-PrinterPort -Name $PortName -ErrorAction Stop
+    } catch {
+        Write-Host "Порт '$PortName' занят — рестарт спулера, чтобы отпустить handle..."
+        # Remove-PrinterPort сам ходит через службу спулера (WMI) — стоп без
+        # обратного старта делает саму команду недоступной, а не свободной.
+        Stop-Service -Name Spooler -Force
+        Start-Service -Name Spooler
+        try {
+            Remove-PrinterPort -Name $PortName -ErrorAction Stop
+        } catch {
+            Write-Warning "Порт '$PortName' не удалился даже после рестарта спулера: $($_.Exception.Message)"
+        }
+    }
 }
 
 # addService НЕ пишет HKCU-ключ вообще (проверено: 100% повторяемо, вне
@@ -121,10 +156,12 @@ $results = foreach ($i in 1..$Count) {
                 # тут не отделаться — порт назначается только при создании,
                 # поэтому пересоздаём: deletePrinter снимает порт+сервис,
                 # addService выдаёт новый уникальный порт.
+                $oldPort = $existing.PortName
                 & $installer deletePrinter -printerName $name
                 if ($LASTEXITCODE -ne 0) {
                     throw "pdf24-PrinterInstall.exe (deletePrinter) вернул код $LASTEXITCODE"
                 }
+                Remove-Pdf24OrphanPort -PortName $oldPort
                 Install-Pdf24Clone -Name $name -OutputDir $OutputDir
                 $newPort = (Get-Printer -Name $name).PortName
                 # Add возвращает false, если порт уже был в сете -> пересоздание
@@ -165,17 +202,67 @@ $currentSessionId = (Get-Process -Id $PID).SessionId
 $pdf24Proc = Get-Process pdf24 -ErrorAction SilentlyContinue | Where-Object { $_.SessionId -eq $currentSessionId }
 if ($pdf24Proc) {
     Write-Host "Перезапуск резидента pdf24.exe в текущей сессии (чтобы подхватил новые Services-ключи)..."
+    $oldPid = $pdf24Proc[0].Id
     $pdf24Exe = $pdf24Proc[0].Path
     $pdf24Proc | Stop-Process -Force
-    Start-Sleep -Seconds 2
+    try { Wait-Process -Id $oldPid -Timeout 10 -ErrorAction Stop } catch { }
+
     if ($pdf24Exe) { Start-Process $pdf24Exe }
-    Start-Sleep -Seconds 2
+    # ждём реального старта нового процесса вместо слепого sleep — на медленной
+    # машине 2с могло не хватить, и печать ушла бы в несуществующий резидент.
+    $deadline = (Get-Date).AddSeconds(10)
+    $newProc = $null
+    while ((Get-Date) -lt $deadline) {
+        $newProc = Get-Process pdf24 -ErrorAction SilentlyContinue | Where-Object { $_.SessionId -eq $currentSessionId -and $_.Id -ne $oldPid }
+        if ($newProc) { break }
+        Start-Sleep -Milliseconds 300
+    }
+    if ($newProc) {
+        Write-Host "Резидент перезапущен (PID $($newProc[0].Id))."
+    } else {
+        Write-Warning "Резидент pdf24.exe не поднялся за 10с после рестарта — проверь вручную (Get-Process pdf24)."
+    }
 } else {
     Write-Host "Резидент pdf24.exe в текущей сессии не найден — пропускаю рестарт."
 }
 
 Write-Host ""
 Write-Host "Проверка (должны быть разные порты у каждого клона):"
-Get-Printer | Where-Object { $_.Name -like "$BaseName-*" } | Format-Table Name, DriverName, PortName -AutoSize
+$expectedCloneNames = 1..$Count | ForEach-Object { "$BaseName-$_" }
+$finalClones = @($expectedCloneNames | ForEach-Object { Get-Printer -Name $_ -ErrorAction SilentlyContinue })
+$finalClones | Format-Table Name, DriverName, PortName -AutoSize
 
-Write-Host "Готово. Если PortName у клонов совпадает — addService не сработал, см. AGENTS/Guide.md."
+# та же диагностика коллизий портов, что в Test-Pdf24ParallelPrint.ps1 — чтобы
+# проблема всплыла сразу тут, а не только при отдельном запуске теста.
+$portCheckList = $finalClones
+if ($sourcePrinter) {
+    $portCheckList = @([PSCustomObject]@{ Name = $sourcePrinter.Name; PortName = $sourcePrinter.PortName }) + $finalClones
+}
+$duplicatePorts = $portCheckList | Group-Object PortName | Where-Object { $_.Count -gt 1 }
+if ($duplicatePorts) {
+    foreach ($group in $duplicatePorts) {
+        Write-Host "ПОРТ ОБЩИЙ: $($group.Name) -> $($group.Group.Name -join ', ')" -ForegroundColor Red
+    }
+    Write-Warning "addService не выдал уникальный порт для указанных выше принтеров — см. 'Известные грабли' в Guide.md, прогони скрипт заново."
+} else {
+    Write-Host "Порты клонов уникальны — коллизий нет." -ForegroundColor Green
+}
+
+Write-Host ""
+Write-Host "Проверка связи очередь -> PDF24-сервис -> настройки пользователя:"
+$bindingResults = @($expectedCloneNames | ForEach-Object {
+    & $bindingValidator `
+        -PrinterName $_ `
+        -ServiceName $_ `
+        -ExpectedDriverName $sourcePrinter.DriverName `
+        -ExpectedOutputDir $OutputDir `
+        -ExpectedAutoSaveFilename $_ `
+        -PassThru
+})
+$invalidBindings = @($bindingResults | Where-Object { -not $_.Valid })
+
+if ($duplicatePorts -or $invalidBindings.Count -gt 0) {
+    throw "Проверка PDF24 не пройдена: общих портов — $(@($duplicatePorts).Count), неверных связей — $($invalidBindings.Count)."
+}
+
+Write-Host "Все $Count клонов однозначно связаны со своими разделами PDF24 Services." -ForegroundColor Green

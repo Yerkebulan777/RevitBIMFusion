@@ -26,6 +26,28 @@ $installerCandidates = @(
 )
 $installer = $installerCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
 
+# deletePrinter снимает принтер, но порт-объект в реестре спулера иногда
+# остаётся висеть ("занят") — spooler не отпускает handle сам, plain
+# Remove-PrinterPort в этом случае молча падает (см. Guide.md).
+function Remove-Pdf24OrphanPort {
+    param([string]$PortName)
+    if (-not $PortName) { return }
+    try {
+        Remove-PrinterPort -Name $PortName -ErrorAction Stop
+    } catch {
+        Write-Host "Порт '$PortName' занят — рестарт спулера, чтобы отпустить handle..."
+        # Remove-PrinterPort сам ходит через службу спулера (WMI) — стоп без
+        # обратного старта делает саму команду недоступной, а не свободной.
+        Stop-Service -Name Spooler -Force
+        Start-Service -Name Spooler
+        try {
+            Remove-PrinterPort -Name $PortName -ErrorAction Stop
+        } catch {
+            Write-Warning "Порт '$PortName' не удалился даже после рестарта спулера: $($_.Exception.Message)"
+        }
+    }
+}
+
 $pattern = "^$([regex]::Escape($BaseName))-\d+$"
 $clones = Get-Printer | Where-Object { $_.Name -match $pattern } | Sort-Object Name
 if (-not $clones) {
@@ -67,12 +89,7 @@ $results | Format-Table -AutoSize
 $usedPorts = Get-Printer | Select-Object -ExpandProperty PortName
 $orphanPorts = Get-PrinterPort | Where-Object { $_.Name -like "\\.\pipe\PDFPrint*" -and $_.Name -notin $usedPorts }
 foreach ($port in $orphanPorts) {
-    try {
-        Remove-PrinterPort -Name $port.Name -ErrorAction Stop
-        Write-Host "Бесхозный порт удалён: $($port.Name)"
-    } catch {
-        Write-Host "Не удалось удалить порт $($port.Name): $($_.Exception.Message)"
-    }
+    Remove-Pdf24OrphanPort -PortName $port.Name
 }
 
 Write-Host ""
