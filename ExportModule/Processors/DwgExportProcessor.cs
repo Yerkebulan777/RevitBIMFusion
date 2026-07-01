@@ -33,7 +33,7 @@ public class DwgExportProcessor(ILogger<DwgExportProcessor> logger, SheetExportS
     };
 
     protected override string GetExportDirectory(ExportRequest request) =>
-        Path.Combine(request.BaseExportDirectory, FolderName, request.RevitFileName);
+        Path.Combine(request.BaseDirectory, FolderName, request.RevitFileName);
 
     // ────────────────────────────────────────────────────────────────────
     //  Оркестрация

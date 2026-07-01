@@ -201,5 +201,5 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
     }
 
     protected override string GetExportDirectory(ExportRequest request) =>
-        Path.Combine(request.BaseExportDirectory, FolderName);
+        Path.Combine(request.BaseDirectory, FolderName);
 }

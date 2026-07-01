@@ -8,7 +8,7 @@ namespace ExportModule.Core;
 public sealed record ExportRequest
 {
     public required string RevitFileName { get; init; }
-    public required string BaseExportDirectory { get; init; }
+    public required string BaseDirectory { get; init; }
     public bool StopOnFirstError { get; init; }
     public bool IsColorEnabled { get; init; }
 
@@ -18,7 +18,7 @@ public sealed record ExportRequest
 
         return new ExportRequest
         {
-            BaseExportDirectory = DirectoryLocator.GetBaseDirectory(revitFilePath, out string _),
+            BaseDirectory = DirectoryLocator.GetBaseDirectory(revitFilePath, out string _),
             RevitFileName = Path.GetFileNameWithoutExtension(revitFilePath),
             IsColorEnabled = DirectoryLocator.IsColorEnabled(revitFilePath),
             StopOnFirstError = stopOnFirstError,
