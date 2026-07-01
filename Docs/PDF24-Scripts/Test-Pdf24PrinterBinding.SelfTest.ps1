@@ -1,4 +1,4 @@
-$ErrorActionPreference = "Stop"
+﻿$ErrorActionPreference = "Stop"
 
 $validator = Join-Path $PSScriptRoot "Test-Pdf24PrinterBinding.ps1"
 if (-not (Test-Path -LiteralPath $validator)) {

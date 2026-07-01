@@ -1,4 +1,4 @@
-param(
+﻿param(
     [string]$PrinterName = "PDF24",
     [string]$ServiceName = "PDF",
     [string]$ExpectedDriverName = "PDF24",
