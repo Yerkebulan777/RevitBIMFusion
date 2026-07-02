@@ -66,7 +66,7 @@ Per-group print setup and custom-paper support. Kept separate from Services so s
 | `SheetFormatGroup` | DTO: format name, min/max side in mm, orientation, sheets | `SheetFormatGrouper`, `PaperSizeManager`, `PrinterPdfProcessor` |
 | `SheetFormatGrouper` | Groups sheets by physical format (ISO A0-A4 or `Custom W x H`) and orientation. Domain logic вЂ” no Win32/registry. | `PrinterPdfProcessor` |
 | `PrintSettingsManager` | Sets a named `PrintSetting` per format/orientation group for paper size, orientation, color depth, hidden line options; `EnsureSelected(printManager, printerName)` selects the active `PrintManager` driver. | `PrinterPdfProcessor` |
-| `VirtualPrinterQueue` | Discovers `PDF24`, positive-numbered `PDF24-N` clones, and `PDFCreator`; `TryAcquire(out failureReason, timeout)` locks a free queue with a named mutex (30 min default); `Dispose()` releases it | `PrinterPdfProcessor` |
+| `VirtualPrinterQueue` | Discovers `PDF24`, positive-numbered `PDF24-N` clones, and `PDFCreator`; `TryAcquire(out failureReason, timeout)` locks a free queue with a named mutex (5 min default); `Dispose()` releases it | `PrinterPdfProcessor` |
 | `VirtualPrinterBase` | Base printer abstraction: `VirtualPrinterName`, `Initialize(outputDir)`, `ResetToDefaults()`; protected `OpenKeyOrThrow`/`TryOpenKeyForRestore` registry helpers shared by subclasses | `VirtualPrinterQueue` |
 | `Pdf24VirtualPrinter` | Headless PDF24 registry initialization for `Services\PDF` or a clone's `Services\PDF24-N` profile | `VirtualPrinterQueue` |
 | `PdfCreatorVirtualPrinter` | Headless PDFCreator registry initialization | `VirtualPrinterQueue` |
@@ -106,7 +106,7 @@ in full; every incomplete export is `Failure`. There is no partial-success prope
 PrinterPdfProcessor.ExportCore(doc, sheets, request)
   в”њв”Ђ CanExport(uidoc): at least one supported virtual printer is installed
   в”њв”Ђ create unique run temp dir: %TEMP%\RevitBIMFusion\{RevitFileName}_{Guid(N)} (per-run GUID, isolates parallel Revit processes)
-  в”њв”Ђ VirtualPrinterQueue.TryAcquire(out failureReason, 30 min) в†ђ failureReason flows into ExportResult.Failure on null
+  в”њв”Ђ VirtualPrinterQueue.TryAcquire(out failureReason, 5 min) в†ђ failureReason flows into ExportResult.Failure on null
   в”њв”Ђ SetupPrintManager(doc, printer, tempDir)              в†ђ void; PrintManager consumed internally
   в”‚    в”њв”Ђ PrintSettingsManager.EnsureSelected(printManager, printerName)  в†ђ must be first;
   в”‚    в”‚    SelectNewPrintDriver resets InSession вЂ” any settings applied before this call are lost
@@ -356,5 +356,5 @@ All critical and high M0 risks found in the full project pass were fixed. Remain
 - Replaced the shared `%TEMP%` folder with a per-run GUID directory `%TEMP%\RevitBIMFusion\{RevitFileName}_{Guid(N)}`, deleted recursively in a `finally`. Closes the cross-contamination bug where two Revit processes exporting a file with the same name could delete or merge each other's PDF (TODO #9).
 - `MergeAndReturn` moved inside the `try` so temp files survive until merge; the old `FileCleaner.CleanupFiles` per-file deletion is removed (the whole dir is cleaned).
 - Removed `_tempFileCounter`/`Interlocked.Increment` and the pre-print `FileCleaner.DeleteExistsFile` + 6-line comment. In a freshly created per-run dir the file cannot pre-exist, so `SubmitPrint`'s "files already exist" path is unreachable. `TryPrintSingleSheet` drops the `revitFileName` parameter; the temp name is `{SafeNumber}_{SafeName}.pdf`.
-- `VirtualPrinterQueue.TryAcquire` now returns the **reason** via `out string failureReason` (no printer installed / all busy after N min) which `ExportCore` propagates into `ExportResult.Failure`. Default acquire timeout raised from 5 to 30 min so a large project with 10 processes on 2–3 printers does not time out (TODO #10; watchdog for a truly hung process lives in the orchestrator, TODO #1).
+- `VirtualPrinterQueue.TryAcquire` now returns the **reason** via `out string failureReason` (no printer installed / all busy after N min) which `ExportCore` propagates into `ExportResult.Failure`. Default acquire timeout is 5 min — short enough to surface a busy/under-provisioned printer fleet quickly; the hard bound on a truly hung process lives in the in-process watchdog `TaskExecutionWatchdog` (TODO #1), not here, so the two limits are not duplicated.
 - `SetupPrintManager` return type changed from `PrintManager` to `void` — the caller no longer used the return value.

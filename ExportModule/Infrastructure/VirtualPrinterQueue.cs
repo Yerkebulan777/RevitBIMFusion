@@ -12,7 +12,7 @@ namespace ExportModule.Infrastructure;
 /// <summary>Межпроцессная очередь виртуальных принтеров с именованными Mutex.</summary>
 internal sealed class VirtualPrinterQueue : IDisposable
 {
-    private static readonly TimeSpan _printerAcquireTimeout = TimeSpan.FromMinutes(30);
+    private static readonly TimeSpan _printerAcquireTimeout = TimeSpan.FromMinutes(5);
     private readonly (VirtualPrinterBase Printer, Mutex Mutex)[] _slots;
     private static readonly ILogger _logger = LoggerFactory.CreateLogger<VirtualPrinterQueue>();
     private readonly int _acquiredIndex;

@@ -22,10 +22,12 @@ XML contract specification for the **Revit AddIn** (RevitBIMFusion).
   - [6.1 How the Add-In Reads TaskFile](#61-how-the-add-in-reads-taskfile)
   - [6.2 How the Add-In Writes ResultFile](#62-how-the-add-in-writes-resultfile)
   - [6.3 Cases Where ResultFile Is Not Written](#63-cases-where-resultfile-is-not-written)
+  - [6.4 Worker-Side Watch Timeout](#64-worker-side-watch-timeout)
 - [7. Paths](#7-paths)
 - [8. Supported Commands](#8-supported-commands)
 - [9. XML Schema](#9-xml-schema)
 - [10. Implementation Reference](#10-implementation-reference)
+- [11. Open Questions](#11-open-questions)
 
 ---
 
@@ -154,7 +156,8 @@ The default path is:
 - The add-in **must not** compute a result path on its own. It must use `task.resultFilePath` verbatim.
 - The add-in **must not** write `ResultFile` to `Path.GetTempPath()`, the current working directory, or any path it derived locally.
 - The add-in **must** create the `resultFilePath` directory if it does not exist.
-- The orchestrator is responsible for cleaning up `TaskFile`/`ResultFile` after a successful or terminal attempt. The add-in does not delete the files it reads or writes.
+- **Responsibility split (target):** after writing `ResultFile` (or reaching a terminal failure), the add-in **deletes the `TaskFile` it read**. The orchestrator stays responsible for deleting `ResultFile` after it has consumed the result. This replaces the earlier rule "the add-in does not delete the files it reads or writes".
+  > **Implementation status:** the add-in code change (delete `task.xml` after `ResultFileWriter.WriteSafe` in `WorkerCommandHandler.Execute`) is tracked in [`Docs/TODO.md`](TODO.md) → task **#16**. Until #16 lands, the previous orchestrator-owned cleanup still runs, so deleting in both places would be a no-op at worst.
 
 ### 4.2 Why Not `Path.GetTempPath()`
 
@@ -254,6 +257,8 @@ This is the same `Delete + Move` sequence on **every** target framework вЂ” 
 
 `ResultFile` is written for every outcome that reaches `WorkerCommandHandler`'s `try/finally`: success, expected (caught) error, unknown command, or unexpected executor exception.
 
+After a successful `ResultFile` write, the add-in **deletes its input `TaskFile`** (target behavior, see [§4.1](#41-rules) and [`Docs/TODO.md`](TODO.md) #16). Deletion failure is logged as a warning and does not invalidate the already-written `ResultFile`. The add-in only deletes the path it obtained from CLI parsing / `TaskFileParser` — never a path from the debug `OpenFileDialog` flow.
+
 ### 6.3 Cases Where ResultFile Is Not Written
 
 1. **Task-file selection cancelled** (`OpenFileDialog` в†’ Cancel, or headless host with `Environment.UserInteractive == false`). `TaskFilePathResolver.TryResolve()` returns `false`; add-in returns `Result.Cancelled` without writing `ResultFile`.
@@ -261,6 +266,22 @@ This is the same `Delete + Move` sequence on **every** target framework вЂ” 
 3. **`TaskFileParser.Parse` throws** (invalid XML, missing required field, invalid `resultFilePath` shape). Exception caught by inner `try` in `WorkerCommandHandler.Execute`; no `ResultFile` written since no `resultFilePath` was established.
 4. **Primary-path write failed** (permissions, disk space, file lock). `ResultFileWriter.WriteSafe` logs the exception and returns `false`; no `ResultFile` is written and no fallback path is attempted.
 5. **The add-in cannot start** вЂ” Revit crashes before the handler runs. This is outside the contract implementation.
+
+### 6.4 Worker-Side Watch Timeout
+
+A hung Revit process (stuck modal dialog the monitor cannot dismiss, a blocking Revit API call that never returns, a network/workset stall) would otherwise block the orchestrator's job queue indefinitely. To bound this, **the add-in (Worker) implements its own in-process watch timeout** — the orchestrator does not need to impose an external kill timer.
+
+| Property | Value |
+|----------|-------|
+| **Owner** | Worker (add-in), in-process. Not the orchestrator. |
+| **Timeout** | **15 minutes** (hardcoded default in `TaskExecutionWatchdog`). |
+| **Liveness signal** | `UIApplication.Idling` event. Idling does **not** fire during synchronous blocking Revit API calls (document open with `Audit=true`, `SubmitPrint`, export) or while an undismissible modal dialog is open, so "no Idling for longer than the timeout" is a reliable hang signal. Each Idling event resets the countdown. |
+| **Action on timeout** | `LogCritical`, then `Process.GetCurrentProcess().Kill()` (same mechanism as `RevitFileHelper.CloseRevitApplication`). The process exits with **no `ResultFile` written**, which is the contract-valid failure signal the orchestrator already handles (see [В§6.3](#63-cases-where-resultfile-is-not-written)). |
+| **Result** | The orchestrator detects process exit without `ResultFile` and applies its retry policy. The queue is unblocked. |
+
+> **Why 15 minutes:** a stuck modal dialog or a truly hung Revit API call produces no `Idling` at all, so even a short window reliably catches it. 15 minutes bounds queue blocking tightly while leaving a margin for legitimately slow intermediate steps (each completed step resets the countdown via `Idling`). Raise the constant only if a specific, reproducible slow step gets falsely killed.
+
+> **No user cancellation:** the Worker runs autonomously on the server with no interactive user. There is no cancellation surface and no graceful shutdown path вЂ” the only recovery from a hang is to terminate the process.
 
 ---
 
@@ -330,3 +351,27 @@ Schemas match the implementation in `WorkerBridge/Core/Contracts.cs`. Use them f
 | Production executor | `TaskExecutor` in `RevitBIMFusion/Infrastructure/Worker/TaskExecutor.cs`; delegates to `ExportCoordinator` |
 | Command handler | `WorkerCommandHandler` in `WorkerBridge/Commands/WorkerCommandHandler.cs` |
 | Dispatched command | `WorkerCommand` in `RevitBIMFusion/Commands/Dispatched/` |
+
+---
+
+## 11. Open Questions
+
+Нерешённые вопросы контракта. Не блокируют текущую реализацию; ответ фиксируется здесь, после чего переносится в основной текст и схему.
+
+### 11.1 Избыточный GUID в имени TaskFile / схема `correlationId`
+
+Имя файла задачи сегодня — `task_{commandId}_{attemptToken}.xml` (см. [§2 TaskFile](#2-taskfile)), где `attemptToken` — отдельный токен попытки. В самом `TaskFile` уже есть уникальный `commandId` (`int`, `WorkerBridge/Core/Contracts.cs:15`). Возникает вопрос: зачем избыточный GUID-подобный `attemptToken` в имени, если `commandId` уже идентифицирует команду?
+
+**Предлагаемая альтернатива (на обсуждение):**
+
+- Имя файла = `task_{projectName}_{correlationId}.xml`, где `projectName` — наименование проекта (RevitFileName без расширения, санитаризованное), а `correlationId` — единый идентификатор корреляции на весь цикл «оркестратор → плагин → результат».
+- **Плюсы:** имя читаемо в проводнике и журнале (`task_buildingA_42.xml` вместо `task_42_a1b2…xml`); один и тот же `correlationId` связывает TaskFile, ResultFile и per-file лог (см. [`Docs/TODO.md`](TODO.md) #15) → результат и лог проще сравнивать и трассировать.
+- **Плюс для сравнения результатов:** один `correlationId` на задание позволяет оркестратору и плагину однозначно сопоставлять «этот результат относится к этой попытке этого файла», а не выводить соответствие косвенно по `commandId` + времени.
+
+**Подвопросы, требующие решения (до любой реализации):**
+
+1. Оставить ли `commandId` (`int`) в теле XML как внутренний идентификатор команды, а `correlationId` вынести в имя файла и/или в новое поле `<correlationId>` схемы ([`TaskFile.schema.xsd`](TaskFile.schema.xsd))?
+2. Кто генерирует `correlationId` — оркестратор (при постановке задания) или плагин (при первом чтении)?
+3. Как `correlationId` согласуется с политикой из [`Docs/TODO.md`](TODO.md) #3 (сравнение актуальности результата): он должен быть **стабильным** при перезапуске того же задания (чтобы найти прошлый результат) или **меняться** при каждой попытке (чтобы различать попытки)?
+
+До решения — текущая схема `task_{commandId}_{attemptToken}.xml` остаётся. Детали отслеживания — [`Docs/TODO.md`](TODO.md) #17.
