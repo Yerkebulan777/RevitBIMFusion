@@ -21,7 +21,7 @@ public static class LinkHelper
 
         using Transaction trans = new(doc, "CheckLinks");
 
-        trans.Start();
+        _ = trans.Start();
 
         Dictionary<string, RevitLinkType> linkNames = [];
         LinkCheckStats stats = new();

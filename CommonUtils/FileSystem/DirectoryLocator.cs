@@ -27,13 +27,13 @@ public static class DirectoryLocator
             }
         }
 
-        sectionName = fileDirectory!.Name;
+        sectionName = fileDirectory.Name;
         return fileDirectory.FullName;
     }
 
     public static bool IsColorEnabled(string inputPath)
     {
-        GetBaseDirectory(inputPath, out string sectionName);
+        _ = GetBaseDirectory(inputPath, out string sectionName);
         return Array.Exists(_colorSectionSuffixes, suffix => sectionName.Contains($"_{suffix}", StringComparison.OrdinalIgnoreCase));
     }
 

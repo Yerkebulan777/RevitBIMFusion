@@ -45,7 +45,7 @@ public static class PrintSettingsManager
     {
         using Transaction t = new(doc, "RBF print setting");
 
-        t.Start();
+        _ = t.Start();
 
         PrintSetting? existing = new FilteredElementCollector(doc)
             .OfClass(typeof(PrintSetting)).Cast<PrintSetting>()
@@ -53,12 +53,12 @@ public static class PrintSettingsManager
 
         if (existing is not null)
         {
-            doc.Delete(existing.Id);
+            _ = doc.Delete(existing.Id);
         }
 
-        printManager.PrintSetup.SaveAs(settingName);
+        _ = printManager.PrintSetup.SaveAs(settingName);
 
-        t.Commit();
+        _ = t.Commit();
 
         printManager.Apply();
     }

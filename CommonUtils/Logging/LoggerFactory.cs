@@ -17,12 +17,9 @@ public static class LoggerFactory
     /// </summary>
     public static ILogger CreateLogger(string categoryName)
     {
-        if (string.IsNullOrWhiteSpace(categoryName))
-        {
-            throw new ArgumentException("Logger category name is required.", nameof(categoryName));
-        }
-
-        return new BimMelLogger(categoryName, LogManager.ResolveLogger);
+        return string.IsNullOrWhiteSpace(categoryName)
+            ? throw new ArgumentException("Logger category name is required.", nameof(categoryName))
+            : (ILogger)new BimMelLogger(categoryName, LogManager.ResolveLogger);
     }
 
     private sealed class LoggerAdapter<T>(ILogger log) : ILogger<T> where T : class

@@ -80,7 +80,7 @@ public sealed class TaskExecutor(ExportCoordinator exportCoordinator, ILogger<Ta
 
     private ResultFile ExecuteExport(UIDocument uidoc, ExportType exportType, bool stopOnFirstError, string revitFilePath)
     {
-        ExportRequest request = ExportRequest.FromRevitPath(revitFilePath, stopOnFirstError);
+        var request = ExportRequest.FromRevitPath(revitFilePath, stopOnFirstError);
 
         logger.LogInformation("Export base: {BaseDirectory} (source: {RevitPath})",
             PathNormalizer.SanitizeForLog(request.BaseDirectory),

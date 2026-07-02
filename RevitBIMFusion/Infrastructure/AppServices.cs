@@ -31,7 +31,7 @@ public static class AppServices
             return;
         }
 
-        LogManager.ResolveLogger();
+        _ = LogManager.ResolveLogger();
 
         // ── 1. Базовые сервисы ─────────────────────────────────
         var sheetExportService = new SheetExportService(LoggerFactory.CreateLogger<SheetExportService>());

@@ -22,7 +22,7 @@ public sealed class AppLogger
             FileCleaner.DeleteExistsFile(filePath);
         }
 
-        DirectoryLocator.EnsureCreated(Path.GetDirectoryName(filePath) ?? string.Empty);
+        _ = DirectoryLocator.EnsureCreated(Path.GetDirectoryName(filePath) ?? string.Empty);
     }
 
     /// <summary>Потокобезопасно записывает сообщение на диск.</summary>

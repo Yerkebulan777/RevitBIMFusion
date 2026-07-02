@@ -119,7 +119,7 @@ internal sealed class VirtualPrinterQueue : IDisposable
             return null;
         }
 
-        using Process process = Process.GetCurrentProcess();
+        using var process = Process.GetCurrentProcess();
         _logger.LogInformation("Selected virtual PDF printer: {Printer}; Revit PID={ProcessId}",
             slots[idx].Printer.VirtualPrinterName, process.Id);
 
