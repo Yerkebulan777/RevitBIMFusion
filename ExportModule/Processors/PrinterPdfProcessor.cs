@@ -180,7 +180,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
             if (errors.HasErrors)
             {
                 int missing = totalSheetCount - printed.Count;
-                return ExportResult.Partial(
+                return ExportResult.Failure(
                     $"Exported {printed.Count}/{totalSheetCount} sheets to {PathNormalizer.SanitizeForLog(finalPath)}. "
                     + $"{missing} sheet(s) missing. "
                     + errors.ToStringWithSummary("Failed sheets"));

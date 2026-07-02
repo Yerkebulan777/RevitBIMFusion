@@ -94,16 +94,7 @@ public sealed class TaskExecutor(ExportCoordinator exportCoordinator, ILogger<Ta
             return ResultFile.Done(result.OutputPath);
         }
 
-        // Частичный экспорт остаётся ошибкой контракта, но журналируется как предупреждение.
-        if (result.IsPartial)
-        {
-            logger.LogWarning("Export completed with errors: {Message}", result.Message);
-        }
-        else
-        {
-            logger.LogError("Export failed: {Message}", result.Message);
-        }
-
+        logger.LogError("Export failed: {Message}", result.Message);
         return ResultFile.Failed(result.Message);
     }
 

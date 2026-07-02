@@ -18,7 +18,7 @@ public sealed class NwcExportProcessor(ILogger<NwcExportProcessor> logger, NwcVi
     {
         logger.LogInformation("Starting NWC export for {FileName}", request.RevitFileName);
 
-        DirectoryLocator.EnsureCreated(request.ExportDirectory);
+        _ = DirectoryLocator.EnsureCreated(request.ExportDirectory);
 
         (View3D? view, bool wasCreated) = viewService.PrepareForExport(uidoc.Document);
 

@@ -119,7 +119,7 @@ The add-in writes this file atomically to `task.resultFilePath`.
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `status` | `ResultStatus` enum | `done`, `failed`, or `cancelled`. |
+| `status` | `ResultStatus` enum | `done`, `failed`, or `cancelled`. `done` means the requested command completed in full; any incomplete export is `failed`. The contract has no partial-success state or flag. |
 | `errorMessage` | `string?` | Short, human-readable error. Format: `<Category> in <Location>: <reason>`. `null` when `done`. Category is a Russian phrase mapped from exception type (e.g. `РЎР±РѕР№ РЅР°СЃС‚СЂРѕР№РєРё` for `InvalidOperationException`). Location is the first non-system stack frame. |
 | `errorDetails` | `string?` | Full stack trace from `Exception.ToString()`. `null` when `done` and for expected failures. |
 | `outputFiles` | `string?` | **Despite the plural name, this is a single nullable path, not an array.** `ResultFile.OutputFiles` and every layer feeding it (`ExportResult.OutputPath`, `TaskExecutor`) carry exactly one string. For PDF/NWC вЂ” path to the merged/exported file. For DWG (one `.dwg` per sheet) вЂ” path to the **export directory**, not a list of sheet files. Element is absent when empty. |
@@ -130,6 +130,8 @@ The add-in writes this file atomically to `task.resultFilePath`.
 - **`errorDetails`** вЂ” what the user (or support) copies for debugging. Full stack trace preserved verbatim. The bot may surface it under a "show details" affordance.
 
 Setup errors (printer configuration, registry access, WinSpool, file logger init) propagate as exceptions to the boundary catch in `WorkerCommandHandler.Execute`, which fills both fields.
+
+An output is reported only for `done`. If some sheets were exported but the requested set was not completed, the result is `failed`; incomplete files are not exposed through `outputFiles`.
 
 ---
 

@@ -97,6 +97,9 @@ Ribbon: WorkerCommand
 The processors themselves are unchanged. Each format (PDF/DWG/NWC) is reachable when the
 Worker drives it with the matching `CommandText` in the task file.
 
+`ExportResult` has binary success semantics: `Success` means the requested export completed
+in full; every incomplete export is `Failure`. There is no partial-success property or factory.
+
 ## PrinterPdfProcessor Flow
 
 ```

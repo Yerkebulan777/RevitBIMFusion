@@ -73,6 +73,7 @@ WorkerCommand (RevitBIMFusion/Commands/Dispatched/)
 - **Worker CLI must not pass `task.FilePath` as a Revit file-open argument.** Pass only the task XML path; `TaskExecutor` opens `task.FilePath` itself with safe `OpenOptions`.
 - `WorkerCommandHandler` receives `IBimTaskExecutor` through constructor injection; the host creates it through `AppServices.ResolveHandlerType(...)`.
 - **`ResultFile.Status` is the `ResultStatus` enum** (`Done`, `Failed`, `Cancelled`), serialized to XML as `done`/`failed`/`cancelled`. Do not compare it to raw strings.
+- **The result contract has no partial-success state.** `Done` means the requested command completed in full; every incomplete export is `Failed`, without a partial flag.
 - **`task.FilePath`** is validated in `TaskExecutor.Execute`: it must have the `.rvt` extension and exist on disk.
 - **Revit file open safety:** any automated WorkerBridge flow that opens `task.FilePath` must use Revit `OpenOptions` with `Audit = true` and detach from central before processing (for workshared models, prefer `DetachAndPreserveWorksets` unless explicitly documented otherwise). Never process the original central/local file in-place.
 - **`task.Options`** is reserved for future command parameters and must currently be empty.
