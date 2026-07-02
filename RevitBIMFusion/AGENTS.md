@@ -80,5 +80,6 @@ Full contract, error-message rules, and orchestrator-side processing live in `Do
 - Leaves an ambiguous dialog open and logs a warning instead of guessing. Reference behavior and upstream source links are documented in `RevitUtils/AGENTS.md → Dialog handling reference`.
 - Guards the `UIDocument?` returned by `OpenAndActivateDocument` - `null` returns `ResultFile.Failed(...)` instead of throwing `NullReferenceException`.
 - Calls `RevitUtils.Helpers.LinkHelper.CheckAndRemoveUnloadedLinks(uidoc.Document, logger)` right after opening the document, before export - drops unloaded overlay links and reloads unloaded attachments so export does not run against stale link state.
+- Samples Revit CPU load every ten seconds and terminates only after 30 continuous minutes below 10% of one core; active work resets the idle timeout.
 
 No transaction is opened in the export pipeline, so `FailureService`/`WarningSwallower` are not wired here.

@@ -1,5 +1,6 @@
 using ExportModule.Infrastructure;
 using ExportModule.Infrastructure.Printers;
+using RevitUtils.Diagnostics;
 
 static void Equal<T>(T expected, T actual)
 {
@@ -26,3 +27,10 @@ Equal(@"SOFTWARE\PDF24\Services\PDF",
     ((Pdf24VirtualPrinter)printers[0]).RegistryPath);
 Equal(@"SOFTWARE\PDF24\Services\PDF24-2",
     ((Pdf24VirtualPrinter)printers[1]).RegistryPath);
+
+Equal(false, TaskExecutionWatch.IsProcessLoaded(
+    TimeSpan.FromMilliseconds(99),
+    TimeSpan.FromSeconds(1)));
+Equal(true, TaskExecutionWatch.IsProcessLoaded(
+    TimeSpan.FromMilliseconds(100),
+    TimeSpan.FromSeconds(1)));

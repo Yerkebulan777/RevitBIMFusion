@@ -183,6 +183,13 @@ public sealed class MyHandler(ILogger<MyHandler> logger) : IApplicationCommandHa
 |-------|---------|
 | `AssemblyResolver` | Resolves DLL version conflicts caused by other Revit add-ins loading older copies of `Microsoft.Extensions.Logging`, `System.Diagnostics.DiagnosticSource`, etc. into the shared `AppDomain`. `Install()` is idempotent and is called once from `Application.OnStartup()` **before** `AppServices.Initialize()` (logging transitively needs the correct versions). |
 
+## Diagnostics
+
+| Class | Purpose |
+|-------|---------|
+| `TaskExecutionWatch` | Samples current-process CPU every 10 seconds and terminates it only after 30 continuous minutes below 10% of one core. |
+| `TaskExecutionWatchdog` | Obsolete compatibility wrapper for `TaskExecutionWatch`. |
+
 ## Units
 
 `UnitManager` converts between Revit internal units and UI units (`ForgeTypeId` vs `DisplayUnitType` for pre-2021).

@@ -44,7 +44,7 @@ public sealed class TaskExecutor(ExportCoordinator exportCoordinator, ILogger<Ta
 
         ModelPath modelPath = ModelPathUtils.ConvertUserVisiblePathToModelPath(task.FilePath);
         using var dialogMonitor = new RevitDialogMonitor(application, logger);
-        using var watchdog = new TaskExecutionWatchdog(application, logger);
+        using var watchdog = new TaskExecutionWatch(logger);
         UIDocument? uidoc = application.OpenAndActivateDocument(modelPath, openOptions, detachAndPrompt: true);
 
         if (uidoc is null)
