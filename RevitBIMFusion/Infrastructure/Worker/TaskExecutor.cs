@@ -44,8 +44,7 @@ public sealed class TaskExecutor(ExportCoordinator exportCoordinator, ILogger<Ta
 
         ModelPath modelPath = ModelPathUtils.ConvertUserVisiblePathToModelPath(task.FilePath);
 
-        // Headless run: no user to dismiss modal dialogs (audit warnings, missing third-party updater, etc.),
-        // so they must be auto-resolved or the Worker hangs indefinitely.
+        // В фоновом режиме диалоги закрываются автоматически.
         application.DialogBoxShowing += OnDialogShowing;
 
         try
@@ -95,8 +94,7 @@ public sealed class TaskExecutor(ExportCoordinator exportCoordinator, ILogger<Ta
             return ResultFile.Done(result.OutputPath);
         }
 
-        // Partial: часть листов экспортирована, deliverable неполный → wire-статус остаётся Failed
-        // (контракт result-файла не имеет partial), но логируем как предупреждение, а не ошибку.
+        // Частичный экспорт остаётся ошибкой контракта, но журналируется как предупреждение.
         if (result.IsPartial)
         {
             logger.LogWarning("Export completed with errors: {Message}", result.Message);

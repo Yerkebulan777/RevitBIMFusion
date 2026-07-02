@@ -46,8 +46,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
         VirtualPrinterBase printer = queue.Printer;
         string printerName = printer.VirtualPrinterName;
 
-        // Настроить PrintManager на виртуальный принтер до применения настроек:
-        // SelectNewPrintDriver сбрасывает InSession — см. EnsureSelected remarks.
+        // Выбор драйвера сбрасывает InSession, поэтому выполняется первым.
         PrintManager printManager = SetupPrintManager(doc, printer, tempPath);
 
         PrintSettingsManager.SetColorMode(doc, request.IsColorEnabled);
@@ -92,9 +91,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
         // Убедиться, что PaperSize существует для данного формата
         if (paperSizeManager.GetOrCreatePaperSize(printerName, group, out SysPaperSize? paperSize))
         {
-            // Настроить параметры печати для этого формата.
-            // SetupPrintSetting бросает исключение при ошибке настройки — это setup-код,
-            // и сбой должен пробрасываться, чтобы стек-трейс дошёл до Telegram-бота.
+            // Ошибка настройки печати должна прервать экспорт.
             PrintSettingsManager.SetupPrintSetting(doc, group, paperSize!);
 
             // Напечатать все листы группы
@@ -126,9 +123,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
         {
             string safeNumber = PathNormalizer.GetAsciiSafeFileName(sheet.SheetNumber);
 
-            // Общая temp-папка логируется один раз в ExportCore; per-sheet пути только засоряют лог.
-            // Успешный прогресс каждого листа логируется в SheetExportService ("Exported sheet ...").
-            // Здесь остаётся только логирование ошибок (SubmitPrint=false, PDF не создан).
+            // В журнал пишутся только общая папка и ошибки листов.
             string tempFile = Path.Combine(tempPath, $"{revitFileName}_{Interlocked.Increment(ref _tempFileCounter)}_{safeNumber}.pdf");
 
             PrintManager printManager = doc.PrintManager;

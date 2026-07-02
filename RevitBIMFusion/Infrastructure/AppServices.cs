@@ -18,7 +18,7 @@ public static class AppServices
     private static IBimTaskExecutor? _executor;
     private static bool _initialized;
 
-    // ── Initialisation ──────────────────────────────────────────────────
+    // ── Инициализация ───────────────────────────────────────────────────
 
     /// <summary>
     /// Строит граф объектов и настраивает файловый логгер.
@@ -33,11 +33,11 @@ public static class AppServices
 
         LogManager.ResolveLogger();
 
-        // ── 1. Leaf services (depend only on loggers) ──────────
+        // ── 1. Базовые сервисы ─────────────────────────────────
         var sheetExportService = new SheetExportService(LoggerFactory.CreateLogger<SheetExportService>());
         var paperSizeManager = new PaperSizeManager(LoggerFactory.CreateLogger<PaperSizeManager>());
 
-        // ── 2. Processors ──────────────────────────────────────
+        // ── 2. Процессоры ──────────────────────────────────────
         var dwgProcessor = new DwgExportProcessor(
             LoggerFactory.CreateLogger<DwgExportProcessor>(),
             sheetExportService);
@@ -53,28 +53,26 @@ public static class AppServices
             sheetExportService,
             paperSizeManager);
 
-        // ── 3. Coordinator ─────────────────────────────────────
+        // ── 3. Координатор ─────────────────────────────────────
         IExportProcessor[] processors = [dwgProcessor, nwcProcessor, pdfProcessor];
         var exportCoordinator = new ExportCoordinator(processors, LoggerFactory.CreateLogger<ExportCoordinator>());
 
-        // ── 4. Executor (only caller is WorkerBridge) ──────────
+        // ── 4. Исполнитель WorkerBridge ────────────────────────
         _executor = new TaskExecutor(exportCoordinator, LoggerFactory.CreateLogger<TaskExecutor>());
 
-        // ── 5. Publish resolver LAST — only when everything is ready ─
+        // ── 5. Публикация готового резолвера ───────────────────
         HandlerRegistry.SetResolver(ResolveHandlerType);
 
         // _initialized остаётся false при исключении выше — повторный вызов Initialize() может восстановиться.
         _initialized = true;
     }
 
-    // ── Handler resolution ─────────────────────────────────────────────
+    // ── Поиск обработчиков ─────────────────────────────────────────────
 
     /// <summary>Резолвит хендлер по типу. Вызывается из HandlerRegistry.</summary>
     private static object ResolveHandlerType(Type type)
     {
-        // ponytail: WorkerBridge is the only execution path. The three legacy
-        // format handlers (PDF/DWG/NWC) are removed; those formats are still
-        // exportable, but only when the Worker drives them through a TaskFile.
+        // ponytail: экспорт запускается только через WorkerBridge.
         return type == typeof(WorkerCommandHandler)
             ? (object)new WorkerCommandHandler(_executor!, LoggerFactory.CreateLogger<WorkerCommandHandler>())
             : throw new InvalidOperationException($"Unknown handler type: {type.Name}. Register it in {nameof(AppServices)}.{nameof(ResolveHandlerType)}.");

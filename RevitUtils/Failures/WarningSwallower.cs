@@ -79,7 +79,7 @@ public sealed class WarningSwallower : IFailuresPreprocessor
             return;
         }
 
-        // Snapshot then clear so the next batch does not re-emit the same text.
+        // Очистка исключает повторный вывод предупреждений.
         string snapshot = warningText.ToString();
         _ = warningText.Clear();
 
@@ -89,7 +89,7 @@ public sealed class WarningSwallower : IFailuresPreprocessor
         }
         catch
         {
-            // Logging must never throw out of an IFailuresPreprocessor.
+            // Ошибка журнала не должна покидать IFailuresPreprocessor.
         }
     }
 }

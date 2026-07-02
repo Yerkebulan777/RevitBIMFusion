@@ -315,7 +315,7 @@ public static class ViewHelper
         IList<ElementId> categories = CheckFilterableCategoryByElement(elem);
         var prmFilter = ParameterFilterElement.Create(doc, filterName, categories, filter);
 
-        // Ensure filter is added to the view before applying overrides
+        // Переопределения применяются только к добавленному фильтру.
         if (!view.GetFilters().Contains(prmFilter.Id))
         {
             view.AddFilter(prmFilter.Id);
@@ -379,9 +379,7 @@ public static class ViewHelper
 
     private static void ActivateView(UIDocument uidoc, View view, ILogger? logger = null)
     {
-        // NOTE: No lock here on purpose. Revit API is single-threaded (UI thread);
-        // locking the UIDocument would only give a false sense of thread-safety
-        // and can deadlock if another component locks uidoc in a different order.
+        // Блокировка не нужна: Revit API работает в одном UI-потоке.
         try
         {
             uidoc.ActiveView = view;

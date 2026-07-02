@@ -7,11 +7,7 @@ using WorkerBridge.Services;
 
 namespace WorkerBridge.Commands;
 
-/// <summary>
-/// Оркестрация BIM-Worker flow: resolve path → parse → execute → map → write atomically.
-/// Всегда пишет ResultFile для каждого случая, который дошёл до try/finally —
-/// parse-failure, executor-исключение, успех, ожидаемая отмена.
-/// </summary>
+/// <summary>Выполняет задачу BIM Worker и атомарно записывает результат.</summary>
 public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<WorkerCommandHandler> logger) : IApplicationCommandHandler
 {
     public Result Execute(ExternalCommandData commandData, out string message)
@@ -20,7 +16,7 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
         Result revitResult = Result.Cancelled;
         string? resultFilePath = null;
 
-        // ── 1. Resolve + parse + execute ─────────────────────────────
+        // ── 1. Поиск, разбор и выполнение ────────────────────────────
         if (TaskFilePathResolver.TryResolve(out string? taskFilePath))
         {
             ResultFile? resultFile;
@@ -44,9 +40,8 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
                 resultFile = ResultFile.Failed(ErrorFormatter.FormatUserError(rootCause), ex.ToString());
             }
 
-            // ── 2. Map result + write ResultFile atomically ──────────
-            // resultFilePath задан только при успешном парсинге TaskFile. Сбой парсинга
-            // → Result.Cancelled без записи ResultFile (контракт BimPluginContract.md).
+            // ── 2. Преобразование и запись результата ────────────────
+            // Без разобранного TaskFile путь к ResultFile неизвестен.
             if (resultFilePath is not null)
             {
                 (revitResult, message) = resultFile.Status switch

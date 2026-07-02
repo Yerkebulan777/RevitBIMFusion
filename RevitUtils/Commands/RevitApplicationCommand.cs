@@ -5,10 +5,7 @@ using RevitUtils.Helpers;
 
 namespace RevitUtils.Commands;
 
-/// <summary>
-/// Base for commands that do not require an active UI document.
-/// Resolves the handler and invokes it directly without building a CommandContext.
-/// </summary>
+/// <summary>Запускает обработчик команды без активного UI-документа.</summary>
 public abstract class RevitApplicationCommand<THandler> : IExternalCommand
     where THandler : class, IApplicationCommandHandler
 {

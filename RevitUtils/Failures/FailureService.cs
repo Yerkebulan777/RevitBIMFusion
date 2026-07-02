@@ -154,8 +154,7 @@ public static class FailureService
             SetFailuresAccessorFailureOptions(failuresAccessor);
             args.SetProcessingResult(processingResult);
 
-            // Emit every failure batch through the supplied logger so it
-            // reaches the file log even when the caller discards `result`.
+            // Журнал сохраняет ошибки, даже если вызывающий код отбросит результат.
             if (logger is not null && !string.IsNullOrWhiteSpace(latestOutput))
             {
                 try
@@ -164,7 +163,7 @@ public static class FailureService
                 }
                 catch
                 {
-                    // Never throw from an event handler or a logger.
+                    // Обработчик события не должен выбрасывать ошибку журнала.
                 }
             }
         }

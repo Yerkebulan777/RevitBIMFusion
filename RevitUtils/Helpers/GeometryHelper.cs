@@ -17,7 +17,7 @@ public static class GeometryHelper
             return locationCurve.Curve.Evaluate(0.5, true);
         }
 
-        // ponytail: bbox centre as fallback when no LocationPoint/LocationCurve.
+        // ponytail: центр границ заменяет отсутствующее положение элемента.
         BoundingBoxXYZ bbox = element.get_BoundingBox(null);
         return bbox is { Enabled: true } ? (bbox.Min + bbox.Max) * 0.5 : XYZ.Zero;
     }
@@ -592,7 +592,7 @@ public static class GeometryHelper
             {
                 // Если это первая и последняя кривая - они должны стыковаться, а не пересекаться "внутри".
                 // Если они пересекаются в концах - это ок.
-                // IntersectionResultArray не возвращает endpoints если они просто touch.
+                // IntersectionResultArray не возвращает простое касание концов.
 
                 if (i == 0 && j == curves.Count - 1)
                 {
@@ -614,13 +614,7 @@ public static class GeometryHelper
                 result = curve1.Intersect(curve2, out IntersectionResultArray intersectionResults);
                 overlapCount = intersectionResults?.Size ?? 0;
 #else
-                // WHY: Curve.Intersect(Curve, out IntersectionResultArray) is deprecated in Revit 2026.
-                // The replacement API (Curve.Intersect(Curve, CurveIntersectResultOption) → CurveIntersectResult)
-                // has a different shape (OverlapCount, Result==Overlap semantics) and requires a
-                // dedicated migration pass with semantics review (see ROADMAP.md M0 follow-ups).
-                // Until that migration is reviewed, keep the deprecated overload on R26 and silence
-                // the deprecation warning — the behaviour is identical for the SetComparisonResult.Overlap
-                // and Size>0 branches we actually use here.
+                // WHY: новый API Revit 2026 меняет семантику пересечений.
 #pragma warning disable CS0618
                 result = curve1.Intersect(curve2, out IntersectionResultArray intersectionResults);
                 overlapCount = intersectionResults?.Size ?? 0;
@@ -636,10 +630,7 @@ public static class GeometryHelper
                 if (overlapCount > 0)
                 {
                     // Если есть точки пересечения
-                    // Нужно убедиться, что это не просто стык (хотя мы исключили смежные индексы,
-                    // но вдруг геометрия хитрая).
-                    // Для несмежных линий любое касание - подозрительно, но если касание в endpoint...
-                    // В чистом контуре несмежные линии вообще не должны касаться.
+                    // Несмежные линии не должны касаться даже концами.
                     return (i, j);
                 }
             }

@@ -20,10 +20,7 @@ public sealed class ErrorCollector
 
     public void AddError(string format, params object?[] args)
     {
-        // AppendFormat uses current culture by default — that means a Russian-locale
-        // worker bot would format 1.5 as "1,5" inside error messages, which then
-        // breaks downstream parsing in the orchestrator. Force InvariantCulture so
-        // error strings are reproducible across machines.
+        // InvariantCulture сохраняет формат ошибок одинаковым на всех машинах.
         _ = _errors.AppendFormat(CultureInfo.InvariantCulture, format, args);
         _ = _errors.AppendLine();
         Count++;

@@ -37,10 +37,7 @@ public class ExportCoordinator
 
             if (result.IsSuccess && !string.IsNullOrEmpty(result.OutputPath))
             {
-                // Prefer the output itself if it's a directory (DWG: per-sheet folder,
-                // NWC/PDF: a file). If the path is a file, open its parent directory.
-                // Fall back to no-op if neither resolves — never pass a file path to
-                // OpenFolder (Explorer would try to open the file as a folder).
+                // Для файла открываем родительскую папку, для папки — её саму.
                 string outputPath = result.OutputPath;
                 string folderToOpen = Directory.Exists(outputPath)
                     ? outputPath
@@ -56,12 +53,7 @@ public class ExportCoordinator
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
-            // Логируем для дебага и пробрасываем: `throw;` (без аргумента) сохраняет исходный
-            // stack trace нетронутым. WorkerCommandHandler поймает исключение и положит
-            // ex.ToString() в ResultFile.ErrorDetails — Telegram-бот увидит полную диагностику.
-            // Глотать исключение и подменять его на ExportResult.Failure("...") здесь нельзя:
-            // это setup-код, и ошибка настройки должна быть видна, а не превращена в
-            // безличный "PDF export failed: <message>".
+            // Проброс сохраняет исходный стек для ResultFile.ErrorDetails.
             _logger.LogError(ex, "Export {ExportType} failed", type);
             throw;
         }

@@ -1,6 +1,6 @@
 namespace CommonUtils.Logging;
 
-/// <summary>Facade for managing the single log file lifecycle.</summary>
+/// <summary>Управляет жизненным циклом единого файла журнала.</summary>
 public static class LogManager
 {
     private static readonly string _documentsPath = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);

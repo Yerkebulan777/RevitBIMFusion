@@ -47,9 +47,7 @@ public static class AssemblyResolver
             return;
         }
 
-        // If an older version is already loaded into the default load context,
-        // we cannot replace it on .NET Framework. Preloading our copy as early
-        // as possible increases the chance that the CLR binds to our version.
+        // Ранняя загрузка повышает шанс привязки CLR к нашей версии сборки.
         foreach (string name in KnownProblemAssemblies)
         {
             try
@@ -67,7 +65,7 @@ public static class AssemblyResolver
                     }
                     catch
                     {
-                        // ignore broken assembly
+                        // Повреждённую сборку пропускаем.
                     }
                 }
                 if (already != null)
@@ -107,7 +105,7 @@ public static class AssemblyResolver
             return null;
         }
 
-        // Prefer the highest available version in our folder if multiple copies exist.
+        // При дубликатах выбираем новейшую версию сборки.
         string[] candidates = Directory.GetFiles(addinDir, $"{requested.Name}.dll", SearchOption.TopDirectoryOnly);
         string? bestPath = null;
         Version? bestVersion = null;
@@ -124,7 +122,7 @@ public static class AssemblyResolver
             }
             catch
             {
-                // ignore broken file
+                // Повреждённый файл пропускаем.
             }
         }
 

@@ -3,9 +3,7 @@ namespace ExportModule.Core;
 /// <summary>Результат экспорта. Immutable.</summary>
 public sealed record ExportResult(bool IsSuccess, string Message, string OutputPath)
 {
-    /// <summary>Часть листов экспортирована, но есть ошибки. IsSuccess остаётся false: deliverable неполный,
-    /// поэтому для wire-контракта (done/failed/cancelled) это Failed. IsPartial отличает partial от
-    /// полного провала только ради уровня лога (WRN вместо ERR) и понятности сообщения.</summary>
+    /// <summary>Указывает на частичный экспорт при общем статусе ошибки.</summary>
     public bool IsPartial { get; init; }
 
     public static ExportResult Success(string outputPath) => new(true, string.Empty, outputPath);

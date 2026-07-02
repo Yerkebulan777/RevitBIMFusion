@@ -60,14 +60,14 @@ public sealed class SheetBrowserComparer : IComparer<ViewSheet>
             }
         }
 
-        // 3. Fallback на номер листа (BuiltInParameter.SHEET_NUMBER)
+        // 3. Резервная сортировка по номеру листа
         int sheetNumberCmp = string.Compare(x.SheetNumber, y.SheetNumber, StringComparison.OrdinalIgnoreCase);
         if (sheetNumberCmp != 0)
         {
             return sheetNumberCmp;
         }
 
-        // 4. Fallback на имя листа
+        // 4. Резервная сортировка по имени листа
         return string.Compare(x.Name, y.Name, StringComparison.OrdinalIgnoreCase);
     }
 

@@ -36,7 +36,7 @@ public sealed record ResultFile
     /// <summary>Сообщение об ошибке при Status = Failed.</summary>
     public string? ErrorMessage { get; init; }
 
-    /// <summary>Полный stack trace при неожиданных исключениях.</summary>
+    /// <summary>Полный стек вызовов при неожиданных исключениях.</summary>
     public string? ErrorDetails { get; init; }
 
     /// <summary>Список созданных файлов при Status = Done.</summary>

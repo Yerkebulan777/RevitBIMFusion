@@ -96,7 +96,7 @@ public static class StringHelper
             _ = sb.Append(c);
         }
 
-        // ponytail: Span slicing avoids 2 extra string allocs from chained Trim calls.
+        // ponytail: срез Span исключает две лишние строки от цепочки Trim.
         ReadOnlySpan<char> result = sb.ToString()
             .AsSpan()
             .Trim()

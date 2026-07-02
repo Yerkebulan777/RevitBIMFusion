@@ -8,8 +8,7 @@ namespace WorkerBridge.Services;
 /// <summary>Формирует короткое, понятное пользователю сообщение об ошибке для Telegram.</summary>
 public static class ErrorFormatter
 {
-    /// <summary>Берёт категорию из типа исключения и место первой строки stack trace.
-    /// Полный stack trace при этом сохраняется отдельно (ResultFile.ErrorDetails).</summary>
+    /// <summary>Формирует категорию и место ошибки по стеку вызовов.</summary>
     public static string FormatUserError(Exception ex)
     {
         string category = ClassifyError(ex);
@@ -36,7 +35,7 @@ public static class ErrorFormatter
         _ => "Сбой экспорта",
     };
 
-    /// <summary>Извлекает первое осмысленное имя метода/файла из stack trace.</summary>
+    /// <summary>Извлекает первое осмысленное место из стека вызовов.</summary>
     private static string? ExtractLocation(Exception ex)
     {
         StackTrace st = new(ex, fNeedFileInfo: true);

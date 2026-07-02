@@ -2,7 +2,7 @@ using Autodesk.Revit.UI;
 
 namespace RevitUtils.Commands;
 
-/// <summary>Handler for commands that do not require an active UI document (e.g. Worker).</summary>
+/// <summary>Обрабатывает команды без активного UI-документа.</summary>
 public interface IApplicationCommandHandler
 {
     public Result Execute(ExternalCommandData commandData, out string message);

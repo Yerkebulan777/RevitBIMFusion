@@ -95,7 +95,7 @@ public static class RevitDialogHandler
             }
             catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
             {
-                // Логирование не должно падать из Revit event handler.
+                // Ошибка журнала не должна покидать обработчик события Revit.
                 dialogOutput += "\n DialogEventHandler logging failed: " + ex.Message;
             }
         }

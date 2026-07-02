@@ -46,8 +46,7 @@ public sealed class SheetExportService(ILogger<SheetExportService> logger)
             if (exportSheet(sheet))
             {
                 successCount++;
-                // Успешный прогресс не логируется per-sheet, чтобы не засорять логи.
-                // Итог по группе логируется в ExportSheets ("Export finished: N/M ok").
+                // Успешные листы учитываются в итоговой записи группы.
                 return false;
             }
 

@@ -33,9 +33,7 @@ public static class PrintSettingsManager
 
         printManager.PrintSetup.CurrentPrintSetting = printSetting;
 
-        // Именованный PrintSetting вместо InSession: Revit не применяет PaperSize к InSession
-        // и тихо печатает в дефолтный формат очереди драйвера.
-        // InSession не годится для custom paper size.
+        // Пользовательский формат бумаги применяется только к именованной настройке.
         string settingName = $"{group.FormatName}_{group.Orientation}";
         SaveAsNamedPrintSetting(doc, printManager, settingName);
 
@@ -77,12 +75,7 @@ public static class PrintSettingsManager
             return;
         }
 
-        // Перед сменой драйвера уйти с любого именованного PrintSetting, привязанного к другому
-        // драйверу (например, DWF-экспортной настройки «Программа экспорта Revit DWF_...»).
-        // Иначе Revit валидирует активный PrintSetting против нового драйвера и выбрасывает диалог
-        // "cannot be used with ... print settings", который (при авто-подтверждении) молча сбрасывает
-        // InSession — это приводит к обрезанию всех листов дефолтным форматом бумаги. InSession
-        // нейтрален к драйверу, поэтому конфликт не возникает.
+        // InSession исключает конфликт именованной настройки с новым драйвером.
         PrintSetup printSetup = printManager.PrintSetup;
 
         if (printSetup.InSession is null)
@@ -113,9 +106,7 @@ public static class PrintSettingsManager
         _logger.LogInformation("Color mode set: {Mode}", colorMode);
     }
 
-    /// <summary>
-    /// Переключает CurrentPrintSetting на InSession (transient).
-    /// </summary>
+    /// <summary>Переключает текущую настройку печати на временную.</summary>
     private static IPrintSetting EnsureInSessionPrintSetting(PrintManager printManager)
     {
         PrintSetup printSetup = printManager.PrintSetup;

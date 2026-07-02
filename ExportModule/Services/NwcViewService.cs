@@ -119,8 +119,7 @@ public sealed class NwcViewService
         try
         {
             using FilteredElementCollector viewCollector = doc.CollectElements(view.Id);
-            // Материализуем в List: view.HideElements требует IList<ElementId>,
-            // а ленивый коллектор может пересечь границу транзакции.
+            // HideElements требует материализованный список внутри транзакции.
             var elementsToHide = viewCollector
                 .WhereElementIsNotElementType()
                 .Where(e => e.Name is not null && e.Name.StartsWith(prefix, System.StringComparison.Ordinal))
@@ -132,9 +131,7 @@ public sealed class NwcViewService
                 return;
             }
 
-            // view.HideElements может бросить "cannot modify document in read-only mode"
-            // или "element already hidden" — узкий catch даёт точную диагностику
-            // без прерывания внешней транзакции ConfigureView.
+            // Ошибка скрытия элемента не должна прерывать настройку вида.
             try
             {
                 view.HideElements(elementsToHide);

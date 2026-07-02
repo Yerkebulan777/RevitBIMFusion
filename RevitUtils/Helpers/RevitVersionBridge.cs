@@ -3,7 +3,7 @@ using System.Reflection;
 
 namespace RevitUtils.Helpers;
 
-/// <summary>Помощники совместимости Revit API 2019–2026 (deprecated-члены и 64-битные ElementId).</summary>
+/// <summary>Обеспечивает совместимость Revit API 2019–2026.</summary>
 public static class RevitVersionBridge
 {
     private static readonly PropertyInfo? ValueProperty = typeof(ElementId).GetProperty("Value");
@@ -19,7 +19,7 @@ public static class RevitVersionBridge
             : IntegerValueProperty is not null ? (int)IntegerValueProperty.GetValue(id) : -1;
     }
 
-    /// <summary>Возвращает Id параметра сортировки, обходя deprecated SortingParameterId в Revit 2026.</summary>
+    /// <summary>Возвращает Id параметра сортировки для всех версий Revit.</summary>
     public static ElementId GetSortingParamId(BrowserOrganization org)
     {
         if (org is null)
@@ -27,7 +27,7 @@ public static class RevitVersionBridge
             return ElementId.InvalidElementId;
         }
 
-        // WHY: version-stability — SortingParameterId устарел в Revit 2026, replacement GetSortingParameterIdPath.
+        // WHY: единый API версий с новым GetSortingParameterIdPath в Revit 2026.
         MethodInfo? method = typeof(BrowserOrganization)
             .GetMethod("GetSortingParameterIdPath", BindingFlags.Public | BindingFlags.Instance);
 
@@ -50,14 +50,14 @@ public static class RevitVersionBridge
             }
             catch (TargetInvocationException)
             {
-                // Рефлексия не удалась — ниже fallback на legacy-свойство.
+                // При ошибке рефлексии используется устаревшее свойство.
             }
         }
 
         return org.SortingParameterId;
     }
 
-    /// <summary>Возвращает Id параметра группировки папки, обходя deprecated FolderItemInfo.ElementId в Revit 2026.</summary>
+    /// <summary>Возвращает Id параметра группировки для всех версий Revit.</summary>
     public static ElementId GetGroupingParamId(FolderItemInfo info)
     {
         if (info is null)
@@ -65,7 +65,7 @@ public static class RevitVersionBridge
             return ElementId.InvalidElementId;
         }
 
-        // WHY: version-stability — FolderItemInfo.ElementId устарел в Revit 2026, replacement GetGroupingParameterIdPath.
+        // WHY: единый API версий с новым GetGroupingParameterIdPath в Revit 2026.
         MethodInfo? method = typeof(FolderItemInfo)
             .GetMethod("GetGroupingParameterIdPath", BindingFlags.Public | BindingFlags.Instance);
 
@@ -87,7 +87,7 @@ public static class RevitVersionBridge
             }
             catch (TargetInvocationException)
             {
-                // Рефлексия не удалась — ниже fallback на legacy-свойство.
+                // При ошибке рефлексии используется устаревшее свойство.
             }
         }
 

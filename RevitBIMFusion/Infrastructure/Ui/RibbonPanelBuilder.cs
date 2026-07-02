@@ -16,10 +16,7 @@ internal static class RibbonPanelBuilder
         RibbonPanel panel = application.CreatePanel("Commands", "RevitBIMFusion");
         string assemblyLocation = typeof(RibbonPanelBuilder).Assembly.Location;
 
-        // Ручная отладка: выбрать task XML и имитировать Worker-запуск.
-        // Worker доступен всегда, даже без открытого документа — он сам открывает
-        // RVT-файл по task.FilePath. AvailabilityClassName отключает стандартное
-        // поведение Revit (кнопка неактивна без документа).
+        // Worker сам открывает RVT-файл и доступен без активного документа.
         var buttonData = new PushButtonData("Worker", " Worker ", assemblyLocation, typeof(WorkerCommand).FullName)
         {
             AvailabilityClassName = typeof(WorkerAvailability).FullName,

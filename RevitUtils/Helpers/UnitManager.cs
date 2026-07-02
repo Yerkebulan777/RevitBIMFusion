@@ -32,8 +32,7 @@ public static class UnitManager
     {
 #if REVIT2019
         // Parameter.GetUnitTypeId и LabelUtils.GetLabelForSpec появились в Revit 2022.
-        // В R19 нет ни ForgeTypeId-юнитов, ни ForgeTypeId-меток. Возвращаем пустую строку
-        // как безопасный fallback (этот метод используется только для отладочной диагностики).
+        // В R19 отсутствующие ForgeTypeId заменяются пустой строкой для диагностики.
         _ = param;
         return string.Empty;
 #else

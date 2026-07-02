@@ -117,13 +117,7 @@ public static class ResultFileWriter
         File.Move(tmpPath, resultFilePath);
     }
 
-    /// <summary>
-    /// Безопасная запись: никогда не бросает наружу и никогда не вычисляет путь сам (cwd/temp) —
-    /// контракт BimPluginContract.md §TaskFile Location запрещает add-in'у
-    /// выводить путь к ResultFile самостоятельно. Если <paramref name="resultFilePath"/>
-    /// пустой — write не производится (вызывающий код уже решил, что result не нужен,
-    /// например при ручной отмене через OpenFileDialog).
-    /// </summary>
+    /// <summary>Записывает ResultFile по заданному пути без выброса исключений.</summary>
     public static bool WriteSafe(string? resultFilePath, ResultFile result, ILogger logger)
     {
         if (result is not null && !string.IsNullOrWhiteSpace(resultFilePath))

@@ -295,8 +295,8 @@ catch { }
 
 ## Comments
 
-- All comments must be written in Russian.
-- Comments must be concise: one short phrase, no verbose explanations.
+- All explanatory comments in code, including XML-doc and `// WHY:`, must be written in Russian.
+- Comments must be concise and clear: one short, unambiguous phrase without verbose explanations.
 - No comments that explain WHAT the code does — identifier names already cover that.
 - Comments only for WHY: hidden constraints, non-obvious invariants, workarounds for platform/API bugs.
 - No `TODO`/`FIXME` in commits — file a task in the issue tracker instead.

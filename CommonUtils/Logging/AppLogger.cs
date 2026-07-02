@@ -5,7 +5,7 @@ using System.Text;
 
 namespace CommonUtils.Logging;
 
-/// <summary>Thread-safe file logger. All output goes to a single RevitBIMFusion.log.</summary>
+/// <summary>Потокобезопасно пишет записи в единый файл RevitBIMFusion.log.</summary>
 public sealed class AppLogger
 {
     private readonly string _filePath;
@@ -25,9 +25,7 @@ public sealed class AppLogger
         DirectoryLocator.EnsureCreated(Path.GetDirectoryName(filePath) ?? string.Empty);
     }
 
-    /// <summary>
-    /// Appends a log record and flushes to disk. Thread-safe.
-    /// </summary>
+    /// <summary>Потокобезопасно записывает сообщение на диск.</summary>
     public void Write(DateTime timestamp, LogLevel level, string logger, string message, Exception? exception)
     {
         string line = FormatLine(timestamp, level, logger, message, exception);
@@ -38,7 +36,7 @@ public sealed class AppLogger
         }
         catch
         {
-            // Best-effort logging — never throw from a logger.
+            // Сбой журналирования не должен прерывать операцию.
         }
     }
 
@@ -63,12 +61,7 @@ public sealed class AppLogger
         return sb.ToString();
     }
 
-    /// <summary>
-    /// Shortens fully-qualified category names to the class name (last segment).
-    /// ExportModule.Services.SheetExportService → SheetExportService
-    /// AppServices → AppServices
-    /// Имена классов-логгеров в проекте уникальны, поэтому модульная приставка не нужна.
-    /// </summary>
+    /// <summary>Сокращает полное имя категории до имени класса.</summary>
     internal static string ShortenLogger(string logger)
     {
         if (string.IsNullOrEmpty(logger))
@@ -78,7 +71,7 @@ public sealed class AppLogger
 
         int lastDot = logger.LastIndexOf('.');
 
-        // Last segment = class name. No dot → already a short name.
+        // Последний сегмент полного имени содержит имя класса.
         return lastDot < 0 ? logger : logger.Substring(lastDot + 1);
     }
 
@@ -103,7 +96,7 @@ public sealed class AppLogger
             }
             catch
             {
-                // Disk full, file locked, etc. — best-effort logging only.
+                // Ошибка диска не должна прерывать журналирование.
             }
         }
     }
