@@ -12,7 +12,7 @@ public static class DirectoryLocator
     /// </summary>
     public static string GetBaseDirectory(string revitFilePath, out string sectionName)
     {
-        DirectoryInfo fileDirectory = Directory.GetParent(revitFilePath);
+        DirectoryInfo? fileDirectory = Directory.GetParent(revitFilePath);
 
         for (int idx = 0; idx < _sectionAcronyms.Length; idx++)
         {
@@ -27,7 +27,7 @@ public static class DirectoryLocator
             }
         }
 
-        sectionName = fileDirectory.Name;
+        sectionName = fileDirectory!.Name;
         return fileDirectory.FullName;
     }
 
@@ -40,7 +40,7 @@ public static class DirectoryLocator
     /// <summary>
     /// Находит ближайшую родительскую директорию с указанным именем.
     /// </summary>
-    private static DirectoryInfo? FindAncestor(DirectoryInfo directory, string name)
+    private static DirectoryInfo? FindAncestor(DirectoryInfo? directory, string name)
     {
         while (directory is not null)
         {

@@ -1,3 +1,4 @@
+using CommonUtils.FileSystem;
 using iTextSharp.text;
 using iTextSharp.text.pdf;
 using Microsoft.Extensions.Logging;
@@ -20,10 +21,7 @@ public static class PdfMerger
         }
 
         // iTextSharp не перезаписывает существующий файл.
-        if (File.Exists(outputPath))
-        {
-            File.Delete(outputPath);
-        }
+        FileCleaner.DeleteExistsFile(outputPath, logger);
 
         try
         {
@@ -33,7 +31,7 @@ public static class PdfMerger
         catch (Exception ex)
         {
             logger.LogError(ex, "PDF merge failed: {Message}", ex.Message);
-            TryDeleteOutput(outputPath);
+            FileCleaner.DeleteExistsFile(outputPath, logger);
             return false;
         }
     }
@@ -122,19 +120,11 @@ public static class PdfMerger
         if (totalPages == 0)
         {
             logger.LogError("Merge produced 0 pages; deleting output file");
-            TryDeleteOutput(outputPath);
+            FileCleaner.DeleteExistsFile(outputPath, logger);
             return false;
         }
 
         logger.LogInformation("Merged {Sheets} sheets into {Pages} pages: {Output}", sheetCount, totalPages, Path.GetFileName(outputPath));
         return true;
-    }
-
-    private static void TryDeleteOutput(string outputPath)
-    {
-        if (File.Exists(outputPath))
-        {
-            File.Delete(outputPath);
-        }
     }
 }

@@ -1,3 +1,4 @@
+using CommonUtils.FileSystem;
 using Microsoft.Extensions.Logging;
 using System.Globalization;
 using System.IO;
@@ -103,7 +104,7 @@ public static class ResultFileWriter
         string directory = Path.GetDirectoryName(resultFilePath)
             ?? throw new InvalidDataException("ResultFile path must include a directory.");
 
-        _ = Directory.CreateDirectory(directory);
+        _ = DirectoryLocator.EnsureCreated(directory);
 
         string tmpPath = resultFilePath + ".tmp";
         XDocument document = CreateDocument(result);

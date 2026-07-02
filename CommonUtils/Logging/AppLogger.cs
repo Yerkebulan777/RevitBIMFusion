@@ -22,7 +22,7 @@ public sealed class AppLogger
             FileCleaner.DeleteExistsFile(filePath);
         }
 
-        DirectoryLocator.EnsureCreated(Path.GetDirectoryName(filePath));
+        DirectoryLocator.EnsureCreated(Path.GetDirectoryName(filePath) ?? string.Empty);
     }
 
     /// <summary>

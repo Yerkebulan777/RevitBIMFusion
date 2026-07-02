@@ -25,17 +25,6 @@ public static class RevitFileHelper
     }
 
 
-    /// <summary>Проверяет, истёк ли таймаут (в минутах) от startTime.</summary>
-    public static bool IsTimeOut(ref DateTime startTime, int timer = 100)
-    {
-        var duration = TimeSpan.FromMinutes(timer);
-
-        TimeSpan elapsedTime = DateTime.Now - startTime;
-
-        return elapsedTime > duration;
-    }
-
-
     public static void SaveAs(Document doc, string filePath, WorksharingSaveAsOptions? options = null, int maxBackups = 25)
     {
         ModelPath modelPathObj = ModelPathUtils.ConvertUserVisiblePathToModelPath(filePath);
