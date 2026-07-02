@@ -4,7 +4,7 @@ using Microsoft.Extensions.Logging;
 namespace RevitUtils.Diagnostics;
 
 // WHY: Сохраняет публичную совместимость RevitUtils после переименования.
-[Obsolete("Use TaskExecutionWatch.")]
+[Obsolete("Use TaskExecutionWatch. Timeout is fixed at 30 minutes.")]
 public sealed class TaskExecutionWatchdog : IDisposable
 {
     private readonly TaskExecutionWatch _watch;
@@ -12,7 +12,7 @@ public sealed class TaskExecutionWatchdog : IDisposable
     public TaskExecutionWatchdog(UIApplication application, ILogger logger, TimeSpan? timeout = null)
     {
         _ = application ?? throw new ArgumentNullException(nameof(application));
-        _watch = new TaskExecutionWatch(logger, timeout);
+        _watch = new TaskExecutionWatch(logger);
     }
 
     // WHY: Реализация контракта IDisposable старого публичного типа.

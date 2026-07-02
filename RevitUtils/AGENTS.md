@@ -187,7 +187,7 @@ public sealed class MyHandler(ILogger<MyHandler> logger) : IApplicationCommandHa
 
 | Class | Purpose |
 |-------|---------|
-| `TaskExecutionWatch` | Samples current-process CPU every 10 seconds and terminates it only after 30 continuous minutes below 10% of one core. |
+| `TaskExecutionWatch` | Starts one fixed 30-minute timer only when the current Revit process is responding. |
 | `TaskExecutionWatchdog` | Obsolete compatibility wrapper for `TaskExecutionWatch`. |
 
 ## Units
