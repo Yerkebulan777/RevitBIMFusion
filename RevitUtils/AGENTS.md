@@ -200,10 +200,7 @@ public sealed class MyHandler(ILogger<MyHandler> logger) : IApplicationCommandHa
 ### Dialog handling reference
 
 When changing dialog detection or button selection, compare the implementation with the proven
-[RevitBatchProcessor dialog event handler](https://github.com/bvn-architecture/RevitBatchProcessor/blob/master/BatchRvtUtil/Scripts/revit_dialog_util.py),
-[Win32 dialog detector](https://github.com/bvn-architecture/RevitBatchProcessor/blob/master/BatchRvtUtil/Scripts/revit_dialog_detection.py),
-[process monitor](https://github.com/bvn-architecture/RevitBatchProcessor/blob/master/BatchRvtUtil/Scripts/monitor_revit_process.py),
-and [user32 wrapper](https://github.com/bvn-architecture/RevitBatchProcessor/blob/master/BatchRvtUtil/Scripts/win32_user32.py).
+[RevitBatchProcessor scripts](https://github.com/bvn-architecture/RevitBatchProcessor/tree/master/BatchRvtUtil/Scripts).
 
 Intentional differences:
 
