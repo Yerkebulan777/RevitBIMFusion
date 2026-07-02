@@ -9,6 +9,7 @@ public static class RevitDialogHandler
 {
     public const int IdOk = 1;
     public const int IdCancel = 2;
+    public const int IdRetry = 4;
     public const int IdYes = 6;
     public const int IdNo = 7;
     public const int IdClose = 8;
@@ -114,6 +115,14 @@ public static class RevitDialogHandler
 
     private static (int Result, string Reason) GetDialogDecision(string dialogId, bool isTaskDialog)
     {
+        // Особенность Revit: у Dialog_Revit_DocWarnDialog (предупреждения при открытии документа)
+        // результат 1 (IDOK) срабатывает как Cancel и прерывает открытие с OperationCanceledException;
+        // кнопке «OK» соответствует IDRETRY (4). См. forums.autodesk.com, тема 9752467.
+        if (dialogId == "Dialog_Revit_DocWarnDialog")
+        {
+            return (IdRetry, "proceed past document warning dialog (IDOK cancels the open)");
+        }
+
         if (!isTaskDialog)
         {
             return (IdOk, "default OK for non-TaskDialog");

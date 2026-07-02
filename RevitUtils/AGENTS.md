@@ -194,7 +194,7 @@ public sealed class MyHandler(ILogger<MyHandler> logger) : IApplicationCommandHa
 | `WarningSwallower` | `IFailuresPreprocessor` that suppresses transaction warnings |
 | `FailureService` | High-level wrapper over `FailuresAccessor` |
 | `FailureHandlingCompatibility` | Cross-version helpers for pre/post Revit 2024 API |
-| `RevitDialogHandler` | `UIApplication.DialogBoxShowing` helper for headless Worker runs. Auto-answers known modal dialogs, falls back to `OK` for unknown ones, and logs `DialogId`, kind, selected result, reason, and override status. Not an `IFailuresPreprocessor`. |
+| `RevitDialogHandler` | `UIApplication.DialogBoxShowing` helper for headless Worker runs. Auto-answers known modal dialogs, falls back to `OK` for unknown ones, and logs `DialogId`, kind, selected result, reason, and override status. Special case: `Dialog_Revit_DocWarnDialog` gets `IDRETRY` (4) — for that dialog `IDOK` (1) acts as Cancel and aborts document open. Not an `IFailuresPreprocessor`. |
 
 ## Miscellaneous
 
