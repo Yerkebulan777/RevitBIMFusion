@@ -194,7 +194,23 @@ public sealed class MyHandler(ILogger<MyHandler> logger) : IApplicationCommandHa
 | `WarningSwallower` | `IFailuresPreprocessor` that suppresses transaction warnings |
 | `FailureService` | High-level wrapper over `FailuresAccessor` |
 | `FailureHandlingCompatibility` | Cross-version helpers for pre/post Revit 2024 API |
-| `RevitDialogHandler` | `UIApplication.DialogBoxShowing` helper for headless Worker runs. Auto-answers known modal dialogs, falls back to `OK` for unknown ones, and logs `DialogId`, kind, selected result, reason, and override status. Special case: `Dialog_Revit_DocWarnDialog` gets `IDRETRY` (4) — for that dialog `IDOK` (1) acts as Cancel and aborts document open. Not an `IFailuresPreprocessor`. |
+| `RevitDialogMonitor` | Worker dialog monitor. Logs Revit event metadata and actual Win32 buttons, keeps the real dialog visible for five seconds, then clicks the preferred, default, or only safe button. |
+| `RevitDialogHandler` | Legacy `OverrideResult` helper retained for public compatibility. Worker no longer uses it because the event fires before the dialog becomes visible. |
+
+### Dialog handling reference
+
+When changing dialog detection or button selection, compare the implementation with the proven
+[RevitBatchProcessor dialog event handler](https://github.com/bvn-architecture/RevitBatchProcessor/blob/master/BatchRvtUtil/Scripts/revit_dialog_util.py),
+[Win32 dialog detector](https://github.com/bvn-architecture/RevitBatchProcessor/blob/master/BatchRvtUtil/Scripts/revit_dialog_detection.py),
+[process monitor](https://github.com/bvn-architecture/RevitBatchProcessor/blob/master/BatchRvtUtil/Scripts/monitor_revit_process.py),
+and [user32 wrapper](https://github.com/bvn-architecture/RevitBatchProcessor/blob/master/BatchRvtUtil/Scripts/win32_user32.py).
+
+Intentional differences:
+
+- RevitBIMFusion waits five seconds after the real window appears; RevitBatchProcessor polls and clicks immediately.
+- Known TaskDialog choices use their control IDs (`1001`/`1002`); other dialogs prefer the actual Win32 default button, so selection does not depend on UI language.
+- Ambiguous dialogs remain open for manual input instead of guessing.
+- RevitBatchProcessor contains incorrect `aceptarButtons[0]` indexing in the `closeLocalButtons` branches; do not copy those lines.
 
 ## Miscellaneous
 

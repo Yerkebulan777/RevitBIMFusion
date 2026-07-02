@@ -75,7 +75,9 @@ Full contract, error-message rules, and orchestrator-side processing live in `Do
 
 `TaskExecutor.Execute` runs unattended, so open+export has a small safety net:
 
-- Wraps `OpenAndActivateDocument` + export in `DialogBoxShowing` subscription. `OnDialogShowing` calls `RevitDialogHandler.HandleDialogShowingEvent`, auto-answers known Revit dialogs, logs `DialogId`, kind, selected result, reason, and unknown fallback.
+- Wraps `OpenAndActivateDocument` + export in `RevitDialogMonitor`. The monitor records `DialogId`, kind, message, window title, static text, and every real button (text, control ID, handle, enabled/visible state).
+- Leaves each real dialog visible for five seconds. A manual click wins; otherwise the monitor clicks the known TaskDialog control ID, the native default button, or an unambiguous single button.
+- Leaves an ambiguous dialog open and logs a warning instead of guessing. Reference behavior and upstream source links are documented in `RevitUtils/AGENTS.md → Dialog handling reference`.
 - Guards the `UIDocument?` returned by `OpenAndActivateDocument` - `null` returns `ResultFile.Failed(...)` instead of throwing `NullReferenceException`.
 - Calls `RevitUtils.Helpers.LinkHelper.CheckAndRemoveUnloadedLinks(uidoc.Document, logger)` right after opening the document, before export - drops unloaded overlay links and reloads unloaded attachments so export does not run against stale link state.
 

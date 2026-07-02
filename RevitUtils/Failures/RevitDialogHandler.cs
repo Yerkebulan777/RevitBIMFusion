@@ -9,13 +9,9 @@ public static class RevitDialogHandler
 {
     public const int IdOk = 1;
     public const int IdCancel = 2;
-    public const int IdRetry = 4;
     public const int IdYes = 6;
     public const int IdNo = 7;
     public const int IdClose = 8;
-
-    /// <summary>Пауза перед закрытием TaskDialog, чтобы пользователь успел прочитать диалог (секунды).</summary>
-    private const int TaskDialogDisplayDelaySeconds = 3;
 
     public static string HandleDialogShowingEvent(object? sender, DialogBoxShowingEventArgs args)
     {
@@ -37,13 +33,6 @@ public static class RevitDialogHandler
             }
             _ = messageBuilder.AppendLine("Message: " + GetDialogMessage(args));
             _ = messageBuilder.AppendLine($"Action: {resultReason} (id={dialogResult})");
-
-            // TaskDialog: удержать диалог видимым, чтобы пользователь успел его прочитать,
-            // затем закрыть выбранным результатом. MessageBox закрывается сразу.
-            if (isTaskDialog)
-            {
-                Thread.Sleep(TimeSpan.FromSeconds(TaskDialogDisplayDelaySeconds));
-            }
 
             _ = args.OverrideResult(dialogResult)
                 ? messageBuilder.AppendLine($"Closed: OverrideResult={dialogResult}")
@@ -115,14 +104,6 @@ public static class RevitDialogHandler
 
     private static (int Result, string Reason) GetDialogDecision(string dialogId, bool isTaskDialog)
     {
-        // Особенность Revit: у Dialog_Revit_DocWarnDialog (предупреждения при открытии документа)
-        // результат 1 (IDOK) срабатывает как Cancel и прерывает открытие с OperationCanceledException;
-        // кнопке «OK» соответствует IDRETRY (4). См. forums.autodesk.com, тема 9752467.
-        if (dialogId == "Dialog_Revit_DocWarnDialog")
-        {
-            return (IdRetry, "proceed past document warning dialog (IDOK cancels the open)");
-        }
-
         if (!isTaskDialog)
         {
             return (IdOk, "default OK for non-TaskDialog");
@@ -130,7 +111,7 @@ public static class RevitDialogHandler
 
         return dialogId switch
         {
-            "TaskDialog_Missing_Third_Party_Updater" => (1002, "continue without third-party updater"),
+            "TaskDialog_Missing_Third_Party_Updater" => (1001, "continue without third-party updater"),
             "TaskDialog_Location_Position_Changed" => (1002, "keep opened model location state"),
             _ => (IdOk, "fallback OK for unknown TaskDialog"),
         };

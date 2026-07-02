@@ -1,5 +1,4 @@
 using Autodesk.Revit.UI;
-using Autodesk.Revit.UI.Events;
 using CommonUtils.FileSystem;
 using ExportModule.Core;
 using Microsoft.Extensions.Logging;
@@ -43,39 +42,19 @@ public sealed class TaskExecutor(ExportCoordinator exportCoordinator, ILogger<Ta
         OpenOptions openOptions = CreateWorkerOpenOptions();
 
         ModelPath modelPath = ModelPathUtils.ConvertUserVisiblePathToModelPath(task.FilePath);
+        using var dialogMonitor = new RevitDialogMonitor(application, logger);
+        UIDocument? uidoc = application.OpenAndActivateDocument(modelPath, openOptions, detachAndPrompt: true);
 
-        // В фоновом режиме диалоги закрываются автоматически.
-        application.DialogBoxShowing += OnDialogShowing;
-
-        try
+        if (uidoc is null)
         {
-            UIDocument? uidoc = application.OpenAndActivateDocument(modelPath, openOptions, detachAndPrompt: true);
-
-            if (uidoc is null)
-            {
-                logger.LogError("Failed to open document: {Path}", task.FilePath);
-                return ResultFile.Failed($"Failed to open document: {task.FilePath}");
-            }
-
-            logger.LogInformation("Revit file opened: {Path}", task.FilePath);
-            LinkHelper.CheckAndRemoveUnloadedLinks(uidoc.Document, logger);
-
-            return ExecuteExport(uidoc, exportType, true, task.FilePath);
+            logger.LogError("Failed to open document: {Path}", task.FilePath);
+            return ResultFile.Failed($"Failed to open document: {task.FilePath}");
         }
-        finally
-        {
-            application.DialogBoxShowing -= OnDialogShowing;
-        }
-    }
 
-    private void OnDialogShowing(object? sender, DialogBoxShowingEventArgs e)
-    {
-        string output = RevitDialogHandler.HandleDialogShowingEvent(sender, e);
+        logger.LogInformation("Revit file opened: {Path}", task.FilePath);
+        LinkHelper.CheckAndRemoveUnloadedLinks(uidoc.Document, logger);
 
-        if (!string.IsNullOrWhiteSpace(output))
-        {
-            logger.LogWarning("Revit dialog suppressed: {DialogOutput}", output);
-        }
+        return ExecuteExport(uidoc, exportType, true, task.FilePath);
     }
 
     private ResultFile ExecuteExport(UIDocument uidoc, ExportType exportType, bool stopOnFirstError, string revitFilePath)
