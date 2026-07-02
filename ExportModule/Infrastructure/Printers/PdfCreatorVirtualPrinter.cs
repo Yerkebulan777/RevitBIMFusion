@@ -37,23 +37,22 @@ internal sealed class PdfCreatorVirtualPrinter : VirtualPrinterBase
     public override void ResetToDefaults()
     {
         using RegistryKey? key = TryOpenKeyForRestore(RegPath);
-        if (key is null)
+
+        if (key is not null)
         {
-            return;
+            key.SetValue("TargetDirectory", "<Desktop>");
+            key.SetValue("FileNameTemplate", "<Title>");
+            key.SetValue("ShowOnlyErrorNotifications", "False");
+            key.SetValue("ShowAllNotifications", "True");
+            key.SetValue("ShowQuickActions", "True");
+            key.SetValue("SkipPrintDialog", "False");
+            key.SetValue("ShowProgress", "True");
+
+            using RegistryKey? autoSave = TryOpenKeyForRestore(RegPath + @"\AutoSave");
+            autoSave?.SetValue("Enabled", "False");
+
+            using RegistryKey? openViewer = TryOpenKeyForRestore(RegPath + @"\OpenViewer");
+            openViewer?.SetValue("Enabled", "True");
         }
-
-        key.SetValue("TargetDirectory", "<Desktop>");
-        key.SetValue("FileNameTemplate", "<Title>");
-        key.SetValue("ShowOnlyErrorNotifications", "False");
-        key.SetValue("ShowAllNotifications", "True");
-        key.SetValue("ShowQuickActions", "True");
-        key.SetValue("SkipPrintDialog", "False");
-        key.SetValue("ShowProgress", "True");
-
-        using RegistryKey? autoSave = TryOpenKeyForRestore(RegPath + @"\AutoSave");
-        autoSave?.SetValue("Enabled", "False");
-
-        using RegistryKey? openViewer = TryOpenKeyForRestore(RegPath + @"\OpenViewer");
-        openViewer?.SetValue("Enabled", "True");
     }
 }

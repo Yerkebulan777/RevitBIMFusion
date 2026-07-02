@@ -40,20 +40,23 @@ public static class PrintSettingsManager
         _logger.LogDebug("Print setting: {Format}, RevitPaperSize='{RevitPaperName}', SysPaperSize='{SysPaperName}' on {Printer}", group.FormatName, revitPaperSize.Name, paperSize.PaperName, printManager.PrinterName);
     }
 
-    /// <summary>Сохраняет текущий InSession как именованный PrintSetting и делает его текущим. Перезаписывает существующий с тем же именем.</summary>
+    /// <summary>
+    /// Сохраняет текущий InSession как именованный PrintSetting и делает его текущим.
+    /// Перезаписывает существующий с тем же именем.
+    /// </summary>
     private static void SaveAsNamedPrintSetting(Document doc, PrintManager printManager, string settingName)
     {
         using Transaction t = new(doc, "RBF print setting");
-
-        _ = t.Start();
 
         PrintSetting? existing = new FilteredElementCollector(doc)
             .OfClass(typeof(PrintSetting)).Cast<PrintSetting>()
             .FirstOrDefault(p => p.Name == settingName);
 
+        _ = t.Start();
+
         if (existing is not null)
         {
-            _ = doc.Delete(existing.Id);
+            doc.Delete(existing.Id);
         }
 
         _ = printManager.PrintSetup.SaveAs(settingName);
