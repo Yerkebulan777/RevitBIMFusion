@@ -22,13 +22,12 @@ public static class FileValidator
     /// </summary>
     public static bool VerifyFileWithRetry(string filePath, ILogger logger)
     {
-        const int initialDelayMs = 1000;
-        const int maxAttempts = 100;
-        const int delayMs = 100;
+        int delayMs = 3000;
 
-        Thread.Sleep(initialDelayMs);
+        const int minValue = 100;
+        const int maxValue = 1000;
 
-        for (int attempt = 1; attempt <= maxAttempts; attempt++)
+        for (int attempt = 1; attempt <= minValue; attempt++)
         {
             try
             {
@@ -48,6 +47,16 @@ public static class FileValidator
             }
             finally
             {
+                if (delayMs > maxValue)
+                {
+                    delayMs -= maxValue;
+                }
+
+                if (delayMs < minValue)
+                {
+                    delayMs += minValue;
+                }
+
                 Thread.Sleep(delayMs);
             }
         }

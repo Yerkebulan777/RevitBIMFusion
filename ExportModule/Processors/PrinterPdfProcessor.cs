@@ -68,7 +68,8 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
         finally
         {
             printer.ResetToDefaults();
-            try { Directory.Delete(tempPath, recursive: true); }
+            try
+            { Directory.Delete(tempPath, recursive: true); }
             catch (IOException ex) { logger.LogWarning(ex, "Temp dir not deleted: {Dir}", tempPath); }
         }
     }
@@ -123,6 +124,10 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
     {
         if (doc.GetElement(sheet.ElementId) is not ViewSheet viewSheet)
         {
+            // Молчаливый false давал в отчёте только «export returned false» без причины.
+            // Типичный сценарий: лист удалён между построением списка и печатью.
+            logger.LogWarning("Sheet {SheetNumber} ({SheetName}): ElementId {Id} is not a ViewSheet (deleted?)",
+                sheet.SheetNumber, sheet.SheetName, sheet.ElementId);
             return false;
         }
 
@@ -163,13 +168,25 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
 
             string finalPath = Path.Combine(exportDir, $"{revitFileName}{FileExtension}");
 
-            bool merged = PdfMerger.Combine(ordered, finalPath, logger);
+            bool merged = PdfMerger.Combine(ordered, finalPath, logger, out int skipped);
 
             if (!merged)
             {
                 return ExportResult.Failure(
                     $"PDF merge failed after {printed.Count}/{totalSheetCount} sheets printed. "
                     + errors.ToStringWithSummary("Merge failed"));
+            }
+
+            if (skipped > 0)
+            {
+                // Листы, напечатанные в temp, но не попавшие в итоговый PDF: temp-файл
+                // отсутствовал (между печатью и merge его не стало) либо все страницы
+                // упали при добавлении. Без этой ветки ExportResult.Success молча отдавал
+                // PDF с меньшим числом листов.
+                int produced = printed.Count - skipped;
+                return ExportResult.Failure(
+                    $"Merged {produced} of {printed.Count} printed sheets, {skipped} skipped during merge. "
+                    + errors.ToStringWithSummary("Merge gaps"));
             }
 
             if (errors.HasErrors)

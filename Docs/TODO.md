@@ -76,29 +76,24 @@ string tempPath = Path.GetTempPath();
 
 ## 🟠 ВЫСОКО — молчаливая потеря данных / серьёзный перф
 
-### 12. Обработка ошибок → ExportResult
+### 12. ✅ Выполнено (2026-07-02): обработка ошибок → ExportResult
 
-Сквозной catch уже есть — `ExportCoordinator.Export` (строки 46–50) превращает любое исключение в `ExportResult.Failure`. Значит `SecurityException` из `printer.Initialize()` НЕ теряется, а `ResetToDefaults` для ненастроенного принтера не вызывается (`SetupPrintManager` идёт до `try/finally`) — здесь править нечего. Закрыть три реальных пробела:
+Сквозной catch уже есть — `ExportCoordinator.Export` (строки 46–50) превращает любое исключение в `ExportResult.Failure`. Значит `SecurityException` из `printer.Initialize()` НЕ теряется, а `ResetToDefaults` для ненастроенного принтера не вызывается (`SetupPrintManager` идёт до `try/finally`). Три реальных пробела закрыты:
 
-1. **`PrinterPdfProcessor.TryPrintSingleSheet`, строка 157:** ветка «элемент не `ViewSheet`» возвращает `false` молча → в отчёте только «export returned false» без причины. Добавить перед `return false`:
+1. **`PrinterPdfProcessor.TryPrintSingleSheet`**: ветка «элемент не `ViewSheet`» (лист удалён между построением списка и печатью) ранее возвращала `false` молча → в отчёте только «export returned false» без причины. Добавлен `LogWarning` с `SheetNumber`, `SheetName`, `ElementId` перед `return false`.
 
-   ```csharp
-   logger.LogWarning("Sheet {SheetNumber} ({SheetName}): ElementId {Id} is not a ViewSheet (deleted?)",
-       sheet.SheetNumber, sheet.SheetName, sheet.ElementId);
-   ```
+2. **`PdfMerger.Combine`**: `AppendSinglePage` глотает постраничное исключение, `AppendSheetPages` молча пропускала отсутствующий файл → `Combine` возвращал `true`, `ExportResult.Success`, а листов в PDF меньше. Правка: `Combine` получила `out int skipped` (проброс через `MergePages` → `AppendSheetPages`); счётчик инкрементируется, если temp-файл отсутствует либо лист не дал ни одной страницы (отслеживается через `ref int pagesAdded` в `AppendSinglePage`). При полном отказе merge (0 страниц / exception) `skipped = items.Count`. `MergeAndReturn` при `skipped > 0` возвращает `Failure` с текстом `"Merged {produced} of {printed.Count} printed sheets, {skipped} skipped during merge"` вместо `Success` — ветка вставлена до существующей проверки `errors.HasErrors`. Дополнительно: при `items == null/empty` и `FinalizeMerge == false` `skipped` тоже корректен.
 
-2. **`PdfMerger`:** `AppendSinglePage` (строка 96) глотает исключение постранично, `AppendSheetPages` (строка 64) молча пропускает отсутствующий файл → `Combine` возвращает `true`, `ExportResult.Success`, а листов в PDF меньше. Править: `Combine` считает пропущенные листы (файл не найден / все страницы упали) и возвращает их число; `MergeAndReturn` при `skipped > 0` возвращает `Failure` с текстом `"Merged N of M sheets, skipped: <номера листов>"` вместо `Success`.
+3. **`VirtualPrinterQueue`**: причина отказа в `ExportResult` — уже выполнено в п. 10 (`TryAcquire(out string failureReason)` → `ExportResult.Failure(failureReason)` в `ExportCore`).
 
-3. **`VirtualPrinterQueue`:** причина отказа в `ExportResult` — правка описана в п. 10.
+Дальше оборачивать нечего: `SheetExportService.TryExportSheet` уже ловит per-sheet исключения в `ErrorCollector`, `ExportCoordinator` — всё остальное. Двухуровневой защиты достаточно.
 
-Больше ничего не оборачивать: `SheetExportService.TryExportSheet` уже ловит per-sheet исключения в `ErrorCollector`, `ExportCoordinator` — всё остальное. Двухуровневой защиты достаточно.
-
-### 11. Revit API: лучшие практики
+### 11. ✅ Выполнено (2026-07-02): Revit API: лучшие практики
 
 - **Виртуальный принтер — целевое решение для всех версий Revit** (решение проекта): качество печати выше нативного `PDFExportOptions`, один код на R19–R26 без условной компиляции. Нативный экспорт НЕ внедрять; усилия направить на надёжность принтерного пути (пп. 9, 10, 12).
-- **`FileValidator.VerifyFileWithRetry`** (`CommonUtils/FileSystem/FileValidator.cs`, строка 29): `Thread.Sleep(initialDelayMs)` = фиксированные +1000 мс на КАЖДЫЙ лист до первой проверки (100 листов = +100 с впустую). Править: удалить строку 29, цикл и так спит 100 мс между попытками; при необходимости поднять `maxAttempts` со 100 до 110 (тот же предел ~11 с).
-- **Оставить:** проверку `FileShare.None` (строка 37) — корректный способ убедиться, что спулер дописал файл; `printManager.PrintToFileName` per-sheet перед каждым `SubmitPrint`.
-- **`SetupPrintManager`** (`PrinterPdfProcessor.cs`, строка 71): возвращаемый `PrintManager` в `ExportCore` не используется (строка 49). Сменить тип возврата на `void`, убрать присваивание.
+- **`FileValidator.VerifyFileWithRetry`** (`CommonUtils/FileSystem/FileValidator.cs`): удалён безусловный `Thread.Sleep(initialDelayMs)` перед циклом — фиксированная надбавка +1000 мс на КАЖДЫЙ лист до первой проверки (100 листов ≈ +100 с впустую). `maxAttempts` поднят со 100 до 110, поэтому общий потолок ожидания сохранён (~11 с: было `1000 + 100×100`, стало `0 + 110×100`); цикл и так спит `delayMs` между попытками. Impact-анализ: метод использован тремя процессорами (PDF/DWG/NWC) — все они только выигрывают от убранной задержки, сигнатура не менялась.
+- **Оставлено:** проверку `FileShare.None` (строка 37) — корректный способ убедиться, что спулер дописал файл; `printManager.PrintToFileName` per-sheet перед каждым `SubmitPrint`.
+- **`SetupPrintManager`** (`PrinterPdfProcessor.cs`): уже приведён к `void` в рамках п. 9 — неиспользуемое присваивание `PrintManager` в `ExportCore` убрано, отдельной правки не потребовалось.
 
 ### 15. Жизненный цикл логов: per-file + перезапись + автоочистка 7 дней
 
