@@ -188,7 +188,6 @@ public sealed class MyHandler(ILogger<MyHandler> logger) : IApplicationCommandHa
 | Class | Purpose |
 |-------|---------|
 | `TaskExecutionWatch` | Starts one fixed 30-minute timer only when the current Revit process is responding. |
-| `TaskExecutionWatchdog` | Obsolete compatibility wrapper for `TaskExecutionWatch`. |
 
 ## Units
 

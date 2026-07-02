@@ -274,12 +274,12 @@ A hung Revit process (stuck modal dialog the monitor cannot dismiss, a blocking 
 | Property | Value |
 |----------|-------|
 | **Owner** | Worker (add-in), in-process. Not the orchestrator. |
-| **Timeout** | **15 minutes** (hardcoded default in `TaskExecutionWatchdog`). |
-| **Liveness signal** | `UIApplication.Idling` event. Idling does **not** fire during synchronous blocking Revit API calls (document open with `Audit=true`, `SubmitPrint`, export) or while an undismissible modal dialog is open, so "no Idling for longer than the timeout" is a reliable hang signal. Each Idling event resets the countdown. |
+| **Timeout** | **30 minutes** (hardcoded in `TaskExecutionWatch`). |
+| **Liveness signal** | The Revit process responding state when `TaskExecutionWatch` starts. |
 | **Action on timeout** | `LogCritical`, then `Process.GetCurrentProcess().Kill()` (same mechanism as `RevitFileHelper.CloseRevitApplication`). The process exits with **no `ResultFile` written**, which is the contract-valid failure signal the orchestrator already handles (see [В§6.3](#63-cases-where-resultfile-is-not-written)). |
 | **Result** | The orchestrator detects process exit without `ResultFile` and applies its retry policy. The queue is unblocked. |
 
-> **Why 15 minutes:** a stuck modal dialog or a truly hung Revit API call produces no `Idling` at all, so even a short window reliably catches it. 15 minutes bounds queue blocking tightly while leaving a margin for legitimately slow intermediate steps (each completed step resets the countdown via `Idling`). Raise the constant only if a specific, reproducible slow step gets falsely killed.
+> **Why 30 minutes:** this bounds queue blocking while leaving room for legitimately slow Revit operations. Raise the constant only if a specific, reproducible slow task gets falsely killed.
 
 > **No user cancellation:** the Worker runs autonomously on the server with no interactive user. There is no cancellation surface and no graceful shutdown path вЂ” the only recovery from a hang is to terminate the process.
 

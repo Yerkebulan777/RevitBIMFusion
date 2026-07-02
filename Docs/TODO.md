@@ -57,18 +57,18 @@ string tempPath = Path.GetTempPath();
 
 ### 10. ✅ Выполнено (2026-07-02): Межпроцессная очередь принтеров (`VirtualPrinterQueue.cs`)
 
-- **Таймаут захвата.** `_printerAcquireTimeout = TimeSpan.FromMinutes(5)` — короткий, чтобы быстро сигнализировать о занятом/недостаточном парке принтеров. Жёсткий лимит на истинно зависший процесс живёт в отдельном in-process watchdog `TaskExecutionWatchdog` (п. 1), а не здесь, поэтому два лимита не дублируются.
+- **Таймаут захвата.** `_printerAcquireTimeout = TimeSpan.FromMinutes(5)` — короткий, чтобы быстро сигнализировать о занятом/недостаточном парке принтеров. Жёсткий лимит на истинно зависший процесс живёт в отдельном in-process `TaskExecutionWatch` (п. 1), а не здесь, поэтому два лимита не дублируются.
 - **Причина отказа теряется.** `TryAcquire` возвращает `null` в двух разных случаях (строки 84–88: не установлен; 110–120: таймаут), а `ExportCore` (строка 39) печатает одно сообщение "No virtual PDF printer available". Править: заменить `TryAcquire` на вариант с out-параметром `out string failureReason` (или возвращать `(queue, reason)`), в `ExportCore` подставлять причину в `ExportResult.Failure(failureReason)`. Тексты: `"No supported virtual PDF printer installed (PDF24, PDF24-N, PDFCreator)"` и `"All N virtual printers busy after M min"`.
 - **Оставить как есть (проверено, корректно):** обработка `AbandonedMutexException` (строки 105–108 — mutex захвачен, индекс из исключения); `ResetToDefaults` до освобождения mutex (порядок `finally` → `Dispose` в `ExportCore`); реестр HKCU каждого принтера меняется только под его mutex.
 - **Документация:** в `ExportModule/AGENTS.md` зафиксировать инвариант «реестр принтера трогать только под его named mutex»; в `Docs/USER_GUIDE.md` — «число принтеров PDF24-N ≥ числу параллельных процессов Revit, иначе печать сериализуется».
 
 ### 1. ✅ Выполнено (2026-07-02): защита от простоя при мёртвом зависании
 
-**Решение.** Добавлен in-process watchdog `RevitUtils/Diagnostics/TaskExecutionWatchdog.cs` на основе одного `System.Threading.Timer` (без `CancellationTokenSource`/фонового потока — задача выполняется автономно на сервере без участия пользователя, отдельный поток отмены/teardown не нужен). Watchdog подписан на `UIApplication.Idling` — событие, которое **не** откачивается во время синхронных блокирующих вызовов Revit API (`OpenAndActivateDocument`, `SubmitPrint`, экспорт) или при открытом неотклоняемом модальном диалоге. Поэтому отсутствие Idling дольше таймаута = надёжный сигнал зависания.
+**Решение.** Добавлен in-process `RevitUtils/Diagnostics/TaskExecutionWatch.cs` на основе одного `System.Threading.Timer` (без `CancellationTokenSource`/фонового потока — задача выполняется автономно на сервере без участия пользователя, отдельный поток отмены/teardown не нужен).
 
-- **Таймаут: 15 минут** (`_defaultTimeout`, константа в классе; зафиксировано в контракте `BimPluginContract.md` §6.4). Зависший модальный диалог или истинно зависший вызов Revit API вообще не дают `Idling`, поэтому короткое окно надёжно их ловит; 15 минут дают запас для легитимно медленных промежуточных шагов (каждый завершённый шаг сбрасывает отсчёт через `Idling`).
-- **Завершение: `Process.GetCurrentProcess().Kill()`** — повторяет прецедент `RevitFileHelper.CloseRevitApplication`. Отсутствие `ResultFile` + выход процесса — валидный сигнал сбоя для оркестратора (`BimPluginContract.md` §6.3), так что очередь разблокируется. Перед `Kill` пишется синхронная `LogCritical`-запись и отписывается от `Idling`.
-- **Интеграция:** `using var watchdog = new TaskExecutionWatchdog(application, logger);` в `TaskExecutor.Execute` рядом с `RevitDialogMonitor` (связка: монитор закрывает отклоняемые диалоги, watchdog добивает неотклоняемые/истинные зависания API).
+- **Таймаут: 30 минут** (`_timeout`, константа в классе; зафиксировано в контракте `BimPluginContract.md` §6.4).
+- **Завершение: `Process.GetCurrentProcess().Kill()`** — повторяет прецедент `RevitFileHelper.CloseRevitApplication`. Отсутствие `ResultFile` + выход процесса — валидный сигнал сбоя для оркестратора (`BimPluginContract.md` §6.3), так что очередь разблокируется. Перед `Kill` пишется `LogCritical`.
+- **Интеграция:** `using var watchdog = new TaskExecutionWatch(logger);` в `TaskExecutor.Execute` рядом с `RevitDialogMonitor`.
 
 **Что НЕ сделано (намеренно):** `CancellationToken` не пробрасывается вглубь Revit API — он его не примет; единственный способ прервать истинное зависание = убить процесс. `Environment.FailFast` (с WER-dump для п. 7) оставлен как后续-опция.
 

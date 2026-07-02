@@ -7,7 +7,7 @@ namespace RevitUtils.Diagnostics;
 public sealed class TaskExecutionWatch : IDisposable
 {
     private static readonly TimeSpan _timeout = TimeSpan.FromMinutes(30);
-
+    private readonly Process _process = Process.GetCurrentProcess();
     private readonly ILogger _logger;
     private Timer? _timer;
 
@@ -15,26 +15,27 @@ public sealed class TaskExecutionWatch : IDisposable
     {
         _logger = logger;
 
-        using var process = Process.GetCurrentProcess();
-        _timer = process.Responding
-            ? new Timer(OnTimeout, null, _timeout, Timeout.InfiniteTimeSpan)
-            : null;
+        if (!_process.Responding)
+        {
+            _logger.LogCritical("Process is not responding; terminating process");
+            _timer = new Timer(OnTimeout, null, _timeout, Timeout.InfiniteTimeSpan);
+        }
     }
 
-    // Таймер забирает только один поток: Dispose или callback.
     public void Dispose() => Interlocked.Exchange(ref _timer, null)?.Dispose();
 
     private void OnTimeout(object? _)
     {
         Timer? timer = Interlocked.Exchange(ref _timer, null);
 
-        if (timer is null)
+        if (timer is not null)
         {
-            return;
+            timer.Dispose();
+            _process?.Kill();
+            _logger.LogCritical("Task exceeded {Timeout}; terminating process", _timeout);
         }
-
-        timer.Dispose();
-        _logger.LogCritical("Task exceeded {Timeout}; terminating process", _timeout);
-        Process.GetCurrentProcess().Kill();
     }
+
+
+
 }
