@@ -1,3 +1,4 @@
+using System.IO;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 using CommonUtils.Diagnostics;
@@ -10,7 +11,6 @@ using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
 using RevitUtils.Models;
 
-using Path = System.IO.Path;
 using SysPaperSize = System.Drawing.Printing.PaperSize;
 
 namespace ExportModule.Processors;
@@ -21,22 +21,25 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
     public override ExportType Type => ExportType.Pdf;
     private const string FileExtension = ".pdf";
 
-    private static long _tempFileCounter;
-
     /// <summary>Доступен, если установлен хотя бы один виртуальный принтер.</summary>
     public override bool CanExport(UIDocument uidoc) => VirtualPrinterQueue.AnyPrinterInstalled();
 
     protected override ExportResult ExportCore(Document doc, IReadOnlyCollection<SheetModel> sheets, ExportRequest request)
     {
-        string tempPath = Path.GetTempPath();
+        // Уникальная папка прогона изолирует temp-файлы от параллельных процессов Revit:
+        // один GUID на весь экспорт (не на каждый лист). Имя листа + GUID папки
+        // гарантируют уникальность без отдельного счётчика.
+        string tempPath = Path.Combine(Path.GetTempPath(), "RevitBIMFusion",
+            $"{request.RevitFileName}_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempPath);
 
         logger.LogInformation("PDF export TempPath: {TempPath}", PathNormalizer.SanitizeForLog(tempPath));
 
-        using var queue = VirtualPrinterQueue.TryAcquire();
+        using var queue = VirtualPrinterQueue.TryAcquire(out string failureReason);
 
         if (queue is null)
         {
-            return ExportResult.Failure("No virtual PDF printer available");
+            return ExportResult.Failure(failureReason);
         }
 
         List<SheetModel> printed = [];
@@ -46,7 +49,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
         string printerName = printer.VirtualPrinterName;
 
         // Выбор драйвера сбрасывает InSession, поэтому выполняется первым.
-        PrintManager printManager = SetupPrintManager(doc, printer, tempPath);
+        SetupPrintManager(doc, printer, tempPath);
 
         PrintSettingsManager.SetColorMode(doc, request.IsColorEnabled);
 
@@ -58,17 +61,19 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
             {
                 PrintFormatGroup(doc, printerName, group, request, tempPath, printed, errors);
             }
+
+            // Merge внутри try — temp-файлы ещё нужны. Папка удаляется целиком в finally.
+            return MergeAndReturn(doc, request.ExportDirectory, sheets.Count, groups.Count, printed, request.RevitFileName, errors);
         }
         finally
         {
             printer.ResetToDefaults();
+            try { Directory.Delete(tempPath, recursive: true); }
+            catch (IOException ex) { logger.LogWarning(ex, "Temp dir not deleted: {Dir}", tempPath); }
         }
-
-        // Шаг 5: Слить temp-файлы и вернуть результат
-        return MergeAndReturn(doc, request.ExportDirectory, sheets.Count, groups.Count, printed, request.RevitFileName, errors);
     }
 
-    private PrintManager SetupPrintManager(Document doc, VirtualPrinterBase printer, string tempPath)
+    private void SetupPrintManager(Document doc, VirtualPrinterBase printer, string tempPath)
     {
         PrintManager printManager = doc.PrintManager;
 
@@ -81,8 +86,6 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
         // Подтверждение: драйвер реально выбран в PrintManager Revit, печать в файл включена.
         logger.LogInformation("PrintManager ready: driver={Driver}, PrintToFile={PrintToFile}",
             printManager.PrinterName, printManager.PrintToFile);
-
-        return printManager;
     }
 
     private void PrintFormatGroup(Document doc, string printerName, SheetFormatGroup group, ExportRequest request, string tempPath, List<SheetModel> printed, ErrorCollector errors)
@@ -95,7 +98,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
 
             // Напечатать все листы группы
             SheetExportBatchResult result = sheetExportService.ExportSheets(group.Sheets,
-                sheet => TryPrintSingleSheet(sheet, doc, request.RevitFileName, tempPath, printed),
+                sheet => TryPrintSingleSheet(sheet, doc, tempPath, printed),
                 stopOnFirstError: request.StopOnFirstError);
 
             if (result.SkippedCount > 0)
@@ -116,45 +119,39 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
         }
     }
 
-    private bool TryPrintSingleSheet(SheetModel sheet, Document doc, string revitFileName, string tempPath, List<SheetModel> printed)
+    private bool TryPrintSingleSheet(SheetModel sheet, Document doc, string tempPath, List<SheetModel> printed)
     {
-        if (doc.GetElement(sheet.ElementId) is ViewSheet viewSheet)
+        if (doc.GetElement(sheet.ElementId) is not ViewSheet viewSheet)
         {
-            string safeNumber = PathNormalizer.GetAsciiSafeFileName(sheet.SheetNumber);
-
-            // В журнал пишутся только общая папка и ошибки листов.
-            string tempFile = Path.Combine(tempPath, $"{revitFileName}_{Interlocked.Increment(ref _tempFileCounter)}_{safeNumber}.pdf");
-
-            PrintManager printManager = doc.PrintManager;
-
-            // Удалить остаток от прошлых прогонов: _tempFileCounter обнуляется при каждом
-            // старте процесса TaskExecutor, поэтому имена temp-файлов совпадают между
-            // запусками для одного .rvt. Revit.SubmitPrint бросает
-            // InvalidOperationException("The files already exist!"), если файл по пути
-            // PrintToFileName уже существует на момент отправки задания на печать.
-            FileCleaner.DeleteExistsFile(tempFile, logger);
-
-            printManager.PrintToFileName = tempFile;
-
-            if (!printManager.SubmitPrint(viewSheet))
-            {
-                logger.LogWarning("Sheet {SheetNumber} ({SheetName}): SubmitPrint returned false", sheet.SheetNumber, sheet.SheetName);
-                return false;
-            }
-
-            if (!FileValidator.VerifyFileWithRetry(tempFile, logger))
-            {
-                logger.LogWarning("Sheet {SheetNumber} ({SheetName}): print job accepted but PDF not produced (driver name mismatch or slow spool) — see 'Recent files' above",
-                    sheet.SheetNumber, sheet.SheetName);
-                return false;
-            }
-
-            sheet.TempFilePath = tempFile;
-            printed.Add(sheet);
-            return true;
+            return false;
         }
 
-        return false;
+        string safeNumber = PathNormalizer.GetAsciiSafeFileName(sheet.SheetNumber);
+        string safeName = PathNormalizer.GetAsciiSafeFileName(sheet.SheetName);
+
+        // В журнал пишутся только общая папка и ошибки листов. Папка прогона уникальна
+        // (GUID в ExportCore), поэтому простой номер + имя листа достаточны без счётчика.
+        string tempFile = Path.Combine(tempPath, $"{safeNumber}_{safeName}.pdf");
+
+        PrintManager printManager = doc.PrintManager;
+        printManager.PrintToFileName = tempFile;
+
+        if (!printManager.SubmitPrint(viewSheet))
+        {
+            logger.LogWarning("Sheet {SheetNumber} ({SheetName}): SubmitPrint returned false", sheet.SheetNumber, sheet.SheetName);
+            return false;
+        }
+
+        if (!FileValidator.VerifyFileWithRetry(tempFile, logger))
+        {
+            logger.LogWarning("Sheet {SheetNumber} ({SheetName}): print job accepted but PDF not produced (driver name mismatch or slow spool) — see 'Recent files' above",
+                sheet.SheetNumber, sheet.SheetName);
+            return false;
+        }
+
+        sheet.TempFilePath = tempFile;
+        printed.Add(sheet);
+        return true;
     }
 
     private ExportResult MergeAndReturn(Document doc, string exportDir, int totalSheetCount, int groupCount, List<SheetModel> printed, string revitFileName, ErrorCollector errors)
@@ -167,8 +164,6 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
             string finalPath = Path.Combine(exportDir, $"{revitFileName}{FileExtension}");
 
             bool merged = PdfMerger.Combine(ordered, finalPath, logger);
-
-            FileCleaner.CleanupFiles(paths: ordered.Select(x => x.TempFilePath), logger: logger);
 
             if (!merged)
             {

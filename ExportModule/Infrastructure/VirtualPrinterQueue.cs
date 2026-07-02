@@ -12,7 +12,7 @@ namespace ExportModule.Infrastructure;
 /// <summary>Межпроцессная очередь виртуальных принтеров с именованными Mutex.</summary>
 internal sealed class VirtualPrinterQueue : IDisposable
 {
-    private static readonly TimeSpan _printerAcquireTimeout = TimeSpan.FromMinutes(5);
+    private static readonly TimeSpan _printerAcquireTimeout = TimeSpan.FromMinutes(30);
     private readonly (VirtualPrinterBase Printer, Mutex Mutex)[] _slots;
     private static readonly ILogger _logger = LoggerFactory.CreateLogger<VirtualPrinterQueue>();
     private readonly int _acquiredIndex;
@@ -76,14 +76,18 @@ internal sealed class VirtualPrinterQueue : IDisposable
                 : -1;
     }
 
-    /// <summary>Ожидает любой свободный принтер из установленных. Возвращает null при таймауте.</summary>
-    public static VirtualPrinterQueue? TryAcquire(TimeSpan? timeout = null)
+    /// <summary>
+    /// Ожидает любой свободный принтер из установленных. Возвращает null и причину отказа в
+    /// <paramref name="failureReason"/> при отсутствии принтеров или таймауте захвата.
+    /// </summary>
+    public static VirtualPrinterQueue? TryAcquire(out string failureReason, TimeSpan? timeout = null)
     {
         VirtualPrinterBase[] installed = GetInstalledPrinters();
 
         if (installed.Length == 0)
         {
-            _logger.LogError("No supported virtual PDF printer installed (checked: PDF24, PDF24-N, PDFCreator)");
+            failureReason = "No supported virtual PDF printer installed (PDF24, PDF24-N, PDFCreator)";
+            _logger.LogError("{Reason}", failureReason);
             return null;
         }
 
@@ -114,8 +118,9 @@ internal sealed class VirtualPrinterQueue : IDisposable
                 m.Dispose();
             }
 
-            _logger.LogError("Virtual printer acquire timed out after {Timeout}s (all installed printers busy)",
-                (int)(timeout ?? _printerAcquireTimeout).TotalSeconds);
+            TimeSpan effective = timeout ?? _printerAcquireTimeout;
+            failureReason = $"All {installed.Length} virtual printer(s) busy after {(int)effective.TotalMinutes} min";
+            _logger.LogError("{Reason}", failureReason);
             return null;
         }
 
@@ -123,6 +128,7 @@ internal sealed class VirtualPrinterQueue : IDisposable
         _logger.LogInformation("Selected virtual PDF printer: {Printer}; Revit PID={ProcessId}",
             slots[idx].Printer.VirtualPrinterName, process.Id);
 
+        failureReason = string.Empty;
         return new VirtualPrinterQueue(slots, idx);
     }
 

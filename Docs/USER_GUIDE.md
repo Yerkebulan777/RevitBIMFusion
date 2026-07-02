@@ -87,6 +87,8 @@ YourProject/
 | PDFCreator | Optional fallback | Used only when installed; no PDFCreator registry access occurs when it is absent. |
 | Microsoft Print to PDF | Not supported | It is available in Windows 10/11, but it does not provide a stable app-level autosave profile for unattended Revit export. |
 
+> **Parallel processing tip:** the number of available virtual printers (`PDF24` + `PDF24-N` clones) should be **at least the number of concurrent Revit worker processes**. Each queue is held under an interprocess mutex for the whole export, so when workers outnumber printers, extra workers wait — up to 30 minutes — and print serially. Install additional `PDF24-N` clones to keep export parallel.
+
 ### DWG Notes
 
 - Each sheet is exported to a **separate DWG file**.
