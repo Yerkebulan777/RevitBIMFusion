@@ -30,6 +30,7 @@ public sealed class RevitDialogMonitor : IDisposable
         "Open",
         "Always Load",
         "Ignore and open the project",
+        "Игнорировать и продолжить открытие проекта",
         "No",
         "Do not save the project",
         "Relinquish all elements and worksets",

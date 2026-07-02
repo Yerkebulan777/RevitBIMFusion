@@ -206,6 +206,7 @@ Intentional differences:
 
 - RevitBIMFusion waits five seconds after the real window appears; RevitBatchProcessor polls and clicks immediately.
 - Known TaskDialog choices use their control IDs (`1001`/`1002`); other dialogs prefer the actual Win32 default button, so selection does not depend on UI language.
+- `TaskDialog_Unresolved_References` recognizes the English and Russian "Ignore" button text because both Win32 buttons report control ID `0`.
 - Ambiguous dialogs remain open for manual input instead of guessing.
 - RevitBatchProcessor contains incorrect `aceptarButtons[0]` indexing in the `closeLocalButtons` branches; do not copy those lines.
 
