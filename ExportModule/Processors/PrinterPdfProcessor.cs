@@ -20,14 +20,13 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
 {
     public override ExportType Type => ExportType.Pdf;
     private const string FileExtension = ".pdf";
-    private const string FolderName = "03_PDF";
 
     private static long _tempFileCounter;
 
     /// <summary>Доступен, если установлен хотя бы один виртуальный принтер.</summary>
     public override bool CanExport(UIDocument uidoc) => VirtualPrinterQueue.AnyPrinterInstalled();
 
-    protected override ExportResult ExportCore(Document doc, IReadOnlyCollection<SheetModel> sheets, ExportRequest request, string exportDir)
+    protected override ExportResult ExportCore(Document doc, IReadOnlyCollection<SheetModel> sheets, ExportRequest request)
     {
         string tempPath = Path.GetTempPath();
 
@@ -66,7 +65,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
         }
 
         // Шаг 5: Слить temp-файлы и вернуть результат
-        return MergeAndReturn(doc, exportDir, sheets.Count, groups.Count, printed, request.RevitFileName, errors);
+        return MergeAndReturn(doc, request.ExportDirectory, sheets.Count, groups.Count, printed, request.RevitFileName, errors);
     }
 
     private PrintManager SetupPrintManager(Document doc, VirtualPrinterBase printer, string tempPath)
@@ -194,7 +193,4 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
 
         return ExportResult.Failure($"No sheets printed. {errors.ToStringWithSummary("All groups failed")}");
     }
-
-    protected override string GetExportDirectory(ExportRequest request) =>
-        Path.Combine(request.BaseDirectory, FolderName);
 }

@@ -10,7 +10,7 @@ Exports the active Revit document to **PDF** through a virtual printer and iText
 
 | Topic | Resolution |
 |-------|-----------|
-| `GetExportDirectory` duplicated/inconsistent across the three processors | Resolved 2026-06-29 — `SheetProcessorBase.Execute` computes the path once and passes it to `ExportCore`; per-format folder differences (DWG subfolder vs flat PDF/NWC) are intentional |
+| `GetExportDirectory` duplicated/inconsistent across the three processors | Resolved 2026-07-02 — `ExportRequest.ExportDirectory` derives the complete format-specific path from `ExportType`; processors consume it directly |
 | `FileValidator.VerifyFileWithRetry` uses fixed-delay `Thread.Sleep`; proposal is exponential backoff | Declined — kept synchronous fixed delay; out of `ExportModule` scope, lives in `CommonUtils` |
 
 ## Structure
@@ -86,7 +86,7 @@ Ribbon: WorkerCommand
             в”њв”Ђ TaskFilePathResolver.TryResolve()  в†’ CLI args, or OpenFileDialog
             в”њв”Ђ TaskFileParser.Parse()         в†’ TaskFile
             в”њв”Ђ IBimTaskExecutor.Execute(app)  в†’ TaskExecutor (only implementation)
-            в”‚    в””в”Ђ ExportCoordinator.Export(uidoc, ExportType.Xxx, request)
+            в”‚    в””в”Ђ ExportCoordinator.Export(uidoc, request)
             в”‚         в”њв”Ђ IExportProcessor.CanExport()
             в”‚         в”њв”Ђ IExportProcessor.Execute(uidoc, request) -> ExportResult
             в”‚         в””в”Ђ ExplorerService.OpenFolder() on success when enabled
@@ -100,7 +100,7 @@ Worker drives it with the matching `CommandText` in the task file.
 ## PrinterPdfProcessor Flow
 
 ```
-PrinterPdfProcessor.ExportCore(doc, sheets, request, exportDir)
+PrinterPdfProcessor.ExportCore(doc, sheets, request)
   в”њв”Ђ CanExport(uidoc): at least one supported virtual printer is installed
   в”њв”Ђ VirtualPrinterQueue.TryAcquire(5 min)
   в”њв”Ђ SetupPrintManager(doc, printer, tempDir)
@@ -148,7 +148,7 @@ Every successful acquisition writes one unambiguous INF record: `Selected virtua
 
 ## Per-Group Printing and Custom Sizes
 
-`PrinterPdfProcessor` groups sheets by physical size and orientation, then applies the correct `PrintSetting` per group. This prevents A0/A4 or portrait/landscape sheets from being printed with one shared format. Color mode is **not** a grouping key: `ExportRequest.FromDocument` resolves it once via `CommonUtils.FileSystem.DirectoryLocator.IsColorEnabled(path)`, which checks the section suffix against the color-section list (AR/AS/APT and MEP: OV, VK, EOM, EM, PS, SS, OViK). Color sections print in color; other sections print black-line. Revit printer color mode is then applied once via `PrintSettingsManager.SetColorMode` before the group loop, not re-applied per group.
+`PrinterPdfProcessor` groups sheets by physical size and orientation, then applies the correct `PrintSetting` per group. This prevents A0/A4 or portrait/landscape sheets from being printed with one shared format. Color mode is **not** a grouping key: `ExportRequest.FromRevitPath` resolves it once via `CommonUtils.FileSystem.DirectoryLocator.IsColorEnabled(path)`, which checks the section suffix against the color-section list (AR/AS/APT and MEP: OV, VK, EOM, EM, PS, SS, OViK). Color sections print in color; other sections print black-line. Revit printer color mode is then applied once via `PrintSettingsManager.SetColorMode` before the group loop, not re-applied per group.
 
 1. `SetupPrintManager` selects the virtual printer driver via `PrintSettingsManager.EnsureSelected`. **Must run before any InSession writes** вЂ” `SelectNewPrintDriver` resets the InSession `PrintSetting` in Revit; any `ColorDepth` or other setting applied before driver selection is silently discarded.
 2. `PrintSettingsManager.SetColorMode(doc, isColorEnabled)` sets `ColorDepth` on the InSession `PrintSetting` once for the whole export (after driver selection).
@@ -204,7 +204,7 @@ All `PrinterApiWrapper` P/Invoke declarations use `SetLastError = true`. This ca
 
 ## Folder Conventions
 
-All processors write to `{BaseExportDirectory}\{FolderName}\`. `ExportRequest.FromDocument` sets the base directory through `DirectoryLocator.GetBaseExportDirectory(revitFilePath)`: for `...\01_PROJECT\{Section}\01_RVT\model.rvt` it returns `...\01_PROJECT\{Section}`. If the project convention is absent, it falls back to `{RevitFolder}\Export`.
+All processors use `ExportRequest.ExportDirectory`, derived from `ExportType`, `BaseDirectory`, and `RevitFileName`. `ExportRequest.FromRevitPath` sets the base directory through `DirectoryLocator.GetBaseDirectory(revitFilePath)`: for `...\01_PROJECT\{Section}\01_RVT\model.rvt` it returns `...\01_PROJECT\{Section}`. If the project convention is absent, it falls back to `{RevitFolder}\Export`.
 
 | Type | Folder | Output |
 |------|--------|--------|

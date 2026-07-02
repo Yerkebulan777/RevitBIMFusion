@@ -16,20 +16,20 @@ public class ExportCoordinator
         _processors = processors.ToDictionary(p => p.Type);
     }
 
-    public ExportResult Export(UIDocument uidoc, ExportType type, ExportRequest request)
+    public ExportResult Export(UIDocument uidoc, ExportRequest request)
     {
-        if (!_processors.TryGetValue(type, out IExportProcessor? processor))
+        if (!_processors.TryGetValue(request.Type, out IExportProcessor? processor))
         {
-            return ExportResult.Failure($"Processor for {type} not found");
+            return ExportResult.Failure($"Processor for {request.Type} not found");
         }
 
         if (!processor.CanExport(uidoc))
         {
-            _logger.LogWarning("{ExportType} export skipped: CanExport returned false", type);
-            return ExportResult.Failure($"{type} export skipped: preconditions not met");
+            _logger.LogWarning("{ExportType} export skipped: CanExport returned false", request.Type);
+            return ExportResult.Failure($"{request.Type} export skipped: preconditions not met");
         }
 
-        _logger.LogInformation("Starting {ExportType} export for {FileName}", type, request.RevitFileName);
+        _logger.LogInformation("Starting {ExportType} export for {FileName}", request.Type, request.RevitFileName);
 
         try
         {
@@ -54,7 +54,7 @@ public class ExportCoordinator
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
             // Проброс сохраняет исходный стек для ResultFile.ErrorDetails.
-            _logger.LogError(ex, "Export {ExportType} failed", type);
+            _logger.LogError(ex, "Export {ExportType} failed", request.Type);
             throw;
         }
     }

@@ -12,14 +12,13 @@ public sealed class NwcExportProcessor(ILogger<NwcExportProcessor> logger, NwcVi
 {
     public ExportType Type => ExportType.Nwc;
     private const string FileExtension = ".nwc";
-    private const string FolderName = "05_NWC";
 
     /// <summary>NWC не использует листы. Execute полностью переопределён.</summary>
     public ExportResult Execute(UIDocument uidoc, ExportRequest request)
     {
         logger.LogInformation("Starting NWC export for {FileName}", request.RevitFileName);
 
-        string exportDir = DirectoryLocator.EnsureCreated(Path.Combine(request.BaseDirectory, FolderName));
+        DirectoryLocator.EnsureCreated(request.ExportDirectory);
 
         (View3D? view, bool wasCreated) = viewService.PrepareForExport(uidoc.Document);
 
@@ -28,7 +27,7 @@ public sealed class NwcExportProcessor(ILogger<NwcExportProcessor> logger, NwcVi
             return ExportResult.Failure("Cannot create 3D view for NWC export.");
         }
 
-        string outputPath = Path.Combine(exportDir, $"{request.RevitFileName}{FileExtension}");
+        string outputPath = Path.Combine(request.ExportDirectory, $"{request.RevitFileName}{FileExtension}");
         bool succeeded = RunNwcExport(uidoc.Document, view, outputPath);
 
         viewService.CleanupFailedExport(uidoc.Document, view, wasCreated && !succeeded);

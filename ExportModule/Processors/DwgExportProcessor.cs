@@ -13,7 +13,6 @@ namespace ExportModule.Processors;
 public class DwgExportProcessor(ILogger<DwgExportProcessor> logger, SheetExportService sheetExportService) : SheetProcessorBase(logger)
 {
     public override ExportType Type => ExportType.Dwg;
-    private const string FolderName = "02_DWG";
 
     private static readonly DWGExportOptions _defaultDwgOptions = new()
     {
@@ -32,20 +31,17 @@ public class DwgExportProcessor(ILogger<DwgExportProcessor> logger, SheetExportS
         MergedViews = true,
     };
 
-    protected override string GetExportDirectory(ExportRequest request) =>
-        Path.Combine(request.BaseDirectory, FolderName, request.RevitFileName);
-
     // ────────────────────────────────────────────────────────────────────
     //  Оркестрация
     // ────────────────────────────────────────────────────────────────────
 
-    protected override ExportResult ExportCore(Document doc, IReadOnlyCollection<SheetModel> sheets, ExportRequest request, string exportDirectory)
+    protected override ExportResult ExportCore(Document doc, IReadOnlyCollection<SheetModel> sheets, ExportRequest request)
     {
         logger.LogInformation("Starting DWG export: file={File}, sheets={Count}", request.RevitFileName, sheets.Count);
 
-        SheetExportBatchResult batch = sheetExportService.ExportSheets(sheets, sheet => TryExportSingleSheet(doc, sheet, exportDirectory), request.StopOnFirstError);
+        SheetExportBatchResult batch = sheetExportService.ExportSheets(sheets, sheet => TryExportSingleSheet(doc, sheet, request.ExportDirectory), request.StopOnFirstError);
 
-        logger.LogInformation("DWG export done: {Exported}/{Total} sheets, output={Output}", batch.SuccessCount, batch.TotalCount, PathNormalizer.SanitizeForLog(exportDirectory));
+        logger.LogInformation("DWG export done: {Exported}/{Total} sheets, output={Output}", batch.SuccessCount, batch.TotalCount, PathNormalizer.SanitizeForLog(request.ExportDirectory));
 
         if (batch.Errors.HasErrors)
         {
@@ -54,7 +50,7 @@ public class DwgExportProcessor(ILogger<DwgExportProcessor> logger, SheetExportS
         }
 
         return batch.SuccessCount > 0
-            ? ExportResult.Success(exportDirectory)
+            ? ExportResult.Success(request.ExportDirectory)
             : ExportResult.Failure("No sheets were successfully exported to DWG");
     }
 

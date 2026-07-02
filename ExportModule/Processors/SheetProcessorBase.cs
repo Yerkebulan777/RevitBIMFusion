@@ -16,19 +16,16 @@ public abstract class SheetProcessorBase(ILogger logger) : IExportProcessor
 
     public virtual ExportResult Execute(UIDocument uidoc, ExportRequest request)
     {
-        string exportDirectory = GetExportDirectory(request);
-        exportDirectory = DirectoryLocator.EnsureCreated(exportDirectory);
-        logger.LogInformation("Exporting sheets to {ExportDirectory}", exportDirectory);
+        DirectoryLocator.EnsureCreated(request.ExportDirectory);
+        logger.LogInformation("Exporting sheets to {ExportDirectory}", request.ExportDirectory);
 
         List<SheetModel> sheets = [.. SheetModelHelper.GetSheetModels(uidoc.Document)];
 
         return sheets.Count == 0
             ? ExportResult.Failure("No valid sheets found for export")
-            : ExportCore(uidoc.Document, sheets, request, exportDirectory);
+            : ExportCore(uidoc.Document, sheets, request);
     }
 
-    protected abstract string GetExportDirectory(ExportRequest request);
-
-    protected abstract ExportResult ExportCore(Document doc, IReadOnlyCollection<SheetModel> sheets, ExportRequest request, string exportDirectory);
+    protected abstract ExportResult ExportCore(Document doc, IReadOnlyCollection<SheetModel> sheets, ExportRequest request);
 
 }
