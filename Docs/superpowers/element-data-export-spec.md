@@ -1,5 +1,11 @@
 # Element Data Export Specification
 
+> **Superseded** by [`Docs/superpowers/specs/2026-07-03-element-data-export-md-design.md`](specs/2026-07-03-element-data-export-md-design.md).
+> The SQLite-based design below was never adopted for `ExportType.Data` output —
+> the shipped implementation is an aggregated Markdown report grouped by
+> `(category, type)`, not a per-element/per-parameter SQLite dump. Kept for
+> historical context on the original TODO #14 requirements.
+
 **TODO #14 — Выгрузка информации по всем элементам для статистического анализа**
 
 ## Цель

@@ -168,7 +168,7 @@ Worker's `CommandPreparer.CleanupTempFiles` по-прежнему best-effort у
 Имя файла — `task_{projectName}_{commandId}.xml`, без `attemptToken`. Retry одной команды
 перезаписывает файл предыдущей попытки; если та ещё пишет файл в момент старта retry — возможна
 коллизия/stale result. Принятый trade-off ради 1:1 совпадения имени с эталоном (AddIn имя файла не
-парсит, путь читает из `args[3]`).
+парсит, путь получает из `REVITBIMFUSION_TASK_FILE`).
 
 ## Runtime Validation
 
@@ -202,8 +202,9 @@ result-файла» уже покрывает этот случай.
 | `status=failed` | `Failed` или retry через `ErrorClassifier` |
 | `status=cancelled` | `Failed` без retry |
 | Result XML битый или `status` неизвестен | `.bad`, затем `Failed` или retry |
-| Result XML отсутствует, exit code `0` | `Done` fallback |
-| Result XML отсутствует, exit code не `0` | `Failed` или retry |
+| Result XML отсутствует у Revit-команды | `Failed` или retry независимо от exit code |
+| Result XML отсутствует у console/wrapper-команды, exit code `0` | `Done` fallback |
+| Result XML отсутствует у console/wrapper-команды, exit code не `0` | `Failed` или retry |
 | Таймаут | процесс убивается, команда `Failed` |
 
 ## Поддерживаемые команды
@@ -213,7 +214,7 @@ result-файла» уже покрывает этот случай.
 | `PDF` | Export sheets to PDF | supported |
 | `DWG` | Export to AutoCAD DWG | supported |
 | `NWC` | Export to Navisworks NWC | supported |
-| `DATA` | Export element data snapshot to SQLite (`06_DATA/<model>.db`) | supported |
+| `DATA` | Export element data snapshot to Markdown, grouped by category+type (`06_DATA/<model>.md`) | supported |
 | `IFC` | Export to IFC | planned |
 | `BIMDOC` | BIM documentation | planned |
 | `CLASHREP` | Clash report | planned |
