@@ -54,7 +54,8 @@ public sealed class ElementDataExporter(ILogger<ElementDataExporter> logger)
 }
 ```
 
-- One `FilteredElementCollector` pass (`WhereElementIsNotElementType`), same as current code.
+- Category scope is restricted to `ParameterFilterElement.GetAllFilterableCategories()` — the Revit-standard "user-filterable" category set, excluding internal/system categories that would otherwise pollute the aggregate. Build an `ElementMulticategoryFilter` from that category-id collection and pass it to the collector.
+- Collector built via `Nice3point.Revit.Extensions` (`Nice3point.Revit.Extensions`, https://github.com/Nice3point/RevitExtensions — already a project dependency, see `RevitUtils/Helpers/ViewHelper.cs:272`'s `doc.CollectElements()` pattern), not raw `new FilteredElementCollector(doc)`: `doc.CollectElements().WherePasses(multicategoryFilter).WhereElementIsNotElementType()`.
 - Grouping key: `element.Category?.Name ?? "Uncategorized"`, `element.Name`/type name via existing type-name lookup (`Element.GetTypeId()` → `Document.GetElement` → `.Name`, matching what the current exporter already resolves for `type_name`).
 - Parameter names collected via `element.Parameters` (existing enumeration already used for the `parameters` table) — only `.Definition.Name` is kept, no value/storage-type extraction needed anymore.
 - No geometry (`volume`, `area`, `bounding_box_volume`) — not part of the aggregate, and computing it added cost with no consumer in this design.
