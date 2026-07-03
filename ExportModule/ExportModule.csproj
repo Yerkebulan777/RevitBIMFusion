@@ -19,8 +19,6 @@
         <PackageReference Include="iTextSharp">
             <!-- Подавляем NU1701: iTextSharp 5.5.13.5 - legacy .NET Framework пакет, но работает на .NET 8 -->
         </PackageReference>
-        <!-- SQLite для экспорта данных элементов (TODO #14). netstandard2.0 → все TFM. -->
-        <PackageReference Include="Microsoft.Data.Sqlite" />
     </ItemGroup>
 
     <ItemGroup>

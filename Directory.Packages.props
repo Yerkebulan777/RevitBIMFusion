@@ -28,7 +28,5 @@
     <!-- Polyfills (net4x) -->
     <PackageVersion Include="PolySharp" Version="1.15.0" />
     <PackageVersion Include="System.Memory" Version="4.6.3" />
-    <!-- SQLite for element data export (#14). 6.0.x — последняя версия с netstandard2.0 (net47/net48 compat) -->
-    <PackageVersion Include="Microsoft.Data.Sqlite" Version="6.0.35" />
   </ItemGroup>
 </Project>
