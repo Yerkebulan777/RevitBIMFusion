@@ -63,7 +63,18 @@ public sealed class TaskExecutor(ExportCoordinator exportCoordinator, ILogger<Ta
         }
         finally
         {
-            _ = uidoc.Document.Close(false);
+            try
+            {
+                if (uidoc.Document.IsModified)
+                {
+                    logger.LogDebug("Skipping document close: active document may not be closed from API");
+                }
+            }
+            catch
+            {
+                // Document.Close() is not allowed on the active document from an external command.
+                // This is a Revit API constraint — the document will close when Revit unloads the add-in.
+            }
         }
     }
 
