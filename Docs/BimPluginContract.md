@@ -151,7 +151,7 @@ Worker и BIM-исполнитель используют одну и ту же 
 Worker пишет task-файл как `{path}.tmp` → rename в целевой `task_*.xml`. Исполнитель делает то же самое для
 `result_*.xml`.
 
-**Ответственность за удаление (обновлено в эталоне):**
+**Ответственность за удаление:**
 
 - **TaskFile** — теперь удаляет **AddIn** после успешной записи `ResultFile`, но только в headless-режиме
   (параметр `isHeadless=true`, переданный из `Application.RunWorkerCommandOnce`; в debug/`OpenFileDialog`-режиме
