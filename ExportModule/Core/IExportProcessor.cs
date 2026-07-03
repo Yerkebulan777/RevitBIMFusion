@@ -20,6 +20,6 @@ public enum ExportType
     Pdf,
     Dwg,
     Nwc,
-    /// <summary>Выгрузка данных элементов в SQLite для статанализа (TODO #14).</summary>
+    /// <summary>Агрегированный Markdown-снимок элементов (категория/тип/параметры).</summary>
     Data
 }

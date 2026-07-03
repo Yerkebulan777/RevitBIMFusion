@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Replace the SQLite-based `ElementDataExporter` (`ExportType.Data` / `DATA` command) with a dependency-free, aggregated Markdown report — no `Microsoft.Data.Sqlite`, no per-element/per-parameter dump.
+**Goal:** Implement a dependency-free, aggregated Markdown report for `ExportType.Data` / `DATA` command — grouped by category and type, no per-element/per-parameter dump.
 
 **Architecture:** Split the current single `ElementDataExporter` class into two files by responsibility: a pure aggregation/formatting module (`ElementDataAggregator.cs`, no Revit API types, unit-testable) and a thin Revit-API glue class (`ElementDataExporter.cs`, collects elements and calls the aggregator). `DataExportProcessor` output extension changes from `.db` to `.md`.
 
@@ -11,7 +11,7 @@
 ## Global Constraints
 
 - Build must pass on all 3 gate configs before commit: `Debug.R19` (net47), `Debug.R23` (net48), `Debug.R26` (net8.0-windows7.0). Per `CLAUDE.md`.
-- No new non-stdlib runtime dependency for `ExportModule` (the whole point of this change is dropping `Microsoft.Data.Sqlite`). `Nice3point.Revit.Extensions` is already referenced — not new.
+- No new non-stdlib runtime dependency for `ExportModule`. `Nice3point.Revit.Extensions` is already referenced — not new.
 - Central Package Management (`Directory.Packages.props`, `ManagePackageVersionsCentrally=true`) — any new `PackageReference` needs a matching `PackageVersion` entry there; no inline `Version=` attributes on `PackageReference`.
 - Category scope restricted to `ParameterFilterElement.GetAllFilterableCategories()` via `ElementMulticategoryFilter` — per user requirement, not the full unfiltered element set.
 - Output format: single Markdown file per model, grouped by `(CategoryName, TypeName)`, columns `category | type | count | parameters` (parameter names only, no values), header block with `export_time` / `revit_file` / `total_elements`. Per `Docs/superpowers/specs/2026-07-03-element-data-export-md-design.md`.
@@ -35,7 +35,7 @@ This is the only task in this plan with no Revit API dependency — deliberately
 
 - [ ] **Step 1: Add xunit package versions to `Directory.Packages.props`**
 
-Add to the `<ItemGroup>` in `Directory.Packages.props` (after the `Microsoft.Data.Sqlite` line — which Task 4 will remove):
+Add to the `<ItemGroup>` in `Directory.Packages.props`:
 
 ```xml
 <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
@@ -344,7 +344,7 @@ public sealed class ElementDataExporter(ILogger<ElementDataExporter> logger)
 Run: `dotnet build RevitBIMFusion.sln -c "Debug.R19"`
 Run: `dotnet build RevitBIMFusion.sln -c "Debug.R23"`
 Run: `dotnet build RevitBIMFusion.sln -c "Debug.R26"`
-Expected: 0 errors on all three. (`Microsoft.Data.Sqlite` package is still present at this point — Task 4 removes it — so this only checks the new code compiles, not that the dependency is gone yet.)
+Expected: 0 errors on all three.
 
 - [ ] **Step 3: Commit**
 

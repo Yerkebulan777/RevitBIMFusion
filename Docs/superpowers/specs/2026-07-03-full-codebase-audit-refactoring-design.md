@@ -48,7 +48,7 @@
 ### 4. Documentation
 
 - Update `AGENTS.md`, `CLAUDE.md`, module guides, architecture, contract, user guide, comments, and XML documentation.
-- Remove stale references to `SectionColorResolver`, `ExplorerService`, SQLite DATA output, removed ribbon flows, obsolete signatures, and other superseded behavior found during the audit.
+- Remove stale references to `SectionColorResolver`, `ExplorerService`, removed ribbon flows, obsolete signatures, and other superseded behavior found during the audit.
 - Update or delete historical `Docs/superpowers` plans/specs that describe behavior no longer present. No historical exception is retained.
 - Keep one authoritative description for each current behavior and link to it instead of duplicating details.
 

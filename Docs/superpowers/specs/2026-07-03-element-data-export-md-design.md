@@ -1,10 +1,8 @@
 # Element Data Export — Markdown Aggregate (design)
 
-**Replaces:** `Docs/superpowers/element-data-export-spec.md` (SQLite-based, TODO #14). That spec is superseded by this one — SQLite is dropped in favor of a dependency-free aggregated Markdown report, sized for direct LLM consumption rather than per-element SQL analysis.
-
 ## Purpose
 
-Give a fast, no-dependency snapshot of a Revit model's element composition, aggregated so an LLM (or a human) can read the whole thing at once — not a full per-element/per-parameter dump (that was the old SQLite design's ~2M-row scale problem).
+Give a fast, no-dependency snapshot of a Revit model's element composition, aggregated so an LLM (or a human) can read the whole thing at once — grouped by category and type, not a full per-element/per-parameter dump.
 
 ## Format
 
@@ -32,8 +30,7 @@ Single Markdown file, one per exported model: `06_DATA/{revitFileName}.md`.
 
 ## Dependencies
 
-No package. `Microsoft.Data.Sqlite` is removed:
-- `Directory.Packages.props` — drop `Microsoft.Data.Sqlite` `PackageVersion`.
+No new package needed — `ElementDataExporter` uses only `System.*` and `Nice3point.Revit.Extensions` (already referenced).
 - `ExportModule/ExportModule.csproj` — drop the `PackageReference`.
 
 Output written via `File.WriteAllText` (stdlib only).
@@ -60,7 +57,7 @@ public sealed class ElementDataExporter(ILogger<ElementDataExporter> logger)
 - Parameter names collected via `element.Parameters` (existing enumeration already used for the `parameters` table) — only `.Definition.Name` is kept, no value/storage-type extraction needed anymore.
 - No geometry (`volume`, `area`, `bounding_box_volume`) — not part of the aggregate, and computing it added cost with no consumer in this design.
 - `ExportRequest.ExportFolderName` for `ExportType.Data` stays `"06_DATA"` — no change there.
-- Output extension changes from `.sqlite`/whatever the current path builder used to `.md`. Check `TaskExecutor`/`ExportCoordinator` for where the output path/extension is constructed for `ExportType.Data` and update it there.
+- Output extension is `.md`.
 
 ## Error handling
 
@@ -75,7 +72,7 @@ One `Assert`-based self-check (per `ponytail` convention) covering the pure grou
 ## Docs to update in the same change
 
 - `Docs/superpowers/element-data-export-spec.md` — mark superseded, point to this file (or delete and fold the historical note into this doc — implementer's call, keep it small).
-- `Docs/BimPluginContract.md` §"Поддерживаемые команды" — `DATA` row description already says "Export element data snapshot to SQLite" — update to reflect Markdown output.
+- `Docs/BimPluginContract.md` §"Поддерживаемые команды" — verify `DATA` row description reflects Markdown output.
 - `WorkerBridge/AGENTS.md` — no functional change needed there (still references `DATA` in `_commandMap`, format detail lives in the contract doc).
 
 ## Out of scope

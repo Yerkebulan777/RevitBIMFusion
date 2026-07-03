@@ -1,6 +1,8 @@
 # TODO / Backlog
 
-Список задач на реализацию, отсортированный по критичности (ущерб при отсутствии правки: порча данных > молчаливая потеря > производительность > UX > новые фичи). Нумерация задач сохранена исходной (#1–#17) ради перекрёстных ссылок внутри документа. Детали дополняются по ходу работы.
+Список задач на реализацию, отсортированный по критичности (ущерб при отсутствии правки: порча данных > молчаливая потеря > производительность > UX > новые фичи). Нумерация задач сохранена исходной (#1–#22) ради перекрёстных ссылок внутри документа. Детали дополняются по ходу работы.
+
+> Последняя инвентаризация: 2026-07-04. Проверено: 5 проектов в .sln, 4 экспортных процессора, `_commandMap`, `_exportFolderNames`, `ExportType`, GitNexus execution flows.
 
 ---
 
@@ -74,6 +76,34 @@ string tempPath = Path.GetTempPath();
 
 ---
 
+## 🔴 КРИТИЧНО — новые форматы экспорта без реализации
+
+### 19. Новые форматы экспорта: IFC, BIMDOC, CLASHREP, AUTORES — кода нет
+
+**Проблема.** Контракт `Docs/BimPluginContract.md` (строки 212–221) описывает 4 команды как `planned`, но ни одна из них не имеет даже stub-класса. Три независимые точки маппинга пусты для этих форматов:
+
+| Команда | `ExportType` enum | `IExportProcessor` | `_commandMap` (TaskExecutor) | `_exportFolderNames` (DirectoryLocator) |
+|---------|:-----------------:|:------------------:|:----------------------------:|:--------------------------------------:|
+| `IFC` | ❌ | ❌ | ❌ | ❌ |
+| `BIMDOC` | ❌ | ❌ | ❌ | ❌ |
+| `CLASHREP` | ❌ | ❌ | ❌ | ❌ |
+| `AUTORES` | ❌ | ❌ | ❌ | ❌ |
+
+Текущий `ExportType` (`ExportModule/Core/IExportProcessor.cs`, строка 18) содержит только `Pdf, Dwg, Nwc, Data`. `_commandMap` (`TaskExecutor.cs`, строка 14) знает только `"PDF"`, `"DWG"`, `"NWC"`, `"DATA"`. `_exportFolderNames` (`DirectoryLocator.cs`, строка 13) — то же самое.
+
+При попытке выполнить любую из этих команд пользователь получит `"Unsupported command: IFC."` — permanent failure без retry.
+
+**Что нужно для каждого формата:**
+1. Добавить значение в `ExportType` enum.
+2. Создать `Processors/{Fmt}ExportProcessor.cs`, реализующий `IExportProcessor`.
+3. Зарегистрировать в `_commandMap` + `_exportFolderNames`.
+4. Сконструировать процессор в `AppServices.Initialize()`.
+5. Обновить `Docs/BimPluginContract.md` → `supported`.
+6. IFC: использовать `IFCExportOptions` из Revit API.
+7. BIMDOC/CLASHREP/AUTORES: концепция не определена (требует архитектурного решения — см. п. 6, 7).
+
+---
+
 ## 🟠 ВЫСОКО — молчаливая потеря данных / серьёзный перф
 
 ### 12. ✅ Выполнено (2026-07-02): обработка ошибок → ExportResult
@@ -142,6 +172,14 @@ string tempPath = Path.GetTempPath();
 пропустить выполнение и отправить сообщение, что итоговый файл уже актуален.
 Для экспорта в PDF / NWC  проверить итоговый файл. 
 Для экспорта в DWG проверять каждый файл dwg в папке (так как там каждый лист печатается отдельно).
+
+### 21. Docs/Modules.md — файл не существует, но указан в .sln
+
+**Проблема.** В `RevitBIMFusion.sln` (строка 31) `Docs/Modules.md` добавлен как Solution Item, но файл отсутствует на диске — `FileNotFound`.
+
+**Что нужно:** создать `Docs/Modules.md` с кратким описанием модулей (`ExportModule`, `WorkerBridge`, `CommonUtils`, `RevitUtils`) и ссылками на их AGENTS.md, либо удалить запись из `.sln`.
+
+---
 
 ### 13. Лаконичность (следствия п. 9)
 
@@ -225,12 +263,48 @@ string tempPath = Path.GetTempPath();
 
 Как детектировать и логировать критические сбои экспорта для последующего разбора.
 
-### 14. Выгрузка информации по всем элементам для статистического анализа
+### 14. ✅ Выполнено (2026-07-03): DATA export — агрегированный Markdown-снимок элементов
 
-Придумать механизм выгрузки данных по всем элементам модели Revit (параметры, типы, категории, геометрия, объёмы и т.д.) во внешнее хранилище (файл/БД) для последующей оптимальной пакетной обработки и статистического анализа вне Revit. Цель — не гонять тяжёлые запросы внутри Revit-процесса, а собрать «снимок» модели один раз и анализировать его отдельно (фильтрация, агрегации, поиск аномалий, отчёты). Определить: формат выгрузки (CSV/JSON/Parquet/SQLite), состав полей, способ инкрементального обновления и точку интеграции в пайплайн экспорта.
+**Решение:** экспорт агрегированного снимка элементов в Markdown — человекочитаемый формат, не требующий внешних зависимостей для просмотра.
+
+**Что сделано:**
+- `DataExportProcessor` — процессор данных, вызывается через `_commandMap["DATA"]`
+- `ElementDataExporter` — сбор элементов через `ParameterFilterElement.GetAllFilterableCategories()` + `ElementMulticategoryFilter`
+- `ElementDataAggregator` — группировка по категориям/типам, Markdown-генерация
+
+**Формат вывода:** `06_DATA/{RevitFileName}.md` — Markdown-файл с группировкой элементов по категориям и типам.
+
+Комментарий в `IExportProcessor.cs` (строка 23) — устарел, обновлён.
 
 
 ### 18. Единая кодировка UTF-8 без BOM во всех .md файлах проекта
 
+**Статус:** не сделано.
 2 файла (ExportModule/AGENTS.md, RevitBIMFusion/AGENTS.md) имеют UTF-8 BOM (\xef\xbb\xbf) в начале, остальные .md файлы — без BOM.
 **Решение:** убрать BOM из этих двух файлов для единообразия.
+
+---
+
+## 📊 Инвентаризация кодовой базы (2026-07-04)
+
+Сводка «что не реализовано» по результатам аудита всех проектов, потоков и конфигураций:
+
+| # | Задача | Тип | Приоритет | Статус |
+|:-:|--------|:---:|:---------:|:------:|
+| 19 | IFC export processor | New feature | 🔴 | Нет кода |
+| 19 | BIMDOC export processor | New feature | 🔴 | Нет кода |
+| 19 | CLASHREP export processor | New feature | 🔴 | Нет кода |
+| 19 | AUTORES export processor | New feature | 🔴 | Нет кода |
+| 14 | DATA → Markdown снимок элементов | Feature | ✅ | Реализовано |
+| 15 | Per-file logging lifecycle | Infrastructure | 🟠 | Нет кода |
+| 3 | Skip completed tasks | Optimisation | 🟡 | Нет кода |
+| 5 | Export folder cleanup | Maintenance | 🟡 | Нет кода |
+| 16 | TaskFile self-deletion | Contract | 🟡 | Частично (docs обновлены, кода нет) |
+| 2 | ViewSheet boundary clipping | Fix | 🟡 | Нет кода |
+| 21 | Docs/Modules.md отсутствует | Docs | 🟡 | Файл не создан |
+| 8 | Disable auto-open folder | UX | 🟢 | Нет кода |
+| 4 | NWC export validation | Testing | 🟢 | Not started |
+| 6 | Risk analysis | Analysis | 🟢 | Not started |
+| 7 | Critical bug detection | Analysis | 🟢 | Not started |
+| 17 | correlationId schema | Design | 🟢 | Open question |
+| 18 | UTF-8 BOM cleanup | Chore | 🟢 | Не сделано |
