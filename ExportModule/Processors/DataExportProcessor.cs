@@ -6,11 +6,11 @@ using Microsoft.Extensions.Logging;
 
 namespace ExportModule.Processors;
 
-/// <summary>Экспорт данных элементов в SQLite для статистического анализа.</summary>
+/// <summary>Экспорт агрегированного снимка элементов в Markdown для анализа.</summary>
 public sealed class DataExportProcessor(ILogger<DataExportProcessor> logger, ElementDataExporter exporter) : IExportProcessor
 {
     public ExportType Type => ExportType.Data;
-    private const string FileExtension = ".db";
+    private const string FileExtension = ".md";
 
     public ExportResult Execute(UIDocument uidoc, ExportRequest request)
     {
