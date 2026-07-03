@@ -16,6 +16,7 @@ public sealed class TaskExecutor(ExportCoordinator exportCoordinator, ILogger<Ta
         ["PDF"] = ExportType.Pdf,
         ["DWG"] = ExportType.Dwg,
         ["NWC"] = ExportType.Nwc,
+        ["DATA"] = ExportType.Data,
     };
 
     public ResultFile Execute(UIApplication application, TaskFile task)
@@ -56,7 +57,14 @@ public sealed class TaskExecutor(ExportCoordinator exportCoordinator, ILogger<Ta
         logger.LogInformation("Revit file opened: {Path}", task.FilePath);
         LinkHelper.CheckAndRemoveUnloadedLinks(uidoc.Document, logger);
 
-        return ExecuteExport(uidoc, exportType, true, task.FilePath);
+        try
+        {
+            return ExecuteExport(uidoc, exportType, true, task.FilePath);
+        }
+        finally
+        {
+            uidoc.Document.Close(false);
+        }
     }
 
     private ResultFile ExecuteExport(UIDocument uidoc, ExportType exportType, bool stopOnFirstError, string revitFilePath)

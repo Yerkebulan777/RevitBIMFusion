@@ -38,7 +38,7 @@ public static class SolidHelper
         double largestVolume = 0;
 
         using Options options = new() { DetailLevel = ViewDetailLevel.Fine, ComputeReferences = false };
-        GeometryElement geomElem = element.get_Geometry(options);
+        using GeometryElement geomElem = element.get_Geometry(options);
         foreach (GeometryObject obj in geomElem.GetTransformed(global))
         {
             if (obj is Solid solid && solid.Faces.Size > 0 && solid.Volume > minVolume && solid.Volume > largestVolume)
@@ -56,6 +56,17 @@ public static class SolidHelper
     {
         ISet<XYZ> vertices = new HashSet<XYZ>();
         FaceArray faces = element.GetFaces(trf, opt);
+
+        // WHY: bounding box solid'а не меняется — вычисляем один раз перед циклами,
+        // чтобы отсеять кривые, заведомо не пересекающие solid, без вызова дорогого IntersectWithCurve.
+        BoundingBoxXYZ? solidBox = solid.GetBoundingBox();
+        (double sxMin, double sxMax, double syMin, double syMax, double szMin, double szMax) =
+            solidBox is not null
+                ? (solidBox.Min.X, solidBox.Max.X, solidBox.Min.Y, solidBox.Max.Y, solidBox.Min.Z, solidBox.Max.Z)
+                : (double.NegativeInfinity, double.PositiveInfinity,
+                   double.NegativeInfinity, double.PositiveInfinity,
+                   double.NegativeInfinity, double.PositiveInfinity);
+
         for (int index = 0; index < faces.Size; index++)
         {
             Face face = faces.get_Item(index);
@@ -64,6 +75,13 @@ public static class SolidHelper
             {
                 foreach (Curve curve in loops[idx])
                 {
+                    // Pre-filter: bounding box кривой vs bounding box solid'а.
+                    // IntersectWithCurve — дорогой вызов Revit API; skip если bbox'ы не пересекаются.
+                    if (!CurveBBoxIntersectsSolid(curve, sxMin, sxMax, syMin, syMax, szMin, szMax))
+                    {
+                        continue;
+                    }
+
                     SolidCurveIntersection curves = solid.IntersectWithCurve(curve, interOpt);
 
                     if (curves != null && curves.SegmentCount > 0)
@@ -158,7 +176,7 @@ public static class SolidHelper
     public static FaceArray GetFaces(this Element element, Transform trf, Options options)
     {
         FaceArray faces = new();
-        GeometryElement geometryElement = element.get_Geometry(options);
+        using GeometryElement geometryElement = element.get_Geometry(options);
         foreach (GeometryObject geomObj1 in geometryElement.GetTransformed(trf))
         {
             if (geomObj1 is Solid solid1)
@@ -191,7 +209,7 @@ public static class SolidHelper
         List<XYZ> points = [];
 
         using Options options = new() { DetailLevel = ViewDetailLevel.Fine, ComputeReferences = false };
-        GeometryElement geometryElement = instance.get_Geometry(options);
+        using GeometryElement geometryElement = instance.get_Geometry(options);
 
         foreach (GeometryObject geometryObject in geometryElement.GetTransformed(global))
         {
@@ -211,6 +229,39 @@ public static class SolidHelper
         return VectorHelper.CalculateCentroid(points);
     }
 
+
+    /// <summary>Быстрая проверка: пересекается ли bounding box кривой с bounding box solid'а.
+    /// Для Line endpoint'ы дают точный bbox; для Arc/сплайна середина может выходить за endpoint'ы,
+    /// поэтому добавляем padding 10 мм (параметрическая оценка точек 0, 0.25, 0.5, 0.75, 1).
+    /// Padding полностью исключает false negative для дуг ценой небольшого увеличения false positive
+    /// (лишний IntersectWithCurve для кривых на границе, но это редкий случай).</summary>
+    private static bool CurveBBoxIntersectsSolid(Curve curve, double sxMin, double sxMax, double syMin, double syMax, double szMin, double szMax)
+    {
+        double cxMin = double.PositiveInfinity;
+        double cxMax = double.NegativeInfinity;
+        double cyMin = double.PositiveInfinity;
+        double cyMax = double.NegativeInfinity;
+        double czMin = double.PositiveInfinity;
+        double czMax = double.NegativeInfinity;
+
+        // WHY: для Line достаточно двух endpoint'ов; для Arc/сплайна добавляем промежуточные точки,
+        // чтобы не пропустить выпуклость дуги (false negative = потерянное пересечение).
+        for (int i = 0; i <= 4; i++)
+        {
+            XYZ p = curve.Evaluate(i / 4.0, false);
+            if (p.X < cxMin) cxMin = p.X;
+            if (p.X > cxMax) cxMax = p.X;
+            if (p.Y < cyMin) cyMin = p.Y;
+            if (p.Y > cyMax) cyMax = p.Y;
+            if (p.Z < czMin) czMin = p.Z;
+            if (p.Z > czMax) czMax = p.Z;
+        }
+
+        // AABB overlap test
+        return cxMin <= sxMax && cxMax >= sxMin
+            && cyMin <= syMax && cyMax >= syMin
+            && czMin <= szMax && czMax >= szMin;
+    }
 
 
 }

@@ -16,6 +16,7 @@ public sealed record ExportRequest
         ExportType.Pdf => "03_PDF",
         ExportType.Dwg => "02_DWG",
         ExportType.Nwc => "05_NWC",
+        ExportType.Data => "06_DATA",
         _ => throw new InvalidOperationException($"Unsupported export exportType: {ExportType}"),
     };
 

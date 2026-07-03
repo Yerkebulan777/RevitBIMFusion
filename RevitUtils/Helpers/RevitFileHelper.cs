@@ -56,6 +56,7 @@ public static class RevitFileHelper
             if (activeDocument != null && activeDocument.Close(false))
             {
                 uiapp.Application.PurgeReleasedAPIObjects();
+                // Даём спулеру и Revit API освободить COM-ссылки перед Kill; 100 мс достаточно на всех TFM
                 Thread.Sleep(100);
             }
         }

@@ -11,7 +11,6 @@ namespace RevitUtils.Helpers;
 
 public static class ViewHelper
 {
-    #region 3dView
 
     public static View3D Create3DView(Document doc, string viewName, ILogger? logger = null)
     {
@@ -62,10 +61,7 @@ public static class ViewHelper
         return Create3DView(doc, viewName);
     }
 
-    #endregion
 
-
-    #region PlanView
 
     public static ViewPlan? GetPlanByLevel(UIDocument uidoc, Level level, string prefix = "Preview")
     {
@@ -106,10 +102,7 @@ public static class ViewHelper
         return floorPlan!;
     }
 
-    #endregion
 
-
-    #region Settings
 
     public static void SetViewSettings(Document doc, View view, ViewDiscipline discipline, DisplayStyle style, ViewDetailLevel detail, ILogger? logger = null)
     {
@@ -142,10 +135,8 @@ public static class ViewHelper
 
     }
 
-    #endregion
 
 
-    #region ZoomInView
     public static void ZoomElementInView(UIDocument uidoc, View view, BoundingBoxXYZ box)
     {
         UIView? uiview = uidoc.GetOpenUIViews().FirstOrDefault(v => v.ViewId.Equals(view.Id));
@@ -154,10 +145,9 @@ public static class ViewHelper
             uiview?.ZoomAndCenterRectangle(box.Min, box.Max);
         }
     }
-    #endregion
 
 
-    #region BoundingBox
+
     public static BoundingBoxXYZ CreateBoundingBox(XYZ centroid, double offset = 7)
     {
         BoundingBoxXYZ bbox = new();
@@ -186,10 +176,8 @@ public static class ViewHelper
         return bbox;
     }
 
-    #endregion
 
 
-    #region Categories
 
     public static void SetCategoriesToVisible(Document doc, View view, IList<BuiltInCategory>? toHide = default, ILogger? logger = null)
     {
@@ -275,10 +263,8 @@ public static class ViewHelper
         return false;
     }
 
-    #endregion
 
 
-    #region CustomColor
     public static ElementId GetSolidFillPatternId(Document doc)
     {
         ElementId solidFillPatternId = ElementId.InvalidElementId;
@@ -294,19 +280,8 @@ public static class ViewHelper
         return solidFillPatternId;
     }
 
-    #endregion
 
 
-    #region Colorize
-
-
-    //    }
-    //}
-
-    #endregion
-
-
-    #region ViewFilter
 
     public static void CreateViewFilter(Document doc, View view, Element elem, ElementFilter filter)
     {
@@ -341,10 +316,7 @@ public static class ViewHelper
         return categories;
     }
 
-    #endregion
 
-
-    #region ViewSheet
 
     public static void OpenView(UIDocument uidoc, View view, ILogger? logger = null)
     {
@@ -392,7 +364,6 @@ public static class ViewHelper
         }
     }
 
-    #endregion
 
 
     public static void CropAroundRoom(Room room, View view)

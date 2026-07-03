@@ -48,13 +48,18 @@ public static class AppServices
             LoggerFactory.CreateLogger<NwcExportProcessor>(),
             nwcViewService);
 
+        var dataExporter = new ElementDataExporter(LoggerFactory.CreateLogger<ElementDataExporter>());
+        var dataProcessor = new DataExportProcessor(
+            LoggerFactory.CreateLogger<DataExportProcessor>(),
+            dataExporter);
+
         var pdfProcessor = new PrinterPdfProcessor(
             LoggerFactory.CreateLogger<PrinterPdfProcessor>(),
             sheetExportService,
             paperSizeManager);
 
         // ── 3. Координатор ─────────────────────────────────────
-        IExportProcessor[] processors = [dwgProcessor, nwcProcessor, pdfProcessor];
+        IExportProcessor[] processors = [dwgProcessor, nwcProcessor, pdfProcessor, dataProcessor];
         var exportCoordinator = new ExportCoordinator(processors, LoggerFactory.CreateLogger<ExportCoordinator>());
 
         // ── 4. Исполнитель WorkerBridge ────────────────────────

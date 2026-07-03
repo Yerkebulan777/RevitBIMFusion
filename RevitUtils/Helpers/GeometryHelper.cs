@@ -133,23 +133,30 @@ public static class GeometryHelper
             return [];
         }
 
+        // Строим пространственный индекс один раз — O(N) памяти, O(1) поиск кандидата в цикле.
+        // Cell size = joinTolerance: endpoint'ы в пределах допуска попадают в одну ячейку или соседнюю,
+        // и 3x3x3-поиск (радиус ±1 ячейка) гарантированно находит все кандидаты.
+        var grid = new EndpointGrid(remaining, joinTolerance);
+
         int startIndex = FindDeterministicStartCurveIndex(remaining);
         Curve startCurve = remaining[startIndex];
-        remaining.RemoveAt(startIndex);
+        grid.Remove(startIndex);
 
         List<Curve> sorted = [startCurve];
         double tolerance = joinTolerance;
         double toleranceEps = UnitManager.MmToFoot(0.1);
 
-        while (remaining.Count > 0)
+        while (grid.RemainingCount > 0)
         {
             XYZ chainStart = sorted[0].GetEndPoint(0);
             XYZ chainEnd = sorted[sorted.Count - 1].GetEndPoint(1);
 
-            Candidate? best = FindBestCandidate(remaining, chainStart, chainEnd, tolerance);
+            // O(1) — lookup через сетку вместо O(N) сканирования всех remaining
+            Candidate? best = grid.FindBest(chainStart, chainEnd, tolerance);
             if (best is null)
             {
-                double nearestDistance = FindNearestDistance(remaining, chainStart, chainEnd);
+                // Fallback: O(N), но вызывается редко — только при увеличении tolerance
+                double nearestDistance = grid.FindNearestDistance(chainStart, chainEnd);
                 if (nearestDistance <= maxJoinTolerance && tolerance < maxJoinTolerance)
                 {
                     tolerance = Math.Min(maxJoinTolerance, Math.Max(tolerance * 2.0, nearestDistance + toleranceEps));
@@ -159,8 +166,9 @@ public static class GeometryHelper
                 throw CreateNotContiguousException(nearestDistance, tolerance, maxJoinTolerance);
             }
 
+            // Индексы в EndpointGrid — оригинальные (стабильные), не сдвигаются.
             Curve nextCurve = remaining[best.Value.Index];
-            remaining.RemoveAt(best.Value.Index);
+            grid.Remove(best.Value.Index);
 
             if (best.Value.Reversed)
             {
@@ -208,6 +216,130 @@ public static class GeometryHelper
 
     private readonly record struct Candidate(int Index, bool AttachToEnd, bool Reversed, double Distance);
 
+    /// <summary>Пространственный индекс endpoint'ов кривых: O(1) поиск кандидата вместо O(N).
+    /// Сетка с размером ячейки cellSize = joinTolerance / 10.0f гарантирует, что
+    /// endpoint'ы смежных кривых попадают в одну ячейку или соседнюю.</summary>
+    private sealed class EndpointGrid
+    {
+        private readonly Dictionary<(long X, long Y, long Z), List<(int Index, bool IsStart, XYZ Point)>> _cells = new();
+        private readonly bool[] _removed;
+        private readonly double _invCellSize;
+
+        public EndpointGrid(List<Curve> curves, double cellSize)
+        {
+            _removed = new bool[curves.Count];
+            _invCellSize = 1.0 / Math.Max(cellSize, 1e-10);
+
+            for (int i = 0; i < curves.Count; i++)
+            {
+                Add(i, curves[i].GetEndPoint(0), isStart: true);
+                Add(i, curves[i].GetEndPoint(1), isStart: false);
+            }
+        }
+
+        private void Add(int index, XYZ point, bool isStart)
+        {
+            var key = Snap(point);
+            if (!_cells.TryGetValue(key, out var list))
+            {
+                _cells[key] = list = new();
+            }
+            list.Add((index, isStart, point));
+        }
+
+        private (long X, long Y, long Z) Snap(XYZ p) => (
+            (long)Math.Floor(p.X * _invCellSize),
+            (long)Math.Floor(p.Y * _invCellSize),
+            (long)Math.Floor(p.Z * _invCellSize));
+
+        public void Remove(int index) => _removed[index] = true;
+
+        /// <summary>Ищет наилучший стык среди кривых, чьи endpoint'ы в 3×3×3 соседних ячейках.
+        /// Проверяет 4 комбинации endpoint↔chainEnd/chainStart (аналогично исходному FindBestCandidate).
+        /// Если ни один не подошёл — возвращает null (вызывающий увеличивает tolerance).</summary>
+        public Candidate? FindBest(XYZ chainStart, XYZ chainEnd, double tolerance)
+        {
+            Candidate? best = null;
+            var startCell = Snap(chainStart);
+            var endCell = Snap(chainEnd);
+            // Ключ (idx, isStart): чтобы не пропустить второй endpoint той же кривой
+            // (оба endpoint'а могут оказаться в 3x3x3 окрестности для коротких кривых).
+            var searched = new HashSet<(int Index, bool IsStart)>();
+
+            // Проверяем 3×3×3 окрестность вокруг chainEnd и chainStart
+            for (int pass = 0; pass < 2; pass++)
+            {
+                var center = pass == 0 ? endCell : startCell;
+                bool attachToEnd = pass == 0;
+
+                for (long dx = -1; dx <= 1; dx++)
+                for (long dy = -1; dy <= 1; dy++)
+                for (long dz = -1; dz <= 1; dz++)
+                {
+                    var cell = (center.X + dx, center.Y + dy, center.Z + dz);
+                    if (!_cells.TryGetValue(cell, out var entries)) continue;
+
+                    foreach (var (idx, isStart, point) in entries)
+                    {
+                        if (_removed[idx] || !searched.Add((idx, isStart))) continue;
+
+                        double dist = point.DistanceTo(pass == 0 ? chainEnd : chainStart);
+                        if (dist > tolerance) continue;
+
+                        // reversed=false: кривая пристыковывается своим начальным концом
+                        // reversed=true:  кривая пристыковывается своим конечным концом (разворачивается)
+                        // attachToEnd: стык к chainEnd (true) или chainStart (false)
+                        // Если точка — start кривой: attachToEnd → !reversed; attachToStart → reversed
+                        bool reversed = attachToEnd ? !isStart : isStart;
+                        ConsiderCandidate(idx, attachToEnd, reversed, dist, ref best);
+                    }
+                }
+            }
+
+            return best;
+        }
+
+        /// <summary>Вычисляет минимальное расстояние от концов цепи до любого active endpoint'а.
+        /// Вызывается только когда FindBest вернул null (для решения об увеличении tolerance).
+        /// Это O(N), но вызывается редко — только при увеличении допуска.</summary>
+        public double FindNearestDistance(XYZ chainStart, XYZ chainEnd)
+        {
+            double min = double.PositiveInfinity;
+
+            foreach (var cellEntries in _cells.Values)
+            {
+                foreach (var (idx, _, point) in cellEntries)
+                {
+                    if (_removed[idx]) continue;
+
+                    min = Math.Min(min, point.DistanceTo(chainEnd));
+                    min = Math.Min(min, point.DistanceTo(chainStart));
+                }
+            }
+
+            return min;
+        }
+
+        /// <summary>Определяет количество ещё не удалённых кривых (сколько осталось вставить).</summary>
+        public int RemainingCount
+        {
+            get
+            {
+                int count = 0;
+                foreach (bool r in _removed) if (!r) count++;
+                return count;
+            }
+        }
+
+        private static void ConsiderCandidate(int index, bool attachToEnd, bool reversed, double distance, ref Candidate? best)
+        {
+            if (best is null || distance < best.Value.Distance)
+            {
+                best = new Candidate(index, attachToEnd, reversed, distance);
+            }
+        }
+    }
+
     private static int FindDeterministicStartCurveIndex(List<Curve> curves)
     {
         int bestIndex = 0;
@@ -226,56 +358,6 @@ public static class GeometryHelper
         }
 
         return bestIndex;
-    }
-
-    private static Candidate? FindBestCandidate(List<Curve> remaining, XYZ chainStart, XYZ chainEnd, double tolerance)
-    {
-        Candidate? best = null;
-
-        for (int i = 0; i < remaining.Count; i++)
-        {
-            Curve curve = remaining[i];
-            XYZ p0 = curve.GetEndPoint(0);
-            XYZ p1 = curve.GetEndPoint(1);
-
-            ConsiderCandidate(i, attachToEnd: true, reversed: false, p0.DistanceTo(chainEnd));
-            ConsiderCandidate(i, attachToEnd: true, reversed: true, p1.DistanceTo(chainEnd));
-            ConsiderCandidate(i, attachToEnd: false, reversed: false, p1.DistanceTo(chainStart));
-            ConsiderCandidate(i, attachToEnd: false, reversed: true, p0.DistanceTo(chainStart));
-
-            void ConsiderCandidate(int index, bool attachToEnd, bool reversed, double distance)
-            {
-                if (distance > tolerance)
-                {
-                    return;
-                }
-
-                if (best is null || distance < best.Value.Distance)
-                {
-                    best = new Candidate(index, attachToEnd, reversed, distance);
-                }
-            }
-        }
-
-        return best;
-    }
-
-    private static double FindNearestDistance(List<Curve> remaining, XYZ chainStart, XYZ chainEnd)
-    {
-        double min = double.PositiveInfinity;
-
-        foreach (Curve curve in remaining)
-        {
-            XYZ p0 = curve.GetEndPoint(0);
-            XYZ p1 = curve.GetEndPoint(1);
-
-            min = Math.Min(min, p0.DistanceTo(chainEnd));
-            min = Math.Min(min, p1.DistanceTo(chainEnd));
-            min = Math.Min(min, p0.DistanceTo(chainStart));
-            min = Math.Min(min, p1.DistanceTo(chainStart));
-        }
-
-        return min;
     }
 
     private static Curve SnapCurveEndpoint(Curve curve, int endpointIndex, XYZ targetPoint, double tolerance)

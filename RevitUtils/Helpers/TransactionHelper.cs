@@ -18,7 +18,7 @@ public static class TransactionHelper
                     action?.Invoke();
                     _ = trx.Commit();
                 }
-                catch (Exception ex)
+                catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
                 {
                     logger?.LogError(ex, "Transaction '{Name}' failed", name);
                     throw;

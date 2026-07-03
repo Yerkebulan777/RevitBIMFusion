@@ -1,10 +1,9 @@
 using Autodesk.Revit.UI;
-using CommonUtils.FileSystem;
 using Microsoft.Extensions.Logging;
 
 namespace ExportModule.Core;
 
-public class ExportCoordinator(IEnumerable<IExportProcessor> processors, ILogger<ExportCoordinator> logger)
+public sealed class ExportCoordinator(IEnumerable<IExportProcessor> processors, ILogger<ExportCoordinator> logger)
 {
     private readonly ILogger<ExportCoordinator> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     private readonly Dictionary<ExportType, IExportProcessor> _processors = processors.ToDictionary(p => p.Type);
@@ -27,20 +26,6 @@ public class ExportCoordinator(IEnumerable<IExportProcessor> processors, ILogger
         try
         {
             ExportResult result = processor.Execute(uidoc, request);
-
-            if (result.IsSuccess && !string.IsNullOrEmpty(result.OutputPath))
-            {
-                // Для файла открываем родительскую папку.
-                string outputPath = result.OutputPath;
-                string folderToOpen = Directory.Exists(outputPath) ? outputPath
-                    : Path.GetDirectoryName(outputPath) ?? string.Empty;
-
-                if (!string.IsNullOrEmpty(folderToOpen))
-                {
-                    ExplorerService.OpenFolder(folderToOpen);
-                }
-            }
-
             return result;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)

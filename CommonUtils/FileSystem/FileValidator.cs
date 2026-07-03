@@ -20,12 +20,15 @@ public static class FileValidator
     /// <summary>
     /// Ожидает появления файла с bounded retry.
     /// </summary>
+    /// <summary>
+    /// Ожидает появления файла с bounded retry (~4 мин 10 с, 500 попыток × 500 мс).
+    /// </summary>
     public static bool VerifyFileWithRetry(string filePath, ILogger logger)
     {
-        int delayMs = 1000;
-        const int value = 100;
+        const int delayMs = 500;
+        const int maxAttempts = 500;
 
-        for (int attempt = 1; attempt <= value; attempt++)
+        for (int attempt = 1; attempt <= maxAttempts; attempt++)
         {
             try
             {
@@ -45,14 +48,10 @@ public static class FileValidator
             }
             finally
             {
-                delayMs -= value;
-
-                if (delayMs < value)
+                if (attempt < maxAttempts)
                 {
-                    delayMs = value;
+                    Thread.Sleep(delayMs);
                 }
-
-                Thread.Sleep(delayMs);
             }
         }
 

@@ -7,7 +7,7 @@ using RevitUtils.Hosting;
 
 namespace RevitBIMFusion;
 
-public class Application : ExternalApplication
+public sealed class Application : ExternalApplication
 {
     public override void OnStartup()
     {
@@ -19,7 +19,7 @@ public class Application : ExternalApplication
             RibbonPanelBuilder.Create(Application);
             TaskScheduler.UnobservedTaskException += LogUnobservedTaskException;
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
             throw new InvalidOperationException("Failed to initialize RevitBIMFusion application.", ex);
         }

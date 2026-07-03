@@ -131,32 +131,46 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
             return false;
         }
 
-        string safeNumber = PathNormalizer.GetAsciiSafeFileName(sheet.SheetNumber);
-        string safeName = PathNormalizer.GetAsciiSafeFileName(sheet.SheetName);
+        // ── Подрезка viewport'ов под штамп + очистка мусора ─────────
+        logger.LogInformation("Sheet {Number} ({Name}): cropping viewports to titleblock...",
+            sheet.SheetNumber, sheet.SheetName);
 
-        // В журнал пишутся только общая папка и ошибки листов. Папка прогона уникальна
-        // (GUID в ExportCore), поэтому простой номер + имя листа достаточны без счётчика.
-        string tempFile = Path.Combine(tempPath, $"{safeNumber}_{safeName}.pdf");
+        Action? restoreCrops = TitleBlockHelper.CropViewportsToTitleblock(doc, viewSheet, logger);
+        TitleBlockHelper.HideElementsOutsideTitleblock(doc, viewSheet, logger);
 
-        PrintManager printManager = doc.PrintManager;
-        printManager.PrintToFileName = tempFile;
-
-        if (!printManager.SubmitPrint(viewSheet))
+        try
         {
-            logger.LogWarning("Sheet {SheetNumber} ({SheetName}): SubmitPrint returned false", sheet.SheetNumber, sheet.SheetName);
-            return false;
-        }
+            string safeNumber = PathNormalizer.GetAsciiSafeFileName(sheet.SheetNumber);
+            string safeName = PathNormalizer.GetAsciiSafeFileName(sheet.SheetName);
 
-        if (!FileValidator.VerifyFileWithRetry(tempFile, logger))
+            // В журнал пишутся только общая папка и ошибки листов. Папка прогона уникальна
+            // (GUID в ExportCore), поэтому простой номер + имя листа достаточны без счётчика.
+            string tempFile = Path.Combine(tempPath, $"{safeNumber}_{safeName}.pdf");
+
+            PrintManager printManager = doc.PrintManager;
+            printManager.PrintToFileName = tempFile;
+
+            if (!printManager.SubmitPrint(viewSheet))
+            {
+                logger.LogWarning("Sheet {SheetNumber} ({SheetName}): SubmitPrint returned false", sheet.SheetNumber, sheet.SheetName);
+                return false;
+            }
+
+            if (!FileValidator.VerifyFileWithRetry(tempFile, logger))
+            {
+                logger.LogWarning("Sheet {SheetNumber} ({SheetName}): print job accepted but PDF not produced (driver name mismatch or slow spool) — see 'Recent files' above",
+                    sheet.SheetNumber, sheet.SheetName);
+                return false;
+            }
+
+            sheet.TempFilePath = tempFile;
+            printed.Add(sheet);
+            return true;
+        }
+        finally
         {
-            logger.LogWarning("Sheet {SheetNumber} ({SheetName}): print job accepted but PDF not produced (driver name mismatch or slow spool) — see 'Recent files' above",
-                sheet.SheetNumber, sheet.SheetName);
-            return false;
+            restoreCrops?.Invoke();
         }
-
-        sheet.TempFilePath = tempFile;
-        printed.Add(sheet);
-        return true;
     }
 
     private ExportResult MergeAndReturn(Document doc, string exportDir, int totalSheetCount, int groupCount, List<SheetModel> printed, string revitFileName, ErrorCollector errors)

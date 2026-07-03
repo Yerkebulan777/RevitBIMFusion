@@ -27,7 +27,7 @@ XML contract specification for the **Revit AddIn** (RevitBIMFusion).
 - [8. Supported Commands](#8-supported-commands)
 - [9. XML Schema](#9-xml-schema)
 - [10. Implementation Reference](#10-implementation-reference)
-- [11. Open Questions](#11-open-questions)
+- [11. Closed Questions](#11-closed-questions)
 
 ---
 
@@ -43,7 +43,14 @@ The add-in reads `TaskFile`, executes the command, and atomically writes `Result
 
 ## 2. TaskFile
 
-**File name:** `task_{commandId}_{attemptToken}.xml`
+**File name:** `task_{projectName}_{commandId}.xml`
+
+| Part | Description |
+|------|-------------|
+| `projectName` | Sanitized project name (`Path.GetFileNameWithoutExtension` of `filePath`, escaped through `PathNormalizer.GetAsciiSafeFileName`) |
+| `commandId` | Stable, unique command id (the same `int` from `<commandId>` in XML body). **Does not change between retries** of the same job — the next attempt gets the same filename, enabling freshness checks (see TODO #3). |
+
+> `commandId` serves as the **correlationId** across the entire orchestrator→plugin→result cycle. The same value appears in the ResultFile name and the per-task log filename, providing end-to-end traceability without an extra GUID field. The `{attemptToken}` suffix was removed as redundant — `commandId` is already unique.
 
 ```xml
 <?xml version="1.0" encoding="utf-8"?>
@@ -51,7 +58,7 @@ The add-in reads `TaskFile`, executes the command, and atomically writes `Result
   <commandId>42</commandId>
   <commandText>PDF</commandText>
   <filePath>C:/Projects/building.rvt</filePath>
-  <resultFilePath>C:/Tasks/result_42_abc123.xml</resultFilePath>
+  <resultFilePath>C:/Tasks/result_building_42.xml</resultFilePath>
   <options />
 </taskFile>
 ```
@@ -156,8 +163,8 @@ The default path is:
 - The add-in **must not** compute a result path on its own. It must use `task.resultFilePath` verbatim.
 - The add-in **must not** write `ResultFile` to `Path.GetTempPath()`, the current working directory, or any path it derived locally.
 - The add-in **must** create the `resultFilePath` directory if it does not exist.
-- **Responsibility split (target):** after writing `ResultFile` (or reaching a terminal failure), the add-in **deletes the `TaskFile` it read**. The orchestrator stays responsible for deleting `ResultFile` after it has consumed the result. This replaces the earlier rule "the add-in does not delete the files it reads or writes".
-  > **Implementation status:** the add-in code change (delete `task.xml` after `ResultFileWriter.WriteSafe` in `WorkerCommandHandler.Execute`) is tracked in [`Docs/TODO.md`](TODO.md) → task **#16**. Until #16 lands, the previous orchestrator-owned cleanup still runs, so deleting in both places would be a no-op at worst.
+- **Responsibility split:** after writing `ResultFile` (or reaching a terminal failure), the add-in **deletes the `TaskFile` it read** (implemented in `WorkerCommandHandler.TryDeleteTaskFile`, called after `ResultFileWriter.WriteSafe`). The orchestrator stays responsible for deleting `ResultFile` after it has consumed the result. This replaces the earlier rule "the add-in does not delete the files it reads or writes".
+  > **Deletion scope:** the add-in only deletes when the task-file path was obtained from CLI arguments (`TaskFilePathResolver.IsHeadlessLaunch()`). In debug/`OpenFileDialog` mode the TaskFile is preserved for analysis. Failure to delete is logged as a warning and does not invalidate the already-written `ResultFile`.
 
 ### 4.2 Why Not `Path.GetTempPath()`
 
@@ -257,7 +264,7 @@ This is the same `Delete + Move` sequence on **every** target framework вЂ” 
 
 `ResultFile` is written for every outcome that reaches `WorkerCommandHandler`'s `try/finally`: success, expected (caught) error, unknown command, or unexpected executor exception.
 
-After a successful `ResultFile` write, the add-in **deletes its input `TaskFile`** (target behavior, see [§4.1](#41-rules) and [`Docs/TODO.md`](TODO.md) #16). Deletion failure is logged as a warning and does not invalidate the already-written `ResultFile`. The add-in only deletes the path it obtained from CLI parsing / `TaskFileParser` — never a path from the debug `OpenFileDialog` flow.
+After a successful `ResultFile` write, the add-in **deletes its input `TaskFile`** (see [§4.1](#41-rules)). Deletion failure is logged as a warning and does not invalidate the already-written `ResultFile`. The add-in only deletes the path it obtained from CLI parsing / `TaskFileParser` — never a path from the debug `OpenFileDialog` flow.
 
 ### 6.3 Cases Where ResultFile Is Not Written
 
@@ -354,24 +361,20 @@ Schemas match the implementation in `WorkerBridge/Core/Contracts.cs`. Use them f
 
 ---
 
-## 11. Open Questions
+## 11. Closed Questions
 
-Нерешённые вопросы контракта. Не блокируют текущую реализацию; ответ фиксируется здесь, после чего переносится в основной текст и схему.
+Зафиксированные решения по ранее открытым вопросам контракта.
 
-### 11.1 Избыточный GUID в имени TaskFile / схема `correlationId`
+### 11.1 ✅ Схема correlationId (TODO #17, решено 2026-07-03)
 
-Имя файла задачи сегодня — `task_{commandId}_{attemptToken}.xml` (см. [§2 TaskFile](#2-taskfile)), где `attemptToken` — отдельный токен попытки. В самом `TaskFile` уже есть уникальный `commandId` (`int`, `WorkerBridge/Core/Contracts.cs:15`). Возникает вопрос: зачем избыточный GUID-подобный `attemptToken` в имени, если `commandId` уже идентифицирует команду?
+**Формат имени файла:** `task_{projectName}_{commandId}.xml` (см. [§2 TaskFile](#2-taskfile)).
 
-**Предлагаемая альтернатива (на обсуждение):**
+**Принятые решения:**
 
-- Имя файла = `task_{projectName}_{correlationId}.xml`, где `projectName` — наименование проекта (RevitFileName без расширения, санитаризованное), а `correlationId` — единый идентификатор корреляции на весь цикл «оркестратор → плагин → результат».
-- **Плюсы:** имя читаемо в проводнике и журнале (`task_buildingA_42.xml` вместо `task_42_a1b2…xml`); один и тот же `correlationId` связывает TaskFile, ResultFile и per-file лог (см. [`Docs/TODO.md`](TODO.md) #15) → результат и лог проще сравнивать и трассировать.
-- **Плюс для сравнения результатов:** один `correlationId` на задание позволяет оркестратору и плагину однозначно сопоставлять «этот результат относится к этой попытке этого файла», а не выводить соответствие косвенно по `commandId` + времени.
-
-**Подвопросы, требующие решения (до любой реализации):**
-
-1. Оставить ли `commandId` (`int`) в теле XML как внутренний идентификатор команды, а `correlationId` вынести в имя файла и/или в новое поле `<correlationId>` схемы ([`TaskFile.schema.xsd`](TaskFile.schema.xsd))?
-2. Кто генерирует `correlationId` — оркестратор (при постановке задания) или плагин (при первом чтении)?
-3. Как `correlationId` согласуется с политикой из [`Docs/TODO.md`](TODO.md) #3 (сравнение актуальности результата): он должен быть **стабильным** при перезапуске того же задания (чтобы найти прошлый результат) или **меняться** при каждой попытке (чтобы различать попытки)?
-
-До решения — текущая схема `task_{commandId}_{attemptToken}.xml` остаётся. Детали отслеживания — [`Docs/TODO.md`](TODO.md) #17.
+1. **`commandId` (int) остаётся** в теле XML как внутренний идентификатор команды. Он же выступает `correlationId` — отдельное поле `<correlationId>` не требуется.
+2. **Источник correlationId:** оркестратор — он формирует имя файла при постановке задания. Плагин читает `commandId` из XML и использует его для именования лога.
+3. **Стабильность:** `correlationId` не меняется между попытками того же задания. Это позволяет:
+   - Находить прошлый ResultFile (TODO #3 — проверка свежести)
+   - Связывать TaskFile ↔ ResultFile ↔ per-task лог по одному идентификатору
+   - Перезапись лога при повторе (см. TODO #15) — intentional, т.к. это та же попытка того же задания
+4. **`attemptToken` удалён** из формата имени как избыточный — `commandId` уже уникален.
