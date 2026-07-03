@@ -11,14 +11,9 @@ public sealed record ExportRequest
     public bool StopOnFirstError { get; init; }
     public bool IsColorEnabled { get; init; }
 
-    public string ExportFolderName => ExportType switch
-    {
-        ExportType.Pdf => "03_PDF",
-        ExportType.Dwg => "02_DWG",
-        ExportType.Nwc => "05_NWC",
-        ExportType.Data => "06_DATA",
-        _ => throw new InvalidOperationException($"Unsupported export exportType: {ExportType}"),
-    };
+    public string ExportFolderName => DirectoryLocator.TryGetExportFolderName(ExportType.ToString(), out string folderName)
+        ? folderName
+        : throw new InvalidOperationException($"Unsupported export exportType: {ExportType}");
 
     public string ExportDirectory => ExportType == ExportType.Dwg
         ? Path.Combine(BaseDirectory, ExportFolderName, RevitFileName)

@@ -7,6 +7,21 @@ public static class DirectoryLocator
     private static readonly string[] _colorSectionSuffixes = ["AR", "AS", "APT", "OV", "VK", "EOM", "EM", "PS", "SS", "OVIK"];
     private static readonly string[] _sectionAcronyms = ["AR", "AS", "APT", "KJ", "KR", "KG", "OV", "VK", "EOM", "EM", "PS", "SS", "OViK", "BIM"];
 
+    /// <summary>Единственный источник соответствия команды экспорта и имени подпапки. Используется
+    /// <c>ExportModule.Core.ExportRequest.ExportFolderName</c> и <c>WorkerBridge.Commands.WorkerCommandHandler</c>
+    /// (WorkerBridge не ссылается на ExportModule, поэтому таблица живёт в общем Tier 1).</summary>
+    private static readonly IReadOnlyDictionary<string, string> _exportFolderNames = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+    {
+        ["PDF"] = "03_PDF",
+        ["DWG"] = "02_DWG",
+        ["NWC"] = "05_NWC",
+        ["DATA"] = "06_DATA",
+    };
+
+    /// <summary>Возвращает имя подпапки экспорта для кода команды (PDF/DWG/NWC/DATA).</summary>
+    public static bool TryGetExportFolderName(string commandText, out string folderName) =>
+        _exportFolderNames.TryGetValue(commandText, out folderName!);
+
     /// <summary>
     /// Определяет базовую директорию экспорта по пути к RVT-файлу.
     /// </summary>

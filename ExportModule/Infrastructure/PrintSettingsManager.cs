@@ -138,7 +138,7 @@ public static class PrintSettingsManager
         printParams.HideUnreferencedViewTags = true;
         printParams.ReplaceHalftoneWithThinLines = false;
         printParams.MarginType = MarginType.PrinterLimit;
-        printParams.RasterQuality = RasterQualityType.Medium;
+        printParams.RasterQuality = RasterQualityType.High;
         printParams.PaperPlacement = PaperPlacementType.Margins;
         printParams.HiddenLineViews = HiddenLineViewsType.VectorProcessing;
     }

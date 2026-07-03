@@ -12,6 +12,8 @@ Exports the active Revit document to **PDF** through a virtual printer and iText
 |-------|-----------|
 | `GetExportDirectory` duplicated/inconsistent across the three processors | Resolved 2026-07-02 — `ExportRequest.ExportDirectory` derives the complete format-specific path from `ExportType`; processors consume it directly |
 | `FileValidator.VerifyFileWithRetry` uses fixed-delay `Thread.Sleep`; proposal is exponential backoff | Declined — kept synchronous fixed delay; out of `ExportModule` scope, lives in `CommonUtils` |
+| `PrintSettingsManager.ApplyQualityParameters` set `RasterQuality = Medium`, contradicting the documented rationale (`High` is correct; `Medium` caused visible artefacts, see [Print Settings Rationale](#print-settings-rationale)) | Fixed 2026-07-03 — reverted to `RasterQualityType.High` |
+| `commandText → export folder name` mapping duplicated in `ExportRequest.ExportFolderName` and `WorkerBridge.WorkerCommandHandler.CheckFreshResult` | Resolved 2026-07-03 — single table moved to `CommonUtils.FileSystem.DirectoryLocator.TryGetExportFolderName`; both sides consume it (WorkerBridge still does not reference ExportModule) |
 
 ## Structure
 

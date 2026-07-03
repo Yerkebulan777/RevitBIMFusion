@@ -118,15 +118,9 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
             // Директория экспорта и имя файла — та же логика, что в ExportRequest.FromRevitPath
             string baseDir = DirectoryLocator.GetBaseDirectory(task.FilePath, out string _);
 
-            string? folderName = task.CommandText switch
-            {
-                "PDF" => "03_PDF",
-                "DWG" => "02_DWG",
-                "NWC" => "05_NWC",
-                _ => null,
-            };
-
-            if (folderName is null)
+            // Freshness-check применим только к однократным/многофайловым командам с известной
+            // подпапкой; DATA всегда перезаписывается executor'ом без проверки свежести.
+            if (task.CommandText is not ("PDF" or "DWG" or "NWC") || !DirectoryLocator.TryGetExportFolderName(task.CommandText, out string folderName))
             {
                 return null; // Неизвестная команда — пусть executor разбирается
             }

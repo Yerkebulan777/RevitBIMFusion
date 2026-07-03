@@ -19,7 +19,7 @@ Shared infrastructure: logging and file utilities. Used by all modules.
 |-------|---------|
 | `PathValidator` | `IsValidFilePath(path)` — filesystem path validity check |
 | `PathNormalizer` | `SanitizeForLog`, `GetSafeFileName`, `GetAsciiSafeFileName` — cross-platform name/log normalization |
-| `DirectoryLocator` | `GetBaseDirectory`, `EnsureCreated`, `IsColorEnabled` — section export paths, directory creation, and color-mode detection from section suffix |
+| `DirectoryLocator` | `GetBaseDirectory`, `EnsureCreated`, `IsColorEnabled`, `TryGetExportFolderName(commandText, out folderName)` — section export paths, directory creation, color-mode detection from section suffix, and the single `PDF`/`DWG`/`NWC`/`DATA` → subfolder-name table shared by `ExportModule.Core.ExportRequest` and `WorkerBridge.Commands.WorkerCommandHandler` |
 | ~~`SectionColorResolver`~~ | **Merged into `DirectoryLocator`.** `IsColorEnabled()` moved directly to `DirectoryLocator`; the separate class no longer exists. |
 | `SectionColorResolver` | Determines export color mode from the section directory found by `DirectoryLocator` |
 | `FileCleaner` | `DeleteExistsFile`, `CleanupFiles` — best-effort file deletion |

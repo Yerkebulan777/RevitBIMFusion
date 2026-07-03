@@ -10,6 +10,8 @@ public sealed class ExportCoordinator(IEnumerable<IExportProcessor> processors, 
 
     public ExportResult Export(UIDocument uidoc, ExportRequest request)
     {
+        _logger.LogInformation("Start {ExportType} export for {FileName}", request.ExportType, request.RevitFileName);
+
         if (!_processors.TryGetValue(request.ExportType, out IExportProcessor? processor))
         {
             return ExportResult.Failure($"Processor for {request.ExportType} not found");
@@ -20,8 +22,6 @@ public sealed class ExportCoordinator(IEnumerable<IExportProcessor> processors, 
             _logger.LogWarning("{ExportType} export skipped: CanExport returned false", request.ExportType);
             return ExportResult.Failure($"{request.ExportType} export skipped: preconditions not met");
         }
-
-        _logger.LogInformation("Starting {ExportType} export for {FileName}", request.ExportType, request.RevitFileName);
 
         try
         {
