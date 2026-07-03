@@ -20,7 +20,7 @@ public static class DirectoryLocator
 
     /// <summary>Возвращает имя подпапки экспорта для кода команды (PDF/DWG/NWC/DATA).</summary>
     public static bool TryGetExportFolderName(string commandText, out string folderName) =>
-        _exportFolderNames.TryGetValue(commandText, out folderName!);
+        _exportFolderNames.TryGetValue(commandText, out folderName);
 
     /// <summary>
     /// Определяет базовую директорию экспорта по пути к RVT-файлу.
