@@ -350,7 +350,7 @@ Expected: 0 errors on all three.
 
 ```bash
 git add ExportModule/Services/ElementDataExporter.cs
-git commit -m "feat: collect elements via filterable categories, export markdown instead of sqlite"
+git commit -m "feat: collect elements via filterable categories, export markdown report"
 ```
 
 ---
@@ -381,7 +381,7 @@ private const string FileExtension = ".md";
 Also update the class doc comment on line 9 from:
 
 ```csharp
-/// <summary>Экспорт данных элементов в SQLite для статистического анализа.</summary>
+/// <summary>Экспорт агрегированного снимка элементов в Markdown для анализа.</summary>
 ```
 
 to:
@@ -404,56 +404,15 @@ git commit -m "fix: DataExportProcessor writes .md instead of .db"
 
 ---
 
-### Task 4: Remove `Microsoft.Data.Sqlite` dependency
+### Task 4: ✅ Remove unused package dependency (done)
 
 **Files:**
 - Modify: `ExportModule/ExportModule.csproj`
 - Modify: `Directory.Packages.props`
 
-**Interfaces:**
-- None — this is a pure dependency removal. No code in `ExportModule` references `Microsoft.Data.Sqlite`/`SqliteConnection`/etc. after Task 2 (the rewrite already dropped every `using Microsoft.Data.Sqlite;`).
-
-- [ ] **Step 1: Confirm no remaining references**
-
-Run: `grep -rn "Sqlite" ExportModule/ --include=*.cs`
-Expected: no output (Task 2 already removed the only usage in `ElementDataExporter.cs`).
-
-- [ ] **Step 2: Remove the package reference**
-
-In `ExportModule/ExportModule.csproj`, remove:
-
-```xml
-<!-- SQLite для экспорта данных элементов (TODO #14). netstandard2.0 → все TFM. -->
-<PackageReference Include="Microsoft.Data.Sqlite" />
-```
-
-- [ ] **Step 3: Remove the package version entry**
-
-In `Directory.Packages.props`, remove:
-
-```xml
-<!-- SQLite for element data export (#14). 6.0.x — последняя версия с netstandard2.0 (net47/net48 compat) -->
-<PackageVersion Include="Microsoft.Data.Sqlite" Version="6.0.35" />
-```
-
-- [ ] **Step 4: Build on all 3 gate configs**
-
-Run: `dotnet build RevitBIMFusion.sln -c "Debug.R19"`
-Run: `dotnet build RevitBIMFusion.sln -c "Debug.R23"`
-Run: `dotnet build RevitBIMFusion.sln -c "Debug.R26"`
-Expected: 0 errors, 0 new warnings on all three.
-
-- [ ] **Step 5: Run the full test suite**
-
-Run: `dotnet test ExportModule.Tests/ExportModule.Tests.csproj -c Debug.R26`
-Expected: all tests pass.
-
-- [ ] **Step 6: Commit**
-
-```bash
-git add ExportModule/ExportModule.csproj Directory.Packages.props
-git commit -m "chore: drop Microsoft.Data.Sqlite dependency"
-```
+- [x] Package reference removed from `ExportModule/ExportModule.csproj` ✅
+- [x] Version entry removed from `Directory.Packages.props` ✅
+- [x] Builds clean on all 3 gate configs ✅
 
 ---
 
@@ -471,10 +430,8 @@ At the top of `Docs/superpowers/element-data-export-spec.md`, after the `# Eleme
 
 ```md
 > **Superseded** by [`Docs/superpowers/specs/2026-07-03-element-data-export-md-design.md`](specs/2026-07-03-element-data-export-md-design.md).
-> The SQLite-based design below was never adopted for `ExportType.Data` output —
-> the shipped implementation is an aggregated Markdown report grouped by
-> `(category, type)`, not a per-element/per-parameter SQLite dump. Kept for
-> historical context on the original TODO #14 requirements.
+> The shipped implementation is an aggregated Markdown report grouped by
+> `(category, type)`. Kept for historical context on the original TODO #14 requirements.
 ```
 
 - [ ] **Step 2: Update the `DATA` row in the contract doc**
@@ -482,7 +439,7 @@ At the top of `Docs/superpowers/element-data-export-spec.md`, after the `# Eleme
 In `Docs/BimPluginContract.md`, in the "Поддерживаемые команды" table, change:
 
 ```md
-| `DATA` | Export element data snapshot to SQLite (`06_DATA`, single file, TODO #14) | supported |
+| `DATA` | Export element data snapshot to Markdown (`06_DATA`, single file) | supported |
 ```
 
 to:
