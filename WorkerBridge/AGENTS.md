@@ -1,4 +1,4 @@
-﻿# WorkerBridge вЂ” AI Agent Guide
+# WorkerBridge — AI Agent Guide
 
 > Code conventions and priorities: [`CODESTYLEGUIDE.md`](../CODESTYLEGUIDE.md).
 
@@ -7,29 +7,29 @@ Full contract: [`Docs/BimPluginContract.md`](../Docs/BimPluginContract.md).
 
 > **Dependencies:** `WorkerBridge` depends on `RevitUtils` for `RevitUtils.Commands` (`IApplicationCommandHandler`, `ExternalCommandData`) and on `CommonUtils` for `PathValidator`/`FileCleaner`. The Revit API is available transitively through `Nice3point.Revit.Api.RevitAPIUI` (`PrivateAssets="All"`).
 >
-> **Architecture boundary:** any new business logic that uses the Revit API inside `WorkerBridge` is an **architecture error**. Move it to `RevitBIMFusion/Infrastructure/Worker/` through `IBimTaskExecutor` and call it from host code. The rule is documented in [CONTRIBUTING.md в†’ Dependency Layers](../CONTRIBUTING.md#dependency-layers-revitutils--nice3pointrevitextensions).
+> **Architecture boundary:** any new business logic that uses the Revit API inside `WorkerBridge` is an **architecture error**. Move it to `RevitBIMFusion/Infrastructure/Worker/` through `IBimTaskExecutor` and call it from host code. The rule is documented in [CONTRIBUTING.md → Dependency Layers](../CONTRIBUTING.md#dependency-layers-revitutils--nice3pointrevitextensions).
 
 ## Structure
 
 ```
 WorkerBridge/
-в”њв”Ђв”Ђ Commands/
-в”‚   в””в”Ђв”Ђ WorkerCommandHandler.cs     # IApplicationCommandHandler, orchestration only (~75 lines)
-в”њв”Ђв”Ђ Services/
-в”‚   в”њв”Ђв”Ђ TaskFilePathResolver.cs     # CLI args + OpenFileDialog fallback; IsHeadlessLaunch()
-в”‚   в””в”Ђв”Ђ WorkerErrorFormatter.cs     # Exception в†’ short user-facing message (category + location)
-в””в”Ђв”Ђ Core/
-    в”њв”Ђв”Ђ Contracts.cs                # TaskFile, ResultFile DTOs
-    в”њв”Ђв”Ђ IBimTaskExecutor.cs         # BIM command executor interface
-    в””в”Ђв”Ђ XmlIo.cs                    # TaskFileParser, ResultFileWriter
+├── Commands/
+│   └── WorkerCommandHandler.cs     # IApplicationCommandHandler; two Execute overloads (button click + headless)
+├── Services/
+│   ├── TaskFilePathResolver.cs     # REVITBIMFUSION_TASK_FILE env var + OpenFileDialog fallback
+│   └── WorkerErrorFormatter.cs     # Exception → short user-facing message (category + location)
+└── Core/
+    ├── Contracts.cs                # TaskFile, ResultFile DTOs
+    ├── IBimTaskExecutor.cs         # BIM command executor interface
+    └── XmlIo.cs                    # TaskFileParser, ResultFileWriter
 
 Host registers IBimTaskExecutor:
   RevitBIMFusion/Infrastructure/Worker/
-  в””в”Ђв”Ђ TaskExecutor.cs            # the only IBimTaskExecutor implementation в†’ ExportCoordinator
+  └── TaskExecutor.cs            # the only IBimTaskExecutor implementation → ExportCoordinator
 ```
 
 The real executor (`TaskExecutor`) lives in `RevitBIMFusion/Infrastructure/Worker/` because it depends on `ExportCoordinator` from `ExportModule`, which is not referenced by `WorkerBridge`.
-`AppServices.CreateExecutor()` always returns `new TaskExecutor(...)` вЂ” there is no `appsettings.json`, no config switch, and no mock/test executor in the current code. If WorkerBridge-only debugging without a real export is needed again, add an `IBimTaskExecutor` test double and wire the switch back into `AppServices`; do not assume one exists.
+`AppServices.CreateExecutor()` always returns `new TaskExecutor(...)` — there is no `appsettings.json`, no config switch, and no mock/test executor in the current code. If WorkerBridge-only debugging without a real export is needed again, add an `IBimTaskExecutor` test double and wire the switch back into `AppServices`; do not assume one exists.
 
 ## Service Layer
 
@@ -37,40 +37,56 @@ Per `code-structure`: `Commands/` owns orchestration, `Services/` owns reusable 
 
 | Service | Purpose | Used by |
 |---------|---------|---------|
-| `TaskFilePathResolver.TryResolve()` | Scans Revit CLI args for the task XML, falls back to `OpenFileDialog` (suppressed in non-interactive hosts). | `WorkerCommandHandler` |
-| `TaskFilePathResolver.IsHeadlessLaunch()` | Returns `true` when Revit was launched by the orchestrator via CLI (`args[2] == "WORKER"`). Used to decide whether to close Revit after export. | `WorkerCommandHandler` |
+| `TaskFilePathResolver.TryResolveEnvTaskFile(out taskFilePath)` | Reads `REVITBIMFUSION_TASK_FILE`, validates it (non-empty, absolute, `.xml`, `PathValidator.IsValidFilePath`, exists, `Path.GetFullPath` round-trips to the same string). | `Application.OnStartup`, `Application.RunWorkerCommandOnce`, `TaskFilePathResolver.TryResolve` |
+| `TaskFilePathResolver.TryResolve(out taskFilePath, out isHeadless)` | Tries the env var first (`isHeadless = true`); on failure falls back to `OpenFileDialog` (suppressed when `Environment.UserInteractive` is false, `isHeadless = false`). | `WorkerCommandHandler.Execute(ExternalCommandData, ...)` (manual button click) |
 | `WorkerErrorFormatter.FormatUserError(Exception)` | Classifies the exception type and extracts the first non-framework stack frame into a short, Telegram-friendly message. | `WorkerCommandHandler` |
 
 ## Flow
 
+Two entry points feed the same `WorkerCommandHandler.Execute(UIApplication, string taskFilePath, bool isHeadless, out string message)`:
+
 ```
+A) Headless (orchestrator-driven)
+Application.OnStartup (RevitBIMFusion/Application.cs)
+  └─ TaskFilePathResolver.TryResolveEnvTaskFile(out _)   → REVITBIMFUSION_TASK_FILE valid?
+       └─ true: subscribes one-shot UIControlledApplication.Idling → RunWorkerCommandOnce
+            └─ on first Idling: unsubscribes, re-resolves the env var, resolves WorkerCommandHandler
+               via HandlerRegistry, calls
+               handler.Execute(uiApplication, taskFilePath, isHeadless: true, out message) directly
+               — no RevitCommandId/PostCommand indirection, runs on the UI thread from the Idling callback
+               — if resolution/execution throws before Execute completes: log + RevitFileHelper.CloseRevitApplication
+
+B) Manual (ribbon button click)
 WorkerCommand (RevitBIMFusion/Commands/Dispatched/)
-  в””в”Ђ RevitApplicationCommand<WorkerCommandHandler>   в†ђ no CommandContext.Create(); works without open project
-       в””в”Ђ WorkerCommandHandler.Execute(ExternalCommandData, out message)
-            в”њв”Ђ TaskFilePathResolver.TryResolve()   в†’ strict positional check (args[1]=/command, args[2]=WORKER, args[3]=task.xml);
-            в”‚                                        null в†’ OpenFileDialog fallback (interactive only) в†’ Result.Cancelled, no ResultFile
-            в”њв”Ђ try
-            в”‚    в”њв”Ђ TaskFileParser.Parse()         в†’ TaskFile, required-field + ResultFilePath shape validation
-            в”‚    в”‚                                    (parse failures caught by inner try; returns Result.Cancelled, no ResultFile)
-            в”‚    в”њв”Ђ IBimTaskExecutor.Execute(app)  в†’ TaskExecutor opens task.FilePath safely в†’ ExportCoordinator
-            в”‚    в”њв”Ђ catch в†’ WorkerErrorFormatter.FormatUserError(ex) в†’ ResultFile.Failed(message, ex.ToString())
-            в”‚    в””в”Ђ inline ResultStatus switch     в†’ (Result, message)
-            в””в”Ђ finally
-                 в”њв”Ђ ResultFileWriter.WriteSafe()   в†ђ MUST use this path; never derives a path on its own
-                 в””в”Ђ if TaskFilePathResolver.IsHeadlessLaunch():
-                      RevitFileHelper.CloseRevitApplication(app)   в†ђ interactive button click keeps Revit open
+  └─ RevitApplicationCommand<WorkerCommandHandler>   ← no CommandContext.Create(); works without open project
+       └─ WorkerCommandHandler.Execute(ExternalCommandData, out message)
+            └─ TaskFilePathResolver.TryResolve()   → env var first, else OpenFileDialog (interactive only)
+                 └─ delegates to Execute(commandData.Application, taskFilePath, isHeadless, out message)
+
+Shared core — WorkerCommandHandler.Execute(UIApplication, taskFilePath, isHeadless, out message):
+  ├─ try
+  │    ├─ TaskFileParser.Parse()         → TaskFile, required-field + ResultFilePath shape validation
+  │    ├─ CheckFreshResult()             → skip export if output is newer than source and ≤9 days old
+  │    ├─ IBimTaskExecutor.Execute(app)  → TaskExecutor opens task.FilePath safely → ExportCoordinator
+  │    └─ catch → WorkerErrorFormatter.FormatUserError(ex) → ResultFile.Failed(message, ex.ToString())
+  ├─ if resultFilePath known: ResultFileWriter.WriteSafe()   ← MUST use this path; never derives a path on its own
+  │    └─ if isHeadless: TryDeleteTaskFile(taskFilePath)
+  └─ if isHeadless: RevitFileHelper.CloseRevitApplication(app)   ← manual button click keeps Revit open
 ```
 
 ## Critical Rules
 
-- **`args[2]` is a fixed dispatcher (`"WORKER"`), not a command selector.** It exists only to satisfy Revit API's external-command selection. The real command lives in `TaskFile.commandText` (consumed by `TaskExecutor._commandMap`); `args[2]` is **never** read for command dispatch. The dispatcher literal is exposed as `TaskFilePathResolver.DispatcherLiteral` and is the single source of truth вЂ” see `BimPluginContract.md В§CLI Arguments` for the cross-repo sync contract. If the orchestrator passes any other value at `args[2]`, the add-in falls back to `OpenFileDialog` (debug) or returns `Result.Cancelled` (headless production); the orchestrator learns about the mismatch from the missing `ResultFile`, not from add-in self-recovery.
-- **Argv layout is strictly positional, 4 slots, no extra flags.** The add-in does not scan beyond `args[3]` and does not tolerate extra flags between the dispatcher and `taskFilePath`. Inserting `/language`, `/nosplash`, or any other flag is a contract violation.
-- **`task.ResultFilePath` is the source of truth.** The add-in must write the result exactly there. Never compute the path independently вЂ” `Path.GetTempPath()`, `Directory.GetCurrentDirectory()`, and `result_error.xml`-in-cwd fallbacks are forbidden by the contract. `ResultFileWriter.WriteSafe` never invents a fallback path: on write failure it logs the exception and returns `false`.
-- **Atomic write:** `result.tmp` в†’ `File.Delete(resultFilePath)` + `File.Move(tmp, resultFilePath)` (`ResultFileWriter.Write`). Same code path on every target framework вЂ” `overwrite: true` `File.Move` is .NET 5+ only, so the implementation deliberately stays with `Delete + Move` everywhere instead of branching on `#if NET5_0_OR_GREATER`.
-- **Add-in never deletes the task file.** `task.xml` lifecycle (create, read, delete) belongs to the orchestrator (see `BimPluginContract.md В§TaskFile Location в†’ Rules`). The previous `FileCleaner.CleanupFiles([taskFilePath])` call in `WorkerCommandHandler` was removed because it raced with orchestrator-side reads on retry.
-- **`TaskFileParser.Parse()` is inside the `try/finally` of `WorkerCommandHandler.Execute`.** A parse failure is caught at the boundary; the add-in returns `Result.Cancelled`. Because no valid `resultFilePath` is known at that point, no `ResultFile` is written вЂ” the orchestrator treats this as a parse-time failure on its side. This is the smallest gap the contract allows without moving the result-destination decision out of the orchestrator's hands.
-- **`ResultFile.OutputFiles` is a single nullable `string`, not an array**, despite the plural field name. Every layer underneath (`ExportResult.OutputPath`, `TaskExecutor.ExecuteExport`) carries exactly one path end-to-end. For DWG (one `.dwg` file per sheet) that one path is the export directory, not a file list вЂ” there is currently no way to report individual per-sheet output paths through the contract.
-- **Worker CLI must not pass `task.FilePath` as a Revit file-open argument.** Pass only the task XML path; `TaskExecutor` opens `task.FilePath` itself with safe `OpenOptions`.
+- **Revit does not support triggering an `IExternalCommand` via CLI arguments.** `Revit.exe /command "WORKER" "task.xml"` is a contract violation — Revit treats `"WORKER"` as a file name to open, not a command dispatcher. The orchestrator launches `Revit.exe` with no contractual CLI arguments at all.
+- **TaskFile path travels through the `REVITBIMFUSION_TASK_FILE` environment variable**, exposed as `TaskFilePathResolver.TaskFileEnvVar` — the single source of truth. It is set per `ProcessStartInfo`, so parallel headless Revit processes never share a task file. A machine/user-level env var is forbidden by the contract — see `BimPluginContract.md §Revit Startup Handoff`.
+- **`TaskFilePathResolver.TryResolveEnvTaskFile` validates the env var value**: non-empty, absolute (`Path.IsPathRooted`), ends in `.xml`, passes `PathValidator.IsValidFilePath`, exists on disk, and `Path.GetFullPath(candidate)` must equal `candidate` exactly (rejects relative-looking or non-canonical paths even if `IsPathRooted` passed). Any failure falls through to `OpenFileDialog` (interactive only) or leaves the add-in idle (headless, no auto-run, no `ResultFile`).
+- **`Application.OnStartup` drives the headless auto-run, not Revit's command dispatch.** If `TaskFilePathResolver.TryResolveEnvTaskFile` succeeds at startup, the host subscribes a one-shot `UIControlledApplication.Idling` handler. On first fire it unsubscribes itself and calls `WorkerCommandHandler.Execute(UIApplication, taskFilePath, isHeadless: true, out message)` directly via `HandlerRegistry.Resolve<WorkerCommandHandler>()` — it does **not** go through `RevitCommandId`/`PostCommand` or `WorkerCommand`'s `IExternalCommand.Execute`. See `RevitBIMFusion/Application.cs`.
+- **`task.ResultFilePath` is the source of truth.** The add-in must write the result exactly there. Never compute the path independently — `Path.GetTempPath()`, `Directory.GetCurrentDirectory()`, and `result_error.xml`-in-cwd fallbacks are forbidden by the contract. `ResultFileWriter.WriteSafe` never invents a fallback path: on write failure it logs the exception and returns `false`.
+- **Atomic write:** `result.tmp` → `File.Delete(resultFilePath)` + `File.Move(tmp, resultFilePath)` (`ResultFileWriter.Write`). Same code path on every target framework — `overwrite: true` `File.Move` is .NET 5+ only, so the implementation deliberately stays with `Delete + Move` everywhere instead of branching on `#if NET5_0_OR_GREATER`.
+- **Add-in never deletes the task file except in headless mode after a written `ResultFile`.** `TryDeleteTaskFile` runs only when `isHeadless` is true and only after `ResultFileWriter.WriteSafe` succeeds; failure to delete is logged as a warning and does not affect the already-written `ResultFile`. In manual/button-click mode the task file is left for analysis.
+- **`isHeadless` is a parameter, not a live environment check.** It is decided once — by the caller (`Application.RunWorkerCommandOnce` passes `true`; `WorkerCommandHandler.Execute(ExternalCommandData, ...)` passes whatever `TaskFilePathResolver.TryResolve` returned) — and threaded through `Execute(UIApplication, ...)` to gate both `TryDeleteTaskFile` and `RevitFileHelper.CloseRevitApplication`. Do not re-derive it from the environment inside `Execute`.
+- **`ResultFile.OutputFiles` is a single nullable `string`, not an array**, despite the plural field name. Every layer underneath (`ExportResult.OutputPath`, `TaskExecutor.ExecuteExport`) carries exactly one path end-to-end. For DWG (one `.dwg` file per sheet) that one path is the export directory, not a file list — there is currently no way to report individual per-sheet output paths through the contract.
+- **`TaskExecutor._commandMap` currently supports `PDF`, `DWG`, `NWC`, `DATA`** — see `BimPluginContract.md`'s "Supported commands" table for the authoritative list. Any addition/removal here must be mirrored in that table in the same commit.
+- **Worker orchestrator must not pass `task.FilePath` as a Revit file-open argument.** It only ever travels inside the TaskFile XML; `TaskExecutor` opens `task.FilePath` itself with safe `OpenOptions`.
 - `WorkerCommandHandler` receives `IBimTaskExecutor` through constructor injection; the host creates it through `AppServices.ResolveHandlerType(...)`.
 - **`ResultFile.Status` is the `ResultStatus` enum** (`Done`, `Failed`, `Cancelled`), serialized to XML as `done`/`failed`/`cancelled`. Do not compare it to raw strings.
 - **The result contract has no partial-success state.** `Done` means the requested command completed in full; every incomplete export is `Failed`, without a partial flag.
@@ -82,17 +98,15 @@ WorkerCommand (RevitBIMFusion/Commands/Dispatched/)
 
 Any change touching `WorkerBridge/` MUST pass these checks **before** the change is declared done. Each step is a one-line command; treat any failure as a blocking defect.
 
-1. `dotnet format --verify-no-changes` from the solution root вЂ” no formatting drift.
-2. `dotnet build "RevitBIMFusion.sln" -c "Debug.R19"` вЂ” must produce 0 errors and 0 new warnings in `WorkerBridge/`.
-3. `dotnet build "RevitBIMFusion.sln" -c "Debug.R23"` вЂ” same.
-4. `dotnet build "RevitBIMFusion.sln" -c "Debug.R26"` вЂ” same.
+1. `dotnet format --verify-no-changes` from the solution root — no formatting drift.
+2. `dotnet build "RevitBIMFusion.sln" -c "Debug.R19"` — must produce 0 errors and 0 new warnings in `WorkerBridge/`.
+3. `dotnet build "RevitBIMFusion.sln" -c "Debug.R23"` — same.
+4. `dotnet build "RevitBIMFusion.sln" -c "Debug.R26"` — same.
 5. If `Core/Contracts.cs` or `Core/XmlIo.cs` was touched, re-verify `Docs/TaskFile.schema.xsd` and `Docs/ResultFile.schema.xsd` match the C# DTOs field-by-field. XML Schema is the contract; the C# is one implementation of it.
-6. If CLI behaviour changed (anything in `Services/TaskFilePathResolver.cs` or `Commands/WorkerCommandHandler.cs`), update `Docs/BimPluginContract.md В§CLI Arguments` and `В§TaskFilePathResolver.TryResolve Flow` in the same commit. The orchestrator (`вЂ¦\TelegramBot\`) reads the contract doc, not the C# code.
-7. **Cross-repo action item (cannot be done from this repo):** `TelegramBot.Worker/appsettings.json в†’ Worker:Commands.*.ArgumentsTemplate` must be updated to use the dispatcher literal `WORKER` (case-insensitive) at `args[2]`. The orchestrator previously passed the real command text (e.g. `PDF`) at `args[2]`, which was a contract violation masked by the old permissive resolver. After this commit the add-in rejects any value other than `WORKER` вЂ” production runs that still pass `PDF`/`DWG`/`NWC` at `args[2]` will return `Result.Cancelled` with no `ResultFile`. The orchestrator's `ArgumentsTemplate` must be changed in the **same release** as this add-in update, otherwise all headless runs will appear as silent no-ops. The dispatcher literal is a single constant вЂ” `WorkerBridge.Services.TaskFilePathResolver.DispatcherLiteral` вЂ” and the orchestrator must match it byte-for-byte.
-8. No new `File.Move(..., overwrite: true)`, no new `Path.Exists` (use `File.Exists`/`Directory.Exists`), no new `init`-only properties without verifying PolySharp coverage. These are the В§7 cross-target hazards.
-9. **Smoke test** before merge: from a Windows shell with `Debug.R26` deployed, run
-   `Revit.exe /command "WORKER" "<absolute-path-to-task.xml>"`
-   with a hand-written valid `task.xml` in `TaskDirectory`, and confirm `result.xml` is written by the add-in within seconds with `<status>done</status>`. **Important:** the dispatcher literal is `"WORKER"`, not the real command text вЂ” using `"PDF"` will exercise the fallback path and will not represent a real production run. If the smoke test is not feasible in the dev environment, document the skipped step explicitly in the PR description.
+6. If the headless handoff changed (anything in `Services/TaskFilePathResolver.cs`, `Commands/WorkerCommandHandler.cs`, or `RevitBIMFusion/Application.cs`), update `Docs/BimPluginContract.md §Revit Startup Handoff` in the same commit. The orchestrator (`…\TelegramBot\`) reads the contract doc, not the C# code.
+7. **Cross-repo action item (cannot be done from this repo):** `TelegramBot.Worker` must launch `Revit.exe` with no CLI contract arguments and set `REVITBIMFUSION_TASK_FILE` in the child process environment instead. If the orchestrator still passes `/command "WORKER" "task.xml"`, Revit opens (or fails to open) a file literally named `WORKER` — the add-in never sees a task and no `ResultFile` is written. Both sides (`TelegramBot.Worker/appsettings.json` process-launch config and this add-in) must ship in the **same release**; a mismatch produces silent no-ops with no diagnostic beyond a missing `ResultFile`.
+8. No new `File.Move(..., overwrite: true)`, no new `Path.Exists` (use `File.Exists`/`Directory.Exists`), no new `init`-only properties without verifying PolySharp coverage. These are the §7 cross-target hazards.
+9. **Smoke test** before merge: from a Windows shell with `Debug.R26` deployed, set `REVITBIMFUSION_TASK_FILE` to the absolute path of a hand-written valid `task.xml`, launch `Revit.exe` with no arguments, and confirm `result.xml` is written by the add-in within seconds with `<status>done</status>` and that Revit closes itself afterward. If the smoke test is not feasible in the dev environment, document the skipped step explicitly in the PR description.
 
 If any step is skipped, the PR must say so. Silent skips are the root cause of the silent-no-result failure mode this module keeps hitting.
 
@@ -102,7 +116,7 @@ If any step is skipped, the PR must say so. Silent skips are the root cause of t
 // AppServices.ResolveHandlerType:
 return new WorkerCommandHandler(_executor!, LoggerFactory.CreateLogger<WorkerCommandHandler>());
 
-// AppServices.CreateExecutor вЂ” no config, no switch, one implementation:
+// AppServices.CreateExecutor — no config, no switch, one implementation:
 private static IBimTaskExecutor CreateExecutor() =>
     new TaskExecutor(_exportCoordinator!, LoggerFactory.CreateLogger<TaskExecutor>());
 ```

@@ -31,8 +31,13 @@ Revit loads the add-in
        в”‚    в”њв”Ђ construct export services/processors/coordinator
        в”‚    в”њв”Ђ IBimTaskExecutor = new TaskExecutor(...)   # only implementation; no config switch
        в”‚    в””в”Ђ HandlerRegistry.SetResolver(...)
-       в””в”Ђ RibbonPanelBuilder.Create(uiApp)
-            в””в”Ђ panel.AddPushButton<WorkerCommand>(" Worker ")   # panel "Commands" on the "RevitBIMFusion" ribbon tab
+       в”њв”Ђ RibbonPanelBuilder.Create(uiApp)
+       в”‚    в””в”Ђ panel.AddPushButton<WorkerCommand>(" Worker ")   # panel "Commands" on the "RevitBIMFusion" ribbon tab
+       в””в”Ђ TaskFilePathResolver.TryResolveEnvTaskFile(out _)   # REVITBIMFUSION_TASK_FILE valid?
+            в””в”Ђ true: Application.Idling += RunWorkerCommandOnce   # one-shot headless auto-run, see WorkerBridge/AGENTS.md В§Flow
+  в””в”Ђ Application.OnShutdown()
+       в”њв”Ђ Application.Idling -= RunWorkerCommandOnce   # no-op if never subscribed
+       в””в”Ђ TaskScheduler.UnobservedTaskException -= LogUnobservedTaskException
 ```
 
 `AssemblyResolver.Install()` must run before `AppServices.Initialize()`: the composition root transitively pulls in `Microsoft.Extensions.Logging`, which can fail to resolve correctly if another add-in already loaded an incompatible version into the shared `AppDomain`. See [`RevitUtils/AGENTS.md в†’ Hosting`](../RevitUtils/AGENTS.md).
@@ -57,17 +62,17 @@ The host has exactly one execution path: the WorkerBridge. The three legacy form
 (PDF, DWG, NWC) were removed. PDF, DWG, and NWC are still exportable вЂ” but only when the
 external Worker drives them through a `TaskFile` (see `WorkerBridge/AGENTS.md`).
 
-## Worker Contract and CLI Layout
+## Worker Contract and Startup Handoff
 
-The host's only command (`WorkerCommand`) is invoked by the external orchestrator as:
+Revit does not support triggering an `IExternalCommand` via CLI arguments вЂ” `/command "WORKER" "task.xml"` is a contract violation (Revit treats `"WORKER"` as a file to open). The orchestrator launches `Revit.exe` with **no** contractual CLI arguments and instead sets the task path in the child process environment:
 
 ```text
-Revit.exe /command "WORKER" "C:\Users\<user>\Documents\RevitBIMFusion\TaskDirectory\task_42_abc.xml"
+REVITBIMFUSION_TASK_FILE=C:\Users\<user>\Documents\RevitBIMFusion\TaskDirectory\task_42_abc.xml
 ```
 
-Exactly four argv positions, strictly positional. `args[2]` is the fixed dispatcher literal `"WORKER"` вЂ” it exists only to satisfy Revit API's external-command selection and is **not** the export type. The real command (PDF / DWG / NWC) lives in `TaskFile.commandText` and is read by `TaskExecutor._commandMap` from the XML task, not from argv. The dispatcher literal is exposed as `WorkerBridge.Services.TaskFilePathResolver.DispatcherLiteral` and must stay in sync with the orchestrator's `ArgumentsTemplate`.
+`Application.OnStartup` reads and validates this env var (`TaskFilePathResolver.TryResolveEnvTaskFile`) and, if valid, subscribes a one-shot `UIControlledApplication.Idling` handler that runs `WorkerCommandHandler.Execute(UIApplication, taskFilePath, isHeadless: true, out message)` directly on first Idling вЂ” see `WorkerBridge/AGENTS.md В§Flow` for the full trace. The real command (PDF / DWG / NWC / DATA) lives in `TaskFile.commandText` and is read by `TaskExecutor._commandMap` from the XML task, not from the environment. The env var name is exposed as `WorkerBridge.Services.TaskFilePathResolver.TaskFileEnvVar` and must stay in sync with the orchestrator.
 
-Do not pass `task.FilePath` (the `.rvt`) as a Revit file-open argument; the add-in opens it itself with `Audit = true` and `DetachFromCentralOption.DetachAndPreserveWorksets` (see `TaskExecutor.CreateWorkerOpenOptions`). Do not insert extra flags (`/language`, `/nosplash`, etc.) between the dispatcher and `taskFilePath` вЂ” the layout is positional and rejects any deviation.
+Do not pass `task.FilePath` (the `.rvt`) as a Revit file-open argument; the add-in opens it itself with `Audit = true` and `DetachFromCentralOption.DetachAndPreserveWorksets` (see `TaskExecutor.CreateWorkerOpenOptions`). Revit command arguments remain empty; the TaskFile path travels only through the process environment.
 
 Full contract, error-message rules, and orchestrator-side processing live in `Docs/BimPluginContract.md`. The WorkerBridge self-check protocol (3-TFM build, XSD parity, smoke test, cross-repo appsettings sync) is in `WorkerBridge/AGENTS.md в†’ Self-Check Protocol` and is mandatory before any PR that touches `WorkerBridge/`.
 

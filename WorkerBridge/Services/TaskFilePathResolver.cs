@@ -4,53 +4,51 @@ using System.IO;
 
 namespace WorkerBridge.Services;
 
-/// <summary>Определяет путь к файлу задачи из CLI или через диалог выбора файла.</summary>
+/// <summary>Определяет путь к файлу задачи из environment variable или через диалог выбора файла.</summary>
 public static class TaskFilePathResolver
 {
-    /// <summary>Константа команды.</summary>
-    public const string DispatcherLiteral = "WORKER";
-
-    /// <summary>Возвращает true, если Revit запущен orchestrator'ом через CLI.</summary>
-    public static bool IsHeadlessLaunch() => HasWorkerCliArgs(Environment.GetCommandLineArgs());
+    /// <summary>Environment variable, через которую оркестратор передаёт абсолютный путь к TaskFile.
+    /// Revit не поддерживает запуск AddIn-команд через CLI-аргументы, поэтому передача идёт через
+    /// process environment, читается один раз в <c>Application.OnStartup</c> (см. Docs/BimPluginContract.md).</summary>
+    public const string TaskFileEnvVar = "REVITBIMFUSION_TASK_FILE";
 
     /// <summary>Пробует определить путь к файлу задачи.</summary>
-    public static bool TryResolve(out string? taskFilePath)
+    public static bool TryResolve(out string? taskFilePath, out bool isHeadless)
     {
-        string[] args = Environment.GetCommandLineArgs();
-
-        if (TryResolveCliTaskFile(args, out taskFilePath))
+        if (TryResolveEnvTaskFile(out taskFilePath))
         {
+            isHeadless = true;
             return true;
         }
 
+        isHeadless = false;
         taskFilePath = PromptForTaskFile();
         return !string.IsNullOrEmpty(taskFilePath);
     }
 
-    internal static bool TryResolveCliTaskFile(string[] args, out string? taskFilePath)
+    public static bool TryResolveEnvTaskFile(out string? taskFilePath)
     {
         taskFilePath = null;
 
-        if (!HasWorkerCliArgs(args))
-        {
-            return false;
-        }
-
-        string candidate = args[3];
-        if (!candidate.EndsWith(".xml", StringComparison.OrdinalIgnoreCase)
+        string? candidate = Environment.GetEnvironmentVariable(TaskFileEnvVar);
+        if (string.IsNullOrWhiteSpace(candidate)
+            || !Path.IsPathRooted(candidate)
+            || !candidate.EndsWith(".xml", StringComparison.OrdinalIgnoreCase)
             || !PathValidator.IsValidFilePath(candidate)
             || !File.Exists(candidate))
         {
             return false;
         }
 
-        taskFilePath = candidate;
+        string fullPath = Path.GetFullPath(candidate);
+        if (!fullPath.Equals(candidate, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        taskFilePath = fullPath;
         return true;
     }
-
-    private static bool HasWorkerCliArgs(string[] args) => args.Length == 4
-        && args[1].Equals("/command", StringComparison.OrdinalIgnoreCase)
-        && args[2].Equals(DispatcherLiteral, StringComparison.OrdinalIgnoreCase);
 
     private static string? PromptForTaskFile()
     {

@@ -15,90 +15,88 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
 {
     public Result Execute(ExternalCommandData commandData, out string message)
     {
-        _ = ResultFile.Failed("Worker command did not produce a result.");
+        if (!TaskFilePathResolver.TryResolve(out string? taskFilePath, out bool isHeadless))
+        {
+            message = "Cancelled: no task file selected.";
+            logger.LogInformation(message);
+            return Result.Cancelled;
+        }
+
+        return Execute(commandData.Application, taskFilePath!, isHeadless, out message);
+    }
+
+    public Result Execute(UIApplication application, string taskFilePath, bool isHeadless, out string message)
+    {
         Result revitResult = Result.Cancelled;
         string? resultFilePath = null;
+        ResultFile? resultFile;
 
-        // ── 1. Поиск, разбор и выполнение ────────────────────────────
-        if (TaskFilePathResolver.TryResolve(out string? taskFilePath))
+        try
         {
-            ResultFile? resultFile;
-            try
+            TaskFile task = TaskFileParser.Parse(taskFilePath);
+
+            resultFilePath = task.ResultFilePath;
+
+            // Per-task лог: переключаем весь вывод на <RevitFileName>_<CommandText>.log
+            LogManager.InitializeForTask(task.FilePath, task.CommandText, task.CommandId);
+            LogManager.CleanupOldLogs(logger: logger);
+
+            logger.LogInformation("Running cmd {CommandText} on {FilePath} (commandId={CommandId})",
+                task.CommandText, task.FilePath, task.CommandId);
+
+            // Проверка: не выполнять уже завершённое задание.
+            // Если выходной файл свежее исходного .rvt и не старше 9 дней — пропускаем.
+            resultFile = CheckFreshResult(task, logger);
+
+            if (resultFile is null)
             {
-                TaskFile task = TaskFileParser.Parse(taskFilePath!);
-
-                resultFilePath = task.ResultFilePath;
-
-                // Per-task лог: переключаем весь вывод на <RevitFileName>_<CommandText>.log
-                LogManager.InitializeForTask(task.FilePath, task.CommandText, task.CommandId);
-                LogManager.CleanupOldLogs(logger: logger);
-
-                logger.LogInformation("Running cmd {CommandText} on {FilePath} (commandId={CommandId})",
-                    task.CommandText, task.FilePath, task.CommandId);
-
-                // Проверка: не выполнять уже завершённое задание.
-                // Если выходной файл свежее исходного .rvt и не старше 9 дней — пропускаем.
-                resultFile = CheckFreshResult(task, logger);
-
-                if (resultFile is null)
-                {
-                    // Не свежо — выполняем полноценный экспорт (открытие Revit, печать, merge).
-                    resultFile = executor.Execute(commandData.Application, task);
-                }
-                else
-                {
-                    logger.LogInformation("Skipped: output is already up-to-date at {Output}",
-                        resultFile.OutputFiles ?? "?");
-                }
-            }
-            catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
-            {
-                logger.LogError(ex, "Execution failed for task {TaskPath}", taskFilePath);
-
-                Exception rootCause = ex is TypeInitializationException && ex.InnerException is not null ? ex.InnerException : ex;
-
-                resultFile = ResultFile.Failed(ErrorFormatter.FormatUserError(rootCause), ex.ToString());
-            }
-
-            // ── 2. Преобразование и запись результата ────────────────
-            // Без разобранного TaskFile путь к ResultFile неизвестен.
-            if (resultFilePath is not null)
-            {
-                (revitResult, message) = resultFile.Status switch
-                {
-                    ResultStatus.Done => (Result.Succeeded, $"Done: {resultFile.OutputFiles} outputs."),
-                    ResultStatus.Cancelled => (Result.Cancelled, $"Cancelled: {resultFile.ErrorMessage}"),
-                    _ => (Result.Failed, $"Failed: {resultFile.ErrorMessage}"),
-                };
-
-                if (ResultFileWriter.WriteSafe(resultFilePath, resultFile, logger))
-                {
-                    logger.LogInformation("Result written to {Path}: status={Status}", resultFilePath, resultFile.Status);
-
-                    // TaskFile больше не нужен: ResultFile уже на диске.
-                    // Удаляем только в headless-режиме — в debug/OpenFileDialog
-                    // файл может понадобиться для анализа.
-                    if (TaskFilePathResolver.IsHeadlessLaunch())
-                    {
-                        TryDeleteTaskFile(taskFilePath, logger);
-                    }
-                }
+                // Не свежо — выполняем полноценный экспорт (открытие Revit, печать, merge).
+                resultFile = executor.Execute(application, task);
             }
             else
             {
-                message = "Cancelled: task file could not be parsed.";
-                logger.LogWarning(message);
+                logger.LogInformation("Skipped: output is already up-to-date at {Output}",
+                    resultFile.OutputFiles ?? "?");
+            }
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+        {
+            logger.LogError(ex, "Execution failed for task {TaskPath}", taskFilePath);
+
+            Exception rootCause = ex is TypeInitializationException && ex.InnerException is not null ? ex.InnerException : ex;
+
+            resultFile = ResultFile.Failed(ErrorFormatter.FormatUserError(rootCause), ex.ToString());
+        }
+
+        // Без разобранного TaskFile путь к ResultFile неизвестен.
+        if (resultFilePath is not null)
+        {
+            (revitResult, message) = resultFile.Status switch
+            {
+                ResultStatus.Done => (Result.Succeeded, $"Done: {resultFile.OutputFiles} outputs."),
+                ResultStatus.Cancelled => (Result.Cancelled, $"Cancelled: {resultFile.ErrorMessage}"),
+                _ => (Result.Failed, $"Failed: {resultFile.ErrorMessage}"),
+            };
+
+            if (ResultFileWriter.WriteSafe(resultFilePath, resultFile, logger))
+            {
+                logger.LogInformation("Result written to {Path}: status={Status}", resultFilePath, resultFile.Status);
+
+                if (isHeadless)
+                {
+                    TryDeleteTaskFile(taskFilePath, logger);
+                }
             }
         }
         else
         {
-            message = "Cancelled: no task file selected.";
-            logger.LogInformation(message);
+            message = "Cancelled: task file could not be parsed.";
+            logger.LogWarning(message);
         }
 
-        if (TaskFilePathResolver.IsHeadlessLaunch())
+        if (isHeadless)
         {
-            RevitFileHelper.CloseRevitApplication(commandData.Application);
+            RevitFileHelper.CloseRevitApplication(application);
         }
 
         return revitResult;
@@ -120,7 +118,7 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
             // Директория экспорта и имя файла — та же логика, что в ExportRequest.FromRevitPath
             string baseDir = DirectoryLocator.GetBaseDirectory(task.FilePath, out string _);
 
-            string folderName = task.CommandText switch
+            string? folderName = task.CommandText switch
             {
                 "PDF" => "03_PDF",
                 "DWG" => "02_DWG",

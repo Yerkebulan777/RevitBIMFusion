@@ -1,9 +1,15 @@
+using Autodesk.Revit.UI;
+using Autodesk.Revit.UI.Events;
+using CommonUtils.Commands;
 using CommonUtils.Logging;
 using Microsoft.Extensions.Logging;
 using Nice3point.Revit.Toolkit.External;
 using RevitBIMFusion.Infrastructure;
 using RevitBIMFusion.Infrastructure.Ui;
+using RevitUtils.Helpers;
 using RevitUtils.Hosting;
+using WorkerBridge.Commands;
+using WorkerBridge.Services;
 
 namespace RevitBIMFusion;
 
@@ -18,6 +24,14 @@ public sealed class Application : ExternalApplication
             AppServices.Initialize();
             RibbonPanelBuilder.Create(Application);
             TaskScheduler.UnobservedTaskException += LogUnobservedTaskException;
+
+            // Headless handoff: Revit не поддерживает запуск IExternalCommand через CLI,
+            // поэтому оркестратор передаёт TaskFile через env var и AddIn сам постит команду
+            // при первом Idling. См. Docs/BimPluginContract.md → "Revit Startup Handoff".
+            if (TaskFilePathResolver.TryResolveEnvTaskFile(out _))
+            {
+                Application.Idling += RunWorkerCommandOnce;
+            }
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
@@ -26,7 +40,38 @@ public sealed class Application : ExternalApplication
     }
 
 
-    public override void OnShutdown() => TaskScheduler.UnobservedTaskException -= LogUnobservedTaskException;
+    private void RunWorkerCommandOnce(object? sender, IdlingEventArgs e)
+    {
+        Application.Idling -= RunWorkerCommandOnce;
+
+        ILogger<Application> logger = LoggerFactory.CreateLogger<Application>();
+
+        if (sender is not UIApplication uiApplication
+            || !TaskFilePathResolver.TryResolveEnvTaskFile(out string? taskFilePath))
+        {
+            logger.LogWarning("Headless handoff aborted at Idling: env var task file no longer valid or sender is not UIApplication");
+            return;
+        }
+
+        try
+        {
+            WorkerCommandHandler handler = HandlerRegistry.Resolve<WorkerCommandHandler>();
+            Result result = handler.Execute(uiApplication, taskFilePath!, isHeadless: true, out string message);
+            logger.LogInformation("Headless worker command finished: result={Result}, message={Message}", result, message);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+        {
+            logger.LogError(ex, "Headless worker command failed before completion");
+            RevitFileHelper.CloseRevitApplication(uiApplication);
+        }
+    }
+
+
+    public override void OnShutdown()
+    {
+        Application.Idling -= RunWorkerCommandOnce;
+        TaskScheduler.UnobservedTaskException -= LogUnobservedTaskException;
+    }
 
 
     private static void LogUnobservedTaskException(object? sender, UnobservedTaskExceptionEventArgs args)
