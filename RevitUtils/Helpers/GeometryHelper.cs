@@ -221,7 +221,7 @@ public static class GeometryHelper
     /// endpoint'ы смежных кривых попадают в одну ячейку или соседнюю.</summary>
     private sealed class EndpointGrid
     {
-        private readonly Dictionary<(long X, long Y, long Z), List<(int Index, bool IsStart, XYZ Point)>> _cells = new();
+        private readonly Dictionary<(long X, long Y, long Z), List<(int Index, bool IsStart, XYZ Point)>> _cells = [];
         private readonly bool[] _removed;
         private readonly double _invCellSize;
 
@@ -239,10 +239,10 @@ public static class GeometryHelper
 
         private void Add(int index, XYZ point, bool isStart)
         {
-            var key = Snap(point);
-            if (!_cells.TryGetValue(key, out var list))
+            (long X, long Y, long Z) key = Snap(point);
+            if (!_cells.TryGetValue(key, out List<(int Index, bool IsStart, XYZ Point)>? list))
             {
-                _cells[key] = list = new();
+                _cells[key] = list = [];
             }
             list.Add((index, isStart, point));
         }
@@ -260,8 +260,8 @@ public static class GeometryHelper
         public Candidate? FindBest(XYZ chainStart, XYZ chainEnd, double tolerance)
         {
             Candidate? best = null;
-            var startCell = Snap(chainStart);
-            var endCell = Snap(chainEnd);
+            (long X, long Y, long Z) startCell = Snap(chainStart);
+            (long X, long Y, long Z) endCell = Snap(chainEnd);
             // Ключ (idx, isStart): чтобы не пропустить второй endpoint той же кривой
             // (оба endpoint'а могут оказаться в 3x3x3 окрестности для коротких кривых).
             var searched = new HashSet<(int Index, bool IsStart)>();
@@ -269,29 +269,42 @@ public static class GeometryHelper
             // Проверяем 3×3×3 окрестность вокруг chainEnd и chainStart
             for (int pass = 0; pass < 2; pass++)
             {
-                var center = pass == 0 ? endCell : startCell;
+                (long X, long Y, long Z) = pass == 0 ? endCell : startCell;
                 bool attachToEnd = pass == 0;
 
                 for (long dx = -1; dx <= 1; dx++)
-                for (long dy = -1; dy <= 1; dy++)
-                for (long dz = -1; dz <= 1; dz++)
                 {
-                    var cell = (center.X + dx, center.Y + dy, center.Z + dz);
-                    if (!_cells.TryGetValue(cell, out var entries)) continue;
-
-                    foreach (var (idx, isStart, point) in entries)
+                    for (long dy = -1; dy <= 1; dy++)
                     {
-                        if (_removed[idx] || !searched.Add((idx, isStart))) continue;
+                        for (long dz = -1; dz <= 1; dz++)
+                        {
+                            (long, long, long) cell = (X + dx, Y + dy, Z + dz);
+                            if (!_cells.TryGetValue(cell, out List<(int Index, bool IsStart, XYZ Point)>? entries))
+                            {
+                                continue;
+                            }
 
-                        double dist = point.DistanceTo(pass == 0 ? chainEnd : chainStart);
-                        if (dist > tolerance) continue;
+                            foreach ((int idx, bool isStart, XYZ? point) in entries)
+                            {
+                                if (_removed[idx] || !searched.Add((idx, isStart)))
+                                {
+                                    continue;
+                                }
 
-                        // reversed=false: кривая пристыковывается своим начальным концом
-                        // reversed=true:  кривая пристыковывается своим конечным концом (разворачивается)
-                        // attachToEnd: стык к chainEnd (true) или chainStart (false)
-                        // Если точка — start кривой: attachToEnd → !reversed; attachToStart → reversed
-                        bool reversed = attachToEnd ? !isStart : isStart;
-                        ConsiderCandidate(idx, attachToEnd, reversed, dist, ref best);
+                                double dist = point.DistanceTo(pass == 0 ? chainEnd : chainStart);
+                                if (dist > tolerance)
+                                {
+                                    continue;
+                                }
+
+                                // reversed=false: кривая пристыковывается своим начальным концом
+                                // reversed=true:  кривая пристыковывается своим конечным концом (разворачивается)
+                                // attachToEnd: стык к chainEnd (true) или chainStart (false)
+                                // Если точка — start кривой: attachToEnd → !reversed; attachToStart → reversed
+                                bool reversed = attachToEnd ? !isStart : isStart;
+                                ConsiderCandidate(idx, attachToEnd, reversed, dist, ref best);
+                            }
+                        }
                     }
                 }
             }
@@ -306,11 +319,14 @@ public static class GeometryHelper
         {
             double min = double.PositiveInfinity;
 
-            foreach (var cellEntries in _cells.Values)
+            foreach (List<(int Index, bool IsStart, XYZ Point)> cellEntries in _cells.Values)
             {
-                foreach (var (idx, _, point) in cellEntries)
+                foreach ((int idx, bool _, XYZ? point) in cellEntries)
                 {
-                    if (_removed[idx]) continue;
+                    if (_removed[idx])
+                    {
+                        continue;
+                    }
 
                     min = Math.Min(min, point.DistanceTo(chainEnd));
                     min = Math.Min(min, point.DistanceTo(chainStart));
@@ -326,7 +342,14 @@ public static class GeometryHelper
             get
             {
                 int count = 0;
-                foreach (bool r in _removed) if (!r) count++;
+                foreach (bool r in _removed)
+                {
+                    if (!r)
+                    {
+                        count++;
+                    }
+                }
+
                 return count;
             }
         }

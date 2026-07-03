@@ -28,6 +28,4 @@ public abstract class SheetProcessorBase(ILogger logger) : IExportProcessor
 
     protected abstract ExportResult ExportCore(Document doc, IReadOnlyCollection<SheetModel> sheets, ExportRequest request);
 
-
-
 }

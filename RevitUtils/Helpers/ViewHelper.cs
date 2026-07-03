@@ -268,7 +268,10 @@ public static class ViewHelper
     public static ElementId GetSolidFillPatternId(Document doc)
     {
         ElementId solidFillPatternId = ElementId.InvalidElementId;
-        foreach (FillPatternElement fp in doc.CollectElements().OfClass<FillPatternElement>())
+
+        FilteredElementCollector fillPatterns = doc.CollectElements().OfClass<FillPatternElement>();
+
+        foreach (FillPatternElement fp in fillPatterns)
         {
             FillPattern pattern = fp.GetFillPattern();
             if (pattern != null && pattern.IsSolidFill)
@@ -281,8 +284,6 @@ public static class ViewHelper
     }
 
 
-
-
     public static void CreateViewFilter(Document doc, View view, Element elem, ElementFilter filter)
     {
         string filterName = "Filter" + elem.Name;
@@ -291,12 +292,14 @@ public static class ViewHelper
         var prmFilter = ParameterFilterElement.Create(doc, filterName, categories, filter);
 
         // Переопределения применяются только к добавленному фильтру.
-        if (!view.GetFilters().Contains(prmFilter.Id))
+        ICollection<ElementId> existingFilters = view.GetFilters();
+        if (!existingFilters.Contains(prmFilter.Id))
         {
             view.AddFilter(prmFilter.Id);
         }
 
         ogSettings = ogSettings.SetProjectionLineColor(new Color(255, 0, 0));
+
         view.SetFilterOverrides(prmFilter.Id, ogSettings);
     }
 

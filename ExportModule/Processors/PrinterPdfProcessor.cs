@@ -1,4 +1,3 @@
-using System.IO;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 using CommonUtils.Diagnostics;
@@ -31,7 +30,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
         // гарантируют уникальность без отдельного счётчика.
         string tempPath = Path.Combine(Path.GetTempPath(), "RevitBIMFusion",
             $"{request.RevitFileName}_{Guid.NewGuid():N}");
-        Directory.CreateDirectory(tempPath);
+        _ = Directory.CreateDirectory(tempPath);
 
         logger.LogInformation("PDF export TempPath: {TempPath}", PathNormalizer.SanitizeForLog(tempPath));
 

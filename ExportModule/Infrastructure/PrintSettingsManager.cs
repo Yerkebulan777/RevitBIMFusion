@@ -56,7 +56,7 @@ public static class PrintSettingsManager
 
         if (existing is not null)
         {
-            doc.Delete(existing.Id);
+            _ = doc.Delete(existing.Id);
         }
 
         _ = printManager.PrintSetup.SaveAs(settingName);

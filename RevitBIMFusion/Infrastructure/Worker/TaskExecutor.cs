@@ -63,7 +63,7 @@ public sealed class TaskExecutor(ExportCoordinator exportCoordinator, ILogger<Ta
         }
         finally
         {
-            uidoc.Document.Close(false);
+            _ = uidoc.Document.Close(false);
         }
     }
 

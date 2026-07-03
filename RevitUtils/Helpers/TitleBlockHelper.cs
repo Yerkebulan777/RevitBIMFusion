@@ -47,11 +47,19 @@ public static class TitleBlockHelper
             foreach (ElementId vpId in viewportIds)
             {
                 if (doc.GetElement(vpId) is not Viewport vp)
+                {
                     continue;
+                }
+
                 if (doc.GetElement(vp.ViewId) is not View view)
+                {
                     continue;
+                }
+
                 if (view is ViewSheet)
+                {
                     continue; // сам лист не кропаем
+                }
 
                 // Сохраняем оригинальное состояние
                 originalState[vp.ViewId] = (view.CropBox, view.CropBoxActive);
@@ -59,12 +67,16 @@ public static class TitleBlockHelper
                 // BoundingBox viewport'а на листе
                 BoundingBoxXYZ vpBox = vp.get_BoundingBox(sheet);
                 if (vpBox is null || !vpBox.Enabled)
+                {
                     continue;
+                }
 
                 // CropBox вида (в координатах вида)
                 BoundingBoxXYZ cropBox = view.CropBox;
                 if (cropBox is null)
+                {
                     continue;
+                }
 
                 // Вычисляем transform: лист → вид
                 Transform sheetToView = CalculateSheetToViewTransform(vpBox, cropBox);
@@ -98,7 +110,7 @@ public static class TitleBlockHelper
                     sheet.SheetNumber, view.Name);
             }
 
-            tx.Commit();
+            _ = tx.Commit();
 
             // Возвращаем делегат для restore
             return () => RestoreViewStates(doc, originalState, logger);
@@ -106,7 +118,10 @@ public static class TitleBlockHelper
         catch (Exception ex)
         {
             if (!tx.HasEnded())
-                tx.RollBack();
+            {
+                _ = tx.RollBack();
+            }
+
             logger?.LogError(ex, "Sheet {Number}: failed to crop viewports", sheet.SheetNumber);
             return null;
         }
@@ -118,11 +133,15 @@ public static class TitleBlockHelper
     {
         FamilyInstance? titleBlock = FindTitleBlock(doc, sheet);
         if (titleBlock is null)
+        {
             return;
+        }
 
         BoundingBoxXYZ tbBox = titleBlock.get_BoundingBox(sheet);
         if (tbBox is null || !tbBox.Enabled)
+        {
             return;
+        }
 
         ICollection<ElementId> allIds = new FilteredElementCollector(doc, sheet.Id)
             .WhereElementIsNotElementType()
@@ -135,17 +154,30 @@ public static class TitleBlockHelper
         {
             Element? elem = doc.GetElement(id);
             if (elem is null)
+            {
                 continue;
+            }
+
             if (elem is FamilyInstance fi && fi.Category?.Id == titleBlockCatId)
+            {
                 continue;
+            }
+
             if (elem is Viewport)
+            {
                 continue;
+            }
+
             if (elem is ViewSheet)
+            {
                 continue;
+            }
 
             BoundingBoxXYZ? elemBox = elem.get_BoundingBox(sheet);
             if (elemBox is null || !elemBox.Enabled)
+            {
                 continue;
+            }
 
             // Элемент целиком за пределами штампа
             if (elemBox.Max.X < tbBox.Min.X || elemBox.Min.X > tbBox.Max.X ||
@@ -158,12 +190,16 @@ public static class TitleBlockHelper
         }
 
         if (toHide.Count == 0)
+        {
             return;
+        }
 
         using Transaction tx = new(doc, "Hide elements outside titleblock");
 
         if (tx.Start() != TransactionStatus.Started)
+        {
             return;
+        }
 
         try
         {
@@ -172,11 +208,11 @@ public static class TitleBlockHelper
                 Element? elem = doc.GetElement(id);
                 if (elem?.CanBeHidden(sheet) == true)
                 {
-                    sheet.HideElements(new List<ElementId> { id });
+                    sheet.HideElements([id]);
                 }
             }
 
-            tx.Commit();
+            _ = tx.Commit();
 
             logger?.LogInformation("Sheet {Number}: hidden {Count} element(s) outside titleblock",
                 sheet.SheetNumber, toHide.Count);
@@ -184,7 +220,10 @@ public static class TitleBlockHelper
         catch (Exception ex)
         {
             if (!tx.HasEnded())
-                tx.RollBack();
+            {
+                _ = tx.RollBack();
+            }
+
             logger?.LogWarning(ex, "Sheet {Number}: failed to hide elements", sheet.SheetNumber);
         }
     }
@@ -222,19 +261,14 @@ public static class TitleBlockHelper
         result.BasisX = new XYZ(1.0 / scaleX, 0, 0);
         result.BasisY = new XYZ(0, 1.0 / scaleY, 0);
         result.Origin = new XYZ(
-            cropBox.Min.X - vpBox.Min.X / scaleX,
-            cropBox.Min.Y - vpBox.Min.Y / scaleY,
+            cropBox.Min.X - (vpBox.Min.X / scaleX),
+            cropBox.Min.Y - (vpBox.Min.Y / scaleY),
             0);
         return result;
     }
 
-    private static void RestoreViewStates(Document doc,
-        Dictionary<ElementId, (BoundingBoxXYZ? CropBox, bool CropBoxActive)> originalState,
-        ILogger? logger)
+    private static void RestoreViewStates(Document doc, Dictionary<ElementId, (BoundingBoxXYZ? CropBox, bool CropBoxActive)> originalState, ILogger? logger)
     {
-        if (originalState.Count == 0)
-            return;
-
         using Transaction tx = new(doc, "Restore viewport crops");
 
         if (tx.Start() != TransactionStatus.Started)
@@ -245,10 +279,15 @@ public static class TitleBlockHelper
 
         try
         {
-            foreach ((ElementId viewId, (BoundingBoxXYZ? cropBox, bool wasActive)) in originalState)
+            foreach (KeyValuePair<ElementId, (BoundingBoxXYZ? CropBox, bool CropBoxActive)> state in originalState)
             {
+                ElementId viewId = state.Key;
+                (BoundingBoxXYZ? cropBox, bool wasActive) = state.Value;
+
                 if (doc.GetElement(viewId) is not View view)
+                {
                     continue;
+                }
 
                 if (cropBox is not null)
                 {
@@ -259,14 +298,19 @@ public static class TitleBlockHelper
                 view.CropBoxActive = wasActive;
             }
 
-            tx.Commit();
+            _ = tx.Commit();
         }
         catch (Exception ex)
         {
             if (!tx.HasEnded())
-                tx.RollBack();
+            {
+                _ = tx.RollBack();
+            }
+
             logger?.LogWarning(ex, "Failed to restore crop boxes — viewports may remain cropped");
         }
     }
+
+
 
 }

@@ -191,7 +191,7 @@ public sealed class RevitDialogMonitor : IDisposable
 
         foreach (IntPtr closedHandle in states.Keys.Where(handle => !visibleHandles.Contains(handle)).ToArray())
         {
-            states.Remove(closedHandle);
+            _ = states.Remove(closedHandle);
         }
     }
 
@@ -249,7 +249,7 @@ public sealed class RevitDialogMonitor : IDisposable
         }
 
         foreach (IntPtr textControl in FindChildWindows(window, StaticClassName)
-                     .Where(handle => state.LoggedControls.Add(handle)))
+                     .Where(state.LoggedControls.Add))
         {
             string text = GetWindowText(textControl);
             if (!string.IsNullOrWhiteSpace(text))

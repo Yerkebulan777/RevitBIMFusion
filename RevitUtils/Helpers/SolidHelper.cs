@@ -249,12 +249,35 @@ public static class SolidHelper
         for (int i = 0; i <= 4; i++)
         {
             XYZ p = curve.Evaluate(i / 4.0, false);
-            if (p.X < cxMin) cxMin = p.X;
-            if (p.X > cxMax) cxMax = p.X;
-            if (p.Y < cyMin) cyMin = p.Y;
-            if (p.Y > cyMax) cyMax = p.Y;
-            if (p.Z < czMin) czMin = p.Z;
-            if (p.Z > czMax) czMax = p.Z;
+            if (p.X < cxMin)
+            {
+                cxMin = p.X;
+            }
+
+            if (p.X > cxMax)
+            {
+                cxMax = p.X;
+            }
+
+            if (p.Y < cyMin)
+            {
+                cyMin = p.Y;
+            }
+
+            if (p.Y > cyMax)
+            {
+                cyMax = p.Y;
+            }
+
+            if (p.Z < czMin)
+            {
+                czMin = p.Z;
+            }
+
+            if (p.Z > czMax)
+            {
+                czMax = p.Z;
+            }
         }
 
         // AABB overlap test
