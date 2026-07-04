@@ -70,7 +70,7 @@ public static class DirectoryLocator
     }
 
     /// <summary>
-    /// Создаёт директорию, если её нет, и возвращает путь для цепочки вызовов.
+    /// Создаёт директорию, если её нет.
     /// </summary>
-    public static string EnsureCreated(string path) => Directory.CreateDirectory(path).FullName;
+    public static string EnsureCreated(string path) => !Directory.Exists(path) ? Directory.CreateDirectory(path).FullName : path;
 }

@@ -1,4 +1,5 @@
 using CommonUtils.FileSystem;
+using RevitUtils.Helpers;
 
 namespace ExportModule.Core;
 
@@ -11,13 +12,8 @@ public sealed record ExportRequest
     public bool StopOnFirstError { get; init; }
     public bool IsColorEnabled { get; init; }
 
-    public string ExportFolderName => DirectoryLocator.TryGetExportFolderName(ExportType.ToString(), out string folderName)
-        ? folderName
-        : throw new InvalidOperationException($"Unsupported export exportType: {ExportType}");
+    public string ExportDirectory => GetExportDirectory();
 
-    public string ExportDirectory => ExportType == ExportType.Dwg
-        ? Path.Combine(BaseDirectory, ExportFolderName, RevitFileName)
-        : Path.Combine(BaseDirectory, ExportFolderName);
 
     /// <summary>Собирает запрос из пути к RVT-файлу: путь — единый источник для всех полей.</summary>
     public static ExportRequest FromRevitPath(string revitFilePath, ExportType exportType, bool stopOnFirstError = false)
@@ -31,4 +27,29 @@ public sealed record ExportRequest
             ExportType = exportType,
         };
     }
-}
+
+
+    public string GetExportDirectory()
+    {
+        if (DirectoryLocator.TryGetExportFolderName(ExportType.ToString(), out string folderName))
+        {
+            string exportPath = ExportType switch
+            {
+                ExportType.Dwg => Path.Combine(BaseDirectory, folderName, RevitFileName),
+                ExportType.Pdf => Path.Combine(BaseDirectory, folderName),
+                ExportType.Nwc => Path.Combine(BaseDirectory, folderName),
+                ExportType.Ifc => Path.Combine(BaseDirectory, folderName),
+                ExportType.Data => Path.Combine(BaseDirectory, folderName),
+
+                _ => Path.Combine(BaseDirectory, folderName)
+            };
+
+            return DirectoryLocator.EnsureCreated(exportPath);
+
+        }
+
+        throw new InvalidOperationException($"Unsupported export exportType: {ExportType}");
+    }
+
+
+};
