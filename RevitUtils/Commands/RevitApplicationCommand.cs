@@ -2,6 +2,7 @@ using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 using CommonUtils.Commands;
 using RevitUtils.Helpers;
+using System.Reflection;
 
 namespace RevitUtils.Commands;
 
@@ -28,5 +29,47 @@ public abstract class RevitApplicationCommand<THandler> : IExternalCommand
         {
             return CommandExecutionHelper.HandleCommandFailure<THandler>(ex, ref message);
         }
+    }
+}
+
+/// <summary>Рефлективный мост к Nice3point.Revit.Toolkit для резолва сборок.</summary>
+internal static class ToolkitResolveScope
+{
+    private static readonly MethodInfo? BeginScopeMethod = ResolveBeginScopeMethod();
+
+    public static IDisposable Enter(Type commandType)
+    {
+        if (BeginScopeMethod is null)
+        {
+            return NoOpDisposable.Instance;
+        }
+
+        try
+        {
+            return (BeginScopeMethod.Invoke(null, new object[] { commandType }) as IDisposable) ?? NoOpDisposable.Instance;
+        }
+        catch
+        {
+            return NoOpDisposable.Instance;
+        }
+    }
+
+    private static MethodInfo? ResolveBeginScopeMethod()
+    {
+        try
+        {
+            var helperType = Type.GetType("Nice3point.Revit.Toolkit.Helpers.ResolveHelper, Nice3point.Revit.Toolkit");
+            return helperType?.GetMethod("BeginAssemblyResolveScope", new[] { typeof(Type) });
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private sealed class NoOpDisposable : IDisposable
+    {
+        public static readonly NoOpDisposable Instance = new();
+        public void Dispose() { }
     }
 }
