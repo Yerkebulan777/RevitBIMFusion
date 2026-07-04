@@ -50,9 +50,11 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
         }
 
         executionTimer.Stop();
+
         resultFile =  resultFile with { ExecutionTimeMilliseconds = executionTimer.ElapsedMilliseconds };
 
         Result revitResult;
+
         (revitResult, message) = WriteResultAndGetOutcome(resultFile, resultFilePath, taskFilePath, isHeadless);
 
         if (isHeadless)
