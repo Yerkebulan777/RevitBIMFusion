@@ -58,8 +58,11 @@ public static class AppServices
             sheetExportService,
             paperSizeManager);
 
+        var ifcProcessor = new IfcExportProcessor(
+            LoggerFactory.CreateLogger<IfcExportProcessor>());
+
         // ── 3. Координатор ─────────────────────────────────────
-        IExportProcessor[] processors = [dwgProcessor, nwcProcessor, pdfProcessor, dataProcessor];
+        IExportProcessor[] processors = [dwgProcessor, nwcProcessor, pdfProcessor, dataProcessor, ifcProcessor];
         var exportCoordinator = new ExportCoordinator(processors, LoggerFactory.CreateLogger<ExportCoordinator>());
 
         // ── 4. Исполнитель WorkerBridge ────────────────────────

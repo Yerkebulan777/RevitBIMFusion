@@ -1,4 +1,4 @@
-﻿# ExportModule вЂ” AI Agent Guide
+# ExportModule вЂ” AI Agent Guide
 
 > Code conventions and priorities: [`CODESTYLEGUIDE.md`](../CODESTYLEGUIDE.md).
 

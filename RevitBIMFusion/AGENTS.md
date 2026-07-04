@@ -1,4 +1,4 @@
-﻿# RevitBIMFusion (Host) вЂ” AI Agent Guide
+# RevitBIMFusion (Host) вЂ” AI Agent Guide
 
 > Code conventions and priorities: [`CODESTYLEGUIDE.md`](../CODESTYLEGUIDE.md).
 

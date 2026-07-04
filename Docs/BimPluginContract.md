@@ -215,7 +215,7 @@ result-файла» уже покрывает этот случай.
 | `DWG` | Export to AutoCAD DWG | supported |
 | `NWC` | Export to Navisworks NWC | supported |
 | `DATA` | Export element data snapshot to Markdown, grouped by category+type (`06_DATA/<model>.md`) | supported |
-| `IFC` | Export to IFC | planned |
+| `IFC` | Export to IFC | supported |
 | `BIMDOC` | BIM documentation | planned |
 | `CLASHREP` | Clash report | planned |
 | `AUTORES` | Automatic clash resolution | planned |
