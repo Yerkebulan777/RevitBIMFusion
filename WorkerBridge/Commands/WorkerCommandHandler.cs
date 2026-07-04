@@ -140,12 +140,11 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
             {
                 var sourceFile = new FileInfo(task.FilePath);
 
-                if (sourceFile.Exists)
+                if (task.CommandText != "DWG" && sourceFile.Exists)
                 {
                     DateTime sourceModified = sourceFile.LastWriteTimeUtc;
 
-                    resultFile = task.CommandText == "DWG" ? null
-                        : CheckSingleFileFreshness(task.CommandText, exportDir!, revitFileName, sourceModified, logger);
+                    resultFile =  CheckSingleFileFreshness(task.CommandText, exportDir!, revitFileName, sourceModified, logger);
 
                     return resultFile is not null;
                 }
@@ -182,7 +181,6 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
     {
         string extension = commandText == "PDF" ? ".pdf" : ".nwc";
         string outputPath = Path.Combine(exportDir, $"{revitFileName}{extension}");
-
         var outputFile = new FileInfo(outputPath);
         if (outputFile.Exists)
         {
