@@ -20,7 +20,7 @@ public sealed class TaskExecutor(ExportCoordinator exportCoordinator, ILogger<Ta
         ["IFC"] = ExportType.Ifc,
     };
 
-    public ResultFile Execute(UIApplication application, TaskFile task)
+    public ResultFile Execute(UIApplication application, TaskFile task, ExportRequest? request = null)
     {
         var fileInfo = new FileInfo(task.FilePath);
 
@@ -61,7 +61,7 @@ public sealed class TaskExecutor(ExportCoordinator exportCoordinator, ILogger<Ta
 
         try
         {
-            return ExecuteExport(uidoc, exportType, true, task.FilePath);
+            return ExecuteExport(uidoc, exportType, true, task.FilePath, request);
         }
         finally
         {
@@ -80,9 +80,9 @@ public sealed class TaskExecutor(ExportCoordinator exportCoordinator, ILogger<Ta
         }
     }
 
-    private ResultFile ExecuteExport(UIDocument uidoc, ExportType exportType, bool stopOnFirstError, string revitFilePath)
+    private ResultFile ExecuteExport(UIDocument uidoc, ExportType exportType, bool stopOnFirstError, string revitFilePath, ExportRequest? request = null)
     {
-        var request = ExportRequest.FromRevitPath(revitFilePath, exportType, stopOnFirstError);
+        request ??= ExportRequest.FromRevitPath(revitFilePath, exportType, stopOnFirstError);
 
         logger.LogInformation("Export base: {BaseDirectory} (source: {RevitPath})",
             PathNormalizer.SanitizeForLog(request.BaseDirectory),

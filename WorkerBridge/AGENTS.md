@@ -66,8 +66,8 @@ WorkerCommand (RevitBIMFusion/Commands/Dispatched/)
 Shared core — WorkerCommandHandler.Execute(UIApplication, taskFilePath, isHeadless, out message):
   ├─ try
   │    ├─ TaskFileParser.Parse()         → TaskFile, required-field + ResultFilePath shape validation
-  │    ├─ CheckFreshResult()             → skip export if output is newer than source and ≤9 days old
-  │    ├─ IBimTaskExecutor.Execute(app)  → TaskExecutor opens task.FilePath safely → ExportCoordinator
+  │    ├─ CheckFreshResult()             → (ResultFile? Result, ExportRequest? Request); skip export if output is newer than source and ≤30 days old
+  │    ├─ IBimTaskExecutor.Execute(app, task, request)  → TaskExecutor opens task.FilePath safely → ExportCoordinator, reuses the ExportRequest built by CheckFreshResult instead of rebuilding it
   │    └─ catch → WorkerErrorFormatter.FormatUserError(ex) → ResultFile.Failed(message, ex.ToString())
   ├─ if resultFilePath known: ResultFileWriter.WriteSafe()   ← MUST use this path; never derives a path on its own
   │    └─ if isHeadless: TryDeleteTaskFile(taskFilePath)
@@ -77,6 +77,7 @@ Shared core — WorkerCommandHandler.Execute(UIApplication, taskFilePath, isHead
 ## Critical Rules
 
 - **`CheckFreshResult` stays a thin call into `ExportRequest`** (`FromRevitPath` + `IsFreshOutputAvailable`). No local path/extension duplication, no dedicated try/catch, no wrapper method. Do not restore the old pre-`7ab198f` shape.
+- **`CheckFreshResult` returns `(ResultFile? Result, ExportRequest? Request)`**, not just `ResultFile?`. `Request` is the `ExportRequest` built during the freshness check (`null` only when `task.CommandText` fails to parse as `ExportType`). `WorkerCommandHandler.Execute` forwards it to `IBimTaskExecutor.Execute(application, task, request)` so `TaskExecutor.ExecuteExport` reuses it (`request ??= ExportRequest.FromRevitPath(...)`) instead of rebuilding from `task.FilePath` a second time. `IBimTaskExecutor.Execute`'s `request` parameter is optional (`= null`) — callers that have no pre-built request still work unchanged.
 - **Revit does not support triggering an `IExternalCommand` via CLI arguments.** `Revit.exe /command "WORKER" "task.xml"` is a contract violation — Revit treats `"WORKER"` as a file name to open, not a command dispatcher. The orchestrator launches `Revit.exe` with no contractual CLI arguments at all.
 - **TaskFile path travels through the `REVITBIMFUSION_TASK_FILE` environment variable**, exposed as `TaskFilePathResolver.TaskFileEnvVar` — the single source of truth. It is set per `ProcessStartInfo`, so parallel headless Revit processes never share a task file. A machine/user-level env var is forbidden by the contract — see `BimPluginContract.md §Revit Startup Handoff`.
 - **`TaskFilePathResolver.TryResolveEnvTaskFile` validates the env var value**: non-empty, absolute (`Path.IsPathRooted`), ends in `.xml`, passes `PathValidator.IsValidFilePath`, exists on disk, and `Path.GetFullPath(candidate)` must equal `candidate` exactly (rejects relative-looking or non-canonical paths even if `IsPathRooted` passed). Any failure falls through to `OpenFileDialog` (interactive only) or leaves the add-in idle (headless, no auto-run, no `ResultFile`).

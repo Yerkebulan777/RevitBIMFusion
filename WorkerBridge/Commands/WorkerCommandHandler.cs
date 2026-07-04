@@ -43,7 +43,9 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
 
             logger.LogInformation("Running cmd {CommandText} ", task.CommandText);
 
-            resultFile = CheckFreshResult(task) ?? executor.Execute(application, task);
+            (ResultFile? freshResult, ExportRequest? request) = CheckFreshResult(task);
+
+            resultFile = freshResult ?? executor.Execute(application, task, request);
 
         }
         catch (Exception ex) when (IsRecoverable(ex))
@@ -75,20 +77,23 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
     }
 
 
-    private ResultFile? CheckFreshResult(TaskFile task)
+    /// <summary>Строит <see cref="ExportRequest"/> один раз и переиспользует его при фактическом экспорте.</summary>
+    private (ResultFile? Result, ExportRequest? Request) CheckFreshResult(TaskFile task)
     {
         if (Enum.TryParse(task.CommandText, ignoreCase: true, out ExportType exportType))
         {
-            var request = ExportRequest.FromRevitPath(task.FilePath, exportType);
+            var request = ExportRequest.FromRevitPath(task.FilePath, exportType, stopOnFirstError: true);
 
             if (request.IsFreshOutputAvailable(task.FilePath, out string outputPath))
             {
                 logger.LogInformation("Output already up-to-date: {Path}", PathNormalizer.SanitizeForLog(outputPath));
-                return ResultFile.Done(outputPath);
+                return (ResultFile.Done(outputPath), null);
             }
+
+            return (null, request);
         }
 
-        return null;
+        return (null, null);
     }
 
 
