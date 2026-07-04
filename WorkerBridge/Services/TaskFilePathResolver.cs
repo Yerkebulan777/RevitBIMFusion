@@ -41,6 +41,7 @@ public static class TaskFilePathResolver
         }
 
         string fullPath = Path.GetFullPath(candidate);
+
         if (!fullPath.Equals(candidate, StringComparison.OrdinalIgnoreCase))
         {
             return false;

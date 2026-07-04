@@ -35,6 +35,7 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
         try
         {
             TaskFile task = TaskFileParser.Parse(taskFilePath);
+
             resultFilePath = task.ResultFilePath;
 
             InitializeTaskLogging(task);
@@ -49,7 +50,7 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
         }
 
         executionTimer.Stop();
-        resultFile = AttachExecutionTime(resultFile, executionTimer.ElapsedMilliseconds);
+        resultFile =  resultFile with { ExecutionTimeMilliseconds = executionTimer.ElapsedMilliseconds };
 
         Result revitResult;
         (revitResult, message) = WriteResultAndGetOutcome(resultFile, resultFilePath, taskFilePath, isHeadless);
@@ -87,8 +88,6 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
 
         return ResultFile.Failed(ErrorFormatter.FormatUserError(rootCause), ex.ToString());
     }
-
-    private static ResultFile AttachExecutionTime(ResultFile resultFile, long elapsedMilliseconds) => resultFile.Status == ResultStatus.Done ? resultFile with { ExecutionTimeMilliseconds = elapsedMilliseconds } : resultFile;
 
     private (Result, string) WriteResultAndGetOutcome(ResultFile? resultFile, string? resultFilePath, string taskFilePath, bool isHeadless)
     {
