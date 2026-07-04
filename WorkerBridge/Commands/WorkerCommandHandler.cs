@@ -70,14 +70,12 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
 
     private ResultFile ExecuteOrSkipIfFresh(UIApplication application, TaskFile task)
     {
-        ResultFile? resultFile = CheckFreshResult(task, logger);
-
-        if (resultFile is null)
+        if (!TryGetFreshResult(task, logger, out ResultFile? resultFile))
         {
             return executor.Execute(application, task);
         }
 
-        logger.LogInformation("Skipped: output is already up-to-date at {Output}", resultFile.OutputFiles ?? "?");
+        logger.LogInformation("Skipped: output is already up-to-date at {Output}", resultFile!.OutputFiles);
         return resultFile;
     }
 
@@ -127,12 +125,12 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
     }
 
     /// <summary>Проверяет, актуален ли результат экспорта.
-    /// Возвращает ResultFile.Done с путём к существующему файлу, если:
+    /// Возвращает true и ResultFile.Done с путём к существующему файлу, если:
     /// - выходной файл (PDF/NWC) или все .dwg (DWG) существует,
     /// - его LastWriteTimeUtc &gt;= LastWriteTimeUtc исходного .rvt.
-    /// Возвращает null, если нужно выполнять экспорт заново.
+    /// Возвращает false, если нужно выполнять экспорт заново.
     /// Вычисляет пути по той же логике, что ExportRequest.FromRevitPath + процессоры.</summary>
-    private static ResultFile? CheckFreshResult(TaskFile task, ILogger logger)
+    private static bool TryGetFreshResult(TaskFile task, ILogger logger, out ResultFile? resultFile)
     {
         try
         {
@@ -147,18 +145,22 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
                 {
                     DateTime sourceModified = sourceFile.LastWriteTimeUtc;
 
-                    return task.CommandText == "DWG"
+                    resultFile = task.CommandText == "DWG"
                         ? CheckDwgFreshness(exportDir!, sourceModified, logger)
                         : CheckSingleFileFreshness(task.CommandText, exportDir!, revitFileName, sourceModified, logger);
+
+                    return resultFile is not null;
                 }
             }
 
-            return null;
+            resultFile = null;
+            return false;
         }
         catch (Exception ex) when (IsRecoverable(ex))
         {
             logger.LogWarning(ex, "Freshness check failed, falling through to normal export");
-            return null;
+            resultFile = null;
+            return false;
         }
     }
 
@@ -166,42 +168,40 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
     {
         exportDir = null;
 
-        if (task.CommandText is not ("PDF" or "DWG" or "NWC") || !DirectoryLocator.TryGetExportFolderName(task.CommandText, out string folderName))
+        if (DirectoryLocator.TryGetExportFolderName(task.CommandText, out string folderName))
         {
-            return false;
+            exportDir = task.CommandText == "DWG"
+                ? Path.Combine(baseDir, folderName, revitFileName)
+                : Path.Combine(baseDir, folderName);
+
+            return true;
         }
 
-        exportDir = task.CommandText == "DWG"
-            ? Path.Combine(baseDir, folderName, revitFileName)
-            : Path.Combine(baseDir, folderName);
-
-        return true;
+        return false;
     }
 
     private static ResultFile? CheckDwgFreshness(string exportDir, DateTime sourceModified, ILogger logger)
     {
         var exportDirInfo = new DirectoryInfo(exportDir);
-        if (!exportDirInfo.Exists)
-        {
-            return null;
-        }
 
-        FileInfo[] dwgFiles = exportDirInfo.GetFiles("*.dwg");
-        if (dwgFiles.Length == 0)
+        if (exportDirInfo.Exists)
         {
-            return null;
-        }
+            int count = 0;
 
-        foreach (FileInfo dwg in dwgFiles)
-        {
-            if (dwg.LastWriteTimeUtc < sourceModified)
+            foreach (FileInfo dwg in exportDirInfo.GetFiles("*.dwg"))
             {
-                return null;
+                if (dwg.LastWriteTimeUtc <= sourceModified)
+                {
+                    return null;
+                }
+                count++;
             }
+
+            logger.LogInformation("Output is already up-to-date: {Count} DWG files in {Dir}", count, PathNormalizer.SanitizeForLog(exportDir));
+            return ResultFile.Done(exportDir);
         }
 
-        logger.LogInformation("Output is already up-to-date: {Count} DWG files in {Dir}", dwgFiles.Length, PathNormalizer.SanitizeForLog(exportDir));
-        return ResultFile.Done(exportDir);
+        return null;
     }
 
     private static ResultFile? CheckSingleFileFreshness(string commandText, string exportDir, string revitFileName, DateTime sourceModified, ILogger logger)
