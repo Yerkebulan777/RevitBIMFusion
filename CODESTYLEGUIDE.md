@@ -264,6 +264,18 @@ catch { }
 - Cache expensive computations within a single operation scope.
 - Use `Span<T>` / `Memory<T>` for temporary calculations over arrays and strings where applicable.
 - Profile before optimizing — do not optimize blindly.
+- **Reuse a result you already hold — never re-derive it via a second call.** If a variable already holds the output of a method (`var request = ExportRequest.FromRevitPath(...)`), pass that variable onward; do not call the same factory/getter again later in the same flow just because the call site changed. Same rule one level down: if method A computes `out sectionName` on line 1, method B on line 2 must not re-derive `sectionName` by calling the same getter again — pass the value through.
+
+```csharp
+// ✗ — IsColorEnabled(path) re-walks the directory tree that GetBaseDirectory already walked
+BaseDirectory = DirectoryLocator.GetBaseDirectory(path, out string _),
+IsColorEnabled = DirectoryLocator.IsColorEnabled(path),
+
+// ✓ — sectionName computed once, reused
+string baseDirectory = DirectoryLocator.GetBaseDirectory(path, out string sectionName);
+BaseDirectory = baseDirectory,
+IsColorEnabled = DirectoryLocator.IsColorSection(sectionName),
+```
 
 ## Code Quality
 

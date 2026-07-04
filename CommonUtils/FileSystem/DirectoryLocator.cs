@@ -5,9 +5,8 @@ public static class DirectoryLocator
     private static readonly string[] _colorSectionSuffixes = ["AR", "AS", "APT", "OV", "VK", "EOM", "EM", "PS", "SS", "OVIK"];
     private static readonly string[] _sectionAcronyms = ["AR", "AS", "APT", "KJ", "KR", "KG", "OV", "VK", "EOM", "EM", "PS", "SS", "OViK", "BIM"];
 
-    /// <summary>Единственный источник соответствия команды экспорта и имени подпапки. Используется
-    /// <c>ExportModule.Core.ExportRequest.ExportFolderName</c> и <c>WorkerBridge.Commands.WorkerCommandHandler</c>
-    /// (WorkerBridge не ссылается на ExportModule, поэтому таблица живёт в общем Tier 1).</summary>
+    /// <summary>Единственный источник соответствия команды экспорта и имени подпапки.
+    /// Используется <c>ExportModule.Core.ExportRequest.GetExportDirectory</c>.</summary>
     private static readonly IReadOnlyDictionary<string, string> _exportFolderNames = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
     {
         ["PDF"] = "03_PDF",
@@ -66,8 +65,12 @@ public static class DirectoryLocator
         }
 
         _ = GetBaseDirectory(inputPath, out string sectionName);
-        return Array.Exists(_colorSectionSuffixes, suffix => sectionName.Contains($"_{suffix}", StringComparison.OrdinalIgnoreCase));
+        return IsColorSection(sectionName);
     }
+
+    /// <summary>Проверяет секцию по уже вычисленному имени — без повторного обхода директорий.</summary>
+    public static bool IsColorSection(string sectionName) =>
+        Array.Exists(_colorSectionSuffixes, suffix => sectionName.Contains($"_{suffix}", StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
     /// Создаёт директорию, если её нет.

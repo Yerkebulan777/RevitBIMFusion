@@ -12,12 +12,14 @@ public sealed class SheetBrowserComparer(BrowserOrganization org) : IComparer<Vi
     private readonly ElementId _sortingParamId = GetSortingParamId(org);
 
     /// <summary>Возвращает raw-значение ElementId на всех версиях API (int в net4x, long в net8).</summary>
-    private static long GetRawValue(ElementId id) =>
+    private static long GetRawValue(ElementId id)
+    {
 #if NET5_0_OR_GREATER
         return id?.Value ?? -1;
 #else
-        id?.IntegerValue ?? -1;
+        return id?.IntegerValue ?? -1;
 #endif
+    }
 
 
     /// <summary>Возвращает Id параметра сортировки для всех версий Revit.</summary>

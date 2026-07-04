@@ -41,6 +41,8 @@ TaskExecutor
 
 `ExportRequest.ExportDirectory` is the only format-path implementation. `DirectoryLocator.GetBaseDirectory` selects the nearest ancestor whose name contains a known section suffix; without one it uses the RVT file directory.
 
+`ExportRequest.IsFreshOutputAvailable` (used by `WorkerBridge.CheckFreshResult`) skips re-export when the output is newer than the RVT and within a max age, per `OutputFileExtension`.
+
 ## PDF Invariants
 
 - PDF uses the Revit print API on every supported version.

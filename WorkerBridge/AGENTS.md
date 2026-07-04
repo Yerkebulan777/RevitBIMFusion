@@ -28,7 +28,7 @@ Host registers IBimTaskExecutor:
   └── TaskExecutor.cs            # the only IBimTaskExecutor implementation → ExportCoordinator
 ```
 
-The real executor (`TaskExecutor`) lives in `RevitBIMFusion/Infrastructure/Worker/` because it depends on `ExportCoordinator` from `ExportModule`, which is not referenced by `WorkerBridge`.
+`WorkerBridge` references `ExportModule` for `ExportRequest`/`ExportType` (used by `CheckFreshResult`). `TaskExecutor` still lives in the host — it drives `ExportCoordinator` with an open `UIDocument`, and Revit API usage stays forbidden inside `WorkerBridge`.
 `AppServices.Initialize()` constructs `TaskExecutor` directly — there is no `appsettings.json`, config switch, or test executor in production.
 
 ## Service Layer
@@ -76,6 +76,7 @@ Shared core — WorkerCommandHandler.Execute(UIApplication, taskFilePath, isHead
 
 ## Critical Rules
 
+- **`CheckFreshResult` stays a thin call into `ExportRequest`** (`FromRevitPath` + `IsFreshOutputAvailable`). No local path/extension duplication, no dedicated try/catch, no wrapper method. Do not restore the old pre-`7ab198f` shape.
 - **Revit does not support triggering an `IExternalCommand` via CLI arguments.** `Revit.exe /command "WORKER" "task.xml"` is a contract violation — Revit treats `"WORKER"` as a file name to open, not a command dispatcher. The orchestrator launches `Revit.exe` with no contractual CLI arguments at all.
 - **TaskFile path travels through the `REVITBIMFUSION_TASK_FILE` environment variable**, exposed as `TaskFilePathResolver.TaskFileEnvVar` — the single source of truth. It is set per `ProcessStartInfo`, so parallel headless Revit processes never share a task file. A machine/user-level env var is forbidden by the contract — see `BimPluginContract.md §Revit Startup Handoff`.
 - **`TaskFilePathResolver.TryResolveEnvTaskFile` validates the env var value**: non-empty, absolute (`Path.IsPathRooted`), ends in `.xml`, passes `PathValidator.IsValidFilePath`, exists on disk, and `Path.GetFullPath(candidate)` must equal `candidate` exactly (rejects relative-looking or non-canonical paths even if `IsPathRooted` passed). Any failure falls through to `OpenFileDialog` (interactive only) or leaves the add-in idle (headless, no auto-run, no `ResultFile`).

@@ -1,5 +1,7 @@
 using Autodesk.Revit.UI;
+using CommonUtils.FileSystem;
 using CommonUtils.Logging;
+using ExportModule.Core;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Commands;
 using RevitUtils.Helpers;
@@ -41,7 +43,7 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
 
             logger.LogInformation("Running cmd {CommandText} ", task.CommandText);
 
-            resultFile = executor.Execute(application, task);
+            resultFile = CheckFreshResult(task) ?? executor.Execute(application, task);
 
         }
         catch (Exception ex) when (IsRecoverable(ex))
@@ -70,6 +72,23 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
     {
         LogManager.InitializeForTask(task.FilePath, task.CommandText, task.CommandId);
         LogManager.CleanupOldLogs(logger: logger);
+    }
+
+
+    private ResultFile? CheckFreshResult(TaskFile task)
+    {
+        if (Enum.TryParse(task.CommandText, ignoreCase: true, out ExportType exportType))
+        {
+            var request = ExportRequest.FromRevitPath(task.FilePath, exportType);
+
+            if (request.IsFreshOutputAvailable(task.FilePath, out string outputPath))
+            {
+                logger.LogInformation("Output already up-to-date: {Path}", PathNormalizer.SanitizeForLog(outputPath));
+                return ResultFile.Done(outputPath);
+            }
+        }
+
+        return null;
     }
 
 
@@ -110,15 +129,16 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
 
             if (isHeadless)
             {
-                TryDeleteTaskFile(taskFilePath, logger);
+                TryDeleteTaskFile(taskFilePath);
             }
         }
 
         return (revitResult, message);
     }
 
-    /// <summary>Пытается удалить входной TaskFile. Сбой не прерывает выполнение (лог как warning).</summary>
-    private static void TryDeleteTaskFile(string? taskFilePath, ILogger logger)
+
+    // Сбой удаления не прерывает выполнение (лог как warning).
+    private void TryDeleteTaskFile(string? taskFilePath)
     {
         if (string.IsNullOrWhiteSpace(taskFilePath))
         {
@@ -135,6 +155,7 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
             logger.LogWarning(ex, "Failed to delete request file: {Path}", taskFilePath);
         }
     }
+
 
     private static bool IsRecoverable(Exception ex) => ex is not OutOfMemoryException and not StackOverflowException;
 }

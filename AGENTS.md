@@ -7,6 +7,10 @@ Code conventions and priorities: [`CODESTYLEGUIDE.md`](CODESTYLEGUIDE.md).
 
 Per-module agent guides are listed in [`CLAUDE.md → Module-Specific Documentation`](CLAUDE.md#module-specific-documentation). Do not duplicate that table here — update it in one place.
 
+## Запрет отката реализованного
+
+Не откатывай/не упрощай до старой версии по своей инициативе. Исключение: код сломан критической ошибкой — тогда чинить, откат только после подтверждения пользователем.
+
 ## Slash Commands
 
 | Command | Description |

@@ -2,7 +2,9 @@ using CommonUtils.FileSystem;
 
 namespace ExportModule.Core;
 
-/// <summary>Запрос на экспорт</summary>
+/// <summary>
+/// Запрос на экспорт
+/// </summary>
 public sealed record ExportRequest
 {
     public required ExportType ExportType { get; init; }
@@ -13,20 +15,30 @@ public sealed record ExportRequest
 
     public string ExportDirectory => GetExportDirectory();
 
+    public string? OutputFileExtension => ExportType switch
+    {
+        ExportType.Pdf => ".pdf",
+        ExportType.Dwg => ".dwg",
+        ExportType.Nwc => ".nwc",
+        ExportType.Ifc => ".ifc",
+        ExportType.Data => ".md",
+        _ => null,
+    };
 
     /// <summary>Собирает запрос из пути к RVT-файлу: путь — единый источник для всех полей.</summary>
     public static ExportRequest FromRevitPath(string revitFilePath, ExportType exportType, bool stopOnFirstError = false)
     {
+        string baseDirectory = DirectoryLocator.GetBaseDirectory(revitFilePath, out string sectionName);
+
         return new ExportRequest
         {
-            BaseDirectory = DirectoryLocator.GetBaseDirectory(revitFilePath, out string _),
+            BaseDirectory = baseDirectory,
             RevitFileName = Path.GetFileNameWithoutExtension(revitFilePath),
-            IsColorEnabled = DirectoryLocator.IsColorEnabled(revitFilePath),
+            IsColorEnabled = DirectoryLocator.IsColorSection(sectionName),
             StopOnFirstError = stopOnFirstError,
             ExportType = exportType,
         };
     }
-
 
     public string GetExportDirectory()
     {
@@ -49,6 +61,30 @@ public sealed record ExportRequest
 
         throw new InvalidOperationException($"Unsupported export exportType: {ExportType}");
     }
+
+
+    public bool IsFreshOutputAvailable(string revitFilePath, out string outputPath)
+    {
+        outputPath = string.Empty;
+
+        var freshResultMaxAge = TimeSpan.FromDays(30);
+        var sourceFile = new FileInfo(revitFilePath);
+
+        if (OutputFileExtension is not null)
+        {
+            var outputFile = new FileInfo(Path.Combine(ExportDirectory, $"{RevitFileName}{OutputFileExtension}"));
+
+            if (outputFile.Exists && outputFile.LastWriteTimeUtc > sourceFile.LastWriteTimeUtc
+                && DateTime.UtcNow - outputFile.LastWriteTimeUtc < freshResultMaxAge)
+            {
+                outputPath = outputFile.FullName;
+                return true;
+            }
+        }
+
+        return false;
+    }
+
 
 
 };

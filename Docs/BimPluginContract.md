@@ -87,6 +87,8 @@ Worker обычно опускает `<options>`. Если элемент при
 
 Null/empty optional elements исполнитель опускает.
 
+Если выходной файл уже новее исходного RVT и не старше 9 дней, аддин возвращает `done` без запуска Revit — `executionTimeMilliseconds` будет близко к нулю.
+
 ## Revit Startup Handoff
 
 Revit не предоставляет документированный CLI-механизм запуска `IExternalCommand`.
