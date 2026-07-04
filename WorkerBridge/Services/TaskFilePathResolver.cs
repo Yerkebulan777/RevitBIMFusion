@@ -31,24 +31,15 @@ public static class TaskFilePathResolver
         taskFilePath = null;
 
         string? candidate = Environment.GetEnvironmentVariable(TaskFileEnvVar);
-        if (string.IsNullOrWhiteSpace(candidate)
-            || !Path.IsPathRooted(candidate)
-            || !candidate.EndsWith(".xml", StringComparison.OrdinalIgnoreCase)
-            || !PathValidator.IsValidFilePath(candidate)
-            || !File.Exists(candidate))
+
+        if (PathValidator.IsValidFilePath(candidate) && File.Exists(candidate)
+            && candidate.EndsWith(".xml", StringComparison.OrdinalIgnoreCase))
         {
-            return false;
+            taskFilePath = Path.GetFullPath(candidate);
+            return true;
         }
 
-        string fullPath = Path.GetFullPath(candidate);
-
-        if (!fullPath.Equals(candidate, StringComparison.OrdinalIgnoreCase))
-        {
-            return false;
-        }
-
-        taskFilePath = fullPath;
-        return true;
+        return false;
     }
 
     private static string? PromptForTaskFile()
