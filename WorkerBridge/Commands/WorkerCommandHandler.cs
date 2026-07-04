@@ -178,7 +178,6 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
         return false;
     }
 
-
     private static ResultFile? CheckSingleFileFreshness(string commandText, string exportDir, string revitFileName, DateTime sourceModified, ILogger logger)
     {
         string extension = commandText == "PDF" ? ".pdf" : ".nwc";
