@@ -1,6 +1,7 @@
 using Autodesk.Revit.DB;
 using Nice3point.Revit.Extensions;
 using RevitUtils.Models;
+using System.Reflection;
 
 namespace RevitUtils.Helpers;
 
@@ -36,7 +37,7 @@ public static class BrowserOrganizationExtensions
         {
             foreach (FolderItemInfo? item in org.GetFolderItems(sampleSheet.Id))
             {
-                ElementId paramId = RevitVersionBridge.GetGroupingParamId(item);
+                ElementId paramId = GetGroupingParamId(item);
 
                 if (paramId is not null && paramId != ElementId.InvalidElementId)
                 {
@@ -50,5 +51,40 @@ public static class BrowserOrganizationExtensions
         }
 
         return options;
+    }
+
+    /// <summary>Возвращает Id параметра группировки для всех версий Revit.</summary>
+    private static ElementId GetGroupingParamId(FolderItemInfo info)
+    {
+        if (info is null)
+        {
+            return ElementId.InvalidElementId;
+        }
+
+        MethodInfo? method = typeof(FolderItemInfo)
+            .GetMethod("GetGroupingParameterIdPath", BindingFlags.Public | BindingFlags.Instance);
+
+        if (method is not null)
+        {
+            try
+            {
+                object? result = method.Invoke(info, null);
+
+                if (result is IList<ElementId> path && path.Count > 0)
+                {
+                    return path[path.Count - 1];
+                }
+
+                if (result is ElementId singleId)
+                {
+                    return singleId;
+                }
+            }
+            catch (TargetInvocationException)
+            {
+            }
+        }
+
+        return info.ElementId;
     }
 }

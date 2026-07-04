@@ -6,7 +6,7 @@ Give a fast, no-dependency snapshot of a Revit model's element composition, aggr
 
 ## Format
 
-Single Markdown file, one per exported model: `06_DATA/{revitFileName}.md`.
+Single Markdown file, one per exported model: `07_DATA/{revitFileName}.md`.
 
 ```md
 # Element Data Export
@@ -56,7 +56,7 @@ public sealed class ElementDataExporter(ILogger<ElementDataExporter> logger)
 - Grouping key: `element.Category?.Name ?? "Uncategorized"`, `element.Name`/type name via existing type-name lookup (`Element.GetTypeId()` → `Document.GetElement` → `.Name`, matching what the current exporter already resolves for `type_name`).
 - Parameter names collected via `element.Parameters` (existing enumeration already used for the `parameters` table) — only `.Definition.Name` is kept, no value/storage-type extraction needed anymore.
 - No geometry (`volume`, `area`, `bounding_box_volume`) — not part of the aggregate, and computing it added cost with no consumer in this design.
-- `ExportRequest.ExportFolderName` for `ExportType.Data` stays `"06_DATA"` — no change there.
+- `ExportRequest.ExportFolderName` for `ExportType.Data` stays `"07_DATA"` — no change there.
 - Output extension is `.md`.
 
 ## Error handling

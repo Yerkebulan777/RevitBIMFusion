@@ -2,7 +2,7 @@
 
 Список задач на реализацию, отсортированный по критичности (ущерб при отсутствии правки: порча данных > молчаливая потеря > производительность > UX > новые фичи). Нумерация задач сохранена исходной (#1–#22) ради перекрёстных ссылок внутри документа. Детали дополняются по ходу работы.
 
-> Последняя инвентаризация: 2026-07-04. Проверено: 5 проектов в .sln, 4 экспортных процессора, `_commandMap`, `_exportFolderNames`, `ExportType`, GitNexus execution flows.
+> Последняя инвентаризация: 2026-07-04. Проверено: 5 проектов в .sln, 5 экспортных процессоров, `_commandMap`, `_exportFolderNames`, `ExportType`.
 
 ---
 
@@ -85,11 +85,11 @@ string tempPath = Path.GetTempPath();
 1. `ExportType.Ifc` добавлен в `IExportProcessor.cs`.
 2. Создан `ExportModule/Processors/IfcExportProcessor.cs` — использует `IFCExportOptions` с `IFCVersion.IFC2x3CV`.
 3. Зарегистрирован в `_commandMap` (TaskExecutor.cs) как `"IFC"`.
-4. Зарегистрирован в `_exportFolderNames` (DirectoryLocator.cs) как `"07_IFC"`.
+4. Зарегистрирован в `_exportFolderNames` (DirectoryLocator.cs) как `"06_IFC"`.
 5. Сконструирован в `AppServices.Initialize()`.
 6. `Docs/BimPluginContract.md` — IFC переведён в `supported`.
 
-**Формат вывода:** `07_IFC/{RevitFileName}.ifc` — файл IFC 2x3 Coordination View.
+**Формат вывода:** `06_IFC/{RevitFileName}.ifc` — файл IFC 2x3 Coordination View.
 
 ---
 
@@ -167,11 +167,7 @@ string tempPath = Path.GetTempPath();
 5. DATA/IFC/BIMDOC/CLASHREP/AUTORES — не проверяются (пропускаются через executor).
 6. Любая ошибка при проверке логируется как warning и не блокирует экспорт (fallback к нормальному выполнению).
 
-### 21. Docs/Modules.md — файл не существует, но указан в .sln
 
-**Проблема.** В `RevitBIMFusion.sln` (строка 31) `Docs/Modules.md` добавлен как Solution Item, но файл отсутствует на диске — `FileNotFound`.
-
-**Что нужно:** создать `Docs/Modules.md` с кратким описанием модулей (`ExportModule`, `WorkerBridge`, `CommonUtils`, `RevitUtils`) и ссылками на их AGENTS.md, либо удалить запись из `.sln`.
 
 ---
 
@@ -209,7 +205,7 @@ string tempPath = Path.GetTempPath();
 - `ElementDataExporter` — сбор элементов через `ParameterFilterElement.GetAllFilterableCategories()` + `ElementMulticategoryFilter`
 - `ElementDataAggregator` — группировка по категориям/типам, Markdown-генерация
 
-**Формат вывода:** `06_DATA/{RevitFileName}.md` — Markdown-файл с группировкой элементов по категориям и типам.
+**Формат вывода:** `07_DATA/{RevitFileName}.md` — Markdown-файл с группировкой элементов по категориям и типам.
 
 ### 18. ✅ Выполнено (2026-07-04): единая кодировка UTF-8 без BOM во всех .md файлах
 
@@ -228,15 +224,20 @@ string tempPath = Path.GetTempPath();
 
 | # | Задача | Тип | Приоритет | Статус |
 |:-:|--------|:---:|:---------:|:------:|
+| 1 | Защита от зависания (TaskExecutionWatch) | Инфраструктура | ✅ | Реализовано |
+| 9 | Изоляция temp-папки между процессами | Исправление | ✅ | Реализовано |
+| 10 | Межпроцессная очередь принтеров | Инфраструктура | ✅ | Реализовано |
+| 11 | Revit API: лучшие практики | Оптимизация | ✅ | Реализовано |
+| 12 | Обработка ошибок → ExportResult | Исправление | ✅ | Реализовано |
 | 15 | Per-file логи: изоляция + автоочистка 7 дней | Инфраструктура | ✅ | Реализовано |
 | 3 | Пропуск уже выполненного задания | Оптимизация | ✅ | Реализовано |
 | 16 | Самоудаление TaskFile плагином | Контракт | ✅ | Реализовано |
 | 14 | DATA → Markdown-снимок элементов | Фича | ✅ | Реализовано |
+| 18 | UTF-8 BOM в .md файлах | Хозяйственное | ✅ | Реализовано |
+| 19 | IFC export processor | Фича | ✅ | Реализовано |
 | 2 | Обрезка границ листа по штампу | Исправление | 🟡 | Нет кода |
-| 21 | Docs/Modules.md не существует | Документация | 🟡 | Файл не создан |
 | 8 | Отключить автооткрытие папки в пакетном режиме | UX | 🟢 | Нет кода |
 | 4 | Валидация NWC-экспорта на реальных проектах | Тестирование | 🟢 | Не начато |
 | 6 | Анализ рисков экспорта из Revit | Анализ | 🟢 | Не начато |
 | 7 | Детекция критических багов при экспорте | Анализ | 🟢 | Не начато |
 | 17 | Схема correlationId в имени TaskFile | Проектирование | 🟢 | Открытый вопрос |
-| 18 | UTF-8 BOM в .md файлах | Хозяйственное | ✅ | Реализовано |

@@ -44,10 +44,6 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
             logger.LogInformation("Running cmd {CommandText} on {FilePath} (commandId={CommandId})",
                 task.CommandText, task.FilePath, task.CommandId);
 
-            // Cleanup папок экспорта: удаление старых дублей и архивация.
-            string baseExportDir = DirectoryLocator.GetBaseDirectory(task.FilePath, out _);
-            ExportFolderCleaner.CleanupExportDirs(baseExportDir, logger);
-
             // Проверка: не выполнять уже завершённое задание.
             // Если выходной файл свежее исходного .rvt и не старше 9 дней — пропускаем.
             resultFile = CheckFreshResult(task, logger);

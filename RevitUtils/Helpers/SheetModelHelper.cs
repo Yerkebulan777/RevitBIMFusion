@@ -18,7 +18,7 @@ public static class SheetModelHelper
 
         foreach (ViewSheet viewSheet in validSheets)
         {
-            string sheetName = viewSheet.Name;
+            string sheetName = NormalizeSheetName(viewSheet.Name);
             string sheetNumber = viewSheet.SheetNumber;
 
             if (titleBlocksBySheetId.TryGetValue(viewSheet.Id, out FamilyInstance? titleBlock))
@@ -60,6 +60,11 @@ public static class SheetModelHelper
 
         string sheetName = sheetTitle.NormalizeLength();
         return sheetName.ReplaceInvalidChars();
+    }
+
+    private static string NormalizeSheetName(string rawName)
+    {
+        return rawName.ReplaceInvalidChars().NormalizeLength();
     }
 
     private static IEnumerable<ViewSheet> GetBrowserVisibleSheets(Document doc, BrowserOrganization organization)

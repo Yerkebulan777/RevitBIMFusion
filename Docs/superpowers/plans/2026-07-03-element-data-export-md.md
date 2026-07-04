@@ -439,19 +439,19 @@ At the top of `Docs/superpowers/element-data-export-spec.md`, after the `# Eleme
 In `Docs/BimPluginContract.md`, in the "Поддерживаемые команды" table, change:
 
 ```md
-| `DATA` | Export element data snapshot to Markdown (`06_DATA`, single file) | supported |
+| `DATA` | Export element data snapshot to Markdown (`07_DATA`, single file) | supported |
 ```
 
 to:
 
 ```md
-| `DATA` | Export element data snapshot to Markdown, grouped by category+type (`06_DATA`, single file, TODO #14) | supported |
+| `DATA` | Export element data snapshot to Markdown, grouped by category+type (`07_DATA`, single file, TODO #14) | supported |
 ```
 
 - [ ] **Step 3: Manual smoke test**
 
 From a Windows shell with `Debug.R26` deployed to Revit's AddIns folder, run the `WORKER` command against a real `.rvt` file with `commandText = DATA` (see `Docs/BimPluginContract.md` §CLI Arguments for the exact task-file/CLI shape). Confirm:
-- `06_DATA/{name}.md` is created.
+- `07_DATA/{name}.md` is created.
 - File opens as valid Markdown: header block (`export_time`, `revit_file`, `total_elements`) followed by a `category | type | count | parameters` table.
 - No `.db` file appears.
 - `ResultFile` written with `<status>done</status>`.
