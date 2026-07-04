@@ -6,21 +6,15 @@ using System.Reflection;
 namespace RevitUtils.Models;
 
 /// <summary>Сравнивает листы по правилам группировки и сортировки Project Browser (папки → параметр → номер → имя).</summary>
-public sealed class SheetBrowserComparer : IComparer<ViewSheet>
+public sealed class SheetBrowserComparer(BrowserOrganization org) : IComparer<ViewSheet>
 {
-    private readonly Document _doc;
-    private readonly IList<FolderOptions> _folderOptions;
-    private readonly ElementId _sortingParamId;
+    private readonly Document _doc = org.Document;
+    private readonly IList<FolderOptions> _folderOptions = org.GetFolderOptions();
+    private readonly ElementId _sortingParamId = GetSortingParamId(org);
 
     private static readonly PropertyInfo? ValueProperty = typeof(ElementId).GetProperty("Value");
     private static readonly PropertyInfo? IntegerValueProperty = typeof(ElementId).GetProperty("IntegerValue");
 
-    public SheetBrowserComparer(BrowserOrganization org)
-    {
-        _doc = org.Document;
-        _sortingParamId = GetSortingParamId(org);
-        _folderOptions = org.GetFolderOptions();
-    }
 
     /// <summary>Возвращает raw-значение ElementId на всех версиях API (int в net4x, long в net8).</summary>
     private static long GetRawValue(ElementId id)
