@@ -98,8 +98,7 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
             : resultFile;
     }
 
-    private (Result, string) WriteResultAndGetOutcome(ResultFile? resultFile, string? resultFilePath,
-        string taskFilePath, bool isHeadless)
+    private (Result, string) WriteResultAndGetOutcome(ResultFile? resultFile, string? resultFilePath, string taskFilePath, bool isHeadless)
     {
         if (resultFilePath is null)
         {
@@ -150,17 +149,15 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
             if (TryGetExportDirectory(task, baseDir, revitFileName, out string? exportDir))
             {
                 var sourceFile = new FileInfo(task.FilePath);
-                if (!sourceFile.Exists)
+                if (sourceFile.Exists)
                 {
-                    return null;
+                    DateTime sourceModified = sourceFile.LastWriteTimeUtc;
+                    DateTime cutoff = DateTime.UtcNow.AddDays(-9);
+
+                    return task.CommandText == "DWG"
+                        ? CheckDwgFreshness(exportDir!, sourceModified, cutoff, logger)
+                        : CheckSingleFileFreshness(task.CommandText, exportDir!, revitFileName, sourceModified, cutoff, logger);
                 }
-
-                DateTime sourceModified = sourceFile.LastWriteTimeUtc;
-                DateTime cutoff = DateTime.UtcNow.AddDays(-9);
-
-                return task.CommandText == "DWG"
-                    ? CheckDwgFreshness(exportDir!, sourceModified, cutoff, logger)
-                    : CheckSingleFileFreshness(task.CommandText, exportDir!, revitFileName, sourceModified, cutoff, logger);
             }
 
             return null;
@@ -210,43 +207,39 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
             }
         }
 
-        logger.LogInformation("Output is already up-to-date: {Count} DWG files in {Dir}",
-            dwgFiles.Length, PathNormalizer.SanitizeForLog(exportDir));
+        logger.LogInformation("Output is already up-to-date: {Count} DWG files in {Dir}", dwgFiles.Length, PathNormalizer.SanitizeForLog(exportDir));
         return ResultFile.Done(exportDir);
     }
 
-    private static ResultFile? CheckSingleFileFreshness(string commandText, string exportDir, string revitFileName,
-        DateTime sourceModified, DateTime cutoff, ILogger logger)
+    private static ResultFile? CheckSingleFileFreshness(string commandText, string exportDir, string revitFileName, DateTime sourceModified, DateTime cutoff, ILogger logger)
     {
         string extension = commandText == "PDF" ? ".pdf" : ".nwc";
         string outputPath = Path.Combine(exportDir, $"{revitFileName}{extension}");
 
         var outputFile = new FileInfo(outputPath);
-        if (!outputFile.Exists)
+        if (outputFile.Exists)
         {
-            return null;
+            var pathForLog = PathNormalizer.SanitizeForLog(outputPath);
+            var sourceModifiedStr = sourceModified.ToString("yyyy-MM-dd HH:mm:ss");
+            var outputModifiedStr = outputFile.LastWriteTimeUtc.ToString("yyyy-MM-dd HH:mm:ss");
+
+            if (outputFile.LastWriteTimeUtc < sourceModified)
+            {
+                logger.LogInformation("Output is stale: {Path} source modified {SourceModified}", pathForLog, sourceModifiedStr);
+                return null;
+            }
+
+            if (outputFile.LastWriteTimeUtc < cutoff)
+            {
+                logger.LogInformation("Output is too old: {Path} from {Modified}", pathForLog, outputModifiedStr);
+                return null;
+            }
+
+            logger.LogInformation("Output is already up-to-date: {Path}", pathForLog);
+            return ResultFile.Done(outputPath);
         }
 
-        if (outputFile.LastWriteTimeUtc < sourceModified)
-        {
-            logger.LogInformation("Output is stale: {Path} modified {Modified}, source modified {SourceModified}",
-                PathNormalizer.SanitizeForLog(outputPath),
-                outputFile.LastWriteTimeUtc.ToString("yyyy-MM-dd HH:mm:ss"),
-                sourceModified.ToString("yyyy-MM-dd HH:mm:ss"));
-            return null;
-        }
-
-        if (outputFile.LastWriteTimeUtc < cutoff)
-        {
-            logger.LogInformation("Output is too old: {Path} from {Modified}",
-                PathNormalizer.SanitizeForLog(outputPath),
-                outputFile.LastWriteTimeUtc.ToString("yyyy-MM-dd HH:mm:ss"));
-            return null;
-        }
-
-        logger.LogInformation("Output is already up-to-date: {Path}",
-            PathNormalizer.SanitizeForLog(outputPath));
-        return ResultFile.Done(outputPath);
+        return null;
     }
 
     /// <summary>Пытается удалить входной TaskFile. Сбой не прерывает выполнение (лог как warning).</summary>
