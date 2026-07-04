@@ -1,5 +1,4 @@
 using Autodesk.Revit.DB;
-using Autodesk.Revit.DB.IFC;
 using Autodesk.Revit.UI;
 using CommonUtils.FileSystem;
 using ExportModule.Core;

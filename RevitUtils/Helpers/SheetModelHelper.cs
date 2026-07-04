@@ -62,10 +62,7 @@ public static class SheetModelHelper
         return sheetName.ReplaceInvalidChars();
     }
 
-    private static string NormalizeSheetName(string rawName)
-    {
-        return rawName.ReplaceInvalidChars().NormalizeLength();
-    }
+    private static string NormalizeSheetName(string rawName) => rawName.ReplaceInvalidChars().NormalizeLength();
 
     private static IEnumerable<ViewSheet> GetBrowserVisibleSheets(Document doc, BrowserOrganization organization)
     {

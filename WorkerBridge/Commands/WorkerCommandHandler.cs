@@ -28,79 +28,32 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
 
     public Result Execute(UIApplication application, string taskFilePath, bool isHeadless, out string message)
     {
-        Stopwatch executionTimer = Stopwatch.StartNew();
-        Result revitResult = Result.Cancelled;
+        var executionTimer = Stopwatch.StartNew();
         string? resultFilePath = null;
         ResultFile? resultFile;
 
         try
         {
             TaskFile task = TaskFileParser.Parse(taskFilePath);
-
             resultFilePath = task.ResultFilePath;
 
-            // Per-task лог: переключаем весь вывод на <RevitFileName>_<CommandText>.log
-            LogManager.InitializeForTask(task.FilePath, task.CommandText, task.CommandId);
-            LogManager.CleanupOldLogs(logger: logger);
+            InitializeTaskLogging(task);
 
             logger.LogInformation("Running cmd {CommandText} on {FilePath} (commandId={CommandId})",
                 task.CommandText, task.FilePath, task.CommandId);
 
-            // Проверка: не выполнять уже завершённое задание.
-            // Если выходной файл свежее исходного .rvt и не старше 9 дней — пропускаем.
-            resultFile = CheckFreshResult(task, logger);
-
-            if (resultFile is null)
-            {
-                // Не свежо — выполняем полноценный экспорт (открытие Revit, печать, merge).
-                resultFile = executor.Execute(application, task);
-            }
-            else
-            {
-                logger.LogInformation("Skipped: output is already up-to-date at {Output}",
-                    resultFile.OutputFiles ?? "?");
-            }
+            resultFile = ExecuteOrSkipIfFresh(application, task);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
-            logger.LogError(ex, "Execution failed for task {TaskPath}", taskFilePath);
-
-            Exception rootCause = ex is TypeInitializationException && ex.InnerException is not null ? ex.InnerException : ex;
-
-            resultFile = ResultFile.Failed(ErrorFormatter.FormatUserError(rootCause), ex.ToString());
+            resultFile = HandleExecutionError(ex, taskFilePath);
         }
 
         executionTimer.Stop();
-        if (resultFile.Status == ResultStatus.Done)
-        {
-            resultFile = resultFile with { ExecutionTimeMilliseconds = executionTimer.ElapsedMilliseconds };
-        }
+        resultFile = AttachExecutionTime(resultFile, executionTimer.ElapsedMilliseconds);
 
-        // Без разобранного TaskFile путь к ResultFile неизвестен.
-        if (resultFilePath is not null)
-        {
-            (revitResult, message) = resultFile.Status switch
-            {
-                ResultStatus.Done => (Result.Succeeded, $"Done: {resultFile.OutputFiles} outputs."),
-                ResultStatus.Cancelled => (Result.Cancelled, $"Cancelled: {resultFile.ErrorMessage}"),
-                _ => (Result.Failed, $"Failed: {resultFile.ErrorMessage}"),
-            };
-
-            if (ResultFileWriter.WriteSafe(resultFilePath, resultFile, logger))
-            {
-                logger.LogInformation("Result written to {Path}: status={Status}", resultFilePath, resultFile.Status);
-
-                if (isHeadless)
-                {
-                    TryDeleteTaskFile(taskFilePath, logger);
-                }
-            }
-        }
-        else
-        {
-            message = "Cancelled: task file could not be parsed.";
-            logger.LogWarning(message);
-        }
+        Result revitResult;
+        (revitResult, message) = WriteResultAndGetOutcome(resultFile, resultFilePath, taskFilePath, isHeadless);
 
         if (isHeadless)
         {
@@ -108,6 +61,76 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
         }
 
         return revitResult;
+    }
+
+    private void InitializeTaskLogging(TaskFile task)
+    {
+        LogManager.InitializeForTask(task.FilePath, task.CommandText, task.CommandId);
+        LogManager.CleanupOldLogs(logger: logger);
+    }
+
+    private ResultFile ExecuteOrSkipIfFresh(UIApplication application, TaskFile task)
+    {
+        ResultFile? resultFile = CheckFreshResult(task, logger);
+
+        if (resultFile is null)
+        {
+            return executor.Execute(application, task);
+        }
+
+        logger.LogInformation("Skipped: output is already up-to-date at {Output}", resultFile.OutputFiles ?? "?");
+        return resultFile;
+    }
+
+    private ResultFile HandleExecutionError(Exception ex, string taskFilePath)
+    {
+        logger.LogError(ex, "Execution failed for task {TaskPath}", taskFilePath);
+
+        Exception rootCause = ex is TypeInitializationException && ex.InnerException is not null ? ex.InnerException : ex;
+
+        return ResultFile.Failed(ErrorFormatter.FormatUserError(rootCause), ex.ToString());
+    }
+
+    private static ResultFile AttachExecutionTime(ResultFile resultFile, long elapsedMilliseconds)
+    {
+        return resultFile.Status == ResultStatus.Done
+            ? resultFile with { ExecutionTimeMilliseconds = elapsedMilliseconds }
+            : resultFile;
+    }
+
+    private (Result, string) WriteResultAndGetOutcome(ResultFile? resultFile, string? resultFilePath,
+        string taskFilePath, bool isHeadless)
+    {
+        if (resultFilePath is null)
+        {
+            logger.LogWarning("Cancelled: task file could not be parsed.");
+            return (Result.Cancelled, "Cancelled: task file could not be parsed.");
+        }
+
+        if (resultFile is null)
+        {
+            logger.LogWarning("Cancelled: result file is null.");
+            return (Result.Cancelled, "Cancelled: result file is null.");
+        }
+
+        (Result revitResult, string message) = resultFile.Status switch
+        {
+            ResultStatus.Done => (Result.Succeeded, $"Done: {resultFile.OutputFiles} outputs."),
+            ResultStatus.Cancelled => (Result.Cancelled, $"Cancelled: {resultFile.ErrorMessage}"),
+            _ => (Result.Failed, $"Failed: {resultFile.ErrorMessage}"),
+        };
+
+        if (ResultFileWriter.WriteSafe(resultFilePath, resultFile, logger))
+        {
+            logger.LogInformation("Result written to {Path}: status={Status}", resultFilePath, resultFile.Status);
+
+            if (isHeadless)
+            {
+                TryDeleteTaskFile(taskFilePath, logger);
+            }
+        }
+
+        return (revitResult, message);
     }
 
     /// <summary>Проверяет, актуален ли результат экспорта.
@@ -122,97 +145,108 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
         try
         {
             string revitFileName = Path.GetFileNameWithoutExtension(task.FilePath);
-
-            // Директория экспорта и имя файла — та же логика, что в ExportRequest.FromRevitPath
             string baseDir = DirectoryLocator.GetBaseDirectory(task.FilePath, out string _);
 
-            // Freshness-check применим только к однократным/многофайловым командам с известной
-            // подпапкой; DATA всегда перезаписывается executor'ом без проверки свежести.
-            if (task.CommandText is not ("PDF" or "DWG" or "NWC") || !DirectoryLocator.TryGetExportFolderName(task.CommandText, out string folderName))
+            if (TryGetExportDirectory(task, baseDir, revitFileName, out string? exportDir))
             {
-                return null; // Неизвестная команда — пусть executor разбирается
+                var sourceFile = new FileInfo(task.FilePath);
+                if (!sourceFile.Exists)
+                {
+                    return null;
+                }
+
+                DateTime sourceModified = sourceFile.LastWriteTimeUtc;
+                DateTime cutoff = DateTime.UtcNow.AddDays(-9);
+
+                return task.CommandText == "DWG"
+                    ? CheckDwgFreshness(exportDir!, sourceModified, cutoff, logger)
+                    : CheckSingleFileFreshness(task.CommandText, exportDir!, revitFileName, sourceModified, cutoff, logger);
             }
 
-            string exportDir = task.CommandText == "DWG"
-                ? Path.Combine(baseDir, folderName, revitFileName)
-                : Path.Combine(baseDir, folderName);
-
-            var sourceFile = new FileInfo(task.FilePath);
-            if (!sourceFile.Exists)
-            {
-                return null; // Файл не найден — пусть executor выдаст ошибку
-            }
-
-            DateTime sourceModified = sourceFile.LastWriteTimeUtc;
-            DateTime cutoff = DateTime.UtcNow.AddDays(-9);
-
-            if (task.CommandText == "DWG")
-            {
-                // DWG: каждый .dwg в папке должен быть свежим
-                var exportDirInfo = new DirectoryInfo(exportDir);
-                if (!exportDirInfo.Exists)
-                {
-                    return null;
-                }
-
-                FileInfo[] dwgFiles = exportDirInfo.GetFiles("*.dwg");
-                if (dwgFiles.Length == 0)
-                {
-                    return null;
-                }
-
-                foreach (FileInfo dwg in dwgFiles)
-                {
-                    if (dwg.LastWriteTimeUtc < sourceModified || dwg.LastWriteTimeUtc < cutoff)
-                    {
-                        return null;
-                    }
-                }
-
-                logger.LogInformation("Output is already up-to-date: {Count} DWG files in {Dir}",
-                    dwgFiles.Length, PathNormalizer.SanitizeForLog(exportDir));
-                return ResultFile.Done(exportDir);
-            }
-            else
-            {
-                // PDF или NWC: одиночный файл
-                string extension = task.CommandText == "PDF" ? ".pdf" : ".nwc";
-                string outputPath = Path.Combine(exportDir, $"{revitFileName}{extension}");
-
-                var outputFile = new FileInfo(outputPath);
-                if (!outputFile.Exists)
-                {
-                    return null;
-                }
-
-                if (outputFile.LastWriteTimeUtc < sourceModified)
-                {
-                    logger.LogInformation("Output is stale: {Path} modified {Modified}, source modified {SourceModified}",
-                        PathNormalizer.SanitizeForLog(outputPath),
-                        outputFile.LastWriteTimeUtc.ToString("yyyy-MM-dd HH:mm:ss"),
-                        sourceModified.ToString("yyyy-MM-dd HH:mm:ss"));
-                    return null;
-                }
-
-                if (outputFile.LastWriteTimeUtc < cutoff)
-                {
-                    logger.LogInformation("Output is too old: {Path} from {Modified}",
-                        PathNormalizer.SanitizeForLog(outputPath),
-                        outputFile.LastWriteTimeUtc.ToString("yyyy-MM-dd HH:mm:ss"));
-                    return null;
-                }
-
-                logger.LogInformation("Output is already up-to-date: {Path}",
-                    PathNormalizer.SanitizeForLog(outputPath));
-                return ResultFile.Done(outputPath);
-            }
+            return null;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
-            // Любая ошибка при проверке (кривой путь, нет прав) — не блокируем экспорт.
             logger.LogWarning(ex, "Freshness check failed, falling through to normal export");
             return null;
         }
+    }
+
+    private static bool TryGetExportDirectory(TaskFile task, string baseDir, string revitFileName, out string? exportDir)
+    {
+        exportDir = null;
+
+        if (task.CommandText is not ("PDF" or "DWG" or "NWC") || !DirectoryLocator.TryGetExportFolderName(task.CommandText, out string folderName))
+        {
+            return false;
+        }
+
+        exportDir = task.CommandText == "DWG"
+            ? Path.Combine(baseDir, folderName, revitFileName)
+            : Path.Combine(baseDir, folderName);
+
+        return true;
+    }
+
+    private static ResultFile? CheckDwgFreshness(string exportDir, DateTime sourceModified, DateTime cutoff, ILogger logger)
+    {
+        var exportDirInfo = new DirectoryInfo(exportDir);
+        if (!exportDirInfo.Exists)
+        {
+            return null;
+        }
+
+        FileInfo[] dwgFiles = exportDirInfo.GetFiles("*.dwg");
+        if (dwgFiles.Length == 0)
+        {
+            return null;
+        }
+
+        foreach (FileInfo dwg in dwgFiles)
+        {
+            if (dwg.LastWriteTimeUtc < sourceModified || dwg.LastWriteTimeUtc < cutoff)
+            {
+                return null;
+            }
+        }
+
+        logger.LogInformation("Output is already up-to-date: {Count} DWG files in {Dir}",
+            dwgFiles.Length, PathNormalizer.SanitizeForLog(exportDir));
+        return ResultFile.Done(exportDir);
+    }
+
+    private static ResultFile? CheckSingleFileFreshness(string commandText, string exportDir, string revitFileName,
+        DateTime sourceModified, DateTime cutoff, ILogger logger)
+    {
+        string extension = commandText == "PDF" ? ".pdf" : ".nwc";
+        string outputPath = Path.Combine(exportDir, $"{revitFileName}{extension}");
+
+        var outputFile = new FileInfo(outputPath);
+        if (!outputFile.Exists)
+        {
+            return null;
+        }
+
+        if (outputFile.LastWriteTimeUtc < sourceModified)
+        {
+            logger.LogInformation("Output is stale: {Path} modified {Modified}, source modified {SourceModified}",
+                PathNormalizer.SanitizeForLog(outputPath),
+                outputFile.LastWriteTimeUtc.ToString("yyyy-MM-dd HH:mm:ss"),
+                sourceModified.ToString("yyyy-MM-dd HH:mm:ss"));
+            return null;
+        }
+
+        if (outputFile.LastWriteTimeUtc < cutoff)
+        {
+            logger.LogInformation("Output is too old: {Path} from {Modified}",
+                PathNormalizer.SanitizeForLog(outputPath),
+                outputFile.LastWriteTimeUtc.ToString("yyyy-MM-dd HH:mm:ss"));
+            return null;
+        }
+
+        logger.LogInformation("Output is already up-to-date: {Path}",
+            PathNormalizer.SanitizeForLog(outputPath));
+        return ResultFile.Done(outputPath);
     }
 
     /// <summary>Пытается удалить входной TaskFile. Сбой не прерывает выполнение (лог как warning).</summary>
