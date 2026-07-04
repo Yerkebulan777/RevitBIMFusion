@@ -115,9 +115,9 @@ public sealed class MyHandler(ILogger<MyHandler> logger, MyService service) : IC
 ### Logging
 - Use `Microsoft.Extensions.Logging.ILogger<T>` via constructor injection
 - Log directory: `~/Documents/RevitBIMFusion/`
-- Each module (`ExportModule`, `WorkerBridge`) — separate `{Module}.log` file
-- Host, CommonUtils, RevitUtils — shared `RevitBIMFusion.log`
-- In-house `CommonUtils.Logging` backend: synchronous append-per-record files, per-module routing, Debug output in DEBUG builds
+- Startup records use `~/Documents/RevitBIMFusion/RevitBIMFusion.log`
+- Each task switches all categories to `Logs/{RevitFileName}_{CommandText}_{CommandId}.log`
+- In-house `CommonUtils.Logging` backend: synchronous append-per-record file output
 - Use structured logging: `_logger.LogInformation("Processing {Count} items", count)`
 
 ### MVVM Pattern
@@ -175,12 +175,11 @@ Each module has its own `AGENTS.md` — load only what's relevant to the task to
 
 - [`Docs/Architecture.md`](Docs/Architecture.md) — solution structure, startup flow, command pattern
 - [`Docs/BimPluginContract.md`](Docs/BimPluginContract.md) — TaskFile/ResultFile XML contract (WorkerBridge)
-- [`Docs/USER_GUIDE.md`](Docs/USER_GUIDE.md) — end-user installation and usage guide
 
 <!-- gitnexus:start -->
 # GitNexus — Code Intelligence
 
-This project is indexed by GitNexus as **RevitBIMFusion** (1335 symbols, 2622 relationships, 109 execution flows). Use the GitNexus MCP tools to understand code, assess impact, and navigate safely.
+This project is indexed by GitNexus as **RevitBIMFusion** (1242 symbols, 2521 relationships, 101 execution flows). Use the GitNexus MCP tools to understand code, assess impact, and navigate safely.
 
 > Index stale? Run `node .gitnexus/run.cjs analyze` from the project root — it auto-selects an available runner. No `.gitnexus/run.cjs` yet? `npx gitnexus analyze` (npm 11 crash → `npm i -g gitnexus`; #1939).
 

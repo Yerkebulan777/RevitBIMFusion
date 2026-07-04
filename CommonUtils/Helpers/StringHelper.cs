@@ -33,7 +33,8 @@ public static class StringHelper
         return 1.0 - ((double)LevenshteinDistance(a, b) / maxLen);
     }
 
-    // Левенштейн с двумя строками вместо полной матрицы — O(n*m) время, O(min(n,m)) память.
+    // ponytail: намеренно оставлено для нечёткого поиска пользовательских имён видов Revit.
+    // Пользователь может допустить опечатку; удалять только при машинном контроле имени.
     private static int LevenshteinDistance(string s, string t)
     {
         if (s.Length > t.Length)

@@ -8,7 +8,7 @@ RevitBIMFusion is an Autodesk Revit add-in for BIM automation and design tooling
 - **Explicit composition:** host-owned `AppServices` wires services, command handlers, and WorkerBridge executors.
 - **Structured logging:** `Microsoft.Extensions.Logging` surface backed by the in-house `CommonUtils.Logging` file logger.
 - **Modular structure:** extensible feature-module system.
-- **Single ribbon button** (`Worker`) — the only entry point. All exports (PDF, DWG, NWC) are driven by an external orchestrator through the `TaskFile`/`ResultFile` XML contract.
+- **Single ribbon button** (`Worker`) — the only entry point. PDF, DWG, NWC, IFC, and DATA exports use the `TaskFile`/`ResultFile` XML contract.
 - **Parallel PDF export:** automatically uses installed `PDF24`, positive-numbered `PDF24-N` clones, or the optional `PDFCreator` fallback with one interprocess lock per queue.
 - **WorkerBridge:** integration with an external BIM Worker orchestrator (Telegram Bot) through an XML contract.
 - **Cross-target support:** .NET Framework 4.7/4.8 and .NET 8.0-windows.
@@ -20,7 +20,7 @@ RevitBIMFusion.sln
 ├── RevitBIMFusion/      (Host)   — entry point, AppServices composition root, ribbon
 ├── CommonUtils/         (Infra)  — logging and shared utilities
 ├── RevitUtils/          (Infra)  — Revit API helpers (frozen zone)
-├── ExportModule/        (Module) — PDF/DWG/NWC export
+├── ExportModule/        (Module) — PDF/DWG/NWC/IFC/DATA export
 └── WorkerBridge/        (Bridge) — bridge to the external BIM Worker
 ```
 
@@ -50,7 +50,6 @@ dotnet build -c "Debug.R25"
 | [`Docs/Architecture.md`](Docs/Architecture.md) | Solution architecture, startup flow, command pattern |
 | [`Docs/BimPluginContract.md`](Docs/BimPluginContract.md) | `TaskFile`/`ResultFile` XML contract for WorkerBridge |
 | [`Docs/TaskFile.schema.xsd`](Docs/TaskFile.schema.xsd), [`Docs/ResultFile.schema.xsd`](Docs/ResultFile.schema.xsd) | XML Schema for the WorkerBridge contract |
-| [`Docs/USER_GUIDE.md`](Docs/USER_GUIDE.md) | End-user installation & usage guide |
 | [`Docs/PDF24-Scripts/Guide.md`](Docs/PDF24-Scripts/Guide.md) | PDF24 clone installation, validation, parallel test, and removal |
 
 ### Module AGENTS.md for AI Agents

@@ -52,15 +52,14 @@ Revit loads the add-in
 4. Create `YourDispatchedCommand : RevitCommand<YourHandler>` in `Commands/Dispatched/`.
 5. Add the button in `RibbonPanelBuilder.Create()`.
 
-## Availability Controllers
+## Availability
 
-Removed. The legacy `ViewAvailability` controller (PDF/DWG/NWC buttons) was deleted when the three export buttons were removed; the Worker button has no availability guard вЂ” it is always enabled.
+`WorkerAvailability` implements Revit's `IExternalCommandAvailability` contract and always returns `true`, so the Worker button remains enabled without an active document. It is referenced by `PushButtonData.AvailabilityClassName`; do not treat it as dead code.
 
 ## Execution Paths
 
-The host has exactly one execution path: the WorkerBridge. The three legacy format buttons
-(PDF, DWG, NWC) were removed. PDF, DWG, and NWC are still exportable вЂ” but only when the
-external Worker drives them through a `TaskFile` (see `WorkerBridge/AGENTS.md`).
+The host has one execution path: WorkerBridge. Every supported format is driven through a
+`TaskFile` (see `WorkerBridge/AGENTS.md`).
 
 ## Worker Contract and Startup Handoff
 
@@ -70,7 +69,7 @@ Revit does not support triggering an `IExternalCommand` via CLI arguments вЂ�
 REVITBIMFUSION_TASK_FILE=C:\Users\<user>\Documents\RevitBIMFusion\TaskDirectory\task_42_abc.xml
 ```
 
-`Application.OnStartup` reads and validates this env var (`TaskFilePathResolver.TryResolveEnvTaskFile`) and, if valid, subscribes a one-shot `UIControlledApplication.Idling` handler that runs `WorkerCommandHandler.Execute(UIApplication, taskFilePath, isHeadless: true, out message)` directly on first Idling вЂ” see `WorkerBridge/AGENTS.md В§Flow` for the full trace. The real command (PDF / DWG / NWC / DATA) lives in `TaskFile.commandText` and is read by `TaskExecutor._commandMap` from the XML task, not from the environment. The env var name is exposed as `WorkerBridge.Services.TaskFilePathResolver.TaskFileEnvVar` and must stay in sync with the orchestrator.
+`Application.OnStartup` reads and validates this env var (`TaskFilePathResolver.TryResolveEnvTaskFile`) and, if valid, subscribes a one-shot `UIControlledApplication.Idling` handler that runs `WorkerCommandHandler.Execute(UIApplication, taskFilePath, isHeadless: true, out message)` directly on first Idling — see `WorkerBridge/AGENTS.md §Flow` for the full trace. The real command lives in `TaskFile.commandText` and is read by `TaskExecutor._commandMap`, not from the environment. The env var name is exposed as `WorkerBridge.Services.TaskFilePathResolver.TaskFileEnvVar` and must stay in sync with the orchestrator.
 
 Do not pass `task.FilePath` (the `.rvt`) as a Revit file-open argument; the add-in opens it itself with `Audit = true` and `DetachFromCentralOption.DetachAndPreserveWorksets` (see `TaskExecutor.CreateWorkerOpenOptions`). Revit command arguments remain empty; the TaskFile path travels only through the process environment.
 

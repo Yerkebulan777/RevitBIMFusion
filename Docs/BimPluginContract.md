@@ -114,7 +114,7 @@ AddIn выполняет следующий flow:
 2. Путь должен быть абсолютным, иметь расширение `.xml` и указывать на существующий файл.
 3. AddIn подписывает one-shot обработчик `Idling`.
 4. Обработчик отписывается **до** выполнения и запускает Worker bridge на Revit UI thread.
-5. Реальная команда (`PDF`, `DWG`, `NWC`, `DATA`) читается только из `taskFile/commandText`.
+5. Реальная команда (`PDF`, `DWG`, `NWC`, `DATA`, `IFC`) читается только из `taskFile/commandText`.
 6. После записи ResultFile AddIn закрывает headless-процесс Revit.
 
 Путь к `.rvt` не передаётся в process arguments и живёт только в `taskFile/filePath`.
@@ -189,7 +189,7 @@ Result-файл от плагина Worker парсит через `XmlSerialize
 | Свойство | Значение |
 |----------|----------|
 | Владелец | AddIn (эталон), не оркестратор |
-| Таймаут | 30 минут (hardcoded, `TaskExecutionWatch`) |
+| Таймаут | 30 минут (hardcoded, `RevitProcessWatchdog`) |
 | Действие при таймауте | `LogCritical`, затем `Process.GetCurrentProcess().Kill()` |
 | Результат для Worker | Процесс завершается **без ResultFile** — тот же contract-valid сигнал сбоя, что и другие случаи отсутствия result-файла; Worker применяет обычную retry-политику |
 

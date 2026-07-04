@@ -47,25 +47,4 @@ public static class FileCleaner
         }
     }
 
-    /// <summary>Очищает временные файлы. Пропускает null/пустые пути, не бросает исключения при неудаче.</summary>
-    public static void CleanupFiles(IEnumerable<string?> paths, ILogger? logger = null)
-    {
-        foreach (string? path in paths.Where(p => !string.IsNullOrWhiteSpace(p)))
-        {
-            try
-            {
-                if (File.Exists(path))
-                {
-                    File.Delete(path);
-                }
-            }
-            catch (Exception ex)
-            {
-                logger?.LogWarning(ex, "Failed to delete temp file: {Path}", path);
-            }
-        }
-    }
-
-
-
 }

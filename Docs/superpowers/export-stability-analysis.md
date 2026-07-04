@@ -91,4 +91,4 @@
 | NWC-экспорт | 🟡 Средне | Зависит от установленного Navisworks Exporter |
 | TaskFile pipeline | 🟢 Стабильно | CorrelationId, per-task лог, watchdog |
 | Диалоги Revit | 🟢 Стабильно | Мониторинг + автоклик |
-| Процесс-менеджмент | 🟢 Стабильно | `TaskExecutionWatch`, `Kill` при таймауте |
+| Процесс-менеджмент | 🟢 Стабильно | `RevitProcessWatchdog`, `Kill` при таймауте |

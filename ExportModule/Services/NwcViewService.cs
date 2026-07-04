@@ -10,8 +10,6 @@ namespace ExportModule.Services;
 public sealed class NwcViewService
 {
     private readonly ILogger _logger;
-    private const string ViewName = "3DNavisView";
-    private const double SimilarityThreshold = 0.5;
 
     private static readonly BuiltInCategory[] _categoriesToHide =
     [
@@ -62,23 +60,23 @@ public sealed class NwcViewService
     {
         using FilteredElementCollector allViews = doc.CollectElements();
         View3D? existing = allViews.OfClass<View3D>().Cast<View3D>()
-            .LastOrDefault(v => !v.IsTemplate && v.Name.SimilarityTo(ViewName) > SimilarityThreshold);
+            .LastOrDefault(v => !v.IsTemplate && NwcViewName.Matches(v.Name));
 
         if (existing != null)
         {
-            _logger.LogDebug("Using existing 3D view '{ViewName}'", ViewName);
+            _logger.LogDebug("Using existing 3D view '{ViewName}'", NwcViewName.Value);
             return (existing, false);
         }
 
         try
         {
-            View3D created = ViewHelper.Create3DView(doc, ViewName, _logger);
-            _logger.LogDebug("Created new 3D view '{ViewName}'", ViewName);
+            View3D created = ViewHelper.Create3DView(doc, NwcViewName.Value, _logger);
+            _logger.LogDebug("Created new 3D view '{ViewName}'", NwcViewName.Value);
             return (created, true);
         }
         catch (Autodesk.Revit.Exceptions.ApplicationException ex)
         {
-            _logger.LogWarning(ex, "Failed to create 3D view '{ViewName}', falling back to first available", ViewName);
+            _logger.LogWarning(ex, "Failed to create 3D view '{ViewName}'", NwcViewName.Value);
             return (null, false);
         }
     }
@@ -147,4 +145,14 @@ public sealed class NwcViewService
             _logger.LogWarning(ex, "Failed to enumerate elements for name prefix '{Prefix}'", prefix);
         }
     }
+}
+
+internal static class NwcViewName
+{
+    internal const string Value = "3DNavisView";
+    private const double SimilarityThreshold = 0.5;
+
+    // ponytail: нечёткое совпадение намеренно — имя задаёт пользователь и может написать его с опечаткой.
+    internal static bool Matches(string? name) =>
+        !string.IsNullOrEmpty(name) && name!.SimilarityTo(Value) > SimilarityThreshold;
 }

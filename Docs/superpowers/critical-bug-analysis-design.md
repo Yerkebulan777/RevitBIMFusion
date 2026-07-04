@@ -9,7 +9,7 @@
 ## Текущая инфраструктура
 
 Уже реализовано:
-1. **`TaskExecutionWatch`** — убивает процесс при зависании >30 мин, пишет `LogCritical` с причиной.
+1. **`RevitProcessWatchdog`** — убивает процесс при зависании >30 мин, пишет `LogCritical` с причиной.
 2. **`ErrorCollector`** — собирает per-sheet ошибки в `ExportResult.Failure`.
 3. **`RevitDialogMonitor`** — логирует и автокликает диалоги Revit.
 4. **`FailureService`** — обрабатывает FailuresProcessing в Revit API.
@@ -36,7 +36,7 @@ using (var key = Registry.CurrentUser.CreateSubKey(
 ### 2. Health-логи
 
 Добавить в `ExportResult` флаг `IsCritical` для сбоев, которые:
-- Привели к убийству процесса (`TaskExecutionWatch`).
+- Привели к убийству процесса (`RevitProcessWatchdog`).
 - Оставили Revit в нестабильном состоянии (`ResetToDefaults` не выполнен).
 - Вызвали потерю данных (частичный merge без ошибки).
 

@@ -18,25 +18,25 @@ public sealed class ElementDataExporter(ILogger<ElementDataExporter> logger)
         ICollection<ElementId> filterableCategoryIds = ParameterFilterElement.GetAllFilterableCategories();
         var categoryFilter = new ElementMulticategoryFilter(filterableCategoryIds);
 
-        List<Element> elements = [.. doc.CollectElements()
+        IEnumerable<ElementDataAggregator.ElementSummary> summaries = doc.CollectElements()
             .WherePasses(categoryFilter)
-            .WhereElementIsNotElementType()];
-
-        List<ElementDataAggregator.ElementSummary> summaries = elements.ConvertAll(ToSummary);
+            .WhereElementIsNotElementType()
+            .Select(ToSummary);
 
         List<ElementDataAggregator.CategoryTypeGroup> groups =
             ElementDataAggregator.GroupByCategoryAndType(summaries);
+        int totalElements = groups.Sum(group => group.Count);
 
         string markdown = ElementDataAggregator.BuildMarkdown(
             Path.GetFileName(doc.PathName),
             DateTime.UtcNow,
             groups,
-            summaries.Count);
+            totalElements);
 
         File.WriteAllText(outputPath, markdown);
 
         logger.LogInformation("Element data exported: {Path} ({Groups} groups, {Count} elements)",
-            outputPath, groups.Count, summaries.Count);
+            outputPath, groups.Count, totalElements);
     }
 
     private static ElementDataAggregator.ElementSummary ToSummary(Element element)

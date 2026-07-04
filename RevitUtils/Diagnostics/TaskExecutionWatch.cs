@@ -1,41 +1,17 @@
 using Microsoft.Extensions.Logging;
-using System.Diagnostics;
 
 namespace RevitUtils.Diagnostics;
 
-/// <summary>Завершает отвечающий процесс по фиксированному таймауту.</summary>
+[Obsolete($"Use {nameof(RevitProcessWatchdog)}.")]
 public sealed class TaskExecutionWatch : IDisposable
 {
-    private static readonly TimeSpan _timeout = TimeSpan.FromMinutes(30);
-    private readonly Process _process = Process.GetCurrentProcess();
-    private readonly ILogger _logger;
-    private Timer? _timer;
+    private readonly RevitProcessWatchdog _watchdog;
 
     public TaskExecutionWatch(ILogger logger)
     {
-        _logger = logger;
-
-        if (!_process.Responding)
-        {
-            _logger.LogCritical("Process is not responding; terminating process");
-            _timer = new Timer(OnTimeout, null, _timeout, Timeout.InfiniteTimeSpan);
-        }
+        _watchdog = new RevitProcessWatchdog(logger);
     }
 
-    public void Dispose() => Interlocked.Exchange(ref _timer, null)?.Dispose();
-
-    private void OnTimeout(object? _)
-    {
-        Timer? timer = Interlocked.Exchange(ref _timer, null);
-
-        if (timer is not null)
-        {
-            timer.Dispose();
-            _process?.Kill();
-            _logger.LogCritical("Task exceeded {Timeout}; terminating process", _timeout);
-        }
-    }
-
-
-
+    // WHY: публичная совместимость для потребителей RevitUtils
+    public void Dispose() => _watchdog.Dispose();
 }

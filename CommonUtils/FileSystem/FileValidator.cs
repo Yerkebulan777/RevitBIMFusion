@@ -46,12 +46,10 @@ public static class FileValidator
             {
                 logger.LogDebug(ex, "File is locked during: {Message}", ex.Message);
             }
-            finally
+
+            if (attempt < maxAttempts)
             {
-                if (attempt < maxAttempts)
-                {
-                    Thread.Sleep(delayMs);
-                }
+                Thread.Sleep(delayMs);
             }
         }
 

@@ -140,7 +140,7 @@ public sealed class MyHandler(ILogger<MyHandler> logger) : IApplicationCommandHa
 | `ScheduleHelper` | Schedule export and schedule helpers |
 | `SheetModel` | DTO: sheet + placed views |
 | `SheetValidation` | `HasRequiredSheetName` — validates a sheet has a non-empty name, appends a formatted error otherwise |
-| `SheetSortingService` / `SheetBrowserComparer` | Sorts sheets by Project Browser order (folder groups → sorting param → sheet number → name) via live `BrowserOrganization`; cross-version bridge `RevitVersionBridge` handles deprecated R2026 members |
+| `SheetSortingService` / `SheetBrowserComparer` | Sorts sheets by Project Browser order (folder groups → sorting parameter → sheet number → name); conditional compilation selects the current R2026 parameter-path API |
 
 ## Families and Types
 
@@ -187,7 +187,7 @@ public sealed class MyHandler(ILogger<MyHandler> logger) : IApplicationCommandHa
 
 | Class | Purpose |
 |-------|---------|
-| `TaskExecutionWatch` | Starts one fixed 30-minute timer only when the current Revit process is responding. |
+| `RevitProcessWatchdog` | Prevents an unresponsive Revit process from occupying a Worker slot indefinitely; `TaskExecutionWatch` is an obsolete compatibility shim. |
 
 ## Units
 

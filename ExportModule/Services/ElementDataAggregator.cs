@@ -16,7 +16,7 @@ public static class ElementDataAggregator
         public HashSet<string> ParameterNames { get; init; } = [];
     }
 
-    public static List<CategoryTypeGroup> GroupByCategoryAndType(IReadOnlyList<ElementSummary> summaries)
+    public static List<CategoryTypeGroup> GroupByCategoryAndType(IEnumerable<ElementSummary> summaries)
     {
         var groups = new Dictionary<(string Category, string Type), CategoryTypeGroup>();
 

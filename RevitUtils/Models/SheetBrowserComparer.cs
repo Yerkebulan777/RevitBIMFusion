@@ -1,7 +1,6 @@
 using Autodesk.Revit.DB;
 using Nice3point.Revit.Extensions;
 using RevitUtils.Helpers;
-using System.Reflection;
 
 namespace RevitUtils.Models;
 
@@ -12,53 +11,25 @@ public sealed class SheetBrowserComparer(BrowserOrganization org) : IComparer<Vi
     private readonly IList<FolderOptions> _folderOptions = org.GetFolderOptions();
     private readonly ElementId _sortingParamId = GetSortingParamId(org);
 
-    private static readonly PropertyInfo? ValueProperty = typeof(ElementId).GetProperty("Value");
-    private static readonly PropertyInfo? IntegerValueProperty = typeof(ElementId).GetProperty("IntegerValue");
-
-
     /// <summary>Возвращает raw-значение ElementId на всех версиях API (int в net4x, long в net8).</summary>
     private static long GetRawValue(ElementId id)
     {
-        return id is null
-            ? -1
-            : ValueProperty is not null
-            ? (long)ValueProperty.GetValue(id)
-            : IntegerValueProperty is not null ? (int)IntegerValueProperty.GetValue(id) : -1;
+#if NET5_0_OR_GREATER
+        return id?.Value ?? -1;
+#else
+        return id?.IntegerValue ?? -1;
+#endif
     }
 
     /// <summary>Возвращает Id параметра сортировки для всех версий Revit.</summary>
     private static ElementId GetSortingParamId(BrowserOrganization org)
     {
-        if (org is null)
-        {
-            return ElementId.InvalidElementId;
-        }
-
-        MethodInfo? method = typeof(BrowserOrganization)
-            .GetMethod("GetSortingParameterIdPath", BindingFlags.Public | BindingFlags.Instance);
-
-        if (method is not null)
-        {
-            try
-            {
-                object? result = method.Invoke(org, null);
-
-                if (result is IList<ElementId> path && path.Count > 0)
-                {
-                    return path[path.Count - 1];
-                }
-
-                if (result is ElementId singleId)
-                {
-                    return singleId;
-                }
-            }
-            catch (TargetInvocationException)
-            {
-            }
-        }
-
+#if REVIT2026
+        IList<ElementId> path = org.GetSortingParameterIdPath();
+        return path.Count > 0 ? path[path.Count - 1] : ElementId.InvalidElementId;
+#else
         return org.SortingParameterId;
+#endif
     }
 
     /// <summary>Иерархическое сравнение двух листов по активным правилам обозревателя проекта.</summary>

@@ -19,12 +19,9 @@ Shared infrastructure: logging and file utilities. Used by all modules.
 |-------|---------|
 | `PathValidator` | `IsValidFilePath(path)` — filesystem path validity check |
 | `PathNormalizer` | `SanitizeForLog`, `GetSafeFileName`, `GetAsciiSafeFileName` — cross-platform name/log normalization |
-| `DirectoryLocator` | `GetBaseDirectory`, `EnsureCreated`, `IsColorEnabled`, `TryGetExportFolderName(commandText, out folderName)` — section export paths, directory creation, color-mode detection from section suffix, and the single `PDF`/`DWG`/`NWC`/`DATA` → subfolder-name table shared by `ExportModule.Core.ExportRequest` and `WorkerBridge.Commands.WorkerCommandHandler` |
-| ~~`SectionColorResolver`~~ | **Merged into `DirectoryLocator`.** `IsColorEnabled()` moved directly to `DirectoryLocator`; the separate class no longer exists. |
-| `SectionColorResolver` | Determines export color mode from the section directory found by `DirectoryLocator` |
-| `FileCleaner` | `DeleteExistsFile`, `CleanupFiles` — best-effort file deletion |
-| `ExplorerService` | Opens a folder in Explorer |
-| `FileValidator` | `VerifyFileWithRetry(filePath, logger)` — bounded-retry check that a file was created on disk and is non-empty (waits for virtual-printer output). Rejects Windows device paths (`CON`, `PRN`, `COM1`, etc.). |
+| `DirectoryLocator` | Section export paths, directory creation, color-mode detection, and the shared `PDF`/`DWG`/`NWC`/`IFC`/`DATA` folder map |
+| `FileCleaner` | Best-effort single-file deletion and age-based log cleanup |
+| `FileValidator` | Bounded retry until an output file exists, is non-empty, and is no longer exclusively locked |
 
 ## Diagnostics (`Diagnostics/`)
 
@@ -36,12 +33,11 @@ Shared infrastructure: logging and file utilities. Used by all modules.
 
 | Class | Purpose |
 |-------|---------|
-| `StringHelper` | String utilities (`NormalizeLength`, `ReplaceInvalidChars`, `SimilarityTo`) |
+| `StringHelper` | String utilities (`NormalizeLength`, `ReplaceInvalidChars`, `SimilarityTo`); Levenshtein matching is retained for user-entered Revit view names |
 
 ## Logging (`Logging/`)
 
-In-house file logger that replaces the previous external dependency. Works on
-`net47`, `net48`, and `net8.0-windows7.0` from a single source tree.
+In-house file logger for `net47`, `net48`, and `net8.0-windows7.0`.
 
 | Type | Purpose |
 |------|---------|

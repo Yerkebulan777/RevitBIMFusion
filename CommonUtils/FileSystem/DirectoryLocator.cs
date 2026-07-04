@@ -1,5 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace CommonUtils.FileSystem;
 
 public static class DirectoryLocator
@@ -20,26 +18,39 @@ public static class DirectoryLocator
     };
 
     /// <summary>Возвращает имя подпапки экспорта для кода команды (PDF/DWG/NWC/DATA).</summary>
-    public static bool TryGetExportFolderName(string commandText, out string folderName) =>
-        _exportFolderNames.TryGetValue(commandText, out folderName);
+    public static bool TryGetExportFolderName(string commandText, out string folderName)
+    {
+        if (_exportFolderNames.TryGetValue(commandText, out string? value))
+        {
+            folderName = value;
+            return true;
+        }
+
+        folderName = string.Empty;
+        return false;
+    }
 
     /// <summary>
     /// Определяет базовую директорию экспорта по пути к RVT-файлу.
     /// </summary>
     public static string GetBaseDirectory(string revitFilePath, out string sectionName)
     {
-        DirectoryInfo? fileDirectory = Directory.GetParent(revitFilePath);
-
-        for (int idx = 0; idx < _sectionAcronyms.Length; idx++)
+        if (string.IsNullOrWhiteSpace(revitFilePath))
         {
-            string sectionSuffix = $@"_{_sectionAcronyms[idx]}";
+            throw new ArgumentException("Revit file path is required.", nameof(revitFilePath));
+        }
 
-            DirectoryInfo? sectionDirectory = FindAncestor(fileDirectory, sectionSuffix);
+        string directoryPath = Path.GetDirectoryName(revitFilePath)
+            ?? throw new ArgumentException("Revit file path must include a directory.", nameof(revitFilePath));
+        var fileDirectory = new DirectoryInfo(directoryPath);
 
-            if (sectionDirectory is not null)
+        for (DirectoryInfo? directory = fileDirectory; directory is not null; directory = directory.Parent)
+        {
+            if (Array.Exists(_sectionAcronyms,
+                    acronym => directory.Name.Contains($"_{acronym}", StringComparison.OrdinalIgnoreCase)))
             {
-                sectionName = sectionDirectory.Name;
-                return sectionDirectory.FullName;
+                sectionName = directory.Name;
+                return directory.FullName;
             }
         }
 
@@ -49,34 +60,17 @@ public static class DirectoryLocator
 
     public static bool IsColorEnabled(string inputPath)
     {
+        if (string.IsNullOrWhiteSpace(inputPath))
+        {
+            return false;
+        }
+
         _ = GetBaseDirectory(inputPath, out string sectionName);
         return Array.Exists(_colorSectionSuffixes, suffix => sectionName.Contains($"_{suffix}", StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>
-    /// Находит ближайшую родительскую директорию с указанным именем.
-    /// </summary>
-    private static DirectoryInfo? FindAncestor(DirectoryInfo? directory, string name)
-    {
-        while (directory is not null)
-        {
-            if (directory.Name.Contains(name, StringComparison.OrdinalIgnoreCase))
-            {
-                return directory;
-            }
-
-            directory = directory.Parent;
-        }
-
-        return null;
-    }
-
-    /// <summary>
     /// Создаёт директорию, если её нет, и возвращает путь для цепочки вызовов.
     /// </summary>
-    [return: NotNullIfNotNull(nameof(path))]
-    public static string? EnsureCreated(string path) => Directory.CreateDirectory(path).FullName;
-
-
-
+    public static string EnsureCreated(string path) => Directory.CreateDirectory(path).FullName;
 }

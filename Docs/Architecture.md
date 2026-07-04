@@ -7,7 +7,7 @@ RevitBIMFusion.sln
 в”њв”Ђв”Ђ RevitBIMFusion/          # Host: entry point, AppServices, ribbon, dispatched commands
 в”њв”Ђв”Ђ CommonUtils/             # Infrastructure: logging and file utilities
 в”њв”Ђв”Ђ RevitUtils/              # Infrastructure: commands + Revit API helpers
-в”њв”Ђв”Ђ ExportModule/            # Feature module: PDF/DWG/NWC export
+в”њв”Ђв”Ђ ExportModule/            # Feature module: PDF/DWG/NWC/IFC/DATA export
 в””в”Ђв”Ђ WorkerBridge/            # Bridge adapter: XML contract tasks (TaskFile/ResultFile)
 ```
 
@@ -18,7 +18,7 @@ The structure is intentionally flat: all five projects are at the solution root.
 | Category | Project | Purpose | Identifiers |
 |----------|---------|---------|-------------|
 | Host | `RevitBIMFusion/` | Add-in entry point, manual composition root, single `Worker` ribbon button | Implements `IExternalApplication`; contains `AppServices.Initialize()` |
-| Module | `ExportModule/` | Feature library: PDF/DWG/NWC export processors reachable through `ExportCoordinator` | No ribbon buttons of its own; reached only through the Worker |
+| Module | `ExportModule/` | PDF/DWG/NWC/IFC/DATA processors reachable through `ExportCoordinator` | No ribbon buttons of its own; reached only through the Worker |
 | Bridge | `WorkerBridge/` | Adapter to an external system through `TaskFile`/`ResultFile` | Implements a transport/protocol boundary, not a Revit operation itself |
 | Infrastructure | `CommonUtils/`, `RevitUtils/` | Stateless helpers and primitives | No own dispatched commands or ribbon buttons |
 
@@ -161,9 +161,8 @@ Do not use static `Context.UiApplication` from Nice3point.Revit.Toolkit. Use `Co
 ## Logging
 
 - Directory: `~/Documents/RevitBIMFusion/`.
-- Each module (`ExportModule`, `WorkerBridge`) writes a separate `{Module}.log`.
-- Host, CommonUtils, and RevitUtils write to shared `RevitBIMFusion.log`.
-- `CommonUtils.Logging` writes synchronously and flushes each record immediately; DEBUG builds also mirror records to `System.Diagnostics.Debug`.
+- Startup records use `RevitBIMFusion.log`; a parsed task switches every category to `Logs/{RevitFileName}_{CommandText}_{CommandId}.log`.
+- `CommonUtils.Logging` appends each record synchronously.
 
 Logging conventions (structured placeholders, levels, rules): [`CLAUDE.md в†’ Logging`](../CLAUDE.md).
 
@@ -171,9 +170,9 @@ Logging conventions (structured placeholders, levels, rules): [`CLAUDE.md в†�
 
 ### ExportModule
 
-Exports documents to PDF (virtual printer + iTextSharp merge), DWG (per-sheet `.dwg` files), and NWC (Navisworks 3D view export). Reachable only through the WorkerBridge вЂ” no ribbon buttons of its own. PDF printer availability comes from the Windows Spooler list: `PDF24`, positive-numbered `PDF24-N` clones, and the optional `PDFCreator` fallback are acquired through separate global mutexes.
+Exports PDF, DWG, NWC, IFC, and aggregated DATA Markdown. Reachable only through WorkerBridge. PDF printer availability comes from the Windows Spooler list: `PDF24`, positive-numbered `PDF24-N` clones, and optional `PDFCreator` are acquired through separate global mutexes.
 
-- **Processors:** `PrinterPdfProcessor`, `DwgExportProcessor`, `NwcExportProcessor` вЂ” all implement `IExportProcessor`.
+- **Processors:** one `IExportProcessor` implementation per supported format.
 - **Orchestration:** `ExportCoordinator` selects the processor by `ExportType`.
 - **Adding a format:** Implement `IExportProcessor` в†’ add `ExportType` value в†’ register in `AppServices.Initialize()` в†’ add to `TaskExecutor._commandMap`. No ribbon button needed.
 
@@ -193,7 +192,7 @@ WorkerCommand
        в””в”Ђ ResultFileWriter
 ```
 
-`TaskExecutor` lives in `RevitBIMFusion/Infrastructure/Worker/` and delegates to `ExportCoordinator` from `ExportModule`. `AppServices.CreateExecutor()` always constructs `TaskExecutor` вЂ” there is no `appsettings.json` and no alternate/mock executor in the current code.
+`TaskExecutor` lives in `RevitBIMFusion/Infrastructure/Worker/` and delegates to `ExportCoordinator`. `AppServices.Initialize()` constructs it directly; production has no configuration switch or alternate executor.
 
 WorkerBridge is a bridge, not a feature module. It adapts an external system to the add-in.
 
