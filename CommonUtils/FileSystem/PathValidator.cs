@@ -33,7 +33,7 @@ public static class PathValidator
                 return false;
             }
 
-            return  Path.IsPathRooted(fullPath);
+            return Path.IsPathRooted(fullPath);
         }
         catch (Exception)
         {
