@@ -97,14 +97,12 @@ public static class StringHelper
             _ = sb.Append(c);
         }
 
-        // ponytail: срез Span исключает две лишние строки от цепочки Trim.
-        ReadOnlySpan<char> result = sb.ToString()
-            .AsSpan()
-            .Trim()
-            .TrimEnd('.');
+        // Срез Span исключает две лишние строки от цепочки Trim.
+        ReadOnlySpan<char> result = sb.ToString().AsSpan().Trim().TrimEnd('.');
 
         return result.ToString();
     }
+
 
 
 }

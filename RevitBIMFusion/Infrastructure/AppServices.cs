@@ -33,35 +33,30 @@ public static class AppServices
 
         _ = LogManager.ResolveLogger();
 
-        // ── 1. Базовые сервисы ─────────────────────────────────
-        var sheetExportService = new SheetExportService(LoggerFactory.CreateLogger<SheetExportService>());
-        var paperSizeManager = new PaperSizeManager(LoggerFactory.CreateLogger<PaperSizeManager>());
-
-        // ── 2. Процессоры ──────────────────────────────────────
-        var dwgProcessor = new DwgExportProcessor(
-            LoggerFactory.CreateLogger<DwgExportProcessor>(),
-            sheetExportService);
+        // ── 1. Cервисы ─────────────────────────────────
 
         var nwcViewService = new NwcViewService(LoggerFactory.CreateLogger<NwcViewService>());
 
-        var nwcProcessor = new NwcExportProcessor(
-            LoggerFactory.CreateLogger<NwcExportProcessor>(),
-            nwcViewService);
+        var ifcProcessor = new IfcExportProcessor(LoggerFactory.CreateLogger<IfcExportProcessor>());
 
         var dataExporter = new ElementDataExporter(LoggerFactory.CreateLogger<ElementDataExporter>());
-        var dataProcessor = new DataExportProcessor(
-            LoggerFactory.CreateLogger<DataExportProcessor>(),
-            dataExporter);
 
-        var pdfProcessor = new PrinterPdfProcessor(
-            LoggerFactory.CreateLogger<PrinterPdfProcessor>(),
-            sheetExportService,
-            paperSizeManager);
+        var paperSizeManager = new PaperSizeManager(LoggerFactory.CreateLogger<PaperSizeManager>());
 
-        var ifcProcessor = new IfcExportProcessor(
-            LoggerFactory.CreateLogger<IfcExportProcessor>());
+        var sheetExportService = new SheetExportService(LoggerFactory.CreateLogger<SheetExportService>());
+
+        // ── 2. Процессоры ──────────────────────────────────────
+
+        var nwcProcessor = new NwcExportProcessor(LoggerFactory.CreateLogger<NwcExportProcessor>(), nwcViewService);
+
+        var dataProcessor = new DataExportProcessor(LoggerFactory.CreateLogger<DataExportProcessor>(), dataExporter);
+
+        var dwgProcessor = new DwgExportProcessor(LoggerFactory.CreateLogger<DwgExportProcessor>(), sheetExportService);
+
+        var pdfProcessor = new PrinterPdfProcessor(LoggerFactory.CreateLogger<PrinterPdfProcessor>(), sheetExportService, paperSizeManager);
 
         // ── 3. Координатор ─────────────────────────────────────
+
         IExportProcessor[] processors = [dwgProcessor, nwcProcessor, pdfProcessor, dataProcessor, ifcProcessor];
         var exportCoordinator = new ExportCoordinator(processors, LoggerFactory.CreateLogger<ExportCoordinator>());
 
@@ -78,13 +73,7 @@ public static class AppServices
     // ── Поиск обработчиков ─────────────────────────────────────────────
 
     /// <summary>Резолвит хендлер по типу. Вызывается из HandlerRegistry.</summary>
-    private static object ResolveHandlerType(Type type)
-    {
-        // ponytail: экспорт запускается только через WorkerBridge.
-        return type == typeof(WorkerCommandHandler)
-            ? (object)new WorkerCommandHandler(_executor!, LoggerFactory.CreateLogger<WorkerCommandHandler>())
-            : throw new InvalidOperationException($"Unknown handler type: {type.Name}. Register it in {nameof(AppServices)}.{nameof(ResolveHandlerType)}.");
-    }
+    private static object ResolveHandlerType(Type type) => new WorkerCommandHandler(_executor!, LoggerFactory.CreateLogger<WorkerCommandHandler>());
 
 
 

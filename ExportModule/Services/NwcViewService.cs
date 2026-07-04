@@ -7,20 +7,15 @@ using RevitUtils.Helpers;
 namespace ExportModule.Services;
 
 /// <summary>Управляет временным 3D-видом для NWC-экспорта.</summary>
-public sealed class NwcViewService
+public sealed class NwcViewService(ILogger logger)
 {
-    private readonly ILogger _logger;
+    private readonly ILogger _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 
     private static readonly BuiltInCategory[] _categoriesToHide =
     [
         BuiltInCategory.OST_MassForm,
         BuiltInCategory.OST_Lines
     ];
-
-    public NwcViewService(ILogger logger)
-    {
-        _logger = logger ?? throw new ArgumentNullException(nameof(logger));
-    }
 
     /// <summary>Находит существующий 3D-вид или создаёт новый и настраивает его для NWC.</summary>
     public (View3D? View, bool WasCreated) PrepareForExport(Document doc)
@@ -152,7 +147,6 @@ internal static class NwcViewName
     internal const string Value = "3DNavisView";
     private const double SimilarityThreshold = 0.5;
 
-    // ponytail: нечёткое совпадение намеренно — имя задаёт пользователь и может написать его с опечаткой.
-    internal static bool Matches(string? name) =>
-        !string.IsNullOrEmpty(name) && name!.SimilarityTo(Value) > SimilarityThreshold;
+    // Нечёткое совпадение намеренно — имя задаёт пользователь и может написать его с опечаткой.
+    internal static bool Matches(string? name) => !string.IsNullOrEmpty(name) && name!.SimilarityTo(Value) > SimilarityThreshold;
 }

@@ -30,7 +30,7 @@ public sealed class Application : ExternalApplication
             // при первом Idling. См. Docs/BimPluginContract.md → "Revit Startup Handoff".
             if (TaskFilePathResolver.TryResolveEnvTaskFile(out _))
             {
-                Application.Idling += RunWorkerCommandOnce;
+                Application.Idling += RunWorkerCommand;
             }
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
@@ -40,9 +40,9 @@ public sealed class Application : ExternalApplication
     }
 
 
-    private void RunWorkerCommandOnce(object? sender, IdlingEventArgs e)
+    private void RunWorkerCommand(object? sender, IdlingEventArgs e)
     {
-        Application.Idling -= RunWorkerCommandOnce;
+        Application.Idling -= RunWorkerCommand;
 
         ILogger<Application> logger = LoggerFactory.CreateLogger<Application>();
 
@@ -52,30 +52,30 @@ public sealed class Application : ExternalApplication
             return;
         }
 
-        if (!TaskFilePathResolver.TryResolveEnvTaskFile(out string? taskFilePath))
+        if (TaskFilePathResolver.TryResolveEnvTaskFile(out string? taskFilePath))
         {
-            logger.LogError("Headless handoff aborted: TaskFile disappeared or became invalid before Idling");
-            RevitFileHelper.CloseRevitApplication(uiApplication);
-            return;
+            try
+            {
+                WorkerCommandHandler handler = HandlerRegistry.Resolve<WorkerCommandHandler>();
+                Result result = handler.Execute(uiApplication, taskFilePath!, isHeadless: true, out string message);
+                logger.LogInformation("Headless worker command finished: result={Result}, message={Message}", result, message);
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+            {
+                logger.LogError(ex, "Headless worker command failed before completion");
+                RevitFileHelper.CloseRevitApplication(uiApplication);
+            }
         }
 
-        try
-        {
-            WorkerCommandHandler handler = HandlerRegistry.Resolve<WorkerCommandHandler>();
-            Result result = handler.Execute(uiApplication, taskFilePath!, isHeadless: true, out string message);
-            logger.LogInformation("Headless worker command finished: result={Result}, message={Message}", result, message);
-        }
-        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
-        {
-            logger.LogError(ex, "Headless worker command failed before completion");
-            RevitFileHelper.CloseRevitApplication(uiApplication);
-        }
+        logger.LogError("Headless handoff aborted: TaskFile disappeared or became invalid before Idling");
+        RevitFileHelper.CloseRevitApplication(uiApplication);
+        return;
     }
 
 
     public override void OnShutdown()
     {
-        Application.Idling -= RunWorkerCommandOnce;
+        Application.Idling -= RunWorkerCommand;
         TaskScheduler.UnobservedTaskException -= LogUnobservedTaskException;
     }
 

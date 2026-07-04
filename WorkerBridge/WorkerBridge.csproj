@@ -5,13 +5,14 @@
     </PropertyGroup>
 
     <ItemGroup>
-        <PackageReference Include="Nice3point.Revit.Api.RevitAPI" PrivateAssets="All"/>
-        <PackageReference Include="Nice3point.Revit.Api.RevitAPIUI" PrivateAssets="All"/>
+        <PackageReference Include="Nice3point.Revit.Api.RevitAPI" PrivateAssets="All" />
+        <PackageReference Include="Nice3point.Revit.Api.RevitAPIUI" PrivateAssets="All" />
     </ItemGroup>
 
     <ItemGroup>
-        <ProjectReference Include="..\CommonUtils\CommonUtils.csproj"/>
-        <ProjectReference Include="..\RevitUtils\RevitUtils.csproj"/>
+        <ProjectReference Include="..\CommonUtils\CommonUtils.csproj" />
+        <ProjectReference Include="..\ExportModule\ExportModule.csproj" />
+        <ProjectReference Include="..\RevitUtils\RevitUtils.csproj" />
     </ItemGroup>
 
 </Project>

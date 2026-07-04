@@ -1,5 +1,4 @@
 using Autodesk.Revit.UI;
-using CommonUtils.FileSystem;
 using CommonUtils.Logging;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Commands;
@@ -18,7 +17,7 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
     {
         if (!TaskFilePathResolver.TryResolve(out string? taskFilePath, out bool isHeadless))
         {
-            message = "Cancelled: no task file selected.";
+            message = "Cancelled: no request file selected.";
             logger.LogInformation(message);
             return Result.Cancelled;
         }
@@ -40,9 +39,10 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
 
             InitializeTaskLogging(task);
 
-            logger.LogInformation("Running cmd {CommandText} on {FilePath} (commandId={CommandId})", task.CommandText, task.FilePath, task.CommandId);
+            logger.LogInformation("Running cmd {CommandText} ", task.CommandText);
 
-            resultFile = ExecuteOrSkipIfFresh(application, task);
+            resultFile = executor.Execute(application, task);
+
         }
         catch (Exception ex) when (IsRecoverable(ex))
         {
@@ -51,7 +51,7 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
 
         executionTimer.Stop();
 
-        resultFile =  resultFile with { ExecutionTimeMilliseconds = executionTimer.ElapsedMilliseconds };
+        resultFile = resultFile with { ExecutionTimeMilliseconds = executionTimer.ElapsedMilliseconds };
 
         Result revitResult;
 
@@ -65,38 +65,30 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
         return revitResult;
     }
 
+
     private void InitializeTaskLogging(TaskFile task)
     {
         LogManager.InitializeForTask(task.FilePath, task.CommandText, task.CommandId);
         LogManager.CleanupOldLogs(logger: logger);
     }
 
-    private ResultFile ExecuteOrSkipIfFresh(UIApplication application, TaskFile task)
-    {
-        if (!TryGetFreshResult(task, logger, out ResultFile? resultFile))
-        {
-            return executor.Execute(application, task);
-        }
-
-        logger.LogInformation("Skipped: output is already up-to-date at {Output}", resultFile!.OutputFiles);
-        return resultFile;
-    }
 
     private ResultFile HandleExecutionError(Exception ex, string taskFilePath)
     {
-        logger.LogError(ex, "Execution failed for task {TaskPath}", taskFilePath);
+        logger.LogError(ex, "Execution failed for request {TaskPath}", taskFilePath);
 
         Exception rootCause = ex is TypeInitializationException && ex.InnerException is not null ? ex.InnerException : ex;
 
         return ResultFile.Failed(ErrorFormatter.FormatUserError(rootCause), ex.ToString());
     }
 
+
     private (Result, string) WriteResultAndGetOutcome(ResultFile? resultFile, string? resultFilePath, string taskFilePath, bool isHeadless)
     {
         if (resultFilePath is null)
         {
-            logger.LogWarning("Cancelled: task file could not be parsed.");
-            return (Result.Cancelled, "Cancelled: task file could not be parsed.");
+            logger.LogWarning("Cancelled: request file could not be parsed.");
+            return (Result.Cancelled, "Cancelled: request file could not be parsed.");
         }
 
         if (resultFile is null)
@@ -125,82 +117,6 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
         return (revitResult, message);
     }
 
-    /// <summary>Проверяет, актуален ли результат экспорта.
-    /// Возвращает true и ResultFile.Done с путём к существующему файлу, если:
-    /// - выходной файл (PDF/NWC) или все .dwg (DWG) существует,
-    /// - его LastWriteTimeUtc &gt;= LastWriteTimeUtc исходного .rvt.
-    /// Возвращает false, если нужно выполнять экспорт заново.
-    /// Вычисляет пути по той же логике, что ExportRequest.FromRevitPath + процессоры.</summary>
-    private static bool TryGetFreshResult(TaskFile task, ILogger logger, out ResultFile? resultFile)
-    {
-        try
-        {
-            string revitFileName = Path.GetFileNameWithoutExtension(task.FilePath);
-            string baseDir = DirectoryLocator.GetBaseDirectory(task.FilePath, out string _);
-
-            if (TryGetExportDirectory(task, baseDir, revitFileName, out string? exportDir))
-            {
-                var sourceFile = new FileInfo(task.FilePath);
-
-                if (task.CommandText != "DWG" && sourceFile.Exists)
-                {
-                    DateTime sourceModified = sourceFile.LastWriteTimeUtc;
-
-                    resultFile =  CheckSingleFileFreshness(task.CommandText, exportDir!, revitFileName, sourceModified, logger);
-
-                    return resultFile is not null;
-                }
-            }
-
-            resultFile = null;
-            return false;
-        }
-        catch (Exception ex) when (IsRecoverable(ex))
-        {
-            logger.LogWarning(ex, "Freshness check failed, falling through to normal export");
-            resultFile = null;
-            return false;
-        }
-    }
-
-    private static bool TryGetExportDirectory(TaskFile task, string baseDir, string revitFileName, out string? exportDir)
-    {
-        exportDir = null;
-
-        if (DirectoryLocator.TryGetExportFolderName(task.CommandText, out string folderName))
-        {
-            exportDir = task.CommandText == "DWG"
-                ? Path.Combine(baseDir, folderName, revitFileName)
-                : Path.Combine(baseDir, folderName);
-
-            return true;
-        }
-
-        return false;
-    }
-
-    private static ResultFile? CheckSingleFileFreshness(string commandText, string exportDir, string revitFileName, DateTime sourceModified, ILogger logger)
-    {
-        string extension = commandText == "PDF" ? ".pdf" : ".nwc";
-        string outputPath = Path.Combine(exportDir, $"{revitFileName}{extension}");
-        var outputFile = new FileInfo(outputPath);
-        if (outputFile.Exists)
-        {
-            string pathForLog = PathNormalizer.SanitizeForLog(outputPath);
-
-            if (outputFile.LastWriteTimeUtc < sourceModified)
-            {
-                logger.LogInformation("Output is stale: {Path} source modified {SourceModified}", pathForLog, sourceModified.ToString("yyyy-MM-dd HH:mm:ss"));
-                return null;
-            }
-
-            logger.LogInformation("Output is already up-to-date: {Path}", pathForLog);
-            return ResultFile.Done(outputPath);
-        }
-
-        return null;
-    }
-
     /// <summary>Пытается удалить входной TaskFile. Сбой не прерывает выполнение (лог как warning).</summary>
     private static void TryDeleteTaskFile(string? taskFilePath, ILogger logger)
     {
@@ -216,7 +132,7 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
         }
         catch (Exception ex) when (IsRecoverable(ex))
         {
-            logger.LogWarning(ex, "Failed to delete task file: {Path}", taskFilePath);
+            logger.LogWarning(ex, "Failed to delete request file: {Path}", taskFilePath);
         }
     }
 
