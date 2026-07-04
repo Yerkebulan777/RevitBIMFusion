@@ -16,8 +16,8 @@ public sealed class TaskExecutor(ExportCoordinator exportCoordinator, ILogger<Ta
         ["PDF"] = ExportType.Pdf,
         ["DWG"] = ExportType.Dwg,
         ["NWC"] = ExportType.Nwc,
-        ["DATA"] = ExportType.Data,
         ["IFC"] = ExportType.Ifc,
+        ["DATA"] = ExportType.Data,
     };
 
     public ResultFile Execute(UIApplication application, TaskFile task, ExportRequest? request = null)

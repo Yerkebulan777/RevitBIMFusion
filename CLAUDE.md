@@ -1,10 +1,10 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+Guidance for Claude Code (claude.ai/code) working in this repo.
 
 ## Project Overview
 
-RevitBIMFusion is an Autodesk Revit add-in for BIM automation and design tools. It supports Revit 2019-2026 using explicit host composition, command handlers, and structured logging.
+RevitBIMFusion: Autodesk Revit add-in for BIM automation. Supports Revit 2019-2026 via explicit host composition, command handlers, structured logging.
 
 ## ⚠️ CRITICAL: Cross-Platform Compatibility
 
@@ -16,11 +16,11 @@ RevitBIMFusion is an Autodesk Revit add-in for BIM automation and design tools. 
 | 2023, 2024 | .NET Framework 4.8 |
 | 2025, 2026 | .NET 8.0-windows |
 
-- Write platform-agnostic code whenever possible
+- Write platform-agnostic code when possible
 - Use `#if NET5_0_OR_GREATER` or `#if !NET5_0_OR_GREATER` ONLY when framework APIs differ
-- **ALWAYS test on ALL 3 key configurations:** `Debug.R19` (net47), `Debug.R23` (net48), `Debug.R26` (net8.0-windows)
+- **ALWAYS test on ALL 3 key configs:** `Debug.R19` (net47), `Debug.R23` (net48), `Debug.R26` (net8.0-windows)
 - NEVER use .NET 8.0-exclusive APIs without conditional compilation guards
-- NEVER assume only one framework will be used
+- NEVER assume single framework
 
 ## Build Commands
 
@@ -51,41 +51,41 @@ dotnet build -c "Debug.R19"   # .NET Framework 4.7 (Revit 2019)
 dotnet build -c "Debug.R23"   # .NET Framework 4.8 (Revit 2023)
 dotnet build -c "Debug.R26"   # .NET 8.0-windows (Revit 2026)
 ```
-These three cover all used .NET runtimes. Skipping any blocks PR.
+Covers all .NET runtimes. Skipping any blocks PR.
 
 ### Running/Debugging
-- Revit launches automatically when starting debug (F5 in Visual Studio)
-- Set `LaunchRevit` property to control this behavior
-- The add-in deploys automatically to Revit's AddIns folder
+- Revit launches on debug start (F5 in Visual Studio)
+- `LaunchRevit` property controls this
+- Add-in auto-deploys to Revit's AddIns folder
 
 ## Architecture
 
 ### Module System
-The application uses a modular project layout, but the host currently wires services manually:
+Modular layout; host wires services manually:
 
 1. **Composition Root**: `RevitBIMFusion.Infrastructure.AppServices.Initialize()` constructs long-lived services and processors.
-2. **Handler Resolution**: `HandlerRegistry.SetResolver(...)` publishes the host resolver used by dispatched commands.
-3. **Service Lifetime**: handlers are created per command execution; stateless services/processors are reused by `AppServices`.
+2. **Handler Resolution**: `HandlerRegistry.SetResolver(...)` publishes host resolver for dispatched commands.
+3. **Service Lifetime**: handlers created per command; stateless services/processors reused by `AppServices`.
 
-To add a new module:
-1. Create the module project and implementation classes.
-2. Add a project reference to `RevitBIMFusion.csproj`.
-3. Construct the module services/processors in `AppServices.Initialize()`.
+To add new module:
+1. Create module project + implementation classes.
+2. Add project reference to `RevitBIMFusion.csproj`.
+3. Construct module services/processors in `AppServices.Initialize()`.
 4. Register handler creation in `AppServices.ResolveHandlerType(...)`.
-5. Add a dispatched command and ribbon button in the host.
+5. Add dispatched command + ribbon button in host.
 
 ### Command Pattern
-Commands follow a dispatch pattern separating Revit API plumbing from business logic:
+Commands use dispatch pattern — separates Revit API plumbing from business logic:
 
 1. **Dispatched Command** (in `RevitBIMFusion/Commands/Dispatched/`):
    - Inherits `RevitCommand<THandler>`
-   - Decorated with `[Transaction(TransactionMode)]` + `[Regeneration(RegenerationOption)]` from `Autodesk.Revit.Attributes` (Revit requires these exact types via reflection)
-   - Resolves the handler through `HandlerRegistry`, which is initialized by `AppServices`
+   - Decorated with `[Transaction(TransactionMode)]` + `[Regeneration(RegenerationOption)]` from `Autodesk.Revit.Attributes` (Revit requires via reflection)
+   - Resolves handler through `HandlerRegistry`, initialized by `AppServices`
 
 2. **Command Handler** (in module's `Commands/` folder):
    - Implements `ICommandHandler`
-   - Receives dependencies via constructor injection
-   - Contains business logic in `Execute(CommandContext, out string)` method
+   - Dependencies via constructor injection
+   - Business logic in `Execute(CommandContext, out string)`
    - Returns `Result.Succeeded`, `Result.Failed`, or `Result.Cancelled`
 
 Example:
@@ -108,36 +108,36 @@ public sealed class MyHandler(ILogger<MyHandler> logger, MyService service) : IC
 ```
 
 ### Composition
-- Services are wired explicitly in `AppServices`; there is no active `Microsoft.Extensions.DependencyInjection` container.
-- Constructor injection is still used for handlers and services; `AppServices` supplies the dependencies directly.
-- No convention-based registration; when adding a dependency, update the composition root explicitly.
+- Services wired explicitly in `AppServices`; no active `Microsoft.Extensions.DependencyInjection` container.
+- Constructor injection used for handlers and services; `AppServices` supplies dependencies directly.
+- No convention-based registration; adding dependency requires explicit composition root update.
 
 ### Logging
 - Use `Microsoft.Extensions.Logging.ILogger<T>` via constructor injection
 - Log directory: `~/Documents/RevitBIMFusion/`
-- Startup records use `~/Documents/RevitBIMFusion/RevitBIMFusion.log`
-- Each task switches all categories to `Logs/{RevitFileName}_{CommandText}_{CommandId}.log`
+- Startup records: `~/Documents/RevitBIMFusion/RevitBIMFusion.log`
+- Per-task: `Logs/{RevitFileName}_{CommandText}_{CommandId}.log`
 - In-house `CommonUtils.Logging` backend: synchronous append-per-record file output
-- Use structured logging: `_logger.LogInformation("Processing {Count} items", count)`
+- Structured logging: `_logger.LogInformation("Processing {Count} items", count)`
 
 ### MVVM Pattern
-- **Not used.** The current architecture is handler-based (`ICommandHandler` in `CommonUtils.Commands` invoked by `RevitCommand<THandler>`). No `ViewModels/`, no XAML `Views/`, no `CommunityToolkit.Mvvm` dependency. If a future module needs WPF UI, follow the standard WPF `UserControl` + code-behind pattern and inject services via constructor.
+**Not used.** Architecture is handler-based (`ICommandHandler` in `CommonUtils.Commands` invoked by `RevitCommand<THandler>`). No `ViewModels/`, no XAML `Views/`, no `CommunityToolkit.Mvvm`. Future WPF module: use standard WPF `UserControl` + code-behind + constructor-injected services.
 
 ## Project Structure
 
 ### Core Projects
-- **RevitBIMFusion**: Main add-in entry point, `AppServices` composition root, ribbon UI, command dispatchers
+- **RevitBIMFusion**: Main add-in entry, `AppServices` composition root, ribbon UI, command dispatchers
 - **CommonUtils**: Shared utilities, logging, file helpers
 - **RevitUtils**: Revit API helpers and extension methods
 
 ### Feature Modules
-- **ExportModule**: Export to various formats (PDF, DWG, NWC) via `ExportCoordinator` + `IExportProcessor` implementations
-- **WorkerBridge**: BIM Worker contract implementation (`TaskFile` / `ResultFile` XML; see [`Docs/BimPluginContract.md`](Docs/BimPluginContract.md)); production executor `TaskExecutor` in host (`RevitBIMFusion/Infrastructure/Worker/`)
+- **ExportModule**: Export to PDF, DWG, NWC via `ExportCoordinator` + `IExportProcessor` implementations
+- **WorkerBridge**: BIM Worker contract (`TaskFile` / `ResultFile` XML; see [`Docs/BimPluginContract.md`](Docs/BimPluginContract.md)); production executor `TaskExecutor` in host (`RevitBIMFusion/Infrastructure/Worker/`)
 
 ## Key Configuration Files
 
-- **Directory.Build.props**: Global MSBuild properties including Revit version mapping, target frameworks, nullable reference types configuration
-- **Directory.Packages.props**: Centralized NuGet package version management
+- **Directory.Build.props**: Global MSBuild properties — Revit version mapping, target frameworks, nullable reference types
+- **Directory.Packages.props**: Centralized NuGet package versions
 - **Directory.Build.targets**: Common build targets
 - **RevitBIMFusion.addin**: Revit add-in manifest
 
@@ -145,23 +145,23 @@ public sealed class MyHandler(ILogger<MyHandler> logger, MyService service) : IC
 
 ### Code Style and Priorities
 
-See [CODESTYLEGUIDE.md](CODESTYLEGUIDE.md) — programming priorities (stability → simplicity → performance) and all C# and Revit API coding conventions.
+See [CODESTYLEGUIDE.md](CODESTYLEGUIDE.md) — priorities (stability → simplicity → performance) and C# + Revit API conventions.
 
 ### Documentation Standards
-- **ALWAYS read the relevant `AGENTS.md` before touching a module** — it contains constraints not obvious from the code.
-- **ALWAYS update documentation when making changes**: if you add/remove/rename a class, method, public API, or configuration, update the corresponding `AGENTS.md` or `Docs/*.md` file in the same commit.
-- When adding a new module, create its `AGENTS.md` following the structure of existing ones.
-- When changing contract formats (e.g. `TaskFile`/`ResultFile` XML), update [`Docs/BimPluginContract.md`](Docs/BimPluginContract.md).
-- When changing the architecture, startup flow, or command pattern, update [`Docs/Architecture.md`](Docs/Architecture.md).
-- Stale documentation is treated as a bug — a PR that changes behaviour without updating docs will be rejected.
+- **ALWAYS read relevant `AGENTS.md` before touching a module** — contains constraints not obvious from code.
+- **ALWAYS update docs when making changes**: add/remove/rename class, method, public API, or config → update `AGENTS.md` or `Docs/*.md` in same commit.
+- New module → create `AGENTS.md` matching existing structure.
+- Contract format changes (e.g. `TaskFile`/`ResultFile` XML) → update [`Docs/BimPluginContract.md`](Docs/BimPluginContract.md).
+- Architecture/startup/command pattern changes → update [`Docs/Architecture.md`](Docs/Architecture.md).
+- Stale docs = bug. PR changing behavior without updating docs gets rejected.
 
 ### Common Patterns
 
-Examples for transactions, `FilteredElementCollector`, and conditional compilation are documented in [`CONTRIBUTING.md`](CONTRIBUTING.md).
+Transactions, `FilteredElementCollector`, conditional compilation examples in [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ## Module-Specific Documentation
 
-Each module has its own `AGENTS.md` — load only what's relevant to the task to keep context lean:
+Load only what's relevant — keeps context lean:
 
 | Module | AGENTS.md | Contents |
 |--------|-----------|-----------|
@@ -179,31 +179,31 @@ Each module has its own `AGENTS.md` — load only what's relevant to the task to
 <!-- gitnexus:start -->
 # GitNexus — Code Intelligence
 
-This project is indexed by GitNexus as **RevitBIMFusion** (1254 symbols, 2552 relationships, 102 execution flows). Use the GitNexus MCP tools to understand code, assess impact, and navigate safely.
+Project indexed by GitNexus as **RevitBIMFusion** (1254 symbols, 2553 relationships, 102 execution flows). Use GitNexus MCP tools to understand code, assess impact, navigate safely.
 
-> Index stale? Run `node .gitnexus/run.cjs analyze` from the project root — it auto-selects an available runner. No `.gitnexus/run.cjs` yet? `npx gitnexus analyze` (npm 11 crash → `npm i -g gitnexus`; #1939).
+> Index stale? Run `node .gitnexus/run.cjs analyze` from project root — auto-selects available runner. No `.gitnexus/run.cjs`? `npx gitnexus analyze` (npm 11 crash → `npm i -g gitnexus`; #1939).
 
 ## Always Do
 
-- **MUST run impact analysis before editing any symbol.** Before modifying a function, class, or method, run `impact({target: "symbolName", direction: "upstream"})` and report the blast radius (direct callers, affected processes, risk level) to the user.
-- **MUST run `detect_changes()` before committing** to verify your changes only affect expected symbols and execution flows. For regression review, compare against the default branch: `detect_changes({scope: "compare", base_ref: "master"})`.
-- **MUST warn the user** if impact analysis returns HIGH or CRITICAL risk before proceeding with edits.
-- When exploring unfamiliar code, use `query({search_query: "concept"})` to find execution flows instead of grepping. It returns process-grouped results ranked by relevance.
-- When you need full context on a specific symbol — callers, callees, which execution flows it participates in — use `context({name: "symbolName"})`.
-- For security review, `explain({target: "fileOrSymbol"})` lists taint findings (source→sink flows; needs `analyze --pdg`).
+- **MUST run impact analysis before editing any symbol.** Before modifying function/class/method, run `impact({target: "symbolName", direction: "upstream"})` and report blast radius (direct callers, affected processes, risk level) to user.
+- **MUST run `detect_changes()` before committing** — verifies changes only affect expected symbols and flows. Regression review: `detect_changes({scope: "compare", base_ref: "master"})`.
+- **MUST warn user** if impact analysis returns HIGH or CRITICAL risk before proceeding.
+- Exploring unfamiliar code: use `query({search_query: "concept"})` to find execution flows instead of grepping. Returns process-grouped results ranked by relevance.
+- Full context on symbol (callers, callees, flows): use `context({name: "symbolName"})`.
+- Security review: `explain({target: "fileOrSymbol"})` lists taint findings (source→sink flows; needs `analyze --pdg`).
 
 ## Never Do
 
-- NEVER edit a function, class, or method without first running `impact` on it.
-- NEVER ignore HIGH or CRITICAL risk warnings from impact analysis.
-- NEVER rename symbols with find-and-replace — use `rename` which understands the call graph.
-- NEVER commit changes without running `detect_changes()` to check affected scope.
+- NEVER edit function/class/method without first running `impact`.
+- NEVER ignore HIGH or CRITICAL risk warnings.
+- NEVER rename symbols with find-and-replace — use `rename` (understands call graph).
+- NEVER commit without `detect_changes()`.
 
 ## Resources
 
 | Resource | Use for |
 |----------|---------|
-| `gitnexus://repo/RevitBIMFusion/context` | Codebase overview, check index freshness |
+| `gitnexus://repo/RevitBIMFusion/context` | Codebase overview, index freshness |
 | `gitnexus://repo/RevitBIMFusion/clusters` | All functional areas |
 | `gitnexus://repo/RevitBIMFusion/processes` | All execution flows |
 | `gitnexus://repo/RevitBIMFusion/process/{name}` | Step-by-step execution trace |
