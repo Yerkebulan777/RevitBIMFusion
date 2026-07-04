@@ -4,6 +4,7 @@ using CommonUtils.Logging;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Commands;
 using RevitUtils.Helpers;
+using System.Diagnostics;
 using System.IO;
 using WorkerBridge.Core;
 using WorkerBridge.Services;
@@ -27,6 +28,7 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
 
     public Result Execute(UIApplication application, string taskFilePath, bool isHeadless, out string message)
     {
+        Stopwatch executionTimer = Stopwatch.StartNew();
         Result revitResult = Result.Cancelled;
         string? resultFilePath = null;
         ResultFile? resultFile;
@@ -66,6 +68,12 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
             Exception rootCause = ex is TypeInitializationException && ex.InnerException is not null ? ex.InnerException : ex;
 
             resultFile = ResultFile.Failed(ErrorFormatter.FormatUserError(rootCause), ex.ToString());
+        }
+
+        executionTimer.Stop();
+        if (resultFile.Status == ResultStatus.Done)
+        {
+            resultFile = resultFile with { ExecutionTimeMilliseconds = executionTimer.ElapsedMilliseconds };
         }
 
         // Без разобранного TaskFile путь к ResultFile неизвестен.

@@ -18,6 +18,7 @@
         <xs:element name="errorMessage" type="xs:string" minOccurs="0" />
         <xs:element name="errorDetails" type="xs:string" minOccurs="0" />
         <xs:element name="outputFiles" type="xs:string" minOccurs="0" />
+        <xs:element name="executionTimeMilliseconds" type="xs:long" minOccurs="0" />
       </xs:sequence>
     </xs:complexType>
   </xs:element>

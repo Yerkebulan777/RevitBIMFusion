@@ -64,6 +64,7 @@ Worker обычно опускает `<options>`. Если элемент при
 <resultFile>
   <status>done</status>
   <outputFiles>C:/Export/building.pdf</outputFiles>
+  <executionTimeMilliseconds>1234</executionTimeMilliseconds>
 </resultFile>
 ```
 
@@ -82,6 +83,7 @@ Worker обычно опускает `<options>`. Если элемент при
 | `errorMessage` | `string?` | Короткое сообщение для пользователя. Бот показывает как есть. Формат в эталоне: `<Категория> in <Место>: <причина>` — категория выводится из типа исключения, место — первый non-system stack frame |
 | `errorDetails` | `string?` | Полная диагностика/stack trace для поддержки |
 | `outputFiles` | `string?` | Одна строка, не массив. Для PDF/NWC/DATA — файл, для DWG — папка экспорта |
+| `executionTimeMilliseconds` | `long?` | Время выполнения задачи в миллисекундах. Записывается только при `status=done` |
 
 Null/empty optional elements исполнитель опускает.
 

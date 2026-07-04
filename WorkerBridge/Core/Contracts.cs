@@ -42,6 +42,8 @@ public sealed record ResultFile
     /// <summary>Список созданных файлов при Status = Done.</summary>
     public string? OutputFiles { get; init; }
 
+    /// <summary>Время выполнения успешной команды в миллисекундах.</summary>
+    public long? ExecutionTimeMilliseconds { get; init; }
 
     public static ResultFile Done(string outputFiles) => new() { Status = ResultStatus.Done, OutputFiles = outputFiles };
 
