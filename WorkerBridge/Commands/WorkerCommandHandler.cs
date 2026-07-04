@@ -39,12 +39,11 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
 
             InitializeTaskLogging(task);
 
-            logger.LogInformation("Running cmd {CommandText} on {FilePath} (commandId={CommandId})",
-                task.CommandText, task.FilePath, task.CommandId);
+            logger.LogInformation("Running cmd {CommandText} on {FilePath} (commandId={CommandId})", task.CommandText, task.FilePath, task.CommandId);
 
             resultFile = ExecuteOrSkipIfFresh(application, task);
         }
-        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+        catch (Exception ex) when (IsRecoverable(ex))
         {
             resultFile = HandleExecutionError(ex, taskFilePath);
         }
@@ -91,12 +90,7 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
         return ResultFile.Failed(ErrorFormatter.FormatUserError(rootCause), ex.ToString());
     }
 
-    private static ResultFile AttachExecutionTime(ResultFile resultFile, long elapsedMilliseconds)
-    {
-        return resultFile.Status == ResultStatus.Done
-            ? resultFile with { ExecutionTimeMilliseconds = elapsedMilliseconds }
-            : resultFile;
-    }
+    private static ResultFile AttachExecutionTime(ResultFile resultFile, long elapsedMilliseconds) => resultFile.Status == ResultStatus.Done ? resultFile with { ExecutionTimeMilliseconds = elapsedMilliseconds } : resultFile;
 
     private (Result, string) WriteResultAndGetOutcome(ResultFile? resultFile, string? resultFilePath, string taskFilePath, bool isHeadless)
     {
@@ -135,8 +129,7 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
     /// <summary>Проверяет, актуален ли результат экспорта.
     /// Возвращает ResultFile.Done с путём к существующему файлу, если:
     /// - выходной файл (PDF/NWC) или все .dwg (DWG) существует,
-    /// - его LastWriteTimeUtc &gt;= LastWriteTimeUtc исходного .rvt,
-    /// - его LastWriteTimeUtc не старше 9 дней.
+    /// - его LastWriteTimeUtc &gt;= LastWriteTimeUtc исходного .rvt.
     /// Возвращает null, если нужно выполнять экспорт заново.
     /// Вычисляет пути по той же логике, что ExportRequest.FromRevitPath + процессоры.</summary>
     private static ResultFile? CheckFreshResult(TaskFile task, ILogger logger)
@@ -149,20 +142,20 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
             if (TryGetExportDirectory(task, baseDir, revitFileName, out string? exportDir))
             {
                 var sourceFile = new FileInfo(task.FilePath);
+
                 if (sourceFile.Exists)
                 {
                     DateTime sourceModified = sourceFile.LastWriteTimeUtc;
-                    DateTime cutoff = DateTime.UtcNow.AddDays(-9);
 
                     return task.CommandText == "DWG"
-                        ? CheckDwgFreshness(exportDir!, sourceModified, cutoff, logger)
-                        : CheckSingleFileFreshness(task.CommandText, exportDir!, revitFileName, sourceModified, cutoff, logger);
+                        ? CheckDwgFreshness(exportDir!, sourceModified, logger)
+                        : CheckSingleFileFreshness(task.CommandText, exportDir!, revitFileName, sourceModified, logger);
                 }
             }
 
             return null;
         }
-        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+        catch (Exception ex) when (IsRecoverable(ex))
         {
             logger.LogWarning(ex, "Freshness check failed, falling through to normal export");
             return null;
@@ -185,7 +178,7 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
         return true;
     }
 
-    private static ResultFile? CheckDwgFreshness(string exportDir, DateTime sourceModified, DateTime cutoff, ILogger logger)
+    private static ResultFile? CheckDwgFreshness(string exportDir, DateTime sourceModified, ILogger logger)
     {
         var exportDirInfo = new DirectoryInfo(exportDir);
         if (!exportDirInfo.Exists)
@@ -201,7 +194,7 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
 
         foreach (FileInfo dwg in dwgFiles)
         {
-            if (dwg.LastWriteTimeUtc < sourceModified || dwg.LastWriteTimeUtc < cutoff)
+            if (dwg.LastWriteTimeUtc < sourceModified)
             {
                 return null;
             }
@@ -211,7 +204,7 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
         return ResultFile.Done(exportDir);
     }
 
-    private static ResultFile? CheckSingleFileFreshness(string commandText, string exportDir, string revitFileName, DateTime sourceModified, DateTime cutoff, ILogger logger)
+    private static ResultFile? CheckSingleFileFreshness(string commandText, string exportDir, string revitFileName, DateTime sourceModified, ILogger logger)
     {
         string extension = commandText == "PDF" ? ".pdf" : ".nwc";
         string outputPath = Path.Combine(exportDir, $"{revitFileName}{extension}");
@@ -219,19 +212,11 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
         var outputFile = new FileInfo(outputPath);
         if (outputFile.Exists)
         {
-            var pathForLog = PathNormalizer.SanitizeForLog(outputPath);
-            var sourceModifiedStr = sourceModified.ToString("yyyy-MM-dd HH:mm:ss");
-            var outputModifiedStr = outputFile.LastWriteTimeUtc.ToString("yyyy-MM-dd HH:mm:ss");
+            string pathForLog = PathNormalizer.SanitizeForLog(outputPath);
 
             if (outputFile.LastWriteTimeUtc < sourceModified)
             {
-                logger.LogInformation("Output is stale: {Path} source modified {SourceModified}", pathForLog, sourceModifiedStr);
-                return null;
-            }
-
-            if (outputFile.LastWriteTimeUtc < cutoff)
-            {
-                logger.LogInformation("Output is too old: {Path} from {Modified}", pathForLog, outputModifiedStr);
+                logger.LogInformation("Output is stale: {Path} source modified {SourceModified}", pathForLog, sourceModified.ToString("yyyy-MM-dd HH:mm:ss"));
                 return null;
             }
 
@@ -255,9 +240,11 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
             File.Delete(taskFilePath);
             logger.LogInformation("Task file deleted: {Path}", taskFilePath);
         }
-        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+        catch (Exception ex) when (IsRecoverable(ex))
         {
             logger.LogWarning(ex, "Failed to delete task file: {Path}", taskFilePath);
         }
     }
+
+    private static bool IsRecoverable(Exception ex) => ex is not OutOfMemoryException and not StackOverflowException;
 }
