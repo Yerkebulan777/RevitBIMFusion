@@ -144,8 +144,7 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
                 {
                     DateTime sourceModified = sourceFile.LastWriteTimeUtc;
 
-                    resultFile = task.CommandText == "DWG"
-                        ? CheckDwgFreshness(exportDir!, sourceModified, logger)
+                    resultFile = task.CommandText == "DWG" ? null
                         : CheckSingleFileFreshness(task.CommandText, exportDir!, revitFileName, sourceModified, logger);
 
                     return resultFile is not null;
@@ -179,29 +178,6 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
         return false;
     }
 
-    private static ResultFile? CheckDwgFreshness(string exportDir, DateTime sourceModified, ILogger logger)
-    {
-        var exportDirInfo = new DirectoryInfo(exportDir);
-
-        if (exportDirInfo.Exists)
-        {
-            int count = 0;
-
-            foreach (FileInfo dwg in exportDirInfo.GetFiles("*.dwg"))
-            {
-                if (dwg.LastWriteTimeUtc <= sourceModified)
-                {
-                    return null;
-                }
-                count++;
-            }
-
-            logger.LogInformation("Output is already up-to-date: {Count} DWG files in {Dir}", count, PathNormalizer.SanitizeForLog(exportDir));
-            return ResultFile.Done(exportDir);
-        }
-
-        return null;
-    }
 
     private static ResultFile? CheckSingleFileFreshness(string commandText, string exportDir, string revitFileName, DateTime sourceModified, ILogger logger)
     {
