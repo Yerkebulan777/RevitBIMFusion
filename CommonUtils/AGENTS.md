@@ -2,61 +2,59 @@
 
 > Code conventions and priorities: [`CODESTYLEGUIDE.md`](../CODESTYLEGUIDE.md).
 
-Shared infrastructure: logging and file utilities. Used by all modules.
+Shared infra: logging + file utils. Used by all modules.
 
-> **`RevitCommand`, `ICommandHandler`, `CommandContext` were moved to [`RevitUtils.Commands`](../RevitUtils/AGENTS.md#commands).**
-> `HandlerRegistry` stayed in `CommonUtils.Commands` — it is a plain `Func<Type, object>` resolver registry with no Revit API dependency, so it does not need to move. CommonUtils otherwise contains only Revit-free infrastructure code.
+> **`RevitCommand`, `ICommandHandler`, `CommandContext` moved to [`RevitUtils.Commands`](../RevitUtils/AGENTS.md#commands).**
+> `HandlerRegistry` stays in `CommonUtils.Commands` — plain `Func<Type, object>` resolver registry, no Revit API dep. CommonUtils: Revit-free infra only.
 
 ## Commands (`Commands/`)
 
 | Class | Purpose |
 |-------|---------|
-| `HandlerRegistry` | Static resolver registry: `SetResolver(Func<Type, object>)` is called once by `AppServices.Initialize()`; `Resolve<T>()` is called by `RevitCommand<THandler>` to obtain the handler instance. No DI container involved. |
+| `HandlerRegistry` | Static resolver registry: `SetResolver(Func<Type, object>)` called once by `AppServices.Initialize()`; `Resolve<T>()` called by `RevitCommand<THandler>` to get handler instance. No DI container. |
 
 ## File System (`FileSystem/`)
 
 | Class | Purpose |
 |-------|---------|
-| `PathValidator` | `IsValidFilePath(path)` — filesystem path validity check |
+| `PathValidator` | `IsValidFilePath(path)` — path validity check |
 | `PathNormalizer` | `SanitizeForLog`, `GetSafeFileName`, `GetAsciiSafeFileName` — cross-platform name/log normalization |
-| `DirectoryLocator` | Section export paths, directory creation, color-mode detection, and the shared `PDF`/`DWG`/`NWC`/`IFC`/`DATA` folder map |
-| `FileCleaner` | Best-effort single-file deletion and age-based log cleanup |
-| `FileValidator` | Bounded retry until an output file exists, is non-empty, and is no longer exclusively locked |
+| `DirectoryLocator` | Section export paths, dir creation, color-mode detection, shared `PDF`/`DWG`/`NWC`/`IFC`/`DATA` folder map |
+| `FileCleaner` | Best-effort single-file delete + age-based log cleanup |
+| `FileValidator` | Bounded retry until output file exists, non-empty, not locked |
 
 ## Diagnostics (`Diagnostics/`)
 
 | Class | Purpose |
 |-------|---------|
-| `ErrorCollector` | Generic StringBuilder-based error accumulator. `AddError(msg)` / `AddError(format, args)` (InvariantCulture), `HasErrors`, `Count`, `ToStringWithSummary(summary)`. No Revit dependencies — usable from any module. |
+| `ErrorCollector` | Generic StringBuilder error accumulator. `AddError(msg)` / `AddError(format, args)` (InvariantCulture), `HasErrors`, `Count`, `ToStringWithSummary(summary)`. No Revit deps — usable anywhere. |
 
 ## Miscellaneous
 
 | Class | Purpose |
 |-------|---------|
-| `StringHelper` | String utilities (`NormalizeLength`, `ReplaceInvalidChars`, `SimilarityTo`); Levenshtein matching is retained for user-entered Revit view names |
+| `StringHelper` | String utils (`NormalizeLength`, `ReplaceInvalidChars`, `SimilarityTo`); Levenshtein for user-entered Revit view names. |
 
 ## Logging (`Logging/`)
 
-In-house file logger for `net47`, `net48`, and `net8.0-windows7.0`.
+In-house file logger for `net47`, `net48`, `net8.0-windows7.0`.
 
 | Type | Purpose |
 |------|---------|
-| `LogManager` | Static facade. `Configure(dir)` sets up the single file logger; `ResolveLogger()` returns it; `Shutdown()` releases it. |
-| `BimLogger` | Simple synchronous, thread-safe file writer. Each record is appended and flushed immediately so logs are visible during a running Revit session. Uses a flat file layout (`{longdate} [{LEVEL}] {logger}: {message}{exception?newline+exception}`). |
-| `BimMelLogger` | `ILogger` adapter routing one category's records to the single `BimLogger`. |
-| `LoggerFactory` | `CreateLogger<T>()` returns one cached `ILogger<T>` per type (cached via a static generic field — no separate cache needed). `CreateLogger(string)` is for static classes that cannot be used as `ILogger<T>` categories. |
+| `LogManager` | Static facade. `Configure(dir)` sets up single file logger; `ResolveLogger()` returns it; `Shutdown()` releases it. |
+| `BimLogger` | Synchronous thread-safe file writer. Each record appended + flushed immediately — logs visible during live Revit session. Flat layout: `{longdate} [{LEVEL}] {logger}: {message}{exception?newline+exception}`. |
+| `BimMelLogger` | `ILogger` adapter routing one category's records to single `BimLogger`. |
+| `LoggerFactory` | `CreateLogger<T>()` returns cached `ILogger<T>` per type (static generic field). `CreateLogger(string)` for static classes that cannot be used as `ILogger<T>` categories. |
 
-> The host wires everything up in `RevitBIMFusion.Infrastructure.AppServices.ConfigureLogging`.
-> Records written from `ILogger<T>` (the standard MEL abstraction) keep
-> working unchanged: `LoggerFactory` creates a `BimMelLogger` per category;
-> every category is written to `RevitBIMFusion.log`.
+> Host wires in `RevitBIMFusion.Infrastructure.AppServices.ConfigureLogging`.
+> `ILogger<T>` records work unchanged: `LoggerFactory` creates `BimMelLogger` per category; all written to `RevitBIMFusion.log`.
 
 ## Wrapper-классы (обоснованные исключения)
 
-В этом модуле есть один класс, формально подпадающий под запрет wrapper-классов ([CODESTYLEGUIDE.md → Code Quality](../CODESTYLEGUIDE.md#code-quality)), но оставленный по уважительной причине. **Не удалять, не «упрощать», не сливать** без отдельного решения.
+Один класс формально нарушает запрет wrapper-классов ([CODESTYLEGUIDE.md → Code Quality](../CODESTYLEGUIDE.md#code-quality)), но оставлен по уважительной причине. **Не удалять, не «упрощать», не сливать** без отдельного решения.
 
 | Класс | Файл | Причина | Помечать методы `// WHY:` |
 |---|---|---|---|
-| `LoggerFactory.LoggerAdapter<T>` | `Logging/LoggerFactory.cs` | **Обязательный MEL-адаптер `ILogger<T>`.** MEL не предоставляет дефолтной реализации `ILogger<T>` поверх `ILogger`, поэтому нужен явный адаптер. Все 3 метода — форвард в `_inner`. | `// WHY: обязательный MEL-адаптер ILogger<T> поверх ILogger` |
+| `LoggerFactory.LoggerAdapter<T>` | `Logging/LoggerFactory.cs` | **Обязательный MEL-адаптер `ILogger<T>`.** MEL не даёт дефолтной реализации `ILogger<T>` поверх `ILogger` — нужен явный адаптер. Все 3 метода — форвард в `_inner`. | `// WHY: обязательный MEL-адаптер ILogger<T> поверх ILogger` |
 
-Полные правила — в [CODESTYLEGUIDE.md → Wrapper methods](../CODESTYLEGUIDE.md#wrapper-methods) и [CODESTYLEGUIDE.md → `// WHY:`-комментарии](../CODESTYLEGUIDE.md#why-комментарии-для-wrapper-методов-и-wrapper-классов).
+Полные правила — [CODESTYLEGUIDE.md → Wrapper methods](../CODESTYLEGUIDE.md#wrapper-methods) и [CODESTYLEGUIDE.md → `// WHY:`-комментарии](../CODESTYLEGUIDE.md#why-комментарии-для-wrapper-методов-и-wrapper-классов).
