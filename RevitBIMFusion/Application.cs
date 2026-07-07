@@ -25,9 +25,6 @@ public sealed class Application : ExternalApplication
             RibbonPanelBuilder.Create(Application);
             TaskScheduler.UnobservedTaskException += LogUnobservedTaskException;
 
-            // Headless handoff: Revit не поддерживает запуск IExternalCommand через CLI,
-            // поэтому оркестратор передаёт TaskFile через env var и AddIn запускает handler
-            // при первом Idling. См. Docs/BimPluginContract.md → "Revit Startup Handoff".
             if (TaskFilePathResolver.TryResolveEnvTaskFile(out _))
             {
                 Application.Idling += RunWorkerCommand;
