@@ -10,14 +10,13 @@ public sealed class RevitProcessWatchdog : IDisposable
 {
     private static readonly TimeSpan _timeout = TimeSpan.FromMinutes(30);
     private static readonly TimeSpan _pollInterval = TimeSpan.FromSeconds(30);
-
     private readonly Process _process = Process.GetCurrentProcess();
     private readonly UIApplication _application;
     private DateTime _lastIdleTickUtc;
     private TimeSpan _accumulatedIdle;
     private readonly ILogger _logger;
     private readonly Timer _timer;
-    private bool _disposed;
+
 
     public RevitProcessWatchdog(UIApplication application, ILogger logger)
     {
@@ -33,9 +32,7 @@ public sealed class RevitProcessWatchdog : IDisposable
 
     private void OnPoll(object? _)
     {
-        // Если Revit простаивает и процесс отвечает, то накапливаем простой.
         TimeSpan idleTicksSinceLastPoll = DateTime.UtcNow - _lastIdleTickUtc;
-
         if (idleTicksSinceLastPoll < _pollInterval && _process.Responding)
         {
             _accumulatedIdle += _pollInterval;
@@ -62,15 +59,10 @@ public sealed class RevitProcessWatchdog : IDisposable
 
     public void Dispose()
     {
-        if (_disposed)
-        {
-            return;
-        }
-
-        _application.Idling -= OnIdling;
         _timer?.Dispose();
-        _disposed = true;
+        _application.Idling -= OnIdling;
     }
+
 
 
 }
