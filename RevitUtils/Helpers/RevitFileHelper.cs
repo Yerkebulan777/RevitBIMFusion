@@ -46,8 +46,10 @@ public static class RevitFileHelper
     }
 
 
-    public static void CloseRevitApplication(UIApplication uiapp)
+    public static void CloseRevitApplication(UIApplication uiapp, Process? proc = null)
     {
+        Process process = proc ?? Process.GetCurrentProcess();
+
         try
         {
             UIDocument? activeUiDoc = uiapp.ActiveUIDocument;
@@ -56,14 +58,16 @@ public static class RevitFileHelper
             if (activeDocument != null && activeDocument.Close(false))
             {
                 uiapp.Application.PurgeReleasedAPIObjects();
-                // Даём спулеру и Revit API освободить COM-ссылки перед Kill; 100 мс достаточно на всех TFM
                 Thread.Sleep(100);
             }
         }
+        catch (Exception)
+        {
+            // Игнорируем исключения при закрытии документа.
+        }
         finally
         {
-            var proc = Process.GetCurrentProcess();
-            proc.Kill();
+            process.Kill();
         }
     }
 
