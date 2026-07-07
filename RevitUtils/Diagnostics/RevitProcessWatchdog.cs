@@ -33,8 +33,9 @@ public sealed class RevitProcessWatchdog : IDisposable
 
     private void OnPoll(object? _)
     {
-        TimeSpan idleTicksSinceLastPoll = DateTime.UtcNow - _lastIdleTickUtc;
         // Если Revit простаивает и процесс отвечает, то накапливаем простой.
+        TimeSpan idleTicksSinceLastPoll = DateTime.UtcNow - _lastIdleTickUtc;
+
         if (idleTicksSinceLastPoll < _pollInterval && _process.Responding)
         {
             _accumulatedIdle += _pollInterval;
