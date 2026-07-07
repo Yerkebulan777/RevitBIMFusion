@@ -2,7 +2,6 @@ using Autodesk.Revit.UI;
 using CommonUtils.FileSystem;
 using ExportModule.Core;
 using Microsoft.Extensions.Logging;
-using RevitUtils.Diagnostics;
 using RevitUtils.Failures;
 using RevitUtils.Helpers;
 using WorkerBridge.Core;
@@ -17,7 +16,6 @@ public sealed class TaskExecutor(ExportCoordinator exportCoordinator, ILogger<Ta
 
         ModelPath modelPath = ModelPathUtils.ConvertUserVisiblePathToModelPath(task.FilePath);
         using var dialogMonitor = new RevitDialogMonitor(application, logger);
-        using var watchdog = new RevitProcessWatchdog(logger);
 
         UIDocument? uidoc = application.OpenAndActivateDocument(modelPath, openOptions, detachAndPrompt: true);
 
