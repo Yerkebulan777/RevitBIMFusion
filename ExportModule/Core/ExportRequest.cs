@@ -13,7 +13,29 @@ public sealed record ExportRequest
     public bool StopOnFirstError { get; init; }
     public bool IsColorEnabled { get; init; }
 
-    public string ExportDirectory => GetExportDirectory();
+    public string ExportDirectory
+    {
+        get
+        {
+            if (DirectoryLocator.TryGetExportFolderName(ExportType.ToString(), out string folderName))
+            {
+                string exportPath = ExportType switch
+                {
+                    ExportType.Dwg => Path.Combine(BaseDirectory, folderName, RevitFileName),
+                    ExportType.Pdf => Path.Combine(BaseDirectory, folderName),
+                    ExportType.Nwc => Path.Combine(BaseDirectory, folderName),
+                    ExportType.Ifc => Path.Combine(BaseDirectory, folderName),
+                    ExportType.Data => Path.Combine(BaseDirectory, folderName),
+
+                    _ => Path.Combine(BaseDirectory, folderName)
+                };
+
+                return DirectoryLocator.EnsureCreated(exportPath);
+            }
+
+            throw new InvalidOperationException($"Unsupported export exportType: {ExportType}");
+        }
+    }
 
     public string? OutputFileExtension => ExportType switch
     {
@@ -39,29 +61,6 @@ public sealed record ExportRequest
             ExportType = exportType,
         };
     }
-
-    public string GetExportDirectory()
-    {
-        if (DirectoryLocator.TryGetExportFolderName(ExportType.ToString(), out string folderName))
-        {
-            string exportPath = ExportType switch
-            {
-                ExportType.Dwg => Path.Combine(BaseDirectory, folderName, RevitFileName),
-                ExportType.Pdf => Path.Combine(BaseDirectory, folderName),
-                ExportType.Nwc => Path.Combine(BaseDirectory, folderName),
-                ExportType.Ifc => Path.Combine(BaseDirectory, folderName),
-                ExportType.Data => Path.Combine(BaseDirectory, folderName),
-
-                _ => Path.Combine(BaseDirectory, folderName)
-            };
-
-            return DirectoryLocator.EnsureCreated(exportPath);
-
-        }
-
-        throw new InvalidOperationException($"Unsupported export exportType: {ExportType}");
-    }
-
 
     public bool IsFreshOutputAvailable(string revitFilePath, out string outputPath)
     {

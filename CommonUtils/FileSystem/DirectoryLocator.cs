@@ -6,7 +6,7 @@ public static class DirectoryLocator
     private static readonly string[] _sectionAcronyms = ["AR", "AS", "APT", "KJ", "KR", "KG", "OV", "VK", "EOM", "EM", "PS", "SS", "OViK", "BIM"];
 
     /// <summary>Единственный источник соответствия команды экспорта и имени подпапки.
-    /// Используется <c>ExportModule.Core.ExportRequest.GetExportDirectory</c>.</summary>
+    /// Используется <c>ExportModule.Core.ExportRequest.ExportDirectory</c>.</summary>
     private static readonly IReadOnlyDictionary<string, string> _exportFolderNames = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
     {
         ["PDF"] = "03_PDF",

@@ -39,7 +39,9 @@ Worker создаёт task-файл в `TaskDirectory` до запуска пр�
   <commandText>PDF</commandText>
   <filePath>C:/Projects/building.rvt</filePath>
   <resultFilePath>C:/Tasks/result_building_42.xml</resultFilePath>
-  <options />
+  <options>
+    <stopOnFirstError>true</stopOnFirstError>
+  </options>
 </taskFile>
 ```
 
@@ -49,9 +51,10 @@ Worker создаёт task-файл в `TaskDirectory` до запуска пр�
 | `commandText` | `string` | да | `PDF`, `DWG`, `NWC`, `DATA`, `IFC`, `BIMDOC`, `CLASHREP`, `AUTORES` |
 | `filePath` | `string` | да | Абсолютный путь к исходному файлу. Revit AddIn открывает `.rvt` сам через `Audit=true` и `DetachAndPreserveWorksets` |
 | `resultFilePath` | `string` | да | Абсолютный путь, куда исполнитель обязан записать `ResultFile`. AddIn не имеет права вычислять путь сам |
-| `options` | empty XML element | нет | Зарезервировано; дочерние элементы пока запрещены XSD |
+| `options` | XML element | нет | Параметры команды. Сейчас поддерживается только `stopOnFirstError` |
 
-Worker обычно опускает `<options>`. Если элемент присутствует, он должен быть пустым.
+Worker обычно опускает `<options>`. Тогда `stopOnFirstError=false`.
+Если `<stopOnFirstError>` присутствует, значение должно быть `true` или `false`.
 Параметры печати и открытия документа принадлежат AddIn и не передаются через контракт.
 
 ## ResultFile

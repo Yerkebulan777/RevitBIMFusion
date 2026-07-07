@@ -77,12 +77,11 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
     }
 
 
-    /// <summary>Строит <see cref="ExportRequest"/> один раз и переиспользует его при фактическом экспорте.</summary>
     private (ResultFile? Result, ExportRequest? Request) CheckFreshResult(TaskFile task)
     {
         if (Enum.TryParse(task.CommandText, ignoreCase: true, out ExportType exportType))
         {
-            var request = ExportRequest.FromRevitPath(task.FilePath, exportType, stopOnFirstError: true);
+            var request = ExportRequest.FromRevitPath(task.FilePath, exportType, ReadStopOnFirstError(task));
 
             if (request.IsFreshOutputAvailable(task.FilePath, out string outputPath))
             {
@@ -94,6 +93,27 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
         }
 
         return (ResultFile.Failed("Unsupported command."), null);
+    }
+
+
+    private static bool ReadStopOnFirstError(TaskFile task)
+    {
+        if (!task.Options.TryGetValue("stopOnFirstError", out string? value))
+        {
+            return false;
+        }
+
+        if (value.Equals("true", StringComparison.OrdinalIgnoreCase) || value == "1")
+        {
+            return true;
+        }
+
+        if (value.Equals("false", StringComparison.OrdinalIgnoreCase) || value == "0")
+        {
+            return false;
+        }
+
+        throw new InvalidDataException("TaskFile.options.stopOnFirstError must be true or false.");
     }
 
 

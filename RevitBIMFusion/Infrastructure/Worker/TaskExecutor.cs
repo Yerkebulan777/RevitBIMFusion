@@ -27,7 +27,6 @@ public sealed class TaskExecutor(ExportCoordinator exportCoordinator, ILogger<Ta
             {
                 logger.LogInformation("Revit file opened: {Path}", task.FilePath);
                 LinkHelper.CheckAndRemoveUnloadedLinks(uidoc.Document, logger);
-
                 return ExecuteExport(uidoc, task.FilePath, request);
             }
 
@@ -58,6 +57,7 @@ public sealed class TaskExecutor(ExportCoordinator exportCoordinator, ILogger<Ta
         logger.LogError("Export failed: {Message}", result.Message);
         return ResultFile.Failed(result.Message);
     }
+
 
     private static OpenOptions CreateWorkerOpenOptions()
     {

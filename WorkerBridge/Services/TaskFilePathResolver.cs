@@ -32,7 +32,7 @@ public static class TaskFilePathResolver
 
         string? candidate = Environment.GetEnvironmentVariable(TaskFileEnvVar);
 
-        if (PathValidator.IsValidFilePath(candidate) && File.Exists(candidate)
+        if (!string.IsNullOrWhiteSpace(candidate) && PathValidator.IsValidFilePath(candidate) && File.Exists(candidate)
             && candidate.EndsWith(".xml", StringComparison.OrdinalIgnoreCase))
         {
             taskFilePath = Path.GetFullPath(candidate);
