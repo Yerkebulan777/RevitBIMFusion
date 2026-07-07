@@ -52,18 +52,20 @@ public static class RevitFileHelper
 
         try
         {
+            uiapp.Application.PurgeReleasedAPIObjects();
+
             UIDocument? activeUiDoc = uiapp.ActiveUIDocument;
             Document? activeDocument = activeUiDoc?.Document;
 
             if (activeDocument != null && activeDocument.Close(false))
             {
-                uiapp.Application.PurgeReleasedAPIObjects();
                 Thread.Sleep(100);
             }
         }
         catch (Exception)
         {
-            // Игнорируем исключения при закрытии документа.
+            // Активный документ нельзя закрыть из Revit API.
+            // ниже все равно завершаем процесс Revit.
         }
         finally
         {

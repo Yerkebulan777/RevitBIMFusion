@@ -28,25 +28,7 @@ public sealed class TaskExecutor(ExportCoordinator exportCoordinator, ILogger<Ta
                 logger.LogInformation("Revit file opened: {Path}", task.FilePath);
                 LinkHelper.CheckAndRemoveUnloadedLinks(uidoc.Document, logger);
 
-                try
-                {
-                    return ExecuteExport(uidoc, task.FilePath, request);
-                }
-                finally
-                {
-                    try
-                    {
-                        if (uidoc.Document.IsModified)
-                        {
-                            logger.LogDebug("Skipping document close: active document may not be closed from API");
-                        }
-                    }
-                    catch
-                    {
-                        // Document.Close() is not allowed on the active document from an external command.
-                        // This is a Revit API constraint — the document will close when Revit unloads the add-in.
-                    }
-                }
+                return ExecuteExport(uidoc, task.FilePath, request);
             }
 
             logger.LogError("Failed to open document: {Path}", task.FilePath);
