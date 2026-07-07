@@ -14,7 +14,7 @@ public sealed record TaskFile
     /// <summary>Уникальный ID команды.</summary>
     public int CommandId { get; init; }
 
-    /// <summary>Код команды (PDF, DWG, IFC, BIMDOC, NWC, CLASHREP, AUTORES, ...).</summary>
+    /// <summary>Код команды (PDF, DWG, NWC, IFC, DATA, ...).</summary>
     public string CommandText { get; init; } = string.Empty;
 
     /// <summary>Полный путь к исходному BIM-файлу (.rvt).</summary>

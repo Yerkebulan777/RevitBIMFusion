@@ -45,7 +45,7 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
 
             (ResultFile? freshResult, ExportRequest? request) = CheckFreshResult(task);
 
-            resultFile = freshResult ?? executor.Execute(application, task, request);
+            resultFile = freshResult ?? executor.Execute(application, task, request!);
 
         }
         catch (Exception ex) when (IsRecoverable(ex))
@@ -87,13 +87,13 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
             if (request.IsFreshOutputAvailable(task.FilePath, out string outputPath))
             {
                 logger.LogInformation("Output already up-to-date: {Path}", PathNormalizer.SanitizeForLog(outputPath));
-                return (ResultFile.Done(outputPath), null);
+                return (ResultFile.Done(outputPath), request);
             }
 
             return (null, request);
         }
 
-        return (null, null);
+        return (ResultFile.Failed("Unsupported command."), null);
     }
 
 

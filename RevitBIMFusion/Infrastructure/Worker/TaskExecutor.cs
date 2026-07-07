@@ -11,37 +11,8 @@ namespace RevitBIMFusion.Infrastructure.Worker;
 
 public sealed class TaskExecutor(ExportCoordinator exportCoordinator, ILogger<TaskExecutor> logger) : IBimTaskExecutor
 {
-    private static readonly Dictionary<string, ExportType> _commandMap = new(StringComparer.OrdinalIgnoreCase)
+    public ResultFile Execute(UIApplication application, TaskFile task, ExportRequest request)
     {
-        ["PDF"] = ExportType.Pdf,
-        ["DWG"] = ExportType.Dwg,
-        ["NWC"] = ExportType.Nwc,
-        ["IFC"] = ExportType.Ifc,
-        ["DATA"] = ExportType.Data,
-    };
-
-    public ResultFile Execute(UIApplication application, TaskFile task, ExportRequest? request = null)
-    {
-        var fileInfo = new FileInfo(task.FilePath);
-
-        if (!fileInfo.Exists)
-        {
-            logger.LogWarning("File not found: {Path}", task.FilePath);
-            return ResultFile.Failed($"File not found: {task.FilePath}");
-        }
-
-        if (!fileInfo.Extension.Equals(".rvt", StringComparison.OrdinalIgnoreCase))
-        {
-            logger.LogWarning("Invalid file extension: {Extension}", fileInfo.Extension);
-            return ResultFile.Failed($"Invalid file extension: {fileInfo.Extension}");
-        }
-
-        if (!_commandMap.TryGetValue(task.CommandText, out ExportType exportType))
-        {
-            logger.LogError("Unsupported command: {Command}", task.CommandText);
-            return ResultFile.Failed($"Unsupported command: {task.CommandText}.");
-        }
-
         OpenOptions openOptions = CreateWorkerOpenOptions();
 
         ModelPath modelPath = ModelPathUtils.ConvertUserVisiblePathToModelPath(task.FilePath);
@@ -50,40 +21,39 @@ public sealed class TaskExecutor(ExportCoordinator exportCoordinator, ILogger<Ta
 
         UIDocument? uidoc = application.OpenAndActivateDocument(modelPath, openOptions, detachAndPrompt: true);
 
-        if (uidoc is null)
+        if (uidoc is not null)
         {
-            logger.LogError("Failed to open document: {Path}", task.FilePath);
-            return ResultFile.Failed($"Failed to open document: {task.FilePath}");
-        }
+            logger.LogInformation("Revit file opened: {Path}", task.FilePath);
+            LinkHelper.CheckAndRemoveUnloadedLinks(uidoc.Document, logger);
 
-        logger.LogInformation("Revit file opened: {Path}", task.FilePath);
-        LinkHelper.CheckAndRemoveUnloadedLinks(uidoc.Document, logger);
-
-        try
-        {
-            return ExecuteExport(uidoc, exportType, true, task.FilePath, request);
-        }
-        finally
-        {
             try
             {
-                if (uidoc.Document.IsModified)
+                return ExecuteExport(uidoc, task.FilePath, request);
+            }
+            finally
+            {
+                try
                 {
-                    logger.LogDebug("Skipping document close: active document may not be closed from API");
+                    if (uidoc.Document.IsModified)
+                    {
+                        logger.LogDebug("Skipping document close: active document may not be closed from API");
+                    }
+                }
+                catch
+                {
+                    // Document.Close() is not allowed on the active document from an external command.
+                    // This is a Revit API constraint — the document will close when Revit unloads the add-in.
                 }
             }
-            catch
-            {
-                // Document.Close() is not allowed on the active document from an external command.
-                // This is a Revit API constraint — the document will close when Revit unloads the add-in.
-            }
         }
+
+        logger.LogError("Failed to open document: {Path}", task.FilePath);
+        return ResultFile.Failed($"Failed to open document: {task.FilePath}");
     }
 
-    private ResultFile ExecuteExport(UIDocument uidoc, ExportType exportType, bool stopOnFirstError, string revitFilePath, ExportRequest? request = null)
-    {
-        request ??= ExportRequest.FromRevitPath(revitFilePath, exportType, stopOnFirstError);
 
+    private ResultFile ExecuteExport(UIDocument uidoc, string revitFilePath, ExportRequest request)
+    {
         logger.LogInformation("Export base: {BaseDirectory} (source: {RevitPath})",
             PathNormalizer.SanitizeForLog(request.BaseDirectory),
             PathNormalizer.SanitizeForLog(revitFilePath));
