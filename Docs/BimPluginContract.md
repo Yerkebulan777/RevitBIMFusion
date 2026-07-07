@@ -185,8 +185,9 @@ Result-файл от плагина Worker парсит через `XmlSerialize
 
 ## Watch Timeout на стороне AddIn
 
-Эталон описывает in-process watch timeout, которым AddIn защищается от зависшего Revit-процесса (модальный
-диалог, который некому закрыть, зависший вызов Revit API, network/workset stall):
+Эталон описывает in-process watch timeout, которым AddIn защищается от долго простаивающего Revit-процесса
+(Revit простаивает по `Idling`, процесс при этом отвечает, но экспорт не двигается — модальный диалог,
+который некому закрыть, зависший вызов Revit API, network/workset stall):
 
 | Свойство | Значение |
 |----------|----------|

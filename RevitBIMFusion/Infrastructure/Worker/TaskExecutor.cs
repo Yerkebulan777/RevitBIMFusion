@@ -2,6 +2,7 @@ using Autodesk.Revit.UI;
 using CommonUtils.FileSystem;
 using ExportModule.Core;
 using Microsoft.Extensions.Logging;
+using RevitUtils.Diagnostics;
 using RevitUtils.Failures;
 using RevitUtils.Helpers;
 using WorkerBridge.Core;
@@ -16,37 +17,45 @@ public sealed class TaskExecutor(ExportCoordinator exportCoordinator, ILogger<Ta
 
         ModelPath modelPath = ModelPathUtils.ConvertUserVisiblePathToModelPath(task.FilePath);
         using var dialogMonitor = new RevitDialogMonitor(application, logger);
+        var watchdog = new RevitProcessWatchdog(application, logger);
 
-        UIDocument? uidoc = application.OpenAndActivateDocument(modelPath, openOptions, detachAndPrompt: true);
-
-        if (uidoc is not null)
+        try
         {
-            logger.LogInformation("Revit file opened: {Path}", task.FilePath);
-            LinkHelper.CheckAndRemoveUnloadedLinks(uidoc.Document, logger);
+            UIDocument? uidoc = application.OpenAndActivateDocument(modelPath, openOptions, detachAndPrompt: true);
 
-            try
+            if (uidoc is not null)
             {
-                return ExecuteExport(uidoc, task.FilePath, request);
-            }
-            finally
-            {
+                logger.LogInformation("Revit file opened: {Path}", task.FilePath);
+                LinkHelper.CheckAndRemoveUnloadedLinks(uidoc.Document, logger);
+
                 try
                 {
-                    if (uidoc.Document.IsModified)
+                    return ExecuteExport(uidoc, task.FilePath, request);
+                }
+                finally
+                {
+                    try
                     {
-                        logger.LogDebug("Skipping document close: active document may not be closed from API");
+                        if (uidoc.Document.IsModified)
+                        {
+                            logger.LogDebug("Skipping document close: active document may not be closed from API");
+                        }
+                    }
+                    catch
+                    {
+                        // Document.Close() is not allowed on the active document from an external command.
+                        // This is a Revit API constraint — the document will close when Revit unloads the add-in.
                     }
                 }
-                catch
-                {
-                    // Document.Close() is not allowed on the active document from an external command.
-                    // This is a Revit API constraint — the document will close when Revit unloads the add-in.
-                }
             }
-        }
 
-        logger.LogError("Failed to open document: {Path}", task.FilePath);
-        return ResultFile.Failed($"Failed to open document: {task.FilePath}");
+            logger.LogError("Failed to open document: {Path}", task.FilePath);
+            return ResultFile.Failed($"Failed to open document: {task.FilePath}");
+        }
+        finally
+        {
+            watchdog.Dispose();
+        }
     }
 
 

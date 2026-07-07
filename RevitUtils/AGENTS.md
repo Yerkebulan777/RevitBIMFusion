@@ -187,7 +187,7 @@ public sealed class MyHandler(ILogger<MyHandler> logger) : IApplicationCommandHa
 
 | Class | Purpose |
 |-------|---------|
-| `RevitProcessWatchdog` | Prevents an unresponsive Revit process from occupying a Worker slot indefinitely; `TaskExecutionWatch` is an obsolete compatibility shim. |
+| `RevitProcessWatchdog` | Kill-timer on Revit idle: accumulates continuous idle-with-responding via `UIApplication.Idling`, resets when Revit resumes work or `!Responding`, kills the process at 30 minutes. `TaskExecutionWatch` was removed (it was a thin shim over this class). |
 
 ## Units
 

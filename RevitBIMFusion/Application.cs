@@ -6,7 +6,6 @@ using Microsoft.Extensions.Logging;
 using Nice3point.Revit.Toolkit.External;
 using RevitBIMFusion.Infrastructure;
 using RevitBIMFusion.Infrastructure.Ui;
-using RevitUtils.Diagnostics;
 using RevitUtils.Helpers;
 using RevitUtils.Hosting;
 using WorkerBridge.Commands;
@@ -52,9 +51,6 @@ public sealed class Application : ExternalApplication
 
         if (TaskFilePathResolver.TryResolveEnvTaskFile(out string? taskFilePath))
         {
-            // Watchdog — только в Idling и только когда TaskFile получен.
-            using var watchdog = new RevitProcessWatchdog(logger);
-
             try
             {
                 WorkerCommandHandler handler = HandlerRegistry.Resolve<WorkerCommandHandler>();

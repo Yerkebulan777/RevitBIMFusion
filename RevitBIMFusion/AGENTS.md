@@ -84,6 +84,6 @@ Full contract, error-message rules, and orchestrator-side processing live in `Do
 - Leaves an ambiguous dialog open and logs a warning instead of guessing. Reference behavior and upstream source links are documented in `RevitUtils/AGENTS.md → Dialog handling reference`.
 - Guards the `UIDocument?` returned by `OpenAndActivateDocument` - `null` returns `ResultFile.Failed(...)` instead of throwing `NullReferenceException`.
 - Calls `RevitUtils.Helpers.LinkHelper.CheckAndRemoveUnloadedLinks(uidoc.Document, logger)` right after opening the document, before export - drops unloaded overlay links and reloads unloaded attachments so export does not run against stale link state.
-- Starts one fixed 30-minute timer only when the Revit process is responding; a non-responding process is not timed.
+- Subscribes `UIApplication.Idling` via `RevitProcessWatchdog(application, logger)` for the duration of `Execute` (disposed in `finally`). A single periodic timer (30s) accumulates idle time only while Revit is idling (`Idling` ticking) **and** `Process.Responding == true`; it resets when Revit resumes work (idle tick goes stale) or `Responding` goes false. Kills the process at 30 minutes of accumulated idle-with-responding.
 
 No transaction is opened in the export pipeline, so `FailureService`/`WarningSwallower` are not wired here.
