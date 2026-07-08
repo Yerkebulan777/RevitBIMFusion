@@ -47,7 +47,7 @@ Worker создаёт task-файл в `TaskDirectory` до запуска пр�
 
 | Поле | Тип | Обязательное | Описание |
 |------|-----|:------------:|----------|
-| `commandId` | `int` | да для Worker | ID команды из таблицы `Commands`. В эталоне `commandId` также служит **correlationId** — то же значение фигурирует в имени result-файла и per-task логе |
+| `commandId` | `int` | нет (рекомендуется) | ID команды; служит **correlationId** — значение фигурирует в имени per-task лога. По XSD — `minOccurs="0"`, по умолчанию 0 |
 | `commandText` | `string` | да | `PDF`, `DWG`, `NWC`, `DATA`, `IFC`, `BIMDOC`, `CLASHREP`, `AUTORES` |
 | `filePath` | `string` | да | Абсолютный путь к исходному файлу. Revit AddIn открывает `.rvt` сам через `Audit=true` и `DetachAndPreserveWorksets` |
 | `resultFilePath` | `string` | да | Абсолютный путь, куда исполнитель обязан записать `ResultFile`. AddIn не имеет права вычислять путь сам |
@@ -83,14 +83,14 @@ Worker обычно опускает `<options>`. Тогда `stopOnFirstError=f
 | Поле | Тип | Описание |
 |------|-----|----------|
 | `status` | enum | `done`, `failed`, `cancelled`. `done` означает, что команда выполнена **полностью**; частично выполненный экспорт — всегда `failed` (частичного успеха контракт не допускает) |
-| `errorMessage` | `string?` | Короткое сообщение для пользователя. Бот показывает как есть. Формат в эталоне: `<Категория> in <Место>: <причина>` — категория выводится из типа исключения, место — первый non-system stack frame |
+| `errorMessage` | `string?` | Короткое сообщение для пользователя. Бот показывает как есть. Формат в эталоне: `<Категория> в <Место>: <причина>` — категория выводится из типа исключения, место — первый non-system stack frame |
 | `errorDetails` | `string?` | Полная диагностика/stack trace для поддержки |
 | `outputFiles` | `string?` | Одна строка, не массив. Для PDF/NWC/DATA — файл, для DWG — папка экспорта |
-| `executionTimeMilliseconds` | `long?` | Время выполнения задачи в миллисекундах. Записывается только при `status=done` |
+| `executionTimeMilliseconds` | `long?` | Время выполнения задачи в миллисекундах. Записывается для всех статусов |
 
 Null/empty optional elements исполнитель опускает.
 
-Если выходной файл уже новее исходного RVT и не старше 9 дней, аддин возвращает `done` без запуска Revit — `executionTimeMilliseconds` будет близко к нулю.
+Если выходной файл уже новее исходного RVT и не старше 30 дней, аддин возвращает `done` без выполнения повторного экспорта — `executionTimeMilliseconds` будет близко к нулю.
 
 ## Revit Startup Handoff
 
@@ -228,5 +228,5 @@ result-файла» уже покрывает этот случай.
 | `CLASHREP` | Clash report | planned |
 | `AUTORES` | Automatic clash resolution | planned |
 
-Unknown/planned команды возвращают `Unsupported command:` в `errorMessage`; Worker классифицирует это как
+Unknown/planned команды возвращают `Unsupported command.` в `errorMessage`; Worker классифицирует это как
 permanent failure без retry.

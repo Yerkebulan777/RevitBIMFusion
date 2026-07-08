@@ -72,40 +72,49 @@ To add a new module:
 2. Add a project reference to `RevitBIMFusion.csproj`.
 3. Construct the module services/processors in `AppServices.Initialize()`.
 4. Register handler creation in `AppServices.ResolveHandlerType(...)`.
-5. Add a dispatched command and ribbon button in the host.
+5. Add a dispatched command and ribbon button in the host.### Command Pattern
 
-### Command Pattern
-Commands follow a dispatch pattern separating Revit API plumbing from business logic:
+Commands follow a dispatch pattern separating Revit API plumbing from business logic.
+
+Two base classes exist depending on whether the command needs an open document.
+
+#### 1a. Dispatched Command — opens its own document
+
+The only current pattern in this codebase (used by `WorkerCommand`). Requires **no** active UI document:
 
 1. **Dispatched Command** (in `RevitBIMFusion/Commands/Dispatched/`):
-   - Inherits `RevitCommand<THandler>`
+   - Inherits `RevitApplicationCommand<THandler>`
    - Decorated with `[Transaction(TransactionMode)]` + `[Regeneration(RegenerationOption)]` from `Autodesk.Revit.Attributes` (Revit requires these exact types via reflection)
    - Resolves the handler through `HandlerRegistry`, which is initialized by `AppServices`
 
 2. **Command Handler** (in module's `Commands/` folder):
-   - Implements `ICommandHandler`
+   - Implements `IApplicationCommandHandler`
    - Receives dependencies via constructor injection
-   - Contains business logic in `Execute(CommandContext, out string)` method
+   - Contains business logic in `Execute(ExternalCommandData, out string)` method
    - Returns `Result.Succeeded`, `Result.Failed`, or `Result.Cancelled`
 
 Example:
 ```csharp
 // In RevitBIMFusion/Commands/Dispatched/
-[Transaction(TransactionMode.ReadOnly)]
+[Transaction(TransactionMode.Manual)]
 [Regeneration(RegenerationOption.Manual)]
-public sealed class MyDispatchedCommand : RevitCommand<MyHandler>;
+public sealed class WorkerCommand : RevitApplicationCommand<WorkerCommandHandler>;
 
 // In YourModule/Commands/
-public sealed class MyHandler(ILogger<MyHandler> logger, MyService service) : ICommandHandler
+public sealed class MyHandler(ILogger<MyHandler> logger) : IApplicationCommandHandler
 {
-    public Result Execute(CommandContext context, out string message)
+    public Result Execute(ExternalCommandData commandData, out string message)
     {
-        // Business logic here — use context.Document, context.UiDocument, context.ActiveView, context.Selection
+        // commandData.Application — open documents yourself via OpenAndActivateDocument
         message = "Success";
         return Result.Succeeded;
     }
 }
 ```
+
+#### 1b. Document-dependent command (legacy, currently absent)
+
+Currently absent. See [`Docs/Architecture.md`](Docs/Architecture.md) for context.
 
 ### Composition
 - Services are wired explicitly in `AppServices`; there is no active `Microsoft.Extensions.DependencyInjection` container.
@@ -117,11 +126,11 @@ public sealed class MyHandler(ILogger<MyHandler> logger, MyService service) : IC
 - Log directory: `~/Documents/RevitBIMFusion/`
 - Startup records use `~/Documents/RevitBIMFusion/RevitBIMFusion.log`
 - Each task switches all categories to `Logs/{RevitFileName}_{CommandText}_{CommandId}.log`
-- In-house `CommonUtils.Logging` backend: synchronous append-per-record file output
+- In-house `CommonUtils.Logging` backend: `AppLogger` synchronous append-per-record file output
 - Use structured logging: `_logger.LogInformation("Processing {Count} items", count)`
 
 ### MVVM Pattern
-- **Not used.** The current architecture is handler-based (`ICommandHandler` in `CommonUtils.Commands` invoked by `RevitCommand<THandler>`). No `ViewModels/`, no XAML `Views/`, no `CommunityToolkit.Mvvm` dependency. If a future module needs WPF UI, follow the standard WPF `UserControl` + code-behind pattern and inject services via constructor.
+- **Not used.** The current architecture is handler-based (`IApplicationCommandHandler` in `RevitUtils.Commands` invoked by `RevitApplicationCommand<THandler>`). No `ViewModels/`, no XAML `Views/`, no `CommunityToolkit.Mvvm` dependency. If a future module needs WPF UI, follow the standard WPF `UserControl` + code-behind pattern and inject services via constructor.
 
 ## Project Structure
 
@@ -154,10 +163,6 @@ See [CODESTYLEGUIDE.md](CODESTYLEGUIDE.md) — programming priorities (stability
 - When changing contract formats (e.g. `TaskFile`/`ResultFile` XML), update [`Docs/BimPluginContract.md`](Docs/BimPluginContract.md).
 - When changing the architecture, startup flow, or command pattern, update [`Docs/Architecture.md`](Docs/Architecture.md).
 - Stale documentation is treated as a bug — a PR that changes behaviour without updating docs will be rejected.
-
-### Common Patterns
-
-Examples for transactions, `FilteredElementCollector`, and conditional compilation are documented in [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ## Module-Specific Documentation
 

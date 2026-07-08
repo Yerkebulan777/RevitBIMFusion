@@ -50,7 +50,7 @@ rg "Thread\.Sleep|SpinWait|Debug\.Fail|Debug\.WriteLine|catch\s*\{\s*\}" -g "*.c
 rg "File\.Move|Context\.UiApplication|NET5_0_OR_GREATER|REVIT20" -g "*.cs"
 ```
 
-> `RevitUtils` is frozen zone. Don't delete existing files even if they appear unused.
+> `RevitUtils` is a frozen zone. Don't delete existing files even if they appear unused. Don't rename or remove symbols without `[Obsolete]` + forwarding shim.
 
 ## Code Style
 
@@ -62,7 +62,7 @@ See [`CODESTYLEGUIDE.md`](CODESTYLEGUIDE.md) for coding conventions.
 2. Build all three key configs: `Debug.R19`, `Debug.R23`, `Debug.R26`.
 3. New modules require module-level `AGENTS.md`.
 4. WorkerBridge production changes must be checked against `Docs/BimPluginContract.md` and XML Schema.
-5. If `CHANGELOG.md` added later, update `[Unreleased]` for user-facing changes.
+5. User-facing changes must be documented in the PR description (there is no `CHANGELOG.md` yet; add one when releasing).
 
 ## PR Review Checklist
 
@@ -119,7 +119,7 @@ See [`CODESTYLEGUIDE.md`](CODESTYLEGUIDE.md) for coding conventions.
 
 - [ ] No manual `LookupParameter`; use `element.FindParameter(name)`.
 - [ ] No manual `doc.GetElement(id) as T`; use `id.ToElement<T>(doc)`.
-- [ ] No manual `new FilteredElementCollector(...)` where `doc.CollectElements().OfClass<T>()` works.
+- [ ] No manual `new FilteredElementCollector(...).OfClass(typeof(T))` where `doc.CollectElements().OfClass<T>()` works.
 - [ ] No manual `UnitUtils.Convert*`; use `.ToMillimeters()` / `.ToFeet()` where compatible.
 - [ ] No manual `new PushButtonData`; use `panel.AddPushButton<T>()`.
 
@@ -148,7 +148,7 @@ If yes, simplify before committing.
 
 ### 1. Remove Dead Code Immediately
 
-Don't keep unused classes, methods, parameters, DI registrations, or NuGet packages "for later". If not part of public contract like `IBimTaskExecutor` or `ICommandHandler` and no callers, remove it.
+Don't keep unused classes, methods, parameters, DI registrations, or NuGet packages "for later". If not part of public contract like `IBimTaskExecutor` or `IApplicationCommandHandler` and no callers, remove it.
 
 ### 2. Prefer Explicit Over Implicit
 
@@ -163,62 +163,6 @@ Don't keep unused classes, methods, parameters, DI registrations, or NuGet packa
 - `Any()` on collections with cheap `Count` property is performance warning.
 - Manual `FilteredElementCollector` patterns in modules should move to `RevitUtils.Helpers.*`.
 
-## DRY
-
-One source of truth. Duplication is technical debt even when it works.
-
-Good:
-
-```csharp
-services.AddSingleton<IExportProcessor, PrinterPdfProcessor>();
-services.AddSingleton<IExportProcessor, DwgExportProcessor>();
-services.AddSingleton<IExportProcessor, NwcExportProcessor>();
-```
-
-Bad:
-
-```csharp
-// Copy-pasted processor lists in several places.
-```
-
-Signs of violation:
-
-- same `if` / `switch` / validation in two+ places
-- constants or format mappings live in both code and config
-- two methods in different classes differ only by names
-
 ## Cross-Target Compatibility
 
 See [`CLAUDE.md → ⚠️ CRITICAL: Cross-Platform Compatibility`](CLAUDE.md) for platform targets, framework mapping, coding rules.
-
-## Transactions
-
-One transaction around coherent document change:
-
-```csharp
-using var tx = new Transaction(doc, "Update parameters");
-tx.Start();
-
-foreach (var element in elements)
-{
-    element.FindParameter("Mark")?.Set("A");
-}
-
-tx.Commit();
-```
-
-Don't create transaction per element unless Revit API behavior requires it.
-
-## FilteredElementCollector
-
-Filter before materializing:
-
-```csharp
-var sheets = doc.CollectElements()
-    .OfClass<ViewSheet>()
-    .WhereElementIsNotElementType()
-    .Cast<ViewSheet>()
-    .Where(sheet => sheet.CanBePrinted);
-```
-
-Avoid unfiltered document-wide collectors in feature modules.

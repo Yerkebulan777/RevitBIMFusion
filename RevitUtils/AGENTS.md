@@ -71,42 +71,19 @@ Commands and Revit API helpers. All classes are stateless and are used directly,
 
 | File | Type | Purpose |
 |------|------|---------|
-| `RevitCommand.cs` | Generic class | Revit `IExternalCommand` wrapper; creates `CommandContext` (requires active UI document), resolves `THandler : ICommandHandler`, catches exceptions. Wraps every command body in `ToolkitResolveScope` |
-| `ICommandHandler.cs` | Interface | `Execute(CommandContext, out string message) → Result` — for commands that require an active document |
-| `CommandContext.cs` | Record | Immutable snapshot: `Document`, `UiDocument`, `ActiveView`, `Selection`. Throws `InvalidOperationException` when `ActiveUIDocument` is null |
-| `RevitApplicationCommand.cs` | Generic class | Base for commands that do **not** require an active UI document. Resolves `THandler : IApplicationCommandHandler` and passes `ExternalCommandData` directly — no `CommandContext.Create()` call. Used by `WorkerCommand` |
+| `RevitApplicationCommand.cs` | Generic class | Base for commands that do **not** require an active UI document. Resolves `THandler : IApplicationCommandHandler` and passes `ExternalCommandData` directly. Used by `WorkerCommand` |
 | `IApplicationCommandHandler.cs` | Interface | `Execute(ExternalCommandData, out string message) → Result` — handler contract for commands that open their own documents (e.g. Worker) |
 
-> These types were moved from `CommonUtils.Commands` as part of the migration to Revit-free CommonUtils.
+### Usage Pattern
 
-### Usage Pattern — document-dependent command
-
-```csharp
-[Transaction(TransactionMode.Manual)]
-[Regeneration(RegenerationOption.Manual)]
-public sealed class MyDispatchedCommand : RevitCommand<MyHandler>;
-
-public sealed class MyHandler(ILogger<MyHandler> logger) : ICommandHandler
-{
-    public Result Execute(CommandContext context, out string message)
-    {
-        // context.Document, context.UiDocument, context.ActiveView, context.Selection
-        message = "Done";
-        return Result.Succeeded;
-    }
-}
-```
-
-### Usage Pattern — command that opens its own document
-
-Use when the command must run even when no Revit project is open (e.g. Worker):
+Current codebase uses only the pattern without an active UI document:
 
 ```csharp
 [Transaction(TransactionMode.Manual)]
 [Regeneration(RegenerationOption.Manual)]
-public sealed class MyDispatchedCommand : RevitApplicationCommand<MyHandler>;
+public sealed class WorkerCommand : RevitApplicationCommand<WorkerCommandHandler>;
 
-public sealed class MyHandler(ILogger<MyHandler> logger) : IApplicationCommandHandler
+public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<WorkerCommandHandler> logger) : IApplicationCommandHandler
 {
     public Result Execute(ExternalCommandData commandData, out string message)
     {
@@ -116,6 +93,8 @@ public sealed class MyHandler(ILogger<MyHandler> logger) : IApplicationCommandHa
     }
 }
 ```
+
+> **Note:** The document-dependent types (`RevitCommand<THandler>`, `ICommandHandler`, `CommandContext`) were previously used but have been removed from the codebase. Only `RevitApplicationCommand` / `IApplicationCommandHandler` remain.
 
 ## Geometry
 
@@ -139,8 +118,8 @@ public sealed class MyHandler(ILogger<MyHandler> logger) : IApplicationCommandHa
 | `SheetModelHelper` | Build `SheetModel` from sheets |
 | `ScheduleHelper` | Schedule export and schedule helpers |
 | `SheetModel` | DTO: sheet + placed views |
-| `SheetValidation` | `HasRequiredSheetName` — validates a sheet has a non-empty name, appends a formatted error otherwise |
 | `SheetSortingService` / `SheetBrowserComparer` | Sorts sheets by Project Browser order (folder groups → sorting parameter → sheet number → name); conditional compilation selects the current R2026 parameter-path API |
+| `BrowserOrganizationExtensions` | Reconstructs Project Browser grouping rules from `BrowserOrganization` |
 
 ## Families and Types
 
@@ -150,12 +129,11 @@ public sealed class MyHandler(ILogger<MyHandler> logger) : IApplicationCommandHa
 | `FamilyLoadOptions` | `IFamilyLoadOptions` strategy for loading |
 | `ElementTypeHelper` | Find and duplicate element types |
 
-## Categories and Collectors
+## Categories
 
 | Class | Purpose |
 |-------|---------|
 | `CategoryHelper` | Get categories, check visibility |
-| `CollectorHelper` | Shortcut methods for `FilteredElementCollector` |
 
 ## Levels and Groups
 
@@ -176,6 +154,12 @@ public sealed class MyHandler(ILogger<MyHandler> logger) : IApplicationCommandHa
 | Class | Purpose |
 |-------|---------|
 | `TransactionHelper` | `CreateTransaction(doc, name, action)` — runs `action` inside a transaction with commit/rollback and logging; `CanCreateTransaction(doc)` guard |
+
+## Command Execution & Logging
+
+| Class | Purpose |
+|-------|---------|
+| `CommandExecutionHelper` | Factory for `ILogger<T>` (graceful failure) and uniform exception handling for command execution |
 
 ## Hosting (`Hosting/`)
 
@@ -199,7 +183,6 @@ public sealed class MyHandler(ILogger<MyHandler> logger) : IApplicationCommandHa
 |-------|---------|
 | `WarningSwallower` | `IFailuresPreprocessor` that suppresses transaction warnings |
 | `FailureService` | High-level wrapper over `FailuresAccessor` |
-| `FailureHandlingCompatibility` | Cross-version helpers for pre/post Revit 2024 API |
 | `RevitDialogMonitor` | Worker dialog monitor. Logs Revit event metadata and actual Win32 buttons, keeps the real dialog visible for five seconds, then clicks the preferred, default, or only safe button. |
 | `RevitDialogHandler` | Legacy `OverrideResult` helper retained for public compatibility. Worker no longer uses it because the event fires before the dialog becomes visible. |
 

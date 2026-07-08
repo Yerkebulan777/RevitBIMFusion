@@ -14,6 +14,8 @@ ExportModule/
 ├── Processors/       # one processor per export format
 ├── Services/         # export-domain operations shared by processors
 └── Infrastructure/   # printer, paper-size, grouping, and Win32 mechanics
+    ├── Native/       # P/Invoke Win32 Spool API wrappers (winspool.drv)
+    └── Printers/     # per-printer registry configuration (PDF24, PDFCreator)
 ```
 
 `CommonUtils` owns Revit-independent filesystem, diagnostics, logging. `RevitUtils` owns reusable Revit API mechanics. Export-specific grouping, merging, view prep stay here.
@@ -42,6 +44,22 @@ TaskExecutor
 `ExportRequest.ExportDirectory` sole format-path implementation. `DirectoryLocator.GetBaseDirectory` selects nearest ancestor with known section suffix; fallback: RVT file directory.
 
 `ExportRequest.IsFreshOutputAvailable` (used by `WorkerBridge.CheckFreshResult`) skips re-export when output newer than RVT and within max age, per `OutputFileExtension`.
+
+## Infrastructure Details
+
+### Printer Layer
+
+| Class | Purpose |
+|-------|---------|
+| `VirtualPrinterBase` | Abstract base: `Initialize(outputDirectory)` + `ResetToDefaults()` via registry |
+| `Pdf24VirtualPrinter` | Configures PDF24 `autoSave` mode (`SOFTWARE\PDF24\Services\`); uses `$fileName` template, disables dialogs |
+| `PdfCreatorVirtualPrinter` | Configures pdfforge PDFCreator headless (`SOFTWARE\pdfforge\PDFCreator\Settings`); enables AutoSave with overwrite, disables open-in-viewer |
+
+### Win32 Printer API
+
+| Class | Purpose |
+|-------|---------|
+| `PrinterApiWrapper` | P/Invoke wrappers for `winspool.drv`: `OpenPrinter`, `ClosePrinter`, `AddForm`, `DeleteForm` |
 
 ## PDF Invariants
 

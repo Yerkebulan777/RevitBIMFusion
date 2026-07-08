@@ -41,13 +41,13 @@ In-house file logger for `net47`, `net48`, `net8.0-windows7.0`.
 
 | Type | Purpose |
 |------|---------|
-| `LogManager` | Static facade. `Configure(dir)` sets up single file logger; `ResolveLogger()` returns it; `Shutdown()` releases it. |
-| `BimLogger` | Synchronous thread-safe file writer. Each record appended + flushed immediately — logs visible during live Revit session. Flat layout: `{longdate} [{LEVEL}] {logger}: {message}{exception?newline+exception}`. |
-| `BimMelLogger` | `ILogger` adapter routing one category's records to single `BimLogger`. |
+| `LogManager` | Static facade. `Configure(dir)` sets up single file logger; `ResolveLogger()` returns `AppLogger`; `Shutdown()` releases it. |
+| `AppLogger` | Synchronous thread-safe file writer (`CommonUtils.Logging` backend). Each record appended + flushed immediately — logs visible during live Revit session. Flat layout: `{longdate} [{LEVEL}] {logger}: {message}{exception?newline+exception}`. |
+| `BimMelLogger` | `ILogger` adapter routing one category's records to single `AppLogger`. |
 | `LoggerFactory` | `CreateLogger<T>()` returns cached `ILogger<T>` per type (static generic field). `CreateLogger(string)` for static classes that cannot be used as `ILogger<T>` categories. |
 
-> Host wires in `RevitBIMFusion.Infrastructure.AppServices.ConfigureLogging`.
-> `ILogger<T>` records work unchanged: `LoggerFactory` creates `BimMelLogger` per category; all written to `RevitBIMFusion.log`.
+> Host wires in `RevitBIMFusion.Infrastructure.AppServices`.
+> `ILogger<T>` records work unchanged: `LoggerFactory` creates `BimMelLogger` per category; all written through `AppLogger` to `RevitBIMFusion.log`.
 
 ## Wrapper-классы (обоснованные исключения)
 

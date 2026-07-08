@@ -354,7 +354,7 @@ public X Method() => Other.X();
 
 ```csharp
 // WHY: обязательный MEL-адаптер ILogger<T> поверх ILogger
-public bool IsEnabled(LogLevel logLevel) => _inner.IsEnabled(logLevel);
+public bool IsEnabled(LogLevel logLevel) => log.IsEnabled(logLevel);
 ```
 
 Правила:

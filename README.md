@@ -6,7 +6,7 @@ RevitBIMFusion is an Autodesk Revit add-in for BIM automation and design tooling
 
 - **Multi-version support:** works with Revit 2019-2026.
 - **Explicit composition:** host-owned `AppServices` wires services, command handlers, and WorkerBridge executors.
-- **Structured logging:** `Microsoft.Extensions.Logging` surface backed by the in-house `CommonUtils.Logging` file logger.
+- **Structured logging:** `Microsoft.Extensions.Logging` surface backed by the in-house `CommonUtils.Logging` file logger (`AppLogger`).
 - **Modular structure:** extensible feature-module system.
 - **Single ribbon button** (`Worker`) — the only entry point. PDF, DWG, NWC, IFC, and DATA exports use the `TaskFile`/`ResultFile` XML contract.
 - **Parallel PDF export:** automatically uses installed `PDF24`, positive-numbered `PDF24-N` clones, or the optional `PDFCreator` fallback with one interprocess lock per queue.
@@ -31,7 +31,7 @@ RevitBIMFusion.sln
 | Library | Purpose |
 |---------|---------|
 | `AppServices` / `HandlerRegistry` | Host composition and command handler resolution |
-| `CommonUtils.Logging` + `Microsoft.Extensions.Logging.Abstractions` | Logging |
+| `CommonUtils.Logging` (`AppLogger` + `BimMelLogger`) + `Microsoft.Extensions.Logging.Abstractions` | Logging |
 | `Nice3point.Revit.Toolkit` | Revit API integration |
 
 ## Quick Start

@@ -17,7 +17,7 @@ WorkerBridge/
 │   └── WorkerCommandHandler.cs     # IApplicationCommandHandler; two Execute overloads (button click + headless)
 ├── Services/
 │   ├── TaskFilePathResolver.cs     # REVITBIMFUSION_TASK_FILE env var + OpenFileDialog fallback
-│   └── WorkerErrorFormatter.cs     # Exception → short user-facing message (category + location)
+│   └── ErrorFormatter.cs           # Exception → short user-facing message (category + location)
 └── Core/
     ├── Contracts.cs                # TaskFile, ResultFile DTOs
     ├── IBimTaskExecutor.cs         # BIM command executor interface
@@ -39,7 +39,7 @@ Per `code-structure`: `Commands/` owns orchestration, `Services/` owns reusable 
 |---------|---------|---------|
 | `TaskFilePathResolver.TryResolveEnvTaskFile(out taskFilePath)` | Reads `REVITBIMFUSION_TASK_FILE`, validates it (non-empty, absolute, `.xml`, `PathValidator.IsValidFilePath`, exists, `Path.GetFullPath` round-trips to the same string). | `Application.OnStartup`, `Application.RunWorkerCommandOnce`, `TaskFilePathResolver.TryResolve` |
 | `TaskFilePathResolver.TryResolve(out taskFilePath, out isHeadless)` | Tries the env var first (`isHeadless = true`); on failure falls back to `OpenFileDialog` (suppressed when `Environment.UserInteractive` is false, `isHeadless = false`). | `WorkerCommandHandler.Execute(ExternalCommandData, ...)` (manual button click) |
-| `WorkerErrorFormatter.FormatUserError(Exception)` | Classifies the exception type and extracts the first non-framework stack frame into a short, Telegram-friendly message. | `WorkerCommandHandler` |
+| `ErrorFormatter.FormatUserError(Exception)` | Classifies the exception type and extracts the first non-framework stack frame into a short, Telegram-friendly message. | `WorkerCommandHandler` |
 
 ## Flow
 
@@ -68,7 +68,7 @@ Shared core — WorkerCommandHandler.Execute(UIApplication, taskFilePath, isHead
   │    ├─ TaskFileParser.Parse()         → TaskFile, required-field + ResultFilePath shape validation
   │    ├─ CheckFreshResult()             → skip export if output is newer than source and ≤30 days old; also hands the export request downstream for reuse
   │    ├─ IBimTaskExecutor.Execute(app)  → TaskExecutor opens task.FilePath safely → ExportCoordinator, reusing that request instead of rebuilding it
-  │    └─ catch → WorkerErrorFormatter.FormatUserError(ex) → ResultFile.Failed(message, ex.ToString())
+  │    └─ catch → ErrorFormatter.FormatUserError(ex) → ResultFile.Failed(message, ex.ToString())
   ├─ if resultFilePath known: ResultFileWriter.WriteSafe()   ← MUST use this path; never derives a path on its own
   │    └─ if isHeadless: TryDeleteTaskFile(taskFilePath)
   └─ if isHeadless: RevitFileHelper.CloseRevitApplication(app)   ← manual button click keeps Revit open

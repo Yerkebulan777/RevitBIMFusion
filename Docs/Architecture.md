@@ -40,21 +40,9 @@ Services are wired explicitly in the host composition root. Scrutor is not used.
 | 2025 | .NET 8.0-windows | R25 | `REVIT2025` |
 | 2026 | .NET 8.0-windows | R26 | `REVIT2026` |
 
-All code must compile on the three key platforms: .NET Framework 4.7 (R19), .NET Framework 4.8 (R23), and .NET 8.0-windows (R26). Use `#if NET5_0_OR_GREATER` only when platform APIs actually differ.
+All code must compile on the three key platforms: .NET Framework 4.7 (R19), .NET Framework 4.8 (R23), and .NET 8.0-windows (R26). Use `#if NET5_0_OR_GREATER` only when platform APIs actually differ.Build commands, configurations, and cross-target coding rules: [`CLAUDE.md`](../CLAUDE.md).
 
-Build commands, configurations, and cross-target coding rules: [`CLAUDE.md`](../CLAUDE.md).
-
-## CI/CD
-
-GitHub Actions workflow: `.github/workflows/build.yml`
-
-- Trigger: `push` / `pull_request` on `main` and `master`
-- Matrix: `Debug.R19`, `Debug.R23`, `Debug.R26` on `windows-latest`
-- Restore: `dotnet restore -p:Configuration=<cfg>`
-- Build: `dotnet build -c <cfg> --no-restore -p:LaunchRevit=false -p:DeployAddin=false -p:DeployRevitAddin=false`
-- NuGet cache is per configuration; the cache key includes `${{ matrix.configuration }}`
-
-`--locked-mode` is intentionally not used because each `packages.lock.json` currently contains the TFM section from the last restore. Matrix restore cannot satisfy strict locked mode without separate lock files per configuration.
+CI/CD: `.github/workflows/build.yml` — matrix build on `Debug.R19`, `Debug.R23`, `Debug.R26`.
 
 ## Startup Flow
 
@@ -72,24 +60,9 @@ Revit loads the add-in
 
 ## Command Pattern
 
-Each command has two classes.
+Each command has two classes. The sole active pattern in this codebase is the variant that opens its own document.
 
-Two dispatched command base classes exist depending on whether the command needs an open document.
-
-### 1a. Dispatched Command вЂ” requires active document
-
-Located in `RevitBIMFusion/Commands/Dispatched/`:
-
-```csharp
-[Transaction(TransactionMode.ReadOnly)]
-[Regeneration(RegenerationOption.Manual)]
-public sealed class MyDispatchedCommand : RevitCommand<MyHandler>;
-```
-
-- `RevitCommand<THandler>` calls `CommandContext.Create()` вЂ” throws `InvalidOperationException` if no project is open.
-- Passes `CommandContext` (snapshot of `Document`, `UiDocument`, `ActiveView`, `Selection`) to the handler.
-
-### 1b. Dispatched Command вЂ” opens its own document
+### Dispatched Command вЂ” opens its own document (only current pattern)
 
 Use when the command must run without a pre-opened project (e.g. `WorkerCommand`):
 
@@ -99,26 +72,17 @@ Use when the command must run without a pre-opened project (e.g. `WorkerCommand`
 public sealed class WorkerCommand : RevitApplicationCommand<WorkerCommandHandler>;
 ```
 
-- `RevitApplicationCommand<THandler>` skips `CommandContext.Create()` entirely.
-- Passes `ExternalCommandData` directly; the handler opens documents itself via `application.OpenAndActivateDocument`.
+- `RevitApplicationCommand<THandler>` passes `ExternalCommandData` directly; the handler opens documents itself via `application.OpenAndActivateDocument`.
+- Wraps every command body in `ToolkitResolveScope` for assembly resolution.
 
-### 2. Command Handler
+### Command Handler
 
-Located in the module. Handler interface depends on the base class:
+Located in the module:
 
 ```csharp
-// For RevitCommand<T> вЂ” requires active document
-public sealed class MyHandler(ILogger<MyHandler> logger) : ICommandHandler
-{
-    public Result Execute(CommandContext context, out string message)
-    {
-        message = "Success";
-        return Result.Succeeded;
-    }
-}
-
-// For RevitApplicationCommand<T> вЂ” opens own document
-public sealed class WorkerCommandHandler(IBimTaskExecutor executor) : IApplicationCommandHandler
+public sealed class WorkerCommandHandler(
+    IBimTaskExecutor executor,
+    ILogger<WorkerCommandHandler> logger) : IApplicationCommandHandler
 {
     public Result Execute(ExternalCommandData commandData, out string message)
     {
@@ -130,8 +94,10 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor) : IApplicati
 ```
 
 - Business logic lives here.
-- Dependencies are received through constructor injection.
+- Dependencies received through constructor injection.
 - Do not use `async/await`; Revit commands run on the UI thread.
+
+> **Note:** The document-dependent variants (`RevitCommand<THandler>`, `ICommandHandler`, `CommandContext`) were previously used but have been removed from the codebase.
 
 ## Module System
 
@@ -145,24 +111,17 @@ Typical effective lifetimes:
 | Stateless executor / coordinator | Reused for the host lifetime |
 | Short-lived service | Constructed explicitly by `AppServices` |
 
-## CommandContext
+## CommandContext (legacy)
 
-Snapshot of Revit state at command invocation time:
+`CommandContext` (`Document`, `UiDocument`, `ActiveView`, `Selection`) and the related `RevitCommand<THandler>` / `ICommandHandler` types were removed from the codebase. The sole remaining command pattern uses `RevitApplicationCommand<THandler>` / `IApplicationCommandHandler.Execute(ExternalCommandData, ...)`.
 
-| Property | Type | Description |
-|----------|------|-------------|
-| `Document` | `Document` | Active Revit document |
-| `UiDocument` | `UIDocument` | UI wrapper for the document |
-| `ActiveView` | `View` | Current active view |
-| `Selection` | `Selection` | Current selection |
-
-Do not use static `Context.UiApplication` from Nice3point.Revit.Toolkit. Use `CommandContext`. Implementation details are documented in [`RevitUtils/AGENTS.md`](../RevitUtils/AGENTS.md).
+Do not use static `Context.UiApplication` from Nice3point.Revit.Toolkit.
 
 ## Logging
 
 - Directory: `~/Documents/RevitBIMFusion/`.
 - Startup records use `RevitBIMFusion.log`; a parsed task switches every category to `Logs/{RevitFileName}_{CommandText}_{CommandId}.log`.
-- `CommonUtils.Logging` appends each record synchronously.
+- `CommonUtils.Logging` backend: `AppLogger` appends each record synchronously through `BimMelLogger` (`ILogger` adapter).
 
 Logging conventions (structured placeholders, levels, rules): [`CLAUDE.md в†’ Logging`](../CLAUDE.md).
 
