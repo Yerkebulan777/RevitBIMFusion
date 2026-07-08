@@ -149,6 +149,9 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
             return;
         }
 
+        
+
+
         try
         {
             File.Delete(taskFilePath);
@@ -162,4 +165,6 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
 
 
     private static bool IsRecoverable(Exception ex) => ex is not OutOfMemoryException and not StackOverflowException;
+
+
 }
