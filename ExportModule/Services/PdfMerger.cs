@@ -91,37 +91,31 @@ public static class PdfMerger
         using PdfReader reader = new(tempPath);
 
         int pagesAdded = 0;
+        bool failed = false;
         for (int pageNum = 1; pageNum <= reader.NumberOfPages; pageNum++)
         {
-            totalPages = AppendSinglePage(copy, sheet, reader, pageNum, totalPages, logger, ref pagesAdded);
+            try
+            {
+                PdfImportedPage page = copy.GetImportedPage(reader, pageNum);
+                totalPages++;
+                copy.AddPage(page);
+                pagesAdded++;
+
+                if (pageNum == 1)
+                {
+                    AddBookmark(copy, totalPages, BuildBookmarkTitle(sheet));
+                }
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "PDF page failed: {Page}, {Path}", pageNum, tempPath);
+                failed = true;
+            }
         }
 
         copy.FreeReader(reader);
 
-        merged = pagesAdded > 0;
-
-        return totalPages;
-    }
-
-    /// <summary>Добавляет страницу PDF.</summary>
-    private static int AppendSinglePage(PdfCopy copy, SheetModel sheet, PdfReader reader, int pageNum, int totalPages, ILogger logger, ref int pagesAdded)
-    {
-        try
-        {
-            PdfImportedPage page = copy.GetImportedPage(reader, pageNum);
-            int absolutePage = ++totalPages;
-            copy.AddPage(page);
-            pagesAdded++;
-
-            if (pageNum == 1)
-            {
-                AddBookmark(copy, absolutePage, BuildBookmarkTitle(sheet));
-            }
-        }
-        catch (Exception ex)
-        {
-            logger.LogError(ex, "PDF page failed: {Page}, {Path}", pageNum, sheet.TempFilePath);
-        }
+        merged = !failed && pagesAdded == reader.NumberOfPages;
 
         return totalPages;
     }

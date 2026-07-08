@@ -26,10 +26,6 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
     protected override ExportResult ExportCore(Document doc, IReadOnlyCollection<SheetModel> sheets, ExportRequest request)
     {
         // Инвариант: весь прогон держит один забронированный принтер.
-        string tempDir = DirectoryLocator.EnsureCreated(Path.Combine(Path.GetTempPath(), $"{request.RevitFileName}"));
-
-        logger.LogInformation("PDF temp: {TempDir}", tempDir);
-
         using var queue = VirtualPrinterQueue.TryAcquire(out string failureReason);
 
         if (queue is null)
@@ -37,7 +33,12 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
             return ExportResult.Failure(failureReason);
         }
 
-        List<SheetModel> printed = [];
+        // Guid защищает от параллельного экспорта того же файла через другой принтер.
+        string tempDir = DirectoryLocator.EnsureCreated(
+            Path.Combine(Path.GetTempPath(), "RevitBIMFusion", $"{request.RevitFileName}_{Guid.NewGuid():N}"));
+
+        logger.LogInformation("PDF temp: {TempDir}", tempDir);
+
         var errors = new ErrorCollector();
 
         VirtualPrinterBase printer = queue.Printer;
@@ -54,10 +55,13 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
         {
             foreach (SheetFormatGroup group in groups)
             {
-                PrintFormatGroup(doc, printerName, group, tempDir, printed, errors);
+                PrintFormatGroup(doc, printerName, group, tempDir, errors);
             }
 
-            return MergeAndReturn(doc, request.ExportDirectory, sheets.Count, groups.Count, printed, request.RevitFileName, errors);
+            // TempFilePath ставится только при успешной печати листа.
+            List<SheetModel> printed = [.. sheets.Where(s => s.TempFilePath is not null)];
+
+            return MergeAndReturn(doc, request, sheets.Count, printed, errors);
         }
         finally
         {
@@ -82,14 +86,14 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
             printManager.PrinterName, printManager.PrintToFile);
     }
 
-    private void PrintFormatGroup(Document doc, string printerName, SheetFormatGroup group, string tempPath, List<SheetModel> printed, ErrorCollector errors)
+    private void PrintFormatGroup(Document doc, string printerName, SheetFormatGroup group, string tempPath, ErrorCollector errors)
     {
         if (paperSizeManager.GetOrCreatePaperSize(printerName, group, out SysPaperSize? paperSize))
         {
             PrintSettingsManager.SetupPrintSetting(doc, group, paperSize!, printerName);
 
             SheetExportBatchResult result = sheetExportService.ExportSheets(group.Sheets,
-                sheet => TryPrintSingleSheet(sheet, doc, tempPath, printed));
+                sheet => TryPrintSingleSheet(sheet, doc, tempPath));
 
             if (result.SkippedCount > 0)
             {
@@ -109,7 +113,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
         }
     }
 
-    private bool TryPrintSingleSheet(SheetModel sheet, Document doc, string tempPath, List<SheetModel> printed)
+    private bool TryPrintSingleSheet(SheetModel sheet, Document doc, string tempPath)
     {
         if (doc.GetElement(sheet.ElementId) is not ViewSheet viewSheet)
         {
@@ -146,7 +150,6 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
             }
 
             sheet.TempFilePath = tempFile;
-            printed.Add(sheet);
             return true;
         }
         finally
@@ -155,7 +158,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
         }
     }
 
-    private ExportResult MergeAndReturn(Document doc, string exportDir, int totalSheetCount, int groupCount, List<SheetModel> printed, string revitFileName, ErrorCollector errors)
+    private ExportResult MergeAndReturn(Document doc, ExportRequest request, int totalSheetCount, List<SheetModel> printed, ErrorCollector errors)
     {
         if (printed.Count == 0)
         {
@@ -164,7 +167,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
 
         List<SheetModel> ordered = SheetModelHelper.OrderByBrowser(doc, printed);
 
-        string finalPath = Path.Combine(exportDir, $"{revitFileName}{FileExtension}");
+        string finalPath = Path.Combine(request.ExportDirectory, $"{request.RevitFileName}{FileExtension}");
 
         bool merged = PdfMerger.Combine(ordered, finalPath, logger, out PdfMerger.MergeOutcome outcome);
 
@@ -189,7 +192,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
                 + errors.ToStringWithSummary("Incomplete export"));
         }
 
-        logger.LogInformation("PDF done: {Groups} groups, {Output}", groupCount, PathNormalizer.SanitizeForLog(finalPath));
+        logger.LogInformation("PDF done: {Output}", PathNormalizer.SanitizeForLog(finalPath));
 
         return ExportResult.Success(finalPath);
     }

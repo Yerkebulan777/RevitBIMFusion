@@ -87,12 +87,11 @@ internal sealed class VirtualPrinterQueue : IDisposable
 
         // Иначе WaitAny всегда выбирает первый.
         int startIndex = new Random().Next(installed.Length);
-        int rotatedCount = installed.Length;
 
         (VirtualPrinterBase Printer, Mutex Mutex)[] slots =
         [
-            .. Enumerable.Range(0, rotatedCount)
-                .Select(i => installed[(startIndex + i) % rotatedCount])
+            .. Enumerable.Range(0, installed.Length)
+                .Select(i => installed[(startIndex + i) % installed.Length])
                 .Select(p => (p, new Mutex(false, $@"Global\VirtualPrinter{p.VirtualPrinterName}")))
         ];
 

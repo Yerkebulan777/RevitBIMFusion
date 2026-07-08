@@ -12,7 +12,6 @@ public sealed class PaperSizeManager(ILogger<PaperSizeManager> logger)
     private readonly Dictionary<(string PrinterName, double MinUm, double MaxUm), SysPaperSize> _lookupCache = [];
 
     private const string GlobalMutexName = @"Global\AddPrinterFormat";
-    private const int SheetSizeToleranceMm = 5;
     private const int TimeoutMs = 100;
 
     public bool GetOrCreatePaperSize(string printerName, SheetFormatGroup group, out SysPaperSize? paperSize)
@@ -77,7 +76,8 @@ public sealed class PaperSizeManager(ILogger<PaperSizeManager> logger)
 
         if (settings.IsValid)
         {
-            double thresholdUm = SheetSizeToleranceMm * 1000;
+            // Стартует с допуска, затем сужается до diff лучшего кандидата.
+            double bestDiffUm = SheetFormatGrouper.SheetSizeToleranceMm * 1000;
 
             foreach (SysPaperSize size in settings.PaperSizes)
             {
@@ -94,13 +94,14 @@ public sealed class PaperSizeManager(ILogger<PaperSizeManager> logger)
                     nearestMiss = size;
                 }
 
-                if (minDiff < thresholdUm && maxDiff < thresholdUm)
+                if (minDiff < bestDiffUm && maxDiff < bestDiffUm)
                 {
-                    thresholdUm = diffUm;
+                    bestDiffUm = diffUm;
 
                     matchedPaper = size;
 
-                    if (thresholdUm < 1000)
+                    // Совпадение точнее 1 мм — дальше искать нечего.
+                    if (bestDiffUm < 1000)
                     {
                         break;
                     }
@@ -137,7 +138,7 @@ public sealed class PaperSizeManager(ILogger<PaperSizeManager> logger)
 
     private bool CreatePaperFormat(string printerName, double minUm, double maxUm)
     {
-        string formatName = $"Custom {minUm / 1000:F0} x {maxUm / 1000:F0}";
+        string formatName = SheetFormatGrouper.CustomFormatName(minUm / 1000, maxUm / 1000);
 
         using var mutex = new Mutex(false, GlobalMutexName);
 

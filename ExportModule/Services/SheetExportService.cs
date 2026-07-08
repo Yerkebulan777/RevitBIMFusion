@@ -23,11 +23,18 @@ public sealed class SheetExportService(ILogger<SheetExportService> logger)
 
         foreach (SheetModel sheet in sheets)
         {
-            bool shouldStop = TryExportSheet(sheet, exportSheet, errors, ref successCount, ref failedCount);
-
-            if (shouldStop && StopOnFirstError)
+            if (TryExportSheet(sheet, exportSheet, errors))
             {
-                break;
+                successCount++;
+            }
+            else
+            {
+                failedCount++;
+
+                if (StopOnFirstError)
+                {
+                    break;
+                }
             }
         }
 
@@ -42,27 +49,24 @@ public sealed class SheetExportService(ILogger<SheetExportService> logger)
         return new SheetExportBatchResult(successCount, total, skipped, errors);
     }
 
-    private bool TryExportSheet(SheetModel sheet, Func<SheetModel, bool> exportSheet, ErrorCollector errors, ref int successCount, ref int failedCount)
+    private bool TryExportSheet(SheetModel sheet, Func<SheetModel, bool> exportSheet, ErrorCollector errors)
     {
         try
         {
             if (exportSheet(sheet))
             {
-                successCount++;
-                return false;
+                return true;
             }
 
-            failedCount++;
             errors.AddError("Sheet '{0} - {1}': export returned false.", sheet.SheetNumber, sheet.SheetName);
             logger.LogWarning("Sheet {SheetNumber}: export returned false", sheet.SheetNumber);
-            return true;
+            return false;
         }
         catch (Exception ex)
         {
-            failedCount++;
             errors.AddError("Sheet '{0} - {1}': {2}", sheet.SheetNumber, sheet.SheetName, ex.Message);
             logger.LogWarning(ex, "Sheet {SheetNumber}: export failed", sheet.SheetNumber);
-            return true;
+            return false;
         }
     }
 }

@@ -33,7 +33,7 @@ public static class SheetFormatGrouper
         (297, 1892, "A4x9"),
     ];
 
-    private const int SheetSizeToleranceMm = 5;
+    internal const int SheetSizeToleranceMm = 5;
 
     /// <summary>Группирует листы.</summary>
     public static IReadOnlyList<SheetFormatGroup> Group(IReadOnlyCollection<SheetModel> sheets, ILogger logger)
@@ -84,9 +84,11 @@ public static class SheetFormatGrouper
             }
         }
 
-        string customName = $"Custom {minSide.ToString("F0", CultureInfo.InvariantCulture)} x {maxSide.ToString("F0", CultureInfo.InvariantCulture)}";
-        return (customName, minSide, maxSide);
+        return (CustomFormatName(minSide, maxSide), minSide, maxSide);
     }
+
+    internal static string CustomFormatName(double minMm, double maxMm) =>
+        $"Custom {minMm.ToString("F0", CultureInfo.InvariantCulture)} x {maxMm.ToString("F0", CultureInfo.InvariantCulture)}";
 
     private static bool IsApproximatelyEqual(double value, double target) => Math.Abs(value - target) < SheetSizeToleranceMm;
 
