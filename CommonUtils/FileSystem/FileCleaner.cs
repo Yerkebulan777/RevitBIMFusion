@@ -24,25 +24,23 @@ public static class FileCleaner
     /// <paramref name="searchPattern"/> — опциональный фильтр имён (например "*.log").</summary>
     public static void CleanupFilesByAge(string directory, int maxAgeDays, ILogger? logger = null, string searchPattern = "*")
     {
-        if (!Directory.Exists(directory))
+        if (Directory.Exists(directory))
         {
-            return;
-        }
+            DateTime cutoff = DateTime.UtcNow.AddDays(-maxAgeDays);
 
-        DateTime cutoff = DateTime.UtcNow.AddDays(-maxAgeDays);
-
-        foreach (string file in Directory.GetFiles(directory, searchPattern))
-        {
-            try
+            foreach (string file in Directory.GetFiles(directory, searchPattern))
             {
-                if (File.GetLastWriteTimeUtc(file) < cutoff)
+                try
                 {
-                    File.Delete(file);
+                    if (File.GetLastWriteTimeUtc(file) < cutoff)
+                    {
+                        File.Delete(file);
+                    }
                 }
-            }
-            catch (Exception ex)
-            {
-                logger?.LogWarning(ex, "Failed to delete old file: {Path}", file);
+                catch (Exception ex)
+                {
+                    logger?.LogWarning(ex, "Failed to delete old file: {Path}", file);
+                }
             }
         }
     }

@@ -6,7 +6,6 @@ using Microsoft.Extensions.Logging;
 using RevitUtils.Commands;
 using RevitUtils.Helpers;
 using System.Diagnostics;
-using System.IO;
 using WorkerBridge.Core;
 using WorkerBridge.Services;
 
@@ -17,14 +16,14 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
 {
     public Result Execute(ExternalCommandData commandData, out string message)
     {
-        if (!TaskFilePathResolver.TryResolve(out string? taskFilePath, out bool isHeadless))
+        if (TaskFilePathResolver.TryResolve(out string? taskFilePath, out bool isHeadless))
         {
-            message = "Cancelled: no request file selected.";
-            logger.LogInformation(message);
-            return Result.Cancelled;
+            return Execute(commandData.Application, taskFilePath!, isHeadless, out message);
         }
 
-        return Execute(commandData.Application, taskFilePath!, isHeadless, out message);
+        message = "Cancelled: no request file selected.";
+        logger.LogInformation(message);
+        return Result.Cancelled;
     }
 
     public Result Execute(UIApplication application, string taskFilePath, bool isHeadless, out string message)
@@ -133,34 +132,11 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
 
             if (isHeadless)
             {
-                TryDeleteTaskFile(taskFilePath);
+                FileCleaner.DeleteExistsFile(taskFilePath, logger);
             }
         }
 
         return (revitResult, message);
-    }
-
-
-    // Сбой удаления не прерывает выполнение (лог как warning).
-    private void TryDeleteTaskFile(string? taskFilePath)
-    {
-        if (string.IsNullOrWhiteSpace(taskFilePath))
-        {
-            return;
-        }
-
-        
-
-
-        try
-        {
-            File.Delete(taskFilePath);
-            logger.LogInformation("Task file deleted: {Path}", taskFilePath);
-        }
-        catch (Exception ex) when (IsRecoverable(ex))
-        {
-            logger.LogWarning(ex, "Failed to delete request file: {Path}", taskFilePath);
-        }
     }
 
 
