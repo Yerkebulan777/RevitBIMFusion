@@ -15,8 +15,8 @@ namespace ExportModule.Infrastructure;
 internal sealed class VirtualPrinterQueue : IDisposable
 {
     private static readonly TimeSpan _printerAcquireTimeout = TimeSpan.FromMinutes(5);
-    private readonly (VirtualPrinterBase Printer, Mutex Mutex)[] _slots;
     private static readonly ILogger _logger = LoggerFactory.CreateLogger<VirtualPrinterQueue>();
+    private readonly (VirtualPrinterBase Printer, Mutex Mutex)[] _slots;
     private readonly int _acquiredIndex;
     private bool _disposed;
 
@@ -46,12 +46,10 @@ internal sealed class VirtualPrinterQueue : IDisposable
     internal static VirtualPrinterBase[] CreateSupportedPrinters(IEnumerable<string> installedPrinterNames)
     {
         var names = new HashSet<string>(installedPrinterNames, StringComparer.OrdinalIgnoreCase);
+
         List<VirtualPrinterBase> printers =
         [
-            .. names
-                .Select(name => (Name: name, Number: GetPdf24PrinterNumber(name)))
-                .Where(x => x.Number >= 0)
-                .OrderBy(x => x.Number)
+            .. names.Select(name => (Name: name, Number: GetPdf24PrinterNumber(name))).Where(x => x.Number >= 0).OrderBy(x => x.Number)
                 .Select(x => x.Number == 0 ? Pdf24VirtualPrinter.Standard() : Pdf24VirtualPrinter.Numbered(x.Name)),
         ];
 
@@ -91,8 +89,7 @@ internal sealed class VirtualPrinterQueue : IDisposable
             return null;
         }
 
-        _logger.LogInformation("Installed virtual printers: {Printers}",
-            string.Join(", ", installed.Select(p => p.VirtualPrinterName)));
+        _logger.LogInformation("Installed virtual printers: {Printers}", string.Join(", ", installed.Select(p => p.VirtualPrinterName)));
 
         // Случайный старт: без него WaitAny всегда отдаёт первый принтер в массиве,
         // а остальные простаивают при низкой конкуренции.
@@ -132,8 +129,7 @@ internal sealed class VirtualPrinterQueue : IDisposable
         }
 
         using var process = Process.GetCurrentProcess();
-        _logger.LogInformation("Selected virtual PDF printer: {Printer}; Revit PID={ProcessId}",
-            slots[idx].Printer.VirtualPrinterName, process.Id);
+        _logger.LogInformation("Selected virtual PDF printer: {Printer}; Revit PID={ProcessId}", slots[idx].Printer.VirtualPrinterName, process.Id);
 
         failureReason = string.Empty;
         return new VirtualPrinterQueue(slots, idx);
@@ -160,4 +156,6 @@ internal sealed class VirtualPrinterQueue : IDisposable
             }
         }
     }
+
+
 }
