@@ -2,7 +2,6 @@ using CommonUtils.Logging;
 using ExportModule.Infrastructure.Printers;
 using Microsoft.Extensions.Logging;
 using System.ComponentModel;
-using System.Diagnostics;
 using System.Globalization;
 
 using SysPrinterSettings = System.Drawing.Printing.PrinterSettings;
@@ -84,7 +83,7 @@ internal sealed class VirtualPrinterQueue : IDisposable
 
         if (installed.Length == 0)
         {
-            failureReason = "No supported virtual PDF printer installed (PDF24, PDF24-N, PDFCreator)";
+            failureReason = "No supported virtual PDF printer installed (PDF24, PDF24-N)";
             _logger.LogError("{Reason}", failureReason);
             return null;
         }
@@ -128,8 +127,8 @@ internal sealed class VirtualPrinterQueue : IDisposable
             return null;
         }
 
-        using var process = Process.GetCurrentProcess();
-        _logger.LogInformation("Selected virtual PDF printer: {Printer}; Revit PID={ProcessId}", slots[idx].Printer.VirtualPrinterName, process.Id);
+
+        _logger.LogInformation("Selected virtual PDF printer: {Printer}", slots[idx].Printer.VirtualPrinterName);
 
         failureReason = string.Empty;
         return new VirtualPrinterQueue(slots, idx);

@@ -39,11 +39,10 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
         // Уникальная папка прогона изолирует temp-файлы от параллельных процессов Revit:
         // один GUID на весь экспорт (не на каждый лист). Имя листа + GUID папки
         // гарантируют уникальность без отдельного счётчика.
-        string tempPath = Path.Combine(Path.GetTempPath(), "RevitBIMFusion",
-            $"{request.RevitFileName}_{Guid.NewGuid():N}");
-        _ = Directory.CreateDirectory(tempPath);
 
-        logger.LogInformation("PDF export TempPath: {TempPath}", PathNormalizer.SanitizeForLog(tempPath));
+        string tempDir = DirectoryLocator.EnsureCreated(Path.Combine(Path.GetTempPath(), $"{request.RevitFileName}"));
+
+        logger.LogInformation("PDF export Temp directory: {TempDir}", tempDir);
 
         using var queue = VirtualPrinterQueue.TryAcquire(out string failureReason);
 
@@ -59,7 +58,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
         string printerName = printer.VirtualPrinterName;
 
         // Выбор драйвера сбрасывает InSession, поэтому выполняется первым.
-        SetupPrintManager(doc, printer, tempPath);
+        SetupPrintManager(doc, printer, tempDir);
 
         PrintSettingsManager.SetColorMode(doc, request.IsColorEnabled, printerName);
 
@@ -69,7 +68,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
         {
             foreach (SheetFormatGroup group in groups)
             {
-                PrintFormatGroup(doc, printerName, group, request, tempPath, printed, errors);
+                PrintFormatGroup(doc, printerName, group, request, tempDir, printed, errors);
             }
 
             // Merge внутри try — temp-файлы ещё нужны. Папка удаляется целиком в finally.
@@ -79,8 +78,8 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
         {
             printer.ResetToDefaults();
             try
-            { Directory.Delete(tempPath, recursive: true); }
-            catch (IOException ex) { logger.LogWarning(ex, "Temp dir not deleted: {Dir}", tempPath); }
+            { Directory.Delete(tempDir, recursive: true); }
+            catch (IOException ex) { logger.LogWarning(ex, "Temp dir not deleted: {Dir}", tempDir); }
         }
     }
 
