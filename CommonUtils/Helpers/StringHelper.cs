@@ -77,7 +77,7 @@ public static class StringHelper
             // Ищем последний пробел до указанной длины, чтобы оборвать на границе слова
             int spaceIndex = textLine.LastIndexOf(' ', lengthIndex);
 
-            textLine = spaceIndex != -1 ? $"{textLine.Substring(0, spaceIndex)}..." : $"{textLine.Substring(0, lengthIndex)}...";
+            textLine = spaceIndex != -1 ? $"{textLine[..spaceIndex]}..." : $"{textLine[..lengthIndex]}...";
         }
 
         return textLine;

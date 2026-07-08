@@ -7,7 +7,6 @@ using Nice3point.Revit.Toolkit.External;
 using RevitBIMFusion.Infrastructure;
 using RevitBIMFusion.Infrastructure.Ui;
 using RevitUtils.Diagnostics;
-using RevitUtils.Helpers;
 using RevitUtils.Hosting;
 using WorkerBridge.Commands;
 using WorkerBridge.Services;

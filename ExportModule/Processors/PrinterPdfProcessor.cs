@@ -25,6 +25,17 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
 
     protected override ExportResult ExportCore(Document doc, IReadOnlyCollection<SheetModel> sheets, ExportRequest request)
     {
+        // ── Инвариант «один процесс = один принтер» ──────────────────────────
+        // Весь экспорт печатает на ОДНОМ забронированном принтере (printerName).
+        // Бронирование: VirtualPrinterQueue.TryAcquire возвращает принтер с захваченным
+        // named Mutex, эксклюзивным для этого процесса до Dispose. Имя printerName
+        // пробрасывается во ВСЕ вызовы, меняющие PrintManager, чтобы каждый Apply()
+        // проверялся guard'ом ApplyWithInvariant и при расхождении возвращал
+        // забронированный принтер. Никакой код в этом методе не должен вызывать
+        // SelectNewPrintDriver/Apply без последующей проверки PrinterName == printerName.
+        // Нарушение → 'PDF not produced' (формат бумаги создан под printerName, а Revit
+        // печатает на чужом драйвере из InSession).
+
         // Уникальная папка прогона изолирует temp-файлы от параллельных процессов Revit:
         // один GUID на весь экспорт (не на каждый лист). Имя листа + GUID папки
         // гарантируют уникальность без отдельного счётчика.
@@ -50,7 +61,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
         // Выбор драйвера сбрасывает InSession, поэтому выполняется первым.
         SetupPrintManager(doc, printer, tempPath);
 
-        PrintSettingsManager.SetColorMode(doc, request.IsColorEnabled);
+        PrintSettingsManager.SetColorMode(doc, request.IsColorEnabled, printerName);
 
         IReadOnlyList<SheetFormatGroup> groups = SheetFormatGrouper.Group(sheets, logger);
 
@@ -94,7 +105,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
         if (paperSizeManager.GetOrCreatePaperSize(printerName, group, out SysPaperSize? paperSize))
         {
             // Ошибка настройки печати должна прервать экспорт.
-            PrintSettingsManager.SetupPrintSetting(doc, group, paperSize!);
+            PrintSettingsManager.SetupPrintSetting(doc, group, paperSize!, printerName);
 
             // Напечатать все листы группы
             SheetExportBatchResult result = sheetExportService.ExportSheets(group.Sheets,
@@ -173,48 +184,49 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
 
     private ExportResult MergeAndReturn(Document doc, string exportDir, int totalSheetCount, int groupCount, List<SheetModel> printed, string revitFileName, ErrorCollector errors)
     {
-        if (printed.Count > 0)
+        if (printed.Count == 0)
         {
-            // Сортировать по порядку из Project Browser перед merge
-            List<SheetModel> ordered = SheetModelHelper.OrderByBrowser(doc, printed);
-
-            string finalPath = Path.Combine(exportDir, $"{revitFileName}{FileExtension}");
-
-            bool merged = PdfMerger.Combine(ordered, finalPath, logger, out int skipped);
-
-            if (!merged)
-            {
-                return ExportResult.Failure(
-                    $"PDF merge failed after {printed.Count}/{totalSheetCount} sheets printed. "
-                    + errors.ToStringWithSummary("Merge failed"));
-            }
-
-            if (skipped > 0)
-            {
-                // Листы, напечатанные в temp, но не попавшие в итоговый PDF: temp-файл
-                // отсутствовал (между печатью и merge его не стало) либо все страницы
-                // упали при добавлении. Без этой ветки ExportResult.Success молча отдавал
-                // PDF с меньшим числом листов.
-                int produced = printed.Count - skipped;
-                return ExportResult.Failure(
-                    $"Merged {produced} of {printed.Count} printed sheets, {skipped} skipped during merge. "
-                    + errors.ToStringWithSummary("Merge gaps"));
-            }
-
-            if (errors.HasErrors)
-            {
-                int missing = totalSheetCount - printed.Count;
-                return ExportResult.Failure(
-                    $"Exported {printed.Count}/{totalSheetCount} sheets to {PathNormalizer.SanitizeForLog(finalPath)}. "
-                    + $"{missing} sheet(s) missing. "
-                    + errors.ToStringWithSummary("Failed sheets"));
-            }
-
-            logger.LogInformation("PDF export completed: {Groups} groups, output={Output}", groupCount, PathNormalizer.SanitizeForLog(finalPath));
-
-            return ExportResult.Success(finalPath);
+            return ExportResult.Failure($"No sheets printed. {errors.ToStringWithSummary("All groups failed")}");
         }
 
-        return ExportResult.Failure($"No sheets printed. {errors.ToStringWithSummary("All groups failed")}");
+        // Сортировать по порядку из Project Browser перед merge
+        List<SheetModel> ordered = SheetModelHelper.OrderByBrowser(doc, printed);
+
+        string finalPath = Path.Combine(exportDir, $"{revitFileName}{FileExtension}");
+
+        bool merged = PdfMerger.Combine(ordered, finalPath, logger, out PdfMerger.MergeOutcome outcome);
+
+        // Единый отчёт: Printed X/Total, Merged Y/X into Pages — логируется ВСЕГДА,
+        // даже при ошибке, чтобы по логу было видно, где произошла потеря листов.
+        logger.LogInformation("PDF export summary: Printed {Printed}/{Total} sheets, Merged {Merged}/{Printed} sheets into {Pages} pages",
+            printed.Count, totalSheetCount, outcome.MergedSheets, printed.Count, outcome.TotalPages);
+
+        // Полный отказ merge: ни одной страницы не записано.
+        if (!merged || !outcome.HasOutput)
+        {
+            return ExportResult.Failure(
+                $"PDF merge failed: printed {printed.Count}/{totalSheetCount} sheets, but merge produced 0 pages. "
+                + errors.ToStringWithSummary("Merge failed"));
+        }
+
+        // Условие ошибки: слито меньше, чем заказано. Покрывает оба сценария потери:
+        // (1) листы не напечатались (printed < total) и (2) напечатались, но не слились
+        // (outcome.MergedSheets < printed.Count). Раньше (2) детектировалось, а (1) — нет:
+        // успешный merge 5 листов из 44 заказанных молча отдавал неполный PDF.
+        if (outcome.MergedSheets < totalSheetCount)
+        {
+            int missingFromPrint = totalSheetCount - printed.Count;
+            int droppedDuringMerge = printed.Count - outcome.MergedSheets;
+
+            return ExportResult.Failure(
+                $"Printed {printed.Count}/{totalSheetCount} sheets ({missingFromPrint} failed during print), "
+                + $"merged {outcome.MergedSheets}/{printed.Count} into final PDF ({droppedDuringMerge} dropped during merge). "
+                + "Output is incomplete. "
+                + errors.ToStringWithSummary("Incomplete export"));
+        }
+
+        logger.LogInformation("PDF export completed: {Groups} groups, output={Output}", groupCount, PathNormalizer.SanitizeForLog(finalPath));
+
+        return ExportResult.Success(finalPath);
     }
 }

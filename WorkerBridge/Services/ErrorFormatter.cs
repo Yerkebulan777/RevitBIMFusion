@@ -61,12 +61,12 @@ public static class ErrorFormatter
                 continue;
             }
 
-            if (declType!.StartsWith("System.", StringComparison.Ordinal))
+            if (declType.StartsWith("System.", StringComparison.Ordinal))
             {
                 continue;
             }
 
-            if (declType!.StartsWith("Microsoft.", StringComparison.Ordinal))
+            if (declType.StartsWith("Microsoft.", StringComparison.Ordinal))
             {
                 continue;
             }
@@ -75,7 +75,7 @@ public static class ErrorFormatter
             int line = frame.GetFileLineNumber();
             string loc = string.IsNullOrEmpty(fileName)
                 ? $"{declType}.{method.Name}"
-                : $"{declType}.{method.Name} ({Path.GetFileName(fileName!)}:{line})";
+                : $"{declType}.{method.Name} ({Path.GetFileName(fileName)}:{line})";
             return loc;
         }
 

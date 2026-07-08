@@ -12,15 +12,27 @@ namespace ExportModule.Services;
 public static class PdfMerger
 {
     /// <summary>
-    /// Объединяет временные PDF в один файл. В <paramref name="skipped"/> возвращает число
-    /// листов, чьи temp-файлы отсутствовали или чьи страницы все упали при добавлении:
-    /// позволяет вызывающему отличить «слили не всё» от «слили всё» и вернуть Failure.
+    /// Итоговые числа merge: сколько листов слито в результат и сколько страниц в
+    /// финальном PDF. Позволяет вызывающему сформировать единый отчёт «Printed X/Total,
+    /// Merged Y/X» и принять решение об ошибке, не вычисляя числа повторно.
     /// </summary>
-    public static bool Combine(IReadOnlyList<SheetModel>? items, string outputPath, ILogger logger, out int skipped)
+    public sealed record MergeOutcome(int MergedSheets, int TotalPages)
+    {
+        /// <summary>True, если merge физически записал хотя бы одну страницу.</summary>
+        public bool HasOutput => TotalPages > 0;
+    }
+
+    /// <summary>
+    /// Объединяет временные PDF в один файл. В <paramref name="outcome"/> возвращает
+    /// итоговые числа (слитые листы, страницы): позволяет вызывающему отличить
+    /// «слили не всё» от «слили всё», залогировать единый отчёт и вернуть Failure при
+    /// потере листов.
+    /// </summary>
+    public static bool Combine(IReadOnlyList<SheetModel>? items, string outputPath, ILogger logger, out MergeOutcome outcome)
     {
         if (items is null || items.Count == 0)
         {
-            skipped = 0;
+            outcome = new MergeOutcome(0, 0);
             logger.LogWarning("PdfMerger.Combine called with empty items list");
             return false;
         }
@@ -30,34 +42,35 @@ public static class PdfMerger
 
         try
         {
-            int totalPages = MergePages(items, outputPath, logger, out skipped);
+            int totalPages = MergePages(items, outputPath, logger, out int merged);
             bool finalized = FinalizeMerge(items.Count, totalPages, outputPath, logger);
 
             // Полный отказ merge (0 страниц): весь набор считается пропущенным —
             // ни один лист не попал в результат.
             if (!finalized)
             {
-                skipped = items.Count;
+                merged = 0;
             }
 
+            outcome = new MergeOutcome(merged, totalPages);
             return finalized;
         }
         catch (Exception ex)
         {
             logger.LogError(ex, "PDF merge failed: {Message}", ex.Message);
             FileCleaner.DeleteExistsFile(outputPath, logger);
-            skipped = items.Count;
+            outcome = new MergeOutcome(0, 0);
             return false;
         }
     }
 
     /// <summary>Открывает PdfCopy на запись и прогоняет все страницы. Возвращает число записанных
-    /// страниц, в <paramref name="skipped"/> — число листов, не попавших в результат.</summary>
+    /// страниц, в <paramref name="merged"/> — число листов, попавших в результат.</summary>
     private static int MergePages(
         IReadOnlyList<SheetModel> items,
         string outputPath,
         ILogger logger,
-        out int skipped)
+        out int merged)
     {
         using FileStream stream = new(outputPath, FileMode.Create);
         using Document document = new();
@@ -65,26 +78,26 @@ public static class PdfMerger
         document.Open();
 
         int totalPages = 0;
-        skipped = 0;
+        merged = 0;
 
         foreach (SheetModel sheet in items)
         {
-            totalPages = AppendSheetPages(copy, sheet, totalPages, logger, out int sheetSkipped);
-            skipped += sheetSkipped;
+            totalPages = AppendSheetPages(copy, sheet, totalPages, logger, out bool sheetMerged);
+            merged += sheetMerged ? 1 : 0;
         }
 
         return totalPages;
     }
 
     /// <summary>Добавляет все страницы листа. Закладка только на первой странице.
-    /// В <paramref name="skipped"/> — 1, если лист не дал ни одной страницы (нет файла или все упали).</summary>
-    private static int AppendSheetPages(PdfCopy copy, SheetModel sheet, int totalPages, ILogger logger, out int skipped)
+    /// В <paramref name="merged"/> — true, если лист дал хотя бы одну страницу.</summary>
+    private static int AppendSheetPages(PdfCopy copy, SheetModel sheet, int totalPages, ILogger logger, out bool merged)
     {
         string? tempPath = sheet.TempFilePath;
         if (tempPath is null || !File.Exists(tempPath))
         {
             logger.LogWarning("Temp PDF not found, skipping: {Path}", tempPath ?? "(null)");
-            skipped = 1;
+            merged = false;
             return totalPages;
         }
 
@@ -99,7 +112,7 @@ public static class PdfMerger
         copy.FreeReader(reader);
 
         // Лист присутствовал, но ни одна страница не добавилась — все упали в AppendSinglePage.
-        skipped = pagesAdded == 0 ? 1 : 0;
+        merged = pagesAdded > 0;
 
         return totalPages;
     }

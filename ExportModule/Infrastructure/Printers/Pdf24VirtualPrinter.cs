@@ -10,14 +10,17 @@ internal sealed class Pdf24VirtualPrinter : VirtualPrinterBase
     public override string VirtualPrinterName { get; }
     internal string RegistryPath { get; }
 
-    internal Pdf24VirtualPrinter(string virtualPrinterName)
+    private Pdf24VirtualPrinter(string virtualPrinterName, string serviceName)
     {
         VirtualPrinterName = virtualPrinterName;
-        RegistryPath = ServiceRoot
-            + (string.Equals(virtualPrinterName, "PDF24", StringComparison.OrdinalIgnoreCase)
-                ? "PDF"
-                : virtualPrinterName);
+        RegistryPath = ServiceRoot + serviceName;
     }
+
+    /// <summary>Принтер по умолчанию — PDF24 регистрирует его сервис как "PDF", а не "PDF24".</summary>
+    internal static Pdf24VirtualPrinter Standard() => new("PDF24", serviceName: "PDF");
+
+    /// <summary>Дополнительный принтер (PDF24-1, PDF24-2, ...) — сервис называется так же, как сам принтер.</summary>
+    internal static Pdf24VirtualPrinter Numbered(string virtualPrinterName) => new(virtualPrinterName, virtualPrinterName);
 
     public override void Initialize(string outputDirectory)
     {

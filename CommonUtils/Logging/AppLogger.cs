@@ -72,7 +72,7 @@ public sealed class AppLogger
         int lastDot = logger.LastIndexOf('.');
 
         // Последний сегмент полного имени содержит имя класса.
-        return lastDot < 0 ? logger : logger.Substring(lastDot + 1);
+        return lastDot < 0 ? logger : logger[(lastDot + 1)..];
     }
 
     private static string LevelCode(LogLevel level) => level switch

@@ -148,5 +148,5 @@ internal static class NwcViewName
     private const double SimilarityThreshold = 0.5;
 
     // Нечёткое совпадение намеренно — имя задаёт пользователь и может написать его с опечаткой.
-    internal static bool Matches(string? name) => !string.IsNullOrEmpty(name) && name!.SimilarityTo(Value) > SimilarityThreshold;
+    internal static bool Matches(string? name) => !string.IsNullOrEmpty(name) && name.SimilarityTo(Value) > SimilarityThreshold;
 }

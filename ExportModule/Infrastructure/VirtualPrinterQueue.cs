@@ -9,7 +9,9 @@ using SysPrinterSettings = System.Drawing.Printing.PrinterSettings;
 
 namespace ExportModule.Infrastructure;
 
-/// <summary>Межпроцессная очередь виртуальных принтеров с именованными Mutex.</summary>
+/// <summary>
+/// Межпроцессная очередь виртуальных принтеров с именованными Mutex.
+/// </summary>
 internal sealed class VirtualPrinterQueue : IDisposable
 {
     private static readonly TimeSpan _printerAcquireTimeout = TimeSpan.FromMinutes(5);
@@ -50,7 +52,7 @@ internal sealed class VirtualPrinterQueue : IDisposable
                 .Select(name => (Name: name, Number: GetPdf24PrinterNumber(name)))
                 .Where(x => x.Number >= 0)
                 .OrderBy(x => x.Number)
-                .Select(x => new Pdf24VirtualPrinter(x.Name)),
+                .Select(x => x.Number == 0 ? Pdf24VirtualPrinter.Standard() : Pdf24VirtualPrinter.Numbered(x.Name)),
         ];
 
         if (names.Contains("PDFCreator"))
@@ -70,10 +72,8 @@ internal sealed class VirtualPrinterQueue : IDisposable
 
         const string prefix = "PDF24-";
         return name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
-            && int.TryParse(name.Substring(prefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out int number)
-            && number > 0
-                ? number
-                : -1;
+            && int.TryParse(name[prefix.Length..], NumberStyles.None, CultureInfo.InvariantCulture, out int number)
+            && number > 0 ? number : -1;
     }
 
     /// <summary>
@@ -94,9 +94,16 @@ internal sealed class VirtualPrinterQueue : IDisposable
         _logger.LogInformation("Installed virtual printers: {Printers}",
             string.Join(", ", installed.Select(p => p.VirtualPrinterName)));
 
+        // Случайный старт: без него WaitAny всегда отдаёт первый принтер в массиве,
+        // а остальные простаивают при низкой конкуренции.
+        int startIndex = new Random().Next(installed.Length);
+        int rotatedCount = installed.Length;
+
         (VirtualPrinterBase Printer, Mutex Mutex)[] slots =
         [
-            .. installed.Select(p => (p, new Mutex(false, $@"Global\VirtualPrinter{p.VirtualPrinterName}")))
+            .. Enumerable.Range(0, rotatedCount)
+                .Select(i => installed[(startIndex + i) % rotatedCount])
+                .Select(p => (p, new Mutex(false, $@"Global\VirtualPrinter{p.VirtualPrinterName}")))
         ];
 
         Mutex[] handles = [.. slots.Select(s => s.Mutex)];

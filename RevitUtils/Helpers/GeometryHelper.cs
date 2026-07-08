@@ -149,7 +149,7 @@ public static class GeometryHelper
         while (grid.RemainingCount > 0)
         {
             XYZ chainStart = sorted[0].GetEndPoint(0);
-            XYZ chainEnd = sorted[sorted.Count - 1].GetEndPoint(1);
+            XYZ chainEnd = sorted[^1].GetEndPoint(1);
 
             // O(1) — lookup через сетку вместо O(N) сканирования всех remaining
             Candidate? best = grid.FindBest(chainStart, chainEnd, tolerance);
@@ -190,7 +190,7 @@ public static class GeometryHelper
         if (requireClosedLoop && sorted.Count > 1)
         {
             XYZ loopStart = sorted[0].GetEndPoint(0);
-            XYZ loopEnd = sorted[sorted.Count - 1].GetEndPoint(1);
+            XYZ loopEnd = sorted[^1].GetEndPoint(1);
             double closureGap = loopStart.DistanceTo(loopEnd);
 
             if (closureGap > tolerance)
@@ -198,7 +198,7 @@ public static class GeometryHelper
                 if (closureGap <= maxJoinTolerance)
                 {
                     double closureTolerance = Math.Min(maxJoinTolerance, Math.Max(tolerance, closureGap + toleranceEps));
-                    sorted[sorted.Count - 1] = SnapCurveEndpoint(sorted[sorted.Count - 1], endpointIndex: 1, loopStart, closureTolerance);
+                    sorted[^1] = SnapCurveEndpoint(sorted[^1], endpointIndex: 1, loopStart, closureTolerance);
                 }
                 else
                 {
@@ -207,7 +207,7 @@ public static class GeometryHelper
             }
             else
             {
-                sorted[sorted.Count - 1] = SnapCurveEndpoint(sorted[sorted.Count - 1], endpointIndex: 1, loopStart, tolerance);
+                sorted[^1] = SnapCurveEndpoint(sorted[^1], endpointIndex: 1, loopStart, tolerance);
             }
         }
 
