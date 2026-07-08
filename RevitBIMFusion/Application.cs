@@ -6,6 +6,7 @@ using Microsoft.Extensions.Logging;
 using Nice3point.Revit.Toolkit.External;
 using RevitBIMFusion.Infrastructure;
 using RevitBIMFusion.Infrastructure.Ui;
+using RevitUtils.Diagnostics;
 using RevitUtils.Helpers;
 using RevitUtils.Hosting;
 using WorkerBridge.Commands;
@@ -15,6 +16,10 @@ namespace RevitBIMFusion;
 
 public sealed class Application : ExternalApplication
 {
+    // Watchdog живёт всё время работы приложения: подписка на Idling происходит на UI-потоке в OnStartup,
+    // а не внутри обработчика Idling (что запрещено Revit API — см. InvalidOperationException в headless-режиме).
+    private RevitProcessWatchdog? _watchdog;
+
     public override void OnStartup()
     {
         AssemblyResolver.Install();
@@ -24,6 +29,10 @@ public sealed class Application : ExternalApplication
             AppServices.Initialize();
             RibbonPanelBuilder.Create(Application);
             TaskScheduler.UnobservedTaskException += LogUnobservedTaskException;
+
+            // Создаём watchdog до любой возможной подписки на Idling: он сам подписывается
+            // на Idling в конструкторе, и это должно происходить вне выполнения события Idling.
+            _watchdog = new RevitProcessWatchdog(Application, LoggerFactory.CreateLogger<Application>());
 
             if (TaskFilePathResolver.TryResolveEnvTaskFile(out _))
             {
@@ -75,6 +84,7 @@ public sealed class Application : ExternalApplication
     {
         Application.Idling -= RunWorkerCommand;
         TaskScheduler.UnobservedTaskException -= LogUnobservedTaskException;
+        _watchdog?.Dispose();
     }
 
 

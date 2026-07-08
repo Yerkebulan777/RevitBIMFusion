@@ -46,20 +46,23 @@ public static class RevitFileHelper
     }
 
 
-    public static void CloseRevitApplication(UIApplication uiapp, Process? proc = null)
+    public static void CloseRevitApplication(UIApplication? uiapp, Process? proc = null)
     {
         Process process = proc ?? Process.GetCurrentProcess();
 
         try
         {
-            uiapp.Application.PurgeReleasedAPIObjects();
-
-            UIDocument? activeUiDoc = uiapp.ActiveUIDocument;
-            Document? activeDocument = activeUiDoc?.Document;
-
-            if (activeDocument != null && activeDocument.Close(false))
+            if (uiapp is not null)
             {
-                Thread.Sleep(100);
+                uiapp.Application.PurgeReleasedAPIObjects();
+
+                UIDocument? activeUiDoc = uiapp.ActiveUIDocument;
+                Document? activeDocument = activeUiDoc?.Document;
+
+                if (activeDocument != null && activeDocument.Close(false))
+                {
+                    Thread.Sleep(100);
+                }
             }
         }
         catch (Exception)

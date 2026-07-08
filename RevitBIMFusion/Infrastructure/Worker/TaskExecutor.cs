@@ -2,7 +2,6 @@ using Autodesk.Revit.UI;
 using CommonUtils.FileSystem;
 using ExportModule.Core;
 using Microsoft.Extensions.Logging;
-using RevitUtils.Diagnostics;
 using RevitUtils.Failures;
 using RevitUtils.Helpers;
 using WorkerBridge.Core;
@@ -17,26 +16,22 @@ public sealed class TaskExecutor(ExportCoordinator exportCoordinator, ILogger<Ta
 
         ModelPath modelPath = ModelPathUtils.ConvertUserVisiblePathToModelPath(task.FilePath);
         using var dialogMonitor = new RevitDialogMonitor(application, logger);
-        var watchdog = new RevitProcessWatchdog(application, logger);
 
-        try
+        // Watchdog больше не создаётся на каждую задачу: он живёт всё время работы приложения
+        // и создаётся в Application.OnStartup. Создание его здесь приводило к подписке на Idling
+        // во время выполнения Idling (headless-режим) → InvalidOperationException.
+
+        UIDocument? uidoc = application.OpenAndActivateDocument(modelPath, openOptions, detachAndPrompt: true);
+
+        if (uidoc is not null)
         {
-            UIDocument? uidoc = application.OpenAndActivateDocument(modelPath, openOptions, detachAndPrompt: true);
-
-            if (uidoc is not null)
-            {
-                logger.LogInformation("Revit file opened: {Path}", task.FilePath);
-                LinkHelper.CheckAndRemoveUnloadedLinks(uidoc.Document, logger);
-                return ExecuteExport(uidoc, task.FilePath, request);
-            }
-
-            logger.LogError("Failed to open document: {Path}", task.FilePath);
-            return ResultFile.Failed($"Failed to open document: {task.FilePath}");
+            logger.LogInformation("Revit file opened: {Path}", task.FilePath);
+            LinkHelper.CheckAndRemoveUnloadedLinks(uidoc.Document, logger);
+            return ExecuteExport(uidoc, task.FilePath, request);
         }
-        finally
-        {
-            watchdog.Dispose();
-        }
+
+        logger.LogError("Failed to open document: {Path}", task.FilePath);
+        return ResultFile.Failed($"Failed to open document: {task.FilePath}");
     }
 
 

@@ -11,14 +11,18 @@ public sealed class RevitProcessWatchdog : IDisposable
     private static readonly TimeSpan _timeout = TimeSpan.FromMinutes(30);
     private static readonly TimeSpan _pollInterval = TimeSpan.FromSeconds(30);
     private readonly Process _process = Process.GetCurrentProcess();
-    private readonly UIApplication _application;
+    // Подписка/отписка идут через UIControlledApplication, т.к. конструктор вызывается из
+    // Application.OnStartup, где доступен только UIControlledApplication. UIApplication для
+    // закрытия захватывается из sender события Idling (это и есть UIApplication).
+    private readonly UIControlledApplication _application;
+    private UIApplication? _uiApplication;
     private DateTime _lastIdleTickUtc;
     private TimeSpan _accumulatedIdle;
     private readonly ILogger _logger;
     private readonly Timer _timer;
 
 
-    public RevitProcessWatchdog(UIApplication application, ILogger logger)
+    public RevitProcessWatchdog(UIControlledApplication application, ILogger logger)
     {
         _logger = logger;
         _application = application;
@@ -27,7 +31,16 @@ public sealed class RevitProcessWatchdog : IDisposable
     }
 
     // Событие Idling — только сигнал, что Revit простаивает. Логика решения в OnPoll.
-    private void OnIdling(object? sender, EventArgs _) => _lastIdleTickUtc = DateTime.UtcNow;
+    // sender события Idling — это UIApplication; захватываем его для штатного закрытия.
+    private void OnIdling(object? sender, EventArgs _)
+    {
+        if (_uiApplication is null && sender is UIApplication uiApp)
+        {
+            _uiApplication = uiApp;
+        }
+
+        _lastIdleTickUtc = DateTime.UtcNow;
+    }
 
 
     private void OnPoll(object? _)
@@ -40,7 +53,7 @@ public sealed class RevitProcessWatchdog : IDisposable
             {
                 // Если накопленный простой превышает таймаут, то закрываем Revit.
                 _logger.LogCritical("Revit idle + responding exceeded {Timeout}; terminating process", _timeout);
-                RevitFileHelper.CloseRevitApplication(_application, _process);
+                RevitFileHelper.CloseRevitApplication(_uiApplication, _process);
             }
         }
         else
