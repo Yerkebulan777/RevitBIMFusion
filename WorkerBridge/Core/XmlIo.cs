@@ -120,17 +120,19 @@ public static class ResultFileWriter
     /// <summary>Записывает ResultFile по заданному пути без выброса исключений.</summary>
     public static bool WriteSafe(string? resultFilePath, ResultFile result, ILogger logger)
     {
-        if (result is not null && !string.IsNullOrWhiteSpace(resultFilePath))
+        if (resultFilePath is null || string.IsNullOrWhiteSpace(resultFilePath))
         {
-            try
-            {
-                Write(resultFilePath, result);
-                return true;
-            }
-            catch (Exception primaryEx) when (primaryEx is not OutOfMemoryException and not StackOverflowException)
-            {
-                logger.LogWarning(primaryEx, "Primary ResultFile write failed at {Path}", resultFilePath);
-            }
+            return false;
+        }
+
+        try
+        {
+            Write(resultFilePath, result);
+            return true;
+        }
+        catch (Exception primaryEx) when (primaryEx is not OutOfMemoryException and not StackOverflowException)
+        {
+            logger.LogWarning(primaryEx, "Primary ResultFile write failed at {Path}", resultFilePath);
         }
 
         return false;

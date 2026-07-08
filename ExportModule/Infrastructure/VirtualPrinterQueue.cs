@@ -8,9 +8,7 @@ using SysPrinterSettings = System.Drawing.Printing.PrinterSettings;
 
 namespace ExportModule.Infrastructure;
 
-/// <summary>
-/// Межпроцессная очередь виртуальных принтеров с именованными Mutex.
-/// </summary>
+/// <summary>Очередь PDF-принтеров.</summary>
 internal sealed class VirtualPrinterQueue : IDisposable
 {
     private static readonly TimeSpan _printerAcquireTimeout = TimeSpan.FromMinutes(5);
@@ -37,7 +35,7 @@ internal sealed class VirtualPrinterQueue : IDisposable
         }
         catch (Win32Exception ex)
         {
-            _logger.LogError(ex, "Failed to read installed Windows printers");
+            _logger.LogError(ex, "Printer list failed");
             return [];
         }
     }
@@ -73,25 +71,21 @@ internal sealed class VirtualPrinterQueue : IDisposable
             && number > 0 ? number : -1;
     }
 
-    /// <summary>
-    /// Ожидает любой свободный принтер из установленных. Возвращает null и причину отказа в
-    /// <paramref name="failureReason"/> при отсутствии принтеров или таймауте захвата.
-    /// </summary>
+    /// <summary>Занимает свободный PDF-принтер.</summary>
     public static VirtualPrinterQueue? TryAcquire(out string failureReason, TimeSpan? timeout = null)
     {
         VirtualPrinterBase[] installed = GetInstalledPrinters();
 
         if (installed.Length == 0)
         {
-            failureReason = "No supported virtual PDF printer installed (PDF24, PDF24-N)";
+            failureReason = "No PDF printer installed";
             _logger.LogError("{Reason}", failureReason);
             return null;
         }
 
-        _logger.LogInformation("Installed virtual printers: {Printers}", string.Join(", ", installed.Select(p => p.VirtualPrinterName)));
+        _logger.LogInformation("PDF printers: {Printers}", string.Join(", ", installed.Select(p => p.VirtualPrinterName)));
 
-        // Случайный старт: без него WaitAny всегда отдаёт первый принтер в массиве,
-        // а остальные простаивают при низкой конкуренции.
+        // Иначе WaitAny всегда выбирает первый.
         int startIndex = new Random().Next(installed.Length);
         int rotatedCount = installed.Length;
 
@@ -122,13 +116,13 @@ internal sealed class VirtualPrinterQueue : IDisposable
             }
 
             TimeSpan effective = timeout ?? _printerAcquireTimeout;
-            failureReason = $"All {installed.Length} virtual printer(s) busy after {(int)effective.TotalMinutes} min";
+            failureReason = $"PDF printers busy after {(int)effective.TotalMinutes} min";
             _logger.LogError("{Reason}", failureReason);
             return null;
         }
 
 
-        _logger.LogInformation("Selected virtual PDF printer: {Printer}", slots[idx].Printer.VirtualPrinterName);
+        _logger.LogInformation("PDF printer: {Printer}", slots[idx].Printer.VirtualPrinterName);
 
         failureReason = string.Empty;
         return new VirtualPrinterQueue(slots, idx);
@@ -155,6 +149,4 @@ internal sealed class VirtualPrinterQueue : IDisposable
             }
         }
     }
-
-
 }

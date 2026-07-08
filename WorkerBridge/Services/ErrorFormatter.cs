@@ -56,7 +56,7 @@ public static class ErrorFormatter
             // Пропускаем системные/инфраструктурные фреймы, чтобы не светить их пользователю.
             string? declType = method.DeclaringType?.FullName;
 
-            if (string.IsNullOrEmpty(declType))
+            if (declType is null || declType.Length == 0)
             {
                 continue;
             }
@@ -73,7 +73,7 @@ public static class ErrorFormatter
 
             string? fileName = frame.GetFileName();
             int line = frame.GetFileLineNumber();
-            string loc = string.IsNullOrEmpty(fileName)
+            string loc = fileName is null || fileName.Length == 0
                 ? $"{declType}.{method.Name}"
                 : $"{declType}.{method.Name} ({Path.GetFileName(fileName)}:{line})";
             return loc;

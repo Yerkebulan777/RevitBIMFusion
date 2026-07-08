@@ -9,7 +9,7 @@ using Path = System.IO.Path;
 
 namespace ExportModule.Processors;
 
-/// <summary>DWG-экспорт: оркестрация в ExportCore, сервисный блок в TryExportSingleSheet.</summary>
+/// <summary>DWG-экспорт.</summary>
 public sealed class DwgExportProcessor(ILogger<DwgExportProcessor> logger, SheetExportService sheetExportService) : SheetProcessorBase(logger)
 {
     public override ExportType Type => ExportType.Dwg;
@@ -31,45 +31,35 @@ public sealed class DwgExportProcessor(ILogger<DwgExportProcessor> logger, Sheet
         MergedViews = true,
     };
 
-    // ────────────────────────────────────────────────────────────────────
-    //  Оркестрация
-    // ────────────────────────────────────────────────────────────────────
-
     protected override ExportResult ExportCore(Document doc, IReadOnlyCollection<SheetModel> sheets, ExportRequest request)
     {
-        logger.LogInformation("Starting DWG export: file={File}, sheets={Count}", request.RevitFileName, sheets.Count);
+        logger.LogInformation("DWG start: {File}, {Count} sheets", request.RevitFileName, sheets.Count);
 
         SheetExportBatchResult batch = sheetExportService.ExportSheets(sheets, sheet => TryExportSingleSheet(doc, sheet, request.ExportDirectory));
 
-        logger.LogInformation("DWG export done: {Exported}/{Total} sheets, output={Output}", batch.SuccessCount, batch.TotalCount, PathNormalizer.SanitizeForLog(request.ExportDirectory));
+        logger.LogInformation("DWG done: {Exported}/{Total}, {Output}", batch.SuccessCount, batch.TotalCount, PathNormalizer.SanitizeForLog(request.ExportDirectory));
 
         if (batch.Errors.HasErrors)
         {
-            string message = $"DWG completed with errors. Exported {batch.SuccessCount} of {batch.TotalCount} sheets.";
+            string message = $"DWG errors: exported {batch.SuccessCount}/{batch.TotalCount}.";
             return ExportResult.Failure(batch.Errors.ToStringWithSummary(message));
         }
 
         return batch.SuccessCount > 0
             ? ExportResult.Success(request.ExportDirectory)
-            : ExportResult.Failure("No sheets were successfully exported to DWG");
+            : ExportResult.Failure("No DWG sheets exported");
     }
 
-    // ────────────────────────────────────────────────────────────────────
-    //  Сервисный блок
-    // ────────────────────────────────────────────────────────────────────
-
-    /// <summary>Экспортирует один лист в DWG. Возвращает true, если файл создан.</summary>
+    /// <summary>Экспортирует лист в DWG.</summary>
     private bool TryExportSingleSheet(Document doc, SheetModel sheet, string exportDir)
     {
         List<ElementId> sheetIds = [sheet.SheetId];
         string safeSheetName = PathNormalizer.GetSafeFileName(sheet.SheetName);
         string expectedFile = Path.Combine(exportDir, $"{safeSheetName}.dwg");
 
-        // Bounded retry даёт Revit время записать DWG на диск.
+        // Revit пишет DWG не сразу.
         return FileValidator.Verify(() => doc.Export(exportDir, safeSheetName, sheetIds, _defaultDwgOptions),
             expectedFile,
             logger);
     }
-
-
 }

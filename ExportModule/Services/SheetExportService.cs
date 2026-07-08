@@ -7,17 +7,13 @@ namespace ExportModule.Services;
 /// <summary>Результат пакетного экспорта листов.</summary>
 public sealed record SheetExportBatchResult(int SuccessCount, int TotalCount, int SkippedCount, ErrorCollector Errors);
 
-/// <summary>Итерация по листам с единообразной обработкой ошибок.</summary>
+/// <summary>Пакетный экспорт листов.</summary>
 public sealed class SheetExportService(ILogger<SheetExportService> logger)
 {
-    /// <summary>
-    /// Инвариант «нет частичного успеха»: контракт ResultFile требует, чтобы команда выполнилась
-    /// полностью без единой ошибки — при первой ошибке экспорт прерывается и возвращает failed.
-    /// Значение зафиксировано как константа и не является параметром контракта TaskFile.
-    /// </summary>
+    /// <summary>ResultFile не допускает частичный успех.</summary>
     private const bool StopOnFirstError = true;
 
-    /// <summary>Итерирует по листам, вызывая функцию экспорта и собирая ошибки.</summary>
+    /// <summary>Экспортирует листы и собирает ошибки.</summary>
     public SheetExportBatchResult ExportSheets(IReadOnlyCollection<SheetModel> sheets, Func<SheetModel, bool> exportSheet)
     {
         var errors = new ErrorCollector();
@@ -39,7 +35,7 @@ public sealed class SheetExportService(ILogger<SheetExportService> logger)
 
         if (total > 0)
         {
-            logger.LogInformation("Export finished: {Success}/{Total} sheets ok, {Failed} failed, {Skipped} skipped",
+            logger.LogInformation("Sheets: ok {Success}/{Total}, failed {Failed}, skipped {Skipped}",
                 successCount, total, failedCount, skipped);
         }
 
@@ -53,20 +49,19 @@ public sealed class SheetExportService(ILogger<SheetExportService> logger)
             if (exportSheet(sheet))
             {
                 successCount++;
-                // Успешные листы учитываются в итоговой записи группы.
                 return false;
             }
 
             failedCount++;
-            errors.AddError("Failed to export sheet '{0} - {1}': export function returned false.", sheet.SheetNumber, sheet.SheetName);
-            logger.LogWarning("Failed to export sheet {SheetNumber} ({SheetName}): export returned false", sheet.SheetNumber, sheet.SheetName);
+            errors.AddError("Sheet '{0} - {1}': export returned false.", sheet.SheetNumber, sheet.SheetName);
+            logger.LogWarning("Sheet {SheetNumber}: export returned false", sheet.SheetNumber);
             return true;
         }
         catch (Exception ex)
         {
             failedCount++;
-            errors.AddError("Failed to export sheet '{0} - {1}': {2}", sheet.SheetNumber, sheet.SheetName, ex.Message);
-            logger.LogWarning(ex, "Failed to export sheet {SheetNumber} ({SheetName})", sheet.SheetNumber, sheet.SheetName);
+            errors.AddError("Sheet '{0} - {1}': {2}", sheet.SheetNumber, sheet.SheetName, ex.Message);
+            logger.LogWarning(ex, "Sheet {SheetNumber}: export failed", sheet.SheetNumber);
             return true;
         }
     }

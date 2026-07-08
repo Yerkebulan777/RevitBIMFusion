@@ -6,7 +6,7 @@ using RevitUtils.Helpers;
 
 namespace ExportModule.Services;
 
-/// <summary>Управляет временным 3D-видом для NWC-экспорта.</summary>
+/// <summary>3D-вид для NWC.</summary>
 public sealed class NwcViewService(ILogger logger)
 {
     private readonly ILogger _logger = logger ?? throw new ArgumentNullException(nameof(logger));
@@ -17,7 +17,7 @@ public sealed class NwcViewService(ILogger logger)
         BuiltInCategory.OST_Lines
     ];
 
-    /// <summary>Находит существующий 3D-вид или создаёт новый и настраивает его для NWC.</summary>
+    /// <summary>Готовит 3D-вид.</summary>
     public (View3D? View, bool WasCreated) PrepareForExport(Document doc)
     {
         (View3D? view, bool wasCreated) = FindOrCreateView(doc);
@@ -30,7 +30,7 @@ public sealed class NwcViewService(ILogger logger)
         return (view, wasCreated);
     }
 
-    /// <summary>Удаляет временный вид, если он был создан и экспорт не удался.</summary>
+    /// <summary>Удаляет временный вид.</summary>
     public void CleanupFailedExport(Document doc, View3D view, bool wasCreated)
     {
         if (!wasCreated || !view.IsValidObject)
@@ -47,7 +47,7 @@ public sealed class NwcViewService(ILogger logger)
         }
         catch (Autodesk.Revit.Exceptions.ApplicationException ex)
         {
-            _logger.LogError(ex, "Failed to clean up temporary 3D view (leak)");
+            _logger.LogError(ex, "3D view cleanup failed");
         }
     }
 
@@ -59,19 +59,19 @@ public sealed class NwcViewService(ILogger logger)
 
         if (existing != null)
         {
-            _logger.LogDebug("Using existing 3D view '{ViewName}'", NwcViewName.Value);
+            _logger.LogDebug("3D view reused: {ViewName}", NwcViewName.Value);
             return (existing, false);
         }
 
         try
         {
             View3D created = ViewHelper.Create3DView(doc, NwcViewName.Value, _logger);
-            _logger.LogDebug("Created new 3D view '{ViewName}'", NwcViewName.Value);
+            _logger.LogDebug("3D view created: {ViewName}", NwcViewName.Value);
             return (created, true);
         }
         catch (Autodesk.Revit.Exceptions.ApplicationException ex)
         {
-            _logger.LogWarning(ex, "Failed to create 3D view '{ViewName}'", NwcViewName.Value);
+            _logger.LogWarning(ex, "3D view create failed: {ViewName}", NwcViewName.Value);
             return (null, false);
         }
     }
@@ -98,12 +98,12 @@ public sealed class NwcViewService(ILogger logger)
             HideElementsWithPrefix(doc, view, "#");
 
             _ = transaction.Commit();
-            _logger.LogDebug("Configured 3D view '{ViewName}'", view.Name);
+            _logger.LogDebug("3D view configured: {ViewName}", view.Name);
         }
         catch (Autodesk.Revit.Exceptions.ApplicationException ex)
         {
             _ = transaction.RollBack();
-            _logger.LogWarning(ex, "Failed to configure 3D view '{ViewName}'", view.Name);
+            _logger.LogWarning(ex, "3D view config failed: {ViewName}", view.Name);
         }
     }
 
@@ -112,7 +112,7 @@ public sealed class NwcViewService(ILogger logger)
         try
         {
             using FilteredElementCollector viewCollector = doc.CollectElements(view.Id);
-            // HideElements требует материализованный список внутри транзакции.
+            // HideElements требует List.
             var elementsToHide = viewCollector
                 .WhereElementIsNotElementType()
                 .Where(e => e.Name is not null && e.Name.StartsWith(prefix, System.StringComparison.Ordinal))
@@ -124,20 +124,20 @@ public sealed class NwcViewService(ILogger logger)
                 return;
             }
 
-            // Ошибка скрытия элемента не должна прерывать настройку вида.
+            // Настройка вида важнее скрытия.
             try
             {
                 view.HideElements(elementsToHide);
-                _logger.LogDebug("Hidden {Count} elements with name prefix '{Prefix}'", elementsToHide.Count, prefix);
+                _logger.LogDebug("Hidden by prefix {Prefix}: {Count}", prefix, elementsToHide.Count);
             }
             catch (Autodesk.Revit.Exceptions.ApplicationException ex)
             {
-                _logger.LogWarning(ex, "HideElements rejected {Count} elements with name prefix '{Prefix}'; continuing", elementsToHide.Count, prefix);
+                _logger.LogWarning(ex, "HideElements failed: {Prefix}, {Count}", prefix, elementsToHide.Count);
             }
         }
         catch (Autodesk.Revit.Exceptions.ApplicationException ex)
         {
-            _logger.LogWarning(ex, "Failed to enumerate elements for name prefix '{Prefix}'", prefix);
+            _logger.LogWarning(ex, "Prefix scan failed: {Prefix}", prefix);
         }
     }
 }
@@ -147,6 +147,6 @@ internal static class NwcViewName
     internal const string Value = "3DNavisView";
     private const double SimilarityThreshold = 0.5;
 
-    // Нечёткое совпадение намеренно — имя задаёт пользователь и может написать его с опечаткой.
-    internal static bool Matches(string? name) => !string.IsNullOrEmpty(name) && name.SimilarityTo(Value) > SimilarityThreshold;
+    // Имя вида может быть с опечаткой.
+    internal static bool Matches(string? name) => !string.IsNullOrEmpty(name) && name!.SimilarityTo(Value) > SimilarityThreshold;
 }

@@ -5,24 +5,18 @@ using System.Globalization;
 
 namespace ExportModule.Infrastructure;
 
-/// <summary>
-/// Группировка листов по физическому формату (ГОСТ 2.301-68 A0-A4 и кратные, либо Custom WxH)
-/// и ориентации. Размер группы — канонический по ГОСТ: для стандартного формата используются
-/// эталонные мм из <see cref="_isoFormats"/>, чтобы печатаемый размер не зависел от погрешности
-/// конкретного листа и от порядка обхода; для Custom — фактические мм листа.
-/// </summary>
+/// <summary>Группирует листы по формату и ориентации.</summary>
 public static class SheetFormatGrouper
 {
     private static readonly (double MinMm, double MaxMm, string Name)[] _isoFormats =
     [
-        // Базовые форматы ГОСТ 2.301-68 (ISO A-серия).
+        // ГОСТ/ISO A.
         (841, 1189, "A0"),
         (594, 841, "A1"),
         (420, 594, "A2"),
         (297, 420, "A3"),
         (210, 297, "A4"),
-        // Форматы увеличенной длины ГОСТ 2.301-68 (кратные от А1, А2, А3 и А4).
-        // Длинная сторона базового формата сохраняется; размеры — из Таблицы 2 ГОСТ 2.301-68.
+        // Удлинённые ГОСТ.
         (841, 1783, "A1x3"),
         (841, 2378, "A1x4"),
         (594, 1261, "A2x3"),
@@ -41,7 +35,7 @@ public static class SheetFormatGrouper
 
     private const int SheetSizeToleranceMm = 5;
 
-    /// <summary>Группирует листы по формату.</summary>
+    /// <summary>Группирует листы.</summary>
     public static IReadOnlyList<SheetFormatGroup> Group(IReadOnlyCollection<SheetModel> sheets, ILogger logger)
     {
         Dictionary<(string FormatName, PageOrientationType Orientation), SheetFormatGroup> groups = [];
@@ -50,42 +44,36 @@ public static class SheetFormatGrouper
         {
             if (!TryNormalizeSheetSize(sheet, out double minSide, out double maxSide))
             {
-                logger.LogWarning("Skipping sheet {Sheet}: invalid size W={Width}mm H={Height}mm", sheet.SheetNumber, sheet.WidthInMm, sheet.HeightInMm);
+                logger.LogWarning("Sheet {Sheet}: invalid size {Width}x{Height}mm", sheet.SheetNumber, sheet.WidthInMm, sheet.HeightInMm);
                 continue;
             }
 
             sheet.MinSideMm = minSide;
             sheet.MaxSideMm = maxSide;
 
-            // Размер группы = эталон ГОСТ (если матч) — печатаемый PDF не зависит от
-            // погрешности конкретного листа и от порядка обхода. Для Custom — фактические мм.
+            // ГОСТ-группа печатается по эталону.
             (string formatName, double canonMinMm, double canonMaxMm) = ResolveFormat(minSide, maxSide);
             SheetFormatGroup group = GetOrCreateGroup(groups, formatName, canonMinMm, canonMaxMm, sheet.Orientation);
             group.Sheets.Add(sheet);
 
-            logger.LogDebug("Sheet {Sheet}: raw {RawW:F1}x{RawH:F1}mm -> {MinSide:F0}x{MaxSide:F0}mm ({Orientation}) -> format {Format}",
-                sheet.SheetNumber, sheet.WidthInMm, sheet.HeightInMm, minSide, maxSide, sheet.Orientation, formatName);
+            logger.LogDebug("Sheet {Sheet}: {RawW:F1}x{RawH:F1} -> {Format} {Orientation}",
+                sheet.SheetNumber, sheet.WidthInMm, sheet.HeightInMm, formatName, sheet.Orientation);
         }
 
         List<SheetFormatGroup> result = [.. groups.Values];
 
-        logger.LogInformation("Grouped {SheetCount} sheets into {GroupCount} format groups", sheets.Count, result.Count);
+        logger.LogInformation("Sheet groups: {SheetCount} sheets, {GroupCount} groups", sheets.Count, result.Count);
 
-        // Состав групп: "A2 Landscape=23; A1 Portrait=10; ..." — диагностика распределения листов по форматам.
         if (logger.IsEnabled(LogLevel.Debug))
         {
             string breakdown = string.Join("; ", result.Select(g => $"{g.FormatName} {g.Orientation}={g.Sheets.Count}"));
-            logger.LogDebug("Format groups breakdown: {Breakdown}", breakdown);
+            logger.LogDebug("Groups: {Breakdown}", breakdown);
         }
 
         return result;
     }
 
-    /// <summary>
-    /// Разрешает формат листа по ГОСТ 2.301-68 с допуском. Возвращает имя и канонические
-    /// размеры: для стандартного формата — эталонные мм (точный печатаемый размер),
-    /// для нестандартного — "Custom WxH" и фактические мм листа.
-    /// </summary>
+    /// <summary>Определяет ГОСТ-формат или Custom.</summary>
     private static (string Name, double MinMm, double MaxMm) ResolveFormat(double minSide, double maxSide)
     {
         foreach ((double minMm, double maxMm, string name) in _isoFormats)
@@ -102,7 +90,7 @@ public static class SheetFormatGrouper
 
     private static bool IsApproximatelyEqual(double value, double target) => Math.Abs(value - target) < SheetSizeToleranceMm;
 
-    /// <summary>Нормализует размеры листа: short side, long side, оба округлены до целых мм. Возвращает false, если размеры не валидны.</summary>
+    /// <summary>Нормализует размер листа.</summary>
     private static bool TryNormalizeSheetSize(SheetModel sheet, out double minSide, out double maxSide)
     {
         if (sheet.WidthInMm > SheetSizeToleranceMm && sheet.HeightInMm > SheetSizeToleranceMm)

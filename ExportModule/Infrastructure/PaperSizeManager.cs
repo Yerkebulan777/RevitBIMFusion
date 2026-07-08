@@ -6,7 +6,7 @@ using SysPrinterSettings = System.Drawing.Printing.PrinterSettings;
 
 namespace ExportModule.Infrastructure;
 
-/// <summary>Поиск/создание форматов бумаги в WinSpool для группы листов (см. <see cref="SheetFormatGrouper"/> для группировки).</summary>
+/// <summary>Форматы бумаги WinSpool.</summary>
 public sealed class PaperSizeManager(ILogger<PaperSizeManager> logger)
 {
     private readonly Dictionary<(string PrinterName, double MinUm, double MaxUm), SysPaperSize> _lookupCache = [];
@@ -34,15 +34,14 @@ public sealed class PaperSizeManager(ILogger<PaperSizeManager> logger)
             double minDiffMm = Math.Abs(matchedMinUm - minUm) / 1000;
             double maxDiffMm = Math.Abs(matchedMaxUm - maxUm) / 1000;
 
-            logger.LogDebug("Paper size for {Format} ({Orientation}): {Source} '{Name}' {MatchedMinMm:F1}x{MatchedMaxMm:F1}mm on {Printer}, requested {ReqMinMm:F0}x{ReqMaxMm:F0}mm, diff {MinDiffMm:F1}/{MaxDiffMm:F1}mm",
-                group.FormatName, group.Orientation,
+            logger.LogDebug("Paper {Format}: {Source} {Name} {MatchedMinMm:F1}x{MatchedMaxMm:F1}, diff {MinDiffMm:F1}/{MaxDiffMm:F1}",
+                group.FormatName,
                 foundExisting ? "found" : "created",
-                paperSize.PaperName, matchedMinUm / 1000, matchedMaxUm / 1000, printerName,
-                group.MinSideMm, group.MaxSideMm, minDiffMm, maxDiffMm);
+                paperSize.PaperName, matchedMinUm / 1000, matchedMaxUm / 1000, minDiffMm, maxDiffMm);
         }
         else
         {
-            logger.LogWarning("No paper size available for {Format} ({Orientation}) on {Printer}", group.FormatName, group.Orientation, printerName);
+            logger.LogWarning("Paper missing: {Format} {Orientation} on {Printer}", group.FormatName, group.Orientation, printerName);
         }
 
         return paperSize is not null;
@@ -111,8 +110,7 @@ public sealed class PaperSizeManager(ILogger<PaperSizeManager> logger)
 
         if (matchedPaper is null && nearestMiss is not null)
         {
-            logger.LogDebug("No paper size within {ToleranceMm}mm tolerance for {MinMm:F0}x{MaxMm:F0}mm on {Printer}; nearest is '{Name}' {NearestMinMm:F1}x{NearestMaxMm:F1}mm (off by {DiffMm:F1}mm)",
-                SheetSizeToleranceMm, minUm / 1000, maxUm / 1000, printerName,
+            logger.LogDebug("Nearest paper: {Name} {NearestMinMm:F1}x{NearestMaxMm:F1}, diff {DiffMm:F1}mm",
                 nearestMiss.PaperName, PaperSizeToMicrometers(nearestMiss).MinUm / 1000, PaperSizeToMicrometers(nearestMiss).MaxUm / 1000, nearestMissDiffUm / 1000);
         }
 
@@ -155,7 +153,7 @@ public sealed class PaperSizeManager(ILogger<PaperSizeManager> logger)
             }
         }
 
-        logger.LogWarning("Mutex timeout for {Format}; another process holds the form-creation lock", formatName);
+        logger.LogWarning("Form lock timeout: {Format}", formatName);
         return false;
     }
 
@@ -169,14 +167,14 @@ public sealed class PaperSizeManager(ILogger<PaperSizeManager> logger)
 
                 if (existingPaper is not null)
                 {
-                    // Race: формат добавлен другим процессом после нашего FindPaper — found/created логируется в GetOrCreatePaperSize.
+                    // Формат добавил другой процесс.
                     return true;
                 }
 
                 if (!PrinterApiWrapper.DeleteForm(hPrinter, formatName))
                 {
                     int deleteErr = Marshal.GetLastWin32Error();
-                    logger.LogDebug("DeleteForm skipped for {Format}, Win32 error: {Error} (expected if absent)", formatName, deleteErr);
+                    logger.LogDebug("DeleteForm skipped: {Format}, {Error}", formatName, deleteErr);
                 }
 
                 PrinterApiWrapper.FormInfo1 info = BuildFormInfo(formatName, minUm, maxUm);
@@ -189,9 +187,7 @@ public sealed class PaperSizeManager(ILogger<PaperSizeManager> logger)
                 int lastErr = Marshal.GetLastWin32Error();
 
                 throw new InvalidOperationException(
-                    $"PaperSizeManager: AddForm failed for format '{formatName}' on printer '{printerName}'. "
-                    + $"Win32 error: {lastErr}. This is a printer-driver / spooler configuration issue — "
-                    + $"check that the current user has permission to add printer forms.");
+                    $"AddForm failed for '{formatName}' on '{printerName}'. Win32 error: {lastErr}.");
             }
             finally
             {
@@ -214,7 +210,7 @@ public sealed class PaperSizeManager(ILogger<PaperSizeManager> logger)
             return true;
         }
 
-        logger.LogWarning("OpenPrinter failed for {Printer}", printerName);
+        logger.LogWarning("OpenPrinter failed: {Printer}", printerName);
         hPrinter = IntPtr.Zero;
         return false;
     }

@@ -10,9 +10,7 @@ public static class StringHelper
         ';', '=', '\'', ',', '{', '}', '[', ']', '~',
     ];
 
-    /// <summary>
-    /// Коэффициент текстового сходства 0..1 на основе расстояния Левенштейна.
-    /// </summary>
+    /// <summary>Сходство строк 0..1 по Левенштейну.</summary>
     public static double SimilarityTo(this string a, string b)
     {
         if (string.IsNullOrEmpty(a))
@@ -33,8 +31,7 @@ public static class StringHelper
         return 1.0 - ((double)LevenshteinDistance(a, b) / maxLen);
     }
 
-    // ponytail: намеренно оставлено для нечёткого поиска пользовательских имён видов Revit.
-    // Пользователь может допустить опечатку; удалять только при машинном контроле имени.
+    // ponytail: нужен для опечаток в именах видов Revit.
     private static int LevenshteinDistance(string s, string t)
     {
         if (s.Length > t.Length)
@@ -74,7 +71,6 @@ public static class StringHelper
     {
         if (!string.IsNullOrEmpty(textLine) && textLine.Length > lengthIndex)
         {
-            // Ищем последний пробел до указанной длины, чтобы оборвать на границе слова
             int spaceIndex = textLine.LastIndexOf(' ', lengthIndex);
 
             textLine = spaceIndex != -1 ? $"{textLine[..spaceIndex]}..." : $"{textLine[..lengthIndex]}...";
@@ -97,12 +93,8 @@ public static class StringHelper
             _ = sb.Append(c);
         }
 
-        // Срез Span исключает две лишние строки от цепочки Trim.
         ReadOnlySpan<char> result = sb.ToString().AsSpan().Trim().TrimEnd('.');
 
         return result.ToString();
     }
-
-
-
 }
