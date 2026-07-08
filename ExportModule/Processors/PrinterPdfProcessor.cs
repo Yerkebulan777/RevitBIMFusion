@@ -37,8 +37,6 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
         // печатает на чужом драйвере из InSession).
 
         // Уникальная папка прогона изолирует temp-файлы от параллельных процессов Revit:
-        // один GUID на весь экспорт (не на каждый лист). Имя листа + GUID папки
-        // гарантируют уникальность без отдельного счётчика.
 
         string tempDir = DirectoryLocator.EnsureCreated(Path.Combine(Path.GetTempPath(), $"{request.RevitFileName}"));
 
