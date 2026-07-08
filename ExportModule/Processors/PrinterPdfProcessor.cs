@@ -98,8 +98,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
 
             // Напечатать все листы группы
             SheetExportBatchResult result = sheetExportService.ExportSheets(group.Sheets,
-                sheet => TryPrintSingleSheet(sheet, doc, tempPath, printed),
-                stopOnFirstError: request.StopOnFirstError);
+                sheet => TryPrintSingleSheet(sheet, doc, tempPath, printed));
 
             if (result.SkippedCount > 0)
             {

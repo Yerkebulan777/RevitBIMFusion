@@ -10,7 +10,6 @@ public sealed record ExportRequest
     public required ExportType ExportType { get; init; }
     public required string RevitFileName { get; init; }
     public required string BaseDirectory { get; init; }
-    public bool StopOnFirstError { get; init; }
     public bool IsColorEnabled { get; init; }
 
     public string ExportDirectory
@@ -48,7 +47,7 @@ public sealed record ExportRequest
     };
 
     /// <summary>Собирает запрос из пути к RVT-файлу: путь — единый источник для всех полей.</summary>
-    public static ExportRequest FromRevitPath(string revitFilePath, ExportType exportType, bool stopOnFirstError = false)
+    public static ExportRequest FromRevitPath(string revitFilePath, ExportType exportType)
     {
         string baseDirectory = DirectoryLocator.GetBaseDirectory(revitFilePath, out string sectionName);
 
@@ -57,7 +56,6 @@ public sealed record ExportRequest
             BaseDirectory = baseDirectory,
             RevitFileName = Path.GetFileNameWithoutExtension(revitFilePath),
             IsColorEnabled = DirectoryLocator.IsColorSection(sectionName),
-            StopOnFirstError = stopOnFirstError,
             ExportType = exportType,
         };
     }
@@ -83,7 +81,4 @@ public sealed record ExportRequest
 
         return false;
     }
-
-
-
 };

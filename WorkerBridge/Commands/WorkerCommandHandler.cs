@@ -81,7 +81,7 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
     {
         if (Enum.TryParse(task.CommandText, ignoreCase: true, out ExportType exportType))
         {
-            var request = ExportRequest.FromRevitPath(task.FilePath, exportType, ReadStopOnFirstError(task));
+            var request = ExportRequest.FromRevitPath(task.FilePath, exportType);
 
             if (request.IsFreshOutputAvailable(task.FilePath, out string outputPath))
             {
@@ -93,27 +93,6 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
         }
 
         return (ResultFile.Failed("Unsupported command."), null);
-    }
-
-
-    private static bool ReadStopOnFirstError(TaskFile task)
-    {
-        if (!task.Options.TryGetValue("stopOnFirstError", out string? value))
-        {
-            return false;
-        }
-
-        if (value.Equals("true", StringComparison.OrdinalIgnoreCase) || value == "1")
-        {
-            return true;
-        }
-
-        if (value.Equals("false", StringComparison.OrdinalIgnoreCase) || value == "0")
-        {
-            return false;
-        }
-
-        throw new InvalidDataException("TaskFile.options.stopOnFirstError must be true or false.");
     }
 
 

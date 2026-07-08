@@ -10,7 +10,9 @@
         <xs:element name="options" minOccurs="0">
           <xs:complexType>
             <xs:sequence>
-              <xs:element name="stopOnFirstError" type="xs:boolean" minOccurs="0" />
+              <!-- Зарезервировано для будущих параметров команды. stopOnFirstError убран:
+                   зафиксирован как true в коде (SheetExportService.StopOnFirstError),
+                   частичный успех контрактом ResultFile не допускается. -->
             </xs:sequence>
           </xs:complexType>
         </xs:element>

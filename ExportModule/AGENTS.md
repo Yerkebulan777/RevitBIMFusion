@@ -67,7 +67,7 @@ TaskExecutor
 - Supported queues: `PDF24`, positive-numbered `PDF24-N`, optional `PDFCreator`.
 - `VirtualPrinterQueue` acquires one global named mutex per printer. Registry settings changeable only while mutex held.
 - Each run uses `%TEMP%\RevitBIMFusion\{RevitFileName}_{Guid(N)}`; directory removed in `finally`.
-- `SheetExportService` owns per-sheet loop and error accumulation.
+- `SheetExportService` owns per-sheet loop and error accumulation. `StopOnFirstError` is a hardcoded `const true` invariant (no partial success — contract ResultFile forbids it).
 - `FileValidator.VerifyFileWithRetry` waits for non-empty, unlocked printer output without delaying ready file.
 - `PdfMerger` reports missing/unreadable sheet PDFs; partial merge not success.
 - Raster quality stays `High`; lower causes visible artifacts.

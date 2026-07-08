@@ -10,8 +10,15 @@ public sealed record SheetExportBatchResult(int SuccessCount, int TotalCount, in
 /// <summary>Итерация по листам с единообразной обработкой ошибок.</summary>
 public sealed class SheetExportService(ILogger<SheetExportService> logger)
 {
+    /// <summary>
+    /// Инвариант «нет частичного успеха»: контракт ResultFile требует, чтобы команда выполнилась
+    /// полностью без единой ошибки — при первой ошибке экспорт прерывается и возвращает failed.
+    /// Значение зафиксировано как константа и не является параметром контракта TaskFile.
+    /// </summary>
+    private const bool StopOnFirstError = true;
+
     /// <summary>Итерирует по листам, вызывая функцию экспорта и собирая ошибки.</summary>
-    public SheetExportBatchResult ExportSheets(IReadOnlyCollection<SheetModel> sheets, Func<SheetModel, bool> exportSheet, bool stopOnFirstError)
+    public SheetExportBatchResult ExportSheets(IReadOnlyCollection<SheetModel> sheets, Func<SheetModel, bool> exportSheet)
     {
         var errors = new ErrorCollector();
         int failedCount = 0;
@@ -22,7 +29,7 @@ public sealed class SheetExportService(ILogger<SheetExportService> logger)
         {
             bool shouldStop = TryExportSheet(sheet, exportSheet, errors, ref successCount, ref failedCount);
 
-            if (shouldStop && stopOnFirstError)
+            if (shouldStop && StopOnFirstError)
             {
                 break;
             }

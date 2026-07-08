@@ -39,9 +39,7 @@ Worker создаёт task-файл в `TaskDirectory` до запуска пр�
   <commandText>PDF</commandText>
   <filePath>C:/Projects/building.rvt</filePath>
   <resultFilePath>C:/Tasks/result_building_42.xml</resultFilePath>
-  <options>
-    <stopOnFirstError>true</stopOnFirstError>
-  </options>
+  <options />
 </taskFile>
 ```
 
@@ -51,10 +49,16 @@ Worker создаёт task-файл в `TaskDirectory` до запуска пр�
 | `commandText` | `string` | да | `PDF`, `DWG`, `NWC`, `DATA`, `IFC`, `BIMDOC`, `CLASHREP`, `AUTORES` |
 | `filePath` | `string` | да | Абсолютный путь к исходному файлу. Revit AddIn открывает `.rvt` сам: `Audit=true`, `DetachAndPreserveWorksets`, без записи в исходный central |
 | `resultFilePath` | `string` | да | Абсолютный путь, куда исполнитель обязан записать `ResultFile`. AddIn не имеет права вычислять путь сам |
-| `options` | XML element | нет | Параметры команды. Сейчас поддерживается только `stopOnFirstError` |
+| `options` | XML element | нет | Параметры команды. Зарезервировано для будущего использования; сейчас не определено |
 
-Worker обычно опускает `<options>`. Тогда `stopOnFirstError=false`.
-Если `<stopOnFirstError>` присутствует, значение должно быть `true` или `false`.
+Worker обычно опускает `<options>`.
+
+> **Инвариант «нет частичного успеха».** Любая команда должна быть выполнена **полностью** без
+> единой ошибки: при первой ошибке экспорт прерывается и возвращает `failed`. `stopOnFirstError`
+> зафиксирован как `true` в коде (`SheetExportService.StopOnFirstError`) и **не является параметром
+> контракта** — это жёсткий инвариант, соответствующий требованию ResultFile: `done` означает
+> полную команду, частично выполненный экспорт всегда `failed`.
+
 Параметры печати и открытия документа принадлежат AddIn и не передаются через контракт.
 
 ## ResultFile
