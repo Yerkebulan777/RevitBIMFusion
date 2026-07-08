@@ -58,22 +58,9 @@ public sealed class Application : ExternalApplication
 
         if (TaskFilePathResolver.TryResolveEnvTaskFile(out string? taskFilePath))
         {
-            try
-            {
-                WorkerCommandHandler handler = HandlerRegistry.Resolve<WorkerCommandHandler>();
-                Result result = handler.Execute(uiApplication, taskFilePath!, isHeadless: true, out string message);
-                logger.LogInformation("Headless worker command finished: result={Result}, message={Message}", result, message);
-            }
-            catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
-            {
-                logger.LogError(ex, "Headless worker command failed before completion");
-                RevitFileHelper.CloseRevitApplication(uiApplication);
-            }
-        }
-        else
-        {
-            logger.LogError("Headless handoff aborted: TaskFile disappeared or became invalid before Idling");
-            RevitFileHelper.CloseRevitApplication(uiApplication);
+            WorkerCommandHandler handler = HandlerRegistry.Resolve<WorkerCommandHandler>();
+            Result result = handler.Execute(uiApplication, taskFilePath!, isHeadless: true, out string message);
+            logger.LogInformation("Headless worker command finished: result={Result}, message={Message}", result, message);
         }
     }
 
