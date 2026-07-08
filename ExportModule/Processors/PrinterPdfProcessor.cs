@@ -33,9 +33,8 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
             return ExportResult.Failure(failureReason);
         }
 
-        // Guid защищает от параллельного экспорта того же файла через другой принтер.
-        string tempDir = DirectoryLocator.EnsureCreated(
-            Path.Combine(Path.GetTempPath(), "RevitBIMFusion", $"{request.RevitFileName}_{Guid.NewGuid():N}"));
+        // RevitFileName защищает от параллельного экспорта того же файла через другой принтер так как один и тот же файл не может быть одновременно открыт для печати.
+        string tempDir = DirectoryLocator.EnsureCreated(Path.Combine(Path.GetTempPath(), $"{request.RevitFileName}"));
 
         logger.LogInformation("PDF temp: {TempDir}", tempDir);
 
