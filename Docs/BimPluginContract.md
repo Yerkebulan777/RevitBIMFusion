@@ -49,7 +49,7 @@ Worker создаёт task-файл в `TaskDirectory` до запуска пр�
 |------|-----|:------------:|----------|
 | `commandId` | `int` | нет (рекомендуется) | ID команды; служит **correlationId** — значение фигурирует в имени per-task лога. По XSD — `minOccurs="0"`, по умолчанию 0 |
 | `commandText` | `string` | да | `PDF`, `DWG`, `NWC`, `DATA`, `IFC`, `BIMDOC`, `CLASHREP`, `AUTORES` |
-| `filePath` | `string` | да | Абсолютный путь к исходному файлу. Revit AddIn открывает `.rvt` сам через `Audit=true` и `DetachAndPreserveWorksets` |
+| `filePath` | `string` | да | Абсолютный путь к исходному файлу. Revit AddIn открывает `.rvt` сам: `Audit=true`, `DetachAndPreserveWorksets`, без записи в исходный central |
 | `resultFilePath` | `string` | да | Абсолютный путь, куда исполнитель обязан записать `ResultFile`. AddIn не имеет права вычислять путь сам |
 | `options` | XML element | нет | Параметры команды. Сейчас поддерживается только `stopOnFirstError` |
 
