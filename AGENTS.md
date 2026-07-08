@@ -11,6 +11,12 @@ Per-module guides in [`CLAUDE.md → Module-Specific Documentation`](CLAUDE.md#m
 
 Не откатывай/не упрощай до старой версии по своей инициативе. Исключение: критическая ошибка — чинить, откат только после подтверждения пользователем.
 
+## Single C# Syntax for All TFM (PolySharp)
+
+One codebase for net47/net48/net8.0 — no `#if` for language features. PolySharp 1.15.0 polyfills `System.Index`, `System.Range`, records, `init`, nullable annotations on net4x. See [`CLAUDE.md → PolySharp`](CLAUDE.md#polysharp--single-c-syntax-for-all-tfm).
+
+**Never downgrade modern syntax to fix build errors.** If `CS0518`/`CS0656` (`System.Index`/`System.Range` not defined) appears on net4x, the fix is in `Directory.Build.targets`: ensure `PolySharpExcludeGeneratedTypes` does not list `System.Index`/`System.Range` — do NOT rewrite `arr[^1]` → `arr[arr.Count - 1]` or `s[a..]` → `s.Substring(a)`.
+
 ## Slash Commands
 
 | Command | Description |

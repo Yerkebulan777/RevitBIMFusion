@@ -22,6 +22,21 @@ RevitBIMFusion is an Autodesk Revit add-in for BIM automation and design tools. 
 - NEVER use .NET 8.0-exclusive APIs without conditional compilation guards
 - NEVER assume only one framework will be used
 
+### PolySharp — Single C# Syntax for All TFM
+
+One codebase, no `#if` for language features. PolySharp 1.15.0 polyfills modern C# on net4x (net47, net48); net8.0 has these types in the BCL. Configured centrally in `Directory.Build.targets` and `Directory.Packages.props`.
+
+Use modern syntax freely — it compiles everywhere:
+- Range: `s[a..]`, `s[..b]`, `s[a..b]`
+- Index-from-end: `arr[^1]`
+- Records, `init` setters, nullable annotations, file-scoped namespaces, collection expressions `[..x]`
+
+**Do NOT fix `CS0518`/`CS0656` (`System.Index`/`System.Range` not defined) by rewriting syntax.** The fix is in `Directory.Build.targets`: `PolySharpExcludeGeneratedTypes` must NOT list `System.Index`/`System.Range`. Never downgrade `arr[^1]` → `arr[arr.Count - 1]` or `s[a..]` → `s.Substring(a)` — that splits the codebase across TFM.
+
+Only `OverloadResolutionPriorityAttribute` and `UnscopedRefAttribute` stay excluded (already in net8.0 BCL → avoid CS0436).
+
+`#if NET5_0_OR_GREATER` is for framework API differences only (e.g. `System.Drawing.Printing` vs `System.Drawing.Common`, missing Revit API `Span<T>` overloads) — never for language syntax.
+
 ## Build Commands
 
 ### Building

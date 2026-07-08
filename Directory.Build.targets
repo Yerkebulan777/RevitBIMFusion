@@ -1,8 +1,14 @@
 <Project>
 
-    <!-- Configure PolySharp exclusions for all net4x projects (net472, net48) to avoid conflicts with CsWin32 and manual polyfills -->
+    <!-- PolySharp polyfills modern C# on net4x (net47, net48): System.Index, System.Range,
+         records, init, nullable annotations. net8.0 has them in the BCL. This keeps one
+         codebase across all TFM — no #if for language features. See CLAUDE.md "PolySharp".
+
+         Only OverloadResolutionPriorityAttribute and UnscopedRefAttribute stay excluded
+         (already in net8.0 BCL → avoid CS0436 duplicate). Do NOT exclude System.Index /
+         System.Range — that breaks range syntax ([^1], [a..]) on net4x with CS0518/CS0656. -->
     <PropertyGroup Condition="$(TargetFramework.StartsWith('net4'))">
-        <PolySharpExcludeGeneratedTypes>System.Index;System.Range;System.Runtime.CompilerServices.OverloadResolutionPriorityAttribute;System.Diagnostics.CodeAnalysis.UnscopedRefAttribute</PolySharpExcludeGeneratedTypes>
+        <PolySharpExcludeGeneratedTypes>System.Runtime.CompilerServices.OverloadResolutionPriorityAttribute;System.Diagnostics.CodeAnalysis.UnscopedRefAttribute</PolySharpExcludeGeneratedTypes>
     </PropertyGroup>
 
     <!-- Add PolySharp for all projects targeting net4x to provide polyfills for record types and modern C# features -->
