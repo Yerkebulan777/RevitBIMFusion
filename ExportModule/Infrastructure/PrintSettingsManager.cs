@@ -140,9 +140,13 @@ public static class PrintSettingsManager
         printParams.MaskCoincidentLines = false;
         printParams.HideUnreferencedViewTags = true;
         printParams.ReplaceHalftoneWithThinLines = false;
-        printParams.MarginType = MarginType.PrinterLimit;
-        printParams.RasterQuality = RasterQualityType.High;
+
+        // Контракт Revit API: MarginType можно задать только когда PaperPlacement == Margins.
+        // Поэтому PaperPlacement присваиваем первым, затем MarginType.
         printParams.PaperPlacement = PaperPlacementType.Margins;
+        printParams.MarginType = MarginType.PrinterLimit;
+
+        printParams.RasterQuality = RasterQualityType.High;
         printParams.HiddenLineViews = HiddenLineViewsType.VectorProcessing;
     }
 
