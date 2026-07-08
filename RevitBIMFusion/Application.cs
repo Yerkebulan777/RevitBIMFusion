@@ -16,8 +16,6 @@ namespace RevitBIMFusion;
 
 public sealed class Application : ExternalApplication
 {
-    // Watchdog живёт всё время работы приложения: подписка на Idling происходит на UI-потоке в OnStartup,
-    // а не внутри обработчика Idling (что запрещено Revit API — см. InvalidOperationException в headless-режиме).
     private RevitProcessWatchdog? _watchdog;
 
     public override void OnStartup()

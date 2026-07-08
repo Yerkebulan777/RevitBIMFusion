@@ -11,9 +11,6 @@ public sealed class RevitProcessWatchdog : IDisposable
     private static readonly TimeSpan _timeout = TimeSpan.FromMinutes(30);
     private static readonly TimeSpan _pollInterval = TimeSpan.FromSeconds(30);
     private readonly Process _process = Process.GetCurrentProcess();
-    // Подписка/отписка идут через UIControlledApplication, т.к. конструктор вызывается из
-    // Application.OnStartup, где доступен только UIControlledApplication. UIApplication для
-    // закрытия захватывается из sender события Idling (это и есть UIApplication).
     private readonly UIControlledApplication _application;
     private UIApplication? _uiApplication;
     private DateTime _lastIdleTickUtc;

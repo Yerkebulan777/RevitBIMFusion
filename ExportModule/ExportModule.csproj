@@ -24,8 +24,12 @@
     <ItemGroup>
         <!-- M2.6 follow-up: Custom paper size detection (PrinterSettings/PaperSize/KnownPaperSize)
              для нестандартных форматов листов. Только net8.0-windows: на net47/net48
-             System.Drawing.Printing встроен в .NET Framework. -->
-        <PackageReference Include="System.Drawing.Common" Condition="'$(TargetFramework)' == 'net8.0-windows7.0'" PrivateAssets="all"/>
+             System.Drawing.Printing встроен в .NET Framework.
+             ВАЖНО: БЕЗ PrivateAssets. PrivateAssets="all" прятал зависимость из deps.json
+             потребителя и не копировал DLL в output add-in'а → FileNotFoundException
+             System.Drawing.Common 9.0.0.0 при AppServices.Initialize() (PaperSizeManager).
+             На net8.0 сборка — отдельный NuGet-пакет (не BCL), должна flow транзитивно. -->
+        <PackageReference Include="System.Drawing.Common" Condition="'$(TargetFramework)' == 'net8.0-windows7.0'"/>
     </ItemGroup>
 
     <ItemGroup>
