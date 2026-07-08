@@ -128,8 +128,11 @@ public static class PrintSettingsManager
     /// </summary>
     private static void ApplyQualityParameters(PrintParameters printParams)
     {
-        printParams.Zoom = 100;
+        // Внимание: порядок важен. set_Zoom выбрасывает InvalidOperationException,
+        // если ZoomType ещё не равен Zoom (по умолчанию у PDF-драйверов FitToPage).
+        // Поэтому сначала задаём ZoomType, затем — само значение Zoom.
         printParams.ZoomType = ZoomType.Zoom;
+        printParams.Zoom = 100;
         printParams.HideScopeBoxes = true;
         printParams.ViewLinksinBlue = false;
         printParams.HideCropBoundaries = true;
