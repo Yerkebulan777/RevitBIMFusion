@@ -12,6 +12,7 @@ public static class TitleBlockHelper
     public static Action? CropViewportsToTitleblock(Document doc, ViewSheet sheet, ILogger? logger = null)
     {
         BoundingBoxXYZ? tbBox = GetTitleBlockBoundingBox(doc, sheet, logger);
+
         if (tbBox is null)
         {
             return null;
@@ -26,36 +27,35 @@ public static class TitleBlockHelper
         // Сохраняем оригинальное состояние (CropBox + CropBoxActive) для restore
         var originalState = new Dictionary<ElementId, (BoundingBoxXYZ? CropBox, bool CropBoxActive)>();
 
-        using Transaction tx = new(doc, "Crop viewports to titleblock");
+        using Transaction trx = new(doc, "Crop viewports to titleblock");
 
-        if (tx.Start() != TransactionStatus.Started)
+        if (trx.Start() == TransactionStatus.Started)
         {
-            logger?.LogError("Sheet {Number}: failed to start transaction", sheet.SheetNumber);
-            return null;
-        }
-
-        try
-        {
-            foreach (ElementId vpId in viewportIds)
+            try
             {
-                ProcessViewportCrop(doc, sheet, vpId, tbBox, originalState, logger);
+                foreach (ElementId vpId in viewportIds)
+                {
+                    ProcessViewportCrop(doc, sheet, vpId, tbBox, originalState, logger);
+                }
+
+                _ = trx.Commit();
+
+                // Возвращаем делегат для restore
+                return () => RestoreViewStates(doc, originalState, logger);
             }
-
-            _ = tx.Commit();
-
-            // Возвращаем делегат для restore
-            return () => RestoreViewStates(doc, originalState, logger);
-        }
-        catch (Exception ex)
-        {
-            if (!tx.HasEnded())
+            catch (Exception ex)
             {
-                _ = tx.RollBack();
-            }
+                if (!trx.HasEnded())
+                {
+                    _ = trx.RollBack();
+                }
 
-            logger?.LogError(ex, "Sheet {Number}: failed to crop viewports", sheet.SheetNumber);
-            return null;
+                logger?.LogError(ex, "Sheet {Number}: failed to crop viewports", sheet.SheetNumber);
+                return null;
+            }
         }
+
+        return null;
     }
 
     private static BoundingBoxXYZ? GetTitleBlockBoundingBox(Document doc, ViewSheet sheet, ILogger? logger)
