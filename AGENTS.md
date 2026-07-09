@@ -21,7 +21,7 @@ One codebase for net47/net48/net8.0 — no `#if` for language features. PolyShar
 
 | Command | Description |
 |---------|-------------|
-| [`/build-all-revit`](.opencode/command/build-all-revit.md) | Run `dotnet format` and sequentially build `Debug.R19` → `Debug.R23` → `Debug.R26` with a conservative auto-fix loop for compile errors. Code **must** remain compatible with all three target frameworks (`net47`, `net48`, `net8.0-windows7.0`); `PolySharp` 1.15.0 polyfills are auto-injected on `net4x` only. |
+| [`/build-all-revit`](.kilo/command/build-all-revit.md) | Run `dotnet format` and sequentially build `Debug.R19` → `Debug.R23` → `Debug.R26` with a conservative auto-fix loop for compile errors. Code **must** remain compatible with all three target frameworks (`net47`, `net48`, `net8.0-windows7.0`); `PolySharp` 1.15.0 polyfills are auto-injected on `net4x` only. |
 
 <!-- gitnexus:start -->
 # GitNexus — Code Intelligence
@@ -59,11 +59,11 @@ Project indexed as **RevitBIMFusion** (1254 symbols, 2552 relationships, 102 exe
 
 | Task | Read this skill file |
 |------|---------------------|
-| Understand architecture / "How does X work?" | `.claude/skills/gitnexus/gitnexus-exploring/SKILL.md` |
-| Blast radius / "What breaks if I change X?" | `.claude/skills/gitnexus/gitnexus-impact-analysis/SKILL.md` |
-| Trace bugs / "Why is X failing?" | `.claude/skills/gitnexus/gitnexus-debugging/SKILL.md` |
-| Rename / extract / split / refactor | `.claude/skills/gitnexus/gitnexus-refactoring/SKILL.md` |
-| Tools, resources, schema reference | `.claude/skills/gitnexus/gitnexus-guide/SKILL.md` |
-| Index, status, clean, wiki CLI commands | `.claude/skills/gitnexus/gitnexus-cli/SKILL.md` |
+| Understand architecture / "How does X work?" | `.agents/skills/gitnexus/gitnexus-exploring/SKILL.md` |
+| Blast radius / "What breaks if I change X?" | `.agents/skills/gitnexus/gitnexus-impact-analysis/SKILL.md` |
+| Trace bugs / "Why is X failing?" | `.agents/skills/gitnexus/gitnexus-debugging/SKILL.md` |
+| Rename / extract / split / refactor | `.agents/skills/gitnexus/gitnexus-refactoring/SKILL.md` |
+| Tools, resources, schema reference | `.agents/skills/gitnexus/gitnexus-guide/SKILL.md` |
+| Index, status, clean, wiki CLI commands | `.agents/skills/gitnexus/gitnexus-cli/SKILL.md` |
 
 <!-- gitnexus:end -->

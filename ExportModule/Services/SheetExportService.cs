@@ -1,4 +1,3 @@
-using Autodesk.Revit.UI;
 using CommonUtils.Diagnostics;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Models;
@@ -24,18 +23,28 @@ public sealed class SheetExportService(ILogger<SheetExportService> logger)
 
         foreach (SheetModel sheet in sheets)
         {
-            if (TryExportSheet(sheet, exportSheet, errors))
+            try
             {
-                successCount++;
+                if (exportSheet(sheet))
+                {
+                    successCount++;
+                    continue;
+                }
+
+                failedCount++;
+                errors.AddError("Sheet '{0} - {1}': export returned false.", sheet.SheetNumber, sheet.SheetName);
+                logger.LogWarning("Sheet {SheetNumber}: export returned false", sheet.SheetNumber);
             }
-            else
+            catch (Exception ex)
             {
                 failedCount++;
+                errors.AddError("Sheet '{0} - {1}': {2}", sheet.SheetNumber, sheet.SheetName, ex.Message);
+                logger.LogWarning(ex, "Sheet {SheetNumber}: export failed", sheet.SheetNumber);
+            }
 
-                if (StopOnFirstError)
-                {
-                    break;
-                }
+            if (StopOnFirstError)
+            {
+                break;
             }
         }
 
@@ -46,24 +55,6 @@ public sealed class SheetExportService(ILogger<SheetExportService> logger)
         return new SheetExportBatchResult(successCount, total, skipped, errors);
     }
 
-    private bool TryExportSheet(SheetModel sheet, Func<SheetModel, bool> exportSheet, ErrorCollector errors)
-    {
-        try
-        {
-            if (exportSheet(sheet))
-            {
-                return true;
-            }
 
-            errors.AddError("Sheet '{0} - {1}': export returned false.", sheet.SheetNumber, sheet.SheetName);
-            logger.LogWarning("Sheet {SheetNumber}: export returned false", sheet.SheetNumber);
-            return false;
-        }
-        catch (Exception ex)
-        {
-            errors.AddError("Sheet '{0} - {1}': {2}", sheet.SheetNumber, sheet.SheetName, ex.Message);
-            logger.LogWarning(ex, "Sheet {SheetNumber}: export failed", sheet.SheetNumber);
-            return false;
-        }
-    }
+
 }

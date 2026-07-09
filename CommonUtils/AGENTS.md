@@ -20,8 +20,8 @@ Shared infra: logging + file utils. Used by all modules.
 | `PathValidator` | `IsValidFilePath(path)` — path validity check |
 | `PathNormalizer` | `SanitizeForLog`, `GetSafeFileName`, `GetAsciiSafeFileName` — cross-platform name/log normalization |
 | `DirectoryLocator` | Section export paths, dir creation, color-mode detection, shared `PDF`/`DWG`/`NWC`/`IFC`/`DATA` folder map |
-| `FileCleaner` | Best-effort single-file delete + age-based log cleanup |
-| `FileValidator` | Bounded retry until output file exists, non-empty, not locked |
+| `FileCleaner` | `DeleteExistsFile`, `CleanupFilesByAge` — best-effort file delete + age-based log cleanup |
+| `FileValidator` | `Verify`, `VerifyFileWithRetry` — bounded retry until output file exists, non-empty, not locked |
 
 ## Diagnostics (`Diagnostics/`)
 
@@ -29,7 +29,7 @@ Shared infra: logging + file utils. Used by all modules.
 |-------|---------|
 | `ErrorCollector` | Generic StringBuilder error accumulator. `AddError(msg)` / `AddError(format, args)` (InvariantCulture), `HasErrors`, `Count`, `ToStringWithSummary(summary)`. No Revit deps — usable anywhere. |
 
-## Miscellaneous
+## Helpers (`Helpers/`)
 
 | Class | Purpose |
 |-------|---------|
@@ -41,7 +41,7 @@ In-house file logger for `net47`, `net48`, `net8.0-windows7.0`.
 
 | Type | Purpose |
 |------|---------|
-| `LogManager` | Static facade. `Configure(dir)` sets up single file logger; `ResolveLogger()` returns `AppLogger`; `Shutdown()` releases it. |
+| `LogManager` | Static facade. `InitializeForTask(taskFilePath)` switches all categories to a per-task log file; `ResolveLogger()` returns `AppLogger`; `CleanupOldLogs` removes aged logs; `Shutdown()` releases the logger. |
 | `AppLogger` | Synchronous thread-safe file writer (`CommonUtils.Logging` backend). Each record appended + flushed immediately — logs visible during live Revit session. Flat layout: `{longdate} [{LEVEL}] {logger}: {message}{exception?newline+exception}`. |
 | `BimMelLogger` | `ILogger` adapter routing one category's records to single `AppLogger`. |
 | `LoggerFactory` | `CreateLogger<T>()` returns cached `ILogger<T>` per type (static generic field). `CreateLogger(string)` for static classes that cannot be used as `ILogger<T>` categories. |

@@ -1,9 +1,3 @@
-Файл — это вывод, ожидаемый от навыка compress. Вывожу исправленный вариант с тремя правками:
-
-1. `try` — восстановить "не в каждом `try`" в конце bullet Лог-сообщения
-2. `SynchronizationContext` — восстановить в bullet async void в Code Quality  
-3. `StringBuilder` + `string.Join` — восстановить конец bullet StringBuilder в Code Quality
-
 # C# Coding Style Guide
 
 ## Programming Priorities

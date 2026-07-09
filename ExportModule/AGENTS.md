@@ -35,11 +35,13 @@ TaskExecutor
 
 | Type | Processor | Output |
 |------|-----------|--------|
-| PDF | `PrinterPdfProcessor` | `03_PDF/{RevitFileName}.pdf` |
-| DWG | `DwgExportProcessor` | `02_DWG/{RevitFileName}/*.dwg` |
+| PDF | `PrinterPdfProcessor` : `SheetProcessorBase` | `03_PDF/{RevitFileName}.pdf` |
+| DWG | `DwgExportProcessor` : `SheetProcessorBase` | `02_DWG/{RevitFileName}/*.dwg` |
 | NWC | `NwcExportProcessor` | `05_NWC/{RevitFileName}.nwc` |
 | IFC | `IfcExportProcessor` | `06_IFC/{RevitFileName}.ifc` |
 | DATA | `DataExportProcessor` | `07_DATA/{RevitFileName}.md` |
+
+`SheetProcessorBase` is the shared abstract base for sheet-based processors (PDF, DWG): per-sheet loop, error accumulation, print settings.
 
 `ExportRequest.ExportDirectory` sole format-path implementation. `DirectoryLocator.GetBaseDirectory` selects nearest ancestor with known section suffix; fallback: RVT file directory.
 
@@ -54,6 +56,16 @@ TaskExecutor
 | `VirtualPrinterBase` | Abstract base: `Initialize(outputDirectory)` + `ResetToDefaults()` via registry |
 | `Pdf24VirtualPrinter` | Configures PDF24 `autoSave` mode (`SOFTWARE\PDF24\Services\`); uses `$fileName` template, disables dialogs |
 | `PdfCreatorVirtualPrinter` | Configures pdfforge PDFCreator headless (`SOFTWARE\pdfforge\PDFCreator\Settings`); enables AutoSave with overwrite, disables open-in-viewer |
+
+### Print Infrastructure
+
+| Class | Purpose |
+|-------|---------|
+| `VirtualPrinterQueue` | Mutex-based printer acquisition: one global named mutex per printer queue |
+| `PrintSettingsManager` | Revit PrintManager configuration, color mode, named print settings |
+| `PaperSizeManager` | WinSpool paper size lookup and creation with micrometer tolerance |
+| `SheetFormatGrouper` | Groups sheets by ISO/extended format + orientation |
+| `SheetFormatGroup` | DTO: format group with `FormatName`, dimensions, `Orientation`, `Sheets` |
 
 ### Win32 Printer API
 
@@ -74,8 +86,8 @@ TaskExecutor
 
 ## NWC and DATA
 
-- NWC uses intentional Levenshtein matching for `3DNavisView`; users may mistype manually named Revit view.
-- DATA streams collected elements into category/type groups; no complete `Element`/`ElementSummary` lists.
+- NWC uses intentional Levenshtein matching for `3DNavisView`; users may mistype manually named Revit view. `NwcViewService` manages 3D view lifecycle for export.
+- DATA streams collected elements into category/type groups via `ElementDataAggregator`; `ElementDataExporter` collects elements and writes Markdown to `07_DATA/`. No complete `Element`/`ElementSummary` lists.
 
 ## Add a Format
 

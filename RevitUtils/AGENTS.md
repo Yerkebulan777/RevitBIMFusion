@@ -30,13 +30,13 @@ Files may be required for compatibility with older projects.
 - Extension-метод с отброшенным `this`-получателем (`_`):
 
   ```csharp
-  // ✗ — не extension-метод, а статический вызов, наряженный под extension
-  public static THandler ResolveHandler<THandler>(this ExternalCommandData _)
-      where THandler : class, ICommandHandler
-      => HandlerRegistry.Resolve<THandler>();
-  ```
+   // ✗ — не extension-метод, а статический вызов, наряженный под extension
+   public static THandler ResolveHandler<THandler>(this ExternalCommandData _)
+       where THandler : class, IApplicationCommandHandler
+       => HandlerRegistry.Resolve<THandler>();
+   ```
 
-  Это wrapper-метод, притворяющийся extension-методом. Перепишите как прямой вызов `HandlerRegistry.Resolve<THandler>()` в `RevitCommand.ExecuteCore` или подобном — и замените extension на `using static HandlerRegistry;` или прямую ссылку.
+   Это wrapper-метод, притворяющийся extension-методом. Перепишите как прямой вызов `HandlerRegistry.Resolve<THandler>()` — и замените extension на прямую ссылку.
 
 - Wrapper-метод с типом возврата, совпадающим с типом свойства, и без добавленной логики: `public static ElementId GetSortingParameterId(BrowserOrganization org) => org.SortingParameterId;` — inline в единственный call site, удалите метод.
 
@@ -117,8 +117,10 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
 | `ViewHelper` | Find views by type, name, level |
 | `SheetModelHelper` | Build `SheetModel` from sheets |
 | `ScheduleHelper` | Schedule export and schedule helpers |
+| `TitleBlockHelper` | Crop viewports to title block bounds, hide elements outside title block |
 | `SheetModel` | DTO: sheet + placed views |
 | `SheetSortingService` / `SheetBrowserComparer` | Sorts sheets by Project Browser order (folder groups → sorting parameter → sheet number → name); conditional compilation selects the current R2026 parameter-path API |
+| `FolderOptions` | DTO: browser folder parameter ID for sorting |
 | `BrowserOrganizationExtensions` | Reconstructs Project Browser grouping rules from `BrowserOrganization` |
 
 ## Families and Types
@@ -203,6 +205,6 @@ Intentional differences:
 
 | Class | Purpose |
 |-------|---------|
-| `RevitFileHelper` | Revit file helpers: path parsing, version checks |
+| `RevitFileHelper` | Revit file helpers: path parsing, version checks, `CloseRevitApplication` |
 | `FilePathHelper` | Export file paths |
-| `ClashHelper` | Geometric clash detection |
+| `ClashHelper` | MEP geometric clash detection (`internal`) |

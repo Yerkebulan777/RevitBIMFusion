@@ -87,49 +87,13 @@ To add a new module:
 2. Add a project reference to `RevitBIMFusion.csproj`.
 3. Construct the module services/processors in `AppServices.Initialize()`.
 4. Register handler creation in `AppServices.ResolveHandlerType(...)`.
-5. Add a dispatched command and ribbon button in the host.### Command Pattern
+5. Add a dispatched command and ribbon button in the host.
 
-Commands follow a dispatch pattern separating Revit API plumbing from business logic.
+### Command Pattern
 
-Two base classes exist depending on whether the command needs an open document.
+Commands follow a dispatch pattern separating Revit API plumbing from business logic. The sole active pattern is the dispatched command that opens its own document (`RevitApplicationCommand<THandler>` + `IApplicationCommandHandler`).
 
-#### 1a. Dispatched Command — opens its own document
-
-The only current pattern in this codebase (used by `WorkerCommand`). Requires **no** active UI document:
-
-1. **Dispatched Command** (in `RevitBIMFusion/Commands/Dispatched/`):
-   - Inherits `RevitApplicationCommand<THandler>`
-   - Decorated with `[Transaction(TransactionMode)]` + `[Regeneration(RegenerationOption)]` from `Autodesk.Revit.Attributes` (Revit requires these exact types via reflection)
-   - Resolves the handler through `HandlerRegistry`, which is initialized by `AppServices`
-
-2. **Command Handler** (in module's `Commands/` folder):
-   - Implements `IApplicationCommandHandler`
-   - Receives dependencies via constructor injection
-   - Contains business logic in `Execute(ExternalCommandData, out string)` method
-   - Returns `Result.Succeeded`, `Result.Failed`, or `Result.Cancelled`
-
-Example:
-```csharp
-// In RevitBIMFusion/Commands/Dispatched/
-[Transaction(TransactionMode.Manual)]
-[Regeneration(RegenerationOption.Manual)]
-public sealed class WorkerCommand : RevitApplicationCommand<WorkerCommandHandler>;
-
-// In YourModule/Commands/
-public sealed class MyHandler(ILogger<MyHandler> logger) : IApplicationCommandHandler
-{
-    public Result Execute(ExternalCommandData commandData, out string message)
-    {
-        // commandData.Application — open documents yourself via OpenAndActivateDocument
-        message = "Success";
-        return Result.Succeeded;
-    }
-}
-```
-
-#### 1b. Document-dependent command (legacy, currently absent)
-
-Currently absent. See [`Docs/Architecture.md`](Docs/Architecture.md) for context.
+> Full description, code examples, and legacy variants: [`Docs/Architecture.md` → Command Pattern](Docs/Architecture.md#command-pattern).
 
 ### Composition
 - Services are wired explicitly in `AppServices`; there is no active `Microsoft.Extensions.DependencyInjection` container.
@@ -155,7 +119,7 @@ Currently absent. See [`Docs/Architecture.md`](Docs/Architecture.md) for context
 - **RevitUtils**: Revit API helpers and extension methods
 
 ### Feature Modules
-- **ExportModule**: Export to various formats (PDF, DWG, NWC) via `ExportCoordinator` + `IExportProcessor` implementations
+- **ExportModule**: Export to various formats (PDF, DWG, NWC, IFC, DATA) via `ExportCoordinator` + `IExportProcessor` implementations
 - **WorkerBridge**: BIM Worker contract implementation (`TaskFile` / `ResultFile` XML; see [`Docs/BimPluginContract.md`](Docs/BimPluginContract.md)); production executor `TaskExecutor` in host (`RevitBIMFusion/Infrastructure/Worker/`)
 
 ## Key Configuration Files
@@ -164,6 +128,7 @@ Currently absent. See [`Docs/Architecture.md`](Docs/Architecture.md) for context
 - **Directory.Packages.props**: Centralized NuGet package version management
 - **Directory.Build.targets**: Common build targets
 - **RevitBIMFusion.addin**: Revit add-in manifest
+- **.editorconfig**: Code formatting rules (line length, naming, indentation) — enforced by `dotnet format`
 
 ## Development Guidelines
 
@@ -196,47 +161,4 @@ Each module has its own `AGENTS.md` — load only what's relevant to the task to
 - [`Docs/Architecture.md`](Docs/Architecture.md) — solution structure, startup flow, command pattern
 - [`Docs/BimPluginContract.md`](Docs/BimPluginContract.md) — TaskFile/ResultFile XML contract (WorkerBridge)
 
-<!-- gitnexus:start -->
-# GitNexus — Code Intelligence
-
-This project is indexed by GitNexus as **RevitBIMFusion** (1254 symbols, 2553 relationships, 102 execution flows). Use the GitNexus MCP tools to understand code, assess impact, and navigate safely.
-
-> Index stale? Run `node .gitnexus/run.cjs analyze` from the project root — it auto-selects an available runner. No `.gitnexus/run.cjs` yet? `npx gitnexus analyze` (npm 11 crash → `npm i -g gitnexus`; #1939).
-
-## Always Do
-
-- **MUST run impact analysis before editing any symbol.** Before modifying a function, class, or method, run `impact({target: "symbolName", direction: "upstream"})` and report the blast radius (direct callers, affected processes, risk level) to the user.
-- **MUST run `detect_changes()` before committing** to verify your changes only affect expected symbols and execution flows. For regression review, compare against the default branch: `detect_changes({scope: "compare", base_ref: "master"})`.
-- **MUST warn the user** if impact analysis returns HIGH or CRITICAL risk before proceeding with edits.
-- When exploring unfamiliar code, use `query({search_query: "concept"})` to find execution flows instead of grepping. It returns process-grouped results ranked by relevance.
-- When you need full context on a specific symbol — callers, callees, which execution flows it participates in — use `context({name: "symbolName"})`.
-- For security review, `explain({target: "fileOrSymbol"})` lists taint findings (source→sink flows; needs `analyze --pdg`).
-
-## Never Do
-
-- NEVER edit a function, class, or method without first running `impact` on it.
-- NEVER ignore HIGH or CRITICAL risk warnings from impact analysis.
-- NEVER rename symbols with find-and-replace — use `rename` which understands the call graph.
-- NEVER commit changes without running `detect_changes()` to check affected scope.
-
-## Resources
-
-| Resource | Use for |
-|----------|---------|
-| `gitnexus://repo/RevitBIMFusion/context` | Codebase overview, check index freshness |
-| `gitnexus://repo/RevitBIMFusion/clusters` | All functional areas |
-| `gitnexus://repo/RevitBIMFusion/processes` | All execution flows |
-| `gitnexus://repo/RevitBIMFusion/process/{name}` | Step-by-step execution trace |
-
-## CLI
-
-| Task | Read this skill file |
-|------|---------------------|
-| Understand architecture / "How does X work?" | `.claude/skills/gitnexus/gitnexus-exploring/SKILL.md` |
-| Blast radius / "What breaks if I change X?" | `.claude/skills/gitnexus/gitnexus-impact-analysis/SKILL.md` |
-| Trace bugs / "Why is X failing?" | `.claude/skills/gitnexus/gitnexus-debugging/SKILL.md` |
-| Rename / extract / split / refactor | `.claude/skills/gitnexus/gitnexus-refactoring/SKILL.md` |
-| Tools, resources, schema reference | `.claude/skills/gitnexus/gitnexus-guide/SKILL.md` |
-| Index, status, clean, wiki CLI commands | `.claude/skills/gitnexus/gitnexus-cli/SKILL.md` |
-
-<!-- gitnexus:end -->
+> **GitNexus code intelligence tools** (impact analysis, context, query, rename): see [`AGENTS.md` → GitNexus](AGENTS.md).

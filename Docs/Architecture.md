@@ -4,23 +4,23 @@
 
 ```
 RevitBIMFusion.sln
-в”њв”Ђв”Ђ RevitBIMFusion/          # Host: entry point, AppServices, ribbon, dispatched commands
-в”њв”Ђв”Ђ CommonUtils/             # Infrastructure: logging and file utilities
-в”њв”Ђв”Ђ RevitUtils/              # Infrastructure: commands + Revit API helpers
-в”њв”Ђв”Ђ ExportModule/            # Feature module: PDF/DWG/NWC/IFC/DATA export
-в””в”Ђв”Ђ WorkerBridge/            # Bridge adapter: XML contract tasks (TaskFile/ResultFile)
+├── RevitBIMFusion/          # Host: entry point, AppServices, ribbon, dispatched commands
+├── CommonUtils/             # Infrastructure: logging and file utilities
+├── RevitUtils/              # Infrastructure: commands + Revit API helpers
+├── ExportModule/            # Feature module: PDF/DWG/NWC/IFC/DATA export
+└── WorkerBridge/            # Bridge adapter: XML contract tasks (TaskFile/ResultFile)
 ```
 
 The structure is intentionally flat: all five projects are at the solution root. Host / Module / Bridge / Infrastructure are conceptual categories, not folder names. If the project later gains another bridge or several feature modules, introduce `Bridges/` and `Modules/` folders.
 
 ## Project Categories
 
-| Category | Project | Purpose | Identifiers |
-|----------|---------|---------|-------------|
-| Host | `RevitBIMFusion/` | Add-in entry point, manual composition root, single `Worker` ribbon button | Implements `IExternalApplication`; contains `AppServices.Initialize()` |
-| Module | `ExportModule/` | PDF/DWG/NWC/IFC/DATA processors reachable through `ExportCoordinator` | No ribbon buttons of its own; reached only through the Worker |
-| Bridge | `WorkerBridge/` | Adapter to an external system through `TaskFile`/`ResultFile` | Implements a transport/protocol boundary, not a Revit operation itself |
-| Infrastructure | `CommonUtils/`, `RevitUtils/` | Stateless helpers and primitives | No own dispatched commands or ribbon buttons |
+| Category   | Project                  | Purpose                                                                      | Identifiers |
+|------------|--------------------------|------------------------------------------------------------------------------|-------------|
+| Host       | `RevitBIMFusion/`        | Add-in entry point, manual composition root, single `Worker` ribbon button   | Implements `IExternalApplication`; contains `AppServices.Initialize()` |
+| Module     | `ExportModule/`          | PDF/DWG/NWC/IFC/DATA processors reachable through `ExportCoordinator`         | No ribbon buttons of its own; reached only through the Worker |
+| Bridge     | `WorkerBridge/`          | Adapter to an external system through `TaskFile`/`ResultFile`                | Implements a transport/protocol boundary, not a Revit operation itself |
+| Infrastructure | `CommonUtils/`, `RevitUtils/` | Stateless helpers and primitives                          | No own dispatched commands or ribbon buttons |
 
 Module projects are conceptual boundaries. Runtime wiring is centralized in the host composition root instead of distributed registration methods.
 
@@ -32,15 +32,7 @@ Services are wired explicitly in the host composition root. Scrutor is not used.
 
 ## Target Frameworks
 
-| Revit | Framework | Configuration | Define |
-|-------|-----------|---------------|--------|
-| 2019 | .NET Framework 4.7 | R19 | `REVIT2019` |
-| 2023 | .NET Framework 4.8 | R23 | `REVIT2023` |
-| 2024 | .NET Framework 4.8 | R24 | `REVIT2024` |
-| 2025 | .NET 8.0-windows | R25 | `REVIT2025` |
-| 2026 | .NET 8.0-windows | R26 | `REVIT2026` |
-
-All code must compile on the three key platforms: .NET Framework 4.7 (R19), .NET Framework 4.8 (R23), and .NET 8.0-windows (R26). Use `#if NET5_0_OR_GREATER` only when platform APIs actually differ.Build commands, configurations, and cross-target coding rules: [`CLAUDE.md`](../CLAUDE.md).
+> See [`CLAUDE.md` → ⚠️ CRITICAL: Cross-Platform Compatibility](../CLAUDE.md) for the full framework mapping, build commands, and coding rules.
 
 CI/CD: `.github/workflows/build.yml` — matrix build on `Debug.R19`, `Debug.R23`, `Debug.R26`.
 
@@ -48,21 +40,21 @@ CI/CD: `.github/workflows/build.yml` — matrix build on `Debug.R19`, `Debug.R23
 
 ```
 Revit loads the add-in
-  в””в”Ђ Application.OnStartup()
-       в”њв”Ђ AssemblyResolver.Install()         -> RevitUtils.Hosting; MUST run first
-       в”њв”Ђ AppServices.Initialize()           -> services + HandlerRegistry resolver
-       в””в”Ђ RibbonPanelBuilder.Create()        -> single Worker ribbon button
+  └── Application.OnStartup()
+       ├── AssemblyResolver.Install()         -> RevitUtils.Hosting; MUST run first
+       ├── AppServices.Initialize()           -> services + HandlerRegistry resolver
+       └── RibbonPanelBuilder.Create()        -> single Worker ribbon button
 ```
 
-> `AssemblyResolver.Install()` runs before `AppServices.Initialize()` вЂ” the composition root pulls in `Microsoft.Extensions.Logging`, which another add-in may have already loaded at an incompatible version. Details: [`RevitUtils/AGENTS.md в†’ Hosting`](../RevitUtils/AGENTS.md).
+> `AssemblyResolver.Install()` runs before `AppServices.Initialize()` — the composition root pulls in `Microsoft.Extensions.Logging`, which another add-in may have already loaded at an incompatible version. Details: [`RevitUtils/AGENTS.md` → Hosting](../RevitUtils/AGENTS.md).
 >
-> The dispatched command (`WorkerCommand`) runs inside a `ToolkitResolveScope` (see [`RevitUtils/AGENTS.md в†’ Commands`](../RevitUtils/AGENTS.md#commands)).
+> The dispatched command (`WorkerCommand`) runs inside a `ToolkitResolveScope` (see [`RevitUtils/AGENTS.md` → Commands](../RevitUtils/AGENTS.md#commands)).
 
 ## Command Pattern
 
 Each command has two classes. The sole active pattern in this codebase is the variant that opens its own document.
 
-### Dispatched Command вЂ” opens its own document (only current pattern)
+### Dispatched Command — opens its own document (only current pattern)
 
 Use when the command must run without a pre-opened project (e.g. `WorkerCommand`):
 
@@ -105,11 +97,11 @@ Each module is a separate C# project. Modules are wired in `AppServices.Initiali
 
 Typical effective lifetimes:
 
-| Type | Lifetime |
-|------|----------|
-| Command handler | Created per command execution |
-| Stateless executor / coordinator | Reused for the host lifetime |
-| Short-lived service | Constructed explicitly by `AppServices` |
+| Type                          | Lifetime                                   |
+|-------------------------------|--------------------------------------------|
+| Command handler               | Created per command execution              |
+| Stateless executor / coordinator | Reused for the host lifetime             |
+| Short-lived service           | Constructed explicitly by `AppServices`     |
 
 ## CommandContext (legacy)
 
@@ -123,7 +115,7 @@ Do not use static `Context.UiApplication` from Nice3point.Revit.Toolkit.
 - Startup records use `RevitBIMFusion.log`; a parsed task switches every category to `Logs/{RevitFileName}_{CommandText}_{CommandId}.log`.
 - `CommonUtils.Logging` backend: `AppLogger` appends each record synchronously through `BimMelLogger` (`ILogger` adapter).
 
-Logging conventions (structured placeholders, levels, rules): [`CLAUDE.md в†’ Logging`](../CLAUDE.md).
+Logging conventions (structured placeholders, levels, rules): [`CODESTYLEGUIDE.md` → Logging](../CODESTYLEGUIDE.md#logging).
 
 ## Feature Modules
 
@@ -133,7 +125,7 @@ Exports PDF, DWG, NWC, IFC, and aggregated DATA Markdown. Reachable only through
 
 - **Processors:** one `IExportProcessor` implementation per supported format.
 - **Orchestration:** `ExportCoordinator` selects the processor by `ExportType`.
-- **Adding a format:** Implement `IExportProcessor` в†’ add `ExportType` value в†’ register in `AppServices.Initialize()` в†’ add to `TaskExecutor._commandMap`. No ribbon button needed.
+- **Adding a format:** Implement `IExportProcessor` → add `ExportType` value → register in `AppServices.Initialize()` → add to `TaskExecutor._commandMap`. No ribbon button needed.
 
 > Detailed structure, print pipeline, and per-group flow: [`ExportModule/AGENTS.md`](../ExportModule/AGENTS.md).
 
@@ -145,10 +137,10 @@ Accepts tasks through the XML contract (`TaskFile` / `ResultFile`). Full specifi
 
 ```
 WorkerCommand
-  в””в”Ђ WorkerCommandHandler
-       в”њв”Ђ TaskFileParser
-       в”њв”Ђ IBimTaskExecutor
-       в””в”Ђ ResultFileWriter
+  └── WorkerCommandHandler
+       ├── TaskFileParser
+       ├── IBimTaskExecutor
+       └── ResultFileWriter
 ```
 
 `TaskExecutor` lives in `RevitBIMFusion/Infrastructure/Worker/` and delegates to `ExportCoordinator`. `AppServices.Initialize()` constructs it directly; production has no configuration switch or alternate executor.
@@ -161,6 +153,6 @@ WorkerBridge is a bridge, not a feature module. It adapts an external system to 
 2. Add `<ProjectReference>` in `RevitBIMFusion.csproj`.
 3. Construct required services/processors in `AppServices.Initialize()`.
 4. Add handler creation to `AppServices.ResolveHandlerType(...)`.
-5. If the module needs its own UI surface, create a dispatched command in `RevitBIMFusion/Commands/Dispatched/` and a button in `RibbonPanelBuilder`. **The host no longer ships per-format ribbon buttons** вЂ” formats are added by extending `TaskExecutor._commandMap` and `ExportType`, not by adding new buttons.
+5. If the module needs its own UI surface, create a dispatched command in `RevitBIMFusion/Commands/Dispatched/` and a button in `RibbonPanelBuilder`. **The host no longer ships per-format ribbon buttons** — formats are added by extending `TaskExecutor._commandMap` and `ExportType`, not by adding new buttons.
 
 The single current dispatched command, ribbon button, and host wiring are documented in [`RevitBIMFusion/AGENTS.md`](../RevitBIMFusion/AGENTS.md).
