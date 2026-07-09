@@ -1,3 +1,4 @@
+using Autodesk.Revit.UI;
 using CommonUtils.Diagnostics;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Models;
@@ -40,11 +41,7 @@ public sealed class SheetExportService(ILogger<SheetExportService> logger)
 
         int skipped = total - successCount - failedCount;
 
-        if (total > 0)
-        {
-            logger.LogInformation("Sheets: ok {Success}/{Total}, failed {Failed}, skipped {Skipped}",
-                successCount, total, failedCount, skipped);
-        }
+        logger.LogInformation("Sheets: ok {Success}/{Total}", successCount, total);
 
         return new SheetExportBatchResult(successCount, total, skipped, errors);
     }

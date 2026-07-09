@@ -25,50 +25,48 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
 
     protected override ExportResult ExportCore(Document doc, IReadOnlyCollection<SheetModel> sheets, ExportRequest request)
     {
+        // RevitFileName один и тот же файл не может быть одновременно открыт для печати.
+        string tempDir = DirectoryLocator.EnsureCreated(Path.Combine(Path.GetTempPath(), $"{request.RevitFileName}"));
+
         // Инвариант: весь прогон держит один забронированный принтер.
         using var queue = VirtualPrinterQueue.TryAcquire(out string failureReason);
 
-        if (queue is null)
+        if (queue is not null)
         {
-            return ExportResult.Failure(failureReason);
-        }
+            logger.LogInformation("PDF temp: {TempDir}", tempDir);
 
-        // RevitFileName защищает от параллельного экспорта того же файла через другой принтер так как один и тот же файл не может быть одновременно открыт для печати.
-        string tempDir = DirectoryLocator.EnsureCreated(Path.Combine(Path.GetTempPath(), $"{request.RevitFileName}"));
+            var errors = new ErrorCollector();
 
-        logger.LogInformation("PDF temp: {TempDir}", tempDir);
+            VirtualPrinterBase printer = queue.Printer;
+            string printerName = printer.VirtualPrinterName;
 
-        var errors = new ErrorCollector();
+            // SelectNewPrintDriver сбрасывает InSession.
+            SetupPrintManager(doc, printer, tempDir);
 
-        VirtualPrinterBase printer = queue.Printer;
-        string printerName = printer.VirtualPrinterName;
+            PrintSettingsManager.SetColorMode(doc, request.IsColorEnabled, printerName);
 
-        // SelectNewPrintDriver сбрасывает InSession.
-        SetupPrintManager(doc, printer, tempDir);
+            IReadOnlyList<SheetFormatGroup> groups = SheetFormatGrouper.Group(sheets, logger);
 
-        PrintSettingsManager.SetColorMode(doc, request.IsColorEnabled, printerName);
-
-        IReadOnlyList<SheetFormatGroup> groups = SheetFormatGrouper.Group(sheets, logger);
-
-        try
-        {
-            foreach (SheetFormatGroup group in groups)
-            {
-                PrintFormatGroup(doc, printerName, group, tempDir, errors);
-            }
-
-            // TempFilePath ставится только при успешной печати листа.
-            List<SheetModel> printed = [.. sheets.Where(s => s.TempFilePath is not null)];
-
-            return MergeAndReturn(doc, request, sheets.Count, printed, errors);
-        }
-        finally
-        {
-            printer.ResetToDefaults();
             try
-            { Directory.Delete(tempDir, recursive: true); }
-            catch (IOException ex) { logger.LogWarning(ex, "Temp cleanup failed: {Dir}", tempDir); }
+            {
+                foreach (SheetFormatGroup group in groups)
+                {
+                    PrintFormatGroup(doc, printerName, group, tempDir, errors);
+                }
+
+                // TempFilePath ставится только при успешной печати листа.
+                List<SheetModel> printed = [.. sheets.Where(s => s.TempFilePath is not null)];
+
+                return MergeAndReturn(doc, request, sheets.Count, printed, errors);
+            }
+            finally
+            {
+                printer.ResetToDefaults();
+                Directory.Delete(tempDir, recursive: true);
+            }
         }
+
+        return ExportResult.Failure(failureReason);
     }
 
     private void SetupPrintManager(Document doc, VirtualPrinterBase printer, string tempPath)
@@ -81,8 +79,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
 
         printer.Initialize(tempPath);
 
-        logger.LogInformation("Print ready: {Driver}, file={PrintToFile}",
-            printManager.PrinterName, printManager.PrintToFile);
+        logger.LogInformation("Print ready: {Driver}, file={PrintToFile}", printManager.PrinterName, printManager.PrintToFile);
     }
 
     private void PrintFormatGroup(Document doc, string printerName, SheetFormatGroup group, string tempPath, ErrorCollector errors)
@@ -91,14 +88,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
         {
             PrintSettingsManager.SetupPrintSetting(doc, group, paperSize!, printerName);
 
-            SheetExportBatchResult result = sheetExportService.ExportSheets(group.Sheets,
-                sheet => TryPrintSingleSheet(sheet, doc, tempPath));
-
-            if (result.SkippedCount > 0)
-            {
-                logger.LogWarning("Format {Format}: stopped, skipped {Skipped}/{Total}",
-                    group.FormatName, result.SkippedCount, result.TotalCount);
-            }
+            SheetExportBatchResult result = sheetExportService.ExportSheets(group.Sheets, sheet => TryPrintSingleSheet(sheet, doc, tempPath));
 
             if (result.Errors.HasErrors)
             {
@@ -112,49 +102,38 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
         }
     }
 
-    private bool TryPrintSingleSheet(SheetModel sheet, Document doc, string tempPath)
+    private bool TryPrintSingleSheet(SheetModel sheet, Document doc, string tempDir)
     {
-        if (doc.GetElement(sheet.ElementId) is not ViewSheet viewSheet)
+        if (doc.GetElement(sheet.ElementId) is ViewSheet viewSheet)
         {
-            // Лист мог быть удалён после сбора.
-            logger.LogWarning("Sheet {SheetNumber}: not ViewSheet ({Id})", sheet.SheetNumber, sheet.ElementId);
-            return false;
-        }
+            logger.LogInformation("Sheet {Number}: crop", sheet.SheetNumber);
 
-        logger.LogInformation("Sheet {Number}: crop", sheet.SheetNumber);
+            Action? restoreCrops = TitleBlockHelper.CropViewportsToTitleblock(doc, viewSheet, logger);
+            TitleBlockHelper.HideElementsOutsideTitleblock(doc, viewSheet, logger);
 
-        Action? restoreCrops = TitleBlockHelper.CropViewportsToTitleblock(doc, viewSheet, logger);
-        TitleBlockHelper.HideElementsOutsideTitleblock(doc, viewSheet, logger);
-
-        try
-        {
-            string safeNumber = PathNormalizer.GetAsciiSafeFileName(sheet.SheetNumber);
+            string safeNum = PathNormalizer.GetAsciiSafeFileName(sheet.SheetNumber);
             string safeName = PathNormalizer.GetAsciiSafeFileName(sheet.SheetName);
+            string tempFile = Path.Combine(tempDir, $"{safeNum}-{safeName}.pdf");
 
-            string tempFile = Path.Combine(tempPath, $"{safeNumber}_{safeName}.pdf");
-
-            PrintManager printManager = doc.PrintManager;
-            printManager.PrintToFileName = tempFile;
-
-            if (!printManager.SubmitPrint(viewSheet))
+            try
             {
-                logger.LogWarning("Sheet {SheetNumber}: print failed", sheet.SheetNumber);
-                return false;
-            }
+                PrintManager printManager = doc.PrintManager;
+                printManager.PrintToFileName = tempFile;
 
-            if (!FileValidator.VerifyFileWithRetry(tempFile, logger))
+                if (printManager.SubmitPrint(viewSheet) && FileValidator.VerifyFileWithRetry(tempFile, logger))
+                {
+                    sheet.TempFilePath = tempFile;
+                    return true;
+                }
+            }
+            finally
             {
-                logger.LogWarning("Sheet {SheetNumber}: PDF missing", sheet.SheetNumber);
-                return false;
+                restoreCrops?.Invoke();
             }
+        }
 
-            sheet.TempFilePath = tempFile;
-            return true;
-        }
-        finally
-        {
-            restoreCrops?.Invoke();
-        }
+        logger.LogWarning("Sheet {SheetNumber}: print failed", sheet.SheetNumber);
+        return false;
     }
 
     private ExportResult MergeAndReturn(Document doc, ExportRequest request, int totalSheetCount, List<SheetModel> printed, ErrorCollector errors)
