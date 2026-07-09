@@ -108,27 +108,24 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
         {
             logger.LogInformation("Sheet {Number}: crop", sheet.SheetNumber);
 
-            Action? restoreCrops = TitleBlockHelper.CropViewportsToTitleblock(doc, viewSheet, logger);
+            if (!TitleBlockHelper.CropViewportsToTitleblock(doc, viewSheet, logger))
+            {
+                return false;
+            }
+
             TitleBlockHelper.HideElementsOutsideTitleblock(doc, viewSheet, logger);
 
             string safeNum = PathNormalizer.GetAsciiSafeFileName(sheet.SheetNumber);
             string safeName = PathNormalizer.GetAsciiSafeFileName(sheet.SheetName);
             string tempFile = Path.Combine(tempDir, $"{safeNum}-{safeName}.pdf");
 
-            try
-            {
-                PrintManager printManager = doc.PrintManager;
-                printManager.PrintToFileName = tempFile;
+            PrintManager printManager = doc.PrintManager;
+            printManager.PrintToFileName = tempFile;
 
-                if (printManager.SubmitPrint(viewSheet) && FileValidator.VerifyFileWithRetry(tempFile, logger))
-                {
-                    sheet.TempFilePath = tempFile;
-                    return true;
-                }
-            }
-            finally
+            if (printManager.SubmitPrint(viewSheet) && FileValidator.VerifyFileWithRetry(tempFile, logger))
             {
-                restoreCrops?.Invoke();
+                sheet.TempFilePath = tempFile;
+                return true;
             }
         }
 

@@ -7,55 +7,73 @@ namespace RevitUtils.Helpers;
 public static class TitleBlockHelper
 {
     /// <summary>Обрезает все viewport'ы на листе по границам штампа.
-    /// Сохраняет исходные CropBox и CropBoxActive, восстанавливает их после печати
-    /// через возвращаемый делегат. Вызвать restore() в finally после SubmitPrint.</summary>
-    public static Action? CropViewportsToTitleblock(Document doc, ViewSheet sheet, ILogger? logger = null)
+    /// Использует пересечение рамки viewport'а и штампа, чтобы не расширять вид за текущие границы.</summary>
+    public static bool CropViewportsToTitleblock(Document doc, ViewSheet sheet, ILogger? logger = null)
     {
         BoundingBoxXYZ? tbBox = GetTitleBlockBoundingBox(doc, sheet, logger);
 
         if (tbBox is null)
         {
-            return null;
+            return true;
         }
 
         ICollection<ElementId> viewportIds = sheet.GetAllViewports();
         if (viewportIds.Count == 0)
         {
-            return null;
+            return true;
         }
-
-        // Сохраняем оригинальное состояние (CropBox + CropBoxActive) для restore
-        var originalState = new Dictionary<ElementId, (BoundingBoxXYZ? CropBox, bool CropBoxActive)>();
 
         using Transaction trx = new(doc, "Crop viewports to titleblock");
 
-        if (trx.Start() == TransactionStatus.Started)
+        if (trx.Start() != TransactionStatus.Started)
         {
-            try
-            {
-                foreach (ElementId vpId in viewportIds)
-                {
-                    ProcessViewportCrop(doc, sheet, vpId, tbBox, originalState, logger);
-                }
-
-                _ = trx.Commit();
-
-                // Возвращаем делегат для restore
-                return () => RestoreViewStates(doc, originalState, logger);
-            }
-            catch (Exception ex)
-            {
-                if (!trx.HasEnded())
-                {
-                    _ = trx.RollBack();
-                }
-
-                logger?.LogError(ex, "Sheet {Number}: failed to crop viewports", sheet.SheetNumber);
-                return null;
-            }
+            logger?.LogWarning("Sheet {Number}: failed to start crop transaction", sheet.SheetNumber);
+            return false;
         }
 
-        return null;
+        try
+        {
+            bool croppedAny = false;
+
+            foreach (ElementId vpId in viewportIds)
+            {
+                croppedAny |= ProcessViewportCrop(doc, sheet, vpId, tbBox, logger);
+            }
+
+            if (croppedAny)
+            {
+                doc.Regenerate();
+            }
+
+            TransactionStatus commitStatus = trx.Commit();
+            if (commitStatus == TransactionStatus.Committed)
+            {
+                return true;
+            }
+
+            logger?.LogWarning("Sheet {Number}: crop transaction ended with status {Status}", sheet.SheetNumber, commitStatus);
+            return false;
+        }
+        catch (Exception ex)
+        {
+            RollBackCropTransaction(trx, sheet, logger);
+            logger?.LogError(ex, "Sheet {Number}: failed to crop viewports", sheet.SheetNumber);
+            throw;
+        }
+    }
+
+    private static void RollBackCropTransaction(Transaction trx, ViewSheet sheet, ILogger? logger)
+    {
+        if (trx.HasEnded())
+        {
+            return;
+        }
+
+        TransactionStatus rollbackStatus = trx.RollBack();
+        if (rollbackStatus != TransactionStatus.RolledBack)
+        {
+            logger?.LogWarning("Sheet {Number}: crop transaction rollback ended with status {Status}", sheet.SheetNumber, rollbackStatus);
+        }
     }
 
     private static BoundingBoxXYZ? GetTitleBlockBoundingBox(Document doc, ViewSheet sheet, ILogger? logger)
@@ -77,45 +95,38 @@ public static class TitleBlockHelper
         return tbBox;
     }
 
-    private static void ProcessViewportCrop(Document doc, ViewSheet sheet, ElementId vpId, BoundingBoxXYZ tbBox, Dictionary<ElementId, (BoundingBoxXYZ? CropBox, bool CropBoxActive)> originalState, ILogger? logger)
+    private static bool ProcessViewportCrop(Document doc, ViewSheet sheet, ElementId vpId, BoundingBoxXYZ tbBox, ILogger? logger)
     {
         if (doc.GetElement(vpId) is not Viewport vp)
         {
-            return;
+            return false;
         }
 
         if (doc.GetElement(vp.ViewId) is not View view || view is ViewSheet)
         {
-            return;
+            return false;
         }
 
-        // Сохраняем оригинальное состояние
-        originalState[vp.ViewId] = (view.CropBox, view.CropBoxActive);
-
-        // BoundingBox viewport'а на листе
-        BoundingBoxXYZ vpBox = vp.get_BoundingBox(sheet);
-        if (vpBox is null || !vpBox.Enabled)
-        {
-            return;
-        }
-
-        // CropBox вида (в координатах вида)
         BoundingBoxXYZ cropBox = view.CropBox;
         if (cropBox is null)
         {
-            return;
+            return false;
         }
 
-        // Вычисляем transform: лист → вид
-        Transform sheetToView = CalculateSheetToViewTransform(vpBox, cropBox);
+        Outline vpOutline = vp.GetBoxOutline();
+        if (!TryGetSheetIntersection(tbBox, vpOutline, out XYZ sheetMin, out XYZ sheetMax))
+        {
+            logger?.LogDebug("Sheet {Number}: viewport {View} is outside titleblock", sheet.SheetNumber, view.Name);
+            return false;
+        }
 
-        // 4 угла штампа в координатах вида
+        Transform sheetToView = CalculateSheetToViewTransform(vpOutline.MinimumPoint, vpOutline.MaximumPoint, cropBox);
         XYZ[] corners =
         [
-            sheetToView.OfPoint(tbBox.Min),
-            sheetToView.OfPoint(new XYZ(tbBox.Max.X, tbBox.Min.Y, tbBox.Min.Z)),
-            sheetToView.OfPoint(tbBox.Max),
-            sheetToView.OfPoint(new XYZ(tbBox.Min.X, tbBox.Max.Y, tbBox.Min.Z)),
+            sheetToView.OfPoint(sheetMin),
+            sheetToView.OfPoint(new XYZ(sheetMax.X, sheetMin.Y, sheetMin.Z)),
+            sheetToView.OfPoint(sheetMax),
+            sheetToView.OfPoint(new XYZ(sheetMin.X, sheetMax.Y, sheetMin.Z)),
         ];
 
         double minX = corners.Min(c => c.X);
@@ -135,6 +146,7 @@ public static class TitleBlockHelper
         };
 
         logger?.LogDebug("Sheet {Number}: cropped {View} to titleblock", sheet.SheetNumber, view.Name);
+        return true;
     }
 
     /// <summary>Скрывает элементы на листе (не штамп, не viewport'ы, не лист),
@@ -264,12 +276,23 @@ public static class TitleBlockHelper
             .FirstOrDefault();
     }
 
-    /// <summary>Вычисляет transform из координат листа в координаты вида
-    /// на основе viewport bounding box (sheet) и crop box вида (view coords).</summary>
-    private static Transform CalculateSheetToViewTransform(BoundingBoxXYZ vpBox, BoundingBoxXYZ cropBox)
+    private static bool TryGetSheetIntersection(BoundingBoxXYZ tbBox, Outline vpOutline, out XYZ min, out XYZ max)
     {
-        double vpWidth = vpBox.Max.X - vpBox.Min.X;
-        double vpHeight = vpBox.Max.Y - vpBox.Min.Y;
+        XYZ vpMin = vpOutline.MinimumPoint;
+        XYZ vpMax = vpOutline.MaximumPoint;
+
+        min = new XYZ(Math.Max(tbBox.Min.X, vpMin.X), Math.Max(tbBox.Min.Y, vpMin.Y), 0);
+        max = new XYZ(Math.Min(tbBox.Max.X, vpMax.X), Math.Min(tbBox.Max.Y, vpMax.Y), 0);
+
+        return max.X > min.X && max.Y > min.Y;
+    }
+
+    /// <summary>Вычисляет transform из координат листа в координаты вида
+    /// на основе viewport outline (sheet) и crop box вида (view coords).</summary>
+    private static Transform CalculateSheetToViewTransform(XYZ sheetMin, XYZ sheetMax, BoundingBoxXYZ cropBox)
+    {
+        double vpWidth = sheetMax.X - sheetMin.X;
+        double vpHeight = sheetMax.Y - sheetMin.Y;
         double cropWidth = cropBox.Max.X - cropBox.Min.X;
         double cropHeight = cropBox.Max.Y - cropBox.Min.Y;
 
@@ -282,62 +305,15 @@ public static class TitleBlockHelper
         double scaleY = vpHeight / cropHeight;
 
         // Transform: sheet → view
-        // viewX = (sheetX - vpBox.Min.X) / scaleX + cropBox.Min.X
+        // viewX = (sheetX - sheetMin.X) / scaleX + cropBox.Min.X
         // Аналогично для Y
         Transform result = Transform.Identity;
         result.BasisX = new XYZ(1.0 / scaleX, 0, 0);
         result.BasisY = new XYZ(0, 1.0 / scaleY, 0);
         result.Origin = new XYZ(
-            cropBox.Min.X - (vpBox.Min.X / scaleX),
-            cropBox.Min.Y - (vpBox.Min.Y / scaleY),
+            cropBox.Min.X - (sheetMin.X / scaleX),
+            cropBox.Min.Y - (sheetMin.Y / scaleY),
             0);
         return result;
     }
-
-    private static void RestoreViewStates(Document doc, Dictionary<ElementId, (BoundingBoxXYZ? CropBox, bool CropBoxActive)> originalState, ILogger? logger)
-    {
-        using Transaction tx = new(doc, "Restore viewport crops");
-
-        if (tx.Start() != TransactionStatus.Started)
-        {
-            logger?.LogWarning("Failed to start restore transaction — viewports may remain cropped");
-            return;
-        }
-
-        try
-        {
-            foreach (KeyValuePair<ElementId, (BoundingBoxXYZ? CropBox, bool CropBoxActive)> state in originalState)
-            {
-                ElementId viewId = state.Key;
-                (BoundingBoxXYZ? cropBox, bool wasActive) = state.Value;
-
-                if (doc.GetElement(viewId) is not View view)
-                {
-                    continue;
-                }
-
-                if (cropBox is not null)
-                {
-                    // CropBox можно установить только при активном CropBox
-                    view.CropBoxActive = true;
-                    view.CropBox = cropBox;
-                }
-                view.CropBoxActive = wasActive;
-            }
-
-            _ = tx.Commit();
-        }
-        catch (Exception ex)
-        {
-            if (!tx.HasEnded())
-            {
-                _ = tx.RollBack();
-            }
-
-            logger?.LogWarning(ex, "Failed to restore crop boxes — viewports may remain cropped");
-        }
-    }
-
-
-
 }
