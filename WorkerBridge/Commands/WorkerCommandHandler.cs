@@ -71,7 +71,7 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
 
     private void InitializeTaskLogging(TaskFile task)
     {
-        LogManager.InitializeForTask(task.FilePath, task.CommandText, task.CommandId);
+        LogManager.InitializeForTask(task.FilePath, task.CommandText);
         LogManager.CleanupOldLogs(logger: logger);
     }
 

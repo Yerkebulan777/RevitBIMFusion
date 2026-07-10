@@ -30,12 +30,13 @@ public static class LogManager
     /// commandId добавляется для сквозной трассировки TaskFile ↔ ResultFile ↔ лог.
     /// Все существующие ILogger&lt;T&gt; автоматически перенаправляются, т.к. BimMelLogger
     /// резолвит AppLogger через делегат на каждый Log() вызов.</summary>
-    public static void InitializeForTask(string revitFileName, string commandText, int commandId)
+    public static void InitializeForTask(string revitFileName, string commandText)
     {
-        string safeName = $"{Path.GetFileNameWithoutExtension(revitFileName)}_{commandText}_{commandId}".GetSafeFileName(asciiOnly: true);
+        string fileName = Path.GetFileNameWithoutExtension(revitFileName);
+        string safeName = $"{fileName}_{commandText}".GetSafeFileName();
         string logPath = Path.Combine(LogsDirectory, safeName + ".log");
 
-        _ = Directory.CreateDirectory(LogsDirectory);
+        DirectoryLocator.EnsureCreated(LogsDirectory);
 
         lock (LockObj)
         {
@@ -44,7 +45,7 @@ public static class LogManager
     }
 
     /// <summary>Удаляет .log-файлы старше указанного числа дней (по умолчанию 7).
-    /// Вызывается на старте каждой команды. Сбои удаления логируются как warning через <paramref name="logger"/>.
+    /// Вызывается на старте каждой команды. Сбои удаления логируются как warning через <paramref fileName="logger"/>.
     /// Не прерывает выполнение при ошибках.</summary>
     public static void CleanupOldLogs(int maxAgeDays = 7, ILogger? logger = null) => FileCleaner.CleanupFilesByAge(LogsDirectory, maxAgeDays, logger, "*.log");
 

@@ -60,17 +60,6 @@ public static class StringHelper
         return prev[n];
     }
 
-    public static string NormalizeLength(this string textLine, int lengthIndex = 100)
-    {
-        if (!string.IsNullOrEmpty(textLine) && textLine.Length > lengthIndex)
-        {
-            int spaceIndex = textLine.LastIndexOf(' ', lengthIndex);
-
-            textLine = spaceIndex != -1 ? $"{textLine[..spaceIndex]}..." : $"{textLine[..lengthIndex]}...";
-        }
-
-        return textLine;
-    }
 
     public static string GetSafeFileName(this string text)
     {
@@ -97,8 +86,25 @@ public static class StringHelper
 
         ReadOnlySpan<char> result = buffer.AsSpan(0, written).Trim().TrimEnd('.');
 
-        return result.ToString();
-
+        return NormalizeLength(result.ToString());
 
     }
+
+
+    public static string NormalizeLength(this string textLine, int lengthIndex = 100)
+    {
+        if (!string.IsNullOrEmpty(textLine) && textLine.Length > lengthIndex)
+        {
+            int spaceIndex = textLine.LastIndexOf(' ', lengthIndex);
+
+            if (spaceIndex > lengthIndex / 2)
+            {
+                textLine = $"{textLine[..spaceIndex]}...";
+            }
+        }
+
+        return textLine;
+    }
+
+
 }
