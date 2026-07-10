@@ -13,24 +13,19 @@ public static class LogManager
     /// <summary>Путь к каталогу с per-task логами.</summary>
     public static string LogsDirectory { get; } = Path.Combine(_basePath, "Logs");
 
-    /// <summary>Возвращает текущий AppLogger (стартовый или per-task).</summary>
-    public static AppLogger ResolveLogger()
+    /// <summary>Возвращает текущий AppLogger (стартовый).</summary>
+    public static AppLogger ResolveLogger() => _logger ?? LazyInitializer.EnsureInitialized(ref _logger, () => new AppLogger(Path.Combine(_basePath, "RevitBIMFusion.log")))!;
+
+
+    public static void Initialize(string revitFileName, string commandText, int maxAgeDays = 3)
     {
-        return _logger ?? LazyInitializer.EnsureInitialized(ref _logger,
-            () => new AppLogger(Path.Combine(_basePath, "RevitBIMFusion.log")))!;
-    }
-
-
-    public static void Initialize(string revitFileName, string commandText = "", int maxAgeDays = 7)
-    {
-        FileCleaner.CleanupFilesByAge(LogsDirectory, maxAgeDays, "*.log");
-
+        string logFolder = Path.Combine(LogsDirectory, commandText);
+        FileCleaner.CleanupFilesByAge(logFolder, maxAgeDays, "*.log");
         string fileName = Path.GetFileNameWithoutExtension(revitFileName);
         string safeName = $"{fileName} {commandText}".GetSafeFileName();
-        string logPath = Path.Combine(LogsDirectory, safeName + ".log");
+        string logPath = Path.Combine(logFolder, safeName + ".log");
 
-        DirectoryLocator.EnsureCreated(LogsDirectory);
-
+        _ = DirectoryLocator.EnsureCreated(logFolder);
         _ = Interlocked.Exchange(ref _logger, new AppLogger(logPath, overwriteOnInit: true));
     }
 
