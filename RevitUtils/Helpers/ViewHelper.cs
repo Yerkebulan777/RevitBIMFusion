@@ -14,7 +14,7 @@ public static class ViewHelper
 
     public static View3D Create3DView(Document doc, string viewName, ILogger? logger = null)
     {
-        View3D? view3d = null;
+        View3D? view3D = null;
 
         ViewFamilyType viewFamly = doc.CollectElements()
             .OfClass<ViewFamilyType>()
@@ -29,8 +29,8 @@ public static class ViewHelper
             {
                 try
                 {
-                    view3d = View3D.CreateIsometric(doc, viewFamly.Id);
-                    view3d.Name = viewName;
+                    view3D = View3D.CreateIsometric(doc, viewFamly.Id);
+                    view3D.Name = viewName;
                     status = trx.Commit();
                 }
                 catch (Exception ex)
@@ -45,17 +45,17 @@ public static class ViewHelper
             }
         }
 
-        return view3d!;
+        return view3D!;
     }
 
 
-    public static View3D Get3dView(Document doc, string viewName = "3DView")
+    public static View3D Get3DView(Document doc, string viewName = "3DView")
     {
-        foreach (View3D view3d in doc.CollectElements().OfClass<View3D>())
+        foreach (View3D view3D in doc.CollectElements().OfClass<View3D>())
         {
-            if (!view3d.IsTemplate && view3d.Name.Equals(viewName))
+            if (!view3D.IsTemplate && view3D.Name.Equals(viewName))
             {
-                return view3d;
+                return view3D;
             }
         }
         return Create3DView(doc, viewName);

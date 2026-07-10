@@ -7,7 +7,7 @@ namespace RevitUtils.Failures;
 
 public sealed class WarningSwallower : IFailuresPreprocessor
 {
-    private readonly StringBuilder warningText = new();
+    private readonly StringBuilder _warningText = new();
     private readonly ILogger? _logger;
 
     public WarningSwallower()
@@ -34,14 +34,14 @@ public sealed class WarningSwallower : IFailuresPreprocessor
 
             if (resolutionList.Count > 1)
             {
-                _ = warningText.AppendLine("Cannot resolve failures");
+                _ = _warningText.AppendLine("Cannot resolve failures");
                 EmitLog();
                 return FailureProcessingResult.ProceedWithRollBack;
             }
             else
             {
                 FailureResolutionType resolution = resolutionList.FirstOrDefault();
-                _ = warningText.AppendLine($"Fail: {failure.GetDescriptionText()} {resolution}");
+                _ = _warningText.AppendLine($"Fail: {failure.GetDescriptionText()} {resolution}");
 
                 if (resolution == FailureResolutionType.Invalid)
                 {
@@ -70,18 +70,18 @@ public sealed class WarningSwallower : IFailuresPreprocessor
     }
 
 
-    public string GetWarningMessage() => "Post Processing Failures: " + warningText.ToString();
+    public string GetWarningMessage() => "Post Processing Failures: " + _warningText.ToString();
 
     private void EmitLog()
     {
-        if (_logger is null || warningText.Length == 0)
+        if (_logger is null || _warningText.Length == 0)
         {
             return;
         }
 
         // Очистка исключает повторный вывод предупреждений.
-        string snapshot = warningText.ToString();
-        _ = warningText.Clear();
+        string snapshot = _warningText.ToString();
+        _ = _warningText.Clear();
 
         try
         {

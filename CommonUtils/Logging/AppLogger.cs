@@ -11,7 +11,7 @@ public sealed class AppLogger
     private readonly string _filePath;
     private readonly object _lock = new();
     private const string DateFormat = "yyyy-MM-dd HH:mm:ss";
-    private static readonly Encoding _utf8NoBom = new UTF8Encoding(false);
+    private static readonly Encoding Utf8NoBom = new UTF8Encoding(false);
 
     public AppLogger(string filePath, bool overwriteOnInit = true)
     {
@@ -92,7 +92,7 @@ public sealed class AppLogger
         {
             try
             {
-                File.AppendAllText(_filePath, line + Environment.NewLine, _utf8NoBom);
+                File.AppendAllText(_filePath, line + Environment.NewLine, Utf8NoBom);
             }
             catch
             {

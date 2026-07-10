@@ -7,21 +7,21 @@ namespace CommonUtils.Logging;
 /// <summary>Управляет жизненным циклом файлов журнала: стартовый лог, per-task лог, автоочистка.</summary>
 public static class LogManager
 {
-    private static readonly string _documentsPath = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
-    private static readonly string _basePath = Path.Combine(_documentsPath, "RevitBIMFusion");
-    private static readonly string _startupLogPath = Path.Combine(_basePath, "RevitBIMFusion.log");
-    private static readonly object _lockObj = new();
+    private static readonly string DocumentsPath = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+    private static readonly string BasePath = Path.Combine(DocumentsPath, "RevitBIMFusion");
+    private static readonly string StartupLogPath = Path.Combine(BasePath, "RevitBIMFusion.log");
+    private static readonly object LockObj = new();
     private static AppLogger? _logger;
 
     /// <summary>Путь к каталогу с per-task логами.</summary>
-    public static string LogsDirectory { get; } = Path.Combine(_basePath, "Logs");
+    public static string LogsDirectory { get; } = Path.Combine(BasePath, "Logs");
 
     /// <summary>Возвращает текущий AppLogger (стартовый или per-task).</summary>
     public static AppLogger ResolveLogger()
     {
-        lock (_lockObj)
+        lock (LockObj)
         {
-            return _logger ??= new AppLogger(_startupLogPath);
+            return _logger ??= new AppLogger(StartupLogPath);
         }
     }
 
@@ -37,7 +37,7 @@ public static class LogManager
 
         _ = Directory.CreateDirectory(LogsDirectory);
 
-        lock (_lockObj)
+        lock (LockObj)
         {
             _logger = new AppLogger(logPath, overwriteOnInit: true);
         }
@@ -51,7 +51,7 @@ public static class LogManager
     /// <summary>Сбрасывает логгер. Вызывается при завершении работы.</summary>
     public static void Shutdown()
     {
-        lock (_lockObj)
+        lock (LockObj)
         {
             _logger = null;
         }

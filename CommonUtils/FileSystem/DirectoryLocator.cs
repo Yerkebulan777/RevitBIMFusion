@@ -2,12 +2,12 @@ namespace CommonUtils.FileSystem;
 
 public static class DirectoryLocator
 {
-    private static readonly string[] _colorSectionSuffixes = ["AR", "AS", "APT", "OV", "VK", "EOM", "EM", "PS", "SS", "OVIK"];
-    private static readonly string[] _sectionAcronyms = ["AR", "AS", "APT", "KJ", "KR", "KG", "OV", "VK", "EOM", "EM", "PS", "SS", "OViK", "BIM"];
+    private static readonly string[] ColorSectionSuffixes = ["AR", "AS", "APT", "OV", "VK", "EOM", "EM", "PS", "SS", "OVIK"];
+    private static readonly string[] SectionAcronyms = ["AR", "AS", "APT", "KJ", "KR", "KG", "OV", "VK", "EOM", "EM", "PS", "SS", "OViK", "BIM"];
 
     /// <summary>Единственный источник соответствия команды экспорта и имени подпапки.
     /// Используется <c>ExportModule.Core.ExportRequest.ExportDirectory</c>.</summary>
-    private static readonly IReadOnlyDictionary<string, string> _exportFolderNames = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+    private static readonly IReadOnlyDictionary<string, string> ExportFolderNames = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
     {
         ["PDF"] = "03_PDF",
         ["DWG"] = "02_DWG",
@@ -19,7 +19,7 @@ public static class DirectoryLocator
     /// <summary>Возвращает имя подпапки экспорта для кода команды (PDF/DWG/NWC/DATA).</summary>
     public static bool TryGetExportFolderName(string commandText, out string folderName)
     {
-        if (_exportFolderNames.TryGetValue(commandText, out string? value))
+        if (ExportFolderNames.TryGetValue(commandText, out string? value))
         {
             folderName = value;
             return true;
@@ -45,7 +45,7 @@ public static class DirectoryLocator
 
         for (DirectoryInfo? directory = fileDirectory; directory is not null; directory = directory.Parent)
         {
-            if (Array.Exists(_sectionAcronyms,
+            if (Array.Exists(SectionAcronyms,
                     acronym => directory.Name.Contains($"_{acronym}", StringComparison.OrdinalIgnoreCase)))
             {
                 sectionName = directory.Name;
@@ -59,7 +59,7 @@ public static class DirectoryLocator
 
     /// <summary>Проверяет секцию по уже вычисленному имени — без повторного обхода директорий.</summary>
     public static bool IsColorSection(string sectionName) =>
-        Array.Exists(_colorSectionSuffixes, suffix => sectionName.Contains($"_{suffix}", StringComparison.OrdinalIgnoreCase));
+        Array.Exists(ColorSectionSuffixes, suffix => sectionName.Contains($"_{suffix}", StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
     /// Создаёт директорию, если её нет.

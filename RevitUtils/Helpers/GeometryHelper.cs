@@ -269,7 +269,7 @@ public static class GeometryHelper
             // Проверяем 3×3×3 окрестность вокруг chainEnd и chainStart
             for (int pass = 0; pass < 2; pass++)
             {
-                (long X, long Y, long Z) = pass == 0 ? endCell : startCell;
+                (long x, long y, long z) = pass == 0 ? endCell : startCell;
                 bool attachToEnd = pass == 0;
 
                 for (long dx = -1; dx <= 1; dx++)
@@ -278,7 +278,7 @@ public static class GeometryHelper
                     {
                         for (long dz = -1; dz <= 1; dz++)
                         {
-                            (long, long, long) cell = (X + dx, Y + dy, Z + dz);
+                            (long, long, long) cell = (x + dx, y + dy, z + dz);
                             if (!_cells.TryGetValue(cell, out List<(int Index, bool IsStart, XYZ Point)>? entries))
                             {
                                 continue;
@@ -750,20 +750,20 @@ public static class GeometryHelper
         // GetBoundingBox возвращает box в координатах модели (если нет трансформации).
         // У Curve метода GetBoundingBox напрямую нет (есть у Element), но можно через approx.
         // Упростим:
-        XYZ p1_0 = c1.GetEndPoint(0);
-        XYZ p1_1 = c1.GetEndPoint(1);
-        double minX1 = Math.Min(p1_0.X, p1_1.X);
-        double maxX1 = Math.Max(p1_0.X, p1_1.X);
-        double minY1 = Math.Min(p1_0.Y, p1_1.Y);
-        double maxY1 = Math.Max(p1_0.Y, p1_1.Y);
+        XYZ p10 = c1.GetEndPoint(0);
+        XYZ p11 = c1.GetEndPoint(1);
+        double minX1 = Math.Min(p10.X, p11.X);
+        double maxX1 = Math.Max(p10.X, p11.X);
+        double minY1 = Math.Min(p10.Y, p11.Y);
+        double maxY1 = Math.Max(p10.Y, p11.Y);
         // (Z игнорируем так как работаем в проекции или считаем что они в одной плоскости)
 
-        XYZ p2_0 = c2.GetEndPoint(0);
-        XYZ p2_1 = c2.GetEndPoint(1);
-        double minX2 = Math.Min(p2_0.X, p2_1.X);
-        double maxX2 = Math.Max(p2_0.X, p2_1.X);
-        double minY2 = Math.Min(p2_0.Y, p2_1.Y);
-        double maxY2 = Math.Max(p2_0.Y, p2_1.Y);
+        XYZ p20 = c2.GetEndPoint(0);
+        XYZ p21 = c2.GetEndPoint(1);
+        double minX2 = Math.Min(p20.X, p21.X);
+        double maxX2 = Math.Max(p20.X, p21.X);
+        double minY2 = Math.Min(p20.Y, p21.Y);
+        double maxY2 = Math.Max(p20.Y, p21.Y);
 
         return minX1 <= maxX2 && maxX1 >= minX2 &&
                minY1 <= maxY2 && maxY1 >= minY2;

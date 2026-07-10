@@ -62,7 +62,7 @@ public static class RevitDialogHandler
     {
         string dialogOutput = string.Empty;
 
-        void dialogShowingEventHandler(object? sender, DialogBoxShowingEventArgs e)
+        void DialogShowingEventHandler(object? sender, DialogBoxShowingEventArgs e)
         {
             string output = HandleDialogShowingEvent(sender, e);
 
@@ -90,7 +90,7 @@ public static class RevitDialogHandler
             }
         }
 
-        uiapp.DialogBoxShowing += dialogShowingEventHandler;
+        uiapp.DialogBoxShowing += DialogShowingEventHandler;
 
         try
         {
@@ -98,7 +98,7 @@ public static class RevitDialogHandler
         }
         finally
         {
-            uiapp.DialogBoxShowing -= dialogShowingEventHandler;
+            uiapp.DialogBoxShowing -= DialogShowingEventHandler;
         }
     }
 

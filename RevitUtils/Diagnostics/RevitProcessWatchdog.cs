@@ -8,8 +8,8 @@ namespace RevitUtils.Diagnostics;
 /// Один периодический таймер копит простой.</summary>
 public sealed class RevitProcessWatchdog : IDisposable
 {
-    private static readonly TimeSpan _timeout = TimeSpan.FromMinutes(30);
-    private static readonly TimeSpan _pollInterval = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan Timeout = TimeSpan.FromMinutes(30);
+    private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(30);
     private readonly Process _process = Process.GetCurrentProcess();
     private readonly UIControlledApplication _application;
     private UIApplication? _uiApplication;
@@ -24,7 +24,7 @@ public sealed class RevitProcessWatchdog : IDisposable
         _logger = logger;
         _application = application;
         _application.Idling += OnIdling;
-        _timer = new Timer(OnPoll, null, _pollInterval, _pollInterval);
+        _timer = new Timer(OnPoll, null, PollInterval, PollInterval);
     }
 
     // Событие Idling — только сигнал, что Revit простаивает. Логика решения в OnPoll.
@@ -43,13 +43,13 @@ public sealed class RevitProcessWatchdog : IDisposable
     private void OnPoll(object? _)
     {
         TimeSpan idleTicksSinceLastPoll = DateTime.UtcNow - _lastIdleTickUtc;
-        if (idleTicksSinceLastPoll < _pollInterval && _process.Responding)
+        if (idleTicksSinceLastPoll < PollInterval && _process.Responding)
         {
-            _accumulatedIdle += _pollInterval;
-            if (_accumulatedIdle > _timeout)
+            _accumulatedIdle += PollInterval;
+            if (_accumulatedIdle > Timeout)
             {
                 // Если накопленный простой превышает таймаут, то закрываем Revit.
-                _logger.LogCritical("Revit idle + responding exceeded {Timeout}; terminating process", _timeout);
+                _logger.LogCritical("Revit idle + responding exceeded {Timeout}; terminating process", Timeout);
                 RevitFileHelper.CloseRevitApplication(_uiApplication, _process);
             }
         }

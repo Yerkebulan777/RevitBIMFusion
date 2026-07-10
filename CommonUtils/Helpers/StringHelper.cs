@@ -2,7 +2,7 @@ namespace CommonUtils.Helpers;
 
 public static class StringHelper
 {
-    private static readonly HashSet<char> _invalidFileNameChars = new(Path.GetInvalidFileNameChars());
+    private static readonly HashSet<char> InvalidFileNameChars = new(Path.GetInvalidFileNameChars());
 
     /// <summary>Сходство строк 0..1 по Левенштейну.</summary>
     public static double SimilarityTo(this string a, string b)
@@ -93,7 +93,7 @@ public static class StringHelper
         {
             char c = text[i];
 
-            if (_invalidFileNameChars.Contains(c))
+            if (InvalidFileNameChars.Contains(c))
             {
                 continue;
             }

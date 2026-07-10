@@ -15,7 +15,7 @@ public sealed class DwgExportProcessor(ILogger<DwgExportProcessor> logger, Sheet
 {
     public override ExportType Type => ExportType.Dwg;
 
-    private static readonly DWGExportOptions _defaultDwgOptions = new()
+    private static readonly DWGExportOptions DefaultDwgOptions = new()
     {
         ACAPreference = ACAObjectPreference.Geometry,
         Colors = ExportColorMode.TrueColorPerView,
@@ -68,7 +68,7 @@ public sealed class DwgExportProcessor(ILogger<DwgExportProcessor> logger, Sheet
         string expectedFile = Path.Combine(exportDir, $"{safeSheetName}.dwg");
 
         // Revit пишет DWG не сразу.
-        return FileValidator.Verify(() => doc.Export(exportDir, safeSheetName, sheetIds, _defaultDwgOptions), expectedFile, logger);
+        return FileValidator.Verify(() => doc.Export(exportDir, safeSheetName, sheetIds, DefaultDwgOptions), expectedFile, logger);
     }
 
     /// <summary>Гарантирует уникальность DWG-имени в пределах прогона: при коллизии добавляет _2, _3, … .</summary>

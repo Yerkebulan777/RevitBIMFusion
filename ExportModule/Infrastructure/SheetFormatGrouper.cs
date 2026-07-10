@@ -8,7 +8,7 @@ namespace ExportModule.Infrastructure;
 /// <summary>Группирует листы по формату и ориентации.</summary>
 public static class SheetFormatGrouper
 {
-    private static readonly (double MinMm, double MaxMm, string Name)[] _isoFormats =
+    private static readonly (double MinMm, double MaxMm, string Name)[] IsoFormats =
     [
         // ГОСТ/ISO A.
         (841, 1189, "A0"),
@@ -76,7 +76,7 @@ public static class SheetFormatGrouper
     /// <summary>Определяет ГОСТ-формат или Custom.</summary>
     private static (string Name, double MinMm, double MaxMm) ResolveFormat(double minSide, double maxSide)
     {
-        foreach ((double minMm, double maxMm, string name) in _isoFormats)
+        foreach ((double minMm, double maxMm, string name) in IsoFormats)
         {
             if (IsApproximatelyEqual(minSide, minMm) && IsApproximatelyEqual(maxSide, maxMm))
             {

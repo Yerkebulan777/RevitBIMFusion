@@ -22,7 +22,7 @@ public sealed class RevitDialogMonitor : IDisposable
     private const int PollIntervalMilliseconds = 250;
     private const int TextBufferSize = 8193;
 
-    private static readonly string[] _knownButtonTexts =
+    private static readonly string[] KnownButtonTexts =
     [
         "OK",
         "Close",
@@ -99,7 +99,7 @@ public sealed class RevitDialogMonitor : IDisposable
             return selected ?? available[0];
         }
 
-        foreach (string knownText in _knownButtonTexts)
+        foreach (string knownText in KnownButtonTexts)
         {
             DialogButtonInfo[] matches = available
                 .Where(button => string.Equals(NormalizeButtonText(button.Text), knownText, StringComparison.OrdinalIgnoreCase))
