@@ -11,7 +11,7 @@ public sealed class NwcViewService(ILogger logger)
 {
     private readonly ILogger _logger = logger;
 
-    private static readonly BuiltInCategory[] _categoriesToHide =
+    private static readonly BuiltInCategory[] CategoriesToHide =
     [
         BuiltInCategory.OST_MassForm,
         BuiltInCategory.OST_Lines
@@ -86,7 +86,7 @@ public sealed class NwcViewService(ILogger logger)
             view.DetailLevel = ViewDetailLevel.Fine;
             view.DisplayStyle = DisplayStyle.ShadingWithEdges;
 
-            foreach (BuiltInCategory category in _categoriesToHide)
+            foreach (BuiltInCategory category in CategoriesToHide)
             {
                 ElementId categoryId = new(category);
                 if (view.CanCategoryBeHidden(categoryId))

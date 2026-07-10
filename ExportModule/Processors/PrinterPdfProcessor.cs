@@ -141,7 +141,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
 
         string finalPath = Path.Combine(request.ExportDirectory, $"{request.RevitFileName}{FileExtension}");
 
-        bool merged = PdfMerger.Combine(ordered, finalPath, logger, out PdfMerger.MergeOutcome outcome);
+        bool merged = PdfFilesMerger.Combine(ordered, finalPath, logger, out PdfFilesMerger.MergeOutcome outcome);
 
         logger.LogInformation("PDF summary: printed {Printed}/{Total}, merged {Merged}/{PrintedCount}, pages {Pages}",
             printed.Count, totalSheetCount, outcome.MergedSheets, printed.Count, outcome.TotalPages);

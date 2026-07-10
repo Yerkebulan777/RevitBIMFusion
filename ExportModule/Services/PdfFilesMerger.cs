@@ -9,7 +9,7 @@ using Path = System.IO.Path;
 namespace ExportModule.Services;
 
 /// <summary>Слияние PDF с закладками.</summary>
-public static class PdfMerger
+public static class PdfFilesMerger
 {
     /// <summary>Итог merge.</summary>
     public sealed record MergeOutcome(int MergedSheets, int TotalPages)
