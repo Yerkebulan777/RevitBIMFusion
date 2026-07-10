@@ -112,8 +112,9 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
 
             TitleBlockHelper.HideElementsOutsideTitleblock(doc, viewSheet, logger);
 
-            string safeNum = sheet.SheetNumber.GetSafeFileName(asciiOnly: true);
-            string safeName = sheet.SheetName.GetSafeFileName(asciiOnly: true);
+            string safeNum = sheet.SheetNumber.GetSafeFileName();
+            string safeName = sheet.SheetName.GetSafeFileName();
+
             string tempFile = Path.Combine(tempDir, $"{safeNum}-{safeName}.pdf");
 
             PrintManager printManager = doc.PrintManager;

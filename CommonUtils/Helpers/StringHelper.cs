@@ -72,32 +72,22 @@ public static class StringHelper
         return textLine;
     }
 
-    /// <summary>Универсальный санитайзер имени файла: удаляет недопустимые символы
-    /// (<see cref="Path.GetInvalidFileNameChars"/>), обрезает пробелы и завершающие точки.
-    /// При <paramref name="asciiOnly"/> дополнительно отбрасывает не-ASCII (нужно для
-    /// temp-файлов виртуального принтера, где кириллица рассогласуется с именем драйвера).
-    /// Бросает <see cref="ArgumentException"/>, если вход или результат пустой.</summary>
-    public static string GetSafeFileName(this string text, bool asciiOnly = false)
+    public static string GetSafeFileName(this string text)
     {
         if (string.IsNullOrWhiteSpace(text))
         {
             throw new ArgumentException("Text must not be null or empty.");
         }
 
-        char[] buffer = new char[text.Length];
-
         int written = 0;
+
+        char[] buffer = new char[text.Length];
 
         for (int idx = 0; idx < text.Length; idx++)
         {
             char c = text[idx];
 
             if (_invalidFileNameChars.Contains(c))
-            {
-                continue;
-            }
-
-            if (asciiOnly && c >= 128)
             {
                 continue;
             }
