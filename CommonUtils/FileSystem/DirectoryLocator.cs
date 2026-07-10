@@ -57,17 +57,6 @@ public static class DirectoryLocator
         return fileDirectory.FullName;
     }
 
-    public static bool IsColorEnabled(string inputPath)
-    {
-        if (string.IsNullOrWhiteSpace(inputPath))
-        {
-            return false;
-        }
-
-        _ = GetBaseDirectory(inputPath, out string sectionName);
-        return IsColorSection(sectionName);
-    }
-
     /// <summary>Проверяет секцию по уже вычисленному имени — без повторного обхода директорий.</summary>
     public static bool IsColorSection(string sectionName) =>
         Array.Exists(_colorSectionSuffixes, suffix => sectionName.Contains($"_{suffix}", StringComparison.OrdinalIgnoreCase));

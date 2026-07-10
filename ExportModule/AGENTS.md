@@ -25,10 +25,11 @@ ExportModule/
 ```text
 TaskExecutor
 └── ExportCoordinator.Export
-    ├── IExportProcessor.CanExport
+    ├── ExportCoordinator.CanExport
     └── IExportProcessor.Execute
 ```
 
+`ExportCoordinator.CanExport` is the single shared preflight: valid active document, non-empty model, and sheets for PDF/DWG. PDF printer availability is checked only during PDF execution by `VirtualPrinterQueue.TryAcquire`. The preflight returns the exact rejection reason.
 `ExportCoordinator` converts non-fatal processor exceptions to `ExportResult.Failure`. Success binary: incomplete output = failure.
 
 ## Processors
@@ -79,7 +80,7 @@ TaskExecutor
 - Supported queues: `PDF24`, positive-numbered `PDF24-N`, optional `PDFCreator`.
 - `VirtualPrinterQueue` acquires one global named mutex per printer. Registry settings changeable only while mutex held.
 - Each run uses `%TEMP%\RevitBIMFusion\{RevitFileName}_{Guid(N)}`; directory removed in `finally`.
-- `SheetExportService` owns per-sheet loop and error accumulation. `StopOnFirstError` is a hardcoded `const true` invariant (no partial success — contract ResultFile forbids it).
+- `SheetExportService` owns per-sheet loop and error accumulation and stops after the first error (no partial success — contract ResultFile forbids it).
 - `FileValidator.VerifyFileWithRetry` waits for non-empty, unlocked printer output without delaying ready file.
 - `PdfMerger` reports missing/unreadable sheet PDFs; partial merge not success.
 - Raster quality stays `High`; lower causes visible artifacts.

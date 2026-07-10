@@ -1,11 +1,14 @@
+using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 using Microsoft.Extensions.Logging;
+using Nice3point.Revit.Extensions;
+using RevitUtils.Helpers;
 
 namespace ExportModule.Core;
 
 public sealed class ExportCoordinator(IEnumerable<IExportProcessor> processors, ILogger<ExportCoordinator> logger)
 {
-    private readonly ILogger<ExportCoordinator> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+    private readonly ILogger<ExportCoordinator> _logger = logger;
     private readonly Dictionary<ExportType, IExportProcessor> _processors = processors.ToDictionary(p => p.Type);
 
     public ExportResult Export(UIDocument uidoc, ExportRequest request)
@@ -17,16 +20,15 @@ public sealed class ExportCoordinator(IEnumerable<IExportProcessor> processors, 
             return ExportResult.Failure($"Processor for {request.ExportType} not found");
         }
 
-        if (!processor.CanExport(uidoc))
+        if (!CanExport(uidoc, request.ExportType, out string failureReason))
         {
-            _logger.LogWarning("{ExportType} export skipped: CanExport returned false", request.ExportType);
-            return ExportResult.Failure($"{request.ExportType} export skipped: preconditions not met");
+            _logger.LogWarning("{ExportType} export skipped: {Reason}", request.ExportType, failureReason);
+            return ExportResult.Failure($"{request.ExportType} export skipped: {failureReason}");
         }
 
         try
         {
-            ExportResult result = processor.Execute(uidoc, request);
-            return result;
+            return processor.Execute(uidoc, request);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
@@ -35,6 +37,32 @@ public sealed class ExportCoordinator(IEnumerable<IExportProcessor> processors, 
         }
     }
 
+    private static bool CanExport(UIDocument? uidoc, ExportType exportType, out string failureReason)
+    {
+        Document? doc = uidoc?.Document;
+
+        if (doc is null || !doc.IsValidObject)
+        {
+            failureReason = "no active document";
+            return false;
+        }
+
+        using FilteredElementCollector collector = doc.CollectElements();
+        if (collector.WhereElementIsNotElementType().GetElementCount() == 0)
+        {
+            failureReason = "document contains no elements";
+            return false;
+        }
+
+        if (exportType is ExportType.Pdf or ExportType.Dwg && !SheetModelHelper.HasSheets(doc))
+        {
+            failureReason = "document contains no sheets";
+            return false;
+        }
+
+        failureReason = string.Empty;
+        return true;
+    }
 
 
 }

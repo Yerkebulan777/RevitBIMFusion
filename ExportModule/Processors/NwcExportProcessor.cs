@@ -4,7 +4,6 @@ using CommonUtils.FileSystem;
 using ExportModule.Core;
 using ExportModule.Services;
 using Microsoft.Extensions.Logging;
-using Nice3point.Revit.Extensions;
 
 namespace ExportModule.Processors;
 
@@ -35,29 +34,6 @@ public sealed class NwcExportProcessor(ILogger<NwcExportProcessor> logger, NwcVi
         return succeeded
             ? ExportResult.Success(outputPath)
             : ExportResult.Failure($"NWC file was not created at {outputPath}.");
-    }
-
-    public bool CanExport(UIDocument uidoc)
-    {
-        if (uidoc?.Document == null)
-        {
-            logger.LogWarning("NWC export skipped: active document is not available");
-            return false;
-        }
-
-        // GetElementCount() быстрее .Any() на больших моделях — не материализует предикат.
-        using FilteredElementCollector collector = uidoc.Document.CollectElements();
-        int elementCount = collector
-            .WhereElementIsNotElementType()
-            .GetElementCount();
-
-        if (elementCount == 0)
-        {
-            logger.LogWarning("NWC export skipped: document contains no elements");
-            return false;
-        }
-
-        return true;
     }
 
     private bool RunNwcExport(Document doc, View3D view, string outputPath)

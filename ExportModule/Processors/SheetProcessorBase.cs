@@ -12,8 +12,6 @@ public abstract class SheetProcessorBase(ILogger logger) : IExportProcessor
 {
     public abstract ExportType Type { get; }
 
-    public virtual bool CanExport(UIDocument uidoc) => SheetModelHelper.HasSheets(uidoc.Document);
-
     public virtual ExportResult Execute(UIDocument uidoc, ExportRequest request)
     {
         string exportDirectory = DirectoryLocator.EnsureCreated(request.ExportDirectory);

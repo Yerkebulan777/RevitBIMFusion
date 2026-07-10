@@ -1,5 +1,4 @@
 using Autodesk.Revit.DB;
-using Autodesk.Revit.UI;
 using CommonUtils.Diagnostics;
 using CommonUtils.FileSystem;
 using ExportModule.Core;
@@ -19,9 +18,6 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
 {
     public override ExportType Type => ExportType.Pdf;
     private const string FileExtension = ".pdf";
-
-    /// <summary>Доступен при установленном PDF-принтере.</summary>
-    public override bool CanExport(UIDocument uidoc) => VirtualPrinterQueue.AnyPrinterInstalled();
 
     protected override ExportResult ExportCore(Document doc, IReadOnlyCollection<SheetModel> sheets, ExportRequest request)
     {

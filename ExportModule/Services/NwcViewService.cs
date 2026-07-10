@@ -9,7 +9,7 @@ namespace ExportModule.Services;
 /// <summary>3D-вид для NWC.</summary>
 public sealed class NwcViewService(ILogger logger)
 {
-    private readonly ILogger _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+    private readonly ILogger _logger = logger;
 
     private static readonly BuiltInCategory[] _categoriesToHide =
     [

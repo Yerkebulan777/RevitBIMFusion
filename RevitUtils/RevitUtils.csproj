@@ -1,8 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-    <PropertyGroup>
-    </PropertyGroup>
-
     <ItemGroup>
         <!-- Logging is handled by CommonUtils.Logging. No MEL DI needed here. -->
         <PackageReference Include="Nice3point.Revit.Api.RevitAPI" PrivateAssets="All"/>

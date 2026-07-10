@@ -11,7 +11,7 @@
           <xs:complexType>
             <xs:sequence>
               <!-- Зарезервировано для будущих параметров команды. stopOnFirstError убран:
-                   зафиксирован как true в коде (SheetExportService.StopOnFirstError),
+                   обеспечивается остановкой SheetExportService после первой ошибки,
                    частичный успех контрактом ResultFile не допускается. -->
             </xs:sequence>
           </xs:complexType>

@@ -26,17 +26,6 @@ public sealed class IfcExportProcessor(ILogger<IfcExportProcessor> logger) : IEx
             : ExportResult.Failure($"IFC file was not created at {outputPath}.");
     }
 
-    public bool CanExport(UIDocument uidoc)
-    {
-        if (uidoc?.Document == null)
-        {
-            logger.LogWarning("IFC export skipped: active document is not available");
-            return false;
-        }
-
-        return true;
-    }
-
     /// <summary>Выполняет экспорт в IFC через Revit API.</summary>
     private bool RunIfcExport(Document doc, string outputPath)
     {

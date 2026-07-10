@@ -17,8 +17,6 @@ internal sealed class VirtualPrinterQueue : IDisposable
     private readonly int _acquiredIndex;
     private bool _disposed;
 
-    public static bool AnyPrinterInstalled() => GetInstalledPrinters().Length > 0;
-
     public VirtualPrinterBase Printer => _slots[_acquiredIndex].Printer;
 
     private VirtualPrinterQueue((VirtualPrinterBase Printer, Mutex Mutex)[] slots, int acquiredIndex)

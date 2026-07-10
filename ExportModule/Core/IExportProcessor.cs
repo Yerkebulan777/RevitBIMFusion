@@ -10,9 +10,6 @@ public interface IExportProcessor
 
     /// <summary>Выполняет экспорт.</summary>
     public ExportResult Execute(UIDocument uidoc, ExportRequest request);
-
-    /// <summary>Проверяет возможность экспорта.</summary>
-    public bool CanExport(UIDocument uidoc);
 }
 
 public enum ExportType

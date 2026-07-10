@@ -267,9 +267,11 @@ catch { }
 - **Reuse result already held — never re-derive via second call.** Variable already holds method output (`var request = ExportRequest.FromRevitPath(...)`) → pass that variable onward; don't call same factory/getter again later in same flow. Same one level down: method A computes `out sectionName` on line 1, method B on line 2 must not re-derive `sectionName` by calling same getter again — pass value through.
 
 ```csharp
-// ✗ — IsColorEnabled(path) re-walks the directory tree that GetBaseDirectory already walked
-BaseDirectory = DirectoryLocator.GetBaseDirectory(path, out string _),
-IsColorEnabled = DirectoryLocator.IsColorEnabled(path),
+// ✗ — GetBaseDirectory(path) walks the directory tree twice
+string baseDirectory = DirectoryLocator.GetBaseDirectory(path, out string _);
+_ = DirectoryLocator.GetBaseDirectory(path, out string sectionName);
+BaseDirectory = baseDirectory,
+IsColorEnabled = DirectoryLocator.IsColorSection(sectionName),
 
 // ✓ — sectionName computed once, reused
 string baseDirectory = DirectoryLocator.GetBaseDirectory(path, out string sectionName);
