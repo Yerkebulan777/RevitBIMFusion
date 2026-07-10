@@ -11,18 +11,18 @@ public sealed class AppLogger
     private readonly string _filePath;
     private readonly object _lock = new();
     private const string DateFormat = "yyyy-MM-dd HH:mm:ss";
-    private static readonly Encoding Utf8NoBom = new UTF8Encoding(false);
+    private static readonly Encoding _utf8NoBom = new UTF8Encoding(false);
 
-    public AppLogger(string filePath, bool overwriteOnInit = true)
+    public AppLogger(string directory, bool overwriteOnInit = true)
     {
-        _filePath = filePath ?? throw new ArgumentNullException(nameof(filePath));
+        _filePath = directory ?? throw new ArgumentNullException(nameof(directory));
 
         if (overwriteOnInit)
         {
-            FileCleaner.DeleteExistsFile(filePath);
+            FileCleaner.DeleteExistsFile(directory);
         }
 
-        _ = DirectoryLocator.EnsureCreated(Path.GetDirectoryName(filePath) ?? string.Empty);
+        _ = DirectoryLocator.EnsureCreated(Path.GetDirectoryName(directory) ?? string.Empty);
     }
 
     /// <summary>Потокобезопасно записывает сообщение на диск.</summary>
@@ -39,6 +39,7 @@ public sealed class AppLogger
             // Сбой журналирования не должен прерывать операцию.
         }
     }
+
 
     private static string FormatLine(DateTime timestamp, LogLevel level, string logger, string message, Exception? exception)
     {
@@ -61,8 +62,9 @@ public sealed class AppLogger
         return sb.ToString();
     }
 
+
     /// <summary>Сокращает полное имя категории до имени класса.</summary>
-    internal static string ShortenLogger(string logger)
+    private static string ShortenLogger(string logger)
     {
         if (string.IsNullOrEmpty(logger))
         {
@@ -75,6 +77,7 @@ public sealed class AppLogger
         return lastDot < 0 ? logger : logger[(lastDot + 1)..];
     }
 
+
     private static string LevelCode(LogLevel level) => level switch
     {
         LogLevel.Information => "INF",
@@ -86,13 +89,14 @@ public sealed class AppLogger
         _ => "DBG",
     };
 
+
     private void WriteLine(string line)
     {
         lock (_lock)
         {
             try
             {
-                File.AppendAllText(_filePath, line + Environment.NewLine, Utf8NoBom);
+                File.AppendAllText(_filePath, line + Environment.NewLine, _utf8NoBom);
             }
             catch
             {

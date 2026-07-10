@@ -11,7 +11,9 @@ using WorkerBridge.Services;
 
 namespace WorkerBridge.Commands;
 
-/// <summary>Выполняет задачу BIM Worker и атомарно записывает результат.</summary>
+/// <summary>
+/// Выполняет задачу BIM Worker и атомарно записывает результат.
+/// </summary>
 public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<WorkerCommandHandler> logger) : IApplicationCommandHandler
 {
     public Result Execute(ExternalCommandData commandData, out string message)
@@ -38,7 +40,7 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
 
             resultFilePath = task.ResultFilePath;
 
-            InitializeTaskLogging(task);
+            LogManager.Initialize(task.FilePath, task.CommandText);
 
             logger.LogInformation("Running cmd {CommandText} ", task.CommandText);
 
@@ -66,13 +68,6 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
         }
 
         return revitResult;
-    }
-
-
-    private void InitializeTaskLogging(TaskFile task)
-    {
-        LogManager.InitializeForTask(task.FilePath, task.CommandText);
-        LogManager.CleanupOldLogs(logger: logger);
     }
 
 
