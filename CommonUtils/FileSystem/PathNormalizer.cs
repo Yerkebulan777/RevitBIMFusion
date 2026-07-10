@@ -41,26 +41,5 @@ public static class PathNormalizer
         }
     }
 
-    public static string GetSafeFileName(string fileName)
-    {
-        if (string.IsNullOrWhiteSpace(fileName))
-        {
-            throw new ArgumentNullException("fileName", "File name cannot be null or whitespace.");
-        }
-
-        char[] invalid = Path.GetInvalidFileNameChars();
-        string safe = new([.. fileName.Where(c => !invalid.Contains(c))]);
-        return safe;
-    }
-
-    /// <summary>Санитизирует имя файла до ASCII. Для temp-файлов виртуального принтера:
-    /// не-ASCII (например кириллица в номере листа «1и») может рассогласоваться между
-    /// PrintToFileName и фактическим именем, которое записывает драйвер, после чего
-    /// ожидаемый файл так и не появляется. Уникальность имён обеспечивает счётчик в вызывающем коде.</summary>
-    public static string GetAsciiSafeFileName(string fileName)
-    {
-        string safe = GetSafeFileName(fileName);
-        string ascii = new(safe.Where(c => c < 128).ToArray());
-        return string.IsNullOrWhiteSpace(ascii) ? "Sheet" : ascii;
-    }
 }
+

@@ -1,6 +1,7 @@
 using Autodesk.Revit.DB;
 using CommonUtils.Diagnostics;
 using CommonUtils.FileSystem;
+using CommonUtils.Helpers;
 using ExportModule.Core;
 using ExportModule.Infrastructure;
 using ExportModule.Infrastructure.Printers;
@@ -111,8 +112,8 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
 
             TitleBlockHelper.HideElementsOutsideTitleblock(doc, viewSheet, logger);
 
-            string safeNum = PathNormalizer.GetAsciiSafeFileName(sheet.SheetNumber);
-            string safeName = PathNormalizer.GetAsciiSafeFileName(sheet.SheetName);
+            string safeNum = sheet.SheetNumber.GetSafeFileName(asciiOnly: true, fallback: "Sheet");
+            string safeName = sheet.SheetName.GetSafeFileName(asciiOnly: true, fallback: "Sheet");
             string tempFile = Path.Combine(tempDir, $"{safeNum}-{safeName}.pdf");
 
             PrintManager printManager = doc.PrintManager;

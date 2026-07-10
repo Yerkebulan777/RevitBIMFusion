@@ -1,5 +1,6 @@
 using Autodesk.Revit.DB;
 using CommonUtils.FileSystem;
+using CommonUtils.Helpers;
 using ExportModule.Core;
 using ExportModule.Services;
 using Microsoft.Extensions.Logging;
@@ -54,7 +55,7 @@ public sealed class DwgExportProcessor(ILogger<DwgExportProcessor> logger, Sheet
     private bool TryExportSingleSheet(Document doc, SheetModel sheet, string exportDir)
     {
         List<ElementId> sheetIds = [sheet.SheetId];
-        string safeSheetName = PathNormalizer.GetSafeFileName(sheet.SheetName);
+        string safeSheetName = sheet.SheetName.GetSafeFileName();
         string expectedFile = Path.Combine(exportDir, $"{safeSheetName}.dwg");
 
         // Revit пишет DWG не сразу.

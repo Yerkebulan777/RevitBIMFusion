@@ -1,4 +1,4 @@
-using CommonUtils.FileSystem;
+using CommonUtils.Helpers;
 using Microsoft.Extensions.Logging;
 
 namespace CommonUtils.Logging;
@@ -31,8 +31,7 @@ public static class LogManager
     /// резолвит AppLogger через делегат на каждый Log() вызов.</summary>
     public static void InitializeForTask(string revitFileName, string commandText, int commandId)
     {
-        string safeName = PathNormalizer.GetAsciiSafeFileName(
-            $"{Path.GetFileNameWithoutExtension(revitFileName)}_{commandText}_{commandId}");
+        string safeName = ($"{Path.GetFileNameWithoutExtension(revitFileName)}_{commandText}_{commandId}").GetSafeFileName(asciiOnly: true, fallback: "Sheet");
         string logPath = Path.Combine(LogsDirectory, safeName + ".log");
 
         _ = Directory.CreateDirectory(LogsDirectory);

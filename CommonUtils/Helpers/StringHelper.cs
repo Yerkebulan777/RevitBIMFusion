@@ -1,14 +1,30 @@
-using System.Text;
-
 namespace CommonUtils.Helpers;
 
 public static class StringHelper
 {
-    private static readonly HashSet<char> _invalidChars =
-    [
-        '\\', '/', ':', '*', '?', '"', '<', '>', '|',
-        ';', '=', '\'', ',', '{', '}', '[', ']', '~',
-    ];
+    // Explicit invalid set so behavior is identical on net47/net48/net8 (do not use
+    // Path.GetInvalidFileNameChars(), which is platform/runtime-dependent).
+    private static readonly bool[] _invalidAscii = BuildInvalidAsciiTable();
+
+    private static bool[] BuildInvalidAsciiTable()
+    {
+        var table = new bool[128];
+
+        for (int i = 0; i < 32; i++)
+        {
+            table[i] = true; // control chars 0x00..0x1F
+        }
+
+        table[0x7F] = true; // DEL
+
+        // OS-invalid filename chars + custom strict set (; = ' , { } [ ] ~)
+        foreach (char c in "\\/:*?\"<>|;=',{}[]~")
+        {
+            table[c] = true;
+        }
+
+        return table;
+    }
 
     /// <summary>Сходство строк 0..1 по Левенштейну.</summary>
     public static double SimilarityTo(this string a, string b)
@@ -79,22 +95,44 @@ public static class StringHelper
         return textLine;
     }
 
-    public static string ReplaceInvalidChars(this string text)
+    /// <summary>Универсальный санитайзер имени файла: удаляет недопустимые символы
+    /// (OS-invalid + строгий набор + control chars), обрезает пробелы и завершающие точки.
+    /// При <paramref name="asciiOnly"/> дополнительно отбрасывает не-ASCII (нужно для
+    /// temp-файлов виртуального принтера, где кириллица рассогласуется с именем драйвера).
+    /// Пустой результат возвращает <paramref name="fallback"/>.</summary>
+    public static string GetSafeFileName(this string text, bool asciiOnly = false, string fallback = "")
     {
-        if (string.IsNullOrWhiteSpace(text))
+        fallback ??= string.Empty;
+
+        if (string.IsNullOrEmpty(text))
         {
-            return string.Empty;
+            return fallback;
         }
 
-        StringBuilder sb = new(text.Length);
+        char[] buffer = new char[text.Length];
+        int written = 0;
 
-        foreach (char c in text.Where(c => !_invalidChars.Contains(c)))
+        for (int i = 0; i < text.Length; i++)
         {
-            _ = sb.Append(c);
+            char c = text[i];
+
+            if (c < 128)
+            {
+                if (_invalidAscii[c])
+                {
+                    continue;
+                }
+            }
+            else if (asciiOnly)
+            {
+                continue;
+            }
+
+            buffer[written++] = c;
         }
 
-        ReadOnlySpan<char> result = sb.ToString().AsSpan().Trim().TrimEnd('.');
+        ReadOnlySpan<char> result = buffer.AsSpan(0, written).Trim().TrimEnd('.');
 
-        return result.ToString();
+        return result.Length == 0 ? fallback : result.ToString();
     }
 }

@@ -18,7 +18,7 @@ Shared infra: logging + file utils. Used by all modules.
 | Class | Purpose |
 |-------|---------|
 | `PathValidator` | `IsValidFilePath(path)` — path validity check |
-| `PathNormalizer` | `SanitizeForLog`, `GetSafeFileName`, `GetAsciiSafeFileName` — cross-platform name/log normalization |
+| `PathNormalizer` | `SanitizeForLog` — cross-platform path/log normalization |
 | `DirectoryLocator` | Section export paths, dir creation, color-mode detection, shared `PDF`/`DWG`/`NWC`/`IFC`/`DATA` folder map |
 | `FileCleaner` | `DeleteExistsFile`, `CleanupFilesByAge` — best-effort file delete + age-based log cleanup |
 | `FileValidator` | `Verify`, `VerifyFileWithRetry` — bounded retry until output file exists, non-empty, not locked |
@@ -33,7 +33,7 @@ Shared infra: logging + file utils. Used by all modules.
 
 | Class | Purpose |
 |-------|---------|
-| `StringHelper` | String utils (`NormalizeLength`, `ReplaceInvalidChars`, `SimilarityTo`); Levenshtein for user-entered Revit view names. |
+| `StringHelper` | String utils (`NormalizeLength`, `GetSafeFileName`, `SimilarityTo`); Levenshtein for user-entered Revit view names. `GetSafeFileName` unifies the old `ReplaceInvalidChars`/`GetSafeFileName`/`GetAsciiSafeFileName`. |
 
 ## Logging (`Logging/`)
 
