@@ -15,30 +15,35 @@ public sealed class SheetExportService(ILogger<SheetExportService> logger)
     /// <summary>Экспортирует листы и собирает ошибки.</summary>
     public SheetExportBatchResult ExportSheets(IReadOnlyCollection<SheetModel> sheets, Func<SheetModel, bool> exportSheet)
     {
-        var errors = new ErrorCollector();
         int successCount = 0;
         int total = sheets.Count;
+        var errors = new ErrorCollector();
 
         foreach (SheetModel sheet in sheets)
         {
+            bool exported = false;
+
             try
             {
-                if (exportSheet(sheet))
-                {
-                    successCount++;
-                    continue;
-                }
-
-                errors.AddError("Sheet '{0} - {1}': export returned false.", sheet.SheetNumber, sheet.SheetName);
-                logger.LogWarning("Sheet {SheetNumber}: export returned false", sheet.SheetNumber);
+                exported = exportSheet(sheet);
             }
             catch (Exception ex)
             {
                 errors.AddError("Sheet '{0} - {1}': {2}", sheet.SheetNumber, sheet.SheetName, ex.Message);
                 logger.LogWarning(ex, "Sheet {SheetNumber}: export failed", sheet.SheetNumber);
             }
+            finally
+            {
+                if (exported)
+                {
+                    successCount++;
+                }
+            }
 
-            break;
+            if (!exported)
+            {
+                break;
+            }
         }
 
         logger.LogInformation("Sheets: ok {Success}/{Total}", successCount, total);
