@@ -58,8 +58,9 @@ public sealed class DwgExportProcessor(ILogger<DwgExportProcessor> logger, Sheet
         string expectedFile = Path.Combine(exportDir, $"{safeSheetName}.dwg");
 
         // Revit пишет DWG не сразу.
-        return FileValidator.Verify(() => doc.Export(exportDir, safeSheetName, sheetIds, _defaultDwgOptions),
-            expectedFile,
-            logger);
+        return FileValidator.Verify(() => doc.Export(exportDir, safeSheetName, sheetIds, _defaultDwgOptions), expectedFile, logger);
     }
+
+
+
 }

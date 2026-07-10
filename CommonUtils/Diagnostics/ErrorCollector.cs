@@ -14,15 +14,15 @@ public sealed class ErrorCollector
 
     public void AddError(string message)
     {
-        _ = _errors.AppendLine(message);
+        _errors.AppendLine(message);
         Count++;
     }
 
     public void AddError(string format, params object?[] args)
     {
         // InvariantCulture сохраняет формат ошибок одинаковым на всех машинах.
-        _ = _errors.AppendFormat(CultureInfo.InvariantCulture, format, args);
-        _ = _errors.AppendLine();
+        _errors.AppendFormat(CultureInfo.InvariantCulture, format, args);
+        _errors.AppendLine();
         Count++;
     }
 

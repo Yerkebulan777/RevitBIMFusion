@@ -7,7 +7,9 @@ namespace ExportModule.Services;
 /// <summary>Результат пакетного экспорта листов.</summary>
 public sealed record SheetExportBatchResult(int SuccessCount, int TotalCount, int SkippedCount, ErrorCollector Errors);
 
-/// <summary>Пакетный экспорт листов.</summary>
+/// <summary>
+/// Пакетный экспорт листов.
+/// </summary>
 public sealed class SheetExportService(ILogger<SheetExportService> logger)
 {
     /// <summary>ResultFile не допускает частичный успех.</summary>
