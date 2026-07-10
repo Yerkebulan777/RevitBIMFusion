@@ -27,18 +27,8 @@ public sealed class NwcExportProcessor(ILogger<NwcExportProcessor> logger, NwcVi
         }
 
         string outputPath = Path.Combine(request.ExportDirectory, $"{request.RevitFileName}{FileExtension}");
-        bool succeeded = RunNwcExport(uidoc.Document, view, outputPath);
 
-        viewService.CleanupFailedExport(uidoc.Document, view, wasCreated && !succeeded);
-
-        return succeeded
-            ? ExportResult.Success(outputPath)
-            : ExportResult.Failure($"NWC file was not created at {outputPath}.");
-    }
-
-    private bool RunNwcExport(Document doc, View3D view, string outputPath)
-    {
-        NavisworksExportOptions options = new()
+        var options = new NavisworksExportOptions
         {
             ExportScope = NavisworksExportScope.View,
             Coordinates = NavisworksCoordinates.Shared,
@@ -56,9 +46,15 @@ public sealed class NwcExportProcessor(ILogger<NwcExportProcessor> logger, NwcVi
         string fileName = Path.GetFileNameWithoutExtension(outputPath);
 
         // После void-экспорта файл проверяется с ограниченными повторами.
-        return FileValidator.Verify(
-            () => doc.Export(exportDir, fileName, options),
+        bool succeeded = FileValidator.Verify(
+            () => uidoc.Document.Export(exportDir, fileName, options),
             outputPath,
             logger);
+
+        viewService.CleanupFailedExport(uidoc.Document, view, wasCreated && !succeeded);
+
+        return succeeded
+            ? ExportResult.Success(outputPath)
+            : ExportResult.Failure($"NWC file was not created at {outputPath}.");
     }
 }

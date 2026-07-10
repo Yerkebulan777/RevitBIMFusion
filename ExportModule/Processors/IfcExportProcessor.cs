@@ -19,16 +19,6 @@ public sealed class IfcExportProcessor(ILogger<IfcExportProcessor> logger) : IEx
         _ = DirectoryLocator.EnsureCreated(request.ExportDirectory);
         string outputPath = Path.Combine(request.ExportDirectory, $"{request.RevitFileName}{FileExtension}");
 
-        bool succeeded = RunIfcExport(uidoc.Document, outputPath);
-
-        return succeeded
-            ? ExportResult.Success(outputPath)
-            : ExportResult.Failure($"IFC file was not created at {outputPath}.");
-    }
-
-    /// <summary>Выполняет экспорт в IFC через Revit API.</summary>
-    private bool RunIfcExport(Document doc, string outputPath)
-    {
         var options = new IFCExportOptions
         {
             // IFC2x3 — максимальная совместимость между R19–R26.
@@ -41,9 +31,13 @@ public sealed class IfcExportProcessor(ILogger<IfcExportProcessor> logger) : IEx
         string? exportDir = Path.GetDirectoryName(outputPath);
         string fileName = Path.GetFileNameWithoutExtension(outputPath);
 
-        return FileValidator.Verify(
-            () => doc.Export(exportDir, fileName, options),
+        bool succeeded = FileValidator.Verify(
+            () => uidoc.Document.Export(exportDir, fileName, options),
             outputPath,
             logger);
+
+        return succeeded
+            ? ExportResult.Success(outputPath)
+            : ExportResult.Failure($"IFC file was not created at {outputPath}.");
     }
 }

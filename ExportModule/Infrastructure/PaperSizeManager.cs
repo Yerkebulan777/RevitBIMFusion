@@ -192,7 +192,10 @@ public sealed class PaperSizeManager(ILogger<PaperSizeManager> logger)
             }
             finally
             {
-                _ = TryClosePrinter(hPrinter);
+                if (hPrinter != IntPtr.Zero)
+                {
+                    _ = PrinterApiWrapper.ClosePrinter(hPrinter);
+                }
             }
         }
 
@@ -215,8 +218,6 @@ public sealed class PaperSizeManager(ILogger<PaperSizeManager> logger)
         hPrinter = IntPtr.Zero;
         return false;
     }
-
-    private static bool TryClosePrinter(IntPtr h) => h != IntPtr.Zero && PrinterApiWrapper.ClosePrinter(h);
 
     private static PrinterApiWrapper.FormInfo1 BuildFormInfo(string formatName, double minUm, double maxUm)
     {
