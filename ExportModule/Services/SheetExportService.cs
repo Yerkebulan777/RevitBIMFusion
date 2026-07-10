@@ -16,13 +16,12 @@ public sealed class SheetExportService(ILogger<SheetExportService> logger)
     public SheetExportBatchResult ExportSheets(IReadOnlyCollection<SheetModel> sheets, Func<SheetModel, bool> exportSheet)
     {
         int successCount = 0;
+        bool exported = false;
         int total = sheets.Count;
         var errors = new ErrorCollector();
 
         foreach (SheetModel sheet in sheets)
         {
-            bool exported = false;
-
             try
             {
                 exported = exportSheet(sheet);
@@ -32,15 +31,12 @@ public sealed class SheetExportService(ILogger<SheetExportService> logger)
                 errors.AddError("Sheet '{0} - {1}': {2}", sheet.SheetNumber, sheet.SheetName, ex.Message);
                 logger.LogWarning(ex, "Sheet {SheetNumber}: export failed", sheet.SheetNumber);
             }
-            finally
-            {
-                if (exported)
-                {
-                    successCount++;
-                }
-            }
 
-            if (!exported)
+            if (exported)
+            {
+                successCount++;
+            }
+            else if (!exported)
             {
                 break;
             }
