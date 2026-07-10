@@ -1,6 +1,5 @@
 using CommonUtils.FileSystem;
 using CommonUtils.Helpers;
-using Microsoft.Extensions.Logging;
 
 namespace CommonUtils.Logging;
 
@@ -18,20 +17,17 @@ public static class LogManager
     /// <summary>Возвращает текущий AppLogger (стартовый или per-task).</summary>
     public static AppLogger ResolveLogger()
     {
-        lock (_lockObj)
-        {
-            string _startupLog = Path.Combine(_basePath, "RevitBIMFusion.log");
-            return _logger ??= new AppLogger(_startupLog);
-        }
+        Initialize("RevitBIMFusion");
+        return _logger!;
     }
 
 
-    public static void Initialize(string revitFileName, string commandText, int maxAgeDays = 7)
+    public static void Initialize(string revitFileName, string commandText = "", int maxAgeDays = 7)
     {
         FileCleaner.CleanupFilesByAge(LogsDirectory, maxAgeDays, "*.log");
 
         string fileName = Path.GetFileNameWithoutExtension(revitFileName);
-        string safeName = $"{fileName}_{commandText}".GetSafeFileName();
+        string safeName = $"{fileName} {commandText}".GetSafeFileName();
         string logPath = Path.Combine(LogsDirectory, safeName + ".log");
 
         DirectoryLocator.EnsureCreated(LogsDirectory);
