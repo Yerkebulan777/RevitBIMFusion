@@ -61,8 +61,7 @@ public sealed class DwgExportProcessor(ILogger<DwgExportProcessor> logger, Sheet
     {
         List<ElementId> sheetIds = [sheet.SheetId];
 
-        // fallback "Sheet" исключает файл ".dwg" без имени, если имя листа целиком вырезалось.
-        string baseName = sheet.SheetName.GetSafeFileName(fallback: "Sheet");
+        string baseName = sheet.SheetName.GetSafeFileName();
         string safeSheetName = EnsureUniqueDwgName(baseName, usedNames);
 
         string expectedFile = Path.Combine(exportDir, $"{safeSheetName}.dwg");

@@ -2,7 +2,7 @@ namespace CommonUtils.Helpers;
 
 public static class StringHelper
 {
-    private static readonly HashSet<char> InvalidFileNameChars = [.. Path.GetInvalidFileNameChars()];
+    private static readonly HashSet<char> _invalidFileNameChars = [.. Path.GetInvalidFileNameChars()];
 
     /// <summary>Сходство строк 0..1 по Левенштейну.</summary>
     public static double SimilarityTo(this string a, string b)
@@ -76,24 +76,23 @@ public static class StringHelper
     /// (<see cref="Path.GetInvalidFileNameChars"/>), обрезает пробелы и завершающие точки.
     /// При <paramref name="asciiOnly"/> дополнительно отбрасывает не-ASCII (нужно для
     /// temp-файлов виртуального принтера, где кириллица рассогласуется с именем драйвера).
-    /// Пустой результат возвращает <paramref name="fallback"/>.</summary>
-    public static string GetSafeFileName(this string text, bool asciiOnly = false, string fallback = "")
+    /// Бросает <see cref="ArgumentException"/>, если вход или результат пустой.</summary>
+    public static string GetSafeFileName(this string text, bool asciiOnly = false)
     {
-        fallback ??= string.Empty;
-
-        if (string.IsNullOrEmpty(text))
+        if (string.IsNullOrWhiteSpace(text))
         {
-            return fallback;
+            throw new ArgumentException("Text must not be null or empty.");
         }
 
         char[] buffer = new char[text.Length];
+
         int written = 0;
 
-        for (int i = 0; i < text.Length; i++)
+        for (int idx = 0; idx < text.Length; idx++)
         {
-            char c = text[i];
+            char c = text[idx];
 
-            if (InvalidFileNameChars.Contains(c))
+            if (_invalidFileNameChars.Contains(c))
             {
                 continue;
             }
@@ -108,6 +107,8 @@ public static class StringHelper
 
         ReadOnlySpan<char> result = buffer.AsSpan(0, written).Trim().TrimEnd('.');
 
-        return result.Length == 0 ? fallback : result.ToString();
+        return result.ToString();
+
+
     }
 }

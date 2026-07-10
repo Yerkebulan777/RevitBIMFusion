@@ -32,7 +32,7 @@ public static class LogManager
     /// резолвит AppLogger через делегат на каждый Log() вызов.</summary>
     public static void InitializeForTask(string revitFileName, string commandText, int commandId)
     {
-        string safeName = $"{Path.GetFileNameWithoutExtension(revitFileName)}_{commandText}_{commandId}".GetSafeFileName(asciiOnly: true, fallback: "Sheet");
+        string safeName = $"{Path.GetFileNameWithoutExtension(revitFileName)}_{commandText}_{commandId}".GetSafeFileName(asciiOnly: true);
         string logPath = Path.Combine(LogsDirectory, safeName + ".log");
 
         _ = Directory.CreateDirectory(LogsDirectory);

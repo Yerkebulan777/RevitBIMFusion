@@ -7,7 +7,7 @@ Only unresolved work belongs here. Completed implementation history is available
 - Align printed sheet bounds with the title block on representative Revit projects.
 - Validate NWC geometry, coordinates, links, and parameters against known-good Navisworks output.
 - [NWC] Add Navisworks exporter availability check in `NwcExportProcessor.CanExport` (avoids cryptic `InvalidOperationException`).
-- [NWC] Use `GetSafeFileName(asciiOnly: true, fallback: "Sheet")` for NWC output filename.
+- [NWC] Use `GetSafeFileName(asciiOnly: true)` for NWC output filename.
 - [NWC] For pre-existing 3D views (not created by export): save and restore initial DetailLevel/DisplayStyle/hidden categories after export.
 - [NWC] Improve `CleanupFailedExport` — verify `view.IsValidObject` before `doc.Delete()` to avoid `ArgumentException`.
 
