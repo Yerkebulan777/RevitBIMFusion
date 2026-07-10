@@ -30,22 +30,20 @@ public static class UnitManager
 
     public static string GetDisplayUnitType(Parameter? parameter)
     {
-        if (parameter is null)
+        if (parameter is not null)
         {
-            return string.Empty;
-        }
-
 #if REVIT2019
-        if (parameter.Definition is InternalDefinition definition)
-        {
-            return definition.BuiltInParameter != BuiltInParameter.INVALID
-                ? LabelUtils.GetLabelFor(definition.BuiltInParameter)
-                : definition.Name;
+            if (parameter.Definition is InternalDefinition definition)
+            {
+                return definition.BuiltInParameter != BuiltInParameter.INVALID
+                    ? LabelUtils.GetLabelFor(definition.BuiltInParameter)
+                    : definition.Name;
+            }
+#else
+            return LabelUtils.GetLabelForSpec(parameter.GetUnitTypeId());
+#endif
         }
 
         return string.Empty;
-#else
-        return LabelUtils.GetLabelForSpec(parameter.GetUnitTypeId());
-#endif
     }
 }
