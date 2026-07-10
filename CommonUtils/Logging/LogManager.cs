@@ -8,7 +8,6 @@ public static class LogManager
 {
     private static readonly string _documentsPath = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
     private static readonly string _basePath = Path.Combine(_documentsPath, "RevitBIMFusion");
-    private static readonly object _lockObj = new();
     private static AppLogger? _logger;
 
     /// <summary>Путь к каталогу с per-task логами.</summary>
@@ -17,8 +16,8 @@ public static class LogManager
     /// <summary>Возвращает текущий AppLogger (стартовый или per-task).</summary>
     public static AppLogger ResolveLogger()
     {
-        Initialize("RevitBIMFusion");
-        return _logger!;
+        return _logger ?? LazyInitializer.EnsureInitialized(ref _logger,
+            () => new AppLogger(Path.Combine(_basePath, "RevitBIMFusion.log")))!;
     }
 
 
@@ -32,20 +31,11 @@ public static class LogManager
 
         DirectoryLocator.EnsureCreated(LogsDirectory);
 
-        lock (_lockObj)
-        {
-            _logger = new AppLogger(logPath, overwriteOnInit: true);
-        }
+        _ = Interlocked.Exchange(ref _logger, new AppLogger(logPath, overwriteOnInit: true));
     }
 
 
-    public static void Shutdown()
-    {
-        lock (_lockObj)
-        {
-            _logger = null;
-        }
-    }
+    public static void Shutdown() => Interlocked.Exchange(ref _logger, null);
 
 
 }
