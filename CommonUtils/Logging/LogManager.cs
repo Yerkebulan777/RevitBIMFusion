@@ -46,4 +46,6 @@ public static class LogManager
             _logger = null;
         }
     }
+
+
 }
