@@ -31,7 +31,7 @@ RevitBIMFusion.sln
 | Library | Purpose |
 |---------|---------|
 | `AppServices` / `HandlerRegistry` | Host composition and command handler resolution |
-| `CommonUtils.Logging` (`AppLogger` + `BimMelLogger`) + `Microsoft.Extensions.Logging.Abstractions` | Logging |
+| `CommonUtils.Logging` (`AppLogger` + `AppLoggerAdapter`) + `Microsoft.Extensions.Logging.Abstractions` | Logging |
 | `Nice3point.Revit.Toolkit` | Revit API integration |
 
 ## Quick Start

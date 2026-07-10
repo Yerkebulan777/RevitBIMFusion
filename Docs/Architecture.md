@@ -113,7 +113,7 @@ Do not use static `Context.UiApplication` from Nice3point.Revit.Toolkit.
 
 - Directory: `~/Documents/RevitBIMFusion/`.
 - Startup records use `RevitBIMFusion.log`; a parsed task switches every category to `Logs/{RevitFileName}_{CommandText}_{CommandId}.log`.
-- `CommonUtils.Logging` backend: `AppLogger` appends each record synchronously through `BimMelLogger` (`ILogger` adapter).
+- `CommonUtils.Logging` backend: `AppLogger` appends each record synchronously through `AppLoggerAdapter` (`ILogger` adapter).
 
 Logging conventions (structured placeholders, levels, rules): [`CODESTYLEGUIDE.md` → Logging](../CODESTYLEGUIDE.md#logging).
 

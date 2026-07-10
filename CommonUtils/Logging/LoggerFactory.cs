@@ -10,7 +10,7 @@ public static class LoggerFactory
     /// <summary>
     /// Возвращает единственный ILogger категории T.
     /// </summary>
-    public static ILogger<T> CreateLogger<T>() where T : class => LoggerAdapter<T>.Logger;
+    public static ILogger<T> CreateLogger<T>() where T : class => LoggerAdapter<T>._logger;
 
     /// <summary>
     /// Возвращает ILogger для явно заданной категории.
@@ -19,12 +19,12 @@ public static class LoggerFactory
     {
         return string.IsNullOrWhiteSpace(categoryName)
             ? throw new ArgumentException("Logger category name is required.", nameof(categoryName))
-            : (ILogger)new BimMelLogger(categoryName, LogManager.ResolveLogger);
+            : (ILogger)new AppLoggerAdapter(categoryName, LogManager.ResolveLogger);
     }
 
     private sealed class LoggerAdapter<T>(ILogger log) : ILogger<T> where T : class
     {
-        internal static readonly ILogger<T> Logger = new LoggerAdapter<T>(new BimMelLogger(typeof(T).FullName ?? typeof(T).Name, LogManager.ResolveLogger));
+        internal static readonly ILogger<T> _logger = new LoggerAdapter<T>(new AppLoggerAdapter(typeof(T).FullName ?? typeof(T).Name, LogManager.ResolveLogger));
 
         // обязательный MEL-адаптер ILogger<T> поверх ILogger
         public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) => log.Log(logLevel, eventId, state, exception, formatter);
@@ -35,4 +35,7 @@ public static class LoggerFactory
         // обязательный MEL-адаптер ILogger<T> поверх ILogger
         public IDisposable? BeginScope<TState>(TState state) where TState : notnull => log.BeginScope(state);
     }
+
+
+
 }

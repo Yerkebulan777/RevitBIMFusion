@@ -3,12 +3,12 @@ using Microsoft.Extensions.Logging;
 namespace CommonUtils.Logging;
 
 /// <summary>MEL-логгер, делегирующий записи в AppLogger.</summary>
-internal sealed class BimMelLogger : ILogger
+internal sealed class AppLoggerAdapter : ILogger
 {
     private readonly string _categoryName;
     private readonly Func<AppLogger> _resolve;
 
-    internal BimMelLogger(string categoryName, Func<AppLogger> resolve)
+    internal AppLoggerAdapter(string categoryName, Func<AppLogger> resolve)
     {
         _categoryName = categoryName;
         _resolve = resolve;
