@@ -10,7 +10,7 @@ internal abstract class VirtualPrinterBase
     /// <summary>
     /// Общий логгер для обоих виртуальных принтеров — настройка драйвера пишется в один раздел лога.
     /// </summary>
-    protected static readonly ILogger Logger = LoggerFactory.CreateLogger<VirtualPrinterBase>();
+    protected static readonly ILogger _logger = LoggerFactory.CreateLogger<VirtualPrinterBase>();
 
     public abstract string VirtualPrinterName { get; }
 
@@ -58,4 +58,6 @@ internal abstract class VirtualPrinterBase
             return null;
         }
     }
+
+
 }

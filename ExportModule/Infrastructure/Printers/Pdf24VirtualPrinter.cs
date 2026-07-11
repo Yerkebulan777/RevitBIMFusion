@@ -35,7 +35,7 @@ internal sealed class Pdf24VirtualPrinter : VirtualPrinterBase
         key.SetValue("AutoSaveProfile", "default/medium");
         key.SetValue("AutoSaveFilename", "$fileName");
 
-        Logger.LogInformation("Configured {Printer} for export: outputDir={Dir}", VirtualPrinterName, outputDirectory);
+        _logger.LogInformation("Configured {Printer} for export: outputDir={Dir}", VirtualPrinterName, outputDirectory);
     }
 
     public override void ResetToDefaults()

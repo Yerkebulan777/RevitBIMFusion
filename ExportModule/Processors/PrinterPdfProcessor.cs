@@ -51,10 +51,16 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
                     PrintFormatGroup(doc, printerName, group, tempDir, errors);
                 }
 
-                // TempFilePath ставится только при успешной печати листа.
-                List<SheetModel> printed = [.. sheets.Where(s => s.TempFilePath is not null)];
+                var printed = sheets.Where(s => s.TempFilePath is not null).ToList();
 
-                return MergeAndReturn(doc, request, sheets.Count, printed, errors);
+                if (printed.Count == 0)
+                {
+                    return ExportResult.Failure($"No sheets printed. {errors.ToStringWithSummary("All groups failed")}");
+                }
+
+                List<SheetModel> ordered = SheetModelHelper.OrderByBrowser(doc, printed);
+
+                return MergeAndReturn(doc, request, sheets.Count, ordered, errors);
             }
             finally
             {
@@ -66,7 +72,8 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
         return ExportResult.Failure(failureReason);
     }
 
-    private void SetupPrintManager(Document doc, VirtualPrinterBase printer, string tempPath)
+
+    private void SetupPrintManager(Document doc, VirtualPrinterBase printer, string tempDir)
     {
         PrintManager printManager = doc.PrintManager;
 
@@ -74,10 +81,11 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
 
         printManager.PrintToFile = true;
 
-        printer.Initialize(tempPath);
+        printer.Initialize(tempDir);
 
         logger.LogInformation("Print ready: {Driver}, file={PrintToFile}", printManager.PrinterName, printManager.PrintToFile);
     }
+
 
     private void PrintFormatGroup(Document doc, string printerName, SheetFormatGroup group, string tempPath, ErrorCollector errors)
     {
@@ -98,6 +106,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
             logger.LogWarning("Format {Format}: paper size unavailable", group.FormatName);
         }
     }
+
 
     private bool TryPrintSingleSheet(SheetModel sheet, Document doc, string tempDir)
     {
@@ -131,37 +140,31 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
         return false;
     }
 
-    private ExportResult MergeAndReturn(Document doc, ExportRequest request, int totalSheetCount, List<SheetModel> printed, ErrorCollector errors)
+
+    private ExportResult MergeAndReturn(Document doc, ExportRequest request, int totalSheetCount, List<SheetModel> ordered, ErrorCollector errors)
     {
-        if (printed.Count == 0)
-        {
-            return ExportResult.Failure($"No sheets printed. {errors.ToStringWithSummary("All groups failed")}");
-        }
-
-        List<SheetModel> ordered = SheetModelHelper.OrderByBrowser(doc, printed);
-
         string finalPath = Path.Combine(request.ExportDirectory, $"{request.RevitFileName}{FileExtension}");
 
         bool merged = PdfFilesMerger.Combine(ordered, finalPath, logger, out PdfFilesMerger.MergeOutcome outcome);
 
         logger.LogInformation("PDF summary: printed {Printed}/{Total}, merged {Merged}/{PrintedCount}, pages {Pages}",
-            printed.Count, totalSheetCount, outcome.MergedSheets, printed.Count, outcome.TotalPages);
+            ordered.Count, totalSheetCount, outcome.MergedSheets, ordered.Count, outcome.TotalPages);
 
         if (!merged || !outcome.HasOutput)
         {
             return ExportResult.Failure(
-                $"PDF merge failed: printed {printed.Count}/{totalSheetCount}, 0 pages. "
+                $"PDF merge failed: printed {ordered.Count}/{totalSheetCount}, 0 pages. "
                 + errors.ToStringWithSummary("Merge failed"));
         }
 
         if (outcome.MergedSheets < totalSheetCount)
         {
-            int missingFromPrint = totalSheetCount - printed.Count;
-            int droppedDuringMerge = printed.Count - outcome.MergedSheets;
+            int missingFromPrint = totalSheetCount - ordered.Count;
+            int droppedDuringMerge = ordered.Count - outcome.MergedSheets;
 
             return ExportResult.Failure(
-                $"PDF incomplete: printed {printed.Count}/{totalSheetCount} ({missingFromPrint} failed), "
-                + $"merged {outcome.MergedSheets}/{printed.Count} ({droppedDuringMerge} dropped). "
+                $"PDF incomplete: printed {ordered.Count}/{totalSheetCount} ({missingFromPrint} failed), "
+                + $"merged {outcome.MergedSheets}/{ordered.Count} ({droppedDuringMerge} dropped). "
                 + errors.ToStringWithSummary("Incomplete export"));
         }
 
