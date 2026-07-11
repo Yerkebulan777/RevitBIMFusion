@@ -100,12 +100,12 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
             {
                 errors.AddError("Format {0}: {1} error(s): {2}", group.FormatName, result.Errors.Count, result.Errors.ToString());
             }
+
+            return;
         }
-        else
-        {
-            errors.AddError("Format {0}: paper size unavailable.", group.FormatName);
-            logger.LogWarning("Format {Format}: paper size unavailable", group.FormatName);
-        }
+
+        errors.AddError("Format {0}: paper size unavailable.", group.FormatName);
+        logger.LogWarning("Format {Format}: paper size unavailable", group.FormatName);
     }
 
 
@@ -115,25 +115,23 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
         {
             logger.LogInformation("Sheet {Number}: crop", sheet.SheetNumber);
 
-            if (!TitleBlockHelper.CropViewportsToTitleblock(doc, viewSheet, logger))
+            if (TitleBlockHelper.CropViewportsToTitleblock(doc, viewSheet, logger))
             {
-                return false;
-            }
+                TitleBlockHelper.HideElementsOutsideTitleblock(doc, viewSheet, logger);
 
-            TitleBlockHelper.HideElementsOutsideTitleblock(doc, viewSheet, logger);
+                string safeNum = sheet.SheetNumber.GetSafeFileName();
+                string safeName = sheet.SheetName.GetSafeFileName();
 
-            string safeNum = sheet.SheetNumber.GetSafeFileName();
-            string safeName = sheet.SheetName.GetSafeFileName();
+                string tempFile = Path.Combine(tempDir, $"{safeNum}-{safeName}.pdf");
 
-            string tempFile = Path.Combine(tempDir, $"{safeNum}-{safeName}.pdf");
+                PrintManager printManager = doc.PrintManager;
+                printManager.PrintToFileName = tempFile;
 
-            PrintManager printManager = doc.PrintManager;
-            printManager.PrintToFileName = tempFile;
-
-            if (printManager.SubmitPrint(viewSheet) && FileValidator.VerifyFileWithRetry(tempFile, logger))
-            {
-                sheet.TempFilePath = tempFile;
-                return true;
+                if (printManager.SubmitPrint(viewSheet))
+                {
+                    sheet.TempFilePath = tempFile;
+                    return FileValidator.VerifyFileWithRetry(tempFile, logger);
+                }
             }
         }
 
@@ -173,4 +171,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
 
         return ExportResult.Success(finalPath);
     }
+
+
+
 }
