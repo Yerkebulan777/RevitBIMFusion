@@ -64,7 +64,6 @@ public sealed class AppLogger
         return sb.ToString();
     }
 
-
     /// <summary>Сокращает полное имя категории до имени класса.</summary>
     private static string ShortenLogger(string logger)
     {
@@ -79,9 +78,7 @@ public sealed class AppLogger
         return lastDot < 0 ? logger : logger[(lastDot + 1)..];
     }
 
-    /// <summary>
-    /// Возвращает трёхсимвольный код уровня логирования.
-    /// </summary>
+    /// <summary> Возвращает трёхсимвольный код уровня логирования. </summary>
     private static string LevelCode(LogLevel level) => level switch
     {
         LogLevel.Information => "INF",
