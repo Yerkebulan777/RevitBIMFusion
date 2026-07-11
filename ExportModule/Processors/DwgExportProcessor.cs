@@ -43,17 +43,14 @@ public sealed class DwgExportProcessor(ILogger<DwgExportProcessor> logger, Sheet
 
         SheetExportBatchResult batch = sheetExportService.ExportSheets(sheets, sheet => TryExportSingleSheet(doc, sheet, request.ExportDirectory, usedNames));
 
-        logger.LogInformation("DWG done: {Exported}/{Total}, {Output}", batch.SuccessCount, batch.TotalCount, PathNormalizer.SanitizeForLog(request.ExportDirectory));
-
-        if (batch.Errors.HasErrors)
+        if (batch.IsFailed)
         {
-            string message = $"DWG errors: exported {batch.SuccessCount}/{batch.TotalCount}.";
+            string message = $"DWG export failed: {batch.TotalCount} sheet(s).";
             return ExportResult.Failure(batch.Errors.ToStringWithSummary(message));
         }
 
-        return batch.SuccessCount > 0
-            ? ExportResult.Success(request.ExportDirectory)
-            : ExportResult.Failure("No DWG sheets exported");
+        logger.LogInformation("DWG done: {Total}, {Output}", batch.TotalCount, PathNormalizer.SanitizeForLog(request.ExportDirectory));
+        return ExportResult.Success(request.ExportDirectory);
     }
 
     /// <summary>Экспортирует лист в DWG.</summary>
