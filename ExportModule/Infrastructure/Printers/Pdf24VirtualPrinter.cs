@@ -46,7 +46,6 @@ internal sealed class Pdf24VirtualPrinter : VirtualPrinterBase
 
         key.SetValue("AutoSaveDir", desktop);
         key.SetValue("ShellCmd", string.Empty);
-        key.SetValue("AutoSaveFilename", "$fileName");
         key.SetValue("AutoSaveUseFileCmd", 0, RegistryValueKind.DWord);
     }
 

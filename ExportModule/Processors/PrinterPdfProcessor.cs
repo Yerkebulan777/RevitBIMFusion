@@ -15,9 +15,10 @@ using SysPaperSize = System.Drawing.Printing.PaperSize;
 namespace ExportModule.Processors;
 
 /// <summary>PDF-экспорт через виртуальный принтер.</summary>
-public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, SheetExportService sheetExportService, PaperSizeManager paperSizeManager) : SheetProcessorBase(logger)
+public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, SheetExportService service, PaperSizeManager manager) : SheetProcessorBase(logger)
 {
     public override ExportType Type => ExportType.Pdf;
+
     private const string FileExtension = ".pdf";
 
     protected override ExportResult ExportCore(Document doc, IReadOnlyCollection<SheetModel> sheets, ExportRequest request)
@@ -30,8 +31,6 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
 
         if (queue is not null)
         {
-            logger.LogInformation("PDF temp: {TempDir}", tempDir);
-
             var errors = new ErrorCollector();
 
             VirtualPrinterBase printer = queue.Printer;
@@ -39,6 +38,8 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
 
             // SelectNewPrintDriver сбрасывает InSession.
             SetupPrintManager(doc, printer, tempDir);
+
+            logger.LogInformation("PDF temp: {TempDir}", tempDir);
 
             PrintSettingsManager.SetColorMode(doc, request.IsColorEnabled, printerName);
 
@@ -89,11 +90,11 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
 
     private void PrintFormatGroup(Document doc, string printerName, SheetFormatGroup group, string tempPath, ErrorCollector errors)
     {
-        if (paperSizeManager.GetOrCreatePaperSize(printerName, group, out SysPaperSize? paperSize))
+        if (manager.GetOrCreatePaperSize(printerName, group, out SysPaperSize? paperSize))
         {
             PrintSettingsManager.SetupPrintSetting(doc, group, paperSize!, printerName);
 
-            SheetExportBatchResult result = sheetExportService.ExportSheets(group.Sheets, sheet => TryPrintSingleSheet(sheet, doc, tempPath));
+            SheetExportBatchResult result = service.ExportSheets(group.Sheets, sheet => TryPrintSingleSheet(sheet, doc, tempPath));
 
             if (result.IsFailed)
             {
