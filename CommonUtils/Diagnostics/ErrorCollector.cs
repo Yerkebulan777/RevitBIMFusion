@@ -9,14 +9,7 @@ public sealed class ErrorCollector
 {
     private readonly StringBuilder _errors = new();
 
-    public bool HasErrors => Count > 0;
     public int Count { get; private set; }
-
-    public void AddError(string message)
-    {
-        _ = _errors.AppendLine(message);
-        Count++;
-    }
 
     public void AddError(string format, params object?[] args)
     {
@@ -29,10 +22,8 @@ public sealed class ErrorCollector
     public override string ToString() => _errors.ToString();
 
     /// <summary>Добавляет сводное сообщение перед всеми собранными ошибками.</summary>
-    public string ToStringWithSummary(string summary)
-    {
-        return HasErrors
-            ? summary + Environment.NewLine + _errors
-            : summary;
-    }
+    public string ToStringWithSummary(string summary) => summary + Environment.NewLine + _errors;
+
+
+
 }

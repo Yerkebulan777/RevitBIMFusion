@@ -87,7 +87,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
 
             SheetExportBatchResult result = sheetExportService.ExportSheets(group.Sheets, sheet => TryPrintSingleSheet(sheet, doc, tempPath));
 
-            if (result.Errors.HasErrors)
+            if (result.IsFailed)
             {
                 errors.AddError("Format {0}: {1} error(s): {2}", group.FormatName, result.Errors.Count, result.Errors.ToString());
             }
