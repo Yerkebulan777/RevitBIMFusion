@@ -9,9 +9,11 @@ internal sealed class PdfCreatorVirtualPrinter : VirtualPrinterBase
 
     public override string VirtualPrinterName => "PDFCreator";
 
+
     public override void Initialize(string outputDirectory)
     {
         using RegistryKey key = OpenKeyOrThrow(RegPath);
+
         key.SetValue("TargetDirectory", outputDirectory);
         key.SetValue("FileNameTemplate", "<InputFilename>");
         key.SetValue("ShowOnlyErrorNotifications", "True");
@@ -29,30 +31,28 @@ internal sealed class PdfCreatorVirtualPrinter : VirtualPrinterBase
         openViewer.SetValue("OpenWithPdfArchitect", "False");
 
         // Доказательство настройки драйвера: ключевые значения headless-экспорта применены.
-        _logger.LogInformation(
-            "Configured {Printer} for headless export: outputDir={Dir}, autosave=on, filenameTemplate={Tpl}, dialogs=off, openViewer=off, overwrite=on",
-            VirtualPrinterName, outputDirectory, "<InputFilename>");
+        _logger.LogInformation("Configured {Printer} for headless export: outputDir={Dir}", VirtualPrinterName, outputDirectory);
     }
+
 
     public override void ResetToDefaults()
     {
-        using RegistryKey? key = TryOpenKeyForRestore(RegPath);
+        using RegistryKey key = OpenKeyOrThrow(RegPath);
+        using RegistryKey autoSave = OpenKeyOrThrow(RegPath + @"\AutoSave");
+        using RegistryKey openViewer = OpenKeyOrThrow(RegPath + @"\OpenViewer");
 
-        if (key is not null)
-        {
-            key.SetValue("TargetDirectory", "<Desktop>");
-            key.SetValue("FileNameTemplate", "<Title>");
-            key.SetValue("ShowOnlyErrorNotifications", "False");
-            key.SetValue("ShowAllNotifications", "True");
-            key.SetValue("ShowQuickActions", "True");
-            key.SetValue("SkipPrintDialog", "False");
-            key.SetValue("ShowProgress", "True");
+        key.SetValue("ShowProgress", "True");
+        key.SetValue("ShowQuickActions", "True");
+        key.SetValue("SkipPrintDialog", "False");
+        key.SetValue("FileNameTemplate", "<Title>");
+        key.SetValue("TargetDirectory", "<Desktop>");
+        key.SetValue("ShowAllNotifications", "True");
+        key.SetValue("ShowOnlyErrorNotifications", "False");
 
-            using RegistryKey? autoSave = TryOpenKeyForRestore(RegPath + @"\AutoSave");
-            autoSave?.SetValue("Enabled", "False");
-
-            using RegistryKey? openViewer = TryOpenKeyForRestore(RegPath + @"\OpenViewer");
-            openViewer?.SetValue("Enabled", "True");
-        }
+        autoSave.SetValue("Enabled", "False");
+        openViewer.SetValue("Enabled", "True");
     }
+
+
+
 }

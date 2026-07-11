@@ -40,9 +40,7 @@ public sealed class AppLogger
         }
     }
 
-    /// <summary>
-    /// Форматирует строку лога в виде: "2024-06-01 12:34:56 INF LoggerName: Message"
-    /// </summary>
+    /// <summary>Форматирует строку лога в виде: "2024-06-01 12:34:56 INF LoggerName: Message".</summary>
     private static string FormatLine(DateTime timestamp, LogLevel level, string logger, string message, Exception? exception)
     {
         var sb = new StringBuilder(256);

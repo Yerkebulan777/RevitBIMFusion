@@ -6,7 +6,6 @@ namespace ExportModule.Infrastructure.Printers;
 internal sealed class Pdf24VirtualPrinter : VirtualPrinterBase
 {
     private const string ServiceRoot = @"SOFTWARE\PDF24\Services\";
-
     public override string VirtualPrinterName { get; }
     internal string RegistryPath { get; }
 
@@ -21,6 +20,7 @@ internal sealed class Pdf24VirtualPrinter : VirtualPrinterBase
 
     /// <summary>Дополнительный принтер (PDF24-1, PDF24-2, ...) — сервис называется так же, как сам принтер.</summary>
     internal static Pdf24VirtualPrinter Numbered(string virtualPrinterName) => new(virtualPrinterName, virtualPrinterName);
+
 
     public override void Initialize(string outputDirectory)
     {
@@ -38,17 +38,18 @@ internal sealed class Pdf24VirtualPrinter : VirtualPrinterBase
         _logger.LogInformation("Configured {Printer} for export: outputDir={Dir}", VirtualPrinterName, outputDirectory);
     }
 
+
     public override void ResetToDefaults()
     {
         string desktop = Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
-        using RegistryKey? key = TryOpenKeyForRestore(RegistryPath);
+        using RegistryKey key = OpenKeyOrThrow(RegistryPath);
 
-        if (key is not null)
-        {
-            key.SetValue("AutoSaveDir", desktop);
-            key.SetValue("ShellCmd", string.Empty);
-            key.SetValue("AutoSaveFilename", "$fileName");
-            key.SetValue("AutoSaveUseFileCmd", 0, RegistryValueKind.DWord);
-        }
+        key.SetValue("AutoSaveDir", desktop);
+        key.SetValue("ShellCmd", string.Empty);
+        key.SetValue("AutoSaveFilename", "$fileName");
+        key.SetValue("AutoSaveUseFileCmd", 0, RegistryValueKind.DWord);
     }
+
+
+
 }

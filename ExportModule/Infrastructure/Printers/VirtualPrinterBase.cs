@@ -8,7 +8,7 @@ namespace ExportModule.Infrastructure.Printers;
 internal abstract class VirtualPrinterBase
 {
     /// <summary>
-    /// Общий логгер для обоих виртуальных принтеров — настройка драйвера пишется в один раздел лога.
+    /// Общий логгер для обоих виртуальныхPrinters — настройка драйвера пишется в один раздел лога.
     /// </summary>
     protected static readonly ILogger _logger = LoggerFactory.CreateLogger<VirtualPrinterBase>();
 
@@ -31,7 +31,7 @@ internal abstract class VirtualPrinterBase
     {
         try
         {
-            return Registry.CurrentUser.CreateSubKey(path, RegistryKeyPermissionCheck.ReadWriteSubTree) ?? throw new InvalidOperationException($"Registry path not accessible: {path}");
+            return Registry.CurrentUser.CreateSubKey(path, RegistryKeyPermissionCheck.ReadWriteSubTree);
         }
         catch (SecurityException ex)
         {
@@ -41,23 +41,12 @@ internal abstract class VirtualPrinterBase
         {
             throw new UnauthorizedAccessException($"Access denied to registry path {path}", ex);
         }
+        catch (Exception ex) when (ex is not (SecurityException or UnauthorizedAccessException))
+        {
+            throw new InvalidOperationException($"Registry path not accessible: {path}", ex);
+        }
     }
 
-    /// <summary>
-    /// Открывает ключ реестра для восстановления настроек.
-    /// Молча возвращает null при отказе доступа — это не должно прерывать экспорт.
-    /// </summary>
-    protected static RegistryKey? TryOpenKeyForRestore(string path)
-    {
-        try
-        {
-            return Registry.CurrentUser.CreateSubKey(path, RegistryKeyPermissionCheck.ReadWriteSubTree);
-        }
-        catch (Exception ex) when (ex is SecurityException or UnauthorizedAccessException)
-        {
-            return null;
-        }
-    }
 
 
 }
