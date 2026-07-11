@@ -40,7 +40,9 @@ public sealed class AppLogger
         }
     }
 
-
+    /// <summary>
+    /// Форматирует строку лога в виде: "2024-06-01 12:34:56 INF LoggerName: Message"
+    /// </summary>
     private static string FormatLine(DateTime timestamp, LogLevel level, string logger, string message, Exception? exception)
     {
         var sb = new StringBuilder(256);
@@ -77,7 +79,9 @@ public sealed class AppLogger
         return lastDot < 0 ? logger : logger[(lastDot + 1)..];
     }
 
-
+    /// <summary>
+    /// Возвращает трёхсимвольный код уровня логирования.
+    /// </summary>
     private static string LevelCode(LogLevel level) => level switch
     {
         LogLevel.Information => "INF",
@@ -104,4 +108,7 @@ public sealed class AppLogger
             }
         }
     }
+
+
+
 }
