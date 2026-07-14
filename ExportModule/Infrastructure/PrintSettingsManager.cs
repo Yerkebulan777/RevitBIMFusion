@@ -73,6 +73,7 @@ public static class PrintSettingsManager
         }
     }
 
+
     /// <summary>Сохраняет named PrintSetting.</summary>
     private static void SaveAsNamedPrintSetting(Document doc, PrintManager printManager, string settingName, string expectedPrinterName, Action configureInSession)
     {
@@ -84,6 +85,7 @@ public static class PrintSettingsManager
             SaveAs(doc, printManager, settingName);
         });
     }
+
 
     /// <summary>Перезаписывает named PrintSetting.</summary>
     private static void SaveAs(Document doc, PrintManager printManager, string settingName)
