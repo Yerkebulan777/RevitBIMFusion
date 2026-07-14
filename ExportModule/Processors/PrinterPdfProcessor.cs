@@ -34,14 +34,12 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
             var errors = new ErrorCollector();
 
             VirtualPrinterBase printer = queue.Printer;
-            string printerName = printer.VirtualPrinterName;
 
-            // SelectNewPrintDriver сбрасывает InSession.
             SetupPrintManager(doc, printer, tempDir);
 
             logger.LogInformation("PDF temp: {TempDir}", tempDir);
 
-            PrintSettingsManager.SetColorMode(doc, request.IsColorEnabled, printerName);
+            PrintSettingsManager.SetColorMode(doc, request.IsColorEnabled, printer.VirtualPrinterName);
 
             IReadOnlyList<SheetFormatGroup> groups = SheetFormatGrouper.Group(sheets, logger);
 
@@ -49,7 +47,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
             {
                 foreach (SheetFormatGroup group in groups)
                 {
-                    PrintFormatGroup(doc, printerName, group, tempDir, errors);
+                    PrintFormatGroup(doc, printer.VirtualPrinterName, group, tempDir, errors);
                 }
 
                 var printed = sheets.Where(s => s.TempFilePath is not null).ToList();
