@@ -44,23 +44,22 @@ public static class SheetFormatGrouper
 
         foreach (SheetModel sheet in sheets)
         {
-            if (sheet.WidthInMm <= SheetSizeToleranceMm || sheet.HeightInMm <= SheetSizeToleranceMm)
+            if (sheet.WidthInMm > SheetSizeToleranceMm && sheet.HeightInMm > SheetSizeToleranceMm)
             {
-                continue;
+                double minSide = Math.Round(Math.Min(sheet.WidthInMm, sheet.HeightInMm), MidpointRounding.AwayFromZero);
+                double maxSide = Math.Round(Math.Max(sheet.WidthInMm, sheet.HeightInMm), MidpointRounding.AwayFromZero);
+
+                sheet.MinSideMm = minSide;
+                sheet.MaxSideMm = maxSide;
+
+                IsoFormat? format = ResolveFormat(minSide, maxSide);
+                string formatName = format?.Name ?? CustomFormatName(minSide, maxSide);
+                SheetFormatGroup group = GetOrCreateGroup(groups, formatName, format?.MinMm ?? minSide, format?.MaxMm ?? maxSide, sheet.Orientation);
+
+                logger.LogDebug("Sheet {RawW:F1}x{RawH:F1} -> {Format} {Orientation}", sheet.WidthInMm, sheet.HeightInMm, formatName, sheet.Orientation);
+
+                group.Sheets.Add(sheet);
             }
-
-            double minSide = Math.Round(Math.Min(sheet.WidthInMm, sheet.HeightInMm), MidpointRounding.AwayFromZero);
-            double maxSide = Math.Round(Math.Max(sheet.WidthInMm, sheet.HeightInMm), MidpointRounding.AwayFromZero);
-            sheet.MinSideMm = minSide;
-            sheet.MaxSideMm = maxSide;
-
-            IsoFormat? format = ResolveFormat(minSide, maxSide);
-            string formatName = format?.Name ?? CustomFormatName(minSide, maxSide);
-            SheetFormatGroup group = GetOrCreateGroup(groups, formatName, format?.MinMm ?? minSide, format?.MaxMm ?? maxSide, sheet.Orientation);
-
-            logger.LogDebug("Sheet {RawW:F1}x{RawH:F1} -> {Format} {Orientation}", sheet.WidthInMm, sheet.HeightInMm, formatName, sheet.Orientation);
-
-            group.Sheets.Add(sheet);
         }
 
         List<SheetFormatGroup> result = [.. groups.Values];
