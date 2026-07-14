@@ -51,27 +51,26 @@ public static class PrintSettingsManager
     {
         printManager.Apply();
 
-        if (printManager.PrinterName.Equals(expectedPrinterName, StringComparison.OrdinalIgnoreCase))
-        {
-            return;
-        }
-
-        _logger.LogWarning("Printer drift: {Actual} -> {Expected}", printManager.PrinterName, expectedPrinterName);
-
-        SelectPrintDriver(printManager, expectedPrinterName);
-
-        printManager.PrintToFile = true;
-
-        reapplySettings();
-
-        printManager.Apply();
-
         if (!printManager.PrinterName.Equals(expectedPrinterName, StringComparison.OrdinalIgnoreCase))
         {
-            throw new InvalidOperationException($"Printer invariant violated: expected {expectedPrinterName} but PrintManager is {printManager.PrinterName}");
-        }
+            _logger.LogWarning("Printer drift: {Actual} -> {Expected}", printManager.PrinterName, expectedPrinterName);
 
-        _logger.LogInformation("Printer restored: {Printer}", printManager.PrinterName);
+            _ = EnsureInSessionPrintSetting(printManager);
+            printManager.SelectNewPrintDriver(expectedPrinterName);
+
+            printManager.PrintToFile = true;
+
+            reapplySettings();
+
+            printManager.Apply();
+
+            if (!printManager.PrinterName.Equals(expectedPrinterName, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException($"Printer invariant violated: expected {expectedPrinterName} but PrintManager is {printManager.PrinterName}");
+            }
+
+            _logger.LogInformation("Printer restored: {Printer}", printManager.PrinterName);
+        }
     }
 
     /// <summary>Сохраняет named PrintSetting.</summary>
@@ -116,17 +115,12 @@ public static class PrintSettingsManager
             return;
         }
 
-        SelectPrintDriver(printManager, printerName);
+        _ = EnsureInSessionPrintSetting(printManager);
+        printManager.SelectNewPrintDriver(printerName);
 
         _logger.LogInformation("Printer switched: {Printer}", printerName);
     }
 
-    /// <summary>Переключает драйвер через InSession.</summary>
-    private static void SelectPrintDriver(PrintManager printManager, string printerName)
-    {
-        _ = EnsureInSessionPrintSetting(printManager);
-        printManager.SelectNewPrintDriver(printerName);
-    }
 
     /// <summary>Выбирает InSession.</summary>
     private static IPrintSetting EnsureInSessionPrintSetting(PrintManager printManager)
