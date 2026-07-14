@@ -1,6 +1,7 @@
 using Autodesk.Revit.DB;
 using CommonUtils.Logging;
 using Microsoft.Extensions.Logging;
+
 using SysPaperSize = System.Drawing.Printing.PaperSize;
 
 namespace ExportModule.Infrastructure;
@@ -11,7 +12,7 @@ public static class PrintSettingsManager
     private static readonly ILogger _logger = LoggerFactory.CreateLogger(nameof(PrintSettingsManager));
 
     /// <summary>Устанавливает печать для группы.</summary>
-    public static void SetupPrintSetting(Document doc, SheetFormatGroup group, SysPaperSize paperSize, string expectedPrinterName)
+    public static void SetupPrintSetting(Document doc, PageOrientationType orientation, SysPaperSize paperSize, string expectedPrinterName)
     {
         PrintManager printManager = doc.PrintManager;
 
@@ -19,28 +20,30 @@ public static class PrintSettingsManager
 
         _logger.LogDebug("PaperSize: {Name}", revitPaperSize.Name);
 
-        // Повторно применяется после printer drift.
-        void ConfigureInSession()
-        {
-            IPrintSetting printSetting = EnsureInSessionPrintSetting(printManager);
-            PrintParameters printParameters = printSetting.PrintParameters;
+        ConfigureInSession(printManager, revitPaperSize, orientation);
 
-            ApplyQualityParameters(printParameters);
+        string settingName = $"{paperSize.PaperName}-{orientation}";
 
-            printParameters.PaperSize = revitPaperSize;
-            printParameters.PageOrientation = group.Orientation;
+        SaveAsNamedPrintSetting(doc, printManager, settingName, expectedPrinterName, () => ConfigureInSession(printManager, revitPaperSize, orientation));
 
-            printManager.PrintSetup.CurrentPrintSetting = printSetting;
-        }
-
-        ConfigureInSession();
-
-        // Пользовательский формат живёт в named setting.
-        string settingName = $"{group.Format.Name}_{group.Orientation}";
-        SaveAsNamedPrintSetting(doc, printManager, settingName, expectedPrinterName, ConfigureInSession);
-
-        _logger.LogDebug("Print setting: {Format}, {Paper}, {Printer}", group.Format.Name, revitPaperSize.Name, printManager.PrinterName);
+        _logger.LogDebug("Print setting: {Format}, {Paper}, {Printer}", settingName, revitPaperSize.Name, printManager.PrinterName);
     }
+
+
+    // Повторно применяется после printer drift.
+    private static void ConfigureInSession(PrintManager printManager, PaperSize revitPaperSize, PageOrientationType orientation)
+    {
+        IPrintSetting printSetting = EnsureInSessionPrintSetting(printManager);
+        PrintParameters printParameters = printSetting.PrintParameters;
+
+        ApplyQualityParameters(printParameters);
+
+        printParameters.PaperSize = revitPaperSize;
+        printParameters.PageOrientation = orientation;
+
+        printManager.PrintSetup.CurrentPrintSetting = printSetting;
+    }
+
 
     /// <summary>Apply с проверкой забронированного принтера.</summary>
     private static void ApplyWithInvariant(PrintManager printManager, string expectedPrinterName, Action reapplySettings)
