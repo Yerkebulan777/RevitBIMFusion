@@ -12,6 +12,7 @@ public sealed class PaperSizeManager(ILogger<PaperSizeManager> logger)
     private readonly Dictionary<(string PrinterName, double MinUm, double MaxUm), SysPaperSize> _lookupCache = [];
 
     private const string GlobalMutexName = @"Global\AddPrinterFormat";
+
     private const int TimeoutMs = 100;
 
     public bool GetOrCreatePaperSize(string printerName, SheetFormatGroup group, out SysPaperSize? paperSize)
@@ -33,7 +34,7 @@ public sealed class PaperSizeManager(ILogger<PaperSizeManager> logger)
             double minDiffMm = Math.Abs(matchedMinUm - minUm) / 1000;
             double maxDiffMm = Math.Abs(matchedMaxUm - maxUm) / 1000;
 
-            logger.LogDebug("Paper {Format}: {Source} {Name} {MatchedMinMm:F1}x{MatchedMaxMm:F1}, diff {MinDiffMm:F1}/{MaxDiffMm:F1}",
+            logger.LogDebug("Paper {Format}: {Source} {Name} {MatchedMinMm:F1}x{MatchedMaxMm:F1}, diff {MinDiffMm:F1}/{MaxDiffMm:F1}", 
                 group.FormatName,
                 foundExisting ? "found" : "created",
                 paperSize.PaperName, matchedMinUm / 1000, matchedMaxUm / 1000, minDiffMm, maxDiffMm);

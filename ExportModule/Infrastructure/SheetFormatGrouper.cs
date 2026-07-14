@@ -1,13 +1,14 @@
 using Autodesk.Revit.DB;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Models;
-using System.Globalization;
 
 namespace ExportModule.Infrastructure;
 
 /// <summary>Группирует листы по формату и ориентации.</summary>
 public static class SheetFormatGrouper
 {
+    internal const int SheetSizeToleranceMm = 5;
+
     private static readonly (double MinMm, double MaxMm, string Name)[] IsoFormats =
     [
         // ГОСТ/ISO A.
@@ -33,8 +34,6 @@ public static class SheetFormatGrouper
         (297, 1892, "A4x9"),
     ];
 
-    internal const int SheetSizeToleranceMm = 5;
-
     /// <summary>Группирует листы.</summary>
     public static IReadOnlyList<SheetFormatGroup> Group(IReadOnlyCollection<SheetModel> sheets, ILogger logger)
     {
@@ -42,22 +41,26 @@ public static class SheetFormatGrouper
 
         foreach (SheetModel sheet in sheets)
         {
-            if (!TryNormalizeSheetSize(sheet, out double minSide, out double maxSide))
+            if (TryNormalizeSheetSize(sheet, out double minSide, out double maxSide))
+            {
+                sheet.MinSideMm = minSide;
+                sheet.MaxSideMm = maxSide;
+
+                // ГОСТ-группа печатается по эталону.
+                (string formatName, double canonMinMm, double canonMaxMm) = ResolveFormat(minSide, maxSide);
+
+                SheetFormatGroup group = GetOrCreateGroup(groups, formatName, canonMinMm, canonMaxMm, sheet.Orientation);
+
+                group.Sheets.Add(sheet);
+
+                logger.LogDebug("Sheet {Number}: {RawW:F1}x{RawH:F1} -> {Format} {Orientation}",
+                    sheet.SheetNumber, sheet.WidthInMm, sheet.HeightInMm, formatName, sheet.Orientation);
+            }
+            else
             {
                 logger.LogWarning("Sheet {Sheet}: invalid size {Width}x{Height}mm", sheet.SheetNumber, sheet.WidthInMm, sheet.HeightInMm);
                 continue;
             }
-
-            sheet.MinSideMm = minSide;
-            sheet.MaxSideMm = maxSide;
-
-            // ГОСТ-группа печатается по эталону.
-            (string formatName, double canonMinMm, double canonMaxMm) = ResolveFormat(minSide, maxSide);
-            SheetFormatGroup group = GetOrCreateGroup(groups, formatName, canonMinMm, canonMaxMm, sheet.Orientation);
-            group.Sheets.Add(sheet);
-
-            logger.LogDebug("Sheet {Sheet}: {RawW:F1}x{RawH:F1} -> {Format} {Orientation}",
-                sheet.SheetNumber, sheet.WidthInMm, sheet.HeightInMm, formatName, sheet.Orientation);
         }
 
         List<SheetFormatGroup> result = [.. groups.Values];
@@ -84,11 +87,18 @@ public static class SheetFormatGrouper
             }
         }
 
-        return (CustomFormatName(minSide, maxSide), minSide, maxSide);
+        double minRounded = Math.Round(minSide, MidpointRounding.AwayFromZero);
+        double maxRounded = Math.Round(maxSide, MidpointRounding.AwayFromZero);
+        return ($"Custom {minRounded} x {maxRounded}", minSide, maxSide);
     }
 
-    internal static string CustomFormatName(double minMm, double maxMm) =>
-        $"Custom {minMm.ToString("F0", CultureInfo.InvariantCulture)} x {maxMm.ToString("F0", CultureInfo.InvariantCulture)}";
+
+    internal static string CustomFormatName(double minMm, double maxMm)
+    {
+        double minRounded = Math.Round(minMm, MidpointRounding.AwayFromZero);
+        double maxRounded = Math.Round(maxMm, MidpointRounding.AwayFromZero);
+        return $"Custom {minRounded} x {maxRounded}";
+    }
 
     private static bool IsApproximatelyEqual(double value, double target) => Math.Abs(value - target) < SheetSizeToleranceMm;
 
@@ -107,8 +117,7 @@ public static class SheetFormatGrouper
         return false;
     }
 
-    private static SheetFormatGroup GetOrCreateGroup(
-        Dictionary<(string FormatName, PageOrientationType Orientation), SheetFormatGroup> groups,
+    private static SheetFormatGroup GetOrCreateGroup(Dictionary<(string FormatName, PageOrientationType Orientation), SheetFormatGroup> groups,
         string formatName, double minMm, double maxMm, PageOrientationType orientation)
     {
         (string formatName, PageOrientationType Orientation) key = (formatName, orientation);
