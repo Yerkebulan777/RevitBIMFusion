@@ -4,7 +4,7 @@ using RevitUtils.Models;
 namespace ExportModule.Infrastructure;
 
 /// <summary>Группирует листы по формату и ориентации.</summary>
-public static partial class SheetFormatGrouper
+public static class SheetFormatGrouper
 {
     internal const int SheetSizeToleranceMm = 3;
 
