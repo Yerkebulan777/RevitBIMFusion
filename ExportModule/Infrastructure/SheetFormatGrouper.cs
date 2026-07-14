@@ -98,9 +98,7 @@ public static class SheetFormatGrouper
     private static bool IsApproximatelyEqual(double value, double target) => Math.Abs(value - target) < SheetSizeToleranceMm;
 
 
-
-    private static SheetFormatGroup GetOrCreateGroup(Dictionary<(string FormatName, PageOrientationType Orientation), SheetFormatGroup> groups,
-        string formatName, double minMm, double maxMm, PageOrientationType orientation)
+    private static SheetFormatGroup GetOrCreateGroup(Dictionary<(string FormatName, PageOrientationType Orientation), SheetFormatGroup> groups, string formatName, double minMm, double maxMm, PageOrientationType orientation)
     {
         (string formatName, PageOrientationType Orientation) key = (formatName, orientation);
 
@@ -111,10 +109,10 @@ public static class SheetFormatGrouper
 
         SheetFormatGroup created = new()
         {
+            Orientation = orientation,
             FormatName = formatName,
             MinSideMm = minMm,
             MaxSideMm = maxMm,
-            Orientation = orientation,
         };
 
         groups[key] = created;
