@@ -34,7 +34,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
 
             string tempDir = SetupPrintManager(doc, printer, request);
 
-            logger.LogInformation("PDF temp: {TempDir}", tempDir);
+            logger.LogInformation("PDF temp directory: {TempDir}", tempDir);
 
             PrintSettingsManager.SetColorMode(doc, request.IsColorEnabled, printer.VirtualPrinterName);
 
@@ -71,7 +71,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
 
     private string SetupPrintManager(Document doc, VirtualPrinterBase printer, ExportRequest request)
     {
-        string tempDir = Path.Combine(Path.GetTempPath(), $"{request.RevitFileName} {printer.VirtualPrinterName}");
+        string tempDir = Path.Combine(Path.GetTempPath(), $"{request.RevitFileName}-{printer.VirtualPrinterName}");
 
         PrintManager printManager = doc.PrintManager;
 
