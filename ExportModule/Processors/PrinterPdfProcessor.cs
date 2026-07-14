@@ -110,7 +110,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
     {
         if (doc.GetElement(sheet.ElementId) is ViewSheet viewSheet)
         {
-            logger.LogInformation("Sheet {Number}: crop", sheet.SheetNumber);
+            logger.LogInformation("Sheet {Number}: crop", viewSheet.SheetNumber);
 
             if (TitleBlockHelper.CropViewportsToTitleblock(doc, viewSheet, logger))
             {
