@@ -36,10 +36,10 @@ public static class PrintSettingsManager
         ConfigureInSession();
 
         // Пользовательский формат живёт в named setting.
-        string settingName = $"{group.FormatName}_{group.Orientation}";
+        string settingName = $"{group.Format.Name}_{group.Orientation}";
         SaveAsNamedPrintSetting(doc, printManager, settingName, expectedPrinterName, ConfigureInSession);
 
-        _logger.LogDebug("Print setting: {Format}, {Paper}, {Printer}", group.FormatName, revitPaperSize.Name, printManager.PrinterName);
+        _logger.LogDebug("Print setting: {Format}, {Paper}, {Printer}", group.Format.Name, revitPaperSize.Name, printManager.PrinterName);
     }
 
     /// <summary>Apply с проверкой забронированного принтера.</summary>

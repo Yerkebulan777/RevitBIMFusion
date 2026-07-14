@@ -96,14 +96,14 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
 
             if (result.IsFailed)
             {
-                errors.AddError("Format {0}: {1} error(s): {2}", group.FormatName, result.Errors.Count, result.Errors.ToString());
+                errors.AddError("Format {0}: {1} error(s): {2}", group.Format.Name, result.Errors.Count, result.Errors.ToString());
             }
 
             return;
         }
 
-        errors.AddError("Format {0}: paper size unavailable.", group.FormatName);
-        logger.LogWarning("Format {Format}: paper size unavailable", group.FormatName);
+        errors.AddError("Format {0}: paper size unavailable.", group.Format.Name);
+        logger.LogWarning("Format {Format}: paper size unavailable", group.Format.Name);
     }
 
 

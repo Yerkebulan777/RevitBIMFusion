@@ -9,10 +9,7 @@ public static class SheetFormatGrouper
 {
     internal const int SheetSizeToleranceMm = 3;
 
-    /// <summary>Канонический размер ISO/ГОСТ формата.</summary>
-    private sealed record IsoFormat(string Name, double MinMm, double MaxMm);
-
-    private static readonly IsoFormat[] _isoFormats =
+    private static readonly SheetFormat[] _isoFormats =
     [
         // ГОСТ/ISO A.
         new("A0", 841, 1189),
@@ -52,11 +49,10 @@ public static class SheetFormatGrouper
                 sheet.MinSideMm = minSide;
                 sheet.MaxSideMm = maxSide;
 
-                IsoFormat? format = ResolveFormat(minSide, maxSide);
-                string formatName = format?.Name ?? CustomFormatName(minSide, maxSide);
-                SheetFormatGroup group = GetOrCreateGroup(groups, formatName, format?.MinMm ?? minSide, format?.MaxMm ?? maxSide, sheet.Orientation);
+                SheetFormat format = ResolveFormat(minSide, maxSide);
+                SheetFormatGroup group = GetOrCreateGroup(groups, format, sheet.Orientation);
 
-                logger.LogDebug("Sheet {RawW:F1}x{RawH:F1} -> {Format} {Orientation}", sheet.WidthInMm, sheet.HeightInMm, formatName, sheet.Orientation);
+                logger.LogDebug("Sheet {RawW:F1}x{RawH:F1} -> {Format} {Orientation}", sheet.WidthInMm, sheet.HeightInMm, format.Name, sheet.Orientation);
 
                 group.Sheets.Add(sheet);
             }
@@ -69,16 +65,20 @@ public static class SheetFormatGrouper
         return result;
     }
 
-    private static IsoFormat? ResolveFormat(double minSide, double maxSide) =>
-        Array.Find(_isoFormats, f => IsApproximatelyEqual(minSide, f.MinMm) && IsApproximatelyEqual(maxSide, f.MaxMm));
+    private static SheetFormat ResolveFormat(double minSide, double maxSide)
+    {
+        SheetFormat? iso = Array.Find(_isoFormats, f => IsApproximatelyEqual(minSide, f.MinMm) && IsApproximatelyEqual(maxSide, f.MaxMm));
 
-    internal static string CustomFormatName(double minMm, double maxMm) => $"Custom {minMm} x {maxMm}";
+        return iso ?? new(CustomFormatName(minSide, maxSide), minSide, maxSide);
+    }
+
+    private static string CustomFormatName(double minMm, double maxMm) => $"Custom {minMm} x {maxMm}";
 
     private static bool IsApproximatelyEqual(double value, double target) => Math.Abs(value - target) < SheetSizeToleranceMm;
 
-    private static SheetFormatGroup GetOrCreateGroup(Dictionary<(string FormatName, PageOrientationType Orientation), SheetFormatGroup> groups, string formatName, double minMm, double maxMm, PageOrientationType orientation)
+    private static SheetFormatGroup GetOrCreateGroup(Dictionary<(string FormatName, PageOrientationType Orientation), SheetFormatGroup> groups, SheetFormat format, PageOrientationType orientation)
     {
-        (string formatName, PageOrientationType Orientation) key = (formatName, orientation);
+        (string formatName, PageOrientationType Orientation) key = (format.Name, orientation);
 
         if (groups.TryGetValue(key, out SheetFormatGroup? existing))
         {
@@ -88,9 +88,7 @@ public static class SheetFormatGrouper
         SheetFormatGroup created = new()
         {
             Orientation = orientation,
-            FormatName = formatName,
-            MinSideMm = minMm,
-            MaxSideMm = maxMm,
+            Format = format,
         };
 
         groups[key] = created;

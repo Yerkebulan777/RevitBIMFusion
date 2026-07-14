@@ -17,13 +17,13 @@ public sealed class PaperSizeManager(ILogger<PaperSizeManager> logger)
 
     public bool GetOrCreatePaperSize(string printerName, SheetFormatGroup group, out SysPaperSize? paperSize)
     {
-        (double minUm, double maxUm) = ToMicrometers(group.MinSideMm, group.MaxSideMm);
+        (double minUm, double maxUm) = ToMicrometers(group.Format.MinMm, group.Format.MaxMm);
 
         paperSize = GetCachedOrFind(printerName, minUm, maxUm);
 
         bool foundExisting = paperSize is not null;
 
-        if (paperSize is null && CreatePaperFormat(printerName, minUm, maxUm))
+        if (paperSize is null && CreatePaperFormat(printerName, group.Format.Name, minUm, maxUm))
         {
             paperSize = GetCachedOrFind(printerName, minUm, maxUm);
         }
@@ -35,13 +35,13 @@ public sealed class PaperSizeManager(ILogger<PaperSizeManager> logger)
             double maxDiffMm = Math.Abs(matchedMaxUm - maxUm) / 1000;
 
             logger.LogDebug("Paper {Format}: {Source} {Name} {MatchedMinMm:F1}x{MatchedMaxMm:F1}, diff {MinDiffMm:F1}/{MaxDiffMm:F1}",
-                group.FormatName,
+                group.Format.Name,
                 foundExisting ? "found" : "created",
                 paperSize.PaperName, matchedMinUm / 1000, matchedMaxUm / 1000, minDiffMm, maxDiffMm);
         }
         else
         {
-            logger.LogWarning("Paper missing: {Format} {Orientation} on {Printer}", group.FormatName, group.Orientation, printerName);
+            logger.LogWarning("Paper missing: {Format} {Orientation} on {Printer}", group.Format.Name, group.Orientation, printerName);
         }
 
         return paperSize is not null;
@@ -137,10 +137,8 @@ public sealed class PaperSizeManager(ILogger<PaperSizeManager> logger)
         return (Math.Min(widthUm, heightUm), Math.Max(widthUm, heightUm));
     }
 
-    private bool CreatePaperFormat(string printerName, double minUm, double maxUm)
+    private bool CreatePaperFormat(string printerName, string formatName, double minUm, double maxUm)
     {
-        string formatName = SheetFormatGrouper.CustomFormatName(minUm / 1000, maxUm / 1000);
-
         using var mutex = new Mutex(false, GlobalMutexName);
 
         if (mutex.WaitOne(TimeSpan.FromMilliseconds(TimeoutMs)))
