@@ -7,7 +7,7 @@ namespace ExportModule.Infrastructure;
 /// <summary>Группирует листы по формату и ориентации.</summary>
 public static class SheetFormatGrouper
 {
-    internal const int SheetSizeToleranceMm = 5;
+    internal const int SheetSizeToleranceMm = 3;
 
     private static readonly (double MinMm, double MaxMm, string Name)[] _isoFormats =
     [
