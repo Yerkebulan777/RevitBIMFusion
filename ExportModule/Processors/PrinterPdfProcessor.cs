@@ -41,7 +41,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
 
             PrintSettingsManager.SetColorMode(doc, request.IsColorEnabled, printer.VirtualPrinterName);
 
-            IReadOnlyList<SheetFormatGroup> groups = SheetFormatGrouper.Group(sheets, logger);
+            IReadOnlyCollection<SheetFormatGroup> groups = SheetFormatGrouper.Group(sheets, logger);
 
             try
             {
