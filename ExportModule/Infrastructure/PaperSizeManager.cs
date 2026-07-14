@@ -15,38 +15,23 @@ public sealed class PaperSizeManager(ILogger<PaperSizeManager> logger)
 
     private const int TimeoutMs = 100;
 
+
     public bool GetOrCreatePaperSize(string printerName, SheetFormatGroup group, out SysPaperSize? paperSize)
     {
         (double minUm, double maxUm) = ToMicrometers(group.Format.MinMm, group.Format.MaxMm);
 
         paperSize = GetCachedOrFind(printerName, minUm, maxUm);
 
-        bool foundExisting = paperSize is not null;
-
         if (paperSize is null && CreatePaperFormat(printerName, group.Format.Name, minUm, maxUm))
         {
             paperSize = GetCachedOrFind(printerName, minUm, maxUm);
         }
 
-        if (paperSize is not null)
-        {
-            (double matchedMinUm, double matchedMaxUm) = PaperSizeToMicrometers(paperSize);
-
-            double minDiffMm = Math.Abs(matchedMinUm - minUm) / 1000;
-            double maxDiffMm = Math.Abs(matchedMaxUm - maxUm) / 1000;
-
-            logger.LogDebug("Paper {Format}: {Source} {Name} {MatchedMinMm:F1}x{MatchedMaxMm:F1}, diff {MinDiffMm:F1}/{MaxDiffMm:F1}",
-                group.Format.Name,
-                foundExisting ? "found" : "created",
-                paperSize.PaperName, matchedMinUm / 1000, matchedMaxUm / 1000, minDiffMm, maxDiffMm);
-        }
-        else
-        {
-            logger.LogWarning("Paper missing: {Format} {Orientation} on {Printer}", group.Format.Name, group.Orientation, printerName);
-        }
+        logger.LogDebug("Paper {Format}: System format {Name} ", group.Format.Name, paperSize?.PaperName ?? "Unknown");
 
         return paperSize is not null;
     }
+
 
     private SysPaperSize? GetCachedOrFind(string printerName, double minUm, double maxUm)
     {
@@ -72,15 +57,15 @@ public sealed class PaperSizeManager(ILogger<PaperSizeManager> logger)
     {
         var settings = new SysPrinterSettings { PrinterName = printerName };
 
+        double bestDiffUm = SheetFormatGrouper.SheetSizeToleranceMm * 1000;
+
+        double nearestMissDiffUm = double.MaxValue;
+
         SysPaperSize? matchedPaper = null;
         SysPaperSize? nearestMiss = null;
-        double nearestMissDiffUm = double.MaxValue;
 
         if (settings.IsValid)
         {
-            // Стартует с допуска, затем сужается до diff лучшего кандидата.
-            double bestDiffUm = SheetFormatGrouper.SheetSizeToleranceMm * 1000;
-
             foreach (SysPaperSize size in settings.PaperSizes)
             {
                 (double curMinUm, double curMaxUm) = PaperSizeToMicrometers(size);
@@ -139,8 +124,7 @@ public sealed class PaperSizeManager(ILogger<PaperSizeManager> logger)
     }
 
     /// <summary>Приводит размеры к каноническому виду (короткая, длинная сторона) — независимость от ориентации.</summary>
-    private static (double MinUm, double MaxUm) NormalizeOrientation(double widthUm, double heightUm)
-        => (Math.Min(widthUm, heightUm), Math.Max(widthUm, heightUm));
+    private static (double MinUm, double MaxUm) NormalizeOrientation(double widthUm, double heightUm) => (Math.Min(widthUm, heightUm), Math.Max(widthUm, heightUm));
 
     private bool CreatePaperFormat(string printerName, string formatName, double minUm, double maxUm)
     {
