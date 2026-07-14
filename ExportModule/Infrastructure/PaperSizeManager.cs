@@ -9,8 +9,6 @@ namespace ExportModule.Infrastructure;
 /// <summary>Форматы бумаги WinSpool.</summary>
 public sealed class PaperSizeManager(ILogger<PaperSizeManager> logger)
 {
-    private readonly Dictionary<(string PrinterName, double MinUm, double MaxUm), SysPaperSize> _lookupCache = [];
-
     private const string GlobalMutexName = @"Global\AddPrinterFormat";
 
     private const int TimeoutMs = 100;
@@ -20,36 +18,16 @@ public sealed class PaperSizeManager(ILogger<PaperSizeManager> logger)
     {
         (double minUm, double maxUm) = ToMicrometers(group.Format.MinMm, group.Format.MaxMm);
 
-        paperSize = GetCachedOrFind(printerName, minUm, maxUm);
+        paperSize = FindPaper(printerName, minUm, maxUm);
 
         if (paperSize is null && CreatePaperFormat(printerName, group.Format.Name, minUm, maxUm))
         {
-            paperSize = GetCachedOrFind(printerName, minUm, maxUm);
+            paperSize = FindPaper(printerName, minUm, maxUm);
         }
 
         logger.LogDebug("Paper {Format}: System format {Name} ", group.Format.Name, paperSize?.PaperName ?? "Unknown");
 
         return paperSize is not null;
-    }
-
-
-    private SysPaperSize? GetCachedOrFind(string printerName, double minUm, double maxUm)
-    {
-        (string printerName, double minUm, double maxUm) key = (printerName, minUm, maxUm);
-
-        if (_lookupCache.TryGetValue(key, out SysPaperSize? cached))
-        {
-            return cached;
-        }
-
-        SysPaperSize? found = FindPaper(printerName, minUm, maxUm);
-
-        if (found is not null)
-        {
-            _lookupCache[key] = found;
-        }
-
-        return found;
     }
 
     /// <summary>
