@@ -52,8 +52,7 @@ public static class PrintSettingsManager
             return;
         }
 
-        _logger.LogWarning("Printer drift: {Actual} -> {Expected}",
-            printManager.PrinterName, expectedPrinterName);
+        _logger.LogWarning("Printer drift: {Actual} -> {Expected}", printManager.PrinterName, expectedPrinterName);
 
         SelectPrintDriver(printManager, expectedPrinterName);
 

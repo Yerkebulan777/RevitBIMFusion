@@ -21,6 +21,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
 
     private const string FileExtension = ".pdf";
 
+
     protected override ExportResult ExportCore(Document doc, IReadOnlyCollection<SheetModel> sheets, ExportRequest request)
     {
         // RevitFileName один и тот же файл не может быть одновременно открыт для печати.
