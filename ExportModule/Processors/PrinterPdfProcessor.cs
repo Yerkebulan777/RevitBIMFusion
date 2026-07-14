@@ -24,10 +24,6 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
 
     protected override ExportResult ExportCore(Document doc, IReadOnlyCollection<SheetModel> sheets, ExportRequest request)
     {
-        // RevitFileName один и тот же файл не может быть одновременно открыт для печати.
-        string tempDir = DirectoryLocator.EnsureCreated(Path.Combine(Path.GetTempPath(), $"{request.RevitFileName}"));
-
-        // Инвариант: весь прогон держит один забронированный принтер.
         using var queue = VirtualPrinterQueue.TryAcquire(out string failureReason);
 
         if (queue is not null)
@@ -36,7 +32,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
 
             VirtualPrinterBase printer = queue.Printer;
 
-            SetupPrintManager(doc, printer, tempDir);
+            string tempDir = SetupPrintManager(doc, printer, request);
 
             logger.LogInformation("PDF temp: {TempDir}", tempDir);
 
@@ -73,8 +69,10 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
     }
 
 
-    private void SetupPrintManager(Document doc, VirtualPrinterBase printer, string tempDir)
+    private string SetupPrintManager(Document doc, VirtualPrinterBase printer, ExportRequest request)
     {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"{request.RevitFileName} {printer.VirtualPrinterName}");
+
         PrintManager printManager = doc.PrintManager;
 
         PrintSettingsManager.EnsureSelected(printManager, printer.VirtualPrinterName);
@@ -83,7 +81,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
 
         printer.Initialize(tempDir);
 
-        logger.LogInformation("Print ready: {Driver}, file={PrintToFile}", printManager.PrinterName, printManager.PrintToFile);
+        return DirectoryLocator.EnsureCreated(tempDir);
     }
 
 
