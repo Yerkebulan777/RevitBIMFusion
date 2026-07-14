@@ -59,10 +59,7 @@ public sealed class PaperSizeManager(ILogger<PaperSizeManager> logger)
 
         double bestDiffUm = SheetFormatGrouper.SheetSizeToleranceMm * 1000;
 
-        double nearestMissDiffUm = double.MaxValue;
-
         SysPaperSize? matchedPaper = null;
-        SysPaperSize? nearestMiss = null;
 
         if (settings.IsValid)
         {
@@ -75,31 +72,18 @@ public sealed class PaperSizeManager(ILogger<PaperSizeManager> logger)
 
                 double diffUm = Math.Max(minDiff, maxDiff);
 
-                if (diffUm < nearestMissDiffUm)
-                {
-                    nearestMissDiffUm = diffUm;
-                    nearestMiss = size;
-                }
-
                 if (minDiff < bestDiffUm && maxDiff < bestDiffUm)
                 {
                     bestDiffUm = diffUm;
 
                     matchedPaper = size;
 
-                    // Совпадение точнее 1 мм — дальше искать нечего.
                     if (bestDiffUm < 1000)
                     {
                         break;
                     }
                 }
             }
-        }
-
-        if (matchedPaper is null && nearestMiss is not null)
-        {
-            logger.LogDebug("Nearest paper: {Name} {NearestMinMm:F1}x{NearestMaxMm:F1}, diff {DiffMm:F1}mm",
-                nearestMiss.PaperName, PaperSizeToMicrometers(nearestMiss).MinUm / 1000, PaperSizeToMicrometers(nearestMiss).MaxUm / 1000, nearestMissDiffUm / 1000);
         }
 
         return matchedPaper;
