@@ -31,6 +31,7 @@ public sealed class PaperSizeManager(ILogger<PaperSizeManager> logger)
         if (paperSize is not null)
         {
             (double matchedMinUm, double matchedMaxUm) = PaperSizeToMicrometers(paperSize);
+
             double minDiffMm = Math.Abs(matchedMinUm - minUm) / 1000;
             double maxDiffMm = Math.Abs(matchedMaxUm - maxUm) / 1000;
 
