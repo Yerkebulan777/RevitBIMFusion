@@ -52,7 +52,9 @@ public sealed class PaperSizeManager(ILogger<PaperSizeManager> logger)
         return found;
     }
 
-    /// <summary>Ищет PaperSize с минимальным допуском.</summary>
+    /// <summary>
+    /// Ищет PaperSize с минимальным допуском.
+    /// </summary>
     private SysPaperSize? FindPaper(string printerName, double minUm, double maxUm)
     {
         var settings = new SysPrinterSettings { PrinterName = printerName };
@@ -70,11 +72,9 @@ public sealed class PaperSizeManager(ILogger<PaperSizeManager> logger)
                 double minDiff = Math.Abs(curMinUm - minUm);
                 double maxDiff = Math.Abs(curMaxUm - maxUm);
 
-                double diffUm = Math.Max(minDiff, maxDiff);
-
                 if (minDiff < bestDiffUm && maxDiff < bestDiffUm)
                 {
-                    bestDiffUm = diffUm;
+                    bestDiffUm = Math.Max(minDiff, maxDiff);
 
                     matchedPaper = size;
 
@@ -89,6 +89,7 @@ public sealed class PaperSizeManager(ILogger<PaperSizeManager> logger)
         return matchedPaper;
     }
 
+
     private static (double MinUm, double MaxUm) PaperSizeToMicrometers(SysPaperSize size)
     {
         const double hundredthInchToUm = 254d;
@@ -99,6 +100,7 @@ public sealed class PaperSizeManager(ILogger<PaperSizeManager> logger)
         return NormalizeOrientation(widthUm, heightUm);
     }
 
+
     private static (double MinUm, double MaxUm) ToMicrometers(double wMm, double hMm)
     {
         double widthUm = Math.Round(wMm * 1000, MidpointRounding.AwayFromZero);
@@ -107,7 +109,7 @@ public sealed class PaperSizeManager(ILogger<PaperSizeManager> logger)
         return NormalizeOrientation(widthUm, heightUm);
     }
 
-    /// <summary>Приводит размеры к каноническому виду (короткая, длинная сторона) — независимость от ориентации.</summary>
+
     private static (double MinUm, double MaxUm) NormalizeOrientation(double widthUm, double heightUm) => (Math.Min(widthUm, heightUm), Math.Max(widthUm, heightUm));
 
 
@@ -141,7 +143,6 @@ public sealed class PaperSizeManager(ILogger<PaperSizeManager> logger)
 
                 if (existingPaper is not null)
                 {
-                    // Формат добавил другой процесс.
                     return true;
                 }
 
@@ -160,8 +161,7 @@ public sealed class PaperSizeManager(ILogger<PaperSizeManager> logger)
 
                 int lastErr = Marshal.GetLastWin32Error();
 
-                throw new InvalidOperationException(
-                    $"AddForm failed for '{formatName}' on '{printerName}'. Win32 error: {lastErr}.");
+                throw new InvalidOperationException($"AddForm failed for '{formatName}' on '{printerName}'. Win32 error: {lastErr}.");
             }
             finally
             {
