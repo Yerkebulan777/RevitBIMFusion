@@ -37,25 +37,22 @@ public static class SheetFormatGrouper
     /// <summary>Группирует листы.</summary>
     public static IReadOnlyList<SheetFormatGroup> Group(IReadOnlyCollection<SheetModel> sheets, ILogger logger)
     {
-        Dictionary<(string FormatName, PageOrientationType Orientation), SheetFormatGroup> groups = [];
+        var groups = new GroupRegistry();
 
         foreach (SheetModel sheet in sheets)
         {
-            if (sheet.WidthInMm > SheetSizeToleranceMm && sheet.HeightInMm > SheetSizeToleranceMm)
-            {
-                double minSide = Math.Round(Math.Min(sheet.WidthInMm, sheet.HeightInMm), MidpointRounding.AwayFromZero);
-                double maxSide = Math.Round(Math.Max(sheet.WidthInMm, sheet.HeightInMm), MidpointRounding.AwayFromZero);
+            double minSide = Math.Round(Math.Min(sheet.WidthInMm, sheet.HeightInMm), MidpointRounding.AwayFromZero);
+            double maxSide = Math.Round(Math.Max(sheet.WidthInMm, sheet.HeightInMm), MidpointRounding.AwayFromZero);
 
-                sheet.MinSideMm = minSide;
-                sheet.MaxSideMm = maxSide;
+            sheet.MinSideMm = minSide;
+            sheet.MaxSideMm = maxSide;
 
-                SheetFormat format = ResolveFormat(minSide, maxSide);
-                SheetFormatGroup group = GetOrCreateGroup(groups, format, sheet.Orientation);
+            SheetFormat format = ResolveFormat(minSide, maxSide);
+            SheetFormatGroup group = groups.GetOrCreate(format, sheet.Orientation);
 
-                logger.LogDebug("Sheet {RawW:F1}x{RawH:F1} -> {Format} {Orientation}", sheet.WidthInMm, sheet.HeightInMm, format.Name, sheet.Orientation);
+            logger.LogDebug("Sheet {RawW:F1}x{RawH:F1} -> {Format} {Orientation}", sheet.WidthInMm, sheet.HeightInMm, format.Name, sheet.Orientation);
 
-                group.Sheets.Add(sheet);
-            }
+            group.Sheets.Add(sheet);
         }
 
         List<SheetFormatGroup> result = [.. groups.Values];
@@ -69,30 +66,36 @@ public static class SheetFormatGrouper
     {
         SheetFormat? iso = Array.Find(_isoFormats, f => IsApproximatelyEqual(minSide, f.MinMm) && IsApproximatelyEqual(maxSide, f.MaxMm));
 
-        return iso ?? new(CustomFormatName(minSide, maxSide), minSide, maxSide);
+        return iso ?? new($"Custom {minSide} x {maxSide}", minSide, maxSide);
     }
-
-    private static string CustomFormatName(double minMm, double maxMm) => $"Custom {minMm} x {maxMm}";
 
     private static bool IsApproximatelyEqual(double value, double target) => Math.Abs(value - target) < SheetSizeToleranceMm;
 
-    private static SheetFormatGroup GetOrCreateGroup(Dictionary<(string FormatName, PageOrientationType Orientation), SheetFormatGroup> groups, SheetFormat format, PageOrientationType orientation)
+    /// <summary>Накапливает группы по ключу (формат, ориентация).</summary>
+    private sealed class GroupRegistry
     {
-        (string formatName, PageOrientationType Orientation) key = (format.Name, orientation);
+        private readonly Dictionary<(string FormatName, PageOrientationType Orientation), SheetFormatGroup> _groups = [];
 
-        if (groups.TryGetValue(key, out SheetFormatGroup? existing))
+        public IReadOnlyCollection<SheetFormatGroup> Values => _groups.Values;
+
+        public SheetFormatGroup GetOrCreate(SheetFormat format, PageOrientationType orientation)
         {
-            return existing;
+            (string formatName, PageOrientationType Orientation) key = (format.Name, orientation);
+
+            if (_groups.TryGetValue(key, out SheetFormatGroup? existing))
+            {
+                return existing;
+            }
+
+            SheetFormatGroup created = new()
+            {
+                Orientation = orientation,
+                Format = format,
+            };
+
+            _groups[key] = created;
+
+            return created;
         }
-
-        SheetFormatGroup created = new()
-        {
-            Orientation = orientation,
-            Format = format,
-        };
-
-        groups[key] = created;
-
-        return created;
     }
 }
