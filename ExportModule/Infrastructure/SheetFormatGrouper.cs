@@ -34,7 +34,7 @@ public static class SheetFormatGrouper
     ];
 
     /// <summary>Группирует листы.</summary>
-    public static IReadOnlyList<SheetFormatGroup> Group(IReadOnlyCollection<SheetModel> sheets, ILogger logger)
+    public static IReadOnlyCollection<SheetFormatGroup> Group(IReadOnlyCollection<SheetModel> sheets, ILogger logger)
     {
         var groups = new GroupRegistry();
 
@@ -54,19 +54,20 @@ public static class SheetFormatGrouper
             group.Sheets.Add(sheet);
         }
 
-        List<SheetFormatGroup> result = [.. groups.Values];
+        logger.LogInformation("Sheet groups: {SheetCount} sheets, {GroupCount} groups", sheets.Count, groups.Values.Count);
 
-        logger.LogInformation("Sheet groups: {SheetCount} sheets, {GroupCount} groups", sheets.Count, result.Count);
-
-        return result;
+        return groups.Values;
     }
+
 
     private static SheetFormat ResolveFormat(double minSide, double maxSide)
     {
         SheetFormat? iso = Array.Find(_isoFormats, f => IsApproximatelyEqual(minSide, f.MinMm) && IsApproximatelyEqual(maxSide, f.MaxMm));
-
         return iso ?? new($"Custom {minSide} x {maxSide}", minSide, maxSide);
     }
 
+
     private static bool IsApproximatelyEqual(double value, double target) => Math.Abs(value - target) < SheetSizeToleranceMm;
+
+
 }
