@@ -12,7 +12,7 @@ public static class PrintSettingsManager
     private static readonly ILogger _logger = LoggerFactory.CreateLogger(nameof(PrintSettingsManager));
 
     /// <summary>Устанавливает печать для группы.</summary>
-    public static void SetupPrintSetting(Document doc, PageOrientationType orientation, SysPaperSize paperSize, string expectedPrinterName)
+    public static void SetupPrintSetting(Document doc, PageOrientationType orientation, SysPaperSize paperSize, string expectedPrinterName, bool isColorEnabled)
     {
         PrintManager printManager = doc.PrintManager;
 
@@ -20,18 +20,18 @@ public static class PrintSettingsManager
 
         _logger.LogDebug("PaperSize: {Name}", revitPaperSize.Name);
 
-        ConfigureInSession(printManager, revitPaperSize, orientation);
+        ConfigureInSession(printManager, revitPaperSize, orientation, isColorEnabled);
 
         string settingName = $"{paperSize.PaperName}-{orientation}";
 
-        SaveAsNamedPrintSetting(doc, printManager, settingName, expectedPrinterName, () => ConfigureInSession(printManager, revitPaperSize, orientation));
+        SaveAsNamedPrintSetting(doc, printManager, settingName, expectedPrinterName, () => ConfigureInSession(printManager, revitPaperSize, orientation, isColorEnabled));
 
         _logger.LogDebug("Print setting: {Format}, {Paper}, {Printer}", settingName, revitPaperSize.Name, printManager.PrinterName);
     }
 
 
     // Повторно применяется после printer drift.
-    private static void ConfigureInSession(PrintManager printManager, PaperSize revitPaperSize, PageOrientationType orientation)
+    private static void ConfigureInSession(PrintManager printManager, PaperSize revitPaperSize, PageOrientationType orientation, bool isColorEnabled)
     {
         IPrintSetting printSetting = EnsureInSessionPrintSetting(printManager);
         PrintParameters printParameters = printSetting.PrintParameters;
@@ -40,6 +40,7 @@ public static class PrintSettingsManager
 
         printParameters.PaperSize = revitPaperSize;
         printParameters.PageOrientation = orientation;
+        printParameters.ColorDepth = isColorEnabled ? ColorDepthType.Color : ColorDepthType.BlackLine;
 
         printManager.PrintSetup.CurrentPrintSetting = printSetting;
     }
@@ -129,27 +130,6 @@ public static class PrintSettingsManager
     {
         _ = EnsureInSessionPrintSetting(printManager);
         printManager.SelectNewPrintDriver(printerName);
-    }
-
-    /// <summary>Устанавливает цветность печати.</summary>
-    public static void SetColorMode(Document doc, bool isColorEnabled, string expectedPrinterName)
-    {
-        PrintManager printManager = doc.PrintManager;
-        ColorDepthType colorMode = isColorEnabled ? ColorDepthType.Color : ColorDepthType.BlackLine;
-
-        // Повторно применяется после printer drift.
-        void ConfigureColorMode()
-        {
-            IPrintSetting printSetting = EnsureInSessionPrintSetting(printManager);
-            printSetting.PrintParameters.ColorDepth = colorMode;
-            printManager.PrintSetup.CurrentPrintSetting = printSetting;
-        }
-
-        ConfigureColorMode();
-
-        ApplyWithInvariant(printManager, expectedPrinterName, ConfigureColorMode);
-
-        _logger.LogInformation("Color: {Mode}, {Printer}", colorMode, printManager.PrinterName);
     }
 
     /// <summary>Выбирает InSession.</summary>

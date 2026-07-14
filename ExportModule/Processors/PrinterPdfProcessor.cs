@@ -36,15 +36,13 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
 
             logger.LogInformation("PDF temp directory: {TempDir}", tempDir);
 
-            PrintSettingsManager.SetColorMode(doc, request.IsColorEnabled, printer.VirtualPrinterName);
-
             IReadOnlyCollection<SheetFormatGroup> groups = SheetFormatGrouper.Group(sheets, logger);
 
             try
             {
                 foreach (SheetFormatGroup group in groups)
                 {
-                    PrintFormatGroup(doc, printer.VirtualPrinterName, group, tempDir, errors);
+                    PrintFormatGroup(doc, printer.VirtualPrinterName, group, tempDir, errors, request.IsColorEnabled);
                 }
 
                 var printed = sheets.Where(s => s.TempFilePath is not null).ToList();
@@ -85,11 +83,11 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
     }
 
 
-    private void PrintFormatGroup(Document doc, string printerName, SheetFormatGroup group, string tempPath, ErrorCollector errors)
+    private void PrintFormatGroup(Document doc, string printerName, SheetFormatGroup group, string tempPath, ErrorCollector errors, bool isColorEnabled)
     {
         if (manager.GetOrCreatePaperSize(printerName, group, out SysPaperSize? paperSize))
         {
-            PrintSettingsManager.SetupPrintSetting(doc, group, paperSize!, printerName);
+            PrintSettingsManager.SetupPrintSetting(doc, group.Orientation, paperSize!, printerName, isColorEnabled);
 
             SheetExportBatchResult result = service.ExportSheets(group.Sheets, sheet => TryPrintSingleSheet(sheet, doc, tempPath));
 
