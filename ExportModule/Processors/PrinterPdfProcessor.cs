@@ -146,7 +146,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
 
         bool merged = PdfFilesMerger.Combine(ordered, finalPath, logger, out PdfFilesMerger.MergeOutcome outcome);
 
-        logger.LogInformation("PDF summary: merged {Merged}/{PrintedCount}, pages {Pages}", ordered.Count, outcome.MergedSheets, ordered.Count, outcome.TotalPages);
+        logger.LogInformation("PDF summary: merged {Merged}/{PrintedCount}, pages {Pages}", outcome.MergedSheets, ordered.Count, outcome.TotalPages);
 
         int droppedDuringMerge = ordered.Count - outcome.MergedSheets;
 
