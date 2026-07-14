@@ -11,6 +11,8 @@ Per-module guides in [`CLAUDE.md → Module-Specific Documentation`](CLAUDE.md#m
 
 Не откатывай/не упрощай до старой версии по своей инициативе. Исключение: критическая ошибка — чинить, откат только после подтверждения пользователем.
 
+Изменение реализованного кода допускается при наличии логичного обоснования (обоснованной причине для отката или упрощения): в этом случае сначала объясни причины и согласуй с пользователем.
+
 ## Single C# Syntax for All TFM (PolySharp)
 
 One codebase for net47/net48/net8.0 — no `#if` for language features. PolySharp 1.15.0 polyfills `System.Index`, `System.Range`, records, `init`, nullable annotations on net4x. See [`CLAUDE.md → PolySharp`](CLAUDE.md#polysharp--single-c-syntax-for-all-tfm).

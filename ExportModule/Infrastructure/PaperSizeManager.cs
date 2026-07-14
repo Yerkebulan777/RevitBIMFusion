@@ -126,7 +126,7 @@ public sealed class PaperSizeManager(ILogger<PaperSizeManager> logger)
         double widthUm = Math.Round(size.Width * hundredthInchToUm, MidpointRounding.AwayFromZero);
         double heightUm = Math.Round(size.Height * hundredthInchToUm, MidpointRounding.AwayFromZero);
 
-        return (Math.Min(widthUm, heightUm), Math.Max(widthUm, heightUm));
+        return NormalizeOrientation(widthUm, heightUm);
     }
 
     private static (double MinUm, double MaxUm) ToMicrometers(double wMm, double hMm)
@@ -134,8 +134,12 @@ public sealed class PaperSizeManager(ILogger<PaperSizeManager> logger)
         double widthUm = Math.Round(wMm * 1000, MidpointRounding.AwayFromZero);
         double heightUm = Math.Round(hMm * 1000, MidpointRounding.AwayFromZero);
 
-        return (Math.Min(widthUm, heightUm), Math.Max(widthUm, heightUm));
+        return NormalizeOrientation(widthUm, heightUm);
     }
+
+    /// <summary>Приводит размеры к каноническому виду (короткая, длинная сторона) — независимость от ориентации.</summary>
+    private static (double MinUm, double MaxUm) NormalizeOrientation(double widthUm, double heightUm)
+        => (Math.Min(widthUm, heightUm), Math.Max(widthUm, heightUm));
 
     private bool CreatePaperFormat(string printerName, string formatName, double minUm, double maxUm)
     {
