@@ -110,6 +110,7 @@ public sealed class PaperSizeManager(ILogger<PaperSizeManager> logger)
     /// <summary>Приводит размеры к каноническому виду (короткая, длинная сторона) — независимость от ориентации.</summary>
     private static (double MinUm, double MaxUm) NormalizeOrientation(double widthUm, double heightUm) => (Math.Min(widthUm, heightUm), Math.Max(widthUm, heightUm));
 
+
     private bool CreatePaperFormat(string printerName, string formatName, double minUm, double maxUm)
     {
         using var mutex = new Mutex(false, GlobalMutexName);
@@ -126,9 +127,9 @@ public sealed class PaperSizeManager(ILogger<PaperSizeManager> logger)
             }
         }
 
-        logger.LogWarning("Form lock timeout: {Format}", formatName);
         return false;
     }
+
 
     private bool TryAddForm(string printerName, string formatName, double minUm, double maxUm)
     {
