@@ -140,31 +140,26 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
     }
 
 
-    private ExportResult MergeAndReturn(Document doc, ExportRequest request, int totalSheetCount, List<SheetModel> ordered, ErrorCollector errors)
+    private ExportResult MergeAndReturn(Document doc, ExportRequest request, List<SheetModel> ordered, ErrorCollector errors)
     {
         string finalPath = Path.Combine(request.ExportDirectory, $"{request.RevitFileName}{FileExtension}");
 
         bool merged = PdfFilesMerger.Combine(ordered, finalPath, logger, out PdfFilesMerger.MergeOutcome outcome);
 
-        logger.LogInformation("PDF summary: printed {Printed}/{Total}, merged {Merged}/{PrintedCount}, pages {Pages}",
-            ordered.Count, totalSheetCount, outcome.MergedSheets, ordered.Count, outcome.TotalPages);
+        logger.LogInformation("PDF summary: merged {Merged}/{PrintedCount}, pages {Pages}", ordered.Count, outcome.MergedSheets, ordered.Count, outcome.TotalPages);
 
-        if (!merged || !outcome.HasOutput)
+        int droppedDuringMerge = ordered.Count - outcome.MergedSheets;
+
+        if (!merged || outcome.TotalPages == 0)
         {
-            return ExportResult.Failure(
-                $"PDF merge failed: printed {ordered.Count}/{totalSheetCount}, 0 pages. "
-                + errors.ToStringWithSummary("Merge failed"));
+            string msg = errors.ToStringWithSummary("Merge failed");
+            return ExportResult.Failure($"PDF merge failed: merged 0/{ordered.Count} " + msg);
         }
 
-        if (outcome.MergedSheets < totalSheetCount)
+        if (droppedDuringMerge > 0)
         {
-            int missingFromPrint = totalSheetCount - ordered.Count;
-            int droppedDuringMerge = ordered.Count - outcome.MergedSheets;
-
-            return ExportResult.Failure(
-                $"PDF incomplete: printed {ordered.Count}/{totalSheetCount} ({missingFromPrint} failed), "
-                + $"merged {outcome.MergedSheets}/{ordered.Count} ({droppedDuringMerge} dropped). "
-                + errors.ToStringWithSummary("Incomplete export"));
+            string msg = errors.ToStringWithSummary("Incomplete export");
+            return ExportResult.Failure($"PDF incomplete: merged {outcome.MergedSheets}/{ordered.Count} ({droppedDuringMerge} dropped) " + msg);
         }
 
         logger.LogInformation("PDF done: {Output}", PathNormalizer.SanitizeForLog(finalPath));

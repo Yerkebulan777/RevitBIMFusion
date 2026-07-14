@@ -12,11 +12,7 @@ namespace ExportModule.Services;
 public static class PdfFilesMerger
 {
     /// <summary>Итог merge.</summary>
-    public sealed record MergeOutcome(int MergedSheets, int TotalPages)
-    {
-        /// <summary>Есть записанные страницы.</summary>
-        public bool HasOutput => TotalPages > 0;
-    }
+    public sealed record MergeOutcome(int MergedSheets, int TotalPages);
 
     /// <summary>Объединяет временные PDF.</summary>
     public static bool Combine(IReadOnlyList<SheetModel>? items, string outputPath, ILogger logger, out MergeOutcome outcome)
