@@ -60,19 +60,15 @@ public static class PrintSettingsManager
 
         SelectPrintDriver(printManager, expectedPrinterName);
 
-        // SelectNewPrintDriver может сбросить PrintToFile.
         printManager.PrintToFile = true;
 
-        // InSession тоже сбрасывается.
         reapplySettings();
 
         printManager.Apply();
 
         if (!printManager.PrinterName.Equals(expectedPrinterName, StringComparison.OrdinalIgnoreCase))
         {
-            throw new InvalidOperationException(
-                $"Printer invariant violated: expected '{expectedPrinterName}' but PrintManager is '{printManager.PrinterName}' "
-                + "after re-select.");
+            throw new InvalidOperationException($"Printer invariant violated: expected {expectedPrinterName} but PrintManager is {printManager.PrinterName}");
         }
 
         _logger.LogInformation("Printer restored: {Printer}", printManager.PrinterName);
