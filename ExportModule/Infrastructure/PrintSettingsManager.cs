@@ -8,7 +8,7 @@ namespace ExportModule.Infrastructure;
 /// <summary>Настройки печати.</summary>
 public static class PrintSettingsManager
 {
-    private static readonly ILogger Logger = LoggerFactory.CreateLogger(nameof(PrintSettingsManager));
+    private static readonly ILogger _logger = LoggerFactory.CreateLogger(nameof(PrintSettingsManager));
 
     /// <summary>Устанавливает печать для группы.</summary>
     public static void SetupPrintSetting(Document doc, SheetFormatGroup group, SysPaperSize paperSize, string expectedPrinterName)
@@ -17,7 +17,7 @@ public static class PrintSettingsManager
 
         PaperSize revitPaperSize = FindRevitPaperSize(printManager, paperSize.PaperName);
 
-        Logger.LogDebug("PaperSize: {Name}", revitPaperSize.Name);
+        _logger.LogDebug("PaperSize: {Name}", revitPaperSize.Name);
 
         // Повторно применяется после printer drift.
         void ConfigureInSession()
@@ -39,7 +39,7 @@ public static class PrintSettingsManager
         string settingName = $"{group.FormatName}_{group.Orientation}";
         SaveAsNamedPrintSetting(doc, printManager, settingName, expectedPrinterName, ConfigureInSession);
 
-        Logger.LogDebug("Print setting: {Format}, {Paper}, {Printer}", group.FormatName, revitPaperSize.Name, printManager.PrinterName);
+        _logger.LogDebug("Print setting: {Format}, {Paper}, {Printer}", group.FormatName, revitPaperSize.Name, printManager.PrinterName);
     }
 
     /// <summary>Apply с проверкой забронированного принтера.</summary>
@@ -52,7 +52,7 @@ public static class PrintSettingsManager
             return;
         }
 
-        Logger.LogWarning("Printer drift: {Actual} -> {Expected}",
+        _logger.LogWarning("Printer drift: {Actual} -> {Expected}",
             printManager.PrinterName, expectedPrinterName);
 
         SelectPrintDriver(printManager, expectedPrinterName);
@@ -72,7 +72,7 @@ public static class PrintSettingsManager
                 + "after re-select.");
         }
 
-        Logger.LogInformation("Printer restored: {Printer}", printManager.PrinterName);
+        _logger.LogInformation("Printer restored: {Printer}", printManager.PrinterName);
     }
 
     /// <summary>Сохраняет named PrintSetting.</summary>
@@ -113,13 +113,13 @@ public static class PrintSettingsManager
     {
         if (printManager.PrinterName.Equals(printerName, StringComparison.OrdinalIgnoreCase))
         {
-            Logger.LogInformation("Printer selected: {Printer}", printerName);
+            _logger.LogInformation("Printer selected: {Printer}", printerName);
             return;
         }
 
         SelectPrintDriver(printManager, printerName);
 
-        Logger.LogInformation("Printer switched: {Printer}", printerName);
+        _logger.LogInformation("Printer switched: {Printer}", printerName);
     }
 
     /// <summary>Переключает драйвер через InSession.</summary>
@@ -147,7 +147,7 @@ public static class PrintSettingsManager
 
         ApplyWithInvariant(printManager, expectedPrinterName, ConfigureColorMode);
 
-        Logger.LogInformation("Color: {Mode}, {Printer}", colorMode, printManager.PrinterName);
+        _logger.LogInformation("Color: {Mode}, {Printer}", colorMode, printManager.PrinterName);
     }
 
     /// <summary>Выбирает InSession.</summary>
