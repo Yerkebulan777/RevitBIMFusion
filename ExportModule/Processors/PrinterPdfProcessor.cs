@@ -61,7 +61,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
 
                 List<SheetModel> ordered = SheetModelHelper.OrderByBrowser(doc, printed);
 
-                return MergeAndReturn(doc, request, sheets.Count, ordered, errors);
+                return MergeAndReturn(doc, request, ordered, errors);
             }
             finally
             {
