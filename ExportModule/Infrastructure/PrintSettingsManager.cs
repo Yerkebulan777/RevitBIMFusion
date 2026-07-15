@@ -136,7 +136,9 @@ public static class PrintSettingsManager
         throw new InvalidOperationException("PrintSetup.InSession is null — Revit print subsystem not initialized or printer not selected.");
     }
 
-    /// <summary>Параметры качества печати.</summary>
+    /// <summary>
+    /// Параметры качества печати.
+    /// </summary>
     private static void ApplyQualityParameters(PrintParameters printParams)
     {
         // Revit требует PaperPlacement перед MarginType.
