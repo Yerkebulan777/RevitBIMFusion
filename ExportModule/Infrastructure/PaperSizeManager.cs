@@ -10,12 +10,16 @@ namespace ExportModule.Infrastructure;
 public sealed class PaperSizeManager(ILogger<PaperSizeManager> logger)
 {
     private const string GlobalMutexName = @"Global\AddPrinterFormat";
-
+    private const double HundredthInchToUm = 254d;
     private const int TimeoutMs = 100;
 
     public bool GetOrCreatePaperSize(string printerName, SheetFormatGroup group, out SysPaperSize? paperSize)
     {
-        (double minUm, double maxUm) = ToMicrometers(group.Format.MinMm, group.Format.MaxMm);
+        double widthUm = MillimetersToMicrometers(group.Format.MinMm);
+        double heightUm = MillimetersToMicrometers(group.Format.MaxMm);
+
+        double minUm = Math.Min(widthUm, heightUm);
+        double maxUm = Math.Max(widthUm, heightUm);
 
         paperSize = FindPaper(printerName, minUm, maxUm);
 
@@ -44,7 +48,11 @@ public sealed class PaperSizeManager(ILogger<PaperSizeManager> logger)
         {
             foreach (SysPaperSize size in settings.PaperSizes)
             {
-                (double curMinUm, double curMaxUm) = PaperSizeToMicrometers(size);
+                double currentWidthUm = HundredthInchToMicrometers(size.Width);
+                double currentHeightUm = HundredthInchToMicrometers(size.Height);
+
+                double curMinUm = Math.Min(currentWidthUm, currentHeightUm);
+                double curMaxUm = Math.Max(currentWidthUm, currentHeightUm);
 
                 double minDiff = Math.Abs(curMinUm - minUm);
                 double maxDiff = Math.Abs(curMaxUm - maxUm);
@@ -67,27 +75,9 @@ public sealed class PaperSizeManager(ILogger<PaperSizeManager> logger)
     }
 
 
-    private static (double MinUm, double MaxUm) PaperSizeToMicrometers(SysPaperSize size)
-    {
-        const double hundredthInchToUm = 254d;
+    private static double HundredthInchToMicrometers(int value) => Math.Round(value * HundredthInchToUm, MidpointRounding.AwayFromZero);
 
-        double widthUm = Math.Round(size.Width * hundredthInchToUm, MidpointRounding.AwayFromZero);
-        double heightUm = Math.Round(size.Height * hundredthInchToUm, MidpointRounding.AwayFromZero);
-
-        return NormalizeOrientation(widthUm, heightUm);
-    }
-
-
-    private static (double MinUm, double MaxUm) ToMicrometers(double wMm, double hMm)
-    {
-        double widthUm = Math.Round(wMm * 1000, MidpointRounding.AwayFromZero);
-        double heightUm = Math.Round(hMm * 1000, MidpointRounding.AwayFromZero);
-
-        return NormalizeOrientation(widthUm, heightUm);
-    }
-
-
-    private static (double MinUm, double MaxUm) NormalizeOrientation(double widthUm, double heightUm) => (Math.Min(widthUm, heightUm), Math.Max(widthUm, heightUm));
+    private static double MillimetersToMicrometers(double value) => Math.Round(value * 1000, MidpointRounding.AwayFromZero);
 
 
     private bool CreatePaperFormat(string printerName, string formatName, double minUm, double maxUm)
