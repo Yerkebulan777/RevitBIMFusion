@@ -39,7 +39,6 @@ public static class UnitManager
 #else
             return LabelUtils.GetLabelForSpec(parameter.GetUnitTypeId());
 #endif
-        return string.Empty;
     }
 
 

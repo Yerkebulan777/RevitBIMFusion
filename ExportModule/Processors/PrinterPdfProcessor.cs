@@ -67,7 +67,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
     }
 
 
-    private string SetupPrintManager(Document doc, VirtualPrinterBase printer, ExportRequest request)
+    private static string SetupPrintManager(Document doc, VirtualPrinterBase printer, ExportRequest request)
     {
         string tempDir = Path.Combine(Path.GetTempPath(), $"{request.RevitFileName}-{printer.VirtualPrinterName}");
 

@@ -32,7 +32,7 @@ public sealed class PaperSizeManager(ILogger<PaperSizeManager> logger)
     /// <summary>
     /// Ищет PaperSize с минимальным допуском.
     /// </summary>
-    private SysPaperSize? FindPaper(string printerName, double minUm, double maxUm)
+    private static SysPaperSize? FindPaper(string printerName, double minUm, double maxUm)
     {
         var settings = new SysPrinterSettings { PrinterName = printerName };
 
