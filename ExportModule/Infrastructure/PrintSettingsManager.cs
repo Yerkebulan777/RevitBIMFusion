@@ -11,7 +11,9 @@ public static class PrintSettingsManager
 {
     private static readonly ILogger _logger = LoggerFactory.CreateLogger(nameof(PrintSettingsManager));
 
-    /// <summary>Устанавливает печать для группы.</summary>
+    /// <summary>
+    /// Устанавливает печать для группы.
+    /// </summary>
     public static void SetupPrintSetting(Document doc, PageOrientationType orientation, SysPaperSize paperSize, string expectedPrinterName, bool isColorEnabled)
     {
         PrintManager printManager = doc.PrintManager;
