@@ -133,6 +133,7 @@ public static class PrintSettingsManager
         {
             printManager.SelectNewPrintDriver(printManager.PrinterName);
         }
+
         if (printSetup.InSession is not null)
         {
             printSetup.CurrentPrintSetting = printSetup.InSession;
