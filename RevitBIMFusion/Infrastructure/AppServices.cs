@@ -7,6 +7,7 @@ using ExportModule.Services;
 using RevitBIMFusion.Infrastructure.Worker;
 using WorkerBridge.Commands;
 using WorkerBridge.Core;
+using WorkerBridge.Services;
 
 namespace RevitBIMFusion.Infrastructure;
 
@@ -73,7 +74,37 @@ public static class AppServices
     // ── Поиск обработчиков ─────────────────────────────────────────────
 
     /// <summary>Резолвит хендлер по типу. Вызывается из HandlerRegistry.</summary>
-    private static object ResolveHandlerType(Type type) => new WorkerCommandHandler(_executor!, LoggerFactory.CreateLogger<WorkerCommandHandler>());
+    private static object ResolveHandlerType(Type type)
+    {
+        if (type == typeof(WorkerCommandHandler))
+        {
+            return new WorkerCommandHandler(_executor!, LoggerFactory.CreateLogger<WorkerCommandHandler>());
+        }
+
+        return ResolveTestHandler(type);
+    }
+
+
+    /// <summary>Резолвит тестовые хендлеры экспорта; каждый оборачивает боевой WorkerCommandHandler.</summary>
+    private static object ResolveTestHandler(Type type)
+    {
+        WorkerCommandHandler worker = new(_executor!, LoggerFactory.CreateLogger<WorkerCommandHandler>());
+
+        return type switch
+        {
+            _ when type == typeof(TestExportCommandHandler<PdfMarker>) =>
+                new TestExportCommandHandler<PdfMarker>(worker, LoggerFactory.CreateLogger<TestExportCommandHandler<PdfMarker>>()),
+            _ when type == typeof(TestExportCommandHandler<DwgMarker>) =>
+                new TestExportCommandHandler<DwgMarker>(worker, LoggerFactory.CreateLogger<TestExportCommandHandler<DwgMarker>>()),
+            _ when type == typeof(TestExportCommandHandler<NwcMarker>) =>
+                new TestExportCommandHandler<NwcMarker>(worker, LoggerFactory.CreateLogger<TestExportCommandHandler<NwcMarker>>()),
+            _ when type == typeof(TestExportCommandHandler<IfcMarker>) =>
+                new TestExportCommandHandler<IfcMarker>(worker, LoggerFactory.CreateLogger<TestExportCommandHandler<IfcMarker>>()),
+            _ when type == typeof(TestExportCommandHandler<DataMarker>) =>
+                new TestExportCommandHandler<DataMarker>(worker, LoggerFactory.CreateLogger<TestExportCommandHandler<DataMarker>>()),
+            _ => throw new InvalidOperationException($"Unknown handler type: {type}")
+        };
+    }
 
 
 

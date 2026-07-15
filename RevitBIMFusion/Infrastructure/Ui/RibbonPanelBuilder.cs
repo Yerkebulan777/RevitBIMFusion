@@ -24,8 +24,26 @@ internal static class RibbonPanelBuilder
         };
 
         _ = panel.AddItem(buttonData);
+
+        // Тестовые кнопки: выбор .rvt вручную → запуск команды через боевой WorkerCommandHandler.
+        AddTestButton(panel, assemblyLocation, "Test PDF", typeof(TestPdfCommand), "Select a RVT file and test PDF export.");
+        AddTestButton(panel, assemblyLocation, "Test DWG", typeof(TestDwgCommand), "Select a RVT file and test DWG export.");
+        AddTestButton(panel, assemblyLocation, "Test NWC", typeof(TestNwcCommand), "Select a RVT file and test NWC export.");
+        AddTestButton(panel, assemblyLocation, "Test IFC", typeof(TestIfcCommand), "Select a RVT file and test IFC export.");
+        AddTestButton(panel, assemblyLocation, "Test DATA", typeof(TestDataCommand), "Select a RVT file and test DATA export.");
     }
 
+
+    private static void AddTestButton(RibbonPanel panel, string assemblyLocation, string text, Type commandType, string toolTip)
+    {
+        var data = new PushButtonData(commandType.Name, text, assemblyLocation, commandType.FullName)
+        {
+            AvailabilityClassName = typeof(WorkerAvailability).FullName,
+            ToolTip = toolTip
+        };
+
+        _ = panel.AddItem(data);
+    }
 
 
 }
