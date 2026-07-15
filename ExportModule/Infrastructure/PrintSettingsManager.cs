@@ -106,21 +106,19 @@ public static class PrintSettingsManager
         _ = t.Commit();
     }
 
-    /// <summary>Выбирает принтер.</summary>
+    /// <summary>
+    /// Выбирает принтер.
+    /// </summary>
     public static void EnsureSelected(PrintManager printManager, string printerName)
     {
-        if (printManager.PrinterName.Equals(printerName, StringComparison.OrdinalIgnoreCase))
+        if (!printManager.PrinterName.Equals(printerName, StringComparison.OrdinalIgnoreCase))
         {
-            _logger.LogInformation("Printer selected: {Printer}", printerName);
-            return;
+            _ = EnsureInSessionPrintSetting(printManager);
+            printManager.SelectNewPrintDriver(printerName);
+
+            _logger.LogInformation("Printer switched: {Printer}", printerName);
         }
-
-        _ = EnsureInSessionPrintSetting(printManager);
-        printManager.SelectNewPrintDriver(printerName);
-
-        _logger.LogInformation("Printer switched: {Printer}", printerName);
     }
-
 
     /// <summary>
     /// Выбирает InSession. 
@@ -129,13 +127,13 @@ public static class PrintSettingsManager
     {
         PrintSetup printSetup = printManager.PrintSetup;
 
-        if (printSetup.InSession is null)
+        if (printSetup.InSession is not null)
         {
-            throw new InvalidOperationException("PrintSetup.InSession is null — Revit print subsystem not initialized or printer not selected.");
+            printSetup.CurrentPrintSetting = printSetup.InSession;
+            return printSetup.CurrentPrintSetting;
         }
 
-        printSetup.CurrentPrintSetting = printSetup.InSession;
-        return printSetup.CurrentPrintSetting;
+        throw new InvalidOperationException("PrintSetup.InSession is null — Revit print subsystem not initialized or printer not selected.");
     }
 
     /// <summary>Параметры качества печати.</summary>
