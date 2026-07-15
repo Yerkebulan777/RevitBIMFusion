@@ -18,8 +18,6 @@ public static class PrintSettingsManager
 
         PaperSize revitPaperSize = FindRevitPaperSize(printManager, paperSize.PaperName);
 
-        _logger.LogDebug("PaperSize: {Name}", revitPaperSize.Name);
-
         ConfigureInSession(printManager, revitPaperSize, orientation, isColorEnabled);
 
         string settingName = $"{paperSize.PaperName}-{orientation}";
@@ -124,7 +122,9 @@ public static class PrintSettingsManager
     }
 
 
-    /// <summary>Выбирает InSession.</summary>
+    /// <summary>
+    /// Выбирает InSession. 
+    /// </summary>
     private static IPrintSetting EnsureInSessionPrintSetting(PrintManager printManager)
     {
         PrintSetup printSetup = printManager.PrintSetup;
@@ -141,9 +141,14 @@ public static class PrintSettingsManager
     /// <summary>Параметры качества печати.</summary>
     private static void ApplyQualityParameters(PrintParameters printParams)
     {
+        // Revit требует PaperPlacement перед MarginType.
+        printParams.PaperPlacement = PaperPlacementType.Margins;
+        printParams.MarginType = MarginType.PrinterLimit;
+
         // Revit требует ZoomType перед Zoom.
         printParams.ZoomType = ZoomType.Zoom;
         printParams.Zoom = 100;
+
         printParams.HideScopeBoxes = true;
         printParams.ViewLinksinBlue = false;
         printParams.HideCropBoundaries = true;
@@ -152,11 +157,7 @@ public static class PrintSettingsManager
         printParams.HideUnreferencedViewTags = true;
         printParams.ReplaceHalftoneWithThinLines = false;
 
-        // Revit требует PaperPlacement перед MarginType.
-        printParams.PaperPlacement = PaperPlacementType.Margins;
-        printParams.MarginType = MarginType.PrinterLimit;
-
-        printParams.RasterQuality = RasterQualityType.High;
+        printParams.RasterQuality = RasterQualityType.Medium;
         printParams.HiddenLineViews = HiddenLineViewsType.VectorProcessing;
     }
 
