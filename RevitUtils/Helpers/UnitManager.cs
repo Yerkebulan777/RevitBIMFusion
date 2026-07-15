@@ -36,8 +36,11 @@ public static class UnitManager
                 ? LabelUtils.GetLabelFor(definition.BuiltInParameter)
                 : definition.Name;
         }
+
+        // WHY: Definition может быть не InternalDefinition — возвращаем имя как fallback.
+        return parameter.Definition?.Name ?? string.Empty;
 #else
-            return LabelUtils.GetLabelForSpec(parameter.GetUnitTypeId());
+        return LabelUtils.GetLabelForSpec(parameter.GetUnitTypeId());
 #endif
     }
 
