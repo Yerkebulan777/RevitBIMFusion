@@ -123,19 +123,23 @@ public static class PrintSettingsManager
     }
 
     /// <summary>
-    /// Выбирает InSession. 
+    /// Устанавливает на временные сессионные настройки (<see cref="PrintSetup.InSession"/>).
     /// </summary>
     private static IPrintSetting EnsureInSessionPrintSetting(PrintManager printManager)
     {
         PrintSetup printSetup = printManager.PrintSetup;
 
+        if (printSetup.InSession is null)
+        {
+            printManager.SelectNewPrintDriver(printManager.PrinterName);
+        }
         if (printSetup.InSession is not null)
         {
             printSetup.CurrentPrintSetting = printSetup.InSession;
             return printSetup.CurrentPrintSetting;
         }
 
-        throw new InvalidOperationException("PrintSetup.InSession is null — Revit print subsystem not initialized or printer not selected.");
+        throw new InvalidOperationException("Cannot initialize Revit print subsystem. Ensure a printer is installed and selected.");
     }
 
     /// <summary>
