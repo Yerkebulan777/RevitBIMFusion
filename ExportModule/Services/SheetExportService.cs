@@ -18,8 +18,6 @@ public sealed class SheetExportService(ILogger<SheetExportService> logger)
         bool isFailed = false;
         var errors = new ErrorCollector();
 
-        logger.LogInformation("Total sheets {Total}", sheets.Count);
-
         foreach (SheetModel sheet in sheets)
         {
             try

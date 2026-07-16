@@ -1,5 +1,7 @@
 using Autodesk.Revit.DB;
+using Autodesk.Revit.DB.Events;
 using Microsoft.Extensions.Logging;
+using RevitUtils.Failures;
 
 namespace RevitUtils.Helpers;
 
@@ -7,29 +9,30 @@ namespace RevitUtils.Helpers;
 public static class TitleBlockHelper
 {
     /// <summary>Обрезает все viewport'ы на листе по границам штампа.
-    /// Использует пересечение рамки viewport'а и штампа, чтобы не расширять вид за текущие границы.</summary>
-    public static bool CropViewportsToTitleblock(Document doc, ViewSheet sheet, ILogger? logger = null)
+    /// Использует пересечение рамки viewport'а и штампа, чтобы не расширять вид за текущие границы.
+    /// Возвращает результат с причиной неудачи для диагностики.</summary>
+    public static CropResult CropViewportsToTitleblock(Document doc, ViewSheet sheet)
     {
-        BoundingBoxXYZ? tbBox = GetTitleBlockBoundingBox(doc, sheet, logger);
-
-        if (tbBox is null)
+        CropResult tbResult = TryGetTitleBlockBoundingBox(doc, sheet, out BoundingBoxXYZ? tbBox);
+        if (tbResult is { Success: false })
         {
-            return true;
+            return tbResult;
         }
 
         ICollection<ElementId> viewportIds = sheet.GetAllViewports();
         if (viewportIds.Count == 0)
         {
-            return true;
+            return CropResult.Ok();
         }
 
         using Transaction trx = new(doc, "Crop viewports to titleblock");
 
         if (trx.Start() != TransactionStatus.Started)
         {
-            logger?.LogWarning("Sheet {Number}: failed to start crop transaction", sheet.SheetNumber);
-            return false;
+            return CropResult.Failed("failed to start crop transaction");
         }
+
+        FailurePreprocessor preprocessor = FailureService.SetTransactionFailureOptions(trx);
 
         try
         {
@@ -37,7 +40,7 @@ public static class TitleBlockHelper
 
             foreach (ElementId vpId in viewportIds)
             {
-                croppedAny |= ProcessViewportCrop(doc, sheet, vpId, tbBox, logger);
+                croppedAny |= ProcessViewportCrop(doc, vpId, tbBox!);
             }
 
             if (croppedAny)
@@ -48,54 +51,46 @@ public static class TitleBlockHelper
             TransactionStatus commitStatus = trx.Commit();
             if (commitStatus == TransactionStatus.Committed)
             {
-                return true;
+                return CropResult.Ok();
             }
 
-            logger?.LogWarning("Sheet {Number}: crop transaction ended with status {Status}", sheet.SheetNumber, commitStatus);
-            return false;
+            string reason = string.IsNullOrWhiteSpace(preprocessor.Output)
+                ? $"transaction ended with status {commitStatus}"
+                : preprocessor.Output.AsSpan().Trim().ToString();
+
+            return CropResult.Failed(reason);
         }
-        catch (Exception ex)
+        catch
         {
-            RollBackCropTransaction(trx, sheet, logger);
-            logger?.LogError(ex, "Sheet {Number}: failed to crop viewports", sheet.SheetNumber);
+            if (!trx.HasEnded())
+            {
+                _ = trx.RollBack();
+            }
+
             throw;
         }
     }
 
-    private static void RollBackCropTransaction(Transaction trx, ViewSheet sheet, ILogger? logger)
-    {
-        if (trx.HasEnded())
-        {
-            return;
-        }
-
-        TransactionStatus rollbackStatus = trx.RollBack();
-        if (rollbackStatus != TransactionStatus.RolledBack)
-        {
-            logger?.LogWarning("Sheet {Number}: crop transaction rollback ended with status {Status}", sheet.SheetNumber, rollbackStatus);
-        }
-    }
-
-    private static BoundingBoxXYZ? GetTitleBlockBoundingBox(Document doc, ViewSheet sheet, ILogger? logger)
+    private static CropResult TryGetTitleBlockBoundingBox(Document doc, ViewSheet sheet, out BoundingBoxXYZ? tbBox)
     {
         FamilyInstance? titleBlock = FindTitleBlock(doc, sheet);
         if (titleBlock is null)
         {
-            logger?.LogWarning("Sheet {Number}: no titleblock found", sheet.SheetNumber);
-            return null;
+            tbBox = null;
+            return CropResult.Failed("no titleblock found");
         }
 
-        BoundingBoxXYZ tbBox = titleBlock.get_BoundingBox(sheet);
+        tbBox = titleBlock.get_BoundingBox(sheet);
         if (tbBox is null || !tbBox.Enabled)
         {
-            logger?.LogWarning("Sheet {Number}: titleblock has no valid bounding box", sheet.SheetNumber);
-            return null;
+            tbBox = null;
+            return CropResult.Failed("titleblock has no valid bounding box");
         }
 
-        return tbBox;
+        return CropResult.Ok();
     }
 
-    private static bool ProcessViewportCrop(Document doc, ViewSheet sheet, ElementId vpId, BoundingBoxXYZ tbBox, ILogger? logger)
+    private static bool ProcessViewportCrop(Document doc, ElementId vpId, BoundingBoxXYZ tbBox)
     {
         if (doc.GetElement(vpId) is not Viewport vp)
         {
@@ -116,7 +111,6 @@ public static class TitleBlockHelper
         Outline vpOutline = vp.GetBoxOutline();
         if (!TryGetSheetIntersection(tbBox, vpOutline, out XYZ sheetMin, out XYZ sheetMax))
         {
-            logger?.LogDebug("Sheet {Number}: viewport {View} is outside titleblock", sheet.SheetNumber, view.Name);
             return false;
         }
 
@@ -144,8 +138,6 @@ public static class TitleBlockHelper
             Max = new XYZ(maxX, maxY, zMax),
             Enabled = true,
         };
-
-        logger?.LogDebug("Sheet {Number}: cropped {View} to titleblock", sheet.SheetNumber, view.Name);
         return true;
     }
 

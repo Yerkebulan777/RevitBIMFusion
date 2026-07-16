@@ -5,7 +5,7 @@ using System.Text;
 
 namespace RevitUtils.Failures;
 
-internal sealed class FailurePreprocessor : IFailuresPreprocessor
+public sealed class FailurePreprocessor : IFailuresPreprocessor
 {
     public string Output { get; private set; } = string.Empty;
 
@@ -125,13 +125,17 @@ public static class FailureService
         return result;
     }
 
-    public static void SetTransactionFailureOptions(Transaction transaction)
+    /// <summary>Подключает failures-preprocessor к транзакции и возвращает контейнер,
+    /// из которого после Commit/RollBack можно прочитать описания failures.</summary>
+    public static FailurePreprocessor SetTransactionFailureOptions(Transaction transaction)
     {
+        FailurePreprocessor preprocessor = new();
         FailureHandlingOptions failureOptions = transaction.GetFailureHandlingOptions();
-        failureOptions = failureOptions.SetFailuresPreprocessor(new FailurePreprocessor());
+        failureOptions = failureOptions.SetFailuresPreprocessor(preprocessor);
         failureOptions = failureOptions.SetForcedModalHandling(true);
         failureOptions = failureOptions.SetClearAfterRollback(true);
         transaction.SetFailureHandlingOptions(failureOptions);
+        return preprocessor;
     }
 
     public static void SetFailuresAccessorFailureOptions(FailuresAccessor failuresAccessor)
