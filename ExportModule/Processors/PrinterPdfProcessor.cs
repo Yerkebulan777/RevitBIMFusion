@@ -145,27 +145,16 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
     {
         string finalPath = Path.Combine(request.ExportDirectory, $"{request.RevitFileName}{FileExtension}");
 
-        bool merged = PdfFilesMerger.Combine(ordered, finalPath, logger, out PdfFilesMerger.MergeOutcome outcome);
-
-        int droppedDuringMerge = ordered.Count - outcome.MergedSheets;
-
-        if (!merged || outcome.TotalPages == 0)
+        if (PdfFilesMerger.TryCombine(ordered, finalPath, logger, out int mergedSheets))
         {
-            string msg = errors.ToStringWithSummary("Merge failed");
-            return ExportResult.Failure($"PDF merge failed: {totalCount} total / {printedCount} printed / 0 merged " + msg);
+            logger.LogInformation("PDF print: {Total} total / {Printed} printed / {Merged} merged", totalCount, printedCount, mergedSheets);
+
+            logger.LogInformation("PDF print: done — {Output}", PathNormalizer.SanitizeForLog(finalPath));
+
+            return ExportResult.Success(finalPath);
         }
 
-        if (droppedDuringMerge > 0)
-        {
-            string msg = errors.ToStringWithSummary("Incomplete export");
-            return ExportResult.Failure($"PDF incomplete: {totalCount} total / {printedCount} printed / {outcome.MergedSheets} merged ({droppedDuringMerge} dropped) " + msg);
-        }
-
-        logger.LogInformation("PDF print: {Total} total / {Printed} printed / {Merged} merged, {Pages} pages", totalCount, printedCount, outcome.MergedSheets, outcome.TotalPages);
-
-        logger.LogInformation("PDF print: done — {Output}", PathNormalizer.SanitizeForLog(finalPath));
-
-        return ExportResult.Success(finalPath);
+        return ExportResult.Failure($"PDF merge failed: {totalCount} total / {printedCount} printed / 0 merged " + errors.ToStringWithSummary("Merge failed"));
     }
 
 
