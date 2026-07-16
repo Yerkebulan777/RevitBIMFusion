@@ -147,9 +147,6 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
 
         bool merged = PdfFilesMerger.Combine(ordered, finalPath, logger, out PdfFilesMerger.MergeOutcome outcome);
 
-        logger.LogInformation("PDF print: {Total} total / {Printed} printed / {Merged} merged, {Pages} pages",
-            totalCount, printedCount, outcome.MergedSheets, outcome.TotalPages);
-
         int droppedDuringMerge = ordered.Count - outcome.MergedSheets;
 
         if (!merged || outcome.TotalPages == 0)
@@ -163,6 +160,8 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
             string msg = errors.ToStringWithSummary("Incomplete export");
             return ExportResult.Failure($"PDF incomplete: {totalCount} total / {printedCount} printed / {outcome.MergedSheets} merged ({droppedDuringMerge} dropped) " + msg);
         }
+
+        logger.LogInformation("PDF print: {Total} total / {Printed} printed / {Merged} merged, {Pages} pages", totalCount, printedCount, outcome.MergedSheets, outcome.TotalPages);
 
         logger.LogInformation("PDF print: done — {Output}", PathNormalizer.SanitizeForLog(finalPath));
 
