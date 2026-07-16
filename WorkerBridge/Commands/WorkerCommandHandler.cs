@@ -79,7 +79,7 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
 
             if (request.IsFreshOutputAvailable(task.FilePath, out string outputPath))
             {
-                logger.LogInformation("Output already up-to-date: {Path}", PathNormalizer.SanitizeForLog(outputPath));
+                logger.LogInformation("Output already up-to-date: {Path}", outputPath);
                 return (ResultFile.Done(outputPath), request);
             }
 
