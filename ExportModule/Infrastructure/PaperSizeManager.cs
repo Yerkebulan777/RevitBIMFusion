@@ -28,7 +28,7 @@ public sealed class PaperSizeManager(ILogger<PaperSizeManager> logger)
             paperSize = FindPaper(printerName, minUm, maxUm);
         }
 
-        logger.LogWarning("Paper {Format}: System format found {PaperName} ", group.Format.Name, paperSize?.PaperName ?? "Unknown");
+        logger.LogDebug("Paper {Format}: System format found {PaperName} ", group.Format.Name, paperSize?.PaperName ?? "Unknown");
 
         return paperSize is not null;
     }

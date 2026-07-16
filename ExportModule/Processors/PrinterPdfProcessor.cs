@@ -149,8 +149,6 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
         {
             logger.LogInformation("PDF print: {Total} total / {Printed} printed / {Merged} merged", totalCount, printedCount, mergedSheets);
 
-            logger.LogInformation("PDF print: done — {Output}", PathNormalizer.SanitizeForLog(finalPath));
-
             return ExportResult.Success(finalPath);
         }
 
