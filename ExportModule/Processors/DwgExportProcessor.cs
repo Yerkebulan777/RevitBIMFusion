@@ -36,19 +36,11 @@ public sealed class DwgExportProcessor(ILogger<DwgExportProcessor> logger, Sheet
     {
         logger.LogInformation("DWG start: {File}, {Count} sheets", request.RevitFileName, sheets.Count);
 
-        // Экспорт идёт во временную папку и переносится в целевую только при 100% успехе —
-        // так же, как PDF печатает во временную папку перед merge. Иначе при обрыве на середине
-        // в целевой папке остаётся частичный набор DWG, и пользователь не может доверять результату.
-        string tempDir = DirectoryLocator.EnsureCreated(Path.Combine(Path.GetTempPath(), $"{request.RevitFileName}-DWG"));
+        string tempDir = DirectoryLocator.EnsureCreated(Path.Combine(Path.GetTempPath(), request.RevitFileName));
 
         try
         {
-            // DWG-имя строится из имени листа после санитизации. Два листа, имена которых различаются
-            // только вырезаемыми символами (`,`, `;`, `=`, завершающие точки, регистр), дают одно имя —
-            // без дедупа второй молча перезапишет первый. Регистронезависимо: ФС Windows тоже такая.
-            var usedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-            SheetExportBatchResult batch = sheetExportService.ExportSheets(sheets, sheet => TryExportSingleSheet(doc, sheet, tempDir, usedNames));
+            SheetExportBatchResult batch = sheetExportService.ExportSheets(sheets, sheet => TryExportSingleSheet(doc, sheet, tempDir));
 
             if (batch.IsFailed)
             {
@@ -56,7 +48,7 @@ public sealed class DwgExportProcessor(ILogger<DwgExportProcessor> logger, Sheet
                 return ExportResult.Failure(batch.Errors.ToStringWithSummary(message));
             }
 
-            MoveExportedFiles(tempDir, request.ExportDirectory);
+            FileHelper.MoveFiles(tempDir, request.ExportDirectory, "*.dwg");
 
             logger.LogInformation("DWG done: {Total}, {Output}", batch.TotalCount, PathNormalizer.SanitizeForLog(request.ExportDirectory));
             return ExportResult.Success(request.ExportDirectory);
@@ -67,53 +59,18 @@ public sealed class DwgExportProcessor(ILogger<DwgExportProcessor> logger, Sheet
         }
     }
 
-    /// <summary>Переносит все DWG из временной папки в целевую — вызывается только после успеха всех листов.</summary>
-    private static void MoveExportedFiles(string tempDir, string exportDir)
-    {
-        foreach (string file in Directory.GetFiles(tempDir, "*.dwg"))
-        {
-            string destination = Path.Combine(exportDir, Path.GetFileName(file));
-
-            if (File.Exists(destination))
-            {
-                File.Delete(destination);
-            }
-
-            File.Move(file, destination);
-        }
-    }
-
     /// <summary>Экспортирует лист в DWG.</summary>
-    private bool TryExportSingleSheet(Document doc, SheetModel sheet, string exportDir, HashSet<string> usedNames)
+    private bool TryExportSingleSheet(Document doc, SheetModel sheet, string exportDir)
     {
         List<ElementId> sheetIds = [sheet.SheetId];
 
-        string baseName = sheet.SheetName.GetSafeFileName();
-        string safeSheetName = EnsureUniqueDwgName(baseName, usedNames);
+        string safeNum = sheet.SheetNumber.GetSafeFileName();
+        string safeName = sheet.SheetName.GetSafeFileName();
+        string safeSheetName = $"{safeNum}-{safeName}";
 
         string expectedFile = Path.Combine(exportDir, $"{safeSheetName}.dwg");
 
-        // Revit пишет DWG не сразу.
         return FileValidator.Verify(() => doc.Export(exportDir, safeSheetName, sheetIds, _defaultDwgOptions), expectedFile, logger);
-    }
-
-    /// <summary>Гарантирует уникальность DWG-имени в пределах прогона: при коллизии добавляет _2, _3, … .</summary>
-    private static string EnsureUniqueDwgName(string baseName, HashSet<string> usedNames)
-    {
-        if (usedNames.Add(baseName))
-        {
-            return baseName;
-        }
-
-        int suffix = 2;
-        string candidate;
-        do
-        {
-            candidate = $"{baseName}_{suffix++}";
-        }
-        while (!usedNames.Add(candidate));
-
-        return candidate;
     }
 
 
