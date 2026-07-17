@@ -5,24 +5,20 @@ using System.Diagnostics;
 
 namespace RevitUtils.Diagnostics;
 
-/// Один периодический таймер копит простой.</summary>
+/// <summary>Убивает процесс Revit, если UI-поток не простаивал (нет тиков Idling) дольше таймаута.</summary>
 public sealed class RevitProcessWatchdog : IDisposable
 {
-    private static readonly TimeSpan _timeout = TimeSpan.FromMinutes(30);
-    private static readonly TimeSpan _notRespondingTimeout = TimeSpan.FromMinutes(15);
+    public static RevitProcessWatchdog? Current { get; private set; }
+
+    private static readonly TimeSpan _idleTimeout = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan _pollInterval = TimeSpan.FromSeconds(30);
     private readonly Process _process = Process.GetCurrentProcess();
     private readonly UIControlledApplication _application;
     private UIApplication? _uiApplication;
-    private DateTime _lastIdleTickUtc;
-    private DateTime? _idleSinceUtc;
-    private DateTime? _notRespondingSinceUtc;
+    private DateTime _lastIdleTickUtc = DateTime.UtcNow;
     private readonly ILogger _logger;
     private readonly Timer _timer;
     private bool _suspended;
-
-
-    public static RevitProcessWatchdog? Current { get; private set; }
 
 
     public RevitProcessWatchdog(UIControlledApplication application, ILogger logger)
@@ -35,20 +31,20 @@ public sealed class RevitProcessWatchdog : IDisposable
     }
 
     /// <summary>
-    /// Приостанавливает kill-таймер на время заведомо долгой синхронной операции (например, NWC-экспорт),
-    /// в течение которой Revit не выкачивает очередь сообщений и Process.Responding будет false непрерывно —
-    /// без этого watchdog принял бы легитимную долгую работу за зависание. Вызывающий обязан вызвать Resume().
+    /// Приостанавливает kill-таймер на время заведомо долгой синхронной операции (например, NWC-экспорта),
+    /// в течение которой Revit не выкачивает очередь сообщений и Idling не тикает — без этого watchdog принял бы
+    /// легитимную долгую работу за зависание. Вызывающий обязан вызвать Resume().
     /// </summary>
     public void Suspend() => _suspended = true;
 
+
     public void Resume()
     {
-        _idleSinceUtc = null;
         _suspended = false;
-        _notRespondingSinceUtc = null;
+        _lastIdleTickUtc = DateTime.UtcNow;
     }
 
-    // Событие Idling — только сигнал, что Revit простаивает. Логика решения в OnPoll.
+
     // sender события Idling — это UIApplication; захватываем его для штатного закрытия.
     private void OnIdling(object? sender, EventArgs _)
     {
@@ -63,59 +59,22 @@ public sealed class RevitProcessWatchdog : IDisposable
 
     private void OnPoll(object? _)
     {
-        if (_suspended)
+        if (_suspended == false)
         {
-            return;
-        }
-
-        _process.Refresh();
-
-        if (!_process.Responding)
-        {
-            // Не отвечает — реальное зависание (deadlock/модальный диалог вне UI Automation).
-            // Не путать с "занят работой": здесь отдельный, более короткий таймаут на убийство.
-            _idleSinceUtc = null;
-            _notRespondingSinceUtc ??= DateTime.UtcNow;
-            TimeSpan elapsed = DateTime.UtcNow - _notRespondingSinceUtc.Value;
-            _logger.LogWarning("Revit not responding for {Elapsed}", elapsed);
-
-            if (elapsed > _notRespondingTimeout)
+            if (DateTime.UtcNow - _lastIdleTickUtc > _idleTimeout)
             {
-                _logger.LogCritical("Revit not responding exceeded {Timeout}; terminating process", _notRespondingTimeout);
+                _logger.LogCritical("Revit had no Idling tick for {Timeout}; terminating process", _idleTimeout);
                 RevitFileHelper.CloseRevitApplication(_uiApplication, _process);
             }
-
-            return;
-        }
-
-        _notRespondingSinceUtc = null;
-
-        TimeSpan idleTicksSinceLastPoll = DateTime.UtcNow - _lastIdleTickUtc;
-
-        if (idleTicksSinceLastPoll < _pollInterval)
-        {
-            _idleSinceUtc ??= DateTime.UtcNow;
-
-            if (DateTime.UtcNow - _idleSinceUtc.Value > _timeout)
-            {
-                // Если накопленный простой превышает таймаут, то закрываем Revit.
-                _logger.LogCritical("Revit idle + responding exceeded {Timeout}; terminating process", _timeout);
-                RevitFileHelper.CloseRevitApplication(_uiApplication, _process);
-            }
-        }
-        else
-        {
-            _idleSinceUtc = null;
-            _logger.LogDebug("Watchdog reset: Revit resumed work");
         }
     }
 
 
     public void Dispose()
     {
-        _timer?.Dispose();
-
         _application.Idling -= OnIdling;
+
+        _timer?.Dispose();
 
         if (Current == this)
         {
