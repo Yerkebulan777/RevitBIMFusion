@@ -8,30 +8,30 @@ namespace RevitUtils.Diagnostics;
 /// Один периодический таймер копит простой.</summary>
 public sealed class RevitProcessWatchdog : IDisposable
 {
-    private static readonly TimeSpan Timeout = TimeSpan.FromMinutes(30);
-    private static readonly TimeSpan NotRespondingTimeout = TimeSpan.FromMinutes(15);
-    private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan _timeout = TimeSpan.FromMinutes(30);
+    private static readonly TimeSpan _notRespondingTimeout = TimeSpan.FromMinutes(15);
+    private static readonly TimeSpan _pollInterval = TimeSpan.FromSeconds(30);
     private readonly Process _process = Process.GetCurrentProcess();
     private readonly UIControlledApplication _application;
     private UIApplication? _uiApplication;
     private DateTime _lastIdleTickUtc;
-    private readonly ThresholdAccumulator _idle = new(Timeout);
-    private readonly ThresholdAccumulator _notResponding = new(NotRespondingTimeout);
+    private readonly ThresholdAccumulator _idle = new(_timeout);
+    private readonly ThresholdAccumulator _notResponding = new(_notRespondingTimeout);
     private readonly ILogger _logger;
     private readonly Timer _timer;
     private bool _suspended;
 
-    /// <summary>Инстанс на время жизни приложения; создаётся в Application.OnStartup.</summary>
+
     public static RevitProcessWatchdog? Current { get; private set; }
 
 
     public RevitProcessWatchdog(UIControlledApplication application, ILogger logger)
     {
+        Current = this;
         _logger = logger;
         _application = application;
         _application.Idling += OnIdling;
-        _timer = new Timer(OnPoll, null, PollInterval, PollInterval);
-        Current = this;
+        _timer = new Timer(OnPoll, null, _pollInterval, _pollInterval);
     }
 
     /// <summary>
@@ -43,8 +43,8 @@ public sealed class RevitProcessWatchdog : IDisposable
 
     public void Resume()
     {
-        _suspended = false;
         _idle.Reset();
+        _suspended = false;
         _notResponding.Reset();
     }
 
@@ -75,12 +75,12 @@ public sealed class RevitProcessWatchdog : IDisposable
             // Не отвечает — реальное зависание (deadlock/модальный диалог вне UI Automation).
             // Не путать с "занят работой": здесь отдельный, более короткий таймаут на убийство.
             _idle.Reset();
-            TimeSpan elapsed = _notResponding.Accumulate(PollInterval);
+            TimeSpan elapsed = _notResponding.Accumulate(_pollInterval);
             _logger.LogWarning("Revit not responding for {Elapsed}", elapsed);
 
             if (_notResponding.Exceeded)
             {
-                _logger.LogCritical("Revit not responding exceeded {Timeout}; terminating process", NotRespondingTimeout);
+                _logger.LogCritical("Revit not responding exceeded {Timeout}; terminating process", _notRespondingTimeout);
                 RevitFileHelper.CloseRevitApplication(_uiApplication, _process);
             }
 
@@ -90,13 +90,14 @@ public sealed class RevitProcessWatchdog : IDisposable
         _notResponding.Reset();
 
         TimeSpan idleTicksSinceLastPoll = DateTime.UtcNow - _lastIdleTickUtc;
-        if (idleTicksSinceLastPoll < PollInterval)
+
+        if (idleTicksSinceLastPoll < _pollInterval)
         {
-            _idle.Accumulate(PollInterval);
+            _idle.Accumulate(_pollInterval);
             if (_idle.Exceeded)
             {
                 // Если накопленный простой превышает таймаут, то закрываем Revit.
-                _logger.LogCritical("Revit idle + responding exceeded {Timeout}; terminating process", Timeout);
+                _logger.LogCritical("Revit idle + responding exceeded {Timeout}; terminating process", _timeout);
                 RevitFileHelper.CloseRevitApplication(_uiApplication, _process);
             }
         }
@@ -124,6 +125,7 @@ public sealed class RevitProcessWatchdog : IDisposable
     public void Dispose()
     {
         _timer?.Dispose();
+
         _application.Idling -= OnIdling;
 
         if (Current == this)
