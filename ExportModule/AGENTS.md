@@ -39,10 +39,12 @@ TaskExecutor
 | PDF | `PrinterPdfProcessor` : `SheetProcessorBase` | `03_PDF/{RevitFileName}.pdf` |
 | DWG | `DwgExportProcessor` : `SheetProcessorBase` | `02_DWG/{RevitFileName}/*.dwg` |
 | NWC | `NwcExportProcessor` | `05_NWC/{RevitFileName}.nwc` |
-| IFC | `IfcExportProcessor` | `06_IFC/{RevitFileName}.ifc` |
-| DATA | `DataExportProcessor` | `07_DATA/{RevitFileName}.md` |
+| IFC | `IfcExportProcessor` | `07_IFC/{RevitFileName}.ifc` |
+| DATA | `DataExportProcessor` | `08_DATA/{RevitFileName}.md` |
 
 `SheetProcessorBase` is the shared abstract base for sheet-based processors (PDF, DWG): per-sheet loop, error accumulation, print settings.
+
+DWG, like PDF, exports every sheet into `%TEMP%\{RevitFileName}-DWG` first; files move to `ExportDirectory` only after all sheets export without error (guaranteed by `SheetExportService` stopping on first failure), so a partial run never pollutes the target folder.
 
 `ExportRequest.ExportDirectory` sole format-path implementation. `DirectoryLocator.GetBaseDirectory` selects nearest ancestor with known section suffix; fallback: RVT file directory.
 

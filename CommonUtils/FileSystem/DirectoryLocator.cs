@@ -12,8 +12,8 @@ public static class DirectoryLocator
         ["PDF"] = "03_PDF",
         ["DWG"] = "02_DWG",
         ["NWC"] = "05_NWC",
-        ["IFC"] = "06_IFC",
-        ["DATA"] = "07_DATA",
+        ["IFC"] = "07_IFC",
+        ["DATA"] = "08_DATA",
     };
 
     /// <summary>Возвращает имя подпапки экспорта для кода команды (PDF/DWG/NWC/DATA).</summary>

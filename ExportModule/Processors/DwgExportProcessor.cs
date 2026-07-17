@@ -15,7 +15,7 @@ public sealed class DwgExportProcessor(ILogger<DwgExportProcessor> logger, Sheet
 {
     public override ExportType Type => ExportType.Dwg;
 
-    private static readonly DWGExportOptions DefaultDwgOptions = new()
+    private static readonly DWGExportOptions _defaultDwgOptions = new()
     {
         ACAPreference = ACAObjectPreference.Geometry,
         Colors = ExportColorMode.TrueColorPerView,
@@ -36,21 +36,51 @@ public sealed class DwgExportProcessor(ILogger<DwgExportProcessor> logger, Sheet
     {
         logger.LogInformation("DWG start: {File}, {Count} sheets", request.RevitFileName, sheets.Count);
 
-        // DWG-имя строится из имени листа после санитизации. Два листа, имена которых различаются
-        // только вырезаемыми символами (`,`, `;`, `=`, завершающие точки, регистр), дают одно имя —
-        // без дедупа второй молча перезапишет первый. Регистронезависимо: ФС Windows тоже такая.
-        var usedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        // Экспорт идёт во временную папку и переносится в целевую только при 100% успехе —
+        // так же, как PDF печатает во временную папку перед merge. Иначе при обрыве на середине
+        // в целевой папке остаётся частичный набор DWG, и пользователь не может доверять результату.
+        string tempDir = DirectoryLocator.EnsureCreated(Path.Combine(Path.GetTempPath(), $"{request.RevitFileName}-DWG"));
 
-        SheetExportBatchResult batch = sheetExportService.ExportSheets(sheets, sheet => TryExportSingleSheet(doc, sheet, request.ExportDirectory, usedNames));
-
-        if (batch.IsFailed)
+        try
         {
-            string message = $"DWG export failed: {batch.TotalCount} sheet(s).";
-            return ExportResult.Failure(batch.Errors.ToStringWithSummary(message));
-        }
+            // DWG-имя строится из имени листа после санитизации. Два листа, имена которых различаются
+            // только вырезаемыми символами (`,`, `;`, `=`, завершающие точки, регистр), дают одно имя —
+            // без дедупа второй молча перезапишет первый. Регистронезависимо: ФС Windows тоже такая.
+            var usedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-        logger.LogInformation("DWG done: {Total}, {Output}", batch.TotalCount, PathNormalizer.SanitizeForLog(request.ExportDirectory));
-        return ExportResult.Success(request.ExportDirectory);
+            SheetExportBatchResult batch = sheetExportService.ExportSheets(sheets, sheet => TryExportSingleSheet(doc, sheet, tempDir, usedNames));
+
+            if (batch.IsFailed)
+            {
+                string message = $"DWG export failed: {batch.TotalCount} sheet(s).";
+                return ExportResult.Failure(batch.Errors.ToStringWithSummary(message));
+            }
+
+            MoveExportedFiles(tempDir, request.ExportDirectory);
+
+            logger.LogInformation("DWG done: {Total}, {Output}", batch.TotalCount, PathNormalizer.SanitizeForLog(request.ExportDirectory));
+            return ExportResult.Success(request.ExportDirectory);
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    /// <summary>Переносит все DWG из временной папки в целевую — вызывается только после успеха всех листов.</summary>
+    private static void MoveExportedFiles(string tempDir, string exportDir)
+    {
+        foreach (string file in Directory.GetFiles(tempDir, "*.dwg"))
+        {
+            string destination = Path.Combine(exportDir, Path.GetFileName(file));
+
+            if (File.Exists(destination))
+            {
+                File.Delete(destination);
+            }
+
+            File.Move(file, destination);
+        }
     }
 
     /// <summary>Экспортирует лист в DWG.</summary>
@@ -64,7 +94,7 @@ public sealed class DwgExportProcessor(ILogger<DwgExportProcessor> logger, Sheet
         string expectedFile = Path.Combine(exportDir, $"{safeSheetName}.dwg");
 
         // Revit пишет DWG не сразу.
-        return FileValidator.Verify(() => doc.Export(exportDir, safeSheetName, sheetIds, DefaultDwgOptions), expectedFile, logger);
+        return FileValidator.Verify(() => doc.Export(exportDir, safeSheetName, sheetIds, _defaultDwgOptions), expectedFile, logger);
     }
 
     /// <summary>Гарантирует уникальность DWG-имени в пределах прогона: при коллизии добавляет _2, _3, … .</summary>
