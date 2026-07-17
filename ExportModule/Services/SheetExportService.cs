@@ -17,9 +17,14 @@ public sealed class SheetExportService(ILogger<SheetExportService> logger)
     {
         bool isFailed = false;
         var errors = new ErrorCollector();
+        int index = 0;
+        int total = sheets.Count;
 
         foreach (SheetModel sheet in sheets)
         {
+            index++;
+            logger.LogDebug("Sheet {Index}/{Total}: exporting {SheetNumber} - {SheetName}", index, total, sheet.SheetNumber, sheet.SheetName);
+
             try
             {
                 if (!exportSheet(sheet))

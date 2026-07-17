@@ -2,6 +2,7 @@ using Autodesk.Revit.UI;
 using CommonUtils.FileSystem;
 using ExportModule.Core;
 using Microsoft.Extensions.Logging;
+using RevitUtils.Diagnostics;
 using RevitUtils.Failures;
 using RevitUtils.Helpers;
 using WorkerBridge.Core;
@@ -41,16 +42,27 @@ public sealed class TaskExecutor(ExportCoordinator exportCoordinator, ILogger<Ta
             PathNormalizer.SanitizeForLog(request.BaseDirectory),
             PathNormalizer.SanitizeForLog(revitFilePath));
 
-        ExportResult result = exportCoordinator.Export(uidoc, request);
+        // Некоторые форматы (например NWC) выполняют один длинный синхронный вызов Revit API,
+        // в течение которого Windows видит процесс как "не отвечает" — это не зависание.
+        RevitProcessWatchdog.Current?.Suspend();
 
-        if (result.IsSuccess)
+        try
         {
-            logger.LogInformation("Export successful: {OutputPath}", result.OutputPath);
-            return ResultFile.Done(result.OutputPath);
-        }
+            ExportResult result = exportCoordinator.Export(uidoc, request);
 
-        logger.LogError("Export failed: {Message}", result.Message);
-        return ResultFile.Failed(result.Message);
+            if (result.IsSuccess)
+            {
+                logger.LogInformation("Export successful: {OutputPath}", result.OutputPath);
+                return ResultFile.Done(result.OutputPath);
+            }
+
+            logger.LogError("Export failed: {Message}", result.Message);
+            return ResultFile.Failed(result.Message);
+        }
+        finally
+        {
+            RevitProcessWatchdog.Current?.Resume();
+        }
     }
 
 

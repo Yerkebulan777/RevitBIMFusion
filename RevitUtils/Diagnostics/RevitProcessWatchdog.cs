@@ -9,14 +9,20 @@ namespace RevitUtils.Diagnostics;
 public sealed class RevitProcessWatchdog : IDisposable
 {
     private static readonly TimeSpan Timeout = TimeSpan.FromMinutes(30);
+    private static readonly TimeSpan NotRespondingTimeout = TimeSpan.FromMinutes(15);
     private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(30);
     private readonly Process _process = Process.GetCurrentProcess();
     private readonly UIControlledApplication _application;
     private UIApplication? _uiApplication;
     private DateTime _lastIdleTickUtc;
-    private TimeSpan _accumulatedIdle;
+    private readonly ThresholdAccumulator _idle = new(Timeout);
+    private readonly ThresholdAccumulator _notResponding = new(NotRespondingTimeout);
     private readonly ILogger _logger;
     private readonly Timer _timer;
+    private bool _suspended;
+
+    /// <summary>Инстанс на время жизни приложения; создаётся в Application.OnStartup.</summary>
+    public static RevitProcessWatchdog? Current { get; private set; }
 
 
     public RevitProcessWatchdog(UIControlledApplication application, ILogger logger)
@@ -25,6 +31,21 @@ public sealed class RevitProcessWatchdog : IDisposable
         _application = application;
         _application.Idling += OnIdling;
         _timer = new Timer(OnPoll, null, PollInterval, PollInterval);
+        Current = this;
+    }
+
+    /// <summary>
+    /// Приостанавливает kill-таймер на время заведомо долгой синхронной операции (например, NWC-экспорт),
+    /// в течение которой Revit не выкачивает очередь сообщений и Process.Responding будет false непрерывно —
+    /// без этого watchdog принял бы легитимную долгую работу за зависание. Вызывающий обязан вызвать Resume().
+    /// </summary>
+    public void Suspend() => _suspended = true;
+
+    public void Resume()
+    {
+        _suspended = false;
+        _idle.Reset();
+        _notResponding.Reset();
     }
 
     // Событие Idling — только сигнал, что Revit простаивает. Логика решения в OnPoll.
@@ -42,11 +63,37 @@ public sealed class RevitProcessWatchdog : IDisposable
 
     private void OnPoll(object? _)
     {
-        TimeSpan idleTicksSinceLastPoll = DateTime.UtcNow - _lastIdleTickUtc;
-        if (idleTicksSinceLastPoll < PollInterval && _process.Responding)
+        if (_suspended)
         {
-            _accumulatedIdle += PollInterval;
-            if (_accumulatedIdle > Timeout)
+            return;
+        }
+
+        _process.Refresh();
+
+        if (!_process.Responding)
+        {
+            // Не отвечает — реальное зависание (deadlock/модальный диалог вне UI Automation).
+            // Не путать с "занят работой": здесь отдельный, более короткий таймаут на убийство.
+            _idle.Reset();
+            TimeSpan elapsed = _notResponding.Accumulate(PollInterval);
+            _logger.LogWarning("Revit not responding for {Elapsed}", elapsed);
+
+            if (_notResponding.Exceeded)
+            {
+                _logger.LogCritical("Revit not responding exceeded {Timeout}; terminating process", NotRespondingTimeout);
+                RevitFileHelper.CloseRevitApplication(_uiApplication, _process);
+            }
+
+            return;
+        }
+
+        _notResponding.Reset();
+
+        TimeSpan idleTicksSinceLastPoll = DateTime.UtcNow - _lastIdleTickUtc;
+        if (idleTicksSinceLastPoll < PollInterval)
+        {
+            _idle.Accumulate(PollInterval);
+            if (_idle.Exceeded)
             {
                 // Если накопленный простой превышает таймаут, то закрываем Revit.
                 _logger.LogCritical("Revit idle + responding exceeded {Timeout}; terminating process", Timeout);
@@ -55,15 +102,22 @@ public sealed class RevitProcessWatchdog : IDisposable
         }
         else
         {
-            Reset("Revit resumed work");
+            _idle.Reset();
+            _logger.LogDebug("Watchdog reset: Revit resumed work");
         }
     }
 
 
-    private void Reset(string reason)
+    /// <summary>Накопитель длительности состояния с таймаутом на превышение.</summary>
+    private sealed class ThresholdAccumulator(TimeSpan threshold)
     {
-        _accumulatedIdle = TimeSpan.Zero;
-        _logger.LogDebug("Watchdog reset: {Reason}", reason);
+        private TimeSpan _elapsed;
+
+        public bool Exceeded => _elapsed > threshold;
+
+        public TimeSpan Accumulate(TimeSpan step) => _elapsed += step;
+
+        public void Reset() => _elapsed = TimeSpan.Zero;
     }
 
 
@@ -71,6 +125,11 @@ public sealed class RevitProcessWatchdog : IDisposable
     {
         _timer?.Dispose();
         _application.Idling -= OnIdling;
+
+        if (Current == this)
+        {
+            Current = null;
+        }
     }
 
 
