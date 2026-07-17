@@ -31,8 +31,16 @@ public sealed class IfcExportProcessor(ILogger<IfcExportProcessor> logger) : IEx
         string? exportDir = Path.GetDirectoryName(outputPath);
         string fileName = Path.GetFileNameWithoutExtension(outputPath);
 
+        // IFC-экспорт, в отличие от DWG/NWC/PDF, требует открытой транзакции:
+        // иначе Document.Export бросает ModificationOutsideTransactionException.
         bool succeeded = FileValidator.Verify(
-            () => uidoc.Document.Export(exportDir, fileName, options),
+            () =>
+            {
+                using Transaction tx = new(uidoc.Document, "IFC export");
+                _ = tx.Start();
+                uidoc.Document.Export(exportDir, fileName, options);
+                _ = tx.Commit();
+            },
             outputPath,
             logger);
 
