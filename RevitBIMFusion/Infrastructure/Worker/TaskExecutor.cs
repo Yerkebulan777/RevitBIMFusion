@@ -42,8 +42,6 @@ public sealed class TaskExecutor(ExportCoordinator exportCoordinator, ILogger<Ta
             PathNormalizer.SanitizeForLog(request.BaseDirectory),
             PathNormalizer.SanitizeForLog(revitFilePath));
 
-        // Некоторые форматы (например NWC) выполняют один длинный синхронный вызов Revit API,
-        // в течение которого Windows видит процесс как "не отвечает" — это не зависание.
         RevitProcessWatchdog.Current?.Suspend();
 
         try
