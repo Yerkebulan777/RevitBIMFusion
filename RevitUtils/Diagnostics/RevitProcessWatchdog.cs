@@ -15,10 +15,10 @@ public sealed class RevitProcessWatchdog : IDisposable
     private readonly Process _process = Process.GetCurrentProcess();
     private readonly UIControlledApplication _application;
     private UIApplication? _uiApplication;
-    private DateTime _lastIdleTickUtc = DateTime.UtcNow;
+    private long _lastIdleTickUtcTicks = DateTime.UtcNow.Ticks;
     private readonly ILogger _logger;
     private readonly Timer _timer;
-    private bool _suspended;
+    private volatile bool _suspended;
 
 
     public RevitProcessWatchdog(UIControlledApplication application, ILogger logger)
@@ -41,7 +41,7 @@ public sealed class RevitProcessWatchdog : IDisposable
     public void Resume()
     {
         _suspended = false;
-        _lastIdleTickUtc = DateTime.UtcNow;
+        _ = Interlocked.Exchange(ref _lastIdleTickUtcTicks, DateTime.UtcNow.Ticks);
     }
 
 
@@ -53,7 +53,7 @@ public sealed class RevitProcessWatchdog : IDisposable
             _uiApplication = uiApp;
         }
 
-        _lastIdleTickUtc = DateTime.UtcNow;
+        Interlocked.Exchange(ref _lastIdleTickUtcTicks, DateTime.UtcNow.Ticks);
     }
 
 
@@ -61,7 +61,8 @@ public sealed class RevitProcessWatchdog : IDisposable
     {
         if (_suspended == false)
         {
-            if (DateTime.UtcNow - _lastIdleTickUtc > _idleTimeout)
+            var lastIdleTickUtc = new DateTime(Interlocked.Read(ref _lastIdleTickUtcTicks), DateTimeKind.Utc);
+            if (DateTime.UtcNow - lastIdleTickUtc > _idleTimeout)
             {
                 _logger.LogCritical("Revit had no Idling tick for {Timeout}; terminating process", _idleTimeout);
                 RevitFileHelper.CloseRevitApplication(_uiApplication, _process);

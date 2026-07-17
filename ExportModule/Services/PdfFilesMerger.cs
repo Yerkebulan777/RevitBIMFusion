@@ -53,34 +53,35 @@ public static class PdfFilesMerger
     /// <summary>Добавляет страницы листа.</summary>
     private static bool TryAppendSheetPages(PdfCopy copy, SheetModel sheet, ILogger logger)
     {
-        int pagesAdded = 0;
-
         string? tempPath = sheet.TempFilePath;
+        if (string.IsNullOrWhiteSpace(tempPath) || !File.Exists(tempPath))
+        {
+            return false;
+        }
+
+        int pagesAdded = 0;
         using PdfReader reader = new(tempPath);
 
-        if (!string.IsNullOrWhiteSpace(tempPath) && File.Exists(tempPath))
+        for (int pageNum = 1; pageNum <= reader.NumberOfPages; pageNum++)
         {
-            for (int pageNum = 1; pageNum <= reader.NumberOfPages; pageNum++)
+            try
             {
-                try
-                {
-                    PdfImportedPage page = copy.GetImportedPage(reader, pageNum);
-                    copy.AddPage(page);
-                    pagesAdded++;
+                PdfImportedPage page = copy.GetImportedPage(reader, pageNum);
+                copy.AddPage(page);
+                pagesAdded++;
 
-                    if (pageNum == 1)
-                    {
-                        AddBookmark(copy, pagesAdded, $"{sheet.SheetNumber} — {sheet.SheetName}");
-                    }
-                }
-                catch (Exception ex)
+                if (pageNum == 1)
                 {
-                    logger.LogError(ex, "PDF page failed: {Page}, {Path}", pageNum, tempPath);
+                    AddBookmark(copy, pagesAdded, $"{sheet.SheetNumber} — {sheet.SheetName}");
                 }
             }
-
-            copy.FreeReader(reader);
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "PDF page failed: {Page}, {Path}", pageNum, tempPath);
+            }
         }
+
+        copy.FreeReader(reader);
 
         return pagesAdded == reader.NumberOfPages;
     }

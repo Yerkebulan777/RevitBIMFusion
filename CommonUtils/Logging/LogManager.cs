@@ -26,11 +26,16 @@ public static class LogManager
         string logPath = Path.Combine(logFolder, safeName + ".log");
 
         _ = DirectoryLocator.EnsureCreated(logFolder);
-        _ = Interlocked.Exchange(ref _logger, new AppLogger(logPath, overwriteOnInit: true));
+        AppLogger? previous = Interlocked.Exchange(ref _logger, new AppLogger(logPath, overwriteOnInit: true));
+        previous?.Dispose();
     }
 
 
-    public static void Shutdown() => Interlocked.Exchange(ref _logger, null);
+    public static void Shutdown()
+    {
+        AppLogger? previous = Interlocked.Exchange(ref _logger, null);
+        previous?.Dispose();
+    }
 
 
 }

@@ -8,24 +8,26 @@ namespace RevitUtils.Helpers;
 /// <summary>Подрезка viewport'ов под штамп и очистка мусора за границами штампа на листе.</summary>
 public static class TitleBlockHelper
 {
-    /// <summary>Обрезает все viewport'ы на листе по границам штампа.
+    /// <summary>Обрезает все viewport'ы на листе по границам штампа и скрывает элементы за пределами штампа —
+    /// одна транзакция и один поиск штампа/bounding box на лист вместо двух.
     /// Использует пересечение рамки viewport'а и штампа, чтобы не расширять вид за текущие границы.
-    /// Возвращает результат с причиной неудачи для диагностики.</summary>
-    public static CropResult CropViewportsToTitleblock(Document doc, ViewSheet sheet)
+    /// Скрытие элементов — best-effort: его ошибка логируется, но не откатывает уже выполненную обрезку.
+    /// Возвращает результат обрезки с причиной неудачи для диагностики.</summary>
+    public static CropResult CropAndHideOutsideTitleblock(Document doc, ViewSheet sheet, ILogger? logger = null)
     {
-        CropResult tbResult = TryGetTitleBlockBoundingBox(doc, sheet, out BoundingBoxXYZ? tbBox);
-        if (tbResult is { Success: false })
+        FamilyInstance? titleBlock = FindTitleBlock(doc, sheet);
+        if (titleBlock is null)
         {
-            return tbResult;
+            return CropResult.Failed("no titleblock found");
         }
 
-        ICollection<ElementId> viewportIds = sheet.GetAllViewports();
-        if (viewportIds.Count == 0)
+        BoundingBoxXYZ? tbBox = titleBlock.get_BoundingBox(sheet);
+        if (tbBox is null || !tbBox.Enabled)
         {
-            return CropResult.Ok();
+            return CropResult.Failed("titleblock has no valid bounding box");
         }
 
-        using Transaction trx = new(doc, "Crop viewports to titleblock");
+        using Transaction trx = new(doc, "Crop viewports and hide elements outside titleblock");
 
         if (trx.Start() != TransactionStatus.Started)
         {
@@ -38,15 +40,17 @@ public static class TitleBlockHelper
         {
             bool croppedAny = false;
 
-            foreach (ElementId vpId in viewportIds)
+            foreach (ElementId vpId in sheet.GetAllViewports())
             {
-                croppedAny |= ProcessViewportCrop(doc, vpId, tbBox!);
+                croppedAny |= ProcessViewportCrop(doc, vpId, tbBox);
             }
 
             if (croppedAny)
             {
                 doc.Regenerate();
             }
+
+            TryHideElementsOutsideTitleblock(doc, sheet, tbBox, logger);
 
             TransactionStatus commitStatus = trx.Commit();
             if (commitStatus == TransactionStatus.Committed)
@@ -69,25 +73,6 @@ public static class TitleBlockHelper
 
             throw;
         }
-    }
-
-    private static CropResult TryGetTitleBlockBoundingBox(Document doc, ViewSheet sheet, out BoundingBoxXYZ? tbBox)
-    {
-        FamilyInstance? titleBlock = FindTitleBlock(doc, sheet);
-        if (titleBlock is null)
-        {
-            tbBox = null;
-            return CropResult.Failed("no titleblock found");
-        }
-
-        tbBox = titleBlock.get_BoundingBox(sheet);
-        if (tbBox is null || !tbBox.Enabled)
-        {
-            tbBox = null;
-            return CropResult.Failed("titleblock has no valid bounding box");
-        }
-
-        return CropResult.Ok();
     }
 
     private static bool ProcessViewportCrop(Document doc, ElementId vpId, BoundingBoxXYZ tbBox)
@@ -141,30 +126,33 @@ public static class TitleBlockHelper
         return true;
     }
 
-    /// <summary>Скрывает элементы на листе (не штамп, не viewport'ы, не лист),
-    /// которые целиком находятся за пределами штампа.</summary>
-    public static void HideElementsOutsideTitleblock(Document doc, ViewSheet sheet, ILogger? logger = null)
+    /// <summary>Скрывает одним пакетным вызовом элементы на листе (не штамп, не viewport'ы, не лист),
+    /// которые целиком находятся за пределами штампа. Ошибки логируются и не пробрасываются —
+    /// вызывается внутри общей с обрезкой транзакции, и не должна откатывать уже выполненную обрезку.</summary>
+    private static void TryHideElementsOutsideTitleblock(Document doc, ViewSheet sheet, BoundingBoxXYZ tbBox, ILogger? logger)
     {
-        FamilyInstance? titleBlock = FindTitleBlock(doc, sheet);
-        if (titleBlock is null)
+        try
         {
-            return;
-        }
+            List<ElementId> toHide = FindElementsOutsideTitleblock(doc, sheet, tbBox, logger);
+            if (toHide.Count == 0)
+            {
+                return;
+            }
 
-        BoundingBoxXYZ tbBox = titleBlock.get_BoundingBox(sheet);
-        if (tbBox is null || !tbBox.Enabled)
+            List<ElementId> hideable = [.. toHide.Where(id => doc.GetElement(id)?.CanBeHidden(sheet) == true)];
+            if (hideable.Count == 0)
+            {
+                return;
+            }
+
+            sheet.HideElements(hideable);
+            logger?.LogInformation("Sheet {Number}: hidden {Count} element(s) outside titleblock",
+                sheet.SheetNumber, hideable.Count);
+        }
+        catch (Exception ex)
         {
-            return;
+            logger?.LogWarning(ex, "Sheet {Number}: failed to hide elements", sheet.SheetNumber);
         }
-
-        List<ElementId> toHide = FindElementsOutsideTitleblock(doc, sheet, tbBox, logger);
-
-        if (toHide.Count == 0)
-        {
-            return;
-        }
-
-        HideElementsOnSheet(doc, sheet, toHide, logger);
     }
 
     private static List<ElementId> FindElementsOutsideTitleblock(Document doc, ViewSheet sheet, BoundingBoxXYZ tbBox, ILogger? logger)
@@ -221,42 +209,6 @@ public static class TitleBlockHelper
         }
 
         return isOutside;
-    }
-
-    private static void HideElementsOnSheet(Document doc, ViewSheet sheet, List<ElementId> toHide, ILogger? logger)
-    {
-        using Transaction tx = new(doc, "Hide elements outside titleblock");
-
-        if (tx.Start() != TransactionStatus.Started)
-        {
-            return;
-        }
-
-        try
-        {
-            foreach (ElementId id in toHide)
-            {
-                Element? elem = doc.GetElement(id);
-                if (elem?.CanBeHidden(sheet) == true)
-                {
-                    sheet.HideElements([id]);
-                }
-            }
-
-            _ = tx.Commit();
-
-            logger?.LogInformation("Sheet {Number}: hidden {Count} element(s) outside titleblock",
-                sheet.SheetNumber, toHide.Count);
-        }
-        catch (Exception ex)
-        {
-            if (!tx.HasEnded())
-            {
-                _ = tx.RollBack();
-            }
-
-            logger?.LogWarning(ex, "Sheet {Number}: failed to hide elements", sheet.SheetNumber);
-        }
     }
 
     private static FamilyInstance? FindTitleBlock(Document doc, ViewSheet sheet)

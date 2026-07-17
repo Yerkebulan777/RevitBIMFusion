@@ -5,13 +5,16 @@ using System.Text;
 
 namespace CommonUtils.Logging;
 
-/// <summary>Потокобезопасно пишет записи в единый файл RevitBIMFusion.log.</summary>
-public sealed class AppLogger
+/// <summary>Потокобезопасно пишет записи в единый файл RevitBIMFusion.log.
+/// Держит файл открытым на время жизни логгера — Dispose обязателен для освобождения дескриптора.</summary>
+public sealed class AppLogger : IDisposable
 {
     private readonly string _filePath;
     private readonly object _lock = new();
     private const string DateFormat = "yyyy-MM-dd HH:mm:ss";
     private static readonly Encoding _utf8NoBom = new UTF8Encoding(false);
+    private StreamWriter? _writer;
+    private bool _disposed;
 
     public AppLogger(string directory, bool overwriteOnInit = true)
     {
@@ -93,9 +96,15 @@ public sealed class AppLogger
     {
         lock (_lock)
         {
+            if (_disposed)
+            {
+                return;
+            }
+
             try
             {
-                File.AppendAllText(_filePath, line + Environment.NewLine, _utf8NoBom);
+                _writer ??= new StreamWriter(_filePath, append: true, _utf8NoBom) { AutoFlush = true };
+                _writer.WriteLine(line);
             }
             catch
             {
@@ -104,6 +113,19 @@ public sealed class AppLogger
         }
     }
 
+    /// <summary>Закрывает файловый дескриптор. Потокобезопасно, идемпотентно.</summary>
+    public void Dispose()
+    {
+        lock (_lock)
+        {
+            if (_disposed)
+            {
+                return;
+            }
 
-
+            _disposed = true;
+            _writer?.Dispose();
+            _writer = null;
+        }
+    }
 }

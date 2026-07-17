@@ -110,15 +110,13 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
             return false;
         }
 
-        CropResult crop = TitleBlockHelper.CropViewportsToTitleblock(doc, viewSheet);
+        CropResult crop = TitleBlockHelper.CropAndHideOutsideTitleblock(doc, viewSheet, logger);
 
         if (!crop.Success)
         {
             logger.LogWarning("Sheet {SheetNumber}: print failed — crop: {Reason}", sheet.SheetNumber, crop.FailureReason ?? "unknown");
             return false;
         }
-
-        TitleBlockHelper.HideElementsOutsideTitleblock(doc, viewSheet, logger);
 
         string safeNum = sheet.SheetNumber.GetSafeFileName();
         string safeName = sheet.SheetName.GetSafeFileName();

@@ -8,8 +8,8 @@ public static class SheetSortingService
     /// <summary>Возвращает листы, отсортированные как в Project Browser; без организации — по номеру и имени.</summary>
     public static IEnumerable<ViewSheet> GetOrderedSheets(this Document doc, List<ViewSheet> sheets, bool excludePlaceholders = true)
     {
-        IEnumerable<ViewSheet> source = excludePlaceholders
-            ? sheets.Where(sheet => !sheet.IsPlaceholder)
+        List<ViewSheet> source = excludePlaceholders
+            ? [.. sheets.Where(sheet => !sheet.IsPlaceholder)]
             : sheets;
 
         var organization = BrowserOrganization.GetCurrentBrowserOrganizationForSheets(doc);
@@ -21,7 +21,7 @@ public static class SheetSortingService
                 .ThenBy(sheet => sheet.Name, StringComparer.OrdinalIgnoreCase);
         }
 
-        var comparer = new SheetBrowserComparer(organization);
+        var comparer = new SheetBrowserComparer(organization, source);
 
         return source.OrderBy(sheet => sheet, comparer);
     }

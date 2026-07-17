@@ -18,10 +18,12 @@ public sealed class ElementDataExporter(ILogger<ElementDataExporter> logger)
         ICollection<ElementId> filterableCategoryIds = ParameterFilterElement.GetAllFilterableCategories();
         var categoryFilter = new ElementMulticategoryFilter(filterableCategoryIds);
 
+        var typeNameCache = new Dictionary<ElementId, string?>();
+
         IEnumerable<ElementDataAggregator.ElementSummary> summaries = doc.CollectElements()
             .WherePasses(categoryFilter)
             .WhereElementIsNotElementType()
-            .Select(ToSummary);
+            .Select(element => ToSummary(element, typeNameCache));
 
         List<ElementDataAggregator.CategoryTypeGroup> groups =
             ElementDataAggregator.GroupByCategoryAndType(summaries);
@@ -39,24 +41,29 @@ public sealed class ElementDataExporter(ILogger<ElementDataExporter> logger)
             outputPath, groups.Count, totalElements);
     }
 
-    private static ElementDataAggregator.ElementSummary ToSummary(Element element)
+    private static ElementDataAggregator.ElementSummary ToSummary(Element element, Dictionary<ElementId, string?> typeNameCache)
     {
         return new ElementDataAggregator.ElementSummary(
             element.Category?.Name ?? "Uncategorized",
-            GetElementTypeName(element) ?? "Unknown",
+            GetElementTypeName(element, typeNameCache) ?? "Unknown",
             GetParameterNames(element));
     }
 
-    private static string? GetElementTypeName(Element element)
+    private static string? GetElementTypeName(Element element, Dictionary<ElementId, string?> typeNameCache)
     {
         ElementId typeId = element.GetTypeId();
-        if (typeId is not null && typeId != ElementId.InvalidElementId)
+        if (typeId is null || typeId == ElementId.InvalidElementId)
         {
-            Element? type = element.Document.GetElement(typeId);
-            return type?.Name;
+            return null;
         }
 
-        return null;
+        if (!typeNameCache.TryGetValue(typeId, out string? typeName))
+        {
+            typeName = element.Document.GetElement(typeId)?.Name;
+            typeNameCache[typeId] = typeName;
+        }
+
+        return typeName;
     }
 
     private static HashSet<string> GetParameterNames(Element element)
