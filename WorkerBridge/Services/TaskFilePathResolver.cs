@@ -32,11 +32,18 @@ public static class TaskFilePathResolver
 
         string? candidate = Environment.GetEnvironmentVariable(TaskFileEnvVar);
 
-        if (!string.IsNullOrWhiteSpace(candidate) && PathValidator.IsValidFilePath(candidate) && File.Exists(candidate)
-            && candidate.EndsWith(".xml", StringComparison.OrdinalIgnoreCase))
+        if (!string.IsNullOrWhiteSpace(candidate) && Path.IsPathRooted(candidate) && PathValidator.IsValidFilePath(candidate)
+            && candidate.EndsWith(".xml", StringComparison.OrdinalIgnoreCase) && File.Exists(candidate))
         {
-            taskFilePath = Path.GetFullPath(candidate);
-            return true;
+            string fullPath = Path.GetFullPath(candidate);
+
+            // Отклоняем относительно выглядящие или неканонические пути даже если IsPathRooted прошёл
+            // (напр. "C:\a\..\b.xml" рутирован, но не совпадает с собственным GetFullPath).
+            if (string.Equals(fullPath, candidate, StringComparison.Ordinal))
+            {
+                taskFilePath = fullPath;
+                return true;
+            }
         }
 
         return false;

@@ -10,14 +10,12 @@ namespace ExportModule.Processors;
 public sealed class DataExportProcessor(ILogger<DataExportProcessor> logger, ElementDataExporter exporter) : IExportProcessor
 {
     public ExportType Type => ExportType.Data;
-    private const string FileExtension = ".md";
 
     public ExportResult Execute(UIDocument uidoc, ExportRequest request)
     {
         logger.LogInformation("Starting element data export for {FileName}", request.RevitFileName);
 
-        string exportDir = DirectoryLocator.EnsureCreated(request.ExportDirectory);
-        string outputPath = Path.Combine(exportDir, $"{request.RevitFileName}{FileExtension}");
+        string outputPath = request.OutputFilePath!;
 
         exporter.Export(uidoc.Document, outputPath);
 

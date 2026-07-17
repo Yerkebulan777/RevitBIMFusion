@@ -10,14 +10,11 @@ namespace ExportModule.Processors;
 public sealed class NwcExportProcessor(ILogger<NwcExportProcessor> logger, NwcViewService viewService) : IExportProcessor
 {
     public ExportType Type => ExportType.Nwc;
-    private const string FileExtension = ".nwc";
 
     /// <summary>NWC не использует листы. Execute полностью переопределён.</summary>
     public ExportResult Execute(UIDocument uidoc, ExportRequest request)
     {
         logger.LogInformation("Starting NWC export for {FileName}", request.RevitFileName);
-
-        _ = DirectoryLocator.EnsureCreated(request.ExportDirectory);
 
         (View3D? view, bool wasCreated) = viewService.PrepareForExport(uidoc.Document);
 
@@ -26,7 +23,7 @@ public sealed class NwcExportProcessor(ILogger<NwcExportProcessor> logger, NwcVi
             return ExportResult.Failure("Cannot create 3D view for NWC export.");
         }
 
-        string outputPath = Path.Combine(request.ExportDirectory, $"{request.RevitFileName}{FileExtension}");
+        string outputPath = request.OutputFilePath!;
 
         var options = new NavisworksExportOptions
         {

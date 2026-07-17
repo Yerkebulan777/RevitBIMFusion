@@ -1,4 +1,3 @@
-using CommonUtils.Logging;
 using ExportModule.Infrastructure.Printers;
 using Microsoft.Extensions.Logging;
 using System.ComponentModel;
@@ -12,7 +11,6 @@ namespace ExportModule.Infrastructure;
 internal sealed class VirtualPrinterQueue : IDisposable
 {
     private static readonly TimeSpan PrinterAcquireTimeout = TimeSpan.FromMinutes(5);
-    private static readonly ILogger Logger = LoggerFactory.CreateLogger<VirtualPrinterQueue>();
     private readonly (VirtualPrinterBase Printer, Mutex Mutex)[] _slots;
     private readonly int _acquiredIndex;
     private bool _disposed;
@@ -25,7 +23,7 @@ internal sealed class VirtualPrinterQueue : IDisposable
         _acquiredIndex = acquiredIndex;
     }
 
-    private static VirtualPrinterBase[] GetInstalledPrinters()
+    private static VirtualPrinterBase[] GetInstalledPrinters(ILogger logger)
     {
         try
         {
@@ -33,7 +31,7 @@ internal sealed class VirtualPrinterQueue : IDisposable
         }
         catch (Win32Exception ex)
         {
-            Logger.LogError(ex, "Printer list failed");
+            logger.LogError(ex, "Printer list failed");
             return [];
         }
     }
@@ -70,18 +68,18 @@ internal sealed class VirtualPrinterQueue : IDisposable
     }
 
     /// <summary>Занимает свободный PDF-принтер.</summary>
-    public static VirtualPrinterQueue? TryAcquire(out string failureReason, TimeSpan? timeout = null)
+    public static VirtualPrinterQueue? TryAcquire(ILogger logger, out string failureReason, TimeSpan? timeout = null)
     {
-        VirtualPrinterBase[] installed = GetInstalledPrinters();
+        VirtualPrinterBase[] installed = GetInstalledPrinters(logger);
 
         if (installed.Length == 0)
         {
             failureReason = "No PDF printer installed";
-            Logger.LogError("{Reason}", failureReason);
+            logger.LogError("{Reason}", failureReason);
             return null;
         }
 
-        Logger.LogInformation("PDF printers: {Printers}", string.Join(", ", installed.Select(p => p.VirtualPrinterName)));
+        logger.LogInformation("PDF printers: {Printers}", string.Join(", ", installed.Select(p => p.VirtualPrinterName)));
 
         // Иначе WaitAny всегда выбирает первый.
         int startIndex = new Random().Next(installed.Length);
@@ -114,12 +112,12 @@ internal sealed class VirtualPrinterQueue : IDisposable
 
             TimeSpan effective = timeout ?? PrinterAcquireTimeout;
             failureReason = $"PDF printers busy after {(int)effective.TotalMinutes} min";
-            Logger.LogError("{Reason}", failureReason);
+            logger.LogError("{Reason}", failureReason);
             return null;
         }
 
 
-        Logger.LogInformation("PDF printer: {Printer}", slots[idx].Printer.VirtualPrinterName);
+        logger.LogInformation("PDF printer: {Printer}", slots[idx].Printer.VirtualPrinterName);
 
         failureReason = string.Empty;
         return new VirtualPrinterQueue(slots, idx);

@@ -22,6 +22,10 @@ public sealed class RevitDialogMonitor : IDisposable
     private const int PollIntervalMilliseconds = 250;
     private const int TextBufferSize = 8193;
 
+    // "Обновление модели" (сообщение о версии центральной модели): единственная кнопка
+    // "Отменить обновление" всегда задизейблена, кликать нечего — оставляем диалог как есть.
+    private static readonly string[] ExcludedDialogTitles = ["Обновление модели"];
+
     private static readonly string[] KnownButtonTexts =
     [
         "OK",
@@ -174,7 +178,7 @@ public sealed class RevitDialogMonitor : IDisposable
             if (!states.TryGetValue(window, out DialogWindowState? state))
             {
                 _ = _pendingEvents.TryDequeue(out DialogEventInfo? dialogEvent);
-                state = new DialogWindowState(DateTime.UtcNow, dialogEvent);
+                state = new DialogWindowState(DateTime.UtcNow, dialogEvent, GetWindowText(window));
                 states.Add(window, state);
                 LogDialogWindow(window, dialogEvent);
             }
@@ -183,6 +187,7 @@ public sealed class RevitDialogMonitor : IDisposable
             LogNewControls(window, state, buttons);
 
             if (!state.AutoClickAttempted
+                && !ExcludedDialogTitles.Contains(state.Title)
                 && DateTime.UtcNow - state.DetectedAtUtc >= TimeSpan.FromSeconds(AutoClickDelaySeconds))
             {
                 AutoClick(window, state, buttons);
@@ -357,10 +362,11 @@ public sealed class RevitDialogMonitor : IDisposable
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern IntPtr SendMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
 
-    private sealed class DialogWindowState(DateTime detectedAtUtc, DialogEventInfo? dialogEvent)
+    private sealed class DialogWindowState(DateTime detectedAtUtc, DialogEventInfo? dialogEvent, string title)
     {
         public DateTime DetectedAtUtc { get; } = detectedAtUtc;
         public DialogEventInfo? DialogEvent { get; } = dialogEvent;
+        public string Title { get; } = title;
         public HashSet<IntPtr> LoggedControls { get; } = [];
         public bool AutoClickAttempted { get; set; }
     }

@@ -46,6 +46,9 @@ public sealed record ExportRequest
         _ => null,
     };
 
+    /// <summary>Путь единственного выходного файла (для форматов, не разбитых по листам). Также создаёт ExportDirectory.</summary>
+    public string? OutputFilePath => OutputFileExtension is null ? null : Path.Combine(ExportDirectory, $"{RevitFileName}{OutputFileExtension}");
+
     /// <summary>Собирает запрос из пути к RVT-файлу: путь — единый источник для всех полей.</summary>
     public static ExportRequest FromRevitPath(string revitFilePath, ExportType exportType)
     {
@@ -64,19 +67,20 @@ public sealed record ExportRequest
     {
         outputPath = string.Empty;
 
+        if (OutputFilePath is null)
+        {
+            return false;
+        }
+
         var freshResultMaxAge = TimeSpan.FromDays(30);
         var sourceFile = new FileInfo(revitFilePath);
+        var outputFile = new FileInfo(OutputFilePath);
 
-        if (OutputFileExtension is not null)
+        if (outputFile.Exists && outputFile.LastWriteTimeUtc > sourceFile.LastWriteTimeUtc
+            && DateTime.UtcNow - outputFile.LastWriteTimeUtc < freshResultMaxAge)
         {
-            var outputFile = new FileInfo(Path.Combine(ExportDirectory, $"{RevitFileName}{OutputFileExtension}"));
-
-            if (outputFile.Exists && outputFile.LastWriteTimeUtc > sourceFile.LastWriteTimeUtc
-                && DateTime.UtcNow - outputFile.LastWriteTimeUtc < freshResultMaxAge)
-            {
-                outputPath = outputFile.FullName;
-                return true;
-            }
+            outputPath = outputFile.FullName;
+            return true;
         }
 
         return false;

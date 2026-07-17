@@ -19,12 +19,10 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
 {
     public override ExportType Type => ExportType.Pdf;
 
-    private const string FileExtension = ".pdf";
-
 
     protected override ExportResult ExportCore(Document doc, IReadOnlyCollection<SheetModel> sheets, ExportRequest request)
     {
-        using var queue = VirtualPrinterQueue.TryAcquire(out string failureReason);
+        using var queue = VirtualPrinterQueue.TryAcquire(logger, out string failureReason);
 
         if (queue is not null)
         {
@@ -143,7 +141,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
 
     private ExportResult MergeAndReturn(Document doc, ExportRequest request, List<SheetModel> ordered, ErrorCollector errors, int printedCount, int totalCount)
     {
-        string finalPath = Path.Combine(request.ExportDirectory, $"{request.RevitFileName}{FileExtension}");
+        string finalPath = request.OutputFilePath!;
 
         if (PdfFilesMerger.TryCombine(ordered, finalPath, logger, out int mergedSheets))
         {

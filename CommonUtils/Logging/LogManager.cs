@@ -19,7 +19,7 @@ public static class LogManager
 
     public static void Initialize(string revitFileName, string commandText, int maxAgeDays = 3)
     {
-        string logFolder = Path.Combine(LogsDirectory, commandText);
+        string logFolder = Path.Combine(LogsDirectory, commandText.ToUpperInvariant());
         FileCleaner.CleanupFilesByAge(logFolder, maxAgeDays, "*.log");
         string fileName = Path.GetFileNameWithoutExtension(revitFileName);
         string safeName = $"{fileName} {commandText}".GetSafeFileName();

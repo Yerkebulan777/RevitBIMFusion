@@ -10,14 +10,12 @@ namespace ExportModule.Processors;
 public sealed class IfcExportProcessor(ILogger<IfcExportProcessor> logger) : IExportProcessor
 {
     public ExportType Type => ExportType.Ifc;
-    private const string FileExtension = ".ifc";
 
     public ExportResult Execute(UIDocument uidoc, ExportRequest request)
     {
         logger.LogInformation("Starting IFC export for {FileName}", request.RevitFileName);
 
-        _ = DirectoryLocator.EnsureCreated(request.ExportDirectory);
-        string outputPath = Path.Combine(request.ExportDirectory, $"{request.RevitFileName}{FileExtension}");
+        string outputPath = request.OutputFilePath!;
 
         var options = new IFCExportOptions
         {

@@ -199,7 +199,7 @@ Result-файл от плагина Worker парсит через `XmlSerialize
 | Свойство | Значение |
 |----------|----------|
 | Владелец | AddIn (эталон), не оркестратор |
-| Таймаут | 30 минут (hardcoded, `RevitProcessWatchdog`) |
+| Таймаут | 5 минут без тика `Idling` (hardcoded, `RevitProcessWatchdog`) |
 | Действие при таймауте | `LogCritical`, затем `Process.GetCurrentProcess().Kill()` |
 | Результат для Worker | Процесс завершается **без ResultFile** — тот же contract-valid сигнал сбоя, что и другие случаи отсутствия result-файла; Worker применяет обычную retry-политику |
 

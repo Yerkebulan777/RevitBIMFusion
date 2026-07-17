@@ -173,7 +173,7 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
 
 | Class | Purpose |
 |-------|---------|
-| `RevitProcessWatchdog` | Two independent kill-timers polled every 30s. (1) Idle-and-responding: accumulates continuous idle via `UIApplication.Idling`, resets when Revit resumes work, kills the process at 30 minutes. (2) Not-responding (`!Process.Responding`, e.g. deadlock or a native dialog invisible to `RevitDialogMonitor`): accumulates separately, kills the process after 15 minutes. The two states are logged and timed out independently — a hang must never be reported as "resumed work". Static `Current` + `Suspend()`/`Resume()` let callers (`TaskExecutor` around `exportCoordinator.Export`) pause both timers for a known long synchronous call (e.g. NWC export can run for hours with the message queue unpumped, which looks identical to a hang). `TaskExecutionWatch` was removed (it was a thin shim over this class). |
+| `RevitProcessWatchdog` | Single kill-timer polled every 30s: kills the process if `UIApplication.Idling` has not ticked for 5 minutes (`_idleTimeout`). Created once at app lifetime by `Application.OnStartup`, disposed in `OnShutdown` — not per task/`Execute`. Static `Current` + `Suspend()`/`Resume()` let callers (`TaskExecutor` around `exportCoordinator.Export`) pause the timer for a known long synchronous call (e.g. NWC export can run for hours with the message queue unpumped, which looks identical to a hang). `TaskExecutionWatch` was removed (it was a thin shim over this class). |
 
 ## Units
 
