@@ -5,8 +5,13 @@ namespace CommonUtils.FileSystem;
 
 public static class FileCleaner
 {
-    /// <summary>Удаляет существующий файл.</summary>
-    public static void DeleteExistsFile(string filePath, ILogger? logger = null)
+    /// <summary>
+    /// Удаляет существующий файл.
+    /// <paramref name="failureLevel"/> — уровень лога при сбое удаления; по умолчанию <see cref="LogLevel.Error"/>,
+    /// но для best-effort очистки (например, task-файла после успешной записи ResultFile) передаётся
+    /// <see cref="LogLevel.Warning"/>, т.к. сбой не влияет на уже выполненную команду.
+    /// </summary>
+    public static void DeleteExistsFile(string filePath, ILogger? logger = null, LogLevel failureLevel = LogLevel.Error)
     {
         if (File.Exists(filePath))
         {
@@ -16,7 +21,7 @@ public static class FileCleaner
             }
             catch (Exception ex)
             {
-                logger?.LogError(ex, "Error deleting fl '{Path}'", filePath);
+                logger?.Log(failureLevel, ex, "Error deleting file '{Path}'", filePath);
             }
         }
     }

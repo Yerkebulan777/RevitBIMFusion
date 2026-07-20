@@ -165,8 +165,8 @@ Worker пишет task-файл как `{path}.tmp` → rename в целевой
 **Ответственность за удаление:**
 
 - **TaskFile** — теперь удаляет **AddIn** после успешной записи `ResultFile`, но только в headless-режиме
-  (параметр `isHeadless=true`, переданный из `Application.RunWorkerCommandOnce`; в debug/`OpenFileDialog`-режиме
-  файл сохраняется для анализа). Реализовано в `WorkerCommandHandler.TryDeleteTaskFile`. Сбой удаления
+  (параметр `isHeadless=true`, переданный из `Application.RunWorkerCommand`; в debug/`OpenFileDialog`-режиме
+  файл сохраняется для анализа). Реализовано в `WorkerCommandHandler` через `FileCleaner.DeleteExistsFile`. Сбой удаления
   логируется как warning и не влияет на уже записанный `ResultFile`.
 - **ResultFile** — по-прежнему удаляет **Worker** после того, как прочитал и обработал результат.
 

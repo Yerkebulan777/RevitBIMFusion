@@ -127,7 +127,9 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
 
             if (isHeadless)
             {
-                FileCleaner.DeleteExistsFile(taskFilePath, logger);
+                // ResultFile уже записан, поэтому неудаление task-файла не критично — логируем как warning,
+                // а не error (см. Docs/BimPluginContract.md → Atomic Write And Cleanup).
+                FileCleaner.DeleteExistsFile(taskFilePath, logger, LogLevel.Warning);
             }
         }
 
