@@ -32,6 +32,7 @@ public sealed class DwgExportProcessor(ILogger<DwgExportProcessor> logger, Sheet
         MergedViews = true,
     };
 
+
     protected override ExportResult ExportCore(Document doc, IReadOnlyCollection<SheetModel> sheets, ExportRequest request)
     {
         logger.LogInformation("DWG start: {File}, {Count} sheets", request.RevitFileName, sheets.Count);
@@ -59,6 +60,7 @@ public sealed class DwgExportProcessor(ILogger<DwgExportProcessor> logger, Sheet
         }
     }
 
+
     /// <summary>Экспортирует лист в DWG.</summary>
     private bool TryExportSingleSheet(Document doc, SheetModel sheet, string exportDir)
     {
@@ -72,7 +74,6 @@ public sealed class DwgExportProcessor(ILogger<DwgExportProcessor> logger, Sheet
 
         return FileValidator.Verify(() => doc.Export(exportDir, safeSheetName, sheetIds, _defaultDwgOptions), expectedFile, logger);
     }
-
 
 
 }
