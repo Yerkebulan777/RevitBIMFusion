@@ -16,15 +16,11 @@ public sealed class SheetExportService(ILogger<SheetExportService> logger)
     public SheetExportBatchResult ExportSheets(IReadOnlyCollection<SheetModel> sheets, Func<SheetModel, bool> exportSheet)
     {
         bool isFailed = false;
-        var errors = new ErrorCollector();
-        int index = 0;
         int total = sheets.Count;
+        var errors = new ErrorCollector();
 
         foreach (SheetModel sheet in sheets)
         {
-            index++;
-            logger.LogDebug("Sheet {Index}/{Total}: exporting {SheetNumber} - {SheetName}", index, total, sheet.SheetNumber, sheet.SheetName);
-
             try
             {
                 if (!exportSheet(sheet))
@@ -43,7 +39,7 @@ public sealed class SheetExportService(ILogger<SheetExportService> logger)
             }
         }
 
-        return new SheetExportBatchResult(sheets.Count, isFailed, errors);
+        return new SheetExportBatchResult(total, isFailed, errors);
     }
 
 
