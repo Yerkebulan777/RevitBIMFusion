@@ -21,12 +21,7 @@ public sealed record ExportRequest
                 string exportPath = ExportType switch
                 {
                     ExportType.Dwg => Path.Combine(BaseDirectory, folderName, RevitFileName),
-                    ExportType.Pdf => Path.Combine(BaseDirectory, folderName),
-                    ExportType.Nwc => Path.Combine(BaseDirectory, folderName),
-                    ExportType.Ifc => Path.Combine(BaseDirectory, folderName),
-                    ExportType.Data => Path.Combine(BaseDirectory, folderName),
-
-                    _ => Path.Combine(BaseDirectory, folderName)
+                    _ => Path.Combine(BaseDirectory, folderName),
                 };
 
                 return DirectoryLocator.EnsureCreated(exportPath);

@@ -108,9 +108,6 @@ public static class PrintSettingsManager
         _ = t.Commit();
     }
 
-    /// <summary>
-    /// Выбирает принтер.
-    /// </summary>
     public static void EnsureSelected(PrintManager printManager, string printerName)
     {
         if (!printManager.PrinterName.Equals(printerName, StringComparison.OrdinalIgnoreCase))
@@ -143,9 +140,7 @@ public static class PrintSettingsManager
         throw new InvalidOperationException("Cannot initialize Revit print subsystem. Ensure a printer is installed and selected.");
     }
 
-    /// <summary>
-    /// Параметры качества печати.
-    /// </summary>
+    // Revit requires PaperPlacement, ZoomType, etc. before their dependent params.
     private static void ApplyQualityParameters(PrintParameters printParams)
     {
         // Revit требует PaperPlacement перед MarginType.

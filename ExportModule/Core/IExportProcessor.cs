@@ -5,10 +5,8 @@ namespace ExportModule.Core;
 /// <summary>Контракт процессора экспорта.</summary>
 public interface IExportProcessor
 {
-    /// <summary>Тип экспорта.</summary>
     public ExportType Type { get; }
 
-    /// <summary>Выполняет экспорт.</summary>
     public ExportResult Execute(UIDocument uidoc, ExportRequest request);
 }
 

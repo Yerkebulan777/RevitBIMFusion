@@ -33,7 +33,6 @@ public static class SheetFormatGrouper
         new("A4x9", 297, 1892),
     ];
 
-    /// <summary>Группирует листы.</summary>
     public static IReadOnlyCollection<SheetFormatGroup> Group(IReadOnlyCollection<SheetModel> sheets, ILogger logger)
     {
         var groups = new GroupRegistry();

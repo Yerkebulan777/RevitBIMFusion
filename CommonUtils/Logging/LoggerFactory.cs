@@ -7,14 +7,8 @@ namespace CommonUtils.Logging;
 /// </summary>
 public static class LoggerFactory
 {
-    /// <summary>
-    /// Возвращает единственный ILogger категории T.
-    /// </summary>
     public static ILogger<T> CreateLogger<T>() where T : class => LoggerAdapter<T>._logger;
 
-    /// <summary>
-    /// Возвращает ILogger для явно заданной категории.
-    /// </summary>
     public static ILogger CreateLogger(string categoryName)
     {
         return string.IsNullOrWhiteSpace(categoryName)

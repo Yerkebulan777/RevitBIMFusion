@@ -14,7 +14,6 @@ public static class PathValidator
         {
             string fileName = Path.GetFileName(path);
             string fullPath = Path.GetFullPath(path);
-            string baseName = Path.GetFileName(path);
 
             if (path.IndexOfAny(Path.GetInvalidPathChars()) >= 0)
             {
@@ -24,7 +23,7 @@ public static class PathValidator
             {
                 return false;
             }
-            else if (string.IsNullOrWhiteSpace(baseName))
+            else if (string.IsNullOrWhiteSpace(fileName))
             {
                 return false;
             }

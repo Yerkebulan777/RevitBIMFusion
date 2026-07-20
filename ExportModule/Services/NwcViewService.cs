@@ -7,9 +7,8 @@ using RevitUtils.Helpers;
 namespace ExportModule.Services;
 
 /// <summary>3D-вид для NWC.</summary>
-public sealed class NwcViewService(ILogger logger)
+public sealed class NwcViewService(ILogger _logger)
 {
-    private readonly ILogger _logger = logger;
 
     private static readonly BuiltInCategory[] CategoriesToHide =
     [
