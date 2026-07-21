@@ -10,7 +10,7 @@ public static class GridDimensionService
     // ponytail: фиксированный отступ вместо TaskFile.Options — контракт пока не передаёт параметры команд.
     private const double OffsetMm = 3000.0;
 
-    public static bool TryCreateChain(Document doc, IList<Grid> grids, XYZ chainDirection, XYZ offsetDirection, ILogger? logger = null)
+    public static bool TryCreateChain(Document doc, View view, IList<Grid> grids, XYZ chainDirection, XYZ offsetDirection, ILogger? logger = null)
     {
         if (grids.Count < 2)
         {
@@ -40,7 +40,7 @@ public static class GridDimensionService
             references.Append(new Reference(grid));
         }
 
-        doc.Create.NewDimension(doc.ActiveView, dimLine, references);
+        doc.Create.NewDimension(view, dimLine, references);
         logger?.LogInformation("Created grid dimension chain with {Count} references", ordered.Count);
         return true;
     }

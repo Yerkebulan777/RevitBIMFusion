@@ -10,7 +10,7 @@ public static class WallDimensionService
     // ponytail: фиксированный отступ, меньше OffsetMm в GridDimensionService — цепочка стен ближе к зданию.
     private const double OffsetMm = 1000.0;
 
-    public static bool TryCreateChain(Document doc, IList<Wall> walls, XYZ wallAxis, XYZ chainDirection, XYZ offsetDirection, ILogger? logger = null)
+    public static bool TryCreateChain(Document doc, View view, IList<Wall> walls, XYZ wallAxis, XYZ chainDirection, XYZ offsetDirection, ILogger? logger = null)
     {
         List<(Reference Reference, double Projection)> entries = [];
 
@@ -51,7 +51,7 @@ public static class WallDimensionService
         double offset = UnitManager.MmToFoot(OffsetMm);
         double span = entries[^1].Projection - entries[0].Projection;
 
-        XYZ basePoint = doc.ActiveView.Origin + (offsetDirection * offset);
+        XYZ basePoint = view.Origin + (offsetDirection * offset);
         XYZ startPoint = basePoint - (chainDirection * (span / 2.0 + 1.0));
         XYZ endPoint = basePoint + (chainDirection * (span / 2.0 + 1.0));
 
@@ -63,7 +63,7 @@ public static class WallDimensionService
             references.Append(reference);
         }
 
-        doc.Create.NewDimension(doc.ActiveView, dimLine, references);
+        doc.Create.NewDimension(view, dimLine, references);
         logger?.LogInformation("Created wall dimension chain with {Count} references", entries.Count);
         return true;
     }

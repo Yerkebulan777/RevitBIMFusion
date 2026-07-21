@@ -27,21 +27,28 @@ public sealed class PlanDimensionCoordinator(ILogger<PlanDimensionCoordinator> l
         XYZ right = view.RightDirection.Normalize();
         XYZ up = view.UpDirection.Normalize();
 
+        bool anyCreated = false;
+
         try
         {
             TransactionHelper.CreateTransaction(doc, "Auto-dimension plan", () =>
             {
-                GridDimensionService.TryCreateChain(doc, verticalGrids, chainDirection: right, offsetDirection: up.Negate(), logger);
-                GridDimensionService.TryCreateChain(doc, horizontalGrids, chainDirection: up, offsetDirection: right.Negate(), logger);
+                anyCreated |= GridDimensionService.TryCreateChain(doc, view, verticalGrids, chainDirection: right, offsetDirection: up.Negate(), logger);
+                anyCreated |= GridDimensionService.TryCreateChain(doc, view, horizontalGrids, chainDirection: up, offsetDirection: right.Negate(), logger);
 
-                WallDimensionService.TryCreateChain(doc, walls, wallAxis: up, chainDirection: right, offsetDirection: up.Negate(), logger);
-                WallDimensionService.TryCreateChain(doc, walls, wallAxis: right, chainDirection: up, offsetDirection: right.Negate(), logger);
+                anyCreated |= WallDimensionService.TryCreateChain(doc, view, walls, wallAxis: up, chainDirection: right, offsetDirection: up.Negate(), logger);
+                anyCreated |= WallDimensionService.TryCreateChain(doc, view, walls, wallAxis: right, chainDirection: up, offsetDirection: right.Negate(), logger);
             }, logger);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
             logger.LogError(ex, "Auto-dimension failed for view {ViewName}", view.Name);
             return DimensionResult.Failure($"Auto-dimension failed: {ex.Message}");
+        }
+
+        if (!anyCreated)
+        {
+            return DimensionResult.Failure("No dimension chains could be created — need at least 2 grids or 2 walls in some direction.");
         }
 
         return DimensionResult.Success();
