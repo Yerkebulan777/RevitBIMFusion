@@ -44,6 +44,7 @@ public static class DimensionService
         entries.Sort((a, b) => a.Projection.CompareTo(b.Projection));
         double span = entries[^1].Projection - entries[0].Projection;
 
+        // Создаем линию размерной цепочки
         XYZ basePoint = view.Origin + (wallAxis.Negate() * offset);
         XYZ startPoint = basePoint - (chainDirection * (span / 2.0 + 1.0));
         XYZ endPoint = basePoint + (chainDirection * (span / 2.0 + 1.0));
