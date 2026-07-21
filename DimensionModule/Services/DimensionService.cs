@@ -47,6 +47,7 @@ public static class DimensionService
                 {
                     if (outwardSign == 0)
                     {
+                        // Если ещё не определили направление наружу, делаем это по первой попавшейся стене.
                         outwardSign = wall.Orientation.DotProduct(outwardAxis) >= 0 ? 1.0 : -1.0;
                     }
 
