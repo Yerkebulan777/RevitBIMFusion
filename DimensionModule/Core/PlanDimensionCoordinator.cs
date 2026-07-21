@@ -8,15 +8,14 @@ namespace DimensionModule.Core;
 
 public sealed class PlanDimensionCoordinator(ILogger<PlanDimensionCoordinator> logger)
 {
-    public DimensionResult Execute(DimensionRequest request)
+    public void Execute(ViewPlan view)
     {
-        ViewPlan view = request.TargetView;
         Document doc = view.Document;
 
         if (!CanDimension(doc, view, out string failureReason))
         {
             logger.LogWarning("Auto-dimension skipped: {Reason}", failureReason);
-            return DimensionResult.Failure(failureReason);
+            return;
         }
 
         IList<Grid> grids = [.. doc.CollectElements().OfClass<Grid>().Cast<Grid>()];
@@ -43,15 +42,16 @@ public sealed class PlanDimensionCoordinator(ILogger<PlanDimensionCoordinator> l
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
             logger.LogError(ex, "Auto-dimension failed for view {ViewName}", view.Name);
-            return DimensionResult.Failure($"Auto-dimension failed: {ex.Message}");
+            return;
         }
 
         if (!anyCreated)
         {
-            return DimensionResult.Failure("No dimension chains could be created — need at least 2 grids or 2 walls in some direction.");
+            logger.LogWarning("No dimension chains could be created — need at least 2 grids or 2 walls in some direction.");
+            return;
         }
 
-        return DimensionResult.Success();
+        logger.LogInformation("Auto-dimension completed successfully.");
     }
 
     private static bool CanDimension(Document? doc, ViewPlan? view, out string failureReason)
@@ -65,12 +65,6 @@ public sealed class PlanDimensionCoordinator(ILogger<PlanDimensionCoordinator> l
         if (view is null || view.ViewType != ViewType.FloorPlan)
         {
             failureReason = "target view is not a Floor Plan";
-            return false;
-        }
-
-        if (!doc.CollectElements().OfClass<Grid>().Any())
-        {
-            failureReason = "document contains no grids";
             return false;
         }
 

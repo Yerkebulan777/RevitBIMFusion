@@ -86,9 +86,9 @@ public static class AppServices
             return new WorkerCommandHandler(_executor!, LoggerFactory.CreateLogger<WorkerCommandHandler>());
         }
 
-        if (type == typeof(AutoDimensionCommandHandler))
+        if (type == typeof(AutoDimensiondHandler))
         {
-            return new AutoDimensionCommandHandler(_dimensionCoordinator!, LoggerFactory.CreateLogger<AutoDimensionCommandHandler>());
+            return new AutoDimensiondHandler(_dimensionCoordinator!, LoggerFactory.CreateLogger<AutoDimensiondHandler>());
         }
 
         return ResolveTestHandler(type);
