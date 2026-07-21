@@ -12,27 +12,20 @@ public static class WallHelper
     /// WHY: двухпроходная фильтрация — сначала ray-casting по перпендикуляру
     /// (стена наружная, если её пересекают только с одной стороны),
     /// затем распространение по торцевым соединениям в уже найденный контур.</summary>
-    public static List<Wall> FindExteriorWalls(List<Wall> walls)
+    public static List<Wall> FindExteriorWalls(FilteredElementCollector collector)
     {
+        List<Wall> walls = GetLinearWalls(collector);
+
         if (walls.Count > 5)
         {
-            // ponytail: DimensionService размерит только прямые стены — кривые в фильтрации не участвуют
-            var candidates = walls
-                .Where(w => w.Location is LocationCurve lc && lc.Curve is Line)
-                .ToList();
-
-            if (candidates.Count < 2)
-            {
-                return candidates;
-            }
-
-            List<Wall> exterior = new(candidates.Count);
+            List<Wall> exterior = new(walls.Count);
             HashSet<ElementId> exteriorIds = [];
 
             // Pass 1 — ray-casting
-            foreach (Wall wall in candidates)
+            foreach (Wall wall in collector.OfType<Wall>())
             {
-                if (IsExteriorByRay(wall, candidates))
+
+                if (IsExteriorByRay(wall, walls))
                 {
                     exterior.Add(wall);
                     _ = exteriorIds.Add(wall.Id);
@@ -42,24 +35,23 @@ public static class WallHelper
             // Pass 2 — распространение по торцам
             bool progress = true;
             int guard = 0;
+
             while (progress && guard++ < 1000)
             {
                 progress = false;
-                foreach (Wall wall in candidates)
+                foreach (Wall wall in walls)
                 {
-                    if (exteriorIds.Contains(wall.Id))
+                    if (!exteriorIds.Contains(wall.Id))
                     {
-                        continue;
-                    }
-
-                    List<Wall> joined = GetJoinedWalls(wall, candidates, exterior);
-                    // Отклонение от эталона: требуем минимум одно соединение —
-                    // эталон при пустом списке тоже добавлял стену, что приводило к продвижению изолированных стен.
-                    if (joined.Count > 0 && joined.All(w => exteriorIds.Contains(w.Id)))
-                    {
-                        exterior.Add(wall);
-                        _ = exteriorIds.Add(wall.Id);
-                        progress = true;
+                        List<Wall> joined = GetJoinedWalls(wall, walls, exterior);
+                        // Отклонение от эталона: требуем минимум одно соединение —
+                        // эталон при пустом списке тоже добавлял стену, что приводило к продвижению изолированных стен.
+                        if (joined.Count > 0 && joined.All(w => exteriorIds.Contains(w.Id)))
+                        {
+                            exterior.Add(wall);
+                            _ = exteriorIds.Add(wall.Id);
+                            progress = true;
+                        }
                     }
                 }
             }
@@ -68,6 +60,11 @@ public static class WallHelper
         }
 
         return walls;
+    }
+
+    private static List<Wall> GetLinearWalls(FilteredElementCollector collector)
+    {
+        return collector.OfType<Wall>().Where(w => w.Location is LocationCurve lc && lc.Curve is Line).ToList();
     }
 
     private static bool IsExteriorByRay(Wall wall, List<Wall> all)
@@ -90,6 +87,7 @@ public static class WallHelper
 
             int leftHits = 0;
             int rightHits = 0;
+
             foreach (Wall other in all)
             {
                 if (other.Id == wall.Id)
@@ -105,8 +103,7 @@ public static class WallHelper
                 Curve otherCurve = olc.Curve;
 
                 // Пропуск перпендикулярных стен — они стыкуются по торцу, а не перекрывают по фронту
-                if (otherCurve is Line ol &&
-                    VectorHelper.IsPerpendicular(line.Direction, ol.Direction, Tolerance))
+                if (otherCurve is Line ol && VectorHelper.IsPerpendicular(line.Direction, ol.Direction, Tolerance))
                 {
                     continue;
                 }
@@ -124,6 +121,7 @@ public static class WallHelper
 
             // Наружная = пересечения ровно с одной стороны (вторая свободна)
             bool oneSided = leftHits == 0 != (rightHits == 0);
+
             if (!oneSided)
             {
                 return false;

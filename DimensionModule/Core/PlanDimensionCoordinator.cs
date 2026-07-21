@@ -23,7 +23,8 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
 
         // ponytail: DimensionService размерит только стены — заменяем сборную коллекцию
         // на наружные стены, отобранные по алгоритму Pekshev/FindExteriorWalls.
-        IList<Element> elements = WallHelper.FindExteriorWalls(collector.OfType<Wall>().ToList()).Cast<Element>().ToList();
+        List<Wall> wallCollector = WallHelper.FindExteriorWalls(collector);
+        IList<Element> elements = wallCollector.Cast<Element>().ToList();
 
         if (elements.Count < 2)
         {
@@ -50,15 +51,18 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
             logger.LogError(ex, "Auto-dimension failed for view {ViewName}", view.Name);
             return;
         }
-
-        if (!anyCreated)
+        finally
         {
-            logger.LogWarning("No dimension chains could be created — need at least 2 grids or 2 walls in some direction.");
-            return;
-        }
+            if (anyCreated)
+            {
+                var uidoc = new Autodesk.Revit.UI.UIDocument(doc);
+                uidoc.Selection.SetElementIds(elements.Select(e => e.Id).ToList());
 
-        logger.LogInformation("Auto-dimension completed successfully.");
+                logger.LogInformation("Auto-dimension completed successfully.");
+            }
+        }
     }
+
 
 
 }
