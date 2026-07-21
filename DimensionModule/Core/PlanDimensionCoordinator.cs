@@ -23,9 +23,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
 
         // ponytail: DimensionService размерит только стены — заменяем сборную коллекцию
         // на наружные стены, отобранные по алгоритму Pekshev/FindExteriorWalls.
-        List<Wall> exteriorWalls = WallHelper.FindExteriorWalls(
-            collector.OfType<Wall>().ToList());
-        IList<Element> elements = exteriorWalls.Cast<Element>().ToList();
+        IList<Element> elements = WallHelper.FindExteriorWalls(collector.OfType<Wall>().ToList()).Cast<Element>().ToList();
 
         if (elements.Count < 2)
         {

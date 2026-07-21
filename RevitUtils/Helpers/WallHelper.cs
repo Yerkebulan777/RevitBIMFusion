@@ -14,55 +14,66 @@ public static class WallHelper
     /// затем распространение по торцевым соединениям в уже найденный контур.</summary>
     public static List<Wall> FindExteriorWalls(List<Wall> walls)
     {
-        if (walls.Count < 2) return walls;
-
-        // ponytail: DimensionService размерит только прямые стены — кривые в фильтрации не участвуют
-        List<Wall> candidates = walls
-            .Where(w => w.Location is LocationCurve lc && lc.Curve is Line)
-            .ToList();
-        if (candidates.Count < 2) return candidates;
-
-        List<Wall> exterior = new(candidates.Count);
-        HashSet<ElementId> exteriorIds = new();
-
-        // Pass 1 — ray-casting
-        foreach (Wall wall in candidates)
+        if (walls.Count > 5)
         {
-            if (IsExteriorByRay(wall, candidates))
+            // ponytail: DimensionService размерит только прямые стены — кривые в фильтрации не участвуют
+            var candidates = walls
+                .Where(w => w.Location is LocationCurve lc && lc.Curve is Line)
+                .ToList();
+
+            if (candidates.Count < 2)
             {
-                exterior.Add(wall);
-                exteriorIds.Add(wall.Id);
+                return candidates;
             }
-        }
 
-        // Pass 2 — распространение по торцам
-        bool progress = true;
-        int guard = 0;
-        while (progress && guard++ < 1000)
-        {
-            progress = false;
+            List<Wall> exterior = new(candidates.Count);
+            HashSet<ElementId> exteriorIds = [];
+
+            // Pass 1 — ray-casting
             foreach (Wall wall in candidates)
             {
-                if (exteriorIds.Contains(wall.Id)) continue;
-                List<Wall> joined = GetJoinedWalls(wall, candidates, exterior);
-                // Отклонение от эталона: требуем минимум одно соединение —
-                // эталон при пустом списке тоже добавлял стену, что приводило к продвижению изолированных стен.
-                if (joined.Count > 0 && joined.All(w => exteriorIds.Contains(w.Id)))
+                if (IsExteriorByRay(wall, candidates))
                 {
                     exterior.Add(wall);
-                    exteriorIds.Add(wall.Id);
-                    progress = true;
+                    _ = exteriorIds.Add(wall.Id);
                 }
             }
+
+            // Pass 2 — распространение по торцам
+            bool progress = true;
+            int guard = 0;
+            while (progress && guard++ < 1000)
+            {
+                progress = false;
+                foreach (Wall wall in candidates)
+                {
+                    if (exteriorIds.Contains(wall.Id))
+                    {
+                        continue;
+                    }
+
+                    List<Wall> joined = GetJoinedWalls(wall, candidates, exterior);
+                    // Отклонение от эталона: требуем минимум одно соединение —
+                    // эталон при пустом списке тоже добавлял стену, что приводило к продвижению изолированных стен.
+                    if (joined.Count > 0 && joined.All(w => exteriorIds.Contains(w.Id)))
+                    {
+                        exterior.Add(wall);
+                        _ = exteriorIds.Add(wall.Id);
+                        progress = true;
+                    }
+                }
+            }
+
+            return exterior;
         }
 
-        return exterior;
+        return walls;
     }
 
     private static bool IsExteriorByRay(Wall wall, List<Wall> all)
     {
         var lc = (LocationCurve)wall.Location;
-        Line line = (Line)lc.Curve;
+        var line = (Line)lc.Curve;
         XYZ p0 = line.GetEndPoint(0);
         XYZ p1 = line.GetEndPoint(1);
         XYZ mid = (p0 + p1) * 0.5;
@@ -74,29 +85,49 @@ public static class WallHelper
         foreach (Curve probe in probes)
         {
             XYZ probeMid = (probe.GetEndPoint(0) + probe.GetEndPoint(1)) * 0.5;
-            Line leftRay = Line.CreateBound(probeMid, probeMid - orientation * RayLength);
-            Line rightRay = Line.CreateBound(probeMid, probeMid + orientation * RayLength);
+            var leftRay = Line.CreateBound(probeMid, probeMid - (orientation * RayLength));
+            var rightRay = Line.CreateBound(probeMid, probeMid + (orientation * RayLength));
 
             int leftHits = 0;
             int rightHits = 0;
             foreach (Wall other in all)
             {
-                if (other.Id == wall.Id) continue;
-                if (other.Location is not LocationCurve olc) continue;
+                if (other.Id == wall.Id)
+                {
+                    continue;
+                }
+
+                if (other.Location is not LocationCurve olc)
+                {
+                    continue;
+                }
+
                 Curve otherCurve = olc.Curve;
 
                 // Пропуск перпендикулярных стен — они стыкуются по торцу, а не перекрывают по фронту
                 if (otherCurve is Line ol &&
                     VectorHelper.IsPerpendicular(line.Direction, ol.Direction, Tolerance))
+                {
                     continue;
+                }
 
-                if (IntersectsInPlan(leftRay, otherCurve, out _)) leftHits++;
-                if (IntersectsInPlan(rightRay, otherCurve, out _)) rightHits++;
+                if (IntersectsInPlan(leftRay, otherCurve, out _))
+                {
+                    leftHits++;
+                }
+
+                if (IntersectsInPlan(rightRay, otherCurve, out _))
+                {
+                    rightHits++;
+                }
             }
 
             // Наружная = пересечения ровно с одной стороны (вторая свободна)
-            bool oneSided = (leftHits == 0) != (rightHits == 0);
-            if (!oneSided) return false;
+            bool oneSided = leftHits == 0 != (rightHits == 0);
+            if (!oneSided)
+            {
+                return false;
+            }
         }
 
         return true;
@@ -108,8 +139,8 @@ public static class WallHelper
         Curve curve = lc.Curve;
         XYZ p0 = curve.GetEndPoint(0);
         XYZ p1 = curve.GetEndPoint(1);
-        List<Wall> result = new();
-        HashSet<ElementId> seen = new();
+        List<Wall> result = [];
+        HashSet<ElementId> seen = [];
         HashSet<ElementId> allIds = new(all.Select(w => w.Id));
 
         // Соединения по торцам (Revit wall join)
@@ -117,7 +148,11 @@ public static class WallHelper
         {
             foreach (Element e in lc.get_ElementsAtJoin(end))
             {
-                if (e.Id == wall.Id || !allIds.Contains(e.Id) || !seen.Add(e.Id)) continue;
+                if (e.Id == wall.Id || !allIds.Contains(e.Id) || !seen.Add(e.Id))
+                {
+                    continue;
+                }
+
                 result.Add((Wall)e);
             }
         }
@@ -125,14 +160,23 @@ public static class WallHelper
         // Пересечения кривой в точке торца с уже найденными наружными стенами
         foreach (Wall ex in exterior)
         {
-            if (ex.Id == wall.Id || seen.Contains(ex.Id)) continue;
-            if (ex.Location is not LocationCurve elc) continue;
+            if (ex.Id == wall.Id || seen.Contains(ex.Id))
+            {
+                continue;
+            }
+
+            if (ex.Location is not LocationCurve elc)
+            {
+                continue;
+            }
+
             Curve exCurve = elc.Curve;
 
             // Пропуск перпендикулярных стен
-            if (exCurve is Line l2 && curve is Line l1 &&
-                VectorHelper.IsPerpendicular(l1.Direction, l2.Direction, Tolerance))
+            if (exCurve is Line l2 && curve is Line l1 && VectorHelper.IsPerpendicular(l1.Direction, l2.Direction, Tolerance))
+            {
                 continue;
+            }
 
             if (IntersectsInPlan(curve, exCurve, out IntersectionResultArray arr) && arr.Size == 1)
             {
@@ -141,7 +185,7 @@ public static class WallHelper
                     Math.Abs(hit.DistanceTo(p1)) < Tolerance)
                 {
                     result.Add(ex);
-                    seen.Add(ex.Id);
+                    _ = seen.Add(ex.Id);
                 }
             }
         }
@@ -155,16 +199,18 @@ public static class WallHelper
         double z = ((a.GetEndPoint(0) + a.GetEndPoint(1)) * 0.5).Z;
         arr = new IntersectionResultArray();
         Curve? flat = FlattenZ(b, z);
-        if (flat is null) return false;
-        return GeometryHelper.IntersectCurves(a, flat, out arr) == SetComparisonResult.Overlap;
+        return flat is not null && GeometryHelper.IntersectCurves(a, flat, out arr) == SetComparisonResult.Overlap;
     }
 
     private static Curve? FlattenZ(Curve curve, double z)
     {
         if (curve is Line l)
+        {
             return Line.CreateBound(
                 new XYZ(l.GetEndPoint(0).X, l.GetEndPoint(0).Y, z),
                 new XYZ(l.GetEndPoint(1).X, l.GetEndPoint(1).Y, z));
+        }
+
         if (curve is Arc a)
         {
             XYZ mid = a.Evaluate(0.5, true);
