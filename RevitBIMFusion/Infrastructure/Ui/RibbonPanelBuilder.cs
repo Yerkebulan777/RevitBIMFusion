@@ -25,6 +25,13 @@ internal static class RibbonPanelBuilder
 
         _ = panel.AddItem(buttonData);
 
+        var dimensionButtonData = new PushButtonData("AutoDimension", " Auto Dimension ", assemblyLocation, typeof(AutoDimensionCommand).FullName)
+        {
+            ToolTip = "Automatically dimension grids and exterior walls on the active Floor Plan view."
+        };
+
+        _ = panel.AddItem(dimensionButtonData);
+
         // Тестовые кнопки: выбор .rvt вручную → запуск команды через боевой WorkerCommandHandler.
         AddTestButton(panel, assemblyLocation, "Test PDF", typeof(TestPdfCommand), "Select a RVT file and test PDF export.");
         AddTestButton(panel, assemblyLocation, "Test DWG", typeof(TestDwgCommand), "Select a RVT file and test DWG export.");

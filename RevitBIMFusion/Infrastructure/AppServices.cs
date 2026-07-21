@@ -1,9 +1,11 @@
 using CommonUtils.Commands;
 using CommonUtils.Logging;
+using DimensionModule.Core;
 using ExportModule.Core;
 using ExportModule.Infrastructure;
 using ExportModule.Processors;
 using ExportModule.Services;
+using RevitBIMFusion.Commands;
 using RevitBIMFusion.Infrastructure.Worker;
 using WorkerBridge.Commands;
 using WorkerBridge.Core;
@@ -17,6 +19,7 @@ namespace RevitBIMFusion.Infrastructure;
 public static class AppServices
 {
     private static IBimTaskExecutor? _executor;
+    private static PlanDimensionCoordinator? _dimensionCoordinator;
     private static bool _initialized;
 
     // ── Инициализация ───────────────────────────────────────────────────
@@ -61,6 +64,8 @@ public static class AppServices
         IExportProcessor[] processors = [dwgProcessor, nwcProcessor, pdfProcessor, dataProcessor, ifcProcessor];
         var exportCoordinator = new ExportCoordinator(processors, LoggerFactory.CreateLogger<ExportCoordinator>());
 
+        _dimensionCoordinator = new PlanDimensionCoordinator(LoggerFactory.CreateLogger<PlanDimensionCoordinator>());
+
         // ── 4. Исполнитель WorkerBridge ────────────────────────
         _executor = new TaskExecutor(exportCoordinator, LoggerFactory.CreateLogger<TaskExecutor>());
 
@@ -79,6 +84,11 @@ public static class AppServices
         if (type == typeof(WorkerCommandHandler))
         {
             return new WorkerCommandHandler(_executor!, LoggerFactory.CreateLogger<WorkerCommandHandler>());
+        }
+
+        if (type == typeof(AutoDimensionCommandHandler))
+        {
+            return new AutoDimensionCommandHandler(_dimensionCoordinator!, LoggerFactory.CreateLogger<AutoDimensionCommandHandler>());
         }
 
         return ResolveTestHandler(type);

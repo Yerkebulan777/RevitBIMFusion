@@ -10,8 +10,10 @@ Add-in entry point, DI composition, Revit ribbon, and command dispatchers.
 RevitBIMFusion/
 ├── Application.cs                              # ExternalApplication: DI startup + ribbon
 ├── Commands/
+│   ├── AutoDimensionCommandHandler.cs           # Auto-dimension: active-document handler (grids + walls)
 │   └── Dispatched/
-│       └── WorkerCommand.cs                    # Worker Bridge — single ribbon button
+│       ├── WorkerCommand.cs                    # Worker Bridge — single ribbon button
+│       └── AutoDimensionCommand.cs             # Auto Dimension — active-view ribbon button
 ├── Infrastructure/
 │   ├── AppServices.cs                          # Manual composition root + logger setup
 │   ├── Ui/
@@ -58,6 +60,10 @@ Revit loads the add-in
 ## Availability
 
 `WorkerAvailability` implements Revit's `IExternalCommandAvailability` contract and always returns `true`, so the Worker button remains enabled without an active document. It is referenced by `PushButtonData.AvailabilityClassName`; do not treat it as dead code.
+
+## Auto Dimension
+
+`AutoDimensionCommandHandler` is the first handler in this host that requires an active document/view — unlike `WorkerCommandHandler`, it does not open its own document. It reads `commandData.Application.ActiveUIDocument` directly inside `Execute`; `RevitApplicationCommand<THandler>` does not forbid this, its doc comment ("no active UI document required") describes what it *doesn't need*, not a restriction on what a handler may use. See `DimensionModule/AGENTS.md` for the dimensioning algorithm.
 
 ## Execution Paths
 
