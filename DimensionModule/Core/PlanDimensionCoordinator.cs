@@ -23,8 +23,6 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
 
         var allWalls = doc.CollectElements(view.Id).OfClass<Wall>().Cast<Wall>().ToList();
 
-        List<(XYZ Direction, List<Grid> Grids)> clusters = GridDirectionClusterer.Cluster(extremeGrids);
-
         List<Element> allDimmed = [];
         bool anyCreated = false;
 
@@ -32,18 +30,27 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         {
             TransactionHelper.CreateTransaction(doc, "Auto-dimension plan", () =>
             {
-                foreach ((XYZ? dir, List<Grid>? cluster) in clusters)
+                // Один Grid = одна наружная ось: каждая размерная цепочка строится отдельно вдоль
+                // своей оси, а не объединяется со стенами других осей того же направления.
+                foreach (Grid grid in extremeGrids)
                 {
-                    List<Wall> walls = WallsNearGrids(allWalls, cluster, proximity);
-
-                    if (walls.Count > 0)
+                    if (grid.Curve is not Line gridLine)
                     {
-                        allDimmed.AddRange(walls);
-
-                        var elements = walls.Cast<Element>().ToList();
-
-                        anyCreated |= DimensionService.TryCreateChain(doc, view, elements, dir, logger);
+                        continue;
                     }
+
+                    List<Wall> walls = WallsNearGrids(allWalls, grid, proximity);
+
+                    if (walls.Count == 0)
+                    {
+                        continue;
+                    }
+
+                    allDimmed.AddRange(walls);
+
+                    var elements = walls.Cast<Element>().ToList();
+
+                    anyCreated |= DimensionService.TryCreateChain(doc, view, elements, gridLine, logger);
                 }
 
             }, logger);
@@ -67,13 +74,16 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
     private static List<Grid> CollectExtremeGrids(Document doc, ElementId viewId) =>
         ExtremeGridFinder.Find(doc.CollectElements(viewId).OfClass<Grid>().Cast<Grid>().ToList());
 
-    private static List<Wall> WallsNearGrids(IList<Wall> walls, IList<Grid> grids, double maxDist)
+    private static List<Wall> WallsNearGrids(IList<Wall> walls, Grid grid, double maxDist)
     {
         List<Wall> result = [];
-        if (grids.Count == 0)
+        if (grid.Curve is not Line gl)
         {
             return result;
         }
+
+        XYZ gDir = gl.Direction.Normalize();
+        XYZ gOrigin = gl.GetEndPoint(0);
 
         foreach (Wall wall in walls)
         {
@@ -83,26 +93,15 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
             }
 
             XYZ wDir = wl.Direction.Normalize();
-            XYZ wMid = wl.Evaluate(0.5, true);
-
-            foreach (Grid grid in grids)
+            if (!VectorHelper.IsParallel(wDir, gDir))
             {
-                if (grid.Curve is not Line gl)
-                {
-                    continue;
-                }
+                continue;
+            }
 
-                XYZ gDir = gl.Direction.Normalize();
-                if (!VectorHelper.IsParallel(wDir, gDir))
-                {
-                    continue;
-                }
-
-                if (VectorHelper.DistanceToLine(wMid, gl.GetEndPoint(0), gDir) <= maxDist)
-                {
-                    result.Add(wall);
-                    break;
-                }
+            XYZ wMid = wl.Evaluate(0.5, true);
+            if (VectorHelper.DistanceToLine(wMid, gOrigin, gDir) <= maxDist)
+            {
+                result.Add(wall);
             }
         }
         return result;

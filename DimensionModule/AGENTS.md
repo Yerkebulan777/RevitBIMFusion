@@ -20,15 +20,18 @@ DimensionModule/
 
 ## Algorithm
 
-Grids define the building extent, not their endpoints (grids may extend beyond the plan). For each cluster of near-parallel grids:
+Grids define the building extent, not their endpoints (grids may extend beyond the plan). One dimension chain is built **per individual extreme grid** (per exterior axis), never merged across grids:
 
 1. `GridDirectionClusterer.Cluster` — buckets grids by canonical direction in XY (`VectorHelper.CanonicalGridDirection` + `XYZ.AngleTo`, 5° tolerance). Curved grids are skipped. Supports rectangular, L/T/U, and skewed-axis layouts.
-2. `ExtremeGridFinder.Find` — per cluster, picks min/max projection of grid point onto the perpendicular axis → 2 extreme grids per direction (4 for orthogonal building, 6+ for skewed).
-3. `PlanDimensionCoordinator.WallsNearGrids` — filters walls from the view: `VectorHelper.IsParallel(wallDir, gridDir)` and `VectorHelper.DistanceToLine(wallMid, gridLine, gridDir) ≤ 1000 mm`. One chain per cluster via `DimensionService.TryCreateChain(doc, view, walls, wallAxis, logger)`.
+2. `ExtremeGridFinder.Find` — per cluster, picks min/max projection of grid point onto the perpendicular axis → 2 extreme grids per direction (4 for orthogonal building, 6+ for skewed). Returns a flat list of extreme grids.
+3. `PlanDimensionCoordinator.Execute` iterates that flat list one grid at a time. For each grid: `WallsNearGrids` filters walls from the view against just that grid (`VectorHelper.IsParallel(wallDir, gridDir)` and `VectorHelper.DistanceToLine(wallMid, gridLine, gridDir) ≤ 1000 mm`), then one chain is built via `DimensionService.TryCreateChain(doc, view, walls, gridLine, logger)`.
 
-`DimensionService.TryCreateChain` derives `chainDirection` as `XYZ.BasisZ.CrossProduct(wallAxis)` (in-plane 90° rotation), resolves each wall's exterior face via `HostObjectUtils.GetSideFaces(wall, ShellLayerType.Exterior)`, and projects midpoints onto `chainDirection`.
+`DimensionService.TryCreateChain` derives `wallAxis` itself from `gridLine` (`VectorHelper.CanonicalGridDirection(gridLine.Direction)` — single source of truth, not passed in by the caller) and runs the dimension line **parallel to the grid axis** (`wallAxis`), not perpendicular to it:
+- Resolves each wall's exterior face via `HostObjectUtils.GetSideFaces(wall, ShellLayerType.Exterior)` and projects its midpoint onto `wallAxis` to order entries and compute the chain's span along the axis.
+- `outwardAxis = XYZ.BasisZ.CrossProduct(wallAxis)` (in-plane 90° rotation) is used only to push the dimension line outward from the grid — the sign (which side is "outside") comes from `Wall.Orientation` (Revit's flip-aware exterior normal) dotted with `outwardAxis`.
+- The dimension line's base point is reconstructed on the grid axis itself (`wallAxis`/`outwardAxis` form an orthonormal XY basis), then offset outward by `DimensionService.OffsetMm` (1200 mm) — anchored to the grid, not to `view.Origin`.
 
-v1 limitations: no view-selection parameter (ribbon uses `ActiveView`), no de-duplication of previously placed auto-dimensions, curved grids/walls are skipped, fixed offset constant (`DimensionService.OffsetMm = 1000.0`) — no configurable parameters yet.
+v1 limitations: no view-selection parameter (ribbon uses `ActiveView`), no de-duplication of previously placed auto-dimensions, curved grids/walls are skipped, fixed offset constant (`DimensionService.OffsetMm = 1200.0`) — no configurable parameters yet.
 
 ## Entry Points
 
