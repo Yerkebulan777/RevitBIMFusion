@@ -23,7 +23,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
 
         var allWalls = doc.CollectElements(view.Id).OfClass<Wall>().Cast<Wall>().ToList();
 
-        List<List<Grid>> clusters = GridDirectionClusterer.Cluster(extremeGrids);
+        List<(XYZ Direction, List<Grid> Grids)> clusters = GridDirectionClusterer.Cluster(extremeGrids);
 
         List<Element> allDimmed = [];
         bool anyCreated = false;
@@ -32,15 +32,13 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         {
             TransactionHelper.CreateTransaction(doc, "Auto-dimension plan", () =>
             {
-                foreach (List<Grid> cluster in clusters)
+                foreach ((XYZ? dir, List<Grid>? cluster) in clusters)
                 {
                     List<Wall> walls = WallsNearGrids(allWalls, cluster, proximity);
 
                     if (walls.Count > 0)
                     {
                         allDimmed.AddRange(walls);
-
-                        XYZ dir = VectorHelper.CanonicalGridDirection(((Line)cluster[0].Curve).Direction);
 
                         var elements = walls.Cast<Element>().ToList();
 

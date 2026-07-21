@@ -8,24 +8,27 @@ public static class GridDirectionClusterer
 {
     private const double AngleToleranceRad = 5.0 * Math.PI / 180.0;
 
-    public static List<List<Grid>> Cluster(IList<Grid> grids)
+    public static List<(XYZ Direction, List<Grid> Grids)> Cluster(IList<Grid> grids)
     {
-        var linear = grids.Where(g => g.Curve is Line).ToList();
-        List<List<Grid>> clusters = [];
+        List<(XYZ Direction, List<Grid> Grids)> clusters = [];
 
-        foreach (Grid grid in linear)
+        foreach (Grid grid in grids)
         {
-            XYZ dir = VectorHelper.CanonicalGridDirection(((Line)grid.Curve).Direction);
-            List<Grid>? match = clusters.FirstOrDefault(c =>
-                VectorHelper.CanonicalGridDirection(((Line)c[0].Curve).Direction).AngleTo(dir) < AngleToleranceRad);
-
-            if (match is not null)
+            if (grid.Curve is not Line line)
             {
-                match.Add(grid);
+                continue;
+            }
+
+            XYZ dir = VectorHelper.CanonicalGridDirection(line.Direction);
+            int index = clusters.FindIndex(c => c.Direction.AngleTo(dir) < AngleToleranceRad);
+
+            if (index >= 0)
+            {
+                clusters[index].Grids.Add(grid);
             }
             else
             {
-                clusters.Add([grid]);
+                clusters.Add((dir, [grid]));
             }
         }
         return clusters;

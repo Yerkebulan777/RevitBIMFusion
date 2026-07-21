@@ -1,5 +1,4 @@
 using Autodesk.Revit.DB;
-using RevitUtils.Helpers;
 
 namespace DimensionModule.Services;
 
@@ -8,20 +7,14 @@ public static class ExtremeGridFinder
 {
     public static List<Grid> Find(IList<Grid> grids)
     {
-        List<List<Grid>> clusters = GridDirectionClusterer.Cluster(grids);
+        List<(XYZ Direction, List<Grid> Grids)> clusters = GridDirectionClusterer.Cluster(grids);
         List<Grid> result = [];
 
-        foreach (List<Grid> cluster in clusters)
+        foreach (var (dir, cluster) in clusters)
         {
-            if (cluster.Count == 0)
-            {
-                continue;
-            }
-
             if (cluster.Count == 1)
             { result.Add(cluster[0]); continue; }
 
-            XYZ dir = VectorHelper.CanonicalGridDirection(((Line)cluster[0].Curve).Direction);
             var perp = new XYZ(-dir.Y, dir.X, 0);
 
             var ordered = cluster
