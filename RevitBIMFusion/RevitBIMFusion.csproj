@@ -45,6 +45,7 @@
         <ProjectReference Include="..\CommonUtils\CommonUtils.csproj" />
         <ProjectReference Include="..\ExportModule\ExportModule.csproj" />
         <ProjectReference Include="..\WorkerBridge\WorkerBridge.csproj" />
+        <ProjectReference Include="..\DimensionModule\DimensionModule.csproj" />
     </ItemGroup>
 
 </Project>
