@@ -86,12 +86,6 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
             return (null, request);
         }
 
-        if (string.Equals(task.CommandText, "DIMENSION", StringComparison.OrdinalIgnoreCase))
-        {
-            // Не экспорт: нет выходного файла для проверки свежести, всегда выполняется заново.
-            return (null, null);
-        }
-
         return (ResultFile.Failed("Unsupported command."), null);
     }
 

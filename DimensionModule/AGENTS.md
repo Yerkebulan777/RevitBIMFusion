@@ -22,15 +22,13 @@ DimensionModule/
 
 Two orthogonal chains built relative to the **view's local axes** (`View.RightDirection`/`UpDirection`), not global project north, so the result is correct on a rotated plan. `GridDirectionGrouper` buckets grids by comparing their direction to `view.RightDirection` (`VectorHelper.IsParallel`, `RevitUtils.Helpers`). `WallDimensionService` buckets walls the same way and resolves each wall's exterior face via `HostObjectUtils.GetSideFaces(wall, ShellLayerType.Exterior)`.
 
-v1 limitations: no view-selection parameter (ribbon uses `ActiveView`, Worker picks the first `ViewType.FloorPlan`), no de-duplication of previously placed auto-dimensions, curved grids/walls are skipped, fixed offset constants (`GridDimensionService.OffsetMm`, `WallDimensionService.OffsetMm`) — no `TaskFile.Options` parameters yet.
+v1 limitations: no view-selection parameter (ribbon uses `ActiveView`), no de-duplication of previously placed auto-dimensions, curved grids/walls are skipped, fixed offset constants (`GridDimensionService.OffsetMm`, `WallDimensionService.OffsetMm`) — no configurable parameters yet.
 
 ## Entry Points
 
-- Ribbon: `AutoDimensionCommand` (`RevitBIMFusion/Commands/Dispatched/`) — operates on `ActiveUIDocument.ActiveView`.
-- Worker: `commandText = "DIMENSION"` — see [`WorkerBridge/AGENTS.md`](../WorkerBridge/AGENTS.md) and [`Docs/BimPluginContract.md`](../Docs/BimPluginContract.md). Unlike every export command, this one **saves the document** after placing dimensions.
+- Ribbon only: `AutoDimensionCommand` (`RevitBIMFusion/Commands/Dispatched/`) — operates on `ActiveUIDocument.ActiveView`. Not reachable from the Worker/TaskFile pipeline — `WorkerCommandHandler` has no `DIMENSION` command, and `TaskExecutor` has no dependency on `PlanDimensionCoordinator`. Keep it that way: auto-dimensioning is an interactive-only operation.
 
 ## Add a Direction/Offset Parameter
 
 1. Add the field to `DimensionRequest` (Core).
 2. Thread it through `PlanDimensionCoordinator.Execute` to the relevant service.
-3. If it must be settable from the Worker contract, add it under `TaskFile.Options` — update `Docs/TaskFile.schema.xsd` and `Docs/BimPluginContract.md` in the same commit (see `WorkerBridge/AGENTS.md` Self-Check Protocol).
