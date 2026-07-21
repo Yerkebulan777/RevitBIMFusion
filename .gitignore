@@ -21,6 +21,7 @@ obj/
 .gitnexus/
 .claude/
 .omo/
+.superpowers/
 
 # OS generated files
 .DS_Store
