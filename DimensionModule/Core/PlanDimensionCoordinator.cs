@@ -6,7 +6,7 @@ using RevitUtils.Helpers;
 
 namespace DimensionModule.Core;
 
-public sealed class PlanDimensionCoordinator(ILogger<PlanDimensionCoordinator> logger)
+public sealed class PlanDimensionCoordinator(ILogger logger)
 {
     public void Execute(ViewPlan view)
     {

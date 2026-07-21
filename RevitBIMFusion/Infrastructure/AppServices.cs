@@ -19,7 +19,6 @@ namespace RevitBIMFusion.Infrastructure;
 public static class AppServices
 {
     private static IBimTaskExecutor? _executor;
-    private static PlanDimensionCoordinator? _dimensionCoordinator;
     private static bool _initialized;
 
     // ── Инициализация ───────────────────────────────────────────────────
@@ -62,10 +61,9 @@ public static class AppServices
         // ── 3. Координатор ─────────────────────────────────────
 
         IExportProcessor[] processors = [dwgProcessor, nwcProcessor, pdfProcessor, dataProcessor, ifcProcessor];
+
         var exportCoordinator = new ExportCoordinator(processors, LoggerFactory.CreateLogger<ExportCoordinator>());
-
-        _dimensionCoordinator = new PlanDimensionCoordinator(LoggerFactory.CreateLogger<PlanDimensionCoordinator>());
-
+        
         // ── 4. Исполнитель WorkerBridge ────────────────────────
         _executor = new TaskExecutor(exportCoordinator, LoggerFactory.CreateLogger<TaskExecutor>());
 
@@ -83,17 +81,18 @@ public static class AppServices
     {
         if (type == typeof(WorkerCommandHandler))
         {
+            // WorkerCommandHandler является боевым хендлером, который использует TaskExecutor.
             return new WorkerCommandHandler(_executor!, LoggerFactory.CreateLogger<WorkerCommandHandler>());
         }
 
         if (type == typeof(AutoDimensiondHandler))
         {
-            return new AutoDimensiondHandler(_dimensionCoordinator!, LoggerFactory.CreateLogger<AutoDimensiondHandler>());
+            // AutoDimensiondHandler не использует WorkerCommandHandler, поэтому создаём его напрямую.
+            return new AutoDimensiondHandler(LoggerFactory.CreateLogger<AutoDimensiondHandler>());
         }
 
         return ResolveTestHandler(type);
     }
-
 
     /// <summary>Резолвит тестовые хендлеры экспорта; каждый оборачивает боевой WorkerCommandHandler.</summary>
     private static object ResolveTestHandler(Type type)
