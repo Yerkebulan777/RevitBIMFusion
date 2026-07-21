@@ -46,7 +46,7 @@ Worker создаёт task-файл в `TaskDirectory` до запуска пр�
 | Поле | Тип | Обязательное | Описание |
 |------|-----|:------------:|----------|
 | `commandId` | `int` | нет (рекомендуется) | ID команды; служит **correlationId** — значение фигурирует в имени per-task лога. По XSD — `minOccurs="0"`, по умолчанию 0 |
-| `commandText` | `string` | да | `PDF`, `DWG`, `NWC`, `DATA`, `IFC`, `BIMDOC`, `CLASHREP`, `AUTORES` |
+| `commandText` | `string` | да | `PDF`, `DWG`, `NWC`, `DATA`, `IFC`, `DIMENSION`, `BIMDOC`, `CLASHREP`, `AUTORES` |
 | `filePath` | `string` | да | Абсолютный путь к исходному файлу. Revit AddIn открывает `.rvt` сам: `Audit=true`, `DetachAndPreserveWorksets`, без записи в исходный central |
 | `resultFilePath` | `string` | да | Абсолютный путь, куда исполнитель обязан записать `ResultFile`. AddIn не имеет права вычислять путь сам |
 | `options` | XML element | нет | Параметры команды. Зарезервировано для будущего использования; сейчас не определено |
@@ -232,9 +232,12 @@ result-файла» уже покрывает этот случай.
 | `NWC` | Export to Navisworks NWC | supported |
 | `DATA` | Export element data snapshot to Markdown, grouped by category+type (`07_DATA/<model>.md`) | supported |
 | `IFC` | Export to IFC | supported |
+| `DIMENSION` | Auto-dimension grids and exterior walls on a Floor Plan view, then save the document | supported |
 | `BIMDOC` | BIM documentation | planned |
 | `CLASHREP` | Clash report | planned |
 | `AUTORES` | Automatic clash resolution | planned |
+
+> **`DIMENSION` mutates and saves the source file** — every other supported command only reads the model and writes a separate export artifact. `resultFile/outputFiles` for `DIMENSION` is the (now-modified) source `.rvt` path itself, not a new file.
 
 Unknown/planned команды возвращают `Unsupported command.` в `errorMessage`; Worker классифицирует это как
 permanent failure без retry.

@@ -67,7 +67,7 @@ public static class AppServices
         _dimensionCoordinator = new PlanDimensionCoordinator(LoggerFactory.CreateLogger<PlanDimensionCoordinator>());
 
         // ── 4. Исполнитель WorkerBridge ────────────────────────
-        _executor = new TaskExecutor(exportCoordinator, LoggerFactory.CreateLogger<TaskExecutor>());
+        _executor = new TaskExecutor(exportCoordinator, _dimensionCoordinator!, LoggerFactory.CreateLogger<TaskExecutor>());
 
         // ── 5. Публикация готового резолвера ───────────────────
         HandlerRegistry.SetResolver(ResolveHandlerType);
