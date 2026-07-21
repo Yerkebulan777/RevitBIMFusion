@@ -5,11 +5,11 @@ using RevitUtils.Helpers;
 namespace DimensionModule.Services;
 
 /// <summary>Строит внутреннюю цепочку размеров по наружным граням стен вдоль одного направления.</summary>
-public static class WallDimensionService
+public static class DimensionService
 {
     private const double OffsetMm = 1000.0;
 
-    public static bool TryCreateChain(Document doc, View view, IList<Element> elements, XYZ wallAxis, XYZ chainDirection, XYZ offsetDirection, ILogger? logger = null)
+    public static bool TryCreateChain(Document doc, View view, IList<Element> elements, XYZ wallAxis, XYZ chainDirection, ILogger? logger = null)
     {
         List<(Reference Reference, double Projection)> entries = [];
 
@@ -44,13 +44,14 @@ public static class WallDimensionService
         entries.Sort((a, b) => a.Projection.CompareTo(b.Projection));
         double span = entries[^1].Projection - entries[0].Projection;
 
-        XYZ basePoint = view.Origin + (offsetDirection * offset);
+        XYZ basePoint = view.Origin + (wallAxis.Negate() * offset);
         XYZ startPoint = basePoint - (chainDirection * (span / 2.0 + 1.0));
         XYZ endPoint = basePoint + (chainDirection * (span / 2.0 + 1.0));
 
-        Line dimLine = Line.CreateBound(startPoint, endPoint);
+        var dimLine = Line.CreateBound(startPoint, endPoint);
 
         ReferenceArray references = new();
+
         foreach ((Reference reference, _) in entries)
         {
             references.Append(reference);
@@ -58,6 +59,10 @@ public static class WallDimensionService
 
         doc.Create.NewDimension(view, dimLine, references);
         logger?.LogInformation("Created wall dimension chain with {Count} references", entries.Count);
+
         return true;
     }
+
+
+
 }

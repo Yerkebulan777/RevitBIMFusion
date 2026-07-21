@@ -31,8 +31,8 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         {
             TransactionHelper.CreateTransaction(doc, "Auto-dimension plan", () =>
             {
-                anyCreated |= WallDimensionService.TryCreateChain(doc, view, elements, wallAxis: up, chainDirection: right, offsetDirection: up.Negate(), logger);
-                anyCreated |= WallDimensionService.TryCreateChain(doc, view, elements, wallAxis: right, chainDirection: up, offsetDirection: right.Negate(), logger);
+                anyCreated |= DimensionService.TryCreateChain(doc, view, elements, wallAxis: up, chainDirection: right, logger);
+                anyCreated |= DimensionService.TryCreateChain(doc, view, elements, wallAxis: right, chainDirection: up, logger);
 
             }, logger);
         }
