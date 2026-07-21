@@ -1,6 +1,5 @@
 using CommonUtils.Commands;
 using CommonUtils.Logging;
-using DimensionModule.Core;
 using ExportModule.Core;
 using ExportModule.Infrastructure;
 using ExportModule.Processors;
@@ -9,7 +8,6 @@ using RevitBIMFusion.Commands;
 using RevitBIMFusion.Infrastructure.Worker;
 using WorkerBridge.Commands;
 using WorkerBridge.Core;
-using WorkerBridge.Services;
 
 namespace RevitBIMFusion.Infrastructure;
 
@@ -63,7 +61,7 @@ public static class AppServices
         IExportProcessor[] processors = [dwgProcessor, nwcProcessor, pdfProcessor, dataProcessor, ifcProcessor];
 
         var exportCoordinator = new ExportCoordinator(processors, LoggerFactory.CreateLogger<ExportCoordinator>());
-        
+
         // ── 4. Исполнитель WorkerBridge ────────────────────────
         _executor = new TaskExecutor(exportCoordinator, LoggerFactory.CreateLogger<TaskExecutor>());
 

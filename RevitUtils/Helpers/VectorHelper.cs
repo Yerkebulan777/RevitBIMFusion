@@ -66,6 +66,19 @@ public class VectorHelper
 
     public static bool IsParallel(XYZ vectorA, XYZ vectorB) => vectorA.CrossProduct(vectorB).IsZeroLength();
 
+    /// <summary>Расстояние от точки до бесконечной прямой (направление должно быть нормализовано).</summary>
+    public static double DistanceToLine(XYZ point, XYZ lineOrigin, XYZ lineDirection) =>
+        (point - lineOrigin).CrossProduct(lineDirection).GetLength();
 
+    /// <summary>Каноническая форма направления оси в XY: (x,y,0) с x≥0; при x≈0 — y≥0. Оси двунаправленные.</summary>
+    public static XYZ CanonicalGridDirection(XYZ dir)
+    {
+        XYZ xy = new XYZ(dir.X, dir.Y, 0).Normalize();
+        if (xy.X < -1e-9 || (Math.Abs(xy.X) < 1e-9 && xy.Y < 0))
+        {
+            xy = xy.Negate();
+        }
 
+        return xy;
+    }
 }

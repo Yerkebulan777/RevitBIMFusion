@@ -1,5 +1,4 @@
 using Autodesk.Revit.DB;
-using Autodesk.Revit.DB.Events;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Failures;
 

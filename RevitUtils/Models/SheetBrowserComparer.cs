@@ -81,7 +81,7 @@ public sealed class SheetBrowserComparer : IComparer<ViewSheet>
     /// <summary>Строит ключ сортировки листа: [папки группировки..., параметр сортировки, номер листа, имя листа].</summary>
     private string[] BuildSortKey(ViewSheet sheet, IList<FolderOptions> folderOptions, ElementId sortingParamId)
     {
-        var keys = new string[folderOptions.Count + 3];
+        string[] keys = new string[folderOptions.Count + 3];
         int i = 0;
 
         foreach (FolderOptions option in folderOptions)

@@ -1,6 +1,6 @@
+using ExportModule.Core;
 using System.IO;
 using System.Xml.Linq;
-using ExportModule.Core;
 
 namespace WorkerBridge.Services;
 

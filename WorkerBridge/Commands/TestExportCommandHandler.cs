@@ -12,7 +12,7 @@ namespace WorkerBridge.Commands;
 public interface IExportTypeMarker
 {
     /// <summary>Тип экспорта, который выполнит тестовая команда.</summary>
-    ExportType Type { get; }
+    public ExportType Type { get; }
 }
 
 public readonly struct PdfMarker : IExportTypeMarker

@@ -4,7 +4,6 @@ using iTextSharp.text.pdf;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Models;
 using Exception = System.Exception;
-using Path = System.IO.Path;
 
 namespace ExportModule.Services;
 
