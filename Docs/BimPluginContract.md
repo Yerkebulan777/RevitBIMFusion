@@ -190,18 +190,22 @@ Worker's `CommandPreparer.CleanupTempFiles` по-прежнему best-effort у
 Result-файл от плагина Worker парсит через `XmlSerializer` и при невалидном XML/`status` переименовывает в
 `.bad` (см. «Как Worker трактует ResultFile»).
 
-## Watch Timeout на стороне AddIn
+## Crash-handling на стороне AddIn
 
-Эталон описывает in-process watch timeout, которым AddIn защищается от долго простаивающего Revit-процесса
-(Revit простаивает по `Idling`, процесс при этом отвечает, но экспорт не двигается — модальный диалог,
-который некому закрыть, зависший вызов Revit API, network/workset stall):
+Ранее AddIn защищался от зависшего Revit-процесса таймером `RevitProcessWatchdog`, который убивал процесс,
+если событие `UIApplication.Idling` не тикало 5 минут. Этот механизм удалён: подписка на `Idling` подчиняется
+ограничению Revit API (нельзя подписаться изнутри event-handler'а, что блокировало headless-режим), а сама
+функция простаивала. Вместо неё введён **глобальный обработчик необработанных исключений** в `Application`
+(`AppDomain.CurrentDomain.UnhandledException` + `TaskScheduler.UnobservedTaskException`) — он ловит ошибки,
+уходящие за пределы `WorkerCommandHandler` (OOM/StackOverflow, фоновые потоки, unobserved Task'и):
 
 | Свойство | Значение |
 |----------|----------|
-| Владелец | AddIn (эталон), не оркестратор |
-| Таймаут | 5 минут без тика `Idling` (hardcoded, `RevitProcessWatchdog`) |
-| Действие при таймауте | `LogCritical`, затем `Process.GetCurrentProcess().Kill()` |
-| Результат для Worker | Процесс завершается **без ResultFile** — тот же contract-valid сигнал сбоя, что и другие случаи отсутствия result-файла; Worker применяет обычную retry-политику |
+| Владелец | AddIn, не оркестратор |
+| Срабатывание | Необработанное исключение (`AppDomain.UnhandledException` / `TaskScheduler.UnobservedTaskException`) |
+| Действие | Логирование (`LogCritical`/`LogError`) → `LogManager.Shutdown()` (flush) → в headless `RevitFileHelper.CloseRevitApplication(null)` (завершается `Process.Kill`) |
+| Режимы | Headless: убиваем процесс. Интерактив: только лог, Revit продолжает работу |
+| Результат для Worker | При падении команды до записи ResultFile — тот же contract-valid сигнал сбоя, что и другие случаи отсутствия result-файла; Worker применяет обычную retry-политику |
 
 Это не требует изменений в TelegramBot.Worker — существующая обработка «процесс завершился без
 result-файла» уже покрывает этот случай.

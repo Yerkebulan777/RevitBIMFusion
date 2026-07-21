@@ -6,7 +6,7 @@ using Microsoft.Extensions.Logging;
 using Nice3point.Revit.Toolkit.External;
 using RevitBIMFusion.Infrastructure;
 using RevitBIMFusion.Infrastructure.Ui;
-using RevitUtils.Diagnostics;
+using RevitUtils.Helpers;
 using RevitUtils.Hosting;
 using WorkerBridge.Commands;
 using WorkerBridge.Services;
@@ -15,8 +15,6 @@ namespace RevitBIMFusion;
 
 public sealed class Application : ExternalApplication
 {
-    private RevitProcessWatchdog? _watchdog;
-
     public override void OnStartup()
     {
         AssemblyResolver.Install();
@@ -26,11 +24,10 @@ public sealed class Application : ExternalApplication
             AppServices.Initialize();
             RibbonPanelBuilder.Create(Application);
             TaskScheduler.UnobservedTaskException += LogUnobservedTaskException;
+            AppDomain.CurrentDomain.UnhandledException += OnUnhandledException;
 
             if (TaskFilePathResolver.TryResolveEnvTaskFile(out _))
             {
-                _watchdog = new RevitProcessWatchdog(Application, LoggerFactory.CreateLogger<Application>());
-
                 Application.Idling += RunWorkerCommand;
             }
         }
@@ -66,7 +63,7 @@ public sealed class Application : ExternalApplication
     {
         Application.Idling -= RunWorkerCommand;
         TaskScheduler.UnobservedTaskException -= LogUnobservedTaskException;
-        _watchdog?.Dispose();
+        AppDomain.CurrentDomain.UnhandledException -= OnUnhandledException;
     }
 
 
@@ -83,12 +80,69 @@ public sealed class Application : ExternalApplication
                     logger.LogError(innerEx, "Unobserved task exception");
                 }
             }
+            else
+            {
+                logger.LogError(args.Exception, "Unobserved task exception");
+            }
         }
         finally
         {
-            LogManager.Shutdown();
-            args.SetObserved();
+            // Headless: убиваем процесс после flush — аналогично watchdog.
+            // Интерактив: отмечаем исключение наблюдённым, чтобы не ронять Revit.
+            if (TaskFilePathResolver.TryResolveEnvTaskFile(out _))
+            {
+                ShutdownLoggingAndKillInHeadless();
+            }
+            else
+            {
+                LogManager.Shutdown();
+                args.SetObserved();
+            }
         }
+    }
+
+
+    private static void OnUnhandledException(object sender, UnhandledExceptionEventArgs e)
+    {
+        try
+        {
+            ILogger<Application> logger = LoggerFactory.CreateLogger<Application>();
+
+            if (e.ExceptionObject is Exception ex)
+            {
+                logger.LogCritical(ex, "Unhandled AppDomain exception; terminating={IsTerminating}", e.IsTerminating);
+            }
+            else
+            {
+                logger.LogCritical("Unhandled AppDomain exception (non-Exception); terminating={IsTerminating}", e.IsTerminating);
+            }
+        }
+        finally
+        {
+            // Headless: убиваем процесс после flush — аналогично watchdog.
+            // Интерактив: только flush логов; Revit сам покажет свой краш-диалог.
+            if (TaskFilePathResolver.TryResolveEnvTaskFile(out _))
+            {
+                ShutdownLoggingAndKillInHeadless();
+            }
+            else
+            {
+                LogManager.Shutdown();
+            }
+        }
+    }
+
+
+    /// <summary>
+    /// Flush логов через <see cref="LogManager.Shutdown"/>, затем убийство процесса в headless-режиме —
+    /// единая точка kill-семантики для обоих глобальных обработчиков ошибок. Семантика унаследована от
+    /// удалённого <c>RevitProcessWatchdog</c>: сообщение об ошибке уже записано вызывающим обработчиком,
+    /// здесь остаётся только гарантировать, что оно попадёт на диск, и завершить процесс.
+    /// </summary>
+    private static void ShutdownLoggingAndKillInHeadless()
+    {
+        LogManager.Shutdown();
+        RevitFileHelper.CloseRevitApplication(null);
     }
 
 

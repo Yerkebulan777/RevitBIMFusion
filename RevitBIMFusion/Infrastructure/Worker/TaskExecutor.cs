@@ -2,7 +2,6 @@ using Autodesk.Revit.UI;
 using CommonUtils.FileSystem;
 using ExportModule.Core;
 using Microsoft.Extensions.Logging;
-using RevitUtils.Diagnostics;
 using RevitUtils.Failures;
 using RevitUtils.Helpers;
 using WorkerBridge.Core;
@@ -17,10 +16,6 @@ public sealed class TaskExecutor(ExportCoordinator exportCoordinator, ILogger<Ta
 
         ModelPath modelPath = ModelPathUtils.ConvertUserVisiblePathToModelPath(task.FilePath);
         using var dialogMonitor = new RevitDialogMonitor(application, logger);
-
-        // Watchdog больше не создаётся на каждую задачу: он живёт всё время работы приложения
-        // и создаётся в Application.OnStartup. Создание его здесь приводило к подписке на Idling
-        // во время выполнения Idling (headless-режим) → InvalidOperationException.
 
         UIDocument? uidoc = application.OpenAndActivateDocument(modelPath, openOptions, detachAndPrompt: true);
 
@@ -42,25 +37,16 @@ public sealed class TaskExecutor(ExportCoordinator exportCoordinator, ILogger<Ta
             PathNormalizer.SanitizeForLog(request.BaseDirectory),
             PathNormalizer.SanitizeForLog(revitFilePath));
 
-        RevitProcessWatchdog.Current?.Suspend();
+        ExportResult result = exportCoordinator.Export(uidoc, request);
 
-        try
+        if (result.IsSuccess)
         {
-            ExportResult result = exportCoordinator.Export(uidoc, request);
-
-            if (result.IsSuccess)
-            {
-                logger.LogInformation("Export successful: {OutputPath}", result.OutputPath);
-                return ResultFile.Done(result.OutputPath);
-            }
-
-            logger.LogError("Export failed: {Message}", result.Message);
-            return ResultFile.Failed(result.Message);
+            logger.LogInformation("Export successful: {OutputPath}", result.OutputPath);
+            return ResultFile.Done(result.OutputPath);
         }
-        finally
-        {
-            RevitProcessWatchdog.Current?.Resume();
-        }
+
+        logger.LogError("Export failed: {Message}", result.Message);
+        return ResultFile.Failed(result.Message);
     }
 
 

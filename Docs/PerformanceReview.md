@@ -15,7 +15,7 @@
 | 4 | Средний | `ExportModule/Services/ElementDataExporter.cs` | `doc.GetElement(typeId)` на каждый элемент модели | ✅ исправлено (частично, см. п.4) |
 | 5 | Средний | `RevitUtils/Helpers/TitleBlockHelper.cs` | `sheet.HideElements([id])` по одному элементу вместо пакетного вызова | ✅ исправлено |
 | 6 | Низкий | `ExportModule/Services/NwcViewService.cs` | LINQ-фильтр по имени вместо нативного `FilterStringRule` | ⏭ сознательно пропущено |
-| 7 | Низкий | `RevitUtils/Diagnostics/RevitProcessWatchdog.cs` | Поля, читаемые из другого потока, без `volatile` | ✅ исправлено |
+| 7 | Низкий | `RevitUtils/Diagnostics/RevitProcessWatchdog.cs` | Поля, читаемые из другого потока, без `volatile` | ✅ исправлено (позже класс удалён — см. раздел 7) |
 | 8 | Низкий | `ExportModule/Services/PdfFilesMerger.cs` | `PdfReader` создаётся до проверки существования файла | ✅ исправлено |
 
 Сборка проверена на всех трёх обязательных конфигурациях (`Debug.R19`/net47, `Debug.R23`/net48, `Debug.R26`/net8.0-windows) —
@@ -125,7 +125,7 @@ foreach (ElementId id in toHide)
 
 ## 7. RevitProcessWatchdog — межпоточная видимость полей (низкий)
 
-[RevitProcessWatchdog.cs:18](RevitUtils/Diagnostics/RevitProcessWatchdog.cs:18)
+`RevitUtils/Diagnostics/RevitProcessWatchdog.cs:18` (файл удалён).
 
 `_lastIdleTickUtc` писался UI-потоком (Idling), читался потоком таймера; `_suspended` — аналогично.
 Без `volatile`/`Interlocked` JIT вправе кэшировать значение в регистре, а запись `DateTime` (8 байт) на x86
@@ -133,6 +133,15 @@ foreach (ElementId id in toHide)
 
 **Реализовано:** `_lastIdleTickUtc` заменён на `long _lastIdleTickUtcTicks`, запись/чтение — через
 `Interlocked.Exchange`/`Interlocked.Read`; `_suspended` помечен `volatile`.
+
+**Класс удалён (2026-07):** дальнейший аудит показал, что kill-таймер по `Idling` неуниверсален — подписка
+на `Idling` изнутри `Idling`-обработчика запрещена Revit API (`InvalidOperationException`), что блокировало
+headless-режим, где команда запускается именно из `Idling`-обработника (`Application.RunWorkerCommand`).
+`RevitProcessWatchdog` полностью удалён вместе с `Suspend()`/`Resume()` в `TaskExecutor`. Функция
+«при ошибке → запись сообщения → kill процесса» сохранена через глобальные обработчики в `Application`
+(`AppDomain.CurrentDomain.UnhandledException`, `TaskScheduler.UnobservedTaskException`), вызывая
+`RevitFileHelper.CloseRevitApplication` только в headless. Интерактивный Revit этими обработчиками не
+роняется. См. [`Docs/BimPluginContract.md` → Crash-handling](BimPluginContract.md).
 
 ## 8. PdfFilesMerger — PdfReader до проверки файла (низкий, корректность)
 

@@ -169,12 +169,6 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
 |-------|---------|
 | `AssemblyResolver` | Resolves DLL version conflicts caused by other Revit add-ins loading older copies of `Microsoft.Extensions.Logging`, `System.Diagnostics.DiagnosticSource`, etc. into the shared `AppDomain`. `Install()` is idempotent and is called once from `Application.OnStartup()` **before** `AppServices.Initialize()` (logging transitively needs the correct versions). |
 
-## Diagnostics
-
-| Class | Purpose |
-|-------|---------|
-| `RevitProcessWatchdog` | Single kill-timer polled every 30s: kills the process if `UIApplication.Idling` has not ticked for 5 minutes (`_idleTimeout`). Created once at app lifetime by `Application.OnStartup`, disposed in `OnShutdown` — not per task/`Execute`. Static `Current` + `Suspend()`/`Resume()` let callers (`TaskExecutor` around `exportCoordinator.Export`) pause the timer for a known long synchronous call (e.g. NWC export can run for hours with the message queue unpumped, which looks identical to a hang). `TaskExecutionWatch` was removed (it was a thin shim over this class). |
-
 ## Units
 
 `UnitManager` converts between Revit internal units and UI units (`ForgeTypeId` vs `DisplayUnitType` for pre-2021).
