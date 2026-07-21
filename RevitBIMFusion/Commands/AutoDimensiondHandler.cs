@@ -14,26 +14,32 @@ public sealed class AutoDimensiondHandler(ILogger<AutoDimensiondHandler> logger)
     {
         UIDocument? uidoc = commandData.Application.ActiveUIDocument;
 
-        if (uidoc is not null && uidoc.Document is { IsValidObject: true })
+        if (uidoc is null || uidoc.Document is not { IsValidObject: true })
         {
-            var coordinator = new PlanDimensionCoordinator(logger);
-
-            message = $@"Active view is {uidoc.ActiveView?.Name}";
-
-            if (uidoc.ActiveView is ViewPlan viewPlan)
-            {
-                coordinator.Execute(viewPlan);
-                return Result.Succeeded;
-            }
-
+            message = "No active document.";
             logger.LogWarning(message);
             return Result.Failed;
-
         }
 
-        message = "No active document.";
-        logger.LogWarning(message);
-        return Result.Failed;
+        if (uidoc.ActiveView is not ViewPlan viewPlan)
+        {
+            message = $@"Active view is {uidoc.ActiveView?.Name}";
+            logger.LogWarning(message);
+            return Result.Failed;
+        }
+
+        var coordinator = new PlanDimensionCoordinator(logger);
+        DimensionResult result = coordinator.Execute(viewPlan);
+
+        message = result.Message;
+
+        if (!result.IsSuccess)
+        {
+            logger.LogWarning(message);
+            return Result.Failed;
+        }
+
+        return Result.Succeeded;
     }
 
 

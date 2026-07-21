@@ -8,7 +8,7 @@ namespace DimensionModule.Core;
 
 public sealed class PlanDimensionCoordinator(ILogger logger)
 {
-    public void Execute(ViewPlan view)
+    public DimensionResult Execute(ViewPlan view)
     {
         Document doc = view.Document;
 
@@ -18,13 +18,13 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
 
         if (extremeGrids.Count < 3)
         {
-            return;
+            return DimensionResult.Failure("Fewer than 3 extreme grids found in the view; auto-dimension needs at least 2 grid directions.");
         }
 
         var allWalls = doc.CollectElements(view.Id).OfClass<Wall>().Cast<Wall>().ToList();
 
         List<Element> allDimmed = [];
-        bool anyCreated = false;
+        int chainsCreated = 0;
 
         try
         {
@@ -39,18 +39,20 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
                         continue;
                     }
 
-                    List<Wall> walls = WallsNearGrids(allWalls, grid, proximity);
+                    List<Wall> walls = WallGridMatcher.Find(allWalls, grid, proximity);
 
                     if (walls.Count == 0)
                     {
                         continue;
                     }
 
-                    allDimmed.AddRange(walls);
-
                     var elements = walls.Cast<Element>().ToList();
 
-                    anyCreated |= DimensionService.TryCreateChain(doc, view, elements, gridLine, logger);
+                    if (DimensionService.TryCreateChain(doc, view, elements, gridLine, logger))
+                    {
+                        allDimmed.AddRange(walls);
+                        chainsCreated++;
+                    }
                 }
 
             }, logger);
@@ -58,52 +60,19 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
             logger.LogError(ex, "Auto-dimension failed for view {ViewName}", view.Name);
-            return;
+            return DimensionResult.Failure($"Auto-dimension failed: {ex.Message}");
         }
-        finally
+
+        if (chainsCreated > 0)
         {
-            if (anyCreated)
-            {
-                var uidoc = new Autodesk.Revit.UI.UIDocument(doc);
-                uidoc.Selection.SetElementIds(allDimmed.Select(e => e.Id).ToList());
-                logger.LogInformation("Auto-dimension completed successfully.");
-            }
+            var uidoc = new Autodesk.Revit.UI.UIDocument(doc);
+            uidoc.Selection.SetElementIds(allDimmed.Select(e => e.Id).ToList());
+            logger.LogInformation("Auto-dimension completed successfully.");
         }
+
+        return DimensionResult.Success(chainsCreated);
     }
 
     private static List<Grid> CollectExtremeGrids(Document doc, ElementId viewId) =>
         ExtremeGridFinder.Find(doc.CollectElements(viewId).OfClass<Grid>().Cast<Grid>().ToList());
-
-    private static List<Wall> WallsNearGrids(IList<Wall> walls, Grid grid, double maxDist)
-    {
-        List<Wall> result = [];
-        if (grid.Curve is not Line gl)
-        {
-            return result;
-        }
-
-        XYZ gDir = gl.Direction.Normalize();
-        XYZ gOrigin = gl.GetEndPoint(0);
-
-        foreach (Wall wall in walls)
-        {
-            if (wall.Location is not LocationCurve lc || lc.Curve is not Line wl)
-            {
-                continue;
-            }
-
-            XYZ wDir = wl.Direction.Normalize();
-            if (!VectorHelper.IsParallel(wDir, gDir))
-            {
-                continue;
-            }
-
-            XYZ wMid = wl.Evaluate(0.5, true);
-            if (VectorHelper.DistanceToLine(wMid, gOrigin, gDir) <= maxDist)
-            {
-                result.Add(wall);
-            }
-        }
-        return result;
-    }
 }
