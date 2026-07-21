@@ -9,8 +9,10 @@ public static class DimensionService
 {
     private const double OffsetMm = 1000.0;
 
-    public static bool TryCreateChain(Document doc, View view, IList<Element> elements, XYZ wallAxis, XYZ chainDirection, ILogger? logger = null)
+    public static bool TryCreateChain(Document doc, View view, IList<Element> elements, XYZ wallAxis, ILogger? logger = null)
     {
+        XYZ chainDirection = XYZ.BasisZ.CrossProduct(wallAxis);
+
         List<(Reference Reference, double Projection)> entries = [];
 
         double offset = UnitManager.MmToFoot(OffsetMm);
@@ -48,8 +50,8 @@ public static class DimensionService
             // От базовой точки тянем линию в обе стороны вдоль направления цепочки (chainDirection)
             // на половину span (расстояние между крайними гранями) плюс 1 фут запаса,
             // чтобы линия размера гарантированно перекрывала все выносимые грани.
-            XYZ startPoint = basePoint - (chainDirection * (span / 2.0 + 1.0));
-            XYZ endPoint = basePoint + (chainDirection * (span / 2.0 + 1.0));
+            XYZ startPoint = basePoint - (chainDirection * ((span / 2.0) + 1.0));
+            XYZ endPoint = basePoint + (chainDirection * ((span / 2.0) + 1.0));
 
             var dimLine = Line.CreateBound(startPoint, endPoint);
 
@@ -60,7 +62,7 @@ public static class DimensionService
                 references.Append(reference);
             }
 
-            doc.Create.NewDimension(view, dimLine, references);
+            _ = doc.Create.NewDimension(view, dimLine, references);
             logger?.LogInformation("Created wall dimension chain with {Count} references", entries.Count);
 
             return true;

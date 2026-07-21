@@ -12,37 +12,41 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
     {
         Document doc = view.Document;
 
-        FilteredElementCollector collector = doc.CollectElements(view.Id);
-        collector = CategoryHelper.GetStructuraCollector(collector);
+        double proximity = UnitManager.MmToFoot(1000.0);
 
-        if (0 == collector.GetElementCount())
+        List<Grid> extremeGrids = CollectExtremeGrids(doc, view.Id);
+
+        if (extremeGrids.Count < 3)
         {
-            logger.LogWarning("Auto-dimension skipped: document contains no elements");
             return;
         }
 
-        // ponytail: DimensionService размерит только стены — заменяем сборную коллекцию
-        // на наружные стены, отобранные по алгоритму Pekshev/FindExteriorWalls.
-        List<Wall> wallCollector = WallHelper.FindExteriorWalls(collector);
-        IList<Element> elements = wallCollector.Cast<Element>().ToList();
+        var allWalls = doc.CollectElements(view.Id).OfClass<Wall>().Cast<Wall>().ToList();
 
-        if (elements.Count < 2)
-        {
-            logger.LogWarning("Auto-dimension skipped: fewer than 2 exterior walls found");
-            return;
-        }
+        List<List<Grid>> clusters = GridDirectionClusterer.Cluster(extremeGrids);
 
-        XYZ right = view.RightDirection.Normalize();
-        XYZ up = view.UpDirection.Normalize();
-
+        List<Element> allDimmed = [];
         bool anyCreated = false;
 
         try
         {
             TransactionHelper.CreateTransaction(doc, "Auto-dimension plan", () =>
             {
-                anyCreated |= DimensionService.TryCreateChain(doc, view, elements, wallAxis: up, chainDirection: right, logger);
-                anyCreated |= DimensionService.TryCreateChain(doc, view, elements, wallAxis: right, chainDirection: up, logger);
+                foreach (List<Grid> cluster in clusters)
+                {
+                    List<Wall> walls = WallsNearGrids(allWalls, cluster, proximity);
+
+                    if (walls.Count > 0)
+                    {
+                        allDimmed.AddRange(walls);
+
+                        XYZ dir = VectorHelper.CanonicalGridDirection(((Line)cluster[0].Curve).Direction);
+
+                        var elements = walls.Cast<Element>().ToList();
+
+                        anyCreated |= DimensionService.TryCreateChain(doc, view, elements, dir, logger);
+                    }
+                }
 
             }, logger);
         }
@@ -56,13 +60,53 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
             if (anyCreated)
             {
                 var uidoc = new Autodesk.Revit.UI.UIDocument(doc);
-                uidoc.Selection.SetElementIds(elements.Select(e => e.Id).ToList());
-
+                uidoc.Selection.SetElementIds(allDimmed.Select(e => e.Id).ToList());
                 logger.LogInformation("Auto-dimension completed successfully.");
             }
         }
     }
 
+    private static List<Grid> CollectExtremeGrids(Document doc, ElementId viewId) =>
+        ExtremeGridFinder.Find(doc.CollectElements(viewId).OfClass<Grid>().Cast<Grid>().ToList());
 
+    private static List<Wall> WallsNearGrids(IList<Wall> walls, IList<Grid> grids, double maxDist)
+    {
+        List<Wall> result = [];
+        if (grids.Count == 0)
+        {
+            return result;
+        }
 
+        foreach (Wall wall in walls)
+        {
+            if (wall.Location is not LocationCurve lc || lc.Curve is not Line wl)
+            {
+                continue;
+            }
+
+            XYZ wDir = wl.Direction.Normalize();
+            XYZ wMid = wl.Evaluate(0.5, true);
+
+            foreach (Grid grid in grids)
+            {
+                if (grid.Curve is not Line gl)
+                {
+                    continue;
+                }
+
+                XYZ gDir = gl.Direction.Normalize();
+                if (!VectorHelper.IsParallel(wDir, gDir))
+                {
+                    continue;
+                }
+
+                if (VectorHelper.DistanceToLine(wMid, gl.GetEndPoint(0), gDir) <= maxDist)
+                {
+                    result.Add(wall);
+                    break;
+                }
+            }
+        }
+        return result;
+    }
 }
