@@ -27,12 +27,10 @@ public sealed class Application : ExternalApplication
             RibbonPanelBuilder.Create(Application);
             TaskScheduler.UnobservedTaskException += LogUnobservedTaskException;
 
-            // Создаём watchdog до любой возможной подписки на Idling: он сам подписывается
-            // на Idling в конструкторе, и это должно происходить вне выполнения события Idling.
-            _watchdog = new RevitProcessWatchdog(Application, LoggerFactory.CreateLogger<Application>());
-
             if (TaskFilePathResolver.TryResolveEnvTaskFile(out _))
             {
+                _watchdog = new RevitProcessWatchdog(Application, LoggerFactory.CreateLogger<Application>());
+
                 Application.Idling += RunWorkerCommand;
             }
         }
