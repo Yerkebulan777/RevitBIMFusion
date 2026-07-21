@@ -35,7 +35,7 @@ public static class DimensionService
         // Знак направления "наружу" определяем один раз по первой подходящей стене:
         // Wall.Orientation — нормаль стены с учётом Flip, всегда указывает наружу от здания.
         // Сравниваем её с outwardAxis, чтобы понять, в какую из двух сторон отступать от оси.
-        double? outwardSign = null;
+        double outwardSign = 0;
 
         foreach (Element element in elements)
         {
@@ -45,9 +45,11 @@ public static class DimensionService
 
                 if (VectorHelper.IsParallel(direction, wallAxis))
                 {
-                    outwardSign ??= wall.Orientation.DotProduct(outwardAxis) >= 0 ? 1.0 : -1.0;
+                    if (outwardSign == 0)
+                    {
+                        outwardSign = wall.Orientation.DotProduct(outwardAxis) >= 0 ? 1.0 : -1.0;
+                    }
 
-                    // Получаем наружные грани стены
                     IList<Reference> faces = HostObjectUtils.GetSideFaces(wall, ShellLayerType.Exterior);
 
                     if (faces.Count > 0)
@@ -81,7 +83,7 @@ public static class DimensionService
 
             // Отступаем от точки на оси наружу (outwardSign) на offset (1200 мм) —
             // так линия размера ляжет параллельно оси, снаружи здания, не пересекая стены.
-            XYZ basePoint = axisPoint + (outwardAxis * (outwardSign!.Value * offset));
+            XYZ basePoint = axisPoint + (outwardAxis * (outwardSign * offset));
 
             // От базовой точки тянем линию в обе стороны вдоль оси (wallAxis)
             // на половину span (расстояние между крайними гранями) плюс 1 фут запаса,
