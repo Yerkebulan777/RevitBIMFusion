@@ -17,12 +17,7 @@ public static class DimensionService
 
         foreach (Element element in elements)
         {
-            if (element is not Wall wall)
-            {
-                continue;
-            }
-
-            if (wall.Location is LocationCurve locationCurve && locationCurve.Curve is Line line)
+            if (element is Wall wall && wall.Location is LocationCurve locationCurve && locationCurve.Curve is Line line)
             {
                 XYZ direction = line.Direction.Normalize();
 
@@ -41,33 +36,33 @@ public static class DimensionService
             }
         }
 
-        if (entries.Count < 2)
+        if (entries.Count >= 2)
         {
-            logger?.LogDebug("Skipping wall chain: fewer than 2 exterior wall faces in this direction group.");
-            return false;
+            entries.Sort((a, b) => a.Projection.CompareTo(b.Projection));
+            double span = entries[^1].Projection - entries[0].Projection;
+
+            // Создаем линию размерной цепочки
+            XYZ basePoint = view.Origin + (wallAxis.Negate() * offset);
+            XYZ startPoint = basePoint - (chainDirection * (span / 2.0 + 1.0));
+            XYZ endPoint = basePoint + (chainDirection * (span / 2.0 + 1.0));
+
+            var dimLine = Line.CreateBound(startPoint, endPoint);
+
+            ReferenceArray references = new();
+
+            foreach ((Reference reference, _) in entries)
+            {
+                references.Append(reference);
+            }
+
+            doc.Create.NewDimension(view, dimLine, references);
+            logger?.LogInformation("Created wall dimension chain with {Count} references", entries.Count);
+
+            return true;
         }
 
-        entries.Sort((a, b) => a.Projection.CompareTo(b.Projection));
-        double span = entries[^1].Projection - entries[0].Projection;
-
-        // Создаем линию размерной цепочки
-        XYZ basePoint = view.Origin + (wallAxis.Negate() * offset);
-        XYZ startPoint = basePoint - (chainDirection * (span / 2.0 + 1.0));
-        XYZ endPoint = basePoint + (chainDirection * (span / 2.0 + 1.0));
-
-        var dimLine = Line.CreateBound(startPoint, endPoint);
-
-        ReferenceArray references = new();
-
-        foreach ((Reference reference, _) in entries)
-        {
-            references.Append(reference);
-        }
-
-        doc.Create.NewDimension(view, dimLine, references);
-        logger?.LogInformation("Created wall dimension chain with {Count} references", entries.Count);
-
-        return true;
+        logger?.LogDebug("Skipping wall chain: fewer than 2 exterior wall faces in this direction group.");
+        return false;
     }
 
 
