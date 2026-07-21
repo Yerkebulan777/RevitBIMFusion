@@ -27,6 +27,7 @@ public sealed class TaskExecutor(ExportCoordinator exportCoordinator, PlanDimens
 
             if (string.Equals(task.CommandText, "DIMENSION", StringComparison.OrdinalIgnoreCase))
             {
+
                 return ExecuteDimension(uidoc, task.FilePath);
             }
 
