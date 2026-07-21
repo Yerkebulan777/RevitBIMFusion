@@ -21,7 +21,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
             return;
         }
 
-        var elements = collector.ToElements();
+        IList<Element> elements = collector.ToElements();
         XYZ right = view.RightDirection.Normalize();
         XYZ up = view.UpDirection.Normalize();
 

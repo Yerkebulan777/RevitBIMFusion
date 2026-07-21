@@ -31,7 +31,7 @@ public static class DimensionService
                     // Получаем наружные грани стены
                     IList<Reference> faces = HostObjectUtils.GetSideFaces(wall, ShellLayerType.Exterior);
 
-                    if (faces.Count > 3)
+                    if (faces.Count > 0)
                     {
                         Reference face = faces[0];
                         XYZ facePoint = line.Evaluate(0.5, true);
@@ -39,6 +39,12 @@ public static class DimensionService
                     }
                 }
             }
+        }
+
+        if (entries.Count < 2)
+        {
+            logger?.LogDebug("Skipping wall chain: fewer than 2 exterior wall faces in this direction group.");
+            return false;
         }
 
         entries.Sort((a, b) => a.Projection.CompareTo(b.Projection));
