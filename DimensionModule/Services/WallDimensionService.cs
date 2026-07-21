@@ -7,48 +7,41 @@ namespace DimensionModule.Services;
 /// <summary>Строит внутреннюю цепочку размеров по наружным граням стен вдоль одного направления.</summary>
 public static class WallDimensionService
 {
-    // ponytail: фиксированный отступ, меньше OffsetMm в GridDimensionService — цепочка стен ближе к зданию.
     private const double OffsetMm = 1000.0;
 
-    public static bool TryCreateChain(Document doc, View view, IList<Wall> walls, XYZ wallAxis, XYZ chainDirection, XYZ offsetDirection, ILogger? logger = null)
+    public static bool TryCreateChain(Document doc, View view, IList<Element> elements, XYZ wallAxis, XYZ chainDirection, XYZ offsetDirection, ILogger? logger = null)
     {
         List<(Reference Reference, double Projection)> entries = [];
 
-        foreach (Wall wall in walls)
+        double offset = UnitManager.MmToFoot(OffsetMm);
+
+        foreach (Element element in elements)
         {
-            if (wall.Location is not LocationCurve locationCurve || locationCurve.Curve is not Line line)
-            {
-                continue; // ponytail: изогнутые/непрямые стены не поддерживаются в v1.
-            }
-
-            XYZ direction = (line.GetEndPoint(1) - line.GetEndPoint(0)).Normalize();
-
-            if (!VectorHelper.IsParallel(direction, wallAxis))
+            if (element is not Wall wall)
             {
                 continue;
             }
 
-            IList<Reference> faces = HostObjectUtils.GetSideFaces(wall, ShellLayerType.Exterior);
-
-            if (faces.Count == 0)
+            if (wall.Location is LocationCurve locationCurve && locationCurve.Curve is Line line)
             {
-                continue;
+                XYZ direction = line.Direction.Normalize();
+
+                if (VectorHelper.IsParallel(direction, wallAxis))
+                {
+                    // Получаем наружные грани стены
+                    IList<Reference> faces = HostObjectUtils.GetSideFaces(wall, ShellLayerType.Exterior);
+
+                    if (faces.Count > 3)
+                    {
+                        Reference face = faces[0];
+                        XYZ facePoint = line.Evaluate(0.5, true);
+                        entries.Add((face, facePoint.DotProduct(chainDirection)));
+                    }
+                }
             }
-
-            Reference face = faces[0];
-            XYZ facePoint = line.Evaluate(0.5, true);
-            entries.Add((face, facePoint.DotProduct(chainDirection)));
-        }
-
-        if (entries.Count < 2)
-        {
-            logger?.LogDebug("Skipping wall chain: fewer than 2 exterior wall faces in this direction group.");
-            return false;
         }
 
         entries.Sort((a, b) => a.Projection.CompareTo(b.Projection));
-
-        double offset = UnitManager.MmToFoot(OffsetMm);
         double span = entries[^1].Projection - entries[0].Projection;
 
         XYZ basePoint = view.Origin + (offsetDirection * offset);

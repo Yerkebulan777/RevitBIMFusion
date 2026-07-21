@@ -1,5 +1,6 @@
 using Autodesk.Revit.DB;
 using System.Text;
+
 using Document = Autodesk.Revit.DB.Document;
 
 namespace RevitUtils.Helpers;
@@ -22,7 +23,8 @@ public static class CategoryHelper
         return collector.WherePasses(categoryFilter);
     }
 
-    public static FilteredElementCollector GetStructuraCollector(FilteredElementCollector collector )
+
+    public static FilteredElementCollector GetStructuraCollector(FilteredElementCollector collector)
     {
         IList<BuiltInCategory> structuralBics = new[]
         {
@@ -38,6 +40,7 @@ public static class CategoryHelper
 
         return collector.WherePasses(categoryFilter);
     }
+
 
     public static (List<ElementId>, string) GetModelCategoryIds(Document doc)
     {
