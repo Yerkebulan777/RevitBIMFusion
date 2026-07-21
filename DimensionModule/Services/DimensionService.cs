@@ -11,9 +11,9 @@ public static class DimensionService
 
     public static bool TryCreateChain(Document doc, View view, IList<Element> elements, XYZ wallAxis, ILogger? logger = null)
     {
-        XYZ chainDirection = XYZ.BasisZ.CrossProduct(wallAxis);
-
         List<(Reference Reference, double Projection)> entries = [];
+
+        XYZ chainDirection = XYZ.BasisZ.CrossProduct(wallAxis);
 
         double offset = UnitManager.MmToFoot(OffsetMm);
 
