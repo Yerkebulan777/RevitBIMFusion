@@ -21,7 +21,18 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
             return;
         }
 
-        IList<Element> elements = collector.ToElements();
+        // ponytail: DimensionService размерит только стены — заменяем сборную коллекцию
+        // на наружные стены, отобранные по алгоритму Pekshev/FindExteriorWalls.
+        List<Wall> exteriorWalls = WallHelper.FindExteriorWalls(
+            collector.OfType<Wall>().ToList());
+        IList<Element> elements = exteriorWalls.Cast<Element>().ToList();
+
+        if (elements.Count < 2)
+        {
+            logger.LogWarning("Auto-dimension skipped: fewer than 2 exterior walls found");
+            return;
+        }
+
         XYZ right = view.RightDirection.Normalize();
         XYZ up = view.UpDirection.Normalize();
 

@@ -713,18 +713,8 @@ public static class GeometryHelper
                     continue;
                 }
 
-                SetComparisonResult result;
-                int overlapCount;
-#if !REVIT2026
-                result = curve1.Intersect(curve2, out IntersectionResultArray intersectionResults);
-                overlapCount = intersectionResults?.Size ?? 0;
-#else
-                // WHY: новый API Revit 2026 меняет семантику пересечений.
-#pragma warning disable CS0618
-                result = curve1.Intersect(curve2, out IntersectionResultArray intersectionResults);
-                overlapCount = intersectionResults?.Size ?? 0;
-#pragma warning restore CS0618
-#endif
+                SetComparisonResult result = IntersectCurves(curve1, curve2, out IntersectionResultArray intersectionResults);
+                int overlapCount = intersectionResults?.Size ?? 0;
 
                 if (result == SetComparisonResult.Overlap)
                 {
@@ -767,5 +757,19 @@ public static class GeometryHelper
 
         return minX1 <= maxX2 && maxX1 >= minX2 &&
                minY1 <= maxY2 && maxY1 >= minY2;
+    }
+
+    /// <summary>Пересечение двух кривых с детальным результатом.
+    /// WHY: Revit 2026 deprecates Intersect(Curve, out IntersectionResultArray);
+    /// единая точка вызова держит #pragma в одном месте.</summary>
+    public static SetComparisonResult IntersectCurves(Curve curve1, Curve curve2, out IntersectionResultArray results)
+    {
+#if REVIT2026
+#pragma warning disable CS0618
+        return curve1.Intersect(curve2, out results);
+#pragma warning restore CS0618
+#else
+        return curve1.Intersect(curve2, out results);
+#endif
     }
 }
