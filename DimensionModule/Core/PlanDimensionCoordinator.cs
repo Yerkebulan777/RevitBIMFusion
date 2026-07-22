@@ -36,7 +36,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
 
         try
         {
-            TransactionHelper.CreateTransaction(doc, "Auto-dimension plan", () =>
+            TransactionHelper.CreateTransaction(doc, "Debug dimension lines", () =>
             {
                 foreach ((XYZ? direction, List<Wall>? walls) in clusters)
                 {
@@ -49,7 +49,8 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
 
                     var elements = walls.Cast<Element>().ToList();
 
-                    if (DimensionService.TryCreateChain(doc, view, elements, direction, logger))
+                    // Временно: рисуем отладочную линию вместо цепочки размеров.
+                    if (DimensionService.TryDrawDebugChainLine(doc, view, elements, direction, logger))
                     {
                         allDimmed.AddRange(walls);
                         chainsCreated++;
@@ -74,12 +75,12 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
             uidoc.Selection.SetElementIds(allDimmed.Select(e => e.Id).ToList());
             logger.LogInformation("Auto-dimension done: {Chains} chains, {Walls} walls dimmed, {Skipped} clusters skipped",
                 chainsCreated, allDimmed.Count, clustersSkipped);
-            _ = TaskDialog.Show("AutoDimension", $"Создано размерных цепочек: {chainsCreated}.");
+            _ = TaskDialog.Show("AutoDimension", $"Нарисовано отладочных линий цепочек: {chainsCreated}.");
         }
         else
         {
             logger.LogWarning("No wall chains matched ({Skipped} clusters skipped); nothing dimensioned", clustersSkipped);
-            _ = TaskDialog.Show("AutoDimension", "Не найдено подходящих стен. Размеры не проставлены.");
+            _ = TaskDialog.Show("AutoDimension", "Не найдено подходящих стен. Отладочные линии не построены.");
         }
 
         return true;

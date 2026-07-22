@@ -15,7 +15,8 @@ DimensionModule/
 └── Services/
     ├── ExteriorWallFinder.cs           # ray-escape test: finds walls on the building's outer perimeter
     ├── WallCollinearClusterer.cs       # groups perimeter walls by direction, then by perpendicular offset (collinear runs)
-    └── DimensionService.cs             # dimension chain along exterior wall faces of one collinear group
+    └── DimensionService.cs             # dimension chain along exterior wall faces of one collinear group;
+                                        # temporarily: TryDrawDebugChainLine draws DetailCurve instead of Dimension
 ```
 
 ## Algorithm
@@ -24,7 +25,7 @@ Walls define the building extent, not grids. One dimension chain is built **per 
 
 1. `ExteriorWallFinder.FindPerimeterWalls` — for each linear wall, shoots a ray from the wall midpoint along `Wall.Orientation` (Revit's flip-aware exterior normal) and keeps the wall iff the ray reaches the building's bounding box without being blocked by another wall (`VectorHelper.SegmentsIntersect2D`). Ray length = diagonal of the walls' bounding box (falls back to a fixed 10 m if deggenerate). A hit only counts as blocking if the hit wall's own `Orientation` points the same way as the ray (`dot > 0`, e.g. a true interior wall screened by the real facade further out); a hit where the other wall's normal points back at the ray (`dot <= 0`) means the ray is crossing open space to another exterior wall facing it (courtyard, notch, L/U wing) and does **not** disqualify the wall — otherwise facing exterior walls across a courtyard mutually exclude each other. Interior walls are filtered out geometrically — no `WallType.Function` dependency. `// ponytail:` ceiling: a wall whose outward normal points into a large opening could pass falsely; correct for typical orthogonal plans.
 2. `WallCollinearClusterer.Cluster` — two-level grouping: (a) by canonical direction (`VectorHelper.CanonicalGridDirection` + `IsParallel`, 5° tolerance), (b) within a direction, sorted by midpoint·perpendicular and cut into runs where the gap exceeds `CollinearGapMm` (200 mm). Each resulting run is a set of walls on the same straight line.
-3. `PlanDimensionCoordinator.Execute` iterates the clusters; for each run of ≥2 walls it calls `DimensionService.TryCreateChain(doc, view, walls, direction, logger)` inside a single transaction.
+3. `PlanDimensionCoordinator.Execute` iterates the clusters; for each run of ≥2 walls it calls `DimensionService.TryDrawDebugChainLine` (temporary debug replacement for `TryCreateChain`) inside a single transaction — draws a `DetailCurve` at the computed dimension-line position.
 
 `Execute` returns `bool` and surfaces outcome via `TaskDialog`: failure if no perimeter walls (≥2 required) or on caught exception; otherwise reports the number of chains created.
 
