@@ -13,7 +13,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
     {
         Document doc = view.Document;
 
-        double proximity = UnitManager.MmToFoot(1000.0);
+        double proximity = UnitManager.MmToFoot(1500.0);
 
         var grids = doc.CollectElements(view.Id).OfClass<Grid>().Cast<Grid>().ToList();
         logger.LogInformation("View '{View}': collected {Grids} grids", view.Name, grids.Count);

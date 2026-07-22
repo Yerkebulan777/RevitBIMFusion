@@ -23,6 +23,11 @@ public static class WallGridMatcher
         int parallel = 0;
         double? closestParallelDistance = null;
         ElementId? closestParallelWallId = null;
+        double? closestWallMidZ = null;
+        // ponytail: диагностическое окно шире допуска — дамп при неудаче показывает, какие стены
+        // были рядом, но отсеялись (например, на 1100 мм при допуске 1000 мм).
+        double dumpMaxDist = UnitManager.MmToFoot(2500.0);
+        List<(ElementId Id, double Distance)> nearWalls = [];
 
         foreach (Wall wall in walls)
         {
@@ -41,11 +46,21 @@ public static class WallGridMatcher
             parallel++;
 
             XYZ wMid = wl.Evaluate(0.5, true);
-            double distance = VectorHelper.DistanceToLine(wMid, gOrigin, gDir);
+            // ponytail: 2D-проекция — на виде плана вертикальное смещение (подвал на −3 м
+            // относительно оси на отметке 0) не должно считаться боковым расстоянием до оси;
+            // иначе все стены уровня оказываются «дальше допуска» ровно на высоту уровня.
+            double distance = VectorHelper.DistanceToLine(
+                new XYZ(wMid.X, wMid.Y, 0), new XYZ(gOrigin.X, gOrigin.Y, 0), gDir);
             if (!closestParallelDistance.HasValue || distance < closestParallelDistance.Value)
             {
                 closestParallelDistance = distance;
                 closestParallelWallId = wall.Id;
+                closestWallMidZ = wMid.Z;
+            }
+
+            if (distance <= dumpMaxDist)
+            {
+                nearWalls.Add((wall.Id, distance));
             }
 
             if (distance <= maxDist)
@@ -72,11 +87,24 @@ public static class WallGridMatcher
         }
 
         logger?.LogInformation(
-            "Grid '{Name}': parallel walls found, but all farther than tolerance {ToleranceMm:F0} mm (closest wall {WallId}, distance {DistanceMm:F0} mm)",
+            "Grid '{Name}': {Parallel} parallel walls found, but all farther than tolerance {ToleranceMm:F0} mm (closest wall {WallId}, distance {DistanceMm:F0} mm)",
             grid.Name,
+            parallel,
             UnitManager.FootToMm(maxDist, 0),
             closestParallelWallId?.ToString() ?? "n/a",
             UnitManager.FootToMm(closestParallelDistance ?? 0, 0));
+        logger?.LogDebug(
+            "Grid '{Name}': grid Z={GridZ:F3} m, closest parallel wall Z={WallZ:F3} m — distance measured in plan (XY) only",
+            grid.Name,
+            UnitManager.FootToMt(gOrigin.Z, 3),
+            UnitManager.FootToMt(closestWallMidZ ?? 0, 3));
+        if (nearWalls.Count > 0)
+        {
+            logger?.LogDebug(
+                "Grid '{Name}': parallel walls within 2500 mm — {Walls}",
+                grid.Name,
+                string.Join(", ", nearWalls.OrderBy(n => n.Distance).Select(n => $"{n.Id}={UnitManager.FootToMm(n.Distance, 0)} mm")));
+        }
         return result;
     }
 }
