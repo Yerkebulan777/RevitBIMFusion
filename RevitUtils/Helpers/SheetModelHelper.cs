@@ -2,11 +2,16 @@ using Autodesk.Revit.DB;
 using CommonUtils.Helpers;
 using Nice3point.Revit.Extensions;
 using RevitUtils.Models;
+using System.Globalization;
+using System.Text;
 
 namespace RevitUtils.Helpers;
 
 public static class SheetModelHelper
 {
+    private const decimal MaxValidSheetNumber = 1000m;
+    private const NumberStyles SheetNumberStyles = NumberStyles.AllowLeadingWhite | NumberStyles.AllowTrailingWhite | NumberStyles.AllowDecimalPoint;
+
     /// <summary>Получает модели листов для последующей печати.</summary>
     public static IEnumerable<SheetModel> GetSheetModels(Document doc)
     {
@@ -127,7 +132,40 @@ public static class SheetModelHelper
             : string.Empty;
     }
 
-    private static bool IsValidSheetName(string groupName, string sheetName, string sheetNumber) => !string.IsNullOrWhiteSpace(sheetName) && !string.IsNullOrWhiteSpace(sheetNumber) && !groupName.Contains("#") && !sheetName.Contains("#");
+    private static bool IsValidSheetName(string groupName, string sheetName, string sheetNumber) =>
+        !groupName.Contains('#')
+        && !string.IsNullOrWhiteSpace(sheetName)
+        && !string.IsNullOrWhiteSpace(sheetNumber)
+        && IsValidSheetNumber(sheetNumber);
+
+
+    private static bool IsValidSheetNumber(string sheetNumber)
+    {
+        var normalized = new StringBuilder(sheetNumber.Length);
+        bool hasSeparator = false;
+        bool hasDigit = false;
+
+        foreach (char ch in sheetNumber.Trim())
+        {
+            if (char.IsDigit(ch))
+            {
+                hasDigit = true;
+                _ = normalized.Append(ch);
+            }
+            else if (ch is '.' or ',')
+            {
+                if (hasSeparator)
+                {
+                    break;
+                }
+
+                hasSeparator = true;
+                _ = normalized.Append('.');
+            }
+        }
+
+        return hasDigit && decimal.TryParse(normalized.ToString(), SheetNumberStyles, CultureInfo.InvariantCulture, out decimal number) && number < MaxValidSheetNumber;
+    }
 
     public static bool HasSheets(Document doc) => doc.CollectElements().OfClass<ViewSheet>().Any();
 
