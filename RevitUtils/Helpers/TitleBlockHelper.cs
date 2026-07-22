@@ -92,13 +92,19 @@ public static class TitleBlockHelper
             return false;
         }
 
+        if (view.Scale <= 0)
+        {
+            return false;
+        }
+
         Outline vpOutline = vp.GetBoxOutline();
         if (!TryGetSheetIntersection(tbBox, vpOutline, out XYZ sheetMin, out XYZ sheetMax))
         {
             return false;
         }
 
-        Transform sheetToView = CalculateSheetToViewTransform(vpOutline.MinimumPoint, vpOutline.MaximumPoint, cropBox);
+        bool axesSwapped = vp.Rotation != ViewportRotation.None;
+        Transform sheetToView = CalculateSheetToViewTransform(vpOutline.MinimumPoint, view.Scale, axesSwapped, cropBox);
         XYZ[] corners =
         [
             sheetToView.OfPoint(sheetMin),
@@ -230,33 +236,35 @@ public static class TitleBlockHelper
         return max.X > min.X && max.Y > min.Y;
     }
 
-    /// <summary>Вычисляет transform из координат листа в координаты вида
-    /// на основе viewport outline (sheet) и crop box вида (view coords).</summary>
-    private static Transform CalculateSheetToViewTransform(XYZ sheetMin, XYZ sheetMax, BoundingBoxXYZ cropBox)
+    /// <summary>Вычисляет transform из координат листа в координаты вида, используя единый
+    /// масштаб вида (View.Scale) вместо коэффициентов, выведенных из Viewport.GetBoxOutline().
+    /// GetBoxOutline() включает аннотации/размерные линии за пределами CropBox (Annotation Crop
+    /// почти всегда несимметричен по сторонам), поэтому раздельные scaleX/scaleY по ширине/высоте
+    /// рамки расходились и давали перекошенный (обычно урезанный) CropBox.
+    /// axesSwapped учитывает поворот видового экрана на листе (Viewport.Rotation != None),
+    /// при котором горизонталь/вертикаль листа меняются местами с горизонталью/вертикалью вида.</summary>
+    private static Transform CalculateSheetToViewTransform(XYZ sheetMin, int viewScale, bool axesSwapped, BoundingBoxXYZ cropBox)
     {
-        double vpWidth = sheetMax.X - sheetMin.X;
-        double vpHeight = sheetMax.Y - sheetMin.Y;
-        double cropWidth = cropBox.Max.X - cropBox.Min.X;
-        double cropHeight = cropBox.Max.Y - cropBox.Min.Y;
-
-        if (Math.Abs(cropWidth) < 1e-9 || Math.Abs(cropHeight) < 1e-9)
-        {
-            return Transform.Identity;
-        }
-
-        double scaleX = vpWidth / cropWidth;
-        double scaleY = vpHeight / cropHeight;
-
-        // Transform: sheet → view
-        // viewX = (sheetX - sheetMin.X) / scaleX + cropBox.Min.X
-        // Аналогично для Y
+        // viewX = sheetX * viewScale + originX (или sheetY при axesSwapped) — Аналогично для Y.
         Transform result = Transform.Identity;
-        result.BasisX = new XYZ(1.0 / scaleX, 0, 0);
-        result.BasisY = new XYZ(0, 1.0 / scaleY, 0);
-        result.Origin = new XYZ(
-            cropBox.Min.X - (sheetMin.X / scaleX),
-            cropBox.Min.Y - (sheetMin.Y / scaleY),
-            0);
+        if (axesSwapped)
+        {
+            result.BasisX = new XYZ(0, viewScale, 0);
+            result.BasisY = new XYZ(viewScale, 0, 0);
+            result.Origin = new XYZ(
+                cropBox.Min.X - (sheetMin.Y * viewScale),
+                cropBox.Min.Y - (sheetMin.X * viewScale),
+                0);
+        }
+        else
+        {
+            result.BasisX = new XYZ(viewScale, 0, 0);
+            result.BasisY = new XYZ(0, viewScale, 0);
+            result.Origin = new XYZ(
+                cropBox.Min.X - (sheetMin.X * viewScale),
+                cropBox.Min.Y - (sheetMin.Y * viewScale),
+                0);
+        }
         return result;
     }
 }
