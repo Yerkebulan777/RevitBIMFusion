@@ -8,7 +8,7 @@ namespace DimensionModule.Services;
 /// параллельна стенам, вынесена наружу здания на фиксированный отступ.</summary>
 public static class DimensionService
 {
-    private const double OffsetMm = 1200.0;
+    private const double OffsetMm = 1000.0;
 
     public static bool TryCreateChain(Document doc, View view, IList<Element> elements, XYZ wallAxis, ILogger? logger = null)
     {
@@ -31,9 +31,12 @@ public static class DimensionService
         // Сравниваем её с outwardAxis, чтобы понять, в какую из двух сторон отступать от стен.
         double outwardSign = 0;
         int skippedNoFace = 0;
-        // Середины стен кластера — нужны после цикла, чтобы вычислить координату "поперёк"
-        // линии размера (стены колинеарны, их смещения вдоль outwardAxis почти равны).
-        List<XYZ> midPoints = [];
+        // Наружная ось каждой стены (середина LocationCurve + половина толщины по Orientation).
+        // Стены кластера могут слегка смещаться — для линии размера берём самую наружную из них.
+        List<XYZ> exteriorAxisPoints = [];
+        // Крайние проекции концов осей стен — span/alongMid по серединам занижают длину цепочки.
+        double alongMin = double.MaxValue;
+        double alongMax = double.MinValue;
 
         foreach (Element element in elements)
         {
@@ -50,17 +53,26 @@ public static class DimensionService
                         logger?.LogDebug("Outward sign resolved to {Sign} from first wall {Id}", outwardSign, wall.Id);
                     }
 
-                    midPoints.Add(line.Evaluate(0.5, true));
+                    XYZ mid = line.Evaluate(0.5, true);
+                    XYZ exteriorAxis = mid + (wall.Orientation * (wall.Width / 2.0));
+                    exteriorAxisPoints.Add(exteriorAxis);
+
+                    XYZ start = line.GetEndPoint(0);
+                    XYZ end = line.GetEndPoint(1);
+                    double startProj = start.DotProduct(wallAxis);
+                    double endProj = end.DotProduct(wallAxis);
+                    alongMin = Math.Min(alongMin, Math.Min(startProj, endProj));
+                    alongMax = Math.Max(alongMax, Math.Max(startProj, endProj));
 
                     IList<Reference> faces = HostObjectUtils.GetSideFaces(wall, ShellLayerType.Exterior);
 
                     if (faces.Count > 0)
                     {
-                        // Берём первую наружную грань стены и её проекцию на wallAxis
-                        // (точка — середина оси стены), чтобы определить положение грани вдоль цепочки.
+                        // Сортируем грани по началу оси стены (не по середине) — порядок совпадает
+                        // с фактическим расположением граней вдоль условной линии фасада.
                         Reference face = faces[0];
-                        XYZ facePoint = line.Evaluate(0.5, true);
-                        entries.Add((face, facePoint.DotProduct(wallAxis)));
+                        double orderProj = Math.Min(startProj, endProj);
+                        entries.Add((face, orderProj));
                     }
                     else
                     {
@@ -81,24 +93,22 @@ public static class DimensionService
             // Сортируем грани по положению вдоль оси — размер должен идти
             // от одного края группы стен к другому по порядку, а не вразнобой.
             entries.Sort((a, b) => a.Projection.CompareTo(b.Projection));
-            // span — расстояние вдоль оси между самой первой и самой последней гранью,
-            // используется ниже чтобы линия размера перекрывала все грани целиком.
-            double span = entries[^1].Projection - entries[0].Projection;
-            double alongMid = (entries[0].Projection + entries[^1].Projection) / 2.0;
+            // span — полная длина участка фасада по концам осей стен (не по серединам граней).
+            double span = alongMax - alongMin;
+            double alongMid = (alongMin + alongMax) / 2.0;
 
-            // WHY: стены кластера колинеарны, их смещения вдоль outwardAxis почти равны;
-            // берём среднее как опорную координату "поперёк" — на ней лежит линия размера.
-            double wallOffsetCoord = midPoints.Count == 0
+            // WHY: стены кластера почти коллинеарны, но могут слегка смещаться поперёк фасада;
+            // отступ считаем от самой наружной оси (внешняя грань), а не от центра LocationCurve.
+            double wallOffsetCoord = exteriorAxisPoints.Count == 0
                 ? 0
-                : midPoints.Average(p => p.DotProduct(outwardAxis));
+                : exteriorAxisPoints.Max(p => outwardSign * p.DotProduct(outwardAxis)) / outwardSign;
 
             // wallAxis и outwardAxis — единичные и взаимно перпендикулярные векторы в плоскости XY,
             // поэтому точку на линии стен можно восстановить их суммой напрямую (ортонормированный базис),
             // взяв высоту вида, чтобы линия размера легла в плоскости этого плана.
             XYZ axisPoint = (wallAxis * alongMid) + (outwardAxis * wallOffsetCoord) + (XYZ.BasisZ * view.Origin.Z);
 
-            // Отступаем от точки на оси наружу (outwardSign) на offset (1200 мм) —
-            // так линия размера ляжет параллельно оси, снаружи здания, не пересекая стены.
+            // Отступ 1000 мм наружу от самой наружной оси стены кластера (outwardSign × outwardAxis).
             XYZ basePoint = axisPoint + (outwardAxis * (outwardSign * offset));
 
             // От базовой точки тянем линию в обе стороны вдоль оси (wallAxis)

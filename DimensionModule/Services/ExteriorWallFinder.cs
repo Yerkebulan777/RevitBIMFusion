@@ -4,12 +4,12 @@ using RevitUtils.Helpers;
 
 namespace DimensionModule.Services;
 
-/// <summary>Оставляет только стены наружного периметра: из середины стены пускается луч вдоль
-/// <see cref="Wall.Orientation"/> (внешняя нормаль с учётом Flip) — стена считается периметрной,
-/// если луч достигает края здания, ни во что не упёршись.</summary>
-public static class WallPerimeterFilter
+/// <summary>Находит стены наружного периметра здания: из середины каждой стены пускается луч
+/// вдоль <see cref="Wall.Orientation"/> (внешняя нормаль с учётом Flip) — стена считается
+/// наружной, если луч «выходит» за контур, не упираясь в препятствие.</summary>
+public static class ExteriorWallFinder
 {
-    public static List<Wall> Filter(IList<Wall> walls, ILogger? logger = null)
+    public static List<Wall> FindPerimeterWalls(IList<Wall> walls, ILogger? logger = null)
     {
         // ponytail: луч-тест вместо построения контура здания (concave hull).
         // Потолок метода: внутренняя стена с нормалью, указывающей в крупный проём/разрыв фасада,
@@ -25,7 +25,7 @@ public static class WallPerimeterFilter
             }
 
             XYZ mid = wl.Evaluate(0.5, true);
-            XYZ dir = wall.Orientation; // уже нормализована, указывает наружу от здания
+            XYZ dir = wall.Orientation;
 
             // WHY: габарит по серединах нужен, чтобы задать длину луча — диагональ здания
             // гарантирует выход за его пределы в любом направлении.
@@ -39,7 +39,7 @@ public static class WallPerimeterFilter
 
         if (linear.Count == 0)
         {
-            logger?.LogInformation("Perimeter filter: no linear walls");
+            logger?.LogInformation("Exterior wall finder: no linear walls");
             return [];
         }
 
@@ -95,7 +95,7 @@ public static class WallPerimeterFilter
         }
 
         logger?.LogInformation(
-            "Perimeter filter: {Exterior}/{Total} walls on perimeter ({Interior} interior filtered out)",
+            "Exterior walls: {Exterior}/{Total} on perimeter ({Interior} interior filtered out)",
             perimeter.Count,
             linear.Count,
             linear.Count - perimeter.Count);

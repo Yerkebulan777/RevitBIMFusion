@@ -17,7 +17,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         logger.LogInformation("View '{View}': collected {Walls} walls", view.Name, allWalls.Count);
 
         // Шаг 1: оставить только стены наружного периметра (геометрический луч-тест).
-        List<Wall> perimeter = WallPerimeterFilter.Filter(allWalls, logger);
+        List<Wall> perimeter = ExteriorWallFinder.FindPerimeterWalls(allWalls, logger);
 
         if (perimeter.Count < 2)
         {
