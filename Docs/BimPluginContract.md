@@ -121,8 +121,12 @@ AddIn выполняет следующий flow:
 
 1. `Application.OnStartup` читает `REVITBIMFUSION_TASK_FILE`.
 2. Путь должен быть абсолютным, иметь расширение `.xml` и указывать на существующий файл.
-3. AddIn подписывает one-shot обработчик `Idling`.
-4. Обработчик отписывается **до** выполнения и запускает Worker bridge на Revit UI thread.
+3. AddIn создаёт `ExternalEvent` и подписывает one-shot обработчик `Idling`.
+4. Обработчик отписывается и поднимает `ExternalEvent` — сам Worker bridge не запускает: Revit
+   запрещает менять `ActiveView` внутри `Idling` (`InvalidOperationException: Setting active view is
+   temporarily disabled`), а PDF-печать активирует вид на каждом листе, поэтому запуск команды прямо
+   из `Idling` валил печать на каждом листе. Revit вызывает `WorkerEventHandler.Execute(UIApplication)`
+   — уже вне `Idling`, в полноценном API-контексте — и там происходит настоящий запуск на Revit UI thread.
 5. Реальная команда (`PDF`, `DWG`, `NWC`, `DATA`, `IFC`) читается только из `taskFile/commandText`.
 6. После записи ResultFile AddIn закрывает headless-процесс Revit.
 
@@ -165,7 +169,7 @@ Worker пишет task-файл как `{path}.tmp` → rename в целевой
 **Ответственность за удаление:**
 
 - **TaskFile** — теперь удаляет **AddIn** после успешной записи `ResultFile`, но только в headless-режиме
-  (параметр `isHeadless=true`, переданный из `Application.RunWorkerCommand`; в debug/`OpenFileDialog`-режиме
+  (параметр `isHeadless=true`, переданный из `WorkerEventHandler.Execute`; в debug/`OpenFileDialog`-режиме
   файл сохраняется для анализа). Реализовано в `WorkerCommandHandler` через `FileCleaner.DeleteExistsFile`. Сбой удаления
   логируется как warning и не влияет на уже записанный `ResultFile`.
 - **ResultFile** — по-прежнему удаляет **Worker** после того, как прочитал и обработал результат.

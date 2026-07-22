@@ -15,6 +15,8 @@ namespace RevitBIMFusion;
 
 public sealed class Application : ExternalApplication
 {
+    private Autodesk.Revit.UI.ExternalEvent? _workerEvent;
+
     public override void OnStartup()
     {
         AssemblyResolver.Install();
@@ -28,7 +30,8 @@ public sealed class Application : ExternalApplication
 
             if (TaskFilePathResolver.TryResolveEnvTaskFile(out _))
             {
-                Application.Idling += RunWorkerCommand;
+                _workerEvent = Autodesk.Revit.UI.ExternalEvent.Create(new WorkerEventHandler());
+                Application.Idling += RaiseWorkerEvent;
             }
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
@@ -38,30 +41,18 @@ public sealed class Application : ExternalApplication
     }
 
 
-    private void RunWorkerCommand(object? sender, IdlingEventArgs e)
+    // Idling запрещает менять ActiveView (см. WorkerBridge/AGENTS.md §Flow) — сама команда
+    // выполняется через ExternalEvent, в полноценном API-контексте; Idling только поднимает флаг один раз.
+    private void RaiseWorkerEvent(object? sender, IdlingEventArgs e)
     {
-        Application.Idling -= RunWorkerCommand;
-
-        ILogger<Application> logger = LoggerFactory.CreateLogger<Application>();
-
-        if (sender is not UIApplication uiApplication)
-        {
-            logger.LogError("Headless handoff aborted: Idling sender is not UIApplication");
-            return;
-        }
-
-        if (TaskFilePathResolver.TryResolveEnvTaskFile(out string? taskFilePath))
-        {
-            WorkerCommandHandler handler = HandlerRegistry.Resolve<WorkerCommandHandler>();
-            Result result = handler.Execute(uiApplication, taskFilePath!, isHeadless: true, out string message);
-            logger.LogInformation("Headless worker command finished: result={Result}, message={Message}", result, message);
-        }
+        Application.Idling -= RaiseWorkerEvent;
+        _workerEvent!.Raise();
     }
 
 
     public override void OnShutdown()
     {
-        Application.Idling -= RunWorkerCommand;
+        Application.Idling -= RaiseWorkerEvent;
         TaskScheduler.UnobservedTaskException -= LogUnobservedTaskException;
         AppDomain.CurrentDomain.UnhandledException -= OnUnhandledException;
     }
@@ -147,4 +138,29 @@ public sealed class Application : ExternalApplication
 
 
 
+}
+
+
+/// <summary>
+/// Выполняет headless-команду воркера вне ограничений Idling: прямая смена активного вида
+/// (нужна PDF-печати, см. RevitUtils/Helpers/ViewHelper.cs) запрещена внутри Idling-обработчика
+/// и падает Autodesk.Revit.Exceptions.InvalidOperationException "Setting active view is temporarily
+/// disabled" на каждом листе. ExternalEvent.Execute выполняется в полноценном API-контексте, где
+/// это ограничение не действует.
+/// </summary>
+file sealed class WorkerEventHandler : IExternalEventHandler
+{
+    public void Execute(UIApplication application)
+    {
+        ILogger<Application> logger = LoggerFactory.CreateLogger<Application>();
+
+        if (TaskFilePathResolver.TryResolveEnvTaskFile(out string? taskFilePath))
+        {
+            WorkerCommandHandler handler = HandlerRegistry.Resolve<WorkerCommandHandler>();
+            Result result = handler.Execute(application, taskFilePath!, isHeadless: true, out string message);
+            logger.LogInformation("Headless worker command finished: result={Result}, message={Message}", result, message);
+        }
+    }
+
+    public string GetName() => "RevitBIMFusion.Worker";
 }

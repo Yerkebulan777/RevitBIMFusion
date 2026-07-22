@@ -136,12 +136,18 @@ foreach (ElementId id in toHide)
 
 **Класс удалён (2026-07):** дальнейший аудит показал, что kill-таймер по `Idling` неуниверсален — подписка
 на `Idling` изнутри `Idling`-обработчика запрещена Revit API (`InvalidOperationException`), что блокировало
-headless-режим, где команда запускается именно из `Idling`-обработника (`Application.RunWorkerCommand`).
+headless-режим, где на тот момент команда запускалась именно из `Idling`-обработчика (`Application.RunWorkerCommand`).
 `RevitProcessWatchdog` полностью удалён вместе с `Suspend()`/`Resume()` в `TaskExecutor`. Функция
 «при ошибке → запись сообщения → kill процесса» сохранена через глобальные обработчики в `Application`
 (`AppDomain.CurrentDomain.UnhandledException`, `TaskScheduler.UnobservedTaskException`), вызывая
 `RevitFileHelper.CloseRevitApplication` только в headless. Интерактивный Revit этими обработчиками не
 роняется. См. [`Docs/BimPluginContract.md` → Crash-handling](BimPluginContract.md).
+
+**Обновление (2026-07-22):** headless-команда больше не выполняется прямо из `Idling` — `Idling`
+только поднимает `ExternalEvent`, а сам `WorkerCommandHandler.Execute` теперь вызывается из
+`WorkerEventHandler.Execute` (полноценный API-контекст). Причина: `Idling` запрещает менять
+`ActiveView`, что валило PDF-печать на каждом листе (`Setting active view is temporarily disabled`).
+См. [`RevitBIMFusion/AGENTS.md` → Startup Flow](../RevitBIMFusion/AGENTS.md).
 
 ## 8. PdfFilesMerger — PdfReader до проверки файла (низкий, корректность)
 

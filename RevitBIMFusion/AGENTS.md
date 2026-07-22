@@ -39,13 +39,16 @@ Revit loads the add-in
        ├── RibbonPanelBuilder.Create(uiApp)
        │    └── panel.AddPushButton<WorkerCommand>(" Worker ")   # panel "Commands" on the "RevitBIMFusion" ribbon tab
        └── TaskFilePathResolver.TryResolveEnvTaskFile(out _)     # REVITBIMFUSION_TASK_FILE valid?
-            └── true: Application.Idling += RunWorkerCommandOnce    # one-shot headless auto-run, see WorkerBridge/AGENTS.md §Flow
+            └── true: ExternalEvent.Create(WorkerEventHandler) + Application.Idling += RaiseWorkerEvent
+                 # one-shot headless auto-run, see WorkerBridge/AGENTS.md §Flow
   └── Application.OnShutdown()
-       ├── Application.Idling -= RunWorkerCommandOnce   # no-op if never subscribed
+       ├── Application.Idling -= RaiseWorkerEvent   # no-op if never subscribed
        └── TaskScheduler.UnobservedTaskException -= LogUnobservedTaskException
 ```
 
 `AssemblyResolver.Install()` must run before `AppServices.Initialize()`: the composition root transitively pulls in `Microsoft.Extensions.Logging`, which can fail to resolve correctly if another add-in already loaded an incompatible version into the shared `AppDomain`. See [`RevitUtils/AGENTS.md` → Hosting](../RevitUtils/AGENTS.md).
+
+**Why the headless handoff goes through `ExternalEvent`, not straight from `Idling`:** Revit disables setting `UIDocument.ActiveView` directly for the entire duration of an `Idling` event handler (`Autodesk.Revit.Exceptions.InvalidOperationException: "Setting active view is temporarily disabled"`). PDF export (`ExportModule/Processors/PrinterPdfProcessor.cs` → `RevitUtils/Helpers/ViewHelper.cs`) activates a view per sheet before printing, so running the export directly inside `Idling` fails on every sheet, not just the first — the restriction never clears until the handler returns, and the old code never returned until the whole export was done. The fix: `Application.OnStartup` creates the `ExternalEvent` once, and the one-shot `Idling` handler (`RaiseWorkerEvent`) only unsubscribes and calls `_workerEvent.Raise()`. Revit then invokes `WorkerEventHandler.Execute(UIApplication)` — a `file`-scoped `IExternalEventHandler` at the bottom of `Application.cs` — in a full, unrestricted API context, where `WorkerCommandHandler.Execute(...)` (and everything under it, unchanged) runs exactly as it does from the manual button-click path. See [`WorkerBridge/AGENTS.md §Flow`](../WorkerBridge/AGENTS.md#flow) for the full trace.
 
 > Each dispatched command runs inside a `ToolkitResolveScope` (see [`RevitUtils/AGENTS.md` → Commands](../RevitUtils/AGENTS.md#commands)) so assemblies living in the add-in folder resolve automatically on R23+ via `Nice3point.Revit.Toolkit.ResolveHelper`. On R19 the scope is a no-op because the API is not present in the 2019.x toolkit.
 
@@ -93,6 +96,6 @@ Full contract, error-message rules, and orchestrator-side processing live in [`D
 - Leaves an ambiguous dialog open and logs a warning instead of guessing. Reference behavior and upstream source links are documented in [`RevitUtils/AGENTS.md` → Dialog handling reference](../RevitUtils/AGENTS.md#dialog-handling-reference).
 - Guards the `UIDocument?` returned by `OpenAndActivateDocument` — `null` returns `ResultFile.Failed(...)` instead of throwing `NullReferenceException`.
 - Calls `RevitUtils.Helpers.LinkHelper.CheckAndRemoveUnloadedLinks(uidoc.Document, logger)` right after opening the document, before export — drops unloaded overlay links and reloads unloaded attachments so export does not run against stale link state.
-- Crash-handling is global, in `Application` (not `TaskExecutor`): `AppDomain.CurrentDomain.UnhandledException` and `TaskScheduler.UnobservedTaskException` log the exception, flush via `LogManager.Shutdown()`, and in headless call `RevitFileHelper.CloseRevitApplication(null)` (ends in `Process.Kill`). Interactive Revit is not killed by these handlers. The previous `RevitProcessWatchdog` kill-timer (5-min no-`Idling`-tick → kill) and its `Suspend()`/`Resume()` calls in `TaskExecutor` were removed: subscribing to `Idling` is illegal from inside an `Idling` handler (`InvalidOperationException`), which is exactly where the headless command runs.
+- Crash-handling is global, in `Application` (not `TaskExecutor`): `AppDomain.CurrentDomain.UnhandledException` and `TaskScheduler.UnobservedTaskException` log the exception, flush via `LogManager.Shutdown()`, and in headless call `RevitFileHelper.CloseRevitApplication(null)` (ends in `Process.Kill`). Interactive Revit is not killed by these handlers. The previous `RevitProcessWatchdog` kill-timer (5-min no-`Idling`-tick → kill) and its `Suspend()`/`Resume()` calls in `TaskExecutor` were removed: subscribing to `Idling` is illegal from inside an `Idling` handler (`InvalidOperationException`). At the time this was removed, the headless command ran directly inside the `Idling` handler; it now runs inside `WorkerEventHandler.Execute` via `ExternalEvent` instead (see above), specifically to get out from under `Idling`'s API restrictions — this does not resurrect the watchdog question, since nothing here re-subscribes to `Idling`.
 
 No transaction is opened in the export pipeline, so `FailureService`/`WarningSwallower` are not wired here.
