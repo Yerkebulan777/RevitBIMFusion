@@ -114,7 +114,7 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
 
 | Class | Purpose |
 |-------|---------|
-| `ViewHelper` | Views/sheets: find, open, `ActivateAndRefresh`, printable viewport views, viewport outlines |
+| `ViewHelper` | Views/sheets: find, open, `ActivateAndRefresh`, printable viewport views, viewport outlines, `LogSheetViewportDiagnostics` (PDF debug) |
 | `SheetPrintHelper` | Single pre-print pipeline: refresh views → sheet → layout → print |
 | `SheetModelHelper` | Build `SheetModel` from sheets |
 | `ScheduleHelper` | Schedule export and schedule helpers |

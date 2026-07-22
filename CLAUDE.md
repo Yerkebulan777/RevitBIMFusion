@@ -104,7 +104,7 @@ Commands follow a dispatch pattern separating Revit API plumbing from business l
 - Use `Microsoft.Extensions.Logging.ILogger<T>` via constructor injection
 - Log directory: `~/Documents/RevitBIMFusion/`
 - Startup records use `~/Documents/RevitBIMFusion/RevitBIMFusion.log`
-- Each task switches all categories to `Logs/{RevitFileName}_{CommandText}_{CommandId}.log`
+- Each task switches all categories to `Logs/{CommandText}/{RevitFileName} {CommandText}.log`
 - In-house `CommonUtils.Logging` backend: `AppLogger` synchronous append-per-record file output
 - Use structured logging: `_logger.LogInformation("Processing {Count} items", count)`
 
