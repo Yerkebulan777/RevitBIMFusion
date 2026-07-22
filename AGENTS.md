@@ -1,29 +1,22 @@
 # AGENTS.md
 
-Extends [`CLAUDE.md`](CLAUDE.md) for WARP (warp.dev). Full guidance in CLAUDE.md. Read first.
-Code conventions: [`CODESTYLEGUIDE.md`](CODESTYLEGUIDE.md).
+Extends [`CLAUDE.md`](CLAUDE.md). Code conventions: [`CODESTYLEGUIDE.md`](CODESTYLEGUIDE.md).
 
-## Module AGENTS.md
-
-Per-module guides in [`CLAUDE.md → Module-Specific Documentation`](CLAUDE.md#module-specific-documentation). No duplicate table here — update one place.
+Per-module guides: [`CLAUDE.md` → Module-Specific Documentation](CLAUDE.md#module-specific-documentation).
 
 ## Запрет отката реализованного
 
-Не откатывай/не упрощай до старой версии по своей инициативе. Исключение: критическая ошибка — чинить, откат только после подтверждения пользователем.
+Не откатывай реализованное без подтверждения пользователя. Исключение — критическая ошибка; сначала объясни причину.
 
-Изменение реализованного кода допускается при наличии логичного обоснования (обоснованной причине для отката или упрощения): в этом случае сначала объясни причины и согласуй с пользователем.
+## PolySharp
 
-## Single C# Syntax for All TFM (PolySharp)
-
-One codebase for net47/net48/net8.0 — no `#if` for language features. PolySharp 1.15.0 polyfills `System.Index`, `System.Range`, records, `init`, nullable annotations on net4x. See [`CLAUDE.md → PolySharp`](CLAUDE.md#polysharp--single-c-syntax-for-all-tfm).
-
-**Never downgrade modern syntax to fix build errors.** If `CS0518`/`CS0656` (`System.Index`/`System.Range` not defined) appears on net4x, the fix is in `Directory.Build.targets`: ensure `PolySharpExcludeGeneratedTypes` does not list `System.Index`/`System.Range` — do NOT rewrite `arr[^1]` → `arr[arr.Count - 1]` or `s[a..]` → `s.Substring(a)`.
+Один синтаксис C# для net47/net48/net8.0 — см. [`CLAUDE.md → PolySharp`](CLAUDE.md#polysharp--single-c-syntax-for-all-tfm). Не переписывай `arr[^1]`/`s[a..]` из‑за CS0518/CS0656 — правь `Directory.Build.targets`.
 
 ## Slash Commands
 
 | Command | Description |
 |---------|-------------|
-| [`/build-all-revit`](.kilo/command/build-all-revit.md) | Run `dotnet format` and sequentially build `Debug.R19` → `Debug.R23` → `Debug.R26` with a conservative auto-fix loop for compile errors. Code **must** remain compatible with all three target frameworks (`net47`, `net48`, `net8.0-windows7.0`); `PolySharp` 1.15.0 polyfills are auto-injected on `net4x` only. |
+| [`/build-all-revit`](.kilo/command/build-all-revit.md) | `dotnet format` + build `Debug.R19` → `Debug.R23` → `Debug.R26` |
 
 <!-- gitnexus:start -->
 # GitNexus — Code Intelligence
