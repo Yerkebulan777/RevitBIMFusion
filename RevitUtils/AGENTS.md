@@ -43,7 +43,9 @@ Legacy `RevitCommand`/`CommandContext` removed.
 
 ### PDF print pipeline
 
-`SheetPrintHelper.TryPrintSheetToFile` → refresh viewport views → regenerate → activate sheet → `TitleBlockHelper.PrepareSheetLayout` (hide outside title block, debug bounds; **no CropBox change**) → print.
+`SheetPrintHelper.TryPrintSheetToFile` → refresh viewport views → regenerate → activate sheet → `TitleBlockHelper.PrepareSheetLayout` (hide outside title block, debug bounds; **no CropBox change**) → regenerate → print.
+
+`TitleBlockHelper.PrepareSheetLayout` — одна транзакция на лист; возвращает `CropResult` (имя историческое, crop не выполняется). Без штампа или bbox — успех без изменений.
 
 `ViewHelper.LogSheetViewportDiagnostics` — debug empty PDF pages.
 

@@ -1,6 +1,6 @@
 # Обзор производительности (Revit API + .NET)
 
-Дата анализа: 2026-07-17. Обновлено: 2026-07-17 (все пункты закрыты, кроме №6 — сознательно пропущен). Область: горячие
+Дата анализа: 2026-07-17. Обновлено: 2026-07-23 (п. 3 — актуальное состояние `PrepareSheetLayout` без crop). Область: горячие
 пути экспорта (PDF/NWC/DATA), хелперы Revit API, логирование. Приоритеты проекта (стабильность → простота →
 производительность) учтены: реализованы только правки, не усложняющие код и без изменения публичного поведения
 для вызывающего кода (сигнатуры Revit-команд, форматы вывода — без изменений).
@@ -11,7 +11,7 @@
 |---|-----------|------|----------|--------|
 | 1 | Высокий | `RevitUtils/Models/SheetBrowserComparer.cs` | Чтение параметров из API при каждом сравнении в сортировке (O(n·log n) обращений к API) | ✅ исправлено |
 | 2 | Высокий | `CommonUtils/Logging/AppLogger.cs` | Открытие/закрытие файла на каждую строку лога | ✅ исправлено |
-| 3 | Высокий | `RevitUtils/Helpers/TitleBlockHelper.cs` | Дублирующие коллекторы и транзакции на каждый лист | ✅ исправлено |
+| 3 | Высокий | `RevitUtils/Helpers/TitleBlockHelper.cs` | Дублирующие коллекторы и транзакции на каждый лист | ✅ исправлено (crop убран — см. п. 3) |
 | 4 | Средний | `ExportModule/Services/ElementDataExporter.cs` | `doc.GetElement(typeId)` на каждый элемент модели | ✅ исправлено (частично, см. п.4) |
 | 5 | Средний | `RevitUtils/Helpers/TitleBlockHelper.cs` | `sheet.HideElements([id])` по одному элементу вместо пакетного вызова | ✅ исправлено |
 | 6 | Низкий | `ExportModule/Services/NwcViewService.cs` | LINQ-фильтр по имени вместо нативного `FilterStringRule` | ⏭ сознательно пропущено |
@@ -56,7 +56,7 @@
 
 ## 3. TitleBlockHelper — дублирующая работа на каждый лист (высокий)
 
-[TitleBlockHelper.cs:14](RevitUtils/Helpers/TitleBlockHelper.cs:14), [TitleBlockHelper.cs:146](RevitUtils/Helpers/TitleBlockHelper.cs:146)
+[TitleBlockHelper.cs:13](RevitUtils/Helpers/TitleBlockHelper.cs:13)
 
 Для каждого листа в `PrinterPdfProcessor.TryPrintSingleSheet` выполнялись подряд
 `CropViewportsToTitleblock` и `HideElementsOutsideTitleblock`, и каждый:
@@ -65,18 +65,16 @@
    `get_BoundingBox(sheet)` — 2 коллектора и 2 bounding box на лист;
 2. открывал собственную транзакцию — 2 транзакции (и 2 регенерации на Commit) на лист вместо одной.
 
-**Реализовано:** оба метода объединены в один — `TitleBlockHelper.CropAndHideOutsideTitleblock(doc, sheet, logger)`.
-Штамп и его bounding box ищутся один раз, обрезка viewport'ов и скрытие элементов идут в одной транзакции
-(`"Crop viewports and hide elements outside titleblock"`). Скрытие элементов обёрнуто в собственный `try/catch`
-*внутри* этой транзакции — если оно упадёт, ошибка логируется, но не откатывает уже выполненную обрезку
-(сохранена исходная семантика «hide — best-effort, crop — обязателен»). `PrinterPdfProcessor.TryPrintSingleSheet` —
-единственный вызывающий код — обновлён на новый метод.
+**Реализовано (2026-07-17):** оба метода объединены в один — `TitleBlockHelper.CropAndHideOutsideTitleblock(doc, sheet, logger)`.
+Штамп и его bounding box ищутся один раз, обрезка viewport'ов и скрытие элементов шли в одной транзакции.
+Скрытие элементов обёрнуто в собственный `try/catch` *внутри* транзакции (best-effort).
 
-Оставлено без изменений намеренно: `doc.Regenerate()` после обрезки перед `trx.Commit()`
-([TitleBlockHelper.cs:47](RevitUtils/Helpers/TitleBlockHelper.cs:47)) — при первом прогоне показалось избыточным
-(Commit сам регенерирует модель), но `HideElementsOutsideTitleblock`-часть читает актуальные `BoundingBoxXYZ`
-элементов той же транзакции сразу после обрезки, поэтому regenerate здесь может быть значимым; убирать его без
-тестов на реальной модели рискованно для стабильности печати — сознательно не трогали.
+**Актуально (2026-07-23):** подрезка CropBox viewport'ов **убрана** — пересчёт обрезки скрывал содержимое видов
+узлов в PDF. Публичный API — `TitleBlockHelper.PrepareSheetLayout(doc, sheet, logger) → CropResult`; одна транзакция
+`"Prepare sheet layout"`: отладочные рамки viewport'ов (`DrawDebugBoundsForViewports`) + скрытие элементов за
+штампом (`TryHideElementsOutsideTitleblock`). **CropBox видов не меняется.** Вызов — из
+`SheetPrintHelper.TryPrintSheetToFile`; `doc.Regenerate()` после layout — в `SheetPrintHelper`, не внутри
+`TitleBlockHelper`.
 
 ## 4. ElementDataExporter — параметры и типы на каждый элемент (средний)
 
@@ -172,11 +170,11 @@ temp-файле вместо аккуратного пропуска листа 
 - `GetElementCount()` вместо LINQ `Count()` в `ExportCoordinator.CanExport` — нативный подсчёт.
 - Быстрые фильтры (`OfClass`, `OfCategory`, `ElementMulticategoryFilter`) стоят до медленных LINQ-фильтров.
 - `SheetModelHelper.GetTitleBlocksBySheetId` — один коллектор + словарь вместо поиска штампа на каждый лист
-  (используется при сборе `SheetModel`; `TitleBlockHelper.CropAndHideOutsideTitleblock` ищет штамп отдельно —
-  специфично для конкретного листа при печати, объединение с этим словарём не делалось, см. п. 3).
+  (используется при сборе `SheetModel`; `TitleBlockHelper.PrepareSheetLayout` ищет штамп отдельно — специфично
+  для конкретного листа при печати, объединение с этим словарём не делалось, см. п. 3).
 - `ElementDataAggregator` — чистая группировка через `Dictionary.TryGetValue`, без LINQ `GroupBy`-аллокаций.
 - `StringBuilder` в форматировании логов и Markdown; структурированное логирование без ручной конкатенации.
-- Одна `doc.Regenerate()` на лист после всех crop'ов, а не после каждого viewport'а.
+- `doc.Regenerate()` после подготовки layout листа — в `SheetPrintHelper`, не после каждого viewport'а.
 - `VirtualPrinterQueue` — `WaitHandle.WaitAny` по мьютексам вместо polling-цикла.
 
 ## Замечания вне кода (методика)
@@ -199,8 +197,8 @@ temp-файле вместо аккуратного пропуска листа 
   (net8.0-windows/Revit 2026) — все три прошли без ошибок и предупреждений.
 - Публичные сигнатуры, видимые за пределами затронутых файлов, не менялись, кроме внутреннего API
   `TitleBlockHelper` (слияние `CropViewportsToTitleblock` + `HideElementsOutsideTitleblock` →
-  `CropAndHideOutsideTitleblock`) и конструктора `SheetBrowserComparer` (добавлен параметр `sheets`) —
-  оба заранее проверены: единственный вызывающий код в каждом случае найден и обновлён.
+  `CropAndHideOutsideTitleblock`; позже crop убран → `PrepareSheetLayout`) и конструктора `SheetBrowserComparer`
+  (добавлен параметр `sheets`) — единственный вызывающий код в каждом случае найден и обновлён.
 - Ручного прогона в Revit (печать реальной модели, генерация DATA-отчёта) в рамках этой сессии не делалось —
   агент работает без доступа к запущенному Revit. Рекомендуется прогнать `Debug.R25`/`Debug.R26` с реальным
-  проектом перед релизом, особенно сценарий печати PDF (изменена транзакционная семантика в п. 3).
+  проектом перед релизом, особенно сценарий печати PDF (п. 3: layout без crop, см. `RevitUtils/AGENTS.md`).

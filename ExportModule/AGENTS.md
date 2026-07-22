@@ -25,7 +25,7 @@ PDF/DWG: temp dir first → move on full success (`SheetExportService` stops on 
 ## PDF essentials
 
 - Queues: `PDF24`, `PDF24-N`, optional `PDFCreator`; mutex per queue
-- Pre-print: `SheetPrintHelper` → refresh views → layout → `SubmitPrint`
+- Pre-print: `SheetPrintHelper` → refresh views → `TitleBlockHelper.PrepareSheetLayout` (hide outside title block, debug bounds; **no CropBox change**) → `SubmitPrint`
 - Merge: `PdfFilesMerger`; raster quality `High`
 - Debug: `ViewHelper.LogSheetViewportDiagnostics` before print
 

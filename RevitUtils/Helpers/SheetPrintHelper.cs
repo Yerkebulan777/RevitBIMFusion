@@ -24,6 +24,7 @@ public static class SheetPrintHelper
 
         if (printManager.SubmitPrint(sheet))
         {
+            Thread.Sleep(100);
             return true;
         }
 
