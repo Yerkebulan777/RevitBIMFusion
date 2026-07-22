@@ -27,15 +27,15 @@ public sealed class SheetExportService(ILogger<SheetExportService> logger)
             {
                 if (!exportSheet(sheet))
                 {
-                    AppendError(errors, ref errorCount, "Sheet '{0}': export failed", sheet.SheetName);
-                    logger.LogWarning("Sheet '{0}': export failed", sheet.SheetName);
+                    AppendError(errors, ref errorCount, "Sheet '{0}': export failed", sheet.SheetNumber);
+                    logger.LogWarning("Sheet {SheetNumber}: export failed", sheet.SheetNumber);
                     isFailed = true;
                     break;
                 }
             }
             catch (Exception ex)
             {
-                AppendError(errors, ref errorCount, "Sheet '{0} - {1}': {2}", sheet.SheetNumber, sheet.SheetName, ex.Message);
+                AppendError(errors, ref errorCount, "Sheet '{0}': {1}", sheet.SheetNumber, ex.Message);
                 logger.LogWarning(ex, "Sheet {SheetNumber}: export failed", sheet.SheetNumber);
                 isFailed = true;
                 break;

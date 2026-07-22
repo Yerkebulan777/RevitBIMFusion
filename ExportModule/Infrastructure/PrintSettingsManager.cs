@@ -151,11 +151,15 @@ public static class PrintSettingsManager
     /// </summary>
     private static void ApplyQualityParameters(PrintParameters printParams)
     {
-        // Revit требует PaperPlacement перед MarginType.
+#if REVIT2025 || REVIT2026
+        // Revit API: PaperPlacementType.Margins устарел (2026) — используйте LowerLeft.
+        printParams.PaperPlacement = PaperPlacementType.LowerLeft;
+#else
         printParams.PaperPlacement = PaperPlacementType.Margins;
+#endif
         printParams.MarginType = MarginType.PrinterLimit;
 
-        // Revit требует ZoomType перед Zoom.
+        // Revit API: ZoomType перед Zoom. Масштаб печати всегда 100%; fit — ViewHelper.ZoomSheetSize (print frame).
         printParams.ZoomType = ZoomType.Zoom;
         printParams.Zoom = 100;
 

@@ -114,7 +114,9 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
             return false;
         }
 
-        string tempFile = Path.Combine(tempDir, $"{sheet.SheetNumber.GetSafeFileName()}-{sheet.SheetName.GetSafeFileName()}.pdf");
+        sheet.ViewportCount = viewSheet.GetAllViewports().Count;
+
+        string tempFile = Path.Combine(tempDir, $"{sheet.SheetNumber.GetSafeFileName()}.pdf");
 
         if (!SheetPrintHelper.TryPrintSheetToFile(uidoc, viewSheet, tempFile, logger))
         {
@@ -129,6 +131,8 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
     private ExportResult MergeAndReturn(ExportRequest request, List<SheetModel> ordered, StringBuilder errors, int errorCount, int printedCount, int totalCount)
     {
         string finalPath = request.OutputFilePath!;
+
+        LogMergeOrder(ordered);
 
         if (PdfFilesMerger.TryCombine(ordered, finalPath, logger, out int mergedSheets))
         {
@@ -151,4 +155,22 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
 
     private static string FormatErrors(StringBuilder errors, int errorCount, string summary) =>
         errorCount == 0 ? summary : summary + Environment.NewLine + errors;
+
+
+    private void LogMergeOrder(IReadOnlyList<SheetModel> ordered)
+    {
+        logger.LogInformation("PDF merge order ({Count} sheets, Project Browser):", ordered.Count);
+
+        for (int i = 0; i < ordered.Count; i++)
+        {
+            SheetModel sheet = ordered[i];
+
+            logger.LogInformation(
+                "PDF merge [{Index}/{Total}]: Sheet {SheetNumber}, {ViewportCount} viewport(s)",
+                i + 1,
+                ordered.Count,
+                sheet.SheetNumber,
+                sheet.ViewportCount);
+        }
+    }
 }

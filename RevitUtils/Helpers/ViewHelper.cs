@@ -146,6 +146,25 @@ public static class ViewHelper
         }
     }
 
+    /// <summary>
+    /// Свой fit-to-frame: <see cref="UIView.ZoomAndCenterRectangle"/> по print frame (title block − 1 mm).
+    /// Заменяет Revit FitToPage — без лишних отступов. Без title block — native <see cref="UIView.ZoomSheetSize"/>.
+    /// </summary>
+    public static void ZoomSheetSize(UIDocument uidoc, ViewSheet sheet, ILogger? logger = null)
+    {
+        if (TitleBlockHelper.TryGetPrintFrameBoundingBox(sheet, out BoundingBoxXYZ? printFrameBox) &&
+            printFrameBox is not null)
+        {
+            ZoomElementInView(uidoc, sheet, printFrameBox);
+            logger?.LogDebug("Sheet {SheetNumber}: custom ZoomSheetSize to print frame", sheet.SheetNumber);
+            return;
+        }
+
+        UIView? uiView = uidoc.GetOpenUIViews().FirstOrDefault(v => v.ViewId == sheet.Id);
+        uiView?.ZoomSheetSize();
+        logger?.LogDebug("Sheet {SheetNumber}: native ZoomSheetSize fallback", sheet.SheetNumber);
+    }
+
 
 
     public static BoundingBoxXYZ CreateBoundingBox(XYZ centroid, double offset = 7)
@@ -367,9 +386,8 @@ public static class ViewHelper
         ICollection<ElementId> viewportIds = sheet.GetAllViewports();
 
         logger.LogInformation(
-            "Sheet {SheetNumber} '{SheetName}': {ViewportCount} viewport(s), {ScheduleCount} schedule(s) on sheet",
+            "Sheet {SheetNumber}: {ViewportCount} viewport(s), {ScheduleCount} schedule(s) on sheet",
             sheet.SheetNumber,
-            sheet.Name,
             viewportIds.Count,
             new FilteredElementCollector(doc, sheet.Id).OfClass(typeof(ScheduleSheetInstance)).GetElementCount());
 
@@ -454,7 +472,14 @@ public static class ViewHelper
             {
                 if (view.Id == uv.ViewId)
                 {
-                    uv.ZoomSheetSize();
+                    if (view is ViewSheet viewSheet)
+                    {
+                        ZoomSheetSize(uidoc, viewSheet, logger);
+                    }
+                    else
+                    {
+                        uv.ZoomSheetSize();
+                    }
                 }
                 else if (allviews.Count > 1)
                 {

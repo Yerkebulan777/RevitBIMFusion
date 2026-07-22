@@ -7,6 +7,8 @@ namespace RevitUtils.Helpers;
 /// <summary>Подготовка размещения на листе перед PDF-печатью.</summary>
 public static class TitleBlockHelper
 {
+    /// <summary>Отступ рамки печати внутрь bbox шtampа (мм), для тестовой визуализации и zoom.</summary>
+    private const double PrintFrameInsetMm = 1.0;
     /// <summary>Скрывает элементы на листе за пределами штампа и рисует отладочные рамки viewport'ов.
     /// CropBox видов не меняется — пересчёт обрезки скрывал содержимое видов узлов в PDF.
     /// Без штампа или bbox — успех без изменений.</summary>
@@ -29,6 +31,12 @@ public static class TitleBlockHelper
         try
         {
             DrawDebugBoundsForViewports(doc, sheet);
+
+            if (TryCreatePrintFrameBoundingBox(tbBox, out BoundingBoxXYZ printFrameBox))
+            {
+                DrawPrintFrameBounds(doc, sheet, printFrameBox);
+            }
+
             TryHideElementsOutsideTitleblock(doc, sheet, tbBox, logger);
 
             TransactionStatus commitStatus = trx.Commit();
@@ -54,6 +62,67 @@ public static class TitleBlockHelper
         }
     }
 
+    /// <summary>Bbox штампа на листе; без штампа — false.</summary>
+    public static bool TryGetTitleBlockBoundingBox(ViewSheet sheet, out BoundingBoxXYZ? boundingBox)
+    {
+        boundingBox = null;
+        Document doc = sheet.Document;
+
+        if (FindTitleBlock(doc, sheet)?.get_BoundingBox(sheet) is not { Enabled: true } box)
+        {
+            return false;
+        }
+
+        boundingBox = box;
+        return true;
+    }
+
+    /// <summary>Рамка печати: bbox шtampа с отступом <see cref="PrintFrameInsetMm"/> мм внутрь.</summary>
+    public static bool TryGetPrintFrameBoundingBox(ViewSheet sheet, out BoundingBoxXYZ? boundingBox)
+    {
+        boundingBox = null;
+
+        if (!TryGetTitleBlockBoundingBox(sheet, out BoundingBoxXYZ? titleBlockBox) ||
+            titleBlockBox is null ||
+            !TryCreatePrintFrameBoundingBox(titleBlockBox, out BoundingBoxXYZ printFrameBox))
+        {
+            return false;
+        }
+
+        boundingBox = printFrameBox;
+        return true;
+    }
+
+    private static bool TryCreatePrintFrameBoundingBox(BoundingBoxXYZ titleBlockBox, out BoundingBoxXYZ printFrameBox)
+    {
+        double insetFeet = UnitManager.MmToFoot(PrintFrameInsetMm);
+
+        printFrameBox = new BoundingBoxXYZ
+        {
+            Min = new XYZ(
+                titleBlockBox.Min.X + insetFeet,
+                titleBlockBox.Min.Y + insetFeet,
+                titleBlockBox.Min.Z),
+            Max = new XYZ(
+                titleBlockBox.Max.X - insetFeet,
+                titleBlockBox.Max.Y - insetFeet,
+                titleBlockBox.Max.Z),
+            Enabled = true,
+        };
+
+        if (printFrameBox.Max.X <= printFrameBox.Min.X || printFrameBox.Max.Y <= printFrameBox.Min.Y)
+        {
+            printFrameBox.Enabled = false;
+            return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Zoom печати (%), при котором контуры viewport'ов влезают в рамку штампа.
+    /// 100 — без уменьшения; меньше 100 — только если viewport выходит за bbox штампа.
+    /// </summary>
     private static void TryHideElementsOutsideTitleblock(Document doc, ViewSheet sheet, BoundingBoxXYZ tbBox, ILogger? logger)
     {
         try
@@ -127,19 +196,22 @@ public static class TitleBlockHelper
 
     private static void DrawDebugBoundsForViewports(Document doc, ViewSheet sheet)
     {
+        GraphicsStyle redStyle = GetOrCreateDebugBoundsStyle(doc, "RBF Debug Bounds (red)", new Color(255, 0, 0));
+
         foreach (Outline outline in ViewHelper.GetViewportOutlines(sheet))
         {
-            DrawDebugBounds(doc, sheet, outline);
+            DrawRectangleBounds(doc, sheet, outline.MinimumPoint, outline.MaximumPoint, redStyle);
         }
     }
 
-    private static void DrawDebugBounds(Document doc, ViewSheet sheet, Outline vpOutline)
+    private static void DrawPrintFrameBounds(Document doc, ViewSheet sheet, BoundingBoxXYZ printFrameBox)
     {
-        GraphicsStyle redStyle = GetOrCreateDebugBoundsStyle(doc);
+        GraphicsStyle greenStyle = GetOrCreateDebugBoundsStyle(doc, "RBF Print Frame (green)", new Color(0, 176, 0));
+        DrawRectangleBounds(doc, sheet, printFrameBox.Min, printFrameBox.Max, greenStyle);
+    }
 
-        XYZ min = vpOutline.MinimumPoint;
-        XYZ max = vpOutline.MaximumPoint;
-
+    private static void DrawRectangleBounds(Document doc, ViewSheet sheet, XYZ min, XYZ max, GraphicsStyle lineStyle)
+    {
         Line[] edges =
         [
             Line.CreateBound(new XYZ(min.X, min.Y, 0), new XYZ(max.X, min.Y, 0)),
@@ -151,36 +223,34 @@ public static class TitleBlockHelper
         foreach (Line edge in edges)
         {
             DetailCurve detailCurve = doc.Create.NewDetailCurve(sheet, edge);
-            detailCurve.LineStyle = redStyle;
+            detailCurve.LineStyle = lineStyle;
         }
     }
 
-    private static GraphicsStyle GetOrCreateDebugBoundsStyle(Document doc)
+    private static GraphicsStyle GetOrCreateDebugBoundsStyle(Document doc, string styleName, Color lineColor)
     {
-        const string styleName = "RBF Debug Bounds (red)";
-
         Category linesCat = doc.Settings.Categories.get_Item(BuiltInCategory.OST_Lines);
 
-        Category? redCat = null;
+        Category? styleCategory = null;
         foreach (Category subCat in linesCat.SubCategories)
         {
             if (subCat.Name == styleName)
             {
-                redCat = subCat;
+                styleCategory = subCat;
                 break;
             }
         }
 
-        bool isNew = redCat is null;
-        redCat ??= doc.Settings.Categories.NewSubcategory(linesCat, styleName);
-        redCat.LineColor = new Color(255, 0, 0);
-        redCat.SetLineWeight(16, GraphicsStyleType.Projection);
+        bool isNew = styleCategory is null;
+        styleCategory ??= doc.Settings.Categories.NewSubcategory(linesCat, styleName);
+        styleCategory.LineColor = lineColor;
+        styleCategory.SetLineWeight(16, GraphicsStyleType.Projection);
 
         if (isNew)
         {
             doc.Regenerate();
         }
 
-        return redCat.GetGraphicsStyle(GraphicsStyleType.Projection);
+        return styleCategory.GetGraphicsStyle(GraphicsStyleType.Projection);
     }
 }

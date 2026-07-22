@@ -43,9 +43,13 @@ Legacy `RevitCommand`/`CommandContext` removed.
 
 ### PDF print pipeline
 
-`SheetPrintHelper.TryPrintSheetToFile` → refresh viewport views → regenerate → activate sheet → `TitleBlockHelper.PrepareSheetLayout` (hide outside title block, debug bounds; **no CropBox change**) → regenerate → print.
+`SheetPrintHelper.TryPrintSheetToFile` → … → `TitleBlockHelper.PrepareSheetLayout` (green print frame 1 mm inset) → `ViewHelper.ZoomSheetSize` (custom fit-to-frame) → `PrintRange.Visible` + `ZoomType.Zoom` 100% → `PrintManager.Apply()` → print.
+
+`ViewHelper.ZoomSheetSize` — `ZoomAndCenterRectangle` по print frame; заменяет Revit `FitToPage` (без лишних отступов). Без title block — native `UIView.ZoomSheetSize`.
 
 `TitleBlockHelper.PrepareSheetLayout` — одна транзакция на лист; возвращает `CropResult` (имя историческое, crop не выполняется). Без штампа или bbox — успех без изменений.
+
+`TitleBlockHelper.TryGetPrintFrameBoundingBox` — bbox title block с отступом 1 mm; зелёная рамка в `PrepareSheetLayout`.
 
 `ViewHelper.LogSheetViewportDiagnostics` — debug empty PDF pages.
 

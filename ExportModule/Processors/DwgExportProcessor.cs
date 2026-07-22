@@ -48,7 +48,7 @@ public sealed class DwgExportProcessor(ILogger<DwgExportProcessor> logger, Sheet
             if (batch.IsFailed)
             {
                 string message = $"DWG export failed: {batch.TotalCount} sheet(s).";
-                return ExportResult.Failure(batch.Errors.ToStringWithSummary(message));
+                return ExportResult.Failure(batch.ErrorCount == 0 ? message : message + Environment.NewLine + batch.Errors);
             }
 
             FileHelper.MoveFiles(tempDir, request.ExportDirectory, "*.dwg");
@@ -68,13 +68,11 @@ public sealed class DwgExportProcessor(ILogger<DwgExportProcessor> logger, Sheet
     {
         List<ElementId> sheetIds = [sheet.SheetId];
 
-        string safeNum = sheet.SheetNumber.GetSafeFileName();
-        string safeName = sheet.SheetName.GetSafeFileName();
-        string safeSheetName = $"{safeNum}-{safeName}";
+        string safeSheetNumber = sheet.SheetNumber.GetSafeFileName();
 
-        string expectedFile = Path.Combine(exportDir, $"{safeSheetName}.dwg");
+        string expectedFile = Path.Combine(exportDir, $"{safeSheetNumber}.dwg");
 
-        return FileValidator.Verify(() => doc.Export(exportDir, safeSheetName, sheetIds, _defaultDwgOptions), expectedFile, logger);
+        return FileValidator.Verify(() => doc.Export(exportDir, safeSheetNumber, sheetIds, _defaultDwgOptions), expectedFile, logger);
     }
 
 

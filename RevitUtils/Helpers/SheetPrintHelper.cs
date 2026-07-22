@@ -20,6 +20,14 @@ public static class SheetPrintHelper
         }
 
         PrintManager printManager = uidoc.Document.PrintManager;
+
+        if (!ApplySheetPrintSettings(uidoc, sheet, printManager, logger))
+        {
+            logger?.LogWarning(
+                "Sheet {SheetNumber}: print settings apply failed — SubmitPrint will use current print settings",
+                sheet.SheetNumber);
+        }
+
         printManager.PrintToFileName = outputPath;
 
         if (printManager.SubmitPrint(sheet))
@@ -83,7 +91,97 @@ public static class SheetPrintHelper
             return false;
         }
 
+        ViewHelper.ZoomSheetSize(uidoc, sheet, logger);
+
         return true;
+    }
+
+    /// <summary>Custom ZoomSheetSize + PrintRange.Visible + Zoom 100%.</summary>
+    private static bool ApplySheetPrintSettings(
+        UIDocument uidoc,
+        ViewSheet sheet,
+        PrintManager printManager,
+        ILogger? logger)
+    {
+        ViewHelper.ZoomSheetSize(uidoc, sheet, logger);
+
+        if (!ApplyPrintSettings(uidoc.Document, printManager, logger))
+        {
+            return false;
+        }
+
+        logger?.LogInformation(
+            "Sheet {SheetNumber}: print — Visible, Zoom 100% (custom ZoomSheetSize to print frame)",
+            sheet.SheetNumber);
+
+        return true;
+    }
+
+    private static bool ApplyPrintSettings(Document doc, PrintManager printManager, ILogger? logger)
+    {
+        PrintSetup printSetup = printManager.PrintSetup;
+
+        if (printSetup.InSession is null)
+        {
+            printManager.SelectNewPrintDriver(printManager.PrinterName);
+        }
+
+        if (printSetup.InSession is null)
+        {
+            logger?.LogWarning("Print settings skipped: PrintSetup.InSession is unavailable");
+            return false;
+        }
+
+        SyncInSessionFromCurrent(printManager);
+
+        PrintParameters parameters = printSetup.InSession.PrintParameters;
+
+        if (parameters.IsReadOnly)
+        {
+            logger?.LogWarning("Print settings skipped: InSession PrintParameters are read-only");
+            return false;
+        }
+
+        printManager.PrintRange = PrintRange.Visible;
+
+        // Revit API: ZoomType перед Zoom. Масштаб печати всегда 100%; fit — через ViewHelper.ZoomSheetSize.
+        parameters.ZoomType = ZoomType.Zoom;
+        parameters.Zoom = 100;
+        printSetup.CurrentPrintSetting = printSetup.InSession;
+
+        return TransactionHelper.CreateTransaction(doc, "Apply sheet print settings", printManager.Apply, logger);
+    }
+
+    private static void SyncInSessionFromCurrent(PrintManager printManager)
+    {
+        PrintSetup printSetup = printManager.PrintSetup;
+        IPrintSetting current = printSetup.CurrentPrintSetting;
+
+        if (current is null || ReferenceEquals(current, printSetup.InSession))
+        {
+            printSetup.CurrentPrintSetting = printSetup.InSession;
+            return;
+        }
+
+        PrintParameters source = current.PrintParameters;
+        PrintParameters target = printSetup.InSession!.PrintParameters;
+
+        target.PaperSize = source.PaperSize;
+        target.PageOrientation = source.PageOrientation;
+        target.ColorDepth = source.ColorDepth;
+        target.PaperPlacement = source.PaperPlacement;
+        target.MarginType = source.MarginType;
+        target.RasterQuality = source.RasterQuality;
+        target.HiddenLineViews = source.HiddenLineViews;
+        target.HideScopeBoxes = source.HideScopeBoxes;
+        target.ViewLinksinBlue = source.ViewLinksinBlue;
+        target.HideCropBoundaries = source.HideCropBoundaries;
+        target.HideReforWorkPlanes = source.HideReforWorkPlanes;
+        target.MaskCoincidentLines = source.MaskCoincidentLines;
+        target.HideUnreferencedViewTags = source.HideUnreferencedViewTags;
+        target.ReplaceHalftoneWithThinLines = source.ReplaceHalftoneWithThinLines;
+
+        printSetup.CurrentPrintSetting = printSetup.InSession;
     }
 
     private static bool Regenerate(Document doc, string transactionName, ILogger? logger, out string? failureReason)
