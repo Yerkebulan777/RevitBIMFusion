@@ -64,7 +64,13 @@ public class VectorHelper
         // Для перпендикулярных векторов скалярное произведение равно 0
         Math.Abs(vectorA.DotProduct(vectorB)) < tolerance;
 
-    public static bool IsParallel(XYZ vectorA, XYZ vectorB) => vectorA.CrossProduct(vectorB).IsZeroLength();
+    private const double ParallelToleranceRad = 5.0 * Math.PI / 180.0;
+
+    // Векторы нормализованы у всех вызывающих, поэтому |a×b| = sin(угол между ними);
+    // сравнение с sin(5°) заменяет прежний точный (IsZeroLength) допуск на угловой,
+    // как уже сделано для кластеризации осей в GridDirectionClusterer.
+    public static bool IsParallel(XYZ vectorA, XYZ vectorB) =>
+        vectorA.CrossProduct(vectorB).GetLength() < Math.Sin(ParallelToleranceRad);
 
     /// <summary>Расстояние от точки до бесконечной прямой (направление должно быть нормализовано).</summary>
     public static double DistanceToLine(XYZ point, XYZ lineOrigin, XYZ lineDirection) =>
