@@ -113,35 +113,10 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
             return false;
         }
 
-        // Открываем лист как активный вид и закрываем прочие открытые виды:
-        // нерегенерированные графики в невидимых видах при печати искажаются/не отрисовываются.
-        ViewHelper.OpenView(uidoc, viewSheet, logger);
+        string tempFile = Path.Combine(tempDir, $"{sheet.SheetNumber.GetSafeFileName()}-{sheet.SheetName.GetSafeFileName()}.pdf");
 
-        // Regenerate() вне транзакции падает с "Modification of the document is forbidden",
-        // если до этого (например, настройка PrintManager) остались непримененные изменения.
-        TransactionHelper.CreateTransaction(doc, "Regenerate before crop", () => doc.Regenerate());
-
-        CropResult crop = TitleBlockHelper.CropAndHideOutsideTitleblock(doc, viewSheet, logger);
-
-        if (!crop.Success)
+        if (!SheetPrintHelper.TryPrintSheetToFile(uidoc, viewSheet, tempFile, logger))
         {
-            logger.LogWarning("Sheet {SheetNumber}: print failed — crop: {Reason}", sheet.SheetNumber, crop.FailureReason ?? "unknown");
-            return false;
-        }
-
-        TransactionHelper.CreateTransaction(doc, "Regenerate after crop", () => doc.Regenerate());
-
-        string safeNum = sheet.SheetNumber.GetSafeFileName();
-        string safeName = sheet.SheetName.GetSafeFileName();
-
-        string tempFile = Path.Combine(tempDir, $"{safeNum}-{safeName}.pdf");
-
-        PrintManager printManager = doc.PrintManager;
-        printManager.PrintToFileName = tempFile;
-
-        if (!printManager.SubmitPrint(viewSheet))
-        {
-            logger.LogWarning("Sheet {SheetNumber}: print failed — SubmitPrint returned false", sheet.SheetNumber);
             return false;
         }
 

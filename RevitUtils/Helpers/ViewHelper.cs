@@ -321,49 +321,94 @@ public static class ViewHelper
 
 
 
-    public static void OpenView(UIDocument uidoc, View view, ILogger? logger = null)
+    /// <summary>Уникальные печатаемые виды, размещённые на листе через viewport.</summary>
+    public static IEnumerable<View> GetPrintableSheetViews(ViewSheet sheet)
     {
-        ActivateView(uidoc, view, logger);
+        Document doc = sheet.Document;
+        HashSet<ElementId> seenViewIds = [];
 
-        IList<UIView> allviews = uidoc.GetOpenUIViews();
-
-        if (view.IsValidObject && allviews.Count > 1)
+        foreach (ElementId vpId in sheet.GetAllViewports())
         {
-            foreach (UIView uv in allviews)
+            if (doc.GetElement(vpId) is not Viewport vp || !seenViewIds.Add(vp.ViewId))
             {
-                try
-                {
-                    if (view.Id == uv.ViewId)
-                    {
-                        uv.ZoomSheetSize();
-                    }
-                    else
-                    {
-                        uv.Close();
-                        uv.Dispose();
-                    }
-                }
-                catch (Exception ex)
-                {
-                    logger?.LogError(ex, "Failed to close view {ViewId} while opening {ViewName}", uv.ViewId, view.Name);
-                }
+                continue;
+            }
+
+            if (doc.GetElement(vp.ViewId) is View { CanBePrinted: true } view && view is not ViewSheet)
+            {
+                yield return view;
+            }
+        }
+    }
+
+    /// <summary>Контуры viewport'ов на листе.</summary>
+    public static IEnumerable<Outline> GetViewportOutlines(ViewSheet sheet)
+    {
+        Document doc = sheet.Document;
+
+        foreach (ElementId vpId in sheet.GetAllViewports())
+        {
+            if (doc.GetElement(vpId) is Viewport vp)
+            {
+                yield return vp.GetBoxOutline();
             }
         }
     }
 
 
-    private static void ActivateView(UIDocument uidoc, View view, ILogger? logger = null)
+    public static bool OpenView(UIDocument uidoc, View view, ILogger? logger = null)
     {
-        // Блокировка не нужна: Revit API работает в одном UI-потоке.
+        if (!ActivateAndRefresh(uidoc, view, logger))
+        {
+            return false;
+        }
+
+        if (!view.IsValidObject)
+        {
+            return false;
+        }
+
+        IList<UIView> allviews = uidoc.GetOpenUIViews();
+
+        foreach (UIView uv in allviews)
+        {
+            try
+            {
+                if (view.Id == uv.ViewId)
+                {
+                    uv.ZoomSheetSize();
+                }
+                else if (allviews.Count > 1)
+                {
+                    uv.Close();
+                    uv.Dispose();
+                }
+            }
+            catch (Exception ex)
+            {
+                logger?.LogError(ex, "Failed to close view {ViewId} while opening {ViewName}", uv.ViewId, view.Name);
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+
+    /// <summary>Активирует вид и принудительно обновляет его графику в UI.</summary>
+    public static bool ActivateAndRefresh(UIDocument uidoc, View view, ILogger? logger = null)
+    {
         try
         {
             uidoc.ActiveView = view;
             uidoc.RefreshActiveView();
             logger?.LogDebug("Activated view: {ViewName}", view.Name);
+            return true;
         }
         catch (Exception ex)
         {
             logger?.LogError(ex, "Failed to activate view {ViewName}", view.Name);
+            return false;
         }
     }
 

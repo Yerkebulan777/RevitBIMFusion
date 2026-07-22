@@ -114,10 +114,11 @@ public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<Work
 
 | Class | Purpose |
 |-------|---------|
-| `ViewHelper` | Find views by type, name, level |
+| `ViewHelper` | Views/sheets: find, open, `ActivateAndRefresh`, printable viewport views, viewport outlines |
+| `SheetPrintHelper` | Single pre-print pipeline: refresh views → sheet → layout → print |
 | `SheetModelHelper` | Build `SheetModel` from sheets |
 | `ScheduleHelper` | Schedule export and schedule helpers |
-| `TitleBlockHelper` | Crop viewports to title block bounds, hide elements outside title block |
+| `TitleBlockHelper` | Sheet layout prep: hide elements outside title block, debug viewport bounds |
 | `SheetModel` | DTO: sheet + placed views |
 | `SheetSortingService` / `SheetBrowserComparer` | Sorts sheets by Project Browser order (folder groups → sorting parameter → sheet number → name); conditional compilation selects the current R2026 parameter-path API |
 | `FolderOptions` | DTO: browser folder parameter ID for sorting |
