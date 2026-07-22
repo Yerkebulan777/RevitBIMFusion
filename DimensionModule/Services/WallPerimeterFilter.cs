@@ -64,7 +64,7 @@ public static class WallPerimeterFilter
             var rayEnd = new XYZ(mid.X + (dir.X * rayLength), mid.Y + (dir.Y * rayLength), mid.Z);
 
             bool escaped = true;
-            foreach ((Wall other, Line ol, _, _) in linear)
+            foreach ((Wall other, Line ol, _, XYZ otherDir) in linear)
             {
                 if (other.Id == wall.Id)
                 {
@@ -72,7 +72,16 @@ public static class WallPerimeterFilter
                 }
 
                 // WHY: луч (mid→rayEnd) против отрезка другой стены — упёрся = не периметр в этом направлении.
-                if (VectorHelper.SegmentsIntersect2D(mid, rayEnd, ol.GetEndPoint(0), ol.GetEndPoint(1)))
+                if (!VectorHelper.SegmentsIntersect2D(mid, rayEnd, ol.GetEndPoint(0), ol.GetEndPoint(1)))
+                {
+                    continue;
+                }
+
+                // WHY: если задетая стена сама смотрит наружу в ту же сторону (dot>0) — это подлинное
+                // препятствие (интерьер/дальняя стена по тому же лучу). Если она смотрит навстречу
+                // (dot<=0), мы видим её внешнюю грань через двор/нишу — не препятствие, а разрыв
+                // периметра (L/U-образный/дворовый план), стена не должна вычёркиваться.
+                if (otherDir.IsZeroLength() || otherDir.DotProduct(dir) > 0)
                 {
                     escaped = false;
                     break;

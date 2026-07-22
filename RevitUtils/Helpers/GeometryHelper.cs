@@ -765,7 +765,7 @@ public static class GeometryHelper
     public static SetComparisonResult IntersectCurves(Curve curve1, Curve curve2, out IntersectionResultArray results) =>
 #if REVIT2026
 #pragma warning disable CS0618
-        return curve1.Intersect(curve2, out results);
+        curve1.Intersect(curve2, out results);
 #pragma warning restore CS0618
 #else
         curve1.Intersect(curve2, out results);

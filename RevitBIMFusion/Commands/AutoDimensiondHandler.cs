@@ -1,4 +1,5 @@
 using Autodesk.Revit.UI;
+using CommonUtils.Logging;
 using DimensionModule.Core;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Commands;
@@ -27,6 +28,10 @@ public sealed class AutoDimensiondHandler(ILogger<AutoDimensiondHandler> logger)
             logger.LogWarning(message);
             return Result.Failed;
         }
+
+        // WHY: команда не идёт через WorkerCommandHandler, поэтому лог-файл на задачу нужно
+        // проинициализировать явно — иначе записи уходят в общий стартовый RevitBIMFusion.log.
+        LogManager.Initialize(uidoc.Document.PathName, "DIMENSION");
 
         var coordinator = new PlanDimensionCoordinator(logger);
         bool success = coordinator.Execute(viewPlan);
