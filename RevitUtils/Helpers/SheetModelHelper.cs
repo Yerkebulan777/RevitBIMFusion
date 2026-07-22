@@ -41,8 +41,8 @@ public static class SheetModelHelper
 
                     yield return new SheetModel(viewSheet.Id)
                     {
-                        SheetNumber = sheetNumber,
                         OrganizationGroupName = groupName,
+                        SheetNumber = sheetNumber,
                         Orientation = orientation,
                         HeightInMm = heightInMm,
                         WidthInMm = widthInMm,
