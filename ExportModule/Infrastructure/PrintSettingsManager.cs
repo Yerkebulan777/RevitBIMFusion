@@ -43,6 +43,8 @@ public static class PrintSettingsManager
         printParameters.PageOrientation = orientation;
         printParameters.ColorDepth = isColorEnabled ? ColorDepthType.Color : ColorDepthType.BlackLine;
 
+        printManager.PrintRange = PrintRange.Current;
+
         printManager.PrintSetup.CurrentPrintSetting = printSetting;
     }
 
@@ -159,7 +161,7 @@ public static class PrintSettingsManager
 #endif
         printParams.MarginType = MarginType.PrinterLimit;
 
-        // Revit API: ZoomType перед Zoom. Масштаб печати всегда 100%; fit — ViewHelper.ZoomSheetSize (print frame).
+        // Revit API: ZoomType перед Zoom. Масштаб печати всегда 100%; fit — SheetPrintHelper + TryZoomToRectangle.
         printParams.ZoomType = ZoomType.Zoom;
         printParams.Zoom = 100;
 

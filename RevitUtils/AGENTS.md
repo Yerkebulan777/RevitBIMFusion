@@ -12,7 +12,7 @@ Stateless Revit API helpers — **стабилизационный слой дл
 |-----------|-----------|
 | Удалять файлы в `Commands/`, `Helpers/`, `Failures/`, `Models/`, `Hosting/` | Редактировать тела методов (fix, refactor, null-checks, logging) |
 | Удалять методы (public, internal, private) — «мёртвые» тоже | Добавлять новые методы и `#if REVIT20xx`-ветки |
-| Переименовывать классы/методы без `[Obsolete]` + forwarding shim | Помечать `[Obsolete]` + shim при необходимости обратной совместимости |
+| Переименовывать классы/методы без `[Obsolete]` + forwarding shim | Помечать `[Obsolete]` + shim при необходимости обратной совместимости; предпочтительно `#if LEGACY_REVIT_UTILS_API` |
 
 > Ponytail-audit / «bloat review»: находки в `RevitUtils/` **не применять** (не удалять файлы и методы). Чистить можно другие модули; здесь — только правки существующего кода.
 
@@ -43,13 +43,13 @@ Legacy `RevitCommand`/`CommandContext` removed.
 
 ### PDF print pipeline
 
-`SheetPrintHelper.TryPrintSheetToFile` → … → `TitleBlockHelper.PrepareSheetLayout` (green print frame 1 mm inset) → `ViewHelper.ZoomSheetSize` (custom fit-to-frame) → `PrintRange.Visible` + `ZoomType.Zoom` 100% → `PrintManager.Apply()` → print.
+`SheetPrintHelper.TryPrintSheetToFile` → refresh viewport views → activate sheet → `TryPrepareSheetLayout` (hide) → один `Regenerate` → `TryZoomToRectangle` (bbox title block) или `TryZoomSheetNative` → `PrintRange.Current` + `Zoom 100%` → print.
 
-`ViewHelper.ZoomSheetSize` — `ZoomAndCenterRectangle` по print frame; заменяет Revit `FitToPage` (без лишних отступов). Без title block — native `UIView.ZoomSheetSize`.
+`ViewHelper.TryZoomToRectangle` — `ZoomAndCenterRectangle` по переданному bbox; `TryZoomSheetNative` — native `UIView.ZoomSheetSize`.
 
-`TitleBlockHelper.PrepareSheetLayout` — одна транзакция на лист; возвращает `CropResult` (имя историческое, crop не выполняется). Без штампа или bbox — успех без изменений.
+`TitleBlockHelper.TryPrepareSheetLayout` — одна транзакция на лист; hide элементов за bbox title block. Без title block — успех без изменений.
 
-`TitleBlockHelper.TryGetPrintFrameBoundingBox` — bbox title block с отступом 1 mm; зелёная рамка в `PrepareSheetLayout`.
+`TitleBlockHelper.TryGetTitleBlockBoundingBox` — bbox title block на листе (zoom + hide).
 
 `ViewHelper.LogSheetViewportDiagnostics` — debug empty PDF pages.
 

@@ -25,7 +25,7 @@ PDF/DWG: temp dir first → move on full success (`SheetExportService` stops on 
 ## PDF essentials
 
 - Queues: `PDF24`, `PDF24-N`, optional `PDFCreator`; mutex per queue
-- Pre-print: `ViewHelper.ZoomSheetSize` (print frame) → `PrintRange.Visible` + `ZoomType.Zoom` **100%** → `SubmitPrint`
+- Pre-print: refresh viewport views → activate sheet → `TryPrepareSheetLayout` (hide) → один `Regenerate` → `TryZoomToRectangle` / `TryZoomSheetNative` → `SubmitPrint`
 - Merge: `PdfFilesMerger` (закладки по **номеру листа**); порядок — Project Browser; перед слиянием лог `PDF merge [i/n]: Sheet {номер}, {viewportCount} viewport(s)`; raster quality `High`
 - Идентификация листа в экспорте/логах — **только `SheetNumber`** (имя не используется в файлах, закладках, ошибках)
 - Debug: `ViewHelper.LogSheetViewportDiagnostics` before print

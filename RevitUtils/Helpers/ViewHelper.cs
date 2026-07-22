@@ -137,33 +137,54 @@ public static class ViewHelper
 
 
 
-    public static void ZoomElementInView(UIDocument uidoc, View view, BoundingBoxXYZ box)
+    public static bool TryZoomToRectangle(UIDocument uidoc, View view, BoundingBoxXYZ box, ILogger? logger = null)
     {
-        UIView? uiview = uidoc.GetOpenUIViews().FirstOrDefault(v => v.ViewId.Equals(view.Id));
-        if (box != null && box.Enabled)
+        if (box is not { Enabled: true })
         {
-            uiview?.ZoomAndCenterRectangle(box.Min, box.Max);
+            return false;
         }
+
+        UIView? uiView = uidoc.GetOpenUIViews().FirstOrDefault(v => v.ViewId.Equals(view.Id));
+        if (uiView is null)
+        {
+            logger?.LogWarning("Zoom failed — no UIView for view {ViewId}", view.Id);
+            return false;
+        }
+
+        uiView.ZoomAndCenterRectangle(box.Min, box.Max);
+        return true;
     }
 
-    /// <summary>
-    /// Свой fit-to-frame: <see cref="UIView.ZoomAndCenterRectangle"/> по print frame (title block − 1 mm).
-    /// Заменяет Revit FitToPage — без лишних отступов. Без title block — native <see cref="UIView.ZoomSheetSize"/>.
-    /// </summary>
-    public static void ZoomSheetSize(UIDocument uidoc, ViewSheet sheet, ILogger? logger = null)
-    {
-        if (TitleBlockHelper.TryGetPrintFrameBoundingBox(sheet, out BoundingBoxXYZ? printFrameBox) &&
-            printFrameBox is not null)
-        {
-            ZoomElementInView(uidoc, sheet, printFrameBox);
-            logger?.LogDebug("Sheet {SheetNumber}: custom ZoomSheetSize to print frame", sheet.SheetNumber);
-            return;
-        }
+#if LEGACY_REVIT_UTILS_API
+    public static bool ZoomElementInView(UIDocument uidoc, View view, BoundingBoxXYZ box, ILogger? logger = null) =>
+        TryZoomToRectangle(uidoc, view, box, logger);
+#endif
 
+    public static bool TryZoomSheetNative(UIDocument uidoc, ViewSheet sheet, ILogger? logger = null)
+    {
         UIView? uiView = uidoc.GetOpenUIViews().FirstOrDefault(v => v.ViewId == sheet.Id);
-        uiView?.ZoomSheetSize();
-        logger?.LogDebug("Sheet {SheetNumber}: native ZoomSheetSize fallback", sheet.SheetNumber);
+        if (uiView is null)
+        {
+            logger?.LogWarning("Sheet {SheetNumber}: ZoomSheetSize failed — no UIView for sheet", sheet.SheetNumber);
+            return false;
+        }
+
+        uiView.ZoomSheetSize();
+        return true;
     }
+
+#if LEGACY_REVIT_UTILS_API
+    public static bool ZoomSheetSize(UIDocument uidoc, ViewSheet sheet, ILogger? logger = null)
+    {
+        if (TitleBlockHelper.TryGetTitleBlockBoundingBox(sheet, out BoundingBoxXYZ? titleBlockBox) &&
+            titleBlockBox is not null)
+        {
+            return TryZoomToRectangle(uidoc, sheet, titleBlockBox, logger);
+        }
+
+        return TryZoomSheetNative(uidoc, sheet, logger);
+    }
+#endif
 
 
 
@@ -472,11 +493,8 @@ public static class ViewHelper
             {
                 if (view.Id == uv.ViewId)
                 {
-                    if (view is ViewSheet viewSheet)
-                    {
-                        ZoomSheetSize(uidoc, viewSheet, logger);
-                    }
-                    else
+                    // Zoom листа — SheetPrintHelper.TryZoomToRectangle / TryZoomSheetNative до regenerate.
+                    if (view is not ViewSheet)
                     {
                         uv.ZoomSheetSize();
                     }
@@ -505,7 +523,6 @@ public static class ViewHelper
         {
             uidoc.ActiveView = view;
             uidoc.RefreshActiveView();
-            logger?.LogDebug("Activated view: {ViewName}", view.Name);
             return true;
         }
         catch (Exception ex)

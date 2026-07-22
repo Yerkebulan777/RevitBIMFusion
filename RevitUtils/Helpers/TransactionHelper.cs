@@ -28,7 +28,6 @@ public static class TransactionHelper
 
             if (trx.Commit() == TransactionStatus.Committed)
             {
-                logger?.LogInformation("Transaction '{Name}' committed successfully", name);
                 return true;
             }
 
