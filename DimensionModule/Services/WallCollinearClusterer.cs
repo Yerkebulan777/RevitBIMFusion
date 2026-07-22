@@ -31,7 +31,7 @@ public static class WallCollinearClusterer
         // 1-й уровень: группировка по направлению (канонический вектор в XY).
         List<(XYZ Dir, List<(Wall Wall, XYZ Mid)> Group)> dirGroups = [];
 
-        foreach (var item in linear)
+        foreach ((Wall Wall, XYZ Dir, XYZ Mid) item in linear)
         {
             int idx = dirGroups.FindIndex(g => VectorHelper.IsParallel(g.Dir, item.Dir));
             if (idx >= 0)
@@ -47,11 +47,11 @@ public static class WallCollinearClusterer
         double gap = UnitManager.MmToFoot(CollinearGapMm);
         List<(XYZ Direction, List<Wall> Walls)> result = [];
 
-        foreach (var (dir, group) in dirGroups)
+        foreach ((XYZ? dir, List<(Wall Wall, XYZ Mid)>? group) in dirGroups)
         {
             // 2-й уровень: внутри направления режем на колинеарные группы по смещению вдоль
             // перпендикуляра к направлению — стены с близким смещением лежат на одной прямой.
-            XYZ perp = new XYZ(-dir.Y, dir.X, 0);
+            var perp = new XYZ(-dir.Y, dir.X, 0);
 
             var ordered = group
                 .Select(e => (e.Wall, Offset: e.Mid.DotProduct(perp)))
@@ -61,7 +61,7 @@ public static class WallCollinearClusterer
             List<Wall> current = [];
             double currentOffset = ordered.Count > 0 ? ordered[0].Offset : 0;
 
-            foreach (var (wall, offset) in ordered)
+            foreach ((Wall? wall, double offset) in ordered)
             {
                 if (current.Count > 0 && Math.Abs(offset - currentOffset) > gap)
                 {

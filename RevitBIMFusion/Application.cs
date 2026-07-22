@@ -46,7 +46,7 @@ public sealed class Application : ExternalApplication
     private void RaiseWorkerEvent(object? sender, IdlingEventArgs e)
     {
         Application.Idling -= RaiseWorkerEvent;
-        _workerEvent!.Raise();
+        _ = _workerEvent!.Raise();
     }
 
 

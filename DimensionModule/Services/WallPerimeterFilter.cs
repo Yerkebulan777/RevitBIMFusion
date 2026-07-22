@@ -61,7 +61,7 @@ public static class WallPerimeterFilter
                 continue;
             }
 
-            XYZ rayEnd = new XYZ(mid.X + dir.X * rayLength, mid.Y + dir.Y * rayLength, mid.Z);
+            var rayEnd = new XYZ(mid.X + (dir.X * rayLength), mid.Y + (dir.Y * rayLength), mid.Z);
 
             bool escaped = true;
             foreach ((Wall other, Line ol, _, _) in linear)

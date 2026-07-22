@@ -91,25 +91,20 @@ public class VectorHelper
         }
 
         // Колинеарные случаи — проверяем наложение проекций на обе оси.
-        if (Math.Abs(d1) <= Epsilon && OnBox(a1, a2, b1))
-            return true;
-        if (Math.Abs(d2) <= Epsilon && OnBox(a1, a2, b2))
-            return true;
-        if (Math.Abs(d3) <= Epsilon && OnBox(b1, b2, a1))
-            return true;
-        if (Math.Abs(d4) <= Epsilon && OnBox(b1, b2, a2))
-            return true;
-
-        return false;
+        return Math.Abs(d1) <= Epsilon && OnBox(a1, a2, b1) || (Math.Abs(d2) <= Epsilon && OnBox(a1, a2, b2)) || (Math.Abs(d3) <= Epsilon && OnBox(b1, b2, a1)) || (Math.Abs(d4) <= Epsilon && OnBox(b1, b2, a2));
 
         // WHY: 2D orientation test — знак векторного произведения в плоскости XY.
-        static double Orient(XYZ p, XYZ q, XYZ r) =>
-            (q.X - p.X) * (r.Y - p.Y) - (q.Y - p.Y) * (r.X - p.X);
+        static double Orient(XYZ p, XYZ q, XYZ r)
+        {
+            return ((q.X - p.X) * (r.Y - p.Y)) - ((q.Y - p.Y) * (r.X - p.X));
+        }
 
         // WHY: точка r внутри габаритного прямоугольника отрезка pq — нужно при колинеарности.
-        static bool OnBox(XYZ p, XYZ q, XYZ r) =>
-            Math.Min(p.X, q.X) - Epsilon <= r.X && r.X <= Math.Max(p.X, q.X) + Epsilon &&
+        static bool OnBox(XYZ p, XYZ q, XYZ r)
+        {
+            return Math.Min(p.X, q.X) - Epsilon <= r.X && r.X <= Math.Max(p.X, q.X) + Epsilon &&
             Math.Min(p.Y, q.Y) - Epsilon <= r.Y && r.Y <= Math.Max(p.Y, q.Y) + Epsilon;
+        }
     }
 
     private const double Epsilon = 1e-9;

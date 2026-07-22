@@ -22,7 +22,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         if (perimeter.Count < 2)
         {
             string errorMsg = "На виде не найдено наружных стен периметра (минимум 2).";
-            TaskDialog.Show("AutoDimension", errorMsg);
+            _ = TaskDialog.Show("AutoDimension", errorMsg);
             logger.LogWarning(errorMsg);
             return false;
         }
@@ -38,7 +38,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         {
             TransactionHelper.CreateTransaction(doc, "Auto-dimension plan", () =>
             {
-                foreach (var (direction, walls) in clusters)
+                foreach ((XYZ? direction, List<Wall>? walls) in clusters)
                 {
                     if (walls.Count < 2)
                     {
@@ -64,7 +64,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
             logger.LogError(ex, "Auto-dimension failed for view {ViewName}", view.Name);
-            TaskDialog.Show("AutoDimension", $"Сбой автоматической простановки размеров: {ex.Message}");
+            _ = TaskDialog.Show("AutoDimension", $"Сбой автоматической простановки размеров: {ex.Message}");
             return false;
         }
 
@@ -74,12 +74,12 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
             uidoc.Selection.SetElementIds(allDimmed.Select(e => e.Id).ToList());
             logger.LogInformation("Auto-dimension done: {Chains} chains, {Walls} walls dimmed, {Skipped} clusters skipped",
                 chainsCreated, allDimmed.Count, clustersSkipped);
-            TaskDialog.Show("AutoDimension", $"Создано размерных цепочек: {chainsCreated}.");
+            _ = TaskDialog.Show("AutoDimension", $"Создано размерных цепочек: {chainsCreated}.");
         }
         else
         {
             logger.LogWarning("No wall chains matched ({Skipped} clusters skipped); nothing dimensioned", clustersSkipped);
-            TaskDialog.Show("AutoDimension", "Не найдено подходящих стен. Размеры не проставлены.");
+            _ = TaskDialog.Show("AutoDimension", "Не найдено подходящих стен. Размеры не проставлены.");
         }
 
         return true;
