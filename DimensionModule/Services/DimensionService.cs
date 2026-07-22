@@ -4,8 +4,8 @@ using RevitUtils.Helpers;
 
 namespace DimensionModule.Services;
 
-/// <summary>Строит цепочку размеров вдоль одной наружной оси (Grid): линия размера идёт параллельно
-/// оси, вынесена наружу здания на фиксированный отступ от неё.</summary>
+/// <summary>Строит цепочку размеров по наружным граням коллинеарной группы стен: линия размера
+/// параллельна стенам, вынесена наружу здания на фиксированный отступ.</summary>
 public static class DimensionService
 {
     private const double OffsetMm = 1200.0;

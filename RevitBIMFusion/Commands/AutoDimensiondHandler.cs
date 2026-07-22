@@ -7,7 +7,7 @@ using RevitUtils.Commands;
 namespace RevitBIMFusion.Commands;
 
 /// <summary>
-/// Расставляет размеры (оси + стены) на активном виде плана.
+/// Расставляет размеры по наружным граням периметральных стен на активном виде плана.
 /// </summary>
 public sealed class AutoDimensiondHandler(ILogger<AutoDimensiondHandler> logger) : IApplicationCommandHandler
 {

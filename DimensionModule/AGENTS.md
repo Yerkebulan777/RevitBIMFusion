@@ -4,6 +4,8 @@
 
 Automatically places dimension chains on a Floor Plan view along exterior wall faces, grouped by collinearity (one chain per straight run of perimeter walls, independent of grids). One algorithm, one coordinator.
 
+Human-readable algorithm (RU): [`Docs/AutoDimension-Walls.md`](../Docs/AutoDimension-Walls.md).
+
 ## Structure
 
 ```text
