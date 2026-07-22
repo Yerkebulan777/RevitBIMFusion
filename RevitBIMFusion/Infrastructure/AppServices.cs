@@ -79,40 +79,20 @@ public static class AppServices
     {
         if (type == typeof(WorkerCommandHandler))
         {
-            // WorkerCommandHandler является боевым хендлером, который использует TaskExecutor.
             return new WorkerCommandHandler(_executor!, LoggerFactory.CreateLogger<WorkerCommandHandler>());
         }
 
         if (type == typeof(AutoDimensiondHandler))
         {
-            // AutoDimensiondHandler не использует WorkerCommandHandler, поэтому создаём его напрямую.
             return new AutoDimensiondHandler(LoggerFactory.CreateLogger<AutoDimensiondHandler>());
         }
 
-        return ResolveTestHandler(type);
-    }
-
-    /// <summary>Резолвит тестовые хендлеры экспорта; каждый оборачивает боевой WorkerCommandHandler.</summary>
-    private static object ResolveTestHandler(Type type)
-    {
-        WorkerCommandHandler worker = new(_executor!, LoggerFactory.CreateLogger<WorkerCommandHandler>());
-
-        return type switch
+        if (type == typeof(TestExportCommandHandler))
         {
-            _ when type == typeof(TestExportCommandHandler<PdfMarker>) =>
-                new TestExportCommandHandler<PdfMarker>(worker, LoggerFactory.CreateLogger<TestExportCommandHandler<PdfMarker>>()),
-            _ when type == typeof(TestExportCommandHandler<DwgMarker>) =>
-                new TestExportCommandHandler<DwgMarker>(worker, LoggerFactory.CreateLogger<TestExportCommandHandler<DwgMarker>>()),
-            _ when type == typeof(TestExportCommandHandler<NwcMarker>) =>
-                new TestExportCommandHandler<NwcMarker>(worker, LoggerFactory.CreateLogger<TestExportCommandHandler<NwcMarker>>()),
-            _ when type == typeof(TestExportCommandHandler<IfcMarker>) =>
-                new TestExportCommandHandler<IfcMarker>(worker, LoggerFactory.CreateLogger<TestExportCommandHandler<IfcMarker>>()),
-            _ when type == typeof(TestExportCommandHandler<DataMarker>) =>
-                new TestExportCommandHandler<DataMarker>(worker, LoggerFactory.CreateLogger<TestExportCommandHandler<DataMarker>>()),
-            _ => throw new InvalidOperationException($"Unknown handler type: {type}")
-        };
+            WorkerCommandHandler worker = new(_executor!, LoggerFactory.CreateLogger<WorkerCommandHandler>());
+            return new TestExportCommandHandler(worker, LoggerFactory.CreateLogger<TestExportCommandHandler>());
+        }
+
+        throw new InvalidOperationException($"Unknown handler type: {type}");
     }
-
-
-
 }

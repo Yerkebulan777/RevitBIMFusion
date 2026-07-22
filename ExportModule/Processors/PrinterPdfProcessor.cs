@@ -1,6 +1,5 @@
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
-using CommonUtils.Diagnostics;
 using CommonUtils.FileSystem;
 using CommonUtils.Helpers;
 using ExportModule.Core;
@@ -10,6 +9,7 @@ using ExportModule.Services;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
 using RevitUtils.Models;
+using System.Text;
 
 using SysPaperSize = System.Drawing.Printing.PaperSize;
 
@@ -27,7 +27,8 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
 
         if (queue is not null)
         {
-            var errors = new ErrorCollector();
+            var errors = new StringBuilder();
+            int errorCount = 0;
 
             VirtualPrinterBase printer = queue.Printer;
 
@@ -41,19 +42,19 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
             {
                 foreach (SheetFormatGroup group in groups)
                 {
-                    PrintFormatGroup(uidoc, printer.VirtualPrinterName, group, tempDir, errors, request.IsColorEnabled);
+                    PrintFormatGroup(uidoc, printer.VirtualPrinterName, group, tempDir, errors, ref errorCount, request.IsColorEnabled);
                 }
 
                 var printed = sheets.Where(s => s.TempFilePath is not null).ToList();
 
                 if (printed.Count == 0)
                 {
-                    return ExportResult.Failure($"No sheets printed. {errors.ToStringWithSummary("All groups failed")}");
+                    return ExportResult.Failure($"No sheets printed. {FormatErrors(errors, errorCount, "All groups failed")}");
                 }
 
                 List<SheetModel> ordered = SheetModelHelper.OrderByBrowser(uidoc.Document, printed);
 
-                return MergeAndReturn(request, ordered, errors, printed.Count, sheets.Count);
+                return MergeAndReturn(request, ordered, errors, errorCount, printed.Count, sheets.Count);
             }
             finally
             {
@@ -82,7 +83,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
     }
 
 
-    private void PrintFormatGroup(UIDocument uidoc, string printerName, SheetFormatGroup group, string tempPath, ErrorCollector errors, bool isColorEnabled)
+    private void PrintFormatGroup(UIDocument uidoc, string printerName, SheetFormatGroup group, string tempPath, StringBuilder errors, ref int errorCount, bool isColorEnabled)
     {
         if (manager.GetOrCreatePaperSize(printerName, group, out SysPaperSize? paperSize))
         {
@@ -92,13 +93,13 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
 
             if (result.IsFailed)
             {
-                errors.AddError("Format {0}: {1} error(s): {2}", group.Format.Name, result.Errors.Count, result.Errors.ToString());
+                AppendError(errors, ref errorCount, "Format {0}: {1} error(s): {2}", group.Format.Name, result.ErrorCount, result.Errors);
             }
 
             return;
         }
 
-        errors.AddError("Format {0}: paper size unavailable.", group.Format.Name);
+        AppendError(errors, ref errorCount, "Format {0}: paper size unavailable.", group.Format.Name);
         logger.LogWarning("Format {Format}: paper size unavailable", group.Format.Name);
     }
 
@@ -125,7 +126,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
     }
 
 
-    private ExportResult MergeAndReturn(ExportRequest request, List<SheetModel> ordered, ErrorCollector errors, int printedCount, int totalCount)
+    private ExportResult MergeAndReturn(ExportRequest request, List<SheetModel> ordered, StringBuilder errors, int errorCount, int printedCount, int totalCount)
     {
         string finalPath = request.OutputFilePath!;
 
@@ -136,9 +137,18 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
             return ExportResult.Success(finalPath);
         }
 
-        return ExportResult.Failure($"PDF merge failed: {totalCount} total / {printedCount} printed / 0 merged " + errors.ToStringWithSummary("Merge failed"));
+        return ExportResult.Failure($"PDF merge failed: {totalCount} total / {printedCount} printed / 0 merged " + FormatErrors(errors, errorCount, "Merge failed"));
     }
 
 
+    private static void AppendError(StringBuilder errors, ref int errorCount, string format, params object?[] args)
+    {
+        _ = errors.AppendFormat(System.Globalization.CultureInfo.InvariantCulture, format, args);
+        _ = errors.AppendLine();
+        errorCount++;
+    }
 
+
+    private static string FormatErrors(StringBuilder errors, int errorCount, string summary) =>
+        errorCount == 0 ? summary : summary + Environment.NewLine + errors;
 }

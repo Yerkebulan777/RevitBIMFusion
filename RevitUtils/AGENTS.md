@@ -2,7 +2,19 @@
 
 > [`CODESTYLEGUIDE.md`](../CODESTYLEGUIDE.md)
 
-Stateless Revit API helpers. **Do not delete files** in `Commands/`, `Helpers/`, `Failures/`, `Models/` — stable layer for R2019–R2026.
+Stateless Revit API helpers — **стабилизационный слой для Revit 2019–2026**.
+
+## Do Not Delete — Files or Methods
+
+**RevitUtils — frozen zone.** Даже если grep не находит вызовов, код здесь остаётся на месте: он может понадобиться другим проектам, старым веткам или будущим фичам.
+
+| Запрещено | Разрешено |
+|-----------|-----------|
+| Удалять файлы в `Commands/`, `Helpers/`, `Failures/`, `Models/`, `Hosting/` | Редактировать тела методов (fix, refactor, null-checks, logging) |
+| Удалять методы (public, internal, private) — «мёртвые» тоже | Добавлять новые методы и `#if REVIT20xx`-ветки |
+| Переименовывать классы/методы без `[Obsolete]` + forwarding shim | Помечать `[Obsolete]` + shim при необходимости обратной совместимости |
+
+> Ponytail-audit / «bloat review»: находки в `RevitUtils/` **не применять** (не удалять файлы и методы). Чистить можно другие модули; здесь — только правки существующего кода.
 
 **Before new code:** check [Nice3point.RevitExtensions](https://github.com/Nice3point/RevitExtensions) (`FindParameter`, `CollectElements`, `ToMillimeters`, …). Modules call RevitUtils, not raw Revit patterns.
 
