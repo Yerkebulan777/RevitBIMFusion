@@ -68,13 +68,51 @@ public class VectorHelper
 
     // Векторы нормализованы у всех вызывающих, поэтому |a×b| = sin(угол между ними);
     // сравнение с sin(5°) заменяет прежний точный (IsZeroLength) допуск на угловой,
-    // как уже сделано для кластеризации осей в GridDirectionClusterer.
+    // как сделано для кластеризации стен по направлению в WallCollinearClusterer.
     public static bool IsParallel(XYZ vectorA, XYZ vectorB) =>
         vectorA.CrossProduct(vectorB).GetLength() < Math.Sin(ParallelToleranceRad);
 
     /// <summary>Расстояние от точки до бесконечной прямой (направление должно быть нормализовано).</summary>
     public static double DistanceToLine(XYZ point, XYZ lineOrigin, XYZ lineDirection) =>
         (point - lineOrigin).CrossProduct(lineDirection).GetLength();
+
+    /// <summary>Пересекаются ли два отрезка в плоскости XY (Z игнорируется; колинеарное наложение учитывается).</summary>
+    public static bool SegmentsIntersect2D(XYZ a1, XYZ a2, XYZ b1, XYZ b2)
+    {
+        double d1 = Orient(b1, b2, a1);
+        double d2 = Orient(b1, b2, a2);
+        double d3 = Orient(a1, a2, b1);
+        double d4 = Orient(a1, a2, b2);
+
+        if (((d1 > Epsilon && d2 < -Epsilon) || (d1 < -Epsilon && d2 > Epsilon)) &&
+            ((d3 > Epsilon && d4 < -Epsilon) || (d3 < -Epsilon && d4 > Epsilon)))
+        {
+            return true;
+        }
+
+        // Колинеарные случаи — проверяем наложение проекций на обе оси.
+        if (Math.Abs(d1) <= Epsilon && OnBox(a1, a2, b1))
+            return true;
+        if (Math.Abs(d2) <= Epsilon && OnBox(a1, a2, b2))
+            return true;
+        if (Math.Abs(d3) <= Epsilon && OnBox(b1, b2, a1))
+            return true;
+        if (Math.Abs(d4) <= Epsilon && OnBox(b1, b2, a2))
+            return true;
+
+        return false;
+
+        // WHY: 2D orientation test — знак векторного произведения в плоскости XY.
+        static double Orient(XYZ p, XYZ q, XYZ r) =>
+            (q.X - p.X) * (r.Y - p.Y) - (q.Y - p.Y) * (r.X - p.X);
+
+        // WHY: точка r внутри габаритного прямоугольника отрезка pq — нужно при колинеарности.
+        static bool OnBox(XYZ p, XYZ q, XYZ r) =>
+            Math.Min(p.X, q.X) - Epsilon <= r.X && r.X <= Math.Max(p.X, q.X) + Epsilon &&
+            Math.Min(p.Y, q.Y) - Epsilon <= r.Y && r.Y <= Math.Max(p.Y, q.Y) + Epsilon;
+    }
+
+    private const double Epsilon = 1e-9;
 
     /// <summary>Каноническая форма направления оси в XY: (x,y,0) с x≥0; при x≈0 — y≥0. Оси двунаправленные.</summary>
     public static XYZ CanonicalGridDirection(XYZ dir)

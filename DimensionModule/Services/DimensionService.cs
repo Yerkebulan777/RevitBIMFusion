@@ -10,11 +10,10 @@ public static class DimensionService
 {
     private const double OffsetMm = 1200.0;
 
-    public static bool TryCreateChain(Document doc, View view, IList<Element> elements, Line gridLine, ILogger? logger = null)
+    public static bool TryCreateChain(Document doc, View view, IList<Element> elements, XYZ wallAxis, ILogger? logger = null)
     {
-        // Ось направления берём из самой оси Grid — единственный источник истины,
-        // чтобы вызывающий код не дублировал канонизацию направления.
-        XYZ wallAxis = VectorHelper.CanonicalGridDirection(gridLine.Direction);
+        // wallAxis приходит из кластеризатора (канонический вектор направления стен кластера) —
+        // единственный источник истины, вызывающий код не дублирует канонизацию.
 
         // Грани цепочки: (Reference, Projection). Reference — что размечаем (наружная грань стены).
         // Projection — координата вдоль wallAxis (вдоль самой оси/стены), а не поперёк —
@@ -27,16 +26,14 @@ public static class DimensionService
 
         double offset = UnitManager.MmToFoot(OffsetMm);
 
-        XYZ gridPoint = gridLine.GetEndPoint(0);
-        // Проекция точки оси на outwardAxis — координата, "поперёк" которой лежит сама ось Grid.
-        // Нужна как опорная плоскость: линия размера строится на самой оси, а не где попало.
-        double gridOffsetCoord = gridPoint.DotProduct(outwardAxis);
-
         // Знак направления "наружу" определяем один раз по первой подходящей стене:
         // Wall.Orientation — нормаль стены с учётом Flip, всегда указывает наружу от здания.
-        // Сравниваем её с outwardAxis, чтобы понять, в какую из двух сторон отступать от оси.
+        // Сравниваем её с outwardAxis, чтобы понять, в какую из двух сторон отступать от стен.
         double outwardSign = 0;
         int skippedNoFace = 0;
+        // Середины стен кластера — нужны после цикла, чтобы вычислить координату "поперёк"
+        // линии размера (стены колинеарны, их смещения вдоль outwardAxis почти равны).
+        List<XYZ> midPoints = [];
 
         foreach (Element element in elements)
         {
@@ -52,6 +49,8 @@ public static class DimensionService
                         outwardSign = wall.Orientation.DotProduct(outwardAxis) >= 0 ? 1.0 : -1.0;
                         logger?.LogDebug("Outward sign resolved to {Sign} from first wall {Id}", outwardSign, wall.Id);
                     }
+
+                    midPoints.Add(line.Evaluate(0.5, true));
 
                     IList<Reference> faces = HostObjectUtils.GetSideFaces(wall, ShellLayerType.Exterior);
 
@@ -87,10 +86,16 @@ public static class DimensionService
             double span = entries[^1].Projection - entries[0].Projection;
             double alongMid = (entries[0].Projection + entries[^1].Projection) / 2.0;
 
+            // WHY: стены кластера колинеарны, их смещения вдоль outwardAxis почти равны;
+            // берём среднее как опорную координату "поперёк" — на ней лежит линия размера.
+            double wallOffsetCoord = midPoints.Count == 0
+                ? 0
+                : midPoints.Average(p => p.DotProduct(outwardAxis));
+
             // wallAxis и outwardAxis — единичные и взаимно перпендикулярные векторы в плоскости XY,
-            // поэтому точку на самой оси можно восстановить их суммой напрямую (ортонормированный базис),
+            // поэтому точку на линии стен можно восстановить их суммой напрямую (ортонормированный базис),
             // взяв высоту вида, чтобы линия размера легла в плоскости этого плана.
-            XYZ axisPoint = (wallAxis * alongMid) + (outwardAxis * gridOffsetCoord) + (XYZ.BasisZ * view.Origin.Z);
+            XYZ axisPoint = (wallAxis * alongMid) + (outwardAxis * wallOffsetCoord) + (XYZ.BasisZ * view.Origin.Z);
 
             // Отступаем от точки на оси наружу (outwardSign) на offset (1200 мм) —
             // так линия размера ляжет параллельно оси, снаружи здания, не пересекая стены.

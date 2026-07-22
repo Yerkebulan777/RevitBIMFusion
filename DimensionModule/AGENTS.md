@@ -2,38 +2,36 @@
 
 > Code conventions and priorities: [`CODESTYLEGUIDE.md`](../CODESTYLEGUIDE.md).
 
-Automatically places dimension chains on a Floor Plan view along exterior wall faces selected by proximity to extreme grids. One algorithm, one coordinator.
+Automatically places dimension chains on a Floor Plan view along exterior wall faces, grouped by collinearity (one chain per straight run of perimeter walls, independent of grids). One algorithm, one coordinator.
 
 ## Structure
 
 ```text
 DimensionModule/
 ├── Core/
-│   ├── DimensionResult.cs            # Success(chainsCreated)/Failure(message) — returned by Execute
-│   └── PlanDimensionCoordinator.cs   # preflight (Floor Plan, has Grids/Walls) + orchestration + transaction
+│   └── PlanDimensionCoordinator.cs     # preflight (Floor Plan, has walls) + orchestration + transaction
 └── Services/
-    ├── GridDirectionClusterer.cs     # groups Grid elements by direction (clustering, supports skewed grids)
-    ├── ExtremeGridFinder.cs          # extreme grids = min/max projection onto perpendicular per cluster
-    ├── WallGridMatcher.cs            # walls parallel to and within tolerance of a single grid axis
-    └── DimensionService.cs           # dimension chain along exterior wall faces
+    ├── WallPerimeterFilter.cs          # ray-escape test: keeps only walls on the building's outer perimeter
+    ├── WallCollinearClusterer.cs       # groups perimeter walls by direction, then by perpendicular offset (collinear runs)
+    └── DimensionService.cs             # dimension chain along exterior wall faces of one collinear group
 ```
 
 ## Algorithm
 
-Grids define the building extent, not their endpoints (grids may extend beyond the plan). One dimension chain is built **per individual extreme grid** (per exterior axis), never merged across grids:
+Walls define the building extent, not grids. One dimension chain is built **per collinear group of perimeter walls** — every straight run of the facade gets its own chain, so L/T/U-shaped and stepped perimeters are fully covered (a known limitation of the earlier grid-anchored approach, which silently dropped walls not near an extreme grid).
 
-1. `GridDirectionClusterer.Cluster` — buckets grids by canonical direction in XY (`VectorHelper.CanonicalGridDirection` + `XYZ.AngleTo`, 5° tolerance). Curved grids are skipped. Supports rectangular, L/T/U, and skewed-axis layouts.
-2. `ExtremeGridFinder.Find` — per cluster, picks min/max projection of grid point onto the perpendicular axis → 2 extreme grids per direction (4 for orthogonal building, 6+ for skewed). Returns a flat list of extreme grids.
-3. `PlanDimensionCoordinator.Execute` iterates that flat list one grid at a time. For each grid: `WallGridMatcher.Find` filters walls from the view against just that grid (`VectorHelper.IsParallel(wallDir, gridDir)` and `VectorHelper.DistanceToLine(wallMid, gridLine, gridDir) ≤ 1000 mm`), then one chain is built via `DimensionService.TryCreateChain(doc, view, walls, gridLine, logger)`.
+1. `WallPerimeterFilter.Filter` — for each linear wall, shoots a ray from the wall midpoint along `Wall.Orientation` (Revit's flip-aware exterior normal) and keeps the wall iff the ray reaches the building's bounding box without intersecting another wall (`VectorHelper.SegmentsIntersect2D`). Ray length = diagonal of the walls' bounding box (falls back to a fixed 10 m if deggenerate). Interior walls are filtered out geometrically — no `WallType.Function` dependency. `// ponytail:` ceiling: a wall whose outward normal points into a large opening could pass falsely; correct for typical orthogonal plans.
+2. `WallCollinearClusterer.Cluster` — two-level grouping: (a) by canonical direction (`VectorHelper.CanonicalGridDirection` + `IsParallel`, 5° tolerance), (b) within a direction, sorted by midpoint·perpendicular and cut into runs where the gap exceeds `CollinearGapMm` (200 mm). Each resulting run is a set of walls on the same straight line.
+3. `PlanDimensionCoordinator.Execute` iterates the clusters; for each run of ≥2 walls it calls `DimensionService.TryCreateChain(doc, view, walls, direction, logger)` inside a single transaction.
 
-`Execute` returns a `DimensionResult` (`IsSuccess`, `Message`, `ChainsCreated`) instead of swallowing outcome internally: `Failure(message)` on the grid-count precondition or a caught exception, `Success(chainsCreated)` otherwise (`chainsCreated` may be 0 — that's still success, just nothing matched). `AutoDimensiondHandler` maps this straight onto its `Result`/`out string message` contract.
+`Execute` returns `bool` and surfaces outcome via `TaskDialog`: failure if no perimeter walls (≥2 required) or on caught exception; otherwise reports the number of chains created.
 
-`DimensionService.TryCreateChain` derives `wallAxis` itself from `gridLine` (`VectorHelper.CanonicalGridDirection(gridLine.Direction)` — single source of truth, not passed in by the caller) and runs the dimension line **parallel to the grid axis** (`wallAxis`), not perpendicular to it:
-- Resolves each wall's exterior face via `HostObjectUtils.GetSideFaces(wall, ShellLayerType.Exterior)` and projects its midpoint onto `wallAxis` to order entries and compute the chain's span along the axis.
-- `outwardAxis = XYZ.BasisZ.CrossProduct(wallAxis)` (in-plane 90° rotation) is used only to push the dimension line outward from the grid — the sign (which side is "outside") comes from `Wall.Orientation` (Revit's flip-aware exterior normal) dotted with `outwardAxis`.
-- The dimension line's base point is reconstructed on the grid axis itself (`wallAxis`/`outwardAxis` form an orthonormal XY basis), then offset outward by `DimensionService.OffsetMm` (1200 mm) — anchored to the grid, not to `view.Origin`.
+`DimensionService.TryCreateChain(doc, view, elements, wallAxis, logger)` receives `wallAxis` (canonical direction of the cluster) from the caller — single source of truth, no internal re-derivation — and runs the dimension line **parallel to the walls**:
+- Resolves each wall's exterior face via `HostObjectUtils.GetSideFaces(wall, ShellLayerType.Exterior)` and projects its midpoint onto `wallAxis` to order entries and compute the chain's span.
+- `outwardAxis = XYZ.BasisZ.CrossProduct(wallAxis)` (in-plane 90° rotation) is used only to push the dimension line outward. The offset coordinate across the axis comes from the cluster walls' midpoints (they are collinear, so their perpendicular offsets agree), replacing the earlier grid-anchored coordinate. The sign (which side is "outside") comes from `Wall.Orientation` dotted with `outwardAxis`.
+- The dimension line's base point is reconstructed from `wallAxis`/`outwardAxis` (orthonormal XY basis) at the view's height, then offset outward by `DimensionService.OffsetMm` (1200 mm).
 
-v1 limitations: no view-selection parameter (ribbon uses `ActiveView`), no de-duplication of previously placed auto-dimensions, curved grids/walls are skipped, fixed offset constant (`DimensionService.OffsetMm = 1200.0`) — no configurable parameters yet.
+v2 limitations: no view-selection parameter (ribbon uses `ActiveView`), no de-duplication of previously placed auto-dimensions, curved walls are skipped, perimeter detection is ray-escape (heuristic, see above), fixed offset constant (`DimensionService.OffsetMm = 1200.0`) — no configurable parameters yet.
 
 ## Entry Points
 
@@ -44,4 +42,4 @@ v1 limitations: no view-selection parameter (ribbon uses `ActiveView`), no de-du
 There is no request type yet — `PlanDimensionCoordinator.Execute(ViewPlan view)` takes only the view. To add a configurable parameter (e.g. a non-default offset):
 
 1. Add it as a parameter on `PlanDimensionCoordinator.Execute` (or introduce a `DimensionRequest` record in `Core/` once there's more than one optional field to thread through).
-2. Pass it down to `DimensionService.TryCreateChain` (replacing the `OffsetMm` constant) or `WallGridMatcher.Find` (replacing the proximity constant), whichever it affects.
+2. Pass it down to `DimensionService.TryCreateChain` (replacing the `OffsetMm` constant), or `WallCollinearClusterer.Cluster` (replacing `CollinearGapMm`), or `WallPerimeterFilter.Filter` (if a sensitivity knob is ever needed), whichever it affects.
