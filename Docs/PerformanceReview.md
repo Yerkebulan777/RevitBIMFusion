@@ -1,6 +1,6 @@
 # Обзор производительности (Revit API + .NET)
 
-Дата анализа: 2026-07-17. Обновлено: 2026-07-23 (п. 3 — актуальное состояние `PrepareSheetLayout` без crop). Область: горячие
+Дата анализа: 2026-07-17. Обновлено: 2026-07-23 (п. 3 — `TryPrepareSheetLayout`, print pipeline). Область: горячие
 пути экспорта (PDF/NWC/DATA), хелперы Revit API, логирование. Приоритеты проекта (стабильность → простота →
 производительность) учтены: реализованы только правки, не усложняющие код и без изменения публичного поведения
 для вызывающего кода (сигнатуры Revit-команд, форматы вывода — без изменений).
@@ -69,12 +69,7 @@
 Штамп и его bounding box ищутся один раз, обрезка viewport'ов и скрытие элементов шли в одной транзакции.
 Скрытие элементов обёрнуто в собственный `try/catch` *внутри* транзакции (best-effort).
 
-**Актуально (2026-07-23):** подрезка CropBox viewport'ов **убрана** — пересчёт обрезки скрывал содержимое видов
-узлов в PDF. Публичный API — `TitleBlockHelper.PrepareSheetLayout(doc, sheet, logger) → CropResult`; одна транзакция
-`"Prepare sheet layout"`: отладочные рамки viewport'ов (`DrawDebugBoundsForViewports`) + скрытие элементов за
-штампом (`TryHideElementsOutsideTitleblock`). **CropBox видов не меняется.** Вызов — из
-`SheetPrintHelper.TryPrintSheetToFile`; `doc.Regenerate()` после layout — в `SheetPrintHelper`, не внутри
-`TitleBlockHelper`.
+**Актуально (2026-07-23):** crop убран — пересчёт обрезки скрывал узлы в PDF. API — `TryPrepareSheetLayout(..., out failureReason)`: hide за bbox title block, одна транзакция `"Prepare sheet layout"`. Один `Regenerate` и zoom (`TryZoomToRectangle` / `TryZoomSheetNative`) — в `SheetPrintHelper`; `PrintRange.Current`, Zoom 100% — в `PrintSettingsManager` на группу формата. **CropBox видов не меняется.**
 
 ## 4. ElementDataExporter — параметры и типы на каждый элемент (средний)
 
@@ -170,7 +165,7 @@ temp-файле вместо аккуратного пропуска листа 
 - `GetElementCount()` вместо LINQ `Count()` в `ExportCoordinator.CanExport` — нативный подсчёт.
 - Быстрые фильтры (`OfClass`, `OfCategory`, `ElementMulticategoryFilter`) стоят до медленных LINQ-фильтров.
 - `SheetModelHelper.GetTitleBlocksBySheetId` — один коллектор + словарь вместо поиска штампа на каждый лист
-  (используется при сборе `SheetModel`; `TitleBlockHelper.PrepareSheetLayout` ищет штамп отдельно — специфично
+  (используется при сборе `SheetModel`; `TitleBlockHelper.TryPrepareSheetLayout` ищет штамп отдельно — специфично
   для конкретного листа при печати, объединение с этим словарём не делалось, см. п. 3).
 - `ElementDataAggregator` — чистая группировка через `Dictionary.TryGetValue`, без LINQ `GroupBy`-аллокаций.
 - `StringBuilder` в форматировании логов и Markdown; структурированное логирование без ручной конкатенации.
@@ -196,8 +191,7 @@ temp-файле вместо аккуратного пропуска листа 
 - Сборка: `dotnet build -c Debug.R19` (net47/Revit 2019), `Debug.R23` (net48/Revit 2023), `Debug.R26`
   (net8.0-windows/Revit 2026) — все три прошли без ошибок и предупреждений.
 - Публичные сигнатуры, видимые за пределами затронутых файлов, не менялись, кроме внутреннего API
-  `TitleBlockHelper` (слияние `CropViewportsToTitleblock` + `HideElementsOutsideTitleblock` →
-  `CropAndHideOutsideTitleblock`; позже crop убран → `PrepareSheetLayout`) и конструктора `SheetBrowserComparer`
+  `TitleBlockHelper` (→ `TryPrepareSheetLayout`; legacy — `#if LEGACY_REVIT_UTILS_API`) и конструктора `SheetBrowserComparer`
   (добавлен параметр `sheets`) — единственный вызывающий код в каждом случае найден и обновлён.
 - Ручного прогона в Revit (печать реальной модели, генерация DATA-отчёта) в рамках этой сессии не делалось —
   агент работает без доступа к запущенному Revit. Рекомендуется прогнать `Debug.R25`/`Debug.R26` с реальным
