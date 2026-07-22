@@ -22,8 +22,8 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         if (extremeGrids.Count < 3)
         {
             string errorMsg = "На виде найдено менее 3 крайних осей.";
-            logger.LogWarning(errorMsg);
             TaskDialog.Show("AutoDimension", errorMsg);
+            logger.LogWarning(errorMsg);
             return false;
         }
 
