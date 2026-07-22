@@ -41,7 +41,7 @@ public static class TitleBlockHelper
 
             foreach (ElementId vpId in sheet.GetAllViewports())
             {
-                croppedAny |= ProcessViewportCrop(doc, vpId, tbBox);
+                croppedAny |= ProcessViewportCrop(doc, vpId, tbBox, sheet);
             }
 
             if (croppedAny)
@@ -74,7 +74,7 @@ public static class TitleBlockHelper
         }
     }
 
-    private static bool ProcessViewportCrop(Document doc, ElementId vpId, BoundingBoxXYZ tbBox)
+    private static bool ProcessViewportCrop(Document doc, ElementId vpId, BoundingBoxXYZ tbBox, ViewSheet sheet)
     {
         if (doc.GetElement(vpId) is not Viewport vp)
         {
@@ -98,6 +98,9 @@ public static class TitleBlockHelper
         }
 
         Outline vpOutline = vp.GetBoxOutline();
+
+        DrawDebugBounds(doc, sheet, vpOutline);
+
         if (!TryGetSheetIntersection(tbBox, vpOutline, out XYZ sheetMin, out XYZ sheetMax))
         {
             return false;
@@ -223,6 +226,65 @@ public static class TitleBlockHelper
             .OfClass(typeof(FamilyInstance))
             .Cast<FamilyInstance>()
             .FirstOrDefault();
+    }
+
+    private static void DrawDebugBounds(Document doc, ViewSheet sheet, Outline vpOutline)
+    {
+        GraphicsStyle redStyle = GetOrCreateDebugBoundsStyle(doc);
+
+        XYZ min = vpOutline.MinimumPoint;
+        XYZ max = vpOutline.MaximumPoint;
+
+        XYZ p1 = new(min.X, min.Y, 0);
+        XYZ p2 = new(max.X, min.Y, 0);
+        XYZ p3 = new(max.X, max.Y, 0);
+        XYZ p4 = new(min.X, max.Y, 0);
+
+        Line[] edges =
+        [
+            Line.CreateBound(p1, p2),
+            Line.CreateBound(p2, p3),
+            Line.CreateBound(p3, p4),
+            Line.CreateBound(p4, p1),
+        ];
+
+        foreach (Line edge in edges)
+        {
+            DetailCurve detailCurve = doc.Create.NewDetailCurve(sheet, edge);
+            detailCurve.LineStyle = redStyle;
+        }
+    }
+
+    private static GraphicsStyle GetOrCreateDebugBoundsStyle(Document doc)
+    {
+        const string styleName = "RBF Debug Bounds (red)";
+
+        Category linesCat = doc.Settings.Categories.get_Item(BuiltInCategory.OST_Lines);
+
+        Category? redCat = null;
+        foreach (Category subCat in linesCat.SubCategories)
+        {
+            if (subCat.Name == styleName)
+            {
+                redCat = subCat;
+                break;
+            }
+        }
+
+        bool isNew = redCat is null;
+        redCat ??= doc.Settings.Categories.NewSubcategory(linesCat, styleName);
+        redCat.LineColor = new Color(255, 0, 0);
+        redCat.SetLineWeight(16, GraphicsStyleType.Projection);
+
+        if (isNew)
+        {
+            // NewSubcategory не гарантирует, что GraphicsStyle материализован в этой же
+            // транзакции без Regenerate() — без этого GetGraphicsStyle ниже может вернуть
+            // null, а присвоение LineStyle = null роняет транзакцию.
+            doc.Regenerate();
+        }
+
+        return redCat.GetGraphicsStyle(GraphicsStyleType.Projection);
     }
 
     private static bool TryGetSheetIntersection(BoundingBoxXYZ tbBox, Outline vpOutline, out XYZ min, out XYZ max)
