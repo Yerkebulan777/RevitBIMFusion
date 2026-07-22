@@ -116,7 +116,10 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
         // Открываем лист как активный вид и закрываем прочие открытые виды:
         // нерегенерированные графики в невидимых видах при печати искажаются/не отрисовываются.
         ViewHelper.OpenView(uidoc, viewSheet, logger);
-        doc.Regenerate();
+
+        // Regenerate() вне транзакции падает с "Modification of the document is forbidden",
+        // если до этого (например, настройка PrintManager) остались непримененные изменения.
+        TransactionHelper.CreateTransaction(doc, "Regenerate before crop", () => doc.Regenerate());
 
         CropResult crop = TitleBlockHelper.CropAndHideOutsideTitleblock(doc, viewSheet, logger);
 
@@ -126,7 +129,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
             return false;
         }
 
-        doc.Regenerate();
+        TransactionHelper.CreateTransaction(doc, "Regenerate after crop", () => doc.Regenerate());
 
         string safeNum = sheet.SheetNumber.GetSafeFileName();
         string safeName = sheet.SheetName.GetSafeFileName();

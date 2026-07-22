@@ -1,6 +1,7 @@
 using Autodesk.Revit.DB;
 using CommonUtils.Logging;
 using Microsoft.Extensions.Logging;
+using RevitUtils.Helpers;
 
 using SysPaperSize = System.Drawing.Printing.PaperSize;
 
@@ -46,10 +47,12 @@ public static class PrintSettingsManager
     }
 
 
-    /// <summary>Apply с проверкой забронированного принтера.</summary>
-    private static void ApplyWithInvariant(PrintManager printManager, string expectedPrinterName, Action reapplySettings)
+    /// <summary>Apply с проверкой забронированного принтера.
+    /// PrintManager.Apply() может фиксировать настройки печати в документе — требует открытой транзакции,
+    /// иначе следующий doc.Regenerate() падает с "Modification of the document is forbidden".</summary>
+    private static void ApplyWithInvariant(Document doc, PrintManager printManager, string expectedPrinterName, Action reapplySettings)
     {
-        printManager.Apply();
+        TransactionHelper.CreateTransaction(doc, "Apply print settings", printManager.Apply);
 
         if (!printManager.PrinterName.Equals(expectedPrinterName, StringComparison.OrdinalIgnoreCase))
         {
@@ -62,7 +65,7 @@ public static class PrintSettingsManager
 
             reapplySettings();
 
-            printManager.Apply();
+            TransactionHelper.CreateTransaction(doc, "Apply print settings after driver switch", printManager.Apply);
 
             if (!printManager.PrinterName.Equals(expectedPrinterName, StringComparison.OrdinalIgnoreCase))
             {
@@ -79,7 +82,7 @@ public static class PrintSettingsManager
     {
         SaveAs(doc, printManager, settingName);
 
-        ApplyWithInvariant(printManager, expectedPrinterName, () =>
+        ApplyWithInvariant(doc, printManager, expectedPrinterName, () =>
         {
             configureInSession();
             SaveAs(doc, printManager, settingName);
