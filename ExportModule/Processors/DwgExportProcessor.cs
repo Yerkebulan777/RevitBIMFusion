@@ -1,4 +1,5 @@
 using Autodesk.Revit.DB;
+using Autodesk.Revit.UI;
 using CommonUtils.FileSystem;
 using CommonUtils.Helpers;
 using ExportModule.Core;
@@ -33,8 +34,9 @@ public sealed class DwgExportProcessor(ILogger<DwgExportProcessor> logger, Sheet
     };
 
 
-    protected override ExportResult ExportCore(Document doc, IReadOnlyCollection<SheetModel> sheets, ExportRequest request)
+    protected override ExportResult ExportCore(UIDocument uidoc, IReadOnlyCollection<SheetModel> sheets, ExportRequest request)
     {
+        Document doc = uidoc.Document;
         logger.LogInformation("DWG start: {File}, {Count} sheets", request.RevitFileName, sheets.Count);
 
         string tempDir = DirectoryLocator.EnsureCreated(Path.Combine(Path.GetTempPath(), request.RevitFileName));

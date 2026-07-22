@@ -21,9 +21,9 @@ public abstract class SheetProcessorBase(ILogger logger) : IExportProcessor
 
         return sheets.Count == 0
             ? ExportResult.Failure("No valid sheets found")
-            : ExportCore(uidoc.Document, sheets, request);
+            : ExportCore(uidoc, sheets, request);
     }
 
-    protected abstract ExportResult ExportCore(Document doc, IReadOnlyCollection<SheetModel> sheets, ExportRequest request);
+    protected abstract ExportResult ExportCore(UIDocument uidoc, IReadOnlyCollection<SheetModel> sheets, ExportRequest request);
 
 }

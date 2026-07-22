@@ -1,4 +1,5 @@
 using Autodesk.Revit.DB;
+using Autodesk.Revit.UI;
 using DimensionModule.Services;
 using Microsoft.Extensions.Logging;
 using Nice3point.Revit.Extensions;
@@ -8,17 +9,22 @@ namespace DimensionModule.Core;
 
 public sealed class PlanDimensionCoordinator(ILogger logger)
 {
-    public DimensionResult Execute(ViewPlan view)
+    public bool Execute(ViewPlan view)
     {
         Document doc = view.Document;
 
         double proximity = UnitManager.MmToFoot(1000.0);
 
-        List<Grid> extremeGrids = CollectExtremeGrids(doc, view.Id);
+        var grids = doc.CollectElements(view.Id).OfClass<Grid>().Cast<Grid>().ToList();
+
+        List<Grid> extremeGrids = ExtremeGridFinder.Find(grids);
 
         if (extremeGrids.Count < 3)
         {
-            return DimensionResult.Failure("Fewer than 3 extreme grids found in the view; auto-dimension needs at least 2 grid directions.");
+            string errorMsg = "На виде найдено менее 3 крайних осей.";
+            logger.LogWarning(errorMsg);
+            TaskDialog.Show("AutoDimension", errorMsg);
+            return false;
         }
 
         var allWalls = doc.CollectElements(view.Id).OfClass<Wall>().Cast<Wall>().ToList();
@@ -34,24 +40,22 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
                 // своей оси, а не объединяется со стенами других осей того же направления.
                 foreach (Grid grid in extremeGrids)
                 {
-                    if (grid.Curve is not Line gridLine)
+                    if (grid.Curve is Line gridLine)
                     {
-                        continue;
-                    }
+                        List<Wall> walls = WallGridMatcher.Find(allWalls, grid, proximity);
 
-                    List<Wall> walls = WallGridMatcher.Find(allWalls, grid, proximity);
+                        if (walls.Count == 0)
+                        {
+                            continue;
+                        }
 
-                    if (walls.Count == 0)
-                    {
-                        continue;
-                    }
+                        var elements = walls.Cast<Element>().ToList();
 
-                    var elements = walls.Cast<Element>().ToList();
-
-                    if (DimensionService.TryCreateChain(doc, view, elements, gridLine, logger))
-                    {
-                        allDimmed.AddRange(walls);
-                        chainsCreated++;
+                        if (DimensionService.TryCreateChain(doc, view, elements, gridLine, logger))
+                        {
+                            allDimmed.AddRange(walls);
+                            chainsCreated++;
+                        }
                     }
                 }
 
@@ -60,7 +64,8 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
             logger.LogError(ex, "Auto-dimension failed for view {ViewName}", view.Name);
-            return DimensionResult.Failure($"Auto-dimension failed: {ex.Message}");
+            TaskDialog.Show("AutoDimension", $"Сбой автоматической простановки размеров: {ex.Message}");
+            return false;
         }
 
         if (chainsCreated > 0)
@@ -68,11 +73,14 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
             var uidoc = new Autodesk.Revit.UI.UIDocument(doc);
             uidoc.Selection.SetElementIds(allDimmed.Select(e => e.Id).ToList());
             logger.LogInformation("Auto-dimension completed successfully.");
+            TaskDialog.Show("AutoDimension", $"Создано размерных цепочек: {chainsCreated}.");
+        }
+        else
+        {
+            logger.LogInformation("No exterior wall chains matched; nothing was dimensioned.");
+            TaskDialog.Show("AutoDimension", "Не найдено подходящих наружных стен. Размеры не проставлены.");
         }
 
-        return DimensionResult.Success(chainsCreated);
+        return true;
     }
-
-    private static List<Grid> CollectExtremeGrids(Document doc, ElementId viewId) =>
-        ExtremeGridFinder.Find(doc.CollectElements(viewId).OfClass<Grid>().Cast<Grid>().ToList());
 }

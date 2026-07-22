@@ -16,29 +16,29 @@ public sealed class AutoDimensiondHandler(ILogger<AutoDimensiondHandler> logger)
 
         if (uidoc is null || uidoc.Document is not { IsValidObject: true })
         {
-            message = "No active document.";
+            message = "Нет активного документа.";
             logger.LogWarning(message);
             return Result.Failed;
         }
 
         if (uidoc.ActiveView is not ViewPlan viewPlan)
         {
-            message = $@"Active view is {uidoc.ActiveView?.Name}";
+            message = $"Активный вид — {uidoc.ActiveView?.Name}. Требуется вид плана.";
             logger.LogWarning(message);
             return Result.Failed;
         }
 
         var coordinator = new PlanDimensionCoordinator(logger);
-        DimensionResult result = coordinator.Execute(viewPlan);
+        bool success = coordinator.Execute(viewPlan);
 
-        message = result.Message;
-
-        if (!result.IsSuccess)
+        if (!success)
         {
+            message = "Не удалось автоматически проставить размеры.";
             logger.LogWarning(message);
             return Result.Failed;
         }
 
+        message = string.Empty;
         return Result.Succeeded;
     }
 

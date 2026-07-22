@@ -1,4 +1,5 @@
 using Autodesk.Revit.DB;
+using Autodesk.Revit.UI;
 using CommonUtils.Diagnostics;
 using CommonUtils.FileSystem;
 using CommonUtils.Helpers;
@@ -20,7 +21,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
     public override ExportType Type => ExportType.Pdf;
 
 
-    protected override ExportResult ExportCore(Document doc, IReadOnlyCollection<SheetModel> sheets, ExportRequest request)
+    protected override ExportResult ExportCore(UIDocument uidoc, IReadOnlyCollection<SheetModel> sheets, ExportRequest request)
     {
         using var queue = VirtualPrinterQueue.TryAcquire(logger, out string failureReason);
 
@@ -30,7 +31,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
 
             VirtualPrinterBase printer = queue.Printer;
 
-            string tempDir = SetupPrintManager(doc, printer, request);
+            string tempDir = SetupPrintManager(uidoc.Document, printer, request);
 
             logger.LogInformation("PDF temp directory: {TempDir}", tempDir);
 
@@ -40,7 +41,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
             {
                 foreach (SheetFormatGroup group in groups)
                 {
-                    PrintFormatGroup(doc, printer.VirtualPrinterName, group, tempDir, errors, request.IsColorEnabled);
+                    PrintFormatGroup(uidoc, printer.VirtualPrinterName, group, tempDir, errors, request.IsColorEnabled);
                 }
 
                 var printed = sheets.Where(s => s.TempFilePath is not null).ToList();
@@ -50,9 +51,9 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
                     return ExportResult.Failure($"No sheets printed. {errors.ToStringWithSummary("All groups failed")}");
                 }
 
-                List<SheetModel> ordered = SheetModelHelper.OrderByBrowser(doc, printed);
+                List<SheetModel> ordered = SheetModelHelper.OrderByBrowser(uidoc.Document, printed);
 
-                return MergeAndReturn(doc, request, ordered, errors, printed.Count, sheets.Count);
+                return MergeAndReturn(request, ordered, errors, printed.Count, sheets.Count);
             }
             finally
             {
@@ -81,13 +82,13 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
     }
 
 
-    private void PrintFormatGroup(Document doc, string printerName, SheetFormatGroup group, string tempPath, ErrorCollector errors, bool isColorEnabled)
+    private void PrintFormatGroup(UIDocument uidoc, string printerName, SheetFormatGroup group, string tempPath, ErrorCollector errors, bool isColorEnabled)
     {
         if (manager.GetOrCreatePaperSize(printerName, group, out SysPaperSize? paperSize))
         {
-            PrintSettingsManager.SetupPrintSetting(doc, group.Orientation, paperSize!, printerName, isColorEnabled);
+            PrintSettingsManager.SetupPrintSetting(uidoc.Document, group.Orientation, paperSize!, printerName, isColorEnabled);
 
-            SheetExportBatchResult result = service.ExportSheets(group.Sheets, sheet => TryPrintSingleSheet(sheet, doc, tempPath));
+            SheetExportBatchResult result = service.ExportSheets(group.Sheets, sheet => TryPrintSingleSheet(sheet, uidoc, tempPath));
 
             if (result.IsFailed)
             {
@@ -102,13 +103,20 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
     }
 
 
-    private bool TryPrintSingleSheet(SheetModel sheet, Document doc, string tempDir)
+    private bool TryPrintSingleSheet(SheetModel sheet, UIDocument uidoc, string tempDir)
     {
+        Document doc = uidoc.Document;
+
         if (doc.GetElement(sheet.ElementId) is not ViewSheet viewSheet)
         {
             logger.LogWarning("Sheet {SheetNumber}: print failed — sheet not found", sheet.SheetNumber);
             return false;
         }
+
+        // Открываем лист как активный вид и закрываем прочие открытые виды:
+        // нерегенерированные графики в невидимых видах при печати искажаются/не отрисовываются.
+        ViewHelper.OpenView(uidoc, viewSheet, logger);
+        doc.Regenerate();
 
         CropResult crop = TitleBlockHelper.CropAndHideOutsideTitleblock(doc, viewSheet, logger);
 
@@ -117,6 +125,8 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
             logger.LogWarning("Sheet {SheetNumber}: print failed — crop: {Reason}", sheet.SheetNumber, crop.FailureReason ?? "unknown");
             return false;
         }
+
+        doc.Regenerate();
 
         string safeNum = sheet.SheetNumber.GetSafeFileName();
         string safeName = sheet.SheetName.GetSafeFileName();
@@ -137,7 +147,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
     }
 
 
-    private ExportResult MergeAndReturn(Document doc, ExportRequest request, List<SheetModel> ordered, ErrorCollector errors, int printedCount, int totalCount)
+    private ExportResult MergeAndReturn(ExportRequest request, List<SheetModel> ordered, ErrorCollector errors, int printedCount, int totalCount)
     {
         string finalPath = request.OutputFilePath!;
 
