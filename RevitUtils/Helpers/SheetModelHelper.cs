@@ -150,7 +150,7 @@ public static class SheetModelHelper
             if (char.IsDigit(ch))
             {
                 hasDigit = true;
-                _ = normalized.Append(ch);
+                normalized.Append(ch);
             }
             else if (ch is '.' or ',')
             {
@@ -160,7 +160,7 @@ public static class SheetModelHelper
                 }
 
                 hasSeparator = true;
-                _ = normalized.Append('.');
+                normalized.Append('.');
             }
         }
 
