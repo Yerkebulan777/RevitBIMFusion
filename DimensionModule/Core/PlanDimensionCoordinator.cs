@@ -16,8 +16,9 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         double proximity = UnitManager.MmToFoot(1000.0);
 
         var grids = doc.CollectElements(view.Id).OfClass<Grid>().Cast<Grid>().ToList();
+        logger.LogInformation("View '{View}': collected {Grids} grids", view.Name, grids.Count);
 
-        List<Grid> extremeGrids = ExtremeGridFinder.Find(grids);
+        List<Grid> extremeGrids = ExtremeGridFinder.Find(grids, logger);
 
         if (extremeGrids.Count < 3)
         {
@@ -28,9 +29,11 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         }
 
         var allWalls = doc.CollectElements(view.Id).OfClass<Wall>().Cast<Wall>().ToList();
+        logger.LogInformation("Collected {Walls} walls", allWalls.Count);
 
         List<Element> allDimmed = [];
         int chainsCreated = 0;
+        int gridsSkipped = 0;
 
         try
         {
@@ -40,22 +43,28 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
                 // своей оси, а не объединяется со стенами других осей того же направления.
                 foreach (Grid grid in extremeGrids)
                 {
-                    if (grid.Curve is Line gridLine)
+                    if (grid.Curve is not Line gridLine)
                     {
-                        List<Wall> walls = WallGridMatcher.Find(allWalls, grid, proximity);
+                        gridsSkipped++;
+                        logger?.LogDebug("Grid '{Name}' is not linear — skipped", grid.Name);
+                        continue;
+                    }
 
-                        if (walls.Count == 0)
-                        {
-                            continue;
-                        }
+                    List<Wall> walls = WallGridMatcher.Find(allWalls, grid, proximity, logger);
 
-                        var elements = walls.Cast<Element>().ToList();
+                    if (walls.Count == 0)
+                    {
+                        gridsSkipped++;
+                        logger?.LogDebug("Grid '{Name}': no matching walls — skipped", grid.Name);
+                        continue;
+                    }
 
-                        if (DimensionService.TryCreateChain(doc, view, elements, gridLine, logger))
-                        {
-                            allDimmed.AddRange(walls);
-                            chainsCreated++;
-                        }
+                    var elements = walls.Cast<Element>().ToList();
+
+                    if (DimensionService.TryCreateChain(doc, view, elements, gridLine, logger))
+                    {
+                        allDimmed.AddRange(walls);
+                        chainsCreated++;
                     }
                 }
 
@@ -72,12 +81,13 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         {
             var uidoc = new Autodesk.Revit.UI.UIDocument(doc);
             uidoc.Selection.SetElementIds(allDimmed.Select(e => e.Id).ToList());
-            logger.LogInformation("Auto-dimension completed successfully.");
+            logger.LogInformation("Auto-dimension done: {Chains} chains, {Walls} walls dimmed, {Skipped} grids skipped",
+                chainsCreated, allDimmed.Count, gridsSkipped);
             TaskDialog.Show("AutoDimension", $"Создано размерных цепочек: {chainsCreated}.");
         }
         else
         {
-            logger.LogInformation("No exterior wall chains matched; nothing was dimensioned.");
+            logger.LogWarning("No exterior wall chains matched ({Skipped} grids skipped); nothing dimensioned", gridsSkipped);
             TaskDialog.Show("AutoDimension", "Не найдено подходящих наружных стен. Размеры не проставлены.");
         }
 

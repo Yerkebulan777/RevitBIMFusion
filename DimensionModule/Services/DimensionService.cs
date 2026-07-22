@@ -36,6 +36,7 @@ public static class DimensionService
         // Wall.Orientation — нормаль стены с учётом Flip, всегда указывает наружу от здания.
         // Сравниваем её с outwardAxis, чтобы понять, в какую из двух сторон отступать от оси.
         double outwardSign = 0;
+        int skippedNoFace = 0;
 
         foreach (Element element in elements)
         {
@@ -49,6 +50,7 @@ public static class DimensionService
                     {
                         // Если ещё не определили направление наружу, делаем это по первой попавшейся стене.
                         outwardSign = wall.Orientation.DotProduct(outwardAxis) >= 0 ? 1.0 : -1.0;
+                        logger?.LogDebug("Outward sign resolved to {Sign} from first wall {Id}", outwardSign, wall.Id);
                     }
 
                     IList<Reference> faces = HostObjectUtils.GetSideFaces(wall, ShellLayerType.Exterior);
@@ -61,9 +63,17 @@ public static class DimensionService
                         XYZ facePoint = line.Evaluate(0.5, true);
                         entries.Add((face, facePoint.DotProduct(wallAxis)));
                     }
+                    else
+                    {
+                        skippedNoFace++;
+                    }
                 }
             }
         }
+
+        logger?.LogDebug(
+            "Chain along [{X:F2},{Y:F2}]: {Entries} faces, skipped {Skipped} walls without exterior face",
+            wallAxis.X, wallAxis.Y, entries.Count, skippedNoFace);
 
         // Цепочка размера имеет смысл только когда есть минимум 2 грани для простановки между ними.
         // outwardSign всегда установлен вместе с первой попавшей в entries гранью (см. цикл выше).
@@ -104,12 +114,12 @@ public static class DimensionService
             }
 
             _ = doc.Create.NewDimension(view, dimLine, references);
-            logger?.LogInformation("Created wall dimension chain with {Count} references", entries.Count);
+            logger?.LogInformation("Created dimension chain: {Count} faces, span {Span:F2} ft, sign {Sign}", entries.Count, span, outwardSign);
 
             return true;
         }
 
-        logger?.LogDebug("Skipping wall chain: fewer than 2 exterior wall faces along this grid axis.");
+        logger?.LogDebug("Skipping wall chain: {Count} face(s) < 2 required", entries.Count);
         return false;
     }
 }

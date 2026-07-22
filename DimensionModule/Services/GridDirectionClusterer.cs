@@ -1,4 +1,5 @@
 using Autodesk.Revit.DB;
+using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
 
 namespace DimensionModule.Services;
@@ -8,7 +9,7 @@ public static class GridDirectionClusterer
 {
     private const double AngleToleranceRad = 5.0 * Math.PI / 180.0;
 
-    public static List<(XYZ Direction, List<Grid> Grids)> Cluster(IList<Grid> grids)
+    public static List<(XYZ Direction, List<Grid> Grids)> Cluster(IList<Grid> grids, ILogger? logger = null)
     {
         List<(XYZ Direction, List<Grid> Grids)> clusters = [];
 
@@ -31,6 +32,8 @@ public static class GridDirectionClusterer
                 clusters.Add((dir, [grid]));
             }
         }
+
+        logger?.LogDebug("Clustered {In} grids into {Out} direction clusters", grids.Count, clusters.Count);
         return clusters;
     }
 }

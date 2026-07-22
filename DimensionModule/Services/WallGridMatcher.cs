@@ -1,4 +1,5 @@
 using Autodesk.Revit.DB;
+using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
 
 namespace DimensionModule.Services;
@@ -6,16 +7,18 @@ namespace DimensionModule.Services;
 /// <summary>Подбирает стены, идущие параллельно заданной оси (Grid) и лежащие в пределах допуска от неё.</summary>
 public static class WallGridMatcher
 {
-    public static List<Wall> Find(IList<Wall> walls, Grid grid, double maxDist)
+    public static List<Wall> Find(IList<Wall> walls, Grid grid, double maxDist, ILogger? logger = null)
     {
         List<Wall> result = [];
         if (grid.Curve is not Line gl)
         {
+            logger?.LogDebug("Grid '{Name}' is not linear — skipped", grid.Name);
             return result;
         }
 
         XYZ gDir = gl.Direction.Normalize();
         XYZ gOrigin = gl.GetEndPoint(0);
+        int parallel = 0;
 
         foreach (Wall wall in walls)
         {
@@ -29,6 +32,7 @@ public static class WallGridMatcher
             {
                 continue;
             }
+            parallel++;
 
             XYZ wMid = wl.Evaluate(0.5, true);
             if (VectorHelper.DistanceToLine(wMid, gOrigin, gDir) <= maxDist)
@@ -36,6 +40,8 @@ public static class WallGridMatcher
                 result.Add(wall);
             }
         }
+
+        logger?.LogDebug("Grid '{Name}': {Matched}/{Parallel} parallel walls within tolerance", grid.Name, result.Count, parallel);
         return result;
     }
 }

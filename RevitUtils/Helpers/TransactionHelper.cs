@@ -17,6 +17,7 @@ public static class TransactionHelper
                 {
                     action?.Invoke();
                     _ = trx.Commit();
+                    logger?.LogInformation("Transaction '{Name}' committed successfully", name);
                 }
                 catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
                 {
@@ -28,6 +29,7 @@ public static class TransactionHelper
                     if (!trx.HasEnded())
                     {
                         _ = trx.RollBack();
+                        logger?.LogWarning("Transaction '{Name}' rolled back", name);
                     }
                 }
             }
@@ -35,7 +37,7 @@ public static class TransactionHelper
     }
 
     /// <summary>Проверяет, можно ли выполнить транзакцию в документе.</summary>
-    public static bool CanCreateTransaction(Document doc) => doc != null && doc.IsValidObject && !doc.IsReadOnly;
+    public static bool CanCreateTransaction(Document doc) => doc != null && doc.IsValidObject;
 
 
 
