@@ -37,6 +37,8 @@ public static class SheetPrintHelper
         failureReason = null;
         Document doc = uidoc.Document;
 
+        ViewHelper.LogSheetViewportDiagnostics(sheet, logger);
+
         foreach (View view in ViewHelper.GetPrintableSheetViews(sheet))
         {
             if (!ViewHelper.ActivateAndRefresh(uidoc, view, logger))

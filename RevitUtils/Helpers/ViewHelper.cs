@@ -355,6 +355,84 @@ public static class ViewHelper
         }
     }
 
+    /// <summary>Диагностика viewport'ов и размещённых видов на листе (отладка пустой PDF-печати).</summary>
+    public static void LogSheetViewportDiagnostics(ViewSheet sheet, ILogger? logger)
+    {
+        if (logger is null)
+        {
+            return;
+        }
+
+        Document doc = sheet.Document;
+        ICollection<ElementId> viewportIds = sheet.GetAllViewports();
+
+        logger.LogInformation(
+            "Sheet {SheetNumber} '{SheetName}': {ViewportCount} viewport(s), {ScheduleCount} schedule(s) on sheet",
+            sheet.SheetNumber,
+            sheet.Name,
+            viewportIds.Count,
+            new FilteredElementCollector(doc, sheet.Id).OfClass(typeof(ScheduleSheetInstance)).GetElementCount());
+
+        foreach (ElementId vpId in viewportIds)
+        {
+            Element? vpElement = doc.GetElement(vpId);
+            if (vpElement is not Viewport vp)
+            {
+                logger.LogInformation(
+                    "Sheet {SheetNumber}: element {ElementId} on sheet is not Viewport — type {ElementType}",
+                    sheet.SheetNumber,
+                    vpId,
+                    vpElement?.GetType().Name ?? "null");
+                continue;
+            }
+
+            View? view = doc.GetElement(vp.ViewId) as View;
+            bool includedInPrintRefresh = view is { CanBePrinted: true } and not ViewSheet;
+
+            logger.LogInformation(
+                "Sheet {SheetNumber}: Viewport {ViewportId} → view '{ViewName}' ViewType={ViewType}, ViewFamily={ViewFamily}, CanBePrinted={CanBePrinted}, IsTemplate={IsTemplate}, CropBoxActive={CropBoxActive}, IncludedInPrintRefresh={IncludedInPrintRefresh}",
+                sheet.SheetNumber,
+                vpId,
+                view?.Name ?? "null",
+                view?.ViewType.ToString() ?? "null",
+                GetViewFamilyName(doc, view),
+                view?.CanBePrinted ?? false,
+                view?.IsTemplate ?? false,
+                view?.CropBoxActive ?? false,
+                includedInPrintRefresh);
+        }
+
+        foreach (ScheduleSheetInstance schedule in new FilteredElementCollector(doc, sheet.Id)
+                     .OfClass(typeof(ScheduleSheetInstance))
+                     .Cast<ScheduleSheetInstance>())
+        {
+            ViewSchedule? scheduleView = doc.GetElement(schedule.ScheduleId) as ViewSchedule;
+
+            logger.LogInformation(
+                "Sheet {SheetNumber}: ScheduleSheetInstance {InstanceId} → '{ScheduleName}' ViewType={ViewType}, CanBePrinted={CanBePrinted}",
+                sheet.SheetNumber,
+                schedule.Id,
+                scheduleView?.Name ?? "null",
+                scheduleView?.ViewType.ToString() ?? "null",
+                scheduleView?.CanBePrinted ?? false);
+        }
+    }
+
+    private static string GetViewFamilyName(Document doc, View? view)
+    {
+        if (view is null)
+        {
+            return "null";
+        }
+
+        if (doc.GetElement(view.GetTypeId()) is ViewFamilyType viewFamilyType)
+        {
+            return viewFamilyType.ViewFamily.ToString();
+        }
+
+        return "unknown";
+    }
+
 
     public static bool OpenView(UIDocument uidoc, View view, ILogger? logger = null)
     {
