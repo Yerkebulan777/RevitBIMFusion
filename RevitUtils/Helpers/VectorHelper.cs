@@ -91,7 +91,7 @@ public class VectorHelper
         }
 
         // Колинеарные случаи — проверяем наложение проекций на обе оси.
-        return Math.Abs(d1) <= Epsilon && OnBox(a1, a2, b1) || (Math.Abs(d2) <= Epsilon && OnBox(a1, a2, b2)) || (Math.Abs(d3) <= Epsilon && OnBox(b1, b2, a1)) || (Math.Abs(d4) <= Epsilon && OnBox(b1, b2, a2));
+        return (Math.Abs(d1) <= Epsilon && OnBox(a1, a2, b1)) || (Math.Abs(d2) <= Epsilon && OnBox(a1, a2, b2)) || (Math.Abs(d3) <= Epsilon && OnBox(b1, b2, a1)) || (Math.Abs(d4) <= Epsilon && OnBox(b1, b2, a2));
 
         // WHY: 2D orientation test — знак векторного произведения в плоскости XY.
         static double Orient(XYZ p, XYZ q, XYZ r)

@@ -54,7 +54,7 @@ public static class PrintSettingsManager
     /// иначе следующий doc.Regenerate() падает с "Modification of the document is forbidden".</summary>
     private static void ApplyWithInvariant(Document doc, PrintManager printManager, string expectedPrinterName, Action reapplySettings)
     {
-        TransactionHelper.CreateTransaction(doc, "Apply print settings", printManager.Apply);
+        _ = TransactionHelper.CreateTransaction(doc, "Apply print settings", printManager.Apply);
 
         if (!printManager.PrinterName.Equals(expectedPrinterName, StringComparison.OrdinalIgnoreCase))
         {
@@ -67,7 +67,7 @@ public static class PrintSettingsManager
 
             reapplySettings();
 
-            TransactionHelper.CreateTransaction(doc, "Apply print settings after driver switch", printManager.Apply);
+            _ = TransactionHelper.CreateTransaction(doc, "Apply print settings after driver switch", printManager.Apply);
 
             if (!printManager.PrinterName.Equals(expectedPrinterName, StringComparison.OrdinalIgnoreCase))
             {

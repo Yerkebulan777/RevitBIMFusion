@@ -86,7 +86,7 @@ public static class ViewHelper
     {
         ViewPlan? floorPlan = null;
 
-        TransactionHelper.CreateTransaction(doc, "CreateFloorPlan", () =>
+        _ = TransactionHelper.CreateTransaction(doc, "CreateFloorPlan", () =>
         {
             ViewFamilyType vft = doc.CollectElements()
             .OfClass<ViewFamilyType>()
@@ -274,7 +274,7 @@ public static class ViewHelper
             graphics = new OverrideGraphicSettings();
             graphics = graphics.SetHalftone(halftone);
             graphics = graphics.SetSurfaceTransparency(transparency);
-            TransactionHelper.CreateTransaction(doc, "Override", () => view.SetCategoryOverrides(catId, graphics));
+            _ = TransactionHelper.CreateTransaction(doc, "Override", () => view.SetCategoryOverrides(catId, graphics));
         }
     }
 
@@ -425,7 +425,7 @@ public static class ViewHelper
                 continue;
             }
 
-            View? view = doc.GetElement(vp.ViewId) as View;
+            var view = doc.GetElement(vp.ViewId) as View;
             bool includedInPrintRefresh = view is { CanBePrinted: true } and not ViewSheet;
 
             logger.LogInformation(
@@ -445,7 +445,7 @@ public static class ViewHelper
                      .OfClass(typeof(ScheduleSheetInstance))
                      .Cast<ScheduleSheetInstance>())
         {
-            ViewSchedule? scheduleView = doc.GetElement(schedule.ScheduleId) as ViewSchedule;
+            var scheduleView = doc.GetElement(schedule.ScheduleId) as ViewSchedule;
 
             logger.LogInformation(
                 "Sheet {SheetNumber}: ScheduleSheetInstance {InstanceId} → '{ScheduleName}' ViewType={ViewType}, CanBePrinted={CanBePrinted}",
@@ -459,17 +459,9 @@ public static class ViewHelper
 
     private static string GetViewFamilyName(Document doc, View? view)
     {
-        if (view is null)
-        {
-            return "null";
-        }
-
-        if (doc.GetElement(view.GetTypeId()) is ViewFamilyType viewFamilyType)
-        {
-            return viewFamilyType.ViewFamily.ToString();
-        }
-
-        return "unknown";
+        return view is null
+            ? "null"
+            : doc.GetElement(view.GetTypeId()) is ViewFamilyType viewFamilyType ? viewFamilyType.ViewFamily.ToString() : "unknown";
     }
 
 

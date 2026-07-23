@@ -110,15 +110,7 @@ public static class ConcaveHullHelper
     }
 
     /// <summary>Оба конца отрезка не дальше tolerance от замкнутого контура hull (расстояние до ребра).</summary>
-    public static bool SegmentNearBoundary2D(XYZ segStart, XYZ segEnd, IReadOnlyList<XYZ> hull, double toleranceFt)
-    {
-        if (hull.Count < 2)
-        {
-            return false;
-        }
-
-        return DistanceToBoundary2D(segStart, hull) <= toleranceFt && DistanceToBoundary2D(segEnd, hull) <= toleranceFt;
-    }
+    public static bool SegmentNearBoundary2D(XYZ segStart, XYZ segEnd, IReadOnlyList<XYZ> hull, double toleranceFt) => hull.Count >= 2 && DistanceToBoundary2D(segStart, hull) <= toleranceFt && DistanceToBoundary2D(segEnd, hull) <= toleranceFt;
 
     /// <summary>Минимальное расстояние от точки до замкнутого контура hull в XY.</summary>
     public static double DistanceToBoundary2D(XYZ point, IReadOnlyList<XYZ> hull)
@@ -147,14 +139,14 @@ public static class ConcaveHullHelper
             return false;
         }
 
-        XYZ segDir = new XYZ(segEnd.X - segStart.X, segEnd.Y - segStart.Y, 0);
+        var segDir = new XYZ(segEnd.X - segStart.X, segEnd.Y - segStart.Y, 0);
         double segLength = segDir.GetLength();
         if (segLength < Epsilon)
         {
             return false;
         }
 
-        segDir = segDir / segLength;
+        segDir /= segLength;
         // WHY: 15% длины стены — мягче исходных 25%, короткие сегменты фасада не теряются.
         double minOverlap = Math.Max(toleranceFt, segLength * 0.15);
 
@@ -162,14 +154,14 @@ public static class ConcaveHullHelper
         {
             XYZ edgeStart = hull[i];
             XYZ edgeEnd = hull[(i + 1) % hull.Count];
-            XYZ edgeDir = new XYZ(edgeEnd.X - edgeStart.X, edgeEnd.Y - edgeStart.Y, 0);
+            var edgeDir = new XYZ(edgeEnd.X - edgeStart.X, edgeEnd.Y - edgeStart.Y, 0);
             double edgeLength = edgeDir.GetLength();
             if (edgeLength < Epsilon)
             {
                 continue;
             }
 
-            edgeDir = edgeDir / edgeLength;
+            edgeDir /= edgeLength;
             if (!VectorHelper.IsParallel(segDir, edgeDir))
             {
                 continue;
@@ -205,7 +197,7 @@ public static class ConcaveHullHelper
             XYZ pi = hull[i];
             XYZ pj = hull[j];
             bool intersects = ((pi.Y > point.Y) != (pj.Y > point.Y)) &&
-                (point.X < (((pj.X - pi.X) * (point.Y - pi.Y)) / ((pj.Y - pi.Y) + Epsilon)) + pi.X);
+                (point.X < ((pj.X - pi.X) * (point.Y - pi.Y) / (pj.Y - pi.Y + Epsilon)) + pi.X);
             if (intersects)
             {
                 inside = !inside;
@@ -223,14 +215,14 @@ public static class ConcaveHullHelper
         {
             XYZ edgeStart = hull[i];
             XYZ edgeEnd = hull[(i + 1) % hull.Count];
-            XYZ edgeDir = new XYZ(edgeEnd.X - edgeStart.X, edgeEnd.Y - edgeStart.Y, 0);
+            var edgeDir = new XYZ(edgeEnd.X - edgeStart.X, edgeEnd.Y - edgeStart.Y, 0);
             double edgeLength = edgeDir.GetLength();
             if (edgeLength < Epsilon)
             {
                 continue;
             }
 
-            edgeDir = edgeDir / edgeLength;
+            edgeDir /= edgeLength;
             if (VectorHelper.DistanceToLine(point, edgeStart, edgeDir) > boundaryTolerance)
             {
                 continue;
@@ -254,7 +246,7 @@ public static class ConcaveHullHelper
             return false;
         }
 
-        XYZ probe = new XYZ(
+        var probe = new XYZ(
             mid.X + (orient.X * probeDistanceFt),
             mid.Y + (orient.Y * probeDistanceFt),
             mid.Z);
@@ -372,10 +364,7 @@ public static class ConcaveHullHelper
         return false;
     }
 
-    private static bool SharesEndpoint(XYZ a1, XYZ a2, XYZ b1, XYZ b2)
-    {
-        return PointsEqual2D(a1, b1) || PointsEqual2D(a1, b2) || PointsEqual2D(a2, b1) || PointsEqual2D(a2, b2);
-    }
+    private static bool SharesEndpoint(XYZ a1, XYZ a2, XYZ b1, XYZ b2) => PointsEqual2D(a1, b1) || PointsEqual2D(a1, b2) || PointsEqual2D(a2, b1) || PointsEqual2D(a2, b2);
 
     private static bool PointsEqual2D(XYZ first, XYZ second) =>
         Math.Abs(first.X - second.X) <= Epsilon && Math.Abs(first.Y - second.Y) <= Epsilon;
@@ -493,7 +482,7 @@ public static class ConcaveHullHelper
                 }
             }
 
-            best.RemoveAll(c => c.Index == originIndex);
+            _ = best.RemoveAll(c => c.Index == originIndex);
             best.Sort((a, b) => a.DistSq.CompareTo(b.DistSq));
 
             var result = new List<int>(Math.Min(k, best.Count));

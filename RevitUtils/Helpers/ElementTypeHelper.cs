@@ -26,7 +26,7 @@ public static class ElementTypeHelper
                 return; // Имя уже совпадает, нет необходимости в изменениях
             }
 
-            TransactionHelper.CreateTransaction(doc, $"Переименование типа в {newName}", () => elementType.Name = newName);
+            _ = TransactionHelper.CreateTransaction(doc, $"Переименование типа в {newName}", () => elementType.Name = newName);
         }
     }
 }

@@ -20,7 +20,7 @@ public static class PlanViewWallCollector
 
         var levelFilter = new ElementLevelFilter(level.Id);
 
-        List<Wall> walls = doc.CollectElements()
+        var walls = doc.CollectElements()
             .OfClass<Wall>()
             .WherePasses(levelFilter)
             .Cast<Wall>()

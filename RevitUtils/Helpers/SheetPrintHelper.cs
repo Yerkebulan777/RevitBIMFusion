@@ -64,7 +64,7 @@ public static class SheetPrintHelper
             return false;
         }
 
-        if (!TransactionHelper.CreateTransaction(doc, "Regenerate before print", () => doc.Regenerate(), logger))
+        if (!TransactionHelper.CreateTransaction(doc, "Regenerate before print", doc.Regenerate, logger))
         {
             failureReason = "Regenerate before print failed";
             return false;
