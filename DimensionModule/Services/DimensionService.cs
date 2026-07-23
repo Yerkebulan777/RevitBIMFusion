@@ -129,16 +129,23 @@ public static class DimensionService
 
                 if (VectorHelper.IsParallel(direction, wallAxis))
                 {
-                    XYZ mid = line.Evaluate(0.5, true);
-                    XYZ exteriorAxis = ResolveExteriorAxisPoint(mid, wall.Width, outwardAxis, outwardSign, buildingCentroid);
-                    exteriorAxisPoints.Add(exteriorAxis);
-
                     XYZ start = line.GetEndPoint(0);
                     XYZ end = line.GetEndPoint(1);
                     double startProj = start.DotProduct(wallAxis);
                     double endProj = end.DotProduct(wallAxis);
                     alongMin = Math.Min(alongMin, Math.Min(startProj, endProj));
                     alongMax = Math.Max(alongMax, Math.Max(startProj, endProj));
+
+                    if (WallExteriorGeometry.TryGetExteriorFaceCenter(wall, out XYZ faceCenter))
+                    {
+                        exteriorAxisPoints.Add(faceCenter);
+                    }
+                    else
+                    {
+                        XYZ mid = line.Evaluate(0.5, true);
+                        exteriorAxisPoints.Add(
+                            ResolveExteriorAxisPoint(mid, wall.Width, outwardAxis, outwardSign, buildingCentroid));
+                    }
 
                     IList<Reference> faces = HostObjectUtils.GetSideFaces(wall, ShellLayerType.Exterior);
 
@@ -192,8 +199,16 @@ public static class DimensionService
                     continue;
                 }
 
-                XYZ mid = line.Evaluate(0.5, true);
-                sum += (mid - buildingCentroid).DotProduct(outwardAxis);
+                if (WallExteriorGeometry.TryGetExteriorFaceCenter(wall, out XYZ faceCenter))
+                {
+                    sum += (faceCenter - buildingCentroid).DotProduct(outwardAxis);
+                }
+                else
+                {
+                    XYZ mid = line.Evaluate(0.5, true);
+                    sum += (mid - buildingCentroid).DotProduct(outwardAxis);
+                }
+
                 count++;
             }
         }

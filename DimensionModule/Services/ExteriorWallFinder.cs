@@ -4,24 +4,28 @@ using RevitUtils.Helpers;
 
 namespace DimensionModule.Services;
 
-/// <summary>Находит стены наружного периметра: крайние полосы по каждому направлению оси,
-/// затем concave hull по их углам и восстановление ступенек/re-entrant по ребру hull.</summary>
+/// <summary>Находит стены наружного периметра: seed по крайним полосам, итеративный рост concave hull,
+/// достройка коллинеарных сегментов на той же линии фасада.</summary>
 public static class ExteriorWallFinder
 {
     private const double BandGapMm = 200.0;
 
     private const double CornerMergeMm = 150.0;
 
-    private const double EdgeMatchMm = 200.0;
+    // WHY: 300 мм — ступенчатые/re-entrant сегменты часто не попадают при 200 мм.
+    private const double EdgeMatchMm = 300.0;
+
+    private const int MaxHullIterations = 10;
 
     public static List<Wall> FindPerimeterWalls(IList<Wall> walls, ILogger? logger = null)
     {
         XYZ centroid = ComputeBuildingCentroid(walls);
         List<WallSegmentInfo> segments = BuildSegmentInfos(walls, centroid);
+        int skippedNonLinear = walls.Count - segments.Count;
 
         if (segments.Count == 0)
         {
-            logger?.LogInformation("Exterior wall finder: no linear walls");
+            logger?.LogInformation("Exterior wall finder: no linear walls ({Skipped} skipped)", skippedNonLinear);
             return [];
         }
 
@@ -29,76 +33,40 @@ public static class ExteriorWallFinder
         double mergeTolerance = UnitManager.MmToFoot(CornerMergeMm);
         double edgeTolerance = UnitManager.MmToFoot(EdgeMatchMm);
 
-        var primaryIds = new HashSet<ElementId>();
+        var primaryIds = CollectPrimaryBandIds(segments, bandGap);
+        var accepted = new HashSet<ElementId>(primaryIds);
+        int hullExpanded = ExpandByHullBoundary(segments, accepted, mergeTolerance, edgeTolerance);
+        int bandFilled = FillCollinearBands(segments, accepted, bandGap);
 
-        foreach (IGrouping<BandAxisKey, WallSegmentInfo> axisGroup in segments.GroupBy(s => s.AxisKey))
-        {
-            double minOffset = axisGroup.Min(s => s.PerpOffset);
-            double maxOffset = axisGroup.Max(s => s.PerpOffset);
+        List<XYZ> finalHull = BuildHullFromAccepted(segments, accepted, mergeTolerance);
+        int finalRecovered = RecoverFromHull(segments, accepted, finalHull, edgeTolerance);
+        bandFilled += FillCollinearBands(segments, accepted, bandGap);
 
-            foreach (WallSegmentInfo info in axisGroup)
-            {
-                if (info.PerpOffset <= minOffset + bandGap || info.PerpOffset >= maxOffset - bandGap)
-                {
-                    primaryIds.Add(info.Wall.Id);
-                }
-            }
-        }
-
-        int recovered = 0;
         var perimeter = new List<Wall>();
         var seen = new HashSet<ElementId>();
-        List<XYZ> hull = [];
-
-        if (primaryIds.Count > 0 && primaryIds.Count < segments.Count)
-        {
-            List<XYZ> hullCorners = new List<XYZ>(primaryIds.Count * 2);
-            foreach (WallSegmentInfo info in segments)
-            {
-                if (primaryIds.Contains(info.Wall.Id))
-                {
-                    hullCorners.Add(info.OuterStart);
-                    hullCorners.Add(info.OuterEnd);
-                }
-            }
-
-            hull = ConcaveHullHelper.Build2D(hullCorners, mergeTolerance);
-        }
 
         foreach (WallSegmentInfo info in segments)
         {
-            if (!seen.Add(info.Wall.Id))
-            {
-                continue;
-            }
-
-            if (primaryIds.Contains(info.Wall.Id))
+            if (accepted.Contains(info.Wall.Id) && seen.Add(info.Wall.Id))
             {
                 perimeter.Add(info.Wall);
-                continue;
-            }
-
-            if (hull.Count >= 3 &&
-                ConcaveHullHelper.SegmentOnBoundary2D(info.OuterStart, info.OuterEnd, hull, edgeTolerance) &&
-                !ConcaveHullHelper.ContainsPointStrictlyInside2D(info.OuterMid, hull))
-            {
-                perimeter.Add(info.Wall);
-                recovered++;
             }
         }
 
         logger?.LogInformation(
-            "Exterior walls: {Exterior}/{Total} on perimeter ({Interior} interior filtered out, {Primary} primary, {Recovered} recovered by hull)",
+            "Exterior walls: {Exterior}/{Total} linear on perimeter ({Filtered} filtered, {Skipped} non-linear skipped, seed {Seed}, hull +{Hull}, bands +{Bands}, final +{Final})",
             perimeter.Count,
             segments.Count,
             segments.Count - perimeter.Count,
+            skippedNonLinear,
             primaryIds.Count,
-            recovered);
+            hullExpanded,
+            bandFilled,
+            finalRecovered);
 
         return perimeter;
     }
 
-    /// <summary>Центроид осей стен вида — для наружной стороны без <see cref="Wall.Orientation"/>.</summary>
     public static XYZ ComputeBuildingCentroid(IList<Wall> walls)
     {
         var mids = new List<XYZ>();
@@ -112,6 +80,162 @@ public static class ExteriorWallFinder
         }
 
         return mids.Count == 0 ? XYZ.Zero : VectorHelper.CalculateCentroid(mids);
+    }
+
+    private static HashSet<ElementId> CollectPrimaryBandIds(IReadOnlyList<WallSegmentInfo> segments, double bandGapFt)
+    {
+        var primaryIds = new HashSet<ElementId>();
+
+        foreach (IGrouping<BandAxisKey, WallSegmentInfo> axisGroup in segments.GroupBy(s => s.AxisKey))
+        {
+            double minOffset = axisGroup.Min(s => s.PerpOffset);
+            double maxOffset = axisGroup.Max(s => s.PerpOffset);
+
+            foreach (WallSegmentInfo info in axisGroup)
+            {
+                if (info.PerpOffset <= minOffset + bandGapFt || info.PerpOffset >= maxOffset - bandGapFt)
+                {
+                    primaryIds.Add(info.Wall.Id);
+                }
+            }
+        }
+
+        return primaryIds;
+    }
+
+    private static int ExpandByHullBoundary(
+        IReadOnlyList<WallSegmentInfo> segments,
+        HashSet<ElementId> accepted,
+        double mergeToleranceFt,
+        double edgeToleranceFt)
+    {
+        int added = 0;
+
+        for (int iteration = 0; iteration < MaxHullIterations; iteration++)
+        {
+            List<XYZ> hull = BuildHullFromAccepted(segments, accepted, mergeToleranceFt);
+            if (hull.Count < 3)
+            {
+                break;
+            }
+
+            int iterationAdded = 0;
+            foreach (WallSegmentInfo info in segments)
+            {
+                if (accepted.Contains(info.Wall.Id))
+                {
+                    continue;
+                }
+
+                if (IsOnHullBoundary(info, hull, edgeToleranceFt))
+                {
+                    accepted.Add(info.Wall.Id);
+                    iterationAdded++;
+                }
+            }
+
+            added += iterationAdded;
+            if (iterationAdded == 0)
+            {
+                break;
+            }
+        }
+
+        return added;
+    }
+
+    private static int RecoverFromHull(
+        IReadOnlyList<WallSegmentInfo> segments,
+        HashSet<ElementId> accepted,
+        IReadOnlyList<XYZ> hull,
+        double edgeToleranceFt)
+    {
+        if (hull.Count < 3)
+        {
+            return 0;
+        }
+
+        int added = 0;
+        foreach (WallSegmentInfo info in segments)
+        {
+            if (accepted.Contains(info.Wall.Id))
+            {
+                continue;
+            }
+
+            if (IsOnHullBoundary(info, hull, edgeToleranceFt))
+            {
+                accepted.Add(info.Wall.Id);
+                added++;
+            }
+        }
+
+        return added;
+    }
+
+    private static int FillCollinearBands(IReadOnlyList<WallSegmentInfo> segments, HashSet<ElementId> accepted, double bandGapFt)
+    {
+        int added = 0;
+
+        foreach (WallSegmentInfo info in segments)
+        {
+            if (accepted.Contains(info.Wall.Id))
+            {
+                continue;
+            }
+
+            foreach (WallSegmentInfo other in segments)
+            {
+                if (!accepted.Contains(other.Wall.Id))
+                {
+                    continue;
+                }
+
+                if (info.AxisKey.Equals(other.AxisKey) &&
+                    Math.Abs(info.PerpOffset - other.PerpOffset) <= bandGapFt)
+                {
+                    accepted.Add(info.Wall.Id);
+                    added++;
+                    break;
+                }
+            }
+        }
+
+        return added;
+    }
+
+    private static List<XYZ> BuildHullFromAccepted(
+        IReadOnlyList<WallSegmentInfo> segments,
+        HashSet<ElementId> accepted,
+        double mergeToleranceFt)
+    {
+        var corners = new List<XYZ>(accepted.Count * 2);
+        foreach (WallSegmentInfo info in segments)
+        {
+            if (accepted.Contains(info.Wall.Id))
+            {
+                corners.Add(info.OuterStart);
+                corners.Add(info.OuterEnd);
+            }
+        }
+
+        return corners.Count == 0 ? [] : ConcaveHullHelper.Build2D(corners, mergeToleranceFt);
+    }
+
+    /// <summary>На границе hull: отрезок грани на ребре или середина у контура; середина не внутри полигона.</summary>
+    private static bool IsOnHullBoundary(WallSegmentInfo info, IReadOnlyList<XYZ> hull, double edgeToleranceFt)
+    {
+        if (ConcaveHullHelper.ContainsPointStrictlyInside2D(info.OuterMid, hull))
+        {
+            return false;
+        }
+
+        if (ConcaveHullHelper.SegmentOnBoundary2D(info.OuterStart, info.OuterEnd, hull, edgeToleranceFt))
+        {
+            return true;
+        }
+
+        return ConcaveHullHelper.DistanceToBoundary2D(info.OuterMid, hull) <= edgeToleranceFt;
     }
 
     private static List<WallSegmentInfo> BuildSegmentInfos(IList<Wall> walls, XYZ centroid)
