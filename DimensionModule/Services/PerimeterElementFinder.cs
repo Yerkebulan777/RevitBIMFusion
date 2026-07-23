@@ -14,9 +14,10 @@ public static class PerimeterElementFinder
 
     public static List<Element> FindPerimeterElements(FilteredElementCollector elements, ILogger? logger = null)
     {
-        List<(Element Element, IList<XYZ> Polyline)> curves = [];
+        var hullInput = new List<XYZ>(1000);
+
         List<(Element Element, XYZ Point)> points = [];
-        var hullInput = new List<XYZ>();
+        List<(Element Element, IList<XYZ> Polyline)> curves = [];
 
         foreach (Element element in elements)
         {
