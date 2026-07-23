@@ -9,13 +9,9 @@ namespace DimensionModule.Services;
 public static class ExteriorWallFinder
 {
     private const double CornerMergeMm = 150.0;
+    private const double EdgeMatchMm = 300.0;
 
-    private const double EdgeMatchMm = 200.0;
-
-    public static List<Wall> FindPerimeterWalls(
-        IReadOnlyList<Wall> walls,
-        IReadOnlyList<XYZ>? additionalHullPoints = null,
-        ILogger? logger = null)
+    public static List<Wall> FindPerimeterWalls(IReadOnlyList<Wall> walls, IReadOnlyList<XYZ>? additionalHullPoints = null, ILogger? logger = null)
     {
         List<(Wall Wall, XYZ OuterStart, XYZ OuterEnd)> linear = [];
 
