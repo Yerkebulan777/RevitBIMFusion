@@ -13,11 +13,11 @@ public sealed class AutoDimensiondHandler(ILogger<AutoDimensiondHandler> logger)
 {
     public Result Execute(ExternalCommandData commandData, out string message)
     {
-        UIDocument? uidoc = commandData.Application.ActiveUIDocument;
+        UIDocument uidoc = commandData.Application.ActiveUIDocument;
 
-        message = $"Активный вид — {uidoc?.ActiveView?.Name}";
+        View? view = uidoc.ActiveView;
 
-        if (uidoc?.ActiveView is ViewPlan viewPlan)
+        if (view is ViewPlan viewPlan)
         {
             LogManager.Initialize(uidoc.Document.PathName, "DIMENSION");
 
@@ -30,6 +30,7 @@ public sealed class AutoDimensiondHandler(ILogger<AutoDimensiondHandler> logger)
             }
         }
 
+        message = $"Активный вид — {view?.Name}";
         logger.LogWarning(message);
         return Result.Failed;
     }
