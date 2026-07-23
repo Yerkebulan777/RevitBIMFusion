@@ -79,6 +79,7 @@ public static class PerimeterElementFinder
         return hullInput;
     }
 
+
     /// <summary>Центроид осей/точек элементов — для направления линии размера в <see cref="DimensionService"/>.</summary>
     public static XYZ ComputeBuildingCentroid(FilteredElementCollector elements)
     {
@@ -102,17 +103,4 @@ public static class PerimeterElementFinder
     }
 
 
-
-    private static bool PolylineOnBoundary(IList<XYZ> polyline, IReadOnlyList<XYZ> hull, double edgeTolerance)
-    {
-        for (int idx = 0; idx < polyline.Count - 1; idx++)
-        {
-            if (ConcaveHullHelper.SegmentOnBoundary2D(polyline[idx], polyline[idx + 1], hull, edgeTolerance))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
 }
