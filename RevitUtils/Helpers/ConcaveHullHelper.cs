@@ -160,6 +160,77 @@ public static class ConcaveHullHelper
         return false;
     }
 
+    /// <summary>Строго внутри замкнутого полигона hull (на границе — false).</summary>
+    public static bool ContainsPointStrictlyInside2D(XYZ point, IReadOnlyList<XYZ> hull)
+    {
+        if (hull.Count < 3)
+        {
+            return false;
+        }
+
+        bool inside = false;
+        for (int i = 0, j = hull.Count - 1; i < hull.Count; j = i++)
+        {
+            XYZ pi = hull[i];
+            XYZ pj = hull[j];
+            bool intersects = ((pi.Y > point.Y) != (pj.Y > point.Y)) &&
+                (point.X < (((pj.X - pi.X) * (point.Y - pi.Y)) / ((pj.Y - pi.Y) + Epsilon)) + pi.X);
+            if (intersects)
+            {
+                inside = !inside;
+            }
+        }
+
+        if (!inside)
+        {
+            return false;
+        }
+
+        // WHY: точки на ребре не считаем «внутри» — иначе отсекаются стены в углах.
+        double boundaryTolerance = 1e-6;
+        for (int i = 0; i < hull.Count; i++)
+        {
+            XYZ edgeStart = hull[i];
+            XYZ edgeEnd = hull[(i + 1) % hull.Count];
+            XYZ edgeDir = new XYZ(edgeEnd.X - edgeStart.X, edgeEnd.Y - edgeStart.Y, 0);
+            double edgeLength = edgeDir.GetLength();
+            if (edgeLength < Epsilon)
+            {
+                continue;
+            }
+
+            edgeDir = edgeDir / edgeLength;
+            if (VectorHelper.DistanceToLine(point, edgeStart, edgeDir) > boundaryTolerance)
+            {
+                continue;
+            }
+
+            double projection = (point - edgeStart).DotProduct(edgeDir);
+            if (projection >= -boundaryTolerance && projection <= edgeLength + boundaryTolerance)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>Нормаль wall.Orientation указывает наружу полигона — пробная точка mid + orient·dist не внутри hull.</summary>
+    public static bool IsOutwardFacing2D(XYZ mid, XYZ orient, IReadOnlyList<XYZ> hull, double probeDistanceFt)
+    {
+        if (hull.Count < 3 || orient.IsZeroLength() || probeDistanceFt <= 0)
+        {
+            return false;
+        }
+
+        XYZ probe = new XYZ(
+            mid.X + (orient.X * probeDistanceFt),
+            mid.Y + (orient.Y * probeDistanceFt),
+            mid.Z);
+
+        return !ContainsPointStrictlyInside2D(probe, hull);
+    }
+
     private static List<XYZ> ToHullPoints(IReadOnlyList<XYZ> points, List<int> hullIndices)
     {
         var hull = new List<XYZ>(hullIndices.Count);
