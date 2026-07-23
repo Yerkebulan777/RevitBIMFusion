@@ -113,7 +113,7 @@ public static class PerimeterElementFinder
         {
             switch (element.Location)
             {
-                case LocationCurve locationCurve when element is Wall or FamilyInstance:
+                case LocationCurve locationCurve:
                     mids.Add(locationCurve.Curve.Evaluate(0.5, true));
                     break;
 
