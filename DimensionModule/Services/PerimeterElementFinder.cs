@@ -65,35 +65,49 @@ public static class PerimeterElementFinder
         // Flood-fill с границы сетки → пометить «снаружи» все достижимые свободные ячейки.
         grid.RunFloodFill();
 
-        // ponytail: probe-точка сразу за НАРУЖНОЙ гранью. Стена = периметр iff probe «снаружи».
-        // HalfWidth + cellSize — гарантированно за пределами футпринта стены.
+        // ponytail: probe ОБЕ стороны стены (±orientation). Раньше проверяли только +orient,
+        // но wall.Orientation в Revit зависит от flip state и у ~половины периметрных стен
+        // указывает ВНУТРЬ → probe падал в комнату → стена терялась (13 < convex 16).
+        // Стена = периметр iff хотя бы одна сторона «снаружи». Внутренняя перегородка
+        // с обеих сторон даёт комнаты → корректно не ловится. Не доверяем orientation.
         List<Element> perimeter = [];
         int wallMatched = 0;
+        int matchedByPlus = 0;
+        int matchedByMinus = 0;
         foreach (WallInfo w in walls)
         {
             XYZ mid = new((w.Start.X + w.End.X) * 0.5, (w.Start.Y + w.End.Y) * 0.5, 0);
+            bool outsidePlus = false;
+            bool outsideMinus = false;
+
             if (w.Orientation is { } orient && !orient.IsZeroLength())
             {
                 double off = w.HalfWidth + cellSize;
-                XYZ probe = new(mid.X + (orient.X * off), mid.Y + (orient.Y * off), 0);
-                if (grid.IsOutside(probe))
-                {
-                    perimeter.Add(w.Element);
-                    wallMatched++;
-                }
+                outsidePlus = grid.IsOutside(new XYZ(mid.X + (orient.X * off), mid.Y + (orient.Y * off), 0));
+                outsideMinus = grid.IsOutside(new XYZ(mid.X - (orient.X * off), mid.Y - (orient.Y * off), 0));
             }
             else
             {
                 // Фрейминг (нет Orientation): периметр если ячейка рядом с осью «снаружи».
                 // ponytail: фрейминг не dimensionится (нет GetSideFaces), классификация грубая.
                 double off = cellSize;
-                if (grid.IsOutside(new XYZ(mid.X + off, mid.Y, 0)) ||
-                    grid.IsOutside(new XYZ(mid.X - off, mid.Y, 0)) ||
-                    grid.IsOutside(new XYZ(mid.X, mid.Y + off, 0)) ||
-                    grid.IsOutside(new XYZ(mid.X, mid.Y - off, 0)))
+                outsidePlus = grid.IsOutside(new XYZ(mid.X + off, mid.Y, 0)) ||
+                              grid.IsOutside(new XYZ(mid.X, mid.Y + off, 0));
+                outsideMinus = grid.IsOutside(new XYZ(mid.X - off, mid.Y, 0)) ||
+                               grid.IsOutside(new XYZ(mid.X, mid.Y - off, 0));
+            }
+
+            if (outsidePlus || outsideMinus)
+            {
+                perimeter.Add(w.Element);
+                wallMatched++;
+                if (outsidePlus && !outsideMinus)
                 {
-                    perimeter.Add(w.Element);
-                    wallMatched++;
+                    matchedByPlus++;
+                }
+                else if (outsideMinus && !outsidePlus)
+                {
+                    matchedByMinus++;
                 }
             }
         }
@@ -117,8 +131,8 @@ public static class PerimeterElementFinder
         }
 
         logger?.LogInformation(
-            "Perimeter elements: {Perimeter} ({WallMatched}/{Walls} walls, {BoxMatched}/{Boxes} boxes), grid {Cols}x{Rows}",
-            perimeter.Count, wallMatched, walls.Count, boxMatched, boxes.Count, grid.Cols, grid.Rows);
+            "Perimeter elements: {Perimeter} ({WallMatched}/{Walls} walls [+{Plus}/-{Minus} sides], {BoxMatched}/{Boxes} boxes), grid {Cols}x{Rows}",
+            perimeter.Count, wallMatched, walls.Count, matchedByPlus, matchedByMinus, boxMatched, boxes.Count, grid.Cols, grid.Rows);
 
         return perimeter;
     }
