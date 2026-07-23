@@ -43,14 +43,7 @@ public static class PerimeterElementFinder
             }
         }
 
-        logger?.LogInformation(
-            "Perimeter elements: {Perimeter}/{Curves} curve-based + {PointBased} point-based on boundary ({Filtered} filtered out), hull vertices {HullVertices}, hull input points {HullPoints}",
-            perimeter.Count,
-            curves.Count,
-            points.Count,
-            curves.Count + points.Count - perimeter.Count,
-            hull.Count,
-            hullInput.Count);
+        logger?.LogInformation("Perimeter elements: {Perimeter}, hull vertices {HullVertices}", perimeter.Count, hull.Count);
 
         return perimeter;
     }
