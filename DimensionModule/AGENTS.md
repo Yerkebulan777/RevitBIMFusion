@@ -27,9 +27,9 @@ Services/DimensionService.cs        — chain per cluster (OffsetMm = 1000 mm)
 
 - `ViewPlan` with `GenLevel`; walls by **level**, not view visibility
 - Room separation → hull points only, not dimension references
-- Perimeter = concave hull + `SegmentOnBoundary2D` (`Wall.Orientation` for hull corners)
+- Perimeter = concave hull + `SegmentOnBoundary2D` / `DistanceToBoundary2D` по точкам `Location`
 - Chain line side = building centroid + `GetSideFaces` (not first wall `Orientation`)
-- Curved walls skipped; no `WallType.Function` filter
+- Concave hull по `Location` (Line + `Tessellate` для дуг); кривые стены не размечаются в `WallCollinearClusterer` (только `Line`)
 
 ## Add Parameter
 

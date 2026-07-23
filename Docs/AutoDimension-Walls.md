@@ -27,22 +27,21 @@ flowchart LR
 
 | Источник | В периметр (размеры) | В concave hull |
 |----------|----------------------|----------------|
-| `OST_Walls`, `OST_StructuralColumns`, `OST_StructuralFraming` уровня (в т.ч. скрытые на виде) | да, после фильтра hull | углы наружной грани / footprint |
+| `OST_Walls`, `OST_StructuralColumns`, `OST_StructuralFraming` уровня (в т.ч. скрытые на виде) | да, после фильтра hull | `Location` (концы оси / точка) |
 | `OST_RoomSeparationLines` (room separation) | нет | концы линий |
 
 Скрытые на виде элементы **участвуют** в построении hull и могут попасть в периметр.
 
 ## Шаг 1 — периметр (`PerimeterElementFinder`)
 
-Для каждого **линейного** элемента (стена, балка):
+Для каждого **линейного** элемента (стена, балка, room separation):
 
-1. Углы **наружной грани** — концы `LocationCurve`, смещённые наружу (стены: `Width/2` по `Wall.Orientation`; каркас: половина ширины по bbox).
-2. Для **колонн** (`LocationPoint`) — углы footprint bbox в плане.
-3. В облако точек добавляются концы **room separation** (`LocationCurve`, не `Wall`/`FamilyInstance`).
-4. По всем точкам строится **concave hull** (k-NN, `ConcaveHullHelper`; k = max(3, ⌊√n⌋)).
-5. Элемент **периметрный**, если отрезок его наружной грани / ребро footprint параллелен ребру hull и имеет перекрытие ≥ max(**200 мм**, 15% длины). Слияние углов hull — **150 мм**.
+1. Точки hull — концы `LocationCurve` (`Line`) или тесселяция дуги/сплайна (`Curve.Tessellate()`).
+2. Для **колонн** (`LocationPoint`) — точка вставки.
+3. По всем точкам строится **concave hull** (k-NN, `ConcaveHullHelper`; k = max(3, ⌊√n⌋)).
+4. Элемент **периметрный**, если любой сегмент оси (или вся `Line`) параллелен ребру hull с перекрытием ≥ max(**300 мм**, 15% длины), либо точка колонны не дальше **300 мм** от контура. Слияние углов hull — **150 мм**.
 
-Криволинейные элементы и элементы с нулевой нормалью пропускаются. `WallType.Function` не используется.
+`WallType.Function` не используется.
 
 ## Шаг 2 — кластеры (`WallCollinearClusterer`)
 
@@ -66,7 +65,7 @@ flowchart LR
 - Только активный вид; уровень вида обязан быть задан (`GenLevel`).
 - Room separation влияет **только на hull**, не становится опорой размера.
 - Concave hull по **всем** стенам уровня: внутренние перегородки могут давать ложные рёбра hull (см. раздел ниже).
-- Кривые стены не размечаются.
+- Кривые стены участвуют в hull; размерные цепочки для них пока не строятся (`WallCollinearClusterer` — только `Line`).
 
 ## Логи
 
@@ -117,7 +116,7 @@ flowchart LR
 | Константа | мм | Где |
 |-----------|-----|-----|
 | `CornerMergeMm` | 150 | hull merge |
-| `EdgeMatchMm` | 200 | `SegmentOnBoundary2D` |
+| `EdgeMatchMm` | 300 | `SegmentOnBoundary2D`, `DistanceToBoundary2D` |
 | `CollinearGapMm` | 200 | кластеризация |
 | `OffsetMm` | 1000 | линия размера |
 

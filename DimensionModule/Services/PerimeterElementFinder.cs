@@ -4,9 +4,9 @@ using RevitUtils.Helpers;
 
 namespace DimensionModule.Services;
 
-/// <summary>Находит элементы наружного периметра: concave hull (k-NN) по углам наружных граней
-/// линейных элементов, углам колонн и дополнительным точкам (room separation);
-/// элемент периметрный, если его грань или контур лежит на ребре hull.</summary>
+/// <summary>Находит элементы наружного периметра: concave hull (k-NN) по точкам Location
+/// (концы/тесселяция оси), колонн и room separation; элемент периметрный, если ось или точка
+/// лежит на ребре hull (допуск <see cref="EdgeMatchMm"/>).</summary>
 public static class PerimeterElementFinder
 {
     private const double CornerMergeMm = 150.0;
@@ -14,9 +14,8 @@ public static class PerimeterElementFinder
 
     public static List<Element> FindPerimeterElements(FilteredElementCollector elements, ILogger? logger = null)
     {
-        List<(Element Element, XYZ OuterStart, XYZ OuterEnd)> linear = [];
-        List<(Element Element, List<XYZ> Corners)> pointBased = [];
-
+        List<(Element Element, IList<XYZ> Polyline)> curves = [];
+        List<(Element Element, XYZ Point)> points = [];
         var hullInput = new List<XYZ>();
 
         foreach (Element element in elements)
@@ -24,34 +23,30 @@ public static class PerimeterElementFinder
             switch (element.Location)
             {
                 case LocationCurve locationCurve:
-
-                    if (TryGetLinearOuterSegment(element, out XYZ outerStart, out XYZ outerEnd))
+                    IList<XYZ> polyline = GetCurvePolyline(locationCurve.Curve);
+                    if (polyline.Count < 2)
                     {
-                        linear.Add((element, outerStart, outerEnd));
-                        hullInput.Add(outerStart);
-                        hullInput.Add(outerEnd);
+                        break;
                     }
-                    else if (element is not Wall and not FamilyInstance)
+
+                    hullInput.AddRange(polyline);
+
+                    if (element is Wall or FamilyInstance)
                     {
-                        hullInput.Add(locationCurve.Curve.GetEndPoint(0));
-                        hullInput.Add(locationCurve.Curve.GetEndPoint(1));
+                        curves.Add((element, polyline));
                     }
 
                     break;
 
-                case LocationPoint:
-
-                    if (TryGetPlanFootprintCorners(element, out List<XYZ> corners))
-                    {
-                        pointBased.Add((element, corners));
-                        hullInput.AddRange(corners);
-                    }
-
+                case LocationPoint locationPoint:
+                    XYZ point = locationPoint.Point;
+                    points.Add((element, point));
+                    hullInput.Add(point);
                     break;
             }
         }
 
-        if (linear.Count == 0 && pointBased.Count == 0 && hullInput.Count == 0)
+        if (curves.Count == 0 && points.Count == 0 && hullInput.Count == 0)
         {
             logger?.LogInformation("Perimeter element finder: no hull input or perimeter candidates");
             return [];
@@ -66,26 +61,26 @@ public static class PerimeterElementFinder
 
         if (hull.Count < 3)
         {
-            foreach ((Element element, _, _) in linear)
+            foreach ((Element element, _) in curves)
             {
                 perimeter.Add(element);
             }
 
-            perimeter.AddRange(pointBased.Select(p => p.Element));
+            perimeter.AddRange(points.Select(p => p.Element));
         }
         else
         {
-            foreach ((Element element, XYZ outerStart, XYZ outerEnd) in linear)
+            foreach ((Element element, IList<XYZ> polyline) in curves)
             {
-                if (ConcaveHullHelper.SegmentOnBoundary2D(outerStart, outerEnd, hull, edgeTolerance))
+                if (PolylineOnBoundary(polyline, hull, edgeTolerance))
                 {
                     perimeter.Add(element);
                 }
             }
 
-            foreach ((Element element, List<XYZ> corners) in pointBased)
+            foreach ((Element element, XYZ point) in points)
             {
-                if (IsFootprintOnBoundary(corners, hull, edgeTolerance))
+                if (ConcaveHullHelper.DistanceToBoundary2D(point, hull) <= edgeTolerance)
                 {
                     perimeter.Add(element);
                 }
@@ -93,11 +88,11 @@ public static class PerimeterElementFinder
         }
 
         logger?.LogInformation(
-            "Perimeter elements: {Perimeter}/{Linear} linear + {PointBased} point-based on boundary ({Filtered} filtered out), hull vertices {HullVertices}, hull input points {HullPoints}",
+            "Perimeter elements: {Perimeter}/{Curves} curve-based + {PointBased} point-based on boundary ({Filtered} filtered out), hull vertices {HullVertices}, hull input points {HullPoints}",
             perimeter.Count,
-            linear.Count,
-            pointBased.Count,
-            linear.Count + pointBased.Count - perimeter.Count,
+            curves.Count,
+            points.Count,
+            curves.Count + points.Count - perimeter.Count,
             hull.Count,
             hullInput.Count);
 
@@ -113,7 +108,7 @@ public static class PerimeterElementFinder
         {
             switch (element.Location)
             {
-                case LocationCurve locationCurve:
+                case LocationCurve locationCurve when element is Wall or FamilyInstance:
                     mids.Add(locationCurve.Curve.Evaluate(0.5, true));
                     break;
 
@@ -126,100 +121,16 @@ public static class PerimeterElementFinder
         return mids.Count == 0 ? XYZ.Zero : VectorHelper.CalculateCentroid(mids);
     }
 
-    private static bool TryGetLinearOuterSegment(Element element, out XYZ outerStart, out XYZ outerEnd)
+    private static IList<XYZ> GetCurvePolyline(Curve curve) =>
+        curve is Line line
+            ? [line.GetEndPoint(0), line.GetEndPoint(1)]
+            : curve.Tessellate();
+
+    private static bool PolylineOnBoundary(IList<XYZ> polyline, IReadOnlyList<XYZ> hull, double edgeTolerance)
     {
-        outerStart = XYZ.Zero;
-        outerEnd = XYZ.Zero;
-
-        if (element is Wall wall
-            && wall.Location is LocationCurve wallCurve
-            && wallCurve.Curve is Line wallLine)
+        for (int i = 0; i < polyline.Count - 1; i++)
         {
-            XYZ orient = wall.Orientation;
-            if (orient.IsZeroLength())
-            {
-                return false;
-            }
-
-            XYZ offset = orient * (wall.Width * 0.5);
-            outerStart = wallLine.GetEndPoint(0) + offset;
-            outerEnd = wallLine.GetEndPoint(1) + offset;
-            return true;
-        }
-
-        if (element is FamilyInstance familyInstance
-            && familyInstance.Location is LocationCurve familyCurve
-            && familyCurve.Curve is Line familyLine)
-        {
-            XYZ direction = familyLine.Direction;
-            XYZ perpendicular = new(-direction.Y, direction.X, 0);
-            if (perpendicular.IsZeroLength())
-            {
-                return false;
-            }
-
-            perpendicular = perpendicular.Normalize();
-            double halfWidth = GetPlanHalfWidth(familyInstance, perpendicular);
-            outerStart = familyLine.GetEndPoint(0) + (perpendicular * halfWidth);
-            outerEnd = familyLine.GetEndPoint(1) + (perpendicular * halfWidth);
-            return true;
-        }
-
-        return false;
-    }
-
-    private static bool TryGetPlanFootprintCorners(Element element, out List<XYZ> corners)
-    {
-        corners = [];
-
-        if (element is not FamilyInstance familyInstance || familyInstance.Location is not LocationPoint)
-        {
-            return false;
-        }
-
-        BoundingBoxXYZ? bbox = familyInstance.get_BoundingBox(null);
-        if (bbox is null)
-        {
-            return false;
-        }
-
-        double z = bbox.Min.Z;
-        corners.Add(new XYZ(bbox.Min.X, bbox.Min.Y, z));
-        corners.Add(new XYZ(bbox.Max.X, bbox.Min.Y, z));
-        corners.Add(new XYZ(bbox.Max.X, bbox.Max.Y, z));
-        corners.Add(new XYZ(bbox.Min.X, bbox.Max.Y, z));
-        return true;
-    }
-
-    private static double GetPlanHalfWidth(FamilyInstance familyInstance, XYZ perpendicular)
-    {
-        BoundingBoxXYZ? bbox = familyInstance.get_BoundingBox(null);
-        if (bbox is null)
-        {
-            return 0;
-        }
-
-        XYZ[] corners =
-        [
-            bbox.Min,
-            bbox.Max,
-            new(bbox.Min.X, bbox.Max.Y, bbox.Min.Z),
-            new(bbox.Max.X, bbox.Min.Y, bbox.Min.Z),
-        ];
-
-        double min = corners.Min(corner => corner.DotProduct(perpendicular));
-        double max = corners.Max(corner => corner.DotProduct(perpendicular));
-        return (max - min) * 0.5;
-    }
-
-    private static bool IsFootprintOnBoundary(IReadOnlyList<XYZ> corners, IReadOnlyList<XYZ> hull, double edgeTolerance)
-    {
-        for (int i = 0; i < corners.Count; i++)
-        {
-            XYZ start = corners[i];
-            XYZ end = corners[(i + 1) % corners.Count];
-
-            if (ConcaveHullHelper.SegmentOnBoundary2D(start, end, hull, edgeTolerance))
+            if (ConcaveHullHelper.SegmentOnBoundary2D(polyline[i], polyline[i + 1], hull, edgeTolerance))
             {
                 return true;
             }
