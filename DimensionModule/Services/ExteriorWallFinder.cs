@@ -8,8 +8,8 @@ namespace DimensionModule.Services;
 /// concave hull (k-NN), стена считается периметрной, если её наружная грань лежит на ребре контура.</summary>
 public static class ExteriorWallFinder
 {
-    private const double CornerMergeMm = 100.0;
-    private const double EdgeMatchMm = 200.0;
+    private const double CornerMergeMm = 150.0;
+    private const double EdgeMatchMm = 300.0;
 
     public static List<Wall> FindPerimeterWalls(IList<Wall> walls, ILogger? logger = null)
     {
