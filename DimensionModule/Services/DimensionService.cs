@@ -11,9 +11,15 @@ public static class DimensionService
     private const double OffsetMm = 1000.0;
 
     /// <summary>Отладочная замена цепочки размера: линия детализации на рассчитанной позиции цепочки.</summary>
-    public static bool TryDrawDebugChainLine(Document doc, View view, IList<Element> elements, XYZ wallAxis, ILogger? logger = null)
+    public static bool TryDrawDebugChainLine(
+        Document doc,
+        View view,
+        IList<Element> elements,
+        XYZ wallAxis,
+        XYZ buildingCentroid,
+        ILogger? logger = null)
     {
-        if (!TryComputeChainLine(view, elements, wallAxis, logger, out Line dimLine, out int faceCount))
+        if (!TryComputeChainLine(view, elements, wallAxis, buildingCentroid, logger, out Line dimLine, out int faceCount))
         {
             return false;
         }
@@ -27,9 +33,15 @@ public static class DimensionService
         return true;
     }
 
-    public static bool TryCreateChain(Document doc, View view, IList<Element> elements, XYZ wallAxis, ILogger? logger = null)
+    public static bool TryCreateChain(
+        Document doc,
+        View view,
+        IList<Element> elements,
+        XYZ wallAxis,
+        XYZ buildingCentroid,
+        ILogger? logger = null)
     {
-        if (!TryComputeChainLine(view, elements, wallAxis, logger, out Line dimLine, out int faceCount))
+        if (!TryComputeChainLine(view, elements, wallAxis, buildingCentroid, logger, out Line dimLine, out int faceCount))
         {
             return false;
         }
@@ -86,6 +98,7 @@ public static class DimensionService
         View view,
         IList<Element> elements,
         XYZ wallAxis,
+        XYZ buildingCentroid,
         ILogger? logger,
         out Line dimLine,
         out int faceCount)
@@ -95,8 +108,14 @@ public static class DimensionService
 
         List<(Reference Reference, double Projection)> entries = [];
         XYZ outwardAxis = XYZ.BasisZ.CrossProduct(wallAxis);
+        if (outwardAxis.IsZeroLength())
+        {
+            return false;
+        }
+
+        outwardAxis = outwardAxis.Normalize();
         double offset = UnitManager.MmToFoot(OffsetMm);
-        double outwardSign = 0;
+        double outwardSign = ResolveOutwardSign(elements, wallAxis, outwardAxis, buildingCentroid, logger);
         int skippedNoFace = 0;
         List<XYZ> exteriorAxisPoints = [];
         double alongMin = double.MaxValue;
@@ -110,14 +129,8 @@ public static class DimensionService
 
                 if (VectorHelper.IsParallel(direction, wallAxis))
                 {
-                    if (outwardSign == 0)
-                    {
-                        outwardSign = wall.Orientation.DotProduct(outwardAxis) >= 0 ? 1.0 : -1.0;
-                        logger?.LogDebug("Outward sign resolved to {Sign} from first wall {Id}", outwardSign, wall.Id);
-                    }
-
                     XYZ mid = line.Evaluate(0.5, true);
-                    XYZ exteriorAxis = mid + (wall.Orientation * (wall.Width / 2.0));
+                    XYZ exteriorAxis = ResolveExteriorAxisPoint(mid, wall.Width, outwardAxis, outwardSign, buildingCentroid);
                     exteriorAxisPoints.Add(exteriorAxis);
 
                     XYZ start = line.GetEndPoint(0);
@@ -144,8 +157,12 @@ public static class DimensionService
         }
 
         logger?.LogDebug(
-            "Chain along [{X:F2},{Y:F2}]: {Entries} faces, skipped {Skipped} walls without exterior face",
-            wallAxis.X, wallAxis.Y, entries.Count, skippedNoFace);
+            "Chain along [{X:F2},{Y:F2}]: {Entries} faces, skipped {Skipped} walls without exterior face, outward sign {Sign}",
+            wallAxis.X,
+            wallAxis.Y,
+            entries.Count,
+            skippedNoFace,
+            outwardSign);
 
         if (!TryBuildChainLine(view, wallAxis, outwardAxis, outwardSign, offset, entries, exteriorAxisPoints, alongMin, alongMax, out dimLine))
         {
@@ -154,6 +171,55 @@ public static class DimensionService
 
         faceCount = entries.Count;
         return true;
+    }
+
+    private static double ResolveOutwardSign(
+        IList<Element> elements,
+        XYZ wallAxis,
+        XYZ outwardAxis,
+        XYZ buildingCentroid,
+        ILogger? logger)
+    {
+        double sum = 0;
+        int count = 0;
+
+        foreach (Element element in elements)
+        {
+            if (element is Wall wall && wall.Location is LocationCurve locationCurve && locationCurve.Curve is Line line)
+            {
+                if (!VectorHelper.IsParallel(line.Direction.Normalize(), wallAxis))
+                {
+                    continue;
+                }
+
+                XYZ mid = line.Evaluate(0.5, true);
+                sum += (mid - buildingCentroid).DotProduct(outwardAxis);
+                count++;
+            }
+        }
+
+        double sign = count == 0 || sum >= 0 ? 1.0 : -1.0;
+        logger?.LogDebug("Outward sign resolved to {Sign} from {Count} wall(s)", sign, count);
+        return sign;
+    }
+
+    /// <summary>Точка на наружной грани: сторона оси, дальше от центроида здания вдоль outward.</summary>
+    private static XYZ ResolveExteriorAxisPoint(
+        XYZ mid,
+        double wallWidth,
+        XYZ outwardAxis,
+        double outwardSign,
+        XYZ buildingCentroid)
+    {
+        double halfWidth = wallWidth * 0.5;
+        XYZ sidePlus = mid + (outwardAxis * halfWidth);
+        XYZ sideMinus = mid - (outwardAxis * halfWidth);
+        XYZ outward = outwardAxis * outwardSign;
+
+        double plusScore = (sidePlus - buildingCentroid).DotProduct(outward);
+        double minusScore = (sideMinus - buildingCentroid).DotProduct(outward);
+
+        return plusScore >= minusScore ? sidePlus : sideMinus;
     }
 
     private static bool TryBuildChainLine(

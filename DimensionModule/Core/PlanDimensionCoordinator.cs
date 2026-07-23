@@ -17,8 +17,9 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
 
         logger.LogInformation("View '{View}': collected {Walls} walls", view.Name, allWalls.Count);
 
-        // Шаг 1: оставить только стены наружного периметра (outermost overlap по наружным граням).
+        // Шаг 1: оставить только стены наружного периметра (крайние перпендикулярные полосы).
         List<Wall> perimeter = ExteriorWallFinder.FindPerimeterWalls(allWalls, logger);
+        XYZ buildingCentroid = ExteriorWallFinder.ComputeBuildingCentroid(allWalls);
 
         if (perimeter.Count > 3)
         {
@@ -43,7 +44,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
                         var elements = walls.Cast<Element>().ToList();
 
                         // Временно: рисуем отладочную линию вместо цепочки размеров.
-                        if (DimensionService.TryDrawDebugChainLine(doc, view, elements, direction, logger))
+                        if (DimensionService.TryDrawDebugChainLine(doc, view, elements, direction, buildingCentroid, logger))
                         {
                             allDimmed.AddRange(walls);
                             chainsCreated++;

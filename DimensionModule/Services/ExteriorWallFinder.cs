@@ -4,22 +4,16 @@ using RevitUtils.Helpers;
 
 namespace DimensionModule.Services;
 
-/// <summary>Находит стены наружного периметра: локальный outermost overlap + восстановление
-/// ступенчатых участков, если наружная грань лежит на concave hull первичных кандидатов.</summary>
+/// <summary>Находит стены наружного периметра: для каждого направления оси оставляет стены
+/// на минимальной/максимальной перпендикулярной координате (крайние «полосы» фасада).</summary>
 public static class ExteriorWallFinder
 {
-    // WHY: совпадает с CollinearGapMm — стыки между колоннами/сегментами фасада не считаются разрывом span.
-    private const double SpanGapMm = 200.0;
-
-    private const double OutwardCoordMm = 50.0;
-
-    private const double CornerMergeMm = 150.0;
-
-    private const double EdgeMatchMm = 200.0;
+    // WHY: совпадает с CollinearGapMm — колонны/стыки на одной линии фасада не разрывают полосу.
+    private const double BandGapMm = 200.0;
 
     public static List<Wall> FindPerimeterWalls(IList<Wall> walls, ILogger? logger = null)
     {
-        List<WallSegmentInfo> segments = BuildSegmentInfos(walls);
+        List<WallBandInfo> segments = BuildBandInfos(walls);
 
         if (segments.Count == 0)
         {
@@ -27,78 +21,62 @@ public static class ExteriorWallFinder
             return [];
         }
 
-        double spanGap = UnitManager.MmToFoot(SpanGapMm);
-        double coordEps = UnitManager.MmToFoot(OutwardCoordMm);
-        double mergeTolerance = UnitManager.MmToFoot(CornerMergeMm);
-        double edgeTolerance = UnitManager.MmToFoot(EdgeMatchMm);
+        double bandGap = UnitManager.MmToFoot(BandGapMm);
+        var perimeterIds = new HashSet<ElementId>();
 
-        List<WallSegmentInfo> primary = [];
-        foreach (WallSegmentInfo self in segments)
+        foreach (IGrouping<BandAxisKey, WallBandInfo> axisGroup in segments.GroupBy(s => s.AxisKey))
         {
-            if (IsOutermostExterior(self, segments, spanGap, coordEps))
+            double minOffset = axisGroup.Min(s => s.PerpOffset);
+            double maxOffset = axisGroup.Max(s => s.PerpOffset);
+
+            foreach (WallBandInfo info in axisGroup)
             {
-                primary.Add(self);
+                if (info.PerpOffset <= minOffset + bandGap || info.PerpOffset >= maxOffset - bandGap)
+                {
+                    perimeterIds.Add(info.Wall.Id);
+                }
             }
         }
 
-        int recovered = 0;
-        List<Wall> perimeter = [];
-        var primaryIds = new HashSet<ElementId>(primary.Select(p => p.Wall.Id));
+        var perimeter = new List<Wall>();
+        var seen = new HashSet<ElementId>();
 
-        if (primary.Count == 0)
+        foreach (WallBandInfo info in segments)
         {
-            foreach (WallSegmentInfo self in segments)
+            if (perimeterIds.Contains(info.Wall.Id) && seen.Add(info.Wall.Id))
             {
-                perimeter.Add(self.Wall);
-            }
-        }
-        else
-        {
-            List<XYZ> hull = [];
-
-            if (primary.Count < segments.Count)
-            {
-                List<XYZ> hullCorners = new List<XYZ>(primary.Count * 2);
-                foreach (WallSegmentInfo info in primary)
-                {
-                    hullCorners.Add(info.OuterStart);
-                    hullCorners.Add(info.OuterEnd);
-                }
-
-                hull = ConcaveHullHelper.Build2D(hullCorners, mergeTolerance);
-            }
-
-            foreach (WallSegmentInfo self in segments)
-            {
-                if (primaryIds.Contains(self.Wall.Id))
-                {
-                    perimeter.Add(self.Wall);
-                    continue;
-                }
-
-                // WHY: IsOutwardFacing2D возвращал внутренние стены — нужно совпадение грани с ребром hull.
-                if (hull.Count >= 3 &&
-                    ConcaveHullHelper.SegmentOnBoundary2D(self.OuterStart, self.OuterEnd, hull, edgeTolerance))
-                {
-                    perimeter.Add(self.Wall);
-                    recovered++;
-                }
+                perimeter.Add(info.Wall);
             }
         }
 
         logger?.LogInformation(
-            "Exterior walls: {Exterior}/{Total} on perimeter ({Interior} interior filtered out, {Recovered} recovered by hull)",
+            "Exterior walls: {Exterior}/{Total} on perimeter ({Interior} interior filtered out)",
             perimeter.Count,
             segments.Count,
-            segments.Count - perimeter.Count,
-            recovered);
+            segments.Count - perimeter.Count);
 
         return perimeter;
     }
 
-    private static List<WallSegmentInfo> BuildSegmentInfos(IList<Wall> walls)
+    /// <summary>Центроид осей стен вида — для определения наружной стороны без <see cref="Wall.Orientation"/>.</summary>
+    public static XYZ ComputeBuildingCentroid(IList<Wall> walls)
     {
-        List<WallSegmentInfo> segments = [];
+        var mids = new List<XYZ>();
+
+        foreach (Wall wall in walls)
+        {
+            if (wall.Location is LocationCurve lc)
+            {
+                mids.Add(lc.Curve.Evaluate(0.5, true));
+            }
+        }
+
+        return mids.Count == 0 ? XYZ.Zero : VectorHelper.CalculateCentroid(mids);
+    }
+
+    private static List<WallBandInfo> BuildBandInfos(IList<Wall> walls)
+    {
+        List<WallBandInfo> segments = [];
 
         foreach (Wall wall in walls)
         {
@@ -107,97 +85,61 @@ public static class ExteriorWallFinder
                 continue;
             }
 
-            XYZ orient = wall.Orientation;
-            if (orient.IsZeroLength())
+            XYZ wallAxis = VectorHelper.CanonicalGridDirection(line.Direction);
+            if (wallAxis.IsZeroLength())
             {
                 continue;
             }
 
-            orient = orient.Normalize();
-            XYZ wallAxis = VectorHelper.CanonicalGridDirection(line.Direction);
-            XYZ offset = orient * (wall.Width * 0.5);
-            XYZ outerStart = line.GetEndPoint(0) + offset;
-            XYZ outerEnd = line.GetEndPoint(1) + offset;
-            XYZ outerMid = new XYZ(
-                (outerStart.X + outerEnd.X) * 0.5,
-                (outerStart.Y + outerEnd.Y) * 0.5,
-                (outerStart.Z + outerEnd.Z) * 0.5);
+            XYZ mid = line.Evaluate(0.5, true);
+            BandAxisKey axisKey = BandAxisKey.From(wallAxis);
 
-            double along0 = outerStart.DotProduct(wallAxis);
-            double along1 = outerEnd.DotProduct(wallAxis);
-
-            segments.Add(new WallSegmentInfo(
+            segments.Add(new WallBandInfo(
                 wall,
-                orient,
-                wallAxis,
-                outerStart,
-                outerEnd,
-                outerMid,
-                Math.Min(along0, along1),
-                Math.Max(along0, along1)));
+                axisKey,
+                mid.DotProduct(axisKey.PerpAxis)));
         }
 
         return segments;
     }
 
-    private static bool IsOutermostExterior(
-        WallSegmentInfo self,
-        IReadOnlyList<WallSegmentInfo> all,
-        double spanGapFt,
-        double coordEpsFt)
+    private readonly struct BandAxisKey : IEquatable<BandAxisKey>
     {
-        double selfOutward = self.OuterMid.DotProduct(self.Orient);
-
-        foreach (WallSegmentInfo other in all)
+        public BandAxisKey(double ax, double ay)
         {
-            if (ReferenceEquals(other.Wall, self.Wall))
-            {
-                continue;
-            }
-
-            if (!VectorHelper.IsParallel(self.WallAxis, other.WallAxis))
-            {
-                continue;
-            }
-
-            // WHY: стены на противоположных сторонах L-угла смотрят навстречу — не конкурируют за «наружность».
-            if (other.Orient.DotProduct(self.Orient) <= 0)
-            {
-                continue;
-            }
-
-            double overlap = Math.Min(self.AlongMax, other.AlongMax) - Math.Max(self.AlongMin, other.AlongMin);
-            if (overlap <= spanGapFt)
-            {
-                continue;
-            }
-
-            double otherOutward = other.OuterMid.DotProduct(self.Orient);
-            if (otherOutward <= selfOutward + coordEpsFt)
-            {
-                continue;
-            }
-
-            XYZ toOther = other.OuterMid - self.OuterMid;
-            if (toOther.IsZeroLength() || !VectorHelper.IsParallel(toOther, self.Orient))
-            {
-                // WHY: параллельная стена «с другого конца» здания не должна гасить re-entrant участок.
-                continue;
-            }
-
-            return false;
+            Ax = ax;
+            Ay = ay;
         }
 
-        return true;
+        public double Ax { get; }
+
+        public double Ay { get; }
+
+        public XYZ PerpAxis
+        {
+            get
+            {
+                XYZ axis = new(Ax, Ay, 0);
+                XYZ perp = XYZ.BasisZ.CrossProduct(axis);
+                return perp.IsZeroLength() ? perp : perp.Normalize();
+            }
+        }
+
+        public static BandAxisKey From(XYZ wallAxis) =>
+            new(Math.Round(wallAxis.X, 6), Math.Round(wallAxis.Y, 6));
+
+        public bool Equals(BandAxisKey other) => Ax == other.Ax && Ay == other.Ay;
+
+        public override bool Equals(object obj) => obj is BandAxisKey other && Equals(other);
+
+        public override int GetHashCode()
+        {
+            unchecked
+            {
+                return (Ax.GetHashCode() * 397) ^ Ay.GetHashCode();
+            }
+        }
     }
 
-    private sealed record WallSegmentInfo(
-        Wall Wall,
-        XYZ Orient,
-        XYZ WallAxis,
-        XYZ OuterStart,
-        XYZ OuterEnd,
-        XYZ OuterMid,
-        double AlongMin,
-        double AlongMax);
+    private sealed record WallBandInfo(Wall Wall, BandAxisKey AxisKey, double PerpOffset);
 }
