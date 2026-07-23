@@ -10,6 +10,43 @@ public static class DimensionService
 {
     private const double OffsetMm = 1000.0;
 
+    /// <summary>Отладочная замена цепочки размера: линия детализации на рассчитанной позиции цепочки.</summary>
+    public static bool TryDrawDebugChainLine(
+        Document doc,
+        View view,
+        IList<Element> elements,
+        XYZ wallAxis,
+        XYZ buildingCentroid,
+        ILogger? logger,
+        out string? errorMessage)
+    {
+        errorMessage = null;
+
+        if (!TryComputeChainLine(view, elements, wallAxis, buildingCentroid, logger, out Line dimLine, out int faceCount))
+        {
+            errorMessage = "Не удалось рассчитать линию размерной цепочки (недостаточно опорных граней).";
+            return false;
+        }
+
+        try
+        {
+            _ = doc.Create.NewDetailCurve(view, dimLine);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+        {
+            errorMessage = ex.Message;
+            logger?.LogError(ex, "Revit API failed to create debug chain line");
+            return false;
+        }
+
+        logger?.LogInformation(
+            "Drew debug chain line: {Count} faces, length {Length:F2} ft",
+            faceCount,
+            dimLine.Length);
+
+        return true;
+    }
+
     public static bool TryCreateChain(
         Document doc,
         View view,

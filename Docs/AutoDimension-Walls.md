@@ -61,6 +61,8 @@ Grid + flood-fill «снаружи» (`GridFloodFill`). Периметрная �
 2. Знак «наружу» и отступ — центроид **всех стен уровня** + центры exterior-граней (`WallExteriorGeometry`).
 3. Отступ цепочки: `OffsetMm = 1000` мм.
 
+> В `PlanDimensionCoordinator` временно: `TryDrawDebugChainLine` вместо `TryCreateChain`.
+
 ## Ограничения
 
 - Только активный вид; сбор по `view.Id`, не по `GenLevel`.
