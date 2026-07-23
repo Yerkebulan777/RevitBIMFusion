@@ -17,14 +17,28 @@ public static class DimensionService
         IList<Element> elements,
         XYZ wallAxis,
         XYZ buildingCentroid,
-        ILogger? logger = null)
+        ILogger? logger,
+        out string? errorMessage)
     {
+        errorMessage = null;
+
         if (!TryComputeChainLine(view, elements, wallAxis, buildingCentroid, logger, out Line dimLine, out int faceCount))
         {
+            errorMessage = "Не удалось рассчитать линию размерной цепочки (недостаточно опорных граней).";
             return false;
         }
 
-        _ = doc.Create.NewDetailCurve(view, dimLine);
+        try
+        {
+            _ = doc.Create.NewDetailCurve(view, dimLine);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+        {
+            errorMessage = ex.Message;
+            logger?.LogError(ex, "Revit API failed to create debug chain line");
+            return false;
+        }
+
         logger?.LogInformation(
             "Drew debug chain line: {Count} faces, length {Length:F2} ft",
             faceCount,
@@ -39,10 +53,14 @@ public static class DimensionService
         IList<Element> elements,
         XYZ wallAxis,
         XYZ buildingCentroid,
-        ILogger? logger = null)
+        ILogger? logger,
+        out string? errorMessage)
     {
+        errorMessage = null;
+
         if (!TryComputeChainLine(view, elements, wallAxis, buildingCentroid, logger, out Line dimLine, out int faceCount))
         {
+            errorMessage = "Не удалось рассчитать линию размерной цепочки (недостаточно опорных граней).";
             return false;
         }
 
@@ -50,7 +68,17 @@ public static class DimensionService
         ReferenceArray references = new();
         CollectChainReferences(elements, wallAxis, references);
 
-        _ = doc.Create.NewDimension(view, dimLine, references);
+        try
+        {
+            _ = doc.Create.NewDimension(view, dimLine, references);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+        {
+            errorMessage = ex.Message;
+            logger?.LogError(ex, "Revit API failed to create dimension chain");
+            return false;
+        }
+
         logger?.LogInformation(
             "Created dimension chain: {Count} faces, length {Length:F2} ft",
             faceCount,

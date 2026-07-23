@@ -17,21 +17,26 @@ public sealed class AutoDimensiondHandler(ILogger<AutoDimensiondHandler> logger)
 
         View? view = uidoc.ActiveView;
 
-        if (view is ViewPlan viewPlan)
+        if (view is not ViewPlan viewPlan)
         {
-            LogManager.Initialize(uidoc.Document.PathName, "DIMENSION");
-
-            var coordinator = new PlanDimensionCoordinator(logger);
-
-            if (coordinator.Execute(viewPlan))
-            {
-                message = string.Empty;
-                return Result.Succeeded;
-            }
+            message = "Активный вид не является планом этажа.";
+            logger.LogWarning(message);
+            return Result.Failed;
         }
 
-        message = $"Активный вид — {view?.Name}";
-        logger.LogWarning(message);
+        LogManager.Initialize(uidoc.Document.PathName, "DIMENSION");
+
+        var coordinator = new PlanDimensionCoordinator(logger);
+        DimensionResult result = coordinator.Execute(viewPlan);
+
+        if (result.IsSuccess)
+        {
+            message = string.Empty;
+            return Result.Succeeded;
+        }
+
+        message = result.Message;
+        logger.LogWarning("Auto-dimension failed: {Reason}", result.Message);
         return Result.Failed;
     }
 

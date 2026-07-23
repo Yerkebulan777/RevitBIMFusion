@@ -9,7 +9,7 @@ namespace DimensionModule.Core;
 
 public sealed class PlanDimensionCoordinator(ILogger logger)
 {
-    public bool Execute(ViewPlan view)
+    public DimensionResult Execute(ViewPlan view)
     {
         Document doc = view.Document;
 
@@ -23,17 +23,23 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         List<Element> perimeter = PerimeterElementFinder.FindPerimeterElements(collectedElements, logger);
         XYZ buildingCentroid = PerimeterElementFinder.ComputeBuildingCentroid(collectedElements);
 
-        if (perimeter.Count > 3)
+        if (perimeter.Count <= 3)
         {
-            // Шаг 2: разбить периметр на колинеарные группы — каждая группа = одна размерная цепочка.
-            List<(XYZ Direction, List<Element> Elements)> clusters = WallCollinearClusterer.Cluster(perimeter, logger);
+            string reason = $"Недостаточно периметральных элементов для простановки размеров (найдено {perimeter.Count}).";
+            logger.LogWarning(reason);
+            return DimensionResult.Failure(reason);
+        }
 
-            int chainsCreated = 0;
-            List<Element> allDimmed = new(100);
+        // Шаг 2: разбить периметр на колинеарные группы — каждая группа = одна размерная цепочка.
+        List<(XYZ Direction, List<Element> Elements)> clusters = WallCollinearClusterer.Cluster(perimeter, logger);
 
-            try
-            {
-                _ = TransactionHelper.CreateTransaction(doc, "Debug dimension lines", () =>
+        int chainsCreated = 0;
+        List<Element> allDimmed = new(100);
+        string? lastError = null;
+
+        try
+        {
+            if (!TransactionHelper.CreateTransaction(doc, "Debug dimension lines", () =>
                 {
                     foreach ((XYZ direction, List<Element> elements) in clusters)
                     {
@@ -44,33 +50,45 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
                         }
 
                         // Временно: рисуем отладочную линию вместо цепочки размеров.
-                        if (DimensionService.TryDrawDebugChainLine(doc, view, elements, direction, buildingCentroid, logger))
+                        if (DimensionService.TryDrawDebugChainLine(doc, view, elements, direction, buildingCentroid, logger, out string? chainError))
                         {
                             allDimmed.AddRange(elements);
                             chainsCreated++;
                         }
+                        else if (!string.IsNullOrWhiteSpace(chainError))
+                        {
+                            lastError = chainError;
+                            logger.LogWarning(
+                                "Cluster [{X:F2},{Y:F2}]: {Error}",
+                                direction.X,
+                                direction.Y,
+                                chainError);
+                        }
                     }
-                }, logger);
-            }
-            catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+                }, logger))
             {
-                logger.LogError(ex, "Auto-dimension failed for view {ViewName}", view.Name);
-                _ = TaskDialog.Show("AutoDimension", $"Сбой автоматической простановки размеров: {ex.Message}");
-                chainsCreated = 0;
+                string reason = lastError ?? "Транзакция создания размеров не выполнена.";
+                logger.LogError("Auto-dimension transaction failed for view {ViewName}: {Reason}", view.Name, reason);
+                return DimensionResult.Failure(reason);
             }
-
-            if (chainsCreated > 0)
-            {
-                var uidoc = new UIDocument(doc);
-                uidoc.Selection.SetElementIds([.. allDimmed.Select(e => e.Id)]);
-                logger.LogInformation("Auto-dimension done: {Chains} chains, {Elements} elements dimmed", chainsCreated, allDimmed.Count);
-                return true;
-            }
-
-            return false;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+        {
+            logger.LogError(ex, "Auto-dimension failed for view {ViewName}", view.Name);
+            return DimensionResult.Failure(ex.Message);
         }
 
-        return false;
+        if (chainsCreated > 0)
+        {
+            var uidoc = new UIDocument(doc);
+            uidoc.Selection.SetElementIds([.. allDimmed.Select(e => e.Id)]);
+            logger.LogInformation("Auto-dimension done: {Chains} chains, {Elements} elements dimmed", chainsCreated, allDimmed.Count);
+            return DimensionResult.Success();
+        }
+
+        string failure = lastError ?? "Не удалось создать ни одной размерной цепочки.";
+        logger.LogWarning("Auto-dimension produced no chains for view {ViewName}: {Reason}", view.Name, failure);
+        return DimensionResult.Failure(failure);
     }
 
     // Шаблон вида может переопределять видимость вертикальных конструкций — снимаем его и включаем
