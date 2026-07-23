@@ -12,6 +12,7 @@ public static class ExteriorWallFinder
     private const double CornerMergeMm = 100.0;
     private const double MaxEndpointGapMm = 3000.0;
 
+
     public static List<Wall> FindPerimeterWalls(IList<Wall> walls, ILogger? logger = null)
     {
         List<WallSegment> linear = [];
