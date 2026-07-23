@@ -110,6 +110,15 @@ public static class PerimeterElementFinder
                     matchedByMinus++;
                 }
             }
+            else if (logger is not null && logger.IsEnabled(LogLevel.Debug))
+            {
+                // Диагностика НЕ сматченных стен: координаты оси + статус probe.
+                // ponytail: Debug-уровень, только при включённой трассировке.
+                logger.LogDebug(
+                    "Non-perimeter wall {Id} at ({X:F2},{Y:F2})-({Ex:F2},{Ey:F2}) hw={Hw:F3} orient={Ox:F2},{Oy:F2}: probe neither side outside (likely enclosed courtyard/balcony/double-wall)",
+                    w.Element.Id, w.Start.X, w.Start.Y, w.End.X, w.End.Y, w.HalfWidth,
+                    w.Orientation?.X ?? 0, w.Orientation?.Y ?? 0);
+            }
         }
 
         int boxMatched = 0;
