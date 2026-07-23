@@ -120,12 +120,25 @@ public static class PerimeterElementFinder
             }
             else if (logger is not null && logger.IsEnabled(LogLevel.Debug))
             {
-                // Диагностика НЕ сматченных стен: координаты оси + статус probe.
+                // Диагностика НЕ сматченных стен: координаты оси + orient + точные probe-точки.
                 // ponytail: Debug-уровень, только при включённой трассировке.
+                string probeInfo;
+                if (w.Orientation is { } o && !o.IsZeroLength())
+                {
+                    double off = w.HalfWidth + cellSize;
+                    XYZ pp = new(mid.X + (o.X * off), mid.Y + (o.Y * off), 0);
+                    XYZ pm = new(mid.X - (o.X * off), mid.Y - (o.Y * off), 0);
+                    probeInfo = $" probe+({pp.X:F2},{pp.Y:F2})={grid.CellStatus(pp)} probe-({pm.X:F2},{pm.Y:F2})={grid.CellStatus(pm)}";
+                }
+                else
+                {
+                    probeInfo = " (no orientation, framing)";
+                }
+
                 logger.LogDebug(
-                    "Non-perimeter wall {Id} at ({X:F2},{Y:F2})-({Ex:F2},{Ey:F2}) hw={Hw:F3} orient={Ox:F2},{Oy:F2}: probe neither side outside (likely enclosed courtyard/balcony/double-wall)",
+                    "Non-perimeter wall {Id} at ({X:F2},{Y:F2})-({Ex:F2},{Ey:F2}) hw={Hw:F3} orient={Ox:F2},{Oy:F2}{Probe}: neither side outside",
                     w.Element.Id, w.Start.X, w.Start.Y, w.End.X, w.End.Y, w.HalfWidth,
-                    w.Orientation?.X ?? 0, w.Orientation?.Y ?? 0);
+                    w.Orientation?.X ?? 0, w.Orientation?.Y ?? 0, probeInfo);
             }
         }
 

@@ -132,6 +132,23 @@ public sealed class GridFloodFill
         return InBounds(i, j) && _outside[i, j];
     }
 
+    /// <summary>Статус ячейки для диагностики: outside / occupied / inside / out-of-bounds.</summary>
+    public string CellStatus(XYZ p)
+    {
+        (int i, int j) = Snap(p);
+        if (!InBounds(i, j))
+        {
+            return "oob";
+        }
+
+        if (_outside[i, j])
+        {
+            return "outside";
+        }
+
+        return _occupied[i, j] ? "occupied" : "inside";
+    }
+
     /// <summary>Помечает «снаружи» свободные замкнутые карманы площадью &lt; maxPocketAreaFt².
     /// Запускать ПОСЛЕ <see cref="RunFloodFill"/>. Большие комнаты/дворы остаются «внутри»;
     /// малые балконы/щели двойных стен становятся «снаружи» → ограждающие их стены = периметр.</summary>
