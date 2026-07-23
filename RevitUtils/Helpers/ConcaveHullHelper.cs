@@ -109,6 +109,37 @@ public static class ConcaveHullHelper
         return hullIndices.Count >= 3 ? ToHullPoints(merged, hullIndices) : merged;
     }
 
+    /// <summary>Оба конца отрезка не дальше tolerance от замкнутого контура hull (расстояние до ребра).</summary>
+    public static bool SegmentNearBoundary2D(XYZ segStart, XYZ segEnd, IReadOnlyList<XYZ> hull, double toleranceFt)
+    {
+        if (hull.Count < 2)
+        {
+            return false;
+        }
+
+        return DistanceToBoundary2D(segStart, hull) <= toleranceFt &&
+            DistanceToBoundary2D(segEnd, hull) <= toleranceFt;
+    }
+
+    /// <summary>Минимальное расстояние от точки до замкнутого контура hull в XY.</summary>
+    public static double DistanceToBoundary2D(XYZ point, IReadOnlyList<XYZ> hull)
+    {
+        if (hull.Count < 2)
+        {
+            return double.MaxValue;
+        }
+
+        double min = double.MaxValue;
+        for (int i = 0; i < hull.Count; i++)
+        {
+            XYZ edgeStart = hull[i];
+            XYZ edgeEnd = hull[(i + 1) % hull.Count];
+            min = Math.Min(min, DistancePointToSegment2D(point, edgeStart, edgeEnd));
+        }
+
+        return min;
+    }
+
     /// <summary>Лежит ли отрезок на границе concave hull (параллелен ребру и имеет значимое перекрытие).</summary>
     public static bool SegmentOnBoundary2D(XYZ segStart, XYZ segEnd, IReadOnlyList<XYZ> hull, double toleranceFt)
     {
@@ -125,7 +156,8 @@ public static class ConcaveHullHelper
         }
 
         segDir = segDir / segLength;
-        double minOverlap = Math.Max(toleranceFt, segLength * 0.25);
+        // WHY: 15% длины стены — мягче исходных 25%, короткие сегменты фасада не теряются.
+        double minOverlap = Math.Max(toleranceFt, segLength * 0.15);
 
         for (int i = 0; i < hull.Count; i++)
         {
@@ -371,6 +403,22 @@ public static class ConcaveHullHelper
 
     private static double Cross2D(XYZ origin, XYZ end, XYZ point) =>
         ((end.X - origin.X) * (point.Y - origin.Y)) - ((end.Y - origin.Y) * (point.X - origin.X));
+
+    private static double DistancePointToSegment2D(XYZ point, XYZ segStart, XYZ segEnd)
+    {
+        double abX = segEnd.X - segStart.X;
+        double abY = segEnd.Y - segStart.Y;
+        double lenSq = (abX * abX) + (abY * abY);
+        if (lenSq < Epsilon)
+        {
+            return Distance2D(point, segStart);
+        }
+
+        double t = (((point.X - segStart.X) * abX) + ((point.Y - segStart.Y) * abY)) / lenSq;
+        t = Math.Max(0.0, Math.Min(1.0, t));
+        var projection = new XYZ(segStart.X + (abX * t), segStart.Y + (abY * t), point.Z);
+        return Distance2D(point, projection);
+    }
 
     private static double Distance2D(XYZ first, XYZ second)
     {

@@ -23,7 +23,7 @@ Services/DimensionService.cs        — chain per cluster (OffsetMm = 1000 mm)
 
 - Floor Plan with ≥2 perimeter walls; curved walls skipped
 - Fixed offset/gap constants; no de-duplication of existing dimensions
-- Perimeter = concave hull + связность наружных углов (3 м, no `WallType.Function`)
+- Perimeter = concave hull по внешним углам стен (no `WallType.Function`)
 
 ## Add Parameter
 
