@@ -17,7 +17,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
 
         logger.LogInformation("View '{View}': collected {Walls} walls", view.Name, allWalls.Count);
 
-        // Шаг 1: оставить только стены наружного периметра (concave hull по внешним углам).
+        // Шаг 1: оставить только стены наружного периметра (outermost overlap по наружным граням).
         List<Wall> perimeter = ExteriorWallFinder.FindPerimeterWalls(allWalls, logger);
 
         if (perimeter.Count > 3)
