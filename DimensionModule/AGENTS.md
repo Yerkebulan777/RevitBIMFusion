@@ -10,8 +10,8 @@ Auto-dimension chains on Floor Plan along exterior wall faces, grouped by collin
 
 ```text
 Core/PlanDimensionCoordinator.cs    — orchestration + transaction
-Services/PlanViewWallCollector.cs   — level walls (incl. hidden) + room separation points
-Services/ExteriorWallFinder.cs      — concave hull perimeter filter
+Services/PlanViewElementCollector.cs — level perimeter elements (incl. hidden) + room separation
+Services/PerimeterElementFinder.cs   — concave hull perimeter filter
 Services/WallExteriorGeometry.cs    — GetSideFaces for DimensionService
 Services/WallCollinearClusterer.cs  — direction + collinear runs (gap 200 mm)
 Services/DimensionService.cs        — chain per cluster (OffsetMm = 1000 mm)

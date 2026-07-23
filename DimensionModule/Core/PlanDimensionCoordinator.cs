@@ -2,6 +2,7 @@ using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 using DimensionModule.Services;
 using Microsoft.Extensions.Logging;
+using Nice3point.Revit.Extensions;
 using RevitUtils.Helpers;
 
 namespace DimensionModule.Core;
@@ -12,16 +13,20 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
     {
         Document doc = view.Document;
 
-        PlanViewWallCollector.CollectResult collected = PlanViewWallCollector.Collect(doc, view, logger);
+        PrepareCategoryVisibility(doc, view, logger);
 
-        // Шаг 1: concave hull по углам наружных граней (+ room separation); стены скрытые на виде включены.
-        List<Wall> perimeter = ExteriorWallFinder.FindPerimeterWalls(collected.Walls, collected.SeparationHullPoints, logger);
-        XYZ buildingCentroid = ExteriorWallFinder.ComputeBuildingCentroid(collected.Walls);
+        FilteredElementCollector collectedElements = PlanViewElementCollector.Collect(doc, view);
+
+        PrepareElementVisibility(doc, view, collectedElements, logger);
+
+        // Шаг 1: concave hull по углам наружных граней (+ room separation); элементы скрытые на виде включены.
+        List<Element> perimeter = PerimeterElementFinder.FindPerimeterElements(collectedElements, logger);
+        XYZ buildingCentroid = PerimeterElementFinder.ComputeBuildingCentroid(collectedElements);
 
         if (perimeter.Count > 3)
         {
             // Шаг 2: разбить периметр на колинеарные группы — каждая группа = одна размерная цепочка.
-            List<(XYZ Direction, List<Wall> Walls)> clusters = WallCollinearClusterer.Cluster(perimeter, logger);
+            List<(XYZ Direction, List<Element> Elements)> clusters = WallCollinearClusterer.Cluster(perimeter, logger);
 
             int chainsCreated = 0;
             List<Element> allDimmed = new(100);
@@ -30,20 +35,18 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
             {
                 _ = TransactionHelper.CreateTransaction(doc, "Debug dimension lines", () =>
                 {
-                    foreach ((XYZ direction, List<Wall> walls) in clusters)
+                    foreach ((XYZ direction, List<Element> elements) in clusters)
                     {
-                        if (walls.Count < 2)
+                        if (elements.Count < 2)
                         {
-                            logger.LogDebug("Cluster [{X:F2},{Y:F2}]: {Count} wall(s) < 2 — skipped", direction.X, direction.Y, walls.Count);
+                            logger.LogDebug("Cluster [{X:F2},{Y:F2}]: {Count} element(s) < 2 — skipped", direction.X, direction.Y, elements.Count);
                             continue;
                         }
-
-                        var elements = walls.Cast<Element>().ToList();
 
                         // Временно: рисуем отладочную линию вместо цепочки размеров.
                         if (DimensionService.TryDrawDebugChainLine(doc, view, elements, direction, buildingCentroid, logger))
                         {
-                            allDimmed.AddRange(walls);
+                            allDimmed.AddRange(elements);
                             chainsCreated++;
                         }
                     }
@@ -60,7 +63,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
             {
                 var uidoc = new UIDocument(doc);
                 uidoc.Selection.SetElementIds([.. allDimmed.Select(e => e.Id)]);
-                logger.LogInformation("Auto-dimension done: {Chains} chains, {Walls} walls dimmed", chainsCreated, allDimmed.Count);
+                logger.LogInformation("Auto-dimension done: {Chains} chains, {Elements} elements dimmed", chainsCreated, allDimmed.Count);
                 return true;
             }
 
@@ -68,5 +71,48 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         }
 
         return false;
+    }
+
+    // Шаблон вида может переопределять видимость вертикальных конструкций — снимаем его и включаем
+    // видимость необходимых категорий, чтобы коллектор мог собрать все нужные элементы.
+    private static void PrepareCategoryVisibility(Document doc, ViewPlan view, ILogger logger)
+    {
+        _ = TransactionHelper.CreateTransaction(doc, "Prepare category visibility for auto-dimension", () =>
+        {
+            if (view.ViewTemplateId != ElementId.InvalidElementId)
+            {
+                view.ViewTemplateId = ElementId.InvalidElementId;
+                logger.LogDebug("View template removed from view {ViewName}", view.Name);
+            }
+
+            foreach (BuiltInCategory category in PlanViewElementCollector._categories)
+            {
+                var categoryId = category.ToElementId();
+
+                if (view.CanCategoryBeHidden(categoryId) && view.GetCategoryHidden(categoryId))
+                {
+                    view.SetCategoryHidden(categoryId, false);
+                }
+            }
+        }, logger);
+    }
+
+    // Показываем скрытые элементы на виде: стены, несущие колонны и room separation,
+    // иначе размерная цепочка не сможет на них сослаться.
+    private static void PrepareElementVisibility(Document doc, ViewPlan view, IEnumerable<Element> collectedElements, ILogger logger)
+    {
+        _ = TransactionHelper.CreateTransaction(doc, "Prepare element visibility for auto-dimension", () =>
+        {
+            var hiddenIds = collectedElements
+                .Where(e => e.CanBeHidden(view) && e.IsHidden(view))
+                .Select(e => e.Id)
+                .ToList();
+
+            if (hiddenIds.Count > 0)
+            {
+                view.UnhideElements(hiddenIds);
+                logger.LogInformation("Unhidden {Count} elements in view {ViewName}", hiddenIds.Count, view.Name);
+            }
+        }, logger);
     }
 }

@@ -7,41 +7,42 @@
 ## Конвейер
 
 ```text
-Стены уровня вида (+ room separation для hull)
-  → фильтр периметра (concave hull, ExteriorWallFinder)
+Стены, колонны и каркас уровня вида (+ room separation для hull)
+  → фильтр периметра (concave hull, PerimeterElementFinder)
   → кластеризация по коллинеарности
   → одна размерная цепочка на каждую прямую линию фасада
 ```
 
 ```mermaid
 flowchart LR
-  A[PlanViewWallCollector] --> B[ExteriorWallFinder]
+  A[PlanViewElementCollector] --> B[PerimeterElementFinder]
   B --> C[WallCollinearClusterer]
   C --> D[DimensionService]
   D --> E[Dimension chain]
 ```
 
-## Шаг 0 — сбор геометрии (`PlanViewWallCollector`)
+## Шаг 0 — сбор геометрии (`PlanViewElementCollector`)
 
 По **уровню** вида (`view.GenLevel`), **без** фильтра видимости на виде:
 
 | Источник | В периметр (размеры) | В concave hull |
 |----------|----------------------|----------------|
-| Все `Wall` уровня (в т.ч. скрытые на виде) | да, после фильтра hull | углы наружной грани |
+| `OST_Walls`, `OST_StructuralColumns`, `OST_StructuralFraming` уровня (в т.ч. скрытые на виде) | да, после фильтра hull | углы наружной грани / footprint |
 | `OST_RoomSeparationLines` (room separation) | нет | концы линий |
 
-Скрытые на виде стены **участвуют** в построении hull и могут попасть в периметр.
+Скрытые на виде элементы **участвуют** в построении hull и могут попасть в периметр.
 
-## Шаг 1 — периметр (`ExteriorWallFinder`)
+## Шаг 1 — периметр (`PerimeterElementFinder`)
 
-Для каждой **линейной** стены:
+Для каждого **линейного** элемента (стена, балка):
 
-1. Углы **наружной грани** — концы `LocationCurve`, смещённые на `Width/2` по `Wall.Orientation`.
-2. В облако точек добавляются концы **room separation** (если есть).
-3. По всем точкам строится **concave hull** (k-NN, `ConcaveHullHelper`; k = max(3, ⌊√n⌋)).
-4. Стена **периметрная**, если отрезок её наружной грани параллелен ребру hull и имеет перекрытие ≥ max(**200 мм**, 15% длины). Слияние углов hull — **150 мм**.
+1. Углы **наружной грани** — концы `LocationCurve`, смещённые наружу (стены: `Width/2` по `Wall.Orientation`; каркас: половина ширины по bbox).
+2. Для **колонн** (`LocationPoint`) — углы footprint bbox в плане.
+3. В облако точек добавляются концы **room separation** (`LocationCurve`, не `Wall`/`FamilyInstance`).
+4. По всем точкам строится **concave hull** (k-NN, `ConcaveHullHelper`; k = max(3, ⌊√n⌋)).
+5. Элемент **периметрный**, если отрезок его наружной грани / ребро footprint параллелен ребру hull и имеет перекрытие ≥ max(**200 мм**, 15% длины). Слияние углов hull — **150 мм**.
 
-Криволинейные стены и стены с нулевой нормалью пропускаются. `WallType.Function` не используется.
+Криволинейные элементы и элементы с нулевой нормалью пропускаются. `WallType.Function` не используется.
 
 ## Шаг 2 — кластеры (`WallCollinearClusterer`)
 
@@ -100,7 +101,7 @@ flowchart LR
 
 ### Принятые решения по смежным задачам
 
-- **Скрытые на виде стены:** `PlanViewWallCollector` — `ElementLevelFilter`, не `CollectElements(view.Id)`.
+- **Скрытые на виде элементы:** `PlanViewElementCollector` — union view + level collector, не только `CollectElements(view.Id)`.
 - **Room separation:** только точки для hull (`BuiltInCategory.OST_RoomSeparationLines`).
 - **Сторона линии размера:** центроид уровня + `GetSideFaces`, не `Orientation` первой стены.
 

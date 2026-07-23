@@ -12,56 +12,56 @@ public static class WallCollinearClusterer
     // Меньше — стены считаются лежащими на одной прямой в пределах допуска модели.
     private const double CollinearGapMm = 200.0;
 
-    public static List<(XYZ Direction, List<Wall> Walls)> Cluster(IList<Wall> walls, ILogger? logger = null)
+    public static List<(XYZ Direction, List<Element> Elements)> Cluster(IList<Element> elements, ILogger? logger = null)
     {
-        List<(Wall Wall, XYZ Dir, XYZ Mid)> linear = [];
+        List<(Element Element, XYZ Dir, XYZ Mid)> linear = [];
 
-        foreach (Wall wall in walls)
+        foreach (Element element in elements)
         {
-            if (wall.Location is not LocationCurve lc || lc.Curve is not Line wl)
+            if (element.Location is not LocationCurve locationCurve || locationCurve.Curve is not Line line)
             {
                 continue;
             }
 
-            XYZ dir = VectorHelper.CanonicalGridDirection(wl.Direction);
-            XYZ mid = wl.Evaluate(0.5, true);
-            linear.Add((wall, dir, mid));
+            XYZ dir = VectorHelper.CanonicalGridDirection(line.Direction);
+            XYZ mid = line.Evaluate(0.5, true);
+            linear.Add((element, dir, mid));
         }
 
         // 1-й уровень: группировка по направлению (канонический вектор в XY).
-        List<(XYZ Dir, List<(Wall Wall, XYZ Mid)> Group)> dirGroups = [];
+        List<(XYZ Dir, List<(Element Element, XYZ Mid)> Group)> dirGroups = [];
 
-        foreach ((Wall Wall, XYZ Dir, XYZ Mid) item in linear)
+        foreach ((Element Element, XYZ Dir, XYZ Mid) item in linear)
         {
             int idx = dirGroups.FindIndex(g => VectorHelper.IsParallel(g.Dir, item.Dir));
             if (idx >= 0)
             {
-                dirGroups[idx].Group.Add((item.Wall, item.Mid));
+                dirGroups[idx].Group.Add((item.Element, item.Mid));
             }
             else
             {
-                dirGroups.Add((item.Dir, [(item.Wall, item.Mid)]));
+                dirGroups.Add((item.Dir, [(item.Element, item.Mid)]));
             }
         }
 
         double gap = UnitManager.MmToFoot(CollinearGapMm);
-        List<(XYZ Direction, List<Wall> Walls)> result = [];
+        List<(XYZ Direction, List<Element> Elements)> result = [];
 
-        foreach ((XYZ? dir, List<(Wall Wall, XYZ Mid)>? group) in dirGroups)
+        foreach ((XYZ? dir, List<(Element Element, XYZ Mid)>? group) in dirGroups)
         {
             // 2-й уровень: внутри направления режем на колинеарные группы по смещению вдоль
-            // перпендикуляра к направлению — стены с близким смещением лежат на одной прямой.
+            // перпендикуляра к направлению — элементы с близким смещением лежат на одной прямой.
             var perp = new XYZ(-dir.Y, dir.X, 0);
 
             var ordered = group
-                .Select(e => (e.Wall, Offset: e.Mid.DotProduct(perp)))
+                .Select(e => (e.Element, Offset: e.Mid.DotProduct(perp)))
                 .OrderBy(e => e.Offset)
                 .ToList();
 
-            List<Wall> current = [];
+            List<Element> current = [];
             double currentOffset = ordered.Count > 0 ? ordered[0].Offset : 0;
 
-            foreach ((Wall? wall, double offset) in ordered)
+            foreach ((Element? element, double offset) in ordered)
             {
                 if (current.Count > 0 && Math.Abs(offset - currentOffset) > gap)
                 {
@@ -74,7 +74,7 @@ public static class WallCollinearClusterer
                     currentOffset = offset;
                 }
 
-                current.Add(wall);
+                current.Add(element);
             }
 
             if (current.Count > 0)
@@ -87,11 +87,11 @@ public static class WallCollinearClusterer
                 dir.X,
                 dir.Y,
                 result.Count == 0 ? 0 : result.Count,
-                string.Join("/", result.Where(r => VectorHelper.IsParallel(r.Direction, dir)).Select(r => r.Walls.Count)));
+                string.Join("/", result.Where(r => VectorHelper.IsParallel(r.Direction, dir)).Select(r => r.Elements.Count)));
         }
 
         logger?.LogInformation(
-            "Clustered {Walls} walls into {Groups} collinear groups",
+            "Clustered {Elements} linear elements into {Groups} collinear groups",
             linear.Count,
             result.Count);
 
