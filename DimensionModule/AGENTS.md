@@ -10,7 +10,7 @@ Auto-dimension chains on Floor Plan along exterior wall faces, grouped by collin
 
 ```text
 Core/PlanDimensionCoordinator.cs    — orchestration + transaction
-Services/PlanViewElementCollector.cs — level perimeter elements (incl. hidden) + room separation
+Services/PlanViewElementCollector.cs — view perimeter elements (incl. hidden) + room separation
 Services/PerimeterElementFinder.cs   — concave hull perimeter filter
 Services/WallExteriorGeometry.cs    — GetSideFaces for DimensionService
 Services/WallCollinearClusterer.cs  — direction + collinear runs (gap 200 mm)
@@ -25,7 +25,7 @@ Services/DimensionService.cs        — chain per cluster (OffsetMm = 1000 mm)
 
 ## Constraints
 
-- `ViewPlan` with `GenLevel`; walls by **level**, not view visibility
+- `ViewPlan`; walls by **view** (`CollectElements(view.Id)`), без фильтра `GenLevel`; crop box отключается в `PrepareCategoryVisibility`
 - Room separation → hull points only, not dimension references
 - Perimeter = concave hull + `SegmentOnBoundary2D` / `DistanceToBoundary2D` по точкам `Location`
 - Chain line side = building centroid + `GetSideFaces` (not first wall `Orientation`)

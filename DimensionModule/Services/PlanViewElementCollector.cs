@@ -3,7 +3,7 @@ using Nice3point.Revit.Extensions;
 
 namespace DimensionModule.Services;
 
-/// <summary>Собирает элементы периметра уровня вида (включая скрытые на виде): стены, колонны, каркас, room separation.</summary>
+/// <summary>Собирает элементы периметра по активному виду (включая скрытые на виде): стены, колонны, каркас, room separation.</summary>
 public static class PlanViewElementCollector
 {
     public static readonly IReadOnlyList<BuiltInCategory> _categories =
@@ -16,15 +16,8 @@ public static class PlanViewElementCollector
 
     public static FilteredElementCollector Collect(Document doc, ViewPlan view)
     {
-        if (view.GenLevel is Level level)
-        {
-            var viewFilter = new ElementLevelFilter(level.Id);
-            ElementMulticategoryFilter catFilter = new([.. _categories]);
-            FilteredElementCollector result = doc.CollectElements(view.Id).WherePasses(new LogicalAndFilter(catFilter, viewFilter));
-            return result;
-        }
-
-        throw new InvalidOperationException($"View '{view.Name}' has no GenLevel — no elements collected");
+        ElementMulticategoryFilter catFilter = new([.. _categories]);
+        return doc.CollectElements(view.Id).WherePasses(catFilter);
     }
 
 

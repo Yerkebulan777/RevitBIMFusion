@@ -23,6 +23,15 @@ public static class PerimeterElementFinder
 
         List<XYZ> hull = ConcaveHullHelper.Build2D(hullInput, mergeTolerance);
 
+        // ponytail: страховка вырожденного hull (hull.Count < 3). Без неё DistanceToBoundary2D
+        // возвращает MaxValue и периметр пустой. Берём все элементы, что дали геометрию.
+        if (hull.Count < 3)
+        {
+            List<Element> fallback = [.. curves.Select(c => c.Element), .. points.Select(p => p.Element)];
+            logger?.LogInformation("Perimeter elements: {Perimeter} (fallback, degenerate hull < 3 vertices), hull input points {HullPoints}", fallback.Count, hullInput.Count);
+            return fallback;
+        }
+
         foreach ((Element element, IList<XYZ> polyline) in curves)
         {
             for (int idx = 0; idx < polyline.Count - 1; idx++)
@@ -60,10 +69,22 @@ public static class PerimeterElementFinder
             switch (element.Location)
             {
                 case LocationCurve locationCurve:
-                    XYZ end = locationCurve.Curve.GetEndPoint(1);
-                    XYZ start = locationCurve.Curve.GetEndPoint(0);
-                    XYZ mid = locationCurve.Curve.Evaluate(0.5, true);
-                    IList<XYZ> polyline = [start, mid, end];
+                    // ponytail: для стены hull и проверка периметра — по НАРУЖНОЙ грани
+                    // (WallExteriorGeometry), не по оси. Осевая линия проходит внутри здания,
+                    // контур «сжимается» и SegmentOnBoundary2D не набирает minOverlap (15%).
+                    IList<XYZ> polyline;
+                    if (element is Wall wall && WallExteriorGeometry.TryGetOuterFaceSegment(wall, out XYZ outerStart, out XYZ outerEnd, out XYZ outerMid))
+                    {
+                        polyline = [outerStart, outerMid, outerEnd];
+                    }
+                    else
+                    {
+                        XYZ end = locationCurve.Curve.GetEndPoint(1);
+                        XYZ start = locationCurve.Curve.GetEndPoint(0);
+                        XYZ mid = locationCurve.Curve.Evaluate(0.5, true);
+                        polyline = [start, mid, end];
+                    }
+
                     curves.Add((element, polyline));
                     hullInput.AddRange(polyline);
                     break;

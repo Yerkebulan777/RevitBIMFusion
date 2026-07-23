@@ -13,21 +13,22 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
     {
         Document doc = view.Document;
 
-        PrepareCategoryVisibility(doc, view, logger);
+        if (!PrepareCategoryVisibility(doc, view, logger))
+        {
+            return DimensionResult.Failure($"Не удалось подготовить видимость категорий для просмотра {view.Name}", logger, LogLevel.Error);
+        }
 
         FilteredElementCollector collectedElements = PlanViewElementCollector.Collect(doc, view);
 
-        PrepareElementVisibility(doc, view, collectedElements, logger);
+        _ = PrepareElementVisibility(doc, view, collectedElements, logger);
 
         // Шаг 1: concave hull по углам наружных граней (+ room separation); элементы скрытые на виде включены.
         List<Element> perimeter = PerimeterElementFinder.FindPerimeterElements(collectedElements, logger);
         XYZ buildingCentroid = PerimeterElementFinder.ComputeBuildingCentroid(collectedElements);
 
-        if (perimeter.Count <= 3)
+        if (perimeter.Count < 3)
         {
-            string reason = $"Недостаточно периметральных элементов для простановки размеров (найдено {perimeter.Count}).";
-            logger.LogWarning(reason);
-            return DimensionResult.Failure(reason);
+            return DimensionResult.Failure($"Недостаточно периметральных элементов для простановки размеров (найдено {perimeter.Count}).", logger);
         }
 
         // Шаг 2: разбить периметр на колинеарные группы — каждая группа = одна размерная цепочка.
@@ -68,35 +69,35 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
                 }, logger))
             {
                 string reason = lastError ?? "Транзакция создания размеров не выполнена.";
-                logger.LogError("Auto-dimension transaction failed for view {ViewName}: {Reason}", view.Name, reason);
-                return DimensionResult.Failure(reason);
+                return DimensionResult.Failure($"Auto-dimension transaction failed for view {view.Name}: {reason}", logger, LogLevel.Error);
             }
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
-            logger.LogError(ex, "Auto-dimension failed for view {ViewName}", view.Name);
-            return DimensionResult.Failure(ex.Message);
+            return DimensionResult.Failure($"Auto-dimension failed for view {view.Name}", logger, ex);
         }
 
         if (chainsCreated > 0)
         {
             var uidoc = new UIDocument(doc);
             uidoc.Selection.SetElementIds([.. allDimmed.Select(e => e.Id)]);
-            logger.LogInformation("Auto-dimension done: {Chains} chains, {Elements} elements dimmed", chainsCreated, allDimmed.Count);
-            return DimensionResult.Success();
+            return DimensionResult.Success(logger, $"Auto-dimension done: {chainsCreated} chains, {allDimmed.Count} elements dimmed");
         }
 
         string failure = lastError ?? "Не удалось создать ни одной размерной цепочки.";
-        logger.LogWarning("Auto-dimension produced no chains for view {ViewName}: {Reason}", view.Name, failure);
-        return DimensionResult.Failure(failure);
+        return DimensionResult.Failure($"Auto-dimension produced no chains for view {view.Name}: {failure}", logger);
     }
 
-    // Шаблон вида может переопределять видимость вертикальных конструкций — снимаем его и включаем
-    // видимость необходимых категорий, чтобы коллектор мог собрать все нужные элементы.
-    private static void PrepareCategoryVisibility(Document doc, ViewPlan view, ILogger logger)
+    private static bool PrepareCategoryVisibility(Document doc, ViewPlan view, ILogger logger)
     {
-        _ = TransactionHelper.CreateTransaction(doc, "Prepare category visibility for auto-dimension", () =>
+        return TransactionHelper.CreateTransaction(doc, "Prepare category visibility for auto-dimension", () =>
         {
+            if (view.CropBoxActive)
+            {
+                view.CropBoxActive = false;
+                logger.LogDebug("Crop box disabled on view {ViewName}", view.Name);
+            }
+
             if (view.ViewTemplateId != ElementId.InvalidElementId)
             {
                 view.ViewTemplateId = ElementId.InvalidElementId;
@@ -109,6 +110,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
 
                 if (view.CanCategoryBeHidden(categoryId) && view.GetCategoryHidden(categoryId))
                 {
+                    logger.LogDebug("Category {Category} is hidden in view {ViewName}", category, view.Name);
                     view.SetCategoryHidden(categoryId, false);
                 }
             }
@@ -117,20 +119,21 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
 
     // Показываем скрытые элементы на виде: стены, несущие колонны и room separation,
     // иначе размерная цепочка не сможет на них сослаться.
-    private static void PrepareElementVisibility(Document doc, ViewPlan view, IEnumerable<Element> collectedElements, ILogger logger)
+    private static bool PrepareElementVisibility(Document doc, ViewPlan view, IEnumerable<Element> collectedElements, ILogger logger)
     {
-        _ = TransactionHelper.CreateTransaction(doc, "Prepare element visibility for auto-dimension", () =>
+        return TransactionHelper.CreateTransaction(doc, "Prepare element visibility for auto-dimension", () =>
         {
-            var hiddenIds = collectedElements
-                .Where(e => e.CanBeHidden(view) && e.IsHidden(view))
-                .Select(e => e.Id)
-                .ToList();
+            var hiddenIds = collectedElements.Where(elem => elem.CanBeHidden(view) && elem.IsHidden(view)).Select(e => e.Id).ToList();
 
             if (hiddenIds.Count > 0)
             {
                 view.UnhideElements(hiddenIds);
                 logger.LogInformation("Unhidden {Count} elements in view {ViewName}", hiddenIds.Count, view.Name);
             }
+
         }, logger);
     }
+
+
+
 }

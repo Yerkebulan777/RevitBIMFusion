@@ -23,14 +23,14 @@ flowchart LR
 
 ## Шаг 0 — сбор геометрии (`PlanViewElementCollector`)
 
-По **уровню** вида (`view.GenLevel`), **без** фильтра видимости на виде:
+По **активному виду** (`CollectElements(view.Id)` + категории), **без** фильтра по `GenLevel`:
 
 | Источник | В периметр (размеры) | В concave hull |
 |----------|----------------------|----------------|
-| `OST_Walls`, `OST_StructuralColumns`, `OST_StructuralFraming` уровня (в т.ч. скрытые на виде) | да, после фильтра hull | `Location` (концы оси / точка) |
+| `OST_Walls`, `OST_StructuralColumns`, `OST_StructuralFraming` на виде (в т.ч. скрытые) | да, после фильтра hull | `Location` (концы оси / точка) |
 | `OST_RoomSeparationLines` (room separation) | нет | концы линий |
 
-Скрытые на виде элементы **участвуют** в построении hull и могут попасть в периметр.
+Скрытые на виде элементы **участвуют** в построении hull и могут попасть в периметр. Перед сбором команда **отключает crop box** на виде (`CropBoxActive = false`), иначе `CollectElements(view.Id)` не видит элементы за пределами обрезки.
 
 ## Шаг 1 — периметр (`PerimeterElementFinder`)
 
@@ -62,7 +62,7 @@ flowchart LR
 
 ## Ограничения
 
-- Только активный вид; уровень вида обязан быть задан (`GenLevel`).
+- Только активный вид; сбор по `view.Id`, не по `GenLevel`.
 - Room separation влияет **только на hull**, не становится опорой размера.
 - Concave hull по **всем** стенам уровня: внутренние перегородки могут давать ложные рёбра hull (см. раздел ниже).
 - Кривые стены участвуют в hull; размерные цепочки для них пока не строятся (`WallCollinearClusterer` — только `Line`).
@@ -85,7 +85,7 @@ flowchart LR
 | Внутренние перегородки в периметре | Hull по всем стенам; внутренние углы формируют ложные рёбра |
 | Пропуск ступенек | Seed min/max, cull «средних полос», строгий endpoint-on-hull |
 | Линия размера внутри здания | `Wall.Orientation` первой стены / центроид кластера |
-| Пропуск стен на виде | Сбор только `CollectElements(view.Id)` — скрытые не попадали в hull |
+| Пропуск стен на виде | Активный crop box до команды — элементы за пределами обрезки не попадают в `CollectElements(view.Id)` |
 
 ### Отвергнутые альтернативы периметра
 
@@ -100,7 +100,7 @@ flowchart LR
 
 ### Принятые решения по смежным задачам
 
-- **Скрытые на виде элементы:** `PlanViewElementCollector` — union view + level collector, не только `CollectElements(view.Id)`.
+- **Скрытые на виде элементы:** `PrepareElementVisibility` перед hull; коллектор — `CollectElements(view.Id)` без `ElementLevelFilter`; crop box отключается в `PrepareCategoryVisibility`.
 - **Room separation:** только точки для hull (`BuiltInCategory.OST_RoomSeparationLines`).
 - **Сторона линии размера:** центроид уровня + `GetSideFaces`, не `Orientation` первой стены.
 
