@@ -125,10 +125,75 @@ public sealed class GridFloodFill
         queue.Enqueue((i, j));
     }
 
-    /// <summary>Ячейка в точке помечена «снаружи» (достижима flood-fill с границы).</summary>
+    /// <summary>Ячейка в точке помечена «снаружи» (достижима flood-fill с границы или малый карман).</summary>
     public bool IsOutside(XYZ p)
     {
         (int i, int j) = Snap(p);
         return InBounds(i, j) && _outside[i, j];
+    }
+
+    /// <summary>Помечает «снаружи» свободные замкнутые карманы площадью &lt; maxPocketAreaFt².
+    /// Запускать ПОСЛЕ <see cref="RunFloodFill"/>. Большие комнаты/дворы остаются «внутри»;
+    /// малые балконы/щели двойных стен становятся «снаружи» → ограждающие их стены = периметр.</summary>
+    /// <param name="maxPocketAreaFt²">Порог площади кармана (футы²). Меньше — строже.</param>
+    /// <returns>Число ячеек, переведённых в «снаружи».</returns>
+    public int PromoteSmallPockets(double maxPocketAreaFt2)
+    {
+        double cellArea = (1.0 / _invCell) * (1.0 / _invCell);
+        int maxPocketCells = Math.Max(1, (int)(maxPocketAreaFt2 / cellArea));
+
+        var visited = new bool[_cols, _rows];
+        int promoted = 0;
+
+        for (int si = 0; si < _cols; si++)
+        {
+            for (int sj = 0; sj < _rows; sj++)
+            {
+                // Стартовая ячейка: свободная, не «снаружи», не посещённая.
+                if (_occupied[si, sj] || _outside[si, sj] || visited[si, sj])
+                {
+                    continue;
+                }
+
+                // Связная компонента кармана (4-соседи).
+                var pocket = new List<(int I, int J)>();
+                var queue = new Queue<(int I, int J)>();
+                queue.Enqueue((si, sj));
+                visited[si, sj] = true;
+
+                while (queue.Count > 0)
+                {
+                    (int i, int j) = queue.Dequeue();
+                    pocket.Add((i, j));
+                    EnqueuePocket(queue, visited, i + 1, j);
+                    EnqueuePocket(queue, visited, i - 1, j);
+                    EnqueuePocket(queue, visited, i, j + 1);
+                    EnqueuePocket(queue, visited, i, j - 1);
+                }
+
+                if (pocket.Count <= maxPocketCells)
+                {
+                    foreach ((int i, int j) in pocket)
+                    {
+                        _outside[i, j] = true;
+                    }
+
+                    promoted += pocket.Count;
+                }
+            }
+        }
+
+        return promoted;
+    }
+
+    private void EnqueuePocket(Queue<(int I, int J)> queue, bool[,] visited, int i, int j)
+    {
+        if (!InBounds(i, j) || _occupied[i, j] || _outside[i, j] || visited[i, j])
+        {
+            return;
+        }
+
+        visited[i, j] = true;
+        queue.Enqueue((i, j));
     }
 }

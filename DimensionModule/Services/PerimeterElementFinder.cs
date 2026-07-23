@@ -13,6 +13,9 @@ public static class PerimeterElementFinder
 {
     private const double GridMm = 100.0;
     private const double MarginMm = 1000.0;
+    // ponytail: порог площади кармана. Меньше этого — балкон/щель = «снаружи» (стена периметр);
+    // больше — комната/двор = «внутри» (внутренняя стена). 5 м² — типичный балкон; тюнить.
+    private const double MaxPocketAreaSqm = 5.0;
 
     public static List<Element> FindPerimeterElements(FilteredElementCollector elements, ILogger? logger = null)
     {
@@ -64,6 +67,11 @@ public static class PerimeterElementFinder
 
         // Flood-fill с границы сетки → пометить «снаружи» все достижимые свободные ячейки.
         grid.RunFloodFill();
+
+        // Малые замкнутые карманы (балконы/щели двойных стен) — тоже «снаружи»: стена,
+        // ограждающая балкон, остаётся периметром. Большие комнаты/дворы остаются «внутри».
+        double maxPocketFt2 = UnitManager.MeterSqToFootSq(MaxPocketAreaSqm);
+        int promoted = grid.PromoteSmallPockets(maxPocketFt2);
 
         // ponytail: probe ОБЕ стороны стены (±orientation). Раньше проверяли только +orient,
         // но wall.Orientation в Revit зависит от flip state и у ~половины периметрных стен
@@ -140,8 +148,8 @@ public static class PerimeterElementFinder
         }
 
         logger?.LogInformation(
-            "Perimeter elements: {Perimeter} ({WallMatched}/{Walls} walls [+{Plus}/-{Minus} sides], {BoxMatched}/{Boxes} boxes), grid {Cols}x{Rows}",
-            perimeter.Count, wallMatched, walls.Count, matchedByPlus, matchedByMinus, boxMatched, boxes.Count, grid.Cols, grid.Rows);
+            "Perimeter elements: {Perimeter} ({WallMatched}/{Walls} walls [+{Plus}/-{Minus} sides], {BoxMatched}/{Boxes} boxes), grid {Cols}x{Rows}, pockets promoted {Promoted} cells (<{PocketSqm:F1}m²)",
+            perimeter.Count, wallMatched, walls.Count, matchedByPlus, matchedByMinus, boxMatched, boxes.Count, grid.Cols, grid.Rows, promoted, MaxPocketAreaSqm);
 
         return perimeter;
     }
