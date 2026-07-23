@@ -14,49 +14,10 @@ public static class PerimeterElementFinder
 
     public static List<Element> FindPerimeterElements(FilteredElementCollector elements, ILogger? logger = null)
     {
-        var hullInput = new List<XYZ>(1000);
-
-        List<(Element Element, XYZ Point)> points = [];
-        List<(Element Element, IList<XYZ> Polyline)> curves = [];
-
-        foreach (Element element in elements)
-        {
-            switch (element.Location)
-            {
-                case LocationCurve locationCurve:
-
-                    IList<XYZ> polyline = GetCurvePolyline(locationCurve.Curve);
-
-                    if (polyline.Count < 2)
-                    {
-                        break;
-                    }
-
-                    hullInput.AddRange(polyline);
-
-                    if (element is Wall or FamilyInstance)
-                    {
-                        curves.Add((element, polyline));
-                    }
-
-                    break;
-
-                case LocationPoint locationPoint:
-                    XYZ point = locationPoint.Point;
-                    points.Add((element, point));
-                    hullInput.Add(point);
-                    break;
-            }
-        }
-
-        if (curves.Count == 0 && points.Count == 0 && hullInput.Count == 0)
-        {
-            logger?.LogInformation("Perimeter element finder: no hull input or perimeter candidates");
-            return [];
-        }
-
         double mergeTolerance = UnitManager.MmToFoot(CornerMergeMm);
         double edgeTolerance = UnitManager.MmToFoot(EdgeMatchMm);
+
+        ExtractElementLocations(elements, out List<XYZ> hullInput, out List<(Element Element, XYZ Point)> points, out List<(Element Element, IList<XYZ> Polyline)> curves);
 
         List<XYZ> hull = ConcaveHullHelper.Build2D(hullInput, mergeTolerance);
 
@@ -102,6 +63,33 @@ public static class PerimeterElementFinder
         return perimeter;
     }
 
+    private static void ExtractElementLocations(FilteredElementCollector elements, out List<XYZ> hullInput, out List<(Element Element, XYZ Point)> points, out List<(Element Element, IList<XYZ> Polyline)> curves)
+    {
+        hullInput = new List<XYZ>(1000);
+        points = [];
+        curves = [];
+        foreach (Element element in elements)
+        {
+            switch (element.Location)
+            {
+                case LocationCurve locationCurve:
+                    XYZ end = locationCurve.Curve.GetEndPoint(1);
+                    XYZ start = locationCurve.Curve.GetEndPoint(0);
+                    XYZ mid = locationCurve.Curve.Evaluate(0.5, true);
+                    IList<XYZ> polyline = [start, mid, end];
+                    curves.Add((element, polyline));
+                    hullInput.AddRange(polyline);
+                    break;
+
+                case LocationPoint locationPoint:
+                    XYZ point = locationPoint.Point;
+                    points.Add((element, point));
+                    hullInput.Add(point);
+                    break;
+            }
+        }
+    }
+
     /// <summary>Центроид осей/точек элементов — для направления линии размера в <see cref="DimensionService"/>.</summary>
     public static XYZ ComputeBuildingCentroid(FilteredElementCollector elements)
     {
@@ -124,7 +112,7 @@ public static class PerimeterElementFinder
         return mids.Count == 0 ? XYZ.Zero : VectorHelper.CalculateCentroid(mids);
     }
 
-    private static IList<XYZ> GetCurvePolyline(Curve curve) => curve is Line line ? [line.GetEndPoint(0), line.GetEndPoint(1)] : curve.Tessellate();
+
 
     private static bool PolylineOnBoundary(IList<XYZ> polyline, IReadOnlyList<XYZ> hull, double edgeTolerance)
     {
