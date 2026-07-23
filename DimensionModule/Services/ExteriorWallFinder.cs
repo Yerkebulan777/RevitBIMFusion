@@ -10,7 +10,6 @@ public static class ExteriorWallFinder
 {
     // WHY: совпадает с CollinearGapMm — стыки между колоннами/сегментами фасада не считаются разрывом span.
     private const double SpanGapMm = 200.0;
-
     private const double OutwardCoordMm = 50.0;
 
     public static List<Wall> FindPerimeterWalls(IList<Wall> walls, ILogger? logger = null)
