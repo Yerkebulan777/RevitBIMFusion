@@ -4,18 +4,16 @@ using RevitUtils.Helpers;
 
 namespace DimensionModule.Services;
 
-/// <summary>Находит стены наружного периметра здания: из середины каждой стены пускается луч
-/// вдоль <see cref="Wall.Orientation"/> (внешняя нормаль с учётом Flip) — стена считается
-/// наружной, если луч «выходит» за контур, не упираясь в препятствие.</summary>
+/// <summary>Находит стены наружного периметра здания: по внешним углам стен строится
+/// concave hull (k-NN), стена считается периметрной, если её наружная грань лежит на ребре контура.</summary>
 public static class ExteriorWallFinder
 {
+    private const double CornerMergeMm = 50.0;
+    private const double EdgeMatchMm = 100.0;
+
     public static List<Wall> FindPerimeterWalls(IList<Wall> walls, ILogger? logger = null)
     {
-        // ponytail: луч-тест вместо построения контура здания (concave hull).
-        // Потолок метода: внутренняя стена с нормалью, указывающей в крупный проём/разрыв фасада,
-        // может ложно пройти как периметрная. Для типовых ортогональных планов работает корректно.
-        List<(Wall Wall, Line Line, XYZ Mid, XYZ Dir)> linear = [];
-        double minX = double.MaxValue, maxX = double.MinValue, minY = double.MaxValue, maxY = double.MinValue;
+        List<(Wall Wall, XYZ OuterStart, XYZ OuterEnd)> linear = [];
 
         foreach (Wall wall in walls)
         {
@@ -24,17 +22,17 @@ public static class ExteriorWallFinder
                 continue;
             }
 
-            XYZ mid = wl.Evaluate(0.5, true);
-            XYZ dir = wall.Orientation;
+            XYZ orient = wall.Orientation;
+            if (orient.IsZeroLength())
+            {
+                continue;
+            }
 
-            // WHY: габарит по серединах нужен, чтобы задать длину луча — диагональ здания
-            // гарантирует выход за его пределы в любом направлении.
-            minX = Math.Min(minX, mid.X);
-            maxX = Math.Max(maxX, mid.X);
-            minY = Math.Min(minY, mid.Y);
-            maxY = Math.Max(maxY, mid.Y);
-
-            linear.Add((wall, wl, mid, dir));
+            // WHY: наружная грань смещена от оси LocationCurve на половину толщины по Orientation.
+            XYZ offset = orient * (wall.Width * 0.5);
+            XYZ outerStart = wl.GetEndPoint(0) + offset;
+            XYZ outerEnd = wl.GetEndPoint(1) + offset;
+            linear.Add((wall, outerStart, outerEnd));
         }
 
         if (linear.Count == 0)
@@ -43,62 +41,45 @@ public static class ExteriorWallFinder
             return [];
         }
 
-        double rayLength = new XYZ(maxX - minX, maxY - minY, 0).GetLength();
-        // WHY: вырожденное здание (точка/линия) даёт нулевую диагональ — берём фиксированный запас.
-        if (rayLength < UnitManager.MmToFoot(1000.0))
+        var corners = new List<XYZ>(linear.Count * 2);
+        foreach ((_, XYZ outerStart, XYZ outerEnd) in linear)
         {
-            rayLength = UnitManager.MmToFoot(10000.0);
+            corners.Add(outerStart);
+            corners.Add(outerEnd);
         }
+
+        double mergeTolerance = UnitManager.MmToFoot(CornerMergeMm);
+        double edgeTolerance = UnitManager.MmToFoot(EdgeMatchMm);
+
+        List<XYZ> hull = ConcaveHullHelper.Build2D(corners, mergeTolerance);
 
         List<Wall> perimeter = [];
 
-        foreach ((Wall wall, _, XYZ mid, XYZ dir) in linear)
+        if (hull.Count < 3)
         {
-            // WHY: нулевая нормаль (аномальная/криволинейная стена) не классифицируется лучом —
-            // пропускаем, не рискуя ни ложно включить, ни ложно исключить.
-            if (dir.IsZeroLength())
-            {
-                continue;
-            }
-
-            var rayEnd = new XYZ(mid.X + (dir.X * rayLength), mid.Y + (dir.Y * rayLength), mid.Z);
-
-            bool escaped = true;
-            foreach ((Wall other, Line ol, _, XYZ otherDir) in linear)
-            {
-                if (other.Id == wall.Id)
-                {
-                    continue;
-                }
-
-                // WHY: луч (mid→rayEnd) против отрезка другой стены — упёрся = не периметр в этом направлении.
-                if (!VectorHelper.SegmentsIntersect2D(mid, rayEnd, ol.GetEndPoint(0), ol.GetEndPoint(1)))
-                {
-                    continue;
-                }
-
-                // WHY: если задетая стена сама смотрит наружу в ту же сторону (dot>0) — это подлинное
-                // препятствие (интерьер/дальняя стена по тому же лучу). Если она смотрит навстречу
-                // (dot<=0), мы видим её внешнюю грань через двор/нишу — не препятствие, а разрыв
-                // периметра (L/U-образный/дворовый план), стена не должна вычёркиваться.
-                if (otherDir.IsZeroLength() || otherDir.DotProduct(dir) > 0)
-                {
-                    escaped = false;
-                    break;
-                }
-            }
-
-            if (escaped)
+            // WHY: вырожденный контур (линия/две точки) — все линейные стены считаем периметром.
+            foreach ((Wall wall, _, _) in linear)
             {
                 perimeter.Add(wall);
             }
         }
+        else
+        {
+            foreach ((Wall wall, XYZ outerStart, XYZ outerEnd) in linear)
+            {
+                if (ConcaveHullHelper.SegmentOnBoundary2D(outerStart, outerEnd, hull, edgeTolerance))
+                {
+                    perimeter.Add(wall);
+                }
+            }
+        }
 
         logger?.LogInformation(
-            "Exterior walls: {Exterior}/{Total} on perimeter ({Interior} interior filtered out)",
+            "Exterior walls: {Exterior}/{Total} on perimeter ({Interior} interior filtered out), hull vertices {HullVertices}",
             perimeter.Count,
             linear.Count,
-            linear.Count - perimeter.Count);
+            linear.Count - perimeter.Count,
+            hull.Count);
 
         return perimeter;
     }

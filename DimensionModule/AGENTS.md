@@ -8,7 +8,7 @@ Auto-dimension chains on Floor Plan along exterior wall faces, grouped by collin
 
 ```text
 Core/PlanDimensionCoordinator.cs    — preflight + orchestration + transaction
-Services/ExteriorWallFinder.cs      — ray-escape perimeter filter
+Services/ExteriorWallFinder.cs      — concave hull perimeter filter
 Services/WallCollinearClusterer.cs  — direction + collinear runs (gap 200 mm)
 Services/DimensionService.cs        — chain per cluster (OffsetMm = 1000 mm)
 ```
@@ -23,7 +23,7 @@ Services/DimensionService.cs        — chain per cluster (OffsetMm = 1000 mm)
 
 - Floor Plan with ≥2 perimeter walls; curved walls skipped
 - Fixed offset/gap constants; no de-duplication of existing dimensions
-- Perimeter = ray-escape heuristic (no `WallType.Function`)
+- Perimeter = concave hull по внешним углам стен (no `WallType.Function`)
 
 ## Add Parameter
 
