@@ -15,36 +15,23 @@ public sealed class AutoDimensiondHandler(ILogger<AutoDimensiondHandler> logger)
     {
         UIDocument? uidoc = commandData.Application.ActiveUIDocument;
 
-        if (uidoc is null || uidoc.Document is not { IsValidObject: true })
+        message = $"Активный вид — {uidoc?.ActiveView?.Name}";
+
+        if (uidoc?.ActiveView is ViewPlan viewPlan)
         {
-            message = "Нет активного документа.";
-            logger.LogWarning(message);
-            return Result.Failed;
+            LogManager.Initialize(uidoc.Document.PathName, "DIMENSION");
+
+            var coordinator = new PlanDimensionCoordinator(logger);
+
+            if (coordinator.Execute(viewPlan))
+            {
+                message = string.Empty;
+                return Result.Succeeded;
+            }
         }
 
-        if (uidoc.ActiveView is not ViewPlan viewPlan)
-        {
-            message = $"Активный вид — {uidoc.ActiveView?.Name}. Требуется вид плана.";
-            logger.LogWarning(message);
-            return Result.Failed;
-        }
-
-        // WHY: команда не идёт через WorkerCommandHandler, поэтому лог-файл на задачу нужно
-        // проинициализировать явно — иначе записи уходят в общий стартовый RevitBIMFusion.log.
-        LogManager.Initialize(uidoc.Document.PathName, "DIMENSION");
-
-        var coordinator = new PlanDimensionCoordinator(logger);
-        bool success = coordinator.Execute(viewPlan);
-
-        if (!success)
-        {
-            message = "Не удалось автоматически проставить размеры.";
-            logger.LogWarning(message);
-            return Result.Failed;
-        }
-
-        message = string.Empty;
-        return Result.Succeeded;
+        logger.LogWarning(message);
+        return Result.Failed;
     }
 
 

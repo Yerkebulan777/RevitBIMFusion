@@ -32,7 +32,7 @@ internal sealed class Pdf24VirtualPrinter : VirtualPrinterBase
         key.SetValue("AutoSaveOverwriteFile", 1, RegistryValueKind.DWord);
         key.SetValue("AutoSaveUseFileChooser", 0, RegistryValueKind.DWord);
         key.SetValue("AutoSaveOpenDir", 0, RegistryValueKind.DWord);
-        key.SetValue("AutoSaveProfile", "default/high");
+        key.SetValue("AutoSaveProfile", "default/medium");
         key.SetValue("AutoSaveFilename", "$fileName");
 
         _logger.LogInformation("Configured {Printer} for export: outputDir={Dir}", VirtualPrinterName, outputDirectory);
