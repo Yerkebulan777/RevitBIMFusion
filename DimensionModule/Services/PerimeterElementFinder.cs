@@ -23,7 +23,9 @@ public static class PerimeterElementFinder
             switch (element.Location)
             {
                 case LocationCurve locationCurve:
+
                     IList<XYZ> polyline = GetCurvePolyline(locationCurve.Curve);
+
                     if (polyline.Count < 2)
                     {
                         break;
@@ -121,16 +123,13 @@ public static class PerimeterElementFinder
         return mids.Count == 0 ? XYZ.Zero : VectorHelper.CalculateCentroid(mids);
     }
 
-    private static IList<XYZ> GetCurvePolyline(Curve curve) =>
-        curve is Line line
-            ? [line.GetEndPoint(0), line.GetEndPoint(1)]
-            : curve.Tessellate();
+    private static IList<XYZ> GetCurvePolyline(Curve curve) => curve is Line line ? [line.GetEndPoint(0), line.GetEndPoint(1)] : curve.Tessellate();
 
     private static bool PolylineOnBoundary(IList<XYZ> polyline, IReadOnlyList<XYZ> hull, double edgeTolerance)
     {
-        for (int i = 0; i < polyline.Count - 1; i++)
+        for (int idx = 0; idx < polyline.Count - 1; idx++)
         {
-            if (ConcaveHullHelper.SegmentOnBoundary2D(polyline[i], polyline[i + 1], hull, edgeTolerance))
+            if (ConcaveHullHelper.SegmentOnBoundary2D(polyline[idx], polyline[idx + 1], hull, edgeTolerance))
             {
                 return true;
             }
