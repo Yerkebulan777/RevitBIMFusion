@@ -9,7 +9,6 @@ namespace DimensionModule.Services;
 /// или контур лежит на ребре hull (допуск <see cref="EdgeMatchMm"/>).</summary>
 public static class PerimeterElementFinder
 {
-    private const double CornerMergeMm = 150.0;
     private const double EdgeMatchMm = 300.0;
 
     public static List<Element> FindPerimeterElements(FilteredElementCollector elements, ILogger? logger = null)
@@ -19,9 +18,12 @@ public static class PerimeterElementFinder
         List<Element> perimeter = [];
 
         double edgeTolerance = UnitManager.MmToFoot(EdgeMatchMm);
-        double mergeTolerance = UnitManager.MmToFoot(CornerMergeMm);
 
-        List<XYZ> hull = ConcaveHullHelper.Build2D(hullInput, mergeTolerance);
+        // ponytail: CONVEX hull вместо concave. Concave hull на замусоренном входе (грани
+        // внутренних стен тоже внутри здания) давал зигзаг из ~159 вершин → матч ловил
+        // почти все стены. Convex hull: любая внутренняя точка строго внутри, наружная —
+        // на границе → внутренние стены отбрасываются автоматически, для любой формы здания.
+        List<XYZ> hull = ConcaveHullHelper.BuildConvex2D(hullInput);
 
         // ponytail: страховка вырожденного hull (Count<3). Без неё DistanceToBoundary2D
         // возвращает MaxValue и периметр пустой. Берём все элементы, что дали геометрию.

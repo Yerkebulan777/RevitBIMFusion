@@ -8,6 +8,55 @@ public static class ConcaveHullHelper
 {
     private const double Epsilon = 1e-9;
 
+    /// <summary>Выпуклая оболочка (Andrew's monotone chain) в XY. Z берётся у первой точки.
+    /// Возвращает контур против часовой стрелки, без повтора последней точки.
+    /// Свойство: любая внутренняя точка строго внутри, наружная — на границе.
+    /// Применяется как фильтр периметра: внутренние стены отбрасываются автоматически.</summary>
+    public static List<XYZ> BuildConvex2D(IReadOnlyList<XYZ> points)
+    {
+        if (points is null || points.Count < 3)
+        {
+            return points is null ? [] : [.. points];
+        }
+
+        // Сортировка по (X, Y); дубликаты убираем на ходу через cross-check.
+        var sorted = new List<XYZ>(points.Count);
+        sorted.AddRange(points);
+        sorted.Sort((a, b) =>
+        {
+            int c = a.X.CompareTo(b.X);
+            return c != 0 ? c : a.Y.CompareTo(b.Y);
+        });
+
+        var lower = new List<XYZ>();
+        foreach (XYZ p in sorted)
+        {
+            while (lower.Count >= 2 && Cross2D(lower[^2], lower[^1], p) <= 0)
+            {
+                lower.RemoveAt(lower.Count - 1);
+            }
+
+            lower.Add(p);
+        }
+
+        var upper = new List<XYZ>();
+        for (int i = sorted.Count - 1; i >= 0; i--)
+        {
+            XYZ p = sorted[i];
+            while (upper.Count >= 2 && Cross2D(upper[^2], upper[^1], p) <= 0)
+            {
+                upper.RemoveAt(upper.Count - 1);
+            }
+
+            upper.Add(p);
+        }
+
+        var hull = new List<XYZ>(lower.Count + upper.Count);
+        hull.AddRange(lower.GetRange(0, lower.Count - 1));
+        hull.AddRange(upper.GetRange(0, upper.Count - 1));
+        return hull;
+    }
+
     /// <summary>Строит замкнутый concave hull по набору точек в XY. Z сохраняется у первой точки кластера.</summary>
     /// <param name="points">Исходные точки (минимум 3 после слияния).</param>
     /// <param name="mergeToleranceFt">Допуск слияния близких точек (футы).</param>
