@@ -37,7 +37,7 @@ public static class PerimeterElementFinder
 
         foreach ((Element element, XYZ point) in points)
         {
-            if (ConcaveHullHelper.DistanceToBoundary2D(point, hull) <= edgeTolerance)
+            if (ConcaveHullHelper.DistanceToBoundary2D(point, hull) < edgeTolerance)
             {
                 perimeter.Add(element);
             }
