@@ -13,13 +13,11 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
     {
         Document doc = view.Document;
 
-        var allWalls = doc.CollectElements(view.Id).OfClass<Wall>().Cast<Wall>().ToList();
+        PlanViewWallCollector.CollectResult collected = PlanViewWallCollector.Collect(doc, view, logger);
 
-        logger.LogInformation("View '{View}': collected {Walls} walls", view.Name, allWalls.Count);
-
-        // Шаг 1: оставить только стены наружного периметра (крайние перпендикулярные полосы).
-        List<Wall> perimeter = ExteriorWallFinder.FindPerimeterWalls(allWalls, logger);
-        XYZ buildingCentroid = ExteriorWallFinder.ComputeBuildingCentroid(allWalls);
+        // Шаг 1: concave hull по углам наружных граней (+ room separation); стены скрытые на виде включены.
+        List<Wall> perimeter = ExteriorWallFinder.FindPerimeterWalls(collected.Walls, collected.SeparationHullPoints, logger);
+        XYZ buildingCentroid = ExteriorWallFinder.ComputeBuildingCentroid(collected.Walls);
 
         if (perimeter.Count > 3)
         {

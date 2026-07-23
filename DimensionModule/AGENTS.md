@@ -1,16 +1,17 @@
 # DimensionModule — AI Agent Guide
 
-> [`CODESTYLEGUIDE.md`](../CODESTYLEGUIDE.md). Algorithm (RU): [`Docs/AutoDimension-Walls.md`](../Docs/AutoDimension-Walls.md).
+> [`CODESTYLEGUIDE.md`](../CODESTYLEGUIDE.md). Algorithm: [`Docs/AutoDimension-Walls.md`](../Docs/AutoDimension-Walls.md).
 
 Auto-dimension chains on Floor Plan along exterior wall faces, grouped by collinearity.
 
-**Перед правкой периметра или линии размера** — прочитать [`Docs/AutoDimension-Walls.md` → «Известные некорректности и отвергнутые подходы`](../Docs/AutoDimension-Walls.md#известные-некорректности-и-отвергнутые-подходы).
+**Pitfalls / rejected approaches:** [`Docs/AutoDimension-Walls.md` → некорректности](../Docs/AutoDimension-Walls.md#известные-некорректности-и-отвергнутые-подходы).
 
 ## Structure
 
 ```text
-Core/PlanDimensionCoordinator.cs    — preflight + orchestration + transaction
-Services/ExteriorWallFinder.cs      — seed bands + iterative hull + band fill
+Core/PlanDimensionCoordinator.cs    — orchestration + transaction
+Services/PlanViewWallCollector.cs   — level walls (incl. hidden) + room separation points
+Services/ExteriorWallFinder.cs      — concave hull perimeter filter
 Services/WallExteriorGeometry.cs    — GetSideFaces for DimensionService
 Services/WallCollinearClusterer.cs  — direction + collinear runs (gap 200 mm)
 Services/DimensionService.cs        — chain per cluster (OffsetMm = 1000 mm)
@@ -19,18 +20,17 @@ Services/DimensionService.cs        — chain per cluster (OffsetMm = 1000 mm)
 ## Entry
 
 - Ribbon: `AutoDimensionCommand` → `ActiveView` only
-- **Not in Worker** — no `DIMENSION` in `TaskExecutor`
-- Log: `Logs/DIMENSION/{DocumentName} DIMENSION.log` (`AutoDimensiondHandler` calls `LogManager.Initialize`)
+- **Not in Worker**
+- Log: `Logs/DIMENSION/{DocumentName} DIMENSION.log`
 
 ## Constraints
 
-- Floor Plan with ≥2 perimeter walls; curved walls skipped
-- Fixed offset/gap constants; no de-duplication of existing dimensions
-- Perimeter: seed (min/max bands) → hull growth → collinear fill — см. docs
-- Hull outer face: **centroid-based** (not `Wall.Orientation`)
-- Chain line side: **building centroid** + `GetSideFaces` center (not first wall `Orientation`)
-- **Do not** use: hull on all walls, `IsOutwardFacing2D` alone, cull «middle bands», `WallType.Function` (unless explicitly requested)
+- `ViewPlan` with `GenLevel`; walls by **level**, not view visibility
+- Room separation → hull points only, not dimension references
+- Perimeter = concave hull + `SegmentOnBoundary2D` (`Wall.Orientation` for hull corners)
+- Chain line side = building centroid + `GetSideFaces` (not first wall `Orientation`)
+- Curved walls skipped; no `WallType.Function` filter
 
 ## Add Parameter
 
-Extend `PlanDimensionCoordinator.Execute` (or add `DimensionRequest` record) → pass to `DimensionService` / `WallCollinearClusterer` / `ExteriorWallFinder`.
+Extend `PlanDimensionCoordinator.Execute` → pass through collector / finder / `DimensionService`.
