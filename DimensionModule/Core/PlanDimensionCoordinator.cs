@@ -22,7 +22,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         if (perimeter.Count < 2)
         {
             string errorMsg = "На виде не найдено наружных стен периметра (минимум 2).";
-            _ = TaskDialog.Show("AutoDimension", errorMsg);
+            TaskDialog.Show("AutoDimension", errorMsg);
             logger.LogWarning(errorMsg);
             return false;
         }
@@ -30,9 +30,9 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         // Шаг 2: разбить периметр на колинеарные группы — каждая группа = одна размерная цепочка.
         List<(XYZ Direction, List<Wall> Walls)> clusters = WallCollinearClusterer.Cluster(perimeter, logger);
 
-        List<Element> allDimmed = [];
         int chainsCreated = 0;
         int clustersSkipped = 0;
+        List<Element> allDimmed = new(100);
 
         try
         {
