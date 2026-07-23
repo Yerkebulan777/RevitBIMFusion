@@ -14,40 +14,32 @@ public static class PerimeterElementFinder
 
     public static List<Element> FindPerimeterElements(FilteredElementCollector elements, ILogger? logger = null)
     {
-        double mergeTolerance = UnitManager.MmToFoot(CornerMergeMm);
-        double edgeTolerance = UnitManager.MmToFoot(EdgeMatchMm);
-
-        ExtractElementLocations(elements, out List<XYZ> hullInput, out List<(Element Element, XYZ Point)> points, out List<(Element Element, IList<XYZ> Polyline)> curves);
-
-        List<XYZ> hull = ConcaveHullHelper.Build2D(hullInput, mergeTolerance);
+        List<XYZ> hullInput = ExtractElementLocations(elements, out List<(Element Element, XYZ Point)> points, out List<(Element Element, IList<XYZ> Polyline)> curves);
 
         List<Element> perimeter = [];
 
-        if (hull.Count < 3)
+        double edgeTolerance = UnitManager.MmToFoot(EdgeMatchMm);
+        double mergeTolerance = UnitManager.MmToFoot(CornerMergeMm);
+
+        List<XYZ> hull = ConcaveHullHelper.Build2D(hullInput, mergeTolerance);
+
+        foreach ((Element element, IList<XYZ> polyline) in curves)
         {
-            foreach ((Element element, _) in curves)
+            for (int idx = 0; idx < polyline.Count - 1; idx++)
+            {
+                if (ConcaveHullHelper.SegmentOnBoundary2D(polyline[idx], polyline[idx + 1], hull, edgeTolerance))
+                {
+                    perimeter.Add(element);
+                    break;
+                }
+            }
+        }
+
+        foreach ((Element element, XYZ point) in points)
+        {
+            if (ConcaveHullHelper.DistanceToBoundary2D(point, hull) <= edgeTolerance)
             {
                 perimeter.Add(element);
-            }
-
-            perimeter.AddRange(points.Select(p => p.Element));
-        }
-        else
-        {
-            foreach ((Element element, IList<XYZ> polyline) in curves)
-            {
-                if (PolylineOnBoundary(polyline, hull, edgeTolerance))
-                {
-                    perimeter.Add(element);
-                }
-            }
-
-            foreach ((Element element, XYZ point) in points)
-            {
-                if (ConcaveHullHelper.DistanceToBoundary2D(point, hull) <= edgeTolerance)
-                {
-                    perimeter.Add(element);
-                }
             }
         }
 
@@ -63,11 +55,13 @@ public static class PerimeterElementFinder
         return perimeter;
     }
 
-    private static void ExtractElementLocations(FilteredElementCollector elements, out List<XYZ> hullInput, out List<(Element Element, XYZ Point)> points, out List<(Element Element, IList<XYZ> Polyline)> curves)
+    private static List<XYZ> ExtractElementLocations(FilteredElementCollector elements, out List<(Element Element, XYZ Point)> points, out List<(Element Element, IList<XYZ> Polyline)> curves)
     {
-        hullInput = new List<XYZ>(1000);
         points = [];
         curves = [];
+
+        var hullInput = new List<XYZ>(1000);
+
         foreach (Element element in elements)
         {
             switch (element.Location)
@@ -88,6 +82,8 @@ public static class PerimeterElementFinder
                     break;
             }
         }
+
+        return hullInput;
     }
 
     /// <summary>Центроид осей/точек элементов — для направления линии размера в <see cref="DimensionService"/>.</summary>
