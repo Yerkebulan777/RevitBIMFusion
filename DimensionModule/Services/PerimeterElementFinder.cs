@@ -4,12 +4,17 @@ using RevitUtils.Helpers;
 
 namespace DimensionModule.Services;
 
-/// <summary>Находит элементы наружного периметра: concave hull (k-NN) по НАРУЖНЫМ граням стен
-/// и углам контура колонн (+ доп. точки room separation); элемент периметрный, если его грань
-/// или контур лежит на ребре hull (допуск <see cref="EdgeMatchMm"/>).</summary>
+/// <summary>Находит элементы наружного периметра двухпроходной схемой:
+/// 1) convex hull граней → грубая оболочка;
+/// 2) фильтр стен в полосе оболочки (отсекает глубокую внутренность);
+/// 3) concave hull по чистому оболочечному слою → настоящий вогнутый периметр
+///    (балконы/L-углы, без зигзага от внутренних стен);
+/// элемент периметрный, если его грань/контур лежит на ребре concave hull (допуск <see cref="EdgeMatchMm"/>).</summary>
 public static class PerimeterElementFinder
 {
     private const double EdgeMatchMm = 300.0;
+    private const double ShellBandMm = 500.0;
+    private const double CornerMergeMm = 150.0;
 
     public static List<Element> FindPerimeterElements(FilteredElementCollector elements, ILogger? logger = null)
     {
@@ -18,27 +23,45 @@ public static class PerimeterElementFinder
         List<Element> perimeter = [];
 
         double edgeTolerance = UnitManager.MmToFoot(EdgeMatchMm);
+        double shellBand = UnitManager.MmToFoot(ShellBandMm);
+        double mergeTolerance = UnitManager.MmToFoot(CornerMergeMm);
 
-        // ponytail: CONVEX hull вместо concave. Concave hull на замусоренном входе (грани
-        // внутренних стен тоже внутри здания) давал зигзаг из ~159 вершин → матч ловил
-        // почти все стены. Convex hull: любая внутренняя точка строго внутри, наружная —
-        // на границе → внутренние стены отбрасываются автоматически, для любой формы здания.
-        List<XYZ> hull = ConcaveHullHelper.BuildConvex2D(hullInput);
-
-        // ponytail: страховка вырожденного hull (Count<3). Без неё DistanceToBoundary2D
-        // возвращает MaxValue и периметр пустой. Берём все элементы, что дали геометрию.
-        if (hull.Count < 3)
+        // Шаг 1: convex hull — грубая внешняя оболочка. Стабилен, не зигзагает.
+        List<XYZ> convex = ConcaveHullHelper.BuildConvex2D(hullInput);
+        if (convex.Count < 3)
         {
             List<Element> fallback = [.. curves.Select(c => c.Element), .. columns.Select(c => c.Element)];
-            logger?.LogInformation("Perimeter elements: {Perimeter} (fallback, degenerate hull < 3), curves {Curves}, columns {Columns}, hull input {HullPoints}", fallback.Count, curves.Count, columns.Count, hullInput.Count);
+            logger?.LogInformation("Perimeter elements: {Perimeter} (fallback, degenerate convex < 3), curves {Curves}, columns {Columns}, hull input {HullPoints}", fallback.Count, curves.Count, columns.Count, hullInput.Count);
             return fallback;
+        }
+
+        // Шаг 2: оставить только точки в полосе оболочки (грань у периметра).
+        // Глубокая внутренность отбрасывается; фасад во вогнутостях (балконы/L) остаётся,
+        // т.к. тоже близко к оболочке. Это убирает мусор, на котором concave зигзагал.
+        List<XYZ> shellLayer = [];
+        foreach (XYZ p in hullInput)
+        {
+            if (ConcaveHullHelper.DistanceToBoundary2D(p, convex) <= shellBand)
+            {
+                shellLayer.Add(p);
+            }
+        }
+
+        if (shellLayer.Count < 3)
+        {
+            shellLayer = hullInput;
+        }
+
+        // Шаг 3: concave hull по чистому оболочечному слою → вогнутый периметр с балконами/L.
+        List<XYZ> hull = ConcaveHullHelper.Build2D(shellLayer, mergeTolerance);
+        if (hull.Count < 3)
+        {
+            hull = convex;
         }
 
         int curveMatched = 0;
         foreach ((Element element, IList<XYZ> polyline) in curves)
         {
-            // Полный отрезок грани одним сегментом: параллельность + DistanceToLine ≤ tol
-            // уже отсекают не-периметр; overlap проверяется абсолютным порогом (toleranceFt).
             if (ConcaveHullHelper.SegmentOnBoundary2D(polyline[0], polyline[^1], hull, edgeTolerance))
             {
                 perimeter.Add(element);
@@ -57,8 +80,8 @@ public static class PerimeterElementFinder
         }
 
         logger?.LogInformation(
-            "Perimeter elements: {Perimeter} ({CurveMatched}/{Curves} curves, {ColumnMatched}/{Columns} columns), hull vertices {HullVertices}, hull input {HullPoints}",
-            perimeter.Count, curveMatched, curves.Count, columnMatched, columns.Count, hull.Count, hullInput.Count);
+            "Perimeter elements: {Perimeter} ({CurveMatched}/{Curves} curves, {ColumnMatched}/{Columns} columns), convex {Convex}, shell layer {Shell}, hull {HullVertices}, hull input {HullPoints}",
+            perimeter.Count, curveMatched, curves.Count, columnMatched, columns.Count, convex.Count, shellLayer.Count, hull.Count, hullInput.Count);
 
         return perimeter;
     }
