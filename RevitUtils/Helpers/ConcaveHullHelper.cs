@@ -117,8 +117,7 @@ public static class ConcaveHullHelper
             return false;
         }
 
-        return DistanceToBoundary2D(segStart, hull) <= toleranceFt &&
-            DistanceToBoundary2D(segEnd, hull) <= toleranceFt;
+        return DistanceToBoundary2D(segStart, hull) <= toleranceFt && DistanceToBoundary2D(segEnd, hull) <= toleranceFt;
     }
 
     /// <summary>Минимальное расстояние от точки до замкнутого контура hull в XY.</summary>

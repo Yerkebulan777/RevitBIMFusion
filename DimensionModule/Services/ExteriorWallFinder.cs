@@ -17,22 +17,17 @@ public static class ExteriorWallFinder
 
         foreach (Wall wall in walls)
         {
-            if (wall.Location is not LocationCurve lc || lc.Curve is not Line wl)
+            if (wall.Location is LocationCurve lc && lc.Curve is Line line)
             {
-                continue;
+                XYZ orient = wall.Orientation;
+                if (!orient.IsZeroLength())
+                {
+                    XYZ offset = orient * (wall.Width * 0.5);
+                    XYZ outerStart = line.GetEndPoint(0) + offset;
+                    XYZ outerEnd = line.GetEndPoint(1) + offset;
+                    linear.Add((wall, outerStart, outerEnd));
+                }
             }
-
-            XYZ orient = wall.Orientation;
-            if (orient.IsZeroLength())
-            {
-                continue;
-            }
-
-            // WHY: наружная грань смещена от оси LocationCurve на половину толщины по Orientation.
-            XYZ offset = orient * (wall.Width * 0.5);
-            XYZ outerStart = wl.GetEndPoint(0) + offset;
-            XYZ outerEnd = wl.GetEndPoint(1) + offset;
-            linear.Add((wall, outerStart, outerEnd));
         }
 
         if (linear.Count == 0)
