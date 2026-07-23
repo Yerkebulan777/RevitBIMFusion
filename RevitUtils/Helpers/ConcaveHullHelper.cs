@@ -147,8 +147,11 @@ public static class ConcaveHullHelper
         }
 
         segDir /= segLength;
-        // WHY: 15% длины стены — мягче исходных 25%, короткие сегменты фасада не теряются.
-        double minOverlap = Math.Max(toleranceFt, segLength * 0.15);
+        // WHY: абсолютный порог overlap (toleranceFt = 300 мм), без доли от длины сегмента.
+        // Доля 15%×length роняла короткие угловые стены: у них абсолютный overlap мал,
+        // хотя ось может быть целиком на ребре hull. Параллельность + DistanceToLine ≤ tol
+        // уже отсекают не-периметр; дополнительно требуем значимого перекрытия по длине.
+        double minOverlap = toleranceFt;
 
         for (int i = 0; i < hull.Count; i++)
         {

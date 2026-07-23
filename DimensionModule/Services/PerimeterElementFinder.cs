@@ -28,31 +28,34 @@ public static class PerimeterElementFinder
         if (hull.Count < 3)
         {
             List<Element> fallback = [.. curves.Select(c => c.Element), .. points.Select(p => p.Element)];
-            logger?.LogInformation("Perimeter elements: {Perimeter} (fallback, degenerate hull < 3 vertices), hull input points {HullPoints}", fallback.Count, hullInput.Count);
+            logger?.LogInformation("Perimeter elements: {Perimeter} (fallback, degenerate hull < 3 vertices), curves {Curves}, points {Points}, hull input {HullPoints}", fallback.Count, curves.Count, points.Count, hullInput.Count);
             return fallback;
         }
 
+        int curveMatched = 0;
         foreach ((Element element, IList<XYZ> polyline) in curves)
         {
-            for (int idx = 0; idx < polyline.Count - 1; idx++)
+            // Полный отрезок [start,end] одним сегментом; polyline.Count==2 после ExtractElementLocations.
+            if (ConcaveHullHelper.SegmentOnBoundary2D(polyline[0], polyline[^1], hull, edgeTolerance))
             {
-                if (ConcaveHullHelper.SegmentOnBoundary2D(polyline[idx], polyline[idx + 1], hull, edgeTolerance))
-                {
-                    perimeter.Add(element);
-                    break;
-                }
+                perimeter.Add(element);
+                curveMatched++;
             }
         }
 
+        int pointMatched = 0;
         foreach ((Element element, XYZ point) in points)
         {
             if (ConcaveHullHelper.DistanceToBoundary2D(point, hull) < edgeTolerance)
             {
                 perimeter.Add(element);
+                pointMatched++;
             }
         }
 
-        logger?.LogInformation("Perimeter elements: {Perimeter}, hull vertices {HullVertices}", perimeter.Count, hull.Count);
+        logger?.LogInformation(
+            "Perimeter elements: {Perimeter} ({CurveMatched}/{Curves} curves, {PointMatched}/{Points} points), hull vertices {HullVertices}, hull input {HullPoints}",
+            perimeter.Count, curveMatched, curves.Count, pointMatched, points.Count, hull.Count, hullInput.Count);
 
         return perimeter;
     }
@@ -69,24 +72,16 @@ public static class PerimeterElementFinder
             switch (element.Location)
             {
                 case LocationCurve locationCurve:
-                    // ponytail: для стены hull и проверка периметра — по НАРУЖНОЙ грани
-                    // (WallExteriorGeometry), не по оси. Осевая линия проходит внутри здания,
-                    // контур «сжимается» и SegmentOnBoundary2D не набирает minOverlap (15%).
-                    IList<XYZ> polyline;
-                    if (element is Wall wall && WallExteriorGeometry.TryGetOuterFaceSegment(wall, out XYZ outerStart, out XYZ outerEnd, out XYZ outerMid))
-                    {
-                        polyline = [outerStart, outerMid, outerEnd];
-                    }
-                    else
-                    {
-                        XYZ end = locationCurve.Curve.GetEndPoint(1);
-                        XYZ start = locationCurve.Curve.GetEndPoint(0);
-                        XYZ mid = locationCurve.Curve.Evaluate(0.5, true);
-                        polyline = [start, mid, end];
-                    }
-
+                    // ponytail: hull и проверка периметра по ОСИ стены (Location.Curve).
+                    // Концы оси для hull; полный отрезок [start,end] — одним сегментом
+                    // в SegmentOnBoundary2D, без резки на [start,mid],[mid,end] (резка
+                    // искусственно дробила overlap и роняла матчи на коротких стенах).
+                    XYZ start = locationCurve.Curve.GetEndPoint(0);
+                    XYZ end = locationCurve.Curve.GetEndPoint(1);
+                    IList<XYZ> polyline = [start, end];
                     curves.Add((element, polyline));
-                    hullInput.AddRange(polyline);
+                    hullInput.Add(start);
+                    hullInput.Add(end);
                     break;
 
                 case LocationPoint locationPoint:
