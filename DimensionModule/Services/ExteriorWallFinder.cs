@@ -4,13 +4,19 @@ using RevitUtils.Helpers;
 
 namespace DimensionModule.Services;
 
-/// <summary>Находит стены наружного периметра: параллельная стена периметрная, если в направлении
-/// её <see cref="Wall.Orientation"/> нет другой стены с перекрывающимся span, расположенной дальше наружу.</summary>
+/// <summary>Находит стены наружного периметра: локальный outermost overlap + восстановление
+/// re-entrant/ступенчатых участков через concave hull по первичным кандидатам.</summary>
 public static class ExteriorWallFinder
 {
     // WHY: совпадает с CollinearGapMm — стыки между колоннами/сегментами фасада не считаются разрывом span.
     private const double SpanGapMm = 200.0;
+
     private const double OutwardCoordMm = 50.0;
+
+    private const double CornerMergeMm = 150.0;
+
+    // WHY: пробная точка за наружной гранью — чуть больше половины типовой толщины стены.
+    private const double OutwardProbeMm = 300.0;
 
     public static List<Wall> FindPerimeterWalls(IList<Wall> walls, ILogger? logger = null)
     {
@@ -24,22 +30,70 @@ public static class ExteriorWallFinder
 
         double spanGap = UnitManager.MmToFoot(SpanGapMm);
         double coordEps = UnitManager.MmToFoot(OutwardCoordMm);
+        double mergeTolerance = UnitManager.MmToFoot(CornerMergeMm);
+        double probeDistance = UnitManager.MmToFoot(OutwardProbeMm);
 
-        List<Wall> perimeter = [];
-
+        List<WallSegmentInfo> primary = [];
         foreach (WallSegmentInfo self in segments)
         {
             if (IsOutermostExterior(self, segments, spanGap, coordEps))
             {
+                primary.Add(self);
+            }
+        }
+
+        int recovered = 0;
+        List<Wall> perimeter = [];
+        var primaryIds = new HashSet<ElementId>(primary.Select(p => p.Wall.Id));
+
+        if (primary.Count == 0)
+        {
+            foreach (WallSegmentInfo self in segments)
+            {
                 perimeter.Add(self.Wall);
+            }
+        }
+        else if (primary.Count == segments.Count)
+        {
+            foreach (WallSegmentInfo self in primary)
+            {
+                perimeter.Add(self.Wall);
+            }
+        }
+        else
+        {
+            List<XYZ> hullCorners = new List<XYZ>(primary.Count * 2);
+            foreach (WallSegmentInfo info in primary)
+            {
+                hullCorners.Add(info.OuterStart);
+                hullCorners.Add(info.OuterEnd);
+            }
+
+            List<XYZ> hull = ConcaveHullHelper.Build2D(hullCorners, mergeTolerance);
+
+            foreach (WallSegmentInfo self in segments)
+            {
+                if (primaryIds.Contains(self.Wall.Id))
+                {
+                    perimeter.Add(self.Wall);
+                    continue;
+                }
+
+                if (hull.Count >= 3 &&
+                    ConcaveHullHelper.IsOutwardFacing2D(self.OuterMid, self.Orient, hull, probeDistance))
+                {
+                    perimeter.Add(self.Wall);
+                    recovered++;
+                }
             }
         }
 
         logger?.LogInformation(
-            "Exterior walls: {Exterior}/{Total} on perimeter ({Interior} interior filtered out)",
+            "Exterior walls: {Exterior}/{Total} on perimeter ({Interior} interior filtered out, {Recovered} recovered by hull)",
             perimeter.Count,
             segments.Count,
-            segments.Count - perimeter.Count);
+            segments.Count - perimeter.Count,
+            recovered);
 
         return perimeter;
     }
@@ -78,6 +132,8 @@ public static class ExteriorWallFinder
                 wall,
                 orient,
                 wallAxis,
+                outerStart,
+                outerEnd,
                 outerMid,
                 Math.Min(along0, along1),
                 Math.Max(along0, along1)));
@@ -86,7 +142,11 @@ public static class ExteriorWallFinder
         return segments;
     }
 
-    private static bool IsOutermostExterior(WallSegmentInfo self, IReadOnlyList<WallSegmentInfo> all, double spanGapFt, double coordEpsFt)
+    private static bool IsOutermostExterior(
+        WallSegmentInfo self,
+        IReadOnlyList<WallSegmentInfo> all,
+        double spanGapFt,
+        double coordEpsFt)
     {
         double selfOutward = self.OuterMid.DotProduct(self.Orient);
 
@@ -102,6 +162,12 @@ public static class ExteriorWallFinder
                 continue;
             }
 
+            // WHY: стены на противоположных сторонах L-угла смотрят навстречу — не конкурируют за «наружность».
+            if (other.Orient.DotProduct(self.Orient) <= 0)
+            {
+                continue;
+            }
+
             double overlap = Math.Min(self.AlongMax, other.AlongMax) - Math.Max(self.AlongMin, other.AlongMin);
             if (overlap <= spanGapFt)
             {
@@ -109,10 +175,19 @@ public static class ExteriorWallFinder
             }
 
             double otherOutward = other.OuterMid.DotProduct(self.Orient);
-            if (otherOutward > selfOutward + coordEpsFt)
+            if (otherOutward <= selfOutward + coordEpsFt)
             {
-                return false;
+                continue;
             }
+
+            XYZ toOther = other.OuterMid - self.OuterMid;
+            if (toOther.IsZeroLength() || !VectorHelper.IsParallel(toOther, self.Orient))
+            {
+                // WHY: параллельная стена «с другого конца» здания не должна гасить re-entrant участок.
+                continue;
+            }
+
+            return false;
         }
 
         return true;
@@ -122,6 +197,8 @@ public static class ExteriorWallFinder
         Wall Wall,
         XYZ Orient,
         XYZ WallAxis,
+        XYZ OuterStart,
+        XYZ OuterEnd,
         XYZ OuterMid,
         double AlongMin,
         double AlongMax);
