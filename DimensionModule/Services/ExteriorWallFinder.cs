@@ -5,7 +5,7 @@ using RevitUtils.Helpers;
 namespace DimensionModule.Services;
 
 /// <summary>Находит стены наружного периметра: локальный outermost overlap + восстановление
-/// re-entrant/ступенчатых участков через concave hull по первичным кандидатам.</summary>
+/// ступенчатых участков, если наружная грань лежит на concave hull первичных кандидатов.</summary>
 public static class ExteriorWallFinder
 {
     // WHY: совпадает с CollinearGapMm — стыки между колоннами/сегментами фасада не считаются разрывом span.
@@ -15,8 +15,7 @@ public static class ExteriorWallFinder
 
     private const double CornerMergeMm = 150.0;
 
-    // WHY: пробная точка за наружной гранью — чуть больше половины типовой толщины стены.
-    private const double OutwardProbeMm = 300.0;
+    private const double EdgeMatchMm = 200.0;
 
     public static List<Wall> FindPerimeterWalls(IList<Wall> walls, ILogger? logger = null)
     {
@@ -31,7 +30,7 @@ public static class ExteriorWallFinder
         double spanGap = UnitManager.MmToFoot(SpanGapMm);
         double coordEps = UnitManager.MmToFoot(OutwardCoordMm);
         double mergeTolerance = UnitManager.MmToFoot(CornerMergeMm);
-        double probeDistance = UnitManager.MmToFoot(OutwardProbeMm);
+        double edgeTolerance = UnitManager.MmToFoot(EdgeMatchMm);
 
         List<WallSegmentInfo> primary = [];
         foreach (WallSegmentInfo self in segments)
@@ -53,23 +52,21 @@ public static class ExteriorWallFinder
                 perimeter.Add(self.Wall);
             }
         }
-        else if (primary.Count == segments.Count)
-        {
-            foreach (WallSegmentInfo self in primary)
-            {
-                perimeter.Add(self.Wall);
-            }
-        }
         else
         {
-            List<XYZ> hullCorners = new List<XYZ>(primary.Count * 2);
-            foreach (WallSegmentInfo info in primary)
-            {
-                hullCorners.Add(info.OuterStart);
-                hullCorners.Add(info.OuterEnd);
-            }
+            List<XYZ> hull = [];
 
-            List<XYZ> hull = ConcaveHullHelper.Build2D(hullCorners, mergeTolerance);
+            if (primary.Count < segments.Count)
+            {
+                List<XYZ> hullCorners = new List<XYZ>(primary.Count * 2);
+                foreach (WallSegmentInfo info in primary)
+                {
+                    hullCorners.Add(info.OuterStart);
+                    hullCorners.Add(info.OuterEnd);
+                }
+
+                hull = ConcaveHullHelper.Build2D(hullCorners, mergeTolerance);
+            }
 
             foreach (WallSegmentInfo self in segments)
             {
@@ -79,8 +76,9 @@ public static class ExteriorWallFinder
                     continue;
                 }
 
+                // WHY: IsOutwardFacing2D возвращал внутренние стены — нужно совпадение грани с ребром hull.
                 if (hull.Count >= 3 &&
-                    ConcaveHullHelper.IsOutwardFacing2D(self.OuterMid, self.Orient, hull, probeDistance))
+                    ConcaveHullHelper.SegmentOnBoundary2D(self.OuterStart, self.OuterEnd, hull, edgeTolerance))
                 {
                     perimeter.Add(self.Wall);
                     recovered++;
