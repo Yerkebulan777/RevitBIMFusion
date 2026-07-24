@@ -37,9 +37,9 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         List<(XYZ Direction, List<Element> Elements)> clusters = WallCollinearClusterer.Cluster(perimeter, logger);
 
         int chainsCreated = 0;
-        List<Element> allDimmed = new(100);
         string? lastError = null;
-
+        List<Element> allDimmed = new(100);
+        
         try
         {
             if (!TransactionHelper.CreateTransaction(doc, "Debug dimension lines", () =>
