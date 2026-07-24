@@ -10,6 +10,7 @@ public sealed record ExportRequest
     public required ExportType ExportType { get; init; }
     public required string RevitFileName { get; init; }
     public required string BaseDirectory { get; init; }
+    public required string SectionName { get; init; }
     public bool IsColorEnabled { get; init; }
 
     public string ExportDirectory
@@ -56,9 +57,10 @@ public sealed record ExportRequest
 
         return new ExportRequest
         {
-            BaseDirectory = baseDirectory,
             RevitFileName = Path.GetFileNameWithoutExtension(revitFilePath),
             IsColorEnabled = DirectoryLocator.IsColorSection(sectionName),
+            BaseDirectory = baseDirectory,
+            SectionName = sectionName,
             ExportType = exportType,
         };
     }
@@ -67,20 +69,20 @@ public sealed record ExportRequest
     {
         outputPath = string.Empty;
 
-        if (OutputFilePath is null)
+        if (OutputFilePath is string outputFilePath)
         {
-            return false;
-        }
+            var sourceFile = new FileInfo(revitFilePath);
+            var outputFile = new FileInfo(outputFilePath);
 
-        var freshResultMaxAge = TimeSpan.FromDays(30);
-        var sourceFile = new FileInfo(revitFilePath);
-        var outputFile = new FileInfo(OutputFilePath);
-
-        if (outputFile.Exists && outputFile.LastWriteTimeUtc > sourceFile.LastWriteTimeUtc
-            && DateTime.UtcNow - outputFile.LastWriteTimeUtc < freshResultMaxAge)
-        {
-            outputPath = outputFile.FullName;
-            return true;
+            if (sourceFile.Exists && outputFile.Exists)
+            {
+                bool isFresh = outputFile.LastWriteTimeUtc > sourceFile.LastWriteTimeUtc;
+                if (isFresh && DateTime.UtcNow - outputFile.LastWriteTimeUtc < TimeSpan.FromDays(30))
+                {
+                    outputPath = outputFile.FullName;
+                    return true;
+                }
+            }
         }
 
         return false;

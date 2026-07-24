@@ -2,12 +2,16 @@ namespace CommonUtils.FileSystem;
 
 public static class DirectoryLocator
 {
-    private static readonly string[] ColorSectionSuffixes = ["AR", "AS", "APT", "OV", "VK", "EOM", "EM", "PS", "SS", "OVIK"];
-    private static readonly string[] SectionAcronyms = ["AR", "AS", "APT", "KJ", "KR", "KG", "OV", "VK", "EOM", "EM", "PS", "SS", "OViK", "BIM"];
+    private static readonly string[] _sectionSearchKeys =
+    [
+        "_AR", "_AS", "_APT",
+        "_KJ", "_KR", "_KG",
+        "_EOM", "_EM", "_PS", "_SS",
+        "_OV", "_VK", "_OViK", "_OVIK",
+        "_BIM"
+    ];
 
-    /// <summary>Единственный источник соответствия команды экспорта и имени подпапки.
-    /// Используется <c>ExportModule.Core.ExportRequest.ExportDirectory</c>.</summary>
-    private static readonly IReadOnlyDictionary<string, string> ExportFolderNames = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+    private static readonly IReadOnlyDictionary<string, string> _exportFolderNames = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
     {
         ["PDF"] = "03_PDF",
         ["DWG"] = "02_DWG",
@@ -17,9 +21,9 @@ public static class DirectoryLocator
     };
 
     /// <summary>Возвращает имя подпапки экспорта для кода команды (PDF/DWG/NWC/IFC/DATA).</summary>
-    public static bool TryGetExportFolderName(string commandText, out string folderName)
+    public static bool TryGetExportFolderName(string? commandText, out string folderName)
     {
-        if (ExportFolderNames.TryGetValue(commandText, out string? value))
+        if (commandText is not null && _exportFolderNames.TryGetValue(commandText, out string? value))
         {
             folderName = value;
             return true;
@@ -29,40 +33,59 @@ public static class DirectoryLocator
         return false;
     }
 
-    /// <summary>
-    /// Определяет базовую директорию экспорта по пути к RVT-файлу.
-    /// </summary>
     public static string GetBaseDirectory(string revitFilePath, out string sectionName)
     {
-        if (string.IsNullOrWhiteSpace(revitFilePath))
+        if (Path.GetDirectoryName(revitFilePath) is string directoryPath)
         {
-            throw new ArgumentException("Revit file path is required.", nameof(revitFilePath));
-        }
+            var fileDirectory = new DirectoryInfo(directoryPath);
 
-        string directoryPath = Path.GetDirectoryName(revitFilePath)
-            ?? throw new ArgumentException("Revit file path must include a directory.", nameof(revitFilePath));
-        var fileDirectory = new DirectoryInfo(directoryPath);
-
-        for (DirectoryInfo? directory = fileDirectory; directory is not null; directory = directory.Parent)
-        {
-            if (Array.Exists(SectionAcronyms,
-                    acronym => directory.Name.Contains($"_{acronym}", StringComparison.OrdinalIgnoreCase)))
+            for (DirectoryInfo? directory = fileDirectory; directory is not null; directory = directory.Parent)
             {
-                sectionName = directory.Name;
-                return directory.FullName;
+                if (FindSectionKey(directory.Name) is not null)
+                {
+                    sectionName = directory.Name;
+                    return directory.FullName;
+                }
             }
+
+            sectionName = GetProjectSection(fileDirectory.Name);
+            return fileDirectory.FullName;
         }
 
-        sectionName = fileDirectory.Name;
-        return fileDirectory.FullName;
+        throw new ArgumentException("Revit file path wrong.", nameof(revitFilePath));
     }
 
-    /// <summary>Проверяет секцию по уже вычисленному имени — без повторного обхода директорий.</summary>
-    public static bool IsColorSection(string sectionName) =>
-        Array.Exists(ColorSectionSuffixes, suffix => sectionName.Contains($"_{suffix}", StringComparison.OrdinalIgnoreCase));
 
-    /// <summary>
-    /// Создаёт директорию, если её нет.
-    /// </summary>
+    public static bool IsColorSection(string sectionName) => GetProjectSection(sectionName) is "AR" or "OViK" or "EL";
+
+
+    private static string GetProjectSection(string sectionName)
+    {
+        return FindSectionKey(sectionName) switch
+        {
+            "_AR" or "_AS" or "_APT" => "AR",
+            "_KJ" or "_KR" or "_KG" => "KG",
+            "_EOM" or "_EM" or "_PS" or "_SS" => "EL",
+            "_OV" or "_VK" or "_OViK" or "_OVIK" => "OViK",
+            _ => "BIM"
+        };
+    }
+
+
+    private static string? FindSectionKey(string sectionName)
+    {
+        for (int idx = 0; idx < _sectionSearchKeys.Length; idx++)
+        {
+            string sectionKey = _sectionSearchKeys[idx];
+
+            if (sectionName.Contains(sectionKey, StringComparison.OrdinalIgnoreCase))
+            {
+                return sectionKey;
+            }
+        }
+        return null;
+    }
+
+
     public static string EnsureCreated(string path) => !Directory.Exists(path) ? Directory.CreateDirectory(path).FullName : path;
 }
