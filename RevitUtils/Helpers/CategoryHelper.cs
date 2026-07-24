@@ -1,12 +1,13 @@
 using Autodesk.Revit.DB;
 using System.Text;
+
 using Document = Autodesk.Revit.DB.Document;
 
 namespace RevitUtils.Helpers;
 
 public static class CategoryHelper
 {
-    public static FilteredElementCollector GetAnnotationCollector(Document doc)
+    public static FilteredElementCollector GetAnnotationCollector(FilteredElementCollector collector)
     {
         IList<BuiltInCategory> annotationCats = new[]
         {
@@ -18,12 +19,12 @@ public static class CategoryHelper
         };
 
         ElementMulticategoryFilter categoryFilter = new(annotationCats);
-        FilteredElementCollector collector = new FilteredElementCollector(doc).WherePasses(categoryFilter);
 
-        return collector;
+        return collector.WherePasses(categoryFilter);
     }
 
-    public static FilteredElementCollector GetStructuraCollector(Document doc)
+
+    public static FilteredElementCollector GetStructuraCollector(FilteredElementCollector collector)
     {
         IList<BuiltInCategory> structuralBics = new[]
         {
@@ -36,10 +37,10 @@ public static class CategoryHelper
         };
 
         ElementMulticategoryFilter categoryFilter = new(structuralBics);
-        FilteredElementCollector collector = new FilteredElementCollector(doc).WherePasses(categoryFilter);
 
-        return collector;
+        return collector.WherePasses(categoryFilter);
     }
+
 
     public static (List<ElementId>, string) GetModelCategoryIds(Document doc)
     {

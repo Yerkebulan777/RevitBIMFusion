@@ -10,7 +10,7 @@ public static class GroupHelper
     {
         Dictionary<string, List<string>> groupInfos = [];
 
-        TransactionHelper.CreateTransaction(doc, "UngroupAllGroups", () =>
+        _ = TransactionHelper.CreateTransaction(doc, "UngroupAllGroups", () =>
         {
             var groups = new FilteredElementCollector(doc).OfClass(typeof(Group)).OfType<Group>().ToList();
 
@@ -40,7 +40,7 @@ public static class GroupHelper
     /// <summary>Удаляет неиспользуемые типы групп.</summary>
     private static void CleanupUnusedGroupTypes(Document doc, ILogger? logger = null)
     {
-        TransactionHelper.CreateTransaction(doc, "DeleteUnusedGroupTypes", () =>
+        _ = TransactionHelper.CreateTransaction(doc, "DeleteUnusedGroupTypes", () =>
         {
             var unusedGroupTypes =
                 new FilteredElementCollector(doc)
@@ -74,7 +74,7 @@ public static class GroupHelper
             return;
         }
 
-        TransactionHelper.CreateTransaction(doc, "RestoreGroups", () =>
+        _ = TransactionHelper.CreateTransaction(doc, "RestoreGroups", () =>
         {
             foreach (KeyValuePair<string, List<string>> kvp in groupInfos)
             {

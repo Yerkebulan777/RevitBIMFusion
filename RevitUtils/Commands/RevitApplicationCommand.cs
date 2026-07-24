@@ -7,8 +7,7 @@ using System.Reflection;
 namespace RevitUtils.Commands;
 
 /// <summary>Запускает обработчик команды без активного UI-документа.</summary>
-public abstract class RevitApplicationCommand<THandler> : IExternalCommand
-    where THandler : class, IApplicationCommandHandler
+public abstract class RevitApplicationCommand<THandler> : IExternalCommand where THandler : class, IApplicationCommandHandler
 {
     public Result Execute(ExternalCommandData commandData, ref string message, ElementSet elements)
     {
@@ -35,22 +34,22 @@ public abstract class RevitApplicationCommand<THandler> : IExternalCommand
 /// <summary>Рефлективный мост к Nice3point.Revit.Toolkit для резолва сборок.</summary>
 internal static class ToolkitResolveScope
 {
-    private static readonly MethodInfo? BeginScopeMethod = ResolveBeginScopeMethod();
+    private static readonly MethodInfo? _beginScopeMethod = ResolveBeginScopeMethod();
 
     public static IDisposable Enter(Type commandType)
     {
-        if (BeginScopeMethod is null)
+        if (_beginScopeMethod is null)
         {
-            return NoOpDisposable.Instance;
+            return NoOpDisposable._instance;
         }
 
         try
         {
-            return (BeginScopeMethod.Invoke(null, new object[] { commandType }) as IDisposable) ?? NoOpDisposable.Instance;
+            return (_beginScopeMethod.Invoke(null, new object[] { commandType }) as IDisposable) ?? NoOpDisposable._instance;
         }
         catch
         {
-            return NoOpDisposable.Instance;
+            return NoOpDisposable._instance;
         }
     }
 
@@ -69,7 +68,7 @@ internal static class ToolkitResolveScope
 
     private sealed class NoOpDisposable : IDisposable
     {
-        public static readonly NoOpDisposable Instance = new();
+        public static readonly NoOpDisposable _instance = new();
         public void Dispose() { }
     }
 }

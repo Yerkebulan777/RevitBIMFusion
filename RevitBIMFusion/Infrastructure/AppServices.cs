@@ -4,10 +4,10 @@ using ExportModule.Core;
 using ExportModule.Infrastructure;
 using ExportModule.Processors;
 using ExportModule.Services;
+using RevitBIMFusion.Commands;
 using RevitBIMFusion.Infrastructure.Worker;
 using WorkerBridge.Commands;
 using WorkerBridge.Core;
-using WorkerBridge.Services;
 
 namespace RevitBIMFusion.Infrastructure;
 
@@ -59,6 +59,7 @@ public static class AppServices
         // ── 3. Координатор ─────────────────────────────────────
 
         IExportProcessor[] processors = [dwgProcessor, nwcProcessor, pdfProcessor, dataProcessor, ifcProcessor];
+
         var exportCoordinator = new ExportCoordinator(processors, LoggerFactory.CreateLogger<ExportCoordinator>());
 
         // ── 4. Исполнитель WorkerBridge ────────────────────────
@@ -81,31 +82,17 @@ public static class AppServices
             return new WorkerCommandHandler(_executor!, LoggerFactory.CreateLogger<WorkerCommandHandler>());
         }
 
-        return ResolveTestHandler(type);
-    }
-
-
-    /// <summary>Резолвит тестовые хендлеры экспорта; каждый оборачивает боевой WorkerCommandHandler.</summary>
-    private static object ResolveTestHandler(Type type)
-    {
-        WorkerCommandHandler worker = new(_executor!, LoggerFactory.CreateLogger<WorkerCommandHandler>());
-
-        return type switch
+        if (type == typeof(AutoDimensiondHandler))
         {
-            _ when type == typeof(TestExportCommandHandler<PdfMarker>) =>
-                new TestExportCommandHandler<PdfMarker>(worker, LoggerFactory.CreateLogger<TestExportCommandHandler<PdfMarker>>()),
-            _ when type == typeof(TestExportCommandHandler<DwgMarker>) =>
-                new TestExportCommandHandler<DwgMarker>(worker, LoggerFactory.CreateLogger<TestExportCommandHandler<DwgMarker>>()),
-            _ when type == typeof(TestExportCommandHandler<NwcMarker>) =>
-                new TestExportCommandHandler<NwcMarker>(worker, LoggerFactory.CreateLogger<TestExportCommandHandler<NwcMarker>>()),
-            _ when type == typeof(TestExportCommandHandler<IfcMarker>) =>
-                new TestExportCommandHandler<IfcMarker>(worker, LoggerFactory.CreateLogger<TestExportCommandHandler<IfcMarker>>()),
-            _ when type == typeof(TestExportCommandHandler<DataMarker>) =>
-                new TestExportCommandHandler<DataMarker>(worker, LoggerFactory.CreateLogger<TestExportCommandHandler<DataMarker>>()),
-            _ => throw new InvalidOperationException($"Unknown handler type: {type}")
-        };
+            return new AutoDimensiondHandler(LoggerFactory.CreateLogger<AutoDimensiondHandler>());
+        }
+
+        if (type == typeof(TestExportCommandHandler))
+        {
+            WorkerCommandHandler worker = new(_executor!, LoggerFactory.CreateLogger<WorkerCommandHandler>());
+            return new TestExportCommandHandler(worker, LoggerFactory.CreateLogger<TestExportCommandHandler>());
+        }
+
+        throw new InvalidOperationException($"Unknown handler type: {type}");
     }
-
-
-
 }

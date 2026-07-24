@@ -50,7 +50,7 @@ rg "Thread\.Sleep|SpinWait|Debug\.Fail|Debug\.WriteLine|catch\s*\{\s*\}" -g "*.c
 rg "File\.Move|Context\.UiApplication|NET5_0_OR_GREATER|REVIT20" -g "*.cs"
 ```
 
-> `RevitUtils` is a frozen zone. Don't delete existing files even if they appear unused. Don't rename or remove symbols without `[Obsolete]` + forwarding shim.
+> `RevitUtils` is a frozen zone. Don't delete existing **files or methods** even if they appear unused — edit in place instead. Don't rename or remove symbols without `[Obsolete]` + forwarding shim. Details: [`RevitUtils/AGENTS.md`](RevitUtils/AGENTS.md).
 
 ## Code Style
 

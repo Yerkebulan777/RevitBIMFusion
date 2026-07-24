@@ -4,7 +4,6 @@ using iTextSharp.text.pdf;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Models;
 using Exception = System.Exception;
-using Path = System.IO.Path;
 
 namespace ExportModule.Services;
 
@@ -72,7 +71,7 @@ public static class PdfFilesMerger
 
                 if (pageNum == 1)
                 {
-                    AddBookmark(copy, pagesAdded, $"{sheet.SheetNumber} — {sheet.SheetName}");
+                    AddBookmark(copy, pagesAdded, sheet.SheetNumber);
                 }
             }
             catch (Exception ex)

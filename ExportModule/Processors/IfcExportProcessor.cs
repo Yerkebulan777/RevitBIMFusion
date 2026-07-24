@@ -36,7 +36,7 @@ public sealed class IfcExportProcessor(ILogger<IfcExportProcessor> logger) : IEx
             {
                 using Transaction tx = new(uidoc.Document, "IFC export");
                 _ = tx.Start();
-                uidoc.Document.Export(exportDir, fileName, options);
+                _ = uidoc.Document.Export(exportDir, fileName, options);
                 _ = tx.Commit();
             },
             outputPath,

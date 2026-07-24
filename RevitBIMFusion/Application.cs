@@ -6,7 +6,7 @@ using Microsoft.Extensions.Logging;
 using Nice3point.Revit.Toolkit.External;
 using RevitBIMFusion.Infrastructure;
 using RevitBIMFusion.Infrastructure.Ui;
-using RevitUtils.Diagnostics;
+using RevitUtils.Helpers;
 using RevitUtils.Hosting;
 using WorkerBridge.Commands;
 using WorkerBridge.Services;
@@ -15,7 +15,7 @@ namespace RevitBIMFusion;
 
 public sealed class Application : ExternalApplication
 {
-    private RevitProcessWatchdog? _watchdog;
+    private Autodesk.Revit.UI.ExternalEvent? _workerEvent;
 
     public override void OnStartup()
     {
@@ -26,14 +26,12 @@ public sealed class Application : ExternalApplication
             AppServices.Initialize();
             RibbonPanelBuilder.Create(Application);
             TaskScheduler.UnobservedTaskException += LogUnobservedTaskException;
-
-            // Создаём watchdog до любой возможной подписки на Idling: он сам подписывается
-            // на Idling в конструкторе, и это должно происходить вне выполнения события Idling.
-            _watchdog = new RevitProcessWatchdog(Application, LoggerFactory.CreateLogger<Application>());
+            AppDomain.CurrentDomain.UnhandledException += OnUnhandledException;
 
             if (TaskFilePathResolver.TryResolveEnvTaskFile(out _))
             {
-                Application.Idling += RunWorkerCommand;
+                _workerEvent = Autodesk.Revit.UI.ExternalEvent.Create(new WorkerEventHandler());
+                Application.Idling += RaiseWorkerEvent;
             }
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
@@ -43,32 +41,20 @@ public sealed class Application : ExternalApplication
     }
 
 
-    private void RunWorkerCommand(object? sender, IdlingEventArgs e)
+    // Idling запрещает менять ActiveView (см. WorkerBridge/AGENTS.md §Flow) — сама команда
+    // выполняется через ExternalEvent, в полноценном API-контексте; Idling только поднимает флаг один раз.
+    private void RaiseWorkerEvent(object? sender, IdlingEventArgs e)
     {
-        Application.Idling -= RunWorkerCommand;
-
-        ILogger<Application> logger = LoggerFactory.CreateLogger<Application>();
-
-        if (sender is not UIApplication uiApplication)
-        {
-            logger.LogError("Headless handoff aborted: Idling sender is not UIApplication");
-            return;
-        }
-
-        if (TaskFilePathResolver.TryResolveEnvTaskFile(out string? taskFilePath))
-        {
-            WorkerCommandHandler handler = HandlerRegistry.Resolve<WorkerCommandHandler>();
-            Result result = handler.Execute(uiApplication, taskFilePath!, isHeadless: true, out string message);
-            logger.LogInformation("Headless worker command finished: result={Result}, message={Message}", result, message);
-        }
+        Application.Idling -= RaiseWorkerEvent;
+        _ = _workerEvent!.Raise();
     }
 
 
     public override void OnShutdown()
     {
-        Application.Idling -= RunWorkerCommand;
+        Application.Idling -= RaiseWorkerEvent;
         TaskScheduler.UnobservedTaskException -= LogUnobservedTaskException;
-        _watchdog?.Dispose();
+        AppDomain.CurrentDomain.UnhandledException -= OnUnhandledException;
     }
 
 
@@ -85,14 +71,96 @@ public sealed class Application : ExternalApplication
                     logger.LogError(innerEx, "Unobserved task exception");
                 }
             }
+            else
+            {
+                logger.LogError(args.Exception, "Unobserved task exception");
+            }
         }
         finally
         {
-            LogManager.Shutdown();
-            args.SetObserved();
+            // Headless: убиваем процесс после flush — аналогично watchdog.
+            // Интерактив: отмечаем исключение наблюдённым, чтобы не ронять Revit.
+            if (TaskFilePathResolver.TryResolveEnvTaskFile(out _))
+            {
+                ShutdownLoggingAndKillInHeadless();
+            }
+            else
+            {
+                LogManager.Shutdown();
+                args.SetObserved();
+            }
         }
     }
 
 
+    private static void OnUnhandledException(object sender, UnhandledExceptionEventArgs e)
+    {
+        try
+        {
+            ILogger<Application> logger = LoggerFactory.CreateLogger<Application>();
 
+            if (e.ExceptionObject is Exception ex)
+            {
+                logger.LogCritical(ex, "Unhandled AppDomain exception; terminating={IsTerminating}", e.IsTerminating);
+            }
+            else
+            {
+                logger.LogCritical("Unhandled AppDomain exception (non-Exception); terminating={IsTerminating}", e.IsTerminating);
+            }
+        }
+        finally
+        {
+            // Headless: убиваем процесс после flush — аналогично watchdog.
+            // Интерактив: только flush логов; Revit сам покажет свой краш-диалог.
+            if (TaskFilePathResolver.TryResolveEnvTaskFile(out _))
+            {
+                ShutdownLoggingAndKillInHeadless();
+            }
+            else
+            {
+                LogManager.Shutdown();
+            }
+        }
+    }
+
+
+    /// <summary>
+    /// Flush логов через <see cref="LogManager.Shutdown"/>, затем убийство процесса в headless-режиме —
+    /// единая точка kill-семантики для обоих глобальных обработчиков ошибок. Семантика унаследована от
+    /// удалённого <c>RevitProcessWatchdog</c>: сообщение об ошибке уже записано вызывающим обработчиком,
+    /// здесь остаётся только гарантировать, что оно попадёт на диск, и завершить процесс.
+    /// </summary>
+    private static void ShutdownLoggingAndKillInHeadless()
+    {
+        LogManager.Shutdown();
+        RevitFileHelper.CloseRevitApplication(null);
+    }
+
+
+
+}
+
+
+/// <summary>
+/// Выполняет headless-команду воркера вне ограничений Idling: прямая смена активного вида
+/// (нужна PDF-печати, см. RevitUtils/Helpers/ViewHelper.cs) запрещена внутри Idling-обработчика
+/// и падает Autodesk.Revit.Exceptions.InvalidOperationException "Setting active view is temporarily
+/// disabled" на каждом листе. ExternalEvent.Execute выполняется в полноценном API-контексте, где
+/// это ограничение не действует.
+/// </summary>
+file sealed class WorkerEventHandler : IExternalEventHandler
+{
+    public void Execute(UIApplication application)
+    {
+        ILogger<Application> logger = LoggerFactory.CreateLogger<Application>();
+
+        if (TaskFilePathResolver.TryResolveEnvTaskFile(out string? taskFilePath))
+        {
+            WorkerCommandHandler handler = HandlerRegistry.Resolve<WorkerCommandHandler>();
+            Result result = handler.Execute(application, taskFilePath!, isHeadless: true, out string message);
+            logger.LogInformation("Headless worker command finished: result={Result}, message={Message}", result, message);
+        }
+    }
+
+    public string GetName() => "RevitBIMFusion.Worker";
 }

@@ -1,77 +1,52 @@
 # RevitBIMFusion
 
-RevitBIMFusion is an Autodesk Revit add-in for BIM automation and design tooling. It supports Revit 2019-2026 and uses explicit host composition with structured logging.
+Revit add-in (2019–2026): export, WorkerBridge, auto-dimension. Explicit composition, structured logging.
 
 ## Features
 
-- **Multi-version support:** works with Revit 2019-2026.
-- **Explicit composition:** host-owned `AppServices` wires services, command handlers, and WorkerBridge executors.
-- **Structured logging:** `Microsoft.Extensions.Logging` surface backed by the in-house `CommonUtils.Logging` file logger (`AppLogger`).
-- **Modular structure:** extensible feature-module system.
-- **Single ribbon button** (`Worker`) — the only entry point. PDF, DWG, NWC, IFC, and DATA exports use the `TaskFile`/`ResultFile` XML contract.
-- **Parallel PDF export:** automatically uses installed `PDF24`, positive-numbered `PDF24-N` clones, or the optional `PDFCreator` fallback with one interprocess lock per queue.
-- **WorkerBridge:** integration with an external BIM Worker orchestrator (Telegram Bot) through an XML contract.
-- **Cross-target support:** .NET Framework 4.7/4.8 and .NET 8.0-windows.
+- Multi-version: Revit 2019–2026 (net47 / net48 / net8.0-windows)
+- Export PDF, DWG, NWC, IFC, DATA via `TaskFile`/`ResultFile` XML
+- Parallel PDF: `PDF24`, `PDF24-N`, optional `PDFCreator`
+- Auto-dimension on Floor Plan (ribbon)
+- WorkerBridge integration with external orchestrator
 
 ## Architecture
 
 ```
-RevitBIMFusion.sln
-├── RevitBIMFusion/      (Host)   — entry point, AppServices composition root, ribbon
-├── CommonUtils/         (Infra)  — logging and shared utilities
-├── RevitUtils/          (Infra)  — Revit API helpers (frozen zone)
-├── ExportModule/        (Module) — PDF/DWG/NWC/IFC/DATA export
-└── WorkerBridge/        (Bridge) — bridge to the external BIM Worker
+RevitBIMFusion/   Host
+CommonUtils/      Logging, files
+RevitUtils/       Revit helpers
+ExportModule/     Export
+WorkerBridge/     XML contract
+DimensionModule/  Auto-dimension
 ```
 
-> The detailed architecture diagram, startup flows, and command pattern are documented in [`Docs/Architecture.md`](Docs/Architecture.md).
-
-## Technologies
-
-| Library | Purpose |
-|---------|---------|
-| `AppServices` / `HandlerRegistry` | Host composition and command handler resolution |
-| `CommonUtils.Logging` (`AppLogger` + `AppLoggerAdapter`) + `Microsoft.Extensions.Logging.Abstractions` | Logging |
-| `Nice3point.Revit.Toolkit` | Revit API integration |
+Details: [`Docs/Architecture.md`](Docs/Architecture.md)
 
 ## Quick Start
 
 ```powershell
-dotnet build -c "Debug.R25"
+dotnet build -c "Debug.R23"
 ```
 
-> Build commands, coding rules, and CI/CD guidance are in [`CONTRIBUTING.md`](CONTRIBUTING.md).
+Build rules: [`CONTRIBUTING.md`](CONTRIBUTING.md), [`CLAUDE.md`](CLAUDE.md)
 
 ## Documentation
 
-| File | Contents |
-|------|----------|
-| [`CONTRIBUTING.md`](CONTRIBUTING.md) | Development rules, build, PR process, coding standards |
-| [`Docs/Architecture.md`](Docs/Architecture.md) | Solution architecture, startup flow, command pattern |
-| [`Docs/BimPluginContract.md`](Docs/BimPluginContract.md) | `TaskFile`/`ResultFile` XML contract for WorkerBridge |
-| [`Docs/TaskFile.schema.xsd`](Docs/TaskFile.schema.xsd), [`Docs/ResultFile.schema.xsd`](Docs/ResultFile.schema.xsd) | XML Schema for the WorkerBridge contract |
-| [`Docs/PDF24-Scripts/Guide.md`](Docs/PDF24-Scripts/Guide.md) | PDF24 clone installation, validation, parallel test, and removal |
+| Doc | Contents |
+|-----|----------|
+| [`CONTRIBUTING.md`](CONTRIBUTING.md) | Dev rules, PR |
+| [`Docs/Architecture.md`](Docs/Architecture.md) | Structure, commands |
+| [`Docs/BimPluginContract.md`](Docs/BimPluginContract.md) | Worker XML contract |
+| [`Docs/AutoDimension-Walls.md`](Docs/AutoDimension-Walls.md) | Auto-dimension algorithm |
+| Module `AGENTS.md` | Per-module AI guides — see [`CLAUDE.md`](CLAUDE.md) |
 
-### Module AGENTS.md for AI Agents
+## Versions
 
-| Module | AGENTS.md |
-|--------|-----------|
-| RevitBIMFusion (host) | [`RevitBIMFusion/AGENTS.md`](RevitBIMFusion/AGENTS.md) |
-| ExportModule | [`ExportModule/AGENTS.md`](ExportModule/AGENTS.md) |
-| WorkerBridge | [`WorkerBridge/AGENTS.md`](WorkerBridge/AGENTS.md) |
-| CommonUtils | [`CommonUtils/AGENTS.md`](CommonUtils/AGENTS.md) |
-| RevitUtils | [`RevitUtils/AGENTS.md`](RevitUtils/AGENTS.md) |
+| Revit | TFM | Config |
+|-------|-----|--------|
+| 2019 | net47 | R19 |
+| 2023–2024 | net48 | R23/R24 |
+| 2025–2026 | net8.0-windows | R25/R26 |
 
-## Version Support
-
-| Revit | Target Framework | Configuration | Status |
-|-------|------------------|---------------|--------|
-| 2019  | .NET Framework 4.7 | R19 | Supported |
-| 2023  | .NET Framework 4.8 | R23 | Supported |
-| 2024  | .NET Framework 4.8 | R24 | Supported |
-| 2025  | .NET 8.0-windows | R25 | Supported |
-| 2026  | .NET 8.0-windows | R26 | Supported |
-
-## License
-
-The project is distributed under the MIT license. See [`LICENSE.txt`](LICENSE.txt) for details.
+MIT — [`LICENSE.txt`](LICENSE.txt)

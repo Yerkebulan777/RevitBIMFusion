@@ -86,7 +86,7 @@ public static class ViewHelper
     {
         ViewPlan? floorPlan = null;
 
-        TransactionHelper.CreateTransaction(doc, "CreateFloorPlan", () =>
+        _ = TransactionHelper.CreateTransaction(doc, "CreateFloorPlan", () =>
         {
             ViewFamilyType vft = doc.CollectElements()
             .OfClass<ViewFamilyType>()
@@ -137,14 +137,54 @@ public static class ViewHelper
 
 
 
-    public static void ZoomElementInView(UIDocument uidoc, View view, BoundingBoxXYZ box)
+    public static bool TryZoomToRectangle(UIDocument uidoc, View view, BoundingBoxXYZ box, ILogger? logger = null)
     {
-        UIView? uiview = uidoc.GetOpenUIViews().FirstOrDefault(v => v.ViewId.Equals(view.Id));
-        if (box != null && box.Enabled)
+        if (box is not { Enabled: true })
         {
-            uiview?.ZoomAndCenterRectangle(box.Min, box.Max);
+            return false;
         }
+
+        UIView? uiView = uidoc.GetOpenUIViews().FirstOrDefault(v => v.ViewId.Equals(view.Id));
+        if (uiView is null)
+        {
+            logger?.LogWarning("Zoom failed — no UIView for view {ViewId}", view.Id);
+            return false;
+        }
+
+        uiView.ZoomAndCenterRectangle(box.Min, box.Max);
+        return true;
     }
+
+#if LEGACY_REVIT_UTILS_API
+    public static bool ZoomElementInView(UIDocument uidoc, View view, BoundingBoxXYZ box, ILogger? logger = null) =>
+        TryZoomToRectangle(uidoc, view, box, logger);
+#endif
+
+    public static bool TryZoomSheetNative(UIDocument uidoc, ViewSheet sheet, ILogger? logger = null)
+    {
+        UIView? uiView = uidoc.GetOpenUIViews().FirstOrDefault(v => v.ViewId == sheet.Id);
+        if (uiView is null)
+        {
+            logger?.LogWarning("Sheet {SheetNumber}: ZoomSheetSize failed — no UIView for sheet", sheet.SheetNumber);
+            return false;
+        }
+
+        uiView.ZoomSheetSize();
+        return true;
+    }
+
+#if LEGACY_REVIT_UTILS_API
+    public static bool ZoomSheetSize(UIDocument uidoc, ViewSheet sheet, ILogger? logger = null)
+    {
+        if (TitleBlockHelper.TryGetTitleBlockBoundingBox(sheet, out BoundingBoxXYZ? titleBlockBox) &&
+            titleBlockBox is not null)
+        {
+            return TryZoomToRectangle(uidoc, sheet, titleBlockBox, logger);
+        }
+
+        return TryZoomSheetNative(uidoc, sheet, logger);
+    }
+#endif
 
 
 
@@ -234,7 +274,7 @@ public static class ViewHelper
             graphics = new OverrideGraphicSettings();
             graphics = graphics.SetHalftone(halftone);
             graphics = graphics.SetSurfaceTransparency(transparency);
-            TransactionHelper.CreateTransaction(doc, "Override", () => view.SetCategoryOverrides(catId, graphics));
+            _ = TransactionHelper.CreateTransaction(doc, "Override", () => view.SetCategoryOverrides(catId, graphics));
         }
     }
 
@@ -321,49 +361,155 @@ public static class ViewHelper
 
 
 
-    public static void OpenView(UIDocument uidoc, View view, ILogger? logger = null)
+    /// <summary>Уникальные печатаемые виды, размещённые на листе через viewport.</summary>
+    public static IEnumerable<View> GetPrintableSheetViews(ViewSheet sheet)
     {
-        ActivateView(uidoc, view, logger);
+        Document doc = sheet.Document;
+        HashSet<ElementId> seenViewIds = [];
 
-        IList<UIView> allviews = uidoc.GetOpenUIViews();
-
-        if (view.IsValidObject && allviews.Count > 1)
+        foreach (ElementId vpId in sheet.GetAllViewports())
         {
-            foreach (UIView uv in allviews)
+            if (doc.GetElement(vpId) is not Viewport vp || !seenViewIds.Add(vp.ViewId))
             {
-                try
-                {
-                    if (view.Id == uv.ViewId)
-                    {
-                        uv.ZoomSheetSize();
-                    }
-                    else
-                    {
-                        uv.Close();
-                        uv.Dispose();
-                    }
-                }
-                catch (Exception ex)
-                {
-                    logger?.LogError(ex, "Failed to close view {ViewId} while opening {ViewName}", uv.ViewId, view.Name);
-                }
+                continue;
+            }
+
+            if (doc.GetElement(vp.ViewId) is View { CanBePrinted: true } view && view is not ViewSheet)
+            {
+                yield return view;
             }
         }
     }
 
-
-    private static void ActivateView(UIDocument uidoc, View view, ILogger? logger = null)
+    /// <summary>Контуры viewport'ов на листе.</summary>
+    public static IEnumerable<Outline> GetViewportOutlines(ViewSheet sheet)
     {
-        // Блокировка не нужна: Revit API работает в одном UI-потоке.
+        Document doc = sheet.Document;
+
+        foreach (ElementId vpId in sheet.GetAllViewports())
+        {
+            if (doc.GetElement(vpId) is Viewport vp)
+            {
+                yield return vp.GetBoxOutline();
+            }
+        }
+    }
+
+    /// <summary>Диагностика viewport'ов и размещённых видов на листе (отладка пустой PDF-печати).</summary>
+    public static void LogSheetViewportDiagnostics(ViewSheet sheet, ILogger? logger)
+    {
+        if (logger is null)
+        {
+            return;
+        }
+
+        Document doc = sheet.Document;
+        ICollection<ElementId> viewportIds = sheet.GetAllViewports();
+
+        logger.LogInformation(
+            "Sheet {SheetNumber}: {ViewportCount} viewport(s), {ScheduleCount} schedule(s) on sheet",
+            sheet.SheetNumber,
+            viewportIds.Count,
+            new FilteredElementCollector(doc, sheet.Id).OfClass(typeof(ScheduleSheetInstance)).GetElementCount());
+
+        foreach (ElementId vpId in viewportIds)
+        {
+            Element? vpElement = doc.GetElement(vpId);
+            if (vpElement is not Viewport viewport)
+            {
+                logger.LogInformation(
+                    "Sheet {SheetNumber}: element {ElementId} on sheet is not Viewport — type {ElementType}",
+                    sheet.SheetNumber,
+                    vpId,
+                    vpElement?.GetType().Name ?? "null");
+                continue;
+            }
+
+            var view = doc.GetElement(viewport.ViewId) as View;
+
+            logger.LogInformation(
+                "'{ViewName}' ({ViewType})",
+                view?.Name ?? "null",
+                view?.ViewType.ToString() ?? "null");
+        }
+
+        foreach (ScheduleSheetInstance schedule in new FilteredElementCollector(doc, sheet.Id)
+                     .OfClass(typeof(ScheduleSheetInstance))
+                     .Cast<ScheduleSheetInstance>())
+        {
+            var scheduleView = doc.GetElement(schedule.ScheduleId) as ViewSchedule;
+
+            logger.LogInformation(
+                "'{ScheduleName}' ({ViewType})",
+                scheduleView?.Name ?? "null",
+                scheduleView?.ViewType.ToString() ?? "null");
+        }
+    }
+
+    private static string GetViewFamilyName(Document doc, View? view)
+    {
+        return view is null
+            ? "null"
+            : doc.GetElement(view.GetTypeId()) is ViewFamilyType viewFamilyType ? viewFamilyType.ViewFamily.ToString() : "unknown";
+    }
+
+
+    public static bool OpenView(UIDocument uidoc, View view, ILogger? logger = null)
+    {
+        if (!ActivateAndRefresh(uidoc, view, logger))
+        {
+            return false;
+        }
+
+        if (!view.IsValidObject)
+        {
+            return false;
+        }
+
+        IList<UIView> allviews = uidoc.GetOpenUIViews();
+
+        foreach (UIView uv in allviews)
+        {
+            try
+            {
+                if (view.Id == uv.ViewId)
+                {
+                    // Zoom листа — SheetPrintHelper.TryZoomToRectangle / TryZoomSheetNative до regenerate.
+                    if (view is not ViewSheet)
+                    {
+                        uv.ZoomSheetSize();
+                    }
+                }
+                else if (allviews.Count > 1)
+                {
+                    uv.Close();
+                    uv.Dispose();
+                }
+            }
+            catch (Exception ex)
+            {
+                logger?.LogError(ex, "Failed to close view {ViewId} while opening {ViewName}", uv.ViewId, view.Name);
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+
+    /// <summary>Активирует вид и принудительно обновляет его графику в UI.</summary>
+    public static bool ActivateAndRefresh(UIDocument uidoc, View view, ILogger? logger = null)
+    {
         try
         {
             uidoc.ActiveView = view;
             uidoc.RefreshActiveView();
-            logger?.LogDebug("Activated view: {ViewName}", view.Name);
+            return true;
         }
         catch (Exception ex)
         {
             logger?.LogError(ex, "Failed to activate view {ViewName}", view.Name);
+            return false;
         }
     }
 

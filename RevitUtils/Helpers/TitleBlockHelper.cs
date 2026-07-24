@@ -1,68 +1,54 @@
 using Autodesk.Revit.DB;
-using Autodesk.Revit.DB.Events;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Failures;
 
 namespace RevitUtils.Helpers;
 
-/// <summary>Подрезка viewport'ов под штамп и очистка мусора за границами штампа на листе.</summary>
+/// <summary>Подготовка размещения на листе перед PDF-печатью.</summary>
 public static class TitleBlockHelper
 {
-    /// <summary>Обрезает все viewport'ы на листе по границам штампа и скрывает элементы за пределами штампа —
-    /// одна транзакция и один поиск штампа/bounding box на лист вместо двух.
-    /// Использует пересечение рамки viewport'а и штампа, чтобы не расширять вид за текущие границы.
-    /// Скрытие элементов — best-effort: его ошибка логируется, но не откатывает уже выполненную обрезку.
-    /// Возвращает результат обрезки с причиной неудачи для диагностики.</summary>
-    public static CropResult CropAndHideOutsideTitleblock(Document doc, ViewSheet sheet, ILogger? logger = null)
+    public static bool TryPrepareSheetLayout(Document doc, ViewSheet sheet, ILogger? logger, out string? failureReason)
     {
-        FamilyInstance? titleBlock = FindTitleBlock(doc, sheet);
-        if (titleBlock is null)
+        failureReason = null;
+
+        if (FindTitleBlock(doc, sheet)?.get_BoundingBox(sheet) is not { Enabled: true } tbBox)
         {
-            return CropResult.Failed("no titleblock found");
+            return true;
         }
 
-        BoundingBoxXYZ? tbBox = titleBlock.get_BoundingBox(sheet);
-        if (tbBox is null || !tbBox.Enabled)
-        {
-            return CropResult.Failed("titleblock has no valid bounding box");
-        }
-
-        using Transaction trx = new(doc, "Crop viewports and hide elements outside titleblock");
+        using Transaction trx = new(doc, "Prepare sheet layout");
 
         if (trx.Start() != TransactionStatus.Started)
         {
-            return CropResult.Failed("failed to start crop transaction");
+            failureReason = "failed to start sheet layout transaction";
+            return false;
         }
 
         FailurePreprocessor preprocessor = FailureService.SetTransactionFailureOptions(trx);
 
         try
         {
-            bool croppedAny = false;
-
-            foreach (ElementId vpId in sheet.GetAllViewports())
+            if (!TryHideElementsOutsideTitleblock(doc, sheet, tbBox, logger, out failureReason))
             {
-                croppedAny |= ProcessViewportCrop(doc, vpId, tbBox);
-            }
+                if (!trx.HasEnded())
+                {
+                    _ = trx.RollBack();
+                }
 
-            if (croppedAny)
-            {
-                doc.Regenerate();
+                return false;
             }
-
-            TryHideElementsOutsideTitleblock(doc, sheet, tbBox, logger);
 
             TransactionStatus commitStatus = trx.Commit();
             if (commitStatus == TransactionStatus.Committed)
             {
-                return CropResult.Ok();
+                return true;
             }
 
-            string reason = string.IsNullOrWhiteSpace(preprocessor.Output)
+            failureReason = string.IsNullOrWhiteSpace(preprocessor.Output)
                 ? $"transaction ended with status {commitStatus}"
                 : preprocessor.Output.AsSpan().Trim().ToString();
 
-            return CropResult.Failed(reason);
+            return false;
         }
         catch
         {
@@ -75,110 +61,109 @@ public static class TitleBlockHelper
         }
     }
 
-    private static bool ProcessViewportCrop(Document doc, ElementId vpId, BoundingBoxXYZ tbBox)
+#if LEGACY_REVIT_UTILS_API
+    public static CropResult PrepareSheetLayout(Document doc, ViewSheet sheet, ILogger? logger = null) =>
+        TryPrepareSheetLayout(doc, sheet, logger, out string? failureReason)
+            ? CropResult.Ok()
+            : CropResult.Failed(failureReason ?? "sheet layout failed");
+#endif
+
+    /// <summary>Bbox title block на листе; без title block — false.</summary>
+    public static bool TryGetTitleBlockBoundingBox(ViewSheet sheet, out BoundingBoxXYZ? boundingBox)
     {
-        if (doc.GetElement(vpId) is not Viewport vp)
+        boundingBox = null;
+        Document doc = sheet.Document;
+
+        if (FindTitleBlock(doc, sheet)?.get_BoundingBox(sheet) is not { Enabled: true } box)
         {
             return false;
         }
 
-        if (doc.GetElement(vp.ViewId) is not View view || view is ViewSheet)
-        {
-            return false;
-        }
-
-        BoundingBoxXYZ cropBox = view.CropBox;
-        if (cropBox is null)
-        {
-            return false;
-        }
-
-        Outline vpOutline = vp.GetBoxOutline();
-        if (!TryGetSheetIntersection(tbBox, vpOutline, out XYZ sheetMin, out XYZ sheetMax))
-        {
-            return false;
-        }
-
-        Transform sheetToView = CalculateSheetToViewTransform(vpOutline.MinimumPoint, vpOutline.MaximumPoint, cropBox);
-        XYZ[] corners =
-        [
-            sheetToView.OfPoint(sheetMin),
-            sheetToView.OfPoint(new XYZ(sheetMax.X, sheetMin.Y, sheetMin.Z)),
-            sheetToView.OfPoint(sheetMax),
-            sheetToView.OfPoint(new XYZ(sheetMin.X, sheetMax.Y, sheetMin.Z)),
-        ];
-
-        double minX = corners.Min(c => c.X);
-        double minY = corners.Min(c => c.Y);
-        double maxX = corners.Max(c => c.X);
-        double maxY = corners.Max(c => c.Y);
-
-        double zMin = cropBox.Min.Z;
-        double zMax = cropBox.Max.Z;
-
-        view.CropBoxActive = true;
-        view.CropBox = new BoundingBoxXYZ
-        {
-            Min = new XYZ(minX, minY, zMin),
-            Max = new XYZ(maxX, maxY, zMax),
-            Enabled = true,
-        };
+        boundingBox = box;
         return true;
     }
 
-    /// <summary>Скрывает одним пакетным вызовом элементы на листе (не штамп, не viewport'ы, не лист),
-    /// которые целиком находятся за пределами штампа. Ошибки логируются и не пробрасываются —
-    /// вызывается внутри общей с обрезкой транзакции, и не должна откатывать уже выполненную обрезку.</summary>
-    private static void TryHideElementsOutsideTitleblock(Document doc, ViewSheet sheet, BoundingBoxXYZ tbBox, ILogger? logger)
+#if LEGACY_REVIT_UTILS_API
+    public static bool TryGetPrintFrameBoundingBox(ViewSheet sheet, out BoundingBoxXYZ? boundingBox) =>
+        TryGetTitleBlockBoundingBox(sheet, out boundingBox);
+#endif
+
+    /// <summary>Физический размер листа по параметрам title block (мм).</summary>
+    public static bool TryGetSheetSizeMm(ViewSheet sheet, out double widthMm, out double heightMm)
     {
+        widthMm = 0;
+        heightMm = 0;
+        Document doc = sheet.Document;
+
+        if (FindTitleBlock(doc, sheet) is not FamilyInstance titleBlock)
+        {
+            return false;
+        }
+
+        Parameter? widthParam = titleBlock.get_Parameter(BuiltInParameter.SHEET_WIDTH);
+        Parameter? heightParam = titleBlock.get_Parameter(BuiltInParameter.SHEET_HEIGHT);
+
+        if (widthParam is null || heightParam is null)
+        {
+            return false;
+        }
+
+        widthMm = UnitManager.FootToMm(widthParam.AsDouble());
+        heightMm = UnitManager.FootToMm(heightParam.AsDouble());
+        return widthMm > 0 && heightMm > 0;
+    }
+
+    private static bool TryHideElementsOutsideTitleblock(
+        Document doc,
+        ViewSheet sheet,
+        BoundingBoxXYZ tbBox,
+        ILogger? logger,
+        out string? failureReason)
+    {
+        failureReason = null;
+
         try
         {
-            List<ElementId> toHide = FindElementsOutsideTitleblock(doc, sheet, tbBox, logger);
-            if (toHide.Count == 0)
+            ElementId titleBlockCatId = new(BuiltInCategory.OST_TitleBlocks);
+            List<ElementId> hideable = [];
+
+            foreach (ElementId id in new FilteredElementCollector(doc, sheet.Id).WhereElementIsNotElementType().ToElementIds())
             {
-                return;
+                Element? elem = doc.GetElement(id);
+                if (elem?.CanBeHidden(sheet) != true || !IsElementOutsideTitleblock(elem, sheet, tbBox, titleBlockCatId, logger))
+                {
+                    continue;
+                }
+
+                hideable.Add(id);
             }
 
-            List<ElementId> hideable = [.. toHide.Where(id => doc.GetElement(id)?.CanBeHidden(sheet) == true)];
             if (hideable.Count == 0)
             {
-                return;
+                return true;
             }
 
             sheet.HideElements(hideable);
             logger?.LogInformation("Sheet {Number}: hidden {Count} element(s) outside titleblock",
                 sheet.SheetNumber, hideable.Count);
+            return true;
         }
         catch (Exception ex)
         {
-            logger?.LogWarning(ex, "Sheet {Number}: failed to hide elements", sheet.SheetNumber);
+            failureReason = "failed to hide elements outside titleblock";
+            logger?.LogWarning(ex, "Sheet {Number}: {Reason}", sheet.SheetNumber, failureReason);
+            return false;
         }
     }
 
-    private static List<ElementId> FindElementsOutsideTitleblock(Document doc, ViewSheet sheet, BoundingBoxXYZ tbBox, ILogger? logger)
+    private static bool IsElementOutsideTitleblock(
+        Element elem,
+        ViewSheet sheet,
+        BoundingBoxXYZ tbBox,
+        ElementId titleBlockCatId,
+        ILogger? logger)
     {
-        List<ElementId> toHide = [];
-        ElementId titleBlockCatId = new(BuiltInCategory.OST_TitleBlocks);
-
-        ICollection<ElementId> allIds = new FilteredElementCollector(doc, sheet.Id)
-            .WhereElementIsNotElementType()
-            .ToElementIds();
-
-        foreach (ElementId id in allIds)
-        {
-            if (ShouldHideElement(doc, sheet, id, tbBox, titleBlockCatId, logger))
-            {
-                toHide.Add(id);
-            }
-        }
-
-        return toHide;
-    }
-
-    private static bool ShouldHideElement(Document doc, ViewSheet sheet, ElementId id, BoundingBoxXYZ tbBox, ElementId titleBlockCatId, ILogger? logger)
-    {
-        Element? elem = doc.GetElement(id);
-        if (elem is null)
+        if (elem is Viewport or ViewSheet)
         {
             return false;
         }
@@ -188,13 +173,7 @@ public static class TitleBlockHelper
             return false;
         }
 
-        if (elem is Viewport or ViewSheet)
-        {
-            return false;
-        }
-
-        BoundingBoxXYZ? elemBox = elem.get_BoundingBox(sheet);
-        if (elemBox is null || !elemBox.Enabled)
+        if (elem.get_BoundingBox(sheet) is not { Enabled: true } elemBox)
         {
             return false;
         }
@@ -205,59 +184,16 @@ public static class TitleBlockHelper
         if (isOutside)
         {
             logger?.LogDebug("Sheet {Number}: element {Id} outside titleblock — scheduled to hide",
-                sheet.SheetNumber, id);
+                sheet.SheetNumber, elem.Id);
         }
 
         return isOutside;
     }
 
-    private static FamilyInstance? FindTitleBlock(Document doc, ViewSheet sheet)
-    {
-        return new FilteredElementCollector(doc, sheet.Id)
+    private static FamilyInstance? FindTitleBlock(Document doc, ViewSheet sheet) =>
+        new FilteredElementCollector(doc, sheet.Id)
             .OfCategory(BuiltInCategory.OST_TitleBlocks)
             .OfClass(typeof(FamilyInstance))
             .Cast<FamilyInstance>()
             .FirstOrDefault();
-    }
-
-    private static bool TryGetSheetIntersection(BoundingBoxXYZ tbBox, Outline vpOutline, out XYZ min, out XYZ max)
-    {
-        XYZ vpMin = vpOutline.MinimumPoint;
-        XYZ vpMax = vpOutline.MaximumPoint;
-
-        min = new XYZ(Math.Max(tbBox.Min.X, vpMin.X), Math.Max(tbBox.Min.Y, vpMin.Y), 0);
-        max = new XYZ(Math.Min(tbBox.Max.X, vpMax.X), Math.Min(tbBox.Max.Y, vpMax.Y), 0);
-
-        return max.X > min.X && max.Y > min.Y;
-    }
-
-    /// <summary>Вычисляет transform из координат листа в координаты вида
-    /// на основе viewport outline (sheet) и crop box вида (view coords).</summary>
-    private static Transform CalculateSheetToViewTransform(XYZ sheetMin, XYZ sheetMax, BoundingBoxXYZ cropBox)
-    {
-        double vpWidth = sheetMax.X - sheetMin.X;
-        double vpHeight = sheetMax.Y - sheetMin.Y;
-        double cropWidth = cropBox.Max.X - cropBox.Min.X;
-        double cropHeight = cropBox.Max.Y - cropBox.Min.Y;
-
-        if (Math.Abs(cropWidth) < 1e-9 || Math.Abs(cropHeight) < 1e-9)
-        {
-            return Transform.Identity;
-        }
-
-        double scaleX = vpWidth / cropWidth;
-        double scaleY = vpHeight / cropHeight;
-
-        // Transform: sheet → view
-        // viewX = (sheetX - sheetMin.X) / scaleX + cropBox.Min.X
-        // Аналогично для Y
-        Transform result = Transform.Identity;
-        result.BasisX = new XYZ(1.0 / scaleX, 0, 0);
-        result.BasisY = new XYZ(0, 1.0 / scaleY, 0);
-        result.Origin = new XYZ(
-            cropBox.Min.X - (sheetMin.X / scaleX),
-            cropBox.Min.Y - (sheetMin.Y / scaleY),
-            0);
-        return result;
-    }
 }

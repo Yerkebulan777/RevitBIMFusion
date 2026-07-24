@@ -1,6 +1,7 @@
 using Autodesk.Revit.DB;
 using CommonUtils.Logging;
 using Microsoft.Extensions.Logging;
+using RevitUtils.Helpers;
 
 using SysPaperSize = System.Drawing.Printing.PaperSize;
 
@@ -42,14 +43,18 @@ public static class PrintSettingsManager
         printParameters.PageOrientation = orientation;
         printParameters.ColorDepth = isColorEnabled ? ColorDepthType.Color : ColorDepthType.BlackLine;
 
+        printManager.PrintRange = PrintRange.Current;
+
         printManager.PrintSetup.CurrentPrintSetting = printSetting;
     }
 
 
-    /// <summary>Apply с проверкой забронированного принтера.</summary>
-    private static void ApplyWithInvariant(PrintManager printManager, string expectedPrinterName, Action reapplySettings)
+    /// <summary>Apply с проверкой забронированного принтера.
+    /// PrintManager.Apply() может фиксировать настройки печати в документе — требует открытой транзакции,
+    /// иначе следующий doc.Regenerate() падает с "Modification of the document is forbidden".</summary>
+    private static void ApplyWithInvariant(Document doc, PrintManager printManager, string expectedPrinterName, Action reapplySettings)
     {
-        printManager.Apply();
+        _ = TransactionHelper.CreateTransaction(doc, "Apply print settings", printManager.Apply);
 
         if (!printManager.PrinterName.Equals(expectedPrinterName, StringComparison.OrdinalIgnoreCase))
         {
@@ -62,7 +67,7 @@ public static class PrintSettingsManager
 
             reapplySettings();
 
-            printManager.Apply();
+            _ = TransactionHelper.CreateTransaction(doc, "Apply print settings after driver switch", printManager.Apply);
 
             if (!printManager.PrinterName.Equals(expectedPrinterName, StringComparison.OrdinalIgnoreCase))
             {
@@ -79,7 +84,7 @@ public static class PrintSettingsManager
     {
         SaveAs(doc, printManager, settingName);
 
-        ApplyWithInvariant(printManager, expectedPrinterName, () =>
+        ApplyWithInvariant(doc, printManager, expectedPrinterName, () =>
         {
             configureInSession();
             SaveAs(doc, printManager, settingName);
@@ -143,11 +148,15 @@ public static class PrintSettingsManager
     // Revit requires PaperPlacement, ZoomType, etc. before their dependent params.
     private static void ApplyQualityParameters(PrintParameters printParams)
     {
-        // Revit требует PaperPlacement перед MarginType.
+#if REVIT2025 || REVIT2026
+        // Revit API: PaperPlacementType.Margins устарел (2026) — используйте LowerLeft.
+        printParams.PaperPlacement = PaperPlacementType.LowerLeft;
+#else
         printParams.PaperPlacement = PaperPlacementType.Margins;
+#endif
         printParams.MarginType = MarginType.PrinterLimit;
 
-        // Revit требует ZoomType перед Zoom.
+        // Revit API: ZoomType перед Zoom. Масштаб печати всегда 100%; fit — SheetPrintHelper + TryZoomToRectangle.
         printParams.ZoomType = ZoomType.Zoom;
         printParams.Zoom = 100;
 

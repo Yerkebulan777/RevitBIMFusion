@@ -1,5 +1,5 @@
 using Autodesk.Revit.DB;
-using CommonUtils.Diagnostics;
+using Autodesk.Revit.UI;
 using CommonUtils.FileSystem;
 using CommonUtils.Helpers;
 using ExportModule.Core;
@@ -9,6 +9,7 @@ using ExportModule.Services;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
 using RevitUtils.Models;
+using System.Text;
 
 using SysPaperSize = System.Drawing.Printing.PaperSize;
 
@@ -20,17 +21,18 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
     public override ExportType Type => ExportType.Pdf;
 
 
-    protected override ExportResult ExportCore(Document doc, IReadOnlyCollection<SheetModel> sheets, ExportRequest request)
+    protected override ExportResult ExportCore(UIDocument uidoc, IReadOnlyCollection<SheetModel> sheets, ExportRequest request)
     {
         using var queue = VirtualPrinterQueue.TryAcquire(logger, out string failureReason);
 
         if (queue is not null)
         {
-            var errors = new ErrorCollector();
+            var errors = new StringBuilder();
+            int errorCount = 0;
 
             VirtualPrinterBase printer = queue.Printer;
 
-            string tempDir = SetupPrintManager(doc, printer, request);
+            string tempDir = SetupPrintManager(uidoc.Document, printer, request);
 
             logger.LogInformation("PDF temp directory: {TempDir}", tempDir);
 
@@ -40,19 +42,19 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
             {
                 foreach (SheetFormatGroup group in groups)
                 {
-                    PrintFormatGroup(doc, printer.VirtualPrinterName, group, tempDir, errors, request.IsColorEnabled);
+                    PrintFormatGroup(uidoc, printer.VirtualPrinterName, group, tempDir, errors, ref errorCount, request.IsColorEnabled);
                 }
 
                 var printed = sheets.Where(s => s.TempFilePath is not null).ToList();
 
                 if (printed.Count == 0)
                 {
-                    return ExportResult.Failure($"No sheets printed. {errors.ToStringWithSummary("All groups failed")}");
+                    return ExportResult.Failure($"No sheets printed. {FormatErrors(errors, errorCount, "All groups failed")}");
                 }
 
-                List<SheetModel> ordered = SheetModelHelper.OrderByBrowser(doc, printed);
+                List<SheetModel> ordered = SheetModelHelper.OrderByBrowser(uidoc.Document, printed);
 
-                return MergeAndReturn(doc, request, ordered, errors, printed.Count, sheets.Count);
+                return MergeAndReturn(request, ordered, errors, errorCount, printed.Count, sheets.Count);
             }
             finally
             {
@@ -81,54 +83,43 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
     }
 
 
-    private void PrintFormatGroup(Document doc, string printerName, SheetFormatGroup group, string tempPath, ErrorCollector errors, bool isColorEnabled)
+    private void PrintFormatGroup(UIDocument uidoc, string printerName, SheetFormatGroup group, string tempPath, StringBuilder errors, ref int errorCount, bool isColorEnabled)
     {
         if (manager.GetOrCreatePaperSize(printerName, group, out SysPaperSize? paperSize))
         {
-            PrintSettingsManager.SetupPrintSetting(doc, group.Orientation, paperSize!, printerName, isColorEnabled);
+            PrintSettingsManager.SetupPrintSetting(uidoc.Document, group.Orientation, paperSize!, printerName, isColorEnabled);
 
-            SheetExportBatchResult result = service.ExportSheets(group.Sheets, sheet => TryPrintSingleSheet(sheet, doc, tempPath));
+            SheetExportBatchResult result = service.ExportSheets(group.Sheets, sheet => TryPrintSingleSheet(sheet, uidoc, tempPath));
 
             if (result.IsFailed)
             {
-                errors.AddError("Format {0}: {1} error(s): {2}", group.Format.Name, result.Errors.Count, result.Errors.ToString());
+                AppendError(errors, ref errorCount, "Format {0}: {1} error(s): {2}", group.Format.Name, result.ErrorCount, result.Errors);
             }
 
             return;
         }
 
-        errors.AddError("Format {0}: paper size unavailable.", group.Format.Name);
+        AppendError(errors, ref errorCount, "Format {0}: paper size unavailable.", group.Format.Name);
         logger.LogWarning("Format {Format}: paper size unavailable", group.Format.Name);
     }
 
 
-    private bool TryPrintSingleSheet(SheetModel sheet, Document doc, string tempDir)
+    private bool TryPrintSingleSheet(SheetModel sheet, UIDocument uidoc, string tempDir)
     {
+        Document doc = uidoc.Document;
+
         if (doc.GetElement(sheet.ElementId) is not ViewSheet viewSheet)
         {
             logger.LogWarning("Sheet {SheetNumber}: print failed — sheet not found", sheet.SheetNumber);
             return false;
         }
 
-        CropResult crop = TitleBlockHelper.CropAndHideOutsideTitleblock(doc, viewSheet, logger);
+        sheet.ViewportCount = viewSheet.GetAllViewports().Count;
 
-        if (!crop.Success)
+        string tempFile = Path.Combine(tempDir, $"{sheet.SheetNumber.GetSafeFileName()}.pdf");
+
+        if (!SheetPrintHelper.TryPrintSheetToFile(uidoc, viewSheet, tempFile, logger))
         {
-            logger.LogWarning("Sheet {SheetNumber}: print failed — crop: {Reason}", sheet.SheetNumber, crop.FailureReason ?? "unknown");
-            return false;
-        }
-
-        string safeNum = sheet.SheetNumber.GetSafeFileName();
-        string safeName = sheet.SheetName.GetSafeFileName();
-
-        string tempFile = Path.Combine(tempDir, $"{safeNum}-{safeName}.pdf");
-
-        PrintManager printManager = doc.PrintManager;
-        printManager.PrintToFileName = tempFile;
-
-        if (!printManager.SubmitPrint(viewSheet))
-        {
-            logger.LogWarning("Sheet {SheetNumber}: print failed — SubmitPrint returned false", sheet.SheetNumber);
             return false;
         }
 
@@ -137,9 +128,11 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
     }
 
 
-    private ExportResult MergeAndReturn(Document doc, ExportRequest request, List<SheetModel> ordered, ErrorCollector errors, int printedCount, int totalCount)
+    private ExportResult MergeAndReturn(ExportRequest request, List<SheetModel> ordered, StringBuilder errors, int errorCount, int printedCount, int totalCount)
     {
         string finalPath = request.OutputFilePath!;
+
+        LogMergeOrder(ordered);
 
         if (PdfFilesMerger.TryCombine(ordered, finalPath, logger, out int mergedSheets))
         {
@@ -148,9 +141,36 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
             return ExportResult.Success(finalPath);
         }
 
-        return ExportResult.Failure($"PDF merge failed: {totalCount} total / {printedCount} printed / 0 merged " + errors.ToStringWithSummary("Merge failed"));
+        return ExportResult.Failure($"PDF merge failed: {totalCount} total / {printedCount} printed / 0 merged " + FormatErrors(errors, errorCount, "Merge failed"));
     }
 
 
+    private static void AppendError(StringBuilder errors, ref int errorCount, string format, params object?[] args)
+    {
+        _ = errors.AppendFormat(System.Globalization.CultureInfo.InvariantCulture, format, args);
+        _ = errors.AppendLine();
+        errorCount++;
+    }
 
+
+    private static string FormatErrors(StringBuilder errors, int errorCount, string summary) =>
+        errorCount == 0 ? summary : summary + Environment.NewLine + errors;
+
+
+    private void LogMergeOrder(IReadOnlyList<SheetModel> ordered)
+    {
+        logger.LogInformation("PDF merge order ({Count} sheets, Project Browser):", ordered.Count);
+
+        for (int i = 0; i < ordered.Count; i++)
+        {
+            SheetModel sheet = ordered[i];
+
+            logger.LogInformation(
+                "PDF merge [{Index}/{Total}]: Sheet {SheetNumber}, {ViewportCount} viewport(s)",
+                i + 1,
+                ordered.Count,
+                sheet.SheetNumber,
+                sheet.ViewportCount);
+        }
+    }
 }

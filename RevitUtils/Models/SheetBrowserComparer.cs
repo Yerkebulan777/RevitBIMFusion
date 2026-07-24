@@ -26,9 +26,9 @@ public sealed class SheetBrowserComparer : IComparer<ViewSheet>
         }
     }
 
-    /// <summary>Возвращает raw-значение ElementId на всех версиях API (int в net4x, long в net8).</summary>
+    /// <summary>Возвращает raw-значение ElementId на всех версиях API (int в net4x до 2023, long с 2024).</summary>
     private static long GetRawValue(ElementId id) =>
-#if NET5_0_OR_GREATER
+#if NET5_0_OR_GREATER || REVIT2024
         id?.Value ?? -1;
 #else
         id?.IntegerValue ?? -1;
@@ -81,7 +81,7 @@ public sealed class SheetBrowserComparer : IComparer<ViewSheet>
     /// <summary>Строит ключ сортировки листа: [папки группировки..., параметр сортировки, номер листа, имя листа].</summary>
     private string[] BuildSortKey(ViewSheet sheet, IList<FolderOptions> folderOptions, ElementId sortingParamId)
     {
-        var keys = new string[folderOptions.Count + 3];
+        string[] keys = new string[folderOptions.Count + 3];
         int i = 0;
 
         foreach (FolderOptions option in folderOptions)

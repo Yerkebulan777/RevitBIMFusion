@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <ItemGroup>
+        <PackageReference Include="Nice3point.Revit.Api.RevitAPI" PrivateAssets="All"/>
+        <PackageReference Include="Nice3point.Revit.Api.RevitAPIUI" PrivateAssets="All"/>
+        <PackageReference Include="Nice3point.Revit.Extensions"/>
+        <!-- ILogger<T> surface only; no DI container. -->
+        <PackageReference Include="Microsoft.Extensions.Logging.Abstractions"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\RevitUtils\RevitUtils.csproj"/>
+    </ItemGroup>
+
+</Project>

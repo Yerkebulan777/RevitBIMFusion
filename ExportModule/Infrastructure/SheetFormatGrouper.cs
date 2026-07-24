@@ -1,3 +1,4 @@
+using Autodesk.Revit.DB;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Models;
 
@@ -35,7 +36,7 @@ public static class SheetFormatGrouper
 
     public static IReadOnlyCollection<SheetFormatGroup> Group(IReadOnlyCollection<SheetModel> sheets, ILogger logger)
     {
-        var groups = new GroupRegistry();
+        var groups = new Dictionary<(string FormatName, PageOrientationType Orientation), SheetFormatGroup>();
 
         foreach (SheetModel sheet in sheets)
         {
@@ -46,14 +47,24 @@ public static class SheetFormatGrouper
             sheet.MaxSideMm = maxSide;
 
             SheetFormat format = ResolveFormat(minSide, maxSide);
-            SheetFormatGroup group = groups.GetOrCreate(format, sheet.Orientation);
+            (string formatName, PageOrientationType Orientation) key = (format.Name, sheet.Orientation);
+
+            if (!groups.TryGetValue(key, out SheetFormatGroup? group))
+            {
+                group = new SheetFormatGroup
+                {
+                    Orientation = sheet.Orientation,
+                    Format = format,
+                };
+                groups[key] = group;
+            }
 
             logger.LogDebug("Sheet {RawW:F1}x{RawH:F1} -> {Format} {Orientation}", sheet.WidthInMm, sheet.HeightInMm, format.Name, sheet.Orientation);
 
             group.Sheets.Add(sheet);
         }
 
-        logger.LogInformation("Sheet groups: {SheetCount} sheets, {GroupCount} groups", sheets.Count, groups.Values.Count);
+        logger.LogInformation("Sheet groups: {SheetCount} sheets, {GroupCount} groups", sheets.Count, groups.Count);
 
         return groups.Values;
     }
@@ -67,6 +78,4 @@ public static class SheetFormatGrouper
 
 
     private static bool IsApproximatelyEqual(double value, double target) => Math.Abs(value - target) < SheetSizeToleranceMm;
-
-
 }

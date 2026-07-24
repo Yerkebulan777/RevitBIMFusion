@@ -1,106 +1,82 @@
 using Autodesk.Revit.DB;
+using CommonUtils.FileSystem;
 using Microsoft.Extensions.Logging;
 
 namespace RevitUtils.Helpers;
 
 public static class LinkHelper
 {
-    public static void CheckAndRemoveUnloadedLinks(Document doc, ILogger? logger = null)
+    public static void CheckAndRemoveUnloadedLinks(Document doc, string sectionName, ILogger? logger = null)
     {
-        FilteredElementCollector collector = new(doc);
-        collector = collector.OfClass(typeof(RevitLinkType));
+        IList<Element> links = new FilteredElementCollector(doc).OfClass(typeof(RevitLinkType)).ToElements();
 
-        int totalCount = collector.GetElementCount();
-        logger?.LogDebug("Link check started: {Total} RevitLinkType element(s) found in document", totalCount);
-
-        if (totalCount == 0)
+        if (links.Count > 0)
         {
-            logger?.LogDebug("Link check skipped: no links in document");
-            return;
-        }
+            using Transaction trans = new(doc, "CheckLinks");
 
-        using Transaction trans = new(doc, "CheckLinks");
+            _ = trans.Start();
 
-        _ = trans.Start();
+            int loaded = 0;
+            int deleted = 0;
 
-        Dictionary<string, RevitLinkType> linkNames = [];
-        LinkCheckStats stats = new();
+            HashSet<string> seen = [];
 
-        foreach (ElementId id in collector.ToElementIds())
-        {
-            Element element = doc.GetElement(id);
-            if (element is RevitLinkType linkType)
+            foreach (Element element in links)
             {
-                ProcessRevitLink(doc, id, linkType, linkNames, stats, logger);
+                if (element is RevitLinkType linkType)
+                {
+                    bool Loaded = ProcessRevitLink(doc, linkType.Id, linkType, sectionName, seen, logger);
+
+                    if (!Loaded)
+                    {
+                        deleted++;
+                    }
+
+                    if (Loaded)
+                    {
+                        loaded++;
+                    }
+                }
             }
-            else
+
+            _ = trans.Commit();
+
+            if (deleted > 0 || loaded > 0)
             {
-                logger?.LogWarning("Element {ElementId} matched RevitLinkType filter but is not a RevitLinkType (actual type: {ActualType})", id, element?.GetType().Name ?? "null");
+                logger?.LogInformation("Link check: {Deleted} deleted, {Reloaded} loaded", deleted, loaded);
             }
         }
-
-        TransactionStatus status = trans.Commit();
-        logger?.LogInformation(
-            "Link check completed with status {Status}: {Total} link(s) inspected, {Duplicates} duplicate(s) removed, {Deleted} overlay(s) deleted, {Reloaded} attachment(s) reloaded, {ReloadFailed} reload failure(s), {DeleteFailed} delete failure(s)",
-            status, totalCount, stats.DuplicatesRemoved, stats.OverlaysDeleted, stats.AttachmentsReloaded, stats.ReloadFailures, stats.DeleteFailures);
     }
 
 
-    private static void ProcessRevitLink(Document doc, ElementId id, RevitLinkType linkType, Dictionary<string, RevitLinkType> linkNames, LinkCheckStats stats, ILogger? logger)
+    private static bool ProcessRevitLink(Document doc, ElementId id, RevitLinkType linkType, string currentSection, HashSet<string> seen, ILogger? logger)
     {
-        string linkTypeName = linkType.Name;
+        string name = linkType.Name;
 
-        if (linkNames.ContainsKey(linkTypeName))
+        if (!seen.Add(name))
         {
-            logger?.LogDebug("Link '{LinkName}' (id={LinkId}) is a duplicate of an already processed link, removing", linkTypeName, id);
-            if (TryDeleteLink(doc, id, linkTypeName, logger))
-            {
-                stats.DuplicatesRemoved++;
-            }
-            else
-            {
-                stats.DeleteFailures++;
-            }
-            return;
+            return !TryDeleteLink(doc, id, name, logger);
         }
 
-        linkNames.Add(linkTypeName, linkType);
-
-        if (RevitLinkType.IsLoaded(doc, linkType.Id))
+        if (!RevitLinkType.IsLoaded(doc, id))
         {
-            logger?.LogDebug("Link '{LinkName}' (id={LinkId}) is loaded, no action needed", linkTypeName, id);
-            return;
+            return linkType.AttachmentType switch
+            {
+                AttachmentType.Overlay => !TryDeleteLink(doc, id, name, logger),
+                AttachmentType.Attachment => TryReloadLink(linkType, name, logger),
+                _ => throw new InvalidOperationException("Unexpected AttachmentType: " + linkType.AttachmentType)
+            };
         }
 
-        AttachmentType attachmentType = linkType.AttachmentType;
-        logger?.LogDebug("Link '{LinkName}' (id={LinkId}) is unloaded, attachment type={AttachmentType}", linkTypeName, id, attachmentType);
+        string? sectionKey = DirectoryLocator.FindSectionKey(name);
 
-        if (attachmentType == AttachmentType.Overlay)
+        if (sectionKey == null || (currentSection == "KG" && !sectionKey.EndsWith("M")))
         {
-            // Если тип наложение удалить
-            logger?.LogInformation("Deleting unloaded overlay link '{LinkName}' (id={LinkId})", linkTypeName, id);
-            if (TryDeleteLink(doc, id, linkTypeName, logger))
-            {
-                stats.OverlaysDeleted++;
-            }
-            else
-            {
-                stats.DeleteFailures++;
-            }
+            logger?.LogDebug("Link in section '{SectionKey}' will be deleted", sectionKey);
+            return !TryDeleteLink(doc, id, name, logger);
         }
-        else if (attachmentType == AttachmentType.Attachment)
-        {
-            // Если тип прикрепление загрузить
-            logger?.LogInformation("Reloading unloaded attachment link '{LinkName}' (id={LinkId})", linkTypeName, id);
-            if (TryReloadLink(linkType, linkTypeName, logger))
-            {
-                stats.AttachmentsReloaded++;
-            }
-            else
-            {
-                stats.ReloadFailures++;
-            }
-        }
+
+        return true;
     }
 
 
@@ -109,12 +85,17 @@ public static class LinkHelper
         try
         {
             LinkLoadResult result = linkType.Reload();
-            logger?.LogDebug("Reload of link '{LinkName}' finished with result {LoadResult}", linkTypeName, result.LoadResult);
-            return result.LoadResult == LinkLoadResultType.LinkLoaded;
+            if (result.LoadResult != LinkLoadResultType.LinkLoaded)
+            {
+                logger?.LogWarning("Reload failed for '{LinkName}': {LoadResult}", linkTypeName, result.LoadResult);
+                return false;
+            }
+
+            return true;
         }
         catch (Exception ex)
         {
-            logger?.LogError(ex, "Failed to reload link '{LinkName}'", linkTypeName);
+            logger?.LogError(ex, "Failed to reload '{LinkName}'", linkTypeName);
             return false;
         }
     }
@@ -124,25 +105,13 @@ public static class LinkHelper
     {
         try
         {
-            ICollection<ElementId> deletedIds = doc.Delete(id);
-            logger?.LogDebug("Deleted link '{LinkName}' (id={LinkId}), {DeletedCount} element(s) removed total", linkTypeName, id, deletedIds?.Count ?? 0);
-            return true;
+            return doc.Delete(id).Any();
         }
         catch (Exception ex)
         {
-            logger?.LogError(ex, "Failed to delete link '{LinkName}' (id={LinkId})", linkTypeName, id);
+            logger?.LogError(ex, "Failed to delete '{LinkName}'", linkTypeName);
             return false;
         }
-    }
-
-
-    private sealed class LinkCheckStats
-    {
-        public int DuplicatesRemoved { get; set; }
-        public int OverlaysDeleted { get; set; }
-        public int AttachmentsReloaded { get; set; }
-        public int ReloadFailures { get; set; }
-        public int DeleteFailures { get; set; }
     }
 
 
@@ -150,82 +119,63 @@ public static class LinkHelper
     {
         RevitLinkOptions options = new(false);
 
-        logger?.LogDebug("InsertRevitLinks started: {Count} file path(s) to insert", filePaths.Count);
-
         using Transaction transaction = new(doc);
 
-        if (transaction.Start("InsertRevitLinks") != TransactionStatus.Started)
+        if (transaction.Start("InsertRevitLinks") == TransactionStatus.Started)
         {
-            logger?.LogError("InsertRevitLinks aborted: failed to start transaction");
-            return;
-        }
+            int loaded = 0;
 
-        int loaded = 0;
-        int failed = 0;
-
-        foreach (string filePath in filePaths)
-        {
-            ModelPath modelPath = ModelPathUtils.ConvertUserVisiblePathToModelPath(filePath);
-            LinkLoadResult result = RevitLinkType.Create(doc, modelPath, options);
-
-            if (result.LoadResult == LinkLoadResultType.LinkLoaded)
+            foreach (string filePath in filePaths)
             {
-                loaded++;
-                logger?.LogDebug("Link loaded from '{FilePath}' (elementId={ElementId})", filePath, result.ElementId);
+                ModelPath modelPath = ModelPathUtils.ConvertUserVisiblePathToModelPath(filePath);
+                LinkLoadResult result = RevitLinkType.Create(doc, modelPath, options);
 
-                var linkInstance = RevitLinkInstance.Create(doc, result.ElementId);
+                if (result.LoadResult == LinkLoadResultType.LinkLoaded)
+                {
+                    loaded++;
 
-                if (!IsSharedCoordinates(linkInstance))
-                {
-                    XYZ linkCoordinates = GetLinkCoordinates(linkInstance);
-                    logger?.LogDebug("Link '{FilePath}' does not share coordinates with host, aligning to {Coordinates}", filePath, linkCoordinates);
-                    SetProjectCoordinates(doc, linkCoordinates);
-                }
-                else
-                {
-                    logger?.LogDebug("Link '{FilePath}' already shares coordinates with host", filePath);
+                    var linkInstance = RevitLinkInstance.Create(doc, result.ElementId);
+
+                    if (IsSharedCoordinates(linkInstance))
+                    {
+                        continue;
+                    }
+
+                    SetProjectCoordinates(doc, GetLinkCoordinates(linkInstance));
                 }
             }
-            else
-            {
-                failed++;
-                logger?.LogWarning("Failed to load link from '{FilePath}': {LoadResult}", filePath, result.LoadResult);
-            }
-        }
 
-        TransactionStatus status = transaction.Commit();
-        logger?.LogInformation("InsertRevitLinks completed with status {Status}: {Loaded} loaded, {Failed} failed out of {Total}", status, loaded, failed, filePaths.Count);
+            _ = transaction.Commit();
+
+            logger?.LogInformation("InsertRevitLinks: {Loaded} loaded ", loaded);
+        }
     }
 
 
     private static bool IsSharedCoordinates(RevitLinkInstance linkInstance)
     {
-        // Получаем координаты связанной модели
+        ProjectLocation location = linkInstance.Document.ActiveProjectLocation;
         Transform linkTransform = linkInstance.GetTransform();
-
-        Document hostDoc = linkInstance.Document;
-        ProjectLocation projectLocation = hostDoc.ActiveProjectLocation;
-        Transform hostTransform = projectLocation.GetTransform();
-
-        // Сравниваем трансформации
-        return linkTransform.AlmostEqual(hostTransform);
+        Transform projectTransform = location.GetTransform();
+        return linkTransform.AlmostEqual(projectTransform);
     }
-
 
     private static XYZ GetLinkCoordinates(RevitLinkInstance linkInstance)
     {
-        // Логика получения координат из связи
-        var locationPoint = linkInstance.Location as LocationPoint;
-        return locationPoint?.Point ?? XYZ.Zero;
-    }
+        if (linkInstance.Location is LocationPoint point)
+        {
+            // Return the coordinates of the link instance
+            return point.Point;
+        }
 
+        return XYZ.Zero;
+    }
 
     private static void SetProjectCoordinates(Document doc, XYZ coordinates)
     {
-        // Логика установки координат в проекте
-        ProjectLocation projectLocation = doc.ActiveProjectLocation;
-        var projectLocationPoint = projectLocation.Location as LocationPoint;
-        _ = projectLocationPoint?.Point = coordinates;
+        if (doc.ActiveProjectLocation.Location is LocationPoint point)
+        {
+            point.Point = coordinates;
+        }
     }
-
 }

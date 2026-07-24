@@ -1,11 +1,12 @@
-using CommonUtils.Diagnostics;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Models;
+using System.Globalization;
+using System.Text;
 
 namespace ExportModule.Services;
 
 /// <summary>Результат пакетного экспорта листов.</summary>
-public sealed record SheetExportBatchResult(int TotalCount, bool IsFailed, ErrorCollector Errors);
+public sealed record SheetExportBatchResult(int TotalCount, bool IsFailed, StringBuilder Errors, int ErrorCount);
 
 /// <summary>
 /// Пакетный экспорт листов.
@@ -17,7 +18,8 @@ public sealed class SheetExportService(ILogger<SheetExportService> logger)
     {
         bool isFailed = false;
         int total = sheets.Count;
-        var errors = new ErrorCollector();
+        var errors = new StringBuilder();
+        int errorCount = 0;
 
         foreach (SheetModel sheet in sheets)
         {
@@ -25,23 +27,29 @@ public sealed class SheetExportService(ILogger<SheetExportService> logger)
             {
                 if (!exportSheet(sheet))
                 {
-                    errors.AddError("Sheet '{0}': export failed", sheet.SheetName);
-                    logger.LogWarning("Sheet '{0}': export failed", sheet.SheetName);
+                    AppendError(errors, ref errorCount, "Sheet '{0}': export failed", sheet.SheetNumber);
+                    logger.LogWarning("Sheet {SheetNumber}: export failed", sheet.SheetNumber);
                     isFailed = true;
                     break;
                 }
             }
             catch (Exception ex)
             {
-                errors.AddError("Sheet '{0} - {1}': {2}", sheet.SheetNumber, sheet.SheetName, ex.Message);
+                AppendError(errors, ref errorCount, "Sheet '{0}': {1}", sheet.SheetNumber, ex.Message);
                 logger.LogWarning(ex, "Sheet {SheetNumber}: export failed", sheet.SheetNumber);
                 isFailed = true;
+                break;
             }
         }
 
-        return new SheetExportBatchResult(total, isFailed, errors);
+        return new SheetExportBatchResult(total, isFailed, errors, errorCount);
     }
 
 
-
+    private static void AppendError(StringBuilder errors, ref int errorCount, string format, params object?[] args)
+    {
+        _ = errors.AppendFormat(CultureInfo.InvariantCulture, format, args);
+        _ = errors.AppendLine();
+        errorCount++;
+    }
 }

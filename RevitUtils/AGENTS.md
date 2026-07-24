@@ -1,210 +1,60 @@
 # RevitUtils — AI Agent Guide
 
-> Code conventions and priorities: [`CODESTYLEGUIDE.md`](../CODESTYLEGUIDE.md).
+> [`CODESTYLEGUIDE.md`](../CODESTYLEGUIDE.md)
 
-## RevitUtils — Do Not Delete Existing Files
+Stateless Revit API helpers — **стабилизационный слой для Revit 2019–2026**.
 
-**Do not delete existing files in `RevitUtils/` (`Commands/`, `Helpers/`, `Failures/`, `Models/`).**
+## Do Not Delete — Files or Methods
 
-Even if code looks unused because there are no external callers, keep it as-is.
-Reason: this is the stable helper layer that works across all supported Revit versions (2019-2026).
-Files may be required for compatibility with older projects.
+**RevitUtils — frozen zone.** Даже если grep не находит вызовов, код здесь остаётся на месте: он может понадобиться другим проектам, старым веткам или будущим фичам.
 
-> **Allowed:**
-> - Add **new** helpers when the required API does not exist in `Nice3point.RevitExtensions`.
-> - Refactor existing helpers to improve readability, remove duplication, or add null checks.
-> - Add `ILogger` to helpers for diagnostics.
-> - Update code for new Revit versions by adding `#if` sections or replacing deprecated APIs.
->
-> **Forbidden:**
-> - Delete whole files, even if they appear unused.
-> - Rename classes or methods without preserving backward compatibility through an `Obsolete` attribute and forwarding.
+| Запрещено | Разрешено |
+|-----------|-----------|
+| Удалять файлы в `Commands/`, `Helpers/`, `Failures/`, `Models/`, `Hosting/` | Редактировать тела методов (fix, refactor, null-checks, logging) |
+| Удалять методы (public, internal, private) — «мёртвые» тоже | Добавлять новые методы и `#if REVIT20xx`-ветки |
+| Переименовывать классы/методы без `[Obsolete]` + forwarding shim | Помечать `[Obsolete]` + shim при необходимости обратной совместимости; предпочтительно `#if LEGACY_REVIT_UTILS_API` |
 
-## Wrapper methods and extension methods
+> Ponytail-audit / «bloat review»: находки в `RevitUtils/` **не применять** (не удалять файлы и методы). Чистить можно другие модули; здесь — только правки существующего кода.
 
-`RevitUtils` — стабилизационный слой. Поэтому здесь легитимны wrapper-методы, если они удовлетворяют одному из исключений в [CODESTYLEGUIDE.md → Wrapper methods](../CODESTYLEGUIDE.md#wrapper-methods) — обычно это **cross-version stability** (форвард вызова в `Nice3point.RevitExtensions` API) или **interface contract** (`ICommandHandler`, `IExternalCommand`, `IDisposable`, `IFailuresPreprocessor` и т.п.).
+**Before new code:** check [Nice3point.RevitExtensions](https://github.com/Nice3point/RevitExtensions) (`FindParameter`, `CollectElements`, `ToMillimeters`, …). Modules call RevitUtils, not raw Revit patterns.
 
-Каждый такой wrapper-метод помечается `// WHY: <контракт | version-stability>`-комментарием на русском. Без комментария — нарушение (правило см. в [`// WHY:`-комментарии](../CODESTYLEGUIDE.md#why-комментарии-для-wrapper-методов-и-wrapper-классов)).
+Wrapper methods: only per [`CODESTYLEGUIDE.md → Wrapper methods`](../CODESTYLEGUIDE.md#wrapper-methods), mark `// WHY:`.
 
-**Запрещено**, даже в стабилизационном слое:
-- Extension-метод с отброшенным `this`-получателем (`_`):
+## Commands
 
-  ```csharp
-   // ✗ — не extension-метод, а статический вызов, наряженный под extension
-   public static THandler ResolveHandler<THandler>(this ExternalCommandData _)
-       where THandler : class, IApplicationCommandHandler
-       => HandlerRegistry.Resolve<THandler>();
-   ```
+| File | Purpose |
+|------|---------|
+| `RevitApplicationCommand<THandler>` | Dispatched command base (no active doc required) |
+| `IApplicationCommandHandler` | `Execute(ExternalCommandData, out message)` |
 
-   Это wrapper-метод, притворяющийся extension-методом. Перепишите как прямой вызов `HandlerRegistry.Resolve<THandler>()` — и замените extension на прямую ссылку.
+Legacy `RevitCommand`/`CommandContext` removed.
 
-- Wrapper-метод с типом возврата, совпадающим с типом свойства, и без добавленной логики: `public static ElementId GetSortingParameterId(BrowserOrganization org) => org.SortingParameterId;` — inline в единственный call site, удалите метод.
+## Helpers (by area)
 
----
+| Area | Classes |
+|------|---------|
+| Geometry | `GeometryHelper`, `SolidHelper`, `VectorHelper`, `GridFloodFill` |
+| Params | `ParameterHelper` |
+| Views/Sheets | `ViewHelper`, `SheetPrintHelper`, `SheetModelHelper`, `ScheduleHelper`, `TitleBlockHelper`, `SheetSortingService` |
+| Families | `FamilyHelper`, `FamilyLoadOptions`, `ElementTypeHelper` |
+| Other | `CategoryHelper`, `LevelHelper`, `GroupHelper`, `LinkHelper`, `RevitWorksetHelper`, `TransactionHelper`, `CommandExecutionHelper`, `RevitFileHelper`, `FilePathHelper`, `UnitManager` |
+| Failures/Dialogs | `WarningSwallower`, `FailureService`, `RevitDialogMonitor`, `RevitDialogHandler` (legacy) |
+| Hosting | `AssemblyResolver` — **before** `AppServices.Initialize()` |
 
-Commands and Revit API helpers. All classes are stateless and are used directly, either as static methods or through DI as singleton/transient services.
+### PDF print pipeline
 
-> ## RevitUtils Must Use Nice3point.RevitExtensions
->
-> **Strict rule:** before writing any code in `RevitUtils`, first check whether [Nice3point.RevitExtensions](https://github.com/Nice3point/RevitExtensions) already provides the API.
-> If the library provides it, use the library instead of writing manual wrapper code.
->
-> ### Practical Meaning
->
-> | Instead of this manual code | Use this library API |
-> |---|---|
-> | `element.LookupParameter(name)` + `null` check + type lookup | `element.FindParameter(name)` — searches both instance and type |
-> | `doc.GetElement(id) as T` | `id.ToElement<T>(doc)` — generic, no cast |
-> | `new ElementId((int)BuiltInParameter.X)` | `((BuiltInParameter)X).ToElementId()` |
-> | `new FilteredElementCollector(doc).OfClass(typeof(T))` | `doc.CollectElements().OfClass<T>()` |
-> | `UnitUtils.ConvertFromInternalUnits(v, UnitTypeId.Millimeters)` | `v.ToMillimeters()` |
-> | `param.AsInteger() == 1` | `param.AsBool()` |
-> | `param.Set(true ? 1 : 0)` | `param.Set(bool)` or `param.Set(Color)` |
->
-> Full quick reference: [CONTRIBUTING.md → Libraries](../CONTRIBUTING.md#libraries-prefer-project-dependencies-to-manual-code).
->
-> Repository: [github.com/Nice3point/RevitExtensions](https://github.com/Nice3point/RevitExtensions)
->
-> **Outside this layer:** modules must call RevitUtils instead of duplicating Revit API patterns. If `ExportModule` or `RevitBIMFusion` needs Revit API logic, add a helper here instead of copying the pattern.
+`SheetPrintHelper.TryPrintSheetToFile` → refresh viewport views → activate sheet → `TryPrepareSheetLayout` (hide) → один `Regenerate` → `TryZoomToRectangle` (bbox title block) или `TryZoomSheetNative` → `PrintRange.Current` + `Zoom 100%` → print.
 
-## Commands (`Commands/`)
+`ViewHelper.TryZoomToRectangle` — `ZoomAndCenterRectangle` по переданному bbox; `TryZoomSheetNative` — native `UIView.ZoomSheetSize`.
 
-| File | Type | Purpose |
-|------|------|---------|
-| `RevitApplicationCommand.cs` | Generic class | Base for commands that do **not** require an active UI document. Resolves `THandler : IApplicationCommandHandler` and passes `ExternalCommandData` directly. Used by `WorkerCommand` |
-| `IApplicationCommandHandler.cs` | Interface | `Execute(ExternalCommandData, out string message) → Result` — handler contract for commands that open their own documents (e.g. Worker) |
+`TitleBlockHelper.TryPrepareSheetLayout` — одна транзакция на лист; hide элементов за bbox title block. Без title block — успех без изменений.
 
-### Usage Pattern
+`TitleBlockHelper.TryGetTitleBlockBoundingBox` — bbox title block на листе (zoom + hide).
 
-Current codebase uses only the pattern without an active UI document:
+`ViewHelper.LogSheetViewportDiagnostics` — debug empty PDF pages.
 
-```csharp
-[Transaction(TransactionMode.Manual)]
-[Regeneration(RegenerationOption.Manual)]
-public sealed class WorkerCommand : RevitApplicationCommand<WorkerCommandHandler>;
+### Dialogs
 
-public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<WorkerCommandHandler> logger) : IApplicationCommandHandler
-{
-    public Result Execute(ExternalCommandData commandData, out string message)
-    {
-        // commandData.Application — open documents yourself via OpenAndActivateDocument
-        message = "Done";
-        return Result.Succeeded;
-    }
-}
-```
+`RevitDialogMonitor`: 5 s visible, then safe auto-click. Reference: [RevitBatchProcessor scripts](https://github.com/bvn-architecture/RevitBatchProcessor/tree/master/BatchRvtUtil/Scripts). Ambiguous → leave open.
 
-> **Note:** The document-dependent types (`RevitCommand<THandler>`, `ICommandHandler`, `CommandContext`) were previously used but have been removed from the codebase. Only `RevitApplicationCommand` / `IApplicationCommandHandler` remain.
-
-## Geometry
-
-| Class | Purpose |
-|-------|---------|
-| `GeometryHelper` | Element geometry, solids, bounding boxes |
-| `SolidHelper` | Solid operations: volume, intersections, boolean operations |
-| `VectorHelper` | XYZ vector operations: normalization, angles, projections |
-
-## Parameters
-
-| Class | Purpose |
-|-------|---------|
-| `ParameterHelper` | Get/set parameters by name or `BuiltInParameter` |
-
-## Views and Sheets
-
-| Class | Purpose |
-|-------|---------|
-| `ViewHelper` | Find views by type, name, level |
-| `SheetModelHelper` | Build `SheetModel` from sheets |
-| `ScheduleHelper` | Schedule export and schedule helpers |
-| `TitleBlockHelper` | Crop viewports to title block bounds, hide elements outside title block |
-| `SheetModel` | DTO: sheet + placed views |
-| `SheetSortingService` / `SheetBrowserComparer` | Sorts sheets by Project Browser order (folder groups → sorting parameter → sheet number → name); conditional compilation selects the current R2026 parameter-path API |
-| `FolderOptions` | DTO: browser folder parameter ID for sorting |
-| `BrowserOrganizationExtensions` | Reconstructs Project Browser grouping rules from `BrowserOrganization` |
-
-## Families and Types
-
-| Class | Purpose |
-|-------|---------|
-| `FamilyHelper` | Load, find, insert families |
-| `FamilyLoadOptions` | `IFamilyLoadOptions` strategy for loading |
-| `ElementTypeHelper` | Find and duplicate element types |
-
-## Categories
-
-| Class | Purpose |
-|-------|---------|
-| `CategoryHelper` | Get categories, check visibility |
-
-## Levels and Groups
-
-| Class | Purpose |
-|-------|---------|
-| `LevelHelper` | Find nearest level, create levels |
-| `GroupHelper` | Ungroup and create groups |
-
-## Links and Worksets
-
-| Class | Purpose |
-|-------|---------|
-| `LinkHelper` | Load/reload/status for linked RVT files. `CheckAndRemoveUnloadedLinks` is public and called by `TaskExecutor.Execute` after every headless document open (drops unloaded overlay links, reloads unloaded attachments). `InsertRevitLinks` is unused outside this file. |
-| `RevitWorksetHelper` | Worksets and worksharing |
-
-## Transactions
-
-| Class | Purpose |
-|-------|---------|
-| `TransactionHelper` | `CreateTransaction(doc, name, action)` — runs `action` inside a transaction with commit/rollback and logging; `CanCreateTransaction(doc)` guard |
-
-## Command Execution & Logging
-
-| Class | Purpose |
-|-------|---------|
-| `CommandExecutionHelper` | Factory for `ILogger<T>` (graceful failure) and uniform exception handling for command execution |
-
-## Hosting (`Hosting/`)
-
-| Class | Purpose |
-|-------|---------|
-| `AssemblyResolver` | Resolves DLL version conflicts caused by other Revit add-ins loading older copies of `Microsoft.Extensions.Logging`, `System.Diagnostics.DiagnosticSource`, etc. into the shared `AppDomain`. `Install()` is idempotent and is called once from `Application.OnStartup()` **before** `AppServices.Initialize()` (logging transitively needs the correct versions). |
-
-## Diagnostics
-
-| Class | Purpose |
-|-------|---------|
-| `RevitProcessWatchdog` | Single kill-timer polled every 30s: kills the process if `UIApplication.Idling` has not ticked for 5 minutes (`_idleTimeout`). Created once at app lifetime by `Application.OnStartup`, disposed in `OnShutdown` — not per task/`Execute`. Static `Current` + `Suspend()`/`Resume()` let callers (`TaskExecutor` around `exportCoordinator.Export`) pause the timer for a known long synchronous call (e.g. NWC export can run for hours with the message queue unpumped, which looks identical to a hang). `TaskExecutionWatch` was removed (it was a thin shim over this class). |
-
-## Units
-
-`UnitManager` converts between Revit internal units and UI units (`ForgeTypeId` vs `DisplayUnitType` for pre-2021).
-
-## Failures and Dialogs
-
-| Class | Purpose |
-|-------|---------|
-| `WarningSwallower` | `IFailuresPreprocessor` that suppresses transaction warnings |
-| `FailureService` | High-level wrapper over `FailuresAccessor` |
-| `RevitDialogMonitor` | Worker dialog monitor. Logs Revit event metadata and actual Win32 buttons, keeps the real dialog visible for five seconds, then clicks the preferred, default, or only safe button. |
-| `RevitDialogHandler` | Legacy `OverrideResult` helper retained for public compatibility. Worker no longer uses it because the event fires before the dialog becomes visible. |
-
-### Dialog handling reference
-
-When changing dialog detection or button selection, compare the implementation with the proven
-[RevitBatchProcessor scripts](https://github.com/bvn-architecture/RevitBatchProcessor/tree/master/BatchRvtUtil/Scripts).
-
-Intentional differences:
-
-- RevitBIMFusion waits five seconds after the real window appears; RevitBatchProcessor polls and clicks immediately.
-- Known TaskDialog choices use their control IDs (`1001`/`1002`); other dialogs prefer the actual Win32 default button, so selection does not depend on UI language.
-- `TaskDialog_Unresolved_References` recognizes the English and Russian "Ignore" button text because both Win32 buttons report control ID `0`.
-- Ambiguous dialogs remain open for manual input instead of guessing.
-- RevitBatchProcessor contains incorrect `aceptarButtons[0]` indexing in the `closeLocalButtons` branches; do not copy those lines.
-
-## Miscellaneous
-
-| Class | Purpose |
-|-------|---------|
-| `RevitFileHelper` | Revit file helpers: path parsing, version checks, `CloseRevitApplication` |
-| `FilePathHelper` | Export file paths |
-| `ClashHelper` | MEP geometric clash detection (`internal`) |
+`LinkHelper.CheckAndRemoveUnloadedLinks` — called by `TaskExecutor` after doc open.
