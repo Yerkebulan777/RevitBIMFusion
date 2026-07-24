@@ -96,7 +96,7 @@ public static class PerimeterElementFinder
         }
 
         double margin = UnitManager.MmToFoot(MarginMm);
-        GridFloodFill grid = GridFloodFill.Build(
+        var grid = GridFloodFill.Build(
             new XYZ(minX, minY, 0), new XYZ(maxX, maxY, 0), cellSize, margin);
 
         foreach (WallInfo w in walls)
@@ -148,7 +148,7 @@ public static class PerimeterElementFinder
         {
             double cx = (bmin.X + bmax.X) * 0.5;
             double cy = (bmin.Y + bmax.Y) * 0.5;
-            double off = (((bmax.X - bmin.X) * 0.5) + ((bmax.Y - bmin.Y) * 0.5)) * 0.5 + cellSize;
+            double off = ((((bmax.X - bmin.X) * 0.5) + ((bmax.Y - bmin.Y) * 0.5)) * 0.5) + cellSize;
             if (grid.IsOutside(new XYZ(cx + off, cy, 0)) ||
                 grid.IsOutside(new XYZ(cx - off, cy, 0)) ||
                 grid.IsOutside(new XYZ(cx, cy + off, 0)) ||
@@ -221,7 +221,7 @@ public static class PerimeterElementFinder
 
                     break;
 
-                // Room separation — игнор (контракт AGENTS.md: не входит в периметр).
+                    // Room separation — игнор (контракт AGENTS.md: не входит в периметр).
             }
         }
     }

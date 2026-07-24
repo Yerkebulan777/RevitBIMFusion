@@ -1,75 +1,82 @@
 using Autodesk.Revit.DB;
+using CommonUtils.FileSystem;
 using Microsoft.Extensions.Logging;
 
 namespace RevitUtils.Helpers;
 
 public static class LinkHelper
 {
-    public static void CheckAndRemoveUnloadedLinks(Document doc, ILogger? logger = null)
+    public static void CheckAndRemoveUnloadedLinks(Document doc, string sectionName, ILogger? logger = null)
     {
         IList<Element> links = new FilteredElementCollector(doc).OfClass(typeof(RevitLinkType)).ToElements();
 
-        if (links.Count == 0)
+        if (links.Count > 0)
         {
-            return;
-        }
+            using Transaction trans = new(doc, "CheckLinks");
 
-        using Transaction trans = new(doc, "CheckLinks");
+            _ = trans.Start();
 
-        _ = trans.Start();
+            int loaded = 0;
+            int deleted = 0;
 
-        int deleted = 0;
-        int reloaded = 0;
-        HashSet<string> seen = [];
-        foreach (Element element in links)
-        {
-            if (element is not RevitLinkType linkType)
+            HashSet<string> seen = [];
+
+            foreach (Element element in links)
             {
-                continue;
+                if (element is RevitLinkType linkType)
+                {
+                    bool Loaded = ProcessRevitLink(doc, linkType.Id, linkType, sectionName, seen, logger);
+
+                    if (!Loaded)
+                    {
+                        deleted++;
+                    }
+
+                    if (Loaded)
+                    {
+                        loaded++;
+                    }
+                }
             }
 
-            (bool wasDeleted, bool wasReloaded) = ProcessRevitLink(doc, linkType.Id, linkType, seen, logger);
-            if (wasDeleted)
+            _ = trans.Commit();
+
+            if (deleted > 0 || loaded > 0)
             {
-                deleted++;
+                logger?.LogInformation("Link check: {Deleted} deleted, {Reloaded} loaded", deleted, loaded);
             }
-
-            if (wasReloaded)
-            {
-                reloaded++;
-            }
-        }
-
-        _ = trans.Commit();
-
-        if (deleted > 0 || reloaded > 0)
-        {
-            logger?.LogInformation("Link check: {Deleted} deleted, {Reloaded} reloaded", deleted, reloaded);
         }
     }
 
 
-    private static (bool Deleted, bool Reloaded) ProcessRevitLink(
-        Document doc, ElementId id, RevitLinkType linkType, HashSet<string> seen, ILogger? logger)
+    private static bool ProcessRevitLink(Document doc, ElementId id, RevitLinkType linkType, string currentSection, HashSet<string> seen, ILogger? logger)
     {
         string name = linkType.Name;
 
         if (!seen.Add(name))
         {
-            return (TryDeleteLink(doc, id, name, logger), false);
+            return !TryDeleteLink(doc, id, name, logger);
         }
 
-        if (RevitLinkType.IsLoaded(doc, id))
+        if (!RevitLinkType.IsLoaded(doc, id))
         {
-            return (false, false);
+            return linkType.AttachmentType switch
+            {
+                AttachmentType.Overlay => !TryDeleteLink(doc, id, name, logger),
+                AttachmentType.Attachment => TryReloadLink(linkType, name, logger),
+                _ => throw new InvalidOperationException("Unexpected AttachmentType: " + linkType.AttachmentType)
+            };
         }
 
-        return linkType.AttachmentType switch
+        string? sectionKey = DirectoryLocator.FindSectionKey(name);
+
+        if (sectionKey == null || (currentSection == "KG" && !sectionKey.EndsWith("M")))
         {
-            AttachmentType.Overlay => (TryDeleteLink(doc, id, name, logger), false),
-            AttachmentType.Attachment => (false, TryReloadLink(linkType, name, logger)),
-            _ => (false, false),
-        };
+            logger?.LogDebug("Link in section '{SectionKey}' will be deleted", sectionKey);
+            return !TryDeleteLink(doc, id, name, logger);
+        }
+
+        return true;
     }
 
 
@@ -98,8 +105,7 @@ public static class LinkHelper
     {
         try
         {
-            _ = doc.Delete(id);
-            return true;
+            return doc.Delete(id).Any();
         }
         catch (Exception ex)
         {
@@ -114,6 +120,7 @@ public static class LinkHelper
         RevitLinkOptions options = new(false);
 
         using Transaction transaction = new(doc);
+
         if (transaction.Start("InsertRevitLinks") != TransactionStatus.Started)
         {
             logger?.LogError("InsertRevitLinks: failed to start transaction");

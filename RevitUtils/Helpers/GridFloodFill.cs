@@ -17,16 +17,14 @@ public sealed class GridFloodFill
     private readonly double _originY;
     private readonly bool[,] _occupied;
     private readonly bool[,] _outside;
-    private readonly int _cols;
-    private readonly int _rows;
 
     private GridFloodFill(double originX, double originY, double cellSizeFt, int cols, int rows)
     {
         _originX = originX;
         _originY = originY;
         _invCell = 1.0 / cellSizeFt;
-        _cols = cols;
-        _rows = rows;
+        Cols = cols;
+        Rows = rows;
         _occupied = new bool[cols, rows];
         _outside = new bool[cols, rows];
     }
@@ -49,14 +47,14 @@ public sealed class GridFloodFill
         return new GridFloodFill(ox, oy, cellSizeFt, cols, rows);
     }
 
-    public int Cols => _cols;
-    public int Rows => _rows;
+    public int Cols { get; }
+    public int Rows { get; }
 
     private (int I, int J) Snap(XYZ p) => (
         (int)Math.Floor((p.X - _originX) * _invCell),
         (int)Math.Floor((p.Y - _originY) * _invCell));
 
-    private bool InBounds(int i, int j) => i >= 0 && j >= 0 && i < _cols && j < _rows;
+    private bool InBounds(int i, int j) => i >= 0 && j >= 0 && i < Cols && j < Rows;
 
     /// <summary>Отметить прямоугольный футпринт стены (axis ± halfWidth) занятым.
     /// Аппроксимация bbox вместо точного повёрнутого прямоугольника.</summary>
@@ -77,9 +75,9 @@ public sealed class GridFloodFill
     {
         (int i0, int j0) = Snap(min);
         (int i1, int j1) = Snap(max);
-        for (int i = Math.Max(0, i0); i <= Math.Min(_cols - 1, i1); i++)
+        for (int i = Math.Max(0, i0); i <= Math.Min(Cols - 1, i1); i++)
         {
-            for (int j = Math.Max(0, j0); j <= Math.Min(_rows - 1, j1); j++)
+            for (int j = Math.Max(0, j0); j <= Math.Min(Rows - 1, j1); j++)
             {
                 _occupied[i, j] = true;
             }
@@ -92,16 +90,16 @@ public sealed class GridFloodFill
     {
         var queue = new Queue<(int I, int J)>();
 
-        for (int i = 0; i < _cols; i++)
+        for (int i = 0; i < Cols; i++)
         {
             EnqueueIfFree(queue, i, 0);
-            EnqueueIfFree(queue, i, _rows - 1);
+            EnqueueIfFree(queue, i, Rows - 1);
         }
 
-        for (int j = 0; j < _rows; j++)
+        for (int j = 0; j < Rows; j++)
         {
             EnqueueIfFree(queue, 0, j);
-            EnqueueIfFree(queue, _cols - 1, j);
+            EnqueueIfFree(queue, Cols - 1, j);
         }
 
         while (queue.Count > 0)
@@ -136,17 +134,7 @@ public sealed class GridFloodFill
     public string CellStatus(XYZ p)
     {
         (int i, int j) = Snap(p);
-        if (!InBounds(i, j))
-        {
-            return "oob";
-        }
-
-        if (_outside[i, j])
-        {
-            return "outside";
-        }
-
-        return _occupied[i, j] ? "occupied" : "inside";
+        return !InBounds(i, j) ? "oob" : _outside[i, j] ? "outside" : _occupied[i, j] ? "occupied" : "inside";
     }
 
     /// <summary>Помечает «снаружи» свободные замкнутые карманы площадью &lt; maxPocketAreaFt².
@@ -156,15 +144,15 @@ public sealed class GridFloodFill
     /// <returns>Число ячеек, переведённых в «снаружи».</returns>
     public int PromoteSmallPockets(double maxPocketAreaFt2)
     {
-        double cellArea = (1.0 / _invCell) * (1.0 / _invCell);
+        double cellArea = 1.0 / _invCell * (1.0 / _invCell);
         int maxPocketCells = Math.Max(1, (int)(maxPocketAreaFt2 / cellArea));
 
-        var visited = new bool[_cols, _rows];
+        bool[,] visited = new bool[Cols, Rows];
         int promoted = 0;
 
-        for (int si = 0; si < _cols; si++)
+        for (int si = 0; si < Cols; si++)
         {
-            for (int sj = 0; sj < _rows; sj++)
+            for (int sj = 0; sj < Rows; sj++)
             {
                 // Стартовая ячейка: свободная, не «снаружи», не посещённая.
                 if (_occupied[si, sj] || _outside[si, sj] || visited[si, sj])

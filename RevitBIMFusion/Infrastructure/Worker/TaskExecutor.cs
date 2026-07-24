@@ -22,7 +22,7 @@ public sealed class TaskExecutor(ExportCoordinator exportCoordinator, ILogger<Ta
         if (uidoc is not null)
         {
             logger.LogInformation("Revit file opened: {Path}", task.FilePath);
-            LinkHelper.CheckAndRemoveUnloadedLinks(uidoc.Document, logger);
+            LinkHelper.CheckAndRemoveUnloadedLinks(uidoc.Document, request.SectionName, logger);
 
             return ExecuteExport(uidoc, task.FilePath, request);
         }

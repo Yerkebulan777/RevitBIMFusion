@@ -39,7 +39,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         int chainsCreated = 0;
         string? lastError = null;
         List<Element> allDimmed = new(100);
-        
+
         try
         {
             if (!TransactionHelper.CreateTransaction(doc, "Debug dimension lines", () =>
