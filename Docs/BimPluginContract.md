@@ -63,9 +63,11 @@ Fresh skip: выход новее RVT и ≤30 дней → `done` без пов
 ## Revit Startup Handoff
 
 ```
-Revit.exe   # без контрактных CLI-аргументов
+Revit.exe /language RUS   # русская локаль UI/API; без контрактных CLI-аргументов (/command и т.п.)
 REVITBIMFUSION_TASK_FILE=C:\...\task_42.xml   # per-process env
 ```
+
+Worker **обязан** запускать процесс с `/language RUS` (русская версия Revit). Иначе расходятся локализованные имена видов/листов, строки API и поведение экспорта.
 
 Flow:
 

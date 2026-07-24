@@ -27,6 +27,7 @@ Why `ExternalEvent`: Revit blocks `ActiveView` inside `Idling`; PDF activates vi
 ## Critical Rules
 
 - **No** `Revit.exe /command "WORKER"` — Revit opens `"WORKER"` as file name
+- Worker launches `Revit.exe /language RUS` (Russian locale) — see [`BimPluginContract.md` §Revit Startup Handoff](../Docs/BimPluginContract.md)
 - Task path **only** via `REVITBIMFUSION_TASK_FILE` (per-process env, not machine-wide)
 - Env validation: absolute, `.xml`, exists, `Path.GetFullPath` == input
 - `resultFilePath` from TaskFile — never compute locally
