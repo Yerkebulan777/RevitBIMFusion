@@ -55,18 +55,15 @@ public static class DirectoryLocator
         throw new ArgumentException("Revit file path wrong.", nameof(revitFilePath));
     }
 
-
-    public static bool IsColorSection(string sectionName) => GetProjectSection(sectionName) is "AR" or "OViK" or "EL";
-
-
-    private static string GetProjectSection(string sectionName)
+    
+    public static string GetProjectSection(string sectionName)
     {
         return FindSectionKey(sectionName) switch
         {
             "_AR" or "_AS" or "_APT" => "AR",
-            "_KJ" or "_KR" or "_KG" => "KG",
             "_EOM" or "_EM" or "_PS" or "_SS" => "EL",
-            "_OV" or "_VK" or "_OViK" or "_OVIK" => "OViK",
+            "_OV" or "_VK" or "_OViK" or "_OVIK" => "OVK",
+            "_KJ" or "_KR" or "_KG" => "KG",
             _ => "BIM"
         };
     }
@@ -88,4 +85,6 @@ public static class DirectoryLocator
 
 
     public static string EnsureCreated(string path) => !Directory.Exists(path) ? Directory.CreateDirectory(path).FullName : path;
+
+
 }
