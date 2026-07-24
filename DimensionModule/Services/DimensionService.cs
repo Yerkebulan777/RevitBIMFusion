@@ -164,28 +164,19 @@ public static class DimensionService
                     alongMin = Math.Min(alongMin, Math.Min(startProj, endProj));
                     alongMax = Math.Max(alongMax, Math.Max(startProj, endProj));
 
-                    if (WallExteriorGeometry.TryGetExteriorFaceCenter(wall, out XYZ faceCenter))
+                    // Один вызов exterior-грани на стену: reference + центр сразу (раньше 2× GetSideFaces).
+                    if (WallExteriorGeometry.TryGetExteriorFace(wall, out Reference face, out XYZ faceCenter))
                     {
                         exteriorAxisPoints.Add(faceCenter);
-                    }
-                    else
-                    {
-                        XYZ mid = line.Evaluate(0.5, true);
-                        exteriorAxisPoints.Add(
-                            ResolveExteriorAxisPoint(mid, wall.Width, outwardAxis, outwardSign, buildingCentroid));
-                    }
-
-                    IList<Reference> faces = HostObjectUtils.GetSideFaces(wall, ShellLayerType.Exterior);
-
-                    if (faces.Count > 0)
-                    {
-                        Reference face = faces[0];
                         double orderProj = Math.Min(startProj, endProj);
                         entries.Add((face, orderProj));
                     }
                     else
                     {
                         skippedNoFace++;
+                        XYZ mid = line.Evaluate(0.5, true);
+                        exteriorAxisPoints.Add(
+                            ResolveExteriorAxisPoint(mid, wall.Width, outwardAxis, outwardSign, buildingCentroid));
                     }
                 }
             }

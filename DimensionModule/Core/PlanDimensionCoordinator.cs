@@ -2,7 +2,6 @@ using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 using DimensionModule.Services;
 using Microsoft.Extensions.Logging;
-using Nice3point.Revit.Extensions;
 using RevitUtils.Helpers;
 
 namespace DimensionModule.Core;
@@ -13,12 +12,15 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
     {
         Document doc = view.Document;
 
-        if (!PrepareCategoryVisibility(doc, view, logger))
+        FilteredElementCollector collectedElements;
+        try
         {
-            return DimensionResult.Failure($"Не удалось подготовить видимость категорий для просмотра {view.Name}", logger, LogLevel.Error);
+            collectedElements = PlanViewElementCollector.CollectAndPrepare(doc, view, logger);
         }
-
-        FilteredElementCollector collectedElements = PlanViewElementCollector.Collect(doc, view);
+        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+        {
+            return DimensionResult.Failure($"Не удалось подготовить видимость категорий для просмотра {view.Name}", logger, ex);
+        }
 
         _ = PrepareElementVisibility(doc, view, collectedElements, logger);
 
@@ -86,35 +88,6 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
 
         string failure = lastError ?? "Не удалось создать ни одной размерной цепочки.";
         return DimensionResult.Failure($"Auto-dimension produced no chains for view {view.Name}: {failure}", logger);
-    }
-
-    private static bool PrepareCategoryVisibility(Document doc, ViewPlan view, ILogger logger)
-    {
-        return TransactionHelper.CreateTransaction(doc, "Prepare category visibility for auto-dimension", () =>
-        {
-            if (view.CropBoxActive)
-            {
-                view.CropBoxActive = false;
-                logger.LogDebug("Crop box disabled on view {ViewName}", view.Name);
-            }
-
-            if (view.ViewTemplateId != ElementId.InvalidElementId)
-            {
-                view.ViewTemplateId = ElementId.InvalidElementId;
-                logger.LogDebug("View template removed from view {ViewName}", view.Name);
-            }
-
-            foreach (BuiltInCategory category in PlanViewElementCollector._categories)
-            {
-                var categoryId = category.ToElementId();
-
-                if (view.CanCategoryBeHidden(categoryId) && view.GetCategoryHidden(categoryId))
-                {
-                    logger.LogDebug("Category {Category} is hidden in view {ViewName}", category, view.Name);
-                    view.SetCategoryHidden(categoryId, false);
-                }
-            }
-        }, logger);
     }
 
     // Показываем скрытые элементы на виде: стены, несущие колонны и room separation,

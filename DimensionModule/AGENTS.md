@@ -9,12 +9,12 @@ Auto-dimension chains on Floor Plan along exterior wall faces, grouped by collin
 ## Structure
 
 ```text
-Core/PlanDimensionCoordinator.cs    — orchestration + transaction
-Services/PlanViewElementCollector.cs — view perimeter elements (incl. hidden) + room separation
-Services/PerimeterElementFinder.cs   — concave hull perimeter filter
-Services/WallExteriorGeometry.cs    — GetSideFaces for DimensionService
-Services/WallCollinearClusterer.cs  — direction + collinear runs (gap 200 mm)
-Services/DimensionService.cs        — chain per cluster (OffsetMm = 1000 mm)
+Core/PlanDimensionCoordinator.cs     — orchestration + transaction
+Services/PlanViewElementCollector.cs — view perimeter elements (incl. hidden)
+Services/PerimeterElementFinder.cs   — grid + flood-fill «снаружи» perimeter filter
+Services/WallExteriorGeometry.cs     — GetSideFaces for DimensionService
+Services/WallCollinearClusterer.cs   — direction + collinear runs (gap 200 mm)
+Services/DimensionService.cs         — chain per cluster (OffsetMm = 1000 mm)
 ```
 
 ## Entry
@@ -26,10 +26,10 @@ Services/DimensionService.cs        — chain per cluster (OffsetMm = 1000 mm)
 ## Constraints
 
 - `ViewPlan`; walls by **view** (`CollectElements(view.Id)`), без фильтра `GenLevel`; crop box отключается в `PrepareCategoryVisibility`
-- Room separation → hull points only, not dimension references
-- Perimeter = concave hull + `SegmentOnBoundary2D` / `DistanceToBoundary2D` по точкам `Location`
+- Room separation **игнорируется** полностью (не в grid, не в периметр)
+- Perimeter = grid + flood-fill «снаружи» (`GridFloodFill`): стена периметрная iff probe-ячейка за её `Orientation`-гранью достижима flood-fill с границы сетки. Не зависит от формы здания (L/балкон/двор); внутренние перегородки отбрасываются автоматически (комната недостижима)
 - Chain line side = building centroid + `GetSideFaces` (not first wall `Orientation`)
-- Concave hull по `Location` (Line + `Tessellate` для дуг); кривые стены не размечаются в `WallCollinearClusterer` (только `Line`)
+- Кривые стены не размечаются в `WallCollinearClusterer` (только `Line`); в grid их футпринт аппроксимируется bbox
 
 ## Add Parameter
 

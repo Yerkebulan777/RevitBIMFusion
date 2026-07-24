@@ -60,11 +60,14 @@ public static class WallCollinearClusterer
 
             List<Element> current = [];
             double currentOffset = ordered.Count > 0 ? ordered[0].Offset : 0;
+            // Локальный счётчик подгрупп для этого направления — для корректного Debug-лога.
+            var dirSubgroups = new List<int>();
 
             foreach ((Element? element, double offset) in ordered)
             {
                 if (current.Count > 0 && Math.Abs(offset - currentOffset) > gap)
                 {
+                    dirSubgroups.Add(current.Count);
                     result.Add((dir, current));
                     current = [];
                 }
@@ -79,6 +82,7 @@ public static class WallCollinearClusterer
 
             if (current.Count > 0)
             {
+                dirSubgroups.Add(current.Count);
                 result.Add((dir, current));
             }
 
@@ -86,8 +90,8 @@ public static class WallCollinearClusterer
                 "Direction [{X:F2},{Y:F2}]: {Groups} collinear groups, sizes {Sizes}",
                 dir.X,
                 dir.Y,
-                result.Count == 0 ? 0 : result.Count,
-                string.Join("/", result.Where(r => VectorHelper.IsParallel(r.Direction, dir)).Select(r => r.Elements.Count)));
+                dirSubgroups.Count,
+                string.Join("/", dirSubgroups));
         }
 
         logger?.LogInformation(
