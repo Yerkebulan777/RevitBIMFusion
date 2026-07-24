@@ -2,11 +2,14 @@ using Autodesk.Revit.DB;
 
 namespace DimensionModule.Services;
 
-/// <summary>Геометрия наружной грани стены через <see cref="HostObjectUtils.GetSideFaces"/>.</summary>
+/// <summary>Геометрия наружной грани стены через <see cref="HostObjectUtils.GetSideFaces"/>.
+/// Один источник exterior-грани: reference + центр за один GetSideFaces (раньше 2× на стену).</summary>
 internal static class WallExteriorGeometry
 {
-    public static bool TryGetExteriorFaceCenter(Wall wall, out XYZ center)
+    /// <summary>Reference наружной грани (первый SideFace Exterior) и её центр.</summary>
+    public static bool TryGetExteriorFace(Wall wall, out Reference reference, out XYZ center)
     {
+        reference = null!;
         center = XYZ.Zero;
 
         IList<Reference> faceRefs = HostObjectUtils.GetSideFaces(wall, ShellLayerType.Exterior);
@@ -14,6 +17,8 @@ internal static class WallExteriorGeometry
         {
             return false;
         }
+
+        reference = faceRefs[0];
 
         if (wall.GetGeometryObjectFromReference(faceRefs[0]) is not Face face)
         {
@@ -25,4 +30,8 @@ internal static class WallExteriorGeometry
         center = face.Evaluate(uv);
         return true;
     }
+
+    /// <summary>Только центр наружной грани (без reference).</summary>
+    public static bool TryGetExteriorFaceCenter(Wall wall, out XYZ center) =>
+        TryGetExteriorFace(wall, out _, out center);
 }
