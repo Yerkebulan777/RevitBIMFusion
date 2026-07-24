@@ -415,7 +415,7 @@ public static class ViewHelper
         foreach (ElementId vpId in viewportIds)
         {
             Element? vpElement = doc.GetElement(vpId);
-            if (vpElement is not Viewport vp)
+            if (vpElement is not Viewport viewport)
             {
                 logger.LogInformation(
                     "Sheet {SheetNumber}: element {ElementId} on sheet is not Viewport — type {ElementType}",
@@ -425,20 +425,12 @@ public static class ViewHelper
                 continue;
             }
 
-            var view = doc.GetElement(vp.ViewId) as View;
-            bool includedInPrintRefresh = view is { CanBePrinted: true } and not ViewSheet;
+            var view = doc.GetElement(viewport.ViewId) as View;
 
             logger.LogInformation(
-                "Sheet {SheetNumber}: Viewport {ViewportId} → view '{ViewName}' ViewType={ViewType}, ViewFamily={ViewFamily}, CanBePrinted={CanBePrinted}, IsTemplate={IsTemplate}, CropBoxActive={CropBoxActive}, IncludedInPrintRefresh={IncludedInPrintRefresh}",
-                sheet.SheetNumber,
-                vpId,
+                "'{ViewName}' ({ViewType})",
                 view?.Name ?? "null",
-                view?.ViewType.ToString() ?? "null",
-                GetViewFamilyName(doc, view),
-                view?.CanBePrinted ?? false,
-                view?.IsTemplate ?? false,
-                view?.CropBoxActive ?? false,
-                includedInPrintRefresh);
+                view?.ViewType.ToString() ?? "null");
         }
 
         foreach (ScheduleSheetInstance schedule in new FilteredElementCollector(doc, sheet.Id)
@@ -448,12 +440,9 @@ public static class ViewHelper
             var scheduleView = doc.GetElement(schedule.ScheduleId) as ViewSchedule;
 
             logger.LogInformation(
-                "Sheet {SheetNumber}: ScheduleSheetInstance {InstanceId} → '{ScheduleName}' ViewType={ViewType}, CanBePrinted={CanBePrinted}",
-                sheet.SheetNumber,
-                schedule.Id,
+                "'{ScheduleName}' ({ViewType})",
                 scheduleView?.Name ?? "null",
-                scheduleView?.ViewType.ToString() ?? "null",
-                scheduleView?.CanBePrinted ?? false);
+                scheduleView?.ViewType.ToString() ?? "null");
         }
     }
 
