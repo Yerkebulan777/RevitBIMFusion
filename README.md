@@ -8,6 +8,7 @@ Revit add-in (2019–2026): export, WorkerBridge, auto-dimension. Explicit compo
 - Export PDF, DWG, NWC, IFC, DATA via `TaskFile`/`ResultFile` XML
 - Parallel PDF: `PDF24`, `PDF24-N`, optional `PDFCreator`
 - Auto-dimension on Floor Plan (ribbon)
+- Test Export ribbon button (format + RVT picker → Worker pipeline, no external Worker)
 - WorkerBridge integration with external orchestrator
 
 ## Architecture

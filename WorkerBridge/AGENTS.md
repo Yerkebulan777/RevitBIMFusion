@@ -7,8 +7,10 @@ XML task adapter (`TaskFile`/`ResultFile`). **No Revit API logic here** — exec
 ## Structure
 
 ```
-Commands/WorkerCommandHandler.cs   — orchestration (button + headless)
-Services/TaskFilePathResolver.cs   — REVITBIMFUSION_TASK_FILE + file picker
+Commands/WorkerCommandHandler.cs     — orchestration (button + headless)
+Commands/TestExportCommandHandler.cs — interactive test: format + RVT pickers → temp TaskFile → WorkerCommandHandler
+Services/TaskFilePathResolver.cs     — REVITBIMFUSION_TASK_FILE + file picker
+Services/TaskFileBuilder.cs          — temp TaskFile XML for TestExportCommandHandler
 Services/ErrorFormatter.cs
 Core/Contracts.cs, XmlIo.cs, IBimTaskExecutor.cs
 Host: RevitBIMFusion/Infrastructure/Worker/TaskExecutor.cs
@@ -19,6 +21,8 @@ Host: RevitBIMFusion/Infrastructure/Worker/TaskExecutor.cs
 **Headless:** `REVITBIMFUSION_TASK_FILE` → `OnStartup` → one-shot `Idling` → `ExternalEvent` → `WorkerEventHandler` → `WorkerCommandHandler.Execute(..., isHeadless: true)`.
 
 **Manual:** ribbon `WorkerCommand` → env var or `OpenFileDialog` → same `Execute`.
+
+**Test Export:** ribbon `TestExportCommand` → format + RVT pickers (`TestExportCommandHandler`) → `TaskFileBuilder.Build` (temp `%TEMP%` TaskFile) → `WorkerCommandHandler.Execute(..., isHeadless: false)` (Revit stays open, document not closed). Тот же боевой путь, без Worker/`ExternalEvent`.
 
 **Core:** parse TaskFile → `CheckFreshResult` → `IBimTaskExecutor` → write ResultFile to `task.ResultFilePath` → headless: delete task file + close Revit.
 
