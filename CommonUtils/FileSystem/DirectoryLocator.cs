@@ -43,7 +43,7 @@ public static class DirectoryLocator
             {
                 if (FindSectionKey(directory.Name) is not null)
                 {
-                    sectionName = directory.Name;
+                    sectionName = GetProjectSection(directory.Name);
                     return directory.FullName;
                 }
             }
@@ -55,8 +55,8 @@ public static class DirectoryLocator
         throw new ArgumentException("Revit file path wrong.", nameof(revitFilePath));
     }
 
-    
-    public static string GetProjectSection(string sectionName)
+
+    private static string GetProjectSection(string sectionName)
     {
         return FindSectionKey(sectionName) switch
         {

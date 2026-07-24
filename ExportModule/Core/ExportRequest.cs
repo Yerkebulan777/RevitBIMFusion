@@ -54,8 +54,8 @@ public sealed record ExportRequest
     public static ExportRequest FromRevitPath(string revitFilePath, ExportType exportType)
     {
         string baseDirectory = DirectoryLocator.GetBaseDirectory(revitFilePath, out string sectionName);
-        bool isColorEnabled = DirectoryLocator.GetProjectSection(sectionName) is not "KG";
         string revitFileName = Path.GetFileNameWithoutExtension(revitFilePath);
+        bool isColorEnabled = sectionName is not "KG";
 
         return new ExportRequest
         {
