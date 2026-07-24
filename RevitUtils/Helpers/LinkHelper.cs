@@ -121,40 +121,34 @@ public static class LinkHelper
 
         using Transaction transaction = new(doc);
 
-        if (transaction.Start("InsertRevitLinks") != TransactionStatus.Started)
+        if (transaction.Start("InsertRevitLinks") == TransactionStatus.Started)
         {
-            logger?.LogError("InsertRevitLinks: failed to start transaction");
-            return;
-        }
+            int loaded = 0;
 
-        int loaded = 0;
-        int failed = 0;
-
-        foreach (string filePath in filePaths)
-        {
-            ModelPath modelPath = ModelPathUtils.ConvertUserVisiblePathToModelPath(filePath);
-            LinkLoadResult result = RevitLinkType.Create(doc, modelPath, options);
-
-            if (result.LoadResult != LinkLoadResultType.LinkLoaded)
+            foreach (string filePath in filePaths)
             {
-                failed++;
-                logger?.LogWarning("Failed to load '{FilePath}': {LoadResult}", filePath, result.LoadResult);
-                continue;
+                ModelPath modelPath = ModelPathUtils.ConvertUserVisiblePathToModelPath(filePath);
+                LinkLoadResult result = RevitLinkType.Create(doc, modelPath, options);
+
+                if (result.LoadResult == LinkLoadResultType.LinkLoaded)
+                {
+                    loaded++;
+
+                    var linkInstance = RevitLinkInstance.Create(doc, result.ElementId);
+
+                    if (IsSharedCoordinates(linkInstance))
+                    {
+                        continue;
+                    }
+
+                    SetProjectCoordinates(doc, GetLinkCoordinates(linkInstance));
+                }
             }
 
-            loaded++;
-            var linkInstance = RevitLinkInstance.Create(doc, result.ElementId);
+            _ = transaction.Commit();
 
-            if (IsSharedCoordinates(linkInstance))
-            {
-                continue;
-            }
-
-            SetProjectCoordinates(doc, GetLinkCoordinates(linkInstance));
+            logger?.LogInformation("InsertRevitLinks: {Loaded} loaded ", loaded);
         }
-
-        _ = transaction.Commit();
-        logger?.LogInformation("InsertRevitLinks: {Loaded} loaded, {Failed} failed", loaded, failed);
     }
 
 
