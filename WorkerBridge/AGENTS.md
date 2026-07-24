@@ -33,11 +33,11 @@ Why `ExternalEvent`: Revit blocks `ActiveView` inside `Idling`; PDF activates vi
 - Atomic write: `tmp` → delete + move (all TFM, no `overwrite: true`)
 - **No partial success** — incomplete export = `failed`
 - `OutputFiles` — single string (file or DWG folder)
-- Supported: `PDF`, `DWG`, `NWC`, `DATA`, `IFC` — mirror [`BimPluginContract.md`](../Docs/BimPluginContract.md)
+- Supported: `PDF`, `DWG`, `NWC`, `IFC`, `DATA` — mirror [`BimPluginContract.md`](../Docs/BimPluginContract.md)
 - `DIMENSION` — interactive only, not in Worker
 - RVT open: `TaskExecutor` with `Audit=true`, detach; never pass `.rvt` as Revit CLI arg
 - `options` — reserved, must be empty
-- `CheckFreshResult` — thin `ExportRequest.FromRevitPath` + `IsFreshOutputAvailable`; reuse request downstream
+- `CheckFreshResult` — `Enum.TryParse<ExportType>` + `ExportRequest.FromRevitPath` + `IsFreshOutputAvailable`; reuse request downstream
 
 ## Pre-commit (Worker changes)
 
@@ -48,10 +48,6 @@ Why `ExternalEvent`: Revit blocks `ActiveView` inside `Idling`; PDF activates vi
 
 ## Add Command
 
-`TaskExecutor._commandMap` + `IExportProcessor` in ExportModule.
+`ExportType` + `IExportProcessor` + `DirectoryLocator.ExportFolderNames` + row in [`BimPluginContract.md`](../Docs/BimPluginContract.md). Parse остаётся через `Enum.TryParse` в `CheckFreshResult` (отдельной `_commandMap` нет).
 
-```csharp
-["IFC"] = ExportType.Ifc,
-```
-
-Host wiring: `AppServices.Initialize()` → `new TaskExecutor(...)`, `ResolveHandlerType` → `WorkerCommandHandler`.
+Host wiring: `AppServices.Initialize()` → processor в `ExportCoordinator`, `ResolveHandlerType` → `WorkerCommandHandler`.

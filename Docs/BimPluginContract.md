@@ -1,6 +1,6 @@
 # Контракт BIM-плагинов
 
-Эталон для `TelegramBot.Worker` ↔ Revit AddIn. **Версия:** 2026-07-03.
+Эталон для `TelegramBot.Worker` ↔ Revit AddIn. **Версия:** 2026-07-24.
 
 TaskFile передаётся через env `REVITBIMFUSION_TASK_FILE` (не через `/command` CLI).
 
@@ -31,7 +31,7 @@ Worker создаёт файл в `TaskDirectory` до запуска Revit. С�
 | Поле | Тип | Обяз. | Описание |
 |------|-----|:-----:|----------|
 | `commandId` | int | нет | correlationId для Worker |
-| `commandText` | string | да | `PDF`, `DWG`, `NWC`, `DATA`, `IFC`, … |
+| `commandText` | string | да | Канонически: `PDF`, `DWG`, `NWC`, `IFC`, `DATA` (регистр не важен) |
 | `filePath` | string | да | Абс. путь к `.rvt`. AddIn открывает сам: Audit, detach |
 | `resultFilePath` | string | да | Куда записать ResultFile. AddIn не вычисляет путь |
 | `options` | element | нет | Зарезервировано, сейчас пусто |
@@ -55,7 +55,7 @@ Worker создаёт файл в `TaskDirectory` до запуска Revit. С�
 | `status` | `done` / `failed` / `cancelled` |
 | `errorMessage` | Короткое для пользователя: `<Категория> в <Место>: <причина>` |
 | `errorDetails` | Stack trace |
-| `outputFiles` | **Одна строка** — файл (PDF/NWC/DATA) или папка (DWG) |
+| `outputFiles` | **Одна строка** — файл (PDF/NWC/IFC/DATA) или папка (DWG) |
 | `executionTimeMilliseconds` | Все статусы |
 
 Fresh skip: выход новее RVT и ≤30 дней → `done` без повторного экспорта.
@@ -99,9 +99,17 @@ Atomic write: `{path}.tmp` → rename. TaskFile удаляет AddIn (headless, 
 
 ## Команды
 
+Поддерживаемые `commandText` (Worker / TaskFile):
+
 | Команда | Статус |
 |---------|--------|
-| `PDF`, `DWG`, `NWC`, `DATA`, `IFC` | supported |
+| `PDF` | supported |
+| `DWG` | supported |
+| `NWC` | supported |
+| `IFC` | supported |
+| `DATA` | supported |
 | `BIMDOC`, `CLASHREP`, `AUTORES` | planned |
 
-Auto-dimension — только ribbon, не Worker. Unknown → `Unsupported command.`, permanent failure.
+Разбор: `Enum.TryParse<ExportType>(commandText, ignoreCase: true)` в `WorkerCommandHandler.CheckFreshResult`. Неизвестный код → `Unsupported command.`, permanent failure.
+
+Auto-dimension — только ribbon (`DIMENSION` в логах), **не** в Worker / TaskFile.

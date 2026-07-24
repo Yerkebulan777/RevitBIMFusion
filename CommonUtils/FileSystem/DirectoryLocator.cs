@@ -16,7 +16,7 @@ public static class DirectoryLocator
         ["DATA"] = "08_DATA",
     };
 
-    /// <summary>Возвращает имя подпапки экспорта для кода команды (PDF/DWG/NWC/DATA).</summary>
+    /// <summary>Возвращает имя подпапки экспорта для кода команды (PDF/DWG/NWC/IFC/DATA).</summary>
     public static bool TryGetExportFolderName(string commandText, out string folderName)
     {
         if (ExportFolderNames.TryGetValue(commandText, out string? value))

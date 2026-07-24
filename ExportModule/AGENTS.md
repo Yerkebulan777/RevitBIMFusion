@@ -37,6 +37,6 @@ PDF/DWG: temp dir first → move on full success (`SheetExportService` stops on 
 ## Add Format
 
 1. `ExportType` + `IExportProcessor`
-2. `AppServices.Initialize()` + `TaskExecutor._commandMap` + `DirectoryLocator`
-3. Update [`Docs/BimPluginContract.md`](../Docs/BimPluginContract.md)
+2. `AppServices.Initialize()` + `DirectoryLocator.ExportFolderNames`
+3. Update [`Docs/BimPluginContract.md`](../Docs/BimPluginContract.md) (`PDF`/`DWG`/`NWC`/`IFC`/`DATA`)
 4. Build `Debug.R19`, `Debug.R23`, `Debug.R26`
