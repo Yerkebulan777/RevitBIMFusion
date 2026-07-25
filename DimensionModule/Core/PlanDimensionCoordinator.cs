@@ -42,7 +42,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
 
         try
         {
-            if (!TransactionHelper.CreateTransaction(doc, "Debug dimension lines", () =>
+            if (!TransactionHelper.CreateTransaction(doc, "Create dimension chains", () =>
                 {
                     foreach ((XYZ direction, List<Element> elements) in clusters)
                     {
@@ -52,8 +52,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
                             continue;
                         }
 
-                        // Временно: рисуем отладочную линию вместо цепочки размеров.
-                        if (DimensionService.TryDrawDebugChainLine(doc, view, elements, direction, buildingCentroid, logger, out string? chainError))
+                        if (DimensionService.TryCreateChain(doc, view, elements, direction, buildingCentroid, logger, out string? chainError))
                         {
                             allDimmed.AddRange(elements);
                             chainsCreated++;
