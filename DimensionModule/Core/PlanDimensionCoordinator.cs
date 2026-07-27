@@ -12,17 +12,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
     {
         Document doc = view.Document;
 
-        FilteredElementCollector collectedElements;
-        try
-        {
-            collectedElements = PlanViewElementCollector.CollectAndPrepare(doc, view, logger);
-        }
-        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
-        {
-            return DimensionResult.Failure($"Не удалось подготовить видимость категорий для просмотра {view.Name}", logger, ex);
-        }
-
-        _ = PrepareElementVisibility(doc, view, collectedElements, logger);
+        FilteredElementCollector collectedElements = PlanViewElementCollector.CollectAndPrepare(doc, view, logger);
 
         // Шаг 1: concave hull по углам наружных граней (+ room separation); элементы скрытые на виде включены.
         List<Element> perimeter = PerimeterElementFinder.FindPerimeterElements(collectedElements, logger);
@@ -87,23 +77,6 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
 
         string failure = lastError ?? "Не удалось создать ни одной размерной цепочки.";
         return DimensionResult.Failure($"Auto-dimension produced no chains for view {view.Name}: {failure}", logger);
-    }
-
-    // Показываем скрытые элементы на виде: стены, несущие колонны и room separation,
-    // иначе размерная цепочка не сможет на них сослаться.
-    private static bool PrepareElementVisibility(Document doc, ViewPlan view, IEnumerable<Element> collectedElements, ILogger logger)
-    {
-        return TransactionHelper.CreateTransaction(doc, "Prepare element visibility for auto-dimension", () =>
-        {
-            var hiddenIds = collectedElements.Where(elem => elem.CanBeHidden(view) && elem.IsHidden(view)).Select(e => e.Id).ToList();
-
-            if (hiddenIds.Count > 0)
-            {
-                view.UnhideElements(hiddenIds);
-                logger.LogInformation("Unhidden {Count} elements in view {ViewName}", hiddenIds.Count, view.Name);
-            }
-
-        }, logger);
     }
 
 
