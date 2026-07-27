@@ -11,7 +11,7 @@ namespace DimensionModule.Services;
 /// который либо зигзагал (мусор), либо сглаживал вогнутости.</summary>
 public static class PerimeterElementFinder
 {
-    private const double GridMm = 100.0;
+    private const double GridMm = 300.0;
     private const double MarginMm = 1000.0;
     private const double MinWallThicknessMm = 100.0;
 
