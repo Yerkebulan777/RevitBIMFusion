@@ -16,6 +16,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
 
         // Шаг 1: concave hull по углам наружных граней (+ room separation); элементы скрытые на виде включены.
         List<Element> perimeter = PerimeterElementFinder.FindPerimeterElements(collectedElements, logger);
+
         XYZ buildingCentroid = PerimeterElementFinder.ComputeBuildingCentroid(collectedElements);
 
         if (perimeter.Count < 3)

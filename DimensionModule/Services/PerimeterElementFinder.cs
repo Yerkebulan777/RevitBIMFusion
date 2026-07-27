@@ -13,12 +13,12 @@ public static class PerimeterElementFinder
 {
     private const double GridMm = 100.0;
     private const double MarginMm = 1000.0;
-    // ponytail: минимальная толщина стены для участия в периметре. Тоньше — внутренние
-    // перегородки/room-separation-как-стена, они не фасад и создают ложные карманы.
     private const double MinWallThicknessMm = 100.0;
-    // ponytail: порог площади кармана. Меньше этого — балкон/щель = «снаружи» (стена периметр);
+
+    // Границаплощади кармана. Меньше этого — балкон/щель = «снаружи» (стена периметр);
     // больше — комната/двор = «внутри» (внутренняя стена). 5 м² — типичный балкон; тюнить.
     private const double MaxPocketAreaSqm = 5.0;
+
 
     public static List<Element> FindPerimeterElements(FilteredElementCollector elements, ILogger? logger = null)
     {
