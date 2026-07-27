@@ -28,6 +28,7 @@ EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Docs", "Docs", "{EC5B4593-1585-4256-9E72-EA6CF76288A2}"
 	ProjectSection(SolutionItems) = preProject
 		Docs\Architecture.md = Docs\Architecture.md
+		Docs\AutoDimension.md = Docs\AutoDimension.md
 		Docs\BimPluginContract.md = Docs\BimPluginContract.md
 		Docs\PerformanceReview.md = Docs\PerformanceReview.md
 		Docs\TODO.md = Docs\TODO.md
