@@ -34,12 +34,14 @@ public static class PerimeterElementFinder
         }
 
         double cellSize = UnitManager.MmToFoot(GridMm);
+
         (GridFloodFill grid, int promoted) = BuildGrid(walls, boxes, cellSize);
 
-        List<Element> perimeter = [];
         int wallMatched = 0;
         int matchedByPlus = 0;
         int matchedByMinus = 0;
+
+        List<Element> perimeter = [];
 
         foreach (WallInfo w in walls)
         {

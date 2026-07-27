@@ -2,14 +2,13 @@ using Autodesk.Revit.DB;
 
 namespace RevitUtils.Helpers;
 
-/// <summary>Дискретизированная занятость плана + flood-fill «снаружи».
+/// <summary>
+/// Дискретизированная занятость плана + flood-fill «снаружи».
 /// Заменяет точечный hull как фильтр периметра: периметрная стена отличается тем, что
 /// пространство за её наружной гранью соединяется с бесконечным «снаружи»; внутренняя
 /// перегородка открывается в замкнутую комнату. Flood-fill с границы сетки помечает
 /// «снаружи» все достижимые ячейки; замкнутые карманы (комнаты, колодцы) недостижимы.
-///
-/// Порядок использования: <see cref="Build"/> → <see cref="MarkRectOccupied"/>/<see cref="MarkBoxOccupied"/>
-/// → <see cref="RunFloodFill"/> → <see cref="IsOutside"/>.</summary>
+///.</summary>
 public sealed class GridFloodFill
 {
     private readonly double _invCell;
@@ -60,7 +59,7 @@ public sealed class GridFloodFill
     /// Аппроксимация bbox вместо точного повёрнутого прямоугольника.</summary>
     public void MarkRectOccupied(XYZ segStart, XYZ segEnd, double halfWidthFt)
     {
-        // ponytail: bbox футпринта вместо точного повёрнутого прямоугольника. Для тонких стен
+        // bbox футпринта вместо точного повёрнутого прямоугольника. Для тонких стен
         // (halfWidth ≪ длины) bbox ≈ прямоугольник. Потолок: очень длинные диагональные стены
         // раздуются по bbox, но на flood-fill это влияет слабо.
         double minX = Math.Min(segStart.X, segEnd.X) - halfWidthFt;
@@ -70,11 +69,14 @@ public sealed class GridFloodFill
         MarkBoxOccupied(new XYZ(minX, minY, 0), new XYZ(maxX, maxY, 0));
     }
 
-    /// <summary>Отметить axis-aligned bbox занятым (колонны/фрейминг).</summary>
+    /// <summary>
+    /// Отметить axis-aligned bbox занятым (колонны/фрейминг).
+    /// </summary>
     public void MarkBoxOccupied(XYZ min, XYZ max)
     {
         (int i0, int j0) = Snap(min);
         (int i1, int j1) = Snap(max);
+
         for (int i = Math.Max(0, i0); i <= Math.Min(Cols - 1, i1); i++)
         {
             for (int j = Math.Max(0, j0); j <= Math.Min(Rows - 1, j1); j++)
@@ -123,31 +125,36 @@ public sealed class GridFloodFill
         queue.Enqueue((i, j));
     }
 
-    /// <summary>Ячейка в точке помечена «снаружи» (достижима flood-fill с границы или малый карман).</summary>
+    /// <summary>
+    /// Ячейка в точке помечена «снаружи» (достижима flood-fill с границы или малый карман).
+    /// </summary>
     public bool IsOutside(XYZ p)
     {
         (int i, int j) = Snap(p);
         return InBounds(i, j) && _outside[i, j];
     }
 
-    /// <summary>Статус ячейки для диагностики: outside / occupied / inside / out-of-bounds.</summary>
+    /// <summary>
+    /// Статус ячейки для диагностики: outside / occupied / inside / out-of-bounds.
+    /// </summary>
     public string CellStatus(XYZ p)
     {
         (int i, int j) = Snap(p);
         return !InBounds(i, j) ? "oob" : _outside[i, j] ? "outside" : _occupied[i, j] ? "occupied" : "inside";
     }
 
-    /// <summary>Помечает «снаружи» свободные замкнутые карманы площадью &lt; maxPocketAreaFt².
+    /// <summary>
+    /// Помечает «снаружи» свободные замкнутые карманы площадью &lt; maxPocketAreaFt².
     /// Запускать ПОСЛЕ <see cref="RunFloodFill"/>. Большие комнаты/дворы остаются «внутри»;
-    /// малые балконы/щели двойных стен становятся «снаружи» → ограждающие их стены = периметр.</summary>
-    /// <param name="maxPocketAreaFt²">Порог площади кармана (футы²). Меньше — строже.</param>
-    /// <returns>Число ячеек, переведённых в «снаружи».</returns>
+    /// малые балконы/щели двойных стен становятся «снаружи» → ограждающие их стены = периметр.
+    /// </summary>
     public int PromoteSmallPockets(double maxPocketAreaFt2)
     {
         double cellArea = 1.0 / _invCell * (1.0 / _invCell);
         int maxPocketCells = Math.Max(1, (int)(maxPocketAreaFt2 / cellArea));
 
         bool[,] visited = new bool[Cols, Rows];
+
         int promoted = 0;
 
         for (int si = 0; si < Cols; si++)
@@ -169,7 +176,9 @@ public sealed class GridFloodFill
                 while (queue.Count > 0)
                 {
                     (int i, int j) = queue.Dequeue();
+
                     pocket.Add((i, j));
+
                     EnqueuePocket(queue, visited, i + 1, j);
                     EnqueuePocket(queue, visited, i - 1, j);
                     EnqueuePocket(queue, visited, i, j + 1);
@@ -201,4 +210,7 @@ public sealed class GridFloodFill
         visited[i, j] = true;
         queue.Enqueue((i, j));
     }
+
+
+
 }
