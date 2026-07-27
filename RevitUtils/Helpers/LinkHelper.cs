@@ -25,18 +25,27 @@ public static class LinkHelper
             {
                 if (activeSection == "STR")
                 {
-                    string? sectionKey = DirectoryLocator.FindSectionKey(linkType.Name);
+                    ExternalFileReference externalFileReference = linkType.GetExternalFileReference();
 
-                    if (sectionKey != null && !sectionKey.EndsWith("M"))
+                    if (externalFileReference != null)
                     {
-                        if (TryDeleteLink(doc, linkType.Id, linkType.Name, logger))
+                        ModelPath modelPath = externalFileReference.GetAbsolutePath();
+                        string linkPath = ModelPathUtils.ConvertModelPathToUserVisiblePath(modelPath);
+                        string path = DirectoryLocator.GetBaseDirectory(linkPath, out string sectionName);
+                        logger?.LogDebug("Get link section by path: {Path} -> {SectionName} ", path, sectionName);
+
+                        // Для секции КЖ удаляем все связи кроме раздела электрики (если она загружена)
+
+                        if (!RevitLinkType.IsLoaded(doc, linkType.Id) || !sectionName.Equals("ELE"))
                         {
-                            deleted++;
-                            continue;
+                            if (TryDeleteLink(doc, linkType.Id, linkType.Name, logger))
+                            {
+                                deleted++;
+                            }
                         }
                     }
                 }
-                else if (HandleUnloadedLink(doc,  linkType, logger))
+                else if (HandleUnloadedLink(doc, linkType, logger))
                 {
                     loaded++;
                 }
