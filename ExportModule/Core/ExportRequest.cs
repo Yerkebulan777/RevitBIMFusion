@@ -50,7 +50,7 @@ public sealed record ExportRequest
     {
         string baseDirectory = DirectoryLocator.GetBaseDirectory(revitFilePath, out string sectionName);
         string revitFileName = Path.GetFileNameWithoutExtension(revitFilePath);
-        bool isColorEnabled = sectionName is not "KG";
+        bool isColorEnabled = sectionName is not "STR";
 
         return new ExportRequest
         {

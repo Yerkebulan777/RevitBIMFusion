@@ -6,77 +6,65 @@ namespace RevitUtils.Helpers;
 
 public static class LinkHelper
 {
-    public static void CheckAndRemoveUnloadedLinks(Document doc, string sectionName, ILogger? logger = null)
+    public static void CheckAndRemoveUnloadedLinks(Document doc, string activeSection, ILogger? logger = null)
     {
         IList<Element> links = new FilteredElementCollector(doc).OfClass(typeof(RevitLinkType)).ToElements();
 
-        if (links.Count > 0)
+        using Transaction trans = new(doc, "CheckLinks");
+
+        int loaded = 0;
+        int deleted = 0;
+
+        _ = trans.Start();
+
+        HashSet<string> linkNames = [];
+
+        foreach (RevitLinkType linkType in links.Cast<RevitLinkType>())
         {
-            using Transaction trans = new(doc, "CheckLinks");
-
-            _ = trans.Start();
-
-            int loaded = 0;
-            int deleted = 0;
-
-            HashSet<string> seen = [];
-
-            foreach (Element element in links)
+            if (linkNames.Add(linkType.Name))
             {
-                if (element is RevitLinkType linkType)
+                if (activeSection == "STR")
                 {
-                    bool Loaded = ProcessRevitLink(doc, linkType.Id, linkType, sectionName, seen, logger);
+                    string? sectionKey = DirectoryLocator.FindSectionKey(linkType.Name);
 
-                    if (!Loaded)
+                    if (sectionKey != null && !sectionKey.EndsWith("M"))
                     {
-                        deleted++;
-                    }
-
-                    if (Loaded)
-                    {
-                        loaded++;
+                        if (TryDeleteLink(doc, linkType.Id, linkType.Name, logger))
+                        {
+                            deleted++;
+                            continue;
+                        }
                     }
                 }
+                else if (HandleUnloadedLink(doc,  linkType, logger))
+                {
+                    loaded++;
+                }
             }
-
-            _ = trans.Commit();
-
-            if (deleted > 0 || loaded > 0)
+            else if (TryDeleteLink(doc, linkType.Id, linkType.Name, logger))
             {
-                logger?.LogInformation("Link check: {Deleted} deleted, {Reloaded} loaded", deleted, loaded);
+                deleted++;
             }
         }
+
+        _ = trans.Commit();
+
+        if (deleted > 0 || loaded > 0)
+        {
+            logger?.LogInformation("Link check: {Deleted} deleted, {Loaded} loaded", deleted, loaded);
+        }
+
     }
 
 
-    private static bool ProcessRevitLink(Document doc, ElementId id, RevitLinkType linkType, string currentSection, HashSet<string> seen, ILogger? logger)
+    private static bool HandleUnloadedLink(Document doc, RevitLinkType linkType, ILogger? logger)
     {
-        string name = linkType.Name;
-
-        if (!seen.Add(name))
+        return !RevitLinkType.IsLoaded(doc, linkType.Id) && linkType.AttachmentType switch
         {
-            return !TryDeleteLink(doc, id, name, logger);
-        }
-
-        if (!RevitLinkType.IsLoaded(doc, id))
-        {
-            return linkType.AttachmentType switch
-            {
-                AttachmentType.Overlay => !TryDeleteLink(doc, id, name, logger),
-                AttachmentType.Attachment => TryReloadLink(linkType, name, logger),
-                _ => throw new InvalidOperationException("Unexpected AttachmentType: " + linkType.AttachmentType)
-            };
-        }
-
-        string? sectionKey = DirectoryLocator.FindSectionKey(name);
-
-        if (sectionKey == null || (currentSection == "KG" && !sectionKey.EndsWith("M")))
-        {
-            logger?.LogDebug("Link in section '{SectionKey}' will be deleted", sectionKey);
-            return !TryDeleteLink(doc, id, name, logger);
-        }
-
-        return true;
+            AttachmentType.Attachment => TryReloadLink(linkType, linkType.Name, logger),
+            AttachmentType.Overlay => !TryDeleteLink(doc, linkType.Id, linkType.Name, logger),
+            _ => throw new InvalidOperationException("Unexpected AttachmentType: " + linkType.AttachmentType)
+        };
     }
 
 
@@ -85,6 +73,7 @@ public static class LinkHelper
         try
         {
             LinkLoadResult result = linkType.Reload();
+
             if (result.LoadResult != LinkLoadResultType.LinkLoaded)
             {
                 logger?.LogWarning("Reload failed for '{LinkName}': {LoadResult}", linkTypeName, result.LoadResult);

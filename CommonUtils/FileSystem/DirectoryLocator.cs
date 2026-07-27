@@ -55,19 +55,21 @@ public static class DirectoryLocator
         throw new ArgumentException("Revit file path wrong.", nameof(revitFilePath));
     }
 
-
+    /// <summary>
+    /// Международный код раздела (ISO 19650-style):
+    /// </summary>
     public static string GetProjectSection(string sectionName)
     {
         return FindSectionKey(sectionName) switch
         {
-            "_AR" or "_AS" or "_APT" => "AR",
-            "_EOM" or "_EM" or "_PS" or "_SS" => "EL",
-            "_OV" or "_VK" or "_OViK" or "_OVIK" => "OVK",
-            "_KJ" or "_KR" or "_KG" => "KG",
-            _ => "BIM"
+            "_AR" or "_AS" or "_APT" => "ARC",              // Architectural 
+            "_OV" or "_VK" or "_OViK" or "_OVIK" => "MEP",  // Mechanical & Plumbing 
+            "_KJ" or "_KR" or "_KG" => "STR",               // Structural
+            "_EOM" or "_EM" => "ELE",                       // Electrical 
+            "_PS" or "_SS" => "ELV",                        // Extra-Low Voltage 
+            _ => "BIM"                                      // BIM 
         };
     }
-
 
     public static string? FindSectionKey(string sectionName)
     {
