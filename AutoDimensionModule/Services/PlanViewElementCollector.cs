@@ -17,16 +17,6 @@ public static class PlanViewElementCollector
 
     public static IList<Element> CollectAndPrepare(Document doc, ViewPlan view, ILogger? logger = null)
     {
-        // Раскрываем вид (кроп/шаблон/скрытые категории) в одной транзакции,
-        // регенерируем, собираем элементы и откатываем — вид автоматически
-        // возвращается к исходному состоянию без ручного восстановления снимка.
-        //
-        // Regenerate обязателен: view-scoped FilteredElementCollector(doc, viewId)
-        // делает только coarse-проход по видимости категории, и кэширует VG-состояние
-        // вида. После SetCategoryHidden/отвязки шаблона без Regenerate фильтр
-        // отрабатывает по старому снимку и теряет только что раскрытые категории.
-        // Element-ссылки переживают RollBack: откат отменяет только настройки вида,
-        // элементы модели не удаляются.
         if (TransactionHelper.CanCreateTransaction(doc))
         {
             using Transaction trx = new(doc);
@@ -46,6 +36,7 @@ public static class PlanViewElementCollector
             foreach (BuiltInCategory category in _categories)
             {
                 var categoryId = category.ToElementId();
+
                 if (view.CanCategoryBeHidden(categoryId) && view.GetCategoryHidden(categoryId))
                 {
                     view.SetCategoryHidden(categoryId, false);
@@ -63,4 +54,6 @@ public static class PlanViewElementCollector
 
         return [];
     }
+
+
 }
