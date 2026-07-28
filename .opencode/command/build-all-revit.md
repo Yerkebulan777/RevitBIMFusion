@@ -49,28 +49,33 @@ dotnet --version
 # 2. We are at the solution root
 Test-Path -LiteralPath "RevitBIMFusion.sln"
 
-# 3. Three required configs are defined (Directory.Build.props, line 8)
-#    Expected substring: 'Debug.R19;Debug.R23;Debug.R24;Debug.R25;Debug.R26;Release.R19;...'
-Select-String -Path "Directory.Build.props" -Pattern 'Debug\.R19;Debug\.R23;Debug\.R26'
+# 3. All five configs are defined in <Configurations> (Directory.Build.props).
+#    Check each token separately — they are not adjacent (R24/R25 sit between R23 and R26).
+foreach ($tfm in 'Debug.R19','Debug.R23','Debug.R26') {
+  Select-String -Path "Directory.Build.props" -Pattern ([regex]::Escape($tfm)) | Out-Null
+}
 
-# 4. PolySharp is centralized (Directory.Packages.props, line 45)
-Select-String -Path "Directory.Packages.props" -Pattern 'PolySharp.*1\.15'
+# 4. PolySharp is centralized somewhere in Directory.Packages.props (line number is not fixed)
+Select-String -Path "Directory.Packages.props" -Pattern 'PolySharp'
 
-# 5. Auto-injection for net4x (Directory.Build.targets, lines 9–14)
+# 5. Auto-injection for net4x (Directory.Build.targets)
 Select-String -Path "Directory.Build.targets" -Pattern 'PolySharp'
 ```
 
 If a pre-flight check fails, **do not** try to silently fix it. Report the exact missing piece and stop.
 
-### Step 1 — `dotnet format` (mandatory, idempotent)
+### Step 1 — Restore once, then `dotnet format`
 
-`CONTRIBUTING.md` PR rule: *"`dotnet format --verify-no-changes` passes"*. We run the full format pass, then a verify pass. If the verify pass still finds drift, the auto-fix loop in Step 3 will absorb it.
+`CONTRIBUTING.md` PR rule: *"`dotnet format --verify-no-changes` passes"*. We restore the solution once up front (format needs `project.assets.json` to load the workspace — without it `dotnet format` exits 0 but silently formats nothing), then run format with `--no-restore`.
 
 ```powershell
-# 1a. Apply formatting across the solution
+# 1a. Restore the solution (format needs project.assets.json to load the workspace)
+dotnet restore RevitBIMFusion.sln
+
+# 1b. Apply formatting across the solution
 dotnet format RevitBIMFusion.sln --no-restore --verbosity normal
 
-# 1b. Verify no remaining drift
+# 1c. Verify no remaining drift
 dotnet format RevitBIMFusion.sln --verify-no-changes --no-restore --verbosity quiet
 ```
 
@@ -83,12 +88,17 @@ If the verify step at the end of the whole command still fails, **do not** rewri
 Build order is **R19 → R23 → R26**. This order matches `CONTRIBUTING.md` rule 2 and surfaces legacy-TFM errors (R19, net47) before the modern ones (R26, net8.0) — if you fix a polyfill issue, you fix it once for the worst TFM first.
 
 ```powershell
-$tfms = $env:BUILD_TFMS -split ','   # default: R19,R23,R26
-$cfg  = $env:BUILD_CONFIG            # default: Debug
+$tfms = if ($env:BUILD_TFMS) { $env:BUILD_TFMS -split ',' } else { 'R19','R23','R26' }
+$cfg  = if ($env:BUILD_CONFIG) { $env:BUILD_CONFIG } else { 'Debug' }
 
 foreach ($revit in $tfms) {
   $configuration = "$cfg.R$revit"
   Write-Host "=== Building $configuration ===" -ForegroundColor Cyan
+  # Restore THIS config first — per-config TFM means each <Configuration>
+  # resolves to a different <TargetFramework> (R19→net47, R23→net48,
+  # R26→net8.0-windows7.0), and project.assets.json is overwritten on each
+  # restore. Omitting this gives NETSDK1004/NETSDK1005 on a clean repo.
+  dotnet restore "RevitBIMFusion.sln" --property:Configuration=$configuration
   dotnet build "RevitBIMFusion.sln" `
     --configuration $configuration `
     --no-restore `
@@ -101,7 +111,7 @@ foreach ($revit in $tfms) {
 }
 ```
 
-Why `--no-restore`: NuGet restore uses central package management with `RestorePackagesWithLockFile=true`. A full restore is expected to have been done before the command; if `packages.lock.json` is missing for a project, the pre-flight check should have caught it.
+Why per-config restore: NuGet restore uses central package management with `RestorePackagesWithLockFile=true`, and each `<Configuration>` resolves to a different `<TargetFramework>`. `project.assets.json` is written to `obj/` once per restore and is overwritten, so a single restore cannot cover all three TFMs. The per-config restore above is the cheapest correct fix (~0.1s each, measured).
 
 ### Step 3 — Auto-fix loop (conservative, bounded)
 

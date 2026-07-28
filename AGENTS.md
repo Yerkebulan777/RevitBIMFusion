@@ -16,7 +16,7 @@ Per-module guides: [`CLAUDE.md` → Module-Specific Documentation](CLAUDE.md#mod
 
 | Command | Description |
 |---------|-------------|
-| [`/build-all-revit`](.kilo/command/build-all-revit.md) | `dotnet format` + build `Debug.R19` → `Debug.R23` → `Debug.R26` |
+| [`/build-all-revit`](.opencode/command/build-all-revit.md) | `dotnet format` + build `Debug.R19` → `Debug.R23` → `Debug.R26` |
 
 <!-- gitnexus:start -->
 # GitNexus — Code Intelligence

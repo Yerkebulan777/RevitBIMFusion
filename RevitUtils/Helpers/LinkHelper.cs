@@ -103,7 +103,7 @@ public static class LinkHelper
     {
         try
         {
-            return doc.Delete(id).Any();
+            return doc.Delete(id).Count != 0;
         }
         catch (Exception ex)
         {

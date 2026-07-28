@@ -16,15 +16,19 @@ public static class PerimeterElementFinder
         {
             GridFloodFill grid = BuildGrid(footprints, _gridCellSize);
 
-            var matchedElementIds = new HashSet<ElementId>(1000);
+            var matchedElementIds = new HashSet<ElementId>();
 
             var perimeter = new List<Element>(1000);
 
             foreach (Footprint footprint in footprints)
             {
-                if (IsSegmentOutside(footprint, grid) && matchedElementIds.Add(footprint.Element.Id))
+                if (!matchedElementIds.Contains(footprint.Element.Id))
                 {
-                    perimeter.Add(footprint.Element);
+                    if (IsSegmentOutside(footprint, grid))
+                    {
+                        _ = matchedElementIds.Add(footprint.Element.Id);
+                        perimeter.Add(footprint.Element);
+                    }
                 }
             }
 
@@ -113,11 +117,37 @@ public static class PerimeterElementFinder
         }
     }
 
-    private static bool IsSegmentOutside(Footprint f, GridFloodFill grid)
+    private static bool IsSegmentOutside(Footprint fp, GridFloodFill grid)
     {
-        foreach ((double px, double py, double mx, double my) in ProbePoints(f, grid))
+        double dx = fp.End.X - fp.Start.X;
+        double dy = fp.End.Y - fp.Start.Y;
+        double lengthSq = (dx * dx) + (dy * dy);
+        double off = grid.StampHalfWidth(fp.HalfWidth) + grid.CellSize;
+
+        if (lengthSq < 1e-18)
         {
-            if (grid.IsOutside(px, py) || grid.IsOutside(mx, my))
+            double cx = fp.Start.X;
+            double cy = fp.Start.Y;
+            return grid.IsOutside(cx + off, cy)
+                || grid.IsOutside(cx - off, cy)
+                || grid.IsOutside(cx, cy + off)
+                || grid.IsOutside(cx, cy - off);
+        }
+
+        double length = Math.Sqrt(lengthSq);
+        double nx = -dy / length * off;
+        double ny = dx / length * off;
+        int samples = Math.Max(1, (int)(length / grid.CellSize));
+        double startX = fp.Start.X;
+        double startY = fp.Start.Y;
+
+        for (int k = 0; k < samples; k++)
+        {
+            double t = (k + 0.5) / samples;
+            double px = startX + (dx * t);
+            double py = startY + (dy * t);
+
+            if (grid.IsOutside(px + nx, py + ny) || grid.IsOutside(px - nx, py - ny))
             {
                 return true;
             }
@@ -126,40 +156,5 @@ public static class PerimeterElementFinder
         return false;
     }
 
-    private static IEnumerable<ProbePair> ProbePoints(Footprint fp, GridFloodFill grid)
-    {
-        double dx = fp.End.X - fp.Start.X;
-        double dy = fp.End.Y - fp.Start.Y;
-        double length = Math.Sqrt((dx * dx) + (dy * dy));
-        double off = grid.StampHalfWidth(fp.HalfWidth) + grid.CellSize;
-
-        if (length < 1e-9)
-        {
-            double cx = fp.Start.X;
-            double cy = fp.Start.Y;
-            yield return new ProbePair(cx + off, cy, cx - off, cy);
-            yield return new ProbePair(cx, cy + off, cx, cy - off);
-            yield break;
-        }
-
-        double nx = -dy / length * off;
-        double ny = dx / length * off;
-        int samples = Math.Max(1, (int)(length / grid.CellSize));
-
-        for (int k = 0; k < samples; k++)
-        {
-            double t = (k + 0.5) / samples;
-            double px = fp.Start.X + (dx * t);
-            double py = fp.Start.Y + (dy * t);
-            yield return new ProbePair(px + nx, py + ny, px - nx, py - ny);
-        }
-    }
-
-
     private sealed record Footprint(Element Element, XYZ Start, XYZ End, double HalfWidth);
-
-    private sealed record ProbePair(double Px, double Py, double Mx, double My);
-
-
-
 }

@@ -7,8 +7,8 @@ public sealed class GridFloodFill
     private readonly double _invCell;
     private readonly double _originX;
     private readonly double _originY;
-    private readonly bool[,] _occupied;
-    private readonly bool[,] _outside;
+    private readonly bool[] _occupied;
+    private readonly bool[] _outside;
 
     private GridFloodFill(double originX, double originY, double cellSizeFt, int cols, int rows)
     {
@@ -17,8 +17,9 @@ public sealed class GridFloodFill
         _invCell = 1.0 / cellSizeFt;
         Cols = cols;
         Rows = rows;
-        _occupied = new bool[cols, rows];
-        _outside = new bool[cols, rows];
+        int cellCount = cols * rows;
+        _occupied = new bool[cellCount];
+        _outside = new bool[cellCount];
     }
 
     public static GridFloodFill Build(XYZ min, XYZ max, double cellSizeFt, double marginFt)
@@ -39,6 +40,8 @@ public sealed class GridFloodFill
     public double CellSize => 1.0 / _invCell;
 
     public double StampHalfWidth(double halfWidthFt) => Math.Max(halfWidthFt, CellSize * 0.5);
+
+    private int CellIndex(int i, int j) => i + (j * Cols);
 
     private (int I, int J) Snap(double x, double y) => (
         (int)Math.Floor((x - _originX) * _invCell),
@@ -64,16 +67,23 @@ public sealed class GridFloodFill
         (int i1, int j1) = Snap(maxX, maxY);
 
         double halfWidthSq = halfWidth * halfWidth;
+        int cols = Cols;
 
         for (int i = Math.Max(0, i0); i <= Math.Min(Cols - 1, i1); i++)
         {
             double cx = _originX + ((i + 0.5) * cellSize);
             for (int j = Math.Max(0, j0); j <= Math.Min(Rows - 1, j1); j++)
             {
+                int index = i + (j * cols);
+                if (_occupied[index])
+                {
+                    continue;
+                }
+
                 double cy = _originY + ((j + 0.5) * cellSize);
                 if (DistancePointToSegmentSq(cx, cy, segStart.X, segStart.Y, dx, dy, lenSq) <= halfWidthSq)
                 {
-                    _occupied[i, j] = true;
+                    _occupied[index] = true;
                 }
             }
         }
@@ -95,7 +105,7 @@ public sealed class GridFloodFill
 
     public void RunFloodFill()
     {
-        var queue = new Queue<(int I, int J)>();
+        var queue = new Queue<(int I, int J)>(Math.Max(16, (Cols + Rows) * 2));
 
         for (int i = 0; i < Cols; i++)
         {
@@ -121,24 +131,36 @@ public sealed class GridFloodFill
 
     private void EnqueueIfFree(Queue<(int I, int J)> queue, int i, int j)
     {
-        if (!InBounds(i, j) || _occupied[i, j] || _outside[i, j])
+        if (!InBounds(i, j))
         {
             return;
         }
 
-        _outside[i, j] = true;
+        int index = CellIndex(i, j);
+        if (_occupied[index] || _outside[index])
+        {
+            return;
+        }
+
+        _outside[index] = true;
         queue.Enqueue((i, j));
     }
 
     public bool IsOutside(double x, double y)
     {
         (int i, int j) = Snap(x, y);
-        return InBounds(i, j) && _outside[i, j];
+        return InBounds(i, j) && _outside[CellIndex(i, j)];
     }
 
     public string CellStatus(double x, double y)
     {
         (int i, int j) = Snap(x, y);
-        return !InBounds(i, j) ? "oob" : _outside[i, j] ? "outside" : _occupied[i, j] ? "occupied" : "inside";
+        if (!InBounds(i, j))
+        {
+            return "oob";
+        }
+
+        int index = CellIndex(i, j);
+        return _outside[index] ? "outside" : _occupied[index] ? "occupied" : "inside";
     }
 }
