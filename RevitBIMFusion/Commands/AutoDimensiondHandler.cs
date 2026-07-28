@@ -1,4 +1,3 @@
-using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 using AutoDimensionModule.Core;
 using CommonUtils.Logging;
@@ -19,26 +18,26 @@ public sealed class AutoDimensiondHandler(ILogger<AutoDimensiondHandler> logger)
 
         View? view = uidoc.ActiveView;
 
-        if (view is not ViewPlan viewPlan)
+        message = $"ActiveView: {view.ViewType}.";
+
+        if (view is ViewPlan viewPlan)
         {
-            message = "Активный вид не является планом этажа.";
-            logger.LogWarning(message);
+            LogManager.Initialize(uidoc.Document.PathName, "DIMENSION");
+
+            var coordinator = new PlanDimensionCoordinator(logger);
+            DimensionResult result = coordinator.Execute(viewPlan);
+
+            if (result.IsSuccess)
+            {
+                return Result.Succeeded;
+            }
+
+            message = result.Message;
+            logger.LogWarning("Auto-dimension failed: {Reason}", result.Message);
             return Result.Failed;
         }
 
-        LogManager.Initialize(uidoc.Document.PathName, "DIMENSION");
-
-        var coordinator = new PlanDimensionCoordinator(logger);
-        DimensionResult result = coordinator.Execute(viewPlan);
-
-        if (result.IsSuccess)
-        {
-            message = string.Empty;
-            return Result.Succeeded;
-        }
-
-        message = result.Message;
-        logger.LogWarning("Auto-dimension failed: {Reason}", result.Message);
+        logger.LogWarning(message);
         return Result.Failed;
     }
 
