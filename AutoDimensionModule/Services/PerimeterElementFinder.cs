@@ -33,10 +33,7 @@ public static class PerimeterElementFinder
             {
                 perimeter.Add(w.Element);
                 wallMatched++;
-            }
-            else if (logger?.IsEnabled(LogLevel.Debug) == true)
-            {
-                LogSkippedWall(w, grid, logger);
+                continue;
             }
         }
 
@@ -151,21 +148,6 @@ public static class PerimeterElementFinder
         return matched;
     }
 
-    private static void LogSkippedWall(WallInfo w, GridFloodFill grid, ILogger logger)
-    {
-        foreach ((double px, double py, double mx, double my) in ProbePoints(w, grid))
-        {
-            logger.LogDebug(
-                "Non-perimeter wall {Id} at ({Sx:F2},{Sy:F2})-({Ex:F2},{Ey:F2}) hw={Hw:F3} probe+=({Px:F2},{Py:F2})={Ps} probe-=({Mx:F2},{My:F2})={Ms}: no probe outside",
-                w.Element.Id, w.Start.X, w.Start.Y, w.End.X, w.End.Y, w.HalfWidth,
-                px, py, grid.CellStatus(px, py), mx, my, grid.CellStatus(mx, my));
-            return;
-        }
-
-        logger.LogDebug(
-            "Non-perimeter wall {Id} at ({Sx:F2},{Sy:F2})-({Ex:F2},{Ey:F2}) hw={Hw:F3} (zero-length axis): no probe outside",
-            w.Element.Id, w.Start.X, w.Start.Y, w.End.X, w.End.Y, w.HalfWidth);
-    }
 
     private static bool TryCollectGeometry(
         FilteredElementCollector elements,
