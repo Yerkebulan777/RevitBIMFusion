@@ -10,6 +10,7 @@ public static class PerimeterElementFinder
     private static readonly double _gridCellSize = UnitManager.MmToFoot(300);
     private static readonly double _columnHalfWidth = UnitManager.MmToFoot(150);
 
+    private sealed record Footprint(Element Element, XYZ Start, XYZ End, double HalfWidth);
 
     public static List<Element> FindPerimeterElements(IList<Element> elements, ILogger? logger = null)
     {
@@ -161,6 +162,5 @@ public static class PerimeterElementFinder
         return false;
     }
 
-    private sealed record Footprint(Element Element, XYZ Start, XYZ End, double HalfWidth);
 
 }

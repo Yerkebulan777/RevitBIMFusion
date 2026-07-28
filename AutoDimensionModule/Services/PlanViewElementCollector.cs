@@ -12,6 +12,7 @@ public static class PlanViewElementCollector
         BuiltInCategory.OST_Walls,
         BuiltInCategory.OST_StructuralColumns,
         BuiltInCategory.OST_StructuralFraming,
+        BuiltInCategory.OST_RoomSeparationLines,
     ];
 
     public static IList<Element> CollectAndPrepare(Document doc, ViewPlan view, ILogger? logger = null)
