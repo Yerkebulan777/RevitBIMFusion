@@ -21,16 +21,16 @@ public static class PerimeterElementFinder
             var matchedLinearIds = new HashSet<ElementId>();
             int boxMatched = 0;
 
-            foreach (Footprint f in footprints)
+            foreach (Footprint footprint in footprints)
             {
-                switch (f.Kind)
+                switch (footprint.Kind)
                 {
-                    case FootprintKind.Linear when IsSegmentOutside(f, grid) && matchedLinearIds.Add(f.Element.Id):
-                        perimeter.Add(f.Element);
+                    case FootprintKind.Linear when IsSegmentOutside(footprint, grid) && matchedLinearIds.Add(footprint.Element.Id):
+                        perimeter.Add(footprint.Element);
                         break;
 
-                    case FootprintKind.Box when IsBoxOutside(f, grid):
-                        perimeter.Add(f.Element);
+                    case FootprintKind.Box when IsBoxOutside(footprint, grid):
+                        perimeter.Add(footprint.Element);
                         boxMatched++;
                         break;
                 }
