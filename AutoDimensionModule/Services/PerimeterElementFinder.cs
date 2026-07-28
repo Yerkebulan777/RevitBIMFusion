@@ -22,12 +22,13 @@ public static class PerimeterElementFinder
 
             foreach (Footprint footprint in footprints)
             {
-                if (!matchedElementIds.Contains(footprint.Element.Id))
+                Element element = footprint.Element;
+
+                if (!matchedElementIds.Contains(element.Id))
                 {
-                    if (IsSegmentOutside(footprint, grid))
+                    if (IsSegmentOutside(footprint, grid) && matchedElementIds.Add(element.Id))
                     {
-                        _ = matchedElementIds.Add(footprint.Element.Id);
-                        perimeter.Add(footprint.Element);
+                        perimeter.Add(element);
                     }
                 }
             }
