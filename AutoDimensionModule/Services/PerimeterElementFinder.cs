@@ -53,6 +53,8 @@ public static class PerimeterElementFinder
         double minX = double.MaxValue, minY = double.MaxValue;
         double maxX = double.MinValue, maxY = double.MinValue;
 
+        double margin = UnitManager.MmToFoot(MarginMm);
+
         foreach ((XYZ s, XYZ e, double hw) in segments)
         {
             minX = Math.Min(minX, Math.Min(s.X, e.X) - hw);
@@ -69,7 +71,6 @@ public static class PerimeterElementFinder
             maxY = Math.Max(maxY, bmax.Y);
         }
 
-        double margin = UnitManager.MmToFoot(MarginMm);
         var grid = GridFloodFill.Build(new XYZ(minX, minY, 0), new XYZ(maxX, maxY, 0), cellSize, margin);
 
         foreach ((XYZ s, XYZ e, double hw) in segments)

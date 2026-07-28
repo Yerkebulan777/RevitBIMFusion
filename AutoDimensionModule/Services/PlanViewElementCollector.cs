@@ -32,7 +32,7 @@ public static class PlanViewElementCollector
 
             foreach (BuiltInCategory category in Categories)
             {
-                ElementId categoryId = category.ToElementId();
+                var categoryId = category.ToElementId();
                 if (view.CanCategoryBeHidden(categoryId) && view.GetCategoryHidden(categoryId))
                 {
                     logger?.LogDebug("Category {Category} is hidden in view {ViewName}", category, view.Name);
