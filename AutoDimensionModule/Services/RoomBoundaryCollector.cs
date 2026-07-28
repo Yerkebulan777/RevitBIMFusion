@@ -40,10 +40,12 @@ public static class RoomBoundaryCollector
             }
         }
 
-        logger?.LogInformation(
-            "Room boundaries: {SegmentCount} segments, {SkippedRooms} rooms without boundary",
-            segments.Count,
-            skippedNoBoundary);
+        logger?.LogInformation("Границы: {SegmentCount} сегм., без контура: {SkippedRooms}", segments.Count, skippedNoBoundary);
+
+        if (segments.Count == 0 && skippedNoBoundary > 0)
+        {
+            logger?.LogWarning("Нет границ помещений — проверьте размещение Room");
+        }
 
         return segments;
     }

@@ -61,10 +61,7 @@ public static class RoomOffsetLineMerger
             merged.Add(BuildMergedLine(group));
         }
 
-        logger?.LogInformation(
-            "Room offset lines merged: {CandidateCount} → {MergedCount}",
-            candidates.Count,
-            merged.Count);
+        logger?.LogInformation("Merge: {CandidateCount} → {MergedCount}", candidates.Count, merged.Count);
 
         return merged;
     }

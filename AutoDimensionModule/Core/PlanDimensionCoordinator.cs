@@ -22,17 +22,29 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         }
 
         var rooms = GetRoomsInView(view, doc).ToList();
-        logger.LogInformation("Найдено помещений на этаже: {Count}", rooms.Count);
+        logger.LogInformation("Помещения: {Count}", rooms.Count);
+
+        if (rooms.Count == 0)
+        {
+            logger.LogWarning("Помещения на виде не найдены — размеры пропущены");
+        }
 
         List<RoomBoundarySegment> boundaries = RoomBoundaryCollector.Collect(rooms, logger);
         List<RoomOffsetLineCandidate> candidates = RoomOffsetLineBuilder.Build(boundaries, logger);
         List<RoomMergedOffsetLine> merged = RoomOffsetLineMerger.Merge(candidates, logger);
 
-        _ = TransactionHelper.CreateTransaction(doc, "Room dimensions", () =>
+        if (merged.Count == 0 && candidates.Count > 0)
         {
-            int created = RoomDimensionService.CreateChains(doc, view, merged, logger);
-            logger.LogInformation("Создано размерных цепочек в помещениях: {Count}", created);
-        }, logger);
+            logger.LogWarning("Merge не дал цепочек при {CandidateCount} кандидатах", candidates.Count);
+        }
+
+        if (!TransactionHelper.CreateTransaction(doc, "Room dimensions", () =>
+            {
+                _ = RoomDimensionService.CreateChains(doc, view, merged, logger);
+            }, logger))
+        {
+            logger.LogWarning("Транзакция размеров помещений не выполнена");
+        }
 
         new UIDocument(doc).Selection.SetElementIds([.. perimeter.Select(e => e.Id)]);
         logger.LogInformation("Выделено наружных элементов: {Count}", perimeter.Count);

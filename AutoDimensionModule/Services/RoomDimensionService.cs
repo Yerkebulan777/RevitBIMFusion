@@ -1,5 +1,6 @@
 using AutoDimensionModule.Models;
 using Autodesk.Revit.DB;
+using Autodesk.Revit.DB.Architecture;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
 
@@ -8,6 +9,23 @@ namespace AutoDimensionModule.Services;
 public static class RoomDimensionService
 {
     private const int MinReferences = 2;
+    private const double EndpointGapMm = 200.0;
+    private const double PerpendicularTolerance = 1e-6;
+
+    private static readonly double _endpointGap = UnitManager.MmToFoot(EndpointGapMm);
+
+    private static readonly SpatialElementBoundaryOptions _boundaryOptions = new()
+    {
+        SpatialElementBoundaryLocation = SpatialElementBoundaryLocation.Finish,
+    };
+
+    private enum ChainSkipReason
+    {
+        Success,
+        ZeroLength,
+        FewReferences,
+        ApiFailed,
+    }
 
     public static int CreateChains(
         Document doc,
@@ -16,30 +34,46 @@ public static class RoomDimensionService
         ILogger? logger = null)
     {
         int created = 0;
-        int skipped = 0;
+        int skippedFewRefs = 0;
+        int skippedZeroLength = 0;
+        int skippedApi = 0;
 
         foreach (RoomMergedOffsetLine mergedLine in mergedLines)
         {
-            if (TryCreateChain(doc, view, mergedLine, logger))
+            switch (TryCreateChain(doc, view, mergedLine, logger))
             {
-                created++;
-            }
-            else
-            {
-                skipped++;
+                case ChainSkipReason.ZeroLength:
+                    skippedZeroLength++;
+                    break;
+                case ChainSkipReason.FewReferences:
+                    skippedFewRefs++;
+                    break;
+                case ChainSkipReason.ApiFailed:
+                    skippedApi++;
+                    break;
+                default:
+                    created++;
+                    break;
             }
         }
 
-        if (skipped > 0)
+        logger?.LogInformation("Размеры помещений: {Created}/{Total}", created, mergedLines.Count);
+
+        if (skippedFewRefs + skippedZeroLength + skippedApi > 0)
         {
-            logger?.LogWarning("Room dimensions skipped: {Skipped}", skipped);
+            logger?.LogWarning(
+                "Пропуск: refs<{MinReferences}={FewRefs}, длина=0={ZeroLength}, API={ApiFailed}",
+                MinReferences,
+                skippedFewRefs,
+                skippedZeroLength,
+                skippedApi);
         }
 
         return created;
     }
 
 
-    private static bool TryCreateChain(
+    private static ChainSkipReason TryCreateChain(
         Document doc,
         View view,
         RoomMergedOffsetLine mergedLine,
@@ -47,32 +81,27 @@ public static class RoomDimensionService
     {
         if (!TryBuildDimensionLine(view, mergedLine, out Line dimLine))
         {
-            return false;
+            return ChainSkipReason.ZeroLength;
         }
 
         ReferenceArray references = CollectReferences(doc, mergedLine);
 
         if (references.Size < MinReferences)
         {
-            logger?.LogDebug(
-                "Room dimension skipped: {ReferenceCount} references (need {MinReferences}), along [{AlongMin:F2},{AlongMax:F2}]",
-                references.Size,
-                MinReferences,
-                mergedLine.AlongMin,
-                mergedLine.AlongMax);
-
-            return false;
+            return ChainSkipReason.FewReferences;
         }
 
-        _ = doc.Create.NewDimension(view, dimLine, references);
+        try
+        {
+            _ = doc.Create.NewDimension(view, dimLine, references);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+        {
+            logger?.LogDebug(ex, "NewDimension: {Refs} refs, {Length:F2} ft", references.Size, dimLine.Length);
+            return ChainSkipReason.ApiFailed;
+        }
 
-        logger?.LogDebug(
-            "Created room dimension: {ReferenceCount} refs, length {Length:F2} ft, rooms {RoomCount}",
-            references.Size,
-            dimLine.Length,
-            mergedLine.Rooms.Count);
-
-        return true;
+        return ChainSkipReason.Success;
     }
 
 
@@ -105,6 +134,29 @@ public static class RoomDimensionService
         var seenWalls = new HashSet<ElementId>();
         XYZ direction = mergedLine.Direction;
 
+        AddParallelWallReferences(doc, mergedLine, direction, entries, seenWalls);
+        AddPerpendicularWallReferences(doc, mergedLine, direction, entries, seenWalls);
+
+        entries.Sort((left, right) => left.Projection.CompareTo(right.Projection));
+
+        ReferenceArray references = new();
+
+        foreach ((Reference reference, _) in entries)
+        {
+            references.Append(reference);
+        }
+
+        return references;
+    }
+
+
+    private static void AddParallelWallReferences(
+        Document doc,
+        RoomMergedOffsetLine mergedLine,
+        XYZ direction,
+        List<(Reference Reference, double Projection)> entries,
+        HashSet<ElementId> seenWalls)
+    {
         foreach (BoundarySegmentRef segmentRef in mergedLine.Segments)
         {
             if (segmentRef.BoundaryElementId == ElementId.InvalidElementId)
@@ -131,30 +183,96 @@ public static class RoomDimensionService
 
             XYZ roomCentroid = GeometryHelper.CalculateRoomCentroid(segmentRef.Room);
 
-            if (!TryPickInteriorFace(wall, roomCentroid, out Reference? faceReference, out double projection))
+            if (!TryPickInteriorFace(wall, roomCentroid, wallLine.Direction.Normalize(), out Reference? faceReference, out double projection))
             {
+                seenWalls.Remove(wall.Id);
                 continue;
             }
 
             entries.Add((faceReference, projection));
         }
+    }
 
-        entries.Sort((left, right) => left.Projection.CompareTo(right.Projection));
 
-        ReferenceArray references = new();
-
-        foreach ((Reference reference, _) in entries)
+    private static void AddPerpendicularWallReferences(
+        Document doc,
+        RoomMergedOffsetLine mergedLine,
+        XYZ direction,
+        List<(Reference Reference, double Projection)> entries,
+        HashSet<ElementId> seenWalls)
+    {
+        foreach (Room room in mergedLine.Rooms)
         {
-            references.Append(reference);
-        }
+            IList<IList<BoundarySegment>>? loops = room.GetBoundarySegments(_boundaryOptions);
 
-        return references;
+            if (loops is null)
+            {
+                continue;
+            }
+
+            XYZ roomCentroid = GeometryHelper.CalculateRoomCentroid(room);
+
+            foreach (IList<BoundarySegment> loop in loops)
+            {
+                foreach (BoundarySegment boundarySegment in loop)
+                {
+                    if (boundarySegment.ElementId == ElementId.InvalidElementId)
+                    {
+                        continue;
+                    }
+
+                    Element? element = doc.GetElement(boundarySegment.ElementId);
+
+                    if (element is not Wall wall || !seenWalls.Add(wall.Id))
+                    {
+                        continue;
+                    }
+
+                    if (wall.Location is not LocationCurve { Curve: Line wallLine })
+                    {
+                        seenWalls.Remove(wall.Id);
+                        continue;
+                    }
+
+                    XYZ wallDirection = wallLine.Direction.Normalize();
+
+                    if (!VectorHelper.IsPerpendicular(wallDirection, direction, PerpendicularTolerance))
+                    {
+                        seenWalls.Remove(wall.Id);
+                        continue;
+                    }
+
+                    XYZ start = wallLine.GetEndPoint(0);
+                    XYZ end = wallLine.GetEndPoint(1);
+                    double wallAlongMin = Math.Min(start.DotProduct(direction), end.DotProduct(direction));
+                    double wallAlongMax = Math.Max(start.DotProduct(direction), end.DotProduct(direction));
+
+                    if (wallAlongMax < mergedLine.AlongMin - _endpointGap ||
+                        wallAlongMin > mergedLine.AlongMax + _endpointGap)
+                    {
+                        seenWalls.Remove(wall.Id);
+                        continue;
+                    }
+
+                    if (!TryPickInteriorFace(wall, roomCentroid, direction, out Reference? faceReference, out _))
+                    {
+                        seenWalls.Remove(wall.Id);
+                        continue;
+                    }
+
+                    XYZ mid = wallLine.Evaluate(0.5, true);
+                    double projection = mid.DotProduct(direction);
+                    entries.Add((faceReference, projection));
+                }
+            }
+        }
     }
 
 
     private static bool TryPickInteriorFace(
         Wall wall,
         XYZ roomCentroid,
+        XYZ sortDirection,
         out Reference faceReference,
         out double projection)
     {
@@ -166,7 +284,6 @@ public static class RoomDimensionService
             return false;
         }
 
-        XYZ direction = wallLine.Direction.Normalize();
         XYZ mid = wallLine.Evaluate(0.5, true);
         XYZ toRoom = roomCentroid - mid;
         bool roomOnOrientationSide = wall.Orientation.DotProduct(toRoom) >= 0;
@@ -179,19 +296,20 @@ public static class RoomDimensionService
             ? ShellLayerType.Interior
             : ShellLayerType.Exterior;
 
-        if (TryFirstFace(wall, preferredLayer, direction, out faceReference, out projection))
+        if (TryFirstFace(wall, preferredLayer, sortDirection, wallLine, out faceReference, out projection))
         {
             return true;
         }
 
-        return TryFirstFace(wall, fallbackLayer, direction, out faceReference, out projection);
+        return TryFirstFace(wall, fallbackLayer, sortDirection, wallLine, out faceReference, out projection);
     }
 
 
     private static bool TryFirstFace(
         Wall wall,
         ShellLayerType layer,
-        XYZ direction,
+        XYZ sortDirection,
+        Line wallLine,
         out Reference faceReference,
         out double projection)
     {
@@ -205,14 +323,9 @@ public static class RoomDimensionService
             return false;
         }
 
-        if (wall.Location is not LocationCurve { Curve: Line wallLine })
-        {
-            return false;
-        }
-
         XYZ start = wallLine.GetEndPoint(0);
         XYZ end = wallLine.GetEndPoint(1);
-        projection = Math.Min(start.DotProduct(direction), end.DotProduct(direction));
+        projection = Math.Min(start.DotProduct(sortDirection), end.DotProduct(sortDirection));
         faceReference = faces[0];
         return true;
     }

@@ -23,7 +23,12 @@ public static class RoomOffsetLineBuilder
             }
         }
 
-        logger?.LogInformation("Room offset line candidates: {Count}", candidates.Count);
+        logger?.LogInformation("Линии отступа: {Count} кандидатов", candidates.Count);
+
+        if (candidates.Count == 0 && boundaries.Count > 0)
+        {
+            logger?.LogWarning("Кандидаты линий не построены из {BoundaryCount} сегментов", boundaries.Count);
+        }
         return candidates;
     }
 
