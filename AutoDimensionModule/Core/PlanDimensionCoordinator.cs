@@ -43,17 +43,14 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
 
     private static IEnumerable<Room> GetRoomsInView(ViewPlan view, Document doc)
     {
-        var collector = new FilteredElementCollector(doc, view.Id);
-        collector = collector.OfClass(typeof(Room)).WherePasses(new RoomFilter());
+        FilteredElementCollector collector = new FilteredElementCollector(doc, view.Id)
+            .OfClass(typeof(SpatialElement)).WherePasses(new RoomFilter());
 
-        foreach (Room room in collector.Cast<Room>())
+        foreach (SpatialElement spatialElement in collector.Cast<SpatialElement>())
         {
-            if (room.Location is LocationPoint)
+            if (spatialElement is Room { Location: LocationPoint, Area: > 0 } room)
             {
-                if (room.Area > 0)
-                {
-                    yield return room;
-                }
+                yield return room;
             }
         }
     }
