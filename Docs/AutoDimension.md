@@ -14,7 +14,7 @@
 flowchart LR
   A[PlanViewElementCollector] --> B[PerimeterElementFinder]
   B --> C[Selection.SetElementIds]
-  A --> D[RoomBoundaryCollector]
+  R[GetRoomsInView<br/>doc-wide по GenLevel] --> D[RoomBoundaryCollector]
   D --> E[RoomOffsetLineBuilder]
   E --> F[RoomOffsetLineMerger]
   F --> G[RoomDimensionService]
@@ -25,9 +25,16 @@ flowchart LR
 ## Шаг 0 — сбор геометрии (`PlanViewElementCollector`)
 
 По **активному виду** (`CollectElements(view.Id)` + категории), **без** фильтра по `GenLevel`.
-Перед сбором команда отключает crop box (`CropBoxActive = false`) — иначе элементы за
+Перед сбором команда **временно** отключает crop box (`CropBoxActive = false`) — иначе элементы за
 пределами обрезки не попадают в `CollectElements(view.Id)`. Скрытые на виде элементы при
 этом всё равно участвуют в разметке grid и могут попасть в периметр.
+
+**Откат VG к исходному состоянию.** Для надёжного сбора периметра `CollectAndPrepare`
+временно (на время сбора) открывает скрытые категории из `_categories` и снимает шаблон вида.
+Сразу после `CollectElements` состояние возвращается обратно в отдельной транзакции
+`Restore view after auto-dimension`: скрывает категории, возвращает `ViewTemplateId` и
+`CropBoxActive`. Геометрия, границы помещений и размеры работают с моделью, а не с VG,
+поэтому восстановление состояния вида не влияет на результат.
 
 Сбор не фильтрует по толщине/форме — решение «фасад/не фасад» принимает только
 классификатор (шаг 1), не сборщик: тонкие, дуговые, витражные стены все штампуются в grid.
@@ -56,9 +63,12 @@ Grid + flood-fill «снаружи». Периметрная стена отли
 
 ## Шаг 2 — размеры в помещениях
 
-Помещения на виде (`Room`, `Area > 0`, `LocationPoint`) → `GetBoundarySegments(Finish)` →
-линии отступа **500 мм** внутрь от finish-границы вдоль каждого граничного отрезка → merge →
-`doc.Create.NewDimension`.
+Помещения собираются **по документу** (`FilteredElementCollector(doc)` + `RoomFilter` +
+`ElementLevelFilter(view.GenLevel)`), а не view-scoped — поэтому видимость категории
+Помещения, Phase Filter и настройки VG на этот сбор **не влияют**. Отбираются только
+`Room` с `LocationPoint` и `Area > 0` (неразмещённые и Not Enclosed отбрасываются).
+Далее: `GetBoundarySegments(Finish)` → линии отступа **500 мм** внутрь от finish-границы
+вдоль каждого граничного отрезка → merge → `doc.Create.NewDimension`.
 
 | Подшаг | Класс | Действие |
 |--------|-------|----------|
@@ -101,7 +111,7 @@ Cross-room merge: соседние помещения (общий `ElementId` г
 
 ## Ограничения
 
-- Только активный вид; сбор по `view.Id`, не по `GenLevel`.
+- Периметр собирается по активному виду (`view.Id`), помещения — по документу с фильтром по `view.GenLevel`.
 - `OST_RoomSeparationLines` участвуют в grid (как `LocationCurve`, `halfWidth = 0`); в выделение попадают только линии с пробой «снаружи». Элементы из связей не собираются.
 - Кривые стены тесселируются и участвуют в выделении периметра наравне с прямыми; расстановка размеров по ним — только после восстановления `DimensionService`.
 - **Стена, обе стороны которой смотрят в замкнутое пространство, периметром не считается** — следствие топологического инварианта (лоджия/атриум/двор, запечатанный витражом).
@@ -151,6 +161,7 @@ Cross-room merge: соседние помещения (общий `ElementId` г
 
 - Пропуски на виде → скрытые стены в логе `PlanViewElementCollector`, crop box отключён.
 - Ложные interior/exterior → `MarginMm`/`GridMm` или «Известные дефекты» выше.
+- `Помещения: 0` в логе → помещения не на `view.GenLevel`, либо неразмещены/Not Enclosed (`Area == 0`). Видимость категории и Phase Filter на этот сбор не влияют (сбор doc-wide).
 
 ## Константы
 

@@ -17,6 +17,21 @@ public static class PlanViewElementCollector
 
     public static IList<Element> CollectAndPrepare(Document doc, ViewPlan view, ILogger? logger = null)
     {
+        // Снимок исходного состояния вида: видимость категорий нужна только для
+        // надёжного сбора периметра. После коллекции откатываем — геометрия,
+        // границы помещений и размеры работают с моделью, а не с VG вида.
+        bool cropBoxWasActive = view.CropBoxActive;
+        ElementId templateId = view.ViewTemplateId;
+        var hiddenCategories = new List<ElementId>();
+        foreach (BuiltInCategory category in _categories)
+        {
+            ElementId categoryId = category.ToElementId();
+            if (view.CanCategoryBeHidden(categoryId) && view.GetCategoryHidden(categoryId))
+            {
+                hiddenCategories.Add(categoryId);
+            }
+        }
+
         TransactionHelper.CreateTransaction(doc, "Prepare view for auto-dimension", () =>
         {
             if (view.CropBoxActive)
@@ -31,17 +46,36 @@ public static class PlanViewElementCollector
                 logger?.LogDebug("View template removed from view {ViewName}", view.Name);
             }
 
-            foreach (BuiltInCategory category in _categories)
+            foreach (ElementId categoryId in hiddenCategories)
             {
-                var categoryId = category.ToElementId();
-                if (view.CanCategoryBeHidden(categoryId) && view.GetCategoryHidden(categoryId))
-                {
-                    logger?.LogDebug("Category {Category} is hidden in view {ViewName}", category, view.Name);
-                    view.SetCategoryHidden(categoryId, false);
-                }
+                view.SetCategoryHidden(categoryId, false);
+                logger?.LogDebug("Category unhidden in view {ViewName}", view.Name);
             }
         }, logger);
 
-        return doc.CollectElements(view.Id).WherePasses(new ElementMulticategoryFilter([.. _categories])).ToElements();
+        IList<Element> collected = doc.CollectElements(view.Id)
+            .WherePasses(new ElementMulticategoryFilter([.. _categories]))
+            .ToElements();
+
+        // Откат к исходному состоянию — видимость/кроп/шаблон больше не нужны.
+        TransactionHelper.CreateTransaction(doc, "Restore view after auto-dimension", () =>
+        {
+            foreach (ElementId categoryId in hiddenCategories)
+            {
+                view.SetCategoryHidden(categoryId, true);
+            }
+
+            if (templateId != ElementId.InvalidElementId)
+            {
+                view.ViewTemplateId = templateId;
+            }
+
+            if (cropBoxWasActive && !view.CropBoxActive)
+            {
+                view.CropBoxActive = true;
+            }
+        }, logger);
+
+        return collected;
     }
 }
