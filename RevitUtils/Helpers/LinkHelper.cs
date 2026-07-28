@@ -33,14 +33,14 @@ public static class LinkHelper
                     {
                         if (TryDeleteLink(doc, linkType.Id, linkType.Name, logger))
                         {
-
+                            // Successfully deleted the link
                         }
                     }
                 }
             }
             else if (HandleUnloadedLink(doc, linkType, logger))
             {
-
+                // Successfully handled the unloaded link
             }
         }
 
