@@ -158,39 +158,44 @@ public static class PerimeterElementFinder
 
         foreach (Element element in collector)
         {
-            switch (element.Location)
+            switch (element)
             {
-                case LocationCurve { Curve: Line line } when element is Wall wall:
-                    footprints.Add(Footprint.Linear(element, line.GetEndPoint(0), line.GetEndPoint(1), wall.Width * 0.5));
+                case Wall wall:
+                    AddWallFootprints(wall, footprints);
                     break;
 
-                case LocationCurve { Curve: Curve curve } when element is Wall wall:
-                    AddTessellated(element, curve, wall.Width * 0.5, footprints);
+                case FamilyInstance { SuperComponent: null, Location: LocationPoint } familyInstance:
+                    AddFamilyInstanceBoxFootprint(familyInstance, footprints);
                     break;
 
-                case LocationCurve { Curve: Line line }:
-                    footprints.Add(Footprint.Linear(element, line.GetEndPoint(0), line.GetEndPoint(1), 0));
-                    break;
-
-                case LocationCurve { Curve: Curve curve }:
-                    AddTessellated(element, curve, 0, footprints);
-                    break;
-
-                case LocationPoint when element is FamilyInstance famInstance && famInstance.SuperComponent is null:
-                    BoundingBoxXYZ? bbox = famInstance.get_BoundingBox(null);
-                    if (bbox is not null)
-                    {
-                        footprints.Add(Footprint.Box(
-                            element,
-                            new XYZ(bbox.Min.X, bbox.Min.Y, 0),
-                            new XYZ(bbox.Max.X, bbox.Max.Y, 0)));
-                    }
-
+                case Element { Location: LocationCurve { Curve: Curve curve } } linearElement:
+                    AddTessellated(linearElement, curve, halfWidth: 0, footprints);
                     break;
             }
         }
 
         return footprints.Exists(f => f.Kind is FootprintKind.Linear or FootprintKind.Box);
+    }
+
+    private static void AddWallFootprints(Wall wall, List<Footprint> footprints)
+    {
+        if (wall.Location is LocationCurve { Curve: Curve curve })
+        {
+            AddTessellated(wall, curve, wall.Width * 0.5, footprints);
+        }
+    }
+
+    private static void AddFamilyInstanceBoxFootprint(FamilyInstance familyInstance, List<Footprint> footprints)
+    {
+        BoundingBoxXYZ? bbox = familyInstance.get_BoundingBox(null);
+
+        if (bbox is not null)
+        {
+            footprints.Add(Footprint.Box(
+                familyInstance,
+                new XYZ(bbox.Min.X, bbox.Min.Y, 0),
+                new XYZ(bbox.Max.X, bbox.Max.Y, 0)));
+        }
     }
 
     private static void AddTessellated(Element element, Curve curve, double halfWidth, List<Footprint> footprints)
@@ -211,11 +216,9 @@ public static class PerimeterElementFinder
 
     private sealed record Footprint(Element Element, XYZ Start, XYZ End, double HalfWidth, FootprintKind Kind)
     {
-        public static Footprint Linear(Element element, XYZ start, XYZ end, double halfWidth) =>
-            new(element, start, end, halfWidth, FootprintKind.Linear);
+        public static Footprint Linear(Element element, XYZ start, XYZ end, double halfWidth) => new(element, start, end, halfWidth, FootprintKind.Linear);
 
-        public static Footprint Box(Element element, XYZ min, XYZ max) =>
-            new(element, min, max, 0, FootprintKind.Box);
+        public static Footprint Box(Element element, XYZ min, XYZ max) => new(element, min, max, 0, FootprintKind.Box);
     }
 
     private sealed record ProbePair(double Px, double Py, double Mx, double My);
