@@ -16,9 +16,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
 
         if (perimeter.Count == 0)
         {
-            const string message = "Наружные элементы периметра не найдены.";
-            logger.LogWarning(message);
-            return DimensionResult.Failure(message);
+            return DimensionResult.Failure("Наружные элементы периметра не найдены.");
         }
 
         logger.LogInformation("Найдено помещений на этаже: {Count}", GetRoomsInView(view, doc).Count());
