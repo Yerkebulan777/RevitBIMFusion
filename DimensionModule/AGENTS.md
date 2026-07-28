@@ -29,7 +29,9 @@ Services/DimensionService.cs         — chain per cluster (OffsetMm = 1000 mm)
 - Room separation **игнорируется** полностью (не в grid, не в периметр)
 - Perimeter = grid + flood-fill «снаружи» (`GridFloodFill`): стена периметрная iff probe-ячейка за её `Orientation`-гранью достижима flood-fill с границы сетки. Не зависит от формы здания (L/балкон/двор); внутренние перегородки отбрасываются автоматически (комната недостижима)
 - Chain line side = building centroid + `GetSideFaces` (not first wall `Orientation`)
-- Кривые стены не размечаются в `WallCollinearClusterer` (только `Line`); в grid их футпринт аппроксимируется bbox
+- Кривые стены не размечаются в `WallCollinearClusterer` (только `Line`); в grid их футпринт тесселлируется (`Curve.Tessellate()`) в seal-only отрезки — запечатывают grid, не участвуют в классификации
+- `MarkRectOccupied` штампует истинную форму (дистанция-до-отрезка = капсула), не bbox; нет фильтра по толщине стены — тонкие/безтолщинные (curtain wall) тоже запечатывают grid (min halfWidth = cellSize/2)
+- План устранения оставшихся дефектов классификации: [`Docs/ExteriorWallDetection.md`](../Docs/ExteriorWallDetection.md)
 
 ## Add Parameter
 

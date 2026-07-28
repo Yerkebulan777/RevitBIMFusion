@@ -55,18 +55,57 @@ public sealed class GridFloodFill
 
     private bool InBounds(int i, int j) => i >= 0 && j >= 0 && i < Cols && j < Rows;
 
-    /// <summary>Отметить прямоугольный футпринт стены (axis ± halfWidth) занятым.
-    /// Аппроксимация bbox вместо точного повёрнутого прямоугольника.</summary>
+    /// <summary>Отметить занятой истинную форму футпринта стены: отрезок оси, раздутый на halfWidth
+    /// (капсула — прямоугольник + скруглённые торцы). Клетка занята iff её центр в пределах halfWidth
+    /// от отрезка. Заменяет axis-aligned bbox, который на диагональных стенах раздувался до ×√2 и
+    /// хоронил соседние ячейки/пробы (см. Docs/ExteriorWallDetection.md, дефект D1).
+    /// halfWidthFt поднимается минимум до половины ячейки — тонкая/безтолщинная стена (curtain wall,
+    /// framing) всё равно запечатывает ≥1 ячейку и не создаёт дыру в оболочке (дефект D2).</summary>
     public void MarkRectOccupied(XYZ segStart, XYZ segEnd, double halfWidthFt)
     {
-        // bbox футпринта вместо точного повёрнутого прямоугольника. Для тонких стен
-        // (halfWidth ≪ длины) bbox ≈ прямоугольник. Потолок: очень длинные диагональные стены
-        // раздуются по bbox, но на flood-fill это влияет слабо.
-        double minX = Math.Min(segStart.X, segEnd.X) - halfWidthFt;
-        double maxX = Math.Max(segStart.X, segEnd.X) + halfWidthFt;
-        double minY = Math.Min(segStart.Y, segEnd.Y) - halfWidthFt;
-        double maxY = Math.Max(segStart.Y, segEnd.Y) + halfWidthFt;
-        MarkBoxOccupied(new XYZ(minX, minY, 0), new XYZ(maxX, maxY, 0));
+        double cellSize = 1.0 / _invCell;
+        double halfWidth = Math.Max(halfWidthFt, cellSize * 0.5);
+
+        double dx = segEnd.X - segStart.X;
+        double dy = segEnd.Y - segStart.Y;
+        double lenSq = (dx * dx) + (dy * dy);
+
+        double minX = Math.Min(segStart.X, segEnd.X) - halfWidth;
+        double maxX = Math.Max(segStart.X, segEnd.X) + halfWidth;
+        double minY = Math.Min(segStart.Y, segEnd.Y) - halfWidth;
+        double maxY = Math.Max(segStart.Y, segEnd.Y) + halfWidth;
+
+        (int i0, int j0) = Snap(new XYZ(minX, minY, 0));
+        (int i1, int j1) = Snap(new XYZ(maxX, maxY, 0));
+
+        double halfWidthSq = halfWidth * halfWidth;
+
+        for (int i = Math.Max(0, i0); i <= Math.Min(Cols - 1, i1); i++)
+        {
+            double cx = _originX + ((i + 0.5) * cellSize);
+            for (int j = Math.Max(0, j0); j <= Math.Min(Rows - 1, j1); j++)
+            {
+                double cy = _originY + ((j + 0.5) * cellSize);
+                if (DistancePointToSegmentSq(cx, cy, segStart.X, segStart.Y, dx, dy, lenSq) <= halfWidthSq)
+                {
+                    _occupied[i, j] = true;
+                }
+            }
+        }
+    }
+
+    private static double DistancePointToSegmentSq(double px, double py, double ax, double ay, double dx, double dy, double lenSq)
+    {
+        if (lenSq < 1e-18)
+        {
+            double ex0 = px - ax, ey0 = py - ay;
+            return (ex0 * ex0) + (ey0 * ey0);
+        }
+
+        double t = Math.Max(0.0, Math.Min(1.0, (((px - ax) * dx) + ((py - ay) * dy)) / lenSq));
+        double ex = px - (ax + (t * dx));
+        double ey = py - (ay + (t * dy));
+        return (ex * ex) + (ey * ey);
     }
 
     /// <summary>

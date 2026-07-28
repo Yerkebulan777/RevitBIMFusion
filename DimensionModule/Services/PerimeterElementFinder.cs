@@ -1,5 +1,6 @@
 using Autodesk.Revit.DB;
 using Microsoft.Extensions.Logging;
+using Nice3point.Revit.Extensions;
 using RevitUtils.Helpers;
 
 namespace DimensionModule.Services;
@@ -13,7 +14,6 @@ public static class PerimeterElementFinder
 {
     private const double GridMm = 300.0;
     private const double MarginMm = 1000.0;
-    private const double MinWallThicknessMm = 100.0;
 
     // Границаплощади кармана. Меньше этого — балкон/щель = «снаружи» (стена периметр);
     // больше — комната/двор = «внутри» (внутренняя стена). 5 м² — типичный балкон; тюнить.
@@ -24,8 +24,9 @@ public static class PerimeterElementFinder
     {
         List<WallInfo> walls = [];
         List<(Element Element, XYZ Min, XYZ Max)> boxes = [];
+        List<(XYZ Start, XYZ End, double HalfWidth)> sealOnlySegments = [];
 
-        CollectGeometry(elements, walls, boxes);
+        CollectGeometry(elements, walls, boxes, sealOnlySegments);
 
         if (walls.Count == 0 && boxes.Count == 0)
         {
@@ -35,7 +36,7 @@ public static class PerimeterElementFinder
 
         double cellSize = UnitManager.MmToFoot(GridMm);
 
-        (GridFloodFill grid, int promoted) = BuildGrid(walls, boxes, cellSize);
+        (GridFloodFill grid, int promoted) = BuildGrid(walls, boxes, sealOnlySegments, cellSize);
 
         int wallMatched = 0;
         int matchedByPlus = 0;
@@ -69,24 +70,30 @@ public static class PerimeterElementFinder
         int boxMatched = ClassifyBoxes(boxes, grid, cellSize, perimeter);
 
         logger?.LogInformation(
-            "Perimeter elements: {Perimeter} ({WallMatched}/{Walls} walls [+{Plus}/-{Minus} sides], {BoxMatched}/{Boxes} boxes), grid {Cols}x{Rows}, pockets promoted {Promoted} cells (<{PocketSqm:F1}m²)",
-            perimeter.Count, wallMatched, walls.Count, matchedByPlus, matchedByMinus, boxMatched, boxes.Count, grid.Cols, grid.Rows, promoted, MaxPocketAreaSqm);
+            "Perimeter elements: {Perimeter} ({WallMatched}/{Walls} walls [+{Plus}/-{Minus} sides], {BoxMatched}/{Boxes} boxes, {SealOnly} seal-only segments), grid {Cols}x{Rows}, pockets promoted {Promoted} cells (<{PocketSqm:F1}m²)",
+            perimeter.Count, wallMatched, walls.Count, matchedByPlus, matchedByMinus, boxMatched, boxes.Count, sealOnlySegments.Count, grid.Cols, grid.Rows, promoted, MaxPocketAreaSqm);
 
         return perimeter;
     }
 
-    /// <summary>Строит grid: bbox футпринтов → занятость стен/боксов → flood-fill → promote малых карманов.</summary>
+    /// <summary>Строит grid: bbox футпринтов → занятость стен/боксов/seal-only сегментов → flood-fill →
+    /// promote малых карманов. seal-only сегменты (дуговые/сплайновые стены и каркас — тесселлированные
+    /// в отрезки) только запечатывают растр; в классификации (<see cref="IsWallOutside"/>) не участвуют.</summary>
     private static (GridFloodFill Grid, int Promoted) BuildGrid(
-        List<WallInfo> walls, List<(Element Element, XYZ Min, XYZ Max)> boxes, double cellSize)
+        List<WallInfo> walls, List<(Element Element, XYZ Min, XYZ Max)> boxes,
+        List<(XYZ Start, XYZ End, double HalfWidth)> sealOnlySegments, double cellSize)
     {
+        IEnumerable<(XYZ Start, XYZ End, double HalfWidth)> segments =
+            walls.Select(w => (w.Start, w.End, w.HalfWidth)).Concat(sealOnlySegments);
+
         double minX = double.MaxValue, minY = double.MaxValue;
         double maxX = double.MinValue, maxY = double.MinValue;
-        foreach (WallInfo w in walls)
+        foreach ((XYZ s, XYZ e, double hw) in segments)
         {
-            minX = Math.Min(minX, Math.Min(w.Start.X, w.End.X) - w.HalfWidth);
-            minY = Math.Min(minY, Math.Min(w.Start.Y, w.End.Y) - w.HalfWidth);
-            maxX = Math.Max(maxX, Math.Max(w.Start.X, w.End.X) + w.HalfWidth);
-            maxY = Math.Max(maxY, Math.Max(w.Start.Y, w.End.Y) + w.HalfWidth);
+            minX = Math.Min(minX, Math.Min(s.X, e.X) - hw);
+            minY = Math.Min(minY, Math.Min(s.Y, e.Y) - hw);
+            maxX = Math.Max(maxX, Math.Max(s.X, e.X) + hw);
+            maxY = Math.Max(maxY, Math.Max(s.Y, e.Y) + hw);
         }
 
         foreach ((_, XYZ bmin, XYZ bmax) in boxes)
@@ -101,9 +108,9 @@ public static class PerimeterElementFinder
         var grid = GridFloodFill.Build(
             new XYZ(minX, minY, 0), new XYZ(maxX, maxY, 0), cellSize, margin);
 
-        foreach (WallInfo w in walls)
+        foreach ((XYZ s, XYZ e, double hw) in segments)
         {
-            grid.MarkRectOccupied(w.Start, w.End, w.HalfWidth);
+            grid.MarkRectOccupied(s, e, hw);
         }
 
         foreach ((_, XYZ bmin, XYZ bmax) in boxes)
@@ -187,31 +194,45 @@ public static class PerimeterElementFinder
             w.Orientation?.X ?? 0, w.Orientation?.Y ?? 0, probeInfo);
     }
 
+    private static readonly ElementId _roomSeparationCategoryId = BuiltInCategory.OST_RoomSeparationLines.ToElementId();
+
+    /// <summary>Сбор без фильтров по толщине/форме (Docs/ExteriorWallDetection.md §3, инвариант 1):
+    /// решение «фасад/не фасад» принимает только классификатор, не сбор. Дуговые/сплайновые стены и
+    /// каркас тесселлируются в seal-only отрезки — запечатывают растр, но не dimensionятся (нет прямой оси).</summary>
     private static void CollectGeometry(
         FilteredElementCollector elements,
         List<WallInfo> walls,
-        List<(Element Element, XYZ Min, XYZ Max)> boxes)
+        List<(Element Element, XYZ Min, XYZ Max)> boxes,
+        List<(XYZ Start, XYZ End, double HalfWidth)> sealOnlySegments)
     {
         foreach (Element element in elements)
         {
             switch (element.Location)
             {
-                case LocationCurve locationCurve when locationCurve.Curve is Line line:
-                    if (element is Wall wall)
+                case LocationCurve locationCurve when element is Wall wall:
+                    double halfWidth = wall.Width * 0.5;
+                    if (locationCurve.Curve is Line line)
                     {
-                        // Тонкие стены (внутренние перегородки/room-separation-как-стена) не фасад —
-                        // пропускаем. Они создавали ложные карманы и мешали flood-fill.
-                        if (wall.Width >= UnitManager.MmToFoot(MinWallThicknessMm))
-                        {
-                            walls.Add(new WallInfo(element, line.GetEndPoint(0), line.GetEndPoint(1), wall.Width * 0.5, wall.Orientation));
-                        }
+                        walls.Add(new WallInfo(element, line.GetEndPoint(0), line.GetEndPoint(1), halfWidth, wall.Orientation));
                     }
                     else
                     {
-                        // ponytail: фрейминг/дуговые — footprint/классификация, но не dimensionятся.
-                        walls.Add(new WallInfo(element, line.GetEndPoint(0), line.GetEndPoint(1), 0, null));
+                        AddTessellatedSegments(locationCurve.Curve, halfWidth, sealOnlySegments);
                     }
 
+                    break;
+
+                case LocationCurve when element.Category?.Id == _roomSeparationCategoryId:
+                    // Room separation — игнор (контракт AGENTS.md: не входит ни в grid, ни в периметр).
+                    break;
+
+                case LocationCurve locationCurve when locationCurve.Curve is Line framingLine:
+                    // ponytail: фрейминг — footprint/классификация, но не dimensionится (нет GetSideFaces).
+                    walls.Add(new WallInfo(element, framingLine.GetEndPoint(0), framingLine.GetEndPoint(1), 0, null));
+                    break;
+
+                case LocationCurve locationCurve:
+                    AddTessellatedSegments(locationCurve.Curve, 0, sealOnlySegments);
                     break;
 
                 case LocationPoint when element is FamilyInstance fi:
@@ -222,9 +243,16 @@ public static class PerimeterElementFinder
                     }
 
                     break;
-
-                    // Room separation — игнор (контракт AGENTS.md: не входит в периметр).
             }
+        }
+    }
+
+    private static void AddTessellatedSegments(Curve curve, double halfWidth, List<(XYZ Start, XYZ End, double HalfWidth)> sealOnlySegments)
+    {
+        IList<XYZ> points = curve.Tessellate();
+        for (int i = 0; i < points.Count - 1; i++)
+        {
+            sealOnlySegments.Add((points[i], points[i + 1], halfWidth));
         }
     }
 
