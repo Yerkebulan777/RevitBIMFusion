@@ -12,15 +12,15 @@ namespace AutoDimensionModule.Services;
 /// который либо зигзагал (мусор), либо сглаживал вогнутости.</summary>
 public static class PerimeterElementFinder
 {
-    private const double GridMm = 300.0;
-    private const double MarginMm = 1000.0;
+    private const double GridMm = 150.0;  // шаг сетки (меньше, чем минимальная толщина стены/фрейминга, чтобы не «съедало» стену)
+    private const double MarginMm = 1000.0; // отступ сетки (достаточно, чтобы flood-fill «снаружи» не упёрся в стену/фрейминг)
     private static readonly ElementId _roomSeparationCategoryId = BuiltInCategory.OST_RoomSeparationLines.ToElementId();
 
     public static List<Element> FindPerimeterElements(FilteredElementCollector elements, ILogger? logger = null)
     {
         List<WallInfo> walls = [];
-        List<(Element Element, XYZ Min, XYZ Max)> boxes = [];
-        List<(XYZ Start, XYZ End, double HalfWidth)> sealOnlySegments = [];
+        List<ElementBox> boxes = [];
+        List<SealSegment> sealOnlySegments = [];
 
         CollectGeometry(elements, walls, boxes, sealOnlySegments);
 
@@ -63,16 +63,14 @@ public static class PerimeterElementFinder
     /// <summary>Строит grid: bbox футпринтов → занятость стен/боксов/seal-only сегментов → flood-fill.
     /// seal-only сегменты (дуговые/сплайновые стены и каркас — тесселлированные в отрезки) только
     /// запечатывают растр; в классификации (<see cref="IsWallOutside"/>) не участвуют.</summary>
-    private static GridFloodFill BuildGrid(
-        List<WallInfo> walls, List<(Element Element, XYZ Min, XYZ Max)> boxes,
-        List<(XYZ Start, XYZ End, double HalfWidth)> sealOnlySegments, double cellSize)
+    private static GridFloodFill BuildGrid(List<WallInfo> walls, List<ElementBox> boxes, List<SealSegment> sealOnlySegments, double cellSize)
     {
-        IEnumerable<(XYZ Start, XYZ End, double HalfWidth)> segments =
-            walls.Select(w => (w.Start, w.End, w.HalfWidth)).Concat(sealOnlySegments);
+        IEnumerable<SealSegment> segments =
+            walls.Select(w => new SealSegment(w.Start, w.End, w.HalfWidth)).Concat(sealOnlySegments);
 
         double minX = double.MaxValue, minY = double.MaxValue;
         double maxX = double.MinValue, maxY = double.MinValue;
-        foreach ((XYZ s, XYZ e, double hw) in segments)
+        foreach (var (s, e, hw) in segments)
         {
             minX = Math.Min(minX, Math.Min(s.X, e.X) - hw);
             minY = Math.Min(minY, Math.Min(s.Y, e.Y) - hw);
@@ -80,7 +78,7 @@ public static class PerimeterElementFinder
             maxY = Math.Max(maxY, Math.Max(s.Y, e.Y) + hw);
         }
 
-        foreach ((_, XYZ bmin, XYZ bmax) in boxes)
+        foreach (var (_, bmin, bmax) in boxes)
         {
             minX = Math.Min(minX, bmin.X);
             minY = Math.Min(minY, bmin.Y);
@@ -92,12 +90,12 @@ public static class PerimeterElementFinder
         var grid = GridFloodFill.Build(
             new XYZ(minX, minY, 0), new XYZ(maxX, maxY, 0), cellSize, margin);
 
-        foreach ((XYZ s, XYZ e, double hw) in segments)
+        foreach (var (s, e, hw) in segments)
         {
             grid.MarkRectOccupied(s, e, hw);
         }
 
-        foreach ((_, XYZ bmin, XYZ bmax) in boxes)
+        foreach (var (_, bmin, bmax) in boxes)
         {
             grid.MarkBoxOccupied(bmin, bmax);
         }
@@ -111,7 +109,7 @@ public static class PerimeterElementFinder
     /// Стороны — нормаль к оси, а не <c>Wall.Orientation</c>: тот же результат, но без flip-state
     /// (в Revit ненадёжен) и работает для фрейминга. Смещение спрошено у самого растра
     /// (<see cref="GridFloodFill.StampHalfWidth"/> + ячейка) → проба гарантированно за футпринтом стены.</summary>
-    private static IEnumerable<(double Px, double Py, double Mx, double My)> ProbePoints(WallInfo w, GridFloodFill grid)
+    private static IEnumerable<ProbePair> ProbePoints(WallInfo w, GridFloodFill grid)
     {
         double dx = w.End.X - w.Start.X;
         double dy = w.End.Y - w.Start.Y;
@@ -132,7 +130,7 @@ public static class PerimeterElementFinder
             double t = (k + 0.5) / samples;
             double px = w.Start.X + (dx * t);
             double py = w.Start.Y + (dy * t);
-            yield return (px + nx, py + ny, px - nx, py - ny);
+            yield return new ProbePair(px + nx, py + ny, px - nx, py - ny);
         }
     }
 
@@ -140,7 +138,7 @@ public static class PerimeterElementFinder
     /// Внутренняя перегородка обеими сторонами открывается в комнаты → корректно не ловится.</summary>
     private static bool IsWallOutside(WallInfo w, GridFloodFill grid)
     {
-        foreach ((double px, double py, double mx, double my) in ProbePoints(w, grid))
+        foreach (var (px, py, mx, my) in ProbePoints(w, grid))
         {
             if (grid.IsOutside(px, py) || grid.IsOutside(mx, my))
             {
@@ -152,10 +150,10 @@ public static class PerimeterElementFinder
     }
 
     /// <summary>Колонна/фрейминг = периметр если ячейка сразу за bbox «снаружи» (хотя бы с одной стороны).</summary>
-    private static int ClassifyBoxes(List<(Element Element, XYZ Min, XYZ Max)> boxes, GridFloodFill grid, List<Element> perimeter)
+    private static int ClassifyBoxes(List<ElementBox> boxes, GridFloodFill grid, List<Element> perimeter)
     {
         int matched = 0;
-        foreach ((Element element, XYZ bmin, XYZ bmax) in boxes)
+        foreach (var (element, bmin, bmax) in boxes)
         {
             double cx = (bmin.X + bmax.X) * 0.5;
             double cy = (bmin.Y + bmax.Y) * 0.5;
@@ -180,7 +178,7 @@ public static class PerimeterElementFinder
     {
         string probeInfo = " (zero-length axis)";
 
-        foreach ((double px, double py, double mx, double my) in ProbePoints(w, grid))
+        foreach (var (px, py, mx, my) in ProbePoints(w, grid))
         {
             probeInfo = $" probe+({px:F2},{py:F2})={grid.CellStatus(px, py)} probe-({mx:F2},{my:F2})={grid.CellStatus(mx, my)}";
             break;
@@ -191,16 +189,14 @@ public static class PerimeterElementFinder
             w.Element.Id, w.Start.X, w.Start.Y, w.End.X, w.End.Y, w.HalfWidth, probeInfo);
     }
 
-
-
     /// <summary>Сбор без фильтров по толщине/форме (Docs/AutoDimension.md, шаг 0):
     /// решение «фасад/не фасад» принимает только классификатор, не сбор. Дуговые/сплайновые стены и
     /// каркас тесселлируются в seal-only отрезки — запечатывают растр, но не dimensionятся (нет прямой оси).</summary>
     private static void CollectGeometry(
         FilteredElementCollector elements,
         List<WallInfo> walls,
-        List<(Element Element, XYZ Min, XYZ Max)> boxes,
-        List<(XYZ Start, XYZ End, double HalfWidth)> sealOnlySegments)
+        List<ElementBox> boxes,
+        List<SealSegment> sealOnlySegments)
     {
         foreach (Element element in elements)
         {
@@ -236,7 +232,7 @@ public static class PerimeterElementFinder
                     BoundingBoxXYZ? bbox = fi.get_BoundingBox(null);
                     if (bbox is not null)
                     {
-                        boxes.Add((element, new XYZ(bbox.Min.X, bbox.Min.Y, 0), new XYZ(bbox.Max.X, bbox.Max.Y, 0)));
+                        boxes.Add(new ElementBox(element, new XYZ(bbox.Min.X, bbox.Min.Y, 0), new XYZ(bbox.Max.X, bbox.Max.Y, 0)));
                     }
 
                     break;
@@ -244,14 +240,17 @@ public static class PerimeterElementFinder
         }
     }
 
-    private static void AddTessellatedSegments(Curve curve, double halfWidth, List<(XYZ Start, XYZ End, double HalfWidth)> sealOnlySegments)
+    private static void AddTessellatedSegments(Curve curve, double halfWidth, List<SealSegment> sealOnlySegments)
     {
         IList<XYZ> points = curve.Tessellate();
         for (int i = 0; i < points.Count - 1; i++)
         {
-            sealOnlySegments.Add((points[i], points[i + 1], halfWidth));
+            sealOnlySegments.Add(new SealSegment(points[i], points[i + 1], halfWidth));
         }
     }
 
     private sealed record WallInfo(Element Element, XYZ Start, XYZ End, double HalfWidth);
+    private sealed record ElementBox(Element Element, XYZ Min, XYZ Max);
+    private sealed record SealSegment(XYZ Start, XYZ End, double HalfWidth);
+    private sealed record ProbePair(double Px, double Py, double Mx, double My);
 }
