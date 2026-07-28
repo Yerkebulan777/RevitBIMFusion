@@ -61,13 +61,6 @@ public static class TitleBlockHelper
         }
     }
 
-#if LEGACY_REVIT_UTILS_API
-    public static CropResult PrepareSheetLayout(Document doc, ViewSheet sheet, ILogger? logger = null) =>
-        TryPrepareSheetLayout(doc, sheet, logger, out string? failureReason)
-            ? CropResult.Ok()
-            : CropResult.Failed(failureReason ?? "sheet layout failed");
-#endif
-
     /// <summary>Bbox title block на листе; без title block — false.</summary>
     public static bool TryGetTitleBlockBoundingBox(ViewSheet sheet, out BoundingBoxXYZ? boundingBox)
     {
@@ -82,11 +75,6 @@ public static class TitleBlockHelper
         boundingBox = box;
         return true;
     }
-
-#if LEGACY_REVIT_UTILS_API
-    public static bool TryGetPrintFrameBoundingBox(ViewSheet sheet, out BoundingBoxXYZ? boundingBox) =>
-        TryGetTitleBlockBoundingBox(sheet, out boundingBox);
-#endif
 
     /// <summary>Физический размер листа по параметрам title block (мм).</summary>
     public static bool TryGetSheetSizeMm(ViewSheet sheet, out double widthMm, out double heightMm)

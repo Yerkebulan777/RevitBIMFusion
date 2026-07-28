@@ -155,11 +155,6 @@ public static class ViewHelper
         return true;
     }
 
-#if LEGACY_REVIT_UTILS_API
-    public static bool ZoomElementInView(UIDocument uidoc, View view, BoundingBoxXYZ box, ILogger? logger = null) =>
-        TryZoomToRectangle(uidoc, view, box, logger);
-#endif
-
     public static bool TryZoomSheetNative(UIDocument uidoc, ViewSheet sheet, ILogger? logger = null)
     {
         UIView? uiView = uidoc.GetOpenUIViews().FirstOrDefault(v => v.ViewId == sheet.Id);
@@ -172,21 +167,6 @@ public static class ViewHelper
         uiView.ZoomSheetSize();
         return true;
     }
-
-#if LEGACY_REVIT_UTILS_API
-    public static bool ZoomSheetSize(UIDocument uidoc, ViewSheet sheet, ILogger? logger = null)
-    {
-        if (TitleBlockHelper.TryGetTitleBlockBoundingBox(sheet, out BoundingBoxXYZ? titleBlockBox) &&
-            titleBlockBox is not null)
-        {
-            return TryZoomToRectangle(uidoc, sheet, titleBlockBox, logger);
-        }
-
-        return TryZoomSheetNative(uidoc, sheet, logger);
-    }
-#endif
-
-
 
     public static BoundingBoxXYZ CreateBoundingBox(XYZ centroid, double offset = 7)
     {
