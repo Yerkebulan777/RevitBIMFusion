@@ -51,6 +51,7 @@ public static class PlanViewElementCollector
                 view.SetCategoryHidden(categoryId, false);
                 logger?.LogDebug("Category unhidden in view {ViewName}", view.Name);
             }
+
         }, logger);
 
         IList<Element> collected = doc.CollectElements(view.Id)
@@ -70,10 +71,6 @@ public static class PlanViewElementCollector
                 view.ViewTemplateId = templateId;
             }
 
-            if (cropBoxWasActive && !view.CropBoxActive)
-            {
-                view.CropBoxActive = true;
-            }
         }, logger);
 
         return collected;
