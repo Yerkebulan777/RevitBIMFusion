@@ -34,7 +34,6 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
             logger.LogInformation("Создано размерных цепочек в помещениях: {Count}", created);
         }, logger);
 
-
         new UIDocument(doc).Selection.SetElementIds([.. perimeter.Select(e => e.Id)]);
         logger.LogInformation("Выделено наружных элементов: {Count}", perimeter.Count);
 
