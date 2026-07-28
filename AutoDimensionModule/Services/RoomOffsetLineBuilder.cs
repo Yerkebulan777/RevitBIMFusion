@@ -1,0 +1,74 @@
+using AutoDimensionModule.Models;
+using Autodesk.Revit.DB;
+using Microsoft.Extensions.Logging;
+using RevitUtils.Helpers;
+
+namespace AutoDimensionModule.Services;
+
+public static class RoomOffsetLineBuilder
+{
+    private const double RoomOffsetMm = 500.0;
+
+    private static readonly double _offsetDistance = UnitManager.MmToFoot(RoomOffsetMm);
+
+    public static List<RoomOffsetLineCandidate> Build(IReadOnlyList<RoomBoundarySegment> boundaries, ILogger? logger = null)
+    {
+        var candidates = new List<RoomOffsetLineCandidate>(boundaries.Count);
+
+        foreach (RoomBoundarySegment boundary in boundaries)
+        {
+            if (TryBuildCandidate(boundary, out RoomOffsetLineCandidate? candidate))
+            {
+                candidates.Add(candidate);
+            }
+        }
+
+        logger?.LogInformation("Room offset line candidates: {Count}", candidates.Count);
+        return candidates;
+    }
+
+
+    private static bool TryBuildCandidate(RoomBoundarySegment boundary, out RoomOffsetLineCandidate candidate)
+    {
+        candidate = null!;
+
+        Line segment = boundary.Segment;
+        XYZ start = segment.GetEndPoint(0);
+        XYZ end = segment.GetEndPoint(1);
+        XYZ delta = end - start;
+
+        if (delta.GetLength() < 1e-9)
+        {
+            return false;
+        }
+
+        XYZ direction = VectorHelper.CanonicalGridDirection(delta);
+        XYZ mid = segment.Evaluate(0.5, true);
+
+        XYZ inwardNormal = new XYZ(-direction.Y, direction.X, 0);
+        if ((boundary.RoomCentroid - mid).DotProduct(inwardNormal) < 0)
+        {
+            inwardNormal = inwardNormal.Negate();
+        }
+
+        double wallPerpCoord = mid.DotProduct(inwardNormal);
+        double perpOffset = wallPerpCoord + _offsetDistance;
+
+        double alongStart = start.DotProduct(direction);
+        double alongEnd = end.DotProduct(direction);
+        double alongMin = Math.Min(alongStart, alongEnd);
+        double alongMax = Math.Max(alongStart, alongEnd);
+
+        candidate = new RoomOffsetLineCandidate(
+            boundary.Room,
+            direction,
+            inwardNormal,
+            perpOffset,
+            wallPerpCoord,
+            alongMin,
+            alongMax,
+            new BoundarySegmentRef(boundary.Room, boundary.BoundaryElementId, segment));
+
+        return true;
+    }
+}

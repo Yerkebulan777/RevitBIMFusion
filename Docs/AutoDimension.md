@@ -3,10 +3,10 @@
 Команда ribbon **Auto Dimension** (`AutoDimensionCommand` → `AutoDimensiondHandler` → `PlanDimensionCoordinator`).
 Работает только на **активном виде плана**. Оси Grid **не участвуют**.
 
-> **На этом этапе** расстановка размеров убрана — команда только находит и **выделяет**
-> наружные элементы периметра. Шаги «кластеризация» и «размерная цепочка» ниже описывают
-> убранную (но восстановимую по git-истории) часть пайплайна: `WallCollinearClusterer`,
-> `DimensionService`, `WallExteriorGeometry`.
+> **На этом этапе** наружные размерные цепочки по периметру здания убраны — команда **выделяет**
+> наружные элементы периметра и **ставит размеры в помещениях**. Шаги «кластеризация наружных
+> стен» и «наружная размерная цепочка» ниже описывают убранную (но восстановимую по git-истории)
+> часть пайплайна: `WallCollinearClusterer`, `DimensionService`, `WallExteriorGeometry`.
 
 ## Конвейер (текущий)
 
@@ -14,6 +14,10 @@
 flowchart LR
   A[PlanViewElementCollector] --> B[PerimeterElementFinder]
   B --> C[Selection.SetElementIds]
+  A --> D[RoomBoundaryCollector]
+  D --> E[RoomOffsetLineBuilder]
+  E --> F[RoomOffsetLineMerger]
+  F --> G[RoomDimensionService]
 ```
 
 `PerimeterElementFinder` использует модульный `GridFloodFill` (сетка занятости + BFS «снаружи»).
@@ -49,6 +53,32 @@ Grid + flood-fill «снаружи». Периметрная стена отли
 7. Колонны/фрейминг/линии разделения: периметр если проба от точки/оси попадает в «снаружи». Линии разделения внутри контура здания обе стороны «внутри» → не выделяются; дополнительно запечатывают grid между комнатами. Dimension — только `Wall` (после восстановления `DimensionService`).
 
 `WallType.Function` не используется.
+
+## Шаг 2 — размеры в помещениях
+
+Помещения на виде (`Room`, `Area > 0`, `LocationPoint`) → `GetBoundarySegments(Finish)` →
+линии отступа **500 мм** внутрь от finish-границы вдоль каждого граничного отрезка → merge →
+`doc.Create.NewDimension`.
+
+| Подшаг | Класс | Действие |
+|--------|-------|----------|
+| 2a | `RoomBoundaryCollector` | finish-контур, тесселляция дуг, центроид |
+| 2b | `RoomOffsetLineBuilder` | нормаль к центроиду, `PerpOffset = finish + 500 мм` |
+| 2c | `RoomOffsetLineMerger` | объединение коллинеарных и параллельных (Δ ≤ 500 мм) линий |
+| 2d | `RoomDimensionService` | interior face refs + `NewDimension` |
+
+**Merge:**
+
+| Режим | Δ `perpOffset` | Позиция объединённой линии |
+|-------|----------------|----------------------------|
+| Коллинеарный | ≤ `CollinearGapMm` (200 мм) | `max(perpOffset)` (≈ одна прямая) |
+| Параллельный | 200 мм < Δ ≤ `ParallelMergeMaxMm` (500 мм) | `max(perpOffset)` — ≥ 500 мм от **каждой** стены группы |
+
+Cross-room merge: соседние помещения (общий `ElementId` границы), перегородка **⊥** направлению линии.
+Δ > 500 мм — отдельные цепочки.
+
+**Ограничения v1:** ссылки только с `Wall`; `OST_RoomSeparationLines` — в геометрии линии, без `Reference`.
+Повторный запуск создаёт дубликаты размеров.
 
 ## Убрано на этом этапе
 
@@ -129,8 +159,10 @@ Grid + flood-fill «снаружи». Периметрная стена отли
 | `GridMm` | 300 мм | шаг сетки (`PerimeterElementFinder`) |
 | `ColumnHalfWidthMm` | 150 мм | штамп колонны (`LocationPoint` ± радиус) |
 | `MarginMm` | 1000 мм | отступ bbox (`GridFloodFill.Build`) |
-| `CollinearGapMm` | 200 мм | кластеризация (убрано) |
-| `OffsetMm` | 1000 мм | линия размера (убрано) |
+| `RoomOffsetMm` | 500 мм | отступ линии от finish-стены (`RoomOffsetLineBuilder`) |
+| `ParallelMergeMaxMm` | 500 мм | max Δ для parallel-merge (`RoomOffsetLineMerger`) |
+| `CollinearGapMm` | 200 мм | merge вдоль оси и коллинеарный merge (`RoomOffsetLineMerger`) |
+| `OffsetMm` | 1000 мм | наружная линия размера (убрано) |
 
 ## Логи
 
@@ -142,3 +174,7 @@ Grid + flood-fill «снаружи». Периметрная стена отли
 - [`AutoDimensionModule/Services/PerimeterElementFinder.cs`](../AutoDimensionModule/Services/PerimeterElementFinder.cs)
 - [`AutoDimensionModule/Services/GridFloodFill.cs`](../AutoDimensionModule/Services/GridFloodFill.cs)
 - [`AutoDimensionModule/Services/PlanViewElementCollector.cs`](../AutoDimensionModule/Services/PlanViewElementCollector.cs)
+- [`AutoDimensionModule/Services/RoomBoundaryCollector.cs`](../AutoDimensionModule/Services/RoomBoundaryCollector.cs)
+- [`AutoDimensionModule/Services/RoomOffsetLineBuilder.cs`](../AutoDimensionModule/Services/RoomOffsetLineBuilder.cs)
+- [`AutoDimensionModule/Services/RoomOffsetLineMerger.cs`](../AutoDimensionModule/Services/RoomOffsetLineMerger.cs)
+- [`AutoDimensionModule/Services/RoomDimensionService.cs`](../AutoDimensionModule/Services/RoomDimensionService.cs)
