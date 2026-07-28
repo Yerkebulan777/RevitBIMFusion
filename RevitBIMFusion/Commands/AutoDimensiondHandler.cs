@@ -19,8 +19,10 @@ public sealed class AutoDimensiondHandler(ILogger<AutoDimensiondHandler> logger)
 
         message = $"ActiveView: {view.ViewType}.";
 
-        if (view is ViewPlan viewPlan)
+        if (view is ViewPlan viewPlan && viewPlan.ViewType == ViewType.FloorPlan && viewPlan.GenLevel != null)
         {
+            message = $"ActiveView: {viewPlan.ViewType}, Level: {viewPlan.GenLevel.Name}.";
+
             LogManager.Initialize(uidoc.Document.Title, "DIM");
 
             var coordinator = new PlanDimensionCoordinator(logger);
@@ -32,6 +34,7 @@ public sealed class AutoDimensiondHandler(ILogger<AutoDimensiondHandler> logger)
             }
 
             message = result.Message;
+            logger.LogWarning(message);
             return Result.Failed;
         }
 

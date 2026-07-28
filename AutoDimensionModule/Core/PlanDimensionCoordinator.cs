@@ -55,15 +55,9 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
 
     private static IEnumerable<Room> GetRoomsInView(ViewPlan view, Document doc)
     {
-        // ponytail: doc-wide, не view-scoped. View-scoped коллектор теряет помещения,
-        // скрытые в VG / отфильтрованные Phase Filter'ом — нас интересуют границы комнат,
-        // а не их видимость. Фильтруем по уровню вида (GenLevel) + Area>0 (Not Enclosed отбрасываем).
-        ElementId levelId = view.GenLevel?.Id ?? ElementId.InvalidElementId;
-
         FilteredElementCollector collector = new FilteredElementCollector(doc)
-            .OfClass(typeof(SpatialElement))
-            .WherePasses(new RoomFilter())
-            .WherePasses(new ElementLevelFilter(levelId));
+            .OfClass(typeof(SpatialElement)).WherePasses(new RoomFilter())
+            .WherePasses(new ElementLevelFilter(view.GenLevel.Id));
 
         foreach (SpatialElement spatialElement in collector.Cast<SpatialElement>())
         {
