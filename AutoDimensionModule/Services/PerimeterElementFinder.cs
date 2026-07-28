@@ -3,7 +3,7 @@ using Microsoft.Extensions.Logging;
 using Nice3point.Revit.Extensions;
 using RevitUtils.Helpers;
 
-namespace DimensionModule.Services;
+namespace AutoDimensionModule.Services;
 
 /// <summary>Находит элементы наружного периметра через grid + flood-fill «снаружи».
 /// Периметрная стена: пространство за её наружной гранью соединяется с бесконечным «снаружи»
@@ -254,31 +254,6 @@ public static class PerimeterElementFinder
         {
             sealOnlySegments.Add((points[i], points[i + 1], halfWidth));
         }
-    }
-
-
-    /// <summary>Центроид осей/точек элементов — для направления линии размера в <see cref="DimensionService"/>.</summary>
-    public static XYZ ComputeBuildingCentroid(FilteredElementCollector elements)
-    {
-        var mids = new List<XYZ>();
-
-        foreach (Element element in elements)
-        {
-            switch (element.Location)
-            {
-                // ponytail: room separation (LocationCurve, не Wall/FamilyInstance) исключён —
-                // иначе внутренние линии уводят центроид от центра здания.
-                case LocationCurve locationCurve when element is Wall or FamilyInstance:
-                    mids.Add(locationCurve.Curve.Evaluate(0.5, true));
-                    break;
-
-                case LocationPoint locationPoint:
-                    mids.Add(locationPoint.Point);
-                    break;
-            }
-        }
-
-        return mids.Count == 0 ? XYZ.Zero : VectorHelper.CalculateCentroid(mids);
     }
 
     private sealed record WallInfo(Element Element, XYZ Start, XYZ End, double HalfWidth, XYZ? Orientation);

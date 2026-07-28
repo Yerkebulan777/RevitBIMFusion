@@ -1,6 +1,6 @@
 using Microsoft.Extensions.Logging;
 
-namespace DimensionModule.Core;
+namespace AutoDimensionModule.Core;
 
 /// <summary>Результат автоматической простановки размеров на плане.</summary>
 public sealed record DimensionResult(bool IsSuccess, string Message)

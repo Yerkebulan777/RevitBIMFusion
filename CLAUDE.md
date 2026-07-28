@@ -58,7 +58,7 @@ dotnet build -c "Debug.R26"   # net8.0-windows
 | `RevitUtils` | Revit API helpers |
 | `ExportModule` | PDF/DWG/NWC/IFC/DATA |
 | `WorkerBridge` | TaskFile/ResultFile XML |
-| `DimensionModule` | Auto-dimension (ribbon only) |
+| `AutoDimensionModule` | Auto-dimension (ribbon only) |
 
 ## Key Files
 
@@ -80,7 +80,7 @@ dotnet build -c "Debug.R26"   # net8.0-windows
 | Worker | [`WorkerBridge/AGENTS.md`](WorkerBridge/AGENTS.md) | Contract flow, critical rules |
 | CommonUtils | [`CommonUtils/AGENTS.md`](CommonUtils/AGENTS.md) | Logging, filesystem |
 | RevitUtils | [`RevitUtils/AGENTS.md`](RevitUtils/AGENTS.md) | Helpers, constraints |
-| Dimension | [`DimensionModule/AGENTS.md`](DimensionModule/AGENTS.md) | Auto-dimension algorithm |
+| Dimension | [`AutoDimensionModule/AGENTS.md`](AutoDimensionModule/AGENTS.md) | Auto-dimension algorithm |
 
 ## Docs
 

@@ -2,23 +2,25 @@
 
 Команда ribbon **Auto Dimension** (`AutoDimensionCommand` → `AutoDimensiondHandler` → `PlanDimensionCoordinator`).
 
-Работает только на **активном виде плана**. Оси Grid **не участвуют** — размеры ставятся по **наружным граням стен**.
+Работает только на **активном виде плана**. Оси Grid **не участвуют**.
 
-## Конвейер
+> **На этом этапе** расстановка размеров убрана — команда только находит и **выделяет**
+> наружные элементы периметра. Шаги «кластеризация» и «размерная цепочка» ниже описывают
+> убранную (но восстановимую по git-истории) часть пайплайна: `WallCollinearClusterer`,
+> `DimensionService`, `WallExteriorGeometry`.
+
+## Конвейер (текущий)
 
 ```text
 Стены, колонны и каркас уровня вида
   → фильтр периметра (grid + flood-fill «снаружи», PerimeterElementFinder)
-  → кластеризация по коллинеарности
-  → одна размерная цепочка на каждую прямую линию фасада
+  → выделение найденных элементов на виде
 ```
 
 ```mermaid
 flowchart LR
   A[PlanViewElementCollector] --> B[PerimeterElementFinder]
-  B --> C[WallCollinearClusterer]
-  C --> D[DimensionService]
-  D --> E[Dimension chain]
+  B --> C[Selection.SetElementIds]
 ```
 
 ## Шаг 0 — сбор геометрии (`PlanViewElementCollector`)
@@ -48,6 +50,10 @@ Grid + flood-fill «снаружи» (`GridFloodFill`). Периметрная �
 
 `WallType.Function` не используется.
 
+## Убрано на этом этапе
+
+Шаги 2–3 ниже описывают код, удалённый из `PlanDimensionCoordinator` (доступен в git-истории).
+
 ## Шаг 2 — кластеры (`WallCollinearClusterer`)
 
 | Уровень | Критерий | Константа |
@@ -62,8 +68,6 @@ Grid + flood-fill «снаружи» (`GridFloodFill`). Периметрная �
 1. `HostObjectUtils.GetSideFaces(..., Exterior)` — references граней.
 2. Знак «наружу» и отступ — центроид **всех стен уровня** + центры exterior-граней (`WallExteriorGeometry`).
 3. Отступ цепочки: `OffsetMm = 1000` мм.
-
-> В `PlanDimensionCoordinator` временно: `TryDrawDebugChainLine` вместо `TryCreateChain`.
 
 ## Ограничения
 
@@ -130,4 +134,4 @@ Grid + flood-fill «снаружи» (`GridFloodFill`). Периметрная �
 
 ## Исходники
 
-[`DimensionModule/AGENTS.md`](../DimensionModule/AGENTS.md)
+[`AutoDimensionModule/AGENTS.md`](../AutoDimensionModule/AGENTS.md)

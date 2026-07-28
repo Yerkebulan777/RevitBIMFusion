@@ -36,7 +36,7 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Docs", "Docs", "{EC5B4593-1
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Bridge", "Bridge", "{7E65E2B7-A3AB-4797-A147-286F9F8134AE}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DimensionModule", "DimensionModule\DimensionModule.csproj", "{8483E3A8-DAB5-4C93-B2DD-C8475918A195}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "AutoDimensionModule", "AutoDimensionModule\AutoDimensionModule.csproj", "{8483E3A8-DAB5-4C93-B2DD-C8475918A195}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution

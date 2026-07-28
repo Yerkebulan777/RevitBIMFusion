@@ -1,13 +1,15 @@
+using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
+using AutoDimensionModule.Core;
 using CommonUtils.Logging;
-using DimensionModule.Core;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Commands;
 
 namespace RevitBIMFusion.Commands;
 
 /// <summary>
-/// Расставляет размеры по наружным граням периметральных стен на активном виде плана.
+/// Выделяет наружные периметральные элементы на активном виде плана.
+/// Расстановка размеров временно убрана — см. AutoDimensionModule/AGENTS.md.
 /// </summary>
 public sealed class AutoDimensiondHandler(ILogger<AutoDimensiondHandler> logger) : IApplicationCommandHandler
 {

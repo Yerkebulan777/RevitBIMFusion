@@ -30,7 +30,7 @@ OnStartup → AssemblyResolver.Install() → AppServices.Initialize() → ribbon
 ## Ribbon
 
 - **Worker** — always enabled (`WorkerAvailability`), TaskFile pipeline
-- **Auto Dimension** — active view, `DimensionModule`
+- **Auto Dimension** — active view, `AutoDimensionModule`
 - **Test Export** — always enabled (`WorkerAvailability`); format + RVT pickers → temp TaskFile → `WorkerCommandHandler` (`isHeadless:false`, Revit stays open). Тестовый обход Worker/`ExternalEvent`, не production-кнопка.
 
 Export formats — Worker only, not separate ribbon buttons (Test Export — тестовый обход, не отдельный формат).
@@ -49,4 +49,4 @@ Contract/orchestrator: [`Docs/BimPluginContract.md`](../Docs/BimPluginContract.m
 1. ProjectReference → `AppServices.Initialize()` → `ResolveHandlerType`
 2. Dispatched command + ribbon button if interactive
 
-Auto-dimension: [`DimensionModule/AGENTS.md`](../DimensionModule/AGENTS.md).
+Auto-dimension: [`AutoDimensionModule/AGENTS.md`](../AutoDimensionModule/AGENTS.md).

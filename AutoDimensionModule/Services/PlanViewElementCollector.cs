@@ -3,7 +3,7 @@ using Microsoft.Extensions.Logging;
 using Nice3point.Revit.Extensions;
 using RevitUtils.Helpers;
 
-namespace DimensionModule.Services;
+namespace AutoDimensionModule.Services;
 
 /// <summary>Собирает элементы периметра по активному виду (включая скрытые на виде): стены, колонны, каркас, room separation.
 /// Владеет набором категорий и подготовкой видимости — coordinator не дотягивается до списка категорий.</summary>

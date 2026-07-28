@@ -19,7 +19,7 @@ CommonUtils/      Logging, files
 RevitUtils/       Revit helpers
 ExportModule/     Export
 WorkerBridge/     XML contract
-DimensionModule/  Auto-dimension
+AutoDimensionModule/  Auto-dimension
 ```
 
 Details: [`Docs/Architecture.md`](Docs/Architecture.md)

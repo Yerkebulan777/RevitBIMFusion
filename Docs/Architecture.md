@@ -9,13 +9,13 @@ RevitBIMFusion.sln
 ├── RevitUtils/         Infra — Revit API helpers
 ├── ExportModule/       Module — export processors
 ├── WorkerBridge/       Bridge — TaskFile/ResultFile
-└── DimensionModule/    Module — auto-dimension (ribbon)
+└── AutoDimensionModule/ Module — auto-dimension (ribbon)
 ```
 
 | Category | Project | Role |
 |----------|---------|------|
 | Host | `RevitBIMFusion` | `IExternalApplication`, composition root |
-| Module | `ExportModule`, `DimensionModule` | Feature logic, no own ribbon (export) |
+| Module | `ExportModule`, `AutoDimensionModule` | Feature logic, no own ribbon (export) |
 | Bridge | `WorkerBridge` | XML contract adapter |
 | Infra | `CommonUtils`, `RevitUtils` | Stateless helpers |
 

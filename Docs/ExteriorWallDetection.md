@@ -238,7 +238,7 @@ exterior  ⟸  max(exposurePlus, exposureMinus) ≥ 0.25
 | 7 | Переключить вердикт на экспозицию; пролёты в `WallCollinearClusterer` | ~60 строк | Ступенчатый фасад → цепочка по экспонированной части |
 
 Шаг 2 реализован в [`GridFloodFill.cs`](../RevitUtils/Helpers/GridFloodFill.cs) и
-[`PerimeterElementFinder.cs`](../DimensionModule/Services/PerimeterElementFinder.cs) — наибольший рычаг
+[`PerimeterElementFinder.cs`](../AutoDimensionModule/Services/PerimeterElementFinder.cs) — наибольший рычаг
 на строку кода. Шаг 1 (дамп) и шаг 4 (экспозиция в лог) не меняют поведение вообще — сделать их первыми,
 когда понадобится диагностировать конкретную модель.
 
@@ -310,6 +310,6 @@ exterior  ⟸  max(exposurePlus, exposureMinus) ≥ 0.25
 
 ## Источники
 
-- Текущая реализация: [`DimensionModule/Services/PerimeterElementFinder.cs`](../DimensionModule/Services/PerimeterElementFinder.cs),
+- Текущая реализация: [`AutoDimensionModule/Services/PerimeterElementFinder.cs`](../AutoDimensionModule/Services/PerimeterElementFinder.cs),
   [`RevitUtils/Helpers/GridFloodFill.cs`](../RevitUtils/Helpers/GridFloodFill.cs)
-- Контекст конвейера: [`Docs/AutoDimension.md`](AutoDimension.md), [`DimensionModule/AGENTS.md`](../DimensionModule/AGENTS.md)
+- Контекст конвейера: [`Docs/AutoDimension.md`](AutoDimension.md), [`AutoDimensionModule/AGENTS.md`](../AutoDimensionModule/AGENTS.md)
