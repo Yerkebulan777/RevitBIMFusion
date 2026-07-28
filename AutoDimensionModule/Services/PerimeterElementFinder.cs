@@ -10,6 +10,7 @@ public static class PerimeterElementFinder
     private static readonly double _gridCellSize = UnitManager.MmToFoot(150);
     private static readonly double _columnHalfWidth = UnitManager.MmToFoot(150);
 
+
     public static List<Element> FindPerimeterElements(FilteredElementCollector elements, ILogger? logger = null)
     {
         if (TryCollectGeometry(elements, out List<Footprint> footprints))
@@ -22,13 +23,12 @@ public static class PerimeterElementFinder
 
             foreach (Footprint footprint in footprints)
             {
-                Element element = footprint.Element;
-
-                if (!matchedElementIds.Contains(element.Id))
+                ElementId elementId = footprint.Element.Id;
+                if (!matchedElementIds.Contains(elementId))
                 {
-                    if (IsSegmentOutside(footprint, grid) && matchedElementIds.Add(element.Id))
+                    if (IsSegmentOutside(footprint, grid) && matchedElementIds.Add(elementId))
                     {
-                        perimeter.Add(element);
+                        perimeter.Add(footprint.Element);
                     }
                 }
             }
@@ -41,6 +41,7 @@ public static class PerimeterElementFinder
         logger?.LogInformation("Perimeter collector: 0 (no geometry collected)");
         return [];
     }
+
 
     private static GridFloodFill BuildGrid(List<Footprint> footprints, double cellSize)
     {
