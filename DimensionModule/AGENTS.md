@@ -1,10 +1,10 @@
 # DimensionModule — AI Agent Guide
 
-> [`CODESTYLEGUIDE.md`](../CODESTYLEGUIDE.md). Algorithm: [`Docs/AutoDimension-Walls.md`](../Docs/AutoDimension-Walls.md).
+> [`CODESTYLEGUIDE.md`](../CODESTYLEGUIDE.md). Algorithm: [`Docs/AutoDimension.md`](../Docs/AutoDimension.md).
 
 Auto-dimension chains on Floor Plan along exterior wall faces, grouped by collinearity.
 
-**Pitfalls / rejected approaches:** [`Docs/AutoDimension-Walls.md` → некорректности](../Docs/AutoDimension-Walls.md#известные-некорректности-и-отвергнутые-подходы).
+**Pitfalls / rejected approaches:** [`Docs/AutoDimension.md` → некорректности](../Docs/AutoDimension.md#известные-некорректности-и-отвергнутые-подходы).
 
 ## Structure
 
