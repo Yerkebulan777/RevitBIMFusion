@@ -17,9 +17,8 @@ public static class PerimeterElementFinder
 
             GridFloodFill grid = BuildGrid(footprints, cellSize);
 
+            var matchedLinearIds = new HashSet<ElementId>(1000);
             var perimeter = new List<Element>(1000);
-            var matchedLinearIds = new HashSet<ElementId>();
-            int boxMatched = 0;
 
             foreach (Footprint footprint in footprints)
             {
@@ -31,22 +30,13 @@ public static class PerimeterElementFinder
 
                     case FootprintKind.Box when IsBoxOutside(footprint, grid):
                         perimeter.Add(footprint.Element);
-                        boxMatched++;
                         break;
                 }
             }
 
-            int linearSegmentCount = footprints.Count(f => f.Kind == FootprintKind.Linear);
-            int linearElementCount = footprints
-                .Where(f => f.Kind == FootprintKind.Linear)
-                .Select(f => f.Element.Id)
-                .Distinct()
-                .Count();
-            int boxCount = footprints.Count(f => f.Kind == FootprintKind.Box);
-
             logger?.LogInformation(
-                "Perimeter collector: ({LinearMatched}/{LinearElementCount} linear elements, {LinearSegmentCount} segments, {BoxMatched}/{BoxCount} boxes), grid {Cols}x{Rows}",
-                matchedLinearIds.Count, linearElementCount, linearSegmentCount, boxMatched, boxCount, grid.Cols, grid.Rows);
+                "Perimeter collector: ({LinearMatched} linear elements), grid {Cols}x{Rows}",
+                matchedLinearIds.Count, grid.Cols, grid.Rows);
 
             return perimeter;
         }
