@@ -14,7 +14,6 @@ public static class PerimeterElementFinder
 {
     private const double GridMm = 300.0;
     private const double MarginMm = 1000.0;
-    private const double MaxPocketAreaSqm = 5.0;
     private static readonly ElementId _roomSeparationCategoryId = BuiltInCategory.OST_RoomSeparationLines.ToElementId();
 
     public static List<Element> FindPerimeterElements(FilteredElementCollector elements, ILogger? logger = null)
@@ -33,50 +32,38 @@ public static class PerimeterElementFinder
 
         double cellSize = UnitManager.MmToFoot(GridMm);
 
-        (GridFloodFill grid, int promoted) = BuildGrid(walls, boxes, sealOnlySegments, cellSize);
+        GridFloodFill grid = BuildGrid(walls, boxes, sealOnlySegments, cellSize);
 
         int wallMatched = 0;
-        int matchedByPlus = 0;
-        int matchedByMinus = 0;
 
         List<Element> perimeter = [];
 
         foreach (WallInfo w in walls)
         {
-            (bool outsidePlus, bool outsideMinus) = IsWallOutside(w, grid, cellSize);
-
-            if (outsidePlus || outsideMinus)
+            if (IsWallOutside(w, grid))
             {
                 perimeter.Add(w.Element);
                 wallMatched++;
-                if (outsidePlus && !outsideMinus)
-                {
-                    matchedByPlus++;
-                }
-                else if (outsideMinus && !outsidePlus)
-                {
-                    matchedByMinus++;
-                }
             }
             else if (logger is not null && logger.IsEnabled(LogLevel.Debug))
             {
-                LogSkippedWall(w, grid, cellSize, logger);
+                LogSkippedWall(w, grid, logger);
             }
         }
 
-        int boxMatched = ClassifyBoxes(boxes, grid, cellSize, perimeter);
+        int boxMatched = ClassifyBoxes(boxes, grid, perimeter);
 
         logger?.LogInformation(
-            "Perimeter elements: {Perimeter} ({WallMatched}/{Walls} walls [+{Plus}/-{Minus} sides], {BoxMatched}/{Boxes} boxes, {SealOnly} seal-only segments), grid {Cols}x{Rows}, pockets promoted {Promoted} cells (<{PocketSqm:F1}m²)",
-            perimeter.Count, wallMatched, walls.Count, matchedByPlus, matchedByMinus, boxMatched, boxes.Count, sealOnlySegments.Count, grid.Cols, grid.Rows, promoted, MaxPocketAreaSqm);
+            "Perimeter elements: {Perimeter} ({WallMatched}/{Walls} walls, {BoxMatched}/{Boxes} boxes, {SealOnly} seal-only segments), grid {Cols}x{Rows}",
+            perimeter.Count, wallMatched, walls.Count, boxMatched, boxes.Count, sealOnlySegments.Count, grid.Cols, grid.Rows);
 
         return perimeter;
     }
 
-    /// <summary>Строит grid: bbox футпринтов → занятость стен/боксов/seal-only сегментов → flood-fill →
-    /// promote малых карманов. seal-only сегменты (дуговые/сплайновые стены и каркас — тесселлированные
-    /// в отрезки) только запечатывают растр; в классификации (<see cref="IsWallOutside"/>) не участвуют.</summary>
-    private static (GridFloodFill Grid, int Promoted) BuildGrid(
+    /// <summary>Строит grid: bbox футпринтов → занятость стен/боксов/seal-only сегментов → flood-fill.
+    /// seal-only сегменты (дуговые/сплайновые стены и каркас — тесселлированные в отрезки) только
+    /// запечатывают растр; в классификации (<see cref="IsWallOutside"/>) не участвуют.</summary>
+    private static GridFloodFill BuildGrid(
         List<WallInfo> walls, List<(Element Element, XYZ Min, XYZ Max)> boxes,
         List<(XYZ Start, XYZ End, double HalfWidth)> sealOnlySegments, double cellSize)
     {
@@ -116,49 +103,67 @@ public static class PerimeterElementFinder
         }
 
         grid.RunFloodFill();
-        int promoted = grid.PromoteSmallPockets(UnitManager.MeterSqToFootSq(MaxPocketAreaSqm));
-        return (grid, promoted);
+        return grid;
     }
 
-    /// <summary>Единственный владелец probe-геометрии. probe ОБЕ стороны (±orientation):
-    /// wall.Orientation в Revit flip-state ненадёжен, у ~половины периметрных стен указывает внутрь.
-    /// Стена = периметр iff хотя бы одна сторона «снаружи». Внутренняя перегородка с обеих
-    /// сторон даёт комнаты → корректно не ловится.</summary>
-    private static (bool OutsidePlus, bool OutsideMinus) IsWallOutside(WallInfo w, GridFloodFill grid, double cellSize)
+    /// <summary>Единственный владелец probe-геометрии: пары точек по обе стороны оси, шаг = ячейка,
+    /// по всей длине — перегородка/эркер/колонна посередине фасада больше не «съедает» стену.
+    /// Стороны — нормаль к оси, а не <c>Wall.Orientation</c>: тот же результат, но без flip-state
+    /// (в Revit ненадёжен) и работает для фрейминга. Смещение спрошено у самого растра
+    /// (<see cref="GridFloodFill.StampHalfWidth"/> + ячейка) → проба гарантированно за футпринтом стены.</summary>
+    private static IEnumerable<(double Px, double Py, double Mx, double My)> ProbePoints(WallInfo w, GridFloodFill grid)
     {
-        XYZ mid = new((w.Start.X + w.End.X) * 0.5, (w.Start.Y + w.End.Y) * 0.5, 0);
+        double dx = w.End.X - w.Start.X;
+        double dy = w.End.Y - w.Start.Y;
+        double length = Math.Sqrt((dx * dx) + (dy * dy));
 
-        if (w.Orientation is { } orient && !orient.IsZeroLength())
+        if (length < 1e-9)
         {
-            double off = w.HalfWidth + cellSize;
-            bool outsidePlus = grid.IsOutside(new XYZ(mid.X + (orient.X * off), mid.Y + (orient.Y * off), 0));
-            bool outsideMinus = grid.IsOutside(new XYZ(mid.X - (orient.X * off), mid.Y - (orient.Y * off), 0));
-            return (outsidePlus, outsideMinus);
+            yield break;
         }
 
-        // Фрейминг (нет Orientation): периметр если ячейка рядом с осью «снаружи».
-        // ponytail: фрейминг не dimensionится (нет GetSideFaces), классификация грубая.
-        double f = cellSize;
-        bool plus = grid.IsOutside(new XYZ(mid.X + f, mid.Y, 0)) ||
-                    grid.IsOutside(new XYZ(mid.X, mid.Y + f, 0));
-        bool minus = grid.IsOutside(new XYZ(mid.X - f, mid.Y, 0)) ||
-                     grid.IsOutside(new XYZ(mid.X, mid.Y - f, 0));
-        return (plus, minus);
+        double off = grid.StampHalfWidth(w.HalfWidth) + grid.CellSize;
+        double nx = -dy / length * off;
+        double ny = dx / length * off;
+        int samples = Math.Max(1, (int)(length / grid.CellSize));
+
+        for (int k = 0; k < samples; k++)
+        {
+            double t = (k + 0.5) / samples;
+            double px = w.Start.X + (dx * t);
+            double py = w.Start.Y + (dy * t);
+            yield return (px + nx, py + ny, px - nx, py - ny);
+        }
+    }
+
+    /// <summary>Стена = периметр iff хотя бы одна проба «снаружи»; на явном фасаде это первая же.
+    /// Внутренняя перегородка обеими сторонами открывается в комнаты → корректно не ловится.</summary>
+    private static bool IsWallOutside(WallInfo w, GridFloodFill grid)
+    {
+        foreach ((double px, double py, double mx, double my) in ProbePoints(w, grid))
+        {
+            if (grid.IsOutside(px, py) || grid.IsOutside(mx, my))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>Колонна/фрейминг = периметр если ячейка сразу за bbox «снаружи» (хотя бы с одной стороны).</summary>
-    private static int ClassifyBoxes(List<(Element Element, XYZ Min, XYZ Max)> boxes, GridFloodFill grid, double cellSize, List<Element> perimeter)
+    private static int ClassifyBoxes(List<(Element Element, XYZ Min, XYZ Max)> boxes, GridFloodFill grid, List<Element> perimeter)
     {
         int matched = 0;
         foreach ((Element element, XYZ bmin, XYZ bmax) in boxes)
         {
             double cx = (bmin.X + bmax.X) * 0.5;
             double cy = (bmin.Y + bmax.Y) * 0.5;
-            double off = ((((bmax.X - bmin.X) * 0.5) + ((bmax.Y - bmin.Y) * 0.5)) * 0.5) + cellSize;
-            if (grid.IsOutside(new XYZ(cx + off, cy, 0)) ||
-                grid.IsOutside(new XYZ(cx - off, cy, 0)) ||
-                grid.IsOutside(new XYZ(cx, cy + off, 0)) ||
-                grid.IsOutside(new XYZ(cx, cy - off, 0)))
+            double off = ((((bmax.X - bmin.X) * 0.5) + ((bmax.Y - bmin.Y) * 0.5)) * 0.5) + grid.CellSize;
+            if (grid.IsOutside(cx + off, cy) ||
+                grid.IsOutside(cx - off, cy) ||
+                grid.IsOutside(cx, cy + off) ||
+                grid.IsOutside(cx, cy - off))
             {
                 perimeter.Add(element);
                 matched++;
@@ -168,27 +173,22 @@ public static class PerimeterElementFinder
         return matched;
     }
 
-    /// <summary>Диагностика НЕ сматченной стены: координаты оси + orient + точные probe-точки и их статус.</summary>
-    private static void LogSkippedWall(WallInfo w, GridFloodFill grid, double cellSize, ILogger logger)
+    /// <summary>Диагностика НЕ сматченной стены: ось + статус первой пробы — той же самой, что
+    /// тестировал <see cref="IsWallOutside"/> (обе идут из <see cref="ProbePoints"/>), иначе лог
+    /// показывал бы не ту ячейку, из-за которой стена отброшена.</summary>
+    private static void LogSkippedWall(WallInfo w, GridFloodFill grid, ILogger logger)
     {
-        XYZ mid = new((w.Start.X + w.End.X) * 0.5, (w.Start.Y + w.End.Y) * 0.5, 0);
-        string probeInfo;
-        if (w.Orientation is { } o && !o.IsZeroLength())
+        string probeInfo = " (zero-length axis)";
+
+        foreach ((double px, double py, double mx, double my) in ProbePoints(w, grid))
         {
-            double off = w.HalfWidth + cellSize;
-            XYZ pp = new(mid.X + (o.X * off), mid.Y + (o.Y * off), 0);
-            XYZ pm = new(mid.X - (o.X * off), mid.Y - (o.Y * off), 0);
-            probeInfo = $" probe+({pp.X:F2},{pp.Y:F2})={grid.CellStatus(pp)} probe-({pm.X:F2},{pm.Y:F2})={grid.CellStatus(pm)}";
-        }
-        else
-        {
-            probeInfo = " (no orientation, framing)";
+            probeInfo = $" probe+({px:F2},{py:F2})={grid.CellStatus(px, py)} probe-({mx:F2},{my:F2})={grid.CellStatus(mx, my)}";
+            break;
         }
 
         logger.LogDebug(
-            "Non-perimeter wall {Id} at ({X:F2},{Y:F2})-({Ex:F2},{Ey:F2}) hw={Hw:F3} orient={Ox:F2},{Oy:F2}{Probe}: neither side outside",
-            w.Element.Id, w.Start.X, w.Start.Y, w.End.X, w.End.Y, w.HalfWidth,
-            w.Orientation?.X ?? 0, w.Orientation?.Y ?? 0, probeInfo);
+            "Non-perimeter wall {Id} at ({X:F2},{Y:F2})-({Ex:F2},{Ey:F2}) hw={Hw:F3}{Probe}: no probe outside",
+            w.Element.Id, w.Start.X, w.Start.Y, w.End.X, w.End.Y, w.HalfWidth, probeInfo);
     }
 
 
@@ -210,7 +210,7 @@ public static class PerimeterElementFinder
                     double halfWidth = wall.Width * 0.5;
                     if (locationCurve.Curve is Line line)
                     {
-                        walls.Add(new WallInfo(element, line.GetEndPoint(0), line.GetEndPoint(1), halfWidth, wall.Orientation));
+                        walls.Add(new WallInfo(element, line.GetEndPoint(0), line.GetEndPoint(1), halfWidth));
                     }
                     else
                     {
@@ -225,7 +225,7 @@ public static class PerimeterElementFinder
 
                 case LocationCurve locationCurve when locationCurve.Curve is Line framingLine:
                     // ponytail: фрейминг — footprint/классификация, но не dimensionится (нет GetSideFaces).
-                    walls.Add(new WallInfo(element, framingLine.GetEndPoint(0), framingLine.GetEndPoint(1), 0, null));
+                    walls.Add(new WallInfo(element, framingLine.GetEndPoint(0), framingLine.GetEndPoint(1), 0));
                     break;
 
                 case LocationCurve locationCurve:
@@ -253,5 +253,5 @@ public static class PerimeterElementFinder
         }
     }
 
-    private sealed record WallInfo(Element Element, XYZ Start, XYZ End, double HalfWidth, XYZ? Orientation);
+    private sealed record WallInfo(Element Element, XYZ Start, XYZ End, double HalfWidth);
 }

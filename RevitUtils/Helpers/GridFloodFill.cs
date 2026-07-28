@@ -49,9 +49,17 @@ public sealed class GridFloodFill
     public int Cols { get; }
     public int Rows { get; }
 
-    private (int I, int J) Snap(XYZ p) => (
-        (int)Math.Floor((p.X - _originX) * _invCell),
-        (int)Math.Floor((p.Y - _originY) * _invCell));
+    /// <summary>Шаг сетки (футы).</summary>
+    public double CellSize => 1.0 / _invCell;
+
+    /// <summary>Полуширина, которой стена РЕАЛЬНО штампуется в растр (см. <see cref="MarkRectOccupied"/>):
+    /// не тоньше половины ячейки. Единственный владелец правила — вызывающий, ставящий пробы рядом
+    /// со стеной, обязан спрашивать здесь, иначе проба попадёт в собственный футпринт стены.</summary>
+    public double StampHalfWidth(double halfWidthFt) => Math.Max(halfWidthFt, CellSize * 0.5);
+
+    private (int I, int J) Snap(double x, double y) => (
+        (int)Math.Floor((x - _originX) * _invCell),
+        (int)Math.Floor((y - _originY) * _invCell));
 
     private bool InBounds(int i, int j) => i >= 0 && j >= 0 && i < Cols && j < Rows;
 
@@ -63,8 +71,8 @@ public sealed class GridFloodFill
     /// framing) всё равно запечатывает ≥1 ячейку и не создаёт дыру в оболочке.</summary>
     public void MarkRectOccupied(XYZ segStart, XYZ segEnd, double halfWidthFt)
     {
-        double cellSize = 1.0 / _invCell;
-        double halfWidth = Math.Max(halfWidthFt, cellSize * 0.5);
+        double cellSize = CellSize;
+        double halfWidth = StampHalfWidth(halfWidthFt);
 
         double dx = segEnd.X - segStart.X;
         double dy = segEnd.Y - segStart.Y;
@@ -75,8 +83,8 @@ public sealed class GridFloodFill
         double minY = Math.Min(segStart.Y, segEnd.Y) - halfWidth;
         double maxY = Math.Max(segStart.Y, segEnd.Y) + halfWidth;
 
-        (int i0, int j0) = Snap(new XYZ(minX, minY, 0));
-        (int i1, int j1) = Snap(new XYZ(maxX, maxY, 0));
+        (int i0, int j0) = Snap(minX, minY);
+        (int i1, int j1) = Snap(maxX, maxY);
 
         double halfWidthSq = halfWidth * halfWidth;
 
@@ -113,8 +121,8 @@ public sealed class GridFloodFill
     /// </summary>
     public void MarkBoxOccupied(XYZ min, XYZ max)
     {
-        (int i0, int j0) = Snap(min);
-        (int i1, int j1) = Snap(max);
+        (int i0, int j0) = Snap(min.X, min.Y);
+        (int i1, int j1) = Snap(max.X, max.Y);
 
         for (int i = Math.Max(0, i0); i <= Math.Min(Cols - 1, i1); i++)
         {
@@ -165,91 +173,21 @@ public sealed class GridFloodFill
     }
 
     /// <summary>
-    /// Ячейка в точке помечена «снаружи» (достижима flood-fill с границы или малый карман).
+    /// Ячейка в точке помечена «снаружи» (свободна и достижима flood-fill с границы сетки).
     /// </summary>
-    public bool IsOutside(XYZ p)
+    public bool IsOutside(double x, double y)
     {
-        (int i, int j) = Snap(p);
+        (int i, int j) = Snap(x, y);
         return InBounds(i, j) && _outside[i, j];
     }
 
     /// <summary>
     /// Статус ячейки для диагностики: outside / occupied / inside / out-of-bounds.
     /// </summary>
-    public string CellStatus(XYZ p)
+    public string CellStatus(double x, double y)
     {
-        (int i, int j) = Snap(p);
+        (int i, int j) = Snap(x, y);
         return !InBounds(i, j) ? "oob" : _outside[i, j] ? "outside" : _occupied[i, j] ? "occupied" : "inside";
     }
-
-    /// <summary>
-    /// Помечает «снаружи» свободные замкнутые карманы площадью &lt; maxPocketAreaFt².
-    /// Запускать ПОСЛЕ <see cref="RunFloodFill"/>. Большие комнаты/дворы остаются «внутри»;
-    /// малые балконы/щели двойных стен становятся «снаружи» → ограждающие их стены = периметр.
-    /// </summary>
-    public int PromoteSmallPockets(double maxPocketAreaFt2)
-    {
-        double cellArea = 1.0 / _invCell * (1.0 / _invCell);
-        int maxPocketCells = Math.Max(1, (int)(maxPocketAreaFt2 / cellArea));
-
-        bool[,] visited = new bool[Cols, Rows];
-
-        int promoted = 0;
-
-        for (int si = 0; si < Cols; si++)
-        {
-            for (int sj = 0; sj < Rows; sj++)
-            {
-                // Стартовая ячейка: свободная, не «снаружи», не посещённая.
-                if (_occupied[si, sj] || _outside[si, sj] || visited[si, sj])
-                {
-                    continue;
-                }
-
-                // Связная компонента кармана (4-соседи).
-                var pocket = new List<(int I, int J)>();
-                var queue = new Queue<(int I, int J)>();
-                queue.Enqueue((si, sj));
-                visited[si, sj] = true;
-
-                while (queue.Count > 0)
-                {
-                    (int i, int j) = queue.Dequeue();
-
-                    pocket.Add((i, j));
-
-                    EnqueuePocket(queue, visited, i + 1, j);
-                    EnqueuePocket(queue, visited, i - 1, j);
-                    EnqueuePocket(queue, visited, i, j + 1);
-                    EnqueuePocket(queue, visited, i, j - 1);
-                }
-
-                if (pocket.Count <= maxPocketCells)
-                {
-                    foreach ((int i, int j) in pocket)
-                    {
-                        _outside[i, j] = true;
-                    }
-
-                    promoted += pocket.Count;
-                }
-            }
-        }
-
-        return promoted;
-    }
-
-    private void EnqueuePocket(Queue<(int I, int J)> queue, bool[,] visited, int i, int j)
-    {
-        if (!InBounds(i, j) || _occupied[i, j] || _outside[i, j] || visited[i, j])
-        {
-            return;
-        }
-
-        visited[i, j] = true;
-        queue.Enqueue((i, j));
-    }
-
-
 
 }
