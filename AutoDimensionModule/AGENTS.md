@@ -13,6 +13,7 @@ Ribbon command that selects exterior perimeter walls on the active Floor Plan vi
 Core/PlanDimensionCoordinator.cs     — orchestration: collect → find perimeter → select
 Services/PlanViewElementCollector.cs — view perimeter elements (incl. hidden)
 Services/PerimeterElementFinder.cs   — grid + flood-fill «снаружи» perimeter filter
+Services/GridFloodFill.cs            — occupancy grid + BFS flood-fill (module-local)
 ```
 
 ## Entry

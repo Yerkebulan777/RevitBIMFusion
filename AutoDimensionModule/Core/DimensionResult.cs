@@ -2,7 +2,7 @@ using Microsoft.Extensions.Logging;
 
 namespace AutoDimensionModule.Core;
 
-/// <summary>Результат автоматической простановки размеров на плане.</summary>
+/// <summary>Результат команды Auto Dimension.</summary>
 public sealed record DimensionResult(bool IsSuccess, string Message)
 {
     public static DimensionResult Success() => new(true, string.Empty);

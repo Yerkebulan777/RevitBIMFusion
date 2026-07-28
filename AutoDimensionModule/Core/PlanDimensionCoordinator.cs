@@ -5,9 +5,8 @@ using Microsoft.Extensions.Logging;
 
 namespace AutoDimensionModule.Core;
 
-// ponytail: расстановка размеров временно убрана — на этом этапе команда только
-// выделяет наружные стены. Восстановить по git-истории (WallCollinearClusterer,
-// DimensionService, WallExteriorGeometry), когда PerimeterElementFinder стабилизируется.
+// Размеры временно убраны — только выделение периметра.
+// Восстановить по git: WallCollinearClusterer, DimensionService, WallExteriorGeometry.
 public sealed class PlanDimensionCoordinator(ILogger logger)
 {
     public DimensionResult Execute(ViewPlan view)

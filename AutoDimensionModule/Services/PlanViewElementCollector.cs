@@ -5,8 +5,7 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-/// <summary>Собирает элементы периметра по активному виду (включая скрытые на виде): стены, колонны, каркас, room separation.
-/// Владеет набором категорий и подготовкой видимости — coordinator не дотягивается до списка категорий.</summary>
+/// <summary>Сбор элементов периметра по активному виду, включая скрытые.</summary>
 public static class PlanViewElementCollector
 {
     private static readonly IReadOnlyList<BuiltInCategory> _categories =
@@ -17,8 +16,7 @@ public static class PlanViewElementCollector
         BuiltInCategory.OST_RoomSeparationLines,
     ];
 
-    /// <summary>Подготавливает вид (crop box, шаблон, видимость категорий) и собирает элементы.
-    /// Категории — внутренний набор; coordinator не знает их состава.</summary>
+    /// <summary>Подготовка вида (crop, шаблон, видимость) и сбор по категориям модуля.</summary>
     public static FilteredElementCollector CollectAndPrepare(Document doc, ViewPlan view, ILogger? logger = null)
     {
         _ = TransactionHelper.CreateTransaction(doc, "Prepare view for auto-dimension", () =>
@@ -51,13 +49,10 @@ public static class PlanViewElementCollector
         return doc.CollectElements(view.Id).WherePasses(catFilter);
     }
 
-    /// <summary>Собирает элементы по виду без подготовки (если подготовка уже сделана).</summary>
+    /// <summary>Сбор по виду без подготовки (если подготовка уже сделана).</summary>
     public static FilteredElementCollector Collect(Document doc, ViewPlan view)
     {
         ElementMulticategoryFilter catFilter = new([.. _categories]);
         return doc.CollectElements(view.Id).WherePasses(catFilter);
     }
-
-
-
 }
