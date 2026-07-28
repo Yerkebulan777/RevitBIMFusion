@@ -4,11 +4,14 @@ namespace AutoDimensionModule.Services;
 
 public sealed class GridFloodFill
 {
+    private const byte Free = 0;
+    private const byte Occupied = 1;
+    private const byte Outside = 2;
+
     private readonly double _invCell;
     private readonly double _originX;
     private readonly double _originY;
-    private readonly bool[] _occupied;
-    private readonly bool[] _outside;
+    private readonly byte[] _cells;
 
     private GridFloodFill(double originX, double originY, double cellSizeFt, int cols, int rows)
     {
@@ -17,9 +20,7 @@ public sealed class GridFloodFill
         _invCell = 1.0 / cellSizeFt;
         Cols = cols;
         Rows = rows;
-        int cellCount = cols * rows;
-        _occupied = new bool[cellCount];
-        _outside = new bool[cellCount];
+        _cells = new byte[cols * rows];
     }
 
     public static GridFloodFill Build(XYZ min, XYZ max, double cellSizeFt, double marginFt)
@@ -41,49 +42,187 @@ public sealed class GridFloodFill
 
     public double StampHalfWidth(double halfWidthFt) => Math.Max(halfWidthFt, CellSize * 0.5);
 
-    private int CellIndex(int i, int j) => i + (j * Cols);
-
     private (int I, int J) Snap(double x, double y) => (
         (int)Math.Floor((x - _originX) * _invCell),
         (int)Math.Floor((y - _originY) * _invCell));
 
-    private bool InBounds(int i, int j) => i >= 0 && j >= 0 && i < Cols && j < Rows;
-
     public void MarkRectOccupied(XYZ segStart, XYZ segEnd, double halfWidthFt)
     {
-        double cellSize = CellSize;
         double halfWidth = StampHalfWidth(halfWidthFt);
+        double halfWidthSq = halfWidth * halfWidth;
 
         double dx = segEnd.X - segStart.X;
         double dy = segEnd.Y - segStart.Y;
         double lenSq = (dx * dx) + (dy * dy);
 
-        double minX = Math.Min(segStart.X, segEnd.X) - halfWidth;
-        double maxX = Math.Max(segStart.X, segEnd.X) + halfWidth;
-        double minY = Math.Min(segStart.Y, segEnd.Y) - halfWidth;
-        double maxY = Math.Max(segStart.Y, segEnd.Y) + halfWidth;
+        if (lenSq < 1e-18)
+        {
+            MarkCapsuleAabb(
+                segStart.X - halfWidth,
+                segStart.Y - halfWidth,
+                segStart.X + halfWidth,
+                segStart.Y + halfWidth,
+                halfWidthSq,
+                segStart.X,
+                segStart.Y,
+                0,
+                0,
+                lenSq);
+            return;
+        }
 
-        (int i0, int j0) = Snap(minX, minY);
-        (int i1, int j1) = Snap(maxX, maxY);
+        if (Math.Abs(dy) < 1e-12)
+        {
+            MarkHorizontalCapsule(segStart.X, segEnd.X, segStart.Y, halfWidth, halfWidthSq);
+            return;
+        }
 
-        double halfWidthSq = halfWidth * halfWidth;
+        if (Math.Abs(dx) < 1e-12)
+        {
+            MarkVerticalCapsule(segStart.Y, segEnd.Y, segStart.X, halfWidth, halfWidthSq);
+            return;
+        }
+
+        MarkCapsuleAabb(
+            Math.Min(segStart.X, segEnd.X) - halfWidth,
+            Math.Min(segStart.Y, segEnd.Y) - halfWidth,
+            Math.Max(segStart.X, segEnd.X) + halfWidth,
+            Math.Max(segStart.Y, segEnd.Y) + halfWidth,
+            halfWidthSq,
+            segStart.X,
+            segStart.Y,
+            dx,
+            dy,
+            lenSq);
+    }
+
+    private void MarkHorizontalCapsule(double xA, double xB, double y0, double halfWidth, double halfWidthSq)
+    {
+        double xLo = Math.Min(xA, xB);
+        double xHi = Math.Max(xA, xB);
+        double dx = xHi - xLo;
+        double lenSq = dx * dx;
+
+        (int i0, int j0) = Snap(xLo - halfWidth, y0 - halfWidth);
+        (int i1, int j1) = Snap(xHi + halfWidth, y0 + halfWidth);
+
+        double cellSize = CellSize;
         int cols = Cols;
+        int iMin = Math.Max(0, i0);
+        int iMax = Math.Min(Cols - 1, i1);
+        int jMin = Math.Max(0, j0);
+        int jMax = Math.Min(Rows - 1, j1);
 
-        for (int i = Math.Max(0, i0); i <= Math.Min(Cols - 1, i1); i++)
+        for (int i = iMin; i <= iMax; i++)
         {
             double cx = _originX + ((i + 0.5) * cellSize);
-            for (int j = Math.Max(0, j0); j <= Math.Min(Rows - 1, j1); j++)
+            bool inXSpan = cx >= xLo && cx <= xHi;
+
+            for (int j = jMin; j <= jMax; j++)
             {
                 int index = i + (j * cols);
-                if (_occupied[index])
+                if (_cells[index] != Free)
                 {
                     continue;
                 }
 
                 double cy = _originY + ((j + 0.5) * cellSize);
-                if (DistancePointToSegmentSq(cx, cy, segStart.X, segStart.Y, dx, dy, lenSq) <= halfWidthSq)
+                if (inXSpan && Math.Abs(cy - y0) <= halfWidth)
                 {
-                    _occupied[index] = true;
+                    _cells[index] = Occupied;
+                    continue;
+                }
+
+                if (DistancePointToSegmentSq(cx, cy, xLo, y0, dx, 0, lenSq) <= halfWidthSq)
+                {
+                    _cells[index] = Occupied;
+                }
+            }
+        }
+    }
+
+    private void MarkVerticalCapsule(double yA, double yB, double x0, double halfWidth, double halfWidthSq)
+    {
+        double yLo = Math.Min(yA, yB);
+        double yHi = Math.Max(yA, yB);
+        double dy = yHi - yLo;
+        double lenSq = dy * dy;
+
+        (int i0, int j0) = Snap(x0 - halfWidth, yLo - halfWidth);
+        (int i1, int j1) = Snap(x0 + halfWidth, yHi + halfWidth);
+
+        double cellSize = CellSize;
+        int cols = Cols;
+        int iMin = Math.Max(0, i0);
+        int iMax = Math.Min(Cols - 1, i1);
+        int jMin = Math.Max(0, j0);
+        int jMax = Math.Min(Rows - 1, j1);
+
+        for (int j = jMin; j <= jMax; j++)
+        {
+            double cy = _originY + ((j + 0.5) * cellSize);
+            bool inYSpan = cy >= yLo && cy <= yHi;
+
+            for (int i = iMin; i <= iMax; i++)
+            {
+                int index = i + (j * cols);
+                if (_cells[index] != Free)
+                {
+                    continue;
+                }
+
+                double cx = _originX + ((i + 0.5) * cellSize);
+                if (inYSpan && Math.Abs(cx - x0) <= halfWidth)
+                {
+                    _cells[index] = Occupied;
+                    continue;
+                }
+
+                if (DistancePointToSegmentSq(cx, cy, x0, yLo, 0, dy, lenSq) <= halfWidthSq)
+                {
+                    _cells[index] = Occupied;
+                }
+            }
+        }
+    }
+
+    private void MarkCapsuleAabb(
+        double minX,
+        double minY,
+        double maxX,
+        double maxY,
+        double halfWidthSq,
+        double ax,
+        double ay,
+        double dx,
+        double dy,
+        double lenSq)
+    {
+        (int i0, int j0) = Snap(minX, minY);
+        (int i1, int j1) = Snap(maxX, maxY);
+
+        double cellSize = CellSize;
+        int cols = Cols;
+        int iMin = Math.Max(0, i0);
+        int iMax = Math.Min(Cols - 1, i1);
+        int jMin = Math.Max(0, j0);
+        int jMax = Math.Min(Rows - 1, j1);
+
+        for (int i = iMin; i <= iMax; i++)
+        {
+            double cx = _originX + ((i + 0.5) * cellSize);
+            for (int j = jMin; j <= jMax; j++)
+            {
+                int index = i + (j * cols);
+                if (_cells[index] != Free)
+                {
+                    continue;
+                }
+
+                double cy = _originY + ((j + 0.5) * cellSize);
+                if (DistancePointToSegmentSq(cx, cy, ax, ay, dx, dy, lenSq) <= halfWidthSq)
+                {
+                    _cells[index] = Occupied;
                 }
             }
         }
@@ -105,62 +244,76 @@ public sealed class GridFloodFill
 
     public void RunFloodFill()
     {
-        var queue = new Queue<(int I, int J)>(Math.Max(16, (Cols + Rows) * 2));
+        int cols = Cols;
+        int rows = Rows;
+        var queue = new Queue<int>(Math.Max(16, (cols + rows) * 2));
 
-        for (int i = 0; i < Cols; i++)
+        for (int i = 0; i < cols; i++)
         {
-            EnqueueIfFree(queue, i, 0);
-            EnqueueIfFree(queue, i, Rows - 1);
+            EnqueueIfFree(queue, i, 0, cols);
+            EnqueueIfFree(queue, i, rows - 1, cols);
         }
 
-        for (int j = 0; j < Rows; j++)
+        for (int j = 0; j < rows; j++)
         {
-            EnqueueIfFree(queue, 0, j);
-            EnqueueIfFree(queue, Cols - 1, j);
+            EnqueueIfFree(queue, 0, j, cols);
+            EnqueueIfFree(queue, cols - 1, j, cols);
         }
 
         while (queue.Count > 0)
         {
-            (int i, int j) = queue.Dequeue();
-            EnqueueIfFree(queue, i + 1, j);
-            EnqueueIfFree(queue, i - 1, j);
-            EnqueueIfFree(queue, i, j + 1);
-            EnqueueIfFree(queue, i, j - 1);
+            int index = queue.Dequeue();
+            int i = index % cols;
+            int j = index / cols;
+
+            EnqueueIfFree(queue, i + 1, j, cols);
+            EnqueueIfFree(queue, i - 1, j, cols);
+            EnqueueIfFree(queue, i, j + 1, cols);
+            EnqueueIfFree(queue, i, j - 1, cols);
         }
     }
 
-    private void EnqueueIfFree(Queue<(int I, int J)> queue, int i, int j)
+    private void EnqueueIfFree(Queue<int> queue, int i, int j, int cols)
     {
-        if (!InBounds(i, j))
+        if (i < 0 || j < 0 || i >= Cols || j >= Rows)
         {
             return;
         }
 
-        int index = CellIndex(i, j);
-        if (_occupied[index] || _outside[index])
+        int index = i + (j * cols);
+        if (_cells[index] != Free)
         {
             return;
         }
 
-        _outside[index] = true;
-        queue.Enqueue((i, j));
+        _cells[index] = Outside;
+        queue.Enqueue(index);
     }
 
     public bool IsOutside(double x, double y)
     {
         (int i, int j) = Snap(x, y);
-        return InBounds(i, j) && _outside[CellIndex(i, j)];
+        if (i < 0 || j < 0 || i >= Cols || j >= Rows)
+        {
+            return false;
+        }
+
+        return _cells[i + (j * Cols)] == Outside;
     }
 
     public string CellStatus(double x, double y)
     {
         (int i, int j) = Snap(x, y);
-        if (!InBounds(i, j))
+        if (i < 0 || j < 0 || i >= Cols || j >= Rows)
         {
             return "oob";
         }
 
-        int index = CellIndex(i, j);
-        return _outside[index] ? "outside" : _occupied[index] ? "occupied" : "inside";
+        return _cells[i + (j * Cols)] switch
+        {
+            Outside => "outside",
+            Occupied => "occupied",
+            _ => "inside",
+        };
     }
 }

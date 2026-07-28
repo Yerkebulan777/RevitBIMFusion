@@ -7,7 +7,7 @@ namespace AutoDimensionModule.Services;
 public static class PerimeterElementFinder
 {
     private static readonly double _margin = UnitManager.MmToFoot(1000);
-    private static readonly double _gridCellSize = UnitManager.MmToFoot(150);
+    private static readonly double _gridCellSize = UnitManager.MmToFoot(300);
     private static readonly double _columnHalfWidth = UnitManager.MmToFoot(150);
 
 
