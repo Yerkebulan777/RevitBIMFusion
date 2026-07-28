@@ -33,14 +33,14 @@ public static class LinkHelper
                     {
                         if (TryDeleteLink(doc, linkType.Id, linkType.Name, logger))
                         {
-                            // Successfully deleted the link
+                            continue;
                         }
                     }
                 }
             }
             else if (HandleUnloadedLink(doc, linkType, logger))
             {
-                // Successfully handled the unloaded link
+                continue;
             }
         }
 
@@ -56,24 +56,23 @@ public static class LinkHelper
         {
             if (keepersByName.TryGetValue(link.Name, out RevitLinkType keeper))
             {
-                bool linkLoaded = RevitLinkType.IsLoaded(doc, link.Id);
+                bool isLinkLoaded = RevitLinkType.IsLoaded(doc, link.Id);
 
-                if (linkLoaded && !RevitLinkType.IsLoaded(doc, keeper.Id))
+                if (isLinkLoaded && !RevitLinkType.IsLoaded(doc, keeper.Id))
                 {
                     if (TryDeleteLink(doc, keeper.Id, keeper.Name, logger))
                     {
                         keepersByName[link.Name] = link;
+                        continue;
                     }
                 }
                 else if (TryDeleteLink(doc, link.Id, link.Name, logger))
                 {
-                    // Successfully deleted the duplicate link
+                    continue;
                 }
             }
-            else
-            {
-                keepersByName[link.Name] = link;
-            }
+
+            keepersByName[link.Name] = link;
         }
 
         return [.. keepersByName.Values];
