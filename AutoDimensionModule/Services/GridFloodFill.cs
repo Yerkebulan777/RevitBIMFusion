@@ -93,20 +93,6 @@ public sealed class GridFloodFill
         return (ex * ex) + (ey * ey);
     }
 
-    public void MarkBoxOccupied(XYZ min, XYZ max)
-    {
-        (int i0, int j0) = Snap(min.X, min.Y);
-        (int i1, int j1) = Snap(max.X, max.Y);
-
-        for (int i = Math.Max(0, i0); i <= Math.Min(Cols - 1, i1); i++)
-        {
-            for (int j = Math.Max(0, j0); j <= Math.Min(Rows - 1, j1); j++)
-            {
-                _occupied[i, j] = true;
-            }
-        }
-    }
-
     public void RunFloodFill()
     {
         var queue = new Queue<(int I, int J)>();
