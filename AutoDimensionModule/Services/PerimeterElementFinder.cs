@@ -14,9 +14,6 @@ public static class PerimeterElementFinder
 {
     private const double GridMm = 300.0;
     private const double MarginMm = 1000.0;
-
-    // Границаплощади кармана. Меньше этого — балкон/щель = «снаружи» (стена периметр);
-    // больше — комната/двор = «внутри» (внутренняя стена). 5 м² — типичный балкон; тюнить.
     private const double MaxPocketAreaSqm = 5.0;
 
 
