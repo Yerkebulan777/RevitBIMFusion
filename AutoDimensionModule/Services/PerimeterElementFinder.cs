@@ -6,19 +6,18 @@ namespace AutoDimensionModule.Services;
 
 public static class PerimeterElementFinder
 {
-    private const double GridMm = 150.0;
-    private const double MarginMm = 1000.0;
-    private const double ColumnHalfWidthMm = 150.0;
+    private static readonly double _margin = UnitManager.MmToFoot(1000);
+    private static readonly double _gridCellSize = UnitManager.MmToFoot(150);
+    private static readonly double _columnHalfWidth = UnitManager.MmToFoot(150);
 
     public static List<Element> FindPerimeterElements(FilteredElementCollector elements, ILogger? logger = null)
     {
         if (TryCollectGeometry(elements, out List<Footprint> footprints))
         {
-            double cellSize = UnitManager.MmToFoot(GridMm);
-
-            GridFloodFill grid = BuildGrid(footprints, cellSize);
+            GridFloodFill grid = BuildGrid(footprints, _gridCellSize);
 
             var matchedElementIds = new HashSet<ElementId>(1000);
+
             var perimeter = new List<Element>(1000);
 
             foreach (Footprint footprint in footprints)
@@ -29,9 +28,7 @@ public static class PerimeterElementFinder
                 }
             }
 
-            logger?.LogInformation(
-                "Perimeter collector: ({MatchedCount} elements), grid {Cols}x{Rows}",
-                matchedElementIds.Count, grid.Cols, grid.Rows);
+            logger?.LogInformation("Perimeter collector: ({MatchedCount} elements), grid {Cols}x{Rows}", matchedElementIds.Count, grid.Cols, grid.Rows);
 
             return perimeter;
         }
@@ -45,8 +42,6 @@ public static class PerimeterElementFinder
         double minX = double.MaxValue, minY = double.MaxValue;
         double maxX = double.MinValue, maxY = double.MinValue;
 
-        double margin = UnitManager.MmToFoot(MarginMm);
-
         foreach (Footprint fp in footprints)
         {
             minX = Math.Min(minX, Math.Min(fp.Start.X, fp.End.X) - fp.HalfWidth);
@@ -55,7 +50,7 @@ public static class PerimeterElementFinder
             maxY = Math.Max(maxY, Math.Max(fp.Start.Y, fp.End.Y) + fp.HalfWidth);
         }
 
-        var grid = GridFloodFill.Build(new XYZ(minX, minY, 0), new XYZ(maxX, maxY, 0), cellSize, margin);
+        var grid = GridFloodFill.Build(new XYZ(minX, minY, 0), new XYZ(maxX, maxY, 0), cellSize, _margin);
 
         foreach (Footprint fp in footprints)
         {
@@ -64,6 +59,71 @@ public static class PerimeterElementFinder
 
         grid.RunFloodFill();
         return grid;
+    }
+
+    private static bool TryCollectGeometry(FilteredElementCollector collector, out List<Footprint> footprints)
+    {
+        footprints = [];
+
+        foreach (Element element in collector)
+        {
+            switch (element)
+            {
+                case Wall wall:
+                    AddWallFootprints(wall, footprints);
+                    break;
+
+                case Element { Location: LocationCurve { Curve: Curve curve } } curveElement:
+                    AddTessellated(curveElement, curve, halfWidth: 0, footprints);
+                    break;
+
+                case FamilyInstance { SuperComponent: null, Location: LocationPoint } familyInstance:
+                    AddFamilyInstancePointFootprint(familyInstance, footprints, _columnHalfWidth);
+                    break;
+            }
+        }
+
+        return footprints.Count > 0;
+    }
+
+    private static void AddWallFootprints(Wall wall, List<Footprint> footprints)
+    {
+        if (wall.Location is LocationCurve { Curve: Curve curve })
+        {
+            AddTessellated(wall, curve, wall.Width * 0.5, footprints);
+        }
+    }
+
+    private static void AddTessellated(Element element, Curve curve, double halfWidth, List<Footprint> footprints)
+    {
+        IList<XYZ> points = curve.Tessellate();
+
+        for (int i = 0; i < points.Count - 1; i++)
+        {
+            footprints.Add(new Footprint(element, points[i], points[i + 1], halfWidth));
+        }
+    }
+
+    private static void AddFamilyInstancePointFootprint(FamilyInstance familyInstance, List<Footprint> footprints, double halfWidth)
+    {
+        if (familyInstance.Location is LocationPoint { Point: XYZ point })
+        {
+
+            footprints.Add(new Footprint(familyInstance, point, point, halfWidth));
+        }
+    }
+
+    private static bool IsSegmentOutside(Footprint f, GridFloodFill grid)
+    {
+        foreach ((double px, double py, double mx, double my) in ProbePoints(f, grid))
+        {
+            if (grid.IsOutside(px, py) || grid.IsOutside(mx, my))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static IEnumerable<ProbePair> ProbePoints(Footprint fp, GridFloodFill grid)
@@ -95,72 +155,11 @@ public static class PerimeterElementFinder
         }
     }
 
-    private static bool IsSegmentOutside(Footprint f, GridFloodFill grid)
-    {
-        foreach ((double px, double py, double mx, double my) in ProbePoints(f, grid))
-        {
-            if (grid.IsOutside(px, py) || grid.IsOutside(mx, my))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    private static bool TryCollectGeometry(FilteredElementCollector collector, out List<Footprint> footprints)
-    {
-        footprints = [];
-
-        foreach (Element element in collector)
-        {
-            switch (element)
-            {
-                case Wall wall:
-                    AddWallFootprints(wall, footprints);
-                    break;
-
-                case FamilyInstance { SuperComponent: null, Location: LocationPoint } familyInstance:
-                    AddFamilyInstancePointFootprint(familyInstance, footprints);
-                    break;
-
-                case Element { Location: LocationCurve { Curve: Curve curve } } curveElement:
-                    AddTessellated(curveElement, curve, halfWidth: 0, footprints);
-                    break;
-            }
-        }
-
-        return footprints.Count > 0;
-    }
-
-    private static void AddWallFootprints(Wall wall, List<Footprint> footprints)
-    {
-        if (wall.Location is LocationCurve { Curve: Curve curve })
-        {
-            AddTessellated(wall, curve, wall.Width * 0.5, footprints);
-        }
-    }
-
-    private static void AddFamilyInstancePointFootprint(FamilyInstance familyInstance, List<Footprint> footprints)
-    {
-        if (familyInstance.Location is LocationPoint { Point: XYZ point })
-        {
-            double halfWidth = UnitManager.MmToFoot(ColumnHalfWidthMm);
-            footprints.Add(new Footprint(familyInstance, point, point, halfWidth));
-        }
-    }
-
-    private static void AddTessellated(Element element, Curve curve, double halfWidth, List<Footprint> footprints)
-    {
-        IList<XYZ> points = curve.Tessellate();
-
-        for (int i = 0; i < points.Count - 1; i++)
-        {
-            footprints.Add(new Footprint(element, points[i], points[i + 1], halfWidth));
-        }
-    }
 
     private sealed record Footprint(Element Element, XYZ Start, XYZ End, double HalfWidth);
 
     private sealed record ProbePair(double Px, double Py, double Mx, double My);
+
+
+
 }
