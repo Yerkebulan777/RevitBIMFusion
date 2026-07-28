@@ -6,7 +6,7 @@ namespace RevitUtils.Helpers;
 
 public static class LinkHelper
 {
-    public static void CheckAndRemoveUnloadedLinks(Document doc, string activeSection, ILogger? logger = null)
+    public static void ManageDocumentLinks(Document doc, string activeSection, ILogger? logger = null)
     {
         using Transaction trans = new(doc, "CheckLinks");
 
