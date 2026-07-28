@@ -196,7 +196,7 @@ public static class PerimeterElementFinder
 
     private static readonly ElementId _roomSeparationCategoryId = BuiltInCategory.OST_RoomSeparationLines.ToElementId();
 
-    /// <summary>Сбор без фильтров по толщине/форме (Docs/ExteriorWallDetection.md §3, инвариант 1):
+    /// <summary>Сбор без фильтров по толщине/форме (Docs/AutoDimension.md, шаг 0):
     /// решение «фасад/не фасад» принимает только классификатор, не сбор. Дуговые/сплайновые стены и
     /// каркас тесселлируются в seal-only отрезки — запечатывают растр, но не dimensionятся (нет прямой оси).</summary>
     private static void CollectGeometry(

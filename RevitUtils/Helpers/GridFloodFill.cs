@@ -58,9 +58,9 @@ public sealed class GridFloodFill
     /// <summary>Отметить занятой истинную форму футпринта стены: отрезок оси, раздутый на halfWidth
     /// (капсула — прямоугольник + скруглённые торцы). Клетка занята iff её центр в пределах halfWidth
     /// от отрезка. Заменяет axis-aligned bbox, который на диагональных стенах раздувался до ×√2 и
-    /// хоронил соседние ячейки/пробы (см. Docs/ExteriorWallDetection.md, дефект D1).
+    /// хоронил соседние ячейки/пробы (см. Docs/AutoDimension.md, известные дефекты).
     /// halfWidthFt поднимается минимум до половины ячейки — тонкая/безтолщинная стена (curtain wall,
-    /// framing) всё равно запечатывает ≥1 ячейку и не создаёт дыру в оболочке (дефект D2).</summary>
+    /// framing) всё равно запечатывает ≥1 ячейку и не создаёт дыру в оболочке.</summary>
     public void MarkRectOccupied(XYZ segStart, XYZ segEnd, double halfWidthFt)
     {
         double cellSize = 1.0 / _invCell;

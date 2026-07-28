@@ -39,8 +39,7 @@ Build rules: [`CONTRIBUTING.md`](CONTRIBUTING.md), [`CLAUDE.md`](CLAUDE.md)
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | Dev rules, PR |
 | [`Docs/Architecture.md`](Docs/Architecture.md) | Structure, commands |
 | [`Docs/BimPluginContract.md`](Docs/BimPluginContract.md) | Worker XML contract |
-| [`Docs/AutoDimension.md`](Docs/AutoDimension.md) | Auto-dimension algorithm |
-| [`Docs/ExteriorWallDetection.md`](Docs/ExteriorWallDetection.md) | Exterior-wall detection: defects, invariants, rollout plan |
+| [`Docs/AutoDimension.md`](Docs/AutoDimension.md) | Auto-dimension algorithm, known defects, rejected alternatives |
 | Module `AGENTS.md` | Per-module AI guides — see [`CLAUDE.md`](CLAUDE.md) |
 
 ## Versions
