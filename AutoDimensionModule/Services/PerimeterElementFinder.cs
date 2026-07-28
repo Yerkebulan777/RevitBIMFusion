@@ -43,8 +43,10 @@ public static class PerimeterElementFinder
 
     private static GridFloodFill BuildGrid(List<Footprint> footprints, double cellSize)
     {
-        double minX = double.MaxValue, minY = double.MaxValue;
-        double maxX = double.MinValue, maxY = double.MinValue;
+        double minX = double.MaxValue;
+        double minY = double.MaxValue;
+        double maxX = double.MinValue;
+        double maxY = double.MinValue;
 
         foreach (Footprint fp in footprints)
         {
@@ -102,9 +104,9 @@ public static class PerimeterElementFinder
     {
         IList<XYZ> points = curve.Tessellate();
 
-        for (int i = 0; i < points.Count - 1; i++)
+        for (int idx = 0; idx < points.Count - 1; idx++)
         {
-            footprints.Add(new Footprint(element, points[i], points[i + 1], halfWidth));
+            footprints.Add(new Footprint(element, points[idx], points[idx + 1], halfWidth));
         }
     }
 
@@ -112,7 +114,6 @@ public static class PerimeterElementFinder
     {
         if (familyInstance.Location is LocationPoint { Point: XYZ point })
         {
-
             footprints.Add(new Footprint(familyInstance, point, point, halfWidth));
         }
     }
@@ -122,12 +123,14 @@ public static class PerimeterElementFinder
         double dx = fp.End.X - fp.Start.X;
         double dy = fp.End.Y - fp.Start.Y;
         double lengthSq = (dx * dx) + (dy * dy);
+
         double off = grid.StampHalfWidth(fp.HalfWidth) + grid.CellSize;
 
         if (lengthSq < 1e-18)
         {
             double cx = fp.Start.X;
             double cy = fp.Start.Y;
+
             return grid.IsOutside(cx + off, cy)
                 || grid.IsOutside(cx - off, cy)
                 || grid.IsOutside(cx, cy + off)
@@ -157,4 +160,5 @@ public static class PerimeterElementFinder
     }
 
     private sealed record Footprint(Element Element, XYZ Start, XYZ End, double HalfWidth);
+
 }
