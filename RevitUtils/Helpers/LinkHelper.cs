@@ -10,12 +10,9 @@ public static class LinkHelper
     {
         using Transaction trans = new(doc, "CheckLinks");
 
-        int loaded = 0;
-        int deleted = 0;
-
         _ = trans.Start();
 
-        List<RevitLinkType> uniqueLinks = DeduplicateLinksByName(doc, logger, ref deleted);
+        List<RevitLinkType> uniqueLinks = DeduplicateLinksByName(doc, logger);
 
         foreach (RevitLinkType linkType in uniqueLinks)
         {
@@ -36,79 +33,50 @@ public static class LinkHelper
                     {
                         if (TryDeleteLink(doc, linkType.Id, linkType.Name, logger))
                         {
-                            deleted++;
+
                         }
                     }
                 }
             }
             else if (HandleUnloadedLink(doc, linkType, logger))
             {
-                loaded++;
+
             }
         }
 
         _ = trans.Commit();
-
-        if (deleted > 0 || loaded > 0)
-        {
-            logger?.LogInformation("Link check: {Deleted} deleted, {Loaded} loaded", deleted, loaded);
-        }
-
     }
 
 
-    private static List<RevitLinkType> DeduplicateLinksByName(Document doc, ILogger? logger, ref int deleted)
+    private static List<RevitLinkType> DeduplicateLinksByName(Document doc, ILogger? logger)
     {
-        Dictionary<string, List<RevitLinkType>> linksByName = new(10);
+        Dictionary<string, RevitLinkType> keepersByName = new(10);
 
-        var collector = new FilteredElementCollector(doc).OfClass(typeof(RevitLinkType));
-
-        foreach (RevitLinkType link in collector.Cast<RevitLinkType>())
+        foreach (RevitLinkType link in new FilteredElementCollector(doc).OfClass(typeof(RevitLinkType)).Cast<RevitLinkType>())
         {
-            if (!linksByName.TryGetValue(link.Name, out List<RevitLinkType>? group))
+            if (keepersByName.TryGetValue(link.Name, out RevitLinkType keeper))
             {
-                group = new List<RevitLinkType>();
-                linksByName[link.Name] = group;
-            }
+                bool linkLoaded = RevitLinkType.IsLoaded(doc, link.Id);
 
-            group.Add(link);
-        }
-
-        List<RevitLinkType> uniqueLinks = new List<RevitLinkType>();
-
-        foreach (List<RevitLinkType> group in linksByName.Values)
-        {
-            RevitLinkType keeper = SelectPreferredLink(doc, group);
-            uniqueLinks.Add(keeper);
-
-            foreach (RevitLinkType link in group)
-            {
-                if (link.Id != keeper.Id && TryDeleteLink(doc, link.Id, link.Name, logger))
+                if (linkLoaded && !RevitLinkType.IsLoaded(doc, keeper.Id))
                 {
-                    deleted++;
+                    if (TryDeleteLink(doc, keeper.Id, keeper.Name, logger))
+                    {
+                        keepersByName[link.Name] = link;
+                    }
+                }
+                else if (TryDeleteLink(doc, link.Id, link.Name, logger))
+                {
+                    // Successfully deleted the duplicate link
                 }
             }
-        }
-
-        return uniqueLinks;
-    }
-
-
-    private static RevitLinkType SelectPreferredLink(Document doc, List<RevitLinkType> group)
-    {
-        RevitLinkType? fallback = null;
-
-        foreach (RevitLinkType link in group)
-        {
-            fallback ??= link;
-
-            if (RevitLinkType.IsLoaded(doc, link.Id))
+            else
             {
-                return link;
+                keepersByName[link.Name] = link;
             }
         }
 
-        return fallback!;
+        return [.. keepersByName.Values];
     }
 
 
