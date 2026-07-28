@@ -8,8 +8,6 @@ public static class LinkHelper
 {
     public static void CheckAndRemoveUnloadedLinks(Document doc, string activeSection, ILogger? logger = null)
     {
-        IList<Element> links = new FilteredElementCollector(doc).OfClass(typeof(RevitLinkType)).ToElements();
-
         using Transaction trans = new(doc, "CheckLinks");
 
         int loaded = 0;
@@ -17,42 +15,35 @@ public static class LinkHelper
 
         _ = trans.Start();
 
-        HashSet<string> linkNames = [];
+        List<RevitLinkType> uniqueLinks = DeduplicateLinksByName(doc, logger, ref deleted);
 
-        foreach (RevitLinkType linkType in links.Cast<RevitLinkType>())
+        foreach (RevitLinkType linkType in uniqueLinks)
         {
-            if (linkNames.Add(linkType.Name))
+            if (activeSection == "STR")
             {
-                if (activeSection == "STR")
+                ExternalFileReference externalFileReference = linkType.GetExternalFileReference();
+
+                if (externalFileReference != null)
                 {
-                    ExternalFileReference externalFileReference = linkType.GetExternalFileReference();
+                    ModelPath modelPath = externalFileReference.GetAbsolutePath();
+                    string linkPath = ModelPathUtils.ConvertModelPathToUserVisiblePath(modelPath);
+                    string path = DirectoryLocator.GetBaseDirectory(linkPath, out string sectionName);
+                    logger?.LogDebug("Get link section by path: {Path} -> {SectionName} ", path, sectionName);
 
-                    if (externalFileReference != null)
+                    // Для секции КЖ удаляем все связи кроме раздела электрики (если она загружена)
+
+                    if (!RevitLinkType.IsLoaded(doc, linkType.Id) || !sectionName.Equals("ELE"))
                     {
-                        ModelPath modelPath = externalFileReference.GetAbsolutePath();
-                        string linkPath = ModelPathUtils.ConvertModelPathToUserVisiblePath(modelPath);
-                        string path = DirectoryLocator.GetBaseDirectory(linkPath, out string sectionName);
-                        logger?.LogDebug("Get link section by path: {Path} -> {SectionName} ", path, sectionName);
-
-                        // Для секции КЖ удаляем все связи кроме раздела электрики (если она загружена)
-
-                        if (!RevitLinkType.IsLoaded(doc, linkType.Id) || !sectionName.Equals("ELE"))
+                        if (TryDeleteLink(doc, linkType.Id, linkType.Name, logger))
                         {
-                            if (TryDeleteLink(doc, linkType.Id, linkType.Name, logger))
-                            {
-                                deleted++;
-                            }
+                            deleted++;
                         }
                     }
                 }
-                else if (HandleUnloadedLink(doc, linkType, logger))
-                {
-                    loaded++;
-                }
             }
-            else if (TryDeleteLink(doc, linkType.Id, linkType.Name, logger))
+            else if (HandleUnloadedLink(doc, linkType, logger))
             {
-                deleted++;
+                loaded++;
             }
         }
 
@@ -63,6 +54,61 @@ public static class LinkHelper
             logger?.LogInformation("Link check: {Deleted} deleted, {Loaded} loaded", deleted, loaded);
         }
 
+    }
+
+
+    private static List<RevitLinkType> DeduplicateLinksByName(Document doc, ILogger? logger, ref int deleted)
+    {
+        Dictionary<string, List<RevitLinkType>> linksByName = new(10);
+
+        var collector = new FilteredElementCollector(doc).OfClass(typeof(RevitLinkType));
+
+        foreach (RevitLinkType link in collector.Cast<RevitLinkType>())
+        {
+            if (!linksByName.TryGetValue(link.Name, out List<RevitLinkType>? group))
+            {
+                group = new List<RevitLinkType>();
+                linksByName[link.Name] = group;
+            }
+
+            group.Add(link);
+        }
+
+        List<RevitLinkType> uniqueLinks = new List<RevitLinkType>();
+
+        foreach (List<RevitLinkType> group in linksByName.Values)
+        {
+            RevitLinkType keeper = SelectPreferredLink(doc, group);
+            uniqueLinks.Add(keeper);
+
+            foreach (RevitLinkType link in group)
+            {
+                if (link.Id != keeper.Id && TryDeleteLink(doc, link.Id, link.Name, logger))
+                {
+                    deleted++;
+                }
+            }
+        }
+
+        return uniqueLinks;
+    }
+
+
+    private static RevitLinkType SelectPreferredLink(Document doc, List<RevitLinkType> group)
+    {
+        RevitLinkType? fallback = null;
+
+        foreach (RevitLinkType link in group)
+        {
+            fallback ??= link;
+
+            if (RevitLinkType.IsLoaded(doc, link.Id))
+            {
+                return link;
+            }
+        }
+
+        return fallback!;
     }
 
 
