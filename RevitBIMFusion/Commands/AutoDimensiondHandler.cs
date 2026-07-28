@@ -32,14 +32,10 @@ public sealed class AutoDimensiondHandler(ILogger<AutoDimensiondHandler> logger)
             }
 
             message = result.Message;
-            logger.LogWarning("Auto-dimension failed: {Reason}", result.Message);
             return Result.Failed;
         }
 
         logger.LogWarning(message);
         return Result.Failed;
     }
-
-
-
 }

@@ -5,26 +5,23 @@ using Microsoft.Extensions.Logging;
 
 namespace AutoDimensionModule.Core;
 
-// Размеры временно убраны — только выделение периметра.
-// Восстановить по git: WallCollinearClusterer, DimensionService, WallExteriorGeometry.
 public sealed class PlanDimensionCoordinator(ILogger logger)
 {
     public DimensionResult Execute(ViewPlan view)
     {
         Document doc = view.Document;
-
-        FilteredElementCollector collectedElements = PlanViewElementCollector.CollectAndPrepare(doc, view, logger);
-
-        List<Element> perimeter = PerimeterElementFinder.FindPerimeterElements(collectedElements, logger);
+        FilteredElementCollector collected = PlanViewElementCollector.CollectAndPrepare(doc, view, logger);
+        List<Element> perimeter = PerimeterElementFinder.FindPerimeterElements(collected, logger);
 
         if (perimeter.Count == 0)
         {
-            return DimensionResult.Failure("Наружные элементы периметра не найдены.", logger);
+            const string message = "Наружные элементы периметра не найдены.";
+            logger.LogWarning(message);
+            return DimensionResult.Failure(message);
         }
 
-        var uidoc = new UIDocument(doc);
-        uidoc.Selection.SetElementIds([.. perimeter.Select(e => e.Id)]);
-
-        return DimensionResult.Success(logger, $"Выделено наружных элементов: {perimeter.Count}");
+        new UIDocument(doc).Selection.SetElementIds([.. perimeter.Select(e => e.Id)]);
+        logger.LogInformation("Выделено наружных элементов: {Count}", perimeter.Count);
+        return DimensionResult.Success();
     }
 }

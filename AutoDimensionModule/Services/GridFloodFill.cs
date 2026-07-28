@@ -2,7 +2,6 @@ using Autodesk.Revit.DB;
 
 namespace AutoDimensionModule.Services;
 
-/// <summary>Сетка занятости плана и flood-fill «снаружи» для фильтра периметра.</summary>
 public sealed class GridFloodFill
 {
     private readonly double _invCell;
@@ -22,7 +21,6 @@ public sealed class GridFloodFill
         _outside = new bool[cols, rows];
     }
 
-    /// <summary>Пустая сетка по bbox с отступом; flood-fill — после разметки занятости.</summary>
     public static GridFloodFill Build(XYZ min, XYZ max, double cellSizeFt, double marginFt)
     {
         double ox = min.X - marginFt;
@@ -37,11 +35,8 @@ public sealed class GridFloodFill
 
     public int Cols { get; }
     public int Rows { get; }
-
-    /// <summary>Шаг сетки в футах.</summary>
     public double CellSize => 1.0 / _invCell;
 
-    /// <summary>Полуширина штампа: не тоньше половины ячейки, чтобы тонкая стена не оставляла дыру.</summary>
     public double StampHalfWidth(double halfWidthFt) => Math.Max(halfWidthFt, CellSize * 0.5);
 
     private (int I, int J) Snap(double x, double y) => (
@@ -50,7 +45,6 @@ public sealed class GridFloodFill
 
     private bool InBounds(int i, int j) => i >= 0 && j >= 0 && i < Cols && j < Rows;
 
-    /// <summary>Штамп оси стены как капсулы (дистанция до отрезка), не AABB — иначе диагональ раздувается.</summary>
     public void MarkRectOccupied(XYZ segStart, XYZ segEnd, double halfWidthFt)
     {
         double cellSize = CellSize;
@@ -98,7 +92,6 @@ public sealed class GridFloodFill
         return (ex * ex) + (ey * ey);
     }
 
-    /// <summary>Штамп AABB (колонны/боксы).</summary>
     public void MarkBoxOccupied(XYZ min, XYZ max)
     {
         (int i0, int j0) = Snap(min.X, min.Y);
@@ -113,7 +106,6 @@ public sealed class GridFloodFill
         }
     }
 
-    /// <summary>BFS с границы сетки по свободным ячейкам — помечает «снаружи».</summary>
     public void RunFloodFill()
     {
         var queue = new Queue<(int I, int J)>();
@@ -151,14 +143,12 @@ public sealed class GridFloodFill
         queue.Enqueue((i, j));
     }
 
-    /// <summary>Точка достижима flood-fill с границы сетки.</summary>
     public bool IsOutside(double x, double y)
     {
         (int i, int j) = Snap(x, y);
         return InBounds(i, j) && _outside[i, j];
     }
 
-    /// <summary>Статус ячейки для диагностики: outside / occupied / inside / oob.</summary>
     public string CellStatus(double x, double y)
     {
         (int i, int j) = Snap(x, y);
