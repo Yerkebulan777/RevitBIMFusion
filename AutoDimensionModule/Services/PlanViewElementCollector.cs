@@ -17,62 +17,50 @@ public static class PlanViewElementCollector
 
     public static IList<Element> CollectAndPrepare(Document doc, ViewPlan view, ILogger? logger = null)
     {
-        // Снимок исходного состояния вида: видимость категорий нужна только для
-        // надёжного сбора периметра. После коллекции откатываем — геометрия,
-        // границы помещений и размеры работают с моделью, а не с VG вида.
-        bool cropBoxWasActive = view.CropBoxActive;
-        ElementId templateId = view.ViewTemplateId;
-        var hiddenCategories = new List<ElementId>();
-        foreach (BuiltInCategory category in _categories)
+        // Раскрываем вид (кроп/шаблон/скрытые категории) в одной транзакции,
+        // регенерируем, собираем элементы и откатываем — вид автоматически
+        // возвращается к исходному состоянию без ручного восстановления снимка.
+        //
+        // Regenerate обязателен: view-scoped FilteredElementCollector(doc, viewId)
+        // делает только coarse-проход по видимости категории, и кэширует VG-состояние
+        // вида. После SetCategoryHidden/отвязки шаблона без Regenerate фильтр
+        // отрабатывает по старому снимку и теряет только что раскрытые категории.
+        // Element-ссылки переживают RollBack: откат отменяет только настройки вида,
+        // элементы модели не удаляются.
+        if (TransactionHelper.CanCreateTransaction(doc))
         {
-            ElementId categoryId = category.ToElementId();
-            if (view.CanCategoryBeHidden(categoryId) && view.GetCategoryHidden(categoryId))
-            {
-                hiddenCategories.Add(categoryId);
-            }
-        }
+            using Transaction trx = new(doc);
 
-        TransactionHelper.CreateTransaction(doc, "Prepare view for auto-dimension", () =>
-        {
+            _ = trx.Start("Temporarily expose view for auto-dimension");
+
             if (view.CropBoxActive)
             {
                 view.CropBoxActive = false;
-                logger?.LogDebug("Crop box disabled on view {ViewName}", view.Name);
             }
 
             if (view.ViewTemplateId != ElementId.InvalidElementId)
             {
                 view.ViewTemplateId = ElementId.InvalidElementId;
-                logger?.LogDebug("View template removed from view {ViewName}", view.Name);
             }
 
-            foreach (ElementId categoryId in hiddenCategories)
+            foreach (BuiltInCategory category in _categories)
             {
-                view.SetCategoryHidden(categoryId, false);
-                logger?.LogDebug("Category unhidden in view {ViewName}", view.Name);
+                var categoryId = category.ToElementId();
+                if (view.CanCategoryBeHidden(categoryId) && view.GetCategoryHidden(categoryId))
+                {
+                    view.SetCategoryHidden(categoryId, false);
+                }
             }
 
-        }, logger);
+            doc.Regenerate();
 
-        IList<Element> collected = doc.CollectElements(view.Id)
-            .WherePasses(new ElementMulticategoryFilter([.. _categories]))
-            .ToElements();
+            IList<Element> collected = doc.CollectElements(view.Id).WherePasses(new ElementMulticategoryFilter([.. _categories])).ToElements();
 
-        // Откат к исходному состоянию — видимость/кроп/шаблон больше не нужны.
-        TransactionHelper.CreateTransaction(doc, "Restore view after auto-dimension", () =>
-        {
-            foreach (ElementId categoryId in hiddenCategories)
-            {
-                view.SetCategoryHidden(categoryId, true);
-            }
+            _ = trx.RollBack();
 
-            if (templateId != ElementId.InvalidElementId)
-            {
-                view.ViewTemplateId = templateId;
-            }
+            return collected;
+        }
 
-        }, logger);
-
-        return collected;
+        return [];
     }
 }
