@@ -52,35 +52,35 @@ public static class PerimeterElementFinder
 
         double margin = UnitManager.MmToFoot(MarginMm);
 
-        foreach (Footprint f in footprints)
+        foreach (Footprint fp in footprints)
         {
-            if (f.Kind == FootprintKind.Box)
+            if (fp.Kind == FootprintKind.Box)
             {
-                minX = Math.Min(minX, f.Start.X);
-                minY = Math.Min(minY, f.Start.Y);
-                maxX = Math.Max(maxX, f.End.X);
-                maxY = Math.Max(maxY, f.End.Y);
+                minX = Math.Min(minX, fp.Start.X);
+                minY = Math.Min(minY, fp.Start.Y);
+                maxX = Math.Max(maxX, fp.End.X);
+                maxY = Math.Max(maxY, fp.End.Y);
             }
             else
             {
-                minX = Math.Min(minX, Math.Min(f.Start.X, f.End.X) - f.HalfWidth);
-                minY = Math.Min(minY, Math.Min(f.Start.Y, f.End.Y) - f.HalfWidth);
-                maxX = Math.Max(maxX, Math.Max(f.Start.X, f.End.X) + f.HalfWidth);
-                maxY = Math.Max(maxY, Math.Max(f.Start.Y, f.End.Y) + f.HalfWidth);
+                minX = Math.Min(minX, Math.Min(fp.Start.X, fp.End.X) - fp.HalfWidth);
+                minY = Math.Min(minY, Math.Min(fp.Start.Y, fp.End.Y) - fp.HalfWidth);
+                maxX = Math.Max(maxX, Math.Max(fp.Start.X, fp.End.X) + fp.HalfWidth);
+                maxY = Math.Max(maxY, Math.Max(fp.Start.Y, fp.End.Y) + fp.HalfWidth);
             }
         }
 
         var grid = GridFloodFill.Build(new XYZ(minX, minY, 0), new XYZ(maxX, maxY, 0), cellSize, margin);
 
-        foreach (Footprint f in footprints)
+        foreach (Footprint fp in footprints)
         {
-            if (f.Kind == FootprintKind.Box)
+            if (fp.Kind == FootprintKind.Box)
             {
-                grid.MarkBoxOccupied(f.Start, f.End);
+                grid.MarkBoxOccupied(fp.Start, fp.End);
             }
             else
             {
-                grid.MarkRectOccupied(f.Start, f.End, f.HalfWidth);
+                grid.MarkRectOccupied(fp.Start, fp.End, fp.HalfWidth);
             }
         }
 
@@ -88,10 +88,10 @@ public static class PerimeterElementFinder
         return grid;
     }
 
-    private static IEnumerable<ProbePair> ProbePoints(Footprint f, GridFloodFill grid)
+    private static IEnumerable<ProbePair> ProbePoints(Footprint fp, GridFloodFill grid)
     {
-        double dx = f.End.X - f.Start.X;
-        double dy = f.End.Y - f.Start.Y;
+        double dx = fp.End.X - fp.Start.X;
+        double dy = fp.End.Y - fp.Start.Y;
         double length = Math.Sqrt((dx * dx) + (dy * dy));
 
         if (length < 1e-9)
@@ -99,7 +99,7 @@ public static class PerimeterElementFinder
             yield break;
         }
 
-        double off = grid.StampHalfWidth(f.HalfWidth) + grid.CellSize;
+        double off = grid.StampHalfWidth(fp.HalfWidth) + grid.CellSize;
         double nx = -dy / length * off;
         double ny = dx / length * off;
         int samples = Math.Max(1, (int)(length / grid.CellSize));
@@ -107,8 +107,8 @@ public static class PerimeterElementFinder
         for (int k = 0; k < samples; k++)
         {
             double t = (k + 0.5) / samples;
-            double px = f.Start.X + (dx * t);
-            double py = f.Start.Y + (dy * t);
+            double px = fp.Start.X + (dx * t);
+            double py = fp.Start.Y + (dy * t);
             yield return new ProbePair(px + nx, py + ny, px - nx, py - ny);
         }
     }
