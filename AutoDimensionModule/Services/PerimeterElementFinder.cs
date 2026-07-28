@@ -11,7 +11,7 @@ public static class PerimeterElementFinder
     private static readonly double _columnHalfWidth = UnitManager.MmToFoot(150);
 
 
-    public static List<Element> FindPerimeterElements(FilteredElementCollector elements, ILogger? logger = null)
+    public static List<Element> FindPerimeterElements(IList<Element> elements, ILogger? logger = null)
     {
         if (TryCollectGeometry(elements, out List<Footprint> footprints))
         {
@@ -69,11 +69,11 @@ public static class PerimeterElementFinder
         return grid;
     }
 
-    private static bool TryCollectGeometry(FilteredElementCollector collector, out List<Footprint> footprints)
+    private static bool TryCollectGeometry(IList<Element> elements, out List<Footprint> footprints)
     {
         footprints = [];
 
-        foreach (Element element in collector)
+        foreach (Element element in elements)
         {
             switch (element)
             {

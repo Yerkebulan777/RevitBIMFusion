@@ -11,7 +11,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
     public DimensionResult Execute(ViewPlan view)
     {
         Document doc = view.Document;
-        FilteredElementCollector collected = PlanViewElementCollector.CollectAndPrepare(doc, view, logger);
+        IList<Element> collected = PlanViewElementCollector.CollectAndPrepare(doc, view, logger);
         List<Element> perimeter = PerimeterElementFinder.FindPerimeterElements(collected, logger);
 
         if (perimeter.Count == 0)

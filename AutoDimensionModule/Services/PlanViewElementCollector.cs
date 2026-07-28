@@ -7,16 +7,16 @@ namespace AutoDimensionModule.Services;
 
 public static class PlanViewElementCollector
 {
-    private static readonly IReadOnlyList<BuiltInCategory> Categories =
+    private static readonly IReadOnlyList<BuiltInCategory> _categories =
     [
         BuiltInCategory.OST_Walls,
         BuiltInCategory.OST_StructuralColumns,
         BuiltInCategory.OST_StructuralFraming,
     ];
 
-    public static FilteredElementCollector CollectAndPrepare(Document doc, ViewPlan view, ILogger? logger = null)
+    public static IList<Element> CollectAndPrepare(Document doc, ViewPlan view, ILogger? logger = null)
     {
-        _ = TransactionHelper.CreateTransaction(doc, "Prepare view for auto-dimension", () =>
+        TransactionHelper.CreateTransaction(doc, "Prepare view for auto-dimension", () =>
         {
             if (view.CropBoxActive)
             {
@@ -30,7 +30,7 @@ public static class PlanViewElementCollector
                 logger?.LogDebug("View template removed from view {ViewName}", view.Name);
             }
 
-            foreach (BuiltInCategory category in Categories)
+            foreach (BuiltInCategory category in _categories)
             {
                 var categoryId = category.ToElementId();
                 if (view.CanCategoryBeHidden(categoryId) && view.GetCategoryHidden(categoryId))
@@ -41,6 +41,6 @@ public static class PlanViewElementCollector
             }
         }, logger);
 
-        return doc.CollectElements(view.Id).WherePasses(new ElementMulticategoryFilter([.. Categories]));
+        return doc.CollectElements(view.Id).WherePasses(new ElementMulticategoryFilter([.. _categories])).ToElements();
     }
 }
