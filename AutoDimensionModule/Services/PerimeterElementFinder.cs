@@ -11,39 +11,34 @@ public static class PerimeterElementFinder
 
     public static List<Element> FindPerimeterElements(FilteredElementCollector elements, ILogger? logger = null)
     {
-        List<WallInfo> walls = [];
-        List<ElementBox> boxes = [];
-        List<SealSegment> sealOnlySegments = [];
-
-        if (!TryCollectGeometry(elements, walls, boxes, sealOnlySegments))
+        if (TryCollectGeometry(elements, out List<WallInfo> walls, out List<ElementBox> boxes, out List<SealSegment> sealOnlySegments))
         {
-            logger?.LogInformation("Perimeter elements: 0 (no geometry collected)");
-            return [];
-        }
+            double cellSize = UnitManager.MmToFoot(GridMm);
 
-        double cellSize = UnitManager.MmToFoot(GridMm);
-        GridFloodFill grid = BuildGrid(walls, boxes, sealOnlySegments, cellSize);
+            GridFloodFill grid = BuildGrid(walls, boxes, sealOnlySegments, cellSize);
 
-        int wallMatched = 0;
-        List<Element> perimeter = [];
+            var perimeter = new List<Element>(1000);
 
-        foreach (WallInfo w in walls)
-        {
-            if (IsWallOutside(w, grid))
+            foreach (WallInfo w in walls)
             {
-                perimeter.Add(w.Element);
-                wallMatched++;
-                continue;
+                if (IsWallOutside(w, grid))
+                {
+                    perimeter.Add(w.Element);
+                    continue;
+                }
             }
+
+            int boxMatched = ClassifyBoxes(boxes, grid, perimeter);
+
+            logger?.LogInformation(
+                "Perimeter collector: ({WallMatched}/{WallCount} walls, {BoxMatched}/{BoxCount} boxes, {SealCount} seal-only segments), grid {Cols}x{Rows}",
+                perimeter.Count, walls.Count, boxMatched, boxes.Count, sealOnlySegments.Count, grid.Cols, grid.Rows);
+
+            return perimeter;
         }
 
-        int boxMatched = ClassifyBoxes(boxes, grid, perimeter);
-
-        logger?.LogInformation(
-            "Perimeter elements: {Count} ({WallMatched}/{WallCount} walls, {BoxMatched}/{BoxCount} boxes, {SealCount} seal-only segments), grid {Cols}x{Rows}",
-            perimeter.Count, wallMatched, walls.Count, boxMatched, boxes.Count, sealOnlySegments.Count, grid.Cols, grid.Rows);
-
-        return perimeter;
+        logger?.LogInformation("Perimeter collector: 0 (no geometry collected)");
+        return [];
     }
 
     private static GridFloodFill BuildGrid(List<WallInfo> walls, List<ElementBox> boxes, List<SealSegment> sealOnlySegments, double cellSize)
@@ -150,13 +145,13 @@ public static class PerimeterElementFinder
     }
 
 
-    private static bool TryCollectGeometry(
-        FilteredElementCollector elements,
-        List<WallInfo> walls,
-        List<ElementBox> boxes,
-        List<SealSegment> sealOnlySegments)
+    private static bool TryCollectGeometry(FilteredElementCollector collector, out List<WallInfo> walls, out List<ElementBox> boxes, out List<SealSegment> sealOnlySegments)
     {
-        foreach (Element element in elements)
+        walls = [];
+        boxes = [];
+        sealOnlySegments = [];
+
+        foreach (Element element in collector)
         {
             switch (element.Location)
             {

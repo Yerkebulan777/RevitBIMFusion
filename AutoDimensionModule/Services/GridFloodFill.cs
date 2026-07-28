@@ -27,6 +27,7 @@ public sealed class GridFloodFill
         double oy = min.Y - marginFt;
         double mx = max.X + marginFt;
         double my = max.Y + marginFt;
+
         int cols = Math.Max(1, (int)Math.Ceiling((mx - ox) * (1.0 / cellSizeFt)) + 1);
         int rows = Math.Max(1, (int)Math.Ceiling((my - oy) * (1.0 / cellSizeFt)) + 1);
 
