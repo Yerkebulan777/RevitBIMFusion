@@ -22,7 +22,7 @@ public sealed class AutoDimensiondHandler(ILogger<AutoDimensiondHandler> logger)
 
         if (view is ViewPlan viewPlan)
         {
-            LogManager.Initialize(uidoc.Document.PathName, "DIMENSION");
+            LogManager.Initialize(uidoc.Document.Title, "DIM");
 
             var coordinator = new PlanDimensionCoordinator(logger);
             DimensionResult result = coordinator.Execute(viewPlan);
