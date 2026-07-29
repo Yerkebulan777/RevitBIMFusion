@@ -114,7 +114,7 @@ public static class RoomBoundaryCollector
                 return ParallelLineMerger.CreateSegment(segment.Segment, perpendicularHint, segment);
             })
             .ToList();
-         
+
         List<MergedLineGroup<RoomBoundarySegment>> groups = ParallelLineMerger.Merge(mergeable, BoundaryMergeThresholdMm, BoundaryMergeThresholdMm, MergedLinePosition.MaxSide, (left, right) => left.Payload.Room.Id == right.Payload.Room.Id);
 
         var merged = new List<RoomBoundarySegment>(groups.Count);

@@ -5,6 +5,7 @@ using AutoDimensionModule.Models;
 using AutoDimensionModule.Services;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
+using RevitUtils.Models;
 
 namespace AutoDimensionModule.Core;
 
@@ -77,22 +78,32 @@ public sealed class PlanDimensionCoordinator(ILogger logger, PlanDimensionOption
     }
 
 
+    private const double MinBoundaryMm = 100.0;
+    private const double CollinearMergeMm = 100.0;
+
+
     private void DrawDebugGeometry(
         Document doc,
         View view,
         IReadOnlyList<RoomBoundarySegment> boundaries)
     {
-        int drawn = 0;
-        int skippedOffset = 0;
-        int skippedDraw = 0;
-
         logger.LogInformation(
             "Шаг 2d: отладочные линии, сегментов={Total}, смещение={OffsetMm} мм",
             boundaries.Count,
             PlanDebugLineHelper.DebugBoundaryOffsetMm);
 
+        var offsetLines = new List<(Line OffsetLine, XYZ InwardHint)>();
+        int skippedShort = 0;
+        int skippedOffset = 0;
+
         foreach (RoomBoundarySegment boundary in boundaries)
         {
+            if (UnitManager.FootToMm(boundary.Segment.Length) < MinBoundaryMm)
+            {
+                skippedShort++;
+                continue;
+            }
+
             Line? offsetLine = PlanDebugLineHelper.TryOffsetSegmentInward(boundary);
             if (offsetLine is null)
             {
@@ -100,14 +111,42 @@ public sealed class PlanDimensionCoordinator(ILogger logger, PlanDimensionOption
                 continue;
             }
 
+            // Hint внутрь (к центроиду) → знак перпендикуляра сонаправлен стороне помещения,
+            // поэтому MaxSide = самая удалённая от стены линия независимо от знака.
+            XYZ mid = boundary.Segment.Evaluate(0.5, true);
+            offsetLines.Add((offsetLine, boundary.RoomCentroid - mid));
+        }
+
+        // Группы коллинеарных / почти коллинеарных линий (Δperp ≤ 100 мм, gap вдоль оси ≤ 100 мм).
+        // MaxSide → объединённая линия по самой удалённой от границы (offset максимальный внутрь).
+        List<MergeableLineSegment<Line>> mergeable = offsetLines
+            .Select(item => ParallelLineMerger.CreateSegment(item.OffsetLine, item.InwardHint, item.OffsetLine))
+            .ToList();
+
+        List<MergedLineGroup<Line>> groups = ParallelLineMerger.Merge(
+            mergeable,
+            CollinearMergeMm,
+            CollinearMergeMm,
+            MergedLinePosition.MaxSide);
+
+        int drawn = 0;
+        int skippedDraw = 0;
+
+        foreach (MergedLineGroup<Line> group in groups)
+        {
+            // Группа из ≥2 коллинеарных линий → зелёная объединённая линия;
+            // одиночная (не с чем сливать) → красная, как обычная граница.
+            bool isMerged = group.Payloads.Count >= 2;
+            Color color = isMerged ? PlanDebugLineHelper.MergedLineColor : PlanDebugLineHelper.BoundaryLineColor;
+
             if (PlanDebugLineHelper.TryDraw(
                     doc,
                     view,
-                    offsetLine,
-                    PlanDebugLineHelper.BoundaryLineColor,
+                    group.MergedSegment,
+                    color,
                     PlanDebugLineHelper.DefaultWeight,
                     logger,
-                    "Граница помещения"))
+                    isMerged ? "Объединённая граница" : "Граница помещения"))
             {
                 drawn++;
             }
@@ -117,12 +156,20 @@ public sealed class PlanDimensionCoordinator(ILogger logger, PlanDimensionOption
             }
         }
 
-        logger.LogInformation("Шаг 2d итог: {Created}/{Total}", drawn, boundaries.Count);
+        logger.LogInformation(
+            "Шаг 2d итог: {Created}/{Total} (merge→{Merged} групп), коротких<{MinMm}={Short}",
+            drawn,
+            groups.Count,
+            groups.Count,
+            MinBoundaryMm,
+            skippedShort);
 
-        if (skippedOffset + skippedDraw > 0)
+        if (skippedShort + skippedOffset + skippedDraw > 0)
         {
             logger.LogWarning(
-                "Пропуск: offset={OffsetFailed}, DetailLine={DrawFailed}",
+                "Пропуск: короткие<{MinMm}={Short}, offset={OffsetFailed}, DetailLine={DrawFailed}",
+                MinBoundaryMm,
+                skippedShort,
                 skippedOffset,
                 skippedDraw);
         }

@@ -54,7 +54,7 @@ public static class LinkHelper
 
         foreach (RevitLinkType link in new FilteredElementCollector(doc).OfClass(typeof(RevitLinkType)).Cast<RevitLinkType>())
         {
-            if (keepersByName.TryGetValue(link.Name, out RevitLinkType keeper))
+            if (keepersByName.TryGetValue(link.Name, out RevitLinkType? keeper))
             {
                 bool isLinkLoaded = RevitLinkType.IsLoaded(doc, link.Id);
 

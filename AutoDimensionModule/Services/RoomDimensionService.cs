@@ -10,7 +10,7 @@ namespace AutoDimensionModule.Services;
 /// Шаг 2d конвейера: построение линии размера → сбор ссылок → создание Dimension.
 /// </summary>
 public static class RoomDimensionService
-{  
+{
     private const int MinReferences = 2;
     private const double EndpointGapMm = 200.0;
     private const double PerpendicularTolerance = 1e-6;
@@ -25,9 +25,9 @@ public static class RoomDimensionService
     public static int CreateChains(Document doc, View view, IReadOnlyList<RoomMergedOffsetLine> mergedLines, ILogger? logger = null)
     {
         int created = 0;
+        int skippedApi = 0;
         int skippedFewRefs = 0;
         int skippedZeroLength = 0;
-        int skippedApi = 0;
 
         logger?.LogInformation("Шаг 2d: размеры, цепочек={Total}", mergedLines.Count);
 
@@ -90,7 +90,7 @@ public static class RoomDimensionService
         double lengthMm = UnitManager.FootToMm(dimLine.Length);
 
         ReferenceArray references = CollectReferences(doc, mergedLine, logger);
-       
+
         LogChainSummary(chainIndex, mergedLine, lengthMm, references.Size, logger);
 
         if (references.Size < MinReferences)

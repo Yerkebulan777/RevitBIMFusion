@@ -13,6 +13,9 @@ public static class PlanDebugLineHelper
 
     public static readonly Color BoundaryLineColor = new(255, 0, 0);
 
+    /// <summary>Цвет объединённых коллинеарных границ (созданных по самой удалённой от стены линии).</summary>
+    public static readonly Color MergedLineColor = new(0, 176, 0);
+
     private static readonly double _debugBoundaryOffset = UnitManager.MmToFoot(DebugBoundaryOffsetMm);
 
     public static int DrawLines(

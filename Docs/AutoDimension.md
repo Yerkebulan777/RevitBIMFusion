@@ -78,7 +78,14 @@ Grid + flood-fill «снаружи». Периметрная стена отли
 | 2d | `RoomDimensionService` | `EvaluateChain` + `NewDimension` (production); отладка — `PlanDimensionCoordinator` + `PlanDebugLineHelper` |
 
 **Отладка (временно).** `PlanDimensionOptions.UseDebugLines = true` (по умолчанию) — coordinator рисует
-красные `DetailLine` (границы после merge, смещённые на 500 мм внутрь помещения) через `PlanDebugLineHelper`.
+`DetailLine` (границы после merge, смещённые на 500 мм внутрь помещения) через `PlanDebugLineHelper`:
+
+- сегменты короче `100 мм` (`MinBoundaryMm`) — **не рисуются**;
+- коллинеарные / почти коллинеарные (Δperp ≤ `100 мм`, gap вдоль оси ≤ `100 мм`, см. `CollinearMergeMm`)
+  объединяются через `ParallelLineMerger` с `MergedLinePosition.MaxSide` — объединённая линия строится по
+  **самой удалённой от границы** линии группы и рисуется **зелёным** (`MergedLineColor`);
+- одиночные (без коллинеарной пары) линии рисуются **красным** (`BoundaryLineColor`).
+
 Production: `PlanDimensionOptions.Production`.
 
 **Логирование.** Каждый шаг конвейера пишет строку `Шаг N: …`; каждая цепочка —
@@ -223,6 +230,8 @@ Cross-room merge (линии отступа): соседние помещени�
 | `RoomOffsetMm` | 750 мм | отступ линии от finish-стены (`RoomOffsetLineBuilder`) |
 | `ElementMatchToleranceMm` | 200 мм | сопоставление IFC-кривой и `BoundarySegment` (`RoomBoundaryCollector`) |
 | `BoundaryMergeThresholdMm` | 50 мм | merge коллинеарных границ (`RoomBoundaryCollector` → `ParallelLineMerger`) |
+| `MinBoundaryMm` | 100 мм | минимальная длина сегмента границы для отладочной отрисовки (`PlanDimensionCoordinator.DrawDebugGeometry`) |
+| `CollinearMergeMm` | 100 мм | Δperp и gap вдоль оси для merge коллинеарных отладочных линий (`PlanDimensionCoordinator.DrawDebugGeometry`, `MaxSide`) |
 | `ParallelMergeMaxMm` | 500 мм | max Δperp для parallel-merge (`RoomOffsetLineMerger`) |
 | `CollinearGapMm` | 200 мм | max gap вдоль оси (`RoomOffsetLineMerger`) |
 | `OffsetMm` | 1000 мм | наружная линия размера (убрано) |
