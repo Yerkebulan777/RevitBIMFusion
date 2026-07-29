@@ -14,10 +14,10 @@ Services/PlanViewElementCollector.cs — view perimeter elements (incl. hidden)
 Services/PerimeterElementFinder.cs — grid + flood-fill «снаружи» perimeter filter
 Services/GridFloodFill.cs            — occupancy grid + BFS flood-fill (module-local)
 Services/RoomBoundaryCollector.cs    — rooms on level + finish boundaries (ExporterIFCUtils)
-Services/RoomLineMerger.cs           — единственный merge finish-границ (300 mm), per room
-Services/RoomOffsetLineBuilder.cs    — offset 300 mm после merge (без повторного merge)
-Services/RoomDimensionService.cs     — EvaluateChain + NewDimension (production only)
-Services/PlanDebugGeometryService.cs — debug: offset + draw (без merge)
+Services/RoomLineMerger.cs           — единственный merge finish-границ (300 mm), per room (шаг 2b)
+Services/RoomOffsetLineBuilder.cs    — offset 300 mm после merge, без повторного merge (шаг 2c)
+Services/RoomDimensionService.cs     — EvaluateChain + NewDimension (production, шаг 2d)
+Services/PlanDebugGeometryService.cs — debug: offset + DetailLine (шаг 2d)
 Services/PlanDebugLineHelper.cs      — DetailLine / offset segment mechanics
 Models/RoomDimensionModels.cs        — boundary/candidate/merged line records
 Models/PlanDebugGeometryResult.cs    — результат отладочной отрисовки

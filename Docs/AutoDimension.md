@@ -14,9 +14,11 @@
 flowchart LR
   A[PlanViewElementCollector] --> B[PerimeterElementFinder]
   B --> C[Selection.SetElementIds]
-  R[RoomBoundaryCollector.GetRoomsOnLevel] --> D[RoomBoundaryCollector.Collect]
+  R[GetRoomsOnLevel] --> D[Collect + RoomLineMerger]
   D --> E[RoomOffsetLineBuilder]
-  E --> G[RoomDimensionService]
+  E --> F{UseDebugLines?}
+  F -->|да| G[PlanDebugGeometryService]
+  F -->|нет| H[RoomDimensionService]
 ```
 
 `PerimeterElementFinder` использует модульный `GridFloodFill` (сетка занятости + BFS «снаружи»).
@@ -64,14 +66,14 @@ Grid + flood-fill «снаружи». Периметрная стена отли
 
 Помещения: `RoomBoundaryCollector.GetRoomsOnLevel(view)` — doc-wide по `GenLevel`, не view-scoped;
 `Room` с `LocationPoint` и `Area > 0` (неразмещённые и Not Enclosed отбрасываются).
-Далее: finish-контур → **единственный merge** (300 мм, линия ближе к interior) → смещение **300 мм** внутрь → `NewDimension`.
+Далее: finish-контур → **единственный merge** (300 мм, per room, линия ближе к interior) → смещение **300 мм** внутрь → `NewDimension` (или отладочные `DetailLine`).
 
-| Подшаг | Класс | Действие |
-|--------|-------|----------|
-| 2a | `RoomBoundaryCollector` | IFC-контур + merge коллинеарных finish-границ (`RoomLineMerger`, 300 мм, per room); объединённая линия — **ближе к interior** (`ResolveInnermostPerpOffset`) |
-| 2b | `RoomOffsetLineBuilder` | после merge: `ResolveRoomSideNormal` → смещение `RoomOffsetMm` внутрь (без повторного merge) |
-| 2c | `RoomDimensionService` | `EvaluateChain` + `NewDimension` (production) |
-| 2c′ | `PlanDebugGeometryService` | отладка: тот же offset через `RoomOffsetLineBuilder` + `DetailLine` |
+| Лог | Класс | Действие |
+|-----|-------|----------|
+| 2a | `RoomBoundaryCollector.GetRoomsOnLevel` | подсчёт помещений на `view.GenLevel` |
+| 2b | `RoomBoundaryCollector.Collect` | IFC-контур (`ExporterIFCUtils`) + тесселляция + `RoomLineMerger.MergeFinishBoundaries` (300 мм, per room) |
+| 2c | `RoomOffsetLineBuilder` | `ResolveRoomSideNormal` → offset `RoomOffsetMm` внутрь; **без** повторного merge |
+| 2d | `RoomDimensionService` / `PlanDebugGeometryService` | production: `EvaluateChain` + `NewDimension`; отладка: `DetailLine` через тот же offset |
 
 ### Inward-нормаль стороны помещения (`GeometryHelper.ResolveRoomSideNormal`)
 
@@ -94,14 +96,15 @@ Grid + flood-fill «снаружи». Периметрная стена отли
 
 Production: `PlanDimensionOptions.Production`.
 
-**Логирование.** Каждый шаг конвейера пишет строку `Шаг N: …`; каждая цепочка —
+**Логирование.** Шаги 0–1 (периметр), 2a–2d (помещения); каждая цепочка —
 `Цепочка #i: L=… mm, refs=…, segs=…, rooms=…, perp=… mm`. Пропуски: `refs<2`, `длина=0`, `API`.
 
 **Merge** (`RoomLineMerger` → `ParallelLineMerger.MergeTowardRoomSide` + `ResolveInnermostPerpOffset`):
 
 | Место | Порог Δperp / gap | Сторона объединённой линии |
 |-------|-------------------|----------------------------|
-| Finish-границы (`RoomBoundaryCollector`, per room) | ≤ 300 мм | finish-линия **ближе к interior**; затем offset |
+| Finish-границы (`RoomBoundaryCollector`, per room) — **реализовано** | ≤ 300 мм | finish-линия **ближе к interior**; затем offset |
+| Offset-цепочки (после удлинения, cross-room) — **запланировано** | ~1000 мм | ближе к interior; см. backlog P1 |
 
 **Ограничения v1:** ссылки только с `Wall`; `OST_RoomSeparationLines` — в геометрии линии, без `Reference`.
 Повторный запуск создаёт дубликаты размеров.
@@ -176,6 +179,8 @@ loops (внешний CCW, дыры CW — polygon-with-holes), `IsPointInsidePo
 
 | Приор. | Задача | Где | Суть исправления |
 |--------|--------|-----|------------------|
+| 🟡 P1 | Удлинение offset-линий | `RoomOffsetLineBuilder` (после offset) | +**500 мм** с каждой стороны вдоль оси — захватить перпендикулярные стены при сборе refs. |
+| 🟡 P1 | Повторный merge offset-цепочек | новый pass после удлинения / `RoomLineMerger` | Пройти **все** линии помещений (не только per room), объединить коллинеарные и почти коллинеарные (порог **~1000 мм** Δperp + gap). Константа `OffsetLineMergeMm` зарезервирована, пока не используется. |
 | 🔴 P0 | Выбор interior-грани по геометрии | `RoomDimensionService.TryPickInteriorFace`, `TryFirstFace` | Не `GetSideFaces(layer)[0]`. Итерировать solid-грани с `Options.ComputeReferences = true`, выбирать **ближайшую** к центроиду помещения планарную грань с нормалью ∥ оси стены (как `GetClosestFace` в Building Coder). |
 | 🔴 P0 | Одна цепочка на направление на комнату | `RoomLineMerger` / фильтр после merge | Прямоугольная комната может давать несколько merge-сегментов на одно каноническое направление — оставлять одну цепочку на `CanonicalGridDirection`. |
 | 🟡 P1 | Дуговые / криволинейные стены | `RoomDimensionService` (refs) | IFC-контур уже тесселирует дуги; для refs — грань по геометрии или `FindReferencesByDirection`. |
@@ -187,8 +192,8 @@ loops (внешний CCW, дыры CW — polygon-with-holes), `IsPointInsidePo
 
 ### Порядок проверки (чеклист)
 
-1. Запустить команду на плане с помещениями; убедиться, что зелёные линии стоят **внутри** комнат на отступе 300 мм от finish.
-2. Лог: `Шаг 2d-pre: merge N → M` — если `M` ≈ 4× число комнат, сработал дефект дублей (P0).
+1. Запустить команду на плане с помещениями; убедиться, что отладочные линии стоят **внутри** комнат на отступе 300 мм от finish.
+2. Лог: `Шаг 2b: … merge N → M` — если `M` ≈ 4× число комнат, сработал дефект дублей (P0).
 3. Лог: `refs<2` в `Пропуск:` — смотреть `Wall … face не найдена` (P0/P1).
 4. Исправить P0 → снова `PlanDimensionOptions.Default`, сверить refs в логе (`refs≥2` на каждую линию).
 5. `PlanDimensionOptions.Production` в handler → проверить `NewDimension` на том же плане.
@@ -237,7 +242,7 @@ loops (внешний CCW, дыры CW — polygon-with-holes), `IsPointInsidePo
 | Константа | Значение | Назначение |
 |-----------|----------|------------|
 | `FinishBoundaryMergeMm` | 300 | merge finish-границ и отладочных линий (Δperp + gap) |
-| `OffsetLineMergeMm` | 500 | merge offset-цепочек 500 мм (Δperp + gap) |
+| `OffsetLineMergeMm` | 500 | зарезервировано: повторный merge offset-цепочек (план ~1000 мм, см. backlog) |
 | `RoomOffsetMm` | 300 | отступ dimension-/отладочной линии от finish |
 | `MinBoundarySegmentMm` | 100 | отладка: мин. длина сегмента для отрисовки |
 | `ElementMatchToleranceMm` | 300 | сопоставление IFC и BoundarySegment |
