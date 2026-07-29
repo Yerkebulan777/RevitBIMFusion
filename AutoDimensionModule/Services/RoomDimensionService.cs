@@ -27,11 +27,7 @@ public static class RoomDimensionService
         ApiFailed,
     }
 
-    public static int CreateChains(
-        Document doc,
-        View view,
-        IReadOnlyList<RoomMergedOffsetLine> mergedLines,
-        ILogger? logger = null)
+    public static int CreateChains(Document doc, View view, IReadOnlyList<RoomMergedOffsetLine> mergedLines, ILogger? logger = null)
     {
         int created = 0;
         int skippedFewRefs = 0;

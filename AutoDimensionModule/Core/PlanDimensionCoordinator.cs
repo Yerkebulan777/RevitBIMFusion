@@ -38,10 +38,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
             logger.LogWarning("Merge не дал цепочек при {CandidateCount} кандидатах", candidates.Count);
         }
 
-        if (!TransactionHelper.CreateTransaction(doc, "Room dimensions", () =>
-            {
-                _ = RoomDimensionService.CreateChains(doc, view, merged, logger);
-            }, logger))
+        if (!TransactionHelper.CreateTransaction(doc, "Room dimensions", () => _ = RoomDimensionService.CreateChains(doc, view, merged, logger), logger))
         {
             logger.LogWarning("Транзакция размеров помещений не выполнена");
         }
