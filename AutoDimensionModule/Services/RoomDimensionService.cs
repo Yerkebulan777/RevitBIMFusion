@@ -87,12 +87,15 @@ public static class RoomDimensionService
             return new RoomChainEvaluation(RoomChainSkipReason.ZeroLength, null, null, 0, 0);
         }
 
-        ReferenceArray references = CollectReferences(doc, mergedLine, logger);
         double lengthMm = UnitManager.FootToMm(dimLine.Length);
+
+        ReferenceArray references = CollectReferences(doc, mergedLine, logger);
+       
         LogChainSummary(chainIndex, mergedLine, lengthMm, references.Size, logger);
 
         if (references.Size < MinReferences)
         {
+            // Если ссылок мало, то не создаём размер, чтобы не засорять чертёж.
             return new RoomChainEvaluation(RoomChainSkipReason.FewReferences, dimLine, references, references.Size, lengthMm);
         }
 
