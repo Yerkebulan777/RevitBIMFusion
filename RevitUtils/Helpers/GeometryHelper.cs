@@ -74,22 +74,20 @@ public static class GeometryHelper
         XYZ end = segment.GetEndPoint(1);
         XYZ delta = end - start;
 
-        if (delta.GetLength() < 1e-9)
+        if (delta.IsZeroLength())
         {
             return XYZ.BasisX;
         }
 
         XYZ direction = VectorHelper.CanonicalGridDirection(delta);
-        XYZ normal = new XYZ(-direction.Y, direction.X, 0);
+        var normal = new XYZ(-direction.Y, direction.X, 0);
 
-        // Проба в 100 мм от стены — отойти от поверхности, чтобы GetRoomAtPoint уверенно
-        // подтвердил помещение (точка «внутри», а не в зоне неопределённости у грани).
         XYZ mid = segment.Evaluate(0.5, true);
-        const double probeMm = 100.0;
-        double probe = UnitManager.MmToFoot(probeMm);
 
-        bool plusInRoom = IsInRoom(room, mid + normal * probe);
-        bool minusInRoom = IsInRoom(room, mid - normal * probe);
+        double probe = UnitManager.MmToFoot(500);
+
+        bool plusInRoom = IsInRoom(room, mid + (normal * probe));
+        bool minusInRoom = IsInRoom(room, mid - (normal * probe));
 
         if (plusInRoom)
         {
@@ -106,16 +104,11 @@ public static class GeometryHelper
         logger?.LogWarning(
             "ResolveRoomSideNormal: обе пробы (±{ProbeMm:F0} мм) не в помещении {RoomId} " +
             "[mid=({MidX:F2},{MidY:F2},{MidZ:F2})] → fallback на центроид",
-            probeMm,
+            UnitManager.FootToMm(probe),
             room?.Id,
             mid.X, mid.Y, mid.Z);
 
-        if (centroidHint is not null && (centroidHint - mid).DotProduct(normal) < 0)
-        {
-            return normal.Negate();
-        }
-
-        return normal;
+        return centroidHint is not null && (centroidHint - mid).DotProduct(normal) < 0 ? normal.Negate() : normal;
     }
 
 
@@ -482,7 +475,9 @@ public static class GeometryHelper
                 XYZ otherLinePoint = curve.GetEndPoint(1 - endpointIndex);
                 XYZ lineStart = endpointIndex == 0 ? targetPoint : otherLinePoint;
                 XYZ lineEnd = endpointIndex == 1 ? targetPoint : otherLinePoint;
-                return lineStart.DistanceTo(lineEnd) > 0 ? Line.CreateBound(lineStart, lineEnd) : curve;
+                // ponytail: IsAlmostEqualTo совпадает с внутренним допуском Revit для нулевой линии —
+                // >0 пропускало ~1e-12, на котором Line.CreateBound бросает исключение.
+                return !lineStart.IsAlmostEqualTo(lineEnd) ? Line.CreateBound(lineStart, lineEnd) : curve;
 
             case Arc arc:
                 XYZ arcStart = endpointIndex == 0 ? targetPoint : curve.GetEndPoint(0);

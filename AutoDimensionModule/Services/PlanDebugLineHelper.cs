@@ -94,7 +94,7 @@ public static class PlanDebugLineHelper
         XYZ end = segment.GetEndPoint(1);
         XYZ delta = end - start;
 
-        if (delta.GetLength() < 1e-9)
+        if (delta.IsZeroLength())
         {
             return null;
         }

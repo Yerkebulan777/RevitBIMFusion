@@ -208,7 +208,7 @@ public static class RoomOffsetLineMerger
 
 
 
-            if (partitionDelta.GetLength() < 1e-9)
+            if (partitionDelta.IsZeroLength())
 
             {
 

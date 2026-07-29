@@ -30,7 +30,7 @@ public static class ParallelLineMerger
         XYZ end = segment.GetEndPoint(1);
         XYZ delta = end - start;
 
-        if (delta.GetLength() < 1e-9)
+        if (delta.IsZeroLength())
         {
             throw new ArgumentException("Segment length is zero.", nameof(segment));
         }
@@ -151,7 +151,7 @@ public static class ParallelLineMerger
         XYZ start = (direction * alongMin) + (perpendicular * perpOffset) + (XYZ.BasisZ * elevation);
         XYZ end = (direction * alongMax) + (perpendicular * perpOffset) + (XYZ.BasisZ * elevation);
 
-        return start.DistanceTo(end) < 1e-9 ? Line.CreateBound(start, start + direction) : Line.CreateBound(start, end);
+        return start.IsAlmostEqualTo(end) ? Line.CreateBound(start, start + direction) : Line.CreateBound(start, end);
     }
 
     public static double ResolveMergedPerpOffset(IReadOnlyList<double> perpOffsets, MergedLinePosition position)

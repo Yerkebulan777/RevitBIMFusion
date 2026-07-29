@@ -182,7 +182,7 @@ public static class RoomBoundaryCollector
             XYZ start = points[idx];
             XYZ end = points[idx + 1];
 
-            if (start.DistanceTo(end) < 1e-9)
+            if (start.IsAlmostEqualTo(end))
             {
                 continue;
             }
