@@ -14,7 +14,7 @@
 flowchart LR
   A[PlanViewElementCollector] --> B[PerimeterElementFinder]
   B --> C[Selection.SetElementIds]
-  R[GetRoomsInView<br/>doc-wide по GenLevel] --> D[RoomBoundaryCollector]
+  R[RoomBoundaryCollector.GetRoomsOnLevel] --> D[RoomBoundaryCollector.Collect]
   D --> E[RoomOffsetLineBuilder]
   E --> F[RoomOffsetLineMerger]
   F --> G[RoomDimensionService]
@@ -63,25 +63,24 @@ Grid + flood-fill «снаружи». Периметрная стена отли
 
 ## Шаг 2 — размеры в помещениях
 
-Помещения собираются **по документу** (`FilteredElementCollector(doc)` + `RoomFilter` +
-`ElementLevelFilter(view.GenLevel)`), а не view-scoped — поэтому видимость категории
-Помещения, Phase Filter и настройки VG на этот сбор **не влияют**. Отбираются только
+Помещения: `RoomBoundaryCollector.GetRoomsOnLevel(view)` — doc-wide по `GenLevel`, не view-scoped;
 `Room` с `LocationPoint` и `Area > 0` (неразмещённые и Not Enclosed отбрасываются).
 Далее: finish-контур (`ExporterIFCUtils.GetRoomBoundaryAsCurveLoopArray`, `cleanCurves`) →
-отступ **750 мм** → merge → `NewDimension` (см. таблицу подшагов).
+отступ **500 мм** → merge → `NewDimension` (см. таблицу подшагов).
 
 | Подшаг | Класс | Действие |
 |--------|-------|----------|
-| 2a | `RoomBoundaryCollector` | IFC-контур + `ElementId`; merge коллинеарных finish-границ через `RoomLineMerger` (500 мм) |
+| 2a | `RoomBoundaryCollector` | IFC-контур + `ElementId`; merge коллинеарных finish-границ через `RoomLineMerger` (300 мм) |
 | 2b | `RoomOffsetLineBuilder` | нормаль через `ResolveRoomSideNormal`: полигон finish-контура (±`RoomInteriorStepMm`), tie → центроид полигона; fallback `GetRoomAtPoint` |
-| 2c | `RoomOffsetLineMerger` | объединение offset-цепочек через `RoomLineMerger` (1500 мм) |
-| 2d | `RoomDimensionService` | `EvaluateChain` + `NewDimension` (production); отладка — `PlanDimensionCoordinator` + `PlanDebugLineHelper` |
+| 2c | `RoomOffsetLineMerger` | объединение offset-цепочек через `RoomLineMerger` (500 мм) |
+| 2d | `RoomDimensionService` | `EvaluateChain` + `NewDimension` (production) |
+| 2d′ | `PlanDebugGeometryService` | отладка: offset + merge + `DetailLine` (`PlanDebugLineHelper`) |
 
-**Отладка (временно).** `PlanDimensionOptions.UseDebugLines = true` (по умолчанию) — coordinator рисует
-`DetailLine` (границы после merge, смещённые на 500 мм внутрь помещения) через `PlanDebugLineHelper`:
+**Отладка (временно).** `PlanDimensionOptions.UseDebugLines = true` (по умолчанию) — `PlanDebugGeometryService.Draw`
+рисует `DetailLine` (границы после merge, смещённые на `RoomOffsetMm` внутрь помещения):
 
 - сегменты короче `100 мм` (`MinBoundaryMm`) — **не рисуются**;
-- коллинеарные / почти коллинеарные (Δperp и gap ≤ `FinishBoundaryMergeThresholdMm` = 500 мм)
+- коллинеарные / почти коллинеарные (Δperp и gap ≤ `FinishBoundaryMergeMm` = 300 мм)
   объединяются через `RoomLineMerger.MergeDebugOffsetLines`;
 - объединённая линия строится **со стороны помещения** (`ParallelLineMerger.MergeTowardRoomSide` + проба `IsPointInRoom`);
 - **цвет линии — по помещению** (`PlanDebugLineHelper.GetRoomColor`): 8-цветная палитра, индекс = детерминированный
@@ -97,12 +96,12 @@ Production: `PlanDimensionOptions.Production`.
 
 | Место | Порог Δperp / gap | Сторона объединённой линии |
 |-------|-------------------|----------------------------|
-| Finish-границы (`RoomBoundaryCollector`) | ≤ 500 мм | внутрь помещения (IsPointInRoom) |
-| Отладочные offset-линии (`DrawDebugGeometry`) | ≤ 500 мм | внутрь помещения (IsPointInRoom) |
-| Линии отступа 750 мм (`RoomOffsetLineMerger`) | ≤ 1500 мм | внутрь помещения (IsPointInRoom) |
+| Finish-границы (`RoomBoundaryCollector`) | ≤ 300 мм | внутрь помещения (полигон контура) |
+| Отладочные offset-линии (`PlanDebugGeometryService`) | ≤ 300 мм | внутрь помещения (полигон контура) |
+| Линии отступа 500 мм (`RoomOffsetLineMerger`) | ≤ 500 мм | внутрь помещения (полигон контура) |
 
 Cross-room merge (линии отступа): соседние помещения (общий `ElementId` границы), перегородка **⊥** направлению линии.
-Δ > 1500 мм — отдельные цепочки.
+Δ > 500 мм — отдельные цепочки.
 
 **Ограничения v1:** ссылки только с `Wall`; `OST_RoomSeparationLines` — в геометрии линии, без `Reference`.
 Повторный запуск создаёт дубликаты размеров.
@@ -227,10 +226,9 @@ Cross-room merge (линии отступа): соседние помещени�
 
 | Константа | Значение | Назначение |
 |-----------|----------|------------|
-| `FinishBoundaryMergeMm` | 500 | merge finish-границ и отладочных линий (Δperp + gap) |
-| `OffsetLineMergeMm` | 1500 | merge offset-цепочек 750 мм (Δperp + gap) |
-| `RoomOffsetMm` | 750 | production: отступ dimension-цепочки от finish |
-| `DebugBoundaryOffsetMm` | 500 | отладка: смещение DetailLine от finish |
+| `FinishBoundaryMergeMm` | 300 | merge finish-границ и отладочных линий (Δperp + gap) |
+| `OffsetLineMergeMm` | 500 | merge offset-цепочек 500 мм (Δperp + gap) |
+| `RoomOffsetMm` | 500 | отступ dimension-/отладочной линии от finish |
 | `MinBoundarySegmentMm` | 100 | отладка: мин. длина сегмента для отрисовки |
 | `ElementMatchToleranceMm` | 300 | сопоставление IFC и BoundarySegment |
 | `EndpointGapMm` | 200 | стыковка refs на концах цепочки |
@@ -244,7 +242,7 @@ Cross-room merge (линии отступа): соседние помещени�
 | `GridMm` | 300 мм | шаг сетки (`PerimeterElementFinder`) |
 | `ColumnHalfWidthMm` | 150 мм | штамп колонны (`LocationPoint` ± радиус) |
 | `MarginMm` | 1000 мм | отступ bbox (`GridFloodFill.Build`) |
-| `UseDebugLines` | `true` (default) | `PlanDimensionOptions`; отладка в coordinator, не в `RoomDimensionService` |
+| `UseDebugLines` | `true` (default) | `PlanDimensionOptions`; отладка в `PlanDebugGeometryService` |
 | `DebugLineWeight` | 5 | вес отладочных линий (1–16) |
 | `RoomPalette` | 8 цветов | цвет линии по индексу помещения (`PlanDebugLineHelper.GetRoomColor`): красный/зелёный/синий/оранжевый/фиолетовый/голубой/коричневый/чёрный |
 
@@ -262,4 +260,5 @@ Cross-room merge (линии отступа): соседние помещени�
 - [`AutoDimensionModule/Services/RoomOffsetLineBuilder.cs`](../AutoDimensionModule/Services/RoomOffsetLineBuilder.cs)
 - [`AutoDimensionModule/Services/RoomOffsetLineMerger.cs`](../AutoDimensionModule/Services/RoomOffsetLineMerger.cs)
 - [`RevitUtils/Helpers/ParallelLineMerger.cs`](../RevitUtils/Helpers/ParallelLineMerger.cs)
+- [`AutoDimensionModule/Services/PlanDebugGeometryService.cs`](../AutoDimensionModule/Services/PlanDebugGeometryService.cs)
 - [`AutoDimensionModule/Services/RoomDimensionService.cs`](../AutoDimensionModule/Services/RoomDimensionService.cs)

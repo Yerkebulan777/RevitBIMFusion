@@ -11,8 +11,7 @@ public static class PlanDebugLineHelper
 {
     public const int DefaultWeight = 5;
 
-    private static readonly double _debugBoundaryOffset =
-        UnitManager.MmToFoot(PlanDimensionThresholds.DebugBoundaryOffsetMm);
+    private static readonly double _offsetDistance = UnitManager.MmToFoot(PlanDimensionThresholds.RoomOffsetMm);
 
     /// <summary>Палитра отладочных цветов: по одному на помещение (индекс — детерминированный порядок комнат).</summary>
     private static readonly Color[] _roomPalette =
@@ -111,7 +110,7 @@ public static class PlanDebugLineHelper
             PlanDimensionThresholds.RoomInteriorStepMm,
             PlanDimensionThresholds.RoomSideProbeMm);
 
-        XYZ offset = inwardNormal * _debugBoundaryOffset;
+        XYZ offset = inwardNormal * _offsetDistance;
 
         return Line.CreateBound(start + offset, end + offset);
     }

@@ -20,6 +20,31 @@ public static class RoomBoundaryCollector
     private static readonly double _elementMatchTolerance =
         UnitManager.MmToFoot(PlanDimensionThresholds.ElementMatchToleranceMm);
 
+    public static List<Room> GetRoomsOnLevel(ViewPlan view)
+    {
+        Document doc = view.Document;
+        var rooms = new List<Room>();
+
+        if (view.GenLevel is null)
+        {
+            return rooms;
+        }
+
+        FilteredElementCollector collector = new FilteredElementCollector(doc)
+            .OfClass(typeof(SpatialElement)).WherePasses(new RoomFilter())
+            .WherePasses(new ElementLevelFilter(view.GenLevel.Id));
+
+        foreach (SpatialElement spatialElement in collector.Cast<SpatialElement>())
+        {
+            if (spatialElement is Room { Location: LocationPoint, Area: > 0 } room)
+            {
+                rooms.Add(room);
+            }
+        }
+
+        return rooms;
+    }
+
     public static List<RoomBoundarySegment> Collect(IEnumerable<Room> rooms, ILogger? logger = null)
     {
         var segments = new List<RoomBoundarySegment>();

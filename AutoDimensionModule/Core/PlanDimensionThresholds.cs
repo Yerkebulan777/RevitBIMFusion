@@ -7,16 +7,13 @@ namespace AutoDimensionModule.Core;
 public static class PlanDimensionThresholds
 {
     /// <summary>Merge finish-границ и отладочных линий: max Δperp и max gap вдоль оси.</summary>
-    public const double FinishBoundaryMergeMm = 500.0;
+    public const double FinishBoundaryMergeMm = 300.0;
 
-    /// <summary>Merge offset-цепочек (750 мм от finish): max Δperp и max gap вдоль оси.</summary>
-    public const double OffsetLineMergeMm = 1500.0;
+    /// <summary>Merge offset-цепочек (500 мм от finish): max Δperp и max gap вдоль оси.</summary>
+    public const double OffsetLineMergeMm = 500.0;
 
-    /// <summary>Production: отступ dimension-цепочки от finish-границы.</summary>
-    public const double RoomOffsetMm = 750.0;
-
-    /// <summary>Отладка: смещение DetailLine от finish-границы внутрь помещения.</summary>
-    public const double DebugBoundaryOffsetMm = 500.0;
+    /// <summary>Отступ dimension-/отладочной линии от finish-границы внутрь помещения.</summary>
+    public const double RoomOffsetMm = 500.0;
 
     /// <summary>Отладка: сегменты короче этого значения не рисуются.</summary>
     public const double MinBoundarySegmentMm = 100.0;

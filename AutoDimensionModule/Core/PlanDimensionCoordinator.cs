@@ -5,7 +5,6 @@ using AutoDimensionModule.Models;
 using AutoDimensionModule.Services;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
-using RevitUtils.Models;
 
 namespace AutoDimensionModule.Core;
 
@@ -34,7 +33,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger, PlanDimensionOption
             return DimensionResult.Failure("Наружные элементы периметра не найдены.");
         }
 
-        var rooms = GetRoomsInView(view, doc).ToList();
+        List<Room> rooms = RoomBoundaryCollector.GetRoomsOnLevel(view);
         logger.LogInformation("Шаг 2a: помещений={Count}", rooms.Count);
 
         if (rooms.Count == 0)
@@ -53,7 +52,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger, PlanDimensionOption
                 {
                     if (_options.UseDebugLines)
                     {
-                        DrawDebugGeometry(doc, view, boundaries);
+                        _ = PlanDebugGeometryService.Draw(doc, view, boundaries, logger);
                     }
                     else
                     {
@@ -77,137 +76,5 @@ public sealed class PlanDimensionCoordinator(ILogger logger, PlanDimensionOption
         logger.LogInformation("Выделено периметра: {Count}", perimeter.Count);
 
         return DimensionResult.Success();
-    }
-
-
-    private void DrawDebugGeometry(
-        Document doc,
-        View view,
-        IReadOnlyList<RoomBoundarySegment> boundaries)
-    {
-        logger.LogInformation(
-            "Шаг 2d: отладочные линии, сегментов={Total}, смещение={OffsetMm} мм, merge={MergeMm} мм",
-            boundaries.Count,
-            PlanDimensionThresholds.DebugBoundaryOffsetMm,
-            PlanDimensionThresholds.FinishBoundaryMergeMm);
-
-        // Детерминированный индекс помещения — порядок первого появления в boundaries
-        // (обход коллектора стабилен). Стабильный цвет между запусками без зависимости от API ElementId.
-        var roomOrder = new Dictionary<ElementId, int>();
-        foreach (RoomBoundarySegment boundary in boundaries)
-        {
-            if (!roomOrder.ContainsKey(boundary.Room.Id))
-            {
-                roomOrder[boundary.Room.Id] = roomOrder.Count;
-            }
-        }
-
-        var offsetLines = new List<(Line OffsetLine, Room Room)>();
-        int skippedShort = 0;
-        int skippedOffset = 0;
-
-        foreach (RoomBoundarySegment boundary in boundaries)
-        {
-            if (UnitManager.FootToMm(boundary.Segment.Length) < PlanDimensionThresholds.MinBoundarySegmentMm)
-            {
-                skippedShort++;
-                continue;
-            }
-
-            Line? offsetLine = PlanDebugLineHelper.TryOffsetSegmentInward(boundary, logger);
-            if (offsetLine is null)
-            {
-                skippedOffset++;
-                continue;
-            }
-
-            offsetLines.Add((offsetLine, boundary.Room));
-        }
-
-        List<MergedLineGroup<Room>> groups = RoomLineMerger.MergeDebugOffsetLines(offsetLines, logger);
-
-        int drawn = 0;
-        int skippedDraw = 0;
-
-        foreach (MergedLineGroup<Room> group in groups)
-        {
-            int roomIndex = DominantRoomIndex(group.Payloads, roomOrder);
-            Color color = PlanDebugLineHelper.GetRoomColor(roomIndex);
-
-            if (PlanDebugLineHelper.TryDraw(
-                    doc,
-                    view,
-                    group.MergedSegment,
-                    color,
-                    PlanDebugLineHelper.DefaultWeight,
-                    logger,
-                    "Граница помещения"))
-            {
-                drawn++;
-            }
-            else
-            {
-                skippedDraw++;
-            }
-        }
-
-        logger.LogInformation(
-            "Шаг 2d итог: {Created}/{Total} (merge→{Merged} групп), коротких<{MinMm}={Short}",
-            drawn,
-            groups.Count,
-            groups.Count,
-            PlanDimensionThresholds.MinBoundarySegmentMm,
-            skippedShort);
-
-        if (skippedShort + skippedOffset + skippedDraw > 0)
-        {
-            logger.LogWarning(
-                "Пропуск: короткие<{MinMm}={Short}, offset={OffsetFailed}, DetailLine={DrawFailed}",
-                PlanDimensionThresholds.MinBoundarySegmentMm,
-                skippedShort,
-                skippedOffset,
-                skippedDraw);
-        }
-    }
-
-
-    /// <summary>Преобладающий индекс комнаты в группе коллинеарных сегментов (для цвета).</summary>
-    private static int DominantRoomIndex(IReadOnlyList<Room> rooms, Dictionary<ElementId, int> roomOrder)
-    {
-        var counts = new Dictionary<int, int>();
-        int bestIndex = 0;
-        int bestCount = 0;
-
-        foreach (Room room in rooms)
-        {
-            int idx = roomOrder[room.Id];
-            counts.TryGetValue(idx, out int count);
-            count++;
-            counts[idx] = count;
-
-            if (count > bestCount)
-            {
-                bestCount = count;
-                bestIndex = idx;
-            }
-        }
-
-        return bestIndex;
-    }
-
-
-    private static IEnumerable<Room> GetRoomsInView(ViewPlan view, Document doc)
-    {
-        FilteredElementCollector collector = new FilteredElementCollector(doc)
-            .OfClass(typeof(SpatialElement)).WherePasses(new RoomFilter())
-            .WherePasses(new ElementLevelFilter(view.GenLevel.Id));
-
-        foreach (SpatialElement spatialElement in collector.Cast<SpatialElement>())
-        {
-            if (spatialElement is Room { Location: LocationPoint, Area: > 0 } room)
-            {
-                yield return room;
-            }
-        }
     }
 }

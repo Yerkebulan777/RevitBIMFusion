@@ -7,19 +7,21 @@ Ribbon command: selects exterior perimeter elements and creates room dimension c
 ## Structure
 
 ```text
-Core/PlanDimensionCoordinator.cs     — orchestration: pipeline + debug drawing (when)
+Core/PlanDimensionCoordinator.cs     — orchestration: pipeline only
 Core/PlanDimensionOptions.cs         — UseDebugLines (explicit, no static flag)
-Core/PlanDimensionThresholds.cs      — пороги merge/offset (мм), редактировать вручную
+Core/PlanDimensionThresholds.cs    — пороги merge/offset (мм), редактировать вручную
 Services/PlanViewElementCollector.cs — view perimeter elements (incl. hidden)
-Services/PerimeterElementFinder.cs   — grid + flood-fill «снаружи» perimeter filter
+Services/PerimeterElementFinder.cs — grid + flood-fill «снаружи» perimeter filter
 Services/GridFloodFill.cs            — occupancy grid + BFS flood-fill (module-local)
-Services/RoomBoundaryCollector.cs    — room finish boundaries (ExporterIFCUtils)
-Services/RoomLineMerger.cs           — unified merge: finish 500 mm, offset 1500 mm (IsPointInRoom side)
-Services/RoomOffsetLineBuilder.cs    — 750 mm offset lines per boundary segment
+Services/RoomBoundaryCollector.cs    — rooms on level + finish boundaries (ExporterIFCUtils)
+Services/RoomLineMerger.cs           — unified merge: finish 300 mm, offset 500 mm
+Services/RoomOffsetLineBuilder.cs    — 500 mm offset lines per boundary segment
 Services/RoomOffsetLineMerger.cs     — parallel merge offset lines via RoomLineMerger
 Services/RoomDimensionService.cs     — EvaluateChain + NewDimension (production only)
-Services/PlanDebugLineHelper.cs      — DetailLine mechanics (called from coordinator)
+Services/PlanDebugGeometryService.cs — debug offset lines: merge + draw
+Services/PlanDebugLineHelper.cs      — DetailLine / offset segment mechanics
 Models/RoomDimensionModels.cs        — boundary/candidate/merged line records
+Models/PlanDebugGeometryResult.cs    — результат отладочной отрисовки
 Models/RoomChainEvaluation.cs        — EvaluateChain result + skip reason
 ```
 
