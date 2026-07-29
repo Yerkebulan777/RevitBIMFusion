@@ -8,13 +8,12 @@ public static class LogManager
 {
     private static readonly string _documentsPath = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
     private static readonly string _basePath = Path.Combine(_documentsPath, "RevitBIMFusion");
+    public static string LogsDirectory { get; } = Path.Combine(_basePath, "Logs");
     private static AppLogger? _logger;
 
-    /// <summary>Путь к каталогу с per-task логами.</summary>
-    public static string LogsDirectory { get; } = Path.Combine(_basePath, "Logs");
 
-    /// <summary>Возвращает текущий AppLogger (стартовый).</summary>
     public static AppLogger ResolveLogger() => LazyInitializer.EnsureInitialized(ref _logger, () => new AppLogger(Path.Combine(_basePath, "RevitBIMFusion.log")))!;
+
 
     public static void Initialize(string revitFileName, string commandText, int maxAgeDays = 3)
     {
