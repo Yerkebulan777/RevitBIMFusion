@@ -7,7 +7,7 @@ namespace AutoDimensionModule.Services;
 
 public static class RoomOffsetLineBuilder
 {
-    private const double RoomOffsetMm = 500.0;
+    private const double RoomOffsetMm = 750.0;
 
     private static readonly double _offsetDistance = UnitManager.MmToFoot(RoomOffsetMm);
 
@@ -29,6 +29,7 @@ public static class RoomOffsetLineBuilder
         {
             logger?.LogWarning("Кандидаты линий не построены из {BoundaryCount} сегментов", boundaries.Count);
         }
+
         return candidates;
     }
 

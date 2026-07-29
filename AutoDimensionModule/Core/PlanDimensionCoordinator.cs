@@ -18,10 +18,12 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
 
         // Шаг 0: сбор элементов вида
         IList<Element> collected = PlanViewElementCollector.CollectAndPrepare(doc, view, logger);
+
         logger.LogInformation("Шаг 0: собрано элементов={Count}", collected.Count);
 
         // Шаг 1: периметр (grid + flood-fill)
         List<Element> perimeter = PerimeterElementFinder.FindPerimeterElements(collected, logger);
+
         logger.LogInformation("Шаг 1: периметр={Count}", perimeter.Count);
 
         if (perimeter.Count == 0)
