@@ -15,7 +15,7 @@ Services/PerimeterElementFinder.cs — grid + flood-fill «снаружи» peri
 Services/GridFloodFill.cs            — occupancy grid + BFS flood-fill (module-local)
 Services/RoomBoundaryCollector.cs    — rooms on level + finish boundaries (ExporterIFCUtils)
 Services/RoomLineMerger.cs           — unified merge: finish 300 mm, offset 500 mm
-Services/RoomOffsetLineBuilder.cs    — 500 mm offset lines per boundary segment
+Services/RoomOffsetLineBuilder.cs    — 300 mm offset lines per boundary segment
 Services/RoomOffsetLineMerger.cs     — parallel merge offset lines via RoomLineMerger
 Services/RoomDimensionService.cs     — EvaluateChain + NewDimension (production only)
 Services/PlanDebugGeometryService.cs — debug offset lines: merge + draw

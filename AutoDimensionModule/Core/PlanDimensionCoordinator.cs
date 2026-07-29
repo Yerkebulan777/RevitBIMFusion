@@ -75,6 +75,8 @@ public sealed class PlanDimensionCoordinator(ILogger logger, PlanDimensionOption
         new UIDocument(doc).Selection.SetElementIds([.. perimeter.Select(e => e.Id)]);
         logger.LogInformation("Выделено периметра: {Count}", perimeter.Count);
 
+        GeometryHelper.LogRoomSideNormalSummary(logger);
+
         return DimensionResult.Success();
     }
 }

@@ -15,19 +15,19 @@ public static class RoomLineMerger
         static segment => segment.Room,
         static segment => segment.RoomCentroid,
         PlanDimensionThresholds.RoomInteriorStepMm,
-        PlanDimensionThresholds.RoomSideProbeMm);
+        PlanDimensionThresholds.RoomPolygonProbeMm);
 
     private static readonly RoomSideMergeOptions<RoomOffsetLineCandidate> _offsetRoomSide = new(
         static candidate => candidate.Room,
         static candidate => GeometryHelper.CalculateRoomCentroid(candidate.Room),
         PlanDimensionThresholds.RoomInteriorStepMm,
-        PlanDimensionThresholds.RoomSideProbeMm);
+        PlanDimensionThresholds.RoomPolygonProbeMm);
 
     private static readonly RoomSideMergeOptions<Room> _debugRoomSide = new(
         static room => room,
         static room => GeometryHelper.CalculateRoomCentroid(room),
         PlanDimensionThresholds.RoomInteriorStepMm,
-        PlanDimensionThresholds.RoomSideProbeMm);
+        PlanDimensionThresholds.RoomPolygonProbeMm);
 
 
     public static List<MergedLineGroup<RoomBoundarySegment>> MergeFinishBoundaries(
@@ -45,10 +45,9 @@ public static class RoomLineMerger
                 XYZ inwardNormal = GeometryHelper.ResolveRoomSideNormal(
                     segment.Segment,
                     segment.Room,
-                    segment.RoomCentroid,
                     logger,
                     PlanDimensionThresholds.RoomInteriorStepMm,
-                    PlanDimensionThresholds.RoomSideProbeMm);
+                    PlanDimensionThresholds.RoomPolygonProbeMm);
 
                 return ParallelLineMerger.CreateSegment(segment.Segment, inwardNormal, segment);
             })
@@ -112,14 +111,12 @@ public static class RoomLineMerger
         List<MergeableLineSegment<Room>> mergeable = offsetLines
             .Select(item =>
             {
-                XYZ centroid = GeometryHelper.CalculateRoomCentroid(item.Room);
                 XYZ inwardNormal = GeometryHelper.ResolveRoomSideNormal(
                     item.OffsetLine,
                     item.Room,
-                    centroid,
                     logger,
                     PlanDimensionThresholds.RoomInteriorStepMm,
-                    PlanDimensionThresholds.RoomSideProbeMm);
+                    PlanDimensionThresholds.RoomPolygonProbeMm);
 
                 return ParallelLineMerger.CreateSegment(item.OffsetLine, inwardNormal, item.Room);
             })

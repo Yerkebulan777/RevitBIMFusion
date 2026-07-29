@@ -13,7 +13,7 @@ public static class PlanDimensionThresholds
     public const double OffsetLineMergeMm = 500.0;
 
     /// <summary>Отступ dimension-/отладочной линии от finish-границы внутрь помещения.</summary>
-    public const double RoomOffsetMm = 500.0;
+    public const double RoomOffsetMm = 300.0;
 
     /// <summary>Отладка: сегменты короче этого значения не рисуются.</summary>
     public const double MinBoundarySegmentMm = 100.0;
@@ -26,9 +26,13 @@ public static class PlanDimensionThresholds
 
     /// <summary>
     /// Шаг от finish-линии для проверки «внутри полигона» контура (геометрия, не GetRoomAtPoint).
+    /// База для лестницы проб GetRoomAtPoint: ×1 → ×2 → ×3 (50 → 100 → 150 мм).
     /// </summary>
     public const double RoomInteriorStepMm = 50.0;
 
-    /// <summary>Fallback: проба GetRoomAtPoint, если полигон контура недоступен.</summary>
+    /// <summary>Единственная проба IsPointInsidePolygon от finish-линии (полигон известен точно).</summary>
+    public const double RoomPolygonProbeMm = 150.0;
+
+    /// <summary>Максимальная проба GetRoomAtPoint (= RoomInteriorStepMm × 3).</summary>
     public const double RoomSideProbeMm = 150.0;
 }

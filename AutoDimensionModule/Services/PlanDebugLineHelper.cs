@@ -105,10 +105,9 @@ public static class PlanDebugLineHelper
         XYZ inwardNormal = GeometryHelper.ResolveRoomSideNormal(
             segment,
             boundary.Room,
-            boundary.RoomCentroid,
             logger,
             PlanDimensionThresholds.RoomInteriorStepMm,
-            PlanDimensionThresholds.RoomSideProbeMm);
+            PlanDimensionThresholds.RoomPolygonProbeMm);
 
         XYZ offset = inwardNormal * _offsetDistance;
 

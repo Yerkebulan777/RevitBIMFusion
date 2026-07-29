@@ -190,7 +190,7 @@ public static class ParallelLineMerger
         IReadOnlyList<Room> rooms,
         IReadOnlyList<XYZ?>? centroidHints,
         double interiorStepMm,
-        double fallbackProbeMm,
+        double polygonProbeMm,
         ILogger? logger = null)
     {
         if (perpOffsets.Count == 0)
@@ -227,10 +227,9 @@ public static class ParallelLineMerger
         XYZ inwardNormal = GeometryHelper.ResolveRoomSideNormal(
             fallbackSegment,
             rooms[0],
-            centroidHints is { Count: > 0 } ? centroidHints[0] : null,
             logger,
             interiorStepMm,
-            fallbackProbeMm);
+            polygonProbeMm);
         double chosen = inwardNormal.DotProduct(perpendicular) >= 0 ? max : min;
 
         logger?.LogWarning(
@@ -352,7 +351,7 @@ public static class ParallelLineMerger
             rooms,
             centroidHints,
             roomSide.RoomInteriorStepMm,
-            roomSide.RoomSideProbeMm,
+            roomSide.RoomPolygonProbeMm,
             logger);
 
         Line mergedSegment = BuildSegment(

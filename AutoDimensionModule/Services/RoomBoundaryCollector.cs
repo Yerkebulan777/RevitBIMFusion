@@ -85,6 +85,8 @@ public static class RoomBoundaryCollector
                 continue;
             }
 
+            RegisterRoomPolygonFromCurveLoops(room, curveLoops);
+
             foreach (CurveLoop curveLoop in curveLoops)
             {
                 foreach (Curve curve in curveLoop)
@@ -169,6 +171,75 @@ public static class RoomBoundaryCollector
         }
 
         return bestDistance <= _elementMatchTolerance ? bestId : ElementId.InvalidElementId;
+    }
+
+
+    private static void RegisterRoomPolygonFromCurveLoops(Room room, IList<CurveLoop> curveLoops)
+    {
+        CurveLoop? outerLoop = null;
+        double bestArea = 0;
+
+        foreach (CurveLoop curveLoop in curveLoops)
+        {
+            List<XYZ> loopPoints = TessellateCurveLoop(curveLoop);
+            double area = Math.Abs(ComputeLoopSignedArea(loopPoints));
+
+            if (area > bestArea)
+            {
+                bestArea = area;
+                outerLoop = curveLoop;
+            }
+        }
+
+        if (outerLoop is null)
+        {
+            return;
+        }
+
+        GeometryHelper.RegisterRoomPolygon(room, TessellateCurveLoop(outerLoop));
+    }
+
+
+    private static List<XYZ> TessellateCurveLoop(CurveLoop curveLoop)
+    {
+        var points = new List<XYZ>();
+
+        foreach (Curve curve in curveLoop)
+        {
+            IList<XYZ> tessellated = curve.Tessellate();
+
+            for (int idx = 0; idx < tessellated.Count - 1; idx++)
+            {
+                XYZ point = tessellated[idx];
+
+                if (points.Count == 0 || !points[^1].IsAlmostEqualTo(point))
+                {
+                    points.Add(point);
+                }
+            }
+        }
+
+        return points;
+    }
+
+
+    private static double ComputeLoopSignedArea(IReadOnlyList<XYZ> points)
+    {
+        if (points.Count < 3)
+        {
+            return 0;
+        }
+
+        double area = 0;
+
+        for (int idx = 0; idx < points.Count; idx++)
+        {
+            XYZ current = points[idx];
+            XYZ next = points[(idx + 1) % points.Count];
+            area += (current.X * next.Y) - (next.X * current.Y);
+        }
+
+        return area / 2.0;
     }
 
 

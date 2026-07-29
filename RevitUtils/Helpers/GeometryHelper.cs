@@ -62,24 +62,80 @@ public static class GeometryHelper
 
     private static readonly Dictionary<ElementId, List<XYZ>> _roomPolygonCache = [];
 
+    private static int _roomSideWindingCount;
+    private static int _roomSidePolygonCount;
+    private static int _roomSidePolygonMissCount;
+    private static int _roomSideGetRoomAtPointCount;
+    private static int _roomSideFailedCount;
 
-    /// <summary>Сброс кэша полигонов (вызывать в начале команды).</summary>
-    public static void ClearRoomPolygonCache() => _roomPolygonCache.Clear();
+
+    /// <summary>Сброс кэша полигонов и счётчиков RoomSide (вызывать в начале команды).</summary>
+    public static void ClearRoomPolygonCache()
+    {
+        _roomPolygonCache.Clear();
+        _roomSideWindingCount = 0;
+        _roomSidePolygonCount = 0;
+        _roomSidePolygonMissCount = 0;
+        _roomSideGetRoomAtPointCount = 0;
+        _roomSideFailedCount = 0;
+    }
+
+
+    /// <summary>Итог выбора внутренней нормали (см. ResolveRoomSideNormal).</summary>
+    public static void LogRoomSideNormalSummary(ILogger? logger)
+    {
+        logger?.LogInformation(
+            "RoomSide: winding={Winding}, polygon={Polygon}, polygonMiss={Miss}, GetRoomAtPoint={Room}, fail={Fail}",
+            _roomSideWindingCount,
+            _roomSidePolygonCount,
+            _roomSidePolygonMissCount,
+            _roomSideGetRoomAtPointCount,
+            _roomSideFailedCount);
+    }
+
+
+    /// <summary>
+    /// Регистрирует полигон finish-контура (CCW в XY) — тот же источник, что и сегменты границы.
+    /// </summary>
+    public static void RegisterRoomPolygon(Room room, IList<XYZ> points)
+    {
+        if (points.Count < 3)
+        {
+            _roomPolygonCache[room.Id] = [];
+            return;
+        }
+
+        var polygon = new List<XYZ>(points.Count);
+
+        foreach (XYZ point in points)
+        {
+            if (polygon.Count == 0 || !polygon[^1].IsAlmostEqualTo(point))
+            {
+                polygon.Add(point);
+            }
+        }
+
+        if (ComputePolygonSignedArea(polygon) < 0)
+        {
+            polygon.Reverse();
+        }
+
+        _roomPolygonCache[room.Id] = polygon;
+    }
 
 
     /// <summary>
     /// Внутренняя нормаль к сегменту finish-границы — в сторону interior полигона помещения.
-    /// 1) ±interiorStep от mid → IsPointInsidePolygon (однозначно, без GetRoomAtPoint).
-    /// 2) при равенстве — к центроиду полигона.
-    /// 3) fallback: GetRoomAtPoint (fallbackProbeMm), затем centroidHint.
+    /// 1) обход CCW-полигона (устойчиво у concave вырезов колонн).
+    /// 2) IsPointInsidePolygon: одна проба ±polygonProbeMm от mid.
+    /// 3) fallback GetRoomAtPoint: лестница interiorStepMm × (1, 2, 3) — 50 → 100 → 150 мм.
     /// </summary>
     public static XYZ ResolveRoomSideNormal(
         Line segment,
         Room room,
-        XYZ? centroidHint = null,
         ILogger? logger = null,
         double interiorStepMm = 50.0,
-        double fallbackProbeMm = 150.0)
+        double polygonProbeMm = 150.0)
     {
         XYZ start = segment.GetEndPoint(0);
         XYZ end = segment.GetEndPoint(1);
@@ -92,60 +148,266 @@ public static class GeometryHelper
 
         XYZ direction = VectorHelper.CanonicalGridDirection(delta);
         var normal = new XYZ(-direction.Y, direction.X, 0);
-        XYZ mid = segment.Evaluate(0.5, true);
 
         if (TryGetRoomPolygon(room, out List<XYZ> polygon))
         {
-            double step = UnitManager.MmToFoot(interiorStepMm);
-            bool plusInside = IsPointInsidePolygon(mid + (normal * step), polygon);
-            bool minusInside = IsPointInsidePolygon(mid - (normal * step), polygon);
-
-            if (plusInside != minusInside)
+            if (TryResolveInwardNormalByWinding(segment, polygon, polygonProbeMm, out XYZ windingNormal))
             {
-                return plusInside ? normal : normal.Negate();
+                _roomSideWindingCount++;
+                return windingNormal;
             }
 
-            XYZ polyCentroid = VectorHelper.CalculateCentroid(polygon);
-            XYZ toCenter = polyCentroid - mid;
-
-            if (!toCenter.IsZeroLength())
+            if (TryResolveInwardNormalByPolygonProbe(
+                    segment,
+                    normal,
+                    polygon,
+                    polygonProbeMm,
+                    out XYZ polygonNormal,
+                    out bool plusInside,
+                    out bool minusInside))
             {
-                return toCenter.DotProduct(normal) >= 0 ? normal : normal.Negate();
+                _roomSidePolygonCount++;
+                logger?.LogDebug(
+                    "RoomSide polygon Room {RoomId} ±{ProbeMm:F0}mm +in={PlusIn} −in={MinusIn}",
+                    room.Id,
+                    polygonProbeMm,
+                    plusInside,
+                    minusInside);
+
+                return polygonNormal;
             }
-        }
 
-        double probe = UnitManager.MmToFoot(fallbackProbeMm);
-        bool plusInRoom = IsInRoom(room, mid + (normal * probe));
-        bool minusInRoom = IsInRoom(room, mid - (normal * probe));
-
-        if (plusInRoom != minusInRoom)
-        {
+            _roomSidePolygonMissCount++;
             logger?.LogDebug(
-                "ResolveRoomSideNormal: полигон недоступен, GetRoomAtPoint Room {RoomId}",
-                room.Id);
-
-            return plusInRoom ? normal : normal.Negate();
+                "RoomSide polygon miss Room {RoomId} ±{ProbeMm:F0}mm +in={PlusIn} −in={MinusIn} → GetRoomAtPoint",
+                room.Id,
+                polygonProbeMm,
+                plusInside,
+                minusInside);
         }
 
-        if (centroidHint is not null && !centroidHint.IsAlmostEqualTo(mid))
+        if (TryResolveInwardNormalByRoomProbes(
+                segment,
+                normal,
+                room,
+                interiorStepMm,
+                out XYZ roomNormal,
+                out double roomProbeStepMm))
         {
-            XYZ toCentroid = centroidHint - mid;
+            _roomSideGetRoomAtPointCount++;
+            logger?.LogDebug(
+                "RoomSide GetRoomAtPoint Room {RoomId} step={StepMm:F0}mm",
+                room.Id,
+                roomProbeStepMm);
 
-            if (!toCentroid.IsZeroLength())
-            {
-                logger?.LogWarning(
-                    "ResolveRoomSideNormal: fallback centroid Room {RoomId}",
-                    room.Id);
-
-                return toCentroid.DotProduct(normal) >= 0 ? normal : normal.Negate();
-            }
+            return roomNormal;
         }
 
+        _roomSideFailedCount++;
         logger?.LogWarning(
-            "ResolveRoomSideNormal: не удалось определить сторону Room {RoomId} → +normal",
+            "RoomSide fail Room {RoomId}",
             room.Id);
 
         return normal;
+    }
+
+
+    private static bool TryResolveInwardNormalByWinding(
+        Line segment,
+        IReadOnlyList<XYZ> polygon,
+        double polygonProbeMm,
+        out XYZ inwardNormal)
+    {
+        inwardNormal = null!;
+
+        XYZ start = segment.GetEndPoint(0);
+        XYZ end = segment.GetEndPoint(1);
+        XYZ delta = end - start;
+
+        if (delta.IsZeroLength() || polygon.Count < 3)
+        {
+            return false;
+        }
+
+        XYZ segDir = new XYZ(delta.X, delta.Y, 0).Normalize();
+        XYZ mid = segment.Evaluate(0.5, true);
+
+        const double parallelTolerance = 0.985;
+        double maxPerpDistance = UnitManager.MmToFoot(100.0);
+
+        int bestEdge = -1;
+        double bestScore = double.MaxValue;
+
+        for (int edgeIndex = 0; edgeIndex < polygon.Count; edgeIndex++)
+        {
+            XYZ edgeStart = polygon[edgeIndex];
+            XYZ edgeEnd = polygon[(edgeIndex + 1) % polygon.Count];
+            XYZ edgeDelta = edgeEnd - edgeStart;
+
+            if (edgeDelta.IsZeroLength())
+            {
+                continue;
+            }
+
+            XYZ edgeDir = new XYZ(edgeDelta.X, edgeDelta.Y, 0).Normalize();
+            double parallel = Math.Abs(segDir.DotProduct(edgeDir));
+
+            if (parallel < parallelTolerance)
+            {
+                continue;
+            }
+
+            double perpDistance = DistancePointToLine2D(mid, edgeStart, edgeDir);
+
+            if (perpDistance > maxPerpDistance)
+            {
+                continue;
+            }
+
+            double score = perpDistance + ((1.0 - parallel) * 1000.0);
+
+            if (score < bestScore)
+            {
+                bestScore = score;
+                bestEdge = edgeIndex;
+            }
+        }
+
+        if (bestEdge < 0)
+        {
+            return false;
+        }
+
+        XYZ matchedStart = polygon[bestEdge];
+        XYZ matchedEnd = polygon[(bestEdge + 1) % polygon.Count];
+        XYZ matchedDir = (matchedEnd - matchedStart).Normalize();
+        var leftNormal = new XYZ(-matchedDir.Y, matchedDir.X, 0);
+
+        inwardNormal = segDir.DotProduct(matchedDir) >= 0 ? leftNormal : leftNormal.Negate();
+
+        double step = UnitManager.MmToFoot(polygonProbeMm);
+        bool plusInside = IsPointInsidePolygon(mid + (inwardNormal * step), polygon);
+        bool minusInside = IsPointInsidePolygon(mid - (inwardNormal * step), polygon);
+
+        if (plusInside != minusInside)
+        {
+            if (!plusInside)
+            {
+                inwardNormal = inwardNormal.Negate();
+            }
+
+            return true;
+        }
+
+        return true;
+    }
+
+
+    private static bool TryResolveInwardNormalByPolygonProbe(
+        Line segment,
+        XYZ normal,
+        IReadOnlyList<XYZ> polygon,
+        double polygonProbeMm,
+        out XYZ inwardNormal,
+        out bool plusInside,
+        out bool minusInside)
+    {
+        inwardNormal = null!;
+        XYZ mid = segment.Evaluate(0.5, true);
+        double step = UnitManager.MmToFoot(polygonProbeMm);
+        plusInside = IsPointInsidePolygon(mid + (normal * step), polygon);
+        minusInside = IsPointInsidePolygon(mid - (normal * step), polygon);
+
+        if (plusInside == minusInside)
+        {
+            return false;
+        }
+
+        inwardNormal = plusInside ? normal : normal.Negate();
+        return true;
+    }
+
+
+    /// <summary>
+    /// GetRoomAtPoint: лестница 50 → 100 → 150 мм — толщина finish неизвестна, нужен запас.
+    /// </summary>
+    private static bool TryResolveInwardNormalByRoomProbes(
+        Line segment,
+        XYZ normal,
+        Room room,
+        double interiorStepMm,
+        out XYZ inwardNormal,
+        out double probeStepMm)
+    {
+        inwardNormal = null!;
+        probeStepMm = 0;
+        double[] sampleParams = [0.25, 0.5, 0.75];
+        double[] stepMm =
+        [
+            interiorStepMm,
+            interiorStepMm * 2.0,
+            interiorStepMm * 3.0,
+        ];
+
+        foreach (double param in sampleParams)
+        {
+            XYZ samplePoint = segment.Evaluate(param, true);
+
+            foreach (double stepDistanceMm in stepMm)
+            {
+                double step = UnitManager.MmToFoot(stepDistanceMm);
+                bool plusInRoom = IsInRoom(room, samplePoint + (normal * step));
+                bool minusInRoom = IsInRoom(room, samplePoint - (normal * step));
+
+                if (plusInRoom != minusInRoom)
+                {
+                    inwardNormal = plusInRoom ? normal : normal.Negate();
+                    probeStepMm = stepDistanceMm;
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+
+    private static double DistancePointToLine2D(XYZ point, XYZ lineOrigin, XYZ lineDirection)
+    {
+        XYZ delta = point - lineOrigin;
+        XYZ planarDelta = new XYZ(delta.X, delta.Y, 0);
+        XYZ planarDirection = new XYZ(lineDirection.X, lineDirection.Y, 0);
+
+        if (planarDirection.IsZeroLength())
+        {
+            return planarDelta.GetLength();
+        }
+
+        XYZ unitDirection = planarDirection.Normalize();
+        double projection = planarDelta.DotProduct(unitDirection);
+        XYZ closest = lineOrigin + (unitDirection * projection);
+
+        return new XYZ(point.X - closest.X, point.Y - closest.Y, 0).GetLength();
+    }
+
+
+    private static double ComputePolygonSignedArea(IReadOnlyList<XYZ> polygon)
+    {
+        if (polygon.Count < 3)
+        {
+            return 0;
+        }
+
+        double area = 0;
+
+        for (int idx = 0; idx < polygon.Count; idx++)
+        {
+            XYZ current = polygon[idx];
+            XYZ next = polygon[(idx + 1) % polygon.Count];
+            area += (current.X * next.Y) - (next.X * current.Y);
+        }
+
+        return area / 2.0;
     }
 
 

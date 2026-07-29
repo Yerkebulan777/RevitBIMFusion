@@ -66,12 +66,12 @@ Grid + flood-fill «снаружи». Периметрная стена отли
 Помещения: `RoomBoundaryCollector.GetRoomsOnLevel(view)` — doc-wide по `GenLevel`, не view-scoped;
 `Room` с `LocationPoint` и `Area > 0` (неразмещённые и Not Enclosed отбрасываются).
 Далее: finish-контур (`ExporterIFCUtils.GetRoomBoundaryAsCurveLoopArray`, `cleanCurves`) →
-отступ **500 мм** → merge → `NewDimension` (см. таблицу подшагов).
+отступ **300 мм** → merge → `NewDimension` (см. таблицу подшагов).
 
 | Подшаг | Класс | Действие |
 |--------|-------|----------|
 | 2a | `RoomBoundaryCollector` | IFC-контур + `ElementId`; merge коллинеарных finish-границ через `RoomLineMerger` (300 мм) |
-| 2b | `RoomOffsetLineBuilder` | нормаль через `ResolveRoomSideNormal`: полигон finish-контура (±`RoomInteriorStepMm`), tie → центроид полигона; fallback `GetRoomAtPoint` |
+| 2b | `RoomOffsetLineBuilder` | `ResolveRoomSideNormal`: CCW winding → `IsPointInsidePolygon` ±150 мм → fallback `GetRoomAtPoint` 50→100→150 мм |
 | 2c | `RoomOffsetLineMerger` | объединение offset-цепочек через `RoomLineMerger` (500 мм) |
 | 2d | `RoomDimensionService` | `EvaluateChain` + `NewDimension` (production) |
 | 2d′ | `PlanDebugGeometryService` | отладка: offset + merge + `DetailLine` (`PlanDebugLineHelper`) |
@@ -98,7 +98,7 @@ Production: `PlanDimensionOptions.Production`.
 |-------|-------------------|----------------------------|
 | Finish-границы (`RoomBoundaryCollector`) | ≤ 300 мм | внутрь помещения (полигон контура) |
 | Отладочные offset-линии (`PlanDebugGeometryService`) | ≤ 300 мм | внутрь помещения (полигон контура) |
-| Линии отступа 500 мм (`RoomOffsetLineMerger`) | ≤ 500 мм | внутрь помещения (полигон контура) |
+| Линии отступа 300 мм (`RoomOffsetLineMerger`) | ≤ 500 мм | внутрь помещения (полигон контура) |
 
 Cross-room merge (линии отступа): соседние помещения (общий `ElementId` границы), перегородка **⊥** направлению линии.
 Δ > 500 мм — отдельные цепочки.
@@ -177,7 +177,7 @@ Cross-room merge (линии отступа): соседние помещени�
 
 ### Порядок проверки (чеклист)
 
-1. Запустить команду на плане с помещениями; убедиться, что зелёные линии стоят **внутри** комнат на отступе 500 мм от finish.
+1. Запустить команду на плане с помещениями; убедиться, что зелёные линии стоят **внутри** комнат на отступе 300 мм от finish.
 2. Лог: `Шаг 2d-pre: merge N → M` — если `M` ≈ 4× число комнат, сработал дефект дублей (P0).
 3. Лог: `refs<2` в `Пропуск:` — смотреть `Wall … face не найдена` (P0/P1).
 4. Исправить P0 → снова `PlanDimensionOptions.Default`, сверить refs в логе (`refs≥2` на каждую линию).
@@ -228,12 +228,13 @@ Cross-room merge (линии отступа): соседние помещени�
 |-----------|----------|------------|
 | `FinishBoundaryMergeMm` | 300 | merge finish-границ и отладочных линий (Δperp + gap) |
 | `OffsetLineMergeMm` | 500 | merge offset-цепочек 500 мм (Δperp + gap) |
-| `RoomOffsetMm` | 500 | отступ dimension-/отладочной линии от finish |
+| `RoomOffsetMm` | 300 | отступ dimension-/отладочной линии от finish |
 | `MinBoundarySegmentMm` | 100 | отладка: мин. длина сегмента для отрисовки |
 | `ElementMatchToleranceMm` | 300 | сопоставление IFC и BoundarySegment |
 | `EndpointGapMm` | 200 | стыковка refs на концах цепочки |
-| `RoomInteriorStepMm` | 50 | шаг от finish для проверки inside полигона контура |
-| `RoomSideProbeMm` | 150 | fallback GetRoomAtPoint, если полигон недоступен |
+| `RoomInteriorStepMm` | 50 | база лестницы GetRoomAtPoint: ×1, ×2, ×3 → 50 / 100 / 150 мм |
+| `RoomPolygonProbeMm` | 150 | единственная проба `IsPointInsidePolygon` от finish |
+| `RoomSideProbeMm` | 150 | (= `RoomInteriorStepMm × 3`) max шаг GetRoomAtPoint |
 
 Прочие константы (сетка периметра, палитра цветов):
 

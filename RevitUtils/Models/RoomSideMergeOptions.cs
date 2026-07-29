@@ -8,4 +8,4 @@ public sealed record RoomSideMergeOptions<T>(
     Func<T, Room> GetRoom,
     Func<T, XYZ?>? GetCentroidHint = null,
     double RoomInteriorStepMm = 50.0,
-    double RoomSideProbeMm = 150.0);
+    double RoomPolygonProbeMm = 150.0);

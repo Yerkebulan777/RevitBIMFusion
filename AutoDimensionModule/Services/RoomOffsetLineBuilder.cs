@@ -55,10 +55,9 @@ public static class RoomOffsetLineBuilder
         XYZ inwardNormal = GeometryHelper.ResolveRoomSideNormal(
             segment,
             boundary.Room,
-            boundary.RoomCentroid,
             logger,
             PlanDimensionThresholds.RoomInteriorStepMm,
-            PlanDimensionThresholds.RoomSideProbeMm);
+            PlanDimensionThresholds.RoomPolygonProbeMm);
 
         double wallPerpCoord = mid.DotProduct(inwardNormal);
         double perpOffset = wallPerpCoord + _offsetDistance;
