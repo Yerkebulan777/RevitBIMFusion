@@ -48,7 +48,7 @@ public static class RoomDimensionService
 
             try
             {
-                _ = doc.Create.NewDimension(view, evaluation.DimensionLine, evaluation.References);
+                doc.Create.NewDimension(view, evaluation.DimensionLine, evaluation.References);
                 created++;
             }
             catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
