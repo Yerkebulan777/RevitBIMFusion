@@ -147,5 +147,13 @@ internal static class NwcViewName
     private const double SimilarityThreshold = 0.5;
 
     // Имя вида может быть с опечаткой.
-    internal static bool Matches(string? name) => !string.IsNullOrEmpty(name) && name.SimilarityTo(Value) > SimilarityThreshold;
+    internal static bool Matches(string? name)
+    {
+        if (string.IsNullOrEmpty(name))
+        {
+            return false;
+        }
+
+        return name!.SimilarityTo(Value) > SimilarityThreshold;
+    }
 }
