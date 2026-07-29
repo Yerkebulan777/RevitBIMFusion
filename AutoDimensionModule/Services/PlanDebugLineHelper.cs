@@ -87,14 +87,10 @@ public static class PlanDebugLineHelper
             return null;
         }
 
-        XYZ direction = VectorHelper.CanonicalGridDirection(delta);
         XYZ mid = segment.Evaluate(0.5, true);
 
-        var inwardNormal = new XYZ(-direction.Y, direction.X, 0);
-        if ((boundary.RoomCentroid - mid).DotProduct(inwardNormal) < 0)
-        {
-            inwardNormal = inwardNormal.Negate();
-        }
+        // Внутрь определяем топологически (IsPointInRoom), а не по центроиду — см. RoomOffsetLineBuilder.
+        XYZ inwardNormal = GeometryHelper.ResolveRoomSideNormal(segment, boundary.Room, boundary.RoomCentroid);
 
         XYZ offset = inwardNormal * _debugBoundaryOffset;
 

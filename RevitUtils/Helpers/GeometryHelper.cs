@@ -59,6 +59,71 @@ public static class GeometryHelper
     }
 
 
+    /// <summary>
+    /// Истинная внутренняя нормаль к сегменту стены — в сторону помещения <paramref name="room"/>.
+    /// Для Г/П-образных помещений центроид лежит вне контура или не на той стороне сегмента,
+    /// поэтому направление «внутрь» определяем топологически: пробуем обе перпендикулярные стороны
+    /// через <c>GetRoomAtPoint</c> и берём ту, чья точка принадлежит этому помещению.
+    /// Fallback на <paramref name="centroidHint"/> — если обе стороны дают не это помещение
+    /// (точка на грани, нечистый контур, колонна) — сохраняет прежнее поведение.
+    /// </summary>
+    public static XYZ ResolveRoomSideNormal(Line segment, Room room, XYZ? centroidHint = null)
+    {
+        XYZ start = segment.GetEndPoint(0);
+        XYZ end = segment.GetEndPoint(1);
+        XYZ delta = end - start;
+
+        if (delta.GetLength() < 1e-9)
+        {
+            return XYZ.BasisX;
+        }
+
+        XYZ direction = VectorHelper.CanonicalGridDirection(delta);
+        XYZ normal = new XYZ(-direction.Y, direction.X, 0);
+
+        // Проба в 1 см от стены — отойти от поверхности, но не «перепрыгнуть» комнату.
+        XYZ mid = segment.Evaluate(0.5, true);
+        double probe = UnitManager.MmToFoot(10.0);
+
+        if (IsInRoom(room, mid + normal * probe))
+        {
+            return normal;
+        }
+
+        if (IsInRoom(room, mid - normal * probe))
+        {
+            return normal.Negate();
+        }
+
+        // Точка на границе / нечистый контур — прежняя эвристика по центроиду.
+        if (centroidHint is not null && (centroidHint - mid).DotProduct(normal) < 0)
+        {
+            return normal.Negate();
+        }
+
+        return normal;
+    }
+
+
+    private static bool IsInRoom(Room room, XYZ point)
+    {
+        if (room is null)
+        {
+            return false;
+        }
+
+        try
+        {
+            return room.Document.GetRoomAtPoint(point)?.Id == room.Id;
+        }
+        catch (Autodesk.Revit.Exceptions.ArgumentException)
+        {
+            // GetRoomAtPoint бросает ArgumentException на NaN/Inf координатах.
+            return false;
+        }
+    }
+
+
     public static XYZ CalculateRoomCentroid(Room room)
     {
         XYZ centroid = XYZ.Zero;

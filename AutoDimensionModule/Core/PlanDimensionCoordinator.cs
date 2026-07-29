@@ -111,10 +111,11 @@ public sealed class PlanDimensionCoordinator(ILogger logger, PlanDimensionOption
                 continue;
             }
 
-            // Hint внутрь (к центроиду) → знак перпендикуляра сонаправлен стороне помещения,
-            // поэтому MaxSide = самая удалённая от стены линия независимо от знака.
-            XYZ mid = boundary.Segment.Evaluate(0.5, true);
-            offsetLines.Add((offsetLine, boundary.RoomCentroid - mid));
+            // Hint внутрь (топологически, IsPointInRoom) → знак перпендикуляра сонаправлен
+            // стороне помещения, поэтому MaxSide = самая удалённая от стены линия. Центроид
+            // ненадёжен для Г/П-образных помещений (лежит вне контура).
+            XYZ inwardNormal = GeometryHelper.ResolveRoomSideNormal(boundary.Segment, boundary.Room, boundary.RoomCentroid);
+            offsetLines.Add((offsetLine, inwardNormal));
         }
 
         // Группы коллинеарных / почти коллинеарных линий (Δperp ≤ 100 мм, gap вдоль оси ≤ 100 мм).

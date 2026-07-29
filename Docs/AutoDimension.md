@@ -73,7 +73,7 @@ Grid + flood-fill «снаружи». Периметрная стена отли
 | Подшаг | Класс | Действие |
 |--------|-------|----------|
 | 2a | `RoomBoundaryCollector` | IFC-контур + `ElementId`; merge коллинеарных границ (`ParallelLineMerger`, 50 мм) |
-| 2b | `RoomOffsetLineBuilder` | нормаль к центроиду, `PerpOffset = finish + 750 мм` |
+| 2b | `RoomOffsetLineBuilder` | внутренняя нормаль через `ResolveRoomSideNormal` (`IsPointInRoom`, fallback на центроид), `PerpOffset = finish + 750 мм` |
 | 2c | `RoomOffsetLineMerger` | объединение через `ParallelLineMerger` (Δperp ≤ 500 мм, gap 200 мм) |
 | 2d | `RoomDimensionService` | `EvaluateChain` + `NewDimension` (production); отладка — `PlanDimensionCoordinator` + `PlanDebugLineHelper` |
 
