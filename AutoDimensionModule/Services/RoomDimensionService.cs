@@ -19,6 +19,9 @@ public static class RoomDimensionService
 
     private static readonly double _endpointGap = UnitManager.MmToFoot(EndpointGapMm);
 
+    private const int DebugLineWeight = 5;
+    private static readonly Color _debugLineColor = new(0, 176, 0);
+
     private static readonly SpatialElementBoundaryOptions _boundaryOptions = new()
     {
         SpatialElementBoundaryLocation = SpatialElementBoundaryLocation.Finish,
@@ -144,7 +147,13 @@ public static class RoomDimensionService
     {
         try
         {
-            _ = doc.Create.NewDetailCurve(view, dimLine);
+            DetailCurve detailCurve = doc.Create.NewDetailCurve(view, dimLine);
+
+            OverrideGraphicSettings overrides = new OverrideGraphicSettings()
+                .SetProjectionLineColor(_debugLineColor)
+                .SetProjectionLineWeight(DebugLineWeight);
+
+            view.SetElementOverrides(detailCurve.Id, overrides);
             return true;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)

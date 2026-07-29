@@ -75,7 +75,14 @@ Grid + flood-fill «снаружи». Периметрная стена отли
 | 2a | `RoomBoundaryCollector` | finish-контур, тесселляция дуг, центроид |
 | 2b | `RoomOffsetLineBuilder` | нормаль к центроиду, `PerpOffset = finish + 500 мм` |
 | 2c | `RoomOffsetLineMerger` | объединение коллинеарных и параллельных (Δ ≤ 500 мм) линий |
-| 2d | `RoomDimensionService` | interior face refs + `NewDimension` |
+| 2d | `RoomDimensionService` | interior face refs + `NewDimension` (или `DetailLine` в отладке) |
+
+**Отладка (временно).** `RoomDimensionService.UseDebugLines = true` — вместо `NewDimension`
+рисует зелёные `DetailLine` (вес 5, `RGB 0,176,0`) на месте каждой цепочки; refs всё равно
+собираются и логируются. Переключить в `false` после проверки геометрии линий.
+
+**Логирование.** Каждый шаг конвейера пишет строку `Шаг N: …`; каждая цепочка —
+`Цепочка #i: L=… mm, refs=…, segs=…, rooms=…, perp=… mm`. Пропуски: `refs<2`, `длина=0`, `API`.
 
 **Merge:**
 
@@ -130,11 +137,50 @@ Cross-room merge: соседние помещения (общий `ElementId` г
 | Нестабильный origin сетки | Начало зависит от bbox модели, шаг жёсткий | Щель между блоками запечатывается непредсказуемо |
 | Проёмы не штампуются | Дверь/окно — не занятая ячейка | Дыра в оболочке, заливка может утечь |
 | Пропуски не логируются на Info | Отброшенное на сборе не в логе | «Обработано N стен» без списка проигнорированных |
-| Линия размера внутри здания | `Wall.Orientation`/центроид кластера ненадёжны | — (актуально после восстановления размеров) |
+| Линия размера внутри здания | `Wall.Orientation`/центроид кластера ненадёжны | — (актуально после восстановления наружных размеров) |
+| **Неверная / отсутствующая грань стены** | `TryFirstFace` берёт `GetSideFaces()[0]` без геометрии | `refs<2` в логе, `NewDimension` падает, размер «уезжает» |
+| **Дубли цепочек в одном помещении** | Кандидат на каждый граничный сегмент; противоположные `InwardNormal` не merge | 2+ линии на одно направление, одинаковый пролёт |
+| **Cross-room merge не срабатывает** | `CanMerge` требует одинаковый `InwardNormal`; у соседних комнат через перегородку нормали противоположны | Коридорные цепочки не объединяются |
+| **Кривые стены без refs** | `RoomDimensionService` принимает только `LocationCurve` + `Line` | Дуги/сплайны в контуре — пропуск refs |
+| **Линии разделения без refs** | `OST_RoomSeparationLines` не дают `Reference` для `NewDimension` | Цепочки через такие границы — `refs<2` |
+| **Refs не на линии размера** | Линия из `(along, perp)` базиса; грань выбрана неверно | API-ошибка или некорректный размер |
 
-**Направление решения:** заменить булеву «снаружи» разметкой регионов
+**Направление решения (периметр):** заменить булеву «снаружи» разметкой регионов
 (двор/шахта/комната/улица — по достижимости и накрытию кровлей), чтобы вернуть стены
 лоджий/дворов без порога по площади. Подробности — в истории `Docs/AutoDimension.md`.
+
+## Запланированные исправления (размеры в помещениях)
+
+> Выявлено при разборе алгоритма и сверке с [Building Coder — Dimension Walls by Iterating Faces](https://jeremytammik.github.io/tbc/a/0539_dim_walls_it_face.htm).
+> Сначала проверить геометрию через `UseDebugLines`, затем закрывать по приоритету.
+
+| Приор. | Задача | Где | Суть исправления |
+|--------|--------|-----|------------------|
+| 🔴 P0 | Выбор interior-грани по геометрии | `RoomDimensionService.TryPickInteriorFace`, `TryFirstFace` | Не `GetSideFaces(layer)[0]`. Итерировать solid-грани с `Options.ComputeReferences = true`, выбирать **ближайшую** к центроиду помещения планарную грань с нормалью ∥ оси стены (как `GetClosestFace` в Building Coder). |
+| 🔴 P0 | Одна цепочка на направление на комнату | `RoomOffsetLineBuilder` / `RoomOffsetLineMerger` или фильтр перед 2d | Сейчас прямоугольная комната даёт 4 кандидата (по сегменту стены) → до 2 горизонтальных и 2 вертикальных линий на один пролёт. Оставлять **одну** цепочку на каноническое направление (`CanonicalGridDirection`): например, с `max(perpOffset)` среди сегментов с одинаковым `Direction` внутри комнаты. |
+| 🟡 P1 | Cross-room merge без требования `InwardNormal` | `RoomOffsetLineMerger.CanMerge` | Для соседних комнат через ⊥-перегородку разрешить merge при противоположных нормалях, если общая перегородка подтверждена (`RoomsAdjacentViaPerpendicularPartition`) и Δ `perpOffset` ≤ `ParallelMergeMaxMm`. |
+| 🟡 P1 | Дуговые / криволинейные стены | `RoomDimensionService` (refs), возможно `RoomBoundaryCollector` | Тесселированные сегменты уже есть; для refs — грань по геометрии или `FindReferencesByDirection` вдоль offset-линии. Не отбрасывать `Curve` ≠ `Line` без попытки ref. |
+| 🟡 P1 | Линии разделения помещений | `RoomDimensionService.CollectReferences` | Варианты: `DetailCurve` на finish-линии + endpoint refs; или `SpatialElementGeometryCalculator`; или пропуск с явным логом `Info`, а не только `Debug`. |
+| 🟢 P2 | `FindReferencesByDirection` как альтернатива | новый helper или внутри `CollectReferences` | Луч по offset-линии перпендикулярно направлению цепочки → стабильные refs на ближайших гранях (Revit SDK / Building Coder). |
+| 🟢 P2 | Отказ от `Wall.Orientation` | `TryPickInteriorFace` | Знак «какая сторона к комнате» только через центроид + нормаль грани / `IsPointInRoom`, не через `wall.Orientation`. |
+| 🟢 P2 | Удалить дубликаты при повторном запуске | `PlanDimensionCoordinator` | Опционально: удалять предыдущие auto-dimension / detail lines по маркеру или фильтру перед созданием. |
+| — | Выключить отладку | `RoomDimensionService.UseDebugLines` | После проверки линий на плане → `false`, включить `NewDimension`. |
+
+### Порядок проверки (чеклист)
+
+1. Запустить команду на плане с помещениями; убедиться, что зелёные линии стоят **внутри** комнат на отступе 500 мм от finish.
+2. Лог: `Шаг 2d-pre: merge N → M` — если `M` ≈ 4× число комнат, сработал дефект дублей (P0).
+3. Лог: `refs<2` в `Пропуск:` — смотреть `Wall … face не найдена` (P0/P1).
+4. Исправить P0 → снова `UseDebugLines`, сверить refs в логе (`refs≥2` на каждую линию).
+5. `UseDebugLines = false` → проверить `NewDimension` на том же плане.
+
+### Ссылки на примеры Revit API
+
+| Источник | Что взять |
+|----------|-----------|
+| [Building Coder — Dim Walls Iterate Faces](https://jeremytammik.github.io/tbc/a/0539_dim_walls_it_face.htm) | `GetClosestFace`, `ComputeReferences = true`, `NewDimension(view, line, refs)` |
+| [Autodesk Forums — NewDimension ReferenceArray](https://forums.autodesk.com/t5/revit-api-forum/newdimension-referencearray/td-p/9609422) | refs с `PlanarFace` ∥ оси стены, линия размера перпендикулярна граням |
+| [Autodesk Forums — inner faces from room boundary](https://forums.autodesk.com/t5/revit-api-forum/how-to-get-inner-faces-from-every-wall/td-p/7954802) | `GetBoundarySegments` + `GetSideFaces(Interior)` + проверка нормали к `LocationPoint` комнаты |
 
 ## Отвергнутые альтернативы
 
@@ -161,7 +207,9 @@ Cross-room merge: соседние помещения (общий `ElementId` г
 
 - Пропуски на виде → скрытые стены в логе `PlanViewElementCollector`, crop box отключён.
 - Ложные interior/exterior → `MarginMm`/`GridMm` или «Известные дефекты» выше.
-- `Помещения: 0` в логе → помещения не на `view.GenLevel`, либо неразмещены/Not Enclosed (`Area == 0`). Видимость категории и Phase Filter на этот сбор не влияют (сбор doc-wide).
+- `Шаг 2a: помещений=0` → помещения не на `view.GenLevel`, либо неразмещены/Not Enclosed (`Area == 0`).
+- Некорректные/лишние линии → «Запланированные исправления», чеклист; лог `Цепочка #i: refs=…`.
+- `refs<2` в `Пропуск:` → P0: выбор грани; P1: кривые стены / линии разделения.
 
 ## Константы
 
@@ -174,6 +222,9 @@ Cross-room merge: соседние помещения (общий `ElementId` г
 | `ParallelMergeMaxMm` | 500 мм | max Δ для parallel-merge (`RoomOffsetLineMerger`) |
 | `CollinearGapMm` | 200 мм | merge вдоль оси и коллинеарный merge (`RoomOffsetLineMerger`) |
 | `OffsetMm` | 1000 мм | наружная линия размера (убрано) |
+| `UseDebugLines` | `true` (временно) | отладка: `DetailLine` вместо `NewDimension` (`RoomDimensionService`) |
+| `DebugLineWeight` | 5 | вес зелёных отладочных линий (1–16) |
+| `DebugLineColor` | RGB `0, 176, 0` | цвет отладочных линий |
 
 ## Логи
 
