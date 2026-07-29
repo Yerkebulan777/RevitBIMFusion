@@ -43,7 +43,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         // Шаг 2b: границы
         List<RoomBoundarySegment> boundaries = RoomBoundaryCollector.Collect(rooms, logger);
 
-        // Шаг 2c: линии отступа 500 мм
+        // Шаг 2c: линии отступа 750 мм
         List<RoomOffsetLineCandidate> candidates = RoomOffsetLineBuilder.Build(boundaries, logger);
 
         // Шаг 2d-pre: merge
