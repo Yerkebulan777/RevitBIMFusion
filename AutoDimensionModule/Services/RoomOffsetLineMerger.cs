@@ -2,15 +2,12 @@ using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Architecture;
 using AutoDimensionModule.Models;
 using Microsoft.Extensions.Logging;
-using RevitUtils.Helpers;
 using RevitUtils.Models;
 
 namespace AutoDimensionModule.Services;
 
 public static class RoomOffsetLineMerger
 {
-    private const double PerpendicularTolerance = 1e-6;
-
     public static List<RoomMergedOffsetLine> Merge(IReadOnlyList<RoomOffsetLineCandidate> candidates, ILogger? logger = null)
     {
         if (candidates.Count == 0)
@@ -18,18 +15,19 @@ public static class RoomOffsetLineMerger
             return [];
         }
 
-        Dictionary<ElementId, List<(Room Room, Line Segment)>> elementBoundaries = BuildElementBoundaryMap(candidates);
+        var merged = new List<RoomMergedOffsetLine>();
 
-        List<MergedLineGroup<RoomOffsetLineCandidate>> groups = RoomLineMerger.MergeOffsetLines(
-            candidates,
-            (left, right) => CanMergeExtra(left.Payload, right.Payload, elementBoundaries),
-            logger);
-
-        var merged = new List<RoomMergedOffsetLine>(groups.Count);
-
-        foreach (MergedLineGroup<RoomOffsetLineCandidate> group in groups)
+        foreach (IGrouping<ElementId, RoomOffsetLineCandidate> roomGroup in candidates.GroupBy(static c => c.Room.Id))
         {
-            merged.Add(BuildMergedLine(group));
+            List<MergedLineGroup<RoomOffsetLineCandidate>> groups = RoomLineMerger.MergeOffsetLines(
+                [.. roomGroup],
+                CanMergeWithinRoom,
+                logger);
+
+            foreach (MergedLineGroup<RoomOffsetLineCandidate> group in groups)
+            {
+                merged.Add(BuildMergedLine(group));
+            }
         }
 
         logger?.LogInformation("Шаг 2d-pre: merge {CandidateCount} → {MergedCount} цепочек", candidates.Count, merged.Count);
@@ -38,97 +36,11 @@ public static class RoomOffsetLineMerger
     }
 
 
-    private static bool CanMergeExtra(
-        RoomOffsetLineCandidate left,
-        RoomOffsetLineCandidate right,
-        Dictionary<ElementId, List<(Room Room, Line Segment)>> elementBoundaries)
-    {
-        if (left.InwardNormal.DotProduct(right.InwardNormal) <= 0)
-        {
-            return false;
-        }
-
-        return left.Room.Id == right.Room.Id ||
-            RoomsAdjacentViaPerpendicularPartition(left.Room, right.Room, left.Direction, elementBoundaries);
-    }
-
-
-    private static bool RoomsAdjacentViaPerpendicularPartition(
-        Room roomA,
-        Room roomB,
-        XYZ lineDirection,
-        Dictionary<ElementId, List<(Room Room, Line Segment)>> elementBoundaries)
-    {
-        foreach (KeyValuePair<ElementId, List<(Room Room, Line Segment)>> entry in elementBoundaries)
-        {
-            if (entry.Key == ElementId.InvalidElementId)
-            {
-                continue;
-            }
-
-            bool hasRoomA = false;
-            bool hasRoomB = false;
-            Line? partitionSegment = null;
-
-            foreach ((Room Room, Line Segment) item in entry.Value)
-            {
-                if (item.Room.Id == roomA.Id)
-                {
-                    hasRoomA = true;
-                    partitionSegment ??= item.Segment;
-                }
-
-                if (item.Room.Id == roomB.Id)
-                {
-                    hasRoomB = true;
-                    partitionSegment ??= item.Segment;
-                }
-            }
-
-            if (!hasRoomA || !hasRoomB || partitionSegment is null)
-            {
-                continue;
-            }
-
-            XYZ partitionDelta = partitionSegment.GetEndPoint(1) - partitionSegment.GetEndPoint(0);
-
-            if (partitionDelta.IsZeroLength())
-            {
-                continue;
-            }
-
-            XYZ partitionDirection = partitionDelta.Normalize();
-
-            if (VectorHelper.IsPerpendicular(partitionDirection, lineDirection, PerpendicularTolerance))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-
-    private static Dictionary<ElementId, List<(Room Room, Line Segment)>> BuildElementBoundaryMap(
-        IReadOnlyList<RoomOffsetLineCandidate> candidates)
-    {
-        var map = new Dictionary<ElementId, List<(Room Room, Line Segment)>>();
-
-        foreach (RoomOffsetLineCandidate candidate in candidates)
-        {
-            ElementId elementId = candidate.Segment.BoundaryElementId;
-
-            if (!map.TryGetValue(elementId, out List<(Room Room, Line Segment)>? entries))
-            {
-                entries = [];
-                map[elementId] = entries;
-            }
-
-            entries.Add((candidate.Room, candidate.Segment.Segment));
-        }
-
-        return map;
-    }
+    private static bool CanMergeWithinRoom(
+        MergeableLineSegment<RoomOffsetLineCandidate> left,
+        MergeableLineSegment<RoomOffsetLineCandidate> right) =>
+        left.Payload.Room.Id == right.Payload.Room.Id &&
+        left.Payload.InwardNormal.DotProduct(right.Payload.InwardNormal) > 0;
 
 
     private static RoomMergedOffsetLine BuildMergedLine(MergedLineGroup<RoomOffsetLineCandidate> group)

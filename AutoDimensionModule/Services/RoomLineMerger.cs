@@ -126,7 +126,7 @@ public static class RoomLineMerger
             mergeable,
             PlanDimensionThresholds.FinishBoundaryMergeMm,
             _debugRoomSide,
-            canMergeExtra: null,
+            static (left, right) => left.Payload.Id == right.Payload.Id,
             logger);
     }
 }

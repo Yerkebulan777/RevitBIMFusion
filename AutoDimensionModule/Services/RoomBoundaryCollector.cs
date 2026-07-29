@@ -104,7 +104,7 @@ public static class RoomBoundaryCollector
         }
 
         int rawCount = segments.Count;
-        List<RoomBoundarySegment> mergedSegments = MergeCollinearBoundaries(segments, logger);
+        List<RoomBoundarySegment> mergedSegments = MergeCollinearBoundariesPerRoom(segments, logger);
 
         logger?.LogInformation(
             "Шаг 2b: сегментов={SegmentCount} (merge {RawCount} → {MergedCount}), без контура={SkippedRooms}, IFC ошибка={SkippedIfc}",
@@ -123,7 +123,29 @@ public static class RoomBoundaryCollector
     }
 
 
-    private static List<RoomBoundarySegment> MergeCollinearBoundaries(IReadOnlyList<RoomBoundarySegment> segments, ILogger? logger)
+    private static List<RoomBoundarySegment> MergeCollinearBoundariesPerRoom(
+        IReadOnlyList<RoomBoundarySegment> segments,
+        ILogger? logger)
+    {
+        if (segments.Count == 0)
+        {
+            return [];
+        }
+
+        var merged = new List<RoomBoundarySegment>();
+
+        foreach (IGrouping<ElementId, RoomBoundarySegment> roomGroup in segments.GroupBy(static s => s.Room.Id))
+        {
+            merged.AddRange(MergeCollinearBoundariesForRoom([.. roomGroup], logger));
+        }
+
+        return merged;
+    }
+
+
+    private static List<RoomBoundarySegment> MergeCollinearBoundariesForRoom(
+        IReadOnlyList<RoomBoundarySegment> segments,
+        ILogger? logger)
     {
         if (segments.Count == 0)
         {
