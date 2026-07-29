@@ -60,7 +60,7 @@ public static class GeometryHelper
     }
 
 
-    private static readonly Dictionary<ElementId, List<XYZ>> _roomPolygonCache = [];
+    private static readonly Dictionary<ElementId, List<List<XYZ>>> _roomPolygonCache = [];
 
     private static int _roomSideWindingCount;
     private static int _roomSidePolygonCount;
@@ -95,32 +95,65 @@ public static class GeometryHelper
 
 
     /// <summary>
-    /// Регистрирует полигон finish-контура (CCW в XY) — тот же источник, что и сегменты границы.
+    /// Регистрирует контуры finish-границы: внешний контур + внутренние «дыры» (колонны и т.п.).
+    /// Внешний (наибольшая площадь) нормализуется в CCW, внутренние — в CW —
+    /// interior помещения остаётся слева от обхода для каждого контура (правило polygon-with-holes).
     /// </summary>
-    public static void RegisterRoomPolygon(Room room, IList<XYZ> points)
+    public static void RegisterRoomPolygon(Room room, IReadOnlyList<IReadOnlyList<XYZ>> loops)
     {
-        if (points.Count < 3)
+        var dedupedLoops = new List<List<XYZ>>(loops.Count);
+
+        foreach (IReadOnlyList<XYZ> loopPoints in loops)
+        {
+            var polygon = new List<XYZ>(loopPoints.Count);
+
+            foreach (XYZ point in loopPoints)
+            {
+                if (polygon.Count == 0 || !polygon[^1].IsAlmostEqualTo(point))
+                {
+                    polygon.Add(point);
+                }
+            }
+
+            if (polygon.Count >= 3)
+            {
+                dedupedLoops.Add(polygon);
+            }
+        }
+
+        if (dedupedLoops.Count == 0)
         {
             _roomPolygonCache[room.Id] = [];
             return;
         }
 
-        var polygon = new List<XYZ>(points.Count);
+        int outerIndex = 0;
+        double bestArea = Math.Abs(ComputePolygonSignedArea(dedupedLoops[0]));
 
-        foreach (XYZ point in points)
+        for (int idx = 1; idx < dedupedLoops.Count; idx++)
         {
-            if (polygon.Count == 0 || !polygon[^1].IsAlmostEqualTo(point))
+            double area = Math.Abs(ComputePolygonSignedArea(dedupedLoops[idx]));
+
+            if (area > bestArea)
             {
-                polygon.Add(point);
+                bestArea = area;
+                outerIndex = idx;
             }
         }
 
-        if (ComputePolygonSignedArea(polygon) < 0)
+        for (int idx = 0; idx < dedupedLoops.Count; idx++)
         {
-            polygon.Reverse();
+            List<XYZ> polygon = dedupedLoops[idx];
+            bool shouldBeCcw = idx == outerIndex;
+            bool isCcw = ComputePolygonSignedArea(polygon) > 0;
+
+            if (isCcw != shouldBeCcw)
+            {
+                polygon.Reverse();
+            }
         }
 
-        _roomPolygonCache[room.Id] = polygon;
+        _roomPolygonCache[room.Id] = dedupedLoops;
     }
 
 
@@ -149,9 +182,9 @@ public static class GeometryHelper
         XYZ direction = VectorHelper.CanonicalGridDirection(delta);
         var normal = new XYZ(-direction.Y, direction.X, 0);
 
-        if (TryGetRoomPolygon(room, out List<XYZ> polygon))
+        if (TryGetRoomPolygon(room, out List<List<XYZ>> loops))
         {
-            if (TryResolveInwardNormalByWinding(segment, polygon, polygonProbeMm, out XYZ windingNormal))
+            if (TryResolveInwardNormalByWinding(segment, loops, polygonProbeMm, out XYZ windingNormal))
             {
                 _roomSideWindingCount++;
                 return windingNormal;
@@ -160,7 +193,7 @@ public static class GeometryHelper
             if (TryResolveInwardNormalByPolygonProbe(
                     segment,
                     normal,
-                    polygon,
+                    loops,
                     polygonProbeMm,
                     out XYZ polygonNormal,
                     out bool plusInside,
@@ -214,7 +247,7 @@ public static class GeometryHelper
 
     private static bool TryResolveInwardNormalByWinding(
         Line segment,
-        IReadOnlyList<XYZ> polygon,
+        IReadOnlyList<List<XYZ>> loops,
         double polygonProbeMm,
         out XYZ inwardNormal)
     {
@@ -224,7 +257,7 @@ public static class GeometryHelper
         XYZ end = segment.GetEndPoint(1);
         XYZ delta = end - start;
 
-        if (delta.IsZeroLength() || polygon.Count < 3)
+        if (delta.IsZeroLength())
         {
             return false;
         }
@@ -235,41 +268,48 @@ public static class GeometryHelper
         const double parallelTolerance = 0.985;
         double maxPerpDistance = UnitManager.MmToFoot(100.0);
 
+        int bestLoop = -1;
         int bestEdge = -1;
         double bestScore = double.MaxValue;
 
-        for (int edgeIndex = 0; edgeIndex < polygon.Count; edgeIndex++)
+        for (int loopIndex = 0; loopIndex < loops.Count; loopIndex++)
         {
-            XYZ edgeStart = polygon[edgeIndex];
-            XYZ edgeEnd = polygon[(edgeIndex + 1) % polygon.Count];
-            XYZ edgeDelta = edgeEnd - edgeStart;
+            List<XYZ> polygon = loops[loopIndex];
 
-            if (edgeDelta.IsZeroLength())
+            for (int edgeIndex = 0; edgeIndex < polygon.Count; edgeIndex++)
             {
-                continue;
-            }
+                XYZ edgeStart = polygon[edgeIndex];
+                XYZ edgeEnd = polygon[(edgeIndex + 1) % polygon.Count];
+                XYZ edgeDelta = edgeEnd - edgeStart;
 
-            XYZ edgeDir = new XYZ(edgeDelta.X, edgeDelta.Y, 0).Normalize();
-            double parallel = Math.Abs(segDir.DotProduct(edgeDir));
+                if (edgeDelta.IsZeroLength())
+                {
+                    continue;
+                }
 
-            if (parallel < parallelTolerance)
-            {
-                continue;
-            }
+                XYZ edgeDir = new XYZ(edgeDelta.X, edgeDelta.Y, 0).Normalize();
+                double parallel = Math.Abs(segDir.DotProduct(edgeDir));
 
-            double perpDistance = DistancePointToLine2D(mid, edgeStart, edgeDir);
+                if (parallel < parallelTolerance)
+                {
+                    continue;
+                }
 
-            if (perpDistance > maxPerpDistance)
-            {
-                continue;
-            }
+                double perpDistance = DistancePointToLine2D(mid, edgeStart, edgeDir);
 
-            double score = perpDistance + ((1.0 - parallel) * 1000.0);
+                if (perpDistance > maxPerpDistance)
+                {
+                    continue;
+                }
 
-            if (score < bestScore)
-            {
-                bestScore = score;
-                bestEdge = edgeIndex;
+                double score = perpDistance + ((1.0 - parallel) * 1000.0);
+
+                if (score < bestScore)
+                {
+                    bestScore = score;
+                    bestLoop = loopIndex;
+                    bestEdge = edgeIndex;
+                }
             }
         }
 
@@ -278,18 +318,20 @@ public static class GeometryHelper
             return false;
         }
 
-        XYZ matchedStart = polygon[bestEdge];
-        XYZ matchedEnd = polygon[(bestEdge + 1) % polygon.Count];
+        List<XYZ> matchedPolygon = loops[bestLoop];
+        XYZ matchedStart = matchedPolygon[bestEdge];
+        XYZ matchedEnd = matchedPolygon[(bestEdge + 1) % matchedPolygon.Count];
         XYZ matchedDir = (matchedEnd - matchedStart).Normalize();
 
-        // Полигон нормализован CCW ⇒ interior всегда слева от обхода ребра.
-        // Направление segment здесь не при чём: после merge оно каноническое (+X/+Y),
-        // и переворот по нему давал внешнюю нормаль на «обратных» рёбрах контура.
+        // Внешний контур CCW, «дыры» (колонны) — CW ⇒ interior всегда слева от обхода
+        // любого контура (см. RegisterRoomPolygon). Направление segment здесь не при чём:
+        // после merge оно каноническое (+X/+Y), и переворот по нему давал внешнюю нормаль
+        // на «обратных» рёбрах контура.
         inwardNormal = new XYZ(-matchedDir.Y, matchedDir.X, 0);
 
         double step = UnitManager.MmToFoot(polygonProbeMm);
-        bool plusInside = IsPointInsidePolygon(mid + (inwardNormal * step), polygon);
-        bool minusInside = IsPointInsidePolygon(mid - (inwardNormal * step), polygon);
+        bool plusInside = IsPointInsidePolygon(mid + (inwardNormal * step), loops);
+        bool minusInside = IsPointInsidePolygon(mid - (inwardNormal * step), loops);
 
         // Страховка: правим знак только когда проба однозначна.
         if (minusInside && !plusInside)
@@ -304,7 +346,7 @@ public static class GeometryHelper
     private static bool TryResolveInwardNormalByPolygonProbe(
         Line segment,
         XYZ normal,
-        IReadOnlyList<XYZ> polygon,
+        IReadOnlyList<List<XYZ>> loops,
         double polygonProbeMm,
         out XYZ inwardNormal,
         out bool plusInside,
@@ -313,8 +355,8 @@ public static class GeometryHelper
         inwardNormal = null!;
         XYZ mid = segment.Evaluate(0.5, true);
         double step = UnitManager.MmToFoot(polygonProbeMm);
-        plusInside = IsPointInsidePolygon(mid + (normal * step), polygon);
-        minusInside = IsPointInsidePolygon(mid - (normal * step), polygon);
+        plusInside = IsPointInsidePolygon(mid + (normal * step), loops);
+        minusInside = IsPointInsidePolygon(mid - (normal * step), loops);
 
         if (plusInside == minusInside)
         {
@@ -409,10 +451,10 @@ public static class GeometryHelper
     }
 
 
-    /// <summary>Точка в interior finish-контура (полигон; fallback GetRoomAtPoint).</summary>
+    /// <summary>Точка в interior finish-контура (полигон-с-дырами; fallback GetRoomAtPoint).</summary>
     public static bool IsPointInsideRoomInterior(Room room, XYZ point)
     {
-        if (TryGetRoomPolygon(room, out List<XYZ> polygon) && IsPointInsidePolygon(point, polygon))
+        if (TryGetRoomPolygon(room, out List<List<XYZ>> loops) && IsPointInsidePolygon(point, loops))
         {
             return true;
         }
@@ -450,70 +492,107 @@ public static class GeometryHelper
     }
 
 
-    private static bool TryGetRoomPolygon(Room room, out List<XYZ> polygon)
+    /// <summary>
+    /// Ray casting для полигона с «дырами» (внешний контур + внутренние): чётность суммы
+    /// пересечений по всем контурам эквивалентна XOR результатов на каждом контуре отдельно —
+    /// ориентация контуров тут роли не играет, только для <see cref="TryResolveInwardNormalByWinding"/>.
+    /// </summary>
+    public static bool IsPointInsidePolygon(XYZ point, IReadOnlyList<List<XYZ>> loops)
     {
-        if (_roomPolygonCache.TryGetValue(room.Id, out List<XYZ>? cached))
+        bool inside = false;
+
+        foreach (List<XYZ> loop in loops)
         {
-            polygon = cached;
-            return cached.Count >= 3;
+            if (IsPointInsidePolygon(point, loop))
+            {
+                inside = !inside;
+            }
         }
 
-        if (!TryBuildRoomBoundaryPolygon(room, out polygon))
+        return inside;
+    }
+
+
+    private static bool TryGetRoomPolygon(Room room, out List<List<XYZ>> loops)
+    {
+        if (_roomPolygonCache.TryGetValue(room.Id, out List<List<XYZ>>? cached))
         {
-            polygon = [];
-            _roomPolygonCache[room.Id] = polygon;
+            loops = cached;
+            return cached.Count > 0;
+        }
+
+        if (!TryBuildRoomBoundaryLoops(room, out loops))
+        {
+            loops = [];
+            _roomPolygonCache[room.Id] = loops;
             return false;
         }
 
-        _roomPolygonCache[room.Id] = polygon;
+        _roomPolygonCache[room.Id] = loops;
         return true;
     }
 
 
-    private static bool TryBuildRoomBoundaryPolygon(Room room, out List<XYZ> polygon)
+    private static bool TryBuildRoomBoundaryLoops(Room room, out List<List<XYZ>> loops)
     {
-        polygon = [];
+        loops = [];
 
         var options = new SpatialElementBoundaryOptions
         {
             SpatialElementBoundaryLocation = SpatialElementBoundaryLocation.Finish,
         };
 
-        IList<IList<BoundarySegment>>? loops = room.GetBoundarySegments(options);
+        IList<IList<BoundarySegment>>? boundaryLoops = room.GetBoundarySegments(options);
 
-        if (loops is null || loops.Count == 0)
+        if (boundaryLoops is null || boundaryLoops.Count == 0)
         {
             return false;
         }
 
-        IList<BoundarySegment>? bestLoop = null;
+        var tessellatedLoops = new List<List<XYZ>>(boundaryLoops.Count);
+        int outerIndex = 0;
         double bestArea = 0;
 
-        foreach (IList<BoundarySegment> loop in loops)
+        foreach (IList<BoundarySegment> loop in boundaryLoops)
         {
-            double area = Math.Abs(ComputeBoundaryLoopArea(loop));
+            List<XYZ> points = TessellateBoundaryLoop(loop);
+
+            if (points.Count < 3)
+            {
+                continue;
+            }
+
+            double area = Math.Abs(ComputePolygonSignedArea(points));
 
             if (area > bestArea)
             {
                 bestArea = area;
-                bestLoop = loop;
+                outerIndex = tessellatedLoops.Count;
             }
+
+            tessellatedLoops.Add(points);
         }
 
-        if (bestLoop is null)
+        if (tessellatedLoops.Count == 0)
         {
             return false;
         }
 
-        polygon = TessellateBoundaryLoop(bestLoop);
-
-        // CCW — как в RegisterRoomPolygon: interior слева от обхода.
-        if (ComputePolygonSignedArea(polygon) < 0)
+        // Внешний контур CCW, «дыры» — CW (см. RegisterRoomPolygon).
+        for (int idx = 0; idx < tessellatedLoops.Count; idx++)
         {
-            polygon.Reverse();
+            List<XYZ> polygon = tessellatedLoops[idx];
+            bool shouldBeCcw = idx == outerIndex;
+            bool isCcw = ComputePolygonSignedArea(polygon) > 0;
+
+            if (isCcw != shouldBeCcw)
+            {
+                polygon.Reverse();
+            }
         }
 
-        return polygon.Count >= 3;
+        loops = tessellatedLoops;
+        return true;
     }
 
 

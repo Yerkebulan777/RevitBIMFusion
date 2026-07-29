@@ -73,6 +73,16 @@ Grid + flood-fill «снаружи». Периметрная стена отли
 | 2c | `RoomDimensionService` | `EvaluateChain` + `NewDimension` (production) |
 | 2c′ | `PlanDebugGeometryService` | отладка: тот же offset через `RoomOffsetLineBuilder` + `DetailLine` |
 
+### Inward-нормаль стороны помещения (`GeometryHelper.ResolveRoomSideNormal`)
+
+Каскад из трёх уровней, каждый — попытка определить, какая сторона finish-сегмента смотрит внутрь помещения:
+
+1. **Winding по полигону** (`TryResolveInwardNormalByWinding`) — ищет ближайшее параллельное ребро среди **всех** зарегистрированных контуров помещения (внешний + внутренние «дыры» — колонны), берёт `left-normal` этого ребра. Основной путь, покрывает почти все сегменты.
+2. **Проба ±150 мм** (`RoomPolygonProbeMm`, `TryResolveInwardNormalByPolygonProbe`) — если ни одно ребро не подошло (`bestEdge < 0`), однократная `IsPointInsidePolygon` в обе стороны от mid.
+3. **`GetRoomAtPoint`-лестница** (`RoomInteriorStepMm` × 1/2/3 = 50/100/150 мм, `TryResolveInwardNormalByRoomProbes`) — последний fallback, если полигон не дал однозначного ответа вообще.
+
+**Полигон-с-дырами.** `RegisterRoomPolygon` регистрирует **все** contour-loops из `ExporterIFCUtils.GetRoomBoundaryAsCurveLoopArray` (не только внешний по площади): внешний нормализуется в CCW, внутренние («дыры» — свободностоящие колонны в помещении дают отдельный inner loop, а не выемку во внешнем) — в CW. Тогда interior помещения остаётся **слева от обхода любого контура**, и `IsPointInsidePolygon(point, loops)` — чётность по XOR результатов на каждом loop (эквивалентно ray-casting по объединённым рёбрам, ориентация роли не играет). До этого фикса регистрировался только внешний loop — сегменты вокруг колонн не находили ребра (`polygonMiss`) и уходили в шаткий `GetRoomAtPoint`-fallback без перепроверки.
+
 **Отладка (временно).** `PlanDimensionOptions.UseDebugLines = true` — `PlanDebugGeometryService.Draw`
 рисует `DetailLine` (merge-сегменты finish, смещённые на `RoomOffsetMm` внутрь):
 
@@ -126,6 +136,17 @@ Production: `PlanDimensionOptions.Production`.
 Раздутие диагональных стен, потеря тонких/безтолщинных и дуговых стен в растре —
 исправлены (капсула вместо bbox, `halfWidth ≥ cellSize/2`, тесселляция дуг).
 Одна проба на стену и порог кармана по площади — убраны.
+
+**Инверсия inward-нормали на winding-обходе.** `TryResolveInwardNormalByWinding` переворачивал
+нормаль ребра по направлению *сегмента* (`CanonicalGridDirection`), а не по обходу контура — на
+«обратных» рёбрах CCW-полигона нормаль уезжала наружу; проба ±150 мм чинила знак не всегда
+(обе стороны «внутри» для линий, смещённых глубоко в помещение — колонны/пилястры). Исправлено.
+
+**Дыры-колонны в полигоне помещения.** Регистрировался только внешний loop (наибольшая площадь);
+свободностоящая колонна даёт отдельный inner loop, а не выемку во внешнем контуре — сегменты
+вокруг неё не находили ребро (`polygonMiss`) и решались только шаткой `GetRoomAtPoint`-лестницей
+(первый однозначный ответ без перепроверки). Исправлено: `RegisterRoomPolygon` регистрирует все
+loops (внешний CCW, дыры CW — polygon-with-holes), `IsPointInsidePolygon` — XOR по каждому loop.
 
 Открытые:
 
@@ -246,6 +267,7 @@ Production: `PlanDimensionOptions.Production`.
 - [`AutoDimensionModule/Services/PlanViewElementCollector.cs`](../AutoDimensionModule/Services/PlanViewElementCollector.cs)
 - [`AutoDimensionModule/Services/RoomBoundaryCollector.cs`](../AutoDimensionModule/Services/RoomBoundaryCollector.cs)
 - [`AutoDimensionModule/Services/RoomOffsetLineBuilder.cs`](../AutoDimensionModule/Services/RoomOffsetLineBuilder.cs)
+- [`RevitUtils/Helpers/GeometryHelper.cs`](../RevitUtils/Helpers/GeometryHelper.cs) — `ResolveRoomSideNormal`, `RegisterRoomPolygon` (polygon-with-holes)
 - [`RevitUtils/Helpers/ParallelLineMerger.cs`](../RevitUtils/Helpers/ParallelLineMerger.cs)
 - [`AutoDimensionModule/Services/PlanDebugGeometryService.cs`](../AutoDimensionModule/Services/PlanDebugGeometryService.cs)
 - [`AutoDimensionModule/Services/RoomDimensionService.cs`](../AutoDimensionModule/Services/RoomDimensionService.cs)

@@ -198,27 +198,12 @@ public static class RoomBoundaryCollector
 
     private static void RegisterRoomPolygonFromCurveLoops(Room room, IList<CurveLoop> curveLoops)
     {
-        CurveLoop? outerLoop = null;
-        double bestArea = 0;
+        List<List<XYZ>> loops = [.. curveLoops.Select(TessellateCurveLoop)];
 
-        foreach (CurveLoop curveLoop in curveLoops)
+        if (loops.Count > 0)
         {
-            List<XYZ> loopPoints = TessellateCurveLoop(curveLoop);
-            double area = Math.Abs(ComputeLoopSignedArea(loopPoints));
-
-            if (area > bestArea)
-            {
-                bestArea = area;
-                outerLoop = curveLoop;
-            }
+            GeometryHelper.RegisterRoomPolygon(room, loops);
         }
-
-        if (outerLoop is null)
-        {
-            return;
-        }
-
-        GeometryHelper.RegisterRoomPolygon(room, TessellateCurveLoop(outerLoop));
     }
 
 
@@ -242,26 +227,6 @@ public static class RoomBoundaryCollector
         }
 
         return points;
-    }
-
-
-    private static double ComputeLoopSignedArea(IReadOnlyList<XYZ> points)
-    {
-        if (points.Count < 3)
-        {
-            return 0;
-        }
-
-        double area = 0;
-
-        for (int idx = 0; idx < points.Count; idx++)
-        {
-            XYZ current = points[idx];
-            XYZ next = points[(idx + 1) % points.Count];
-            area += (current.X * next.Y) - (next.X * current.Y);
-        }
-
-        return area / 2.0;
     }
 
 
