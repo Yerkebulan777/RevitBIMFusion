@@ -69,11 +69,7 @@ public static class RoomDimensionService
     }
 
 
-    private static ChainSkipReason TryCreateChain(
-        Document doc,
-        View view,
-        RoomMergedOffsetLine mergedLine,
-        ILogger? logger)
+    private static ChainSkipReason TryCreateChain(Document doc, View view, RoomMergedOffsetLine mergedLine, ILogger? logger)
     {
         if (!TryBuildDimensionLine(view, mergedLine, out Line dimLine))
         {
@@ -146,12 +142,7 @@ public static class RoomDimensionService
     }
 
 
-    private static void AddParallelWallReferences(
-        Document doc,
-        RoomMergedOffsetLine mergedLine,
-        XYZ direction,
-        List<(Reference Reference, double Projection)> entries,
-        HashSet<ElementId> seenWalls)
+    private static void AddParallelWallReferences(Document doc, RoomMergedOffsetLine mergedLine, XYZ direction, List<(Reference Reference, double Projection)> entries, HashSet<ElementId> seenWalls)
     {
         foreach (BoundarySegmentRef segmentRef in mergedLine.Segments)
         {
@@ -190,12 +181,7 @@ public static class RoomDimensionService
     }
 
 
-    private static void AddPerpendicularWallReferences(
-        Document doc,
-        RoomMergedOffsetLine mergedLine,
-        XYZ direction,
-        List<(Reference Reference, double Projection)> entries,
-        HashSet<ElementId> seenWalls)
+    private static void AddPerpendicularWallReferences(Document doc, RoomMergedOffsetLine mergedLine, XYZ direction, List<(Reference Reference, double Projection)> entries, HashSet<ElementId> seenWalls)
     {
         foreach (Room room in mergedLine.Rooms)
         {
