@@ -62,11 +62,11 @@ dotnet build -c "Debug.R26"   # net8.0-windows
 
 ## Key Files
 
-`Directory.Build.props`, `Directory.Packages.props`, `Directory.Build.targets`, `RevitBIMFusion.addin`, `.editorconfig`
+`Directory.Build.props`, `Directory.Packages.props`, `Directory.Build.targets`, `RevitBIMFusion.addin`, `.editorconfig`, `STYLEGUIDE.md`
 
 ## Development
 
-- Style: [`CODESTYLEGUIDE.md`](CODESTYLEGUIDE.md)
+- Style: **MUST follow** [`STYLEGUIDE.md`](STYLEGUIDE.md)
 - **Read module `AGENTS.md` before editing a module**
 - **Update docs in the same commit** when changing public API, contract, or architecture
 - Stale docs = bug

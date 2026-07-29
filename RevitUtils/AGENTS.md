@@ -1,6 +1,6 @@
 # RevitUtils — AI Agent Guide
 
-> [`CODESTYLEGUIDE.md`](../CODESTYLEGUIDE.md)
+> [`STYLEGUIDE.md`](../STYLEGUIDE.md)
 
 Stateless Revit API helpers — **стабилизационный слой для Revit 2019–2026**.
 
@@ -18,7 +18,7 @@ Stateless Revit API helpers — **стабилизационный слой дл
 
 **Before new code:** check [Nice3point.RevitExtensions](https://github.com/Nice3point/RevitExtensions) (`FindParameter`, `CollectElements`, `ToMillimeters`, …). Modules call RevitUtils, not raw Revit patterns.
 
-Wrapper methods: only per [`CODESTYLEGUIDE.md → Wrapper methods`](../CODESTYLEGUIDE.md#wrapper-methods), mark `// WHY:`.
+Wrapper methods: only per [`STYLEGUIDE.md → Wrapper methods`](../STYLEGUIDE.md#wrapper-methods), mark `// WHY:`.
 
 ## Commands
 

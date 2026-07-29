@@ -507,7 +507,7 @@ git commit -m "Add PlanDimensionCoordinator"
 ```markdown
 # DimensionModule — AI Agent Guide
 
-> Code conventions and priorities: [`CODESTYLEGUIDE.md`](../CODESTYLEGUIDE.md).
+> Code conventions and priorities: [`STYLEGUIDE.md`](../STYLEGUIDE.md).
 
 Automatically places two dimension chains on a Floor Plan view: grids (outer) and exterior wall faces (inner). No ribbon-independent processors — one algorithm, one coordinator.
 

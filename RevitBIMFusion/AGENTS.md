@@ -1,6 +1,6 @@
 # RevitBIMFusion (Host) — AI Agent Guide
 
-> [`CODESTYLEGUIDE.md`](../CODESTYLEGUIDE.md)
+> [`STYLEGUIDE.md`](../STYLEGUIDE.md)
 
 Entry point, composition root, ribbon, command dispatch.
 

@@ -97,9 +97,7 @@ public static class RoomBoundaryCollector
     }
 
 
-    private static List<RoomBoundarySegment> MergeCollinearBoundaries(
-        IReadOnlyList<RoomBoundarySegment> segments,
-        ILogger? logger)
+    private static List<RoomBoundarySegment> MergeCollinearBoundaries(IReadOnlyList<RoomBoundarySegment> segments, ILogger? logger)
     {
         if (segments.Count == 0)
         {

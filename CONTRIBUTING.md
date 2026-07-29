@@ -54,7 +54,7 @@ rg "File\.Move|Context\.UiApplication|NET5_0_OR_GREATER|REVIT20" -g "*.cs"
 
 ## Code Style
 
-See [`CODESTYLEGUIDE.md`](CODESTYLEGUIDE.md) for coding conventions.
+See [`STYLEGUIDE.md`](STYLEGUIDE.md) for coding conventions.
 
 ## PR Rules
 

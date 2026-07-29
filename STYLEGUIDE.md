@@ -1,4 +1,4 @@
-# C# Coding Style Guide
+# Style Guide
 
 ## Programming Priorities
 
@@ -147,47 +147,68 @@ public Result Process(Order order)
 
 ## Method Parameters
 
-### Formatting
+Applies to method signatures and primary constructors.
 
-- All parameters on single line (horizontal). Hard limit of 5 makes wrapping unnecessary.
+### Signature layout
+
+- List all parameters on **one line** (horizontal). Never break a parameter list across lines.
 
 ```csharp
-	void Export(string path, bool overwrite, Encoding encoding) { }                          // ✓
-	void Export(string path, bool overwrite, Encoding encoding, ExportOptions options) { }    // ✓
+void Export(string path, bool overwrite, Encoding encoding) { }                       // ✓
+void Export(string path, bool overwrite, Encoding encoding, ExportOptions options) { } // ✓
+
+void Export(                                                                          // ✗
+    string path,
+    bool overwrite,
+    Encoding encoding) { }
 ```
 
-### Hard Limit
+Count limits below keep signatures short; wrapping should not be needed.
 
-- **Maximum 5 parameters per method.** 6+ → extract related parameters into DTO (`record` or options class). Limit includes primary constructor parameters:
+### Count limits & parameter objects
+
+Apply in order:
+
+1. **>5 parameters** → extract into a `record` DTO (or options class). Hard cap.
+2. **>3 parameters** and any is a **dictionary** (`Dictionary<,>`, `IReadOnlyDictionary<,>`, `IDictionary<,>`) or a **long tuple** (3+ elements, or longer than ~80 chars on one line) → extract into a `record` DTO, even when total count ≤5.
+3. **Otherwise** → up to 5 simple parameters inline on one line.
 
 ```csharp
-// ✗
+// ✗ — 6 parameters
 void Process(string path, bool color, int dpi, bool overwrite, string format, bool addBookmarks) { }
 
 // ✓
 void Process(string path, ExportOptions options) { }
-
 public record ExportOptions(bool Color, int Dpi, bool Overwrite, string Format, bool AddBookmarks);
+
+// ✗ — 4 parameters, two heavy (dictionary + 4-tuple element type)
+void Merge(IReadOnlyDictionary<ElementId, string> labels, IReadOnlyList<(RoomOffsetLine Line, double Offset, bool IsOuter, string Tag)> lines, double tolerance, ViewPlan view) { }
+
+// ✓
+void Merge(MergeContext context) { }
+public record MergeContext(IReadOnlyDictionary<ElementId, string> Labels, IReadOnlyList<RoomOffsetLine> Lines, double Tolerance, ViewPlan View);
 ```
 
-### DTO Enrichment Instead of Tuple Passthrough
+Prefer `record` for parameter objects (see [Declarations & Modern C#](#declarations--modern-c)).
 
-DTO already has property for auxiliary data → set it there directly — do **not** carry alongside in tuple. Passing `List<(Dto, string Extra)>` when `Dto.Extra { get; set; }` exists duplicates structure and complicates signatures.
+### DTO instead of sidecar tuples
+
+When a DTO already has a property for auxiliary data, **set it on the DTO** — do not pass the same data in a parallel tuple or extra parameter.
 
 ```csharp
-// ✗ — TempFilePath already exists on SheetModel, but is carried separately in a tuple
+// ✗ — TempFilePath exists on SheetModel but is duplicated in a tuple
 List<(SheetModel Sheet, string TempFilePath)> printed = [];
 printed.Add((sheet, tempFile));
-// PdfMerger signature: IReadOnlyList<(SheetModel Sheet, string TempFilePath)>
+// PdfMerger: IReadOnlyList<(SheetModel Sheet, string TempFilePath)>
 
-// ✓ — SheetModel.TempFilePath is populated in-place; the list holds SheetModel only
+// ✓ — populate DTO in place; pass the DTO only
 List<SheetModel> printed = [];
 sheet.TempFilePath = tempFile;
 printed.Add(sheet);
-// PdfMerger signature: IReadOnlyList<SheetModel>
+// PdfMerger: IReadOnlyList<SheetModel>
 ```
 
-**Rule:** DTO has setter for data you're about to tuple-pack — skip tuple, assign into DTO. Downstream consumers (`PdfMerger`, sorter, cleanup) read `sheet.TempFilePath` directly instead of unpacking.
+Downstream code reads `sheet.TempFilePath` directly — no tuple unpacking.
 
 ## Null Safety & Exceptions
 

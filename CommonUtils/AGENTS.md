@@ -1,6 +1,6 @@
 # CommonUtils — AI Agent Guide
 
-> [`CODESTYLEGUIDE.md`](../CODESTYLEGUIDE.md)
+> [`STYLEGUIDE.md`](../STYLEGUIDE.md)
 
 Revit-free infra: logging, filesystem, diagnostics. `HandlerRegistry` here (no Revit dep).
 
@@ -40,4 +40,4 @@ Wired in `AppServices`. Startup log: `RevitBIMFusion.log`.
 
 ## Wrapper exception
 
-`LoggerFactory.LoggerAdapter<T>` — обязательный MEL-адаптер `ILogger<T>`. `// WHY:` required. See [`CODESTYLEGUIDE.md`](../CODESTYLEGUIDE.md).
+`LoggerFactory.LoggerAdapter<T>` — обязательный MEL-адаптер `ILogger<T>`. `// WHY:` required. See [`STYLEGUIDE.md`](../STYLEGUIDE.md).

@@ -30,12 +30,13 @@ Details: [`Docs/Architecture.md`](Docs/Architecture.md)
 dotnet build -c "Debug.R23"
 ```
 
-Build rules: [`CONTRIBUTING.md`](CONTRIBUTING.md), [`CLAUDE.md`](CLAUDE.md)
+Build rules: [`CONTRIBUTING.md`](CONTRIBUTING.md), [`STYLEGUIDE.md`](STYLEGUIDE.md), [`CLAUDE.md`](CLAUDE.md)
 
 ## Documentation
 
 | Doc | Contents |
 |-----|----------|
+| [`STYLEGUIDE.md`](STYLEGUIDE.md) | C# coding conventions (mandatory for AI and contributors) |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | Dev rules, PR |
 | [`Docs/Architecture.md`](Docs/Architecture.md) | Structure, commands |
 | [`Docs/BimPluginContract.md`](Docs/BimPluginContract.md) | Worker XML contract |

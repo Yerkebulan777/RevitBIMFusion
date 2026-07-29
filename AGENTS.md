@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Extends [`CLAUDE.md`](CLAUDE.md). Code conventions: [`CODESTYLEGUIDE.md`](CODESTYLEGUIDE.md).
+Extends [`CLAUDE.md`](CLAUDE.md). **MUST follow** [`STYLEGUIDE.md`](STYLEGUIDE.md) for all code changes.
 
 Per-module guides: [`CLAUDE.md` → Module-Specific Documentation](CLAUDE.md#module-specific-documentation).
 

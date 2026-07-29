@@ -1,6 +1,6 @@
 # WorkerBridge — AI Agent Guide
 
-> [`CODESTYLEGUIDE.md`](../CODESTYLEGUIDE.md). Contract: [`Docs/BimPluginContract.md`](../Docs/BimPluginContract.md).
+> [`STYLEGUIDE.md`](../STYLEGUIDE.md). Contract: [`Docs/BimPluginContract.md`](../Docs/BimPluginContract.md).
 
 XML task adapter (`TaskFile`/`ResultFile`). **No Revit API logic here** — executor in host (`TaskExecutor` → `ExportCoordinator`).
 

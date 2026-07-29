@@ -51,7 +51,7 @@ Handler implements `IApplicationCommandHandler.Execute(ExternalCommandData, out 
 
 ## Logging
 
-`~/Documents/RevitBIMFusion/` — startup `RevitBIMFusion.log`; task `Logs/{CommandText}/{RevitFileName} {CommandText}.log`. Conventions: [`CODESTYLEGUIDE.md` → Logging](../CODESTYLEGUIDE.md#logging).
+`~/Documents/RevitBIMFusion/` — startup `RevitBIMFusion.log`; task `Logs/{CommandText}/{RevitFileName} {CommandText}.log`. Conventions: [`STYLEGUIDE.md` → Logging](../STYLEGUIDE.md#logging).
 
 ## ExportModule
 

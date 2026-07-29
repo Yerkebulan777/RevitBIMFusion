@@ -1,6 +1,6 @@
 # AutoDimensionModule — AI Agent Guide
 
-> Style: [`CODESTYLEGUIDE.md`](../CODESTYLEGUIDE.md). Algorithm, constraints, known issues: [`Docs/AutoDimension.md`](../Docs/AutoDimension.md).
+> Style: [`STYLEGUIDE.md`](../STYLEGUIDE.md). Algorithm, constraints, known issues: [`Docs/AutoDimension.md`](../Docs/AutoDimension.md).
 
 Ribbon command: selects exterior perimeter elements and creates room dimension chains on the active Floor Plan view.
 

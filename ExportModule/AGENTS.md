@@ -1,6 +1,6 @@
 # ExportModule — AI Agent Guide
 
-> [`CODESTYLEGUIDE.md`](../CODESTYLEGUIDE.md)
+> [`STYLEGUIDE.md`](../STYLEGUIDE.md)
 
 Export PDF/DWG/NWC/IFC/DATA via Worker → `ExportCoordinator`. Revit mechanics — `RevitUtils.Helpers` only.
 
