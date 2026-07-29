@@ -67,13 +67,13 @@ Grid + flood-fill «снаружи». Периметрная стена отли
 `ElementLevelFilter(view.GenLevel)`), а не view-scoped — поэтому видимость категории
 Помещения, Phase Filter и настройки VG на этот сбор **не влияют**. Отбираются только
 `Room` с `LocationPoint` и `Area > 0` (неразмещённые и Not Enclosed отбрасываются).
-Далее: `GetBoundarySegments(Finish)` → линии отступа **500 мм** внутрь от finish-границы
-вдоль каждого граничного отрезка → merge → `doc.Create.NewDimension`.
+Далее: finish-контур (`ExporterIFCUtils.GetRoomBoundaryAsCurveLoopArray`, `cleanCurves`) →
+отступ **750 мм** → merge → `NewDimension` (см. таблицу подшагов).
 
 | Подшаг | Класс | Действие |
 |--------|-------|----------|
-| 2a | `RoomBoundaryCollector` | finish-контур, тесселляция дуг, центроид |
-| 2b | `RoomOffsetLineBuilder` | нормаль к центроиду, `PerpOffset = finish + 500 мм` |
+| 2a | `RoomBoundaryCollector` | IFC-контур + `ElementId` из `GetBoundarySegments` |
+| 2b | `RoomOffsetLineBuilder` | нормаль к центроиду, `PerpOffset = finish + 750 мм` |
 | 2c | `RoomOffsetLineMerger` | объединение коллинеарных и параллельных (Δ ≤ 500 мм) линий |
 | 2d | `RoomDimensionService` | interior face refs + `NewDimension` (или `DetailLine` в отладке) |
 
@@ -159,7 +159,7 @@ Cross-room merge: соседние помещения (общий `ElementId` г
 | 🔴 P0 | Выбор interior-грани по геометрии | `RoomDimensionService.TryPickInteriorFace`, `TryFirstFace` | Не `GetSideFaces(layer)[0]`. Итерировать solid-грани с `Options.ComputeReferences = true`, выбирать **ближайшую** к центроиду помещения планарную грань с нормалью ∥ оси стены (как `GetClosestFace` в Building Coder). |
 | 🔴 P0 | Одна цепочка на направление на комнату | `RoomOffsetLineBuilder` / `RoomOffsetLineMerger` или фильтр перед 2d | Сейчас прямоугольная комната даёт 4 кандидата (по сегменту стены) → до 2 горизонтальных и 2 вертикальных линий на один пролёт. Оставлять **одну** цепочку на каноническое направление (`CanonicalGridDirection`): например, с `max(perpOffset)` среди сегментов с одинаковым `Direction` внутри комнаты. |
 | 🟡 P1 | Cross-room merge без требования `InwardNormal` | `RoomOffsetLineMerger.CanMerge` | Для соседних комнат через ⊥-перегородку разрешить merge при противоположных нормалях, если общая перегородка подтверждена (`RoomsAdjacentViaPerpendicularPartition`) и Δ `perpOffset` ≤ `ParallelMergeMaxMm`. |
-| 🟡 P1 | Дуговые / криволинейные стены | `RoomDimensionService` (refs), возможно `RoomBoundaryCollector` | Тесселированные сегменты уже есть; для refs — грань по геометрии или `FindReferencesByDirection` вдоль offset-линии. Не отбрасывать `Curve` ≠ `Line` без попытки ref. |
+| 🟡 P1 | Дуговые / криволинейные стены | `RoomDimensionService` (refs) | IFC-контур уже тесселирует дуги; для refs — грань по геометрии или `FindReferencesByDirection`. |
 | 🟡 P1 | Линии разделения помещений | `RoomDimensionService.CollectReferences` | Варианты: `DetailCurve` на finish-линии + endpoint refs; или `SpatialElementGeometryCalculator`; или пропуск с явным логом `Info`, а не только `Debug`. |
 | 🟢 P2 | `FindReferencesByDirection` как альтернатива | новый helper или внутри `CollectReferences` | Луч по offset-линии перпендикулярно направлению цепочки → стабильные refs на ближайших гранях (Revit SDK / Building Coder). |
 | 🟢 P2 | Отказ от `Wall.Orientation` | `TryPickInteriorFace` | Знак «какая сторона к комнате» только через центроид + нормаль грани / `IsPointInRoom`, не через `wall.Orientation`. |
@@ -218,7 +218,8 @@ Cross-room merge: соседние помещения (общий `ElementId` г
 | `GridMm` | 300 мм | шаг сетки (`PerimeterElementFinder`) |
 | `ColumnHalfWidthMm` | 150 мм | штамп колонны (`LocationPoint` ± радиус) |
 | `MarginMm` | 1000 мм | отступ bbox (`GridFloodFill.Build`) |
-| `RoomOffsetMm` | 500 мм | отступ линии от finish-стены (`RoomOffsetLineBuilder`) |
+| `RoomOffsetMm` | 750 мм | отступ линии от finish-стены (`RoomOffsetLineBuilder`) |
+| `ElementMatchToleranceMm` | 200 мм | сопоставление IFC-кривой и `BoundarySegment` (`RoomBoundaryCollector`) |
 | `ParallelMergeMaxMm` | 500 мм | max Δ для parallel-merge (`RoomOffsetLineMerger`) |
 | `CollinearGapMm` | 200 мм | merge вдоль оси и коллинеарный merge (`RoomOffsetLineMerger`) |
 | `OffsetMm` | 1000 мм | наружная линия размера (убрано) |

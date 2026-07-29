@@ -1,5 +1,6 @@
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Architecture;
+using Autodesk.Revit.DB.IFC;
 using AutoDimensionModule.Models;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
@@ -8,21 +9,27 @@ namespace AutoDimensionModule.Services;
 
 public static class RoomBoundaryCollector
 {
+    private const double ElementMatchToleranceMm = 200.0;
+
     private static readonly SpatialElementBoundaryOptions _boundaryOptions = new()
     {
         SpatialElementBoundaryLocation = SpatialElementBoundaryLocation.Finish,
+        StoreFreeBoundaryFaces = true,
     };
+
+    private static readonly double _elementMatchTolerance = UnitManager.MmToFoot(ElementMatchToleranceMm);
 
     public static List<RoomBoundarySegment> Collect(IEnumerable<Room> rooms, ILogger? logger = null)
     {
         var segments = new List<RoomBoundarySegment>();
         int skippedNoBoundary = 0;
+        int skippedIfcFailed = 0;
 
         foreach (Room room in rooms)
         {
-            IList<IList<BoundarySegment>>? loops = room.GetBoundarySegments(_boundaryOptions);
+            IList<IList<BoundarySegment>>? segmentLoops = room.GetBoundarySegments(_boundaryOptions);
 
-            if (loops is null || loops.Count == 0)
+            if (segmentLoops is null || segmentLoops.Count == 0)
             {
                 skippedNoBoundary++;
                 logger?.LogDebug("Room {RoomId}: no boundary segments", room.Id);
@@ -30,19 +37,51 @@ public static class RoomBoundaryCollector
             }
 
             XYZ centroid = GeometryHelper.CalculateRoomCentroid(room);
+            BoundarySegment[] sourceSegments = [.. segmentLoops.SelectMany(static loop => loop)];
 
-            foreach (IList<BoundarySegment> loop in loops)
+            IList<CurveLoop> curveLoops;
+
+            try
             {
-                foreach (BoundarySegment boundarySegment in loop)
+                curveLoops = ExporterIFCUtils.GetRoomBoundaryAsCurveLoopArray(room, _boundaryOptions, cleanCurves: true);
+            }
+            catch (InvalidOperationException ex)
+            {
+                skippedIfcFailed++;
+                logger?.LogWarning("Room {RoomId}: GetRoomBoundaryAsCurveLoopArray — {Message}", room.Id, ex.Message);
+                continue;
+            }
+
+            if (curveLoops.Count == 0)
+            {
+                skippedIfcFailed++;
+                logger?.LogWarning("Room {RoomId}: GetRoomBoundaryAsCurveLoopArray вернул пустой контур", room.Id);
+                continue;
+            }
+
+            foreach (CurveLoop curveLoop in curveLoops)
+            {
+                foreach (Curve curve in curveLoop)
                 {
-                    AddTessellatedSegments(room, boundarySegment, centroid, segments);
+                    ElementId elementId = ResolveElementId(curve, sourceSegments);
+
+                    if (elementId == ElementId.InvalidElementId)
+                    {
+                        logger?.LogDebug("Room {RoomId}: ElementId не найден для сегмента контура", room.Id);
+                    }
+
+                    AddTessellatedSegments(room, elementId, curve, centroid, segments);
                 }
             }
         }
 
-        logger?.LogInformation("Шаг 2b: сегментов={SegmentCount}, без контура={SkippedRooms}", segments.Count, skippedNoBoundary);
+        logger?.LogInformation(
+            "Шаг 2b: сегментов={SegmentCount}, без контура={SkippedRooms}, IFC ошибка={SkippedIfc}",
+            segments.Count,
+            skippedNoBoundary,
+            skippedIfcFailed);
 
-        if (segments.Count == 0 && skippedNoBoundary > 0)
+        if (segments.Count == 0 && skippedNoBoundary + skippedIfcFailed > 0)
         {
             logger?.LogWarning("Нет границ помещений — проверьте размещение Room");
         }
@@ -51,14 +90,39 @@ public static class RoomBoundaryCollector
     }
 
 
+    private static ElementId ResolveElementId(Curve curve, IReadOnlyList<BoundarySegment> sourceSegments)
+    {
+        XYZ midpoint = curve.Evaluate(0.5, true);
+        ElementId bestId = ElementId.InvalidElementId;
+        double bestDistance = double.MaxValue;
+
+        foreach (BoundarySegment segment in sourceSegments)
+        {
+            IntersectionResult? projection = segment.GetCurve().Project(midpoint);
+            if (projection is null)
+            {
+                continue;
+            }
+
+            double distance = midpoint.DistanceTo(projection.XYZPoint);
+            if (distance < bestDistance)
+            {
+                bestDistance = distance;
+                bestId = segment.ElementId;
+            }
+        }
+
+        return bestDistance <= _elementMatchTolerance ? bestId : ElementId.InvalidElementId;
+    }
+
+
     private static void AddTessellatedSegments(
         Room room,
-        BoundarySegment boundarySegment,
+        ElementId elementId,
+        Curve curve,
         XYZ centroid,
         List<RoomBoundarySegment> segments)
     {
-        Curve curve = boundarySegment.GetCurve();
-        ElementId elementId = boundarySegment.ElementId;
         IList<XYZ> points = curve.Tessellate();
 
         for (int idx = 0; idx < points.Count - 1; idx++)
