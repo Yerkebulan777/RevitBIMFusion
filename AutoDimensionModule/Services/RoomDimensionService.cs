@@ -100,12 +100,7 @@ public static class RoomDimensionService
     }
 
 
-    private static void LogChainSummary(
-        int chainIndex,
-        RoomMergedOffsetLine mergedLine,
-        double lengthMm,
-        int refCount,
-        ILogger? logger)
+    private static void LogChainSummary(int chainIndex, RoomMergedOffsetLine mergedLine, double lengthMm, int refCount, ILogger? logger)
     {
         logger?.LogInformation(
             "Цепочка #{Index}: L={LengthMm:F0} mm, refs={Refs}, segs={Segs}, rooms={Rooms}, perp={PerpMm:F0} mm",
