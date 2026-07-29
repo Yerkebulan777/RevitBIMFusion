@@ -55,6 +55,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         }
 
         string txName = RoomDimensionService.UseDebugLines ? "Debug dimension lines" : "Room dimensions";
+
         if (!TransactionHelper.CreateTransaction(doc, txName, () => _ = RoomDimensionService.CreateChains(doc, view, merged, logger), logger))
         {
             logger.LogWarning("Транзакция «{TxName}» не выполнена", txName);
