@@ -1,5 +1,5 @@
-using AutoDimensionModule.Models;
 using Autodesk.Revit.DB;
+using AutoDimensionModule.Models;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
 
@@ -23,7 +23,7 @@ public static class RoomOffsetLineBuilder
             }
         }
 
-        logger?.LogInformation("Линии отступа: {Count} кандидатов", candidates.Count);
+        logger?.LogInformation("Шаг 2c: кандидатов={Count} (из {BoundaryCount} сегм.)", candidates.Count, boundaries.Count);
 
         if (candidates.Count == 0 && boundaries.Count > 0)
         {
@@ -50,7 +50,7 @@ public static class RoomOffsetLineBuilder
         XYZ direction = VectorHelper.CanonicalGridDirection(delta);
         XYZ mid = segment.Evaluate(0.5, true);
 
-        XYZ inwardNormal = new XYZ(-direction.Y, direction.X, 0);
+        var inwardNormal = new XYZ(-direction.Y, direction.X, 0);
         if ((boundary.RoomCentroid - mid).DotProduct(inwardNormal) < 0)
         {
             inwardNormal = inwardNormal.Negate();

@@ -1,6 +1,6 @@
-using AutoDimensionModule.Models;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Architecture;
+using AutoDimensionModule.Models;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
 
@@ -23,7 +23,7 @@ public static class RoomOffsetLineMerger
         }
 
         Dictionary<ElementId, List<(Room Room, Line Segment)>> elementBoundaries = BuildElementBoundaryMap(candidates);
-        var parent = new int[candidates.Count];
+        int[] parent = new int[candidates.Count];
         for (int idx = 0; idx < parent.Length; idx++)
         {
             parent[idx] = idx;
@@ -61,7 +61,7 @@ public static class RoomOffsetLineMerger
             merged.Add(BuildMergedLine(group));
         }
 
-        logger?.LogInformation("Merge: {CandidateCount} → {MergedCount}", candidates.Count, merged.Count);
+        logger?.LogInformation("Шаг 2d-pre: merge {CandidateCount} → {MergedCount} цепочек", candidates.Count, merged.Count);
 
         return merged;
     }
@@ -84,39 +84,16 @@ public static class RoomOffsetLineMerger
 
         double perpDelta = Math.Abs(left.PerpOffset - right.PerpOffset);
 
-        if (perpDelta > _parallelMergeMax)
-        {
-            return false;
-        }
-
-        if (!AlongConnected(left.AlongMin, left.AlongMax, right.AlongMin, right.AlongMax))
-        {
-            return false;
-        }
-
-        if (left.Room.Id != right.Room.Id &&
-            !RoomsAdjacentViaPerpendicularPartition(left.Room, right.Room, left.Direction, elementBoundaries))
-        {
-            return false;
-        }
-
-        return true;
+        return perpDelta <= _parallelMergeMax && AlongConnected(left.AlongMin, left.AlongMax, right.AlongMin, right.AlongMax) && (left.Room.Id == right.Room.Id ||
+            RoomsAdjacentViaPerpendicularPartition(left.Room, right.Room, left.Direction, elementBoundaries));
     }
 
 
     private static bool AlongConnected(double alongMinA, double alongMaxA, double alongMinB, double alongMaxB)
     {
-        if (alongMaxA < alongMinB)
-        {
-            return alongMinB - alongMaxA <= _collinearGap;
-        }
-
-        if (alongMaxB < alongMinA)
-        {
-            return alongMinA - alongMaxB <= _collinearGap;
-        }
-
-        return true;
+        return alongMaxA < alongMinB
+            ? alongMinB - alongMaxA <= _collinearGap
+            : alongMaxB >= alongMinA || alongMinA - alongMaxB <= _collinearGap;
     }
 
 

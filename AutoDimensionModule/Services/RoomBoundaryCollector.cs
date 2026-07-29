@@ -40,7 +40,7 @@ public static class RoomBoundaryCollector
             }
         }
 
-        logger?.LogInformation("Границы: {SegmentCount} сегм., без контура: {SkippedRooms}", segments.Count, skippedNoBoundary);
+        logger?.LogInformation("Шаг 2b: сегментов={SegmentCount}, без контура={SkippedRooms}", segments.Count, skippedNoBoundary);
 
         if (segments.Count == 0 && skippedNoBoundary > 0)
         {
