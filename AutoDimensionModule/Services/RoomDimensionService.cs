@@ -78,12 +78,7 @@ public static class RoomDimensionService
     }
 
 
-    private static ChainSkipReason TryCreateChain(
-        Document doc,
-        View view,
-        RoomMergedOffsetLine mergedLine,
-        int chainIndex,
-        ILogger? logger)
+    private static ChainSkipReason TryCreateChain(Document doc, View view, RoomMergedOffsetLine mergedLine, int chainIndex, ILogger? logger)
     {
         if (!TryBuildDimensionLine(view, mergedLine, out Line dimLine))
         {
