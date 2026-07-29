@@ -4,11 +4,13 @@ using Autodesk.Revit.DB.IFC;
 using AutoDimensionModule.Models;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
+using RevitUtils.Models;
 
 namespace AutoDimensionModule.Services;
 
 public static class RoomBoundaryCollector
 {
+    private const double BoundaryMergeThresholdMm = 50.0;
     private const double ElementMatchToleranceMm = 200.0;
 
     private static readonly SpatialElementBoundaryOptions _boundaryOptions = new()
@@ -75,18 +77,73 @@ public static class RoomBoundaryCollector
             }
         }
 
+        int rawCount = segments.Count;
+        List<RoomBoundarySegment> mergedSegments = MergeCollinearBoundaries(segments, logger);
+
         logger?.LogInformation(
-            "Шаг 2b: сегментов={SegmentCount}, без контура={SkippedRooms}, IFC ошибка={SkippedIfc}",
-            segments.Count,
+            "Шаг 2b: сегментов={SegmentCount} (merge {RawCount} → {MergedCount}), без контура={SkippedRooms}, IFC ошибка={SkippedIfc}",
+            mergedSegments.Count,
+            rawCount,
+            mergedSegments.Count,
             skippedNoBoundary,
             skippedIfcFailed);
 
-        if (segments.Count == 0 && skippedNoBoundary + skippedIfcFailed > 0)
+        if (mergedSegments.Count == 0 && skippedNoBoundary + skippedIfcFailed > 0)
         {
             logger?.LogWarning("Нет границ помещений — проверьте размещение Room");
         }
 
-        return segments;
+        return mergedSegments;
+    }
+
+
+    private static List<RoomBoundarySegment> MergeCollinearBoundaries(
+        IReadOnlyList<RoomBoundarySegment> segments,
+        ILogger? logger)
+    {
+        if (segments.Count == 0)
+        {
+            return [];
+        }
+
+        List<MergeableLineSegment<RoomBoundarySegment>> mergeable = segments
+            .Select(segment =>
+            {
+                XYZ mid = segment.Segment.Evaluate(0.5, true);
+                XYZ perpendicularHint = segment.RoomCentroid - mid;
+                return ParallelLineMerger.CreateSegment(segment.Segment, perpendicularHint, segment);
+            })
+            .ToList();
+
+        List<MergedLineGroup<RoomBoundarySegment>> groups = ParallelLineMerger.Merge(
+            mergeable,
+            BoundaryMergeThresholdMm,
+            BoundaryMergeThresholdMm,
+            MergedLinePosition.MaxSide,
+            (left, right) => left.Payload.Room.Id == right.Payload.Room.Id);
+
+        var merged = new List<RoomBoundarySegment>(groups.Count);
+
+        foreach (MergedLineGroup<RoomBoundarySegment> group in groups)
+        {
+            RoomBoundarySegment first = group.Payloads[0];
+            merged.Add(new RoomBoundarySegment(
+                first.Room,
+                first.BoundaryElementId,
+                group.MergedSegment,
+                first.RoomCentroid));
+        }
+
+        if (merged.Count < segments.Count)
+        {
+            logger?.LogDebug(
+                "Merge границ помещений: {RawCount} → {MergedCount} (порог {ThresholdMm} мм)",
+                segments.Count,
+                merged.Count,
+                BoundaryMergeThresholdMm);
+        }
+
+        return merged;
     }
 
 

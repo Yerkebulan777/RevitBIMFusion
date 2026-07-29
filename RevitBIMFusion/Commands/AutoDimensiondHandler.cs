@@ -25,7 +25,7 @@ public sealed class AutoDimensiondHandler(ILogger<AutoDimensiondHandler> logger)
 
             LogManager.Initialize(uidoc.Document.Title, "DIM");
 
-            var coordinator = new PlanDimensionCoordinator(logger);
+            var coordinator = new PlanDimensionCoordinator(logger, PlanDimensionOptions.Default);
             DimensionResult result = coordinator.Execute(viewPlan);
 
             if (result.IsSuccess)

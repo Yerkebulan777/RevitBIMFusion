@@ -7,7 +7,7 @@ using RevitUtils.Helpers;
 namespace AutoDimensionModule.Services;
 
 /// <summary>
-/// Шаг 2d конвейера: построение линии размера → сбор ссылок → создание Dimension (или DetailLine в отладке).
+/// Шаг 2d конвейера: построение линии размера → сбор ссылок → создание Dimension.
 /// </summary>
 public static class RoomDimensionService
 {  
@@ -15,25 +15,12 @@ public static class RoomDimensionService
     private const double EndpointGapMm = 200.0;
     private const double PerpendicularTolerance = 1e-6;
 
-    public static bool UseDebugLines { get; set; } = true;
-
     private static readonly double _endpointGap = UnitManager.MmToFoot(EndpointGapMm);
-
-    private const int DebugLineWeight = 5;
-    private static readonly Color _debugLineColor = new(0, 176, 0);
 
     private static readonly SpatialElementBoundaryOptions _boundaryOptions = new()
     {
         SpatialElementBoundaryLocation = SpatialElementBoundaryLocation.Finish,
     };
-
-    private enum ChainSkipReason
-    {
-        Success,
-        ZeroLength,
-        FewReferences,
-        ApiFailed,
-    }
 
     public static int CreateChains(Document doc, View view, IReadOnlyList<RoomMergedOffsetLine> mergedLines, ILogger? logger = null)
     {
@@ -42,26 +29,37 @@ public static class RoomDimensionService
         int skippedZeroLength = 0;
         int skippedApi = 0;
 
-        logger?.LogInformation("Шаг 2d: {Mode}, цепочек={Total}", UseDebugLines ? "отладочные линии" : "размеры", mergedLines.Count);
+        logger?.LogInformation("Шаг 2d: размеры, цепочек={Total}", mergedLines.Count);
 
         for (int idx = 0; idx < mergedLines.Count; idx++)
         {
             RoomMergedOffsetLine mergedLine = mergedLines[idx];
+            RoomChainEvaluation evaluation = EvaluateChain(doc, view, mergedLine, idx, logger);
 
-            switch (TryCreateChain(doc, view, mergedLine, idx, logger))
+            switch (evaluation.SkipReason)
             {
-                case ChainSkipReason.ZeroLength:
+                case RoomChainSkipReason.ZeroLength:
                     skippedZeroLength++;
-                    break;
-                case ChainSkipReason.FewReferences:
+                    continue;
+                case RoomChainSkipReason.FewReferences:
                     skippedFewRefs++;
-                    break;
-                case ChainSkipReason.ApiFailed:
-                    skippedApi++;
-                    break;
-                default:
-                    created++;
-                    break;
+                    continue;
+            }
+
+            try
+            {
+                _ = doc.Create.NewDimension(view, evaluation.DimensionLine!, evaluation.References!);
+                created++;
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+            {
+                logger?.LogWarning(
+                    ex,
+                    "Цепочка #{Index}: NewDimension failed, refs={Refs}, L={LengthMm:F0} mm",
+                    idx,
+                    evaluation.ReferenceCount,
+                    evaluation.LengthMm);
+                skippedApi++;
             }
         }
 
@@ -81,47 +79,24 @@ public static class RoomDimensionService
     }
 
 
-    private static ChainSkipReason TryCreateChain(Document doc, View view, RoomMergedOffsetLine mergedLine, int chainIndex, ILogger? logger)
+    public static RoomChainEvaluation EvaluateChain(Document doc, View view, RoomMergedOffsetLine mergedLine, int chainIndex, ILogger? logger)
     {
         if (!TryBuildDimensionLine(view, mergedLine, out Line dimLine))
         {
             logger?.LogDebug("Цепочка #{Index}: нулевая длина", chainIndex);
-            return ChainSkipReason.ZeroLength;
+            return new RoomChainEvaluation(RoomChainSkipReason.ZeroLength, null, null, 0, 0);
         }
 
         ReferenceArray references = CollectReferences(doc, mergedLine, logger);
-
         double lengthMm = UnitManager.FootToMm(dimLine.Length);
         LogChainSummary(chainIndex, mergedLine, lengthMm, references.Size, logger);
 
         if (references.Size < MinReferences)
         {
-            return ChainSkipReason.FewReferences;
+            return new RoomChainEvaluation(RoomChainSkipReason.FewReferences, dimLine, references, references.Size, lengthMm);
         }
 
-        if (UseDebugLines)
-        {
-            return DrawDebugLine(doc, view, dimLine, chainIndex, logger)
-                ? ChainSkipReason.Success
-                : ChainSkipReason.ApiFailed;
-        }
-
-        try
-        {
-            _ = doc.Create.NewDimension(view, dimLine, references);
-        }
-        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
-        {
-            logger?.LogWarning(
-                ex,
-                "Цепочка #{Index}: NewDimension failed, refs={Refs}, L={LengthMm:F0} mm",
-                chainIndex,
-                references.Size,
-                lengthMm);
-            return ChainSkipReason.ApiFailed;
-        }
-
-        return ChainSkipReason.Success;
+        return new RoomChainEvaluation(RoomChainSkipReason.Ready, dimLine, references, references.Size, lengthMm);
     }
 
 
@@ -140,27 +115,6 @@ public static class RoomDimensionService
             mergedLine.Segments.Count,
             mergedLine.Rooms.Count,
             UnitManager.FootToMm(mergedLine.MergedPerpOffset));
-    }
-
-
-    private static bool DrawDebugLine(Document doc, View view, Line dimLine, int chainIndex, ILogger? logger)
-    {
-        try
-        {
-            DetailCurve detailCurve = doc.Create.NewDetailCurve(view, dimLine);
-
-            OverrideGraphicSettings overrides = new OverrideGraphicSettings()
-                .SetProjectionLineColor(_debugLineColor)
-                .SetProjectionLineWeight(DebugLineWeight);
-
-            view.SetElementOverrides(detailCurve.Id, overrides);
-            return true;
-        }
-        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
-        {
-            logger?.LogWarning(ex, "Цепочка #{Index}: DetailLine failed", chainIndex);
-            return false;
-        }
     }
 
 

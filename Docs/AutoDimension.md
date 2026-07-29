@@ -72,26 +72,28 @@ Grid + flood-fill «снаружи». Периметрная стена отли
 
 | Подшаг | Класс | Действие |
 |--------|-------|----------|
-| 2a | `RoomBoundaryCollector` | IFC-контур + `ElementId` из `GetBoundarySegments` |
+| 2a | `RoomBoundaryCollector` | IFC-контур + `ElementId`; merge коллинеарных границ (`ParallelLineMerger`, 50 мм) |
 | 2b | `RoomOffsetLineBuilder` | нормаль к центроиду, `PerpOffset = finish + 750 мм` |
-| 2c | `RoomOffsetLineMerger` | объединение коллинеарных и параллельных (Δ ≤ 500 мм) линий |
-| 2d | `RoomDimensionService` | interior face refs + `NewDimension` (или `DetailLine` в отладке) |
+| 2c | `RoomOffsetLineMerger` | объединение через `ParallelLineMerger` (Δperp ≤ 500 мм, gap 200 мм) |
+| 2d | `RoomDimensionService` | `EvaluateChain` + `NewDimension` (production); отладка — `PlanDimensionCoordinator` + `PlanDebugLineHelper` |
 
-**Отладка (временно).** `RoomDimensionService.UseDebugLines = true` — вместо `NewDimension`
-рисует зелёные `DetailLine` (вес 5, `RGB 0,176,0`) на месте каждой цепочки; refs всё равно
-собираются и логируются. Переключить в `false` после проверки геометрии линий.
+**Отладка (временно).** `PlanDimensionOptions.UseDebugLines = true` (по умолчанию) — coordinator рисует
+красные `DetailLine` (границы после merge) и зелёные (offset-линии) через `PlanDebugLineHelper`;
+`RoomDimensionService.EvaluateChain` собирает refs и пишет лог. Production: `PlanDimensionOptions.Production`.
 
 **Логирование.** Каждый шаг конвейера пишет строку `Шаг N: …`; каждая цепочка —
 `Цепочка #i: L=… mm, refs=…, segs=…, rooms=…, perp=… mm`. Пропуски: `refs<2`, `длина=0`, `API`.
 
-**Merge:**
+**Merge** (`RevitUtils.Helpers.ParallelLineMerger` + `MergedLinePosition`):
 
-| Режим | Δ `perpOffset` | Позиция объединённой линии |
-|-------|----------------|----------------------------|
-| Коллинеарный | ≤ `CollinearGapMm` (200 мм) | `max(perpOffset)` (≈ одна прямая) |
-| Параллельный | 200 мм < Δ ≤ `ParallelMergeMaxMm` (500 мм) | `max(perpOffset)` — ≥ 500 мм от **каждой** стены группы |
+| Место | Δ `perpOffset` | Gap вдоль оси | Позиция объединённой линии |
+|-------|----------------|---------------|----------------------------|
+| Границы помещений (`RoomBoundaryCollector`) | ≤ 50 мм | ≤ 50 мм | `MaxSide` |
+| Линии отступа (`RoomOffsetLineMerger`) | ≤ 500 мм | ≤ 200 мм | `MaxSide` (≈ одна линия дальше от стен) |
 
-Cross-room merge: соседние помещения (общий `ElementId` границы), перегородка **⊥** направлению линии.
+`MergedLinePosition`: `MinSide` / `MaxSide` / `Middle` — выбор перпендикулярного смещения объединённой линии между min/max группы.
+
+Cross-room merge (линии отступа): соседние помещения (общий `ElementId` границы), перегородка **⊥** направлению линии.
 Δ > 500 мм — отдельные цепочки.
 
 **Ограничения v1:** ссылки только с `Wall`; `OST_RoomSeparationLines` — в геометрии линии, без `Reference`.
@@ -164,15 +166,15 @@ Cross-room merge: соседние помещения (общий `ElementId` г
 | 🟢 P2 | `FindReferencesByDirection` как альтернатива | новый helper или внутри `CollectReferences` | Луч по offset-линии перпендикулярно направлению цепочки → стабильные refs на ближайших гранях (Revit SDK / Building Coder). |
 | 🟢 P2 | Отказ от `Wall.Orientation` | `TryPickInteriorFace` | Знак «какая сторона к комнате» только через центроид + нормаль грани / `IsPointInRoom`, не через `wall.Orientation`. |
 | 🟢 P2 | Удалить дубликаты при повторном запуске | `PlanDimensionCoordinator` | Опционально: удалять предыдущие auto-dimension / detail lines по маркеру или фильтру перед созданием. |
-| — | Выключить отладку | `RoomDimensionService.UseDebugLines` | После проверки линий на плане → `false`, включить `NewDimension`. |
+| — | Выключить отладку | `PlanDimensionOptions.Production` в handler | После проверки линий на плане → `NewDimension`. |
 
 ### Порядок проверки (чеклист)
 
 1. Запустить команду на плане с помещениями; убедиться, что зелёные линии стоят **внутри** комнат на отступе 500 мм от finish.
 2. Лог: `Шаг 2d-pre: merge N → M` — если `M` ≈ 4× число комнат, сработал дефект дублей (P0).
 3. Лог: `refs<2` в `Пропуск:` — смотреть `Wall … face не найдена` (P0/P1).
-4. Исправить P0 → снова `UseDebugLines`, сверить refs в логе (`refs≥2` на каждую линию).
-5. `UseDebugLines = false` → проверить `NewDimension` на том же плане.
+4. Исправить P0 → снова `PlanDimensionOptions.Default`, сверить refs в логе (`refs≥2` на каждую линию).
+5. `PlanDimensionOptions.Production` в handler → проверить `NewDimension` на том же плане.
 
 ### Ссылки на примеры Revit API
 
@@ -220,12 +222,13 @@ Cross-room merge: соседние помещения (общий `ElementId` г
 | `MarginMm` | 1000 мм | отступ bbox (`GridFloodFill.Build`) |
 | `RoomOffsetMm` | 750 мм | отступ линии от finish-стены (`RoomOffsetLineBuilder`) |
 | `ElementMatchToleranceMm` | 200 мм | сопоставление IFC-кривой и `BoundarySegment` (`RoomBoundaryCollector`) |
-| `ParallelMergeMaxMm` | 500 мм | max Δ для parallel-merge (`RoomOffsetLineMerger`) |
-| `CollinearGapMm` | 200 мм | merge вдоль оси и коллинеарный merge (`RoomOffsetLineMerger`) |
+| `BoundaryMergeThresholdMm` | 50 мм | merge коллинеарных границ (`RoomBoundaryCollector` → `ParallelLineMerger`) |
+| `ParallelMergeMaxMm` | 500 мм | max Δperp для parallel-merge (`RoomOffsetLineMerger`) |
+| `CollinearGapMm` | 200 мм | max gap вдоль оси (`RoomOffsetLineMerger`) |
 | `OffsetMm` | 1000 мм | наружная линия размера (убрано) |
-| `UseDebugLines` | `true` (временно) | отладка: `DetailLine` вместо `NewDimension` (`RoomDimensionService`) |
+| `UseDebugLines` | `true` (default) | `PlanDimensionOptions`; отладка в coordinator, не в `RoomDimensionService` |
 | `DebugLineWeight` | 5 | вес зелёных отладочных линий (1–16) |
-| `DebugLineColor` | RGB `0, 176, 0` | цвет отладочных линий |
+| `DebugLineColor` | RGB `0, 176, 0` / `255, 0, 0` | зелёные offset-линии / красные границы (`PlanDebugLineHelper`) |
 
 ## Логи
 
@@ -240,4 +243,5 @@ Cross-room merge: соседние помещения (общий `ElementId` г
 - [`AutoDimensionModule/Services/RoomBoundaryCollector.cs`](../AutoDimensionModule/Services/RoomBoundaryCollector.cs)
 - [`AutoDimensionModule/Services/RoomOffsetLineBuilder.cs`](../AutoDimensionModule/Services/RoomOffsetLineBuilder.cs)
 - [`AutoDimensionModule/Services/RoomOffsetLineMerger.cs`](../AutoDimensionModule/Services/RoomOffsetLineMerger.cs)
+- [`RevitUtils/Helpers/ParallelLineMerger.cs`](../RevitUtils/Helpers/ParallelLineMerger.cs)
 - [`AutoDimensionModule/Services/RoomDimensionService.cs`](../AutoDimensionModule/Services/RoomDimensionService.cs)

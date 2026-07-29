@@ -8,20 +8,20 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Core;
 
-public sealed class PlanDimensionCoordinator(ILogger logger)
+public sealed class PlanDimensionCoordinator(ILogger logger, PlanDimensionOptions? options = null)
 {
+    private readonly PlanDimensionOptions _options = options ?? PlanDimensionOptions.Default;
+
     public DimensionResult Execute(ViewPlan view)
     {
         Document doc = view.Document;
 
         logger.LogInformation("=== Auto Dimension: {View}, level={Level} ===", view.Name, view.GenLevel?.Name);
 
-        // Шаг 0: сбор элементов вида
         IList<Element> collected = PlanViewElementCollector.CollectAndPrepare(doc, view, logger);
 
         logger.LogInformation("Шаг 0: собрано элементов={Count}", collected.Count);
 
-        // Шаг 1: периметр (grid + flood-fill)
         List<Element> perimeter = PerimeterElementFinder.FindPerimeterElements(collected, logger);
 
         logger.LogInformation("Шаг 1: периметр={Count}", perimeter.Count);
@@ -31,7 +31,6 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
             return DimensionResult.Failure("Наружные элементы периметра не найдены.");
         }
 
-        // Шаг 2a: помещения
         var rooms = GetRoomsInView(view, doc).ToList();
         logger.LogInformation("Шаг 2a: помещений={Count}", rooms.Count);
 
@@ -40,13 +39,8 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
             logger.LogWarning("Помещения на уровне не найдены — размеры пропущены");
         }
 
-        // Шаг 2b: границы
         List<RoomBoundarySegment> boundaries = RoomBoundaryCollector.Collect(rooms, logger);
-
-        // Шаг 2c: линии отступа 750 мм
         List<RoomOffsetLineCandidate> candidates = RoomOffsetLineBuilder.Build(boundaries, logger);
-
-        // Шаг 2d-pre: merge
         List<RoomMergedOffsetLine> merged = RoomOffsetLineMerger.Merge(candidates, logger);
 
         if (merged.Count == 0 && candidates.Count > 0)
@@ -54,9 +48,23 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
             logger.LogWarning("Merge: 0 цепочек из {CandidateCount} кандидатов", candidates.Count);
         }
 
-        string txName = RoomDimensionService.UseDebugLines ? "Debug dimension lines" : "Room dimensions";
+        string txName = _options.UseDebugLines ? "Debug dimension lines" : "Room dimensions";
 
-        if (!TransactionHelper.CreateTransaction(doc, txName, () => _ = RoomDimensionService.CreateChains(doc, view, merged, logger), logger))
+        if (!TransactionHelper.CreateTransaction(
+                doc,
+                txName,
+                () =>
+                {
+                    if (_options.UseDebugLines)
+                    {
+                        DrawDebugGeometry(doc, view, boundaries, merged);
+                    }
+                    else
+                    {
+                        _ = RoomDimensionService.CreateChains(doc, view, merged, logger);
+                    }
+                },
+                logger))
         {
             logger.LogWarning("Транзакция «{TxName}» не выполнена", txName);
         }
@@ -65,6 +73,77 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         logger.LogInformation("Выделено периметра: {Count}", perimeter.Count);
 
         return DimensionResult.Success();
+    }
+
+
+    private void DrawDebugGeometry(
+        Document doc,
+        View view,
+        IReadOnlyList<RoomBoundarySegment> boundaries,
+        IReadOnlyList<RoomMergedOffsetLine> merged)
+    {
+        int boundaryLines = PlanDebugLineHelper.DrawLines(
+            doc,
+            view,
+            boundaries.Select(boundary => boundary.Segment),
+            PlanDebugLineHelper.BoundaryLineColor,
+            logger,
+            "Границы помещений");
+
+        logger.LogInformation(
+            "Отладка: красных границ={Drawn}/{Total}",
+            boundaryLines,
+            boundaries.Count);
+
+        int drawnOffset = 0;
+        int skippedZeroLength = 0;
+        int skippedFewRefs = 0;
+        int skippedDraw = 0;
+
+        logger.LogInformation("Шаг 2d: отладочные линии, цепочек={Total}", merged.Count);
+
+        for (int idx = 0; idx < merged.Count; idx++)
+        {
+            RoomMergedOffsetLine mergedLine = merged[idx];
+            RoomChainEvaluation evaluation = RoomDimensionService.EvaluateChain(doc, view, mergedLine, idx, logger);
+
+            switch (evaluation.SkipReason)
+            {
+                case RoomChainSkipReason.ZeroLength:
+                    skippedZeroLength++;
+                    continue;
+                case RoomChainSkipReason.FewReferences:
+                    skippedFewRefs++;
+                    continue;
+            }
+
+            if (PlanDebugLineHelper.TryDraw(
+                    doc,
+                    view,
+                    evaluation.DimensionLine!,
+                    PlanDebugLineHelper.OffsetLineColor,
+                    PlanDebugLineHelper.DefaultWeight,
+                    logger,
+                    $"Цепочка #{idx}"))
+            {
+                drawnOffset++;
+            }
+            else
+            {
+                skippedDraw++;
+            }
+        }
+
+        logger.LogInformation("Шаг 2d итог: {Created}/{Total}", drawnOffset, merged.Count);
+
+        if (skippedZeroLength + skippedFewRefs + skippedDraw > 0)
+        {
+            logger.LogWarning(
+                "Пропуск: длина=0={ZeroLength}, refs<2={FewRefs}, DetailLine={DrawFailed}",
+                skippedZeroLength,
+                skippedFewRefs,
+                skippedDraw);
+        }
     }
 
 
@@ -82,7 +161,4 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
             }
         }
     }
-
-
-
 }

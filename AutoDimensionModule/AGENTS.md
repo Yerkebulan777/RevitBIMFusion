@@ -7,15 +7,18 @@ Ribbon command: selects exterior perimeter elements and creates room dimension c
 ## Structure
 
 ```text
-Core/PlanDimensionCoordinator.cs     — orchestration: collect → perimeter → select → room dimensions
+Core/PlanDimensionCoordinator.cs     — orchestration: pipeline + debug drawing (when)
+Core/PlanDimensionOptions.cs         — UseDebugLines (explicit, no static flag)
 Services/PlanViewElementCollector.cs — view perimeter elements (incl. hidden)
 Services/PerimeterElementFinder.cs   — grid + flood-fill «снаружи» perimeter filter
 Services/GridFloodFill.cs            — occupancy grid + BFS flood-fill (module-local)
 Services/RoomBoundaryCollector.cs    — room finish boundaries (ExporterIFCUtils)
 Services/RoomOffsetLineBuilder.cs    — 750 mm offset lines per boundary segment
-Services/RoomOffsetLineMerger.cs     — collinear / parallel merge across rooms
-Services/RoomDimensionService.cs     — ReferenceArray + NewDimension (UseDebugLines → DetailLine)
+Services/RoomOffsetLineMerger.cs     — parallel merge offset lines via ParallelLineMerger (500 mm)
+Services/RoomDimensionService.cs     — EvaluateChain + NewDimension (production only)
+Services/PlanDebugLineHelper.cs      — DetailLine mechanics (called from coordinator)
 Models/RoomDimensionModels.cs        — boundary/candidate/merged line records
+Models/RoomChainEvaluation.cs        — EvaluateChain result + skip reason
 ```
 
 > Дефекты и backlog: [`Docs/AutoDimension.md` → Запланированные исправления](../Docs/AutoDimension.md#запланированные-исправления-размеры-в-помещениях).
@@ -32,4 +35,4 @@ Models/RoomDimensionModels.cs        — boundary/candidate/merged line records
 
 ## Add Parameter
 
-Extend `PlanDimensionCoordinator.Execute` → pass through collector / finder / room services.
+Extend `PlanDimensionCoordinator.Execute` or `PlanDimensionOptions` → pass through collector / finder / room services.
