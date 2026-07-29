@@ -72,18 +72,18 @@ Grid + flood-fill «снаружи». Периметрная стена отли
 
 | Подшаг | Класс | Действие |
 |--------|-------|----------|
-| 2a | `RoomBoundaryCollector` | IFC-контур + `ElementId`; merge коллинеарных границ (`ParallelLineMerger`, 50 мм) |
-| 2b | `RoomOffsetLineBuilder` | внутренняя нормаль через `ResolveRoomSideNormal` (`IsPointInRoom`, fallback на центроид), `PerpOffset = finish + 750 мм` |
-| 2c | `RoomOffsetLineMerger` | объединение через `ParallelLineMerger` (Δperp ≤ 500 мм, gap 200 мм) |
+| 2a | `RoomBoundaryCollector` | IFC-контур + `ElementId`; merge коллинеарных finish-границ через `RoomLineMerger` (500 мм) |
+| 2b | `RoomOffsetLineBuilder` | нормаль через `ResolveRoomSideNormal`: полигон finish-контура (±`RoomInteriorStepMm`), tie → центроид полигона; fallback `GetRoomAtPoint` |
+| 2c | `RoomOffsetLineMerger` | объединение offset-цепочек через `RoomLineMerger` (1500 мм) |
 | 2d | `RoomDimensionService` | `EvaluateChain` + `NewDimension` (production); отладка — `PlanDimensionCoordinator` + `PlanDebugLineHelper` |
 
 **Отладка (временно).** `PlanDimensionOptions.UseDebugLines = true` (по умолчанию) — coordinator рисует
 `DetailLine` (границы после merge, смещённые на 500 мм внутрь помещения) через `PlanDebugLineHelper`:
 
 - сегменты короче `100 мм` (`MinBoundaryMm`) — **не рисуются**;
-- коллинеарные / почти коллинеарные (Δperp ≤ `100 мм`, gap вдоль оси ≤ `100 мм`, см. `CollinearMergeMm`)
-  объединяются через `ParallelLineMerger` с `MergedLinePosition.MaxSide` — объединённая линия строится по
-  **самой удалённой от границы** линии группы;
+- коллинеарные / почти коллинеарные (Δperp и gap ≤ `FinishBoundaryMergeThresholdMm` = 500 мм)
+  объединяются через `RoomLineMerger.MergeDebugOffsetLines`;
+- объединённая линия строится **со стороны помещения** (`ParallelLineMerger.MergeTowardRoomSide` + проба `IsPointInRoom`);
 - **цвет линии — по помещению** (`PlanDebugLineHelper.GetRoomColor`): 8-цветная палитра, индекс = детерминированный
   порядок комнат (по первому появлению в `boundaries`), у группы коллинеарных — преобладающее помещение.
   Наглядно видно, для каких помещений сторона определена неверно.
@@ -93,17 +93,16 @@ Production: `PlanDimensionOptions.Production`.
 **Логирование.** Каждый шаг конвейера пишет строку `Шаг N: …`; каждая цепочка —
 `Цепочка #i: L=… mm, refs=…, segs=…, rooms=…, perp=… mm`. Пропуски: `refs<2`, `длина=0`, `API`.
 
-**Merge** (`RevitUtils.Helpers.ParallelLineMerger` + `MergedLinePosition`):
+**Merge** (`RoomLineMerger` → `ParallelLineMerger.MergeTowardRoomSide` + `IsPointInRoom`):
 
-| Место | Δ `perpOffset` | Gap вдоль оси | Позиция объединённой линии |
-|-------|----------------|---------------|----------------------------|
-| Границы помещений (`RoomBoundaryCollector`) | ≤ 50 мм | ≤ 50 мм | `MaxSide` |
-| Линии отступа (`RoomOffsetLineMerger`) | ≤ 500 мм | ≤ 200 мм | `MaxSide` (≈ одна линия дальше от стен) |
-
-`MergedLinePosition`: `MinSide` / `MaxSide` / `Middle` — выбор перпендикулярного смещения объединённой линии между min/max группы.
+| Место | Порог Δperp / gap | Сторона объединённой линии |
+|-------|-------------------|----------------------------|
+| Finish-границы (`RoomBoundaryCollector`) | ≤ 500 мм | внутрь помещения (IsPointInRoom) |
+| Отладочные offset-линии (`DrawDebugGeometry`) | ≤ 500 мм | внутрь помещения (IsPointInRoom) |
+| Линии отступа 750 мм (`RoomOffsetLineMerger`) | ≤ 1500 мм | внутрь помещения (IsPointInRoom) |
 
 Cross-room merge (линии отступа): соседние помещения (общий `ElementId` границы), перегородка **⊥** направлению линии.
-Δ > 500 мм — отдельные цепочки.
+Δ > 1500 мм — отдельные цепочки.
 
 **Ограничения v1:** ссылки только с `Wall`; `OST_RoomSeparationLines` — в геометрии линии, без `Reference`.
 Повторный запуск создаёт дубликаты размеров.
@@ -169,7 +168,7 @@ Cross-room merge (линии отступа): соседние помещени�
 |--------|--------|-----|------------------|
 | 🔴 P0 | Выбор interior-грани по геометрии | `RoomDimensionService.TryPickInteriorFace`, `TryFirstFace` | Не `GetSideFaces(layer)[0]`. Итерировать solid-грани с `Options.ComputeReferences = true`, выбирать **ближайшую** к центроиду помещения планарную грань с нормалью ∥ оси стены (как `GetClosestFace` в Building Coder). |
 | 🔴 P0 | Одна цепочка на направление на комнату | `RoomOffsetLineBuilder` / `RoomOffsetLineMerger` или фильтр перед 2d | Сейчас прямоугольная комната даёт 4 кандидата (по сегменту стены) → до 2 горизонтальных и 2 вертикальных линий на один пролёт. Оставлять **одну** цепочку на каноническое направление (`CanonicalGridDirection`): например, с `max(perpOffset)` среди сегментов с одинаковым `Direction` внутри комнаты. |
-| 🟡 P1 | Cross-room merge без требования `InwardNormal` | `RoomOffsetLineMerger.CanMerge` | Для соседних комнат через ⊥-перегородку разрешить merge при противоположных нормалях, если общая перегородка подтверждена (`RoomsAdjacentViaPerpendicularPartition`) и Δ `perpOffset` ≤ `ParallelMergeMaxMm`. |
+| 🟡 P1 | Cross-room merge без требования `InwardNormal` | `RoomOffsetLineMerger.CanMerge` | Для соседних комнат через ⊥-перегородку разрешить merge при противоположных нормалях, если общая перегородка подтверждена (`RoomsAdjacentViaPerpendicularPartition`) и Δ `perpOffset` ≤ `OffsetLineMergeThresholdMm`. |
 | 🟡 P1 | Дуговые / криволинейные стены | `RoomDimensionService` (refs) | IFC-контур уже тесселирует дуги; для refs — грань по геометрии или `FindReferencesByDirection`. |
 | 🟡 P1 | Линии разделения помещений | `RoomDimensionService.CollectReferences` | Варианты: `DetailCurve` на finish-линии + endpoint refs; или `SpatialElementGeometryCalculator`; или пропуск с явным логом `Info`, а не только `Debug`. |
 | 🟢 P2 | `FindReferencesByDirection` как альтернатива | новый helper или внутри `CollectReferences` | Луч по offset-линии перпендикулярно направлению цепочки → стабильные refs на ближайших гранях (Revit SDK / Building Coder). |
@@ -224,19 +223,27 @@ Cross-room merge (линии отступа): соседние помещени�
 
 ## Константы
 
+Все пороги merge и отступы (мм) — **`PlanDimensionThresholds.cs`** (`AutoDimensionModule/Core/`). Редактировать вручную перед сборкой.
+
+| Константа | Значение | Назначение |
+|-----------|----------|------------|
+| `FinishBoundaryMergeMm` | 500 | merge finish-границ и отладочных линий (Δperp + gap) |
+| `OffsetLineMergeMm` | 1500 | merge offset-цепочек 750 мм (Δperp + gap) |
+| `RoomOffsetMm` | 750 | production: отступ dimension-цепочки от finish |
+| `DebugBoundaryOffsetMm` | 500 | отладка: смещение DetailLine от finish |
+| `MinBoundarySegmentMm` | 100 | отладка: мин. длина сегмента для отрисовки |
+| `ElementMatchToleranceMm` | 300 | сопоставление IFC и BoundarySegment |
+| `EndpointGapMm` | 200 | стыковка refs на концах цепочки |
+| `RoomInteriorStepMm` | 50 | шаг от finish для проверки inside полигона контура |
+| `RoomSideProbeMm` | 150 | fallback GetRoomAtPoint, если полигон недоступен |
+
+Прочие константы (сетка периметра, палитра цветов):
+
 | Константа | Значение | Где |
 |-----------|----------|-----|
 | `GridMm` | 300 мм | шаг сетки (`PerimeterElementFinder`) |
 | `ColumnHalfWidthMm` | 150 мм | штамп колонны (`LocationPoint` ± радиус) |
 | `MarginMm` | 1000 мм | отступ bbox (`GridFloodFill.Build`) |
-| `RoomOffsetMm` | 750 мм | отступ линии от finish-стены (`RoomOffsetLineBuilder`) |
-| `ElementMatchToleranceMm` | 200 мм | сопоставление IFC-кривой и `BoundarySegment` (`RoomBoundaryCollector`) |
-| `BoundaryMergeThresholdMm` | 50 мм | merge коллинеарных границ (`RoomBoundaryCollector` → `ParallelLineMerger`) |
-| `MinBoundaryMm` | 100 мм | минимальная длина сегмента границы для отладочной отрисовки (`PlanDimensionCoordinator.DrawDebugGeometry`) |
-| `CollinearMergeMm` | 100 мм | Δperp и gap вдоль оси для merge коллинеарных отладочных линий (`PlanDimensionCoordinator.DrawDebugGeometry`, `MaxSide`) |
-| `ParallelMergeMaxMm` | 500 мм | max Δperp для parallel-merge (`RoomOffsetLineMerger`) |
-| `CollinearGapMm` | 200 мм | max gap вдоль оси (`RoomOffsetLineMerger`) |
-| `OffsetMm` | 1000 мм | наружная линия размера (убрано) |
 | `UseDebugLines` | `true` (default) | `PlanDimensionOptions`; отладка в coordinator, не в `RoomDimensionService` |
 | `DebugLineWeight` | 5 | вес отладочных линий (1–16) |
 | `RoomPalette` | 8 цветов | цвет линии по индексу помещения (`PlanDebugLineHelper.GetRoomColor`): красный/зелёный/синий/оранжевый/фиолетовый/голубой/коричневый/чёрный |

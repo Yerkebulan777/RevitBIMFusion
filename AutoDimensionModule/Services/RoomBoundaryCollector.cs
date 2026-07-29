@@ -1,6 +1,7 @@
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Architecture;
 using Autodesk.Revit.DB.IFC;
+using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
@@ -10,18 +11,14 @@ namespace AutoDimensionModule.Services;
 
 public static class RoomBoundaryCollector
 {
-    private const double BoundaryMergeThresholdMm = 50.0;
-    private const double ElementMatchToleranceMm = 300.0;
-
-
     private static readonly SpatialElementBoundaryOptions _boundaryOptions = new()
     {
         SpatialElementBoundaryLocation = SpatialElementBoundaryLocation.Finish,
         StoreFreeBoundaryFaces = true,
     };
 
-
-    private static readonly double _elementMatchTolerance = UnitManager.MmToFoot(ElementMatchToleranceMm);
+    private static readonly double _elementMatchTolerance =
+        UnitManager.MmToFoot(PlanDimensionThresholds.ElementMatchToleranceMm);
 
     public static List<RoomBoundarySegment> Collect(IEnumerable<Room> rooms, ILogger? logger = null)
     {
@@ -106,16 +103,7 @@ public static class RoomBoundaryCollector
             return [];
         }
 
-        List<MergeableLineSegment<RoomBoundarySegment>> mergeable = segments
-            .Select(segment =>
-            {
-                XYZ mid = segment.Segment.Evaluate(0.5, true);
-                XYZ perpendicularHint = segment.RoomCentroid - mid;
-                return ParallelLineMerger.CreateSegment(segment.Segment, perpendicularHint, segment);
-            })
-            .ToList();
-
-        List<MergedLineGroup<RoomBoundarySegment>> groups = ParallelLineMerger.Merge(mergeable, BoundaryMergeThresholdMm, BoundaryMergeThresholdMm, MergedLinePosition.MaxSide, (left, right) => left.Payload.Room.Id == right.Payload.Room.Id);
+        List<MergedLineGroup<RoomBoundarySegment>> groups = RoomLineMerger.MergeFinishBoundaries(segments, logger);
 
         var merged = new List<RoomBoundarySegment>(groups.Count);
 
@@ -127,15 +115,6 @@ public static class RoomBoundaryCollector
                 first.BoundaryElementId,
                 group.MergedSegment,
                 first.RoomCentroid));
-        }
-
-        if (merged.Count < segments.Count)
-        {
-            logger?.LogDebug(
-                "Merge границ помещений: {RawCount} → {MergedCount} (порог {ThresholdMm} мм)",
-                segments.Count,
-                merged.Count,
-                BoundaryMergeThresholdMm);
         }
 
         return merged;

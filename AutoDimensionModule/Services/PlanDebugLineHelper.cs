@@ -1,4 +1,5 @@
 using Autodesk.Revit.DB;
+using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
@@ -9,7 +10,9 @@ namespace AutoDimensionModule.Services;
 public static class PlanDebugLineHelper
 {
     public const int DefaultWeight = 5;
-    public const double DebugBoundaryOffsetMm = 500.0;
+
+    private static readonly double _debugBoundaryOffset =
+        UnitManager.MmToFoot(PlanDimensionThresholds.DebugBoundaryOffsetMm);
 
     /// <summary>Палитра отладочных цветов: по одному на помещение (индекс — детерминированный порядок комнат).</summary>
     private static readonly Color[] _roomPalette =
@@ -27,8 +30,6 @@ public static class PlanDebugLineHelper
     /// <summary>Цвет помещения по детерминированному индексу (стабилен между запусками).</summary>
     public static Color GetRoomColor(int roomIndex) =>
         _roomPalette[((roomIndex % _roomPalette.Length) + _roomPalette.Length) % _roomPalette.Length];
-
-    private static readonly double _debugBoundaryOffset = UnitManager.MmToFoot(DebugBoundaryOffsetMm);
 
     public static int DrawLines(
         Document doc,
@@ -102,7 +103,13 @@ public static class PlanDebugLineHelper
         XYZ mid = segment.Evaluate(0.5, true);
 
         // Внутрь определяем топологически (IsPointInRoom), а не по центроиду — см. RoomOffsetLineBuilder.
-        XYZ inwardNormal = GeometryHelper.ResolveRoomSideNormal(segment, boundary.Room, boundary.RoomCentroid, logger);
+        XYZ inwardNormal = GeometryHelper.ResolveRoomSideNormal(
+            segment,
+            boundary.Room,
+            boundary.RoomCentroid,
+            logger,
+            PlanDimensionThresholds.RoomInteriorStepMm,
+            PlanDimensionThresholds.RoomSideProbeMm);
 
         XYZ offset = inwardNormal * _debugBoundaryOffset;
 

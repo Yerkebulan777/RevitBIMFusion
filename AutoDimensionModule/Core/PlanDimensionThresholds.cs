@@ -1,0 +1,37 @@
+namespace AutoDimensionModule.Core;
+
+/// <summary>
+/// Пороги и отступы (мм) — редактировать вручную перед сборкой.
+/// Используются merge finish-границ, offset-цепочек и отладочной отрисовки.
+/// </summary>
+public static class PlanDimensionThresholds
+{
+    /// <summary>Merge finish-границ и отладочных линий: max Δperp и max gap вдоль оси.</summary>
+    public const double FinishBoundaryMergeMm = 500.0;
+
+    /// <summary>Merge offset-цепочек (750 мм от finish): max Δperp и max gap вдоль оси.</summary>
+    public const double OffsetLineMergeMm = 1500.0;
+
+    /// <summary>Production: отступ dimension-цепочки от finish-границы.</summary>
+    public const double RoomOffsetMm = 750.0;
+
+    /// <summary>Отладка: смещение DetailLine от finish-границы внутрь помещения.</summary>
+    public const double DebugBoundaryOffsetMm = 500.0;
+
+    /// <summary>Отладка: сегменты короче этого значения не рисуются.</summary>
+    public const double MinBoundarySegmentMm = 100.0;
+
+    /// <summary>Сопоставление IFC-кривой и <c>BoundarySegment</c> по ElementId.</summary>
+    public const double ElementMatchToleranceMm = 300.0;
+
+    /// <summary>Допуск стыковки refs на концах dimension-цепочки.</summary>
+    public const double EndpointGapMm = 200.0;
+
+    /// <summary>
+    /// Шаг от finish-линии для проверки «внутри полигона» контура (геометрия, не GetRoomAtPoint).
+    /// </summary>
+    public const double RoomInteriorStepMm = 50.0;
+
+    /// <summary>Fallback: проба GetRoomAtPoint, если полигон контура недоступен.</summary>
+    public const double RoomSideProbeMm = 150.0;
+}

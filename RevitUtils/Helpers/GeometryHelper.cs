@@ -60,15 +60,26 @@ public static class GeometryHelper
     }
 
 
+    private static readonly Dictionary<ElementId, List<XYZ>> _roomPolygonCache = [];
+
+
+    /// <summary>Сброс кэша полигонов (вызывать в начале команды).</summary>
+    public static void ClearRoomPolygonCache() => _roomPolygonCache.Clear();
+
+
     /// <summary>
-    /// Истинная внутренняя нормаль к сегменту стены — в сторону помещения <paramref name="room"/>.
-    /// Для Г/П-образных помещений центроид лежит вне контура или не на той стороне сегмента,
-    /// поэтому направление «внутрь» определяем топологически: пробуем обе перпендикулярные стороны
-    /// через <c>GetRoomAtPoint</c> и берём ту, чья точка принадлежит этому помещению.
-    /// Fallback на <paramref name="centroidHint"/> — если обе стороны дают не это помещение
-    /// (точка на грани, нечистый контур, колонна) — сохраняет прежнее поведение и логирует Warning.
+    /// Внутренняя нормаль к сегменту finish-границы — в сторону interior полигона помещения.
+    /// 1) ±interiorStep от mid → IsPointInsidePolygon (однозначно, без GetRoomAtPoint).
+    /// 2) при равенстве — к центроиду полигона.
+    /// 3) fallback: GetRoomAtPoint (fallbackProbeMm), затем centroidHint.
     /// </summary>
-    public static XYZ ResolveRoomSideNormal(Line segment, Room room, XYZ? centroidHint = null, ILogger? logger = null)
+    public static XYZ ResolveRoomSideNormal(
+        Line segment,
+        Room room,
+        XYZ? centroidHint = null,
+        ILogger? logger = null,
+        double interiorStepMm = 50.0,
+        double fallbackProbeMm = 150.0)
     {
         XYZ start = segment.GetEndPoint(0);
         XYZ end = segment.GetEndPoint(1);
@@ -81,38 +92,214 @@ public static class GeometryHelper
 
         XYZ direction = VectorHelper.CanonicalGridDirection(delta);
         var normal = new XYZ(-direction.Y, direction.X, 0);
-
         XYZ mid = segment.Evaluate(0.5, true);
 
-        double probe = UnitManager.MmToFoot(500);
+        if (TryGetRoomPolygon(room, out List<XYZ> polygon))
+        {
+            double step = UnitManager.MmToFoot(interiorStepMm);
+            bool plusInside = IsPointInsidePolygon(mid + (normal * step), polygon);
+            bool minusInside = IsPointInsidePolygon(mid - (normal * step), polygon);
 
+            if (plusInside != minusInside)
+            {
+                return plusInside ? normal : normal.Negate();
+            }
+
+            XYZ polyCentroid = VectorHelper.CalculateCentroid(polygon);
+            XYZ toCenter = polyCentroid - mid;
+
+            if (!toCenter.IsZeroLength())
+            {
+                return toCenter.DotProduct(normal) >= 0 ? normal : normal.Negate();
+            }
+        }
+
+        double probe = UnitManager.MmToFoot(fallbackProbeMm);
         bool plusInRoom = IsInRoom(room, mid + (normal * probe));
         bool minusInRoom = IsInRoom(room, mid - (normal * probe));
 
-        if (plusInRoom)
+        if (plusInRoom != minusInRoom)
         {
-            return normal;
+            logger?.LogDebug(
+                "ResolveRoomSideNormal: полигон недоступен, GetRoomAtPoint Room {RoomId}",
+                room.Id);
+
+            return plusInRoom ? normal : normal.Negate();
         }
 
-        if (minusInRoom)
+        if (centroidHint is not null && !centroidHint.IsAlmostEqualTo(mid))
         {
-            return normal.Negate();
+            XYZ toCentroid = centroidHint - mid;
+
+            if (!toCentroid.IsZeroLength())
+            {
+                logger?.LogWarning(
+                    "ResolveRoomSideNormal: fallback centroid Room {RoomId}",
+                    room.Id);
+
+                return toCentroid.DotProduct(normal) >= 0 ? normal : normal.Negate();
+            }
         }
 
-        // Обе стороны не подтвердили помещение — точка на грани, нечистый контур, колонна,
-        // или сегмент на стыке двух помещений. Логируем для диагностики, возвращаем прежнюю эвристику.
         logger?.LogWarning(
-            "ResolveRoomSideNormal: обе пробы (±{ProbeMm:F0} мм) не в помещении {RoomId} " +
-            "[mid=({MidX:F2},{MidY:F2},{MidZ:F2})] → fallback на центроид",
-            UnitManager.FootToMm(probe),
-            room?.Id,
-            mid.X, mid.Y, mid.Z);
+            "ResolveRoomSideNormal: не удалось определить сторону Room {RoomId} → +normal",
+            room.Id);
 
-        return centroidHint is not null && (centroidHint - mid).DotProduct(normal) < 0 ? normal.Negate() : normal;
+        return normal;
     }
 
 
-    private static bool IsInRoom(Room room, XYZ point)
+    /// <summary>Точка в interior finish-контура (полигон; fallback GetRoomAtPoint).</summary>
+    public static bool IsPointInsideRoomInterior(Room room, XYZ point)
+    {
+        if (TryGetRoomPolygon(room, out List<XYZ> polygon) && IsPointInsidePolygon(point, polygon))
+        {
+            return true;
+        }
+
+        return IsPointInRoom(room, point);
+    }
+
+
+    /// <summary>Ray casting (XY): точка внутри замкнутого полигона.</summary>
+    public static bool IsPointInsidePolygon(XYZ point, IReadOnlyList<XYZ> polygon)
+    {
+        if (polygon.Count < 3)
+        {
+            return false;
+        }
+
+        double x = point.X;
+        double y = point.Y;
+        bool inside = false;
+
+        for (int i = 0, j = polygon.Count - 1; i < polygon.Count; j = i++)
+        {
+            double xi = polygon[i].X;
+            double yi = polygon[i].Y;
+            double xj = polygon[j].X;
+            double yj = polygon[j].Y;
+
+            if ((yi > y) != (yj > y) && x < ((xj - xi) * (y - yi) / (yj - yi)) + xi)
+            {
+                inside = !inside;
+            }
+        }
+
+        return inside;
+    }
+
+
+    private static bool TryGetRoomPolygon(Room room, out List<XYZ> polygon)
+    {
+        if (_roomPolygonCache.TryGetValue(room.Id, out List<XYZ>? cached))
+        {
+            polygon = cached;
+            return cached.Count >= 3;
+        }
+
+        if (!TryBuildRoomBoundaryPolygon(room, out polygon))
+        {
+            polygon = [];
+            _roomPolygonCache[room.Id] = polygon;
+            return false;
+        }
+
+        _roomPolygonCache[room.Id] = polygon;
+        return true;
+    }
+
+
+    private static bool TryBuildRoomBoundaryPolygon(Room room, out List<XYZ> polygon)
+    {
+        polygon = [];
+
+        var options = new SpatialElementBoundaryOptions
+        {
+            SpatialElementBoundaryLocation = SpatialElementBoundaryLocation.Finish,
+        };
+
+        IList<IList<BoundarySegment>>? loops = room.GetBoundarySegments(options);
+
+        if (loops is null || loops.Count == 0)
+        {
+            return false;
+        }
+
+        IList<BoundarySegment>? bestLoop = null;
+        double bestArea = 0;
+
+        foreach (IList<BoundarySegment> loop in loops)
+        {
+            double area = Math.Abs(ComputeBoundaryLoopArea(loop));
+
+            if (area > bestArea)
+            {
+                bestArea = area;
+                bestLoop = loop;
+            }
+        }
+
+        if (bestLoop is null)
+        {
+            return false;
+        }
+
+        polygon = TessellateBoundaryLoop(bestLoop);
+        return polygon.Count >= 3;
+    }
+
+
+    private static List<XYZ> TessellateBoundaryLoop(IList<BoundarySegment> loop)
+    {
+        var points = new List<XYZ>();
+
+        foreach (BoundarySegment segment in loop)
+        {
+            IList<XYZ> tessellated = segment.GetCurve().Tessellate();
+
+            for (int idx = 0; idx < tessellated.Count - 1; idx++)
+            {
+                XYZ point = tessellated[idx];
+
+                if (points.Count == 0 || !points[^1].IsAlmostEqualTo(point))
+                {
+                    points.Add(point);
+                }
+            }
+        }
+
+        return points;
+    }
+
+
+    private static double ComputeBoundaryLoopArea(IList<BoundarySegment> loop)
+    {
+        List<XYZ> points = TessellateBoundaryLoop(loop);
+
+        if (points.Count < 3)
+        {
+            return 0;
+        }
+
+        double area = 0;
+
+        for (int idx = 0; idx < points.Count; idx++)
+        {
+            XYZ current = points[idx];
+            XYZ next = points[(idx + 1) % points.Count];
+            area += (current.X * next.Y) - (next.X * current.Y);
+        }
+
+        return area / 2.0;
+    }
+
+
+    private static bool IsInRoom(Room room, XYZ point) => IsPointInRoom(room, point);
+
+
+    /// <summary>Точка принадлежит помещению <paramref name="room"/> (через <c>GetRoomAtPoint</c>).</summary>
+    public static bool IsPointInRoom(Room room, XYZ point)
     {
         if (room is null)
         {

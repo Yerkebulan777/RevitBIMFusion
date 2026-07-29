@@ -1,3 +1,4 @@
+using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Architecture;
@@ -12,10 +13,9 @@ namespace AutoDimensionModule.Services;
 public static class RoomDimensionService
 {
     private const int MinReferences = 2;
-    private const double EndpointGapMm = 200.0;
     private const double PerpendicularTolerance = 1e-6;
 
-    private static readonly double _endpointGap = UnitManager.MmToFoot(EndpointGapMm);
+    private static readonly double _endpointGap = UnitManager.MmToFoot(PlanDimensionThresholds.EndpointGapMm);
 
     private static readonly SpatialElementBoundaryOptions _boundaryOptions = new()
     {

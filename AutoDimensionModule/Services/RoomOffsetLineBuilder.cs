@@ -1,4 +1,5 @@
 using Autodesk.Revit.DB;
+using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
@@ -7,9 +8,7 @@ namespace AutoDimensionModule.Services;
 
 public static class RoomOffsetLineBuilder
 {
-    private const double RoomOffsetMm = 750.0;
-
-    private static readonly double _offsetDistance = UnitManager.MmToFoot(RoomOffsetMm);
+    private static readonly double _offsetDistance = UnitManager.MmToFoot(PlanDimensionThresholds.RoomOffsetMm);
 
     public static List<RoomOffsetLineCandidate> Build(IReadOnlyList<RoomBoundarySegment> boundaries, ILogger? logger = null)
     {
@@ -53,7 +52,13 @@ public static class RoomOffsetLineBuilder
 
         // Внутрь определяем топологически (IsPointInRoom), а не по центроиду:
         // для Г/П-образных помещений центроид лежит вне контура или не на той стороне сегмента.
-        XYZ inwardNormal = GeometryHelper.ResolveRoomSideNormal(segment, boundary.Room, boundary.RoomCentroid, logger);
+        XYZ inwardNormal = GeometryHelper.ResolveRoomSideNormal(
+            segment,
+            boundary.Room,
+            boundary.RoomCentroid,
+            logger,
+            PlanDimensionThresholds.RoomInteriorStepMm,
+            PlanDimensionThresholds.RoomSideProbeMm);
 
         double wallPerpCoord = mid.DotProduct(inwardNormal);
         double perpOffset = wallPerpCoord + _offsetDistance;

@@ -19,6 +19,8 @@ public sealed class PlanDimensionCoordinator(ILogger logger, PlanDimensionOption
 
         logger.LogInformation("=== Auto Dimension: {View}, level={Level} ===", view.Name, view.GenLevel?.Name);
 
+        GeometryHelper.ClearRoomPolygonCache();
+
         IList<Element> collected = PlanViewElementCollector.CollectAndPrepare(doc, view, logger);
 
         logger.LogInformation("Шаг 0: собрано элементов={Count}", collected.Count);
@@ -78,19 +80,16 @@ public sealed class PlanDimensionCoordinator(ILogger logger, PlanDimensionOption
     }
 
 
-    private const double MinBoundaryMm = 100.0;
-    private const double CollinearMergeMm = 100.0;
-
-
     private void DrawDebugGeometry(
         Document doc,
         View view,
         IReadOnlyList<RoomBoundarySegment> boundaries)
     {
         logger.LogInformation(
-            "Шаг 2d: отладочные линии, сегментов={Total}, смещение={OffsetMm} мм",
+            "Шаг 2d: отладочные линии, сегментов={Total}, смещение={OffsetMm} мм, merge={MergeMm} мм",
             boundaries.Count,
-            PlanDebugLineHelper.DebugBoundaryOffsetMm);
+            PlanDimensionThresholds.DebugBoundaryOffsetMm,
+            PlanDimensionThresholds.FinishBoundaryMergeMm);
 
         // Детерминированный индекс помещения — порядок первого появления в boundaries
         // (обход коллектора стабилен). Стабильный цвет между запусками без зависимости от API ElementId.
@@ -103,13 +102,13 @@ public sealed class PlanDimensionCoordinator(ILogger logger, PlanDimensionOption
             }
         }
 
-        var offsetLines = new List<(Line OffsetLine, XYZ InwardHint, int RoomIndex)>();
+        var offsetLines = new List<(Line OffsetLine, Room Room)>();
         int skippedShort = 0;
         int skippedOffset = 0;
 
         foreach (RoomBoundarySegment boundary in boundaries)
         {
-            if (UnitManager.FootToMm(boundary.Segment.Length) < MinBoundaryMm)
+            if (UnitManager.FootToMm(boundary.Segment.Length) < PlanDimensionThresholds.MinBoundarySegmentMm)
             {
                 skippedShort++;
                 continue;
@@ -122,33 +121,17 @@ public sealed class PlanDimensionCoordinator(ILogger logger, PlanDimensionOption
                 continue;
             }
 
-            // Hint внутрь (топологически, IsPointInRoom) → знак перпендикуляра сонаправлен
-            // стороне помещения, поэтому MaxSide = самая удалённая от стены линия. Центроид
-            // ненадёжен для Г/П-образных помещений (лежит вне контура).
-            XYZ inwardNormal = GeometryHelper.ResolveRoomSideNormal(boundary.Segment, boundary.Room, boundary.RoomCentroid, logger);
-            offsetLines.Add((offsetLine, inwardNormal, roomOrder[boundary.Room.Id]));
+            offsetLines.Add((offsetLine, boundary.Room));
         }
 
-        // Группы коллинеарных / почти коллинеарных линий (Δperp ≤ 100 мм, gap вдоль оси ≤ 100 мм).
-        // MaxSide → объединённая линия по самой удалённой от границы (offset максимальный внутрь).
-        List<MergeableLineSegment<int>> mergeable = offsetLines
-            .Select(item => ParallelLineMerger.CreateSegment(item.OffsetLine, item.InwardHint, item.RoomIndex))
-            .ToList();
-
-        List<MergedLineGroup<int>> groups = ParallelLineMerger.Merge(
-            mergeable,
-            CollinearMergeMm,
-            CollinearMergeMm,
-            MergedLinePosition.MaxSide);
+        List<MergedLineGroup<Room>> groups = RoomLineMerger.MergeDebugOffsetLines(offsetLines, logger);
 
         int drawn = 0;
         int skippedDraw = 0;
 
-        foreach (MergedLineGroup<int> group in groups)
+        foreach (MergedLineGroup<Room> group in groups)
         {
-            // Цвет по помещению: у группы коллинеарных линий берём преобладающий индекс комнаты —
-            // наглядно видно, для каких помещений сторона определена неверно.
-            int roomIndex = DominantRoomIndex(group.Payloads);
+            int roomIndex = DominantRoomIndex(group.Payloads, roomOrder);
             Color color = PlanDebugLineHelper.GetRoomColor(roomIndex);
 
             if (PlanDebugLineHelper.TryDraw(
@@ -173,14 +156,14 @@ public sealed class PlanDimensionCoordinator(ILogger logger, PlanDimensionOption
             drawn,
             groups.Count,
             groups.Count,
-            MinBoundaryMm,
+            PlanDimensionThresholds.MinBoundarySegmentMm,
             skippedShort);
 
         if (skippedShort + skippedOffset + skippedDraw > 0)
         {
             logger.LogWarning(
                 "Пропуск: короткие<{MinMm}={Short}, offset={OffsetFailed}, DetailLine={DrawFailed}",
-                MinBoundaryMm,
+                PlanDimensionThresholds.MinBoundarySegmentMm,
                 skippedShort,
                 skippedOffset,
                 skippedDraw);
@@ -189,14 +172,15 @@ public sealed class PlanDimensionCoordinator(ILogger logger, PlanDimensionOption
 
 
     /// <summary>Преобладающий индекс комнаты в группе коллинеарных сегментов (для цвета).</summary>
-    private static int DominantRoomIndex(IReadOnlyList<int> roomIndices)
+    private static int DominantRoomIndex(IReadOnlyList<Room> rooms, Dictionary<ElementId, int> roomOrder)
     {
         var counts = new Dictionary<int, int>();
         int bestIndex = 0;
         int bestCount = 0;
 
-        foreach (int idx in roomIndices)
+        foreach (Room room in rooms)
         {
+            int idx = roomOrder[room.Id];
             counts.TryGetValue(idx, out int count);
             count++;
             counts[idx] = count;
