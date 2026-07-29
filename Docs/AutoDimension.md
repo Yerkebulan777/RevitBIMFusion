@@ -83,6 +83,8 @@ Grid + flood-fill «снаружи». Периметрная стена отли
 
 **Полигон-с-дырами.** `RegisterRoomPolygon` регистрирует **все** contour-loops из `ExporterIFCUtils.GetRoomBoundaryAsCurveLoopArray` (не только внешний по площади): внешний нормализуется в CCW, внутренние («дыры» — свободностоящие колонны в помещении дают отдельный inner loop, а не выемку во внешнем) — в CW. Тогда interior помещения остаётся **слева от обхода любого контура**, и `IsPointInsidePolygon(point, loops)` — чётность по XOR результатов на каждом loop (эквивалентно ray-casting по объединённым рёбрам, ориентация роли не играет). До этого фикса регистрировался только внешний loop — сегменты вокруг колонн не находили ребра (`polygonMiss`) и уходили в шаткий `GetRoomAtPoint`-fallback без перепроверки.
 
+Ориентация (внешний CCW / дыры CW) — общий приватный `NormalizeLoopsAsPolygonWithHoles`, используется и `RegisterRoomPolygon` (contour-loops из IFC), и fallback-путём `TryBuildRoomBoundaryLoops` (`room.GetBoundarySegments`, когда `RegisterRoomPolygon` не вызывался) — одна реализация, а не две независимые копии.
+
 **Отладка (временно).** `PlanDimensionOptions.UseDebugLines = true` — `PlanDebugGeometryService.Draw`
 рисует `DetailLine` (merge-сегменты finish, смещённые на `RoomOffsetMm` внутрь):
 

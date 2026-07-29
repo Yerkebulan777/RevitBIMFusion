@@ -121,18 +121,31 @@ public static class GeometryHelper
             }
         }
 
-        if (dedupedLoops.Count == 0)
+        NormalizeLoopsAsPolygonWithHoles(dedupedLoops);
+        _roomPolygonCache[room.Id] = dedupedLoops;
+    }
+
+
+    /// <summary>
+    /// Ориентация под polygon-with-holes: внешний контур (наибольшая площадь) — CCW,
+    /// остальные («дыры» — колонны и т.п.) — CW. Interior остаётся слева от обхода любого контура.
+    /// </summary>
+    private static void NormalizeLoopsAsPolygonWithHoles(List<List<XYZ>> loops)
+    {
+        if (loops.Count == 0)
         {
-            _roomPolygonCache[room.Id] = [];
             return;
         }
 
+        var signedAreas = new double[loops.Count];
         int outerIndex = 0;
-        double bestArea = Math.Abs(ComputePolygonSignedArea(dedupedLoops[0]));
+        double bestArea = 0;
 
-        for (int idx = 1; idx < dedupedLoops.Count; idx++)
+        for (int idx = 0; idx < loops.Count; idx++)
         {
-            double area = Math.Abs(ComputePolygonSignedArea(dedupedLoops[idx]));
+            double signedArea = ComputePolygonSignedArea(loops[idx]);
+            signedAreas[idx] = signedArea;
+            double area = Math.Abs(signedArea);
 
             if (area > bestArea)
             {
@@ -141,19 +154,16 @@ public static class GeometryHelper
             }
         }
 
-        for (int idx = 0; idx < dedupedLoops.Count; idx++)
+        for (int idx = 0; idx < loops.Count; idx++)
         {
-            List<XYZ> polygon = dedupedLoops[idx];
             bool shouldBeCcw = idx == outerIndex;
-            bool isCcw = ComputePolygonSignedArea(polygon) > 0;
+            bool isCcw = signedAreas[idx] > 0;
 
             if (isCcw != shouldBeCcw)
             {
-                polygon.Reverse();
+                loops[idx].Reverse();
             }
         }
-
-        _roomPolygonCache[room.Id] = dedupedLoops;
     }
 
 
@@ -550,27 +560,15 @@ public static class GeometryHelper
         }
 
         var tessellatedLoops = new List<List<XYZ>>(boundaryLoops.Count);
-        int outerIndex = 0;
-        double bestArea = 0;
 
         foreach (IList<BoundarySegment> loop in boundaryLoops)
         {
             List<XYZ> points = TessellateBoundaryLoop(loop);
 
-            if (points.Count < 3)
+            if (points.Count >= 3)
             {
-                continue;
+                tessellatedLoops.Add(points);
             }
-
-            double area = Math.Abs(ComputePolygonSignedArea(points));
-
-            if (area > bestArea)
-            {
-                bestArea = area;
-                outerIndex = tessellatedLoops.Count;
-            }
-
-            tessellatedLoops.Add(points);
         }
 
         if (tessellatedLoops.Count == 0)
@@ -578,19 +576,7 @@ public static class GeometryHelper
             return false;
         }
 
-        // Внешний контур CCW, «дыры» — CW (см. RegisterRoomPolygon).
-        for (int idx = 0; idx < tessellatedLoops.Count; idx++)
-        {
-            List<XYZ> polygon = tessellatedLoops[idx];
-            bool shouldBeCcw = idx == outerIndex;
-            bool isCcw = ComputePolygonSignedArea(polygon) > 0;
-
-            if (isCcw != shouldBeCcw)
-            {
-                polygon.Reverse();
-            }
-        }
-
+        NormalizeLoopsAsPolygonWithHoles(tessellatedLoops);
         loops = tessellatedLoops;
         return true;
     }
@@ -616,28 +602,6 @@ public static class GeometryHelper
         }
 
         return points;
-    }
-
-
-    private static double ComputeBoundaryLoopArea(IList<BoundarySegment> loop)
-    {
-        List<XYZ> points = TessellateBoundaryLoop(loop);
-
-        if (points.Count < 3)
-        {
-            return 0;
-        }
-
-        double area = 0;
-
-        for (int idx = 0; idx < points.Count; idx++)
-        {
-            XYZ current = points[idx];
-            XYZ next = points[(idx + 1) % points.Count];
-            area += (current.X * next.Y) - (next.X * current.Y);
-        }
-
-        return area / 2.0;
     }
 
 
