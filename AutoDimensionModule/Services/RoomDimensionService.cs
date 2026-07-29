@@ -64,7 +64,7 @@ public static class RoomDimensionService
 
         logger?.LogInformation("Шаг 2d итог: {Created}/{Total}", created, mergedLines.Count);
 
-        if (skippedFewRefs + skippedZeroLength + skippedApi > 0)
+        if ((skippedFewRefs + skippedZeroLength + skippedApi) > 0)
         {
             logger?.LogWarning(
                 "Пропуск: длина=0={ZeroLength}, refs<{MinReferences}={FewRefs}, API={ApiFailed}",
