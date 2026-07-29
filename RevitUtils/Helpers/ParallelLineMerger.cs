@@ -177,64 +177,31 @@ public static class ParallelLineMerger
 
 
     /// <summary>
-    /// Выбирает перпендикулярное смещение объединённой линии: max среди кандидатов,
-    /// для которых проба вдоль <paramref name="perpendicular"/> попадает в одно из помещений.
+    /// Finish-линия merge-группы, ближайшая к interior помещения (max mid·inwardNormal).
     /// </summary>
-    public static double ResolveRoomSidePerpOffset(
-        XYZ direction,
-        XYZ perpendicular,
-        double alongMin,
-        double alongMax,
-        IReadOnlyList<double> perpOffsets,
-        double elevation,
-        IReadOnlyList<Room> rooms,
-        IReadOnlyList<XYZ?>? centroidHints,
-        double interiorStepMm,
-        double polygonProbeMm,
-        ILogger? logger = null)
+    public static double ResolveInnermostPerpOffset(
+        IReadOnlyList<Line> sourceSegments,
+        XYZ inwardNormal)
     {
-        if (perpOffsets.Count == 0)
+        if (sourceSegments.Count == 0)
         {
-            throw new ArgumentException("At least one offset is required.", nameof(perpOffsets));
+            throw new ArgumentException("At least one segment is required.", nameof(sourceSegments));
         }
 
-        if (rooms.Count == 0)
-        {
-            throw new ArgumentException("At least one room is required.", nameof(rooms));
-        }
+        double bestInward = double.NegativeInfinity;
+        double chosen = sourceSegments[0].Evaluate(0.5, true).DotProduct(inwardNormal);
 
-        List<double> distinctOffsets = [.. perpOffsets.Distinct().OrderByDescending(offset => offset)];
-
-        foreach (double offset in distinctOffsets)
+        foreach (Line segment in sourceSegments)
         {
-            if (IsOffsetTowardRooms(
-                    direction,
-                    perpendicular,
-                    alongMin,
-                    alongMax,
-                    offset,
-                    elevation,
-                    rooms,
-                    interiorStepMm))
+            XYZ mid = segment.Evaluate(0.5, true);
+            double inward = mid.DotProduct(inwardNormal);
+
+            if (inward > bestInward)
             {
-                return offset;
+                bestInward = inward;
+                chosen = inward;
             }
         }
-
-        double min = perpOffsets.Min();
-        double max = perpOffsets.Max();
-        Line fallbackSegment = BuildSegment(direction, perpendicular, alongMin, alongMax, max, elevation);
-        XYZ inwardNormal = GeometryHelper.ResolveRoomSideNormal(
-            fallbackSegment,
-            rooms[0],
-            logger,
-            interiorStepMm,
-            polygonProbeMm);
-        double chosen = inwardNormal.DotProduct(perpendicular) >= 0 ? max : min;
-
-        logger?.LogWarning(
-            "ResolveRoomSidePerpOffset: IsPointInRoom не подтвердил сторону → fallback perp={PerpMm:F0} мм",
-            UnitManager.FootToMm(chosen));
 
         return chosen;
     }
@@ -324,39 +291,30 @@ public static class ParallelLineMerger
         double alongMin = group.Min(item => item.AlongMin);
         double alongMax = group.Max(item => item.AlongMax);
         double elevation = first.Segment.GetEndPoint(0).Z;
+        Room room = roomSide.GetRoom(first.Payload);
 
-        var rooms = new List<Room>();
-        var centroidHints = new List<XYZ?>();
-
-        foreach (MergeableLineSegment<T> item in group)
-        {
-            Room room = roomSide.GetRoom(item.Payload);
-
-            if (rooms.Any(existing => existing.Id == room.Id))
-            {
-                continue;
-            }
-
-            rooms.Add(room);
-            centroidHints.Add(roomSide.GetCentroidHint?.Invoke(item.Payload));
-        }
-
-        double mergedPerpOffset = ResolveRoomSidePerpOffset(
+        Line rep = BuildSegment(
             first.Direction,
             first.Perpendicular,
             alongMin,
             alongMax,
-            [.. group.Select(item => item.PerpOffset)],
-            elevation,
-            rooms,
-            centroidHints,
+            (group.Min(item => item.PerpOffset) + group.Max(item => item.PerpOffset)) / 2.0,
+            elevation);
+
+        XYZ inwardNormal = GeometryHelper.ResolveRoomSideNormal(
+            rep,
+            room,
+            logger,
             roomSide.RoomInteriorStepMm,
-            roomSide.RoomPolygonProbeMm,
-            logger);
+            roomSide.RoomPolygonProbeMm);
+
+        double mergedPerpOffset = ResolveInnermostPerpOffset(
+            [.. group.Select(item => item.Segment)],
+            inwardNormal);
 
         Line mergedSegment = BuildSegment(
             first.Direction,
-            first.Perpendicular,
+            inwardNormal,
             alongMin,
             alongMax,
             mergedPerpOffset,
@@ -364,38 +322,12 @@ public static class ParallelLineMerger
 
         return new MergedLineGroup<T>(
             first.Direction,
-            first.Perpendicular,
+            inwardNormal,
             mergedPerpOffset,
             alongMin,
             alongMax,
             mergedSegment,
             group.Select(item => item.Payload).ToList());
-    }
-
-
-    private static bool IsOffsetTowardRooms(
-        XYZ direction,
-        XYZ perpendicular,
-        double alongMin,
-        double alongMax,
-        double perpOffset,
-        double elevation,
-        IReadOnlyList<Room> rooms,
-        double interiorStepMm)
-    {
-        Line segment = BuildSegment(direction, perpendicular, alongMin, alongMax, perpOffset, elevation);
-        XYZ mid = segment.Evaluate(0.5, true);
-        XYZ probe = mid + perpendicular.Normalize() * UnitManager.MmToFoot(interiorStepMm);
-
-        foreach (Room room in rooms)
-        {
-            if (GeometryHelper.IsPointInsideRoomInterior(room, probe))
-            {
-                return true;
-            }
-        }
-
-        return false;
     }
 
 

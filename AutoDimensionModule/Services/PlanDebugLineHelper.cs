@@ -1,8 +1,6 @@
 using Autodesk.Revit.DB;
-using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using Microsoft.Extensions.Logging;
-using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
@@ -10,8 +8,6 @@ namespace AutoDimensionModule.Services;
 public static class PlanDebugLineHelper
 {
     public const int DefaultWeight = 5;
-
-    private static readonly double _offsetDistance = UnitManager.MmToFoot(PlanDimensionThresholds.RoomOffsetMm);
 
     /// <summary>Палитра отладочных цветов: по одному на помещение (индекс — детерминированный порядок комнат).</summary>
     private static readonly Color[] _roomPalette =
@@ -87,32 +83,8 @@ public static class PlanDebugLineHelper
     }
 
 
-    public static Line? TryOffsetSegmentInward(RoomBoundarySegment boundary, ILogger? logger = null)
-    {
-        Line segment = boundary.Segment;
-        XYZ start = segment.GetEndPoint(0);
-        XYZ end = segment.GetEndPoint(1);
-        XYZ delta = end - start;
-
-        if (delta.IsZeroLength())
-        {
-            return null;
-        }
-
-        XYZ mid = segment.Evaluate(0.5, true);
-
-        // Внутрь определяем топологически (IsPointInRoom), а не по центроиду — см. RoomOffsetLineBuilder.
-        XYZ inwardNormal = GeometryHelper.ResolveRoomSideNormal(
-            segment,
-            boundary.Room,
-            logger,
-            PlanDimensionThresholds.RoomInteriorStepMm,
-            PlanDimensionThresholds.RoomPolygonProbeMm);
-
-        XYZ offset = inwardNormal * _offsetDistance;
-
-        return Line.CreateBound(start + offset, end + offset);
-    }
+    public static Line? TryOffsetSegmentInward(RoomBoundarySegment boundary, ILogger? logger = null) =>
+        RoomOffsetLineBuilder.TryBuildOffsetLine(boundary, logger);
 
 
     private static Line ProjectToViewPlane(Line line, View view)

@@ -16,8 +16,7 @@ flowchart LR
   B --> C[Selection.SetElementIds]
   R[RoomBoundaryCollector.GetRoomsOnLevel] --> D[RoomBoundaryCollector.Collect]
   D --> E[RoomOffsetLineBuilder]
-  E --> F[RoomOffsetLineMerger]
-  F --> G[RoomDimensionService]
+  E --> G[RoomDimensionService]
 ```
 
 `PerimeterElementFinder` использует модульный `GridFloodFill` (сетка занятости + BFS «снаружи»).
@@ -65,44 +64,32 @@ Grid + flood-fill «снаружи». Периметрная стена отли
 
 Помещения: `RoomBoundaryCollector.GetRoomsOnLevel(view)` — doc-wide по `GenLevel`, не view-scoped;
 `Room` с `LocationPoint` и `Area > 0` (неразмещённые и Not Enclosed отбрасываются).
-Далее: finish-контур (`ExporterIFCUtils.GetRoomBoundaryAsCurveLoopArray`, `cleanCurves`) →
-отступ **300 мм** → merge → `NewDimension` (см. таблицу подшагов).
+Далее: finish-контур → **единственный merge** (300 мм, линия ближе к interior) → смещение **300 мм** внутрь → `NewDimension`.
 
 | Подшаг | Класс | Действие |
 |--------|-------|----------|
-| 2a | `RoomBoundaryCollector` | IFC-контур + `ElementId`; merge коллинеарных finish-границ через `RoomLineMerger` (300 мм) |
-| 2b | `RoomOffsetLineBuilder` | `ResolveRoomSideNormal`: CCW winding → `IsPointInsidePolygon` ±150 мм → fallback `GetRoomAtPoint` 50→100→150 мм |
-| 2c | `RoomOffsetLineMerger` | объединение offset-цепочек через `RoomLineMerger` (500 мм) |
-| 2d | `RoomDimensionService` | `EvaluateChain` + `NewDimension` (production) |
-| 2d′ | `PlanDebugGeometryService` | отладка: offset + merge + `DetailLine` (`PlanDebugLineHelper`) |
+| 2a | `RoomBoundaryCollector` | IFC-контур + merge коллинеарных finish-границ (`RoomLineMerger`, 300 мм, per room); объединённая линия — **ближе к interior** (`ResolveInnermostPerpOffset`) |
+| 2b | `RoomOffsetLineBuilder` | после merge: `ResolveRoomSideNormal` → смещение `RoomOffsetMm` внутрь (без повторного merge) |
+| 2c | `RoomDimensionService` | `EvaluateChain` + `NewDimension` (production) |
+| 2c′ | `PlanDebugGeometryService` | отладка: тот же offset через `RoomOffsetLineBuilder` + `DetailLine` |
 
-**Отладка (временно).** `PlanDimensionOptions.UseDebugLines = true` (по умолчанию) — `PlanDebugGeometryService.Draw`
-рисует `DetailLine` (границы после merge, смещённые на `RoomOffsetMm` внутрь помещения):
+**Отладка (временно).** `PlanDimensionOptions.UseDebugLines = true` — `PlanDebugGeometryService.Draw`
+рисует `DetailLine` (merge-сегменты finish, смещённые на `RoomOffsetMm` внутрь):
 
-- сегменты короче `100 мм` (`MinBoundaryMm`) — **не рисуются**;
-- коллинеарные / почти коллинеарные (Δperp и gap ≤ `FinishBoundaryMergeMm` = 300 мм)
-  объединяются через `RoomLineMerger.MergeDebugOffsetLines`;
-- объединённая линия строится **со стороны помещения** (`ParallelLineMerger.MergeTowardRoomSide` + проба `IsPointInRoom`);
-- **цвет линии — по помещению** (`PlanDebugLineHelper.GetRoomColor`): 8-цветная палитра, индекс = детерминированный
-  порядок комнат (по первому появлению в `boundaries`), у группы коллинеарных — преобладающее помещение.
-  Наглядно видно, для каких помещений сторона определена неверно.
+- сегменты короче `100 мм` — **не рисуются**;
+- merge finish выполняется **один раз** в `RoomBoundaryCollector`; offset — без повторного merge;
+- **цвет линии — по помещению** (`PlanDebugLineHelper.GetRoomColor`).
 
 Production: `PlanDimensionOptions.Production`.
 
 **Логирование.** Каждый шаг конвейера пишет строку `Шаг N: …`; каждая цепочка —
 `Цепочка #i: L=… mm, refs=…, segs=…, rooms=…, perp=… mm`. Пропуски: `refs<2`, `длина=0`, `API`.
 
-**Merge** (`RoomLineMerger` → `ParallelLineMerger.MergeTowardRoomSide` + `IsPointInRoom`):
+**Merge** (`RoomLineMerger` → `ParallelLineMerger.MergeTowardRoomSide` + `ResolveInnermostPerpOffset`):
 
 | Место | Порог Δperp / gap | Сторона объединённой линии |
 |-------|-------------------|----------------------------|
-| Finish-границы (`RoomBoundaryCollector`) | ≤ 300 мм | внутрь помещения (полигон контура) |
-| Отладочные offset-линии (`PlanDebugGeometryService`) | ≤ 300 мм | внутрь помещения (полигон контура) |
-| Линии отступа 300 мм (`RoomOffsetLineMerger`) | ≤ 500 мм | внутрь помещения (полигон контура) |
-
-Merge и offset выполняются **изолированно по каждому помещению** (без cross-room merge).
-
-Cross-room merge **отключён** — линии соседних помещений не объединяются.
+| Finish-границы (`RoomBoundaryCollector`, per room) | ≤ 300 мм | finish-линия **ближе к interior**; затем offset |
 
 **Ограничения v1:** ссылки только с `Wall`; `OST_RoomSeparationLines` — в геометрии линии, без `Reference`.
 Повторный запуск создаёт дубликаты размеров.
@@ -167,8 +154,7 @@ Cross-room merge **отключён** — линии соседних помещ
 | Приор. | Задача | Где | Суть исправления |
 |--------|--------|-----|------------------|
 | 🔴 P0 | Выбор interior-грани по геометрии | `RoomDimensionService.TryPickInteriorFace`, `TryFirstFace` | Не `GetSideFaces(layer)[0]`. Итерировать solid-грани с `Options.ComputeReferences = true`, выбирать **ближайшую** к центроиду помещения планарную грань с нормалью ∥ оси стены (как `GetClosestFace` в Building Coder). |
-| 🔴 P0 | Одна цепочка на направление на комнату | `RoomOffsetLineBuilder` / `RoomOffsetLineMerger` или фильтр перед 2d | Сейчас прямоугольная комната даёт 4 кандидата (по сегменту стены) → до 2 горизонтальных и 2 вертикальных линий на один пролёт. Оставлять **одну** цепочку на каноническое направление (`CanonicalGridDirection`): например, с `max(perpOffset)` среди сегментов с одинаковым `Direction` внутри комнаты. |
-| 🟡 P1 | Cross-room merge без требования `InwardNormal` | `RoomOffsetLineMerger.CanMerge` | Для соседних комнат через ⊥-перегородку разрешить merge при противоположных нормалях, если общая перегородка подтверждена (`RoomsAdjacentViaPerpendicularPartition`) и Δ `perpOffset` ≤ `OffsetLineMergeThresholdMm`. |
+| 🔴 P0 | Одна цепочка на направление на комнату | `RoomLineMerger` / фильтр после merge | Прямоугольная комната может давать несколько merge-сегментов на одно каноническое направление — оставлять одну цепочку на `CanonicalGridDirection`. |
 | 🟡 P1 | Дуговые / криволинейные стены | `RoomDimensionService` (refs) | IFC-контур уже тесселирует дуги; для refs — грань по геометрии или `FindReferencesByDirection`. |
 | 🟡 P1 | Линии разделения помещений | `RoomDimensionService.CollectReferences` | Варианты: `DetailCurve` на finish-линии + endpoint refs; или `SpatialElementGeometryCalculator`; или пропуск с явным логом `Info`, а не только `Debug`. |
 | 🟢 P2 | `FindReferencesByDirection` как альтернатива | новый helper или внутри `CollectReferences` | Луч по offset-линии перпендикулярно направлению цепочки → стабильные refs на ближайших гранях (Revit SDK / Building Coder). |
@@ -260,7 +246,6 @@ Cross-room merge **отключён** — линии соседних помещ
 - [`AutoDimensionModule/Services/PlanViewElementCollector.cs`](../AutoDimensionModule/Services/PlanViewElementCollector.cs)
 - [`AutoDimensionModule/Services/RoomBoundaryCollector.cs`](../AutoDimensionModule/Services/RoomBoundaryCollector.cs)
 - [`AutoDimensionModule/Services/RoomOffsetLineBuilder.cs`](../AutoDimensionModule/Services/RoomOffsetLineBuilder.cs)
-- [`AutoDimensionModule/Services/RoomOffsetLineMerger.cs`](../AutoDimensionModule/Services/RoomOffsetLineMerger.cs)
 - [`RevitUtils/Helpers/ParallelLineMerger.cs`](../RevitUtils/Helpers/ParallelLineMerger.cs)
 - [`AutoDimensionModule/Services/PlanDebugGeometryService.cs`](../AutoDimensionModule/Services/PlanDebugGeometryService.cs)
 - [`AutoDimensionModule/Services/RoomDimensionService.cs`](../AutoDimensionModule/Services/RoomDimensionService.cs)

@@ -56,15 +56,14 @@ public sealed class PlanDimensionCoordinator(ILogger logger, PlanDimensionOption
                     }
                     else
                     {
-                        List<RoomOffsetLineCandidate> candidates = RoomOffsetLineBuilder.Build(boundaries, logger);
-                        List<RoomMergedOffsetLine> merged = RoomOffsetLineMerger.Merge(candidates, logger);
+                        List<RoomMergedOffsetLine> chains = RoomOffsetLineBuilder.Build(boundaries, logger);
 
-                        if (merged.Count == 0 && candidates.Count > 0)
+                        if (chains.Count == 0 && boundaries.Count > 0)
                         {
-                            logger.LogWarning("Merge: 0 цепочек из {CandidateCount} кандидатов", candidates.Count);
+                            logger.LogWarning("Offset: 0 цепочек из {BoundaryCount} merge-сегментов", boundaries.Count);
                         }
 
-                        _ = RoomDimensionService.CreateChains(doc, view, merged, logger);
+                        _ = RoomDimensionService.CreateChains(doc, view, chains, logger);
                     }
                 },
                 logger))

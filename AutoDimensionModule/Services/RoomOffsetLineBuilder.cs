@@ -6,40 +6,65 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
+/// <summary>
+/// Смещение finish-линий внутрь помещения — только после единственного merge в <see cref="RoomBoundaryCollector"/>.
+/// </summary>
 public static class RoomOffsetLineBuilder
 {
     private static readonly double _offsetDistance = UnitManager.MmToFoot(PlanDimensionThresholds.RoomOffsetMm);
 
-    public static List<RoomOffsetLineCandidate> Build(IReadOnlyList<RoomBoundarySegment> boundaries, ILogger? logger = null)
+    public static List<RoomMergedOffsetLine> Build(IReadOnlyList<RoomBoundarySegment> boundaries, ILogger? logger = null)
     {
-        var candidates = new List<RoomOffsetLineCandidate>(boundaries.Count);
+        var chains = new List<RoomMergedOffsetLine>(boundaries.Count);
 
         foreach (RoomBoundarySegment boundary in boundaries)
         {
-            if (TryBuildCandidate(boundary, logger, out RoomOffsetLineCandidate? candidate))
+            if (TryBuildMergedOffsetLine(boundary, logger, out RoomMergedOffsetLine? chain))
             {
-                candidates.Add(candidate);
+                chains.Add(chain);
             }
         }
 
-        logger?.LogInformation("Шаг 2c: кандидатов={Count} (из {BoundaryCount} сегм.)", candidates.Count, boundaries.Count);
+        logger?.LogInformation(
+            "Шаг 2c: цепочек={Count} (из {BoundaryCount} merge-сегм., смещение {OffsetMm} мм)",
+            chains.Count,
+            boundaries.Count,
+            PlanDimensionThresholds.RoomOffsetMm);
 
-        if (candidates.Count == 0 && boundaries.Count > 0)
+        if (chains.Count == 0 && boundaries.Count > 0)
         {
-            logger?.LogWarning("Кандидаты линий не построены из {BoundaryCount} сегментов", boundaries.Count);
+            logger?.LogWarning("Offset-цепочки не построены из {BoundaryCount} сегментов", boundaries.Count);
         }
 
-        return candidates;
+        return chains;
     }
 
 
-    private static bool TryBuildCandidate(RoomBoundarySegment boundary, ILogger? logger, out RoomOffsetLineCandidate candidate)
+    /// <summary>Offset-линия для отладки (тот же расчёт, что production).</summary>
+    public static Line? TryBuildOffsetLine(RoomBoundarySegment boundary, ILogger? logger = null)
     {
-        candidate = null!;
+        if (!TryBuildMergedOffsetLine(boundary, logger, out RoomMergedOffsetLine? chain))
+        {
+            return null;
+        }
 
-        Line segment = boundary.Segment;
-        XYZ start = segment.GetEndPoint(0);
-        XYZ end = segment.GetEndPoint(1);
+        XYZ start = (chain.Direction * chain.AlongMin) + (chain.InwardNormal * chain.MergedPerpOffset);
+        XYZ end = (chain.Direction * chain.AlongMax) + (chain.InwardNormal * chain.MergedPerpOffset);
+
+        return start.IsAlmostEqualTo(end) ? null : Line.CreateBound(start, end);
+    }
+
+
+    private static bool TryBuildMergedOffsetLine(
+        RoomBoundarySegment boundary,
+        ILogger? logger,
+        out RoomMergedOffsetLine chain)
+    {
+        chain = null!;
+
+        Line finish = boundary.Segment;
+        XYZ start = finish.GetEndPoint(0);
+        XYZ end = finish.GetEndPoint(1);
         XYZ delta = end - start;
 
         if (delta.IsZeroLength())
@@ -47,18 +72,15 @@ public static class RoomOffsetLineBuilder
             return false;
         }
 
-        XYZ direction = VectorHelper.CanonicalGridDirection(delta);
-        XYZ mid = segment.Evaluate(0.5, true);
-
-        // Внутрь определяем топологически (IsPointInRoom), а не по центроиду:
-        // для Г/П-образных помещений центроид лежит вне контура или не на той стороне сегмента.
         XYZ inwardNormal = GeometryHelper.ResolveRoomSideNormal(
-            segment,
+            finish,
             boundary.Room,
             logger,
             PlanDimensionThresholds.RoomInteriorStepMm,
             PlanDimensionThresholds.RoomPolygonProbeMm);
 
+        XYZ direction = VectorHelper.CanonicalGridDirection(delta);
+        XYZ mid = finish.Evaluate(0.5, true);
         double wallPerpCoord = mid.DotProduct(inwardNormal);
         double perpOffset = wallPerpCoord + _offsetDistance;
 
@@ -67,15 +89,14 @@ public static class RoomOffsetLineBuilder
         double alongMin = Math.Min(alongStart, alongEnd);
         double alongMax = Math.Max(alongStart, alongEnd);
 
-        candidate = new RoomOffsetLineCandidate(
-            boundary.Room,
+        chain = new RoomMergedOffsetLine(
             direction,
             inwardNormal,
             perpOffset,
-            wallPerpCoord,
             alongMin,
             alongMax,
-            new BoundarySegmentRef(boundary.Room, boundary.BoundaryElementId, segment));
+            [new BoundarySegmentRef(boundary.Room, boundary.BoundaryElementId, finish)],
+            [boundary.Room]);
 
         return true;
     }

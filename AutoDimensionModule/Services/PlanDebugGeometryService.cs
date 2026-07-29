@@ -4,11 +4,10 @@ using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
-using RevitUtils.Models;
 
 namespace AutoDimensionModule.Services;
 
-/// <summary>Отладочная отрисовка offset-линий границ помещений на плане.</summary>
+/// <summary>Отладочная отрисовка offset-линий на плане (merge finish уже выполнен в collector).</summary>
 public static class PlanDebugGeometryService
 {
     public static PlanDebugGeometryResult Draw(
@@ -18,10 +17,9 @@ public static class PlanDebugGeometryService
         ILogger? logger = null)
     {
         logger?.LogInformation(
-            "Шаг 2d: отладочные линии, сегментов={Total}, смещение={OffsetMm} мм, merge={MergeMm} мм",
+            "Шаг 2d: отладочные линии, merge-сегментов={Total}, смещение={OffsetMm} мм",
             boundaries.Count,
-            PlanDimensionThresholds.RoomOffsetMm,
-            PlanDimensionThresholds.FinishBoundaryMergeMm);
+            PlanDimensionThresholds.RoomOffsetMm);
 
         Dictionary<ElementId, int> roomOrder = BuildRoomOrder(boundaries);
 
@@ -29,62 +27,46 @@ public static class PlanDebugGeometryService
         int skippedDraw = 0;
         int skippedShort = 0;
         int skippedOffset = 0;
-        int mergedGroupCount = 0;
 
-        foreach (IGrouping<ElementId, RoomBoundarySegment> roomBoundaries in boundaries.GroupBy(static b => b.Room.Id))
+        foreach (RoomBoundarySegment boundary in boundaries)
         {
-            Room room = roomBoundaries.First().Room;
-            var offsetLines = new List<(Line OffsetLine, Room Room)>();
-
-            foreach (RoomBoundarySegment boundary in roomBoundaries)
+            if (UnitManager.FootToMm(boundary.Segment.Length) < PlanDimensionThresholds.MinBoundarySegmentMm)
             {
-                if (UnitManager.FootToMm(boundary.Segment.Length) < PlanDimensionThresholds.MinBoundarySegmentMm)
-                {
-                    skippedShort++;
-                    continue;
-                }
-
-                Line? offsetLine = PlanDebugLineHelper.TryOffsetSegmentInward(boundary, logger);
-                if (offsetLine is null)
-                {
-                    skippedOffset++;
-                    continue;
-                }
-
-                offsetLines.Add((offsetLine, room));
+                skippedShort++;
+                continue;
             }
 
-            List<MergedLineGroup<Room>> groups = RoomLineMerger.MergeDebugOffsetLines(offsetLines, logger);
-            mergedGroupCount += groups.Count;
+            Line? offsetLine = RoomOffsetLineBuilder.TryBuildOffsetLine(boundary, logger);
+            if (offsetLine is null)
+            {
+                skippedOffset++;
+                continue;
+            }
 
-            int roomIndex = roomOrder[room.Id];
+            int roomIndex = roomOrder[boundary.Room.Id];
             Color color = PlanDebugLineHelper.GetRoomColor(roomIndex);
 
-            foreach (MergedLineGroup<Room> group in groups)
+            if (PlanDebugLineHelper.TryDraw(
+                    doc,
+                    view,
+                    offsetLine,
+                    color,
+                    PlanDebugLineHelper.DefaultWeight,
+                    logger,
+                    "Граница помещения"))
             {
-                if (PlanDebugLineHelper.TryDraw(
-                        doc,
-                        view,
-                        group.MergedSegment,
-                        color,
-                        PlanDebugLineHelper.DefaultWeight,
-                        logger,
-                        "Граница помещения"))
-                {
-                    drawn++;
-                }
-                else
-                {
-                    skippedDraw++;
-                }
+                drawn++;
+            }
+            else
+            {
+                skippedDraw++;
             }
         }
 
         logger?.LogInformation(
-            "Шаг 2d итог: {Created}/{Total} (merge→{Merged} групп), коротких<{MinMm}={Short}",
+            "Шаг 2d итог: {Created}/{Total}, коротких<{MinMm}={Short}",
             drawn,
-            mergedGroupCount,
-            mergedGroupCount,
+            boundaries.Count,
             PlanDimensionThresholds.MinBoundarySegmentMm,
             skippedShort);
 
@@ -98,7 +80,7 @@ public static class PlanDebugGeometryService
                 skippedDraw);
         }
 
-        return new PlanDebugGeometryResult(drawn, mergedGroupCount, skippedShort, skippedOffset, skippedDraw);
+        return new PlanDebugGeometryResult(drawn, boundaries.Count, skippedShort, skippedOffset, skippedDraw);
     }
 
 

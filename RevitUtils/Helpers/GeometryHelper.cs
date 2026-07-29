@@ -281,22 +281,20 @@ public static class GeometryHelper
         XYZ matchedStart = polygon[bestEdge];
         XYZ matchedEnd = polygon[(bestEdge + 1) % polygon.Count];
         XYZ matchedDir = (matchedEnd - matchedStart).Normalize();
-        var leftNormal = new XYZ(-matchedDir.Y, matchedDir.X, 0);
 
-        inwardNormal = segDir.DotProduct(matchedDir) >= 0 ? leftNormal : leftNormal.Negate();
+        // Полигон нормализован CCW ⇒ interior всегда слева от обхода ребра.
+        // Направление segment здесь не при чём: после merge оно каноническое (+X/+Y),
+        // и переворот по нему давал внешнюю нормаль на «обратных» рёбрах контура.
+        inwardNormal = new XYZ(-matchedDir.Y, matchedDir.X, 0);
 
         double step = UnitManager.MmToFoot(polygonProbeMm);
         bool plusInside = IsPointInsidePolygon(mid + (inwardNormal * step), polygon);
         bool minusInside = IsPointInsidePolygon(mid - (inwardNormal * step), polygon);
 
-        if (plusInside != minusInside)
+        // Страховка: правим знак только когда проба однозначна.
+        if (minusInside && !plusInside)
         {
-            if (!plusInside)
-            {
-                inwardNormal = inwardNormal.Negate();
-            }
-
-            return true;
+            inwardNormal = inwardNormal.Negate();
         }
 
         return true;
@@ -508,6 +506,13 @@ public static class GeometryHelper
         }
 
         polygon = TessellateBoundaryLoop(bestLoop);
+
+        // CCW — как в RegisterRoomPolygon: interior слева от обхода.
+        if (ComputePolygonSignedArea(polygon) < 0)
+        {
+            polygon.Reverse();
+        }
+
         return polygon.Count >= 3;
     }
 
