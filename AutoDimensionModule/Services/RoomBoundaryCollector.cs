@@ -11,13 +11,15 @@ namespace AutoDimensionModule.Services;
 public static class RoomBoundaryCollector
 {
     private const double BoundaryMergeThresholdMm = 50.0;
-    private const double ElementMatchToleranceMm = 200.0;
+    private const double ElementMatchToleranceMm = 300.0;
+
 
     private static readonly SpatialElementBoundaryOptions _boundaryOptions = new()
     {
         SpatialElementBoundaryLocation = SpatialElementBoundaryLocation.Finish,
         StoreFreeBoundaryFaces = true,
     };
+
 
     private static readonly double _elementMatchTolerance = UnitManager.MmToFoot(ElementMatchToleranceMm);
 
@@ -112,13 +114,8 @@ public static class RoomBoundaryCollector
                 return ParallelLineMerger.CreateSegment(segment.Segment, perpendicularHint, segment);
             })
             .ToList();
-
-        List<MergedLineGroup<RoomBoundarySegment>> groups = ParallelLineMerger.Merge(
-            mergeable,
-            BoundaryMergeThresholdMm,
-            BoundaryMergeThresholdMm,
-            MergedLinePosition.MaxSide,
-            (left, right) => left.Payload.Room.Id == right.Payload.Room.Id);
+         
+        List<MergedLineGroup<RoomBoundarySegment>> groups = ParallelLineMerger.Merge(mergeable, BoundaryMergeThresholdMm, BoundaryMergeThresholdMm, MergedLinePosition.MaxSide, (left, right) => left.Payload.Room.Id == right.Payload.Room.Id);
 
         var merged = new List<RoomBoundarySegment>(groups.Count);
 
@@ -147,8 +144,8 @@ public static class RoomBoundaryCollector
 
     private static ElementId ResolveElementId(Curve curve, IReadOnlyList<BoundarySegment> sourceSegments)
     {
-        XYZ midpoint = curve.Evaluate(0.5, true);
         ElementId bestId = ElementId.InvalidElementId;
+        XYZ midpoint = curve.Evaluate(0.5, true);
         double bestDistance = double.MaxValue;
 
         foreach (BoundarySegment segment in sourceSegments)
