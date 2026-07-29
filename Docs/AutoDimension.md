@@ -78,8 +78,8 @@ Grid + flood-fill «снаружи». Периметрная стена отли
 | 2d | `RoomDimensionService` | `EvaluateChain` + `NewDimension` (production); отладка — `PlanDimensionCoordinator` + `PlanDebugLineHelper` |
 
 **Отладка (временно).** `PlanDimensionOptions.UseDebugLines = true` (по умолчанию) — coordinator рисует
-красные `DetailLine` (границы после merge) и зелёные (offset-линии) через `PlanDebugLineHelper`;
-`RoomDimensionService.EvaluateChain` собирает refs и пишет лог. Production: `PlanDimensionOptions.Production`.
+красные `DetailLine` (границы после merge, смещённые на 500 мм внутрь помещения) через `PlanDebugLineHelper`.
+Production: `PlanDimensionOptions.Production`.
 
 **Логирование.** Каждый шаг конвейера пишет строку `Шаг N: …`; каждая цепочка —
 `Цепочка #i: L=… mm, refs=…, segs=…, rooms=…, perp=… mm`. Пропуски: `refs<2`, `длина=0`, `API`.

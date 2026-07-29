@@ -40,13 +40,6 @@ public sealed class PlanDimensionCoordinator(ILogger logger, PlanDimensionOption
         }
 
         List<RoomBoundarySegment> boundaries = RoomBoundaryCollector.Collect(rooms, logger);
-        List<RoomOffsetLineCandidate> candidates = RoomOffsetLineBuilder.Build(boundaries, logger);
-        List<RoomMergedOffsetLine> merged = RoomOffsetLineMerger.Merge(candidates, logger);
-
-        if (merged.Count == 0 && candidates.Count > 0)
-        {
-            logger.LogWarning("Merge: 0 цепочек из {CandidateCount} кандидатов", candidates.Count);
-        }
 
         string txName = _options.UseDebugLines ? "Debug dimension lines" : "Room dimensions";
 
@@ -57,10 +50,18 @@ public sealed class PlanDimensionCoordinator(ILogger logger, PlanDimensionOption
                 {
                     if (_options.UseDebugLines)
                     {
-                        DrawDebugGeometry(doc, view, boundaries, merged);
+                        DrawDebugGeometry(doc, view, boundaries);
                     }
                     else
                     {
+                        List<RoomOffsetLineCandidate> candidates = RoomOffsetLineBuilder.Build(boundaries, logger);
+                        List<RoomMergedOffsetLine> merged = RoomOffsetLineMerger.Merge(candidates, logger);
+
+                        if (merged.Count == 0 && candidates.Count > 0)
+                        {
+                            logger.LogWarning("Merge: 0 цепочек из {CandidateCount} кандидатов", candidates.Count);
+                        }
+
                         _ = RoomDimensionService.CreateChains(doc, view, merged, logger);
                     }
                 },
@@ -79,54 +80,36 @@ public sealed class PlanDimensionCoordinator(ILogger logger, PlanDimensionOption
     private void DrawDebugGeometry(
         Document doc,
         View view,
-        IReadOnlyList<RoomBoundarySegment> boundaries,
-        IReadOnlyList<RoomMergedOffsetLine> merged)
+        IReadOnlyList<RoomBoundarySegment> boundaries)
     {
-        int boundaryLines = PlanDebugLineHelper.DrawLines(
-            doc,
-            view,
-            boundaries.Select(boundary => boundary.Segment),
-            PlanDebugLineHelper.BoundaryLineColor,
-            logger,
-            "Границы помещений");
-
-        logger.LogInformation(
-            "Отладка: красных границ={Drawn}/{Total}",
-            boundaryLines,
-            boundaries.Count);
-
-        int drawnOffset = 0;
-        int skippedZeroLength = 0;
-        int skippedFewRefs = 0;
+        int drawn = 0;
+        int skippedOffset = 0;
         int skippedDraw = 0;
 
-        logger.LogInformation("Шаг 2d: отладочные линии, цепочек={Total}", merged.Count);
+        logger.LogInformation(
+            "Шаг 2d: отладочные линии, сегментов={Total}, смещение={OffsetMm} мм",
+            boundaries.Count,
+            PlanDebugLineHelper.DebugBoundaryOffsetMm);
 
-        for (int idx = 0; idx < merged.Count; idx++)
+        foreach (RoomBoundarySegment boundary in boundaries)
         {
-            RoomMergedOffsetLine mergedLine = merged[idx];
-            RoomChainEvaluation evaluation = RoomDimensionService.EvaluateChain(doc, view, mergedLine, idx, logger);
-
-            switch (evaluation.SkipReason)
+            Line? offsetLine = PlanDebugLineHelper.TryOffsetSegmentInward(boundary);
+            if (offsetLine is null)
             {
-                case RoomChainSkipReason.ZeroLength:
-                    skippedZeroLength++;
-                    continue;
-                case RoomChainSkipReason.FewReferences:
-                    skippedFewRefs++;
-                    continue;
+                skippedOffset++;
+                continue;
             }
 
             if (PlanDebugLineHelper.TryDraw(
                     doc,
                     view,
-                    evaluation.DimensionLine!,
-                    PlanDebugLineHelper.OffsetLineColor,
+                    offsetLine,
+                    PlanDebugLineHelper.BoundaryLineColor,
                     PlanDebugLineHelper.DefaultWeight,
                     logger,
-                    $"Цепочка #{idx}"))
+                    "Граница помещения"))
             {
-                drawnOffset++;
+                drawn++;
             }
             else
             {
@@ -134,14 +117,13 @@ public sealed class PlanDimensionCoordinator(ILogger logger, PlanDimensionOption
             }
         }
 
-        logger.LogInformation("Шаг 2d итог: {Created}/{Total}", drawnOffset, merged.Count);
+        logger.LogInformation("Шаг 2d итог: {Created}/{Total}", drawn, boundaries.Count);
 
-        if (skippedZeroLength + skippedFewRefs + skippedDraw > 0)
+        if (skippedOffset + skippedDraw > 0)
         {
             logger.LogWarning(
-                "Пропуск: длина=0={ZeroLength}, refs<2={FewRefs}, DetailLine={DrawFailed}",
-                skippedZeroLength,
-                skippedFewRefs,
+                "Пропуск: offset={OffsetFailed}, DetailLine={DrawFailed}",
+                skippedOffset,
                 skippedDraw);
         }
     }

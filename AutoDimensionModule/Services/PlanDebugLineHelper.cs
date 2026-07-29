@@ -1,5 +1,7 @@
 using Autodesk.Revit.DB;
+using AutoDimensionModule.Models;
 using Microsoft.Extensions.Logging;
+using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
@@ -7,9 +9,11 @@ namespace AutoDimensionModule.Services;
 public static class PlanDebugLineHelper
 {
     public const int DefaultWeight = 5;
+    public const double DebugBoundaryOffsetMm = 500.0;
 
-    public static readonly Color OffsetLineColor = new(0, 176, 0);
     public static readonly Color BoundaryLineColor = new(255, 0, 0);
+
+    private static readonly double _debugBoundaryOffset = UnitManager.MmToFoot(DebugBoundaryOffsetMm);
 
     public static int DrawLines(
         Document doc,
@@ -65,6 +69,33 @@ public static class PlanDebugLineHelper
             logger?.LogWarning(ex, "{Context}: DetailLine failed", context ?? "Debug line");
             return false;
         }
+    }
+
+
+    public static Line? TryOffsetSegmentInward(RoomBoundarySegment boundary)
+    {
+        Line segment = boundary.Segment;
+        XYZ start = segment.GetEndPoint(0);
+        XYZ end = segment.GetEndPoint(1);
+        XYZ delta = end - start;
+
+        if (delta.GetLength() < 1e-9)
+        {
+            return null;
+        }
+
+        XYZ direction = VectorHelper.CanonicalGridDirection(delta);
+        XYZ mid = segment.Evaluate(0.5, true);
+
+        var inwardNormal = new XYZ(-direction.Y, direction.X, 0);
+        if ((boundary.RoomCentroid - mid).DotProduct(inwardNormal) < 0)
+        {
+            inwardNormal = inwardNormal.Negate();
+        }
+
+        XYZ offset = inwardNormal * _debugBoundaryOffset;
+
+        return Line.CreateBound(start + offset, end + offset);
     }
 
 
