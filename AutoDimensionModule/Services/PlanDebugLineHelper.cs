@@ -11,10 +11,22 @@ public static class PlanDebugLineHelper
     public const int DefaultWeight = 5;
     public const double DebugBoundaryOffsetMm = 500.0;
 
-    public static readonly Color BoundaryLineColor = new(255, 0, 0);
+    /// <summary>Палитра отладочных цветов: по одному на помещение (индекс — детерминированный порядок комнат).</summary>
+    private static readonly Color[] _roomPalette =
+    [
+        new(255, 0, 0),     // красный
+        new(0, 176, 80),    // зелёный
+        new(0, 112, 192),   // синий
+        new(255, 192, 0),   // оранжевый
+        new(112, 48, 160),  // фиолетовый
+        new(0, 176, 240),   // голубой
+        new(197, 90, 17),   // коричневый
+        new(0, 0, 0),       // чёрный
+    ];
 
-    /// <summary>Цвет объединённых коллинеарных границ (созданных по самой удалённой от стены линии).</summary>
-    public static readonly Color MergedLineColor = new(0, 176, 0);
+    /// <summary>Цвет помещения по детерминированному индексу (стабилен между запусками).</summary>
+    public static Color GetRoomColor(int roomIndex) =>
+        _roomPalette[((roomIndex % _roomPalette.Length) + _roomPalette.Length) % _roomPalette.Length];
 
     private static readonly double _debugBoundaryOffset = UnitManager.MmToFoot(DebugBoundaryOffsetMm);
 
@@ -75,7 +87,7 @@ public static class PlanDebugLineHelper
     }
 
 
-    public static Line? TryOffsetSegmentInward(RoomBoundarySegment boundary)
+    public static Line? TryOffsetSegmentInward(RoomBoundarySegment boundary, ILogger? logger = null)
     {
         Line segment = boundary.Segment;
         XYZ start = segment.GetEndPoint(0);
@@ -90,7 +102,7 @@ public static class PlanDebugLineHelper
         XYZ mid = segment.Evaluate(0.5, true);
 
         // Внутрь определяем топологически (IsPointInRoom), а не по центроиду — см. RoomOffsetLineBuilder.
-        XYZ inwardNormal = GeometryHelper.ResolveRoomSideNormal(segment, boundary.Room, boundary.RoomCentroid);
+        XYZ inwardNormal = GeometryHelper.ResolveRoomSideNormal(segment, boundary.Room, boundary.RoomCentroid, logger);
 
         XYZ offset = inwardNormal * _debugBoundaryOffset;
 

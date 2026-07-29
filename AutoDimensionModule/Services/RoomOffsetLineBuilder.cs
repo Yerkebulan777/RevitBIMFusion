@@ -17,7 +17,7 @@ public static class RoomOffsetLineBuilder
 
         foreach (RoomBoundarySegment boundary in boundaries)
         {
-            if (TryBuildCandidate(boundary, out RoomOffsetLineCandidate? candidate))
+            if (TryBuildCandidate(boundary, logger, out RoomOffsetLineCandidate? candidate))
             {
                 candidates.Add(candidate);
             }
@@ -34,7 +34,7 @@ public static class RoomOffsetLineBuilder
     }
 
 
-    private static bool TryBuildCandidate(RoomBoundarySegment boundary, out RoomOffsetLineCandidate candidate)
+    private static bool TryBuildCandidate(RoomBoundarySegment boundary, ILogger? logger, out RoomOffsetLineCandidate candidate)
     {
         candidate = null!;
 
@@ -53,7 +53,7 @@ public static class RoomOffsetLineBuilder
 
         // Внутрь определяем топологически (IsPointInRoom), а не по центроиду:
         // для Г/П-образных помещений центроид лежит вне контура или не на той стороне сегмента.
-        XYZ inwardNormal = GeometryHelper.ResolveRoomSideNormal(segment, boundary.Room, boundary.RoomCentroid);
+        XYZ inwardNormal = GeometryHelper.ResolveRoomSideNormal(segment, boundary.Room, boundary.RoomCentroid, logger);
 
         double wallPerpCoord = mid.DotProduct(inwardNormal);
         double perpOffset = wallPerpCoord + _offsetDistance;

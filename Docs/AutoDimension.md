@@ -83,8 +83,10 @@ Grid + flood-fill «снаружи». Периметрная стена отли
 - сегменты короче `100 мм` (`MinBoundaryMm`) — **не рисуются**;
 - коллинеарные / почти коллинеарные (Δperp ≤ `100 мм`, gap вдоль оси ≤ `100 мм`, см. `CollinearMergeMm`)
   объединяются через `ParallelLineMerger` с `MergedLinePosition.MaxSide` — объединённая линия строится по
-  **самой удалённой от границы** линии группы и рисуется **зелёным** (`MergedLineColor`);
-- одиночные (без коллинеарной пары) линии рисуются **красным** (`BoundaryLineColor`).
+  **самой удалённой от границы** линии группы;
+- **цвет линии — по помещению** (`PlanDebugLineHelper.GetRoomColor`): 8-цветная палитра, индекс = детерминированный
+  порядок комнат (по первому появлению в `boundaries`), у группы коллинеарных — преобладающее помещение.
+  Наглядно видно, для каких помещений сторона определена неверно.
 
 Production: `PlanDimensionOptions.Production`.
 
@@ -236,8 +238,8 @@ Cross-room merge (линии отступа): соседние помещени�
 | `CollinearGapMm` | 200 мм | max gap вдоль оси (`RoomOffsetLineMerger`) |
 | `OffsetMm` | 1000 мм | наружная линия размера (убрано) |
 | `UseDebugLines` | `true` (default) | `PlanDimensionOptions`; отладка в coordinator, не в `RoomDimensionService` |
-| `DebugLineWeight` | 5 | вес зелёных отладочных линий (1–16) |
-| `DebugLineColor` | RGB `0, 176, 0` / `255, 0, 0` | зелёные offset-линии / красные границы (`PlanDebugLineHelper`) |
+| `DebugLineWeight` | 5 | вес отладочных линий (1–16) |
+| `RoomPalette` | 8 цветов | цвет линии по индексу помещения (`PlanDebugLineHelper.GetRoomColor`): красный/зелёный/синий/оранжевый/фиолетовый/голубой/коричневый/чёрный |
 
 ## Логи
 

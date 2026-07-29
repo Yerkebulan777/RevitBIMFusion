@@ -1,5 +1,6 @@
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Architecture;
+using Microsoft.Extensions.Logging;
 
 namespace RevitUtils.Helpers;
 
@@ -65,9 +66,9 @@ public static class GeometryHelper
     /// поэтому направление «внутрь» определяем топологически: пробуем обе перпендикулярные стороны
     /// через <c>GetRoomAtPoint</c> и берём ту, чья точка принадлежит этому помещению.
     /// Fallback на <paramref name="centroidHint"/> — если обе стороны дают не это помещение
-    /// (точка на грани, нечистый контур, колонна) — сохраняет прежнее поведение.
+    /// (точка на грани, нечистый контур, колонна) — сохраняет прежнее поведение и логирует Warning.
     /// </summary>
-    public static XYZ ResolveRoomSideNormal(Line segment, Room room, XYZ? centroidHint = null)
+    public static XYZ ResolveRoomSideNormal(Line segment, Room room, XYZ? centroidHint = null, ILogger? logger = null)
     {
         XYZ start = segment.GetEndPoint(0);
         XYZ end = segment.GetEndPoint(1);
@@ -81,21 +82,34 @@ public static class GeometryHelper
         XYZ direction = VectorHelper.CanonicalGridDirection(delta);
         XYZ normal = new XYZ(-direction.Y, direction.X, 0);
 
-        // Проба в 1 см от стены — отойти от поверхности, но не «перепрыгнуть» комнату.
+        // Проба в 100 мм от стены — отойти от поверхности, чтобы GetRoomAtPoint уверенно
+        // подтвердил помещение (точка «внутри», а не в зоне неопределённости у грани).
         XYZ mid = segment.Evaluate(0.5, true);
-        double probe = UnitManager.MmToFoot(10.0);
+        const double probeMm = 100.0;
+        double probe = UnitManager.MmToFoot(probeMm);
 
-        if (IsInRoom(room, mid + normal * probe))
+        bool plusInRoom = IsInRoom(room, mid + normal * probe);
+        bool minusInRoom = IsInRoom(room, mid - normal * probe);
+
+        if (plusInRoom)
         {
             return normal;
         }
 
-        if (IsInRoom(room, mid - normal * probe))
+        if (minusInRoom)
         {
             return normal.Negate();
         }
 
-        // Точка на границе / нечистый контур — прежняя эвристика по центроиду.
+        // Обе стороны не подтвердили помещение — точка на грани, нечистый контур, колонна,
+        // или сегмент на стыке двух помещений. Логируем для диагностики, возвращаем прежнюю эвристику.
+        logger?.LogWarning(
+            "ResolveRoomSideNormal: обе пробы (±{ProbeMm:F0} мм) не в помещении {RoomId} " +
+            "[mid=({MidX:F2},{MidY:F2},{MidZ:F2})] → fallback на центроид",
+            probeMm,
+            room?.Id,
+            mid.X, mid.Y, mid.Z);
+
         if (centroidHint is not null && (centroidHint - mid).DotProduct(normal) < 0)
         {
             return normal.Negate();
