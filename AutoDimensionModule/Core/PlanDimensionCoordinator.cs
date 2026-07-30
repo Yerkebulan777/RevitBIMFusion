@@ -64,7 +64,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger, PlanDimensionOption
                     {
                         if (_options.UseDebugLines)
                         {
-                            _ = PerimeterDimensionService.DrawDebugLines(doc, view, perimeter, collected, grid, logger);
+                            _ = PerimeterDimensionService.DrawDebugLines(view, perimeter, collected, grid, logger);
                         }
                         else
                         {
