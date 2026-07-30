@@ -46,6 +46,7 @@ public static class PerimeterDimensionService
             BuildEvaluations(view, perimeter, collectedForCentroid, outsideGrid, logger);
 
         int drawn = 0;
+        var lines = new List<Line>(evaluations.Count);
 
         foreach (DimensionChainEvaluation evaluation in evaluations)
         {
@@ -54,15 +55,169 @@ public static class PerimeterDimensionService
                 continue;
             }
 
+            lines.Add(evaluation.DimensionLine);
+
             if (PlanDebugLineHelper.TryDraw(doc, view, evaluation.DimensionLine, _perimeterColor, PlanDebugLineHelper.DefaultWeight, logger, "Периметр debug"))
             {
                 drawn++;
             }
         }
 
+        int contourConnections = DrawClosedContour(doc, view, lines, logger);
+
         logger?.LogInformation("Шаг 1c debug: нарисовано {Drawn} из {Total} линий периметра", drawn, evaluations.Count);
+        logger?.LogInformation(
+            "Шаг 1c debug: замкнутый контур — исходных линий={SourceLines}, соединений={Connections}",
+            lines.Count,
+            contourConnections);
 
         return drawn;
+    }
+
+
+    private static int DrawClosedContour(Document doc, View view, IReadOnlyList<Line> lines, ILogger? logger)
+    {
+        if (lines.Count < 2)
+        {
+            logger?.LogDebug("Замкнутый контур периметра пропущен: линий={Count} < 2", lines.Count);
+            return 0;
+        }
+
+        List<Line> orderedLines = OrderContourLines(lines);
+        bool[] reversed = FindMinimumCycleOrientation(orderedLines);
+        int connections = 0;
+
+        for (int index = 0; index < orderedLines.Count; index++)
+        {
+            int nextIndex = (index + 1) % orderedLines.Count;
+            XYZ currentEnd = GetContourEnd(orderedLines[index], reversed[index]);
+            XYZ nextStart = GetContourStart(orderedLines[nextIndex], reversed[nextIndex]);
+
+            if (TryDrawContourConnection(doc, view, currentEnd, nextStart, logger))
+            {
+                connections++;
+            }
+        }
+
+        logger?.LogDebug("Замыкание периметра: стороны упорядочены вокруг центра, стыков={Count}", orderedLines.Count);
+
+        return connections;
+    }
+
+
+    private static List<Line> OrderContourLines(IReadOnlyList<Line> lines)
+    {
+        double centerX = 0;
+        double centerY = 0;
+
+        foreach (Line line in lines)
+        {
+            XYZ midpoint = line.Evaluate(0.5, true);
+            centerX += midpoint.X;
+            centerY += midpoint.Y;
+        }
+
+        var center = new XYZ(centerX / lines.Count, centerY / lines.Count, lines[0].GetEndPoint(0).Z);
+        var ordered = new List<Line>(lines);
+
+        ordered.Sort((left, right) =>
+        {
+            XYZ leftMidpoint = left.Evaluate(0.5, true);
+            XYZ rightMidpoint = right.Evaluate(0.5, true);
+            double leftAngle = Math.Atan2(leftMidpoint.Y - center.Y, leftMidpoint.X - center.X);
+            double rightAngle = Math.Atan2(rightMidpoint.Y - center.Y, rightMidpoint.X - center.X);
+
+            return leftAngle.CompareTo(rightAngle);
+        });
+
+        return ordered;
+    }
+
+
+    private static bool[] FindMinimumCycleOrientation(IReadOnlyList<Line> lines)
+    {
+        var bestOrientation = new bool[lines.Count];
+        double bestCost = double.PositiveInfinity;
+
+        for (int firstOrientation = 0; firstOrientation < 2; firstOrientation++)
+        {
+            var costs = new double[lines.Count, 2];
+            var previous = new int[lines.Count, 2];
+
+            for (int state = 0; state < 2; state++)
+            {
+                costs[0, state] = state == firstOrientation ? 0 : double.PositiveInfinity;
+                previous[0, state] = -1;
+            }
+
+            for (int index = 1; index < lines.Count; index++)
+            {
+                for (int state = 0; state < 2; state++)
+                {
+                    double fromNormal = costs[index - 1, 0]
+                        + GetContourEnd(lines[index - 1], false).DistanceTo(GetContourStart(lines[index], state == 1));
+                    double fromReversed = costs[index - 1, 1]
+                        + GetContourEnd(lines[index - 1], true).DistanceTo(GetContourStart(lines[index], state == 1));
+
+                    if (fromNormal <= fromReversed)
+                    {
+                        costs[index, state] = fromNormal;
+                        previous[index, state] = 0;
+                    }
+                    else
+                    {
+                        costs[index, state] = fromReversed;
+                        previous[index, state] = 1;
+                    }
+                }
+            }
+
+            for (int lastOrientation = 0; lastOrientation < 2; lastOrientation++)
+            {
+                double cycleCost = costs[lines.Count - 1, lastOrientation]
+                    + GetContourEnd(lines[^1], lastOrientation == 1).DistanceTo(GetContourStart(lines[0], firstOrientation == 1));
+
+                if (cycleCost >= bestCost)
+                {
+                    continue;
+                }
+
+                bestCost = cycleCost;
+                int state = lastOrientation;
+
+                for (int index = lines.Count - 1; index >= 0; index--)
+                {
+                    bestOrientation[index] = state == 1;
+                    state = previous[index, state];
+                }
+            }
+        }
+
+        return bestOrientation;
+    }
+
+
+    private static XYZ GetContourStart(Line line, bool reversed) => line.GetEndPoint(reversed ? 1 : 0);
+
+
+    private static XYZ GetContourEnd(Line line, bool reversed) => line.GetEndPoint(reversed ? 0 : 1);
+
+
+    private static bool TryDrawContourConnection(Document doc, View view, XYZ start, XYZ end, ILogger? logger)
+    {
+        if (start.DistanceTo(end) < 1e-9)
+        {
+            return false;
+        }
+
+        return PlanDebugLineHelper.TryDraw(
+            doc,
+            view,
+            Line.CreateBound(start, end),
+            _perimeterColor,
+            PlanDebugLineHelper.DefaultWeight,
+            logger,
+            "Замыкание периметра");
     }
 
 
