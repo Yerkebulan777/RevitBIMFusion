@@ -290,6 +290,46 @@ public sealed class GridFloodFill
         queue.Enqueue(index);
     }
 
+    /// <summary>Отступ пробы от оси элемента: полтолщины (не меньше половины ячейки) + ячейка.</summary>
+    public double ProbeOffset(double halfWidthFt) => StampHalfWidth(halfWidthFt) + CellSize;
+
+    /// <summary>Голосование за сторону «снаружи» для стены; не-прямая ось → 0 (fallback у вызывающего).</summary>
+    public int VoteOutsideSide(Wall wall, XYZ side) =>
+        wall.Location is LocationCurve { Curve: Line axis }
+            ? VoteOutsideSide(axis, wall.Width * 0.5, side)
+            : 0;
+
+    /// <summary>Голосование за сторону «снаружи»: +1 за пробу вдоль side, попавшую наружу, −1 за противоположную, 0 — обе стороны внутри.</summary>
+    // Пробы — те же точки, по которым PerimeterElementFinder.IsSegmentOutside отбирал стену в
+    // периметр (шаг вдоль оси = ячейка, отступ = ProbeOffset): у прошедшей отбор стены хотя бы
+    // одна проба «снаружи», поэтому голос почти всегда ненулевой. Фиксированные доли вдоль оси
+    // такой гарантии не давали — короткая стена между примыкающими давала 0 и уходила в fallback.
+    public int VoteOutsideSide(Curve axis, double halfWidthFt, XYZ side)
+    {
+        double offset = ProbeOffset(halfWidthFt);
+        int samples = Math.Max(1, (int)(axis.Length / CellSize));
+        int votes = 0;
+
+        for (int k = 0; k < samples; k++)
+        {
+            XYZ point = axis.Evaluate((k + 0.5) / samples, true);
+            XYZ plus = point + (side * offset);
+            XYZ minus = point - (side * offset);
+
+            if (IsOutside(plus.X, plus.Y))
+            {
+                votes++;
+            }
+
+            if (IsOutside(minus.X, minus.Y))
+            {
+                votes--;
+            }
+        }
+
+        return votes;
+    }
+
     public bool IsOutside(double x, double y)
     {
         (int i, int j) = Snap(x, y);

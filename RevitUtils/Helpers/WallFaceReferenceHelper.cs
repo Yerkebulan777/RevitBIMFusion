@@ -7,6 +7,9 @@ namespace RevitUtils.Helpers;
 /// </summary>
 public static class WallFaceReferenceHelper
 {
+    // Запас за внутренней гранью стены при пробе наружной грани (100 мм в футах).
+    private const double BehindWallMarginFt = 100.0 / 304.8;
+
     /// <summary>
     /// Планарная грань, параллельная <paramref name="targetNormal"/>, ближайшая к <paramref name="probePoint"/>.
     /// </summary>
@@ -83,9 +86,36 @@ public static class WallFaceReferenceHelper
     }
 
 
-    /// <summary>
-    /// Наружная фасадная грань стены: параллельна перпендикуляру оси, дальше от центроида здания.
-    /// </summary>
+    /// <summary>Фасадная грань стены по известному направлению «наружу», без центроида.</summary>
+    public static bool TryGetFacadeFaceByOutwardAxis(
+        Wall wall,
+        XYZ outwardAxis,
+        out Reference reference,
+        out XYZ faceCenter)
+    {
+        reference = null!;
+        faceCenter = XYZ.Zero;
+
+        if (outwardAxis.IsZeroLength() || wall.Location is not LocationCurve locationCurve)
+        {
+            return false;
+        }
+
+        XYZ outward = outwardAxis.Normalize();
+
+        // Проба ставится ЗА внутренней гранью (смещение на толщину стены + запас), поэтому
+        // условие distance >= 0 в TryGetClosestParallelFace отсекает внутреннюю грань и оставляет
+        // только наружную — при любой привязке линии расположения (Core/Finish Face, не центр).
+        // TryGetOutwardFacadeFace для этого не годится: там сторону выбирает центроид здания,
+        // и на невыпуклом плане он возвращает внутреннюю грань.
+        double reach = Math.Max(wall.Width, 0) + BehindWallMarginFt;
+        XYZ probe = locationCurve.Curve.Evaluate(0.5, true) - (outward * reach);
+
+        return TryGetClosestParallelFace(wall, probe, outward, out reference, out faceCenter);
+    }
+
+
+    /// <summary>Наружная фасадная грань стены: параллельна перпендикуляру оси, дальше от центроида здания.</summary>
     public static bool TryGetOutwardFacadeFace(
         Wall wall,
         XYZ wallAxis,

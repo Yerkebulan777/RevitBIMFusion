@@ -18,10 +18,11 @@ public static class PerimeterDimensionService
         View view,
         IList<Element> perimeter,
         IList<Element> collectedForCentroid,
+        GridFloodFill? outsideGrid,
         ILogger? logger = null)
     {
         (List<DimensionChainEvaluation> evaluations, PerimeterClusterSkipStats clusterStats, PerimeterDimensionSkipStats dimensionStats) =
-            BuildEvaluations(view, perimeter, collectedForCentroid, logger);
+            BuildEvaluations(view, perimeter, collectedForCentroid, outsideGrid, logger);
 
         DimensionChainWriteResult writeResult = DimensionChainWriter.CreateAll(doc, view, evaluations, logger, "Шаг 1c");
         dimensionStats.ApiFailed = writeResult.SkippedApi;
@@ -38,10 +39,11 @@ public static class PerimeterDimensionService
         View view,
         IList<Element> perimeter,
         IList<Element> collectedForCentroid,
+        GridFloodFill? outsideGrid,
         ILogger? logger = null)
     {
         (List<DimensionChainEvaluation> evaluations, _, _) =
-            BuildEvaluations(view, perimeter, collectedForCentroid, logger);
+            BuildEvaluations(view, perimeter, collectedForCentroid, outsideGrid, logger);
 
         int drawn = 0;
 
@@ -68,6 +70,7 @@ public static class PerimeterDimensionService
         View view,
         IList<Element> perimeter,
         IList<Element> collectedForCentroid,
+        GridFloodFill? outsideGrid,
         ILogger? logger)
     {
         XYZ buildingCentroid = ComputeBuildingCentroid(collectedForCentroid);
@@ -77,7 +80,7 @@ public static class PerimeterDimensionService
             UnitManager.FootToMm(buildingCentroid.Y));
 
         (List<(XYZ Direction, List<Element> Elements)> clusters, PerimeterClusterSkipStats clusterStats) =
-            WallCollinearClusterer.Cluster(perimeter, buildingCentroid, logger);
+            WallCollinearClusterer.Cluster(perimeter, buildingCentroid, outsideGrid, logger);
 
         var dimensionStats = new PerimeterDimensionSkipStats();
         var evaluations = new List<DimensionChainEvaluation>(clusters.Count);
@@ -89,14 +92,9 @@ public static class PerimeterDimensionService
             (XYZ direction, List<Element> elements) = clusters[index];
             List<Wall> walls = [.. elements.OfType<Wall>()];
 
-            DimensionChainEvaluation evaluation = EvaluateChain(
-                view,
-                walls,
-                direction,
-                buildingCentroid,
-                index,
-                dimensionStats,
-                logger);
+            var context = new PerimeterChainContext(view, direction, buildingCentroid, outsideGrid, index, logger);
+
+            DimensionChainEvaluation evaluation = EvaluateChain(context, walls, dimensionStats);
 
             evaluations.Add(evaluation);
 
@@ -117,30 +115,26 @@ public static class PerimeterDimensionService
 
 
     public static DimensionChainEvaluation EvaluateChain(
-        View view,
+        PerimeterChainContext context,
         IList<Wall> walls,
-        XYZ wallAxis,
-        XYZ buildingCentroid,
-        int chainIndex,
-        PerimeterDimensionSkipStats stats,
-        ILogger? logger)
+        PerimeterDimensionSkipStats stats)
     {
         if (walls.Count < 2)
         {
             stats.SingleWallCluster++;
-            logger?.LogDebug(
+            context.Logger?.LogDebug(
                 "Периметр #{Index}: {Count} стен < 2 — пропуск",
-                chainIndex,
+                context.Index,
                 walls.Count);
             return DimensionChainWriter.FewReferences(null, new ReferenceArray(), 0);
         }
 
-        if (!TryBuildChain(view, walls, wallAxis, buildingCentroid, out Line dimLine, out ReferenceArray references))
+        if (!TryBuildChain(context, walls, out Line dimLine, out ReferenceArray references))
         {
             stats.FewReferences++;
-            logger?.LogDebug(
+            context.Logger?.LogDebug(
                 "Периметр #{Index}: refs={Refs} < 2",
-                chainIndex,
+                context.Index,
                 references.Size);
             return DimensionChainWriter.FewReferences(dimLine, references, dimLine?.Length is double length ? UnitManager.FootToMm(length) : 0);
         }
@@ -174,31 +168,32 @@ public static class PerimeterDimensionService
 
 
     private static bool TryBuildChain(
-        View view,
+        PerimeterChainContext context,
         IList<Wall> walls,
-        XYZ wallAxis,
-        XYZ buildingCentroid,
         out Line dimLine,
         out ReferenceArray references)
     {
         dimLine = null!;
         references = new ReferenceArray();
 
-        XYZ outwardAxis = ResolveOutwardAxis(walls, wallAxis, buildingCentroid);
+        XYZ wallAxis = context.WallAxis;
+        XYZ outwardAxis = ResolveOutwardAxis(context, walls);
 
         if (outwardAxis.IsZeroLength())
         {
             return false;
         }
 
+        View view = context.View;
         Document doc = view.Document;
         double endpointGap = UnitManager.MmToFoot(PlanDimensionThresholds.EndpointGapMm);
         double probeInset = UnitManager.MmToFoot(PlanDimensionThresholds.EndCapProbeInsetMm);
         double rayMargin = UnitManager.MmToFoot(PlanDimensionThresholds.EndCapRayMarginMm);
         var entries = new List<(Reference Reference, double Projection, ElementId WallId)>();
-        var outwardFaceCenters = new List<XYZ>();
+        double outwardExtent = double.MinValue;
         double alongMin = double.MaxValue;
         double alongMax = double.MinValue;
+        int facadeFaces = 0;
 
         foreach (Wall wall in walls)
         {
@@ -221,14 +216,22 @@ public static class PerimeterDimensionService
             alongMin = Math.Min(alongMin, Math.Min(startAlong, endAlong));
             alongMax = Math.Max(alongMax, Math.Max(startAlong, endAlong));
 
-            if (WallFaceReferenceHelper.TryGetOutwardFacadeFace(
+            // Наружная координата сегмента — по реальной фасадной грани, выбранной уже известным
+            // (по сетке) направлением наружу: центроид сюда больше не входит, поэтому невыпуклый
+            // план не может вернуть внутреннюю грань. Ось + полтолщины — только нижняя граница:
+            // при привязке линии расположения не по центру она занижена, но Math.Max не навредит.
+            outwardExtent = Math.Max(
+                outwardExtent,
+                line.Evaluate(0.5, true).DotProduct(outwardAxis) + (wall.Width * 0.5));
+
+            if (WallFaceReferenceHelper.TryGetFacadeFaceByOutwardAxis(
                     wall,
-                    wallAxis,
-                    buildingCentroid,
+                    outwardAxis,
                     out _,
                     out XYZ facadeCenter))
             {
-                outwardFaceCenters.Add(facadeCenter);
+                outwardExtent = Math.Max(outwardExtent, facadeCenter.DotProduct(outwardAxis));
+                facadeFaces++;
             }
 
             // Refs — торцевые грани стены (нормаль ∥ направлению линии размера), а не боковая
@@ -271,7 +274,10 @@ public static class PerimeterDimensionService
             }
         }
 
-        if (outwardFaceCenters.Count == 0 || alongMax <= alongMin)
+        // Ни одной реальной фасадной грани — положение линии осталось бы на грубой оценке
+        // «ось + полтолщины», которая врёт при привязке не по центру и обнуляется при Width = 0
+        // (витраж). Прежнее поведение: сегмент отбрасывается, а не ставится наугад.
+        if (facadeFaces == 0 || alongMax <= alongMin)
         {
             return false;
         }
@@ -309,9 +315,8 @@ public static class PerimeterDimensionService
         double padding = endpointGap;
         double span = alongMax - alongMin;
         double alongMid = (alongMin + alongMax) / 2.0;
-        double outwardCoord = outwardFaceCenters.Max(center => center.DotProduct(outwardAxis));
         XYZ elevation = XYZ.BasisZ * view.Origin.Z;
-        XYZ basePoint = (wallAxis * alongMid) + (outwardAxis * (outwardCoord + offset)) + elevation;
+        XYZ basePoint = (wallAxis * alongMid) + (outwardAxis * (outwardExtent + offset)) + elevation;
 
         dimLine = Line.CreateBound(
             basePoint - (wallAxis * ((span / 2.0) + padding)),
@@ -321,9 +326,15 @@ public static class PerimeterDimensionService
     }
 
 
-    private static XYZ ResolveOutwardAxis(IList<Wall> walls, XYZ wallAxis, XYZ buildingCentroid)
+    // Сторона «наружу» для сегмента. Основной критерий — flood-fill сетка шага 1 (пробы с обеих
+    // сторон каждой стены). Центроид верен только для выпуклого плана: на Г/П-образном плане,
+    // в нишах и у выступающих крыльев вектор «от центроида» смотрит внутрь и цепочка уезжает
+    // внутрь здания. Сетка знает «снаружи» локально и от формы плана не зависит.
+    // Fallback на центроид — только когда сетка не дала голосов; если и граней нет, направление
+    // неизвестно, и XYZ.Zero отбрасывает сегмент вместо постановки линии наугад.
+    private static XYZ ResolveOutwardAxis(PerimeterChainContext context, IList<Wall> walls)
     {
-        XYZ candidate = XYZ.BasisZ.CrossProduct(wallAxis);
+        XYZ candidate = XYZ.BasisZ.CrossProduct(context.WallAxis);
 
         if (candidate.IsZeroLength())
         {
@@ -331,6 +342,21 @@ public static class PerimeterDimensionService
         }
 
         candidate = candidate.Normalize();
+
+        int gridVotes = context.OutsideGrid is null ? 0 : VoteOutwardByGrid(walls, candidate, context.OutsideGrid);
+
+        if (gridVotes != 0)
+        {
+            context.Logger?.LogDebug(
+                "Периметр #{Index}: сторона по сетке, голоса={Votes}, dir=[{X:F2},{Y:F2}]",
+                context.Index,
+                gridVotes,
+                candidate.X,
+                candidate.Y);
+
+            return gridVotes > 0 ? candidate : candidate.Negate();
+        }
+
         double sum = 0;
         int count = 0;
 
@@ -338,24 +364,44 @@ public static class PerimeterDimensionService
         {
             if (!WallFaceReferenceHelper.TryGetOutwardFacadeFace(
                     wall,
-                    wallAxis,
-                    buildingCentroid,
+                    context.WallAxis,
+                    context.BuildingCentroid,
                     out _,
                     out XYZ faceCenter))
             {
                 continue;
             }
 
-            sum += (faceCenter - buildingCentroid).DotProduct(candidate);
+            sum += (faceCenter - context.BuildingCentroid).DotProduct(candidate);
             count++;
         }
 
+        context.Logger?.LogDebug(
+            "Периметр #{Index}: сетка не дала голосов — сторона по центроиду ({Count} граней, sum={Sum:F2})",
+            context.Index,
+            count,
+            sum);
+
         if (count == 0)
         {
-            return candidate;
+            return XYZ.Zero;
         }
 
         return sum >= 0 ? candidate : candidate.Negate();
+    }
+
+
+    // Голосование за сторону «наружу» по сетке — сумма голосов стен сегмента.
+    private static int VoteOutwardByGrid(IList<Wall> walls, XYZ candidate, GridFloodFill grid)
+    {
+        int votes = 0;
+
+        foreach (Wall wall in walls)
+        {
+            votes += grid.VoteOutsideSide(wall, candidate);
+        }
+
+        return votes;
     }
 
 

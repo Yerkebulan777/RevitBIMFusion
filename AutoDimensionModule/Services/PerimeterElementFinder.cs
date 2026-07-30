@@ -12,11 +12,14 @@ public static class PerimeterElementFinder
 
     private sealed record Footprint(Element Element, XYZ Start, XYZ End, double HalfWidth);
 
-    public static List<Element> FindPerimeterElements(IList<Element> elements, ILogger? logger = null)
+    /// <summary>Периметр по flood-fill сетке; сетка отдаётся наружу — она же задаёт сторону offset-а на шаге 1c.</summary>
+    public static List<Element> FindPerimeterElements(IList<Element> elements, ILogger? logger, out GridFloodFill? grid)
     {
+        grid = null;
+
         if (TryCollectGeometry(elements, out List<Footprint> footprints))
         {
-            GridFloodFill grid = BuildGrid(footprints, _gridCellSize);
+            grid = BuildGrid(footprints, _gridCellSize);
 
             var matchedElementIds = new HashSet<ElementId>();
 
@@ -127,7 +130,7 @@ public static class PerimeterElementFinder
         double dy = fp.End.Y - fp.Start.Y;
         double lengthSq = (dx * dx) + (dy * dy);
 
-        double off = grid.StampHalfWidth(fp.HalfWidth) + grid.CellSize;
+        double off = grid.ProbeOffset(fp.HalfWidth);
 
         if (lengthSq < 1e-18)
         {

@@ -11,10 +11,11 @@ Core/PlanDimensionCoordinator.cs     — orchestration: pipeline only
 Core/PlanDimensionOptions.cs         — CreatePerimeter/RoomDimensions, UseDebugLines
 Core/PlanDimensionThresholds.cs    — пороги merge/offset (мм), редактировать вручную
 Services/PlanViewElementCollector.cs — view perimeter elements (incl. hidden)
-Services/PerimeterElementFinder.cs — grid + flood-fill «снаружи» perimeter filter
+Services/PerimeterElementFinder.cs — grid + flood-fill «снаружи» perimeter filter; отдаёт grid наружу (out)
 Services/GridFloodFill.cs            — occupancy grid + BFS flood-fill (module-local)
-Services/WallCollinearClusterer.cs   — collinear clusters периметра (шаг 1b)
-Services/PerimeterDimensionService.cs — NewDimension по наружным граням (шаг 1c) / DrawDebugLines (красный)
+Services/WallCollinearClusterer.cs   — collinear clusters периметра (шаг 1b); сторона здания — grid, центроид = fallback
+Services/PerimeterDimensionService.cs — NewDimension по наружным граням (шаг 1c) / DrawDebugLines;
+                                        сторона offset-а — голосование по grid, центроид = fallback (красный)
 Services/DimensionChainWriter.cs     — shared NewDimension loop (perimeter + room)
 Services/RoomBoundaryCollector.cs    — rooms on level + finish boundaries (ExporterIFCUtils)
 Services/RoomBoundingFilter.cs       — WALL_ATTR_ROOM_BOUNDING по толщине стен до просчёта границ (шаг 1.5, Commit)
@@ -24,7 +25,7 @@ Services/RoomDimensionService.cs     — EvaluateChain + NewDimension (productio
 Services/PlanDebugLineHelper.cs      — DetailLine mechanics: TryDraw, GetRoomColor (HSV-палитра без красного)
 Models/RoomDimensionModels.cs        — boundary/candidate/merged line records
 Models/DimensionChainModels.cs       — shared chain evaluation + write result
-Models/PerimeterDimensionModels.cs   — skip stats периметра (cluster + dimension)
+Models/PerimeterDimensionModels.cs   — skip stats периметра (cluster + dimension) + PerimeterChainContext
 ```
 
 > Дефекты и backlog: [`Docs/AutoDimension.md` → Запланированные исправления (размеры периметра)](../Docs/AutoDimension.md#запланированные-исправления-размеры-периметра), [размеры в помещениях](../Docs/AutoDimension.md#запланированные-исправления-размеры-в-помещениях).

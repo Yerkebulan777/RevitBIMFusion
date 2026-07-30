@@ -18,6 +18,7 @@ public static class WallCollinearClusterer
     public static (List<(XYZ Direction, List<Element> Elements)> Segments, PerimeterClusterSkipStats Stats) Cluster(
         IList<Element> elements,
         XYZ buildingCentroid,
+        GridFloodFill? outsideGrid,
         ILogger? logger = null)
     {
         var stats = new PerimeterClusterSkipStats();
@@ -74,20 +75,30 @@ public static class WallCollinearClusterer
             double centroidCoord = buildingCentroid.DotProduct(perpAxis);
 
             // Одно каноническое направление объединяет ДВЕ противоположные стороны здания
-            // (напр. восточный и западный фасад для dir=[0,1]). TryGetOutwardFacadeFace уже
-            // возвращает верную (наружную) грань для каждой стены по отдельности — здесь стены
-            // делятся по знаку координаты этой грани относительно центроида, чтобы сортировка
-            // вдоль оси не перемешивала стены с разных сторон здания (иначе почти каждая пара
+            // (напр. восточный и западный фасад для dir=[0,1]) — стены делятся по стороне, чтобы
+            // сортировка вдоль оси не перемешивала стены с разных сторон (иначе почти каждая пара
             // соседних по along стен даёт facadeBreak и сегмент рвётся на одиночные стены).
+            //
+            // Сторона — по flood-fill сетке (та же, что «снаружи» для отбора периметра), не по
+            // центроиду: на Г/П-образном плане, в нишах и у выступающих крыльев знак координаты
+            // грани относительно центроида не совпадает с физической стороной здания и рвёт
+            // сегмент на середине прямого фасада. Центроид — fallback, если сетка недоступна или
+            // голосов 0 (обе стороны стены «внутри» — замкнутый двор/атриум).
             List<WallSegmentEntry> positiveSide = [];
             List<WallSegmentEntry> negativeSide = [];
 
             foreach ((Wall wall, double alongMin, double alongMax) in group)
             {
-                if (!WallFaceReferenceHelper.TryGetOutwardFacadeFace(
+                // Сторона определяется ПЕРВОЙ: наружная грань выбирается уже по ней, а не по
+                // центроиду. Иначе на невыпуклом плане у стены возле реентрант-угла берётся
+                // внутренняя грань, её FaceOutwardCoord выпадает из ряда своей же стороны и
+                // facadeBreak рвёт прямой фасад на одиночные сегменты.
+                bool isPositiveSide = ResolveWallSide(wall, perpAxis, centroidCoord, outsideGrid);
+                XYZ outwardAxis = isPositiveSide ? perpAxis : perpAxis.Negate();
+
+                if (!WallFaceReferenceHelper.TryGetFacadeFaceByOutwardAxis(
                         wall,
-                        direction,
-                        buildingCentroid,
+                        outwardAxis,
                         out _,
                         out XYZ faceCenter))
                 {
@@ -98,10 +109,13 @@ public static class WallCollinearClusterer
                     continue;
                 }
 
-                double outwardCoord = faceCenter.DotProduct(perpAxis);
-                var entry = new WallSegmentEntry(wall, alongMin, alongMax, outwardCoord);
+                // Проекция на outwardAxis (не canonical perpAxis): «дальше наружу» тогда всегда
+                // означает бОльшее значение на обеих сторонах, и Math.Max в BuildSegmentsForSide
+                // ниже корректно берёт самую наружную грань независимо от знака стороны — с
+                // perpAxis на negativeSide Max находил ближайшую к центроиду грань, а не дальнюю.
+                var entry = new WallSegmentEntry(wall, alongMin, alongMax, faceCenter.DotProduct(outwardAxis));
 
-                (outwardCoord >= centroidCoord ? positiveSide : negativeSide).Add(entry);
+                (isPositiveSide ? positiveSide : negativeSide).Add(entry);
             }
 
             BuildSegmentsForSide(positiveSide, direction, facadeTolerance, alongGapThreshold, result, stats, logger);
@@ -118,6 +132,23 @@ public static class WallCollinearClusterer
             stats.SingleWallSegment);
 
         return (result, stats);
+    }
+
+
+    // Сторона здания для одной стены: голосование по сетке, fallback — центроид.
+    // Fallback сравнивает середину ОСИ стены, а не центр наружной грани: выбор грани сам зависит
+    // от стороны, и брать его здесь — циклическая зависимость.
+    private static bool ResolveWallSide(Wall wall, XYZ perpAxis, double centroidCoord, GridFloodFill? outsideGrid)
+    {
+        int votes = outsideGrid?.VoteOutsideSide(wall, perpAxis) ?? 0;
+
+        if (votes != 0)
+        {
+            return votes > 0;
+        }
+
+        return wall.Location is LocationCurve locationCurve
+            && locationCurve.Curve.Evaluate(0.5, true).DotProduct(perpAxis) >= centroidCoord;
     }
 
 
