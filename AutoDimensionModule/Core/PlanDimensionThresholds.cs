@@ -25,7 +25,8 @@ public static class PlanDimensionThresholds
     public const double PerimeterOffsetMm = 1000.0;
 
     /// <summary>Отступ dimension-/отладочной линии от finish-границы внутрь помещения.</summary>
-    public const double RoomOffsetMm = 300.0;
+    // ponytail: временно 50 мм для дебага скосов в углах (было 300). Потолок — вернуть 300 на проде.
+    public const double RoomOffsetMm = 50.0;
 
     /// <summary>Отладка: сегменты короче этого значения не рисуются.</summary>
     public const double MinBoundarySegmentMm = 100.0;
@@ -37,7 +38,9 @@ public static class PlanDimensionThresholds
     public const double ElementMatchToleranceMm = 300.0;
 
     /// <summary>Допуск стыковки refs на концах dimension-цепочки.</summary>
-    public const double EndpointGapMm = 200.0;
+    // ponytail: временно 50 мм для дебага (было 200). ВНИМАНИЕ: общая для RoomDimensionService (debug)
+    // и PerimeterDimensionService (production-периметр) — меняет оба пути. Потолок — вернуть 200 на проде.
+    public const double EndpointGapMm = 50.0;
 
     /// <summary>
     /// Отступ пробы от торца стены внутрь оси при поиске торцевой грани (см. TryGetClosestParallelFace,
