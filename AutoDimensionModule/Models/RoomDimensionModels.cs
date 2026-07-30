@@ -7,16 +7,6 @@ public sealed record RoomBoundarySegment(Room Room, ElementId BoundaryElementId,
 
 public sealed record BoundarySegmentRef(Room Room, ElementId BoundaryElementId, Line Segment);
 
-public sealed record RoomLineCandidate(
-    Room Room,
-    XYZ Direction,
-    XYZ InwardNormal,
-    double PerpOffset,
-    double WallPerpCoord,
-    double AlongMin,
-    double AlongMax,
-    BoundarySegmentRef Segment);
-
 public sealed record RoomMergedLine(
     XYZ Direction,
     XYZ InwardNormal,
