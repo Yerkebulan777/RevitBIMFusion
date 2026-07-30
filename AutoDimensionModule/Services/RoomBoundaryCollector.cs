@@ -20,6 +20,9 @@ public static class RoomBoundaryCollector
     private static readonly double _elementMatchTolerance =
         UnitManager.MmToFoot(PlanDimensionThresholds.ElementMatchToleranceMm);
 
+    private static readonly double _minMergedBoundaryLength =
+        UnitManager.MmToFoot(PlanDimensionThresholds.MinMergedBoundaryMm);
+
     public static List<Room> GetRoomsOnLevel(ViewPlan view)
     {
         Document doc = view.Document;
@@ -104,13 +107,15 @@ public static class RoomBoundaryCollector
         }
 
         int rawCount = segments.Count;
-        List<RoomBoundarySegment> mergedSegments = MergeCollinearBoundariesPerRoom(segments, logger);
+        List<RoomBoundarySegment> mergedSegments = MergeCollinearBoundariesPerRoom(segments, logger, out int filteredShort);
 
         logger?.LogInformation(
-            "Шаг 2b: сегментов={SegmentCount} (merge {RawCount} → {MergedCount}), без контура={SkippedRooms}, IFC ошибка={SkippedIfc}",
+            "Шаг 2b: сегментов={SegmentCount} (merge {RawCount} → {MergedCount}, отфильтровано {FilteredShort} < {MinMm} мм), без контура={SkippedRooms}, IFC ошибка={SkippedIfc}",
             mergedSegments.Count,
             rawCount,
-            mergedSegments.Count,
+            mergedSegments.Count + filteredShort,
+            filteredShort,
+            PlanDimensionThresholds.MinMergedBoundaryMm,
             skippedNoBoundary,
             skippedIfcFailed);
 
@@ -125,8 +130,11 @@ public static class RoomBoundaryCollector
 
     private static List<RoomBoundarySegment> MergeCollinearBoundariesPerRoom(
         IReadOnlyList<RoomBoundarySegment> segments,
-        ILogger? logger)
+        ILogger? logger,
+        out int filteredShortCount)
     {
+        filteredShortCount = 0;
+
         if (segments.Count == 0)
         {
             return [];
@@ -136,7 +144,9 @@ public static class RoomBoundaryCollector
 
         foreach (IGrouping<ElementId, RoomBoundarySegment> roomGroup in segments.GroupBy(static s => s.Room.Id))
         {
-            merged.AddRange(MergeCollinearBoundariesForRoom([.. roomGroup], logger));
+            List<RoomBoundarySegment> roomMerged = MergeCollinearBoundariesForRoom([.. roomGroup], logger, out int roomFiltered);
+            filteredShortCount += roomFiltered;
+            merged.AddRange(roomMerged);
         }
 
         return merged;
@@ -145,8 +155,11 @@ public static class RoomBoundaryCollector
 
     private static List<RoomBoundarySegment> MergeCollinearBoundariesForRoom(
         IReadOnlyList<RoomBoundarySegment> segments,
-        ILogger? logger)
+        ILogger? logger,
+        out int filteredShortCount)
     {
+        filteredShortCount = 0;
+
         if (segments.Count == 0)
         {
             return [];
@@ -158,12 +171,24 @@ public static class RoomBoundaryCollector
 
         foreach (MergedLineGroup<RoomBoundarySegment> group in groups)
         {
-            RoomBoundarySegment first = group.Payloads[0];
+            if (group.MergedSegment.Length < _minMergedBoundaryLength)
+            {
+                filteredShortCount++;
+                RoomBoundarySegment first = group.Payloads[0];
+                logger?.LogDebug(
+                    "Room {RoomId}: merge-сегмент {LengthMm:F0} мм < {MinMm} мм — пропуск",
+                    first.Room.Id,
+                    UnitManager.FootToMm(group.MergedSegment.Length),
+                    PlanDimensionThresholds.MinMergedBoundaryMm);
+                continue;
+            }
+
+            RoomBoundarySegment firstSegment = group.Payloads[0];
             merged.Add(new RoomBoundarySegment(
-                first.Room,
-                first.BoundaryElementId,
+                firstSegment.Room,
+                firstSegment.BoundaryElementId,
                 group.MergedSegment,
-                first.RoomCentroid));
+                firstSegment.RoomCentroid));
         }
 
         return merged;

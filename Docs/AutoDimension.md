@@ -130,7 +130,7 @@ Grid + flood-fill «снаружи». Периметрная стена отли
 | Лог | Класс | Действие |
 |-----|-------|----------|
 | 2a | `RoomBoundaryCollector.GetRoomsOnLevel` | подсчёт помещений на `view.GenLevel` |
-| 2b | `RoomBoundaryCollector.Collect` | IFC-контур (`ExporterIFCUtils`) + тесселляция + `RoomLineMerger.MergeFinishBoundaries` (300 мм, per room) |
+| 2b | `RoomBoundaryCollector.Collect` | IFC-контур (`ExporterIFCUtils`) + тесселляция + `RoomLineMerger.MergeFinishBoundaries` (300 мм, per room) → отбрасывание merge-сегментов &lt; `MinMergedBoundaryMm` (50 мм) |
 | 2c | `RoomOffsetLineBuilder` | `ResolveRoomSideNormal` → offset `RoomOffsetMm` внутрь → группировка по (комната, каноническое направление, полоса `FinishBoundaryMergeMm`) в одну цепочку на сторону |
 | 2d | `RoomDimensionService` (`CreateChains` / `DrawDebugLines`) | production: `EvaluateChain` + `NewDimension`; отладка: `DetailLine` в месте размерной линии (та же геометрия `TryBuildDimensionLine`) |
 
@@ -292,6 +292,7 @@ Convex/concave hull и их гибриды, outermost-overlap, ray-escape, `Wall
 | `OffsetLineMergeMm` | 500 | зарезервировано: повторный merge offset-цепочек (план ~1000 мм, см. backlog) |
 | `RoomOffsetMm` | 300 | отступ dimension-/отладочной линии от finish |
 | `MinBoundarySegmentMm` | 100 | отладка: мин. длина сегмента для отрисовки |
+| `MinMergedBoundaryMm` | 50 | после merge finish-границ: мин. длина сегмента до offset |
 | `EndCapRayMarginMm` | 50 | отступ начала луча снаружи торца стены (`TryGetEndCapFaceByRay`, `ReferenceIntersector`) |
 | `EndCapProbeInsetMm` | 10 | отступ пробы внутрь от торца стены (fallback `TryGetClosestParallelFace` без `View3D`) |
 | `ElementMatchToleranceMm` | 300 | сопоставление IFC и BoundarySegment |
