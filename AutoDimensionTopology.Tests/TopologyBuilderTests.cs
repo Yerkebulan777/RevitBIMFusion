@@ -10,7 +10,7 @@ public sealed class TopologyBuilderTests
     {
         TopologyBuildResult result = TopologyBuilder.Build(InputRectangle(), Options(), OutsideRectangle);
 
-        Assert.True(result.ExteriorCycle is not null, $"faces={result.Stats.Faces}, rejected={result.Stats.OutsideRejected}, walks={result.Stats.WalkFailed}, pruned={result.Stats.PrunedEdges}");
+        Assert.True(result.ExteriorCycle is not null, $"faces={result.Stats.Faces}, components={result.Stats.CyclicComponents}, pruned={result.Stats.PrunedEdges}");
         Assert.Equal(4, result.ExteriorCycle!.Edges.Count);
         Assert.NotEqual(0, result.ExteriorCycle.Area);
     }
@@ -30,7 +30,7 @@ public sealed class TopologyBuilderTests
         TopologyBuildResult result = TopologyBuilder.Build(segments, Options(), OutsideRectangleWithGap);
 
         Assert.Equal(1, result.Stats.BridgedGaps);
-        Assert.True(result.ExteriorCycle is not null, $"faces={result.Stats.Faces}, rejected={result.Stats.OutsideRejected}, walks={result.Stats.WalkFailed}, pruned={result.Stats.PrunedEdges}");
+        Assert.True(result.ExteriorCycle is not null, $"faces={result.Stats.Faces}, components={result.Stats.CyclicComponents}, pruned={result.Stats.PrunedEdges}");
     }
 
     [Fact]

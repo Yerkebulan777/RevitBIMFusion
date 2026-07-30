@@ -11,45 +11,48 @@ internal static class PerimeterContourBuilder
     private const double GeometryEpsilon = 1e-9;
     private const double IntersectionTolerance = 1e-7;
 
-    internal sealed record GraphStats(
-        int CandidateWalls,
-        int ExteriorPieces,
-        int DuplicateEdges,
-        int BridgedGaps,
-        int PrunedEdges,
-        int Faces,
-        int ExteriorCycles);
+    internal sealed record GraphStats(int CandidateWalls, int SourceWalls, TopologyStats Topology, int FacadeAxisFallbacks);
 
-    internal sealed record BuildResult(List<Line> Lines, GraphStats Graph, int SelectedSides, double OffsetMm, bool IsClosed);
+    internal enum ContourGeometry
+    {
+        None,
+        Facade,
+        Axis
+    }
+
+    internal sealed record BuildResult(List<Line> Lines, GraphStats Graph, int SelectedSides, ContourGeometry Geometry);
 
     private sealed record WallAxis(Wall Wall, Line Line, XYZ Direction, XYZ Perpendicular);
-
-    private sealed record AxisPiece(Wall Wall, XYZ Start, XYZ End, XYZ Perpendicular);
 
     private sealed record FacadeSide(Wall? Wall, XYZ Origin, XYZ Direction, XYZ GraphStart, XYZ GraphEnd);
 
     private sealed record FacadeKey(ElementId WallId, int OutwardSide);
 
-    private sealed record SplitPoint(double Parameter, bool IsIntersection);
+    private sealed record FacadeSideResult(List<FacadeSide> Sides, int AxisFallbacks);
 
+    private sealed record FacadeContourResult(List<Line> Lines, int AxisFallbacks);
 
     internal static BuildResult Build(IReadOnlyList<Wall> candidateWalls, IReadOnlyList<Wall> allWalls, GridFloodFill outsideGrid, View view, ILogger? logger = null)
     {
-        double offsetMm = PlanDimensionThresholds.PerimeterOffsetMm;
-        double offset = UnitManager.MmToFoot(offsetMm);
-        List<WallAxis> allAxes = CollectAxes(allWalls);
+        List<WallAxis> axes = CollectAxes(allWalls);
         var candidateIds = new HashSet<ElementId>(candidateWalls.Select(static wall => wall.Id));
-        List<WallAxis> candidateAxes = [.. allAxes.Where(axis => candidateIds.Contains(axis.Wall.Id))];
 
-        if (candidateAxes.Count == 0)
+        if (axes.Count == 0)
         {
-            logger?.LogWarning("Контур периметра: нет прямолинейных стен-кандидатов");
-            return new BuildResult([], new GraphStats(0, 0, 0, 0, 0, 0, 0), 0, offsetMm, false);
+            logger?.LogWarning("Контур периметра: нет прямолинейных стен");
+            return EmptyResult(candidateIds.Count);
         }
 
-        List<AxisPiece> pieces = BuildExteriorPieces(candidateAxes, allAxes, outsideGrid);
         double vertexTolerance = UnitManager.MmToFoot(PlanDimensionThresholds.ContourVertexMergeMm);
-        List<TopologySegment> topologySegments = [.. pieces.Select(ToTopologySegment)];
+        var topologySegments = new List<TopologyInputSegment>(axes.Count);
+
+        foreach (WallAxis axis in axes)
+        {
+            topologySegments.Add(new TopologyInputSegment(
+                ToTopologySegment(axis),
+                candidateIds.Contains(axis.Wall.Id)));
+        }
+
         var topologyOptions = new TopologyBuildOptions(
             vertexTolerance,
             UnitManager.MmToFoot(PlanDimensionThresholds.ContourGapBridgeMm),
@@ -64,70 +67,46 @@ internal static class PerimeterContourBuilder
                 return outsideGrid.IsOutside(probe.X, probe.Y);
             });
         TopologyStats topologyStats = topology.Stats;
-        var graphStats = new GraphStats(
-            candidateAxes.Count,
-            pieces.Count,
-            topologyStats.DuplicateEdges,
-            topologyStats.BridgedGaps,
-            topologyStats.PrunedEdges,
-            topologyStats.Faces,
-            topologyStats.ExteriorCycles);
 
         if (topology.ExteriorCycle is null)
         {
-            LogMissingExteriorCycle(
-                topologyStats,
-                pieces.Count,
-                logger);
-            return new BuildResult([], graphStats, 0, offsetMm, false);
+            LogMissingExteriorCycle(topologyStats, axes.Count, logger);
+            return new BuildResult(
+                [],
+                new GraphStats(candidateIds.Count, axes.Count, topologyStats, 0),
+                0,
+                ContourGeometry.None);
         }
 
-        Dictionary<long, Wall> wallsById = candidateWalls.ToDictionary(wall => GetRawElementId(wall.Id));
-        List<Line> facadeContour = BuildFacadeContour(topology.ExteriorCycle, wallsById, view, vertexTolerance, offset: 0, logger);
+        Dictionary<long, Wall> wallsById = allWalls.ToDictionary(wall => GetRawElementId(wall.Id));
+        FacadeContourResult facadeResult = BuildFacadeContour(
+            topology.ExteriorCycle,
+            wallsById,
+            view,
+            vertexTolerance,
+            logger);
+        List<Line> facadeContour = facadeResult.Lines;
+        var graphStats = new GraphStats(candidateIds.Count, axes.Count, topologyStats, facadeResult.AxisFallbacks);
 
-        if (facadeContour.Count == 0)
+        if (IsValidContour(facadeContour, vertexTolerance))
         {
-            return new BuildResult([], graphStats, 0, offsetMm, false);
+            if (!HasOutsideMajority(facadeContour, outsideGrid))
+            {
+                logger?.LogWarning("Контур периметра: фасадный контур расходится с grid, topology-цикл сохранён");
+            }
+
+            return new BuildResult(facadeContour, graphStats, facadeContour.Count, ContourGeometry.Facade);
         }
 
-        if (!IsClosed(facadeContour, vertexTolerance))
+        List<Line> axisContour = BuildAxisContour(topology.ExteriorCycle, view, vertexTolerance, logger);
+
+        if (IsValidContour(axisContour, vertexTolerance))
         {
-            logger?.LogWarning("Контур периметра: фасадный контур не замкнут, сторон={Sides}", facadeContour.Count);
-            return new BuildResult([], graphStats, facadeContour.Count, offsetMm, false);
+            logger?.LogWarning("Контур периметра: фасад не собран, рисуется замкнутый осевой цикл");
+            return new BuildResult(axisContour, graphStats, axisContour.Count, ContourGeometry.Axis);
         }
 
-        if (!HasOutsideMajority(facadeContour, outsideGrid))
-        {
-            logger?.LogWarning("Контур периметра: фасадный контур отклонён grid-проверкой Outside");
-            return new BuildResult([], graphStats, facadeContour.Count, offsetMm, false);
-        }
-
-        List<Line> offsetContour = OffsetClosedContour(facadeContour, offset, view, vertexTolerance, logger);
-
-        if (offsetContour.Count == 0)
-        {
-            logger?.LogWarning(
-                "Контур периметра: offset {OffsetMm:F0} мм не построен, рисуем фасадный контур без отступа",
-                offsetMm);
-            return new BuildResult(facadeContour, graphStats, facadeContour.Count, 0, true);
-        }
-
-        bool isClosed = IsClosed(offsetContour, vertexTolerance);
-        bool isOutside = IsOutside(offsetContour, outsideGrid);
-        bool hasSelfIntersection = HasSelfIntersection(offsetContour);
-
-        if (!isClosed || !isOutside || hasSelfIntersection)
-        {
-            logger?.LogWarning(
-                "Контур периметра: offset {OffsetMm:F0} мм отклонён (замкнут={Closed}, снаружи={Outside}, самопересечение={SelfIntersection}), рисуем фасадный контур без отступа",
-                offsetMm,
-                isClosed,
-                isOutside,
-                hasSelfIntersection);
-            return new BuildResult(facadeContour, graphStats, facadeContour.Count, 0, true);
-        }
-
-        return new BuildResult(offsetContour, graphStats, offsetContour.Count, offsetMm, true);
+        return new BuildResult([], graphStats, 0, ContourGeometry.None);
     }
 
 
@@ -158,203 +137,37 @@ internal static class PerimeterContourBuilder
     }
 
 
-    private static List<AxisPiece> BuildExteriorPieces(IReadOnlyList<WallAxis> candidateAxes, IReadOnlyList<WallAxis> allAxes, GridFloodFill outsideGrid)
-    {
-        var pieces = new List<AxisPiece>();
-
-        foreach (WallAxis axis in candidateAxes)
-        {
-            List<SplitPoint> splitPoints = BuildSplitPoints(axis, allAxes, outsideGrid);
-            double? runStart = null;
-            double runEnd = 0;
-
-            for (int index = 0; index < splitPoints.Count - 1; index++)
-            {
-                double startParameter = splitPoints[index].Parameter;
-                double endParameter = splitPoints[index + 1].Parameter;
-
-                if (endParameter - startParameter < GeometryEpsilon)
-                {
-                    continue;
-                }
-
-                if (!IsMicroPieceExterior(axis, startParameter, endParameter, outsideGrid))
-                {
-                    if (runStart is not null)
-                    {
-                        pieces.Add(CreateAxisPiece(axis, runStart.Value, runEnd));
-                        runStart = null;
-                    }
-
-                    continue;
-                }
-
-                // Пересечение — узел графа: не сливать наружные куски через него.
-                if (runStart is not null && splitPoints[index].IsIntersection)
-                {
-                    pieces.Add(CreateAxisPiece(axis, runStart.Value, startParameter));
-                    runStart = startParameter;
-                    runEnd = endParameter;
-                    continue;
-                }
-
-                runStart ??= startParameter;
-                runEnd = endParameter;
-            }
-
-            if (runStart is not null)
-            {
-                pieces.Add(CreateAxisPiece(axis, runStart.Value, runEnd));
-            }
-        }
-
-        return pieces;
-    }
-
-
-    private static bool IsMicroPieceExterior(WallAxis axis, double startParameter, double endParameter, GridFloodFill outsideGrid)
-    {
-        double middleParameter = (startParameter + endParameter) * 0.5;
-        XYZ middle = axis.Line.Evaluate(middleParameter, true);
-        double probeOffset = outsideGrid.ProbeOffset(axis.Wall.Width * 0.5);
-        XYZ plusProbe = middle + (axis.Perpendicular * probeOffset);
-        XYZ minusProbe = middle - (axis.Perpendicular * probeOffset);
-        return outsideGrid.IsOutside(plusProbe.X, plusProbe.Y)
-            || outsideGrid.IsOutside(minusProbe.X, minusProbe.Y);
-    }
-
-
-    private static AxisPiece CreateAxisPiece(WallAxis axis, double startParameter, double endParameter) =>
+    private static TopologySegment ToTopologySegment(WallAxis axis) =>
         new(
-            axis.Wall,
-            axis.Line.Evaluate(startParameter, true),
-            axis.Line.Evaluate(endParameter, true),
-            axis.Perpendicular);
-
-
-    private static TopologySegment ToTopologySegment(AxisPiece piece) =>
-        new(
-            GetRawElementId(piece.Wall.Id),
-            new TopologyPoint(piece.Start.X, piece.Start.Y),
-            new TopologyPoint(piece.End.X, piece.End.Y),
-            new TopologyPoint(piece.Perpendicular.X, piece.Perpendicular.Y),
-            piece.Wall.Width * 0.5);
+            GetRawElementId(axis.Wall.Id),
+            new TopologyPoint(axis.Line.GetEndPoint(0).X, axis.Line.GetEndPoint(0).Y),
+            new TopologyPoint(axis.Line.GetEndPoint(1).X, axis.Line.GetEndPoint(1).Y),
+            new TopologyPoint(axis.Perpendicular.X, axis.Perpendicular.Y),
+            axis.Wall.Width * 0.5);
 
 
     private static XYZ ToXyz(TopologyPoint point) => new(point.X, point.Y, 0);
 
 
-    private static List<SplitPoint> BuildSplitPoints(WallAxis axis, IReadOnlyList<WallAxis> allAxes, GridFloodFill outsideGrid)
-    {
-        var points = new List<SplitPoint> { new(0, false), new(1, false) };
-        int gridSegments = Math.Max(1, (int)Math.Ceiling(axis.Line.Length / outsideGrid.CellSize));
+    private static BuildResult EmptyResult(int candidateWalls) =>
+        new([], new GraphStats(candidateWalls, 0, TopologyStats.Empty, 0), 0, ContourGeometry.None);
 
-        for (int index = 1; index < gridSegments; index++)
-        {
-            points.Add(new SplitPoint(index / (double)gridSegments, false));
-        }
-
-        foreach (WallAxis other in allAxes)
-        {
-            if (other.Wall.Id == axis.Wall.Id)
-            {
-                continue;
-            }
-
-            AddIntersectionParameters(axis, other, points);
-        }
-
-        points.Sort(static (left, right) => left.Parameter.CompareTo(right.Parameter));
-        var unique = new List<SplitPoint>(points.Count);
-
-        foreach (SplitPoint point in points)
-        {
-            double clamped = Math.Max(0, Math.Min(1, point.Parameter));
-
-            if (unique.Count == 0 || clamped - unique[^1].Parameter > GeometryEpsilon)
-            {
-                unique.Add(new SplitPoint(clamped, point.IsIntersection));
-            }
-            else if (point.IsIntersection)
-            {
-                unique[^1] = new SplitPoint(unique[^1].Parameter, true);
-            }
-        }
-
-        return unique;
-    }
-
-
-    private static void AddIntersectionParameters(WallAxis axis, WallAxis other, List<SplitPoint> points)
-    {
-        XYZ start = axis.Line.GetEndPoint(0);
-        XYZ otherStart = other.Line.GetEndPoint(0);
-        XYZ axisVector = axis.Line.GetEndPoint(1) - start;
-        XYZ otherVector = other.Line.GetEndPoint(1) - otherStart;
-        double denominator = Cross2D(axisVector, otherVector);
-        double tolerance = UnitManager.MmToFoot(PlanDimensionThresholds.ContourVertexMergeMm);
-
-        if (Math.Abs(denominator) < GeometryEpsilon)
-        {
-            if (DistanceToInfiniteLine(otherStart, start, axis.Direction) > tolerance)
-            {
-                return;
-            }
-
-            AddProjectedParameter(axis, other.Line.GetEndPoint(0), points, tolerance);
-            AddProjectedParameter(axis, other.Line.GetEndPoint(1), points, tolerance);
-            return;
-        }
-
-        XYZ delta = otherStart - start;
-        double axisParameter = Cross2D(delta, otherVector) / denominator;
-        double otherParameter = Cross2D(delta, axisVector) / denominator;
-        double axisTolerance = tolerance / axis.Line.Length;
-        double otherTolerance = tolerance / other.Line.Length;
-
-        if (axisParameter >= -axisTolerance
-            && axisParameter <= 1 + axisTolerance
-            && otherParameter >= -otherTolerance
-            && otherParameter <= 1 + otherTolerance)
-        {
-            points.Add(new SplitPoint(axisParameter, true));
-        }
-    }
-
-
-    private static void AddProjectedParameter(WallAxis axis, XYZ point, List<SplitPoint> points, double tolerance)
-    {
-        XYZ start = axis.Line.GetEndPoint(0);
-        double projection = (point - start).DotProduct(axis.Direction);
-        double parameter = projection / axis.Line.Length;
-        double parameterTolerance = tolerance / axis.Line.Length;
-
-        if (parameter >= -parameterTolerance && parameter <= 1 + parameterTolerance)
-        {
-            points.Add(new SplitPoint(parameter, true));
-        }
-    }
-
-    private static void LogMissingExteriorCycle(TopologyStats stats, int exteriorPieces, ILogger? logger)
+    private static void LogMissingExteriorCycle(TopologyStats stats, int sourceWalls, ILogger? logger)
     {
         logger?.LogWarning(
-            "Контур периметра: внешний замкнутый цикл не найден — частей={Pieces}, дублейОсей={DuplicateEdges}, мостов={Bridged}, тупиков={Pruned}, deg1доPrune={Degree1}, minЗазорDeg1={MinGapMm:F0} мм, схлопнутоУглов={Snapped}, граней={Faces}, обходСбой={WalkFailed}, нулеваяПлощадь={ZeroArea}, внеОтклонено={OutsideRejected}, дубли={Duplicates}; крупнейшая отклонённая: сторон={RejectedEdges}, площадь={RejectedAreaM2:F1} м², пробOutside={OutsideOk}/{OutsideTotal}",
-            exteriorPieces,
+            "Контур периметра: внешний замкнутый цикл не найден — стен={Walls}, пересечений={Intersections}, контактов={Contacts}, контактовОтклонено={RejectedContacts}, дублей={Duplicates}, мостов={Bridged}, deg1доPrune={Degree1}, ветвей={Pruned}, graphBridges={GraphBridges}, граней={Faces}, компонент={Components}, gridРасхождений={GridDisagreements}",
+            sourceWalls,
+            stats.PlanarIntersections,
+            stats.AcceptedContacts,
+            stats.RejectedContacts,
             stats.DuplicateEdges,
             stats.BridgedGaps,
-            stats.PrunedEdges,
             stats.Degree1BeforePrune,
-            double.IsPositiveInfinity(stats.MinDegree1Gap) ? -1 : UnitManager.FootToMm(stats.MinDegree1Gap),
-            stats.SnappedDeadEnds,
+            stats.PrunedEdges,
+            stats.RemovedGraphBridges,
             stats.Faces,
-            stats.WalkFailed,
-            stats.ZeroArea,
-            stats.OutsideRejected,
-            stats.DuplicateCycles,
-            stats.LargestRejectedEdges,
-            stats.LargestRejectedAbsArea * 0.09290304,
-            stats.LargestRejectedOutsideOk,
-            stats.LargestRejectedOutsideOk + stats.LargestRejectedOutsideFail);
+            stats.CyclicComponents,
+            stats.GridDisagreements);
     }
 
 
@@ -368,13 +181,14 @@ internal static class PerimeterContourBuilder
 
 
 
-    private static List<Line> BuildFacadeContour(TopologyCycle cycle, IReadOnlyDictionary<long, Wall> wallsById, View view, double tolerance, double offset, ILogger? logger)
+    private static FacadeContourResult BuildFacadeContour(TopologyCycle cycle, IReadOnlyDictionary<long, Wall> wallsById, View view, double tolerance, ILogger? logger)
     {
-        List<FacadeSide> sides = BuildFacadeSides(cycle, wallsById, view, offset, logger);
+        FacadeSideResult result = BuildFacadeSides(cycle, wallsById, view, logger);
+        List<FacadeSide> sides = result.Sides;
 
         if (sides.Count != cycle.Edges.Count)
         {
-            return [];
+            return new FacadeContourResult([], result.AxisFallbacks);
         }
 
         sides = MergeCollinearSides(sides, tolerance);
@@ -382,52 +196,35 @@ internal static class PerimeterContourBuilder
         if (sides.Count < 3)
         {
             logger?.LogWarning("Контур периметра: после объединения осталось сторон={Sides}", sides.Count);
-            return [];
+            return new FacadeContourResult([], result.AxisFallbacks);
         }
 
-        return BuildContourFromFacadeSides(sides, view, tolerance, logger);
+        return new FacadeContourResult(
+            BuildContourFromFacadeSides(sides, view, tolerance, logger),
+            result.AxisFallbacks);
     }
 
 
-    private static List<Line> OffsetClosedContour(
-        IReadOnlyList<Line> contour,
-        double offset,
-        View view,
-        double tolerance,
-        ILogger? logger)
+    private static List<Line> BuildAxisContour(TopologyCycle cycle, View view, double tolerance, ILogger? logger)
     {
-        if (contour.Count < 3 || offset <= GeometryEpsilon)
-        {
-            return [.. contour];
-        }
+        var sides = new List<FacadeSide>(cycle.Edges.Count);
 
-        double area = CalculateContourArea(contour);
-        var sides = new List<FacadeSide>(contour.Count);
-
-        for (int index = 0; index < contour.Count; index++)
+        foreach (TopologyOrientedEdge oriented in cycle.Edges)
         {
-            Line line = contour[index];
-            XYZ direction = new XYZ(line.Direction.X, line.Direction.Y, 0);
+            XYZ start = ToXyz(oriented.Start);
+            XYZ end = ToXyz(oriented.End);
+            XYZ direction = (end - start).Normalize();
 
             if (direction.IsZeroLength())
             {
-                logger?.LogWarning("Контур периметра: вырожденная фасадная сторона при offset, индекс={Index}", index);
+                logger?.LogWarning("Контур периметра: вырожденная сторона осевого fallback");
                 return [];
             }
 
-            direction = direction.Normalize();
-            XYZ left = XYZ.BasisZ.CrossProduct(direction).Normalize();
-            XYZ outward = area > 0 ? left.Negate() : left;
-            XYZ start = line.GetEndPoint(0);
-            XYZ origin = new XYZ(start.X, start.Y, view.Origin.Z) + (outward * offset);
-            sides.Add(new FacadeSide(
-                null,
-                origin,
-                direction,
-                start,
-                line.GetEndPoint(1)));
+            sides.Add(new FacadeSide(null, start, direction, start, end));
         }
 
+        sides = MergeCollinearSides(sides, tolerance);
         return BuildContourFromFacadeSides(sides, view, tolerance, logger);
     }
 
@@ -541,17 +338,18 @@ internal static class PerimeterContourBuilder
     }
 
 
-    private static List<FacadeSide> BuildFacadeSides(TopologyCycle cycle, IReadOnlyDictionary<long, Wall> wallsById, View view, double offset, ILogger? logger)
+    private static FacadeSideResult BuildFacadeSides(TopologyCycle cycle, IReadOnlyDictionary<long, Wall> wallsById, View view, ILogger? logger)
     {
         var sides = new List<FacadeSide>(cycle.Edges.Count);
         var faceCenters = new Dictionary<FacadeKey, XYZ>();
+        int axisFallbacks = 0;
 
         foreach (TopologyOrientedEdge oriented in cycle.Edges)
         {
             if (!wallsById.TryGetValue(oriented.Segment.SourceId, out Wall? wall))
             {
                 logger?.LogWarning("Контур периметра: стена {WallId} для topology-рёбер не найдена", oriented.Segment.SourceId);
-                return [];
+                return new FacadeSideResult([], axisFallbacks);
             }
 
             XYZ direction = ToXyz(oriented.End - oriented.Start).Normalize();
@@ -571,8 +369,15 @@ internal static class PerimeterContourBuilder
                          out _,
                          out faceCenter))
             {
-                logger?.LogWarning("Контур периметра: наружная грань стены {WallId} не найдена", wall.Id);
-                return [];
+                if (wall.Location is not LocationCurve { Curve: Line axis })
+                {
+                    logger?.LogWarning("Контур периметра: наружная грань и прямая ось стены {WallId} не найдены", wall.Id);
+                    return new FacadeSideResult([], axisFallbacks);
+                }
+
+                faceCenter = axis.Evaluate(0.5, true) + (outward * (wall.Width * 0.5));
+                axisFallbacks++;
+                faceCenters.Add(key, faceCenter);
             }
             else
             {
@@ -580,11 +385,10 @@ internal static class PerimeterContourBuilder
             }
 
             var facadeOrigin = new XYZ(faceCenter.X, faceCenter.Y, view.Origin.Z);
-            XYZ origin = facadeOrigin + (outward * offset);
-            sides.Add(new FacadeSide(wall, origin, direction, ToXyz(oriented.Start), ToXyz(oriented.End)));
+            sides.Add(new FacadeSide(wall, facadeOrigin, direction, ToXyz(oriented.Start), ToXyz(oriented.End)));
         }
 
-        return sides;
+        return new FacadeSideResult(sides, axisFallbacks);
     }
 
 
@@ -667,6 +471,12 @@ internal static class PerimeterContourBuilder
     }
 
 
+    private static bool IsValidContour(IReadOnlyList<Line> contour, double tolerance) =>
+        contour.Count >= 3
+        && IsClosed(contour, tolerance)
+        && !HasSelfIntersection(contour);
+
+
     private static bool IsClosed(IReadOnlyList<Line> contour, double tolerance)
     {
         if (contour.Count < 3)
@@ -680,20 +490,6 @@ internal static class PerimeterContourBuilder
             XYZ nextStart = contour[(index + 1) % contour.Count].GetEndPoint(0);
 
             if (end.DistanceTo(nextStart) > tolerance)
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-
-    private static bool IsOutside(IReadOnlyList<Line> contour, GridFloodFill outsideGrid)
-    {
-        foreach (Line line in contour)
-        {
-            if (!outsideGrid.IsOutsideSegment(line.GetEndPoint(0), line.GetEndPoint(1)))
             {
                 return false;
             }
@@ -795,10 +591,4 @@ internal static class PerimeterContourBuilder
         Math.Abs(Cross2D(point - origin, direction));
 
 
-    private static double Distance2D(XYZ left, XYZ right)
-    {
-        double x = left.X - right.X;
-        double y = left.Y - right.Y;
-        return Math.Sqrt((x * x) + (y * y));
-    }
 }

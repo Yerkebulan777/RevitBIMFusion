@@ -41,10 +41,9 @@ public static class PerimeterDimensionService
             logger?.LogWarning("Контур периметра: flood-fill сетка недоступна");
             var empty = new PerimeterContourBuilder.BuildResult(
                 [],
-                new PerimeterContourBuilder.GraphStats(0, 0, 0, 0, 0, 0, 0),
+                new PerimeterContourBuilder.GraphStats(0, 0, AutoDimensionTopology.TopologyStats.Empty, 0),
                 0,
-                PlanDimensionThresholds.PerimeterOffsetMm,
-                false);
+                PerimeterContourBuilder.ContourGeometry.None);
             LogDebugContourSummary(empty, 0, logger);
             return DrawFallbackDimensionLines(view, perimeter, collected, outsideGrid, logger);
         }
@@ -153,18 +152,24 @@ public static class PerimeterDimensionService
 
     private static void LogDebugContourSummary(PerimeterContourBuilder.BuildResult result, int drawn, ILogger? logger)
     {
+        AutoDimensionTopology.TopologyStats topology = result.Graph.Topology;
         logger?.LogInformation(
-            "Шаг 1c debug: красный контур — стен={Walls}, частей={Pieces}, дублейОсей={Duplicates}, мостов={Bridged}, тупиков={Pruned}, граней={Faces}, циклов={Cycles}, сторон={Sides}, offset={OffsetMm:F0} мм, замкнут={Closed}, нарисовано={Drawn}/{Total}",
+            "Шаг 1c debug: красный контур — кандидатов={Candidates}, стен={Walls}, пересечений={Intersections}, контактов={Contacts}, контактовОтклонено={RejectedContacts}, дублей={Duplicates}, мостов={Bridged}, ветвей={Pruned}, graphBridges={GraphBridges}, граней={Faces}, компонент={Components}, gridРасхождений={GridDisagreements}, фасадFallback={FacadeFallbacks}, сторон={Sides}, geometry={Geometry}, нарисовано={Drawn}/{Total}",
             result.Graph.CandidateWalls,
-            result.Graph.ExteriorPieces,
-            result.Graph.DuplicateEdges,
-            result.Graph.BridgedGaps,
-            result.Graph.PrunedEdges,
-            result.Graph.Faces,
-            result.Graph.ExteriorCycles,
+            result.Graph.SourceWalls,
+            topology.PlanarIntersections,
+            topology.AcceptedContacts,
+            topology.RejectedContacts,
+            topology.DuplicateEdges,
+            topology.BridgedGaps,
+            topology.PrunedEdges,
+            topology.RemovedGraphBridges,
+            topology.Faces,
+            topology.CyclicComponents,
+            topology.GridDisagreements,
+            result.Graph.FacadeAxisFallbacks,
             result.SelectedSides,
-            result.OffsetMm,
-            result.IsClosed,
+            result.Geometry,
             drawn,
             result.Lines.Count);
     }
