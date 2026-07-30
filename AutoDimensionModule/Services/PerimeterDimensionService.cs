@@ -24,10 +24,13 @@ public static class PerimeterDimensionService
             UnitManager.FootToMm(buildingCentroid.X),
             UnitManager.FootToMm(buildingCentroid.Y));
 
-        List<(XYZ Direction, List<Element> Elements)> clusters = WallCollinearClusterer.Cluster(perimeter, logger);
+        (List<(XYZ Direction, List<Element> Elements)> clusters, PerimeterClusterSkipStats clusterStats) =
+            WallCollinearClusterer.Cluster(perimeter, buildingCentroid, logger);
+
+        var dimensionStats = new PerimeterDimensionSkipStats();
         var evaluations = new List<DimensionChainEvaluation>(clusters.Count);
 
-        logger?.LogInformation("Шаг 1c: размеры периметра, групп={Total}", clusters.Count);
+        logger?.LogInformation("Шаг 1c: размеры периметра, сегментов={Total}", clusters.Count);
 
         for (int index = 0; index < clusters.Count; index++)
         {
@@ -40,6 +43,7 @@ public static class PerimeterDimensionService
                 direction,
                 buildingCentroid,
                 index,
+                dimensionStats,
                 logger);
 
             evaluations.Add(evaluation);
@@ -56,7 +60,12 @@ public static class PerimeterDimensionService
             }
         }
 
-        return DimensionChainWriter.CreateAll(doc, view, evaluations, logger, "Шаг 1c");
+        DimensionChainWriteResult writeResult = DimensionChainWriter.CreateAll(doc, view, evaluations, logger, "Шаг 1c");
+        dimensionStats.ApiFailed = writeResult.SkippedApi;
+
+        LogSkipSummary(clusterStats, dimensionStats, logger);
+
+        return writeResult;
     }
 
 
@@ -66,10 +75,12 @@ public static class PerimeterDimensionService
         XYZ wallAxis,
         XYZ buildingCentroid,
         int chainIndex,
+        PerimeterDimensionSkipStats stats,
         ILogger? logger)
     {
         if (walls.Count < 2)
         {
+            stats.SingleWallCluster++;
             logger?.LogDebug(
                 "Периметр #{Index}: {Count} стен < 2 — пропуск",
                 chainIndex,
@@ -79,6 +90,7 @@ public static class PerimeterDimensionService
 
         if (!TryBuildChain(view, walls, wallAxis, buildingCentroid, out Line dimLine, out ReferenceArray references))
         {
+            stats.FewReferences++;
             logger?.LogDebug(
                 "Периметр #{Index}: refs={Refs} < 2",
                 chainIndex,
@@ -87,6 +99,30 @@ public static class PerimeterDimensionService
         }
 
         return DimensionChainWriter.Ready(dimLine, references, UnitManager.FootToMm(dimLine.Length));
+    }
+
+
+    private static void LogSkipSummary(
+        PerimeterClusterSkipStats clusterStats,
+        PerimeterDimensionSkipStats dimensionStats,
+        ILogger? logger)
+    {
+        var summary = new PerimeterSkipSummary(clusterStats, dimensionStats);
+
+        if (summary.Total == 0)
+        {
+            return;
+        }
+
+        logger?.LogInformation(
+            "Шаг 1c пропуски: notWall={NotWall}, notLinear={NotLinear}, noFace={NoFace}, singleWallSeg={SingleWallSeg}, singleWallCluster={SingleWallCluster}, refs<2={FewRefs}, API={ApiFailed}",
+            clusterStats.NotWall,
+            clusterStats.NotLinearWall,
+            clusterStats.NoOutwardFace,
+            clusterStats.SingleWallSegment,
+            dimensionStats.SingleWallCluster,
+            dimensionStats.FewReferences,
+            dimensionStats.ApiFailed);
     }
 
 

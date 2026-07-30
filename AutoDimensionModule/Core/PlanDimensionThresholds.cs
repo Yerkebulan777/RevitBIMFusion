@@ -15,6 +15,12 @@ public static class PlanDimensionThresholds
     /// <summary>Collinear gap для кластеризации периметральных стен.</summary>
     public const double PerimeterCollinearGapMm = 200.0;
 
+    /// <summary>
+    /// Max |Δperp| наружных граней в одном сегменте периметральной цепочки;
+    /// при превышении — обрыв и новый сегмент от опорной наружной грани.
+    /// </summary>
+    public const double PerimeterFacadeToleranceMm = 500.0;
+
     /// <summary>Отступ dimension-цепочки периметра наружу от фасадных граней.</summary>
     public const double PerimeterOffsetMm = 1000.0;
 

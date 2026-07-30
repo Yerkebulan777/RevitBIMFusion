@@ -1,85 +1,156 @@
-using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
+using AutoDimensionModule.Models;
+using Autodesk.Revit.DB;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-/// <summary>Группирует линейные элементы периметра в коллинеарные цепочки для dimension.</summary>
+/// <summary>
+/// Группирует стены периметра в коллинеарные сегменты для dimension:
+/// сортировка вдоль оси, обрыв при |Δperp| наружной грани &gt; <see cref="PlanDimensionThresholds.PerimeterFacadeToleranceMm"/>.
+/// </summary>
 public static class WallCollinearClusterer
 {
-    public static List<(XYZ Direction, List<Element> Elements)> Cluster(IList<Element> elements, ILogger? logger = null)
+    private sealed record WallSegmentEntry(Wall Wall, double AlongMin, double AlongMax, double FaceOutwardCoord);
+
+
+    public static (List<(XYZ Direction, List<Element> Elements)> Segments, PerimeterClusterSkipStats Stats) Cluster(
+        IList<Element> elements,
+        XYZ buildingCentroid,
+        ILogger? logger = null)
     {
-        List<(Element Element, XYZ Direction, XYZ Mid)> linear = [];
+        var stats = new PerimeterClusterSkipStats();
+        List<(XYZ Direction, List<(Wall Wall, double AlongMin, double AlongMax)> Group)> directionGroups = [];
 
         foreach (Element element in elements)
         {
-            if (element.Location is not LocationCurve locationCurve || locationCurve.Curve is not Line line)
+            if (element is not Wall wall)
             {
+                stats.NotWall++;
+                continue;
+            }
+
+            if (wall.Location is not LocationCurve { Curve: Line line })
+            {
+                stats.NotLinearWall++;
                 continue;
             }
 
             XYZ direction = VectorHelper.CanonicalGridDirection(line.Direction);
-            XYZ mid = line.Evaluate(0.5, true);
-            linear.Add((element, direction, mid));
-        }
+            XYZ start = line.GetEndPoint(0);
+            XYZ end = line.GetEndPoint(1);
+            double alongMin = Math.Min(start.DotProduct(direction), end.DotProduct(direction));
+            double alongMax = Math.Max(start.DotProduct(direction), end.DotProduct(direction));
 
-        List<(XYZ Direction, List<(Element Element, XYZ Mid)> Group)> directionGroups = [];
-
-        foreach ((Element element, XYZ direction, XYZ mid) in linear)
-        {
             int index = directionGroups.FindIndex(group => VectorHelper.IsParallel(group.Direction, direction));
 
             if (index >= 0)
             {
-                directionGroups[index].Group.Add((element, mid));
+                directionGroups[index].Group.Add((wall, alongMin, alongMax));
             }
             else
             {
-                directionGroups.Add((direction, [(element, mid)]));
+                directionGroups.Add((direction, [(wall, alongMin, alongMax)]));
             }
         }
 
-        double gap = UnitManager.MmToFoot(PlanDimensionThresholds.PerimeterCollinearGapMm);
+        double facadeTolerance = UnitManager.MmToFoot(PlanDimensionThresholds.PerimeterFacadeToleranceMm);
+        double alongGapThreshold = UnitManager.MmToFoot(PlanDimensionThresholds.PerimeterCollinearGapMm);
         List<(XYZ Direction, List<Element> Elements)> result = [];
+        int linearWallCount = directionGroups.Sum(group => group.Group.Count);
 
-        foreach ((XYZ direction, List<(Element Element, XYZ Mid)> group) in directionGroups)
+        foreach ((XYZ direction, List<(Wall Wall, double AlongMin, double AlongMax)> group) in directionGroups)
         {
-            XYZ perpendicular = new(-direction.Y, direction.X, 0);
+            XYZ outwardAxis = ResolveOutwardAxis([.. group.Select(item => item.Wall)], direction, buildingCentroid);
 
-            List<(Element Element, double Offset)> ordered = [.. group
-                .Select(item => (Element: item.Element, Offset: item.Mid.DotProduct(perpendicular)))
-                .OrderBy(item => item.Offset)];
+            if (outwardAxis.IsZeroLength())
+            {
+                stats.NoOutwardFace += group.Count;
+                continue;
+            }
 
-            List<Element> current = [];
-            double currentOffset = ordered.Count > 0 ? ordered[0].Offset : 0;
+            List<WallSegmentEntry> entries = [];
+
+            foreach ((Wall wall, double alongMin, double alongMax) in group)
+            {
+                if (!WallFaceReferenceHelper.TryGetOutwardFacadeFace(
+                        wall,
+                        direction,
+                        buildingCentroid,
+                        out _,
+                        out XYZ faceCenter))
+                {
+                    stats.NoOutwardFace++;
+                    logger?.LogDebug(
+                        "Шаг 1b: wall {WallId} — наружная грань не найдена",
+                        wall.Id);
+                    continue;
+                }
+
+                entries.Add(new WallSegmentEntry(wall, alongMin, alongMax, faceCenter.DotProduct(outwardAxis)));
+            }
+
+            if (entries.Count == 0)
+            {
+                continue;
+            }
+
+            entries.Sort((left, right) => left.AlongMin.CompareTo(right.AlongMin));
+
+            List<Wall> current = [];
+            double refOutward = entries[0].FaceOutwardCoord;
+            double currentAlongMax = entries[0].AlongMax;
             var subgroupSizes = new List<int>();
 
-            foreach ((Element element, double offset) in ordered)
+            void FlushSegment()
             {
-                if (current.Count > 0 && Math.Abs(offset - currentOffset) > gap)
+                if (current.Count >= 2)
                 {
                     subgroupSizes.Add(current.Count);
-                    result.Add((direction, current));
-                    current = [];
+                    result.Add((direction, [.. current.Cast<Element>()]));
+                }
+                else if (current.Count == 1)
+                {
+                    stats.SingleWallSegment++;
+                    logger?.LogDebug(
+                        "Шаг 1b: одиночный сегмент wall {WallId}, dir=[{X:F2},{Y:F2}]",
+                        current[0].Id,
+                        direction.X,
+                        direction.Y);
+                }
+
+                current = [];
+            }
+
+            foreach (WallSegmentEntry entry in entries)
+            {
+                bool facadeBreak = Math.Abs(entry.FaceOutwardCoord - refOutward) > facadeTolerance;
+                bool alongBreak = current.Count > 0 && entry.AlongMin - currentAlongMax > alongGapThreshold;
+
+                if (current.Count > 0 && (facadeBreak || alongBreak))
+                {
+                    FlushSegment();
+                    refOutward = entry.FaceOutwardCoord;
                 }
 
                 if (current.Count == 0)
                 {
-                    currentOffset = offset;
+                    refOutward = entry.FaceOutwardCoord;
+                }
+                else
+                {
+                    refOutward = Math.Max(refOutward, entry.FaceOutwardCoord);
                 }
 
-                current.Add(element);
+                current.Add(entry.Wall);
+                currentAlongMax = Math.Max(currentAlongMax, entry.AlongMax);
             }
 
-            if (current.Count > 0)
-            {
-                subgroupSizes.Add(current.Count);
-                result.Add((direction, current));
-            }
+            FlushSegment();
 
             logger?.LogDebug(
-                "Периметр направление [{X:F2},{Y:F2}]: {Groups} групп, размеры {Sizes}",
+                "Периметр направление [{X:F2},{Y:F2}]: {Groups} сегментов, размеры {Sizes}",
                 direction.X,
                 direction.Y,
                 subgroupSizes.Count,
@@ -87,10 +158,52 @@ public static class WallCollinearClusterer
         }
 
         logger?.LogInformation(
-            "Шаг 1b: кластеризация {LinearCount} линейных → {GroupCount} collinear-групп",
-            linear.Count,
-            result.Count);
+            "Шаг 1b: кластеризация {LinearCount} стен → {SegmentCount} сегментов, пропуски: notWall={NotWall}, notLinear={NotLinear}, noFace={NoFace}, singleWall={SingleWall}",
+            linearWallCount,
+            result.Count,
+            stats.NotWall,
+            stats.NotLinearWall,
+            stats.NoOutwardFace,
+            stats.SingleWallSegment);
 
-        return result;
+        return (result, stats);
+    }
+
+
+    private static XYZ ResolveOutwardAxis(IList<Wall> walls, XYZ wallAxis, XYZ buildingCentroid)
+    {
+        XYZ candidate = XYZ.BasisZ.CrossProduct(wallAxis);
+
+        if (candidate.IsZeroLength())
+        {
+            return XYZ.Zero;
+        }
+
+        candidate = candidate.Normalize();
+        double sum = 0;
+        int count = 0;
+
+        foreach (Wall wall in walls)
+        {
+            if (!WallFaceReferenceHelper.TryGetOutwardFacadeFace(
+                    wall,
+                    wallAxis,
+                    buildingCentroid,
+                    out _,
+                    out XYZ faceCenter))
+            {
+                continue;
+            }
+
+            sum += (faceCenter - buildingCentroid).DotProduct(candidate);
+            count++;
+        }
+
+        if (count == 0)
+        {
+            return candidate;
+        }
+
+        return sum >= 0 ? candidate : candidate.Negate();
     }
 }

@@ -24,10 +24,11 @@ Services/PlanDebugGeometryService.cs — debug: offset + DetailLine (шаг 2d)
 Services/PlanDebugLineHelper.cs      — DetailLine / offset segment mechanics
 Models/RoomDimensionModels.cs        — boundary/candidate/merged line records
 Models/DimensionChainModels.cs       — shared chain evaluation + write result
+Models/PerimeterDimensionModels.cs   — skip stats периметра (cluster + dimension)
 Models/PlanDebugGeometryResult.cs    — результат отладочной отрисовки
 ```
 
-> Дефекты и backlog: [`Docs/AutoDimension.md` → Запланированные исправления](../Docs/AutoDimension.md#запланированные-исправления-размеры-в-помещениях).
+> Дефекты и backlog: [`Docs/AutoDimension.md` → Запланированные исправления (размеры периметра)](../Docs/AutoDimension.md#запланированные-исправления-размеры-периметра), [размеры в помещениях](../Docs/AutoDimension.md#запланированные-исправления-размеры-в-помещениях).
 
 ## Dependencies
 

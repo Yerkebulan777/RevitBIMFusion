@@ -69,14 +69,34 @@ Grid + flood-fill «снаружи». Периметрная стена отли
 
 | Лог | Класс | Действие |
 |-----|-------|----------|
-| 1b | `WallCollinearClusterer` | группировка по направлению + collinear gap (`PerimeterCollinearGapMm` = 200 мм) |
-| 1c | `PerimeterDimensionService` | refs через `WallFaceReferenceHelper.TryGetOutwardFacadeFace` (solid + `ComputeReferences`), offset `PerimeterOffsetMm` = 1000 мм наружу |
+| 1b | `WallCollinearClusterer` | группировка по направлению; сортировка вдоль оси; обрыв сегмента при &#124;Δperp&#124; наружной грани &gt; `PerimeterFacadeToleranceMm` (500 мм) от опорной грани сегмента; разрыв вдоль оси &gt; `PerimeterCollinearGapMm` (200 мм) |
+| 1c | `PerimeterDimensionService` | refs через `WallFaceReferenceHelper.TryGetOutwardFacadeFace` (solid + `ComputeReferences`), offset `PerimeterOffsetMm` = 1000 мм наружу; Info-сводка пропусков |
 
 Знак «наружу» — центроид собранных элементов (`PerimeterDimensionService.ComputeBuildingCentroid`), **не** `Wall.Orientation`.
 Refs: итерация planar faces solid, ближайшая к центроиду грань ∥ перпендикуляру оси
 ([Building Coder — Dim Walls Iterate Faces](https://jeremytammik.github.io/tbc/a/0539_dim_walls_it_face.htm)).
 
-Кластер с **&lt; 2** стенами — пропуск.
+Кластер с **&lt; 2** стенами — пропуск (лог `singleWallSeg` / `singleWallCluster`).
+
+**Сегментация фасада (шаг 1b).** Стены одного канонического направления сортируются вдоль оси.
+`refOutward` — координата **самой наружной** грани текущего сегмента (max `faceCenter · outwardAxis`).
+Стена включается в сегмент, пока &#124;`faceOutward` − `refOutward`&#124; ≤ **500 мм**; при превышении сегмент
+закрывается (если ≥ 2 стен) и начинается новый от грани текущей стены. Dimension-линия ставится
+на **1000 мм** наружу от max наружной грани **сегмента**, не всего направления.
+
+### Карта пропусков периметра
+
+Элемент может быть **выделен** (`Selection.SetElementIds`), но **не получить** dimension-цепочку:
+
+| Этап | Условие | Info-счётчик |
+|------|---------|--------------|
+| `WallCollinearClusterer` | Не `Wall` | `notWall` |
+| `WallCollinearClusterer` | `Curve is not Line` (дуга/сплайн) | `notLinear` |
+| `WallCollinearClusterer` | `TryGetOutwardFacadeFace` → false | `noFace` |
+| `WallCollinearClusterer` | Сегмент из 1 стены после обрыва | `singleWallSeg` |
+| `PerimeterDimensionService` | `walls.Count < 2` | `singleWallCluster` |
+| `PerimeterDimensionService` | `refs < 2` | `refs<2` |
+| `DimensionChainWriter` | `NewDimension` exception | `API` |
 
 ## Шаг 2 — размеры в помещениях
 
@@ -154,7 +174,7 @@ loops (внешний CCW, дыры CW — polygon-with-holes), `IsPointInsidePo
 |--------|---------|---------|
 | Нестабильный origin сетки | Начало зависит от bbox модели, шаг жёсткий | Щель между блоками запечатывается непредсказуемо |
 | Проёмы не штампуются | Дверь/окно — не занятая ячейка | Дыра в оболочке, заливка может утечь |
-| Пропуски не логируются на Info | Отброшенное на сборе не в логе | «Обработано N стен» без списка проигнорированных |
+| ~~Пропуски не логируются на Info~~ | ~~Отброшенное на сборе не в логе~~ | исправлено: `Шаг 1b/1c пропуски` |
 | Линия размера внутри здания | неверный знак outward / центроид смещён | периметральная цепочка «уезжает» внутрь |
 | **Неверная / отсутствующая грань стены (room)** | ~~`GetSideFaces()[0]`~~ → `WallFaceReferenceHelper` | исправлено |
 | **Дубли цепочек в одном помещении** | Кандидат на каждый граничный сегмент; противоположные `InwardNormal` не merge | 2+ линии на одно направление, одинаковый пролёт |
@@ -166,6 +186,29 @@ loops (внешний CCW, дыры CW — polygon-with-holes), `IsPointInsidePo
 **Направление решения (периметр):** заменить булеву «снаружи» разметкой регионов
 (двор/шахта/комната/улица — по достижимости и накрытию кровлей), чтобы вернуть стены
 лоджий/дворов без порога по площади. Подробности — в истории `Docs/AutoDimension.md`.
+
+## Запланированные исправления (размеры периметра)
+
+> Выявлено при разборе пропусков dimension-цепочек и ступенчатых фасадов.
+> P0 реализовано; P1+ — backlog.
+
+| Приор. | Задача | Где | Суть исправления | Статус |
+|--------|--------|-----|------------------|--------|
+| P0 | Info-сводка пропусков | `WallCollinearClusterer`, `PerimeterDimensionService` | `Шаг 1b/1c пропуски: notWall, notLinear, noFace, singleWallSeg, refs<2, API` | реализовано |
+| P0 | Сегментация по ±500 мм | `WallCollinearClusterer` | `faceOutward` vs `refOutward` сегмента (`PerimeterFacadeToleranceMm`); обрыв при выступе/отступе > 500 мм | реализовано |
+| P0 | Константа tolerance | `PlanDimensionThresholds` | `PerimeterFacadeToleranceMm = 500` | реализовано |
+| P1 | Debug-линии периметра | новый сервис или расширение debug | offset-линии сегментов до `NewDimension` (как `UseDebugLines` для room) | backlog |
+| P1 | Криволинейные стены | `WallCollinearClusterer` + `TryBuildChain` | refs для дуговых участков периметра | backlog |
+| P2 | Колонны на периметре | `PerimeterDimensionService` | endpoint refs или явный пропуск с логом | backlog |
+
+### Порядок проверки (периметр)
+
+1. План со **ступенчатым фасадом** (отступ 400 мм / 600 мм / 900 мм) — цепочка не должна объединять
+   участки с Δperp > 500 мм; на 400 мм — в одном сегменте.
+2. План с **балконом** (выступ) — аналогично.
+3. Лог: `Шаг 1b: … сегментов` + `Шаг 1c итог: created/total` + `Шаг 1c пропуски: …`.
+4. Сравнить count выделенных элементов vs refs в цепочках — расхождение объясняется таблицей «Карта пропусков».
+5. Regression: прямоугольный контур — одна цепочка на сторону, без лишних обрывов.
 
 ## Запланированные исправления (размеры в помещениях)
 
@@ -183,7 +226,7 @@ loops (внешний CCW, дыры CW — polygon-with-holes), `IsPointInsidePo
 | 🟢 P2 | Удалить дубликаты при повторном запуске | `PlanDimensionCoordinator` | Опционально: удалять предыдущие auto-dimension / detail lines по маркеру или фильтру перед созданием. |
 | — | Выключить отладку | `PlanDimensionOptions.Production` в handler | После проверки линий на плане → `NewDimension`. |
 
-### Порядок проверки (чеклист)
+### Порядок проверки (помещения)
 
 1. Запустить команду на плане с помещениями; убедиться, что отладочные линии стоят **внутри** комнат на отступе 300 мм от finish.
 2. Лог: `Шаг 2b: … merge N → M` — если `M` ≈ 4× число комнат, сработал дефект дублей (P0).
@@ -235,7 +278,8 @@ loops (внешний CCW, дыры CW — polygon-with-holes), `IsPointInsidePo
 | Константа | Значение | Назначение |
 |-----------|----------|------------|
 | `FinishBoundaryMergeMm` | 300 | merge finish-границ и отладочных линий (Δperp + gap) |
-| `PerimeterCollinearGapMm` | 200 | collinear gap кластеризации периметральных стен |
+| `PerimeterCollinearGapMm` | 200 | разрыв вдоль оси между стенами одного направления |
+| `PerimeterFacadeToleranceMm` | 500 | max &#124;Δperp&#124; наружных граней в одном сегменте периметра |
 | `PerimeterOffsetMm` | 1000 | отступ dimension-цепочки периметра наружу от фасадных граней |
 | `OffsetLineMergeMm` | 500 | зарезервировано: повторный merge offset-цепочек (план ~1000 мм, см. backlog) |
 | `RoomOffsetMm` | 300 | отступ dimension-/отладочной линии от finish |
@@ -268,6 +312,7 @@ loops (внешний CCW, дыры CW — polygon-with-holes), `IsPointInsidePo
 - [`AutoDimensionModule/AGENTS.md`](../AutoDimensionModule/AGENTS.md)
 - [`AutoDimensionModule/Services/PerimeterElementFinder.cs`](../AutoDimensionModule/Services/PerimeterElementFinder.cs)
 - [`AutoDimensionModule/Services/WallCollinearClusterer.cs`](../AutoDimensionModule/Services/WallCollinearClusterer.cs)
+- [`AutoDimensionModule/Models/PerimeterDimensionModels.cs`](../AutoDimensionModule/Models/PerimeterDimensionModels.cs)
 - [`AutoDimensionModule/Services/PerimeterDimensionService.cs`](../AutoDimensionModule/Services/PerimeterDimensionService.cs)
 - [`AutoDimensionModule/Services/GridFloodFill.cs`](../AutoDimensionModule/Services/GridFloodFill.cs)
 - [`AutoDimensionModule/Services/PlanViewElementCollector.cs`](../AutoDimensionModule/Services/PlanViewElementCollector.cs)
