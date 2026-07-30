@@ -8,25 +8,52 @@ public static class PlanDebugLineHelper
 {
     public const int DefaultWeight = 5;
 
-    /// <summary>Диапазон hue для помещений: 60°–300° (жёлтый → пурпурный). Красный 0° зарезервирован за периметром.</summary>
-    private const double RoomHueMin = 60.0;
-
-    private const double RoomHueRange = 240.0;
-
-    /// <summary>Золотой угол: шаг hue даёт максимальное различие соседних помещений при любом их числе.</summary>
+    /// <summary>Золотой угол: шаг hue даёт максимальное радужное различие соседних помещений на полном круге.</summary>
     private const double GoldenAngle = 137.508;
 
-    private const double RoomSaturation = 0.85;
+    /// <summary>Пол-ширины запретной зоны вокруг красного 0° — он зарезервирован за периметром.</summary>
+    private const double RedZoneHalf = 22.0;
 
-    private const double RoomBrightness = 0.95;
+    private const double GoldenFraction = 0.6180339887498949;
 
-    /// <summary>Цвет помещения по индексу: HSV по золотому сечению в диапазоне без красного.</summary>
+    private const double SaturationMin = 0.78;
+
+    private const double SaturationRange = 0.17;
+
+    private const double ValueMin = 0.88;
+
+    private const double ValueRange = 0.12;
+
+    /// <summary>
+    /// Цвет помещения по индексу: hue по золотому углу на полном круге (радужное различие),
+    /// отворот от красной зоны (0°±RedZoneHalf — цвет периметра), плюс лёгкая модуляция
+    /// saturation/value по золотой пропорции — три оси вместо одной → цвета различимы при десятках помещений.
+    /// </summary>
     public static Color GetRoomColor(int roomIndex)
     {
-        double hue = RoomHueMin + ((roomIndex * GoldenAngle) % RoomHueRange);
+        double hue = AvoidRedZone((roomIndex * GoldenAngle) % 360.0);
+        double saturation = SaturationMin + (SaturationRange * Fract(roomIndex * GoldenFraction));
+        double value = ValueMin + (ValueRange * Fract(roomIndex * (1.0 - GoldenFraction)));
 
-        return HsvToColor(hue, RoomSaturation, RoomBrightness);
+        return HsvToColor(hue, saturation, value);
     }
+
+
+    /// <summary>Сдвигает hue, попавший в красную зону 0°±RedZoneHalf, к её краю — помещения не краснеют.</summary>
+    private static double AvoidRedZone(double hue)
+    {
+        double signed = hue > 180.0 ? hue - 360.0 : hue;
+
+        if (Math.Abs(signed) < RedZoneHalf)
+        {
+            return signed >= 0 ? RedZoneHalf : (360.0 - RedZoneHalf);
+        }
+
+        return ((hue % 360.0) + 360.0) % 360.0;
+    }
+
+
+    private static double Fract(double x) => x - Math.Floor(x);
 
     public static bool TryDraw(
         Document doc,

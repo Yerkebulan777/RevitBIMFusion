@@ -14,18 +14,16 @@ Services/PlanViewElementCollector.cs — view perimeter elements (incl. hidden)
 Services/PerimeterElementFinder.cs — grid + flood-fill «снаружи» perimeter filter
 Services/GridFloodFill.cs            — occupancy grid + BFS flood-fill (module-local)
 Services/WallCollinearClusterer.cs   — collinear clusters периметра (шаг 1b)
-Services/PerimeterDimensionService.cs — NewDimension по наружным граням (шаг 1c)
+Services/PerimeterDimensionService.cs — NewDimension по наружным граням (шаг 1c) / DrawDebugLines (красный)
 Services/DimensionChainWriter.cs     — shared NewDimension loop (perimeter + room)
 Services/RoomBoundaryCollector.cs    — rooms on level + finish boundaries (ExporterIFCUtils)
 Services/RoomLineMerger.cs           — единственный merge finish-границ (300 mm), per room (шаг 2b)
 Services/RoomOffsetLineBuilder.cs    — offset 300 mm после merge, без повторного merge (шаг 2c)
-Services/RoomDimensionService.cs     — EvaluateChain + NewDimension (production, шаг 2d)
-Services/PlanDebugGeometryService.cs — debug: offset + DetailLine (шаг 2d)
-Services/PlanDebugLineHelper.cs      — DetailLine / offset segment mechanics
+Services/RoomDimensionService.cs     — EvaluateChain + NewDimension (production, шаг 2d) / DrawDebugLines
+Services/PlanDebugLineHelper.cs      — DetailLine mechanics: TryDraw, GetRoomColor (HSV-палитра без красного)
 Models/RoomDimensionModels.cs        — boundary/candidate/merged line records
 Models/DimensionChainModels.cs       — shared chain evaluation + write result
 Models/PerimeterDimensionModels.cs   — skip stats периметра (cluster + dimension)
-Models/PlanDebugGeometryResult.cs    — результат отладочной отрисовки
 ```
 
 > Дефекты и backlog: [`Docs/AutoDimension.md` → Запланированные исправления (размеры периметра)](../Docs/AutoDimension.md#запланированные-исправления-размеры-периметра), [размеры в помещениях](../Docs/AutoDimension.md#запланированные-исправления-размеры-в-помещениях).

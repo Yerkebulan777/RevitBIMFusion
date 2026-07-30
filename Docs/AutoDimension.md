@@ -18,8 +18,8 @@ flowchart LR
   R[GetRoomsOnLevel] --> F[Collect + RoomLineMerger]
   F --> G[RoomOffsetLineBuilder]
   G --> H{UseDebugLines?}
-  H -->|да| I[PlanDebugGeometryService]
-  H -->|нет| J[RoomDimensionService]
+  H -->|да| I[RoomDimensionService.DrawDebugLines]
+  H -->|нет| J[RoomDimensionService.CreateChains]
 ```
 
 `PerimeterElementFinder` использует модульный `GridFloodFill` (сетка занятости + BFS «снаружи»).
@@ -132,7 +132,7 @@ Grid + flood-fill «снаружи». Периметрная стена отли
 | 2a | `RoomBoundaryCollector.GetRoomsOnLevel` | подсчёт помещений на `view.GenLevel` |
 | 2b | `RoomBoundaryCollector.Collect` | IFC-контур (`ExporterIFCUtils`) + тесселляция + `RoomLineMerger.MergeFinishBoundaries` (300 мм, per room) |
 | 2c | `RoomOffsetLineBuilder` | `ResolveRoomSideNormal` → offset `RoomOffsetMm` внутрь → группировка по (комната, каноническое направление, полоса `FinishBoundaryMergeMm`) в одну цепочку на сторону |
-| 2d | `RoomDimensionService` / `PlanDebugGeometryService` | production: `EvaluateChain` + `NewDimension`; отладка: `DetailLine` через тот же offset |
+| 2d | `RoomDimensionService` (`CreateChains` / `DrawDebugLines`) | production: `EvaluateChain` + `NewDimension`; отладка: `DetailLine` в месте размерной линии (та же геометрия `TryBuildDimensionLine`) |
 
 **Refs (шаг 2d).** Только `AddPerpendicularWallReferences` — стены ⟂ направлению цепочки, их
 фасадная грань (`TryGetInteriorFacadeFace`) имеет нормаль **∥** направлению цепочки. Прежний
@@ -159,14 +159,22 @@ Grid + flood-fill «снаружи». Периметрная стена отли
 
 Ориентация (внешний CCW / дыры CW) — общий приватный `NormalizeLoopsAsPolygonWithHoles`, используется и `RegisterRoomPolygon` (contour-loops из IFC), и fallback-путём `TryBuildRoomBoundaryLoops` (`room.GetBoundarySegments`, когда `RegisterRoomPolygon` не вызывался) — одна реализация, а не две независимые копии.
 
-**Отладка (временно).** `PlanDimensionOptions.UseDebugLines = true` — `PlanDebugGeometryService.Draw`
-рисует `DetailLine` (merge-сегменты finish, смещённые на `RoomOffsetMm` внутрь):
+**Отладка размещения цепочек.** `PlanDimensionOptions.UseDebugLines = true` рисует
+`DetailLine` в местах расположения размерных линий — не создаёт `Dimension`, обходя валидацию
+референсов. Каждый сервис (периметр/комнаты) имеет свой `DrawDebugLines`:
 
-- сегменты короче `100 мм` — **не рисуются**;
-- merge finish выполняется **один раз** в `RoomBoundaryCollector`; offset — без повторного merge;
-- **цвет линии — по помещению** (`PlanDebugLineHelper.GetRoomColor`).
+- **периметр** — `PerimeterDimensionService.DrawDebugLines`, цвет **красный** `(255,0,0)`;
+- **комнаты** — `RoomDimensionService.DrawDebugLines`, цвет по помещению через HSV-палитру
+  (`PlanDebugLineHelper.GetRoomColor`): hue по золотому углу 137.5° на полном круге (радужное
+  различие соседних комнат), отворот от красной зоны 0°±22° (зарезервирована за периметром),
+  лёгкая модуляция saturation/value по золотой пропорции → цвета различимы при десятках помещений.
+- debug рисует **все** цепочки с вычисленной геометрией, включая отброшенные по `refs<2`, и
+  логирует диагноз `Диагноз #N: refs=… (ok=…, notFace=…, disjoint=…)` — разбор причин отказа
+  рядом с построением линии, а не в писателе.
+- `TryBuildDimensionLine` общий для debug и production → debug-линии отражают реальную геометрию.
 
-Production: `PlanDimensionOptions.Production` — используется по умолчанию в `AutoDimensiondHandler`.
+Production: `PlanDimensionOptions.Production` — `NewDimension` вместо `DetailLine`.
+Текущий выбор — в `AutoDimensiondHandler` (`Default` = debug включён).
 
 **Логирование.** Шаги 0–1c (периметр + размеры), 2a–2d (помещения).
 
@@ -190,20 +198,7 @@ Production: `PlanDimensionOptions.Production` — используется по 
 
 ## Известные дефекты
 
-Раздутие диагональных стен, потеря тонких/безтолщинных и дуговых стен в растре —
-исправлены (капсула вместо bbox, `halfWidth ≥ cellSize/2`, тесселляция дуг).
-Одна проба на стену и порог кармана по площади — убраны.
-
-**Инверсия inward-нормали на winding-обходе.** `TryResolveInwardNormalByWinding` переворачивал
-нормаль ребра по направлению *сегмента* (`CanonicalGridDirection`), а не по обходу контура — на
-«обратных» рёбрах CCW-полигона нормаль уезжала наружу; проба ±150 мм чинила знак не всегда
-(обе стороны «внутри» для линий, смещённых глубоко в помещение — колонны/пилястры). Исправлено.
-
-**Дыры-колонны в полигоне помещения.** Регистрировался только внешний loop (наибольшая площадь);
-свободностоящая колонна даёт отдельный inner loop, а не выемку во внешнем контуре — сегменты
-вокруг неё не находили ребро (`polygonMiss`) и решались только шаткой `GetRoomAtPoint`-лестницей
-(первый однозначный ответ без перепроверки). Исправлено: `RegisterRoomPolygon` регистрирует все
-loops (внешний CCW, дыры CW — polygon-with-holes), `IsPointInsidePolygon` — XOR по каждому loop.
+Ранние баги растеризации (раздутие диагональных стен, потеря тонких/дуговых стен) и определения нормали (инверсия на winding-обходе, дыры-колонны в полигоне) — исправлены. История — в git.
 
 Открытые:
 
@@ -211,36 +206,26 @@ loops (внешний CCW, дыры CW — polygon-with-holes), `IsPointInsidePo
 |--------|---------|---------|
 | Нестабильный origin сетки | Начало зависит от bbox модели, шаг жёсткий | Щель между блоками запечатывается непредсказуемо |
 | Проёмы не штампуются | Дверь/окно — не занятая ячейка | Дыра в оболочке, заливка может утечь |
-| ~~Пропуски не логируются на Info~~ | ~~Отброшенное на сборе не в логе~~ | исправлено: `Шаг 1b/1c пропуски` |
 | Линия размера внутри здания | неверный знак outward / центроид смещён | периметральная цепочка «уезжает» внутрь |
-| **Неверная / отсутствующая грань стены (room)** | ~~`GetSideFaces()[0]`~~ → `WallFaceReferenceHelper` | исправлено |
-| **Дубли цепочек в одном помещении** | Кандидат на каждый граничный сегмент; противоположные `InwardNormal` не merge | 2+ линии на одно направление, одинаковый пролёт |
-| **Cross-room merge не срабатывает** | `CanMerge` требует одинаковый `InwardNormal`; у соседних комнат через перегородку нормали противоположны | Коридорные цепочки не объединяются |
-| **Кривые стены без refs** | `RoomDimensionService` принимает только `LocationCurve` + `Line` | Дуги/сплайны в контуре — пропуск refs |
-| **Линии разделения без refs** | `OST_RoomSeparationLines` не дают `Reference` для `NewDimension` | Цепочки через такие границы — `refs<2` |
-| ~~**Refs не на линии размера**~~ | ~~Грань выбрана неверно (нормаль ⟂ линии размера, а не ∥)~~ | исправлено: периметр — торцевые грани стен вместо боковых (`TryGetClosestParallelFace`); room — `AddParallelWallReferences` удалён, оставлен только `AddPerpendicularWallReferences` |
+| Дубли цепочек в одном помещении | Кандидат на каждый граничный сегмент; противоположные `InwardNormal` не merge | 2+ линии на одно направление, одинаковый пролёт |
+| Cross-room merge не срабатывает | `CanMerge` требует одинаковый `InwardNormal`; у соседних комнат через перегородку нормали противоположны | Коридорные цепочки не объединяются |
+| Кривые стены без refs | `RoomDimensionService` принимает только `LocationCurve` + `Line` | Дуги/сплайны в контуре — пропуск refs |
+| Линии разделения без refs | `OST_RoomSeparationLines` не дают `Reference` для `NewDimension` | Цепочки через такие границы — `refs<2` |
+| **Locality: линия ↔ грань (room)** | `MergedPerpOffset` усредняется мерджером по сегментам разных комнат, а грани стоят на реальных позициях → для «чужих» комнат линия не пересекает их грани | Остаточный `disjoint` в многореференсных cross-room цепочках (`Диагноз #N`: `ok` лишь у части refs). Фикс — привязать `MergedPerpOffset` к выбранной грани (арх. обзор #1). Production частично терпит: `ok≥2` → размер ставится. |
 
 **Направление решения (периметр):** заменить булеву «снаружи» разметкой регионов
 (двор/шахта/комната/улица — по достижимости и накрытию кровлей), чтобы вернуть стены
-лоджий/дворов без порога по площади. Подробности — в истории `Docs/AutoDimension.md`.
+лоджий/дворов без порога по площади.
 
 ## Запланированные исправления (размеры периметра)
 
-> Выявлено при разборе пропусков dimension-цепочек и ступенчатых фасадов.
-> P0 реализовано; P1+ — backlog.
+**Реализовано (P0):** Info-сводка пропусков; сегментация фасада по `PerimeterFacadeToleranceMm` (500 мм); разделение по стороне здания до сортировки вдоль оси; refs — торцевые грани стен (`TryGetEndCapFaceByRay` + fallback `TryGetClosestParallelFace`); удаление вырожденных `Dimension`.
 
-| Приор. | Задача | Где | Суть исправления | Статус |
-|--------|--------|-----|------------------|--------|
-| P0 | Info-сводка пропусков | `WallCollinearClusterer`, `PerimeterDimensionService` | `Шаг 1b/1c пропуски: notWall, notLinear, noFace, singleWallSeg, refs<2, API` | реализовано |
-| P0 | Сегментация по ±500 мм | `WallCollinearClusterer` | `faceOutward` vs `refOutward` сегмента (`PerimeterFacadeToleranceMm`); обрыв при выступе/отступе > 500 мм | реализовано |
-| P0 | Константа tolerance | `PlanDimensionThresholds` | `PerimeterFacadeToleranceMm = 500` | реализовано |
-| P0 | Разделение по стороне здания | `WallCollinearClusterer` | Стены делятся на `positiveSide`/`negativeSide` по знаку координаты наружной грани относительно центроида **до** сортировки вдоль оси — иначе противоположные фасады одного канонического направления перемешиваются и рвут сегмент почти на каждой стене | реализовано |
-| P0 | Refs — торцевые грани, не боковая фасадная | `PerimeterDimensionService.TryBuildChain` | Reference должна иметь нормаль ∥ линии размера (торец стены), а не ⟂ (боковая фасадная грань) — иначе `Dimension` вырожден | реализовано |
-| P0 | Проверка вырожденных `Dimension` | `DimensionChainWriter` | После `NewDimension` — суммарная длина сегментов ≈ 0 ⇒ `doc.Delete` + счётчик `вырождено` в логе, вместо тихого «создано» | реализовано |
-| P0 | Ray-cast для торцевой грани (`FindReferencesByDirection` как альтернатива) | `WallFaceReferenceHelper.TryGetEndCapFaceByRay` | `ReferenceIntersector` (фильтр по `Wall.Id`, `FindReferenceTarget.Face`, любой `View3D` в документе) — реальное пересечение луча вместо алгебраической дистанции до плоскости, устойчиво к геометрии стыка/митра стен; fallback на `TryGetClosestParallelFace`, если `View3D` нет | реализовано |
-| P1 | Debug-линии периметра | новый сервис или расширение debug | offset-линии сегментов до `NewDimension` (как `UseDebugLines` для room) | backlog |
-| P1 | Криволинейные стены | `WallCollinearClusterer` + `TryBuildChain` | refs для дуговых участков периметра | backlog |
-| P2 | Колонны на периметре | `PerimeterDimensionService` | endpoint refs или явный пропуск с логом | backlog |
+| Приор. | Задача | Где | Суть |
+|--------|--------|-----|------|
+| ✅ P0 | Debug-линии периметра | `PerimeterDimensionService.DrawDebugLines` | `DetailLine` размерных линий (красный), обход валидации refs |
+| P1 | Криволинейные стены | `WallCollinearClusterer` + `TryBuildChain` | refs для дуговых участков периметра |
+| P2 | Колонны на периметре | `PerimeterDimensionService` | endpoint refs или явный пропуск с логом |
 
 ### Порядок проверки (периметр)
 
@@ -253,20 +238,18 @@ loops (внешний CCW, дыры CW — polygon-with-holes), `IsPointInsidePo
 
 ## Запланированные исправления (размеры в помещениях)
 
-> Выявлено при разборе алгоритма и сверке с [Building Coder — Dimension Walls by Iterating Faces](https://jeremytammik.github.io/tbc/a/0539_dim_walls_it_face.htm).
-> Сначала проверить геометрию через `UseDebugLines`, затем закрывать по приоритету.
+> Сверка с [Building Coder — Dimension Walls by Iterating Faces](https://jeremytammik.github.io/tbc/a/0539_dim_walls_it_face.htm). Геометрию проверять через `UseDebugLines`.
 
-| Приор. | Задача | Где | Суть исправления |
-|--------|--------|-----|------------------|
-| ✅ P0 | Refs — только перпендикулярные стены | `RoomDimensionService` | `AddParallelWallReferences` (стены ∥ цепочке, грань ⟂ ей — неверная ориентация) удалён; `IsPerpendicular` — угловой допуск 5° вместо точного `1e-6`, симметрично с `IsParallel`. Реализовано. |
-| ✅ P0 | Одна цепочка на направление на комнату | `RoomOffsetLineBuilder.GroupByRoomDirectionOffset` | Merge-сегменты одной комнаты, параллельного направления и близкого (`FinishBoundaryMergeMm`) `MergedPerpOffset` объединяются в одну offset-цепочку (along расширяется, refs собираются вместе) — вместо отдельной короткой цепочки на каждый разрыв finish-контура (дверь, ниша). Реализовано. |
-| 🟡 P1 | Удлинение offset-линий | `RoomOffsetLineBuilder` (после offset) | +**500 мм** с каждой стороны вдоль оси — захватить перпендикулярные стены при сборе refs. |
-| 🟡 P1 | Повторный merge offset-цепочек | новый pass после удлинения / `RoomLineMerger` | Пройти **все** линии помещений (не только per room), объединить коллинеарные и почти коллинеарные (порог **~1000 мм** Δperp + gap). Константа `OffsetLineMergeMm` зарезервирована, пока не используется. |
-| 🟡 P1 | Дуговые / криволинейные стены | `RoomDimensionService` (refs) | IFC-контур уже тесселирует дуги; для refs — грань по геометрии или `FindReferencesByDirection`. |
-| 🟡 P1 | Линии разделения помещений | `RoomDimensionService.CollectReferences` | Варианты: `DetailCurve` на finish-линии + endpoint refs; или `SpatialElementGeometryCalculator`; или пропуск с явным логом `Info`, а не только `Debug`. |
-| 🟢 P2 | `FindReferencesByDirection` как альтернатива | новый helper или внутри `CollectReferences` | Луч по offset-линии перпендикулярно направлению цепочки → стабильные refs на ближайших гранях (Revit SDK / Building Coder). |
-| 🟢 P2 | Удалить дубликаты при повторном запуске | `PlanDimensionCoordinator` | Опционально: удалять предыдущие auto-dimension / detail lines по маркеру или фильтру перед созданием. |
-| ✅ — | Выключить отладку | `PlanDimensionOptions.Production` в handler | `AutoDimensiondHandler` использует `PlanDimensionOptions.Production` по умолчанию — room-размеры создаются как `NewDimension`, а не отладочные `DetailLine`. Реализовано. |
+**Реализовано (P0):** refs — только перпендикулярные стены (`AddPerpendicularWallReferences`, допуск 5°); одна цепочка на сторону комнаты (`GroupByRoomDirectionOffset`, 300 мм); **padding размерной линии** по along = `EndpointGapMm` — иначе грани крайних стен (в зоне gap фильтра) оказывались за пределами bounded-линии (`Face.Intersect == Disjoint`, массовый пропуск).
+
+| Приор. | Задача | Где | Суть |
+|--------|--------|-----|------|
+| P1 | **Locality: линия ↔ грань** | `RoomOffsetLineBuilder` / `RoomDimensionService` | Привязать `MergedPerpOffset` к координате выбранной interior-грани вместо усреднения — корень остаточного `disjoint` в cross-room цепочках (арх. обзор #1) |
+| P1 | Повторный merge offset-цепочек | `RoomLineMerger` (новый pass) | Cross-room merge коллинеарных цепочек (~1000 мм). `OffsetLineMergeMm` зарезервирован |
+| P1 | Дуговые / криволинейные стены | `RoomDimensionService` (refs) | IFC-контур тесселирует дуги; для refs — грань по геометрии или `FindReferencesByDirection` |
+| P1 | Линии разделения помещений | `CollectReferences` | `DetailCurve` + endpoint refs, либо `SpatialElementGeometryCalculator`, либо пропуск с `Info`-логом |
+| P2 | `FindReferencesByDirection` | `CollectReferences` | Луч по offset-линии перпендикулярно цепочке → стабильные refs |
+| P2 | Удалить дубликаты при повторном запуске | `PlanDimensionCoordinator` | Фильтр/маркер предыдущих auto-dimension перед созданием |
 
 ### Порядок проверки (помещения)
 
@@ -284,26 +267,9 @@ loops (внешний CCW, дыры CW — polygon-with-holes), `IsPointInsidePo
 | [Autodesk Forums — NewDimension ReferenceArray](https://forums.autodesk.com/t5/revit-api-forum/newdimension-referencearray/td-p/9609422) | refs с `PlanarFace` ∥ оси стены, линия размера перпендикулярна граням |
 | [Autodesk Forums — inner faces from room boundary](https://forums.autodesk.com/t5/revit-api-forum/how-to-get-inner-faces-from-every-wall/td-p/7954802) | `GetBoundarySegments` + `GetSideFaces(Interior)` + проверка нормали к `LocationPoint` комнаты |
 
-## Отвергнутые альтернативы
+## Отвергнутые альтернативы (поиск периметра)
 
-| Подход | Почему нет |
-|--------|-----------|
-| Concave hull (k-NN) по точкам | Зигзаг на замусоренном входе → ловит почти все стены |
-| Convex hull | Сглаживает вогнутости → роняет балконы/L-углы |
-| Двухпроходной (convex полоса → concave) | Частично, но нестабильно |
-| Outermost overlap (глобальный/локальный) | Ступени и re-entrant формы дают «тень» главного фасада |
-| Только min/max полосы | ~50% периметра между extrema теряется |
-| Hull recovery + `IsOutwardFacing2D` | Массово возвращает internal |
-| Cull «средних полос» | Удаляет настоящие ступенчатые наружные стены |
-| Ray-escape | Ложные срабатывания на сетке |
-| `WallType.Function` | Не проставлен в моделях заказчика |
-| `EnergyAnalysisDetailModel` | Требует Room/Space, мутирует документ, медленно |
-| Room/Space boundaries как основной источник | Комнаты часто не размещены |
-| `BooleanOperationsUtils` (union солидов) | Хрупко на совпадающих гранях, медленно |
-| Обход внешней грани графа осей | Оси не образуют чистый планарный граф |
-| Морфогенный градиент | Меняет одну магическую константу на другую |
-| Апоптоз (считать всё наружным, отсекать) | Нет критерия остановки |
-| Точная полигональная булева (Clipper2) | Внешняя зависимость — только если растр перестанет тюниться |
+Convex/concave hull и их гибриды, outermost-overlap, ray-escape, `WallType.Function`, `EnergyAnalysisDetailModel`, Room/Space boundaries как основной источник, `BooleanOperationsUtils`, обход графа осей, морфогенный градиент — все нестабильны на реальных моделях (зигзаги, потеря ступеней/L-углов, хрупкость на совпадающих гранях, незаполненные данные). Точная полигональная булева (Clipper2) — резерв, если растр перестанет тюниться. Выбран raster+flood-fill: корректен для любой формы, без внешних зависимостей. Детали отвергнутых подходов — в истории `Docs/AutoDimension.md`.
 
 ## Диагностика
 
@@ -341,11 +307,11 @@ loops (внешний CCW, дыры CW — polygon-with-holes), `IsPointInsidePo
 | `GridMm` | 300 мм | шаг сетки (`PerimeterElementFinder`) |
 | `ColumnHalfWidthMm` | 150 мм | штамп колонны (`LocationPoint` ± радиус) |
 | `MarginMm` | 1000 мм | отступ bbox (`GridFloodFill.Build`) |
-| `UseDebugLines` | `true` (default) | room: `PlanDebugGeometryService`; `false` → `RoomDimensionService` |
+| `UseDebugLines` | `true` (default) | debug: `DrawDebugLines` (периметр — красный, комнаты — HSV-палитра); `false` → `CreateChains` (`NewDimension`). Выбор в `AutoDimensiondHandler` (`Default`/`Production`) |
 | `CreatePerimeterDimensions` | `true` (default) | `PlanDimensionOptions`; шаг 1c |
 | `CreateRoomDimensions` | `true` (default) | `PlanDimensionOptions`; шаг 2 (debug или production) |
 | `DebugLineWeight` | 5 | вес отладочных линий (1–16) |
-| `RoomPalette` | 8 цветов | цвет линии по индексу помещения (`PlanDebugLineHelper.GetRoomColor`): красный/зелёный/синий/оранжевый/фиолетовый/голубой/коричневый/чёрный |
+| `RoomPalette` | HSV-генерация | цвет по индексу помещения (`PlanDebugLineHelper.GetRoomColor`): золотой угол 137.5° на полном круге + отворот от красной зоны 0°±22° (периметр) + модуляция sat/val → различимы при десятках комнат |
 
 ## Логи
 
@@ -366,5 +332,5 @@ loops (внешний CCW, дыры CW — polygon-with-holes), `IsPointInsidePo
 - [`RevitUtils/Helpers/WallFaceReferenceHelper.cs`](../RevitUtils/Helpers/WallFaceReferenceHelper.cs) — GetClosestFace (Building Coder)
 - [`RevitUtils/Helpers/ParallelLineMerger.cs`](../RevitUtils/Helpers/ParallelLineMerger.cs)
 - [`AutoDimensionModule/Services/DimensionChainWriter.cs`](../AutoDimensionModule/Services/DimensionChainWriter.cs)
-- [`AutoDimensionModule/Services/PlanDebugGeometryService.cs`](../AutoDimensionModule/Services/PlanDebugGeometryService.cs)
+- [`AutoDimensionModule/Services/PlanDebugLineHelper.cs`](../AutoDimensionModule/Services/PlanDebugLineHelper.cs) — `DrawDebugLines`-механика: `TryDraw`, `GetRoomColor` (HSV-палитра), проекция на плоскость вида
 - [`AutoDimensionModule/Services/RoomDimensionService.cs`](../AutoDimensionModule/Services/RoomDimensionService.cs)
