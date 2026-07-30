@@ -37,6 +37,8 @@ public sealed class PlanDimensionCoordinator(ILogger logger, PlanDimensionOption
 
         if (_options.CreateRoomDimensions)
         {
+            _ = RoomBoundingFilter.Apply(collected, doc, logger);
+
             List<Room> rooms = RoomBoundaryCollector.GetRoomsOnLevel(view);
             logger.LogInformation("Шаг 2a: помещений={Count}", rooms.Count);
 

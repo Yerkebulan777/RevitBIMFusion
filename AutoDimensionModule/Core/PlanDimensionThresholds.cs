@@ -37,6 +37,9 @@ public static class PlanDimensionThresholds
     /// <summary>Сопоставление IFC-кривой и <c>BoundarySegment</c> по ElementId.</summary>
     public const double ElementMatchToleranceMm = 300.0;
 
+    /// <summary>Порог Room Bounding стен: &lt; этого значения — выкл, &gt;= — вкл. Витражи (Curtain) не трогаются.</summary>
+    public const double RoomBoundingWallMinWidthMm = 50.0;
+
     /// <summary>Допуск стыковки refs на концах dimension-цепочки.</summary>
     // ponytail: временно 50 мм для дебага (было 200). ВНИМАНИЕ: общая для RoomDimensionService (debug)
     // и PerimeterDimensionService (production-периметр) — меняет оба пути. Потолок — вернуть 200 на проде.

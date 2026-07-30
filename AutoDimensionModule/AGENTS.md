@@ -17,6 +17,7 @@ Services/WallCollinearClusterer.cs   — collinear clusters периметра (
 Services/PerimeterDimensionService.cs — NewDimension по наружным граням (шаг 1c) / DrawDebugLines (красный)
 Services/DimensionChainWriter.cs     — shared NewDimension loop (perimeter + room)
 Services/RoomBoundaryCollector.cs    — rooms on level + finish boundaries (ExporterIFCUtils)
+Services/RoomBoundingFilter.cs       — WALL_ATTR_ROOM_BOUNDING по толщине стен до просчёта границ (шаг 1.5, Commit)
 Services/RoomLineMerger.cs           — единственный merge finish-границ (300 mm), per room (шаг 2b)
 Services/RoomOffsetLineBuilder.cs    — offset 300 mm после merge, без повторного merge (шаг 2c)
 Services/RoomDimensionService.cs     — EvaluateChain + NewDimension (production, шаг 2d) / DrawDebugLines

@@ -15,7 +15,9 @@ flowchart LR
   B --> C[WallCollinearClusterer]
   C --> D[PerimeterDimensionService]
   B --> E[Selection.SetElementIds]
-  R[GetRoomsOnLevel] --> F[Collect + RoomLineMerger]
+  B --> RB[RoomBoundingFilter]
+  RB --> R[GetRoomsOnLevel]
+  R --> F[Collect + RoomLineMerger]
   F --> G[RoomOffsetLineBuilder]
   G --> H{UseDebugLines?}
   H -->|да| I[RoomDimensionService.DrawDebugLines]
@@ -123,6 +125,16 @@ Grid + flood-fill «снаружи». Периметрная стена отли
 | `DimensionChainWriter` | `NewDimension` exception | `API` |
 
 ## Шаг 2 — размеры в помещениях
+
+**Шаг 1.5 — фильтр Room Bounding стен (`RoomBoundingFilter`).** До просчёта границ помещений
+отдельная транзакция-Commit меняет `WALL_ATTR_ROOM_BOUNDING` по толщине: стены **тоньше**
+`RoomBoundingWallMinWidthMm` (50 мм) — Room Bounding **выкл**, **толще или равно** порогу — **вкл**.
+**Витражи** (`WallType.Kind == WallKind.Curtain`) не трогаются — не фильтруются и не включаются.
+Один проход по уже собранным на шаге 0 элементам (`collected`) без второго `FilteredElementCollector`;
+меняет только стены, чьё значение отличается (без лишних грязных элементов). `Commit` до
+`RoomBoundaryCollector.Collect` → `room.GetBoundarySegments` (шаг 2b) видит обновлённые границы.
+**Меняет модель пользователя** — Room Bounding остаётся в сохранённом документе. Применяется только
+при `CreateRoomDimensions`; периметр (шаг 1) не затрагивает.
 
 Помещения: `RoomBoundaryCollector.GetRoomsOnLevel(view)` — doc-wide по `GenLevel`, не view-scoped;
 Далее: finish-контур → **единственный merge** (300 мм, per room, линия ближе к interior) → смещение **300 мм** внутрь → `NewDimension` (или отладочные `DetailLine`).
@@ -305,6 +317,7 @@ Convex/concave hull и их гибриды, outermost-overlap, ray-escape, `Wall
 | `EndCapRayMarginMm` | 50 | отступ начала луча снаружи торца стены (`TryGetEndCapFaceByRay`, `ReferenceIntersector`) |
 | `EndCapProbeInsetMm` | 10 | отступ пробы внутрь от торца стены (fallback `TryGetClosestParallelFace` без `View3D`) |
 | `ElementMatchToleranceMm` | 300 | сопоставление IFC и BoundarySegment |
+| `RoomBoundingWallMinWidthMm` | 50 | порог Room Bounding стен: &lt; — выкл, &gt;= — вкл; витражи не трогаются (`RoomBoundingFilter`, шаг 1.5) |
 | `EndpointGapMm` | 200 | стыковка refs на концах цепочки |
 | `RoomInteriorStepMm` | 50 | база лестницы GetRoomAtPoint: ×1, ×2, ×3 → 50 / 100 / 150 мм |
 | `RoomPolygonProbeMm` | 150 | единственная проба `IsPointInsidePolygon` от finish |
