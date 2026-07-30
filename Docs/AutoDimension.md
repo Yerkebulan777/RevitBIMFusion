@@ -220,6 +220,10 @@ Production: `PlanDimensionOptions.Production` — `NewDimension` вместо `D
 Текущий выбор — в `AutoDimensiondHandler` (`Default` = debug включён).
 
 **Логирование.** Шаги 0–1c (периметр + размеры), 2a–2d (помещения).
+Debug-контур периметра: итог `Шаг 1c debug: красный offset-контур …`; при `циклов=0` Warning
+`внешний замкнутый цикл не найден` дополняется разбивкой отказов граней
+(`обходСбой` / `нулеваяПлощадь` / `внеОтклонено` / `дубли`) и метриками крупнейшей
+грани, отклонённой `IsOutsideCycle` (`пробOutside=ok/total`).
 
 **Merge** (`RoomLineMerger` → `ParallelLineMerger.MergeTowardRoomSide` + `ResolveInnermostPerpOffset`):
 

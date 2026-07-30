@@ -25,6 +25,29 @@ internal static class PerimeterContourBuilder
 
     private sealed record ContourCycle(List<OrientedEdge> Edges, double Area);
 
+    private sealed class CycleSearchState
+    {
+        public List<ContourCycle> Cycles { get; } = [];
+
+        public int FaceCount { get; set; }
+
+        public int WalkFailed { get; set; }
+
+        public int ZeroArea { get; set; }
+
+        public int OutsideRejected { get; set; }
+
+        public int Duplicates { get; set; }
+
+        public int LargestRejectedEdges { get; set; }
+
+        public int LargestRejectedOutsideOk { get; set; }
+
+        public int LargestRejectedOutsideFail { get; set; }
+
+        public double LargestRejectedAbsAreaFt2 { get; set; }
+    }
+
     private sealed record FacadeSide(Wall Wall, XYZ Origin, XYZ Direction, XYZ GraphStart, XYZ GraphEnd);
 
     private sealed record FacadeKey(ElementId WallId, int OutwardSide);
@@ -118,22 +141,27 @@ internal static class PerimeterContourBuilder
         double vertexTolerance = UnitManager.MmToFoot(PlanDimensionThresholds.EndpointGapMm);
         ContourGraph graph = BuildGraph(pieces, vertexTolerance);
         int prunedEdges = PruneDeadEnds(graph);
-        (List<ContourCycle> cycles, int faceCount) = FindCycles(graph, outsideGrid);
-        var graphStats = new GraphStats(candidateAxes.Count, pieces.Count, prunedEdges, faceCount, cycles.Count);
+        CycleSearchState cycleSearch = FindCycles(graph, outsideGrid);
+        var graphStats = new GraphStats(
+            candidateAxes.Count,
+            pieces.Count,
+            prunedEdges,
+            cycleSearch.FaceCount,
+            cycleSearch.Cycles.Count);
 
-        if (cycles.Count == 0)
+        if (cycleSearch.Cycles.Count == 0)
         {
-            logger?.LogWarning("Контур периметра: внешний замкнутый цикл не найден");
+            LogMissingExteriorCycle(graph, prunedEdges, pieces.Count, cycleSearch, logger);
             return new BuildResult([], graphStats, 0, offsetMm, false);
         }
 
-        ContourCycle outerCycle = cycles[0];
+        ContourCycle outerCycle = cycleSearch.Cycles[0];
 
-        for (int index = 1; index < cycles.Count; index++)
+        for (int index = 1; index < cycleSearch.Cycles.Count; index++)
         {
-            if (Math.Abs(cycles[index].Area) > Math.Abs(outerCycle.Area))
+            if (Math.Abs(cycleSearch.Cycles[index].Area) > Math.Abs(outerCycle.Area))
             {
-                outerCycle = cycles[index];
+                outerCycle = cycleSearch.Cycles[index];
             }
         }
 
@@ -406,11 +434,10 @@ internal static class PerimeterContourBuilder
     }
 
 
-    private static (List<ContourCycle> Cycles, int FaceCount) FindCycles(ContourGraph graph, GridFloodFill outsideGrid)
+    private static CycleSearchState FindCycles(ContourGraph graph, GridFloodFill outsideGrid)
     {
-        var cycles = new List<ContourCycle>();
+        var state = new CycleSearchState();
         var visited = new HashSet<HalfEdgeKey>();
-        int faceCount = 0;
 
         foreach (GraphEdge edge in graph.Edges)
         {
@@ -419,40 +446,114 @@ internal static class PerimeterContourBuilder
                 continue;
             }
 
-            faceCount += TryAddFace(edge, edge.Start, outsideGrid, visited, cycles) ? 1 : 0;
-            faceCount += TryAddFace(edge, edge.End, outsideGrid, visited, cycles) ? 1 : 0;
+            TryAddFace(edge, edge.Start, outsideGrid, visited, state);
+            TryAddFace(edge, edge.End, outsideGrid, visited, state);
         }
 
-        return (cycles, faceCount);
+        return state;
     }
 
 
-    private static bool TryAddFace(GraphEdge edge, GraphNode start, GridFloodFill outsideGrid, HashSet<HalfEdgeKey> visited, List<ContourCycle> cycles)
+    private static void TryAddFace(
+        GraphEdge edge,
+        GraphNode start,
+        GridFloodFill outsideGrid,
+        HashSet<HalfEdgeKey> visited,
+        CycleSearchState state)
     {
         var startKey = new HalfEdgeKey(edge, start);
 
         if (visited.Contains(startKey))
         {
-            return false;
+            return;
         }
 
         List<OrientedEdge>? oriented = TryWalkFace(edge, start, visited);
 
         if (oriented is null)
         {
-            return false;
+            state.WalkFailed++;
+            return;
         }
 
+        state.FaceCount++;
         double area = CalculateArea(oriented);
+        double absArea = Math.Abs(area);
 
-        if (Math.Abs(area) > GeometryEpsilon
-            && IsOutsideCycle(oriented, area, outsideGrid)
-            && !ContainsEquivalentCycle(cycles, oriented))
+        if (absArea <= GeometryEpsilon)
         {
-            cycles.Add(new ContourCycle(oriented, area));
+            state.ZeroArea++;
+            return;
         }
 
-        return true;
+        (bool isOutside, int outsideOk, int outsideFail) = EvaluateOutsideCycle(oriented, area, outsideGrid);
+
+        if (!isOutside)
+        {
+            state.OutsideRejected++;
+
+            if (absArea > state.LargestRejectedAbsAreaFt2)
+            {
+                state.LargestRejectedAbsAreaFt2 = absArea;
+                state.LargestRejectedEdges = oriented.Count;
+                state.LargestRejectedOutsideOk = outsideOk;
+                state.LargestRejectedOutsideFail = outsideFail;
+            }
+
+            return;
+        }
+
+        if (ContainsEquivalentCycle(state.Cycles, oriented))
+        {
+            state.Duplicates++;
+            return;
+        }
+
+        state.Cycles.Add(new ContourCycle(oriented, area));
+    }
+
+
+    private static void LogMissingExteriorCycle(
+        ContourGraph graph,
+        int prunedEdges,
+        int exteriorPieces,
+        CycleSearchState state,
+        ILogger? logger)
+    {
+        int activeEdges = 0;
+        int activeNodes = 0;
+
+        foreach (GraphEdge edge in graph.Edges)
+        {
+            if (edge.Active)
+            {
+                activeEdges++;
+            }
+        }
+
+        foreach (GraphNode node in graph.Nodes)
+        {
+            if (ActiveDegree(node) > 0)
+            {
+                activeNodes++;
+            }
+        }
+
+        logger?.LogWarning(
+            "Контур периметра: внешний замкнутый цикл не найден — частей={Pieces}, тупиков={Pruned}, рёбер={ActiveEdges}, узлов={ActiveNodes}, граней={Faces}, обходСбой={WalkFailed}, нулеваяПлощадь={ZeroArea}, внеОтклонено={OutsideRejected}, дубли={Duplicates}; крупнейшая отклонённая: сторон={RejectedEdges}, площадь={RejectedAreaM2:F1} м², пробOutside={OutsideOk}/{OutsideTotal}",
+            exteriorPieces,
+            prunedEdges,
+            activeEdges,
+            activeNodes,
+            state.FaceCount,
+            state.WalkFailed,
+            state.ZeroArea,
+            state.OutsideRejected,
+            state.Duplicates,
+            state.LargestRejectedEdges,
+            state.LargestRejectedAbsAreaFt2 * 0.09290304,
+            state.LargestRejectedOutsideOk,
+            state.LargestRejectedOutsideOk + state.LargestRejectedOutsideFail);
     }
 
 
@@ -578,8 +679,14 @@ internal static class PerimeterContourBuilder
     }
 
 
-    private static bool IsOutsideCycle(IReadOnlyList<OrientedEdge> cycle, double area, GridFloodFill outsideGrid)
+    private static (bool IsOutside, int OutsideOk, int OutsideFail) EvaluateOutsideCycle(
+        IReadOnlyList<OrientedEdge> cycle,
+        double area,
+        GridFloodFill outsideGrid)
     {
+        int outsideOk = 0;
+        int outsideFail = 0;
+
         foreach (OrientedEdge oriented in cycle)
         {
             XYZ direction = GetOutgoingDirection(oriented.Edge, oriented.Start);
@@ -589,13 +696,17 @@ internal static class PerimeterContourBuilder
             double offset = outsideGrid.ProbeOffset(oriented.Edge.Piece.Wall.Width * 0.5);
             XYZ probe = middle + (outward * offset);
 
-            if (!outsideGrid.IsOutside(probe.X, probe.Y))
+            if (outsideGrid.IsOutside(probe.X, probe.Y))
             {
-                return false;
+                outsideOk++;
+            }
+            else
+            {
+                outsideFail++;
             }
         }
 
-        return true;
+        return (outsideFail == 0, outsideOk, outsideFail);
     }
 
 
