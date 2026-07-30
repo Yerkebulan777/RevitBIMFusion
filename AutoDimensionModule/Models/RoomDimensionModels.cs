@@ -3,18 +3,11 @@ using Autodesk.Revit.DB.Architecture;
 
 namespace AutoDimensionModule.Models;
 
-public sealed record RoomBoundarySegment(
-    Room Room,
-    ElementId BoundaryElementId,
-    Line Segment,
-    XYZ RoomCentroid);
+public sealed record RoomBoundarySegment(Room Room, ElementId BoundaryElementId, Line Segment, XYZ RoomCentroid);
 
-public sealed record BoundarySegmentRef(
-    Room Room,
-    ElementId BoundaryElementId,
-    Line Segment);
+public sealed record BoundarySegmentRef(Room Room, ElementId BoundaryElementId, Line Segment);
 
-public sealed record RoomOffsetLineCandidate(
+public sealed record RoomLineCandidate(
     Room Room,
     XYZ Direction,
     XYZ InwardNormal,
@@ -24,7 +17,7 @@ public sealed record RoomOffsetLineCandidate(
     double AlongMax,
     BoundarySegmentRef Segment);
 
-public sealed record RoomMergedOffsetLine(
+public sealed record RoomMergedLine(
     XYZ Direction,
     XYZ InwardNormal,
     double MergedPerpOffset,

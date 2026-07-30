@@ -13,13 +13,13 @@ public static class RoomOffsetLineBuilder
 {
     private static readonly double _offsetDistance = UnitManager.MmToFoot(PlanDimensionThresholds.RoomOffsetMm);
 
-    public static List<RoomMergedOffsetLine> Build(IReadOnlyList<RoomBoundarySegment> boundaries, ILogger? logger = null)
+    public static List<RoomMergedLine> Build(IReadOnlyList<RoomBoundarySegment> boundaries, ILogger? logger = null)
     {
-        var chains = new List<RoomMergedOffsetLine>(boundaries.Count);
+        var chains = new List<RoomMergedLine>(boundaries.Count);
 
         foreach (RoomBoundarySegment boundary in boundaries)
         {
-            if (TryBuildMergedOffsetLine(boundary, logger, out RoomMergedOffsetLine? chain))
+            if (TryBuildMergedOffsetLine(boundary, logger, out RoomMergedLine? chain))
             {
                 chains.Add(chain);
             }
@@ -43,22 +43,19 @@ public static class RoomOffsetLineBuilder
     /// <summary>Offset-линия для отладки (тот же расчёт, что production).</summary>
     public static Line? TryBuildOffsetLine(RoomBoundarySegment boundary, ILogger? logger = null)
     {
-        if (!TryBuildMergedOffsetLine(boundary, logger, out RoomMergedOffsetLine? chain))
+        if (TryBuildMergedOffsetLine(boundary, logger, out RoomMergedLine? chain))
         {
-            return null;
+            XYZ start = (chain.Direction * chain.AlongMin) + (chain.InwardNormal * chain.MergedPerpOffset);
+            XYZ end = (chain.Direction * chain.AlongMax) + (chain.InwardNormal * chain.MergedPerpOffset);
+
+            return start.IsAlmostEqualTo(end) ? null : Line.CreateBound(start, end);
         }
 
-        XYZ start = (chain.Direction * chain.AlongMin) + (chain.InwardNormal * chain.MergedPerpOffset);
-        XYZ end = (chain.Direction * chain.AlongMax) + (chain.InwardNormal * chain.MergedPerpOffset);
-
-        return start.IsAlmostEqualTo(end) ? null : Line.CreateBound(start, end);
+        return null;
     }
 
 
-    private static bool TryBuildMergedOffsetLine(
-        RoomBoundarySegment boundary,
-        ILogger? logger,
-        out RoomMergedOffsetLine chain)
+    private static bool TryBuildMergedOffsetLine(RoomBoundarySegment boundary, ILogger? logger, out RoomMergedLine chain)
     {
         chain = null!;
 
@@ -89,7 +86,7 @@ public static class RoomOffsetLineBuilder
         double alongMin = Math.Min(alongStart, alongEnd);
         double alongMax = Math.Max(alongStart, alongEnd);
 
-        chain = new RoomMergedOffsetLine(
+        chain = new RoomMergedLine(
             direction,
             inwardNormal,
             perpOffset,

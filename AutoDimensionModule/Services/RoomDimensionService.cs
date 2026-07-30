@@ -22,7 +22,7 @@ public static class RoomDimensionService
         SpatialElementBoundaryLocation = SpatialElementBoundaryLocation.Finish,
     };
 
-    public static int CreateChains(Document doc, View view, IReadOnlyList<RoomMergedOffsetLine> mergedLines, ILogger? logger = null)
+    public static int CreateChains(Document doc, View view, IReadOnlyList<RoomMergedLine> mergedLines, ILogger? logger = null)
     {
         int created = 0;
         int skippedApi = 0;
@@ -33,7 +33,7 @@ public static class RoomDimensionService
 
         for (int idx = 0; idx < mergedLines.Count; idx++)
         {
-            RoomMergedOffsetLine mergedLine = mergedLines[idx];
+            RoomMergedLine mergedLine = mergedLines[idx];
             RoomChainEvaluation evaluation = EvaluateChain(doc, view, mergedLine, idx, logger);
 
             switch (evaluation.SkipReason)
@@ -79,7 +79,7 @@ public static class RoomDimensionService
     }
 
 
-    public static RoomChainEvaluation EvaluateChain(Document doc, View view, RoomMergedOffsetLine mergedLine, int chainIndex, ILogger? logger)
+    public static RoomChainEvaluation EvaluateChain(Document doc, View view, RoomMergedLine mergedLine, int chainIndex, ILogger? logger)
     {
         if (!TryBuildDimensionLine(view, mergedLine, out Line dimLine))
         {
@@ -103,7 +103,7 @@ public static class RoomDimensionService
     }
 
 
-    private static void LogChainSummary(int chainIndex, RoomMergedOffsetLine mergedLine, double lengthMm, int refCount, ILogger? logger)
+    private static void LogChainSummary(int chainIndex, RoomMergedLine mergedLine, double lengthMm, int refCount, ILogger? logger)
     {
         logger?.LogInformation(
             "Цепочка #{Index}: L={LengthMm:F0} mm, refs={Refs}, segs={Segs}, rooms={Rooms}, perp={PerpMm:F0} mm",
@@ -117,7 +117,7 @@ public static class RoomDimensionService
 
 
     /// <summary>Восстанавливает мировую линию из (along, perp) базиса direction × inwardNormal.</summary>
-    public static bool TryBuildDimensionLine(View view, RoomMergedOffsetLine mergedLine, out Line dimLine)
+    public static bool TryBuildDimensionLine(View view, RoomMergedLine mergedLine, out Line dimLine)
     {
         dimLine = null!;
 
@@ -140,7 +140,7 @@ public static class RoomDimensionService
     }
 
 
-    private static ReferenceArray CollectReferences(Document doc, RoomMergedOffsetLine mergedLine, ILogger? logger)
+    private static ReferenceArray CollectReferences(Document doc, RoomMergedLine mergedLine, ILogger? logger)
     {
         var entries = new List<(Reference Reference, double Projection)>();
         var seenWalls = new HashSet<ElementId>();
@@ -170,7 +170,7 @@ public static class RoomDimensionService
 
     private static int AddParallelWallReferences(
         Document doc,
-        RoomMergedOffsetLine mergedLine,
+        RoomMergedLine mergedLine,
         XYZ direction,
         List<(Reference Reference, double Projection)> entries,
         HashSet<ElementId> seenWalls,
@@ -222,7 +222,7 @@ public static class RoomDimensionService
 
     private static int AddPerpendicularWallReferences(
         Document doc,
-        RoomMergedOffsetLine mergedLine,
+        RoomMergedLine mergedLine,
         XYZ direction,
         List<(Reference Reference, double Projection)> entries,
         HashSet<ElementId> seenWalls,

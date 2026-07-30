@@ -56,7 +56,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger, PlanDimensionOption
                     }
                     else
                     {
-                        List<RoomMergedOffsetLine> chains = RoomOffsetLineBuilder.Build(boundaries, logger);
+                        List<RoomMergedLine> chains = RoomOffsetLineBuilder.Build(boundaries, logger);
 
                         if (chains.Count == 0 && boundaries.Count > 0)
                         {
