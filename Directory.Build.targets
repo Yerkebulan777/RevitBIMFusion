@@ -7,12 +7,12 @@
          Only OverloadResolutionPriorityAttribute and UnscopedRefAttribute stay excluded
          (already in net8.0 BCL → avoid CS0436 duplicate). Do NOT exclude System.Index /
          System.Range — that breaks range syntax ([^1], [a..]) on net4x with CS0518/CS0656. -->
-    <PropertyGroup Condition="$(TargetFramework.StartsWith('net4'))">
+    <PropertyGroup Condition="$(TargetFramework.StartsWith('net4')) Or '$(TargetFramework)' == 'netstandard2.0'">
         <PolySharpExcludeGeneratedTypes>System.Runtime.CompilerServices.OverloadResolutionPriorityAttribute;System.Diagnostics.CodeAnalysis.UnscopedRefAttribute</PolySharpExcludeGeneratedTypes>
     </PropertyGroup>
 
-    <!-- Add PolySharp for all projects targeting net4x to provide polyfills for record types and modern C# features -->
-    <ItemGroup Condition="$(TargetFramework.StartsWith('net4'))">
+    <!-- Add PolySharp for legacy targets to provide polyfills for modern C# features -->
+    <ItemGroup Condition="$(TargetFramework.StartsWith('net4')) Or '$(TargetFramework)' == 'netstandard2.0'">
         <PackageReference Include="PolySharp">
             <PrivateAssets>all</PrivateAssets>
             <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>

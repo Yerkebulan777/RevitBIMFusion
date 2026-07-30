@@ -33,7 +33,7 @@ public static class PerimeterDimensionService
     }
 
 
-    /// <summary>Рисует замкнутый внешний контур здания красными DetailLine.</summary>
+    /// <summary>Рисует замкнутый внешний контур или независимые наружные линии при отказе контура.</summary>
     public static int DrawDebugLines(View view, IList<Element> perimeter, IList<Element> collected, GridFloodFill? outsideGrid, ILogger? logger = null)
     {
         if (outsideGrid is null)
@@ -41,26 +41,56 @@ public static class PerimeterDimensionService
             logger?.LogWarning("Контур периметра: flood-fill сетка недоступна");
             var empty = new PerimeterContourBuilder.BuildResult(
                 [],
-                new PerimeterContourBuilder.GraphStats(0, 0, 0, 0, 0, 0, 0),
+                new PerimeterContourBuilder.GraphStats(0, 0, AutoDimensionTopology.TopologyStats.Empty, 0),
                 0,
-                PlanDimensionThresholds.PerimeterOffsetMm,
-                false);
+                PerimeterContourBuilder.ContourGeometry.None);
             LogDebugContourSummary(empty, 0, logger);
-            return 0;
+            return DrawFallbackDimensionLines(view, perimeter, collected, outsideGrid, logger);
         }
 
         List<Wall> candidateWalls = [.. perimeter.OfType<Wall>()];
         List<Wall> allWalls = [.. collected.OfType<Wall>()];
         PerimeterContourBuilder.BuildResult result =
             PerimeterContourBuilder.Build(candidateWalls, allWalls, outsideGrid, view, logger);
-        int drawn = 0;
 
-        if (result.Lines.Count > 0)
+        if (result.Lines.Count == 0)
         {
-            drawn = DrawContour(view, result.Lines, logger);
+            LogDebugContourSummary(result, 0, logger);
+            return DrawFallbackDimensionLines(view, perimeter, collected, outsideGrid, logger);
         }
 
+        int drawn = DrawContour(view, result.Lines, logger);
         LogDebugContourSummary(result, drawn, logger);
+        return drawn;
+    }
+
+
+    private static int DrawFallbackDimensionLines(View view, IList<Element> perimeter, IList<Element> collected, GridFloodFill? outsideGrid, ILogger? logger)
+    {
+        (List<DimensionChainEvaluation> evaluations, _, _) =
+            BuildEvaluations(view, perimeter, collected, outsideGrid, logger);
+        int total = 0;
+        int drawn = 0;
+
+        foreach (DimensionChainEvaluation evaluation in evaluations)
+        {
+            if (evaluation.DimensionLine is not Line line)
+            {
+                continue;
+            }
+
+            total++;
+
+            if (PlanDebugLineHelper.TryDraw(view.Document, view, line, _perimeterColor, PlanDebugLineHelper.DefaultWeight, logger, "Периметр debug fallback"))
+            {
+                drawn++;
+            }
+        }
+
+        logger?.LogWarning(
+            "Шаг 1c debug: замкнутый контур не построен — fallback наружных линий, нарисовано={Drawn}/{Total}",
+            drawn,
+            total);
         return drawn;
     }
 
@@ -122,18 +152,24 @@ public static class PerimeterDimensionService
 
     private static void LogDebugContourSummary(PerimeterContourBuilder.BuildResult result, int drawn, ILogger? logger)
     {
+        AutoDimensionTopology.TopologyStats topology = result.Graph.Topology;
         logger?.LogInformation(
-            "Шаг 1c debug: красный контур — стен={Walls}, частей={Pieces}, дублейОсей={Duplicates}, мостов={Bridged}, тупиков={Pruned}, граней={Faces}, циклов={Cycles}, сторон={Sides}, offset={OffsetMm:F0} мм, замкнут={Closed}, нарисовано={Drawn}/{Total}",
+            "Шаг 1c debug: красный контур — кандидатов={Candidates}, стен={Walls}, пересечений={Intersections}, контактов={Contacts}, контактовОтклонено={RejectedContacts}, дублей={Duplicates}, мостов={Bridged}, ветвей={Pruned}, graphBridges={GraphBridges}, граней={Faces}, компонент={Components}, gridРасхождений={GridDisagreements}, фасадFallback={FacadeFallbacks}, сторон={Sides}, geometry={Geometry}, нарисовано={Drawn}/{Total}",
             result.Graph.CandidateWalls,
-            result.Graph.ExteriorPieces,
-            result.Graph.DuplicateEdges,
-            result.Graph.BridgedGaps,
-            result.Graph.PrunedEdges,
-            result.Graph.Faces,
-            result.Graph.ExteriorCycles,
+            result.Graph.SourceWalls,
+            topology.PlanarIntersections,
+            topology.AcceptedContacts,
+            topology.RejectedContacts,
+            topology.DuplicateEdges,
+            topology.BridgedGaps,
+            topology.PrunedEdges,
+            topology.RemovedGraphBridges,
+            topology.Faces,
+            topology.CyclicComponents,
+            topology.GridDisagreements,
+            result.Graph.FacadeAxisFallbacks,
             result.SelectedSides,
-            result.OffsetMm,
-            result.IsClosed,
+            result.Geometry,
             drawn,
             result.Lines.Count);
     }

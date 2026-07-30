@@ -11,21 +11,28 @@ Ribbon command: selects exterior perimeter elements, creates perimeter dimension
 Core/PlanDimensionCoordinator.cs     — orchestration: pipeline only
 Core/PlanDimensionOptions.cs         — CreatePerimeter/RoomDimensions, UseDebugLines
 Core/PlanDimensionThresholds.cs      — пороги merge/offset (мм);
-                                       ContourVertexMergeMm — граф debug-контура (не EndpointGapMm);
-                                       ContourGapBridgeMm — мост через проём в кольце
+                                       ContourVertexMergeMm — допуск геометрического контакта осей
+                                       (не глобальный distance snap и не EndpointGapMm);
+                                       ContourGapBridgeMm — безопасный мост через проём в кольце
 Services/PlanViewElementCollector.cs — view perimeter elements (incl. hidden)
 Services/PerimeterElementFinder.cs — grid + flood-fill «снаружи» perimeter filter; отдаёт grid наружу (out)
 Services/GridFloodFill.cs            — occupancy grid + BFS flood-fill (module-local)
 Services/WallCollinearClusterer.cs   — collinear clusters периметра (шаг 1b); сторона здания — grid, центроид = fallback
 Services/PerimeterDimensionService.cs — NewDimension по наружным граням (шаг 1c) /
-                                        DrawDebugLines: красный замкнутый контур (не цепочки);
+                                        DrawDebugLines: красный замкнутый контур;
+                                        при отказе — fallback независимых наружных цепочек;
                                         сторона offset production — голосование по grid, центроид = fallback
 Services/PerimeterContourBuilder.cs — debug-контур:
-                                       grid-классификация → merge наружных runs → граф (ContourVertexMergeMm,
-                                       дедуп рёбер по паре узлов) → snap deg-1 → мост через проём
-                                       (ContourGapBridgeMm) → prune → внешний цикл → фасад (offset 0) →
-                                       offset ломаной (PerimeterOffsetMm); при отказе offset — фасад;
-                                       при циклов=0 — Warning с разбивкой отказов
+                                       все прямые оси стен → planar noding контактов X/T/L →
+                                       AutoDimensionTopology.TopologyBuilder (half-edge faces,
+                                       degree-1 prune, graph bridges, внешний контур) →
+                                       фасад без debug-offset; при отказе — замкнутый осевой contour;
+                                       grid Outside — диагностический сигнал, не hard rejection
+AutoDimensionTopology/PlanarGraphBuilder.cs — чистая 2D-разбивка пересечений и контактов без Revit API
+AutoDimensionTopology/TopologyFaceFinder.cs — безопасные gap bridges, prune и выбор внешней half-edge грани
+AutoDimensionTopology/TopologyBuilder.cs — orchestration графа и поиска внешнего контура
+AutoDimensionTopology.Tests/TopologyBuilderTests.cs — сложные невыпуклые планы, внутренние ветви,
+                                                     внутренний цикл, ложный snap и детерминизм
 Services/DimensionChainWriter.cs     — shared NewDimension loop (perimeter + room)
 Services/RoomBoundaryCollector.cs    — rooms on level + finish boundaries (ExporterIFCUtils)
 Services/RoomBoundingFilter.cs       — WALL_ATTR_ROOM_BOUNDING по толщине стен до просчёта границ (шаг 1.5, Commit)
