@@ -66,13 +66,14 @@ public static class RoomLineMerger
             bool nonGrid = gridDeviationDeg > 1.0;
 
             logger?.LogDebug(
-                "Merge finish-группа #{Index}: angle2grid={Deviation:F1}°{Flag}, L={LengthMm:F0} мм, segs={Segs}, room={RoomId}",
+                "Merge finish-группа #{Index}: angle2grid={Deviation:F1}°{Flag}, L={LengthMm:F0} мм, segs={Segs}, room={RoomNumber} ({RoomId})",
                 idx,
                 gridDeviationDeg,
                 nonGrid ? " [НЕ-ОРТОГОНАЛЬНА]" : "",
                 UnitManager.FootToMm(group.MergedSegment.Length),
                 group.Payloads.Count,
-                group.Payloads[0].Room.Id.IntegerValue);
+                group.Payloads[0].Room.Number,
+                group.Payloads[0].Room.Id);
         }
 
         return groups;

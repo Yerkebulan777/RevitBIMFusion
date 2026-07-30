@@ -58,11 +58,12 @@ public static class RoomDimensionService
             }
 
             logger?.LogDebug(
-                "Цепочка debug #{Index}: L={LengthMm:F0} mm, perp={PerpMm:F0} mm, rooms={Rooms}",
+                "Цепочка debug #{Index}: L={LengthMm:F0} mm, perp={PerpMm:F0} mm, room={RoomNumber} ({RoomId})",
                 index,
                 UnitManager.FootToMm(dimLine.Length),
                 UnitManager.FootToMm(chain.MergedPerpOffset),
-                chain.Rooms.Count);
+                chain.Rooms[0].Number,
+                chain.Rooms[0].Id);
 
             DiagnoseReferences(doc, chain, dimLine, index, logger);
 

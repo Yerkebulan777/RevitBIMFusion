@@ -177,7 +177,8 @@ public static class RoomBoundaryCollector
                 filteredShortCount++;
                 RoomBoundarySegment first = group.Payloads[0];
                 logger?.LogDebug(
-                    "Room {RoomId}: merge-сегмент {LengthMm:F0} мм < {MinMm} мм, не параллелен длинной стене — срез угла, пропуск",
+                    "Room {RoomNumber} ({RoomId}): merge-сегмент {LengthMm:F0} мм < {MinMm} мм, не параллелен длинной стене — срез угла, пропуск",
+                    first.Room.Number,
                     first.Room.Id,
                     UnitManager.FootToMm(group.MergedSegment.Length),
                     PlanDimensionThresholds.MinMergedBoundaryMm);
