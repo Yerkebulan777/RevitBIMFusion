@@ -39,24 +39,101 @@ public static class PerimeterDimensionService
         if (outsideGrid is null)
         {
             logger?.LogWarning("Контур периметра: flood-fill сетка недоступна");
+            var empty = new PerimeterContourBuilder.BuildResult(
+                [],
+                new PerimeterContourBuilder.GraphStats(0, 0, 0, 0, 0),
+                0,
+                PlanDimensionThresholds.PerimeterOffsetMm,
+                false);
+            LogDebugContourSummary(empty, 0, logger);
             return 0;
         }
 
         List<Wall> candidateWalls = [.. perimeter.OfType<Wall>()];
         List<Wall> allWalls = [.. collected.OfType<Wall>()];
-        List<Line> contour = PerimeterContourBuilder.Build(candidateWalls, allWalls, outsideGrid, view, logger);
+        PerimeterContourBuilder.BuildResult result =
+            PerimeterContourBuilder.Build(candidateWalls, allWalls, outsideGrid, view, logger);
         int drawn = 0;
+
+        if (result.Lines.Count > 0)
+        {
+            drawn = DrawContour(view, result.Lines, logger);
+        }
+
+        LogDebugContourSummary(result, drawn, logger);
+        return drawn;
+    }
+
+
+    private static int DrawContour(View view, IReadOnlyList<Line> contour, ILogger? logger)
+    {
+        using var subTransaction = new SubTransaction(view.Document);
+        TransactionStatus startStatus = subTransaction.Start();
+
+        if (startStatus != TransactionStatus.Started)
+        {
+            logger?.LogWarning("Контур периметра: SubTransaction не запущена, статус={Status}", startStatus);
+            return 0;
+        }
 
         foreach (Line line in contour)
         {
-            if (PlanDebugLineHelper.TryDraw(view.Document, view, line, _perimeterColor, PlanDebugLineHelper.DefaultWeight, logger, "Контур периметра"))
+            if (PlanDebugLineHelper.TryDraw(view.Document, view, line, _perimeterColor, PlanDebugLineHelper.DefaultWeight, null, "Контур периметра"))
             {
-                drawn++;
+                continue;
             }
+
+            RollBackOrThrow(subTransaction);
+            logger?.LogWarning("Контур периметра: Revit API отклонил сторону, все красные линии отменены");
+            return 0;
         }
 
-        logger?.LogInformation("Шаг 1c debug: нарисовано {Drawn} из {Total} сторон внешнего контура", drawn, contour.Count);
-        return drawn;
+        TransactionStatus commitStatus = subTransaction.Commit();
+
+        if (commitStatus == TransactionStatus.Committed)
+        {
+            return contour.Count;
+        }
+
+        if (subTransaction.GetStatus() == TransactionStatus.Started)
+        {
+            RollBackOrThrow(subTransaction);
+        }
+        else if (subTransaction.GetStatus() != TransactionStatus.RolledBack)
+        {
+            throw new InvalidOperationException($"SubTransaction контура завершилась со статусом {subTransaction.GetStatus()}");
+        }
+
+        logger?.LogWarning("Контур периметра: SubTransaction не зафиксирована, статус={Status}", commitStatus);
+        return 0;
+    }
+
+
+    private static void RollBackOrThrow(SubTransaction subTransaction)
+    {
+        TransactionStatus rollbackStatus = subTransaction.RollBack();
+
+        if (rollbackStatus != TransactionStatus.RolledBack)
+        {
+            throw new InvalidOperationException($"Не удалось отменить SubTransaction контура, статус {rollbackStatus}");
+        }
+    }
+
+
+    private static void LogDebugContourSummary(PerimeterContourBuilder.BuildResult result, int drawn, ILogger? logger)
+    {
+        logger?.LogInformation(
+            "Шаг 1c debug: красный offset-контур — стен={Walls}, частей={Pieces}, тупиков={Pruned}, граней={Faces}, циклов={Cycles}, сторон={Sides}, offset={OffsetMm:F0} мм, замкнут={Closed}, нарисовано={Drawn}/{Total}",
+            result.Graph.CandidateWalls,
+            result.Graph.ExteriorPieces,
+            result.Graph.PrunedEdges,
+            result.Graph.Faces,
+            result.Graph.ExteriorCycles,
+            result.SelectedSides,
+            result.OffsetMm,
+            result.IsClosed,
+            drawn,
+            result.Lines.Count);
     }
 
 

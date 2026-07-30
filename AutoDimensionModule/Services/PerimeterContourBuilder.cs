@@ -5,10 +5,15 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-/// <summary>Строит замкнутый контур наружных фасадных граней по flood-fill границе здания.</summary>
-public static class PerimeterContourBuilder
+internal static class PerimeterContourBuilder
 {
     private const double GeometryEpsilon = 1e-9;
+    private const double AngleEpsilon = 1e-9;
+    private const double IntersectionTolerance = 1e-7;
+
+    internal sealed record GraphStats(int CandidateWalls, int ExteriorPieces, int PrunedEdges, int Faces, int ExteriorCycles);
+
+    internal sealed record BuildResult(List<Line> Lines, GraphStats Graph, int SelectedSides, double OffsetMm, bool IsClosed);
 
     private sealed record WallAxis(Wall Wall, Line Line, XYZ Direction, XYZ Perpendicular);
 
@@ -23,6 +28,8 @@ public static class PerimeterContourBuilder
     private sealed record FacadeSide(Wall Wall, XYZ Origin, XYZ Direction, XYZ GraphStart, XYZ GraphEnd);
 
     private sealed record FacadeKey(ElementId WallId, int OutwardSide);
+
+    private readonly record struct HalfEdgeKey(GraphEdge Edge, GraphNode Start);
 
     private sealed class GraphNode(XYZ point)
     {
@@ -93,9 +100,10 @@ public static class PerimeterContourBuilder
     }
 
 
-    /// <summary>Возвращает стороны одного внешнего контура; пустой список означает неоднозначную геометрию.</summary>
-    public static List<Line> Build(IReadOnlyList<Wall> candidateWalls, IReadOnlyList<Wall> allWalls, GridFloodFill outsideGrid, View view, ILogger? logger = null)
+    internal static BuildResult Build(IReadOnlyList<Wall> candidateWalls, IReadOnlyList<Wall> allWalls, GridFloodFill outsideGrid, View view, ILogger? logger = null)
     {
+        double offsetMm = PlanDimensionThresholds.PerimeterOffsetMm;
+        double offset = UnitManager.MmToFoot(offsetMm);
         List<WallAxis> allAxes = CollectAxes(allWalls);
         var candidateIds = new HashSet<ElementId>(candidateWalls.Select(static wall => wall.Id));
         List<WallAxis> candidateAxes = [.. allAxes.Where(axis => candidateIds.Contains(axis.Wall.Id))];
@@ -103,26 +111,20 @@ public static class PerimeterContourBuilder
         if (candidateAxes.Count == 0)
         {
             logger?.LogWarning("Контур периметра: нет прямолинейных стен-кандидатов");
-            return [];
+            return new BuildResult([], new GraphStats(0, 0, 0, 0, 0), 0, offsetMm, false);
         }
 
         List<AxisPiece> pieces = BuildExteriorPieces(candidateAxes, allAxes, outsideGrid);
         double vertexTolerance = UnitManager.MmToFoot(PlanDimensionThresholds.EndpointGapMm);
         ContourGraph graph = BuildGraph(pieces, vertexTolerance);
         int prunedEdges = PruneDeadEnds(graph);
-        List<ContourCycle> cycles = FindCycles(graph, outsideGrid);
-
-        logger?.LogInformation(
-            "Контур периметра: стен={Walls}, наружных подотрезков={Pieces}, удалено тупиков={Pruned}, циклов={Cycles}",
-            candidateAxes.Count,
-            pieces.Count,
-            prunedEdges,
-            cycles.Count);
+        (List<ContourCycle> cycles, int faceCount) = FindCycles(graph, outsideGrid);
+        var graphStats = new GraphStats(candidateAxes.Count, pieces.Count, prunedEdges, faceCount, cycles.Count);
 
         if (cycles.Count == 0)
         {
             logger?.LogWarning("Контур периметра: внешний замкнутый цикл не найден");
-            return [];
+            return new BuildResult([], graphStats, 0, offsetMm, false);
         }
 
         ContourCycle outerCycle = cycles[0];
@@ -135,14 +137,28 @@ public static class PerimeterContourBuilder
             }
         }
 
-        List<Line> contour = BuildFacadeContour(outerCycle, view, vertexTolerance, logger);
+        List<Line> contour = BuildFacadeContour(outerCycle, view, vertexTolerance, offset, logger);
 
         if (contour.Count == 0)
         {
-            logger?.LogWarning("Контур периметра: фасадный цикл не построен");
+            return new BuildResult([], graphStats, 0, offsetMm, false);
         }
 
-        return contour;
+        bool isClosed = IsClosed(contour, vertexTolerance);
+        bool isOutside = IsOutside(contour, outsideGrid);
+        bool hasSelfIntersection = HasSelfIntersection(contour);
+
+        if (!isClosed || !isOutside || hasSelfIntersection)
+        {
+            logger?.LogWarning(
+                "Контур периметра: отказ на этапе проверки offset-контура, замкнут={Closed}, снаружи={Outside}, самопересечение={SelfIntersection}",
+                isClosed,
+                isOutside,
+                hasSelfIntersection);
+            return new BuildResult([], graphStats, contour.Count, offsetMm, false);
+        }
+
+        return new BuildResult(contour, graphStats, contour.Count, offsetMm, true);
     }
 
 
@@ -390,77 +406,116 @@ public static class PerimeterContourBuilder
     }
 
 
-    private static List<ContourCycle> FindCycles(ContourGraph graph, GridFloodFill outsideGrid)
+    private static (List<ContourCycle> Cycles, int FaceCount) FindCycles(ContourGraph graph, GridFloodFill outsideGrid)
     {
         var cycles = new List<ContourCycle>();
-        var visited = new HashSet<GraphEdge>();
+        var visited = new HashSet<HalfEdgeKey>();
+        int faceCount = 0;
 
         foreach (GraphEdge edge in graph.Edges)
         {
-            if (!edge.Active || visited.Contains(edge))
+            if (!edge.Active)
             {
                 continue;
             }
 
-            List<OrientedEdge>? oriented = TryWalkCycle(edge, visited);
-
-            if (oriented is null)
-            {
-                continue;
-            }
-
-            double area = CalculateArea(oriented);
-
-            if (Math.Abs(area) > GeometryEpsilon && IsOutsideCycle(oriented, area, outsideGrid))
-            {
-                cycles.Add(new ContourCycle(oriented, area));
-            }
+            faceCount += TryAddFace(edge, edge.Start, outsideGrid, visited, cycles) ? 1 : 0;
+            faceCount += TryAddFace(edge, edge.End, outsideGrid, visited, cycles) ? 1 : 0;
         }
 
-        return cycles;
+        return (cycles, faceCount);
     }
 
 
-    private static List<OrientedEdge>? TryWalkCycle(GraphEdge startEdge, HashSet<GraphEdge> visited)
+    private static bool TryAddFace(GraphEdge edge, GraphNode start, GridFloodFill outsideGrid, HashSet<HalfEdgeKey> visited, List<ContourCycle> cycles)
     {
-        var localVisited = new HashSet<GraphEdge>();
+        var startKey = new HalfEdgeKey(edge, start);
+
+        if (visited.Contains(startKey))
+        {
+            return false;
+        }
+
+        List<OrientedEdge>? oriented = TryWalkFace(edge, start, visited);
+
+        if (oriented is null)
+        {
+            return false;
+        }
+
+        double area = CalculateArea(oriented);
+
+        if (Math.Abs(area) > GeometryEpsilon
+            && IsOutsideCycle(oriented, area, outsideGrid)
+            && !ContainsEquivalentCycle(cycles, oriented))
+        {
+            cycles.Add(new ContourCycle(oriented, area));
+        }
+
+        return true;
+    }
+
+
+    private static bool ContainsEquivalentCycle(IReadOnlyList<ContourCycle> cycles, IReadOnlyList<OrientedEdge> candidate)
+    {
+        var candidateEdges = new HashSet<GraphEdge>();
+
+        foreach (OrientedEdge oriented in candidate)
+        {
+            candidateEdges.Add(oriented.Edge);
+        }
+
+        foreach (ContourCycle cycle in cycles)
+        {
+            if (cycle.Edges.Count != candidateEdges.Count)
+            {
+                continue;
+            }
+
+            bool equivalent = true;
+
+            foreach (OrientedEdge oriented in cycle.Edges)
+            {
+                if (!candidateEdges.Contains(oriented.Edge))
+                {
+                    equivalent = false;
+                    break;
+                }
+            }
+
+            if (equivalent)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+
+    private static List<OrientedEdge>? TryWalkFace(GraphEdge startEdge, GraphNode startNode, HashSet<HalfEdgeKey> visited)
+    {
+        var localVisited = new HashSet<HalfEdgeKey>();
         var oriented = new List<OrientedEdge>();
-        GraphNode startNode = startEdge.Start;
+        var startKey = new HalfEdgeKey(startEdge, startNode);
         GraphNode currentStart = startNode;
-        GraphNode currentEnd = startEdge.End;
+        GraphNode currentEnd = startEdge.Other(startNode);
         GraphEdge currentEdge = startEdge;
 
         while (true)
         {
-            if (!localVisited.Add(currentEdge))
+            var currentKey = new HalfEdgeKey(currentEdge, currentStart);
+
+            if (!localVisited.Add(currentKey))
             {
                 MarkVisited(localVisited, visited);
-                return null;
+                return currentKey.Equals(startKey) ? oriented : null;
             }
 
             oriented.Add(new OrientedEdge(currentEdge, currentStart, currentEnd));
+            GraphEdge? nextEdge = FindNextFaceEdge(currentEnd, currentEdge);
 
-            if (ReferenceEquals(currentEnd, startNode))
-            {
-                MarkVisited(localVisited, visited);
-                return oriented;
-            }
-
-            GraphEdge? nextEdge = null;
-            int candidates = 0;
-
-            foreach (GraphEdge edge in currentEnd.Edges)
-            {
-                if (!edge.Active || ReferenceEquals(edge, currentEdge))
-                {
-                    continue;
-                }
-
-                nextEdge = edge;
-                candidates++;
-            }
-
-            if (candidates != 1 || nextEdge is null)
+            if (nextEdge is null)
             {
                 MarkVisited(localVisited, visited);
                 return null;
@@ -473,9 +528,50 @@ public static class PerimeterContourBuilder
     }
 
 
-    private static void MarkVisited(IEnumerable<GraphEdge> source, HashSet<GraphEdge> visited)
+    private static GraphEdge? FindNextFaceEdge(GraphNode current, GraphEdge incoming)
     {
-        foreach (GraphEdge edge in source)
+        XYZ reverse = GetOutgoingDirection(incoming, current);
+        double reverseAngle = Math.Atan2(reverse.Y, reverse.X);
+        GraphEdge? selected = null;
+        double smallestClockwiseTurn = double.MaxValue;
+
+        foreach (GraphEdge candidate in current.Edges)
+        {
+            if (!candidate.Active || ReferenceEquals(candidate, incoming))
+            {
+                continue;
+            }
+
+            XYZ direction = GetOutgoingDirection(candidate, current);
+            double angle = Math.Atan2(direction.Y, direction.X);
+            double clockwiseTurn = NormalizeAngle(reverseAngle - angle);
+
+            if (clockwiseTurn < smallestClockwiseTurn - AngleEpsilon)
+            {
+                selected = candidate;
+                smallestClockwiseTurn = clockwiseTurn;
+            }
+            else if (Math.Abs(clockwiseTurn - smallestClockwiseTurn) <= AngleEpsilon)
+            {
+                selected = null;
+            }
+        }
+
+        return selected;
+    }
+
+
+    private static double NormalizeAngle(double angle)
+    {
+        double fullTurn = Math.PI * 2;
+        double normalized = angle % fullTurn;
+        return normalized < 0 ? normalized + fullTurn : normalized;
+    }
+
+
+    private static void MarkVisited(IEnumerable<HalfEdgeKey> source, HashSet<HalfEdgeKey> visited)
+    {
+        foreach (HalfEdgeKey edge in source)
         {
             visited.Add(edge);
         }
@@ -486,14 +582,7 @@ public static class PerimeterContourBuilder
     {
         foreach (OrientedEdge oriented in cycle)
         {
-            XYZ direction = oriented.End.Point - oriented.Start.Point;
-
-            if (direction.IsZeroLength())
-            {
-                return false;
-            }
-
-            direction = direction.Normalize();
+            XYZ direction = GetOutgoingDirection(oriented.Edge, oriented.Start);
             XYZ left = XYZ.BasisZ.CrossProduct(direction).Normalize();
             XYZ outward = area > 0 ? left.Negate() : left;
             XYZ middle = (oriented.Start.Point + oriented.End.Point) * 0.5;
@@ -525,9 +614,9 @@ public static class PerimeterContourBuilder
     }
 
 
-    private static List<Line> BuildFacadeContour(ContourCycle cycle, View view, double tolerance, ILogger? logger)
+    private static List<Line> BuildFacadeContour(ContourCycle cycle, View view, double tolerance, double offset, ILogger? logger)
     {
-        List<FacadeSide> sides = BuildFacadeSides(cycle, view, logger);
+        List<FacadeSide> sides = BuildFacadeSides(cycle, view, offset, logger);
 
         if (sides.Count != cycle.Edges.Count)
         {
@@ -538,6 +627,7 @@ public static class PerimeterContourBuilder
 
         if (sides.Count < 3)
         {
+            logger?.LogWarning("Контур периметра: после объединения осталось сторон={Sides}", sides.Count);
             return [];
         }
 
@@ -566,18 +656,31 @@ public static class PerimeterContourBuilder
         {
             XYZ start = corners[index];
             XYZ end = corners[(index + 1) % corners.Count];
+            double length = start.DistanceTo(end);
 
-            if (start.DistanceTo(end) >= GeometryEpsilon)
+            if (!IsValidPoint(start) || !IsValidPoint(end) || length < view.Document.Application.ShortCurveTolerance)
             {
-                contour.Add(Line.CreateBound(start, end));
+                logger?.LogWarning(
+                    "Контур периметра: недопустимая offset-сторона, индекс={Index}, длина={LengthMm:F1} мм",
+                    index,
+                    UnitManager.FootToMm(length));
+                return [];
             }
+
+            contour.Add(Line.CreateBound(start, end));
         }
 
-        return contour.Count >= 3 ? contour : [];
+        if (contour.Count < 3)
+        {
+            logger?.LogWarning("Контур периметра: после построения осталось сторон={Sides}", contour.Count);
+            return [];
+        }
+
+        return contour;
     }
 
 
-    private static List<FacadeSide> BuildFacadeSides(ContourCycle cycle, View view, ILogger? logger)
+    private static List<FacadeSide> BuildFacadeSides(ContourCycle cycle, View view, double offset, ILogger? logger)
     {
         var sides = new List<FacadeSide>(cycle.Edges.Count);
         var faceCenters = new Dictionary<FacadeKey, XYZ>();
@@ -585,8 +688,7 @@ public static class PerimeterContourBuilder
         foreach (OrientedEdge oriented in cycle.Edges)
         {
             AxisPiece piece = oriented.Edge.Piece;
-            XYZ direction = oriented.End.Point - oriented.Start.Point;
-            direction = new XYZ(direction.X, direction.Y, 0).Normalize();
+            XYZ direction = GetOutgoingDirection(oriented.Edge, oriented.Start);
             XYZ left = XYZ.BasisZ.CrossProduct(direction).Normalize();
             XYZ outward = cycle.Area > 0 ? left.Negate() : left;
             int outwardSide = outward.DotProduct(piece.Perpendicular) >= 0 ? 1 : -1;
@@ -611,7 +713,8 @@ public static class PerimeterContourBuilder
                 faceCenters.Add(key, faceCenter);
             }
 
-            var origin = new XYZ(faceCenter.X, faceCenter.Y, view.Origin.Z);
+            var facadeOrigin = new XYZ(faceCenter.X, faceCenter.Y, view.Origin.Z);
+            XYZ origin = facadeOrigin + (outward * offset);
             sides.Add(new FacadeSide(piece.Wall, origin, direction, oriented.Start.Point, oriented.End.Point));
         }
 
@@ -698,7 +801,136 @@ public static class PerimeterContourBuilder
     }
 
 
+    private static bool IsClosed(IReadOnlyList<Line> contour, double tolerance)
+    {
+        if (contour.Count < 3)
+        {
+            return false;
+        }
+
+        for (int index = 0; index < contour.Count; index++)
+        {
+            XYZ end = contour[index].GetEndPoint(1);
+            XYZ nextStart = contour[(index + 1) % contour.Count].GetEndPoint(0);
+
+            if (end.DistanceTo(nextStart) > tolerance)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+
+    private static bool IsOutside(IReadOnlyList<Line> contour, GridFloodFill outsideGrid)
+    {
+        foreach (Line line in contour)
+        {
+            if (!outsideGrid.IsOutsideSegment(line.GetEndPoint(0), line.GetEndPoint(1)))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+
+    private static bool HasSelfIntersection(IReadOnlyList<Line> contour)
+    {
+        for (int leftIndex = 0; leftIndex < contour.Count; leftIndex++)
+        {
+            for (int rightIndex = leftIndex + 1; rightIndex < contour.Count; rightIndex++)
+            {
+                bool adjacent = rightIndex == leftIndex + 1
+                    || (leftIndex == 0 && rightIndex == contour.Count - 1);
+
+                if (adjacent)
+                {
+                    if (HasAdjacentOverlap(contour[leftIndex], contour[rightIndex]))
+                    {
+                        return true;
+                    }
+
+                    continue;
+                }
+
+                if (SegmentsIntersect2D(contour[leftIndex], contour[rightIndex], IntersectionTolerance))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+
+    private static bool HasAdjacentOverlap(Line left, Line right)
+    {
+        XYZ leftDirection = left.Direction;
+        XYZ rightDirection = right.Direction;
+        return Math.Abs(Cross2D(leftDirection, rightDirection)) <= GeometryEpsilon
+            && leftDirection.DotProduct(rightDirection) < 0;
+    }
+
+
+    private static bool SegmentsIntersect2D(Line left, Line right, double tolerance)
+    {
+        XYZ leftStart = left.GetEndPoint(0);
+        XYZ rightStart = right.GetEndPoint(0);
+        XYZ leftVector = left.GetEndPoint(1) - leftStart;
+        XYZ rightVector = right.GetEndPoint(1) - rightStart;
+        double denominator = Cross2D(leftVector, rightVector);
+
+        if (Math.Abs(denominator) < GeometryEpsilon)
+        {
+            XYZ direction = leftVector.Normalize();
+
+            if (DistanceToInfiniteLine(rightStart, leftStart, direction) > tolerance)
+            {
+                return false;
+            }
+
+            double rightStartProjection = (rightStart - leftStart).DotProduct(direction);
+            double rightEndProjection = (right.GetEndPoint(1) - leftStart).DotProduct(direction);
+            double overlapStart = Math.Max(0, Math.Min(rightStartProjection, rightEndProjection));
+            double overlapEnd = Math.Min(left.Length, Math.Max(rightStartProjection, rightEndProjection));
+            return overlapStart <= overlapEnd + tolerance;
+        }
+
+        XYZ delta = rightStart - leftStart;
+        double leftParameter = Cross2D(delta, rightVector) / denominator;
+        double rightParameter = Cross2D(delta, leftVector) / denominator;
+        double leftTolerance = tolerance / left.Length;
+        double rightTolerance = tolerance / right.Length;
+        return leftParameter >= -leftTolerance
+            && leftParameter <= 1 + leftTolerance
+            && rightParameter >= -rightTolerance
+            && rightParameter <= 1 + rightTolerance;
+    }
+
+
+    private static bool IsValidPoint(XYZ point) =>
+        !double.IsNaN(point.X)
+        && !double.IsNaN(point.Y)
+        && !double.IsNaN(point.Z)
+        && !double.IsInfinity(point.X)
+        && !double.IsInfinity(point.Y)
+        && !double.IsInfinity(point.Z)
+        && XYZ.IsWithinLengthLimits(point);
+
+
     private static double Cross2D(XYZ left, XYZ right) => (left.X * right.Y) - (left.Y * right.X);
+
+
+    private static XYZ GetOutgoingDirection(GraphEdge edge, GraphNode start)
+    {
+        XYZ direction = edge.Piece.End - edge.Piece.Start;
+        direction = new XYZ(direction.X, direction.Y, 0).Normalize();
+        return ReferenceEquals(start, edge.Start) ? direction : direction.Negate();
+    }
 
 
     private static double DistanceToInfiniteLine(XYZ point, XYZ origin, XYZ direction) =>
