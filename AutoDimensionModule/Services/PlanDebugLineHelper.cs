@@ -1,5 +1,4 @@
 using Autodesk.Revit.DB;
-using AutoDimensionModule.Models;
 using Microsoft.Extensions.Logging;
 
 namespace AutoDimensionModule.Services;
@@ -9,43 +8,24 @@ public static class PlanDebugLineHelper
 {
     public const int DefaultWeight = 5;
 
-    /// <summary>Палитра отладочных цветов: по одному на помещение (индекс — детерминированный порядок комнат).</summary>
-    private static readonly Color[] _roomPalette =
-    [
-        new(255, 0, 0),     // красный
-        new(0, 176, 80),    // зелёный
-        new(0, 112, 192),   // синий
-        new(255, 192, 0),   // оранжевый
-        new(112, 48, 160),  // фиолетовый
-        new(0, 176, 240),   // голубой
-        new(197, 90, 17),   // коричневый
-        new(0, 0, 0),       // чёрный
-    ];
+    /// <summary>Диапазон hue для помещений: 60°–300° (жёлтый → пурпурный). Красный 0° зарезервирован за периметром.</summary>
+    private const double RoomHueMin = 60.0;
 
-    /// <summary>Цвет помещения по детерминированному индексу (стабилен между запусками).</summary>
-    public static Color GetRoomColor(int roomIndex) =>
-        _roomPalette[((roomIndex % _roomPalette.Length) + _roomPalette.Length) % _roomPalette.Length];
+    private const double RoomHueRange = 240.0;
 
-    public static int DrawLines(
-        Document doc,
-        View view,
-        IEnumerable<Line> lines,
-        Color color,
-        ILogger? logger,
-        string? context = null,
-        int weight = DefaultWeight)
+    /// <summary>Золотой угол: шаг hue даёт максимальное различие соседних помещений при любом их числе.</summary>
+    private const double GoldenAngle = 137.508;
+
+    private const double RoomSaturation = 0.85;
+
+    private const double RoomBrightness = 0.95;
+
+    /// <summary>Цвет помещения по индексу: HSV по золотому сечению в диапазоне без красного.</summary>
+    public static Color GetRoomColor(int roomIndex)
     {
-        int drawn = 0;
+        double hue = RoomHueMin + ((roomIndex * GoldenAngle) % RoomHueRange);
 
-        foreach (Line line in lines)
-        {
-            if (TryDraw(doc, view, line, color, weight, logger, context))
-            {
-                drawn++;
-            }
-        }
-
-        return drawn;
+        return HsvToColor(hue, RoomSaturation, RoomBrightness);
     }
 
     public static bool TryDraw(
@@ -83,10 +63,6 @@ public static class PlanDebugLineHelper
     }
 
 
-    public static Line? TryOffsetSegmentInward(RoomBoundarySegment boundary, ILogger? logger = null) =>
-        RoomOffsetLineBuilder.TryBuildOffsetLine(boundary, logger);
-
-
     private static Line ProjectToViewPlane(Line line, View view)
     {
         double elevation = view.Origin.Z;
@@ -97,4 +73,46 @@ public static class PlanDebugLineHelper
             new XYZ(start.X, start.Y, elevation),
             new XYZ(end.X, end.Y, elevation));
     }
+
+
+    private static Color HsvToColor(double hue, double saturation, double value)
+    {
+        double c = value * saturation;
+        double x = c * (1 - Math.Abs((hue / 60.0) % 2 - 1));
+        double m = value - c;
+
+        double r;
+        double g;
+        double b;
+
+        if (hue < 60)
+        {
+            r = c; g = x; b = 0;
+        }
+        else if (hue < 120)
+        {
+            r = x; g = c; b = 0;
+        }
+        else if (hue < 180)
+        {
+            r = 0; g = c; b = x;
+        }
+        else if (hue < 240)
+        {
+            r = 0; g = x; b = c;
+        }
+        else if (hue < 300)
+        {
+            r = x; g = 0; b = c;
+        }
+        else
+        {
+            r = c; g = 0; b = x;
+        }
+
+        return new Color(ToByte(r + m), ToByte(g + m), ToByte(b + m));
+    }
+
+
+    private static byte ToByte(double v) => (byte)Math.Round(v * 255);
 }

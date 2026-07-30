@@ -60,33 +60,40 @@ public sealed class PlanDimensionCoordinator(ILogger logger, PlanDimensionOption
                 {
                     if (_options.CreatePerimeterDimensions)
                     {
-                        DimensionChainWriteResult perimeterResult = PerimeterDimensionService.CreateChains(
-                            doc,
-                            view,
-                            perimeter,
-                            collected,
-                            logger);
-
-                        perimeterCreated = perimeterResult.Created;
-
-                        if (perimeterResult.Created == 0 && perimeter.Count > 0)
+                        if (_options.UseDebugLines)
                         {
-                            logger.LogWarning(
-                                "Периметр: 0 цепочек из {PerimeterCount} элементов",
-                                perimeter.Count);
+                            _ = PerimeterDimensionService.DrawDebugLines(doc, view, perimeter, collected, logger);
+                        }
+                        else
+                        {
+                            DimensionChainWriteResult perimeterResult = PerimeterDimensionService.CreateChains(
+                                doc,
+                                view,
+                                perimeter,
+                                collected,
+                                logger);
+
+                            perimeterCreated = perimeterResult.Created;
+
+                            if (perimeterResult.Created == 0 && perimeter.Count > 0)
+                            {
+                                logger.LogWarning(
+                                    "Периметр: 0 цепочек из {PerimeterCount} элементов",
+                                    perimeter.Count);
+                            }
                         }
                     }
 
                     if (_options.CreateRoomDimensions)
                     {
+                        List<RoomMergedLine> chains = RoomOffsetLineBuilder.Build(boundaries, logger);
+
                         if (_options.UseDebugLines)
                         {
-                            _ = PlanDebugGeometryService.Draw(doc, view, boundaries, logger);
+                            _ = RoomDimensionService.DrawDebugLines(doc, view, chains, logger);
                         }
                         else
                         {
-                            List<RoomMergedLine> chains = RoomOffsetLineBuilder.Build(boundaries, logger);
-
                             if (chains.Count == 0 && boundaries.Count > 0)
                             {
                                 logger.LogWarning(
@@ -122,12 +129,12 @@ public sealed class PlanDimensionCoordinator(ILogger logger, PlanDimensionOption
     {
         if (_options.CreatePerimeterDimensions && _options.CreateRoomDimensions)
         {
-            return _options.UseDebugLines ? "Perimeter + debug room lines" : "Perimeter + room dimensions";
+            return _options.UseDebugLines ? "Debug perimeter + room lines" : "Perimeter + room dimensions";
         }
 
         if (_options.CreatePerimeterDimensions)
         {
-            return "Perimeter dimensions";
+            return _options.UseDebugLines ? "Debug perimeter lines" : "Perimeter dimensions";
         }
 
         return _options.UseDebugLines ? "Debug room lines" : "Room dimensions";

@@ -11,12 +11,64 @@ namespace AutoDimensionModule.Services;
 /// </summary>
 public static class PerimeterDimensionService
 {
+    private static readonly Color _perimeterColor = new(255, 0, 0);
+
     public static DimensionChainWriteResult CreateChains(
         Document doc,
         View view,
         IList<Element> perimeter,
         IList<Element> collectedForCentroid,
         ILogger? logger = null)
+    {
+        (List<DimensionChainEvaluation> evaluations, PerimeterClusterSkipStats clusterStats, PerimeterDimensionSkipStats dimensionStats) =
+            BuildEvaluations(view, perimeter, collectedForCentroid, logger);
+
+        DimensionChainWriteResult writeResult = DimensionChainWriter.CreateAll(doc, view, evaluations, logger, "Шаг 1c");
+        dimensionStats.ApiFailed = writeResult.SkippedApi;
+
+        LogSkipSummary(clusterStats, dimensionStats, logger);
+
+        return writeResult;
+    }
+
+
+    /// <summary>Отладка размещения: рисует DimensionLine каждой цепочки красным DetailLine (без создания Dimension).</summary>
+    public static int DrawDebugLines(
+        Document doc,
+        View view,
+        IList<Element> perimeter,
+        IList<Element> collectedForCentroid,
+        ILogger? logger = null)
+    {
+        (List<DimensionChainEvaluation> evaluations, _, _) =
+            BuildEvaluations(view, perimeter, collectedForCentroid, logger);
+
+        int drawn = 0;
+
+        foreach (DimensionChainEvaluation evaluation in evaluations)
+        {
+            if (evaluation.DimensionLine is null)
+            {
+                continue;
+            }
+
+            if (PlanDebugLineHelper.TryDraw(doc, view, evaluation.DimensionLine, _perimeterColor, PlanDebugLineHelper.DefaultWeight, logger, "Периметр debug"))
+            {
+                drawn++;
+            }
+        }
+
+        logger?.LogInformation("Шаг 1c debug: нарисовано {Drawn} из {Total} линий периметра", drawn, evaluations.Count);
+
+        return drawn;
+    }
+
+
+    private static (List<DimensionChainEvaluation> Evaluations, PerimeterClusterSkipStats ClusterStats, PerimeterDimensionSkipStats DimensionStats) BuildEvaluations(
+        View view,
+        IList<Element> perimeter,
+        IList<Element> collectedForCentroid,
+        ILogger? logger)
     {
         XYZ buildingCentroid = ComputeBuildingCentroid(collectedForCentroid);
         logger?.LogInformation(
@@ -60,12 +112,7 @@ public static class PerimeterDimensionService
             }
         }
 
-        DimensionChainWriteResult writeResult = DimensionChainWriter.CreateAll(doc, view, evaluations, logger, "Шаг 1c");
-        dimensionStats.ApiFailed = writeResult.SkippedApi;
-
-        LogSkipSummary(clusterStats, dimensionStats, logger);
-
-        return writeResult;
+        return (evaluations, clusterStats, dimensionStats);
     }
 
 

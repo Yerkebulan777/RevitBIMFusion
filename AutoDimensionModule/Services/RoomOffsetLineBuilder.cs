@@ -58,24 +58,21 @@ public static class RoomOffsetLineBuilder
     /// </summary>
     private static List<RoomMergedLine> GroupByRoomDirectionOffset(List<RoomMergedLine> lines)
     {
-        if (lines.Count == 0)
+        if (lines.Count > 0)
         {
-            return [];
-        }
-
-        List<MergeableLineSegment<RoomMergedLine>> mergeable = [.. lines.Select(line =>
+            List<MergeableLineSegment<RoomMergedLine>> mergeable = [.. lines.Select(line =>
             ParallelLineMerger.CreateSegment(BuildOffsetLine(line), line.InwardNormal, line))];
 
-        List<MergedLineGroup<RoomMergedLine>> groups = ParallelLineMerger.Merge(
-            mergeable,
-            PlanDimensionThresholds.FinishBoundaryMergeMm,
-            PlanDimensionThresholds.FinishBoundaryMergeMm,
-            MergedLinePosition.Middle,
-            static (left, right) =>
-                left.Payload.Rooms[0].Id == right.Payload.Rooms[0].Id &&
-                left.Payload.InwardNormal.DotProduct(right.Payload.InwardNormal) > 0);
+            List<MergedLineGroup<RoomMergedLine>> groups = ParallelLineMerger.Merge(
+                mergeable,
+                PlanDimensionThresholds.FinishBoundaryMergeMm,
+                PlanDimensionThresholds.FinishBoundaryMergeMm,
+                MergedLinePosition.Middle,
+                static (left, right) =>
+                    left.Payload.Rooms[0].Id == right.Payload.Rooms[0].Id &&
+                    left.Payload.InwardNormal.DotProduct(right.Payload.InwardNormal) > 0);
 
-        return [.. groups.Select(group => new RoomMergedLine(
+            return [.. groups.Select(group => new RoomMergedLine(
             group.Direction,
             group.Perpendicular,
             group.MergedPerpOffset,
@@ -83,6 +80,9 @@ public static class RoomOffsetLineBuilder
             group.AlongMax,
             [.. group.Payloads.SelectMany(static payload => payload.Segments)],
             group.Payloads[0].Rooms))];
+        }
+
+        return [];
     }
 
 
@@ -92,21 +92,6 @@ public static class RoomOffsetLineBuilder
         XYZ end = (line.Direction * line.AlongMax) + (line.InwardNormal * line.MergedPerpOffset);
 
         return start.IsAlmostEqualTo(end) ? Line.CreateBound(start, start + line.Direction) : Line.CreateBound(start, end);
-    }
-
-
-    /// <summary>Offset-линия для отладки (тот же расчёт, что production).</summary>
-    public static Line? TryBuildOffsetLine(RoomBoundarySegment boundary, ILogger? logger = null)
-    {
-        if (TryBuildMergedOffsetLine(boundary, logger, out RoomMergedLine? chain))
-        {
-            XYZ start = (chain.Direction * chain.AlongMin) + (chain.InwardNormal * chain.MergedPerpOffset);
-            XYZ end = (chain.Direction * chain.AlongMax) + (chain.InwardNormal * chain.MergedPerpOffset);
-
-            return start.IsAlmostEqualTo(end) ? null : Line.CreateBound(start, end);
-        }
-
-        return null;
     }
 
 

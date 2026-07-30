@@ -39,6 +39,69 @@ public static class RoomDimensionService
     }
 
 
+    /// <summary>Отладка размещения: рисует DimensionLine каждой цепочки DetailLine с цветом по помещению.</summary>
+    public static int DrawDebugLines(Document doc, View view, IReadOnlyList<RoomMergedLine> chains, ILogger? logger = null)
+    {
+        logger?.LogInformation("Шаг 2d debug: линии размещения, цепочек={Total}", chains.Count);
+
+        Dictionary<ElementId, int> roomOrder = BuildRoomOrder(chains);
+
+        int drawn = 0;
+
+        for (int index = 0; index < chains.Count; index++)
+        {
+            RoomMergedLine chain = chains[index];
+
+            if (!TryBuildDimensionLine(view, chain, out Line dimLine))
+            {
+                continue;
+            }
+
+            logger?.LogDebug(
+                "Цепочка debug #{Index}: L={LengthMm:F0} mm, perp={PerpMm:F0} mm, rooms={Rooms}",
+                index,
+                UnitManager.FootToMm(dimLine.Length),
+                UnitManager.FootToMm(chain.MergedPerpOffset),
+                chain.Rooms.Count);
+
+            int roomIndex = roomOrder[chain.Rooms[0].Id];
+            Color color = PlanDebugLineHelper.GetRoomColor(roomIndex);
+
+            if (PlanDebugLineHelper.TryDraw(doc, view, dimLine, color, PlanDebugLineHelper.DefaultWeight, logger, "Комната debug"))
+            {
+                drawn++;
+            }
+        }
+
+        logger?.LogInformation("Шаг 2d debug: нарисовано {Drawn} из {Total} линий комнат", drawn, chains.Count);
+
+        return drawn;
+    }
+
+
+    private static Dictionary<ElementId, int> BuildRoomOrder(IReadOnlyList<RoomMergedLine> chains)
+    {
+        var roomOrder = new Dictionary<ElementId, int>();
+
+        foreach (RoomMergedLine chain in chains)
+        {
+            if (chain.Rooms.Count == 0)
+            {
+                continue;
+            }
+
+            ElementId roomId = chain.Rooms[0].Id;
+
+            if (!roomOrder.ContainsKey(roomId))
+            {
+                roomOrder[roomId] = roomOrder.Count;
+            }
+        }
+
+        return roomOrder;
+    }
+
+
     public static DimensionChainEvaluation EvaluateChain(
         Document doc,
         View view,
