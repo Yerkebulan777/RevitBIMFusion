@@ -50,7 +50,7 @@ public static class PlanDimensionThresholds
     /// Отдельно от <see cref="EndpointGapMm"/>: временные 50 мм рвут внешнее кольцо и уводят
     /// рёбра в dead-end prune до поиска цикла.
     /// </summary>
-    public const double ContourVertexMergeMm = 200.0;
+    public const double ContourVertexMergeMm = 300.0;
 
     /// <summary>
     /// Мост через разрыв в прямом участке внешнего кольца debug-контура. Разрыв даёт периметральный
@@ -58,7 +58,7 @@ public static class PlanDimensionThresholds
     /// Сшиваются только тупики на одной прямой, смотрящие друг на друга, поэтому порог задаёт
     /// ширину проёма (входная группа / витражная вставка). Больше — риск перемкнуть план насквозь.
     /// </summary>
-    public const double ContourGapBridgeMm = 3000.0;
+    public const double ContourGapBridgeMm = 1500.0;
 
     /// <summary>
     /// Отступ пробы от торца стены внутрь оси при поиске торцевой грани (см. TryGetClosestParallelFace,

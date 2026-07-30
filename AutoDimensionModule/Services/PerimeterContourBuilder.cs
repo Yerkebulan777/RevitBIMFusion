@@ -158,6 +158,7 @@ internal static class PerimeterContourBuilder
         // Мост — до prune: иначе тупики по краям разрыва срезаются и сшивать нечего.
         int bridgedGaps = BridgeCollinearDeadEnds(
             graph,
+            outsideGrid,
             UnitManager.MmToFoot(PlanDimensionThresholds.ContourGapBridgeMm),
             vertexTolerance);
         int prunedEdges = PruneDeadEnds(graph);
@@ -207,6 +208,12 @@ internal static class PerimeterContourBuilder
         if (!IsClosed(facadeContour, vertexTolerance))
         {
             logger?.LogWarning("Контур периметра: фасадный контур не замкнут, сторон={Sides}", facadeContour.Count);
+            return new BuildResult([], graphStats, facadeContour.Count, offsetMm, false);
+        }
+
+        if (!HasOutsideMajority(facadeContour, outsideGrid))
+        {
+            logger?.LogWarning("Контур периметра: фасадный контур отклонён grid-проверкой Outside");
             return new BuildResult([], graphStats, facadeContour.Count, offsetMm, false);
         }
 
@@ -657,7 +664,7 @@ internal static class PerimeterContourBuilder
     /// собственной стороной не входит. Косые разрывы (мост не коллинеарен обоим тупикам) не
     /// сшиваются: там донорская грань перпендикулярна мосту и дала бы ложный угол.
     /// </summary>
-    private static int BridgeCollinearDeadEnds(ContourGraph graph, double maxGap, double tolerance)
+    private static int BridgeCollinearDeadEnds(ContourGraph graph, GridFloodFill outsideGrid, double maxGap, double tolerance)
     {
         int bridged = 0;
 
@@ -683,7 +690,8 @@ internal static class PerimeterContourBuilder
                 {
                     double gap = Distance2D(deadEnds[i].Point, deadEnds[j].Point);
 
-                    if (gap > bestGap || !CanBridgeDeadEndPair(deadEnds[i], deadEnds[j], tolerance))
+                    if (gap > bestGap
+                        || !CanBridgeDeadEndPair(graph, deadEnds[i], deadEnds[j], outsideGrid, tolerance))
                     {
                         continue;
                     }
@@ -705,7 +713,7 @@ internal static class PerimeterContourBuilder
     }
 
 
-    private static bool CanBridgeDeadEndPair(GraphNode left, GraphNode right, double tolerance)
+    private static bool CanBridgeDeadEndPair(ContourGraph graph, GraphNode left, GraphNode right, GridFloodFill outsideGrid, double tolerance)
     {
         if (!CanSnapDegree1Pair(left, right))
         {
@@ -728,21 +736,91 @@ internal static class PerimeterContourBuilder
 
         // Тупики смотрят друг на друга (рёбра уходят от разрыва) и лежат на одной прямой:
         // отклонение поперёк оси соседа не больше допуска слияния вершин.
-        return leftInward.DotProduct(bridge) < 0
+        bool isCollinearGap = leftInward.DotProduct(bridge) < 0
             && rightInward.DotProduct(bridge) > 0
             && DistanceToInfiniteLine(right.Point, left.Point, leftInward) <= tolerance
             && DistanceToInfiniteLine(left.Point, right.Point, rightInward) <= tolerance;
+
+        return isCollinearGap
+            && !HasBridgeIntersection(graph, left, right, tolerance)
+            && HasConsistentOutsideSide(left, right, outsideGrid);
+    }
+
+
+    private static bool HasBridgeIntersection(ContourGraph graph, GraphNode left, GraphNode right, double tolerance)
+    {
+        Line bridge = Line.CreateBound(left.Point, right.Point);
+
+        foreach (GraphEdge edge in graph.Edges)
+        {
+            if (!edge.Active
+                || ReferenceEquals(edge.Start, left)
+                || ReferenceEquals(edge.End, left)
+                || ReferenceEquals(edge.Start, right)
+                || ReferenceEquals(edge.End, right))
+            {
+                continue;
+            }
+
+            Line existing = Line.CreateBound(edge.Start.Point, edge.End.Point);
+
+            if (SegmentsIntersect2D(bridge, existing, tolerance))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+
+    private static bool HasConsistentOutsideSide(GraphNode left, GraphNode right, GridFloodFill outsideGrid)
+    {
+        GraphEdge donor = GetBridgeDonor(left, right);
+        XYZ gap = right.Point - left.Point;
+        XYZ direction = new XYZ(gap.X, gap.Y, 0).Normalize();
+        XYZ perpendicular = XYZ.BasisZ.CrossProduct(direction).Normalize();
+        double offset = outsideGrid.ProbeOffset(donor.Piece.Wall.Width * 0.5);
+        int samples = Math.Max(1, (int)Math.Ceiling(gap.GetLength() / outsideGrid.CellSize));
+        int plusOutside = 0;
+        int minusOutside = 0;
+
+        for (int index = 0; index < samples; index++)
+        {
+            XYZ point = left.Point + (gap * ((index + 0.5) / samples));
+            XYZ plus = point + (perpendicular * offset);
+            XYZ minus = point - (perpendicular * offset);
+
+            if (outsideGrid.IsOutside(plus.X, plus.Y))
+            {
+                plusOutside++;
+            }
+
+            if (outsideGrid.IsOutside(minus.X, minus.Y))
+            {
+                minusOutside++;
+            }
+        }
+
+        return (plusOutside == samples && minusOutside == 0)
+            || (minusOutside == samples && plusOutside == 0);
+    }
+
+
+    private static GraphEdge GetBridgeDonor(GraphNode left, GraphNode right)
+    {
+        GraphEdge leftEdge = GetSingleActiveEdge(left)!;
+        GraphEdge rightEdge = GetSingleActiveEdge(right)!;
+        return Distance2D(leftEdge.Start.Point, leftEdge.End.Point)
+            >= Distance2D(rightEdge.Start.Point, rightEdge.End.Point)
+            ? leftEdge
+            : rightEdge;
     }
 
 
     private static void AddBridgeEdge(ContourGraph graph, GraphNode left, GraphNode right)
     {
-        GraphEdge leftEdge = GetSingleActiveEdge(left)!;
-        GraphEdge rightEdge = GetSingleActiveEdge(right)!;
-        GraphEdge donor = Distance2D(leftEdge.Start.Point, leftEdge.End.Point)
-            >= Distance2D(rightEdge.Start.Point, rightEdge.End.Point)
-            ? leftEdge
-            : rightEdge;
+        GraphEdge donor = GetBridgeDonor(left, right);
 
         XYZ direction = new XYZ(right.Point.X - left.Point.X, right.Point.Y - left.Point.Y, 0).Normalize();
         var piece = new AxisPiece(
@@ -1029,8 +1107,13 @@ internal static class PerimeterContourBuilder
 
             if (!localVisited.Add(currentKey))
             {
+                if (!currentKey.Equals(startKey))
+                {
+                    return null;
+                }
+
                 MarkVisited(localVisited, visited);
-                return currentKey.Equals(startKey) ? oriented : null;
+                return oriented;
             }
 
             oriented.Add(new OrientedEdge(currentEdge, currentStart, currentEnd));
@@ -1038,7 +1121,6 @@ internal static class PerimeterContourBuilder
 
             if (nextEdge is null)
             {
-                MarkVisited(localVisited, visited);
                 return null;
             }
 
@@ -1143,27 +1225,38 @@ internal static class PerimeterContourBuilder
     {
         int outsideOk = 0;
         int outsideFail = 0;
+        double outsideLength = 0;
+        double insideLength = 0;
 
         foreach (OrientedEdge oriented in cycle)
         {
             XYZ direction = GetOutgoingDirection(oriented.Edge, oriented.Start);
             XYZ left = XYZ.BasisZ.CrossProduct(direction).Normalize();
             XYZ outward = area > 0 ? left.Negate() : left;
-            XYZ middle = (oriented.Start.Point + oriented.End.Point) * 0.5;
+            XYZ segment = oriented.End.Point - oriented.Start.Point;
             double offset = outsideGrid.ProbeOffset(oriented.Edge.Piece.Wall.Width * 0.5);
-            XYZ probe = middle + (outward * offset);
+            int samples = Math.Max(1, (int)Math.Ceiling(segment.GetLength() / outsideGrid.CellSize));
+            double sampleLength = segment.GetLength() / samples;
 
-            if (outsideGrid.IsOutside(probe.X, probe.Y))
+            for (int index = 0; index < samples; index++)
             {
-                outsideOk++;
-            }
-            else
-            {
-                outsideFail++;
+                XYZ point = oriented.Start.Point + (segment * ((index + 0.5) / samples));
+                XYZ probe = point + (outward * offset);
+
+                if (outsideGrid.IsOutside(probe.X, probe.Y))
+                {
+                    outsideOk++;
+                    outsideLength += sampleLength;
+                }
+                else
+                {
+                    outsideFail++;
+                    insideLength += sampleLength;
+                }
             }
         }
 
-        return (outsideFail == 0, outsideOk, outsideFail);
+        return (outsideLength > insideLength, outsideOk, outsideFail);
     }
 
 
@@ -1316,6 +1409,42 @@ internal static class PerimeterContourBuilder
         }
 
         return twiceArea * 0.5;
+    }
+
+
+    private static bool HasOutsideMajority(IReadOnlyList<Line> contour, GridFloodFill outsideGrid)
+    {
+        double area = CalculateContourArea(contour);
+        double outsideLength = 0;
+        double insideLength = 0;
+
+        foreach (Line line in contour)
+        {
+            XYZ start = line.GetEndPoint(0);
+            XYZ segment = line.GetEndPoint(1) - start;
+            XYZ direction = new XYZ(segment.X, segment.Y, 0).Normalize();
+            XYZ left = XYZ.BasisZ.CrossProduct(direction).Normalize();
+            XYZ outward = area > 0 ? left.Negate() : left;
+            int samples = Math.Max(1, (int)Math.Ceiling(segment.GetLength() / outsideGrid.CellSize));
+            double sampleLength = segment.GetLength() / samples;
+
+            for (int index = 0; index < samples; index++)
+            {
+                XYZ point = start + (segment * ((index + 0.5) / samples));
+                XYZ probe = point + (outward * outsideGrid.CellSize);
+
+                if (outsideGrid.IsOutside(probe.X, probe.Y))
+                {
+                    outsideLength += sampleLength;
+                }
+                else
+                {
+                    insideLength += sampleLength;
+                }
+            }
+        }
+
+        return outsideLength > insideLength;
     }
 
 

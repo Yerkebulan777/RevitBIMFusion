@@ -18,14 +18,17 @@ Services/PerimeterElementFinder.cs — grid + flood-fill «снаружи» peri
 Services/GridFloodFill.cs            — occupancy grid + BFS flood-fill (module-local)
 Services/WallCollinearClusterer.cs   — collinear clusters периметра (шаг 1b); сторона здания — grid, центроид = fallback
 Services/PerimeterDimensionService.cs — NewDimension по наружным граням (шаг 1c) /
-                                        DrawDebugLines: красный замкнутый контур (не цепочки);
+                                        DrawDebugLines: красный замкнутый контур;
+                                        при отказе — fallback независимых наружных цепочек;
                                         сторона offset production — голосование по grid, центроид = fallback
 Services/PerimeterContourBuilder.cs — debug-контур:
                                        grid-классификация → merge наружных runs → граф (ContourVertexMergeMm,
                                        дедуп рёбер по паре узлов) → snap deg-1 → мост через проём
-                                       (ContourGapBridgeMm) → prune → внешний цикл → фасад (offset 0) →
+                                       (ContourGapBridgeMm; все пробы одной стороны Outside +
+                                       без пересечений) → prune → внешний цикл по взвешенному длиной
+                                       большинству Outside-проб → фасад (offset 0) + Outside-проверка →
                                        offset ломаной (PerimeterOffsetMm); при отказе offset — фасад;
-                                       при циклов=0 — Warning с разбивкой отказов
+                                       при циклов=0 — Warning с разбивкой отказов и fallback линий
 Services/DimensionChainWriter.cs     — shared NewDimension loop (perimeter + room)
 Services/RoomBoundaryCollector.cs    — rooms on level + finish boundaries (ExporterIFCUtils)
 Services/RoomBoundingFilter.cs       — WALL_ATTR_ROOM_BOUNDING по толщине стен до просчёта границ (шаг 1.5, Commit)
