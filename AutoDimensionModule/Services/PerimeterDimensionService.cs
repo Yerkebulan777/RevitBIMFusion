@@ -123,7 +123,7 @@ public static class PerimeterDimensionService
     private static void LogDebugContourSummary(PerimeterContourBuilder.BuildResult result, int drawn, ILogger? logger)
     {
         logger?.LogInformation(
-            "Шаг 1c debug: красный offset-контур — стен={Walls}, частей={Pieces}, тупиков={Pruned}, граней={Faces}, циклов={Cycles}, сторон={Sides}, offset={OffsetMm:F0} мм, замкнут={Closed}, нарисовано={Drawn}/{Total}",
+            "Шаг 1c debug: красный контур — стен={Walls}, частей={Pieces}, тупиков={Pruned}, граней={Faces}, циклов={Cycles}, сторон={Sides}, offset={OffsetMm:F0} мм, замкнут={Closed}, нарисовано={Drawn}/{Total}",
             result.Graph.CandidateWalls,
             result.Graph.ExteriorPieces,
             result.Graph.PrunedEdges,

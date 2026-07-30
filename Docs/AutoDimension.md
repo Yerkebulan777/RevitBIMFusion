@@ -101,7 +101,7 @@ Grid + flood-fill «снаружи». Периметрная стена отли
 получается вырожденным). Это торцевые грани каждой стены сегмента, а **не** боковая фасадная грань
 (`TryGetOutwardFacadeFace`, нормаль ⟂ оси стены — используется только для позиционирования линии
 размера offset-ом наружу). Соседние торцы стыкующихся стен дают почти совпадающие проекции —
-дедуп по `EndpointGapMm` (200 мм), но **только между разными стенами**: собственные два торца
+дедуп по `EndpointGapMm` (сейчас 50 мм, ponytail; было 200), но **только между разными стенами**: собственные два торца
 одной короткой стены (короче 200 мм) от дедупа не страдают (сравнение — по `Wall.Id`).
 
 **Поиск торцевой грани — два пути** (`WallFaceReferenceHelper`):
@@ -202,30 +202,38 @@ Dimension-линия ставится на **1000 мм** наружу от max �
 
 Ориентация (внешний CCW / дыры CW) — общий приватный `NormalizeLoopsAsPolygonWithHoles`, используется и `RegisterRoomPolygon` (contour-loops из IFC), и fallback-путём `TryBuildRoomBoundaryLoops` (`room.GetBoundarySegments`, когда `RegisterRoomPolygon` не вызывался) — одна реализация, а не две независимые копии.
 
-**Отладка размещения цепочек.** `PlanDimensionOptions.UseDebugLines = true` рисует
-`DetailLine` в местах расположения размерных линий — не создаёт `Dimension`, обходя валидацию
-референсов. Каждый сервис (периметр/комнаты) имеет свой `DrawDebugLines`:
+**Отладка размещения цепочек.** `PlanDimensionOptions.UseDebugLines = true`:
 
-- **периметр** — `PerimeterDimensionService.DrawDebugLines`, цвет **красный** `(255,0,0)`;
+- **периметр** — не debug-линии размерных цепочек, а один замкнутый красный контур
+  (`PerimeterContourBuilder` → `PerimeterDimensionService.DrawDebugLines`, цвет `(255,0,0)`):
+  внешний цикл по наружным пробегам стен → фасадный контур (offset 0) → смещение ломаной на
+  `PerimeterOffsetMm`; при отказе offset рисуется фасад без отступа. Production-шаг 1c
+  (`CreateChains` / `NewDimension`) от контура не зависит.
 - **комнаты** — `RoomDimensionService.DrawDebugLines`, цвет по помещению через HSV-палитру
   (`PlanDebugLineHelper.GetRoomColor`): hue по золотому углу 137.5° на полном круге (радужное
   различие соседних комнат), отворот от красной зоны 0°±22° (зарезервирована за периметром),
   лёгкая модуляция saturation/value по золотой пропорции → цвета различимы при десятках помещений.
-- debug рисует **все** цепочки с вычисленной геометрией, включая отброшенные по `refs<2`, и
-  логирует диагноз `Диагноз #N: refs=… (ok=…, notFace=…, disjoint=…)` — разбор причин отказа
-  рядом с построением линии, а не в писателе.
-- `TryBuildDimensionLine` общий для debug и production → debug-линии отражают реальную геометрию.
+- room-debug рисует **все** цепочки с вычисленной геометрией, включая отброшенные по `refs<2`, и
+  логирует диагноз `Диагноз #N: refs=… (ok=…, notFace=…, disjoint=…)`.
+- `TryBuildDimensionLine` общий для room debug и production → debug-линии комнат отражают реальную геометрию.
 
-Production: `PlanDimensionOptions.Production` — `NewDimension` вместо `DetailLine`.
+Production: `PlanDimensionOptions.Production` — `NewDimension` вместо `DetailLine` (комнаты; периметр — цепочки, не контур).
 Текущий выбор — в `AutoDimensiondHandler` (`Default` = debug включён).
 
 **Логирование.** Шаги 0–1c (периметр + размеры), 2a–2d (помещения).
-Debug-контур периметра: grid дробит оси только для классификации Outside/Inside; в граф
-идут слитые наружные пробеги (узлы — торцы, переходы Outside↔Inside, пересечения стен).
-Итог `Шаг 1c debug: красный offset-контур …`; при `циклов=0` Warning
-`внешний замкнутый цикл не найден` дополняется разбивкой отказов граней
-(`обходСбой` / `нулеваяПлощадь` / `внеОтклонено` / `дубли`) и метриками крупнейшей
-грани, отклонённой `IsOutsideCycle` (`пробOutside=ok/total`).
+Debug-контур периметра (`PerimeterContourBuilder`):
+
+1. Grid дробит оси только для классификации Outside/Inside.
+2. В граф идут слитые наружные пробеги (узлы — торцы, переходы Outside↔Inside, пересечения стен);
+   вершины — `ContourVertexMergeMm` (200 мм); до prune схлопываются близкие deg-1 тупики.
+3. Внешний цикл → фасадный контур (offset 0) → offset ломаной на `PerimeterOffsetMm`.
+4. При отказе offset — Warning и отрисовка фасада (`offset=0` в итоге).
+5. Итог: `Шаг 1c debug: красный контур — … offset=… мм, замкнут=…, нарисовано=…`.
+6. При `циклов=0` Warning `внешний замкнутый цикл не найден` с разбивкой
+   (`обходСбой` / `нулеваяПлощадь` / `внеОтклонено` / `дубли`, `deg1доPrune` / `minЗазорDeg1` /
+   `схлопнутоУглов`, `пробOutside` у крупнейшей отклонённой грани).
+
+Дизайн: [`Docs/superpowers/specs/2026-07-30-perimeter-debug-contour-design.md`](superpowers/specs/2026-07-30-perimeter-debug-contour-design.md).
 
 **Merge** (`RoomLineMerger` → `ParallelLineMerger.MergeTowardRoomSide` + `ResolveInnermostPerpOffset`):
 
@@ -280,7 +288,7 @@ Debug-контур периметра: grid дробит оси только д�
 
 | Приор. | Задача | Где | Суть |
 |--------|--------|-----|------|
-| ✅ P0 | Debug-линии периметра | `PerimeterDimensionService.DrawDebugLines` | `DetailLine` размерных линий (красный), обход валидации refs |
+| ✅ P0 | Debug-контур периметра | `PerimeterContourBuilder` + `DrawDebugLines` | один красный замкнутый контур: фасад → offset 1000 мм; при отказе offset — фасад без отступа |
 | P1 | Криволинейные стены | `WallCollinearClusterer` + `TryBuildChain` | refs для дуговых участков периметра |
 | P2 | Колонны на периметре | `PerimeterDimensionService` | endpoint refs или явный пропуск с логом |
 
@@ -292,6 +300,9 @@ Debug-контур периметра: grid дробит оси только д�
 3. Лог: `Шаг 1b: … сегментов` + `Шаг 1c итог: created/total` + `Шаг 1c пропуски: …`.
 4. Сравнить count выделенных элементов vs refs в цепочках — расхождение объясняется таблицей «Карта пропусков».
 5. Regression: прямоугольный контур — одна цепочка на сторону, без лишних обрывов.
+6. **Debug-контур:** один красный замкнутый контур; в логе `Шаг 1c debug: красный контур` с
+   `циклов≥1`, `нарисовано>0`; при offset — `offset=1000`, иначе Warning и `offset=0` (фасад).
+   При `циклов=0` — Warning с `deg1доPrune` / `minЗазорDeg1` / разбивкой отказов.
 
 ## Запланированные исправления (размеры в помещениях)
 
@@ -345,16 +356,17 @@ Convex/concave hull и их гибриды, outermost-overlap, ray-escape, `Wall
 | `FinishBoundaryMergeMm` | 300 | merge finish-границ и отладочных линий (Δperp + gap) |
 | `PerimeterCollinearGapMm` | 200 | разрыв вдоль оси между стенами одного направления |
 | `PerimeterFacadeToleranceMm` | 500 | max &#124;Δperp&#124; наружных граней в одном сегменте периметра |
-| `PerimeterOffsetMm` | 1000 | отступ dimension-цепочки периметра наружу от фасадных граней |
+| `PerimeterOffsetMm` | 1000 | отступ dimension-цепочки периметра и debug-контура наружу от фасадных граней |
 | `OffsetLineMergeMm` | 500 | зарезервировано: повторный merge offset-цепочек (план ~1000 мм, см. backlog) |
-| `RoomOffsetMm` | 300 | отступ dimension-/отладочной линии от finish |
+| `RoomOffsetMm` | 50 | отступ dimension-/отладочной линии от finish (ponytail: временно 50, было 300) |
 | `MinBoundarySegmentMm` | 100 | отладка: мин. длина сегмента для отрисовки |
 | `MinMergedBoundaryMm` | 50 | после merge finish-границ: мин. длина сегмента до offset |
 | `EndCapRayMarginMm` | 50 | отступ начала луча снаружи торца стены (`TryGetEndCapFaceByRay`, `ReferenceIntersector`) |
 | `EndCapProbeInsetMm` | 10 | отступ пробы внутрь от торца стены (fallback `TryGetClosestParallelFace` без `View3D`) |
 | `ElementMatchToleranceMm` | 300 | сопоставление IFC и BoundarySegment |
 | `RoomBoundingWallMinWidthMm` | 50 | порог Room Bounding стен: &lt; — выкл, &gt;= — вкл; витражи не трогаются (`RoomBoundingFilter`, шаг 1.5) |
-| `EndpointGapMm` | 200 | стыковка refs на концах цепочки |
+| `EndpointGapMm` | 50 | стыковка refs на концах цепочки (ponytail: временно 50, было 200; общая для room + production-периметр) |
+| `ContourVertexMergeMm` | 200 | слияние вершин / deg-1 snap графа debug-контура; не зависит от `EndpointGapMm` |
 | `RoomInteriorStepMm` | 50 | база лестницы GetRoomAtPoint: ×1, ×2, ×3 → 50 / 100 / 150 мм |
 | `RoomPolygonProbeMm` | 150 | единственная проба `IsPointInsidePolygon` от finish |
 | `RoomSideProbeMm` | 150 | (= `RoomInteriorStepMm × 3`) max шаг GetRoomAtPoint |
@@ -366,7 +378,7 @@ Convex/concave hull и их гибриды, outermost-overlap, ray-escape, `Wall
 | `GridMm` | 300 мм | шаг сетки (`PerimeterElementFinder`) |
 | `ColumnHalfWidthMm` | 150 мм | штамп колонны (`LocationPoint` ± радиус) |
 | `MarginMm` | 1000 мм | отступ bbox (`GridFloodFill.Build`) |
-| `UseDebugLines` | `true` (default) | debug: `DrawDebugLines` (периметр — красный, комнаты — HSV-палитра); `false` → `CreateChains` (`NewDimension`). Выбор в `AutoDimensiondHandler` (`Default`/`Production`) |
+| `UseDebugLines` | `true` (default) | debug: периметр — красный замкнутый контур; комнаты — HSV `DetailLine`; `false` → `CreateChains` (`NewDimension`). Выбор в `AutoDimensiondHandler` (`Default`/`Production`) |
 | `CreatePerimeterDimensions` | `true` (default) | `PlanDimensionOptions`; шаг 1c |
 | `CreateRoomDimensions` | `true` (default) | `PlanDimensionOptions`; шаг 2 (debug или production) |
 | `DebugLineWeight` | 5 | вес отладочных линий (1–16) |
@@ -383,6 +395,7 @@ Convex/concave hull и их гибриды, outermost-overlap, ray-escape, `Wall
 - [`AutoDimensionModule/Services/WallCollinearClusterer.cs`](../AutoDimensionModule/Services/WallCollinearClusterer.cs)
 - [`AutoDimensionModule/Models/PerimeterDimensionModels.cs`](../AutoDimensionModule/Models/PerimeterDimensionModels.cs)
 - [`AutoDimensionModule/Services/PerimeterDimensionService.cs`](../AutoDimensionModule/Services/PerimeterDimensionService.cs)
+- [`AutoDimensionModule/Services/PerimeterContourBuilder.cs`](../AutoDimensionModule/Services/PerimeterContourBuilder.cs) — debug-контур: runs → цикл → фасад → offset
 - [`AutoDimensionModule/Services/GridFloodFill.cs`](../AutoDimensionModule/Services/GridFloodFill.cs)
 - [`AutoDimensionModule/Services/PlanViewElementCollector.cs`](../AutoDimensionModule/Services/PlanViewElementCollector.cs)
 - [`AutoDimensionModule/Services/RoomBoundaryCollector.cs`](../AutoDimensionModule/Services/RoomBoundaryCollector.cs)

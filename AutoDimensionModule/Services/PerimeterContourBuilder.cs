@@ -48,7 +48,7 @@ internal static class PerimeterContourBuilder
         public double LargestRejectedAbsAreaFt2 { get; set; }
     }
 
-    private sealed record FacadeSide(Wall Wall, XYZ Origin, XYZ Direction, XYZ GraphStart, XYZ GraphEnd);
+    private sealed record FacadeSide(Wall? Wall, XYZ Origin, XYZ Direction, XYZ GraphStart, XYZ GraphEnd);
 
     private sealed record FacadeKey(ElementId WallId, int OutwardSide);
 
@@ -67,9 +67,9 @@ internal static class PerimeterContourBuilder
     {
         public AxisPiece Piece { get; } = piece;
 
-        public GraphNode Start { get; } = start;
+        public GraphNode Start { get; set; } = start;
 
-        public GraphNode End { get; } = end;
+        public GraphNode End { get; set; } = end;
 
         public bool Active { get; set; } = true;
 
@@ -140,8 +140,11 @@ internal static class PerimeterContourBuilder
         }
 
         List<AxisPiece> pieces = BuildExteriorPieces(candidateAxes, allAxes, outsideGrid);
-        double vertexTolerance = UnitManager.MmToFoot(PlanDimensionThresholds.EndpointGapMm);
+        double vertexTolerance = UnitManager.MmToFoot(PlanDimensionThresholds.ContourVertexMergeMm);
         ContourGraph graph = BuildGraph(pieces, vertexTolerance);
+        int degree1BeforePrune = CountDegree1Nodes(graph);
+        double minDegree1GapMm = MinDegree1GapMm(graph);
+        int snappedDeadEnds = SnapNearbyDegree1Nodes(graph, vertexTolerance);
         int prunedEdges = PruneDeadEnds(graph);
         CycleSearchState cycleSearch = FindCycles(graph, outsideGrid);
         var graphStats = new GraphStats(
@@ -153,7 +156,15 @@ internal static class PerimeterContourBuilder
 
         if (cycleSearch.Cycles.Count == 0)
         {
-            LogMissingExteriorCycle(graph, prunedEdges, pieces.Count, cycleSearch, logger);
+            LogMissingExteriorCycle(
+                graph,
+                prunedEdges,
+                pieces.Count,
+                cycleSearch,
+                degree1BeforePrune,
+                minDegree1GapMm,
+                snappedDeadEnds,
+                logger);
             return new BuildResult([], graphStats, 0, offsetMm, false);
         }
 
@@ -167,28 +178,45 @@ internal static class PerimeterContourBuilder
             }
         }
 
-        List<Line> contour = BuildFacadeContour(outerCycle, view, vertexTolerance, offset, logger);
+        List<Line> facadeContour = BuildFacadeContour(outerCycle, view, vertexTolerance, offset: 0, logger);
 
-        if (contour.Count == 0)
+        if (facadeContour.Count == 0)
         {
             return new BuildResult([], graphStats, 0, offsetMm, false);
         }
 
-        bool isClosed = IsClosed(contour, vertexTolerance);
-        bool isOutside = IsOutside(contour, outsideGrid);
-        bool hasSelfIntersection = HasSelfIntersection(contour);
+        if (!IsClosed(facadeContour, vertexTolerance))
+        {
+            logger?.LogWarning("Контур периметра: фасадный контур не замкнут, сторон={Sides}", facadeContour.Count);
+            return new BuildResult([], graphStats, facadeContour.Count, offsetMm, false);
+        }
+
+        List<Line> offsetContour = OffsetClosedContour(facadeContour, offset, view, vertexTolerance, logger);
+
+        if (offsetContour.Count == 0)
+        {
+            logger?.LogWarning(
+                "Контур периметра: offset {OffsetMm:F0} мм не построен, рисуем фасадный контур без отступа",
+                offsetMm);
+            return new BuildResult(facadeContour, graphStats, facadeContour.Count, 0, true);
+        }
+
+        bool isClosed = IsClosed(offsetContour, vertexTolerance);
+        bool isOutside = IsOutside(offsetContour, outsideGrid);
+        bool hasSelfIntersection = HasSelfIntersection(offsetContour);
 
         if (!isClosed || !isOutside || hasSelfIntersection)
         {
             logger?.LogWarning(
-                "Контур периметра: отказ на этапе проверки offset-контура, замкнут={Closed}, снаружи={Outside}, самопересечение={SelfIntersection}",
+                "Контур периметра: offset {OffsetMm:F0} мм отклонён (замкнут={Closed}, снаружи={Outside}, самопересечение={SelfIntersection}), рисуем фасадный контур без отступа",
+                offsetMm,
                 isClosed,
                 isOutside,
                 hasSelfIntersection);
-            return new BuildResult([], graphStats, contour.Count, offsetMm, false);
+            return new BuildResult(facadeContour, graphStats, facadeContour.Count, 0, true);
         }
 
-        return new BuildResult(contour, graphStats, contour.Count, offsetMm, true);
+        return new BuildResult(offsetContour, graphStats, offsetContour.Count, offsetMm, true);
     }
 
 
@@ -341,7 +369,7 @@ internal static class PerimeterContourBuilder
         XYZ axisVector = axis.Line.GetEndPoint(1) - start;
         XYZ otherVector = other.Line.GetEndPoint(1) - otherStart;
         double denominator = Cross2D(axisVector, otherVector);
-        double tolerance = UnitManager.MmToFoot(PlanDimensionThresholds.EndpointGapMm);
+        double tolerance = UnitManager.MmToFoot(PlanDimensionThresholds.ContourVertexMergeMm);
 
         if (Math.Abs(denominator) < GeometryEpsilon)
         {
@@ -457,6 +485,184 @@ internal static class PerimeterContourBuilder
     }
 
 
+    private static int CountDegree1Nodes(ContourGraph graph)
+    {
+        int count = 0;
+
+        foreach (GraphNode node in graph.Nodes)
+        {
+            if (ActiveDegree(node) == 1)
+            {
+                count++;
+            }
+        }
+
+        return count;
+    }
+
+
+    private static double MinDegree1GapMm(ContourGraph graph)
+    {
+        var deadEnds = new List<GraphNode>();
+
+        foreach (GraphNode node in graph.Nodes)
+        {
+            if (ActiveDegree(node) == 1)
+            {
+                deadEnds.Add(node);
+            }
+        }
+
+        if (deadEnds.Count < 2)
+        {
+            return double.PositiveInfinity;
+        }
+
+        double minGap = double.PositiveInfinity;
+
+        for (int left = 0; left < deadEnds.Count; left++)
+        {
+            for (int right = left + 1; right < deadEnds.Count; right++)
+            {
+                if (!CanSnapDegree1Pair(deadEnds[left], deadEnds[right]))
+                {
+                    continue;
+                }
+
+                double gap = Distance2D(deadEnds[left].Point, deadEnds[right].Point);
+
+                if (gap < minGap)
+                {
+                    minGap = gap;
+                }
+            }
+        }
+
+        return double.IsPositiveInfinity(minGap) ? minGap : UnitManager.FootToMm(minGap);
+    }
+
+
+    private static int SnapNearbyDegree1Nodes(ContourGraph graph, double snapDistance)
+    {
+        int snapped = 0;
+
+        while (true)
+        {
+            GraphNode? left = null;
+            GraphNode? right = null;
+            double bestGap = snapDistance;
+
+            var deadEnds = new List<GraphNode>();
+
+            foreach (GraphNode node in graph.Nodes)
+            {
+                if (ActiveDegree(node) == 1)
+                {
+                    deadEnds.Add(node);
+                }
+            }
+
+            for (int i = 0; i < deadEnds.Count; i++)
+            {
+                for (int j = i + 1; j < deadEnds.Count; j++)
+                {
+                    if (!CanSnapDegree1Pair(deadEnds[i], deadEnds[j]))
+                    {
+                        continue;
+                    }
+
+                    double gap = Distance2D(deadEnds[i].Point, deadEnds[j].Point);
+
+                    if (gap <= bestGap)
+                    {
+                        bestGap = gap;
+                        left = deadEnds[i];
+                        right = deadEnds[j];
+                    }
+                }
+            }
+
+            if (left is null || right is null)
+            {
+                return snapped;
+            }
+
+            MergeNodes(graph, left, right);
+            snapped++;
+        }
+    }
+
+
+    private static bool CanSnapDegree1Pair(GraphNode left, GraphNode right)
+    {
+        GraphEdge? leftEdge = GetSingleActiveEdge(left);
+        GraphEdge? rightEdge = GetSingleActiveEdge(right);
+        return leftEdge is not null
+            && rightEdge is not null
+            && !ReferenceEquals(leftEdge, rightEdge);
+    }
+
+
+    private static GraphEdge? GetSingleActiveEdge(GraphNode node)
+    {
+        GraphEdge? found = null;
+
+        foreach (GraphEdge edge in node.Edges)
+        {
+            if (!edge.Active)
+            {
+                continue;
+            }
+
+            if (found is not null)
+            {
+                return null;
+            }
+
+            found = edge;
+        }
+
+        return found;
+    }
+
+
+    private static void MergeNodes(ContourGraph graph, GraphNode keep, GraphNode remove)
+    {
+        if (ReferenceEquals(keep, remove))
+        {
+            return;
+        }
+
+        List<GraphEdge> edges = [.. remove.Edges];
+
+        foreach (GraphEdge edge in edges)
+        {
+            if (ReferenceEquals(edge.Start, remove))
+            {
+                edge.Start = keep;
+            }
+            else if (ReferenceEquals(edge.End, remove))
+            {
+                edge.End = keep;
+            }
+
+            remove.Edges.Remove(edge);
+
+            if (!keep.Edges.Contains(edge))
+            {
+                keep.Edges.Add(edge);
+            }
+
+            if (ReferenceEquals(edge.Start, edge.End))
+            {
+                edge.Active = false;
+            }
+        }
+
+        graph.Nodes.Remove(remove);
+    }
+
+
     private static int ActiveDegree(GraphNode node)
     {
         int degree = 0;
@@ -557,6 +763,9 @@ internal static class PerimeterContourBuilder
         int prunedEdges,
         int exteriorPieces,
         CycleSearchState state,
+        int degree1BeforePrune,
+        double minDegree1GapMm,
+        int snappedDeadEnds,
         ILogger? logger)
     {
         int activeEdges = 0;
@@ -579,11 +788,14 @@ internal static class PerimeterContourBuilder
         }
 
         logger?.LogWarning(
-            "Контур периметра: внешний замкнутый цикл не найден — частей={Pieces}, тупиков={Pruned}, рёбер={ActiveEdges}, узлов={ActiveNodes}, граней={Faces}, обходСбой={WalkFailed}, нулеваяПлощадь={ZeroArea}, внеОтклонено={OutsideRejected}, дубли={Duplicates}; крупнейшая отклонённая: сторон={RejectedEdges}, площадь={RejectedAreaM2:F1} м², пробOutside={OutsideOk}/{OutsideTotal}",
+            "Контур периметра: внешний замкнутый цикл не найден — частей={Pieces}, тупиков={Pruned}, рёбер={ActiveEdges}, узлов={ActiveNodes}, deg1доPrune={Degree1}, minЗазорDeg1={MinGapMm:F0} мм, схлопнутоУглов={Snapped}, граней={Faces}, обходСбой={WalkFailed}, нулеваяПлощадь={ZeroArea}, внеОтклонено={OutsideRejected}, дубли={Duplicates}; крупнейшая отклонённая: сторон={RejectedEdges}, площадь={RejectedAreaM2:F1} м², пробOutside={OutsideOk}/{OutsideTotal}",
             exteriorPieces,
             prunedEdges,
             activeEdges,
             activeNodes,
+            degree1BeforePrune,
+            double.IsPositiveInfinity(minDegree1GapMm) ? -1 : minDegree1GapMm,
+            snappedDeadEnds,
             state.FaceCount,
             state.WalkFailed,
             state.ZeroArea,
@@ -818,6 +1030,59 @@ internal static class PerimeterContourBuilder
             return [];
         }
 
+        return BuildContourFromFacadeSides(sides, view, tolerance, logger);
+    }
+
+
+    private static List<Line> OffsetClosedContour(
+        IReadOnlyList<Line> contour,
+        double offset,
+        View view,
+        double tolerance,
+        ILogger? logger)
+    {
+        if (contour.Count < 3 || offset <= GeometryEpsilon)
+        {
+            return [.. contour];
+        }
+
+        double area = CalculateContourArea(contour);
+        var sides = new List<FacadeSide>(contour.Count);
+
+        for (int index = 0; index < contour.Count; index++)
+        {
+            Line line = contour[index];
+            XYZ direction = new XYZ(line.Direction.X, line.Direction.Y, 0);
+
+            if (direction.IsZeroLength())
+            {
+                logger?.LogWarning("Контур периметра: вырожденная фасадная сторона при offset, индекс={Index}", index);
+                return [];
+            }
+
+            direction = direction.Normalize();
+            XYZ left = XYZ.BasisZ.CrossProduct(direction).Normalize();
+            XYZ outward = area > 0 ? left.Negate() : left;
+            XYZ start = line.GetEndPoint(0);
+            XYZ origin = new XYZ(start.X, start.Y, view.Origin.Z) + (outward * offset);
+            sides.Add(new FacadeSide(
+                null,
+                origin,
+                direction,
+                start,
+                line.GetEndPoint(1)));
+        }
+
+        return BuildContourFromFacadeSides(sides, view, tolerance, logger);
+    }
+
+
+    private static List<Line> BuildContourFromFacadeSides(
+        IReadOnlyList<FacadeSide> sides,
+        View view,
+        double tolerance,
+        ILogger? logger)
+    {
         var corners = new List<XYZ>(sides.Count);
 
         for (int index = 0; index < sides.Count; index++)
@@ -827,10 +1092,12 @@ internal static class PerimeterContourBuilder
 
             if (!TryGetCorner(previous, current, view.Origin.Z, tolerance, out XYZ corner))
             {
+                ElementId previousId = previous.Wall?.Id ?? ElementId.InvalidElementId;
+                ElementId currentId = current.Wall?.Id ?? ElementId.InvalidElementId;
                 logger?.LogWarning(
                     "Контур периметра: соседние фасадные линии стен {PreviousId}/{CurrentId} не образуют угол",
-                    previous.Wall.Id,
-                    current.Wall.Id);
+                    previousId,
+                    currentId);
                 return [];
             }
 
@@ -838,6 +1105,7 @@ internal static class PerimeterContourBuilder
         }
 
         var contour = new List<Line>(corners.Count);
+        double shortCurve = view.Document.Application.ShortCurveTolerance;
 
         for (int index = 0; index < corners.Count; index++)
         {
@@ -845,10 +1113,10 @@ internal static class PerimeterContourBuilder
             XYZ end = corners[(index + 1) % corners.Count];
             double length = start.DistanceTo(end);
 
-            if (!IsValidPoint(start) || !IsValidPoint(end) || length < view.Document.Application.ShortCurveTolerance)
+            if (!IsValidPoint(start) || !IsValidPoint(end) || length < shortCurve)
             {
                 logger?.LogWarning(
-                    "Контур периметра: недопустимая offset-сторона, индекс={Index}, длина={LengthMm:F1} мм",
+                    "Контур периметра: недопустимая сторона, индекс={Index}, длина={LengthMm:F1} мм",
                     index,
                     UnitManager.FootToMm(length));
                 return [];
@@ -864,6 +1132,21 @@ internal static class PerimeterContourBuilder
         }
 
         return contour;
+    }
+
+
+    private static double CalculateContourArea(IReadOnlyList<Line> contour)
+    {
+        double twiceArea = 0;
+
+        for (int index = 0; index < contour.Count; index++)
+        {
+            XYZ current = contour[index].GetEndPoint(0);
+            XYZ next = contour[(index + 1) % contour.Count].GetEndPoint(0);
+            twiceArea += (current.X * next.Y) - (next.X * current.Y);
+        }
+
+        return twiceArea * 0.5;
     }
 
 

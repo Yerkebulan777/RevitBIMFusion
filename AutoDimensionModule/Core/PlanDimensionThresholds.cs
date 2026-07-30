@@ -46,6 +46,13 @@ public static class PlanDimensionThresholds
     public const double EndpointGapMm = 50.0;
 
     /// <summary>
+    /// Слияние вершин графа debug-контура периметра (углы / стыки осей).
+    /// Отдельно от <see cref="EndpointGapMm"/>: временные 50 мм рвут внешнее кольцо и уводят
+    /// рёбра в dead-end prune до поиска цикла.
+    /// </summary>
+    public const double ContourVertexMergeMm = 200.0;
+
+    /// <summary>
     /// Отступ пробы от торца стены внутрь оси при поиске торцевой грани (см. TryGetClosestParallelFace,
     /// fallback без View3D в документе). В самой точке торца дистанция до его грани ~0 и может уйти
     /// в минус от геометрии стыка стен.

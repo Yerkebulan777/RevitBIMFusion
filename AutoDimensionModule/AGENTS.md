@@ -1,6 +1,7 @@
 # AutoDimensionModule — AI Agent Guide
 
 > Style: [`STYLEGUIDE.md`](../STYLEGUIDE.md). Algorithm, constraints, known issues: [`Docs/AutoDimension.md`](../Docs/AutoDimension.md).
+> Debug-контур периметра: [`Docs/superpowers/specs/2026-07-30-perimeter-debug-contour-design.md`](../Docs/superpowers/specs/2026-07-30-perimeter-debug-contour-design.md).
 
 Ribbon command: selects exterior perimeter elements, creates perimeter dimension chains, and room dimensions (or debug lines) on the active Floor Plan view.
 
@@ -9,15 +10,20 @@ Ribbon command: selects exterior perimeter elements, creates perimeter dimension
 ```text
 Core/PlanDimensionCoordinator.cs     — orchestration: pipeline only
 Core/PlanDimensionOptions.cs         — CreatePerimeter/RoomDimensions, UseDebugLines
-Core/PlanDimensionThresholds.cs    — пороги merge/offset (мм), редактировать вручную
+Core/PlanDimensionThresholds.cs      — пороги merge/offset (мм);
+                                       ContourVertexMergeMm — граф debug-контура (не EndpointGapMm)
 Services/PlanViewElementCollector.cs — view perimeter elements (incl. hidden)
 Services/PerimeterElementFinder.cs — grid + flood-fill «снаружи» perimeter filter; отдаёт grid наружу (out)
 Services/GridFloodFill.cs            — occupancy grid + BFS flood-fill (module-local)
 Services/WallCollinearClusterer.cs   — collinear clusters периметра (шаг 1b); сторона здания — grid, центроид = fallback
-Services/PerimeterDimensionService.cs — NewDimension по наружным граням (шаг 1c) / DrawDebugLines;
-                                        сторона offset-а — голосование по grid, центроид = fallback (красный)
-Services/PerimeterContourBuilder.cs — внешний debug-контур: grid-классификация, merge наружных runs,
-                                       pruning тупиков, facade intersections; при отказе цикла — Warning с разбивкой
+Services/PerimeterDimensionService.cs — NewDimension по наружным граням (шаг 1c) /
+                                        DrawDebugLines: красный замкнутый контур (не цепочки);
+                                        сторона offset production — голосование по grid, центроид = fallback
+Services/PerimeterContourBuilder.cs — debug-контур:
+                                       grid-классификация → merge наружных runs → граф (ContourVertexMergeMm) →
+                                       snap deg-1 → prune → внешний цикл → фасад (offset 0) →
+                                       offset ломаной (PerimeterOffsetMm); при отказе offset — фасад;
+                                       при циклов=0 — Warning с разбивкой отказов
 Services/DimensionChainWriter.cs     — shared NewDimension loop (perimeter + room)
 Services/RoomBoundaryCollector.cs    — rooms on level + finish boundaries (ExporterIFCUtils)
 Services/RoomBoundingFilter.cs       — WALL_ATTR_ROOM_BOUNDING по толщине стен до просчёта границ (шаг 1.5, Commit)
