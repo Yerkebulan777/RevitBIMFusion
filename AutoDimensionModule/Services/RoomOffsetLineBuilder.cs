@@ -53,8 +53,8 @@ public static class RoomOffsetLineBuilder
     /// AlongConnected (без него собственноручный merge мог бы объединить несмежные сегменты
     /// одной комнаты, напр. разные плечи П-образной комнаты через нишу) и общий
     /// MergedLinePosition.Middle вместо последовательного попарного усреднения смещения.
-    /// Доп. условие InwardNormal.DotProduct &gt; 0 не даёт объединить противоположные стороны
-    /// комнаты (напр. узкую шахту), совпавшие по offset-полосе.
+    /// Противоположные стороны комнаты не сливаются: ParallelLineMerger.CanMerge отсекает
+    /// сегменты с противонаправленным Perpendicular.
     /// </summary>
     private static List<RoomMergedLine> GroupByRoomDirectionOffset(List<RoomMergedLine> lines)
     {
@@ -68,9 +68,7 @@ public static class RoomOffsetLineBuilder
                 PlanDimensionThresholds.FinishBoundaryMergeMm,
                 PlanDimensionThresholds.FinishBoundaryMergeMm,
                 MergedLinePosition.Middle,
-                static (left, right) =>
-                    left.Payload.Rooms[0].Id == right.Payload.Rooms[0].Id &&
-                    left.Payload.InwardNormal.DotProduct(right.Payload.InwardNormal) > 0);
+                static (left, right) => left.Payload.Rooms[0].Id == right.Payload.Rooms[0].Id);
 
             return [.. groups.Select(group => new RoomMergedLine(
             group.Direction,

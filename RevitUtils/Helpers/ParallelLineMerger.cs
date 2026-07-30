@@ -254,6 +254,17 @@ public static class ParallelLineMerger
             return false;
         }
 
+        // Perpendicular ориентирован по hint (внутрь помещения / наружу фасада), поэтому у двух
+        // противолежащих сторон он противонаправлен, а PerpOffset измерен в разных системах:
+        // для сторон на координатах a и b получается |a − (−b)| = |a + b|. Эта величина мала, когда
+        // стороны почти симметричны относительно нуля координат, и тогда merge склеивает
+        // противоположные стены независимо от реального расстояния между ними (комната 807: стены
+        // в 2325 мм друг от друга дали |Δ| ≈ 175 мм и потеряли одну линию грани).
+        if (left.Perpendicular.DotProduct(right.Perpendicular) <= 0)
+        {
+            return false;
+        }
+
         double perpDelta = Math.Abs(left.PerpOffset - right.PerpOffset);
         if (perpDelta > parallelOffsetThreshold)
         {
