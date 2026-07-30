@@ -64,6 +64,8 @@ public static class RoomDimensionService
                 UnitManager.FootToMm(chain.MergedPerpOffset),
                 chain.Rooms.Count);
 
+            DiagnoseReferences(doc, chain, dimLine, index, logger);
+
             int roomIndex = roomOrder[chain.Rooms[0].Id];
             Color color = PlanDebugLineHelper.GetRoomColor(roomIndex);
 
@@ -75,7 +77,68 @@ public static class RoomDimensionService
 
         logger?.LogInformation("Шаг 2d debug: нарисовано {Drawn} из {Total} линий комнат", drawn, chains.Count);
 
+        if (drawn == 0 && chains.Count > 0)
+        {
+            logger?.LogWarning("Все отладочные линии комнат отклонены DetailLine API — см. «Диагноз #N» выше");
+        }
+
         return drawn;
+    }
+
+
+    /// <summary>
+    /// Локальная диагностика line↔reference: разбивает причины invalid refs (notFace | disjoint | ok)
+    /// рядом с построением линии, а не в писателе. Отделяет нюанс API (notFace) от геометрии (disjoint).
+    /// </summary>
+    private static void DiagnoseReferences(Document doc, RoomMergedLine chain, Line dimLine, int index, ILogger? logger)
+    {
+        ReferenceArray references = CollectReferences(doc, chain, logger);
+
+        if (references.Size == 0)
+        {
+            return;
+        }
+
+        int ok = 0;
+        int notFace = 0;
+        int disjoint = 0;
+
+        foreach (Reference reference in references)
+        {
+            if (doc.GetElement(reference) is not Element element)
+            {
+                notFace++;
+                continue;
+            }
+
+            if (element.GetGeometryObjectFromReference(reference) is not Face face)
+            {
+                notFace++;
+                continue;
+            }
+
+            SetComparisonResult result = face.Intersect(dimLine);
+
+            if (result == SetComparisonResult.Disjoint)
+            {
+                disjoint++;
+            }
+            else
+            {
+                ok++;
+            }
+        }
+
+        logger?.LogWarning(
+            "Диагноз #{Index}: refs={Refs} (ok={Ok}, notFace={NotFace}, disjoint={Disjoint}), " +
+            "Z={Z:F0} mm, L={LengthMm:F0} mm",
+            index,
+            references.Size,
+            ok,
+            notFace,
+            disjoint,
+            UnitManager.FootToMm(dimLine.GetEndPoint(0).Z),
+            UnitManager.FootToMm(dimLine.Length));
     }
 
 
