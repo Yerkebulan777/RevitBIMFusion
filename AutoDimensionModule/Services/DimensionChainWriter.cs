@@ -22,6 +22,7 @@ public static class DimensionChainWriter
         int skippedFewRefs = 0;
         int skippedApi = 0;
         int skippedDegenerate = 0;
+        int skippedInvalidRefs = 0;
 
         for (int index = 0; index < evaluations.Count; index++)
         {
@@ -43,11 +44,37 @@ public static class DimensionChainWriter
                 continue;
             }
 
+            // Отбрасываем ссылки, чья геометрия не пересекает размерную линию в плоскости вида,
+            // ДО вызова NewDimension — иначе Revit поднимет предупреждение
+            // "One or more dimension references are or have become invalid". Предикат Face.Intersect
+            // покрывает все случаи: неверный offset, рассогласование по Z, неверная ориентация грани.
+            ReferenceArray validReferences = FilterValidReferences(doc, evaluation.DimensionLine, evaluation.References);
+            int dropped = evaluation.References.Size - validReferences.Size;
+            skippedInvalidRefs += dropped;
+
+            if (validReferences.Size < MinReferences)
+            {
+                skippedFewRefs++;
+
+                if (dropped > 0)
+                {
+                    logger?.LogWarning(
+                        "{Step} #{Index}: валидных refs={Valid} < {Min}, отброшено {Dropped} не пересекающих линию — пропуск",
+                        stepLabel,
+                        index,
+                        validReferences.Size,
+                        MinReferences,
+                        dropped);
+                }
+
+                continue;
+            }
+
             Dimension? dimension = null;
 
             try
             {
-                dimension = doc.Create.NewDimension(view, evaluation.DimensionLine, evaluation.References);
+                dimension = doc.Create.NewDimension(view, evaluation.DimensionLine, validReferences);
             }
             catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
             {
@@ -91,18 +118,24 @@ public static class DimensionChainWriter
             }
         }
 
-        logger?.LogInformation("{Step} итог: {Created}/{Total}", stepLabel, created, evaluations.Count);
+        int skipped = evaluations.Count - created;
 
-        if (skippedZeroLength + skippedFewRefs + skippedApi + skippedDegenerate > 0)
+        logger?.LogInformation(
+            "{Step}: создано {Created} из {Total}" + (skipped > 0 ? " (пропущено {Skipped})" : string.Empty),
+            stepLabel,
+            created,
+            evaluations.Count,
+            skipped);
+
+        if (skipped > 0)
         {
-            logger?.LogWarning(
-                "{Step} пропуск: длина=0={ZeroLength}, refs<{MinReferences}={FewRefs}, вырождено={Degenerate}, API={ApiFailed}",
-                stepLabel,
-                skippedZeroLength,
-                MinReferences,
-                skippedFewRefs,
-                skippedDegenerate,
-                skippedApi);
+            // Только ненулевые причины, чтобы строка читалась без шума.
+            string reasons = string.Join(", ", BuildSkipReasons(skippedZeroLength, skippedFewRefs, skippedApi, skippedDegenerate, skippedInvalidRefs));
+
+            if (reasons.Length > 0)
+            {
+                logger?.LogWarning("{Step} причины пропуска: {Reasons}", stepLabel, reasons);
+            }
         }
 
         return new DimensionChainWriteResult(
@@ -111,7 +144,76 @@ public static class DimensionChainWriter
             skippedZeroLength,
             skippedFewRefs,
             skippedApi,
-            skippedDegenerate);
+            skippedDegenerate,
+            skippedInvalidRefs);
+    }
+
+
+    private static IEnumerable<string> BuildSkipReasons(
+        int zeroLength, int fewRefs, int apiFailed, int degenerate, int invalidRefs)
+    {
+        if (zeroLength > 0)
+        {
+            yield return $"длина=0:{zeroLength}";
+        }
+
+        if (fewRefs > 0)
+        {
+            yield return $"refs<{MinReferences}:{fewRefs}";
+        }
+
+        if (invalidRefs > 0)
+        {
+            yield return $"invalid refs:{invalidRefs}";
+        }
+
+        if (degenerate > 0)
+        {
+            yield return $"вырождено:{degenerate}";
+        }
+
+        if (apiFailed > 0)
+        {
+            yield return $"API:{apiFailed}";
+        }
+    }
+
+
+    /// <summary>
+    /// Оставляет только те ссылки, чья грань действительно пересекает размерную линию в плоскости вида.
+    /// Убирает предпосылку предупреждения "One or more dimension references are or have become invalid":
+    /// Revit валиден для ссылки iff её геометрия пересекает Line. Невалидные — неверный offset,
+    /// несовпадение по Z, грань неверной ориентации — здесь становятся Disjoint и отбрасываются.
+    /// </summary>
+    private static ReferenceArray FilterValidReferences(Document doc, Line dimLine, ReferenceArray references)
+    {
+        ReferenceArray valid = new();
+
+        foreach (Reference reference in references)
+        {
+            if (doc.GetElement(reference) is not Element element)
+            {
+                continue;
+            }
+
+            if (element.GetGeometryObjectFromReference(reference) is not Face face)
+            {
+                continue;
+            }
+
+            SetComparisonResult intersection = face.Intersect(dimLine);
+
+            if (intersection == SetComparisonResult.Disjoint)
+            {
+                continue;
+            }
+
+            // Coincident/Overlap/Subset/Superset/Equal — грань содержит или пересекает линию размера: валидно.
+            // Unknown не означает невалидность — Revit не всегда разбирает сложные тела, оставляем такую ссылку.
+            valid.Append(reference);
+        }
+
+        return valid;
     }
 
 

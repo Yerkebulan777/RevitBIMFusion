@@ -22,4 +22,5 @@ public sealed record DimensionChainWriteResult(
     int SkippedZeroLength,
     int SkippedFewRefs,
     int SkippedApi,
-    int SkippedDegenerate);
+    int SkippedDegenerate,
+    int SkippedInvalidRefs = 0);
