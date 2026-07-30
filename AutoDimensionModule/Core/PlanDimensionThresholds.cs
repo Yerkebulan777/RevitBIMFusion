@@ -9,9 +9,6 @@ public static class PlanDimensionThresholds
     /// <summary>Merge finish-границ и отладочных линий: max Δperp и max gap вдоль оси.</summary>
     public const double FinishBoundaryMergeMm = 300.0;
 
-    /// <summary>Merge offset-цепочек (500 мм от finish): max Δperp и max gap вдоль оси.</summary>
-    public const double OffsetLineMergeMm = 500.0;
-
     /// <summary>Collinear gap для кластеризации периметральных стен.</summary>
     public const double PerimeterCollinearGapMm = 200.0;
 
@@ -27,9 +24,6 @@ public static class PlanDimensionThresholds
     /// <summary>Отступ dimension-/отладочной линии от finish-границы внутрь помещения.</summary>
     // ponytail: временно 50 мм для дебага скосов в углах (было 300). Потолок — вернуть 300 на проде.
     public const double RoomOffsetMm = 50.0;
-
-    /// <summary>Отладка: сегменты короче этого значения не рисуются.</summary>
-    public const double MinBoundarySegmentMm = 100.0;
 
     /// <summary>После merge finish-границ: сегменты короче проверяются на диагональный скос (не параллельны длинной стене) и удаляются до offset.</summary>
     public const double MinMergedBoundaryMm = 50.0;
@@ -78,7 +72,4 @@ public static class PlanDimensionThresholds
 
     /// <summary>Единственная проба IsPointInsidePolygon от finish-линии (полигон известен точно).</summary>
     public const double RoomPolygonProbeMm = 150.0;
-
-    /// <summary>Максимальная проба GetRoomAtPoint (= RoomInteriorStepMm × 3).</summary>
-    public const double RoomSideProbeMm = 150.0;
 }

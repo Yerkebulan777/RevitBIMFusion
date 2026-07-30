@@ -406,19 +406,6 @@ public sealed class GridFloodFill
         return true;
     }
 
-    public string CellStatus(double x, double y)
-    {
-        (int i, int j) = Snap(x, y);
-        return i < 0 || j < 0 || i >= Cols || j >= Rows
-            ? "oob"
-            : _cells[i + (j * Cols)] switch
-            {
-                Outside => "outside",
-                Occupied => "occupied",
-                _ => "inside",
-            };
-    }
-
 
     private bool IsOutsideCell(int i, int j) =>
         i < 0 || j < 0 || i >= Cols || j >= Rows || _cells[i + (j * Cols)] == Outside;

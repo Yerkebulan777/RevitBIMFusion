@@ -172,13 +172,13 @@ public static class WallCollinearClusterer
         List<Wall> current = [];
         double refOutward = entries[0].FaceOutwardCoord;
         double currentAlongMax = entries[0].AlongMax;
-        var subgroupSizes = new List<int>();
+        int segmentCount = 0;
 
         void FlushSegment()
         {
             if (current.Count >= 2)
             {
-                subgroupSizes.Add(current.Count);
+                segmentCount++;
                 result.Add((direction, [.. current.Cast<Element>()]));
             }
             else if (current.Count == 1)
@@ -221,10 +221,9 @@ public static class WallCollinearClusterer
         FlushSegment();
 
         logger?.LogDebug(
-            "Периметр направление [{X:F2},{Y:F2}]: {Groups} сегментов, размеры {Sizes}",
+            "Периметр направление [{X:F2},{Y:F2}]: {Groups} сегментов",
             direction.X,
             direction.Y,
-            subgroupSizes.Count,
-            string.Join("/", subgroupSizes));
+            segmentCount);
     }
 }

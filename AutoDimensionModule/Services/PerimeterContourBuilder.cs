@@ -28,10 +28,6 @@ internal static class PerimeterContourBuilder
 
     private sealed record FacadeKey(ElementId WallId, int OutwardSide);
 
-    private sealed record FacadeSideResult(List<FacadeSide> Sides, int AxisFallbacks);
-
-    private sealed record FacadeContourResult(List<Line> Lines, int AxisFallbacks);
-
     internal static BuildResult Build(IReadOnlyList<Wall> candidateWalls, IReadOnlyList<Wall> allWalls, GridFloodFill outsideGrid, View view, ILogger? logger = null)
     {
         List<WallAxis> axes = CollectAxes(allWalls);
@@ -79,22 +75,16 @@ internal static class PerimeterContourBuilder
         }
 
         Dictionary<long, Wall> wallsById = allWalls.ToDictionary(wall => GetRawElementId(wall.Id));
-        FacadeContourResult facadeResult = BuildFacadeContour(
+        (List<Line> facadeContour, int axisFallbacks) = BuildFacadeContour(
             topology.ExteriorCycle,
             wallsById,
             view,
             vertexTolerance,
             logger);
-        List<Line> facadeContour = facadeResult.Lines;
-        var graphStats = new GraphStats(candidateIds.Count, axes.Count, topologyStats, facadeResult.AxisFallbacks);
+        var graphStats = new GraphStats(candidateIds.Count, axes.Count, topologyStats, axisFallbacks);
 
         if (IsValidContour(facadeContour, vertexTolerance))
         {
-            if (!HasOutsideMajority(facadeContour, outsideGrid))
-            {
-                logger?.LogWarning("Контур периметра: фасадный контур расходится с grid, topology-цикл сохранён");
-            }
-
             return new BuildResult(facadeContour, graphStats, facadeContour.Count, ContourGeometry.Facade);
         }
 
@@ -181,14 +171,13 @@ internal static class PerimeterContourBuilder
 
 
 
-    private static FacadeContourResult BuildFacadeContour(TopologyCycle cycle, IReadOnlyDictionary<long, Wall> wallsById, View view, double tolerance, ILogger? logger)
+    private static (List<Line> Lines, int AxisFallbacks) BuildFacadeContour(TopologyCycle cycle, IReadOnlyDictionary<long, Wall> wallsById, View view, double tolerance, ILogger? logger)
     {
-        FacadeSideResult result = BuildFacadeSides(cycle, wallsById, view, logger);
-        List<FacadeSide> sides = result.Sides;
+        (List<FacadeSide> sides, int axisFallbacks) = BuildFacadeSides(cycle, wallsById, view, logger);
 
         if (sides.Count != cycle.Edges.Count)
         {
-            return new FacadeContourResult([], result.AxisFallbacks);
+            return ([], axisFallbacks);
         }
 
         sides = MergeCollinearSides(sides, tolerance);
@@ -196,12 +185,10 @@ internal static class PerimeterContourBuilder
         if (sides.Count < 3)
         {
             logger?.LogWarning("Контур периметра: после объединения осталось сторон={Sides}", sides.Count);
-            return new FacadeContourResult([], result.AxisFallbacks);
+            return ([], axisFallbacks);
         }
 
-        return new FacadeContourResult(
-            BuildContourFromFacadeSides(sides, view, tolerance, logger),
-            result.AxisFallbacks);
+        return (BuildContourFromFacadeSides(sides, view, tolerance, logger), axisFallbacks);
     }
 
 
@@ -287,58 +274,7 @@ internal static class PerimeterContourBuilder
     }
 
 
-    private static double CalculateContourArea(IReadOnlyList<Line> contour)
-    {
-        double twiceArea = 0;
-
-        for (int index = 0; index < contour.Count; index++)
-        {
-            XYZ current = contour[index].GetEndPoint(0);
-            XYZ next = contour[(index + 1) % contour.Count].GetEndPoint(0);
-            twiceArea += (current.X * next.Y) - (next.X * current.Y);
-        }
-
-        return twiceArea * 0.5;
-    }
-
-
-    private static bool HasOutsideMajority(IReadOnlyList<Line> contour, GridFloodFill outsideGrid)
-    {
-        double area = CalculateContourArea(contour);
-        double outsideLength = 0;
-        double insideLength = 0;
-
-        foreach (Line line in contour)
-        {
-            XYZ start = line.GetEndPoint(0);
-            XYZ segment = line.GetEndPoint(1) - start;
-            XYZ direction = new XYZ(segment.X, segment.Y, 0).Normalize();
-            XYZ left = XYZ.BasisZ.CrossProduct(direction).Normalize();
-            XYZ outward = area > 0 ? left.Negate() : left;
-            int samples = Math.Max(1, (int)Math.Ceiling(segment.GetLength() / outsideGrid.CellSize));
-            double sampleLength = segment.GetLength() / samples;
-
-            for (int index = 0; index < samples; index++)
-            {
-                XYZ point = start + (segment * ((index + 0.5) / samples));
-                XYZ probe = point + (outward * outsideGrid.CellSize);
-
-                if (outsideGrid.IsOutside(probe.X, probe.Y))
-                {
-                    outsideLength += sampleLength;
-                }
-                else
-                {
-                    insideLength += sampleLength;
-                }
-            }
-        }
-
-        return outsideLength > insideLength;
-    }
-
-
-    private static FacadeSideResult BuildFacadeSides(TopologyCycle cycle, IReadOnlyDictionary<long, Wall> wallsById, View view, ILogger? logger)
+    private static (List<FacadeSide> Sides, int AxisFallbacks) BuildFacadeSides(TopologyCycle cycle, IReadOnlyDictionary<long, Wall> wallsById, View view, ILogger? logger)
     {
         var sides = new List<FacadeSide>(cycle.Edges.Count);
         var faceCenters = new Dictionary<FacadeKey, XYZ>();
@@ -349,7 +285,7 @@ internal static class PerimeterContourBuilder
             if (!wallsById.TryGetValue(oriented.Segment.SourceId, out Wall? wall))
             {
                 logger?.LogWarning("Контур периметра: стена {WallId} для topology-рёбер не найдена", oriented.Segment.SourceId);
-                return new FacadeSideResult([], axisFallbacks);
+                return ([], axisFallbacks);
             }
 
             XYZ direction = ToXyz(oriented.End - oriented.Start).Normalize();
@@ -372,7 +308,7 @@ internal static class PerimeterContourBuilder
                 if (wall.Location is not LocationCurve { Curve: Line axis })
                 {
                     logger?.LogWarning("Контур периметра: наружная грань и прямая ось стены {WallId} не найдены", wall.Id);
-                    return new FacadeSideResult([], axisFallbacks);
+                    return ([], axisFallbacks);
                 }
 
                 faceCenter = axis.Evaluate(0.5, true) + (outward * (wall.Width * 0.5));
@@ -388,7 +324,7 @@ internal static class PerimeterContourBuilder
             sides.Add(new FacadeSide(wall, facadeOrigin, direction, ToXyz(oriented.Start), ToXyz(oriented.End)));
         }
 
-        return new FacadeSideResult(sides, axisFallbacks);
+        return (sides, axisFallbacks);
     }
 
 
