@@ -55,7 +55,7 @@
 - Produces: `PlanarGraphBuilder.Build(IReadOnlyList<TopologyInputSegment> input, TopologyBuildOptions options)`.
 - Produces: внутренний `PlanarGraph` с canonical nodes, atomic edges и provenance.
 
-- [ ] **Step 1: Выполнить impact перед изменением Build**
+- [x] **Step 1: Выполнить impact перед изменением Build**
 
 Run GitNexus:
 
@@ -71,7 +71,7 @@ impact({
 
 Expected: прямые callers — `PerimeterContourBuilder.Build` и тесты; risk `HIGH`. Не менять production `CreateChains`.
 
-- [ ] **Step 2: Добавить входной DTO**
+- [x] **Step 2: Добавить входной DTO**
 
 Create `AutoDimensionTopology/TopologyInputSegment.cs`:
 
@@ -79,10 +79,21 @@ Create `AutoDimensionTopology/TopologyInputSegment.cs`:
 namespace AutoDimensionTopology;
 
 /// <summary>Геометрический сегмент и доказательство его принадлежности существующему периметру.</summary>
-public sealed record TopologyInputSegment(TopologySegment Segment, bool IsPerimeterCandidate);
+public sealed class TopologyInputSegment
+{
+    public TopologyInputSegment(TopologySegment segment, bool isPerimeterCandidate)
+    {
+        Segment = segment;
+        IsPerimeterCandidate = isPerimeterCandidate;
+    }
+
+    public TopologySegment Segment { get; }
+
+    public bool IsPerimeterCandidate { get; }
+}
 ```
 
-- [ ] **Step 3: Написать failing tests для noding и ложного snap**
+- [x] **Step 3: Написать failing tests для noding и ложного snap**
 
 Добавить helpers:
 
@@ -151,7 +162,7 @@ public void SplitsCrossingAndTJunctionsDeterministically()
 }
 ```
 
-- [ ] **Step 4: Запустить tests и подтвердить ожидаемый compile failure**
+- [x] **Step 4: Запустить tests и подтвердить ожидаемый compile failure**
 
 Run:
 
@@ -161,7 +172,7 @@ dotnet test AutoDimensionTopology.Tests\AutoDimensionTopology.Tests.csproj -c Re
 
 Expected: FAIL, потому что `TopologyBuilder.Build` ещё принимает `IReadOnlyList<TopologySegment>`.
 
-- [ ] **Step 5: Реализовать внутреннюю модель planar graph**
+- [x] **Step 5: Реализовать внутреннюю модель planar graph**
 
 Create `AutoDimensionTopology/PlanarGraph.cs` с точными ответственностями:
 
@@ -206,7 +217,7 @@ internal sealed class PlanarGraph(List<PlanarNode> nodes, List<PlanarEdge> edges
 
 Не добавлять public API к внутренним graph-типам.
 
-- [ ] **Step 6: Реализовать PlanarGraphBuilder**
+- [x] **Step 6: Реализовать PlanarGraphBuilder**
 
 Create `AutoDimensionTopology/PlanarGraphBuilder.cs`.
 
@@ -241,7 +252,7 @@ internal static PlanarGraph Build(IReadOnlyList<TopologyInputSegment> input, Top
 
 `CreateGraph` должен deduplicate по unordered node pair. При дубле выбирать `IsPerimeterCandidate`, затем большую `HalfWidth`, затем меньший `SourceId`.
 
-- [ ] **Step 7: Перевести Build на новый вход и временно сохранить существующий поиск циклов**
+- [x] **Step 7: Перевести Build на новый вход и временно сохранить существующий поиск циклов**
 
 Изменить сигнатуру:
 
@@ -251,7 +262,7 @@ public static TopologyBuildResult Build(IReadOnlyList<TopologyInputSegment> segm
 
 На этом шаге `TopologyBuilder` получает `PlanarGraphBuilder.Build(...)`, а существующие prune/face методы временно адаптируются к `PlanarNode`/`PlanarEdge`. Не сохранять старые `GraphNode`, `GraphEdge`, `NodeIndex` и distance-only `SnapNearbyDegree1Nodes`.
 
-- [ ] **Step 8: Запустить topology tests**
+- [x] **Step 8: Запустить topology tests**
 
 Run:
 
@@ -261,7 +272,7 @@ dotnet test AutoDimensionTopology.Tests\AutoDimensionTopology.Tests.csproj -c Re
 
 Expected: существующие rectangle/bridge tests и три новых теста PASS.
 
-- [ ] **Step 9: Проверить diff и commit Task 1**
+- [x] **Step 9: Проверить diff и commit Task 1**
 
 Run GitNexus `detect_changes({ scope: "unstaged" })`; expected affected surface: `TopologyBuilder.Build` и topology tests, без production dimension flow.
 
@@ -286,7 +297,7 @@ git commit -m "Build contact-aware planar perimeter graph"
 - Produces: `TopologyFaceFinder.FindExterior(PlanarGraph graph, TopologyBuildOptions options, TopologyOutsideProbe outsideProbe)`.
 - Produces: `TopologyCycle?` основной внешней boundary-компоненты и диагностику.
 
-- [ ] **Step 1: Выполнить impact для FindCycles и TopologyStats**
+- [x] **Step 1: Выполнить impact для FindCycles и TopologyStats**
 
 Run GitNexus upstream impact на:
 
@@ -297,7 +308,7 @@ TopologyStats @ AutoDimensionTopology/TopologyStats.cs
 
 Expected: HIGH для `FindCycles`; callers ограничены topology Build и debug contour pipeline.
 
-- [ ] **Step 2: Добавить failing tests сложной формы и внутренних ветвей**
+- [x] **Step 2: Добавить failing tests сложной формы и внутренних ветвей**
 
 Добавить:
 
@@ -383,7 +394,7 @@ private static string CycleSignature(TopologyCycle cycle) =>
     string.Join(",", cycle.Edges.Select(static edge => edge.Segment.SourceId));
 ```
 
-- [ ] **Step 3: Запустить tests и увидеть failures**
+- [x] **Step 3: Запустить tests и увидеть failures**
 
 Run:
 
@@ -393,7 +404,7 @@ dotnet test AutoDimensionTopology.Tests\AutoDimensionTopology.Tests.csproj -c Re
 
 Expected: минимум тест внутреннего замкнутого цикла FAIL, потому что degree-1 pruning не удаляет bridge между двумя циклами.
 
-- [ ] **Step 4: Реализовать TopologyFaceFinder**
+- [x] **Step 4: Реализовать TopologyFaceFinder**
 
 Create `AutoDimensionTopology/TopologyFaceFinder.cs` со следующими фазами:
 
@@ -468,7 +479,7 @@ internal static FaceSearchResult FindExterior(PlanarGraph graph, TopologyBuildOp
 - Outside-пробы записывает в диагностику, но не использует как hard rejection.
 - выбранный цикл вращается к ребру с минимальными `(Start.X, Start.Y, SourceId)`, чтобы shuffle входа не менял порядок результата.
 
-- [ ] **Step 5: Упростить TopologyBuilder до orchestration**
+- [x] **Step 5: Упростить TopologyBuilder до orchestration**
 
 `TopologyBuilder.Build` должен выполнять только:
 
@@ -481,7 +492,7 @@ return new TopologyBuildResult(search.ToTopologyCycle(), stats);
 
 Удалить старые nested graph classes, distance snap, старый `FindCycles`, equivalent-cycle suppression и Outside-majority selection.
 
-- [ ] **Step 6: Обновить TopologyStats**
+- [x] **Step 6: Обновить TopologyStats**
 
 Сохранить используемые совместимые свойства и добавить:
 
@@ -508,7 +519,7 @@ internal static TopologyStats From(PlanarGraph graph, FaceSearchResult search) =
 
 Удалить свойства старых фаз, если после адаптера и логов у них нет читателей. Не оставлять мёртвую диагностику.
 
-- [ ] **Step 7: Запустить topology suite**
+- [x] **Step 7: Запустить topology suite**
 
 Run:
 
@@ -518,7 +529,7 @@ dotnet test AutoDimensionTopology.Tests\AutoDimensionTopology.Tests.csproj -c Re
 
 Expected: все старые и новые tests PASS; результат shuffle одинаков для всех 20 seed.
 
-- [ ] **Step 8: Detect changes и commit Task 2**
+- [x] **Step 8: Detect changes и commit Task 2**
 
 Run GitNexus `detect_changes({ scope: "unstaged" })`; проверить только topology flow и tests.
 
@@ -542,7 +553,7 @@ git commit -m "Select unbounded perimeter face deterministically"
 - Produces: фасадный `BuildResult` с `OffsetMm == 0`.
 - Produces: замкнутый осевой contour при отказе фасадной геометрии.
 
-- [ ] **Step 1: Выполнить impact для всех изменяемых adapter symbols**
+- [x] **Step 1: Выполнить impact для всех изменяемых adapter symbols**
 
 Run GitNexus upstream impact на:
 
@@ -559,7 +570,7 @@ LogDebugContourSummary
 
 Если любой новый symbol имеет CRITICAL risk, остановиться и предупредить пользователя. Ожидаемый risk для debug pipeline — HIGH.
 
-- [ ] **Step 2: Передавать все прямолинейные стены**
+- [x] **Step 2: Передавать все прямолинейные стены**
 
 В `PerimeterContourBuilder.Build` заменить `BuildExteriorPieces` на один input на ось:
 
@@ -581,7 +592,7 @@ List<TopologyInputSegment> topologySegments =
 
 Удалить `AxisPiece`, `SplitPoint`, `BuildExteriorPieces`, `IsMicroPieceExterior`, `CreateAxisPiece`, `BuildSplitPoints`, `AddIntersectionParameters` и `AddProjectedParameter`. Planar noding имеет один источник истины в чистом модуле.
 
-- [ ] **Step 3: Строить фасад без offset**
+- [x] **Step 3: Строить фасад без offset**
 
 После получения `ExteriorCycle`:
 
@@ -598,7 +609,7 @@ if (IsValidContour(facadeContour, vertexTolerance))
 
 Не вызывать `OffsetClosedContour`. Удалить ставшие неиспользуемыми offset-only методы.
 
-- [ ] **Step 4: Добавить fallback наружной грани стены**
+- [x] **Step 4: Добавить fallback наружной грани стены**
 
 В `BuildFacadeSides`, если `WallFaceReferenceHelper.TryGetFacadeFaceByOutwardAxis` вернул `false`, вычислять:
 
@@ -609,7 +620,7 @@ XYZ facadeOrigin = axisMidpoint + (outward * (wall.Width * 0.5));
 
 Считать такой участок `FacadeAxisFallbacks++`; не завершать весь contour пустым результатом.
 
-- [ ] **Step 5: Добавить замкнутый осевой fallback**
+- [x] **Step 5: Добавить замкнутый осевой fallback**
 
 Реализовать:
 
@@ -646,7 +657,7 @@ internal sealed record BuildResult(List<Line> Lines, GraphStats Graph, int Selec
 
 `OffsetMm` удаляется из debug result; `IsClosed` вычисляется как `Geometry != ContourGeometry.None`.
 
-- [ ] **Step 6: Обновить логирование**
+- [x] **Step 6: Обновить логирование**
 
 `LogDebugContourSummary` должен логировать:
 
@@ -658,7 +669,7 @@ geometry=Facade|Axis|None, нарисовано/всего
 
 Не логировать `offset`.
 
-- [ ] **Step 7: Собрать adapter projects**
+- [x] **Step 7: Собрать adapter projects**
 
 Run:
 
@@ -669,7 +680,7 @@ dotnet build AutoDimensionModule\AutoDimensionModule.csproj -c Debug.R26
 
 Expected: обе сборки PASS без warnings.
 
-- [ ] **Step 8: Detect changes и commit Task 3**
+- [x] **Step 8: Detect changes и commit Task 3**
 
 Run GitNexus `detect_changes({ scope: "unstaged" })`. Подтвердить, что `CreateChains`, room services и production dimension flow отсутствуют в changed symbols.
 
@@ -693,7 +704,7 @@ git commit -m "Draw stable facade contour without debug offset"
 - Consumes: итоговые типы и счётчики Tasks 1–3.
 - Produces: актуальные документы и проверенный multi-target build.
 
-- [ ] **Step 1: Обновить документацию**
+- [x] **Step 1: Обновить документацию**
 
 Зафиксировать:
 
@@ -705,7 +716,7 @@ git commit -m "Draw stable facade contour without debug offset"
 - axis fallback остаётся замкнутым;
 - production dimensions не изменены.
 
-- [ ] **Step 2: Self-review кода по STYLEGUIDE**
+- [x] **Step 2: Self-review кода по STYLEGUIDE**
 
 Проверить:
 
@@ -717,7 +728,11 @@ git diff --check
 
 Expected: нет новых TODO/FIXME, голого `catch (Exception)`, локального nullable и async void; format/diff checks PASS.
 
-- [ ] **Step 3: Выполнить чистые tests**
+Result: изменённые C#-файлы проходят scoped whitespace check и `git diff --check`; full-solution whitespace
+остаётся красным на ранее существующих `PlanDebugLineHelper.cs`, `GridFloodFill.cs` и
+`RoomBoundaryCollector.cs`, которые не относятся к этой задаче и не форматировались.
+
+- [x] **Step 3: Выполнить чистые tests**
 
 ```powershell
 dotnet test AutoDimensionTopology.Tests\AutoDimensionTopology.Tests.csproj -c Release
@@ -725,7 +740,9 @@ dotnet test AutoDimensionTopology.Tests\AutoDimensionTopology.Tests.csproj -c Re
 
 Expected: все topology tests PASS.
 
-- [ ] **Step 4: Выполнить cross-Revit builds**
+Result: 11/11 tests PASS, включая red→green regression детерминированного выбора gap-bridge donor.
+
+- [x] **Step 4: Выполнить cross-Revit builds**
 
 ```powershell
 dotnet build RevitBIMFusion.sln -c Debug.R19
@@ -735,7 +752,11 @@ dotnet build RevitBIMFusion.sln -c Debug.R26
 
 Expected: все доступные targeting packs собираются без errors. Если отсутствует локальный .NET Framework targeting pack, записать точную внешнюю причину и сохранить успешные R23/R26 результаты.
 
-- [ ] **Step 5: Финальный GitNexus regression review**
+Result: `Debug.R23` и `Debug.R26` — 0 warnings / 0 errors. `Debug.R19`: topology-проект собран,
+полная solution заблокирована внешней `MSB3644` — на машине отсутствует .NET Framework 4.7
+Targeting Pack.
+
+- [x] **Step 5: Финальный GitNexus regression review**
 
 Run:
 
@@ -749,7 +770,11 @@ detect_changes({
 
 Expected: изменены только topology module/tests, debug contour adapter и документы. Production `CreateChains` и room execution flows не затронуты.
 
-- [ ] **Step 6: Финальный commit**
+Result: свежий индекс подтверждает LOW risk для финальной правки и отсутствие затронутых процессов;
+compare с `master` включает более раннюю историю ветки, но фактический diff реализации
+`c15136f..HEAD` не меняет `CreateChains` и `BuildEvaluations`.
+
+- [x] **Step 6: Финальный commit**
 
 ```powershell
 git add AutoDimensionModule\AGENTS.md Docs\AutoDimension.md Docs\superpowers\specs\2026-07-31-perimeter-planar-exterior-contour-design.md Docs\superpowers\plans\2026-07-31-perimeter-planar-exterior-contour.md

@@ -281,7 +281,25 @@ internal static class TopologyFaceFinder
     {
         PlanarEdge leftEdge = GetSingleActiveEdge(left)!;
         PlanarEdge rightEdge = GetSingleActiveEdge(right)!;
-        return leftEdge.Length >= rightEdge.Length ? leftEdge : rightEdge;
+        return IsPreferredDonor(leftEdge, rightEdge) ? leftEdge : rightEdge;
+    }
+
+    private static bool IsPreferredDonor(PlanarEdge candidate, PlanarEdge current)
+    {
+        if (candidate.Input.IsPerimeterCandidate != current.Input.IsPerimeterCandidate)
+        {
+            return candidate.Input.IsPerimeterCandidate;
+        }
+
+        double candidateWidth = candidate.Input.Segment.HalfWidth;
+        double currentWidth = current.Input.Segment.HalfWidth;
+
+        if (Math.Abs(candidateWidth - currentWidth) > double.Epsilon)
+        {
+            return candidateWidth > currentWidth;
+        }
+
+        return candidate.Input.Segment.SourceId < current.Input.Segment.SourceId;
     }
 
     private static int PruneDegreeOneEdges(PlanarGraph graph)

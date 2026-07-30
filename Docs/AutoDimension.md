@@ -206,10 +206,11 @@ Dimension-линия ставится на **1000 мм** наружу от max �
 
 - **периметр** — штатно один замкнутый красный контур
   (`PerimeterContourBuilder` → `PerimeterDimensionService.DrawDebugLines`, цвет `(255,0,0)`):
-  внешний цикл по наружным пробегам стен → фасадный контур (offset 0) → смещение ломаной на
-  `PerimeterOffsetMm`; при отказе offset рисуется фасад без отступа. Production-шаг 1c
-  (`CreateChains` / `NewDimension`) от контура не зависит. Если замкнутый цикл не построен,
-  debug-режим рисует независимые наружные dimension-линии из production-расчёта как fallback.
+  внешний planar-контур по осям всех прямолинейных стен → фасадный контур **без debug-offset**.
+  Если фасадная геометрия Revit недоступна, используется наружная линия `axis ± Width/2`; если
+  фасадный contour всё равно невалиден — замкнутый осевой contour. Production-шаг 1c
+  (`CreateChains` / `NewDimension`) от debug-контура не зависит. Если замкнутый contour не построен,
+  debug-режим рисует независимые наружные dimension-линии из production-расчёта как последний fallback.
 - **комнаты** — `RoomDimensionService.DrawDebugLines`, цвет по помещению через HSV-палитру
   (`PlanDebugLineHelper.GetRoomColor`): hue по золотому углу 137.5° на полном круге (радужное
   различие соседних комнат), отворот от красной зоны 0°±22° (зарезервирована за периметром),
@@ -224,41 +225,29 @@ Production: `PlanDimensionOptions.Production` — `NewDimension` вместо `D
 **Логирование.** Шаги 0–1c (периметр + размеры), 2a–2d (помещения).
 Debug-контур периметра (`PerimeterContourBuilder`):
 
-1. Grid дробит оси только для классификации Outside/Inside. Revit-зависимая часть
-   `PerimeterContourBuilder` собирает стены и превращает наружные пробеги в чистые 2D-сегменты.
-2. `AutoDimensionTopology.TopologyBuilder` получает эти сегменты и callback `Outside` от adapter;
-   в граф идут слитые наружные пробеги (узлы — торцы, переходы Outside↔Inside, пересечения стен);
-   вершины — `ContourVertexMergeMm` (300 мм); до prune схлопываются близкие deg-1 тупики.
-3. **Дедуп рёбер по паре узлов** (`дублейОсей` в логе). Несколько стен на одной оси (слои, парапет,
-   стены-сегменты) дают несколько `AxisPiece` на один участок кольца. Два прямых ребра между одной
-   парой узлов — это одно ребро, и держать оба нельзя: они дают вырожденную 2-угольную грань нулевой
-   площади, а в обходе граней два входящих полуребра получают в `FindNextFaceEdge` одного и того же
-   преемника (углы совпадают, тай-брейк по `ElementId` несимметричен) — `next` перестаёт быть
-   перестановкой, и обход кольца обрывается, не вернувшись в старт (в логе — `обходСбой`).
-   Из дублей остаётся **самая толстая** стена: по ней берётся фасадная грань, у тонкого дубля она
-   уходит внутрь на разницу толщин, а это уже сравнимо с `ContourVertexMergeMm`.
-4. **Мост через проём** (`ContourGapBridgeMm`, 1500 мм; `мостов` в логе) — до prune, иначе тупики по
-   краям разрыва срезаются. Периметральный элемент без прямой оси (витраж, криволинейная стена,
-   колонна) в граф не попадает, и в кольце остаётся дыра: пара тупиков на одной прямой, смотрящих
-   друг на друга. Слить их как deg-1 snap нельзя — зазор метровый. Стена моста берётся у более
-   длинного соседа: фасадная линия моста совпадает с соседней и схлопывается в `MergeCollinearSides`,
-   поэтому собственной стороной мост в контур не входит. Косые разрывы не сшиваются — там донорская
-   грань перпендикулярна мосту и дала бы ложный угол. Мост также запрещён, если пересекает активное
-   ребро графа или не все grid-пробы одной стороны находятся в Outside при нуле проб с
-   противоположной стороны: это не позволяет срезать балкон или нишу между двумя наружными областями.
-5. Неудачный старт обхода не помечает свой путь глобально посещённым. Цикл считается наружным,
-   когда Outside-проб больше, чем внутренних; пробы распределены вдоль рёбер с шагом grid, поэтому
-   решение взвешено длиной. Из прошедших выбирается максимальный по площади. Затем строится фасадный
-   контур (offset 0), повторно проверяется по Outside-пробам и смещается на `PerimeterOffsetMm`.
-6. При отказе offset — Warning и отрисовка фасада (`offset=0` в итоге).
-7. Итог: `Шаг 1c debug: красный контур — … дублейОсей=…, мостов=…, offset=… мм, замкнут=…, нарисовано=…`.
-8. `PerimeterContourBuilder` преобразует выбранный topology-цикл обратно в фасадные линии стен.
-   При `циклов=0` Warning `внешний замкнутый цикл не найден` с разбивкой
-   (`обходСбой` / `нулеваяПлощадь` / `внеОтклонено` / `дубли`, `дублейОсей` / `мостов`,
-   `deg1доPrune` / `minЗазорDeg1` / `схлопнутоУглов`, `пробOutside` у крупнейшей отклонённой грани),
-   затем независимо рисуются доступные наружные dimension-линии.
+1. Revit-adapter передаёт в topology **все прямолинейные стены** активного плана. Результат
+   `PerimeterElementFinder` хранится как `IsPerimeterCandidate`: это evidence для ранжирования,
+   а не фильтр геометрии. Благодаря этому стены, уходящие внутрь здания, остаются в графе и дают
+   реальные T/L/X-контакты с оболочкой.
+2. `PlanarGraphBuilder` выполняет planar noding: режет оси в пересечениях X/T/L и коллинеарных
+   перекрытиях, допускает малое продолжение только у торца для реального контакта и дедуплицирует
+   атомарные рёбра. Близкие параллельные стены **не** объединяются по одному лишь расстоянию.
+3. Перед обходом граней `TopologyFaceFinder` добавляет только безопасные коллинеарные мосты через
+   разрыв до `ContourGapBridgeMm`: мост не должен пересекать граф, а grid-пробы должны подтверждать
+   наружную сторону. Затем итеративно удаляются degree-1 ветви и graph bridges (Tarjan), поэтому
+   внутренние стены и соединённый перемычкой внутренний цикл не попадают в оболочку.
+4. Half-edge обход перечисляет грани планарного графа. Главная наружная грань выбирается
+   детерминированно по длине рёбер-кандидатов, площади и `SourceId`; отрицательная ориентация
+   соответствует неограниченной стороне главной циклической компоненты. Grid Outside фиксирует
+   расхождения в диагностике, но не отклоняет валидный геометрический контур.
+5. `PerimeterContourBuilder` преобразует topology-контур в наружные фасадные линии без смещения.
+   Для недоступной Revit-грани используется `axis ± Width/2`, а при невалидном фасадном результате —
+   замкнутый осевой contour. `PerimeterOffsetMm` остаётся только у production dimension-цепочек.
+6. Итоговый лог содержит `geometry=Facade|Axis|None`, planar-узлы, контакты, удалённые ветви,
+   graph bridges, число граней, cyclic components, grid disagreements и facade-axis fallbacks.
+   При отсутствии контура отдельно рисуются доступные production dimension-линии.
 
-Детали алгоритма и границы модулей: [`Docs/superpowers/specs/2026-07-30-perimeter-debug-contour-design.md`](superpowers/specs/2026-07-30-perimeter-debug-contour-design.md).
+Детали алгоритма и границы модулей: [`Docs/superpowers/specs/2026-07-31-perimeter-planar-exterior-contour-design.md`](superpowers/specs/2026-07-31-perimeter-planar-exterior-contour-design.md).
 Чистый topology-модуль тестируется без Revit в `AutoDimensionTopology.Tests`; production-путь
 `PerimeterDimensionService.CreateChains` не зависит от него и не изменён.
 
@@ -315,7 +304,7 @@ Debug-контур периметра (`PerimeterContourBuilder`):
 
 | Приор. | Задача | Где | Суть |
 |--------|--------|-----|------|
-| ✅ P0 | Debug-контур периметра | `PerimeterContourBuilder` + `DrawDebugLines` | один красный замкнутый контур: фасад → offset 1000 мм; при отказе offset — фасад без отступа |
+| ✅ P0 | Debug-контур периметра | `PerimeterContourBuilder` + `DrawDebugLines` | один красный замкнутый planar-контур: фасад без offset; fallback — наружная линия `axis ± Width/2`, затем замкнутый осевой contour |
 | P1 | Криволинейные стены | `WallCollinearClusterer` + `TryBuildChain` | refs для дуговых участков периметра |
 | P2 | Колонны на периметре | `PerimeterDimensionService` | endpoint refs или явный пропуск с логом |
 
@@ -328,9 +317,10 @@ Debug-контур периметра (`PerimeterContourBuilder`):
 4. Сравнить count выделенных элементов vs refs в цепочках — расхождение объясняется таблицей «Карта пропусков».
 5. Regression: прямоугольный контур — одна цепочка на сторону, без лишних обрывов.
 6. **Debug-контур:** один красный замкнутый контур; в логе `Шаг 1c debug: красный контур` с
-   `циклов≥1`, `нарисовано>0`; при offset — `offset=1000`, иначе Warning и `offset=0` (фасад).
-   При `циклов=0` — Warning с `deg1доPrune` / `minЗазорDeg1` / разбивкой отказов и отдельная
-   строка fallback с `нарисовано>0`, если production-расчёт дал независимые наружные линии.
+   `граней≥1`, `cyclicComponents≥1`, `geometry=Facade|Axis` и `нарисовано>0`.
+   Для сложной формы проверить `ветвейУдалено`, `graphBridges` и `gridРасхождений`. При
+   `geometry=None` — Warning и отдельная строка fallback с `нарисовано>0`, если production-расчёт
+   дал независимые наружные линии.
 
 ## Запланированные исправления (размеры в помещениях)
 
@@ -384,7 +374,7 @@ Convex/concave hull и их гибриды, outermost-overlap, ray-escape, `Wall
 | `FinishBoundaryMergeMm` | 300 | merge finish-границ и отладочных линий (Δperp + gap) |
 | `PerimeterCollinearGapMm` | 200 | разрыв вдоль оси между стенами одного направления |
 | `PerimeterFacadeToleranceMm` | 500 | max &#124;Δperp&#124; наружных граней в одном сегменте периметра |
-| `PerimeterOffsetMm` | 1000 | отступ dimension-цепочки периметра и debug-контура наружу от фасадных граней |
+| `PerimeterOffsetMm` | 1000 | отступ только production dimension-цепочки периметра наружу от фасадных граней; debug-контур не смещается |
 | `OffsetLineMergeMm` | 500 | зарезервировано: повторный merge offset-цепочек (план ~1000 мм, см. backlog) |
 | `RoomOffsetMm` | 50 | отступ dimension-/отладочной линии от finish (ponytail: временно 50, было 300) |
 | `MinBoundarySegmentMm` | 100 | отладка: мин. длина сегмента для отрисовки |
@@ -394,8 +384,8 @@ Convex/concave hull и их гибриды, outermost-overlap, ray-escape, `Wall
 | `ElementMatchToleranceMm` | 300 | сопоставление IFC и BoundarySegment |
 | `RoomBoundingWallMinWidthMm` | 50 | порог Room Bounding стен: &lt; — выкл, &gt;= — вкл; витражи не трогаются (`RoomBoundingFilter`, шаг 1.5) |
 | `EndpointGapMm` | 50 | стыковка refs на концах цепочки (ponytail: временно 50, было 200; общая для room + production-периметр) |
-| `ContourVertexMergeMm` | 300 | слияние вершин / deg-1 snap графа debug-контура; не зависит от `EndpointGapMm` |
-| `ContourGapBridgeMm` | 1500 | мост через проём в кольце debug-контура; только коллинеарные тупики без пересечений, все grid-пробы одной стороны Outside, противоположной — ни одной |
+| `ContourVertexMergeMm` | 300 | максимум малого продолжения торца до реального T/L-контакта; не является глобальным distance snap и не зависит от `EndpointGapMm` |
+| `ContourGapBridgeMm` | 1500 | безопасный мост через проём в кольце debug-контура; только коллинеарные тупики без пересечений, с подтверждённой grid-пробами наружной стороной |
 | `RoomInteriorStepMm` | 50 | база лестницы GetRoomAtPoint: ×1, ×2, ×3 → 50 / 100 / 150 мм |
 | `RoomPolygonProbeMm` | 150 | единственная проба `IsPointInsidePolygon` от finish |
 | `RoomSideProbeMm` | 150 | (= `RoomInteriorStepMm × 3`) max шаг GetRoomAtPoint |
@@ -424,9 +414,11 @@ Convex/concave hull и их гибриды, outermost-overlap, ray-escape, `Wall
 - [`AutoDimensionModule/Services/WallCollinearClusterer.cs`](../AutoDimensionModule/Services/WallCollinearClusterer.cs)
 - [`AutoDimensionModule/Models/PerimeterDimensionModels.cs`](../AutoDimensionModule/Models/PerimeterDimensionModels.cs)
 - [`AutoDimensionModule/Services/PerimeterDimensionService.cs`](../AutoDimensionModule/Services/PerimeterDimensionService.cs)
-- [`AutoDimensionModule/Services/PerimeterContourBuilder.cs`](../AutoDimensionModule/Services/PerimeterContourBuilder.cs) — debug-контур: runs → цикл → фасад → offset
-- [`AutoDimensionTopology/TopologyBuilder.cs`](../AutoDimensionTopology/TopologyBuilder.cs) — чистая 2D-топология графа и выбор внешнего цикла
-- [`AutoDimensionTopology.Tests/TopologyBuilderTests.cs`](../AutoDimensionTopology.Tests/TopologyBuilderTests.cs) — тесты графа и безопасного сшивания разрывов
+- [`AutoDimensionModule/Services/PerimeterContourBuilder.cs`](../AutoDimensionModule/Services/PerimeterContourBuilder.cs) — Revit-adapter: все прямые стены → фасад без debug-offset → axis fallback
+- [`AutoDimensionTopology/PlanarGraphBuilder.cs`](../AutoDimensionTopology/PlanarGraphBuilder.cs) — planar noding пересечений и контактных продолжений
+- [`AutoDimensionTopology/TopologyFaceFinder.cs`](../AutoDimensionTopology/TopologyFaceFinder.cs) — prune, graph bridges и выбор внешней half-edge грани
+- [`AutoDimensionTopology/TopologyBuilder.cs`](../AutoDimensionTopology/TopologyBuilder.cs) — orchestration чистой 2D-топологии
+- [`AutoDimensionTopology.Tests/TopologyBuilderTests.cs`](../AutoDimensionTopology.Tests/TopologyBuilderTests.cs) — сложные формы, внутренние ветви, внутренний цикл, ложный snap и детерминизм
 - [`AutoDimensionModule/Services/GridFloodFill.cs`](../AutoDimensionModule/Services/GridFloodFill.cs)
 - [`AutoDimensionModule/Services/PlanViewElementCollector.cs`](../AutoDimensionModule/Services/PlanViewElementCollector.cs)
 - [`AutoDimensionModule/Services/RoomBoundaryCollector.cs`](../AutoDimensionModule/Services/RoomBoundaryCollector.cs)

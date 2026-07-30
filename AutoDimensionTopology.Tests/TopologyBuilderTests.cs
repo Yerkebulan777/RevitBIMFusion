@@ -162,6 +162,29 @@ public sealed class TopologyBuilderTests
         }
     }
 
+    [Fact]
+    public void GapBridgeDonorDoesNotDependOnInputOrder()
+    {
+        List<TopologyInputSegment> source =
+        [
+            Input(0, 0, 0, 4000, 0),
+            Input(1, 5200, 0, 9200, 0),
+            Input(2, 9200, 0, 9200, 4000),
+            Input(3, 9200, 4000, 0, 4000),
+            Input(4, 0, 4000, 0, 0),
+        ];
+        string expected = DetailedCycleSignature(
+            TopologyBuilder.Build(source, Options(), OutsideRectangleWithEqualGap).ExteriorCycle!);
+
+        for (int seed = 0; seed < 20; seed++)
+        {
+            var random = new Random(seed);
+            List<TopologyInputSegment> shuffled = [.. source.OrderBy(_ => random.Next())];
+            TopologyCycle cycle = TopologyBuilder.Build(shuffled, Options(), OutsideRectangleWithEqualGap).ExteriorCycle!;
+            Assert.Equal(expected, DetailedCycleSignature(cycle));
+        }
+    }
+
     private static TopologyBuildOptions Options() => new(300, 1500, 300);
 
     private static TopologySegment Segment(long id, double startX, double startY, double endX, double endY)
@@ -197,6 +220,10 @@ public sealed class TopologyBuilderTests
     private static string CycleSignature(TopologyCycle cycle) =>
         string.Join(",", cycle.Edges.Select(static edge => edge.Segment.SourceId));
 
+    private static string DetailedCycleSignature(TopologyCycle cycle) =>
+        string.Join(",", cycle.Edges.Select(static edge =>
+            $"{edge.Segment.SourceId}:{edge.Start.X},{edge.Start.Y}-{edge.End.X},{edge.End.Y}"));
+
     private static bool OutsideRectangle(TopologyPoint point, TopologyPoint normal, double halfWidth)
     {
         TopologyPoint probe = point + (normal * (halfWidth + 300));
@@ -211,5 +238,11 @@ public sealed class TopologyBuilderTests
         }
 
         return OutsideRectangle(point, normal, halfWidth);
+    }
+
+    private static bool OutsideRectangleWithEqualGap(TopologyPoint point, TopologyPoint normal, double halfWidth)
+    {
+        TopologyPoint probe = point + (normal * (halfWidth + 300));
+        return probe.X < 0 || probe.Y < 0 || probe.X > 9200 || probe.Y > 4000;
     }
 }

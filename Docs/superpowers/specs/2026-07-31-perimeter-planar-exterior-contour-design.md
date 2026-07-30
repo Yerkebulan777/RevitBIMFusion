@@ -167,9 +167,9 @@ Revit-адаптер:
 
 ## Изменения моделей и статистики
 
-`TopologySegment` остаётся геометрической моделью без изменений. Новый публичный record `TopologyInputSegment` содержит `TopologySegment Segment` и `bool IsPerimeterCandidate`; `TopologyBuilder.Build` принимает список этих входных записей. Provenance реального контакта и синтетического bridge хранится только во внутренних рёбрах графа.
+`TopologySegment` остаётся геометрической моделью без изменений. Новый публичный неизменяемый класс `TopologyInputSegment` содержит `TopologySegment Segment` и `bool IsPerimeterCandidate`; `TopologyBuilder.Build` принимает список этих входных записей. Provenance реального контакта и синтетического bridge хранится только во внутренних рёбрах графа.
 
-`TopologyStats` дополняется счётчиками:
+Диагностические модели `TopologyStats` и adapter-level `GraphStats` содержат счётчики:
 
 - planar intersections;
 - accepted/rejected contacts;
@@ -177,7 +177,7 @@ Revit-адаптер:
 - synthetic gap bridges;
 - cyclic components;
 - grid disagreements;
-- facade-axis fallbacks.
+- facade-axis fallbacks (`GraphStats`, поскольку этот fallback зависит от Revit API).
 
 Поля добавляются только если используются в итоговом Warning/Information-логе или тестах.
 
