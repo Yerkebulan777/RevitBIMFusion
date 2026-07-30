@@ -11,7 +11,14 @@ internal static class PerimeterContourBuilder
     private const double AngleEpsilon = 1e-9;
     private const double IntersectionTolerance = 1e-7;
 
-    internal sealed record GraphStats(int CandidateWalls, int ExteriorPieces, int PrunedEdges, int Faces, int ExteriorCycles);
+    internal sealed record GraphStats(
+        int CandidateWalls,
+        int ExteriorPieces,
+        int DuplicateEdges,
+        int BridgedGaps,
+        int PrunedEdges,
+        int Faces,
+        int ExteriorCycles);
 
     internal sealed record BuildResult(List<Line> Lines, GraphStats Graph, int SelectedSides, double OffsetMm, bool IsClosed);
 
@@ -56,16 +63,19 @@ internal static class PerimeterContourBuilder
 
     private readonly record struct HalfEdgeKey(GraphEdge Edge, GraphNode Start);
 
-    private sealed class GraphNode(XYZ point)
+    private sealed class GraphNode(XYZ point, int index)
     {
         public XYZ Point { get; } = point;
+
+        /// <summary>Устойчивый идентификатор узла: ключ пары для дедупликации рёбер.</summary>
+        public int Index { get; } = index;
 
         public List<GraphEdge> Edges { get; } = [];
     }
 
     private sealed class GraphEdge(AxisPiece piece, GraphNode start, GraphNode end)
     {
-        public AxisPiece Piece { get; } = piece;
+        public AxisPiece Piece { get; set; } = piece;
 
         public GraphNode Start { get; set; } = start;
 
@@ -105,7 +115,7 @@ internal static class PerimeterContourBuilder
                 }
             }
 
-            var created = new GraphNode(point);
+            var created = new GraphNode(point, Nodes.Count);
             Nodes.Add(created);
 
             if (!_buckets.TryGetValue((x, y), out List<GraphNode>? targetBucket))
@@ -136,20 +146,27 @@ internal static class PerimeterContourBuilder
         if (candidateAxes.Count == 0)
         {
             logger?.LogWarning("Контур периметра: нет прямолинейных стен-кандидатов");
-            return new BuildResult([], new GraphStats(0, 0, 0, 0, 0), 0, offsetMm, false);
+            return new BuildResult([], new GraphStats(0, 0, 0, 0, 0, 0, 0), 0, offsetMm, false);
         }
 
         List<AxisPiece> pieces = BuildExteriorPieces(candidateAxes, allAxes, outsideGrid);
         double vertexTolerance = UnitManager.MmToFoot(PlanDimensionThresholds.ContourVertexMergeMm);
-        ContourGraph graph = BuildGraph(pieces, vertexTolerance);
+        ContourGraph graph = BuildGraph(pieces, vertexTolerance, out int duplicateEdges);
         int degree1BeforePrune = CountDegree1Nodes(graph);
         double minDegree1GapMm = MinDegree1GapMm(graph);
         int snappedDeadEnds = SnapNearbyDegree1Nodes(graph, vertexTolerance);
+        // Мост — до prune: иначе тупики по краям разрыва срезаются и сшивать нечего.
+        int bridgedGaps = BridgeCollinearDeadEnds(
+            graph,
+            UnitManager.MmToFoot(PlanDimensionThresholds.ContourGapBridgeMm),
+            vertexTolerance);
         int prunedEdges = PruneDeadEnds(graph);
         CycleSearchState cycleSearch = FindCycles(graph, outsideGrid);
         var graphStats = new GraphStats(
             candidateAxes.Count,
             pieces.Count,
+            duplicateEdges,
+            bridgedGaps,
             prunedEdges,
             cycleSearch.FaceCount,
             cycleSearch.Cycles.Count);
@@ -164,6 +181,8 @@ internal static class PerimeterContourBuilder
                 degree1BeforePrune,
                 minDegree1GapMm,
                 snappedDeadEnds,
+                duplicateEdges,
+                bridgedGaps,
                 logger);
             return new BuildResult([], graphStats, 0, offsetMm, false);
         }
@@ -413,10 +432,18 @@ internal static class PerimeterContourBuilder
     }
 
 
-    private static ContourGraph BuildGraph(IReadOnlyList<AxisPiece> pieces, double tolerance)
+    // Несколько стен на одной оси (слои, парапет, стены-сегменты) дают несколько AxisPiece на один
+    // и тот же участок кольца. Два прямых ребра между одной парой узлов — это одно и то же ребро,
+    // и оставлять оба нельзя по двум причинам: они образуют вырожденную 2-угольную грань нулевой
+    // площади, а в обходе граней два входящих полуребра получают в FindNextFaceEdge (углы совпадают,
+    // тай-брейк по ElementId несимметричен) одного и того же преемника — next перестаёт быть
+    // перестановкой, и обход внешнего кольца обрывается, не вернувшись в старт.
+    private static ContourGraph BuildGraph(IReadOnlyList<AxisPiece> pieces, double tolerance, out int duplicates)
     {
         var nodeIndex = new NodeIndex(tolerance);
         var edges = new List<GraphEdge>(pieces.Count);
+        var byNodePair = new Dictionary<(int Low, int High), GraphEdge>(pieces.Count);
+        duplicates = 0;
 
         foreach (AxisPiece piece in pieces)
         {
@@ -428,14 +455,41 @@ internal static class PerimeterContourBuilder
                 continue;
             }
 
+            (int Low, int High) key = start.Index < end.Index
+                ? (start.Index, end.Index)
+                : (end.Index, start.Index);
+
+            if (byNodePair.TryGetValue(key, out GraphEdge? existing))
+            {
+                duplicates++;
+
+                // Фасадная линия стороны берётся по наружной грани этой стены — держим самую
+                // толстую: у тонкой стены-дубля грань уходит внутрь на разницу толщин, а это уже
+                // сравнимо с ContourVertexMergeMm и рвёт слияние коллинеарных сторон.
+                if (piece.Wall.Width > existing.Piece.Wall.Width)
+                {
+                    existing.Piece = OrientPiece(piece, existing.Start.Point);
+                }
+
+                continue;
+            }
+
             var edge = new GraphEdge(piece, start, end);
             start.Edges.Add(edge);
             end.Edges.Add(edge);
             edges.Add(edge);
+            byNodePair.Add(key, edge);
         }
 
         return new ContourGraph(nodeIndex.Nodes, edges);
     }
+
+
+    /// <summary>Разворачивает кусок оси так, чтобы его начало отвечало началу ребра: направление куска задаёт обход граней.</summary>
+    private static AxisPiece OrientPiece(AxisPiece piece, XYZ edgeStart) =>
+        Distance2D(piece.Start, edgeStart) <= Distance2D(piece.End, edgeStart)
+            ? piece
+            : new AxisPiece(piece.Wall, piece.End, piece.Start, piece.Perpendicular.Negate());
 
 
     private static int PruneDeadEnds(ContourGraph graph)
@@ -590,6 +644,117 @@ internal static class PerimeterContourBuilder
             MergeNodes(graph, left, right);
             snapped++;
         }
+    }
+
+
+    /// <summary>
+    /// Сшивает разрыв в прямом участке кольца ребром-мостом. Разрыв даёт периметральный элемент без
+    /// прямой оси (витраж, криволинейная стена, колонна): в графе остаётся пара тупиков на одной
+    /// прямой, смотрящих друг на друга, и внешнего цикла не существует. Слить их как
+    /// <see cref="SnapNearbyDegree1Nodes"/> нельзя — зазор метровый, узлы уехали бы вместе с
+    /// контуром. Стена моста берётся у более длинного соседа: фасадная линия моста совпадает
+    /// с соседней и схлопывается в <see cref="MergeCollinearSides"/>, поэтому в контур мост
+    /// собственной стороной не входит. Косые разрывы (мост не коллинеарен обоим тупикам) не
+    /// сшиваются: там донорская грань перпендикулярна мосту и дала бы ложный угол.
+    /// </summary>
+    private static int BridgeCollinearDeadEnds(ContourGraph graph, double maxGap, double tolerance)
+    {
+        int bridged = 0;
+
+        while (true)
+        {
+            var deadEnds = new List<GraphNode>();
+
+            foreach (GraphNode node in graph.Nodes)
+            {
+                if (ActiveDegree(node) == 1)
+                {
+                    deadEnds.Add(node);
+                }
+            }
+
+            GraphNode? left = null;
+            GraphNode? right = null;
+            double bestGap = maxGap;
+
+            for (int i = 0; i < deadEnds.Count; i++)
+            {
+                for (int j = i + 1; j < deadEnds.Count; j++)
+                {
+                    double gap = Distance2D(deadEnds[i].Point, deadEnds[j].Point);
+
+                    if (gap > bestGap || !CanBridgeDeadEndPair(deadEnds[i], deadEnds[j], tolerance))
+                    {
+                        continue;
+                    }
+
+                    bestGap = gap;
+                    left = deadEnds[i];
+                    right = deadEnds[j];
+                }
+            }
+
+            if (left is null || right is null)
+            {
+                return bridged;
+            }
+
+            AddBridgeEdge(graph, left, right);
+            bridged++;
+        }
+    }
+
+
+    private static bool CanBridgeDeadEndPair(GraphNode left, GraphNode right, double tolerance)
+    {
+        if (!CanSnapDegree1Pair(left, right))
+        {
+            return false;
+        }
+
+        GraphEdge leftEdge = GetSingleActiveEdge(left)!;
+        GraphEdge rightEdge = GetSingleActiveEdge(right)!;
+        XYZ leftInward = GetOutgoingDirection(leftEdge, left);
+        XYZ rightInward = GetOutgoingDirection(rightEdge, right);
+        XYZ gap = right.Point - left.Point;
+        XYZ bridge = new XYZ(gap.X, gap.Y, 0);
+
+        if (bridge.IsZeroLength())
+        {
+            return false;
+        }
+
+        bridge = bridge.Normalize();
+
+        // Тупики смотрят друг на друга (рёбра уходят от разрыва) и лежат на одной прямой:
+        // отклонение поперёк оси соседа не больше допуска слияния вершин.
+        return leftInward.DotProduct(bridge) < 0
+            && rightInward.DotProduct(bridge) > 0
+            && DistanceToInfiniteLine(right.Point, left.Point, leftInward) <= tolerance
+            && DistanceToInfiniteLine(left.Point, right.Point, rightInward) <= tolerance;
+    }
+
+
+    private static void AddBridgeEdge(ContourGraph graph, GraphNode left, GraphNode right)
+    {
+        GraphEdge leftEdge = GetSingleActiveEdge(left)!;
+        GraphEdge rightEdge = GetSingleActiveEdge(right)!;
+        GraphEdge donor = Distance2D(leftEdge.Start.Point, leftEdge.End.Point)
+            >= Distance2D(rightEdge.Start.Point, rightEdge.End.Point)
+            ? leftEdge
+            : rightEdge;
+
+        XYZ direction = new XYZ(right.Point.X - left.Point.X, right.Point.Y - left.Point.Y, 0).Normalize();
+        var piece = new AxisPiece(
+            donor.Piece.Wall,
+            left.Point,
+            right.Point,
+            XYZ.BasisZ.CrossProduct(direction).Normalize());
+
+        var edge = new GraphEdge(piece, left, right);
+        left.Edges.Add(edge);
+        right.Edges.Add(edge);
+        graph.Edges.Add(edge);
     }
 
 
@@ -766,6 +931,8 @@ internal static class PerimeterContourBuilder
         int degree1BeforePrune,
         double minDegree1GapMm,
         int snappedDeadEnds,
+        int duplicateEdges,
+        int bridgedGaps,
         ILogger? logger)
     {
         int activeEdges = 0;
@@ -788,8 +955,10 @@ internal static class PerimeterContourBuilder
         }
 
         logger?.LogWarning(
-            "Контур периметра: внешний замкнутый цикл не найден — частей={Pieces}, тупиков={Pruned}, рёбер={ActiveEdges}, узлов={ActiveNodes}, deg1доPrune={Degree1}, minЗазорDeg1={MinGapMm:F0} мм, схлопнутоУглов={Snapped}, граней={Faces}, обходСбой={WalkFailed}, нулеваяПлощадь={ZeroArea}, внеОтклонено={OutsideRejected}, дубли={Duplicates}; крупнейшая отклонённая: сторон={RejectedEdges}, площадь={RejectedAreaM2:F1} м², пробOutside={OutsideOk}/{OutsideTotal}",
+            "Контур периметра: внешний замкнутый цикл не найден — частей={Pieces}, дублейОсей={DuplicateEdges}, мостов={Bridged}, тупиков={Pruned}, рёбер={ActiveEdges}, узлов={ActiveNodes}, deg1доPrune={Degree1}, minЗазорDeg1={MinGapMm:F0} мм, схлопнутоУглов={Snapped}, граней={Faces}, обходСбой={WalkFailed}, нулеваяПлощадь={ZeroArea}, внеОтклонено={OutsideRejected}, дубли={Duplicates}; крупнейшая отклонённая: сторон={RejectedEdges}, площадь={RejectedAreaM2:F1} м², пробOutside={OutsideOk}/{OutsideTotal}",
             exteriorPieces,
+            duplicateEdges,
+            bridgedGaps,
             prunedEdges,
             activeEdges,
             activeNodes,

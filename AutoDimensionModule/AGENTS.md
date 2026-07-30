@@ -11,7 +11,8 @@ Ribbon command: selects exterior perimeter elements, creates perimeter dimension
 Core/PlanDimensionCoordinator.cs     — orchestration: pipeline only
 Core/PlanDimensionOptions.cs         — CreatePerimeter/RoomDimensions, UseDebugLines
 Core/PlanDimensionThresholds.cs      — пороги merge/offset (мм);
-                                       ContourVertexMergeMm — граф debug-контура (не EndpointGapMm)
+                                       ContourVertexMergeMm — граф debug-контура (не EndpointGapMm);
+                                       ContourGapBridgeMm — мост через проём в кольце
 Services/PlanViewElementCollector.cs — view perimeter elements (incl. hidden)
 Services/PerimeterElementFinder.cs — grid + flood-fill «снаружи» perimeter filter; отдаёт grid наружу (out)
 Services/GridFloodFill.cs            — occupancy grid + BFS flood-fill (module-local)
@@ -20,8 +21,9 @@ Services/PerimeterDimensionService.cs — NewDimension по наружным г�
                                         DrawDebugLines: красный замкнутый контур (не цепочки);
                                         сторона offset production — голосование по grid, центроид = fallback
 Services/PerimeterContourBuilder.cs — debug-контур:
-                                       grid-классификация → merge наружных runs → граф (ContourVertexMergeMm) →
-                                       snap deg-1 → prune → внешний цикл → фасад (offset 0) →
+                                       grid-классификация → merge наружных runs → граф (ContourVertexMergeMm,
+                                       дедуп рёбер по паре узлов) → snap deg-1 → мост через проём
+                                       (ContourGapBridgeMm) → prune → внешний цикл → фасад (offset 0) →
                                        offset ломаной (PerimeterOffsetMm); при отказе offset — фасад;
                                        при циклов=0 — Warning с разбивкой отказов
 Services/DimensionChainWriter.cs     — shared NewDimension loop (perimeter + room)
