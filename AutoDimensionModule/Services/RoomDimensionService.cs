@@ -12,7 +12,6 @@ namespace AutoDimensionModule.Services;
 /// </summary>
 public static class RoomDimensionService
 {
-    private const int MinReferences = 2;
     private const double PerpendicularTolerance = 1e-6;
 
     private static readonly double _endpointGap = UnitManager.MmToFoot(PlanDimensionThresholds.EndpointGapMm);
@@ -22,84 +21,50 @@ public static class RoomDimensionService
         SpatialElementBoundaryLocation = SpatialElementBoundaryLocation.Finish,
     };
 
-    public static int CreateChains(Document doc, View view, IReadOnlyList<RoomMergedLine> mergedLines, ILogger? logger = null)
+    public static DimensionChainWriteResult CreateChains(
+        Document doc,
+        View view,
+        IReadOnlyList<RoomMergedLine> mergedLines,
+        ILogger? logger = null)
     {
-        int created = 0;
-        int skippedApi = 0;
-        int skippedFewRefs = 0;
-        int skippedZeroLength = 0;
+        var evaluations = new List<DimensionChainEvaluation>(mergedLines.Count);
 
         logger?.LogInformation("Шаг 2d: размеры, цепочек={Total}", mergedLines.Count);
 
-        for (int idx = 0; idx < mergedLines.Count; idx++)
+        for (int index = 0; index < mergedLines.Count; index++)
         {
-            RoomMergedLine mergedLine = mergedLines[idx];
-            RoomChainEvaluation evaluation = EvaluateChain(doc, view, mergedLine, idx, logger);
-
-            switch (evaluation.SkipReason)
-            {
-                case RoomChainSkipReason.ZeroLength:
-                    skippedZeroLength++;
-                    continue;
-                case RoomChainSkipReason.FewReferences:
-                    skippedFewRefs++;
-                    continue;
-            }
-
-            try
-            {
-                doc.Create.NewDimension(view, evaluation.DimensionLine, evaluation.References);
-                created++;
-            }
-            catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
-            {
-                logger?.LogWarning(
-                    ex,
-                    "Цепочка #{Index}: NewDimension failed, refs={Refs}, L={LengthMm:F0} mm",
-                    idx,
-                    evaluation.ReferenceCount,
-                    evaluation.LengthMm);
-                skippedApi++;
-            }
+            DimensionChainEvaluation evaluation = EvaluateChain(doc, view, mergedLines[index], index, logger);
+            evaluations.Add(evaluation);
         }
 
-        logger?.LogInformation("Шаг 2d итог: {Created}/{Total}", created, mergedLines.Count);
-
-        if ((skippedFewRefs + skippedZeroLength + skippedApi) > 0)
-        {
-            logger?.LogWarning(
-                "Пропуск: длина=0={ZeroLength}, refs<{MinReferences}={FewRefs}, API={ApiFailed}",
-                skippedZeroLength,
-                MinReferences,
-                skippedFewRefs,
-                skippedApi);
-        }
-
-        return created;
+        return DimensionChainWriter.CreateAll(doc, view, evaluations, logger, "Шаг 2d");
     }
 
 
-    public static RoomChainEvaluation EvaluateChain(Document doc, View view, RoomMergedLine mergedLine, int chainIndex, ILogger? logger)
+    public static DimensionChainEvaluation EvaluateChain(
+        Document doc,
+        View view,
+        RoomMergedLine mergedLine,
+        int chainIndex,
+        ILogger? logger)
     {
         if (!TryBuildDimensionLine(view, mergedLine, out Line dimLine))
         {
             logger?.LogDebug("Цепочка #{Index}: нулевая длина", chainIndex);
-            return new RoomChainEvaluation(RoomChainSkipReason.ZeroLength, null, null, 0, 0);
+            return DimensionChainWriter.ZeroLength();
         }
 
         double lengthMm = UnitManager.FootToMm(dimLine.Length);
-
         ReferenceArray references = CollectReferences(doc, mergedLine, logger);
 
         LogChainSummary(chainIndex, mergedLine, lengthMm, references.Size, logger);
 
-        if (references.Size < MinReferences)
+        if (!DimensionChainWriter.HasMinimumReferences(references.Size))
         {
-            // Если ссылок мало, то не создаём размер, чтобы не засорять чертёж.
-            return new RoomChainEvaluation(RoomChainSkipReason.FewReferences, dimLine, references, references.Size, lengthMm);
+            return DimensionChainWriter.FewReferences(dimLine, references, lengthMm);
         }
 
-        return new RoomChainEvaluation(RoomChainSkipReason.Ready, dimLine, references, references.Size, lengthMm);
+        return DimensionChainWriter.Ready(dimLine, references, lengthMm);
     }
 
 
@@ -317,41 +282,14 @@ public static class RoomDimensionService
             return false;
         }
 
-        XYZ mid = wallLine.Evaluate(0.5, true);
-        XYZ toRoom = roomCentroid - mid;
-        bool roomOnOrientationSide = wall.Orientation.DotProduct(toRoom) >= 0;
+        XYZ wallAxis = wallLine.Direction.Normalize();
 
-        ShellLayerType preferredLayer = roomOnOrientationSide
-            ? ShellLayerType.Exterior
-            : ShellLayerType.Interior;
-
-        ShellLayerType fallbackLayer = roomOnOrientationSide
-            ? ShellLayerType.Interior
-            : ShellLayerType.Exterior;
-
-        if (TryFirstFace(wall, preferredLayer, sortDirection, wallLine, out faceReference, out projection))
-        {
-            return true;
-        }
-
-        return TryFirstFace(wall, fallbackLayer, sortDirection, wallLine, out faceReference, out projection);
-    }
-
-
-    private static bool TryFirstFace(
-        Wall wall,
-        ShellLayerType layer,
-        XYZ sortDirection,
-        Line wallLine,
-        out Reference faceReference,
-        out double projection)
-    {
-        faceReference = null!;
-        projection = 0;
-
-        IList<Reference> faces = HostObjectUtils.GetSideFaces(wall, layer);
-
-        if (faces.Count == 0)
+        if (!WallFaceReferenceHelper.TryGetInteriorFacadeFace(
+                wall,
+                wallAxis,
+                roomCentroid,
+                out faceReference,
+                out _))
         {
             return false;
         }
@@ -359,7 +297,6 @@ public static class RoomDimensionService
         XYZ start = wallLine.GetEndPoint(0);
         XYZ end = wallLine.GetEndPoint(1);
         projection = Math.Min(start.DotProduct(sortDirection), end.DotProduct(sortDirection));
-        faceReference = faces[0];
         return true;
     }
 }

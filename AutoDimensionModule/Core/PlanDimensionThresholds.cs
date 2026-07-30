@@ -12,6 +12,12 @@ public static class PlanDimensionThresholds
     /// <summary>Merge offset-цепочек (500 мм от finish): max Δperp и max gap вдоль оси.</summary>
     public const double OffsetLineMergeMm = 500.0;
 
+    /// <summary>Collinear gap для кластеризации периметральных стен.</summary>
+    public const double PerimeterCollinearGapMm = 200.0;
+
+    /// <summary>Отступ dimension-цепочки периметра наружу от фасадных граней.</summary>
+    public const double PerimeterOffsetMm = 1000.0;
+
     /// <summary>Отступ dimension-/отладочной линии от finish-границы внутрь помещения.</summary>
     public const double RoomOffsetMm = 300.0;
 

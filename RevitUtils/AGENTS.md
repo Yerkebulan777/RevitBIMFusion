@@ -33,7 +33,7 @@ Legacy `RevitCommand`/`CommandContext` removed.
 
 | Area | Classes |
 |------|---------|
-| Geometry | `GeometryHelper`, `SolidHelper`, `VectorHelper`, `ParallelLineMerger` |
+| Geometry | `GeometryHelper`, `SolidHelper`, `VectorHelper`, `ParallelLineMerger`, `WallFaceReferenceHelper` |
 | Params | `ParameterHelper` |
 | Views/Sheets | `ViewHelper`, `SheetPrintHelper`, `SheetModelHelper`, `ScheduleHelper`, `TitleBlockHelper`, `SheetSortingService` |
 | Families | `FamilyHelper`, `FamilyLoadOptions`, `ElementTypeHelper` |

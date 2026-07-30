@@ -2,17 +2,20 @@
 
 > Style: [`STYLEGUIDE.md`](../STYLEGUIDE.md). Algorithm, constraints, known issues: [`Docs/AutoDimension.md`](../Docs/AutoDimension.md).
 
-Ribbon command: selects exterior perimeter elements and creates room dimension chains on the active Floor Plan view.
+Ribbon command: selects exterior perimeter elements, creates perimeter dimension chains, and room dimensions (or debug lines) on the active Floor Plan view.
 
 ## Structure
 
 ```text
 Core/PlanDimensionCoordinator.cs     — orchestration: pipeline only
-Core/PlanDimensionOptions.cs         — UseDebugLines (explicit, no static flag)
+Core/PlanDimensionOptions.cs         — CreatePerimeter/RoomDimensions, UseDebugLines
 Core/PlanDimensionThresholds.cs    — пороги merge/offset (мм), редактировать вручную
 Services/PlanViewElementCollector.cs — view perimeter elements (incl. hidden)
 Services/PerimeterElementFinder.cs — grid + flood-fill «снаружи» perimeter filter
 Services/GridFloodFill.cs            — occupancy grid + BFS flood-fill (module-local)
+Services/WallCollinearClusterer.cs   — collinear clusters периметра (шаг 1b)
+Services/PerimeterDimensionService.cs — NewDimension по наружным граням (шаг 1c)
+Services/DimensionChainWriter.cs     — shared NewDimension loop (perimeter + room)
 Services/RoomBoundaryCollector.cs    — rooms on level + finish boundaries (ExporterIFCUtils)
 Services/RoomLineMerger.cs           — единственный merge finish-границ (300 mm), per room (шаг 2b)
 Services/RoomOffsetLineBuilder.cs    — offset 300 mm после merge, без повторного merge (шаг 2c)
@@ -20,8 +23,8 @@ Services/RoomDimensionService.cs     — EvaluateChain + NewDimension (productio
 Services/PlanDebugGeometryService.cs — debug: offset + DetailLine (шаг 2d)
 Services/PlanDebugLineHelper.cs      — DetailLine / offset segment mechanics
 Models/RoomDimensionModels.cs        — boundary/candidate/merged line records
+Models/DimensionChainModels.cs       — shared chain evaluation + write result
 Models/PlanDebugGeometryResult.cs    — результат отладочной отрисовки
-Models/RoomChainEvaluation.cs        — EvaluateChain result + skip reason
 ```
 
 > Дефекты и backlog: [`Docs/AutoDimension.md` → Запланированные исправления](../Docs/AutoDimension.md#запланированные-исправления-размеры-в-помещениях).

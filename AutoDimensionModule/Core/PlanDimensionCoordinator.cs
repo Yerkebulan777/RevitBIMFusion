@@ -33,37 +33,64 @@ public sealed class PlanDimensionCoordinator(ILogger logger, PlanDimensionOption
             return DimensionResult.Failure("Наружные элементы периметра не найдены.");
         }
 
-        List<Room> rooms = RoomBoundaryCollector.GetRoomsOnLevel(view);
-        logger.LogInformation("Шаг 2a: помещений={Count}", rooms.Count);
+        List<RoomBoundarySegment> boundaries = [];
 
-        if (rooms.Count == 0)
+        if (_options.CreateRoomDimensions)
         {
-            logger.LogWarning("Помещения на уровне не найдены — размеры пропущены");
+            List<Room> rooms = RoomBoundaryCollector.GetRoomsOnLevel(view);
+            logger.LogInformation("Шаг 2a: помещений={Count}", rooms.Count);
+
+            if (rooms.Count == 0)
+            {
+                logger.LogWarning("Помещения на уровне не найдены — room-размеры пропущены");
+            }
+
+            boundaries = RoomBoundaryCollector.Collect(rooms, logger);
         }
 
-        List<RoomBoundarySegment> boundaries = RoomBoundaryCollector.Collect(rooms, logger);
-
-        string txName = _options.UseDebugLines ? "Debug dimension lines" : "Room dimensions";
+        string txName = BuildTransactionName();
 
         if (!TransactionHelper.CreateTransaction(
                 doc,
                 txName,
                 () =>
                 {
-                    if (_options.UseDebugLines)
+                    if (_options.CreatePerimeterDimensions)
                     {
-                        _ = PlanDebugGeometryService.Draw(doc, view, boundaries, logger);
-                    }
-                    else
-                    {
-                        List<RoomMergedLine> chains = RoomOffsetLineBuilder.Build(boundaries, logger);
+                        DimensionChainWriteResult perimeterResult = PerimeterDimensionService.CreateChains(
+                            doc,
+                            view,
+                            perimeter,
+                            collected,
+                            logger);
 
-                        if (chains.Count == 0 && boundaries.Count > 0)
+                        if (perimeterResult.Created == 0 && perimeter.Count > 0)
                         {
-                            logger.LogWarning("Offset: 0 цепочек из {BoundaryCount} merge-сегментов", boundaries.Count);
+                            logger.LogWarning(
+                                "Периметр: 0 цепочек из {PerimeterCount} элементов",
+                                perimeter.Count);
                         }
+                    }
 
-                        _ = RoomDimensionService.CreateChains(doc, view, chains, logger);
+                    if (_options.CreateRoomDimensions)
+                    {
+                        if (_options.UseDebugLines)
+                        {
+                            _ = PlanDebugGeometryService.Draw(doc, view, boundaries, logger);
+                        }
+                        else
+                        {
+                            List<RoomMergedLine> chains = RoomOffsetLineBuilder.Build(boundaries, logger);
+
+                            if (chains.Count == 0 && boundaries.Count > 0)
+                            {
+                                logger.LogWarning(
+                                    "Offset: 0 цепочек из {BoundaryCount} merge-сегментов",
+                                    boundaries.Count);
+                            }
+
+                            _ = RoomDimensionService.CreateChains(doc, view, chains, logger);
+                        }
                     }
                 },
                 logger))
@@ -77,5 +104,21 @@ public sealed class PlanDimensionCoordinator(ILogger logger, PlanDimensionOption
         GeometryHelper.LogRoomSideNormalSummary(logger);
 
         return DimensionResult.Success();
+    }
+
+
+    private string BuildTransactionName()
+    {
+        if (_options.CreatePerimeterDimensions && _options.CreateRoomDimensions)
+        {
+            return _options.UseDebugLines ? "Perimeter + debug room lines" : "Perimeter + room dimensions";
+        }
+
+        if (_options.CreatePerimeterDimensions)
+        {
+            return "Perimeter dimensions";
+        }
+
+        return _options.UseDebugLines ? "Debug room lines" : "Room dimensions";
     }
 }

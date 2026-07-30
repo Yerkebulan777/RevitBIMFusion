@@ -7,7 +7,7 @@ using RevitUtils.Commands;
 namespace RevitBIMFusion.Commands;
 
 /// <summary>
-/// Выделяет наружные периметральные элементы на активном виде плана.
+/// Выделяет наружные периметральные элементы и расставляет размеры (периметр + помещения).
 /// </summary>
 public sealed class AutoDimensiondHandler(ILogger<AutoDimensiondHandler> logger) : IApplicationCommandHandler
 {
