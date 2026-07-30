@@ -30,7 +30,7 @@ public static class PlanDimensionThresholds
     /// <summary>Отладка: сегменты короче этого значения не рисуются.</summary>
     public const double MinBoundarySegmentMm = 100.0;
 
-    /// <summary>После merge finish-границ: сегменты короче удаляются до offset.</summary>
+    /// <summary>После merge finish-границ: сегменты короче проверяются на диагональный скос (не параллельны длинной стене) и удаляются до offset.</summary>
     public const double MinMergedBoundaryMm = 50.0;
 
     /// <summary>Сопоставление IFC-кривой и <c>BoundarySegment</c> по ElementId.</summary>

@@ -171,12 +171,13 @@ public static class RoomBoundaryCollector
 
         foreach (MergedLineGroup<RoomBoundarySegment> group in groups)
         {
-            if (group.MergedSegment.Length < _minMergedBoundaryLength)
+            if (group.MergedSegment.Length < _minMergedBoundaryLength
+                && IsShortDiagonalBevel(group, groups))
             {
                 filteredShortCount++;
                 RoomBoundarySegment first = group.Payloads[0];
                 logger?.LogDebug(
-                    "Room {RoomId}: merge-сегмент {LengthMm:F0} мм < {MinMm} мм — пропуск",
+                    "Room {RoomId}: merge-сегмент {LengthMm:F0} мм < {MinMm} мм, не параллелен длинной стене — срез угла, пропуск",
                     first.Room.Id,
                     UnitManager.FootToMm(group.MergedSegment.Length),
                     PlanDimensionThresholds.MinMergedBoundaryMm);
@@ -192,6 +193,35 @@ public static class RoomBoundaryCollector
         }
 
         return merged;
+    }
+
+    // Признак скоса в углу: сегмент короткий и не параллелен (5°, см. VectorHelper.IsParallel) ни одной
+    // более длинной finish-границе этого помещения. Настоящая стена всегда параллельна себе самой или
+    // противоположной стене; короткая диагональ-стыковка на «почти прямом» углу — нет, поэтому отсекается.
+    private static bool IsShortDiagonalBevel(
+        MergedLineGroup<RoomBoundarySegment> candidate,
+        IReadOnlyList<MergedLineGroup<RoomBoundarySegment>> allGroups)
+    {
+        foreach (MergedLineGroup<RoomBoundarySegment> other in allGroups)
+        {
+            if (ReferenceEquals(other, candidate)
+                || other.MergedSegment.Length <= candidate.MergedSegment.Length)
+            {
+                continue;
+            }
+
+            if (candidate.Payloads[0].Room.Id != other.Payloads[0].Room.Id)
+            {
+                continue;
+            }
+
+            if (VectorHelper.IsParallel(candidate.Direction, other.Direction))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
 
