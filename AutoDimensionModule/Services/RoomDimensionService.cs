@@ -221,8 +221,14 @@ public static class RoomDimensionService
         XYZ normal = mergedLine.InwardNormal;
         double elevation = view.Origin.Z;
 
-        XYZ start = (direction * mergedLine.AlongMin) + (normal * mergedLine.MergedPerpOffset) + (XYZ.BasisZ * elevation);
-        XYZ end = (direction * mergedLine.AlongMax) + (normal * mergedLine.MergedPerpOffset) + (XYZ.BasisZ * elevation);
+        // Padding по along = EndpointGap: фильтр стен в AddPerpendicularWallReferences допускает
+        // перпендикулярные стены в зоне gap ЗА границами AlongMin/AlongMax. Без padding размерная
+        // линия (bounded) не дотягивается до граней этих крайних стен → Face.Intersect == Disjoint.
+        // Аналогично PerimeterDimensionService, где линия строится с padding = endpointGap.
+        double padding = _endpointGap;
+
+        XYZ start = (direction * (mergedLine.AlongMin - padding)) + (normal * mergedLine.MergedPerpOffset) + (XYZ.BasisZ * elevation);
+        XYZ end = (direction * (mergedLine.AlongMax + padding)) + (normal * mergedLine.MergedPerpOffset) + (XYZ.BasisZ * elevation);
 
         dimLine = Line.CreateBound(start, end);
         return true;
