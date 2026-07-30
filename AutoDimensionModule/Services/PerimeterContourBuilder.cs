@@ -52,6 +52,8 @@ internal static class PerimeterContourBuilder
 
     private sealed record FacadeKey(ElementId WallId, int OutwardSide);
 
+    private sealed record SplitPoint(double Parameter, bool IsIntersection);
+
     private readonly record struct HalfEdgeKey(GraphEdge Edge, GraphNode Start);
 
     private sealed class GraphNode(XYZ point)
@@ -223,34 +225,47 @@ internal static class PerimeterContourBuilder
 
         foreach (WallAxis axis in candidateAxes)
         {
-            List<double> splitParameters = BuildSplitParameters(axis, allAxes, outsideGrid);
+            List<SplitPoint> splitPoints = BuildSplitPoints(axis, allAxes, outsideGrid);
+            double? runStart = null;
+            double runEnd = 0;
 
-            for (int index = 0; index < splitParameters.Count - 1; index++)
+            for (int index = 0; index < splitPoints.Count - 1; index++)
             {
-                double startParameter = splitParameters[index];
-                double endParameter = splitParameters[index + 1];
+                double startParameter = splitPoints[index].Parameter;
+                double endParameter = splitPoints[index + 1].Parameter;
 
                 if (endParameter - startParameter < GeometryEpsilon)
                 {
                     continue;
                 }
 
-                double middleParameter = (startParameter + endParameter) * 0.5;
-                XYZ middle = axis.Line.Evaluate(middleParameter, true);
-                double probeOffset = outsideGrid.ProbeOffset(axis.Wall.Width * 0.5);
-                XYZ plusProbe = middle + (axis.Perpendicular * probeOffset);
-                XYZ minusProbe = middle - (axis.Perpendicular * probeOffset);
-                bool plusOutside = outsideGrid.IsOutside(plusProbe.X, plusProbe.Y);
-                bool minusOutside = outsideGrid.IsOutside(minusProbe.X, minusProbe.Y);
-
-                if (!plusOutside && !minusOutside)
+                if (!IsMicroPieceExterior(axis, startParameter, endParameter, outsideGrid))
                 {
+                    if (runStart is not null)
+                    {
+                        pieces.Add(CreateAxisPiece(axis, runStart.Value, runEnd));
+                        runStart = null;
+                    }
+
                     continue;
                 }
 
-                XYZ start = axis.Line.Evaluate(startParameter, true);
-                XYZ end = axis.Line.Evaluate(endParameter, true);
-                pieces.Add(new AxisPiece(axis.Wall, start, end, axis.Perpendicular));
+                // Пересечение — узел графа: не сливать наружные куски через него.
+                if (runStart is not null && splitPoints[index].IsIntersection)
+                {
+                    pieces.Add(CreateAxisPiece(axis, runStart.Value, startParameter));
+                    runStart = startParameter;
+                    runEnd = endParameter;
+                    continue;
+                }
+
+                runStart ??= startParameter;
+                runEnd = endParameter;
+            }
+
+            if (runStart is not null)
+            {
+                pieces.Add(CreateAxisPiece(axis, runStart.Value, runEnd));
             }
         }
 
@@ -258,14 +273,34 @@ internal static class PerimeterContourBuilder
     }
 
 
-    private static List<double> BuildSplitParameters(WallAxis axis, IReadOnlyList<WallAxis> allAxes, GridFloodFill outsideGrid)
+    private static bool IsMicroPieceExterior(WallAxis axis, double startParameter, double endParameter, GridFloodFill outsideGrid)
     {
-        List<double> parameters = [0, 1];
+        double middleParameter = (startParameter + endParameter) * 0.5;
+        XYZ middle = axis.Line.Evaluate(middleParameter, true);
+        double probeOffset = outsideGrid.ProbeOffset(axis.Wall.Width * 0.5);
+        XYZ plusProbe = middle + (axis.Perpendicular * probeOffset);
+        XYZ minusProbe = middle - (axis.Perpendicular * probeOffset);
+        return outsideGrid.IsOutside(plusProbe.X, plusProbe.Y)
+            || outsideGrid.IsOutside(minusProbe.X, minusProbe.Y);
+    }
+
+
+    private static AxisPiece CreateAxisPiece(WallAxis axis, double startParameter, double endParameter) =>
+        new(
+            axis.Wall,
+            axis.Line.Evaluate(startParameter, true),
+            axis.Line.Evaluate(endParameter, true),
+            axis.Perpendicular);
+
+
+    private static List<SplitPoint> BuildSplitPoints(WallAxis axis, IReadOnlyList<WallAxis> allAxes, GridFloodFill outsideGrid)
+    {
+        var points = new List<SplitPoint> { new(0, false), new(1, false) };
         int gridSegments = Math.Max(1, (int)Math.Ceiling(axis.Line.Length / outsideGrid.CellSize));
 
         for (int index = 1; index < gridSegments; index++)
         {
-            parameters.Add(index / (double)gridSegments);
+            points.Add(new SplitPoint(index / (double)gridSegments, false));
         }
 
         foreach (WallAxis other in allAxes)
@@ -275,19 +310,23 @@ internal static class PerimeterContourBuilder
                 continue;
             }
 
-            AddIntersectionParameters(axis, other, parameters);
+            AddIntersectionParameters(axis, other, points);
         }
 
-        parameters.Sort();
-        var unique = new List<double>(parameters.Count);
+        points.Sort(static (left, right) => left.Parameter.CompareTo(right.Parameter));
+        var unique = new List<SplitPoint>(points.Count);
 
-        foreach (double parameter in parameters)
+        foreach (SplitPoint point in points)
         {
-            double clamped = Math.Max(0, Math.Min(1, parameter));
+            double clamped = Math.Max(0, Math.Min(1, point.Parameter));
 
-            if (unique.Count == 0 || clamped - unique[^1] > GeometryEpsilon)
+            if (unique.Count == 0 || clamped - unique[^1].Parameter > GeometryEpsilon)
             {
-                unique.Add(clamped);
+                unique.Add(new SplitPoint(clamped, point.IsIntersection));
+            }
+            else if (point.IsIntersection)
+            {
+                unique[^1] = new SplitPoint(unique[^1].Parameter, true);
             }
         }
 
@@ -295,7 +334,7 @@ internal static class PerimeterContourBuilder
     }
 
 
-    private static void AddIntersectionParameters(WallAxis axis, WallAxis other, List<double> parameters)
+    private static void AddIntersectionParameters(WallAxis axis, WallAxis other, List<SplitPoint> points)
     {
         XYZ start = axis.Line.GetEndPoint(0);
         XYZ otherStart = other.Line.GetEndPoint(0);
@@ -311,8 +350,8 @@ internal static class PerimeterContourBuilder
                 return;
             }
 
-            AddProjectedParameter(axis, other.Line.GetEndPoint(0), parameters, tolerance);
-            AddProjectedParameter(axis, other.Line.GetEndPoint(1), parameters, tolerance);
+            AddProjectedParameter(axis, other.Line.GetEndPoint(0), points, tolerance);
+            AddProjectedParameter(axis, other.Line.GetEndPoint(1), points, tolerance);
             return;
         }
 
@@ -327,12 +366,12 @@ internal static class PerimeterContourBuilder
             && otherParameter >= -otherTolerance
             && otherParameter <= 1 + otherTolerance)
         {
-            parameters.Add(axisParameter);
+            points.Add(new SplitPoint(axisParameter, true));
         }
     }
 
 
-    private static void AddProjectedParameter(WallAxis axis, XYZ point, List<double> parameters, double tolerance)
+    private static void AddProjectedParameter(WallAxis axis, XYZ point, List<SplitPoint> points, double tolerance)
     {
         XYZ start = axis.Line.GetEndPoint(0);
         double projection = (point - start).DotProduct(axis.Direction);
@@ -341,7 +380,7 @@ internal static class PerimeterContourBuilder
 
         if (parameter >= -parameterTolerance && parameter <= 1 + parameterTolerance)
         {
-            parameters.Add(parameter);
+            points.Add(new SplitPoint(parameter, true));
         }
     }
 
@@ -635,6 +674,7 @@ internal static class PerimeterContourBuilder
         double reverseAngle = Math.Atan2(reverse.Y, reverse.X);
         GraphEdge? selected = null;
         double smallestClockwiseTurn = double.MaxValue;
+        double selectedOutgoingAngle = 0;
 
         foreach (GraphEdge candidate in current.Edges)
         {
@@ -651,15 +691,51 @@ internal static class PerimeterContourBuilder
             {
                 selected = candidate;
                 smallestClockwiseTurn = clockwiseTurn;
+                selectedOutgoingAngle = angle;
             }
-            else if (Math.Abs(clockwiseTurn - smallestClockwiseTurn) <= AngleEpsilon)
+            else if (Math.Abs(clockwiseTurn - smallestClockwiseTurn) <= AngleEpsilon
+                     && IsPreferredFaceCandidate(candidate, angle, selected, selectedOutgoingAngle))
             {
-                selected = null;
+                selected = candidate;
+                selectedOutgoingAngle = angle;
             }
         }
 
         return selected;
     }
+
+
+    private static bool IsPreferredFaceCandidate(
+        GraphEdge candidate,
+        double candidateAngle,
+        GraphEdge? current,
+        double currentAngle)
+    {
+        if (current is null)
+        {
+            return true;
+        }
+
+        if (candidateAngle < currentAngle - AngleEpsilon)
+        {
+            return true;
+        }
+
+        if (candidateAngle > currentAngle + AngleEpsilon)
+        {
+            return false;
+        }
+
+        return GetRawElementId(candidate.Piece.Wall.Id) < GetRawElementId(current.Piece.Wall.Id);
+    }
+
+
+    private static long GetRawElementId(ElementId id) =>
+#if NET5_0_OR_GREATER || REVIT2024
+        id.Value;
+#else
+        id.IntegerValue;
+#endif
 
 
     private static double NormalizeAngle(double angle)
