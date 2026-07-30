@@ -224,8 +224,10 @@ Production: `PlanDimensionOptions.Production` — `NewDimension` вместо `D
 **Логирование.** Шаги 0–1c (периметр + размеры), 2a–2d (помещения).
 Debug-контур периметра (`PerimeterContourBuilder`):
 
-1. Grid дробит оси только для классификации Outside/Inside.
-2. В граф идут слитые наружные пробеги (узлы — торцы, переходы Outside↔Inside, пересечения стен);
+1. Grid дробит оси только для классификации Outside/Inside. Revit-зависимая часть
+   `PerimeterContourBuilder` собирает стены и превращает наружные пробеги в чистые 2D-сегменты.
+2. `AutoDimensionTopology.TopologyBuilder` получает эти сегменты и callback `Outside` от adapter;
+   в граф идут слитые наружные пробеги (узлы — торцы, переходы Outside↔Inside, пересечения стен);
    вершины — `ContourVertexMergeMm` (300 мм); до prune схлопываются близкие deg-1 тупики.
 3. **Дедуп рёбер по паре узлов** (`дублейОсей` в логе). Несколько стен на одной оси (слои, парапет,
    стены-сегменты) дают несколько `AxisPiece` на один участок кольца. Два прямых ребра между одной
@@ -250,12 +252,15 @@ Debug-контур периметра (`PerimeterContourBuilder`):
    контур (offset 0), повторно проверяется по Outside-пробам и смещается на `PerimeterOffsetMm`.
 6. При отказе offset — Warning и отрисовка фасада (`offset=0` в итоге).
 7. Итог: `Шаг 1c debug: красный контур — … дублейОсей=…, мостов=…, offset=… мм, замкнут=…, нарисовано=…`.
-8. При `циклов=0` Warning `внешний замкнутый цикл не найден` с разбивкой
+8. `PerimeterContourBuilder` преобразует выбранный topology-цикл обратно в фасадные линии стен.
+   При `циклов=0` Warning `внешний замкнутый цикл не найден` с разбивкой
    (`обходСбой` / `нулеваяПлощадь` / `внеОтклонено` / `дубли`, `дублейОсей` / `мостов`,
    `deg1доPrune` / `minЗазорDeg1` / `схлопнутоУглов`, `пробOutside` у крупнейшей отклонённой грани),
    затем независимо рисуются доступные наружные dimension-линии.
 
-Дизайн: [`Docs/superpowers/specs/2026-07-30-perimeter-debug-contour-design.md`](superpowers/specs/2026-07-30-perimeter-debug-contour-design.md).
+Детали алгоритма и границы модулей: [`Docs/superpowers/specs/2026-07-30-perimeter-debug-contour-design.md`](superpowers/specs/2026-07-30-perimeter-debug-contour-design.md).
+Чистый topology-модуль тестируется без Revit в `AutoDimensionTopology.Tests`; production-путь
+`PerimeterDimensionService.CreateChains` не зависит от него и не изменён.
 
 **Merge** (`RoomLineMerger` → `ParallelLineMerger.MergeTowardRoomSide` + `ResolveInnermostPerpOffset`):
 
@@ -420,6 +425,8 @@ Convex/concave hull и их гибриды, outermost-overlap, ray-escape, `Wall
 - [`AutoDimensionModule/Models/PerimeterDimensionModels.cs`](../AutoDimensionModule/Models/PerimeterDimensionModels.cs)
 - [`AutoDimensionModule/Services/PerimeterDimensionService.cs`](../AutoDimensionModule/Services/PerimeterDimensionService.cs)
 - [`AutoDimensionModule/Services/PerimeterContourBuilder.cs`](../AutoDimensionModule/Services/PerimeterContourBuilder.cs) — debug-контур: runs → цикл → фасад → offset
+- [`AutoDimensionTopology/TopologyBuilder.cs`](../AutoDimensionTopology/TopologyBuilder.cs) — чистая 2D-топология графа и выбор внешнего цикла
+- [`AutoDimensionTopology.Tests/TopologyBuilderTests.cs`](../AutoDimensionTopology.Tests/TopologyBuilderTests.cs) — тесты графа и безопасного сшивания разрывов
 - [`AutoDimensionModule/Services/GridFloodFill.cs`](../AutoDimensionModule/Services/GridFloodFill.cs)
 - [`AutoDimensionModule/Services/PlanViewElementCollector.cs`](../AutoDimensionModule/Services/PlanViewElementCollector.cs)
 - [`AutoDimensionModule/Services/RoomBoundaryCollector.cs`](../AutoDimensionModule/Services/RoomBoundaryCollector.cs)

@@ -22,13 +22,15 @@ Services/PerimeterDimensionService.cs — NewDimension по наружным г�
                                         при отказе — fallback независимых наружных цепочек;
                                         сторона offset production — голосование по grid, центроид = fallback
 Services/PerimeterContourBuilder.cs — debug-контур:
-                                       grid-классификация → merge наружных runs → граф (ContourVertexMergeMm,
-                                       дедуп рёбер по паре узлов) → snap deg-1 → мост через проём
-                                       (ContourGapBridgeMm; все пробы одной стороны Outside +
-                                       без пересечений) → prune → внешний цикл по взвешенному длиной
-                                       большинству Outside-проб → фасад (offset 0) + Outside-проверка →
-                                       offset ломаной (PerimeterOffsetMm); при отказе offset — фасад;
+                                       Revit adapter: grid-классификация → merge наружных runs →
+                                       AutoDimensionTopology.TopologyBuilder (граф, snap, мосты, prune,
+                                       внешний цикл) → фасад (offset 0) + Outside-проверка → offset
+                                       ломаной (PerimeterOffsetMm); при отказе offset — фасад;
                                        при циклов=0 — Warning с разбивкой отказов и fallback линий
+AutoDimensionTopology/TopologyBuilder.cs — чистая 2D-топология без Revit API; вход — сегменты и
+                                           callback Outside, выход — цикл и диагностические счётчики
+AutoDimensionTopology.Tests/TopologyBuilderTests.cs — тесты графа, мостов, балконного запрета и
+                                                     сохранения доступного цикла после сбойного обхода
 Services/DimensionChainWriter.cs     — shared NewDimension loop (perimeter + room)
 Services/RoomBoundaryCollector.cs    — rooms on level + finish boundaries (ExporterIFCUtils)
 Services/RoomBoundingFilter.cs       — WALL_ATTR_ROOM_BOUNDING по толщине стен до просчёта границ (шаг 1.5, Commit)
