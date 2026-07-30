@@ -3,75 +3,93 @@ namespace AutoDimensionTopology;
 /// <summary>Диагностические счётчики построения topology-графа.</summary>
 public sealed class TopologyStats
 {
-    internal TopologyStats(int exteriorPieces, int duplicateEdges, int bridgedGaps, int prunedEdges, int faces, int exteriorCycles, int walkFailed, int zeroArea, int outsideRejected, int duplicateCycles, int degree1BeforePrune, double minDegree1Gap, int snappedDeadEnds, int largestRejectedEdges, int largestRejectedOutsideOk, int largestRejectedOutsideFail, double largestRejectedAbsArea)
+    private TopologyStats(PlanarGraphStats graph, TopologyFaceFinder.FaceSearchStats search, int exteriorCycles)
     {
-        ExteriorPieces = exteriorPieces;
-        DuplicateEdges = duplicateEdges;
-        BridgedGaps = bridgedGaps;
-        PrunedEdges = prunedEdges;
-        Faces = faces;
+        ExteriorPieces = graph.Intersections + graph.AcceptedContacts;
+        DuplicateEdges = graph.DuplicateEdges;
+        BridgedGaps = search.AddedGapBridges;
+        PrunedEdges = search.PrunedEdges;
+        Faces = search.FaceCount;
         ExteriorCycles = exteriorCycles;
-        WalkFailed = walkFailed;
-        ZeroArea = zeroArea;
-        OutsideRejected = outsideRejected;
-        DuplicateCycles = duplicateCycles;
-        Degree1BeforePrune = degree1BeforePrune;
-        MinDegree1Gap = minDegree1Gap;
-        SnappedDeadEnds = snappedDeadEnds;
-        LargestRejectedEdges = largestRejectedEdges;
-        LargestRejectedOutsideOk = largestRejectedOutsideOk;
-        LargestRejectedOutsideFail = largestRejectedOutsideFail;
-        LargestRejectedAbsArea = largestRejectedAbsArea;
+        Degree1BeforePrune = search.Degree1BeforePrune;
+        SnappedDeadEnds = graph.AcceptedContacts;
+        PlanarIntersections = graph.Intersections;
+        AcceptedContacts = graph.AcceptedContacts;
+        RejectedContacts = graph.RejectedContacts;
+        RemovedGraphBridges = search.RemovedGraphBridges;
+        CyclicComponents = search.CyclicComponents;
+        GridDisagreements = search.GridDisagreements;
     }
 
-    /// <summary>Количество наружных входных сегментов.</summary>
+    /// <summary>Количество событий noding и контактов.</summary>
     public int ExteriorPieces { get; }
 
     /// <summary>Количество удалённых дубликатов рёбер.</summary>
     public int DuplicateEdges { get; }
 
-    /// <summary>Количество добавленных мостов через допустимые разрывы.</summary>
+    /// <summary>Количество безопасных мостов через разрывы.</summary>
     public int BridgedGaps { get; }
 
-    /// <summary>Количество удалённых при prune рёбер.</summary>
+    /// <summary>Количество удалённых degree-1 рёбер.</summary>
     public int PrunedEdges { get; }
 
-    /// <summary>Количество найденных граней до фильтрации.</summary>
+    /// <summary>Количество найденных граней.</summary>
     public int Faces { get; }
 
-    /// <summary>Количество циклов, прошедших фильтр Outside.</summary>
+    /// <summary>Количество выбранных внешних циклов.</summary>
     public int ExteriorCycles { get; }
 
-    /// <summary>Количество неудачных обходов полурёбер.</summary>
-    public int WalkFailed { get; }
+    /// <summary>Количество неудачных обходов; новый half-edge граф не сохраняет частичные обходы.</summary>
+    public int WalkFailed => 0;
 
-    /// <summary>Количество циклов с нулевой площадью.</summary>
-    public int ZeroArea { get; }
+    /// <summary>Количество нулевых граней; они отбрасываются при перечислении.</summary>
+    public int ZeroArea => 0;
 
-    /// <summary>Количество циклов, отклонённых проверкой Outside.</summary>
-    public int OutsideRejected { get; }
+    /// <summary>Количество жёстко отклонённых Outside-циклов; grid теперь только диагностика.</summary>
+    public int OutsideRejected => 0;
 
-    /// <summary>Количество циклов, отброшенных как дубликаты.</summary>
-    public int DuplicateCycles { get; }
+    /// <summary>Количество дубликатов циклов; каждое полуребро принадлежит одной грани.</summary>
+    public int DuplicateCycles => 0;
 
-    /// <summary>Количество degree-1 узлов до snap и bridge.</summary>
+    /// <summary>Количество degree-1 узлов до восстановления разрывов.</summary>
     public int Degree1BeforePrune { get; }
 
-    /// <summary>Минимальный зазор между исходными degree-1 узлами.</summary>
-    public double MinDegree1Gap { get; }
+    /// <summary>Старый distance-snap удалён.</summary>
+    public double MinDegree1Gap => double.PositiveInfinity;
 
-    /// <summary>Количество схлопнутых близких degree-1 узлов.</summary>
+    /// <summary>Количество принятых контактных соединений.</summary>
     public int SnappedDeadEnds { get; }
 
-    /// <summary>Число рёбер крупнейшей отклонённой грани.</summary>
-    public int LargestRejectedEdges { get; }
+    /// <summary>Крупнейшая отклонённая grid-грань больше не используется.</summary>
+    public int LargestRejectedEdges => 0;
 
-    /// <summary>Количество Outside-проб крупнейшей отклонённой грани.</summary>
-    public int LargestRejectedOutsideOk { get; }
+    /// <summary>Outside-пробы отклонённой грани больше не используются.</summary>
+    public int LargestRejectedOutsideOk => 0;
 
-    /// <summary>Количество внутренних проб крупнейшей отклонённой грани.</summary>
-    public int LargestRejectedOutsideFail { get; }
+    /// <summary>Внутренние пробы отклонённой грани больше не используются.</summary>
+    public int LargestRejectedOutsideFail => 0;
 
-    /// <summary>Абсолютная площадь крупнейшей отклонённой грани.</summary>
-    public double LargestRejectedAbsArea { get; }
+    /// <summary>Площадь отклонённой grid-граня больше не используется.</summary>
+    public double LargestRejectedAbsArea => 0;
+
+    /// <summary>Количество точных planar-пересечений.</summary>
+    public int PlanarIntersections { get; }
+
+    /// <summary>Количество принятых контактных соединений.</summary>
+    public int AcceptedContacts { get; }
+
+    /// <summary>Количество отклонённых близких пар.</summary>
+    public int RejectedContacts { get; }
+
+    /// <summary>Количество удалённых graph bridges.</summary>
+    public int RemovedGraphBridges { get; }
+
+    /// <summary>Количество внешних boundary-компонент.</summary>
+    public int CyclicComponents { get; }
+
+    /// <summary>Количество проб, не подтверждённых grid.</summary>
+    public int GridDisagreements { get; }
+
+    internal static TopologyStats From(PlanarGraph graph, TopologyFaceFinder.FaceSearchResult search) =>
+        new(graph.Stats, search.Stats, search.Exterior is null ? 0 : 1);
 }
