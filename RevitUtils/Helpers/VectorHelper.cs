@@ -60,10 +60,6 @@ public class VectorHelper
         return eigenvector;
     }
 
-    public static bool IsPerpendicular(XYZ vectorA, XYZ vectorB, double tolerance) =>
-        // Для перпендикулярных векторов скалярное произведение равно 0
-        Math.Abs(vectorA.DotProduct(vectorB)) < tolerance;
-
     private const double ParallelToleranceRad = 5.0 * Math.PI / 180.0;
 
     // Векторы нормализованы у всех вызывающих, поэтому |a×b| = sin(угол между ними);
@@ -71,6 +67,10 @@ public class VectorHelper
     // как сделано для кластеризации стен по направлению в WallCollinearClusterer.
     public static bool IsParallel(XYZ vectorA, XYZ vectorB) =>
         vectorA.CrossProduct(vectorB).GetLength() < Math.Sin(ParallelToleranceRad);
+
+    /// <summary>Угловой допуск 5° — симметрично с IsParallel — для нормализованных векторов.</summary>
+    public static bool IsPerpendicular(XYZ vectorA, XYZ vectorB) =>
+        Math.Abs(vectorA.DotProduct(vectorB)) < Math.Sin(ParallelToleranceRad);
 
     /// <summary>Расстояние от точки до бесконечной прямой (направление должно быть нормализовано).</summary>
     public static double DistanceToLine(XYZ point, XYZ lineOrigin, XYZ lineDirection) =>

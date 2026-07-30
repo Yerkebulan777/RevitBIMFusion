@@ -144,7 +144,12 @@ public static class PerimeterDimensionService
             return false;
         }
 
-        var entries = new List<(Reference Reference, double Projection, XYZ FaceCenter)>();
+        Document doc = view.Document;
+        double endpointGap = UnitManager.MmToFoot(PlanDimensionThresholds.EndpointGapMm);
+        double probeInset = UnitManager.MmToFoot(PlanDimensionThresholds.EndCapProbeInsetMm);
+        double rayMargin = UnitManager.MmToFoot(PlanDimensionThresholds.EndCapRayMarginMm);
+        var entries = new List<(Reference Reference, double Projection, ElementId WallId)>();
+        var outwardFaceCenters = new List<XYZ>();
         double alongMin = double.MaxValue;
         double alongMax = double.MinValue;
 
@@ -164,40 +169,100 @@ public static class PerimeterDimensionService
 
             XYZ start = line.GetEndPoint(0);
             XYZ end = line.GetEndPoint(1);
-            alongMin = Math.Min(alongMin, Math.Min(start.DotProduct(wallAxis), end.DotProduct(wallAxis)));
-            alongMax = Math.Max(alongMax, Math.Max(start.DotProduct(wallAxis), end.DotProduct(wallAxis)));
+            double startAlong = start.DotProduct(wallAxis);
+            double endAlong = end.DotProduct(wallAxis);
+            alongMin = Math.Min(alongMin, Math.Min(startAlong, endAlong));
+            alongMax = Math.Max(alongMax, Math.Max(startAlong, endAlong));
 
-            if (!WallFaceReferenceHelper.TryGetOutwardFacadeFace(
+            if (WallFaceReferenceHelper.TryGetOutwardFacadeFace(
                     wall,
                     wallAxis,
                     buildingCentroid,
-                    out Reference faceReference,
-                    out XYZ faceCenter))
+                    out _,
+                    out XYZ facadeCenter))
             {
-                continue;
+                outwardFaceCenters.Add(facadeCenter);
             }
 
-            double projection = Math.Min(start.DotProduct(wallAxis), end.DotProduct(wallAxis));
-            entries.Add((faceReference, projection, faceCenter));
+            // Refs — торцевые грани стены (нормаль ∥ направлению линии размера), а не боковая
+            // фасадная грань (нормаль ⟂ ей): иначе проекция всех refs на линию размера
+            // схлопывается в одну точку и Dimension получается вырожденным.
+            XYZ ptMin = startAlong <= endAlong ? start : end;
+            XYZ ptMax = startAlong <= endAlong ? end : start;
+            XYZ towardMax = (ptMax - ptMin).Normalize();
+            double inset = Math.Min(probeInset, ptMin.DistanceTo(ptMax) / 4.0);
+
+            // Основной путь — ReferenceIntersector: реальное пересечение луча со стеной, устойчиво
+            // к геометрии стыка/митра соседних стен. Фолбэк — проба у торца (TryGetClosestParallelFace),
+            // если во view3D нет 3D-вида (ReferenceIntersector его требует).
+            bool hasMin = WallFaceReferenceHelper.TryGetEndCapFaceByRay(
+                doc, wall, ptMin - (towardMax * rayMargin), towardMax, out Reference minRef, out XYZ minCenter);
+
+            if (!hasMin)
+            {
+                hasMin = WallFaceReferenceHelper.TryGetClosestParallelFace(
+                    wall, ptMin + (towardMax * inset), wallAxis, out minRef, out minCenter);
+            }
+
+            if (hasMin)
+            {
+                entries.Add((minRef, minCenter.DotProduct(wallAxis), wall.Id));
+            }
+
+            bool hasMax = WallFaceReferenceHelper.TryGetEndCapFaceByRay(
+                doc, wall, ptMax + (towardMax * rayMargin), towardMax.Negate(), out Reference maxRef, out XYZ maxCenter);
+
+            if (!hasMax)
+            {
+                hasMax = WallFaceReferenceHelper.TryGetClosestParallelFace(
+                    wall, ptMax - (towardMax * inset), wallAxis, out maxRef, out maxCenter);
+            }
+
+            if (hasMax)
+            {
+                entries.Add((maxRef, maxCenter.DotProduct(wallAxis), wall.Id));
+            }
+        }
+
+        if (outwardFaceCenters.Count == 0 || alongMax <= alongMin)
+        {
+            return false;
         }
 
         entries.Sort((left, right) => left.Projection.CompareTo(right.Projection));
 
-        foreach ((Reference reference, _, _) in entries)
+        double lastAppendedProjection = double.NegativeInfinity;
+        ElementId lastAppendedWallId = ElementId.InvalidElementId;
+
+        foreach ((Reference reference, double projection, ElementId wallId) in entries)
         {
+            // Совпадающая проекция от ДРУГОЙ стены — стык соседних стен, один ref на двоих.
+            // Совпадающая проекция от ТОЙ ЖЕ стены — оба торца короткой стены (< EndpointGapMm),
+            // оставить оба: иначе короткая стена теряет собственную вторую референс-точку.
+            bool duplicateJunction = references.Size > 0
+                && projection - lastAppendedProjection < endpointGap
+                && wallId != lastAppendedWallId;
+
+            if (duplicateJunction)
+            {
+                continue;
+            }
+
             references.Append(reference);
+            lastAppendedProjection = projection;
+            lastAppendedWallId = wallId;
         }
 
-        if (!DimensionChainWriter.HasMinimumReferences(references.Size) || alongMax <= alongMin)
+        if (!DimensionChainWriter.HasMinimumReferences(references.Size))
         {
             return false;
         }
 
         double offset = UnitManager.MmToFoot(PlanDimensionThresholds.PerimeterOffsetMm);
-        double padding = UnitManager.MmToFoot(PlanDimensionThresholds.EndpointGapMm);
+        double padding = endpointGap;
         double span = alongMax - alongMin;
         double alongMid = (alongMin + alongMax) / 2.0;
-        double outwardCoord = entries.Max(entry => entry.FaceCenter.DotProduct(outwardAxis));
+        double outwardCoord = outwardFaceCenters.Max(center => center.DotProduct(outwardAxis));
         XYZ elevation = XYZ.BasisZ * view.Origin.Z;
         XYZ basePoint = (wallAxis * alongMid) + (outwardAxis * (outwardCoord + offset)) + elevation;
 

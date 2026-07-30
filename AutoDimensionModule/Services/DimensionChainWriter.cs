@@ -21,6 +21,7 @@ public static class DimensionChainWriter
         int skippedZeroLength = 0;
         int skippedFewRefs = 0;
         int skippedApi = 0;
+        int skippedDegenerate = 0;
 
         for (int index = 0; index < evaluations.Count; index++)
         {
@@ -42,10 +43,11 @@ public static class DimensionChainWriter
                 continue;
             }
 
+            Dimension? dimension = null;
+
             try
             {
-                doc.Create.NewDimension(view, evaluation.DimensionLine, evaluation.References);
-                created++;
+                dimension = doc.Create.NewDimension(view, evaluation.DimensionLine, evaluation.References);
             }
             catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
             {
@@ -57,19 +59,49 @@ public static class DimensionChainWriter
                     index,
                     evaluation.ReferenceCount,
                     evaluation.LengthMm);
+                continue;
+            }
+
+            if (!IsDegenerate(dimension))
+            {
+                created++;
+                continue;
+            }
+
+            skippedDegenerate++;
+            logger?.LogWarning(
+                "{Step} #{Index}: вырожденный размер (refs={Refs}, L={LengthMm:F0} mm) — удалён",
+                stepLabel,
+                index,
+                evaluation.ReferenceCount,
+                evaluation.LengthMm);
+
+            try
+            {
+                doc.Delete(dimension.Id);
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+            {
+                logger?.LogWarning(
+                    ex,
+                    "{Step} #{Index}: не удалось удалить вырожденный размер {ElementId}",
+                    stepLabel,
+                    index,
+                    dimension.Id);
             }
         }
 
         logger?.LogInformation("{Step} итог: {Created}/{Total}", stepLabel, created, evaluations.Count);
 
-        if (skippedZeroLength + skippedFewRefs + skippedApi > 0)
+        if (skippedZeroLength + skippedFewRefs + skippedApi + skippedDegenerate > 0)
         {
             logger?.LogWarning(
-                "{Step} пропуск: длина=0={ZeroLength}, refs<{MinReferences}={FewRefs}, API={ApiFailed}",
+                "{Step} пропуск: длина=0={ZeroLength}, refs<{MinReferences}={FewRefs}, вырождено={Degenerate}, API={ApiFailed}",
                 stepLabel,
                 skippedZeroLength,
                 MinReferences,
                 skippedFewRefs,
+                skippedDegenerate,
                 skippedApi);
         }
 
@@ -78,7 +110,30 @@ public static class DimensionChainWriter
             evaluations.Count,
             skippedZeroLength,
             skippedFewRefs,
-            skippedApi);
+            skippedApi,
+            skippedDegenerate);
+    }
+
+
+    /// <summary>Суммарная измеренная длина ~0 — все refs спроецировались в одну точку (грань неверной ориентации).</summary>
+    private static bool IsDegenerate(Dimension dimension)
+    {
+        if (dimension.NumberOfSegments == 0)
+        {
+            return dimension.Value is not double value || Math.Abs(UnitManager.FootToMm(value)) < 1.0;
+        }
+
+        double totalMm = 0;
+
+        foreach (DimensionSegment segment in dimension.Segments)
+        {
+            if (segment.Value is double value)
+            {
+                totalMm += Math.Abs(UnitManager.FootToMm(value));
+            }
+        }
+
+        return totalMm < 1.0;
     }
 
 

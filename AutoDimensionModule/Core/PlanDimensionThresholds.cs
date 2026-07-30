@@ -37,6 +37,16 @@ public static class PlanDimensionThresholds
     public const double EndpointGapMm = 200.0;
 
     /// <summary>
+    /// Отступ пробы от торца стены внутрь оси при поиске торцевой грани (см. TryGetClosestParallelFace,
+    /// fallback без View3D в документе). В самой точке торца дистанция до его грани ~0 и может уйти
+    /// в минус от геометрии стыка стен.
+    /// </summary>
+    public const double EndCapProbeInsetMm = 10.0;
+
+    /// <summary>Отступ начала луча снаружи торца стены при поиске торцевой грани через ReferenceIntersector.</summary>
+    public const double EndCapRayMarginMm = 50.0;
+
+    /// <summary>
     /// Шаг от finish-линии для проверки «внутри полигона» контура (геометрия, не GetRoomAtPoint).
     /// База для лестницы проб GetRoomAtPoint: ×1 → ×2 → ×3 (50 → 100 → 150 мм).
     /// </summary>

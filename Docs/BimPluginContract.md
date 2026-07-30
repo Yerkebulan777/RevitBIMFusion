@@ -114,4 +114,4 @@ Atomic write: `{path}.tmp` → rename. TaskFile удаляет AddIn (headless, 
 
 Разбор: `Enum.TryParse<ExportType>(commandText, ignoreCase: true)` в `WorkerCommandHandler.CheckFreshResult`. Неизвестный код → `Unsupported command.`, permanent failure.
 
-Auto-dimension — только ribbon (`DIMENSION` в логах), **не** в Worker / TaskFile.
+Auto-dimension — только ribbon (`DIM` в логах), **не** в Worker / TaskFile.

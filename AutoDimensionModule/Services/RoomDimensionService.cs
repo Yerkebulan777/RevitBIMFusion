@@ -12,8 +12,6 @@ namespace AutoDimensionModule.Services;
 /// </summary>
 public static class RoomDimensionService
 {
-    private const double PerpendicularTolerance = 1e-6;
-
     private static readonly double _endpointGap = UnitManager.MmToFoot(PlanDimensionThresholds.EndpointGapMm);
 
     private static readonly SpatialElementBoundaryOptions _boundaryOptions = new()
@@ -111,14 +109,9 @@ public static class RoomDimensionService
         var seenWalls = new HashSet<ElementId>();
         XYZ direction = mergedLine.Direction;
 
-        int parallelAdded = AddParallelWallReferences(doc, mergedLine, direction, entries, seenWalls, logger);
         int perpAdded = AddPerpendicularWallReferences(doc, mergedLine, direction, entries, seenWalls, logger);
 
-        logger?.LogDebug(
-            "Refs: parallel={Parallel}, perp={Perp}, total={Total}",
-            parallelAdded,
-            perpAdded,
-            entries.Count);
+        logger?.LogDebug("Refs: perp={Perp}, total={Total}", perpAdded, entries.Count);
 
         entries.Sort((left, right) => left.Projection.CompareTo(right.Projection));
 
@@ -130,58 +123,6 @@ public static class RoomDimensionService
         }
 
         return references;
-    }
-
-
-    private static int AddParallelWallReferences(
-        Document doc,
-        RoomMergedLine mergedLine,
-        XYZ direction,
-        List<(Reference Reference, double Projection)> entries,
-        HashSet<ElementId> seenWalls,
-        ILogger? logger)
-    {
-        int added = 0;
-
-        foreach (BoundarySegmentRef segmentRef in mergedLine.Segments)
-        {
-            if (segmentRef.BoundaryElementId == ElementId.InvalidElementId)
-            {
-                continue;
-            }
-
-            Element? element = doc.GetElement(segmentRef.BoundaryElementId);
-
-            if (element is not Wall wall || !seenWalls.Add(wall.Id))
-            {
-                continue;
-            }
-
-            if (wall.Location is not LocationCurve { Curve: Line wallLine })
-            {
-                logger?.LogDebug("Wall {WallId}: не Line — пропуск parallel ref", wall.Id);
-                continue;
-            }
-
-            if (!VectorHelper.IsParallel(wallLine.Direction, direction))
-            {
-                continue;
-            }
-
-            XYZ roomCentroid = GeometryHelper.CalculateRoomCentroid(segmentRef.Room);
-
-            if (!TryPickInteriorFace(wall, roomCentroid, wallLine.Direction.Normalize(), out Reference? faceReference, out double projection))
-            {
-                seenWalls.Remove(wall.Id);
-                logger?.LogDebug("Wall {WallId}: parallel face не найдена", wall.Id);
-                continue;
-            }
-
-            entries.Add((faceReference, projection));
-            added++;
-        }
-
-        return added;
     }
 
 
@@ -230,7 +171,7 @@ public static class RoomDimensionService
 
                     XYZ wallDirection = wallLine.Direction.Normalize();
 
-                    if (!VectorHelper.IsPerpendicular(wallDirection, direction, PerpendicularTolerance))
+                    if (!VectorHelper.IsPerpendicular(wallDirection, direction))
                     {
                         seenWalls.Remove(wall.Id);
                         continue;

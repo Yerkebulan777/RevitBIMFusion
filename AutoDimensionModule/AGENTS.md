@@ -38,7 +38,7 @@ Models/PlanDebugGeometryResult.cs    — результат отладочной
 
 - Ribbon: `AutoDimensionCommand` → `ActiveView` only
 - **Not in Worker**
-- Log: `Logs/DIMENSION/{DocumentName} DIMENSION.log`
+- Log: `Logs/DIM/{DocumentName} DIM.log`
 
 ## Add Parameter
 
