@@ -426,14 +426,6 @@ public static class ViewHelper
         }
     }
 
-    private static string GetViewFamilyName(Document doc, View? view)
-    {
-        return view is null
-            ? "null"
-            : doc.GetElement(view.GetTypeId()) is ViewFamilyType viewFamilyType ? viewFamilyType.ViewFamily.ToString() : "unknown";
-    }
-
-
     public static bool OpenView(UIDocument uidoc, View view, ILogger? logger = null)
     {
         if (!ActivateAndRefresh(uidoc, view, logger))

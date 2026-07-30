@@ -12,7 +12,7 @@ public static class LogManager
     private static AppLogger? _logger;
 
 
-    public static AppLogger ResolveLogger() => LazyInitializer.EnsureInitialized(ref _logger, () => new AppLogger(Path.Combine(_basePath, "RevitBIMFusion.log")))!;
+    public static AppLogger ResolveLogger() => LazyInitializer.EnsureInitialized(ref _logger, () => new AppLogger(Path.Combine(_basePath, "RevitBIMFusion.log")));
 
 
     public static void Initialize(string revitFileName, string commandText, int maxAgeDays = 3)
