@@ -108,34 +108,15 @@ public static class PlanDebugLineHelper
         double x = c * (1 - Math.Abs((hue / 60.0) % 2 - 1));
         double m = value - c;
 
-        double r;
-        double g;
-        double b;
-
-        if (hue < 60)
+        (double r, double g, double b) = hue switch
         {
-            r = c; g = x; b = 0;
-        }
-        else if (hue < 120)
-        {
-            r = x; g = c; b = 0;
-        }
-        else if (hue < 180)
-        {
-            r = 0; g = c; b = x;
-        }
-        else if (hue < 240)
-        {
-            r = 0; g = x; b = c;
-        }
-        else if (hue < 300)
-        {
-            r = x; g = 0; b = c;
-        }
-        else
-        {
-            r = c; g = 0; b = x;
-        }
+            < 60 => (c, x, 0.0),
+            < 120 => (x, c, 0.0),
+            < 180 => (0.0, c, x),
+            < 240 => (0.0, x, c),
+            < 300 => (x, 0.0, c),
+            _ => (c, 0.0, x)
+        };
 
         return new Color(ToByte(r + m), ToByte(g + m), ToByte(b + m));
     }

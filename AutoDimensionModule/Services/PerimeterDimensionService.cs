@@ -34,29 +34,28 @@ public static class PerimeterDimensionService
 
 
     /// <summary>Рисует замкнутый внешний контур или независимые наружные линии при отказе контура.</summary>
-    public static int DrawDebugLines(View view, IList<Element> perimeter, IList<Element> collected, GridFloodFill? outsideGrid, ILogger? logger = null)
+    public static int DrawDebugLines(View view, PerimeterFindResult perimeter, IList<Element> collected, ILogger? logger = null)
     {
-        if (outsideGrid is null)
+        if (perimeter.Grid is null)
         {
             logger?.LogWarning("Контур периметра: flood-fill сетка недоступна");
             var empty = new PerimeterContourBuilder.BuildResult(
                 [],
-                new PerimeterContourBuilder.GraphStats(0, 0, AutoDimensionTopology.TopologyStats.Empty, 0),
+                new PerimeterContourBuilder.GraphStats(AutoDimensionTopology.TopologyStats.Empty, 0),
                 0,
                 PerimeterContourBuilder.ContourGeometry.None);
             LogDebugContourSummary(empty, 0, logger);
-            return DrawFallbackDimensionLines(view, perimeter, collected, outsideGrid, logger);
+            return DrawFallbackDimensionLines(view, perimeter.Elements, collected, null, logger);
         }
 
-        List<Wall> candidateWalls = [.. perimeter.OfType<Wall>()];
         List<Wall> allWalls = [.. collected.OfType<Wall>()];
         PerimeterContourBuilder.BuildResult result =
-            PerimeterContourBuilder.Build(candidateWalls, allWalls, outsideGrid, view, logger);
+            PerimeterContourBuilder.Build(perimeter, allWalls, view, logger);
 
         if (result.Lines.Count == 0)
         {
             LogDebugContourSummary(result, 0, logger);
-            return DrawFallbackDimensionLines(view, perimeter, collected, outsideGrid, logger);
+            return DrawFallbackDimensionLines(view, perimeter.Elements, collected, perimeter.Grid, logger);
         }
 
         int drawn = DrawContour(view, result.Lines, logger);
@@ -154,9 +153,7 @@ public static class PerimeterDimensionService
     {
         AutoDimensionTopology.TopologyStats topology = result.Graph.Topology;
         logger?.LogInformation(
-            "Шаг 1c debug: красный контур — кандидатов={Candidates}, стен={Walls}, пересечений={Intersections}, контактов={Contacts}, контактовОтклонено={RejectedContacts}, дублей={Duplicates}, мостов={Bridged}, ветвей={Pruned}, graphBridges={GraphBridges}, граней={Faces}, компонент={Components}, gridРасхождений={GridDisagreements}, фасадFallback={FacadeFallbacks}, сторон={Sides}, geometry={Geometry}, нарисовано={Drawn}/{Total}",
-            result.Graph.CandidateWalls,
-            result.Graph.SourceWalls,
+            "Шаг 1c debug: красный контур — пересечений={Intersections}, контактов={Contacts}, контактовОтклонено={RejectedContacts}, дублей={Duplicates}, мостов={Bridged}, ветвей={Pruned}, graphBridges={GraphBridges}, граней={Faces}, компонент={Components}, gridРасхождений={GridDisagreements}, фасадFallback={FacadeFallbacks}, сторон={Sides}, geometry={Geometry}, нарисовано={Drawn}/{Total}",
             topology.PlanarIntersections,
             topology.AcceptedContacts,
             topology.RejectedContacts,

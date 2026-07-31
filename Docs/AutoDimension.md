@@ -24,7 +24,8 @@ flowchart LR
   H -->|нет| J[RoomDimensionService.CreateChains]
 ```
 
-`PerimeterElementFinder` использует модульный `GridFloodFill` (сетка занятости + BFS «снаружи»).
+`PerimeterElementFinder` один раз строит модульный `GridFloodFill` и чистую 2D-топологию
+тесселированных стен. Оба результата передаются дальше в `PerimeterFindResult`.
 
 ## Шаг 0 — сбор геометрии (`PlanViewElementCollector`)
 
@@ -45,7 +46,7 @@ flowchart LR
 
 | Источник | В периметр (выделение) | В grid/flood-fill |
 |----------|------------------------|-------------------|
-| `OST_Walls`, `OST_StructuralColumns`, `OST_StructuralFraming` на виде (в т.ч. скрытые) | да, после фильтра flood-fill | футпринт (axis ± halfWidth / точка ± 150 мм) |
+| `OST_Walls`, `OST_StructuralColumns`, `OST_StructuralFraming` на виде (в т.ч. скрытые) | стены — по `SourceId` выбранного topology-цикла; прочие элементы — по flood-fill | футпринт (axis ± halfWidth / точка ± 150 мм) |
 | `OST_RoomSeparationLines` на виде (в т.ч. скрытые) | только если хотя бы одна проба «снаружи» (типичные внутренние линии — нет) | `LocationCurve`, `halfWidth = 0` → `StampHalfWidth` ≥ 150 мм |
 
 ## Шаг 1 — периметр (`PerimeterElementFinder` + `GridFloodFill`)
@@ -60,8 +61,15 @@ Grid + flood-fill «снаружи». Периметрная стена отли
 3. Bounding box всех футпринтов → целочисленная сетка шага `GridMm` = **300 мм**, с отступом `MarginMm` = **1000 мм** (граница сетки гарантированно «снаружи»).
 4. Отметить занятыми ячейки футпринтов: **дистанция-до-отрезка** (капсула), не axis-aligned bbox — иначе диагональная стена раздувается до ×√2. `halfWidth` поднимается минимум до половины ячейки (`StampHalfWidth`), поэтому тонкие/безтолщинные стены тоже запечатывают grid.
 5. **BFS flood-fill** с границы сетки по 4-соседям через свободные ячейки → «снаружи». Замкнутые карманы недостижимы → «внутри». Порога по площади нет: «снаружи» — только достижимость от границы сетки.
-6. Стена = периметр iff **хотя бы одна** проба «снаружи». Пробы по всей длине оси с шагом в ячейку: `axis(t) ± n × (StampHalfWidth + GridMm)`, нормаль к оси (не `Wall.Orientation`).
-7. Колонны/фрейминг/линии разделения: периметр если проба от точки/оси попадает в «снаружи». Линии разделения внутри контура здания обе стороны «внутри» → не выделяются; дополнительно запечатывают grid между комнатами. Dimension — только `Wall`.
+6. Пробы «снаружи» по всей длине оси создают `IsPerimeterCandidate` для каждого тесселированного
+   отрезка стены: `axis(t) ± n × (StampHalfWidth + GridMm)`. Это evidence для topology, а не
+   окончательное включение всей стены.
+7. Все отрезки всех стен передаются в `TopologyBuilder`. После planar noding, удаления degree-1
+   ветвей и graph bridges выбирается циклическая компонента с наибольшей абсолютной площадью;
+   стены периметра определяются по `SourceId` её рёбер. Только если замкнутый цикл не найден,
+   используется прежний flood-fill fallback.
+8. Колонны/фрейминг/линии разделения остаются flood-кандидатами: элемент выбирается, если проба
+   от точки/оси попала в «снаружи». Dimension — только `Wall`.
 
 `WallType.Function` не используется.
 
@@ -75,7 +83,7 @@ Grid + flood-fill «снаружи». Периметрная стена отли
 | 1c | `PerimeterDimensionService` | refs — торцевые грани стен (нормаль ∥ линии размера), не боковая фасадная грань; offset `PerimeterOffsetMm` = 1000 мм наружу от габарита сегмента; Info-сводка пропусков |
 
 **Сторона «наружу» (шаг 1c, `ResolveOutwardAxis`).** Критерий — **flood-fill сетка шага 1**
-(`PerimeterElementFinder` отдаёт её через `out GridFloodFill?`), **не** `Wall.Orientation` и **не**
+(`PerimeterElementFinder` отдаёт её в `PerimeterFindResult.Grid`), **не** `Wall.Orientation` и **не**
 центроид. `GridFloodFill.VoteOutsideSide` пробует обе стороны стены **в тех же точках, по которым
 `IsSegmentOutside` отбирал её в периметр** (шаг вдоль оси = ячейка `GridMm`, отступ
 `ProbeOffset` = `StampHalfWidth + GridMm`): +1 за попадание в «снаружи» по `candidate`, −1 за
@@ -206,8 +214,9 @@ Dimension-линия ставится на **1000 мм** наружу от max �
 
 - **периметр** — штатно один замкнутый красный контур
   (`PerimeterContourBuilder` → `PerimeterDimensionService.DrawDebugLines`, цвет `(255,0,0)`):
-  внешний planar-контур по осям всех прямолинейных стен → фасадный контур **без debug-offset**.
-  Если фасадная геометрия Revit недоступна, используется наружная линия `axis ± Width/2`; если
+  внешний planar-контур по тесселированным осям всех прямых и криволинейных стен → фасадный контур
+  **без debug-offset**. Для каждой хорды кривой стены используется локальная наружная нормаль и
+  смещение `Width/2`. Если фасадная геометрия Revit недоступна, используется `axis ± Width/2`; если
   фасадный contour всё равно невалиден — замкнутый осевой contour. Production-шаг 1c
   (`CreateChains` / `NewDimension`) от debug-контура не зависит. Если замкнутый contour не построен,
   debug-режим рисует независимые наружные dimension-линии из production-расчёта как последний fallback.
@@ -225,8 +234,9 @@ Production: `PlanDimensionOptions.Production` — `NewDimension` вместо `D
 **Логирование.** Шаги 0–1c (периметр + размеры), 2a–2d (помещения).
 Debug-контур периметра (`PerimeterContourBuilder`):
 
-1. Revit-adapter передаёт в topology **все прямолинейные стены** активного плана. Результат
-   `PerimeterElementFinder` хранится как `IsPerimeterCandidate`: это evidence для ранжирования,
+1. `PerimeterElementFinder` передаёт в topology **все тесселированные сегменты всех стен**
+   активного плана и сохраняет результат в `PerimeterFindResult`. Flood-проба хранится как
+   `IsPerimeterCandidate`: это evidence для диагностики,
    а не фильтр геометрии. Благодаря этому стены, уходящие внутрь здания, остаются в графе и дают
    реальные T/L/X-контакты с оболочкой.
 2. `PlanarGraphBuilder` выполняет planar noding: режет оси в пересечениях X/T/L и коллинеарных
@@ -237,19 +247,22 @@ Debug-контур периметра (`PerimeterContourBuilder`):
    наружную сторону. Затем итеративно удаляются degree-1 ветви и graph bridges (Tarjan), поэтому
    внутренние стены и соединённый перемычкой внутренний цикл не попадают в оболочку.
 4. Half-edge обход перечисляет грани планарного графа. Главная наружная грань выбирается
-   детерминированно по длине рёбер-кандидатов, площади и `SourceId`; отрицательная ориентация
+   детерминированно сначала по абсолютной площади, затем по длине рёбер-кандидатов и `SourceId`;
+   отрицательная ориентация
    соответствует неограниченной стороне главной циклической компоненты. Grid Outside фиксирует
    расхождения в диагностике, но не отклоняет валидный геометрический контур.
-5. `PerimeterContourBuilder` преобразует topology-контур в наружные фасадные линии без смещения.
-   Для недоступной Revit-грани используется `axis ± Width/2`, а при невалидном фасадном результате —
-   замкнутый осевой contour. `PerimeterOffsetMm` остаётся только у production dimension-цепочек.
+5. `PerimeterContourBuilder` переиспользует уже построенный topology-контур и преобразует его в
+   наружные фасадные линии без дополнительного debug-смещения. Прямые стены используют реальную
+   Revit-грань либо `axis ± Width/2`; каждая хорда кривой стены смещается локально на `Width/2`.
+   При невалидном фасадном результате используется замкнутый осевой contour.
 6. Итоговый лог содержит `geometry=Facade|Axis|None`, planar-узлы, контакты, удалённые ветви,
    graph bridges, число граней, cyclic components, grid disagreements и facade-axis fallbacks.
    При отсутствии контура отдельно рисуются доступные production dimension-линии.
 
 Детали алгоритма и границы модулей: [`Docs/superpowers/specs/2026-07-31-perimeter-planar-exterior-contour-design.md`](superpowers/specs/2026-07-31-perimeter-planar-exterior-contour-design.md).
-Чистый topology-модуль тестируется без Revit в `AutoDimensionTopology.Tests`; production-путь
-`PerimeterDimensionService.CreateChains` не зависит от него и не изменён.
+Автоматический test project topology удалён как неактуальный; обязательная проверка — сборки
+R19/R23/R26 и ручная Revit-приёмка. Production-путь `PerimeterDimensionService.CreateChains`
+не зависит от debug contour builder и не изменён.
 
 **Merge** (`RoomLineMerger` → `ParallelLineMerger.MergeTowardRoomSide` + `ResolveInnermostPerpOffset`):
 
@@ -274,7 +287,8 @@ Debug-контур периметра (`PerimeterContourBuilder`):
 
 - Периметр собирается по активному виду (`view.Id`), помещения — по документу с фильтром по `view.GenLevel`.
 - `OST_RoomSeparationLines` участвуют в grid (как `LocationCurve`, `halfWidth = 0`); в выделение попадают только линии с пробой «снаружи». Элементы из связей не собираются.
-- Кривые стены тесселируются и участвуют в выделении периметра; dimension по ним — только прямые `Line` (дуги пока пропуск).
+- Кривые стены тесселируются и участвуют в topology-контуре и debug-фасаде; production dimension
+  по ним по-прежнему создаёт цепочки только для прямых `Line` (дуги пока пропуск).
 - **Стена, обе стороны которой смотрят в замкнутое пространство, периметром не считается** — следствие топологического инварианта (лоджия/атриум/двор, запечатанный витражом).
 - `GridMm` = 300 мм; на планах >100 м может понадобиться адаптивный шаг. 4-связность BFS оставляет тонкие диагональные щели «внутри».
 
@@ -355,7 +369,12 @@ Debug-контур периметра (`PerimeterContourBuilder`):
 
 ## Отвергнутые альтернативы (поиск периметра)
 
-Convex/concave hull и их гибриды, outermost-overlap, ray-escape, `WallType.Function`, `EnergyAnalysisDetailModel`, Room/Space boundaries как основной источник, `BooleanOperationsUtils`, обход графа осей, морфогенный градиент — все нестабильны на реальных моделях (зигзаги, потеря ступеней/L-углов, хрупкость на совпадающих гранях, незаполненные данные). Точная полигональная булева (Clipper2) — резерв, если растр перестанет тюниться. Выбран raster+flood-fill: корректен для любой формы, без внешних зависимостей. Детали отвергнутых подходов — в истории `Docs/AutoDimension.md`.
+Convex/concave hull, Alpha Shapes и их гибриды, outermost-overlap, ray-escape,
+`WallType.Function`, `EnergyAnalysisDetailModel`, Room/Space boundaries как основной источник,
+`BooleanOperationsUtils` и морфогенный градиент отвергнуты как основной алгоритм. Alpha Shapes
+требует выбора масштаба α и равномерного point sampling, теряет provenance `Wall.Id` и не устраняет
+загрязнение точек внутренними стенами. Выбран planar graph по исходным тесселированным осям с
+flood-fill evidence: он сохраняет топологию стыков и связь результата со стенами.
 
 ## Диагностика
 
@@ -414,11 +433,11 @@ Convex/concave hull и их гибриды, outermost-overlap, ray-escape, `Wall
 - [`AutoDimensionModule/Services/WallCollinearClusterer.cs`](../AutoDimensionModule/Services/WallCollinearClusterer.cs)
 - [`AutoDimensionModule/Models/PerimeterDimensionModels.cs`](../AutoDimensionModule/Models/PerimeterDimensionModels.cs)
 - [`AutoDimensionModule/Services/PerimeterDimensionService.cs`](../AutoDimensionModule/Services/PerimeterDimensionService.cs)
-- [`AutoDimensionModule/Services/PerimeterContourBuilder.cs`](../AutoDimensionModule/Services/PerimeterContourBuilder.cs) — Revit-adapter: все прямые стены → фасад без debug-offset → axis fallback
+- [`AutoDimensionModule/Services/PerimeterContourBuilder.cs`](../AutoDimensionModule/Services/PerimeterContourBuilder.cs) — Revit-adapter: готовая topology → локально смещённые прямые/кривые хорды → axis fallback
 - [`AutoDimensionTopology/PlanarGraphBuilder.cs`](../AutoDimensionTopology/PlanarGraphBuilder.cs) — planar noding пересечений и контактных продолжений
 - [`AutoDimensionTopology/TopologyFaceFinder.cs`](../AutoDimensionTopology/TopologyFaceFinder.cs) — prune, graph bridges и выбор внешней half-edge грани
 - [`AutoDimensionTopology/TopologyBuilder.cs`](../AutoDimensionTopology/TopologyBuilder.cs) — orchestration чистой 2D-топологии
-- [`AutoDimensionTopology.Tests/TopologyBuilderTests.cs`](../AutoDimensionTopology.Tests/TopologyBuilderTests.cs) — сложные формы, внутренние ветви, внутренний цикл, ложный snap и детерминизм
+- [`AutoDimensionTopology/PlanarContourBuilder.cs`](../AutoDimensionTopology/PlanarContourBuilder.cs) — чистые merge, corners и validation фасадного/осевого контура
 - [`AutoDimensionModule/Services/GridFloodFill.cs`](../AutoDimensionModule/Services/GridFloodFill.cs)
 - [`AutoDimensionModule/Services/PlanViewElementCollector.cs`](../AutoDimensionModule/Services/PlanViewElementCollector.cs)
 - [`AutoDimensionModule/Services/RoomBoundaryCollector.cs`](../AutoDimensionModule/Services/RoomBoundaryCollector.cs)

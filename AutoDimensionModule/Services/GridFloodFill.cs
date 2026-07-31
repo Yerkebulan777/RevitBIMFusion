@@ -294,6 +294,28 @@ public sealed class GridFloodFill
     /// <summary>Отступ пробы от оси элемента: полтолщины (не меньше половины ячейки) + ячейка.</summary>
     public double ProbeOffset(double halfWidthFt) => StampHalfWidth(halfWidthFt) + CellSize;
 
+    /// <summary>Проверяет, связана ли хотя бы одна сторона сегмента с наружной областью.</summary>
+    public bool IsSegmentOutside(XYZ start, XYZ end, double halfWidthFt)
+    {
+        double dx = end.X - start.X;
+        double dy = end.Y - start.Y;
+        double lengthSq = (dx * dx) + (dy * dy);
+
+        if (lengthSq < 1e-18)
+        {
+            double offset = ProbeOffset(halfWidthFt);
+            return IsOutside(start.X + offset, start.Y)
+                || IsOutside(start.X - offset, start.Y)
+                || IsOutside(start.X, start.Y + offset)
+                || IsOutside(start.X, start.Y - offset);
+        }
+
+        double length = Math.Sqrt(lengthSq);
+        XYZ side = new(-dy / length, dx / length, 0);
+        (int plus, int minus) = CountOutsideSamples(start, end, halfWidthFt, side, length);
+        return plus > 0 || minus > 0;
+    }
+
     /// <summary>Голосование за сторону «снаружи» для стены; не-прямая ось → 0 (fallback у вызывающего).</summary>
     public int VoteOutsideSide(Wall wall, XYZ side) =>
         wall.Location is LocationCurve { Curve: Line axis }
@@ -301,34 +323,47 @@ public sealed class GridFloodFill
             : 0;
 
     /// <summary>Голосование за сторону «снаружи»: +1 за пробу вдоль side, попавшую наружу, −1 за противоположную, 0 — обе стороны внутри.</summary>
-    // Пробы — те же точки, по которым PerimeterElementFinder.IsSegmentOutside отбирал стену в
-    // периметр (шаг вдоль оси = ячейка, отступ = ProbeOffset): у прошедшей отбор стены хотя бы
-    // одна проба «снаружи», поэтому голос почти всегда ненулевой. Фиксированные доли вдоль оси
-    // такой гарантии не давали — короткая стена между примыкающими давала 0 и уходила в fallback.
-    public int VoteOutsideSide(Curve axis, double halfWidthFt, XYZ side)
+    private int VoteOutsideSide(Line axis, double halfWidthFt, XYZ side)
     {
+        (int plus, int minus) = CountOutsideSamples(
+            axis.GetEndPoint(0),
+            axis.GetEndPoint(1),
+            halfWidthFt,
+            side,
+            axis.Length);
+        return plus - minus;
+    }
+
+    private (int Plus, int Minus) CountOutsideSamples(
+        XYZ start,
+        XYZ end,
+        double halfWidthFt,
+        XYZ side,
+        double samplingLength)
+    {
+        XYZ segment = end - start;
+        int samples = Math.Max(1, (int)(samplingLength / CellSize));
         double offset = ProbeOffset(halfWidthFt);
-        int samples = Math.Max(1, (int)(axis.Length / CellSize));
-        int votes = 0;
+        XYZ delta = side * offset;
+        int plus = 0;
+        int minus = 0;
 
-        for (int k = 0; k < samples; k++)
+        for (int index = 0; index < samples; index++)
         {
-            XYZ point = axis.Evaluate((k + 0.5) / samples, true);
-            XYZ plus = point + (side * offset);
-            XYZ minus = point - (side * offset);
+            XYZ point = start + (segment * ((index + 0.5) / samples));
 
-            if (IsOutside(plus.X, plus.Y))
+            if (IsOutside(point.X + delta.X, point.Y + delta.Y))
             {
-                votes++;
+                plus++;
             }
 
-            if (IsOutside(minus.X, minus.Y))
+            if (IsOutside(point.X - delta.X, point.Y - delta.Y))
             {
-                votes--;
+                minus++;
             }
         }
 
-        return votes;
+        return (plus, minus);
     }
 
     public bool IsOutside(double x, double y)

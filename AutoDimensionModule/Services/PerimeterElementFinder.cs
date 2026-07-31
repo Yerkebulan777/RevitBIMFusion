@@ -1,3 +1,5 @@
+using AutoDimensionModule.Core;
+using AutoDimensionTopology;
 using Autodesk.Revit.DB;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
@@ -12,38 +14,42 @@ public static class PerimeterElementFinder
 
     private sealed record Footprint(Element Element, XYZ Start, XYZ End, double HalfWidth);
 
-    /// <summary>Периметр по flood-fill сетке; сетка отдаётся наружу — она же задаёт сторону offset-а на шаге 1c.</summary>
-    public static List<Element> FindPerimeterElements(IList<Element> elements, ILogger? logger, out GridFloodFill? grid)
+    /// <summary>Строит outside-grid и topology, затем возвращает стены выбранного внешнего цикла.</summary>
+    public static PerimeterFindResult FindPerimeterElements(IList<Element> elements, ILogger? logger)
     {
-        grid = null;
-
-        if (TryCollectGeometry(elements, out List<Footprint> footprints))
+        if (!TryCollectGeometry(elements, out List<Footprint> footprints))
         {
-            grid = BuildGrid(footprints, _gridCellSize);
-
-            var matchedElementIds = new HashSet<ElementId>();
-
-            var perimeter = new List<Element>(1000);
-
-            foreach (Footprint footprint in footprints)
-            {
-                ElementId elementId = footprint.Element.Id;
-                if (!matchedElementIds.Contains(elementId))
-                {
-                    if (IsSegmentOutside(footprint, grid) && matchedElementIds.Add(elementId))
-                    {
-                        perimeter.Add(footprint.Element);
-                    }
-                }
-            }
-
-            logger?.LogInformation("Perimeter collector: ({MatchedCount} elements), grid {Cols}x{Rows}", matchedElementIds.Count, grid.Cols, grid.Rows);
-
-            return perimeter;
+            logger?.LogInformation("Perimeter collector: 0 (no geometry collected)");
+            return new PerimeterFindResult([], null, null);
         }
 
-        logger?.LogInformation("Perimeter collector: 0 (no geometry collected)");
-        return [];
+        GridFloodFill grid = BuildGrid(footprints, _gridCellSize);
+        HashSet<ElementId> floodCandidates = CollectFloodCandidates(footprints, grid);
+        List<TopologyInputSegment> topologyInputs = BuildTopologyInputs(footprints, floodCandidates);
+        TopologyBuildResult? topology = BuildTopology(topologyInputs, grid);
+        List<Element> perimeter = SelectPerimeterElements(elements, floodCandidates, topology);
+        int floodCandidateWalls = elements.Count(element =>
+            element is Wall && floodCandidates.Contains(element.Id));
+        int sourceWalls = topologyInputs
+            .Select(static input => input.Segment.SourceId)
+            .Distinct()
+            .Count();
+        int exteriorWalls = topology?.ExteriorCycle?.Edges
+            .Select(static edge => edge.Segment.SourceId)
+            .Distinct()
+            .Count() ?? 0;
+
+        logger?.LogInformation(
+            "Perimeter collector: elements={MatchedCount}, floodWalls={FloodWalls}, sourceWalls={SourceWalls}, exteriorWalls={ExteriorWalls}, segments={Segments}, grid={Cols}x{Rows}",
+            perimeter.Count,
+            floodCandidateWalls,
+            sourceWalls,
+            exteriorWalls,
+            topologyInputs.Count,
+            grid.Cols,
+            grid.Rows);
+
+        return new PerimeterFindResult(perimeter, grid, topology);
     }
 
 
@@ -71,6 +77,98 @@ public static class PerimeterElementFinder
 
         grid.RunFloodFill();
         return grid;
+    }
+
+    private static HashSet<ElementId> CollectFloodCandidates(IReadOnlyList<Footprint> footprints, GridFloodFill grid)
+    {
+        var candidates = new HashSet<ElementId>();
+
+        foreach (Footprint footprint in footprints)
+        {
+            if (!candidates.Contains(footprint.Element.Id)
+                && grid.IsSegmentOutside(footprint.Start, footprint.End, footprint.HalfWidth))
+            {
+                candidates.Add(footprint.Element.Id);
+            }
+        }
+
+        return candidates;
+    }
+
+    private static List<TopologyInputSegment> BuildTopologyInputs(IReadOnlyList<Footprint> footprints, HashSet<ElementId> floodCandidates)
+    {
+        var inputs = new List<TopologyInputSegment>();
+
+        foreach (Footprint footprint in footprints)
+        {
+            if (footprint.Element is not Wall wall)
+            {
+                continue;
+            }
+
+            double dx = footprint.End.X - footprint.Start.X;
+            double dy = footprint.End.Y - footprint.Start.Y;
+
+            if ((dx * dx) + (dy * dy) < 1e-18)
+            {
+                continue;
+            }
+
+            var segment = new TopologySegment(
+                GetRawElementId(wall.Id),
+                new TopologyPoint(footprint.Start.X, footprint.Start.Y),
+                new TopologyPoint(footprint.End.X, footprint.End.Y),
+                new TopologyPoint(-dy, dx),
+                footprint.HalfWidth);
+            inputs.Add(new TopologyInputSegment(segment, floodCandidates.Contains(wall.Id)));
+        }
+
+        return inputs;
+    }
+
+    private static TopologyBuildResult? BuildTopology(IReadOnlyList<TopologyInputSegment> inputs, GridFloodFill grid)
+    {
+        if (inputs.Count < 3)
+        {
+            return null;
+        }
+
+        var options = new TopologyBuildOptions(
+            UnitManager.MmToFoot(PlanDimensionThresholds.ContourVertexMergeMm),
+            UnitManager.MmToFoot(PlanDimensionThresholds.ContourGapBridgeMm),
+            grid.CellSize);
+        return TopologyBuilder.Build(
+            inputs,
+            options,
+            (point, normal, halfWidth) =>
+            {
+                double offset = grid.ProbeOffset(halfWidth);
+                double x = point.X + (normal.X * offset);
+                double y = point.Y + (normal.Y * offset);
+                return grid.IsOutside(x, y);
+            });
+    }
+
+    private static List<Element> SelectPerimeterElements(IList<Element> elements, HashSet<ElementId> floodCandidates, TopologyBuildResult? topology)
+    {
+        HashSet<long>? exteriorWallIds = topology?.ExteriorCycle is null
+            ? null
+            : [.. topology.ExteriorCycle.Edges.Select(static edge => edge.Segment.SourceId)];
+        var perimeter = new List<Element>();
+
+        foreach (Element element in elements)
+        {
+            bool selected = element is Wall wall && exteriorWallIds is not null
+                ? exteriorWallIds.Contains(GetRawElementId(wall.Id))
+                : floodCandidates.Contains(element.Id);
+
+            if (selected)
+            {
+                perimeter.Add(element);
+            }
+        }
+
+        return perimeter;
     }
 
     private static bool TryCollectGeometry(IList<Element> elements, out List<Footprint> footprints)
@@ -124,46 +222,11 @@ public static class PerimeterElementFinder
         }
     }
 
-    private static bool IsSegmentOutside(Footprint fp, GridFloodFill grid)
-    {
-        double dx = fp.End.X - fp.Start.X;
-        double dy = fp.End.Y - fp.Start.Y;
-        double lengthSq = (dx * dx) + (dy * dy);
-
-        double off = grid.ProbeOffset(fp.HalfWidth);
-
-        if (lengthSq < 1e-18)
-        {
-            double cx = fp.Start.X;
-            double cy = fp.Start.Y;
-
-            return grid.IsOutside(cx + off, cy)
-                || grid.IsOutside(cx - off, cy)
-                || grid.IsOutside(cx, cy + off)
-                || grid.IsOutside(cx, cy - off);
-        }
-
-        double length = Math.Sqrt(lengthSq);
-        double nx = -dy / length * off;
-        double ny = dx / length * off;
-        int samples = Math.Max(1, (int)(length / grid.CellSize));
-        double startX = fp.Start.X;
-        double startY = fp.Start.Y;
-
-        for (int k = 0; k < samples; k++)
-        {
-            double t = (k + 0.5) / samples;
-            double px = startX + (dx * t);
-            double py = startY + (dy * t);
-
-            if (grid.IsOutside(px + nx, py + ny) || grid.IsOutside(px - nx, py - ny))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
+    private static long GetRawElementId(ElementId id) =>
+#if NET5_0_OR_GREATER || REVIT2024
+        id.Value;
+#else
+        id.IntegerValue;
+#endif
 
 }
