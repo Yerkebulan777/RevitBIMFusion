@@ -37,4 +37,4 @@ jobs:
       - name: Qodana Scan
         uses: JetBrains/qodana-action@v2026.1
         with:
-          args: --baseline qodana-baseline.json --property=Configuration=Debug.R25
+          args: --baseline qodana-baseline.json --configuration Debug.R25 --env EnableWindowsTargeting=true
