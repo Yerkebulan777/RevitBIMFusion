@@ -44,4 +44,4 @@ dotnet:
   build: |
     dotnet build -c Debug.R25 --no-restore -p:EnableWindowsTargeting=true -p:LaunchRevit=false -p:DeployAddin=false -p:DeployRevitAddin=false
 
-failThreshold: 500
+failThreshold: 0
