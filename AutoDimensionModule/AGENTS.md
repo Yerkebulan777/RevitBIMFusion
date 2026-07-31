@@ -11,12 +11,17 @@ Ribbon command: selects exterior perimeter elements, creates perimeter dimension
 Core/PlanDimensionCoordinator.cs     — orchestration: pipeline only
 Core/PlanDimensionOptions.cs         — CreatePerimeter/RoomDimensions, UseDebugLines
 Core/PlanDimensionThresholds.cs      — пороги merge/offset (мм);
+                                       PerimeterGridCellMm / PerimeterMinFacadeLengthMm /
+                                       PerimeterFacadeRatio — отбор периметра по flood;
                                        ContourVertexMergeMm — допуск геометрического контакта осей
                                        (не глобальный distance snap и не EndpointGapMm);
                                        ContourGapBridgeMm — безопасный мост через проём в кольце
 Services/PlanViewElementCollector.cs — view perimeter elements (incl. hidden)
-Services/PerimeterElementFinder.cs — единый поиск: тесселляция всех кривых стен → grid/flood evidence →
-                                       GeometryUtils; возвращает PerimeterFindResult
+Services/PerimeterElementFinder.cs — единый поиск: тесселляция → grid/flood-primary
+                                       (IsExposedEnough: ось <500 мм целиком, иначе ≥500 мм И
+                                       ≥PerimeterFacadeRatio); topology ExteriorCycle — только
+                                       fallback при outside>0 и debug-контур; точечные колонны —
+                                       IsSegmentOutside
 Services/PerimeterFindResult.cs    — выбранные элементы + grid (RevitUtils.Helpers.GridFloodFill) + один переиспользуемый TopologyBuildResult
 Services/WallCollinearClusterer.cs   — collinear clusters периметра (шаг 1b); сторона здания — grid, центроид = fallback
 Services/PerimeterDimensionService.cs — NewDimension по наружным граням (шаг 1c) /

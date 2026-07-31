@@ -41,7 +41,8 @@ public sealed class GridFloodFill
     public int Rows { get; }
     public double CellSize => 1.0 / _invCell;
 
-    public double StampHalfWidth(double halfWidthFt) => Math.Max(halfWidthFt, CellSize * 0.5);
+    /// <summary>Минимум — целая ячейка: пол-ячейки течёт на диагонали при 4-связном flood.</summary>
+    public double StampHalfWidth(double halfWidthFt) => Math.Max(halfWidthFt, CellSize);
 
     private (int I, int J) Snap(double x, double y) => (
         (int)Math.Floor((x - _originX) * _invCell),
@@ -291,7 +292,7 @@ public sealed class GridFloodFill
         queue.Enqueue(index);
     }
 
-    /// <summary>Отступ пробы от оси элемента: полтолщины (не меньше половины ячейки) + ячейка.</summary>
+    /// <summary>Отступ пробы от оси: раздутый штамп + ячейка, чтобы центр пробной ячейки вышел из собственного штампа.</summary>
     public double ProbeOffset(double halfWidthFt) => StampHalfWidth(halfWidthFt) + CellSize;
 
     /// <summary>Проверяет, связана ли хотя бы одна сторона сегмента с наружной областью.</summary>
@@ -310,10 +311,27 @@ public sealed class GridFloodFill
                 || IsOutside(start.X, start.Y - offset);
         }
 
+        (double plus, double minus) = MeasureOutsideLength(start, end, halfWidthFt);
+        return plus > 0 || minus > 0;
+    }
+
+    /// <summary>Длина сегмента, смотрящая наружу, отдельно по левой и правой стороне.</summary>
+    public (double Plus, double Minus) MeasureOutsideLength(XYZ start, XYZ end, double halfWidthFt)
+    {
+        double dx = end.X - start.X;
+        double dy = end.Y - start.Y;
+        double lengthSq = (dx * dx) + (dy * dy);
+
+        if (lengthSq < 1e-18)
+        {
+            return (0, 0);
+        }
+
         double length = Math.Sqrt(lengthSq);
         XYZ side = new(-dy / length, dx / length, 0);
-        (int plus, int minus) = CountOutsideSamples(start, end, halfWidthFt, side, length);
-        return plus > 0 || minus > 0;
+        (int plus, int minus, int samples) = CountOutsideSamples(start, end, halfWidthFt, side, length);
+        double perSample = length / samples;
+        return (plus * perSample, minus * perSample);
     }
 
     /// <summary>Голосование за сторону «снаружи» для стены; не-прямая ось → 0 (fallback у вызывающего).</summary>
@@ -325,7 +343,7 @@ public sealed class GridFloodFill
     /// <summary>Голосование за сторону «снаружи»: +1 за пробу вдоль side, попавшую наружу, −1 за противоположную, 0 — обе стороны внутри.</summary>
     private int VoteOutsideSide(Line axis, double halfWidthFt, XYZ side)
     {
-        (int plus, int minus) = CountOutsideSamples(
+        (int plus, int minus, int _) = CountOutsideSamples(
             axis.GetEndPoint(0),
             axis.GetEndPoint(1),
             halfWidthFt,
@@ -334,7 +352,7 @@ public sealed class GridFloodFill
         return plus - minus;
     }
 
-    private (int Plus, int Minus) CountOutsideSamples(
+    private (int Plus, int Minus, int Samples) CountOutsideSamples(
         XYZ start,
         XYZ end,
         double halfWidthFt,
@@ -363,7 +381,7 @@ public sealed class GridFloodFill
             }
         }
 
-        return (plus, minus);
+        return (plus, minus, samples);
     }
 
     public bool IsOutside(double x, double y)

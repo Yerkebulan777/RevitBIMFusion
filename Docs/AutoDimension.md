@@ -46,8 +46,8 @@ flowchart LR
 
 | Источник | В периметр (выделение) | В grid/flood-fill |
 |----------|------------------------|-------------------|
-| `OST_Walls`, `OST_StructuralColumns`, `OST_StructuralFraming` на виде (в т.ч. скрытые) | стены — по `SourceId` выбранного topology-цикла; прочие элементы — по flood-fill | футпринт (axis ± halfWidth / точка ± 150 мм) |
-| `OST_RoomSeparationLines` на виде (в т.ч. скрытые) | только если хотя бы одна проба «снаружи» (типичные внутренние линии — нет) | `LocationCurve`, `halfWidth = 0` → `StampHalfWidth` ≥ 150 мм |
+| `OST_Walls`, `OST_StructuralColumns`, `OST_StructuralFraming` на виде (в т.ч. скрытые) | по flood-fill + пороги; стены дополнительно — topology fallback | футпринт (axis ± halfWidth / точка ± 150 мм) |
+| `OST_RoomSeparationLines` на виде (в т.ч. скрытые) | по flood-fill + пороги (типичные внутренние линии — нет) | `LocationCurve`, `halfWidth = 0` → `StampHalfWidth` ≥ 300 мм |
 
 ## Шаг 1 — периметр (`PerimeterElementFinder` + `GridFloodFill`)
 
@@ -56,22 +56,26 @@ Grid + flood-fill «снаружи». Периметрная стена отли
 в замкнутую комнату — недостижима flood-fill. Корректно для **любой формы здания**
 (L/П, балкон, двор) без специальной обработки формы.
 
+**Основной отбор — flood-primary**, не `ExteriorCycle`. Topology-цикл нужен для debug-контура и
+узкого добора недоэкспонированных фасадных стен.
+
 1. Любой элемент с `LocationCurve` (прямая, дуга, сплайн) — `Curve.Tessellate()` в отрезки оси; для `Wall` добавляется `wall.Width`. Каркас и линии разделения помещений (`OST_RoomSeparationLines`) — `halfWidth = 0`.
 2. Колонны (`FamilyInstance`/`LocationPoint`, без `SuperComponent`) — `LocationPoint` + фиксированный радиус `ColumnHalfWidthMm` = **150 мм** (≈ типичная колонна 250 мм + запас на grid 150 мм).
-3. Bounding box всех футпринтов → целочисленная сетка шага `GridMm` = **300 мм**, с отступом `MarginMm` = **1000 мм** (граница сетки гарантированно «снаружи»).
-4. Отметить занятыми ячейки футпринтов: **дистанция-до-отрезка** (капсула), не axis-aligned bbox — иначе диагональная стена раздувается до ×√2. `halfWidth` поднимается минимум до половины ячейки (`StampHalfWidth`), поэтому тонкие/безтолщинные стены тоже запечатывают grid.
+3. Bounding box всех футпринтов → целочисленная сетка шага `PerimeterGridCellMm` = **300 мм**, с отступом `MarginMm` = **1000 мм** (граница сетки гарантированно «снаружи»).
+4. Отметить занятыми ячейки футпринтов: **дистанция-до-отрезка** (капсула), не axis-aligned bbox — иначе диагональная стена раздувается до ×√2. `halfWidth` поднимается минимум до **целой** ячейки (`StampHalfWidth`), поэтому тонкие/безтолщинные стены тоже запечатывают grid.
 5. **BFS flood-fill** с границы сетки по 4-соседям через свободные ячейки → «снаружи». Замкнутые карманы недостижимы → «внутри». Порога по площади нет: «снаружи» — только достижимость от границы сетки.
-6. Пробы «снаружи» по всей длине оси создают `IsPerimeterCandidate` для каждого тесселированного
-   отрезка стены: `axis(t) ± n × (StampHalfWidth + GridMm)`. Это evidence для topology, а не
-   окончательное включение всей стены.
-7. Все отрезки всех стен передаются в `TopologyBuilder`. После planar noding, удаления degree-1
-   ветвей и graph bridges выбирается циклическая компонента с наибольшей абсолютной площадью;
-   стены периметра определяются по `SourceId` её рёбер. Только если замкнутый цикл не найден,
-   используется прежний flood-fill fallback.
-8. Колонны/фрейминг/линии разделения остаются flood-кандидатами: элемент выбирается, если проба
-   от точки/оси попала в «снаружи». Dimension — только `Wall`.
+6. Пробы «снаружи» по обеим сторонам оси (`MeasureOutsideLength`: `axis(t) ± n × ProbeOffset`)
+   суммируются **по элементу**. Элемент с длиной оси попадает в периметр по `IsExposedEnough`:
+   для оси короче `PerimeterMinFacadeLengthMm` (**500 мм**) — нужна вся длина; для длиннее —
+   ≥500 мм **и** ≥`PerimeterFacadeRatio` (**0.5**) доли оси. Точечные колонны — любая наружная
+   проба (`IsSegmentOutside`).
+7. Все отрезки стен передаются в `TopologyBuilder` (debug-контур). Стена, не прошедшая пороги,
+   но входящая в `ExteriorCycle` и имеющая `outside > 0`, добавляется как `topologyConfirmed`.
+   Нулевое flood-свидетельство topology не восстанавливает. Dimension — только `Wall`.
 
 `WallType.Function` не используется.
+
+Спека: [`2026-07-31-perimeter-flood-primary-design.md`](superpowers/specs/2026-07-31-perimeter-flood-primary-design.md).
 
 ## Шаг 1b–1c — размеры периметра
 
@@ -85,8 +89,9 @@ Grid + flood-fill «снаружи». Периметрная стена отли
 **Сторона «наружу» (шаг 1c, `ResolveOutwardAxis`).** Критерий — **flood-fill сетка шага 1**
 (`PerimeterElementFinder` отдаёт её в `PerimeterFindResult.Grid`), **не** `Wall.Orientation` и **не**
 центроид. `GridFloodFill.VoteOutsideSide` пробует обе стороны стены **в тех же точках, по которым
-`IsSegmentOutside` отбирал её в периметр** (шаг вдоль оси = ячейка `GridMm`, отступ
-`ProbeOffset` = `StampHalfWidth + GridMm`): +1 за попадание в «снаружи» по `candidate`, −1 за
+`MeasureOutsideLength` / `IsExposedEnough` отбирали её в периметр** (шаг вдоль оси = ячейка
+`PerimeterGridCellMm`, отступ `ProbeOffset` = `StampHalfWidth + CellSize`): +1 за попадание
+в «снаружи» по `candidate`, −1 за
 противоположную сторону; знак суммы по стенам сегмента — направление offset-а. Совпадение точек
 с отбором периметра гарантирует, что у прошедшей отбор стены голос ненулевой (фиксированные доли
 `t` этого не давали: короткая стена между примыкающими уходила в fallback).
@@ -289,8 +294,9 @@ R19/R23/R26 и ручная Revit-приёмка. Production-путь `Perimeter
 - `OST_RoomSeparationLines` участвуют в grid (как `LocationCurve`, `halfWidth = 0`); в выделение попадают только линии с пробой «снаружи». Элементы из связей не собираются.
 - Кривые стены тесселируются и участвуют в topology-контуре и debug-фасаде; production dimension
   по ним по-прежнему создаёт цепочки только для прямых `Line` (дуги пока пропуск).
-- **Стена, обе стороны которой смотрят в замкнутое пространство, периметром не считается** — следствие топологического инварианта (лоджия/атриум/двор, запечатанный витражом).
-- `GridMm` = 300 мм; на планах >100 м может понадобиться адаптивный шаг. 4-связность BFS оставляет тонкие диагональные щели «внутри».
+- **Стена, обе стороны которой смотрят в замкнутое пространство, периметром не считается** — следствие flood-fill инварианта (лоджия/атриум/двор, запечатанный витражом).
+- Незамкнутая модель (разрыв в наружном контуре шире `PerimeterGridCellMm`) даёт протечку flood-fill внутрь: в периметр попадёт много внутренних стен. Признак в логе — `elements` сопоставимо с общим числом стен вида; пороги 500/0.5 снижают локальные ложные срабатывания, но не спасают при полной заливке этажа.
+- `PerimeterGridCellMm` = 300 мм; на планах >100 м может понадобиться адаптивный шаг. Минимальная полу-толщина штампа в одну ячейку снижает протечки диагональных стен при 4-связном BFS.
 
 ## Известные дефекты
 
@@ -379,7 +385,9 @@ flood-fill evidence: он сохраняет топологию стыков и 
 ## Диагностика
 
 - Пропуски на виде → скрытые стены в логе `PlanViewElementCollector`, crop box отключён.
-- Ложные interior/exterior → `MarginMm`/`GridMm` или «Известные дефекты» выше.
+- Ложные interior/exterior → `MarginMm`/`PerimeterGridCellMm` или «Известные дефекты» выше.
+- `Perimeter classification`: `selected`, `absoluteRejected`/`ratioRejected`, `topologyConfirmed=[…]`.
+- `Perimeter collector`: `floodWalls` vs `exteriorWalls` — расхождение говорит о качестве topology-цикла, но периметр больше не равен циклу.
 - `Шаг 2a: помещений=0` → помещения не на `view.GenLevel`, либо неразмещены/Not Enclosed (`Area == 0`).
 - Некорректные/лишние линии → «Запланированные исправления», чеклист; лог `Цепочка #i: refs=…`.
 - `refs<2` в `Пропуск:` → P0: выбор грани; P1: кривые стены / линии разделения.
@@ -392,6 +400,9 @@ flood-fill evidence: он сохраняет топологию стыков и 
 |-----------|----------|------------|
 | `FinishBoundaryMergeMm` | 300 | merge finish-границ и отладочных линий (Δperp + gap) |
 | `PerimeterCollinearGapMm` | 200 | разрыв вдоль оси между стенами одного направления |
+| `PerimeterGridCellMm` | 300 | шаг flood-fill сетки |
+| `PerimeterMinFacadeLengthMm` | 500 | min наружная длина оси для попадания в периметр |
+| `PerimeterFacadeRatio` | 0.5 | min доля оси (для осей длиннее 500 мм), открытая наружу |
 | `PerimeterFacadeToleranceMm` | 500 | max &#124;Δperp&#124; наружных граней в одном сегменте периметра |
 | `PerimeterOffsetMm` | 1000 | отступ только production dimension-цепочки периметра наружу от фасадных граней; debug-контур не смещается |
 | `OffsetLineMergeMm` | 500 | зарезервировано: повторный merge offset-цепочек (план ~1000 мм, см. backlog) |
@@ -413,7 +424,9 @@ flood-fill evidence: он сохраняет топологию стыков и 
 
 | Константа | Значение | Где |
 |-----------|----------|-----|
-| `GridMm` | 300 мм | шаг сетки (`PerimeterElementFinder`) |
+| `PerimeterGridCellMm` | 300 мм | шаг сетки (`PlanDimensionThresholds` / `PerimeterElementFinder`) |
+| `PerimeterMinFacadeLengthMm` | 500 мм | min наружная длина оси для периметра |
+| `PerimeterFacadeRatio` | 0.5 | min доля оси (для осей длиннее 500 мм), открытая наружу |
 | `ColumnHalfWidthMm` | 150 мм | штамп колонны (`LocationPoint` ± радиус) |
 | `MarginMm` | 1000 мм | отступ bbox (`GridFloodFill.Build`) |
 | `UseDebugLines` | `true` (default) | debug: периметр — красный замкнутый контур; комнаты — HSV `DetailLine`; `false` → `CreateChains` (`NewDimension`). Выбор в `AutoDimensiondHandler` (`Default`/`Production`) |
