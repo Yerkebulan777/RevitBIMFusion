@@ -11,7 +11,7 @@ internal static class PerimeterContourBuilder
     private const double GeometryEpsilon = 1e-9;
     private const double IntersectionTolerance = 1e-7;
 
-    internal sealed record GraphStats(int CandidateWalls, int SourceWalls, int SourceSegments, TopologyStats Topology, int FacadeAxisFallbacks);
+    internal sealed record GraphStats(TopologyStats Topology, int FacadeAxisFallbacks);
 
     internal enum ContourGeometry
     {
@@ -33,15 +33,10 @@ internal static class PerimeterContourBuilder
         if (topology?.ExteriorCycle is null)
         {
             TopologyStats stats = topology?.Stats ?? TopologyStats.Empty;
-            LogMissingExteriorCycle(stats, perimeter.SourceSegments, logger);
+            LogMissingExteriorCycle(stats, logger);
             return new BuildResult(
                 [],
-                new GraphStats(
-                    perimeter.FloodCandidateWalls,
-                    perimeter.SourceWalls,
-                    perimeter.SourceSegments,
-                    stats,
-                    0),
+                new GraphStats(stats, 0),
                 0,
                 ContourGeometry.None);
         }
@@ -54,12 +49,7 @@ internal static class PerimeterContourBuilder
             view,
             vertexTolerance,
             logger);
-        var graphStats = new GraphStats(
-            perimeter.FloodCandidateWalls,
-            perimeter.SourceWalls,
-            perimeter.SourceSegments,
-            topology.Stats,
-            axisFallbacks);
+        var graphStats = new GraphStats(topology.Stats, axisFallbacks);
 
         if (IsValidContour(facadeContour, vertexTolerance))
         {
@@ -80,11 +70,10 @@ internal static class PerimeterContourBuilder
 
     private static XYZ ToXyz(TopologyPoint point) => new(point.X, point.Y, 0);
 
-    private static void LogMissingExteriorCycle(TopologyStats stats, int sourceSegments, ILogger? logger)
+    private static void LogMissingExteriorCycle(TopologyStats stats, ILogger? logger)
     {
         logger?.LogWarning(
-            "Контур периметра: внешний замкнутый цикл не найден — сегментов={Segments}, пересечений={Intersections}, контактов={Contacts}, контактовОтклонено={RejectedContacts}, дублей={Duplicates}, мостов={Bridged}, deg1доPrune={Degree1}, ветвей={Pruned}, graphBridges={GraphBridges}, граней={Faces}, компонент={Components}, gridРасхождений={GridDisagreements}",
-            sourceSegments,
+            "Контур периметра: внешний замкнутый цикл не найден — пересечений={Intersections}, контактов={Contacts}, контактовОтклонено={RejectedContacts}, дублей={Duplicates}, мостов={Bridged}, deg1доPrune={Degree1}, ветвей={Pruned}, graphBridges={GraphBridges}, граней={Faces}, компонент={Components}, gridРасхождений={GridDisagreements}",
             stats.PlanarIntersections,
             stats.AcceptedContacts,
             stats.RejectedContacts,

@@ -41,7 +41,7 @@ public static class PerimeterDimensionService
             logger?.LogWarning("Контур периметра: flood-fill сетка недоступна");
             var empty = new PerimeterContourBuilder.BuildResult(
                 [],
-                new PerimeterContourBuilder.GraphStats(0, 0, 0, AutoDimensionTopology.TopologyStats.Empty, 0),
+                new PerimeterContourBuilder.GraphStats(AutoDimensionTopology.TopologyStats.Empty, 0),
                 0,
                 PerimeterContourBuilder.ContourGeometry.None);
             LogDebugContourSummary(empty, 0, logger);
@@ -153,10 +153,7 @@ public static class PerimeterDimensionService
     {
         AutoDimensionTopology.TopologyStats topology = result.Graph.Topology;
         logger?.LogInformation(
-            "Шаг 1c debug: красный контур — кандидатов={Candidates}, стен={Walls}, сегментов={Segments}, пересечений={Intersections}, контактов={Contacts}, контактовОтклонено={RejectedContacts}, дублей={Duplicates}, мостов={Bridged}, ветвей={Pruned}, graphBridges={GraphBridges}, граней={Faces}, компонент={Components}, gridРасхождений={GridDisagreements}, фасадFallback={FacadeFallbacks}, сторон={Sides}, geometry={Geometry}, нарисовано={Drawn}/{Total}",
-            result.Graph.CandidateWalls,
-            result.Graph.SourceWalls,
-            result.Graph.SourceSegments,
+            "Шаг 1c debug: красный контур — пересечений={Intersections}, контактов={Contacts}, контактовОтклонено={RejectedContacts}, дублей={Duplicates}, мостов={Bridged}, ветвей={Pruned}, graphBridges={GraphBridges}, граней={Faces}, компонент={Components}, gridРасхождений={GridDisagreements}, фасадFallback={FacadeFallbacks}, сторон={Sides}, geometry={Geometry}, нарисовано={Drawn}/{Total}",
             topology.PlanarIntersections,
             topology.AcceptedContacts,
             topology.RejectedContacts,

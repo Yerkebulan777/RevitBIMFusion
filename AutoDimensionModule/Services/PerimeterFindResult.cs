@@ -7,7 +7,4 @@ namespace AutoDimensionModule.Services;
 public sealed record PerimeterFindResult(
     List<Element> Elements,
     GridFloodFill? Grid,
-    TopologyBuildResult? Topology,
-    int FloodCandidateWalls,
-    int SourceWalls,
-    int SourceSegments);
+    TopologyBuildResult? Topology);

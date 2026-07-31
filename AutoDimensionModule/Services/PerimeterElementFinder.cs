@@ -20,7 +20,7 @@ public static class PerimeterElementFinder
         if (!TryCollectGeometry(elements, out List<Footprint> footprints))
         {
             logger?.LogInformation("Perimeter collector: 0 (no geometry collected)");
-            return new PerimeterFindResult([], null, null, 0, 0, 0);
+            return new PerimeterFindResult([], null, null);
         }
 
         GridFloodFill grid = BuildGrid(footprints, _gridCellSize);
@@ -28,7 +28,8 @@ public static class PerimeterElementFinder
         List<TopologyInputSegment> topologyInputs = BuildTopologyInputs(footprints, floodCandidates);
         TopologyBuildResult? topology = BuildTopology(topologyInputs, grid);
         List<Element> perimeter = SelectPerimeterElements(elements, floodCandidates, topology);
-        int floodCandidateWalls = CountCandidateWalls(elements, floodCandidates);
+        int floodCandidateWalls = elements.Count(element =>
+            element is Wall && floodCandidates.Contains(element.Id));
         int sourceWalls = topologyInputs
             .Select(static input => input.Segment.SourceId)
             .Distinct()
@@ -48,13 +49,7 @@ public static class PerimeterElementFinder
             grid.Cols,
             grid.Rows);
 
-        return new PerimeterFindResult(
-            perimeter,
-            grid,
-            topology,
-            floodCandidateWalls,
-            sourceWalls,
-            topologyInputs.Count);
+        return new PerimeterFindResult(perimeter, grid, topology);
     }
 
 
@@ -173,21 +168,6 @@ public static class PerimeterElementFinder
         }
 
         return perimeter;
-    }
-
-    private static int CountCandidateWalls(IEnumerable<Element> elements, HashSet<ElementId> floodCandidates)
-    {
-        int count = 0;
-
-        foreach (Element element in elements)
-        {
-            if (element is Wall && floodCandidates.Contains(element.Id))
-            {
-                count++;
-            }
-        }
-
-        return count;
     }
 
     private static bool TryCollectGeometry(IList<Element> elements, out List<Footprint> footprints)
