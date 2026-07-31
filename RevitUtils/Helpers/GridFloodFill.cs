@@ -5,6 +5,8 @@ namespace RevitUtils.Helpers;
 public sealed class GridFloodFill
 {
     private const double TraversalEpsilon = 1e-9;
+    private const double SampleCountEpsilon = 1e-9;
+    private const double ProbeCellClearanceFactor = 0.51;
     private const byte Free = 0;
     private const byte Occupied = 1;
     private const byte Outside = 2;
@@ -316,8 +318,9 @@ public sealed class GridFloodFill
         queue.Enqueue(index);
     }
 
-    /// <summary>Проба классификации: реальная полутолщина + ячейка (не по раздутому штампу — иначе перелетает соседние стены в плотной застройке/выступах). Всегда ≥ штампа.</summary>
-    public double ProbeOffset(double halfWidthFt) => halfWidthFt + CellSize;
+    /// <summary>Проба классификации: за раздутым штампом + чуть больше половины ячейки, чтобы центр пробной ячейки гарантированно вышел из собственного штампа.</summary>
+    public double ProbeOffset(double halfWidthFt) =>
+        StampHalfWidth(halfWidthFt) + (CellSize * ProbeCellClearanceFactor);
 
     /// <summary>Длина сегмента, смотрящая наружу, отдельно по левой и правой стороне.</summary>
     public (double Plus, double Minus, int Samples) MeasureOutsideLength(XYZ start, XYZ end, double halfWidthFt)
@@ -368,7 +371,7 @@ public sealed class GridFloodFill
         XYZ segment = end - start;
         double endInset = Math.Min(CellSize, samplingLength * 0.25);
         double usableLength = samplingLength - (2 * endInset);
-        int samples = Math.Max(1, (int)(usableLength / CellSize));
+        int samples = Math.Max(10, (int)Math.Floor((usableLength / CellSize) + SampleCountEpsilon));
         double startFraction = endInset / samplingLength;
         double usableFraction = usableLength / samplingLength;
         double offset = ProbeOffset(halfWidthFt);
