@@ -161,19 +161,13 @@ PlanViewElementCollector
 
 ## Тестирование
 
-Чистые тесты `AutoDimensionTopology.Tests` покрывают:
-
-1. Тесселированный круг с внутренними T-ветвями — внешний цикл состоит только из chord-сегментов окружности.
-2. Большой внешний прямоугольник и меньший внутренний звёздчатый цикл с большей суммарной длиной candidate-рёбер — выбирается прямоугольник по площади.
-3. Дуга, соединённая с прямыми стенами, — получается замкнутый цикл.
-4. Несколько внутренних ветвей на chord-сегментах — ветви удаляются.
-5. Перемешивание входных сегментов — результат детерминирован.
-6. Существующие тесты прямоугольника, вогнутого контура, gap bridge и внутренних циклов остаются без ослабления.
+Этот раздел заменён спецификацией
+`2026-07-31-perimeter-architecture-deepening-design.md`: test project удалён без замены,
+проверка выполняется сборками и ручной Revit-приёмкой.
 
 Проверка решения:
 
 ```powershell
-dotnet test AutoDimensionTopology.Tests\AutoDimensionTopology.Tests.csproj -c Release
 dotnet format whitespace RevitBIMFusion.sln --verify-no-changes --no-restore
 dotnet build RevitBIMFusion.sln -c Debug.R19
 dotnet build RevitBIMFusion.sln -c Debug.R23

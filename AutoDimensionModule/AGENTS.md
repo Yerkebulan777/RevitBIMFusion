@@ -32,8 +32,7 @@ Services/PerimeterContourBuilder.cs — debug-контур:
 AutoDimensionTopology/PlanarGraphBuilder.cs — чистая 2D-разбивка пересечений и контактов без Revit API
 AutoDimensionTopology/TopologyFaceFinder.cs — безопасные gap bridges, prune и выбор внешней half-edge грани
 AutoDimensionTopology/TopologyBuilder.cs — orchestration графа и поиска внешнего контура
-AutoDimensionTopology.Tests/TopologyBuilderTests.cs — сложные невыпуклые планы, внутренние ветви,
-                                                     внутренний цикл, ложный snap и детерминизм
+AutoDimensionTopology/PlanarContourBuilder.cs — чистые merge, corners и validation фасадного/осевого контура
 Services/DimensionChainWriter.cs     — shared NewDimension loop (perimeter + room)
 Services/RoomBoundaryCollector.cs    — rooms on level + finish boundaries (ExporterIFCUtils)
 Services/RoomBoundingFilter.cs       — WALL_ATTR_ROOM_BOUNDING по толщине стен до просчёта границ (шаг 1.5, Commit)

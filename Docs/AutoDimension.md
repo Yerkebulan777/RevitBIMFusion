@@ -260,8 +260,9 @@ Debug-контур периметра (`PerimeterContourBuilder`):
    При отсутствии контура отдельно рисуются доступные production dimension-линии.
 
 Детали алгоритма и границы модулей: [`Docs/superpowers/specs/2026-07-31-perimeter-planar-exterior-contour-design.md`](superpowers/specs/2026-07-31-perimeter-planar-exterior-contour-design.md).
-Чистый topology-модуль тестируется без Revit в `AutoDimensionTopology.Tests`; production-путь
-`PerimeterDimensionService.CreateChains` не зависит от него и не изменён.
+Автоматический test project topology удалён как неактуальный; обязательная проверка — сборки
+R19/R23/R26 и ручная Revit-приёмка. Production-путь `PerimeterDimensionService.CreateChains`
+не зависит от debug contour builder и не изменён.
 
 **Merge** (`RoomLineMerger` → `ParallelLineMerger.MergeTowardRoomSide` + `ResolveInnermostPerpOffset`):
 
@@ -436,7 +437,7 @@ flood-fill evidence: он сохраняет топологию стыков и 
 - [`AutoDimensionTopology/PlanarGraphBuilder.cs`](../AutoDimensionTopology/PlanarGraphBuilder.cs) — planar noding пересечений и контактных продолжений
 - [`AutoDimensionTopology/TopologyFaceFinder.cs`](../AutoDimensionTopology/TopologyFaceFinder.cs) — prune, graph bridges и выбор внешней half-edge грани
 - [`AutoDimensionTopology/TopologyBuilder.cs`](../AutoDimensionTopology/TopologyBuilder.cs) — orchestration чистой 2D-топологии
-- [`AutoDimensionTopology.Tests/TopologyBuilderTests.cs`](../AutoDimensionTopology.Tests/TopologyBuilderTests.cs) — сложные формы, внутренние ветви, внутренний цикл, ложный snap и детерминизм
+- [`AutoDimensionTopology/PlanarContourBuilder.cs`](../AutoDimensionTopology/PlanarContourBuilder.cs) — чистые merge, corners и validation фасадного/осевого контура
 - [`AutoDimensionModule/Services/GridFloodFill.cs`](../AutoDimensionModule/Services/GridFloodFill.cs)
 - [`AutoDimensionModule/Services/PlanViewElementCollector.cs`](../AutoDimensionModule/Services/PlanViewElementCollector.cs)
 - [`AutoDimensionModule/Services/RoomBoundaryCollector.cs`](../AutoDimensionModule/Services/RoomBoundaryCollector.cs)
