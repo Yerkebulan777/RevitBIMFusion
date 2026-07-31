@@ -41,7 +41,7 @@ public static class PerimeterDimensionService
             logger?.LogWarning("Контур периметра: flood-fill сетка недоступна");
             var empty = new PerimeterContourBuilder.BuildResult(
                 [],
-                new PerimeterContourBuilder.GraphStats(AutoDimensionTopology.TopologyStats.Empty, 0),
+                new PerimeterContourBuilder.GraphStats(GeometryUtils.TopologyStats.Empty, 0),
                 0,
                 PerimeterContourBuilder.ContourGeometry.None);
             LogDebugContourSummary(empty, 0, logger);
@@ -151,7 +151,7 @@ public static class PerimeterDimensionService
 
     private static void LogDebugContourSummary(PerimeterContourBuilder.BuildResult result, int drawn, ILogger? logger)
     {
-        AutoDimensionTopology.TopologyStats topology = result.Graph.Topology;
+        GeometryUtils.TopologyStats topology = result.Graph.Topology;
         logger?.LogInformation(
             "Шаг 1c debug: красный контур — пересечений={Intersections}, контактов={Contacts}, контактовОтклонено={RejectedContacts}, дублей={Duplicates}, мостов={Bridged}, ветвей={Pruned}, graphBridges={GraphBridges}, граней={Faces}, компонент={Components}, gridРасхождений={GridDisagreements}, фасадFallback={FacadeFallbacks}, сторон={Sides}, geometry={Geometry}, нарисовано={Drawn}/{Total}",
             topology.PlanarIntersections,

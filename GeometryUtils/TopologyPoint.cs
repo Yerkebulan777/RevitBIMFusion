@@ -1,4 +1,4 @@
-namespace AutoDimensionTopology;
+namespace GeometryUtils;
 
 /// <summary>Двумерная точка или вектор в единицах входной геометрии.</summary>
 public readonly struct TopologyPoint : IEquatable<TopologyPoint>

@@ -434,11 +434,11 @@ flood-fill evidence: он сохраняет топологию стыков и 
 - [`AutoDimensionModule/Models/PerimeterDimensionModels.cs`](../AutoDimensionModule/Models/PerimeterDimensionModels.cs)
 - [`AutoDimensionModule/Services/PerimeterDimensionService.cs`](../AutoDimensionModule/Services/PerimeterDimensionService.cs)
 - [`AutoDimensionModule/Services/PerimeterContourBuilder.cs`](../AutoDimensionModule/Services/PerimeterContourBuilder.cs) — Revit-adapter: готовая topology → локально смещённые прямые/кривые хорды → axis fallback
-- [`AutoDimensionTopology/PlanarGraphBuilder.cs`](../AutoDimensionTopology/PlanarGraphBuilder.cs) — planar noding пересечений и контактных продолжений
-- [`AutoDimensionTopology/TopologyFaceFinder.cs`](../AutoDimensionTopology/TopologyFaceFinder.cs) — prune, graph bridges и выбор внешней half-edge грани
-- [`AutoDimensionTopology/TopologyBuilder.cs`](../AutoDimensionTopology/TopologyBuilder.cs) — orchestration чистой 2D-топологии
-- [`AutoDimensionTopology/PlanarContourBuilder.cs`](../AutoDimensionTopology/PlanarContourBuilder.cs) — чистые merge, corners и validation фасадного/осевого контура
-- [`AutoDimensionModule/Services/GridFloodFill.cs`](../AutoDimensionModule/Services/GridFloodFill.cs)
+- [`GeometryUtils/PlanarGraphBuilder.cs`](../GeometryUtils/PlanarGraphBuilder.cs) — planar noding пересечений и контактных продолжений
+- [`GeometryUtils/TopologyFaceFinder.cs`](../GeometryUtils/TopologyFaceFinder.cs) — prune, graph bridges и выбор внешней half-edge грани
+- [`GeometryUtils/TopologyBuilder.cs`](../GeometryUtils/TopologyBuilder.cs) — orchestration чистой 2D-топологии
+- [`GeometryUtils/PlanarContourBuilder.cs`](../GeometryUtils/PlanarContourBuilder.cs) — чистые merge, corners и validation фасадного/осевого контура
+- [`RevitUtils/Helpers/GridFloodFill.cs`](../RevitUtils/Helpers/GridFloodFill.cs)
 - [`AutoDimensionModule/Services/PlanViewElementCollector.cs`](../AutoDimensionModule/Services/PlanViewElementCollector.cs)
 - [`AutoDimensionModule/Services/RoomBoundaryCollector.cs`](../AutoDimensionModule/Services/RoomBoundaryCollector.cs)
 - [`AutoDimensionModule/Services/RoomOffsetLineBuilder.cs`](../AutoDimensionModule/Services/RoomOffsetLineBuilder.cs)
@@ -446,5 +446,5 @@ flood-fill evidence: он сохраняет топологию стыков и 
 - [`RevitUtils/Helpers/WallFaceReferenceHelper.cs`](../RevitUtils/Helpers/WallFaceReferenceHelper.cs) — GetClosestFace (Building Coder)
 - [`RevitUtils/Helpers/ParallelLineMerger.cs`](../RevitUtils/Helpers/ParallelLineMerger.cs)
 - [`AutoDimensionModule/Services/DimensionChainWriter.cs`](../AutoDimensionModule/Services/DimensionChainWriter.cs)
-- [`AutoDimensionModule/Services/PlanDebugLineHelper.cs`](../AutoDimensionModule/Services/PlanDebugLineHelper.cs) — `DrawDebugLines`-механика: `TryDraw`, `GetRoomColor` (HSV-палитра), проекция на плоскость вида
+- [`RevitUtils/Helpers/PlanDebugLineHelper.cs`](../RevitUtils/Helpers/PlanDebugLineHelper.cs) — `DrawDebugLines`-механика: `TryDraw`, `GetRoomColor` (HSV-палитра), проекция на плоскость вида
 - [`AutoDimensionModule/Services/RoomDimensionService.cs`](../AutoDimensionModule/Services/RoomDimensionService.cs)

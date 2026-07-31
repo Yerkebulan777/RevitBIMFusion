@@ -1,4 +1,4 @@
-namespace AutoDimensionTopology;
+namespace GeometryUtils;
 
 /// <summary>Замкнутый цикл наружного контура.</summary>
 public sealed class TopologyCycle

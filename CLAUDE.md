@@ -54,7 +54,8 @@ dotnet build -c "Debug.R26"   # net8.0-windows
 | Project | Role |
 |---------|------|
 | `RevitBIMFusion` | Host: entry, ribbon, `AppServices` |
-| `CommonUtils` | Logging, filesystem |
+| `CommonUtils` | Logging, filesystem, простые Revit-free утилиты |
+| `GeometryUtils` | Чистая 2D-математика/топология (без Revit API) |
 | `RevitUtils` | Revit API helpers |
 | `ExportModule` | PDF/DWG/NWC/IFC/DATA |
 | `WorkerBridge` | TaskFile/ResultFile XML |
@@ -79,6 +80,7 @@ dotnet build -c "Debug.R26"   # net8.0-windows
 | Export | [`ExportModule/AGENTS.md`](ExportModule/AGENTS.md) | Processors, PDF invariants |
 | Worker | [`WorkerBridge/AGENTS.md`](WorkerBridge/AGENTS.md) | Contract flow, critical rules |
 | CommonUtils | [`CommonUtils/AGENTS.md`](CommonUtils/AGENTS.md) | Logging, filesystem |
+| GeometryUtils | [`GeometryUtils/AGENTS.md`](GeometryUtils/AGENTS.md) | 2D-топология, planar graph, contour |
 | RevitUtils | [`RevitUtils/AGENTS.md`](RevitUtils/AGENTS.md) | Helpers, constraints |
 | Dimension | [`AutoDimensionModule/AGENTS.md`](AutoDimensionModule/AGENTS.md) | Auto-dimension algorithm |
 
@@ -92,7 +94,7 @@ dotnet build -c "Debug.R26"   # net8.0-windows
 <!-- gitnexus:start -->
 # GitNexus — Code Intelligence
 
-This project is indexed by GitNexus as **RevitBIMFusion** (1436 symbols, 3178 relationships, 117 execution flows). Use the GitNexus MCP tools to understand code, assess impact, and navigate safely.
+This project is indexed by GitNexus as **RevitBIMFusion** (1850 symbols, 4408 relationships, 152 execution flows). Use the GitNexus MCP tools to understand code, assess impact, and navigate safely.
 
 > Index stale? Run `node .gitnexus/run.cjs analyze` from the project root — it auto-selects an available runner. No `.gitnexus/run.cjs` yet? `npx gitnexus analyze` (npm 11 crash → `npm i -g gitnexus`; #1939).
 

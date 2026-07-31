@@ -19,6 +19,7 @@ Revit-free infra: logging, filesystem, diagnostics. `HandlerRegistry` here (no R
 | `DirectoryLocator` | Export section paths (`PDF`/`DWG`/`NWC`/`IFC`/`DATA`), dir creation |
 | `FileCleaner` | Delete + age-based cleanup |
 | `FileValidator` | `VerifyFileWithRetry` — exists, non-empty, unlocked |
+| `FileHelper` | Move temp file → destination dir (overwrite) |
 
 ## Diagnostics / Helpers
 
@@ -26,6 +27,7 @@ Revit-free infra: logging, filesystem, diagnostics. `HandlerRegistry` here (no R
 |-------|---------|
 | `ErrorCollector` | StringBuilder error accumulator |
 | `StringHelper` | `GetSafeFileName`, `NormalizeLength`, Levenshtein |
+| `ErrorFormatter` | `FormatUserError` — exception → короткое user-facing сообщение (категория + место) |
 
 ## Logging
 

@@ -1,4 +1,4 @@
-namespace AutoDimensionTopology;
+namespace GeometryUtils;
 
 internal static class TopologyFaceFinder
 {
@@ -199,8 +199,8 @@ internal static class TopologyFaceFinder
         bool collinear = !bridge.IsZeroLength()
             && leftInward.Dot(bridge) < 0
             && rightInward.Dot(bridge) > 0
-            && DistanceToLine(right.Point, left.Point, leftInward) <= lineTolerance
-            && DistanceToLine(left.Point, right.Point, rightInward) <= lineTolerance;
+            && PlanarMath.DistanceToLine(right.Point, left.Point, leftInward) <= lineTolerance
+            && PlanarMath.DistanceToLine(left.Point, right.Point, rightInward) <= lineTolerance;
 
         return collinear
             && !IntersectsActiveEdge(graph, left, right, options.GeometryEpsilon)
@@ -220,7 +220,7 @@ internal static class TopologyFaceFinder
                 continue;
             }
 
-            if (SegmentsIntersect(left.Point, right.Point, edge.Start.Point, edge.End.Point, tolerance))
+            if (PlanarMath.SegmentsIntersect(left.Point, right.Point, edge.Start.Point, edge.End.Point, tolerance, tolerance))
             {
                 return true;
             }
@@ -628,58 +628,13 @@ internal static class TopologyFaceFinder
     private static TopologyPoint DirectionFrom(PlanarEdge edge, PlanarNode start) =>
         (edge.Other(start).Point - start.Point).Normalize();
 
-    private static double CalculateArea(IReadOnlyList<OrientedPlanarEdge> cycle)
-    {
-        double twiceArea = 0;
-
-        foreach (OrientedPlanarEdge edge in cycle)
-        {
-            twiceArea += (edge.Start.Point.X * edge.End.Point.Y) - (edge.End.Point.X * edge.Start.Point.Y);
-        }
-
-        return twiceArea * 0.5;
-    }
+    private static double CalculateArea(IReadOnlyList<OrientedPlanarEdge> cycle) =>
+        PlanarMath.SignedArea(cycle.Select(static edge => edge.Start.Point).ToList());
 
     private static double NormalizeAngle(double angle)
     {
         double fullTurn = Math.PI * 2;
         double normalized = angle % fullTurn;
         return normalized < 0 ? normalized + fullTurn : normalized;
-    }
-
-    private static double DistanceToLine(TopologyPoint point, TopologyPoint origin, TopologyPoint direction) =>
-        Math.Abs((point - origin).Cross(direction));
-
-    private static bool SegmentsIntersect(TopologyPoint leftStart, TopologyPoint leftEnd, TopologyPoint rightStart, TopologyPoint rightEnd, double tolerance)
-    {
-        TopologyPoint leftVector = leftEnd - leftStart;
-        TopologyPoint rightVector = rightEnd - rightStart;
-        double denominator = leftVector.Cross(rightVector);
-
-        if (Math.Abs(denominator) <= tolerance)
-        {
-            TopologyPoint direction = leftVector.Normalize();
-
-            if (DistanceToLine(rightStart, leftStart, direction) > tolerance)
-            {
-                return false;
-            }
-
-            double rightStartProjection = (rightStart - leftStart).Dot(direction);
-            double rightEndProjection = (rightEnd - leftStart).Dot(direction);
-            double overlapStart = Math.Max(0, Math.Min(rightStartProjection, rightEndProjection));
-            double overlapEnd = Math.Min(leftVector.Length, Math.Max(rightStartProjection, rightEndProjection));
-            return overlapStart <= overlapEnd + tolerance;
-        }
-
-        TopologyPoint delta = rightStart - leftStart;
-        double leftParameter = delta.Cross(rightVector) / denominator;
-        double rightParameter = delta.Cross(leftVector) / denominator;
-        double leftTolerance = tolerance / Math.Max(leftVector.Length, tolerance);
-        double rightTolerance = tolerance / Math.Max(rightVector.Length, tolerance);
-        return leftParameter >= -leftTolerance
-            && leftParameter <= 1 + leftTolerance
-            && rightParameter >= -rightTolerance
-            && rightParameter <= 1 + rightTolerance;
     }
 }

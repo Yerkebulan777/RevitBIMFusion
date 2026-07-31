@@ -1,5 +1,6 @@
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Architecture;
+using GeometryUtils;
 using Microsoft.Extensions.Logging;
 
 namespace RevitUtils.Helpers;
@@ -448,16 +449,7 @@ public static class GeometryHelper
             return 0;
         }
 
-        double area = 0;
-
-        for (int idx = 0; idx < polygon.Count; idx++)
-        {
-            XYZ current = polygon[idx];
-            XYZ next = polygon[(idx + 1) % polygon.Count];
-            area += (current.X * next.Y) - (next.X * current.Y);
-        }
-
-        return area / 2.0;
+        return PlanarMath.SignedArea(polygon.Select(static p => new TopologyPoint(p.X, p.Y)).ToList());
     }
 
 
@@ -1075,19 +1067,8 @@ public static class GeometryHelper
             return 0.0;
         }
 
-        // Формула Shoelace для расчёта площади многоугольника
-        double area = 0.0;
-        int n = vertices.Count;
-
-        for (int i = 0; i < n; i++)
-        {
-            XYZ current = vertices[i];
-            XYZ next = vertices[(i + 1) % n];
-
-            area += (current.X * next.Y) - (next.X * current.Y);
-        }
-
-        return Math.Abs(area) / 2.0;
+        double area = PlanarMath.SignedArea(vertices.Select(static v => new TopologyPoint(v.X, v.Y)).ToList());
+        return Math.Abs(area);
     }
 
     /// <summary>Рекурсивно суммирует объём всех Solid в геометрии (в футах³).</summary>

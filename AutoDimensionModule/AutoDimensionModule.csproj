@@ -10,7 +10,7 @@
     </ItemGroup>
 
     <ItemGroup>
-        <ProjectReference Include="..\AutoDimensionTopology\AutoDimensionTopology.csproj" />
+        <ProjectReference Include="..\GeometryUtils\GeometryUtils.csproj" />
         <ProjectReference Include="..\RevitUtils\RevitUtils.csproj"/>
     </ItemGroup>
 

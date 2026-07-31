@@ -1,4 +1,4 @@
-namespace AutoDimensionTopology;
+namespace GeometryUtils;
 
 /// <summary>Пороги и шаги построения topology-графа.</summary>
 public sealed class TopologyBuildOptions

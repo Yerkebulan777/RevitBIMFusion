@@ -3,7 +3,7 @@ using System.IO;
 using System.Reflection;
 using System.Security;
 
-namespace WorkerBridge.Services;
+namespace CommonUtils.Helpers;
 
 /// <summary>Формирует короткое, понятное пользователю сообщение об ошибке для Telegram.</summary>
 public static class ErrorFormatter

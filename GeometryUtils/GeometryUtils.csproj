@@ -2,8 +2,8 @@
 
     <PropertyGroup>
         <TargetFramework>netstandard2.0</TargetFramework>
-        <AssemblyName>AutoDimensionTopology</AssemblyName>
-        <RootNamespace>AutoDimensionTopology</RootNamespace>
+        <AssemblyName>GeometryUtils</AssemblyName>
+        <RootNamespace>GeometryUtils</RootNamespace>
     </PropertyGroup>
 
 </Project>

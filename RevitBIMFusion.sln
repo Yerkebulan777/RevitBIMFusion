@@ -38,7 +38,7 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Bridge", "Bridge", "{7E65E2
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "AutoDimensionModule", "AutoDimensionModule\AutoDimensionModule.csproj", "{8483E3A8-DAB5-4C93-B2DD-C8475918A195}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "AutoDimensionTopology", "AutoDimensionTopology\AutoDimensionTopology.csproj", "{8D35C543-5BBC-463B-84B2-0B1F261B5A40}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "GeometryUtils", "GeometryUtils\GeometryUtils.csproj", "{8D35C543-5BBC-463B-84B2-0B1F261B5A40}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution

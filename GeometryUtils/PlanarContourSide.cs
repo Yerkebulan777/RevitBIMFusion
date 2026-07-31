@@ -1,4 +1,4 @@
-namespace AutoDimensionTopology;
+namespace GeometryUtils;
 
 /// <summary>Опорная линия стороны плоского контура.</summary>
 public sealed record PlanarContourSide(

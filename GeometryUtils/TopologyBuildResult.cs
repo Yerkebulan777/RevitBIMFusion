@@ -1,4 +1,4 @@
-namespace AutoDimensionTopology;
+namespace GeometryUtils;
 
 /// <summary>Результат построения topology-контура.</summary>
 public sealed class TopologyBuildResult

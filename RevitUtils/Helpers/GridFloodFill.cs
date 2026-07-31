@@ -1,6 +1,6 @@
 using Autodesk.Revit.DB;
 
-namespace AutoDimensionModule.Services;
+namespace RevitUtils.Helpers;
 
 public sealed class GridFloodFill
 {

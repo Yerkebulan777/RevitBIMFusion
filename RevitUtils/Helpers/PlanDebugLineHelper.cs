@@ -1,7 +1,7 @@
 using Autodesk.Revit.DB;
 using Microsoft.Extensions.Logging;
 
-namespace AutoDimensionModule.Services;
+namespace RevitUtils.Helpers;
 
 /// <summary>Отладочные DetailLine на плане (общий helper — без дублирования в сервисах).</summary>
 public static class PlanDebugLineHelper

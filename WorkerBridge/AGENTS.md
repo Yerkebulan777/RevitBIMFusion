@@ -11,7 +11,6 @@ Commands/WorkerCommandHandler.cs     — orchestration (button + headless)
 Commands/TestExportCommandHandler.cs — interactive test: format + RVT pickers → temp TaskFile → WorkerCommandHandler
 Services/TaskFilePathResolver.cs     — REVITBIMFUSION_TASK_FILE + file picker
 Services/TaskFileBuilder.cs          — temp TaskFile XML for TestExportCommandHandler
-Services/ErrorFormatter.cs
 Core/Contracts.cs, XmlIo.cs, IBimTaskExecutor.cs
 Host: RevitBIMFusion/Infrastructure/Worker/TaskExecutor.cs
 ```

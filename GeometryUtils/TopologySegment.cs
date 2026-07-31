@@ -1,4 +1,4 @@
-namespace AutoDimensionTopology;
+namespace GeometryUtils;
 
 /// <summary>Прямолинейный наружный сегмент без зависимости от Revit API.</summary>
 public sealed class TopologySegment

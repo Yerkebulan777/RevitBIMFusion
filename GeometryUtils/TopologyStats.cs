@@ -1,4 +1,4 @@
-namespace AutoDimensionTopology;
+namespace GeometryUtils;
 
 /// <summary>Диагностические счётчики построения topology-графа.</summary>
 public sealed class TopologyStats

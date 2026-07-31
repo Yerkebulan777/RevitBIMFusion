@@ -2,7 +2,7 @@
 
 > [`STYLEGUIDE.md`](../STYLEGUIDE.md)
 
-Stateless Revit API helpers — **стабилизационный слой для Revit 2019–2026**.
+Stateless Revit API helpers — **стабилизационный слой для Revit 2019–2026**. Зависит от `CommonUtils` и `GeometryUtils` (чистая 2D-математика без Revit API — `GeometryHelper.ComputePolygonSignedArea`/`CalculatePolygonArea` делегируют в `GeometryUtils.PlanarMath.SignedArea`).
 
 ## Do Not Delete — Files or Methods
 
@@ -39,6 +39,8 @@ Legacy `RevitCommand`/`CommandContext` removed.
 | Families | `FamilyHelper`, `FamilyLoadOptions`, `ElementTypeHelper` |
 | Other | `CategoryHelper`, `LevelHelper`, `GroupHelper`, `LinkHelper`, `RevitWorksetHelper`, `TransactionHelper`, `CommandExecutionHelper`, `RevitFileHelper`, `FilePathHelper`, `UnitManager` |
 | Failures/Dialogs | `WarningSwallower`, `FailureService`, `RevitDialogMonitor`, `RevitDialogHandler` (legacy) |
+| Debug | `PlanDebugLineHelper` — DetailLine drawing (`TryDraw`) + различимые цвета помещений (`GetRoomColor`, golden-angle HSV) |
+| Grid/Flood-fill | `GridFloodFill` — occupancy grid + BFS flood-fill, DDA-трассировка, голосование стороны стены (`VoteOutsideSide`) |
 | Hosting | `AssemblyResolver` — **before** `AppServices.Initialize()` |
 
 ### PDF print pipeline

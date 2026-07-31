@@ -1,4 +1,4 @@
-namespace AutoDimensionTopology;
+namespace GeometryUtils;
 
 /// <summary>Геометрический сегмент и признак существующего периметра.</summary>
 public sealed class TopologyInputSegment

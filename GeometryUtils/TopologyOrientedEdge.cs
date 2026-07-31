@@ -1,4 +1,4 @@
-namespace AutoDimensionTopology;
+namespace GeometryUtils;
 
 /// <summary>Ребро topology-цикла с направлением обхода.</summary>
 public sealed class TopologyOrientedEdge

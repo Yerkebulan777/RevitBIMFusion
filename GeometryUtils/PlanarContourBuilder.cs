@@ -1,4 +1,4 @@
-namespace AutoDimensionTopology;
+namespace GeometryUtils;
 
 /// <summary>Строит и проверяет замкнутый контур по упорядоченным опорным линиям.</summary>
 public static class PlanarContourBuilder
@@ -136,7 +136,7 @@ public static class PlanarContourBuilder
                     continue;
                 }
 
-                if (SegmentsIntersect(leftStart, leftEnd, rightStart, rightEnd, IntersectionTolerance))
+                if (PlanarMath.SegmentsIntersect(leftStart, leftEnd, rightStart, rightEnd, GeometryEpsilon, IntersectionTolerance))
                 {
                     return true;
                 }
@@ -154,45 +154,9 @@ public static class PlanarContourBuilder
             && leftDirection.Dot(rightDirection) < 0;
     }
 
-    private static bool SegmentsIntersect(TopologyPoint leftStart, TopologyPoint leftEnd, TopologyPoint rightStart, TopologyPoint rightEnd, double tolerance)
-    {
-        TopologyPoint leftVector = leftEnd - leftStart;
-        TopologyPoint rightVector = rightEnd - rightStart;
-        double denominator = leftVector.Cross(rightVector);
-
-        if (Math.Abs(denominator) < GeometryEpsilon)
-        {
-            TopologyPoint direction = leftVector.Normalize();
-
-            if (DistanceToLine(rightStart, leftStart, direction) > tolerance)
-            {
-                return false;
-            }
-
-            double rightStartProjection = (rightStart - leftStart).Dot(direction);
-            double rightEndProjection = (rightEnd - leftStart).Dot(direction);
-            double overlapStart = Math.Max(0, Math.Min(rightStartProjection, rightEndProjection));
-            double overlapEnd = Math.Min(leftVector.Length, Math.Max(rightStartProjection, rightEndProjection));
-            return overlapStart <= overlapEnd + tolerance;
-        }
-
-        TopologyPoint delta = rightStart - leftStart;
-        double leftParameter = delta.Cross(rightVector) / denominator;
-        double rightParameter = delta.Cross(leftVector) / denominator;
-        double leftTolerance = tolerance / leftVector.Length;
-        double rightTolerance = tolerance / rightVector.Length;
-        return leftParameter >= -leftTolerance
-            && leftParameter <= 1 + leftTolerance
-            && rightParameter >= -rightTolerance
-            && rightParameter <= 1 + rightTolerance;
-    }
-
     private static bool IsFinite(TopologyPoint point) =>
         !double.IsNaN(point.X)
         && !double.IsNaN(point.Y)
         && !double.IsInfinity(point.X)
         && !double.IsInfinity(point.Y);
-
-    private static double DistanceToLine(TopologyPoint point, TopologyPoint origin, TopologyPoint direction) =>
-        Math.Abs((point - origin).Cross(direction));
 }

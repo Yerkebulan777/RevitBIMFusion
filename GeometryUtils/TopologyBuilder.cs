@@ -1,4 +1,4 @@
-namespace AutoDimensionTopology;
+namespace GeometryUtils;
 
 /// <summary>Строит внешний цикл из двумерных сегментов стен.</summary>
 public static class TopologyBuilder
