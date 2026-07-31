@@ -168,7 +168,8 @@ public sealed class TopologyBuilderTests
     [Fact]
     public void KeepsTessellatedCurvedShellAndRemovesInteriorBranches()
     {
-        List<TopologyInputSegment> segments = InputRegularPolygon(0, 5000, 5000, 4000, 32);
+        const long curvedWallId = 42;
+        List<TopologyInputSegment> segments = InputRegularPolygon(curvedWallId, 5000, 5000, 4000, 32);
         segments.Add(Input(100, 9000, 5000, 5000, 5000, false));
         segments.Add(Input(101, 5000, 9000, 5000, 5000, false));
 
@@ -176,7 +177,10 @@ public sealed class TopologyBuilderTests
 
         Assert.NotNull(result.ExteriorCycle);
         Assert.Equal(32, result.ExteriorCycle!.Edges.Count);
-        Assert.All(result.ExteriorCycle.Edges, edge => Assert.True(edge.Segment.SourceId < 32));
+        Assert.All(result.ExteriorCycle.Edges, edge => Assert.Equal(curvedWallId, edge.Segment.SourceId));
+        Assert.Equal([curvedWallId], result.ExteriorCycle.Edges
+            .Select(static edge => edge.Segment.SourceId)
+            .Distinct());
     }
 
     [Fact]
@@ -277,7 +281,7 @@ public sealed class TopologyBuilderTests
                 centerY + (Math.Sin(angle) * radius)));
         }
 
-        return InputPolygon(firstId, points);
+        return InputPolygonWithSharedSource(firstId, points);
     }
 
     private static List<TopologyInputSegment> InputPolygon(long firstId, IReadOnlyList<TopologyPoint> points)
@@ -289,6 +293,21 @@ public sealed class TopologyBuilderTests
             TopologyPoint start = points[index];
             TopologyPoint end = points[(index + 1) % points.Count];
             segments.Add(Input(firstId + index, start.X, start.Y, end.X, end.Y));
+        }
+
+        return segments;
+    }
+
+
+    private static List<TopologyInputSegment> InputPolygonWithSharedSource(long sourceId, IReadOnlyList<TopologyPoint> points)
+    {
+        var segments = new List<TopologyInputSegment>(points.Count);
+
+        for (int index = 0; index < points.Count; index++)
+        {
+            TopologyPoint start = points[index];
+            TopologyPoint end = points[(index + 1) % points.Count];
+            segments.Add(Input(sourceId, start.X, start.Y, end.X, end.Y));
         }
 
         return segments;

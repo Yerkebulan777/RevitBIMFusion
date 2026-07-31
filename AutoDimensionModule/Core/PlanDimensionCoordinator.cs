@@ -24,9 +24,9 @@ public sealed class PlanDimensionCoordinator(ILogger logger, PlanDimensionOption
 
         logger.LogInformation("Шаг 0: собрано элементов={Count}", collected.Count);
 
-        PerimeterFindResult perimeterResult = PerimeterElementFinder.FindPerimeterElements(collected, logger);
-        List<Element> perimeter = perimeterResult.Elements;
-        GridFloodFill? grid = perimeterResult.Grid;
+        PerimeterFindResult perimeterFindResult = PerimeterElementFinder.FindPerimeterElements(collected, logger);
+        List<Element> perimeter = perimeterFindResult.Elements;
+        GridFloodFill? grid = perimeterFindResult.Grid;
 
         logger.LogInformation("Шаг 1: периметр={Count}", perimeter.Count);
 
@@ -66,7 +66,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger, PlanDimensionOption
                     {
                         if (_options.UseDebugLines)
                         {
-                            _ = PerimeterDimensionService.DrawDebugLines(view, perimeterResult, collected, logger);
+                            _ = PerimeterDimensionService.DrawDebugLines(view, perimeterFindResult, collected, logger);
                         }
                         else
                         {

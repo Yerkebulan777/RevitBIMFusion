@@ -33,12 +33,17 @@ public static class PerimeterElementFinder
             .Select(static input => input.Segment.SourceId)
             .Distinct()
             .Count();
+        int exteriorWalls = topology?.ExteriorCycle?.Edges
+            .Select(static edge => edge.Segment.SourceId)
+            .Distinct()
+            .Count() ?? 0;
 
         logger?.LogInformation(
-            "Perimeter collector: elements={MatchedCount}, floodWalls={FloodWalls}, topologyWalls={TopologyWalls}, segments={Segments}, grid={Cols}x{Rows}",
+            "Perimeter collector: elements={MatchedCount}, floodWalls={FloodWalls}, sourceWalls={SourceWalls}, exteriorWalls={ExteriorWalls}, segments={Segments}, grid={Cols}x{Rows}",
             perimeter.Count,
             floodCandidateWalls,
             sourceWalls,
+            exteriorWalls,
             topologyInputs.Count,
             grid.Cols,
             grid.Rows);
