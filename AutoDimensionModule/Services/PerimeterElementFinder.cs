@@ -106,14 +106,19 @@ public static class PerimeterElementFinder
         double maxX = double.MinValue;
         double maxY = double.MinValue;
 
+        // Колонны штампуем с pad=CellSize: голый BBox уже реальных сечений (часто < ячейки)
+        // оставлял щели к стенам → flood протекал внутрь (регрессия после перехода с точечной
+        // капсулы StampHalfWidth≥CellSize). Отбор колонн по сторонам BBox от этого не слабеет.
+        double columnStampPad = cellSize;
+
         foreach (Footprint fp in footprints)
         {
             if (fp.IsColumnBox && fp.BoxMin is not null && fp.BoxMax is not null)
             {
-                minX = Math.Min(minX, fp.BoxMin.X);
-                minY = Math.Min(minY, fp.BoxMin.Y);
-                maxX = Math.Max(maxX, fp.BoxMax.X);
-                maxY = Math.Max(maxY, fp.BoxMax.Y);
+                minX = Math.Min(minX, fp.BoxMin.X - columnStampPad);
+                minY = Math.Min(minY, fp.BoxMin.Y - columnStampPad);
+                maxX = Math.Max(maxX, fp.BoxMax.X + columnStampPad);
+                maxY = Math.Max(maxY, fp.BoxMax.Y + columnStampPad);
             }
             else
             {
@@ -125,12 +130,20 @@ public static class PerimeterElementFinder
         }
 
         var grid = GridFloodFill.Build(new XYZ(minX, minY, 0), new XYZ(maxX, maxY, 0), cellSize, _margin);
+        var stampedColumns = new HashSet<ElementId>();
 
         foreach (Footprint fp in footprints)
         {
             if (fp.IsColumnBox && fp.BoxMin is not null && fp.BoxMax is not null)
             {
-                grid.MarkFilledRect(fp.BoxMin, fp.BoxMax);
+                if (!stampedColumns.Add(fp.Element.Id))
+                {
+                    continue;
+                }
+
+                grid.MarkFilledRect(
+                    new XYZ(fp.BoxMin.X - columnStampPad, fp.BoxMin.Y - columnStampPad, 0),
+                    new XYZ(fp.BoxMax.X + columnStampPad, fp.BoxMax.Y + columnStampPad, 0));
             }
             else
             {
