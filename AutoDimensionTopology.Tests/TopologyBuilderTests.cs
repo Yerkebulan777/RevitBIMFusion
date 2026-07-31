@@ -148,6 +148,38 @@ public sealed class TopologyBuilderTests
     }
 
     [Fact]
+    public void SelectsLargerAreaBeforeCandidatePerimeterLength()
+    {
+        IReadOnlyList<TopologyInputSegment> segments =
+        [
+            Input(0, 0, 0, 10000, 0, false),
+            Input(1, 10000, 0, 10000, 8000, false),
+            Input(2, 10000, 8000, 0, 8000, false),
+            Input(3, 0, 8000, 0, 0, false),
+            .. InputStar(100, 5000, 4000, 3000, 800, 20),
+        ];
+
+        TopologyBuildResult result = TopologyBuilder.Build(segments, Options(), static (_, _, _) => true);
+
+        Assert.NotNull(result.ExteriorCycle);
+        Assert.All(result.ExteriorCycle!.Edges, edge => Assert.True(edge.Segment.SourceId < 100));
+    }
+
+    [Fact]
+    public void KeepsTessellatedCurvedShellAndRemovesInteriorBranches()
+    {
+        List<TopologyInputSegment> segments = InputRegularPolygon(0, 5000, 5000, 4000, 32);
+        segments.Add(Input(100, 9000, 5000, 5000, 5000, false));
+        segments.Add(Input(101, 5000, 9000, 5000, 5000, false));
+
+        TopologyBuildResult result = TopologyBuilder.Build(segments, Options(), static (_, _, _) => true);
+
+        Assert.NotNull(result.ExteriorCycle);
+        Assert.Equal(32, result.ExteriorCycle!.Edges.Count);
+        Assert.All(result.ExteriorCycle.Edges, edge => Assert.True(edge.Segment.SourceId < 32));
+    }
+
+    [Fact]
     public void ResultDoesNotDependOnInputOrder()
     {
         List<TopologyInputSegment> source = [.. ConcaveUShape()];
@@ -216,6 +248,51 @@ public sealed class TopologyBuilderTests
         Input(6, 2000, 5000, 0, 5000),
         Input(7, 0, 5000, 0, 0),
     };
+
+    private static List<TopologyInputSegment> InputStar(long firstId, double centerX, double centerY, double outerRadius, double innerRadius, int pointCount)
+    {
+        var points = new List<TopologyPoint>(pointCount);
+
+        for (int index = 0; index < pointCount; index++)
+        {
+            double angle = (Math.PI * 2 * index) / pointCount;
+            double radius = index % 2 == 0 ? outerRadius : innerRadius;
+            points.Add(new TopologyPoint(
+                centerX + (Math.Cos(angle) * radius),
+                centerY + (Math.Sin(angle) * radius)));
+        }
+
+        return InputPolygon(firstId, points);
+    }
+
+    private static List<TopologyInputSegment> InputRegularPolygon(long firstId, double centerX, double centerY, double radius, int pointCount)
+    {
+        var points = new List<TopologyPoint>(pointCount);
+
+        for (int index = 0; index < pointCount; index++)
+        {
+            double angle = (Math.PI * 2 * index) / pointCount;
+            points.Add(new TopologyPoint(
+                centerX + (Math.Cos(angle) * radius),
+                centerY + (Math.Sin(angle) * radius)));
+        }
+
+        return InputPolygon(firstId, points);
+    }
+
+    private static List<TopologyInputSegment> InputPolygon(long firstId, IReadOnlyList<TopologyPoint> points)
+    {
+        var segments = new List<TopologyInputSegment>(points.Count);
+
+        for (int index = 0; index < points.Count; index++)
+        {
+            TopologyPoint start = points[index];
+            TopologyPoint end = points[(index + 1) % points.Count];
+            segments.Add(Input(firstId + index, start.X, start.Y, end.X, end.Y));
+        }
+
+        return segments;
+    }
 
     private static string CycleSignature(TopologyCycle cycle) =>
         string.Join(",", cycle.Edges.Select(static edge => edge.Segment.SourceId));

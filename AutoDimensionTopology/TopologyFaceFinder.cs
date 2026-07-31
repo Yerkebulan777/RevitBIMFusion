@@ -524,10 +524,10 @@ internal static class TopologyFaceFinder
         foreach (FaceCycle face in faces)
         {
             if (selected is null
-                || face.PerimeterCandidateLength > selected.PerimeterCandidateLength + AngleEpsilon
-                || (Math.Abs(face.PerimeterCandidateLength - selected.PerimeterCandidateLength) <= AngleEpsilon
-                    && (Math.Abs(face.Area) > Math.Abs(selected.Area) + AngleEpsilon
-                        || (Math.Abs(Math.Abs(face.Area) - Math.Abs(selected.Area)) <= AngleEpsilon
+                || Math.Abs(face.Area) > Math.Abs(selected.Area) + AngleEpsilon
+                || (Math.Abs(Math.Abs(face.Area) - Math.Abs(selected.Area)) <= AngleEpsilon
+                    && (face.PerimeterCandidateLength > selected.PerimeterCandidateLength + AngleEpsilon
+                        || (Math.Abs(face.PerimeterCandidateLength - selected.PerimeterCandidateLength) <= AngleEpsilon
                             && face.MinSourceId < selected.MinSourceId))))
             {
                 selected = face;
