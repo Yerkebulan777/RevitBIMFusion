@@ -8,9 +8,6 @@ namespace AutoDimensionModule.Services;
 
 internal static class PerimeterContourBuilder
 {
-    private const double GeometryEpsilon = 1e-9;
-    private const double IntersectionTolerance = 1e-7;
-
     internal sealed record GraphStats(TopologyStats Topology, int FacadeAxisFallbacks);
 
     internal enum ContourGeometry
@@ -21,8 +18,6 @@ internal static class PerimeterContourBuilder
     }
 
     internal sealed record BuildResult(List<Line> Lines, GraphStats Graph, int SelectedSides, ContourGeometry Geometry);
-
-    private sealed record FacadeSide(Wall? Wall, XYZ Origin, XYZ Direction, XYZ GraphStart, XYZ GraphEnd);
 
     private sealed record FacadeKey(ElementId WallId, int OutwardSide);
 
@@ -51,14 +46,14 @@ internal static class PerimeterContourBuilder
             logger);
         var graphStats = new GraphStats(topology.Stats, axisFallbacks);
 
-        if (IsValidContour(facadeContour, vertexTolerance))
+        if (facadeContour.Count > 0)
         {
             return new BuildResult(facadeContour, graphStats, facadeContour.Count, ContourGeometry.Facade);
         }
 
         List<Line> axisContour = BuildAxisContour(topology.ExteriorCycle, view, vertexTolerance, logger);
 
-        if (IsValidContour(axisContour, vertexTolerance))
+        if (axisContour.Count > 0)
         {
             logger?.LogWarning("Контур периметра: фасад не собран, рисуется замкнутый осевой цикл");
             return new BuildResult(axisContour, graphStats, axisContour.Count, ContourGeometry.Axis);
@@ -69,6 +64,8 @@ internal static class PerimeterContourBuilder
 
 
     private static XYZ ToXyz(TopologyPoint point) => new(point.X, point.Y, 0);
+
+    private static TopologyPoint ToTopologyPoint(XYZ point) => new(point.X, point.Y);
 
     private static void LogMissingExteriorCycle(TopologyStats stats, ILogger? logger)
     {
@@ -100,34 +97,24 @@ internal static class PerimeterContourBuilder
 
     private static (List<Line> Lines, int AxisFallbacks) BuildFacadeContour(TopologyCycle cycle, IReadOnlyDictionary<long, Wall> wallsById, View view, double tolerance, ILogger? logger)
     {
-        (List<FacadeSide> sides, int axisFallbacks) = BuildFacadeSides(cycle, wallsById, view, logger);
+        (List<PlanarContourSide> sides, int axisFallbacks) = BuildFacadeSides(cycle, wallsById, view, logger);
 
         if (sides.Count != cycle.Edges.Count)
         {
             return ([], axisFallbacks);
         }
 
-        sides = MergeCollinearSides(sides, tolerance);
-
-        if (sides.Count < 3)
-        {
-            logger?.LogWarning("Контур периметра: после объединения осталось сторон={Sides}", sides.Count);
-            return ([], axisFallbacks);
-        }
-
-        return (BuildContourFromFacadeSides(sides, view, tolerance, logger), axisFallbacks);
+        return (BuildContour(sides, view, tolerance, logger), axisFallbacks);
     }
 
 
     private static List<Line> BuildAxisContour(TopologyCycle cycle, View view, double tolerance, ILogger? logger)
     {
-        var sides = new List<FacadeSide>(cycle.Edges.Count);
+        var sides = new List<PlanarContourSide>(cycle.Edges.Count);
 
         foreach (TopologyOrientedEdge oriented in cycle.Edges)
         {
-            XYZ start = ToXyz(oriented.Start);
-            XYZ end = ToXyz(oriented.End);
-            XYZ direction = (end - start).Normalize();
+            TopologyPoint direction = (oriented.End - oriented.Start).Normalize();
 
             if (direction.IsZeroLength())
             {
@@ -135,75 +122,47 @@ internal static class PerimeterContourBuilder
                 return [];
             }
 
-            sides.Add(new FacadeSide(null, start, direction, start, end));
+            sides.Add(new PlanarContourSide(oriented.Start, direction, oriented.Start, oriented.End));
         }
 
-        sides = MergeCollinearSides(sides, tolerance);
-        return BuildContourFromFacadeSides(sides, view, tolerance, logger);
+        return BuildContour(sides, view, tolerance, logger);
     }
 
 
-    private static List<Line> BuildContourFromFacadeSides(
-        IReadOnlyList<FacadeSide> sides,
-        View view,
-        double tolerance,
-        ILogger? logger)
+    private static List<Line> BuildContour(IReadOnlyList<PlanarContourSide> sides, View view, double tolerance, ILogger? logger)
     {
-        var corners = new List<XYZ>(sides.Count);
+        double shortCurve = view.Document.Application.ShortCurveTolerance;
+        IReadOnlyList<TopologyPoint> corners = PlanarContourBuilder.Build(sides, tolerance, shortCurve);
 
-        for (int index = 0; index < sides.Count; index++)
+        if (corners.Count < 3)
         {
-            FacadeSide previous = sides[(index - 1 + sides.Count) % sides.Count];
-            FacadeSide current = sides[index];
-
-            if (!TryGetCorner(previous, current, view.Origin.Z, tolerance, out XYZ corner))
-            {
-                ElementId previousId = previous.Wall?.Id ?? ElementId.InvalidElementId;
-                ElementId currentId = current.Wall?.Id ?? ElementId.InvalidElementId;
-                logger?.LogWarning(
-                    "Контур периметра: соседние фасадные линии стен {PreviousId}/{CurrentId} не образуют угол",
-                    previousId,
-                    currentId);
-                return [];
-            }
-
-            corners.Add(corner);
+            logger?.LogWarning("Контур периметра: planar contour не прошёл проверку");
+            return [];
         }
 
         var contour = new List<Line>(corners.Count);
-        double shortCurve = view.Document.Application.ShortCurveTolerance;
 
         for (int index = 0; index < corners.Count; index++)
         {
-            XYZ start = corners[index];
-            XYZ end = corners[(index + 1) % corners.Count];
-            double length = start.DistanceTo(end);
+            XYZ start = ToXyz(corners[index]) + (XYZ.BasisZ * view.Origin.Z);
+            XYZ end = ToXyz(corners[(index + 1) % corners.Count]) + (XYZ.BasisZ * view.Origin.Z);
 
-            if (!IsValidPoint(start) || !IsValidPoint(end) || length < shortCurve)
+            if (!XYZ.IsWithinLengthLimits(start) || !XYZ.IsWithinLengthLimits(end))
             {
-                logger?.LogWarning(
-                    "Контур периметра: недопустимая сторона, индекс={Index}, длина={LengthMm:F1} мм",
-                    index,
-                    UnitManager.FootToMm(length));
+                logger?.LogWarning("Контур периметра: координаты стороны {Index} вне допустимых пределов Revit", index);
                 return [];
             }
 
             contour.Add(Line.CreateBound(start, end));
         }
 
-        if (contour.Count < 3)
-        {
-            logger?.LogWarning("Контур периметра: после построения осталось сторон={Sides}", contour.Count);
-            return [];
-        }
-
         return contour;
     }
 
 
-    private static (List<FacadeSide> Sides, int AxisFallbacks) BuildFacadeSides(TopologyCycle cycle, IReadOnlyDictionary<long, Wall> wallsById, View view, ILogger? logger)
+    private static (List<PlanarContourSide> Sides, int AxisFallbacks) BuildFacadeSides(TopologyCycle cycle, IReadOnlyDictionary<long, Wall> wallsById, View view, ILogger? logger)
     {
-        var sides = new List<FacadeSide>(cycle.Edges.Count);
+        var sides = new List<PlanarContourSide>(cycle.Edges.Count);
         var faceCenters = new Dictionary<FacadeKey, XYZ>();
         int axisFallbacks = 0;
 
@@ -215,7 +174,8 @@ internal static class PerimeterContourBuilder
                 return ([], axisFallbacks);
             }
 
-            XYZ direction = ToXyz(oriented.End - oriented.Start).Normalize();
+            TopologyPoint planarDirection = (oriented.End - oriented.Start).Normalize();
+            XYZ direction = ToXyz(planarDirection);
             XYZ left = XYZ.BasisZ.CrossProduct(direction).Normalize();
             XYZ outward = cycle.Area > 0 ? left.Negate() : left;
             int outwardSide = outward.DotProduct(ToXyz(oriented.Segment.Perpendicular)) >= 0 ? 1 : -1;
@@ -250,210 +210,15 @@ internal static class PerimeterContourBuilder
             }
 
             var facadeOrigin = new XYZ(faceCenter.X, faceCenter.Y, view.Origin.Z);
-            sides.Add(new FacadeSide(wall, facadeOrigin, direction, graphStart, graphEnd));
+            sides.Add(new PlanarContourSide(
+                ToTopologyPoint(facadeOrigin),
+                planarDirection,
+                ToTopologyPoint(graphStart),
+                ToTopologyPoint(graphEnd)));
         }
 
         return (sides, axisFallbacks);
     }
-
-
-    private static List<FacadeSide> MergeCollinearSides(IReadOnlyList<FacadeSide> sides, double tolerance)
-    {
-        var merged = new List<FacadeSide>(sides.Count);
-
-        foreach (FacadeSide side in sides)
-        {
-            if (merged.Count > 0 && CanMerge(merged[^1], side, tolerance))
-            {
-                FacadeSide previous = merged[^1];
-                merged[^1] = new FacadeSide(
-                    previous.Wall,
-                    previous.Origin,
-                    previous.Direction,
-                    previous.GraphStart,
-                    side.GraphEnd);
-            }
-            else
-            {
-                merged.Add(side);
-            }
-        }
-
-        if (merged.Count > 1 && CanMerge(merged[^1], merged[0], tolerance))
-        {
-            FacadeSide last = merged[^1];
-            FacadeSide first = merged[0];
-            merged[0] = new FacadeSide(
-                first.Wall,
-                first.Origin,
-                first.Direction,
-                last.GraphStart,
-                first.GraphEnd);
-            merged.RemoveAt(merged.Count - 1);
-        }
-
-        return merged;
-    }
-
-
-    private static bool CanMerge(FacadeSide left, FacadeSide right, double tolerance)
-    {
-        if (left.Direction.DotProduct(right.Direction) < 1 - GeometryEpsilon)
-        {
-            return false;
-        }
-
-        XYZ perpendicular = XYZ.BasisZ.CrossProduct(left.Direction);
-        return Math.Abs((right.Origin - left.Origin).DotProduct(perpendicular)) <= tolerance;
-    }
-
-
-    private static bool TryGetCorner(FacadeSide previous, FacadeSide current, double elevation, double tolerance, out XYZ corner)
-    {
-        double denominator = Cross2D(previous.Direction, current.Direction);
-
-        if (Math.Abs(denominator) < GeometryEpsilon)
-        {
-            XYZ perpendicular = XYZ.BasisZ.CrossProduct(current.Direction);
-
-            if (Math.Abs((previous.Origin - current.Origin).DotProduct(perpendicular)) > tolerance)
-            {
-                corner = null!;
-                return false;
-            }
-
-            double projection = (current.GraphStart - current.Origin).DotProduct(current.Direction);
-            XYZ point = current.Origin + (current.Direction * projection);
-            corner = new XYZ(point.X, point.Y, elevation);
-            return true;
-        }
-
-        XYZ delta = current.Origin - previous.Origin;
-        double parameter = Cross2D(delta, current.Direction) / denominator;
-        XYZ intersection = previous.Origin + (previous.Direction * parameter);
-        corner = new XYZ(intersection.X, intersection.Y, elevation);
-        return true;
-    }
-
-
-    private static bool IsValidContour(IReadOnlyList<Line> contour, double tolerance) =>
-        contour.Count >= 3
-        && IsClosed(contour, tolerance)
-        && !HasSelfIntersection(contour);
-
-
-    private static bool IsClosed(IReadOnlyList<Line> contour, double tolerance)
-    {
-        if (contour.Count < 3)
-        {
-            return false;
-        }
-
-        for (int index = 0; index < contour.Count; index++)
-        {
-            XYZ end = contour[index].GetEndPoint(1);
-            XYZ nextStart = contour[(index + 1) % contour.Count].GetEndPoint(0);
-
-            if (end.DistanceTo(nextStart) > tolerance)
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-
-    private static bool HasSelfIntersection(IReadOnlyList<Line> contour)
-    {
-        for (int leftIndex = 0; leftIndex < contour.Count; leftIndex++)
-        {
-            for (int rightIndex = leftIndex + 1; rightIndex < contour.Count; rightIndex++)
-            {
-                bool adjacent = rightIndex == leftIndex + 1
-                    || (leftIndex == 0 && rightIndex == contour.Count - 1);
-
-                if (adjacent)
-                {
-                    if (HasAdjacentOverlap(contour[leftIndex], contour[rightIndex]))
-                    {
-                        return true;
-                    }
-
-                    continue;
-                }
-
-                if (SegmentsIntersect2D(contour[leftIndex], contour[rightIndex], IntersectionTolerance))
-                {
-                    return true;
-                }
-            }
-        }
-
-        return false;
-    }
-
-
-    private static bool HasAdjacentOverlap(Line left, Line right)
-    {
-        XYZ leftDirection = left.Direction;
-        XYZ rightDirection = right.Direction;
-        return Math.Abs(Cross2D(leftDirection, rightDirection)) <= GeometryEpsilon
-            && leftDirection.DotProduct(rightDirection) < 0;
-    }
-
-
-    private static bool SegmentsIntersect2D(Line left, Line right, double tolerance)
-    {
-        XYZ leftStart = left.GetEndPoint(0);
-        XYZ rightStart = right.GetEndPoint(0);
-        XYZ leftVector = left.GetEndPoint(1) - leftStart;
-        XYZ rightVector = right.GetEndPoint(1) - rightStart;
-        double denominator = Cross2D(leftVector, rightVector);
-
-        if (Math.Abs(denominator) < GeometryEpsilon)
-        {
-            XYZ direction = leftVector.Normalize();
-
-            if (DistanceToInfiniteLine(rightStart, leftStart, direction) > tolerance)
-            {
-                return false;
-            }
-
-            double rightStartProjection = (rightStart - leftStart).DotProduct(direction);
-            double rightEndProjection = (right.GetEndPoint(1) - leftStart).DotProduct(direction);
-            double overlapStart = Math.Max(0, Math.Min(rightStartProjection, rightEndProjection));
-            double overlapEnd = Math.Min(left.Length, Math.Max(rightStartProjection, rightEndProjection));
-            return overlapStart <= overlapEnd + tolerance;
-        }
-
-        XYZ delta = rightStart - leftStart;
-        double leftParameter = Cross2D(delta, rightVector) / denominator;
-        double rightParameter = Cross2D(delta, leftVector) / denominator;
-        double leftTolerance = tolerance / left.Length;
-        double rightTolerance = tolerance / right.Length;
-        return leftParameter >= -leftTolerance
-            && leftParameter <= 1 + leftTolerance
-            && rightParameter >= -rightTolerance
-            && rightParameter <= 1 + rightTolerance;
-    }
-
-
-    private static bool IsValidPoint(XYZ point) =>
-        !double.IsNaN(point.X)
-        && !double.IsNaN(point.Y)
-        && !double.IsNaN(point.Z)
-        && !double.IsInfinity(point.X)
-        && !double.IsInfinity(point.Y)
-        && !double.IsInfinity(point.Z)
-        && XYZ.IsWithinLengthLimits(point);
-
-
-    private static double Cross2D(XYZ left, XYZ right) => (left.X * right.Y) - (left.Y * right.X);
-
-
-    private static double DistanceToInfiniteLine(XYZ point, XYZ origin, XYZ direction) =>
-        Math.Abs(Cross2D(point - origin, direction));
 
 
 }
