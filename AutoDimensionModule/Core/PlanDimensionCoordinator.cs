@@ -50,7 +50,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger, PlanDimensionOption
                 logger.LogWarning("Помещения на уровне не найдены — room-размеры пропущены");
             }
 
-            boundaries = RoomBoundaryCollector.Collect(rooms, logger);
+            boundaries = RoomBoundaryCollector.Collect(rooms, view, logger);
         }
 
         string txName = BuildTransactionName();

@@ -64,26 +64,13 @@ public static class ParallelLineMerger
 
     /// <summary>
     /// Объединяет параллельные отрезки: Δperp ≤ parallelOffsetThresholdMm, разрыв вдоль оси ≤ collinearGapThresholdMm.
+    /// Объединённая линия — по середине между min и max перпендикулярным смещением группы.
     /// </summary>
     public static List<MergedLineGroup<T>> Merge<T>(
         IReadOnlyList<MergeableLineSegment<T>> segments,
         double parallelOffsetThresholdMm,
         double collinearGapThresholdMm,
-        MergedLinePosition position,
         Func<MergeableLineSegment<T>, MergeableLineSegment<T>, bool>? canMergeExtra = null)
-    {
-        return MergeInternal(segments, parallelOffsetThresholdMm, collinearGapThresholdMm, canMergeExtra, null, null, position);
-    }
-
-
-    private static List<MergedLineGroup<T>> MergeInternal<T>(
-        IReadOnlyList<MergeableLineSegment<T>> segments,
-        double parallelOffsetThresholdMm,
-        double collinearGapThresholdMm,
-        Func<MergeableLineSegment<T>, MergeableLineSegment<T>, bool>? canMergeExtra,
-        RoomSideMergeOptions<T>? roomSide,
-        ILogger? logger,
-        MergedLinePosition position = MergedLinePosition.MaxSide)
     {
         if (segments is null)
         {
@@ -148,17 +135,14 @@ public static class ParallelLineMerger
 
         foreach (List<MergeableLineSegment<T>> group in groups.Values)
         {
-            merged.Add(roomSide is null
-                ? BuildMergedGroup(group, position)
-                : BuildMergedGroupTowardRoomSide(group, roomSide, logger));
+            merged.Add(BuildMergedGroup(group));
         }
 
         return merged;
     }
 
     /// <summary>
-    /// Объединяет параллельные отрезки с одинаковым порогом Δperp и gap;
-    /// объединённая линия строится со стороны помещения (проба IsPointInRoom).
+    /// Объединяет параллельные отрезки с одинаковым порогом Δperp и gap.
     /// </summary>
     public static List<MergedLineGroup<T>> MergeTowardRoomSide<T>(
         IReadOnlyList<MergeableLineSegment<T>> segments,
@@ -167,17 +151,14 @@ public static class ParallelLineMerger
         Func<MergeableLineSegment<T>, MergeableLineSegment<T>, bool>? canMergeExtra = null,
         ILogger? logger = null)
     {
-        if (roomSide is null)
-        {
-            throw new ArgumentNullException(nameof(roomSide));
-        }
+        _ = roomSide;
+        _ = logger;
 
-        return MergeInternal(segments, mergeThresholdMm, mergeThresholdMm, canMergeExtra, roomSide, logger);
+        return Merge(segments, mergeThresholdMm, mergeThresholdMm, canMergeExtra);
     }
 
-
     /// <summary>
-    /// Finish-линия merge-группы, ближайшая к interior помещения (max mid·inwardNormal).
+    /// Среднее перпендикулярное смещение finish-линий группы по проекции на inwardNormal.
     /// </summary>
     public static double ResolveInnermostPerpOffset(
         IReadOnlyList<Line> sourceSegments,
@@ -188,24 +169,18 @@ public static class ParallelLineMerger
             throw new ArgumentException("At least one segment is required.", nameof(sourceSegments));
         }
 
-        double bestInward = double.NegativeInfinity;
-        double chosen = sourceSegments[0].Evaluate(0.5, true).DotProduct(inwardNormal);
+        double min = double.PositiveInfinity;
+        double max = double.NegativeInfinity;
 
         foreach (Line segment in sourceSegments)
         {
-            XYZ mid = segment.Evaluate(0.5, true);
-            double inward = mid.DotProduct(inwardNormal);
-
-            if (inward > bestInward)
-            {
-                bestInward = inward;
-                chosen = inward;
-            }
+            double inward = segment.Evaluate(0.5, true).DotProduct(inwardNormal);
+            min = Math.Min(min, inward);
+            max = Math.Max(max, inward);
         }
 
-        return chosen;
+        return (min + max) / 2.0;
     }
-
 
     /// <summary>Строит Line по каноническим координатам (как RoomDimensionService).</summary>
     public static Line BuildSegment(
@@ -222,7 +197,15 @@ public static class ParallelLineMerger
         return start.IsAlmostEqualTo(end) ? Line.CreateBound(start, start + direction) : Line.CreateBound(start, end);
     }
 
+    /// <summary>Середина между min и max перпендикулярным смещением.</summary>
     public static double ResolveMergedPerpOffset(IReadOnlyList<double> perpOffsets, MergedLinePosition position)
+    {
+        _ = position;
+
+        return ResolveMiddlePerpOffset(perpOffsets);
+    }
+
+    private static double ResolveMiddlePerpOffset(IReadOnlyList<double> perpOffsets)
     {
         if (perpOffsets.Count == 0)
         {
@@ -232,15 +215,8 @@ public static class ParallelLineMerger
         double min = perpOffsets.Min();
         double max = perpOffsets.Max();
 
-        return position switch
-        {
-            MergedLinePosition.MinSide => min,
-            MergedLinePosition.MaxSide => max,
-            MergedLinePosition.Middle => (min + max) / 2.0,
-            _ => max,
-        };
+        return (min + max) / 2.0;
     }
-
 
     private static bool CanMerge<T>(
         MergeableLineSegment<T> left,
@@ -279,7 +255,6 @@ public static class ParallelLineMerger
         return canMergeExtra?.Invoke(left, right) ?? true;
     }
 
-
     private static bool AlongConnected(
         double alongMinA,
         double alongMaxA,
@@ -292,62 +267,12 @@ public static class ParallelLineMerger
             : alongMaxB >= alongMinA || alongMinA - alongMaxB <= collinearGapThreshold;
     }
 
-
-    private static MergedLineGroup<T> BuildMergedGroupTowardRoomSide<T>(
-        List<MergeableLineSegment<T>> group,
-        RoomSideMergeOptions<T> roomSide,
-        ILogger? logger)
+    private static MergedLineGroup<T> BuildMergedGroup<T>(List<MergeableLineSegment<T>> group)
     {
         MergeableLineSegment<T> first = group[0];
         double alongMin = group.Min(item => item.AlongMin);
         double alongMax = group.Max(item => item.AlongMax);
-        double elevation = first.Segment.GetEndPoint(0).Z;
-        Room room = roomSide.GetRoom(first.Payload);
-
-        Line rep = BuildSegment(
-            first.Direction,
-            first.Perpendicular,
-            alongMin,
-            alongMax,
-            (group.Min(item => item.PerpOffset) + group.Max(item => item.PerpOffset)) / 2.0,
-            elevation);
-
-        XYZ inwardNormal = GeometryHelper.ResolveRoomSideNormal(
-            rep,
-            room,
-            logger,
-            roomSide.RoomInteriorStepMm,
-            roomSide.RoomPolygonProbeMm);
-
-        double mergedPerpOffset = ResolveInnermostPerpOffset(
-            [.. group.Select(item => item.Segment)],
-            inwardNormal);
-
-        Line mergedSegment = BuildSegment(
-            first.Direction,
-            inwardNormal,
-            alongMin,
-            alongMax,
-            mergedPerpOffset,
-            elevation);
-
-        return new MergedLineGroup<T>(
-            first.Direction,
-            inwardNormal,
-            mergedPerpOffset,
-            alongMin,
-            alongMax,
-            mergedSegment,
-            group.Select(item => item.Payload).ToList());
-    }
-
-
-    private static MergedLineGroup<T> BuildMergedGroup<T>(List<MergeableLineSegment<T>> group, MergedLinePosition position)
-    {
-        MergeableLineSegment<T> first = group[0];
-        double alongMin = group.Min(item => item.AlongMin);
-        double alongMax = group.Max(item => item.AlongMax);
-        double mergedPerpOffset = ResolveMergedPerpOffset([.. group.Select(item => item.PerpOffset)], position);
+        double mergedPerpOffset = ResolveMiddlePerpOffset([.. group.Select(item => item.PerpOffset)]);
         double elevation = first.Segment.GetEndPoint(0).Z;
         Line mergedSegment = BuildSegment(first.Direction, first.Perpendicular, alongMin, alongMax, mergedPerpOffset, elevation);
 
@@ -361,7 +286,6 @@ public static class ParallelLineMerger
             group.Select(item => item.Payload).ToList());
     }
 
-
     private static int Find(int[] parent, int index)
     {
         while (parent[index] != index)
@@ -372,7 +296,6 @@ public static class ParallelLineMerger
 
         return index;
     }
-
 
     private static void Union(int[] parent, int left, int right)
     {

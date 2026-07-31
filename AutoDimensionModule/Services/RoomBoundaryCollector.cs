@@ -9,6 +9,9 @@ using RevitUtils.Models;
 
 namespace AutoDimensionModule.Services;
 
+/// <summary>
+/// Шаг 2a–2b: сбор помещений, IFC finish-контур, merge, затем <see cref="RoomBoundaryPostFilter"/>.
+/// </summary>
 public static class RoomBoundaryCollector
 {
     private static readonly SpatialElementBoundaryOptions _boundaryOptions = new()
@@ -19,9 +22,6 @@ public static class RoomBoundaryCollector
 
     private static readonly double _elementMatchTolerance =
         UnitManager.MmToFoot(PlanDimensionThresholds.ElementMatchToleranceMm);
-
-    private static readonly double _minMergedBoundaryLength =
-        UnitManager.MmToFoot(PlanDimensionThresholds.MinMergedBoundaryMm);
 
     public static List<Room> GetRoomsOnLevel(ViewPlan view)
     {
@@ -48,7 +48,10 @@ public static class RoomBoundaryCollector
         return rooms;
     }
 
-    public static List<RoomBoundarySegment> Collect(IEnumerable<Room> rooms, ILogger? logger = null)
+    public static List<RoomBoundarySegment> Collect(
+        IEnumerable<Room> rooms,
+        ViewPlan view,
+        ILogger? logger = null)
     {
         var segments = new List<RoomBoundarySegment>();
         int skippedNoBoundary = 0;
@@ -107,34 +110,36 @@ public static class RoomBoundaryCollector
         }
 
         int rawCount = segments.Count;
-        List<RoomBoundarySegment> mergedSegments = MergeCollinearBoundariesPerRoom(segments, logger, out int filteredShort);
+        List<RoomBoundarySegment> mergedSegments = MergeCollinearBoundariesPerRoom(segments, logger);
+        RoomBoundaryPostFilter.Result filtered = RoomBoundaryPostFilter.Apply(mergedSegments, view, logger);
 
         logger?.LogInformation(
-            "Шаг 2b: сегментов={SegmentCount} (merge {RawCount} → {MergedCount}, отфильтровано {FilteredShort} < {MinMm} мм), без контура={SkippedRooms}, IFC ошибка={SkippedIfc}",
-            mergedSegments.Count,
+            "Шаг 2b: сегментов={SegmentCount} (merge {RawCount} → {MergedCount}; " +
+            "short={Short}, hiddenThin={HiddenThin}, sharedSmall={SharedSmall}, keptInsulation={Insulation}), " +
+            "без контура={SkippedRooms}, IFC ошибка={SkippedIfc}",
+            filtered.Segments.Count,
             rawCount,
-            mergedSegments.Count + filteredShort,
-            filteredShort,
-            PlanDimensionThresholds.MinMergedBoundaryMm,
+            mergedSegments.Count,
+            filtered.FilteredShort,
+            filtered.FilteredHiddenThin,
+            filtered.FilteredSharedSmall,
+            filtered.KeptInsulation,
             skippedNoBoundary,
             skippedIfcFailed);
 
-        if (mergedSegments.Count == 0 && skippedNoBoundary + skippedIfcFailed > 0)
+        if (filtered.Segments.Count == 0 && skippedNoBoundary + skippedIfcFailed > 0)
         {
             logger?.LogWarning("Нет границ помещений — проверьте размещение Room");
         }
 
-        return mergedSegments;
+        return [.. filtered.Segments];
     }
 
 
     private static List<RoomBoundarySegment> MergeCollinearBoundariesPerRoom(
         IReadOnlyList<RoomBoundarySegment> segments,
-        ILogger? logger,
-        out int filteredShortCount)
+        ILogger? logger)
     {
-        filteredShortCount = 0;
-
         if (segments.Count == 0)
         {
             return [];
@@ -144,9 +149,7 @@ public static class RoomBoundaryCollector
 
         foreach (IGrouping<ElementId, RoomBoundarySegment> roomGroup in segments.GroupBy(static s => s.Room.Id))
         {
-            List<RoomBoundarySegment> roomMerged = MergeCollinearBoundariesForRoom([.. roomGroup], logger, out int roomFiltered);
-            filteredShortCount += roomFiltered;
-            merged.AddRange(roomMerged);
+            merged.AddRange(MergeCollinearBoundariesForRoom([.. roomGroup], logger));
         }
 
         return merged;
@@ -155,11 +158,8 @@ public static class RoomBoundaryCollector
 
     private static List<RoomBoundarySegment> MergeCollinearBoundariesForRoom(
         IReadOnlyList<RoomBoundarySegment> segments,
-        ILogger? logger,
-        out int filteredShortCount)
+        ILogger? logger)
     {
-        filteredShortCount = 0;
-
         if (segments.Count == 0)
         {
             return [];
@@ -171,20 +171,6 @@ public static class RoomBoundaryCollector
 
         foreach (MergedLineGroup<RoomBoundarySegment> group in groups)
         {
-            if (group.MergedSegment.Length < _minMergedBoundaryLength
-                && IsShortDiagonalBevel(group, groups))
-            {
-                filteredShortCount++;
-                RoomBoundarySegment first = group.Payloads[0];
-                logger?.LogDebug(
-                    "Room {RoomNumber} ({RoomId}): merge-сегмент {LengthMm:F0} мм < {MinMm} мм, не параллелен длинной стене — срез угла, пропуск",
-                    first.Room.Number,
-                    first.Room.Id,
-                    UnitManager.FootToMm(group.MergedSegment.Length),
-                    PlanDimensionThresholds.MinMergedBoundaryMm);
-                continue;
-            }
-
             RoomBoundarySegment firstSegment = group.Payloads[0];
             merged.Add(new RoomBoundarySegment(
                 firstSegment.Room,
@@ -194,35 +180,6 @@ public static class RoomBoundaryCollector
         }
 
         return merged;
-    }
-
-    // Признак скоса в углу: сегмент короткий и не параллелен (5°, см. VectorHelper.IsParallel) ни одной
-    // более длинной finish-границе этого помещения. Настоящая стена всегда параллельна себе самой или
-    // противоположной стене; короткая диагональ-стыковка на «почти прямом» углу — нет, поэтому отсекается.
-    private static bool IsShortDiagonalBevel(
-        MergedLineGroup<RoomBoundarySegment> candidate,
-        IReadOnlyList<MergedLineGroup<RoomBoundarySegment>> allGroups)
-    {
-        foreach (MergedLineGroup<RoomBoundarySegment> other in allGroups)
-        {
-            if (ReferenceEquals(other, candidate)
-                || other.MergedSegment.Length <= candidate.MergedSegment.Length)
-            {
-                continue;
-            }
-
-            if (candidate.Payloads[0].Room.Id != other.Payloads[0].Room.Id)
-            {
-                continue;
-            }
-
-            if (VectorHelper.IsParallel(candidate.Direction, other.Direction))
-            {
-                return false;
-            }
-        }
-
-        return true;
     }
 
 

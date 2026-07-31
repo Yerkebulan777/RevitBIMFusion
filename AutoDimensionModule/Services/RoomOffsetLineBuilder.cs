@@ -51,8 +51,8 @@ public static class RoomOffsetLineBuilder
     /// отдельную короткую цепочку на каждый сегмент вместо одной цепочки на сторону. Реюз
     /// ParallelLineMerger вместо повторной реализации merge с нуля: даёт along-gap через
     /// AlongConnected (без него собственноручный merge мог бы объединить несмежные сегменты
-    /// одной комнаты, напр. разные плечи П-образной комнаты через нишу) и общий
-    /// MergedLinePosition.Middle вместо последовательного попарного усреднения смещения.
+    /// одной комнаты, напр. разные плечи П-образной комнаты через нишу) и объединение
+    /// параллельных линий по середине между их перпендикулярными проекциями.
     /// Противоположные стороны комнаты не сливаются: ParallelLineMerger.CanMerge отсекает
     /// сегменты с противонаправленным Perpendicular.
     /// </summary>
@@ -67,7 +67,6 @@ public static class RoomOffsetLineBuilder
                 mergeable,
                 PlanDimensionThresholds.FinishBoundaryMergeMm,
                 PlanDimensionThresholds.FinishBoundaryMergeMm,
-                MergedLinePosition.Middle,
                 static (left, right) => left.Payload.Rooms[0].Id == right.Payload.Rooms[0].Id);
 
             return [.. groups.Select(group => new RoomMergedLine(

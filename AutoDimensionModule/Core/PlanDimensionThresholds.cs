@@ -1,13 +1,13 @@
 namespace AutoDimensionModule.Core;
 
 /// <summary>
-/// Пороги и отступы (мм) — редактировать вручную перед сборкой.
+/// Пороги и отступы (мм, кроме отмеченных) — редактировать вручную перед сборкой.
 /// Используются merge finish-границ, offset-цепочек и отладочной отрисовки.
 /// </summary>
 public static class PlanDimensionThresholds
 {
     /// <summary>Merge finish-границ и отладочных линий: max Δperp и max gap вдоль оси.</summary>
-    public const double FinishBoundaryMergeMm = 300.0;
+    public const double FinishBoundaryMergeMm = 100.0;
 
     /// <summary>Collinear gap для кластеризации периметральных стен.</summary>
     public const double PerimeterCollinearGapMm = 200.0;
@@ -40,14 +40,26 @@ public static class PlanDimensionThresholds
     /// <summary>Отступ dimension-/отладочной линии от finish-границы внутрь помещения.</summary>
     public const double RoomOffsetMm = 300.0;
 
-    /// <summary>После merge finish-границ: сегменты короче проверяются на диагональный скос (не параллельны длинной стене) и удаляются до offset.</summary>
-    public const double MinMergedBoundaryMm = 50.0;
+    /// <summary>После merge finish-границ: сегменты короче порога отсекаются до offset (кроме утеплителя).</summary>
+    public const double MinMergedBoundaryMm = 100.0;
 
     /// <summary>Сопоставление IFC-кривой и <c>BoundarySegment</c> по ElementId.</summary>
     public const double ElementMatchToleranceMm = 300.0;
 
-    /// <summary>Порог Room Bounding стен: &lt; этого значения — выкл, &gt;= — вкл. Витражи (Curtain) не трогаются.</summary>
-    public const double RoomBoundingWallMinWidthMm = 50.0;
+    /// <summary>
+    /// Порог Room Bounding: &lt; — off, &gt; — on, ≈ — не трогать.
+    /// Витражи (Curtain) не трогаются. Утеплитель — всегда on.
+    /// </summary>
+    public const double RoomBoundingWallMinWidthMm = 100.0;
+
+    /// <summary>Нижняя граница толщины стены-утеплителя (мм), включительно.</summary>
+    public const double InsulationWallMinWidthMm = 50.0;
+
+    /// <summary>Верхняя граница толщины стены-утеплителя (мм), включительно.</summary>
+    public const double InsulationWallMaxWidthMm = 150.0;
+
+    /// <summary>Площадь помещения (м²): ниже — фильтр shared-стен после merge (только сторона малого).</summary>
+    public const double SmallRoomAreaM2 = 10.0;
 
     /// <summary>Допуск стыковки refs на концах dimension-цепочки.</summary>
     public const double EndpointGapMm = 200.0;

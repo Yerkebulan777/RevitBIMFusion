@@ -1,12 +1,19 @@
-# Авторазмеры
+# Авторазмеры — алгоритм
 
-Ribbon **Auto Dimension** → `AutoDimensiondHandler` → `PlanDimensionCoordinator`. Только **активный план** (`ViewPlan` + `GenLevel`). Оси Grid **не участвуют**.
+Ribbon **Auto Dimension** → `AutoDimensiondHandler` → `PlanDimensionCoordinator.Execute`.  
+Только **активный** `ViewPlan` + `GenLevel`. Оси Grid **не участвуют**.
 
-**Результат:** выделение периметральных элементов + размерные цепочки периметра и помещений (или отладочные линии).
+**Результат:** выделение периметральных элементов + размерные цепочки периметра и помещений (или `DetailLine` в debug).
 
-Лог: `Logs/DIM/{DocumentName} DIM.log`. Пороги: [`PlanDimensionThresholds.cs`](../AutoDimensionModule/Core/PlanDimensionThresholds.cs). Карта модулей: [`AutoDimensionModule/AGENTS.md`](../AutoDimensionModule/AGENTS.md).
+| | |
+|---|---|
+| Лог | `Logs/DIM/{DocumentName} DIM.log` |
+| Пороги | [`PlanDimensionThresholds.cs`](../AutoDimensionModule/Core/PlanDimensionThresholds.cs) |
+| Модули | [`AutoDimensionModule/AGENTS.md`](../AutoDimensionModule/AGENTS.md) |
 
-## Конвейер
+---
+
+## Конвейер (как в `Execute`)
 
 ```mermaid
 flowchart TB
@@ -16,141 +23,244 @@ flowchart TB
   S1 --> S15[1.5 RoomBoundingFilter]
   S15 --> S2a[2a GetRoomsOnLevel]
   S2a --> S2b[2b Collect + RoomLineMerger]
-  S2b --> S2c[2c RoomOffsetLineBuilder]
+  S2b --> S2bf[2b' RoomBoundaryPostFilter]
+  S2bf --> S2c[2c RoomOffsetLineBuilder]
   S2c --> S2d[2d RoomDimensionService]
   S1c --> TX[Transaction]
   S2d --> TX
   TX --> SEL[Selection.SetElementIds]
 ```
 
-`PerimeterElementFinder` один раз строит `GridFloodFill` и 2D-topology → `PerimeterFindResult` (элементы + grid + topology для debug-контура).
+| Фаза | Шаги |
+|------|------|
+| Вне TX размеров | `ClearRoomPolygonCache` → **0** → **1** → если rooms: **1.5 → 2a → 2b → 2b'** |
+| Одна TX | **1c** (или debug-контур) + **2c → 2d** (или debug-линии) |
+| После TX | `Selection.SetElementIds(perimeter)` |
+
+Если периметр пуст после шага 1 → `Failure`, комнаты не считаются.
+
+| Флаг (`PlanDimensionOptions`) | Default | Эффект |
+|-------------------------------|---------|--------|
+| `CreatePerimeterDimensions` | `true` | 1c / debug-контур |
+| `CreateRoomDimensions` | `true` | 1.5 + 2* |
+| `UseDebugLines` | `false` | `DetailLine` вместо `NewDimension` |
+
+Handler: `Default with { UseDebugLines = true }`.
 
 ---
 
-## Шаг 0 — сбор (`PlanDimensionCoordinator.CollectViewElements`)
+## 0 — сбор элементов
 
-| | |
-|---|---|
-| **Область** | `CollectElements(view.Id)`, категории на виде (в т.ч. скрытые) |
-| **Категории** | `OST_Walls`, `OST_StructuralColumns`, `OST_StructuralFraming`, `OST_RoomSeparationLines` |
-| **Подготовка вида** | Временная транзакция: `CropBoxActive = false`, снять шаблон, показать скрытые категории → сбор → **`RollBack`** (вид не меняется) |
-| **Фильтр** | Нет — «фасад/не фасад» решает шаг 1 |
+`PlanDimensionCoordinator.CollectViewElements`
+
+1. Временная TX: `CropBoxActive = false`, снять шаблон вида, показать скрытые категории.
+2. `CollectElements(view.Id)` по категориям:  
+   `OST_Walls`, `OST_StructuralColumns`, `OST_StructuralFraming`, `OST_RoomSeparationLines`.
+3. **RollBack** — вид пользователя не меняется.
+4. Фильтра «фасад/не фасад» нет — решает шаг 1.
 
 ---
 
-## Шаг 1 — периметр (`PerimeterElementFinder`)
+## 1 — наружный периметр
 
-**Идея:** flood-fill «снаружи» по сетке. Пространство за наружной гранью достижимо от края сетки; внутри здания — нет.
+`PerimeterElementFinder.FindPerimeterElements` → `PerimeterFindResult`  
+(элементы + `GridFloodFill` + topology).
 
-**Отбор flood-primary** (не `ExteriorCycle`). Topology — debug-контур + узкий fallback.
+**Идея:** flood «снаружи» по сетке. Пространство за наружной гранью достижимо от края сетки; внутри здания — нет.  
+Отбор **flood-primary** (не цикл `ExteriorCycle`). Topology — debug-контур + узкий fallback.
 
 | # | Действие |
 |---|----------|
-| 1 | **Футпринты:** `LocationCurve` → тесселляция оси; `Wall` → `±Width/2`; колонна → 4 стороны BBox + заполненный rect `BBox ± CellSize` |
+| 1 | **Футпринты:** ось `LocationCurve` (тесселляция); `Wall` → ±Width/2; колонна → 4 стороны BBox + filled rect `BBox ± CellSize` |
 | 2 | **Сетка:** шаг `PerimeterGridCellMm` (300), margin 1000 мм |
 | 3 | **Штамп:** стены — капсула, `StampHalfWidth ≥ CellSize`; колонны — filled rect с pad |
 | 4 | **Flood:** BFS от границы сетки → маска «снаружи» |
-| 5 | **Пробы:** `MeasureOutsideLength` по обеим сторонам; `IsExposedEnough`: ось ≤500 мм → вся длина; иначе ≥500 мм **и** ≥50% |
+| 5 | **Пробы:** `MeasureOutsideLength` по обеим сторонам; `IsExposedEnough`: ось ≤500 мм → вся длина; иначе ≥500 мм **и** ≥50% (`PerimeterFacadeRatio`) |
 | 6 | **Fallback:** стена в `ExteriorCycle` + `outside > 0`, но не прошла пороги → `topologyConfirmed` |
-| 7 | **Topology:** все сегменты стен → `PlanarGraphBuilder` + `TopologyFaceFinder` (debug-контур) |
+| 7 | **Topology:** все сегменты стен → `PlanarGraphBuilder` + `TopologyFaceFinder` (для debug-контура) |
 
-**Итог:** `PerimeterFindResult` — список элементов, grid, topology. Dimension — только `Wall`. `WallType.Function` не используется.
+Итог для размеров: только `Wall`. `WallType.Function` не используется.  
+`OST_RoomSeparationLines` — в сетке, без dimension refs.
 
 ---
 
-## Шаг 1b — кластеры (`WallCollinearClusterer`)
+## 1b — кластеры коллинеарных стен
+
+`WallCollinearClusterer.Cluster` (вызывается из 1c)
 
 Только прямолинейные `Wall` (`LocationCurve` + `Line`).
 
 1. Группировка по каноническому направлению.
-2. **Сторона здания** — `GridFloodFill.VoteOutsideSide` (те же точки, что при отборе); fallback — центроид.
-3. Наружная грань — `TryGetFacadeFaceByOutwardAxis`.
-4. Сортировка вдоль оси; обрыв сегмента:
-   - &#124;Δperp&#124; наружной грани &gt; `PerimeterFacadeToleranceMm` (500);
-   - gap вдоль оси &gt; `PerimeterCollinearGapMm` (200).
+2. Сторона здания: `GridFloodFill.VoteOutsideSide` (те же точки, что при отборе); fallback — центроид.
+3. Наружная грань: `TryGetFacadeFaceByOutwardAxis`.
+4. Сортировка вдоль оси; **обрыв** сегмента, если:
+   - |Δperp| наружной грани > `PerimeterFacadeToleranceMm` (500);
+   - gap вдоль оси > `PerimeterCollinearGapMm` (200).
+
+Пропуски (элемент в периметре, но без цепочки): `notWall`, `notLinear`, `noFace`, `singleWallSeg`.
 
 ---
 
-## Шаг 1c — размеры периметра (`PerimeterDimensionService`)
+## 1c — размеры периметра
+
+`PerimeterDimensionService.CreateChains` → `DimensionChainWriter`
 
 | | |
 |---|---|
-| **Направление наружу** | Grid vote → fallback центроид; при неудаче — сегмент пропуск |
-| **Линия размера** | Вдоль оси сегмента, offset `PerimeterOffsetMm` (1000) от max наружной грани |
-| **Refs** | Торцевые грани стен (нормаль ∥ линии): `TryGetEndCapFaceByRay` → fallback `TryGetClosestParallelFace` |
-| **Минимум** | ≥2 стены, ≥2 refs; дедуп refs `EndpointGapMm` между **разными** стенами |
-| **Запись** | `DimensionChainWriter.CreateAll` → `NewDimension` |
+| Направление наружу | grid vote → fallback центроид; иначе сегмент пропуск |
+| Линия размера | вдоль оси сегмента, offset `PerimeterOffsetMm` (1000) от max наружной грани |
+| Refs | торцевые грани стен (нормаль ∥ линии): `TryGetEndCapFaceByRay` → `TryGetClosestParallelFace` |
+| Минимум | ≥2 стены, ≥2 refs; дедуп refs `EndpointGapMm` (200) между **разными** стенами |
+| Запись | `NewDimension` |
 
-**Debug** (`UseDebugLines`): красный замкнутый контур (`PerimeterContourBuilder` → topology → фасадные хорды `Width/2`; fallback — осевой contour, затем production-линии). Production **не зависит** от контура.
+**Debug** (`UseDebugLines`): красный замкнутый контур  
+`PerimeterContourBuilder` (topology → фасадные хорды Width/2; fallback — осевой contour, затем production-линии).  
+Production **не зависит** от контура.
 
-### Пропуски периметра (выделен, но без цепочки)
-
-| Этап | Условие | Счётчик |
-|------|---------|---------|
-| 1b | Не `Wall` | `notWall` |
-| 1b | Не `Line` | `notLinear` |
-| 1b | Нет фасадной грани | `noFace` |
-| 1b | Сегмент из 1 стены | `singleWallSeg` |
-| 1c | &lt;2 стен / &lt;2 refs / нет outward | `singleWallCluster`, `refs<2` |
-| Writer | `NewDimension` exception | `API` |
+Пропуски 1c: `singleWallCluster`, `refs<2`, `API` (exception `NewDimension`).
 
 ---
 
-## Шаг 1.5 — Room Bounding (`RoomBoundingFilter`)
+## 1.5 — Room Bounding (до границ помещений)
 
-Только при `CreateRoomDimensions`. Commit-транзакция **до** сбора границ:
+`RoomBoundingFilter.Apply(collected, doc)` — только при `CreateRoomDimensions`.  
+Отдельная **Commit-TX** → меняет модель (`WALL_ATTR_ROOM_BOUNDING`).
 
-- стена &lt; `RoomBoundingWallMinWidthMm` (50) → Room Bounding **off**;
-- ≥ порога → **on**;
-- витражи не трогаются.
+Для каждой `Wall` из шага 0 — **первый подходящий** пункт:
 
-**Меняет модель** — значение сохраняется в документе.
+| # | Условие | Room Bounding |
+|---|---------|---------------|
+| 1 | `WallType.Kind == Curtain` | не трогать |
+| 2 | **Утеплитель** | **on** |
+| 3 | `Width` ≈ 100 мм (±0.5 мм) | не трогать |
+| 4 | `Width` < 100 мм | **off** |
+| 5 | `Width` > 100 мм | **on** |
 
----
+### Утеплитель — `WallInsulationHelper.IsInsulationWall`
 
-## Шаг 2 — помещения
+Оба условия:
 
-| Шаг | Класс | Действие |
-|-----|-------|----------|
-| **2a** | `RoomBoundaryCollector.GetRoomsOnLevel` | Помещения на `view.GenLevel` (`Area > 0`) |
-| **2b** | `RoomBoundaryCollector.Collect` | IFC finish-контур → merge `FinishBoundaryMergeMm` (300) per room, линия ближе к interior → отсечение &lt; `MinMergedBoundaryMm` |
-| **2c** | `RoomOffsetLineBuilder` | Inward-нормаль → offset `RoomOffsetMm` внутрь → группировка (комната × направление × полоса 300) → одна цепочка на сторону |
-| **2d** | `RoomDimensionService` | Refs: стены ⟂ цепочке (`TryGetInteriorFacadeFace`, допуск 5°) → `NewDimension` или `DetailLine` |
+1. `Width` ∈ [`InsulationWallMinWidthMm`, `InsulationWallMaxWidthMm`] = **[50, 150]** мм;
+2. в `GetCompoundStructure()` есть слой `MaterialFunctionAssignment.Insulation`  
+   (UI Revit: *Теплоизоляция / Воздушный зазор*).
 
-**Inward-нормаль** (`GeometryHelper.ResolveRoomSideNormal`): winding по полигону (внешний CCW + дыры CW) → проба `RoomPolygonProbeMm` → лестница `GetRoomAtPoint` (50/100/150).
-
-**Debug комнат:** HSV-цвет по помещению (`PlanDebugLineHelper.GetRoomColor`); рисуются все цепочки с геометрией, включая `refs<2`.
-
----
-
-## Транзакция и выделение
-
-1. Шаги 0–1 и 2a–2b — **вне** транзакции размеров.
-2. Одна транзакция: периметр (1c/debug) + помещения (2d/debug).
-3. В конце — `Selection.SetElementIds(perimeter)`.
+Критерий общий для **1.5** и **2b'**.
 
 ---
 
-## Режимы (`PlanDimensionOptions`)
+## 2a — помещения на уровне
 
-| Флаг | Default | Эффект |
-|------|---------|--------|
-| `CreatePerimeterDimensions` | `true` | Шаги 1c / debug-контур |
-| `CreateRoomDimensions` | `true` | Шаги 1.5 + 2 |
-| `UseDebugLines` | `false` | `DetailLine` вместо `NewDimension`; handler явно включает для placement-дебага |
+`RoomBoundaryCollector.GetRoomsOnLevel(view)`
 
-Handler: `PlanDimensionOptions.Default with { UseDebugLines = true }`.
+- `Room` на `view.GenLevel`;
+- `Area > 0`;
+- есть `LocationPoint`.
+
+Комнаты — **doc-wide по уровню**, не ограничены видимостью на виде.
+
+---
+
+## 2b — finish-контур + merge
+
+`RoomBoundaryCollector.Collect(rooms, view)`
+
+1. `GetBoundarySegments(Finish)` + IFC:  
+   `ExporterIFCUtils.GetRoomBoundaryAsCurveLoopArray(..., cleanCurves: true)`.
+2. Сопоставление кривой → `BoundarySegment.ElementId` (допуск `ElementMatchToleranceMm` = 300).
+3. Тесселляция в линейные `RoomBoundarySegment`.
+4. Регистрация полигона комнаты (`GeometryHelper.RegisterRoomPolygon`) — для inward.
+5. **Merge** внутри комнаты: `RoomLineMerger` → `ParallelLineMerger`,  
+   порог Δperp и gap = `FinishBoundaryMergeMm` (**100** мм).  
+   Берётся линия ближе к interior.
+
+На этом шаге короткие сегменты **ещё не** отбрасываются.
+
+---
+
+## 2b' — пост-фильтры после merge
+
+`RoomBoundaryPostFilter.Apply(merged, view)`
+
+Для каждой merged-линии, **строго по порядку**:
+
+```
+если утеплитель                          → ОСТАВИТЬ   (keptInsulation)
+иначе если длина < 100 мм                → отбросить  (short)
+иначе если Wall + IsHidden(view)
+         + Width < 100 мм                → отбросить  (hiddenThin)
+иначе если Area < 10 м²
+         и BoundaryElementId есть
+         у другого Room на уровне        → отбросить  (sharedSmall)
+иначе                                    → ОСТАВИТЬ
+```
+
+| Правило | Уточнение |
+|---------|-----------|
+| `short` | все короче `MinMergedBoundaryMm` (100), не только угловые скосы |
+| `hiddenThin` | только `wall.IsHidden(view)` — не скрытие категории/фильтра |
+| `sharedSmall` | только сторона малого помещения; у соседа ≥ 10 м² линия остаётся |
+| утеплитель | исключение из `short` / `hiddenThin` / `sharedSmall` |
+
+---
+
+## 2c — offset внутрь
+
+`RoomOffsetLineBuilder.Build` (уже внутри TX размеров)
+
+1. Inward-нормаль (`GeometryHelper.ResolveRoomSideNormal`):  
+   winding полигона (внешний CCW, дыры CW) → проба `RoomPolygonProbeMm` (150) →  
+   лестница `GetRoomAtPoint` 50 / 100 / 150 (`RoomInteriorStepMm`).
+2. Смещение finish-линии внутрь на `RoomOffsetMm` (**300** мм).
+3. Группировка: комната × направление × полоса `FinishBoundaryMergeMm` (100) → одна цепочка на сторону.
+
+---
+
+## 2d — размеры помещений
+
+`RoomDimensionService.CreateChains` → `DimensionChainWriter`
+
+- Refs: стены ⟂ цепочке (`TryGetInteriorFacadeFace`, допуск 5°).
+- ≥2 refs → `NewDimension`; иначе пропуск (`refs<2`).
+- **Debug:** HSV-цвет по комнате; рисуются все цепочки с геометрией, включая `refs<2`.
+
+---
+
+## Константы (`PlanDimensionThresholds`)
+
+| Константа | Значение | Назначение |
+|-----------|----------|------------|
+| `PerimeterGridCellMm` | 300 мм | flood-сетка |
+| `PerimeterMinFacadeLengthMm` | 500 мм | min наружная длина оси |
+| `PerimeterFacadeRatio` | 0.5 | min доля для длинных осей |
+| `PerimeterFacadeToleranceMm` | 500 мм | max \|Δperp\| в сегменте периметра |
+| `PerimeterCollinearGapMm` | 200 мм | gap вдоль оси кластера |
+| `PerimeterOffsetMm` | 1000 мм | offset размера периметра наружу |
+| `FinishBoundaryMergeMm` | 100 мм | merge finish + полоса offset |
+| `MinMergedBoundaryMm` | 100 мм | отсев коротких после merge |
+| `RoomBoundingWallMinWidthMm` | 100 мм | Room Bounding / `hiddenThin` |
+| `InsulationWallMinWidthMm` / `Max` | 50 / 150 мм | окно толщины утеплителя |
+| `SmallRoomAreaM2` | 10 м² | `sharedSmall` |
+| `RoomOffsetMm` | 300 мм | offset внутрь от finish |
+| `EndpointGapMm` | 200 мм | дедуп refs |
+| `ElementMatchToleranceMm` | 300 мм | IFC ↔ BoundarySegment |
+| `ContourVertexMergeMm` | 300 мм | вершины debug-контура |
+| `ContourGapBridgeMm` | 1500 мм | мост через проём в debug-кольце |
+| `EndCapRayMarginMm` / `EndCapProbeInsetMm` | 50 / 10 мм | поиск торцевой грани |
+| `RoomInteriorStepMm` / `RoomPolygonProbeMm` | 50 / 150 мм | inward-нормаль |
+
+Runtime: margin сетки 1000 мм; pad колонн = `PerimeterGridCellMm`; debug weight = 5.
 
 ---
 
 ## Ограничения
 
-- Периметр — по виду; помещения — doc-wide по уровню вида.
-- Refs только с `Wall`; `OST_RoomSeparationLines` — в grid, без `Reference`.
-- Production dimension — только прямые стены; дуги — в topology/debug, пропуск в 1b/2d.
+- Периметр — по виду; помещения — по уровню документа.
+- Refs только с `Wall`; линии разделения помещений — в grid, без `Reference`.
+- Production — только прямые стены; дуги — topology/debug, пропуск в 1b/2d.
 - Стена с обеими сторонами «внутри» — не периметр (flood-инвариант).
-- Разрыв контура &gt; ячейки сетки → протечка flood, массовые ложные interior.
+- Разрыв контура > ячейки сетки → протечка flood.
 - Повторный запуск → дубликаты размеров.
+- Шаг 1.5 **меняет модель** (Room Bounding сохраняется в документе).
 
 ---
 
@@ -158,46 +268,21 @@ Handler: `PlanDimensionOptions.Default with { UseDebugLines = true }`.
 
 | Дефект | Симптом |
 |--------|---------|
-| Проёмы не штампуются | Flood может утечь через двери/окна |
-| Cross-room merge | Коридорные цепочки не объединяются (`CanMerge` + противоположные нормали) |
-| Locality room | `MergedPerpOffset` усреднён → `disjoint` у части refs в cross-room цепочках |
-| Кривые / линии разделения | Нет refs → `refs<2` |
+| Проёмы не штампуются | flood утекает через двери/окна |
+| Cross-room merge | коридорные цепочки не объединяются |
+| Locality room | `MergedPerpOffset` усреднён → `disjoint` у части refs |
+| Кривые / линии разделения | нет refs → `refs<2` |
 
 ---
 
 ## Backlog
 
-| Pri | Область | Задача |
-|-----|---------|--------|
-| P1 | Периметр | Криволинейные стены в production |
-| P2 | Периметр | Колонны на периметре |
-| P1 | Помещения | Locality линия↔грань; cross-room merge (~1000); дуги; линии разделения |
-| P2 | Помещения | Дедуп при повторном запуске |
-
----
-
-## Константы (`PlanDimensionThresholds`)
-
-| Константа | мм | Назначение |
-|-----------|-----|------------|
-| `PerimeterGridCellMm` | 300 | шаг flood-сетки |
-| `PerimeterMinFacadeLengthMm` | 500 | min наружная длина оси |
-| `PerimeterFacadeRatio` | 0.5 | min доля для длинных осей |
-| `PerimeterFacadeToleranceMm` | 500 | max &#124;Δperp&#124; в сегменте периметра |
-| `PerimeterCollinearGapMm` | 200 | gap вдоль оси |
-| `PerimeterOffsetMm` | 1000 | offset production-линии наружу |
-| `FinishBoundaryMergeMm` | 300 | merge finish + группировка offset |
-| `RoomOffsetMm` | 300 | offset внутрь от finish |
-| `MinMergedBoundaryMm` | 50 | min сегмент после merge |
-| `EndpointGapMm` | 200 | дедуп refs |
-| `RoomBoundingWallMinWidthMm` | 50 | порог Room Bounding |
-| `ContourVertexMergeMm` | 300 | контакт осей в debug-графе |
-| `ContourGapBridgeMm` | 1500 | мост через проём в debug-кольце |
-| `EndCapRayMarginMm` / `EndCapProbeInsetMm` | 50 / 10 | поиск торцевой грани |
-| `RoomInteriorStepMm` / `RoomPolygonProbeMm` | 50 / 150 | inward-нормаль |
-| `ElementMatchToleranceMm` | 300 | IFC ↔ BoundarySegment |
-
-Runtime: margin сетки 1000 мм; pad колонн = `PerimeterGridCellMm`; debug weight = `PlanDebugLineHelper.DefaultWeight` (5).
+| Pri | Задача |
+|-----|--------|
+| P1 | Криволинейные стены в production (периметр) |
+| P1 | Locality линия↔грань; cross-room merge; дуги; линии разделения (комнаты) |
+| P2 | Колонны на периметре |
+| P2 | Дедуп размеров при повторном запуске |
 
 ---
 
@@ -205,9 +290,9 @@ Runtime: margin сетки 1000 мм; pad колонн = `PerimeterGridCellMm`; 
 
 | Симптом | Где смотреть |
 |---------|--------------|
-| Пустой периметр | Шаг 0: 0 элементов; шаг 1: flood/classification |
-| Лишние interior | Протечка flood — разрыв контура, проёмы |
-| `topologyConfirmed=[…]` | Добор стен мимо порогов |
-| `floodWalls` vs `exteriorWalls` | Качество topology-цикла (≠ состав периметра) |
-| `Шаг 2a: помещений=0` | Нет комнат на `GenLevel` / `Area == 0` |
-| `refs<2` | Карта пропусков; room — `Диагноз #N` в debug |
+| Пустой периметр | шаг 0: 0 элементов; шаг 1: flood |
+| Лишние interior | протечка flood — разрыв, проёмы |
+| `topologyConfirmed=[…]` | добор стен мимо порогов |
+| `Шаг 2a: помещений=0` | нет Room на `GenLevel` / `Area == 0` |
+| Мало room-линий | лог 2b: `short` / `hiddenThin` / `sharedSmall` / `keptInsulation` |
+| `refs<2` | карта пропусков; в debug — `Диагноз #N` |

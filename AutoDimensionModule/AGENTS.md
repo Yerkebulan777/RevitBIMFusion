@@ -36,9 +36,13 @@ Ribbon: exterior perimeter selection + dimension chains + room dimensions (or de
 
 | `Services/DimensionChainWriter.cs` | Shared `NewDimension` loop |
 
-| `Services/RoomBoundaryCollector.cs` | Rooms + IFC finish boundaries |
+| `Services/RoomBoundaryCollector.cs` | Rooms + IFC finish + merge (2a–2b orchestration) |
 
-| `Services/RoomBoundingFilter.cs` | Room Bounding by wall width (1.5, Commit) |
+| `Services/RoomBoundaryPostFilter.cs` | Пост-фильтры после merge (short / hiddenThin / sharedSmall) |
+
+| `Services/RoomBoundingFilter.cs` | Room Bounding by wall width / утеплитель (1.5, Commit) |
+
+| `Services/WallInsulationHelper.cs` | Insulation (теплоизоляция / воздушный зазор) + окно 50–150 |
 
 | `Services/RoomLineMerger.cs` | Finish merge per room (2b) |
 

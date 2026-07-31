@@ -10,13 +10,6 @@ namespace AutoDimensionModule.Services;
 /// <summary>Единственный merge finish-границ помещений (до offset).</summary>
 public static class RoomLineMerger
 {
-    private static readonly RoomSideMergeOptions<RoomBoundarySegment> _boundaryRoomSide = new(
-        static segment => segment.Room,
-        static segment => segment.RoomCentroid,
-        PlanDimensionThresholds.RoomInteriorStepMm,
-        PlanDimensionThresholds.RoomPolygonProbeMm);
-
-
     public static List<MergedLineGroup<RoomBoundarySegment>> MergeFinishBoundaries(
         IReadOnlyList<RoomBoundarySegment> segments,
         ILogger? logger = null)
@@ -40,12 +33,11 @@ public static class RoomLineMerger
             })
             .ToList();
 
-        List<MergedLineGroup<RoomBoundarySegment>> groups = ParallelLineMerger.MergeTowardRoomSide(
+        List<MergedLineGroup<RoomBoundarySegment>> groups = ParallelLineMerger.Merge(
             mergeable,
             PlanDimensionThresholds.FinishBoundaryMergeMm,
-            _boundaryRoomSide,
-            static (left, right) => left.Payload.Room.Id == right.Payload.Room.Id,
-            logger);
+            PlanDimensionThresholds.FinishBoundaryMergeMm,
+            static (left, right) => left.Payload.Room.Id == right.Payload.Room.Id);
 
         if (groups.Count < segments.Count)
         {
