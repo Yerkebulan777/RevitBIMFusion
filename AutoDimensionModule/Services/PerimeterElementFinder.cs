@@ -30,7 +30,11 @@ public static class PerimeterElementFinder
 
     private sealed record FacadeEvidence(double Plus, double Minus, double Axis, int Samples);
 
-    /// <summary>Отбирает элементы периметра по outside-grid; topology строится только для debug-контура.</summary>
+    private sealed record FloodClassificationResult(
+        HashSet<ElementId> Candidates,
+        HashSet<ElementId> AnyOutside);
+
+    /// <summary>Отбирает элементы по outside-grid и подтверждает спорные стены внешним topology-контуром.</summary>
     public static PerimeterFindResult FindPerimeterElements(IList<Element> elements, bool buildTopology, ILogger? logger)
     {
         if (!TryCollectGeometry(elements, out List<Footprint> footprints))
@@ -40,12 +44,27 @@ public static class PerimeterElementFinder
         }
 
         GridFloodFill grid = BuildGrid(footprints, _gridCellSize);
-        HashSet<ElementId> floodCandidates = CollectFloodCandidates(footprints, grid, logger);
-        List<Element> perimeter = [.. elements.Where(element => floodCandidates.Contains(element.Id))];
+        FloodClassificationResult flood = CollectFloodCandidates(footprints, grid, logger);
+        HashSet<ElementId> candidates = flood.Candidates;
         List<TopologyInputSegment> topologyInputs = buildTopology
-            ? BuildTopologyInputs(footprints, floodCandidates)
+            ? BuildTopologyInputs(footprints, candidates)
             : [];
         TopologyBuildResult? topology = buildTopology ? BuildTopology(topologyInputs, grid) : null;
+        var anyOutsideByRawId = flood.AnyOutside.ToDictionary(GetRawElementId);
+        var topologyConfirmedIds = new List<long>();
+
+        foreach (long sourceId in topology?.ExteriorCycle?.Edges
+                     .Select(static edge => edge.Segment.SourceId)
+                     .Distinct() ?? [])
+        {
+            if (anyOutsideByRawId.TryGetValue(sourceId, out ElementId elementId) && candidates.Add(elementId))
+            {
+                topologyConfirmedIds.Add(sourceId);
+            }
+        }
+
+        topologyConfirmedIds.Sort();
+        List<Element> perimeter = [.. elements.Where(element => candidates.Contains(element.Id))];
         int sourceWalls = topologyInputs
             .Select(static input => input.Segment.SourceId)
             .Distinct()
@@ -57,7 +76,7 @@ public static class PerimeterElementFinder
 
         if (logger is not null)
         {
-            var selectedIdSet = new HashSet<long>(floodCandidates.Select(GetRawElementId));
+            var selectedIdSet = new HashSet<long>(candidates.Select(GetRawElementId));
             long[] selectedIds = [.. selectedIdSet.OrderBy(static id => id)];
             long[] topologyMissingIds = topology?.ExteriorCycle?.Edges
                 .Select(static edge => edge.Segment.SourceId)
@@ -67,8 +86,9 @@ public static class PerimeterElementFinder
                 .ToArray() ?? [];
 
             logger.LogDebug(
-                "Perimeter ids: selected=[{SelectedIds}], topologyMissing=[{TopologyMissingIds}]",
+                "Perimeter ids: selected=[{SelectedIds}], topologyConfirmed=[{TopologyConfirmedIds}], topologyMissing=[{TopologyMissingIds}]",
                 string.Join(", ", selectedIds),
+                string.Join(", ", topologyConfirmedIds),
                 string.Join(", ", topologyMissingIds));
         }
 
@@ -124,9 +144,10 @@ public static class PerimeterElementFinder
     /// Периметр по flood-fill: растр не зависит от формы плана (дуги, диагональ, U/П, ниши, балконы)
     /// и не требует замкнутого кольца осей, в отличие от topology-цикла.
     /// </summary>
-    private static HashSet<ElementId> CollectFloodCandidates(IReadOnlyList<Footprint> footprints, GridFloodFill grid, ILogger? logger)
+    private static FloodClassificationResult CollectFloodCandidates(IReadOnlyList<Footprint> footprints, GridFloodFill grid, ILogger? logger)
     {
         var candidates = new HashSet<ElementId>();
+        var anyOutside = new HashSet<ElementId>();
         var evidence = new Dictionary<ElementId, FacadeEvidence>();
         var columnIds = new HashSet<long>();
 
@@ -176,6 +197,11 @@ public static class PerimeterElementFinder
             // заметной длине. У хорд тесселированной дуги сторона общая, длины складываются.
             double outside = Math.Max(pair.Value.Plus, pair.Value.Minus);
 
+            if (outside > 0)
+            {
+                anyOutside.Add(pair.Key);
+            }
+
             if (IsExposedEnough(outside, pair.Value.Axis))
             {
                 candidates.Add(pair.Key);
@@ -213,7 +239,7 @@ public static class PerimeterElementFinder
             string.Join(", ", columnRejectedIds));
         logger?.LogDebug("Perimeter rejected evidence: [{Evidence}]", string.Join("; ", rejectedEvidence));
 
-        return candidates;
+        return new FloodClassificationResult(candidates, anyOutside);
     }
 
     private static string FormatEvidence(ElementId id, FacadeEvidence evidence) =>

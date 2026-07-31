@@ -24,10 +24,10 @@ public sealed class PlanDimensionCoordinator(ILogger logger, PlanDimensionOption
 
         logger.LogInformation("Шаг 0: собрано элементов={Count}", collected.Count);
 
-        // Topology нужна только для debug-контура; production-отбор идёт по flood-fill.
+        // Topology подтверждает спорные flood-кандидаты и нужна для одинакового отбора в debug/production.
         PerimeterFindResult perimeterFindResult = PerimeterElementFinder.FindPerimeterElements(
             collected,
-            _options.CreatePerimeterDimensions && _options.UseDebugLines,
+            _options.CreatePerimeterDimensions,
             logger);
         List<Element> perimeter = perimeterFindResult.Elements;
         GridFloodFill? grid = perimeterFindResult.Grid;
