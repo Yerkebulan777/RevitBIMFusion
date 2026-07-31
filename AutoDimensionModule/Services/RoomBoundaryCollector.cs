@@ -61,7 +61,6 @@ public static class RoomBoundaryCollector
             if (segmentLoops is null || segmentLoops.Count == 0)
             {
                 skippedNoBoundary++;
-                logger?.LogDebug("Room {RoomId}: no boundary segments", room.Id);
                 continue;
             }
 
@@ -95,11 +94,6 @@ public static class RoomBoundaryCollector
                 foreach (Curve curve in curveLoop)
                 {
                     ElementId elementId = ResolveElementId(curve, sourceSegments);
-
-                    if (elementId == ElementId.InvalidElementId)
-                    {
-                        logger?.LogDebug("Room {RoomId}: ElementId не найден для сегмента контура", room.Id);
-                    }
 
                     AddTessellatedSegments(room, elementId, curve, centroid, segments);
                 }
@@ -175,13 +169,6 @@ public static class RoomBoundaryCollector
                 && IsShortDiagonalBevel(group, groups))
             {
                 filteredShortCount++;
-                RoomBoundarySegment first = group.Payloads[0];
-                logger?.LogDebug(
-                    "Room {RoomNumber} ({RoomId}): merge-сегмент {LengthMm:F0} мм < {MinMm} мм, не параллелен длинной стене — срез угла, пропуск",
-                    first.Room.Number,
-                    first.Room.Id,
-                    UnitManager.FootToMm(group.MergedSegment.Length),
-                    PlanDimensionThresholds.MinMergedBoundaryMm);
                 continue;
             }
 

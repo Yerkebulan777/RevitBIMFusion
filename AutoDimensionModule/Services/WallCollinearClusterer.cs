@@ -103,9 +103,6 @@ public static class WallCollinearClusterer
                         out XYZ faceCenter))
                 {
                     stats.NoOutwardFace++;
-                    logger?.LogDebug(
-                        "Шаг 1b: wall {WallId} — наружная грань не найдена",
-                        wall.Id);
                     continue;
                 }
 
@@ -118,8 +115,8 @@ public static class WallCollinearClusterer
                 (isPositiveSide ? positiveSide : negativeSide).Add(entry);
             }
 
-            BuildSegmentsForSide(positiveSide, direction, facadeTolerance, alongGapThreshold, result, stats, logger);
-            BuildSegmentsForSide(negativeSide, direction, facadeTolerance, alongGapThreshold, result, stats, logger);
+            BuildSegmentsForSide(positiveSide, direction, facadeTolerance, alongGapThreshold, result, stats);
+            BuildSegmentsForSide(negativeSide, direction, facadeTolerance, alongGapThreshold, result, stats);
         }
 
         logger?.LogInformation(
@@ -159,8 +156,7 @@ public static class WallCollinearClusterer
         double facadeTolerance,
         double alongGapThreshold,
         List<(XYZ Direction, List<Element> Elements)> result,
-        PerimeterClusterSkipStats stats,
-        ILogger? logger)
+        PerimeterClusterSkipStats stats)
     {
         if (entries.Count == 0)
         {
@@ -172,23 +168,15 @@ public static class WallCollinearClusterer
         List<Wall> current = [];
         double refOutward = entries[0].FaceOutwardCoord;
         double currentAlongMax = entries[0].AlongMax;
-        int segmentCount = 0;
-
         void FlushSegment()
         {
             if (current.Count >= 2)
             {
-                segmentCount++;
                 result.Add((direction, [.. current.Cast<Element>()]));
             }
             else if (current.Count == 1)
             {
                 stats.SingleWallSegment++;
-                logger?.LogDebug(
-                    "Шаг 1b: одиночный сегмент wall {WallId}, dir=[{X:F2},{Y:F2}]",
-                    current[0].Id,
-                    direction.X,
-                    direction.Y);
             }
 
             current = [];
@@ -219,11 +207,5 @@ public static class WallCollinearClusterer
         }
 
         FlushSegment();
-
-        logger?.LogDebug(
-            "Периметр направление [{X:F2},{Y:F2}]: {Groups} сегментов",
-            direction.X,
-            direction.Y,
-            segmentCount);
     }
 }

@@ -29,9 +29,9 @@ public static class RoomDimensionService
 
         logger?.LogInformation("Шаг 2d: размеры, цепочек={Total}", mergedLines.Count);
 
-        for (int index = 0; index < mergedLines.Count; index++)
+        foreach (RoomMergedLine mergedLine in mergedLines)
         {
-            DimensionChainEvaluation evaluation = EvaluateChain(doc, view, mergedLines[index], index, logger);
+            DimensionChainEvaluation evaluation = EvaluateChain(doc, view, mergedLine);
             evaluations.Add(evaluation);
         }
 
@@ -48,22 +48,12 @@ public static class RoomDimensionService
 
         int drawn = 0;
 
-        for (int index = 0; index < chains.Count; index++)
+        foreach (RoomMergedLine chain in chains)
         {
-            RoomMergedLine chain = chains[index];
-
             if (!TryBuildDimensionLine(view, chain, out Line dimLine))
             {
                 continue;
             }
-
-            logger?.LogDebug(
-                "Цепочка debug #{Index}: L={LengthMm:F0} mm, perp={PerpMm:F0} mm, room={RoomNumber} ({RoomId})",
-                index,
-                UnitManager.FootToMm(dimLine.Length),
-                UnitManager.FootToMm(chain.MergedPerpOffset),
-                chain.Rooms[0].Number,
-                chain.Rooms[0].Id);
 
             int roomIndex = roomOrder[chain.Rooms[0].Id];
             Color color = PlanDebugLineHelper.GetRoomColor(roomIndex);
@@ -78,7 +68,7 @@ public static class RoomDimensionService
 
         if (drawn == 0 && chains.Count > 0)
         {
-            logger?.LogWarning("Все отладочные линии комнат отклонены DetailLine API — см. «Диагноз #N» выше");
+            logger?.LogWarning("Все отладочные линии комнат отклонены DetailLine API");
         }
 
         return drawn;
@@ -108,23 +98,15 @@ public static class RoomDimensionService
     }
 
 
-    public static DimensionChainEvaluation EvaluateChain(
-        Document doc,
-        View view,
-        RoomMergedLine mergedLine,
-        int chainIndex,
-        ILogger? logger)
+    public static DimensionChainEvaluation EvaluateChain(Document doc, View view, RoomMergedLine mergedLine)
     {
         if (!TryBuildDimensionLine(view, mergedLine, out Line dimLine))
         {
-            logger?.LogDebug("Цепочка #{Index}: нулевая длина", chainIndex);
             return DimensionChainWriter.ZeroLength();
         }
 
         double lengthMm = UnitManager.FootToMm(dimLine.Length);
-        ReferenceArray references = CollectReferences(doc, mergedLine, logger);
-
-        LogChainSummary(chainIndex, mergedLine, lengthMm, references.Size, logger);
+        ReferenceArray references = CollectReferences(doc, mergedLine);
 
         if (!DimensionChainWriter.HasMinimumReferences(references.Size))
         {
@@ -132,19 +114,6 @@ public static class RoomDimensionService
         }
 
         return DimensionChainWriter.Ready(dimLine, references, lengthMm);
-    }
-
-
-    private static void LogChainSummary(int chainIndex, RoomMergedLine mergedLine, double lengthMm, int refCount, ILogger? logger)
-    {
-        logger?.LogInformation(
-            "Цепочка #{Index}: L={LengthMm:F0} mm, refs={Refs}, segs={Segs}, rooms={Rooms}, perp={PerpMm:F0} mm",
-            chainIndex,
-            lengthMm,
-            refCount,
-            mergedLine.Segments.Count,
-            mergedLine.Rooms.Count,
-            UnitManager.FootToMm(mergedLine.MergedPerpOffset));
     }
 
 
@@ -178,15 +147,13 @@ public static class RoomDimensionService
     }
 
 
-    private static ReferenceArray CollectReferences(Document doc, RoomMergedLine mergedLine, ILogger? logger)
+    private static ReferenceArray CollectReferences(Document doc, RoomMergedLine mergedLine)
     {
         var entries = new List<(Reference Reference, double Projection)>();
         var seenWalls = new HashSet<ElementId>();
         XYZ direction = mergedLine.Direction;
 
-        int perpAdded = AddPerpendicularWallReferences(doc, mergedLine, direction, entries, seenWalls, logger);
-
-        logger?.LogDebug("Refs: perp={Perp}, total={Total}", perpAdded, entries.Count);
+        AddPerpendicularWallReferences(doc, mergedLine, direction, entries, seenWalls);
 
         entries.Sort((left, right) => left.Projection.CompareTo(right.Projection));
 
@@ -201,16 +168,13 @@ public static class RoomDimensionService
     }
 
 
-    private static int AddPerpendicularWallReferences(
+    private static void AddPerpendicularWallReferences(
         Document doc,
         RoomMergedLine mergedLine,
         XYZ direction,
         List<(Reference Reference, double Projection)> entries,
-        HashSet<ElementId> seenWalls,
-        ILogger? logger)
+        HashSet<ElementId> seenWalls)
     {
-        int added = 0;
-
         foreach (Room room in mergedLine.Rooms)
         {
             IList<IList<BoundarySegment>>? loops = room.GetBoundarySegments(_boundaryOptions);
@@ -267,19 +231,15 @@ public static class RoomDimensionService
                     if (!TryPickInteriorFace(wall, roomCentroid, direction, out Reference? faceReference, out _))
                     {
                         seenWalls.Remove(wall.Id);
-                        logger?.LogDebug("Wall {WallId}: perp face не найдена", wall.Id);
                         continue;
                     }
 
                     XYZ mid = wallLine.Evaluate(0.5, true);
                     double projection = mid.DotProduct(direction);
                     entries.Add((faceReference, projection));
-                    added++;
                 }
             }
         }
-
-        return added;
     }
 
 

@@ -1,18 +1,15 @@
 using AutoDimensionModule.Services;
 using Autodesk.Revit.DB;
-using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Models;
 
-/// <summary>Контекст одной цепочки периметра: вид, ось сегмента, центроид, сетка «снаружи», индекс, логгер.</summary>
+/// <summary>Контекст одной цепочки периметра: вид, ось сегмента, центроид и сетка «снаружи».</summary>
 public sealed record PerimeterChainContext(
     View View,
     XYZ WallAxis,
     XYZ BuildingCentroid,
-    GridFloodFill? OutsideGrid,
-    int Index,
-    ILogger? Logger);
+    GridFloodFill? OutsideGrid);
 
 /// <summary>Сводка пропусков на этапе кластеризации периметра (шаг 1b).</summary>
 public sealed class PerimeterClusterSkipStats

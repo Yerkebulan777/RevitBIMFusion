@@ -414,11 +414,10 @@ Convex/concave hull, Alpha Shapes и их гибриды, outermost-overlap, ray
 
 - Пропуски на виде → скрытые стены в логе `PlanViewElementCollector`, crop box отключён.
 - Ложные interior/exterior → `MarginMm`/`PerimeterGridCellMm` или «Известные дефекты» выше.
-- `Perimeter ids`: `selected` — итоговые элементы; `topologyConfirmed` — восстановленные внешним topology-контуром при ненулевой flood-пробе; `cornerChainConfirmed` — восстановленные безопасной угловой цепочкой; `topologyMissing` — рёбра внешнего цикла без достаточного подтверждения.
-- `Perimeter rejected ids`: ElementId, отклонённые по абсолютному порогу, доле или правилу колонн.
+- `Perimeter classification`: итоговое количество `selected`, количества отклонений `absoluteRejected`/`ratioRejected`/`columnRejected` и короткие списки ID, восстановленных через `topologyConfirmed`/`cornerChainConfirmed`.
 - `Шаг 2a: помещений=0` → помещения не на `view.GenLevel`, либо неразмещены/Not Enclosed (`Area == 0`).
-- Некорректные/лишние линии → «Запланированные исправления», чеклист; лог `Цепочка #i: refs=…`.
-- `refs<2` в `Пропуск:` → P0: выбор грани; P1: кривые стены / линии разделения.
+- Некорректные/лишние линии → «Запланированные исправления» и итоговые сводки этапов.
+- `refs<2` в агрегированной сводке пропусков → P0: выбор грани; P1: кривые стены / линии разделения.
 
 ## Константы
 

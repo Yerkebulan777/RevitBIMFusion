@@ -193,27 +193,15 @@ public static class PerimeterDimensionService
 
         logger?.LogInformation("Шаг 1c: размеры периметра, сегментов={Total}", clusters.Count);
 
-        for (int index = 0; index < clusters.Count; index++)
+        foreach ((XYZ direction, List<Element> elements) in clusters)
         {
-            (XYZ direction, List<Element> elements) = clusters[index];
             List<Wall> walls = [.. elements.OfType<Wall>()];
 
-            var context = new PerimeterChainContext(view, direction, buildingCentroid, outsideGrid, index, logger);
+            var context = new PerimeterChainContext(view, direction, buildingCentroid, outsideGrid);
 
             DimensionChainEvaluation evaluation = EvaluateChain(context, walls, dimensionStats);
 
             evaluations.Add(evaluation);
-
-            if (evaluation.SkipReason == DimensionChainSkipReason.Ready)
-            {
-                logger?.LogInformation(
-                    "Периметр #{Index}: L={LengthMm:F0} mm, refs={Refs}, dir=[{X:F2},{Y:F2}]",
-                    index,
-                    evaluation.LengthMm,
-                    evaluation.ReferenceCount,
-                    direction.X,
-                    direction.Y);
-            }
         }
 
         return (evaluations, clusterStats, dimensionStats);
@@ -228,20 +216,12 @@ public static class PerimeterDimensionService
         if (walls.Count < 2)
         {
             stats.SingleWallCluster++;
-            context.Logger?.LogDebug(
-                "Периметр #{Index}: {Count} стен < 2 — пропуск",
-                context.Index,
-                walls.Count);
             return DimensionChainWriter.FewReferences(null, new ReferenceArray(), 0);
         }
 
         if (!TryBuildChain(context, walls, out Line dimLine, out ReferenceArray references))
         {
             stats.FewReferences++;
-            context.Logger?.LogDebug(
-                "Периметр #{Index}: refs={Refs} < 2",
-                context.Index,
-                references.Size);
             return DimensionChainWriter.FewReferences(dimLine, references, dimLine?.Length is double length ? UnitManager.FootToMm(length) : 0);
         }
 
@@ -453,13 +433,6 @@ public static class PerimeterDimensionService
 
         if (gridVotes != 0)
         {
-            context.Logger?.LogDebug(
-                "Периметр #{Index}: сторона по сетке, голоса={Votes}, dir=[{X:F2},{Y:F2}]",
-                context.Index,
-                gridVotes,
-                candidate.X,
-                candidate.Y);
-
             return gridVotes > 0 ? candidate : candidate.Negate();
         }
 
@@ -481,12 +454,6 @@ public static class PerimeterDimensionService
             sum += (faceCenter - context.BuildingCentroid).DotProduct(candidate);
             count++;
         }
-
-        context.Logger?.LogDebug(
-            "Периметр #{Index}: сетка не дала голосов — сторона по центроиду ({Count} граней, sum={Sum:F2})",
-            context.Index,
-            count,
-            sum);
 
         if (count == 0)
         {

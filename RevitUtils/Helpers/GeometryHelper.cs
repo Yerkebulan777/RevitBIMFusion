@@ -207,27 +207,14 @@ public static class GeometryHelper
                     loops,
                     polygonProbeMm,
                     out XYZ polygonNormal,
-                    out bool plusInside,
-                    out bool minusInside))
+                    out _,
+                    out _))
             {
                 _roomSidePolygonCount++;
-                logger?.LogDebug(
-                    "RoomSide polygon Room {RoomId} ±{ProbeMm:F0}mm +in={PlusIn} −in={MinusIn}",
-                    room.Id,
-                    polygonProbeMm,
-                    plusInside,
-                    minusInside);
-
                 return polygonNormal;
             }
 
             _roomSidePolygonMissCount++;
-            logger?.LogDebug(
-                "RoomSide polygon miss Room {RoomId} ±{ProbeMm:F0}mm +in={PlusIn} −in={MinusIn} → GetRoomAtPoint",
-                room.Id,
-                polygonProbeMm,
-                plusInside,
-                minusInside);
         }
 
         if (TryResolveInwardNormalByRoomProbes(
@@ -236,14 +223,9 @@ public static class GeometryHelper
                 room,
                 interiorStepMm,
                 out XYZ roomNormal,
-                out double roomProbeStepMm))
+                out _))
         {
             _roomSideGetRoomAtPointCount++;
-            logger?.LogDebug(
-                "RoomSide GetRoomAtPoint Room {RoomId} step={StepMm:F0}mm",
-                room.Id,
-                roomProbeStepMm);
-
             return roomNormal;
         }
 

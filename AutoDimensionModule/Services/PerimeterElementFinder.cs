@@ -28,11 +28,14 @@ public static class PerimeterElementFinder
         XYZ? BoxMin = null,
         XYZ? BoxMax = null);
 
-    private sealed record FacadeEvidence(double Plus, double Minus, double Axis, int Samples);
+    private sealed record FacadeEvidence(double Plus, double Minus, double Axis);
 
     private sealed record FloodClassificationResult(
         HashSet<ElementId> Candidates,
-        HashSet<ElementId> AnyOutside);
+        HashSet<ElementId> AnyOutside,
+        int AbsoluteRejected,
+        int RatioRejected,
+        int ColumnRejected);
 
     private sealed record StraightWall(ElementId Id, XYZ Start, XYZ End);
 
@@ -50,7 +53,7 @@ public static class PerimeterElementFinder
         }
 
         GridFloodFill grid = BuildGrid(footprints, _gridCellSize);
-        FloodClassificationResult flood = CollectFloodCandidates(footprints, grid, logger);
+        FloodClassificationResult flood = CollectFloodCandidates(footprints, grid);
         HashSet<ElementId> candidates = flood.Candidates;
         List<TopologyInputSegment> topologyInputs = buildTopology
             ? BuildTopologyInputs(footprints, candidates)
@@ -81,24 +84,14 @@ public static class PerimeterElementFinder
             .Distinct()
             .Count() ?? 0;
 
-        if (logger is not null)
-        {
-            var selectedIdSet = new HashSet<long>(candidates.Select(GetRawElementId));
-            long[] selectedIds = [.. selectedIdSet.OrderBy(static id => id)];
-            long[] topologyMissingIds = topology?.ExteriorCycle?.Edges
-                .Select(static edge => edge.Segment.SourceId)
-                .Distinct()
-                .Where(id => !selectedIdSet.Contains(id))
-                .OrderBy(static id => id)
-                .ToArray() ?? [];
-
-            logger.LogDebug(
-                "Perimeter ids: selected=[{SelectedIds}], topologyConfirmed=[{TopologyConfirmedIds}], cornerChainConfirmed=[{CornerChainConfirmedIds}], topologyMissing=[{TopologyMissingIds}]",
-                string.Join(", ", selectedIds),
-                string.Join(", ", topologyConfirmedIds),
-                string.Join(", ", cornerChainConfirmedIds),
-                string.Join(", ", topologyMissingIds));
-        }
+        logger?.LogDebug(
+            "Perimeter classification: selected={Selected}, absoluteRejected={AbsoluteRejected}, ratioRejected={RatioRejected}, columnRejected={ColumnRejected}, topologyConfirmed=[{TopologyConfirmedIds}], cornerChainConfirmed=[{CornerChainConfirmedIds}]",
+            candidates.Count,
+            flood.AbsoluteRejected,
+            flood.RatioRejected,
+            flood.ColumnRejected,
+            string.Join(", ", topologyConfirmedIds),
+            string.Join(", ", cornerChainConfirmedIds));
 
         // sourceWalls ≈ perimeter → flood протёк внутрь через незамкнутую модель;
         // расхождение perimeter и exteriorWalls — насколько topology-цикл разошёлся с растром.
@@ -318,12 +311,12 @@ public static class PerimeterElementFinder
     /// Периметр по flood-fill: растр не зависит от формы плана (дуги, диагональ, U/П, ниши, балконы)
     /// и не требует замкнутого кольца осей, в отличие от topology-цикла.
     /// </summary>
-    private static FloodClassificationResult CollectFloodCandidates(IReadOnlyList<Footprint> footprints, GridFloodFill grid, ILogger? logger)
+    private static FloodClassificationResult CollectFloodCandidates(IReadOnlyList<Footprint> footprints, GridFloodFill grid)
     {
         var candidates = new HashSet<ElementId>();
         var anyOutside = new HashSet<ElementId>();
         var evidence = new Dictionary<ElementId, FacadeEvidence>();
-        var columnIds = new HashSet<long>();
+        var columnIds = new HashSet<ElementId>();
 
         foreach (Footprint footprint in footprints)
         {
@@ -332,14 +325,14 @@ public static class PerimeterElementFinder
             double lengthSq = (dx * dx) + (dy * dy);
             double axis = Math.Sqrt(lengthSq);
 
-            (double plus, double minus, int samples) = grid.MeasureOutsideLength(footprint.Start, footprint.End, footprint.HalfWidth);
+            (double plus, double minus) = grid.MeasureOutsideLength(footprint.Start, footprint.End, footprint.HalfWidth);
             double sideOutside = Math.Max(plus, minus);
 
             // Колонна (замкнутый контур BBox): стороны смотрят в РАЗНЫЕ стороны света, их нельзя
             // суммировать. Колонна фасадная/угловая, если хотя бы ОДНА сторона открыта наружу целиком.
             if (footprint.IsColumnBox)
             {
-                columnIds.Add(GetRawElementId(footprint.Element.Id));
+                columnIds.Add(footprint.Element.Id);
 
                 if (axis > 1e-9 && IsExposedEnough(sideOutside, axis))
                 {
@@ -354,17 +347,11 @@ public static class PerimeterElementFinder
             evidence[footprint.Element.Id] = new FacadeEvidence(
                 (total?.Plus ?? 0) + plus,
                 (total?.Minus ?? 0) + minus,
-                (total?.Axis ?? 0) + axis,
-                (total?.Samples ?? 0) + samples);
+                (total?.Axis ?? 0) + axis);
         }
 
-        int curveAccepted = 0;
         int absoluteRejected = 0;
         int ratioRejected = 0;
-        var absoluteRejectedIds = new List<long>();
-        var ratioRejectedIds = new List<long>();
-        var rejectedEvidence = new List<string>();
-
         foreach (KeyValuePair<ElementId, FacadeEvidence> pair in evidence)
         {
             // Наружу должна смотреть ОДНА сторона (у внутренней стены обе стороны внутри) и на
@@ -379,45 +366,20 @@ public static class PerimeterElementFinder
             if (IsExposedEnough(outside, pair.Value.Axis))
             {
                 candidates.Add(pair.Key);
-                curveAccepted++;
             }
             else if (outside < Math.Min(_minFacadeLength, pair.Value.Axis))
             {
                 absoluteRejected++;
-                absoluteRejectedIds.Add(GetRawElementId(pair.Key));
-                rejectedEvidence.Add(FormatEvidence(pair.Key, pair.Value));
             }
             else
             {
                 ratioRejected++;
-                ratioRejectedIds.Add(GetRawElementId(pair.Key));
-                rejectedEvidence.Add(FormatEvidence(pair.Key, pair.Value));
             }
         }
 
-        absoluteRejectedIds.Sort();
-        ratioRejectedIds.Sort();
-        var selectedRawIds = new HashSet<long>(candidates.Select(GetRawElementId));
-        long[] columnRejectedIds = [.. columnIds.Where(id => !selectedRawIds.Contains(id)).OrderBy(static id => id)];
-
-        logger?.LogDebug(
-            "Perimeter classification: curveAccepted={CurveAccepted}, absoluteRejected={AbsoluteRejected}, ratioRejected={RatioRejected}, candidates={Candidates}",
-            curveAccepted,
-            absoluteRejected,
-            ratioRejected,
-            candidates.Count);
-        logger?.LogDebug(
-            "Perimeter rejected ids: absolute=[{AbsoluteIds}], ratio=[{RatioIds}], columns=[{ColumnIds}]",
-            string.Join(", ", absoluteRejectedIds),
-            string.Join(", ", ratioRejectedIds),
-            string.Join(", ", columnRejectedIds));
-        logger?.LogDebug("Perimeter rejected evidence: [{Evidence}]", string.Join("; ", rejectedEvidence));
-
-        return new FloodClassificationResult(candidates, anyOutside);
+        int columnRejected = columnIds.Count(id => !candidates.Contains(id));
+        return new FloodClassificationResult(candidates, anyOutside, absoluteRejected, ratioRejected, columnRejected);
     }
-
-    private static string FormatEvidence(ElementId id, FacadeEvidence evidence) =>
-        $"{GetRawElementId(id)}:axis={UnitManager.FootToMm(evidence.Axis):F0},plus={UnitManager.FootToMm(evidence.Plus):F0},minus={UnitManager.FootToMm(evidence.Minus):F0},samples={evidence.Samples}";
 
     /// <summary>
     /// Единое решающее правило для ЛЮБОГО следа, заданного отрезком (стена, тесселированная дуга,
