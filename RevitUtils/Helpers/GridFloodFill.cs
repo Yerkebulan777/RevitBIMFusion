@@ -320,7 +320,7 @@ public sealed class GridFloodFill
     public double ProbeOffset(double halfWidthFt) => halfWidthFt + CellSize;
 
     /// <summary>Длина сегмента, смотрящая наружу, отдельно по левой и правой стороне.</summary>
-    public (double Plus, double Minus) MeasureOutsideLength(XYZ start, XYZ end, double halfWidthFt)
+    public (double Plus, double Minus, int Samples) MeasureOutsideLength(XYZ start, XYZ end, double halfWidthFt)
     {
         double dx = end.X - start.X;
         double dy = end.Y - start.Y;
@@ -328,7 +328,7 @@ public sealed class GridFloodFill
 
         if (lengthSq < 1e-18)
         {
-            return (0, 0);
+            return (0, 0, 0);
         }
 
         double length = Math.Sqrt(lengthSq);
@@ -337,7 +337,7 @@ public sealed class GridFloodFill
 
         // Центральные пробы репрезентативны для полной оси: торцы исключены из-за штампов стыков.
         double perSample = length / samples;
-        return (plus * perSample, minus * perSample);
+        return (plus * perSample, minus * perSample, samples);
     }
 
     /// <summary>Голосование за сторону «снаружи» для стены; не-прямая ось → 0 (fallback у вызывающего).</summary>

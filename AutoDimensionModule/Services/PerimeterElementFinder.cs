@@ -28,7 +28,7 @@ public static class PerimeterElementFinder
         XYZ? BoxMin = null,
         XYZ? BoxMax = null);
 
-    private sealed record FacadeEvidence(double Plus, double Minus, double Axis);
+    private sealed record FacadeEvidence(double Plus, double Minus, double Axis, int Samples);
 
     /// <summary>Отбирает элементы периметра по outside-grid; topology строится только для debug-контура.</summary>
     public static PerimeterFindResult FindPerimeterElements(IList<Element> elements, bool buildTopology, ILogger? logger)
@@ -137,7 +137,7 @@ public static class PerimeterElementFinder
             double lengthSq = (dx * dx) + (dy * dy);
             double axis = Math.Sqrt(lengthSq);
 
-            (double plus, double minus) = grid.MeasureOutsideLength(footprint.Start, footprint.End, footprint.HalfWidth);
+            (double plus, double minus, int samples) = grid.MeasureOutsideLength(footprint.Start, footprint.End, footprint.HalfWidth);
             double sideOutside = Math.Max(plus, minus);
 
             // Колонна (замкнутый контур BBox): стороны смотрят в РАЗНЫЕ стороны света, их нельзя
@@ -159,7 +159,8 @@ public static class PerimeterElementFinder
             evidence[footprint.Element.Id] = new FacadeEvidence(
                 (total?.Plus ?? 0) + plus,
                 (total?.Minus ?? 0) + minus,
-                (total?.Axis ?? 0) + axis);
+                (total?.Axis ?? 0) + axis,
+                (total?.Samples ?? 0) + samples);
         }
 
         int curveAccepted = 0;
@@ -167,6 +168,7 @@ public static class PerimeterElementFinder
         int ratioRejected = 0;
         var absoluteRejectedIds = new List<long>();
         var ratioRejectedIds = new List<long>();
+        var rejectedEvidence = new List<string>();
 
         foreach (KeyValuePair<ElementId, FacadeEvidence> pair in evidence)
         {
@@ -183,11 +185,13 @@ public static class PerimeterElementFinder
             {
                 absoluteRejected++;
                 absoluteRejectedIds.Add(GetRawElementId(pair.Key));
+                rejectedEvidence.Add(FormatEvidence(pair.Key, pair.Value));
             }
             else
             {
                 ratioRejected++;
                 ratioRejectedIds.Add(GetRawElementId(pair.Key));
+                rejectedEvidence.Add(FormatEvidence(pair.Key, pair.Value));
             }
         }
 
@@ -207,9 +211,13 @@ public static class PerimeterElementFinder
             string.Join(", ", absoluteRejectedIds),
             string.Join(", ", ratioRejectedIds),
             string.Join(", ", columnRejectedIds));
+        logger?.LogDebug("Perimeter rejected evidence: [{Evidence}]", string.Join("; ", rejectedEvidence));
 
         return candidates;
     }
+
+    private static string FormatEvidence(ElementId id, FacadeEvidence evidence) =>
+        $"{GetRawElementId(id)}:axis={UnitManager.FootToMm(evidence.Axis):F0},plus={UnitManager.FootToMm(evidence.Plus):F0},minus={UnitManager.FootToMm(evidence.Minus):F0},samples={evidence.Samples}";
 
     /// <summary>
     /// Единое решающее правило для ЛЮБОГО следа, заданного отрезком (стена, тесселированная дуга,
