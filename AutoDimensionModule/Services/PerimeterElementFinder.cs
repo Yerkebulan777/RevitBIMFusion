@@ -10,8 +10,7 @@ public static class PerimeterElementFinder
 {
     private static readonly double _margin = UnitManager.MmToFoot(1000);
     private static readonly double _gridCellSize = UnitManager.MmToFoot(PlanDimensionThresholds.PerimeterGridCellMm);
-    private static readonly double _minFacadeLength = UnitManager.MmToFoot(PlanDimensionThresholds.PerimeterMinFacadeLengthMm);
-    private const double _minFacadeRatio = PlanDimensionThresholds.PerimeterFacadeRatio;
+    private const double MinFacadeRatio = PlanDimensionThresholds.PerimeterFacadeRatio;
 
     /// <summary>
     /// След элемента. Для стен/кривых — отрезок оси + полу-толщина, штампуется капсулой.
@@ -115,19 +114,28 @@ public static class PerimeterElementFinder
         double toleranceSquared = Math.Pow(UnitManager.MmToFoot(PlanDimensionThresholds.ContourVertexMergeMm), 2);
         RejectedWallGraph graph = BuildRejectedWallGraph(rejectedWalls, toleranceSquared);
         var confirmedIds = new List<long>();
-        var visited = new bool[rejectedWalls.Count];
+        bool[] visited = new bool[rejectedWalls.Count];
 
         for (int wallIndex = 0; wallIndex < rejectedWalls.Count; wallIndex++)
         {
-            if (visited[wallIndex]) continue;
+            if (visited[wallIndex])
+            {
+                continue;
+            }
 
             List<int> component = CollectComponent(wallIndex, graph.Adjacency, visited);
-            if (!IsRecoverableChain(component, rejectedWalls, graph, selectedWalls, anyOutside, toleranceSquared)) continue;
+            if (!IsRecoverableChain(component, rejectedWalls, graph, selectedWalls, anyOutside, toleranceSquared))
+            {
+                continue;
+            }
 
             foreach (int componentWallIndex in component)
             {
                 StraightWall wall = rejectedWalls[componentWallIndex];
-                if (candidates.Add(wall.Id)) confirmedIds.Add(GetRawElementId(wall.Id));
+                if (candidates.Add(wall.Id))
+                {
+                    confirmedIds.Add(GetRawElementId(wall.Id));
+                }
             }
         }
 
@@ -141,7 +149,10 @@ public static class PerimeterElementFinder
 
         foreach (Element element in elements)
         {
-            if (element is not Wall { Location: LocationCurve { Curve: Line axis } } wall) continue;
+            if (element is not Wall { Location: LocationCurve { Curve: Line axis } } wall)
+            {
+                continue;
+            }
             walls.Add(new StraightWall(wall.Id, axis.GetEndPoint(0), axis.GetEndPoint(1)));
         }
 
@@ -151,13 +162,16 @@ public static class PerimeterElementFinder
     private static RejectedWallGraph BuildRejectedWallGraph(IReadOnlyList<StraightWall> walls, double toleranceSquared)
     {
         List<int>[] adjacency = [.. Enumerable.Range(0, walls.Count).Select(static _ => new List<int>())];
-        var endpointConnections = new int[walls.Count, 2];
+        int[,] endpointConnections = new int[walls.Count, 2];
 
         for (int leftIndex = 0; leftIndex < walls.Count; leftIndex++)
         {
             for (int rightIndex = leftIndex + 1; rightIndex < walls.Count; rightIndex++)
             {
-                if (!TryFindEndpointContact(walls[leftIndex], walls[rightIndex], toleranceSquared, out int leftEndpoint, out int rightEndpoint)) continue;
+                if (!TryFindEndpointContact(walls[leftIndex], walls[rightIndex], toleranceSquared, out int leftEndpoint, out int rightEndpoint))
+                {
+                    continue;
+                }
                 adjacency[leftIndex].Add(rightIndex);
                 adjacency[rightIndex].Add(leftIndex);
                 endpointConnections[leftIndex, leftEndpoint]++;
@@ -182,7 +196,10 @@ public static class PerimeterElementFinder
 
             foreach (int neighbourIndex in adjacency[wallIndex])
             {
-                if (visited[neighbourIndex]) continue;
+                if (visited[neighbourIndex])
+                {
+                    continue;
+                }
                 visited[neighbourIndex] = true;
                 queue.Enqueue(neighbourIndex);
             }
@@ -194,9 +211,20 @@ public static class PerimeterElementFinder
     private static bool IsRecoverableChain(List<int> component, IReadOnlyList<StraightWall> rejectedWalls, RejectedWallGraph graph, IReadOnlyList<StraightWall> selectedWalls, HashSet<ElementId> anyOutside, double toleranceSquared)
     {
         int edgeCount = component.Sum(index => graph.Adjacency[index].Count) / 2;
-        if (edgeCount != component.Count - 1) return false;
-        if (component.Any(index => graph.EndpointConnections[index, 0] > 1 || graph.EndpointConnections[index, 1] > 1)) return false;
-        if (!component.Any(index => anyOutside.Contains(rejectedWalls[index].Id))) return false;
+        if (edgeCount != component.Count - 1)
+        {
+            return false;
+        }
+
+        if (component.Any(index => graph.EndpointConnections[index, 0] > 1 || graph.EndpointConnections[index, 1] > 1))
+        {
+            return false;
+        }
+
+        if (!component.Any(index => anyOutside.Contains(rejectedWalls[index].Id)))
+        {
+            return false;
+        }
 
         List<WallEndpoint> freeEndpoints = CollectFreeEndpoints(component, graph.EndpointConnections);
         return freeEndpoints.Count == 2
@@ -212,7 +240,9 @@ public static class PerimeterElementFinder
             for (int endpointIndex = 0; endpointIndex < 2; endpointIndex++)
             {
                 if (endpointConnections[wallIndex, endpointIndex] == 0)
+                {
                     freeEndpoints.Add(new WallEndpoint(wallIndex, endpointIndex));
+                }
             }
         }
 
@@ -254,7 +284,10 @@ public static class PerimeterElementFinder
             for (int rightIndex = 0; rightIndex < 2; rightIndex++)
             {
                 double distance = Distance2DSquared(GetEndpoint(left, leftIndex), GetEndpoint(right, rightIndex));
-                if (distance >= closestDistance) continue;
+                if (distance >= closestDistance)
+                {
+                    continue;
+                }
                 closestDistance = distance;
                 leftEndpoint = leftIndex;
                 rightEndpoint = rightIndex;
@@ -293,9 +326,9 @@ public static class PerimeterElementFinder
 
         foreach (Footprint fp in footprints)
         {
-            if (fp.IsColumnBox && fp.BoxMin is not null && fp.BoxMax is not null)
+            if (fp is { IsColumnBox: true, BoxMin: { } boxMin, BoxMax: { } boxMax })
             {
-                grid.MarkFilledRect(fp.BoxMin, fp.BoxMax);
+                grid.MarkFilledRect(boxMin, boxMax);
             }
             else
             {
@@ -313,6 +346,7 @@ public static class PerimeterElementFinder
     /// </summary>
     private static FloodClassificationResult CollectFloodCandidates(IReadOnlyList<Footprint> footprints, GridFloodFill grid)
     {
+        double minFacadeLength = UnitManager.MmToFoot(PlanDimensionThresholds.PerimeterMinFacadeLengthMm);
         var candidates = new HashSet<ElementId>();
         var anyOutside = new HashSet<ElementId>();
         var evidence = new Dictionary<ElementId, FacadeEvidence>();
@@ -334,7 +368,7 @@ public static class PerimeterElementFinder
             {
                 columnIds.Add(footprint.Element.Id);
 
-                if (axis > 1e-9 && IsExposedEnough(sideOutside, axis))
+                if (axis > 1e-9 && IsExposedEnough(sideOutside, axis, minFacadeLength))
                 {
                     candidates.Add(footprint.Element.Id);
                 }
@@ -363,11 +397,11 @@ public static class PerimeterElementFinder
                 anyOutside.Add(pair.Key);
             }
 
-            if (IsExposedEnough(outside, pair.Value.Axis))
+            if (IsExposedEnough(outside, pair.Value.Axis, minFacadeLength))
             {
                 candidates.Add(pair.Key);
             }
-            else if (outside < Math.Min(_minFacadeLength, pair.Value.Axis))
+            else if (outside < Math.Min(minFacadeLength, pair.Value.Axis))
             {
                 absoluteRejected++;
             }
@@ -387,14 +421,14 @@ public static class PerimeterElementFinder
     /// иначе ≥500 мм И ≥PerimeterFacadeRatio доли оси. У внутренней стены/колонны у протечки
     /// наружная длина набирается малой долей длинной оси — и отсекается.
     /// </summary>
-    private static bool IsExposedEnough(double outside, double extent)
+    private static bool IsExposedEnough(double outside, double extent, double minFacadeLength)
     {
-        if (extent <= _minFacadeLength)
+        if (extent <= minFacadeLength)
         {
             return outside >= extent;
         }
 
-        return outside >= _minFacadeLength && outside >= extent * _minFacadeRatio;
+        return outside >= minFacadeLength && outside >= extent * MinFacadeRatio;
     }
 
     private static List<TopologyInputSegment> BuildTopologyInputs(IReadOnlyList<Footprint> footprints, HashSet<ElementId> floodCandidates)

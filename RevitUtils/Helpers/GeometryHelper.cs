@@ -206,9 +206,7 @@ public static class GeometryHelper
                     normal,
                     loops,
                     polygonProbeMm,
-                    out XYZ polygonNormal,
-                    out _,
-                    out _))
+                    out XYZ polygonNormal))
             {
                 _roomSidePolygonCount++;
                 return polygonNormal;
@@ -222,8 +220,7 @@ public static class GeometryHelper
                 normal,
                 room,
                 interiorStepMm,
-                out XYZ roomNormal,
-                out _))
+                out XYZ roomNormal))
         {
             _roomSideGetRoomAtPointCount++;
             return roomNormal;
@@ -341,15 +338,13 @@ public static class GeometryHelper
         XYZ normal,
         IReadOnlyList<List<XYZ>> loops,
         double polygonProbeMm,
-        out XYZ inwardNormal,
-        out bool plusInside,
-        out bool minusInside)
+        out XYZ inwardNormal)
     {
         inwardNormal = null!;
         XYZ mid = segment.Evaluate(0.5, true);
         double step = UnitManager.MmToFoot(polygonProbeMm);
-        plusInside = IsPointInsidePolygon(mid + (normal * step), loops);
-        minusInside = IsPointInsidePolygon(mid - (normal * step), loops);
+        bool plusInside = IsPointInsidePolygon(mid + (normal * step), loops);
+        bool minusInside = IsPointInsidePolygon(mid - (normal * step), loops);
 
         if (plusInside == minusInside)
         {
@@ -369,11 +364,9 @@ public static class GeometryHelper
         XYZ normal,
         Room room,
         double interiorStepMm,
-        out XYZ inwardNormal,
-        out double probeStepMm)
+        out XYZ inwardNormal)
     {
         inwardNormal = null!;
-        probeStepMm = 0;
         double[] sampleParams = [0.25, 0.5, 0.75];
         double[] stepMm =
         [
@@ -395,7 +388,6 @@ public static class GeometryHelper
                 if (plusInRoom != minusInRoom)
                 {
                     inwardNormal = plusInRoom ? normal : normal.Negate();
-                    probeStepMm = stepDistanceMm;
                     return true;
                 }
             }

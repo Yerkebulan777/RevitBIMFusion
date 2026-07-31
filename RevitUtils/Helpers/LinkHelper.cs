@@ -60,11 +60,7 @@ public static class LinkHelper
 
                 if (isLinkLoaded && !RevitLinkType.IsLoaded(doc, keeper.Id))
                 {
-                    if (TryDeleteLink(doc, keeper.Id, keeper.Name, logger))
-                    {
-                        keepersByName[link.Name] = link;
-                        continue;
-                    }
+                    _ = TryDeleteLink(doc, keeper.Id, keeper.Name, logger);
                 }
                 else if (TryDeleteLink(doc, link.Id, link.Name, logger))
                 {

@@ -84,10 +84,10 @@ internal static class PlanarGraphBuilder
     private static void AddAllPairEvents(SegmentState[] states, TopologyBuildOptions options, PlanarGraphStats stats)
     {
         double margin = options.VertexMergeTolerance;
-        var minX = new double[states.Length];
-        var maxX = new double[states.Length];
-        var minY = new double[states.Length];
-        var maxY = new double[states.Length];
+        double[] minX = new double[states.Length];
+        double[] maxX = new double[states.Length];
+        double[] minY = new double[states.Length];
+        double[] maxY = new double[states.Length];
         int[] order = Enumerable.Range(0, states.Length).ToArray();
 
         for (int index = 0; index < states.Length; index++)

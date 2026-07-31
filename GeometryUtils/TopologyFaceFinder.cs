@@ -348,7 +348,7 @@ internal static class TopologyFaceFinder
     private static int RemoveGraphBridges(PlanarGraph graph)
     {
         int[] discovery = Enumerable.Repeat(-1, graph.Nodes.Count).ToArray();
-        var low = new int[graph.Nodes.Count];
+        int[] low = new int[graph.Nodes.Count];
         var bridges = new HashSet<PlanarEdge>();
         var stack = new Stack<BridgeFrame>();
         int time = 0;

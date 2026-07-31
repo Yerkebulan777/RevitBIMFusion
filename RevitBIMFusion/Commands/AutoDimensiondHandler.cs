@@ -35,8 +35,6 @@ public sealed class AutoDimensiondHandler(ILogger<AutoDimensiondHandler> logger)
             }
 
             message = result.Message;
-            logger.LogWarning(message);
-            return Result.Failed;
         }
 
         logger.LogWarning(message);
