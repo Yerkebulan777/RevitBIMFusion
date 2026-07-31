@@ -41,13 +41,7 @@ public sealed class GridFloodFill
     public int Rows { get; }
     public double CellSize => 1.0 / _invCell;
 
-    /// <summary>
-    /// Минимальная полу-толщина штампа — целая ячейка. Пол-ячейки хватало кардинальным осям,
-    /// но диагональная стена (≤ толщины ячейки) при 4-связном flood давала сквозные бреши:
-    /// соседние «ступеньки» лесенки не смыкались → заливка протекала внутрь и внутренние стены
-    /// набирали наружную грань. Целая ячейка гарантирует 4-связную сплошность любой ориентации.
-    /// ponytail: потолок — толстые стены ≥2 ячеек, здесь задран только минимум герметичности.
-    /// </summary>
+    /// <summary>Минимум — целая ячейка: пол-ячейки течёт на диагонали при 4-связном flood. ponytail: потолок — толстые стены ≥2 ячеек.</summary>
     public double StampHalfWidth(double halfWidthFt) => Math.Max(halfWidthFt, CellSize);
 
     private (int I, int J) Snap(double x, double y) => (
@@ -298,30 +292,8 @@ public sealed class GridFloodFill
         queue.Enqueue(index);
     }
 
-    /// <summary>Отступ пробы от оси элемента: полтолщины (не меньше половины ячейки) + ячейка.</summary>
-    public double ProbeOffset(double halfWidthFt) => StampHalfWidth(halfWidthFt) + CellSize;
-
-    /// <summary>Проверяет, связана ли хотя бы одна сторона сегмента с наружной областью.</summary>
-    public bool IsSegmentOutside(XYZ start, XYZ end, double halfWidthFt)
-    {
-        double dx = end.X - start.X;
-        double dy = end.Y - start.Y;
-        double lengthSq = (dx * dx) + (dy * dy);
-
-        if (lengthSq < 1e-18)
-        {
-            double offset = ProbeOffset(halfWidthFt);
-            return IsOutside(start.X + offset, start.Y)
-                || IsOutside(start.X - offset, start.Y)
-                || IsOutside(start.X, start.Y + offset)
-                || IsOutside(start.X, start.Y - offset);
-        }
-
-        double length = Math.Sqrt(lengthSq);
-        XYZ side = new(-dy / length, dx / length, 0);
-        (int plus, int minus) = CountOutsideSamples(start, end, halfWidthFt, side, length);
-        return plus > 0 || minus > 0;
-    }
+    /// <summary>Проба классификации: реальная полутолщина + ячейка (не по раздутому штампу — иначе перелетает соседние стены в плотной застройке/выступах). Всегда ≥ штампа.</summary>
+    public double ProbeOffset(double halfWidthFt) => halfWidthFt + CellSize;
 
     /// <summary>Длина сегмента, смотрящая наружу, отдельно по левой и правой стороне.</summary>
     public (double Plus, double Minus) MeasureOutsideLength(XYZ start, XYZ end, double halfWidthFt)

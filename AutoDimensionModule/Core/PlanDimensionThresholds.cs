@@ -20,6 +20,13 @@ public static class PlanDimensionThresholds
     public const double PerimeterMinFacadeLengthMm = 600.0;
 
     /// <summary>
+    /// Минимальная ДОЛЯ длины оси стены, открытая наружу, для осей длиннее PerimeterMinFacadeLengthMm.
+    /// Фасадная стена открыта почти целиком; внутренняя у локальной протечки/ниши набирает
+    /// абсолютный порог 600 мм малой долей длинной оси — и отсекается этим долевым порогом.
+    /// </summary>
+    public const double PerimeterFacadeRatio = 0.5;
+
+    /// <summary>
     /// Max |Δperp| наружных граней в одном сегменте периметральной цепочки;
     /// при превышении — обрыв и новый сегмент от опорной наружной грани.
     /// </summary>

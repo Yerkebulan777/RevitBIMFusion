@@ -10,8 +10,8 @@ public static class PerimeterElementFinder
 {
     private static readonly double _margin = UnitManager.MmToFoot(1000);
     private static readonly double _gridCellSize = UnitManager.MmToFoot(300);
-    private static readonly double _columnHalfWidth = UnitManager.MmToFoot(150);
     private static readonly double _minFacadeLength = UnitManager.MmToFoot(PlanDimensionThresholds.PerimeterMinFacadeLengthMm);
+    private const double _minFacadeRatio = PlanDimensionThresholds.PerimeterFacadeRatio;
 
     private sealed record Footprint(Element Element, XYZ Start, XYZ End, double HalfWidth);
 
@@ -98,17 +98,6 @@ public static class PerimeterElementFinder
             double dy = footprint.End.Y - footprint.Start.Y;
             double lengthSq = (dx * dx) + (dy * dy);
 
-            // Точечный след (колонна): стороны нет, достаточно любой пробы наружу.
-            if (lengthSq < 1e-18)
-            {
-                if (grid.IsSegmentOutside(footprint.Start, footprint.End, footprint.HalfWidth))
-                {
-                    candidates.Add(footprint.Element.Id);
-                }
-
-                continue;
-            }
-
             (double plus, double minus) = grid.MeasureOutsideLength(footprint.Start, footprint.End, footprint.HalfWidth);
             evidence.TryGetValue(footprint.Element.Id, out FacadeEvidence? total);
             evidence[footprint.Element.Id] = new FacadeEvidence(
@@ -121,15 +110,32 @@ public static class PerimeterElementFinder
         {
             // Наружу должна смотреть ОДНА сторона (у внутренней стены обе стороны внутри) и на
             // заметной длине. У хорд тесселированной дуги сторона общая, длины складываются.
+            // Решение — единым правилом IsExposedEnough (как для точечного следа).
             double outside = Math.Max(pair.Value.Plus, pair.Value.Minus);
 
-            if (outside >= Math.Min(_minFacadeLength, pair.Value.Axis))
+            if (IsExposedEnough(outside, pair.Value.Axis))
             {
                 candidates.Add(pair.Key);
             }
         }
 
         return candidates;
+    }
+
+    /// <summary>
+    /// Единое решающее правило для ЛЮБОГО следа, заданного отрезком (стена, тесселированная дуга,
+    /// сторона BBox колонны). Наружу должна смотреть одна сторона: целиком, если ось короче 600 мм;
+    /// иначе ≥600 мм И ≥PerimeterFacadeRatio доли оси. У внутренней стены/колонны у протечки
+    /// наружная длина набирается малой долей длинной оси — и отсекается.
+    /// </summary>
+    private static bool IsExposedEnough(double outside, double extent)
+    {
+        if (extent <= _minFacadeLength)
+        {
+            return outside >= extent;
+        }
+
+        return outside >= _minFacadeLength && outside >= extent * _minFacadeRatio;
     }
 
     private static List<TopologyInputSegment> BuildTopologyInputs(IReadOnlyList<Footprint> footprints, HashSet<ElementId> floodCandidates)
@@ -203,7 +209,7 @@ public static class PerimeterElementFinder
                     break;
 
                 case FamilyInstance { SuperComponent: null, Location: LocationPoint } familyInstance:
-                    AddFamilyInstancePointFootprint(familyInstance, footprints, _columnHalfWidth);
+                    AddFamilyInstanceBoxFootprint(familyInstance, footprints);
                     break;
             }
         }
@@ -229,12 +235,32 @@ public static class PerimeterElementFinder
         }
     }
 
-    private static void AddFamilyInstancePointFootprint(FamilyInstance familyInstance, List<Footprint> footprints, double halfWidth)
+    /// <summary>
+    /// Колонна → замкнутый прямоугольник её BoundingBox (4 стороны как короткие отрезки-стены).
+    /// Алгоритм 2D в плоскости XY, Z точек не читается — берём углы BBox как есть.
+    /// BBox null (скрытые/повреждённые) → колонна пропускается. halfWidth=0: размер уже в сторонах
+    /// прямоугольника, повторно его не дублируем.
+    /// </summary>
+    private static void AddFamilyInstanceBoxFootprint(FamilyInstance familyInstance, List<Footprint> footprints)
     {
-        if (familyInstance.Location is LocationPoint { Point: XYZ point })
+        BoundingBoxXYZ? bbox = familyInstance.get_BoundingBox(null);
+        if (bbox is null)
         {
-            footprints.Add(new Footprint(familyInstance, point, point, halfWidth));
+            return;
         }
+
+        XYZ min = bbox.Min;
+        XYZ max = bbox.Max;
+        XYZ a = new(min.X, min.Y, min.Z);
+        XYZ b = new(max.X, min.Y, min.Z);
+        XYZ c = new(max.X, max.Y, min.Z);
+        XYZ d = new(min.X, max.Y, min.Z);
+
+        const double halfWidth = 0; // размер уже в сторонах прямоугольника
+        footprints.Add(new Footprint(familyInstance, a, b, halfWidth));
+        footprints.Add(new Footprint(familyInstance, b, c, halfWidth));
+        footprints.Add(new Footprint(familyInstance, c, d, halfWidth));
+        footprints.Add(new Footprint(familyInstance, d, a, halfWidth));
     }
 
     private static long GetRawElementId(ElementId id) =>

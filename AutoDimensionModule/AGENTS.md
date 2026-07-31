@@ -15,9 +15,10 @@ Core/PlanDimensionThresholds.cs      — пороги merge/offset (мм);
                                        (не глобальный distance snap и не EndpointGapMm);
                                        ContourGapBridgeMm — безопасный мост через проём в кольце
 Services/PlanViewElementCollector.cs — view perimeter elements (incl. hidden)
-Services/PerimeterElementFinder.cs — единый поиск: тесселляция всех кривых стен → grid/flood-fill;
-                                       отбор элементов — только по flood-fill (наружу смотрит одна
-                                       сторона на длине >= PerimeterMinFacadeLengthMm);
+Services/PerimeterElementFinder.cs — единый поиск: тесселляция всех кривых стен и прямоугольников
+                                       BBox колонн → grid/flood-fill; отбор элементов — только по
+                                       flood-fill через единое правило IsExposedEnough (наружу одна сторона:
+                                       целиком если ось <600 мм, иначе ≥600 мм И ≥PerimeterFacadeRatio доли);
                                        topology строится лишь при buildTopology=true (debug-контур)
 Services/PerimeterFindResult.cs    — выбранные элементы + grid (RevitUtils.Helpers.GridFloodFill) + один переиспользуемый TopologyBuildResult
 Services/WallCollinearClusterer.cs   — collinear clusters периметра (шаг 1b); сторона здания — grid, центроид = fallback
