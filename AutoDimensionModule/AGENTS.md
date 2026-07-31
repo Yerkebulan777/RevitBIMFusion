@@ -1,63 +1,82 @@
 # AutoDimensionModule — AI Agent Guide
 
-> Style: [`STYLEGUIDE.md`](../STYLEGUIDE.md). Algorithm, constraints, known issues: [`Docs/AutoDimension.md`](../Docs/AutoDimension.md).
-> Debug-контур периметра: [`Docs/superpowers/specs/2026-07-30-perimeter-debug-contour-design.md`](../Docs/superpowers/specs/2026-07-30-perimeter-debug-contour-design.md).
 
-Ribbon command: selects exterior perimeter elements, creates perimeter dimension chains, and room dimensions (or debug lines) on the active Floor Plan view.
+
+> Style: [`STYLEGUIDE.md`](../STYLEGUIDE.md). Algorithm: [`Docs/AutoDimension.md`](../Docs/AutoDimension.md).
+
+
+
+Ribbon: exterior perimeter selection + dimension chains + room dimensions (or debug lines) on active Floor Plan.
+
+
 
 ## Structure
 
-```text
-Core/PlanDimensionCoordinator.cs     — orchestration + CollectViewElements (шаг 0)
-Core/PlanDimensionOptions.cs         — CreatePerimeter/RoomDimensions, UseDebugLines (default false)
-Core/PlanDimensionThresholds.cs      — пороги merge/offset (мм);
-                                       PerimeterGridCellMm / PerimeterMinFacadeLengthMm /
-                                       PerimeterFacadeRatio — отбор периметра по flood;
-                                       ContourVertexMergeMm — допуск геометрического контакта осей
-                                       (не глобальный distance snap и не EndpointGapMm);
-                                       ContourGapBridgeMm — безопасный мост через проём в кольце
 
-Services/PerimeterElementFinder.cs — единый поиск: тесселляция → grid/flood-primary
-                                       (IsExposedEnough: ось <500 мм целиком, иначе ≥500 мм И
-                                       ≥PerimeterFacadeRatio); колонны — 4 стороны BBox + то же
-                                       правило; штамп тела BBox+CellSize (без щелей к стенам);
-                                       topology ExteriorCycle — fallback при outside>0 и debug-контур
-Services/PerimeterFindResult.cs    — выбранные элементы + grid (RevitUtils.Helpers.GridFloodFill) + один переиспользуемый TopologyBuildResult
-Services/WallCollinearClusterer.cs   — collinear clusters периметра (шаг 1b); сторона здания — grid, центроид = fallback
-Services/PerimeterDimensionService.cs — NewDimension по наружным граням (шаг 1c) /
-                                        DrawDebugLines: красный замкнутый контур;
-                                        при отказе — fallback независимых наружных цепочек;
-                                        сторона offset production — голосование по grid, центроид = fallback
-Services/PerimeterContourBuilder.cs — debug-контур:
-                                       переиспользует topology тесселированных прямых/кривых осей →
-                                       фасадные хорды с локальным offset Width/2;
-                                       при отказе — замкнутый осевой contour;
-                                       grid Outside — диагностический сигнал, не hard rejection
-GeometryUtils/PlanarGraphBuilder.cs — чистая 2D-разбивка пересечений и контактов без Revit API
-GeometryUtils/TopologyFaceFinder.cs — безопасные gap bridges, prune и выбор внешней half-edge грани
-GeometryUtils/TopologyBuilder.cs — orchestration графа и поиска внешнего контура
-GeometryUtils/PlanarContourBuilder.cs — чистые merge, corners и validation фасадного/осевого контура
-Services/DimensionChainWriter.cs     — shared NewDimension loop (perimeter + room)
-Services/RoomBoundaryCollector.cs    — rooms on level + finish boundaries (ExporterIFCUtils)
-Services/RoomBoundingFilter.cs       — WALL_ATTR_ROOM_BOUNDING по толщине стен до просчёта границ (шаг 1.5, Commit)
-Services/RoomLineMerger.cs           — единственный merge finish-границ (300 mm), per room (шаг 2b)
-Services/RoomOffsetLineBuilder.cs    — offset `RoomOffsetMm` после merge, без повторного merge (шаг 2c)
-Services/RoomDimensionService.cs     — EvaluateChain + NewDimension (production, шаг 2d) / DrawDebugLines
-Models/DimensionModels.cs           — chain/perimeter/room records
-```
 
-> Дефекты и backlog: [`Docs/AutoDimension.md` → Backlog](../Docs/AutoDimension.md#backlog), [Известные дефекты](../Docs/AutoDimension.md#известные-дефекты).
+| Path | Role |
+
+|------|------|
+
+| `Core/PlanDimensionCoordinator.cs` | Pipeline + `CollectViewElements` (шаг 0) |
+
+| `Core/PlanDimensionOptions.cs` | Flags; `UseDebugLines` default `false` |
+
+| `Core/PlanDimensionThresholds.cs` | Пороги мм (flood, merge, offset, contour) |
+
+| `Services/PerimeterElementFinder.cs` | Flood-primary + topology fallback/debug |
+
+| `Services/PerimeterFindResult.cs` | Elements + `GridFloodFill` + `TopologyBuildResult` |
+
+| `Services/WallCollinearClusterer.cs` | Collinear clusters (1b) |
+
+| `Services/PerimeterDimensionService.cs` | Production dims / debug contour (1c) |
+
+| `Services/PerimeterContourBuilder.cs` | Debug-контур из topology |
+
+| `Services/DimensionChainWriter.cs` | Shared `NewDimension` loop |
+
+| `Services/RoomBoundaryCollector.cs` | Rooms + IFC finish boundaries |
+
+| `Services/RoomBoundingFilter.cs` | Room Bounding by wall width (1.5, Commit) |
+
+| `Services/RoomLineMerger.cs` | Finish merge per room (2b) |
+
+| `Services/RoomOffsetLineBuilder.cs` | Inward offset chains (2c) |
+
+| `Services/RoomDimensionService.cs` | Room dims / debug (2d) |
+
+| `Models/DimensionModels.cs` | Chain/perimeter/room records |
+
+| `GeometryUtils/*` | 2D topology (см. [`GeometryUtils/AGENTS.md`](../GeometryUtils/AGENTS.md)) |
+
+
+
+Дефекты и backlog: [`Docs/AutoDimension.md`](../Docs/AutoDimension.md).
+
+
 
 ## Dependencies
 
-- `Nice3point.Revit.Api.RevitAPIIFC` — `ExporterIFCUtils.GetRoomBoundaryAsCurveLoopArray` (`RoomBoundaryCollector`)
+
+
+- `Nice3point.Revit.Api.RevitAPIIFC` — `ExporterIFCUtils.GetRoomBoundaryAsCurveLoopArray`
+
+
 
 ## Entry
 
-- Ribbon: `AutoDimensionCommand` → `ActiveView` only
-- **Not in Worker**
+
+
+- Ribbon `AutoDimensionCommand` → active view only; **not in Worker**
+
 - Log: `Logs/DIM/{DocumentName} DIM.log`
+
+
 
 ## Add Parameter
 
-Extend `PlanDimensionCoordinator.Execute` or `PlanDimensionOptions` → pass through collector / finder / room services.
+
+
+Extend `PlanDimensionCoordinator.Execute` or `PlanDimensionOptions` → pass through finder / room services.
+

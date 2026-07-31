@@ -19,12 +19,8 @@
 
 ## Dependents
 
-- `AutoDimensionModule` (`TopologyBuilder`, `PlanarContourBuilder`) — периметр здания
-- `RevitUtils.Helpers.GeometryHelper` (`ComputePolygonSignedArea`, `CalculatePolygonArea`) — делегируют в `PlanarMath.SignedArea` вместо собственной shoelace-реализации
-
-## Known duplication (not yet consolidated)
-
-`RevitUtils.Helpers.VectorHelper.SegmentsIntersect2D` (на `XYZ`) использует **другой алгоритм** (orientation/CCW + bounding-box), не параметрический cross-product-тест из `PlanarMath.SegmentsIntersect`. `RevitUtils.Helpers.GeometryHelper.IsPointInsidePolygon` (ray casting) не имеет аналога здесь. Оба — кандидаты на consolidation, но `RevitUtils` — стабилизационный слой без покрытия геометрическими тестами; замена алгоритма без regression-тестов рискованна, сделано намеренно отдельной задачей.
+- `AutoDimensionModule` — периметр (`TopologyBuilder`, `PlanarContourBuilder`)
+- `RevitUtils.Helpers.GeometryHelper` — `PlanarMath.SignedArea` для площади полигона
 
 ## Add algorithm
 

@@ -56,8 +56,6 @@ flowchart TB
 
 **Итог:** `PerimeterFindResult` — список элементов, grid, topology. Dimension — только `Wall`. `WallType.Function` не используется.
 
-Спека: [`2026-07-31-perimeter-flood-primary-design.md`](superpowers/specs/2026-07-31-perimeter-flood-primary-design.md).
-
 ---
 
 ## Шаг 1b — кластеры (`WallCollinearClusterer`)
@@ -84,8 +82,6 @@ flowchart TB
 | **Запись** | `DimensionChainWriter.CreateAll` → `NewDimension` |
 
 **Debug** (`UseDebugLines`): красный замкнутый контур (`PerimeterContourBuilder` → topology → фасадные хорды `Width/2`; fallback — осевой contour, затем production-линии). Production **не зависит** от контура.
-
-Спека контура: [`2026-07-31-perimeter-planar-exterior-contour-design.md`](superpowers/specs/2026-07-31-perimeter-planar-exterior-contour-design.md).
 
 ### Пропуски периметра (выделен, но без цепочки)
 
@@ -171,21 +167,12 @@ Handler: `PlanDimensionOptions.Default with { UseDebugLines = true }`.
 
 ## Backlog
 
-### Периметр
-
-| Pri | Задача |
-|-----|--------|
-| ✅ | Flood-primary, debug-контур, сегментация фасада, refs торцами |
-| P1 | Криволинейные стены в production |
-| P2 | Колонны на периметре |
-
-### Помещения
-
-| Pri | Задача |
-|-----|--------|
-| ✅ | Perp refs, одна цепочка на сторону, padding `EndpointGapMm` |
-| P1 | Locality линия↔грань; cross-room merge (~1000); дуги; линии разделения |
-| P2 | Дедуп при повторном запуске |
+| Pri | Область | Задача |
+|-----|---------|--------|
+| P1 | Периметр | Криволинейные стены в production |
+| P2 | Периметр | Колонны на периметре |
+| P1 | Помещения | Locality линия↔грань; cross-room merge (~1000); дуги; линии разделения |
+| P2 | Помещения | Дедуп при повторном запуске |
 
 ---
 
@@ -224,13 +211,3 @@ Runtime: margin сетки 1000 мм; pad колонн = `PerimeterGridCellMm`; 
 | `floodWalls` vs `exteriorWalls` | Качество topology-цикла (≠ состав периметра) |
 | `Шаг 2a: помещений=0` | Нет комнат на `GenLevel` / `Area == 0` |
 | `refs<2` | Карта пропусков; room — `Диагноз #N` в debug |
-
----
-
-## Спеки
-
-| Тема | Файл |
-|------|------|
-| Flood-primary | [`2026-07-31-perimeter-flood-primary-design.md`](superpowers/specs/2026-07-31-perimeter-flood-primary-design.md) |
-| Debug-контур | [`2026-07-30-perimeter-debug-contour-design.md`](superpowers/specs/2026-07-30-perimeter-debug-contour-design.md) |
-| Planar exterior | [`2026-07-31-perimeter-planar-exterior-contour-design.md`](superpowers/specs/2026-07-31-perimeter-planar-exterior-contour-design.md) |

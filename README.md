@@ -8,7 +8,6 @@ Revit add-in (2019–2026): export, WorkerBridge, auto-dimension. Explicit compo
 - Export PDF, DWG, NWC, IFC, DATA via `TaskFile`/`ResultFile` XML
 - Parallel PDF: `PDF24`, `PDF24-N`, optional `PDFCreator`
 - Auto-dimension on Floor Plan (ribbon)
-- Test Export ribbon button (format + RVT picker → Worker pipeline, no external Worker)
 - WorkerBridge integration with external orchestrator
 
 ## Architecture
@@ -40,7 +39,7 @@ Build rules: [`CONTRIBUTING.md`](CONTRIBUTING.md), [`STYLEGUIDE.md`](STYLEGUIDE.
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | Dev rules, PR |
 | [`Docs/Architecture.md`](Docs/Architecture.md) | Structure, commands |
 | [`Docs/BimPluginContract.md`](Docs/BimPluginContract.md) | Worker XML contract |
-| [`Docs/AutoDimension.md`](Docs/AutoDimension.md) | Auto-dimension algorithm, known defects, rejected alternatives |
+| [`Docs/AutoDimension.md`](Docs/AutoDimension.md) | Auto-dimension algorithm, defects, backlog |
 | Module `AGENTS.md` | Per-module AI guides — see [`CLAUDE.md`](CLAUDE.md) |
 
 ## Versions

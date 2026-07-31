@@ -76,7 +76,7 @@ dotnet build -c "Debug.R26"   # net8.0-windows
 
 | Module | File | Focus |
 |--------|------|-------|
-| Host | [`RevitBIMFusion/AGENTS.md`](RevitBIMFusion/AGENTS.md) | Startup, ribbon, `TaskExecutor` |
+| Host | [`RevitBIMFusion/AGENTS.md`](RevitBIMFusion/AGENTS.md) | Startup, ribbon |
 | Export | [`ExportModule/AGENTS.md`](ExportModule/AGENTS.md) | Processors, PDF invariants |
 | Worker | [`WorkerBridge/AGENTS.md`](WorkerBridge/AGENTS.md) | Contract flow, critical rules |
 | CommonUtils | [`CommonUtils/AGENTS.md`](CommonUtils/AGENTS.md) | Logging, filesystem |

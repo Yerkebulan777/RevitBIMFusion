@@ -59,7 +59,7 @@ PDF/DWG/NWC/IFC/DATA через Worker only. `ExportCoordinator` + `IExportProce
 
 ## WorkerBridge
 
-`TaskFile`/`ResultFile` XML. `TaskExecutor` in host → `ExportCoordinator`. Contract: [`Docs/BimPluginContract.md`](BimPluginContract.md). Details: [`WorkerBridge/AGENTS.md`](../WorkerBridge/AGENTS.md).
+`TaskFile`/`ResultFile` XML. `TaskExecutor` in WorkerBridge → `ExportCoordinator`. Contract: [`Docs/BimPluginContract.md`](BimPluginContract.md). Details: [`WorkerBridge/AGENTS.md`](../WorkerBridge/AGENTS.md).
 
 ## Add a Module
 

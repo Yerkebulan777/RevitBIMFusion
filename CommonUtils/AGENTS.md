@@ -26,7 +26,7 @@ Revit-free infra: logging, filesystem, diagnostics. `HandlerRegistry` here (no R
 | Class | Purpose |
 |-------|---------|
 | `ErrorCollector` | StringBuilder error accumulator |
-| `StringHelper` | `GetSafeFileName`, `NormalizeLength`, Levenshtein |
+| `StringHelper` | `GetSafeFileName`, `NormalizeLength` |
 | `ErrorFormatter` | `FormatUserError` — exception → короткое user-facing сообщение (категория + место) |
 
 ## Logging
