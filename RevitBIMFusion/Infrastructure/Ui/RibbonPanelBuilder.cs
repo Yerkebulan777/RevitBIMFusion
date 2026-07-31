@@ -31,13 +31,5 @@ internal static class RibbonPanelBuilder
         };
 
         _ = panel.AddItem(dimensionButtonData);
-
-        var testButtonData = new PushButtonData(nameof(TestExportCommand), " Test Export ", assemblyLocation, typeof(TestExportCommand).FullName)
-        {
-            AvailabilityClassName = typeof(WorkerAvailability).FullName,
-            ToolTip = "Select export format and a RVT file, then run through WorkerCommandHandler."
-        };
-
-        _ = panel.AddItem(testButtonData);
     }
 }

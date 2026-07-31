@@ -38,8 +38,7 @@ public static class PlanDimensionThresholds
     public const double PerimeterOffsetMm = 1000.0;
 
     /// <summary>Отступ dimension-/отладочной линии от finish-границы внутрь помещения.</summary>
-    // ponytail: временно 50 мм для дебага скосов в углах (было 300). Потолок — вернуть 300 на проде.
-    public const double RoomOffsetMm = 50.0;
+    public const double RoomOffsetMm = 300.0;
 
     /// <summary>После merge finish-границ: сегменты короче проверяются на диагональный скос (не параллельны длинной стене) и удаляются до offset.</summary>
     public const double MinMergedBoundaryMm = 50.0;
@@ -51,9 +50,7 @@ public static class PlanDimensionThresholds
     public const double RoomBoundingWallMinWidthMm = 50.0;
 
     /// <summary>Допуск стыковки refs на концах dimension-цепочки.</summary>
-    // ponytail: временно 50 мм для дебага (было 200). ВНИМАНИЕ: общая для RoomDimensionService (debug)
-    // и PerimeterDimensionService (production-периметр) — меняет оба пути. Потолок — вернуть 200 на проде.
-    public const double EndpointGapMm = 50.0;
+    public const double EndpointGapMm = 200.0;
 
     /// <summary>
     /// Слияние вершин графа debug-контура периметра (углы / стыки осей).

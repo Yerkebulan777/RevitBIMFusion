@@ -1,5 +1,4 @@
 using Autodesk.Revit.DB;
-using CommonUtils.Helpers;
 using Microsoft.Extensions.Logging;
 using Nice3point.Revit.Extensions;
 using RevitUtils.Helpers;
@@ -146,7 +145,6 @@ internal static class NwcViewName
     internal const string Value = "3DNavisView";
     private const double SimilarityThreshold = 0.5;
 
-    // Имя вида может быть с опечаткой.
     internal static bool Matches(string? name)
     {
         if (string.IsNullOrEmpty(name))
@@ -154,6 +152,48 @@ internal static class NwcViewName
             return false;
         }
 
-        return name!.SimilarityTo(Value) > SimilarityThreshold;
+        return SimilarityTo(name!, Value) > SimilarityThreshold;
+    }
+
+    private static double SimilarityTo(string a, string b)
+    {
+        a = a.ToUpperInvariant();
+        b = b.ToUpperInvariant();
+        int maxLen = Math.Max(a.Length, b.Length);
+        return 1.0 - ((double)LevenshteinDistance(a, b) / maxLen);
+    }
+
+    private static int LevenshteinDistance(string s, string t)
+    {
+        if (s.Length > t.Length)
+        {
+            (s, t) = (t, s);
+        }
+
+        int n = s.Length;
+        int m = t.Length;
+        int[] prev = new int[n + 1];
+        int[] curr = new int[n + 1];
+
+        for (int idx = 0; idx <= n; idx++)
+        {
+            prev[idx] = idx;
+        }
+
+        for (int jux = 1; jux <= m; jux++)
+        {
+            curr[0] = jux;
+            char tj = t[jux - 1];
+
+            for (int i = 1; i <= n; i++)
+            {
+                int cost = s[i - 1] == tj ? 0 : 1;
+                curr[i] = Math.Min(Math.Min(curr[i - 1] + 1, prev[i] + 1), prev[i - 1] + cost);
+            }
+
+            (prev, curr) = (curr, prev);
+        }
+
+        return prev[n];
     }
 }

@@ -25,8 +25,8 @@ public sealed class AutoDimensiondHandler(ILogger<AutoDimensiondHandler> logger)
 
             LogManager.Initialize(uidoc.Document.Title, "DIM");
 
-            // ponytail: debug — рисуем dimension-линии цепочек вместо реальных размеров (Placement-дебаг).
-            var coordinator = new PlanDimensionCoordinator(logger, PlanDimensionOptions.Default);
+            // UseDebugLines=true — DetailLine вместо NewDimension (placement-дебаг).
+            var coordinator = new PlanDimensionCoordinator(logger, PlanDimensionOptions.Default with { UseDebugLines = true });
             DimensionResult result = coordinator.Execute(viewPlan);
 
             if (result.IsSuccess)

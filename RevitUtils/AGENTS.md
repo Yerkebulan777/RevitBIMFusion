@@ -35,10 +35,10 @@ Legacy `RevitCommand`/`CommandContext` removed.
 |------|---------|
 | Geometry | `GeometryHelper`, `SolidHelper`, `VectorHelper`, `ParallelLineMerger`, `WallFaceReferenceHelper` |
 | Params | `ParameterHelper` |
-| Views/Sheets | `ViewHelper`, `SheetPrintHelper`, `SheetModelHelper`, `ScheduleHelper`, `TitleBlockHelper`, `SheetSortingService` |
+| Views/Sheets | `ViewHelper`, `SheetPrintHelper`, `SheetModelHelper`, `ScheduleHelper`, `TitleBlockHelper` |
 | Families | `FamilyHelper`, `FamilyLoadOptions`, `ElementTypeHelper` |
 | Other | `CategoryHelper`, `LevelHelper`, `GroupHelper`, `LinkHelper`, `RevitWorksetHelper`, `TransactionHelper`, `CommandExecutionHelper`, `RevitFileHelper`, `FilePathHelper`, `UnitManager` |
-| Failures/Dialogs | `WarningSwallower`, `FailureService`, `RevitDialogMonitor`, `RevitDialogHandler` (legacy) |
+| Failures/Dialogs | `FailureService`, `RevitDialogMonitor`, `RevitDialogHandler` (legacy) |
 | Debug | `PlanDebugLineHelper` — DetailLine drawing (`TryDraw`) + различимые цвета помещений (`GetRoomColor`, golden-angle HSV) |
 | Grid/Flood-fill | `GridFloodFill` — occupancy grid + BFS flood-fill, DDA-трассировка, голосование стороны стены (`VoteOutsideSide`) |
 | Hosting | `AssemblyResolver` — **before** `AppServices.Initialize()` |

@@ -1,5 +1,7 @@
 # Perimeter Flood-Primary Implementation Plan
 
+> **Status:** Complete (PR #30).
+
 > **For agentic workers:** Implement task-by-task. Steps use checkbox syntax.
 
 **Goal:** Walls selected by flood exposure thresholds; topology only confirms under-exposed facade walls and feeds debug contour.

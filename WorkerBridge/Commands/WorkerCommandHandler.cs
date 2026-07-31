@@ -15,7 +15,7 @@ namespace WorkerBridge.Commands;
 /// <summary>
 /// Выполняет задачу BIM Worker и атомарно записывает результат.
 /// </summary>
-public sealed class WorkerCommandHandler(IBimTaskExecutor executor, ILogger<WorkerCommandHandler> logger) : IApplicationCommandHandler
+public sealed class WorkerCommandHandler(TaskExecutor executor, ILogger<WorkerCommandHandler> logger) : IApplicationCommandHandler
 {
     public Result Execute(ExternalCommandData commandData, out string message)
     {

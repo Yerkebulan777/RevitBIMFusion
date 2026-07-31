@@ -94,7 +94,7 @@ internal static class PlanarGraphBuilder
 
         if (Math.Abs(denominator) <= options.GeometryEpsilon)
         {
-            if (DistanceToLine(rightSegment.Start, leftSegment.Start, leftDirection.Normalize()) > lineTolerance)
+            if (PlanarMath.DistanceToLine(rightSegment.Start, leftSegment.Start, leftDirection.Normalize()) > lineTolerance)
             {
                 stats.RejectedContacts++;
                 return;
@@ -265,6 +265,4 @@ internal static class PlanarGraphBuilder
         return candidate.Segment.SourceId < current.Segment.SourceId;
     }
 
-    private static double DistanceToLine(TopologyPoint point, TopologyPoint origin, TopologyPoint direction) =>
-        Math.Abs((point - origin).Cross(direction));
 }

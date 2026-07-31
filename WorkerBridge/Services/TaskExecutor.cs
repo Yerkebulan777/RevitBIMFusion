@@ -1,3 +1,4 @@
+using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 using CommonUtils.FileSystem;
 using ExportModule.Core;
@@ -6,9 +7,9 @@ using RevitUtils.Failures;
 using RevitUtils.Helpers;
 using WorkerBridge.Core;
 
-namespace RevitBIMFusion.Infrastructure.Worker;
+namespace WorkerBridge.Services;
 
-public sealed class TaskExecutor(ExportCoordinator exportCoordinator, ILogger<TaskExecutor> logger) : IBimTaskExecutor
+public sealed class TaskExecutor(ExportCoordinator exportCoordinator, ILogger<TaskExecutor> logger)
 {
     public ResultFile Execute(UIApplication application, TaskFile task, ExportRequest request)
     {

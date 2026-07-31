@@ -78,7 +78,7 @@ See [`STYLEGUIDE.md`](STYLEGUIDE.md) for coding conventions.
 - [ ] Open/Closed: new export formats added through `IExportProcessor`, not by modifying `ExportCoordinator` logic.
 - [ ] Dependency Inversion: dependencies via constructor injection, not `new` or statics.
 - [ ] Dependency layers preserved: feature modules -> `RevitUtils` -> `Nice3point`.
-- [ ] `CommonUtils` must stay Revit-free. `WorkerBridge` must keep Revit API business logic outside bridge, delegate through `IBimTaskExecutor`.
+- [ ] `CommonUtils` must stay Revit-free. `WorkerBridge` delegates export through `TaskExecutor`.
 
 ### 3. DRY, KISS, YAGNI
 
@@ -148,7 +148,7 @@ If yes, simplify before committing.
 
 ### 1. Remove Dead Code Immediately
 
-Don't keep unused classes, methods, parameters, DI registrations, or NuGet packages "for later". If not part of public contract like `IBimTaskExecutor` or `IApplicationCommandHandler` and no callers, remove it.
+Don't keep unused classes, methods, parameters, DI registrations, or NuGet packages "for later". If not part of public contract like `IApplicationCommandHandler` and no callers, remove it.
 
 ### 2. Prefer Explicit Over Implicit
 

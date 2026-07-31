@@ -179,8 +179,28 @@ public static class SheetModelHelper
             .OfType<ViewSheet>()
             .ToList();
 
-        IEnumerable<ViewSheet> orderedViews = doc.GetOrderedSheets(viewSheets, excludePlaceholders: false);
+        IEnumerable<ViewSheet> orderedViews = OrderSheetsByBrowser(doc, viewSheets, excludePlaceholders: false);
 
         return orderedViews.Select(view => sheetByViewId[view.Id]).ToList();
+    }
+
+
+    private static IEnumerable<ViewSheet> OrderSheetsByBrowser(Document doc, List<ViewSheet> sheets, bool excludePlaceholders)
+    {
+        List<ViewSheet> source = excludePlaceholders
+            ? [.. sheets.Where(sheet => !sheet.IsPlaceholder)]
+            : sheets;
+
+        BrowserOrganization? organization = BrowserOrganization.GetCurrentBrowserOrganizationForSheets(doc);
+
+        if (organization is null)
+        {
+            return source
+                .OrderBy(sheet => sheet.SheetNumber, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(sheet => sheet.Name, StringComparer.OrdinalIgnoreCase);
+        }
+
+        var comparer = new SheetBrowserComparer(organization, source);
+        return source.OrderBy(sheet => sheet, comparer);
     }
 }

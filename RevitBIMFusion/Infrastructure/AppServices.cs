@@ -5,9 +5,8 @@ using ExportModule.Infrastructure;
 using ExportModule.Processors;
 using ExportModule.Services;
 using RevitBIMFusion.Commands;
-using RevitBIMFusion.Infrastructure.Worker;
+using WorkerBridge.Services;
 using WorkerBridge.Commands;
-using WorkerBridge.Core;
 
 namespace RevitBIMFusion.Infrastructure;
 
@@ -16,7 +15,7 @@ namespace RevitBIMFusion.Infrastructure;
 /// </summary>
 public static class AppServices
 {
-    private static IBimTaskExecutor? _executor;
+    private static TaskExecutor? _executor;
     private static bool _initialized;
 
     // ── Инициализация ───────────────────────────────────────────────────
@@ -85,12 +84,6 @@ public static class AppServices
         if (type == typeof(AutoDimensiondHandler))
         {
             return new AutoDimensiondHandler(LoggerFactory.CreateLogger<AutoDimensiondHandler>());
-        }
-
-        if (type == typeof(TestExportCommandHandler))
-        {
-            WorkerCommandHandler worker = new(_executor!, LoggerFactory.CreateLogger<WorkerCommandHandler>());
-            return new TestExportCommandHandler(worker, LoggerFactory.CreateLogger<TestExportCommandHandler>());
         }
 
         throw new InvalidOperationException($"Unknown handler type: {type}");

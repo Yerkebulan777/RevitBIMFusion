@@ -8,11 +8,12 @@ Entry point, composition root, ribbon, command dispatch.
 
 ```
 Application.cs              — startup, headless ExternalEvent, crash handlers
-Commands/                   — AutoDimensiondHandler; Dispatched/ (Worker, AutoDimension, TestExport)
+Commands/                   — AutoDimensiondHandler; Dispatched/ (Worker, AutoDimension)
 Infrastructure/AppServices.cs — composition root
-Infrastructure/Worker/TaskExecutor.cs — IBimTaskExecutor
 Infrastructure/Ui/          — RibbonPanelBuilder, WorkerAvailability
 ```
+
+WorkerBridge: `Services/TaskExecutor.cs` — open RVT + export.
 
 ## Startup
 
@@ -31,9 +32,8 @@ OnStartup → AssemblyResolver.Install() → AppServices.Initialize() → ribbon
 
 - **Worker** — always enabled (`WorkerAvailability`), TaskFile pipeline
 - **Auto Dimension** — active view, `AutoDimensionModule`
-- **Test Export** — always enabled (`WorkerAvailability`); format + RVT pickers → temp TaskFile → `WorkerCommandHandler` (`isHeadless:false`, Revit stays open). Тестовый обход Worker/`ExternalEvent`, не production-кнопка.
 
-Export formats — Worker only, not separate ribbon buttons (Test Export — тестовый обход, не отдельный формат).
+Export formats — Worker only, not separate ribbon buttons.
 
 ## TaskExecutor (headless)
 

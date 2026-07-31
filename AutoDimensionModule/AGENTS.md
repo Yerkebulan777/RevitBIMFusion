@@ -8,15 +8,15 @@ Ribbon command: selects exterior perimeter elements, creates perimeter dimension
 ## Structure
 
 ```text
-Core/PlanDimensionCoordinator.cs     — orchestration: pipeline only
-Core/PlanDimensionOptions.cs         — CreatePerimeter/RoomDimensions, UseDebugLines
+Core/PlanDimensionCoordinator.cs     — orchestration + CollectViewElements (шаг 0)
+Core/PlanDimensionOptions.cs         — CreatePerimeter/RoomDimensions, UseDebugLines (default false)
 Core/PlanDimensionThresholds.cs      — пороги merge/offset (мм);
                                        PerimeterGridCellMm / PerimeterMinFacadeLengthMm /
                                        PerimeterFacadeRatio — отбор периметра по flood;
                                        ContourVertexMergeMm — допуск геометрического контакта осей
                                        (не глобальный distance snap и не EndpointGapMm);
                                        ContourGapBridgeMm — безопасный мост через проём в кольце
-Services/PlanViewElementCollector.cs — view perimeter elements (incl. hidden)
+
 Services/PerimeterElementFinder.cs — единый поиск: тесселляция → grid/flood-primary
                                        (IsExposedEnough: ось <500 мм целиком, иначе ≥500 мм И
                                        ≥PerimeterFacadeRatio); колонны — 4 стороны BBox + то же
@@ -41,14 +41,12 @@ Services/DimensionChainWriter.cs     — shared NewDimension loop (perimeter + r
 Services/RoomBoundaryCollector.cs    — rooms on level + finish boundaries (ExporterIFCUtils)
 Services/RoomBoundingFilter.cs       — WALL_ATTR_ROOM_BOUNDING по толщине стен до просчёта границ (шаг 1.5, Commit)
 Services/RoomLineMerger.cs           — единственный merge finish-границ (300 mm), per room (шаг 2b)
-Services/RoomOffsetLineBuilder.cs    — offset 300 mm после merge, без повторного merge (шаг 2c)
+Services/RoomOffsetLineBuilder.cs    — offset `RoomOffsetMm` после merge, без повторного merge (шаг 2c)
 Services/RoomDimensionService.cs     — EvaluateChain + NewDimension (production, шаг 2d) / DrawDebugLines
-Models/RoomDimensionModels.cs        — boundary/candidate/merged line records
-Models/DimensionChainModels.cs       — shared chain evaluation + write result
-Models/PerimeterDimensionModels.cs   — skip stats периметра (cluster + dimension) + PerimeterChainContext
+Models/DimensionModels.cs           — chain/perimeter/room records
 ```
 
-> Дефекты и backlog: [`Docs/AutoDimension.md` → Запланированные исправления (размеры периметра)](../Docs/AutoDimension.md#запланированные-исправления-размеры-периметра), [размеры в помещениях](../Docs/AutoDimension.md#запланированные-исправления-размеры-в-помещениях).
+> Дефекты и backlog: [`Docs/AutoDimension.md` → Backlog](../Docs/AutoDimension.md#backlog), [Известные дефекты](../Docs/AutoDimension.md#известные-дефекты).
 
 ## Dependencies
 
