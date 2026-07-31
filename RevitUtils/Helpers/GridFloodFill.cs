@@ -41,7 +41,14 @@ public sealed class GridFloodFill
     public int Rows { get; }
     public double CellSize => 1.0 / _invCell;
 
-    public double StampHalfWidth(double halfWidthFt) => Math.Max(halfWidthFt, CellSize * 0.5);
+    /// <summary>
+    /// Минимальная полу-толщина штампа — целая ячейка. Пол-ячейки хватало кардинальным осям,
+    /// но диагональная стена (≤ толщины ячейки) при 4-связном flood давала сквозные бреши:
+    /// соседние «ступеньки» лесенки не смыкались → заливка протекала внутрь и внутренние стены
+    /// набирали наружную грань. Целая ячейка гарантирует 4-связную сплошность любой ориентации.
+    /// ponytail: потолок — толстые стены ≥2 ячеек, здесь задран только минимум герметичности.
+    /// </summary>
+    public double StampHalfWidth(double halfWidthFt) => Math.Max(halfWidthFt, CellSize);
 
     private (int I, int J) Snap(double x, double y) => (
         (int)Math.Floor((x - _originX) * _invCell),
