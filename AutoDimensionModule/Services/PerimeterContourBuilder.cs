@@ -231,9 +231,17 @@ internal static class PerimeterContourBuilder
             XYZ outward = cycle.Area > 0 ? left.Negate() : left;
             int outwardSide = outward.DotProduct(ToXyz(oriented.Segment.Perpendicular)) >= 0 ? 1 : -1;
             var key = new FacadeKey(wall.Id, outwardSide);
+            XYZ graphStart = ToXyz(oriented.Start);
+            XYZ graphEnd = ToXyz(oriented.End);
             XYZ faceCenter;
 
-            if (faceCenters.TryGetValue(key, out XYZ? cachedFaceCenter))
+            if (wall.Location is not LocationCurve { Curve: Line axis })
+            {
+                XYZ midpoint = graphStart + ((graphEnd - graphStart) * 0.5);
+                faceCenter = midpoint + (outward * (wall.Width * 0.5));
+                axisFallbacks++;
+            }
+            else if (faceCenters.TryGetValue(key, out XYZ? cachedFaceCenter))
             {
                 faceCenter = cachedFaceCenter;
             }
@@ -243,12 +251,6 @@ internal static class PerimeterContourBuilder
                          out _,
                          out faceCenter))
             {
-                if (wall.Location is not LocationCurve { Curve: Line axis })
-                {
-                    logger?.LogWarning("Контур периметра: наружная грань и прямая ось стены {WallId} не найдены", wall.Id);
-                    return ([], axisFallbacks);
-                }
-
                 faceCenter = axis.Evaluate(0.5, true) + (outward * (wall.Width * 0.5));
                 axisFallbacks++;
                 faceCenters.Add(key, faceCenter);
@@ -259,7 +261,7 @@ internal static class PerimeterContourBuilder
             }
 
             var facadeOrigin = new XYZ(faceCenter.X, faceCenter.Y, view.Origin.Z);
-            sides.Add(new FacadeSide(wall, facadeOrigin, direction, ToXyz(oriented.Start), ToXyz(oriented.End)));
+            sides.Add(new FacadeSide(wall, facadeOrigin, direction, graphStart, graphEnd));
         }
 
         return (sides, axisFallbacks);
