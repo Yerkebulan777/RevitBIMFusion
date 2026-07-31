@@ -9,12 +9,36 @@ namespace AutoDimensionModule.Services;
 public static class PerimeterElementFinder
 {
     private static readonly double _margin = UnitManager.MmToFoot(1000);
-    private static readonly double _gridCellSize = UnitManager.MmToFoot(300);
-    private static readonly double _columnHalfWidth = UnitManager.MmToFoot(150);
+    private static readonly double _gridCellSize = UnitManager.MmToFoot(PlanDimensionThresholds.PerimeterGridCellMm);
+    private static readonly double _minFacadeLength = UnitManager.MmToFoot(PlanDimensionThresholds.PerimeterMinFacadeLengthMm);
+    private const double _minFacadeRatio = PlanDimensionThresholds.PerimeterFacadeRatio;
 
-    private sealed record Footprint(Element Element, XYZ Start, XYZ End, double HalfWidth);
+    /// <summary>
+    /// След элемента. Для стен/кривых — отрезок оси + полу-толщина.
+    /// Для колонны (IsColumnBox) — сторона BBox; тело штампуется BoxMin/BoxMax.
+    /// </summary>
+    private sealed record Footprint(
+        Element Element,
+        XYZ Start,
+        XYZ End,
+        double HalfWidth,
+        bool IsColumnBox = false,
+        XYZ? BoxMin = null,
+        XYZ? BoxMax = null);
 
-    /// <summary>Строит outside-grid и topology, затем возвращает стены выбранного внешнего цикла.</summary>
+    private sealed record FacadeEvidence(double Plus, double Minus, double Axis);
+
+    private sealed record FloodClassificationResult(
+        HashSet<ElementId> Candidates,
+        HashSet<ElementId> AnyOutside,
+        int AbsoluteRejected,
+        int RatioRejected,
+        int ColumnRejected);
+
+    /// <summary>
+    /// Отбирает периметр flood-primary (пороги экспозиции), подтверждает недоэкспонированные
+    /// стены внешним topology-контуром и возвращает grid/topology для размеров и debug-контура.
+    /// </summary>
     public static PerimeterFindResult FindPerimeterElements(IList<Element> elements, ILogger? logger)
     {
         if (!TryCollectGeometry(elements, out List<Footprint> footprints))
@@ -24,12 +48,27 @@ public static class PerimeterElementFinder
         }
 
         GridFloodFill grid = BuildGrid(footprints, _gridCellSize);
-        HashSet<ElementId> floodCandidates = CollectFloodCandidates(footprints, grid);
-        List<TopologyInputSegment> topologyInputs = BuildTopologyInputs(footprints, floodCandidates);
+        FloodClassificationResult flood = CollectFloodCandidates(footprints, grid);
+        HashSet<ElementId> candidates = [.. flood.Candidates];
+        List<TopologyInputSegment> topologyInputs = BuildTopologyInputs(footprints, flood.Candidates);
         TopologyBuildResult? topology = BuildTopology(topologyInputs, grid);
-        List<Element> perimeter = SelectPerimeterElements(elements, floodCandidates, topology);
+        var anyOutsideByRawId = flood.AnyOutside.ToDictionary(GetRawElementId);
+        var topologyConfirmedIds = new List<long>();
+
+        foreach (long sourceId in topology?.ExteriorCycle?.Edges
+                     .Select(static edge => edge.Segment.SourceId)
+                     .Distinct() ?? [])
+        {
+            if (anyOutsideByRawId.TryGetValue(sourceId, out ElementId? elementId) && candidates.Add(elementId))
+            {
+                topologyConfirmedIds.Add(sourceId);
+            }
+        }
+
+        topologyConfirmedIds.Sort();
+        List<Element> perimeter = [.. elements.Where(element => candidates.Contains(element.Id))];
         int floodCandidateWalls = elements.Count(element =>
-            element is Wall && floodCandidates.Contains(element.Id));
+            element is Wall && flood.Candidates.Contains(element.Id));
         int sourceWalls = topologyInputs
             .Select(static input => input.Segment.SourceId)
             .Distinct()
@@ -38,6 +77,14 @@ public static class PerimeterElementFinder
             .Select(static edge => edge.Segment.SourceId)
             .Distinct()
             .Count() ?? 0;
+
+        logger?.LogDebug(
+            "Perimeter classification: selected={Selected}, absoluteRejected={AbsoluteRejected}, ratioRejected={RatioRejected}, columnRejected={ColumnRejected}, topologyConfirmed=[{TopologyConfirmedIds}]",
+            candidates.Count,
+            flood.AbsoluteRejected,
+            flood.RatioRejected,
+            flood.ColumnRejected,
+            string.Join(", ", topologyConfirmedIds));
 
         logger?.LogInformation(
             "Perimeter collector: elements={MatchedCount}, floodWalls={FloodWalls}, sourceWalls={SourceWalls}, exteriorWalls={ExteriorWalls}, segments={Segments}, grid={Cols}x{Rows}",
@@ -52,7 +99,6 @@ public static class PerimeterElementFinder
         return new PerimeterFindResult(perimeter, grid, topology);
     }
 
-
     private static GridFloodFill BuildGrid(List<Footprint> footprints, double cellSize)
     {
         double minX = double.MaxValue;
@@ -60,39 +106,152 @@ public static class PerimeterElementFinder
         double maxX = double.MinValue;
         double maxY = double.MinValue;
 
+        // Колонны штампуем с pad=CellSize: голый BBox уже реальных сечений (часто < ячейки)
+        // оставлял щели к стенам → flood протекал внутрь (регрессия после перехода с точечной
+        // капсулы StampHalfWidth≥CellSize). Отбор колонн по сторонам BBox от этого не слабеет.
+        double columnStampPad = cellSize;
+
         foreach (Footprint fp in footprints)
         {
-            minX = Math.Min(minX, Math.Min(fp.Start.X, fp.End.X) - fp.HalfWidth);
-            minY = Math.Min(minY, Math.Min(fp.Start.Y, fp.End.Y) - fp.HalfWidth);
-            maxX = Math.Max(maxX, Math.Max(fp.Start.X, fp.End.X) + fp.HalfWidth);
-            maxY = Math.Max(maxY, Math.Max(fp.Start.Y, fp.End.Y) + fp.HalfWidth);
+            if (fp.IsColumnBox && fp.BoxMin is not null && fp.BoxMax is not null)
+            {
+                minX = Math.Min(minX, fp.BoxMin.X - columnStampPad);
+                minY = Math.Min(minY, fp.BoxMin.Y - columnStampPad);
+                maxX = Math.Max(maxX, fp.BoxMax.X + columnStampPad);
+                maxY = Math.Max(maxY, fp.BoxMax.Y + columnStampPad);
+            }
+            else
+            {
+                minX = Math.Min(minX, Math.Min(fp.Start.X, fp.End.X) - fp.HalfWidth);
+                minY = Math.Min(minY, Math.Min(fp.Start.Y, fp.End.Y) - fp.HalfWidth);
+                maxX = Math.Max(maxX, Math.Max(fp.Start.X, fp.End.X) + fp.HalfWidth);
+                maxY = Math.Max(maxY, Math.Max(fp.Start.Y, fp.End.Y) + fp.HalfWidth);
+            }
         }
 
         var grid = GridFloodFill.Build(new XYZ(minX, minY, 0), new XYZ(maxX, maxY, 0), cellSize, _margin);
+        var stampedColumns = new HashSet<ElementId>();
 
         foreach (Footprint fp in footprints)
         {
-            grid.MarkRectOccupied(fp.Start, fp.End, fp.HalfWidth);
+            if (fp.IsColumnBox && fp.BoxMin is not null && fp.BoxMax is not null)
+            {
+                if (!stampedColumns.Add(fp.Element.Id))
+                {
+                    continue;
+                }
+
+                grid.MarkFilledRect(
+                    new XYZ(fp.BoxMin.X - columnStampPad, fp.BoxMin.Y - columnStampPad, 0),
+                    new XYZ(fp.BoxMax.X + columnStampPad, fp.BoxMax.Y + columnStampPad, 0));
+            }
+            else
+            {
+                grid.MarkRectOccupied(fp.Start, fp.End, fp.HalfWidth);
+            }
         }
 
         grid.RunFloodFill();
         return grid;
     }
 
-    private static HashSet<ElementId> CollectFloodCandidates(IReadOnlyList<Footprint> footprints, GridFloodFill grid)
+    /// <summary>
+    /// Периметр по flood-fill: растр не зависит от формы плана и не требует замкнутого кольца осей.
+    /// </summary>
+    private static FloodClassificationResult CollectFloodCandidates(IReadOnlyList<Footprint> footprints, GridFloodFill grid)
     {
         var candidates = new HashSet<ElementId>();
+        var anyOutside = new HashSet<ElementId>();
+        var evidence = new Dictionary<ElementId, FacadeEvidence>();
+        var columnIds = new HashSet<ElementId>();
 
         foreach (Footprint footprint in footprints)
         {
-            if (!candidates.Contains(footprint.Element.Id)
-                && grid.IsSegmentOutside(footprint.Start, footprint.End, footprint.HalfWidth))
+            double dx = footprint.End.X - footprint.Start.X;
+            double dy = footprint.End.Y - footprint.Start.Y;
+            double axis = Math.Sqrt((dx * dx) + (dy * dy));
+
+            // Колонна: стороны BBox смотрят в разные стороны света — не суммировать.
+            // Фасадная/угловая открыта наружу хотя бы одной стороной целиком (IsExposedEnough).
+            if (footprint.IsColumnBox)
             {
-                candidates.Add(footprint.Element.Id);
+                columnIds.Add(footprint.Element.Id);
+
+                if (axis < 1e-9)
+                {
+                    continue;
+                }
+
+                (double plus, double minus) = grid.MeasureOutsideLength(footprint.Start, footprint.End, footprint.HalfWidth);
+                double sideOutside = Math.Max(plus, minus);
+
+                if (sideOutside > 0)
+                {
+                    anyOutside.Add(footprint.Element.Id);
+                }
+
+                if (IsExposedEnough(sideOutside, axis))
+                {
+                    candidates.Add(footprint.Element.Id);
+                }
+
+                continue;
+            }
+
+            if (axis < 1e-9)
+            {
+                continue;
+            }
+
+            (double wallPlus, double wallMinus) = grid.MeasureOutsideLength(footprint.Start, footprint.End, footprint.HalfWidth);
+            evidence.TryGetValue(footprint.Element.Id, out FacadeEvidence? total);
+            evidence[footprint.Element.Id] = new FacadeEvidence(
+                (total?.Plus ?? 0) + wallPlus,
+                (total?.Minus ?? 0) + wallMinus,
+                (total?.Axis ?? 0) + axis);
+        }
+
+        int absoluteRejected = 0;
+        int ratioRejected = 0;
+        foreach (KeyValuePair<ElementId, FacadeEvidence> pair in evidence)
+        {
+            double outside = Math.Max(pair.Value.Plus, pair.Value.Minus);
+
+            if (outside > 0)
+            {
+                anyOutside.Add(pair.Key);
+            }
+
+            if (IsExposedEnough(outside, pair.Value.Axis))
+            {
+                candidates.Add(pair.Key);
+            }
+            else if (outside < Math.Min(_minFacadeLength, pair.Value.Axis))
+            {
+                absoluteRejected++;
+            }
+            else
+            {
+                ratioRejected++;
             }
         }
 
-        return candidates;
+        int columnRejected = columnIds.Count(id => !candidates.Contains(id));
+        return new FloodClassificationResult(candidates, anyOutside, absoluteRejected, ratioRejected, columnRejected);
+    }
+
+    /// <summary>
+    /// Наружу должна смотреть одна сторона на заметной длине: целиком, если ось короче 500 мм;
+    /// иначе ≥500 мм И ≥PerimeterFacadeRatio доли оси.
+    /// </summary>
+    private static bool IsExposedEnough(double outside, double extent)
+    {
+        if (extent <= _minFacadeLength)
+        {
+            return outside >= extent;
+        }
+
+        return outside >= _minFacadeLength && outside >= extent * _minFacadeRatio;
     }
 
     private static List<TopologyInputSegment> BuildTopologyInputs(IReadOnlyList<Footprint> footprints, HashSet<ElementId> floodCandidates)
@@ -149,28 +308,6 @@ public static class PerimeterElementFinder
             });
     }
 
-    private static List<Element> SelectPerimeterElements(IList<Element> elements, HashSet<ElementId> floodCandidates, TopologyBuildResult? topology)
-    {
-        HashSet<long>? exteriorWallIds = topology?.ExteriorCycle is null
-            ? null
-            : [.. topology.ExteriorCycle.Edges.Select(static edge => edge.Segment.SourceId)];
-        var perimeter = new List<Element>();
-
-        foreach (Element element in elements)
-        {
-            bool selected = element is Wall wall && exteriorWallIds is not null
-                ? exteriorWallIds.Contains(GetRawElementId(wall.Id))
-                : floodCandidates.Contains(element.Id);
-
-            if (selected)
-            {
-                perimeter.Add(element);
-            }
-        }
-
-        return perimeter;
-    }
-
     private static bool TryCollectGeometry(IList<Element> elements, out List<Footprint> footprints)
     {
         footprints = [];
@@ -188,7 +325,7 @@ public static class PerimeterElementFinder
                     break;
 
                 case FamilyInstance { SuperComponent: null, Location: LocationPoint } familyInstance:
-                    AddFamilyInstancePointFootprint(familyInstance, footprints, _columnHalfWidth);
+                    AddFamilyInstanceBoxFootprint(familyInstance, footprints);
                     break;
             }
         }
@@ -214,12 +351,31 @@ public static class PerimeterElementFinder
         }
     }
 
-    private static void AddFamilyInstancePointFootprint(FamilyInstance familyInstance, List<Footprint> footprints, double halfWidth)
+    /// <summary>
+    /// Колонна → 4 стороны BoundingBox + заполненное тело. План 2D, Z игнорируется.
+    /// BBox null → колонна пропускается.
+    /// </summary>
+    private static void AddFamilyInstanceBoxFootprint(FamilyInstance familyInstance, List<Footprint> footprints)
     {
-        if (familyInstance.Location is LocationPoint { Point: XYZ point })
+        BoundingBoxXYZ? bbox = familyInstance.get_BoundingBox(null);
+        if (bbox is null)
         {
-            footprints.Add(new Footprint(familyInstance, point, point, halfWidth));
+            return;
         }
+
+        XYZ min = bbox.Min;
+        XYZ max = bbox.Max;
+        XYZ a = new(min.X, min.Y, min.Z);
+        XYZ b = new(max.X, min.Y, min.Z);
+        XYZ c = new(max.X, max.Y, min.Z);
+        XYZ d = new(min.X, max.Y, min.Z);
+        double halfY = (max.Y - min.Y) * 0.5;
+        double halfX = (max.X - min.X) * 0.5;
+
+        footprints.Add(new Footprint(familyInstance, a, b, halfY, IsColumnBox: true, BoxMin: min, BoxMax: max));
+        footprints.Add(new Footprint(familyInstance, b, c, halfX, IsColumnBox: true, BoxMin: min, BoxMax: max));
+        footprints.Add(new Footprint(familyInstance, c, d, halfY, IsColumnBox: true, BoxMin: min, BoxMax: max));
+        footprints.Add(new Footprint(familyInstance, d, a, halfX, IsColumnBox: true, BoxMin: min, BoxMax: max));
     }
 
     private static long GetRawElementId(ElementId id) =>
