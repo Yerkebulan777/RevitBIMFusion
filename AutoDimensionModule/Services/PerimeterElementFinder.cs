@@ -34,6 +34,12 @@ public static class PerimeterElementFinder
         HashSet<ElementId> Candidates,
         HashSet<ElementId> AnyOutside);
 
+    private sealed record StraightWall(ElementId Id, XYZ Start, XYZ End);
+
+    private sealed record RejectedWallGraph(List<int>[] Adjacency, int[,] EndpointConnections);
+
+    private sealed record WallEndpoint(int WallIndex, int EndpointIndex);
+
     /// <summary>Отбирает элементы по outside-grid и подтверждает спорные стены внешним topology-контуром.</summary>
     public static PerimeterFindResult FindPerimeterElements(IList<Element> elements, bool buildTopology, ILogger? logger)
     {
@@ -64,6 +70,7 @@ public static class PerimeterElementFinder
         }
 
         topologyConfirmedIds.Sort();
+        long[] cornerChainConfirmedIds = ConfirmCornerChains(elements, candidates, flood.AnyOutside);
         List<Element> perimeter = [.. elements.Where(element => candidates.Contains(element.Id))];
         int sourceWalls = topologyInputs
             .Select(static input => input.Segment.SourceId)
@@ -86,9 +93,10 @@ public static class PerimeterElementFinder
                 .ToArray() ?? [];
 
             logger.LogDebug(
-                "Perimeter ids: selected=[{SelectedIds}], topologyConfirmed=[{TopologyConfirmedIds}], topologyMissing=[{TopologyMissingIds}]",
+                "Perimeter ids: selected=[{SelectedIds}], topologyConfirmed=[{TopologyConfirmedIds}], cornerChainConfirmed=[{CornerChainConfirmedIds}], topologyMissing=[{TopologyMissingIds}]",
                 string.Join(", ", selectedIds),
                 string.Join(", ", topologyConfirmedIds),
+                string.Join(", ", cornerChainConfirmedIds),
                 string.Join(", ", topologyMissingIds));
         }
 
@@ -104,6 +112,172 @@ public static class PerimeterElementFinder
             grid.Rows);
 
         return new PerimeterFindResult(perimeter, grid, topology);
+    }
+
+    private static long[] ConfirmCornerChains(IList<Element> elements, HashSet<ElementId> candidates, HashSet<ElementId> anyOutside)
+    {
+        List<StraightWall> walls = CollectStraightWalls(elements);
+        List<StraightWall> selectedWalls = [.. walls.Where(wall => candidates.Contains(wall.Id))];
+        List<StraightWall> rejectedWalls = [.. walls.Where(wall => !candidates.Contains(wall.Id))];
+        double toleranceSquared = Math.Pow(UnitManager.MmToFoot(PlanDimensionThresholds.ContourVertexMergeMm), 2);
+        RejectedWallGraph graph = BuildRejectedWallGraph(rejectedWalls, toleranceSquared);
+        var confirmedIds = new List<long>();
+        var visited = new bool[rejectedWalls.Count];
+
+        for (int wallIndex = 0; wallIndex < rejectedWalls.Count; wallIndex++)
+        {
+            if (visited[wallIndex]) continue;
+
+            List<int> component = CollectComponent(wallIndex, graph.Adjacency, visited);
+            if (!IsRecoverableChain(component, rejectedWalls, graph, selectedWalls, anyOutside, toleranceSquared)) continue;
+
+            foreach (int componentWallIndex in component)
+            {
+                StraightWall wall = rejectedWalls[componentWallIndex];
+                if (candidates.Add(wall.Id)) confirmedIds.Add(GetRawElementId(wall.Id));
+            }
+        }
+
+        confirmedIds.Sort();
+        return [.. confirmedIds];
+    }
+
+    private static List<StraightWall> CollectStraightWalls(IList<Element> elements)
+    {
+        var walls = new List<StraightWall>();
+
+        foreach (Element element in elements)
+        {
+            if (element is not Wall { Location: LocationCurve { Curve: Line axis } } wall) continue;
+            walls.Add(new StraightWall(wall.Id, axis.GetEndPoint(0), axis.GetEndPoint(1)));
+        }
+
+        return walls;
+    }
+
+    private static RejectedWallGraph BuildRejectedWallGraph(IReadOnlyList<StraightWall> walls, double toleranceSquared)
+    {
+        List<int>[] adjacency = [.. Enumerable.Range(0, walls.Count).Select(static _ => new List<int>())];
+        var endpointConnections = new int[walls.Count, 2];
+
+        for (int leftIndex = 0; leftIndex < walls.Count; leftIndex++)
+        {
+            for (int rightIndex = leftIndex + 1; rightIndex < walls.Count; rightIndex++)
+            {
+                if (!TryFindEndpointContact(walls[leftIndex], walls[rightIndex], toleranceSquared, out int leftEndpoint, out int rightEndpoint)) continue;
+                adjacency[leftIndex].Add(rightIndex);
+                adjacency[rightIndex].Add(leftIndex);
+                endpointConnections[leftIndex, leftEndpoint]++;
+                endpointConnections[rightIndex, rightEndpoint]++;
+            }
+        }
+
+        return new RejectedWallGraph(adjacency, endpointConnections);
+    }
+
+    private static List<int> CollectComponent(int startIndex, IReadOnlyList<List<int>> adjacency, bool[] visited)
+    {
+        var component = new List<int>();
+        var queue = new Queue<int>();
+        queue.Enqueue(startIndex);
+        visited[startIndex] = true;
+
+        while (queue.Count > 0)
+        {
+            int wallIndex = queue.Dequeue();
+            component.Add(wallIndex);
+
+            foreach (int neighbourIndex in adjacency[wallIndex])
+            {
+                if (visited[neighbourIndex]) continue;
+                visited[neighbourIndex] = true;
+                queue.Enqueue(neighbourIndex);
+            }
+        }
+
+        return component;
+    }
+
+    private static bool IsRecoverableChain(List<int> component, IReadOnlyList<StraightWall> rejectedWalls, RejectedWallGraph graph, IReadOnlyList<StraightWall> selectedWalls, HashSet<ElementId> anyOutside, double toleranceSquared)
+    {
+        int edgeCount = component.Sum(index => graph.Adjacency[index].Count) / 2;
+        if (edgeCount != component.Count - 1) return false;
+        if (component.Any(index => graph.EndpointConnections[index, 0] > 1 || graph.EndpointConnections[index, 1] > 1)) return false;
+        if (!component.Any(index => anyOutside.Contains(rejectedWalls[index].Id))) return false;
+
+        List<WallEndpoint> freeEndpoints = CollectFreeEndpoints(component, graph.EndpointConnections);
+        return freeEndpoints.Count == 2
+               && HaveDistinctSelectedContacts(freeEndpoints, rejectedWalls, selectedWalls, toleranceSquared);
+    }
+
+    private static List<WallEndpoint> CollectFreeEndpoints(IEnumerable<int> component, int[,] endpointConnections)
+    {
+        var freeEndpoints = new List<WallEndpoint>();
+
+        foreach (int wallIndex in component)
+        {
+            for (int endpointIndex = 0; endpointIndex < 2; endpointIndex++)
+            {
+                if (endpointConnections[wallIndex, endpointIndex] == 0)
+                    freeEndpoints.Add(new WallEndpoint(wallIndex, endpointIndex));
+            }
+        }
+
+        return freeEndpoints;
+    }
+
+    private static bool HaveDistinctSelectedContacts(IReadOnlyList<WallEndpoint> freeEndpoints, IReadOnlyList<StraightWall> rejectedWalls, IReadOnlyList<StraightWall> selectedWalls, double toleranceSquared)
+    {
+        HashSet<ElementId> firstContacts = FindSelectedContacts(GetEndpoint(rejectedWalls[freeEndpoints[0].WallIndex], freeEndpoints[0].EndpointIndex), selectedWalls, toleranceSquared);
+        HashSet<ElementId> secondContacts = FindSelectedContacts(GetEndpoint(rejectedWalls[freeEndpoints[1].WallIndex], freeEndpoints[1].EndpointIndex), selectedWalls, toleranceSquared);
+
+        return firstContacts.Any(first => secondContacts.Any(second => !first.Equals(second)));
+    }
+
+    private static HashSet<ElementId> FindSelectedContacts(XYZ endpoint, IReadOnlyList<StraightWall> selectedWalls, double toleranceSquared)
+    {
+        var contacts = new HashSet<ElementId>();
+
+        foreach (StraightWall selectedWall in selectedWalls)
+        {
+            if (Distance2DSquared(endpoint, selectedWall.Start) <= toleranceSquared
+                || Distance2DSquared(endpoint, selectedWall.End) <= toleranceSquared)
+            {
+                contacts.Add(selectedWall.Id);
+            }
+        }
+
+        return contacts;
+    }
+
+    private static bool TryFindEndpointContact(StraightWall left, StraightWall right, double toleranceSquared, out int leftEndpoint, out int rightEndpoint)
+    {
+        double closestDistance = double.MaxValue;
+        leftEndpoint = 0;
+        rightEndpoint = 0;
+
+        for (int leftIndex = 0; leftIndex < 2; leftIndex++)
+        {
+            for (int rightIndex = 0; rightIndex < 2; rightIndex++)
+            {
+                double distance = Distance2DSquared(GetEndpoint(left, leftIndex), GetEndpoint(right, rightIndex));
+                if (distance >= closestDistance) continue;
+                closestDistance = distance;
+                leftEndpoint = leftIndex;
+                rightEndpoint = rightIndex;
+            }
+        }
+
+        return closestDistance <= toleranceSquared;
+    }
+
+    private static XYZ GetEndpoint(StraightWall wall, int endpointIndex) => endpointIndex == 0 ? wall.Start : wall.End;
+
+    private static double Distance2DSquared(XYZ left, XYZ right)
+    {
+        double dx = left.X - right.X;
+        double dy = left.Y - right.Y;
+        return dx * dx + dy * dy;
     }
 
 
