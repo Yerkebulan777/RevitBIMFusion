@@ -24,7 +24,11 @@ public sealed class PlanDimensionCoordinator(ILogger logger, PlanDimensionOption
 
         logger.LogInformation("Шаг 0: собрано элементов={Count}", collected.Count);
 
-        PerimeterFindResult perimeterFindResult = PerimeterElementFinder.FindPerimeterElements(collected, logger);
+        // Topology нужна только для debug-контура; production-отбор идёт по flood-fill.
+        PerimeterFindResult perimeterFindResult = PerimeterElementFinder.FindPerimeterElements(
+            collected,
+            _options.CreatePerimeterDimensions && _options.UseDebugLines,
+            logger);
         List<Element> perimeter = perimeterFindResult.Elements;
         GridFloodFill? grid = perimeterFindResult.Grid;
 

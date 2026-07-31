@@ -40,7 +40,7 @@ Legacy `RevitCommand`/`CommandContext` removed.
 | Other | `CategoryHelper`, `LevelHelper`, `GroupHelper`, `LinkHelper`, `RevitWorksetHelper`, `TransactionHelper`, `CommandExecutionHelper`, `RevitFileHelper`, `FilePathHelper`, `UnitManager` |
 | Failures/Dialogs | `WarningSwallower`, `FailureService`, `RevitDialogMonitor`, `RevitDialogHandler` (legacy) |
 | Debug | `PlanDebugLineHelper` — DetailLine drawing (`TryDraw`) + различимые цвета помещений (`GetRoomColor`, golden-angle HSV) |
-| Grid/Flood-fill | `GridFloodFill` — occupancy grid + BFS flood-fill, DDA-трассировка, голосование стороны стены (`VoteOutsideSide`) |
+| Grid/Flood-fill | `GridFloodFill` — occupancy grid + BFS flood-fill, DDA-трассировка, голосование стороны стены (`VoteOutsideSide`), наружная длина по сторонам (`MeasureOutsideLength`) |
 | Hosting | `AssemblyResolver` — **before** `AppServices.Initialize()` |
 
 ### PDF print pipeline

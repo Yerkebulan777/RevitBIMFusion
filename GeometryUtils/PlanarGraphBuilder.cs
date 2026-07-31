@@ -70,17 +70,56 @@ internal static class PlanarGraphBuilder
     {
         var states = input.Select(static segment => new SegmentState(segment)).ToArray();
         var stats = new PlanarGraphStats();
-
-        for (int left = 0; left < states.Length; left++)
-        {
-            for (int right = left + 1; right < states.Length; right++)
-            {
-                AddPairEvents(states[left], states[right], options, stats);
-            }
-        }
-
+        AddAllPairEvents(states, options, stats);
         List<AtomicEdge> atomicEdges = CreateAtomicEdges(states, options);
         return CreateGraph(atomicEdges, options, stats);
+    }
+
+    // Broad phase: сортировка по minX + отсечение по габаритам. Габарит расширен на
+    // VertexMergeTolerance — ровно на столько сегмент «дотягивается» за свой торец в AddPairEvents,
+    // поэтому непересекающиеся расширенные габариты не могут дать ни пересечения, ни контакта.
+    // Точная проверка симметрична по аргументам, поэтому порядок обхода на результат не влияет.
+    // ponytail: у плана из параллельных длинных стен вырождается обратно в O(n²) — тогда нужен
+    // uniform grid по ячейкам, а не одномерная развёртка.
+    private static void AddAllPairEvents(SegmentState[] states, TopologyBuildOptions options, PlanarGraphStats stats)
+    {
+        double margin = options.VertexMergeTolerance;
+        var minX = new double[states.Length];
+        var maxX = new double[states.Length];
+        var minY = new double[states.Length];
+        var maxY = new double[states.Length];
+        int[] order = Enumerable.Range(0, states.Length).ToArray();
+
+        for (int index = 0; index < states.Length; index++)
+        {
+            TopologySegment segment = states[index].Input.Segment;
+            minX[index] = Math.Min(segment.Start.X, segment.End.X) - margin;
+            maxX[index] = Math.Max(segment.Start.X, segment.End.X) + margin;
+            minY[index] = Math.Min(segment.Start.Y, segment.End.Y) - margin;
+            maxY[index] = Math.Max(segment.Start.Y, segment.End.Y) + margin;
+        }
+
+        Array.Sort(order, (left, right) => minX[left].CompareTo(minX[right]));
+
+        for (int left = 0; left < order.Length; left++)
+        {
+            int leftIndex = order[left];
+
+            for (int right = left + 1; right < order.Length; right++)
+            {
+                int rightIndex = order[right];
+
+                if (minX[rightIndex] > maxX[leftIndex])
+                {
+                    break;
+                }
+
+                if (minY[rightIndex] <= maxY[leftIndex] && minY[leftIndex] <= maxY[rightIndex])
+                {
+                    AddPairEvents(states[leftIndex], states[rightIndex], options, stats);
+                }
+            }
+        }
     }
 
     private static void AddPairEvents(SegmentState left, SegmentState right, TopologyBuildOptions options, PlanarGraphStats stats)

@@ -316,6 +316,28 @@ public sealed class GridFloodFill
         return plus > 0 || minus > 0;
     }
 
+    /// <summary>Длина сегмента, смотрящая наружу, отдельно по левой и правой стороне.</summary>
+    public (double Plus, double Minus) MeasureOutsideLength(XYZ start, XYZ end, double halfWidthFt)
+    {
+        double dx = end.X - start.X;
+        double dy = end.Y - start.Y;
+        double lengthSq = (dx * dx) + (dy * dy);
+
+        if (lengthSq < 1e-18)
+        {
+            return (0, 0);
+        }
+
+        double length = Math.Sqrt(lengthSq);
+        XYZ side = new(-dy / length, dx / length, 0);
+        (int plus, int minus) = CountOutsideSamples(start, end, halfWidthFt, side, length);
+
+        // Доля длины на пробу: у тесселированных хорд короче ячейки проба одна на всю хорду,
+        // поэтому счётчик проб пересчитывается в длину, а не в количество ячеек.
+        double perSample = length / Math.Max(1, (int)(length / CellSize));
+        return (plus * perSample, minus * perSample);
+    }
+
     /// <summary>Голосование за сторону «снаружи» для стены; не-прямая ось → 0 (fallback у вызывающего).</summary>
     public int VoteOutsideSide(Wall wall, XYZ side) =>
         wall.Location is LocationCurve { Curve: Line axis }

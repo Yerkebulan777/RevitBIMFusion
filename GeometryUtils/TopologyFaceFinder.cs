@@ -115,15 +115,30 @@ internal static class TopologyFaceFinder
         }
     }
 
-    private sealed class BridgeSearchState(int nodeCount)
+    // Кадр итеративного DFS: тесселированная дуга даёт цепочку в десятки тысяч узлов,
+    // на которой рекурсивный Тарьян переполняет стек UI-потока Revit.
+    private sealed class BridgeFrame(PlanarNode node, PlanarEdge? parent)
     {
-        public int[] Discovery { get; } = Enumerable.Repeat(-1, nodeCount).ToArray();
+        private int _index;
 
-        public int[] Low { get; } = new int[nodeCount];
+        public PlanarNode Node { get; } = node;
 
-        public int Time { get; set; }
+        public PlanarEdge? Parent { get; } = parent;
 
-        public HashSet<PlanarEdge> Bridges { get; } = new();
+        public PlanarEdge? NextEdge()
+        {
+            while (_index < Node.Edges.Count)
+            {
+                PlanarEdge edge = Node.Edges[_index++];
+
+                if (edge.Active && !ReferenceEquals(edge, Parent))
+                {
+                    return edge;
+                }
+            }
+
+            return null;
+        }
     }
 
     public static FaceSearchResult FindExterior(PlanarGraph graph, TopologyBuildOptions options, TopologyOutsideProbe outsideProbe)
@@ -332,54 +347,72 @@ internal static class TopologyFaceFinder
 
     private static int RemoveGraphBridges(PlanarGraph graph)
     {
-        var state = new BridgeSearchState(graph.Nodes.Count);
+        int[] discovery = Enumerable.Repeat(-1, graph.Nodes.Count).ToArray();
+        var low = new int[graph.Nodes.Count];
+        var bridges = new HashSet<PlanarEdge>();
+        var stack = new Stack<BridgeFrame>();
+        int time = 0;
 
-        foreach (PlanarNode node in graph.Nodes)
+        foreach (PlanarNode root in graph.Nodes)
         {
-            if (state.Discovery[node.Index] < 0 && ActiveDegree(node) > 0)
-            {
-                FindBridges(node, null, state);
-            }
-        }
-
-        foreach (PlanarEdge bridge in state.Bridges)
-        {
-            bridge.Active = false;
-        }
-
-        return state.Bridges.Count;
-    }
-
-    private static void FindBridges(PlanarNode node, PlanarEdge? parent, BridgeSearchState state)
-    {
-        state.Discovery[node.Index] = state.Time;
-        state.Low[node.Index] = state.Time;
-        state.Time++;
-
-        foreach (PlanarEdge edge in node.Edges)
-        {
-            if (!edge.Active || ReferenceEquals(edge, parent))
+            if (discovery[root.Index] >= 0 || ActiveDegree(root) == 0)
             {
                 continue;
             }
 
-            PlanarNode neighbor = edge.Other(node);
+            discovery[root.Index] = time;
+            low[root.Index] = time;
+            time++;
+            stack.Push(new BridgeFrame(root, null));
 
-            if (state.Discovery[neighbor.Index] < 0)
+            while (stack.Count > 0)
             {
-                FindBridges(neighbor, edge, state);
-                state.Low[node.Index] = Math.Min(state.Low[node.Index], state.Low[neighbor.Index]);
+                BridgeFrame frame = stack.Peek();
+                PlanarEdge? edge = frame.NextEdge();
 
-                if (state.Low[neighbor.Index] > state.Discovery[node.Index])
+                if (edge is null)
                 {
-                    state.Bridges.Add(edge);
+                    _ = stack.Pop();
+
+                    if (frame.Parent is null)
+                    {
+                        continue;
+                    }
+
+                    // Возврат по дереву DFS: подъём low в родителя вместо выхода из рекурсии.
+                    PlanarNode parent = frame.Parent.Other(frame.Node);
+                    low[parent.Index] = Math.Min(low[parent.Index], low[frame.Node.Index]);
+
+                    if (low[frame.Node.Index] > discovery[parent.Index])
+                    {
+                        _ = bridges.Add(frame.Parent);
+                    }
+
+                    continue;
+                }
+
+                PlanarNode neighbor = edge.Other(frame.Node);
+
+                if (discovery[neighbor.Index] < 0)
+                {
+                    discovery[neighbor.Index] = time;
+                    low[neighbor.Index] = time;
+                    time++;
+                    stack.Push(new BridgeFrame(neighbor, edge));
+                }
+                else
+                {
+                    low[frame.Node.Index] = Math.Min(low[frame.Node.Index], discovery[neighbor.Index]);
                 }
             }
-            else
-            {
-                state.Low[node.Index] = Math.Min(state.Low[node.Index], state.Discovery[neighbor.Index]);
-            }
         }
+
+        foreach (PlanarEdge bridge in bridges)
+        {
+            bridge.Active = false;
+        }
+
+        return bridges.Count;
     }
 
     private static List<FaceCycle> EnumerateFaces(PlanarGraph graph, double epsilon)

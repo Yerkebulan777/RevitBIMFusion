@@ -11,11 +11,14 @@ public static class PerimeterElementFinder
     private static readonly double _margin = UnitManager.MmToFoot(1000);
     private static readonly double _gridCellSize = UnitManager.MmToFoot(300);
     private static readonly double _columnHalfWidth = UnitManager.MmToFoot(150);
+    private static readonly double _minFacadeLength = UnitManager.MmToFoot(PlanDimensionThresholds.PerimeterMinFacadeLengthMm);
 
     private sealed record Footprint(Element Element, XYZ Start, XYZ End, double HalfWidth);
 
-    /// <summary>Строит outside-grid и topology, затем возвращает стены выбранного внешнего цикла.</summary>
-    public static PerimeterFindResult FindPerimeterElements(IList<Element> elements, ILogger? logger)
+    private sealed record FacadeEvidence(double Plus, double Minus, double Axis);
+
+    /// <summary>Отбирает элементы периметра по outside-grid; topology строится только для debug-контура.</summary>
+    public static PerimeterFindResult FindPerimeterElements(IList<Element> elements, bool buildTopology, ILogger? logger)
     {
         if (!TryCollectGeometry(elements, out List<Footprint> footprints))
         {
@@ -25,11 +28,11 @@ public static class PerimeterElementFinder
 
         GridFloodFill grid = BuildGrid(footprints, _gridCellSize);
         HashSet<ElementId> floodCandidates = CollectFloodCandidates(footprints, grid);
-        List<TopologyInputSegment> topologyInputs = BuildTopologyInputs(footprints, floodCandidates);
-        TopologyBuildResult? topology = BuildTopology(topologyInputs, grid);
-        List<Element> perimeter = SelectPerimeterElements(elements, floodCandidates, topology);
-        int floodCandidateWalls = elements.Count(element =>
-            element is Wall && floodCandidates.Contains(element.Id));
+        List<Element> perimeter = [.. elements.Where(element => floodCandidates.Contains(element.Id))];
+        List<TopologyInputSegment> topologyInputs = buildTopology
+            ? BuildTopologyInputs(footprints, floodCandidates)
+            : [];
+        TopologyBuildResult? topology = buildTopology ? BuildTopology(topologyInputs, grid) : null;
         int sourceWalls = topologyInputs
             .Select(static input => input.Segment.SourceId)
             .Distinct()
@@ -39,10 +42,11 @@ public static class PerimeterElementFinder
             .Distinct()
             .Count() ?? 0;
 
+        // sourceWalls ≈ perimeter → flood протёк внутрь через незамкнутую модель;
+        // расхождение perimeter и exteriorWalls — насколько topology-цикл разошёлся с растром.
         logger?.LogInformation(
-            "Perimeter collector: elements={MatchedCount}, floodWalls={FloodWalls}, sourceWalls={SourceWalls}, exteriorWalls={ExteriorWalls}, segments={Segments}, grid={Cols}x{Rows}",
+            "Perimeter collector: elements={MatchedCount}, sourceWalls={SourceWalls}, exteriorWalls={ExteriorWalls}, segments={Segments}, grid={Cols}x{Rows}",
             perimeter.Count,
-            floodCandidateWalls,
             sourceWalls,
             exteriorWalls,
             topologyInputs.Count,
@@ -79,16 +83,49 @@ public static class PerimeterElementFinder
         return grid;
     }
 
+    /// <summary>
+    /// Периметр по flood-fill: растр не зависит от формы плана (дуги, диагональ, U/П, ниши, балконы)
+    /// и не требует замкнутого кольца осей, в отличие от topology-цикла.
+    /// </summary>
     private static HashSet<ElementId> CollectFloodCandidates(IReadOnlyList<Footprint> footprints, GridFloodFill grid)
     {
         var candidates = new HashSet<ElementId>();
+        var evidence = new Dictionary<ElementId, FacadeEvidence>();
 
         foreach (Footprint footprint in footprints)
         {
-            if (!candidates.Contains(footprint.Element.Id)
-                && grid.IsSegmentOutside(footprint.Start, footprint.End, footprint.HalfWidth))
+            double dx = footprint.End.X - footprint.Start.X;
+            double dy = footprint.End.Y - footprint.Start.Y;
+            double lengthSq = (dx * dx) + (dy * dy);
+
+            // Точечный след (колонна): стороны нет, достаточно любой пробы наружу.
+            if (lengthSq < 1e-18)
             {
-                candidates.Add(footprint.Element.Id);
+                if (grid.IsSegmentOutside(footprint.Start, footprint.End, footprint.HalfWidth))
+                {
+                    candidates.Add(footprint.Element.Id);
+                }
+
+                continue;
+            }
+
+            (double plus, double minus) = grid.MeasureOutsideLength(footprint.Start, footprint.End, footprint.HalfWidth);
+            evidence.TryGetValue(footprint.Element.Id, out FacadeEvidence? total);
+            evidence[footprint.Element.Id] = new FacadeEvidence(
+                (total?.Plus ?? 0) + plus,
+                (total?.Minus ?? 0) + minus,
+                (total?.Axis ?? 0) + Math.Sqrt(lengthSq));
+        }
+
+        foreach (KeyValuePair<ElementId, FacadeEvidence> pair in evidence)
+        {
+            // Наружу должна смотреть ОДНА сторона (у внутренней стены обе стороны внутри) и на
+            // заметной длине. У хорд тесселированной дуги сторона общая, длины складываются.
+            double outside = Math.Max(pair.Value.Plus, pair.Value.Minus);
+
+            if (outside >= Math.Min(_minFacadeLength, pair.Value.Axis))
+            {
+                candidates.Add(pair.Key);
             }
         }
 
@@ -147,28 +184,6 @@ public static class PerimeterElementFinder
                 double y = point.Y + (normal.Y * offset);
                 return grid.IsOutside(x, y);
             });
-    }
-
-    private static List<Element> SelectPerimeterElements(IList<Element> elements, HashSet<ElementId> floodCandidates, TopologyBuildResult? topology)
-    {
-        HashSet<long>? exteriorWallIds = topology?.ExteriorCycle is null
-            ? null
-            : [.. topology.ExteriorCycle.Edges.Select(static edge => edge.Segment.SourceId)];
-        var perimeter = new List<Element>();
-
-        foreach (Element element in elements)
-        {
-            bool selected = element is Wall wall && exteriorWallIds is not null
-                ? exteriorWallIds.Contains(GetRawElementId(wall.Id))
-                : floodCandidates.Contains(element.Id);
-
-            if (selected)
-            {
-                perimeter.Add(element);
-            }
-        }
-
-        return perimeter;
     }
 
     private static bool TryCollectGeometry(IList<Element> elements, out List<Footprint> footprints)

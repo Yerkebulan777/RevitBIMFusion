@@ -13,6 +13,13 @@ public static class PlanDimensionThresholds
     public const double PerimeterCollinearGapMm = 200.0;
 
     /// <summary>
+    /// Минимальная длина стены, смотрящая наружу по данным flood-fill, для попадания в периметр.
+    /// Одиночная проба у балкона, ниши или в вырезе П-образного плана иначе затягивает внутреннюю
+    /// стену. Стены короче порога проверяются целиком (нужна вся длина).
+    /// </summary>
+    public const double PerimeterMinFacadeLengthMm = 600.0;
+
+    /// <summary>
     /// Max |Δperp| наружных граней в одном сегменте периметральной цепочки;
     /// при превышении — обрыв и новый сегмент от опорной наружной грани.
     /// </summary>
