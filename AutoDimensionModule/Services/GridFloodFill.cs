@@ -297,9 +297,11 @@ public sealed class GridFloodFill
     /// <summary>Проверяет, связана ли хотя бы одна сторона сегмента с наружной областью.</summary>
     public bool IsSegmentOutside(XYZ start, XYZ end, double halfWidthFt)
     {
-        XYZ segment = end - start;
+        double dx = end.X - start.X;
+        double dy = end.Y - start.Y;
+        double lengthSq = (dx * dx) + (dy * dy);
 
-        if (segment.GetLength() < 1e-9)
+        if (lengthSq < 1e-18)
         {
             double offset = ProbeOffset(halfWidthFt);
             return IsOutside(start.X + offset, start.Y)
@@ -308,8 +310,9 @@ public sealed class GridFloodFill
                 || IsOutside(start.X, start.Y - offset);
         }
 
-        XYZ side = XYZ.BasisZ.CrossProduct(segment.Normalize());
-        (int plus, int minus) = CountOutsideSamples(start, end, halfWidthFt, side);
+        double length = Math.Sqrt(lengthSq);
+        XYZ side = new(-dy / length, dx / length, 0);
+        (int plus, int minus) = CountOutsideSamples(start, end, halfWidthFt, side, length);
         return plus > 0 || minus > 0;
     }
 
@@ -326,14 +329,20 @@ public sealed class GridFloodFill
             axis.GetEndPoint(0),
             axis.GetEndPoint(1),
             halfWidthFt,
-            side);
+            side,
+            axis.Length);
         return plus - minus;
     }
 
-    private (int Plus, int Minus) CountOutsideSamples(XYZ start, XYZ end, double halfWidthFt, XYZ side)
+    private (int Plus, int Minus) CountOutsideSamples(
+        XYZ start,
+        XYZ end,
+        double halfWidthFt,
+        XYZ side,
+        double samplingLength)
     {
         XYZ segment = end - start;
-        int samples = Math.Max(1, (int)(segment.GetLength() / CellSize));
+        int samples = Math.Max(1, (int)(samplingLength / CellSize));
         double offset = ProbeOffset(halfWidthFt);
         XYZ delta = side * offset;
         int plus = 0;
