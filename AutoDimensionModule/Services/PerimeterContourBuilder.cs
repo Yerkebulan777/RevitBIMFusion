@@ -11,7 +11,7 @@ internal static class PerimeterContourBuilder
     private const double GeometryEpsilon = 1e-9;
     private const double IntersectionTolerance = 1e-7;
 
-    internal sealed record GraphStats(int CandidateWalls, int SourceWalls, TopologyStats Topology, int FacadeAxisFallbacks);
+    internal sealed record GraphStats(int CandidateWalls, int SourceWalls, int SourceSegments, TopologyStats Topology, int FacadeAxisFallbacks);
 
     internal enum ContourGeometry
     {
@@ -22,58 +22,31 @@ internal static class PerimeterContourBuilder
 
     internal sealed record BuildResult(List<Line> Lines, GraphStats Graph, int SelectedSides, ContourGeometry Geometry);
 
-    private sealed record WallAxis(Wall Wall, Line Line, XYZ Direction, XYZ Perpendicular);
-
     private sealed record FacadeSide(Wall? Wall, XYZ Origin, XYZ Direction, XYZ GraphStart, XYZ GraphEnd);
 
     private sealed record FacadeKey(ElementId WallId, int OutwardSide);
 
-    internal static BuildResult Build(IReadOnlyList<Wall> candidateWalls, IReadOnlyList<Wall> allWalls, GridFloodFill outsideGrid, View view, ILogger? logger = null)
+    internal static BuildResult Build(PerimeterFindResult perimeter, IReadOnlyList<Wall> allWalls, View view, ILogger? logger = null)
     {
-        List<WallAxis> axes = CollectAxes(allWalls);
-        var candidateIds = new HashSet<ElementId>(candidateWalls.Select(static wall => wall.Id));
+        TopologyBuildResult? topology = perimeter.Topology;
 
-        if (axes.Count == 0)
+        if (topology?.ExteriorCycle is null)
         {
-            logger?.LogWarning("Контур периметра: нет прямолинейных стен");
-            return EmptyResult(candidateIds.Count);
-        }
-
-        double vertexTolerance = UnitManager.MmToFoot(PlanDimensionThresholds.ContourVertexMergeMm);
-        var topologySegments = new List<TopologyInputSegment>(axes.Count);
-
-        foreach (WallAxis axis in axes)
-        {
-            topologySegments.Add(new TopologyInputSegment(
-                ToTopologySegment(axis),
-                candidateIds.Contains(axis.Wall.Id)));
-        }
-
-        var topologyOptions = new TopologyBuildOptions(
-            vertexTolerance,
-            UnitManager.MmToFoot(PlanDimensionThresholds.ContourGapBridgeMm),
-            outsideGrid.CellSize);
-        TopologyBuildResult topology = TopologyBuilder.Build(
-            topologySegments,
-            topologyOptions,
-            (point, normal, halfWidth) =>
-            {
-                double probeOffset = outsideGrid.ProbeOffset(halfWidth);
-                XYZ probe = ToXyz(point) + (ToXyz(normal) * probeOffset);
-                return outsideGrid.IsOutside(probe.X, probe.Y);
-            });
-        TopologyStats topologyStats = topology.Stats;
-
-        if (topology.ExteriorCycle is null)
-        {
-            LogMissingExteriorCycle(topologyStats, axes.Count, logger);
+            TopologyStats stats = topology?.Stats ?? TopologyStats.Empty;
+            LogMissingExteriorCycle(stats, perimeter.SourceSegments, logger);
             return new BuildResult(
                 [],
-                new GraphStats(candidateIds.Count, axes.Count, topologyStats, 0),
+                new GraphStats(
+                    perimeter.FloodCandidateWalls,
+                    perimeter.SourceWalls,
+                    perimeter.SourceSegments,
+                    stats,
+                    0),
                 0,
                 ContourGeometry.None);
         }
 
+        double vertexTolerance = UnitManager.MmToFoot(PlanDimensionThresholds.ContourVertexMergeMm);
         Dictionary<long, Wall> wallsById = allWalls.ToDictionary(wall => GetRawElementId(wall.Id));
         (List<Line> facadeContour, int axisFallbacks) = BuildFacadeContour(
             topology.ExteriorCycle,
@@ -81,7 +54,12 @@ internal static class PerimeterContourBuilder
             view,
             vertexTolerance,
             logger);
-        var graphStats = new GraphStats(candidateIds.Count, axes.Count, topologyStats, axisFallbacks);
+        var graphStats = new GraphStats(
+            perimeter.FloodCandidateWalls,
+            perimeter.SourceWalls,
+            perimeter.SourceSegments,
+            topology.Stats,
+            axisFallbacks);
 
         if (IsValidContour(facadeContour, vertexTolerance))
         {
@@ -100,53 +78,13 @@ internal static class PerimeterContourBuilder
     }
 
 
-    private static List<WallAxis> CollectAxes(IReadOnlyList<Wall> walls)
-    {
-        var axes = new List<WallAxis>(walls.Count);
-
-        foreach (Wall wall in walls)
-        {
-            if (wall.Location is not LocationCurve { Curve: Line line } || line.Length < GeometryEpsilon)
-            {
-                continue;
-            }
-
-            XYZ direction = new XYZ(line.Direction.X, line.Direction.Y, 0);
-
-            if (direction.IsZeroLength())
-            {
-                continue;
-            }
-
-            direction = direction.Normalize();
-            XYZ perpendicular = XYZ.BasisZ.CrossProduct(direction).Normalize();
-            axes.Add(new WallAxis(wall, line, direction, perpendicular));
-        }
-
-        return axes;
-    }
-
-
-    private static TopologySegment ToTopologySegment(WallAxis axis) =>
-        new(
-            GetRawElementId(axis.Wall.Id),
-            new TopologyPoint(axis.Line.GetEndPoint(0).X, axis.Line.GetEndPoint(0).Y),
-            new TopologyPoint(axis.Line.GetEndPoint(1).X, axis.Line.GetEndPoint(1).Y),
-            new TopologyPoint(axis.Perpendicular.X, axis.Perpendicular.Y),
-            axis.Wall.Width * 0.5);
-
-
     private static XYZ ToXyz(TopologyPoint point) => new(point.X, point.Y, 0);
 
-
-    private static BuildResult EmptyResult(int candidateWalls) =>
-        new([], new GraphStats(candidateWalls, 0, TopologyStats.Empty, 0), 0, ContourGeometry.None);
-
-    private static void LogMissingExteriorCycle(TopologyStats stats, int sourceWalls, ILogger? logger)
+    private static void LogMissingExteriorCycle(TopologyStats stats, int sourceSegments, ILogger? logger)
     {
         logger?.LogWarning(
-            "Контур периметра: внешний замкнутый цикл не найден — стен={Walls}, пересечений={Intersections}, контактов={Contacts}, контактовОтклонено={RejectedContacts}, дублей={Duplicates}, мостов={Bridged}, deg1доPrune={Degree1}, ветвей={Pruned}, graphBridges={GraphBridges}, граней={Faces}, компонент={Components}, gridРасхождений={GridDisagreements}",
-            sourceWalls,
+            "Контур периметра: внешний замкнутый цикл не найден — сегментов={Segments}, пересечений={Intersections}, контактов={Contacts}, контактовОтклонено={RejectedContacts}, дублей={Duplicates}, мостов={Bridged}, deg1доPrune={Degree1}, ветвей={Pruned}, graphBridges={GraphBridges}, граней={Faces}, компонент={Components}, gridРасхождений={GridDisagreements}",
+            sourceSegments,
             stats.PlanarIntersections,
             stats.AcceptedContacts,
             stats.RejectedContacts,
