@@ -9,11 +9,24 @@ namespace AutoDimensionModule.Services;
 public static class PerimeterElementFinder
 {
     private static readonly double _margin = UnitManager.MmToFoot(1000);
-    private static readonly double _gridCellSize = UnitManager.MmToFoot(300);
+    private static readonly double _gridCellSize = UnitManager.MmToFoot(PlanDimensionThresholds.PerimeterGridCellMm);
     private static readonly double _minFacadeLength = UnitManager.MmToFoot(PlanDimensionThresholds.PerimeterMinFacadeLengthMm);
     private const double _minFacadeRatio = PlanDimensionThresholds.PerimeterFacadeRatio;
 
-    private sealed record Footprint(Element Element, XYZ Start, XYZ End, double HalfWidth);
+    /// <summary>
+    /// След элемента. Для стен/кривых — отрезок оси + полу-толщина, штампуется капсулой.
+    /// Для колонны (IsColumnBox=true) — сторона BBox (Start..End), BoxMin/BoxMax задают тело колонны
+    /// (штампуется заполненным квадратом), HalfWidth = половина перпендикулярного размера сечения
+    /// (чтобы проба MeasureOutsideLength уходила за реальную грань, а не в собственный штамп).
+    /// </summary>
+    private sealed record Footprint(
+        Element Element,
+        XYZ Start,
+        XYZ End,
+        double HalfWidth,
+        bool IsColumnBox = false,
+        XYZ? BoxMin = null,
+        XYZ? BoxMax = null);
 
     private sealed record FacadeEvidence(double Plus, double Minus, double Axis);
 
@@ -27,7 +40,7 @@ public static class PerimeterElementFinder
         }
 
         GridFloodFill grid = BuildGrid(footprints, _gridCellSize);
-        HashSet<ElementId> floodCandidates = CollectFloodCandidates(footprints, grid);
+        HashSet<ElementId> floodCandidates = CollectFloodCandidates(footprints, grid, logger);
         List<Element> perimeter = [.. elements.Where(element => floodCandidates.Contains(element.Id))];
         List<TopologyInputSegment> topologyInputs = buildTopology
             ? BuildTopologyInputs(footprints, floodCandidates)
@@ -41,6 +54,23 @@ public static class PerimeterElementFinder
             .Select(static edge => edge.Segment.SourceId)
             .Distinct()
             .Count() ?? 0;
+
+        if (logger is not null)
+        {
+            var selectedIdSet = new HashSet<long>(floodCandidates.Select(GetRawElementId));
+            long[] selectedIds = [.. selectedIdSet.OrderBy(static id => id)];
+            long[] topologyMissingIds = topology?.ExteriorCycle?.Edges
+                .Select(static edge => edge.Segment.SourceId)
+                .Distinct()
+                .Where(id => !selectedIdSet.Contains(id))
+                .OrderBy(static id => id)
+                .ToArray() ?? [];
+
+            logger.LogDebug(
+                "Perimeter ids: selected=[{SelectedIds}], topologyMissing=[{TopologyMissingIds}]",
+                string.Join(", ", selectedIds),
+                string.Join(", ", topologyMissingIds));
+        }
 
         // sourceWalls ≈ perimeter → flood протёк внутрь через незамкнутую модель;
         // расхождение perimeter и exteriorWalls — насколько topology-цикл разошёлся с растром.
@@ -76,7 +106,14 @@ public static class PerimeterElementFinder
 
         foreach (Footprint fp in footprints)
         {
-            grid.MarkRectOccupied(fp.Start, fp.End, fp.HalfWidth);
+            if (fp.IsColumnBox && fp.BoxMin is not null && fp.BoxMax is not null)
+            {
+                grid.MarkFilledRect(fp.BoxMin, fp.BoxMax);
+            }
+            else
+            {
+                grid.MarkRectOccupied(fp.Start, fp.End, fp.HalfWidth);
+            }
         }
 
         grid.RunFloodFill();
@@ -87,45 +124,97 @@ public static class PerimeterElementFinder
     /// Периметр по flood-fill: растр не зависит от формы плана (дуги, диагональ, U/П, ниши, балконы)
     /// и не требует замкнутого кольца осей, в отличие от topology-цикла.
     /// </summary>
-    private static HashSet<ElementId> CollectFloodCandidates(IReadOnlyList<Footprint> footprints, GridFloodFill grid)
+    private static HashSet<ElementId> CollectFloodCandidates(IReadOnlyList<Footprint> footprints, GridFloodFill grid, ILogger? logger)
     {
         var candidates = new HashSet<ElementId>();
         var evidence = new Dictionary<ElementId, FacadeEvidence>();
+        var columnIds = new HashSet<long>();
 
         foreach (Footprint footprint in footprints)
         {
             double dx = footprint.End.X - footprint.Start.X;
             double dy = footprint.End.Y - footprint.Start.Y;
             double lengthSq = (dx * dx) + (dy * dy);
+            double axis = Math.Sqrt(lengthSq);
 
             (double plus, double minus) = grid.MeasureOutsideLength(footprint.Start, footprint.End, footprint.HalfWidth);
+            double sideOutside = Math.Max(plus, minus);
+
+            // Колонна (замкнутый контур BBox): стороны смотрят в РАЗНЫЕ стороны света, их нельзя
+            // суммировать. Колонна фасадная/угловая, если хотя бы ОДНА сторона открыта наружу целиком.
+            if (footprint.IsColumnBox)
+            {
+                columnIds.Add(GetRawElementId(footprint.Element.Id));
+
+                if (axis > 1e-9 && IsExposedEnough(sideOutside, axis))
+                {
+                    candidates.Add(footprint.Element.Id);
+                }
+
+                continue;
+            }
+
+            // Стена / тесселированная дуга: стороны дополняют друг друга, длины складываются по элементу.
             evidence.TryGetValue(footprint.Element.Id, out FacadeEvidence? total);
             evidence[footprint.Element.Id] = new FacadeEvidence(
                 (total?.Plus ?? 0) + plus,
                 (total?.Minus ?? 0) + minus,
-                (total?.Axis ?? 0) + Math.Sqrt(lengthSq));
+                (total?.Axis ?? 0) + axis);
         }
+
+        int curveAccepted = 0;
+        int absoluteRejected = 0;
+        int ratioRejected = 0;
+        var absoluteRejectedIds = new List<long>();
+        var ratioRejectedIds = new List<long>();
 
         foreach (KeyValuePair<ElementId, FacadeEvidence> pair in evidence)
         {
             // Наружу должна смотреть ОДНА сторона (у внутренней стены обе стороны внутри) и на
             // заметной длине. У хорд тесселированной дуги сторона общая, длины складываются.
-            // Решение — единым правилом IsExposedEnough (как для точечного следа).
             double outside = Math.Max(pair.Value.Plus, pair.Value.Minus);
 
             if (IsExposedEnough(outside, pair.Value.Axis))
             {
                 candidates.Add(pair.Key);
+                curveAccepted++;
+            }
+            else if (outside < Math.Min(_minFacadeLength, pair.Value.Axis))
+            {
+                absoluteRejected++;
+                absoluteRejectedIds.Add(GetRawElementId(pair.Key));
+            }
+            else
+            {
+                ratioRejected++;
+                ratioRejectedIds.Add(GetRawElementId(pair.Key));
             }
         }
+
+        absoluteRejectedIds.Sort();
+        ratioRejectedIds.Sort();
+        var selectedRawIds = new HashSet<long>(candidates.Select(GetRawElementId));
+        long[] columnRejectedIds = [.. columnIds.Where(id => !selectedRawIds.Contains(id)).OrderBy(static id => id)];
+
+        logger?.LogDebug(
+            "Perimeter classification: curveAccepted={CurveAccepted}, absoluteRejected={AbsoluteRejected}, ratioRejected={RatioRejected}, candidates={Candidates}",
+            curveAccepted,
+            absoluteRejected,
+            ratioRejected,
+            candidates.Count);
+        logger?.LogDebug(
+            "Perimeter rejected ids: absolute=[{AbsoluteIds}], ratio=[{RatioIds}], columns=[{ColumnIds}]",
+            string.Join(", ", absoluteRejectedIds),
+            string.Join(", ", ratioRejectedIds),
+            string.Join(", ", columnRejectedIds));
 
         return candidates;
     }
 
     /// <summary>
     /// Единое решающее правило для ЛЮБОГО следа, заданного отрезком (стена, тесселированная дуга,
-    /// сторона BBox колонны). Наружу должна смотреть одна сторона: целиком, если ось короче 600 мм;
-    /// иначе ≥600 мм И ≥PerimeterFacadeRatio доли оси. У внутренней стены/колонны у протечки
+    /// сторона BBox колонны). Наружу должна смотреть одна сторона: целиком, если ось короче 500 мм;
+    /// иначе ≥500 мм И ≥PerimeterFacadeRatio доли оси. У внутренней стены/колонны у протечки
     /// наружная длина набирается малой долей длинной оси — и отсекается.
     /// </summary>
     private static bool IsExposedEnough(double outside, double extent)
@@ -236,10 +325,10 @@ public static class PerimeterElementFinder
     }
 
     /// <summary>
-    /// Колонна → замкнутый прямоугольник её BoundingBox (4 стороны как короткие отрезки-стены).
-    /// Алгоритм 2D в плоскости XY, Z точек не читается — берём углы BBox как есть.
-    /// BBox null (скрытые/повреждённые) → колонна пропускается. halfWidth=0: размер уже в сторонах
-    /// прямоугольника, повторно его не дублируем.
+    /// Колонна → 4 стороны её BoundingBox (для классификации: каждая — отрезок с реальной
+    /// полу-толщиной сечения, чтобы проба уходила за грань, а не в собственный штамп) + тело колонны
+    /// (BoxMin/BoxMax) штампуется заполненным квадратом (без зазоров и без растеризации капсулой).
+    /// План 2D, Z игнорируется. BBox null (скрытые/повреждённые) → колонна пропускается.
     /// </summary>
     private static void AddFamilyInstanceBoxFootprint(FamilyInstance familyInstance, List<Footprint> footprints)
     {
@@ -256,11 +345,15 @@ public static class PerimeterElementFinder
         XYZ c = new(max.X, max.Y, min.Z);
         XYZ d = new(min.X, max.Y, min.Z);
 
-        const double halfWidth = 0; // размер уже в сторонах прямоугольника
-        footprints.Add(new Footprint(familyInstance, a, b, halfWidth));
-        footprints.Add(new Footprint(familyInstance, b, c, halfWidth));
-        footprints.Add(new Footprint(familyInstance, c, d, halfWidth));
-        footprints.Add(new Footprint(familyInstance, d, a, halfWidth));
+        // Полу-толщина перпендикулярного размера сечения: горизонтальные стороны (ab, da) «толстеют»
+        // по Y, вертикальные (bc, cd) — по X. Нужно, чтобы ProbeOffset(halfWidth) ушёл за грань.
+        double halfY = (max.Y - min.Y) * 0.5;
+        double halfX = (max.X - min.X) * 0.5;
+
+        footprints.Add(new Footprint(familyInstance, a, b, halfY, IsColumnBox: true, BoxMin: min, BoxMax: max));
+        footprints.Add(new Footprint(familyInstance, b, c, halfX, IsColumnBox: true, BoxMin: min, BoxMax: max));
+        footprints.Add(new Footprint(familyInstance, c, d, halfY, IsColumnBox: true, BoxMin: min, BoxMax: max));
+        footprints.Add(new Footprint(familyInstance, d, a, halfX, IsColumnBox: true, BoxMin: min, BoxMax: max));
     }
 
     private static long GetRawElementId(ElementId id) =>

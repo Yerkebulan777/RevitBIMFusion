@@ -98,6 +98,30 @@ public sealed class GridFloodFill
             lenSq);
     }
 
+    /// <summary>
+    /// Заполненный прямоугольник [min, max] (тело колонны по её BBox). Без растеризации «отрезком с
+    /// полу-толщиной» → нет угловых зазоров и нет удвоения у соседних сторон. Z игнорируется (план 2D).
+    /// </summary>
+    public void MarkFilledRect(XYZ min, XYZ max)
+    {
+        (int i0, int j0) = Snap(min.X, min.Y);
+        (int i1, int j1) = Snap(max.X, max.Y);
+        int cols = Cols;
+        int iMin = Math.Max(0, i0);
+        int iMax = Math.Min(Cols - 1, i1);
+        int jMin = Math.Max(0, j0);
+        int jMax = Math.Min(Rows - 1, j1);
+
+        for (int j = jMin; j <= jMax; j++)
+        {
+            int rowBase = j * cols;
+            for (int i = iMin; i <= iMax; i++)
+            {
+                _cells[i + rowBase] = Occupied;
+            }
+        }
+    }
+
     private void MarkHorizontalCapsule(double xA, double xB, double y0, double halfWidth, double halfWidthSq)
     {
         double xLo = Math.Min(xA, xB);
@@ -309,11 +333,10 @@ public sealed class GridFloodFill
 
         double length = Math.Sqrt(lengthSq);
         XYZ side = new(-dy / length, dx / length, 0);
-        (int plus, int minus) = CountOutsideSamples(start, end, halfWidthFt, side, length);
+        (int plus, int minus, int samples) = CountOutsideSamples(start, end, halfWidthFt, side, length);
 
-        // Доля длины на пробу: у тесселированных хорд короче ячейки проба одна на всю хорду,
-        // поэтому счётчик проб пересчитывается в длину, а не в количество ячеек.
-        double perSample = length / Math.Max(1, (int)(length / CellSize));
+        // Центральные пробы репрезентативны для полной оси: торцы исключены из-за штампов стыков.
+        double perSample = length / samples;
         return (plus * perSample, minus * perSample);
     }
 
@@ -326,7 +349,7 @@ public sealed class GridFloodFill
     /// <summary>Голосование за сторону «снаружи»: +1 за пробу вдоль side, попавшую наружу, −1 за противоположную, 0 — обе стороны внутри.</summary>
     private int VoteOutsideSide(Line axis, double halfWidthFt, XYZ side)
     {
-        (int plus, int minus) = CountOutsideSamples(
+        (int plus, int minus, int _) = CountOutsideSamples(
             axis.GetEndPoint(0),
             axis.GetEndPoint(1),
             halfWidthFt,
@@ -335,7 +358,7 @@ public sealed class GridFloodFill
         return plus - minus;
     }
 
-    private (int Plus, int Minus) CountOutsideSamples(
+    private (int Plus, int Minus, int Samples) CountOutsideSamples(
         XYZ start,
         XYZ end,
         double halfWidthFt,
@@ -343,7 +366,11 @@ public sealed class GridFloodFill
         double samplingLength)
     {
         XYZ segment = end - start;
-        int samples = Math.Max(1, (int)(samplingLength / CellSize));
+        double endInset = Math.Min(CellSize, samplingLength * 0.25);
+        double usableLength = samplingLength - (2 * endInset);
+        int samples = Math.Max(1, (int)(usableLength / CellSize));
+        double startFraction = endInset / samplingLength;
+        double usableFraction = usableLength / samplingLength;
         double offset = ProbeOffset(halfWidthFt);
         XYZ delta = side * offset;
         int plus = 0;
@@ -351,7 +378,8 @@ public sealed class GridFloodFill
 
         for (int index = 0; index < samples; index++)
         {
-            XYZ point = start + (segment * ((index + 0.5) / samples));
+            double sampleFraction = startFraction + (usableFraction * ((index + 0.5) / samples));
+            XYZ point = start + (segment * sampleFraction);
 
             if (IsOutside(point.X + delta.X, point.Y + delta.Y))
             {
@@ -364,7 +392,7 @@ public sealed class GridFloodFill
             }
         }
 
-        return (plus, minus);
+        return (plus, minus, samples);
     }
 
     public bool IsOutside(double x, double y)

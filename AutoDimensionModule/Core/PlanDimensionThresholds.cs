@@ -12,17 +12,20 @@ public static class PlanDimensionThresholds
     /// <summary>Collinear gap для кластеризации периметральных стен.</summary>
     public const double PerimeterCollinearGapMm = 200.0;
 
+    /// <summary>Размер ячейки flood-fill для поиска наружного периметра.</summary>
+    public const double PerimeterGridCellMm = 300.0;
+
     /// <summary>
     /// Минимальная длина стены, смотрящая наружу по данным flood-fill, для попадания в периметр.
     /// Одиночная проба у балкона, ниши или в вырезе П-образного плана иначе затягивает внутреннюю
     /// стену. Стены короче порога проверяются целиком (нужна вся длина).
     /// </summary>
-    public const double PerimeterMinFacadeLengthMm = 600.0;
+    public const double PerimeterMinFacadeLengthMm = 500.0;
 
     /// <summary>
     /// Минимальная ДОЛЯ длины оси стены, открытая наружу, для осей длиннее PerimeterMinFacadeLengthMm.
     /// Фасадная стена открыта почти целиком; внутренняя у локальной протечки/ниши набирает
-    /// абсолютный порог 600 мм малой долей длинной оси — и отсекается этим долевым порогом.
+    /// абсолютный порог 500 мм малой долей длинной оси — и отсекается этим долевым порогом.
     /// </summary>
     public const double PerimeterFacadeRatio = 0.5;
 
