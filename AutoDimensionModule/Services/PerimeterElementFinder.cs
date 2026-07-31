@@ -66,7 +66,7 @@ public static class PerimeterElementFinder
                      .Select(static edge => edge.Segment.SourceId)
                      .Distinct() ?? [])
         {
-            if (anyOutsideByRawId.TryGetValue(sourceId, out ElementId elementId) && candidates.Add(elementId))
+            if (anyOutsideByRawId.TryGetValue(sourceId, out ElementId? elementId) && candidates.Add(elementId))
             {
                 topologyConfirmedIds.Add(sourceId);
             }
