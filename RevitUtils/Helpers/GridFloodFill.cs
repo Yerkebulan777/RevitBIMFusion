@@ -98,6 +98,29 @@ public sealed class GridFloodFill
             lenSq);
     }
 
+    /// <summary>
+    /// Заполненный прямоугольник [min, max] (тело колонны по BBox). Z игнорируется (план 2D).
+    /// </summary>
+    public void MarkFilledRect(XYZ min, XYZ max)
+    {
+        (int i0, int j0) = Snap(min.X, min.Y);
+        (int i1, int j1) = Snap(max.X, max.Y);
+        int cols = Cols;
+        int iMin = Math.Max(0, i0);
+        int iMax = Math.Min(Cols - 1, i1);
+        int jMin = Math.Max(0, j0);
+        int jMax = Math.Min(Rows - 1, j1);
+
+        for (int j = jMin; j <= jMax; j++)
+        {
+            int rowBase = j * cols;
+            for (int i = iMin; i <= iMax; i++)
+            {
+                _cells[i + rowBase] = Occupied;
+            }
+        }
+    }
+
     private void MarkHorizontalCapsule(double xA, double xB, double y0, double halfWidth, double halfWidthSq)
     {
         double xLo = Math.Min(xA, xB);
