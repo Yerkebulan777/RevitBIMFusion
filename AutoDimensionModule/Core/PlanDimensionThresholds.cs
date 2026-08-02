@@ -65,7 +65,7 @@ public static class PlanDimensionThresholds
     /// Допуск сравнения длин merged-линий одной shared-стены с обеих сторон (мм).
     /// Совпали — сторона малого помещения дублирует соседа, отбрасывается (sharedSmall).
     /// </summary>
-    public const double SharedBoundaryLengthToleranceMm = 500.0;
+    public const double SharedBoundaryLengthToleranceMm = 300.0;
 
     /// <summary>Допуск стыковки refs на концах dimension-цепочки.</summary>
     public const double EndpointGapMm = 200.0;
