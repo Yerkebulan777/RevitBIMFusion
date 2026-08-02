@@ -45,6 +45,9 @@ public static class RoomBoundaryCollector
             }
         }
 
+        // Большие помещения первыми: их границы формируют опорные линии до фильтра малых.
+        rooms.Sort(static (left, right) => right.Area.CompareTo(left.Area));
+
         return rooms;
     }
 

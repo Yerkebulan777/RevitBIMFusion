@@ -18,6 +18,9 @@ public static class RoomBoundaryPostFilter
     private static readonly double _thinWallMaxWidthFoot =
         UnitManager.MmToFoot(PlanDimensionThresholds.RoomBoundingWallMinWidthMm);
 
+    private static readonly double _sharedLengthTolerance =
+        UnitManager.MmToFoot(PlanDimensionThresholds.SharedBoundaryLengthToleranceMm);
+
     public sealed record Result(
         IReadOnlyList<RoomBoundarySegment> Segments,
         int KeptInsulation,
@@ -39,7 +42,7 @@ public static class RoomBoundaryPostFilter
         }
 
         Document doc = view.Document;
-        HashSet<ElementId> sharedBoundaryIds = BuildSharedBoundaryIds(mergedSegments);
+        Dictionary<ElementId, List<RoomBoundarySegment>> byBoundaryElement = GroupByBoundaryElement(mergedSegments);
 
         var kept = new List<RoomBoundarySegment>(mergedSegments.Count);
         int keptInsulation = 0;
@@ -84,14 +87,18 @@ public static class RoomBoundaryPostFilter
             }
 
             if (UnitManager.FootSqToMeterSq(segment.Room.Area) < PlanDimensionThresholds.SmallRoomAreaM2
-                && sharedBoundaryIds.Contains(segment.BoundaryElementId))
+                && TryFindMatchingOppositeSide(byBoundaryElement, segment) is { } twin)
             {
                 filteredSharedSmall++;
                 logger?.LogDebug(
-                    "Room {RoomNumber} ({RoomId}): shared-стена {ElementId} в малом помещении — sharedSmall",
+                    "Room {RoomNumber} ({RoomId}): shared-стена {ElementId} в малом помещении, "
+                    + "длина {LengthMm:F0} ≈ {TwinLengthMm:F0} мм у Room {TwinRoomNumber} — sharedSmall",
                     segment.Room.Number,
                     segment.Room.Id,
-                    segment.BoundaryElementId);
+                    segment.BoundaryElementId,
+                    UnitManager.FootToMm(segment.Segment.Length),
+                    UnitManager.FootToMm(twin.Segment.Length),
+                    twin.Room.Number);
                 continue;
             }
 
@@ -101,23 +108,41 @@ public static class RoomBoundaryPostFilter
         return new Result(kept, keptInsulation, filteredShort, filteredHiddenThin, filteredSharedSmall);
     }
 
-    private static HashSet<ElementId> BuildSharedBoundaryIds(IReadOnlyList<RoomBoundarySegment> segments)
+    private static Dictionary<ElementId, List<RoomBoundarySegment>> GroupByBoundaryElement(
+        IReadOnlyList<RoomBoundarySegment> segments)
     {
-        var shared = new HashSet<ElementId>();
+        return segments
+            .Where(static s => s.BoundaryElementId != ElementId.InvalidElementId)
+            .GroupBy(static s => s.BoundaryElementId)
+            .ToDictionary(static g => g.Key, static g => g.ToList());
+    }
 
-        foreach (IGrouping<ElementId, RoomBoundarySegment> byElement in segments
-                     .Where(static s => s.BoundaryElementId != ElementId.InvalidElementId)
-                     .GroupBy(static s => s.BoundaryElementId))
+    /// <summary>
+    /// Линия той же стены со стороны другого помещения, длина которой совпадает
+    /// в пределах <see cref="PlanDimensionThresholds.SharedBoundaryLengthToleranceMm"/>.
+    /// Разные длины — граница малого помещения несёт свою информацию, её оставляем.
+    /// </summary>
+    private static RoomBoundarySegment? TryFindMatchingOppositeSide(
+        Dictionary<ElementId, List<RoomBoundarySegment>> byBoundaryElement,
+        RoomBoundarySegment segment)
+    {
+        if (!byBoundaryElement.TryGetValue(segment.BoundaryElementId, out List<RoomBoundarySegment>? siblings))
         {
-            int distinctRooms = byElement.Select(static s => s.Room.Id).Distinct().Count();
+            return null;
+        }
 
-            if (distinctRooms > 1)
+        double length = segment.Segment.Length;
+
+        foreach (RoomBoundarySegment sibling in siblings)
+        {
+            if (sibling.Room.Id != segment.Room.Id
+                && Math.Abs(sibling.Segment.Length - length) <= _sharedLengthTolerance)
             {
-                _ = shared.Add(byElement.Key);
+                return sibling;
             }
         }
 
-        return shared;
+        return null;
     }
 
     private static Wall? TryGetWall(Document doc, ElementId elementId)

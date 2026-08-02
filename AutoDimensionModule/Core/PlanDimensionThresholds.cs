@@ -61,6 +61,12 @@ public static class PlanDimensionThresholds
     /// <summary>Площадь помещения (м²): ниже — фильтр shared-стен после merge (только сторона малого).</summary>
     public const double SmallRoomAreaM2 = 10.0;
 
+    /// <summary>
+    /// Допуск сравнения длин merged-линий одной shared-стены с обеих сторон (мм).
+    /// Совпали — сторона малого помещения дублирует соседа, отбрасывается (sharedSmall).
+    /// </summary>
+    public const double SharedBoundaryLengthToleranceMm = 500.0;
+
     /// <summary>Допуск стыковки refs на концах dimension-цепочки.</summary>
     public const double EndpointGapMm = 200.0;
 
