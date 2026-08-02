@@ -230,11 +230,14 @@ Production **не зависит** от контура.
    | < `RoomOffsetMediumAreaM2` (10 м²) | `RoomOffsetMediumMm` — 500 мм |
    | ≥ `RoomOffsetMediumAreaM2` | `RoomOffsetLargeMm` — 750 мм |
 
-3. Группировка (per-room): комната × направление × полоса `FinishBoundaryMergeMm` (100) → одна цепочка на сторону.
-4. **2c' — cross-room merge:** та же группировка (направление × полоса), но без ограничения на комнату,
-   порог `RoomCrossMergeMm` (**500** мм). Параллельные offset-цепочки соседних помещений (общая стена,
-   коридор, разбитый колоннами) сливаются в одну сквозную линию размера; `Rooms` результата — объединение
-   помещений всех вошедших цепочек.
+3. Группировка (per-room): комната × направление × полоса Δperp `FinishBoundaryMergeMm` (100) × gap
+   `FinishBoundaryMergeMm` (100) → одна цепочка на сторону.
+4. **2c' — cross-room merge:** та же группировка (направление × полоса), но без ограничения на комнату.
+   Δperp остаётся тесным — `FinishBoundaryMergeMm` (**100** мм), иначе усреднение `MergedPerpOffset`
+   между ступенями `ResolveRoomOffsetMm` (разброс до 450 мм) увело бы линию от реальных граней стен.
+   Gap вдоль оси шире — `RoomCrossMergeGapMm` (**500** мм), чтобы перепрыгнуть колонну/простенок между
+   сегментами одного коридора. Параллельные offset-цепочки соседних помещений сливаются в одну сквозную
+   линию размера; `Rooms` результата — объединение (без дублей) помещений всех вошедших цепочек.
 
 ---
 
@@ -268,14 +271,14 @@ Production **не зависит** от контура.
 | `RoomBoundingWallMinWidthMm` | 100 мм | Room Bounding / `hiddenThin` |
 | `WallWidthEqualityToleranceMm` | 0.5 мм | допуск ветки «≈ — не трогать» (1.5) |
 | `InsulationWallMinWidthMm` / `Max` | 50 / 150 мм | окно толщины утеплителя |
-| `FinishBoundaryMergeMm` | 100 мм | merge finish-границ + per-room offset |
+| `FinishBoundaryMergeMm` | 100 мм | merge finish-границ + Δperp/gap offset (per-room 2c и cross-room 2c') |
 | `ElementMatchToleranceMm` | 300 мм | IFC ↔ BoundarySegment |
 | `MinMergedBoundaryMm` | 100 мм | отсев коротких после merge |
-| `SmallRoomAreaM2` | 10 м² | `sharedSmall` (2b') |
+| `SmallRoomAreaM2` | 10 м² | `sharedSmall` (2b') — совпадает с `RoomOffsetMediumAreaM2` случайно, шаги независимы |
 | `SharedBoundaryLengthToleranceMm` | 300 мм | допуск длин shared-стены (2b') |
 | `RoomOffsetSmallMm` / `MediumMm` / `LargeMm` | 300 / 500 / 750 мм | ступени offset внутрь по площади (2c) |
-| `RoomOffsetSmallAreaM2` / `MediumAreaM2` | 5 / 10 м² | границы ступеней offset (2c) |
-| `RoomCrossMergeMm` | 500 мм | merge offset-линий разных помещений (2c') |
+| `RoomOffsetSmallAreaM2` / `MediumAreaM2` | 5 / 10 м² | границы ступеней offset (2c) — `MediumAreaM2` совпадает с `SmallRoomAreaM2` случайно |
+| `RoomCrossMergeGapMm` | 500 мм | only gap вдоль оси для cross-room merge (2c'); Δperp — `FinishBoundaryMergeMm` |
 | `RoomInteriorStepMm` / `RoomPolygonProbeMm` | 50 / 150 мм | inward-нормаль |
 
 Runtime: pad колонн = `PerimeterGridCellMm`; debug weight = 5.

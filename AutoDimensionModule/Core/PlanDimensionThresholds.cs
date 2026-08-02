@@ -102,7 +102,11 @@ public static class PlanDimensionThresholds
     /// <summary>После merge finish-границ: сегменты короче порога отсекаются до offset (кроме утеплителя).</summary>
     public const double MinMergedBoundaryMm = 100.0;
 
-    /// <summary>Площадь помещения (м²): ниже — фильтр shared-стен после merge (только сторона малого).</summary>
+    /// <summary>
+    /// Площадь помещения (м²): ниже — фильтр shared-стен после merge (только сторона малого).
+    /// Значение совпадает с <see cref="RoomOffsetMediumAreaM2"/> (2c) случайно — шаги независимы,
+    /// правь раздельно.
+    /// </summary>
     public const double SmallRoomAreaM2 = 10.0;
 
     /// <summary>
@@ -128,16 +132,22 @@ public static class PlanDimensionThresholds
     /// <summary>Верхняя граница площади (м²) ступени <see cref="RoomOffsetSmallMm"/>, исключительно.</summary>
     public const double RoomOffsetSmallAreaM2 = 5.0;
 
-    /// <summary>Верхняя граница площади (м²) ступени <see cref="RoomOffsetMediumMm"/>, исключительно.</summary>
+    /// <summary>
+    /// Верхняя граница площади (м²) ступени <see cref="RoomOffsetMediumMm"/>, исключительно.
+    /// Значение совпадает с <see cref="SmallRoomAreaM2"/> (2b') случайно — шаги независимы, правь раздельно.
+    /// </summary>
     public const double RoomOffsetMediumAreaM2 = 10.0;
 
     /// <summary>
-    /// Merge offset-линий РАЗНЫХ помещений (шаг 2c', после per-room группировки): max Δperp и max gap
-    /// вдоль оси. Порог шире разброса ступеней отступа (750 − 300 = 450 мм), поэтому offset-цепочки
-    /// смежных помещений разной площади (общая стена/колонна между ними) сливаются в одну сквозную
-    /// линию размера.
+    /// Merge offset-линий РАЗНЫХ помещений (шаг 2c', после per-room группировки): только max gap вдоль
+    /// оси — перепрыгнуть разрыв между сегментами одного коридора (колонна, простенок). Δperp
+    /// НЕ расширяется: cross-room merge использует тот же тесный <see cref="FinishBoundaryMergeMm"/>
+    /// (100 мм), что и per-room 2c. Более широкий Δperp здесь усреднением MergedPerpOffset
+    /// (ResolveMiddlePerpOffset — середина между min и max) увёл бы линию размера от обеих реальных
+    /// граней стен на десятки-сотни мм при разных ступенях ResolveRoomOffsetMm (300/500/750 мм) у
+    /// соседних помещений и рвал бы Face.Intersect у части refs.
     /// </summary>
-    public const double RoomCrossMergeMm = 500.0;
+    public const double RoomCrossMergeGapMm = 500.0;
 
     /// <summary>
     /// Шаг от finish-линии для проверки «внутри полигона» контура (геометрия, не GetRoomAtPoint).

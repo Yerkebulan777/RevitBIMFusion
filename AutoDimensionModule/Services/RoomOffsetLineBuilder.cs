@@ -10,7 +10,9 @@ namespace AutoDimensionModule.Services;
 
 /// <summary>
 /// Смещение finish-линий внутрь помещения после merge в RoomBoundaryCollector, затем повторная
-/// группировка offset-линий по (комната, направление, полоса Δperp) через ParallelLineMerger.
+/// группировка offset-линий: сперва в пределах одной комнаты (2c), затем сквозной cross-room merge
+/// поверх результата (2c') через ParallelLineMerger. После 2c' <see cref="RoomMergedLine.Rooms"/>
+/// может содержать несколько помещений.
 /// </summary>
 public static class RoomOffsetLineBuilder
 {
@@ -29,23 +31,31 @@ public static class RoomOffsetLineBuilder
         List<RoomMergedLine> perRoom = MergeLines(
             built,
             PlanDimensionThresholds.FinishBoundaryMergeMm,
+            PlanDimensionThresholds.FinishBoundaryMergeMm,
             static (left, right) => left.Payload.Rooms[0].Id == right.Payload.Rooms[0].Id);
 
         // Шаг 2c': сквозной merge поверх per-room-группировки — параллельные offset-линии
         // СОСЕДНИХ помещений (напр. общий коридор, разбитый колоннами) объединяются в одну
-        // цепочку, если Δperp ≤ RoomCrossMergeMm. Порог шире 2c (750 − 300 = 450 мм разброс
-        // ступеней ResolveRoomOffsetMm), иначе комнаты разной площади с общей стеной никогда
-        // бы не слиплись. canMergeExtra = null — ограничения на комнату нет.
-        List<RoomMergedLine> chains = MergeLines(perRoom, PlanDimensionThresholds.RoomCrossMergeMm, null);
+        // цепочку через тот же тесный Δperp ≤ FinishBoundaryMergeMm (100 мм), что и 2c — иначе
+        // усреднение MergedPerpOffset между ступенями ResolveRoomOffsetMm (300/500/750 мм, разброс
+        // до 450 мм) увело бы линию на добрую сотню миллиметров от реальной грани стены и рвало
+        // Face.Intersect у части refs. Gap вдоль оси — шире, RoomCrossMergeGapMm (500 мм), чтобы
+        // перепрыгнуть колонну/простенок между сегментами одного коридора. canMergeExtra = null —
+        // ограничения на комнату нет.
+        List<RoomMergedLine> chains = MergeLines(
+            perRoom,
+            PlanDimensionThresholds.FinishBoundaryMergeMm,
+            PlanDimensionThresholds.RoomCrossMergeGapMm,
+            null);
 
         logger?.LogInformation(
             "Шаг 2c: цепочек={ChainCount} (из {BoundaryCount} merge-сегм. → {BuiltCount} offset-линий → "
-            + "{PerRoomCount} per-room → cross-room merge {CrossMergeMm} мм)",
+            + "{PerRoomCount} per-room → cross-room merge gap {CrossMergeMm} мм)",
             chains.Count,
             boundaries.Count,
             built.Count,
             perRoom.Count,
-            PlanDimensionThresholds.RoomCrossMergeMm);
+            PlanDimensionThresholds.RoomCrossMergeGapMm);
 
         if (chains.Count == 0 && boundaries.Count > 0)
         {
@@ -57,20 +67,24 @@ public static class RoomOffsetLineBuilder
 
 
     /// <summary>
-    /// Группировка offset-линий по (направление × полоса Δperp ≤ thresholdMm), опционально ограниченная
-    /// той же комнатой через <paramref name="canMergeExtra"/>. Реюз ParallelLineMerger вместо
-    /// повторной реализации merge с нуля: даёт along-gap через AlongConnected (без него
-    /// собственноручный merge мог бы объединить несмежные сегменты одной комнаты, напр. разные
-    /// плечи П-образной комнаты через нишу) и объединение параллельных линий по середине между
-    /// их перпендикулярными проекциями. Противоположные стороны комнаты не сливаются:
-    /// ParallelLineMerger.CanMerge отсекает сегменты с противонаправленным Perpendicular.
+    /// Группировка offset-линий по (направление × полоса Δperp ≤ perpThresholdMm × along-gap ≤
+    /// gapThresholdMm), опционально ограниченная той же комнатой через <paramref name="canMergeExtra"/>.
+    /// Пороги раздельные: Δperp держит линию у настоящей грани стены (широкий Δperp усреднением
+    /// MergedPerpOffset увёл бы её от обеих исходных граней), gap отдельно перепрыгивает разрывы вдоль
+    /// оси (дверной проём в 2c, колонна в 2c'). Реюз ParallelLineMerger вместо повторной реализации
+    /// merge с нуля: даёт along-gap через AlongConnected (без него собственноручный merge мог бы
+    /// объединить несмежные сегменты одной комнаты, напр. разные плечи П-образной комнаты через нишу)
+    /// и объединение параллельных линий по середине между их перпендикулярными проекциями.
+    /// Противоположные стороны комнаты не сливаются: ParallelLineMerger.CanMerge отсекает сегменты
+    /// с противонаправленным Perpendicular.
     /// Rooms результирующей линии — объединение (без дублей по Id) комнат всех вошедших групп,
     /// не только первой — иначе шаг 2c' (canMergeExtra=null, cross-room) терял бы соседние
     /// помещения, слитые в общую цепочку.
     /// </summary>
     private static List<RoomMergedLine> MergeLines(
         List<RoomMergedLine> lines,
-        double thresholdMm,
+        double perpThresholdMm,
+        double gapThresholdMm,
         Func<MergeableLineSegment<RoomMergedLine>, MergeableLineSegment<RoomMergedLine>, bool>? canMergeExtra)
     {
         if (lines.Count == 0)
@@ -83,8 +97,8 @@ public static class RoomOffsetLineBuilder
 
         List<MergedLineGroup<RoomMergedLine>> groups = ParallelLineMerger.Merge(
             mergeable,
-            thresholdMm,
-            thresholdMm,
+            perpThresholdMm,
+            gapThresholdMm,
             canMergeExtra);
 
         return [.. groups.Select(group => new RoomMergedLine(
