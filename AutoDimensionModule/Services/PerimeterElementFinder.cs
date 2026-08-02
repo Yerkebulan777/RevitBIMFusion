@@ -8,7 +8,7 @@ namespace AutoDimensionModule.Services;
 
 public static class PerimeterElementFinder
 {
-    private static readonly double _margin = UnitManager.MmToFoot(1000);
+    private static readonly double _margin = UnitManager.MmToFoot(PlanDimensionThresholds.PerimeterGridMarginMm);
     private static readonly double _gridCellSize = UnitManager.MmToFoot(PlanDimensionThresholds.PerimeterGridCellMm);
     private static readonly double _minFacadeLength = UnitManager.MmToFoot(PlanDimensionThresholds.PerimeterMinFacadeLengthMm);
     private const double _minFacadeRatio = PlanDimensionThresholds.PerimeterFacadeRatio;

@@ -18,7 +18,8 @@ public static class RoomBoundingFilter
     private static readonly double _minWidthFoot =
         UnitManager.MmToFoot(PlanDimensionThresholds.RoomBoundingWallMinWidthMm);
 
-    private static readonly double _widthEqualityToleranceFoot = UnitManager.MmToFoot(0.5);
+    private static readonly double _widthEqualityToleranceFoot =
+        UnitManager.MmToFoot(PlanDimensionThresholds.WallWidthEqualityToleranceMm);
 
     /// <summary>Меняет WALL_ATTR_ROOM_BOUNDING по толщине. Возвращает число изменённых стен.</summary>
     public static int Apply(IEnumerable<Element> elements, Document doc, ILogger? logger = null)

@@ -25,7 +25,8 @@ flowchart TB
   S2a --> S2b[2b Collect + RoomLineMerger]
   S2b --> S2bf[2b' RoomBoundaryPostFilter]
   S2bf --> S2c[2c RoomOffsetLineBuilder]
-  S2c --> S2d[2d RoomDimensionService]
+  S2c --> S2cx[2c' Cross-room merge]
+  S2cx --> S2d[2d RoomDimensionService]
   S1c --> TX[Transaction]
   S2d --> TX
   TX --> SEL[Selection.SetElementIds]
@@ -34,7 +35,7 @@ flowchart TB
 | Фаза | Шаги |
 |------|------|
 | Вне TX размеров | `ClearRoomPolygonCache` → **0** → **1** → если rooms: **1.5 → 2a → 2b → 2b'** |
-| Одна TX | **1c** (или debug-контур) + **2c → 2d** (или debug-линии) |
+| Одна TX | **1c** (или debug-контур) + **2c → 2c' → 2d** (или debug-линии) |
 | После TX | `Selection.SetElementIds(perimeter)` |
 
 Если периметр пуст после шага 1 → `Failure`, комнаты не считаются.
@@ -221,8 +222,19 @@ Production **не зависит** от контура.
 1. Inward-нормаль (`GeometryHelper.ResolveRoomSideNormal`):  
    winding полигона (внешний CCW, дыры CW) → проба `RoomPolygonProbeMm` (150) →  
    лестница `GetRoomAtPoint` 50 / 100 / 150 (`RoomInteriorStepMm`).
-2. Смещение finish-линии внутрь на `RoomOffsetMm` (**300** мм).
-3. Группировка: комната × направление × полоса `FinishBoundaryMergeMm` (100) → одна цепочка на сторону.
+2. Смещение finish-линии внутрь — ступень по площади `Room.Area` (`ResolveRoomOffsetMm`):
+
+   | Площадь | Отступ |
+   |---------|--------|
+   | < `RoomOffsetSmallAreaM2` (5 м²) | `RoomOffsetSmallMm` — 300 мм |
+   | < `RoomOffsetMediumAreaM2` (10 м²) | `RoomOffsetMediumMm` — 500 мм |
+   | ≥ `RoomOffsetMediumAreaM2` | `RoomOffsetLargeMm` — 750 мм |
+
+3. Группировка (per-room): комната × направление × полоса `FinishBoundaryMergeMm` (100) → одна цепочка на сторону.
+4. **2c' — cross-room merge:** та же группировка (направление × полоса), но без ограничения на комнату,
+   порог `RoomCrossMergeMm` (**500** мм). Параллельные offset-цепочки соседних помещений (общая стена,
+   коридор, разбитый колоннами) сливаются в одну сквозную линию размера; `Rooms` результата — объединение
+   помещений всех вошедших цепочек.
 
 ---
 
@@ -238,28 +250,35 @@ Production **не зависит** от контура.
 
 ## Константы (`PlanDimensionThresholds`)
 
+Единственное место всех порогов — `PlanDimensionThresholds` (сгруппированы по шагам конвейера).
+
 | Константа | Значение | Назначение |
 |-----------|----------|------------|
+| `PerimeterGridMarginMm` | 1000 мм | запас flood-сетки за габаритом плана |
 | `PerimeterGridCellMm` | 300 мм | flood-сетка |
 | `PerimeterMinFacadeLengthMm` | 500 мм | min наружная длина оси |
 | `PerimeterFacadeRatio` | 0.5 | min доля для длинных осей |
 | `PerimeterFacadeToleranceMm` | 500 мм | max \|Δperp\| в сегменте периметра |
 | `PerimeterCollinearGapMm` | 200 мм | gap вдоль оси кластера |
 | `PerimeterOffsetMm` | 1000 мм | offset размера периметра наружу |
-| `FinishBoundaryMergeMm` | 100 мм | merge finish + полоса offset |
-| `MinMergedBoundaryMm` | 100 мм | отсев коротких после merge |
-| `RoomBoundingWallMinWidthMm` | 100 мм | Room Bounding / `hiddenThin` |
-| `InsulationWallMinWidthMm` / `Max` | 50 / 150 мм | окно толщины утеплителя |
-| `SmallRoomAreaM2` | 10 м² | `sharedSmall` |
-| `RoomOffsetMm` | 300 мм | offset внутрь от finish |
 | `EndpointGapMm` | 200 мм | дедуп refs |
-| `ElementMatchToleranceMm` | 300 мм | IFC ↔ BoundarySegment |
+| `EndCapRayMarginMm` / `EndCapProbeInsetMm` | 50 / 10 мм | поиск торцевой грани |
 | `ContourVertexMergeMm` | 300 мм | вершины debug-контура |
 | `ContourGapBridgeMm` | 1500 мм | мост через проём в debug-кольце |
-| `EndCapRayMarginMm` / `EndCapProbeInsetMm` | 50 / 10 мм | поиск торцевой грани |
+| `RoomBoundingWallMinWidthMm` | 100 мм | Room Bounding / `hiddenThin` |
+| `WallWidthEqualityToleranceMm` | 0.5 мм | допуск ветки «≈ — не трогать» (1.5) |
+| `InsulationWallMinWidthMm` / `Max` | 50 / 150 мм | окно толщины утеплителя |
+| `FinishBoundaryMergeMm` | 100 мм | merge finish-границ + per-room offset |
+| `ElementMatchToleranceMm` | 300 мм | IFC ↔ BoundarySegment |
+| `MinMergedBoundaryMm` | 100 мм | отсев коротких после merge |
+| `SmallRoomAreaM2` | 10 м² | `sharedSmall` (2b') |
+| `SharedBoundaryLengthToleranceMm` | 300 мм | допуск длин shared-стены (2b') |
+| `RoomOffsetSmallMm` / `MediumMm` / `LargeMm` | 300 / 500 / 750 мм | ступени offset внутрь по площади (2c) |
+| `RoomOffsetSmallAreaM2` / `MediumAreaM2` | 5 / 10 м² | границы ступеней offset (2c) |
+| `RoomCrossMergeMm` | 500 мм | merge offset-линий разных помещений (2c') |
 | `RoomInteriorStepMm` / `RoomPolygonProbeMm` | 50 / 150 мм | inward-нормаль |
 
-Runtime: margin сетки 1000 мм; pad колонн = `PerimeterGridCellMm`; debug weight = 5.
+Runtime: pad колонн = `PerimeterGridCellMm`; debug weight = 5.
 
 ---
 
@@ -280,7 +299,6 @@ Runtime: margin сетки 1000 мм; pad колонн = `PerimeterGridCellMm`; 
 | Дефект | Симптом |
 |--------|---------|
 | Проёмы не штампуются | flood утекает через двери/окна |
-| Cross-room merge | коридорные цепочки не объединяются |
 | Locality room | `MergedPerpOffset` усреднён → `disjoint` у части refs |
 | Кривые / линии разделения | нет refs → `refs<2` |
 
@@ -291,7 +309,8 @@ Runtime: margin сетки 1000 мм; pad колонн = `PerimeterGridCellMm`; 
 | Pri | Задача |
 |-----|--------|
 | P1 | Криволинейные стены в production (периметр) |
-| P1 | Locality линия↔грань; cross-room merge; дуги; линии разделения (комнаты) |
+| P1 | Locality линия↔грань; дуги; линии разделения (комнаты) |
+| P1 | Привязка к осям: несущие стены/перегородки — размер от разбивочной оси до внутренней/внешней грани стены |
 | P2 | Колонны на периметре |
 | P2 | Дедуп размеров при повторном запуске |
 

@@ -2,15 +2,15 @@ namespace AutoDimensionModule.Core;
 
 /// <summary>
 /// Пороги и отступы (мм, кроме отмеченных) — редактировать вручную перед сборкой.
-/// Используются merge finish-границ, offset-цепочек и отладочной отрисовки.
+/// Единственное место всех числовых порогов конвейера — см. группировку по шагам
+/// <see href="../../Docs/AutoDimension.md">Docs/AutoDimension.md</see>.
 /// </summary>
 public static class PlanDimensionThresholds
 {
-    /// <summary>Merge finish-границ и отладочных линий: max Δperp и max gap вдоль оси.</summary>
-    public const double FinishBoundaryMergeMm = 100.0;
+    // ── Шаг 1 — наружный периметр (flood-fill) ─────────────────────────────
 
-    /// <summary>Collinear gap для кластеризации периметральных стен.</summary>
-    public const double PerimeterCollinearGapMm = 200.0;
+    /// <summary>Запас сетки flood-fill за габаритом плана — стартовая зона BFS «снаружи».</summary>
+    public const double PerimeterGridMarginMm = 1000.0;
 
     /// <summary>Размер ячейки flood-fill для поиска наружного периметра.</summary>
     public const double PerimeterGridCellMm = 300.0;
@@ -28,47 +28,34 @@ public static class PlanDimensionThresholds
     /// </summary>
     public const double PerimeterFacadeRatio = 0.5;
 
+    // ── Шаг 1b — кластеры коллинеарных стен периметра ──────────────────────
+
+    /// <summary>Collinear gap для кластеризации периметральных стен.</summary>
+    public const double PerimeterCollinearGapMm = 200.0;
+
     /// <summary>
     /// Max |Δperp| наружных граней в одном сегменте периметральной цепочки;
     /// при превышении — обрыв и новый сегмент от опорной наружной грани.
     /// </summary>
     public const double PerimeterFacadeToleranceMm = 500.0;
 
+    // ── Шаг 1c — размеры периметра / debug-контур ──────────────────────────
+
     /// <summary>Отступ dimension-цепочки периметра наружу от фасадных граней.</summary>
     public const double PerimeterOffsetMm = 1000.0;
 
-    /// <summary>Отступ dimension-/отладочной линии от finish-границы внутрь помещения.</summary>
-    public const double RoomOffsetMm = 300.0;
-
-    /// <summary>После merge finish-границ: сегменты короче порога отсекаются до offset (кроме утеплителя).</summary>
-    public const double MinMergedBoundaryMm = 100.0;
-
-    /// <summary>Сопоставление IFC-кривой и <c>BoundarySegment</c> по ElementId.</summary>
-    public const double ElementMatchToleranceMm = 300.0;
-
-    /// <summary>
-    /// Порог Room Bounding: &lt; — off, &gt; — on, ≈ — не трогать.
-    /// Витражи (Curtain) не трогаются. Утеплитель — всегда on.
-    /// </summary>
-    public const double RoomBoundingWallMinWidthMm = 100.0;
-
-    /// <summary>Нижняя граница толщины стены-утеплителя (мм), включительно.</summary>
-    public const double InsulationWallMinWidthMm = 50.0;
-
-    /// <summary>Верхняя граница толщины стены-утеплителя (мм), включительно.</summary>
-    public const double InsulationWallMaxWidthMm = 150.0;
-
-    /// <summary>Площадь помещения (м²): ниже — фильтр shared-стен после merge (только сторона малого).</summary>
-    public const double SmallRoomAreaM2 = 10.0;
-
-    /// <summary>
-    /// Допуск сравнения длин merged-линий одной shared-стены с обеих сторон (мм).
-    /// Совпали — сторона малого помещения дублирует соседа, отбрасывается (sharedSmall).
-    /// </summary>
-    public const double SharedBoundaryLengthToleranceMm = 300.0;
-
     /// <summary>Допуск стыковки refs на концах dimension-цепочки.</summary>
     public const double EndpointGapMm = 200.0;
+
+    /// <summary>
+    /// Отступ пробы от торца стены внутрь оси при поиске торцевой грани (см. TryGetClosestParallelFace,
+    /// fallback без View3D в документе). В самой точке торца дистанция до его грани ~0 и может уйти
+    /// в минус от геометрии стыка стен.
+    /// </summary>
+    public const double EndCapProbeInsetMm = 10.0;
+
+    /// <summary>Отступ начала луча снаружи торца стены при поиске торцевой грани через ReferenceIntersector.</summary>
+    public const double EndCapRayMarginMm = 50.0;
 
     /// <summary>
     /// Слияние вершин графа debug-контура периметра (углы / стыки осей).
@@ -85,15 +72,72 @@ public static class PlanDimensionThresholds
     /// </summary>
     public const double ContourGapBridgeMm = 1500.0;
 
-    /// <summary>
-    /// Отступ пробы от торца стены внутрь оси при поиске торцевой грани (см. TryGetClosestParallelFace,
-    /// fallback без View3D в документе). В самой точке торца дистанция до его грани ~0 и может уйти
-    /// в минус от геометрии стыка стен.
-    /// </summary>
-    public const double EndCapProbeInsetMm = 10.0;
+    // ── Шаг 1.5 — Room Bounding по толщине стены ────────────────────────────
 
-    /// <summary>Отступ начала луча снаружи торца стены при поиске торцевой грани через ReferenceIntersector.</summary>
-    public const double EndCapRayMarginMm = 50.0;
+    /// <summary>
+    /// Порог Room Bounding: &lt; — off, &gt; — on, ≈ — не трогать.
+    /// Витражи (Curtain) не трогаются. Утеплитель — всегда on.
+    /// </summary>
+    public const double RoomBoundingWallMinWidthMm = 100.0;
+
+    /// <summary>Допуск сравнения <c>Wall.Width</c> с <see cref="RoomBoundingWallMinWidthMm"/> (ветка «≈ — не трогать»).</summary>
+    public const double WallWidthEqualityToleranceMm = 0.5;
+
+    /// <summary>Нижняя граница толщины стены-утеплителя (мм), включительно. Общий критерий шагов 1.5 и 2b'.</summary>
+    public const double InsulationWallMinWidthMm = 50.0;
+
+    /// <summary>Верхняя граница толщины стены-утеплителя (мм), включительно. Общий критерий шагов 1.5 и 2b'.</summary>
+    public const double InsulationWallMaxWidthMm = 150.0;
+
+    // ── Шаг 2b — finish-контур помещений + merge ────────────────────────────
+
+    /// <summary>Merge finish-границ и отладочных линий: max Δperp и max gap вдоль оси.</summary>
+    public const double FinishBoundaryMergeMm = 100.0;
+
+    /// <summary>Сопоставление IFC-кривой и <c>BoundarySegment</c> по ElementId.</summary>
+    public const double ElementMatchToleranceMm = 300.0;
+
+    // ── Шаг 2b' — пост-фильтры после merge (short / hiddenThin / sharedSmall) ─
+
+    /// <summary>После merge finish-границ: сегменты короче порога отсекаются до offset (кроме утеплителя).</summary>
+    public const double MinMergedBoundaryMm = 100.0;
+
+    /// <summary>Площадь помещения (м²): ниже — фильтр shared-стен после merge (только сторона малого).</summary>
+    public const double SmallRoomAreaM2 = 10.0;
+
+    /// <summary>
+    /// Допуск сравнения длин merged-линий одной shared-стены с обеих сторон (мм).
+    /// Совпали — сторона малого помещения дублирует соседа, отбрасывается (sharedSmall).
+    /// </summary>
+    public const double SharedBoundaryLengthToleranceMm = 300.0;
+
+    // ── Шаг 2c — offset внутрь помещения + cross-room merge ─────────────────
+
+    /// <summary>
+    /// Ступень отступа room-цепочки внутрь помещения — площадь &lt; <see cref="RoomOffsetSmallAreaM2"/>.
+    /// См. таблицу ступеней в <see cref="ResolveRoomOffsetMm"/>.
+    /// </summary>
+    public const double RoomOffsetSmallMm = 300.0;
+
+    /// <summary>Тот же отступ, ступень «среднее» (площадь &lt; <see cref="RoomOffsetMediumAreaM2"/>).</summary>
+    public const double RoomOffsetMediumMm = 500.0;
+
+    /// <summary>Тот же отступ, ступень «большое» (площадь ≥ <see cref="RoomOffsetMediumAreaM2"/>).</summary>
+    public const double RoomOffsetLargeMm = 750.0;
+
+    /// <summary>Верхняя граница площади (м²) ступени <see cref="RoomOffsetSmallMm"/>, исключительно.</summary>
+    public const double RoomOffsetSmallAreaM2 = 5.0;
+
+    /// <summary>Верхняя граница площади (м²) ступени <see cref="RoomOffsetMediumMm"/>, исключительно.</summary>
+    public const double RoomOffsetMediumAreaM2 = 10.0;
+
+    /// <summary>
+    /// Merge offset-линий РАЗНЫХ помещений (шаг 2c', после per-room группировки): max Δperp и max gap
+    /// вдоль оси. Порог шире разброса ступеней отступа (750 − 300 = 450 мм), поэтому offset-цепочки
+    /// смежных помещений разной площади (общая стена/колонна между ними) сливаются в одну сквозную
+    /// линию размера.
+    /// </summary>
+    public const double RoomCrossMergeMm = 500.0;
 
     /// <summary>
     /// Шаг от finish-линии для проверки «внутри полигона» контура (геометрия, не GetRoomAtPoint).
@@ -103,4 +147,27 @@ public static class PlanDimensionThresholds
 
     /// <summary>Единственная проба IsPointInsidePolygon от finish-линии (полигон известен точно).</summary>
     public const double RoomPolygonProbeMm = 150.0;
+
+    // ── Расчётные функции ────────────────────────────────────────────────
+
+    /// <summary>
+    /// Ступень отступа room-цепочки внутрь помещения по его площади (шаг 2c). Единственное место
+    /// правки таблицы: в тесной комнате отступ 750 мм упирается в противоположную грань, в зале
+    /// 300 мм липнет к стене.
+    /// </summary>
+    /// <param name="roomAreaM2">Площадь помещения в м² (<c>UnitManager.FootSqToMeterSq(room.Area)</c>).</param>
+    /// <returns>
+    /// <see cref="RoomOffsetSmallMm"/> при площади &lt; <see cref="RoomOffsetSmallAreaM2"/>;
+    /// <see cref="RoomOffsetMediumMm"/> при площади &lt; <see cref="RoomOffsetMediumAreaM2"/>;
+    /// иначе <see cref="RoomOffsetLargeMm"/>.
+    /// </returns>
+    public static double ResolveRoomOffsetMm(double roomAreaM2)
+    {
+        if (roomAreaM2 < RoomOffsetSmallAreaM2)
+        {
+            return RoomOffsetSmallMm;
+        }
+
+        return roomAreaM2 < RoomOffsetMediumAreaM2 ? RoomOffsetMediumMm : RoomOffsetLargeMm;
+    }
 }
