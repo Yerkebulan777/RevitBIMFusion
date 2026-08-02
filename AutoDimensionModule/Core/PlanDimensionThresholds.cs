@@ -139,9 +139,17 @@ public static class PlanDimensionThresholds
     public const double RoomOffsetMediumAreaM2 = 10.0;
 
     /// <summary>
-    /// Merge offset-линий РАЗНЫХ помещений (шаг 2c', после per-room группировки): только max gap вдоль
-    /// оси — перепрыгнуть разрыв между сегментами одного коридора (колонна, простенок). Δperp
-    /// НЕ расширяется: cross-room merge использует тот же тесный <see cref="FinishBoundaryMergeMm"/>
+    /// Удлинение per-room offset-линии на каждом конце вдоль оси перед cross-room merge (2c') —
+    /// запас, чтобы концы соседних цепочек уверенно перекрывались/касались через разрыв
+    /// (колонна, простенок), не полагаясь только на gap-порог <see cref="RoomCrossMergeGapMm"/>.
+    /// </summary>
+    public const double RoomOffsetLineExtensionMm = 250.0;
+
+    /// <summary>
+    /// Merge offset-линий РАЗНЫХ помещений (шаг 2c', после per-room группировки и удлинения
+    /// <see cref="RoomOffsetLineExtensionMm"/>): только max gap вдоль оси — перепрыгнуть остаток
+    /// разрыва между сегментами одного коридора (колонна, простенок). Δperp НЕ расширяется:
+    /// cross-room merge использует тот же тесный <see cref="FinishBoundaryMergeMm"/>
     /// (100 мм), что и per-room 2c. Более широкий Δperp здесь усреднением MergedPerpOffset
     /// (ResolveMiddlePerpOffset — середина между min и max) увёл бы линию размера от обеих реальных
     /// граней стен на десятки-сотни мм при разных ступенях ResolveRoomOffsetMm (300/500/750 мм) у

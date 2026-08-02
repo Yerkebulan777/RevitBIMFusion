@@ -8,6 +8,13 @@ public static class PlanDebugLineHelper
 {
     public const int DefaultWeight = 5;
 
+    /// <summary>
+    /// Цвет цепочек, слитых cross-room merge (шаг 2c'): нейтральный серый (saturation 0) — не пересекается
+    /// ни с радужной палитрой <see cref="GetRoomColor"/> (saturation ≥ <see cref="SaturationMin"/>),
+    /// ни с красной зоной периметра.
+    /// </summary>
+    public static readonly Color MergedRoomColor = new(128, 128, 128);
+
     /// <summary>Золотой угол: шаг hue даёт максимальное радужное различие соседних помещений на полном круге.</summary>
     private const double GoldenAngle = 137.508;
 

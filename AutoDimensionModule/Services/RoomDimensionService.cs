@@ -39,7 +39,10 @@ public static class RoomDimensionService
     }
 
 
-    /// <summary>Отладка размещения: рисует DimensionLine каждой цепочки DetailLine с цветом по помещению.</summary>
+    /// <summary>
+    /// Отладка размещения: рисует DimensionLine каждой цепочки DetailLine с цветом по помещению;
+    /// цепочки, слитые cross-room merge (2c', Rooms.Count &gt; 1) — единым <see cref="PlanDebugLineHelper.MergedRoomColor"/>.
+    /// </summary>
     public static int DrawDebugLines(Document doc, View view, IReadOnlyList<RoomMergedLine> chains, ILogger? logger = null)
     {
         logger?.LogInformation("Шаг 2d debug: линии размещения, цепочек={Total}", chains.Count);
@@ -58,15 +61,18 @@ public static class RoomDimensionService
             }
 
             logger?.LogDebug(
-                "Цепочка debug #{Index}: L={LengthMm:F0} mm, perp={PerpMm:F0} mm, room={RoomNumber} ({RoomId})",
+                "Цепочка debug #{Index}: L={LengthMm:F0} mm, perp={PerpMm:F0} mm, room={RoomNumber} ({RoomId}), merged={MergedRooms}",
                 index,
                 UnitManager.FootToMm(dimLine.Length),
                 UnitManager.FootToMm(chain.MergedPerpOffset),
                 chain.Rooms[0].Number,
-                chain.Rooms[0].Id);
+                chain.Rooms[0].Id,
+                chain.Rooms.Count);
 
             int roomIndex = roomOrder[chain.Rooms[0].Id];
-            Color color = PlanDebugLineHelper.GetRoomColor(roomIndex);
+            Color color = chain.Rooms.Count > 1
+                ? PlanDebugLineHelper.MergedRoomColor
+                : PlanDebugLineHelper.GetRoomColor(roomIndex);
 
             if (PlanDebugLineHelper.TryDraw(doc, view, dimLine, color, PlanDebugLineHelper.DefaultWeight, logger, "Комната debug"))
             {

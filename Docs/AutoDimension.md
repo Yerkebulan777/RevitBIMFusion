@@ -232,12 +232,15 @@ Production **не зависит** от контура.
 
 3. Группировка (per-room): комната × направление × полоса Δperp `FinishBoundaryMergeMm` (100) × gap
    `FinishBoundaryMergeMm` (100) → одна цепочка на сторону.
-4. **2c' — cross-room merge:** та же группировка (направление × полоса), но без ограничения на комнату.
-   Δperp остаётся тесным — `FinishBoundaryMergeMm` (**100** мм), иначе усреднение `MergedPerpOffset`
-   между ступенями `ResolveRoomOffsetMm` (разброс до 450 мм) увело бы линию от реальных граней стен.
-   Gap вдоль оси шире — `RoomCrossMergeGapMm` (**500** мм), чтобы перепрыгнуть колонну/простенок между
-   сегментами одного коридора. Параллельные offset-цепочки соседних помещений сливаются в одну сквозную
-   линию размера; `Rooms` результата — объединение (без дублей) помещений всех вошедших цепочек.
+4. **Удлинение перед 2c':** каждая per-room-линия растёт на `RoomOffsetLineExtensionMm` (**250** мм)
+   с обоих концов вдоль своей оси — запас, чтобы концы соседних цепочек уверенно перекрывались/касались
+   через разрыв (колонна, простенок), не полагаясь только на gap-порог cross-room merge.
+5. **2c' — cross-room merge:** та же группировка (направление × полоса) поверх удлинённых линий, но без
+   ограничения на комнату. Δperp остаётся тесным — `FinishBoundaryMergeMm` (**100** мм), иначе усреднение
+   `MergedPerpOffset` между ступенями `ResolveRoomOffsetMm` (разброс до 450 мм) увело бы линию от реальных
+   граней стен. Gap вдоль оси — `RoomCrossMergeGapMm` (**500** мм) — добирает остаток разрыва сверх
+   удлинения. Параллельные offset-цепочки соседних помещений сливаются в одну сквозную линию размера;
+   `Rooms` результата — объединение (без дублей) помещений всех вошедших цепочек.
 
 ---
 
@@ -247,7 +250,9 @@ Production **не зависит** от контура.
 
 - Refs: стены ⟂ цепочке (`TryGetInteriorFacadeFace`, допуск 5°).
 - ≥2 refs → `NewDimension`; иначе пропуск (`refs<2`).
-- **Debug:** HSV-цвет по комнате; рисуются все цепочки с геометрией, включая `refs<2`.
+- **Debug:** HSV-цвет по комнате (`PlanDebugLineHelper.GetRoomColor`); цепочки, слитые cross-room merge
+  (2c', `Rooms.Count > 1`) — единым серым `PlanDebugLineHelper.MergedRoomColor` (128,128,128), чтобы
+  результат merge был виден на плане. Рисуются все цепочки с геометрией, включая `refs<2`.
 
 ---
 
@@ -278,7 +283,8 @@ Production **не зависит** от контура.
 | `SharedBoundaryLengthToleranceMm` | 300 мм | допуск длин shared-стены (2b') |
 | `RoomOffsetSmallMm` / `MediumMm` / `LargeMm` | 300 / 500 / 750 мм | ступени offset внутрь по площади (2c) |
 | `RoomOffsetSmallAreaM2` / `MediumAreaM2` | 5 / 10 м² | границы ступеней offset (2c) — `MediumAreaM2` совпадает с `SmallRoomAreaM2` случайно |
-| `RoomCrossMergeGapMm` | 500 мм | only gap вдоль оси для cross-room merge (2c'); Δperp — `FinishBoundaryMergeMm` |
+| `RoomOffsetLineExtensionMm` | 250 мм | удлинение per-room-линии с каждого конца перед cross-room merge (2c') |
+| `RoomCrossMergeGapMm` | 500 мм | only gap вдоль оси для cross-room merge (2c'), сверх удлинения; Δperp — `FinishBoundaryMergeMm` |
 | `RoomInteriorStepMm` / `RoomPolygonProbeMm` | 50 / 150 мм | inward-нормаль |
 
 Runtime: pad колонн = `PerimeterGridCellMm`; debug weight = 5.
