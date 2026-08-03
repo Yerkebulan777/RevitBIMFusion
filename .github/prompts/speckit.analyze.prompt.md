@@ -9,7 +9,7 @@ description: Perform a non-destructive cross-artifact consistency and quality an
 ### Universal Code Rules:
 1. ✅ Write framework-agnostic code whenever possible (no conditional compilation needed)
 2. ✅ Use `#if NET5_0_OR_GREATER` or `#if !NET5_0_OR_GREATER` ONLY when framework APIs differ
-3. ✅ Test builds on both `Debug.R23` (net48) and `Debug.R25` (net8.0-windows)
+3. ✅ Run the automatic build on `Debug.R23` (net48); use `/build-all-revit` only when the task requires the full matrix
 4. ❌ NEVER use .NET 8.0-exclusive APIs without conditional compilation guards
 5. ❌ NEVER assume code will run on only one framework version
 

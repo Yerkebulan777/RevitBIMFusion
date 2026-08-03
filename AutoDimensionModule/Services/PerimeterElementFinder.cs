@@ -30,27 +30,27 @@ public static class PerimeterElementFinder
 
     private sealed record FloodClassificationResult(
         HashSet<ElementId> Candidates,
+        Dictionary<ElementId, int> WallOutsideSides,
         int AbsoluteRejected,
         int RatioRejected,
         int ColumnRejected);
 
     /// <summary>
-    /// Отбирает периметр по flood-порогам и строит topology только по выбранным элементам.
+    /// Отбирает периметр по flood-порогам и один раз подготавливает наружные участки выбранных стен.
     /// </summary>
     public static PerimeterFindResult FindPerimeterElements(IList<Element> elements, ILogger? logger)
     {
         if (!TryCollectGeometry(elements, out List<Footprint> footprints))
         {
             logger?.LogInformation("Perimeter collector: 0 (no geometry collected)");
-            return new PerimeterFindResult([], null, null);
+            return new PerimeterFindResult([], []);
         }
 
         GridFloodFill grid = BuildGrid(footprints, _gridCellSize);
         FloodClassificationResult flood = CollectFloodCandidates(footprints, grid);
         HashSet<ElementId> candidates = flood.Candidates;
         List<Element> perimeter = [.. elements.Where(element => candidates.Contains(element.Id))];
-        List<TopologyInputSegment> topologyInputs = BuildTopologyInputs(footprints, candidates);
-        TopologyBuildResult? topology = BuildTopology(topologyInputs, grid);
+        List<WallContourSourceSegment> wallContourSegments = CollectWallContourSegments(footprints, candidates, flood.WallOutsideSides);
 
         logger?.LogDebug(
             "Perimeter classification: selected={Selected}, absoluteRejected={AbsoluteRejected}, ratioRejected={RatioRejected}, columnRejected={ColumnRejected}",
@@ -61,7 +61,7 @@ public static class PerimeterElementFinder
 
         logger?.LogInformation("Perimeter collector: elements={Count}", perimeter.Count);
 
-        return new PerimeterFindResult(perimeter, grid, topology);
+        return new PerimeterFindResult(perimeter, wallContourSegments);
     }
 
     private static GridFloodFill BuildGrid(List<Footprint> footprints, double cellSize)
@@ -172,6 +172,7 @@ public static class PerimeterElementFinder
 
         int absoluteRejected = 0;
         int ratioRejected = 0;
+        var wallOutsideSides = new Dictionary<ElementId, int>();
         foreach (KeyValuePair<ElementId, FacadeEvidence> pair in evidence)
         {
             double outside = Math.Max(pair.Value.Plus, pair.Value.Minus);
@@ -179,6 +180,7 @@ public static class PerimeterElementFinder
             if (IsExposedEnough(outside, pair.Value.Axis))
             {
                 _ = candidates.Add(pair.Key);
+                wallOutsideSides[pair.Key] = pair.Value.Plus >= pair.Value.Minus ? 1 : -1;
             }
             else if (outside < Math.Min(_minFacadeLength, pair.Value.Axis))
             {
@@ -191,7 +193,7 @@ public static class PerimeterElementFinder
         }
 
         int columnRejected = columnIds.Count(id => !candidates.Contains(id));
-        return new FloodClassificationResult(candidates, absoluteRejected, ratioRejected, columnRejected);
+        return new FloodClassificationResult(candidates, wallOutsideSides, absoluteRejected, ratioRejected, columnRejected);
     }
 
     /// <summary>
@@ -200,58 +202,39 @@ public static class PerimeterElementFinder
     /// </summary>
     private static bool IsExposedEnough(double outside, double extent) => extent <= _minFacadeLength ? outside >= extent : outside >= _minFacadeLength && outside >= extent * _minFacadeRatio;
 
-    private static List<TopologyInputSegment> BuildTopologyInputs(IReadOnlyList<Footprint> footprints, HashSet<ElementId> perimeterIds)
+    private static List<WallContourSourceSegment> CollectWallContourSegments(IReadOnlyList<Footprint> footprints, HashSet<ElementId> perimeterIds, IReadOnlyDictionary<ElementId, int> wallOutsideSides)
     {
-        var inputs = new List<TopologyInputSegment>();
+        var segments = new List<WallContourSourceSegment>();
 
         foreach (Footprint footprint in footprints)
         {
-            if (!perimeterIds.Contains(footprint.Element.Id))
+            if (footprint.Element is not Wall
+                || !perimeterIds.Contains(footprint.Element.Id)
+                || !wallOutsideSides.TryGetValue(footprint.Element.Id, out int outsideSide))
             {
                 continue;
             }
 
             double dx = footprint.End.X - footprint.Start.X;
             double dy = footprint.End.Y - footprint.Start.Y;
+            double length = Math.Sqrt((dx * dx) + (dy * dy));
 
-            if ((dx * dx) + (dy * dy) < 1e-18)
+            if (length < 1e-9)
             {
                 continue;
             }
 
-            var segment = new TopologySegment(
-                GetRawElementId(footprint.Element.Id),
-                new TopologyPoint(footprint.Start.X, footprint.Start.Y),
-                new TopologyPoint(footprint.End.X, footprint.End.Y),
-                new TopologyPoint(-dy, dx),
-                footprint.IsColumnBox ? 0 : footprint.HalfWidth);
-            inputs.Add(new TopologyInputSegment(segment, true));
+            double directionX = dx / length;
+            double directionY = dy / length;
+            double offsetX = -directionY * footprint.HalfWidth * outsideSide;
+            double offsetY = directionX * footprint.HalfWidth * outsideSide;
+            var start = new TopologyPoint(footprint.Start.X + offsetX, footprint.Start.Y + offsetY);
+            var end = new TopologyPoint(footprint.End.X + offsetX, footprint.End.Y + offsetY);
+            var direction = new TopologyPoint(directionX, directionY);
+            segments.Add(new WallContourSourceSegment(GetRawElementId(footprint.Element.Id), start, end, direction));
         }
 
-        return inputs;
-    }
-
-    private static TopologyBuildResult? BuildTopology(IReadOnlyList<TopologyInputSegment> inputs, GridFloodFill grid)
-    {
-        if (inputs.Count < 3)
-        {
-            return null;
-        }
-
-        var options = new TopologyBuildOptions(
-            UnitManager.MmToFoot(DimensionThresholds.ContourVertexMergeMm),
-            UnitManager.MmToFoot(DimensionThresholds.ContourGapBridgeMm),
-            grid.CellSize);
-        return TopologyBuilder.Build(
-            inputs,
-            options,
-            (point, normal, halfWidth) =>
-            {
-                double offset = grid.ProbeOffset(halfWidth);
-                double x = point.X + (normal.X * offset);
-                double y = point.Y + (normal.Y * offset);
-                return grid.IsOutside(x, y);
-            });
+        return segments;
     }
 
     private static bool TryCollectGeometry(IList<Element> elements, out List<Footprint> footprints)
@@ -324,7 +307,7 @@ public static class PerimeterElementFinder
         footprints.Add(new Footprint(familyInstance, d, a, halfX, IsColumnBox: true, BoxMin: min, BoxMax: max));
     }
 
-    internal static long GetRawElementId(ElementId id) =>
+    private static long GetRawElementId(ElementId id) =>
 #if NET5_0_OR_GREATER || REVIT2024
         id.Value;
 #else

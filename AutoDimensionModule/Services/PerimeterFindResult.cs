@@ -1,11 +1,9 @@
 using Autodesk.Revit.DB;
 using GeometryUtils;
-using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-/// <summary>Результат единого поиска периметра: элементы, outside-grid, topology и диагностические счётчики.</summary>
+/// <summary>Результат поиска периметра: элементы и готовые наружные участки найденных стен.</summary>
 public sealed record PerimeterFindResult(
     List<Element> Elements,
-    GridFloodFill? Grid,
-    TopologyBuildResult? Topology);
+    IReadOnlyList<WallContourSourceSegment> WallContourSegments);

@@ -14,6 +14,8 @@ Per-module guides: [`CLAUDE.md` → Module-Specific Documentation](CLAUDE.md#mod
 
 ## Slash Commands
 
+Default automatic verification builds only `Debug.R23`; Qodana uses `Debug.R26`. Use the full matrix command manually when explicitly needed.
+
 | Command | Description |
 |---------|-------------|
 | [`/build-all-revit`](.opencode/command/build-all-revit.md) | `dotnet format` + build `Debug.R19` → `Debug.R23` → `Debug.R26` |

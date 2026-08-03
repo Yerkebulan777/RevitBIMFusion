@@ -2,22 +2,19 @@
 
 > [`STYLEGUIDE.md`](../STYLEGUIDE.md)
 
-Чистая 2D-топология и геометрия: планарный граф, поиск внешнего контура, построение контура по сторонам. **Без Revit API** (netstandard2.0) — тестируется без запуска Revit.
+Чистая 2D-геометрия для контуров и полигонов. **Без Revit API** (netstandard2.0).
 
 ## Structure
 
 | File | Purpose |
 |------|---------|
 | `TopologyPoint.cs` | 2D-точка/вектор (Revit-free аналог `XYZ`) |
+| `WallContourModels.cs` / `WallContourBuilder.cs` | Контур по готовым наружным участкам стен: natural → gap 1500 мм → nearest fallback |
 | `PlanarMath.cs` | Общая математика на `TopologyPoint`: пересечение отрезков, расстояние до прямой, площадь по Shoelace — единственная реализация, переиспользуется внутри проекта и из `RevitUtils` |
-| `PlanarGraph.cs` / `PlanarGraphBuilder.cs` | Планарный граф: noding пересечений и контактных продолжений отрезков |
-| `TopologyFaceFinder.cs` (internal) | Gap bridges, prune degree-1/graph bridges, поиск граней, выбор внешней half-edge грани |
-| `TopologyBuilder.cs` | Orchestration: граф → поиск внешнего контура |
-| `TopologyBuildOptions.cs` / `TopologyBuildResult.cs` / `TopologyCycle.cs` / `TopologyInputSegment.cs` / `TopologyOrientedEdge.cs` / `TopologyOutsideProbe.cs` / `TopologySegment.cs` / `TopologyStats.cs` | Data-типы конвейера |
 
 ## Dependents
 
-- `AutoDimensionModule` — поиск внешнего цикла периметра (`TopologyBuilder`); готовые рёбра преобразуются в Revit-линии напрямую
+- `AutoDimensionModule` — один замкнутый контур только по найденным стенам (`WallContourBuilder`)
 - `RevitUtils.Helpers.GeometryHelper` — `PlanarMath.SignedArea` для площади полигона
 
 ## Add algorithm

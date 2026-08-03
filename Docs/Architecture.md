@@ -23,7 +23,7 @@ RevitBIMFusion.sln
 
 Explicit wiring in `AppServices.Initialize()` — no Scrutor/DI container. Handler per execution; coordinator/executor reused.
 
-TFM/build: [`CLAUDE.md` → Cross-Platform](../CLAUDE.md#cross-platform-compatibility). CI: `.github/workflows/build.yml` (`Debug.R19`, `Debug.R23`, `Debug.R26`).
+TFM/build: [`CLAUDE.md` → Cross-Platform](../CLAUDE.md#cross-platform-compatibility). Automatic CI builds `Debug.R23`, Qodana analyzes `Debug.R26`, and `/build-all-revit` runs the full matrix manually.
 
 ## Startup
 

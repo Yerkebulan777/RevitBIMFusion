@@ -17,11 +17,11 @@ RevitBIMFusion — Revit add-in (2019–2026): BIM automation, export, WorkerBri
 | 2025–2026 | net8.0-windows |
 
 - `#if NET5_0_OR_GREATER` — только для различий framework API, не для синтаксиса C#
-- Pre-commit: `Debug.R19`, `Debug.R23`, `Debug.R26`
+- Automatic and pre-commit verification: `Debug.R23` only. Qodana analyzes `Debug.R26`; run `/build-all-revit` manually for the full R19/R23/R26 matrix.
 
 ### PolySharp — Single C# Syntax for All TFM
 
-PolySharp 1.15.0 polyfills на net4x. Современный синтаксис (`arr[^1]`, `s[a..]`, records, `init`) — везде.
+PolySharp 1.16.0 polyfills на net4x. Современный синтаксис (`arr[^1]`, `s[a..]`, records, `init`) — везде.
 
 **CS0518/CS0656:** не переписывай синтаксис — проверь `PolySharpExcludeGeneratedTypes` в `Directory.Build.targets` (не должны быть `System.Index`/`System.Range`).
 

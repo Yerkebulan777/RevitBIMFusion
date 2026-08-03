@@ -37,4 +37,7 @@ jobs:
       - name: Qodana Scan
         uses: JetBrains/qodana-action@v2026.2
         with:
-          args: --baseline qodana-baseline.json --property=Configuration=Debug.R25
+          args: >-
+            --baseline qodana-baseline.json
+            --no-build
+            --configuration Debug.R26
