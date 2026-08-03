@@ -82,13 +82,12 @@ public static class PerimeterDimensionService
     private static void LogDebugContourSummary(PerimeterContourBuilder.BuildResult result, int drawn, ILogger? logger)
     {
         logger?.LogInformation(
-            "Шаг 1c debug: контур стен — стен={Walls}, исходныхУчастков={SourceSegments}, natural={Natural}, до1500={Gap}, fallback={Fallback}, maxСоединениеМм={MaxConnectorMm}, сторон={Sides}, нарисовано={Drawn}/{Total}",
+            "Шаг 1c debug: контур стен — стен={Walls}, исходныхУчастков={SourceSegments}, natural={Natural}, продлений={Extension}, maxПродление={MaxExtensionMm} мм, сторон={Sides}, нарисовано={Drawn}/{Total}",
             result.WallCount,
             result.SourceSegmentCount,
             result.Stats.NaturalConnections,
-            result.Stats.GapConnections,
-            result.Stats.FallbackConnections,
-            UnitManager.FootToMm(result.Stats.MaxConnectorLength),
+            result.Stats.ExtensionConnections,
+            UnitManager.FootToMm(result.Stats.MaxExtensionLength),
             result.Lines.Count,
             drawn,
             result.Lines.Count);

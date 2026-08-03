@@ -1,26 +1,9 @@
 namespace GeometryUtils;
 
-/// <summary>
-/// Сливает коллинеарные стеновые участки с перекрывающимися (или почти касающимися) проекциями
-/// на ось стены в один сегмент. Устраняет многослойные/перекрывающиеся фасадные сегменты
-/// (несущий слой + облицовка, пилон + простенок), которые иначе вызывают самопересечение
-/// в <see cref="WallContourBuilder.Build"/>.
-/// </summary>
+/// <summary>Сливает коллинеарные параллельные слои стеновых участков с перекрытием/касанием проекций на ось.</summary>
 public static class WallContourSegmentMerger
 {
-    /// <summary>
-    /// Объединить коллинеарные сегменты одного слоя с перекрытием/касанием проекций вдоль оси.
-    /// </summary>
-    /// <param name="segments">Исходные участки (любой порядок).</param>
-    /// <param name="maxPerpendicularGap">Максимальный перпендикулярный сдвиг между параллельными осями стен, при котором они считаются одним слоем (в тех же единицах, что и координаты).</param>
-    /// <param name="touchGap">Максимальный зазор вдоль оси между концом одной цепочки и началом следующей, при котором они сливаются (в тех же единицах, что и координаты).</param>
-    /// <param name="tolerance">Допуск геометрии (нулевая длина, нормализация направления).</param>
-    /// <remarks>
-    /// Критерий слияния — тройной: одинаковая ориентация оси, перпендикулярный сдвиг ≤ maxPerpendicularGap
-    /// (один слой фасадного пирога), перекрытие или касание проекций на ось стены в пределах touchGap.
-    /// Соседние простенки одного фасада на разных перпендикулярных линиях (Δ &gt; maxPerpendicularGap)
-    /// остаются раздельными — это разные стороны контура.
-    /// </remarks>
+    /// <summary>Объединить коллинеарные сегменты одного слоя (Δperp ≤ maxPerpendicularGap от опорной и зазор проекций ≤ touchGap).</summary>
     public static IReadOnlyList<WallContourSourceSegment> MergeCollinearOverlapping(
         IReadOnlyList<WallContourSourceSegment> segments,
         double maxPerpendicularGap,
@@ -42,7 +25,7 @@ public static class WallContourSegmentMerger
 
         foreach (WallContourSourceSegment segment in segments)
         {
-            long key = GetDirectionKey(segment.WallDirection, tolerance);
+            long key = GetDirectionKey(segment.WallDirection);
             if (!buckets.TryGetValue(key, out List<WallContourSourceSegment>? bucket))
             {
                 bucket = [];
@@ -71,8 +54,7 @@ public static class WallContourSegmentMerger
         // приводятся к одному направлению.
         TopologyPoint canonical = CanonicalDirection(bucket[0].WallDirection);
 
-        // Ориентируем каждый сегмент по canonical, считаем параметр вдоль оси и перпендикулярный сдвиг.
-        var oriented = new List<OrientedSegment>(bucket.Count);
+        var oriented = new List<LayeredSegment>(bucket.Count);
         for (int index = 0; index < bucket.Count; index++)
         {
             WallContourSourceSegment segment = bucket[index];
@@ -94,102 +76,92 @@ public static class WallContourSegmentMerger
                 (tStart, tEnd) = (tEnd, tStart);
             }
 
-            // Перпендикулярный сдвиг: расстояние от точки до прямой y = canonical*x через начало координат.
-            // 2D cross-произжение даёт signed offset; берём у каждой точки — они равны для коллинеарной стены.
+            // Перпендикулярный сдвиг: 2D cross-произведение даёт signed offset прямой от начала координат.
             double perpOffset = start.Cross(canonical);
 
-            oriented.Add(new OrientedSegment(segment, start, end, tStart, tEnd, perpOffset));
+            oriented.Add(new LayeredSegment(segment, start, tStart, tEnd, perpOffset));
         }
 
-        // Кластеризация по перпендикулярному сдвигу: сначала сортируем по |perpOffset|,
-        // потом собираем группы, где соседние отличаются ≤ maxPerpendicularGap.
-        oriented.Sort(CompareByPerpOffset);
+        // Группировка от опорной стены (не транзитом): стена входит в слой, только если Δperp
+        // к опорной ≤ порога. Это не даёт «лесенке» из транзитно близких параллельных стен слипаться.
+        var taken = new bool[oriented.Count];
+        oriented.Sort(CompareByTStart);
 
-        int clusterStart = 0;
-
-        for (int index = 1; index <= oriented.Count; index++)
+        for (int anchorIndex = 0; anchorIndex < oriented.Count; anchorIndex++)
         {
-            bool endOfCluster = index == oriented.Count
-                || Math.Abs(oriented[index].PerpOffset - oriented[index - 1].PerpOffset) > maxPerpendicularGap;
-
-            if (endOfCluster)
+            if (taken[anchorIndex])
             {
-                MergeClusterByOverlap(oriented, clusterStart, index, canonical, touchGap, result);
-                clusterStart = index;
+                continue;
             }
+
+            LayeredSegment anchor = oriented[anchorIndex];
+            var layer = new List<LayeredSegment> { anchor };
+            taken[anchorIndex] = true;
+            double layerTMin = anchor.TStart;
+            double layerTMax = anchor.TMax;
+
+            // Расширяем слой, пока есть добавления: кандидат берётся, если Δperp к опорной ≤ порога
+            // и зазор его проекции до объединённой проекции слоя ≤ touchGap (перекрытие или касание).
+            bool added;
+            do
+            {
+                added = false;
+
+                for (int index = 0; index < oriented.Count; index++)
+                {
+                    if (taken[index])
+                    {
+                        continue;
+                    }
+
+                    LayeredSegment candidate = oriented[index];
+
+                    if (Math.Abs(candidate.PerpOffset - anchor.PerpOffset) > maxPerpendicularGap)
+                    {
+                        continue;
+                    }
+
+                    double gapBetween = candidate.TStart > layerTMax
+                        ? candidate.TStart - layerTMax
+                        : candidate.TMax < layerTMin ? layerTMin - candidate.TMax : 0;
+
+                    if (gapBetween <= touchGap)
+                    {
+                        layer.Add(candidate);
+                        taken[index] = true;
+                        layerTMin = Math.Min(layerTMin, candidate.TStart);
+                        layerTMax = Math.Max(layerTMax, candidate.TMax);
+                        added = true;
+                    }
+                }
+            }
+            while (added);
+
+            EmitLayer(layer, canonical, result);
         }
     }
 
-    private static void MergeClusterByOverlap(
-        IReadOnlyList<OrientedSegment> oriented,
-        int clusterStart,
-        int clusterEndExclusive,
-        TopologyPoint canonical,
-        double touchGap,
-        List<WallContourSourceSegment> result)
-    {
-        // Внутри кластера (один перпендикулярный слой) сортируем по параметру вдоль оси
-        // и сливаем перекрывающиеся/касающиеся интервалы в цепочки.
-        var slice = new List<OrientedSegment>(clusterEndExclusive - clusterStart);
-        for (int index = clusterStart; index < clusterEndExclusive; index++)
-        {
-            slice.Add(oriented[index]);
-        }
-
-        slice.Sort(CompareByTStart);
-
-        int chainStart = 0;
-        double chainTMax = slice[0].TMax;
-
-        for (int index = 1; index < slice.Count; index++)
-        {
-            if (slice[index].TStart > chainTMax + touchGap)
-            {
-                EmitChain(slice, chainStart, index, canonical, result);
-                chainStart = index;
-            }
-
-            if (slice[index].TMax > chainTMax)
-            {
-                chainTMax = slice[index].TMax;
-            }
-        }
-
-        EmitChain(slice, chainStart, slice.Count, canonical, result);
-    }
-
-    private static void EmitChain(
-        IReadOnlyList<OrientedSegment> oriented,
-        int start,
-        int endExclusive,
+    private static void EmitLayer(
+        IReadOnlyList<LayeredSegment> layer,
         TopologyPoint canonical,
         List<WallContourSourceSegment> result)
     {
-        if (endExclusive == start + 1)
+        if (layer.Count == 1)
         {
-            // Без перекрытия — отдаём исходный сегмент как есть.
-            result.Add(oriented[start].Source);
+            result.Add(layer[0].Source);
             return;
         }
 
         double tMin = double.MaxValue;
         double tMax = double.MinValue;
-        OrientedSegment longest = oriented[start];
+        LayeredSegment longest = layer[0];
         double maxLength = 0;
 
-        for (int index = start; index < endExclusive; index++)
+        for (int index = 0; index < layer.Count; index++)
         {
-            OrientedSegment current = oriented[index];
-
-            if (current.TStart < tMin)
-            {
-                tMin = current.TStart;
-            }
-
-            if (current.TMax > tMax)
-            {
-                tMax = current.TMax;
-            }
+            LayeredSegment current = layer[index];
+            tMin = Math.Min(tMin, current.TStart);
+            tMax = Math.Max(tMax, current.TMax);
 
             double length = current.TMax - current.TStart;
             if (length > maxLength)
@@ -199,34 +171,22 @@ public static class WallContourSegmentMerger
             }
         }
 
-        // Перпендикулярная компонента (сдвиг прямой от начала координат) берётся у самого
-        // длинного участника — он наиболее представителен. origin = longest.Start - dir*tStart_longest.
-        TopologyPoint origin = longest.Start - (canonical * longest.TStart);
+        // Сдвиг прямой берётся у самого длинного участника — он наиболее представителен.
+        TopologyPoint origin = longest.Source.Start - (canonical * longest.TStart);
         TopologyPoint mergedStart = origin + (canonical * tMin);
         TopologyPoint mergedEnd = origin + (canonical * tMax);
 
         result.Add(new WallContourSourceSegment(longest.Source.SourceId, mergedStart, mergedEnd, longest.Source.WallDirection));
     }
 
-    private static int CompareByTStart(OrientedSegment left, OrientedSegment right) =>
+    private static int CompareByTStart(LayeredSegment left, LayeredSegment right) =>
         left.TStart < right.TStart ? -1 : left.TStart > right.TStart ? 1 : 0;
 
-    private static int CompareByPerpOffset(OrientedSegment left, OrientedSegment right)
-    {
-        double dl = Math.Abs(left.PerpOffset);
-        double dr = Math.Abs(right.PerpOffset);
-        return dl < dr ? -1 : dl > dr ? 1 : 0;
-    }
-
-    /// <summary>
-    /// Ключ группы направления: округлённые компоненты канонического направления.
-    /// Канонизация приводит (0,1) и (0,-1) к одному ключу.
-    /// </summary>
-    private static long GetDirectionKey(TopologyPoint direction, double tolerance)
+    // Ключ направления: округлённые компоненты канонического направления. Канонизация приводит
+    // (0,1) и (0,-1) к одному ключу; округление ×1000 подавляет шум нормализации (0.9998 и т.п.).
+    private static long GetDirectionKey(TopologyPoint direction)
     {
         TopologyPoint canonical = CanonicalDirection(direction);
-        // Округление до 3 знаков подавляет шум нормализации (0.9998 и т.п.).
-        // Масштабирование ×1000 и упаковка (dx,dy) в long: dx в младших 32 битах, dy в старших.
         long dx = (long)Math.Round(canonical.X * 1000, MidpointRounding.AwayFromZero);
         long dy = (long)Math.Round(canonical.Y * 1000, MidpointRounding.AwayFromZero);
         return (dy << 32) ^ (uint)dx;
@@ -245,10 +205,9 @@ public static class WallContourSegmentMerger
         return normalized.Y < 0 ? normalized.Negate() : normalized;
     }
 
-    private sealed record OrientedSegment(
+    private sealed record LayeredSegment(
         WallContourSourceSegment Source,
         TopologyPoint Start,
-        TopologyPoint End,
         double TStart,
         double TMax,
         double PerpOffset);

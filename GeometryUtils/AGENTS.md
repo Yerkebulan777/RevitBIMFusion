@@ -9,12 +9,14 @@
 | File | Purpose |
 |------|---------|
 | `TopologyPoint.cs` | 2D-точка/вектор (Revit-free аналог `XYZ`) |
-| `WallContourModels.cs` / `WallContourBuilder.cs` | Контур по готовым наружным участкам стен: natural → gap 1500 мм → nearest fallback |
-| `PlanarMath.cs` | Общая математика на `TopologyPoint`: пересечение отрезков, расстояние до прямой, площадь по Shoelace — единственная реализация, переиспользуется внутри проекта и из `RevitUtils` |
+| `WallContourModels.cs` | Контурные модели: `WallContourSourceSegment`, `WallContourEdge`, `WallContourStats`, `WallContourBuildResult` |
+| `WallContourSegmentMerger.cs` | Слияние коллинеарных параллельных слоёв (Δperp + касание проекций) |
+| `WallContourRayCloser.cs` | Замыкание контура продлением осей до пересечения с непараллельными соседями |
+| `PlanarMath.cs` | Общая математика на `TopologyPoint`: пересечение отрезков/прямых, расстояние до прямой, площадь по Shoelace — единственная реализация, переиспользуется внутри проекта и из `RevitUtils` |
 
 ## Dependents
 
-- `AutoDimensionModule` — один замкнутый контур только по найденным стенам (`WallContourBuilder`)
+- `AutoDimensionModule` — один замкнутый контур только по найденным стенам (`WallContourRayCloser`)
 - `RevitUtils.Helpers.GeometryHelper` — `PlanarMath.SignedArea` для площади полигона
 
 ## Add algorithm

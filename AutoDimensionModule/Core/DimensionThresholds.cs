@@ -60,14 +60,7 @@ public static class DimensionThresholds
     /// <summary>Максимальный разрыв для приоритетного natural-соединения соседних стеновых участков debug-контура.</summary>
     public const double ContourVertexMergeMm = 300.0;
 
-    /// <summary>Максимальный обычный разрыв стенового debug-контура до nearest-end fallback без лимита длины.</summary>
-    public const double ContourGapBridgeMm = 1500.0;
-
-    /// <summary>
-    /// Максимальное продление конца сегмента при поиске пересечения с непараллельной стеной для
-    /// замыкания контура лучом (шаг 1c, WallContourRayCloser). Большие разрывы (входная группа,
-    /// эркер) &gt; порога не склеиваются.
-    /// </summary>
+    /// <summary>Максимальное продление конца сегмента при поиске пересечения с непараллельной стеной для замыкания контура лучом (шаг 1c).</summary>
     public const double ContourRayMaxExtensionMm = 5000.0;
 
     // ── Шаг 1.5 — Room Bounding по толщине стены ────────────────────────────

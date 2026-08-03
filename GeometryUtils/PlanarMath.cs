@@ -7,6 +7,26 @@ public static class PlanarMath
     public static double DistanceToLine(TopologyPoint point, TopologyPoint origin, TopologyPoint direction) =>
         Math.Abs((point - origin).Cross(direction));
 
+    /// <summary>Точка пересечения двух бесконечных прямых или null, если они параллельны.</summary>
+    public static TopologyPoint? LineIntersection(
+        TopologyPoint leftStart,
+        TopologyPoint leftDirection,
+        TopologyPoint rightStart,
+        TopologyPoint rightDirection,
+        double parallelEpsilon)
+    {
+        double denominator = leftDirection.Cross(rightDirection);
+
+        if (Math.Abs(denominator) <= parallelEpsilon)
+        {
+            return null;
+        }
+
+        TopologyPoint delta = rightStart - leftStart;
+        double parameter = delta.Cross(rightDirection) / denominator;
+        return leftStart + (leftDirection * parameter);
+    }
+
     /// <summary>
     /// Пересекаются ли два отрезка (включая коллинеарное перекрытие).
     /// <paramref name="parallelEpsilon"/> — порог для определения параллельности (векторное произведение направлений);
