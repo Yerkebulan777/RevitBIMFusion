@@ -110,11 +110,6 @@ public static class RoomBoundaryCollector
 
     private static List<RoomBoundarySegment> MergeCollinearBoundariesPerRoom(IReadOnlyList<RoomBoundarySegment> segments, ILogger? logger)
     {
-        if (segments.Count == 0)
-        {
-            return [];
-        }
-
         var merged = new List<RoomBoundarySegment>();
 
         foreach (IGrouping<ElementId, RoomBoundarySegment> roomGroup in segments.GroupBy(static s => s.Room.Id))
