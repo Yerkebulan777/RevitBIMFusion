@@ -22,6 +22,7 @@ internal static class PerimeterContourBuilder
 
         if (contour.FailureReason is not null)
         {
+            LogHangInfo(contour.Hangs, logger);
             logger?.LogWarning(
                 "Контур периметра: стеновой контур не построен — {Reason}",
                 contour.FailureReason);
@@ -80,4 +81,25 @@ internal static class PerimeterContourBuilder
 
     private static BuildResult EmptyResult(int wallCount, int sourceSegmentCount, WallContourStats stats) =>
         new([], wallCount, sourceSegmentCount, stats);
+
+    private static void LogHangInfo(IReadOnlyList<WallContourHangInfo> hangs, ILogger? logger)
+    {
+        if (logger is null || hangs.Count == 0)
+        {
+            return;
+        }
+
+        foreach (WallContourHangInfo info in hangs)
+        {
+            logger.LogWarning(
+                "Контур периметра: висящий {End} стены {ElementId} ({X:F0},{Y:F0}) мм, ближайшая непараллельная на {Distance:F0} мм",
+                info.IsStartEnd ? "start" : "end",
+                info.SourceId,
+                UnitManager.FootToMm(info.EndPoint.X),
+                UnitManager.FootToMm(info.EndPoint.Y),
+                double.IsPositiveInfinity(info.NearestNonParallelDistance)
+                    ? double.NaN
+                    : UnitManager.FootToMm(info.NearestNonParallelDistance));
+        }
+    }
 }

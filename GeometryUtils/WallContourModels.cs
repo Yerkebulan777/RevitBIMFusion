@@ -18,5 +18,12 @@ public sealed record WallContourEdge(TopologyPoint Start, TopologyPoint End, Wal
 /// <summary>Статистика замыкания стенового контура лучами.</summary>
 public sealed record WallContourStats(int NaturalConnections, int ExtensionConnections, double MaxExtensionLength);
 
+/// <summary>Диагностика конца стенового участка без найденного угла пересечения лучей.</summary>
+public sealed record WallContourHangInfo(long SourceId, TopologyPoint EndPoint, bool IsStartEnd, double NearestNonParallelDistance);
+
 /// <summary>Результат построения одного замкнутого стенового контура.</summary>
-public sealed record WallContourBuildResult(IReadOnlyList<WallContourEdge> Edges, WallContourStats Stats, string? FailureReason);
+public sealed record WallContourBuildResult(
+    IReadOnlyList<WallContourEdge> Edges,
+    WallContourStats Stats,
+    string? FailureReason,
+    IReadOnlyList<WallContourHangInfo> Hangs);

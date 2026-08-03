@@ -50,6 +50,7 @@ public static class WallContourRayCloser
         }
 
         var edges = new List<WallContourEdge>(oriented.Count);
+        var hangs = new List<WallContourHangInfo>();
         int natural = 0;
         int extension = 0;
         double maxExtensionLength = 0;
@@ -58,6 +59,8 @@ public static class WallContourRayCloser
         {
             double? leftCornerParam = null;
             double? rightCornerParam = null;
+            double nearestLeft = double.PositiveInfinity;
+            double nearestRight = double.PositiveInfinity;
 
             foreach (OrientedSegment other in oriented)
             {
@@ -70,6 +73,9 @@ public static class WallContourRayCloser
                 {
                     continue;
                 }
+
+                nearestLeft = Math.Min(nearestLeft, PlanarMath.DistanceToLine(current.Start, other.Start, other.Direction));
+                nearestRight = Math.Min(nearestRight, PlanarMath.DistanceToLine(current.End, other.Start, other.Direction));
 
                 TopologyPoint? hit = PlanarMath.LineIntersection(
                     current.Start, current.Vector,
@@ -126,6 +132,24 @@ public static class WallContourRayCloser
                 }
             }
 
+            if (leftCornerParam is null)
+            {
+                hangs.Add(new WallContourHangInfo(
+                    current.Source.SourceId,
+                    current.Start,
+                    IsStartEnd: true,
+                    nearestLeft));
+            }
+
+            if (rightCornerParam is null)
+            {
+                hangs.Add(new WallContourHangInfo(
+                    current.Source.SourceId,
+                    current.End,
+                    IsStartEnd: false,
+                    nearestRight));
+            }
+
             if (leftCornerParam is null || rightCornerParam is null)
             {
                 continue;
@@ -151,18 +175,18 @@ public static class WallContourRayCloser
 
         if (edges.Count < 3)
         {
-            return Failure("после продления лучей осталось меньше трёх сторон");
+            return Failure("после продления лучей осталось меньше трёх сторон", hangs);
         }
 
         List<WallContourEdge>? ordered = OrderPolygon(edges, Math.Max(tolerance, naturalGap));
 
         if (ordered is null)
         {
-            return Failure("контур не замкнулся после упорядочивания сторон по общим углам");
+            return Failure("контур не замкнулся после упорядочивания сторон по общим углам", hangs);
         }
 
         var stats = new WallContourStats(natural, extension, maxExtensionLength);
-        return new WallContourBuildResult(ordered, stats, null);
+        return new WallContourBuildResult(ordered, stats, null, []);
     }
 
     private static void Accumulate(
@@ -244,8 +268,8 @@ public static class WallContourRayCloser
         return ordered;
     }
 
-    private static WallContourBuildResult Failure(string reason) =>
-        new([], new WallContourStats(0, 0, 0), reason);
+    private static WallContourBuildResult Failure(string reason, IReadOnlyList<WallContourHangInfo>? hangs = null) =>
+        new([], new WallContourStats(0, 0, 0), reason, hangs ?? []);
 
     private sealed record OrientedSegment(WallContourSourceSegment Source, TopologyPoint Direction, double Length)
     {
