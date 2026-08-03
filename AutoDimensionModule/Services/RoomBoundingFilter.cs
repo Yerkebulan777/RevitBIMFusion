@@ -18,7 +18,7 @@ public static class RoomBoundingFilter
     /// Меняет WALL_ATTR_ROOM_BOUNDING по толщине. Возвращает число изменённых стен.
     /// ЭТО ДЕБАГ при RELASE НАДО Транзакцию откатить после получения границ помещения.  
     /// </summary>
-    public static int Apply(IEnumerable<Element> elements, Document doc, ILogger? logger = null)
+    public static void Apply(IEnumerable<Element> elements, Document doc, ILogger? logger = null)
     {
         int thick = 0;
         int thin = 0;
@@ -90,7 +90,5 @@ public static class RoomBoundingFilter
             insulation,
             exactThreshold,
             curtain);
-
-        return changed;
     }
 }

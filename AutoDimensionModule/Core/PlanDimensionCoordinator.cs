@@ -65,7 +65,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
 
     private List<RoomBoundarySegment> CollectRoomBoundaries(Document doc, ViewPlan view, IList<Element> collected)
     {
-        _ = RoomBoundingFilter.Apply(collected, doc, logger);
+        RoomBoundingFilter.Apply(collected, doc, logger);
 
         List<Room> rooms = RoomBoundaryCollector.GetRoomsOnLevel(view);
 
