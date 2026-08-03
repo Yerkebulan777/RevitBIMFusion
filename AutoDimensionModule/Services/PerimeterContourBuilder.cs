@@ -10,7 +10,7 @@ internal static class PerimeterContourBuilder
 {
     private const double GeometryTolerance = 1e-9;
     private static readonly double _naturalGap = UnitManager.MmToFoot(DimensionThresholds.ContourVertexMergeMm);
-    private static readonly double _maxBridgeGap = UnitManager.MmToFoot(DimensionThresholds.ContourGapBridgeMm);
+    private static readonly double _maxExtension = UnitManager.MmToFoot(DimensionThresholds.ContourRayMaxExtensionMm);
 
     internal sealed record BuildResult(List<Line> Lines, int WallCount, int SourceSegmentCount, WallContourStats Stats);
 
@@ -18,14 +18,13 @@ internal static class PerimeterContourBuilder
     {
         IReadOnlyList<WallContourSourceSegment> sources = perimeter.WallContourSegments;
         int wallCount = sources.Select(segment => segment.SourceId).Distinct().Count();
-        WallContourBuildResult contour = WallContourBuilder.Build(sources, _naturalGap, _maxBridgeGap, GeometryTolerance);
+        WallContourBuildResult contour = WallContourRayCloser.Close(sources, _maxExtension, _naturalGap, GeometryTolerance);
 
         if (contour.FailureReason is not null)
         {
             logger?.LogWarning(
                 "Контур периметра: стеновой контур не построен — {Reason}",
                 contour.FailureReason);
-            LogBreakInfo(contour.Breaks, sources.Count, logger);
             return EmptyResult(wallCount, sources.Count, contour.Stats);
         }
 
@@ -81,27 +80,4 @@ internal static class PerimeterContourBuilder
 
     private static BuildResult EmptyResult(int wallCount, int sourceSegmentCount, WallContourStats stats) =>
         new([], wallCount, sourceSegmentCount, stats);
-
-    private static void LogBreakInfo(IReadOnlyList<WallContourBreakInfo> breaks, int totalSegments, ILogger? logger)
-    {
-        if (logger is null || breaks.Count == 0)
-        {
-            return;
-        }
-
-        foreach (WallContourBreakInfo info in breaks)
-        {
-            logger.LogWarning(
-                "Контур периметра: обрыв попытки start={Start} rev={Reverse} соединено={Connected}/{Total} current=({Cx:F0},{Cy:F0}) мм ближайший@{Nearest} gap={Gap:F0} мм причина={Reason}",
-                info.StartIndex,
-                info.Reverse,
-                info.Connected,
-                totalSegments,
-                UnitManager.FootToMm(info.CurrentPoint.X),
-                UnitManager.FootToMm(info.CurrentPoint.Y),
-                info.NearestIndex,
-                UnitManager.FootToMm(info.MinGap),
-                info.Reason);
-        }
-    }
 }
