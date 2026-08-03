@@ -1,7 +1,7 @@
 # Qodana configuration for RevitBIMFusion
 # See https://www.jetbrains.com/help/qodana/getting-started.html
 version: "1.0"
-linter: jetbrains/qodana-cdnet:2026.1
+linter: jetbrains/qodana-cdnet:2026.2
 
 profile:
   name: qodana.recommended
@@ -37,11 +37,11 @@ exclude:
       - "**/bin/**"
 
 bootstrap: |
-  dotnet restore -p:Configuration=Debug.R25 -p:EnableWindowsTargeting=true
+  dotnet restore -p:Configuration=Debug.R26 -p:EnableWindowsTargeting=true
 
 dotnet:
   solution: RevitBIMFusion.sln
   build: |
-    dotnet build -c Debug.R25 --no-restore -p:EnableWindowsTargeting=true -p:LaunchRevit=false -p:DeployAddin=false -p:DeployRevitAddin=false
+    dotnet build -c Debug.R26 --no-restore -p:EnableWindowsTargeting=true -p:LaunchRevit=false -p:DeployAddin=false -p:DeployRevitAddin=false
 
 failThreshold: 0

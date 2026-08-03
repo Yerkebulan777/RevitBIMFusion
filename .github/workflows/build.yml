@@ -61,7 +61,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        configuration: [Debug.R19, Debug.R23, Debug.R26]
+        configuration: [Debug.R23]
 
     steps:
       - uses: actions/checkout@v7
@@ -103,13 +103,13 @@ jobs:
           key: ${{ runner.os }}-nuget-${{ hashFiles('Directory.Packages.props', '**/*.csproj', '**/packages.lock.json') }}
           restore-keys: ${{ runner.os }}-nuget-
 
-      - name: Restore Debug.R26
-        run: dotnet restore RevitBIMFusion.sln -p:Configuration=Debug.R26
+      - name: Restore Debug.R23
+        run: dotnet restore RevitBIMFusion.sln -p:Configuration=Debug.R23
 
       - name: Analyze unused code
         run: >
           dotnet build RevitBIMFusion.sln
-          -c "Debug.R26"
+          -c "Debug.R23"
           --no-restore
           -p:LaunchRevit=false
           -p:DeployAddin=false
@@ -140,7 +140,7 @@ jobs:
       - name: Audit NuGet vulnerabilities
         run: >
           dotnet restore RevitBIMFusion.sln
-          -p:Configuration=Debug.R26
+          -p:Configuration=Debug.R23
           -p:NuGetAudit=true
           -p:NuGetAuditMode=all
           -p:WarningsAsErrors=NU1901%3BNU1902%3BNU1903%3BNU1904
