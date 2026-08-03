@@ -22,9 +22,9 @@ internal static class PlanarGraphBuilder
 
     private sealed class NodeIndex(double tolerance)
     {
-        private readonly Dictionary<(long X, long Y), List<PlanarNode>> _buckets = new();
+        private readonly Dictionary<(long X, long Y), List<PlanarNode>> _buckets = [];
 
-        public List<PlanarNode> Nodes { get; } = new();
+        public List<PlanarNode> Nodes { get; } = [];
 
         public PlanarNode GetOrCreate(TopologyPoint point)
         {
@@ -53,7 +53,7 @@ internal static class PlanarGraphBuilder
 
             if (!_buckets.TryGetValue((x, y), out List<PlanarNode>? target))
             {
-                target = new List<PlanarNode>();
+                target = [];
                 _buckets.Add((x, y), target);
             }
 
@@ -68,7 +68,7 @@ internal static class PlanarGraphBuilder
 
     public static PlanarGraph Build(IReadOnlyList<TopologyInputSegment> input, TopologyBuildOptions options)
     {
-        var states = input.Select(static segment => new SegmentState(segment)).ToArray();
+        SegmentState[] states = input.Select(static segment => new SegmentState(segment)).ToArray();
         var stats = new PlanarGraphStats();
 
         for (int left = 0; left < states.Length; left++)
@@ -118,8 +118,8 @@ internal static class PlanarGraphBuilder
             return;
         }
 
-        bool leftInside = leftParameter >= 0 && leftParameter <= 1;
-        bool rightInside = rightParameter >= 0 && rightParameter <= 1;
+        bool leftInside = leftParameter is >= 0 and <= 1;
+        bool rightInside = rightParameter is >= 0 and <= 1;
         left.Parameters.Add(leftParameter);
         right.Parameters.Add(rightParameter);
 
@@ -229,10 +229,10 @@ internal static class PlanarGraphBuilder
                 if (IsPreferred(atomic.Input, existing.Input))
                 {
                     existing.Active = false;
-                    edges.Remove(existing);
-                    start.Edges.Remove(existing);
-                    end.Edges.Remove(existing);
-                    byNodePair.Remove((low, high));
+                    _ = edges.Remove(existing);
+                    _ = start.Edges.Remove(existing);
+                    _ = end.Edges.Remove(existing);
+                    _ = byNodePair.Remove((low, high));
                 }
                 else
                 {
@@ -252,17 +252,11 @@ internal static class PlanarGraphBuilder
 
     private static bool IsPreferred(TopologyInputSegment candidate, TopologyInputSegment current)
     {
-        if (candidate.IsPerimeterCandidate != current.IsPerimeterCandidate)
-        {
-            return candidate.IsPerimeterCandidate;
-        }
-
-        if (Math.Abs(candidate.Segment.HalfWidth - current.Segment.HalfWidth) > double.Epsilon)
-        {
-            return candidate.Segment.HalfWidth > current.Segment.HalfWidth;
-        }
-
-        return candidate.Segment.SourceId < current.Segment.SourceId;
+        return candidate.IsPerimeterCandidate != current.IsPerimeterCandidate
+            ? candidate.IsPerimeterCandidate
+            : Math.Abs(candidate.Segment.HalfWidth - current.Segment.HalfWidth) > double.Epsilon
+            ? candidate.Segment.HalfWidth > current.Segment.HalfWidth
+            : candidate.Segment.SourceId < current.Segment.SourceId;
     }
 
 }

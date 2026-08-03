@@ -29,10 +29,11 @@ public sealed class PlanDimensionCoordinator(ILogger logger, PlanDimensionOption
         GeometryHelper.ClearRoomPolygonCache();
 
         IList<Element> collected = ViewHelper.CollectVisibleElements(doc, view, _collectCategories);
-        logger.LogInformation("Шаг 0: собрано элементов={Count}", collected.Count);
 
         PerimeterFindResult perimeterFindResult = PerimeterElementFinder.FindPerimeterElements(collected, logger);
+
         List<Element> perimeter = perimeterFindResult.Elements;
+
         logger.LogInformation("Шаг 1: периметр={Count}", perimeter.Count);
 
         if (perimeter.Count == 0)

@@ -1,6 +1,6 @@
+using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
-using Autodesk.Revit.DB;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
 
@@ -479,12 +479,7 @@ public static class PerimeterDimensionService
             count,
             sum);
 
-        if (count == 0)
-        {
-            return XYZ.Zero;
-        }
-
-        return sum >= 0 ? candidate : candidate.Negate();
+        return count == 0 ? XYZ.Zero : sum >= 0 ? candidate : candidate.Negate();
     }
 
 

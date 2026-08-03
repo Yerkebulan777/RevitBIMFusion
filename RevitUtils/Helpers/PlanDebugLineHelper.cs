@@ -38,7 +38,7 @@ public static class PlanDebugLineHelper
     /// </summary>
     public static Color GetRoomColor(int roomIndex)
     {
-        double hue = AvoidRedZone((roomIndex * GoldenAngle) % 360.0);
+        double hue = AvoidRedZone(roomIndex * GoldenAngle % 360.0);
         double saturation = SaturationMin + (SaturationRange * Fract(roomIndex * GoldenFraction));
         double value = ValueMin + (ValueRange * Fract(roomIndex * (1.0 - GoldenFraction)));
 
@@ -51,12 +51,7 @@ public static class PlanDebugLineHelper
     {
         double signed = hue > 180.0 ? hue - 360.0 : hue;
 
-        if (Math.Abs(signed) < RedZoneHalf)
-        {
-            return signed >= 0 ? RedZoneHalf : (360.0 - RedZoneHalf);
-        }
-
-        return ((hue % 360.0) + 360.0) % 360.0;
+        return Math.Abs(signed) < RedZoneHalf ? signed >= 0 ? RedZoneHalf : (360.0 - RedZoneHalf) : ((hue % 360.0) + 360.0) % 360.0;
     }
 
 
@@ -112,7 +107,7 @@ public static class PlanDebugLineHelper
     private static Color HsvToColor(double hue, double saturation, double value)
     {
         double c = value * saturation;
-        double x = c * (1 - Math.Abs((hue / 60.0) % 2 - 1));
+        double x = c * (1 - Math.Abs((hue / 60.0 % 2) - 1));
         double m = value - c;
 
         (double r, double g, double b) = hue switch

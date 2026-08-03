@@ -1,6 +1,6 @@
+using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using GeometryUtils;
-using Autodesk.Revit.DB;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
 
@@ -175,7 +175,7 @@ public static class PerimeterElementFinder
             // Фасадная/угловая открыта наружу хотя бы одной стороной целиком (IsExposedEnough).
             if (footprint.IsColumnBox)
             {
-                columnIds.Add(footprint.Element.Id);
+                _ = columnIds.Add(footprint.Element.Id);
 
                 if (axis < 1e-9)
                 {
@@ -187,12 +187,12 @@ public static class PerimeterElementFinder
 
                 if (sideOutside > 0)
                 {
-                    anyOutside.Add(footprint.Element.Id);
+                    _ = anyOutside.Add(footprint.Element.Id);
                 }
 
                 if (IsExposedEnough(sideOutside, axis))
                 {
-                    candidates.Add(footprint.Element.Id);
+                    _ = candidates.Add(footprint.Element.Id);
                 }
 
                 continue;
@@ -204,7 +204,7 @@ public static class PerimeterElementFinder
             }
 
             (double wallPlus, double wallMinus) = grid.MeasureOutsideLength(footprint.Start, footprint.End, footprint.HalfWidth);
-            evidence.TryGetValue(footprint.Element.Id, out FacadeEvidence? total);
+            _ = evidence.TryGetValue(footprint.Element.Id, out FacadeEvidence? total);
             evidence[footprint.Element.Id] = new FacadeEvidence(
                 (total?.Plus ?? 0) + wallPlus,
                 (total?.Minus ?? 0) + wallMinus,
@@ -219,12 +219,12 @@ public static class PerimeterElementFinder
 
             if (outside > 0)
             {
-                anyOutside.Add(pair.Key);
+                _ = anyOutside.Add(pair.Key);
             }
 
             if (IsExposedEnough(outside, pair.Value.Axis))
             {
-                candidates.Add(pair.Key);
+                _ = candidates.Add(pair.Key);
             }
             else if (outside < Math.Min(_minFacadeLength, pair.Value.Axis))
             {
@@ -244,15 +244,7 @@ public static class PerimeterElementFinder
     /// Наружу должна смотреть одна сторона на заметной длине: целиком, если ось короче 500 мм;
     /// иначе ≥500 мм И ≥PerimeterFacadeRatio доли оси.
     /// </summary>
-    private static bool IsExposedEnough(double outside, double extent)
-    {
-        if (extent <= _minFacadeLength)
-        {
-            return outside >= extent;
-        }
-
-        return outside >= _minFacadeLength && outside >= extent * _minFacadeRatio;
-    }
+    private static bool IsExposedEnough(double outside, double extent) => extent <= _minFacadeLength ? outside >= extent : outside >= _minFacadeLength && outside >= extent * _minFacadeRatio;
 
     private static List<TopologyInputSegment> BuildTopologyInputs(IReadOnlyList<Footprint> footprints, HashSet<ElementId> floodCandidates)
     {

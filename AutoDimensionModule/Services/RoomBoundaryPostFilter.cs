@@ -145,13 +145,5 @@ public static class RoomBoundaryPostFilter
         return null;
     }
 
-    private static Wall? TryGetWall(Document doc, ElementId elementId)
-    {
-        if (elementId == ElementId.InvalidElementId)
-        {
-            return null;
-        }
-
-        return doc.GetElement(elementId) as Wall;
-    }
+    private static Wall? TryGetWall(Document doc, ElementId elementId) => elementId == ElementId.InvalidElementId ? null : doc.GetElement(elementId) as Wall;
 }

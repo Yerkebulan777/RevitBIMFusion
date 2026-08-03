@@ -442,10 +442,10 @@ public sealed class GridFloodFill
         double tDeltaY = stepY == 0 ? double.PositiveInfinity : 1.0 / Math.Abs(deltaY);
         double tMaxX = stepX == 0
             ? double.PositiveInfinity
-            : stepX > 0 ? ((i + 1) - startX) * tDeltaX : (startX - i) * tDeltaX;
+            : stepX > 0 ? (i + 1 - startX) * tDeltaX : (startX - i) * tDeltaX;
         double tMaxY = stepY == 0
             ? double.PositiveInfinity
-            : stepY > 0 ? ((j + 1) - startY) * tDeltaY : (startY - j) * tDeltaY;
+            : stepY > 0 ? (j + 1 - startY) * tDeltaY : (startY - j) * tDeltaY;
 
         while (i != endI || j != endJ)
         {
@@ -489,15 +489,10 @@ public sealed class GridFloodFill
 
     private bool IsOutsideTraversalCell(int i, int j, bool verticalBoundary, bool horizontalBoundary)
     {
-        if (!IsOutsideCell(i, j)
-            || (verticalBoundary && !IsOutsideCell(i - 1, j))
-            || (horizontalBoundary && !IsOutsideCell(i, j - 1)))
-        {
-            return false;
-        }
-
-        return !verticalBoundary
+        return IsOutsideCell(i, j)
+            && (!verticalBoundary || IsOutsideCell(i - 1, j))
+            && (!horizontalBoundary || IsOutsideCell(i, j - 1)) && (!verticalBoundary
             || !horizontalBoundary
-            || IsOutsideCell(i - 1, j - 1);
+            || IsOutsideCell(i - 1, j - 1));
     }
 }

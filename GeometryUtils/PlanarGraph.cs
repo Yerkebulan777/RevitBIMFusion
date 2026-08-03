@@ -24,7 +24,7 @@ internal sealed class PlanarNode(TopologyPoint point, int index)
 
     public int Index { get; } = index;
 
-    public List<PlanarEdge> Edges { get; } = new();
+    public List<PlanarEdge> Edges { get; } = [];
 }
 
 internal sealed class PlanarEdge(TopologyInputSegment input, PlanarNode start, PlanarNode end, PlanarEdgeProvenance provenance)

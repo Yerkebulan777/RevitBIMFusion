@@ -1,6 +1,6 @@
+using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
-using Autodesk.Revit.DB;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
 
@@ -142,12 +142,9 @@ public static class WallCollinearClusterer
     {
         int votes = outsideGrid?.VoteOutsideSide(wall, perpAxis) ?? 0;
 
-        if (votes != 0)
-        {
-            return votes > 0;
-        }
-
-        return wall.Location is LocationCurve locationCurve
+        return votes != 0
+            ? votes > 0
+            : wall.Location is LocationCurve locationCurve
             && locationCurve.Curve.Evaluate(0.5, true).DotProduct(perpAxis) >= centroidCoord;
     }
 
@@ -205,14 +202,7 @@ public static class WallCollinearClusterer
                 refOutward = entry.FaceOutwardCoord;
             }
 
-            if (current.Count == 0)
-            {
-                refOutward = entry.FaceOutwardCoord;
-            }
-            else
-            {
-                refOutward = Math.Max(refOutward, entry.FaceOutwardCoord);
-            }
+            refOutward = current.Count == 0 ? entry.FaceOutwardCoord : Math.Max(refOutward, entry.FaceOutwardCoord);
 
             current.Add(entry.Wall);
             currentAlongMax = Math.Max(currentAlongMax, entry.AlongMax);

@@ -181,11 +181,8 @@ public static class PlanDimensionThresholds
     /// </returns>
     public static double ResolveRoomOffsetMm(double roomAreaM2)
     {
-        if (roomAreaM2 < RoomOffsetSmallAreaM2)
-        {
-            return RoomOffsetSmallMm;
-        }
-
-        return roomAreaM2 < RoomOffsetMediumAreaM2 ? RoomOffsetMediumMm : RoomOffsetLargeMm;
+        return roomAreaM2 < RoomOffsetSmallAreaM2
+            ? RoomOffsetSmallMm
+            : roomAreaM2 < RoomOffsetMediumAreaM2 ? RoomOffsetMediumMm : RoomOffsetLargeMm;
     }
 }

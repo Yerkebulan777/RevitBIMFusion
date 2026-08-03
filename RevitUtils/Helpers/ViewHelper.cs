@@ -596,7 +596,7 @@ public static class ViewHelper
 
         foreach (BuiltInCategory category in categories)
         {
-            ElementId categoryId = category.ToElementId();
+            var categoryId = category.ToElementId();
 
             if (view.CanCategoryBeHidden(categoryId) && view.GetCategoryHidden(categoryId))
             {

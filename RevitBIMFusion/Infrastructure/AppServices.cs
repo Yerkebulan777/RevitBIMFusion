@@ -5,8 +5,8 @@ using ExportModule.Infrastructure;
 using ExportModule.Processors;
 using ExportModule.Services;
 using RevitBIMFusion.Commands;
-using WorkerBridge.Services;
 using WorkerBridge.Commands;
+using WorkerBridge.Services;
 
 namespace RevitBIMFusion.Infrastructure;
 
@@ -76,16 +76,10 @@ public static class AppServices
     /// <summary>Резолвит хендлер по типу. Вызывается из HandlerRegistry.</summary>
     private static object ResolveHandlerType(Type type)
     {
-        if (type == typeof(WorkerCommandHandler))
-        {
-            return new WorkerCommandHandler(_executor!, LoggerFactory.CreateLogger<WorkerCommandHandler>());
-        }
-
-        if (type == typeof(AutoDimensiondHandler))
-        {
-            return new AutoDimensiondHandler(LoggerFactory.CreateLogger<AutoDimensiondHandler>());
-        }
-
-        throw new InvalidOperationException($"Unknown handler type: {type}");
+        return type == typeof(WorkerCommandHandler)
+            ? new WorkerCommandHandler(_executor!, LoggerFactory.CreateLogger<WorkerCommandHandler>())
+            : type == typeof(AutoDimensiondHandler)
+            ? (object)new AutoDimensiondHandler(LoggerFactory.CreateLogger<AutoDimensiondHandler>())
+            : throw new InvalidOperationException($"Unknown handler type: {type}");
     }
 }

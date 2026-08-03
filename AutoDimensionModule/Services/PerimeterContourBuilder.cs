@@ -1,6 +1,6 @@
+using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using GeometryUtils;
-using Autodesk.Revit.DB;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
 
@@ -36,7 +36,7 @@ internal static class PerimeterContourBuilder
         }
 
         double vertexTolerance = UnitManager.MmToFoot(PlanDimensionThresholds.ContourVertexMergeMm);
-        Dictionary<long, Wall> wallsById = allWalls.ToDictionary(wall => PerimeterElementFinder.GetRawElementId(wall.Id));
+        var wallsById = allWalls.ToDictionary(wall => PerimeterElementFinder.GetRawElementId(wall.Id));
         (List<Line> facadeContour, int axisFallbacks) = BuildFacadeContour(
             topology.ExteriorCycle,
             wallsById,

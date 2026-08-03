@@ -23,7 +23,7 @@ public static class TopologyBuilder
 
         PlanarGraph graph = PlanarGraphBuilder.Build(segments, options);
         TopologyFaceFinder.FaceSearchResult search = TopologyFaceFinder.FindExterior(graph, options, outsideProbe);
-        TopologyStats stats = TopologyStats.From(graph, search);
+        var stats = TopologyStats.From(graph, search);
         return new TopologyBuildResult(search.ToTopologyCycle(), stats);
     }
 }

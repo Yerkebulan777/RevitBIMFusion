@@ -19,7 +19,7 @@ public static class RoomLineMerger
             return [];
         }
 
-        List<MergeableLineSegment<RoomBoundarySegment>> mergeable = segments
+        var mergeable = segments
             .Select(segment =>
             {
                 XYZ inwardNormal = GeometryHelper.ResolveRoomSideNormal(

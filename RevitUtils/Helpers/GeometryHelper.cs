@@ -84,7 +84,7 @@ public static class GeometryHelper
             return;
         }
 
-        var signedAreas = new double[loops.Count];
+        double[] signedAreas = new double[loops.Count];
         int outerIndex = 0;
         double bestArea = 0;
 
@@ -374,8 +374,8 @@ public static class GeometryHelper
     private static double DistancePointToLine2D(XYZ point, XYZ lineOrigin, XYZ lineDirection)
     {
         XYZ delta = point - lineOrigin;
-        XYZ planarDelta = new XYZ(delta.X, delta.Y, 0);
-        XYZ planarDirection = new XYZ(lineDirection.X, lineDirection.Y, 0);
+        var planarDelta = new XYZ(delta.X, delta.Y, 0);
+        var planarDirection = new XYZ(lineDirection.X, lineDirection.Y, 0);
 
         if (planarDirection.IsZeroLength())
         {

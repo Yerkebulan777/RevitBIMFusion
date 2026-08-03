@@ -17,8 +17,8 @@ public static class WallInsulationHelper
     {
         double widthMm = UnitManager.FootToMm(wall.Width);
 
-        if (widthMm < PlanDimensionThresholds.InsulationWallMinWidthMm
-            || widthMm > PlanDimensionThresholds.InsulationWallMaxWidthMm)
+        if (widthMm is < PlanDimensionThresholds.InsulationWallMinWidthMm
+            or > PlanDimensionThresholds.InsulationWallMaxWidthMm)
         {
             return false;
         }

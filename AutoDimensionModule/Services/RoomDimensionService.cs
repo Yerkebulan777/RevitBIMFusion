@@ -1,7 +1,7 @@
-using AutoDimensionModule.Core;
-using AutoDimensionModule.Models;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Architecture;
+using AutoDimensionModule.Core;
+using AutoDimensionModule.Models;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
 
@@ -138,12 +138,9 @@ public static class RoomDimensionService
 
         LogChainSummary(chainIndex, mergedLine, lengthMm, references.Size, logger);
 
-        if (!DimensionChainWriter.HasMinimumReferences(references.Size))
-        {
-            return DimensionChainWriter.FewReferences(dimLine, references, lengthMm);
-        }
-
-        return DimensionChainWriter.Ready(dimLine, references, lengthMm);
+        return !DimensionChainWriter.HasMinimumReferences(references.Size)
+            ? DimensionChainWriter.FewReferences(dimLine, references, lengthMm)
+            : DimensionChainWriter.Ready(dimLine, references, lengthMm);
     }
 
 
@@ -288,7 +285,7 @@ public static class RoomDimensionService
                         continue;
                     }
 
-                    seenWalls.Add(wall.Id);
+                    _ = seenWalls.Add(wall.Id);
                     XYZ mid = wallLine.Evaluate(0.5, true);
                     double projection = mid.DotProduct(direction);
                     entries.Add((faceReference, projection));

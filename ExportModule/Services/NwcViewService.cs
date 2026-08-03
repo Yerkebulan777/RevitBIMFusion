@@ -145,15 +145,7 @@ internal static class NwcViewName
     internal const string Value = "3DNavisView";
     private const double SimilarityThreshold = 0.5;
 
-    internal static bool Matches(string? name)
-    {
-        if (string.IsNullOrEmpty(name))
-        {
-            return false;
-        }
-
-        return SimilarityTo(name!, Value) > SimilarityThreshold;
-    }
+    internal static bool Matches(string? name) => !string.IsNullOrEmpty(name) && SimilarityTo(name!, Value) > SimilarityThreshold;
 
     private static double SimilarityTo(string a, string b)
     {

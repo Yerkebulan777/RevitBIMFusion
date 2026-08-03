@@ -1,5 +1,5 @@
-using AutoDimensionModule.Models;
 using Autodesk.Revit.DB;
+using AutoDimensionModule.Models;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
 
@@ -70,8 +70,7 @@ public static class DimensionChainWriter
                 continue;
             }
 
-            Dimension? dimension = null;
-
+            Dimension? dimension;
             try
             {
                 dimension = doc.Create.NewDimension(view, evaluation.DimensionLine, validReferences);
@@ -105,7 +104,7 @@ public static class DimensionChainWriter
 
             try
             {
-                doc.Delete(dimension.Id);
+                _ = doc.Delete(dimension.Id);
             }
             catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
             {

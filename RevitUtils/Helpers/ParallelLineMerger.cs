@@ -1,6 +1,4 @@
 using Autodesk.Revit.DB;
-using Autodesk.Revit.DB.Architecture;
-using Microsoft.Extensions.Logging;
 using RevitUtils.Models;
 
 namespace RevitUtils.Helpers;
@@ -38,7 +36,7 @@ public static class ParallelLineMerger
         }
 
         XYZ direction = VectorHelper.CanonicalGridDirection(delta);
-        XYZ perpendicular = new XYZ(-direction.Y, direction.X, 0);
+        var perpendicular = new XYZ(-direction.Y, direction.X, 0);
 
         if (perpendicularHint.DotProduct(perpendicular) < 0)
         {
@@ -219,17 +217,7 @@ public static class ParallelLineMerger
         }
 
         double perpDelta = Math.Abs(left.PerpOffset - right.PerpOffset);
-        if (perpDelta > parallelOffsetThreshold)
-        {
-            return false;
-        }
-
-        if (!AlongConnected(left.AlongMin, left.AlongMax, right.AlongMin, right.AlongMax, collinearGapThreshold))
-        {
-            return false;
-        }
-
-        return canMergeExtra?.Invoke(left, right) ?? true;
+        return perpDelta <= parallelOffsetThreshold && AlongConnected(left.AlongMin, left.AlongMax, right.AlongMin, right.AlongMax, collinearGapThreshold) && (canMergeExtra?.Invoke(left, right) ?? true);
     }
 
     private static bool AlongConnected(

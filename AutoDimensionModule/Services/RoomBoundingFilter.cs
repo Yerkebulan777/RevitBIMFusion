@@ -100,10 +100,7 @@ public static class RoomBoundingFilter
                     {
                         Parameter? param = wall.get_Parameter(BuiltInParameter.WALL_ATTR_ROOM_BOUNDING);
 
-                        if (param is not null)
-                        {
-                            param.Set(want ? 1 : 0);
-                        }
+                        _ = param?.Set(want ? 1 : 0);
                     }
 
                     doc.Regenerate();

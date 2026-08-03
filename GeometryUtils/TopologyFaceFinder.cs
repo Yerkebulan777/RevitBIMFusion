@@ -123,21 +123,21 @@ internal static class TopologyFaceFinder
 
         public int Time { get; set; }
 
-        public HashSet<PlanarEdge> Bridges { get; } = new();
+        public HashSet<PlanarEdge> Bridges { get; } = [];
     }
 
     public static FaceSearchResult FindExterior(PlanarGraph graph, TopologyBuildOptions options, TopologyOutsideProbe outsideProbe)
     {
         var stats = new FaceSearchStats
         {
-            Degree1BeforePrune = graph.Nodes.Count(static node => ActiveDegree(node) == 1)
+            Degree1BeforePrune = graph.Nodes.Count(static node => ActiveDegree(node) == 1),
+            AddedGapBridges = AddSafeCollinearGapBridges(graph, options, outsideProbe),
+            PrunedEdges = PruneDegreeOneEdges(graph),
+            RemovedGraphBridges = RemoveGraphBridges(graph)
         };
-        stats.AddedGapBridges = AddSafeCollinearGapBridges(graph, options, outsideProbe);
-        stats.PrunedEdges = PruneDegreeOneEdges(graph);
-        stats.RemovedGraphBridges = RemoveGraphBridges(graph);
         List<FaceCycle> faces = EnumerateFaces(graph, options.GeometryEpsilon);
         stats.FaceCount = faces.Count;
-        List<FaceCycle> exteriorFaces = faces.Where(face => face.Area < -options.GeometryEpsilon).ToList();
+        var exteriorFaces = faces.Where(face => face.Area < -options.GeometryEpsilon).ToList();
         stats.CyclicComponents = exteriorFaces.Count;
         FaceCycle? exterior = SelectMainExterior(exteriorFaces);
         stats.GridDisagreements = CountGridDisagreements(exterior, outsideProbe, options);
@@ -150,7 +150,7 @@ internal static class TopologyFaceFinder
 
         while (true)
         {
-            List<PlanarNode> deadEnds = graph.Nodes.Where(static node => ActiveDegree(node) == 1).ToList();
+            var deadEnds = graph.Nodes.Where(static node => ActiveDegree(node) == 1).ToList();
             PlanarNode? selectedLeft = null;
             PlanarNode? selectedRight = null;
             double selectedGap = options.MaxBridgeGap;
@@ -294,12 +294,9 @@ internal static class TopologyFaceFinder
         double candidateWidth = candidate.Input.Segment.HalfWidth;
         double currentWidth = current.Input.Segment.HalfWidth;
 
-        if (Math.Abs(candidateWidth - currentWidth) > double.Epsilon)
-        {
-            return candidateWidth > currentWidth;
-        }
-
-        return candidate.Input.Segment.SourceId < current.Input.Segment.SourceId;
+        return Math.Abs(candidateWidth - currentWidth) > double.Epsilon
+            ? candidateWidth > currentWidth
+            : candidate.Input.Segment.SourceId < current.Input.Segment.SourceId;
     }
 
     private static int PruneDegreeOneEdges(PlanarGraph graph)
@@ -372,7 +369,7 @@ internal static class TopologyFaceFinder
 
                 if (state.Low[neighbor.Index] > state.Discovery[node.Index])
                 {
-                    state.Bridges.Add(edge);
+                    _ = state.Bridges.Add(edge);
                 }
             }
             else
@@ -451,7 +448,7 @@ internal static class TopologyFaceFinder
 
                 foreach (HalfEdgeKey visitedKey in localVisited)
                 {
-                    visited.Add(visitedKey);
+                    _ = visited.Add(visitedKey);
                 }
 
                 return oriented;
@@ -502,20 +499,7 @@ internal static class TopologyFaceFinder
         return selected;
     }
 
-    private static bool IsPreferred(PlanarEdge candidate, double candidateAngle, PlanarEdge? current, double currentAngle)
-    {
-        if (current is null || candidateAngle < currentAngle - AngleEpsilon)
-        {
-            return true;
-        }
-
-        if (candidateAngle > currentAngle + AngleEpsilon)
-        {
-            return false;
-        }
-
-        return candidate.Input.Segment.SourceId < current.Input.Segment.SourceId;
-    }
+    private static bool IsPreferred(PlanarEdge candidate, double candidateAngle, PlanarEdge? current, double currentAngle) => current is null || candidateAngle < currentAngle - AngleEpsilon || (candidateAngle <= currentAngle + AngleEpsilon && candidate.Input.Segment.SourceId < current.Input.Segment.SourceId);
 
     private static FaceCycle? SelectMainExterior(List<FaceCycle> faces)
     {
