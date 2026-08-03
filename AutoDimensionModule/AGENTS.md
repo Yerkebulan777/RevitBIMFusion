@@ -18,9 +18,7 @@ Ribbon: exterior perimeter selection + dimension chains + room dimensions (or de
 
 |------|------|
 
-| `Core/PlanDimensionCoordinator.cs` | Pipeline: сбор вида (`ViewHelper.CollectVisibleElements`, шаг 0) → периметр → room-границы |
-
-| `Core/PlanDimensionOptions.cs` | Flags; `UseDebugLines` default `false` |
+| `Core/PlanDimensionCoordinator.cs` | Pipeline: сбор вида (`ViewHelper.CollectVisibleElements`, шаг 0) → периметр → room-границы. Флаги (`PerimeterDimensionsEnabled`, `RoomDimensionsEnabled`, `DebugLinesEnabled`) — приватные константы вверху класса |
 
 | `Core/PlanDimensionThresholds.cs` | Пороги мм (flood, merge, offset, contour) |
 
@@ -82,5 +80,5 @@ Ribbon: exterior perimeter selection + dimension chains + room dimensions (or de
 
 
 
-Extend `PlanDimensionCoordinator.Execute` or `PlanDimensionOptions` → pass through finder / room services.
+Extend `PlanDimensionCoordinator.Execute` → pass through finder / room services.
 

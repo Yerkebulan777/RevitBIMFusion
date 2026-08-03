@@ -137,13 +137,13 @@ flowchart TB
 
 Если периметр пуст после шага 1 → `Failure`, комнаты не считаются.
 
-| Флаг (`PlanDimensionOptions`) | Default | Эффект |
-|-------------------------------|---------|--------|
-| `CreatePerimeterDimensions` | `true` | 1c / debug-контур |
-| `CreateRoomDimensions` | `true` | 1.5 + 2* |
-| `UseDebugLines` | `false` | `DetailLine` вместо `NewDimension` |
+| Флаг (константа в `PlanDimensionCoordinator`) | Default | Эффект |
+|-------------------------------------------------|---------|--------|
+| `PerimeterDimensionsEnabled` | `true` | 1c / debug-контур |
+| `RoomDimensionsEnabled` | `true` | 1.5 + 2* |
+| `DebugLinesEnabled` | `false` | `DetailLine` вместо `NewDimension` |
 
-Handler: `Default with { UseDebugLines = true }`.
+Для отладки — временно поменять значение константы в коде.
 
 ---
 

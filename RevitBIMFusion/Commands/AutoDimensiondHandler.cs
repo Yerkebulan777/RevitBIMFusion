@@ -26,7 +26,7 @@ public sealed class AutoDimensiondHandler(ILogger<AutoDimensiondHandler> logger)
             LogManager.Initialize(uidoc.Document.Title, "DIM");
 
             // UseDebugLines=true — DetailLine вместо NewDimension (placement-дебаг).
-            var coordinator = new PlanDimensionCoordinator(logger, PlanDimensionOptions.Default with { UseDebugLines = true });
+            var coordinator = new PlanDimensionCoordinator(logger);
             DimensionResult result = coordinator.Execute(viewPlan);
 
             if (result.IsSuccess)

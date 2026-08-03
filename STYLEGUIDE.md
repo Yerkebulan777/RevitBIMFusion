@@ -15,6 +15,7 @@ Tie-breaker only — not license to neglect any.
 - Code as simple as possible while working correctly.
 - Prefer simplest solution stable across all targets: `net47`, `net48`, `net8.0-windows`.
 - No clever abstractions, unnecessary indirection, framework-specific APIs unless task requires.
+- **Prefer inline code over indirection.** Options/config `record` used from exactly one call site with values that never vary → inline as `private static readonly` (or `private const` for primitives with no branch depending on them) fields at point of use instead. Extract to a type only when a value is actually configured externally (DI, UI, caller) or varies across call sites.
 - Modern C# or .NET API not available on every target → use compatible alternative or guard with conditional compilation.
 - Stability across all supported Revit versions beats stylistic elegance.
 

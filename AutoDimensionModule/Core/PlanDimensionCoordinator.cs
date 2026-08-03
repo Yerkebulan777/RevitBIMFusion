@@ -8,7 +8,7 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Core;
 
-public sealed class PlanDimensionCoordinator(ILogger logger, PlanDimensionOptions? options = null)
+public sealed class PlanDimensionCoordinator(ILogger logger )
 {
     private static readonly BuiltInCategory[] _collectCategories =
     [
@@ -18,7 +18,9 @@ public sealed class PlanDimensionCoordinator(ILogger logger, PlanDimensionOption
         BuiltInCategory.OST_RoomSeparationLines,
     ];
 
-    private readonly PlanDimensionOptions _options = options ?? PlanDimensionOptions.Default;
+    private static readonly bool _perimeterDimensionsEnabled = false;
+    private static readonly bool _roomDimensionsEnabled = false;
+    private static readonly bool _debugLinesEnabled = true;
 
     public DimensionResult Execute(ViewPlan view)
     {
@@ -41,22 +43,32 @@ public sealed class PlanDimensionCoordinator(ILogger logger, PlanDimensionOption
             return DimensionResult.Failure("Наружные элементы периметра не найдены.");
         }
 
-        List<RoomBoundarySegment> boundaries = _options.CreateRoomDimensions
+        List<RoomBoundarySegment> boundaries = _roomDimensionsEnabled
             ? CollectRoomBoundaries(doc, view, collected)
             : [];
 
         int perimeterCreated = -1;
         int roomCreated = -1;
-        string txName = _options.TransactionName;
 
-        if (TransactionHelper.CreateTransaction(doc, txName, () =>
+        if (TransactionHelper.CreateTransaction(
+            doc,
+            (_perimeterDimensionsEnabled, _roomDimensionsEnabled, _debugLinesEnabled) switch
             {
-                if (_options.CreatePerimeterDimensions)
+                (true, true, true) => "Debug perimeter + room lines",
+                (true, true, false) => "Perimeter + room dimensions",
+                (true, false, true) => "Debug perimeter lines",
+                (true, false, false) => "Perimeter dimensions",
+                (false, _, true) => "Debug room lines",
+                _ => "Room dimensions",
+            },
+            () =>
+            {
+                if (_perimeterDimensionsEnabled)
                 {
                     perimeterCreated = CreatePerimeterDimensions(doc, view, perimeterFindResult, collected);
                 }
 
-                if (_options.CreateRoomDimensions)
+                if (_roomDimensionsEnabled)
                 {
                     roomCreated = CreateRoomDimensions(doc, view, boundaries);
                 }
@@ -81,7 +93,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger, PlanDimensionOption
 
     private int CreatePerimeterDimensions(Document doc, ViewPlan view, PerimeterFindResult perimeterFindResult, IList<Element> collected)
     {
-        if (_options.UseDebugLines)
+        if (_debugLinesEnabled)
         {
             _ = PerimeterDimensionService.DrawDebugLines(view, perimeterFindResult, collected, logger);
             return -1;
@@ -124,7 +136,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger, PlanDimensionOption
     {
         List<RoomLine> chains = RoomOffsetLineBuilder.Build(boundaries, logger);
 
-        if (_options.UseDebugLines)
+        if (_debugLinesEnabled)
         {
             _ = RoomDimensionService.DrawDebugLines(doc, view, chains, logger);
             return -1;
