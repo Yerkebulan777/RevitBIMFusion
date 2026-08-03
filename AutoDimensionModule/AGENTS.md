@@ -6,7 +6,7 @@
 
 
 
-Ribbon: exterior perimeter selection + dimension chains + room dimensions (or debug lines) on active Floor Plan.
+Ribbon: exterior perimeter selection + debug lines for perimeter and rooms on active Floor Plan.
 
 
 
@@ -18,21 +18,17 @@ Ribbon: exterior perimeter selection + dimension chains + room dimensions (or de
 
 |------|------|
 
-| `Core/PlanDimensionCoordinator.cs` | Pipeline: сбор вида (`ViewHelper.CollectVisibleElements`, шаг 0) → периметр → room-границы. Флаги (`PerimeterDimensionsEnabled`, `RoomDimensionsEnabled`, `DebugLinesEnabled`) — приватные константы вверху класса |
+| `Core/PlanDimensionCoordinator.cs` | Pipeline: сбор вида (`ViewHelper.CollectVisibleElements`, шаг 0) → периметр → room-границы → отладочные линии |
 
-| `Core/PlanDimensionThresholds.cs` | Пороги мм (flood, merge, offset, contour) |
+| `Core/DimensionThresholds.cs` | Пороги мм (flood, merge, offset, contour) |
 
 | `Services/PerimeterElementFinder.cs` | Flood-primary + topology fallback/debug |
 
 | `Services/PerimeterFindResult.cs` | Elements + `GridFloodFill` + `TopologyBuildResult` |
 
-| `Services/WallCollinearClusterer.cs` | Collinear clusters (1b) |
-
-| `Services/PerimeterDimensionService.cs` | Production dims / debug contour (1c) |
+| `Services/PerimeterDimensionService.cs` | Debug contour (1c) |
 
 | `Services/PerimeterContourBuilder.cs` | Debug-контур из topology |
-
-| `Services/DimensionChainWriter.cs` | Shared `NewDimension` loop |
 
 | `Services/RoomBoundaryCollector.cs` | Rooms + IFC finish + merge (2a–2b orchestration) |
 
@@ -46,9 +42,9 @@ Ribbon: exterior perimeter selection + dimension chains + room dimensions (or de
 
 | `Services/RoomOffsetLineBuilder.cs` | Inward offset chains (2c) |
 
-| `Services/RoomDimensionService.cs` | Room dims / debug (2d) |
+| `Services/RoomDimensionService.cs` | Room debug lines (2d) |
 
-| `Models/DimensionModels.cs` | Chain/perimeter/room records |
+| `Models/DimensionModels.cs` | Room records |
 
 | `GeometryUtils/*` | 2D topology (см. [`GeometryUtils/AGENTS.md`](../GeometryUtils/AGENTS.md)) |
 

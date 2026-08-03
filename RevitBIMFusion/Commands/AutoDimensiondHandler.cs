@@ -7,7 +7,7 @@ using RevitUtils.Commands;
 namespace RevitBIMFusion.Commands;
 
 /// <summary>
-/// Выделяет наружные периметральные элементы и расставляет размеры (периметр + помещения).
+/// Выделяет наружные периметральные элементы и рисует отладочные линии периметра и помещений.
 /// </summary>
 public sealed class AutoDimensiondHandler(ILogger<AutoDimensiondHandler> logger) : IApplicationCommandHandler
 {
@@ -25,7 +25,6 @@ public sealed class AutoDimensiondHandler(ILogger<AutoDimensiondHandler> logger)
 
             LogManager.Initialize(uidoc.Document.Title, "DIM");
 
-            // UseDebugLines=true — DetailLine вместо NewDimension (placement-дебаг).
             var coordinator = new PlanDimensionCoordinator(logger);
             DimensionResult result = coordinator.Execute(viewPlan);
 

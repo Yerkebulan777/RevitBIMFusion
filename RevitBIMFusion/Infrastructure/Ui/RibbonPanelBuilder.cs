@@ -27,7 +27,7 @@ internal static class RibbonPanelBuilder
 
         var dimensionButtonData = new PushButtonData("AutoDimension", " Auto Dimension ", assemblyLocation, typeof(AutoDimensionCommand).FullName)
         {
-            ToolTip = "Automatically dimension grids and exterior walls on the active Floor Plan view."
+            ToolTip = "Draw exterior and room debug lines on the active Floor Plan view."
         };
 
         _ = panel.AddItem(dimensionButtonData);

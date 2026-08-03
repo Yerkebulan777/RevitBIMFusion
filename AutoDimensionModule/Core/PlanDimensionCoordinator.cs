@@ -18,10 +18,6 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         BuiltInCategory.OST_RoomSeparationLines,
     ];
 
-    private static readonly bool _perimeterDimensionsEnabled = false;
-    private static readonly bool _roomDimensionsEnabled = false;
-    private static readonly bool _debugLinesEnabled = true;
-
     public DimensionResult Execute(ViewPlan view)
     {
         Document doc = view.Document;
@@ -43,27 +39,21 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
 
         List<RoomBoundarySegment> boundaries = CollectRoomBoundaries(doc, view, collected);
 
-        int perimeterCreated = -1;
-        int roomCreated = -1;
+        int perimeterDrawn = 0;
+        int roomDrawn = 0;
 
-        if (TransactionHelper.CreateTransaction(doc, "Room dimensions", () =>
+        if (TransactionHelper.CreateTransaction(doc, "Auto Dimension debug lines", () =>
             {
-                if (_perimeterDimensionsEnabled)
-                {
-                    perimeterCreated = CreatePerimeterDimensions(doc, view, perimeterFindResult, collected);
-                }
-
-                if (_roomDimensionsEnabled)
-                {
-                    roomCreated = CreateRoomDimensions(doc, view, boundaries);
-                }
+                perimeterDrawn = PerimeterDimensionService.DrawDebugLines(view, perimeterFindResult, collected, logger);
+                List<RoomLine> chains = RoomOffsetLineBuilder.Build(boundaries, logger);
+                roomDrawn = RoomDimensionService.DrawDebugLines(doc, view, chains, logger);
             },
             logger))
         {
             logger.LogInformation(
-                "=== Auto Dimension итог: периметр={Perimeter}, комнаты={Room} ===",
-                perimeterCreated >= 0 ? perimeterCreated.ToString() : "выкл",
-                roomCreated >= 0 ? roomCreated.ToString() : "выкл");
+                "=== Auto Dimension debug: периметр={Perimeter}, комнаты={Room} ===",
+                perimeterDrawn,
+                roomDrawn);
         }
 
         new UIDocument(doc).Selection.SetElementIds([.. perimeter.Select(e => e.Id)]);
@@ -73,34 +63,6 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         return DimensionResult.Success();
     }
 
-    // --- Периметр ---
-
-    private int CreatePerimeterDimensions(Document doc, ViewPlan view, PerimeterFindResult perimeterFindResult, IList<Element> collected)
-    {
-        if (_debugLinesEnabled)
-        {
-            _ = PerimeterDimensionService.DrawDebugLines(view, perimeterFindResult, collected, logger);
-            return -1;
-        }
-
-        DimensionChainWriteResult result = PerimeterDimensionService.CreateChains(
-            doc,
-            view,
-            perimeterFindResult.Elements,
-            collected,
-            perimeterFindResult.Grid,
-            logger);
-
-        if (result.Created == 0 && perimeterFindResult.Elements.Count > 0)
-        {
-            logger.LogWarning("Периметр: 0 цепочек из {PerimeterCount} элементов", perimeterFindResult.Elements.Count);
-        }
-
-        return result.Created;
-    }
-
-    // --- Внутренние линии (грани помещений) ---
-
     private List<RoomBoundarySegment> CollectRoomBoundaries(Document doc, ViewPlan view, IList<Element> collected)
     {
         _ = RoomBoundingFilter.Apply(collected, doc, logger);
@@ -108,24 +70,5 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         List<Room> rooms = RoomBoundaryCollector.GetRoomsOnLevel(view);
 
         return RoomBoundaryCollector.Collect(rooms, view, logger);
-    }
-
-    private int CreateRoomDimensions(Document doc, ViewPlan view, List<RoomBoundarySegment> boundaries)
-    {
-        List<RoomLine> chains = RoomOffsetLineBuilder.Build(boundaries, logger);
-
-        if (_debugLinesEnabled)
-        {
-            _ = RoomDimensionService.DrawDebugLines(doc, view, chains, logger);
-            return -1;
-        }
-
-        if (chains.Count == 0 && boundaries.Count > 0)
-        {
-            logger.LogWarning("Offset: 0 цепочек из {BoundaryCount} merge-сегментов", boundaries.Count);
-        }
-
-        DimensionChainWriteResult result = RoomDimensionService.CreateChains(doc, view, chains, logger);
-        return result.Created;
     }
 }
