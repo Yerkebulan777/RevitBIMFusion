@@ -30,15 +30,15 @@ public static class RoomOffsetLineBuilder
 
         List<RoomLine> perRoom = MergeLines(
             built,
-            PlanDimensionThresholds.FinishBoundaryMergeMm,
-            PlanDimensionThresholds.FinishBoundaryMergeMm,
+            DimensionThresholds.FinishBoundaryMergeMm,
+            DimensionThresholds.FinishBoundaryMergeMm,
             static (left, right) => left.Payload.Rooms[0].Id == right.Payload.Rooms[0].Id);
 
         // Удлинение перед 2c': каждая per-room-линия растёт на RoomOffsetLineExtensionMm (250 мм)
         // с обоих концов вдоль своей оси — запас, чтобы концы соседних цепочек уверенно
         // перекрывались/касались через разрыв (колонна, простенок), не полагаясь только на
         // gap-порог AlongConnected.
-        List<RoomLine> extended = ExtendAlong(perRoom, PlanDimensionThresholds.RoomOffsetLineExtensionMm);
+        List<RoomLine> extended = ExtendAlong(perRoom, DimensionThresholds.RoomOffsetLineExtensionMm);
 
         // Шаг 2c': сквозной merge поверх удлинённых per-room-линий — параллельные offset-линии
         // СОСЕДНИХ помещений (напр. общий коридор, разбитый колоннами) объединяются в одну
@@ -48,8 +48,8 @@ public static class RoomOffsetLineBuilder
         // Face.Intersect у части refs. Gap вдоль оси — RoomCrossMergeGapMm (500 мм) — добирает
         // остаток разрыва сверх удлинения. canMergeExtra = null — ограничения на комнату нет.
         List<RoomLine> chains = MergeLines(extended,
-            PlanDimensionThresholds.FinishBoundaryMergeMm,
-            PlanDimensionThresholds.RoomCrossMergeGapMm,
+            DimensionThresholds.FinishBoundaryMergeMm,
+            DimensionThresholds.RoomCrossMergeGapMm,
             null);
 
         logger?.LogInformation(
@@ -59,8 +59,8 @@ public static class RoomOffsetLineBuilder
             boundaries.Count,
             built.Count,
             perRoom.Count,
-            PlanDimensionThresholds.RoomOffsetLineExtensionMm,
-            PlanDimensionThresholds.RoomCrossMergeGapMm);
+            DimensionThresholds.RoomOffsetLineExtensionMm,
+            DimensionThresholds.RoomCrossMergeGapMm);
 
         if (chains.Count == 0 && boundaries.Count > 0)
         {
@@ -157,11 +157,11 @@ public static class RoomOffsetLineBuilder
             finish,
             boundary.Room,
             logger,
-            PlanDimensionThresholds.RoomInteriorStepMm,
-            PlanDimensionThresholds.RoomPolygonProbeMm);
+            DimensionThresholds.RoomInteriorStepMm,
+            DimensionThresholds.RoomPolygonProbeMm);
 
         double roomAreaM2 = UnitManager.FootSqToMeterSq(boundary.Room.Area);
-        double offsetMm = PlanDimensionThresholds.ResolveRoomOffsetMm(roomAreaM2);
+        double offsetMm = DimensionThresholds.ResolveRoomOffsetMm(roomAreaM2);
         double offsetDistance = UnitManager.MmToFoot(offsetMm);
 
         XYZ direction = VectorHelper.CanonicalGridDirection(delta);

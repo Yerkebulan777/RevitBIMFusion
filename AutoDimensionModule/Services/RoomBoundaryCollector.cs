@@ -21,7 +21,7 @@ public static class RoomBoundaryCollector
     };
 
     private static readonly double _elementMatchTolerance =
-        UnitManager.MmToFoot(PlanDimensionThresholds.ElementMatchToleranceMm);
+        UnitManager.MmToFoot(DimensionThresholds.ElementMatchToleranceMm);
 
     public static List<Room> GetRoomsOnLevel(ViewPlan view)
     {

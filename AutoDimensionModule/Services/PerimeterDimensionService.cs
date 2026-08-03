@@ -291,9 +291,9 @@ public static class PerimeterDimensionService
 
         View view = context.View;
         Document doc = view.Document;
-        double endpointGap = UnitManager.MmToFoot(PlanDimensionThresholds.EndpointGapMm);
-        double probeInset = UnitManager.MmToFoot(PlanDimensionThresholds.EndCapProbeInsetMm);
-        double rayMargin = UnitManager.MmToFoot(PlanDimensionThresholds.EndCapRayMarginMm);
+        double endpointGap = UnitManager.MmToFoot(DimensionThresholds.EndpointGapMm);
+        double probeInset = UnitManager.MmToFoot(DimensionThresholds.EndCapProbeInsetMm);
+        double rayMargin = UnitManager.MmToFoot(DimensionThresholds.EndCapRayMarginMm);
         var entries = new List<(Reference Reference, double Projection, ElementId WallId)>();
         double outwardExtent = double.MinValue;
         double alongMin = double.MaxValue;
@@ -408,7 +408,7 @@ public static class PerimeterDimensionService
             return false;
         }
 
-        double offset = UnitManager.MmToFoot(PlanDimensionThresholds.PerimeterOffsetMm);
+        double offset = UnitManager.MmToFoot(DimensionThresholds.PerimeterOffsetMm);
         double padding = endpointGap;
         double span = alongMax - alongMin;
         double alongMid = (alongMin + alongMax) / 2.0;

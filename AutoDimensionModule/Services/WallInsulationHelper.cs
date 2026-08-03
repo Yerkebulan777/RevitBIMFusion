@@ -6,8 +6,8 @@ namespace AutoDimensionModule.Services;
 
 /// <summary>
 /// Стена-утеплитель: толщина в окне
-/// [<see cref="PlanDimensionThresholds.InsulationWallMinWidthMm"/>,
-/// <see cref="PlanDimensionThresholds.InsulationWallMaxWidthMm"/>]
+/// [<see cref="DimensionThresholds.InsulationWallMinWidthMm"/>,
+/// <see cref="DimensionThresholds.InsulationWallMaxWidthMm"/>]
 /// и слой <see cref="MaterialFunctionAssignment.Insulation"/>
 /// (в UI: Теплоизоляция / Воздушный зазор).
 /// </summary>
@@ -17,8 +17,8 @@ public static class WallInsulationHelper
     {
         double widthMm = UnitManager.FootToMm(wall.Width);
 
-        if (widthMm is < PlanDimensionThresholds.InsulationWallMinWidthMm
-            or > PlanDimensionThresholds.InsulationWallMaxWidthMm)
+        if (widthMm is < DimensionThresholds.InsulationWallMinWidthMm
+            or > DimensionThresholds.InsulationWallMaxWidthMm)
         {
             return false;
         }

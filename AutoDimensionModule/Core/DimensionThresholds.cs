@@ -5,7 +5,7 @@ namespace AutoDimensionModule.Core;
 /// Единственное место всех числовых порогов конвейера — см. группировку по шагам
 /// <see href="../../Docs/AutoDimension.md">Docs/AutoDimension.md</see>.
 /// </summary>
-public static class PlanDimensionThresholds
+public static class DimensionThresholds
 {
     // ── Шаг 1 — наружный периметр (flood-fill) ─────────────────────────────
 

@@ -8,7 +8,7 @@ namespace AutoDimensionModule.Services;
 
 /// <summary>
 /// Группирует стены периметра в коллинеарные сегменты для dimension:
-/// сортировка вдоль оси, обрыв при |Δperp| наружной грани &gt; <see cref="PlanDimensionThresholds.PerimeterFacadeToleranceMm"/>.
+/// сортировка вдоль оси, обрыв при |Δperp| наружной грани &gt; <see cref="DimensionThresholds.PerimeterFacadeToleranceMm"/>.
 /// </summary>
 public static class WallCollinearClusterer
 {
@@ -56,8 +56,8 @@ public static class WallCollinearClusterer
             }
         }
 
-        double facadeTolerance = UnitManager.MmToFoot(PlanDimensionThresholds.PerimeterFacadeToleranceMm);
-        double alongGapThreshold = UnitManager.MmToFoot(PlanDimensionThresholds.PerimeterCollinearGapMm);
+        double facadeTolerance = UnitManager.MmToFoot(DimensionThresholds.PerimeterFacadeToleranceMm);
+        double alongGapThreshold = UnitManager.MmToFoot(DimensionThresholds.PerimeterCollinearGapMm);
         List<(XYZ Direction, List<Element> Elements)> result = [];
         int linearWallCount = directionGroups.Sum(group => group.Group.Count);
 

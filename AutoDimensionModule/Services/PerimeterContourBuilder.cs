@@ -35,7 +35,7 @@ internal static class PerimeterContourBuilder
                 ContourGeometry.None);
         }
 
-        double vertexTolerance = UnitManager.MmToFoot(PlanDimensionThresholds.ContourVertexMergeMm);
+        double vertexTolerance = UnitManager.MmToFoot(DimensionThresholds.ContourVertexMergeMm);
         var wallsById = allWalls.ToDictionary(wall => PerimeterElementFinder.GetRawElementId(wall.Id));
         (List<Line> facadeContour, int axisFallbacks) = BuildFacadeContour(
             topology.ExteriorCycle,

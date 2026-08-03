@@ -12,7 +12,7 @@ namespace AutoDimensionModule.Services;
 /// </summary>
 public static class RoomDimensionService
 {
-    private static readonly double _endpointGap = UnitManager.MmToFoot(PlanDimensionThresholds.EndpointGapMm);
+    private static readonly double _endpointGap = UnitManager.MmToFoot(DimensionThresholds.EndpointGapMm);
 
     private static readonly SpatialElementBoundaryOptions _boundaryOptions = new()
     {

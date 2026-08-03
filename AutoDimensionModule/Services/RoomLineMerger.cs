@@ -26,8 +26,8 @@ public static class RoomLineMerger
                     segment.Segment,
                     segment.Room,
                     logger,
-                    PlanDimensionThresholds.RoomInteriorStepMm,
-                    PlanDimensionThresholds.RoomPolygonProbeMm);
+                    DimensionThresholds.RoomInteriorStepMm,
+                    DimensionThresholds.RoomPolygonProbeMm);
 
                 return ParallelLineMerger.CreateSegment(segment.Segment, inwardNormal, segment);
             })
@@ -35,8 +35,8 @@ public static class RoomLineMerger
 
         List<MergedLineGroup<RoomBoundarySegment>> groups = ParallelLineMerger.Merge(
             mergeable,
-            PlanDimensionThresholds.FinishBoundaryMergeMm,
-            PlanDimensionThresholds.FinishBoundaryMergeMm,
+            DimensionThresholds.FinishBoundaryMergeMm,
+            DimensionThresholds.FinishBoundaryMergeMm,
             static (left, right) => left.Payload.Room.Id == right.Payload.Room.Id);
 
         if (groups.Count < segments.Count)
@@ -45,7 +45,7 @@ public static class RoomLineMerger
                 "Merge finish-границ: {RawCount} → {MergedCount} (порог {ThresholdMm} мм)",
                 segments.Count,
                 groups.Count,
-                PlanDimensionThresholds.FinishBoundaryMergeMm);
+                DimensionThresholds.FinishBoundaryMergeMm);
         }
 
         return groups;

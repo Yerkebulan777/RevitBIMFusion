@@ -7,7 +7,7 @@ namespace AutoDimensionModule.Services;
 
 /// <summary>
 /// Шаг 1.5: фильтрация Room Bounding стен по толщине до просчёта границ помещений.
-/// &lt; <see cref="PlanDimensionThresholds.RoomBoundingWallMinWidthMm"/> — off;
+/// &lt; <see cref="DimensionThresholds.RoomBoundingWallMinWidthMm"/> — off;
 /// &gt; порога — on; ≈ порога — не трогать.
 /// Утеплитель (<see cref="WallInsulationHelper"/>) — всегда on.
 /// Витражи (WallKind.Curtain) не трогаются.
@@ -15,13 +15,12 @@ namespace AutoDimensionModule.Services;
 /// </summary>
 public static class RoomBoundingFilter
 {
-    private static readonly double _minWidthFoot =
-        UnitManager.MmToFoot(PlanDimensionThresholds.RoomBoundingWallMinWidthMm);
+    private static readonly double _minWidthFoot = UnitManager.MmToFoot(DimensionThresholds.RoomBoundingWallMinWidthMm);
+    private static readonly double _widthEqualityToleranceFoot = UnitManager.MmToFoot(DimensionThresholds.WallWidthEqualityToleranceMm);
 
-    private static readonly double _widthEqualityToleranceFoot =
-        UnitManager.MmToFoot(PlanDimensionThresholds.WallWidthEqualityToleranceMm);
-
-    /// <summary>Меняет WALL_ATTR_ROOM_BOUNDING по толщине. Возвращает число изменённых стен.</summary>
+    /// <summary>
+    /// Меняет WALL_ATTR_ROOM_BOUNDING по толщине. Возвращает число изменённых стен.
+    /// </summary>
     public static int Apply(IEnumerable<Element> elements, Document doc, ILogger? logger = null)
     {
         int thick = 0;
@@ -113,7 +112,7 @@ public static class RoomBoundingFilter
             "утеплитель {Insulation}, ≈порог {ExactThreshold} skip), без изменений {Unchanged}, витражей {Curtain} (skip)",
             changed,
             thick,
-            PlanDimensionThresholds.RoomBoundingWallMinWidthMm,
+            DimensionThresholds.RoomBoundingWallMinWidthMm,
             thin,
             insulation,
             exactThreshold,

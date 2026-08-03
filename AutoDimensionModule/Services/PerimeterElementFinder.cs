@@ -8,10 +8,10 @@ namespace AutoDimensionModule.Services;
 
 public static class PerimeterElementFinder
 {
-    private static readonly double _margin = UnitManager.MmToFoot(PlanDimensionThresholds.PerimeterGridMarginMm);
-    private static readonly double _gridCellSize = UnitManager.MmToFoot(PlanDimensionThresholds.PerimeterGridCellMm);
-    private static readonly double _minFacadeLength = UnitManager.MmToFoot(PlanDimensionThresholds.PerimeterMinFacadeLengthMm);
-    private const double _minFacadeRatio = PlanDimensionThresholds.PerimeterFacadeRatio;
+    private static readonly double _margin = UnitManager.MmToFoot(DimensionThresholds.PerimeterGridMarginMm);
+    private static readonly double _gridCellSize = UnitManager.MmToFoot(DimensionThresholds.PerimeterGridCellMm);
+    private static readonly double _minFacadeLength = UnitManager.MmToFoot(DimensionThresholds.PerimeterMinFacadeLengthMm);
+    private const double _minFacadeRatio = DimensionThresholds.PerimeterFacadeRatio;
 
     /// <summary>
     /// След элемента. Для стен/кривых — отрезок оси + полу-толщина.
@@ -285,8 +285,8 @@ public static class PerimeterElementFinder
         }
 
         var options = new TopologyBuildOptions(
-            UnitManager.MmToFoot(PlanDimensionThresholds.ContourVertexMergeMm),
-            UnitManager.MmToFoot(PlanDimensionThresholds.ContourGapBridgeMm),
+            UnitManager.MmToFoot(DimensionThresholds.ContourVertexMergeMm),
+            UnitManager.MmToFoot(DimensionThresholds.ContourGapBridgeMm),
             grid.CellSize);
         return TopologyBuilder.Build(
             inputs,

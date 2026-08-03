@@ -13,13 +13,13 @@ namespace AutoDimensionModule.Services;
 public static class RoomBoundaryPostFilter
 {
     private static readonly double _minMergedBoundaryLength =
-        UnitManager.MmToFoot(PlanDimensionThresholds.MinMergedBoundaryMm);
+        UnitManager.MmToFoot(DimensionThresholds.MinMergedBoundaryMm);
 
     private static readonly double _thinWallMaxWidthFoot =
-        UnitManager.MmToFoot(PlanDimensionThresholds.RoomBoundingWallMinWidthMm);
+        UnitManager.MmToFoot(DimensionThresholds.RoomBoundingWallMinWidthMm);
 
     private static readonly double _sharedLengthTolerance =
-        UnitManager.MmToFoot(PlanDimensionThresholds.SharedBoundaryLengthToleranceMm);
+        UnitManager.MmToFoot(DimensionThresholds.SharedBoundaryLengthToleranceMm);
 
     public sealed record Result(
         IReadOnlyList<RoomBoundarySegment> Segments,
@@ -69,7 +69,7 @@ public static class RoomBoundaryPostFilter
                     segment.Room.Number,
                     segment.Room.Id,
                     UnitManager.FootToMm(segment.Segment.Length),
-                    PlanDimensionThresholds.MinMergedBoundaryMm);
+                    DimensionThresholds.MinMergedBoundaryMm);
                 continue;
             }
 
@@ -86,7 +86,7 @@ public static class RoomBoundaryPostFilter
                 continue;
             }
 
-            if (UnitManager.FootSqToMeterSq(segment.Room.Area) < PlanDimensionThresholds.SmallRoomAreaM2
+            if (UnitManager.FootSqToMeterSq(segment.Room.Area) < DimensionThresholds.SmallRoomAreaM2
                 && TryFindMatchingOppositeSide(byBoundaryElement, segment) is { } twin)
             {
                 filteredSharedSmall++;
@@ -119,7 +119,7 @@ public static class RoomBoundaryPostFilter
 
     /// <summary>
     /// Линия той же стены со стороны другого помещения, длина которой совпадает
-    /// в пределах <see cref="PlanDimensionThresholds.SharedBoundaryLengthToleranceMm"/>.
+    /// в пределах <see cref="DimensionThresholds.SharedBoundaryLengthToleranceMm"/>.
     /// Разные длины — граница малого помещения несёт свою информацию, её оставляем.
     /// </summary>
     private static RoomBoundarySegment? TryFindMatchingOppositeSide(
