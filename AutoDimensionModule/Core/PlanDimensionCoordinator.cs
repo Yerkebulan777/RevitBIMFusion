@@ -92,7 +92,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger, PlanDimensionOption
 
                     if (_options.CreateRoomDimensions)
                     {
-                        List<RoomMergedLine> chains = RoomOffsetLineBuilder.Build(boundaries, logger);
+                        List<RoomLine> chains = RoomOffsetLineBuilder.Build(boundaries, logger);
 
                         if (_options.UseDebugLines)
                         {

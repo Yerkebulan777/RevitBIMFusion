@@ -11,24 +11,24 @@ namespace AutoDimensionModule.Services;
 /// <summary>
 /// Смещение finish-линий внутрь помещения после merge в RoomBoundaryCollector, затем повторная
 /// группировка offset-линий: сперва в пределах одной комнаты (2c), затем сквозной cross-room merge
-/// поверх результата (2c') через ParallelLineMerger. После 2c' <see cref="RoomMergedLine.Rooms"/>
+/// поверх результата (2c') через ParallelLineMerger. После 2c' <see cref="RoomLine.Rooms"/>
 /// может содержать несколько помещений.
 /// </summary>
 public static class RoomOffsetLineBuilder
 {
-    public static List<RoomMergedLine> Build(IReadOnlyList<RoomBoundarySegment> boundaries, ILogger? logger = null)
+    public static List<RoomLine> Build(IReadOnlyList<RoomBoundarySegment> boundaries, ILogger? logger = null)
     {
-        var built = new List<RoomMergedLine>(boundaries.Count);
+        var built = new List<RoomLine>(boundaries.Count);
 
         foreach (RoomBoundarySegment boundary in boundaries)
         {
-            if (TryBuildMergedOffsetLine(boundary, logger, out RoomMergedLine? chain))
+            if (TryBuildMergedOffsetLine(boundary, logger, out RoomLine? chain))
             {
                 built.Add(chain);
             }
         }
 
-        List<RoomMergedLine> perRoom = MergeLines(
+        List<RoomLine> perRoom = MergeLines(
             built,
             PlanDimensionThresholds.FinishBoundaryMergeMm,
             PlanDimensionThresholds.FinishBoundaryMergeMm,
@@ -38,7 +38,7 @@ public static class RoomOffsetLineBuilder
         // с обоих концов вдоль своей оси — запас, чтобы концы соседних цепочек уверенно
         // перекрывались/касались через разрыв (колонна, простенок), не полагаясь только на
         // gap-порог AlongConnected.
-        List<RoomMergedLine> extended = ExtendAlong(perRoom, PlanDimensionThresholds.RoomOffsetLineExtensionMm);
+        List<RoomLine> extended = ExtendAlong(perRoom, PlanDimensionThresholds.RoomOffsetLineExtensionMm);
 
         // Шаг 2c': сквозной merge поверх удлинённых per-room-линий — параллельные offset-линии
         // СОСЕДНИХ помещений (напр. общий коридор, разбитый колоннами) объединяются в одну
@@ -47,7 +47,7 @@ public static class RoomOffsetLineBuilder
         // до 450 мм) увело бы линию на добрую сотню миллиметров от реальной грани стены и рвало
         // Face.Intersect у части refs. Gap вдоль оси — RoomCrossMergeGapMm (500 мм) — добирает
         // остаток разрыва сверх удлинения. canMergeExtra = null — ограничения на комнату нет.
-        List<RoomMergedLine> chains = MergeLines(extended,
+        List<RoomLine> chains = MergeLines(extended,
             PlanDimensionThresholds.FinishBoundaryMergeMm,
             PlanDimensionThresholds.RoomCrossMergeGapMm,
             null);
@@ -86,27 +86,27 @@ public static class RoomOffsetLineBuilder
     /// не только первой — иначе шаг 2c' (canMergeExtra=null, cross-room) терял бы соседние
     /// помещения, слитые в общую цепочку.
     /// </summary>
-    private static List<RoomMergedLine> MergeLines(
-        List<RoomMergedLine> lines,
+    private static List<RoomLine> MergeLines(
+        List<RoomLine> lines,
         double perpThresholdMm,
         double gapThresholdMm,
-        Func<MergeableLineSegment<RoomMergedLine>, MergeableLineSegment<RoomMergedLine>, bool>? canMergeExtra)
+        Func<MergeableLineSegment<RoomLine>, MergeableLineSegment<RoomLine>, bool>? canMergeExtra)
     {
         if (lines.Count == 0)
         {
             return [];
         }
 
-        List<MergeableLineSegment<RoomMergedLine>> mergeable = [.. lines.Select(line =>
+        List<MergeableLineSegment<RoomLine>> mergeable = [.. lines.Select(line =>
             ParallelLineMerger.CreateSegment(BuildOffsetLine(line), line.InwardNormal, line))];
 
-        List<MergedLineGroup<RoomMergedLine>> groups = ParallelLineMerger.Merge(
+        List<MergedLineGroup<RoomLine>> groups = ParallelLineMerger.Merge(
             mergeable,
             perpThresholdMm,
             gapThresholdMm,
             canMergeExtra);
 
-        return [.. groups.Select(group => new RoomMergedLine(
+        return [.. groups.Select(group => new RoomLine(
             group.Direction,
             group.Perpendicular,
             group.MergedPerpOffset,
@@ -117,12 +117,12 @@ public static class RoomOffsetLineBuilder
     }
 
 
-    private static List<Room> MergeRooms(IReadOnlyList<RoomMergedLine> payloads) =>
+    private static List<Room> MergeRooms(IReadOnlyList<RoomLine> payloads) =>
         [.. payloads.SelectMany(static payload => payload.Rooms).GroupBy(static room => room.Id).Select(static group => group.First())];
 
 
     /// <summary>Растягивает каждую линию на extensionMm с обоих концов вдоль Direction.</summary>
-    private static List<RoomMergedLine> ExtendAlong(List<RoomMergedLine> lines, double extensionMm)
+    private static List<RoomLine> ExtendAlong(List<RoomLine> lines, double extensionMm)
     {
         double extension = UnitManager.MmToFoot(extensionMm);
 
@@ -134,7 +134,7 @@ public static class RoomOffsetLineBuilder
     }
 
 
-    private static Line BuildOffsetLine(RoomMergedLine line)
+    private static Line BuildOffsetLine(RoomLine line)
     {
         XYZ start = (line.Direction * line.AlongMin) + (line.InwardNormal * line.MergedPerpOffset);
         XYZ end = (line.Direction * line.AlongMax) + (line.InwardNormal * line.MergedPerpOffset);
@@ -143,7 +143,7 @@ public static class RoomOffsetLineBuilder
     }
 
 
-    private static bool TryBuildMergedOffsetLine(RoomBoundarySegment boundary, ILogger? logger, out RoomMergedLine chain)
+    private static bool TryBuildMergedOffsetLine(RoomBoundarySegment boundary, ILogger? logger, out RoomLine chain)
     {
         chain = null!;
 
@@ -178,7 +178,7 @@ public static class RoomOffsetLineBuilder
         double alongMin = Math.Min(alongStart, alongEnd);
         double alongMax = Math.Max(alongStart, alongEnd);
 
-        chain = new RoomMergedLine(
+        chain = new RoomLine(
             direction,
             inwardNormal,
             perpOffset,

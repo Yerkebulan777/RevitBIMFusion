@@ -22,7 +22,7 @@ public static class RoomDimensionService
     public static DimensionChainWriteResult CreateChains(
         Document doc,
         View view,
-        IReadOnlyList<RoomMergedLine> mergedLines,
+        IReadOnlyList<RoomLine> mergedLines,
         ILogger? logger = null)
     {
         var evaluations = new List<DimensionChainEvaluation>(mergedLines.Count);
@@ -43,7 +43,7 @@ public static class RoomDimensionService
     /// Отладка размещения: рисует DimensionLine каждой цепочки DetailLine с цветом по помещению;
     /// цепочки, слитые cross-room merge (2c', Rooms.Count &gt; 1) — единым <see cref="PlanDebugLineHelper.MergedRoomColor"/>.
     /// </summary>
-    public static int DrawDebugLines(Document doc, View view, IReadOnlyList<RoomMergedLine> chains, ILogger? logger = null)
+    public static int DrawDebugLines(Document doc, View view, IReadOnlyList<RoomLine> chains, ILogger? logger = null)
     {
         logger?.LogInformation("Шаг 2d debug: линии размещения, цепочек={Total}", chains.Count);
 
@@ -53,7 +53,7 @@ public static class RoomDimensionService
 
         for (int index = 0; index < chains.Count; index++)
         {
-            RoomMergedLine chain = chains[index];
+            RoomLine chain = chains[index];
 
             if (!TryBuildDimensionLine(view, chain, out Line dimLine))
             {
@@ -91,11 +91,11 @@ public static class RoomDimensionService
     }
 
 
-    private static Dictionary<ElementId, int> BuildRoomOrder(IReadOnlyList<RoomMergedLine> chains)
+    private static Dictionary<ElementId, int> BuildRoomOrder(IReadOnlyList<RoomLine> chains)
     {
         var roomOrder = new Dictionary<ElementId, int>();
 
-        foreach (RoomMergedLine chain in chains)
+        foreach (RoomLine chain in chains)
         {
             if (chain.Rooms.Count == 0)
             {
@@ -117,7 +117,7 @@ public static class RoomDimensionService
     public static DimensionChainEvaluation EvaluateChain(
         Document doc,
         View view,
-        RoomMergedLine mergedLine,
+        RoomLine mergedLine,
         int chainIndex,
         ILogger? logger)
     {
@@ -141,7 +141,7 @@ public static class RoomDimensionService
     }
 
 
-    private static void LogChainSummary(int chainIndex, RoomMergedLine mergedLine, double lengthMm, int refCount, ILogger? logger)
+    private static void LogChainSummary(int chainIndex, RoomLine mergedLine, double lengthMm, int refCount, ILogger? logger)
     {
         logger?.LogInformation(
             "Цепочка #{Index}: L={LengthMm:F0} mm, refs={Refs}, segs={Segs}, rooms={Rooms}, perp={PerpMm:F0} mm",
@@ -155,7 +155,7 @@ public static class RoomDimensionService
 
 
     /// <summary>Восстанавливает мировую линию из (along, perp) базиса direction × inwardNormal.</summary>
-    public static bool TryBuildDimensionLine(View view, RoomMergedLine mergedLine, out Line dimLine)
+    public static bool TryBuildDimensionLine(View view, RoomLine mergedLine, out Line dimLine)
     {
         dimLine = null!;
 
@@ -184,7 +184,7 @@ public static class RoomDimensionService
     }
 
 
-    private static ReferenceArray CollectReferences(Document doc, RoomMergedLine mergedLine, ILogger? logger)
+    private static ReferenceArray CollectReferences(Document doc, RoomLine mergedLine, ILogger? logger)
     {
         var entries = new List<(Reference Reference, double Projection)>();
         var seenWalls = new HashSet<ElementId>();
@@ -209,7 +209,7 @@ public static class RoomDimensionService
 
     private static int AddPerpendicularWallReferences(
         Document doc,
-        RoomMergedLine mergedLine,
+        RoomLine mergedLine,
         XYZ direction,
         List<(Reference Reference, double Projection)> entries,
         HashSet<ElementId> seenWalls,

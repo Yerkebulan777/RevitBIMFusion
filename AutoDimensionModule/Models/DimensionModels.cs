@@ -28,7 +28,9 @@ public sealed record DimensionChainWriteResult(
     int SkippedDegenerate,
     int SkippedInvalidRefs = 0);
 
-/// <summary>Контекст одной цепочки периметра: вид, ось сегмента, центроид, сетка «снаружи», индекс, логгер.</summary>
+/// <summary>
+/// Контекст одной цепочки периметра: вид, ось сегмента, центроид, сетка «снаружи», индекс, логгер.
+/// </summary>
 public sealed record PerimeterChainContext(
     View View,
     XYZ WallAxis,
@@ -37,7 +39,9 @@ public sealed record PerimeterChainContext(
     int Index,
     ILogger? Logger);
 
-/// <summary>Сводка пропусков на этапе кластеризации периметра (шаг 1b).</summary>
+/// <summary>
+/// Сводка пропусков на этапе кластеризации периметра (шаг 1b).
+/// </summary>
 public sealed class PerimeterClusterSkipStats
 {
     public int NotWall { get; set; }
@@ -61,14 +65,11 @@ public sealed class PerimeterDimensionSkipStats
 
     public int ApiFailed { get; set; }
 
-    public int Total =>
-        SingleWallCluster + FewReferences + ApiFailed;
+    public int Total => SingleWallCluster + FewReferences + ApiFailed;
 }
 
 /// <summary>Объединённая Info-сводка пропусков периметра.</summary>
-public sealed record PerimeterSkipSummary(
-    PerimeterClusterSkipStats Cluster,
-    PerimeterDimensionSkipStats Dimension)
+public sealed record PerimeterSkipSummary(PerimeterClusterSkipStats Cluster, PerimeterDimensionSkipStats Dimension)
 {
     public int Total => Cluster.Total + Dimension.Total;
 }
@@ -77,7 +78,7 @@ public sealed record RoomBoundarySegment(Room Room, ElementId BoundaryElementId,
 
 public sealed record BoundarySegmentRef(Room Room, ElementId BoundaryElementId, Line Segment);
 
-public sealed record RoomMergedLine(
+public sealed record RoomLine(
     XYZ Direction,
     XYZ InwardNormal,
     double MergedPerpOffset,
