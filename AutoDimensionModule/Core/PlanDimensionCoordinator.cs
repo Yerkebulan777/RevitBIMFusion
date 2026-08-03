@@ -8,7 +8,7 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Core;
 
-public sealed class PlanDimensionCoordinator(ILogger logger )
+public sealed class PlanDimensionCoordinator(ILogger logger)
 {
     private static readonly BuiltInCategory[] _collectCategories =
     [
@@ -43,25 +43,12 @@ public sealed class PlanDimensionCoordinator(ILogger logger )
             return DimensionResult.Failure("Наружные элементы периметра не найдены.");
         }
 
-        List<RoomBoundarySegment> boundaries = _roomDimensionsEnabled
-            ? CollectRoomBoundaries(doc, view, collected)
-            : [];
+        List<RoomBoundarySegment> boundaries = CollectRoomBoundaries(doc, view, collected);
 
         int perimeterCreated = -1;
         int roomCreated = -1;
 
-        if (TransactionHelper.CreateTransaction(
-            doc,
-            (_perimeterDimensionsEnabled, _roomDimensionsEnabled, _debugLinesEnabled) switch
-            {
-                (true, true, true) => "Debug perimeter + room lines",
-                (true, true, false) => "Perimeter + room dimensions",
-                (true, false, true) => "Debug perimeter lines",
-                (true, false, false) => "Perimeter dimensions",
-                (false, _, true) => "Debug room lines",
-                _ => "Room dimensions",
-            },
-            () =>
+        if (TransactionHelper.CreateTransaction(doc, "Room dimensions", () =>
             {
                 if (_perimeterDimensionsEnabled)
                 {
