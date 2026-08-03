@@ -47,8 +47,7 @@ public static class RoomOffsetLineBuilder
         // до 450 мм) увело бы линию на добрую сотню миллиметров от реальной грани стены и рвало
         // Face.Intersect у части refs. Gap вдоль оси — RoomCrossMergeGapMm (500 мм) — добирает
         // остаток разрыва сверх удлинения. canMergeExtra = null — ограничения на комнату нет.
-        List<RoomMergedLine> chains = MergeLines(
-            extended,
+        List<RoomMergedLine> chains = MergeLines(extended,
             PlanDimensionThresholds.FinishBoundaryMergeMm,
             PlanDimensionThresholds.RoomCrossMergeGapMm,
             null);
