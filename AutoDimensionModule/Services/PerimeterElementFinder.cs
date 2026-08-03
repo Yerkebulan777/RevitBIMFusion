@@ -236,6 +236,7 @@ public static class PerimeterElementFinder
 
         return WallContourSegmentMerger.MergeCollinearOverlapping(
             segments,
+            UnitManager.MmToFoot(DimensionThresholds.PerimeterFacadeToleranceMm),
             UnitManager.MmToFoot(DimensionThresholds.ContourVertexMergeMm),
             1e-9);
     }
