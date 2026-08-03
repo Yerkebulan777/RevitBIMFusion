@@ -48,27 +48,25 @@ public sealed class PlanDimensionCoordinator(ILogger logger, PlanDimensionOption
         int roomCreated = -1;
         string txName = _options.TransactionName;
 
-        if (!TransactionHelper.CreateTransaction(doc, txName, () =>
+        if (TransactionHelper.CreateTransaction(doc, txName, () =>
+            {
+                if (_options.CreatePerimeterDimensions)
                 {
-                    if (_options.CreatePerimeterDimensions)
-                    {
-                        perimeterCreated = CreatePerimeterDimensions(doc, view, perimeterFindResult, collected);
-                    }
+                    perimeterCreated = CreatePerimeterDimensions(doc, view, perimeterFindResult, collected);
+                }
 
-                    if (_options.CreateRoomDimensions)
-                    {
-                        roomCreated = CreateRoomDimensions(doc, view, boundaries);
-                    }
-                },
-                logger))
+                if (_options.CreateRoomDimensions)
+                {
+                    roomCreated = CreateRoomDimensions(doc, view, boundaries);
+                }
+            },
+            logger))
         {
-            logger.LogWarning("Транзакция «{TxName}» не выполнена", txName);
+            logger.LogInformation(
+                "=== Auto Dimension итог: периметр={Perimeter}, комнаты={Room} ===",
+                perimeterCreated >= 0 ? perimeterCreated.ToString() : "выкл",
+                roomCreated >= 0 ? roomCreated.ToString() : "выкл");
         }
-
-        logger.LogInformation(
-            "=== Auto Dimension итог: периметр={Perimeter}, комнаты={Room} ===",
-            perimeterCreated >= 0 ? perimeterCreated.ToString() : "выкл",
-            roomCreated >= 0 ? roomCreated.ToString() : "выкл");
 
         new UIDocument(doc).Selection.SetElementIds([.. perimeter.Select(e => e.Id)]);
         logger.LogInformation("Выделено периметра: {Count}", perimeter.Count);
