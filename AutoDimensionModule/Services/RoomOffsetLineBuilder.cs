@@ -86,19 +86,14 @@ public static class RoomOffsetLineBuilder
     /// не только первой — иначе шаг 2c' (canMergeExtra=null, cross-room) терял бы соседние
     /// помещения, слитые в общую цепочку.
     /// </summary>
-    private static List<RoomLine> MergeLines(
-        List<RoomLine> lines,
-        double perpThresholdMm,
-        double gapThresholdMm,
-        Func<MergeableLineSegment<RoomLine>, MergeableLineSegment<RoomLine>, bool>? canMergeExtra)
+    private static List<RoomLine> MergeLines(List<RoomLine> lines, double perpThresholdMm, double gapThresholdMm, Func<MergeableLineSegment<RoomLine>, MergeableLineSegment<RoomLine>, bool>? canMergeExtra)
     {
         if (lines.Count == 0)
         {
             return [];
         }
 
-        List<MergeableLineSegment<RoomLine>> mergeable = [.. lines.Select(line =>
-            ParallelLineMerger.CreateSegment(BuildOffsetLine(line), line.InwardNormal, line))];
+        List<MergeableLineSegment<RoomLine>> mergeable = [.. lines.Select(line => ParallelLineMerger.CreateSegment(BuildOffsetLine(line), line.InwardNormal, line))];
 
         List<MergedLineGroup<RoomLine>> groups = ParallelLineMerger.Merge(
             mergeable,
@@ -117,11 +112,12 @@ public static class RoomOffsetLineBuilder
     }
 
 
-    private static List<Room> MergeRooms(IReadOnlyList<RoomLine> payloads) =>
-        [.. payloads.SelectMany(static payload => payload.Rooms).GroupBy(static room => room.Id).Select(static group => group.First())];
+    private static List<Room> MergeRooms(IReadOnlyList<RoomLine> payloads) => [.. payloads.SelectMany(static payload => payload.Rooms).GroupBy(static room => room.Id).Select(static group => group.First())];
 
 
-    /// <summary>Растягивает каждую линию на extensionMm с обоих концов вдоль Direction.</summary>
+    /// <summary>
+    /// Растягивает каждую линию на extensionMm с обоих концов вдоль Direction.
+    /// </summary>
     private static List<RoomLine> ExtendAlong(List<RoomLine> lines, double extensionMm)
     {
         double extension = UnitManager.MmToFoot(extensionMm);

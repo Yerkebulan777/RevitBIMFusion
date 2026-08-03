@@ -142,22 +142,6 @@ public static class ParallelLineMerger
     }
 
     /// <summary>
-    /// Объединяет параллельные отрезки с одинаковым порогом Δperp и gap.
-    /// </summary>
-    public static List<MergedLineGroup<T>> MergeTowardRoomSide<T>(
-        IReadOnlyList<MergeableLineSegment<T>> segments,
-        double mergeThresholdMm,
-        RoomSideMergeOptions<T> roomSide,
-        Func<MergeableLineSegment<T>, MergeableLineSegment<T>, bool>? canMergeExtra = null,
-        ILogger? logger = null)
-    {
-        _ = roomSide;
-        _ = logger;
-
-        return Merge(segments, mergeThresholdMm, mergeThresholdMm, canMergeExtra);
-    }
-
-    /// <summary>
     /// Среднее перпендикулярное смещение finish-линий группы по проекции на inwardNormal.
     /// </summary>
     public static double ResolveInnermostPerpOffset(
@@ -198,13 +182,6 @@ public static class ParallelLineMerger
     }
 
     /// <summary>Середина между min и max перпендикулярным смещением.</summary>
-    public static double ResolveMergedPerpOffset(IReadOnlyList<double> perpOffsets, MergedLinePosition position)
-    {
-        _ = position;
-
-        return ResolveMiddlePerpOffset(perpOffsets);
-    }
-
     private static double ResolveMiddlePerpOffset(IReadOnlyList<double> perpOffsets)
     {
         if (perpOffsets.Count == 0)
