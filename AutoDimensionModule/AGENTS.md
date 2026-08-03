@@ -22,13 +22,13 @@ Ribbon: exterior perimeter selection + debug lines for perimeter and rooms on ac
 
 | `Core/DimensionThresholds.cs` | Пороги мм (flood, merge, offset, contour) |
 
-| `Services/PerimeterElementFinder.cs` | Flood-primary + topology fallback/debug |
+| `Services/PerimeterElementFinder.cs` | Flood-only поиск периметра + topology по итоговым элементам |
 
 | `Services/PerimeterFindResult.cs` | Elements + `GridFloodFill` + `TopologyBuildResult` |
 
 | `Services/PerimeterDimensionService.cs` | Debug contour (1c) |
 
-| `Services/PerimeterContourBuilder.cs` | Debug-контур из topology |
+| `Services/PerimeterContourBuilder.cs` | Debug-контур из стен, колонн, балок и линий разделения |
 
 | `Services/RoomBoundaryCollector.cs` | Rooms + IFC finish + merge (2a–2b orchestration) |
 

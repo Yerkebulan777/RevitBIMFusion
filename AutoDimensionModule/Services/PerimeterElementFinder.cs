@@ -30,14 +30,12 @@ public static class PerimeterElementFinder
 
     private sealed record FloodClassificationResult(
         HashSet<ElementId> Candidates,
-        HashSet<ElementId> AnyOutside,
         int AbsoluteRejected,
         int RatioRejected,
         int ColumnRejected);
 
     /// <summary>
-    /// Отбирает периметр flood-primary (пороги экспозиции), подтверждает недоэкспонированные
-    /// стены внешним topology-контуром и возвращает grid/topology для размеров и debug-контура.
+    /// Отбирает периметр по flood-порогам и строит topology только по выбранным элементам.
     /// </summary>
     public static PerimeterFindResult FindPerimeterElements(IList<Element> elements, ILogger? logger)
     {
@@ -49,32 +47,17 @@ public static class PerimeterElementFinder
 
         GridFloodFill grid = BuildGrid(footprints, _gridCellSize);
         FloodClassificationResult flood = CollectFloodCandidates(footprints, grid);
-        HashSet<ElementId> candidates = [.. flood.Candidates];
-        List<TopologyInputSegment> topologyInputs = BuildTopologyInputs(footprints, flood.Candidates);
-        TopologyBuildResult? topology = BuildTopology(topologyInputs, grid);
-        var anyOutsideByRawId = flood.AnyOutside.ToDictionary(GetRawElementId);
-        var topologyConfirmedIds = new List<long>();
-
-        foreach (long sourceId in topology?.ExteriorCycle?.Edges
-                     .Select(static edge => edge.Segment.SourceId)
-                     .Distinct() ?? [])
-        {
-            if (anyOutsideByRawId.TryGetValue(sourceId, out ElementId? elementId) && candidates.Add(elementId))
-            {
-                topologyConfirmedIds.Add(sourceId);
-            }
-        }
-
-        topologyConfirmedIds.Sort();
+        HashSet<ElementId> candidates = flood.Candidates;
         List<Element> perimeter = [.. elements.Where(element => candidates.Contains(element.Id))];
+        List<TopologyInputSegment> topologyInputs = BuildTopologyInputs(footprints, candidates);
+        TopologyBuildResult? topology = BuildTopology(topologyInputs, grid);
 
         logger?.LogDebug(
-            "Perimeter classification: selected={Selected}, absoluteRejected={AbsoluteRejected}, ratioRejected={RatioRejected}, columnRejected={ColumnRejected}, topologyConfirmed=[{TopologyConfirmedIds}]",
+            "Perimeter classification: selected={Selected}, absoluteRejected={AbsoluteRejected}, ratioRejected={RatioRejected}, columnRejected={ColumnRejected}",
             candidates.Count,
             flood.AbsoluteRejected,
             flood.RatioRejected,
-            flood.ColumnRejected,
-            string.Join(", ", topologyConfirmedIds));
+            flood.ColumnRejected);
 
         logger?.LogInformation("Perimeter collector: elements={Count}", perimeter.Count);
 
@@ -143,7 +126,6 @@ public static class PerimeterElementFinder
     private static FloodClassificationResult CollectFloodCandidates(IReadOnlyList<Footprint> footprints, GridFloodFill grid)
     {
         var candidates = new HashSet<ElementId>();
-        var anyOutside = new HashSet<ElementId>();
         var evidence = new Dictionary<ElementId, FacadeEvidence>();
         var columnIds = new HashSet<ElementId>();
 
@@ -166,11 +148,6 @@ public static class PerimeterElementFinder
 
                 (double plus, double minus) = grid.MeasureOutsideLength(footprint.Start, footprint.End, footprint.HalfWidth);
                 double sideOutside = Math.Max(plus, minus);
-
-                if (sideOutside > 0)
-                {
-                    _ = anyOutside.Add(footprint.Element.Id);
-                }
 
                 if (IsExposedEnough(sideOutside, axis))
                 {
@@ -199,11 +176,6 @@ public static class PerimeterElementFinder
         {
             double outside = Math.Max(pair.Value.Plus, pair.Value.Minus);
 
-            if (outside > 0)
-            {
-                _ = anyOutside.Add(pair.Key);
-            }
-
             if (IsExposedEnough(outside, pair.Value.Axis))
             {
                 _ = candidates.Add(pair.Key);
@@ -219,7 +191,7 @@ public static class PerimeterElementFinder
         }
 
         int columnRejected = columnIds.Count(id => !candidates.Contains(id));
-        return new FloodClassificationResult(candidates, anyOutside, absoluteRejected, ratioRejected, columnRejected);
+        return new FloodClassificationResult(candidates, absoluteRejected, ratioRejected, columnRejected);
     }
 
     /// <summary>
@@ -228,13 +200,13 @@ public static class PerimeterElementFinder
     /// </summary>
     private static bool IsExposedEnough(double outside, double extent) => extent <= _minFacadeLength ? outside >= extent : outside >= _minFacadeLength && outside >= extent * _minFacadeRatio;
 
-    private static List<TopologyInputSegment> BuildTopologyInputs(IReadOnlyList<Footprint> footprints, HashSet<ElementId> floodCandidates)
+    private static List<TopologyInputSegment> BuildTopologyInputs(IReadOnlyList<Footprint> footprints, HashSet<ElementId> perimeterIds)
     {
         var inputs = new List<TopologyInputSegment>();
 
         foreach (Footprint footprint in footprints)
         {
-            if (footprint.Element is not Wall wall)
+            if (!perimeterIds.Contains(footprint.Element.Id))
             {
                 continue;
             }
@@ -248,12 +220,12 @@ public static class PerimeterElementFinder
             }
 
             var segment = new TopologySegment(
-                GetRawElementId(wall.Id),
+                GetRawElementId(footprint.Element.Id),
                 new TopologyPoint(footprint.Start.X, footprint.Start.Y),
                 new TopologyPoint(footprint.End.X, footprint.End.Y),
                 new TopologyPoint(-dy, dx),
-                footprint.HalfWidth);
-            inputs.Add(new TopologyInputSegment(segment, floodCandidates.Contains(wall.Id)));
+                footprint.IsColumnBox ? 0 : footprint.HalfWidth);
+            inputs.Add(new TopologyInputSegment(segment, true));
         }
 
         return inputs;

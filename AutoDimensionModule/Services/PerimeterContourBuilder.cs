@@ -21,7 +21,7 @@ internal static class PerimeterContourBuilder
 
     private sealed record FacadeKey(ElementId WallId, int OutwardSide);
 
-    internal static BuildResult Build(PerimeterFindResult perimeter, IReadOnlyList<Wall> allWalls, View view, ILogger? logger = null)
+    internal static BuildResult Build(PerimeterFindResult perimeter, View view, ILogger? logger = null)
     {
         TopologyBuildResult? topology = perimeter.Topology;
 
@@ -36,10 +36,10 @@ internal static class PerimeterContourBuilder
         }
 
         double vertexTolerance = UnitManager.MmToFoot(DimensionThresholds.ContourVertexMergeMm);
-        var wallsById = allWalls.ToDictionary(wall => PerimeterElementFinder.GetRawElementId(wall.Id));
+        var elementsById = perimeter.Elements.ToDictionary(element => PerimeterElementFinder.GetRawElementId(element.Id));
         (List<Line> facadeContour, int axisFallbacks) = BuildFacadeContour(
             topology.ExteriorCycle,
-            wallsById,
+            elementsById,
             view,
             vertexTolerance,
             logger);
@@ -84,9 +84,9 @@ internal static class PerimeterContourBuilder
     }
 
 
-    private static (List<Line> Lines, int AxisFallbacks) BuildFacadeContour(TopologyCycle cycle, IReadOnlyDictionary<long, Wall> wallsById, View view, double tolerance, ILogger? logger)
+    private static (List<Line> Lines, int AxisFallbacks) BuildFacadeContour(TopologyCycle cycle, IReadOnlyDictionary<long, Element> elementsById, View view, double tolerance, ILogger? logger)
     {
-        (List<PlanarContourSide> sides, int axisFallbacks) = BuildFacadeSides(cycle, wallsById, view, logger);
+        (List<PlanarContourSide> sides, int axisFallbacks) = BuildFacadeSides(cycle, elementsById, view, logger);
 
         if (sides.Count != cycle.Edges.Count)
         {
@@ -149,7 +149,7 @@ internal static class PerimeterContourBuilder
     }
 
 
-    private static (List<PlanarContourSide> Sides, int AxisFallbacks) BuildFacadeSides(TopologyCycle cycle, IReadOnlyDictionary<long, Wall> wallsById, View view, ILogger? logger)
+    private static (List<PlanarContourSide> Sides, int AxisFallbacks) BuildFacadeSides(TopologyCycle cycle, IReadOnlyDictionary<long, Element> elementsById, View view, ILogger? logger)
     {
         var sides = new List<PlanarContourSide>(cycle.Edges.Count);
         var faceCenters = new Dictionary<FacadeKey, XYZ>();
@@ -157,13 +157,20 @@ internal static class PerimeterContourBuilder
 
         foreach (TopologyOrientedEdge oriented in cycle.Edges)
         {
-            if (!wallsById.TryGetValue(oriented.Segment.SourceId, out Wall? wall))
+            if (!elementsById.TryGetValue(oriented.Segment.SourceId, out Element? element))
             {
-                logger?.LogWarning("Контур периметра: стена {WallId} для topology-рёбер не найдена", oriented.Segment.SourceId);
+                logger?.LogWarning("Контур периметра: элемент {ElementId} для topology-ребра не найден", oriented.Segment.SourceId);
                 return ([], axisFallbacks);
             }
 
             TopologyPoint planarDirection = (oriented.End - oriented.Start).Normalize();
+
+            if (element is not Wall wall)
+            {
+                sides.Add(new PlanarContourSide(oriented.Start, planarDirection, oriented.Start, oriented.End));
+                continue;
+            }
+
             XYZ direction = ToXyz(planarDirection);
             XYZ left = XYZ.BasisZ.CrossProduct(direction).Normalize();
             XYZ outward = cycle.Area > 0 ? left.Negate() : left;

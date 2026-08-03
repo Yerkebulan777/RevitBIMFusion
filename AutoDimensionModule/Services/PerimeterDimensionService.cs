@@ -10,7 +10,7 @@ public static class PerimeterDimensionService
 {
     private static readonly Color _perimeterColor = new(255, 0, 0);
 
-    public static int DrawDebugLines(View view, PerimeterFindResult perimeter, IList<Element> collected, ILogger? logger = null)
+    public static int DrawDebugLines(View view, PerimeterFindResult perimeter, ILogger? logger = null)
     {
         if (perimeter.Grid is null)
         {
@@ -18,9 +18,7 @@ public static class PerimeterDimensionService
             return 0;
         }
 
-        List<Wall> allWalls = [.. collected.OfType<Wall>()];
-        PerimeterContourBuilder.BuildResult result =
-            PerimeterContourBuilder.Build(perimeter, allWalls, view, logger);
+        PerimeterContourBuilder.BuildResult result = PerimeterContourBuilder.Build(perimeter, view, logger);
 
         if (result.Lines.Count == 0)
         {

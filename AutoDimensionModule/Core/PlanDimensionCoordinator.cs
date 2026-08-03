@@ -44,7 +44,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
 
         if (TransactionHelper.CreateTransaction(doc, "Auto Dimension debug lines", () =>
             {
-                perimeterDrawn = PerimeterDimensionService.DrawDebugLines(view, perimeterFindResult, collected, logger);
+                perimeterDrawn = PerimeterDimensionService.DrawDebugLines(view, perimeterFindResult, logger);
                 List<RoomLine> chains = RoomOffsetLineBuilder.Build(boundaries, logger);
                 roomDrawn = RoomDimensionService.DrawDebugLines(doc, view, chains, logger);
             },
