@@ -342,7 +342,7 @@ fallback-вариантов нет.
 | `RoomCrossMergeGapMm` | 500 мм | only gap вдоль оси для cross-room merge (2c'), сверх удлинения; Δperp — `FinishBoundaryMergeMm` |
 | `RoomInteriorStepMm` / `RoomPolygonProbeMm` | 50 / 150 мм | inward-нормаль |
 
-Runtime: pad колонн = `PerimeterGridCellMm`; debug weight = 5.
+Runtime: pad колонн = `PerimeterGridCellMm`; вес красного контура = 10, линий помещений = 5.
 
 ---
 

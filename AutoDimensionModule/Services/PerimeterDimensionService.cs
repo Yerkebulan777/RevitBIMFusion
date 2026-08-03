@@ -9,6 +9,7 @@ namespace AutoDimensionModule.Services;
 public static class PerimeterDimensionService
 {
     private static readonly Color _perimeterColor = new(255, 0, 0);
+    private const int PerimeterWeight = 10;
 
     public static int DrawDebugLines(View view, PerimeterFindResult perimeter, ILogger? logger = null)
     {
@@ -44,7 +45,7 @@ public static class PerimeterDimensionService
 
         foreach (Line line in contour)
         {
-            if (PlanDebugLineHelper.TryDraw(view.Document, view, line, _perimeterColor, PlanDebugLineHelper.DefaultWeight, null, "Контур периметра"))
+            if (PlanDebugLineHelper.TryDraw(view.Document, view, line, _perimeterColor, PerimeterWeight, null, "Контур периметра"))
             {
                 continue;
             }

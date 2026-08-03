@@ -49,11 +49,8 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
                 roomDrawn = RoomDimensionService.DrawDebugLines(doc, view, chains, logger);
             },
             logger))
-        {
-            logger.LogInformation(
-                "=== Auto Dimension debug: периметр={Perimeter}, комнаты={Room} ===",
-                perimeterDrawn,
-                roomDrawn);
+        { 
+            logger.LogInformation("=== Auto Dimension debug: периметр={Perimeter}, комнаты={Room} ===", perimeterDrawn, roomDrawn);
         }
 
         new UIDocument(doc).Selection.SetElementIds([.. perimeter.Select(e => e.Id)]);
