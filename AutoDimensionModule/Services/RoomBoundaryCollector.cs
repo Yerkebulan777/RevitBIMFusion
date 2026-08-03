@@ -211,11 +211,7 @@ public static class RoomBoundaryCollector
     }
 
 
-    private static void AddTessellatedSegments(
-        Room room,
-        ElementId elementId,
-        Curve curve,
-        List<RoomBoundarySegment> segments)
+    private static void AddTessellatedSegments(Room room, ElementId elementId, Curve curve, List<RoomBoundarySegment> segments)
     {
         IList<XYZ> points = curve.Tessellate();
 
@@ -229,10 +225,9 @@ public static class RoomBoundaryCollector
                 continue;
             }
 
-            segments.Add(new RoomBoundarySegment(
-                room,
-                elementId,
-                Line.CreateBound(start, end)));
+            segments.Add(new RoomBoundarySegment(room, elementId, Line.CreateBound(start, end)));
         }
     }
+
+
 }
