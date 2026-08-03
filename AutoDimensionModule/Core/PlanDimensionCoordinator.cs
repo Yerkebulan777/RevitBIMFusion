@@ -58,10 +58,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger, PlanDimensionOption
         int perimeterCreated = -1;
         int roomCreated = -1;
 
-        if (!TransactionHelper.CreateTransaction(
-                doc,
-                txName,
-                () =>
+        if (!TransactionHelper.CreateTransaction(doc, txName, () =>
                 {
                     if (_options.CreatePerimeterDimensions)
                     {
@@ -102,9 +99,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger, PlanDimensionOption
                         {
                             if (chains.Count == 0 && boundaries.Count > 0)
                             {
-                                logger.LogWarning(
-                                    "Offset: 0 цепочек из {BoundaryCount} merge-сегментов",
-                                    boundaries.Count);
+                                logger.LogWarning("Offset: 0 цепочек из {BoundaryCount} merge-сегментов", boundaries.Count);
                             }
 
                             DimensionChainWriteResult roomResult = RoomDimensionService.CreateChains(doc, view, chains, logger);
@@ -157,41 +152,42 @@ public sealed class PlanDimensionCoordinator(ILogger logger, PlanDimensionOption
 
     private static IList<Element> CollectViewElements(Document doc, ViewPlan view)
     {
-        if (!TransactionHelper.CanCreateTransaction(doc))
+        if (TransactionHelper.CanCreateTransaction(doc))
         {
-            return [];
-        }
+            using Transaction trx = new(doc);
 
-        using Transaction trx = new(doc);
-        _ = trx.Start("Temporarily expose view for auto-dimension");
+            _ = trx.Start("Temporarily expose view for auto-dimension");
 
-        if (view.CropBoxActive)
-        {
-            view.CropBoxActive = false;
-        }
-
-        if (view.ViewTemplateId != ElementId.InvalidElementId)
-        {
-            view.ViewTemplateId = ElementId.InvalidElementId;
-        }
-
-        foreach (BuiltInCategory category in _collectCategories)
-        {
-            ElementId categoryId = category.ToElementId();
-
-            if (view.CanCategoryBeHidden(categoryId) && view.GetCategoryHidden(categoryId))
+            if (view.CropBoxActive)
             {
-                view.SetCategoryHidden(categoryId, false);
+                view.CropBoxActive = false;
             }
+
+            if (view.ViewTemplateId != ElementId.InvalidElementId)
+            {
+                view.ViewTemplateId = ElementId.InvalidElementId;
+            }
+
+            foreach (BuiltInCategory category in _collectCategories)
+            {
+                ElementId categoryId = category.ToElementId();
+
+                if (view.CanCategoryBeHidden(categoryId) && view.GetCategoryHidden(categoryId))
+                {
+                    view.SetCategoryHidden(categoryId, false);
+                }
+            }
+
+            doc.Regenerate();
+
+            IList<Element> collected = doc.CollectElements(view.Id)
+                .WherePasses(new ElementMulticategoryFilter([.. _collectCategories]))
+                .ToElements();
+
+            _ = trx.RollBack();
+            return collected;
         }
 
-        doc.Regenerate();
-
-        IList<Element> collected = doc.CollectElements(view.Id)
-            .WherePasses(new ElementMulticategoryFilter([.. _collectCategories]))
-            .ToElements();
-
-        _ = trx.RollBack();
-        return collected;
+        return [];
     }
 }
