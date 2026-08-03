@@ -20,8 +20,7 @@ public static class RoomBoundaryCollector
         StoreFreeBoundaryFaces = true,
     };
 
-    private static readonly double _elementMatchTolerance =
-        UnitManager.MmToFoot(DimensionThresholds.ElementMatchToleranceMm);
+    private static readonly double _elementMatchTolerance = UnitManager.MmToFoot(DimensionThresholds.ElementMatchToleranceMm);
 
     public static List<Room> GetRoomsOnLevel(ViewPlan view)
     {
@@ -51,10 +50,8 @@ public static class RoomBoundaryCollector
         return rooms;
     }
 
-    public static List<RoomBoundarySegment> Collect(
-        IEnumerable<Room> rooms,
-        ViewPlan view,
-        ILogger? logger = null)
+
+    public static List<RoomBoundarySegment> Collect(IEnumerable<Room> rooms, ViewPlan view, ILogger? logger = null)
     {
         var segments = new List<RoomBoundarySegment>();
         int skippedNoBoundary = 0;
@@ -103,7 +100,7 @@ public static class RoomBoundaryCollector
 
                     if (elementId == ElementId.InvalidElementId)
                     {
-                        logger?.LogDebug("Room {RoomId}: ElementId не найден для сегмента контура", room.Id);
+                        logger?.LogDebug("Room {RoomName} {RoomNumber}: ElementId не найден для сегмента контура", room.Name, room.Number);
                     }
 
                     AddTessellatedSegments(room, elementId, curve, segments);
@@ -138,9 +135,7 @@ public static class RoomBoundaryCollector
     }
 
 
-    private static List<RoomBoundarySegment> MergeCollinearBoundariesPerRoom(
-        IReadOnlyList<RoomBoundarySegment> segments,
-        ILogger? logger)
+    private static List<RoomBoundarySegment> MergeCollinearBoundariesPerRoom(IReadOnlyList<RoomBoundarySegment> segments, ILogger? logger)
     {
         if (segments.Count == 0)
         {
@@ -158,9 +153,7 @@ public static class RoomBoundaryCollector
     }
 
 
-    private static List<RoomBoundarySegment> MergeCollinearBoundariesForRoom(
-        IReadOnlyList<RoomBoundarySegment> segments,
-        ILogger? logger)
+    private static List<RoomBoundarySegment> MergeCollinearBoundariesForRoom(IReadOnlyList<RoomBoundarySegment> segments, ILogger? logger)
     {
         if (segments.Count == 0)
         {
@@ -174,10 +167,7 @@ public static class RoomBoundaryCollector
         foreach (MergedLineGroup<RoomBoundarySegment> group in groups)
         {
             RoomBoundarySegment firstSegment = group.Payloads[0];
-            merged.Add(new RoomBoundarySegment(
-                firstSegment.Room,
-                firstSegment.BoundaryElementId,
-                group.MergedSegment));
+            merged.Add(new RoomBoundarySegment(firstSegment.Room, firstSegment.BoundaryElementId, group.MergedSegment));
         }
 
         return merged;
@@ -193,16 +183,16 @@ public static class RoomBoundaryCollector
         foreach (BoundarySegment segment in sourceSegments)
         {
             IntersectionResult? projection = segment.GetCurve().Project(midpoint);
-            if (projection is null)
-            {
-                continue;
-            }
 
-            double distance = midpoint.DistanceTo(projection.XYZPoint);
-            if (distance < bestDistance)
+            if (projection is not null)
             {
-                bestDistance = distance;
-                bestId = segment.ElementId;
+                double distance = midpoint.DistanceTo(projection.XYZPoint);
+
+                if (distance < bestDistance)
+                {
+                    bestDistance = distance;
+                    bestId = segment.ElementId;
+                }
             }
         }
 

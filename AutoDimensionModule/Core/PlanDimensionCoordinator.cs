@@ -107,11 +107,6 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
 
         List<Room> rooms = RoomBoundaryCollector.GetRoomsOnLevel(view);
 
-        if (rooms.Count == 0)
-        {
-            logger.LogWarning("Помещения на уровне не найдены — room-размеры пропущены");
-        }
-
         return RoomBoundaryCollector.Collect(rooms, view, logger);
     }
 
