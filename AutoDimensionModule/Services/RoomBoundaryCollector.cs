@@ -61,13 +61,6 @@ public static class RoomBoundaryCollector
         {
             IList<IList<BoundarySegment>>? segmentLoops = room.GetBoundarySegments(_boundaryOptions);
 
-            if (segmentLoops is null || segmentLoops.Count == 0)
-            {
-                skippedNoBoundary++;
-                logger?.LogDebug("Room {RoomId}: no boundary segments", room.Id);
-                continue;
-            }
-
             BoundarySegment[] sourceSegments = [.. segmentLoops.SelectMany(static loop => loop)];
 
             IList<CurveLoop> curveLoops = ExporterIFCUtils.GetRoomBoundaryAsCurveLoopArray(room, _boundaryOptions, cleanCurves: true);
@@ -135,11 +128,6 @@ public static class RoomBoundaryCollector
 
     private static List<RoomBoundarySegment> MergeCollinearBoundariesForRoom(IReadOnlyList<RoomBoundarySegment> segments, ILogger? logger)
     {
-        if (segments.Count == 0)
-        {
-            return [];
-        }
-
         List<MergedLineGroup<RoomBoundarySegment>> groups = RoomLineMerger.MergeFinishBoundaries(segments, logger);
 
         var merged = new List<RoomBoundarySegment>(groups.Count);
