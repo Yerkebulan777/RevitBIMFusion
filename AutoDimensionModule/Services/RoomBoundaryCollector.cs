@@ -87,6 +87,7 @@ public static class RoomBoundaryCollector
         }
 
         int rawCount = segments.Count;
+
         List<RoomBoundarySegment> mergedSegments = MergeCollinearBoundariesPerRoom(segments, logger);
         RoomBoundaryPostFilter.Result filtered = RoomBoundaryPostFilter.Apply(mergedSegments, view, logger);
 
