@@ -198,6 +198,10 @@ flowchart TB
 
 `RoomBoundaryCollector.GetRoomsOnLevel(view)`
 
+> **Важно:** до выполнения алгоритма границ необходимо отфильтровать помещения и передать дальше только
+> валидные: размещённые (`LocationPoint` существует), замкнутые и имеющие положительную площадь (`Area > 0`).
+> Помещения со статусами Revit `Not Placed` и `Not Enclosed` в последующих шагах не участвуют.
+
 - `Room` на `view.GenLevel`;
 - `Area > 0`;
 - есть `LocationPoint`;
