@@ -1,55 +1,79 @@
 ## Цель
-При обрыве построения контура (`невозможно замкнуть все стеновые участки без самопересечения`) писать в DIM-лог компактную диагностику причины обрыва каждой из 142 попыток в мм.
+Дедуплицировать коллинеарные стеновые участки с перекрывающимися проекциями **до** передачи в `WallContourBuilder.Build`. Это убирает многослойные/перекрывающиеся фасадные сегменты (несущий слой + облицовка, пилон + простенок), которые сейчас вызывают `AllIntersect` и обрывают построение контура.
+
+## Решённые параметры (по инженерным соображениям)
+
+**Подход — обобщённый (cross-проекция), не частный X/Y.** В дампе сейчас только оси X/Y, но helper не должен ломаться на наклонных стенах. Перпендикулярный сдвиг = `PlanarMath.DistanceToLine(start, otherStart, direction)` (модуль 2D cross, уже есть в `PlanarMath`). Перекрытие вдоль оси — пересечение 1D-интервалов параметров `s·Dot(direction)` у концов.
+
+**Допуск Δperp = 0 с порогом перекрытия.** Критерий «тот же слой» — **чисто перекрытие проекций** без порога Δperp: если две коллинеарные стены перекрываются вдоль оси, они физически занимают одну и ту же сторону контура. Порог Δperp не нужен и вреден: стены на Δ=130 мм (west-фасад) и Δ=50 мм (east-фасад) и так схлопнутся через перекрытие, а ввод Δperp=500 мм может случайно слить две **разные** параллельные стены коридора (внутрь и наружу), если их проекции случайно перекроются. Чистое перекрытие проекций — строгий признак.
+
+Порог касания вдоль оси — `ContourVertexMergeMm = 300 мм` (natural-соединение в WallContourBuilder): если две коллинеарные стены не перекрываются, но их проекции на ось почти соприкасаются (gap ≤ 300 мм) — тоже сливаем, это естественный стык. Перекрытие с зазором > 300 мм — две раздельные стороны, оставляем.
 
 ## Изменения
 
-### 1. `GeometryUtils/WallContourModels.cs`
-Добавить две immutable записи в конец файла:
+### 1. `GeometryUtils/WallContourSegmentMerger.cs` (новый файл)
+Статический класс, один публичный метод:
+```csharp
+public static IReadOnlyList<WallContourSourceSegment> MergeCollinearOverlapping(
+    IReadOnlyList<WallContourSourceSegment> segments,
+    double touchGap,
+    double tolerance);
+```
+Алгоритм:
+1. Если `segments.Count <= 1` — вернуть как есть.
+2. Группировка по направлению. Ключ группы — каноническое направление `(abs(dx), abs(dy))` с округлением `Math.Round(., 3)`, плюс знак так, чтобы `(0,1)` и `(0,-1)` попали в одну группу (берём направление с неотрицательной первой ненулевой компонентой). Толерантность округления 0.001 покрывает шум нормализации вроде `0.9998`.
+3. Для каждой группы:
+   - Взять каноническое `direction` (нормализованное, одной ориентации).
+   - Для каждого segment в группе пересчитать `start/end` в эту ориентацию (если исходное направление антипараллельно — поменять местами), чтобы параметр вдоль оси рос от start к end.
+   - Параметр вдоль оси: `tStart = p.Start.Dot(direction)`, `tEnd = p.End.Dot(direction)`.
+   - Отсортировать по `tStart`.
+   - Слить в цепочки: текущая цепочка поглощает следующий segment, если его `tStart ≤ currentChain.tEnd + touchGap` (перекрытие или касание в пределах порога). Иначе — закрыть цепочку, начать новую.
+   - Из каждой цепочки собрать один `WallContourSourceSegment`:
+     - `tMin = min(tStart)`, `tMax = max(tEnd)` по всем участникам.
+     - `sourceStart = direction * tMin + originOffset`, где `originOffset` — перпендикулярная компонента (берётся у самого длинного участника: `origin = longest.Start - direction * longest.tStart`).
+     - `SourceId` и `WallDirection` — от самого длинного участника (длинный = наиболее представительный для валидации параллельности в `PerimeterContourBuilder`).
+4. Вернуть объединённый список (порядок не важен — `WallContourBuilder.Build` сам сортирует).
 
-- `WallContourBreakInfo` — одна попытка:
-  - `int StartIndex` (индекс стартового сегмента 0..N-1)
-  - `bool Reverse` (направление обхода)
-  - `int Connected` (сколько сегментов успело соединиться до обрыва)
-  - `TopologyPoint CurrentPoint` (точка, из которой не нашлось кандидата)
-  - `double MinGap` (минимальный gap до ближайшего неиспользованного сегмента в футах)
-  - `int NearestIndex` (индекс этого ближайшего сегмента, -1 если неиспользованных нет)
-  - `WallContourBreakReason Reason` (перечисление: `NoCandidates` / `AllIntersect` / `AllCollinear`)
+Тесты-инварианты:
+- Одна стена → одна стена на выходе.
+- Две коллинеарные с перекрытием → одна, длина = объединение.
+- Две коллинеарные с зазором 400 мм (›300) → две.
+- Две коллинеарные с зазором 200 мм (≤300) → одна.
+- Две непараллельные → две (разные группы).
 
-- `enum WallContourBreakReason { NoCandidates, AllIntersect, AllCollinear }`
+### 2. `GeometryUtils/GeometryUtils.csproj`
+Ничего не меняется — новый файл в существующей библиотеке.
 
-### 2. `GeometryUtils/WallContourBuilder.cs`
-- В `TryBuild`, при возврате `null` (строка 84: `selected is null`), собрать `WallContourBreakInfo`:
-  - `MinGap`/`NearestIndex` — посчитать по `CreateCandidates` (минимум `candidate.Gap`, индекс `candidate.Index`).
-  - `Reason` определяется по содержимому кандидатов:
-    - нет неиспользованных → `NoCandidates`;
-    - есть, но все отклонены `TryAppendCandidate` по пересечению → `AllIntersect`;
-    - иначе → `AllCollinear` (отклонены проверкой коллинеарности в `TryAppend`).
-  - Чтобы отличить `AllIntersect` от `AllCollinear`, добавить внутренний private helper `ClassifyBreak(candidates, edges, tolerance)`, который перебирает кандидатов и повторяет логику `TryAppendCandidate` в «dry-run» — но проще: модифицировать `TryAppendCandidate`, чтобы он возвращал enum причины отказа вместо `bool`, а конвертация `false → null` делается в `TryBuild`.
-- `TryBuild` возвращает не `WallContourBuildResult?`, а кортеж/новый приватный record `TryBuildOutcome(WallContourBuildResult? Result, WallContourBreakInfo? Break)` — либо просто передаёт break через out-параметр.
-- `Build` собирает все `WallContourBreakInfo` из 142 попыток в `List<WallContourBreakInfo>` и кладёт в результат `Failure(...)` через новую перегрузку, добавляющую поле `Breaks` в `WallContourBuildResult`.
-
-### 3. `GeometryUtils/WallContourModels.cs`
-Расширить `WallContourBuildResult`:
-- добавить `IReadOnlyList<WallContourBreakInfo> Breaks` (по умолчанию пустой, чтобы не ломать существующий конструктор `Failure`).
-- обновить конструктор `record` (record автоматически генерирует `with`-копию; добавляем поле в декларацию, даём значение по умолчанию `[]` через свойство init или дополнительный конструктор).
+### 3. `AutoDimensionModule/Services/PerimeterElementFinder.cs`
+В `CollectWallContourSegments` (строка 205) перед возвратом `segments`:
+```csharp
+return WallContourSegmentMerger.MergeCollinearOverlapping(
+    segments,
+    UnitManager.MmToFoot(DimensionThresholds.ContourVertexMergeMm),  // 300 мм
+    1e-9);
+```
+Порог `touchGap` в футах (как и вся геометрия в pipeline). Никаких новых порогов в `DimensionThresholds` — переиспользуем существующий `ContourVertexMergeMm`, его семантика («natural-соединение соседних участков debug-контура») здесь точно совпадает.
 
 ### 4. `AutoDimensionModule/Services/PerimeterContourBuilder.cs`
-- В `Build`, при `contour.FailureReason is not null` (строка 23), перед возвратом `EmptyResult` — залогировать `contour.Breaks` через `logger?.LogWarning`. Формат одной строки (мм, фут→мм без сдвига через `UnitManager.FootToMm`):
-  ```
-  Контур периметра: обрыв попытки start={StartIdx} rev={Reverse} соединено={Connected}/{Total} current=({Cx},{Cy}) мм ближайший@{NearestIdx} gap={GapMm} мм причина={Reason}
-  ```
-- Логировать все 142 строки уровня WRN компактно (по одной). Для единственного обрыва причины (все попытки дошли до 0 соединённых) это выльется в 142 строки — допустимо для диагностического поиска, после устранения причины лог вернётся к 1 строке.
-
-## Файлы для правки
-1. `GeometryUtils/WallContourModels.cs` — 2 record + 1 enum + поле в result.
-2. `GeometryUtils/WallContourBuilder.cs` — сбор `WallContourBreakInfo` в `TryBuild`, классификация причины, сбор в `Build`.
-3. `AutoDimensionModule/Services/PerimeterContourBuilder.cs` — вывод `Breaks` в лог в мм.
+Убрать временный `LogSourceSegments` и его вызов — диагностика выполнила свою задачу, дамп сегментов больше не нужен (после починки контур построится, и лог вернётся к нормальному объёму). Оставить `LogBreakInfo` — он пригодится для следующих кейсов.
 
 ## Что НЕ трогается
-- `WallContourSourceSegment`, логику выбора кандидатов, пороги, поиск периметра — только диагностический вывод.
-- API `PerimeterContourBuilder.Build` / `PerimeterDimensionService.DrawDebugLines` — без изменений сигнатур.
-- Существующий лог `Шаг 1c debug` остаётся как есть.
+- `WallContourBuilder`, `WallContourModels`, логику выбора кандидатов, пороги контура, flood-fill — только подготовка входа.
+- API `PerimeterFindResult`, `PerimeterDimensionService.DrawDebugLines`.
+- Поиск периметра, Room Bounding, Room-сервисы.
 
-## Проверка после изменений
-- `dotnet build GeometryUtils/GeometryUtils.csproj` и `dotnet build AutoDimensionModule/*.csproj`.
-- Перезапуск Auto Dimension в Revit → в `Logs/DIM/*.log` вместо одной строки `невозможно замкнуть...` увидим 142 строки с причинами; по `gap` и `current` координатам найдём проблемный узел (внутренняя стена, щель > 1500 мм, и т.п.).
+## Файлы
+1. `GeometryUtils/WallContourSegmentMerger.cs` — новый (~80 строк).
+2. `AutoDimensionModule/Services/PerimeterElementFinder.cs` — обернуть `return segments` в вызов merger.
+3. `AutoDimensionModule/Services/PerimeterContourBuilder.cs` — убрать `LogSourceSegments` и его вызов.
+
+## Ожидаемый эффект на твоём плане
+- 4-5 параллельных стен west-фасада (x ∈ [-1480,-1350], Δ ≤ 130 мм, перекрытие по Y) → **1 сегмент**.
+- 5 вертикальных стен east-фасада (x ∈ [17825,18175]) → **1 сегмент**.
+- Несколько горизонтальных стен северного фасада (y ≈ 26955-27085) → **1 сегмент**.
+- Итого 71 → ~30-40 сегментов, образующих однозначную цепь, контур замкнётся.
+
+## Проверка
+1. `dotnet build GeometryUtils/GeometryUtils.csproj` + `dotnet build AutoDimensionModule/*.csproj -c Debug.R26`.
+2. Перезапуск Auto Dimension → красный контур должен нарисоваться; в логе `Шаг 1c debug` появятся `natural > 0`, `сторон > 0`, `нарисовано > 0`.
+3. Если на каком-то другом плане дедупликация объединит то, что не должна (визуально съест реальный излом) — это будет видно по контуру; тогда сузить критерий. Но по дампу текущего плана перекрытие проекций = строгий признак многослойности.

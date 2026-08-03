@@ -50,7 +50,7 @@ public static class PerimeterElementFinder
         FloodClassificationResult flood = CollectFloodCandidates(footprints, grid);
         HashSet<ElementId> candidates = flood.Candidates;
         List<Element> perimeter = [.. elements.Where(element => candidates.Contains(element.Id))];
-        List<WallContourSourceSegment> wallContourSegments = CollectWallContourSegments(footprints, candidates, flood.WallOutsideSides);
+        IReadOnlyList<WallContourSourceSegment> wallContourSegments = CollectWallContourSegments(footprints, candidates, flood.WallOutsideSides);
 
         logger?.LogDebug(
             "Perimeter classification: selected={Selected}, absoluteRejected={AbsoluteRejected}, ratioRejected={RatioRejected}, columnRejected={ColumnRejected}",
@@ -202,7 +202,7 @@ public static class PerimeterElementFinder
     /// </summary>
     private static bool IsExposedEnough(double outside, double extent) => extent <= _minFacadeLength ? outside >= extent : outside >= _minFacadeLength && outside >= extent * _minFacadeRatio;
 
-    private static List<WallContourSourceSegment> CollectWallContourSegments(IReadOnlyList<Footprint> footprints, HashSet<ElementId> perimeterIds, IReadOnlyDictionary<ElementId, int> wallOutsideSides)
+    private static IReadOnlyList<WallContourSourceSegment> CollectWallContourSegments(IReadOnlyList<Footprint> footprints, HashSet<ElementId> perimeterIds, IReadOnlyDictionary<ElementId, int> wallOutsideSides)
     {
         var segments = new List<WallContourSourceSegment>();
 
@@ -234,7 +234,10 @@ public static class PerimeterElementFinder
             segments.Add(new WallContourSourceSegment(GetRawElementId(footprint.Element.Id), start, end, direction));
         }
 
-        return segments;
+        return WallContourSegmentMerger.MergeCollinearOverlapping(
+            segments,
+            UnitManager.MmToFoot(DimensionThresholds.ContourVertexMergeMm),
+            1e-9);
     }
 
     private static bool TryCollectGeometry(IList<Element> elements, out List<Footprint> footprints)

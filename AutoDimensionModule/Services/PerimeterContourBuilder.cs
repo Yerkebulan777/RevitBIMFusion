@@ -18,7 +18,6 @@ internal static class PerimeterContourBuilder
     {
         IReadOnlyList<WallContourSourceSegment> sources = perimeter.WallContourSegments;
         int wallCount = sources.Select(segment => segment.SourceId).Distinct().Count();
-        LogSourceSegments(sources, logger);
         WallContourBuildResult contour = WallContourBuilder.Build(sources, _naturalGap, _maxBridgeGap, GeometryTolerance);
 
         if (contour.FailureReason is not null)
@@ -103,29 +102,6 @@ internal static class PerimeterContourBuilder
                 info.NearestIndex,
                 UnitManager.FootToMm(info.MinGap),
                 info.Reason);
-        }
-    }
-
-    private static void LogSourceSegments(IReadOnlyList<WallContourSourceSegment> sources, ILogger? logger)
-    {
-        if (logger is null)
-        {
-            return;
-        }
-
-        for (int index = 0; index < sources.Count; index++)
-        {
-            WallContourSourceSegment segment = sources[index];
-            logger.LogDebug(
-                "Контур периметра: сегмент #{Index} id={SourceId} start=({Sx:F0},{Sy:F0}) end=({Ex:F0},{Ey:F0}) мм dir=({Dx:F2},{Dy:F2})",
-                index,
-                segment.SourceId,
-                UnitManager.FootToMm(segment.Start.X),
-                UnitManager.FootToMm(segment.Start.Y),
-                UnitManager.FootToMm(segment.End.X),
-                UnitManager.FootToMm(segment.End.Y),
-                segment.WallDirection.X,
-                segment.WallDirection.Y);
         }
     }
 }
