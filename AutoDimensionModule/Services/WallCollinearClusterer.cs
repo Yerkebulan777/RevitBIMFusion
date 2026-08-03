@@ -59,7 +59,6 @@ public static class WallCollinearClusterer
         double facadeTolerance = UnitManager.MmToFoot(DimensionThresholds.PerimeterFacadeToleranceMm);
         double alongGapThreshold = UnitManager.MmToFoot(DimensionThresholds.PerimeterCollinearGapMm);
         List<(XYZ Direction, List<Element> Elements)> result = [];
-        int linearWallCount = directionGroups.Sum(group => group.Group.Count);
 
         foreach ((XYZ direction, List<(Wall Wall, double AlongMin, double AlongMax)> group) in directionGroups)
         {
@@ -123,8 +122,7 @@ public static class WallCollinearClusterer
         }
 
         logger?.LogInformation(
-            "Шаг 1b: кластеризация {LinearCount} стен → {SegmentCount} сегментов, пропуски: notWall={NotWall}, notLinear={NotLinear}, noFace={NoFace}, singleWall={SingleWall}",
-            linearWallCount,
+            "Шаг 1b: кластеризация → {SegmentCount} сегментов, пропуски: notWall={NotWall}, notLinear={NotLinear}, noFace={NoFace}, singleWall={SingleWall}",
             result.Count,
             stats.NotWall,
             stats.NotLinearWall,
@@ -169,13 +167,11 @@ public static class WallCollinearClusterer
         List<Wall> current = [];
         double refOutward = entries[0].FaceOutwardCoord;
         double currentAlongMax = entries[0].AlongMax;
-        int segmentCount = 0;
 
         void FlushSegment()
         {
             if (current.Count >= 2)
             {
-                segmentCount++;
                 result.Add((direction, [.. current.Cast<Element>()]));
             }
             else if (current.Count == 1)
@@ -209,11 +205,5 @@ public static class WallCollinearClusterer
         }
 
         FlushSegment();
-
-        logger?.LogDebug(
-            "Периметр направление [{X:F2},{Y:F2}]: {Groups} сегментов",
-            direction.X,
-            direction.Y,
-            segmentCount);
     }
 }

@@ -36,8 +36,6 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
 
         List<Element> perimeter = perimeterFindResult.Elements;
 
-        logger.LogInformation("Шаг 1: периметр={Count}", perimeter.Count);
-
         if (perimeter.Count == 0)
         {
             return DimensionResult.Failure("Наружные элементы периметра не найдены.");
@@ -69,7 +67,6 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         }
 
         new UIDocument(doc).Selection.SetElementIds([.. perimeter.Select(e => e.Id)]);
-        logger.LogInformation("Выделено периметра: {Count}", perimeter.Count);
 
         GeometryHelper.LogRoomSideNormalSummary(logger);
 
@@ -109,7 +106,6 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         _ = RoomBoundingFilter.Apply(collected, doc, logger);
 
         List<Room> rooms = RoomBoundaryCollector.GetRoomsOnLevel(view);
-        logger.LogInformation("Шаг 2a: помещений={Count}", rooms.Count);
 
         if (rooms.Count == 0)
         {

@@ -52,16 +52,6 @@ public static class RoomOffsetLineBuilder
             DimensionThresholds.RoomCrossMergeGapMm,
             null);
 
-        logger?.LogInformation(
-            "Шаг 2c: цепочек={ChainCount} (из {BoundaryCount} merge-сегм. → {BuiltCount} offset-линий → "
-            + "{PerRoomCount} per-room, удлинение {ExtensionMm} мм → cross-room merge gap {CrossMergeMm} мм)",
-            chains.Count,
-            boundaries.Count,
-            built.Count,
-            perRoom.Count,
-            DimensionThresholds.RoomOffsetLineExtensionMm,
-            DimensionThresholds.RoomCrossMergeGapMm);
-
         if (chains.Count == 0 && boundaries.Count > 0)
         {
             logger?.LogWarning("Offset-цепочки не построены из {BoundaryCount} сегментов", boundaries.Count);

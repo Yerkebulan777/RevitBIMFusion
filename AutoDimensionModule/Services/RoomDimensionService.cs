@@ -28,8 +28,6 @@ public static class RoomDimensionService
         var evaluations = new List<DimensionChainEvaluation>(mergedLines.Count);
         var roomBoundaryCache = new Dictionary<ElementId, RoomBoundaryInfo>();
 
-        logger?.LogInformation("Шаг 2d: размеры, цепочек={Total}", mergedLines.Count);
-
         for (int index = 0; index < mergedLines.Count; index++)
         {
             DimensionChainEvaluation evaluation = EvaluateChain(doc, view, mergedLines[index], index, roomBoundaryCache, logger);
@@ -146,7 +144,7 @@ public static class RoomDimensionService
 
     private static void LogChainSummary(int chainIndex, RoomLine mergedLine, double lengthMm, int refCount, ILogger? logger)
     {
-        logger?.LogInformation(
+        logger?.LogDebug(
             "Цепочка #{Index}: L={LengthMm:F0} mm, refs={Refs}, segs={Segs}, rooms={Rooms}, perp={PerpMm:F0} mm",
             chainIndex,
             lengthMm,

@@ -190,8 +190,6 @@ public static class PerimeterDimensionService
         var dimensionStats = new PerimeterDimensionSkipStats();
         var evaluations = new List<DimensionChainEvaluation>(clusters.Count);
 
-        logger?.LogInformation("Шаг 1c: размеры периметра, сегментов={Total}", clusters.Count);
-
         for (int index = 0; index < clusters.Count; index++)
         {
             (XYZ direction, List<Element> elements) = clusters[index];
@@ -205,7 +203,7 @@ public static class PerimeterDimensionService
 
             if (evaluation.SkipReason == DimensionChainSkipReason.Ready)
             {
-                logger?.LogInformation(
+                logger?.LogDebug(
                     "Периметр #{Index}: L={LengthMm:F0} mm, refs={Refs}, dir=[{X:F2},{Y:F2}]",
                     index,
                     evaluation.LengthMm,

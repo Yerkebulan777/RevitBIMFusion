@@ -67,16 +67,6 @@ public static class PerimeterElementFinder
 
         topologyConfirmedIds.Sort();
         List<Element> perimeter = [.. elements.Where(element => candidates.Contains(element.Id))];
-        int floodCandidateWalls = elements.Count(element =>
-            element is Wall && flood.Candidates.Contains(element.Id));
-        int sourceWalls = topologyInputs
-            .Select(static input => input.Segment.SourceId)
-            .Distinct()
-            .Count();
-        int exteriorWalls = topology?.ExteriorCycle?.Edges
-            .Select(static edge => edge.Segment.SourceId)
-            .Distinct()
-            .Count() ?? 0;
 
         logger?.LogDebug(
             "Perimeter classification: selected={Selected}, absoluteRejected={AbsoluteRejected}, ratioRejected={RatioRejected}, columnRejected={ColumnRejected}, topologyConfirmed=[{TopologyConfirmedIds}]",
@@ -86,15 +76,7 @@ public static class PerimeterElementFinder
             flood.ColumnRejected,
             string.Join(", ", topologyConfirmedIds));
 
-        logger?.LogInformation(
-            "Perimeter collector: elements={MatchedCount}, floodWalls={FloodWalls}, sourceWalls={SourceWalls}, exteriorWalls={ExteriorWalls}, segments={Segments}, grid={Cols}x{Rows}",
-            perimeter.Count,
-            floodCandidateWalls,
-            sourceWalls,
-            exteriorWalls,
-            topologyInputs.Count,
-            grid.Cols,
-            grid.Rows);
+        logger?.LogInformation("Perimeter collector: elements={Count}", perimeter.Count);
 
         return new PerimeterFindResult(perimeter, grid, topology);
     }
