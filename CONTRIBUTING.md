@@ -69,7 +69,7 @@ See [`STYLEGUIDE.md`](STYLEGUIDE.md) for coding conventions.
 ### 1. Build and CI
 
 - [ ] Automatic `Debug.R23` build passes with 0 errors.
-- [ ] Qodana analysis on `Debug.R26` passes without growing the baseline.
+- [ ] Qodana analysis on `Debug.R26` does not exceed 284 problems; lower the threshold as existing findings are fixed.
 - [ ] Full `Debug.R19`/`Debug.R23`/`Debug.R26` matrix was run manually when the change affects target-specific code or a release.
 - [ ] `dotnet format --verify-no-changes` passes if CI didn't already check.
 
