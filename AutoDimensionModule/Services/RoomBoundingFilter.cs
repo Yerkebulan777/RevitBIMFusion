@@ -25,10 +25,11 @@ public static class RoomBoundingFilter
     {
         int thick = 0;
         int thin = 0;
-        int insulation = 0;
-        int exactThreshold = 0;
         int curtain = 0;
         int unchanged = 0;
+        int insulation = 0;
+        int exactThreshold = 0;
+
         var pending = new List<(Wall Wall, bool Want)>();
 
         foreach (Element element in elements)
