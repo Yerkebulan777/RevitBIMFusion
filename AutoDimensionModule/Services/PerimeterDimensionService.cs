@@ -13,12 +13,6 @@ public static class PerimeterDimensionService
 
     public static int DrawDebugLines(View view, PerimeterFindResult perimeter, ILogger? logger = null)
     {
-        if (perimeter.Grid is null)
-        {
-            logger?.LogWarning("Контур периметра: flood-fill сетка недоступна");
-            return 0;
-        }
-
         PerimeterContourBuilder.BuildResult result = PerimeterContourBuilder.Build(perimeter, view, logger);
 
         if (result.Lines.Count == 0)
@@ -87,19 +81,14 @@ public static class PerimeterDimensionService
 
     private static void LogDebugContourSummary(PerimeterContourBuilder.BuildResult result, int drawn, ILogger? logger)
     {
-        GeometryUtils.TopologyStats topology = result.Topology;
         logger?.LogInformation(
-            "Шаг 1c debug: красный topology-контур — пересечений={Intersections}, контактов={Contacts}, контактовОтклонено={RejectedContacts}, дублей={Duplicates}, мостов={Bridged}, ветвей={Pruned}, graphBridges={GraphBridges}, граней={Faces}, компонент={Components}, gridРасхождений={GridDisagreements}, сторон={Sides}, нарисовано={Drawn}/{Total}",
-            topology.PlanarIntersections,
-            topology.AcceptedContacts,
-            topology.RejectedContacts,
-            topology.DuplicateEdges,
-            topology.BridgedGaps,
-            topology.PrunedEdges,
-            topology.RemovedGraphBridges,
-            topology.Faces,
-            topology.CyclicComponents,
-            topology.GridDisagreements,
+            "Шаг 1c debug: контур стен — стен={Walls}, исходныхУчастков={SourceSegments}, natural={Natural}, до1500={Gap}, fallback={Fallback}, maxСоединениеМм={MaxConnectorMm}, сторон={Sides}, нарисовано={Drawn}/{Total}",
+            result.WallCount,
+            result.SourceSegmentCount,
+            result.Stats.NaturalConnections,
+            result.Stats.GapConnections,
+            result.Stats.FallbackConnections,
+            UnitManager.FootToMm(result.Stats.MaxConnectorLength),
             result.Lines.Count,
             drawn,
             result.Lines.Count);
