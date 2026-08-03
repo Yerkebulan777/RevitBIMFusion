@@ -126,11 +126,6 @@ public static class RoomBoundaryCollector
             skippedNoBoundary,
             skippedIfcFailed);
 
-        if (filtered.Segments.Count == 0 && skippedNoBoundary + skippedIfcFailed > 0)
-        {
-            logger?.LogWarning("Нет границ помещений — проверьте размещение Room");
-        }
-
         return [.. filtered.Segments];
     }
 
