@@ -54,7 +54,7 @@ public static class RoomBoundingFilter
                     continue;
                 }
 
-                bool want;
+                bool want = false; // true — включить, false — выключить
 
                 if (WallInsulationHelper.IsInsulationWall(wall))
                 {
@@ -74,24 +74,20 @@ public static class RoomBoundingFilter
                 }
                 else
                 {
-                    want = false;
                     thin++;
                 }
 
-                if (param.AsInteger() == (want ? 1 : 0))
+                if (param.Set(want ? 1 : 0))
                 {
-                    unchanged++;
-                    continue;
+                    changed++;
                 }
-
-                _ = param.Set(want ? 1 : 0);
-                changed++;
             }
 
             if (changed > 0)
             {
                 doc.Regenerate();
             }
+
         }, logger);
 
         logger?.LogInformation(
