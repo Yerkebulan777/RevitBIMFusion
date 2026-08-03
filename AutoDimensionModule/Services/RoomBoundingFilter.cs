@@ -30,12 +30,17 @@ public static class RoomBoundingFilter
         int insulation = 0;
         int exactThreshold = 0;
 
-        var pending = new List<(Wall Wall, bool Want)>();
+        int changed = 0;
 
-        foreach (Element element in elements)
+        _ = TransactionHelper.CreateTransaction(doc, "Apply room-bounding wall filter", () =>
         {
-            if (element is Wall wall)
+            foreach (Element element in elements)
             {
+                if (element is not Wall wall)
+                {
+                    continue;
+                }
+
                 if (wall.WallType?.Kind == WallKind.Curtain)
                 {
                     curtain++;
@@ -44,64 +49,50 @@ public static class RoomBoundingFilter
 
                 Parameter? param = wall.get_Parameter(BuiltInParameter.WALL_ATTR_ROOM_BOUNDING);
 
-                if (param is not null)
+                if (param is null)
                 {
-                    bool want;
-
-                    if (WallInsulationHelper.IsInsulationWall(wall))
-                    {
-                        want = true;
-                        insulation++;
-                    }
-                    else if (Math.Abs(wall.Width - _minWidthFoot) < _widthEqualityToleranceFoot)
-                    {
-                        exactThreshold++;
-                        unchanged++;
-                        continue;
-                    }
-                    else if (wall.Width > _minWidthFoot)
-                    {
-                        want = true;
-                        thick++;
-                    }
-                    else
-                    {
-                        want = false;
-                        thin++;
-                    }
-
-                    if (param.AsInteger() != (want ? 1 : 0))
-                    {
-                        pending.Add((wall, want));
-                    }
-                    else
-                    {
-                        unchanged++;
-                    }
+                    continue;
                 }
-            }
-        }
 
-        int changed = pending.Count;
+                bool want;
 
-        if (changed > 0)
-        {
-            _ = TransactionHelper.CreateTransaction(
-                doc,
-                "Apply room-bounding wall filter",
-                () =>
+                if (WallInsulationHelper.IsInsulationWall(wall))
                 {
-                    foreach ((Wall wall, bool want) in pending)
-                    {
-                        Parameter? param = wall.get_Parameter(BuiltInParameter.WALL_ATTR_ROOM_BOUNDING);
+                    want = true;
+                    insulation++;
+                }
+                else if (Math.Abs(wall.Width - _minWidthFoot) < _widthEqualityToleranceFoot)
+                {
+                    exactThreshold++;
+                    unchanged++;
+                    continue;
+                }
+                else if (wall.Width > _minWidthFoot)
+                {
+                    want = true;
+                    thick++;
+                }
+                else
+                {
+                    want = false;
+                    thin++;
+                }
 
-                        _ = param?.Set(want ? 1 : 0);
-                    }
+                if (param.AsInteger() == (want ? 1 : 0))
+                {
+                    unchanged++;
+                    continue;
+                }
 
-                    doc.Regenerate();
-                },
-                logger);
-        }
+                _ = param.Set(want ? 1 : 0);
+                changed++;
+            }
+
+            if (changed > 0)
+            {
+                doc.Regenerate();
+            }
+        }, logger);
 
         logger?.LogInformation(
             "Шаг 1.5: Room Bounding — изменено {Changed} (толстых {Thick} > {MinMm} мм, тонких {Thin}, " +
