@@ -17,7 +17,7 @@ internal static class PerimeterContourBuilder
         Axis
     }
 
-    internal sealed record BuildResult(List<Line> Lines, GraphStats Graph, int SelectedSides, ContourGeometry Geometry);
+    internal sealed record BuildResult(List<Line> Lines, GraphStats Graph, ContourGeometry Geometry);
 
     private sealed record FacadeKey(ElementId WallId, int OutwardSide);
 
@@ -32,12 +32,11 @@ internal static class PerimeterContourBuilder
             return new BuildResult(
                 [],
                 new GraphStats(stats, 0),
-                0,
                 ContourGeometry.None);
         }
 
         double vertexTolerance = UnitManager.MmToFoot(PlanDimensionThresholds.ContourVertexMergeMm);
-        Dictionary<long, Wall> wallsById = allWalls.ToDictionary(wall => GetRawElementId(wall.Id));
+        Dictionary<long, Wall> wallsById = allWalls.ToDictionary(wall => PerimeterElementFinder.GetRawElementId(wall.Id));
         (List<Line> facadeContour, int axisFallbacks) = BuildFacadeContour(
             topology.ExteriorCycle,
             wallsById,
@@ -48,7 +47,7 @@ internal static class PerimeterContourBuilder
 
         if (facadeContour.Count > 0)
         {
-            return new BuildResult(facadeContour, graphStats, facadeContour.Count, ContourGeometry.Facade);
+            return new BuildResult(facadeContour, graphStats, ContourGeometry.Facade);
         }
 
         List<Line> axisContour = BuildAxisContour(topology.ExteriorCycle, view, vertexTolerance, logger);
@@ -56,10 +55,10 @@ internal static class PerimeterContourBuilder
         if (axisContour.Count > 0)
         {
             logger?.LogWarning("Контур периметра: фасад не собран, рисуется замкнутый осевой цикл");
-            return new BuildResult(axisContour, graphStats, axisContour.Count, ContourGeometry.Axis);
+            return new BuildResult(axisContour, graphStats, ContourGeometry.Axis);
         }
 
-        return new BuildResult([], graphStats, 0, ContourGeometry.None);
+        return new BuildResult([], graphStats, ContourGeometry.None);
     }
 
 
@@ -83,16 +82,6 @@ internal static class PerimeterContourBuilder
             stats.CyclicComponents,
             stats.GridDisagreements);
     }
-
-
-    private static long GetRawElementId(ElementId id) =>
-#if NET5_0_OR_GREATER || REVIT2024
-        id.Value;
-#else
-        id.IntegerValue;
-#endif
-
-
 
 
     private static (List<Line> Lines, int AxisFallbacks) BuildFacadeContour(TopologyCycle cycle, IReadOnlyDictionary<long, Wall> wallsById, View view, double tolerance, ILogger? logger)

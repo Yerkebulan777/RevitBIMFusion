@@ -125,9 +125,9 @@ public static class GeometryHelper
     public static XYZ ResolveRoomSideNormal(
         Line segment,
         Room room,
-        ILogger? logger = null,
-        double interiorStepMm = 50.0,
-        double polygonProbeMm = 150.0)
+        ILogger? logger,
+        double interiorStepMm,
+        double polygonProbeMm)
     {
         XYZ start = segment.GetEndPoint(0);
         XYZ end = segment.GetEndPoint(1);
@@ -478,7 +478,7 @@ public static class GeometryHelper
 
         foreach (IList<BoundarySegment> loop in boundaryLoops)
         {
-            List<XYZ> points = TessellateBoundaryLoop(loop);
+            List<XYZ> points = TessellateBoundaryLoop(loop.Select(static segment => segment.GetCurve()));
 
             if (points.Count >= 3)
             {
@@ -497,13 +497,14 @@ public static class GeometryHelper
     }
 
 
-    private static List<XYZ> TessellateBoundaryLoop(IList<BoundarySegment> loop)
+    /// <summary>Тесселирует кривые в точки, схлопывая дубли на стыках сегментов.</summary>
+    public static List<XYZ> TessellateBoundaryLoop(IEnumerable<Curve> curves)
     {
         var points = new List<XYZ>();
 
-        foreach (BoundarySegment segment in loop)
+        foreach (Curve curve in curves)
         {
-            IList<XYZ> tessellated = segment.GetCurve().Tessellate();
+            IList<XYZ> tessellated = curve.Tessellate();
 
             for (int idx = 0; idx < tessellated.Count - 1; idx++)
             {

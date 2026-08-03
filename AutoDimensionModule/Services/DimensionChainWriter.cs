@@ -138,14 +138,7 @@ public static class DimensionChainWriter
             }
         }
 
-        return new DimensionChainWriteResult(
-            created,
-            evaluations.Count,
-            skippedZeroLength,
-            skippedFewRefs,
-            skippedApi,
-            skippedDegenerate,
-            skippedInvalidRefs);
+        return new DimensionChainWriteResult(created, skippedApi);
     }
 
 

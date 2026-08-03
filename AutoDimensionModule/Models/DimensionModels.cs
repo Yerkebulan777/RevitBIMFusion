@@ -19,14 +19,7 @@ public sealed record DimensionChainEvaluation(
     int ReferenceCount,
     double LengthMm);
 
-public sealed record DimensionChainWriteResult(
-    int Created,
-    int Total,
-    int SkippedZeroLength,
-    int SkippedFewRefs,
-    int SkippedApi,
-    int SkippedDegenerate,
-    int SkippedInvalidRefs = 0);
+public sealed record DimensionChainWriteResult(int Created, int SkippedApi);
 
 /// <summary>
 /// Контекст одной цепочки периметра: вид, ось сегмента, центроид, сетка «снаружи», индекс, логгер.
@@ -74,7 +67,7 @@ public sealed record PerimeterSkipSummary(PerimeterClusterSkipStats Cluster, Per
     public int Total => Cluster.Total + Dimension.Total;
 }
 
-public sealed record RoomBoundarySegment(Room Room, ElementId BoundaryElementId, Line Segment, XYZ RoomCentroid);
+public sealed record RoomBoundarySegment(Room Room, ElementId BoundaryElementId, Line Segment);
 
 public sealed record BoundarySegmentRef(Room Room, ElementId BoundaryElementId, Line Segment);
 

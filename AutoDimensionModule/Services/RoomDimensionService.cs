@@ -26,17 +26,22 @@ public static class RoomDimensionService
         ILogger? logger = null)
     {
         var evaluations = new List<DimensionChainEvaluation>(mergedLines.Count);
+        var roomBoundaryCache = new Dictionary<ElementId, RoomBoundaryInfo>();
 
         logger?.LogInformation("Шаг 2d: размеры, цепочек={Total}", mergedLines.Count);
 
         for (int index = 0; index < mergedLines.Count; index++)
         {
-            DimensionChainEvaluation evaluation = EvaluateChain(doc, view, mergedLines[index], index, logger);
+            DimensionChainEvaluation evaluation = EvaluateChain(doc, view, mergedLines[index], index, roomBoundaryCache, logger);
             evaluations.Add(evaluation);
         }
 
         return DimensionChainWriter.CreateAll(doc, view, evaluations, logger, "Шаг 2d");
     }
+
+
+    /// <summary>Кеш GetBoundarySegments/CalculateRoomCentroid: одна комната обычно даёт несколько цепочек (2c).</summary>
+    public readonly record struct RoomBoundaryInfo(IList<IList<BoundarySegment>>? Loops, XYZ? Centroid);
 
 
     /// <summary>
@@ -119,6 +124,7 @@ public static class RoomDimensionService
         View view,
         RoomLine mergedLine,
         int chainIndex,
+        Dictionary<ElementId, RoomBoundaryInfo> roomBoundaryCache,
         ILogger? logger)
     {
         if (!TryBuildDimensionLine(view, mergedLine, out Line dimLine))
@@ -128,7 +134,7 @@ public static class RoomDimensionService
         }
 
         double lengthMm = UnitManager.FootToMm(dimLine.Length);
-        ReferenceArray references = CollectReferences(doc, mergedLine, logger);
+        ReferenceArray references = CollectReferences(doc, mergedLine, roomBoundaryCache, logger);
 
         LogChainSummary(chainIndex, mergedLine, lengthMm, references.Size, logger);
 
@@ -184,13 +190,17 @@ public static class RoomDimensionService
     }
 
 
-    private static ReferenceArray CollectReferences(Document doc, RoomLine mergedLine, ILogger? logger)
+    private static ReferenceArray CollectReferences(
+        Document doc,
+        RoomLine mergedLine,
+        Dictionary<ElementId, RoomBoundaryInfo> roomBoundaryCache,
+        ILogger? logger)
     {
         var entries = new List<(Reference Reference, double Projection)>();
         var seenWalls = new HashSet<ElementId>();
         XYZ direction = mergedLine.Direction;
 
-        int perpAdded = AddPerpendicularWallReferences(doc, mergedLine, direction, entries, seenWalls, logger);
+        int perpAdded = AddPerpendicularWallReferences(doc, mergedLine, direction, entries, seenWalls, roomBoundaryCache, logger);
 
         logger?.LogDebug("Refs: perp={Perp}, total={Total}", perpAdded, entries.Count);
 
@@ -213,20 +223,25 @@ public static class RoomDimensionService
         XYZ direction,
         List<(Reference Reference, double Projection)> entries,
         HashSet<ElementId> seenWalls,
+        Dictionary<ElementId, RoomBoundaryInfo> roomBoundaryCache,
         ILogger? logger)
     {
         int added = 0;
 
         foreach (Room room in mergedLine.Rooms)
         {
-            IList<IList<BoundarySegment>>? loops = room.GetBoundarySegments(_boundaryOptions);
+            if (!roomBoundaryCache.TryGetValue(room.Id, out RoomBoundaryInfo info))
+            {
+                IList<IList<BoundarySegment>>? boundaryLoops = room.GetBoundarySegments(_boundaryOptions);
+                XYZ? centroid = boundaryLoops is null ? null : GeometryHelper.CalculateRoomCentroid(room);
+                info = new RoomBoundaryInfo(boundaryLoops, centroid);
+                roomBoundaryCache[room.Id] = info;
+            }
 
-            if (loops is null)
+            if (info.Loops is not { } loops || info.Centroid is not { } roomCentroid)
             {
                 continue;
             }
-
-            XYZ roomCentroid = GeometryHelper.CalculateRoomCentroid(room);
 
             foreach (IList<BoundarySegment> loop in loops)
             {
@@ -239,14 +254,13 @@ public static class RoomDimensionService
 
                     Element? element = doc.GetElement(boundarySegment.ElementId);
 
-                    if (element is not Wall wall || !seenWalls.Add(wall.Id))
+                    if (element is not Wall wall || seenWalls.Contains(wall.Id))
                     {
                         continue;
                     }
 
                     if (wall.Location is not LocationCurve { Curve: Line wallLine })
                     {
-                        seenWalls.Remove(wall.Id);
                         continue;
                     }
 
@@ -254,7 +268,6 @@ public static class RoomDimensionService
 
                     if (!VectorHelper.IsPerpendicular(wallDirection, direction))
                     {
-                        seenWalls.Remove(wall.Id);
                         continue;
                     }
 
@@ -266,17 +279,16 @@ public static class RoomDimensionService
                     if (wallAlongMax < mergedLine.AlongMin - _endpointGap ||
                         wallAlongMin > mergedLine.AlongMax + _endpointGap)
                     {
-                        seenWalls.Remove(wall.Id);
                         continue;
                     }
 
                     if (!TryPickInteriorFace(wall, roomCentroid, direction, out Reference? faceReference, out _))
                     {
-                        seenWalls.Remove(wall.Id);
                         logger?.LogDebug("Wall {WallId}: perp face не найдена", wall.Id);
                         continue;
                     }
 
+                    seenWalls.Add(wall.Id);
                     XYZ mid = wallLine.Evaluate(0.5, true);
                     double projection = mid.DotProduct(direction);
                     entries.Add((faceReference, projection));

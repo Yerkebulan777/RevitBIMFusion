@@ -42,7 +42,6 @@ public static class PerimeterDimensionService
             var empty = new PerimeterContourBuilder.BuildResult(
                 [],
                 new PerimeterContourBuilder.GraphStats(GeometryUtils.TopologyStats.Empty, 0),
-                0,
                 PerimeterContourBuilder.ContourGeometry.None);
             LogDebugContourSummary(empty, 0, logger);
             return DrawFallbackDimensionLines(view, perimeter.Elements, collected, null, logger);
@@ -165,7 +164,7 @@ public static class PerimeterDimensionService
             topology.CyclicComponents,
             topology.GridDisagreements,
             result.Graph.FacadeAxisFallbacks,
-            result.SelectedSides,
+            result.Lines.Count,
             result.Geometry,
             drawn,
             result.Lines.Count);
@@ -351,33 +350,25 @@ public static class PerimeterDimensionService
             // Основной путь — ReferenceIntersector: реальное пересечение луча со стеной, устойчиво
             // к геометрии стыка/митра соседних стен. Фолбэк — проба у торца (TryGetClosestParallelFace),
             // если во view3D нет 3D-вида (ReferenceIntersector его требует).
-            bool hasMin = WallFaceReferenceHelper.TryGetEndCapFaceByRay(
-                doc, wall, ptMin - (towardMax * rayMargin), towardMax, out Reference minRef, out XYZ minCenter);
-
-            if (!hasMin)
+            void TryAddEndCapEntry(XYZ endpoint, XYZ outward)
             {
-                hasMin = WallFaceReferenceHelper.TryGetClosestParallelFace(
-                    wall, ptMin + (towardMax * inset), wallAxis, out minRef, out minCenter);
+                bool has = WallFaceReferenceHelper.TryGetEndCapFaceByRay(
+                    doc, wall, endpoint + (outward * rayMargin), outward.Negate(), out Reference faceRef, out XYZ faceCenter);
+
+                if (!has)
+                {
+                    has = WallFaceReferenceHelper.TryGetClosestParallelFace(
+                        wall, endpoint - (outward * inset), wallAxis, out faceRef, out faceCenter);
+                }
+
+                if (has)
+                {
+                    entries.Add((faceRef, faceCenter.DotProduct(wallAxis), wall.Id));
+                }
             }
 
-            if (hasMin)
-            {
-                entries.Add((minRef, minCenter.DotProduct(wallAxis), wall.Id));
-            }
-
-            bool hasMax = WallFaceReferenceHelper.TryGetEndCapFaceByRay(
-                doc, wall, ptMax + (towardMax * rayMargin), towardMax.Negate(), out Reference maxRef, out XYZ maxCenter);
-
-            if (!hasMax)
-            {
-                hasMax = WallFaceReferenceHelper.TryGetClosestParallelFace(
-                    wall, ptMax - (towardMax * inset), wallAxis, out maxRef, out maxCenter);
-            }
-
-            if (hasMax)
-            {
-                entries.Add((maxRef, maxCenter.DotProduct(wallAxis), wall.Id));
-            }
+            TryAddEndCapEntry(ptMin, towardMax.Negate());
+            TryAddEndCapEntry(ptMax, towardMax);
         }
 
         // Ни одной реальной фасадной грани — положение линии осталось бы на грубой оценке

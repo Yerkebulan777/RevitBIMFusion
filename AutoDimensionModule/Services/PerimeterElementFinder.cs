@@ -378,7 +378,7 @@ public static class PerimeterElementFinder
         footprints.Add(new Footprint(familyInstance, d, a, halfX, IsColumnBox: true, BoxMin: min, BoxMax: max));
     }
 
-    private static long GetRawElementId(ElementId id) =>
+    internal static long GetRawElementId(ElementId id) =>
 #if NET5_0_OR_GREATER || REVIT2024
         id.Value;
 #else

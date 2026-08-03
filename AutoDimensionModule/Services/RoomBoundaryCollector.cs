@@ -71,7 +71,6 @@ public static class RoomBoundaryCollector
                 continue;
             }
 
-            XYZ centroid = GeometryHelper.CalculateRoomCentroid(room);
             BoundarySegment[] sourceSegments = [.. segmentLoops.SelectMany(static loop => loop)];
 
             IList<CurveLoop> curveLoops;
@@ -107,7 +106,7 @@ public static class RoomBoundaryCollector
                         logger?.LogDebug("Room {RoomId}: ElementId не найден для сегмента контура", room.Id);
                     }
 
-                    AddTessellatedSegments(room, elementId, curve, centroid, segments);
+                    AddTessellatedSegments(room, elementId, curve, segments);
                 }
             }
         }
@@ -178,8 +177,7 @@ public static class RoomBoundaryCollector
             merged.Add(new RoomBoundarySegment(
                 firstSegment.Room,
                 firstSegment.BoundaryElementId,
-                group.MergedSegment,
-                firstSegment.RoomCentroid));
+                group.MergedSegment));
         }
 
         return merged;
@@ -214,7 +212,7 @@ public static class RoomBoundaryCollector
 
     private static void RegisterRoomPolygonFromCurveLoops(Room room, IList<CurveLoop> curveLoops)
     {
-        List<List<XYZ>> loops = [.. curveLoops.Select(TessellateCurveLoop)];
+        List<List<XYZ>> loops = [.. curveLoops.Select(GeometryHelper.TessellateBoundaryLoop)];
 
         if (loops.Count > 0)
         {
@@ -223,34 +221,10 @@ public static class RoomBoundaryCollector
     }
 
 
-    private static List<XYZ> TessellateCurveLoop(CurveLoop curveLoop)
-    {
-        var points = new List<XYZ>();
-
-        foreach (Curve curve in curveLoop)
-        {
-            IList<XYZ> tessellated = curve.Tessellate();
-
-            for (int idx = 0; idx < tessellated.Count - 1; idx++)
-            {
-                XYZ point = tessellated[idx];
-
-                if (points.Count == 0 || !points[^1].IsAlmostEqualTo(point))
-                {
-                    points.Add(point);
-                }
-            }
-        }
-
-        return points;
-    }
-
-
     private static void AddTessellatedSegments(
         Room room,
         ElementId elementId,
         Curve curve,
-        XYZ centroid,
         List<RoomBoundarySegment> segments)
     {
         IList<XYZ> points = curve.Tessellate();
@@ -268,8 +242,7 @@ public static class RoomBoundaryCollector
             segments.Add(new RoomBoundarySegment(
                 room,
                 elementId,
-                Line.CreateBound(start, end),
-                centroid));
+                Line.CreateBound(start, end)));
         }
     }
 }
