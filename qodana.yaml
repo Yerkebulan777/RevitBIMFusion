@@ -38,11 +38,10 @@ exclude:
 
 bootstrap: |
   dotnet restore -p:Configuration=Debug.R26 -p:EnableWindowsTargeting=true
+  dotnet build -c Debug.R26 --no-restore -p:EnableWindowsTargeting=true -p:LaunchRevit=false -p:DeployAddin=false -p:DeployRevitAddin=false
 
 dotnet:
   solution: RevitBIMFusion.sln
-  build: |
-    dotnet build -c Debug.R26 --no-restore -p:EnableWindowsTargeting=true -p:LaunchRevit=false -p:DeployAddin=false -p:DeployRevitAddin=false
 
 # Текущий долг Qodana; снижать порог по мере устранения замечаний.
 failThreshold: 284

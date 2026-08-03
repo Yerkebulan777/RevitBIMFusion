@@ -39,7 +39,5 @@ jobs:
         with:
           args: >-
             --baseline qodana-baseline.json
-            --property=Configuration=Debug.R26
-            --property=LaunchRevit=false
-            --property=DeployAddin=false
-            --property=DeployRevitAddin=false
+            --no-build
+            --configuration Debug.R26
