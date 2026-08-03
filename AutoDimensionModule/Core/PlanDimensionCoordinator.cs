@@ -4,13 +4,20 @@ using Autodesk.Revit.UI;
 using AutoDimensionModule.Models;
 using AutoDimensionModule.Services;
 using Microsoft.Extensions.Logging;
-using Nice3point.Revit.Extensions;
 using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Core;
 
 public sealed class PlanDimensionCoordinator(ILogger logger, PlanDimensionOptions? options = null)
 {
+    private static readonly BuiltInCategory[] _collectCategories =
+    [
+        BuiltInCategory.OST_Walls,
+        BuiltInCategory.OST_StructuralColumns,
+        BuiltInCategory.OST_StructuralFraming,
+        BuiltInCategory.OST_RoomSeparationLines,
+    ];
+
     private readonly PlanDimensionOptions _options = options ?? PlanDimensionOptions.Default;
 
     public DimensionResult Execute(ViewPlan view)
@@ -21,14 +28,11 @@ public sealed class PlanDimensionCoordinator(ILogger logger, PlanDimensionOption
 
         GeometryHelper.ClearRoomPolygonCache();
 
-        IList<Element> collected = CollectViewElements(doc, view);
-
+        IList<Element> collected = ViewHelper.CollectVisibleElements(doc, view, _collectCategories);
         logger.LogInformation("Шаг 0: собрано элементов={Count}", collected.Count);
 
         PerimeterFindResult perimeterFindResult = PerimeterElementFinder.FindPerimeterElements(collected, logger);
         List<Element> perimeter = perimeterFindResult.Elements;
-        GridFloodFill? grid = perimeterFindResult.Grid;
-
         logger.LogInformation("Шаг 1: периметр={Count}", perimeter.Count);
 
         if (perimeter.Count == 0)
@@ -36,73 +40,24 @@ public sealed class PlanDimensionCoordinator(ILogger logger, PlanDimensionOption
             return DimensionResult.Failure("Наружные элементы периметра не найдены.");
         }
 
-        List<RoomBoundarySegment> boundaries = [];
-
-        if (_options.CreateRoomDimensions)
-        {
-            _ = RoomBoundingFilter.Apply(collected, doc, logger);
-
-            List<Room> rooms = RoomBoundaryCollector.GetRoomsOnLevel(view);
-            logger.LogInformation("Шаг 2a: помещений={Count}", rooms.Count);
-
-            if (rooms.Count == 0)
-            {
-                logger.LogWarning("Помещения на уровне не найдены — room-размеры пропущены");
-            }
-
-            boundaries = RoomBoundaryCollector.Collect(rooms, view, logger);
-        }
-
-        string txName = BuildTransactionName();
+        List<RoomBoundarySegment> boundaries = _options.CreateRoomDimensions
+            ? CollectRoomBoundaries(doc, view, collected)
+            : [];
 
         int perimeterCreated = -1;
         int roomCreated = -1;
+        string txName = _options.TransactionName;
 
         if (!TransactionHelper.CreateTransaction(doc, txName, () =>
                 {
                     if (_options.CreatePerimeterDimensions)
                     {
-                        if (_options.UseDebugLines)
-                        {
-                            _ = PerimeterDimensionService.DrawDebugLines(view, perimeterFindResult, collected, logger);
-                        }
-                        else
-                        {
-                            DimensionChainWriteResult perimeterResult = PerimeterDimensionService.CreateChains(
-                                doc,
-                                view,
-                                perimeter,
-                                collected,
-                                grid,
-                                logger);
-
-                            perimeterCreated = perimeterResult.Created;
-
-                            if (perimeterResult.Created == 0 && perimeter.Count > 0)
-                            {
-                                logger.LogWarning("Периметр: 0 цепочек из {PerimeterCount} элементов", perimeter.Count);
-                            }
-                        }
+                        perimeterCreated = CreatePerimeterDimensions(doc, view, perimeterFindResult, collected);
                     }
 
                     if (_options.CreateRoomDimensions)
                     {
-                        List<RoomLine> chains = RoomOffsetLineBuilder.Build(boundaries, logger);
-
-                        if (_options.UseDebugLines)
-                        {
-                            _ = RoomDimensionService.DrawDebugLines(doc, view, chains, logger);
-                        }
-                        else
-                        {
-                            if (chains.Count == 0 && boundaries.Count > 0)
-                            {
-                                logger.LogWarning("Offset: 0 цепочек из {BoundaryCount} merge-сегментов", boundaries.Count);
-                            }
-
-                            DimensionChainWriteResult roomResult = RoomDimensionService.CreateChains(doc, view, chains, logger);
-                            roomCreated = roomResult.Created;
-                        }
+                        roomCreated = CreateRoomDimensions(doc, view, boundaries);
                     }
                 },
                 logger))
@@ -123,72 +78,65 @@ public sealed class PlanDimensionCoordinator(ILogger logger, PlanDimensionOption
         return DimensionResult.Success();
     }
 
+    // --- Периметр ---
 
-    private string BuildTransactionName()
+    private int CreatePerimeterDimensions(Document doc, ViewPlan view, PerimeterFindResult perimeterFindResult, IList<Element> collected)
     {
-        if (_options.CreatePerimeterDimensions && _options.CreateRoomDimensions)
+        if (_options.UseDebugLines)
         {
-            return _options.UseDebugLines ? "Debug perimeter + room lines" : "Perimeter + room dimensions";
+            _ = PerimeterDimensionService.DrawDebugLines(view, perimeterFindResult, collected, logger);
+            return -1;
         }
 
-        if (_options.CreatePerimeterDimensions)
+        DimensionChainWriteResult result = PerimeterDimensionService.CreateChains(
+            doc,
+            view,
+            perimeterFindResult.Elements,
+            collected,
+            perimeterFindResult.Grid,
+            logger);
+
+        if (result.Created == 0 && perimeterFindResult.Elements.Count > 0)
         {
-            return _options.UseDebugLines ? "Debug perimeter lines" : "Perimeter dimensions";
+            logger.LogWarning("Периметр: 0 цепочек из {PerimeterCount} элементов", perimeterFindResult.Elements.Count);
         }
 
-        return _options.UseDebugLines ? "Debug room lines" : "Room dimensions";
+        return result.Created;
     }
 
+    // --- Внутренние линии (грани помещений) ---
 
-    private static readonly BuiltInCategory[] _collectCategories =
-    [
-        BuiltInCategory.OST_Walls,
-        BuiltInCategory.OST_StructuralColumns,
-        BuiltInCategory.OST_StructuralFraming,
-        BuiltInCategory.OST_RoomSeparationLines,
-    ];
-
-    private static IList<Element> CollectViewElements(Document doc, ViewPlan view)
+    private List<RoomBoundarySegment> CollectRoomBoundaries(Document doc, ViewPlan view, IList<Element> collected)
     {
-        if (TransactionHelper.CanCreateTransaction(doc))
+        _ = RoomBoundingFilter.Apply(collected, doc, logger);
+
+        List<Room> rooms = RoomBoundaryCollector.GetRoomsOnLevel(view);
+        logger.LogInformation("Шаг 2a: помещений={Count}", rooms.Count);
+
+        if (rooms.Count == 0)
         {
-            using Transaction trx = new(doc);
-
-            _ = trx.Start("Temporarily expose view for auto-dimension");
-
-            if (view.CropBoxActive)
-            {
-                view.CropBoxActive = false;
-            }
-
-            if (view.ViewTemplateId != ElementId.InvalidElementId)
-            {
-                view.ViewTemplateId = ElementId.InvalidElementId;
-            }
-
-            foreach (BuiltInCategory category in _collectCategories)
-            {
-                ElementId categoryId = category.ToElementId();
-
-                if (view.CanCategoryBeHidden(categoryId) && view.GetCategoryHidden(categoryId))
-                {
-                    view.SetCategoryHidden(categoryId, false);
-                }
-            }
-
-            doc.Regenerate();
-
-            IList<Element> collected = doc.CollectElements(view.Id)
-                .WherePasses(new ElementMulticategoryFilter([.. _collectCategories]))
-                .ToElements();
-
-            _ = trx.RollBack();
-            return collected;
+            logger.LogWarning("Помещения на уровне не найдены — room-размеры пропущены");
         }
 
-        return [];
+        return RoomBoundaryCollector.Collect(rooms, view, logger);
     }
 
+    private int CreateRoomDimensions(Document doc, ViewPlan view, List<RoomBoundarySegment> boundaries)
+    {
+        List<RoomLine> chains = RoomOffsetLineBuilder.Build(boundaries, logger);
 
+        if (_options.UseDebugLines)
+        {
+            _ = RoomDimensionService.DrawDebugLines(doc, view, chains, logger);
+            return -1;
+        }
 
+        if (chains.Count == 0 && boundaries.Count > 0)
+        {
+            logger.LogWarning("Offset: 0 цепочек из {BoundaryCount} merge-сегментов", boundaries.Count);
+        }
+
+        DimensionChainWriteResult result = RoomDimensionService.CreateChains(doc, view, chains, logger);
+        return result.Created;
+    }
 }

@@ -18,7 +18,7 @@ Ribbon: exterior perimeter selection + dimension chains + room dimensions (or de
 
 |------|------|
 
-| `Core/PlanDimensionCoordinator.cs` | Pipeline + `CollectViewElements` (шаг 0) |
+| `Core/PlanDimensionCoordinator.cs` | Pipeline: сбор вида (`ViewHelper.CollectVisibleElements`, шаг 0) → периметр → room-границы |
 
 | `Core/PlanDimensionOptions.cs` | Flags; `UseDebugLines` default `false` |
 

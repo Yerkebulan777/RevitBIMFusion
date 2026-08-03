@@ -572,4 +572,46 @@ public static class ViewHelper
             .Any();
     }
 
+    /// <summary>Временно снимает crop box/шаблон и раскрывает категории, чтобы собрать элементы вида; изменения откатываются.</summary>
+    public static IList<Element> CollectVisibleElements(Document doc, ViewPlan view, ICollection<BuiltInCategory> categories)
+    {
+        if (!TransactionHelper.CanCreateTransaction(doc))
+        {
+            return [];
+        }
+
+        using Transaction trx = new(doc);
+
+        _ = trx.Start("Temporarily expose view for element collection");
+
+        if (view.CropBoxActive)
+        {
+            view.CropBoxActive = false;
+        }
+
+        if (view.ViewTemplateId != ElementId.InvalidElementId)
+        {
+            view.ViewTemplateId = ElementId.InvalidElementId;
+        }
+
+        foreach (BuiltInCategory category in categories)
+        {
+            ElementId categoryId = category.ToElementId();
+
+            if (view.CanCategoryBeHidden(categoryId) && view.GetCategoryHidden(categoryId))
+            {
+                view.SetCategoryHidden(categoryId, false);
+            }
+        }
+
+        doc.Regenerate();
+
+        IList<Element> collected = doc.CollectElements(view.Id)
+            .WherePasses(new ElementMulticategoryFilter(categories))
+            .ToElements();
+
+        _ = trx.RollBack();
+        return collected;
+    }
+
 }
