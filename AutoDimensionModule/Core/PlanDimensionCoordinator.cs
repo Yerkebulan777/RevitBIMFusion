@@ -80,9 +80,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger, PlanDimensionOption
 
                             if (perimeterResult.Created == 0 && perimeter.Count > 0)
                             {
-                                logger.LogWarning(
-                                    "Периметр: 0 цепочек из {PerimeterCount} элементов",
-                                    perimeter.Count);
+                                logger.LogWarning("Периметр: 0 цепочек из {PerimeterCount} элементов", perimeter.Count);
                             }
                         }
                     }
