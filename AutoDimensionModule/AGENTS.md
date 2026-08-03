@@ -26,9 +26,9 @@ Ribbon: exterior perimeter selection + debug lines for perimeter and rooms on ac
 
 | `Services/PerimeterFindResult.cs` | Elements + `GridFloodFill` + `TopologyBuildResult` |
 
-| `Services/PerimeterDimensionService.cs` | Debug contour (1c) |
+| `Services/PerimeterDimensionService.cs` | Атомарная отрисовка красного topology-контура (1c) |
 
-| `Services/PerimeterContourBuilder.cs` | Debug-контур из стен, колонн, балок и линий разделения |
+| `Services/PerimeterContourBuilder.cs` | Прямое преобразование рёбер внешнего topology-цикла в Revit-линии, без геометрических fallback |
 
 | `Services/RoomBoundaryCollector.cs` | Rooms + IFC finish + merge (2a–2b orchestration) |
 

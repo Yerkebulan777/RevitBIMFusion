@@ -86,9 +86,9 @@ public static class PerimeterDimensionService
 
     private static void LogDebugContourSummary(PerimeterContourBuilder.BuildResult result, int drawn, ILogger? logger)
     {
-        GeometryUtils.TopologyStats topology = result.Graph.Topology;
+        GeometryUtils.TopologyStats topology = result.Topology;
         logger?.LogInformation(
-            "Шаг 1c debug: красный контур — пересечений={Intersections}, контактов={Contacts}, контактовОтклонено={RejectedContacts}, дублей={Duplicates}, мостов={Bridged}, ветвей={Pruned}, graphBridges={GraphBridges}, граней={Faces}, компонент={Components}, gridРасхождений={GridDisagreements}, фасадFallback={FacadeFallbacks}, сторон={Sides}, geometry={Geometry}, нарисовано={Drawn}/{Total}",
+            "Шаг 1c debug: красный topology-контур — пересечений={Intersections}, контактов={Contacts}, контактовОтклонено={RejectedContacts}, дублей={Duplicates}, мостов={Bridged}, ветвей={Pruned}, graphBridges={GraphBridges}, граней={Faces}, компонент={Components}, gridРасхождений={GridDisagreements}, сторон={Sides}, нарисовано={Drawn}/{Total}",
             topology.PlanarIntersections,
             topology.AcceptedContacts,
             topology.RejectedContacts,
@@ -99,9 +99,7 @@ public static class PerimeterDimensionService
             topology.Faces,
             topology.CyclicComponents,
             topology.GridDisagreements,
-            result.Graph.FacadeAxisFallbacks,
             result.Lines.Count,
-            result.Geometry,
             drawn,
             result.Lines.Count);
     }

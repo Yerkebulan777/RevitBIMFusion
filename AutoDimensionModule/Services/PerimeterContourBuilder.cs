@@ -1,25 +1,12 @@
 using Autodesk.Revit.DB;
-using AutoDimensionModule.Core;
 using GeometryUtils;
 using Microsoft.Extensions.Logging;
-using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
 internal static class PerimeterContourBuilder
 {
-    internal sealed record GraphStats(TopologyStats Topology, int FacadeAxisFallbacks);
-
-    internal enum ContourGeometry
-    {
-        None,
-        Facade,
-        Axis
-    }
-
-    internal sealed record BuildResult(List<Line> Lines, GraphStats Graph, ContourGeometry Geometry);
-
-    private sealed record FacadeKey(ElementId WallId, int OutwardSide);
+    internal sealed record BuildResult(List<Line> Lines, TopologyStats Topology);
 
     internal static BuildResult Build(PerimeterFindResult perimeter, View view, ILogger? logger = null)
     {
@@ -29,42 +16,55 @@ internal static class PerimeterContourBuilder
         {
             TopologyStats stats = topology?.Stats ?? TopologyStats.Empty;
             LogMissingExteriorCycle(stats, logger);
-            return new BuildResult(
-                [],
-                new GraphStats(stats, 0),
-                ContourGeometry.None);
+            return new BuildResult([], stats);
         }
 
-        double vertexTolerance = UnitManager.MmToFoot(DimensionThresholds.ContourVertexMergeMm);
-        var elementsById = perimeter.Elements.ToDictionary(element => PerimeterElementFinder.GetRawElementId(element.Id));
-        (List<Line> facadeContour, int axisFallbacks) = BuildFacadeContour(
-            topology.ExteriorCycle,
-            elementsById,
-            view,
-            vertexTolerance,
-            logger);
-        var graphStats = new GraphStats(topology.Stats, axisFallbacks);
+        var perimeterIds = new HashSet<long>(
+            perimeter.Elements.Select(element => PerimeterElementFinder.GetRawElementId(element.Id)));
+        TopologyCycle cycle = topology.ExteriorCycle;
+        double elevation = view.Origin.Z;
+        double shortCurveTolerance = view.Document.Application.ShortCurveTolerance;
+        var lines = new List<Line>(cycle.Edges.Count);
 
-        if (facadeContour.Count > 0)
+        for (int index = 0; index < cycle.Edges.Count; index++)
         {
-            return new BuildResult(facadeContour, graphStats, ContourGeometry.Facade);
+            TopologyOrientedEdge oriented = cycle.Edges[index];
+
+            if (!perimeterIds.Contains(oriented.Segment.SourceId))
+            {
+                logger?.LogWarning(
+                    "Контур периметра: topology-ребро {Index} принадлежит невыбранному элементу {ElementId}",
+                    index,
+                    oriented.Segment.SourceId);
+                return new BuildResult([], topology.Stats);
+            }
+
+            var start = new XYZ(oriented.Start.X, oriented.Start.Y, elevation);
+            var end = new XYZ(oriented.End.X, oriented.End.Y, elevation);
+
+            if (!XYZ.IsWithinLengthLimits(start) || !XYZ.IsWithinLengthLimits(end))
+            {
+                logger?.LogWarning(
+                    "Контур периметра: координаты topology-ребра {Index} элемента {ElementId} вне допустимых пределов Revit",
+                    index,
+                    oriented.Segment.SourceId);
+                return new BuildResult([], topology.Stats);
+            }
+
+            if (start.DistanceTo(end) < shortCurveTolerance)
+            {
+                logger?.LogWarning(
+                    "Контур периметра: topology-ребро {Index} элемента {ElementId} короче ShortCurveTolerance",
+                    index,
+                    oriented.Segment.SourceId);
+                return new BuildResult([], topology.Stats);
+            }
+
+            lines.Add(Line.CreateBound(start, end));
         }
 
-        List<Line> axisContour = BuildAxisContour(topology.ExteriorCycle, view, vertexTolerance, logger);
-
-        if (axisContour.Count > 0)
-        {
-            logger?.LogWarning("Контур периметра: фасад не собран, рисуется замкнутый осевой цикл");
-            return new BuildResult(axisContour, graphStats, ContourGeometry.Axis);
-        }
-
-        return new BuildResult([], graphStats, ContourGeometry.None);
+        return new BuildResult(lines, topology.Stats);
     }
-
-
-    private static XYZ ToXyz(TopologyPoint point) => new(point.X, point.Y, 0);
-
-    private static TopologyPoint ToTopologyPoint(XYZ point) => new(point.X, point.Y);
 
     private static void LogMissingExteriorCycle(TopologyStats stats, ILogger? logger)
     {
@@ -82,139 +82,4 @@ internal static class PerimeterContourBuilder
             stats.CyclicComponents,
             stats.GridDisagreements);
     }
-
-
-    private static (List<Line> Lines, int AxisFallbacks) BuildFacadeContour(TopologyCycle cycle, IReadOnlyDictionary<long, Element> elementsById, View view, double tolerance, ILogger? logger)
-    {
-        (List<PlanarContourSide> sides, int axisFallbacks) = BuildFacadeSides(cycle, elementsById, view, logger);
-
-        if (sides.Count != cycle.Edges.Count)
-        {
-            return ([], axisFallbacks);
-        }
-
-        return (BuildContour(sides, view, tolerance, logger), axisFallbacks);
-    }
-
-
-    private static List<Line> BuildAxisContour(TopologyCycle cycle, View view, double tolerance, ILogger? logger)
-    {
-        var sides = new List<PlanarContourSide>(cycle.Edges.Count);
-
-        foreach (TopologyOrientedEdge oriented in cycle.Edges)
-        {
-            TopologyPoint direction = (oriented.End - oriented.Start).Normalize();
-
-            if (direction.IsZeroLength())
-            {
-                logger?.LogWarning("Контур периметра: вырожденная сторона осевого fallback");
-                return [];
-            }
-
-            sides.Add(new PlanarContourSide(oriented.Start, direction, oriented.Start, oriented.End));
-        }
-
-        return BuildContour(sides, view, tolerance, logger);
-    }
-
-
-    private static List<Line> BuildContour(IReadOnlyList<PlanarContourSide> sides, View view, double tolerance, ILogger? logger)
-    {
-        double shortCurve = view.Document.Application.ShortCurveTolerance;
-        IReadOnlyList<TopologyPoint> corners = PlanarContourBuilder.Build(sides, tolerance, shortCurve);
-
-        if (corners.Count < 3)
-        {
-            logger?.LogWarning("Контур периметра: planar contour не прошёл проверку");
-            return [];
-        }
-
-        var contour = new List<Line>(corners.Count);
-
-        for (int index = 0; index < corners.Count; index++)
-        {
-            XYZ start = ToXyz(corners[index]) + (XYZ.BasisZ * view.Origin.Z);
-            XYZ end = ToXyz(corners[(index + 1) % corners.Count]) + (XYZ.BasisZ * view.Origin.Z);
-
-            if (!XYZ.IsWithinLengthLimits(start) || !XYZ.IsWithinLengthLimits(end))
-            {
-                logger?.LogWarning("Контур периметра: координаты стороны {Index} вне допустимых пределов Revit", index);
-                return [];
-            }
-
-            contour.Add(Line.CreateBound(start, end));
-        }
-
-        return contour;
-    }
-
-
-    private static (List<PlanarContourSide> Sides, int AxisFallbacks) BuildFacadeSides(TopologyCycle cycle, IReadOnlyDictionary<long, Element> elementsById, View view, ILogger? logger)
-    {
-        var sides = new List<PlanarContourSide>(cycle.Edges.Count);
-        var faceCenters = new Dictionary<FacadeKey, XYZ>();
-        int axisFallbacks = 0;
-
-        foreach (TopologyOrientedEdge oriented in cycle.Edges)
-        {
-            if (!elementsById.TryGetValue(oriented.Segment.SourceId, out Element? element))
-            {
-                logger?.LogWarning("Контур периметра: элемент {ElementId} для topology-ребра не найден", oriented.Segment.SourceId);
-                return ([], axisFallbacks);
-            }
-
-            TopologyPoint planarDirection = (oriented.End - oriented.Start).Normalize();
-
-            if (element is not Wall wall)
-            {
-                sides.Add(new PlanarContourSide(oriented.Start, planarDirection, oriented.Start, oriented.End));
-                continue;
-            }
-
-            XYZ direction = ToXyz(planarDirection);
-            XYZ left = XYZ.BasisZ.CrossProduct(direction).Normalize();
-            XYZ outward = cycle.Area > 0 ? left.Negate() : left;
-            int outwardSide = outward.DotProduct(ToXyz(oriented.Segment.Perpendicular)) >= 0 ? 1 : -1;
-            var key = new FacadeKey(wall.Id, outwardSide);
-            XYZ graphStart = ToXyz(oriented.Start);
-            XYZ graphEnd = ToXyz(oriented.End);
-            XYZ faceCenter;
-
-            if (wall.Location is not LocationCurve { Curve: Line axis })
-            {
-                XYZ midpoint = graphStart + ((graphEnd - graphStart) * 0.5);
-                faceCenter = midpoint + (outward * (wall.Width * 0.5));
-                axisFallbacks++;
-            }
-            else if (faceCenters.TryGetValue(key, out XYZ? cachedFaceCenter))
-            {
-                faceCenter = cachedFaceCenter;
-            }
-            else if (!WallFaceReferenceHelper.TryGetFacadeFaceByOutwardAxis(
-                         wall,
-                         outward,
-                         out _,
-                         out faceCenter))
-            {
-                faceCenter = axis.Evaluate(0.5, true) + (outward * (wall.Width * 0.5));
-                axisFallbacks++;
-                faceCenters.Add(key, faceCenter);
-            }
-            else
-            {
-                faceCenters.Add(key, faceCenter);
-            }
-
-            var facadeOrigin = new XYZ(faceCenter.X, faceCenter.Y, view.Origin.Z);
-            sides.Add(new PlanarContourSide(
-                ToTopologyPoint(facadeOrigin),
-                planarDirection,
-                ToTopologyPoint(graphStart),
-                ToTopologyPoint(graphEnd)));
-        }
-
-        return (sides, axisFallbacks);
-    }
-
-
 }

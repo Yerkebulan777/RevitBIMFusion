@@ -13,13 +13,11 @@
 | `PlanarGraph.cs` / `PlanarGraphBuilder.cs` | Планарный граф: noding пересечений и контактных продолжений отрезков |
 | `TopologyFaceFinder.cs` (internal) | Gap bridges, prune degree-1/graph bridges, поиск граней, выбор внешней half-edge грани |
 | `TopologyBuilder.cs` | Orchestration: граф → поиск внешнего контура |
-| `PlanarContourBuilder.cs` | Строит и проверяет замкнутый контур по упорядоченным сторонам (merge, corners, self-intersection) |
 | `TopologyBuildOptions.cs` / `TopologyBuildResult.cs` / `TopologyCycle.cs` / `TopologyInputSegment.cs` / `TopologyOrientedEdge.cs` / `TopologyOutsideProbe.cs` / `TopologySegment.cs` / `TopologyStats.cs` | Data-типы конвейера |
-| `PlanarContourSide.cs` | Data-тип для `PlanarContourBuilder` |
 
 ## Dependents
 
-- `AutoDimensionModule` — периметр (`TopologyBuilder`, `PlanarContourBuilder`)
+- `AutoDimensionModule` — поиск внешнего цикла периметра (`TopologyBuilder`); готовые рёбра преобразуются в Revit-линии напрямую
 - `RevitUtils.Helpers.GeometryHelper` — `PlanarMath.SignedArea` для площади полигона
 
 ## Add algorithm
