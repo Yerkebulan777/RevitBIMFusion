@@ -34,56 +34,51 @@ public static class RoomBoundingFilter
 
         foreach (Element element in elements)
         {
-            if (element is not Wall wall)
+            if (element is Wall wall)
             {
-                continue;
-            }
+                if (wall.WallType?.Kind == WallKind.Curtain)
+                {
+                    curtain++;
+                    continue;
+                }
 
-            if (wall.WallType?.Kind == WallKind.Curtain)
-            {
-                curtain++;
-                continue;
-            }
+                Parameter? param = wall.get_Parameter(BuiltInParameter.WALL_ATTR_ROOM_BOUNDING);
 
-            Parameter? param = wall.get_Parameter(BuiltInParameter.WALL_ATTR_ROOM_BOUNDING);
+                if (param is not null)
+                {
+                    bool want;
 
-            if (param is null)
-            {
-                unchanged++;
-                continue;
-            }
+                    if (WallInsulationHelper.IsInsulationWall(wall))
+                    {
+                        want = true;
+                        insulation++;
+                    }
+                    else if (Math.Abs(wall.Width - _minWidthFoot) < _widthEqualityToleranceFoot)
+                    {
+                        exactThreshold++;
+                        unchanged++;
+                        continue;
+                    }
+                    else if (wall.Width > _minWidthFoot)
+                    {
+                        want = true;
+                        thick++;
+                    }
+                    else
+                    {
+                        want = false;
+                        thin++;
+                    }
 
-            bool want;
-
-            if (WallInsulationHelper.IsInsulationWall(wall))
-            {
-                want = true;
-                insulation++;
-            }
-            else if (Math.Abs(wall.Width - _minWidthFoot) < _widthEqualityToleranceFoot)
-            {
-                exactThreshold++;
-                unchanged++;
-                continue;
-            }
-            else if (wall.Width > _minWidthFoot)
-            {
-                want = true;
-                thick++;
-            }
-            else
-            {
-                want = false;
-                thin++;
-            }
-
-            if (param.AsInteger() != (want ? 1 : 0))
-            {
-                pending.Add((wall, want));
-            }
-            else
-            {
-                unchanged++;
+                    if (param.AsInteger() != (want ? 1 : 0))
+                    {
+                        pending.Add((wall, want));
+                    }
+                    else
+                    {
+                        unchanged++;
+                    }
+                }
             }
         }
 
