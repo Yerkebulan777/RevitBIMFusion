@@ -53,7 +53,7 @@ public static class RoomBoundaryCollector
 
     public static List<RoomBoundarySegment> Collect(IEnumerable<Room> rooms, ViewPlan view, ILogger? logger = null)
     {
-        var segments = new List<RoomBoundarySegment>();
+        var segments = new List<RoomBoundarySegment>(1000);
         int skippedNoBoundary = 0;
         int skippedIfcFailed = 0;
 
@@ -70,40 +70,25 @@ public static class RoomBoundaryCollector
 
             BoundarySegment[] sourceSegments = [.. segmentLoops.SelectMany(static loop => loop)];
 
-            IList<CurveLoop> curveLoops;
+            IList<CurveLoop> curveLoops = ExporterIFCUtils.GetRoomBoundaryAsCurveLoopArray(room, _boundaryOptions, cleanCurves: true);
 
-            try
+            if (curveLoops.Count > 0)
             {
-                curveLoops = ExporterIFCUtils.GetRoomBoundaryAsCurveLoopArray(room, _boundaryOptions, cleanCurves: true);
-            }
-            catch (InvalidOperationException ex)
-            {
-                skippedIfcFailed++;
-                logger?.LogWarning("Room {RoomId}: GetRoomBoundaryAsCurveLoopArray — {Message}", room.Id, ex.Message);
-                continue;
-            }
+                RegisterRoomPolygonFromCurveLoops(room, curveLoops);
 
-            if (curveLoops.Count == 0)
-            {
-                skippedIfcFailed++;
-                logger?.LogWarning("Room {RoomId}: GetRoomBoundaryAsCurveLoopArray вернул пустой контур", room.Id);
-                continue;
-            }
-
-            RegisterRoomPolygonFromCurveLoops(room, curveLoops);
-
-            foreach (CurveLoop curveLoop in curveLoops)
-            {
-                foreach (Curve curve in curveLoop)
+                foreach (CurveLoop curveLoop in curveLoops)
                 {
-                    ElementId elementId = ResolveElementId(curve, sourceSegments);
-
-                    if (elementId == ElementId.InvalidElementId)
+                    foreach (Curve curve in curveLoop)
                     {
-                        logger?.LogDebug("Room {RoomName} {RoomNumber}: ElementId не найден для сегмента контура", room.Name, room.Number);
-                    }
+                        ElementId elementId = ResolveElementId(curve, sourceSegments);
 
-                    AddTessellatedSegments(room, elementId, curve, segments);
+                        if (elementId == ElementId.InvalidElementId)
+                        {
+                            logger?.LogDebug("Room {RoomName} {RoomNumber}: ElementId не найден для сегмента контура", room.Name, room.Number);
+                        }
+
+                        AddTessellatedSegments(room, elementId, curve, segments);
+                    }
                 }
             }
         }
@@ -223,6 +208,7 @@ public static class RoomBoundaryCollector
             segments.Add(new RoomBoundarySegment(room, elementId, Line.CreateBound(start, end)));
         }
     }
+
 
 
 }
