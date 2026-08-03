@@ -41,12 +41,18 @@ public static class WallContourBuilder
             .ThenBy(index => index);
 
         WallContourBuildResult? selected = null;
+        var breaks = new List<WallContourBreakInfo>();
 
         foreach (int startIndex in startIndices)
         {
             for (int reverse = 0; reverse <= 1; reverse++)
             {
-                WallContourBuildResult? result = TryBuild(segments, startIndex, reverse == 1, naturalGap, maxBridgeGap, geometryTolerance);
+                (WallContourBuildResult? result, WallContourBreakInfo? breakInfo) = TryBuild(segments, startIndex, reverse == 1, naturalGap, maxBridgeGap, geometryTolerance);
+
+                if (breakInfo is not null)
+                {
+                    breaks.Add(breakInfo);
+                }
 
                 if (result is not null && IsPreferred(result, selected))
                 {
@@ -55,10 +61,10 @@ public static class WallContourBuilder
             }
         }
 
-        return selected ?? Failure("невозможно замкнуть все стеновые участки без самопересечения");
+        return selected ?? Failure("невозможно замкнуть все стеновые участки без самопересечения", breaks);
     }
 
-    private static WallContourBuildResult? TryBuild(IReadOnlyList<WallContourSourceSegment> sources, int startIndex, bool reverse, double naturalGap, double maxBridgeGap, double tolerance)
+    private static (WallContourBuildResult? Result, WallContourBreakInfo? Break) TryBuild(IReadOnlyList<WallContourSourceSegment> sources, int startIndex, bool reverse, double naturalGap, double maxBridgeGap, double tolerance)
     {
         var used = new bool[sources.Count];
         WallContourSourceSegment startSource = sources[startIndex];
@@ -77,11 +83,25 @@ public static class WallContourBuilder
         while (usedCount < sources.Count)
         {
             List<Candidate> candidates = CreateCandidates(sources, used, current, currentDirection, naturalGap, maxBridgeGap);
-            Candidate? selected = candidates.FirstOrDefault(candidate => TryAppendCandidate(edges, candidate, tolerance));
+            WallContourBreakReason lastReason = candidates.Count == 0
+                ? WallContourBreakReason.NoCandidates
+                : WallContourBreakReason.AllIntersect;
+            Candidate? selected = null;
+
+            foreach (Candidate candidate in candidates)
+            {
+                if (TryAppendCandidate(edges, candidate, tolerance, out WallContourBreakReason reason))
+                {
+                    selected = candidate;
+                    break;
+                }
+
+                lastReason = reason;
+            }
 
             if (selected is null)
             {
-                return null;
+                return (null, CreateBreakInfo(sources, used, startIndex, reverse, usedCount, current, candidates, lastReason));
             }
 
             RegisterConnection(selected.ConnectorKind, selected.Gap, ref naturalConnections, ref gapConnections, ref fallbackConnections, ref maxConnectorLength);
@@ -94,14 +114,54 @@ public static class WallContourBuilder
         double closingGap = current.DistanceTo(first);
         WallContourEdgeKind closingKind = GetConnectorKind(closingGap, naturalGap, maxBridgeGap);
 
-        if (closingGap > tolerance && !TryAppend(edges, CreateConnector(current, first, closingKind), tolerance, allowFirst: true))
+        if (closingGap > tolerance && !TryAppend(edges, CreateConnector(current, first, closingKind), tolerance, allowFirst: true, out WallContourBreakReason closingReason))
         {
-            return null;
+            return (null, new WallContourBreakInfo(startIndex, reverse, usedCount, current, closingGap, -1, closingReason));
         }
 
         RegisterConnection(closingKind, closingGap, ref naturalConnections, ref gapConnections, ref fallbackConnections, ref maxConnectorLength);
         var stats = new WallContourStats(naturalConnections, gapConnections, fallbackConnections, maxConnectorLength);
-        return new WallContourBuildResult(edges, stats, null);
+        return (new WallContourBuildResult(edges, stats, null), null);
+    }
+
+    private static WallContourBreakInfo CreateBreakInfo(
+        IReadOnlyList<WallContourSourceSegment> sources,
+        IReadOnlyList<bool> used,
+        int startIndex,
+        bool reverse,
+        int usedCount,
+        TopologyPoint current,
+        IReadOnlyList<Candidate> candidates,
+        WallContourBreakReason reason)
+    {
+        double minGap = double.MaxValue;
+        int nearestIndex = -1;
+
+        for (int index = 0; index < sources.Count; index++)
+        {
+            if (used[index])
+            {
+                continue;
+            }
+
+            WallContourSourceSegment segment = sources[index];
+            double gapPlus = current.DistanceTo(segment.Start);
+            double gapMinus = current.DistanceTo(segment.End);
+            double gap = Math.Min(gapPlus, gapMinus);
+
+            if (gap < minGap)
+            {
+                minGap = gap;
+                nearestIndex = index;
+            }
+        }
+
+        if (nearestIndex == -1)
+        {
+            return new WallContourBreakInfo(startIndex, reverse, usedCount, current, 0, -1, reason);
+        }
+
+        return new WallContourBreakInfo(startIndex, reverse, usedCount, current, minGap, nearestIndex, reason);
     }
 
     private static List<Candidate> CreateCandidates(IReadOnlyList<WallContourSourceSegment> sources, IReadOnlyList<bool> used, TopologyPoint current, TopologyPoint currentDirection, double naturalGap, double maxBridgeGap)
@@ -135,16 +195,16 @@ public static class WallContourBuilder
         candidates.Add(new Candidate(index, source, reverse, GetConnectorKind(gap, naturalGap, maxBridgeGap), gap));
     }
 
-    private static bool TryAppendCandidate(List<WallContourEdge> edges, Candidate candidate, double tolerance)
+    private static bool TryAppendCandidate(List<WallContourEdge> edges, Candidate candidate, double tolerance, out WallContourBreakReason lastReason)
     {
         int originalCount = edges.Count;
 
-        if (candidate.Gap > tolerance && !TryAppend(edges, CreateConnector(edges[^1].End, candidate.Start, candidate.ConnectorKind), tolerance, allowFirst: false))
+        if (candidate.Gap > tolerance && !TryAppend(edges, CreateConnector(edges[^1].End, candidate.Start, candidate.ConnectorKind), tolerance, allowFirst: false, out lastReason))
         {
             return false;
         }
 
-        if (TryAppend(edges, CreateWallEdge(candidate.Source, candidate.Reverse), tolerance, allowFirst: false))
+        if (TryAppend(edges, CreateWallEdge(candidate.Source, candidate.Reverse), tolerance, allowFirst: false, out lastReason))
         {
             return true;
         }
@@ -157,8 +217,10 @@ public static class WallContourBuilder
         return false;
     }
 
-    private static bool TryAppend(List<WallContourEdge> edges, WallContourEdge candidate, double tolerance, bool allowFirst)
+    private static bool TryAppend(List<WallContourEdge> edges, WallContourEdge candidate, double tolerance, bool allowFirst, out WallContourBreakReason lastReason)
     {
+        lastReason = WallContourBreakReason.AllIntersect;
+
         for (int index = 0; index < edges.Count; index++)
         {
             WallContourEdge existing = edges[index];
@@ -173,6 +235,7 @@ public static class WallContourBuilder
                 if (Math.Abs(candidateDirection.Cross(existingDirection)) <= tolerance
                     && candidateDirection.Dot(existingDirection) > 0)
                 {
+                    lastReason = WallContourBreakReason.AllCollinear;
                     return false;
                 }
 
@@ -181,6 +244,7 @@ public static class WallContourBuilder
 
             if (PlanarMath.SegmentsIntersect(candidate.Start, candidate.End, existing.Start, existing.End, tolerance, tolerance))
             {
+                lastReason = WallContourBreakReason.AllIntersect;
                 return false;
             }
         }
@@ -270,4 +334,7 @@ public static class WallContourBuilder
 
     private static WallContourBuildResult Failure(string reason) =>
         new([], new WallContourStats(0, 0, 0, 0), reason);
+
+    private static WallContourBuildResult Failure(string reason, IReadOnlyList<WallContourBreakInfo> breaks) =>
+        new([], new WallContourStats(0, 0, 0, 0), reason) { Breaks = breaks };
 }
