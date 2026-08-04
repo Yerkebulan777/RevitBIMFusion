@@ -2,7 +2,7 @@ namespace GeometryUtils;
 
 /// <summary>
 /// Строит стороны периметрального контура из осевых участков стен.
-/// Пайплайн: ориентация → <see cref="SortedLinesContiguous"/> → сопряжение углов → рёбра.
+/// Пайплайн: ориентация → попарное сопоставление ближайших торцов → сопряжение углов → рёбра.
 /// </summary>
 public static class WallContourRayCloser
 {
@@ -40,7 +40,7 @@ public static class WallContourRayCloser
             return Failure("меньше трёх ненулевых стеновых участков");
         }
 
-        List<OrientedSegment> chain = BuildContiguousChain(oriented);
+        List<OrientedSegment> chain = OrderContiguousChain(oriented);
         CornerParams corners = ConjugateChain(chain, maxExtension, minTurnSin);
         EdgeBuildResult built = BuildEdges(chain, corners, naturalGap, tolerance);
 
@@ -84,12 +84,26 @@ public static class WallContourRayCloser
         return oriented;
     }
 
-    private static List<OrientedSegment> BuildContiguousChain(IReadOnlyList<OrientedSegment> segments) =>
-        SortedLinesContiguous.Order(
-            segments,
-            static segment => segment.Start,
-            static segment => segment.End,
-            static segment => segment.Reversed());
+    private static List<OrientedSegment> OrderContiguousChain(IReadOnlyList<OrientedSegment> segments)
+    {
+        var planar = new PlanarSegment[segments.Count];
+        for (int index = 0; index < segments.Count; index++)
+        {
+            OrientedSegment segment = segments[index];
+            planar[index] = new PlanarSegment(segment.Start, segment.End);
+        }
+
+        IReadOnlyList<ContiguousSegmentPlacement> order = PlanarMath.OrderContiguousSegments(planar);
+        var chain = new List<OrientedSegment>(order.Count);
+
+        foreach (ContiguousSegmentPlacement placement in order)
+        {
+            OrientedSegment segment = segments[placement.Index];
+            chain.Add(placement.Reversed ? segment.Reversed() : segment);
+        }
+
+        return chain;
+    }
 
     /// <summary>Сопрягает соседние по цепи оси: угол = пересечение при достаточном повороте.</summary>
     private static CornerParams ConjugateChain(IReadOnlyList<OrientedSegment> chain, double maxExtension, double minTurnSin)
@@ -141,8 +155,8 @@ public static class WallContourRayCloser
         double onCurrent = (hit.Value - current.Start).Dot(current.Direction);
         double onNext = (hit.Value - next.Start).Dot(next.Direction);
 
-        if (!IsWithinSegmentBand(onCurrent, current.Length, maxExtension)
-            || !IsWithinSegmentBand(onNext, next.Length, maxExtension))
+        if (!PlanarMath.IsWithinSegmentBand(onCurrent, current.Length, maxExtension)
+            || !PlanarMath.IsWithinSegmentBand(onNext, next.Length, maxExtension))
         {
             return;
         }
@@ -151,9 +165,6 @@ public static class WallContourRayCloser
         endParam[currentIndex] = onCurrent;
         startParam[nextIndex] = onNext;
     }
-
-    private static bool IsWithinSegmentBand(double parameter, double length, double maxExtension) =>
-        parameter >= -maxExtension && parameter <= length + maxExtension;
 
     private static EdgeBuildResult BuildEdges(
         IReadOnlyList<OrientedSegment> chain,

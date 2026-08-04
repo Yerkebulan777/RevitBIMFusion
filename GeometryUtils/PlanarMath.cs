@@ -1,5 +1,11 @@
 namespace GeometryUtils;
 
+/// <summary>Ориентированный отрезок на плоскости.</summary>
+public readonly record struct PlanarSegment(TopologyPoint Start, TopologyPoint End);
+
+/// <summary>Индекс отрезка в исходном списке и нужен ли разворот Start↔End.</summary>
+public readonly record struct ContiguousSegmentPlacement(int Index, bool Reversed);
+
 /// <summary>Общая 2D-математика на <see cref="TopologyPoint"/>: пересечение отрезков, расстояние до прямой, площадь по shoelace-формуле.</summary>
 public static class PlanarMath
 {
@@ -85,4 +91,124 @@ public static class PlanarMath
 
         return twiceArea * 0.5;
     }
+
+    /// <summary>Параметр вдоль оси в полосе [−maxExtension, length + maxExtension].</summary>
+    public static bool IsWithinSegmentBand(double parameter, double length, double maxExtension) =>
+        parameter >= -maxExtension && parameter <= length + maxExtension;
+
+    /// <summary>
+    /// Упорядочивает отрезки в непрерывную цепочку: попарно сопоставляет ближайшие торцы
+    /// (сортировка по расстоянию, каждый торец — не более одной связи), затем обходит связи.
+    /// </summary>
+    public static List<ContiguousSegmentPlacement> OrderContiguousSegments(IReadOnlyList<PlanarSegment> segments)
+    {
+        if (segments is null)
+        {
+            throw new ArgumentNullException(nameof(segments));
+        }
+
+        int count = segments.Count;
+
+        if (count == 0)
+        {
+            return [];
+        }
+
+        var links = new int[count * 2];
+        for (int index = 0; index < links.Length; index++)
+        {
+            links[index] = -1;
+        }
+
+        MatchNearestEndpoints(segments, links);
+
+        var visited = new bool[count];
+        var chain = new List<ContiguousSegmentPlacement>(count);
+
+        for (int startIndex = 0; startIndex < count; startIndex++)
+        {
+            if (visited[startIndex])
+            {
+                continue;
+            }
+
+            AppendComponentWalk(startIndex, segments, links, visited, chain);
+        }
+
+        return chain;
+    }
+
+    private static void MatchNearestEndpoints(IReadOnlyList<PlanarSegment> segments, int[] links)
+    {
+        int count = segments.Count;
+        var candidates = new List<EndpointPair>(count * count * 4);
+
+        for (int leftIndex = 0; leftIndex < count; leftIndex++)
+        {
+            PlanarSegment left = segments[leftIndex];
+
+            for (int rightIndex = leftIndex + 1; rightIndex < count; rightIndex++)
+            {
+                PlanarSegment right = segments[rightIndex];
+                candidates.Add(new EndpointPair(EndpointId(leftIndex, isStart: true), EndpointId(rightIndex, isStart: true), left.Start.DistanceTo(right.Start)));
+                candidates.Add(new EndpointPair(EndpointId(leftIndex, isStart: true), EndpointId(rightIndex, isStart: false), left.Start.DistanceTo(right.End)));
+                candidates.Add(new EndpointPair(EndpointId(leftIndex, isStart: false), EndpointId(rightIndex, isStart: true), left.End.DistanceTo(right.Start)));
+                candidates.Add(new EndpointPair(EndpointId(leftIndex, isStart: false), EndpointId(rightIndex, isStart: false), left.End.DistanceTo(right.End)));
+            }
+        }
+
+        candidates.Sort(static (left, right) => left.Distance.CompareTo(right.Distance));
+
+        var used = new bool[count * 2];
+        foreach (EndpointPair candidate in candidates)
+        {
+            if (used[candidate.Left] || used[candidate.Right])
+            {
+                continue;
+            }
+
+            used[candidate.Left] = true;
+            used[candidate.Right] = true;
+            links[candidate.Left] = candidate.Right;
+            links[candidate.Right] = candidate.Left;
+        }
+    }
+
+    private static void AppendComponentWalk(
+        int startIndex,
+        IReadOnlyList<PlanarSegment> segments,
+        int[] links,
+        bool[] visited,
+        List<ContiguousSegmentPlacement> chain)
+    {
+        bool reversed = ShouldStartReversed(startIndex, links);
+        chain.Add(new ContiguousSegmentPlacement(startIndex, reversed));
+        visited[startIndex] = true;
+
+        int tip = reversed ? EndpointId(startIndex, isStart: true) : EndpointId(startIndex, isStart: false);
+
+        while (links[tip] >= 0)
+        {
+            int partnerEndpoint = links[tip];
+            int partnerIndex = partnerEndpoint / 2;
+
+            if (visited[partnerIndex])
+            {
+                break;
+            }
+
+            bool partnerAtStart = partnerEndpoint % 2 == 0;
+            chain.Add(new ContiguousSegmentPlacement(partnerIndex, !partnerAtStart));
+            visited[partnerIndex] = true;
+
+            tip = partnerAtStart ? EndpointId(partnerIndex, isStart: false) : EndpointId(partnerIndex, isStart: true);
+        }
+    }
+
+    private static bool ShouldStartReversed(int segmentIndex, int[] links) =>
+        links[EndpointId(segmentIndex, isStart: true)] >= 0 && links[EndpointId(segmentIndex, isStart: false)] < 0;
+
+    private static int EndpointId(int segmentIndex, bool isStart) => (segmentIndex * 2) + (isStart ? 0 : 1);
+
+    private readonly record struct EndpointPair(int Left, int Right, double Distance);
 }
