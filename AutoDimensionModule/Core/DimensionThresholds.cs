@@ -79,7 +79,7 @@ public static class DimensionThresholds
     public const double ContourParallelToleranceDeg = 3.0;
 
     /// <summary>
-    /// Min aspect max/min BBox периметральной колонны для debug-оси (шаг 1c):
+    /// Min aspect max/min локальных осей колонны (BasisX/BasisY) для debug-оси (шаг 1c):
     /// max(ширина, глубина) ≥ min(ширина, глубина) × ratio.
     /// </summary>
     public const double ColumnAxisMinAspectRatio = 2.0;
