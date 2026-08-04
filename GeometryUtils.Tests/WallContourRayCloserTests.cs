@@ -90,6 +90,35 @@ public sealed class WallContourRayCloserTests
     }
 
     /// <summary>
+    /// Периметральная стена: один торец образует нормальный угол цепочки, второй приходит
+    /// в середину поперечной стены (T-стык). Такая стена — не внутренняя перегородка,
+    /// её сторона должна остаться в контуре, T-конец обрезается по собственному торцу.
+    /// (Стена 5375678 из TEST_AR2_M3: линия не строилась вообще.)
+    /// </summary>
+    [Fact]
+    public void Close_PerimeterWallWithCornerAndTJunction_KeepsEdge()
+    {
+        // id=10 — периметральная стена (0,0)..(3000,0).
+        //   левый торец (0,0)   — нормальный угол с id=30 (торец в торец);
+        //   правый торец (3000,0) — приходит в середину длинной поперечной id=20 → T-стык.
+        List<WallContourSourceSegment> segments =
+        [
+            Seg(10, 0, 0, 3000, 0, 1, 0),
+            Seg(20, 3000, -2000, 3000, 2000, 0, 1),
+            Seg(30, 0, 0, 0, 2000, 0, 1)
+        ];
+
+        WallContourBuildResult result = WallContourRayCloser.Close(
+            segments, MaxExtension, NaturalGap, Tolerance, MinTurnSin, MaxParallelStubSin, MaxParallelStubPerp);
+
+        WallContourEdge edge = Assert.Single(result.Edges, e => e.SourceId == 10);
+        Assert.Equal(0, edge.Start.X, 6);
+        Assert.Equal(0, edge.Start.Y, 6);
+        Assert.Equal(3000, edge.End.X, 6);
+        Assert.Equal(0, edge.End.Y, 6);
+    }
+
+    /// <summary>
     /// Короткая почти параллельная хорда (тесселяция дуги) вдоль более длинного участка
     /// должна отсекаться как redundant parallel stub.
     /// (Регрессия коммита 6cc7bf59 «Ужесточить порог параллельных хорд дуг до 10°».)

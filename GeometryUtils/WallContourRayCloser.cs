@@ -234,12 +234,6 @@ public static class WallContourRayCloser
         {
             OrientedSegment segment = segments[index];
 
-            if (TryFindInteriorTStubCulprit(segment, segments, index, naturalGap, minTurnSin, out long culpritId))
-            {
-                dropped.Add(new WallContourDroppedInfo(segment.Source.SourceId, $"T-стык (внутри стены {culpritId})"));
-                continue;
-            }
-
             if (IsRedundantParallelStub(segment, segments, index, tolerance, maxParallelStubSin, maxParallelStubPerp))
             {
                 dropped.Add(new WallContourDroppedInfo(segment.Source.SourceId, "избыточный параллельный stub"));
@@ -248,6 +242,28 @@ public static class WallContourRayCloser
 
             double? start = corners.StartParam[index];
             double? end = corners.EndParam[index];
+
+            InteriorTStub tStub = FindInteriorTStub(segment, segments, index, naturalGap, minTurnSin);
+
+            if (tStub.AtStart || tStub.AtEnd)
+            {
+                // Угол в T-стыке не строится (ConjugateAllPairs требует торец у обеих осей).
+                // Внутренняя перегородка — T с обоих концов либо без угла на втором конце — отбрасывается.
+                // Периметральная стена с нормальным углом на другом конце остаётся: T-конец берём по торцу.
+                bool startResolvable = tStub.AtStart || start is not null;
+                bool endResolvable = tStub.AtEnd || end is not null;
+
+                if ((tStub.AtStart && tStub.AtEnd) || !startResolvable || !endResolvable)
+                {
+                    dropped.Add(new WallContourDroppedInfo(
+                        segment.Source.SourceId,
+                        $"T-стык (внутри стены {tStub.CulpritId})"));
+                    continue;
+                }
+
+                start ??= 0;
+                end ??= segment.Length;
+            }
 
             if (start is null)
             {
@@ -280,14 +296,21 @@ public static class WallContourRayCloser
         return new EdgeBuildResult(edges, hangs, dropped, new WallContourStats(natural, extension, maxExtensionLength));
     }
 
-    private static bool TryFindInteriorTStubCulprit(
+    /// <summary>
+    /// Какие торцы участка приходят во внутренность чужой непараллельной оси (T-стык),
+    /// и id первой такой оси — для диагностики.
+    /// </summary>
+    private static InteriorTStub FindInteriorTStub(
         OrientedSegment segment,
         IReadOnlyList<OrientedSegment> segments,
         int selfIndex,
         double tolerance,
-        double minTurnSin,
-        out long culpritId)
+        double minTurnSin)
     {
+        bool atStart = false;
+        bool atEnd = false;
+        long culpritId = 0;
+
         for (int index = 0; index < segments.Count; index++)
         {
             if (index == selfIndex)
@@ -302,16 +325,24 @@ public static class WallContourRayCloser
                 continue;
             }
 
-            if (PlanarMath.IsNearSegmentInterior(segment.Start, other.Start, other.Direction, other.Length, tolerance)
-                || PlanarMath.IsNearSegmentInterior(segment.End, other.Start, other.Direction, other.Length, tolerance))
+            bool startHit = PlanarMath.IsNearSegmentInterior(segment.Start, other.Start, other.Direction, other.Length, tolerance);
+            bool endHit = PlanarMath.IsNearSegmentInterior(segment.End, other.Start, other.Direction, other.Length, tolerance);
+
+            if (!startHit && !endHit)
+            {
+                continue;
+            }
+
+            atStart |= startHit;
+            atEnd |= endHit;
+
+            if (culpritId == 0)
             {
                 culpritId = other.Source.SourceId;
-                return true;
             }
         }
 
-        culpritId = 0;
-        return false;
+        return new InteriorTStub(atStart, atEnd, culpritId);
     }
 
     /// <summary>
@@ -435,6 +466,8 @@ public static class WallContourRayCloser
         IReadOnlyList<WallContourDroppedInfo>? dropped = null,
         WallContourStats? stats = null) =>
         new([], stats ?? new WallContourStats(0, 0, 0), reason, hangs ?? [], dropped ?? []);
+
+    private readonly record struct InteriorTStub(bool AtStart, bool AtEnd, long CulpritId);
 
     private sealed record CornerParams(double?[] StartParam, double?[] EndParam, bool CloseRing);
 
