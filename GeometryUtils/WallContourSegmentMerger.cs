@@ -171,12 +171,13 @@ public static class WallContourSegmentMerger
             }
         }
 
-        // Сдвиг прямой берётся у самого длинного участника — он наиболее представителен.
-        TopologyPoint origin = longest.Source.Start - (canonical * longest.TStart);
+        // Origin от ориентированного Start (после разворота к canonical), не от Source.Start:
+        // иначе при антипараллельном WallDirection торец «отзеркаливается» вдоль оси.
+        TopologyPoint origin = longest.Start - (canonical * longest.TStart);
         TopologyPoint mergedStart = origin + (canonical * tMin);
         TopologyPoint mergedEnd = origin + (canonical * tMax);
 
-        result.Add(new WallContourSourceSegment(longest.Source.SourceId, mergedStart, mergedEnd, longest.Source.WallDirection));
+        result.Add(new WallContourSourceSegment(longest.Source.SourceId, mergedStart, mergedEnd, canonical));
     }
 
     private static int CompareByTStart(LayeredSegment left, LayeredSegment right) =>
