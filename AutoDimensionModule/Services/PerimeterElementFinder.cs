@@ -63,8 +63,8 @@ public static class PerimeterElementFinder
         List<Element> perimeter = [.. elements.Where(element => candidates.Contains(element.Id))];
         IReadOnlyList<WallContourSourceSegment> wallSegments = CollectWallContourSegments(footprints, candidates, flood.WallOutsideSides);
         IReadOnlyList<WallContourSourceSegment> columnAxisSegments = CollectColumnAxisSegments(elements, candidates, logger);
-        IReadOnlyList<WallContourSourceSegment> wallContourSegments = MergeContourSegments(wallSegments, columnAxisSegments);
 
+        // Merge коллинеарных участков перенесён в PerimeterContour — здесь только сырые оси.
         LogFloodGrid(grid, logger);
 
         logger?.LogDebug(
@@ -76,7 +76,7 @@ public static class PerimeterElementFinder
 
         logger?.LogInformation("Perimeter collector: elements={Count}", perimeter.Count);
 
-        return new PerimeterFindResult(perimeter, wallContourSegments, columnAxisSegments);
+        return new PerimeterFindResult(perimeter, wallSegments, columnAxisSegments);
     }
 
     private static void LogFloodGrid(GridFloodFill grid, ILogger? logger)
@@ -400,27 +400,6 @@ public static class PerimeterElementFinder
         }
 
         return segments;
-    }
-
-    private static IReadOnlyList<WallContourSourceSegment> MergeContourSegments(
-        IReadOnlyList<WallContourSourceSegment> wallSegments,
-        IReadOnlyList<WallContourSourceSegment> columnAxisSegments)
-    {
-        if (wallSegments.Count == 0 && columnAxisSegments.Count == 0)
-        {
-            return [];
-        }
-
-        var combined = new List<WallContourSourceSegment>(wallSegments.Count + columnAxisSegments.Count);
-        combined.AddRange(wallSegments);
-        combined.AddRange(columnAxisSegments);
-
-        // Δperp — ContourCollinearPerpMm; вдоль оси — ContourCollinearGapMm (мост через колонну).
-        return WallContourSegmentMerger.MergeCollinearOverlapping(
-            combined,
-            UnitManager.MmToFoot(DimensionThresholds.ContourCollinearPerpMm),
-            UnitManager.MmToFoot(DimensionThresholds.ContourCollinearGapMm),
-            1e-9);
     }
 
     /// <summary>

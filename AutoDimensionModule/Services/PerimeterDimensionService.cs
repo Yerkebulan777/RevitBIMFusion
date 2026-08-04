@@ -14,13 +14,17 @@ public static class PerimeterDimensionService
 
     public static int DrawDebugLines(View view, PerimeterFindResult perimeter, ILogger? logger = null)
     {
-        PerimeterContourBuilder.BuildResult result = PerimeterContourBuilder.Build(perimeter, view, logger);
+        PerimeterContour.BuildResult result = PerimeterContour.Build(
+            perimeter.RawWallSegments,
+            perimeter.ColumnAxisSegments,
+            view,
+            logger);
 
         int drawnValid = DrawLines(view, result.ContourLines, _contourColor, "Контур периметра", logger);
         int drawnHang = DrawLines(view, result.HangLines, _hangColor, "Контур периметра (висящий)", logger);
         int drawn = drawnValid + drawnHang;
 
-        LogDebugContourSummary(result, drawnValid, drawnHang, perimeter.ColumnAxisSegments.Count, logger);
+        LogDebugContourSummary(result, drawnValid, drawnHang, logger);
         return drawn;
     }
 
@@ -97,16 +101,15 @@ public static class PerimeterDimensionService
     }
 
     private static void LogDebugContourSummary(
-        PerimeterContourBuilder.BuildResult result,
+        PerimeterContour.BuildResult result,
         int drawnValid,
         int drawnHang,
-        int columnAxisInput,
         ILogger? logger)
     {
         logger?.LogInformation(
             "Шаг 1c debug: контур — источников={SourceSegments} (осейКолонн={ColumnAxisInput}), элементов={Elements}, natural={Natural}, продлений={Extension}, maxПродление={MaxExtensionMm} мм, сторон={Sides} (нарисовано={DrawnValid}), висящихДиагностика={HangDrawn}/{HangTotal}",
             result.SourceSegmentCount,
-            columnAxisInput,
+            result.ColumnAxisInputCount,
             result.WallCount,
             result.Stats.NaturalConnections,
             result.Stats.ExtensionConnections,

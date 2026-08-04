@@ -22,13 +22,13 @@ Ribbon: exterior perimeter selection + debug lines for perimeter and rooms on ac
 
 | `Core/DimensionThresholds.cs` | Пороги мм (flood, merge, offset, contour) |
 
-| `Services/PerimeterElementFinder.cs` | Flood-only поиск периметра + однократная подготовка осевых участков найденных стен |
+| `Services/PerimeterElementFinder.cs` | Flood-only поиск периметра + подготовка сырых осевых участков найденных стен (без merge) |
 
-| `Services/PerimeterFindResult.cs` | Elements + осевые участки контура (стены + колонны после merge) + исходные оси колонн |
+| `Services/PerimeterFindResult.cs` | Elements + сырые оси стен (`RawWallSegments`) + оси колонн (до merge — merge в `PerimeterContour`) |
 
-| `Services/PerimeterDimensionService.cs` | Поочерёдная отрисовка: валидные стороны (чёрный) + висящие оси (красный, 1c) |
+| `Services/PerimeterContour.cs` | Контур периметра, одна точка входа: merge коллинеарных → сопряжение углов → Revit `Line` (шаг 1c). Пороги контура — приватный record, единственное место перевода мм→фут |
 
-| `Services/PerimeterContourBuilder.cs` | GeometryUtils → Revit `Line`: валидный контур + оси висящих |
+| `Services/PerimeterDimensionService.cs` | Поочерёдная отрисовка: валидные стороны (чёрный) + висящие оси (красный, 1c). Тонкая оболочка над `PerimeterContour` |
 
 | `Services/RoomBoundaryCollector.cs` | Rooms + IFC finish + merge (2a–2b orchestration) |
 

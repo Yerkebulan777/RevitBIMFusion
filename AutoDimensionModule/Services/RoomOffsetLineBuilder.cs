@@ -120,13 +120,13 @@ public static class RoomOffsetLineBuilder
     }
 
 
-    private static Line BuildOffsetLine(RoomLine line)
-    {
-        XYZ start = (line.Direction * line.AlongMin) + (line.InwardNormal * line.MergedPerpOffset);
-        XYZ end = (line.Direction * line.AlongMax) + (line.InwardNormal * line.MergedPerpOffset);
-
-        return start.IsAlmostEqualTo(end) ? Line.CreateBound(start, start + line.Direction) : Line.CreateBound(start, end);
-    }
+    private static Line BuildOffsetLine(RoomLine line) =>
+        CanonicalLineBuilder.Build(
+            line.Direction,
+            line.InwardNormal,
+            line.AlongMin,
+            line.AlongMax,
+            line.MergedPerpOffset);
 
 
     private static bool TryBuildMergedOffsetLine(RoomBoundarySegment boundary, ILogger? logger, out RoomLine chain)

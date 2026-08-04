@@ -91,15 +91,17 @@ public static class RoomDimensionService
             return false;
         }
 
-        XYZ direction = mergedLine.Direction;
-        XYZ normal = mergedLine.InwardNormal;
-        double elevation = view.Origin.Z;
         double padding = _endpointGap;
 
-        XYZ start = (direction * (mergedLine.AlongMin - padding)) + (normal * mergedLine.MergedPerpOffset) + (XYZ.BasisZ * elevation);
-        XYZ end = (direction * (mergedLine.AlongMax + padding)) + (normal * mergedLine.MergedPerpOffset) + (XYZ.BasisZ * elevation);
-
-        dimLine = Line.CreateBound(start, end);
+        // padding применяется к along-проекциям здесь (доменная логика отступа линии размера),
+        // сборку самой Line делегируем в CanonicalLineBuilder — единственное место формулы.
+        dimLine = CanonicalLineBuilder.Build(
+            mergedLine.Direction,
+            mergedLine.InwardNormal,
+            mergedLine.AlongMin - padding,
+            mergedLine.AlongMax + padding,
+            mergedLine.MergedPerpOffset,
+            view.Origin.Z);
         return true;
     }
 }

@@ -7,18 +7,17 @@ using RevitUtils.Helpers;
 namespace AutoDimensionModule.Services;
 
 /// <summary>
-/// Адаптер GeometryUtils → Revit: валидные стороны контура и оси висящих участков.
+/// Контур периметра: одна точка входа для всего пайплайна построения debug-контура.
+/// Слитие коллинеарных осей → сопряжение углов → Revit-линии. Ранее та же цепочка была
+/// разбросана по <c>PerimeterElementFinder</c> (merge, шаг 1) и <c>PerimeterContourBuilder</c>
+/// (close + Line, шаг 1c) с дублированным переводом мм→фут и 7 позиционными порогами.
 /// </summary>
-internal static class PerimeterContourBuilder
+internal static class PerimeterContour
 {
     private const double GeometryTolerance = 1e-9;
-    private static readonly double _naturalGap = UnitManager.MmToFoot(DimensionThresholds.ContourCollinearPerpMm);
-    private static readonly double _maxExtension = UnitManager.MmToFoot(DimensionThresholds.ContourRayMaxExtensionMm);
-    private static readonly double _minTurnSin = DimensionThresholds.ContourMinTurnSin;
-    private static readonly double _maxParallelStubSin = Math.Sin(
-        DimensionThresholds.ContourParallelStubMaxDeg * Math.PI / 180.0);
-    private static readonly double _parallelMaxSin = Math.Sin(
-        DimensionThresholds.ContourParallelToleranceDeg * Math.PI / 180.0);
+
+    /// <summary>Все пороги контура в футах/sin — единственное место перевода мм→фут.</summary>
+    private static readonly PerimeterContourThresholds Thresholds = new();
 
     /// <param name="ContourLines">Валидные сопряжённые стороны (чёрный).</param>
     /// <param name="HangLines">Оси висящих участков — диагностика (красный).</param>
@@ -27,21 +26,33 @@ internal static class PerimeterContourBuilder
         List<Line> HangLines,
         int WallCount,
         int SourceSegmentCount,
+        int ColumnAxisInputCount,
         WallContourStats Stats);
 
-    internal static BuildResult Build(PerimeterFindResult perimeter, View view, ILogger? logger = null)
+    /// <summary>
+    /// Строит debug-контур из сырых (не слитых) осевых участков стен и осей колонн:
+    /// merge коллинеарных → сопряжение углов → Revit-линии.
+    /// </summary>
+    internal static BuildResult Build(
+        IReadOnlyList<WallContourSourceSegment> rawWallSegments,
+        IReadOnlyList<WallContourSourceSegment> rawColumnAxisSegments,
+        View view,
+        ILogger? logger = null)
     {
-        IReadOnlyList<WallContourSourceSegment> sources = perimeter.WallContourSegments;
+        // 1. Слияние коллинеарных осей стен и колонн (перенесено из PerimeterElementFinder).
+        //    Δperp — ContourCollinearPerpMm; вдоль оси — ContourCollinearGapMm (мост через колонну).
+        IReadOnlyList<WallContourSourceSegment> sources = MergeContourSegments(rawWallSegments, rawColumnAxisSegments);
         int wallCount = sources.Select(segment => segment.SourceId).Distinct().Count();
 
+        // 2. Сопряжение углов: ориентация → попарные пересечения → рёбра + висящие концы.
         WallContourBuildResult contour = WallContourRayCloser.Close(
             sources,
-            _maxExtension,
-            _naturalGap,
+            Thresholds.MaxExtension,
+            Thresholds.NaturalGap,
             GeometryTolerance,
-            _minTurnSin,
-            _maxParallelStubSin,
-            _naturalGap);
+            Thresholds.MinTurnSin,
+            Thresholds.MaxParallelStubSin,
+            Thresholds.NaturalGap);
 
         LogHangInfo(contour.Hangs, logger);
 
@@ -50,13 +61,34 @@ internal static class PerimeterContourBuilder
             logger?.LogWarning("Контур периметра: {Reason}", contour.FailureReason);
         }
 
+        // 3. Revit-линии (валидные стороны + оси висящих участков).
         double elevation = view.Origin.Z;
         double shortCurveTolerance = view.Document.Application.ShortCurveTolerance;
 
         List<Line> contourLines = ToRevitContourLines(contour.Edges, elevation, shortCurveTolerance, logger);
         List<Line> hangLines = ToRevitHangLines(sources, contour.Hangs, elevation, shortCurveTolerance, logger);
 
-        return new BuildResult(contourLines, hangLines, wallCount, sources.Count, contour.Stats);
+        return new BuildResult(contourLines, hangLines, wallCount, sources.Count, rawColumnAxisSegments.Count, contour.Stats);
+    }
+
+    private static IReadOnlyList<WallContourSourceSegment> MergeContourSegments(
+        IReadOnlyList<WallContourSourceSegment> wallSegments,
+        IReadOnlyList<WallContourSourceSegment> columnAxisSegments)
+    {
+        if (wallSegments.Count == 0 && columnAxisSegments.Count == 0)
+        {
+            return [];
+        }
+
+        var combined = new List<WallContourSourceSegment>(wallSegments.Count + columnAxisSegments.Count);
+        combined.AddRange(wallSegments);
+        combined.AddRange(columnAxisSegments);
+
+        return WallContourSegmentMerger.MergeCollinearOverlapping(
+            combined,
+            Thresholds.CollinearPerp,
+            Thresholds.CollinearGap,
+            GeometryTolerance);
     }
 
     private static List<Line> ToRevitContourLines(
@@ -108,7 +140,7 @@ internal static class PerimeterContourBuilder
             return false;
         }
 
-        return Math.Abs(edge.WallDirection.Cross(delta)) <= _parallelMaxSin * length;
+        return Math.Abs(edge.WallDirection.Cross(delta)) <= Thresholds.ParallelMaxSin * length;
     }
 
     private static List<Line> ToRevitHangLines(
@@ -197,5 +229,21 @@ internal static class PerimeterContourBuilder
                     ? double.NaN
                     : UnitManager.FootToMm(info.NearestNonParallelDistance));
         }
+    }
+
+    /// <summary>
+    /// Пороги контура в рабочих единицах (футы/sin). Единственное место перевода мм→фут;
+    /// источник чисел — <see cref="DimensionThresholds"/>. Заменяет прежние 7 позиционных
+    /// аргументов <c>WallContourRayCloser.Close</c> и дублированный перевод в PerimeterElementFinder.
+    /// </summary>
+    private sealed record PerimeterContourThresholds
+    {
+        internal double NaturalGap { get; } = UnitManager.MmToFoot(DimensionThresholds.ContourCollinearPerpMm);
+        internal double CollinearPerp { get; } = UnitManager.MmToFoot(DimensionThresholds.ContourCollinearPerpMm);
+        internal double CollinearGap { get; } = UnitManager.MmToFoot(DimensionThresholds.ContourCollinearGapMm);
+        internal double MaxExtension { get; } = UnitManager.MmToFoot(DimensionThresholds.ContourRayMaxExtensionMm);
+        internal double MinTurnSin { get; } = DimensionThresholds.ContourMinTurnSin;
+        internal double MaxParallelStubSin { get; } = Math.Sin(DimensionThresholds.ContourParallelStubMaxDeg * Math.PI / 180.0);
+        internal double ParallelMaxSin { get; } = Math.Sin(DimensionThresholds.ContourParallelToleranceDeg * Math.PI / 180.0);
     }
 }
