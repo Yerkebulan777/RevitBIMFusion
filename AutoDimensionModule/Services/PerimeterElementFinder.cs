@@ -28,6 +28,9 @@ public static class PerimeterElementFinder
 
     private sealed record FacadeEvidence(double Plus, double Minus, double Axis);
 
+    /// <summary>XY-габарит solid'ов типа колонны в координатах символа.</summary>
+    private readonly record struct SymbolPlanExtents(double MinX, double MaxX, double MinY, double MaxY);
+
     private sealed record FloodClassificationResult(
         HashSet<ElementId> Candidates,
         Dictionary<ElementId, int> WallOutsideSides,
@@ -422,7 +425,8 @@ public static class PerimeterElementFinder
 
     /// <summary>
     /// Ось вытянутой периметральной колонны: max(local) ≥ min(local) ×
-    /// <see cref="DimensionThresholds.ColumnAxisMinAspectRatio"/> по осям экземпляра, не по AABB плана.
+    /// <see cref="DimensionThresholds.ColumnAxisMinAspectRatio"/> по XY SymbolGeometry типа
+    /// (кэш на <see cref="FamilySymbol"/> — типов обычно меньше, чем экземпляров).
     /// </summary>
     private static IReadOnlyList<WallContourSourceSegment> CollectColumnAxisSegments(
         IList<Element> elements,
@@ -430,6 +434,7 @@ public static class PerimeterElementFinder
         ILogger? logger)
     {
         var segments = new List<WallContourSourceSegment>();
+        var extentsBySymbolId = new Dictionary<ElementId, SymbolPlanExtents?>();
 
         foreach (Element element in elements)
         {
@@ -446,7 +451,7 @@ public static class PerimeterElementFinder
                 continue;
             }
 
-            if (!TryBuildColumnOrientedPlanAxis(column, bbox, logger, out TopologyPoint start, out TopologyPoint end))
+            if (!TryBuildColumnOrientedPlanAxis(column, bbox, extentsBySymbolId, logger, out TopologyPoint start, out TopologyPoint end))
             {
                 continue;
             }
@@ -462,13 +467,15 @@ public static class PerimeterElementFinder
     }
 
     /// <summary>
-    /// Локальные размеры колонны в плане: XY-extents <see cref="GeometryInstance.GetSymbolGeometry"/>
+    /// Локальные размеры колонны в плане: XY-extents геометрии <see cref="FamilySymbol"/>
     /// (оси семейства = BasisX/BasisY). Проекция углов world-AABB на оси не годится:
     /// у повёрнутого прямоугольника OBB(AABB) почти квадрат и aspect ложно &lt; порога.
+    /// Размеры с типа; instance-override габарита не различается.
     /// </summary>
     private static bool TryBuildColumnOrientedPlanAxis(
         FamilyInstance column,
         BoundingBoxXYZ bbox,
+        Dictionary<ElementId, SymbolPlanExtents?> extentsBySymbolId,
         ILogger? logger,
         out TopologyPoint start,
         out TopologyPoint end)
@@ -484,14 +491,14 @@ public static class PerimeterElementFinder
             return false;
         }
 
-        if (!TryGetSymbolPlanExtents(column, out double minX, out double maxX, out double minY, out double maxY))
+        if (!TryGetCachedSymbolPlanExtents(column.Symbol, extentsBySymbolId, out SymbolPlanExtents extents))
         {
             LogColumnAxisSkip(column.Id, bbox, logger, reason: "no symbol solid");
             return false;
         }
 
-        double extentX = maxX - minX;
-        double extentY = maxY - minY;
+        double extentX = extents.MaxX - extents.MinX;
+        double extentY = extents.MaxY - extents.MinY;
         double maxDim = Math.Max(extentX, extentY);
         double minDim = Math.Min(extentX, extentY);
 
@@ -507,10 +514,14 @@ public static class PerimeterElementFinder
             return false;
         }
 
-        double midX = (minX + maxX) * 0.5;
-        double midY = (minY + maxY) * 0.5;
-        XYZ startLocal = extentX >= extentY ? new XYZ(minX, midY, 0) : new XYZ(midX, minY, 0);
-        XYZ endLocal = extentX >= extentY ? new XYZ(maxX, midY, 0) : new XYZ(midX, maxY, 0);
+        double midX = (extents.MinX + extents.MaxX) * 0.5;
+        double midY = (extents.MinY + extents.MaxY) * 0.5;
+        XYZ startLocal = extentX >= extentY
+            ? new XYZ(extents.MinX, midY, 0)
+            : new XYZ(midX, extents.MinY, 0);
+        XYZ endLocal = extentX >= extentY
+            ? new XYZ(extents.MaxX, midY, 0)
+            : new XYZ(midX, extents.MaxY, 0);
         XYZ startWorld = transform.OfPoint(startLocal);
         XYZ endWorld = transform.OfPoint(endLocal);
         start = new TopologyPoint(startWorld.X, startWorld.Y);
@@ -519,21 +530,46 @@ public static class PerimeterElementFinder
     }
 
     /// <summary>
-    /// XY-габарит solid'ов в координатах символа (совпадают с BasisX/Y экземпляра).
+    /// XY-габарит типа колонны: один <see cref="FamilySymbol.get_Geometry"/> на Symbol.Id за проход.
     /// </summary>
-    private static bool TryGetSymbolPlanExtents(
-        FamilyInstance column,
-        out double minX,
-        out double maxX,
-        out double minY,
-        out double maxY)
+    private static bool TryGetCachedSymbolPlanExtents(
+        FamilySymbol symbol,
+        Dictionary<ElementId, SymbolPlanExtents?> cache,
+        out SymbolPlanExtents extents)
     {
-        minX = minY = double.MaxValue;
-        maxX = maxY = double.MinValue;
+        if (cache.TryGetValue(symbol.Id, out SymbolPlanExtents? cached))
+        {
+            if (cached is null)
+            {
+                extents = default;
+                return false;
+            }
+
+            extents = cached.Value;
+            return true;
+        }
+
+        if (!TryComputeSymbolPlanExtents(symbol, out extents))
+        {
+            cache[symbol.Id] = null;
+            return false;
+        }
+
+        cache[symbol.Id] = extents;
+        return true;
+    }
+
+    private static bool TryComputeSymbolPlanExtents(FamilySymbol symbol, out SymbolPlanExtents extents)
+    {
+        extents = default;
+        double minX = double.MaxValue;
+        double maxX = double.MinValue;
+        double minY = double.MaxValue;
+        double maxY = double.MinValue;
         bool any = false;
 
         using var options = new Options { DetailLevel = ViewDetailLevel.Medium, ComputeReferences = false };
-        using GeometryElement? geometry = column.get_Geometry(options);
+        using GeometryElement? geometry = symbol.get_Geometry(options);
         if (geometry is null)
         {
             return false;
@@ -541,42 +577,70 @@ public static class PerimeterElementFinder
 
         foreach (GeometryObject obj in geometry)
         {
-            if (obj is not GeometryInstance instance)
-            {
-                continue;
-            }
-
-            foreach (GeometryObject symbolObj in instance.GetSymbolGeometry())
-            {
-                if (symbolObj is not Solid solid || solid.Faces.Size == 0)
-                {
-                    continue;
-                }
-
-                BoundingBoxXYZ solidBbox = solid.GetBoundingBox();
-                Transform localToSymbol = solidBbox.Transform;
-                XYZ min = solidBbox.Min;
-                XYZ max = solidBbox.Max;
-
-                foreach (XYZ corner in new[]
-                         {
-                             new XYZ(min.X, min.Y, min.Z),
-                             new XYZ(max.X, min.Y, min.Z),
-                             new XYZ(max.X, max.Y, min.Z),
-                             new XYZ(min.X, max.Y, min.Z),
-                         })
-                {
-                    XYZ symbolPoint = localToSymbol.OfPoint(corner);
-                    minX = Math.Min(minX, symbolPoint.X);
-                    maxX = Math.Max(maxX, symbolPoint.X);
-                    minY = Math.Min(minY, symbolPoint.Y);
-                    maxY = Math.Max(maxY, symbolPoint.Y);
-                    any = true;
-                }
-            }
+            AccumulateSymbolPlanExtents(obj, ref minX, ref maxX, ref minY, ref maxY, ref any);
         }
 
-        return any;
+        if (!any)
+        {
+            return false;
+        }
+
+        extents = new SymbolPlanExtents(minX, maxX, minY, maxY);
+        return true;
+    }
+
+    private static void AccumulateSymbolPlanExtents(
+        GeometryObject obj,
+        ref double minX,
+        ref double maxX,
+        ref double minY,
+        ref double maxY,
+        ref bool any)
+    {
+        switch (obj)
+        {
+            case Solid solid when solid.Faces.Size > 0:
+                AccumulateSolidPlanCorners(solid, ref minX, ref maxX, ref minY, ref maxY, ref any);
+                break;
+
+            case GeometryInstance instance:
+                foreach (GeometryObject symbolObj in instance.GetSymbolGeometry())
+                {
+                    AccumulateSymbolPlanExtents(symbolObj, ref minX, ref maxX, ref minY, ref maxY, ref any);
+                }
+
+                break;
+        }
+    }
+
+    private static void AccumulateSolidPlanCorners(
+        Solid solid,
+        ref double minX,
+        ref double maxX,
+        ref double minY,
+        ref double maxY,
+        ref bool any)
+    {
+        BoundingBoxXYZ solidBbox = solid.GetBoundingBox();
+        Transform localToSymbol = solidBbox.Transform;
+        XYZ min = solidBbox.Min;
+        XYZ max = solidBbox.Max;
+
+        foreach (XYZ corner in new[]
+                 {
+                     new XYZ(min.X, min.Y, min.Z),
+                     new XYZ(max.X, min.Y, min.Z),
+                     new XYZ(max.X, max.Y, min.Z),
+                     new XYZ(min.X, max.Y, min.Z),
+                 })
+        {
+            XYZ symbolPoint = localToSymbol.OfPoint(corner);
+            minX = Math.Min(minX, symbolPoint.X);
+            maxX = Math.Max(maxX, symbolPoint.X);
+            minY = Math.Min(minY, symbolPoint.Y);
+            maxY = Math.Max(maxY, symbolPoint.Y);
+            any = true;
+        }
     }
 
     private static void LogColumnAxisSkip(

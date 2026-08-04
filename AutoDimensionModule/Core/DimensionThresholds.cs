@@ -79,7 +79,7 @@ public static class DimensionThresholds
     public const double ContourParallelToleranceDeg = 3.0;
 
     /// <summary>
-    /// Min aspect max/min плана колонны (XY SymbolGeometry / оси семейства) для debug-оси (шаг 1c):
+    /// Min aspect max/min плана колонны (XY геометрии FamilySymbol, кэш на тип) для debug-оси (шаг 1c):
     /// max(ширина, глубина) ≥ min(ширина, глубина) × ratio. Не world-AABB.
     /// </summary>
     public const double ColumnAxisMinAspectRatio = 2.0;
