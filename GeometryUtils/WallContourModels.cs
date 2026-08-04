@@ -21,11 +21,15 @@ public sealed record WallContourStats(int NaturalConnections, int ExtensionConne
 /// <summary>Конец участка без найденного угла сопряжения (для диагностики).</summary>
 public sealed record WallContourHangInfo(long SourceId, TopologyPoint EndPoint, bool IsStartEnd, double NearestNonParallelDistance);
 
+/// <summary>Участок, отброшенный до сопряжения углов (T-стык или избыточный параллельный stub) — для диагностики.</summary>
+public sealed record WallContourDroppedInfo(long SourceId, string Reason);
+
 /// <summary>
-/// Результат построения контура: валидные рёбра, статистика, опциональная причина незамыкания, висящие концы.
+/// Результат построения контура: валидные рёбра, статистика, опциональная причина незамыкания, висящие концы, отброшенные участки.
 /// </summary>
 public sealed record WallContourBuildResult(
     IReadOnlyList<WallContourEdge> Edges,
     WallContourStats Stats,
     string? FailureReason,
-    IReadOnlyList<WallContourHangInfo> Hangs);
+    IReadOnlyList<WallContourHangInfo> Hangs,
+    IReadOnlyList<WallContourDroppedInfo> Dropped);

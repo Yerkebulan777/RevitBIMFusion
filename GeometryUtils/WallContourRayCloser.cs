@@ -56,7 +56,7 @@ public static class WallContourRayCloser
 
         if (built.Edges.Count == 0)
         {
-            return Failure("после сопряжения не построено ни одной валидной стороны", built.Hangs, built.Stats);
+            return Failure("после сопряжения не построено ни одной валидной стороны", built.Hangs, built.Dropped, built.Stats);
         }
 
         bool closedRing = corners.CloseRing
@@ -65,13 +65,13 @@ public static class WallContourRayCloser
 
         if (closedRing)
         {
-            return new WallContourBuildResult(built.Edges, built.Stats, FailureReason: null, []);
+            return new WallContourBuildResult(built.Edges, built.Stats, FailureReason: null, [], built.Dropped);
         }
 
         string reason = built.Edges.Count < 3
             ? "замкнутый контур не собран — возвращаются только валидные стороны"
             : "контур не замкнулся — возвращаются только валидные стороны";
-        return new WallContourBuildResult(built.Edges, built.Stats, reason, built.Hangs);
+        return new WallContourBuildResult(built.Edges, built.Stats, reason, built.Hangs, built.Dropped);
     }
 
     private static List<OrientedSegment> OrientSegments(IReadOnlyList<WallContourSourceSegment> segments, double tolerance)
@@ -225,6 +225,7 @@ public static class WallContourRayCloser
     {
         var edges = new List<WallContourEdge>(segments.Count);
         var hangs = new List<WallContourHangInfo>();
+        var dropped = new List<WallContourDroppedInfo>();
         int natural = 0;
         int extension = 0;
         double maxExtensionLength = 0;
@@ -235,11 +236,13 @@ public static class WallContourRayCloser
 
             if (IsInteriorTStub(segment, segments, index, naturalGap, minTurnSin))
             {
+                dropped.Add(new WallContourDroppedInfo(segment.Source.SourceId, "T-стык"));
                 continue;
             }
 
             if (IsRedundantParallelStub(segment, segments, index, tolerance, maxParallelStubSin, maxParallelStubPerp))
             {
+                dropped.Add(new WallContourDroppedInfo(segment.Source.SourceId, "избыточный параллельный stub"));
                 continue;
             }
 
@@ -274,7 +277,7 @@ public static class WallContourRayCloser
             Accumulate(Math.Abs(end.Value - segment.Length), naturalGap, ref natural, ref extension, ref maxExtensionLength);
         }
 
-        return new EdgeBuildResult(edges, hangs, new WallContourStats(natural, extension, maxExtensionLength));
+        return new EdgeBuildResult(edges, hangs, dropped, new WallContourStats(natural, extension, maxExtensionLength));
     }
 
     private static bool IsInteriorTStub(
@@ -426,14 +429,16 @@ public static class WallContourRayCloser
     private static WallContourBuildResult Failure(
         string reason,
         IReadOnlyList<WallContourHangInfo>? hangs = null,
+        IReadOnlyList<WallContourDroppedInfo>? dropped = null,
         WallContourStats? stats = null) =>
-        new([], stats ?? new WallContourStats(0, 0, 0), reason, hangs ?? []);
+        new([], stats ?? new WallContourStats(0, 0, 0), reason, hangs ?? [], dropped ?? []);
 
     private sealed record CornerParams(double?[] StartParam, double?[] EndParam, bool CloseRing);
 
     private sealed record EdgeBuildResult(
         List<WallContourEdge> Edges,
         List<WallContourHangInfo> Hangs,
+        List<WallContourDroppedInfo> Dropped,
         WallContourStats Stats);
 
     private sealed record OrientedSegment(

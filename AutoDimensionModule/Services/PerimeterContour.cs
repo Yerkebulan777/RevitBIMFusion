@@ -57,6 +57,7 @@ internal static class PerimeterContour
             Thresholds.NaturalGap);
 
         LogHangInfo(contour.Hangs, logger);
+        LogDroppedInfo(contour.Dropped, logger);
 
         if (contour.FailureReason is not null)
         {
@@ -233,6 +234,22 @@ internal static class PerimeterContour
                     "Контур периметра: стена {ElementId} поглощена коллинеарным merge — id не сохранён в итоговом сегменте (слита с более длинной соседней стеной той же линии)",
                     wallId);
             }
+        }
+    }
+
+    private static void LogDroppedInfo(IReadOnlyList<WallContourDroppedInfo> dropped, ILogger? logger)
+    {
+        if (logger is null || dropped.Count == 0)
+        {
+            return;
+        }
+
+        foreach (WallContourDroppedInfo info in dropped)
+        {
+            logger.LogDebug(
+                "Контур периметра: стена {ElementId} отброшена до сопряжения углов — {Reason}",
+                info.SourceId,
+                info.Reason);
         }
     }
 
