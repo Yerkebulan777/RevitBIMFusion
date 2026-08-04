@@ -22,11 +22,11 @@ Ribbon: exterior perimeter selection + debug lines for perimeter and rooms on ac
 
 | `Core/DimensionThresholds.cs` | Пороги мм (flood, merge, offset, contour) |
 
-| `Services/PerimeterElementFinder.cs` | Flood-only поиск периметра + однократная подготовка наружных участков найденных стен |
+| `Services/PerimeterElementFinder.cs` | Flood-only поиск периметра + однократная подготовка осевых участков найденных стен |
 
 | `Services/PerimeterFindResult.cs` | Elements + готовые стеновые участки с направлениями |
 
-| `Services/PerimeterDimensionService.cs` | Атомарная отрисовка красного стенового контура (1c) |
+| `Services/PerimeterDimensionService.cs` | Поочерёдная отрисовка валидных сторон красного контура (1c) |
 
 | `Services/PerimeterContourBuilder.cs` | Revit-валидация стеновой цепи, включая параллельность стенам |
 

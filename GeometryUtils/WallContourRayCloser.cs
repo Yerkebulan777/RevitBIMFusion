@@ -6,9 +6,11 @@ public static class WallContourRayCloser
     private const double ParallelEpsilon = 1e-9;
 
     /// <summary>
-    /// Построить замкнутый контур продлением концов сегментов до пересечения с непараллельными соседями.
+    /// Построить стороны контура продлением концов сегментов до пересечения с непараллельными соседями.
+    /// Возвращает только участки с обоими найденными углами; висящие не включаются.
+    /// При полном замыкании стороны упорядочиваются в кольцо; иначе — как есть, с <see cref="WallContourBuildResult.FailureReason"/>.
     /// </summary>
-    /// <param name="segments">Стеновые участки (предварительно слитые параллельные слои).</param>
+    /// <param name="segments">Стеновые участки (предварительно слитые коллинеарные).</param>
     /// <param name="maxExtension">Максимальное продление конца сегмента до точки пересечения (в единицах координат).</param>
     /// <param name="naturalGap">Продление в пределах этого порога классифицируется как natural-соединение.</param>
     /// <param name="tolerance">Допуск совпадения угловых точек при упорядочивании полигона.</param>
@@ -173,20 +175,28 @@ public static class WallContourRayCloser
             Accumulate(rightExtension, naturalGap, ref natural, ref extension, ref maxExtensionLength);
         }
 
-        if (edges.Count < 3)
-        {
-            return Failure("после продления лучей осталось меньше трёх сторон", hangs);
-        }
-
-        List<WallContourEdge>? ordered = OrderPolygon(edges, Math.Max(tolerance, naturalGap));
-
-        if (ordered is null)
-        {
-            return Failure("контур не замкнулся после упорядочивания сторон по общим углам", hangs);
-        }
-
         var stats = new WallContourStats(natural, extension, maxExtensionLength);
-        return new WallContourBuildResult(ordered, stats, null, []);
+
+        if (edges.Count == 0)
+        {
+            return Failure("после продления лучей не построено ни одной валидной стороны", hangs, stats);
+        }
+
+        // Полное кольцо — упорядочиваем; иначе отдаём только валидные стороны без fallback на исходники.
+        if (edges.Count >= 3)
+        {
+            List<WallContourEdge>? ordered = OrderPolygon(edges, Math.Max(tolerance, naturalGap));
+
+            if (ordered is not null)
+            {
+                return new WallContourBuildResult(ordered, stats, null, []);
+            }
+        }
+
+        string reason = edges.Count < 3
+            ? "замкнутый контур не собран — возвращаются только валидные стороны"
+            : "контур не замкнулся по общим углам — возвращаются только валидные стороны";
+        return new WallContourBuildResult(edges, stats, reason, hangs);
     }
 
     private static void Accumulate(
@@ -268,8 +278,11 @@ public static class WallContourRayCloser
         return ordered;
     }
 
-    private static WallContourBuildResult Failure(string reason, IReadOnlyList<WallContourHangInfo>? hangs = null) =>
-        new([], new WallContourStats(0, 0, 0), reason, hangs ?? []);
+    private static WallContourBuildResult Failure(
+        string reason,
+        IReadOnlyList<WallContourHangInfo>? hangs = null,
+        WallContourStats? stats = null) =>
+        new([], stats ?? new WallContourStats(0, 0, 0), reason, hangs ?? []);
 
     private sealed record OrientedSegment(WallContourSourceSegment Source, TopologyPoint Direction, double Length)
     {

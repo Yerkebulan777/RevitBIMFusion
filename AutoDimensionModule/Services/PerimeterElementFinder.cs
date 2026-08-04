@@ -36,7 +36,7 @@ public static class PerimeterElementFinder
         int ColumnRejected);
 
     /// <summary>
-    /// Отбирает периметр по flood-порогам и один раз подготавливает наружные участки выбранных стен.
+    /// Отбирает периметр по flood-порогам и один раз подготавливает осевые участки выбранных стен.
     /// </summary>
     public static PerimeterFindResult FindPerimeterElements(IList<Element> elements, ILogger? logger)
     {
@@ -210,7 +210,7 @@ public static class PerimeterElementFinder
         {
             if (footprint.Element is not Wall
                 || !perimeterIds.Contains(footprint.Element.Id)
-                || !wallOutsideSides.TryGetValue(footprint.Element.Id, out int outsideSide))
+                || !wallOutsideSides.ContainsKey(footprint.Element.Id))
             {
                 continue;
             }
@@ -224,21 +224,15 @@ public static class PerimeterElementFinder
                 continue;
             }
 
-            double directionX = dx / length;
-            double directionY = dy / length;
-            double offsetX = -directionY * footprint.HalfWidth * outsideSide;
-            double offsetY = directionX * footprint.HalfWidth * outsideSide;
-            var start = new TopologyPoint(footprint.Start.X + offsetX, footprint.Start.Y + offsetY);
-            var end = new TopologyPoint(footprint.End.X + offsetX, footprint.End.Y + offsetY);
-            var direction = new TopologyPoint(directionX, directionY);
+            // Контур по центральной линии стены (Location / Footprint), без смещения на наружную грань.
+            var start = new TopologyPoint(footprint.Start.X, footprint.Start.Y);
+            var end = new TopologyPoint(footprint.End.X, footprint.End.Y);
+            var direction = new TopologyPoint(dx / length, dy / length);
             segments.Add(new WallContourSourceSegment(GetRawElementId(footprint.Element.Id), start, end, direction));
         }
 
-        return WallContourSegmentMerger.MergeCollinearOverlapping(
-            segments,
-            UnitManager.MmToFoot(DimensionThresholds.PerimeterGridCellMm),
-            UnitManager.MmToFoot(DimensionThresholds.ContourVertexMergeMm),
-            1e-9);
+        double mergeGap = UnitManager.MmToFoot(DimensionThresholds.ContourVertexMergeMm);
+        return WallContourSegmentMerger.MergeCollinearOverlapping(segments, mergeGap, mergeGap, 1e-9);
     }
 
     private static bool TryCollectGeometry(IList<Element> elements, out List<Footprint> footprints)

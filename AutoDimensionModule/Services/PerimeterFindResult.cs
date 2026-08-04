@@ -3,7 +3,7 @@ using GeometryUtils;
 
 namespace AutoDimensionModule.Services;
 
-/// <summary>Результат поиска периметра: элементы и готовые наружные участки найденных стен.</summary>
+/// <summary>Результат поиска периметра: элементы и готовые осевые участки найденных стен.</summary>
 public sealed record PerimeterFindResult(
     List<Element> Elements,
     IReadOnlyList<WallContourSourceSegment> WallContourSegments);

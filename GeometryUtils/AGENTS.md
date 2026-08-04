@@ -10,13 +10,13 @@
 |------|---------|
 | `TopologyPoint.cs` | 2D-точка/вектор (Revit-free аналог `XYZ`) |
 | `WallContourModels.cs` | Контурные модели: `WallContourSourceSegment`, `WallContourEdge`, `WallContourStats`, `WallContourHangInfo`, `WallContourBuildResult` |
-| `WallContourSegmentMerger.cs` | Слияние коллинеарных параллельных слоёв (Δperp + касание проекций) |
-| `WallContourRayCloser.cs` | Замыкание контура продлением осей до пересечения с непараллельными соседями |
+| `WallContourSegmentMerger.cs` | Слияние коллинеарных осевых участков (Δperp + касание проекций) |
+| `WallContourRayCloser.cs` | Валидные стороны контура: продление осей до углов; висящие не включаются |
 | `PlanarMath.cs` | Общая математика на `TopologyPoint`: пересечение отрезков/прямых, расстояние до прямой, площадь по Shoelace — единственная реализация, переиспользуется внутри проекта и из `RevitUtils` |
 
 ## Dependents
 
-- `AutoDimensionModule` — один замкнутый контур только по найденным стенам (`WallContourRayCloser`)
+- `AutoDimensionModule` — красный контур по валидным стеновым сторонам (`WallContourRayCloser`)
 - `RevitUtils.Helpers.GeometryHelper` — `PlanarMath.SignedArea` для площади полигона
 
 ## Add algorithm

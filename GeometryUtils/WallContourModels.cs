@@ -1,6 +1,6 @@
 namespace GeometryUtils;
 
-/// <summary>Готовый наружный участок найденной стены.</summary>
+/// <summary>Готовый осевой участок найденной стены (центральная линия).</summary>
 public sealed record WallContourSourceSegment(long SourceId, TopologyPoint Start, TopologyPoint End, TopologyPoint WallDirection);
 
 /// <summary>Происхождение стороны итогового контура.</summary>
@@ -21,7 +21,7 @@ public sealed record WallContourStats(int NaturalConnections, int ExtensionConne
 /// <summary>Диагностика конца стенового участка без найденного угла пересечения лучей.</summary>
 public sealed record WallContourHangInfo(long SourceId, TopologyPoint EndPoint, bool IsStartEnd, double NearestNonParallelDistance);
 
-/// <summary>Результат построения одного замкнутого стенового контура.</summary>
+/// <summary>Результат построения сторон стенового контура (полное кольцо или только валидные стороны).</summary>
 public sealed record WallContourBuildResult(
     IReadOnlyList<WallContourEdge> Edges,
     WallContourStats Stats,

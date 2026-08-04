@@ -57,11 +57,14 @@ public static class DimensionThresholds
     /// <summary>Отступ начала луча снаружи торца стены при поиске торцевой грани через ReferenceIntersector.</summary>
     public const double EndCapRayMarginMm = 50.0;
 
-    /// <summary>Максимальный разрыв для приоритетного natural-соединения соседних стеновых участков debug-контура.</summary>
+    /// <summary>
+    /// Порог слияния коллинеарных осевых участков debug-контура (Δperp и зазор проекций)
+    /// и natural-соединения углов в <c>WallContourRayCloser</c>.
+    /// </summary>
     public const double ContourVertexMergeMm = 300.0;
 
     /// <summary>Максимальное продление конца сегмента при поиске пересечения с непараллельной стеной для замыкания контура лучом (шаг 1c).</summary>
-    public const double ContourRayMaxExtensionMm = 5000.0;
+    public const double ContourRayMaxExtensionMm = 3000.0;
 
     // ── Шаг 1.5 — Room Bounding по толщине стены ────────────────────────────
 

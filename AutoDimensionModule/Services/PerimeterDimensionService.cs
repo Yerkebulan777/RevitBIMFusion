@@ -21,39 +21,53 @@ public static class PerimeterDimensionService
             return 0;
         }
 
-        int drawn = DrawContour(view, result.Lines, logger);
+        int drawn = DrawContourSides(view, result.Lines, logger);
         LogDebugContourSummary(result, drawn, logger);
         return drawn;
     }
 
-    private static int DrawContour(View view, IReadOnlyList<Line> contour, ILogger? logger)
+    /// <summary>Рисует каждую валидную сторону в отдельной SubTransaction — ошибка одной не отменяет остальные.</summary>
+    private static int DrawContourSides(View view, IReadOnlyList<Line> sides, ILogger? logger)
+    {
+        int drawn = 0;
+
+        for (int index = 0; index < sides.Count; index++)
+        {
+            if (TryDrawSide(view, sides[index], index, logger))
+            {
+                drawn++;
+            }
+        }
+
+        return drawn;
+    }
+
+    private static bool TryDrawSide(View view, Line line, int index, ILogger? logger)
     {
         using var subTransaction = new SubTransaction(view.Document);
         TransactionStatus startStatus = subTransaction.Start();
 
         if (startStatus != TransactionStatus.Started)
         {
-            logger?.LogWarning("Контур периметра: SubTransaction не запущена, статус={Status}", startStatus);
-            return 0;
+            logger?.LogWarning(
+                "Контур периметра: SubTransaction стороны {Index} не запущена, статус={Status}",
+                index,
+                startStatus);
+            return false;
         }
 
-        foreach (Line line in contour)
+        if (!PlanDebugLineHelper.TryDraw(view.Document, view, line, _perimeterColor, PerimeterWeight, null, "Контур периметра"))
         {
-            if (PlanDebugLineHelper.TryDraw(view.Document, view, line, _perimeterColor, PerimeterWeight, null, "Контур периметра"))
-            {
-                continue;
-            }
-
             RollBackOrThrow(subTransaction);
-            logger?.LogWarning("Контур периметра: Revit API отклонил сторону, все красные линии отменены");
-            return 0;
+            logger?.LogWarning("Контур периметра: Revit API отклонил сторону {Index} — пропуск", index);
+            return false;
         }
 
         TransactionStatus commitStatus = subTransaction.Commit();
 
         if (commitStatus == TransactionStatus.Committed)
         {
-            return contour.Count;
+            return true;
         }
 
         if (subTransaction.GetStatus() == TransactionStatus.Started)
@@ -62,11 +76,14 @@ public static class PerimeterDimensionService
         }
         else if (subTransaction.GetStatus() != TransactionStatus.RolledBack)
         {
-            throw new InvalidOperationException($"SubTransaction контура завершилась со статусом {subTransaction.GetStatus()}");
+            throw new InvalidOperationException($"SubTransaction стороны {index} завершилась со статусом {subTransaction.GetStatus()}");
         }
 
-        logger?.LogWarning("Контур периметра: SubTransaction не зафиксирована, статус={Status}", commitStatus);
-        return 0;
+        logger?.LogWarning(
+            "Контур периметра: SubTransaction стороны {Index} не зафиксирована, статус={Status}",
+            index,
+            commitStatus);
+        return false;
     }
 
     private static void RollBackOrThrow(SubTransaction subTransaction)

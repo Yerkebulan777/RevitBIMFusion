@@ -20,18 +20,15 @@ internal static class PerimeterContourBuilder
         int wallCount = sources.Select(segment => segment.SourceId).Distinct().Count();
         WallContourBuildResult contour = WallContourRayCloser.Close(sources, _maxExtension, _naturalGap, GeometryTolerance);
 
+        LogHangInfo(contour.Hangs, logger);
+
         if (contour.FailureReason is not null)
         {
-            LogHangInfo(contour.Hangs, logger);
-            logger?.LogWarning(
-                "Контур периметра: стеновой контур не построен — {Reason}",
-                contour.FailureReason);
-            return EmptyResult(wallCount, sources.Count, contour.Stats);
+            logger?.LogWarning("Контур периметра: {Reason}", contour.FailureReason);
         }
 
-        if (contour.Edges.Count < 3)
+        if (contour.Edges.Count == 0)
         {
-            logger?.LogWarning("Контур периметра: меньше трёх итоговых сторон");
             return EmptyResult(wallCount, sources.Count, contour.Stats);
         }
 
@@ -48,10 +45,10 @@ internal static class PerimeterContourBuilder
                 && Math.Abs(edge.WallDirection.Cross(delta)) > GeometryTolerance * Math.Max(1, delta.Length))
             {
                 logger?.LogWarning(
-                    "Контур периметра: сторона {Index} стены {ElementId} не параллельна сохранённому направлению",
+                    "Контур периметра: сторона {Index} стены {ElementId} не параллельна сохранённому направлению — пропуск",
                     index,
                     edge.SourceId);
-                return EmptyResult(wallCount, sources.Count, contour.Stats);
+                continue;
             }
 
             var start = new XYZ(edge.Start.X, edge.Start.Y, elevation);
@@ -60,17 +57,17 @@ internal static class PerimeterContourBuilder
             if (!XYZ.IsWithinLengthLimits(start) || !XYZ.IsWithinLengthLimits(end))
             {
                 logger?.LogWarning(
-                    "Контур периметра: координаты стороны {Index} вне допустимых пределов Revit",
+                    "Контур периметра: координаты стороны {Index} вне допустимых пределов Revit — пропуск",
                     index);
-                return EmptyResult(wallCount, sources.Count, contour.Stats);
+                continue;
             }
 
             if (start.DistanceTo(end) < shortCurveTolerance)
             {
                 logger?.LogWarning(
-                    "Контур периметра: сторона {Index} короче ShortCurveTolerance",
+                    "Контур периметра: сторона {Index} короче ShortCurveTolerance — пропуск",
                     index);
-                return EmptyResult(wallCount, sources.Count, contour.Stats);
+                continue;
             }
 
             lines.Add(Line.CreateBound(start, end));
@@ -92,7 +89,7 @@ internal static class PerimeterContourBuilder
         foreach (WallContourHangInfo info in hangs)
         {
             logger.LogWarning(
-                "Контур периметра: висящий {End} стены {ElementId} ({X:F0},{Y:F0}) мм, ближайшая непараллельная на {Distance:F0} мм",
+                "Контур периметра: висящий {End} стены {ElementId} ({X:F0},{Y:F0}) мм, ближайшая непараллельная на {Distance:F0} мм — не рисуется",
                 info.IsStartEnd ? "start" : "end",
                 info.SourceId,
                 UnitManager.FootToMm(info.EndPoint.X),
