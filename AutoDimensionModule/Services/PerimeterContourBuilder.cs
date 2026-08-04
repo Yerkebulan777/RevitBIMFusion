@@ -13,7 +13,14 @@ internal static class PerimeterContourBuilder
     private static readonly double _maxExtension = UnitManager.MmToFoot(DimensionThresholds.ContourRayMaxExtensionMm);
     private static readonly double _minTurnCross = DimensionThresholds.ContourMinTurnSin;
 
-    internal sealed record BuildResult(List<Line> Lines, int WallCount, int SourceSegmentCount, WallContourStats Stats);
+    /// <param name="Lines">Валидные сопряжённые стороны (чёрный).</param>
+    /// <param name="HangLines">Исходные оси висящих участков — диагностика разрыва (красный).</param>
+    internal sealed record BuildResult(
+        List<Line> Lines,
+        List<Line> HangLines,
+        int WallCount,
+        int SourceSegmentCount,
+        WallContourStats Stats);
 
     internal static BuildResult Build(PerimeterFindResult perimeter, View view, ILogger? logger = null)
     {
@@ -31,11 +38,6 @@ internal static class PerimeterContourBuilder
         if (contour.FailureReason is not null)
         {
             logger?.LogWarning("Контур периметра: {Reason}", contour.FailureReason);
-        }
-
-        if (contour.Edges.Count == 0)
-        {
-            return EmptyResult(wallCount, sources.Count, contour.Stats);
         }
 
         double elevation = view.Origin.Z;
@@ -57,33 +59,86 @@ internal static class PerimeterContourBuilder
                 continue;
             }
 
-            var start = new XYZ(edge.Start.X, edge.Start.Y, elevation);
-            var end = new XYZ(edge.End.X, edge.End.Y, elevation);
-
-            if (!XYZ.IsWithinLengthLimits(start) || !XYZ.IsWithinLengthLimits(end))
+            if (TryCreateLine(edge.Start, edge.End, elevation, shortCurveTolerance, out Line? line))
             {
-                logger?.LogWarning(
-                    "Контур периметра: координаты стороны {Index} вне допустимых пределов Revit — пропуск",
-                    index);
-                continue;
+                lines.Add(line!);
             }
-
-            if (start.DistanceTo(end) < shortCurveTolerance)
+            else
             {
-                logger?.LogWarning(
-                    "Контур периметра: сторона {Index} короче ShortCurveTolerance — пропуск",
-                    index);
-                continue;
+                logger?.LogWarning("Контур периметра: сторона {Index} отклонена (длина/координаты) — пропуск", index);
             }
-
-            lines.Add(Line.CreateBound(start, end));
         }
 
-        return new BuildResult(lines, wallCount, sources.Count, contour.Stats);
+        List<Line> hangLines = BuildHangLines(sources, contour.Hangs, elevation, shortCurveTolerance, logger);
+        return new BuildResult(lines, hangLines, wallCount, sources.Count, contour.Stats);
     }
 
-    private static BuildResult EmptyResult(int wallCount, int sourceSegmentCount, WallContourStats stats) =>
-        new([], wallCount, sourceSegmentCount, stats);
+    private static List<Line> BuildHangLines(
+        IReadOnlyList<WallContourSourceSegment> sources,
+        IReadOnlyList<WallContourHangInfo> hangs,
+        double elevation,
+        double shortCurveTolerance,
+        ILogger? logger)
+    {
+        if (hangs.Count == 0)
+        {
+            return [];
+        }
+
+        var hangIds = new HashSet<long>();
+        foreach (WallContourHangInfo hang in hangs)
+        {
+            _ = hangIds.Add(hang.SourceId);
+        }
+
+        var hangLines = new List<Line>(hangIds.Count);
+
+        foreach (WallContourSourceSegment source in sources)
+        {
+            if (!hangIds.Contains(source.SourceId))
+            {
+                continue;
+            }
+
+            if (TryCreateLine(source.Start, source.End, elevation, shortCurveTolerance, out Line? line))
+            {
+                hangLines.Add(line!);
+            }
+            else
+            {
+                logger?.LogWarning(
+                    "Контур периметра: диагностика стены {ElementId} отклонена (длина/координаты)",
+                    source.SourceId);
+            }
+        }
+
+        return hangLines;
+    }
+
+    private static bool TryCreateLine(
+        TopologyPoint startPoint,
+        TopologyPoint endPoint,
+        double elevation,
+        double shortCurveTolerance,
+        out Line? line)
+    {
+        line = null;
+        var start = new XYZ(startPoint.X, startPoint.Y, elevation);
+        var end = new XYZ(endPoint.X, endPoint.Y, elevation);
+
+        if (!XYZ.IsWithinLengthLimits(start) || !XYZ.IsWithinLengthLimits(end))
+        {
+            return false;
+        }
+
+        if (start.DistanceTo(end) < shortCurveTolerance)
+        {
+            return false;
+        }
+
+        line = Line.CreateBound(start, end);
+        return true;
+    }
 
     private static void LogHangInfo(IReadOnlyList<WallContourHangInfo> hangs, ILogger? logger)
     {
@@ -95,7 +150,7 @@ internal static class PerimeterContourBuilder
         foreach (WallContourHangInfo info in hangs)
         {
             logger.LogWarning(
-                "Контур периметра: висящий {End} стены {ElementId} ({X:F0},{Y:F0}) мм, ближайшая непараллельная на {Distance:F0} мм — не рисуется",
+                "Контур периметра: висящий {End} стены {ElementId} ({X:F0},{Y:F0}) мм, ближайшая непараллельная на {Distance:F0} мм — красная диагностика",
                 info.IsStartEnd ? "start" : "end",
                 info.SourceId,
                 UnitManager.FootToMm(info.EndPoint.X),

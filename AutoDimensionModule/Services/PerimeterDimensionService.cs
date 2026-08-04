@@ -8,32 +8,30 @@ namespace AutoDimensionModule.Services;
 /// <summary>Отладочная отрисовка наружного контура.</summary>
 public static class PerimeterDimensionService
 {
-    private static readonly Color _perimeterColor = new(255, 0, 0);
+    private static readonly Color _contourColor = new(0, 0, 0);
+    private static readonly Color _hangColor = new(255, 0, 0);
     private const int PerimeterWeight = 10;
 
     public static int DrawDebugLines(View view, PerimeterFindResult perimeter, ILogger? logger = null)
     {
         PerimeterContourBuilder.BuildResult result = PerimeterContourBuilder.Build(perimeter, view, logger);
 
-        if (result.Lines.Count == 0)
-        {
-            LogDebugContourSummary(result, 0, logger);
-            return 0;
-        }
+        int drawnValid = DrawLines(view, result.Lines, _contourColor, "Контур периметра", logger);
+        int drawnHang = DrawLines(view, result.HangLines, _hangColor, "Контур периметра (висящий)", logger);
+        int drawn = drawnValid + drawnHang;
 
-        int drawn = DrawContourSides(view, result.Lines, logger);
-        LogDebugContourSummary(result, drawn, logger);
+        LogDebugContourSummary(result, drawnValid, drawnHang, logger);
         return drawn;
     }
 
-    /// <summary>Рисует каждую валидную сторону в отдельной SubTransaction — ошибка одной не отменяет остальные.</summary>
-    private static int DrawContourSides(View view, IReadOnlyList<Line> sides, ILogger? logger)
+    /// <summary>Рисует каждую линию в отдельной SubTransaction — ошибка одной не отменяет остальные.</summary>
+    private static int DrawLines(View view, IReadOnlyList<Line> lines, Color color, string context, ILogger? logger)
     {
         int drawn = 0;
 
-        for (int index = 0; index < sides.Count; index++)
+        for (int index = 0; index < lines.Count; index++)
         {
-            if (TryDrawSide(view, sides[index], index, logger))
+            if (TryDrawLine(view, lines[index], color, context, index, logger))
             {
                 drawn++;
             }
@@ -42,7 +40,7 @@ public static class PerimeterDimensionService
         return drawn;
     }
 
-    private static bool TryDrawSide(View view, Line line, int index, ILogger? logger)
+    private static bool TryDrawLine(View view, Line line, Color color, string context, int index, ILogger? logger)
     {
         using var subTransaction = new SubTransaction(view.Document);
         TransactionStatus startStatus = subTransaction.Start();
@@ -50,16 +48,17 @@ public static class PerimeterDimensionService
         if (startStatus != TransactionStatus.Started)
         {
             logger?.LogWarning(
-                "Контур периметра: SubTransaction стороны {Index} не запущена, статус={Status}",
+                "{Context}: SubTransaction стороны {Index} не запущена, статус={Status}",
+                context,
                 index,
                 startStatus);
             return false;
         }
 
-        if (!PlanDebugLineHelper.TryDraw(view.Document, view, line, _perimeterColor, PerimeterWeight, null, "Контур периметра"))
+        if (!PlanDebugLineHelper.TryDraw(view.Document, view, line, color, PerimeterWeight, null, context))
         {
             RollBackOrThrow(subTransaction);
-            logger?.LogWarning("Контур периметра: Revit API отклонил сторону {Index} — пропуск", index);
+            logger?.LogWarning("{Context}: Revit API отклонил сторону {Index} — пропуск", context, index);
             return false;
         }
 
@@ -80,7 +79,8 @@ public static class PerimeterDimensionService
         }
 
         logger?.LogWarning(
-            "Контур периметра: SubTransaction стороны {Index} не зафиксирована, статус={Status}",
+            "{Context}: SubTransaction стороны {Index} не зафиксирована, статус={Status}",
+            context,
             index,
             commitStatus);
         return false;
@@ -96,17 +96,22 @@ public static class PerimeterDimensionService
         }
     }
 
-    private static void LogDebugContourSummary(PerimeterContourBuilder.BuildResult result, int drawn, ILogger? logger)
+    private static void LogDebugContourSummary(
+        PerimeterContourBuilder.BuildResult result,
+        int drawnValid,
+        int drawnHang,
+        ILogger? logger)
     {
         logger?.LogInformation(
-            "Шаг 1c debug: контур стен — стен={Walls}, исходныхУчастков={SourceSegments}, natural={Natural}, продлений={Extension}, maxПродление={MaxExtensionMm} мм, сторон={Sides}, нарисовано={Drawn}/{Total}",
+            "Шаг 1c debug: контур стен — стен={Walls}, исходныхУчастков={SourceSegments}, natural={Natural}, продлений={Extension}, maxПродление={MaxExtensionMm} мм, сторон={Sides} (нарисовано={DrawnValid}), висящихДиагностика={HangDrawn}/{HangTotal}",
             result.WallCount,
             result.SourceSegmentCount,
             result.Stats.NaturalConnections,
             result.Stats.ExtensionConnections,
             UnitManager.FootToMm(result.Stats.MaxExtensionLength),
             result.Lines.Count,
-            drawn,
-            result.Lines.Count);
+            drawnValid,
+            drawnHang,
+            result.HangLines.Count);
     }
 }

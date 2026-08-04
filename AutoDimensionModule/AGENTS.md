@@ -26,7 +26,7 @@ Ribbon: exterior perimeter selection + debug lines for perimeter and rooms on ac
 
 | `Services/PerimeterFindResult.cs` | Elements + готовые стеновые участки с направлениями |
 
-| `Services/PerimeterDimensionService.cs` | Поочерёдная отрисовка валидных сторон красного контура (1c) |
+| `Services/PerimeterDimensionService.cs` | Поочерёдная отрисовка: валидные стороны (чёрный) + висящие оси (красный, 1c) |
 
 | `Services/PerimeterContourBuilder.cs` | Revit-валидация стеновой цепи, включая параллельность стенам |
 
