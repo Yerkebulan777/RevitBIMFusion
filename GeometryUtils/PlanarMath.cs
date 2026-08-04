@@ -118,6 +118,34 @@ public static class PlanarMath
         return DistanceToLine(point, segmentStart, segmentDirection) <= tolerance;
     }
 
+    /// <summary>
+    /// Точка в пределах tolerance от внутренности отрезка (не у торцов).
+    /// Устойчивее <see cref="IsPointOnSegmentInterior"/> при зазоре между осями Revit.
+    /// </summary>
+    public static bool IsNearSegmentInterior(
+        TopologyPoint point,
+        TopologyPoint segmentStart,
+        TopologyPoint segmentDirection,
+        double length,
+        double tolerance)
+    {
+        if (length <= tolerance)
+        {
+            return false;
+        }
+
+        double parameter = (point - segmentStart).Dot(segmentDirection);
+        double clamped = Math.Max(0, Math.Min(length, parameter));
+
+        if (clamped <= tolerance || clamped >= length - tolerance)
+        {
+            return false;
+        }
+
+        TopologyPoint closest = segmentStart + (segmentDirection * clamped);
+        return (point - closest).Length <= tolerance;
+    }
+
     /// <summary>Перекрытие проекций короткого отрезка на ось более длинного (почти параллельные оси).</summary>
     public static bool SegmentsHaveAlongOverlap(
         TopologyPoint shortStart,

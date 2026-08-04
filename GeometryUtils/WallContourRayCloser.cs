@@ -44,7 +44,7 @@ public static class WallContourRayCloser
             return Failure("меньше трёх ненулевых стеновых участков");
         }
 
-        CornerParams corners = ConjugateAllPairs(oriented, maxExtension, minTurnSin);
+        CornerParams corners = ConjugateAllPairs(oriented, maxExtension, naturalGap, minTurnSin);
         EdgeBuildResult built = BuildEdges(
             oriented,
             corners,
@@ -101,6 +101,7 @@ public static class WallContourRayCloser
     private static CornerParams ConjugateAllPairs(
         IReadOnlyList<OrientedSegment> segments,
         double maxExtension,
+        double endpointTolerance,
         double minTurnSin)
     {
         int count = segments.Count;
@@ -150,8 +151,9 @@ public static class WallContourRayCloser
                 }
 
                 // T-стык: пересечение в середине одной из осей — не угол контура.
-                if (!PlanarMath.IsNearEndpoint(onLeft, left.Length, maxExtension)
-                    || !PlanarMath.IsNearEndpoint(onRight, right.Length, maxExtension))
+                // endpointTolerance (naturalGap), не maxExtension: иначе на стенах ≤2×maxExtension вся ось — «торец».
+                if (!PlanarMath.IsNearEndpoint(onLeft, left.Length, endpointTolerance)
+                    || !PlanarMath.IsNearEndpoint(onRight, right.Length, endpointTolerance))
                 {
                     continue;
                 }
@@ -231,7 +233,7 @@ public static class WallContourRayCloser
         {
             OrientedSegment segment = segments[index];
 
-            if (IsInteriorTStub(segment, segments, index, tolerance, minTurnSin))
+            if (IsInteriorTStub(segment, segments, index, naturalGap, minTurnSin))
             {
                 continue;
             }
@@ -296,8 +298,8 @@ public static class WallContourRayCloser
                 continue;
             }
 
-            if (PlanarMath.IsPointOnSegmentInterior(segment.Start, other.Start, other.Direction, other.Length, tolerance)
-                || PlanarMath.IsPointOnSegmentInterior(segment.End, other.Start, other.Direction, other.Length, tolerance))
+            if (PlanarMath.IsNearSegmentInterior(segment.Start, other.Start, other.Direction, other.Length, tolerance)
+                || PlanarMath.IsNearSegmentInterior(segment.End, other.Start, other.Direction, other.Length, tolerance))
             {
                 return true;
             }
