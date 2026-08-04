@@ -119,16 +119,14 @@ public static class WallContourSegmentMerger
 
                     LayeredSegment candidate = oriented[index];
 
-                    if (Math.Abs(candidate.PerpOffset - anchor.PerpOffset) > maxPerpendicularGap)
+                    // Δperp к опоре ≤ порога; along-связность (перекрытие или зазор ≤ maxAxialGap) —
+                    // общие предикаты в SegmentMergePredicate, та же геометрия, что в ParallelLineMerger.
+                    if (!SegmentMergePredicate.WithinPerpGap(candidate.PerpOffset, anchor.PerpOffset, maxPerpendicularGap))
                     {
                         continue;
                     }
 
-                    double gapBetween = candidate.TStart > layerTMax
-                        ? candidate.TStart - layerTMax
-                        : candidate.TMax < layerTMin ? layerTMin - candidate.TMax : 0;
-
-                    if (gapBetween <= maxAxialGap)
+                    if (SegmentMergePredicate.AlongConnected(layerTMin, layerTMax, candidate.TStart, candidate.TMax, maxAxialGap))
                     {
                         layer.Add(candidate);
                         taken[index] = true;

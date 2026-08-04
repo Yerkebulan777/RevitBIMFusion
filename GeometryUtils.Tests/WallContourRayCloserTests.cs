@@ -1,0 +1,190 @@
+using GeometryUtils;
+using Xunit;
+
+namespace GeometryUtils.Tests;
+
+/// <summary>
+/// Тесты <see cref="WallContourRayCloser"/> — самого сложного и самого меняемого модуля
+/// (последние коммиты: «отсечь T-стыки», «параллельные хорды дуг», «уточнить порог»).
+/// Пороги — боевые значения из DimensionThresholds (мм), tolerance=1e-9 как в проде.
+/// </summary>
+public sealed class WallContourRayCloserTests
+{
+    // Боевые пороги контура (мм). Совпадают с AutoDimensionModule/Core/DimensionThresholds.cs.
+    private const double MaxExtension = 1500.0;
+    private const double NaturalGap = 500.0;
+    private const double Tolerance = 1e-9;
+    private const double MinTurnSin = 0.5; // sin 30°
+    private const double MaxParallelStubSin = 0.17365; // sin 10°
+    private const double MaxParallelStubPerp = 500.0;
+
+    private static WallContourSourceSegment Seg(
+        long id, double x1, double y1, double x2, double y2, double dx, double dy) =>
+        new(id, new TopologyPoint(x1, y1), new TopologyPoint(x2, y2), new TopologyPoint(dx, dy));
+
+    /// <summary>Прямоугольник 4×3 м из 4 осей должен замкнуться в кольцо без висящих концов.</summary>
+    [Fact]
+    public void Close_FourAxisRectangle_ReturnsClosedRing()
+    {
+        // 4 стены по осям прямоугольника (центральные линии), углы точно сопрягаются.
+        List<WallContourSourceSegment> segments =
+        [
+            Seg(1, 0, 0, 4000, 0, 1, 0),    // низ
+            Seg(2, 4000, 0, 4000, 3000, 0, 1),  // право
+            Seg(3, 4000, 3000, 0, 3000, -1, 0), // верх
+            Seg(4, 0, 3000, 0, 0, 0, -1)        // лево
+        ];
+
+        WallContourBuildResult result = WallContourRayCloser.Close(
+            segments, MaxExtension, NaturalGap, Tolerance, MinTurnSin, MaxParallelStubSin, MaxParallelStubPerp);
+
+        Assert.Null(result.FailureReason);
+        Assert.Empty(result.Hangs);
+        Assert.Equal(4, result.Edges.Count);
+        Assert.All(result.Edges, edge => Assert.Equal(WallContourEdgeKind.Wall, edge.Kind));
+    }
+
+    /// <summary>&lt; 3 участков → Failure с понятной причиной, пустые рёбра.</summary>
+    [Fact]
+    public void Close_FewerThanThreeSegments_ReturnsFailure()
+    {
+        List<WallContourSourceSegment> segments =
+        [
+            Seg(1, 0, 0, 1000, 0, 1, 0),
+            Seg(2, 1000, 0, 1000, 1000, 0, 1)
+        ];
+
+        WallContourBuildResult result = WallContourRayCloser.Close(
+            segments, MaxExtension, NaturalGap, Tolerance, MinTurnSin, MaxParallelStubSin, MaxParallelStubPerp);
+
+        Assert.NotNull(result.FailureReason);
+        Assert.Empty(result.Edges);
+    }
+
+    /// <summary>
+    /// T-стык: торец одной стены приходит в середину другой. Пересечение в interior длинной оси
+    /// не должно становиться углом контура — короткая стена отбрасывается как interior T-stub
+    /// (не попадает ни в Edges, ни в Hangs — просто исчезает).
+    /// (Регрессия коммита 9f51a604 «Отсечь T-стыки».)
+    /// </summary>
+    [Fact]
+    public void Close_TJunctionAtInterior_StubFilteredOut()
+    {
+        // Длинная горизонтальная ось 0..6000, короткая вертикальная приходит в её середину (x=3000).
+        // Это T-стык: торец (start=3000,0) короткой оси 2 лежит на interior оси 1 → interior T-stub.
+        List<WallContourSourceSegment> segments =
+        [
+            Seg(1, 0, 0, 6000, 0, 1, 0),
+            Seg(2, 3000, 0, 3000, 2000, 0, 1),
+            // третья ось, чтобы Close не упал на «меньше трёх»
+            Seg(3, 0, 0, 0, 2000, 0, 1)
+        ];
+
+        WallContourBuildResult result = WallContourRayCloser.Close(
+            segments, MaxExtension, NaturalGap, Tolerance, MinTurnSin, MaxParallelStubSin, MaxParallelStubPerp);
+
+        // Короткая вертикаль (id=2) — interior T-stub: не в рёбрах (нет валидного угла) и не в hangs
+        // (фильтр IsInteriorTStub отбрасывает её до проверки углов).
+        Assert.DoesNotContain(result.Edges, e => e.SourceId == 2);
+        Assert.DoesNotContain(result.Hangs, h => h.SourceId == 2);
+    }
+
+    /// <summary>
+    /// Короткая почти параллельная хорда (тесселяция дуги) вдоль более длинного участка
+    /// должна отсекаться как redundant parallel stub.
+    /// (Регрессия коммита 6cc7bf59 «Ужесточить порог параллельных хорд дуг до 10°».)
+    /// </summary>
+    [Fact]
+    public void Close_ShortParallelChordAlongLongerAxis_StubFiltered()
+    {
+        // Длинная ось 0..10000 вдоль X. Короткая хорда (длина 1000) почти параллельна (угол 5°),
+        // лежит в пределах MaxParallelStubPerp=500 от длинной и перекрывается по along-проекции.
+        double angle = Math.Tan(5.0 * Math.PI / 180.0); // ~0.0875 → perp-сдвиг на длине 1000 ≈ 87 мм < 500
+        List<WallContourSourceSegment> segments =
+        [
+            Seg(1, 0, 0, 10000, 0, 1, 0),
+            Seg(2, 1000, 1000 * angle * 0.1, 2000, 2000 * angle * 0.1 + 1000 * angle, 1, angle),
+            // ещё две оси, чтобы пройти порог «≥ 3»
+            Seg(3, 0, -3000, 0, 0, 0, 1),
+            Seg(4, 10000, 0, 10000, -3000, 0, -1)
+        ];
+
+        WallContourBuildResult result = WallContourRayCloser.Close(
+            segments, MaxExtension, NaturalGap, Tolerance, MinTurnSin, MaxParallelStubSin, MaxParallelStubPerp);
+
+        // Хорда id=2 должна быть отфильтрована (не в рёбрах, не в висящих — просто отброшена).
+        Assert.DoesNotContain(result.Edges, e => e.SourceId == 2);
+        Assert.DoesNotContain(result.Hangs, h => h.SourceId == 2);
+    }
+
+    /// <summary>Угол с небольшим удлинением ≤ NaturalGap считается natural (не extension) в статистике.</summary>
+    [Fact]
+    public void Close_CornerWithinNaturalGap_CountsAsNaturalConnection()
+    {
+        // Две оси пересекаются за пределами своих торцов на ~200 мм (< NaturalGap=500).
+        // Каждое удлинение ≤ naturalGap → natural.
+        List<WallContourSourceSegment> segments =
+        [
+            Seg(1, 0, 0, 1000, 0, 1, 0),
+            Seg(2, 1200, -200, 1200, 1000, 0, 1),
+            Seg(3, 0, 0, 0, 1000, 0, 1),
+            Seg(4, 0, 1000, 1000, 1000, 1, 0)
+        ];
+
+        WallContourBuildResult result = WallContourRayCloser.Close(
+            segments, MaxExtension, NaturalGap, Tolerance, MinTurnSin, MaxParallelStubSin, MaxParallelStubPerp);
+
+        Assert.True(result.Stats.NaturalConnections > 0);
+        Assert.Equal(0, result.Stats.ExtensionConnections);
+    }
+
+    /// <summary>Удлинение &gt; MaxExtension → пересечение вне band, угол не назначается → hang.</summary>
+    [Fact]
+    public void Close_CornerBeyondMaxExtension_EndHangs()
+    {
+        // Две оси почти сходятся, но пересечение их бесконечных прямых далеко за торцами (> 1500 мм).
+        // У одной стороны не находится угла → hang.
+        List<WallContourSourceSegment> segments =
+        [
+            Seg(1, 0, 0, 1000, 0, 1, 0),
+            Seg(2, 4000, 5000, 4000, 6000, 0, 1), // пересечение с осью 1 далеко за концом (x=4000)
+            Seg(3, 0, 0, 0, 1000, 0, 1)
+        ];
+
+        WallContourBuildResult result = WallContourRayCloser.Close(
+            segments, MaxExtension, NaturalGap, Tolerance, MinTurnSin, MaxParallelStubSin, MaxParallelStubPerp);
+
+        // Как минимум у одной оси торец остался висящим.
+        Assert.NotEmpty(result.Hangs);
+    }
+
+    /// <summary>Параллельные оси (sin=0) не сопрягаются между собой — угол ищется только у непараллельных.</summary>
+    [Fact]
+    public void Close_ParallelAxes_DoNotConjugate()
+    {
+        // Две параллельные горизонтальные оси на разной высоте + две вертикальные замыкают прямоугольник.
+        // Параллельные между собой не пересекаются (LineIntersection=null) — это нормально.
+        List<WallContourSourceSegment> segments =
+        [
+            Seg(1, 0, 0, 4000, 0, 1, 0),
+            Seg(2, 0, 3000, 4000, 3000, 1, 0),
+            Seg(3, 0, 0, 0, 3000, 0, 1),
+            Seg(4, 4000, 0, 4000, 3000, 0, 1)
+        ];
+
+        WallContourBuildResult result = WallContourRayCloser.Close(
+            segments, MaxExtension, NaturalGap, Tolerance, MinTurnSin, MaxParallelStubSin, MaxParallelStubPerp);
+
+        Assert.Null(result.FailureReason);
+        Assert.Equal(4, result.Edges.Count);
+    }
+
+    /// <summary>Нулевой аргумент segments → ArgumentNullException.</summary>
+    [Fact]
+    public void Close_NullSegments_Throws()
+    {
+        Assert.Throws<ArgumentNullException>(() =>
+            WallContourRayCloser.Close(
+                null!, MaxExtension, NaturalGap, Tolerance, MinTurnSin, MaxParallelStubSin, MaxParallelStubPerp));
+    }
+}

@@ -1,4 +1,5 @@
 using Autodesk.Revit.DB;
+using GeometryUtils;
 using RevitUtils.Models;
 
 namespace RevitUtils.Helpers;
@@ -164,20 +165,18 @@ public static class ParallelLineMerger
         return (min + max) / 2.0;
     }
 
-    /// <summary>Строит Line по каноническим координатам (как RoomDimensionService).</summary>
+    /// <summary>
+    /// Строит Line по каноническим координатам. Делегирует в <see cref="CanonicalLineBuilder"/>;
+    /// сохранён как тонкая обёртка, чтобы не ломать существующие вызовы.
+    /// </summary>
     public static Line BuildSegment(
         XYZ direction,
         XYZ perpendicular,
         double alongMin,
         double alongMax,
         double perpOffset,
-        double elevation)
-    {
-        XYZ start = (direction * alongMin) + (perpendicular * perpOffset) + (XYZ.BasisZ * elevation);
-        XYZ end = (direction * alongMax) + (perpendicular * perpOffset) + (XYZ.BasisZ * elevation);
-
-        return start.IsAlmostEqualTo(end) ? Line.CreateBound(start, start + direction) : Line.CreateBound(start, end);
-    }
+        double elevation) =>
+        CanonicalLineBuilder.Build(direction, perpendicular, alongMin, alongMax, perpOffset, elevation);
 
     /// <summary>Середина между min и max перпендикулярным смещением.</summary>
     private static double ResolveMiddlePerpOffset(IReadOnlyList<double> perpOffsets)
@@ -193,6 +192,9 @@ public static class ParallelLineMerger
         return (min + max) / 2.0;
     }
 
+    /// <summary>sin 5° — допуск параллельности, тот же что в <see cref="VectorHelper.IsParallel"/>.</summary>
+    private static readonly double ParallelTolerance = Math.Sin(5.0 * Math.PI / 180.0);
+
     private static bool CanMerge<T>(
         MergeableLineSegment<T> left,
         MergeableLineSegment<T> right,
@@ -200,7 +202,9 @@ public static class ParallelLineMerger
         double collinearGapThreshold,
         Func<MergeableLineSegment<T>, MergeableLineSegment<T>, bool>? canMergeExtra)
     {
-        if (!VectorHelper.IsParallel(left.Direction, right.Direction))
+        // Геометрические предикаты — общие с контурным merger'ом (GeometryUtils.SegmentMergePredicate);
+        // XYZ → TopologyPoint через адаптер (направления нормализованы у всех вызывающих).
+        if (!SegmentMergePredicate.AreParallel(ToTopologyPoint(left.Direction), ToTopologyPoint(right.Direction), ParallelTolerance))
         {
             return false;
         }
@@ -216,21 +220,13 @@ public static class ParallelLineMerger
             return false;
         }
 
-        double perpDelta = Math.Abs(left.PerpOffset - right.PerpOffset);
-        return perpDelta <= parallelOffsetThreshold && AlongConnected(left.AlongMin, left.AlongMax, right.AlongMin, right.AlongMax, collinearGapThreshold) && (canMergeExtra?.Invoke(left, right) ?? true);
+        return SegmentMergePredicate.WithinPerpGap(left.PerpOffset, right.PerpOffset, parallelOffsetThreshold)
+            && SegmentMergePredicate.AlongConnected(left.AlongMin, left.AlongMax, right.AlongMin, right.AlongMax, collinearGapThreshold)
+            && (canMergeExtra?.Invoke(left, right) ?? true);
     }
 
-    private static bool AlongConnected(
-        double alongMinA,
-        double alongMaxA,
-        double alongMinB,
-        double alongMaxB,
-        double collinearGapThreshold)
-    {
-        return alongMaxA < alongMinB
-            ? alongMinB - alongMaxA <= collinearGapThreshold
-            : alongMaxB >= alongMinA || alongMinA - alongMaxB <= collinearGapThreshold;
-    }
+    /// <summary>XYZ → TopologyPoint: только XY-компоненты, Z отбрасывается (плоскость вида).</summary>
+    private static TopologyPoint ToTopologyPoint(XYZ vector) => new(vector.X, vector.Y);
 
     private static MergedLineGroup<T> BuildMergedGroup<T>(List<MergeableLineSegment<T>> group)
     {
