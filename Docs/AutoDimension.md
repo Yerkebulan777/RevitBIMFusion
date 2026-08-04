@@ -332,7 +332,7 @@ flowchart TB
 | `PerimeterFacadeRatio` | 0.5 | min доля для длинных осей |
 | `EndpointGapMm` | 200 мм | удлинение отладочной линии помещения с каждого конца |
 | `ContourCollinearPerpMm` | 500 мм | Δperp при слиянии коллинеарных осевых участков; natural-gap углов |
-| `ContourCollinearGapMm` | 3000 мм | max зазор вдоль оси при слиянии коллинеарных (разрыв у колонны) |
+| `ContourCollinearGapMm` | 1500 мм | max зазор вдоль оси при слиянии коллинеарных (разрыв у колонны) |
 | `ContourRayMaxExtensionMm` | 3000 мм | max удлинение/обрезка сегмента до точки сопряжения с соседом |
 | `ContourMinTurnSin` | 0.5 (sin 30°) | мин. |sin| угла поворота между соседними стенами для сопряжения осей |
 | `RoomBoundingWallMinWidthMm` | 100 мм | Room Bounding / `hiddenThin` |

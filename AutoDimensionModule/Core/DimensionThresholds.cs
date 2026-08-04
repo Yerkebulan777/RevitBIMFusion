@@ -67,7 +67,7 @@ public static class DimensionThresholds
     /// Max зазор проекций вдоль оси при слиянии коллинеарных участков (шаг 1c) —
     /// мост через колонну / разрыв фасада (длина колонны до этого порога).
     /// </summary>
-    public const double ContourCollinearGapMm = 3000.0;
+    public const double ContourCollinearGapMm = 1500.0;
 
     /// <summary>Максимальное продление конца сегмента при поиске пересечения с непараллельной стеной для замыкания контура лучом (шаг 1c).</summary>
     public const double ContourRayMaxExtensionMm = 3000.0;
