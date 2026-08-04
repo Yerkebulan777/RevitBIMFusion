@@ -16,12 +16,16 @@ public static class WallContourRayCloser
     /// <param name="naturalGap">Продление ≤ порога считается natural в статистике.</param>
     /// <param name="tolerance">Допуск нулевой длины.</param>
     /// <param name="minTurnSin">Мин. |sin| угла между соседями; |sin| ≥ порога → поворот в [30°, 150°] при 0.5.</param>
+    /// <param name="maxParallelStubSin">Max |sin| для отсечения короткого параллельного stub (тесселяция дуги).</param>
+    /// <param name="maxParallelStubPerp">Max |Δperp| до более длинной почти параллельной оси.</param>
     public static WallContourBuildResult Close(
         IReadOnlyList<WallContourSourceSegment> segments,
         double maxExtension,
         double naturalGap,
         double tolerance,
-        double minTurnSin)
+        double minTurnSin,
+        double maxParallelStubSin,
+        double maxParallelStubPerp)
     {
         if (segments is null)
         {
@@ -41,7 +45,14 @@ public static class WallContourRayCloser
         }
 
         CornerParams corners = ConjugateAllPairs(oriented, maxExtension, minTurnSin);
-        EdgeBuildResult built = BuildEdges(oriented, corners, naturalGap, tolerance, minTurnSin);
+        EdgeBuildResult built = BuildEdges(
+            oriented,
+            corners,
+            naturalGap,
+            tolerance,
+            minTurnSin,
+            maxParallelStubSin,
+            maxParallelStubPerp);
 
         if (built.Edges.Count == 0)
         {
@@ -138,6 +149,13 @@ public static class WallContourRayCloser
                     continue;
                 }
 
+                // T-стык: пересечение в середине одной из осей — не угол контура.
+                if (!PlanarMath.IsNearEndpoint(onLeft, left.Length, maxExtension)
+                    || !PlanarMath.IsNearEndpoint(onRight, right.Length, maxExtension))
+                {
+                    continue;
+                }
+
                 TryAssignEndpoint(leftIndex, onLeft, left.Length, startParam, endParam, startDistance, endDistance);
                 TryAssignEndpoint(rightIndex, onRight, right.Length, startParam, endParam, startDistance, endDistance);
             }
@@ -199,7 +217,9 @@ public static class WallContourRayCloser
         CornerParams corners,
         double naturalGap,
         double tolerance,
-        double minTurnSin)
+        double minTurnSin,
+        double maxParallelStubSin,
+        double maxParallelStubPerp)
     {
         var edges = new List<WallContourEdge>(segments.Count);
         var hangs = new List<WallContourHangInfo>();
@@ -210,6 +230,17 @@ public static class WallContourRayCloser
         for (int index = 0; index < segments.Count; index++)
         {
             OrientedSegment segment = segments[index];
+
+            if (IsInteriorTStub(segment, segments, index, tolerance, minTurnSin))
+            {
+                continue;
+            }
+
+            if (IsRedundantParallelStub(segment, segments, index, tolerance, maxParallelStubSin, maxParallelStubPerp))
+            {
+                continue;
+            }
+
             double? start = corners.StartParam[index];
             double? end = corners.EndParam[index];
 
@@ -242,6 +273,87 @@ public static class WallContourRayCloser
         }
 
         return new EdgeBuildResult(edges, hangs, new WallContourStats(natural, extension, maxExtensionLength));
+    }
+
+    private static bool IsInteriorTStub(
+        OrientedSegment segment,
+        IReadOnlyList<OrientedSegment> segments,
+        int selfIndex,
+        double tolerance,
+        double minTurnSin)
+    {
+        for (int index = 0; index < segments.Count; index++)
+        {
+            if (index == selfIndex)
+            {
+                continue;
+            }
+
+            OrientedSegment other = segments[index];
+
+            if (Math.Abs(segment.Direction.Cross(other.Direction)) < minTurnSin)
+            {
+                continue;
+            }
+
+            if (PlanarMath.IsPointOnSegmentInterior(segment.Start, other.Start, other.Direction, other.Length, tolerance)
+                || PlanarMath.IsPointOnSegmentInterior(segment.End, other.Start, other.Direction, other.Length, tolerance))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Короткая почти параллельная хорда (типично тесселяция дуги) вдоль более длинного участка контура.
+    /// </summary>
+    private static bool IsRedundantParallelStub(
+        OrientedSegment segment,
+        IReadOnlyList<OrientedSegment> segments,
+        int selfIndex,
+        double tolerance,
+        double maxParallelStubSin,
+        double maxParallelStubPerp)
+    {
+        for (int index = 0; index < segments.Count; index++)
+        {
+            if (index == selfIndex)
+            {
+                continue;
+            }
+
+            OrientedSegment other = segments[index];
+
+            if (other.Length <= segment.Length + tolerance)
+            {
+                continue;
+            }
+
+            if (Math.Abs(segment.Direction.Cross(other.Direction)) > maxParallelStubSin)
+            {
+                continue;
+            }
+
+            if (PlanarMath.DistanceToLine(segment.Start, other.Start, other.Direction) > maxParallelStubPerp)
+            {
+                continue;
+            }
+
+            if (PlanarMath.SegmentsHaveAlongOverlap(
+                    segment.Start,
+                    segment.End,
+                    other.Start,
+                    other.End,
+                    other.Direction,
+                    tolerance))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static WallContourHangInfo Hang(

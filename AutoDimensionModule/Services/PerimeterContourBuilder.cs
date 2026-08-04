@@ -15,6 +15,8 @@ internal static class PerimeterContourBuilder
     private static readonly double _naturalGap = UnitManager.MmToFoot(DimensionThresholds.ContourCollinearPerpMm);
     private static readonly double _maxExtension = UnitManager.MmToFoot(DimensionThresholds.ContourRayMaxExtensionMm);
     private static readonly double _minTurnSin = DimensionThresholds.ContourMinTurnSin;
+    private static readonly double _maxParallelStubSin = Math.Sin(
+        DimensionThresholds.ContourParallelStubMaxDeg * Math.PI / 180.0);
     private static readonly double _parallelMaxSin = Math.Sin(
         DimensionThresholds.ContourParallelToleranceDeg * Math.PI / 180.0);
 
@@ -37,7 +39,9 @@ internal static class PerimeterContourBuilder
             _maxExtension,
             _naturalGap,
             GeometryTolerance,
-            _minTurnSin);
+            _minTurnSin,
+            _maxParallelStubSin,
+            _naturalGap);
 
         LogHangInfo(contour.Hangs, logger);
 

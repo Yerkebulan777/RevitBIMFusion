@@ -11,8 +11,8 @@
 | `TopologyPoint.cs` | 2D-точка/вектор (Revit-free аналог `XYZ`) |
 | `WallContourModels.cs` | Контурные модели: `WallContourSourceSegment`, `WallContourEdge`, `WallContourStats`, `WallContourHangInfo`, `WallContourBuildResult` |
 | `WallContourSegmentMerger.cs` | Слияние коллинеарных осей (Δperp + зазор проекций вдоль оси) |
-| `WallContourRayCloser.cs` | Пайплайн: ориентация → сопоставление ближайших торцов → сопряжение углов → валидные рёбра |
-| `PlanarMath.cs` | Общая 2D-математика: пересечение, расстояние до прямой, shoelace, полоса вдоль оси, упорядочивание цепочки отрезков по ближайшим торцам |
+| `WallContourRayCloser.cs` | Пайплайн: ориентация → сопряжение углов (L/Y у торцов; T-стыки, interior-stub и parallel-stub дуги отбрасываются) → валидные рёбра |
+| `PlanarMath.cs` | Общая 2D-математика: пересечение, расстояние до прямой, shoelace, полоса вдоль оси, near-endpoint, interior-on-segment, упорядочивание цепочки отрезков по ближайшим торцам |
 
 ## Dependents
 

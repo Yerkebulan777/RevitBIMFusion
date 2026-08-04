@@ -82,6 +82,12 @@ public static class DimensionThresholds
     public const double ContourParallelToleranceDeg = 3.0;
 
     /// <summary>
+    /// Max угол между осями для отсечения короткого параллельного stub (тесселяция дуговой стены
+    /// вдоль уже замкнутого прямого участка контура).
+    /// </summary>
+    public const double ContourParallelStubMaxDeg = 15.0;
+
+    /// <summary>
     /// Min aspect max/min плана колонны (XY геометрии FamilySymbol, кэш на тип) для debug-оси (шаг 1c):
     /// max(ширина, глубина) ≥ min(ширина, глубина) × ratio. Не world-AABB.
     /// </summary>

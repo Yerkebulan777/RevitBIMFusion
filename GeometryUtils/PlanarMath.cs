@@ -96,6 +96,51 @@ public static class PlanarMath
     public static bool IsWithinSegmentBand(double parameter, double length, double maxExtension) =>
         parameter >= -maxExtension && parameter <= length + maxExtension;
 
+    /// <summary>Параметр у start (≤ extension) или end (≥ length − extension).</summary>
+    public static bool IsNearEndpoint(double parameter, double length, double extension) =>
+        parameter <= extension || parameter >= length - extension;
+
+    /// <summary>Точка на строгой внутренности отрезка (не у торцов), в пределах tolerance до прямой.</summary>
+    public static bool IsPointOnSegmentInterior(
+        TopologyPoint point,
+        TopologyPoint segmentStart,
+        TopologyPoint segmentDirection,
+        double length,
+        double tolerance)
+    {
+        double parameter = (point - segmentStart).Dot(segmentDirection);
+
+        if (parameter <= tolerance || parameter >= length - tolerance)
+        {
+            return false;
+        }
+
+        return DistanceToLine(point, segmentStart, segmentDirection) <= tolerance;
+    }
+
+    /// <summary>Перекрытие проекций короткого отрезка на ось более длинного (почти параллельные оси).</summary>
+    public static bool SegmentsHaveAlongOverlap(
+        TopologyPoint shortStart,
+        TopologyPoint shortEnd,
+        TopologyPoint longStart,
+        TopologyPoint longEnd,
+        TopologyPoint longDirection,
+        double tolerance)
+    {
+        double longLength = (longEnd - longStart).Dot(longDirection);
+        if (longLength <= tolerance)
+        {
+            return false;
+        }
+
+        double shortA = (shortStart - longStart).Dot(longDirection);
+        double shortB = (shortEnd - longStart).Dot(longDirection);
+        double shortMin = Math.Min(shortA, shortB);
+        double shortMax = Math.Max(shortA, shortB);
+        double overlap = Math.Min(longLength, shortMax) - Math.Max(0, shortMin);
+        return overlap > tolerance;
+    }
+
     /// <summary>
     /// Упорядочивает отрезки в непрерывную цепочку: попарно сопоставляет ближайшие торцы
     /// (сортировка по расстоянию, каждый торец — не более одной связи), затем обходит связи.
