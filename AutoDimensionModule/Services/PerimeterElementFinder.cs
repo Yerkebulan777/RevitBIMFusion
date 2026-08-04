@@ -462,8 +462,9 @@ public static class PerimeterElementFinder
     }
 
     /// <summary>
-    /// Локальные размеры колонны в плане: проекция углов AABB на BasisX/BasisY экземпляра.
-    /// Повёрнутый прямоугольник иначе даёт квадратный AABB и ложно отсекается по aspect ratio.
+    /// Локальные размеры колонны в плане: XY-extents <see cref="GeometryInstance.GetSymbolGeometry"/>
+    /// (оси семейства = BasisX/BasisY). Проекция углов world-AABB на оси не годится:
+    /// у повёрнутого прямоугольника OBB(AABB) почти квадрат и aspect ложно &lt; порога.
     /// </summary>
     private static bool TryBuildColumnOrientedPlanAxis(
         FamilyInstance column,
@@ -476,39 +477,17 @@ public static class PerimeterElementFinder
         end = default;
 
         Transform transform = column.GetTransform();
-        var axisX = new XYZ(transform.BasisX.X, transform.BasisX.Y, 0);
-        var axisY = new XYZ(transform.BasisY.X, transform.BasisY.Y, 0);
-
-        if (axisX.GetLength() <= 1e-9 || axisY.GetLength() <= 1e-9)
+        if (new XYZ(transform.BasisX.X, transform.BasisX.Y, 0).GetLength() <= 1e-9
+            || new XYZ(transform.BasisY.X, transform.BasisY.Y, 0).GetLength() <= 1e-9)
         {
             LogColumnAxisSkip(column.Id, bbox, logger, reason: "degenerate transform");
             return false;
         }
 
-        _ = axisX.Normalize();
-        _ = axisY.Normalize();
-
-        var center = new XYZ((bbox.Min.X + bbox.Max.X) * 0.5, (bbox.Min.Y + bbox.Max.Y) * 0.5, 0);
-        double minX = double.MaxValue;
-        double maxX = double.MinValue;
-        double minY = double.MaxValue;
-        double maxY = double.MinValue;
-        XYZ min = bbox.Min;
-        XYZ max = bbox.Max;
-
-        foreach (XYZ corner in new[]
-                 {
-                     new XYZ(min.X, min.Y, min.Z),
-                     new XYZ(max.X, min.Y, min.Z),
-                     new XYZ(max.X, max.Y, min.Z),
-                     new XYZ(min.X, max.Y, min.Z),
-                 })
+        if (!TryGetSymbolPlanExtents(column, out double minX, out double maxX, out double minY, out double maxY))
         {
-            XYZ relative = corner - center;
-            minX = Math.Min(minX, relative.DotProduct(axisX));
-            maxX = Math.Max(maxX, relative.DotProduct(axisX));
-            minY = Math.Min(minY, relative.DotProduct(axisY));
-            maxY = Math.Max(maxY, relative.DotProduct(axisY));
+            LogColumnAxisSkip(column.Id, bbox, logger, reason: "no symbol solid");
+            return false;
         }
 
         double extentX = maxX - minX;
@@ -518,7 +497,7 @@ public static class PerimeterElementFinder
 
         if (minDim <= 1e-9)
         {
-            LogColumnAxisSkip(column.Id, bbox, logger, reason: "degenerate BBox projection");
+            LogColumnAxisSkip(column.Id, bbox, logger, reason: "degenerate symbol extents");
             return false;
         }
 
@@ -528,18 +507,76 @@ public static class PerimeterElementFinder
             return false;
         }
 
-        bool longAlongX = extentX >= extentY;
-        XYZ longAxis = longAlongX ? axisX : axisY;
-        XYZ shortAxis = longAlongX ? axisY : axisX;
-        double minLong = longAlongX ? minX : minY;
-        double maxLong = longAlongX ? maxX : maxY;
-        double midShort = longAlongX ? (minY + maxY) * 0.5 : (minX + maxX) * 0.5;
-
-        XYZ startXyz = center + (longAxis * minLong) + (shortAxis * midShort);
-        XYZ endXyz = center + (longAxis * maxLong) + (shortAxis * midShort);
-        start = new TopologyPoint(startXyz.X, startXyz.Y);
-        end = new TopologyPoint(endXyz.X, endXyz.Y);
+        double midX = (minX + maxX) * 0.5;
+        double midY = (minY + maxY) * 0.5;
+        XYZ startLocal = extentX >= extentY ? new XYZ(minX, midY, 0) : new XYZ(midX, minY, 0);
+        XYZ endLocal = extentX >= extentY ? new XYZ(maxX, midY, 0) : new XYZ(midX, maxY, 0);
+        XYZ startWorld = transform.OfPoint(startLocal);
+        XYZ endWorld = transform.OfPoint(endLocal);
+        start = new TopologyPoint(startWorld.X, startWorld.Y);
+        end = new TopologyPoint(endWorld.X, endWorld.Y);
         return true;
+    }
+
+    /// <summary>
+    /// XY-габарит solid'ов в координатах символа (совпадают с BasisX/Y экземпляра).
+    /// </summary>
+    private static bool TryGetSymbolPlanExtents(
+        FamilyInstance column,
+        out double minX,
+        out double maxX,
+        out double minY,
+        out double maxY)
+    {
+        minX = minY = double.MaxValue;
+        maxX = maxY = double.MinValue;
+        bool any = false;
+
+        using var options = new Options { DetailLevel = ViewDetailLevel.Medium, ComputeReferences = false };
+        using GeometryElement? geometry = column.get_Geometry(options);
+        if (geometry is null)
+        {
+            return false;
+        }
+
+        foreach (GeometryObject obj in geometry)
+        {
+            if (obj is not GeometryInstance instance)
+            {
+                continue;
+            }
+
+            foreach (GeometryObject symbolObj in instance.GetSymbolGeometry())
+            {
+                if (symbolObj is not Solid solid || solid.Faces.Size == 0)
+                {
+                    continue;
+                }
+
+                BoundingBoxXYZ solidBbox = solid.GetBoundingBox();
+                Transform localToSymbol = solidBbox.Transform;
+                XYZ min = solidBbox.Min;
+                XYZ max = solidBbox.Max;
+
+                foreach (XYZ corner in new[]
+                         {
+                             new XYZ(min.X, min.Y, min.Z),
+                             new XYZ(max.X, min.Y, min.Z),
+                             new XYZ(max.X, max.Y, min.Z),
+                             new XYZ(min.X, max.Y, min.Z),
+                         })
+                {
+                    XYZ symbolPoint = localToSymbol.OfPoint(corner);
+                    minX = Math.Min(minX, symbolPoint.X);
+                    maxX = Math.Max(maxX, symbolPoint.X);
+                    minY = Math.Min(minY, symbolPoint.Y);
+                    maxY = Math.Max(maxY, symbolPoint.Y);
+                    any = true;
+                }
+            }
+        }
+
+        return any;
     }
 
     private static void LogColumnAxisSkip(

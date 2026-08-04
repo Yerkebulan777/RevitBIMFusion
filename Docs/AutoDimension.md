@@ -155,7 +155,7 @@ flowchart TB
 | 3 | **Штамп:** стены — капсула, `StampHalfWidth ≥ CellSize`; колонны — filled rect с pad |
 | 4 | **Flood:** BFS от границы сетки → маска «снаружи» |
 | 5 | **Пробы:** `MeasureOutsideLength` по сторонам footprint; `IsExposedEnough`: длина ≤500 мм → открыта целиком; иначе ≥500 мм **и** ≥50% (`PerimeterFacadeRatio`) |
-| 6 | **Контурные входы:** выбранные `Wall` → центральная линия; вытянутые колонны (`max(local) ≥ min(local) × ColumnAxisMinAspectRatio` по осям экземпляра) → ось по центру вдоль длинной стороны; merge коллинеарных стен и колонн (Δperp `ContourCollinearPerpMm`, gap `ContourCollinearGapMm`) |
+| 6 | **Контурные входы:** выбранные `Wall` → центральная линия; вытянутые колонны (`max(local) ≥ min(local) × ColumnAxisMinAspectRatio` по XY SymbolGeometry / осям семейства) → ось по центру вдоль длинной стороны; merge коллинеарных стен и колонн (Δperp `ContourCollinearPerpMm`, gap `ContourCollinearGapMm`) |
 
 Итог: состав периметра определяет только flood. Колонны, балки и линии разделения остаются в выделении;
 debug-контур (шаг 1c) — merge + `WallContourRayCloser` по осям стен и вытянутых колонн. `WallType.Function` не используется.
@@ -336,7 +336,7 @@ debug-контур (шаг 1c) — merge + `WallContourRayCloser` по осям 
 | `ContourRayMaxExtensionMm` | 3000 мм | max удлинение/обрезка сегмента до точки сопряжения с соседом |
 | `ContourMinTurnSin` | 0.5 (sin 30°) | мин. |sin| угла поворота между соседними стенами для сопряжения осей |
 | `ContourParallelToleranceDeg` | 3° | max отклонение стороны контура от направления оси стены |
-| `ColumnAxisMinAspectRatio` | 2 | min max/min локальных осей колонны для debug-оси (шаг 1c) |
+| `ColumnAxisMinAspectRatio` | 2 | min max/min XY SymbolGeometry колонны для debug-оси (шаг 1c); не world-AABB |
 | `RoomBoundingWallMinWidthMm` | 100 мм | Room Bounding / `hiddenThin` |
 | `WallWidthEqualityToleranceMm` | 0.5 мм | допуск ветки «≈ — не трогать» (1.5) |
 | `InsulationWallMinWidthMm` / `Max` | 50 / 150 мм | окно толщины утеплителя |
