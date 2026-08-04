@@ -2,7 +2,7 @@ namespace GeometryUtils;
 
 /// <summary>
 /// Строит стороны периметрального контура из осевых участков стен.
-/// Пайплайн: ориентация → попарное сопоставление ближайших торцов → сопряжение углов → рёбра.
+/// Пайплайн: ориентация → попарное сопряжение углов (все непараллельные пары) → рёбра.
 /// </summary>
 public static class WallContourRayCloser
 {
@@ -40,9 +40,8 @@ public static class WallContourRayCloser
             return Failure("меньше трёх ненулевых стеновых участков");
         }
 
-        List<OrientedSegment> chain = OrderContiguousChain(oriented);
-        CornerParams corners = ConjugateChain(chain, maxExtension, minTurnSin);
-        EdgeBuildResult built = BuildEdges(chain, corners, naturalGap, tolerance);
+        CornerParams corners = ConjugateAllPairs(oriented, maxExtension, minTurnSin);
+        EdgeBuildResult built = BuildEdges(oriented, corners, naturalGap, tolerance, minTurnSin);
 
         if (built.Edges.Count == 0)
         {
@@ -51,7 +50,7 @@ public static class WallContourRayCloser
 
         bool closedRing = corners.CloseRing
             && built.Hangs.Count == 0
-            && built.Edges.Count == chain.Count;
+            && built.Edges.Count == oriented.Count;
 
         if (closedRing)
         {
@@ -84,114 +83,144 @@ public static class WallContourRayCloser
         return oriented;
     }
 
-    private static List<OrientedSegment> OrderContiguousChain(IReadOnlyList<OrientedSegment> segments)
+    /// <summary>
+    /// Для каждого конца участка ищет ближайшее пересечение с любой непараллельной осью
+    /// (не только с соседом в жадной цепочке — после merge коллинеарных это критично).
+    /// </summary>
+    private static CornerParams ConjugateAllPairs(
+        IReadOnlyList<OrientedSegment> segments,
+        double maxExtension,
+        double minTurnSin)
     {
-        var planar = new PlanarSegment[segments.Count];
-        for (int index = 0; index < segments.Count; index++)
-        {
-            OrientedSegment segment = segments[index];
-            planar[index] = new PlanarSegment(segment.Start, segment.End);
-        }
-
-        IReadOnlyList<ContiguousSegmentPlacement> order = PlanarMath.OrderContiguousSegments(planar);
-        var chain = new List<OrientedSegment>(order.Count);
-
-        foreach (ContiguousSegmentPlacement placement in order)
-        {
-            OrientedSegment segment = segments[placement.Index];
-            chain.Add(placement.Reversed ? segment.Reversed() : segment);
-        }
-
-        return chain;
-    }
-
-    /// <summary>Сопрягает соседние по цепи оси: угол = пересечение при достаточном повороте.</summary>
-    private static CornerParams ConjugateChain(IReadOnlyList<OrientedSegment> chain, double maxExtension, double minTurnSin)
-    {
-        int count = chain.Count;
+        int count = segments.Count;
         var startParam = new double?[count];
         var endParam = new double?[count];
+        var startDistance = new double[count];
+        var endDistance = new double[count];
 
-        // last→first только если торцы уже близки — иначе ложный угол через всё здание.
-        bool closeRing = chain[^1].End.DistanceTo(chain[0].Start) <= maxExtension;
-        int pairCount = closeRing ? count : count - 1;
-
-        for (int index = 0; index < pairCount; index++)
+        for (int index = 0; index < count; index++)
         {
-            int nextIndex = (index + 1) % count;
-            TrySetCorner(chain[index], chain[nextIndex], index, nextIndex, maxExtension, minTurnSin, startParam, endParam);
+            startDistance[index] = double.MaxValue;
+            endDistance[index] = double.MaxValue;
         }
 
+        for (int leftIndex = 0; leftIndex < count; leftIndex++)
+        {
+            OrientedSegment left = segments[leftIndex];
+
+            for (int rightIndex = leftIndex + 1; rightIndex < count; rightIndex++)
+            {
+                OrientedSegment right = segments[rightIndex];
+
+                if (Math.Abs(left.Direction.Cross(right.Direction)) < minTurnSin)
+                {
+                    continue;
+                }
+
+                TopologyPoint? hit = PlanarMath.LineIntersection(
+                    left.Start,
+                    left.Vector,
+                    right.Start,
+                    right.Vector,
+                    ParallelEpsilon);
+
+                if (hit is null)
+                {
+                    continue;
+                }
+
+                double onLeft = (hit.Value - left.Start).Dot(left.Direction);
+                double onRight = (hit.Value - right.Start).Dot(right.Direction);
+
+                if (!PlanarMath.IsWithinSegmentBand(onLeft, left.Length, maxExtension)
+                    || !PlanarMath.IsWithinSegmentBand(onRight, right.Length, maxExtension))
+                {
+                    continue;
+                }
+
+                TryAssignEndpoint(leftIndex, onLeft, left.Length, startParam, endParam, startDistance, endDistance);
+                TryAssignEndpoint(rightIndex, onRight, right.Length, startParam, endParam, startDistance, endDistance);
+            }
+        }
+
+        bool closeRing = count >= 3 && AllEndpointsClosed(segments, startParam, endParam);
         return new CornerParams(startParam, endParam, closeRing);
     }
 
-    private static void TrySetCorner(
-        OrientedSegment current,
-        OrientedSegment next,
-        int currentIndex,
-        int nextIndex,
-        double maxExtension,
-        double minTurnSin,
+    /// <summary>Присваивает пересечение ближайшему концу участка (start или end), не обоим сразу.</summary>
+    private static void TryAssignEndpoint(
+        int index,
+        double parameter,
+        double length,
+        double?[] startParam,
+        double?[] endParam,
+        double[] startDistance,
+        double[] endDistance)
+    {
+        double toStart = Math.Abs(parameter);
+        double toEnd = Math.Abs(parameter - length);
+
+        if (toStart <= toEnd)
+        {
+            if (toStart < startDistance[index])
+            {
+                startDistance[index] = toStart;
+                startParam[index] = parameter;
+            }
+
+            return;
+        }
+
+        if (toEnd < endDistance[index])
+        {
+            endDistance[index] = toEnd;
+            endParam[index] = parameter;
+        }
+    }
+
+    private static bool AllEndpointsClosed(
+        IReadOnlyList<OrientedSegment> segments,
         double?[] startParam,
         double?[] endParam)
     {
-        if (Math.Abs(current.Direction.Cross(next.Direction)) < minTurnSin)
+        for (int index = 0; index < segments.Count; index++)
         {
-            return;
+            if (startParam[index] is null || endParam[index] is null)
+            {
+                return false;
+            }
         }
 
-        TopologyPoint? hit = PlanarMath.LineIntersection(
-            current.Start,
-            current.Vector,
-            next.Start,
-            next.Vector,
-            ParallelEpsilon);
-
-        if (hit is null)
-        {
-            return;
-        }
-
-        double onCurrent = (hit.Value - current.Start).Dot(current.Direction);
-        double onNext = (hit.Value - next.Start).Dot(next.Direction);
-
-        if (!PlanarMath.IsWithinSegmentBand(onCurrent, current.Length, maxExtension)
-            || !PlanarMath.IsWithinSegmentBand(onNext, next.Length, maxExtension))
-        {
-            return;
-        }
-
-        // Угол у End(current) и Start(next) в цепи.
-        endParam[currentIndex] = onCurrent;
-        startParam[nextIndex] = onNext;
+        return true;
     }
 
     private static EdgeBuildResult BuildEdges(
-        IReadOnlyList<OrientedSegment> chain,
+        IReadOnlyList<OrientedSegment> segments,
         CornerParams corners,
         double naturalGap,
-        double tolerance)
+        double tolerance,
+        double minTurnSin)
     {
-        var edges = new List<WallContourEdge>(chain.Count);
+        var edges = new List<WallContourEdge>(segments.Count);
         var hangs = new List<WallContourHangInfo>();
         int natural = 0;
         int extension = 0;
         double maxExtensionLength = 0;
 
-        for (int index = 0; index < chain.Count; index++)
+        for (int index = 0; index < segments.Count; index++)
         {
-            OrientedSegment segment = chain[index];
+            OrientedSegment segment = segments[index];
             double? start = corners.StartParam[index];
             double? end = corners.EndParam[index];
 
             if (start is null)
             {
-                hangs.Add(Hang(segment, isStart: true, chain, index));
+                hangs.Add(Hang(segment, isStart: true, segments, index, minTurnSin));
             }
 
             if (end is null)
             {
-                hangs.Add(Hang(segment, isStart: false, chain, index));
+                hangs.Add(Hang(segment, isStart: false, segments, index, minTurnSin));
             }
 
             if (start is null || end is null || end.Value - start.Value <= tolerance)
@@ -218,21 +247,47 @@ public static class WallContourRayCloser
     private static WallContourHangInfo Hang(
         OrientedSegment segment,
         bool isStart,
-        IReadOnlyList<OrientedSegment> chain,
-        int index)
+        IReadOnlyList<OrientedSegment> segments,
+        int index,
+        double minTurnSin)
     {
         TopologyPoint tip = isStart ? segment.Start : segment.End;
-        return new WallContourHangInfo(segment.Source.SourceId, tip, isStart, AdjacentLineDistance(tip, chain, index));
+        return new WallContourHangInfo(
+            segment.Source.SourceId,
+            tip,
+            isStart,
+            NearestNonParallelLineDistance(tip, segment, segments, index, minTurnSin));
     }
 
-    private static double AdjacentLineDistance(TopologyPoint point, IReadOnlyList<OrientedSegment> chain, int selfIndex)
+    private static double NearestNonParallelLineDistance(
+        TopologyPoint point,
+        OrientedSegment self,
+        IReadOnlyList<OrientedSegment> segments,
+        int selfIndex,
+        double minTurnSin)
     {
-        int count = chain.Count;
-        OrientedSegment prev = chain[(selfIndex - 1 + count) % count];
-        OrientedSegment next = chain[(selfIndex + 1) % count];
-        return Math.Min(
-            PlanarMath.DistanceToLine(point, prev.Start, prev.Direction),
-            PlanarMath.DistanceToLine(point, next.Start, next.Direction));
+        double nearest = double.PositiveInfinity;
+
+        for (int index = 0; index < segments.Count; index++)
+        {
+            if (index == selfIndex)
+            {
+                continue;
+            }
+
+            OrientedSegment other = segments[index];
+
+            if (Math.Abs(self.Direction.Cross(other.Direction)) < minTurnSin)
+            {
+                continue;
+            }
+
+            nearest = Math.Min(
+                nearest,
+                PlanarMath.DistanceToLine(point, other.Start, other.Direction));
+        }
+
+        return nearest;
     }
 
     private static void Accumulate(
@@ -275,7 +330,5 @@ public static class WallContourRayCloser
         double Length)
     {
         public TopologyPoint Vector => End - Start;
-
-        public OrientedSegment Reversed() => new(Source, End, Start, Direction.Negate(), Length);
     }
 }
