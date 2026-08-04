@@ -44,6 +44,8 @@ internal static class PerimeterContour
         IReadOnlyList<WallContourSourceSegment> sources = MergeContourSegments(rawWallSegments, rawColumnAxisSegments);
         int wallCount = sources.Select(segment => segment.SourceId).Distinct().Count();
 
+        LogAbsorbedWallIds(rawWallSegments, sources, logger);
+
         // 2. Сопряжение углов: ориентация → попарные пересечения → рёбра + висящие концы.
         WallContourBuildResult contour = WallContourRayCloser.Close(
             sources,
@@ -208,6 +210,30 @@ internal static class PerimeterContour
 
         line = Line.CreateBound(start, end);
         return true;
+    }
+
+    /// <summary>DBG: id стен, потерянные при слиянии коллинеарных участков (survivor — самый длинный в слое).</summary>
+    private static void LogAbsorbedWallIds(
+        IReadOnlyList<WallContourSourceSegment> rawWallSegments,
+        IReadOnlyList<WallContourSourceSegment> mergedSegments,
+        ILogger? logger)
+    {
+        if (logger is null || rawWallSegments.Count == 0)
+        {
+            return;
+        }
+
+        var survivorIds = new HashSet<long>(mergedSegments.Select(segment => segment.SourceId));
+
+        foreach (long wallId in rawWallSegments.Select(segment => segment.SourceId).Distinct())
+        {
+            if (!survivorIds.Contains(wallId))
+            {
+                logger.LogDebug(
+                    "Контур периметра: стена {ElementId} поглощена коллинеарным merge — id не сохранён в итоговом сегменте (слита с более длинной соседней стеной той же линии)",
+                    wallId);
+            }
+        }
     }
 
     private static void LogHangInfo(IReadOnlyList<WallContourHangInfo> hangs, ILogger? logger)
