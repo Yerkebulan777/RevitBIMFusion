@@ -27,6 +27,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         GeometryHelper.ClearRoomPolygonCache();
 
         IList<Element> collected = ViewHelper.CollectVisibleElements(doc, view, _collectCategories);
+        LogCollectedElements(collected);
 
         PerimeterFindResult perimeterFindResult = PerimeterElementFinder.FindPerimeterElements(collected, logger);
 
@@ -67,5 +68,37 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         List<Room> rooms = RoomBoundaryCollector.GetRoomsOnLevel(view);
 
         return RoomBoundaryCollector.Collect(rooms, view, logger);
+    }
+
+    private void LogCollectedElements(IList<Element> collected)
+    {
+        int walls = 0;
+        int columns = 0;
+        int curves = 0;
+
+        foreach (Element element in collected)
+        {
+            switch (element)
+            {
+                case Wall:
+                    walls++;
+                    break;
+
+                case FamilyInstance { SuperComponent: null, Location: LocationPoint }:
+                    columns++;
+                    break;
+
+                case Element { Location: LocationCurve }:
+                    curves++;
+                    break;
+            }
+        }
+
+        logger.LogInformation(
+            "Шаг 0: собрано элементов={Total} (стены={Walls}, колонны={Columns}, кривые={Curves})",
+            collected.Count,
+            walls,
+            columns,
+            curves);
     }
 }

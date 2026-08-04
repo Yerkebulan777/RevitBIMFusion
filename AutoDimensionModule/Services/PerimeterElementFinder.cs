@@ -52,6 +52,8 @@ public static class PerimeterElementFinder
             return new PerimeterFindResult([], []);
         }
 
+        LogWallGeometryCoverage(elements, footprints, logger);
+
         GridFloodFill grid = BuildGrid(footprints, _gridCellSize);
         FloodClassificationResult flood = CollectFloodCandidates(footprints, grid, logger);
         HashSet<ElementId> candidates = flood.Candidates;
@@ -90,6 +92,65 @@ public static class PerimeterElementFinder
             occupied,
             total,
             outsideOfOpenPercent);
+    }
+
+    /// <summary>
+    /// DBG: стены из шага 0 без footprint или с нулевой осью — не попадут в flood-классификатор.
+    /// </summary>
+    private static void LogWallGeometryCoverage(IList<Element> elements, IReadOnlyList<Footprint> footprints, ILogger? logger)
+    {
+        if (logger is null)
+        {
+            return;
+        }
+
+        var axisLengthByWall = new Dictionary<ElementId, double>();
+
+        foreach (Footprint footprint in footprints)
+        {
+            if (footprint.Element is not Wall)
+            {
+                continue;
+            }
+
+            double dx = footprint.End.X - footprint.Start.X;
+            double dy = footprint.End.Y - footprint.Start.Y;
+            double axis = Math.Sqrt((dx * dx) + (dy * dy));
+
+            if (!axisLengthByWall.TryGetValue(footprint.Element.Id, out double total))
+            {
+                total = 0;
+            }
+
+            axisLengthByWall[footprint.Element.Id] = total + axis;
+        }
+
+        foreach (Element element in elements)
+        {
+            if (element is not Wall wall)
+            {
+                continue;
+            }
+
+            if (!axisLengthByWall.TryGetValue(wall.Id, out double axisLength))
+            {
+                string reason = wall.Location is LocationCurve
+                    ? "LocationCurve без сегментов тесселяции"
+                    : "нет LocationCurve";
+                logger.LogDebug(
+                    "Шаг 0/1: стена {ElementId} пропущена до flood ({Reason})",
+                    GetRawElementId(wall.Id),
+                    reason);
+                continue;
+            }
+
+            if (axisLength <= 1e-9)
+            {
+                logger.LogDebug(
+                    "Шаг 0/1: стена {ElementId} пропущена до flood (суммарная axis=0)",
+                    GetRawElementId(wall.Id));
+            }
+        }
     }
 
     private static GridFloodFill BuildGrid(List<Footprint> footprints, double cellSize)
