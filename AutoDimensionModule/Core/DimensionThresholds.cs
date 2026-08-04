@@ -61,7 +61,7 @@ public static class DimensionThresholds
     /// Порог слияния коллинеарных осевых участков debug-контура (Δperp и зазор проекций)
     /// и natural-соединения углов в <c>WallContourRayCloser</c>.
     /// </summary>
-    public const double ContourVertexMergeMm = 300.0;
+    public const double ContourVertexMergeMm = 500.0;
 
     /// <summary>Максимальное продление конца сегмента при поиске пересечения с непараллельной стеной для замыкания контура лучом (шаг 1c).</summary>
     public const double ContourRayMaxExtensionMm = 3000.0;
