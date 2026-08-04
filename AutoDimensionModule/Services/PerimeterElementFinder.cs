@@ -42,14 +42,14 @@ public static class PerimeterElementFinder
     }
 
     /// <summary>
-    /// Отбирает периметр по flood-порогам и один раз подготавливает осевые участки выбранных стен.
+    /// Отбирает периметр по flood-порогам, готовит осевые участки стен и оси вытянутых колонн.
     /// </summary>
     public static PerimeterFindResult FindPerimeterElements(IList<Element> elements, ILogger? logger)
     {
         if (!TryCollectGeometry(elements, out List<Footprint> footprints))
         {
             logger?.LogInformation("Perimeter collector: 0 (no geometry collected)");
-            return new PerimeterFindResult([], []);
+            return new PerimeterFindResult([], [], []);
         }
 
         LogWallGeometryCoverage(elements, footprints, logger);
@@ -58,7 +58,9 @@ public static class PerimeterElementFinder
         FloodClassificationResult flood = CollectFloodCandidates(footprints, grid, logger);
         HashSet<ElementId> candidates = flood.Candidates;
         List<Element> perimeter = [.. elements.Where(element => candidates.Contains(element.Id))];
-        IReadOnlyList<WallContourSourceSegment> wallContourSegments = CollectWallContourSegments(footprints, candidates, flood.WallOutsideSides);
+        IReadOnlyList<WallContourSourceSegment> wallSegments = CollectWallContourSegments(footprints, candidates, flood.WallOutsideSides);
+        IReadOnlyList<WallContourSourceSegment> columnAxisSegments = CollectColumnAxisSegments(elements, candidates);
+        IReadOnlyList<WallContourSourceSegment> wallContourSegments = MergeContourSegments(wallSegments, columnAxisSegments);
 
         LogFloodGrid(grid, logger);
 
@@ -71,7 +73,7 @@ public static class PerimeterElementFinder
 
         logger?.LogInformation("Perimeter collector: elements={Count}", perimeter.Count);
 
-        return new PerimeterFindResult(perimeter, wallContourSegments);
+        return new PerimeterFindResult(perimeter, wallContourSegments, columnAxisSegments);
     }
 
     private static void LogFloodGrid(GridFloodFill grid, ILogger? logger)
@@ -394,12 +396,94 @@ public static class PerimeterElementFinder
             segments.Add(new WallContourSourceSegment(GetRawElementId(footprint.Element.Id), start, end, direction));
         }
 
+        return segments;
+    }
+
+    private static IReadOnlyList<WallContourSourceSegment> MergeContourSegments(
+        IReadOnlyList<WallContourSourceSegment> wallSegments,
+        IReadOnlyList<WallContourSourceSegment> columnAxisSegments)
+    {
+        if (wallSegments.Count == 0 && columnAxisSegments.Count == 0)
+        {
+            return [];
+        }
+
+        var combined = new List<WallContourSourceSegment>(wallSegments.Count + columnAxisSegments.Count);
+        combined.AddRange(wallSegments);
+        combined.AddRange(columnAxisSegments);
+
         // Δperp — ContourCollinearPerpMm; вдоль оси — ContourCollinearGapMm (мост через колонну).
         return WallContourSegmentMerger.MergeCollinearOverlapping(
-            segments,
+            combined,
             UnitManager.MmToFoot(DimensionThresholds.ContourCollinearPerpMm),
             UnitManager.MmToFoot(DimensionThresholds.ContourCollinearGapMm),
             1e-9);
+    }
+
+    /// <summary>
+    /// Ось вытянутой периметральной колонны: max(BBox) ≥ min(BBox) × <see cref="DimensionThresholds.ColumnAxisMinAspectRatio"/>.
+    /// </summary>
+    private static IReadOnlyList<WallContourSourceSegment> CollectColumnAxisSegments(
+        IList<Element> elements,
+        HashSet<ElementId> perimeterIds)
+    {
+        var segments = new List<WallContourSourceSegment>();
+
+        foreach (Element element in elements)
+        {
+            if (!perimeterIds.Contains(element.Id)
+                || element is not FamilyInstance { SuperComponent: null, Location: LocationPoint } column)
+            {
+                continue;
+            }
+
+            BoundingBoxXYZ? bbox = column.get_BoundingBox(null);
+            if (bbox is null)
+            {
+                continue;
+            }
+
+            double widthX = bbox.Max.X - bbox.Min.X;
+            double widthY = bbox.Max.Y - bbox.Min.Y;
+            double maxDim = Math.Max(widthX, widthY);
+            double minDim = Math.Min(widthX, widthY);
+
+            if (minDim <= 1e-9
+                || maxDim < minDim * DimensionThresholds.ColumnAxisMinAspectRatio)
+            {
+                continue;
+            }
+
+            double midX = (bbox.Min.X + bbox.Max.X) * 0.5;
+            double midY = (bbox.Min.Y + bbox.Max.Y) * 0.5;
+            TopologyPoint start;
+            TopologyPoint end;
+
+            if (widthX >= widthY)
+            {
+                start = new TopologyPoint(bbox.Min.X, midY);
+                end = new TopologyPoint(bbox.Max.X, midY);
+            }
+            else
+            {
+                start = new TopologyPoint(midX, bbox.Min.Y);
+                end = new TopologyPoint(midX, bbox.Max.Y);
+            }
+
+            double dx = end.X - start.X;
+            double dy = end.Y - start.Y;
+            double length = Math.Sqrt((dx * dx) + (dy * dy));
+
+            if (length <= 1e-9)
+            {
+                continue;
+            }
+
+            var direction = new TopologyPoint(dx / length, dy / length);
+            segments.Add(new WallContourSourceSegment(GetRawElementId(column.Id), start, end, direction));
+        }
+
+        return segments;
     }
 
     private static bool TryCollectGeometry(IList<Element> elements, out List<Footprint> footprints)

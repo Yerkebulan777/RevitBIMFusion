@@ -24,7 +24,7 @@ Ribbon: exterior perimeter selection + debug lines for perimeter and rooms on ac
 
 | `Services/PerimeterElementFinder.cs` | Flood-only поиск периметра + однократная подготовка осевых участков найденных стен |
 
-| `Services/PerimeterFindResult.cs` | Elements + готовые стеновые участки с направлениями |
+| `Services/PerimeterFindResult.cs` | Elements + осевые участки контура (стены + колонны после merge) + исходные оси колонн |
 
 | `Services/PerimeterDimensionService.cs` | Поочерёдная отрисовка: валидные стороны (чёрный) + висящие оси (красный, 1c) |
 

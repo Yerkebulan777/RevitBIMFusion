@@ -78,6 +78,12 @@ public static class DimensionThresholds
     /// <summary>Max отклонение стороны контура от сохранённого направления оси стены (шаг 1c).</summary>
     public const double ContourParallelToleranceDeg = 3.0;
 
+    /// <summary>
+    /// Min aspect max/min BBox периметральной колонны для debug-оси (шаг 1c):
+    /// max(ширина, глубина) ≥ min(ширина, глубина) × ratio.
+    /// </summary>
+    public const double ColumnAxisMinAspectRatio = 2.0;
+
     // ── Шаг 1.5 — Room Bounding по толщине стены ────────────────────────────
 
     /// <summary>

@@ -155,10 +155,10 @@ flowchart TB
 | 3 | **Штамп:** стены — капсула, `StampHalfWidth ≥ CellSize`; колонны — filled rect с pad |
 | 4 | **Flood:** BFS от границы сетки → маска «снаружи» |
 | 5 | **Пробы:** `MeasureOutsideLength` по сторонам footprint; `IsExposedEnough`: длина ≤500 мм → открыта целиком; иначе ≥500 мм **и** ≥50% (`PerimeterFacadeRatio`) |
-| 6 | **Контурные входы:** только выбранные `Wall` → центральная линия + направление оси; merge коллинеарных (Δperp `ContourCollinearPerpMm`, gap `ContourCollinearGapMm`) |
+| 6 | **Контурные входы:** выбранные `Wall` → центральная линия; вытянутые колонны (`max(BBox) ≥ min(BBox) × ColumnAxisMinAspectRatio`) → ось по центру вдоль длинной стороны; merge коллинеарных стен и колонн (Δperp `ContourCollinearPerpMm`, gap `ContourCollinearGapMm`) |
 
-Итог: состав периметра определяет только flood. Колонны, балки и линии разделения остаются в выделении,
-но внешний debug-контур использует только найденные стены. `WallType.Function` не используется.
+Итог: состав периметра определяет только flood. Колонны, балки и линии разделения остаются в выделении;
+debug-контур (шаг 1c) — merge + `WallContourRayCloser` по осям стен и вытянутых колонн. `WallType.Function` не используется.
 
 ---
 
@@ -167,7 +167,7 @@ flowchart TB
 `PerimeterDimensionService.DrawDebugLines` строит debug-контур через
 `PerimeterContourBuilder` в следующем порядке:
 
-1. Берёт готовые осевые участки из `PerimeterFindResult` (после merge в finder); `Wall.Location`,
+1. Берёт готовые осевые участки из `PerimeterFindResult.WallContourSegments` (стены + оси вытянутых колонн, после merge); `Wall.Location`,
    тесселляция и flood-пробы повторно не вызываются.
 2. `WallContourRayCloser.Close` — пайплайн: ориентация → цепочка по ближайшему торцу →
    сопряжение углов (|sin| ≥ `ContourMinTurnSin`, точка в ±`ContourRayMaxExtensionMm`) →
@@ -178,7 +178,7 @@ flowchart TB
    красные. Ошибка одной стороны не откатывает уже нарисованные.
 
 Слияние коллинеарных (Δperp ≤ `ContourCollinearPerpMm`, зазор оси ≤ `ContourCollinearGapMm`)
-выполняется в `PerimeterElementFinder` до передачи в builder.
+выполняется в `PerimeterElementFinder` для стен и осей колонн до передачи в builder.
 
 Один и тот же набор осевых точек и направлений используется от finder до Revit-линий.
 
@@ -336,6 +336,7 @@ flowchart TB
 | `ContourRayMaxExtensionMm` | 3000 мм | max удлинение/обрезка сегмента до точки сопряжения с соседом |
 | `ContourMinTurnSin` | 0.5 (sin 30°) | мин. |sin| угла поворота между соседними стенами для сопряжения осей |
 | `ContourParallelToleranceDeg` | 3° | max отклонение стороны контура от направления оси стены |
+| `ColumnAxisMinAspectRatio` | 2 | min max/min BBox колонны для debug-оси (шаг 1c) |
 | `RoomBoundingWallMinWidthMm` | 100 мм | Room Bounding / `hiddenThin` |
 | `WallWidthEqualityToleranceMm` | 0.5 мм | допуск ветки «≈ — не трогать» (1.5) |
 | `InsulationWallMinWidthMm` / `Max` | 50 / 150 мм | окно толщины утеплителя |
@@ -357,7 +358,8 @@ Runtime: pad колонн = `PerimeterGridCellMm`; вес красного ко�
 ## Ограничения
 
 - Периметр — по виду; помещения — по уровню документа.
-- Отладочный контур строится только по найденным стенам; остальные типы периметра только выделяются.
+- Отладочный контур строится по осям найденных стен и вытянутых колонн периметра (merge + ray closer);
+  квадратные колонны, балки и линии разделения только выделяются.
 - Сопряжение осей: цепочка по ближайшему торцу + пересечение при |sin| ≥ `ContourMinTurnSin`; висящие оси рисуются красным для диагностики (не подменяют замкнутый контур).
 - Стена с обеими сторонами «внутри» — не периметр (flood-инвариант).
 - Разрыв контура > ячейки сетки → протечка flood.

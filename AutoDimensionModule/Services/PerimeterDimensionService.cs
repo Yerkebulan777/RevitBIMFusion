@@ -20,7 +20,7 @@ public static class PerimeterDimensionService
         int drawnHang = DrawLines(view, result.HangLines, _hangColor, "Контур периметра (висящий)", logger);
         int drawn = drawnValid + drawnHang;
 
-        LogDebugContourSummary(result, drawnValid, drawnHang, logger);
+        LogDebugContourSummary(result, drawnValid, drawnHang, perimeter.ColumnAxisSegments.Count, logger);
         return drawn;
     }
 
@@ -100,12 +100,14 @@ public static class PerimeterDimensionService
         PerimeterContourBuilder.BuildResult result,
         int drawnValid,
         int drawnHang,
+        int columnAxisInput,
         ILogger? logger)
     {
         logger?.LogInformation(
-            "Шаг 1c debug: контур стен — стен={Walls}, исходныхУчастков={SourceSegments}, natural={Natural}, продлений={Extension}, maxПродление={MaxExtensionMm} мм, сторон={Sides} (нарисовано={DrawnValid}), висящихДиагностика={HangDrawn}/{HangTotal}",
-            result.WallCount,
+            "Шаг 1c debug: контур — источников={SourceSegments} (осейКолонн={ColumnAxisInput}), элементов={Elements}, natural={Natural}, продлений={Extension}, maxПродление={MaxExtensionMm} мм, сторон={Sides} (нарисовано={DrawnValid}), висящихДиагностика={HangDrawn}/{HangTotal}",
             result.SourceSegmentCount,
+            columnAxisInput,
+            result.WallCount,
             result.Stats.NaturalConnections,
             result.Stats.ExtensionConnections,
             UnitManager.FootToMm(result.Stats.MaxExtensionLength),
