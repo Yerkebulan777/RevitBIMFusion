@@ -234,9 +234,9 @@ public static class WallContourRayCloser
         {
             OrientedSegment segment = segments[index];
 
-            if (IsInteriorTStub(segment, segments, index, naturalGap, minTurnSin))
+            if (TryFindInteriorTStubCulprit(segment, segments, index, naturalGap, minTurnSin, out long culpritId))
             {
-                dropped.Add(new WallContourDroppedInfo(segment.Source.SourceId, "T-стык"));
+                dropped.Add(new WallContourDroppedInfo(segment.Source.SourceId, $"T-стык (внутри стены {culpritId})"));
                 continue;
             }
 
@@ -280,12 +280,13 @@ public static class WallContourRayCloser
         return new EdgeBuildResult(edges, hangs, dropped, new WallContourStats(natural, extension, maxExtensionLength));
     }
 
-    private static bool IsInteriorTStub(
+    private static bool TryFindInteriorTStubCulprit(
         OrientedSegment segment,
         IReadOnlyList<OrientedSegment> segments,
         int selfIndex,
         double tolerance,
-        double minTurnSin)
+        double minTurnSin,
+        out long culpritId)
     {
         for (int index = 0; index < segments.Count; index++)
         {
@@ -304,10 +305,12 @@ public static class WallContourRayCloser
             if (PlanarMath.IsNearSegmentInterior(segment.Start, other.Start, other.Direction, other.Length, tolerance)
                 || PlanarMath.IsNearSegmentInterior(segment.End, other.Start, other.Direction, other.Length, tolerance))
             {
+                culpritId = other.Source.SourceId;
                 return true;
             }
         }
 
+        culpritId = 0;
         return false;
     }
 
