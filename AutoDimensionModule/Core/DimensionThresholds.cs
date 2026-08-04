@@ -69,10 +69,13 @@ public static class DimensionThresholds
     /// </summary>
     public const double ContourCollinearGapMm = 1500.0;
 
-    /// <summary>Максимальное продление конца сегмента при поиске пересечения с непараллельной стеной для замыкания контура лучом (шаг 1c).</summary>
-    public const double ContourRayMaxExtensionMm = 3000.0;
+    /// <summary>Максимальное продление/обрезка конца сегмента до точки сопряжения с непараллельным соседом (шаг 1c).</summary>
+    public const double ContourRayMaxExtensionMm = 1500.0;
 
-    /// <summary>Мин. |sin| угла поворота для сопряжения осей (шаг 1c); sin 30° = 0.5.</summary>
+    /// <summary>
+    /// Мин. |sin| угла между направлениями соседей для сопряжения (шаг 1c).
+    /// 0.5 = sin 30° = sin 150° → допустимый поворот [30°, 150°].
+    /// </summary>
     public const double ContourMinTurnSin = 0.5;
 
     /// <summary>Max отклонение стороны контура от сохранённого направления оси стены (шаг 1c).</summary>

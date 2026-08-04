@@ -15,7 +15,7 @@ public static class WallContourRayCloser
     /// <param name="maxExtension">Допуск удлинения/обрезки до точки пересечения.</param>
     /// <param name="naturalGap">Продление ≤ порога считается natural в статистике.</param>
     /// <param name="tolerance">Допуск нулевой длины.</param>
-    /// <param name="minTurnSin">Мин. |sin| угла между соседями; меньше — слишком параллельны для угла.</param>
+    /// <param name="minTurnSin">Мин. |sin| угла между соседями; |sin| ≥ порога → поворот в [30°, 150°] при 0.5.</param>
     public static WallContourBuildResult Close(
         IReadOnlyList<WallContourSourceSegment> segments,
         double maxExtension,

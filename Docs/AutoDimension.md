@@ -44,8 +44,8 @@ Ribbon **Auto Dimension** → `AutoDimensiondHandler` → `PlanDimensionCoordina
 точки центральной линии стены и нормализованное направление оси; геометрия Revit повторно не читается.
 Коллинеарные участки сливаются через `WallContourSegmentMerger` (Δperp ≤ `ContourCollinearPerpMm`,
 зазор вдоль оси ≤ `ContourCollinearGapMm` — мост через колонну). Далее `WallContourRayCloser`:
-ориентация → цепочка по ближайшему торцу → сопряжение углов (|sin| ≥ `ContourMinTurnSin`,
-в пределах `ContourRayMaxExtensionMm`) → валидные рёбра. Валидные стороны — чёрные; висящие
+ориентация → цепочка по ближайшему торцу → сопряжение углов (поворот [30°, 150°] при
+`|sin| ≥ ContourMinTurnSin`, точка в ±`ContourRayMaxExtensionMm`) → валидные рёбра. Валидные стороны — чёрные; висящие
 исходные оси — красные (диагностика разрыва).
 
 ### 4. Подготовить стены для расчёта помещений (шаг 1.5)
@@ -170,7 +170,7 @@ debug-контур (шаг 1c) — merge + `WallContourRayCloser` по осям 
 1. Берёт готовые осевые участки из `PerimeterFindResult.WallContourSegments` (стены + оси вытянутых колонн, после merge); `Wall.Location`,
    тесселляция и flood-пробы повторно не вызываются.
 2. `WallContourRayCloser.Close` — пайплайн: ориентация → цепочка по ближайшему торцу →
-   сопряжение углов (|sin| ≥ `ContourMinTurnSin`, точка в ±`ContourRayMaxExtensionMm`) →
+   сопряжение углов (поворот [30°, 150°] при `|sin| ≥ ContourMinTurnSin`, точка в ±`ContourRayMaxExtensionMm`) →
    рёбра с обоими углами; висящие концы — отдельно для диагностики.
 3. `PerimeterContourBuilder` переводит рёбра в Revit `Line` (параллельность стене, пределы
    координат, `ShortCurveTolerance`); оси висящих участков — отдельно.
@@ -333,8 +333,8 @@ debug-контур (шаг 1c) — merge + `WallContourRayCloser` по осям 
 | `EndpointGapMm` | 200 мм | удлинение отладочной линии помещения с каждого конца |
 | `ContourCollinearPerpMm` | 500 мм | Δperp при слиянии коллинеарных осевых участков; natural-gap углов |
 | `ContourCollinearGapMm` | 1500 мм | max зазор вдоль оси при слиянии коллинеарных (разрыв у колонны) |
-| `ContourRayMaxExtensionMm` | 3000 мм | max удлинение/обрезка сегмента до точки сопряжения с соседом |
-| `ContourMinTurnSin` | 0.5 (sin 30°) | мин. |sin| угла поворота между соседними стенами для сопряжения осей |
+| `ContourRayMaxExtensionMm` | 1500 мм | max удлинение/обрезка сегмента до точки сопряжения с соседом |
+| `ContourMinTurnSin` | 0.5 (sin 30°/150°) | |sin| угла между соседями ≥ порога → поворот в [30°, 150°] |
 | `ContourParallelToleranceDeg` | 3° | max отклонение стороны контура от направления оси стены |
 | `ColumnAxisMinAspectRatio` | 2 | min max/min XY FamilySymbol колонны для debug-оси (шаг 1c); кэш на тип; не world-AABB |
 | `RoomBoundingWallMinWidthMm` | 100 мм | Room Bounding / `hiddenThin` |
@@ -360,7 +360,7 @@ Runtime: pad колонн = `PerimeterGridCellMm`; вес красного ко�
 - Периметр — по виду; помещения — по уровню документа.
 - Отладочный контур строится по осям найденных стен и вытянутых колонн периметра (merge + ray closer);
   квадратные колонны, балки и линии разделения только выделяются.
-- Сопряжение осей: цепочка по ближайшему торцу + пересечение при |sin| ≥ `ContourMinTurnSin`; висящие оси рисуются красным для диагностики (не подменяют замкнутый контур).
+- Сопряжение осей: цепочка по ближайшему торцу + пересечение при повороте [30°, 150°] (`|sin| ≥ ContourMinTurnSin`) и ±`ContourRayMaxExtensionMm`; висящие оси рисуются красным для диагностики (не подменяют замкнутый контур).
 - Стена с обеими сторонами «внутри» — не периметр (flood-инвариант).
 - Разрыв контура > ячейки сетки → протечка flood.
 - Повторный запуск → дубликаты отладочных линий.
