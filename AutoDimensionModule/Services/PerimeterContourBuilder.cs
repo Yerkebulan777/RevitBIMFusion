@@ -6,17 +6,20 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
+/// <summary>
+/// Адаптер GeometryUtils → Revit: валидные стороны контура и оси висящих участков.
+/// </summary>
 internal static class PerimeterContourBuilder
 {
     private const double GeometryTolerance = 1e-9;
-    private static readonly double _naturalGap = UnitManager.MmToFoot(DimensionThresholds.ContourVertexMergeMm);
+    private static readonly double _naturalGap = UnitManager.MmToFoot(DimensionThresholds.ContourCollinearPerpMm);
     private static readonly double _maxExtension = UnitManager.MmToFoot(DimensionThresholds.ContourRayMaxExtensionMm);
-    private static readonly double _minTurnCross = DimensionThresholds.ContourMinTurnSin;
+    private static readonly double _minTurnSin = DimensionThresholds.ContourMinTurnSin;
 
-    /// <param name="Lines">Валидные сопряжённые стороны (чёрный).</param>
-    /// <param name="HangLines">Исходные оси висящих участков — диагностика разрыва (красный).</param>
+    /// <param name="ContourLines">Валидные сопряжённые стороны (чёрный).</param>
+    /// <param name="HangLines">Оси висящих участков — диагностика (красный).</param>
     internal sealed record BuildResult(
-        List<Line> Lines,
+        List<Line> ContourLines,
         List<Line> HangLines,
         int WallCount,
         int SourceSegmentCount,
@@ -26,12 +29,13 @@ internal static class PerimeterContourBuilder
     {
         IReadOnlyList<WallContourSourceSegment> sources = perimeter.WallContourSegments;
         int wallCount = sources.Select(segment => segment.SourceId).Distinct().Count();
+
         WallContourBuildResult contour = WallContourRayCloser.Close(
             sources,
             _maxExtension,
             _naturalGap,
             GeometryTolerance,
-            _minTurnCross);
+            _minTurnSin);
 
         LogHangInfo(contour.Hangs, logger);
 
@@ -42,15 +46,26 @@ internal static class PerimeterContourBuilder
 
         double elevation = view.Origin.Z;
         double shortCurveTolerance = view.Document.Application.ShortCurveTolerance;
-        var lines = new List<Line>(contour.Edges.Count);
 
-        for (int index = 0; index < contour.Edges.Count; index++)
+        List<Line> contourLines = ToRevitContourLines(contour.Edges, elevation, shortCurveTolerance, logger);
+        List<Line> hangLines = ToRevitHangLines(sources, contour.Hangs, elevation, shortCurveTolerance, logger);
+
+        return new BuildResult(contourLines, hangLines, wallCount, sources.Count, contour.Stats);
+    }
+
+    private static List<Line> ToRevitContourLines(
+        IReadOnlyList<WallContourEdge> edges,
+        double elevation,
+        double shortCurveTolerance,
+        ILogger? logger)
+    {
+        var lines = new List<Line>(edges.Count);
+
+        for (int index = 0; index < edges.Count; index++)
         {
-            WallContourEdge edge = contour.Edges[index];
-            TopologyPoint delta = edge.End - edge.Start;
+            WallContourEdge edge = edges[index];
 
-            if (edge.Kind == WallContourEdgeKind.Wall
-                && Math.Abs(edge.WallDirection.Cross(delta)) > GeometryTolerance * Math.Max(1, delta.Length))
+            if (!IsParallelToWall(edge))
             {
                 logger?.LogWarning(
                     "Контур периметра: сторона {Index} стены {ElementId} не параллельна сохранённому направлению — пропуск",
@@ -69,11 +84,21 @@ internal static class PerimeterContourBuilder
             }
         }
 
-        List<Line> hangLines = BuildHangLines(sources, contour.Hangs, elevation, shortCurveTolerance, logger);
-        return new BuildResult(lines, hangLines, wallCount, sources.Count, contour.Stats);
+        return lines;
     }
 
-    private static List<Line> BuildHangLines(
+    private static bool IsParallelToWall(WallContourEdge edge)
+    {
+        if (edge.Kind != WallContourEdgeKind.Wall)
+        {
+            return true;
+        }
+
+        TopologyPoint delta = edge.End - edge.Start;
+        return Math.Abs(edge.WallDirection.Cross(delta)) <= GeometryTolerance * Math.Max(1, delta.Length);
+    }
+
+    private static List<Line> ToRevitHangLines(
         IReadOnlyList<WallContourSourceSegment> sources,
         IReadOnlyList<WallContourHangInfo> hangs,
         double elevation,

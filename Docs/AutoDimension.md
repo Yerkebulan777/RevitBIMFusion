@@ -42,10 +42,11 @@ Ribbon **Auto Dimension** → `AutoDimensiondHandler` → `PlanDimensionCoordina
 После flood-отбора красный контур использует только найденные стены. Во время flood-отбора для каждой стены
 сохраняется наружная сторона (для классификации). После отбора по готовым `Footprint` один раз берутся
 точки центральной линии стены и нормализованное направление оси; геометрия Revit повторно не читается.
-Коллинеарные участки (Δperp и зазор проекций ≤ `ContourVertexMergeMm`) сливаются через
-`WallContourSegmentMerger`. Далее участки упорядочиваются по ближайшему торцу и сопрягаются
-пересечением осей с соседом при |sin| поворота ≥ `ContourMinTurnSin` (sin 30°; в пределах
-`ContourRayMaxExtensionMm`). Валидные стороны — чёрные; висящие исходные оси — красные (диагностика разрыва).
+Коллинеарные участки сливаются через `WallContourSegmentMerger` (Δperp ≤ `ContourCollinearPerpMm`,
+зазор вдоль оси ≤ `ContourCollinearGapMm` — мост через колонну). Далее `WallContourRayCloser`:
+ориентация → цепочка по ближайшему торцу → сопряжение углов (|sin| ≥ `ContourMinTurnSin`,
+в пределах `ContourRayMaxExtensionMm`) → валидные рёбра. Валидные стороны — чёрные; висящие
+исходные оси — красные (диагностика разрыва).
 
 ### 4. Подготовить стены для расчёта помещений (шаг 1.5)
 
@@ -144,7 +145,8 @@ flowchart TB
 **Идея:** flood «снаружи» по сетке. Пространство за наружной гранью достижимо от края сетки; внутри здания — нет.  
 Отбор выполняется только по flood. Во время flood-отбора сохраняется наружная сторона выбранных стен. После
 отбора по уже готовым `Footprint` один раз берутся точки центральной линии и нормализованное направление оси;
-геометрия Revit повторно не читается. Коллинеарные осевые участки сливаются (`ContourVertexMergeMm`).
+геометрия Revit повторно не читается. Коллинеарные осевые участки сливаются
+(`ContourCollinearPerpMm` / `ContourCollinearGapMm`).
 
 | # | Действие |
 |---|----------|
@@ -153,7 +155,7 @@ flowchart TB
 | 3 | **Штамп:** стены — капсула, `StampHalfWidth ≥ CellSize`; колонны — filled rect с pad |
 | 4 | **Flood:** BFS от границы сетки → маска «снаружи» |
 | 5 | **Пробы:** `MeasureOutsideLength` по сторонам footprint; `IsExposedEnough`: длина ≤500 мм → открыта целиком; иначе ≥500 мм **и** ≥50% (`PerimeterFacadeRatio`) |
-| 6 | **Контурные входы:** только выбранные `Wall` → центральная линия + направление оси; merge коллинеарных (`ContourVertexMergeMm`) |
+| 6 | **Контурные входы:** только выбранные `Wall` → центральная линия + направление оси; merge коллинеарных (Δperp `ContourCollinearPerpMm`, gap `ContourCollinearGapMm`) |
 
 Итог: состав периметра определяет только flood. Колонны, балки и линии разделения остаются в выделении,
 но внешний debug-контур использует только найденные стены. `WallType.Function` не используется.
@@ -162,22 +164,21 @@ flowchart TB
 
 ## 1c — отладочный контур периметра
 
-`PerimeterDimensionService.DrawDebugLines` строит красный контур через
+`PerimeterDimensionService.DrawDebugLines` строит debug-контур через
 `PerimeterContourBuilder` в следующем порядке:
 
-1. Использует только готовые участки найденных стен из `PerimeterFindResult`; `Wall.Location`,
+1. Берёт готовые осевые участки из `PerimeterFindResult` (после merge в finder); `Wall.Location`,
    тесселляция и flood-пробы повторно не вызываются.
-2. Каждый стеновой участок лежит на центральной линии стены и хранит нормализованное направление оси.
-3. `WallContourSegmentMerger` объединяет коллинеарные участки (Δperp и касание/перекрытие проекций ≤
-   `ContourVertexMergeMm`).
-4. `WallContourRayCloser` упорядочивает участки по ближайшему торцу и сопрягает соседние оси
-   пересечением при |sin| поворота ≥ `ContourMinTurnSin` (точка в пределах ±`ContourRayMaxExtensionMm`
-   от каждого отрезка). Валидные стороны (оба угла) — в порядке цепи; висящие — исходная ось
-   для диагностики.
-5. Для каждой валидной стороны проверяет параллельность, пределы координат Revit и
-   `ShortCurveTolerance`; невалидную сторону пропускает, остальные не отменяет.
-6. Рисует каждую `DetailLine` в **отдельной** `SubTransaction`: валидные — чёрные, висящие оси —
+2. `WallContourRayCloser.Close` — пайплайн: ориентация → цепочка по ближайшему торцу →
+   сопряжение углов (|sin| ≥ `ContourMinTurnSin`, точка в ±`ContourRayMaxExtensionMm`) →
+   рёбра с обоими углами; висящие концы — отдельно для диагностики.
+3. `PerimeterContourBuilder` переводит рёбра в Revit `Line` (параллельность стене, пределы
+   координат, `ShortCurveTolerance`); оси висящих участков — отдельно.
+4. Рисует каждую `DetailLine` в **отдельной** `SubTransaction`: валидные — чёрные, висящие оси —
    красные. Ошибка одной стороны не откатывает уже нарисованные.
+
+Слияние коллинеарных (Δperp ≤ `ContourCollinearPerpMm`, зазор оси ≤ `ContourCollinearGapMm`)
+выполняется в `PerimeterElementFinder` до передачи в builder.
 
 Один и тот же набор осевых точек и направлений используется от finder до Revit-линий.
 
@@ -330,7 +331,8 @@ flowchart TB
 | `PerimeterMinFacadeLengthMm` | 500 мм | min наружная длина оси |
 | `PerimeterFacadeRatio` | 0.5 | min доля для длинных осей |
 | `EndpointGapMm` | 200 мм | удлинение отладочной линии помещения с каждого конца |
-| `ContourVertexMergeMm` | 500 мм | Δperp и зазор проекций при слиянии коллинеарных осевых участков; natural-gap углов |
+| `ContourCollinearPerpMm` | 500 мм | Δperp при слиянии коллинеарных осевых участков; natural-gap углов |
+| `ContourCollinearGapMm` | 3000 мм | max зазор вдоль оси при слиянии коллинеарных (разрыв у колонны) |
 | `ContourRayMaxExtensionMm` | 3000 мм | max удлинение/обрезка сегмента до точки сопряжения с соседом |
 | `ContourMinTurnSin` | 0.5 (sin 30°) | мин. |sin| угла поворота между соседними стенами для сопряжения осей |
 | `RoomBoundingWallMinWidthMm` | 100 мм | Room Bounding / `hiddenThin` |

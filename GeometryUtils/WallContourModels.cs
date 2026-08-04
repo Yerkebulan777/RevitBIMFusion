@@ -1,6 +1,6 @@
 namespace GeometryUtils;
 
-/// <summary>Готовый осевой участок найденной стены (центральная линия).</summary>
+/// <summary>Осевой участок периметральной стены (центральная линия Location).</summary>
 public sealed record WallContourSourceSegment(long SourceId, TopologyPoint Start, TopologyPoint End, TopologyPoint WallDirection);
 
 /// <summary>Происхождение стороны итогового контура.</summary>
@@ -12,16 +12,18 @@ public enum WallContourEdgeKind
     FallbackConnector
 }
 
-/// <summary>Ориентированная сторона итогового контура.</summary>
+/// <summary>Сторона контура после сопряжения углов.</summary>
 public sealed record WallContourEdge(TopologyPoint Start, TopologyPoint End, WallContourEdgeKind Kind, long SourceId, TopologyPoint WallDirection);
 
-/// <summary>Статистика замыкания стенового контура лучами.</summary>
+/// <summary>Статистика удлинений при сопряжении углов.</summary>
 public sealed record WallContourStats(int NaturalConnections, int ExtensionConnections, double MaxExtensionLength);
 
-/// <summary>Диагностика конца стенового участка без найденного угла пересечения лучей.</summary>
+/// <summary>Конец участка без найденного угла сопряжения (для диагностики).</summary>
 public sealed record WallContourHangInfo(long SourceId, TopologyPoint EndPoint, bool IsStartEnd, double NearestNonParallelDistance);
 
-/// <summary>Результат построения сторон стенового контура (полное кольцо или только валидные стороны).</summary>
+/// <summary>
+/// Результат построения контура: валидные рёбра, статистика, опциональная причина незамыкания, висящие концы.
+/// </summary>
 public sealed record WallContourBuildResult(
     IReadOnlyList<WallContourEdge> Edges,
     WallContourStats Stats,

@@ -58,10 +58,16 @@ public static class DimensionThresholds
     public const double EndCapRayMarginMm = 50.0;
 
     /// <summary>
-    /// Порог слияния коллинеарных осевых участков debug-контура (Δperp и зазор проекций)
-    /// и natural-соединения углов в <c>WallContourRayCloser</c>.
+    /// Max |Δperp| при слиянии коллинеарных осевых участков (шаг 1c)
+    /// и порог «natural» удлинения угла в <c>WallContourRayCloser</c>.
     /// </summary>
-    public const double ContourVertexMergeMm = 500.0;
+    public const double ContourCollinearPerpMm = 500.0;
+
+    /// <summary>
+    /// Max зазор проекций вдоль оси при слиянии коллинеарных участков (шаг 1c) —
+    /// мост через колонну / разрыв фасада (длина колонны до этого порога).
+    /// </summary>
+    public const double ContourCollinearGapMm = 3000.0;
 
     /// <summary>Максимальное продление конца сегмента при поиске пересечения с непараллельной стеной для замыкания контура лучом (шаг 1c).</summary>
     public const double ContourRayMaxExtensionMm = 3000.0;

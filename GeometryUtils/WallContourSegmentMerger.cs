@@ -1,13 +1,17 @@
 namespace GeometryUtils;
 
-/// <summary>Сливает коллинеарные параллельные слои стеновых участков с перекрытием/касанием проекций на ось.</summary>
+/// <summary>
+/// Сливает коллинеарные осевые участки: один слой по направлению,
+/// внутри слоя — Δperp к опоре и зазор/перекрытие проекций вдоль оси.
+/// </summary>
 public static class WallContourSegmentMerger
 {
-    /// <summary>Объединить коллинеарные сегменты одного слоя (Δperp ≤ maxPerpendicularGap от опорной и зазор проекций ≤ touchGap).</summary>
+    /// <param name="maxPerpendicularGap">Max |Δperp| от опорного сегмента слоя.</param>
+    /// <param name="maxAxialGap">Max зазор проекций вдоль оси (мост через колонну).</param>
     public static IReadOnlyList<WallContourSourceSegment> MergeCollinearOverlapping(
         IReadOnlyList<WallContourSourceSegment> segments,
         double maxPerpendicularGap,
-        double touchGap,
+        double maxAxialGap,
         double tolerance)
     {
         if (segments is null)
@@ -37,7 +41,7 @@ public static class WallContourSegmentMerger
 
         foreach (List<WallContourSourceSegment> bucket in buckets.Values)
         {
-            MergeBucket(bucket, maxPerpendicularGap, touchGap, result);
+            MergeBucket(bucket, maxPerpendicularGap, maxAxialGap, result);
         }
 
         return result;
@@ -46,7 +50,7 @@ public static class WallContourSegmentMerger
     private static void MergeBucket(
         IReadOnlyList<WallContourSourceSegment> bucket,
         double maxPerpendicularGap,
-        double touchGap,
+        double maxAxialGap,
         List<WallContourSourceSegment> result)
     {
         // Каноническое направление группы: у первого сегмента, повёрнутое так,
@@ -100,8 +104,7 @@ public static class WallContourSegmentMerger
             double layerTMin = anchor.TStart;
             double layerTMax = anchor.TMax;
 
-            // Расширяем слой, пока есть добавления: кандидат берётся, если Δperp к опорной ≤ порога
-            // и зазор его проекции до объединённой проекции слоя ≤ touchGap (перекрытие или касание).
+            // Расширяем слой: Δperp к опоре ≤ порога и зазор проекций ≤ maxAxialGap.
             bool added;
             do
             {
@@ -125,7 +128,7 @@ public static class WallContourSegmentMerger
                         ? candidate.TStart - layerTMax
                         : candidate.TMax < layerTMin ? layerTMin - candidate.TMax : 0;
 
-                    if (gapBetween <= touchGap)
+                    if (gapBetween <= maxAxialGap)
                     {
                         layer.Add(candidate);
                         taken[index] = true;

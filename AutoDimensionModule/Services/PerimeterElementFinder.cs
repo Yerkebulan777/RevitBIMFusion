@@ -270,8 +270,12 @@ public static class PerimeterElementFinder
             segments.Add(new WallContourSourceSegment(GetRawElementId(footprint.Element.Id), start, end, direction));
         }
 
-        double mergeGap = UnitManager.MmToFoot(DimensionThresholds.ContourVertexMergeMm);
-        return WallContourSegmentMerger.MergeCollinearOverlapping(segments, mergeGap, mergeGap, 1e-9);
+        // Δperp — ContourCollinearPerpMm; вдоль оси — ContourCollinearGapMm (мост через колонну).
+        return WallContourSegmentMerger.MergeCollinearOverlapping(
+            segments,
+            UnitManager.MmToFoot(DimensionThresholds.ContourCollinearPerpMm),
+            UnitManager.MmToFoot(DimensionThresholds.ContourCollinearGapMm),
+            1e-9);
     }
 
     private static bool TryCollectGeometry(IList<Element> elements, out List<Footprint> footprints)
