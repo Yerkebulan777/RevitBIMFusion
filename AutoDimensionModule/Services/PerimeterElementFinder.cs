@@ -446,41 +446,14 @@ public static class PerimeterElementFinder
                 continue;
             }
 
-            if (!TryBuildColumnOrientedPlanAxis(column, bbox, out TopologyPoint start, out TopologyPoint end, out double maxDim, out double minDim))
+            if (!TryBuildColumnOrientedPlanAxis(column, bbox, logger, out TopologyPoint start, out TopologyPoint end))
             {
-                if (minDim <= 1e-9)
-                {
-                    logger?.LogDebug(
-                        "Column axis skipped {ElementId}: degenerate transform or BBox (AABB {AabbMax:F0}×{AabbMin:F0} мм)",
-                        GetRawElementId(column.Id),
-                        UnitManager.FootToMm(Math.Max(bbox.Max.X - bbox.Min.X, bbox.Max.Y - bbox.Min.Y)),
-                        UnitManager.FootToMm(Math.Min(bbox.Max.X - bbox.Min.X, bbox.Max.Y - bbox.Min.Y)));
-                }
-                else
-                {
-                    logger?.LogDebug(
-                        "Column axis skipped {ElementId}: aspect {Max:F0}/{Min:F0} мм < ratio {Ratio} (AABB {AabbMax:F0}×{AabbMin:F0} мм)",
-                        GetRawElementId(column.Id),
-                        UnitManager.FootToMm(maxDim),
-                        UnitManager.FootToMm(minDim),
-                        DimensionThresholds.ColumnAxisMinAspectRatio,
-                        UnitManager.FootToMm(Math.Max(bbox.Max.X - bbox.Min.X, bbox.Max.Y - bbox.Min.Y)),
-                        UnitManager.FootToMm(Math.Min(bbox.Max.X - bbox.Min.X, bbox.Max.Y - bbox.Min.Y)));
-                }
-
                 continue;
             }
 
             double dx = end.X - start.X;
             double dy = end.Y - start.Y;
             double length = Math.Sqrt((dx * dx) + (dy * dy));
-
-            if (length <= 1e-9)
-            {
-                logger?.LogDebug("Column axis skipped {ElementId}: oriented axis length=0", GetRawElementId(column.Id));
-                continue;
-            }
-
             var direction = new TopologyPoint(dx / length, dy / length);
             segments.Add(new WallContourSourceSegment(GetRawElementId(column.Id), start, end, direction));
         }
@@ -495,37 +468,63 @@ public static class PerimeterElementFinder
     private static bool TryBuildColumnOrientedPlanAxis(
         FamilyInstance column,
         BoundingBoxXYZ bbox,
+        ILogger? logger,
         out TopologyPoint start,
-        out TopologyPoint end,
-        out double maxDim,
-        out double minDim)
+        out TopologyPoint end)
     {
         start = default;
         end = default;
-        maxDim = 0;
-        minDim = 0;
 
-        XYZ? axisX = FlattenToUnitXY(column.GetTransform().BasisX);
-        XYZ? axisY = FlattenToUnitXY(column.GetTransform().BasisY);
+        Transform transform = column.GetTransform();
+        var axisX = new XYZ(transform.BasisX.X, transform.BasisX.Y, 0);
+        var axisY = new XYZ(transform.BasisY.X, transform.BasisY.Y, 0);
 
-        if (axisX is null || axisY is null)
+        if (axisX.GetLength() <= 1e-9 || axisY.GetLength() <= 1e-9)
         {
+            LogColumnAxisSkip(column.Id, bbox, logger, reason: "degenerate transform");
             return false;
         }
+
+        _ = axisX.Normalize();
+        _ = axisY.Normalize();
 
         var center = new XYZ((bbox.Min.X + bbox.Max.X) * 0.5, (bbox.Min.Y + bbox.Max.Y) * 0.5, 0);
+        double minX = double.MaxValue;
+        double maxX = double.MinValue;
+        double minY = double.MaxValue;
+        double maxY = double.MinValue;
+        XYZ min = bbox.Min;
+        XYZ max = bbox.Max;
 
-        if (!TryProjectBBoxExtents(bbox, center, axisX, axisY, out double extentX, out double extentY, out double minX, out double maxX, out double minY, out double maxY))
+        foreach (XYZ corner in new[]
+                 {
+                     new XYZ(min.X, min.Y, min.Z),
+                     new XYZ(max.X, min.Y, min.Z),
+                     new XYZ(max.X, max.Y, min.Z),
+                     new XYZ(min.X, max.Y, min.Z),
+                 })
         {
+            XYZ relative = corner - center;
+            minX = Math.Min(minX, relative.DotProduct(axisX));
+            maxX = Math.Max(maxX, relative.DotProduct(axisX));
+            minY = Math.Min(minY, relative.DotProduct(axisY));
+            maxY = Math.Max(maxY, relative.DotProduct(axisY));
+        }
+
+        double extentX = maxX - minX;
+        double extentY = maxY - minY;
+        double maxDim = Math.Max(extentX, extentY);
+        double minDim = Math.Min(extentX, extentY);
+
+        if (minDim <= 1e-9)
+        {
+            LogColumnAxisSkip(column.Id, bbox, logger, reason: "degenerate BBox projection");
             return false;
         }
 
-        maxDim = Math.Max(extentX, extentY);
-        minDim = Math.Min(extentX, extentY);
-
-        if (minDim <= 1e-9
-            || maxDim < minDim * DimensionThresholds.ColumnAxisMinAspectRatio)
+        if (maxDim < minDim * DimensionThresholds.ColumnAxisMinAspectRatio)
         {
+            LogColumnAxisSkip(column.Id, bbox, logger, reason: "aspect", maxDim, minDim);
             return false;
         }
 
@@ -543,62 +542,41 @@ public static class PerimeterElementFinder
         return true;
     }
 
-    private static bool TryProjectBBoxExtents(
+    private static void LogColumnAxisSkip(
+        ElementId columnId,
         BoundingBoxXYZ bbox,
-        XYZ center,
-        XYZ axisX,
-        XYZ axisY,
-        out double extentX,
-        out double extentY,
-        out double minX,
-        out double maxX,
-        out double minY,
-        out double maxY)
+        ILogger? logger,
+        string reason,
+        double maxDim = 0,
+        double minDim = 0)
     {
-        minX = minY = double.MaxValue;
-        maxX = maxY = double.MinValue;
-
-        foreach (XYZ corner in EnumerateBBoxCorners(bbox))
+        if (logger is null)
         {
-            XYZ relative = corner - center;
-            double projectionX = relative.DotProduct(axisX);
-            double projectionY = relative.DotProduct(axisY);
-            minX = Math.Min(minX, projectionX);
-            maxX = Math.Max(maxX, projectionX);
-            minY = Math.Min(minY, projectionY);
-            maxY = Math.Max(maxY, projectionY);
+            return;
         }
 
-        extentX = maxX - minX;
-        extentY = maxY - minY;
-        return extentX > 1e-9 && extentY > 1e-9;
-    }
+        double aabbMax = UnitManager.FootToMm(Math.Max(bbox.Max.X - bbox.Min.X, bbox.Max.Y - bbox.Min.Y));
+        double aabbMin = UnitManager.FootToMm(Math.Min(bbox.Max.X - bbox.Min.X, bbox.Max.Y - bbox.Min.Y));
 
-    private static IEnumerable<XYZ> EnumerateBBoxCorners(BoundingBoxXYZ bbox)
-    {
-        XYZ min = bbox.Min;
-        XYZ max = bbox.Max;
-        yield return new XYZ(min.X, min.Y, min.Z);
-        yield return new XYZ(max.X, min.Y, min.Z);
-        yield return new XYZ(max.X, max.Y, min.Z);
-        yield return new XYZ(min.X, max.Y, min.Z);
-        yield return new XYZ(min.X, min.Y, max.Z);
-        yield return new XYZ(max.X, min.Y, max.Z);
-        yield return new XYZ(max.X, max.Y, max.Z);
-        yield return new XYZ(min.X, max.Y, max.Z);
-    }
-
-    private static XYZ? FlattenToUnitXY(XYZ vector)
-    {
-        var flat = new XYZ(vector.X, vector.Y, 0);
-
-        if (flat.GetLength() <= 1e-9)
+        if (reason == "aspect")
         {
-            return null;
+            logger.LogDebug(
+                "Column axis skipped {ElementId}: aspect {Max:F0}/{Min:F0} мм < ratio {Ratio} (AABB {AabbMax:F0}×{AabbMin:F0} мм)",
+                GetRawElementId(columnId),
+                UnitManager.FootToMm(maxDim),
+                UnitManager.FootToMm(minDim),
+                DimensionThresholds.ColumnAxisMinAspectRatio,
+                aabbMax,
+                aabbMin);
+            return;
         }
 
-        _ = flat.Normalize();
-        return flat;
+        logger.LogDebug(
+            "Column axis skipped {ElementId}: {Reason} (AABB {AabbMax:F0}×{AabbMin:F0} мм)",
+            GetRawElementId(columnId),
+            reason,
+            aabbMax,
+            aabbMin);
     }
 
     private static bool TryCollectGeometry(IList<Element> elements, out List<Footprint> footprints)
