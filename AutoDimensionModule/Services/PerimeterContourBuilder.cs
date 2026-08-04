@@ -11,6 +11,7 @@ internal static class PerimeterContourBuilder
     private const double GeometryTolerance = 1e-9;
     private static readonly double _naturalGap = UnitManager.MmToFoot(DimensionThresholds.ContourVertexMergeMm);
     private static readonly double _maxExtension = UnitManager.MmToFoot(DimensionThresholds.ContourRayMaxExtensionMm);
+    private static readonly double _minTurnCross = DimensionThresholds.ContourMinTurnSin;
 
     internal sealed record BuildResult(List<Line> Lines, int WallCount, int SourceSegmentCount, WallContourStats Stats);
 
@@ -18,7 +19,12 @@ internal static class PerimeterContourBuilder
     {
         IReadOnlyList<WallContourSourceSegment> sources = perimeter.WallContourSegments;
         int wallCount = sources.Select(segment => segment.SourceId).Distinct().Count();
-        WallContourBuildResult contour = WallContourRayCloser.Close(sources, _maxExtension, _naturalGap, GeometryTolerance);
+        WallContourBuildResult contour = WallContourRayCloser.Close(
+            sources,
+            _maxExtension,
+            _naturalGap,
+            GeometryTolerance,
+            _minTurnCross);
 
         LogHangInfo(contour.Hangs, logger);
 

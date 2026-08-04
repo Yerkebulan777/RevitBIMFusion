@@ -298,6 +298,32 @@ public sealed class GridFloodFill
         }
     }
 
+    /// <summary>Счётчики ячеек после flood: Outside / Free (незалитое «внутри») / Occupied / всего.</summary>
+    public (int Outside, int Free, int Occupied, int Total) CountCellStates()
+    {
+        int outside = 0;
+        int free = 0;
+        int occupied = 0;
+
+        for (int index = 0; index < _cells.Length; index++)
+        {
+            switch (_cells[index])
+            {
+                case Outside:
+                    outside++;
+                    break;
+                case Free:
+                    free++;
+                    break;
+                default:
+                    occupied++;
+                    break;
+            }
+        }
+
+        return (outside, free, occupied, _cells.Length);
+    }
+
     private void EnqueueIfFree(Queue<int> queue, int i, int j, int cols)
     {
         if (i < 0 || j < 0 || i >= Cols || j >= Rows)

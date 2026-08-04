@@ -47,10 +47,12 @@ public static class PerimeterElementFinder
         }
 
         GridFloodFill grid = BuildGrid(footprints, _gridCellSize);
-        FloodClassificationResult flood = CollectFloodCandidates(footprints, grid);
+        FloodClassificationResult flood = CollectFloodCandidates(footprints, grid, logger);
         HashSet<ElementId> candidates = flood.Candidates;
         List<Element> perimeter = [.. elements.Where(element => candidates.Contains(element.Id))];
         IReadOnlyList<WallContourSourceSegment> wallContourSegments = CollectWallContourSegments(footprints, candidates, flood.WallOutsideSides);
+
+        LogFloodGrid(grid, logger);
 
         logger?.LogDebug(
             "Perimeter classification: selected={Selected}, absoluteRejected={AbsoluteRejected}, ratioRejected={RatioRejected}, columnRejected={ColumnRejected}",
@@ -62,6 +64,26 @@ public static class PerimeterElementFinder
         logger?.LogInformation("Perimeter collector: elements={Count}", perimeter.Count);
 
         return new PerimeterFindResult(perimeter, wallContourSegments);
+    }
+
+    private static void LogFloodGrid(GridFloodFill grid, ILogger? logger)
+    {
+        if (logger is null)
+        {
+            return;
+        }
+
+        (int outside, int free, int occupied, int total) = grid.CountCellStates();
+        int open = outside + free;
+        double outsideOfOpenPercent = open > 0 ? 100.0 * outside / open : 0;
+
+        logger.LogInformation(
+            "Flood grid: outside={Outside}, free={Free}, occupied={Occupied}, total={Total}, outside/open={OutsidePercent:F1}%",
+            outside,
+            free,
+            occupied,
+            total,
+            outsideOfOpenPercent);
     }
 
     private static GridFloodFill BuildGrid(List<Footprint> footprints, double cellSize)
@@ -123,7 +145,10 @@ public static class PerimeterElementFinder
     /// <summary>
     /// Периметр по flood-fill: растр не зависит от формы плана и не требует замкнутого кольца осей.
     /// </summary>
-    private static FloodClassificationResult CollectFloodCandidates(IReadOnlyList<Footprint> footprints, GridFloodFill grid)
+    private static FloodClassificationResult CollectFloodCandidates(
+        IReadOnlyList<Footprint> footprints,
+        GridFloodFill grid,
+        ILogger? logger)
     {
         var candidates = new HashSet<ElementId>();
         var evidence = new Dictionary<ElementId, FacadeEvidence>();
@@ -173,16 +198,30 @@ public static class PerimeterElementFinder
         int absoluteRejected = 0;
         int ratioRejected = 0;
         var wallOutsideSides = new Dictionary<ElementId, int>();
+
         foreach (KeyValuePair<ElementId, FacadeEvidence> pair in evidence)
         {
-            double outside = Math.Max(pair.Value.Plus, pair.Value.Minus);
+            FacadeEvidence facade = pair.Value;
+            bool plusExposed = IsExposedEnough(facade.Plus, facade.Axis);
+            bool minusExposed = IsExposedEnough(facade.Minus, facade.Axis);
+            double outside = Math.Max(facade.Plus, facade.Minus);
 
-            if (IsExposedEnough(outside, pair.Value.Axis))
+            if (plusExposed || minusExposed)
             {
                 _ = candidates.Add(pair.Key);
-                wallOutsideSides[pair.Key] = pair.Value.Plus >= pair.Value.Minus ? 1 : -1;
+                wallOutsideSides[pair.Key] = facade.Plus >= facade.Minus ? 1 : -1;
+
+                if (plusExposed && minusExposed)
+                {
+                    logger?.LogWarning(
+                        "Flood leak suspect: wall {ElementId} both sides outside (plus={Plus:F0} мм, minus={Minus:F0} мм, axis={Axis:F0} мм)",
+                        GetRawElementId(pair.Key),
+                        UnitManager.FootToMm(facade.Plus),
+                        UnitManager.FootToMm(facade.Minus),
+                        UnitManager.FootToMm(facade.Axis));
+                }
             }
-            else if (outside < Math.Min(_minFacadeLength, pair.Value.Axis))
+            else if (outside < Math.Min(_minFacadeLength, facade.Axis))
             {
                 absoluteRejected++;
             }

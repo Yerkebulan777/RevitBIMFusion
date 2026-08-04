@@ -1,24 +1,28 @@
 namespace GeometryUtils;
 
-/// <summary>Замыкает периметральные стеновые участки продлением осей до пересечения с непараллельными соседями.</summary>
+/// <summary>
+/// Сопрягает периметральные стеновые участки: упорядочивает по ближайшему торцу (как VectorStitcher),
+/// затем строит углы пересечением осей соседних непараллельных сегментов (поворот ≥ порога).
+/// </summary>
 public static class WallContourRayCloser
 {
     private const double ParallelEpsilon = 1e-9;
 
     /// <summary>
-    /// Построить стороны контура продлением концов сегментов до пересечения с непараллельными соседями.
-    /// Возвращает только участки с обоими найденными углами; висящие не включаются.
-    /// При полном замыкании стороны упорядочиваются в кольцо; иначе — как есть, с <see cref="WallContourBuildResult.FailureReason"/>.
+    /// Построить стороны контура: цепочка ближайших торцов → пересечение осей при достаточном повороте.
+    /// Возвращает только участки с обоими углами (в порядке цепи); висящие не включаются.
     /// </summary>
     /// <param name="segments">Стеновые участки (предварительно слитые коллинеарные).</param>
-    /// <param name="maxExtension">Максимальное продление конца сегмента до точки пересечения (в единицах координат).</param>
-    /// <param name="naturalGap">Продление в пределах этого порога классифицируется как natural-соединение.</param>
-    /// <param name="tolerance">Допуск совпадения угловых точек при упорядочивании полигона.</param>
+    /// <param name="maxExtension">Макс. удлинение/обрезка сегмента до точки пересечения.</param>
+    /// <param name="naturalGap">Продление ≤ порога классифицируется как natural.</param>
+    /// <param name="tolerance">Допуск нулевой длины сегмента.</param>
+    /// <param name="minTurnCross">Мин. |sin| угла поворота между соседями (|dir₁×dir₂|); ниже — слишком параллельны.</param>
     public static WallContourBuildResult Close(
         IReadOnlyList<WallContourSourceSegment> segments,
         double maxExtension,
         double naturalGap,
-        double tolerance)
+        double tolerance,
+        double minTurnCross)
     {
         if (segments is null)
         {
@@ -33,8 +37,8 @@ public static class WallContourRayCloser
         var oriented = new List<OrientedSegment>(segments.Count);
         for (int index = 0; index < segments.Count; index++)
         {
-            WallContourSourceSegment s = segments[index];
-            TopologyPoint delta = s.End - s.Start;
+            WallContourSourceSegment source = segments[index];
+            TopologyPoint delta = source.End - source.Start;
             double length = delta.Length;
 
             if (length <= tolerance)
@@ -42,8 +46,8 @@ public static class WallContourRayCloser
                 continue;
             }
 
-            TopologyPoint dir = delta / length;
-            oriented.Add(new OrientedSegment(s, dir, length));
+            TopologyPoint direction = delta / length;
+            oriented.Add(new OrientedSegment(source, source.Start, source.End, direction, length));
         }
 
         if (oriented.Count < 3)
@@ -51,152 +55,201 @@ public static class WallContourRayCloser
             return Failure("меньше трёх ненулевых стеновых участков");
         }
 
-        var edges = new List<WallContourEdge>(oriented.Count);
+        List<OrientedSegment> ordered = OrderByNearestEndpoint(oriented);
+        int count = ordered.Count;
+        var leftT = new double?[count];
+        var rightT = new double?[count];
+
+        // Замыкаем кольцо только если торцы цепочки уже близки — иначе last→first даёт ложный угол.
+        bool closeRing = ordered[^1].End.DistanceTo(ordered[0].Start) <= maxExtension;
+        int pairCount = closeRing ? count : count - 1;
+
+        for (int index = 0; index < pairCount; index++)
+        {
+            int nextIndex = (index + 1) % count;
+            TryConjugate(ordered[index], ordered[nextIndex], index, nextIndex, maxExtension, minTurnCross, leftT, rightT);
+        }
+
+        var edges = new List<WallContourEdge>(count);
         var hangs = new List<WallContourHangInfo>();
         int natural = 0;
         int extension = 0;
         double maxExtensionLength = 0;
 
-        foreach (OrientedSegment current in oriented)
+        for (int index = 0; index < count; index++)
         {
-            double? leftCornerParam = null;
-            double? rightCornerParam = null;
-            double nearestLeft = double.PositiveInfinity;
-            double nearestRight = double.PositiveInfinity;
+            OrientedSegment current = ordered[index];
+            double? left = leftT[index];
+            double? right = rightT[index];
 
-            foreach (OrientedSegment other in oriented)
-            {
-                if (ReferenceEquals(current, other))
-                {
-                    continue;
-                }
-
-                if (Math.Abs(current.Direction.Cross(other.Direction)) <= ParallelEpsilon)
-                {
-                    continue;
-                }
-
-                nearestLeft = Math.Min(nearestLeft, PlanarMath.DistanceToLine(current.Start, other.Start, other.Direction));
-                nearestRight = Math.Min(nearestRight, PlanarMath.DistanceToLine(current.End, other.Start, other.Direction));
-
-                TopologyPoint? hit = PlanarMath.LineIntersection(
-                    current.Start, current.Vector,
-                    other.Start, other.Vector,
-                    ParallelEpsilon);
-
-                if (hit is null)
-                {
-                    continue;
-                }
-
-                // Параметр вдоль оси current: t=0 в Start, t=Length в End.
-                double t = (hit.Value - current.Start).Dot(current.Direction);
-
-                // Параметр вдоль оси other.
-                double otherT = (hit.Value - other.Start).Dot(other.Direction);
-
-                // Ray-from-end модель: точка принимается, если она достижима лучом из конца current
-                // (t ≤ 0 — луч из Start против направления; t ≥ Length — луч из End по направлению)
-                // И лучом из конца other в пределах maxExtension.
-                // Угол слева — точка впереди Start (t ≤ 0); угол справа — впереди End (t ≥ Length).
-                bool currentLeftRay = t <= 0 && -t <= maxExtension;
-                bool currentRightRay = t >= current.Length && t - current.Length <= maxExtension;
-
-                if (!currentLeftRay && !currentRightRay)
-                {
-                    continue;
-                }
-
-                bool otherReachable = (otherT <= 0 && -otherT <= maxExtension)
-                    || (otherT >= other.Length && otherT - other.Length <= maxExtension);
-
-                if (!otherReachable)
-                {
-                    continue;
-                }
-
-                // Ближайший угол слева (t ≤ 0): наибольший t (ближе к сегменту).
-                // Ближайший угол справа (t ≥ Length): наименьший t (ближе к сегменту).
-                if (currentLeftRay)
-                {
-                    if (leftCornerParam is null || t > leftCornerParam.Value)
-                    {
-                        leftCornerParam = t;
-                    }
-                }
-
-                if (currentRightRay)
-                {
-                    if (rightCornerParam is null || t < rightCornerParam.Value)
-                    {
-                        rightCornerParam = t;
-                    }
-                }
-            }
-
-            if (leftCornerParam is null)
+            if (left is null)
             {
                 hangs.Add(new WallContourHangInfo(
                     current.Source.SourceId,
                     current.Start,
                     IsStartEnd: true,
-                    nearestLeft));
+                    AdjacentLineDistance(current.Start, ordered, index)));
             }
 
-            if (rightCornerParam is null)
+            if (right is null)
             {
                 hangs.Add(new WallContourHangInfo(
                     current.Source.SourceId,
                     current.End,
                     IsStartEnd: false,
-                    nearestRight));
+                    AdjacentLineDistance(current.End, ordered, index)));
             }
 
-            if (leftCornerParam is null || rightCornerParam is null)
+            if (left is null || right is null)
             {
                 continue;
             }
 
-            double leftT = leftCornerParam.Value;
-            double rightT = rightCornerParam.Value;
+            double leftParam = left.Value;
+            double rightParam = right.Value;
 
-            if (rightT - leftT <= tolerance)
+            if (rightParam - leftParam <= tolerance)
             {
                 continue;
             }
 
-            TopologyPoint start = current.Start + (current.Direction * leftT);
-            TopologyPoint end = current.Start + (current.Direction * rightT);
-
-            double leftExtension = Math.Abs(leftT);
-            double rightExtension = Math.Abs(rightT - current.Length);
+            TopologyPoint start = current.Start + (current.Direction * leftParam);
+            TopologyPoint end = current.Start + (current.Direction * rightParam);
             edges.Add(new WallContourEdge(start, end, WallContourEdgeKind.Wall, current.Source.SourceId, current.Source.WallDirection));
-            Accumulate(leftExtension, naturalGap, ref natural, ref extension, ref maxExtensionLength);
-            Accumulate(rightExtension, naturalGap, ref natural, ref extension, ref maxExtensionLength);
+
+            Accumulate(Math.Abs(leftParam), naturalGap, ref natural, ref extension, ref maxExtensionLength);
+            Accumulate(Math.Abs(rightParam - current.Length), naturalGap, ref natural, ref extension, ref maxExtensionLength);
         }
 
         var stats = new WallContourStats(natural, extension, maxExtensionLength);
 
         if (edges.Count == 0)
         {
-            return Failure("после продления лучей не построено ни одной валидной стороны", hangs, stats);
+            return Failure("после сопряжения не построено ни одной валидной стороны", hangs, stats);
         }
 
-        // Полное кольцо — упорядочиваем; иначе отдаём только валидные стороны без fallback на исходники.
-        if (edges.Count >= 3)
+        // Цепочка уже упорядочена; полное кольцо — все углы найдены и last↔first сопряжены.
+        if (hangs.Count == 0 && closeRing && edges.Count == count)
         {
-            List<WallContourEdge>? ordered = OrderPolygon(edges, Math.Max(tolerance, naturalGap));
-
-            if (ordered is not null)
-            {
-                return new WallContourBuildResult(ordered, stats, null, []);
-            }
+            return new WallContourBuildResult(edges, stats, null, []);
         }
 
         string reason = edges.Count < 3
             ? "замкнутый контур не собран — возвращаются только валидные стороны"
-            : "контур не замкнулся по общим углам — возвращаются только валидные стороны";
+            : "контур не замкнулся — возвращаются только валидные стороны";
         return new WallContourBuildResult(edges, stats, reason, hangs);
+    }
+
+    /// <summary>Упорядочить сегменты жадно по ближайшему торцу; при необходимости развернуть.</summary>
+    private static List<OrientedSegment> OrderByNearestEndpoint(IReadOnlyList<OrientedSegment> segments)
+    {
+        var unused = new List<OrientedSegment>(segments);
+        var ordered = new List<OrientedSegment>(segments.Count);
+
+        OrientedSegment current = unused[0];
+        unused.RemoveAt(0);
+        ordered.Add(current);
+
+        while (unused.Count > 0)
+        {
+            TopologyPoint tip = current.End;
+            int bestIndex = -1;
+            bool reverse = false;
+            double minDistance = double.MaxValue;
+
+            for (int index = 0; index < unused.Count; index++)
+            {
+                OrientedSegment candidate = unused[index];
+                double toStart = tip.DistanceTo(candidate.Start);
+                double toEnd = tip.DistanceTo(candidate.End);
+
+                if (toStart < minDistance)
+                {
+                    minDistance = toStart;
+                    bestIndex = index;
+                    reverse = false;
+                }
+
+                if (toEnd < minDistance)
+                {
+                    minDistance = toEnd;
+                    bestIndex = index;
+                    reverse = true;
+                }
+            }
+
+            OrientedSegment next = unused[bestIndex];
+            unused.RemoveAt(bestIndex);
+
+            if (reverse)
+            {
+                next = next.Reversed();
+            }
+
+            ordered.Add(next);
+            current = next;
+        }
+
+        return ordered;
+    }
+
+    /// <summary>
+    /// Сопряжение двух соседних по цепи сегментов: пересечение осей при повороте ≥ порога,
+    /// точка в пределах ±maxExtension от каждого отрезка.
+    /// </summary>
+    private static void TryConjugate(
+        OrientedSegment current,
+        OrientedSegment next,
+        int currentIndex,
+        int nextIndex,
+        double maxExtension,
+        double minTurnCross,
+        double?[] leftT,
+        double?[] rightT)
+    {
+        if (Math.Abs(current.Direction.Cross(next.Direction)) < minTurnCross)
+        {
+            return;
+        }
+
+        TopologyPoint? hit = PlanarMath.LineIntersection(
+            current.Start,
+            current.Vector,
+            next.Start,
+            next.Vector,
+            ParallelEpsilon);
+
+        if (hit is null)
+        {
+            return;
+        }
+
+        double currentParam = (hit.Value - current.Start).Dot(current.Direction);
+        double nextParam = (hit.Value - next.Start).Dot(next.Direction);
+
+        // Точка может лежать на теле сегмента (обрезка) или за торцом (продление ≤ maxExtension).
+        if (currentParam < -maxExtension || currentParam > current.Length + maxExtension)
+        {
+            return;
+        }
+
+        if (nextParam < -maxExtension || nextParam > next.Length + maxExtension)
+        {
+            return;
+        }
+
+        rightT[currentIndex] = currentParam;
+        leftT[nextIndex] = nextParam;
+    }
+
+    private static double AdjacentLineDistance(TopologyPoint point, IReadOnlyList<OrientedSegment> ordered, int selfIndex)
+    {
+        int count = ordered.Count;
+        OrientedSegment prev = ordered[(selfIndex - 1 + count) % count];
+        OrientedSegment next = ordered[(selfIndex + 1) % count];
+        return Math.Min(
+            PlanarMath.DistanceToLine(point, prev.Start, prev.Direction),
+            PlanarMath.DistanceToLine(point, next.Start, next.Direction));
     }
 
     private static void Accumulate(
@@ -218,76 +271,21 @@ public static class WallContourRayCloser
         maxLength = Math.Max(maxLength, extension);
     }
 
-    private static List<WallContourEdge>? OrderPolygon(IReadOnlyList<WallContourEdge> edges, double snapTolerance)
-    {
-        // Жадно: начиная с первого ребра, ищем следующее, чей старт совпадает с концом текущего
-        // (с допуском snapTolerance). Перебираем оба направления каждого неиспользованного ребра.
-        int n = edges.Count;
-        var used = new bool[n];
-        var ordered = new List<WallContourEdge>(n);
-        TopologyPoint current = edges[0].End;
-        ordered.Add(edges[0]);
-        used[0] = true;
-        int count = 1;
-
-        while (count < n)
-        {
-            bool found = false;
-
-            for (int index = 0; index < n; index++)
-            {
-                if (used[index])
-                {
-                    continue;
-                }
-
-                WallContourEdge candidate = edges[index];
-
-                if (candidate.Start.DistanceTo(current) <= snapTolerance)
-                {
-                    ordered.Add(candidate);
-                    current = candidate.End;
-                    used[index] = true;
-                    count++;
-                    found = true;
-                    break;
-                }
-
-                if (candidate.End.DistanceTo(current) <= snapTolerance)
-                {
-                    ordered.Add(new WallContourEdge(candidate.End, candidate.Start, candidate.Kind, candidate.SourceId, candidate.WallDirection));
-                    current = candidate.Start;
-                    used[index] = true;
-                    count++;
-                    found = true;
-                    break;
-                }
-            }
-
-            if (!found)
-            {
-                return null;
-            }
-        }
-
-        if (ordered[^1].End.DistanceTo(ordered[0].Start) > snapTolerance)
-        {
-            return null;
-        }
-
-        return ordered;
-    }
-
     private static WallContourBuildResult Failure(
         string reason,
         IReadOnlyList<WallContourHangInfo>? hangs = null,
         WallContourStats? stats = null) =>
         new([], stats ?? new WallContourStats(0, 0, 0), reason, hangs ?? []);
 
-    private sealed record OrientedSegment(WallContourSourceSegment Source, TopologyPoint Direction, double Length)
+    private sealed record OrientedSegment(
+        WallContourSourceSegment Source,
+        TopologyPoint Start,
+        TopologyPoint End,
+        TopologyPoint Direction,
+        double Length)
     {
-        public TopologyPoint Start => Source.Start;
-        public TopologyPoint End => Source.End;
         public TopologyPoint Vector => End - Start;
+
+        public OrientedSegment Reversed() => new(Source, End, Start, Direction.Negate(), Length);
     }
 }

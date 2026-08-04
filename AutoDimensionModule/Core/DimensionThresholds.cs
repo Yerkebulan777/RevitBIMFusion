@@ -66,6 +66,9 @@ public static class DimensionThresholds
     /// <summary>Максимальное продление конца сегмента при поиске пересечения с непараллельной стеной для замыкания контура лучом (шаг 1c).</summary>
     public const double ContourRayMaxExtensionMm = 3000.0;
 
+    /// <summary>Мин. |sin| угла поворота для сопряжения осей (шаг 1c); sin 30° = 0.5.</summary>
+    public const double ContourMinTurnSin = 0.5;
+
     // ── Шаг 1.5 — Room Bounding по толщине стены ────────────────────────────
 
     /// <summary>

@@ -11,7 +11,7 @@
 | `TopologyPoint.cs` | 2D-точка/вектор (Revit-free аналог `XYZ`) |
 | `WallContourModels.cs` | Контурные модели: `WallContourSourceSegment`, `WallContourEdge`, `WallContourStats`, `WallContourHangInfo`, `WallContourBuildResult` |
 | `WallContourSegmentMerger.cs` | Слияние коллинеарных осевых участков (Δperp + касание проекций) |
-| `WallContourRayCloser.cs` | Валидные стороны контура: продление осей до углов; висящие не включаются |
+| `WallContourRayCloser.cs` | Цепочка по ближайшему торцу + сопряжение осей при повороте ≥ порога |
 | `PlanarMath.cs` | Общая математика на `TopologyPoint`: пересечение отрезков/прямых, расстояние до прямой, площадь по Shoelace — единственная реализация, переиспользуется внутри проекта и из `RevitUtils` |
 
 ## Dependents
