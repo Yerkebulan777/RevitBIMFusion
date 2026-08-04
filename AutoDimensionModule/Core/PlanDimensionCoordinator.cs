@@ -54,6 +54,10 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
             logger.LogInformation("=== Auto Dimension debug: периметр={Perimeter}, комнаты={Room} ===", perimeterDrawn, roomDrawn);
         }
 
+        logger.LogDebug(
+            "Выделение периметра: id={Ids}",
+            string.Join(", ", perimeter.Select(e => e.Id.ToString())));
+
         new UIDocument(doc).Selection.SetElementIds([.. perimeter.Select(e => e.Id)]);
 
         GeometryHelper.LogRoomSideNormalSummary(logger);
@@ -100,5 +104,9 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
             walls,
             columns,
             curves);
+
+        logger.LogDebug(
+            "Шаг 0: id стен={WallIds}",
+            string.Join(", ", collected.OfType<Wall>().Select(wall => wall.Id.ToString())));
     }
 }
