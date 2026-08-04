@@ -2,7 +2,7 @@ namespace GeometryUtils;
 
 /// <summary>
 /// Строит стороны периметрального контура из осевых участков стен.
-/// Пайплайн: ориентация → цепочка по ближайшему торцу → сопряжение углов → рёбра.
+/// Пайплайн: ориентация → <see cref="SortedLinesContiguous"/> → сопряжение углов → рёбра.
 /// </summary>
 public static class WallContourRayCloser
 {
@@ -40,7 +40,7 @@ public static class WallContourRayCloser
             return Failure("меньше трёх ненулевых стеновых участков");
         }
 
-        List<OrientedSegment> chain = OrderByNearestEndpoint(oriented);
+        List<OrientedSegment> chain = BuildContiguousChain(oriented);
         CornerParams corners = ConjugateChain(chain, maxExtension, minTurnSin);
         EdgeBuildResult built = BuildEdges(chain, corners, naturalGap, tolerance);
 
@@ -84,52 +84,12 @@ public static class WallContourRayCloser
         return oriented;
     }
 
-    /// <summary>Жадная цепочка: каждый следующий — ближайший свободный торец; при необходимости разворот.</summary>
-    private static List<OrientedSegment> OrderByNearestEndpoint(IReadOnlyList<OrientedSegment> segments)
-    {
-        var unused = new List<OrientedSegment>(segments);
-        var chain = new List<OrientedSegment>(segments.Count);
-
-        OrientedSegment current = unused[0];
-        unused.RemoveAt(0);
-        chain.Add(current);
-
-        while (unused.Count > 0)
-        {
-            TopologyPoint tip = current.End;
-            int bestIndex = -1;
-            bool reverse = false;
-            double minDistance = double.MaxValue;
-
-            for (int index = 0; index < unused.Count; index++)
-            {
-                OrientedSegment candidate = unused[index];
-                double toStart = tip.DistanceTo(candidate.Start);
-                double toEnd = tip.DistanceTo(candidate.End);
-
-                if (toStart < minDistance)
-                {
-                    minDistance = toStart;
-                    bestIndex = index;
-                    reverse = false;
-                }
-
-                if (toEnd < minDistance)
-                {
-                    minDistance = toEnd;
-                    bestIndex = index;
-                    reverse = true;
-                }
-            }
-
-            OrientedSegment next = unused[bestIndex];
-            unused.RemoveAt(bestIndex);
-            current = reverse ? next.Reversed() : next;
-            chain.Add(current);
-        }
-
-        return chain;
-    }
+    private static List<OrientedSegment> BuildContiguousChain(IReadOnlyList<OrientedSegment> segments) =>
+        SortedLinesContiguous.Order(
+            segments,
+            static segment => segment.Start,
+            static segment => segment.End,
+            static segment => segment.Reversed());
 
     /// <summary>Сопрягает соседние по цепи оси: угол = пересечение при достаточном повороте.</summary>
     private static CornerParams ConjugateChain(IReadOnlyList<OrientedSegment> chain, double maxExtension, double minTurnSin)
