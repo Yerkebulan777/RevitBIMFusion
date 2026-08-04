@@ -35,6 +35,12 @@ public static class PerimeterElementFinder
         int RatioRejected,
         int ColumnRejected);
 
+    private enum FloodRejectReason
+    {
+        Absolute,
+        Ratio
+    }
+
     /// <summary>
     /// Отбирает периметр по flood-порогам и один раз подготавливает осевые участки выбранных стен.
     /// </summary>
@@ -224,15 +230,72 @@ public static class PerimeterElementFinder
             else if (outside < Math.Min(_minFacadeLength, facade.Axis))
             {
                 absoluteRejected++;
+                LogFloodRejectedWall(pair.Key, facade, FloodRejectReason.Absolute, logger);
             }
             else
             {
                 ratioRejected++;
+                LogFloodRejectedWall(pair.Key, facade, FloodRejectReason.Ratio, logger);
             }
         }
 
         int columnRejected = columnIds.Count(id => !candidates.Contains(id));
+
+        foreach (ElementId columnId in columnIds)
+        {
+            if (!candidates.Contains(columnId))
+            {
+                logger?.LogDebug("Flood rejected column {ElementId}: ни одна сторона BBox не прошла порог фасада", GetRawElementId(columnId));
+            }
+        }
+
         return new FloodClassificationResult(candidates, wallOutsideSides, absoluteRejected, ratioRejected, columnRejected);
+    }
+
+    /// <summary>
+    /// DBG-диагностика отсечённых стен: метрики plus/minus/axis и подсказка для Г-/T-угловых,
+    /// у которых одно плечо наружу, а другое уходит внутрь и «раздувает» ось без наружной длины.
+    /// </summary>
+    private static void LogFloodRejectedWall(ElementId wallId, FacadeEvidence facade, FloodRejectReason reason, ILogger? logger)
+    {
+        if (logger is null)
+        {
+            return;
+        }
+
+        double outside = Math.Max(facade.Plus, facade.Minus);
+        double needAbsolute = Math.Min(_minFacadeLength, facade.Axis);
+        double needRatioLength = facade.Axis * _minFacadeRatio;
+        bool plusExposed = IsExposedEnough(facade.Plus, facade.Axis);
+        bool minusExposed = IsExposedEnough(facade.Minus, facade.Axis);
+        string reasonLabel = reason == FloodRejectReason.Absolute ? "absolute" : "ratio";
+
+        logger.LogDebug(
+            "Flood rejected wall {ElementId} ({Reason}): plus={Plus:F0} мм, minus={Minus:F0} мм, axis={Axis:F0} мм, maxOutside={Outside:F0} мм, need≥{NeedAbs:F0} мм и ≥{NeedRatio:F0} мм ({Ratio:P0} оси), plusOk={PlusOk}, minusOk={MinusOk}",
+            GetRawElementId(wallId),
+            reasonLabel,
+            UnitManager.FootToMm(facade.Plus),
+            UnitManager.FootToMm(facade.Minus),
+            UnitManager.FootToMm(facade.Axis),
+            UnitManager.FootToMm(outside),
+            UnitManager.FootToMm(needAbsolute),
+            UnitManager.FootToMm(needRatioLength),
+            _minFacadeRatio,
+            plusExposed,
+            minusExposed);
+
+        if (reason == FloodRejectReason.Ratio
+            && outside >= _minFacadeLength
+            && outside < needRatioLength)
+        {
+            logger.LogDebug(
+                "Flood rejected wall {ElementId}: похоже на угловую Г/T — плечо наружу {Outside:F0} мм ≥ {MinFacade:F0} мм, но доля {Share:P0} оси < {Ratio:P0} (внутреннее плечо увеличивает axis)",
+                GetRawElementId(wallId),
+                UnitManager.FootToMm(outside),
+                UnitManager.FootToMm(_minFacadeLength),
+                facade.Axis > 1e-9 ? outside / facade.Axis : 0,
+                _minFacadeRatio);
+        }
     }
 
     /// <summary>

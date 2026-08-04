@@ -15,6 +15,8 @@ internal static class PerimeterContourBuilder
     private static readonly double _naturalGap = UnitManager.MmToFoot(DimensionThresholds.ContourCollinearPerpMm);
     private static readonly double _maxExtension = UnitManager.MmToFoot(DimensionThresholds.ContourRayMaxExtensionMm);
     private static readonly double _minTurnSin = DimensionThresholds.ContourMinTurnSin;
+    private static readonly double _parallelMaxSin = Math.Sin(
+        DimensionThresholds.ContourParallelToleranceDeg * Math.PI / 180.0);
 
     /// <param name="ContourLines">Валидные сопряжённые стороны (чёрный).</param>
     /// <param name="HangLines">Оси висящих участков — диагностика (красный).</param>
@@ -95,7 +97,14 @@ internal static class PerimeterContourBuilder
         }
 
         TopologyPoint delta = edge.End - edge.Start;
-        return Math.Abs(edge.WallDirection.Cross(delta)) <= GeometryTolerance * Math.Max(1, delta.Length);
+        double length = delta.Length;
+
+        if (length <= GeometryTolerance)
+        {
+            return false;
+        }
+
+        return Math.Abs(edge.WallDirection.Cross(delta)) <= _parallelMaxSin * length;
     }
 
     private static List<Line> ToRevitHangLines(

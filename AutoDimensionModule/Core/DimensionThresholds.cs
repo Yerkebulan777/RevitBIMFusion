@@ -75,6 +75,9 @@ public static class DimensionThresholds
     /// <summary>Мин. |sin| угла поворота для сопряжения осей (шаг 1c); sin 30° = 0.5.</summary>
     public const double ContourMinTurnSin = 0.5;
 
+    /// <summary>Max отклонение стороны контура от сохранённого направления оси стены (шаг 1c).</summary>
+    public const double ContourParallelToleranceDeg = 3.0;
+
     // ── Шаг 1.5 — Room Bounding по толщине стены ────────────────────────────
 
     /// <summary>

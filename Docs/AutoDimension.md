@@ -335,6 +335,7 @@ flowchart TB
 | `ContourCollinearGapMm` | 1500 мм | max зазор вдоль оси при слиянии коллинеарных (разрыв у колонны) |
 | `ContourRayMaxExtensionMm` | 3000 мм | max удлинение/обрезка сегмента до точки сопряжения с соседом |
 | `ContourMinTurnSin` | 0.5 (sin 30°) | мин. |sin| угла поворота между соседними стенами для сопряжения осей |
+| `ContourParallelToleranceDeg` | 3° | max отклонение стороны контура от направления оси стены |
 | `RoomBoundingWallMinWidthMm` | 100 мм | Room Bounding / `hiddenThin` |
 | `WallWidthEqualityToleranceMm` | 0.5 мм | допуск ветки «≈ — не трогать» (1.5) |
 | `InsulationWallMinWidthMm` / `Max` | 50 / 150 мм | окно толщины утеплителя |
@@ -389,6 +390,7 @@ Runtime: pad колонн = `PerimeterGridCellMm`; вес красного ко�
 | Симптом | Где смотреть |
 |---------|--------------|
 | Пустой периметр | шаг 0: 0 элементов; шаг 1: flood |
+| Стена не попала в периметр | DBG `Flood rejected wall {Id}` — plus/minus/axis, `absolute` или `ratio`; для Г/T — вторая строка «похоже на угловую Г/T» |
 | Лишние interior / протечка flood | WRN `Flood leak suspect: wall … both sides outside`; INF `Flood grid: … outside/open=%` (высокий % + both sides) |
 | Красный контур не нарисован | шаг 1c: 0 валидных сторон после лучей / все стороны отклонены Revit |
 | Частичный / красный контур | чёрные = валидные стороны; красные = висящие оси (см. WRN `красная диагностика`) |
