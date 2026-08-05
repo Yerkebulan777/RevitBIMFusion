@@ -87,16 +87,10 @@ internal static class PerimeterContour
         combined.AddRange(wallSegments);
         combined.AddRange(columnAxisSegments);
 
-        IReadOnlyList<WallContourSourceSegment> collinear = WallContourSegmentMerger.MergeCollinearOverlapping(
+        return WallContourSegmentMerger.MergeCollinearOverlapping(
             combined,
             Thresholds.CollinearPerp,
             Thresholds.CollinearGap,
-            GeometryTolerance);
-
-        return WallContourSegmentMerger.MergeSameSourceArcChains(
-            collinear,
-            Thresholds.CollinearGap,
-            Thresholds.MaxParallelStubSin,
             GeometryTolerance);
     }
 
