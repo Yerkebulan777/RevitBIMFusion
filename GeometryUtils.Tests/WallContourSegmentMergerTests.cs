@@ -13,11 +13,23 @@ public sealed class WallContourSegmentMergerTests
     // Боевые пороги (мм) из DimensionThresholds: ContourCollinearPerpMm / ContourCollinearGapMm.
     private const double MaxPerpGap = 500.0;
     private const double MaxAxialGap = 1500.0;
+    // ContourParallelStubMaxDeg = 10° → sin(10°); ContourCollinearGapMm = 1500.
+    private const double MaxArcTipGap = 1500.0;
+    private static readonly double MaxArcTurnSin = Math.Sin(10.0 * Math.PI / 180.0);
     private const double Tolerance = 1e-9;
 
     private static WallContourSourceSegment Seg(
         long id, double x1, double y1, double x2, double y2, double dx, double dy) =>
         new(id, new TopologyPoint(x1, y1), new TopologyPoint(x2, y2), new TopologyPoint(dx, dy));
+
+    private static WallContourSourceSegment Chord(long id, double x1, double y1, double x2, double y2)
+    {
+        var start = new TopologyPoint(x1, y1);
+        var end = new TopologyPoint(x2, y2);
+        TopologyPoint delta = end - start;
+        TopologyPoint dir = delta / delta.Length;
+        return new WallContourSourceSegment(id, start, end, dir);
+    }
 
     /// <summary>Два коллинеарных отрезка с зазором ≤ MaxAxialGap сливаются в один.</summary>
     [Fact]
@@ -138,6 +150,94 @@ public sealed class WallContourSegmentMergerTests
 
         IReadOnlyList<WallContourSourceSegment> result = WallContourSegmentMerger.MergeCollinearOverlapping(
             segments, MaxPerpGap, MaxAxialGap, Tolerance);
+
+        Assert.Equal(2, result.Count);
+    }
+
+    /// <summary>
+    /// Три хорды одного SourceId, поворот &lt; 10°, tip-touch → один сегмент (ось longest).
+    /// </summary>
+    [Fact]
+    public void MergeSameSourceArc_ThreeChordsSmallTurn_MergedIntoOne()
+    {
+        List<WallContourSourceSegment> segments =
+        [
+            Chord(7, 0, 0, 1000, 0),
+            Chord(7, 1000, 0, 2500, 40),
+            Chord(7, 2500, 40, 3200, 80)
+        ];
+
+        IReadOnlyList<WallContourSourceSegment> result = WallContourSegmentMerger.MergeSameSourceArcChains(
+            segments, MaxArcTipGap, MaxArcTurnSin, Tolerance);
+
+        WallContourSourceSegment merged = Assert.Single(result);
+        Assert.Equal(7, merged.SourceId);
+        double span = (merged.End - merged.Start).Length;
+        Assert.True(span > 3100 && span < 3300, $"span={span}");
+    }
+
+    /// <summary>Tip-touch и малый угол, но разные SourceId — arc-chain не сливает.</summary>
+    [Fact]
+    public void MergeSameSourceArc_DifferentSourceIds_StaySeparate()
+    {
+        List<WallContourSourceSegment> segments =
+        [
+            Chord(1, 0, 0, 1000, 0),
+            Chord(2, 1000, 0, 2000, 40)
+        ];
+
+        IReadOnlyList<WallContourSourceSegment> result = WallContourSegmentMerger.MergeSameSourceArcChains(
+            segments, MaxArcTipGap, MaxArcTurnSin, Tolerance);
+
+        Assert.Equal(2, result.Count);
+    }
+
+    /// <summary>Один SourceId, но поворот 90° (|sin|=1) &gt; stub — не одна цепочка.</summary>
+    [Fact]
+    public void MergeSameSourceArc_RightAngleSameId_StaySeparate()
+    {
+        List<WallContourSourceSegment> segments =
+        [
+            Chord(5, 0, 0, 1000, 0),
+            Chord(5, 1000, 0, 1000, 1000)
+        ];
+
+        IReadOnlyList<WallContourSourceSegment> result = WallContourSegmentMerger.MergeSameSourceArcChains(
+            segments, MaxArcTipGap, MaxArcTurnSin, Tolerance);
+
+        Assert.Equal(2, result.Count);
+    }
+
+    /// <summary>Один SourceId и близкие торцы, но встречные направления — не одна цепочка.</summary>
+    [Fact]
+    public void MergeSameSourceArc_AntiparallelSameId_StaySeparate()
+    {
+        List<WallContourSourceSegment> segments =
+        [
+            Chord(5, 0, 0, 1000, 0),
+            Chord(5, 2000, 0, 1000, 0)
+        ];
+
+        IReadOnlyList<WallContourSourceSegment> result = WallContourSegmentMerger.MergeSameSourceArcChains(
+            segments, MaxArcTipGap, MaxArcTurnSin, Tolerance);
+
+        Assert.Equal(2, result.Count);
+    }
+
+    /// <summary>Две разорванные группы одного SourceId остаются двумя цепочками.</summary>
+    [Fact]
+    public void MergeSameSourceArc_DisconnectedSameIdGroups_StaySeparate()
+    {
+        List<WallContourSourceSegment> segments =
+        [
+            Chord(5, 0, 0, 1000, 0),
+            Chord(5, 1000, 0, 2000, 40),
+            Chord(5, 4000, 0, 5000, 0),
+            Chord(5, 5000, 0, 6000, 40)
+        ];
+
+        IReadOnlyList<WallContourSourceSegment> result = WallContourSegmentMerger.MergeSameSourceArcChains(
+            segments, MaxArcTipGap, MaxArcTurnSin, Tolerance);
 
         Assert.Equal(2, result.Count);
     }

@@ -39,12 +39,13 @@ Ribbon **Auto Dimension** → `AutoDimensiondHandler` → `PlanDimensionCoordina
 
 ### 3. Нарисовать контур периметра (шаг 1c)
 
-После flood-отбора красный контур использует только найденные стены. Во время flood-отбора для каждой стены
-сохраняется наружная сторона (для классификации). После отбора по готовым `Footprint` один раз берутся
-точки центральной линии стены и нормализованное направление оси; геометрия Revit повторно не читается.
-Коллинеарные участки сливаются через `WallContourSegmentMerger` (Δperp ≤ `ContourCollinearPerpMm`,
-зазор вдоль оси ≤ `ContourCollinearGapMm` — мост через колонну). Далее `WallContourRayCloser`:
-ориентация → сопряжение углов (поворот [30°, 150°] при
+После flood-отбора debug-контур использует сырые `RawWallSegments` найденных стен и оси вытянутых колонн.
+Во время flood-отбора для каждой стены сохраняется наружная сторона (для классификации). После отбора по
+готовым `Footprint` один раз берутся точки центральной линии стены и нормализованное направление оси;
+геометрия Revit повторно не читается. `PerimeterContour` выполняет цепочку: слияние коллинеарных участков
+через `WallContourSegmentMerger` (Δperp ≤ `ContourCollinearPerpMm`, зазор вдоль оси ≤
+`ContourCollinearGapMm` — мост через колонну) → слияние same-`SourceId` arc-chain →
+`WallContourRayCloser`: ориентация → сопряжение углов (поворот [30°, 150°] при
 `|sin| ≥ ContourMinTurnSin`, точка в ±`ContourRayMaxExtensionMm`) → валидные рёбра. Валидные стороны — чёрные; висящие
 исходные оси — красные (диагностика разрыва).
 
@@ -155,7 +156,7 @@ flowchart TB
 | 3 | **Штамп:** стены — капсула, `StampHalfWidth ≥ CellSize`; колонны — filled rect с pad |
 | 4 | **Flood:** BFS от границы сетки → маска «снаружи» |
 | 5 | **Пробы:** `MeasureOutsideLength` по сторонам footprint; `IsExposedEnough`: длина ≤500 мм → открыта целиком; иначе ≥500 мм **и** ≥50% (`PerimeterFacadeRatio`) |
-| 6 | **Контурные входы:** выбранные `Wall` → центральная линия; вытянутые колонны (`max(local) ≥ min(local) × ColumnAxisMinAspectRatio` по XY геометрии `FamilySymbol`, кэш на тип) → ось по центру вдоль длинной стороны; merge коллинеарных стен и колонн (Δperp `ContourCollinearPerpMm`, gap `ContourCollinearGapMm`) |
+| 6 | **Контурные входы:** выбранные `Wall` → центральная линия; вытянутые колонны (`max(local) ≥ min(local) × ColumnAxisMinAspectRatio` по XY геометрии `FamilySymbol`, кэш на тип) → ось по центру вдоль длинной стороны; в `PerimeterContour`: collinear → same-SourceId arc chain → `WallContourRayCloser` |
 
 Итог: состав периметра определяет только flood. Колонны, балки и линии разделения остаются в выделении;
 debug-контур (шаг 1c) — merge + `WallContourRayCloser` по осям стен и вытянутых колонн. `WallType.Function` не используется.
@@ -165,22 +166,26 @@ debug-контур (шаг 1c) — merge + `WallContourRayCloser` по осям 
 ## 1c — отладочный контур периметра
 
 `PerimeterDimensionService.DrawDebugLines` строит debug-контур через
-`PerimeterContourBuilder` в следующем порядке:
+`PerimeterContour` в следующем порядке:
 
-1. Берёт готовые осевые участки из `PerimeterFindResult.WallContourSegments` (стены + оси вытянутых колонн, после merge); `Wall.Location`,
-   тесселляция и flood-пробы повторно не вызываются.
-2. `WallContourRayCloser.Close` — пайплайн: ориентация → отсев interior spur → попарное сопряжение углов
+1. Передаёт сырые, ещё не слитые `PerimeterFindResult.RawWallSegments` и
+   `PerimeterFindResult.ColumnAxisSegments`; `Wall.Location`, тесселляция и flood-пробы повторно не вызываются.
+2. `PerimeterContour` последовательно выполняет collinear merge → same-`SourceId` arc-chain merge.
+3. `WallContourRayCloser.Close` — пайплайн: ориентация → отсев interior spur → попарное сопряжение углов
    (все непараллельные пары, ближайшее пересечение к каждому концу; поворот [30°, 150°] при
    `|sin| ≥ ContourMinTurnSin`, точка в ±`ContourRayMaxExtensionMm`) → hang↔hang bridge (незакрытые tip с
    евклидом ≤ `ContourRayMaxExtensionMm` и `|sin| ≥ ContourMinTurnSin` — угол в midpoint, жадно по зазору) →
    рёбра с обоими углами; висящие концы — отдельно для диагностики.
-3. `PerimeterContourBuilder` переводит рёбра в Revit `Line` (параллельность стене, пределы
+4. `PerimeterContour` переводит рёбра в Revit `Line` (параллельность стене, пределы
    координат, `ShortCurveTolerance`); оси висящих участков — отдельно.
-4. Рисует каждую `DetailLine` в **отдельной** `SubTransaction`: валидные — чёрные, висящие оси —
+5. `PerimeterDimensionService` рисует каждую `DetailLine` в **отдельной** `SubTransaction`: валидные — чёрные, висящие оси —
    красные. Ошибка одной стороны не откатывает уже нарисованные.
 
 Слияние коллинеарных (Δperp ≤ `ContourCollinearPerpMm`, зазор оси ≤ `ContourCollinearGapMm`)
-выполняется в `PerimeterElementFinder` для стен и осей колонн до передачи в builder.
+выполняется в `PerimeterContour` до `WallContourRayCloser`. Затем same-SourceId arc-chain:
+хорды одной стены с `|sin| ≤ sin(ContourParallelStubMaxDeg)` и tip↔tip ≤ `ContourCollinearGapMm`
+сливаются в одну ось (longest + min/max param), чтобы тесселяция дуги не оставляла
+внутренние tip в conjugacy.
 
 Один и тот же набор осевых точек и направлений используется от finder до Revit-линий.
 
@@ -361,7 +366,8 @@ Runtime: pad колонн = `PerimeterGridCellMm`; вес красного ко�
 ## Ограничения
 
 - Периметр — по виду; помещения — по уровню документа.
-- Отладочный контур строится по осям найденных стен и вытянутых колонн периметра (merge + ray closer);
+- Отладочный контур строится по осям найденных стен и вытянутых колонн периметра:
+  collinear → same-SourceId arc chain → `WallContourRayCloser`;
   квадратные колонны, балки и линии разделения только выделяются.
 - Сопряжение осей: interior spur (торец у внутренности чужой оси без L-соседа на другом торце) отбрасывается **до** conjugacy (`Dropped`); hang с tip у interior переклассифицируется в `Dropped`. Далее — все непараллельные пары + ближайшее пересечение к каждому концу при повороте [30°, 150°] (`|sin| ≥ ContourMinTurnSin`) и ±`ContourRayMaxExtensionMm`; пересечение принимается только если обе оси попадают у своих торцов в полосе `ContourRayMaxExtensionMm` (T в середине длинной оси L > 2×ray отбрасывается; на стенах ≤ 2×ray отдельной «середины» нет; `ContourCollinearPerpMm` остаётся для merge Δperp, natural-gap статистики, tip interior / spur tip); L-сосед free tip при отсеве interior spur — **анизотропно**: евклид ≤ `ContourRayMaxExtensionMm` и вдоль оси у matched торца ≤ `ContourCollinearPerpMm` (симметричный ray в conjugacy — намеренно: spur-L широко по расстоянию, узко вдоль хоста, чтобы column past host оставался Dropped). После conjugacy — hang↔hang bridge: незакрытые tip (оба без угла) с евклидом ≤ `ContourRayMaxExtensionMm` и `|sin| ≥ ContourMinTurnSin` получают угол в midpoint; жадно по возрастанию зазора, каждый tip не более одного bridge; bridge не перезаписывает tip, уже закрытый conjugacy. hang→spur (`ReclassifyInteriorHangSpurs`): L на втором торце — тот же анизотропный критерий (евклид ≤ `ContourRayMaxExtensionMm`, вдоль ≤ `ContourCollinearPerpMm`); иначе tip на host / DistanceToLine ≤ 500 → `Dropped`. Hang WRN: `ValidButUnassigned` только если hit ближе к висящему tip; участок с торцом на внутренности другой оси отбрасывается только как внутренняя перегородка — T с обоих торцов либо без валидного угла на втором торце; периметральная стена с нормальным углом на другом конце остаётся, её T-конец обрезается по собственному торцу; короткие почти параллельные хорды дуговых стен (≤10°, Δperp ≤ `ContourCollinearPerpMm`) вдоль более длинного участка не рисуются; красный hang — только разрывы фасада (не подменяют замкнутый контур).
 - Стена с обеими сторонами «внутри» — не периметр (flood-инвариант).
