@@ -11,6 +11,7 @@ public static class PerimeterElementFinder
     private static readonly double _margin = UnitManager.MmToFoot(DimensionThresholds.PerimeterGridMarginMm);
     private static readonly double _gridCellSize = UnitManager.MmToFoot(DimensionThresholds.PerimeterGridCellMm);
     private static readonly double _minFacadeLength = UnitManager.MmToFoot(DimensionThresholds.PerimeterMinFacadeLengthMm);
+    private static readonly double _interiorGap = UnitManager.MmToFoot(DimensionThresholds.ContourCollinearGapMm);
 
     /// <summary>
     /// След элемента. Для стен/кривых — отрезок оси + полу-толщина.
@@ -33,7 +34,6 @@ public static class PerimeterElementFinder
     private sealed record FloodClassificationResult(
         HashSet<ElementId> Candidates,
         Dictionary<ElementId, int> WallOutsideSides,
-        HashSet<ElementId> WallBothSidesOutside,
         int Rejected,
         int ColumnRejected);
 
@@ -54,7 +54,7 @@ public static class PerimeterElementFinder
         FloodClassificationResult flood = CollectFloodCandidates(footprints, grid, logger);
         HashSet<ElementId> candidates = flood.Candidates;
         List<Element> perimeter = [.. elements.Where(element => candidates.Contains(element.Id))];
-        IReadOnlyList<WallContourSourceSegment> wallSegments = CollectWallContourSegments(footprints, candidates, flood.WallOutsideSides, flood.WallBothSidesOutside, grid);
+        IReadOnlyList<WallContourSourceSegment> wallSegments = CollectWallContourSegments(footprints, candidates, flood.WallOutsideSides, grid);
         IReadOnlyList<WallContourSourceSegment> columnAxisSegments = CollectColumnAxisSegments(elements, candidates, logger);
 
         // Merge коллинеарных участков перенесён в PerimeterContour — здесь только сырые оси.
@@ -261,7 +261,6 @@ public static class PerimeterElementFinder
 
         int rejected = 0;
         var wallOutsideSides = new Dictionary<ElementId, int>();
-        var wallBothSidesOutside = new HashSet<ElementId>();
 
         foreach (KeyValuePair<ElementId, FacadeEvidence> pair in evidence)
         {
@@ -276,7 +275,6 @@ public static class PerimeterElementFinder
 
                 if (plusExposed && minusExposed)
                 {
-                    _ = wallBothSidesOutside.Add(pair.Key);
                     logger?.LogWarning(
                         "Flood leak suspect: wall {ElementId} both sides outside (plus={Plus:F0} мм, minus={Minus:F0} мм, axis={Axis:F0} мм)",
                         GetRawElementId(pair.Key),
@@ -302,7 +300,7 @@ public static class PerimeterElementFinder
             }
         }
 
-        return new FloodClassificationResult(candidates, wallOutsideSides, wallBothSidesOutside, rejected, columnRejected);
+        return new FloodClassificationResult(candidates, wallOutsideSides, rejected, columnRejected);
     }
 
     /// <summary>DBG-диагностика отсечённых стен: метрики plus/minus/axis и не пройденный порог.</summary>
@@ -325,18 +323,17 @@ public static class PerimeterElementFinder
     private static bool IsExposedEnough(double outside, double extent) => outside >= Math.Min(_minFacadeLength, extent);
 
     /// <summary>
-    /// Осевые участки стен. Стена, у которой flood видит «наружу» с обеих сторон (both sides outside,
-    /// лог WRN «Flood leak suspect»), может пересекать здание (оба конца на периметре, середина внутри):
-    /// её полная ось прорезала бы контур. Для таких стен ось обрезается по наружным интервалам
-    /// <see cref="GridFloodFill.OutsideIntervals"/>; подсегменты &lt; <see cref="DimensionThresholds.PerimeterMinFacadeLengthMm"/>
-    /// отбрасываются. Обычные фасадные стены (одна сторона наружная) идут полной осью — их концы
-    /// нужны для сопряжения углов, и интерьерной линии они не создают.
+    /// Осевые участки стен. Если flood видит «наружу» на всей оси (допуская слепые зазоры у торцов
+    /// ≤ <see cref="DimensionThresholds.ContourCollinearGapMm"/>) — стена идёт полной осью: оба конца
+    /// нужны для сопряжения углов. Но если на оси есть длинный интерьерный разрыв (шпора, уходящая
+    /// вглубь здания, или стена, пересекающая интерьер) — полная ось прорезала бы контур и давала
+    /// соседям ложные углы внутри здания. Такая ось режется по наружным интервалам union plus∪minus;
+    /// подсегменты короче <see cref="DimensionThresholds.PerimeterMinFacadeLengthMm"/> отбрасываются.
     /// </summary>
     private static IReadOnlyList<WallContourSourceSegment> CollectWallContourSegments(
         IReadOnlyList<Footprint> footprints,
         HashSet<ElementId> perimeterIds,
         IReadOnlyDictionary<ElementId, int> wallOutsideSides,
-        HashSet<ElementId> wallBothSidesOutside,
         GridFloodFill grid)
     {
         var segments = new List<WallContourSourceSegment>();
@@ -345,7 +342,7 @@ public static class PerimeterElementFinder
         {
             if (footprint.Element is not Wall
                 || !perimeterIds.Contains(footprint.Element.Id)
-                || !wallOutsideSides.TryGetValue(footprint.Element.Id, out int sideSign))
+                || !wallOutsideSides.ContainsKey(footprint.Element.Id))
             {
                 continue;
             }
@@ -360,30 +357,61 @@ public static class PerimeterElementFinder
             }
 
             var direction = new TopologyPoint(dx / length, dy / length);
+            var start = new TopologyPoint(footprint.Start.X, footprint.Start.Y);
+            var end = new TopologyPoint(footprint.End.X, footprint.End.Y);
 
-            // Only both-sides-outside walls can span the building; others use the full axis.
-            if (!wallBothSidesOutside.Contains(footprint.Element.Id))
+            // union plus∪minus: наружная грань может быть с любой стороны (both-sides-outside стена
+            // смотрит разными сторонами на разных концах; одна сторона из wallOutsideSides потеряла бы конец).
+            IReadOnlyList<(double From, double To)> intervals = grid.OutsideIntervals(footprint.Start, footprint.End, footprint.HalfWidth, sideSign: 0);
+
+            if (!HasLargeInteriorGap(intervals, length, _interiorGap))
             {
-                var start = new TopologyPoint(footprint.Start.X, footprint.Start.Y);
-                var end = new TopologyPoint(footprint.End.X, footprint.End.Y);
+                // Наружная полоса покрывает ось почти целиком (зазоры ≤ порога) — полная ось.
                 segments.Add(new WallContourSourceSegment(GetRawElementId(footprint.Element.Id), start, end, direction));
                 continue;
             }
 
-            foreach ((double from, double to) in grid.OutsideIntervals(footprint.Start, footprint.End, footprint.HalfWidth, sideSign))
+            foreach ((double from, double to) in intervals)
             {
                 if (to - from < _minFacadeLength)
                 {
                     continue;
                 }
 
-                var start = new TopologyPoint(footprint.Start.X + (direction.X * from), footprint.Start.Y + (direction.Y * from));
-                var end = new TopologyPoint(footprint.Start.X + (direction.X * to), footprint.Start.Y + (direction.Y * to));
-                segments.Add(new WallContourSourceSegment(GetRawElementId(footprint.Element.Id), start, end, direction));
+                var segStart = new TopologyPoint(footprint.Start.X + (direction.X * from), footprint.Start.Y + (direction.Y * from));
+                var segEnd = new TopologyPoint(footprint.Start.X + (direction.X * to), footprint.Start.Y + (direction.Y * to));
+                segments.Add(new WallContourSourceSegment(GetRawElementId(footprint.Element.Id), segStart, segEnd, direction));
             }
         }
 
         return segments;
+    }
+
+    /// <summary>
+    /// Есть ли на оси [0, length] интерьерный разрыв &gt; <paramref name="gapThreshold"/>: зазор от 0 до первого
+    /// интервала, между соседними интервалами, или от последнего до length. Слепые зазоры ≤ порога
+    /// (дискретность flood у торцов, узкие простенки) считаются нормой — ось остаётся цельной.
+    /// </summary>
+    private static bool HasLargeInteriorGap(IReadOnlyList<(double From, double To)> intervals, double length, double gapThreshold)
+    {
+        if (intervals.Count == 0)
+        {
+            return false;
+        }
+
+        double prevEnd = 0;
+
+        foreach ((double from, double to) in intervals)
+        {
+            if (from - prevEnd > gapThreshold)
+            {
+                return true;
+            }
+
+            prevEnd = to;
+        }
+
+        return length - prevEnd > gapThreshold;
     }
 
     /// <summary>
