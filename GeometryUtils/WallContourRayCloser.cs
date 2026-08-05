@@ -392,7 +392,8 @@ public static class WallContourRayCloser
     }
 
     /// <summary>
-    /// Hang: tip у чужой оси (включая зону торца), второй торец участка без L → spur (колонна у фасада).
+    /// Hang: tip у чужой оси (полоса сегмента) или Δperp ≤ порог до непараллельной прямой,
+    /// и второй торец без L → spur (колонна 5214437: tip «мимо» торца хоста, DistanceToLine ≈ порог).
     /// Фасадный разрыв, где второй торец у соседа, остаётся Hang.
     /// </summary>
     private static (List<WallContourHangInfo> Hangs, List<WallContourDroppedInfo> Dropped)
@@ -440,7 +441,7 @@ public static class WallContourRayCloser
 
             for (int index = 0; index < segments.Count; index++)
             {
-                if (index == selfIndex)
+                if (index == selfIndex || segments[index].Source.SourceId == hang.SourceId)
                 {
                     continue;
                 }
@@ -466,6 +467,15 @@ public static class WallContourRayCloser
                 }
             }
 
+            // Tip «мимо» торца: DistanceToLine ≤ порог, но проекция вне полосы сегмента.
+            if (!onHost
+                && !double.IsPositiveInfinity(hang.NearestNonParallelDistance)
+                && hang.NearestNonParallelDistance <= tipTolerance)
+            {
+                onHost = true;
+                culpritId = FindNearestNonParallelCulprit(hang.EndPoint, self, segments, selfIndex, minTurnSin);
+            }
+
             if (!onHost)
             {
                 keptHangs.Add(hang);
@@ -481,6 +491,42 @@ public static class WallContourRayCloser
         }
 
         return (keptHangs, dropped);
+    }
+
+    private static long FindNearestNonParallelCulprit(
+        TopologyPoint tip,
+        OrientedSegment self,
+        IReadOnlyList<OrientedSegment> segments,
+        int selfIndex,
+        double minTurnSin)
+    {
+        long culpritId = 0;
+        double nearest = double.PositiveInfinity;
+
+        for (int index = 0; index < segments.Count; index++)
+        {
+            if (index == selfIndex || segments[index].Source.SourceId == self.Source.SourceId)
+            {
+                continue;
+            }
+
+            OrientedSegment other = segments[index];
+
+            if (Math.Abs(self.Direction.Cross(other.Direction)) < minTurnSin)
+            {
+                continue;
+            }
+
+            double distance = PlanarMath.DistanceToLine(tip, other.Start, other.Direction);
+
+            if (distance < nearest)
+            {
+                nearest = distance;
+                culpritId = other.Source.SourceId;
+            }
+        }
+
+        return culpritId;
     }
 
     /// <summary>

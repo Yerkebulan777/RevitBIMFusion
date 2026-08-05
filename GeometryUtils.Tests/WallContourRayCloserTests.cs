@@ -268,18 +268,20 @@ public sealed class WallContourRayCloserTests
     }
 
     /// <summary>
-    /// Длинная колонна: tip у фасада в зоне торца хоста (не строгая mid-interior) + свободный конец.
-    /// Регрессия TEST_AR2_M3 id=5214437 — раньше оставалась красным Hang при Δperp ≈ NaturalGap.
+    /// Длинная колонна: tip с Δperp = NaturalGap «мимо» короткого хоста (проекция за торцом),
+    /// свободный конец в комнате. Регрессия TEST_AR2_M3 id=5214437.
     /// </summary>
     [Fact]
-    public void Close_ColumnSpurNearHostEndpoint_DroppedNotHang()
+    public void Close_ColumnSpurPastHostEnd_DroppedNotHang()
     {
-        // Хост 0..4000 по X. Tip колонны у x=200 (внутри endpoint-зоны NaturalGap=500 → не mid-interior),
-        // Δperp = 500 (= порог). Свободный конец уходит «в комнату».
+        // Хост короткий 0..1000 по X. Tip колонны при x=1500 (за торцом), y=500 (= NaturalGap).
+        // DistanceToLine = 500, IsNearSegmentBand с along=500 — false (вылет 500 на границе?
+        // x=1500, length=1000, along=500 → param 1500 > 1500? 1000+500=1500, param<=1500 OK.
+        // Безопаснее: tip при x=1600 (вылет 600 > along 500), y=500.
         List<WallContourSourceSegment> segments =
         [
-            Seg(1, 0, 0, 4000, 0, 1, 0),
-            Seg(10, 200, 500, 200, 3000, 0, 1), // column spur
+            Seg(1, 0, 0, 1000, 0, 1, 0),
+            Seg(10, 1600, 500, 1600, 3000, 0, 1), // column past host end
             Seg(2, 4000, 0, 4000, 3000, 0, 1),
             Seg(3, 4000, 3000, 0, 3000, -1, 0),
             Seg(4, 0, 3000, 0, 0, 0, -1)
