@@ -33,6 +33,7 @@ public static class PerimeterElementFinder
     private sealed record FloodClassificationResult(
         HashSet<ElementId> Candidates,
         Dictionary<ElementId, int> WallOutsideSides,
+        HashSet<ElementId> WallBothSidesOutside,
         int Rejected,
         int ColumnRejected);
 
@@ -53,8 +54,8 @@ public static class PerimeterElementFinder
         FloodClassificationResult flood = CollectFloodCandidates(footprints, grid, logger);
         HashSet<ElementId> candidates = flood.Candidates;
         List<Element> perimeter = [.. elements.Where(element => candidates.Contains(element.Id))];
-        IReadOnlyList<WallContourSourceSegment> wallSegments = CollectWallContourSegments(footprints, candidates, flood.WallOutsideSides, grid);
-        IReadOnlyList<WallContourSourceSegment> columnAxisSegments = CollectColumnAxisSegments(elements, candidates, grid, logger);
+        IReadOnlyList<WallContourSourceSegment> wallSegments = CollectWallContourSegments(footprints, candidates, flood.WallOutsideSides, flood.WallBothSidesOutside, grid);
+        IReadOnlyList<WallContourSourceSegment> columnAxisSegments = CollectColumnAxisSegments(elements, candidates, logger);
 
         // Merge коллинеарных участков перенесён в PerimeterContour — здесь только сырые оси.
         LogFloodGrid(grid, logger);
@@ -260,6 +261,7 @@ public static class PerimeterElementFinder
 
         int rejected = 0;
         var wallOutsideSides = new Dictionary<ElementId, int>();
+        var wallBothSidesOutside = new HashSet<ElementId>();
 
         foreach (KeyValuePair<ElementId, FacadeEvidence> pair in evidence)
         {
@@ -274,6 +276,7 @@ public static class PerimeterElementFinder
 
                 if (plusExposed && minusExposed)
                 {
+                    _ = wallBothSidesOutside.Add(pair.Key);
                     logger?.LogWarning(
                         "Flood leak suspect: wall {ElementId} both sides outside (plus={Plus:F0} мм, minus={Minus:F0} мм, axis={Axis:F0} мм)",
                         GetRawElementId(pair.Key),
@@ -299,7 +302,7 @@ public static class PerimeterElementFinder
             }
         }
 
-        return new FloodClassificationResult(candidates, wallOutsideSides, rejected, columnRejected);
+        return new FloodClassificationResult(candidates, wallOutsideSides, wallBothSidesOutside, rejected, columnRejected);
     }
 
     /// <summary>DBG-диагностика отсечённых стен: метрики plus/minus/axis и не пройденный порог.</summary>
@@ -322,17 +325,18 @@ public static class PerimeterElementFinder
     private static bool IsExposedEnough(double outside, double extent) => outside >= Math.Min(_minFacadeLength, extent);
 
     /// <summary>
-    /// Осевые участки стен, обрезанные по наружным интервалам flood: стена, оба конца которой
-    /// смотрят наружу, а середина уходит вглубь здания (axis ≫ PerimeterCollinearGapMm), не должна
-    /// попадать в контур одной длинной осью, прорезающей здание. Полоса «снаружи» локализована
-    /// <see cref="GridFloodFill.OutsideIntervals"/> по сохранённой стороне (wallOutsideSides);
-    /// подсегменты короче <see cref="DimensionThresholds.PerimeterMinFacadeLengthMm"/> отбрасываются
-    /// (продукт дискретности flood у торцов). Merge коллинеарных соседей выполнит PerimeterContour.
+    /// Осевые участки стен. Стена, у которой flood видит «наружу» с обеих сторон (both sides outside,
+    /// лог WRN «Flood leak suspect»), может пересекать здание (оба конца на периметре, середина внутри):
+    /// её полная ось прорезала бы контур. Для таких стен ось обрезается по наружным интервалам
+    /// <see cref="GridFloodFill.OutsideIntervals"/>; подсегменты &lt; <see cref="DimensionThresholds.PerimeterMinFacadeLengthMm"/>
+    /// отбрасываются. Обычные фасадные стены (одна сторона наружная) идут полной осью — их концы
+    /// нужны для сопряжения углов, и интерьерной линии они не создают.
     /// </summary>
     private static IReadOnlyList<WallContourSourceSegment> CollectWallContourSegments(
         IReadOnlyList<Footprint> footprints,
         HashSet<ElementId> perimeterIds,
         IReadOnlyDictionary<ElementId, int> wallOutsideSides,
+        HashSet<ElementId> wallBothSidesOutside,
         GridFloodFill grid)
     {
         var segments = new List<WallContourSourceSegment>();
@@ -356,6 +360,15 @@ public static class PerimeterElementFinder
             }
 
             var direction = new TopologyPoint(dx / length, dy / length);
+
+            // Only both-sides-outside walls can span the building; others use the full axis.
+            if (!wallBothSidesOutside.Contains(footprint.Element.Id))
+            {
+                var start = new TopologyPoint(footprint.Start.X, footprint.Start.Y);
+                var end = new TopologyPoint(footprint.End.X, footprint.End.Y);
+                segments.Add(new WallContourSourceSegment(GetRawElementId(footprint.Element.Id), start, end, direction));
+                continue;
+            }
 
             foreach ((double from, double to) in grid.OutsideIntervals(footprint.Start, footprint.End, footprint.HalfWidth, sideSign))
             {
@@ -381,7 +394,6 @@ public static class PerimeterElementFinder
     private static IReadOnlyList<WallContourSourceSegment> CollectColumnAxisSegments(
         IList<Element> elements,
         HashSet<ElementId> perimeterIds,
-        GridFloodFill grid,
         ILogger? logger)
     {
         var segments = new List<WallContourSourceSegment>();
@@ -411,24 +423,7 @@ public static class PerimeterElementFinder
             double dy = end.Y - start.Y;
             double length = Math.Sqrt((dx * dx) + (dy * dy));
             var direction = new TopologyPoint(dx / length, dy / length);
-
-            // Колонна не имеет сохранённой «наружной стороны» (для стен это wallOutsideSides);
-            // берём union plus∪minus (sideSign=0), чтобы любая наружная грань дала подсегмент.
-            foreach ((double from, double to) in grid.OutsideIntervals(
-                         new XYZ(start.X, start.Y, 0),
-                         new XYZ(end.X, end.Y, 0),
-                         halfWidthFt: 0,
-                         sideSign: 0))
-            {
-                if (to - from < _minFacadeLength)
-                {
-                    continue;
-                }
-
-                var segStart = new TopologyPoint(start.X + (direction.X * from), start.Y + (direction.Y * from));
-                var segEnd = new TopologyPoint(start.X + (direction.X * to), start.Y + (direction.Y * to));
-                segments.Add(new WallContourSourceSegment(GetRawElementId(column.Id), segStart, segEnd, direction));
-            }
+            segments.Add(new WallContourSourceSegment(GetRawElementId(column.Id), start, end, direction));
         }
 
         return segments;
