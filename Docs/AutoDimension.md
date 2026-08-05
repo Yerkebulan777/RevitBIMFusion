@@ -52,7 +52,8 @@ Ribbon **Auto Dimension** → `AutoDimensiondHandler` → `PlanDimensionCoordina
 зазор вдоль оси ≤ `ContourCollinearGapMm` — мост через колонну); boxing идёт **до** merge, поэтому
 стороны угловой дуги сливаются с коллинеарными примыкающими стенами. Далее `WallContourRayCloser`:
 ориентация → сопряжение углов (поворот [30°, 150°] при
-`|sin| ≥ ContourMinTurnSin`, точка в ±`ContourRayMaxExtensionMm`) → валидные рёбра. Валидные стороны — чёрные; висящие
+`|sin| ≥ ContourMinTurnSin`, точка в ±`ContourRayMaxExtensionMm`) → валидные рёбра. Валидные стороны
+смещаются наружу на `PerimeterOffsetMm` от осей (`PerimeterContourOffset`); висящие
 исходные оси — красные (диагностика разрыва). Если основной closer не замкнул контур, сначала `TryStitch` по **прямым чёрным** осям
 с порогом `ContourFacadeExtendMaxMm` (разрыв у дуги), затем обычный tip-stitch с
 `ContourRayMaxExtensionMm`. Красная диагностика не рисуется для осей колонн и для
@@ -193,8 +194,12 @@ debug-контур (шаг 1c) — merge + `WallContourRayCloser` по осям 
    tip midpoint или пересечение осей в ±ray). Успех подменяет рёбра (Hang пустые).
 5. `PerimeterContour` переводит рёбра в Revit `Line` (параллельность стене, пределы
    координат, `ShortCurveTolerance`); оси висящих участков — отдельно, **без** колонн и дуг.
-6. Рисует каждую `DetailLine` в **отдельной** `SubTransaction`: валидные — чёрные, висящие оси —
-   красные. Ошибка одной стороны не откатывает уже нарисованные.
+6. `PerimeterContourOffset.Apply` — чёрные стороны: `OrderContiguousComponents` (стык ≤
+   `EndpointGapMm`) → цикл (≥3) / цепочка (≥2) смещаются наружу на `PerimeterOffsetMm`
+   (`CreateOffset` + углы через пересечение опорных прямых); одиночки без офсета. Знак:
+   замкнутый `CurveLoop.IsCounterclockwise`, иначе «дальше от центроида».
+7. Рисует каждую `DetailLine` в **отдельной** `SubTransaction`: офсетнутые валидные — чёрные,
+   висящие оси — красные. Ошибка одной стороны не откатывает уже нарисованные.
 
 Слияние коллинеарных (Δperp ≤ `ContourCollinearPerpMm`, зазор оси ≤ `ContourCollinearGapMm`)
 выполняется в `PerimeterElementFinder` для стен и осей колонн до передачи в builder.
@@ -350,7 +355,8 @@ debug-контур (шаг 1c) — merge + `WallContourRayCloser` по осям 
 | `PerimeterGridMarginMm` | 1000 мм | запас flood-сетки за габаритом плана |
 | `PerimeterGridCellMm` | 100 мм | flood-сетка; задаёт минимальный различимый выступ (≈2 ячейки) |
 | `PerimeterMinFacadeLengthMm` | 300 мм | min наружная длина оси (ось короче — целиком) |
-| `EndpointGapMm` | 200 мм | удлинение отладочной линии помещения с каждого конца |
+| `PerimeterOffsetMm` | 1000 мм | отступ чёрного debug-контура наружу от осевых сторон (1c) |
+| `EndpointGapMm` | 200 мм | стык компонент контура / удлинение отладочной линии помещения |
 | `ContourCollinearPerpMm` | 500 мм | Δperp при слиянии коллинеарных осевых участков; natural-gap углов; tip interior / spur tip (не полоса торца conjugacy) |
 | `ContourCollinearGapMm` | 1500 мм | max зазор вдоль оси при слиянии коллинеарных (разрыв у колонны) |
 | `ContourRayMaxExtensionMm` | 1500 мм | max удлинение/обрезка сегмента до точки сопряжения с соседом |

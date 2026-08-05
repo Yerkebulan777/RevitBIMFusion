@@ -298,4 +298,38 @@ public sealed class PlanarMathTests
     {
         Assert.Throws<ArgumentNullException>(() => PlanarMath.OrderContiguousSegments(null!));
     }
+
+    /// <summary>OrderContiguousComponents: квадрат → одна компонента из 4 сторон.</summary>
+    [Fact]
+    public void OrderContiguousComponents_ClosedSquare_ReturnsOneComponentOfFour()
+    {
+        List<PlanarSegment> segments =
+        [
+            new(new TopologyPoint(0, 0), new TopologyPoint(10, 0)),
+            new(new TopologyPoint(10, 10), new TopologyPoint(0, 10)),
+            new(new TopologyPoint(10, 0), new TopologyPoint(10, 10)),
+            new(new TopologyPoint(0, 10), new TopologyPoint(0, 0))
+        ];
+
+        List<List<ContiguousSegmentPlacement>> components = PlanarMath.OrderContiguousComponents(segments, maxEndpointGap: 1e-6);
+
+        Assert.Single(components);
+        Assert.Equal(4, components[0].Count);
+    }
+
+    /// <summary>OrderContiguousComponents: два далёких отрезка при малом gap → две компоненты.</summary>
+    [Fact]
+    public void OrderContiguousComponents_DisjointSegmentsWithGap_ReturnsTwoComponents()
+    {
+        List<PlanarSegment> segments =
+        [
+            new(new TopologyPoint(0, 0), new TopologyPoint(10, 0)),
+            new(new TopologyPoint(1000, 0), new TopologyPoint(1010, 0))
+        ];
+
+        List<List<ContiguousSegmentPlacement>> components = PlanarMath.OrderContiguousComponents(segments, maxEndpointGap: 1.0);
+
+        Assert.Equal(2, components.Count);
+        Assert.All(components, static component => Assert.Single(component));
+    }
 }

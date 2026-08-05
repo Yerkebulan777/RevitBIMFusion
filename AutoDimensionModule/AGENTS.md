@@ -28,7 +28,9 @@ Ribbon: exterior perimeter selection + debug lines for perimeter and rooms on ac
 
 | `Services/PerimeterContour.cs` | Контур периметра, одна точка входа: boxing дуг → merge коллинеарных → сопряжение углов → Revit `Line` (шаг 1c). Пороги контура — приватный record, единственное место перевода мм→фут |
 
-| `Services/PerimeterDimensionService.cs` | Поочерёдная отрисовка: валидные стороны (чёрный) + висящие оси (красный, 1c). Тонкая оболочка над `PerimeterContour` |
+| `Services/PerimeterContourOffset.cs` | Офсет чёрного контура наружу на `PerimeterOffsetMm` (компоненты → CreateOffset + углы) |
+
+| `Services/PerimeterDimensionService.cs` | Поочерёдная отрисовка: офсетнутые валидные стороны (чёрный) + висящие оси (красный, 1c). Тонкая оболочка над `PerimeterContour` + `PerimeterContourOffset` |
 
 | `Services/RoomBoundaryCollector.cs` | Rooms + IFC finish + merge (2a–2b orchestration) |
 
