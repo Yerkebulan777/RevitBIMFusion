@@ -12,11 +12,15 @@ namespace AutoDimensionModule.Services;
 /// </summary>
 public static class RoomBoundingFilter
 {
-    private static readonly double _minWidthFoot = UnitManager.MmToFoot(DimensionThresholds.RoomBoundingWallMinWidthMm);
+    private static readonly double _offBelowWidthFoot =
+        UnitManager.MmToFoot(DimensionThresholds.RoomBoundingWallMinWidthMm);
+
+    private static readonly double _onFromWidthFoot =
+        UnitManager.MmToFoot(DimensionThresholds.RoomBoundingWallOnMinWidthMm);
 
     /// <summary>
     /// Меняет WALL_ATTR_ROOM_BOUNDING по толщине. Возвращает число изменённых стен.
-    /// ЭТО ДЕБАГ при RELASE НАДО Транзакцию откатить после получения границ помещения.  
+    /// ЭТО ДЕБАГ при RELASE НАДО Транзакцию откатить после получения границ помещения.
     /// </summary>
     public static void Apply(IEnumerable<Element> elements, Document doc, ILogger? logger = null)
     {
@@ -25,7 +29,6 @@ public static class RoomBoundingFilter
         int curtain = 0;
         int grouped = 0;
         int insulation = 0;
-        int exactThreshold = 0;
 
         int changed = 0;
 
@@ -52,28 +55,25 @@ public static class RoomBoundingFilter
 
                     if (param is not null)
                     {
-                        bool want = false; // true — включить, false — выключить
+                        bool? want = null;
 
                         if (WallInsulationHelper.IsInsulationWall(wall))
                         {
                             want = true;
                             insulation++;
                         }
-                        else if (Math.Abs(wall.Width - _minWidthFoot) < 0)
+                        else if (wall.Width < _offBelowWidthFoot)
                         {
-                            exactThreshold++;
+                            want = false;
+                            thin++;
                         }
-                        else if (wall.Width > _minWidthFoot)
+                        else if (wall.Width >= _onFromWidthFoot)
                         {
                             want = true;
                             thick++;
                         }
-                        else
-                        {
-                            thin++;
-                        }
 
-                        if (param.Set(want ? 1 : 0))
+                        if (want is not null && param.Set(want.Value ? 1 : 0))
                         {
                             changed++;
                         }
@@ -89,15 +89,14 @@ public static class RoomBoundingFilter
         }, logger);
 
         logger?.LogInformation(
-            "Шаг 1.5: Room Bounding — изменено {Changed} (толстых {Thick} > {MinMm} мм, тонких {Thin}, " +
-            "утеплитель {Insulation}, ≈порог {ExactThreshold} skip), витражей {Curtain} (skip), " +
-            "в группах {Grouped} (skip)",
+            "Шаг 1.5: Room Bounding — изменено {Changed} (толстых {Thick} ≥ {OnMm} мм, тонких {Thin} < {OffMm} мм, " +
+            "утеплитель {Insulation}), витражей {Curtain} (skip), в группах {Grouped} (skip)",
             changed,
             thick,
-            DimensionThresholds.RoomBoundingWallMinWidthMm,
+            DimensionThresholds.RoomBoundingWallOnMinWidthMm,
             thin,
+            DimensionThresholds.RoomBoundingWallMinWidthMm,
             insulation,
-            exactThreshold,
             curtain,
             grouped);
     }

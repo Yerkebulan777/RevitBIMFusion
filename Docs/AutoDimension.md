@@ -61,8 +61,8 @@ SourceId с ≥2 merged-сегментами (тесселяция дуги).
 ### 4. Подготовить стены для расчёта помещений (шаг 1.5)
 
 Прежде чем искать помещения, плагин один раз проходит по всем стенам и настраивает у них параметр Revit
-«**Room Bounding**» (влияет ли стена на границы и площадь помещений): толстые стены (от 100 мм) —
-включает, тонкие (до 100 мм) — выключает, а стены с утеплителем (специальный слой в составе стены)
+«**Room Bounding**» (влияет ли стена на границы и площадь помещений): стены от 100 мм —
+включает, тоньше 50 мм — выключает, а стены с утеплителем (специальный слой в составе стены)
 всегда оставляет включёнными, даже если сама стена тонкая. Это единственный шаг во всём алгоритме, где
 плагин реально меняет модель, а не только рисует отладочные линии.
 
@@ -215,9 +215,8 @@ debug-контур (шаг 1c) — merge + `WallContourRayCloser` по осям 
 | 1 | `WallType.Kind == Curtain` | не трогать |
 | 2 | стена в Model Group (`GroupId` ≠ Invalid) | не трогать (иначе Ungroup) |
 | 3 | **Утеплитель** | **on** |
-| 4 | `Width` ≈ 100 мм (±0.5 мм) | не трогать |
-| 5 | `Width` < 100 мм | **off** |
-| 6 | `Width` > 100 мм | **on** |
+| 4 | `Width` < 50 мм | **off** |
+| 5 | `Width` ≥ 100 мм | **on** |
 
 ### Утеплитель — `WallInsulationHelper.IsInsulationWall`
 
@@ -277,7 +276,7 @@ debug-контур (шаг 1c) — merge + `WallContourRayCloser` по осям 
 если утеплитель                          → ОСТАВИТЬ   (keptInsulation)
 иначе если длина < 100 мм                → отбросить  (short)
 иначе если Wall + IsHidden(view)
-         + Width < 100 мм                → отбросить  (hiddenThin)
+         + Width < 50 мм                 → отбросить  (hiddenThin)
 иначе если Area < 10 м²
          и BoundaryElementId есть
          у другого Room на уровне
@@ -358,8 +357,8 @@ debug-контур (шаг 1c) — merge + `WallContourRayCloser` по осям 
 | `ContourParallelToleranceDeg` | 3° | max отклонение стороны контура от направления оси стены |
 | `ContourParallelStubMaxDeg` | 10° | max угол для отсечения короткой хорды дуги, параллельной более длинному участку |
 | `ColumnAxisMinAspectRatio` | 2 | min max/min XY FamilySymbol колонны для debug-оси (шаг 1c); кэш на тип; не world-AABB |
-| `RoomBoundingWallMinWidthMm` | 100 мм | Room Bounding / `hiddenThin` |
-| `WallWidthEqualityToleranceMm` | 0.5 мм | допуск ветки «≈ — не трогать» (1.5) |
+| `RoomBoundingWallMinWidthMm` | 50 мм | Room Bounding off / `hiddenThin` |
+| `RoomBoundingWallOnMinWidthMm` | 100 мм | Room Bounding on |
 | `InsulationWallMinWidthMm` / `Max` | 50 / 150 мм | окно толщины утеплителя |
 | `FinishBoundaryMergeMm` | 100 мм | merge finish-границ + Δperp/gap offset (per-room 2c и cross-room 2c') |
 | `ElementMatchToleranceMm` | 300 мм | IFC ↔ BoundarySegment |
