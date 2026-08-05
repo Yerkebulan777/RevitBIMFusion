@@ -58,6 +58,7 @@ public static class WallContourRayCloser
         EdgeBuildResult built = BuildEdges(
             withoutSpurs,
             corners,
+            maxExtension,
             naturalGap,
             tolerance,
             minTurnSin,
@@ -230,6 +231,7 @@ public static class WallContourRayCloser
     private static EdgeBuildResult BuildEdges(
         IReadOnlyList<OrientedSegment> segments,
         CornerParams corners,
+        double maxExtension,
         double naturalGap,
         double tolerance,
         double minTurnSin,
@@ -280,12 +282,12 @@ public static class WallContourRayCloser
 
             if (start is null)
             {
-                hangs.Add(Hang(segment, isStart: true, segments, index, minTurnSin));
+                hangs.Add(Hang(segment, isStart: true, segments, index, maxExtension, minTurnSin));
             }
 
             if (end is null)
             {
-                hangs.Add(Hang(segment, isStart: false, segments, index, minTurnSin));
+                hangs.Add(Hang(segment, isStart: false, segments, index, maxExtension, minTurnSin));
             }
 
             if (start is null || end is null || end.Value - start.Value <= tolerance)
@@ -654,24 +656,96 @@ public static class WallContourRayCloser
         bool isStart,
         IReadOnlyList<OrientedSegment> segments,
         int index,
+        double maxExtension,
         double minTurnSin)
     {
         TopologyPoint tip = isStart ? segment.Start : segment.End;
+        (OrientedSegment? nearest, double distance) = FindNearestNonParallel(tip, segment, segments, index, minTurnSin);
+
+        if (nearest is null)
+        {
+            return new WallContourHangInfo(
+                segment.Source.SourceId,
+                tip,
+                isStart,
+                double.PositiveInfinity,
+                NearestNonParallelSourceId: 0,
+                WallContourHangRejectKind.NoNonParallel,
+                SelfAlong: null,
+                OtherAlong: null,
+                OtherLength: null);
+        }
+
+        (WallContourHangRejectKind kind, double? selfAlong, double? otherAlong) =
+            DiagnoseConjugacyReject(segment, nearest, maxExtension);
+
         return new WallContourHangInfo(
             segment.Source.SourceId,
             tip,
             isStart,
-            NearestNonParallelLineDistance(tip, segment, segments, index, minTurnSin));
+            distance,
+            nearest.Source.SourceId,
+            kind,
+            selfAlong,
+            otherAlong,
+            nearest.Length);
     }
 
-    private static double NearestNonParallelLineDistance(
+    /// <summary>
+    /// Почему пара self×other не даёт угол: band / торец / нет hit — те же проверки, что ConjugateAllPairs.
+    /// </summary>
+    private static (WallContourHangRejectKind Kind, double? SelfAlong, double? OtherAlong) DiagnoseConjugacyReject(
+        OrientedSegment self,
+        OrientedSegment other,
+        double maxExtension)
+    {
+        TopologyPoint? hit = PlanarMath.LineIntersection(
+            self.Start,
+            self.Vector,
+            other.Start,
+            other.Vector,
+            ParallelEpsilon);
+
+        if (hit is null)
+        {
+            return (WallContourHangRejectKind.NoIntersection, null, null);
+        }
+
+        double onSelf = (hit.Value - self.Start).Dot(self.Direction);
+        double onOther = (hit.Value - other.Start).Dot(other.Direction);
+
+        if (!PlanarMath.IsWithinSegmentBand(onSelf, self.Length, maxExtension))
+        {
+            return (WallContourHangRejectKind.SelfOutsideBand, onSelf, onOther);
+        }
+
+        if (!PlanarMath.IsWithinSegmentBand(onOther, other.Length, maxExtension))
+        {
+            return (WallContourHangRejectKind.OtherOutsideBand, onSelf, onOther);
+        }
+
+        if (!PlanarMath.IsNearEndpoint(onSelf, self.Length, maxExtension))
+        {
+            return (WallContourHangRejectKind.SelfNotEndpoint, onSelf, onOther);
+        }
+
+        if (!PlanarMath.IsNearEndpoint(onOther, other.Length, maxExtension))
+        {
+            return (WallContourHangRejectKind.OtherNotEndpoint, onSelf, onOther);
+        }
+
+        return (WallContourHangRejectKind.ValidButUnassigned, onSelf, onOther);
+    }
+
+    private static (OrientedSegment? Nearest, double Distance) FindNearestNonParallel(
         TopologyPoint point,
         OrientedSegment self,
         IReadOnlyList<OrientedSegment> segments,
         int selfIndex,
         double minTurnSin)
     {
-        double nearest = double.PositiveInfinity;
+        OrientedSegment? nearest = null;
+        double nearestDistance = double.PositiveInfinity;
 
         for (int index = 0; index < segments.Count; index++)
         {
@@ -687,12 +761,16 @@ public static class WallContourRayCloser
                 continue;
             }
 
-            nearest = Math.Min(
-                nearest,
-                PlanarMath.DistanceToLine(point, other.Start, other.Direction));
+            double distance = PlanarMath.DistanceToLine(point, other.Start, other.Direction);
+
+            if (distance < nearestDistance)
+            {
+                nearestDistance = distance;
+                nearest = other;
+            }
         }
 
-        return nearest;
+        return (nearest, nearestDistance);
     }
 
     private static void Accumulate(

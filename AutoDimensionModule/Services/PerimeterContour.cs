@@ -262,16 +262,57 @@ internal static class PerimeterContour
 
         foreach (WallContourHangInfo info in hangs)
         {
+            string reject = FormatHangReject(info);
+            double distanceMm = double.IsPositiveInfinity(info.NearestNonParallelDistance)
+                ? double.NaN
+                : UnitManager.FootToMm(info.NearestNonParallelDistance);
+
+            if (info.NearestNonParallelSourceId == 0)
+            {
+                logger.LogWarning(
+                    "Контур периметра: висящий {End} стены {ElementId} ({X:F0},{Y:F0}) мм — {Reject} — красная диагностика",
+                    info.IsStartEnd ? "start" : "end",
+                    info.SourceId,
+                    UnitManager.FootToMm(info.EndPoint.X),
+                    UnitManager.FootToMm(info.EndPoint.Y),
+                    reject);
+                continue;
+            }
+
             logger.LogWarning(
-                "Контур периметра: висящий {End} стены {ElementId} ({X:F0},{Y:F0}) мм, ближайшая непараллельная на {Distance:F0} мм — красная диагностика",
+                "Контур периметра: висящий {End} стены {ElementId} ({X:F0},{Y:F0}) мм, ближайшая непараллельная стена {NeighborId} на {Distance:F0} мм — {Reject} — красная диагностика",
                 info.IsStartEnd ? "start" : "end",
                 info.SourceId,
                 UnitManager.FootToMm(info.EndPoint.X),
                 UnitManager.FootToMm(info.EndPoint.Y),
-                double.IsPositiveInfinity(info.NearestNonParallelDistance)
-                    ? double.NaN
-                    : UnitManager.FootToMm(info.NearestNonParallelDistance));
+                info.NearestNonParallelSourceId,
+                distanceMm,
+                reject);
         }
+    }
+
+    private static string FormatHangReject(WallContourHangInfo info)
+    {
+        double? selfMm = info.SelfAlong is null ? null : UnitManager.FootToMm(info.SelfAlong.Value);
+        double? otherMm = info.OtherAlong is null ? null : UnitManager.FootToMm(info.OtherAlong.Value);
+        double? otherLenMm = info.OtherLength is null ? null : UnitManager.FootToMm(info.OtherLength.Value);
+
+        return info.RejectKind switch
+        {
+            WallContourHangRejectKind.NoNonParallel => "нет непараллельной оси (|sin|)",
+            WallContourHangRejectKind.NoIntersection => "нет пересечения прямых",
+            WallContourHangRejectKind.SelfOutsideBand =>
+                $"вне band своей оси (param={selfMm:F0} мм)",
+            WallContourHangRejectKind.OtherOutsideBand =>
+                $"вне band чужой оси (param={otherMm:F0} мм, L={otherLenMm:F0} мм)",
+            WallContourHangRejectKind.SelfNotEndpoint =>
+                $"не торец своей оси (param={selfMm:F0} мм)",
+            WallContourHangRejectKind.OtherNotEndpoint =>
+                $"mid чужой оси (param={otherMm:F0} мм, L={otherLenMm:F0} мм)",
+            WallContourHangRejectKind.ValidButUnassigned =>
+                $"угол валиден, но не назначен (self={selfMm:F0}, other={otherMm:F0} мм)",
+            _ => info.RejectKind.ToString()
+        };
     }
 
     /// <summary>

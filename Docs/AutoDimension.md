@@ -397,7 +397,7 @@ Runtime: pad колонн = `PerimeterGridCellMm`; вес красного ко�
 | Стена не попала в периметр | DBG `Шаг 0/1: стена {Id} пропущена до flood` — нет в сборе вида / нет оси; иначе DBG `Flood rejected wall {Id}` |
 | Лишние interior / протечка flood | WRN `Flood leak suspect: wall … both sides outside`; INF `Flood grid: … outside/open=%` (высокий % + both sides) |
 | Красный контур не нарисован | шаг 1c: 0 валидных сторон после лучей / все стороны отклонены Revit |
-| Частичный / красный контур | чёрные = валидные стороны; красные = висящие оси фасада (WRN `красная диагностика`); interior spur → `Dropped`, не красным |
+| Частичный / красный контур | чёрные = валидные стороны; красные = висящие оси фасада (WRN: id соседа + отказ `mid`/`band`/`sin`); interior spur → `Dropped`, не красным |
 | Разрыв контура 500–ray мм | conjugacy endpoint band / spur L (не только flood) |
 | `Шаг 2a: помещений=0` | нет Room на `GenLevel` / `Area == 0` |
 | Мало room-линий | лог 2b: `short` / `hiddenThin` / `sharedSmall` / `keptInsulation` |
