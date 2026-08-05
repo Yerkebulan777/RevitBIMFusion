@@ -19,14 +19,18 @@ public static class DimensionThresholds
     /// Минимальная длина стены, смотрящая наружу по данным flood-fill, для попадания в периметр.
     /// Стены короче порога проверяются целиком (нужна вся длина).
     /// </summary>
-    public const double PerimeterMinFacadeLengthMm = 500.0;
+    // ВРЕМЕННЫЙ ЗОНД (П-образный план): 500 → 300 (= PerimeterGridCellMm).
+    // Вместе с PerimeterFacadeRatio = 0 вырождает IsExposedEnough в «растр увидел хоть одну ячейку».
+    // Откат: 500.0 и 0.5.
+    public const double PerimeterMinFacadeLengthMm = 300.0;
 
     /// <summary>
     /// Минимальная ДОЛЯ длины оси стены, открытая наружу, для осей длиннее PerimeterMinFacadeLengthMm.
     /// Фасадная стена открыта почти целиком; внутренняя у локальной протечки/ниши набирает
     /// абсолютный порог 500 мм малой долей длинной оси — и отсекается этим долевым порогом.
     /// </summary>
-    public const double PerimeterFacadeRatio = 0.5;
+    // ВРЕМЕННЫЙ ЗОНД (П-образный план): 0.5 → 0.0 — долевой тест отключён. Откат: 0.5.
+    public const double PerimeterFacadeRatio = 0.0;
 
     // ── Шаг 1b — кластеры коллинеарных стен периметра ──────────────────────
 
