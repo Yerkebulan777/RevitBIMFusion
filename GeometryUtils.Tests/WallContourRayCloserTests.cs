@@ -491,6 +491,41 @@ public sealed class WallContourRayCloserTests
         Assert.Contains(result.Hangs, h => h.SourceId == 1 && h.IsStartEnd);
     }
 
+    /// <summary>
+    /// Пологий излом контура: два участка сходятся торец-в-торец, но поворот меньше
+    /// <c>MinTurnSin</c> — conjugacy их не берёт (почти параллельны), merge тоже (не коллинеарны).
+    /// Совпавшие торцы — вершина контура, а не разрыв: bridge обязан закрыть оба.
+    /// (Дуговая стена 5263949 TEST_AR2_M3: касательная сторона дуги и примыкающая стена 5263947
+    /// висли в общей точке (0,−3151) — сторона дуги не рисовалась вовсе.)
+    /// </summary>
+    [Fact]
+    public void Close_ShallowBendAtSharedTip_BridgeClosesBothTips()
+    {
+        // Прямоугольник 10×8 м, левая сторона сломана в (500,4000) на 14° — |sin| ≈ 0.246 < 0.5.
+        List<WallContourSourceSegment> segments =
+        [
+            Seg(1, 0, 0, 10000, 0, 1, 0),
+            Seg(2, 10000, 0, 10000, 8000, 0, 1),
+            Seg(3, 10000, 8000, 0, 8000, -1, 0),
+            Seg(4, 0, 8000, 500, 4000, 0.124, -0.992),
+            Seg(5, 500, 4000, 0, 0, -0.124, -0.992)
+        ];
+
+        WallContourBuildResult result = WallContourRayCloser.Close(
+            segments, MaxExtension, NaturalGap, Tolerance, MinTurnSin, MaxParallelStubSin, MaxParallelStubPerp);
+
+        Assert.Empty(result.Hangs);
+        Assert.Equal(5, result.Edges.Count);
+
+        // Вершина излома сохранена: обе стороны доведены до общего торца.
+        WallContourEdge upper = Assert.Single(result.Edges, e => e.SourceId == 4);
+        WallContourEdge lower = Assert.Single(result.Edges, e => e.SourceId == 5);
+        Assert.Equal(500, upper.End.X, 3);
+        Assert.Equal(4000, upper.End.Y, 3);
+        Assert.Equal(500, lower.Start.X, 3);
+        Assert.Equal(4000, lower.Start.Y, 3);
+    }
+
     private static TopologyPoint NearestEndpoint(WallContourEdge edge, TopologyPoint reference) =>
         (edge.Start - reference).Length <= (edge.End - reference).Length ? edge.Start : edge.End;
 

@@ -55,7 +55,7 @@ public static class WallContourRayCloser
         }
 
         CornerParams corners = ConjugateAllPairs(withoutSpurs, maxExtension, minTurnSin);
-        corners = BridgeHangTips(withoutSpurs, corners, maxExtension, minTurnSin);
+        corners = BridgeHangTips(withoutSpurs, corners, maxExtension, minTurnSin, naturalGap);
         EdgeBuildResult built = BuildEdges(
             withoutSpurs,
             corners,
@@ -186,11 +186,17 @@ public static class WallContourRayCloser
     /// Жадный tip↔tip bridge для пар висящих tip в пределах maxExtension, где line-intersection не закрыл угол.
     /// Пара допустима только если оба tip ещё без угла (null startParam/endParam).
     /// </summary>
+    /// <param name="coincidentTip">
+    /// Зазор, при котором торцы считаются совпавшими. Такая пара мостится и при повороте меньше
+    /// minTurnSin: пологий излом (касательная сторона дуги ↔ примыкающая стена) — вершина контура,
+    /// а не разрыв фасада. Merge её не берёт (оси не коллинеарны), conjugacy — тоже (почти параллельны).
+    /// </param>
     private static CornerParams BridgeHangTips(
         IReadOnlyList<OrientedSegment> segments,
         CornerParams corners,
         double maxExtension,
-        double minTurnSin)
+        double minTurnSin,
+        double coincidentTip)
     {
         int count = segments.Count;
         double?[] startParam = (double?[])corners.StartParam.Clone();
@@ -227,15 +233,16 @@ public static class WallContourRayCloser
 
                 OrientedSegment left = segments[segA];
                 OrientedSegment right = segments[segB];
+                double distance = (pointA - pointB).Length;
 
-                if (Math.Abs(left.Direction.Cross(right.Direction)) < minTurnSin)
+                if (distance > maxExtension)
                 {
                     continue;
                 }
 
-                double distance = (pointA - pointB).Length;
-
-                if (distance > maxExtension)
+                // Почти параллельные оси мостятся только по совпавшим торцам: разрыв фасада между
+                // ними — не угол, а вершина пологого излома существует только там, где торцы сошлись.
+                if (Math.Abs(left.Direction.Cross(right.Direction)) < minTurnSin && distance > coincidentTip)
                 {
                     continue;
                 }
