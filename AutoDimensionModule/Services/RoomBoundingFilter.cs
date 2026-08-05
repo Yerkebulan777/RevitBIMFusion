@@ -8,7 +8,7 @@ namespace AutoDimensionModule.Services;
 /// <summary>
 /// Шаг 1.5: фильтрация Room Bounding стен по толщине до просчёта границ помещений.
 /// Утеплитель (<see cref="WallInsulationHelper"/>) — всегда on.
-/// Витражи (WallKind.Curtain) не трогаются.
+/// Витражи (WallKind.Curtain) и стены в Model Group не трогаются.
 /// </summary>
 public static class RoomBoundingFilter
 {
@@ -23,6 +23,7 @@ public static class RoomBoundingFilter
         int thick = 0;
         int thin = 0;
         int curtain = 0;
+        int grouped = 0;
         int insulation = 0;
         int exactThreshold = 0;
 
@@ -37,6 +38,13 @@ public static class RoomBoundingFilter
                     if (wall.WallType?.Kind == WallKind.Curtain)
                     {
                         curtain++;
+                        continue;
+                    }
+
+                    // Изменение члена группы вне Edit Group → Revit предлагает Ungroup.
+                    if (wall.GroupId != ElementId.InvalidElementId)
+                    {
+                        grouped++;
                         continue;
                     }
 
@@ -82,13 +90,15 @@ public static class RoomBoundingFilter
 
         logger?.LogInformation(
             "Шаг 1.5: Room Bounding — изменено {Changed} (толстых {Thick} > {MinMm} мм, тонких {Thin}, " +
-            "утеплитель {Insulation}, ≈порог {ExactThreshold} skip), витражей {Curtain} (skip)",
+            "утеплитель {Insulation}, ≈порог {ExactThreshold} skip), витражей {Curtain} (skip), " +
+            "в группах {Grouped} (skip)",
             changed,
             thick,
             DimensionThresholds.RoomBoundingWallMinWidthMm,
             thin,
             insulation,
             exactThreshold,
-            curtain);
+            curtain,
+            grouped);
     }
 }

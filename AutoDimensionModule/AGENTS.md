@@ -34,7 +34,7 @@ Ribbon: exterior perimeter selection + debug lines for perimeter and rooms on ac
 
 | `Services/RoomBoundaryPostFilter.cs` | Пост-фильтры после merge (short / hiddenThin / sharedSmall) |
 
-| `Services/RoomBoundingFilter.cs` | Room Bounding by wall width / утеплитель (1.5, Commit) |
+| `Services/RoomBoundingFilter.cs` | Room Bounding by wall width / утеплитель (1.5, Commit; skip grouped) |
 
 | `Services/WallInsulationHelper.cs` | Insulation (теплоизоляция / воздушный зазор) + окно 50–150 |
 

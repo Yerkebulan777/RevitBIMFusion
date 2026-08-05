@@ -212,10 +212,11 @@ debug-контур (шаг 1c) — merge + `WallContourRayCloser` по осям 
 | # | Условие | Room Bounding |
 |---|---------|---------------|
 | 1 | `WallType.Kind == Curtain` | не трогать |
-| 2 | **Утеплитель** | **on** |
-| 3 | `Width` ≈ 100 мм (±0.5 мм) | не трогать |
-| 4 | `Width` < 100 мм | **off** |
-| 5 | `Width` > 100 мм | **on** |
+| 2 | стена в Model Group (`GroupId` ≠ Invalid) | не трогать (иначе Ungroup) |
+| 3 | **Утеплитель** | **on** |
+| 4 | `Width` ≈ 100 мм (±0.5 мм) | не трогать |
+| 5 | `Width` < 100 мм | **off** |
+| 6 | `Width` > 100 мм | **on** |
 
 ### Утеплитель — `WallInsulationHelper.IsInsulationWall`
 
