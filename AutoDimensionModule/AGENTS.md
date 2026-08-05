@@ -26,7 +26,7 @@ Ribbon: exterior perimeter selection + debug lines for perimeter and rooms on ac
 
 | `Services/PerimeterFindResult.cs` | Elements + сырые оси стен (`RawWallSegments`) + оси колонн (до merge — merge в `PerimeterContour`) |
 
-| `Services/PerimeterContour.cs` | Контур периметра, одна точка входа: merge коллинеарных → сопряжение углов → Revit `Line` (шаг 1c). Пороги контура — приватный record, единственное место перевода мм→фут |
+| `Services/PerimeterContour.cs` | Контур периметра, одна точка входа: boxing дуг → merge коллинеарных → сопряжение углов → Revit `Line` (шаг 1c). Пороги контура — приватный record, единственное место перевода мм→фут |
 
 | `Services/PerimeterDimensionService.cs` | Поочерёдная отрисовка: валидные стороны (чёрный) + висящие оси (красный, 1c). Тонкая оболочка над `PerimeterContour` |
 

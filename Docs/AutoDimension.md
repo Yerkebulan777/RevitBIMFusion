@@ -42,8 +42,15 @@ Ribbon **Auto Dimension** → `AutoDimensiondHandler` → `PlanDimensionCoordina
 После flood-отбора красный контур использует только найденные стены. Во время flood-отбора для каждой стены
 сохраняется наружная сторона (для классификации). После отбора по готовым `Footprint` один раз берутся
 точки центральной линии стены и нормализованное направление оси; геометрия Revit повторно не читается.
+Дуговые стены сначала проходят `WallContourCurveBoxer`: тесселяция заменяется описанными прямыми
+сторонами — скругление угла здания (поворот касательных от `ContourMinTurnSin` до 90°) даёт острый
+угол по пересечению касательных, апсида/эркер шире 90° — полупрямоугольник (стойка по глубине
+выступа → полка по хорде → стойка), выступ ≤ `ContourCollinearPerpMm` схлопывается в хорду.
+Без этого соседние хорды тесселяции почти параллельны, не проходят `ContourMinTurnSin` как партнёры
+по углу и дуга не даёт ни одной стороны контура.
 Коллинеарные участки сливаются через `WallContourSegmentMerger` (Δperp ≤ `ContourCollinearPerpMm`,
-зазор вдоль оси ≤ `ContourCollinearGapMm` — мост через колонну). Далее `WallContourRayCloser`:
+зазор вдоль оси ≤ `ContourCollinearGapMm` — мост через колонну); boxing идёт **до** merge, поэтому
+стороны угловой дуги сливаются с коллинеарными примыкающими стенами. Далее `WallContourRayCloser`:
 ориентация → сопряжение углов (поворот [30°, 150°] при
 `|sin| ≥ ContourMinTurnSin`, точка в ±`ContourRayMaxExtensionMm`) → валидные рёбра. Валидные стороны — чёрные; висящие
 исходные оси — красные (диагностика разрыва). Если основной closer не замкнул контур, сначала `TryStitch` по **прямым чёрным** осям
@@ -172,18 +179,20 @@ debug-контур (шаг 1c) — merge + `WallContourRayCloser` по осям 
 
 1. Берёт готовые осевые участки из `PerimeterFindResult.WallContourSegments` (стены + оси вытянутых колонн, после merge); `Wall.Location`,
    тесселляция и flood-пробы повторно не вызываются.
-2. `WallContourRayCloser.Close` — пайплайн: ориентация → отсев interior spur → попарное сопряжение углов
+2. `WallContourCurveBoxer.BoxCurvedRuns` — дуга (связная цепочка ≥2 участков одного SourceId) →
+   острый угол по касательным (поворот ≤ 90°) либо описанный полупрямоугольник; до merge.
+3. `WallContourRayCloser.Close` — пайплайн: ориентация → отсев interior spur → попарное сопряжение углов
    (все непараллельные пары, ближайшее пересечение к каждому концу; поворот [30°, 150°] при
    `|sin| ≥ ContourMinTurnSin`, точка в ±`ContourRayMaxExtensionMm`) → hang↔hang bridge (незакрытые tip с
    евклидом ≤ `ContourRayMaxExtensionMm` и `|sin| ≥ ContourMinTurnSin` — угол в midpoint, жадно по зазору) →
    рёбра с обоими углами; висящие концы — отдельно для диагностики.
-3. Если `FailureReason != null` — сначала `TryStitch` по **прямым чёрным** осям
+4. Если `FailureReason != null` — сначала `TryStitch` по **прямым чёрным** осям
    (без Dropped / колонн / SourceId с ≥2 сегментами = дуга) с `ContourFacadeExtendMaxMm`;
    затем при необходимости обычный tip-stitch с `ContourRayMaxExtensionMm` (старт с чёрных id,
    tip midpoint или пересечение осей в ±ray). Успех подменяет рёбра (Hang пустые).
-4. `PerimeterContour` переводит рёбра в Revit `Line` (параллельность стене, пределы
+5. `PerimeterContour` переводит рёбра в Revit `Line` (параллельность стене, пределы
    координат, `ShortCurveTolerance`); оси висящих участков — отдельно, **без** колонн и дуг.
-5. Рисует каждую `DetailLine` в **отдельной** `SubTransaction`: валидные — чёрные, висящие оси —
+6. Рисует каждую `DetailLine` в **отдельной** `SubTransaction`: валидные — чёрные, висящие оси —
    красные. Ошибка одной стороны не откатывает уже нарисованные.
 
 Слияние коллинеарных (Δperp ≤ `ContourCollinearPerpMm`, зазор оси ≤ `ContourCollinearGapMm`)

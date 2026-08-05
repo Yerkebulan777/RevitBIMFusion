@@ -39,14 +39,24 @@ internal static class PerimeterContour
         View view,
         ILogger? logger = null)
     {
-        // 1. Слияние коллинеарных осей стен и колонн (перенесено из PerimeterElementFinder).
+        // 1. Дуговые стены → описанные прямые стороны (угол по касательным / полупрямоугольник).
+        //    До merge: стороны угловой дуги коллинеарны примыкающим стенам и сливаются с ними.
+        IReadOnlyList<WallContourSourceSegment> boxedWallSegments = WallContourCurveBoxer.BoxCurvedRuns(
+            rawWallSegments,
+            Thresholds.CollinearPerp,
+            Thresholds.MinTurnSin,
+            GeometryTolerance);
+
+        LogBoxedCurves(rawWallSegments, boxedWallSegments, logger);
+
+        // 2. Слияние коллинеарных осей стен и колонн (перенесено из PerimeterElementFinder).
         //    Δperp — ContourCollinearPerpMm; вдоль оси — ContourCollinearGapMm (мост через колонну).
-        IReadOnlyList<WallContourSourceSegment> sources = MergeContourSegments(rawWallSegments, rawColumnAxisSegments);
+        IReadOnlyList<WallContourSourceSegment> sources = MergeContourSegments(boxedWallSegments, rawColumnAxisSegments);
         int wallCount = sources.Select(segment => segment.SourceId).Distinct().Count();
 
         LogAbsorbedWallIds(rawWallSegments, sources, logger);
 
-        // 2. Сопряжение углов: ориентация → попарные пересечения → рёбра + висящие концы.
+        // 3. Сопряжение углов: ориентация → попарные пересечения → рёбра + висящие концы.
         WallContourBuildResult contour = WallContourRayCloser.Close(
             sources,
             Thresholds.MaxExtension,
@@ -71,7 +81,7 @@ internal static class PerimeterContour
                 .Where(edge => edge.Kind == WallContourEdgeKind.Wall)
                 .Select(edge => edge.SourceId));
 
-        // 2a. Прямые чёрные фасады (разрыв у дуги) → 2b. tip-stitch ray по всем non-Dropped.
+        // 3a. Прямые чёрные фасады (разрыв у дуги) → 3b. tip-stitch ray по всем non-Dropped.
         contour = TryStitchFallback(
                    contour,
                    sources
@@ -99,7 +109,7 @@ internal static class PerimeterContour
             logger?.LogWarning("Контур периметра: {Reason}", contour.FailureReason);
         }
 
-        // 3. Revit-линии (валидные стороны + оси висящих участков).
+        // 4. Revit-линии (валидные стороны + оси висящих участков).
         //    Дуга (несколько хорд одного id) и оси колонн — не красная диагностика.
         double elevation = view.Origin.Z;
         double shortCurveTolerance = view.Document.Application.ShortCurveTolerance;
@@ -315,6 +325,56 @@ internal static class PerimeterContour
                     wallId);
             }
         }
+    }
+
+    /// <summary>DBG: дуговые стены, заменённые описанными прямыми сторонами (шаг 1).</summary>
+    private static void LogBoxedCurves(
+        IReadOnlyList<WallContourSourceSegment> rawWallSegments,
+        IReadOnlyList<WallContourSourceSegment> boxedWallSegments,
+        ILogger? logger)
+    {
+        if (logger is null || rawWallSegments.Count == 0)
+        {
+            return;
+        }
+
+        Dictionary<long, int> before = CountSegmentsBySource(rawWallSegments);
+        Dictionary<long, int> after = CountSegmentsBySource(boxedWallSegments);
+
+        foreach (KeyValuePair<long, int> pair in before)
+        {
+            if (pair.Value < 2 || !after.TryGetValue(pair.Key, out int boxed) || boxed == pair.Value)
+            {
+                continue;
+            }
+
+            string shape = boxed switch
+            {
+                1 => "хорда",
+                2 => "угол по касательным",
+                _ => "полупрямоугольник"
+            };
+
+            logger.LogDebug(
+                "Контур периметра: дуга {ElementId} — {Before} хорд → {Shape} ({After} стороны)",
+                pair.Key,
+                pair.Value,
+                shape,
+                boxed);
+        }
+    }
+
+    private static Dictionary<long, int> CountSegmentsBySource(IReadOnlyList<WallContourSourceSegment> segments)
+    {
+        var counts = new Dictionary<long, int>();
+
+        foreach (WallContourSourceSegment segment in segments)
+        {
+            _ = counts.TryGetValue(segment.SourceId, out int count);
+            counts[segment.SourceId] = count + 1;
+        }
+
+        return counts;
     }
 
     private static void LogDroppedInfo(IReadOnlyList<WallContourDroppedInfo> dropped, ILogger? logger)
