@@ -13,7 +13,10 @@ public static class DimensionThresholds
     public const double PerimeterGridMarginMm = 1000.0;
 
     /// <summary>Размер ячейки flood-fill для поиска наружного периметра.</summary>
-    public const double PerimeterGridCellMm = 300.0;
+    // ВРЕМЕННЫЙ ЗОНД №2 (пропущен мелкий выступ): 300 → 100.
+    // ProbeOffset = max(halfWidth, Cell) + Cell — при 300 проба стоит в 600 мм от оси,
+    // и выступ мельче ~600 мм невидим по построению. Откат: 300.0.
+    public const double PerimeterGridCellMm = 100.0;
 
     /// <summary>
     /// Минимальная длина стены, смотрящая наружу по данным flood-fill, для попадания в периметр.
