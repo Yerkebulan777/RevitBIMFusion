@@ -38,20 +38,31 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
             return DimensionResult.Failure("Наружные элементы периметра не найдены.");
         }
 
-        List<RoomBoundarySegment> boundaries = CollectRoomBoundaries(doc, view, collected);
+        (List<RoomBoundarySegment> boundaries, IReadOnlyList<Wall> roomBoundingOffWalls) =
+            CollectRoomBoundaries(doc, view, collected);
 
         int perimeterDrawn = 0;
         int roomDrawn = 0;
+        int roomBoundingOffDrawn = 0;
 
         if (TransactionHelper.CreateTransaction(doc, "Auto Dimension debug lines", () =>
             {
                 perimeterDrawn = PerimeterDimensionService.DrawDebugLines(view, perimeterFindResult, logger);
+                roomBoundingOffDrawn = RoomDimensionService.DrawRoomBoundingOffAxes(
+                    doc,
+                    view,
+                    roomBoundingOffWalls,
+                    logger);
                 List<RoomLine> chains = RoomOffsetLineBuilder.Build(boundaries, logger);
                 roomDrawn = RoomDimensionService.DrawDebugLines(doc, view, chains, logger);
             },
             logger))
         {
-            logger.LogInformation("=== Auto Dimension debug: периметр={Perimeter}, комнаты={Room} ===", perimeterDrawn, roomDrawn);
+            logger.LogInformation(
+                "=== Auto Dimension debug: периметр={Perimeter}, комнаты={Room}, RoomBoundingOff={Off} ===",
+                perimeterDrawn,
+                roomDrawn,
+                roomBoundingOffDrawn);
         }
 
         logger.LogDebug(
@@ -65,13 +76,17 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         return DimensionResult.Success();
     }
 
-    private List<RoomBoundarySegment> CollectRoomBoundaries(Document doc, ViewPlan view, IList<Element> collected)
+    private (List<RoomBoundarySegment> Boundaries, IReadOnlyList<Wall> RoomBoundingOffWalls) CollectRoomBoundaries(
+        Document doc,
+        ViewPlan view,
+        IList<Element> collected)
     {
-        RoomBoundingFilter.Apply(collected, doc, logger);
+        IReadOnlyList<Wall> roomBoundingOffWalls = RoomBoundingFilter.Apply(collected, doc, logger);
 
         List<Room> rooms = RoomBoundaryCollector.GetRoomsOnLevel(view);
+        List<RoomBoundarySegment> boundaries = RoomBoundaryCollector.Collect(rooms, view, logger);
 
-        return RoomBoundaryCollector.Collect(rooms, view, logger);
+        return (boundaries, roomBoundingOffWalls);
     }
 
     private void LogCollectedElements(IList<Element> collected)

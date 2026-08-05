@@ -207,6 +207,8 @@ debug-контур (шаг 1c) — merge + `WallContourRayCloser` по осям 
 
 `RoomBoundingFilter.Apply(collected, doc)` — перед сбором границ помещений.
 Отдельная **Commit-TX** → меняет модель (`WALL_ATTR_ROOM_BOUNDING`).
+Возвращает стены, у которых Room Bounding **реально выключен** на этом шаге
+(`param.Set(0)` успешен) — их оси рисуются красным в debug-TX (`RoomDimensionService.DrawRoomBoundingOffAxes`).
 
 Для каждой `Wall` из шага 0 — **первый подходящий** пункт:
 

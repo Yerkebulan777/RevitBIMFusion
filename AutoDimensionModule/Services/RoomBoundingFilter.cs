@@ -19,10 +19,11 @@ public static class RoomBoundingFilter
         UnitManager.MmToFoot(DimensionThresholds.RoomBoundingWallOnMinWidthMm);
 
     /// <summary>
-    /// Меняет WALL_ATTR_ROOM_BOUNDING по толщине. Возвращает число изменённых стен.
-    /// ЭТО ДЕБАГ при RELASE НАДО Транзакцию откатить после получения границ помещения.
+    /// Меняет WALL_ATTR_ROOM_BOUNDING по толщине.
+    /// Возвращает стены, у которых Room Bounding реально выключен на этом шаге (для красной debug-оси).
+    /// ЭТО ДЕБАГ при RELEASE НАДО Транзакцию откатить после получения границ помещения.
     /// </summary>
-    public static void Apply(IEnumerable<Element> elements, Document doc, ILogger? logger = null)
+    public static IReadOnlyList<Wall> Apply(IEnumerable<Element> elements, Document doc, ILogger? logger = null)
     {
         int thick = 0;
         int thin = 0;
@@ -31,6 +32,7 @@ public static class RoomBoundingFilter
         int insulation = 0;
 
         int changed = 0;
+        var disabled = new List<Wall>();
 
         _ = TransactionHelper.CreateTransaction(doc, "Apply room-bounding wall filter", () =>
         {
@@ -76,6 +78,11 @@ public static class RoomBoundingFilter
                         if (want is not null && param.Set(want.Value ? 1 : 0))
                         {
                             changed++;
+
+                            if (!want.Value)
+                            {
+                                disabled.Add(wall);
+                            }
                         }
                     }
                 }
@@ -90,14 +97,17 @@ public static class RoomBoundingFilter
 
         logger?.LogInformation(
             "Шаг 1.5: Room Bounding — изменено {Changed} (толстых {Thick} ≥ {OnMm} мм, тонких {Thin} < {OffMm} мм, " +
-            "утеплитель {Insulation}), витражей {Curtain} (skip), в группах {Grouped} (skip)",
+            "утеплитель {Insulation}), выключено={Disabled}, витражей {Curtain} (skip), в группах {Grouped} (skip)",
             changed,
             thick,
             DimensionThresholds.RoomBoundingWallOnMinWidthMm,
             thin,
             DimensionThresholds.RoomBoundingWallMinWidthMm,
             insulation,
+            disabled.Count,
             curtain,
             grouped);
+
+        return disabled;
     }
 }

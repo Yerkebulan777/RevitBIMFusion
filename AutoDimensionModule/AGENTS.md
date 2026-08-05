@@ -34,7 +34,7 @@ Ribbon: exterior perimeter selection + debug lines for perimeter and rooms on ac
 
 | `Services/RoomBoundaryPostFilter.cs` | Пост-фильтры после merge (short / hiddenThin / sharedSmall) |
 
-| `Services/RoomBoundingFilter.cs` | Room Bounding by wall width / утеплитель (1.5, Commit; skip grouped) |
+| `Services/RoomBoundingFilter.cs` | Room Bounding by wall width / утеплитель (1.5, Commit; skip grouped); возвращает стены с выключенным RB |
 
 | `Services/WallInsulationHelper.cs` | Insulation (теплоизоляция / воздушный зазор) + окно 50–150 |
 
@@ -42,7 +42,7 @@ Ribbon: exterior perimeter selection + debug lines for perimeter and rooms on ac
 
 | `Services/RoomOffsetLineBuilder.cs` | Inward offset chains (2c) |
 
-| `Services/RoomDimensionService.cs` | Room debug lines (2d) |
+| `Services/RoomDimensionService.cs` | Room debug lines (2d) + красные оси стен с RB off (1.5) |
 
 | `Models/DimensionModels.cs` | Room records |
 
