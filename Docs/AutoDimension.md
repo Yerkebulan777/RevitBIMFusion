@@ -46,10 +46,10 @@ Ribbon **Auto Dimension** → `AutoDimensiondHandler` → `PlanDimensionCoordina
 зазор вдоль оси ≤ `ContourCollinearGapMm` — мост через колонну). Далее `WallContourRayCloser`:
 ориентация → сопряжение углов (поворот [30°, 150°] при
 `|sin| ≥ ContourMinTurnSin`, точка в ±`ContourRayMaxExtensionMm`) → валидные рёбра. Валидные стороны — чёрные; висящие
-исходные оси — красные (диагностика разрыва). Если основной closer не замкнул контур,
-`WallContourTipStitcher` сшивает ближайшие торцы через midpoint при разрыве не больше
-`ContourRayMaxExtensionMm`; если tip↔tip больше ray, но пересечение supporting lines лежит в
-±ray у обоих торцов (`|sin| ≥ ContourMinTurnSin`) — стык в точке пересечения.
+исходные оси — красные (диагностика разрыва). Если основной closer не замкнул контур, сначала `TryStitch` по **прямым чёрным** осям
+с порогом `ContourFacadeExtendMaxMm` (разрыв у дуги), затем обычный tip-stitch с
+`ContourRayMaxExtensionMm`. Красная диагностика не рисуется для осей колонн и для
+SourceId с ≥2 merged-сегментами (тесселяция дуги).
 
 ### 4. Подготовить стены для расчёта помещений (шаг 1.5)
 
@@ -177,13 +177,12 @@ debug-контур (шаг 1c) — merge + `WallContourRayCloser` по осям 
    `|sin| ≥ ContourMinTurnSin`, точка в ±`ContourRayMaxExtensionMm`) → hang↔hang bridge (незакрытые tip с
    евклидом ≤ `ContourRayMaxExtensionMm` и `|sin| ≥ ContourMinTurnSin` — угол в midpoint, жадно по зазору) →
    рёбра с обоими углами; висящие концы — отдельно для диагностики.
-3. Если `FailureReason != null` — `WallContourTipStitcher.TryStitch` по merged-осям (без Dropped):
-   старт только с «чёрной» стороны Close (`SourceId` из валидных Edges), чтобы не строить кольцо
-   от красных Hang вне периметра; жадно подключает ближайший торец (midpoint) или пересечение
-   осей в ±ray / GapConnector; участки дальше ray игнорируются (не стартуют новую цепь).
-   Успех подменяет рёбра (Hang пустые), сохраняя `Dropped`/Stats Close; провал оставляет Close.
+3. Если `FailureReason != null` — сначала `TryStitch` по **прямым чёрным** осям
+   (без Dropped / колонн / SourceId с ≥2 сегментами = дуга) с `ContourFacadeExtendMaxMm`;
+   затем при необходимости обычный tip-stitch с `ContourRayMaxExtensionMm` (старт с чёрных id,
+   tip midpoint или пересечение осей в ±ray). Успех подменяет рёбра (Hang пустые).
 4. `PerimeterContour` переводит рёбра в Revit `Line` (параллельность стене, пределы
-   координат, `ShortCurveTolerance`); оси висящих участков — отдельно.
+   координат, `ShortCurveTolerance`); оси висящих участков — отдельно, **без** колонн и дуг.
 5. Рисует каждую `DetailLine` в **отдельной** `SubTransaction`: валидные — чёрные, висящие оси —
    красные. Ошибка одной стороны не откатывает уже нарисованные.
 
@@ -344,6 +343,7 @@ debug-контур (шаг 1c) — merge + `WallContourRayCloser` по осям 
 | `ContourCollinearPerpMm` | 500 мм | Δperp при слиянии коллинеарных осевых участков; natural-gap углов; tip interior / spur tip (не полоса торца conjugacy) |
 | `ContourCollinearGapMm` | 1500 мм | max зазор вдоль оси при слиянии коллинеарных (разрыв у колонны) |
 | `ContourRayMaxExtensionMm` | 1500 мм | max удлинение/обрезка сегмента до точки сопряжения с соседом |
+| `ContourFacadeExtendMaxMm` | 5000 мм | продление прямых чёрных фасадов до пересечения (разрыв у дуги) |
 | `ContourMinTurnSin` | 0.5 (sin 30°/150°) | |sin| угла между соседями ≥ порога → поворот в [30°, 150°] |
 | `ContourParallelToleranceDeg` | 3° | max отклонение стороны контура от направления оси стены |
 | `ContourParallelStubMaxDeg` | 10° | max угол для отсечения короткой хорды дуги, параллельной более длинному участку |

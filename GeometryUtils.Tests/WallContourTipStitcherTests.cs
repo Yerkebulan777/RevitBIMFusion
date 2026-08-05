@@ -98,6 +98,28 @@ public sealed class WallContourTipStitcherTests
         Assert.Equal(new TopologyPoint(1200, 0), result.Edges[^1].End);
     }
 
+    /// <summary>Разрыв у дуги ~4000 мм: facade-extend порог 5000 замыкает прямые фасады.</summary>
+    [Fact]
+    public void TryStitch_FacadeGapAbout4000_ClosesWithFacadeExtendMax()
+    {
+        const double facadeExtendMax = 5000.0;
+        List<WallContourSourceSegment> segments =
+        [
+            Seg(1, 0, 0, 4000, 0, 1, 0),
+            Seg(2, 4000, 0, 4000, 3000, 0, 1),
+            Seg(3, 4000, 3000, 0, 3000, -1, 0),
+            Seg(4, 0, 4000, 0, 3000, 0, -1)
+        ];
+
+        Assert.Null(WallContourTipStitcher.TryStitch(segments, MaxExtension, Tolerance));
+
+        WallContourBuildResult? result =
+            WallContourTipStitcher.TryStitch(segments, facadeExtendMax, Tolerance);
+
+        Assert.NotNull(result);
+        AssertClosed(result!.Edges);
+    }
+
     /// <summary>
     /// «Красный» остров первым в списке; старт только по чёрным id периметра — кольцо без острова.
     /// </summary>

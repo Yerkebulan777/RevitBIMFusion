@@ -59,6 +59,46 @@ internal static class PerimeterContour
         LogHangInfo(contour.Hangs, logger);
         LogDroppedInfo(contour.Dropped, logger);
 
+        var columnIds = new HashSet<long>(rawColumnAxisSegments.Select(segment => segment.SourceId));
+        var arcIds = new HashSet<long>(
+            sources
+                .GroupBy(segment => segment.SourceId)
+                .Where(group => group.Count() >= 2)
+                .Select(group => group.Key));
+
+        if (contour.FailureReason is not null)
+        {
+            var droppedIds = new HashSet<long>(contour.Dropped.Select(info => info.SourceId));
+            var blackStartIds = new HashSet<long>(
+                contour.Edges
+                    .Where(edge => edge.Kind == WallContourEdgeKind.Wall)
+                    .Select(edge => edge.SourceId));
+
+            // 2a. Прямые чёрные фасады: продление до пересечения (разрыв у дуги ~4000 мм).
+            List<WallContourSourceSegment> facadeSources = sources
+                .Where(source =>
+                    blackStartIds.Contains(source.SourceId)
+                    && !droppedIds.Contains(source.SourceId)
+                    && !columnIds.Contains(source.SourceId)
+                    && !arcIds.Contains(source.SourceId))
+                .ToList();
+            var facadeStartIds = new HashSet<long>(facadeSources.Select(source => source.SourceId));
+            WallContourBuildResult? facadeClosed = WallContourTipStitcher.TryStitch(
+                facadeSources,
+                Thresholds.FacadeExtendMax,
+                GeometryTolerance,
+                facadeStartIds,
+                Thresholds.MinTurnSin);
+
+            if (facadeClosed is not null)
+            {
+                logger?.LogInformation(
+                    "Контур периметра: facade-extend замкнул контур (Close: {Reason})",
+                    contour.FailureReason);
+                contour = facadeClosed with { Dropped = contour.Dropped, Stats = contour.Stats };
+            }
+        }
+
         if (contour.FailureReason is not null)
         {
             var droppedIds = new HashSet<long>(contour.Dropped.Select(info => info.SourceId));
@@ -92,11 +132,15 @@ internal static class PerimeterContour
         }
 
         // 3. Revit-линии (валидные стороны + оси висящих участков).
+        //    Дуга (несколько хорд одного id) и оси колонн — не красная диагностика.
         double elevation = view.Origin.Z;
         double shortCurveTolerance = view.Document.Application.ShortCurveTolerance;
 
         List<Line> contourLines = ToRevitContourLines(contour.Edges, elevation, shortCurveTolerance, logger);
-        List<Line> hangLines = ToRevitHangLines(sources, contour.Hangs, elevation, shortCurveTolerance, logger);
+        IReadOnlyList<WallContourHangInfo> drawableHangs = contour.Hangs
+            .Where(hang => !columnIds.Contains(hang.SourceId) && !arcIds.Contains(hang.SourceId))
+            .ToList();
+        List<Line> hangLines = ToRevitHangLines(sources, drawableHangs, elevation, shortCurveTolerance, logger);
 
         return new BuildResult(contourLines, hangLines, wallCount, sources.Count, rawColumnAxisSegments.Count, contour.Stats);
     }
@@ -353,6 +397,7 @@ internal static class PerimeterContour
         internal double CollinearPerp { get; } = UnitManager.MmToFoot(DimensionThresholds.ContourCollinearPerpMm);
         internal double CollinearGap { get; } = UnitManager.MmToFoot(DimensionThresholds.ContourCollinearGapMm);
         internal double MaxExtension { get; } = UnitManager.MmToFoot(DimensionThresholds.ContourRayMaxExtensionMm);
+        internal double FacadeExtendMax { get; } = UnitManager.MmToFoot(DimensionThresholds.ContourFacadeExtendMaxMm);
         internal double MinTurnSin { get; } = DimensionThresholds.ContourMinTurnSin;
         internal double MaxParallelStubSin { get; } = Math.Sin(DimensionThresholds.ContourParallelStubMaxDeg * Math.PI / 180.0);
         internal double ParallelMaxSin { get; } = Math.Sin(DimensionThresholds.ContourParallelToleranceDeg * Math.PI / 180.0);

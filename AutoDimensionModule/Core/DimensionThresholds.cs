@@ -73,6 +73,12 @@ public static class DimensionThresholds
     public const double ContourRayMaxExtensionMm = 1500.0;
 
     /// <summary>
+    /// Продление прямых чёрных фасадных осей до пересечения при разрыве у дуги (шаг 1c fallback),
+    /// больше <see cref="ContourRayMaxExtensionMm"/> — типичный разрыв ~4000 мм.
+    /// </summary>
+    public const double ContourFacadeExtendMaxMm = 5000.0;
+
+    /// <summary>
     /// Мин. |sin| угла между направлениями соседей для сопряжения (шаг 1c).
     /// 0.5 = sin 30° = sin 150° → допустимый поворот [30°, 150°].
     /// </summary>
