@@ -11,7 +11,7 @@ public static class PerimeterElementFinder
     private static readonly double _margin = UnitManager.MmToFoot(DimensionThresholds.PerimeterGridMarginMm);
     private static readonly double _gridCellSize = UnitManager.MmToFoot(DimensionThresholds.PerimeterGridCellMm);
     private static readonly double _minFacadeLength = UnitManager.MmToFoot(DimensionThresholds.PerimeterMinFacadeLengthMm);
-    private const double _minFacadeRatio = DimensionThresholds.PerimeterFacadeRatio;
+    private static readonly double _interiorGap = UnitManager.MmToFoot(DimensionThresholds.ContourCollinearGapMm);
 
     /// <summary>
     /// След элемента. Для стен/кривых — отрезок оси + полу-толщина.
@@ -34,15 +34,8 @@ public static class PerimeterElementFinder
     private sealed record FloodClassificationResult(
         HashSet<ElementId> Candidates,
         Dictionary<ElementId, int> WallOutsideSides,
-        int AbsoluteRejected,
-        int RatioRejected,
+        int Rejected,
         int ColumnRejected);
-
-    private enum FloodRejectReason
-    {
-        Absolute,
-        Ratio
-    }
 
     /// <summary>
     /// Отбирает периметр по flood-порогам, готовит осевые участки стен и оси вытянутых колонн.
@@ -61,17 +54,16 @@ public static class PerimeterElementFinder
         FloodClassificationResult flood = CollectFloodCandidates(footprints, grid, logger);
         HashSet<ElementId> candidates = flood.Candidates;
         List<Element> perimeter = [.. elements.Where(element => candidates.Contains(element.Id))];
-        IReadOnlyList<WallContourSourceSegment> wallSegments = CollectWallContourSegments(footprints, candidates, flood.WallOutsideSides);
+        IReadOnlyList<WallContourSourceSegment> wallSegments = CollectWallContourSegments(footprints, candidates, flood.WallOutsideSides, grid);
         IReadOnlyList<WallContourSourceSegment> columnAxisSegments = CollectColumnAxisSegments(elements, candidates, logger);
 
         // Merge коллинеарных участков перенесён в PerimeterContour — здесь только сырые оси.
         LogFloodGrid(grid, logger);
 
         logger?.LogDebug(
-            "Perimeter classification: selected={Selected}, absoluteRejected={AbsoluteRejected}, ratioRejected={RatioRejected}, columnRejected={ColumnRejected}",
+            "Perimeter classification: selected={Selected}, rejected={Rejected}, columnRejected={ColumnRejected}",
             candidates.Count,
-            flood.AbsoluteRejected,
-            flood.RatioRejected,
+            flood.Rejected,
             flood.ColumnRejected);
 
         logger?.LogInformation("Perimeter collector: elements={Count}", perimeter.Count);
@@ -267,8 +259,7 @@ public static class PerimeterElementFinder
                 (total?.Axis ?? 0) + axis);
         }
 
-        int absoluteRejected = 0;
-        int ratioRejected = 0;
+        int rejected = 0;
         var wallOutsideSides = new Dictionary<ElementId, int>();
 
         foreach (KeyValuePair<ElementId, FacadeEvidence> pair in evidence)
@@ -276,7 +267,6 @@ public static class PerimeterElementFinder
             FacadeEvidence facade = pair.Value;
             bool plusExposed = IsExposedEnough(facade.Plus, facade.Axis);
             bool minusExposed = IsExposedEnough(facade.Minus, facade.Axis);
-            double outside = Math.Max(facade.Plus, facade.Minus);
 
             if (plusExposed || minusExposed)
             {
@@ -293,15 +283,10 @@ public static class PerimeterElementFinder
                         UnitManager.FootToMm(facade.Axis));
                 }
             }
-            else if (outside < Math.Min(_minFacadeLength, facade.Axis))
-            {
-                absoluteRejected++;
-                LogFloodRejectedWall(pair.Key, facade, FloodRejectReason.Absolute, logger);
-            }
             else
             {
-                ratioRejected++;
-                LogFloodRejectedWall(pair.Key, facade, FloodRejectReason.Ratio, logger);
+                rejected++;
+                LogFloodRejectedWall(pair.Key, facade, logger);
             }
         }
 
@@ -315,62 +300,41 @@ public static class PerimeterElementFinder
             }
         }
 
-        return new FloodClassificationResult(candidates, wallOutsideSides, absoluteRejected, ratioRejected, columnRejected);
+        return new FloodClassificationResult(candidates, wallOutsideSides, rejected, columnRejected);
     }
 
-    /// <summary>
-    /// DBG-диагностика отсечённых стен: метрики plus/minus/axis и подсказка для Г-/T-угловых,
-    /// у которых одно плечо наружу, а другое уходит внутрь и «раздувает» ось без наружной длины.
-    /// </summary>
-    private static void LogFloodRejectedWall(ElementId wallId, FacadeEvidence facade, FloodRejectReason reason, ILogger? logger)
+    /// <summary>DBG-диагностика отсечённых стен: метрики plus/minus/axis и не пройденный порог.</summary>
+    private static void LogFloodRejectedWall(ElementId wallId, FacadeEvidence facade, ILogger? logger)
     {
-        if (logger is null)
-        {
-            return;
-        }
-
-        double outside = Math.Max(facade.Plus, facade.Minus);
-        double needAbsolute = Math.Min(_minFacadeLength, facade.Axis);
-        double needRatioLength = facade.Axis * _minFacadeRatio;
-        bool plusExposed = IsExposedEnough(facade.Plus, facade.Axis);
-        bool minusExposed = IsExposedEnough(facade.Minus, facade.Axis);
-        string reasonLabel = reason == FloodRejectReason.Absolute ? "absolute" : "ratio";
-
-        logger.LogDebug(
-            "Flood rejected wall {ElementId} ({Reason}): plus={Plus:F0} мм, minus={Minus:F0} мм, axis={Axis:F0} мм, maxOutside={Outside:F0} мм, need≥{NeedAbs:F0} мм и ≥{NeedRatio:F0} мм ({Ratio:P0} оси), plusOk={PlusOk}, minusOk={MinusOk}",
+        logger?.LogDebug(
+            "Flood rejected wall {ElementId}: plus={Plus:F0} мм, minus={Minus:F0} мм, axis={Axis:F0} мм, maxOutside={Outside:F0} мм, need≥{Need:F0} мм",
             GetRawElementId(wallId),
-            reasonLabel,
             UnitManager.FootToMm(facade.Plus),
             UnitManager.FootToMm(facade.Minus),
             UnitManager.FootToMm(facade.Axis),
-            UnitManager.FootToMm(outside),
-            UnitManager.FootToMm(needAbsolute),
-            UnitManager.FootToMm(needRatioLength),
-            _minFacadeRatio,
-            plusExposed,
-            minusExposed);
-
-        if (reason == FloodRejectReason.Ratio
-            && outside >= _minFacadeLength
-            && outside < needRatioLength)
-        {
-            logger.LogDebug(
-                "Flood rejected wall {ElementId}: похоже на угловую Г/T — плечо наружу {Outside:F0} мм ≥ {MinFacade:F0} мм, но доля {Share:P0} оси < {Ratio:P0} (внутреннее плечо увеличивает axis)",
-                GetRawElementId(wallId),
-                UnitManager.FootToMm(outside),
-                UnitManager.FootToMm(_minFacadeLength),
-                facade.Axis > 1e-9 ? outside / facade.Axis : 0,
-                _minFacadeRatio);
-        }
+            UnitManager.FootToMm(Math.Max(facade.Plus, facade.Minus)),
+            UnitManager.FootToMm(Math.Min(_minFacadeLength, facade.Axis)));
     }
 
     /// <summary>
-    /// Наружу должна смотреть одна сторона на заметной длине: целиком, если ось короче 500 мм;
-    /// иначе ≥500 мм И ≥PerimeterFacadeRatio доли оси.
+    /// Наружу должна смотреть одна сторона на длине <see cref="_minFacadeLength"/>;
+    /// ось короче порога — целиком.
     /// </summary>
-    private static bool IsExposedEnough(double outside, double extent) => extent <= _minFacadeLength ? outside >= extent : outside >= _minFacadeLength && outside >= extent * _minFacadeRatio;
+    private static bool IsExposedEnough(double outside, double extent) => outside >= Math.Min(_minFacadeLength, extent);
 
-    private static IReadOnlyList<WallContourSourceSegment> CollectWallContourSegments(IReadOnlyList<Footprint> footprints, HashSet<ElementId> perimeterIds, IReadOnlyDictionary<ElementId, int> wallOutsideSides)
+    /// <summary>
+    /// Осевые участки стен. Если flood видит «наружу» на всей оси (допуская слепые зазоры у торцов
+    /// ≤ <see cref="DimensionThresholds.ContourCollinearGapMm"/>) — стена идёт полной осью: оба конца
+    /// нужны для сопряжения углов. Но если на оси есть длинный интерьерный разрыв (шпора, уходящая
+    /// вглубь здания, или стена, пересекающая интерьер) — полная ось прорезала бы контур и давала
+    /// соседям ложные углы внутри здания. Такая ось режется по наружным интервалам union plus∪minus;
+    /// подсегменты короче <see cref="DimensionThresholds.PerimeterMinFacadeLengthMm"/> отбрасываются.
+    /// </summary>
+    private static IReadOnlyList<WallContourSourceSegment> CollectWallContourSegments(
+        IReadOnlyList<Footprint> footprints,
+        HashSet<ElementId> perimeterIds,
+        IReadOnlyDictionary<ElementId, int> wallOutsideSides,
+        GridFloodFill grid)
     {
         var segments = new List<WallContourSourceSegment>();
 
@@ -392,14 +356,62 @@ public static class PerimeterElementFinder
                 continue;
             }
 
-            // Контур по центральной линии стены (Location / Footprint), без смещения на наружную грань.
+            var direction = new TopologyPoint(dx / length, dy / length);
             var start = new TopologyPoint(footprint.Start.X, footprint.Start.Y);
             var end = new TopologyPoint(footprint.End.X, footprint.End.Y);
-            var direction = new TopologyPoint(dx / length, dy / length);
-            segments.Add(new WallContourSourceSegment(GetRawElementId(footprint.Element.Id), start, end, direction));
+
+            // union plus∪minus: наружная грань может быть с любой стороны (both-sides-outside стена
+            // смотрит разными сторонами на разных концах; одна сторона из wallOutsideSides потеряла бы конец).
+            IReadOnlyList<(double From, double To)> intervals = grid.OutsideIntervals(footprint.Start, footprint.End, footprint.HalfWidth, sideSign: 0);
+
+            if (!HasLargeInteriorGap(intervals, length, _interiorGap))
+            {
+                // Наружная полоса покрывает ось почти целиком (зазоры ≤ порога) — полная ось.
+                segments.Add(new WallContourSourceSegment(GetRawElementId(footprint.Element.Id), start, end, direction));
+                continue;
+            }
+
+            foreach ((double from, double to) in intervals)
+            {
+                if (to - from < _minFacadeLength)
+                {
+                    continue;
+                }
+
+                var segStart = new TopologyPoint(footprint.Start.X + (direction.X * from), footprint.Start.Y + (direction.Y * from));
+                var segEnd = new TopologyPoint(footprint.Start.X + (direction.X * to), footprint.Start.Y + (direction.Y * to));
+                segments.Add(new WallContourSourceSegment(GetRawElementId(footprint.Element.Id), segStart, segEnd, direction));
+            }
         }
 
         return segments;
+    }
+
+    /// <summary>
+    /// Есть ли на оси [0, length] интерьерный разрыв &gt; <paramref name="gapThreshold"/>: зазор от 0 до первого
+    /// интервала, между соседними интервалами, или от последнего до length. Слепые зазоры ≤ порога
+    /// (дискретность flood у торцов, узкие простенки) считаются нормой — ось остаётся цельной.
+    /// </summary>
+    private static bool HasLargeInteriorGap(IReadOnlyList<(double From, double To)> intervals, double length, double gapThreshold)
+    {
+        if (intervals.Count == 0)
+        {
+            return false;
+        }
+
+        double prevEnd = 0;
+
+        foreach ((double from, double to) in intervals)
+        {
+            if (from - prevEnd > gapThreshold)
+            {
+                return true;
+            }
+
+            prevEnd = to;
+        }
+
+        return length - prevEnd > gapThreshold;
     }
 
     /// <summary>

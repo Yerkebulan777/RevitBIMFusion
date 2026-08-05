@@ -9,10 +9,12 @@
 | File | Purpose |
 |------|---------|
 | `TopologyPoint.cs` | 2D-точка/вектор (Revit-free аналог `XYZ`) |
-| `WallContourModels.cs` | Контурные модели: `WallContourSourceSegment`, `WallContourEdge`, `WallContourStats`, `WallContourHangInfo`, `WallContourBuildResult` |
+| `WallContourModels.cs` | Контурные модели: `WallContourSourceSegment`, `WallContourEdge`, `WallContourStats`, `WallContourHangInfo` (+ neighbor id / reject kind), `WallContourBuildResult` |
+| `WallContourCurveBoxer.cs` | Дуга → описанные прямые: острый угол по касательным (поворот ≤ 90°) либо полупрямоугольник (апсида/эркер); до merge |
 | `WallContourSegmentMerger.cs` | Слияние коллинеарных осей (Δperp + зазор проекций вдоль оси) |
 | `WallContourRayCloser.cs` | Пайплайн: ориентация → сопряжение углов (L/Y у торцов; T-стыки, interior-stub и parallel-stub дуги отбрасываются) → валидные рёбра |
-| `PlanarMath.cs` | Общая 2D-математика: пересечение, расстояние до прямой, shoelace, полоса вдоль оси, near-endpoint, interior/near-interior on-segment, упорядочивание цепочки отрезков по ближайшим торцам |
+| `WallContourTipStitcher.cs` | Fallback: facade-extend (чёрные прямые) + tip↔tip / пересечение в ±ray → кольцо |
+| `PlanarMath.cs` | Общая 2D-математика: пересечение, расстояние до прямой, shoelace, полоса вдоль оси, near-endpoint, interior/near-interior on-segment, упорядочивание цепочки/`OrderContiguousComponents` по ближайшим торцам |
 
 ## Dependents
 
@@ -22,7 +24,7 @@
 ## Tests
 
 `GeometryUtils.Tests` (соседний проект, `net8.0`, xUnit) — без Revit, бегает в CI.
-Покрытие: `TopologyPoint`, `PlanarMath`, `WallContourSegmentMerger`, `WallContourRayCloser`.
+Покрытие: `TopologyPoint`, `PlanarMath`, `WallContourCurveBoxer`, `WallContourSegmentMerger`, `WallContourRayCloser`, `WallContourTipStitcher`.
 Запуск: `dotnet test GeometryUtils.Tests/GeometryUtils.Tests.csproj`. Боевые пороги контура
 дублированы константами в `WallContourRayCloserTests` (мм, как в `DimensionThresholds`) —
 при смене порога править оба места.

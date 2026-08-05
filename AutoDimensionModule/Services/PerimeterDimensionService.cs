@@ -20,11 +20,12 @@ public static class PerimeterDimensionService
             view,
             logger);
 
-        int drawnValid = DrawLines(view, result.ContourLines, _contourColor, "Контур периметра", logger);
+        List<Line> offsetContour = PerimeterContourOffset.Apply(result.ContourLines, logger);
+        int drawnValid = DrawLines(view, offsetContour, _contourColor, "Контур периметра", logger);
         int drawnHang = DrawLines(view, result.HangLines, _hangColor, "Контур периметра (висящий)", logger);
         int drawn = drawnValid + drawnHang;
 
-        LogDebugContourSummary(result, drawnValid, drawnHang, logger);
+        LogDebugContourSummary(result, offsetContour.Count, drawnValid, drawnHang, logger);
         return drawn;
     }
 
@@ -102,6 +103,7 @@ public static class PerimeterDimensionService
 
     private static void LogDebugContourSummary(
         PerimeterContour.BuildResult result,
+        int sideCount,
         int drawnValid,
         int drawnHang,
         ILogger? logger)
@@ -114,7 +116,7 @@ public static class PerimeterDimensionService
             result.Stats.NaturalConnections,
             result.Stats.ExtensionConnections,
             UnitManager.FootToMm(result.Stats.MaxExtensionLength),
-            result.ContourLines.Count,
+            sideCount,
             drawnValid,
             drawnHang,
             result.HangLines.Count);

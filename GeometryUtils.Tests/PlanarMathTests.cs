@@ -121,6 +121,51 @@ public sealed class PlanarMathTests
         Assert.False(result);
     }
 
+    /// <summary>IsNearSegmentBand: точка у торца в пределах perp — true (в отличие от Interior).</summary>
+    [Fact]
+    public void IsNearSegmentBand_PointNearEndpoint_ReturnsTrue()
+    {
+        bool result = PlanarMath.IsNearSegmentBand(
+            new TopologyPoint(10, 0),
+            new TopologyPoint(0, 0),
+            new TopologyPoint(1, 0),
+            10000,
+            perpTolerance: 100,
+            alongExtension: 100);
+
+        Assert.True(result);
+    }
+
+    /// <summary>IsNearSegmentBand: вылет вдоль оси в пределах alongExtension — true.</summary>
+    [Fact]
+    public void IsNearSegmentBand_PointPastEndWithinAlong_ReturnsTrue()
+    {
+        bool result = PlanarMath.IsNearSegmentBand(
+            new TopologyPoint(10050, 5),
+            new TopologyPoint(0, 0),
+            new TopologyPoint(1, 0),
+            10000,
+            perpTolerance: 10,
+            alongExtension: 100);
+
+        Assert.True(result);
+    }
+
+    /// <summary>IsNearSegmentBand: вылет дальше alongExtension — false.</summary>
+    [Fact]
+    public void IsNearSegmentBand_PointPastEndBeyondAlong_ReturnsFalse()
+    {
+        bool result = PlanarMath.IsNearSegmentBand(
+            new TopologyPoint(10200, 0),
+            new TopologyPoint(0, 0),
+            new TopologyPoint(1, 0),
+            10000,
+            perpTolerance: 10,
+            alongExtension: 100);
+
+        Assert.False(result);
+    }
+
     /// <summary>
     /// SegmentsHaveAlongOverlap: короткая хорда перекрывается вдоль длинной оси → true.
     /// Это базис отсечения параллельных хорд дуг (коммиты 6cc7bf59, 9f51a604).
@@ -252,5 +297,39 @@ public sealed class PlanarMathTests
     public void OrderContiguousSegments_Null_Throws()
     {
         Assert.Throws<ArgumentNullException>(() => PlanarMath.OrderContiguousSegments(null!));
+    }
+
+    /// <summary>OrderContiguousComponents: квадрат → одна компонента из 4 сторон.</summary>
+    [Fact]
+    public void OrderContiguousComponents_ClosedSquare_ReturnsOneComponentOfFour()
+    {
+        List<PlanarSegment> segments =
+        [
+            new(new TopologyPoint(0, 0), new TopologyPoint(10, 0)),
+            new(new TopologyPoint(10, 10), new TopologyPoint(0, 10)),
+            new(new TopologyPoint(10, 0), new TopologyPoint(10, 10)),
+            new(new TopologyPoint(0, 10), new TopologyPoint(0, 0))
+        ];
+
+        List<List<ContiguousSegmentPlacement>> components = PlanarMath.OrderContiguousComponents(segments, maxEndpointGap: 1e-6);
+
+        Assert.Single(components);
+        Assert.Equal(4, components[0].Count);
+    }
+
+    /// <summary>OrderContiguousComponents: два далёких отрезка при малом gap → две компоненты.</summary>
+    [Fact]
+    public void OrderContiguousComponents_DisjointSegmentsWithGap_ReturnsTwoComponents()
+    {
+        List<PlanarSegment> segments =
+        [
+            new(new TopologyPoint(0, 0), new TopologyPoint(10, 0)),
+            new(new TopologyPoint(1000, 0), new TopologyPoint(1010, 0))
+        ];
+
+        List<List<ContiguousSegmentPlacement>> components = PlanarMath.OrderContiguousComponents(segments, maxEndpointGap: 1.0);
+
+        Assert.Equal(2, components.Count);
+        Assert.All(components, static component => Assert.Single(component));
     }
 }

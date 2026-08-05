@@ -119,6 +119,34 @@ public static class PlanarMath
     }
 
     /// <summary>
+    /// Точка в пределах <paramref name="perpTolerance"/> от прямой отрезка,
+    /// с параметром в полосе [−<paramref name="alongExtension"/>, length + alongExtension]
+    /// (включая торцы и небольшой вылет вдоль оси).
+    /// </summary>
+    public static bool IsNearSegmentBand(
+        TopologyPoint point,
+        TopologyPoint segmentStart,
+        TopologyPoint segmentDirection,
+        double length,
+        double perpTolerance,
+        double alongExtension)
+    {
+        if (length <= 0)
+        {
+            return false;
+        }
+
+        double parameter = (point - segmentStart).Dot(segmentDirection);
+
+        if (parameter < -alongExtension || parameter > length + alongExtension)
+        {
+            return false;
+        }
+
+        return DistanceToLine(point, segmentStart, segmentDirection) <= perpTolerance;
+    }
+
+    /// <summary>
     /// Точка в пределах tolerance от внутренности отрезка (не у торцов).
     /// Устойчивее <see cref="IsPointOnSegmentInterior"/> при зазоре между осями Revit.
     /// </summary>
@@ -172,8 +200,19 @@ public static class PlanarMath
     /// <summary>
     /// Упорядочивает отрезки в непрерывную цепочку: попарно сопоставляет ближайшие торцы
     /// (сортировка по расстоянию, каждый торец — не более одной связи), затем обходит связи.
+    /// Связи без ограничения длины — см. <see cref="OrderContiguousComponents"/> с порогом.
     /// </summary>
-    public static List<ContiguousSegmentPlacement> OrderContiguousSegments(IReadOnlyList<PlanarSegment> segments)
+    public static List<ContiguousSegmentPlacement> OrderContiguousSegments(IReadOnlyList<PlanarSegment> segments) =>
+        [.. OrderContiguousComponents(segments).SelectMany(static component => component)];
+
+    /// <summary>
+    /// То же сопоставление торцов, что <see cref="OrderContiguousSegments"/>, но отдельный список
+    /// на каждую связную компоненту. <paramref name="maxEndpointGap"/> отсекает пары торцов дальше порога
+    /// (без порога — как раньше: все торцы получат пару, даже через весь план).
+    /// </summary>
+    public static List<List<ContiguousSegmentPlacement>> OrderContiguousComponents(
+        IReadOnlyList<PlanarSegment> segments,
+        double maxEndpointGap = double.PositiveInfinity)
     {
         if (segments is null)
         {
@@ -193,10 +232,10 @@ public static class PlanarMath
             links[index] = -1;
         }
 
-        MatchNearestEndpoints(segments, links);
+        MatchNearestEndpoints(segments, links, maxEndpointGap);
 
         var visited = new bool[count];
-        var chain = new List<ContiguousSegmentPlacement>(count);
+        var components = new List<List<ContiguousSegmentPlacement>>();
 
         for (int startIndex = 0; startIndex < count; startIndex++)
         {
@@ -205,13 +244,15 @@ public static class PlanarMath
                 continue;
             }
 
+            var chain = new List<ContiguousSegmentPlacement>();
             AppendComponentWalk(startIndex, segments, links, visited, chain);
+            components.Add(chain);
         }
 
-        return chain;
+        return components;
     }
 
-    private static void MatchNearestEndpoints(IReadOnlyList<PlanarSegment> segments, int[] links)
+    private static void MatchNearestEndpoints(IReadOnlyList<PlanarSegment> segments, int[] links, double maxEndpointGap)
     {
         int count = segments.Count;
         var candidates = new List<EndpointPair>(count * count * 4);
@@ -235,7 +276,7 @@ public static class PlanarMath
         var used = new bool[count * 2];
         foreach (EndpointPair candidate in candidates)
         {
-            if (used[candidate.Left] || used[candidate.Right])
+            if (candidate.Distance > maxEndpointGap || used[candidate.Left] || used[candidate.Right])
             {
                 continue;
             }

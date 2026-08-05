@@ -12,21 +12,21 @@ public static class DimensionThresholds
     /// <summary>Запас сетки flood-fill за габаритом плана — стартовая зона BFS «снаружи».</summary>
     public const double PerimeterGridMarginMm = 1000.0;
 
-    /// <summary>Размер ячейки flood-fill для поиска наружного периметра.</summary>
-    public const double PerimeterGridCellMm = 300.0;
+    /// <summary>
+    /// Размер ячейки flood-fill для поиска наружного периметра. Задаёт разрешающую способность
+    /// отбора: проба стоит в <c>max(полутолщина, ячейка) + ячейка</c> от оси, поэтому выступ мельче
+    /// удвоенной ячейки невидим по построению. При 300 мм пропадали выступы до 600 мм.
+    /// </summary>
+    public const double PerimeterGridCellMm = 100.0;
 
     /// <summary>
     /// Минимальная длина стены, смотрящая наружу по данным flood-fill, для попадания в периметр.
     /// Стены короче порога проверяются целиком (нужна вся длина).
+    /// Долевого порога нет: доля считалась по сумме на элемент, и Г-образная стена с внутренним
+    /// плечом (оно раздувает ось, не давая наружной длины) садилась под порог — на П-образном плане
+    /// так терялись 8 из 35 фасадных стен с долями 48–49 %.
     /// </summary>
-    public const double PerimeterMinFacadeLengthMm = 500.0;
-
-    /// <summary>
-    /// Минимальная ДОЛЯ длины оси стены, открытая наружу, для осей длиннее PerimeterMinFacadeLengthMm.
-    /// Фасадная стена открыта почти целиком; внутренняя у локальной протечки/ниши набирает
-    /// абсолютный порог 500 мм малой долей длинной оси — и отсекается этим долевым порогом.
-    /// </summary>
-    public const double PerimeterFacadeRatio = 0.5;
+    public const double PerimeterMinFacadeLengthMm = 300.0;
 
     // ── Шаг 1b — кластеры коллинеарных стен периметра ──────────────────────
 
@@ -73,6 +73,12 @@ public static class DimensionThresholds
     public const double ContourRayMaxExtensionMm = 1500.0;
 
     /// <summary>
+    /// Продление прямых чёрных фасадных осей до пересечения при разрыве у дуги (шаг 1c fallback),
+    /// больше <see cref="ContourRayMaxExtensionMm"/> — типичный разрыв ~4000 мм.
+    /// </summary>
+    public const double ContourFacadeExtendMaxMm = 5000.0;
+
+    /// <summary>
     /// Мин. |sin| угла между направлениями соседей для сопряжения (шаг 1c).
     /// 0.5 = sin 30° = sin 150° → допустимый поворот [30°, 150°].
     /// </summary>
@@ -96,13 +102,13 @@ public static class DimensionThresholds
     // ── Шаг 1.5 — Room Bounding по толщине стены ────────────────────────────
 
     /// <summary>
-    /// Порог Room Bounding: &lt; — off, &gt; — on, ≈ — не трогать.
-    /// Витражи (Curtain) не трогаются. Утеплитель — всегда on.
+    /// Порог Room Bounding off: <c>Width</c> &lt; — выключить.
+    /// Витражи (Curtain) и стены в Model Group не трогаются. Утеплитель — всегда on.
     /// </summary>
-    public const double RoomBoundingWallMinWidthMm = 100.0;
+    public const double RoomBoundingWallMinWidthMm = 50.0;
 
-    /// <summary>Допуск сравнения <c>Wall.Width</c> с <see cref="RoomBoundingWallMinWidthMm"/> (ветка «≈ — не трогать»).</summary>
-    public const double WallWidthEqualityToleranceMm = 0.5;
+    /// <summary>Порог Room Bounding on: <c>Width</c> ≥ — включить.</summary>
+    public const double RoomBoundingWallOnMinWidthMm = 100.0;
 
     /// <summary>Нижняя граница толщины стены-утеплителя (мм), включительно. Общий критерий шагов 1.5 и 2b'.</summary>
     public const double InsulationWallMinWidthMm = 50.0;

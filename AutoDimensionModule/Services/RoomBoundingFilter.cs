@@ -8,25 +8,31 @@ namespace AutoDimensionModule.Services;
 /// <summary>
 /// Шаг 1.5: фильтрация Room Bounding стен по толщине до просчёта границ помещений.
 /// Утеплитель (<see cref="WallInsulationHelper"/>) — всегда on.
-/// Витражи (WallKind.Curtain) не трогаются.
+/// Витражи (WallKind.Curtain) и стены в Model Group не трогаются.
 /// </summary>
 public static class RoomBoundingFilter
 {
-    private static readonly double _minWidthFoot = UnitManager.MmToFoot(DimensionThresholds.RoomBoundingWallMinWidthMm);
+    private static readonly double _offBelowWidthFoot =
+        UnitManager.MmToFoot(DimensionThresholds.RoomBoundingWallMinWidthMm);
+
+    private static readonly double _onFromWidthFoot =
+        UnitManager.MmToFoot(DimensionThresholds.RoomBoundingWallOnMinWidthMm);
 
     /// <summary>
-    /// Меняет WALL_ATTR_ROOM_BOUNDING по толщине. Возвращает число изменённых стен.
-    /// ЭТО ДЕБАГ при RELASE НАДО Транзакцию откатить после получения границ помещения.  
+    /// Меняет WALL_ATTR_ROOM_BOUNDING по толщине.
+    /// Возвращает стены, у которых Room Bounding реально выключен на этом шаге (для красной debug-оси).
+    /// ЭТО ДЕБАГ при RELEASE НАДО Транзакцию откатить после получения границ помещения.
     /// </summary>
-    public static void Apply(IEnumerable<Element> elements, Document doc, ILogger? logger = null)
+    public static IReadOnlyList<Wall> Apply(IEnumerable<Element> elements, Document doc, ILogger? logger = null)
     {
         int thick = 0;
         int thin = 0;
         int curtain = 0;
+        int grouped = 0;
         int insulation = 0;
-        int exactThreshold = 0;
 
         int changed = 0;
+        var disabled = new List<Wall>();
 
         _ = TransactionHelper.CreateTransaction(doc, "Apply room-bounding wall filter", () =>
         {
@@ -40,34 +46,43 @@ public static class RoomBoundingFilter
                         continue;
                     }
 
+                    // Изменение члена группы вне Edit Group → Revit предлагает Ungroup.
+                    if (wall.GroupId != ElementId.InvalidElementId)
+                    {
+                        grouped++;
+                        continue;
+                    }
+
                     Parameter? param = wall.get_Parameter(BuiltInParameter.WALL_ATTR_ROOM_BOUNDING);
 
                     if (param is not null)
                     {
-                        bool want = false; // true — включить, false — выключить
+                        bool? want = null;
 
                         if (WallInsulationHelper.IsInsulationWall(wall))
                         {
                             want = true;
                             insulation++;
                         }
-                        else if (Math.Abs(wall.Width - _minWidthFoot) < 0)
+                        else if (wall.Width < _offBelowWidthFoot)
                         {
-                            exactThreshold++;
+                            want = false;
+                            thin++;
                         }
-                        else if (wall.Width > _minWidthFoot)
+                        else if (wall.Width >= _onFromWidthFoot)
                         {
                             want = true;
                             thick++;
                         }
-                        else
-                        {
-                            thin++;
-                        }
 
-                        if (param.Set(want ? 1 : 0))
+                        if (want is not null && param.Set(want.Value ? 1 : 0))
                         {
                             changed++;
+
+                            if (!want.Value)
+                            {
+                                disabled.Add(wall);
+                            }
                         }
                     }
                 }
@@ -81,14 +96,18 @@ public static class RoomBoundingFilter
         }, logger);
 
         logger?.LogInformation(
-            "Шаг 1.5: Room Bounding — изменено {Changed} (толстых {Thick} > {MinMm} мм, тонких {Thin}, " +
-            "утеплитель {Insulation}, ≈порог {ExactThreshold} skip), витражей {Curtain} (skip)",
+            "Шаг 1.5: Room Bounding — изменено {Changed} (толстых {Thick} ≥ {OnMm} мм, тонких {Thin} < {OffMm} мм, " +
+            "утеплитель {Insulation}), выключено={Disabled}, витражей {Curtain} (skip), в группах {Grouped} (skip)",
             changed,
             thick,
-            DimensionThresholds.RoomBoundingWallMinWidthMm,
+            DimensionThresholds.RoomBoundingWallOnMinWidthMm,
             thin,
+            DimensionThresholds.RoomBoundingWallMinWidthMm,
             insulation,
-            exactThreshold,
-            curtain);
+            disabled.Count,
+            curtain,
+            grouped);
+
+        return disabled;
     }
 }
