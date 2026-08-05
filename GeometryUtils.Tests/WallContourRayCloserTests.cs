@@ -432,4 +432,71 @@ public sealed class WallContourRayCloserTests
         Assert.NotNull(hang);
         Assert.NotEqual(WallContourHangRejectKind.ValidButUnassigned, hang!.RejectKind);
     }
+
+    /// <summary>
+    /// A×C line-hit вне band на C; оба tip (start A, start C) открыты после conjugacy.
+    /// Bridge закрывает пару tip-to-tip ~1118 мм без line-hit у этих tip.
+    /// </summary>
+    [Fact]
+    public void Close_HangTipsWithinRay_BridgeClosesWithoutLineHitAtTips()
+    {
+        // A id=1: (0,0)..(0,2500). C id=2: start (1300,500), dir ≈(0.515,0.857), len 3000.
+        // A×C hit (0,−1665) → SelfOutsideBand; C×D hit onD≈2502 near D end → закрывает C end.
+        // tip A start (0,0) ↔ C start (1300,500): ~1393 ≤ 1500; |sin|≈0.515 ≥ 0.5.
+        // D id=3 закрывает A end: (0,2500)..(4000,2500).
+        List<WallContourSourceSegment> segments =
+        [
+            Seg(1, 0, 0, 0, 2500, 0, 1),
+            Seg(2, 1300, 500, 2845, 3071, 0.515, 0.857),
+            Seg(3, 0, 2500, 4000, 2500, 1, 0)
+        ];
+
+        TopologyPoint tipA = new(0, 0);
+        TopologyPoint tipC = new(1300, 500);
+        TopologyPoint expectedMidpoint = (tipA + tipC) * 0.5;
+        TopologyPoint dirA = new(0, 1);
+        TopologyPoint dirC = new(0.515, 0.857);
+
+        WallContourBuildResult result = WallContourRayCloser.Close(
+            segments, MaxExtension, NaturalGap, Tolerance, MinTurnSin, MaxParallelStubSin, MaxParallelStubPerp);
+
+        Assert.DoesNotContain(result.Hangs, h => h.SourceId == 1 && h.IsStartEnd);
+        Assert.DoesNotContain(result.Hangs, h => h.SourceId == 2 && h.IsStartEnd);
+        WallContourEdge edgeA = Assert.Single(result.Edges, e => e.SourceId == 1);
+        WallContourEdge edgeC = Assert.Single(result.Edges, e => e.SourceId == 2);
+
+        TopologyPoint bridgedA = NearestEndpoint(edgeA, tipA);
+        TopologyPoint bridgedC = NearestEndpoint(edgeC, tipC);
+        Assert.True((bridgedA - ProjectOnAxis(tipA, dirA, expectedMidpoint)).Length <= Tolerance);
+        Assert.True((bridgedC - ProjectOnAxis(tipC, dirC, expectedMidpoint)).Length <= Tolerance);
+    }
+
+    /// <summary>
+    /// Те же оси, но tip-to-tip &gt; MaxExtension — bridge не срабатывает, Hang остаётся.
+    /// </summary>
+    [Fact]
+    public void Close_HangTipsBeyondRay_NoBridgeRemainsHang()
+    {
+        // C start (2000,500): sqrt(2000²+500²)≈2062 &gt; 1500; C end через C×D как в within-ray кейсе.
+        List<WallContourSourceSegment> segments =
+        [
+            Seg(1, 0, 0, 0, 2500, 0, 1),
+            Seg(2, 2000, 500, 3545, 3071, 0.515, 0.857),
+            Seg(3, 0, 2500, 4000, 2500, 1, 0)
+        ];
+
+        WallContourBuildResult result = WallContourRayCloser.Close(
+            segments, MaxExtension, NaturalGap, Tolerance, MinTurnSin, MaxParallelStubSin, MaxParallelStubPerp);
+
+        Assert.Contains(result.Hangs, h => h.SourceId == 1 && h.IsStartEnd);
+    }
+
+    private static TopologyPoint NearestEndpoint(WallContourEdge edge, TopologyPoint reference) =>
+        (edge.Start - reference).Length <= (edge.End - reference).Length ? edge.Start : edge.End;
+
+    private static TopologyPoint ProjectOnAxis(TopologyPoint start, TopologyPoint direction, TopologyPoint point)
+    {
+        TopologyPoint unit = direction / direction.Length;
+        return start + unit * (point - start).Dot(unit);
+    }
 }

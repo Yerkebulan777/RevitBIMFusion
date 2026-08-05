@@ -55,6 +55,7 @@ public static class WallContourRayCloser
         }
 
         CornerParams corners = ConjugateAllPairs(withoutSpurs, maxExtension, minTurnSin);
+        corners = BridgeHangTips(withoutSpurs, corners, maxExtension, minTurnSin);
         EdgeBuildResult built = BuildEdges(
             withoutSpurs,
             corners,
@@ -179,6 +180,149 @@ public static class WallContourRayCloser
 
         bool closeRing = count >= 3 && AllEndpointsClosed(segments, startParam, endParam);
         return new CornerParams(startParam, endParam, closeRing);
+    }
+
+    /// <summary>
+    /// Жадный tip↔tip bridge для пар висящих tip в пределах maxExtension, где line-intersection не закрыл угол.
+    /// Пара допустима только если оба tip ещё без угла (null startParam/endParam).
+    /// </summary>
+    private static CornerParams BridgeHangTips(
+        IReadOnlyList<OrientedSegment> segments,
+        CornerParams corners,
+        double maxExtension,
+        double minTurnSin)
+    {
+        int count = segments.Count;
+        double?[] startParam = (double?[])corners.StartParam.Clone();
+        double?[] endParam = (double?[])corners.EndParam.Clone();
+
+        var tips = new List<(int SegIndex, bool IsStart, TopologyPoint Tip)>();
+
+        for (int index = 0; index < count; index++)
+        {
+            tips.Add((index, true, segments[index].Start));
+            tips.Add((index, false, segments[index].End));
+        }
+
+        var candidates = new List<(int TipA, int TipB, double Distance)>();
+
+        for (int tipA = 0; tipA < tips.Count; tipA++)
+        {
+            (int segA, bool isStartA, TopologyPoint pointA) = tips[tipA];
+
+            for (int tipB = tipA + 1; tipB < tips.Count; tipB++)
+            {
+                (int segB, bool isStartB, TopologyPoint pointB) = tips[tipB];
+
+                if (segA == segB)
+                {
+                    continue;
+                }
+
+                if (!IsBridgeAssignable(segments, isStartA, segA, startParam, endParam, maxExtension, minTurnSin)
+                    || !IsBridgeAssignable(segments, isStartB, segB, startParam, endParam, maxExtension, minTurnSin))
+                {
+                    continue;
+                }
+
+                OrientedSegment left = segments[segA];
+                OrientedSegment right = segments[segB];
+
+                if (Math.Abs(left.Direction.Cross(right.Direction)) < minTurnSin)
+                {
+                    continue;
+                }
+
+                double distance = (pointA - pointB).Length;
+
+                if (distance > maxExtension)
+                {
+                    continue;
+                }
+
+                candidates.Add((tipA, tipB, distance));
+            }
+        }
+
+        candidates.Sort((left, right) => left.Distance.CompareTo(right.Distance));
+
+        var matched = new HashSet<int>();
+
+        foreach ((int tipA, int tipB, _) in candidates)
+        {
+            if (matched.Contains(tipA) || matched.Contains(tipB))
+            {
+                continue;
+            }
+
+            matched.Add(tipA);
+            matched.Add(tipB);
+
+            (int segA, bool isStartA, TopologyPoint pointA) = tips[tipA];
+            (int segB, bool isStartB, TopologyPoint pointB) = tips[tipB];
+            TopologyPoint midpoint = (pointA + pointB) * 0.5;
+
+            AssignBridgeParam(segments[segA], segA, isStartA, midpoint, startParam, endParam);
+            AssignBridgeParam(segments[segB], segB, isStartB, midpoint, startParam, endParam);
+        }
+
+        bool closeRing = count >= 3 && AllEndpointsClosed(segments, startParam, endParam);
+        return new CornerParams(startParam, endParam, closeRing);
+    }
+
+    private static bool IsBridgeAssignable(
+        IReadOnlyList<OrientedSegment> segments,
+        bool isStart,
+        int index,
+        double?[] startParam,
+        double?[] endParam,
+        double maxExtension,
+        double minTurnSin)
+    {
+        if (isStart ? startParam[index] is not null : endParam[index] is not null)
+        {
+            return false;
+        }
+
+        OrientedSegment segment = segments[index];
+        TopologyPoint tip = isStart ? segment.Start : segment.End;
+        (OrientedSegment? nearest, _) = FindNearestNonParallel(tip, segment, segments, index, minTurnSin);
+
+        if (nearest is null)
+        {
+            return true;
+        }
+
+        (WallContourHangRejectKind kind, _, _) =
+            DiagnoseConjugacyReject(segment, nearest, maxExtension, hangingIsStart: isStart);
+
+        return kind is not WallContourHangRejectKind.ValidButUnassigned;
+    }
+
+    private static void AssignBridgeParam(
+        OrientedSegment segment,
+        int index,
+        bool isStart,
+        TopologyPoint midpoint,
+        double?[] startParam,
+        double?[] endParam)
+    {
+        double param = (midpoint - segment.Start).Dot(segment.Direction);
+
+        if (isStart)
+        {
+            if (startParam[index] is null)
+            {
+                startParam[index] = param;
+            }
+
+            return;
+        }
+
+        if (endParam[index] is null)
+        {
+            endParam[index] = param;
+        }
     }
 
     /// <summary>Присваивает пересечение ближайшему концу участка (start или end), не обоим сразу.</summary>
