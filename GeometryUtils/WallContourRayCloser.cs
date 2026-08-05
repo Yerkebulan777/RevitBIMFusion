@@ -66,7 +66,7 @@ public static class WallContourRayCloser
             maxParallelStubPerp);
 
         (List<WallContourHangInfo> hangs, List<WallContourDroppedInfo> hangSpurs) =
-            ReclassifyInteriorHangSpurs(built.Hangs, withoutSpurs, naturalGap, minTurnSin);
+            ReclassifyInteriorHangSpurs(built.Hangs, withoutSpurs, naturalGap, maxExtension, minTurnSin);
 
         List<WallContourDroppedInfo> allDropped = [.. spurDropped, .. built.Dropped, .. hangSpurs];
 
@@ -418,12 +418,14 @@ public static class WallContourRayCloser
     /// Hang: tip у чужой оси (полоса сегмента) или Δperp ≤ порог до непараллельной прямой,
     /// и второй торец без L → spur (колонна 5214437: tip «мимо» торца хоста, DistanceToLine ≈ порог).
     /// Фасадный разрыв, где второй торец у соседа, остаётся Hang.
+    /// L второго торца: анизотропно (ray / naturalGap), как в <see cref="DropInteriorSpurs"/>.
     /// </summary>
     private static (List<WallContourHangInfo> Hangs, List<WallContourDroppedInfo> Dropped)
         ReclassifyInteriorHangSpurs(
             IReadOnlyList<WallContourHangInfo> hangs,
             IReadOnlyList<OrientedSegment> segments,
             double tipTolerance,
+            double maxExtension,
             double minTurnSin)
     {
         var keptHangs = new List<WallContourHangInfo>();
@@ -453,7 +455,14 @@ public static class WallContourRayCloser
 
             TopologyPoint otherTip = hang.IsStartEnd ? self.End : self.Start;
 
-            if (IsNearOtherEndpoint(otherTip, segments, selfIndex, tipTolerance, minTurnSin))
+            // Как DropInteriorSpurs free tip: евклид ≤ ray, вдоль ≤ tipTolerance.
+            if (IsNearOtherEndpoint(
+                    otherTip,
+                    segments,
+                    selfIndex,
+                    tolerance: maxExtension,
+                    minTurnSin: minTurnSin,
+                    alongEndpointTolerance: tipTolerance))
             {
                 keptHangs.Add(hang);
                 continue;
@@ -677,7 +686,7 @@ public static class WallContourRayCloser
         }
 
         (WallContourHangRejectKind kind, double? selfAlong, double? otherAlong) =
-            DiagnoseConjugacyReject(segment, nearest, maxExtension);
+            DiagnoseConjugacyReject(segment, nearest, maxExtension, hangingIsStart: isStart);
 
         return new WallContourHangInfo(
             segment.Source.SourceId,
@@ -697,7 +706,8 @@ public static class WallContourRayCloser
     private static (WallContourHangRejectKind Kind, double? SelfAlong, double? OtherAlong) DiagnoseConjugacyReject(
         OrientedSegment self,
         OrientedSegment other,
-        double maxExtension)
+        double maxExtension,
+        bool hangingIsStart)
     {
         TopologyPoint? hit = PlanarMath.LineIntersection(
             self.Start,
@@ -732,6 +742,15 @@ public static class WallContourRayCloser
         if (!PlanarMath.IsNearEndpoint(onOther, other.Length, maxExtension))
         {
             return (WallContourHangRejectKind.OtherNotEndpoint, onSelf, onOther);
+        }
+
+        double toStart = Math.Abs(onSelf);
+        double toEnd = Math.Abs(onSelf - self.Length);
+        bool hitNearHangingTip = hangingIsStart ? toStart <= toEnd : toEnd <= toStart;
+
+        if (!hitNearHangingTip)
+        {
+            return (WallContourHangRejectKind.SelfNotEndpoint, onSelf, onOther);
         }
 
         return (WallContourHangRejectKind.ValidButUnassigned, onSelf, onOther);

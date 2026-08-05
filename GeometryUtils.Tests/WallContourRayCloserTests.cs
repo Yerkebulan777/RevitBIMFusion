@@ -378,4 +378,58 @@ public sealed class WallContourRayCloserTests
             result.Edges.Any(e => e.SourceId == 2) || result.Hangs.Any(h => h.SourceId == 2),
             "id=2 должен остаться в Edges или Hangs, не только исчезнуть как Dropped spur");
     }
+
+    /// <summary>
+    /// Tip мимо короткого хоста (вне band conjugacy, DistanceToLine ≤ NaturalGap),
+    /// второй tip у L на ~800 мм. Не Dropped как interior spur hang.
+    /// Регрессия TEST_AR2_M3 id=5375771 после endpoint-band.
+    /// </summary>
+    [Fact]
+    public void Close_HangWithOtherTipNearLWithinRay_KeptAsHangNotSpurDropped()
+    {
+        // Хост 0..1000. Start id=10 при x=2600 (вылет 1600 > ray+length band) y=500 → Δperp=500.
+        // Conjugacy с хостом: вне band. End (2600,3000); L id=5 на y=3800 (~800 мм).
+        // Seg 2 до y=3000 — иначе end id=5 interior T; seg 3 на y=5000 — иначе end id=10 interior T.
+        List<WallContourSourceSegment> segments =
+        [
+            Seg(1, 0, 0, 1000, 0, 1, 0),
+            Seg(10, 2600, 500, 2600, 3000, 0, 1),
+            Seg(5, 2600, 3800, 6000, 3800, 1, 0),
+            Seg(2, 6000, 0, 6000, 3000, 0, 1),
+            Seg(3, 6000, 5000, 0, 5000, -1, 0),
+            Seg(4, 0, 5000, 0, 0, 0, -1)
+        ];
+
+        WallContourBuildResult result = WallContourRayCloser.Close(
+            segments, MaxExtension, NaturalGap, Tolerance, MinTurnSin, MaxParallelStubSin, MaxParallelStubPerp);
+
+        Assert.DoesNotContain(
+            result.Dropped,
+            d => d.SourceId == 10 && d.Reason.StartsWith("interior spur hang", StringComparison.Ordinal));
+        Assert.Contains(result.Hangs, h => h.SourceId == 10 && h.IsStartEnd);
+    }
+
+    /// <summary>
+    /// Ближайшая непараллельная ось даёт валидный угол у противоположного tip —
+    /// RejectKind висящего tip не ValidButUnassigned.
+    /// </summary>
+    [Fact]
+    public void Close_HangDiagnose_ValidCornerAtOtherTip_NotValidButUnassigned()
+    {
+        // Левая ось id=2 от угла (0,0) вверх до y=2000 — start сопряжён с низом, end Hang
+        // (зазор до любого торца &gt; ray). Ближайший низ даёт валидный угол у start.
+        List<WallContourSourceSegment> segments =
+        [
+            Seg(1, 0, 0, 5000, 0, 1, 0),
+            Seg(2, 0, 0, 0, 2000, 0, 1),
+            Seg(3, 5000, 0, 5000, 4000, 0, 1)
+        ];
+
+        WallContourBuildResult result = WallContourRayCloser.Close(
+            segments, MaxExtension, NaturalGap, Tolerance, MinTurnSin, MaxParallelStubSin, MaxParallelStubPerp);
+
+        WallContourHangInfo? hang = result.Hangs.FirstOrDefault(h => h.SourceId == 2 && !h.IsStartEnd);
+        Assert.NotNull(hang);
+        Assert.NotEqual(WallContourHangRejectKind.ValidButUnassigned, hang!.RejectKind);
+    }
 }
