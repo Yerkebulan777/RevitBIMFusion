@@ -165,7 +165,7 @@ debug-контур (шаг 1c) — merge + `WallContourRayCloser` по осям 
 ## 1c — отладочный контур периметра
 
 `PerimeterDimensionService.DrawDebugLines` строит debug-контур через
-`PerimeterContourBuilder` в следующем порядке:
+`PerimeterContour` в следующем порядке:
 
 1. Берёт готовые осевые участки из `PerimeterFindResult.WallContourSegments` (стены + оси вытянутых колонн, после merge); `Wall.Location`,
    тесселляция и flood-пробы повторно не вызываются.
@@ -174,9 +174,12 @@ debug-контур (шаг 1c) — merge + `WallContourRayCloser` по осям 
    `|sin| ≥ ContourMinTurnSin`, точка в ±`ContourRayMaxExtensionMm`) → hang↔hang bridge (незакрытые tip с
    евклидом ≤ `ContourRayMaxExtensionMm` и `|sin| ≥ ContourMinTurnSin` — угол в midpoint, жадно по зазору) →
    рёбра с обоими углами; висящие концы — отдельно для диагностики.
-3. `PerimeterContourBuilder` переводит рёбра в Revit `Line` (параллельность стене, пределы
+3. Если `FailureReason != null` — `WallContourArrangementCloser.TryClose` по тем же merged-осям:
+   удлинение ±`ContourRayMaxExtensionMm`, попарные пересечения при `|sin| ≥ ContourMinTurnSin`,
+   граф рёбер, outer left-walk; успех подменяет рёбра (Hang пустые), провал — результат Close.
+4. `PerimeterContour` переводит рёбра в Revit `Line` (параллельность стене, пределы
    координат, `ShortCurveTolerance`); оси висящих участков — отдельно.
-4. Рисует каждую `DetailLine` в **отдельной** `SubTransaction`: валидные — чёрные, висящие оси —
+5. Рисует каждую `DetailLine` в **отдельной** `SubTransaction`: валидные — чёрные, висящие оси —
    красные. Ошибка одной стороны не откатывает уже нарисованные.
 
 Слияние коллинеарных (Δperp ≤ `ContourCollinearPerpMm`, зазор оси ≤ `ContourCollinearGapMm`)

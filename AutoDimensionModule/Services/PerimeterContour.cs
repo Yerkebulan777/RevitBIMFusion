@@ -61,6 +61,30 @@ internal static class PerimeterContour
 
         if (contour.FailureReason is not null)
         {
+            WallContourBuildResult? arranged = WallContourArrangementCloser.TryClose(
+                sources,
+                Thresholds.MaxExtension,
+                GeometryTolerance,
+                Thresholds.MinTurnSin);
+
+            if (arranged is not null && CoversRequiredSourceIds(sources, contour.Dropped, arranged.Edges))
+            {
+                logger?.LogInformation(
+                    "Контур периметра: arrangement fallback замкнул контур (Close: {Reason})",
+                    contour.FailureReason);
+
+                // Сохранить Dropped из Close для диагностики spur; hangs сбросить.
+                contour = arranged with { Dropped = contour.Dropped };
+            }
+            else if (arranged is not null)
+            {
+                logger?.LogWarning(
+                    "Контур периметра: arrangement fallback отклонён — неполное покрытие SourceId; сохранён результат Close");
+            }
+        }
+
+        if (contour.FailureReason is not null)
+        {
             logger?.LogWarning("Контур периметра: {Reason}", contour.FailureReason);
         }
 
@@ -72,6 +96,21 @@ internal static class PerimeterContour
         List<Line> hangLines = ToRevitHangLines(sources, contour.Hangs, elevation, shortCurveTolerance, logger);
 
         return new BuildResult(contourLines, hangLines, wallCount, sources.Count, rawColumnAxisSegments.Count, contour.Stats);
+    }
+
+    private static bool CoversRequiredSourceIds(
+        IReadOnlyList<WallContourSourceSegment> sources,
+        IReadOnlyList<WallContourDroppedInfo> dropped,
+        IReadOnlyList<WallContourEdge> arrangedEdges)
+    {
+        var droppedIds = new HashSet<long>(dropped.Select(info => info.SourceId));
+        var arrangedIds = new HashSet<long>(arrangedEdges.Select(edge => edge.SourceId));
+
+        return sources
+            .Where(source => !droppedIds.Contains(source.SourceId))
+            .Select(source => source.SourceId)
+            .Distinct()
+            .All(arrangedIds.Contains);
     }
 
     private static IReadOnlyList<WallContourSourceSegment> MergeContourSegments(

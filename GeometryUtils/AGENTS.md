@@ -12,6 +12,7 @@
 | `WallContourModels.cs` | Контурные модели: `WallContourSourceSegment`, `WallContourEdge`, `WallContourStats`, `WallContourHangInfo` (+ neighbor id / reject kind), `WallContourBuildResult` |
 | `WallContourSegmentMerger.cs` | Слияние коллинеарных осей (Δperp + зазор проекций вдоль оси) |
 | `WallContourRayCloser.cs` | Пайплайн: ориентация → сопряжение углов (L/Y у торцов; T-стыки, interior-stub и parallel-stub дуги отбрасываются) → валидные рёбра |
+| `WallContourArrangementCloser.cs` | Fallback: пересечения удлинённых осей → планарный граф → внешний цикл |
 | `PlanarMath.cs` | Общая 2D-математика: пересечение, расстояние до прямой, shoelace, полоса вдоль оси, near-endpoint, interior/near-interior on-segment, упорядочивание цепочки отрезков по ближайшим торцам |
 
 ## Dependents
@@ -22,7 +23,7 @@
 ## Tests
 
 `GeometryUtils.Tests` (соседний проект, `net8.0`, xUnit) — без Revit, бегает в CI.
-Покрытие: `TopologyPoint`, `PlanarMath`, `WallContourSegmentMerger`, `WallContourRayCloser`.
+Покрытие: `TopologyPoint`, `PlanarMath`, `WallContourSegmentMerger`, `WallContourRayCloser`, `WallContourArrangementCloser`.
 Запуск: `dotnet test GeometryUtils.Tests/GeometryUtils.Tests.csproj`. Боевые пороги контура
 дублированы константами в `WallContourRayCloserTests` (мм, как в `DimensionThresholds`) —
 при смене порога править оба места.
