@@ -1,4 +1,5 @@
 using Autodesk.Revit.DB;
+using GeometryUtils;
 
 namespace RevitUtils.Helpers;
 
@@ -381,6 +382,52 @@ public sealed class GridFloodFill
         (int plus, int minus, int samples) = CountOutsideSamples(start, end, halfWidthFt, side, length);
         double perSample = length / samples;
         return (plus * perSample, minus * perSample);
+    }
+
+    /// <summary>
+    /// Участки оси [From, To] параметра вдоль неё, на которых сторона <paramref name="sideSign"/>
+    /// (+1 = plus/лево, −1 = minus/право, 0 = любая сторона / union) выходит в наружную область.
+    /// Тот же дискретный обход проб, что <see cref="MeasureOutsideLength"/> (cell-шаг, <see cref="ProbeOffset"/>),
+    /// но вместо скалярной суммы возвращает интервалы — чтобы контур получал не полную ось стены
+    /// (которая может пересекать здание), а только её наружные подсегменты.
+    /// </summary>
+    public IReadOnlyList<(double From, double To)> OutsideIntervals(
+        XYZ start,
+        XYZ end,
+        double halfWidthFt,
+        int sideSign)
+    {
+        double dx = end.X - start.X;
+        double dy = end.Y - start.Y;
+        double lengthSq = (dx * dx) + (dy * dy);
+
+        if (lengthSq < 1e-18)
+        {
+            return [];
+        }
+
+        double length = Math.Sqrt(lengthSq);
+        XYZ side = new(-dy / length, dx / length, 0);
+        int samples = Math.Max(1, (int)(length / CellSize));
+        double offset = ProbeOffset(halfWidthFt);
+        XYZ delta = side * offset;
+        XYZ segment = end - start;
+        bool checkPlus = sideSign >= 0;
+        bool checkMinus = sideSign <= 0;
+        var outside = new bool[samples];
+
+        for (int index = 0; index < samples; index++)
+        {
+            XYZ point = start + (segment * ((index + 0.5) / samples));
+
+            if ((checkPlus && IsOutside(point.X + delta.X, point.Y + delta.Y))
+                || (checkMinus && IsOutside(point.X - delta.X, point.Y - delta.Y)))
+            {
+                outside[index] = true;
+            }
+        }
+
+        return OutsideIntervalMerge.FromRuns(outside, length);
     }
 
     /// <summary>Голосование за сторону «снаружи» для стены; не-прямая ось → 0 (fallback у вызывающего).</summary>

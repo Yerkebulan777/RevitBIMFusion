@@ -53,8 +53,8 @@ public static class PerimeterElementFinder
         FloodClassificationResult flood = CollectFloodCandidates(footprints, grid, logger);
         HashSet<ElementId> candidates = flood.Candidates;
         List<Element> perimeter = [.. elements.Where(element => candidates.Contains(element.Id))];
-        IReadOnlyList<WallContourSourceSegment> wallSegments = CollectWallContourSegments(footprints, candidates, flood.WallOutsideSides);
-        IReadOnlyList<WallContourSourceSegment> columnAxisSegments = CollectColumnAxisSegments(elements, candidates, logger);
+        IReadOnlyList<WallContourSourceSegment> wallSegments = CollectWallContourSegments(footprints, candidates, flood.WallOutsideSides, grid);
+        IReadOnlyList<WallContourSourceSegment> columnAxisSegments = CollectColumnAxisSegments(elements, candidates, grid, logger);
 
         // Merge коллинеарных участков перенесён в PerimeterContour — здесь только сырые оси.
         LogFloodGrid(grid, logger);
@@ -321,7 +321,19 @@ public static class PerimeterElementFinder
     /// </summary>
     private static bool IsExposedEnough(double outside, double extent) => outside >= Math.Min(_minFacadeLength, extent);
 
-    private static IReadOnlyList<WallContourSourceSegment> CollectWallContourSegments(IReadOnlyList<Footprint> footprints, HashSet<ElementId> perimeterIds, IReadOnlyDictionary<ElementId, int> wallOutsideSides)
+    /// <summary>
+    /// Осевые участки стен, обрезанные по наружным интервалам flood: стена, оба конца которой
+    /// смотрят наружу, а середина уходит вглубь здания (axis ≫ PerimeterCollinearGapMm), не должна
+    /// попадать в контур одной длинной осью, прорезающей здание. Полоса «снаружи» локализована
+    /// <see cref="GridFloodFill.OutsideIntervals"/> по сохранённой стороне (wallOutsideSides);
+    /// подсегменты короче <see cref="DimensionThresholds.PerimeterMinFacadeLengthMm"/> отбрасываются
+    /// (продукт дискретности flood у торцов). Merge коллинеарных соседей выполнит PerimeterContour.
+    /// </summary>
+    private static IReadOnlyList<WallContourSourceSegment> CollectWallContourSegments(
+        IReadOnlyList<Footprint> footprints,
+        HashSet<ElementId> perimeterIds,
+        IReadOnlyDictionary<ElementId, int> wallOutsideSides,
+        GridFloodFill grid)
     {
         var segments = new List<WallContourSourceSegment>();
 
@@ -329,7 +341,7 @@ public static class PerimeterElementFinder
         {
             if (footprint.Element is not Wall
                 || !perimeterIds.Contains(footprint.Element.Id)
-                || !wallOutsideSides.ContainsKey(footprint.Element.Id))
+                || !wallOutsideSides.TryGetValue(footprint.Element.Id, out int sideSign))
             {
                 continue;
             }
@@ -343,11 +355,19 @@ public static class PerimeterElementFinder
                 continue;
             }
 
-            // Контур по центральной линии стены (Location / Footprint), без смещения на наружную грань.
-            var start = new TopologyPoint(footprint.Start.X, footprint.Start.Y);
-            var end = new TopologyPoint(footprint.End.X, footprint.End.Y);
             var direction = new TopologyPoint(dx / length, dy / length);
-            segments.Add(new WallContourSourceSegment(GetRawElementId(footprint.Element.Id), start, end, direction));
+
+            foreach ((double from, double to) in grid.OutsideIntervals(footprint.Start, footprint.End, footprint.HalfWidth, sideSign))
+            {
+                if (to - from < _minFacadeLength)
+                {
+                    continue;
+                }
+
+                var start = new TopologyPoint(footprint.Start.X + (direction.X * from), footprint.Start.Y + (direction.Y * from));
+                var end = new TopologyPoint(footprint.Start.X + (direction.X * to), footprint.Start.Y + (direction.Y * to));
+                segments.Add(new WallContourSourceSegment(GetRawElementId(footprint.Element.Id), start, end, direction));
+            }
         }
 
         return segments;
@@ -361,6 +381,7 @@ public static class PerimeterElementFinder
     private static IReadOnlyList<WallContourSourceSegment> CollectColumnAxisSegments(
         IList<Element> elements,
         HashSet<ElementId> perimeterIds,
+        GridFloodFill grid,
         ILogger? logger)
     {
         var segments = new List<WallContourSourceSegment>();
@@ -390,7 +411,24 @@ public static class PerimeterElementFinder
             double dy = end.Y - start.Y;
             double length = Math.Sqrt((dx * dx) + (dy * dy));
             var direction = new TopologyPoint(dx / length, dy / length);
-            segments.Add(new WallContourSourceSegment(GetRawElementId(column.Id), start, end, direction));
+
+            // Колонна не имеет сохранённой «наружной стороны» (для стен это wallOutsideSides);
+            // берём union plus∪minus (sideSign=0), чтобы любая наружная грань дала подсегмент.
+            foreach ((double from, double to) in grid.OutsideIntervals(
+                         new XYZ(start.X, start.Y, 0),
+                         new XYZ(end.X, end.Y, 0),
+                         halfWidthFt: 0,
+                         sideSign: 0))
+            {
+                if (to - from < _minFacadeLength)
+                {
+                    continue;
+                }
+
+                var segStart = new TopologyPoint(start.X + (direction.X * from), start.Y + (direction.Y * from));
+                var segEnd = new TopologyPoint(start.X + (direction.X * to), start.Y + (direction.Y * to));
+                segments.Add(new WallContourSourceSegment(GetRawElementId(column.Id), segStart, segEnd, direction));
+            }
         }
 
         return segments;
