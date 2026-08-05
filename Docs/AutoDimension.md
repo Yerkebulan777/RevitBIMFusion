@@ -161,10 +161,10 @@ flowchart TB
 | # | Действие |
 |---|----------|
 | 1 | **Футпринты:** ось `LocationCurve` (тесселляция); `Wall` → ±Width/2; колонна → 4 стороны BBox + filled rect `BBox ± CellSize` |
-| 2 | **Сетка:** шаг `PerimeterGridCellMm` (300), margin 1000 мм |
+| 2 | **Сетка:** шаг `PerimeterGridCellMm` (100), margin 1000 мм. Шаг задаёт разрешение отбора: проба стоит в `max(полутолщина, ячейка) + ячейка` от оси, выступ мельче удвоенной ячейки невидим |
 | 3 | **Штамп:** стены — капсула, `StampHalfWidth ≥ CellSize`; колонны — filled rect с pad |
 | 4 | **Flood:** BFS от границы сетки → маска «снаружи» |
-| 5 | **Пробы:** `MeasureOutsideLength` по сторонам footprint; `IsExposedEnough`: длина ≤500 мм → открыта целиком; иначе ≥500 мм **и** ≥50% (`PerimeterFacadeRatio`) |
+| 5 | **Пробы:** `MeasureOutsideLength` по сторонам footprint; `IsExposedEnough`: наружу ≥ `min(PerimeterMinFacadeLengthMm, длина оси)` с одной стороны. Долевого порога нет — доля считалась по сумме на элемент, и Г-образная стена с внутренним плечом садилась под него (на П-образном плане так терялись 8 фасадных стен с долями 48–49 %) |
 | 6 | **Контурные входы:** выбранные `Wall` → центральная линия; вытянутые колонны (`max(local) ≥ min(local) × ColumnAxisMinAspectRatio` по XY геометрии `FamilySymbol`, кэш на тип) → ось по центру вдоль длинной стороны; merge коллинеарных стен и колонн (Δperp `ContourCollinearPerpMm`, gap `ContourCollinearGapMm`) |
 
 Итог: состав периметра определяет только flood. Колонны, балки и линии разделения остаются в выделении;
@@ -346,9 +346,8 @@ debug-контур (шаг 1c) — merge + `WallContourRayCloser` по осям 
 | Константа | Значение | Назначение |
 |-----------|----------|------------|
 | `PerimeterGridMarginMm` | 1000 мм | запас flood-сетки за габаритом плана |
-| `PerimeterGridCellMm` | 300 мм | flood-сетка |
-| `PerimeterMinFacadeLengthMm` | 500 мм | min наружная длина оси |
-| `PerimeterFacadeRatio` | 0.5 | min доля для длинных осей |
+| `PerimeterGridCellMm` | 100 мм | flood-сетка; задаёт минимальный различимый выступ (≈2 ячейки) |
+| `PerimeterMinFacadeLengthMm` | 300 мм | min наружная длина оси (ось короче — целиком) |
 | `EndpointGapMm` | 200 мм | удлинение отладочной линии помещения с каждого конца |
 | `ContourCollinearPerpMm` | 500 мм | Δperp при слиянии коллинеарных осевых участков; natural-gap углов; tip interior / spur tip (не полоса торца conjugacy) |
 | `ContourCollinearGapMm` | 1500 мм | max зазор вдоль оси при слиянии коллинеарных (разрыв у колонны) |
