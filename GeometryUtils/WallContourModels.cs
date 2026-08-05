@@ -7,9 +7,7 @@ public sealed record WallContourSourceSegment(long SourceId, TopologyPoint Start
 public enum WallContourEdgeKind
 {
     Wall,
-    NaturalConnector,
-    GapConnector,
-    FallbackConnector
+    GapConnector
 }
 
 /// <summary>Сторона контура после сопряжения углов.</summary>

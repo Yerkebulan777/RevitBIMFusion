@@ -65,66 +65,34 @@ internal static class PerimeterContour
                 .GroupBy(segment => segment.SourceId)
                 .Where(group => group.Count() >= 2)
                 .Select(group => group.Key));
+        var droppedIds = new HashSet<long>(contour.Dropped.Select(info => info.SourceId));
+        var blackStartIds = new HashSet<long>(
+            contour.Edges
+                .Where(edge => edge.Kind == WallContourEdgeKind.Wall)
+                .Select(edge => edge.SourceId));
 
-        if (contour.FailureReason is not null)
-        {
-            var droppedIds = new HashSet<long>(contour.Dropped.Select(info => info.SourceId));
-            var blackStartIds = new HashSet<long>(
-                contour.Edges
-                    .Where(edge => edge.Kind == WallContourEdgeKind.Wall)
-                    .Select(edge => edge.SourceId));
+        // 2a. Прямые чёрные фасады (разрыв у дуги) → 2b. tip-stitch ray по всем non-Dropped.
+        contour = TryStitchFallback(
+                   contour,
+                   sources
+                       .Where(source =>
+                           blackStartIds.Contains(source.SourceId)
+                           && !droppedIds.Contains(source.SourceId)
+                           && !columnIds.Contains(source.SourceId)
+                           && !arcIds.Contains(source.SourceId))
+                       .ToList(),
+                   Thresholds.FacadeExtendMax,
+                   "facade-extend",
+                   logger)
+               ?? contour;
 
-            // 2a. Прямые чёрные фасады: продление до пересечения (разрыв у дуги ~4000 мм).
-            List<WallContourSourceSegment> facadeSources = sources
-                .Where(source =>
-                    blackStartIds.Contains(source.SourceId)
-                    && !droppedIds.Contains(source.SourceId)
-                    && !columnIds.Contains(source.SourceId)
-                    && !arcIds.Contains(source.SourceId))
-                .ToList();
-            var facadeStartIds = new HashSet<long>(facadeSources.Select(source => source.SourceId));
-            WallContourBuildResult? facadeClosed = WallContourTipStitcher.TryStitch(
-                facadeSources,
-                Thresholds.FacadeExtendMax,
-                GeometryTolerance,
-                facadeStartIds,
-                Thresholds.MinTurnSin);
-
-            if (facadeClosed is not null)
-            {
-                logger?.LogInformation(
-                    "Контур периметра: facade-extend замкнул контур (Close: {Reason})",
-                    contour.FailureReason);
-                contour = facadeClosed with { Dropped = contour.Dropped, Stats = contour.Stats };
-            }
-        }
-
-        if (contour.FailureReason is not null)
-        {
-            var droppedIds = new HashSet<long>(contour.Dropped.Select(info => info.SourceId));
-            List<WallContourSourceSegment> stitchSources = sources
-                .Where(source => !droppedIds.Contains(source.SourceId))
-                .ToList();
-            // Старт только с «чёрных» сторон Close — не с Hang (красные вне периметра).
-            var blackStartIds = new HashSet<long>(
-                contour.Edges
-                    .Where(edge => edge.Kind == WallContourEdgeKind.Wall)
-                    .Select(edge => edge.SourceId));
-            WallContourBuildResult? stitched = WallContourTipStitcher.TryStitch(
-                stitchSources,
-                Thresholds.MaxExtension,
-                GeometryTolerance,
-                blackStartIds,
-                Thresholds.MinTurnSin);
-
-            if (stitched is not null)
-            {
-                logger?.LogInformation(
-                    "Контур периметра: tip-stitch fallback замкнул контур (Close: {Reason})",
-                    contour.FailureReason);
-                contour = stitched with { Dropped = contour.Dropped, Stats = contour.Stats };
-            }
-        }
+        contour = TryStitchFallback(
+                   contour,
+                   sources.Where(source => !droppedIds.Contains(source.SourceId)).ToList(),
+                   Thresholds.MaxExtension,
+                   "tip-stitch",
+                   logger)
+               ?? contour;
 
         if (contour.FailureReason is not null)
         {
@@ -143,6 +111,47 @@ internal static class PerimeterContour
         List<Line> hangLines = ToRevitHangLines(sources, drawableHangs, elevation, shortCurveTolerance, logger);
 
         return new BuildResult(contourLines, hangLines, wallCount, sources.Count, rawColumnAxisSegments.Count, contour.Stats);
+    }
+
+    /// <summary>При незамкнутом Close — один TryStitch; успех подменяет Edges/Hangs, сохраняя Dropped/Stats.</summary>
+    private static WallContourBuildResult? TryStitchFallback(
+        WallContourBuildResult contour,
+        IReadOnlyList<WallContourSourceSegment> stitchSources,
+        double maxExtension,
+        string label,
+        ILogger? logger)
+    {
+        if (contour.FailureReason is null)
+        {
+            return null;
+        }
+
+        var preferredStartIds = new HashSet<long>(
+            contour.Edges
+                .Where(edge => edge.Kind == WallContourEdgeKind.Wall)
+                .Select(edge => edge.SourceId));
+        if (preferredStartIds.Count == 0)
+        {
+            preferredStartIds = new HashSet<long>(stitchSources.Select(source => source.SourceId));
+        }
+
+        WallContourBuildResult? stitched = WallContourTipStitcher.TryStitch(
+            stitchSources,
+            maxExtension,
+            GeometryTolerance,
+            preferredStartIds,
+            Thresholds.MinTurnSin);
+
+        if (stitched is null)
+        {
+            return null;
+        }
+
+        logger?.LogInformation(
+            "Контур периметра: {Label} замкнул контур (Close: {Reason})",
+            label,
+            contour.FailureReason);
+        return stitched with { Dropped = contour.Dropped, Stats = contour.Stats };
     }
 
     private static IReadOnlyList<WallContourSourceSegment> MergeContourSegments(

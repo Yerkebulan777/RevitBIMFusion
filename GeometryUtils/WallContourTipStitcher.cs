@@ -75,13 +75,11 @@ public static class WallContourTipStitcher
     {
         if (preferredStartSourceIds is null)
         {
-            // Юнит-тесты без seed: старт с первого отрезка.
             return 0;
         }
 
         if (preferredStartSourceIds.Count == 0)
         {
-            // Wire передал пустой набор чёрных сторон Close — стартовать не с чего.
             return -1;
         }
 
@@ -112,7 +110,17 @@ public static class WallContourTipStitcher
             ConsiderTip(ref best, i, currentEnd, source.Start, source.End, maxExtension);
             ConsiderTip(ref best, i, currentEnd, source.End, source.Start, maxExtension);
 
-            if (TryRayMeeting(previous, source, maxExtension, minTurnSin, out TopologyPoint meeting, out TopologyPoint otherTip, out double cost)
+            if (TryAxisIntersectionMeeting(
+                    previous,
+                    source.Start,
+                    source.End,
+                    source.WallDirection,
+                    maxExtension,
+                    minTurnSin,
+                    partnerMustMeetNearStart: false,
+                    out TopologyPoint meeting,
+                    out TopologyPoint otherTip,
+                    out double cost)
                 && cost <= maxExtension
                 && (best is null || cost < best.Value.Cost))
             {
@@ -137,35 +145,40 @@ public static class WallContourTipStitcher
             return;
         }
 
-        TopologyPoint meeting = (currentEnd + targetTip) / 2;
-        best = new StitchCandidate(index, meeting, otherTip, cost);
+        best = new StitchCandidate(index, (currentEnd + targetTip) / 2, otherTip, cost);
     }
 
-    private static bool TryRayMeeting(
-        WallContourEdge previous,
-        WallContourSourceSegment source,
+    /// <summary>
+    /// Пересечение supporting lines: hit у End исходящего ребра и у tip партнёра (или только у Start при замыкании кольца).
+    /// </summary>
+    private static bool TryAxisIntersectionMeeting(
+        WallContourEdge outgoing,
+        TopologyPoint partnerStart,
+        TopologyPoint partnerEnd,
+        TopologyPoint partnerWallDirection,
         double maxExtension,
         double minTurnSin,
+        bool partnerMustMeetNearStart,
         out TopologyPoint meeting,
-        out TopologyPoint otherTip,
+        out TopologyPoint partnerExitTip,
         out double cost)
     {
         meeting = default;
-        otherTip = default;
+        partnerExitTip = default;
         cost = double.PositiveInfinity;
 
-        TopologyPoint prevDir = previous.WallDirection.Normalize();
-        TopologyPoint srcDir = source.WallDirection.Normalize();
-        if (Math.Abs(prevDir.Cross(srcDir)) < minTurnSin)
+        TopologyPoint outDir = outgoing.WallDirection.Normalize();
+        TopologyPoint partnerDir = partnerWallDirection.Normalize();
+        if (Math.Abs(outDir.Cross(partnerDir)) < minTurnSin)
         {
             return false;
         }
 
         TopologyPoint? hit = PlanarMath.LineIntersection(
-            previous.Start,
-            prevDir,
-            source.Start,
-            srcDir,
+            outgoing.Start,
+            outDir,
+            partnerStart,
+            partnerDir,
             ParallelEpsilon);
         if (hit is null)
         {
@@ -173,38 +186,64 @@ public static class WallContourTipStitcher
         }
 
         TopologyPoint point = hit.Value;
-
-        double prevLength = previous.Start.DistanceTo(previous.End);
-        TopologyPoint prevAlong = (previous.End - previous.Start).Normalize();
-        double onPrev = (point - previous.Start).Dot(prevAlong);
-        if (!PlanarMath.IsWithinSegmentBand(onPrev, prevLength, maxExtension)
-            || onPrev < prevLength - maxExtension)
-        {
-            // Hit должен быть у торца currentEnd (конец текущего ребра), не у противоположного.
-            return false;
-        }
-
-        double srcLength = source.Start.DistanceTo(source.End);
-        TopologyPoint srcAlong = (source.End - source.Start).Normalize();
-        double onSrc = (point - source.Start).Dot(srcAlong);
-        if (!PlanarMath.IsWithinSegmentBand(onSrc, srcLength, maxExtension)
-            || !PlanarMath.IsNearEndpoint(onSrc, srcLength, maxExtension))
+        double outLength = outgoing.Start.DistanceTo(outgoing.End);
+        TopologyPoint outAlong = (outgoing.End - outgoing.Start).Normalize();
+        double onOut = (point - outgoing.Start).Dot(outAlong);
+        if (!PlanarMath.IsWithinSegmentBand(onOut, outLength, maxExtension)
+            || onOut < outLength - maxExtension)
         {
             return false;
         }
 
-        TopologyPoint nearerTip = onSrc <= srcLength * 0.5 ? source.Start : source.End;
-        otherTip = onSrc <= srcLength * 0.5 ? source.End : source.Start;
+        double partnerLength = partnerStart.DistanceTo(partnerEnd);
+        TopologyPoint partnerAlong = (partnerEnd - partnerStart).Normalize();
+        double onPartner = (point - partnerStart).Dot(partnerAlong);
+        if (!PlanarMath.IsWithinSegmentBand(onPartner, partnerLength, maxExtension))
+        {
+            return false;
+        }
 
-        double prevExtension = previous.End.DistanceTo(point);
-        double srcExtension = nearerTip.DistanceTo(point);
-        if (prevExtension > maxExtension || srcExtension > maxExtension)
+        if (partnerMustMeetNearStart)
+        {
+            if (onPartner > maxExtension)
+            {
+                return false;
+            }
+
+            partnerExitTip = partnerEnd;
+        }
+        else
+        {
+            if (!PlanarMath.IsNearEndpoint(onPartner, partnerLength, maxExtension))
+            {
+                return false;
+            }
+
+            bool nearerIsStart = onPartner <= partnerLength * 0.5;
+            partnerExitTip = nearerIsStart ? partnerEnd : partnerStart;
+            TopologyPoint partnerEntryTip = nearerIsStart ? partnerStart : partnerEnd;
+            double outExtension = outgoing.End.DistanceTo(point);
+            double partnerExtension = partnerEntryTip.DistanceTo(point);
+            if (outExtension > maxExtension || partnerExtension > maxExtension)
+            {
+                return false;
+            }
+
+            meeting = point;
+            cost = Math.Max(outExtension, partnerExtension);
+            return true;
+        }
+
+        TopologyPoint entryTip = partnerStart;
+        double outExt = outgoing.End.DistanceTo(point);
+        double partnerExt = entryTip.DistanceTo(point);
+        if (outExt > maxExtension || partnerExt > maxExtension)
         {
             return false;
         }
 
         meeting = point;
-        cost = Math.Max(prevExtension, srcExtension);
+        cost = Math.Max(outExt, partnerExt);
         return true;
     }
 
@@ -226,7 +265,17 @@ public static class WallContourTipStitcher
         {
             meeting = (last.End + first.Start) / 2;
         }
-        else if (!TryCloseRingRayMeeting(last, first, maxExtension, minTurnSin, out meeting))
+        else if (!TryAxisIntersectionMeeting(
+                     last,
+                     first.Start,
+                     first.End,
+                     first.WallDirection,
+                     maxExtension,
+                     minTurnSin,
+                     partnerMustMeetNearStart: true,
+                     out meeting,
+                     out _,
+                     out _))
         {
             return null;
         }
@@ -247,60 +296,6 @@ public static class WallContourTipStitcher
         }
 
         return new WallContourBuildResult(chain, new WallContourStats(0, 0, 0), FailureReason: null, [], []);
-    }
-
-    private static bool TryCloseRingRayMeeting(
-        WallContourEdge last,
-        WallContourEdge first,
-        double maxExtension,
-        double minTurnSin,
-        out TopologyPoint meeting)
-    {
-        meeting = default;
-        TopologyPoint lastDir = last.WallDirection.Normalize();
-        TopologyPoint firstDir = first.WallDirection.Normalize();
-        if (Math.Abs(lastDir.Cross(firstDir)) < minTurnSin)
-        {
-            return false;
-        }
-
-        TopologyPoint? hit = PlanarMath.LineIntersection(
-            last.Start,
-            lastDir,
-            first.Start,
-            firstDir,
-            ParallelEpsilon);
-        if (hit is null)
-        {
-            return false;
-        }
-
-        TopologyPoint point = hit.Value;
-        double lastLength = last.Start.DistanceTo(last.End);
-        TopologyPoint lastAlong = (last.End - last.Start).Normalize();
-        double onLast = (point - last.Start).Dot(lastAlong);
-        if (!PlanarMath.IsWithinSegmentBand(onLast, lastLength, maxExtension)
-            || onLast < lastLength - maxExtension)
-        {
-            return false;
-        }
-
-        double firstLength = first.Start.DistanceTo(first.End);
-        TopologyPoint firstAlong = (first.End - first.Start).Normalize();
-        double onFirst = (point - first.Start).Dot(firstAlong);
-        if (!PlanarMath.IsWithinSegmentBand(onFirst, firstLength, maxExtension)
-            || onFirst > maxExtension)
-        {
-            return false;
-        }
-
-        if (last.End.DistanceTo(point) > maxExtension || first.Start.DistanceTo(point) > maxExtension)
-        {
-            return false;
-        }
-
-        meeting = point;
-        return true;
     }
 
     private static WallContourEdge CreateEdge(WallContourSourceSegment source, TopologyPoint start, TopologyPoint end) =>

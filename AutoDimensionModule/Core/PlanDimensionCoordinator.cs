@@ -10,11 +10,6 @@ namespace AutoDimensionModule.Core;
 
 public sealed class PlanDimensionCoordinator(ILogger logger)
 {
-    /// <summary>
-    /// Временно: только периметр (шаг 1c). Включить снова после отладки контура.
-    /// </summary>
-    private const bool DrawRoomDebugLines = false;
-
     private static readonly BuiltInCategory[] _collectCategories =
     [
         BuiltInCategory.OST_Walls,
@@ -43,15 +38,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
             return DimensionResult.Failure("Наружные элементы периметра не найдены.");
         }
 
-        List<RoomBoundarySegment> boundaries = [];
-        if (DrawRoomDebugLines)
-        {
-            boundaries = CollectRoomBoundaries(doc, view, collected);
-        }
-        else
-        {
-            logger.LogInformation("Шаг 2 (комнаты): временно отключён — только периметр");
-        }
+        List<RoomBoundarySegment> boundaries = CollectRoomBoundaries(doc, view, collected);
 
         int perimeterDrawn = 0;
         int roomDrawn = 0;
@@ -59,11 +46,8 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         if (TransactionHelper.CreateTransaction(doc, "Auto Dimension debug lines", () =>
             {
                 perimeterDrawn = PerimeterDimensionService.DrawDebugLines(view, perimeterFindResult, logger);
-                if (DrawRoomDebugLines)
-                {
-                    List<RoomLine> chains = RoomOffsetLineBuilder.Build(boundaries, logger);
-                    roomDrawn = RoomDimensionService.DrawDebugLines(doc, view, chains, logger);
-                }
+                List<RoomLine> chains = RoomOffsetLineBuilder.Build(boundaries, logger);
+                roomDrawn = RoomDimensionService.DrawDebugLines(doc, view, chains, logger);
             },
             logger))
         {
