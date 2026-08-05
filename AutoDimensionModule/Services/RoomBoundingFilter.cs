@@ -18,6 +18,9 @@ public static class RoomBoundingFilter
     private static readonly double _onFromWidthFoot =
         UnitManager.MmToFoot(DimensionThresholds.RoomBoundingWallOnMinWidthMm);
 
+    private static readonly double _offAboveLengthFoot =
+        UnitManager.MmToFoot(DimensionThresholds.RoomBoundingWallMinLengthMm);
+
     /// <summary>
     /// Меняет WALL_ATTR_ROOM_BOUNDING по толщине.
     /// Возвращает стены, у которых Room Bounding реально выключен на этом шаге (для красной debug-оси).
@@ -64,7 +67,9 @@ public static class RoomBoundingFilter
                             want = true;
                             insulation++;
                         }
-                        else if (wall.Width < _offBelowWidthFoot)
+                        else if (wall.Width < _offBelowWidthFoot
+                                 && wall.Location is LocationCurve { Curve: Curve curve }
+                                 && curve.Length > _offAboveLengthFoot)
                         {
                             want = false;
                             thin++;
@@ -96,13 +101,14 @@ public static class RoomBoundingFilter
         }, logger);
 
         logger?.LogInformation(
-            "Шаг 1.5: Room Bounding — изменено {Changed} (толстых {Thick} ≥ {OnMm} мм, тонких {Thin} < {OffMm} мм, " +
+            "Шаг 1.5: Room Bounding — изменено {Changed} (толстых {Thick} ≥ {OnMm} мм, тонких {Thin} < {OffMm} мм и длиннее {LenMm} мм, " +
             "утеплитель {Insulation}), выключено={Disabled}, витражей {Curtain} (skip), в группах {Grouped} (skip)",
             changed,
             thick,
             DimensionThresholds.RoomBoundingWallOnMinWidthMm,
             thin,
             DimensionThresholds.RoomBoundingWallMinWidthMm,
+            DimensionThresholds.RoomBoundingWallMinLengthMm,
             insulation,
             disabled.Count,
             curtain,
