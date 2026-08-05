@@ -2,7 +2,7 @@ namespace GeometryUtils;
 
 /// <summary>
 /// Строит стороны периметрального контура из осевых участков стен.
-/// Пайплайн: ориентация → попарное сопряжение углов (все непараллельные пары) → рёбра.
+/// Пайплайн: ориентация → отсев interior spur → попарное сопряжение углов → рёбра.
 /// </summary>
 public static class WallContourRayCloser
 {
@@ -44,9 +44,19 @@ public static class WallContourRayCloser
             return Failure("меньше трёх ненулевых стеновых участков");
         }
 
-        CornerParams corners = ConjugateAllPairs(oriented, maxExtension, naturalGap, minTurnSin);
+        (List<OrientedSegment> withoutSpurs, List<WallContourDroppedInfo> spurDropped) =
+            DropInteriorSpurs(oriented, naturalGap, minTurnSin);
+
+        if (withoutSpurs.Count < 3)
+        {
+            return Failure(
+                "меньше трёх стеновых участков после отсева interior spur",
+                dropped: spurDropped);
+        }
+
+        CornerParams corners = ConjugateAllPairs(withoutSpurs, maxExtension, naturalGap, minTurnSin);
         EdgeBuildResult built = BuildEdges(
-            oriented,
+            withoutSpurs,
             corners,
             naturalGap,
             tolerance,
@@ -54,24 +64,29 @@ public static class WallContourRayCloser
             maxParallelStubSin,
             maxParallelStubPerp);
 
+        (List<WallContourHangInfo> hangs, List<WallContourDroppedInfo> hangSpurs) =
+            ReclassifyInteriorHangSpurs(built.Hangs, withoutSpurs, naturalGap);
+
+        List<WallContourDroppedInfo> allDropped = [.. spurDropped, .. built.Dropped, .. hangSpurs];
+
         if (built.Edges.Count == 0)
         {
-            return Failure("после сопряжения не построено ни одной валидной стороны", built.Hangs, built.Dropped, built.Stats);
+            return Failure("после сопряжения не построено ни одной валидной стороны", hangs, allDropped, built.Stats);
         }
 
         bool closedRing = corners.CloseRing
-            && built.Hangs.Count == 0
-            && built.Edges.Count == oriented.Count;
+            && hangs.Count == 0
+            && built.Edges.Count == withoutSpurs.Count;
 
         if (closedRing)
         {
-            return new WallContourBuildResult(built.Edges, built.Stats, FailureReason: null, [], built.Dropped);
+            return new WallContourBuildResult(built.Edges, built.Stats, FailureReason: null, [], allDropped);
         }
 
         string reason = built.Edges.Count < 3
             ? "замкнутый контур не собран — возвращаются только валидные стороны"
             : "контур не замкнулся — возвращаются только валидные стороны";
-        return new WallContourBuildResult(built.Edges, built.Stats, reason, built.Hangs, built.Dropped);
+        return new WallContourBuildResult(built.Edges, built.Stats, reason, hangs, allDropped);
     }
 
     private static List<OrientedSegment> OrientSegments(IReadOnlyList<WallContourSourceSegment> segments, double tolerance)
@@ -294,6 +309,140 @@ public static class WallContourRayCloser
         }
 
         return new EdgeBuildResult(edges, hangs, dropped, new WallContourStats(natural, extension, maxExtensionLength));
+    }
+
+    /// <summary>
+    /// Торец лежит у start/end чужой оси в пределах tolerance (L-сосед торец-в-торец).
+    /// </summary>
+    private static bool IsNearOtherEndpoint(
+        TopologyPoint tip,
+        IReadOnlyList<OrientedSegment> segments,
+        int selfIndex,
+        double tolerance,
+        double minTurnSin)
+    {
+        for (int index = 0; index < segments.Count; index++)
+        {
+            if (index == selfIndex)
+            {
+                continue;
+            }
+
+            OrientedSegment other = segments[index];
+
+            if (Math.Abs(segments[selfIndex].Direction.Cross(other.Direction)) < minTurnSin)
+            {
+                continue;
+            }
+
+            if ((tip - other.Start).Length <= tolerance || (tip - other.End).Length <= tolerance)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Шпора внутрь: T у внутренности чужой оси + второй торец без L-соседа.
+    /// Удаляется до conjugacy, чтобы не красть углы и не становиться Hang.
+    /// </summary>
+    private static (List<OrientedSegment> Kept, List<WallContourDroppedInfo> Dropped) DropInteriorSpurs(
+        IReadOnlyList<OrientedSegment> segments,
+        double tipTolerance,
+        double minTurnSin)
+    {
+        var kept = new List<OrientedSegment>(segments.Count);
+        var dropped = new List<WallContourDroppedInfo>();
+
+        for (int index = 0; index < segments.Count; index++)
+        {
+            OrientedSegment segment = segments[index];
+            InteriorTStub tStub = FindInteriorTStub(segment, segments, index, tipTolerance, minTurnSin);
+
+            if (!tStub.AtStart && !tStub.AtEnd)
+            {
+                kept.Add(segment);
+                continue;
+            }
+
+            bool bothT = tStub.AtStart && tStub.AtEnd;
+            TopologyPoint freeTip = tStub.AtStart && !tStub.AtEnd
+                ? segment.End
+                : tStub.AtEnd && !tStub.AtStart
+                    ? segment.Start
+                    : default;
+
+            bool freeHasLNeighbor = !bothT
+                && IsNearOtherEndpoint(freeTip, segments, index, tipTolerance, minTurnSin);
+
+            if (bothT || !freeHasLNeighbor)
+            {
+                dropped.Add(new WallContourDroppedInfo(
+                    segment.Source.SourceId,
+                    $"interior spur (стена {tStub.CulpritId})"));
+                continue;
+            }
+
+            // T + L на другом торце — периметральная стена с T, оставляем (BuildEdges обрежет T-конец).
+            kept.Add(segment);
+        }
+
+        return (kept, dropped);
+    }
+
+    /// <summary>
+    /// Hang с tip у внутренности оставшейся оси — interior spur, не разрыв фасада.
+    /// </summary>
+    private static (List<WallContourHangInfo> Hangs, List<WallContourDroppedInfo> Dropped)
+        ReclassifyInteriorHangSpurs(
+            IReadOnlyList<WallContourHangInfo> hangs,
+            IReadOnlyList<OrientedSegment> segments,
+            double tipTolerance)
+    {
+        var keptHangs = new List<WallContourHangInfo>();
+        var dropped = new List<WallContourDroppedInfo>();
+        var droppedIds = new HashSet<long>();
+
+        foreach (WallContourHangInfo hang in hangs)
+        {
+            long culpritId = 0;
+            bool onInterior = false;
+
+            for (int index = 0; index < segments.Count; index++)
+            {
+                OrientedSegment other = segments[index];
+
+                if (other.Source.SourceId == hang.SourceId)
+                {
+                    continue;
+                }
+
+                if (PlanarMath.IsNearSegmentInterior(
+                        hang.EndPoint, other.Start, other.Direction, other.Length, tipTolerance))
+                {
+                    onInterior = true;
+                    culpritId = other.Source.SourceId;
+                    break;
+                }
+            }
+
+            if (!onInterior)
+            {
+                keptHangs.Add(hang);
+                continue;
+            }
+
+            if (droppedIds.Add(hang.SourceId))
+            {
+                dropped.Add(new WallContourDroppedInfo(
+                    hang.SourceId,
+                    $"interior spur hang (стена {culpritId})"));
+            }
+        }
+
+        return (keptHangs, dropped);
     }
 
     /// <summary>
