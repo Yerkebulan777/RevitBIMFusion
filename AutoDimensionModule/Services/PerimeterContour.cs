@@ -71,7 +71,11 @@ internal static class PerimeterContour
                     .Where(edge => edge.Kind == WallContourEdgeKind.Wall)
                     .Select(edge => edge.SourceId));
             WallContourBuildResult? stitched = WallContourTipStitcher.TryStitch(
-                stitchSources, Thresholds.MaxExtension, GeometryTolerance, blackStartIds);
+                stitchSources,
+                Thresholds.MaxExtension,
+                GeometryTolerance,
+                blackStartIds,
+                Thresholds.MinTurnSin);
 
             if (stitched is not null)
             {

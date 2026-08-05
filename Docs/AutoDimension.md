@@ -48,7 +48,8 @@ Ribbon **Auto Dimension** → `AutoDimensiondHandler` → `PlanDimensionCoordina
 `|sin| ≥ ContourMinTurnSin`, точка в ±`ContourRayMaxExtensionMm`) → валидные рёбра. Валидные стороны — чёрные; висящие
 исходные оси — красные (диагностика разрыва). Если основной closer не замкнул контур,
 `WallContourTipStitcher` сшивает ближайшие торцы через midpoint при разрыве не больше
-`ContourRayMaxExtensionMm`.
+`ContourRayMaxExtensionMm`; если tip↔tip больше ray, но пересечение supporting lines лежит в
+±ray у обоих торцов (`|sin| ≥ ContourMinTurnSin`) — стык в точке пересечения.
 
 ### 4. Подготовить стены для расчёта помещений (шаг 1.5)
 
@@ -178,10 +179,9 @@ debug-контур (шаг 1c) — merge + `WallContourRayCloser` по осям 
    рёбра с обоими углами; висящие концы — отдельно для диагностики.
 3. Если `FailureReason != null` — `WallContourTipStitcher.TryStitch` по merged-осям (без Dropped):
    старт только с «чёрной» стороны Close (`SourceId` из валидных Edges), чтобы не строить кольцо
-   от красных Hang вне периметра; жадно подключает ближайший торец через проекцию midpoint /
-   GapConnector при разрыве ≤ `ContourRayMaxExtensionMm`; участки дальше ray игнорируются
-   (не стартуют новую цепь). Успех подменяет рёбра (Hang пустые), сохраняя `Dropped`/Stats Close;
-   провал оставляет результат Close.
+   от красных Hang вне периметра; жадно подключает ближайший торец (midpoint) или пересечение
+   осей в ±ray / GapConnector; участки дальше ray игнорируются (не стартуют новую цепь).
+   Успех подменяет рёбра (Hang пустые), сохраняя `Dropped`/Stats Close; провал оставляет Close.
 4. `PerimeterContour` переводит рёбра в Revit `Line` (параллельность стене, пределы
    координат, `ShortCurveTolerance`); оси висящих участков — отдельно.
 5. Рисует каждую `DetailLine` в **отдельной** `SubTransaction`: валидные — чёрные, висящие оси —

@@ -72,6 +72,33 @@ public sealed class WallContourTipStitcherTests
     }
 
     /// <summary>
+    /// 5231296-like: tip↔tip ≈1697 > ray, пересечение осей (1200,0) в ±ray от обоих торцов.
+    /// </summary>
+    [Fact]
+    public void TryStitch_TipGapBeyondRay_IntersectionWithinRay_Closes()
+    {
+        List<WallContourSourceSegment> segments =
+        [
+            Seg(1, 0, 0, 4000, 0, 1, 0),
+            Seg(2, 4000, 0, 4000, 3000, 0, 1),
+            Seg(3, 4000, 3000, 1200, 3000, -1, 0),
+            Seg(4, 1200, 3000, 1200, 1200, 0, -1)
+        ];
+
+        double tipGap = new TopologyPoint(1200, 1200).DistanceTo(new TopologyPoint(0, 0));
+        Assert.True(tipGap > MaxExtension);
+
+        WallContourBuildResult? result =
+            WallContourTipStitcher.TryStitch(segments, MaxExtension, Tolerance);
+
+        Assert.NotNull(result);
+        AssertClosed(result!.Edges);
+        AssertWallEdgesParallel(result.Edges);
+        Assert.Equal(new TopologyPoint(1200, 0), result.Edges[0].Start);
+        Assert.Equal(new TopologyPoint(1200, 0), result.Edges[^1].End);
+    }
+
+    /// <summary>
     /// «Красный» остров первым в списке; старт только по чёрным id периметра — кольцо без острова.
     /// </summary>
     [Fact]

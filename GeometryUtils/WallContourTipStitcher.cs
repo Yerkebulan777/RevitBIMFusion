@@ -1,20 +1,25 @@
 namespace GeometryUtils;
 
 /// <summary>
-/// Замыкает контур жадной сшивкой ближайших торцов. Старт — только «чёрная» ось
-/// (валидная сторона Close), чтобы не строить кольцо от красных висящих конструкций вне периметра.
+/// Замыкает контур жадной сшивкой ближайших торцов (и пересечений осей в пределах ray).
+/// Старт — только «чёрная» ось (валидная сторона Close), чтобы не строить кольцо
+/// от красных висящих конструкций вне периметра.
 /// </summary>
 public static class WallContourTipStitcher
 {
+    private const double ParallelEpsilon = 1e-9;
+
     /// <summary>
     /// Строит одно замкнутое кольцо от оси из <paramref name="preferredStartSourceIds"/>.
     /// Участки дальше <paramref name="maxExtension"/> от текущей цепи игнорируются (не стартуют новое кольцо).
+    /// Кандидат: tip↔tip или пересечение supporting lines в ±ray при <paramref name="minTurnSin"/>.
     /// </summary>
     public static WallContourBuildResult? TryStitch(
         IReadOnlyList<WallContourSourceSegment> segments,
         double maxExtension,
         double tolerance,
-        IReadOnlyCollection<long>? preferredStartSourceIds = null)
+        IReadOnlyCollection<long>? preferredStartSourceIds = null,
+        double minTurnSin = 0.5)
     {
         if (segments is null)
         {
@@ -41,27 +46,27 @@ public static class WallContourTipStitcher
 
         while (remaining.Count > 0)
         {
-            TipCandidate candidate = FindClosestTip(chain[^1].End, remaining);
-            if (candidate.Distance > maxExtension)
+            StitchCandidate? candidate = FindBestCandidate(chain[^1], remaining, maxExtension, minTurnSin);
+            if (candidate is null)
             {
                 // Дальше ray — отдельная конструкция / красный остров; не начинаем новую цепь.
                 break;
             }
 
-            WallContourSourceSegment source = remaining[candidate.Index];
-            remaining.RemoveAt(candidate.Index);
+            StitchCandidate pick = candidate.Value;
+            WallContourSourceSegment source = remaining[pick.Index];
+            remaining.RemoveAt(pick.Index);
 
             WallContourEdge previous = chain[^1];
-            TopologyPoint meeting = (previous.End + candidate.TargetTip) / 2;
-            TopologyPoint previousMeeting = ProjectToAxis(meeting, previous.Start, previous.WallDirection);
-            TopologyPoint sourceMeeting = ProjectToAxis(meeting, source.Start, source.WallDirection);
+            TopologyPoint previousMeeting = ProjectToAxis(pick.Meeting, previous.Start, previous.WallDirection);
+            TopologyPoint sourceMeeting = ProjectToAxis(pick.Meeting, source.Start, source.WallDirection);
 
             chain[^1] = previous with { End = previousMeeting };
             AddGapConnector(chain, previousMeeting, sourceMeeting, tolerance);
-            chain.Add(CreateEdge(source, sourceMeeting, candidate.OtherTip));
+            chain.Add(CreateEdge(source, sourceMeeting, pick.OtherTip));
         }
 
-        return CloseRing(chain, maxExtension, tolerance);
+        return CloseRing(chain, maxExtension, tolerance, minTurnSin);
     }
 
     private static int FindPreferredStartIndex(
@@ -91,38 +96,141 @@ public static class WallContourTipStitcher
         return -1;
     }
 
-    private static TipCandidate FindClosestTip(TopologyPoint currentEnd, IReadOnlyList<WallContourSourceSegment> remaining)
+    private static StitchCandidate? FindBestCandidate(
+        WallContourEdge previous,
+        IReadOnlyList<WallContourSourceSegment> remaining,
+        double maxExtension,
+        double minTurnSin)
     {
-        var closest = new TipCandidate(0, remaining[0].Start, remaining[0].End, currentEnd.DistanceTo(remaining[0].Start));
+        StitchCandidate? best = null;
+        TopologyPoint currentEnd = previous.End;
+
         for (int i = 0; i < remaining.Count; i++)
         {
             WallContourSourceSegment source = remaining[i];
-            double startDistance = currentEnd.DistanceTo(source.Start);
-            if (startDistance < closest.Distance)
-            {
-                closest = new TipCandidate(i, source.Start, source.End, startDistance);
-            }
 
-            double endDistance = currentEnd.DistanceTo(source.End);
-            if (endDistance < closest.Distance)
+            ConsiderTip(ref best, i, currentEnd, source.Start, source.End, maxExtension);
+            ConsiderTip(ref best, i, currentEnd, source.End, source.Start, maxExtension);
+
+            if (TryRayMeeting(previous, source, maxExtension, minTurnSin, out TopologyPoint meeting, out TopologyPoint otherTip, out double cost)
+                && cost <= maxExtension
+                && (best is null || cost < best.Value.Cost))
             {
-                closest = new TipCandidate(i, source.End, source.Start, endDistance);
+                best = new StitchCandidate(i, meeting, otherTip, cost);
             }
         }
 
-        return closest;
+        return best;
     }
 
-    private static WallContourBuildResult? CloseRing(List<WallContourEdge> chain, double maxExtension, double tolerance)
+    private static void ConsiderTip(
+        ref StitchCandidate? best,
+        int index,
+        TopologyPoint currentEnd,
+        TopologyPoint targetTip,
+        TopologyPoint otherTip,
+        double maxExtension)
     {
-        if (chain.Count < 3 || chain[^1].End.DistanceTo(chain[0].Start) > maxExtension)
+        double cost = currentEnd.DistanceTo(targetTip);
+        if (cost > maxExtension || (best is not null && cost >= best.Value.Cost))
+        {
+            return;
+        }
+
+        TopologyPoint meeting = (currentEnd + targetTip) / 2;
+        best = new StitchCandidate(index, meeting, otherTip, cost);
+    }
+
+    private static bool TryRayMeeting(
+        WallContourEdge previous,
+        WallContourSourceSegment source,
+        double maxExtension,
+        double minTurnSin,
+        out TopologyPoint meeting,
+        out TopologyPoint otherTip,
+        out double cost)
+    {
+        meeting = default;
+        otherTip = default;
+        cost = double.PositiveInfinity;
+
+        TopologyPoint prevDir = previous.WallDirection.Normalize();
+        TopologyPoint srcDir = source.WallDirection.Normalize();
+        if (Math.Abs(prevDir.Cross(srcDir)) < minTurnSin)
+        {
+            return false;
+        }
+
+        TopologyPoint? hit = PlanarMath.LineIntersection(
+            previous.Start,
+            prevDir,
+            source.Start,
+            srcDir,
+            ParallelEpsilon);
+        if (hit is null)
+        {
+            return false;
+        }
+
+        TopologyPoint point = hit.Value;
+
+        double prevLength = previous.Start.DistanceTo(previous.End);
+        TopologyPoint prevAlong = (previous.End - previous.Start).Normalize();
+        double onPrev = (point - previous.Start).Dot(prevAlong);
+        if (!PlanarMath.IsWithinSegmentBand(onPrev, prevLength, maxExtension)
+            || onPrev < prevLength - maxExtension)
+        {
+            // Hit должен быть у торца currentEnd (конец текущего ребра), не у противоположного.
+            return false;
+        }
+
+        double srcLength = source.Start.DistanceTo(source.End);
+        TopologyPoint srcAlong = (source.End - source.Start).Normalize();
+        double onSrc = (point - source.Start).Dot(srcAlong);
+        if (!PlanarMath.IsWithinSegmentBand(onSrc, srcLength, maxExtension)
+            || !PlanarMath.IsNearEndpoint(onSrc, srcLength, maxExtension))
+        {
+            return false;
+        }
+
+        TopologyPoint nearerTip = onSrc <= srcLength * 0.5 ? source.Start : source.End;
+        otherTip = onSrc <= srcLength * 0.5 ? source.End : source.Start;
+
+        double prevExtension = previous.End.DistanceTo(point);
+        double srcExtension = nearerTip.DistanceTo(point);
+        if (prevExtension > maxExtension || srcExtension > maxExtension)
+        {
+            return false;
+        }
+
+        meeting = point;
+        cost = Math.Max(prevExtension, srcExtension);
+        return true;
+    }
+
+    private static WallContourBuildResult? CloseRing(
+        List<WallContourEdge> chain,
+        double maxExtension,
+        double tolerance,
+        double minTurnSin)
+    {
+        if (chain.Count < 3)
         {
             return null;
         }
 
         WallContourEdge last = chain[^1];
         WallContourEdge first = chain[0];
-        TopologyPoint meeting = (last.End + first.Start) / 2;
+        TopologyPoint meeting;
+        if (last.End.DistanceTo(first.Start) <= maxExtension)
+        {
+            meeting = (last.End + first.Start) / 2;
+        }
+        else if (!TryCloseRingRayMeeting(last, first, maxExtension, minTurnSin, out meeting))
+        {
+            return null;
+        }
+
         TopologyPoint lastMeeting = ProjectToAxis(meeting, last.Start, last.WallDirection);
         TopologyPoint firstMeeting = ProjectToAxis(meeting, first.End, first.WallDirection);
 
@@ -139,6 +247,60 @@ public static class WallContourTipStitcher
         }
 
         return new WallContourBuildResult(chain, new WallContourStats(0, 0, 0), FailureReason: null, [], []);
+    }
+
+    private static bool TryCloseRingRayMeeting(
+        WallContourEdge last,
+        WallContourEdge first,
+        double maxExtension,
+        double minTurnSin,
+        out TopologyPoint meeting)
+    {
+        meeting = default;
+        TopologyPoint lastDir = last.WallDirection.Normalize();
+        TopologyPoint firstDir = first.WallDirection.Normalize();
+        if (Math.Abs(lastDir.Cross(firstDir)) < minTurnSin)
+        {
+            return false;
+        }
+
+        TopologyPoint? hit = PlanarMath.LineIntersection(
+            last.Start,
+            lastDir,
+            first.Start,
+            firstDir,
+            ParallelEpsilon);
+        if (hit is null)
+        {
+            return false;
+        }
+
+        TopologyPoint point = hit.Value;
+        double lastLength = last.Start.DistanceTo(last.End);
+        TopologyPoint lastAlong = (last.End - last.Start).Normalize();
+        double onLast = (point - last.Start).Dot(lastAlong);
+        if (!PlanarMath.IsWithinSegmentBand(onLast, lastLength, maxExtension)
+            || onLast < lastLength - maxExtension)
+        {
+            return false;
+        }
+
+        double firstLength = first.Start.DistanceTo(first.End);
+        TopologyPoint firstAlong = (first.End - first.Start).Normalize();
+        double onFirst = (point - first.Start).Dot(firstAlong);
+        if (!PlanarMath.IsWithinSegmentBand(onFirst, firstLength, maxExtension)
+            || onFirst > maxExtension)
+        {
+            return false;
+        }
+
+        if (last.End.DistanceTo(point) > maxExtension || first.Start.DistanceTo(point) > maxExtension)
+        {
+            return false;
+        }
+
+        meeting = point;
+        return true;
     }
 
     private static WallContourEdge CreateEdge(WallContourSourceSegment source, TopologyPoint start, TopologyPoint end) =>
@@ -161,5 +323,5 @@ public static class WallContourTipStitcher
         edges.Add(new WallContourEdge(start, end, WallContourEdgeKind.GapConnector, SourceId: 0, WallDirection: default));
     }
 
-    private readonly record struct TipCandidate(int Index, TopologyPoint TargetTip, TopologyPoint OtherTip, double Distance);
+    private readonly record struct StitchCandidate(int Index, TopologyPoint Meeting, TopologyPoint OtherTip, double Cost);
 }

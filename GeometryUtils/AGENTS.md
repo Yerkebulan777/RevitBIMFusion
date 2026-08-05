@@ -12,7 +12,7 @@
 | `WallContourModels.cs` | Контурные модели: `WallContourSourceSegment`, `WallContourEdge`, `WallContourStats`, `WallContourHangInfo` (+ neighbor id / reject kind), `WallContourBuildResult` |
 | `WallContourSegmentMerger.cs` | Слияние коллинеарных осей (Δperp + зазор проекций вдоль оси) |
 | `WallContourRayCloser.cs` | Пайплайн: ориентация → сопряжение углов (L/Y у торцов; T-стыки, interior-stub и parallel-stub дуги отбрасываются) → валидные рёбра |
-| `WallContourTipStitcher.cs` | Fallback: жадная сшивка ближайших торцов через midpoint → единое кольцо |
+| `WallContourTipStitcher.cs` | Fallback: жадная сшивка tip↔tip / пересечение осей в ±ray → единое кольцо |
 | `PlanarMath.cs` | Общая 2D-математика: пересечение, расстояние до прямой, shoelace, полоса вдоль оси, near-endpoint, interior/near-interior on-segment, упорядочивание цепочки отрезков по ближайшим торцам |
 
 ## Dependents
