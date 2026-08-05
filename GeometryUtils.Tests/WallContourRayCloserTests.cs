@@ -216,4 +216,54 @@ public sealed class WallContourRayCloserTests
             WallContourRayCloser.Close(
                 null!, MaxExtension, NaturalGap, Tolerance, MinTurnSin, MaxParallelStubSin, MaxParallelStubPerp));
     }
+
+    /// <summary>
+    /// Шпора внутрь: один торец у середины фасадной оси, второй свободный.
+    /// Должна попасть в Dropped (не Hang / не Edges), чтобы не рисоваться красной.
+    /// </summary>
+    [Fact]
+    public void Close_InteriorSpurIntoFacade_DroppedNotHang()
+    {
+        // Низ фасада 0..6000; шпора из середины вверх; ещё две оси для порога ≥3.
+        List<WallContourSourceSegment> segments =
+        [
+            Seg(1, 0, 0, 6000, 0, 1, 0),
+            Seg(2, 3000, 0, 3000, 2500, 0, 1), // spur
+            Seg(3, 0, 0, 0, 3000, 0, 1),
+            Seg(4, 6000, 0, 6000, 3000, 0, 1)
+        ];
+
+        WallContourBuildResult result = WallContourRayCloser.Close(
+            segments, MaxExtension, NaturalGap, Tolerance, MinTurnSin, MaxParallelStubSin, MaxParallelStubPerp);
+
+        Assert.DoesNotContain(result.Edges, e => e.SourceId == 2);
+        Assert.DoesNotContain(result.Hangs, h => h.SourceId == 2);
+        Assert.Contains(result.Dropped, d => d.SourceId == 2);
+    }
+
+    /// <summary>
+    /// Прямоугольник 4×3 м + шпора в середину нижней стороны.
+    /// После отсева шпоры контур должен замкнуться без Hang.
+    /// </summary>
+    [Fact]
+    public void Close_RectangleWithInteriorSpur_ClosesWithoutHang()
+    {
+        List<WallContourSourceSegment> segments =
+        [
+            Seg(1, 0, 0, 4000, 0, 1, 0),
+            Seg(2, 4000, 0, 4000, 3000, 0, 1),
+            Seg(3, 4000, 3000, 0, 3000, -1, 0),
+            Seg(4, 0, 3000, 0, 0, 0, -1),
+            Seg(5, 2000, 0, 2000, 1500, 0, 1) // spur into bottom
+        ];
+
+        WallContourBuildResult result = WallContourRayCloser.Close(
+            segments, MaxExtension, NaturalGap, Tolerance, MinTurnSin, MaxParallelStubSin, MaxParallelStubPerp);
+
+        Assert.Null(result.FailureReason);
+        Assert.Empty(result.Hangs);
+        Assert.Equal(4, result.Edges.Count);
+        Assert.DoesNotContain(result.Edges, e => e.SourceId == 5);
+        Assert.Contains(result.Dropped, d => d.SourceId == 5);
+    }
 }
