@@ -294,4 +294,88 @@ public sealed class WallContourRayCloserTests
         Assert.DoesNotContain(result.Hangs, h => h.SourceId == 10);
         Assert.Contains(result.Dropped, d => d.SourceId == 10);
     }
+
+    /// <summary>
+    /// Inset-угол: пересечение на param=1000 у длинного низа и у вертикали (&gt; NaturalGap=500, ≤ ray).
+    /// Регрессия TEST_AR2_M3 id=5231296.
+    /// </summary>
+    [Fact]
+    public void Close_LCornerWithThousandMmExtension_ClosesWithoutHang()
+    {
+        // U-кольцо без левой стены. Низ id=1: 0..10000.
+        // Вертикаль id=2 от (1000,-1000): пересечение с низом в (1000,0) — param=1000 на обеих осях.
+        // Старт id=2 ниже низа → не interior T на id=1 (иначе BuildEdges обходит conjugacy через T-stub).
+        // Верх id=4 от (1000,4000) — tip-в-tip с id=2, без interior T на верхней стене.
+        List<WallContourSourceSegment> segments =
+        [
+            Seg(1, 0, 0, 10000, 0, 1, 0),            // длинный низ
+            Seg(2, 1000, -1000, 1000, 4000, 0, 1),    // inset-вертикаль, param=1000 у обоих углов
+            Seg(3, 10000, 0, 10000, 4000, 0, 1),      // право
+            Seg(4, 1000, 4000, 10000, 4000, 1, 0)     // верх от x=1000
+        ];
+
+        WallContourBuildResult result = WallContourRayCloser.Close(
+            segments, MaxExtension, NaturalGap, Tolerance, MinTurnSin, MaxParallelStubSin, MaxParallelStubPerp);
+
+        Assert.Null(result.FailureReason);
+        Assert.Empty(result.Hangs);
+        Assert.DoesNotContain(result.Dropped, d => d.SourceId == 2);
+        Assert.Contains(result.Edges, e => e.SourceId == 2);
+    }
+
+    /// <summary>
+    /// Короткая стена L≤2×ray: пересечение в геометрической середине обеих осей
+    /// принимается conjugacy как торец (полоса = ray); без второго угла на оси — Hang.
+    /// </summary>
+    [Fact]
+    public void Close_ShortWallMidIntersection_AcceptsMidAsEndpointWhenMutualAndTurnValid()
+    {
+        // Две оси L=2000 (≤ 2×MaxExtension=3000), крест в (1000,1000) — param=1000 у обеих (середина).
+        // id=3 далеко — без T-стыка с id=2 (иначе interior spur drop).
+        List<WallContourSourceSegment> segments =
+        [
+            Seg(1, 0, 1000, 2000, 1000, 1, 0),      // короткая горизонталь
+            Seg(2, 1000, 0, 1000, 2000, 0, 1),      // короткая вертикаль
+            Seg(3, 5000, 0, 8000, 0, 1, 0)           // длинный низ без пересечений с 1/2
+        ];
+
+        WallContourBuildResult result = WallContourRayCloser.Close(
+            segments, MaxExtension, NaturalGap, Tolerance, MinTurnSin, MaxParallelStubSin, MaxParallelStubPerp);
+
+        // Conjugacy приняла mid: не interior spur, не T-drop; один угол на ось → Hang.
+        Assert.DoesNotContain(result.Dropped, d => d.SourceId == 1 || d.SourceId == 2);
+        Assert.Contains(result.Hangs, h => h.SourceId == 1);
+        Assert.Contains(result.Hangs, h => h.SourceId == 2);
+        Assert.DoesNotContain(result.Edges, e => e.SourceId == 1 || e.SourceId == 2);
+    }
+
+    /// <summary>
+    /// Участок с T у interior хоста, но free tip уже у торца фасадного L на ~800 мм
+    /// (&gt; NaturalGap, ≤ MaxExtension) — не Dropped как spur; участвует в conjugacy.
+    /// </summary>
+    [Fact]
+    public void Close_SpurCandidateWithFreeTipNearLWithinRay_KeptNotDropped()
+    {
+        // Хост фасада низ: (0,0)..(6000,0). Кандидат id=2: (2000,0)..(2000,2000) — start T на низ.
+        // Free tip (2000,2000); L-сосед id=5: (2000,2800)..(5000,2800) — торец в 800 мм от free tip.
+        // Фасад: лево/право/верх для контекста контура.
+        List<WallContourSourceSegment> segments =
+        [
+            Seg(1, 0, 0, 6000, 0, 1, 0),           // низ (хост T)
+            Seg(2, 2000, 0, 2000, 2000, 0, 1),      // кандидат: T start + free end
+            Seg(5, 2000, 2800, 5000, 2800, 1, 0),   // L-сосед free tip на 800 мм
+            Seg(3, 0, 0, 0, 4000, 0, 1),
+            Seg(4, 6000, 0, 6000, 4000, 0, 1),
+            Seg(6, 0, 4000, 6000, 4000, 1, 0)
+        ];
+
+        WallContourBuildResult result = WallContourRayCloser.Close(
+            segments, MaxExtension, NaturalGap, Tolerance, MinTurnSin, MaxParallelStubSin, MaxParallelStubPerp);
+
+        Assert.DoesNotContain(result.Dropped, d => d.SourceId == 2 && d.Reason.StartsWith("interior spur", StringComparison.Ordinal));
+        // id=2 не обязан дать Edge (может Hang на одном конце), но не Spur-Dropped.
+        Assert.True(
+            result.Edges.Any(e => e.SourceId == 2) || result.Hangs.Any(h => h.SourceId == 2),
+            "id=2 должен остаться в Edges или Hangs, не только исчезнуть как Dropped spur");
+    }
 }

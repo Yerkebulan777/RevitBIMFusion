@@ -45,7 +45,7 @@ public static class WallContourRayCloser
         }
 
         (List<OrientedSegment> withoutSpurs, List<WallContourDroppedInfo> spurDropped) =
-            DropInteriorSpurs(oriented, naturalGap, minTurnSin);
+            DropInteriorSpurs(oriented, naturalGap, maxExtension, minTurnSin);
 
         if (withoutSpurs.Count < 3)
         {
@@ -54,7 +54,7 @@ public static class WallContourRayCloser
                 dropped: spurDropped);
         }
 
-        CornerParams corners = ConjugateAllPairs(withoutSpurs, maxExtension, naturalGap, minTurnSin);
+        CornerParams corners = ConjugateAllPairs(withoutSpurs, maxExtension, minTurnSin);
         EdgeBuildResult built = BuildEdges(
             withoutSpurs,
             corners,
@@ -116,7 +116,6 @@ public static class WallContourRayCloser
     private static CornerParams ConjugateAllPairs(
         IReadOnlyList<OrientedSegment> segments,
         double maxExtension,
-        double endpointTolerance,
         double minTurnSin)
     {
         int count = segments.Count;
@@ -165,10 +164,9 @@ public static class WallContourRayCloser
                     continue;
                 }
 
-                // T-стык: пересечение в середине одной из осей — не угол контура.
-                // endpointTolerance (naturalGap), не maxExtension: иначе на стенах ≤2×maxExtension вся ось — «торец».
-                if (!PlanarMath.IsNearEndpoint(onLeft, left.Length, endpointTolerance)
-                    || !PlanarMath.IsNearEndpoint(onRight, right.Length, endpointTolerance))
+                // Торец = в пределах maxExtension от tip; mid длинной стены (L>2×ray) по-прежнему не угол.
+                if (!PlanarMath.IsNearEndpoint(onLeft, left.Length, maxExtension)
+                    || !PlanarMath.IsNearEndpoint(onRight, right.Length, maxExtension))
                 {
                     continue;
                 }
@@ -313,13 +311,18 @@ public static class WallContourRayCloser
 
     /// <summary>
     /// Торец лежит у start/end чужой оси в пределах tolerance (L-сосед торец-в-торец).
+    /// <paramref name="alongEndpointTolerance"/> &gt; 0: помимо евклидова расстояния ≤ tolerance,
+    /// проекция tip на ось other должна быть у matched торца в пределах alongEndpointTolerance
+    /// (|param| у Start, |param − length| у End).
+    /// Исключает «мимо торца хоста» и ложный L «рядом со Start, но проекция в середине».
     /// </summary>
     private static bool IsNearOtherEndpoint(
         TopologyPoint tip,
         IReadOnlyList<OrientedSegment> segments,
         int selfIndex,
         double tolerance,
-        double minTurnSin)
+        double minTurnSin,
+        double alongEndpointTolerance = 0)
     {
         for (int index = 0; index < segments.Count; index++)
         {
@@ -335,7 +338,17 @@ public static class WallContourRayCloser
                 continue;
             }
 
-            if ((tip - other.Start).Length <= tolerance || (tip - other.End).Length <= tolerance)
+            double param = (tip - other.Start).Dot(other.Direction);
+
+            if ((tip - other.Start).Length <= tolerance
+                && (alongEndpointTolerance <= 0 || Math.Abs(param) <= alongEndpointTolerance))
+            {
+                return true;
+            }
+
+            if ((tip - other.End).Length <= tolerance
+                && (alongEndpointTolerance <= 0
+                    || Math.Abs(param - other.Length) <= alongEndpointTolerance))
             {
                 return true;
             }
@@ -351,6 +364,7 @@ public static class WallContourRayCloser
     private static (List<OrientedSegment> Kept, List<WallContourDroppedInfo> Dropped) DropInteriorSpurs(
         IReadOnlyList<OrientedSegment> segments,
         double tipTolerance,
+        double maxExtension,
         double minTurnSin)
     {
         var kept = new List<OrientedSegment>(segments.Count);
@@ -374,8 +388,15 @@ public static class WallContourRayCloser
                     ? segment.Start
                     : default;
 
+            // maxExtension — евклид до торца L; tipTolerance — вдоль оси у matched endpoint (column past host).
             bool freeHasLNeighbor = !bothT
-                && IsNearOtherEndpoint(freeTip, segments, index, tipTolerance, minTurnSin);
+                && IsNearOtherEndpoint(
+                    freeTip,
+                    segments,
+                    index,
+                    tolerance: maxExtension,
+                    minTurnSin: minTurnSin,
+                    alongEndpointTolerance: tipTolerance);
 
             if (bothT || !freeHasLNeighbor)
             {
