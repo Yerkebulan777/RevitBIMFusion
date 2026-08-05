@@ -61,25 +61,24 @@ internal static class PerimeterContour
 
         if (contour.FailureReason is not null)
         {
-            WallContourBuildResult? arranged = WallContourArrangementCloser.TryClose(
-                sources,
-                Thresholds.MaxExtension,
-                GeometryTolerance,
-                Thresholds.MinTurnSin);
+            var droppedIds = new HashSet<long>(contour.Dropped.Select(info => info.SourceId));
+            List<WallContourSourceSegment> stitchSources = sources
+                .Where(source => !droppedIds.Contains(source.SourceId))
+                .ToList();
+            // Старт только с «чёрных» сторон Close — не с Hang (красные вне периметра).
+            var blackStartIds = new HashSet<long>(
+                contour.Edges
+                    .Where(edge => edge.Kind == WallContourEdgeKind.Wall)
+                    .Select(edge => edge.SourceId));
+            WallContourBuildResult? stitched = WallContourTipStitcher.TryStitch(
+                stitchSources, Thresholds.MaxExtension, GeometryTolerance, blackStartIds);
 
-            if (arranged is not null && CoversRequiredSourceIds(sources, contour.Dropped, arranged.Edges))
+            if (stitched is not null)
             {
                 logger?.LogInformation(
-                    "Контур периметра: arrangement fallback замкнул контур (Close: {Reason})",
+                    "Контур периметра: tip-stitch fallback замкнул контур (Close: {Reason})",
                     contour.FailureReason);
-
-                // Сохранить Dropped из Close для диагностики spur; hangs сбросить.
-                contour = arranged with { Dropped = contour.Dropped };
-            }
-            else if (arranged is not null)
-            {
-                logger?.LogWarning(
-                    "Контур периметра: arrangement fallback отклонён — неполное покрытие SourceId; сохранён результат Close");
+                contour = stitched with { Dropped = contour.Dropped, Stats = contour.Stats };
             }
         }
 
@@ -96,21 +95,6 @@ internal static class PerimeterContour
         List<Line> hangLines = ToRevitHangLines(sources, contour.Hangs, elevation, shortCurveTolerance, logger);
 
         return new BuildResult(contourLines, hangLines, wallCount, sources.Count, rawColumnAxisSegments.Count, contour.Stats);
-    }
-
-    private static bool CoversRequiredSourceIds(
-        IReadOnlyList<WallContourSourceSegment> sources,
-        IReadOnlyList<WallContourDroppedInfo> dropped,
-        IReadOnlyList<WallContourEdge> arrangedEdges)
-    {
-        var droppedIds = new HashSet<long>(dropped.Select(info => info.SourceId));
-        var arrangedIds = new HashSet<long>(arrangedEdges.Select(edge => edge.SourceId));
-
-        return sources
-            .Where(source => !droppedIds.Contains(source.SourceId))
-            .Select(source => source.SourceId)
-            .Distinct()
-            .All(arrangedIds.Contains);
     }
 
     private static IReadOnlyList<WallContourSourceSegment> MergeContourSegments(

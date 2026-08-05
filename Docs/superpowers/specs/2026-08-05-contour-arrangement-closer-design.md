@@ -1,3 +1,5 @@
+> Superseded by [`2026-08-05-contour-tip-stitch-design.md`](2026-08-05-contour-tip-stitch-design.md).
+
 # Contour arrangement closer (fallback after Close)
 
 ## Цель

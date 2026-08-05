@@ -46,7 +46,9 @@ Ribbon **Auto Dimension** → `AutoDimensiondHandler` → `PlanDimensionCoordina
 зазор вдоль оси ≤ `ContourCollinearGapMm` — мост через колонну). Далее `WallContourRayCloser`:
 ориентация → сопряжение углов (поворот [30°, 150°] при
 `|sin| ≥ ContourMinTurnSin`, точка в ±`ContourRayMaxExtensionMm`) → валидные рёбра. Валидные стороны — чёрные; висящие
-исходные оси — красные (диагностика разрыва).
+исходные оси — красные (диагностика разрыва). Если основной closer не замкнул контур,
+`WallContourTipStitcher` сшивает ближайшие торцы через midpoint при разрыве не больше
+`ContourRayMaxExtensionMm`.
 
 ### 4. Подготовить стены для расчёта помещений (шаг 1.5)
 
@@ -174,9 +176,12 @@ debug-контур (шаг 1c) — merge + `WallContourRayCloser` по осям 
    `|sin| ≥ ContourMinTurnSin`, точка в ±`ContourRayMaxExtensionMm`) → hang↔hang bridge (незакрытые tip с
    евклидом ≤ `ContourRayMaxExtensionMm` и `|sin| ≥ ContourMinTurnSin` — угол в midpoint, жадно по зазору) →
    рёбра с обоими углами; висящие концы — отдельно для диагностики.
-3. Если `FailureReason != null` — `WallContourArrangementCloser.TryClose` по тем же merged-осям:
-   удлинение ±`ContourRayMaxExtensionMm`, попарные пересечения при `|sin| ≥ ContourMinTurnSin`,
-   граф рёбер, outer left-walk; успех подменяет рёбра (Hang пустые), провал — результат Close.
+3. Если `FailureReason != null` — `WallContourTipStitcher.TryStitch` по merged-осям (без Dropped):
+   старт только с «чёрной» стороны Close (`SourceId` из валидных Edges), чтобы не строить кольцо
+   от красных Hang вне периметра; жадно подключает ближайший торец через проекцию midpoint /
+   GapConnector при разрыве ≤ `ContourRayMaxExtensionMm`; участки дальше ray игнорируются
+   (не стартуют новую цепь). Успех подменяет рёбра (Hang пустые), сохраняя `Dropped`/Stats Close;
+   провал оставляет результат Close.
 4. `PerimeterContour` переводит рёбра в Revit `Line` (параллельность стене, пределы
    координат, `ShortCurveTolerance`); оси висящих участков — отдельно.
 5. Рисует каждую `DetailLine` в **отдельной** `SubTransaction`: валидные — чёрные, висящие оси —
@@ -364,7 +369,8 @@ Runtime: pad колонн = `PerimeterGridCellMm`; вес красного ко�
 ## Ограничения
 
 - Периметр — по виду; помещения — по уровню документа.
-- Отладочный контур строится по осям найденных стен и вытянутых колонн периметра (merge + ray closer);
+- Отладочный контур строится по осям найденных стен и вытянутых колонн периметра
+  (merge + ray closer + tip-stitch fallback);
   квадратные колонны, балки и линии разделения только выделяются.
 - Сопряжение осей: interior spur (торец у внутренности чужой оси без L-соседа на другом торце) отбрасывается **до** conjugacy (`Dropped`); hang с tip у interior переклассифицируется в `Dropped`. Далее — все непараллельные пары + ближайшее пересечение к каждому концу при повороте [30°, 150°] (`|sin| ≥ ContourMinTurnSin`) и ±`ContourRayMaxExtensionMm`; пересечение принимается только если обе оси попадают у своих торцов в полосе `ContourRayMaxExtensionMm` (T в середине длинной оси L > 2×ray отбрасывается; на стенах ≤ 2×ray отдельной «середины» нет; `ContourCollinearPerpMm` остаётся для merge Δperp, natural-gap статистики, tip interior / spur tip); L-сосед free tip при отсеве interior spur — **анизотропно**: евклид ≤ `ContourRayMaxExtensionMm` и вдоль оси у matched торца ≤ `ContourCollinearPerpMm` (симметричный ray в conjugacy — намеренно: spur-L широко по расстоянию, узко вдоль хоста, чтобы column past host оставался Dropped). После conjugacy — hang↔hang bridge: незакрытые tip (оба без угла) с евклидом ≤ `ContourRayMaxExtensionMm` и `|sin| ≥ ContourMinTurnSin` получают угол в midpoint; жадно по возрастанию зазора, каждый tip не более одного bridge; bridge не перезаписывает tip, уже закрытый conjugacy. hang→spur (`ReclassifyInteriorHangSpurs`): L на втором торце — тот же анизотропный критерий (евклид ≤ `ContourRayMaxExtensionMm`, вдоль ≤ `ContourCollinearPerpMm`); иначе tip на host / DistanceToLine ≤ 500 → `Dropped`. Hang WRN: `ValidButUnassigned` только если hit ближе к висящему tip; участок с торцом на внутренности другой оси отбрасывается только как внутренняя перегородка — T с обоих торцов либо без валидного угла на втором торце; периметральная стена с нормальным углом на другом конце остаётся, её T-конец обрезается по собственному торцу; короткие почти параллельные хорды дуговых стен (≤10°, Δperp ≤ `ContourCollinearPerpMm`) вдоль более длинного участка не рисуются; красный hang — только разрывы фасада (не подменяют замкнутый контур).
 - Стена с обеими сторонами «внутри» — не периметр (flood-инвариант).
