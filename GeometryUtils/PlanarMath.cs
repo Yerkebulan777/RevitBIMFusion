@@ -119,6 +119,34 @@ public static class PlanarMath
     }
 
     /// <summary>
+    /// Точка в пределах <paramref name="perpTolerance"/> от прямой отрезка,
+    /// с параметром в полосе [−<paramref name="alongExtension"/>, length + alongExtension]
+    /// (включая торцы и небольшой вылет вдоль оси).
+    /// </summary>
+    public static bool IsNearSegmentBand(
+        TopologyPoint point,
+        TopologyPoint segmentStart,
+        TopologyPoint segmentDirection,
+        double length,
+        double perpTolerance,
+        double alongExtension)
+    {
+        if (length <= 0)
+        {
+            return false;
+        }
+
+        double parameter = (point - segmentStart).Dot(segmentDirection);
+
+        if (parameter < -alongExtension || parameter > length + alongExtension)
+        {
+            return false;
+        }
+
+        return DistanceToLine(point, segmentStart, segmentDirection) <= perpTolerance;
+    }
+
+    /// <summary>
     /// Точка в пределах tolerance от внутренности отрезка (не у торцов).
     /// Устойчивее <see cref="IsPointOnSegmentInterior"/> при зазоре между осями Revit.
     /// </summary>

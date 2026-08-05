@@ -65,7 +65,7 @@ public static class WallContourRayCloser
             maxParallelStubPerp);
 
         (List<WallContourHangInfo> hangs, List<WallContourDroppedInfo> hangSpurs) =
-            ReclassifyInteriorHangSpurs(built.Hangs, withoutSpurs, naturalGap);
+            ReclassifyInteriorHangSpurs(built.Hangs, withoutSpurs, naturalGap, minTurnSin);
 
         List<WallContourDroppedInfo> allDropped = [.. spurDropped, .. built.Dropped, .. hangSpurs];
 
@@ -345,8 +345,8 @@ public static class WallContourRayCloser
     }
 
     /// <summary>
-    /// Шпора внутрь: T у внутренности чужой оси + второй торец без L-соседа.
-    /// Удаляется до conjugacy, чтобы не красть углы и не становиться Hang.
+    /// Шпора внутрь: T у строгой внутренности чужой оси + второй торец без L-соседа.
+    /// Удаляется до conjugacy. Кейс tip у торца хоста (колонна) — в <see cref="ReclassifyInteriorHangSpurs"/>.
     /// </summary>
     private static (List<OrientedSegment> Kept, List<WallContourDroppedInfo> Dropped) DropInteriorSpurs(
         IReadOnlyList<OrientedSegment> segments,
@@ -385,7 +385,6 @@ public static class WallContourRayCloser
                 continue;
             }
 
-            // T + L на другом торце — периметральная стена с T, оставляем (BuildEdges обрежет T-конец).
             kept.Add(segment);
         }
 
@@ -393,13 +392,15 @@ public static class WallContourRayCloser
     }
 
     /// <summary>
-    /// Hang с tip у внутренности оставшейся оси — interior spur, не разрыв фасада.
+    /// Hang: tip у чужой оси (включая зону торца), второй торец участка без L → spur (колонна у фасада).
+    /// Фасадный разрыв, где второй торец у соседа, остаётся Hang.
     /// </summary>
     private static (List<WallContourHangInfo> Hangs, List<WallContourDroppedInfo> Dropped)
         ReclassifyInteriorHangSpurs(
             IReadOnlyList<WallContourHangInfo> hangs,
             IReadOnlyList<OrientedSegment> segments,
-            double tipTolerance)
+            double tipTolerance,
+            double minTurnSin)
     {
         var keptHangs = new List<WallContourHangInfo>();
         var dropped = new List<WallContourDroppedInfo>();
@@ -407,28 +408,65 @@ public static class WallContourRayCloser
 
         foreach (WallContourHangInfo hang in hangs)
         {
-            long culpritId = 0;
-            bool onInterior = false;
+            OrientedSegment? self = null;
+            int selfIndex = -1;
 
             for (int index = 0; index < segments.Count; index++)
             {
-                OrientedSegment other = segments[index];
+                if (segments[index].Source.SourceId == hang.SourceId)
+                {
+                    self = segments[index];
+                    selfIndex = index;
+                    break;
+                }
+            }
 
-                if (other.Source.SourceId == hang.SourceId)
+            if (self is null)
+            {
+                keptHangs.Add(hang);
+                continue;
+            }
+
+            TopologyPoint otherTip = hang.IsStartEnd ? self.End : self.Start;
+
+            if (IsNearOtherEndpoint(otherTip, segments, selfIndex, tipTolerance, minTurnSin))
+            {
+                keptHangs.Add(hang);
+                continue;
+            }
+
+            long culpritId = 0;
+            bool onHost = false;
+
+            for (int index = 0; index < segments.Count; index++)
+            {
+                if (index == selfIndex)
                 {
                     continue;
                 }
 
-                if (PlanarMath.IsNearSegmentInterior(
-                        hang.EndPoint, other.Start, other.Direction, other.Length, tipTolerance))
+                OrientedSegment other = segments[index];
+
+                if (Math.Abs(self.Direction.Cross(other.Direction)) < minTurnSin)
                 {
-                    onInterior = true;
+                    continue;
+                }
+
+                if (PlanarMath.IsNearSegmentBand(
+                        hang.EndPoint,
+                        other.Start,
+                        other.Direction,
+                        other.Length,
+                        tipTolerance,
+                        tipTolerance))
+                {
+                    onHost = true;
                     culpritId = other.Source.SourceId;
                     break;
                 }
             }
 
-            if (!onInterior)
+            if (!onHost)
             {
                 keptHangs.Add(hang);
                 continue;

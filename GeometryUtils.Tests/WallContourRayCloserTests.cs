@@ -266,4 +266,30 @@ public sealed class WallContourRayCloserTests
         Assert.DoesNotContain(result.Edges, e => e.SourceId == 5);
         Assert.Contains(result.Dropped, d => d.SourceId == 5);
     }
+
+    /// <summary>
+    /// Длинная колонна: tip у фасада в зоне торца хоста (не строгая mid-interior) + свободный конец.
+    /// Регрессия TEST_AR2_M3 id=5214437 — раньше оставалась красным Hang при Δperp ≈ NaturalGap.
+    /// </summary>
+    [Fact]
+    public void Close_ColumnSpurNearHostEndpoint_DroppedNotHang()
+    {
+        // Хост 0..4000 по X. Tip колонны у x=200 (внутри endpoint-зоны NaturalGap=500 → не mid-interior),
+        // Δperp = 500 (= порог). Свободный конец уходит «в комнату».
+        List<WallContourSourceSegment> segments =
+        [
+            Seg(1, 0, 0, 4000, 0, 1, 0),
+            Seg(10, 200, 500, 200, 3000, 0, 1), // column spur
+            Seg(2, 4000, 0, 4000, 3000, 0, 1),
+            Seg(3, 4000, 3000, 0, 3000, -1, 0),
+            Seg(4, 0, 3000, 0, 0, 0, -1)
+        ];
+
+        WallContourBuildResult result = WallContourRayCloser.Close(
+            segments, MaxExtension, NaturalGap, Tolerance, MinTurnSin, MaxParallelStubSin, MaxParallelStubPerp);
+
+        Assert.DoesNotContain(result.Edges, e => e.SourceId == 10);
+        Assert.DoesNotContain(result.Hangs, h => h.SourceId == 10);
+        Assert.Contains(result.Dropped, d => d.SourceId == 10);
+    }
 }
