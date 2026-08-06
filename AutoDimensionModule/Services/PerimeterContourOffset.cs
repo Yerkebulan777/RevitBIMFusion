@@ -7,11 +7,11 @@ using RevitUtils.Helpers;
 namespace AutoDimensionModule.Services;
 
 /// <summary>
-/// Смещение чёрных debug-линий периметра наружу (по flood-grid) и удлинение с каждого конца.
+/// Смещение чёрных debug-линий периметра наружу (по flood-grid).
 /// </summary>
 internal static class PerimeterContourOffset
 {
-    /// <summary>Возвращает линии для отрисовки: offset + удлинение.</summary>
+    /// <summary>Возвращает линии для отрисовки: offset наружу без удлинения концов.</summary>
     internal static List<Line> Apply(IReadOnlyList<Line> contourLines, GridFloodFill? floodGrid, ILogger? logger = null)
     {
         if (contourLines is null || contourLines.Count == 0)
@@ -20,7 +20,6 @@ internal static class PerimeterContourOffset
         }
 
         double offsetDistance = UnitManager.MmToFoot(DimensionThresholds.PerimeterOffsetMm);
-        double extension = UnitManager.MmToFoot(DimensionThresholds.PerimeterOffsetLineExtensionMm);
         XYZ normal = XYZ.BasisZ;
         TopologyPoint centroid = ComputeCentroid(contourLines);
 
@@ -43,30 +42,19 @@ internal static class PerimeterContourOffset
             {
                 fallbackCount++;
                 logger?.LogWarning(
-                    "Контур offset: CreateOffset стороны {Index} не дал Line — исходная + удлинение",
+                    "Контур offset: CreateOffset стороны {Index} не дал Line — используется исходная",
                     index);
             }
 
-            if (TryExtendLine(working, extension, out Line? extended) && extended is not null)
-            {
-                result.Add(extended);
-            }
-            else
-            {
-                result.Add(working);
-                logger?.LogWarning(
-                    "Контур offset: удлинение стороны {Index} отклонено — без удлинения",
-                    index);
-            }
+            result.Add(working);
         }
 
         logger?.LogInformation(
-            "Шаг 1c offset: сторон={Sides}, офсетнуто={OffsetCount}, fallback={FallbackCount}, dist={DistanceMm} мм, extend={ExtendMm} мм",
+            "Шаг 1c offset: сторон={Sides}, офсетнуто={OffsetCount}, fallback={FallbackCount}, dist={DistanceMm} мм",
             contourLines.Count,
             offsetCount,
             fallbackCount,
-            DimensionThresholds.PerimeterOffsetMm,
-            DimensionThresholds.PerimeterOffsetLineExtensionMm);
+            DimensionThresholds.PerimeterOffsetMm);
 
         return result;
     }
@@ -155,31 +143,6 @@ internal static class PerimeterContourOffset
         }
 
         return false;
-    }
-
-    private static bool TryExtendLine(Line line, double extension, out Line? extended)
-    {
-        extended = null;
-
-        if (extension <= 0)
-        {
-            extended = line;
-            return true;
-        }
-
-        XYZ direction = line.Direction;
-        XYZ start = line.GetEndPoint(0) - direction * extension;
-        XYZ end = line.GetEndPoint(1) + direction * extension;
-
-        try
-        {
-            extended = Line.CreateBound(start, end);
-            return true;
-        }
-        catch (Autodesk.Revit.Exceptions.ArgumentsInconsistentException)
-        {
-            return false;
-        }
     }
 
     private static TopologyPoint ComputeCentroid(IReadOnlyList<Line> lines)

@@ -10,14 +10,14 @@ namespace AutoDimensionModule.Services;
 
 /// <summary>
 /// Offset finish-линий внутрь помещения: inward-нормаль, отступ по таблице, per-room линия,
-/// группировка, удлинение → cross-room merge. После merge <see cref="RoomLine.Rooms"/>
+/// группировка → cross-room merge. После merge <see cref="RoomLine.Rooms"/>
 /// может содержать несколько помещений.
 /// </summary>
 public static class RoomOffsetLineBuilder
 {
     private static readonly ElementId _structuralColumnCategoryId = new(BuiltInCategory.OST_StructuralColumns);
 
-    /// <summary>Пайплайн offset-линий: per-room → удлинение → cross-room merge.</summary>
+    /// <summary>Пайплайн offset-линий: per-room → cross-room merge.</summary>
     public static List<RoomLine> Build(IReadOnlyList<RoomBoundarySegment> boundaries, ILogger? logger = null)
     {
         var built = new List<RoomLine>(boundaries.Count);
@@ -41,12 +41,9 @@ public static class RoomOffsetLineBuilder
         var elementCache = new Dictionary<ElementId, Element?>();
         perRoom = [.. perRoom.Where(line => !IsNonDimensionableLine(line, elementCache))];
 
-        // Удлинение per-room-линий перед cross-room merge: запас перекрытия концов через разрыв.
-        List<RoomLine> extended = ExtendAlong(perRoom, DimensionThresholds.RoomOffsetLineExtensionMm);
-
         // Cross-room merge: параллельные offset-линии соседних помещений (общий коридор,
-        // разбитый колоннами) объединяются в одну цепочку; gap добирает остаток разрыва.
-        List<RoomLine> chains = MergeLines(extended, DimensionThresholds.RoomOffsetMergeMm, DimensionThresholds.RoomCrossMergeGapMm, null);
+        // разбитый колоннами) объединяются в одну цепочку; gap добирает весь разрыв.
+        List<RoomLine> chains = MergeLines(perRoom, DimensionThresholds.RoomOffsetMergeMm, DimensionThresholds.RoomCrossMergeGapMm, null);
 
         if (chains.Count == 0 && boundaries.Count > 0)
         {
@@ -97,19 +94,6 @@ public static class RoomOffsetLineBuilder
             return element?.Category?.Id == _structuralColumnCategoryId
                 || (element is Wall wall && WallModelGroupHelper.IsTemporaryStructureWall(wall));
         });
-
-
-    /// <summary>Растягивает каждую линию на extensionMm с обоих концов вдоль Direction.</summary>
-    private static List<RoomLine> ExtendAlong(List<RoomLine> lines, double extensionMm)
-    {
-        double extension = UnitManager.MmToFoot(extensionMm);
-
-        return [.. lines.Select(line => line with
-        {
-            AlongMin = line.AlongMin - extension,
-            AlongMax = line.AlongMax + extension,
-        })];
-    }
 
 
     private static Line BuildOffsetLine(RoomLine line)

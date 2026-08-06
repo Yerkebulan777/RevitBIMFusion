@@ -20,7 +20,7 @@ Ribbon: debug lines for perimeter and rooms on active Floor Plan (перимет
 
 | `Core/PlanDimensionCoordinator.cs` | Pipeline: сбор вида (`ViewHelper.CollectVisibleElements`, шаг 0) → периметр → room-границы → отладочные линии |
 
-| `Core/DimensionThresholds.cs` | Пороги мм (flood, perimeter offset/extend, finish-merge 2b, room offset 2c) |
+| `Core/DimensionThresholds.cs` | Пороги мм (flood, perimeter offset, finish-merge 2b, room offset 2c) |
 
 | `Services/PerimeterElementFinder.cs` | Flood-only поиск периметра + подготовка сырых осевых участков найденных стен (без merge) |
 
@@ -28,7 +28,7 @@ Ribbon: debug lines for perimeter and rooms on active Floor Plan (перимет
 
 | `Services/PerimeterContour.cs` | Контур периметра, одна точка входа: boxing дуг → merge коллинеарных → сопряжение углов → Revit `Line` (шаг 1c). Пороги контура — приватный record, единственное место перевода мм→фут |
 
-| `Services/PerimeterContourOffset.cs` | Простой offset каждой чёрной линии наружу на `PerimeterOffsetMm` + удлинение на `PerimeterOffsetLineExtensionMm` с каждого конца |
+| `Services/PerimeterContourOffset.cs` | Простой offset каждой чёрной линии наружу на `PerimeterOffsetMm` (без удлинения концов) |
 
 | `Services/PerimeterDimensionService.cs` | Поочерёдная отрисовка: офсетнутые валидные стороны (чёрный) + висящие оси (красный, 1c). Тонкая оболочка над `PerimeterContour` + `PerimeterContourOffset` |
 

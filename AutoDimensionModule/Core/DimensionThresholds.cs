@@ -23,9 +23,6 @@ public static class DimensionThresholds
     /// <summary>Отступ чёрной debug-линии периметра наружу от оси (1c).</summary>
     public const double PerimeterOffsetMm = 1000.0;
 
-    /// <summary>Удлинение чёрной debug-линии периметра с каждого конца после offset.</summary>
-    public const double PerimeterOffsetLineExtensionMm = 150.0;
-
     /// <summary>Удлинение отладочной линии помещения с обоих концов вдоль оси (2d).</summary>
     public const double EndpointGapMm = 200.0;
 
@@ -146,12 +143,6 @@ public static class DimensionThresholds
     /// Не связано с <see cref="SmallRoomAreaM2"/> — совпадает случайно, правь раздельно.
     /// </summary>
     public const double RoomOffsetMediumAreaM2 = 10.0;
-
-    /// <summary>
-    /// Удлинение per-room offset-линии на каждом конце перед cross-room merge —
-    /// запас перекрытия концов соседних цепочек через разрыв.
-    /// </summary>
-    public const double RoomOffsetLineExtensionMm = 150.0;
 
     /// <summary>
     /// Merge offset-линий разных помещений (cross-room): max gap вдоль оси —
