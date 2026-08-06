@@ -15,6 +15,8 @@ namespace AutoDimensionModule.Services;
 /// </summary>
 public static class RoomOffsetLineBuilder
 {
+    private static readonly ElementId _structuralColumnCategoryId = new(BuiltInCategory.OST_StructuralColumns);
+
     /// <summary>Пайплайн offset-линий: per-room → удлинение → cross-room merge.</summary>
     public static List<RoomLine> Build(IReadOnlyList<RoomBoundarySegment> boundaries, ILogger? logger = null)
     {
@@ -34,6 +36,11 @@ public static class RoomOffsetLineBuilder
             DimensionThresholds.RoomOffsetMergeMm,
             static (left, right) => left.Payload.Rooms[0].Id == right.Payload.Rooms[0].Id);
 
+        // После 1-го (per-room) мержа: линии, целиком собранные из границ несущих колонн,
+        // размерной информации не несут — не рисуем.
+        var elementCache = new Dictionary<ElementId, Element?>();
+        perRoom = [.. perRoom.Where(line => !IsStructuralColumnLine(line, elementCache))];
+
         // Удлинение per-room-линий перед cross-room merge: запас перекрытия концов через разрыв.
         List<RoomLine> extended = ExtendAlong(perRoom, DimensionThresholds.RoomOffsetLineExtensionMm);
 
@@ -49,28 +56,18 @@ public static class RoomOffsetLineBuilder
         return chains;
     }
 
+
     /// <summary>
-    /// Группировка offset-линий по (направление × полоса Δperp ≤ perpThresholdMm × along-gap
-    /// ≤ gapThresholdMm), опционально ограниченная одной комнатой через
-    /// <paramref name="canMergeExtra"/>.
+    /// Группировка offset-линий по (направление × полоса Δperp ≤ perpThresholdMm × along-gap /// ≤ gapThresholdMm), опционально ограниченная одной комнатой через /// <paramref name="canMergeExtra"/>.
     /// Переиспользует <see cref="ParallelLineMerger"/>: AlongConnected не даёт слиться несмежным
     /// сегментам, противоположные стороны отсекаются по противонаправленному Perpendicular.
     /// Rooms результата — объединение комнат всех групп.
     /// </summary>
     private static List<RoomLine> MergeLines(List<RoomLine> lines, double perpThresholdMm, double gapThresholdMm, Func<MergeableLineSegment<RoomLine>, MergeableLineSegment<RoomLine>, bool>? canMergeExtra)
     {
-        if (lines.Count == 0)
-        {
-            return [];
-        }
-
         List<MergeableLineSegment<RoomLine>> mergeable = [.. lines.Select(line => ParallelLineMerger.CreateSegment(BuildOffsetLine(line), line.InwardNormal, line))];
 
-        List<MergedLineGroup<RoomLine>> groups = ParallelLineMerger.Merge(
-            mergeable,
-            perpThresholdMm,
-            gapThresholdMm,
-            canMergeExtra);
+        List<MergedLineGroup<RoomLine>> groups = ParallelLineMerger.Merge(mergeable, perpThresholdMm, gapThresholdMm, canMergeExtra);
 
         return [.. groups.Select(group => new RoomLine(
             group.Direction,
@@ -86,6 +83,11 @@ public static class RoomOffsetLineBuilder
     private static List<Room> MergeRooms(IReadOnlyList<RoomLine> payloads) => [.. payloads.SelectMany(static payload => payload.Rooms).GroupBy(static room => room.Id).Select(static group => group.First())];
 
 
+    private static bool IsStructuralColumnLine(RoomLine line, Dictionary<ElementId, Element?> elementCache) =>
+        line.Segments.All(segment =>
+            RoomBoundaryCollector.GetCachedElement(segment.BoundaryElementId, line.Rooms[0].Document, elementCache)?.Category?.Id == _structuralColumnCategoryId);
+
+
     /// <summary>Растягивает каждую линию на extensionMm с обоих концов вдоль Direction.</summary>
     private static List<RoomLine> ExtendAlong(List<RoomLine> lines, double extensionMm)
     {
@@ -99,13 +101,10 @@ public static class RoomOffsetLineBuilder
     }
 
 
-    private static Line BuildOffsetLine(RoomLine line) =>
-        CanonicalLineBuilder.Build(
-            line.Direction,
-            line.InwardNormal,
-            line.AlongMin,
-            line.AlongMax,
-            line.MergedPerpOffset);
+    private static Line BuildOffsetLine(RoomLine line)
+    {
+        return CanonicalLineBuilder.Build(line.Direction, line.InwardNormal, line.AlongMin, line.AlongMax, line.MergedPerpOffset);
+    }
 
 
     // Inward-нормаль, отступ по таблице, построение RoomLine.
@@ -124,9 +123,7 @@ public static class RoomOffsetLineBuilder
         }
 
         XYZ inwardNormal = GeometryHelper.ResolveRoomSideNormal(
-            finish,
-            boundary.Room,
-            logger,
+            finish, boundary.Room, logger,
             DimensionThresholds.RoomInteriorStepMm,
             DimensionThresholds.RoomPolygonProbeMm);
 
@@ -156,4 +153,6 @@ public static class RoomOffsetLineBuilder
 
         return true;
     }
+
+
 }
