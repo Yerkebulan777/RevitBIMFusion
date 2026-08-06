@@ -49,7 +49,6 @@ public static class RoomOffsetLineBuilder
         return chains;
     }
 
-
     /// <summary>
     /// Группировка offset-линий по (направление × полоса Δperp ≤ perpThresholdMm × along-gap
     /// ≤ gapThresholdMm), опционально ограниченная одной комнатой через
