@@ -26,6 +26,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         GeometryHelper.ClearRoomPolygonCache();
 
         IList<Element> collected = ViewHelper.CollectVisibleElements(doc, view, _collectCategories);
+
         LogCollectedElements(collected);
 
         PerimeterFindResult perimeterFindResult = PerimeterElementFinder.FindPerimeterElements(collected, logger);
@@ -67,13 +68,9 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         return DimensionResult.Success();
     }
 
-    private List<RoomBoundarySegment> CollectRoomBoundaries(
-        Document doc,
-        ViewPlan view,
-        IList<Element> collected)
+    private List<RoomBoundarySegment> CollectRoomBoundaries(Document doc, ViewPlan view, IList<Element> collected)
     {
         RoomBoundingFilter.Apply(collected, doc, logger);
-
         List<Room> rooms = RoomBoundaryCollector.GetRoomsOnLevel(view);
         return RoomBoundaryCollector.Collect(rooms, view, logger);
     }
