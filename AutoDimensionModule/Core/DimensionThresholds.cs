@@ -127,28 +127,45 @@ public static class DimensionThresholds
     /// <summary>Merge offset-линий (per-room и cross-room): max Δperp и max gap.</summary>
     public const double RoomOffsetMergeMm = 300.0;
 
-    /// <summary>Отступ room-цепочки внутрь: ступень «малое» (площадь &lt; <see cref="RoomOffsetSmallAreaM2"/>).</summary>
-    public const double RoomOffsetSmallMm = 400.0;
+    /// <summary>
+    /// База отступа, когда offset-линия расположена правее (X+) или ниже (Y-) грани помещения.
+    /// Главное правило: зависит от положения линии относительно грани
+    /// (см. <see cref="ResolveRoomOffsetMm"/>).
+    /// </summary>
+    public const double RoomOffsetBaseRightOrBelowMm = 450.0;
 
-    /// <summary>Отступ: ступень «среднее» (площадь &lt; <see cref="RoomOffsetMediumAreaM2"/>).</summary>
-    public const double RoomOffsetMediumMm = 500.0;
+    /// <summary>База отступа, когда offset-линия расположена левее или выше грани помещения.</summary>
+    public const double RoomOffsetBaseLeftOrAboveMm = 150.0;
 
-    /// <summary>Отступ: ступень «большое» (площадь ≥ <see cref="RoomOffsetMediumAreaM2"/>).</summary>
-    public const double RoomOffsetLargeMm = 600.0;
+    /// <summary>Поправка к базе для ступени «малое» (площадь &lt; <see cref="RoomOffsetSmallAreaM2"/>).</summary>
+    public const double RoomOffsetSmallDeltaMm = -50.0;
 
     /// <summary>
-    /// Max длина finish-грани, при которой отступ фиксирован как <see cref="RoomOffsetShortFaceMm"/>.
+    /// Поправка к базе для ступени «среднее» (площадь от <see cref="RoomOffsetSmallAreaM2"/>
+    /// до <see cref="RoomOffsetMediumAreaM2"/> включительно).
     /// </summary>
-    public const double RoomOffsetShortFaceMaxLengthMm = 700.0;
+    public const double RoomOffsetMediumDeltaMm = 0.0;
 
-    /// <summary>Отступ внутрь для короткой грани (длина ≤ <see cref="RoomOffsetShortFaceMaxLengthMm"/>).</summary>
-    public const double RoomOffsetShortFaceMm = 350.0;
+    /// <summary>Поправка к базе для ступени «большое» (площадь &gt; <see cref="RoomOffsetMediumAreaM2"/>).</summary>
+    public const double RoomOffsetLargeDeltaMm = 50.0;
 
-    /// <summary>Верхняя граница площади (м²) ступени <see cref="RoomOffsetSmallMm"/>, исключительно.</summary>
+    /// <summary>Доп. поправка к базе для длинных линий (длина &gt; <see cref="RoomOffsetLongLineLengthMm"/>).</summary>
+    public const double RoomOffsetLongLineDeltaMm = 25.0;
+
+    /// <summary>Доп. поправка к базе для коротких линий (длина &lt; <see cref="RoomOffsetShortLineLengthMm"/>).</summary>
+    public const double RoomOffsetShortLineDeltaMm = -25.0;
+
+    /// <summary>Порог «длинной» линии: длина &gt; порога даёт <see cref="RoomOffsetLongLineDeltaMm"/>.</summary>
+    public const double RoomOffsetLongLineLengthMm = 3000.0;
+
+    /// <summary>Порог «короткой» линии: длина &lt; порога даёт <see cref="RoomOffsetShortLineDeltaMm"/>.</summary>
+    public const double RoomOffsetShortLineLengthMm = 1000.0;
+
+    /// <summary>Верхняя граница площади (м²) ступени <see cref="RoomOffsetSmallDeltaMm"/>, исключительно.</summary>
     public const double RoomOffsetSmallAreaM2 = 5.0;
 
     /// <summary>
-    /// Верхняя граница площади (м²) ступени <see cref="RoomOffsetMediumMm"/>, исключительно.
+    /// Порог площади (м²) ступени «большое»: площадь &gt; порога (ровно 10 м² остаётся в «среднем»).
     /// Не связано с <see cref="SmallRoomAreaM2"/> — совпадает случайно, правь раздельно.
     /// </summary>
     public const double RoomOffsetMediumAreaM2 = 10.0;
@@ -174,21 +191,35 @@ public static class DimensionThresholds
     // ── Расчётные функции ──────────────────────────────────────────────────
 
     /// <summary>
-    /// Отступ room-цепочки внутрь помещения: короткая грань
-    /// (длина ≤ <see cref="RoomOffsetShortFaceMaxLengthMm"/>) → <see cref="RoomOffsetShortFaceMm"/>,
-    /// иначе ступень по площади. Единственное место правки таблицы.
+    /// Отступ room-цепочки внутрь помещения. Главное правило — положение offset-линии
+    /// относительно грани: линия лежит от грани по inward-нормали (внутрь помещения),
+    /// поэтому правее грани — нормаль с X &gt; 0, ниже грани — с Y &lt; 0 → база
+    /// <see cref="RoomOffsetBaseRightOrBelowMm"/>, иначе <see cref="RoomOffsetBaseLeftOrAboveMm"/>.
+    /// Направление грани может иметь любой уклон — сравниваются компоненты нормали, а не углы.
+    /// Компоненты передаются отдельно, чтобы Core оставался без зависимостей от Revit API.
+    /// Дополнительно — поправка ступени по площади
+    /// (<see cref="RoomOffsetSmallDeltaMm"/> / <see cref="RoomOffsetMediumDeltaMm"/> / <see cref="RoomOffsetLargeDeltaMm"/>)
+    /// и поправка по длине линии (<see cref="RoomOffsetLongLineDeltaMm"/> / <see cref="RoomOffsetShortLineDeltaMm"/>).
+    /// Единственное место правки таблицы.
     /// </summary>
     /// <param name="roomAreaM2">Площадь помещения в м².</param>
-    /// <param name="faceLengthMm">Длина finish-грани в мм.</param>
-    public static double ResolveRoomOffsetMm(double roomAreaM2, double faceLengthMm)
+    /// <param name="faceLengthMm">Длина finish-грани (линии) в мм.</param>
+    /// <param name="inwardNormalX">X-компонента inward-нормали грани (внутрь помещения).</param>
+    /// <param name="inwardNormalY">Y-компонента inward-нормали грани.</param>
+    public static double ResolveRoomOffsetMm(double roomAreaM2, double faceLengthMm, double inwardNormalX, double inwardNormalY)
     {
-        if (faceLengthMm <= RoomOffsetShortFaceMaxLengthMm)
-        {
-            return RoomOffsetShortFaceMm;
-        }
+        double baseOffsetMm = inwardNormalX > 0 || inwardNormalY < 0
+            ? RoomOffsetBaseRightOrBelowMm
+            : RoomOffsetBaseLeftOrAboveMm;
 
-        return roomAreaM2 < RoomOffsetSmallAreaM2
-            ? RoomOffsetSmallMm
-            : roomAreaM2 < RoomOffsetMediumAreaM2 ? RoomOffsetMediumMm : RoomOffsetLargeMm;
+        double areaDeltaMm = roomAreaM2 < RoomOffsetSmallAreaM2
+            ? RoomOffsetSmallDeltaMm
+            : roomAreaM2 > RoomOffsetMediumAreaM2 ? RoomOffsetLargeDeltaMm : RoomOffsetMediumDeltaMm;
+
+        double lengthDeltaMm = faceLengthMm > RoomOffsetLongLineLengthMm
+            ? RoomOffsetLongLineDeltaMm
+            : faceLengthMm < RoomOffsetShortLineLengthMm ? RoomOffsetShortLineDeltaMm : 0.0;
+
+        return baseOffsetMm + areaDeltaMm + lengthDeltaMm;
     }
 }

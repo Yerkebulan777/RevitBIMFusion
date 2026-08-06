@@ -120,8 +120,10 @@ SourceId с ≥2 merged-сегментами (тесселяция дуги).
 
 ### 7. Сдвинуть линии внутрь помещения (шаг 2c)
 
-Оставшиеся линии отделки сдвигаются внутрь помещения: короткие грани (длина ≤ 700 мм) — на 350 мм;
-остальные — по площади (маленькие — 400 мм, средние — 500 мм, крупные — 600 мм). Это нужно, чтобы
+Оставшиеся линии отделки сдвигаются внутрь помещения: база отступа зависит от положения линии
+относительно грани — правее или ниже грани → 450 мм, иначе → 150 мм; к базе добавляется
+поправка ступени по площади (маленькие — −50 мм, средние — 0 мм, крупные — +50 мм) и поправка
+по длине линии (длиннее 3000 мм — +25 мм, короче 1000 мм — −25 мм). Это нужно, чтобы
 итоговая отладочная линия не «прилипала» вплотную к стене. После сдвига каждая линия удлиняется на
 **150 мм** с каждого конца — это запас на случай, если в реальной стене есть небольшой разрыв
 (например, из-за колонны или простенка). Удлинение применяется один раз — только здесь.
@@ -442,17 +444,22 @@ RoomPolygonProbeMm = 150)` — нормаль в сторону interior пом�
 далее она трактуется как `InwardNormal` без пересчёта.
 
 **2c.2 — величина отступа внутрь.**
-`DimensionThresholds.ResolveRoomOffsetMm(roomAreaM2, faceLengthMm)` — единственное место таблицы:
+`DimensionThresholds.ResolveRoomOffsetMm(roomAreaM2, faceLengthMm, inwardNormalX, inwardNormalY)` —
+единственное место таблицы. Главное правило — положение offset-линии относительно грани: линия лежит
+от грани по inward-нормали (внутрь помещения), поэтому правее грани (нормаль с X > 0) или ниже грани
+(Y < 0) — база **450 мм**, иначе **150 мм**; направление грани может иметь любой уклон — сравниваются
+компоненты нормали, а не углы. Дополнительно — поправка ступени по площади и по длине линии:
 
-| Условие | Отступ |
-|---------|--------|
-| длина грани ≤ `RoomOffsetShortFaceMaxLengthMm` (**700 мм**) | `RoomOffsetShortFaceMm` — **350 мм** |
-| площадь < `RoomOffsetSmallAreaM2` (**5 м²**) | `RoomOffsetSmallMm` — **400 мм** |
-| площадь < `RoomOffsetMediumAreaM2` (**10 м²**) | `RoomOffsetMediumMm` — **500 мм** |
-| площадь ≥ `RoomOffsetMediumAreaM2` (10 м²) | `RoomOffsetLargeMm` — **600 мм** |
+| Условие | Поправка к базе |
+|---------|-----------------|
+| площадь < `RoomOffsetSmallAreaM2` (**5 м²**) | `RoomOffsetSmallDeltaMm` — **−50 мм** |
+| площадь > `RoomOffsetMediumAreaM2` (**10 м²**) | `RoomOffsetLargeDeltaMm` — **+50 мм** |
+| длина линии > `RoomOffsetLongLineLengthMm` (**3000 мм**) | `RoomOffsetLongLineDeltaMm` — **+25 мм** |
+| длина линии < `RoomOffsetShortLineLengthMm` (**1000 мм**) | `RoomOffsetShortLineDeltaMm` — **−25 мм** |
 
-Короткая грань имеет приоритет над ступенями по площади. Отступ нужен, чтобы итоговая отладочная линия
-не «прилипала» вплотную к стене.
+Между ступенями (площадь 5–10 м², длина 1000–3000 мм) поправка 0 (`RoomOffsetMediumDeltaMm`); ровно
+10 м² остаётся в «среднем». Отступ нужен, чтобы итоговая отладочная линия не «прилипала» вплотную
+к стене.
 
 **2c.3 — построение per-room линии (`RoomLine`).**
 Для каждого сегмента: каноническое направление (`CanonicalGridDirection`), `perpOffset =
@@ -491,7 +498,7 @@ refs к граням, а не к `MergedPerpOffset`.
    сквозную линию через общую границу, а не в ряд обрывков.
 2. **Δperp — `RoomOffsetMergeMm` (**300 мм**)** — как в 2c: компромисс между слитием параллельных
    offset-линий с разносом до 300 мм (вторая параллельная грань — колонна/утеплитель; разные ступени
-   `ResolveRoomOffsetMm` 350/400/500/600 у соседей) и усреднением `MergedPerpOffset` (середина между
+   `ResolveRoomOffsetMm` 75–525 у соседей) и усреднением `MergedPerpOffset` (середина между
    min/max) — при Δperp = 300 мм линия отстоит до 150 мм от каждой реальной грани; для debug-линий
    (2d) приемлемо, реальная расстановка цепляет refs к граням (`Face.Intersect`), а не к
    `MergedPerpOffset`.
@@ -564,8 +571,10 @@ offset-линии: каждая комната видит её с противо
 | `SharedBoundaryLengthToleranceMm` | 300 мм | допуск длин shared-стены (2b') |
 | `RoomSeparationMaxKeepMm` | 1000 мм | линии по `OST_RoomSeparationLines` длиннее — отбрасываются (2b, после merge) |
 | `RoomOffsetMergeMm` | 300 мм | Δperp/gap offset per-room (2c) и Δperp cross-room (2c') |
-| `RoomOffsetSmallMm` / `MediumMm` / `LargeMm` | 400 / 500 / 600 мм | ступени offset внутрь по площади (2c) |
-| `RoomOffsetShortFaceMaxLengthMm` / `ShortFaceMm` | 700 / 350 мм | короткая грань → фиксированный отступ (2c, приоритет над площадью) |
+| `RoomOffsetBaseRightOrBelowMm` / `BaseLeftOrAboveMm` | 450 / 150 мм | база offset по стороне грани: правее/ниже → 450, иначе → 150 (2c) |
+| `RoomOffsetSmallDeltaMm` / `MediumDeltaMm` / `LargeDeltaMm` | −50 / 0 / +50 мм | поправка ступени по площади к базе (2c) |
+| `RoomOffsetLongLineLengthMm` / `ShortLineLengthMm` | 3000 / 1000 мм | пороги длины линии для доп. поправки (2c) |
+| `RoomOffsetLongLineDeltaMm` / `ShortLineDeltaMm` | +25 / −25 мм | доп. поправка к базе для длинной/короткой линии (2c) |
 | `RoomOffsetSmallAreaM2` / `MediumAreaM2` | 5 / 10 м² | границы ступеней offset (2c) — `MediumAreaM2` совпадает с `SmallRoomAreaM2` случайно |
 | `RoomOffsetLineExtensionMm` | 150 мм | удлинение per-room-линии с каждого конца перед cross-room merge (2c'); применяется один раз |
 | `RoomCrossMergeGapMm` | 500 мм | only gap вдоль оси для cross-room merge (2c'), сверх удлинения; Δperp — `RoomOffsetMergeMm` |

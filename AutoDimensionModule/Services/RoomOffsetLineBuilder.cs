@@ -129,7 +129,10 @@ public static class RoomOffsetLineBuilder
 
         double roomAreaM2 = UnitManager.FootSqToMeterSq(boundary.Room.Area);
         double faceLengthMm = UnitManager.FootToMm(finish.Length);
-        double offsetMm = DimensionThresholds.ResolveRoomOffsetMm(roomAreaM2, faceLengthMm);
+
+        // Отступ: база по стороне грани (правее/ниже — 450, иначе 150) + поправки
+        // ступени по площади и по длине линии; вся таблица — в DimensionThresholds.ResolveRoomOffsetMm.
+        double offsetMm = DimensionThresholds.ResolveRoomOffsetMm(roomAreaM2, faceLengthMm, inwardNormal.X, inwardNormal.Y);
         double offsetDistance = UnitManager.MmToFoot(offsetMm);
 
         XYZ direction = VectorHelper.CanonicalGridDirection(delta);
