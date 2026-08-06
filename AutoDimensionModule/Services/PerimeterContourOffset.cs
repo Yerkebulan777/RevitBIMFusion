@@ -80,6 +80,9 @@ internal static class PerimeterContourOffset
     /// тот же сигнал, что фильтровал периметр; нечувствителен к форме плана (U/L/H, ниши),
     /// в отличие от прежнего правила «дальше от центроида», которое на вогнутых фасадах
     /// уводило линию внутрь. Пробы ставятся на midpoint ± distance по перпендикуляру оси.
+    /// Знак инвертирован относительно стороны пробы: perp = Z × T, а CreateOffset(+d)
+    /// смещает линию в сторону T × Z (противоположную перпу), поэтому снаружи на стороне
+    /// «плюс» (Z × T) отдаём отрицательную дистанцию, и наоборот.
     /// Fallback на центроид — если grid отсутствует (нет геометрии) или обе пробы Outside
     /// / обе не-Outside (край сетки, тонкая стена): центроид-эвристика страхует редкий шум.
     /// </summary>
@@ -103,12 +106,12 @@ internal static class PerimeterContourOffset
 
             if (plusOutside && !minusOutside)
             {
-                return distance;
+                return -distance;
             }
 
             if (minusOutside && !plusOutside)
             {
-                return -distance;
+                return distance;
             }
         }
 
