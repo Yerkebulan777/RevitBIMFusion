@@ -20,7 +20,7 @@ Ribbon: exterior perimeter selection + debug lines for perimeter and rooms on ac
 
 | `Core/PlanDimensionCoordinator.cs` | Pipeline: сбор вида (`ViewHelper.CollectVisibleElements`, шаг 0) → периметр → room-границы → отладочные линии |
 
-| `Core/DimensionThresholds.cs` | Пороги мм (flood, merge, offset, contour) |
+| `Core/DimensionThresholds.cs` | Пороги мм (flood, perimeter offset/extend, finish-merge 2b, room offset 2c) |
 
 | `Services/PerimeterElementFinder.cs` | Flood-only поиск периметра + подготовка сырых осевых участков найденных стен (без merge) |
 
@@ -36,15 +36,15 @@ Ribbon: exterior perimeter selection + debug lines for perimeter and rooms on ac
 
 | `Services/RoomBoundaryPostFilter.cs` | Пост-фильтры после merge (short / hiddenThin / sharedSmall) |
 
-| `Services/RoomBoundingFilter.cs` | Room Bounding by wall width / утеплитель (1.5, Commit; skip grouped); возвращает стены с выключенным RB |
+| `Services/RoomBoundingFilter.cs` | Room Bounding on для толстых / утеплителя (1.5, Commit; без выключения; skip grouped) |
 
 | `Services/WallInsulationHelper.cs` | Insulation (теплоизоляция / воздушный зазор) + окно 50–150 |
 
-| `Services/RoomLineMerger.cs` | Finish merge per room (2b) |
+| `Services/RoomLineMerger.cs` | Finish merge per room (2b): Δperp/gap `FinishBoundaryMergeMm` (300 мм) |
 
-| `Services/RoomOffsetLineBuilder.cs` | Inward offset chains (2c) |
+| `Services/RoomOffsetLineBuilder.cs` | Inward offset (2c): short-face / area ступени; merge `RoomOffsetMergeMm` (100); cross-room 2c' |
 
-| `Services/RoomDimensionService.cs` | Room debug lines (2d) + красные оси стен с RB off (1.5) |
+| `Services/RoomDimensionService.cs` | Room debug lines (2d) |
 
 | `Models/DimensionModels.cs` | Room records |
 

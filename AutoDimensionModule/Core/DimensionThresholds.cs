@@ -107,20 +107,13 @@ public static class DimensionThresholds
     // ── Шаг 1.5 — Room Bounding по толщине стены ────────────────────────────
 
     /// <summary>
-    /// Порог Room Bounding off: <c>Width</c> &lt; — выключить.
-    /// Витражи (Curtain) и стены в Model Group не трогаются. Утеплитель — всегда on.
+    /// Порог толщины для <c>hiddenThin</c> (2b') и критерия утеплителя.
+    /// Витражи (Curtain) и стены в Model Group на шаге 1.5 не трогаются. Утеплитель — всегда on.
     /// </summary>
     public const double RoomBoundingWallMinWidthMm = 50.0;
 
-    /// <summary>Порог Room Bounding on: <c>Width</c> ≥ — включить.</summary>
+    /// <summary>Порог Room Bounding on: <c>Width</c> ≥ — включить (шаг 1.5).</summary>
     public const double RoomBoundingWallOnMinWidthMm = 100.0;
-
-    /// <summary>
-    /// Min длина location-кривой стены для выключения Room Bounding тонкой стены (шаг 1.5).
-    /// Тонкая стена (<see cref="RoomBoundingWallMinWidthMm"/>) выкл. RB только если её длина
-    /// &gt; этого порога — короткие перемычки/вставки остаются as-is и не дробят помещение.
-    /// </summary>
-    public const double RoomBoundingWallMinLengthMm = 500.0;
 
     /// <summary>Нижняя граница толщины стены-утеплителя (мм), включительно. Общий критерий шагов 1.5 и 2b'.</summary>
     public const double InsulationWallMinWidthMm = 50.0;
