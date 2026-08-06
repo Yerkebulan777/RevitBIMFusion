@@ -49,7 +49,7 @@ public sealed class AutoDimensiondHandler(ILogger<AutoDimensiondHandler> logger)
                 return Result.Failed;
             }
 
-            message = $"ActiveView: Floor Plan, Level: {viewPlan.GenLevel.Name}, Discipline: Architectural, Orientation: Project North.";
+            message = $"ActiveView: Floor Plan Discipline: Architectural, Orientation: Project North.";
 
             LogManager.Initialize(uidoc.Document.Title, "DIM");
 
