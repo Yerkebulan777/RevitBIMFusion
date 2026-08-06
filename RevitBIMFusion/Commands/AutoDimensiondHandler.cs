@@ -49,9 +49,9 @@ public sealed class AutoDimensiondHandler(ILogger<AutoDimensiondHandler> logger)
                 return Result.Failed;
             }
 
-            message = $"ActiveView: Floor Plan Discipline: Architectural, Orientation: Project North.";
-
             LogManager.Initialize(uidoc.Document.Title, "DIM");
+
+            message = $"Floor Plan Discipline: Architectural, Orientation: Project North.";
 
             var coordinator = new PlanDimensionCoordinator(logger);
             DimensionResult result = coordinator.Execute(viewPlan);
