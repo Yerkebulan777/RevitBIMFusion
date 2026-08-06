@@ -61,8 +61,6 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
             "Выделение периметра: id={Ids}",
             string.Join(", ", perimeter.Select(e => e.Id.ToString())));
 
-        new UIDocument(doc).Selection.SetElementIds([.. perimeter.Select(e => e.Id)]);
-
         GeometryHelper.LogRoomSideNormalSummary(logger);
 
         return DimensionResult.Success();
