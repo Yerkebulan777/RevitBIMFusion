@@ -26,6 +26,14 @@ public static class UnitManager
 
     public static double FootToMm(double length, int baseValue = 3) => Math.Round(length * MillimetersPerFoot, baseValue);
 
+    /// <summary>
+    /// Футы → целые миллиметры (округление от нуля). Для сравнения толщин с порогами в мм:
+    /// двойная точность в футах даёт 99.99… мм для стены, которую Revit показывает как «100 мм»,
+    /// и строгое сравнение в футах такое значение не пропускает.
+    /// </summary>
+    public static double FootToWholeMm(double lengthFoot) =>
+        Math.Round(lengthFoot * MillimetersPerFoot, MidpointRounding.AwayFromZero);
+
 
     public static string GetDisplayUnitType(Parameter parameter)
     {

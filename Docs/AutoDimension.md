@@ -93,7 +93,9 @@ SourceId с ≥2 merged-сегментами (тесселяция дуги).
 
 Прежде чем искать помещения, плагин один раз проходит по стенам и **включает** у них параметр Revit
 «**Room Bounding**» (влияет ли стена на границы и площадь помещений): стены от 100 мм и стены с
-утеплителем — включает. **Выключение** Room Bounding не выполняется. Витражи и стены в Model Group
+утеплителем — включает. Толщина сравнивается **по целым мм** (`UnitManager.FootToWholeMm`): double
+в футах хранит 99.99… мм для стены, которую Revit показывает как «100 мм», и строгое сравнение в футах
+такую стену не пропускает. **Выключение** Room Bounding не выполняется. Витражи и стены в Model Group
 не трогаются. Это единственный шаг во всём алгоритме, где плагин реально меняет модель, а не только
 рисует отладочные линии.
 
@@ -250,14 +252,14 @@ debug-контур (шаг 1c) — merge + `WallContourRayCloser` по осям 
 | 1 | `WallType.Kind == Curtain` | не трогать |
 | 2 | стена в Model Group (`GroupId` ≠ Invalid) | не трогать (иначе Ungroup) |
 | 3 | **Утеплитель** | **on** |
-| 4 | `Width` ≥ 100 мм | **on** |
+| 4 | `Width` (по целым мм) ≥ 100 мм | **on** |
 | 5 | иначе | не трогать |
 
 ### Утеплитель — `WallInsulationHelper.IsInsulationWall`
 
 Оба условия:
 
-1. `Width` ∈ [`InsulationWallMinWidthMm`, `InsulationWallMaxWidthMm`] = **[50, 150]** мм;
+1. `Width` (по целым мм) ∈ [`InsulationWallMinWidthMm`, `InsulationWallMaxWidthMm`] = **[50, 150]** мм;
 2. в `GetCompoundStructure()` есть слой `MaterialFunctionAssignment.Insulation`  
    (UI Revit: *Теплоизоляция / Воздушный зазор*).
 
@@ -385,7 +387,7 @@ FilteredShort, FilteredHiddenThin, FilteredSharedSmall)`
 ```
 1. стена-утеплитель                             → ОСТАВИТЬ   (keptInsulation)
 2. иначе длина < MinMergedBoundaryMm (100 мм)   → ОТБРОСИТЬ  (short)
-3. иначе Wall + IsHidden(view) + Width < 50 мм  → ОТБРОСИТЬ  (hiddenThin)
+3. иначе Wall + IsHidden(view) + Width (по целым мм) < 50 мм  → ОТБРОСИТЬ  (hiddenThin)
 4. иначе Area < 10 м² и есть twin у соседа      → ОТБРОСИТЬ  (sharedSmall)
 5. иначе                                        → ОСТАВИТЬ
 ```
@@ -393,7 +395,7 @@ FilteredShort, FilteredHiddenThin, FilteredSharedSmall)`
 | Правило | Уточнение |
 |---------|-----------|
 | `short` | все короче `MinMergedBoundaryMm` (**100 мм**), не только угловые скосы. Единственное правило, применимое и к сегментам без `ElementId` |
-| `hiddenThin` | только `wall.IsHidden(view)` — скрыт сам элемент, не категория/фильтр — **и** `Width < RoomBoundingWallMinWidthMm` (**50 мм**) |
+| `hiddenThin` | только `wall.IsHidden(view)` — скрыт сам элемент, не категория/фильтр — **и** `Width` (по целым мм) `< RoomBoundingWallMinWidthMm` (**50 мм**) |
 | `sharedSmall` | см. ниже |
 | утеплитель | исключение из `short` / `hiddenThin` / `sharedSmall` — всегда оставить (критерий `WallInsulationHelper.IsInsulationWall`, общий с шагом 1.5) |
 
@@ -544,9 +546,9 @@ offset-линии: каждая комната видит её с противо
 | `ContourParallelToleranceDeg` | 3° | max отклонение стороны контура от направления оси стены |
 | `ContourParallelStubMaxDeg` | 10° | max угол для отсечения короткой хорды дуги, параллельной более длинному участку |
 | `ColumnAxisMinAspectRatio` | 2 | min max/min XY FamilySymbol колонны для debug-оси (шаг 1c); кэш на тип; не world-AABB |
-| `RoomBoundingWallMinWidthMm` | 50 мм | `hiddenThin` (2b') / окно утеплителя |
-| `RoomBoundingWallOnMinWidthMm` | 100 мм | Room Bounding on (шаг 1.5) |
-| `InsulationWallMinWidthMm` / `Max` | 50 / 150 мм | окно толщины утеплителя |
+| `RoomBoundingWallMinWidthMm` | 50 мм | `hiddenThin` (2b') / окно утеплителя; сравнение по целым мм |
+| `RoomBoundingWallOnMinWidthMm` | 100 мм | Room Bounding on (шаг 1.5); сравнение по целым мм |
+| `InsulationWallMinWidthMm` / `Max` | 50 / 150 мм | окно толщины утеплителя; сравнение по целым мм |
 | `FinishBoundaryMergeMm` | 300 мм | merge finish-границ внутри комнаты: Δperp + gap (2b) |
 | `ElementMatchToleranceMm` | 300 мм | IFC ↔ BoundarySegment |
 | `MinMergedBoundaryMm` | 100 мм | отсев коротких после merge |
@@ -612,6 +614,7 @@ Runtime: pad колонн = `PerimeterGridCellMm`; вес красного ко�
 | Сторона дуги не построена, WRN hang у обоих торцов в одной точке | пологий излом (< 30°) на стыке дуги и стены: bridge по совпавшим торцам (≤ `ContourCollinearPerpMm`) |
 | `Шаг 2a: помещений=0` | нет Room на `GenLevel` / `Area == 0` |
 | Мало room-линий | лог 2b: `short` / `hiddenThin` / `sharedSmall` / `keptInsulation` |
+| Стена не получила Room Bounding | DBG `Шаг 1.5: стена {Id}: kind=…, ширина … мм, группа … — {причина} (skip)` — витраж / Model Group / тонкая; если стены нет в DBG → она не попала в сбор шага 0 (`Шаг 0: id стен=…`) |
 
 ---
 

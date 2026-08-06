@@ -15,9 +15,6 @@ public static class RoomBoundaryPostFilter
     private static readonly double _minMergedBoundaryLength =
         UnitManager.MmToFoot(DimensionThresholds.MinMergedBoundaryMm);
 
-    private static readonly double _thinWallMaxWidthFoot =
-        UnitManager.MmToFoot(DimensionThresholds.RoomBoundingWallMinWidthMm);
-
     private static readonly double _sharedLengthTolerance =
         UnitManager.MmToFoot(DimensionThresholds.SharedBoundaryLengthToleranceMm);
 
@@ -76,7 +73,7 @@ public static class RoomBoundaryPostFilter
 
             if (wall is not null
                 && wall.IsHidden(view)
-                && wall.Width < _thinWallMaxWidthFoot)
+                && UnitManager.FootToWholeMm(wall.Width) < DimensionThresholds.RoomBoundingWallMinWidthMm)
             {
                 filteredHiddenThin++;
                 logger?.LogDebug(

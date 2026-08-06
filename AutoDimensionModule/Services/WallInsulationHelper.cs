@@ -15,7 +15,9 @@ public static class WallInsulationHelper
 {
     public static bool IsInsulationWall(Wall wall)
     {
-        double widthMm = UnitManager.FootToMm(wall.Width);
+        // Сравнение по целым мм (FootToWholeMm) — как в шаге 1.5: границы окна 50/150 мм
+        // не должны «съедать» стены из-за погрешности double в футах.
+        double widthMm = UnitManager.FootToWholeMm(wall.Width);
 
         if (widthMm is < DimensionThresholds.InsulationWallMinWidthMm
             or > DimensionThresholds.InsulationWallMaxWidthMm)
