@@ -38,7 +38,7 @@ Ribbon: debug lines for perimeter and rooms on active Floor Plan (перимет
 
 | `Services/RoomBoundingFilter.cs` | Room Bounding on для толстых / утеплителя (1.5, Commit; без выключения; skip grouped) |
 
-| `Services/WallInsulationHelper.cs` | Insulation (теплоизоляция / воздушный зазор) — только по слою `CompoundStructure` (окно толщины не проверяется); общий `HasLayerFunction` (переиспользуется для несущих стен, 2c.4') |
+| `Services/WallModelGroupHelper.cs` | Классификация стен по типовому параметру «Группа модели» (Утеплители / Временные конструкции / Витражи), переиспользуется в 1.5, 2b', 2c.4' |
 
 | `Services/RoomLineMerger.cs` | Finish merge per room (2b): Δperp/gap `FinishBoundaryMergeMm` (300 мм) |
 

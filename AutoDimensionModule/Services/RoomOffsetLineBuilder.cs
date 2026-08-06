@@ -37,7 +37,7 @@ public static class RoomOffsetLineBuilder
             static (left, right) => left.Payload.Rooms[0].Id == right.Payload.Rooms[0].Id);
 
         // После 1-го (per-room) мержа: линии, целиком собранные из границ несущих колонн или
-        // несущих стен (MaterialFunctionAssignment.Structure), размерной информации не несут — не рисуем.
+        // стен группы модели «Временные конструкции», размерной информации не несут — не рисуем.
         var elementCache = new Dictionary<ElementId, Element?>();
         perRoom = [.. perRoom.Where(line => !IsNonDimensionableLine(line, elementCache))];
 
@@ -86,8 +86,8 @@ public static class RoomOffsetLineBuilder
 
 
     /// <summary>
-    /// Все исходные сегменты — несущие колонны (<c>OST_StructuralColumns</c>) или несущие стены
-    /// (слой <c>MaterialFunctionAssignment.Structure</c>) — линия размерной информации не несёт (2c.4').
+    /// Все исходные сегменты — несущие колонны (<c>OST_StructuralColumns</c>) или стены группы модели
+    /// «Временные конструкции» — линия размерной информации не несёт (2c.4').
     /// </summary>
     private static bool IsNonDimensionableLine(RoomLine line, Dictionary<ElementId, Element?> elementCache) =>
         line.Segments.All(segment =>
@@ -95,7 +95,7 @@ public static class RoomOffsetLineBuilder
             Element? element = RoomBoundaryCollector.GetCachedElement(segment.BoundaryElementId, line.Rooms[0].Document, elementCache);
 
             return element?.Category?.Id == _structuralColumnCategoryId
-                || (element is Wall wall && WallInsulationHelper.HasLayerFunction(wall, MaterialFunctionAssignment.Structure));
+                || (element is Wall wall && WallModelGroupHelper.IsTemporaryStructureWall(wall));
         });
 
 

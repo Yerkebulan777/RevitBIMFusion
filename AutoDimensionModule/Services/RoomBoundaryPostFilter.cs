@@ -8,7 +8,7 @@ namespace AutoDimensionModule.Services;
 
 /// <summary>
 /// Отсечение finish-линий после merge по доменным правилам.
-/// Утеплитель (<see cref="WallInsulationHelper"/>) — всегда оставить.
+/// Утеплитель (<see cref="WallModelGroupHelper"/>) — всегда оставить.
 /// </summary>
 public static class RoomBoundaryPostFilter
 {
@@ -50,7 +50,7 @@ public static class RoomBoundaryPostFilter
         {
             Wall? wall = TryGetWall(doc, segment.BoundaryElementId, elementCache);
 
-            if (wall is not null && WallInsulationHelper.IsInsulationWall(wall))
+            if (wall is not null && WallModelGroupHelper.IsInsulationWall(wall))
             {
                 keptInsulation++;
                 kept.Add(segment);

@@ -7,7 +7,7 @@ namespace AutoDimensionModule.Services;
 
 /// <summary>
 /// Включение Room Bounding у толстых стен и утеплителя (без выключения).
-/// Витражи и стены в Model Group не трогаются.
+/// Витражи (группа модели «Витражи») и стены в Model Group не трогаются.
 /// </summary>
 public static class RoomBoundingFilter
 {
@@ -29,9 +29,9 @@ public static class RoomBoundingFilter
                     continue;
                 }
 
-                if (wall.WallType?.Kind == WallKind.Curtain)
+                if (WallModelGroupHelper.IsCurtainWall(wall))
                 {
-                    LogWall(logger, wall, null, "витраж (Curtain) — не трогаем (skip)");
+                    LogWall(logger, wall, null, "витраж (группа модели «Витражи») — не трогаем (skip)");
                     curtain++;
                     continue;
                 }
@@ -56,7 +56,7 @@ public static class RoomBoundingFilter
                 // Сравнение по целым мм — иначе стена «100 мм» в футах (99.99…) не пройдёт порог.
                 double widthMm = UnitManager.FootToWholeMm(wall.Width);
 
-                if (WallInsulationHelper.IsInsulationWall(wall))
+                if (WallModelGroupHelper.IsInsulationWall(wall))
                 {
                     enable = true;
                     insulation++;

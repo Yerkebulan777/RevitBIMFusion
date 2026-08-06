@@ -250,20 +250,21 @@ debug-контур (шаг 1c) — merge + `WallContourRayCloser` по осям 
 
 | # | Условие | Room Bounding |
 |---|---------|---------------|
-| 1 | `WallType.Kind == Curtain` | не трогать |
+| 1 | группа модели «Витражи» | не трогать |
 | 2 | стена в Model Group (`GroupId` ≠ Invalid) | не трогать (иначе Ungroup) |
 | 3 | **Утеплитель** | **on** |
 | 4 | `Width` (по целым мм) ≥ 100 мм | **on** |
 | 5 | иначе | не трогать |
 
-### Утеплитель — `WallInsulationHelper.IsInsulationWall`
+### Утеплитель — `WallModelGroupHelper.IsInsulationWall`
 
-Условие одно — слой в `CompoundStructure` (окно толщины [50, 150] мм больше не проверяется):
+Условие одно — типовой параметр `WallType` «Группа модели» (точное совпадение строки, слой
+`CompoundStructure` больше не проверяется):
 
-в `GetCompoundStructure()` есть слой `MaterialFunctionAssignment.Insulation`  
-   (UI Revit: *Теплоизоляция / Воздушный зазор*).
+значение параметра «Группа модели» равно `Утеплители`.
 
-Критерий общий для **1.5** и **2b'**; общая `HasLayerFunction` переиспользуется и для несущих стен (`MaterialFunctionAssignment.Structure`, отсев 2c.4').
+Критерий общий для **1.5** и **2b'**; общий `WallModelGroupHelper` переиспользуется и для несущих
+стен (группа «Временные конструкции», отсев 2c.4') и для витражей (группа «Витражи», отсев 1.5).
 
 ---
 
@@ -397,7 +398,7 @@ FilteredShort, FilteredHiddenThin, FilteredSharedSmall)`
 | `short` | все короче `MinMergedBoundaryMm` (**100 мм**), не только угловые скосы. Единственное правило, применимое и к сегментам без `ElementId` |
 | `hiddenThin` | только `wall.IsHidden(view)` — скрыт сам элемент, не категория/фильтр — **и** `Width` (по целым мм) `< RoomBoundingWallMinWidthMm` (**50 мм**) |
 | `sharedSmall` | см. ниже |
-| утеплитель | исключение из `short` / `hiddenThin` / `sharedSmall` — всегда оставить (критерий `WallInsulationHelper.IsInsulationWall`, общий с шагом 1.5) |
+| утеплитель | исключение из `short` / `hiddenThin` / `sharedSmall` — всегда оставить (критерий `WallModelGroupHelper.IsInsulationWall`, общий с шагом 1.5) |
 
 **`sharedSmall` — дубль-детект, не «есть сосед»:** один раз по всем сегментам строится группировка
 `byBoundaryElement` (`BoundaryElementId` → список сегментов), затем:
@@ -474,12 +475,11 @@ AlongMax, Segments, Rooms)` — finish-грань, сдвинутая внутр
 до 150 мм от каждой грани — для debug-линий (2d) приемлемо; реальная расстановка цепляет
 refs к граням, а не к `MergedPerpOffset`.
 
-**2c.4' — отсев линий колонн и несущих стен.** После per-room мержа линии, у которых **все** исходные
-сегменты — границы `BuiltInCategory.OST_StructuralColumns` (несущая колонна) **или** стены со слоем
-`MaterialFunctionAssignment.Structure` (несущая стена, `WallInsulationHelper.HasLayerFunction` —
-общий со слоем `MaterialFunctionAssignment.Insulation` в 1.5/2b'), отфильтровываются: не участвуют
-в удлинении, cross-room merge и отрисовке. Смешанные линии (колонна/несущая стена + обычная стена)
-не трогаются.
+**2c.4' — отсев линий колонн и временных конструкций.** После per-room мержа линии, у которых **все**
+исходные сегменты — границы `BuiltInCategory.OST_StructuralColumns` (несущая колонна) **или** стены
+группы модели «Временные конструкции» (`WallModelGroupHelper.IsTemporaryStructureWall` — общий
+помощник с 1.5/2b'), отфильтровываются: не участвуют в удлинении, cross-room merge и отрисовке.
+Смешанные линии (колонна/временная конструкция + обычная стена) не трогаются.
 
 **2c.5 — удлинение перед 2c'.**
 `ExtendAlong(perRoom, RoomOffsetLineExtensionMm = 150)`: каждая линия растёт на **150 мм** с обоих
