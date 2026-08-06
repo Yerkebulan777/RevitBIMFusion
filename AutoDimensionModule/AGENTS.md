@@ -70,7 +70,7 @@ Ribbon: exterior perimeter selection + debug lines for perimeter and rooms on ac
 
 - Ribbon `AutoDimensionCommand` → active view only; **not in Worker**
 
-- Log: `Logs/DIM/{DocumentName} DIM.log`
+- Log: `%USERPROFILE%\Documents\RevitBIMFusion\Logs\DIM\{DocumentName} DIM.log` (полный путь; сокращённо — `Logs/DIM/...` относительно `%USERPROFILE%\Documents\RevitBIMFusion`)
 
 
 
