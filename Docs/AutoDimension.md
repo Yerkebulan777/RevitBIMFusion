@@ -448,8 +448,8 @@ RoomPolygonProbeMm = 150)` — нормаль в сторону interior пом�
 
 | Условие | Поправка к базе |
 |---------|-----------------|
-| площадь < `RoomOffsetSmallAreaM2` (**5 м²**) | `RoomOffsetSmallDeltaMm` — **−50 мм** |
-| иначе площадь > `RoomOffsetMediumAreaM2` (**10 м²**) | `RoomOffsetLargeDeltaMm` — **+50 мм** |
+| площадь < `RoomOffsetSmallAreaM2` (**5 м²**) | `RoomOffsetSmallMm` — **−50 мм** |
+| иначе площадь > `RoomOffsetMediumAreaM2` (**10 м²**) | `RoomOffsetLargeMm` — **+50 мм** |
 | иначе длина линии > `RoomOffsetLongLineLengthMm` (**3000 мм**) | `RoomOffsetLongLineDeltaMm` — **+50 мм** |
 | иначе длина линии < `RoomOffsetShortLineLengthMm` (**1000 мм**) | `RoomOffsetShortLineDeltaMm` — **−50 мм** |
 
@@ -563,7 +563,7 @@ offset-линии: каждая комната видит её с противо
 | `RoomSeparationMaxKeepMm` | 1000 мм | линии по `OST_RoomSeparationLines` длиннее — отбрасываются (2b, после merge) |
 | `RoomOffsetMergeMm` | 300 мм | Δperp/gap offset per-room (2c) и Δperp cross-room (2c') |
 | `RoomOffsetBaseRightOrBelowMm` / `BaseLeftOrAboveMm` | 450 / 150 мм | база offset по стороне грани: правее/ниже → 450, иначе → 150 (2c) |
-| `RoomOffsetSmallDeltaMm` / `MediumDeltaMm` / `LargeDeltaMm` | −50 / 0 / +50 мм | поправка ступени по площади к базе (2c) |
+| `RoomOffsetSmallMm` / `MediumDeltaMm` / `LargeMm` | −50 / 0 / +50 мм | поправка ступени по площади к базе (2c) |
 | `RoomOffsetLongLineLengthMm` / `ShortLineLengthMm` | 3000 / 1000 мм | пороги длины линии для доп. поправки (2c) |
 | `RoomOffsetLongLineDeltaMm` / `ShortLineDeltaMm` | +25 / −25 мм | доп. поправка к базе для длинной/короткой линии (2c) |
 | `RoomOffsetSmallAreaM2` / `MediumAreaM2` | 5 / 10 м² | границы ступеней offset (2c) — `MediumAreaM2` совпадает с `SmallRoomAreaM2` случайно |

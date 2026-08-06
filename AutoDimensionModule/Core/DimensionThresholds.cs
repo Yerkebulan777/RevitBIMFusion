@@ -112,7 +112,7 @@ public static class DimensionThresholds
     public const double RoomOffsetBaseLeftOrAboveMm = 150.0;
 
     /// <summary>Поправка к базе для ступени «малое» (площадь &lt; <see cref="RoomOffsetSmallAreaM2"/>).</summary>
-    public const double RoomOffsetSmallDeltaMm = -50.0;
+    public const double RoomOffsetSmallMm = -50.0;
 
     /// <summary>
     /// Поправка к базе для ступени «среднее» (площадь от <see cref="RoomOffsetSmallAreaM2"/>
@@ -121,7 +121,7 @@ public static class DimensionThresholds
     public const double RoomOffsetMediumDeltaMm = 0.0;
 
     /// <summary>Поправка к базе для ступени «большое» (площадь &gt; <see cref="RoomOffsetMediumAreaM2"/>).</summary>
-    public const double RoomOffsetLargeDeltaMm = 50.0;
+    public const double RoomOffsetLargeMm = 50.0;
 
     /// <summary>Поправка для длинных линий (длина &gt; <see cref="RoomOffsetLongLineLengthMm"/>).</summary>
     public const double RoomOffsetLongLineDeltaMm = 50.0;
@@ -135,7 +135,7 @@ public static class DimensionThresholds
     /// <summary>Порог «короткой» линии: длина &lt; порога даёт <see cref="RoomOffsetShortLineDeltaMm"/>.</summary>
     public const double RoomOffsetShortLineLengthMm = 1000.0;
 
-    /// <summary>Верхняя граница площади (м²) ступени <see cref="RoomOffsetSmallDeltaMm"/>, исключительно.</summary>
+    /// <summary>Верхняя граница площади (м²) ступени <see cref="RoomOffsetSmallMm"/>, исключительно.</summary>
     public const double RoomOffsetSmallAreaM2 = 5.0;
 
     /// <summary>
@@ -166,8 +166,8 @@ public static class DimensionThresholds
     /// Направление грани может иметь любой уклон — сравниваются компоненты нормали, а не углы.
     /// Компоненты передаются отдельно, чтобы Core оставался без зависимостей от Revit API.
     /// К базе добавляется ровно одна поправка — первое совпавшее условие else-if цепочки:
-    /// площадь &lt; <see cref="RoomOffsetSmallAreaM2"/> → <see cref="RoomOffsetSmallDeltaMm"/>;
-    /// иначе площадь &gt; <see cref="RoomOffsetMediumAreaM2"/> → <see cref="RoomOffsetLargeDeltaMm"/>;
+    /// площадь &lt; <see cref="RoomOffsetSmallAreaM2"/> → <see cref="RoomOffsetSmallMm"/>;
+    /// иначе площадь &gt; <see cref="RoomOffsetMediumAreaM2"/> → <see cref="RoomOffsetLargeMm"/>;
     /// иначе длина линии &gt; <see cref="RoomOffsetLongLineLengthMm"/> → <see cref="RoomOffsetLongLineDeltaMm"/>;
     /// иначе длина линии &lt; <see cref="RoomOffsetShortLineLengthMm"/> → <see cref="RoomOffsetShortLineDeltaMm"/>;
     /// иначе поправки нет (<see cref="RoomOffsetMediumDeltaMm"/>).
@@ -189,11 +189,11 @@ public static class DimensionThresholds
 
         if (roomAreaM2 < RoomOffsetSmallAreaM2)
         {
-            stepDeltaMm = RoomOffsetSmallDeltaMm;
+            stepDeltaMm = RoomOffsetSmallMm;
         }
         else if (roomAreaM2 > RoomOffsetMediumAreaM2)
         {
-            stepDeltaMm = RoomOffsetLargeDeltaMm;
+            stepDeltaMm = RoomOffsetLargeMm;
         }
         else if (faceLengthMm > RoomOffsetLongLineLengthMm)
         {
