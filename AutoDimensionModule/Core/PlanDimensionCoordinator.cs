@@ -27,8 +27,6 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
 
         IList<Element> collected = ViewHelper.CollectVisibleElements(doc, view, _collectCategories);
 
-        LogCollectedElements(collected);
-
         PerimeterFindResult perimeterFindResult = PerimeterElementFinder.FindPerimeterElements(collected, logger);
 
         List<Element> perimeter = perimeterFindResult.Elements;
@@ -46,7 +44,9 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         if (TransactionHelper.CreateTransaction(doc, "Auto Dimension debug lines", () =>
             {
                 perimeterDrawn = PerimeterDimensionService.DrawDebugLines(view, perimeterFindResult, logger);
+
                 List<RoomLine> chains = RoomOffsetLineBuilder.Build(boundaries, logger);
+
                 roomDrawn = RoomDimensionService.DrawDebugLines(doc, view, chains, logger);
             },
             logger))
@@ -75,39 +75,6 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         return RoomBoundaryCollector.Collect(rooms, view, logger);
     }
 
-    private void LogCollectedElements(IList<Element> collected)
-    {
-        int walls = 0;
-        int columns = 0;
-        int curves = 0;
 
-        foreach (Element element in collected)
-        {
-            switch (element)
-            {
-                case Wall:
-                    walls++;
-                    break;
 
-                case FamilyInstance { SuperComponent: null, Location: LocationPoint }:
-                    columns++;
-                    break;
-
-                case Element { Location: LocationCurve }:
-                    curves++;
-                    break;
-            }
-        }
-
-        logger.LogInformation(
-            "Шаг 0: собрано элементов={Total} (стены={Walls}, колонны={Columns}, кривые={Curves})",
-            collected.Count,
-            walls,
-            columns,
-            curves);
-
-        logger.LogDebug(
-            "Шаг 0: id стен={WallIds}",
-            string.Join(", ", collected.OfType<Wall>().Select(wall => wall.Id.ToString())));
-    }
 }
