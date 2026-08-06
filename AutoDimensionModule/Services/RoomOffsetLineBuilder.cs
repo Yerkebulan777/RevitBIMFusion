@@ -49,10 +49,7 @@ public static class RoomOffsetLineBuilder
         // реальная расстановка цепляет refs к граням, а не к MergedPerpOffset.
         // Gap вдоль оси — RoomCrossMergeGapMm (500 мм) — добирает остаток разрыва сверх удлинения.
         // canMergeExtra = null — ограничения на комнату нет.
-        List<RoomLine> chains = MergeLines(extended,
-            DimensionThresholds.RoomOffsetMergeMm,
-            DimensionThresholds.RoomCrossMergeGapMm,
-            null);
+        List<RoomLine> chains = MergeLines(extended, DimensionThresholds.RoomOffsetMergeMm, DimensionThresholds.RoomCrossMergeGapMm, null);
 
         if (chains.Count == 0 && boundaries.Count > 0)
         {
