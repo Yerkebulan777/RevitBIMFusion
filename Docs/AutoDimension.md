@@ -26,7 +26,7 @@ Ribbon **Auto Dimension** → `AutoDimensiondHandler` → `PlanDimensionCoordina
 | **2b** | finish-контур (IFC) + привязка ElementId + тесселляция + merge коллинеарных внутри комнаты (подшаги 2b.1–2b.8) | `RoomBoundaryCollector.Collect` → `RoomLineMerger` | `Room[]` → merged `RoomBoundarySegment[]` |
 | **2b'** | Пост-фильтры по правилам: утеплитель → short → hiddenThin → sharedSmall | `RoomBoundaryPostFilter.Apply` | merged → отфильтрованные сегменты |
 | **2c** | offset внутрь по таблице отступов + per-room группировка + удлинение 150 мм (подшаги 2c.1–2c.5) | `RoomOffsetLineBuilder.Build` | сегменты → per-room `RoomLine[]` |
-| **2c'** | Cross-room merge сквозь комнаты (Δperp 100, gap 500; строго сонаправленная InwardNormal) | тот же `RoomOffsetLineBuilder` | per-room → сквозные цепочки |
+| **2c'** | Cross-room merge сквозь комнаты (Δperp 300, gap 500; строго сонаправленная InwardNormal) | тот же `RoomOffsetLineBuilder` | per-room → сквозные цепочки |
 | **2d** | Нарисовать отладочные линии помещений (+200 мм по концам; HSV по комнате, серый для merged) | `RoomDimensionService.DrawDebugLines` | цепочки → `DetailLine` |
 
 **Фазы транзакций** (`PlanDimensionCoordinator.Execute`):
@@ -461,12 +461,13 @@ mid · inwardNormal + offsetDistance` (мидпоинт finish-грани, сд�
 AlongMax, Segments, Rooms)` — finish-грань, сдвинутая внутрь комнаты.
 
 **2c.4 — группировка offset-линий внутри комнаты.**
-`MergeLines(…, RoomOffsetMergeMm = 100, RoomOffsetMergeMm = 100, canMergeExtra: same Room.Id)` — тот же
-`ParallelLineMerger`: параллельность (sin ≤ 5°), сонаправленность перпендикуляра, Δperp ≤ **100 мм**,
-разрыв вдоль оси ≤ **100 мм**. Итог — одна цепочка на сторону комнаты; `MergedPerpOffset` — середина
+`MergeLines(…, RoomOffsetMergeMm = 300, RoomOffsetMergeMm = 300, canMergeExtra: same Room.Id)` — тот же
+`ParallelLineMerger`: параллельность (sin ≤ 5°), сонаправленность перпендикуляра, Δperp ≤ **300 мм**,
+разрыв вдоль оси ≤ **300 мм**. Итог — одна цепочка на сторону комнаты; `MergedPerpOffset` — середина
 между min/max. Противоположные стороны комнаты не сливаются (guard на сонаправленность).
-Δperp здесь теснее, чем в 2b (**100 против 300**): усреднение `MergedPerpOffset` между разными
-ступенями отступа соседних комнат (разброс до 200 мм) увело бы линию от реальных граней стен.
+Δperp совпадает с 2b (**300 против 300**): при Δperp = 300 мм середина `MergedPerpOffset` отстоит
+до 150 мм от каждой грани — для debug-линий (2d) приемлемо; реальная расстановка цепляет
+refs к граням, а не к `MergedPerpOffset`.
 
 **2c.5 — удлинение перед 2c'.**
 `ExtendAlong(perRoom, RoomOffsetLineExtensionMm = 150)`: каждая линия растёт на **150 мм** с обоих
@@ -484,9 +485,12 @@ AlongMax, Segments, Rooms)` — finish-грань, сдвинутая внутр
 1. **Без ограничения на комнату** — в отличие от 2c.4. Параллельные offset-цепочки **соседних**
    помещений (например, общий коридор, разбитый колоннами на несколько комнат Revit) сливаются в одну
    сквозную линию через общую границу, а не в ряд обрывков.
-2. **Δperp остаётся тесным — `RoomOffsetMergeMm` (**100 мм**)** — как в 2c: иначе усреднение
-   `MergedPerpOffset` между ступенями `ResolveRoomOffsetMm` (400/500/600, разброс до 200 мм) увело бы
-   линию на добрую сотню миллиметров от реальной грани стены и рвало `Face.Intersect` у части refs.
+2. **Δperp — `RoomOffsetMergeMm` (**300 мм**)** — как в 2c: компромисс между слитием параллельных
+   offset-линий с разносом до 300 мм (вторая параллельная грань — колонна/утеплитель; разные ступени
+   `ResolveRoomOffsetMm` 350/400/500/600 у соседей) и усреднением `MergedPerpOffset` (середина между
+   min/max) — при Δperp = 300 мм линия отстоит до 150 мм от каждой реальной грани; для debug-линий
+   (2d) приемлемо, реальная расстановка цепляет refs к граням (`Face.Intersect`), а не к
+   `MergedPerpOffset`.
 3. **Gap вдоль оси — `RoomCrossMergeGapMm` (**500 мм**)** — добирает остаток разрыва сверх удлинения
    150 + 150 мм.
 4. **`Rooms` результата — объединение** (без дублей по Id) помещений всех вошедших цепочек — иначе шаг
@@ -555,7 +559,7 @@ offset-линии: каждая комната видит её с противо
 | `SmallRoomAreaM2` | 10 м² | `sharedSmall` (2b') — совпадает с `RoomOffsetMediumAreaM2` случайно, шаги независимы |
 | `SharedBoundaryLengthToleranceMm` | 300 мм | допуск длин shared-стены (2b') |
 | `RoomSeparationMaxKeepMm` | 1000 мм | линии по `OST_RoomSeparationLines` длиннее — отбрасываются (2b, после merge) |
-| `RoomOffsetMergeMm` | 100 мм | Δperp/gap offset per-room (2c) и Δperp cross-room (2c') |
+| `RoomOffsetMergeMm` | 300 мм | Δperp/gap offset per-room (2c) и Δperp cross-room (2c') |
 | `RoomOffsetSmallMm` / `MediumMm` / `LargeMm` | 400 / 500 / 600 мм | ступени offset внутрь по площади (2c) |
 | `RoomOffsetShortFaceMaxLengthMm` / `ShortFaceMm` | 700 / 350 мм | короткая грань → фиксированный отступ (2c, приоритет над площадью) |
 | `RoomOffsetSmallAreaM2` / `MediumAreaM2` | 5 / 10 м² | границы ступеней offset (2c) — `MediumAreaM2` совпадает с `SmallRoomAreaM2` случайно |

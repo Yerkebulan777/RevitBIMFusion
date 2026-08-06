@@ -160,10 +160,14 @@ public static class DimensionThresholds
 
     /// <summary>
     /// Merge offset-линий (per-room 2c и Δperp cross-room 2c'): max Δperp и gap per-room.
-    /// Держим теснее <see cref="FinishBoundaryMergeMm"/> — иначе усреднение MergedPerpOffset
-    /// между ступенями отступа уводит линию от грани стены.
+    /// 300 мм — совпадает с <see cref="FinishBoundaryMergeMm"/> (2b): максимум склейки
+    /// параллельных offset-линий (вторая параллельная грань — колонна, утеплитель 50–150 мм;
+    /// комната 803: пары цепочек с Δperp 142–162 мм). Цена — усреднение MergedPerpOffset
+    /// (середина min/max): при Δperp = 300 мм середина отстоит до 150 мм от каждой грани.
+    /// Для debug-линий (2d) приемлемо; реальная расстановка цепляет refs к граням,
+    /// а не к MergedPerpOffset.
     /// </summary>
-    public const double RoomOffsetMergeMm = 100.0;
+    public const double RoomOffsetMergeMm = 300.0;
 
     /// <summary>
     /// Ступень отступа room-цепочки внутрь помещения — площадь &lt; <see cref="RoomOffsetSmallAreaM2"/>.
@@ -205,12 +209,12 @@ public static class DimensionThresholds
     /// <summary>
     /// Merge offset-линий РАЗНЫХ помещений (шаг 2c', после per-room группировки и удлинения
     /// <see cref="RoomOffsetLineExtensionMm"/>): только max gap вдоль оси — перепрыгнуть остаток
-    /// разрыва между сегментами одного коридора (колонна, простенок). Δperp НЕ расширяется:
-    /// cross-room merge использует тот же тесный <see cref="RoomOffsetMergeMm"/>
-    /// (100 мм), что и per-room 2c. Более широкий Δperp здесь усреднением MergedPerpOffset
-    /// (ResolveMiddlePerpOffset — середина между min и max) увёл бы линию размера от обеих реальных
-    /// граней стен на десятки-сотни мм при разных ступенях ResolveRoomOffsetMm (400/500/600 мм) у
-    /// соседних помещений и рвал бы Face.Intersect у части refs.
+    /// разрыва между сегментами одного коридора (колонна, простенок). Δperp — тот же
+    /// <see cref="RoomOffsetMergeMm"/> (300 мм), что и per-room 2c: при разных ступенях
+    /// ResolveRoomOffsetMm (350/400/500/600 мм) у соседних помещений разность offset-линий может
+    /// достигать 300 мм, и середина MergedPerpOffset (ResolveMiddlePerpOffset) отстоит до 150 мм
+    /// от каждой грани — для debug-линий (2d) приемлемо; реальная расстановка цепляет refs
+    /// к граням (Face.Intersect), а не к MergedPerpOffset.
     /// </summary>
     public const double RoomCrossMergeGapMm = 500.0;
 

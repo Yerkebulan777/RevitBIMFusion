@@ -43,11 +43,12 @@ public static class RoomOffsetLineBuilder
 
         // Шаг 2c': сквозной merge поверх удлинённых per-room-линий — параллельные offset-линии
         // СОСЕДНИХ помещений (напр. общий коридор, разбитый колоннами) объединяются в одну
-        // цепочку через тот же тесный Δperp ≤ RoomOffsetMergeMm (100 мм), что и 2c — иначе
-        // усреднение MergedPerpOffset между ступенями ResolveRoomOffsetMm (400/500/600 мм, разброс
-        // до 200 мм) увело бы линию на добрую сотню миллиметров от реальной грани стены и рвало
-        // Face.Intersect у части refs. Gap вдоль оси — RoomCrossMergeGapMm (500 мм) — добирает
-        // остаток разрыва сверх удлинения. canMergeExtra = null — ограничения на комнату нет.
+        // цепочку через тот же Δperp ≤ RoomOffsetMergeMm (300 мм), что и 2c: при разных ступенях
+        // ResolveRoomOffsetMm (350/400/500/600 мм) разность offset-линий соседей до 300 мм, и середина
+        // MergedPerpOffset отстоит до 150 мм от каждой грани — для debug-линий (2d) приемлемо,
+        // реальная расстановка цепляет refs к граням, а не к MergedPerpOffset.
+        // Gap вдоль оси — RoomCrossMergeGapMm (500 мм) — добирает остаток разрыва сверх удлинения.
+        // canMergeExtra = null — ограничения на комнату нет.
         List<RoomLine> chains = MergeLines(extended,
             DimensionThresholds.RoomOffsetMergeMm,
             DimensionThresholds.RoomCrossMergeGapMm,
@@ -66,9 +67,10 @@ public static class RoomOffsetLineBuilder
     /// Группировка offset-линий (шаги 2c.4 / 2c', AutoDimension.md §2c.4 / §2c') по (направление ×
     /// полоса Δperp ≤ perpThresholdMm × along-gap ≤ gapThresholdMm), опционально ограниченная той же
     /// комнатой через <paramref name="canMergeExtra"/>.
-    /// Пороги раздельные: Δperp держит линию у настоящей грани стены (широкий Δperp усреднением
-    /// MergedPerpOffset увёл бы её от обеих исходных граней), gap отдельно перепрыгивает разрывы вдоль
-    /// оси (дверной проём в 2c, колонна в 2c'). Реюз ParallelLineMerger вместо повторной реализации
+    /// Пороги раздельные: Δperp ≤ RoomOffsetMergeMm (300 мм) сдвигает MergedPerpOffset в середину
+    /// между min/max (до 150 мм от каждой грани — для debug приемлемо, refs цепляются к граням),
+    /// gap отдельно перепрыгивает разрывы вдоль оси (дверной проём в 2c, колонна в 2c').
+    /// Реюз ParallelLineMerger вместо повторной реализации
     /// merge с нуля: даёт along-gap через AlongConnected (без него собственноручный merge мог бы
     /// объединить несмежные сегменты одной комнаты, напр. разные плечи П-образной комнаты через нишу)
     /// и объединение параллельных линий по середине между их перпендикулярными проекциями.

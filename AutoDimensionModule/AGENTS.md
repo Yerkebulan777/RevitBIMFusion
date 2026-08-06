@@ -42,7 +42,7 @@ Ribbon: exterior perimeter selection + debug lines for perimeter and rooms on ac
 
 | `Services/RoomLineMerger.cs` | Finish merge per room (2b): Δperp/gap `FinishBoundaryMergeMm` (300 мм) |
 
-| `Services/RoomOffsetLineBuilder.cs` | Inward offset (2c): short-face / area ступени; merge `RoomOffsetMergeMm` (100); cross-room 2c' |
+| `Services/RoomOffsetLineBuilder.cs` | Inward offset (2c): short-face / area ступени; merge `RoomOffsetMergeMm` (300); cross-room 2c' |
 
 | `Services/RoomDimensionService.cs` | Room debug lines (2d) |
 

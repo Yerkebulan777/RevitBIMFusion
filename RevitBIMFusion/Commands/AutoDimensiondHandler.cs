@@ -42,7 +42,7 @@ public sealed class AutoDimensiondHandler(ILogger<AutoDimensiondHandler> logger)
 
             Parameter orientationParam = viewPlan.get_Parameter(BuiltInParameter.PLAN_VIEW_NORTH);
 
-            if (!orientationParam.HasValue || orientationParam.AsInteger() != 1)
+            if (!orientationParam.HasValue || orientationParam.AsInteger() != 0)
             {
                 message = $"Orientation: Требуется Project North.";
                 logger.LogWarning(message);
