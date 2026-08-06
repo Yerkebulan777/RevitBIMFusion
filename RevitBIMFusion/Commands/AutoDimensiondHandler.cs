@@ -17,49 +17,56 @@ public sealed class AutoDimensiondHandler(ILogger<AutoDimensiondHandler> logger)
 
         View? view = uidoc.ActiveView;
 
-        if (view is not ViewPlan viewPlan)
+        if (view is ViewPlan viewPlan)
         {
-            message = $"ActiveView: {view?.ViewType}. Требуется план этажа (Floor Plan).";
+            if (viewPlan.GenLevel == null)
+            {
+                message = $"Level: null.";
+                logger.LogWarning(message);
+                return Result.Failed;
+            }
+
+            if (viewPlan.ViewType != ViewType.FloorPlan)
+            {
+                message = $"ActiveView: {viewPlan.ViewType}.";
+                logger.LogWarning(message);
+                return Result.Failed;
+            }
+
+            if (viewPlan.Discipline != ViewDiscipline.Architectural)
+            {
+                message = $"Discipline: {viewPlan.Discipline}.";
+                logger.LogWarning(message);
+                return Result.Failed;
+            }
+
+            Parameter orientationParam = viewPlan.get_Parameter(BuiltInParameter.PLAN_VIEW_NORTH);
+
+            if (!orientationParam.HasValue || orientationParam.AsInteger() != 0)
+            {
+                message = $"Orientation: Требуется Project North.";
+                logger.LogWarning(message);
+                return Result.Failed;
+            }
+
+            message = $"ActiveView: Floor Plan, Level: {viewPlan.GenLevel.Name}, Discipline: Architectural, Orientation: Project North.";
+
+            LogManager.Initialize(uidoc.Document.Title, "DIM");
+
+            var coordinator = new PlanDimensionCoordinator(logger);
+            DimensionResult result = coordinator.Execute(viewPlan);
+
+            if (result.IsSuccess)
+            {
+                return Result.Succeeded;
+            }
+
+            message = result.Message;
             logger.LogWarning(message);
             return Result.Failed;
         }
 
-        if (viewPlan.ViewType != ViewType.FloorPlan || viewPlan.GenLevel == null)
-        {
-            message = $"ActiveView: {viewPlan.ViewType}, Level: {viewPlan.GenLevel?.Name}. Требуется план этажа с уровнем.";
-            logger.LogWarning(message);
-            return Result.Failed;
-        }
-
-        if (viewPlan.Discipline != ViewDiscipline.Architectural)
-        {
-            message = $"Discipline: {viewPlan.Discipline}. Требуется Architecture.";
-            logger.LogWarning(message);
-            return Result.Failed;
-        }
-
-        Parameter orientationParam = viewPlan.get_Parameter(BuiltInParameter.PLAN_VIEW_NORTH);
-
-        if (!orientationParam.HasValue || orientationParam.AsInteger() != 0)
-        {
-            message = $"Orientation: Требуется Project North.";
-            logger.LogWarning(message);
-            return Result.Failed;
-        }
-
-        message = $"ActiveView: Floor Plan, Level: {viewPlan.GenLevel.Name}, Discipline: Architectural, Orientation: Project North.";
-
-        LogManager.Initialize(uidoc.Document.Title, "DIM");
-
-        var coordinator = new PlanDimensionCoordinator(logger);
-        DimensionResult result = coordinator.Execute(viewPlan);
-
-        if (result.IsSuccess)
-        {
-            return Result.Succeeded;
-        }
-
-        message = result.Message;
+        message = $"ActiveView: {view?.ViewType}";
         logger.LogWarning(message);
         return Result.Failed;
     }
