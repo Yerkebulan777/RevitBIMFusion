@@ -9,13 +9,14 @@ using RevitUtils.Models;
 namespace AutoDimensionModule.Services;
 
 /// <summary>
-/// Смещение finish-линий внутрь помещения после merge в RoomBoundaryCollector, затем повторная
-/// группировка offset-линий: сперва в пределах одной комнаты (2c), затем сквозной cross-room merge
-/// поверх результата (2c') через ParallelLineMerger. После 2c' <see cref="RoomLine.Rooms"/>
-/// может содержать несколько помещений.
+/// Шаги 2c–2c' (AutoDimension.md §2c–2c'): смещение finish-линий внутрь помещения после merge
+/// в RoomBoundaryCollector — inward-нормаль (2c.1), отступ по таблице (2c.2), per-room линия (2c.3),
+/// группировка внутри комнаты (2c.4), удлинение 150 мм (2c.5); затем сквозной cross-room merge (2c')
+/// через ParallelLineMerger. После 2c' <see cref="RoomLine.Rooms"/> может содержать несколько помещений.
 /// </summary>
 public static class RoomOffsetLineBuilder
 {
+    /// <summary>Шаг 2c (AutoDimension.md §2c, подшаги 2c.1–2c.5) + 2c': пайплайн offset-линий до сквозных цепочек.</summary>
     public static List<RoomLine> Build(IReadOnlyList<RoomBoundarySegment> boundaries, ILogger? logger = null)
     {
         var built = new List<RoomLine>(boundaries.Count);
@@ -62,8 +63,9 @@ public static class RoomOffsetLineBuilder
 
 
     /// <summary>
-    /// Группировка offset-линий по (направление × полоса Δperp ≤ perpThresholdMm × along-gap ≤
-    /// gapThresholdMm), опционально ограниченная той же комнатой через <paramref name="canMergeExtra"/>.
+    /// Группировка offset-линий (шаги 2c.4 / 2c', AutoDimension.md §2c.4 / §2c') по (направление ×
+    /// полоса Δperp ≤ perpThresholdMm × along-gap ≤ gapThresholdMm), опционально ограниченная той же
+    /// комнатой через <paramref name="canMergeExtra"/>.
     /// Пороги раздельные: Δperp держит линию у настоящей грани стены (широкий Δperp усреднением
     /// MergedPerpOffset увёл бы её от обеих исходных граней), gap отдельно перепрыгивает разрывы вдоль
     /// оси (дверной проём в 2c, колонна в 2c'). Реюз ParallelLineMerger вместо повторной реализации
@@ -106,7 +108,7 @@ public static class RoomOffsetLineBuilder
 
 
     /// <summary>
-    /// Растягивает каждую линию на extensionMm с обоих концов вдоль Direction.
+    /// Шаг 2c.5 (AutoDimension.md §2c.5): растягивает каждую линию на extensionMm с обоих концов вдоль Direction.
     /// </summary>
     private static List<RoomLine> ExtendAlong(List<RoomLine> lines, double extensionMm)
     {
@@ -129,6 +131,7 @@ public static class RoomOffsetLineBuilder
             line.MergedPerpOffset);
 
 
+    // Шаги 2c.1–2c.3 (AutoDimension.md §2c.1–2c.3): inward-нормаль, отступ по таблице, построение RoomLine.
     private static bool TryBuildMergedOffsetLine(RoomBoundarySegment boundary, ILogger? logger, out RoomLine chain)
     {
         chain = null!;

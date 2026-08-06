@@ -10,7 +10,9 @@ using RevitUtils.Models;
 namespace AutoDimensionModule.Services;
 
 /// <summary>
-/// Шаг 2a–2b: сбор помещений, IFC finish-контур, merge, затем <see cref="RoomBoundaryPostFilter"/>.
+/// Шаг 2a–2b (AutoDimension.md §2a–2b): помещения (2a), IFC finish-контур + тесселляция (2b.1–2b.5),
+/// merge коллинеарных внутри комнаты (2b.6), отсев длинных линий разделения (2b.7),
+/// затем передача в <see cref="RoomBoundaryPostFilter"/> (§2b').
 /// </summary>
 public static class RoomBoundaryCollector
 {
@@ -26,6 +28,7 @@ public static class RoomBoundaryCollector
 
     private static readonly double _roomSeparationMaxKeepLength = UnitManager.MmToFoot(DimensionThresholds.RoomSeparationMaxKeepMm);
 
+    /// <summary>Шаг 2a (AutoDimension.md §2a): валидные помещения уровня — размещённые, Area &gt; 0, по убыванию площади.</summary>
     public static List<Room> GetRoomsOnLevel(ViewPlan view)
     {
         Document doc = view.Document;
@@ -55,6 +58,7 @@ public static class RoomBoundaryCollector
     }
 
 
+    /// <summary>Шаг 2b (AutoDimension.md §2b, подшаги 2b.1–2b.8): сбор finish-границ всех помещений, merge и первичная фильтрация.</summary>
     public static List<RoomBoundarySegment> Collect(IEnumerable<Room> rooms, ViewPlan view, ILogger? logger = null)
     {
         var segments = new List<RoomBoundarySegment>(1000);
@@ -130,6 +134,7 @@ public static class RoomBoundaryCollector
     }
 
 
+    // Шаг 2b.6 (AutoDimension.md §2b.6): merge коллинеарных finish-границ одной комнаты.
     private static List<RoomBoundarySegment> MergeCollinearBoundariesForRoom(IReadOnlyList<RoomBoundarySegment> segments, ILogger? logger)
     {
         List<MergedLineGroup<RoomBoundarySegment>> groups = RoomLineMerger.MergeFinishBoundaries(segments, logger);
@@ -147,8 +152,8 @@ public static class RoomBoundaryCollector
 
 
     /// <summary>
-    /// После merge: линии по грани стен-разделителей помещений длиннее
-    /// <see cref="DimensionThresholds.RoomSeparationMaxKeepMm"/> не учитываются.
+    /// Шаг 2b.7 (AutoDimension.md §2b.7), после merge: линии по грани стен-разделителей помещений
+    /// длиннее <see cref="DimensionThresholds.RoomSeparationMaxKeepMm"/> не учитываются.
     /// </summary>
     private static List<RoomBoundarySegment> FilterLongRoomSeparationLines(List<RoomBoundarySegment> segments, Document doc, ILogger? logger)
     {
@@ -179,6 +184,7 @@ public static class RoomBoundaryCollector
     }
 
 
+    // Шаг 2b.4 (AutoDimension.md §2b.4): ближайший BoundarySegment к midpoint кривой (допуск ElementMatchToleranceMm).
     private static ElementId ResolveElementId(Curve curve, IReadOnlyList<BoundarySegment> sourceSegments)
     {
         ElementId bestId = ElementId.InvalidElementId;
@@ -205,6 +211,7 @@ public static class RoomBoundaryCollector
     }
 
 
+    // Шаг 2b.3 (AutoDimension.md §2b.3): регистрация полигона комнаты для внутренней нормали (2c.1).
     private static void RegisterRoomPolygonFromCurveLoops(Room room, IList<CurveLoop> curveLoops)
     {
         List<List<XYZ>> loops = [.. curveLoops.Select(GeometryHelper.TessellateBoundaryLoop)];
@@ -216,6 +223,7 @@ public static class RoomBoundaryCollector
     }
 
 
+    // Шаг 2b.5 (AutoDimension.md §2b.5): тесселляция кривой контура в линейные сегменты.
     private static void AddTessellatedSegments(Room room, ElementId elementId, Curve curve, List<RoomBoundarySegment> segments)
     {
         IList<XYZ> points = curve.Tessellate();
