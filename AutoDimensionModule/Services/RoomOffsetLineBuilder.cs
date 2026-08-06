@@ -36,10 +36,10 @@ public static class RoomOffsetLineBuilder
             DimensionThresholds.RoomOffsetMergeMm,
             static (left, right) => left.Payload.Rooms[0].Id == right.Payload.Rooms[0].Id);
 
-        // После 1-го (per-room) мержа: линии, целиком собранные из границ несущих колонн,
-        // размерной информации не несут — не рисуем.
+        // После 1-го (per-room) мержа: линии, целиком собранные из границ несущих колонн или
+        // несущих стен (MaterialFunctionAssignment.Structure), размерной информации не несут — не рисуем.
         var elementCache = new Dictionary<ElementId, Element?>();
-        perRoom = [.. perRoom.Where(line => !IsStructuralColumnLine(line, elementCache))];
+        perRoom = [.. perRoom.Where(line => !IsNonDimensionableLine(line, elementCache))];
 
         // Удлинение per-room-линий перед cross-room merge: запас перекрытия концов через разрыв.
         List<RoomLine> extended = ExtendAlong(perRoom, DimensionThresholds.RoomOffsetLineExtensionMm);
@@ -83,9 +83,14 @@ public static class RoomOffsetLineBuilder
     private static List<Room> MergeRooms(IReadOnlyList<RoomLine> payloads) => [.. payloads.SelectMany(static payload => payload.Rooms).GroupBy(static room => room.Id).Select(static group => group.First())];
 
 
-    private static bool IsStructuralColumnLine(RoomLine line, Dictionary<ElementId, Element?> elementCache) =>
+    private static bool IsNonDimensionableLine(RoomLine line, Dictionary<ElementId, Element?> elementCache) =>
         line.Segments.All(segment =>
-            RoomBoundaryCollector.GetCachedElement(segment.BoundaryElementId, line.Rooms[0].Document, elementCache)?.Category?.Id == _structuralColumnCategoryId);
+        {
+            Element? element = RoomBoundaryCollector.GetCachedElement(segment.BoundaryElementId, line.Rooms[0].Document, elementCache);
+
+            return element?.Category?.Id == _structuralColumnCategoryId
+                || (element is Wall wall && WallInsulationHelper.HasLayerFunction(wall, MaterialFunctionAssignment.Structure));
+        });
 
 
     /// <summary>Растягивает каждую линию на extensionMm с обоих концов вдоль Direction.</summary>

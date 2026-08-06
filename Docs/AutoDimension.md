@@ -476,9 +476,12 @@ AlongMax, Segments, Rooms)` — finish-грань, сдвинутая внутр
 до 150 мм от каждой грани — для debug-линий (2d) приемлемо; реальная расстановка цепляет
 refs к граням, а не к `MergedPerpOffset`.
 
-**2c.4' — отсев линий колонн.** После per-room мержа линии, у которых **все** исходные сегменты —
-границы `BuiltInCategory.OST_StructuralColumns` (несущая колонна), отфильтровываются: не участвуют
-в удлинении, cross-room merge и отрисовке. Смешанные линии (колонна + стена) не трогаются.
+**2c.4' — отсев линий колонн и несущих стен.** После per-room мержа линии, у которых **все** исходные
+сегменты — границы `BuiltInCategory.OST_StructuralColumns` (несущая колонна) **или** стены со слоем
+`MaterialFunctionAssignment.Structure` (несущая стена, `WallInsulationHelper.HasLayerFunction` —
+общий со слоем `MaterialFunctionAssignment.Insulation` в 1.5/2b'), отфильтровываются: не участвуют
+в удлинении, cross-room merge и отрисовке. Смешанные линии (колонна/несущая стена + обычная стена)
+не трогаются.
 
 **2c.5 — удлинение перед 2c'.**
 `ExtendAlong(perRoom, RoomOffsetLineExtensionMm = 150)`: каждая линия растёт на **150 мм** с обоих

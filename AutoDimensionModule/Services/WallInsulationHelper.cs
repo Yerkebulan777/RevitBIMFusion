@@ -12,18 +12,11 @@ namespace AutoDimensionModule.Services;
 /// </summary>
 public static class WallInsulationHelper
 {
-    public static bool IsInsulationWall(Wall wall)
+    public static bool IsInsulationWall(Wall wall) => HasLayerFunction(wall, MaterialFunctionAssignment.Insulation);
+
+    /// <summary>Есть ли в <see cref="WallType.GetCompoundStructure"/> слой с заданной функцией материала.</summary>
+    public static bool HasLayerFunction(Wall wall, MaterialFunctionAssignment function)
     {
-        // Сравнение по целым мм — как в RoomBoundingFilter: иначе погрешность double
-        // «съедает» стены у границ окна (50/150 мм).
-        double widthMm = UnitManager.FootToWholeMm(wall.Width);
-
-        if (widthMm is < DimensionThresholds.InsulationWallMinWidthMm
-            or > DimensionThresholds.InsulationWallMaxWidthMm)
-        {
-            return false;
-        }
-
         CompoundStructure? structure = wall.WallType?.GetCompoundStructure();
 
         if (structure is null)
@@ -33,7 +26,7 @@ public static class WallInsulationHelper
 
         foreach (CompoundStructureLayer layer in structure.GetLayers())
         {
-            if (layer.Function == MaterialFunctionAssignment.Insulation)
+            if (layer.Function == function)
             {
                 return true;
             }
