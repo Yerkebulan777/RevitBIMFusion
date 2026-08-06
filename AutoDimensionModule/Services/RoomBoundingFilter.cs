@@ -11,8 +11,7 @@ namespace AutoDimensionModule.Services;
 /// </summary>
 public static class RoomBoundingFilter
 {
-    private static readonly double _onFromWidthFoot =
-        UnitManager.MmToFoot(DimensionThresholds.RoomBoundingWallOnMinWidthMm);
+    private static readonly double _onFromWidthFoot = UnitManager.MmToFoot(DimensionThresholds.RoomBoundingWallOnMinWidthMm);
 
     /// <summary>
     /// Включает WALL_ATTR_ROOM_BOUNDING у толстых стен и утеплителя (не выключает).

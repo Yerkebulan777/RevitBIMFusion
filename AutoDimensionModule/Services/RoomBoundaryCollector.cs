@@ -11,8 +11,9 @@ namespace AutoDimensionModule.Services;
 
 /// <summary>
 /// Шаг 2a–2b (AutoDimension.md §2a–2b): помещения (2a), IFC finish-контур + тесселляция (2b.1–2b.5),
-/// merge коллинеарных внутри комнаты (2b.6), отсев длинных линий разделения (2b.7),
-/// затем передача в <see cref="RoomBoundaryPostFilter"/> (§2b').
+/// merge коллинеарных внутри комнаты (2b.6), отсев длинных линий разделения — только если ВСЕ
+/// исходные грани merge-группы это RoomSeparation (2b.7), затем передача в
+/// <see cref="RoomBoundaryPostFilter"/> (§2b').
 /// </summary>
 public static class RoomBoundaryCollector
 {
@@ -96,9 +97,12 @@ public static class RoomBoundaryCollector
 
         int rawCount = segments.Count;
 
-        List<RoomBoundarySegment> mergedSegments = MergeCollinearBoundariesPerRoom(segments, logger);
-        List<RoomBoundarySegment> separationFiltered = FilterLongRoomSeparationLines(mergedSegments, view.Document, logger);
-        RoomBoundaryPostFilter.Result filtered = RoomBoundaryPostFilter.Apply(separationFiltered, view, logger);
+        var elementCache = new Dictionary<ElementId, Element?>();
+
+        List<(RoomBoundarySegment Segment, bool AllPayloadsAreRoomSeparation)> mergedSegments =
+            MergeCollinearBoundariesPerRoom(segments, view.Document, elementCache, logger);
+        List<RoomBoundarySegment> separationFiltered = FilterLongRoomSeparationLines(mergedSegments, logger);
+        RoomBoundaryPostFilter.Result filtered = RoomBoundaryPostFilter.Apply(separationFiltered, view, elementCache, logger);
 
         logger?.LogInformation(
             "Шаг 2b: сегментов={SegmentCount} (merge {RawCount} → {MergedCount}, разделители>{SeparationMm}мм " +
@@ -121,13 +125,14 @@ public static class RoomBoundaryCollector
     }
 
 
-    private static List<RoomBoundarySegment> MergeCollinearBoundariesPerRoom(IReadOnlyList<RoomBoundarySegment> segments, ILogger? logger)
+    private static List<(RoomBoundarySegment Segment, bool AllPayloadsAreRoomSeparation)> MergeCollinearBoundariesPerRoom(
+        IReadOnlyList<RoomBoundarySegment> segments, Document doc, Dictionary<ElementId, Element?> elementCache, ILogger? logger)
     {
-        var merged = new List<RoomBoundarySegment>();
+        var merged = new List<(RoomBoundarySegment Segment, bool AllPayloadsAreRoomSeparation)>();
 
         foreach (IGrouping<ElementId, RoomBoundarySegment> roomGroup in segments.GroupBy(static s => s.Room.Id))
         {
-            merged.AddRange(MergeCollinearBoundariesForRoom([.. roomGroup], logger));
+            merged.AddRange(MergeCollinearBoundariesForRoom([.. roomGroup], doc, elementCache, logger));
         }
 
         return merged;
@@ -135,34 +140,59 @@ public static class RoomBoundaryCollector
 
 
     // Шаг 2b.6 (AutoDimension.md §2b.6): merge коллинеарных finish-границ одной комнаты.
-    private static List<RoomBoundarySegment> MergeCollinearBoundariesForRoom(IReadOnlyList<RoomBoundarySegment> segments, ILogger? logger)
+    private static List<(RoomBoundarySegment Segment, bool AllPayloadsAreRoomSeparation)> MergeCollinearBoundariesForRoom(
+        IReadOnlyList<RoomBoundarySegment> segments, Document doc, Dictionary<ElementId, Element?> elementCache, ILogger? logger)
     {
         List<MergedLineGroup<RoomBoundarySegment>> groups = RoomLineMerger.MergeFinishBoundaries(segments, logger);
 
-        var merged = new List<RoomBoundarySegment>(groups.Count);
+        var merged = new List<(RoomBoundarySegment Segment, bool AllPayloadsAreRoomSeparation)>(groups.Count);
 
         foreach (MergedLineGroup<RoomBoundarySegment> group in groups)
         {
             RoomBoundarySegment firstSegment = group.Payloads[0];
-            merged.Add(new RoomBoundarySegment(firstSegment.Room, firstSegment.BoundaryElementId, group.MergedSegment));
+
+            bool allRoomSeparation = group.Payloads.All(payload => IsRoomSeparationElement(payload.BoundaryElementId, doc, elementCache));
+
+            merged.Add((new RoomBoundarySegment(firstSegment.Room, firstSegment.BoundaryElementId, group.MergedSegment), allRoomSeparation));
         }
 
         return merged;
     }
 
 
+    private static bool IsRoomSeparationElement(ElementId elementId, Document doc, Dictionary<ElementId, Element?> elementCache) =>
+        GetCachedElement(elementId, doc, elementCache)?.Category?.Id == _roomSeparationCategoryId;
+
+
+    /// <summary>Кэш <c>doc.GetElement</c> по BoundaryElementId — один и тот же элемент граничит с несколькими
+    /// сегментами (до и после merge), общий для <see cref="Collect"/> и <see cref="RoomBoundaryPostFilter"/>.</summary>
+    internal static Element? GetCachedElement(ElementId elementId, Document doc, Dictionary<ElementId, Element?> elementCache)
+    {
+        if (!elementCache.TryGetValue(elementId, out Element? element))
+        {
+            element = doc.GetElement(elementId);
+            elementCache[elementId] = element;
+        }
+
+        return element;
+    }
+
+
     /// <summary>
-    /// Шаг 2b.7 (AutoDimension.md §2b.7), после merge: линии по грани стен-разделителей помещений
-    /// длиннее <see cref="DimensionThresholds.RoomSeparationMaxKeepMm"/> не учитываются.
+    /// Шаг 2b.7 (AutoDimension.md §2b.7), после merge: линии, у которых <b>все</b> исходные (до 2b.6)
+    /// грани принадлежат разделителям помещений (<see cref="BuiltInCategory.OST_RoomSeparationLines"/>),
+    /// длиннее <see cref="DimensionThresholds.RoomSeparationMaxKeepMm"/> не учитываются. Линия, где
+    /// разделитель смержился с гранью стены, под отсев не попадает — стеновая часть несёт размерную информацию.
     /// </summary>
-    private static List<RoomBoundarySegment> FilterLongRoomSeparationLines(List<RoomBoundarySegment> segments, Document doc, ILogger? logger)
+    private static List<RoomBoundarySegment> FilterLongRoomSeparationLines(
+        List<(RoomBoundarySegment Segment, bool AllPayloadsAreRoomSeparation)> segments, ILogger? logger)
     {
         var kept = new List<RoomBoundarySegment>(segments.Count);
 
-        foreach (RoomBoundarySegment segment in segments)
+        foreach ((RoomBoundarySegment segment, bool allPayloadsAreRoomSeparation) in segments)
         {
-            bool isLongSeparationLine = segment.Segment.Length > _roomSeparationMaxKeepLength
-                && doc.GetElement(segment.BoundaryElementId)?.Category?.Id == _roomSeparationCategoryId;
+            bool isLongSeparationLine = allPayloadsAreRoomSeparation
+                && segment.Segment.Length > _roomSeparationMaxKeepLength;
 
             if (isLongSeparationLine)
             {

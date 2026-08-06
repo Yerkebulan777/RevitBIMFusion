@@ -34,6 +34,7 @@ public static class RoomBoundaryPostFilter
     public static Result Apply(
         IReadOnlyList<RoomBoundarySegment> mergedSegments,
         View view,
+        Dictionary<ElementId, Element?> elementCache,
         ILogger? logger = null)
     {
         if (mergedSegments.Count == 0)
@@ -52,7 +53,7 @@ public static class RoomBoundaryPostFilter
 
         foreach (RoomBoundarySegment segment in mergedSegments)
         {
-            Wall? wall = TryGetWall(doc, segment.BoundaryElementId);
+            Wall? wall = TryGetWall(doc, segment.BoundaryElementId, elementCache);
 
             if (wall is not null && WallInsulationHelper.IsInsulationWall(wall))
             {
@@ -147,5 +148,6 @@ public static class RoomBoundaryPostFilter
         return null;
     }
 
-    private static Wall? TryGetWall(Document doc, ElementId elementId) => elementId == ElementId.InvalidElementId ? null : doc.GetElement(elementId) as Wall;
+    private static Wall? TryGetWall(Document doc, ElementId elementId, Dictionary<ElementId, Element?> elementCache) =>
+        RoomBoundaryCollector.GetCachedElement(elementId, doc, elementCache) as Wall;
 }
