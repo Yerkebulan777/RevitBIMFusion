@@ -34,7 +34,7 @@ public static class RoomOffsetLineBuilder
             DimensionThresholds.RoomOffsetMergeMm,
             static (left, right) => left.Payload.Rooms[0].Id == right.Payload.Rooms[0].Id);
 
-        // Удлинение перед 2c': каждая per-room-линия растёт на RoomOffsetLineExtensionMm (250 мм)
+        // Удлинение перед 2c': каждая per-room-линия растёт на RoomOffsetLineExtensionMm (150 мм)
         // с обоих концов вдоль своей оси — запас, чтобы концы соседних цепочек уверенно
         // перекрывались/касались через разрыв (колонна, простенок), не полагаясь только на
         // gap-порог AlongConnected.

@@ -10,11 +10,12 @@ namespace AutoDimensionModule.Services;
 /// Смещение чёрных debug-линий периметра наружу на <see cref="DimensionThresholds.PerimeterOffsetMm"/>
 /// и удлинение на <see cref="DimensionThresholds.PerimeterOffsetLineExtensionMm"/> с каждого конца.
 /// Каждая сторона независимо (<see cref="Curve.CreateOffset"/>), без стыковки углов.
+/// Сторона offset (наружу) — по flood-grid; см. <see cref="ResolveOutwardSign"/>.
 /// </summary>
 internal static class PerimeterContourOffset
 {
     /// <summary>Возвращает линии для отрисовки: offset + удлинение.</summary>
-    internal static List<Line> Apply(IReadOnlyList<Line> contourLines, ILogger? logger = null)
+    internal static List<Line> Apply(IReadOnlyList<Line> contourLines, GridFloodFill? floodGrid, ILogger? logger = null)
     {
         if (contourLines is null || contourLines.Count == 0)
         {
@@ -33,7 +34,7 @@ internal static class PerimeterContourOffset
         for (int index = 0; index < contourLines.Count; index++)
         {
             Line source = contourLines[index];
-            double signedDistance = SignedDistanceByCentroid(source, offsetDistance, normal, centroid);
+            double signedDistance = ResolveOutwardSign(source, offsetDistance, normal, centroid, floodGrid);
 
             Line working = source;
             if (TryOffsetLine(source, signedDistance, normal, out Line? offsetLine) && offsetLine is not null)
@@ -74,7 +75,49 @@ internal static class PerimeterContourOffset
     }
 
     /// <summary>
-    /// Выбирает знак CreateOffset так, чтобы midpoint смещённой стороны был дальше от центроида.
+    /// Выбирает знак CreateOffset так, чтобы сторона сместилась наружу здания.
+    /// Ground-truth «снаружи» — flood-grid (<see cref="GridFloodFill.IsOutside(double, double)"/>),
+    /// тот же сигнал, что фильтровал периметр; нечувствителен к форме плана (U/L/H, ниши),
+    /// в отличие от прежнего правила «дальше от центроида», которое на вогнутых фасадах
+    /// уводило линию внутрь. Пробы ставятся на midpoint ± distance по перпендикуляру оси.
+    /// Fallback на центроид — если grid отсутствует (нет геометрии) или обе пробы Outside
+    /// / обе не-Outside (край сетки, тонкая стена): центроид-эвристика страхует редкий шум.
+    /// </summary>
+    private static double ResolveOutwardSign(
+        Line sample,
+        double distance,
+        XYZ normal,
+        TopologyPoint centroid,
+        GridFloodFill? floodGrid)
+    {
+        if (floodGrid is not null)
+        {
+            XYZ mid = Midpoint(sample);
+            XYZ perp = XYZ.BasisZ.CrossProduct(sample.Direction);
+
+            var plusProbe = new XYZ(mid.X + (perp.X * distance), mid.Y + (perp.Y * distance), 0);
+            var minusProbe = new XYZ(mid.X - (perp.X * distance), mid.Y - (perp.Y * distance), 0);
+
+            bool plusOutside = floodGrid.IsOutside(plusProbe.X, plusProbe.Y);
+            bool minusOutside = floodGrid.IsOutside(minusProbe.X, minusProbe.Y);
+
+            if (plusOutside && !minusOutside)
+            {
+                return distance;
+            }
+
+            if (minusOutside && !plusOutside)
+            {
+                return -distance;
+            }
+        }
+
+        return SignedDistanceByCentroid(sample, distance, normal, centroid);
+    }
+
+    /// <summary>
+    /// Fallback выбора знака по правилу «midpoint смещённой стороны дальше от центроида».
+    /// Верено только для выпуклых планов; на U/L/H здесь почти не доходит — grid однозначен.
     /// </summary>
     private static double SignedDistanceByCentroid(Line sample, double distance, XYZ normal, TopologyPoint centroid)
     {

@@ -45,7 +45,7 @@ public static class PerimeterElementFinder
         if (!TryCollectGeometry(elements, out List<Footprint> footprints))
         {
             logger?.LogInformation("Perimeter collector: 0 (no geometry collected)");
-            return new PerimeterFindResult([], [], []);
+            return new PerimeterFindResult([], [], [], null);
         }
 
         LogWallGeometryCoverage(elements, footprints, logger);
@@ -68,7 +68,7 @@ public static class PerimeterElementFinder
 
         logger?.LogInformation("Perimeter collector: elements={Count}", perimeter.Count);
 
-        return new PerimeterFindResult(perimeter, wallSegments, columnAxisSegments);
+        return new PerimeterFindResult(perimeter, wallSegments, columnAxisSegments, grid);
     }
 
     private static void LogFloodGrid(GridFloodFill grid, ILogger? logger)

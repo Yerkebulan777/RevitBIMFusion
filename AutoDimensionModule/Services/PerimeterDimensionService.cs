@@ -20,7 +20,7 @@ public static class PerimeterDimensionService
             view,
             logger);
 
-        List<Line> offsetContour = PerimeterContourOffset.Apply(result.ContourLines, logger);
+        List<Line> offsetContour = PerimeterContourOffset.Apply(result.ContourLines, perimeter.FloodGrid, logger);
         int drawnValid = DrawLines(view, offsetContour, _contourColor, "Контур периметра", logger);
         int drawnHang = DrawLines(view, result.HangLines, _hangColor, "Контур периметра (висящий)", logger);
         int drawn = drawnValid + drawnHang;

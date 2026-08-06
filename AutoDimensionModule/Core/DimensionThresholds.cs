@@ -150,6 +150,12 @@ public static class DimensionThresholds
     /// </summary>
     public const double SharedBoundaryLengthToleranceMm = 300.0;
 
+    /// <summary>
+    /// После merge: линии по грани стен-разделителей помещений (OST_RoomSeparationLines) длиннее
+    /// порога не учитываются — длинный разделитель, как правило, не несёт полезной размерной информации.
+    /// </summary>
+    public const double RoomSeparationMaxKeepMm = 1000.0;
+
     // ── Шаг 2c — offset внутрь помещения + cross-room merge ─────────────────
 
     /// <summary>
@@ -194,7 +200,7 @@ public static class DimensionThresholds
     /// запас, чтобы концы соседних цепочек уверенно перекрывались/касались через разрыв
     /// (колонна, простенок), не полагаясь только на gap-порог <see cref="RoomCrossMergeGapMm"/>.
     /// </summary>
-    public const double RoomOffsetLineExtensionMm = 250.0;
+    public const double RoomOffsetLineExtensionMm = 150.0;
 
     /// <summary>
     /// Merge offset-линий РАЗНЫХ помещений (шаг 2c', после per-room группировки и удлинения

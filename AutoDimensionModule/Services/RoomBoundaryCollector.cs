@@ -22,6 +22,10 @@ public static class RoomBoundaryCollector
 
     private static readonly double _elementMatchTolerance = UnitManager.MmToFoot(DimensionThresholds.ElementMatchToleranceMm);
 
+    private static readonly ElementId _roomSeparationCategoryId = new(BuiltInCategory.OST_RoomSeparationLines);
+
+    private static readonly double _roomSeparationMaxKeepLength = UnitManager.MmToFoot(DimensionThresholds.RoomSeparationMaxKeepMm);
+
     public static List<Room> GetRoomsOnLevel(ViewPlan view)
     {
         Document doc = view.Document;
@@ -89,15 +93,19 @@ public static class RoomBoundaryCollector
         int rawCount = segments.Count;
 
         List<RoomBoundarySegment> mergedSegments = MergeCollinearBoundariesPerRoom(segments, logger);
-        RoomBoundaryPostFilter.Result filtered = RoomBoundaryPostFilter.Apply(mergedSegments, view, logger);
+        List<RoomBoundarySegment> separationFiltered = FilterLongRoomSeparationLines(mergedSegments, view.Document, logger);
+        RoomBoundaryPostFilter.Result filtered = RoomBoundaryPostFilter.Apply(separationFiltered, view, logger);
 
         logger?.LogInformation(
-            "Шаг 2b: сегментов={SegmentCount} (merge {RawCount} → {MergedCount}; " +
+            "Шаг 2b: сегментов={SegmentCount} (merge {RawCount} → {MergedCount}, разделители>{SeparationMm}мм " +
+            "отфильтрованы={SeparationFiltered}; " +
             "short={Short}, hiddenThin={HiddenThin}, sharedSmall={SharedSmall}, keptInsulation={Insulation}), " +
             "без контура={SkippedRooms}, IFC ошибка={SkippedIfc}",
             filtered.Segments.Count,
             rawCount,
             mergedSegments.Count,
+            DimensionThresholds.RoomSeparationMaxKeepMm,
+            mergedSegments.Count - separationFiltered.Count,
             filtered.FilteredShort,
             filtered.FilteredHiddenThin,
             filtered.FilteredSharedSmall,
@@ -135,6 +143,39 @@ public static class RoomBoundaryCollector
         }
 
         return merged;
+    }
+
+
+    /// <summary>
+    /// После merge: линии по грани стен-разделителей помещений длиннее
+    /// <see cref="DimensionThresholds.RoomSeparationMaxKeepMm"/> не учитываются.
+    /// </summary>
+    private static List<RoomBoundarySegment> FilterLongRoomSeparationLines(List<RoomBoundarySegment> segments, Document doc, ILogger? logger)
+    {
+        var kept = new List<RoomBoundarySegment>(segments.Count);
+
+        foreach (RoomBoundarySegment segment in segments)
+        {
+            bool isLongSeparationLine = segment.Segment.Length > _roomSeparationMaxKeepLength
+                && doc.GetElement(segment.BoundaryElementId)?.Category?.Id == _roomSeparationCategoryId;
+
+            if (isLongSeparationLine)
+            {
+                logger?.LogDebug(
+                    "Room {RoomNumber} ({RoomId}): разделитель {ElementId} длиной {LengthMm:F0} мм > {MaxMm} мм — отфильтрован",
+                    segment.Room.Number,
+                    segment.Room.Id,
+                    segment.BoundaryElementId,
+                    UnitManager.FootToMm(segment.Segment.Length),
+                    DimensionThresholds.RoomSeparationMaxKeepMm);
+
+                continue;
+            }
+
+            kept.Add(segment);
+        }
+
+        return kept;
     }
 
 
