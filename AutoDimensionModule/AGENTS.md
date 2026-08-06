@@ -42,9 +42,11 @@ Ribbon: debug lines for perimeter and rooms on active Floor Plan (перимет
 
 | `Services/RoomLineMerger.cs` | Finish merge per room (2b): Δperp/gap `FinishBoundaryMergeMm` (300 мм) |
 
-| `Services/RoomOffsetLineBuilder.cs` | Inward offset (2c): short-face / area ступени; merge `RoomOffsetMergeMm` (300); cross-room 2c' |
+| `Services/RoomOffsetLineBuilder.cs` | Inward offset (2c): short-face / area ступени; merge `RoomOffsetMergeMm` (300); cross-room 2c' — ступенчатый gap 500/1000/1500 по длине, цикл до схождения |
 
-| `Services/RoomDimensionService.cs` | Room debug lines (2d) |
+| `Services/RoomLineWallExtender.cs` | Удлинение концов цепочек до ближней грани первой перпендикулярной стены (2c.6); fallback `EndpointGapMm` |
+
+| `Services/RoomDimensionService.cs` | Room debug lines (2d) — along-пределы финальные, приходят из 2c.6 |
 
 | `Models/DimensionModels.cs` | Room records |
 

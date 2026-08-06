@@ -9,8 +9,6 @@ namespace AutoDimensionModule.Services;
 /// <summary>Отладочная отрисовка линий помещений.</summary>
 public static class RoomDimensionService
 {
-    private static readonly double _endpointGap = UnitManager.MmToFoot(DimensionThresholds.EndpointGapMm);
-
     public static int DrawDebugLines(Document doc, View view, IReadOnlyList<RoomLine> chains, ILogger? logger = null)
     {
         logger?.LogInformation("Шаг 2d debug: линии размещения, цепочек={Total}", chains.Count);
@@ -91,15 +89,12 @@ public static class RoomDimensionService
             return false;
         }
 
-        double padding = _endpointGap;
-
-        // Отступ линии размера применяется к along-проекциям здесь; сборку Line
-        // делегируем в CanonicalLineBuilder — единственное место формулы.
+        // along-пределы уже финальные: концы дотянуты до стен (или получили запас) в 2c.6.
         dimLine = CanonicalLineBuilder.Build(
             mergedLine.Direction,
             mergedLine.InwardNormal,
-            mergedLine.AlongMin - padding,
-            mergedLine.AlongMax + padding,
+            mergedLine.AlongMin,
+            mergedLine.AlongMax,
             mergedLine.MergedPerpOffset,
             view.Origin.Z);
         return true;

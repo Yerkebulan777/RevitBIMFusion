@@ -47,6 +47,8 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
 
                 List<RoomLine> chains = RoomOffsetLineBuilder.Build(boundaries, logger);
 
+                chains = RoomLineWallExtender.Extend(chains, collected, logger);
+
                 roomDrawn = RoomDimensionService.DrawDebugLines(doc, view, chains, logger);
             },
             logger))

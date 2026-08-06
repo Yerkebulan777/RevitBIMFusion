@@ -42,8 +42,19 @@ public static class RoomOffsetLineBuilder
         perRoom = [.. perRoom.Where(line => !IsNonDimensionableLine(line, elementCache))];
 
         // Cross-room merge: параллельные offset-линии соседних помещений (общий коридор,
-        // разбитый колоннами) объединяются в одну цепочку; gap добирает весь разрыв.
-        List<RoomLine> chains = MergeLines(perRoom, DimensionThresholds.RoomOffsetMergeMm, DimensionThresholds.RoomCrossMergeGapMm, null);
+        // разбитый колоннами) объединяются в одну цепочку. Gap ступенчатый по длине большей
+        // линии пары, поэтому Merge получает верхнюю границу шкалы, а ступень проверяет предикат.
+        // Проход повторяется, пока слияния идут: выросшая цепочка попадает на следующую ступень
+        // и открывает больший gap для соседа, которого прошлый проход не дотянул.
+        List<RoomLine> chains = perRoom;
+        int previousCount;
+
+        do
+        {
+            previousCount = chains.Count;
+            chains = MergeLines(chains, DimensionThresholds.RoomOffsetMergeMm, DimensionThresholds.RoomCrossMergeGapVeryLongMm, CanMergeCrossRoom);
+        }
+        while (chains.Count < previousCount);
 
         if (chains.Count == 0 && boundaries.Count > 0)
         {
@@ -51,6 +62,20 @@ public static class RoomOffsetLineBuilder
         }
 
         return chains;
+    }
+
+
+    /// <summary>
+    /// Ступень gap для cross-room merge (2c'): реальный разрыв вдоль оси ≤ порога, взятого по длине
+    /// большей из пары линий. <see cref="ParallelLineMerger.Merge"/> вызывается с верхней границей
+    /// шкалы, поэтому саму ступень проверяет этот предикат.
+    /// </summary>
+    private static bool CanMergeCrossRoom(MergeableLineSegment<RoomLine> left, MergeableLineSegment<RoomLine> right)
+    {
+        double gap = Math.Max(0, Math.Max(left.AlongMin, right.AlongMin) - Math.Min(left.AlongMax, right.AlongMax));
+        double longestMm = UnitManager.FootToMm(Math.Max(left.AlongMax - left.AlongMin, right.AlongMax - right.AlongMin));
+
+        return UnitManager.FootToMm(gap) <= DimensionThresholds.ResolveCrossMergeGapMm(longestMm);
     }
 
 

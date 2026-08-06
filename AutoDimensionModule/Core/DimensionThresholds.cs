@@ -145,10 +145,22 @@ public static class DimensionThresholds
     public const double RoomOffsetMediumAreaM2 = 10.0;
 
     /// <summary>
-    /// Merge offset-линий разных помещений (cross-room): max gap вдоль оси —
-    /// перепрыгнуть остаток разрыва между сегментами (колонна, простенок).
+    /// База max gap вдоль оси при cross-room merge — перепрыгнуть разрыв между сегментами
+    /// (колонна, простенок). Растёт по длине линий: см. <see cref="ResolveCrossMergeGapMm"/>.
     /// </summary>
     public const double RoomCrossMergeGapMm = 500.0;
+
+    /// <summary>Gap для пары, где длиннейшая линия &gt; <see cref="RoomCrossMergeLongLineMm"/>.</summary>
+    public const double RoomCrossMergeGapLongMm = 1000.0;
+
+    /// <summary>Gap для пары, где длиннейшая линия &gt; <see cref="RoomCrossMergeVeryLongLineMm"/>. Верхняя граница шкалы.</summary>
+    public const double RoomCrossMergeGapVeryLongMm = 1500.0;
+
+    /// <summary>Длина линии, выше которой gap поднимается до <see cref="RoomCrossMergeGapLongMm"/>.</summary>
+    public const double RoomCrossMergeLongLineMm = 3000.0;
+
+    /// <summary>Длина линии, выше которой gap поднимается до <see cref="RoomCrossMergeGapVeryLongMm"/>.</summary>
+    public const double RoomCrossMergeVeryLongLineMm = 5000.0;
 
     /// <summary>Шаг от finish-линии для проверки «внутри полигона»; база лестницы проб.</summary>
     public const double RoomInteriorStepMm = 50.0;
@@ -157,6 +169,27 @@ public static class DimensionThresholds
     public const double RoomPolygonProbeMm = 150.0;
 
     // ── Расчётные функции ──────────────────────────────────────────────────
+
+    /// <summary>
+    /// Max gap вдоль оси при cross-room merge (2c') — ступень по длине **большей** из пары линий:
+    /// &gt; <see cref="RoomCrossMergeVeryLongLineMm"/> → <see cref="RoomCrossMergeGapVeryLongMm"/>;
+    /// иначе &gt; <see cref="RoomCrossMergeLongLineMm"/> → <see cref="RoomCrossMergeGapLongMm"/>;
+    /// иначе <see cref="RoomCrossMergeGapMm"/>.
+    /// Длинная линия — уже подтверждённая размерная ось, ей позволено перепрыгнуть больший разрыв;
+    /// цель — оставить наиболее длинные цепочки. Δperp этой шкале не подчиняется (структурный допуск).
+    /// </summary>
+    /// <param name="longestLineMm">Длина большей из двух сливаемых линий, мм.</param>
+    public static double ResolveCrossMergeGapMm(double longestLineMm)
+    {
+        if (longestLineMm > RoomCrossMergeVeryLongLineMm)
+        {
+            return RoomCrossMergeGapVeryLongMm;
+        }
+
+        return longestLineMm > RoomCrossMergeLongLineMm
+            ? RoomCrossMergeGapLongMm
+            : RoomCrossMergeGapMm;
+    }
 
     /// <summary>
     /// Отступ room-цепочки внутрь помещения. Главное правило — положение offset-линии

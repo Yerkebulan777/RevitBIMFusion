@@ -14,17 +14,18 @@
 | `WallContourSegmentMerger.cs` | Слияние коллинеарных осей (Δperp + зазор проекций вдоль оси) |
 | `WallContourRayCloser.cs` | Пайплайн: ориентация → сопряжение углов (L/Y у торцов; T-стыки, interior-stub и parallel-stub дуги отбрасываются) → валидные рёбра |
 | `WallContourTipStitcher.cs` | Fallback: facade-extend (чёрные прямые) + tip↔tip / пересечение в ±ray → кольцо |
-| `PlanarMath.cs` | Общая 2D-математика: пересечение, расстояние до прямой, shoelace, полоса вдоль оси, near-endpoint, interior/near-interior on-segment, упорядочивание цепочки/`OrderContiguousComponents` по ближайшим торцам |
+| `PlanarMath.cs` | Общая 2D-математика: пересечение, расстояние до прямой, shoelace, полоса вдоль оси, near-endpoint, interior/near-interior on-segment, `RayHitDistance` (луч → ближайший отрезок), упорядочивание цепочки/`OrderContiguousComponents` по ближайшим торцам |
 
 ## Dependents
 
-- `AutoDimensionModule` — красный контур по валидным стеновым сторонам (`WallContourRayCloser`)
+- `AutoDimensionModule` — красный контур по валидным стеновым сторонам (`WallContourRayCloser`);
+  `PlanarMath.RayHitDistance` — удлинение room-линий до перпендикулярной стены (`RoomLineWallExtender`, 2c.6)
 - `RevitUtils.Helpers.GeometryHelper` — `PlanarMath.SignedArea` для площади полигона
 
 ## Tests
 
 `GeometryUtils.Tests` (соседний проект, `net8.0`, xUnit) — без Revit, бегает в CI.
-Покрытие: `TopologyPoint`, `PlanarMath`, `WallContourCurveBoxer`, `WallContourSegmentMerger`, `WallContourRayCloser`, `WallContourTipStitcher`.
+Покрытие: `TopologyPoint`, `PlanarMath` (+ `RayHitDistanceTests`), `WallContourCurveBoxer`, `WallContourSegmentMerger`, `WallContourRayCloser`, `WallContourTipStitcher`.
 Запуск: `dotnet test GeometryUtils.Tests/GeometryUtils.Tests.csproj`. Боевые пороги контура
 дублированы константами в `WallContourRayCloserTests` (мм, как в `DimensionThresholds`) —
 при смене порога править оба места.
