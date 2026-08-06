@@ -14,7 +14,6 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
     [
         BuiltInCategory.OST_Walls,
         BuiltInCategory.OST_StructuralColumns,
-        BuiltInCategory.OST_StructuralFraming,
         BuiltInCategory.OST_RoomSeparationLines,
     ];
 
