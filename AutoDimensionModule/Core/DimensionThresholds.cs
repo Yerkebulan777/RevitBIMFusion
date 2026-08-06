@@ -18,33 +18,16 @@ public static class DimensionThresholds
     /// </summary>
     public const double PerimeterMinFacadeLengthMm = 300.0;
 
-    // ── Кластеры коллинеарных стен периметра ──────────────────────────────────────
-
-    /// <summary>Collinear gap для кластеризации периметральных стен.</summary>
-    public const double PerimeterCollinearGapMm = 200.0;
-
-    /// <summary>Max |Δperp| наружных граней в одном сегменте периметральной цепочки.</summary>
-    public const double PerimeterFacadeToleranceMm = 500.0;
-
     // ── Размеры периметра / debug-контур ───────────────────────────────────────────
 
-    /// <summary>Отступ dimension-цепочки периметра наружу от фасадных граней.</summary>
+    /// <summary>Отступ чёрной debug-линии периметра наружу от оси (1c).</summary>
     public const double PerimeterOffsetMm = 1000.0;
 
     /// <summary>Удлинение чёрной debug-линии периметра с каждого конца после offset.</summary>
     public const double PerimeterOffsetLineExtensionMm = 150.0;
 
-    /// <summary>Допуск стыковки refs на концах dimension-цепочки.</summary>
+    /// <summary>Удлинение отладочной линии помещения с обоих концов вдоль оси (2d).</summary>
     public const double EndpointGapMm = 200.0;
-
-    /// <summary>
-    /// Отступ пробы от торца стены внутрь оси при поиске торцевой грани
-    /// (в самой точке торца дистанция до грани ~0).
-    /// </summary>
-    public const double EndCapProbeInsetMm = 10.0;
-
-    /// <summary>Отступ начала луча снаружи торца стены при поиске торцевой грани через ReferenceIntersector.</summary>
-    public const double EndCapRayMarginMm = 50.0;
 
     /// <summary>
     /// Max |Δperp| при слиянии коллинеарных осевых участков
@@ -77,17 +60,11 @@ public static class DimensionThresholds
 
     // ── Room Bounding по толщине стены ──────────────────────────────────────────────
 
-    /// <summary>Порог толщины для <c>hiddenThin</c> и критерия утеплителя.</summary>
+    /// <summary>Порог толщины для <c>hiddenThin</c> (2b').</summary>
     public const double RoomBoundingWallMinWidthMm = 50.0;
 
     /// <summary>Порог включения Room Bounding: <c>Width</c> ≥.</summary>
     public const double RoomBoundingWallOnMinWidthMm = 100.0;
-
-    /// <summary>Нижняя граница толщины стены-утеплителя (мм), включительно.</summary>
-    public const double InsulationWallMinWidthMm = 50.0;
-
-    /// <summary>Верхняя граница толщины стены-утеплителя (мм), включительно.</summary>
-    public const double InsulationWallMaxWidthMm = 150.0;
 
     // ── Finish-контур помещений + merge ──────────────────────────────────────────────
 

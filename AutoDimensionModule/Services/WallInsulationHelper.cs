@@ -1,13 +1,9 @@
 using Autodesk.Revit.DB;
-using AutoDimensionModule.Core;
-using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
 /// <summary>
-/// Стена-утеплитель: толщина в окне
-/// [<see cref="DimensionThresholds.InsulationWallMinWidthMm"/>,
-/// <see cref="DimensionThresholds.InsulationWallMaxWidthMm"/>] и слой
+/// Стена-утеплитель: в <see cref="WallType.GetCompoundStructure"/> есть слой
 /// <see cref="MaterialFunctionAssignment.Insulation"/> (Теплоизоляция / Воздушный зазор).
 /// </summary>
 public static class WallInsulationHelper

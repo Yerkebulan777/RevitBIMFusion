@@ -58,7 +58,9 @@ public static class RoomOffsetLineBuilder
 
 
     /// <summary>
-    /// Группировка offset-линий по (направление × полоса Δperp ≤ perpThresholdMm × along-gap /// ≤ gapThresholdMm), опционально ограниченная одной комнатой через /// <paramref name="canMergeExtra"/>.
+    /// Группировка offset-линий по (направление × полоса Δperp ≤ <paramref name="perpThresholdMm"/> ×
+    /// along-gap ≤ <paramref name="gapThresholdMm"/>), опционально ограниченная одной комнатой
+    /// через <paramref name="canMergeExtra"/>.
     /// Переиспользует <see cref="ParallelLineMerger"/>: AlongConnected не даёт слиться несмежным
     /// сегментам, противоположные стороны отсекаются по противонаправленному Perpendicular.
     /// Rooms результата — объединение комнат всех групп.
@@ -83,6 +85,10 @@ public static class RoomOffsetLineBuilder
     private static List<Room> MergeRooms(IReadOnlyList<RoomLine> payloads) => [.. payloads.SelectMany(static payload => payload.Rooms).GroupBy(static room => room.Id).Select(static group => group.First())];
 
 
+    /// <summary>
+    /// Все исходные сегменты — несущие колонны (<c>OST_StructuralColumns</c>) или несущие стены
+    /// (слой <c>MaterialFunctionAssignment.Structure</c>) — линия размерной информации не несёт (2c.4').
+    /// </summary>
     private static bool IsNonDimensionableLine(RoomLine line, Dictionary<ElementId, Element?> elementCache) =>
         line.Segments.All(segment =>
         {
