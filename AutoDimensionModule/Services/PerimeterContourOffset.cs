@@ -7,15 +7,13 @@ using RevitUtils.Helpers;
 namespace AutoDimensionModule.Services;
 
 /// <summary>
-/// Смещение чёрного debug-контура периметра наружу на <see cref="DimensionThresholds.PerimeterOffsetMm"/>.
-/// Компоненты: <see cref="PlanarMath.OrderContiguousComponents"/>; цикл/цепочка ≥2 — CreateOffset + углы;
-/// одиночки — без офсета.
+/// Смещение чёрных debug-линий периметра наружу на <see cref="DimensionThresholds.PerimeterOffsetMm"/>
+/// и удлинение на <see cref="DimensionThresholds.PerimeterOffsetLineExtensionMm"/> с каждого конца.
+/// Каждая сторона независимо (<see cref="Curve.CreateOffset"/>), без стыковки углов.
 /// </summary>
 internal static class PerimeterContourOffset
 {
-    private const double IntersectionTolerance = 1e-9;
-
-    /// <summary>Возвращает линии для отрисовки: офсетнутые компоненты + исходные одиночки.</summary>
+    /// <summary>Возвращает линии для отрисовки: offset + удлинение.</summary>
     internal static List<Line> Apply(IReadOnlyList<Line> contourLines, ILogger? logger = null)
     {
         if (contourLines is null || contourLines.Count == 0)
@@ -24,112 +22,55 @@ internal static class PerimeterContourOffset
         }
 
         double offsetDistance = UnitManager.MmToFoot(DimensionThresholds.PerimeterOffsetMm);
-        double endpointGap = UnitManager.MmToFoot(DimensionThresholds.EndpointGapMm);
+        double extension = UnitManager.MmToFoot(DimensionThresholds.PerimeterOffsetLineExtensionMm);
         XYZ normal = XYZ.BasisZ;
-
-        List<PlanarSegment> planar = [.. contourLines.Select(ToPlanar)];
-        TopologyPoint centroid = ComputeCentroid(planar);
-        List<List<ContiguousSegmentPlacement>> components = PlanarMath.OrderContiguousComponents(planar, endpointGap);
+        TopologyPoint centroid = ComputeCentroid(contourLines);
 
         var result = new List<Line>(contourLines.Count);
-        int offsetComponents = 0;
-        int passthrough = 0;
+        int offsetCount = 0;
+        int fallbackCount = 0;
 
-        foreach (List<ContiguousSegmentPlacement> component in components)
+        for (int index = 0; index < contourLines.Count; index++)
         {
-            if (component.Count < 2)
+            Line source = contourLines[index];
+            double signedDistance = SignedDistanceByCentroid(source, offsetDistance, normal, centroid);
+
+            Line working = source;
+            if (TryOffsetLine(source, signedDistance, normal, out Line? offsetLine) && offsetLine is not null)
             {
-                result.Add(contourLines[component[0].Index]);
-                passthrough++;
-                continue;
+                working = offsetLine;
+                offsetCount++;
+            }
+            else
+            {
+                fallbackCount++;
+                logger?.LogWarning(
+                    "Контур offset: CreateOffset стороны {Index} не дал Line — исходная + удлинение",
+                    index);
             }
 
-            List<Line> ordered = OrientLines(contourLines, component);
-            bool closed = IsClosed(ordered, endpointGap);
-
-            if (closed && ordered.Count < 3)
+            if (TryExtendLine(working, extension, out Line? extended) && extended is not null)
             {
-                result.AddRange(ordered);
-                passthrough++;
-                continue;
+                result.Add(extended);
             }
-
-            double signedDistance = ResolveSignedDistance(ordered, closed, offsetDistance, normal, centroid);
-            if (!TryCreateOffsetLines(ordered, signedDistance, normal, logger, out List<Line> offsetLines))
+            else
             {
-                result.AddRange(ordered);
-                passthrough++;
-                continue;
+                result.Add(working);
+                logger?.LogWarning(
+                    "Контур offset: удлинение стороны {Index} отклонено — без удлинения",
+                    index);
             }
-
-            result.AddRange(TrimCorners(offsetLines, closed, logger));
-            offsetComponents++;
         }
 
         logger?.LogInformation(
-            "Шаг 1c offset: сторон={Sides}, компонент={Components}, офсетнуто={OffsetComponents}, безОфсета={Passthrough}, dist={DistanceMm} мм",
+            "Шаг 1c offset: сторон={Sides}, офсетнуто={OffsetCount}, fallback={FallbackCount}, dist={DistanceMm} мм, extend={ExtendMm} мм",
             contourLines.Count,
-            components.Count,
-            offsetComponents,
-            passthrough,
-            DimensionThresholds.PerimeterOffsetMm);
+            offsetCount,
+            fallbackCount,
+            DimensionThresholds.PerimeterOffsetMm,
+            DimensionThresholds.PerimeterOffsetLineExtensionMm);
 
         return result;
-    }
-
-    private static List<Line> OrientLines(IReadOnlyList<Line> sources, List<ContiguousSegmentPlacement> component)
-    {
-        var ordered = new List<Line>(component.Count);
-
-        foreach (ContiguousSegmentPlacement placement in component)
-        {
-            Line source = sources[placement.Index];
-            ordered.Add(placement.Reversed
-                ? Line.CreateBound(source.GetEndPoint(1), source.GetEndPoint(0))
-                : source);
-        }
-
-        return ordered;
-    }
-
-    private static bool IsClosed(IReadOnlyList<Line> ordered, double endpointGap)
-    {
-        if (ordered.Count < 3)
-        {
-            return false;
-        }
-
-        XYZ firstStart = ordered[0].GetEndPoint(0);
-        XYZ lastEnd = ordered[^1].GetEndPoint(1);
-        return firstStart.DistanceTo(lastEnd) <= endpointGap;
-    }
-
-    private static double ResolveSignedDistance(
-        IReadOnlyList<Line> ordered,
-        bool closed,
-        double distance,
-        XYZ normal,
-        TopologyPoint centroid)
-    {
-        if (closed)
-        {
-            try
-            {
-                var loop = new CurveLoop();
-                foreach (Line line in ordered)
-                {
-                    loop.Append(line);
-                }
-
-                return loop.IsCounterclockwise(normal) ? distance : -distance;
-            }
-            catch (Autodesk.Revit.Exceptions.ArgumentException)
-            {
-                // Зазор на стыке больше допуска CurveLoop — знак по центроиду.
-            }
-        }
-
-        return SignedDistanceByCentroid(ordered[0], distance, normal, centroid);
     }
 
     /// <summary>
@@ -154,32 +95,6 @@ internal static class PerimeterContourOffset
         }
 
         return distance;
-    }
-
-    private static bool TryCreateOffsetLines(
-        IReadOnlyList<Line> ordered,
-        double signedDistance,
-        XYZ normal,
-        ILogger? logger,
-        out List<Line> offsetLines)
-    {
-        offsetLines = new List<Line>(ordered.Count);
-
-        for (int index = 0; index < ordered.Count; index++)
-        {
-            if (!TryOffsetLine(ordered[index], signedDistance, normal, out Line? offsetLine) || offsetLine is null)
-            {
-                logger?.LogWarning(
-                    "Контур offset: CreateOffset стороны {Index} не дал Line — компонент без офсета",
-                    index);
-                offsetLines = [];
-                return false;
-            }
-
-            offsetLines.Add(offsetLine);
-        }
-
-        return true;
     }
 
     private static bool TryOffsetLine(Line line, double signedDistance, XYZ normal, out Line? offsetLine)
@@ -207,105 +122,48 @@ internal static class PerimeterContourOffset
         return false;
     }
 
-    private static List<Line> TrimCorners(IReadOnlyList<Line> offsetLines, bool closed, ILogger? logger)
+    private static bool TryExtendLine(Line line, double extension, out Line? extended)
     {
-        int count = offsetLines.Count;
-        var trimmed = new List<Line>(count);
-        double elevation = offsetLines[0].GetEndPoint(0).Z;
+        extended = null;
 
-        for (int index = 0; index < count; index++)
+        if (extension <= 0)
         {
-            Line current = offsetLines[index];
-            XYZ start = current.GetEndPoint(0);
-            XYZ end = current.GetEndPoint(1);
-
-            bool hasPrevious = closed || index > 0;
-            bool hasNext = closed || index < count - 1;
-
-            if (hasPrevious)
-            {
-                Line previous = offsetLines[(index - 1 + count) % count];
-                if (TryIntersection(previous, current, elevation, out XYZ corner))
-                {
-                    start = corner;
-                }
-                else
-                {
-                    logger?.LogWarning("Контур offset: нет пересечения prev×current у стороны {Index}", index);
-                }
-            }
-
-            if (hasNext)
-            {
-                Line next = offsetLines[(index + 1) % count];
-                if (TryIntersection(current, next, elevation, out XYZ corner))
-                {
-                    end = corner;
-                }
-                else
-                {
-                    logger?.LogWarning("Контур offset: нет пересечения current×next у стороны {Index}", index);
-                }
-            }
-
-            if (start.DistanceTo(end) < IntersectionTolerance)
-            {
-                logger?.LogWarning("Контур offset: сторона {Index} выродилась после trim — пропуск", index);
-                continue;
-            }
-
-            try
-            {
-                trimmed.Add(Line.CreateBound(start, end));
-            }
-            catch (Autodesk.Revit.Exceptions.ArgumentsInconsistentException)
-            {
-                logger?.LogWarning("Контур offset: CreateBound стороны {Index} отклонён — пропуск", index);
-            }
+            extended = line;
+            return true;
         }
 
-        return trimmed;
-    }
+        XYZ direction = line.Direction;
+        XYZ start = line.GetEndPoint(0) - direction * extension;
+        XYZ end = line.GetEndPoint(1) + direction * extension;
 
-    private static bool TryIntersection(Line left, Line right, double elevation, out XYZ point)
-    {
-        TopologyPoint? hit = PlanarMath.LineIntersection(
-            ToTopology(left.GetEndPoint(0)),
-            ToTopology(left.Direction),
-            ToTopology(right.GetEndPoint(0)),
-            ToTopology(right.Direction),
-            IntersectionTolerance);
-
-        if (hit is null)
+        try
         {
-            point = XYZ.Zero;
+            extended = Line.CreateBound(start, end);
+            return true;
+        }
+        catch (Autodesk.Revit.Exceptions.ArgumentsInconsistentException)
+        {
             return false;
         }
-
-        point = new XYZ(hit.Value.X, hit.Value.Y, elevation);
-        return true;
     }
 
-    private static TopologyPoint ComputeCentroid(IReadOnlyList<PlanarSegment> segments)
+    private static TopologyPoint ComputeCentroid(IReadOnlyList<Line> lines)
     {
         double sumX = 0;
         double sumY = 0;
         int count = 0;
 
-        foreach (PlanarSegment segment in segments)
+        foreach (Line line in lines)
         {
-            sumX += segment.Start.X + segment.End.X;
-            sumY += segment.Start.Y + segment.End.Y;
+            XYZ start = line.GetEndPoint(0);
+            XYZ end = line.GetEndPoint(1);
+            sumX += start.X + end.X;
+            sumY += start.Y + end.Y;
             count += 2;
         }
 
         return count == 0 ? new TopologyPoint(0, 0) : new TopologyPoint(sumX / count, sumY / count);
     }
-
-    private static PlanarSegment ToPlanar(Line line) =>
-        new(ToTopology(line.GetEndPoint(0)), ToTopology(line.GetEndPoint(1)));
-
-    private static TopologyPoint ToTopology(XYZ point) => new(point.X, point.Y);
 
     private static XYZ Midpoint(Line line) => (line.GetEndPoint(0) + line.GetEndPoint(1)) * 0.5;
 }

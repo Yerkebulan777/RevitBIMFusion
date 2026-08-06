@@ -52,9 +52,10 @@ Ribbon **Auto Dimension** → `AutoDimensiondHandler` → `PlanDimensionCoordina
 зазор вдоль оси ≤ `ContourCollinearGapMm` — мост через колонну); boxing идёт **до** merge, поэтому
 стороны угловой дуги сливаются с коллинеарными примыкающими стенами. Далее `WallContourRayCloser`:
 ориентация → сопряжение углов (поворот [30°, 150°] при
-`|sin| ≥ ContourMinTurnSin`, точка в ±`ContourRayMaxExtensionMm`) → валидные рёбра. Валидные стороны
-смещаются наружу на `PerimeterOffsetMm` от осей (`PerimeterContourOffset`); висящие
-исходные оси — красные (диагностика разрыва). Если основной closer не замкнул контур, сначала `TryStitch` по **прямым чёрным** осям
+`|sin| ≥ ContourMinTurnSin`, точка в ±`ContourRayMaxExtensionMm`) → валидные рёбра. Каждая валидная сторона
+смещается наружу на `PerimeterOffsetMm` простым `CreateOffset` линии (`PerimeterContourOffset`,
+без стыковки углов), затем удлиняется на `PerimeterOffsetLineExtensionMm` с каждого конца;
+висящие исходные оси — красные (диагностика разрыва). Если основной closer не замкнул контур, сначала `TryStitch` по **прямым чёрным** осям
 с порогом `ContourFacadeExtendMaxMm` (разрыв у дуги), затем обычный tip-stitch с
 `ContourRayMaxExtensionMm`. Красная диагностика не рисуется для осей колонн и для
 SourceId с ≥2 merged-сегментами (тесселяция дуги).
@@ -88,8 +89,8 @@ SourceId с ≥2 merged-сегментами (тесселяция дуги).
 
 ### 7. Сдвинуть линии внутрь помещения (шаг 2c)
 
-Оставшиеся линии отделки сдвигаются внутрь помещения на расстояние, зависящее от площади: чем больше
-помещение, тем больше отступ (маленькие — 300 мм, средние — 500 мм, крупные — 750 мм). Это нужно, чтобы
+Оставшиеся линии отделки сдвигаются внутрь помещения: короткие грани (длина ≤ 700 мм) — на 350 мм;
+остальные — по площади (маленькие — 400 мм, средние — 500 мм, крупные — 600 мм). Это нужно, чтобы
 итоговая отладочная линия не «прилипала» вплотную к стене. После сдвига каждая линия ещё немного
 удлиняется с обоих концов — это запас на случай,
 если в реальной стене есть небольшой разрыв (например, из-за колонны или простенка).
@@ -195,10 +196,11 @@ debug-контур (шаг 1c) — merge + `WallContourRayCloser` по осям 
    tip midpoint или пересечение осей в ±ray). Успех подменяет рёбра (Hang пустые).
 5. `PerimeterContour` переводит рёбра в Revit `Line` (параллельность стене, пределы
    координат, `ShortCurveTolerance`); оси висящих участков — отдельно, **без** колонн и дуг.
-6. `PerimeterContourOffset.Apply` — чёрные стороны: `OrderContiguousComponents` (стык ≤
-   `EndpointGapMm`) → цикл (≥3) / цепочка (≥2) смещаются наружу на `PerimeterOffsetMm`
-   (`CreateOffset` + углы через пересечение опорных прямых); одиночки без офсета. Знак:
-   замкнутый `CurveLoop.IsCounterclockwise`, иначе «дальше от центроида».
+6. `PerimeterContourOffset.Apply` — каждая чёрная сторона независимо: `CreateOffset` на
+   `PerimeterOffsetMm`; знак «наружу» — midpoint смещённой линии дальше от центроида всех
+   `ContourLines`; затем удлинение на `PerimeterOffsetLineExtensionMm` с каждого конца вдоль
+   оси. Без компонент, `CurveLoop` и стыковки углов; сбой `CreateOffset` → исходная линия +
+   warning (тоже удлиняется).
 7. Рисует каждую `DetailLine` в **отдельной** `SubTransaction`: офсетнутые валидные — чёрные,
    висящие оси — красные. Ошибка одной стороны не откатывает уже нарисованные.
 
@@ -269,7 +271,7 @@ debug-контур (шаг 1c) — merge + `WallContourRayCloser` по осям 
 3. Тесселляция в линейные `RoomBoundarySegment`.
 4. Регистрация полигона комнаты (`GeometryHelper.RegisterRoomPolygon`) — для inward.
 5. **Merge** внутри комнаты: `RoomLineMerger` → `ParallelLineMerger`,  
-   порог Δperp и gap = `FinishBoundaryMergeMm` (**100** мм).  
+   порог Δperp и gap = `FinishBoundaryMergeMm` (**300** мм).  
    Берётся линия ближе к interior.
 
 На этом шаге короткие сегменты **ещё не** отбрасываются.
@@ -319,22 +321,24 @@ debug-контур (шаг 1c) — merge + `WallContourRayCloser` по осям 
 1. Inward-нормаль (`GeometryHelper.ResolveRoomSideNormal`):  
    winding полигона (внешний CCW, дыры CW) → проба `RoomPolygonProbeMm` (150) →  
    лестница `GetRoomAtPoint` 50 / 100 / 150 (`RoomInteriorStepMm`).
-2. Смещение finish-линии внутрь — ступень по площади `Room.Area` (`ResolveRoomOffsetMm`):
+2. Смещение finish-линии внутрь (`ResolveRoomOffsetMm`): сначала короткая грань, иначе ступень по
+   площади `Room.Area`:
 
-   | Площадь | Отступ |
+   | Условие | Отступ |
    |---------|--------|
-   | < `RoomOffsetSmallAreaM2` (5 м²) | `RoomOffsetSmallMm` — 300 мм |
-   | < `RoomOffsetMediumAreaM2` (10 м²) | `RoomOffsetMediumMm` — 500 мм |
-   | ≥ `RoomOffsetMediumAreaM2` | `RoomOffsetLargeMm` — 750 мм |
+   | длина грани ≤ `RoomOffsetShortFaceMaxLengthMm` (700 мм) | `RoomOffsetShortFaceMm` — 350 мм |
+   | площадь < `RoomOffsetSmallAreaM2` (5 м²) | `RoomOffsetSmallMm` — 400 мм |
+   | площадь < `RoomOffsetMediumAreaM2` (10 м²) | `RoomOffsetMediumMm` — 500 мм |
+   | площадь ≥ `RoomOffsetMediumAreaM2` | `RoomOffsetLargeMm` — 600 мм |
 
-3. Группировка (per-room): комната × направление × полоса Δperp `FinishBoundaryMergeMm` (100) × gap
-   `FinishBoundaryMergeMm` (100) → одна цепочка на сторону.
+3. Группировка (per-room): комната × направление × полоса Δperp `RoomOffsetMergeMm` (100) × gap
+   `RoomOffsetMergeMm` (100) → одна цепочка на сторону.
 4. **Удлинение перед 2c':** каждая per-room-линия растёт на `RoomOffsetLineExtensionMm` (**250** мм)
    с обоих концов вдоль своей оси — запас, чтобы концы соседних цепочек уверенно перекрывались/касались
    через разрыв (колонна, простенок), не полагаясь только на gap-порог cross-room merge.
 5. **2c' — cross-room merge:** та же группировка (направление × полоса) поверх удлинённых линий, но без
-   ограничения на комнату. Δperp остаётся тесным — `FinishBoundaryMergeMm` (**100** мм), иначе усреднение
-   `MergedPerpOffset` между ступенями `ResolveRoomOffsetMm` (разброс до 450 мм) увело бы линию от реальных
+   ограничения на комнату. Δperp остаётся тесным — `RoomOffsetMergeMm` (**100** мм), иначе усреднение
+   `MergedPerpOffset` между ступенями `ResolveRoomOffsetMm` (разброс до 200 мм) увело бы линию от реальных
    граней стен. Gap вдоль оси — `RoomCrossMergeGapMm` (**500** мм) — добирает остаток разрыва сверх
    удлинения. Параллельные offset-цепочки соседних помещений сливаются в одну сквозную линию;
    `Rooms` результата — объединение (без дублей) помещений всех вошедших цепочек.
@@ -358,7 +362,8 @@ debug-контур (шаг 1c) — merge + `WallContourRayCloser` по осям 
 | `PerimeterGridMarginMm` | 1000 мм | запас flood-сетки за габаритом плана |
 | `PerimeterGridCellMm` | 100 мм | flood-сетка; задаёт минимальный различимый выступ (≈2 ячейки) |
 | `PerimeterMinFacadeLengthMm` | 300 мм | min наружная длина оси (ось короче — целиком) |
-| `PerimeterOffsetMm` | 1000 мм | отступ чёрного debug-контура наружу от осевых сторон (1c) |
+| `PerimeterOffsetMm` | 1000 мм | простой offset каждой чёрной debug-линии наружу от оси (1c) |
+| `PerimeterOffsetLineExtensionMm` | 150 мм | удлинение чёрной debug-линии с каждого конца после offset (1c) |
 | `EndpointGapMm` | 200 мм | стык компонент контура / удлинение отладочной линии помещения |
 | `ContourCollinearPerpMm` | 500 мм | Δperp при слиянии коллинеарных осевых участков; natural-gap углов; tip interior / spur tip (не полоса торца conjugacy) |
 | `ContourCollinearGapMm` | 1500 мм | max зазор вдоль оси при слиянии коллинеарных (разрыв у колонны) |
@@ -372,15 +377,17 @@ debug-контур (шаг 1c) — merge + `WallContourRayCloser` по осям 
 | `RoomBoundingWallMinLengthMm` | 500 мм | min длина location-кривой для off тонкой стены (шаг 1.5) |
 | `RoomBoundingWallOnMinWidthMm` | 100 мм | Room Bounding on |
 | `InsulationWallMinWidthMm` / `Max` | 50 / 150 мм | окно толщины утеплителя |
-| `FinishBoundaryMergeMm` | 100 мм | merge finish-границ + Δperp/gap offset (per-room 2c и cross-room 2c') |
+| `FinishBoundaryMergeMm` | 300 мм | merge finish-границ внутри комнаты: Δperp + gap (2b) |
 | `ElementMatchToleranceMm` | 300 мм | IFC ↔ BoundarySegment |
 | `MinMergedBoundaryMm` | 100 мм | отсев коротких после merge |
 | `SmallRoomAreaM2` | 10 м² | `sharedSmall` (2b') — совпадает с `RoomOffsetMediumAreaM2` случайно, шаги независимы |
 | `SharedBoundaryLengthToleranceMm` | 300 мм | допуск длин shared-стены (2b') |
-| `RoomOffsetSmallMm` / `MediumMm` / `LargeMm` | 300 / 500 / 750 мм | ступени offset внутрь по площади (2c) |
+| `RoomOffsetMergeMm` | 100 мм | Δperp/gap offset per-room (2c) и Δperp cross-room (2c') |
+| `RoomOffsetSmallMm` / `MediumMm` / `LargeMm` | 400 / 500 / 600 мм | ступени offset внутрь по площади (2c) |
+| `RoomOffsetShortFaceMaxLengthMm` / `ShortFaceMm` | 700 / 350 мм | короткая грань → фиксированный отступ (2c, приоритет над площадью) |
 | `RoomOffsetSmallAreaM2` / `MediumAreaM2` | 5 / 10 м² | границы ступеней offset (2c) — `MediumAreaM2` совпадает с `SmallRoomAreaM2` случайно |
 | `RoomOffsetLineExtensionMm` | 250 мм | удлинение per-room-линии с каждого конца перед cross-room merge (2c') |
-| `RoomCrossMergeGapMm` | 500 мм | only gap вдоль оси для cross-room merge (2c'), сверх удлинения; Δperp — `FinishBoundaryMergeMm` |
+| `RoomCrossMergeGapMm` | 500 мм | only gap вдоль оси для cross-room merge (2c'), сверх удлинения; Δperp — `RoomOffsetMergeMm` |
 | `RoomInteriorStepMm` / `RoomPolygonProbeMm` | 50 / 150 мм | inward-нормаль |
 
 Runtime: pad колонн = `PerimeterGridCellMm`; вес красного контура = 10, линий помещений = 5.

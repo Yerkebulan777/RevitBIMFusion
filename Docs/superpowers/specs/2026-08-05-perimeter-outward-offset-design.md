@@ -1,5 +1,8 @@
 # Perimeter outward offset (debug contour)
 
+> **Superseded** by [`2026-08-06-perimeter-simple-line-offset-design.md`](2026-08-06-perimeter-simple-line-offset-design.md):
+> вместо офсета замкнутого контура + стыковки углов — простой per-line `CreateOffset`.
+
 ## Цель
 
 Чёрные debug-линии шага 1c рисовать не по осям, а по контуру, смещённому **наружу на `PerimeterOffsetMm` (1000 мм)** от текущих валидных сторон `PerimeterContour`.

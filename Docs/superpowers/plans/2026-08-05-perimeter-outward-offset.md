@@ -1,6 +1,8 @@
 # Perimeter Outward Offset Implementation Plan
 
-> **For agentic workers:** Execute inline. Steps use checkbox syntax.
+> **Superseded** by design [`2026-08-06-perimeter-simple-line-offset-design.md`](../specs/2026-08-06-perimeter-simple-line-offset-design.md):
+> per-line `CreateOffset`, без `OrderContiguousComponents` / trim углов на шаге 1c.
+> Код `PerimeterContourOffset` ещё реализует старый контурный офсет — нужна отдельная реализация.
 
 **Goal:** Replace black 1c debug contour with outward offset by `PerimeterOffsetMm` (1000 mm) from axis `ContourLines`.
 

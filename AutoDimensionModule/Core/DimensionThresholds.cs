@@ -44,6 +44,11 @@ public static class DimensionThresholds
     /// <summary>Отступ dimension-цепочки периметра наружу от фасадных граней.</summary>
     public const double PerimeterOffsetMm = 1000.0;
 
+    /// <summary>
+    /// Удлинение чёрной debug-линии периметра с каждого конца после offset (шаг 1c).
+    /// </summary>
+    public const double PerimeterOffsetLineExtensionMm = 150.0;
+
     /// <summary>Допуск стыковки refs на концах dimension-цепочки.</summary>
     public const double EndpointGapMm = 200.0;
 
@@ -125,8 +130,11 @@ public static class DimensionThresholds
 
     // ── Шаг 2b — finish-контур помещений + merge ────────────────────────────
 
-    /// <summary>Merge finish-границ и отладочных линий: max Δperp и max gap вдоль оси.</summary>
-    public const double FinishBoundaryMergeMm = 100.0;
+    /// <summary>
+    /// Merge finish-границ внутри комнаты (2b): max Δperp и max gap вдоль оси для коллинеарных /
+    /// почти коллинеарных линий. Не путать с <see cref="RoomOffsetMergeMm"/> (2c/2c').
+    /// </summary>
+    public const double FinishBoundaryMergeMm = 300.0;
 
     /// <summary>Сопоставление IFC-кривой и <c>BoundarySegment</c> по ElementId.</summary>
     public const double ElementMatchToleranceMm = 300.0;
@@ -152,16 +160,32 @@ public static class DimensionThresholds
     // ── Шаг 2c — offset внутрь помещения + cross-room merge ─────────────────
 
     /// <summary>
+    /// Merge offset-линий (per-room 2c и Δperp cross-room 2c'): max Δperp и gap per-room.
+    /// Держим теснее <see cref="FinishBoundaryMergeMm"/> — иначе усреднение MergedPerpOffset
+    /// между ступенями отступа уводит линию от грани стены.
+    /// </summary>
+    public const double RoomOffsetMergeMm = 100.0;
+
+    /// <summary>
     /// Ступень отступа room-цепочки внутрь помещения — площадь &lt; <see cref="RoomOffsetSmallAreaM2"/>.
     /// См. таблицу ступеней в <see cref="ResolveRoomOffsetMm"/>.
     /// </summary>
-    public const double RoomOffsetSmallMm = 300.0;
+    public const double RoomOffsetSmallMm = 400.0;
 
     /// <summary>Тот же отступ, ступень «среднее» (площадь &lt; <see cref="RoomOffsetMediumAreaM2"/>).</summary>
     public const double RoomOffsetMediumMm = 500.0;
 
     /// <summary>Тот же отступ, ступень «большое» (площадь ≥ <see cref="RoomOffsetMediumAreaM2"/>).</summary>
-    public const double RoomOffsetLargeMm = 750.0;
+    public const double RoomOffsetLargeMm = 600.0;
+
+    /// <summary>
+    /// Max длина finish-грани (мм), при которой отступ фиксирован как <see cref="RoomOffsetShortFaceMm"/> —
+    /// перекрывает ступени по площади (шаг 2c).
+    /// </summary>
+    public const double RoomOffsetShortFaceMaxLengthMm = 700.0;
+
+    /// <summary>Отступ внутрь для короткой грани (длина ≤ <see cref="RoomOffsetShortFaceMaxLengthMm"/>).</summary>
+    public const double RoomOffsetShortFaceMm = 350.0;
 
     /// <summary>Верхняя граница площади (м²) ступени <see cref="RoomOffsetSmallMm"/>, исключительно.</summary>
     public const double RoomOffsetSmallAreaM2 = 5.0;
@@ -183,10 +207,10 @@ public static class DimensionThresholds
     /// Merge offset-линий РАЗНЫХ помещений (шаг 2c', после per-room группировки и удлинения
     /// <see cref="RoomOffsetLineExtensionMm"/>): только max gap вдоль оси — перепрыгнуть остаток
     /// разрыва между сегментами одного коридора (колонна, простенок). Δperp НЕ расширяется:
-    /// cross-room merge использует тот же тесный <see cref="FinishBoundaryMergeMm"/>
+    /// cross-room merge использует тот же тесный <see cref="RoomOffsetMergeMm"/>
     /// (100 мм), что и per-room 2c. Более широкий Δperp здесь усреднением MergedPerpOffset
     /// (ResolveMiddlePerpOffset — середина между min и max) увёл бы линию размера от обеих реальных
-    /// граней стен на десятки-сотни мм при разных ступенях ResolveRoomOffsetMm (300/500/750 мм) у
+    /// граней стен на десятки-сотни мм при разных ступенях ResolveRoomOffsetMm (400/500/600 мм) у
     /// соседних помещений и рвал бы Face.Intersect у части refs.
     /// </summary>
     public const double RoomCrossMergeGapMm = 500.0;
@@ -203,18 +227,24 @@ public static class DimensionThresholds
     // ── Расчётные функции ────────────────────────────────────────────────
 
     /// <summary>
-    /// Ступень отступа room-цепочки внутрь помещения по его площади (шаг 2c). Единственное место
-    /// правки таблицы: в тесной комнате отступ 750 мм упирается в противоположную грань, в зале
-    /// 300 мм липнет к стене.
+    /// Отступ room-цепочки внутрь помещения (шаг 2c). Короткая грань
+    /// (длина ≤ <see cref="RoomOffsetShortFaceMaxLengthMm"/>) → <see cref="RoomOffsetShortFaceMm"/>;
+    /// иначе ступень по площади. Единственное место правки таблицы.
     /// </summary>
     /// <param name="roomAreaM2">Площадь помещения в м² (<c>UnitManager.FootSqToMeterSq(room.Area)</c>).</param>
+    /// <param name="faceLengthMm">Длина finish-грани в мм.</param>
     /// <returns>
-    /// <see cref="RoomOffsetSmallMm"/> при площади &lt; <see cref="RoomOffsetSmallAreaM2"/>;
-    /// <see cref="RoomOffsetMediumMm"/> при площади &lt; <see cref="RoomOffsetMediumAreaM2"/>;
-    /// иначе <see cref="RoomOffsetLargeMm"/>.
+    /// <see cref="RoomOffsetShortFaceMm"/> при длине ≤ <see cref="RoomOffsetShortFaceMaxLengthMm"/>;
+    /// иначе <see cref="RoomOffsetSmallMm"/> / <see cref="RoomOffsetMediumMm"/> / <see cref="RoomOffsetLargeMm"/>
+    /// по площади.
     /// </returns>
-    public static double ResolveRoomOffsetMm(double roomAreaM2)
+    public static double ResolveRoomOffsetMm(double roomAreaM2, double faceLengthMm)
     {
+        if (faceLengthMm <= RoomOffsetShortFaceMaxLengthMm)
+        {
+            return RoomOffsetShortFaceMm;
+        }
+
         return roomAreaM2 < RoomOffsetSmallAreaM2
             ? RoomOffsetSmallMm
             : roomAreaM2 < RoomOffsetMediumAreaM2 ? RoomOffsetMediumMm : RoomOffsetLargeMm;

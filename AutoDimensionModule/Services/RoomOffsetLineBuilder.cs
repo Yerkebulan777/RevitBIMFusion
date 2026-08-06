@@ -30,8 +30,8 @@ public static class RoomOffsetLineBuilder
 
         List<RoomLine> perRoom = MergeLines(
             built,
-            DimensionThresholds.FinishBoundaryMergeMm,
-            DimensionThresholds.FinishBoundaryMergeMm,
+            DimensionThresholds.RoomOffsetMergeMm,
+            DimensionThresholds.RoomOffsetMergeMm,
             static (left, right) => left.Payload.Rooms[0].Id == right.Payload.Rooms[0].Id);
 
         // Удлинение перед 2c': каждая per-room-линия растёт на RoomOffsetLineExtensionMm (250 мм)
@@ -42,13 +42,13 @@ public static class RoomOffsetLineBuilder
 
         // Шаг 2c': сквозной merge поверх удлинённых per-room-линий — параллельные offset-линии
         // СОСЕДНИХ помещений (напр. общий коридор, разбитый колоннами) объединяются в одну
-        // цепочку через тот же тесный Δperp ≤ FinishBoundaryMergeMm (100 мм), что и 2c — иначе
-        // усреднение MergedPerpOffset между ступенями ResolveRoomOffsetMm (300/500/750 мм, разброс
-        // до 450 мм) увело бы линию на добрую сотню миллиметров от реальной грани стены и рвало
+        // цепочку через тот же тесный Δperp ≤ RoomOffsetMergeMm (100 мм), что и 2c — иначе
+        // усреднение MergedPerpOffset между ступенями ResolveRoomOffsetMm (400/500/600 мм, разброс
+        // до 200 мм) увело бы линию на добрую сотню миллиметров от реальной грани стены и рвало
         // Face.Intersect у части refs. Gap вдоль оси — RoomCrossMergeGapMm (500 мм) — добирает
         // остаток разрыва сверх удлинения. canMergeExtra = null — ограничения на комнату нет.
         List<RoomLine> chains = MergeLines(extended,
-            DimensionThresholds.FinishBoundaryMergeMm,
+            DimensionThresholds.RoomOffsetMergeMm,
             DimensionThresholds.RoomCrossMergeGapMm,
             null);
 
@@ -151,7 +151,8 @@ public static class RoomOffsetLineBuilder
             DimensionThresholds.RoomPolygonProbeMm);
 
         double roomAreaM2 = UnitManager.FootSqToMeterSq(boundary.Room.Area);
-        double offsetMm = DimensionThresholds.ResolveRoomOffsetMm(roomAreaM2);
+        double faceLengthMm = UnitManager.FootToMm(finish.Length);
+        double offsetMm = DimensionThresholds.ResolveRoomOffsetMm(roomAreaM2, faceLengthMm);
         double offsetDistance = UnitManager.MmToFoot(offsetMm);
 
         XYZ direction = VectorHelper.CanonicalGridDirection(delta);
