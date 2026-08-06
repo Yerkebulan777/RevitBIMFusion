@@ -7,10 +7,7 @@ using RevitUtils.Helpers;
 namespace AutoDimensionModule.Services;
 
 /// <summary>
-/// Смещение чёрных debug-линий периметра наружу на <see cref="DimensionThresholds.PerimeterOffsetMm"/>
-/// и удлинение на <see cref="DimensionThresholds.PerimeterOffsetLineExtensionMm"/> с каждого конца.
-/// Каждая сторона независимо (<see cref="Curve.CreateOffset"/>), без стыковки углов.
-/// Сторона offset (наружу) — по flood-grid; см. <see cref="ResolveOutwardSign"/>.
+/// Смещение чёрных debug-линий периметра наружу (по flood-grid) и удлинение с каждого конца.
 /// </summary>
 internal static class PerimeterContourOffset
 {
@@ -75,16 +72,8 @@ internal static class PerimeterContourOffset
     }
 
     /// <summary>
-    /// Выбирает знак CreateOffset так, чтобы сторона сместилась наружу здания.
-    /// Ground-truth «снаружи» — flood-grid (<see cref="GridFloodFill.IsOutside(double, double)"/>),
-    /// тот же сигнал, что фильтровал периметр; нечувствителен к форме плана (U/L/H, ниши),
-    /// в отличие от прежнего правила «дальше от центроида», которое на вогнутых фасадах
-    /// уводило линию внутрь. Пробы ставятся на midpoint ± distance по перпендикуляру оси.
-    /// Знак инвертирован относительно стороны пробы: perp = Z × T, а CreateOffset(+d)
-    /// смещает линию в сторону T × Z (противоположную перпу), поэтому снаружи на стороне
-    /// «плюс» (Z × T) отдаём отрицательную дистанцию, и наоборот.
-    /// Fallback на центроид — если grid отсутствует (нет геометрии) или обе пробы Outside
-    /// / обе не-Outside (край сетки, тонкая стена): центроид-эвристика страхует редкий шум.
+    /// Знак CreateOffset — наружу здания по flood-grid (пробы в обе стороны от оси);
+    /// при неоднозначности — эвристика по центроиду.
     /// </summary>
     private static double ResolveOutwardSign(
         Line sample,
@@ -119,8 +108,8 @@ internal static class PerimeterContourOffset
     }
 
     /// <summary>
-    /// Fallback выбора знака по правилу «midpoint смещённой стороны дальше от центроида».
-    /// Верено только для выпуклых планов; на U/L/H здесь почти не доходит — grid однозначен.
+    /// Fallback: сторона, чей midpoint дальше от центроида, считается наружной.
+    /// Корректно только для выпуклых планов.
     /// </summary>
     private static double SignedDistanceByCentroid(Line sample, double distance, XYZ normal, TopologyPoint centroid)
     {

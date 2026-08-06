@@ -7,7 +7,7 @@ using RevitUtils.Helpers;
 namespace AutoDimensionModule.Services;
 
 /// <summary>
-/// Шаг 2b' (AutoDimension.md §2b'): доменные правила отсечения finish-линий после merge.
+/// Отсечение finish-линий после merge по доменным правилам.
 /// Утеплитель (<see cref="WallInsulationHelper"/>) — всегда оставить.
 /// </summary>
 public static class RoomBoundaryPostFilter
@@ -25,9 +25,7 @@ public static class RoomBoundaryPostFilter
         int FilteredHiddenThin,
         int FilteredSharedSmall);
 
-    /// <summary>
-    /// Фильтрует merged finish-линии по правилам AutoDimension.md §2b' (утеплитель → short → hiddenThin → sharedSmall).
-    /// </summary>
+    /// <summary>Фильтрует merged finish-линии: утеплитель → short → hiddenThin → sharedSmall.</summary>
     public static Result Apply(
         IReadOnlyList<RoomBoundarySegment> mergedSegments,
         View view,
@@ -106,7 +104,7 @@ public static class RoomBoundaryPostFilter
         return new Result(kept, keptInsulation, filteredShort, filteredHiddenThin, filteredSharedSmall);
     }
 
-    // Шаг 2b' (AutoDimension.md §2b'): группировка merged-линий по BoundaryElementId для sharedSmall.
+    // Группировка merged-линий по BoundaryElementId для sharedSmall.
     private static Dictionary<ElementId, List<RoomBoundarySegment>> GroupByBoundaryElement(
         IReadOnlyList<RoomBoundarySegment> segments)
     {
@@ -117,10 +115,8 @@ public static class RoomBoundaryPostFilter
     }
 
     /// <summary>
-    /// Линия той же стены со стороны другого помещения (шаг 2b', sharedSmall; AutoDimension.md §2b'),
-    /// длина которой совпадает в пределах
-    /// <see cref="DimensionThresholds.SharedBoundaryLengthToleranceMm"/>.
-    /// Разные длины — граница малого помещения несёт свою информацию, её оставляем.
+    /// Линия той же стены со стороны другого помещения с совпадающей длиной
+    /// (в пределах <see cref="DimensionThresholds.SharedBoundaryLengthToleranceMm"/>).
     /// </summary>
     private static RoomBoundarySegment? TryFindMatchingOppositeSide(
         Dictionary<ElementId, List<RoomBoundarySegment>> byBoundaryElement,

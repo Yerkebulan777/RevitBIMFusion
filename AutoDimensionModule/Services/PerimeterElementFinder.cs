@@ -14,8 +14,7 @@ public static class PerimeterElementFinder
     private static readonly double _interiorGap = UnitManager.MmToFoot(DimensionThresholds.ContourCollinearGapMm);
 
     /// <summary>
-    /// След элемента. Для стен/кривых — отрезок оси + полу-толщина.
-    /// Для колонны (IsColumnBox) — сторона BBox; тело штампуется BoxMin/BoxMax.
+    /// След элемента: для стен/кривых — отрезок оси + полу-толщина; для колонны — сторона BBox.
     /// </summary>
     private sealed record Footprint(
         Element Element,
@@ -91,9 +90,7 @@ public static class PerimeterElementFinder
             outsideOfOpenPercent);
     }
 
-    /// <summary>
-    /// DBG: стены из шага 0 без footprint или с нулевой осью — не попадут в flood-классификатор.
-    /// </summary>
+    /// <summary>DBG: стены без footprint или с нулевой осью не попадут в flood-классификатор.</summary>
     private static void LogWallGeometryCoverage(IList<Element> elements, IReadOnlyList<Footprint> footprints, ILogger? logger)
     {
         if (logger is null)
@@ -157,9 +154,7 @@ public static class PerimeterElementFinder
         double maxX = double.MinValue;
         double maxY = double.MinValue;
 
-        // Колонны штампуем с pad=CellSize: голый BBox уже реальных сечений (часто < ячейки)
-        // оставлял щели к стенам → flood протекал внутрь (регрессия после перехода с точечной
-        // капсулы StampHalfWidth≥CellSize). Отбор колонн по сторонам BBox от этого не слабеет.
+        // Колонны штампуем с pad=CellSize: иначе flood протекал внутрь через щели у колонн.
         double columnStampPad = cellSize;
 
         foreach (Footprint fp in footprints)
@@ -224,8 +219,7 @@ public static class PerimeterElementFinder
             double dy = footprint.End.Y - footprint.Start.Y;
             double axis = Math.Sqrt((dx * dx) + (dy * dy));
 
-            // Колонна: стороны BBox смотрят в разные стороны света — не суммировать.
-            // Фасадная/угловая открыта наружу хотя бы одной стороной целиком (IsExposedEnough).
+            // Колонна: стороны BBox смотрят в разные стороны — проверяем каждую отдельно.
             if (footprint.IsColumnBox)
             {
                 _ = columnIds.Add(footprint.Element.Id);
@@ -316,19 +310,13 @@ public static class PerimeterElementFinder
             UnitManager.FootToMm(Math.Min(_minFacadeLength, facade.Axis)));
     }
 
-    /// <summary>
-    /// Наружу должна смотреть одна сторона на длине <see cref="_minFacadeLength"/>;
-    /// ось короче порога — целиком.
-    /// </summary>
+    /// <summary>Сторона смотрит наружу на длине <see cref="_minFacadeLength"/>; ось короче — целиком.</summary>
     private static bool IsExposedEnough(double outside, double extent) => outside >= Math.Min(_minFacadeLength, extent);
 
     /// <summary>
-    /// Осевые участки стен. Если flood видит «наружу» на всей оси (допуская слепые зазоры у торцов
-    /// ≤ <see cref="DimensionThresholds.ContourCollinearGapMm"/>) — стена идёт полной осью: оба конца
-    /// нужны для сопряжения углов. Но если на оси есть длинный интерьерный разрыв (шпора, уходящая
-    /// вглубь здания, или стена, пересекающая интерьер) — полная ось прорезала бы контур и давала
-    /// соседям ложные углы внутри здания. Такая ось режется по наружным интервалам union plus∪minus;
-    /// подсегменты короче <see cref="DimensionThresholds.PerimeterMinFacadeLengthMm"/> отбрасываются.
+    /// Осевые участки стен: полная ось, если наружу видна почти вся длина;
+    /// иначе ось режется по наружным интервалам (union plus∪minus), короткие подсегменты
+    /// отбрасываются.
     /// </summary>
     private static IReadOnlyList<WallContourSourceSegment> CollectWallContourSegments(
         IReadOnlyList<Footprint> footprints,
@@ -360,8 +348,7 @@ public static class PerimeterElementFinder
             var start = new TopologyPoint(footprint.Start.X, footprint.Start.Y);
             var end = new TopologyPoint(footprint.End.X, footprint.End.Y);
 
-            // union plus∪minus: наружная грань может быть с любой стороны (both-sides-outside стена
-            // смотрит разными сторонами на разных концах; одна сторона из wallOutsideSides потеряла бы конец).
+            // union plus∪minus: наружная грань может быть с любой стороны.
             IReadOnlyList<(double From, double To)> intervals = grid.OutsideIntervals(footprint.Start, footprint.End, footprint.HalfWidth, sideSign: 0);
 
             if (!HasLargeInteriorGap(intervals, length, _interiorGap))
@@ -388,9 +375,7 @@ public static class PerimeterElementFinder
     }
 
     /// <summary>
-    /// Есть ли на оси [0, length] интерьерный разрыв &gt; <paramref name="gapThreshold"/>: зазор от 0 до первого
-    /// интервала, между соседними интервалами, или от последнего до length. Слепые зазоры ≤ порога
-    /// (дискретность flood у торцов, узкие простенки) считаются нормой — ось остаётся цельной.
+    /// Интерьерный разрыв на оси больше порога? Малые зазоры (дискретность flood) — норма.
     /// </summary>
     private static bool HasLargeInteriorGap(IReadOnlyList<(double From, double To)> intervals, double length, double gapThreshold)
     {
@@ -415,9 +400,7 @@ public static class PerimeterElementFinder
     }
 
     /// <summary>
-    /// Ось вытянутой периметральной колонны: max(local) ≥ min(local) ×
-    /// <see cref="DimensionThresholds.ColumnAxisMinAspectRatio"/> по XY SymbolGeometry типа
-    /// (кэш на <see cref="FamilySymbol"/> — типов обычно меньше, чем экземпляров).
+    /// Ось вытянутой периметральной колонны: aspect по XY-габаритам типа ≥ порога.
     /// </summary>
     private static IReadOnlyList<WallContourSourceSegment> CollectColumnAxisSegments(
         IList<Element> elements,
@@ -458,10 +441,7 @@ public static class PerimeterElementFinder
     }
 
     /// <summary>
-    /// Локальные размеры колонны в плане: XY-extents геометрии <see cref="FamilySymbol"/>
-    /// (оси семейства = BasisX/BasisY). Проекция углов world-AABB на оси не годится:
-    /// у повёрнутого прямоугольника OBB(AABB) почти квадрат и aspect ложно &lt; порога.
-    /// Размеры с типа; instance-override габарита не различается.
+    /// XY-габариты колонны из геометрии типа (world-AABB повёрнутой колонны ложно «квадратный»).
     /// </summary>
     private static bool TryBuildColumnOrientedPlanAxis(
         FamilyInstance column,
@@ -520,9 +500,7 @@ public static class PerimeterElementFinder
         return true;
     }
 
-    /// <summary>
-    /// XY-габарит типа колонны: один <see cref="FamilySymbol.get_Geometry"/> на Symbol.Id за проход.
-    /// </summary>
+    /// <summary>XY-габарит типа колонны с кэшем на Symbol.Id.</summary>
     private static bool TryGetCachedSymbolPlanExtents(
         FamilySymbol symbol,
         Dictionary<ElementId, SymbolPlanExtents?> cache,
@@ -714,10 +692,7 @@ public static class PerimeterElementFinder
         }
     }
 
-    /// <summary>
-    /// Колонна → 4 стороны BoundingBox + заполненное тело. План 2D, Z игнорируется.
-    /// BBox null → колонна пропускается.
-    /// </summary>
+    /// <summary>Колонна → 4 стороны BBox + заполненное тело; BBox null — пропуск.</summary>
     private static void AddFamilyInstanceBoxFootprint(FamilyInstance familyInstance, List<Footprint> footprints)
     {
         BoundingBoxXYZ? bbox = familyInstance.get_BoundingBox(null);

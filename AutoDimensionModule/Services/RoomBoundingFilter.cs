@@ -6,14 +6,12 @@ using RevitUtils.Helpers;
 namespace AutoDimensionModule.Services;
 
 /// <summary>
-/// Шаг 1.5: включение Room Bounding у толстых стен и утеплителя до просчёта границ помещений.
-/// Выключение RB не выполняется. Витражи (WallKind.Curtain) и стены в Model Group не трогаются.
+/// Включение Room Bounding у толстых стен и утеплителя (без выключения).
+/// Витражи и стены в Model Group не трогаются.
 /// </summary>
 public static class RoomBoundingFilter
 {
-    /// <summary>
-    /// Включает WALL_ATTR_ROOM_BOUNDING у толстых стен и утеплителя (не выключает).
-    /// </summary>
+    /// <summary>Включает WALL_ATTR_ROOM_BOUNDING у толстых стен и утеплителя.</summary>
     public static void Apply(IEnumerable<Element> elements, Document doc, ILogger? logger = null)
     {
         int thick = 0;
@@ -55,9 +53,7 @@ public static class RoomBoundingFilter
 
                 bool enable = false;
 
-                // Сравнение по целым мм (FootToWholeMm): двойная точность в футах даёт 99.99… мм
-                // для стены, которую Revit показывает как «100 мм» — строгое сравнение в футах
-                // такую стену не пропускает.
+                // Сравнение по целым мм — иначе стена «100 мм» в футах (99.99…) не пройдёт порог.
                 double widthMm = UnitManager.FootToWholeMm(wall.Width);
 
                 if (WallInsulationHelper.IsInsulationWall(wall))
@@ -109,9 +105,8 @@ public static class RoomBoundingFilter
     }
 
     /// <summary>
-    /// DBG-лог по каждой стене шага 1.5: id, kind, ширина в целых мм, группа и действие.
-    /// Ширина не читается у витражей — <c>Wall.Width</c> для них не поддерживается
-    /// (InvalidOperationException), поэтому передаётся <c>null</c> и выводится «-».
+    /// DBG-лог по каждой стене: id, kind, ширина в целых мм, группа и действие.
+    /// Ширина витражей не читается (<c>Wall.Width</c> не поддерживается) — выводится «-».
     /// </summary>
     private static void LogWall(ILogger? logger, Wall wall, double? widthMm, string action)
     {

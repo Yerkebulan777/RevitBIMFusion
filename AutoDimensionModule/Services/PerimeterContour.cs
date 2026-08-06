@@ -7,10 +7,7 @@ using RevitUtils.Helpers;
 namespace AutoDimensionModule.Services;
 
 /// <summary>
-/// Контур периметра: одна точка входа для всего пайплайна построения debug-контура.
-/// Слитие коллинеарных осей → сопряжение углов → Revit-линии. Ранее та же цепочка была
-/// разбросана по <c>PerimeterElementFinder</c> (merge, шаг 1) и <c>PerimeterContourBuilder</c>
-/// (close + Line, шаг 1c) с дублированным переводом мм→фут и 7 позиционными порогами.
+/// Контур периметра: слияние коллинеарных осей → сопряжение углов → Revit-линии.
 /// </summary>
 internal static class PerimeterContour
 {
@@ -29,18 +26,14 @@ internal static class PerimeterContour
         int ColumnAxisInputCount,
         WallContourStats Stats);
 
-    /// <summary>
-    /// Строит debug-контур из сырых (не слитых) осевых участков стен и осей колонн:
-    /// merge коллинеарных → сопряжение углов → Revit-линии.
-    /// </summary>
+    /// <summary>Строит debug-контур из сырых осевых участков стен и осей колонн.</summary>
     internal static BuildResult Build(
         IReadOnlyList<WallContourSourceSegment> rawWallSegments,
         IReadOnlyList<WallContourSourceSegment> rawColumnAxisSegments,
         View view,
         ILogger? logger = null)
     {
-        // 1. Дуговые стены → описанные прямые стороны (угол по касательным / полупрямоугольник).
-        //    До merge: стороны угловой дуги коллинеарны примыкающим стенам и сливаются с ними.
+        // 1. Дуговые стены → описанные прямые стороны (чтобы слиться с примыкающими стенами).
         IReadOnlyList<WallContourSourceSegment> boxedWallSegments = WallContourCurveBoxer.BoxCurvedRuns(
             rawWallSegments,
             Thresholds.CollinearPerp,
@@ -49,14 +42,13 @@ internal static class PerimeterContour
 
         LogBoxedCurves(rawWallSegments, boxedWallSegments, logger);
 
-        // 2. Слияние коллинеарных осей стен и колонн (перенесено из PerimeterElementFinder).
-        //    Δperp — ContourCollinearPerpMm; вдоль оси — ContourCollinearGapMm (мост через колонну).
+        // 2. Слияние коллинеарных осей стен и колонн.
         IReadOnlyList<WallContourSourceSegment> sources = MergeContourSegments(boxedWallSegments, rawColumnAxisSegments);
         int wallCount = sources.Select(segment => segment.SourceId).Distinct().Count();
 
         LogAbsorbedWallIds(rawWallSegments, sources, logger);
 
-        // 3. Сопряжение углов: ориентация → попарные пересечения → рёбра + висящие концы.
+        // 3. Сопряжение углов.
         WallContourBuildResult contour = WallContourRayCloser.Close(
             sources,
             Thresholds.MaxExtension,
@@ -81,7 +73,7 @@ internal static class PerimeterContour
                 .Where(edge => edge.Kind == WallContourEdgeKind.Wall)
                 .Select(edge => edge.SourceId));
 
-        // 3a. Прямые чёрные фасады (разрыв у дуги) → 3b. tip-stitch ray по всем non-Dropped.
+        // 3a–3b. Fallback-сопряжение при незамкнутом контуре.
         contour = TryStitchFallback(
                    contour,
                    sources
@@ -110,7 +102,6 @@ internal static class PerimeterContour
         }
 
         // 4. Revit-линии (валидные стороны + оси висящих участков).
-        //    Дуга (несколько хорд одного id) и оси колонн — не красная диагностика.
         double elevation = view.Origin.Z;
         double shortCurveTolerance = view.Document.Application.ShortCurveTolerance;
 
@@ -327,7 +318,7 @@ internal static class PerimeterContour
         }
     }
 
-    /// <summary>DBG: дуговые стены, заменённые описанными прямыми сторонами (шаг 1).</summary>
+    /// <summary>DBG: дуговые стены, заменённые описанными прямыми сторонами.</summary>
     private static void LogBoxedCurves(
         IReadOnlyList<WallContourSourceSegment> rawWallSegments,
         IReadOnlyList<WallContourSourceSegment> boxedWallSegments,
@@ -456,9 +447,7 @@ internal static class PerimeterContour
     }
 
     /// <summary>
-    /// Пороги контура в рабочих единицах (футы/sin). Единственное место перевода мм→фут;
-    /// источник чисел — <see cref="DimensionThresholds"/>. Заменяет прежние 7 позиционных
-    /// аргументов <c>WallContourRayCloser.Close</c> и дублированный перевод в PerimeterElementFinder.
+    /// Пороги контура в рабочих единицах; источник чисел — <see cref="DimensionThresholds"/>.
     /// </summary>
     private sealed record PerimeterContourThresholds
     {

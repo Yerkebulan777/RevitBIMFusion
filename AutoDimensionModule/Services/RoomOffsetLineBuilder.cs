@@ -9,14 +9,13 @@ using RevitUtils.Models;
 namespace AutoDimensionModule.Services;
 
 /// <summary>
-/// Шаги 2c–2c' (AutoDimension.md §2c–2c'): смещение finish-линий внутрь помещения после merge
-/// в RoomBoundaryCollector — inward-нормаль (2c.1), отступ по таблице (2c.2), per-room линия (2c.3),
-/// группировка внутри комнаты (2c.4), удлинение 150 мм (2c.5); затем сквозной cross-room merge (2c')
-/// через ParallelLineMerger. После 2c' <see cref="RoomLine.Rooms"/> может содержать несколько помещений.
+/// Offset finish-линий внутрь помещения: inward-нормаль, отступ по таблице, per-room линия,
+/// группировка, удлинение → cross-room merge. После merge <see cref="RoomLine.Rooms"/>
+/// может содержать несколько помещений.
 /// </summary>
 public static class RoomOffsetLineBuilder
 {
-    /// <summary>Шаг 2c (AutoDimension.md §2c, подшаги 2c.1–2c.5) + 2c': пайплайн offset-линий до сквозных цепочек.</summary>
+    /// <summary>Пайплайн offset-линий: per-room → удлинение → cross-room merge.</summary>
     public static List<RoomLine> Build(IReadOnlyList<RoomBoundarySegment> boundaries, ILogger? logger = null)
     {
         var built = new List<RoomLine>(boundaries.Count);
@@ -35,20 +34,11 @@ public static class RoomOffsetLineBuilder
             DimensionThresholds.RoomOffsetMergeMm,
             static (left, right) => left.Payload.Rooms[0].Id == right.Payload.Rooms[0].Id);
 
-        // Удлинение перед 2c': каждая per-room-линия растёт на RoomOffsetLineExtensionMm (150 мм)
-        // с обоих концов вдоль своей оси — запас, чтобы концы соседних цепочек уверенно
-        // перекрывались/касались через разрыв (колонна, простенок), не полагаясь только на
-        // gap-порог AlongConnected.
+        // Удлинение per-room-линий перед cross-room merge: запас перекрытия концов через разрыв.
         List<RoomLine> extended = ExtendAlong(perRoom, DimensionThresholds.RoomOffsetLineExtensionMm);
 
-        // Шаг 2c': сквозной merge поверх удлинённых per-room-линий — параллельные offset-линии
-        // СОСЕДНИХ помещений (напр. общий коридор, разбитый колоннами) объединяются в одну
-        // цепочку через тот же Δperp ≤ RoomOffsetMergeMm (300 мм), что и 2c: при разных ступенях
-        // ResolveRoomOffsetMm (350/400/500/600 мм) разность offset-линий соседей до 300 мм, и середина
-        // MergedPerpOffset отстоит до 150 мм от каждой грани — для debug-линий (2d) приемлемо,
-        // реальная расстановка цепляет refs к граням, а не к MergedPerpOffset.
-        // Gap вдоль оси — RoomCrossMergeGapMm (500 мм) — добирает остаток разрыва сверх удлинения.
-        // canMergeExtra = null — ограничения на комнату нет.
+        // Cross-room merge: параллельные offset-линии соседних помещений (общий коридор,
+        // разбитый колоннами) объединяются в одну цепочку; gap добирает остаток разрыва.
         List<RoomLine> chains = MergeLines(extended, DimensionThresholds.RoomOffsetMergeMm, DimensionThresholds.RoomCrossMergeGapMm, null);
 
         if (chains.Count == 0 && boundaries.Count > 0)
@@ -61,21 +51,12 @@ public static class RoomOffsetLineBuilder
 
 
     /// <summary>
-    /// Группировка offset-линий (шаги 2c.4 / 2c', AutoDimension.md §2c.4 / §2c') по (направление ×
-    /// полоса Δperp ≤ perpThresholdMm × along-gap ≤ gapThresholdMm), опционально ограниченная той же
-    /// комнатой через <paramref name="canMergeExtra"/>.
-    /// Пороги раздельные: Δperp ≤ RoomOffsetMergeMm (300 мм) сдвигает MergedPerpOffset в середину
-    /// между min/max (до 150 мм от каждой грани — для debug приемлемо, refs цепляются к граням),
-    /// gap отдельно перепрыгивает разрывы вдоль оси (дверной проём в 2c, колонна в 2c').
-    /// Реюз ParallelLineMerger вместо повторной реализации
-    /// merge с нуля: даёт along-gap через AlongConnected (без него собственноручный merge мог бы
-    /// объединить несмежные сегменты одной комнаты, напр. разные плечи П-образной комнаты через нишу)
-    /// и объединение параллельных линий по середине между их перпендикулярными проекциями.
-    /// Противоположные стороны комнаты не сливаются: ParallelLineMerger.CanMerge отсекает сегменты
-    /// с противонаправленным Perpendicular.
-    /// Rooms результирующей линии — объединение (без дублей по Id) комнат всех вошедших групп,
-    /// не только первой — иначе шаг 2c' (canMergeExtra=null, cross-room) терял бы соседние
-    /// помещения, слитые в общую цепочку.
+    /// Группировка offset-линий по (направление × полоса Δperp ≤ perpThresholdMm × along-gap
+    /// ≤ gapThresholdMm), опционально ограниченная одной комнатой через
+    /// <paramref name="canMergeExtra"/>.
+    /// Переиспользует <see cref="ParallelLineMerger"/>: AlongConnected не даёт слиться несмежным
+    /// сегментам, противоположные стороны отсекаются по противонаправленному Perpendicular.
+    /// Rooms результата — объединение комнат всех групп.
     /// </summary>
     private static List<RoomLine> MergeLines(List<RoomLine> lines, double perpThresholdMm, double gapThresholdMm, Func<MergeableLineSegment<RoomLine>, MergeableLineSegment<RoomLine>, bool>? canMergeExtra)
     {
@@ -106,9 +87,7 @@ public static class RoomOffsetLineBuilder
     private static List<Room> MergeRooms(IReadOnlyList<RoomLine> payloads) => [.. payloads.SelectMany(static payload => payload.Rooms).GroupBy(static room => room.Id).Select(static group => group.First())];
 
 
-    /// <summary>
-    /// Шаг 2c.5 (AutoDimension.md §2c.5): растягивает каждую линию на extensionMm с обоих концов вдоль Direction.
-    /// </summary>
+    /// <summary>Растягивает каждую линию на extensionMm с обоих концов вдоль Direction.</summary>
     private static List<RoomLine> ExtendAlong(List<RoomLine> lines, double extensionMm)
     {
         double extension = UnitManager.MmToFoot(extensionMm);
@@ -130,7 +109,7 @@ public static class RoomOffsetLineBuilder
             line.MergedPerpOffset);
 
 
-    // Шаги 2c.1–2c.3 (AutoDimension.md §2c.1–2c.3): inward-нормаль, отступ по таблице, построение RoomLine.
+    // Inward-нормаль, отступ по таблице, построение RoomLine.
     private static bool TryBuildMergedOffsetLine(RoomBoundarySegment boundary, ILogger? logger, out RoomLine chain)
     {
         chain = null!;

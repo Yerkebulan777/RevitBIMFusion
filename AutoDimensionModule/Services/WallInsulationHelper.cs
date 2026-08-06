@@ -7,16 +7,15 @@ namespace AutoDimensionModule.Services;
 /// <summary>
 /// Стена-утеплитель: толщина в окне
 /// [<see cref="DimensionThresholds.InsulationWallMinWidthMm"/>,
-/// <see cref="DimensionThresholds.InsulationWallMaxWidthMm"/>]
-/// и слой <see cref="MaterialFunctionAssignment.Insulation"/>
-/// (в UI: Теплоизоляция / Воздушный зазор).
+/// <see cref="DimensionThresholds.InsulationWallMaxWidthMm"/>] и слой
+/// <see cref="MaterialFunctionAssignment.Insulation"/> (Теплоизоляция / Воздушный зазор).
 /// </summary>
 public static class WallInsulationHelper
 {
     public static bool IsInsulationWall(Wall wall)
     {
-        // Сравнение по целым мм (FootToWholeMm) — как в шаге 1.5: границы окна 50/150 мм
-        // не должны «съедать» стены из-за погрешности double в футах.
+        // Сравнение по целым мм — как в RoomBoundingFilter: иначе погрешность double
+        // «съедает» стены у границ окна (50/150 мм).
         double widthMm = UnitManager.FootToWholeMm(wall.Width);
 
         if (widthMm is < DimensionThresholds.InsulationWallMinWidthMm

@@ -93,8 +93,8 @@ public static class RoomDimensionService
 
         double padding = _endpointGap;
 
-        // padding применяется к along-проекциям здесь (доменная логика отступа линии размера),
-        // сборку самой Line делегируем в CanonicalLineBuilder — единственное место формулы.
+        // Отступ линии размера применяется к along-проекциям здесь; сборку Line
+        // делегируем в CanonicalLineBuilder — единственное место формулы.
         dimLine = CanonicalLineBuilder.Build(
             mergedLine.Direction,
             mergedLine.InwardNormal,
