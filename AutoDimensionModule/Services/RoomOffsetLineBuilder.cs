@@ -143,13 +143,25 @@ public static class RoomOffsetLineBuilder
 
         // Отступ: база по стороне грани (правее/ниже — 450, иначе 150) + поправки
         // ступени по площади и по длине линии; вся таблица — в DimensionThresholds.ResolveRoomOffsetMm.
-        double offsetMm = DimensionThresholds.ResolveRoomOffsetMm(roomAreaM2, faceLengthMm, inwardNormal.X, inwardNormal.Y);
+        double offsetMm = DimensionThresholds.ResolveRoomOffsetMm(roomAreaM2, faceLengthMm, inwardNormal.X, inwardNormal.Y, out double baseOffsetMm);
         double offsetDistance = UnitManager.MmToFoot(offsetMm);
 
         XYZ direction = VectorHelper.CanonicalGridDirection(delta);
         XYZ mid = finish.Evaluate(0.5, true);
         double wallPerpCoord = mid.DotProduct(inwardNormal);
         double perpOffset = wallPerpCoord + offsetDistance;
+
+        logger?.LogDebug(
+            "Отступ Room {RoomNumber} ({RoomId}): грань={FaceLengthMm:F0} мм, нормаль=({NormalX:F2}, {NormalY:F2}), " +
+            "база={BaseMm:F0} мм, отступ={OffsetMm:F0} мм, perp={PerpMm:F0} мм",
+            boundary.Room.Number,
+            boundary.Room.Id,
+            faceLengthMm,
+            inwardNormal.X,
+            inwardNormal.Y,
+            baseOffsetMm,
+            offsetMm,
+            UnitManager.FootToMm(perpOffset));
 
         double alongStart = start.DotProduct(direction);
         double alongEnd = end.DotProduct(direction);

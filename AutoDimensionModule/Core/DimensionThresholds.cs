@@ -183,9 +183,10 @@ public static class DimensionThresholds
     /// <param name="faceLengthMm">Длина finish-грани (линии) в мм.</param>
     /// <param name="inwardNormalX">X-компонента inward-нормали грани (внутрь помещения).</param>
     /// <param name="inwardNormalY">Y-компонента inward-нормали грани.</param>
-    public static double ResolveRoomOffsetMm(double roomAreaM2, double faceLengthMm, double inwardNormalX, double inwardNormalY)
+    /// <param name="baseOffsetMm">База отступа (450/150) — выводится наружу для отладочного лога.</param>
+    public static double ResolveRoomOffsetMm(double roomAreaM2, double faceLengthMm, double inwardNormalX, double inwardNormalY, out double baseOffsetMm)
     {
-        double baseOffsetMm = inwardNormalX > 0 || inwardNormalY < 0
+        baseOffsetMm = inwardNormalX > 0 || inwardNormalY < 0
             ? RoomOffsetBaseRightOrBelowMm
             : RoomOffsetBaseLeftOrAboveMm;
 
