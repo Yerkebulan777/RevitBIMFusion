@@ -95,7 +95,7 @@ internal static class PerimeterContour
 
         if (contour.FailureReason is not null)
         {
-            logger?.LogWarning("1c: контур: {Reason}", contour.FailureReason);
+            logger?.LogWarning("контур: {Reason}", contour.FailureReason);
         }
 
         // 4. Revit-линии (валидные стороны + оси висящих участков).
@@ -146,7 +146,7 @@ internal static class PerimeterContour
         }
 
         logger?.LogInformation(
-            "1c: {Label}: контур замкнут (Close: {Reason})",
+            "{Label}: контур замкнут (Close: {Reason})",
             label,
             contour.FailureReason);
         return stitched with { Dropped = contour.Dropped, Stats = contour.Stats };
@@ -187,7 +187,7 @@ internal static class PerimeterContour
             if (!IsParallelToWall(edge))
             {
                 logger?.LogWarning(
-                    "1c: сторона {Index} (стена {ElementId}) не параллельна — пропуск",
+                    "контур: сторона {Index} (стена {ElementId}) не параллельна — пропуск",
                     index,
                     edge.SourceId);
                 continue;
@@ -199,7 +199,7 @@ internal static class PerimeterContour
             }
             else
             {
-                logger?.LogWarning("1c: сторона {Index} отклонена (длина) — пропуск", index);
+                logger?.LogWarning("контур: сторона {Index} отклонена (длина) — пропуск", index);
             }
         }
 
@@ -252,7 +252,7 @@ internal static class PerimeterContour
             }
             else
             {
-                logger?.LogWarning("1c: диагностика стены {ElementId} отклонена — пропуск", source.SourceId);
+                logger?.LogWarning("контур: диагностика стены {ElementId} отклонена — пропуск", source.SourceId);
             }
         }
 
@@ -303,7 +303,7 @@ internal static class PerimeterContour
 
         if (absorbed > 0)
         {
-            logger.LogDebug("1c: поглощено коллинеарным merge: {Count} стен", absorbed);
+            logger.LogDebug("контур: поглощено коллинеарным merge: {Count} стен", absorbed);
         }
     }
 
@@ -325,7 +325,7 @@ internal static class PerimeterContour
 
         if (boxed > 0)
         {
-            logger.LogDebug("1c: дуг → стороны: {Count}", boxed);
+            logger.LogDebug("контур: дуг → стороны: {Count}", boxed);
         }
     }
 
@@ -349,7 +349,7 @@ internal static class PerimeterContour
             return;
         }
 
-        logger.LogDebug("1c: отброшено до сопряжения углов: {Count}", dropped.Count);
+        logger.LogDebug("контур: отброшено до сопряжения углов: {Count}", dropped.Count);
     }
 
     private static void LogHangInfo(IReadOnlyList<WallContourHangInfo> hangs, ILogger? logger)
@@ -369,7 +369,7 @@ internal static class PerimeterContour
             if (info.NearestNonParallelSourceId == 0)
             {
                 logger.LogWarning(
-                    "1c: висящий {End} стены {ElementId} ({X:F0},{Y:F0}) мм — {Reject}",
+                    "контур: висящий {End} стены {ElementId} ({X:F0},{Y:F0}) мм — {Reject}",
                     info.IsStartEnd ? "start" : "end",
                     info.SourceId,
                     UnitManager.FootToMm(info.EndPoint.X),
@@ -379,7 +379,7 @@ internal static class PerimeterContour
             }
 
             logger.LogWarning(
-                "1c: висящий {End} стены {ElementId} ({X:F0},{Y:F0}) мм, ближ. {NeighborId} на {Distance:F0} мм — {Reject}",
+                "контур: висящий {End} стены {ElementId} ({X:F0},{Y:F0}) мм, ближ. {NeighborId} на {Distance:F0} мм — {Reject}",
                 info.IsStartEnd ? "start" : "end",
                 info.SourceId,
                 UnitManager.FootToMm(info.EndPoint.X),

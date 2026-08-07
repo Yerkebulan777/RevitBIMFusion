@@ -39,7 +39,7 @@ public static class PerimeterElementFinder
     {
         if (!TryCollectGeometry(elements, out List<Footprint> footprints))
         {
-            logger?.LogInformation("1: периметр: геометрия не собрана");
+            logger?.LogInformation("периметр: геометрия не собрана");
             return new PerimeterFindResult([], [], [], null);
         }
 
@@ -56,7 +56,7 @@ public static class PerimeterElementFinder
         LogFloodGrid(grid, logger);
 
         logger?.LogInformation(
-            "1: периметр: элементов {Elements}, выбрано {Selected}, отсеяно {Rejected}, колонн-отсеяно {ColumnRejected}",
+            "периметр: элементов {Elements}, выбрано {Selected}, отсеяно {Rejected}, колонн-отсеяно {ColumnRejected}",
             perimeter.Count,
             candidates.Count,
             flood.Rejected,
@@ -77,7 +77,7 @@ public static class PerimeterElementFinder
         double outsideOfOpenPercent = open > 0 ? 100.0 * outside / open : 0;
 
         logger.LogInformation(
-            "1: flood: снаружи {Outside}/{Open} ({OutsidePercent:F0}%), занято {Occupied}",
+            "flood: снаружи {Outside}/{Open} ({OutsidePercent:F0}%), занято {Occupied}",
             outside,
             open,
             outsideOfOpenPercent,
@@ -123,7 +123,7 @@ public static class PerimeterElementFinder
 
         if (skipped > 0)
         {
-            logger.LogDebug("1: до flood пропущено стен: {Count}", skipped);
+            logger.LogDebug("flood: до классификации пропущено стен: {Count}", skipped);
         }
     }
 
@@ -248,7 +248,7 @@ public static class PerimeterElementFinder
                 if (plusExposed && minusExposed)
                 {
                     logger?.LogWarning(
-                        "1: flood-подозрение: стена {ElementId}: обе стороны наружу (p={Plus:F0} мм, m={Minus:F0} мм, ось={Axis:F0} мм)",
+                        "flood-подозрение: стена {ElementId}: обе стороны наружу (p={Plus:F0} мм, m={Minus:F0} мм, ось={Axis:F0} мм)",
                         GetRawElementId(pair.Key),
                         UnitManager.FootToMm(facade.Plus),
                         UnitManager.FootToMm(facade.Minus),

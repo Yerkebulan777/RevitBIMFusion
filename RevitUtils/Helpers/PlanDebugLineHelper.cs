@@ -9,7 +9,7 @@ public static class PlanDebugLineHelper
     public const int DefaultWeight = 5;
 
     /// <summary>
-    /// Цвет цепочек, слитых cross-room merge (шаг 2c'): нейтральный серый (saturation 0) — не пересекается
+    /// Цвет цепочек, слитых cross-room merge: нейтральный серый (saturation 0) — не пересекается
     /// ни с радужной палитрой <see cref="GetRoomColor"/> (saturation ≥ <see cref="SaturationMin"/>),
     /// ни с красной зоной периметра.
     /// </summary>

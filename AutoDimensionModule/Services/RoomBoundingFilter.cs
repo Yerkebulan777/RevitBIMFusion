@@ -74,7 +74,7 @@ public static class RoomBoundingFilter
         }, logger);
 
         logger?.LogInformation(
-            "1.5: RB включено {Changed}: толстых {Thick}, утеплитель {Insulation}, витражей {Curtain}, в группах {Grouped}",
+            "RB включено {Changed}: толстых {Thick}, утеплитель {Insulation}, витражей {Curtain}, в группах {Grouped}",
             changed,
             thick,
             insulation,

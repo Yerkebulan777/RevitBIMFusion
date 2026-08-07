@@ -16,7 +16,7 @@ public static class DimensionThresholds
 
     // ── Размеры периметра / debug-контур ───────────────────────────────────────────
 
-    /// <summary>Отступ чёрной debug-линии периметра наружу от оси (1c).</summary>
+    /// <summary>Отступ чёрной debug-линии периметра наружу от оси.</summary>
     public const double PerimeterOffsetMm = 1000.0;
 
     /// <summary>Max Δperp при слиянии коллинеарных осей и порог «natural» удлинения угла контура.</summary>
@@ -45,10 +45,10 @@ public static class DimensionThresholds
 
     // ── Room Bounding по толщине стены ──────────────────────────────────────────────
 
-    /// <summary>Порог толщины: отсев тонких стен в pre-filter (2b pre-merge) и Room Bounding в шаге 1.5.</summary>
+    /// <summary>Порог толщины: отсев тонких стен в pre-filter и Room Bounding.</summary>
     public const double RoomBoundingWallMinWidthMm = 50.0;
 
-    /// <summary>Порог включения Room Bounding по толщине стены (1.5).</summary>
+    /// <summary>Порог включения Room Bounding по толщине стены.</summary>
     public const double RoomBoundingWallOnMinWidthMm = 100.0;
 
     // ── Finish-контур помещений + merge ──────────────────────────────────────────────
@@ -75,13 +75,13 @@ public static class DimensionThresholds
 
     // ── Offset внутрь помещения + cross-room merge ──────────────────────────────────────────
 
-    /// <summary>Δperp при merge offset-линий: per-room (2c.4) и cross-room (2c').</summary>
+    /// <summary>Δperp при merge offset-линий: per-room и cross-room.</summary>
     public const double RoomOffsetMergeMm = 300.0;
 
-    /// <summary>Max gap вдоль оси при per-room merge offset-линий (2c.4).</summary>
+    /// <summary>Max gap вдоль оси при per-room merge offset-линий.</summary>
     public const double RoomOffsetMergeGapMm = 1000.0;
 
-    /// <summary>База отступа, когда offset-линия правее (X+) или ниже (Y-) грани (2c).</summary>
+    /// <summary>База отступа, когда offset-линия правее (X+) или ниже (Y-) грани.</summary>
     public const double RoomOffsetBaseRightOrBelowMm = 500.0;
 
     /// <summary>База отступа, когда offset-линия расположена левее или выше грани помещения.</summary>
@@ -129,10 +129,10 @@ public static class DimensionThresholds
     /// <summary>Порог длины, поднимающий ступень gap до GapVeryLong.</summary>
     public const double RoomCrossMergeVeryLongLineMm = 5000.0;
 
-    /// <summary>База лестницы проб GetRoomAtPoint (×1/×2/×3 = 50/100/150 мм) для inward-нормали (2c.1).</summary>
+    /// <summary>База лестницы проб GetRoomAtPoint (×1/×2/×3 = 50/100/150 мм) для inward-нормали.</summary>
     public const double RoomInteriorStepMm = 50.0;
 
-    /// <summary>Пара проб ±порога от mid finish-линии через IsPointInsidePolygon (2c.1).</summary>
+    /// <summary>Пара проб ±порога от mid finish-линии через IsPointInsidePolygon.</summary>
     public const double RoomPolygonProbeMm = 150.0;
 
     // ── Расчётные функции ──────────────────────────────────────────────────

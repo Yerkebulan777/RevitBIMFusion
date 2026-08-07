@@ -44,7 +44,7 @@ internal static class PerimeterContourOffset
         }
 
         logger?.LogInformation(
-            "1c: offset {OffsetCount}/{Sides} сторон, fallback {FallbackCount}, dist {DistanceMm} мм",
+            "контур: offset {OffsetCount}/{Sides} сторон, fallback {FallbackCount}, dist {DistanceMm} мм",
             offsetCount,
             contourLines.Count,
             fallbackCount,

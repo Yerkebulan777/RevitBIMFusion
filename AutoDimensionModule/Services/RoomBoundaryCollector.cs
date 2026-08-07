@@ -95,7 +95,7 @@ public static class RoomBoundaryCollector
         RoomBoundaryPostFilter.Result filtered = RoomBoundaryPostFilter.Apply(mergedSegments, view, elementCache, logger);
 
         logger?.LogInformation(
-            "2b: сегменты {RawCount}→{PreFilteredCount}→{MergedCount}→{Final}; " +
+            "room-границы: сегменты {RawCount}→{PreFilteredCount}→{MergedCount}→{Final}; " +
             "отсев: раздел {Separation}, колонн {Column}, витраж {Curtain}, скрыт {Hidden}, тонк {Thin}, врем {Temporary}; " +
             "пост: short {Short}, shared {SharedSmall}, утеплит {Insulation}; без id {Unresolved}",
             rawCount,

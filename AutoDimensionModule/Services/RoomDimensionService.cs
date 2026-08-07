@@ -10,7 +10,7 @@ public static class RoomDimensionService
 {
     public static int DrawDebugLines(Document doc, View view, IReadOnlyList<RoomLine> chains, ILogger? logger = null)
     {
-        logger?.LogInformation("2d: цепочек {Total}", chains.Count);
+        logger?.LogInformation("room-линии: цепочек {Total}", chains.Count);
 
         Dictionary<ElementId, int> roomOrder = BuildRoomOrder(chains);
 
@@ -30,17 +30,17 @@ public static class RoomDimensionService
                 ? PlanDebugLineHelper.MergedRoomColor
                 : PlanDebugLineHelper.GetRoomColor(roomIndex);
 
-            if (PlanDebugLineHelper.TryDraw(doc, view, dimLine, color, PlanDebugLineHelper.DefaultWeight, logger, "2d: комната"))
+            if (PlanDebugLineHelper.TryDraw(doc, view, dimLine, color, PlanDebugLineHelper.DefaultWeight, logger, "room-линии: комната"))
             {
                 drawn++;
             }
         }
 
-        logger?.LogInformation("2d: нарисовано {Drawn}/{Total}", drawn, chains.Count);
+        logger?.LogInformation("room-линии: нарисовано {Drawn}/{Total}", drawn, chains.Count);
 
         if (drawn == 0 && chains.Count > 0)
         {
-            logger?.LogWarning("2d: все линии комнат отклонены DetailLine API");
+            logger?.LogWarning("room-линии: все отклонены DetailLine API");
         }
 
         return drawn;
@@ -79,7 +79,7 @@ public static class RoomDimensionService
             return false;
         }
 
-        // along-пределы уже финальные: приходят из 2c'.
+        // along-пределы уже финальные: приходят из cross-room merge.
         dimLine = CanonicalLineBuilder.Build(
             mergedLine.Direction,
             mergedLine.InwardNormal,

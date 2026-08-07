@@ -18,35 +18,35 @@ Ribbon: debug lines for perimeter and rooms on active Floor Plan (перимет
 
 |------|------|
 
-| `Core/PlanDimensionCoordinator.cs` | Pipeline: сбор вида (`ViewHelper.CollectVisibleElements`, шаг 0) → периметр → room-границы → отладочные линии |
+| `Core/PlanDimensionCoordinator.cs` | Pipeline: сбор вида (`ViewHelper.CollectVisibleElements`, шаг 1) → периметр → room-границы → отладочные линии |
 
-| `Core/DimensionThresholds.cs` | Пороги мм (flood, perimeter offset, finish-merge 2b, room offset 2c) |
+| `Core/DimensionThresholds.cs` | Пороги мм (flood, perimeter offset, finish-merge — шаг 6, room offset — шаг 8) |
 
 | `Services/PerimeterElementFinder.cs` | Flood-only поиск периметра + подготовка сырых осевых участков найденных стен и осей вытянутых колонн (без merge) |
 
 | `Services/PerimeterFindResult.cs` | Elements + сырые оси стен (`RawWallSegments`) + оси колонн (до merge — merge в `PerimeterContour`) |
 
-| `Services/PerimeterContour.cs` | Контур периметра, одна точка входа: boxing дуг → merge коллинеарных → сопряжение углов → Revit `Line` (шаг 1c). Пороги контура — приватный record, единственное место перевода мм→фут |
+| `Services/PerimeterContour.cs` | Контур периметра, одна точка входа: boxing дуг → merge коллинеарных → сопряжение углов → Revit `Line` (шаг 3). Пороги контура — приватный record, единственное место перевода мм→фут |
 
-| `Services/PerimeterContourOffset.cs` | Простой offset каждой чёрной линии наружу на `PerimeterOffsetMm` (без удлинения концов); знак «наружу» — по flood-grid из шага 1, fallback — центроид |
+| `Services/PerimeterContourOffset.cs` | Простой offset каждой чёрной линии наружу на `PerimeterOffsetMm` (без удлинения концов); знак «наружу» — по flood-grid из шага 2, fallback — центроид |
 
-| `Services/PerimeterDimensionService.cs` | Поочерёдная отрисовка: офсетнутые валидные стороны (чёрный) + висящие оси (красный, 1c). Тонкая оболочка над `PerimeterContour` + `PerimeterContourOffset` |
+| `Services/PerimeterDimensionService.cs` | Поочерёдная отрисовка: офсетнутые валидные стороны (чёрный) + висящие оси (красный, шаг 3). Тонкая оболочка над `PerimeterContour` + `PerimeterContourOffset` |
 
-| `Services/RoomBoundaryCollector.cs` | Rooms + IFC finish + pre-filter + merge (2a–2b orchestration) |
+| `Services/RoomBoundaryCollector.cs` | Rooms + IFC finish + pre-filter + merge (шаги 5–6 orchestration) |
 
 | `Services/RoomBoundaryPreFilter.cs` | Pre-merge отсев сегментов: room separation / curtain / hidden / thin / temp / column; утеплитель — исключение |
 
 | `Services/RoomBoundaryPostFilter.cs` | Пост-фильтры после merge (short / sharedSmall) |
 
-| `Services/RoomBoundingFilter.cs` | Room Bounding on для толстых / утеплителя (1.5, Commit; без выключения; skip витражей и Model Group) |
+| `Services/RoomBoundingFilter.cs` | Room Bounding on для толстых / утеплителя (шаг 4, Commit; без выключения; skip витражей и Model Group) |
 
-| `Services/WallModelGroupHelper.cs` | Классификация стен по типовому параметру «Группа модели» (Утеплители / Временные конструкции / Витражи), переиспользуется в 1.5, 2b.6, 2b' |
+| `Services/WallModelGroupHelper.cs` | Классификация стен по типовому параметру «Группа модели» (Утеплители / Временные конструкции / Витражи), переиспользуется в шагах 4, 6.6, 7 |
 
-| `Services/RoomLineMerger.cs` | Finish merge per room (2b.7): Δperp/gap `FinishBoundaryMergeMm` (300 мм) |
+| `Services/RoomLineMerger.cs` | Finish merge per room (шаг 6.7): Δperp/gap `FinishBoundaryMergeMm` (300 мм) |
 
-| `Services/RoomOffsetLineBuilder.cs` | Inward offset (2c): база 500/250 по стороне грани + одна else-if поправка (площадь/длина); merge `RoomOffsetMergeMm` (Δperp 300) + `RoomOffsetMergeGapMm` (gap 1000); cross-room 2c' — ступенчатый gap 500/1000/1500 по длине, цикл до схождения |
+| `Services/RoomOffsetLineBuilder.cs` | Inward offset (шаг 8): база 500/250 по стороне грани + одна else-if поправка (площадь/длина); merge `RoomOffsetMergeMm` (Δperp 300) + `RoomOffsetMergeGapMm` (gap 1000); cross-room (шаг 9) — ступенчатый gap 500/1000/1500 по длине, цикл до схождения |
 
-| `Services/RoomDimensionService.cs` | Room debug lines (2d) — along-пределы финальные, приходят из 2c' |
+| `Services/RoomDimensionService.cs` | Room debug lines (шаг 10) — along-пределы финальные, приходят из шага 9 |
 
 | `Models/DimensionModels.cs` | Room records |
 

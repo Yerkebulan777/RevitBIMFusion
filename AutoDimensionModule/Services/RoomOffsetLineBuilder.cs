@@ -47,7 +47,7 @@ public static class RoomOffsetLineBuilder
 
         if (chains.Count == 0 && boundaries.Count > 0)
         {
-            logger?.LogWarning("2c: цепочки не построены из {BoundaryCount} сегментов", boundaries.Count);
+            logger?.LogWarning("room-линии: цепочки не построены из {BoundaryCount} сегментов", boundaries.Count);
         }
 
         return chains;
