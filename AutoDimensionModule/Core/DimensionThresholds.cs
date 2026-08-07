@@ -106,10 +106,10 @@ public static class DimensionThresholds
     /// Главное правило: зависит от положения линии относительно грани
     /// (см. <see cref="ResolveRoomOffsetMm"/>).
     /// </summary>
-    public const double RoomOffsetBaseRightOrBelowMm = 450.0;
+    public const double RoomOffsetBaseRightOrBelowMm = 500.0;
 
     /// <summary>База отступа, когда offset-линия расположена левее или выше грани помещения.</summary>
-    public const double RoomOffsetBaseLeftOrAboveMm = 150.0;
+    public const double RoomOffsetBaseLeftOrAboveMm = 250.0;
 
     /// <summary>Поправка к базе для ступени «малое» (площадь &lt; <see cref="RoomOffsetSmallAreaM2"/>).</summary>
     public const double RoomOffsetSmallMm = -50.0;
@@ -210,7 +210,7 @@ public static class DimensionThresholds
     /// <param name="faceLengthMm">Длина finish-грани (линии) в мм.</param>
     /// <param name="inwardNormalX">X-компонента inward-нормали грани (внутрь помещения).</param>
     /// <param name="inwardNormalY">Y-компонента inward-нормали грани.</param>
-    /// <param name="baseOffsetMm">База отступа (450/150) — выводится наружу для отладочного лога.</param>
+    /// <param name="baseOffsetMm">База отступа (500/250) — выводится наружу для отладочного лога.</param>
     public static double ResolveRoomOffsetMm(double roomAreaM2, double faceLengthMm, double inwardNormalX, double inwardNormalY, out double baseOffsetMm)
     {
         baseOffsetMm = inwardNormalX > 0 || inwardNormalY < 0
