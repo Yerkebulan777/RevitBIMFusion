@@ -88,7 +88,7 @@ public static class RoomDimensionService
             return false;
         }
 
-        // along-пределы уже финальные: концы дотянуты до стен (или получили запас) в 2c.6.
+        // along-пределы уже финальные: приходят из 2c'.
         dimLine = CanonicalLineBuilder.Build(
             mergedLine.Direction,
             mergedLine.InwardNormal,

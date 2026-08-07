@@ -21,6 +21,8 @@ Tie-breaker only — not license to neglect any.
 
 ## Naming
 
+Naming conventions follow [Microsoft's naming guidelines](https://learn.microsoft.com/en-us/dotnet/standard/design-guidelines/naming-guidelines). For cases Microsoft's guidelines don't cover, follow the [.NET runtime coding style (CodeFX)](https://github.com/dotnet/runtime/blob/master/docs/coding-guidelines/coding-style.md).
+
 - Types, methods, properties: `PascalCase`.
 - Private fields: `_camelCase`.
 - Local variables, parameters: `camelCase`.
@@ -211,6 +213,46 @@ printed.Add(sheet);
 
 Downstream code reads `sheet.TempFilePath` directly — no tuple unpacking.
 
+### Argument naming
+
+When an argument's value isn't self-evident at the call site, apply one of:
+
+- Argument is a literal reused identically across multiple call sites → extract a named constant, making the constraint explicit and enforced.
+- Consider replacing `bool` arguments with an `enum` argument — clarifies what the values mean.
+- Replace large, complex nested expressions with named variables.
+- For methods with several configuration parameters, group them into a class or struct and pass a single instance instead. Benefits: parameters are named at the call site (clarifies intent), fewer method arguments (easier to read and write the call), and new parameters can be added without touching every call site.
+
+```csharp
+// ✗ — what are these arguments?
+DecimalNumber product = CalculateProduct(values, 7, false, null);
+
+// ✓
+var options = new ProductOptions
+{
+    PrecisionDecimals = 7,
+    UseCache = CacheUsage.DontUseCache,
+};
+DecimalNumber product = CalculateProduct(values, options, completionDelegate: null);
+```
+
+## Iterators, Lambdas & Tuples
+
+### Iterators vs. materialized collections
+
+Pick whichever fits the consumption pattern:
+
+- An iterator (deferred `IEnumerable<T>`, `yield return`) is more efficient when results are consumed lazily — e.g. not all of them are needed, or consumption can stop early.
+- Materializing an iterator immediately via `.ToList()` is less efficient than populating the target collection directly.
+- Avoid enumerating the same iterator more than once — each enumeration re-runs the deferred logic.
+
+### Lambdas vs. named methods
+
+A lambda body that isn't obvious at a glance (more than one statement, ignoring declarations) or that's reused in more than one place should be a named method instead.
+
+### Tuples as return values
+
+Prefer named tuples over unnamed ones when returning multiple values — but prefer a `record` or named class over either, especially for anything beyond a trivial pair (see [DTO instead of sidecar tuples](#dto-instead-of-sidecar-tuples) above).
+
 ## Null Safety & Exceptions
 
 - Nullable reference types enabled globally in `Directory.Build.props` — DO NOT add `#nullable enable` to individual files.
@@ -218,6 +260,11 @@ Downstream code reads `sheet.TempFilePath` directly — no tuple unpacking.
 - NEVER null guards for values compiler/nullable-analysis already tracks as non-null.
 - `ArgumentNullException.ThrowIfNull(param)` for public API boundaries instead of manual `if` checks.
 - Null checks ONLY at system boundaries: user input, deserialized JSON, external API responses.
+- `out` parameters allowed only on `TryGet`-style methods (`bool success = int.TryParse(value, out var number)`).
+- Prefer the ternary operator when it's available and improves readability.
+- Add null checks for nullable types via:
+  - Null-conditional operator: `width = element?.Width;`
+  - Null-coalescing operators: `name = text ?? "UserName";` and `name ??= "UserName";`
 
 ## Logging
 
@@ -384,8 +431,16 @@ public bool IsEnabled(LogLevel logLevel) => log.IsEnabled(logLevel);
 ## File & Type Organization
 
 - One public type per file; filename matches type name.
-- Member order: fields → constructors → properties → public methods → private methods.
-- No `#region` blocks.
+- Prefer a flat folder structure wherever possible.
+- Member order, top to bottom:
+  1. Nested types (classes, enums, delegates), events.
+  2. Fields — `const` and `static readonly` first, then instance fields.
+  3. Constructors and destructors.
+  4. Properties.
+  5. Methods.
+  - Within each group, order by accessibility: `public` → `internal` → `protected` → `private`.
+  - Group interface implementations together where possible.
+- No `#region` blocks. If a chunk of code is cohesive enough to wrap in a `#region`, that's usually a sign it belongs in its own class instead.
 - Implicit usings enabled globally — do NOT duplicate standard `using` directives.
 
 ## Revit API

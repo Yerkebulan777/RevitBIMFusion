@@ -44,9 +44,7 @@ Ribbon: debug lines for perimeter and rooms on active Floor Plan (перимет
 
 | `Services/RoomOffsetLineBuilder.cs` | Inward offset (2c): база 500/250 по стороне грани + одна else-if поправка (площадь/длина); отсев колонн и временных конструкций (2c.4'); merge `RoomOffsetMergeMm` (300); cross-room 2c' — ступенчатый gap 500/1000/1500 по длине, цикл до схождения |
 
-| `Services/RoomLineWallExtender.cs` | Удлинение концов цепочек до ближней грани первой перпендикулярной стены (2c.6); fallback `EndpointGapMm` |
-
-| `Services/RoomDimensionService.cs` | Room debug lines (2d) — along-пределы финальные, приходят из 2c.6 |
+| `Services/RoomDimensionService.cs` | Room debug lines (2d) — along-пределы финальные, приходят из 2c' |
 
 | `Models/DimensionModels.cs` | Room records |
 
