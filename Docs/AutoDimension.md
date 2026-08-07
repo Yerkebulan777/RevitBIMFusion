@@ -108,8 +108,9 @@ Ribbon **Auto Dimension** → `AutoDimensiondHandler` → `PlanDimensionCoordina
 от самых больших к самым маленьким. Для каждого помещения через встроенный в Revit IFC-экспортёр
 получается контур **по чистовой отделке** — то есть по внутренней поверхности стен с учётом штукатурки
 или облицовки, а не по осям стен. Соседние отрезки этого контура, лежащие почти на одной линии
-(Δperp / gap ≤ `FinishBoundaryMergeMm`, **300** мм), склеиваются в один — так убираются лишние изломы
-контура. Пошаговая детализация с подшагами и порогами — в разделах §2a–§2d ниже.
+(Δperp ≤ `FinishBoundaryMergeMm`, **300** мм; gap вдоль оси ≤ `FinishBoundaryMergeGapMm`, **1000** мм —
+шире, чем Δperp, чтобы мост через стену, отсеянную pre-filter, не рвал линию), склеиваются в один —
+так убираются лишние изломы контура. Пошаговая детализация с подшагами и порогами — в разделах §2a–§2d ниже.
 
 ### 6. Отбросить лишние линии (шаг 2b pre-filter + 2b')
 
@@ -435,7 +436,7 @@ Pre-filter работает на отдельных сегментах — см�
 - попарное объединение (union-find) по предикатам `ParallelLineMerger.CanMerge`:
   параллельность (`|sin| ≤ sin 5°`), **сонаправленность перпендикуляров**
   (`Perpendicular · Perpendicular > 0`), Δperp ≤ `FinishBoundaryMergeMm` (**300 мм**),
-  разрыв вдоль оси ≤ `FinishBoundaryMergeMm` (**300 мм**);
+  разрыв вдоль оси ≤ `FinishBoundaryMergeGapMm` (**1000 мм** — мост через стену, отсеянную pre-filter);
 - дополнительное ограничение — одна комната (`canMergeExtra`: `Room.Id` совпадает);
 - итоговая merged-линия: направление и перпендикуляр первого сегмента группы, alongMin/alongMax —
   min/max по группе, `MergedPerpOffset` — **середина** между min и max перпендикулярных смещений
@@ -670,7 +671,8 @@ CanMergeCrossRoom)` — вторая группировка тем же `RoomOff
 | `ColumnAxisMinAspectRatio` | 2 | min max/min XY FamilySymbol колонны для debug-оси (шаг 1c); кэш на тип; не world-AABB |
 | `RoomBoundingWallMinWidthMm` | 50 мм | отсев тонких стен pre-filter (2b.6); сравнение по целым мм |
 | `RoomBoundingWallOnMinWidthMm` | 100 мм | Room Bounding on (шаг 1.5); сравнение по целым мм |
-| `FinishBoundaryMergeMm` | 300 мм | merge finish-границ внутри комнаты: Δperp + gap (2b.7) |
+| `FinishBoundaryMergeMm` | 300 мм | merge finish-границ внутри комнаты: Δperp (2b.7) |
+| `FinishBoundaryMergeGapMm` | 1000 мм | merge finish-границ: gap вдоль оси (2b.7) — мост через стену, отсеянную pre-filter |
 | `ElementMatchToleranceMm` | 300 мм | IFC ↔ BoundarySegment |
 | `MinMergedBoundaryMm` | 100 мм | отсев коротких после merge |
 | `SmallRoomAreaM2` | 10 м² | `sharedSmall` (2b') — совпадает с `RoomOffsetMediumAreaM2` случайно, шаги независимы |

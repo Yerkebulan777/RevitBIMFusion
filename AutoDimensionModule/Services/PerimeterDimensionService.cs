@@ -20,8 +20,8 @@ public static class PerimeterDimensionService
             logger);
 
         List<Line> offsetContour = PerimeterContourOffset.Apply(result.ContourLines, perimeter.FloodGrid, logger);
-        int drawnValid = DrawLines(view, offsetContour, _contourColor, "Контур периметра", logger);
-        int drawnHang = DrawLines(view, result.HangLines, _hangColor, "Контур периметра (висящий)", logger);
+        int drawnValid = DrawLines(view, offsetContour, _contourColor, "1c: контур", logger);
+        int drawnHang = DrawLines(view, result.HangLines, _hangColor, "1c: висящие", logger);
         int drawn = drawnValid + drawnHang;
 
         LogDebugContourSummary(result, offsetContour.Count, drawnValid, drawnHang, logger);
@@ -52,7 +52,7 @@ public static class PerimeterDimensionService
         if (startStatus != TransactionStatus.Started)
         {
             logger?.LogWarning(
-                "{Context}: SubTransaction стороны {Index} не запущена, статус={Status}",
+                "{Context}: сторона {Index}: SubTransaction не запущена ({Status})",
                 context,
                 index,
                 startStatus);
@@ -62,7 +62,7 @@ public static class PerimeterDimensionService
         if (!PlanDebugLineHelper.TryDraw(view.Document, view, line, color, PerimeterWeight, null, context))
         {
             RollBackOrThrow(subTransaction);
-            logger?.LogWarning("{Context}: Revit API отклонил сторону {Index} — пропуск", context, index);
+            logger?.LogWarning("{Context}: сторона {Index} отклонена Revit API — пропуск", context, index);
             return false;
         }
 
@@ -83,7 +83,7 @@ public static class PerimeterDimensionService
         }
 
         logger?.LogWarning(
-            "{Context}: SubTransaction стороны {Index} не зафиксирована, статус={Status}",
+            "{Context}: сторона {Index}: не зафиксирована ({Status})",
             context,
             index,
             commitStatus);
@@ -108,16 +108,14 @@ public static class PerimeterDimensionService
         ILogger? logger)
     {
         logger?.LogInformation(
-            "Шаг 1c debug: контур — источников={SourceSegments} (осейКолонн={ColumnAxisInput}), элементов={Elements}, natural={Natural}, продлений={Extension}, maxПродление={MaxExtensionMm} мм, сторон={Sides} (нарисовано={DrawnValid}), висящихДиагностика={HangDrawn}/{HangTotal}",
-            result.SourceSegmentCount,
-            result.ColumnAxisInputCount,
-            result.WallCount,
-            result.Stats.NaturalConnections,
-            result.Stats.ExtensionConnections,
-            UnitManager.FootToMm(result.Stats.MaxExtensionLength),
+            "1c: контур: сторон {Sides} (нарисовано {DrawnValid}), висящих {HangDrawn}/{HangTotal}, стен {Elements}, осей-колонн {ColumnAxisInput}, стыков {Natural}+{Extension}",
             sideCount,
             drawnValid,
             drawnHang,
-            result.HangLines.Count);
+            result.HangLines.Count,
+            result.WallCount,
+            result.ColumnAxisInputCount,
+            result.Stats.NaturalConnections,
+            result.Stats.ExtensionConnections);
     }
 }

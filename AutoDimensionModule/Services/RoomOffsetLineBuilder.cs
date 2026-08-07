@@ -47,7 +47,7 @@ public static class RoomOffsetLineBuilder
 
         if (chains.Count == 0 && boundaries.Count > 0)
         {
-            logger?.LogWarning("Offset-цепочки не построены из {BoundaryCount} сегментов", boundaries.Count);
+            logger?.LogWarning("2c: цепочки не построены из {BoundaryCount} сегментов", boundaries.Count);
         }
 
         return chains;
@@ -113,7 +113,7 @@ public static class RoomOffsetLineBuilder
 
         // Отступ: база по стороне грани (правее/ниже — 500, иначе 250) + ровно одна
         // поправка по else-if таблице (площадь или длина линии); вся таблица — в DimensionThresholds.ResolveRoomOffsetMm.
-        double offsetMm = DimensionThresholds.ResolveRoomOffsetMm(roomAreaM2, faceLengthMm, inwardNormal.X, inwardNormal.Y, out double baseOffsetMm);
+        double offsetMm = DimensionThresholds.ResolveRoomOffsetMm(roomAreaM2, faceLengthMm, inwardNormal.X, inwardNormal.Y, out _);
 
         double offsetDistance = UnitManager.MmToFoot(offsetMm);
 
@@ -121,18 +121,6 @@ public static class RoomOffsetLineBuilder
         XYZ mid = finish.Evaluate(0.5, true);
         double wallPerpCoord = mid.DotProduct(inwardNormal);
         double perpOffset = wallPerpCoord + offsetDistance;
-
-        logger?.LogDebug(
-            "Отступ Room {RoomNumber} ({RoomId}): грань={FaceLengthMm:F0} мм, нормаль=({NormalX:F2}, {NormalY:F2}), " +
-            "база={BaseMm:F0} мм, отступ={OffsetMm:F0} мм, perp={PerpMm:F0} мм",
-            boundary.Room.Number,
-            boundary.Room.Id,
-            faceLengthMm,
-            inwardNormal.X,
-            inwardNormal.Y,
-            baseOffsetMm,
-            offsetMm,
-            UnitManager.FootToMm(perpOffset));
 
         double alongStart = start.DotProduct(direction);
         double alongEnd = end.DotProduct(direction);

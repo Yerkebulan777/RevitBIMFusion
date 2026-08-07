@@ -31,21 +31,10 @@ public static class RoomLineMerger
             })
             .ToList();
 
-        List<MergedLineGroup<RoomBoundarySegment>> groups = ParallelLineMerger.Merge(
+        return ParallelLineMerger.Merge(
             mergeable,
             DimensionThresholds.FinishBoundaryMergeMm,
-            DimensionThresholds.FinishBoundaryMergeMm,
+            DimensionThresholds.FinishBoundaryMergeGapMm,
             static (left, right) => left.Payload.Room.Id == right.Payload.Room.Id);
-
-        if (groups.Count < segments.Count)
-        {
-            logger?.LogDebug(
-                "Merge finish-границ: {RawCount} → {MergedCount} (порог {ThresholdMm} мм)",
-                segments.Count,
-                groups.Count,
-                DimensionThresholds.FinishBoundaryMergeMm);
-        }
-
-        return groups;
     }
 }

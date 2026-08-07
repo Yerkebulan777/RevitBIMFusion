@@ -54,8 +54,7 @@ public static class RoomBoundaryCollector
     public static List<RoomBoundarySegment> Collect(IEnumerable<Room> rooms, ViewPlan view, ILogger? logger = null)
     {
         var segments = new List<RoomBoundarySegment>(1000);
-        int skippedNoBoundary = 0;
-        int skippedIfcFailed = 0;
+        int unresolved = 0;
 
         foreach (Room room in rooms)
         {
@@ -77,7 +76,7 @@ public static class RoomBoundaryCollector
 
                         if (elementId == ElementId.InvalidElementId)
                         {
-                            logger?.LogDebug("Room {RoomName} {RoomNumber}: ElementId не найден для сегмента контура", room.Name, room.Number);
+                            unresolved++;
                         }
 
                         AddTessellatedSegments(room, elementId, curve, segments);
@@ -96,14 +95,13 @@ public static class RoomBoundaryCollector
         RoomBoundaryPostFilter.Result filtered = RoomBoundaryPostFilter.Apply(mergedSegments, view, elementCache, logger);
 
         logger?.LogInformation(
-            "Шаг 2b: сегментов={SegmentCount} (сырых {RawCount} → pre-filter {PreFilteredCount} → merge {MergedCount}; " +
-            "pre-filter: разделителей={Separation}, колонн={Column}, витражей={Curtain}, скрытых={Hidden}, тонких={Thin}, временных={Temporary}; " +
-            "post: short={Short}, sharedSmall={SharedSmall}, keptInsulation={Insulation}), " +
-            "без контура={SkippedRooms}, IFC ошибка={SkippedIfc}",
-            filtered.Segments.Count,
+            "2b: сегменты {RawCount}→{PreFilteredCount}→{MergedCount}→{Final}; " +
+            "отсев: раздел {Separation}, колонн {Column}, витраж {Curtain}, скрыт {Hidden}, тонк {Thin}, врем {Temporary}; " +
+            "пост: short {Short}, shared {SharedSmall}, утеплит {Insulation}; без id {Unresolved}",
             rawCount,
             preFiltered.Segments.Count,
             mergedSegments.Count,
+            filtered.Segments.Count,
             preFiltered.FilteredSeparation,
             preFiltered.FilteredColumn,
             preFiltered.FilteredCurtain,
@@ -113,8 +111,7 @@ public static class RoomBoundaryCollector
             filtered.FilteredShort,
             filtered.FilteredSharedSmall,
             filtered.KeptInsulation,
-            skippedNoBoundary,
-            skippedIfcFailed);
+            unresolved);
 
         return [.. filtered.Segments];
     }

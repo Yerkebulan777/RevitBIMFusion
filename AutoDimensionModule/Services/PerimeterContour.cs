@@ -95,7 +95,7 @@ internal static class PerimeterContour
 
         if (contour.FailureReason is not null)
         {
-            logger?.LogWarning("Контур периметра: {Reason}", contour.FailureReason);
+            logger?.LogWarning("1c: контур: {Reason}", contour.FailureReason);
         }
 
         // 4. Revit-линии (валидные стороны + оси висящих участков).
@@ -146,7 +146,7 @@ internal static class PerimeterContour
         }
 
         logger?.LogInformation(
-            "Контур периметра: {Label} замкнул контур (Close: {Reason})",
+            "1c: {Label}: контур замкнут (Close: {Reason})",
             label,
             contour.FailureReason);
         return stitched with { Dropped = contour.Dropped, Stats = contour.Stats };
@@ -187,7 +187,7 @@ internal static class PerimeterContour
             if (!IsParallelToWall(edge))
             {
                 logger?.LogWarning(
-                    "Контур периметра: сторона {Index} стены {ElementId} не параллельна сохранённому направлению — пропуск",
+                    "1c: сторона {Index} (стена {ElementId}) не параллельна — пропуск",
                     index,
                     edge.SourceId);
                 continue;
@@ -199,7 +199,7 @@ internal static class PerimeterContour
             }
             else
             {
-                logger?.LogWarning("Контур периметра: сторона {Index} отклонена (длина/координаты) — пропуск", index);
+                logger?.LogWarning("1c: сторона {Index} отклонена (длина) — пропуск", index);
             }
         }
 
@@ -252,9 +252,7 @@ internal static class PerimeterContour
             }
             else
             {
-                logger?.LogWarning(
-                    "Контур периметра: диагностика стены {ElementId} отклонена (длина/координаты)",
-                    source.SourceId);
+                logger?.LogWarning("1c: диагностика стены {ElementId} отклонена — пропуск", source.SourceId);
             }
         }
 
@@ -286,7 +284,7 @@ internal static class PerimeterContour
         return true;
     }
 
-    /// <summary>DBG: id стен, потерянные при слиянии коллинеарных участков (survivor — самый длинный в слое).</summary>
+    /// <summary>DBG: сколько стен поглощено слиянием коллинеарных осей (survivor — самый длинный в слое).</summary>
     private static void LogAbsorbedWallIds(
         IReadOnlyList<WallContourSourceSegment> rawWallSegments,
         IReadOnlyList<WallContourSourceSegment> mergedSegments,
@@ -298,19 +296,18 @@ internal static class PerimeterContour
         }
 
         var survivorIds = new HashSet<long>(mergedSegments.Select(segment => segment.SourceId));
+        int absorbed = rawWallSegments
+            .Select(segment => segment.SourceId)
+            .Distinct()
+            .Count(wallId => !survivorIds.Contains(wallId));
 
-        foreach (long wallId in rawWallSegments.Select(segment => segment.SourceId).Distinct())
+        if (absorbed > 0)
         {
-            if (!survivorIds.Contains(wallId))
-            {
-                logger.LogDebug(
-                    "Контур периметра: стена {ElementId} поглощена коллинеарным merge — id не сохранён в итоговом сегменте (слита с более длинной соседней стеной той же линии)",
-                    wallId);
-            }
+            logger.LogDebug("1c: поглощено коллинеарным merge: {Count} стен", absorbed);
         }
     }
 
-    /// <summary>DBG: дуговые стены, заменённые описанными прямыми сторонами.</summary>
+    /// <summary>DBG: сколько дуговых стен заменено описанными прямыми сторонами.</summary>
     private static void LogBoxedCurves(
         IReadOnlyList<WallContourSourceSegment> rawWallSegments,
         IReadOnlyList<WallContourSourceSegment> boxedWallSegments,
@@ -323,27 +320,12 @@ internal static class PerimeterContour
 
         Dictionary<long, int> before = CountSegmentsBySource(rawWallSegments);
         Dictionary<long, int> after = CountSegmentsBySource(boxedWallSegments);
+        int boxed = before.Count(pair =>
+            pair.Value >= 2 && after.TryGetValue(pair.Key, out int count) && count != pair.Value);
 
-        foreach (KeyValuePair<long, int> pair in before)
+        if (boxed > 0)
         {
-            if (pair.Value < 2 || !after.TryGetValue(pair.Key, out int boxed) || boxed == pair.Value)
-            {
-                continue;
-            }
-
-            string shape = boxed switch
-            {
-                1 => "хорда",
-                2 => "угол по касательным",
-                _ => "полупрямоугольник"
-            };
-
-            logger.LogDebug(
-                "Контур периметра: дуга {ElementId} — {Before} хорд → {Shape} ({After} стороны)",
-                pair.Key,
-                pair.Value,
-                shape,
-                boxed);
+            logger.LogDebug("1c: дуг → стороны: {Count}", boxed);
         }
     }
 
@@ -367,13 +349,7 @@ internal static class PerimeterContour
             return;
         }
 
-        foreach (WallContourDroppedInfo info in dropped)
-        {
-            logger.LogDebug(
-                "Контур периметра: стена {ElementId} отброшена до сопряжения углов — {Reason}",
-                info.SourceId,
-                info.Reason);
-        }
+        logger.LogDebug("1c: отброшено до сопряжения углов: {Count}", dropped.Count);
     }
 
     private static void LogHangInfo(IReadOnlyList<WallContourHangInfo> hangs, ILogger? logger)
@@ -393,7 +369,7 @@ internal static class PerimeterContour
             if (info.NearestNonParallelSourceId == 0)
             {
                 logger.LogWarning(
-                    "Контур периметра: висящий {End} стены {ElementId} ({X:F0},{Y:F0}) мм — {Reject} — красная диагностика",
+                    "1c: висящий {End} стены {ElementId} ({X:F0},{Y:F0}) мм — {Reject}",
                     info.IsStartEnd ? "start" : "end",
                     info.SourceId,
                     UnitManager.FootToMm(info.EndPoint.X),
@@ -403,7 +379,7 @@ internal static class PerimeterContour
             }
 
             logger.LogWarning(
-                "Контур периметра: висящий {End} стены {ElementId} ({X:F0},{Y:F0}) мм, ближайшая непараллельная стена {NeighborId} на {Distance:F0} мм — {Reject} — красная диагностика",
+                "1c: висящий {End} стены {ElementId} ({X:F0},{Y:F0}) мм, ближ. {NeighborId} на {Distance:F0} мм — {Reject}",
                 info.IsStartEnd ? "start" : "end",
                 info.SourceId,
                 UnitManager.FootToMm(info.EndPoint.X),

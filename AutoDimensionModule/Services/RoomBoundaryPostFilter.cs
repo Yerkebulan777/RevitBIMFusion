@@ -55,28 +55,13 @@ public static class RoomBoundaryPostFilter
             if (segment.Segment.Length < _minMergedBoundaryLength)
             {
                 filteredShort++;
-                logger?.LogDebug(
-                    "Room {RoomNumber} ({RoomId}): сегмент {LengthMm:F0} мм < {MinMm} мм — short",
-                    segment.Room.Number,
-                    segment.Room.Id,
-                    UnitManager.FootToMm(segment.Segment.Length),
-                    DimensionThresholds.MinMergedBoundaryMm);
                 continue;
             }
 
             if (UnitManager.FootSqToMeterSq(segment.Room.Area) < DimensionThresholds.SmallRoomAreaM2
-                && TryFindMatchingOppositeSide(byBoundaryElement, segment) is { } twin)
+                && TryFindMatchingOppositeSide(byBoundaryElement, segment) is not null)
             {
                 filteredSharedSmall++;
-                logger?.LogDebug(
-                    "Room {RoomNumber} ({RoomId}): shared-стена {ElementId} в малом помещении, "
-                    + "длина {LengthMm:F0} ≈ {TwinLengthMm:F0} мм у Room {TwinRoomNumber} — sharedSmall",
-                    segment.Room.Number,
-                    segment.Room.Id,
-                    segment.BoundaryElementId,
-                    UnitManager.FootToMm(segment.Segment.Length),
-                    UnitManager.FootToMm(twin.Segment.Length),
-                    twin.Room.Number);
                 continue;
             }
 

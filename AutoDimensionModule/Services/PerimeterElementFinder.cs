@@ -39,7 +39,7 @@ public static class PerimeterElementFinder
     {
         if (!TryCollectGeometry(elements, out List<Footprint> footprints))
         {
-            logger?.LogInformation("Perimeter collector: 0 (no geometry collected)");
+            logger?.LogInformation("1: периметр: геометрия не собрана");
             return new PerimeterFindResult([], [], [], null);
         }
 
@@ -50,18 +50,17 @@ public static class PerimeterElementFinder
         HashSet<ElementId> candidates = flood.Candidates;
         List<Element> perimeter = [.. elements.Where(element => candidates.Contains(element.Id))];
         IReadOnlyList<WallContourSourceSegment> wallSegments = CollectWallContourSegments(footprints, candidates, flood.WallOutsideSides, grid);
-        IReadOnlyList<WallContourSourceSegment> columnAxisSegments = CollectColumnAxisSegments(elements, candidates, logger);
+        IReadOnlyList<WallContourSourceSegment> columnAxisSegments = CollectColumnAxisSegments(elements, candidates);
 
         // Merge коллинеарных участков перенесён в PerimeterContour — здесь только сырые оси.
         LogFloodGrid(grid, logger);
 
-        logger?.LogDebug(
-            "Perimeter classification: selected={Selected}, rejected={Rejected}, columnRejected={ColumnRejected}",
+        logger?.LogInformation(
+            "1: периметр: элементов {Elements}, выбрано {Selected}, отсеяно {Rejected}, колонн-отсеяно {ColumnRejected}",
+            perimeter.Count,
             candidates.Count,
             flood.Rejected,
             flood.ColumnRejected);
-
-        logger?.LogInformation("Perimeter collector: elements={Count}", perimeter.Count);
 
         return new PerimeterFindResult(perimeter, wallSegments, columnAxisSegments, grid);
     }
@@ -73,20 +72,19 @@ public static class PerimeterElementFinder
             return;
         }
 
-        (int outside, int free, int occupied, int total) = grid.CountCellStates();
+        (int outside, int free, int occupied, _) = grid.CountCellStates();
         int open = outside + free;
         double outsideOfOpenPercent = open > 0 ? 100.0 * outside / open : 0;
 
         logger.LogInformation(
-            "Flood grid: outside={Outside}, free={Free}, occupied={Occupied}, total={Total}, outside/open={OutsidePercent:F1}%",
+            "1: flood: снаружи {Outside}/{Open} ({OutsidePercent:F0}%), занято {Occupied}",
             outside,
-            free,
-            occupied,
-            total,
-            outsideOfOpenPercent);
+            open,
+            outsideOfOpenPercent,
+            occupied);
     }
 
-    /// <summary>DBG: стены без footprint или с нулевой осью не попадут в flood-классификатор.</summary>
+    /// <summary>DBG: сколько стен не попало в flood-классификатор (нет footprint или нулевая суммарная ось).</summary>
     private static void LogWallGeometryCoverage(IList<Element> elements, IReadOnlyList<Footprint> footprints, ILogger? logger)
     {
         if (logger is null)
@@ -94,26 +92,7 @@ public static class PerimeterElementFinder
             return;
         }
 
-        var axisLengthByWall = new Dictionary<ElementId, double>();
-
-        foreach (Footprint footprint in footprints)
-        {
-            if (footprint.Element is not Wall)
-            {
-                continue;
-            }
-
-            double dx = footprint.End.X - footprint.Start.X;
-            double dy = footprint.End.Y - footprint.Start.Y;
-            double axis = Math.Sqrt((dx * dx) + (dy * dy));
-
-            if (!axisLengthByWall.TryGetValue(footprint.Element.Id, out double total))
-            {
-                total = 0;
-            }
-
-            axisLengthByWall[footprint.Element.Id] = total + axis;
-        }
+        int skipped = 0;
 
         foreach (Element element in elements)
         {
@@ -122,24 +101,29 @@ public static class PerimeterElementFinder
                 continue;
             }
 
-            if (!axisLengthByWall.TryGetValue(wall.Id, out double axisLength))
+            double axis = 0;
+
+            foreach (Footprint footprint in footprints)
             {
-                string reason = wall.Location is LocationCurve
-                    ? "LocationCurve без сегментов тесселяции"
-                    : "нет LocationCurve";
-                logger.LogDebug(
-                    "Шаг 0/1: стена {ElementId} пропущена до flood ({Reason})",
-                    GetRawElementId(wall.Id),
-                    reason);
-                continue;
+                if (footprint.Element.Id != wall.Id)
+                {
+                    continue;
+                }
+
+                double dx = footprint.End.X - footprint.Start.X;
+                double dy = footprint.End.Y - footprint.Start.Y;
+                axis += Math.Sqrt((dx * dx) + (dy * dy));
             }
 
-            if (axisLength <= 1e-9)
+            if (axis <= 1e-9)
             {
-                logger.LogDebug(
-                    "Шаг 0/1: стена {ElementId} пропущена до flood (суммарная axis=0)",
-                    GetRawElementId(wall.Id));
+                skipped++;
             }
+        }
+
+        if (skipped > 0)
+        {
+            logger.LogDebug("1: до flood пропущено стен: {Count}", skipped);
         }
     }
 
@@ -264,7 +248,7 @@ public static class PerimeterElementFinder
                 if (plusExposed && minusExposed)
                 {
                     logger?.LogWarning(
-                        "Flood leak suspect: wall {ElementId} both sides outside (plus={Plus:F0} мм, minus={Minus:F0} мм, axis={Axis:F0} мм)",
+                        "1: flood-подозрение: стена {ElementId}: обе стороны наружу (p={Plus:F0} мм, m={Minus:F0} мм, ось={Axis:F0} мм)",
                         GetRawElementId(pair.Key),
                         UnitManager.FootToMm(facade.Plus),
                         UnitManager.FootToMm(facade.Minus),
@@ -274,34 +258,12 @@ public static class PerimeterElementFinder
             else
             {
                 rejected++;
-                LogFloodRejectedWall(pair.Key, facade, logger);
             }
         }
 
         int columnRejected = columnIds.Count(id => !candidates.Contains(id));
 
-        foreach (ElementId columnId in columnIds)
-        {
-            if (!candidates.Contains(columnId))
-            {
-                logger?.LogDebug("Flood rejected column {ElementId}: ни одна сторона BBox не прошла порог фасада", GetRawElementId(columnId));
-            }
-        }
-
         return new FloodClassificationResult(candidates, wallOutsideSides, rejected, columnRejected);
-    }
-
-    /// <summary>DBG-диагностика отсечённых стен: метрики plus/minus/axis и не пройденный порог.</summary>
-    private static void LogFloodRejectedWall(ElementId wallId, FacadeEvidence facade, ILogger? logger)
-    {
-        logger?.LogDebug(
-            "Flood rejected wall {ElementId}: plus={Plus:F0} мм, minus={Minus:F0} мм, axis={Axis:F0} мм, maxOutside={Outside:F0} мм, need≥{Need:F0} мм",
-            GetRawElementId(wallId),
-            UnitManager.FootToMm(facade.Plus),
-            UnitManager.FootToMm(facade.Minus),
-            UnitManager.FootToMm(facade.Axis),
-            UnitManager.FootToMm(Math.Max(facade.Plus, facade.Minus)),
-            UnitManager.FootToMm(Math.Min(_minFacadeLength, facade.Axis)));
     }
 
     /// <summary>Сторона смотрит наружу на длине порога; ось короче — целиком.</summary>
@@ -390,8 +352,7 @@ public static class PerimeterElementFinder
     /// <summary>Ось вытянутой периметральной колонны: aspect по XY-габаритам типа ≥ порога.</summary>
     private static IReadOnlyList<WallContourSourceSegment> CollectColumnAxisSegments(
         IList<Element> elements,
-        HashSet<ElementId> perimeterIds,
-        ILogger? logger)
+        HashSet<ElementId> perimeterIds)
     {
         var segments = new List<WallContourSourceSegment>();
         var extentsBySymbolId = new Dictionary<ElementId, SymbolPlanExtents?>();
@@ -407,11 +368,10 @@ public static class PerimeterElementFinder
             BoundingBoxXYZ? bbox = column.get_BoundingBox(null);
             if (bbox is null)
             {
-                logger?.LogDebug("Column axis skipped {ElementId}: BBox=null", GetRawElementId(column.Id));
                 continue;
             }
 
-            if (!TryBuildColumnOrientedPlanAxis(column, bbox, extentsBySymbolId, logger, out TopologyPoint start, out TopologyPoint end))
+            if (!TryBuildColumnOrientedPlanAxis(column, bbox, extentsBySymbolId, out TopologyPoint start, out TopologyPoint end))
             {
                 continue;
             }
@@ -431,7 +391,6 @@ public static class PerimeterElementFinder
         FamilyInstance column,
         BoundingBoxXYZ bbox,
         Dictionary<ElementId, SymbolPlanExtents?> extentsBySymbolId,
-        ILogger? logger,
         out TopologyPoint start,
         out TopologyPoint end)
     {
@@ -442,13 +401,11 @@ public static class PerimeterElementFinder
         if (new XYZ(transform.BasisX.X, transform.BasisX.Y, 0).GetLength() <= 1e-9
             || new XYZ(transform.BasisY.X, transform.BasisY.Y, 0).GetLength() <= 1e-9)
         {
-            LogColumnAxisSkip(column.Id, bbox, logger, reason: "degenerate transform");
             return false;
         }
 
         if (!TryGetCachedSymbolPlanExtents(column.Symbol, extentsBySymbolId, out SymbolPlanExtents extents))
         {
-            LogColumnAxisSkip(column.Id, bbox, logger, reason: "no symbol solid");
             return false;
         }
 
@@ -459,13 +416,11 @@ public static class PerimeterElementFinder
 
         if (minDim <= 1e-9)
         {
-            LogColumnAxisSkip(column.Id, bbox, logger, reason: "degenerate symbol extents");
             return false;
         }
 
         if (maxDim < minDim * DimensionThresholds.ColumnAxisMinAspectRatio)
         {
-            LogColumnAxisSkip(column.Id, bbox, logger, reason: "aspect", maxDim, minDim);
             return false;
         }
 
@@ -594,43 +549,6 @@ public static class PerimeterElementFinder
             maxY = Math.Max(maxY, symbolPoint.Y);
             any = true;
         }
-    }
-
-    private static void LogColumnAxisSkip(
-        ElementId columnId,
-        BoundingBoxXYZ bbox,
-        ILogger? logger,
-        string reason,
-        double maxDim = 0,
-        double minDim = 0)
-    {
-        if (logger is null)
-        {
-            return;
-        }
-
-        double aabbMax = UnitManager.FootToMm(Math.Max(bbox.Max.X - bbox.Min.X, bbox.Max.Y - bbox.Min.Y));
-        double aabbMin = UnitManager.FootToMm(Math.Min(bbox.Max.X - bbox.Min.X, bbox.Max.Y - bbox.Min.Y));
-
-        if (reason == "aspect")
-        {
-            logger.LogDebug(
-                "Column axis skipped {ElementId}: aspect {Max:F0}/{Min:F0} мм < ratio {Ratio} (AABB {AabbMax:F0}×{AabbMin:F0} мм)",
-                GetRawElementId(columnId),
-                UnitManager.FootToMm(maxDim),
-                UnitManager.FootToMm(minDim),
-                DimensionThresholds.ColumnAxisMinAspectRatio,
-                aabbMax,
-                aabbMin);
-            return;
-        }
-
-        logger.LogDebug(
-            "Column axis skipped {ElementId}: {Reason} (AABB {AabbMax:F0}×{AabbMin:F0} мм)",
-            GetRawElementId(columnId),
-            reason,
-            aabbMax,
-            aabbMin);
     }
 
     private static bool TryCollectGeometry(IList<Element> elements, out List<Footprint> footprints)

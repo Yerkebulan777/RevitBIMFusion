@@ -20,7 +20,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
     {
         Document doc = view.Document;
 
-        logger.LogInformation("=== Auto Dimension: {View}, level={Level} ===", view.Name, view.GenLevel?.Name);
+        logger.LogInformation("=== AutoDimension: {View} ({Level}) ===", view.Name, view.GenLevel?.Name);
 
         GeometryHelper.ClearRoomPolygonCache();
 
@@ -51,14 +51,10 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
             logger))
         {
             logger.LogInformation(
-                "=== Auto Dimension debug: периметр={Perimeter}, комнаты={Room} ===",
+                "== Итог: периметр {Perimeter}, комнаты {Room} ==",
                 perimeterDrawn,
                 roomDrawn);
         }
-
-        logger.LogDebug(
-            "Выделение периметра: id={Ids}",
-            string.Join(", ", perimeter.Select(e => e.Id.ToString())));
 
         GeometryHelper.LogRoomSideNormalSummary(logger);
 

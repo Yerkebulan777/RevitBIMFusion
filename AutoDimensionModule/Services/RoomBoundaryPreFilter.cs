@@ -54,14 +54,12 @@ public static class RoomBoundaryPreFilter
             if (categoryId == _roomSeparationCategoryId)
             {
                 separation++;
-                logger?.LogDebug("Room {RoomNumber} ({RoomId}): линия разделения — отсеяна pre-merge", segment.Room.Number, segment.Room.Id);
                 continue;
             }
 
             if (categoryId == _structuralColumnCategoryId)
             {
                 column++;
-                logger?.LogDebug("Room {RoomNumber} ({RoomId}): граница колонны {ElementId} — отсеяна pre-merge", segment.Room.Number, segment.Room.Id, segment.BoundaryElementId);
                 continue;
             }
 
@@ -70,34 +68,24 @@ public static class RoomBoundaryPreFilter
                 if (wall.WallType?.Kind == WallKind.Curtain)
                 {
                     curtain++;
-                    logger?.LogDebug("Room {RoomNumber} ({RoomId}): витраж {WallId} (WallKind.Curtain) — отсеян pre-merge", segment.Room.Number, segment.Room.Id, wall.Id);
                     continue;
                 }
 
                 if (wall.IsHidden(view))
                 {
                     hidden++;
-                    logger?.LogDebug("Room {RoomNumber} ({RoomId}): скрытая стена {WallId} — отсеяна pre-merge", segment.Room.Number, segment.Room.Id, wall.Id);
                     continue;
                 }
 
                 if (UnitManager.FootToWholeMm(wall.Width) < DimensionThresholds.RoomBoundingWallMinWidthMm)
                 {
                     thin++;
-                    logger?.LogDebug(
-                        "Room {RoomNumber} ({RoomId}): тонкая стена {WallId} {WidthMm} мм < {MinMm} мм — отсеяна pre-merge",
-                        segment.Room.Number,
-                        segment.Room.Id,
-                        wall.Id,
-                        UnitManager.FootToWholeMm(wall.Width),
-                        DimensionThresholds.RoomBoundingWallMinWidthMm);
                     continue;
                 }
 
                 if (WallModelGroupHelper.IsTemporaryStructureWall(wall))
                 {
                     temporary++;
-                    logger?.LogDebug("Room {RoomNumber} ({RoomId}): временная конструкция {WallId} — отсеяна pre-merge", segment.Room.Number, segment.Room.Id, wall.Id);
                     continue;
                 }
             }

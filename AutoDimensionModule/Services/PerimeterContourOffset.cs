@@ -25,9 +25,8 @@ internal static class PerimeterContourOffset
         int offsetCount = 0;
         int fallbackCount = 0;
 
-        for (int index = 0; index < contourLines.Count; index++)
+        foreach (Line source in contourLines)
         {
-            Line source = contourLines[index];
             double signedDistance = ResolveOutwardSign(source, offsetDistance, normal, centroid, floodGrid);
 
             Line working = source;
@@ -39,18 +38,15 @@ internal static class PerimeterContourOffset
             else
             {
                 fallbackCount++;
-                logger?.LogWarning(
-                    "Контур offset: CreateOffset стороны {Index} не дал Line — используется исходная",
-                    index);
             }
 
             result.Add(working);
         }
 
         logger?.LogInformation(
-            "Шаг 1c offset: сторон={Sides}, офсетнуто={OffsetCount}, fallback={FallbackCount}, dist={DistanceMm} мм",
-            contourLines.Count,
+            "1c: offset {OffsetCount}/{Sides} сторон, fallback {FallbackCount}, dist {DistanceMm} мм",
             offsetCount,
+            contourLines.Count,
             fallbackCount,
             DimensionThresholds.PerimeterOffsetMm);
 

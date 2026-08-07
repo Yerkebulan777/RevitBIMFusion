@@ -28,7 +28,6 @@ public static class RoomBoundingFilter
 
                 if (WallModelGroupHelper.IsCurtainWall(wall))
                 {
-                    LogWall(logger, wall, null, "витраж (группа модели «Витражи») — не трогаем (skip)");
                     curtain++;
                     continue;
                 }
@@ -36,7 +35,6 @@ public static class RoomBoundingFilter
                 // Изменение члена группы вне Edit Group → Revit предлагает Ungroup.
                 if (wall.GroupId != ElementId.InvalidElementId)
                 {
-                    LogWall(logger, wall, null, "в Model Group — не трогаем (иначе Ungroup) (skip)");
                     grouped++;
                     continue;
                 }
@@ -44,7 +42,6 @@ public static class RoomBoundingFilter
                 Parameter? param = wall.get_Parameter(BuiltInParameter.WALL_ATTR_ROOM_BOUNDING);
                 if (param is null)
                 {
-                    LogWall(logger, wall, null, "нет параметра WALL_ATTR_ROOM_BOUNDING (skip)");
                     continue;
                 }
 
@@ -57,25 +54,11 @@ public static class RoomBoundingFilter
                 {
                     enable = true;
                     insulation++;
-                    LogWall(logger, wall, widthMm, "утеплитель — Room Bounding on");
                 }
                 else if (widthMm >= DimensionThresholds.RoomBoundingWallOnMinWidthMm)
                 {
                     enable = true;
                     thick++;
-                    LogWall(
-                        logger,
-                        wall,
-                        widthMm,
-                        $"толстая (≥ {DimensionThresholds.RoomBoundingWallOnMinWidthMm:F0} мм) — Room Bounding on");
-                }
-                else
-                {
-                    LogWall(
-                        logger,
-                        wall,
-                        widthMm,
-                        $"тонкая (< {DimensionThresholds.RoomBoundingWallOnMinWidthMm:F0} мм) — не трогаем (skip)");
                 }
 
                 if (enable && param.Set(1))
@@ -91,25 +74,12 @@ public static class RoomBoundingFilter
         }, logger);
 
         logger?.LogInformation(
-            "Шаг 1.5: Room Bounding — включено {Changed} (толстых {Thick} ≥ {OnMm} мм, утеплитель {Insulation}); " +
-            "выключение не выполняется; витражей {Curtain} (skip), в группах {Grouped} (skip)",
+            "1.5: RB включено {Changed}: толстых {Thick}, утеплитель {Insulation}, витражей {Curtain}, в группах {Grouped}",
             changed,
             thick,
-            DimensionThresholds.RoomBoundingWallOnMinWidthMm,
             insulation,
             curtain,
             grouped);
     }
 
-    /// <summary>DBG-лог стены: id, kind, ширина в целых мм (у витражей не читается), группа и действие.</summary>
-    private static void LogWall(ILogger? logger, Wall wall, double? widthMm, string action)
-    {
-        logger?.LogDebug(
-            "Шаг 1.5: стена {Id}: kind={Kind}, ширина {WidthMm} мм, группа {GroupId} — {Action}",
-            wall.Id,
-            wall.WallType?.Kind,
-            widthMm?.ToString("F0", System.Globalization.CultureInfo.InvariantCulture) ?? "-",
-            wall.GroupId,
-            action);
-    }
 }

@@ -53,8 +53,11 @@ public static class DimensionThresholds
 
     // ── Finish-контур помещений + merge ──────────────────────────────────────────────
 
-    /// <summary>Merge finish-границ внутри комнаты: max Δperp и max gap вдоль оси.</summary>
+    /// <summary>Merge finish-границ внутри комнаты: max Δperp.</summary>
     public const double FinishBoundaryMergeMm = 300.0;
+
+    /// <summary>Merge finish-границ: max gap вдоль оси — мост через стену, отсеянную pre-filter (тонкая/временная/витраж/колонна/разделитель).</summary>
+    public const double FinishBoundaryMergeGapMm = 1000.0;
 
     /// <summary>Допуск сопоставления IFC-кривой и BoundarySegment по ElementId.</summary>
     public const double ElementMatchToleranceMm = 300.0;

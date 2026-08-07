@@ -13,7 +13,9 @@
 		<LaunchRevit>true</LaunchRevit>
         <DeployAddin>true</DeployAddin>
         <DeployRevitAddin>true</DeployRevitAddin>
-        <StartArguments>/language ENG</StartArguments>
+        <!-- Язык UI = язык рабочего Revit (RUS): поиск параметров по имени («Группа модели»)
+             локализован, /language ENG делал отладку непохожей на production. -->
+        <StartArguments>/language RUS</StartArguments>
     </PropertyGroup>
 
     <!-- NuGet package references -->
