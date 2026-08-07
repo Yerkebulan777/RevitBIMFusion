@@ -61,8 +61,7 @@ public static class RoomLineMerger
 
         foreach (RoomLine member in group.Payloads)
         {
-            yield return new MergeableLineSegment<RoomLine>(
-                member.Segments[0].Segment, group.Direction, group.Perpendicular, member.AlongMin, member.AlongMax, perpOffset, member);
+            yield return new MergeableLineSegment<RoomLine>(member.Segments[0].Segment, group.Direction, group.Perpendicular, member.AlongMin, member.AlongMax, perpOffset, member);
         }
     }
 
