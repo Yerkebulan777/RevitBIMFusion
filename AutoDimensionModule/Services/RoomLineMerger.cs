@@ -68,8 +68,7 @@ public static class RoomLineMerger
 
     // Самый длинный исходный (ещё не смерженный) сегмент группы — представитель для offset (9.2)
     // и для итоговой линии (Rooms[0]/Dominant); один расчёт вместо трёх (RoomLineMerger x2 + RoomBoundaryFilter).
-    private static RoomLine Dominant(MergedLineGroup<RoomLine> group) =>
-        group.Payloads.OrderByDescending(static p => p.AlongMax - p.AlongMin).First();
+    private static RoomLine Dominant(MergedLineGroup<RoomLine> group) => group.Payloads.OrderByDescending(static p => p.AlongMax - p.AlongMin).First();
 
     // Offset группы: база + поправки по таблице DimensionThresholds.ResolveRoomOffsetMm, площадь —
     // по комнате доминанты, длина — по объединённому AlongMin..AlongMax.
