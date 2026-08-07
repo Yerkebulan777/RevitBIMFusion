@@ -26,8 +26,8 @@ public static class RoomLineMerger
         }
 
         List<MergeableLineSegment<RoomLine>> mergeable = [.. rawLines.Select(BuildInitialSegment)];
-        List<MergedLineGroup<RoomLine>> groups = ParallelLineMerger.Merge(
-            mergeable, DimensionThresholds.FinishBoundaryMergeMm, DimensionThresholds.FinishBoundaryMergeGapMm);
+
+        List<MergedLineGroup<RoomLine>> groups = ParallelLineMerger.Merge(mergeable, DimensionThresholds.FinishBoundaryMergeMm, DimensionThresholds.FinishBoundaryMergeGapMm);
 
         // Фикс-пойнт: члены уже смерженной группы всегда получают один и тот же пересчитанный offset,
         // поэтому следующий проход может только объединять группы дальше (никогда не разделять) —
@@ -36,8 +36,7 @@ public static class RoomLineMerger
         {
             mergeable = [.. groups.SelectMany(RebuildGroupSegments)];
 
-            List<MergedLineGroup<RoomLine>> nextGroups = ParallelLineMerger.Merge(
-                mergeable, DimensionThresholds.FinishBoundaryMergeMm, DimensionThresholds.FinishBoundaryMergeGapMm);
+            List<MergedLineGroup<RoomLine>> nextGroups = ParallelLineMerger.Merge(mergeable, DimensionThresholds.FinishBoundaryMergeMm, DimensionThresholds.FinishBoundaryMergeGapMm);
 
             bool stable = nextGroups.Count == groups.Count;
             groups = nextGroups;
@@ -53,8 +52,7 @@ public static class RoomLineMerger
         return [.. groups.Select(BuildRoomLine)];
     }
 
-    private static MergeableLineSegment<RoomLine> BuildInitialSegment(RoomLine line) =>
-        new(line.Segments[0].Segment, line.Direction, line.InwardNormal, line.AlongMin, line.AlongMax, line.MergedPerpOffset, line);
+    private static MergeableLineSegment<RoomLine> BuildInitialSegment(RoomLine line) => new(line.Segments[0].Segment, line.Direction, line.InwardNormal, line.AlongMin, line.AlongMax, line.MergedPerpOffset, line);
 
     // Один проход пересчёта: все члены группы получают заново рассчитанный (по объединённой длине) offset.
     private static IEnumerable<MergeableLineSegment<RoomLine>> RebuildGroupSegments(MergedLineGroup<RoomLine> group)
