@@ -1,4 +1,3 @@
-using GeometryUtils;
 using Xunit;
 
 namespace GeometryUtils.Tests;
@@ -132,7 +131,7 @@ public sealed class WallContourRayCloserTests
         List<WallContourSourceSegment> segments =
         [
             Seg(1, 0, 0, 10000, 0, 1, 0),
-            Seg(2, 1000, 1000 * angle * 0.1, 2000, 2000 * angle * 0.1 + 1000 * angle, 1, angle),
+            Seg(2, 1000, 1000 * angle * 0.1, 2000, (2000 * angle * 0.1) + (1000 * angle), 1, angle),
             // ещё две оси, чтобы пройти порог «≥ 3»
             Seg(3, 0, -3000, 0, 0, 0, 1),
             Seg(4, 10000, 0, 10000, -3000, 0, -1)
@@ -212,7 +211,7 @@ public sealed class WallContourRayCloserTests
     [Fact]
     public void Close_NullSegments_Throws()
     {
-        Assert.Throws<ArgumentNullException>(() =>
+        _ = Assert.Throws<ArgumentNullException>(() =>
             WallContourRayCloser.Close(
                 null!, MaxExtension, NaturalGap, Tolerance, MinTurnSin, MaxParallelStubSin, MaxParallelStubPerp));
     }
@@ -343,10 +342,10 @@ public sealed class WallContourRayCloserTests
             segments, MaxExtension, NaturalGap, Tolerance, MinTurnSin, MaxParallelStubSin, MaxParallelStubPerp);
 
         // Conjugacy приняла mid: не interior spur, не T-drop; один угол на ось → Hang.
-        Assert.DoesNotContain(result.Dropped, d => d.SourceId == 1 || d.SourceId == 2);
+        Assert.DoesNotContain(result.Dropped, d => d.SourceId is 1 or 2);
         Assert.Contains(result.Hangs, h => h.SourceId == 1);
         Assert.Contains(result.Hangs, h => h.SourceId == 2);
-        Assert.DoesNotContain(result.Edges, e => e.SourceId == 1 || e.SourceId == 2);
+        Assert.DoesNotContain(result.Edges, e => e.SourceId is 1 or 2);
     }
 
     /// <summary>
@@ -430,7 +429,7 @@ public sealed class WallContourRayCloserTests
 
         WallContourHangInfo? hang = result.Hangs.FirstOrDefault(h => h.SourceId == 2 && !h.IsStartEnd);
         Assert.NotNull(hang);
-        Assert.NotEqual(WallContourHangRejectKind.ValidButUnassigned, hang!.RejectKind);
+        Assert.NotEqual(WallContourHangRejectKind.ValidButUnassigned, hang.RejectKind);
     }
 
     /// <summary>
@@ -532,6 +531,6 @@ public sealed class WallContourRayCloserTests
     private static TopologyPoint ProjectOnAxis(TopologyPoint start, TopologyPoint direction, TopologyPoint point)
     {
         TopologyPoint unit = direction / direction.Length;
-        return start + unit * (point - start).Dot(unit);
+        return start + (unit * (point - start).Dot(unit));
     }
 }

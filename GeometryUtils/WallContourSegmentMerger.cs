@@ -88,7 +88,7 @@ public static class WallContourSegmentMerger
 
         // Группировка от опорной стены (не транзитом): стена входит в слой, только если Δperp
         // к опорной ≤ порога. Это не даёт «лесенке» из транзитно близких параллельных стен слипаться.
-        var taken = new bool[oriented.Count];
+        bool[] taken = new bool[oriented.Count];
         oriented.Sort(CompareByTStart);
 
         for (int anchorIndex = 0; anchorIndex < oriented.Count; anchorIndex++)
@@ -199,12 +199,9 @@ public static class WallContourSegmentMerger
         // Нормализуем и поворачиваем так, чтобы первая ненулевая компонента была ≥ 0.
         TopologyPoint normalized = direction.Normalize();
 
-        if (Math.Abs(normalized.X) > 1e-9)
-        {
-            return normalized.X < 0 ? normalized.Negate() : normalized;
-        }
-
-        return normalized.Y < 0 ? normalized.Negate() : normalized;
+        return Math.Abs(normalized.X) > 1e-9
+            ? normalized.X < 0 ? normalized.Negate() : normalized
+            : normalized.Y < 0 ? normalized.Negate() : normalized;
     }
 
     private sealed record LayeredSegment(

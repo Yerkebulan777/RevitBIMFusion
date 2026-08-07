@@ -140,12 +140,9 @@ public static class DimensionThresholds
     /// <summary>Gap cross-room merge по длине большей линии: > 5000 мм → 1500; > 3000 мм → 1000; иначе 500.</summary>
     public static double ResolveCrossMergeGapMm(double longestLineMm)
     {
-        if (longestLineMm > RoomCrossMergeVeryLongLineMm)
-        {
-            return RoomCrossMergeGapVeryLongMm;
-        }
-
-        return longestLineMm > RoomCrossMergeLongLineMm
+        return longestLineMm > RoomCrossMergeVeryLongLineMm
+            ? RoomCrossMergeGapVeryLongMm
+            : longestLineMm > RoomCrossMergeLongLineMm
             ? RoomCrossMergeGapLongMm
             : RoomCrossMergeGapMm;
     }
@@ -158,28 +155,13 @@ public static class DimensionThresholds
             : RoomOffsetBaseLeftOrAboveMm;
 
         // Ровно одна поправка по else-if цепочке: площадь приоритетнее длины.
-        double stepDeltaMm;
-
-        if (roomAreaM2 < RoomOffsetSmallAreaM2)
-        {
-            stepDeltaMm = RoomOffsetSmallMm;
-        }
-        else if (roomAreaM2 > RoomOffsetMediumAreaM2)
-        {
-            stepDeltaMm = RoomOffsetLargeMm;
-        }
-        else if (faceLengthMm > RoomOffsetLongLineLengthMm)
-        {
-            stepDeltaMm = RoomOffsetLongLineDeltaMm;
-        }
-        else if (faceLengthMm < RoomOffsetShortLineLengthMm)
-        {
-            stepDeltaMm = RoomOffsetShortLineDeltaMm;
-        }
-        else
-        {
-            stepDeltaMm = RoomOffsetMediumDeltaMm;
-        }
+        double stepDeltaMm = roomAreaM2 < RoomOffsetSmallAreaM2
+            ? RoomOffsetSmallMm
+            : roomAreaM2 > RoomOffsetMediumAreaM2
+                ? RoomOffsetLargeMm
+                : faceLengthMm > RoomOffsetLongLineLengthMm
+                ? RoomOffsetLongLineDeltaMm
+                : faceLengthMm < RoomOffsetShortLineLengthMm ? RoomOffsetShortLineDeltaMm : RoomOffsetMediumDeltaMm;
 
         return baseOffsetMm + stepDeltaMm;
     }

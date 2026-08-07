@@ -130,7 +130,7 @@ internal static class PerimeterContour
                 .Select(edge => edge.SourceId));
         if (preferredStartIds.Count == 0)
         {
-            preferredStartIds = new HashSet<long>(stitchSources.Select(source => source.SourceId));
+            preferredStartIds = [.. stitchSources.Select(source => source.SourceId)];
         }
 
         WallContourBuildResult? stitched = WallContourTipStitcher.TryStitch(
@@ -216,12 +216,7 @@ internal static class PerimeterContour
         TopologyPoint delta = edge.End - edge.Start;
         double length = delta.Length;
 
-        if (length <= GeometryTolerance)
-        {
-            return false;
-        }
-
-        return Math.Abs(edge.WallDirection.Cross(delta)) <= Thresholds.ParallelMaxSin * length;
+        return length > GeometryTolerance && Math.Abs(edge.WallDirection.Cross(delta)) <= Thresholds.ParallelMaxSin * length;
     }
 
     private static List<Line> ToRevitHangLines(

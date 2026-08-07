@@ -1,4 +1,3 @@
-using GeometryUtils;
 using Xunit;
 
 namespace GeometryUtils.Tests;
@@ -7,10 +6,7 @@ namespace GeometryUtils.Tests;
 public sealed class TopologyPointTests
 {
     [Fact]
-    public void Length_PythagoreanVector_Correct()
-    {
-        Assert.Equal(5.0, new TopologyPoint(3, 4).Length, 9);
-    }
+    public void Length_PythagoreanVector_Correct() => Assert.Equal(5.0, new TopologyPoint(3, 4).Length, 9);
 
     [Fact]
     public void Normalize_UnitVector_ReturnsSame()
@@ -29,16 +25,10 @@ public sealed class TopologyPointTests
     }
 
     [Fact]
-    public void Dot_PerpendicularVectors_IsZero()
-    {
-        Assert.Equal(0.0, new TopologyPoint(1, 0).Dot(new TopologyPoint(0, 1)), 9);
-    }
+    public void Dot_PerpendicularVectors_IsZero() => Assert.Equal(0.0, new TopologyPoint(1, 0).Dot(new TopologyPoint(0, 1)), 9);
 
     [Fact]
-    public void Cross_PerpendicularUnitVectors_IsOne()
-    {
-        Assert.Equal(1.0, new TopologyPoint(1, 0).Cross(new TopologyPoint(0, 1)), 9);
-    }
+    public void Cross_PerpendicularUnitVectors_IsOne() => Assert.Equal(1.0, new TopologyPoint(1, 0).Cross(new TopologyPoint(0, 1)), 9);
 
     [Fact]
     public void Operators_AddSubtractScalar_Correct()
@@ -69,8 +59,5 @@ public sealed class TopologyPointTests
     }
 
     [Fact]
-    public void DistanceTo_TwoPoints_Correct()
-    {
-        Assert.Equal(5.0, new TopologyPoint(0, 0).DistanceTo(new TopologyPoint(3, 4)), 9);
-    }
+    public void DistanceTo_TwoPoints_Correct() => Assert.Equal(5.0, new TopologyPoint(0, 0).DistanceTo(new TopologyPoint(3, 4)), 9);
 }

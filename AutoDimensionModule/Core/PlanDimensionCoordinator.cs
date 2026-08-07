@@ -1,6 +1,5 @@
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Architecture;
-using Autodesk.Revit.UI;
 using AutoDimensionModule.Models;
 using AutoDimensionModule.Services;
 using Microsoft.Extensions.Logging;

@@ -414,7 +414,7 @@ public sealed class GridFloodFill
         XYZ segment = end - start;
         bool checkPlus = sideSign >= 0;
         bool checkMinus = sideSign <= 0;
-        var outside = new bool[samples];
+        bool[] outside = new bool[samples];
 
         for (int index = 0; index < samples; index++)
         {

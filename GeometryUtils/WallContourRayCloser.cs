@@ -121,10 +121,10 @@ public static class WallContourRayCloser
         double minTurnSin)
     {
         int count = segments.Count;
-        var startParam = new double?[count];
-        var endParam = new double?[count];
-        var startDistance = new double[count];
-        var endDistance = new double[count];
+        double?[] startParam = new double?[count];
+        double?[] endParam = new double?[count];
+        double[] startDistance = new double[count];
+        double[] endDistance = new double[count];
 
         for (int index = 0; index < count; index++)
         {
@@ -262,8 +262,8 @@ public static class WallContourRayCloser
                 continue;
             }
 
-            matched.Add(tipA);
-            matched.Add(tipB);
+            _ = matched.Add(tipA);
+            _ = matched.Add(tipB);
 
             (int segA, bool isStartA, TopologyPoint pointA) = tips[tipA];
             (int segB, bool isStartB, TopologyPoint pointB) = tips[tipB];

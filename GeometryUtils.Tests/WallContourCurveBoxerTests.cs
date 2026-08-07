@@ -1,4 +1,3 @@
-using GeometryUtils;
 using Xunit;
 
 namespace GeometryUtils.Tests;

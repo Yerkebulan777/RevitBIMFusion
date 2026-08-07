@@ -215,12 +215,7 @@ public static class ParallelLineMerger
         // стороны почти симметричны относительно нуля координат, и тогда merge склеивает
         // противоположные стены независимо от реального расстояния между ними (комната 807: стены
         // в 2325 мм друг от друга дали |Δ| ≈ 175 мм и потеряли одну линию грани).
-        if (left.Perpendicular.DotProduct(right.Perpendicular) <= 0)
-        {
-            return false;
-        }
-
-        return SegmentMergePredicate.WithinPerpGap(left.PerpOffset, right.PerpOffset, parallelOffsetThreshold)
+        return left.Perpendicular.DotProduct(right.Perpendicular) > 0 && SegmentMergePredicate.WithinPerpGap(left.PerpOffset, right.PerpOffset, parallelOffsetThreshold)
             && SegmentMergePredicate.AlongConnected(left.AlongMin, left.AlongMax, right.AlongMin, right.AlongMax, collinearGapThreshold)
             && (canMergeExtra?.Invoke(left, right) ?? true);
     }

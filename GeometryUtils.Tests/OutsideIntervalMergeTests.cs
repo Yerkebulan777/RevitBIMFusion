@@ -1,4 +1,3 @@
-using GeometryUtils;
 using Xunit;
 
 namespace GeometryUtils.Tests;
@@ -19,7 +18,7 @@ public sealed class OutsideIntervalMergeTests
 
         IReadOnlyList<(double From, double To)> intervals = OutsideIntervalMerge.FromRuns(samples, length: 6000.0);
 
-        Assert.Single(intervals);
+        _ = Assert.Single(intervals);
         Assert.Equal(0, intervals[0].From, 9);
         Assert.Equal(6000, intervals[0].To, 9);
     }
@@ -61,7 +60,7 @@ public sealed class OutsideIntervalMergeTests
 
         IReadOnlyList<(double From, double To)> intervals = OutsideIntervalMerge.FromRuns(samples, length: 3000.0);
 
-        Assert.Single(intervals);
+        _ = Assert.Single(intervals);
         Assert.Equal(2000, intervals[0].From, 9);
         Assert.Equal(3000, intervals[0].To, 9);
     }

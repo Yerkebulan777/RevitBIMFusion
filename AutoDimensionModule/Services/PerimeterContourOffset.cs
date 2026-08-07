@@ -97,19 +97,13 @@ internal static class PerimeterContourOffset
         var midPlanar = new TopologyPoint(mid.X, mid.Y);
         double baseDist = midPlanar.DistanceTo(centroid);
 
-        if (TryOffsetLine(sample, distance, normal, out Line? positive) && positive is not null
-            && new TopologyPoint(Midpoint(positive).X, Midpoint(positive).Y).DistanceTo(centroid) > baseDist)
-        {
-            return distance;
-        }
-
-        if (TryOffsetLine(sample, -distance, normal, out Line? negative) && negative is not null
-            && new TopologyPoint(Midpoint(negative).X, Midpoint(negative).Y).DistanceTo(centroid) > baseDist)
-        {
-            return -distance;
-        }
-
-        return distance;
+        return TryOffsetLine(sample, distance, normal, out Line? positive) && positive is not null
+            && new TopologyPoint(Midpoint(positive).X, Midpoint(positive).Y).DistanceTo(centroid) > baseDist
+            ? distance
+            : TryOffsetLine(sample, -distance, normal, out Line? negative) && negative is not null
+            && new TopologyPoint(Midpoint(negative).X, Midpoint(negative).Y).DistanceTo(centroid) > baseDist
+            ? -distance
+            : distance;
     }
 
     private static bool TryOffsetLine(Line line, double signedDistance, XYZ normal, out Line? offsetLine)

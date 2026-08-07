@@ -139,12 +139,7 @@ public static class PlanarMath
     {
         double parameter = (point - segmentStart).Dot(segmentDirection);
 
-        if (parameter <= tolerance || parameter >= length - tolerance)
-        {
-            return false;
-        }
-
-        return DistanceToLine(point, segmentStart, segmentDirection) <= tolerance;
+        return parameter > tolerance && parameter < length - tolerance && DistanceToLine(point, segmentStart, segmentDirection) <= tolerance;
     }
 
     /// <summary>
@@ -167,12 +162,7 @@ public static class PlanarMath
 
         double parameter = (point - segmentStart).Dot(segmentDirection);
 
-        if (parameter < -alongExtension || parameter > length + alongExtension)
-        {
-            return false;
-        }
-
-        return DistanceToLine(point, segmentStart, segmentDirection) <= perpTolerance;
+        return parameter >= -alongExtension && parameter <= length + alongExtension && DistanceToLine(point, segmentStart, segmentDirection) <= perpTolerance;
     }
 
     /// <summary>
@@ -255,7 +245,7 @@ public static class PlanarMath
             return [];
         }
 
-        var links = new int[count * 2];
+        int[] links = new int[count * 2];
         for (int index = 0; index < links.Length; index++)
         {
             links[index] = -1;
@@ -263,7 +253,7 @@ public static class PlanarMath
 
         MatchNearestEndpoints(segments, links, maxEndpointGap);
 
-        var visited = new bool[count];
+        bool[] visited = new bool[count];
         var components = new List<List<ContiguousSegmentPlacement>>();
 
         for (int startIndex = 0; startIndex < count; startIndex++)
@@ -302,7 +292,7 @@ public static class PlanarMath
 
         candidates.Sort(static (left, right) => left.Distance.CompareTo(right.Distance));
 
-        var used = new bool[count * 2];
+        bool[] used = new bool[count * 2];
         foreach (EndpointPair candidate in candidates)
         {
             if (candidate.Distance > maxEndpointGap || used[candidate.Left] || used[candidate.Right])

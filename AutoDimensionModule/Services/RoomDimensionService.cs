@@ -1,5 +1,4 @@
 using Autodesk.Revit.DB;
-using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;

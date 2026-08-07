@@ -120,17 +120,13 @@ public static class WallContourCurveBoxer
         bool cornerShaped = Math.Abs(startTangent.Cross(endTangent)) >= minTurnSin
             && startTangent.Dot(endTangent) >= 0;
 
-        if (cornerShaped
-            && TryTangentCorner(chordStart, startTangent, chordEnd, endTangent, tolerance, out TopologyPoint corner))
-        {
-            return
-            [
+        return cornerShaped
+            && TryTangentCorner(chordStart, startTangent, chordEnd, endTangent, tolerance, out TopologyPoint corner)
+            ? [
                 new WallContourSourceSegment(sourceId, chordStart, corner, startTangent),
                 new WallContourSourceSegment(sourceId, corner, chordEnd, endTangent)
-            ];
-        }
-
-        return BoxShallowArc(sourceId, run, chordStart, chordEnd, chord / chordLength, maxBulge);
+            ]
+            : BoxShallowArc(sourceId, run, chordStart, chordEnd, chord / chordLength, maxBulge);
     }
 
     private static bool TryDirection(WallContourSourceSegment segment, double tolerance, out TopologyPoint direction)

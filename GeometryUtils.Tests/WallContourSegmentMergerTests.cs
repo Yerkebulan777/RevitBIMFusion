@@ -1,4 +1,3 @@
-using GeometryUtils;
 using Xunit;
 
 namespace GeometryUtils.Tests;
@@ -33,7 +32,7 @@ public sealed class WallContourSegmentMergerTests
         IReadOnlyList<WallContourSourceSegment> result = WallContourSegmentMerger.MergeCollinearOverlapping(
             segments, MaxPerpGap, MaxAxialGap, Tolerance);
 
-        var merged = Assert.Single(result);
+        WallContourSourceSegment merged = Assert.Single(result);
         Assert.Equal(2000, merged.End.X, 6);
         Assert.Equal(0, merged.Start.X, 6);
     }
@@ -86,7 +85,7 @@ public sealed class WallContourSegmentMergerTests
         IReadOnlyList<WallContourSourceSegment> result = WallContourSegmentMerger.MergeCollinearOverlapping(
             segments, MaxPerpGap, MaxAxialGap, Tolerance);
 
-        var merged = Assert.Single(result);
+        WallContourSourceSegment merged = Assert.Single(result);
         // Общий охват по Y: от 0 до 1200 (зазор 200 внутри).
         double yMin = Math.Min(merged.Start.Y, merged.End.Y);
         double yMax = Math.Max(merged.Start.Y, merged.End.Y);
@@ -103,7 +102,7 @@ public sealed class WallContourSegmentMergerTests
         IReadOnlyList<WallContourSourceSegment> result = WallContourSegmentMerger.MergeCollinearOverlapping(
             segments, MaxPerpGap, MaxAxialGap, Tolerance);
 
-        var single = Assert.Single(result);
+        WallContourSourceSegment single = Assert.Single(result);
         Assert.Equal(1L, single.SourceId);
     }
 
@@ -121,7 +120,7 @@ public sealed class WallContourSegmentMergerTests
     [Fact]
     public void Merge_NullSegments_Throws()
     {
-        Assert.Throws<ArgumentNullException>(() =>
+        _ = Assert.Throws<ArgumentNullException>(() =>
             WallContourSegmentMerger.MergeCollinearOverlapping(null!, MaxPerpGap, MaxAxialGap, Tolerance));
     }
 

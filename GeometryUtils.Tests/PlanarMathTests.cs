@@ -1,4 +1,3 @@
-using GeometryUtils;
 using Xunit;
 
 namespace GeometryUtils.Tests;
@@ -29,7 +28,7 @@ public sealed class PlanarMathTests
             new TopologyPoint(5, -2), new TopologyPoint(0, 1),
             Tolerance);
 
-        Assert.NotNull(hit);
+        _ = Assert.NotNull(hit);
         Assert.Equal(5.0, hit.Value.X, 9);
         Assert.Equal(0.0, hit.Value.Y, 9);
     }
@@ -203,17 +202,11 @@ public sealed class PlanarMathTests
 
     /// <summary>IsNearEndpoint: параметр у start (≤ extension) → true.</summary>
     [Fact]
-    public void IsNearEndpoint_AtStart_ReturnsTrue()
-    {
-        Assert.True(PlanarMath.IsNearEndpoint(parameter: 50, length: 10000, extension: 500));
-    }
+    public void IsNearEndpoint_AtStart_ReturnsTrue() => Assert.True(PlanarMath.IsNearEndpoint(parameter: 50, length: 10000, extension: 500));
 
     /// <summary>IsNearEndpoint: параметр в середине → false.</summary>
     [Fact]
-    public void IsNearEndpoint_AtMiddle_ReturnsFalse()
-    {
-        Assert.False(PlanarMath.IsNearEndpoint(parameter: 5000, length: 10000, extension: 500));
-    }
+    public void IsNearEndpoint_AtMiddle_ReturnsFalse() => Assert.False(PlanarMath.IsNearEndpoint(parameter: 5000, length: 10000, extension: 500));
 
     /// <summary>IsWithinSegmentBand: параметр в пределах [−maxExtension, length+maxExtension] → true.</summary>
     [Fact]
@@ -288,16 +281,10 @@ public sealed class PlanarMathTests
     }
 
     [Fact]
-    public void OrderContiguousSegments_EmptyList_ReturnsEmpty()
-    {
-        Assert.Empty(PlanarMath.OrderContiguousSegments([]));
-    }
+    public void OrderContiguousSegments_EmptyList_ReturnsEmpty() => Assert.Empty(PlanarMath.OrderContiguousSegments([]));
 
     [Fact]
-    public void OrderContiguousSegments_Null_Throws()
-    {
-        Assert.Throws<ArgumentNullException>(() => PlanarMath.OrderContiguousSegments(null!));
-    }
+    public void OrderContiguousSegments_Null_Throws() => Assert.Throws<ArgumentNullException>(() => PlanarMath.OrderContiguousSegments(null!));
 
     /// <summary>OrderContiguousComponents: квадрат → одна компонента из 4 сторон.</summary>
     [Fact]
@@ -313,7 +300,7 @@ public sealed class PlanarMathTests
 
         List<List<ContiguousSegmentPlacement>> components = PlanarMath.OrderContiguousComponents(segments, maxEndpointGap: 1e-6);
 
-        Assert.Single(components);
+        _ = Assert.Single(components);
         Assert.Equal(4, components[0].Count);
     }
 

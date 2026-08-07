@@ -93,20 +93,15 @@ public static class RoomOffsetLineBuilder
 
 
     /// <summary>Все исходные сегменты — колонны (OST_StructuralColumns) или «Временные конструкции» — линия без размерной информации (2c.4').</summary>
-    private static bool IsNonDimensionableLine(RoomLine line, Dictionary<ElementId, Element?> elementCache) =>
-        line.Segments.All(segment =>
-        {
-            Element? element = RoomBoundaryCollector.GetCachedElement(segment.BoundaryElementId, line.Rooms[0].Document, elementCache);
-
-            return element?.Category?.Id == _structuralColumnCategoryId
-                || (element is Wall wall && WallModelGroupHelper.IsTemporaryStructureWall(wall));
-        });
-
-
-    private static Line BuildOffsetLine(RoomLine line)
+    private static bool IsNonDimensionableLine(RoomLine line, Dictionary<ElementId, Element?> elementCache) => line.Segments.All(segment =>
     {
-        return CanonicalLineBuilder.Build(line.Direction, line.InwardNormal, line.AlongMin, line.AlongMax, line.MergedPerpOffset);
-    }
+        Element? element = RoomBoundaryCollector.GetCachedElement(segment.BoundaryElementId, line.Rooms[0].Document, elementCache);
+
+        return element?.Category?.Id == _structuralColumnCategoryId || (element is Wall wall && WallModelGroupHelper.IsTemporaryStructureWall(wall));
+    });
+
+
+    private static Line BuildOffsetLine(RoomLine line) => CanonicalLineBuilder.Build(line.Direction, line.InwardNormal, line.AlongMin, line.AlongMax, line.MergedPerpOffset);
 
 
     // Inward-нормаль, отступ по таблице, построение RoomLine.

@@ -1,4 +1,3 @@
-using GeometryUtils;
 using Xunit;
 
 namespace GeometryUtils.Tests;
@@ -24,7 +23,7 @@ public sealed class WallContourTipStitcherTests
             WallContourTipStitcher.TryStitch(segments, MaxExtension, Tolerance);
 
         Assert.NotNull(result);
-        Assert.Null(result!.FailureReason);
+        Assert.Null(result.FailureReason);
         Assert.Empty(result.Hangs);
         Assert.Equal(4, result.Edges.Count);
         AssertClosed(result.Edges);
@@ -45,7 +44,7 @@ public sealed class WallContourTipStitcherTests
             WallContourTipStitcher.TryStitch(segments, MaxExtension, Tolerance);
 
         Assert.NotNull(result);
-        AssertClosed(result!.Edges);
+        AssertClosed(result.Edges);
         AssertWallEdgesParallel(result.Edges);
         Assert.Equal(5, result.Edges.Count);
         Assert.Equal(new TopologyPoint(600, 0), result.Edges[0].Start);
@@ -92,7 +91,7 @@ public sealed class WallContourTipStitcherTests
             WallContourTipStitcher.TryStitch(segments, MaxExtension, Tolerance);
 
         Assert.NotNull(result);
-        AssertClosed(result!.Edges);
+        AssertClosed(result.Edges);
         AssertWallEdgesParallel(result.Edges);
         Assert.Equal(new TopologyPoint(1200, 0), result.Edges[0].Start);
         Assert.Equal(new TopologyPoint(1200, 0), result.Edges[^1].End);
@@ -117,7 +116,7 @@ public sealed class WallContourTipStitcherTests
             WallContourTipStitcher.TryStitch(segments, facadeExtendMax, Tolerance);
 
         Assert.NotNull(result);
-        AssertClosed(result!.Edges);
+        AssertClosed(result.Edges);
     }
 
     /// <summary>
@@ -143,7 +142,7 @@ public sealed class WallContourTipStitcherTests
             WallContourTipStitcher.TryStitch(segments, MaxExtension, Tolerance, [1, 2, 3, 4]);
 
         Assert.NotNull(withBlackSeed);
-        AssertClosed(withBlackSeed!.Edges);
+        AssertClosed(withBlackSeed.Edges);
         Assert.DoesNotContain(withBlackSeed.Edges, edge => edge.SourceId == 99);
     }
 

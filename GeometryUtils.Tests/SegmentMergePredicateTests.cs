@@ -1,4 +1,3 @@
-using GeometryUtils;
 using Xunit;
 
 namespace GeometryUtils.Tests;
@@ -16,24 +15,17 @@ public sealed class SegmentMergePredicateTests
     // ── AreParallel ────────────────────────────────────────────────────────
 
     [Fact]
-    public void AreParallel_SameDirection_True()
-    {
-        Assert.True(SegmentMergePredicate.AreParallel(new TopologyPoint(1, 0), new TopologyPoint(1, 0), Sin5Deg));
-    }
+    public void AreParallel_SameDirection_True() => Assert.True(SegmentMergePredicate.AreParallel(new TopologyPoint(1, 0), new TopologyPoint(1, 0), Sin5Deg));
 
     [Fact]
-    public void AreParallel_OppositeDirections_True()
-    {
+    public void AreParallel_OppositeDirections_True() =>
         // Двунаправленные оси: (1,0) и (−1,0) — одна прямая.
         Assert.True(SegmentMergePredicate.AreParallel(new TopologyPoint(1, 0), new TopologyPoint(-1, 0), Sin5Deg));
-    }
 
     [Fact]
-    public void AreParallel_Perpendicular_False()
-    {
+    public void AreParallel_Perpendicular_False() =>
         // (1,0) и (0,1) — 90°, sin=1 >> Sin5Deg.
         Assert.False(SegmentMergePredicate.AreParallel(new TopologyPoint(1, 0), new TopologyPoint(0, 1), Sin5Deg));
-    }
 
     [Fact]
     public void AreParallel_AtThirtyDegrees_False()
@@ -61,62 +53,44 @@ public sealed class SegmentMergePredicateTests
     // ── WithinPerpGap ──────────────────────────────────────────────────────
 
     [Fact]
-    public void WithinPerpGap_WithinThreshold_True()
-    {
-        Assert.True(SegmentMergePredicate.WithinPerpGap(100, 150, 100));
-    }
+    public void WithinPerpGap_WithinThreshold_True() => Assert.True(SegmentMergePredicate.WithinPerpGap(100, 150, 100));
 
     [Fact]
-    public void WithinPerpGap_BeyondThreshold_False()
-    {
-        Assert.False(SegmentMergePredicate.WithinPerpGap(100, 250, 100));
-    }
+    public void WithinPerpGap_BeyondThreshold_False() => Assert.False(SegmentMergePredicate.WithinPerpGap(100, 250, 100));
 
     [Fact]
-    public void WithinPerpGap_AtThresholdBoundary_Inclusive()
-    {
+    public void WithinPerpGap_AtThresholdBoundary_Inclusive() =>
         // |Δ| ровно = threshold → ≤, true (граница включается).
         Assert.True(SegmentMergePredicate.WithinPerpGap(100, 200, 100));
-    }
 
     [Fact]
-    public void WithinPerpGap_NegativeOffsets_AbsoluteDifference()
-    {
+    public void WithinPerpGap_NegativeOffsets_AbsoluteDifference() =>
         // Знак не важен — модуль разности.
         Assert.True(SegmentMergePredicate.WithinPerpGap(-50, 50, 100));
-    }
 
     // ── AlongConnected ─────────────────────────────────────────────────────
     // Эти тесты — критические: они фиксируют объединённую семантику двух прежних
     // инлайн-реализаций (WallContourSegmentMerger L127-129 и ParallelLineMerger L221-231).
 
     [Fact]
-    public void AlongConnected_FullOverlap_True()
-    {
+    public void AlongConnected_FullOverlap_True() =>
         // A = [0,10], B = [2,8] — B внутри A.
         Assert.True(SegmentMergePredicate.AlongConnected(0, 10, 2, 8, gapThreshold: 100));
-    }
 
     [Fact]
-    public void AlongConnected_PartialOverlap_True()
-    {
+    public void AlongConnected_PartialOverlap_True() =>
         // A = [0,10], B = [5,15] — перекрытие [5,10].
         Assert.True(SegmentMergePredicate.AlongConnected(0, 10, 5, 15, gapThreshold: 100));
-    }
 
     [Fact]
-    public void AlongConnected_SmallGap_True()
-    {
+    public void AlongConnected_SmallGap_True() =>
         // A = [0,10], B = [12,20] — зазор 2 ≤ 100.
         Assert.True(SegmentMergePredicate.AlongConnected(0, 10, 12, 20, gapThreshold: 100));
-    }
 
     [Fact]
-    public void AlongConnected_LargeGap_False()
-    {
+    public void AlongConnected_LargeGap_False() =>
         // A = [0,10], B = [200,300] — зазор 190 > 100.
         Assert.False(SegmentMergePredicate.AlongConnected(0, 10, 200, 300, gapThreshold: 100));
-    }
 
     [Fact]
     public void AlongConnected_AIsLeftOfB_Symmetric()
@@ -129,16 +103,12 @@ public sealed class SegmentMergePredicateTests
     }
 
     [Fact]
-    public void AlongConnected_GapAtThresholdBoundary_Inclusive()
-    {
+    public void AlongConnected_GapAtThresholdBoundary_Inclusive() =>
         // Зазор ровно = threshold → ≤, true.
         Assert.True(SegmentMergePredicate.AlongConnected(0, 10, 110, 200, gapThreshold: 100));
-    }
 
     [Fact]
-    public void AlongConnected_ZeroGap_True()
-    {
+    public void AlongConnected_ZeroGap_True() =>
         // A = [0,10], B = [10,20] — касаются концами.
         Assert.True(SegmentMergePredicate.AlongConnected(0, 10, 10, 20, gapThreshold: 0));
-    }
 }

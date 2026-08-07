@@ -26,7 +26,7 @@ public static class WallContourTipStitcher
             throw new ArgumentNullException(nameof(segments));
         }
 
-        List<WallContourSourceSegment> remaining = segments
+        var remaining = segments
             .Where(segment => segment.Start.DistanceTo(segment.End) > tolerance)
             .ToList();
         if (remaining.Count < 3)
