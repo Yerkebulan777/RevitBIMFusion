@@ -6,9 +6,7 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-/// <summary>
-/// Контур периметра: слияние коллинеарных осей → сопряжение углов → Revit-линии.
-/// </summary>
+/// <summary>Контур периметра: boxing дуг → merge осей → сопряжение углов → TryStitch → Revit-линии.</summary>
 internal static class PerimeterContour
 {
     private const double GeometryTolerance = 1e-9;

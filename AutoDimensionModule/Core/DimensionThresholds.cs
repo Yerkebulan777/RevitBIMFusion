@@ -23,7 +23,7 @@ public static class DimensionThresholds
     /// <summary>Отступ чёрной debug-линии периметра наружу от оси (1c).</summary>
     public const double PerimeterOffsetMm = 1000.0;
 
-    /// <summary>Удлинение отладочной линии помещения с обоих концов вдоль оси (2d).</summary>
+    /// <summary>Запас конца room-линии, если перпендикулярной стены на пути нет (2c.6).</summary>
     public const double EndpointGapMm = 200.0;
 
     /// <summary>
@@ -98,7 +98,7 @@ public static class DimensionThresholds
 
     // ── Offset внутрь помещения + cross-room merge ──────────────────────────────────────────
 
-    /// <summary>Merge offset-линий (per-room и cross-room): max Δperp и max gap.</summary>
+    /// <summary>Merge offset-линий: max Δperp (per-room и cross-room); max gap — только per-room.</summary>
     public const double RoomOffsetMergeMm = 300.0;
 
     /// <summary>
@@ -162,10 +162,10 @@ public static class DimensionThresholds
     /// <summary>Длина линии, выше которой gap поднимается до <see cref="RoomCrossMergeGapVeryLongMm"/>.</summary>
     public const double RoomCrossMergeVeryLongLineMm = 5000.0;
 
-    /// <summary>Шаг от finish-линии для проверки «внутри полигона»; база лестницы проб.</summary>
+    /// <summary>База лестницы проб GetRoomAtPoint (×1/×2/×3 = 50/100/150 мм) для inward-нормали (2c.1).</summary>
     public const double RoomInteriorStepMm = 50.0;
 
-    /// <summary>Единственная проба IsPointInsidePolygon от finish-линии.</summary>
+    /// <summary>Пара проб ±порога от mid finish-линии через IsPointInsidePolygon (2c.1).</summary>
     public const double RoomPolygonProbeMm = 150.0;
 
     // ── Расчётные функции ──────────────────────────────────────────────────

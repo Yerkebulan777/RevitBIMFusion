@@ -15,7 +15,7 @@ RevitBIMFusion.sln
 | Category | Project | Role |
 |----------|---------|------|
 | Host | `RevitBIMFusion` | `IExternalApplication`, composition root |
-| Module | `ExportModule`, `AutoDimensionModule` | Feature logic, no own ribbon (export) |
+| Module | `ExportModule`, `AutoDimensionModule` | Feature logic: `ExportModule` — headless, через Worker/TaskFile; `AutoDimensionModule` — интерактивная ribbon-команда |
 | Bridge | `WorkerBridge` | XML contract adapter |
 | Infra | `CommonUtils`, `RevitUtils` | Stateless helpers |
 
