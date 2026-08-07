@@ -10,10 +10,7 @@ namespace AutoDimensionModule.Services;
 /// <summary>Единственный merge finish-границ помещений (до offset): общий, сквозь комнаты.</summary>
 public static class RoomLineMerger
 {
-    public static List<MergedLineGroup<RoomBoundarySegment>> MergeFinishBoundaries(
-        IReadOnlyList<RoomBoundarySegment> segments,
-        View view,
-        ILogger? logger = null)
+    public static List<MergedLineGroup<RoomBoundarySegment>> MergeFinishBoundaries(IReadOnlyList<RoomBoundarySegment> segments, View view, ILogger? logger = null)
     {
         if (segments.Count == 0)
         {
