@@ -87,9 +87,20 @@ public static class RoomBoundaryCollector
 
         int rawCount = segments.Count;
 
+        List<RoomBoundarySegment> mergedSegments = MergeCollinearBoundaries(segments, logger);
+
+        // TEMP (отладка): фильтр отключён, чтобы увидеть все merged-линии на плане.
+        logger?.LogInformation(
+            "room-границы: сегменты {RawCount}→{MergedCount} (фильтр ОТКЛЮЧЁН, отладка); без id {Unresolved}",
+            rawCount,
+            mergedSegments.Count,
+            unresolved);
+
+        return mergedSegments;
+
+        /* ВОССТАНОВИТЬ ФИЛЬТР (шаг 6.7): раскомментировать блок ниже и удалить временный return выше.
         var elementCache = new Dictionary<ElementId, Element?>();
 
-        List<RoomBoundarySegment> mergedSegments = MergeCollinearBoundaries(segments, logger);
         RoomBoundaryFilter.Result filtered = RoomBoundaryFilter.Apply(mergedSegments, view, elementCache, logger);
 
         logger?.LogInformation(
@@ -111,6 +122,7 @@ public static class RoomBoundaryCollector
             unresolved);
 
         return [.. filtered.Segments];
+        */
     }
 
 
