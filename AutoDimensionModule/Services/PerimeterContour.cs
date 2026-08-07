@@ -14,8 +14,7 @@ internal static class PerimeterContour
     /// <summary>Все пороги контура в футах/sin — единственное место перевода мм→фут.</summary>
     private static readonly PerimeterContourThresholds Thresholds = new();
 
-    /// <param name="ContourLines">Валидные сопряжённые стороны (чёрный).</param>
-    /// <param name="HangLines">Оси висящих участков — диагностика (красный).</param>
+    /// <summary>Результат контура: валидные стороны (чёрный) + висящие оси (красный).</summary>
     internal sealed record BuildResult(
         List<Line> ContourLines,
         List<Line> HangLines,
@@ -444,9 +443,7 @@ internal static class PerimeterContour
         };
     }
 
-    /// <summary>
-    /// Пороги контура в рабочих единицах; источник чисел — <see cref="DimensionThresholds"/>.
-    /// </summary>
+    /// <summary>Пороги контура в рабочих единицах; источник чисел — DimensionThresholds.</summary>
     private sealed record PerimeterContourThresholds
     {
         internal double NaturalGap { get; } = UnitManager.MmToFoot(DimensionThresholds.ContourCollinearPerpMm);

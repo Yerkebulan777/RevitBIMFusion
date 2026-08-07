@@ -4,11 +4,7 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-/// <summary>
-/// Результат поиска периметра: элементы и сырые осевые участки (merge — в
-/// <see cref="PerimeterContour"/>). <see cref="FloodGrid"/> переиспользуется для выбора
-/// стороны offset, см. <see cref="PerimeterContourOffset"/>.
-/// </summary>
+/// <summary>Результат поиска периметра: элементы и сырые осевые участки (merge — в PerimeterContour); FloodGrid — для выбора стороны offset.</summary>
 public sealed record PerimeterFindResult(
     List<Element> Elements,
     IReadOnlyList<WallContourSourceSegment> RawWallSegments,

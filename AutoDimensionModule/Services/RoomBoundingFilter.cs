@@ -5,10 +5,7 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-/// <summary>
-/// Включение Room Bounding у толстых стен и утеплителя (без выключения).
-/// Витражи (группа модели «Витражи») и стены в Model Group не трогаются.
-/// </summary>
+/// <summary>Включение Room Bounding у толстых стен и утеплителя (без выключения); витражи и Model Group не трогаются.</summary>
 public static class RoomBoundingFilter
 {
     /// <summary>Включает WALL_ATTR_ROOM_BOUNDING у толстых стен и утеплителя.</summary>
@@ -104,10 +101,7 @@ public static class RoomBoundingFilter
             grouped);
     }
 
-    /// <summary>
-    /// DBG-лог по каждой стене: id, kind, ширина в целых мм, группа и действие.
-    /// Ширина витражей не читается (<c>Wall.Width</c> не поддерживается) — выводится «-».
-    /// </summary>
+    /// <summary>DBG-лог стены: id, kind, ширина в целых мм (у витражей не читается), группа и действие.</summary>
     private static void LogWall(ILogger? logger, Wall wall, double? widthMm, string action)
     {
         logger?.LogDebug(

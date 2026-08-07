@@ -8,11 +8,7 @@ using RevitUtils.Models;
 
 namespace AutoDimensionModule.Services;
 
-/// <summary>
-/// Offset finish-линий внутрь помещения: inward-нормаль, отступ по таблице, per-room линия,
-/// группировка → cross-room merge. После merge <see cref="RoomLine.Rooms"/>
-/// может содержать несколько помещений.
-/// </summary>
+/// <summary>Offset finish-линий внутрь помещения: inward-нормаль, отступ по таблице, per-room линия → cross-room merge.</summary>
 public static class RoomOffsetLineBuilder
 {
     private static readonly ElementId _structuralColumnCategoryId = new(BuiltInCategory.OST_StructuralColumns);
@@ -65,11 +61,7 @@ public static class RoomOffsetLineBuilder
     }
 
 
-    /// <summary>
-    /// Ступень gap для cross-room merge (2c'): реальный разрыв вдоль оси ≤ порога, взятого по длине
-    /// большей из пары линий. <see cref="ParallelLineMerger.Merge"/> вызывается с верхней границей
-    /// шкалы, поэтому саму ступень проверяет этот предикат.
-    /// </summary>
+    /// <summary>Ступень gap cross-room merge: разрыв ≤ порога по длине большей из пары линий; Merge вызывается с верхней границей шкалы.</summary>
     private static bool CanMergeCrossRoom(MergeableLineSegment<RoomLine> left, MergeableLineSegment<RoomLine> right)
     {
         double gap = Math.Max(0, Math.Max(left.AlongMin, right.AlongMin) - Math.Min(left.AlongMax, right.AlongMax));
@@ -79,14 +71,7 @@ public static class RoomOffsetLineBuilder
     }
 
 
-    /// <summary>
-    /// Группировка offset-линий по (направление × полоса Δperp ≤ <paramref name="perpThresholdMm"/> ×
-    /// along-gap ≤ <paramref name="gapThresholdMm"/>), опционально ограниченная одной комнатой
-    /// через <paramref name="canMergeExtra"/>.
-    /// Переиспользует <see cref="ParallelLineMerger"/>: AlongConnected не даёт слиться несмежным
-    /// сегментам, противоположные стороны отсекаются по противонаправленному Perpendicular.
-    /// Rooms результата — объединение комнат всех групп.
-    /// </summary>
+    /// <summary>Группировка offset-линий по (направление, Δperp, along-gap), опционально в одной комнате; Rooms — объединение групп.</summary>
     private static List<RoomLine> MergeLines(List<RoomLine> lines, double perpThresholdMm, double gapThresholdMm, Func<MergeableLineSegment<RoomLine>, MergeableLineSegment<RoomLine>, bool>? canMergeExtra)
     {
         List<MergeableLineSegment<RoomLine>> mergeable = [.. lines.Select(line => ParallelLineMerger.CreateSegment(BuildOffsetLine(line), line.InwardNormal, line))];
@@ -107,10 +92,7 @@ public static class RoomOffsetLineBuilder
     private static List<Room> MergeRooms(IReadOnlyList<RoomLine> payloads) => [.. payloads.SelectMany(static payload => payload.Rooms).GroupBy(static room => room.Id).Select(static group => group.First())];
 
 
-    /// <summary>
-    /// Все исходные сегменты — несущие колонны (<c>OST_StructuralColumns</c>) или стены группы модели
-    /// «Временные конструкции» — линия размерной информации не несёт (2c.4').
-    /// </summary>
+    /// <summary>Все исходные сегменты — колонны (OST_StructuralColumns) или «Временные конструкции» — линия без размерной информации (2c.4').</summary>
     private static bool IsNonDimensionableLine(RoomLine line, Dictionary<ElementId, Element?> elementCache) =>
         line.Segments.All(segment =>
         {

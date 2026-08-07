@@ -13,9 +13,7 @@ public static class PerimeterElementFinder
     private static readonly double _minFacadeLength = UnitManager.MmToFoot(DimensionThresholds.PerimeterMinFacadeLengthMm);
     private static readonly double _interiorGap = UnitManager.MmToFoot(DimensionThresholds.ContourCollinearGapMm);
 
-    /// <summary>
-    /// След элемента: для стен/кривых — отрезок оси + полу-толщина; для колонны — сторона BBox.
-    /// </summary>
+    /// <summary>След элемента: отрезок оси + полу-толщина (стена/кривая) либо сторона BBox (колонна).</summary>
     private sealed record Footprint(
         Element Element,
         XYZ Start,
@@ -36,9 +34,7 @@ public static class PerimeterElementFinder
         int Rejected,
         int ColumnRejected);
 
-    /// <summary>
-    /// Отбирает периметр по flood-порогам, готовит осевые участки стен и оси вытянутых колонн.
-    /// </summary>
+    /// <summary>Отбирает периметр по flood-порогам, готовит осевые участки стен и оси вытянутых колонн.</summary>
     public static PerimeterFindResult FindPerimeterElements(IList<Element> elements, ILogger? logger)
     {
         if (!TryCollectGeometry(elements, out List<Footprint> footprints))
@@ -201,9 +197,7 @@ public static class PerimeterElementFinder
         return grid;
     }
 
-    /// <summary>
-    /// Периметр по flood-fill: растр не зависит от формы плана и не требует замкнутого кольца осей.
-    /// </summary>
+    /// <summary>Периметр по flood-fill: растр не зависит от формы плана и не требует замкнутого кольца осей.</summary>
     private static FloodClassificationResult CollectFloodCandidates(
         IReadOnlyList<Footprint> footprints,
         GridFloodFill grid,
@@ -310,14 +304,10 @@ public static class PerimeterElementFinder
             UnitManager.FootToMm(Math.Min(_minFacadeLength, facade.Axis)));
     }
 
-    /// <summary>Сторона смотрит наружу на длине <see cref="_minFacadeLength"/>; ось короче — целиком.</summary>
+    /// <summary>Сторона смотрит наружу на длине порога; ось короче — целиком.</summary>
     private static bool IsExposedEnough(double outside, double extent) => outside >= Math.Min(_minFacadeLength, extent);
 
-    /// <summary>
-    /// Осевые участки стен: полная ось, если наружу видна почти вся длина;
-    /// иначе ось режется по наружным интервалам (union plus∪minus), короткие подсегменты
-    /// отбрасываются.
-    /// </summary>
+    /// <summary>Осевые участки стен: полная ось или резаная по наружным интервалам (union plus∪minus).</summary>
     private static IReadOnlyList<WallContourSourceSegment> CollectWallContourSegments(
         IReadOnlyList<Footprint> footprints,
         HashSet<ElementId> perimeterIds,
@@ -374,9 +364,7 @@ public static class PerimeterElementFinder
         return segments;
     }
 
-    /// <summary>
-    /// Интерьерный разрыв на оси больше порога? Малые зазоры (дискретность flood) — норма.
-    /// </summary>
+    /// <summary>Интерьерный разрыв на оси больше порога? Малые зазоры (дискретность flood) — норма.</summary>
     private static bool HasLargeInteriorGap(IReadOnlyList<(double From, double To)> intervals, double length, double gapThreshold)
     {
         if (intervals.Count == 0)
@@ -399,9 +387,7 @@ public static class PerimeterElementFinder
         return length - prevEnd > gapThreshold;
     }
 
-    /// <summary>
-    /// Ось вытянутой периметральной колонны: aspect по XY-габаритам типа ≥ порога.
-    /// </summary>
+    /// <summary>Ось вытянутой периметральной колонны: aspect по XY-габаритам типа ≥ порога.</summary>
     private static IReadOnlyList<WallContourSourceSegment> CollectColumnAxisSegments(
         IList<Element> elements,
         HashSet<ElementId> perimeterIds,
@@ -440,9 +426,7 @@ public static class PerimeterElementFinder
         return segments;
     }
 
-    /// <summary>
-    /// XY-габариты колонны из геометрии типа (world-AABB повёрнутой колонны ложно «квадратный»).
-    /// </summary>
+    /// <summary>XY-габариты колонны из геометрии типа (world-AABB повёрнутой колонны ложно «квадратный»).</summary>
     private static bool TryBuildColumnOrientedPlanAxis(
         FamilyInstance column,
         BoundingBoxXYZ bbox,

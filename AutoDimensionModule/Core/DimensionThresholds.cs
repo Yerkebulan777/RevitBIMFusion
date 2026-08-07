@@ -1,8 +1,6 @@
 namespace AutoDimensionModule.Core;
 
-/// <summary>
-/// Числовые пороги и отступы (мм, кроме отмеченных). Единственное место правки.
-/// </summary>
+/// <summary>Числовые пороги и отступы (мм). Единственное место правки.</summary>
 public static class DimensionThresholds
 {
     // ── Наружный периметр (flood-fill) ──────────────────────────────────────────────
@@ -10,12 +8,10 @@ public static class DimensionThresholds
     /// <summary>Запас сетки flood-fill за габаритом плана — стартовая зона BFS «снаружи».</summary>
     public const double PerimeterGridMarginMm = 1000.0;
 
-    /// <summary>Размер ячейки flood-fill. Выступы мельче удвоенной ячейки невидимы.</summary>
+    /// <summary>Размер ячейки flood-fill; выступы мельче удвоенной ячейки невидимы.</summary>
     public const double PerimeterGridCellMm = 100.0;
 
-    /// <summary>
-    /// Минимальная наружная длина стены для попадания в периметр; короче — проверяется целиком.
-    /// </summary>
+    /// <summary>Мин. наружная длина стены для периметра; короче — проверяется целиком.</summary>
     public const double PerimeterMinFacadeLengthMm = 300.0;
 
     // ── Размеры периметра / debug-контур ───────────────────────────────────────────
@@ -26,10 +22,7 @@ public static class DimensionThresholds
     /// <summary>Запас конца room-линии, если перпендикулярной стены на пути нет (2c.6).</summary>
     public const double EndpointGapMm = 200.0;
 
-    /// <summary>
-    /// Max |Δperp| при слиянии коллинеарных осевых участков
-    /// и порог «natural» удлинения угла в <c>WallContourRayCloser</c>.
-    /// </summary>
+    /// <summary>Max Δperp при слиянии коллинеарных осей и порог «natural» удлинения угла контура.</summary>
     public const double ContourCollinearPerpMm = 500.0;
 
     /// <summary>Max зазор вдоль оси при слиянии коллинеарных участков (мост через колонну/разрыв).</summary>
@@ -38,12 +31,10 @@ public static class DimensionThresholds
     /// <summary>Максимальное продление/обрезка конца сегмента до сопряжения с непараллельным соседом.</summary>
     public const double ContourRayMaxExtensionMm = 1500.0;
 
-    /// <summary>
-    /// Продление фасадных осей до пересечения при разрыве у дуги (fallback сопряжения).
-    /// </summary>
+    /// <summary>Продление фасадных осей до пересечения при разрыве у дуги (fallback сопряжения).</summary>
     public const double ContourFacadeExtendMaxMm = 5000.0;
 
-    /// <summary>Мин. |sin| угла между соседями для сопряжения. 0.5 = sin 30° → поворот [30°, 150°].</summary>
+    /// <summary>Мин. |sin| угла между соседями для сопряжения. 0.5 = sin 30° → поворот [30°, 150°].</summary>
     public const double ContourMinTurnSin = 0.5;
 
     /// <summary>Max отклонение стороны контура от направления оси стены.</summary>
@@ -57,20 +48,18 @@ public static class DimensionThresholds
 
     // ── Room Bounding по толщине стены ──────────────────────────────────────────────
 
-    /// <summary>Порог толщины для <c>hiddenThin</c> (2b').</summary>
+    /// <summary>Порог толщины для фильтра hiddenThin (2b').</summary>
     public const double RoomBoundingWallMinWidthMm = 50.0;
 
-    /// <summary>Порог включения Room Bounding: <c>Width</c> ≥.</summary>
+    /// <summary>Порог включения Room Bounding по толщине стены (1.5).</summary>
     public const double RoomBoundingWallOnMinWidthMm = 100.0;
 
     // ── Finish-контур помещений + merge ──────────────────────────────────────────────
 
-    /// <summary>
-    /// Merge finish-границ внутри комнаты: max Δperp и max gap вдоль оси для коллинеарных линий.
-    /// </summary>
+    /// <summary>Merge finish-границ внутри комнаты: max Δperp и max gap вдоль оси.</summary>
     public const double FinishBoundaryMergeMm = 300.0;
 
-    /// <summary>Сопоставление IFC-кривой и <c>BoundarySegment</c> по ElementId.</summary>
+    /// <summary>Допуск сопоставления IFC-кривой и BoundarySegment по ElementId.</summary>
     public const double ElementMatchToleranceMm = 300.0;
 
     // ── Пост-фильтры после merge (short / hiddenThin / sharedSmall) ────────────────────────────────────
@@ -78,22 +67,13 @@ public static class DimensionThresholds
     /// <summary>После merge finish-границ: сегменты короче порога отсекаются (кроме утеплителя).</summary>
     public const double MinMergedBoundaryMm = 100.0;
 
-    /// <summary>
-    /// Площадь помещения (м²), ниже которой применяется фильтр shared-стен.
-    /// Не связано с <see cref="RoomOffsetMediumAreaM2"/> — совпадает случайно, правь раздельно.
-    /// </summary>
+    /// <summary>Площадь (м²), ниже которой применяется фильтр shared-стен; не связано с площадями отступа.</summary>
     public const double SmallRoomAreaM2 = 10.0;
 
-    /// <summary>
-    /// Допуск сравнения длин merged-линий одной shared-стены с обеих сторон.
-    /// Совпали — сторона малого помещения отбрасывается.
-    /// </summary>
+    /// <summary>Допуск сравнения длин merged-линий одной shared-стены с обеих сторон.</summary>
     public const double SharedBoundaryLengthToleranceMm = 300.0;
 
-    /// <summary>
-    /// Линии по граням-разделителям помещений длиннее порога не учитываются —
-    /// длинный разделитель не несёт полезной размерной информации.
-    /// </summary>
+    /// <summary>Линии-разделители помещений длиннее порога не учитываются — без размерной информации.</summary>
     public const double RoomSeparationMaxKeepMm = 1000.0;
 
     // ── Offset внутрь помещения + cross-room merge ──────────────────────────────────────────
@@ -101,65 +81,52 @@ public static class DimensionThresholds
     /// <summary>Merge offset-линий: max Δperp (per-room и cross-room); max gap — только per-room.</summary>
     public const double RoomOffsetMergeMm = 300.0;
 
-    /// <summary>
-    /// База отступа, когда offset-линия расположена правее (X+) или ниже (Y-) грани помещения.
-    /// Главное правило: зависит от положения линии относительно грани
-    /// (см. <see cref="ResolveRoomOffsetMm"/>).
-    /// </summary>
+    /// <summary>База отступа, когда offset-линия правее (X+) или ниже (Y-) грани (2c).</summary>
     public const double RoomOffsetBaseRightOrBelowMm = 500.0;
 
     /// <summary>База отступа, когда offset-линия расположена левее или выше грани помещения.</summary>
     public const double RoomOffsetBaseLeftOrAboveMm = 250.0;
 
-    /// <summary>Поправка к базе для ступени «малое» (площадь &lt; <see cref="RoomOffsetSmallAreaM2"/>).</summary>
+    /// <summary>Поправка к базе для ступени «малое» (площадь < RoomOffsetSmallAreaM2).</summary>
     public const double RoomOffsetSmallMm = -50.0;
 
-    /// <summary>
-    /// Поправка к базе для ступени «среднее» (площадь от <see cref="RoomOffsetSmallAreaM2"/>
-    /// до <see cref="RoomOffsetMediumAreaM2"/> включительно).
-    /// </summary>
+    /// <summary>Поправка для ступени «среднее» (площадь от 5 до 10 м² включительно).</summary>
     public const double RoomOffsetMediumDeltaMm = 0.0;
 
-    /// <summary>Поправка к базе для ступени «большое» (площадь &gt; <see cref="RoomOffsetMediumAreaM2"/>).</summary>
+    /// <summary>Поправка к базе для ступени «большое» (площадь > RoomOffsetMediumAreaM2).</summary>
     public const double RoomOffsetLargeMm = 50.0;
 
-    /// <summary>Поправка для длинных линий (длина &gt; <see cref="RoomOffsetLongLineLengthMm"/>).</summary>
+    /// <summary>Поправка для длинных линий (длина > RoomOffsetLongLineLengthMm).</summary>
     public const double RoomOffsetLongLineDeltaMm = 50.0;
 
-    /// <summary>Поправка для коротких линий (длина &lt; <see cref="RoomOffsetShortLineLengthMm"/>).</summary>
+    /// <summary>Поправка для коротких линий (длина < RoomOffsetShortLineLengthMm).</summary>
     public const double RoomOffsetShortLineDeltaMm = -50.0;
 
-    /// <summary>Порог «длинной» линии: длина &gt; порога даёт <see cref="RoomOffsetLongLineDeltaMm"/>.</summary>
+    /// <summary>Порог «длинной» линии: длина выше даёт поправку LongLineDelta.</summary>
     public const double RoomOffsetLongLineLengthMm = 3000.0;
 
-    /// <summary>Порог «короткой» линии: длина &lt; порога даёт <see cref="RoomOffsetShortLineDeltaMm"/>.</summary>
+    /// <summary>Порог «короткой» линии: длина ниже даёт поправку ShortLineDelta.</summary>
     public const double RoomOffsetShortLineLengthMm = 1000.0;
 
-    /// <summary>Верхняя граница площади (м²) ступени <see cref="RoomOffsetSmallMm"/>, исключительно.</summary>
+    /// <summary>Верхняя граница площади ступени «малое» (исключительно).</summary>
     public const double RoomOffsetSmallAreaM2 = 5.0;
 
-    /// <summary>
-    /// Порог площади (м²) ступени «большое»: площадь &gt; порога (ровно 10 м² остаётся в «среднем»).
-    /// Не связано с <see cref="SmallRoomAreaM2"/> — совпадает случайно, правь раздельно.
-    /// </summary>
+    /// <summary>Порог площади ступени «большое» (ровно 10 м² остаётся в «среднем»); не связано с SmallRoomAreaM2.</summary>
     public const double RoomOffsetMediumAreaM2 = 10.0;
 
-    /// <summary>
-    /// База max gap вдоль оси при cross-room merge — перепрыгнуть разрыв между сегментами
-    /// (колонна, простенок). Растёт по длине линий: см. <see cref="ResolveCrossMergeGapMm"/>.
-    /// </summary>
+    /// <summary>База gap вдоль оси при cross-room merge (колонна, простенок); растёт по длине линий.</summary>
     public const double RoomCrossMergeGapMm = 500.0;
 
-    /// <summary>Gap для пары, где длиннейшая линия &gt; <see cref="RoomCrossMergeLongLineMm"/>.</summary>
+    /// <summary>Gap ступени «длинная линия» (длиннейшая > RoomCrossMergeLongLineMm).</summary>
     public const double RoomCrossMergeGapLongMm = 1000.0;
 
-    /// <summary>Gap для пары, где длиннейшая линия &gt; <see cref="RoomCrossMergeVeryLongLineMm"/>. Верхняя граница шкалы.</summary>
+    /// <summary>Gap ступени «очень длинная линия»; верхняя граница шкалы.</summary>
     public const double RoomCrossMergeGapVeryLongMm = 1500.0;
 
-    /// <summary>Длина линии, выше которой gap поднимается до <see cref="RoomCrossMergeGapLongMm"/>.</summary>
+    /// <summary>Порог длины, поднимающий ступень gap до GapLong.</summary>
     public const double RoomCrossMergeLongLineMm = 3000.0;
 
-    /// <summary>Длина линии, выше которой gap поднимается до <see cref="RoomCrossMergeGapVeryLongMm"/>.</summary>
+    /// <summary>Порог длины, поднимающий ступень gap до GapVeryLong.</summary>
     public const double RoomCrossMergeVeryLongLineMm = 5000.0;
 
     /// <summary>База лестницы проб GetRoomAtPoint (×1/×2/×3 = 50/100/150 мм) для inward-нормали (2c.1).</summary>
@@ -170,15 +137,7 @@ public static class DimensionThresholds
 
     // ── Расчётные функции ──────────────────────────────────────────────────
 
-    /// <summary>
-    /// Max gap вдоль оси при cross-room merge (2c') — ступень по длине **большей** из пары линий:
-    /// &gt; <see cref="RoomCrossMergeVeryLongLineMm"/> → <see cref="RoomCrossMergeGapVeryLongMm"/>;
-    /// иначе &gt; <see cref="RoomCrossMergeLongLineMm"/> → <see cref="RoomCrossMergeGapLongMm"/>;
-    /// иначе <see cref="RoomCrossMergeGapMm"/>.
-    /// Длинная линия — уже подтверждённая размерная ось, ей позволено перепрыгнуть больший разрыв;
-    /// цель — оставить наиболее длинные цепочки. Δperp этой шкале не подчиняется (структурный допуск).
-    /// </summary>
-    /// <param name="longestLineMm">Длина большей из двух сливаемых линий, мм.</param>
+    /// <summary>Gap cross-room merge по длине большей линии: > 5000 мм → 1500; > 3000 мм → 1000; иначе 500.</summary>
     public static double ResolveCrossMergeGapMm(double longestLineMm)
     {
         if (longestLineMm > RoomCrossMergeVeryLongLineMm)
@@ -191,26 +150,7 @@ public static class DimensionThresholds
             : RoomCrossMergeGapMm;
     }
 
-    /// <summary>
-    /// Отступ room-цепочки внутрь помещения. Главное правило — положение offset-линии
-    /// относительно грани: линия лежит от грани по inward-нормали (внутрь помещения),
-    /// поэтому правее грани — нормаль с X &gt; 0, ниже грани — с Y &lt; 0 → база
-    /// <see cref="RoomOffsetBaseRightOrBelowMm"/>, иначе <see cref="RoomOffsetBaseLeftOrAboveMm"/>.
-    /// Направление грани может иметь любой уклон — сравниваются компоненты нормали, а не углы.
-    /// Компоненты передаются отдельно, чтобы Core оставался без зависимостей от Revit API.
-    /// К базе добавляется ровно одна поправка — первое совпавшее условие else-if цепочки:
-    /// площадь &lt; <see cref="RoomOffsetSmallAreaM2"/> → <see cref="RoomOffsetSmallMm"/>;
-    /// иначе площадь &gt; <see cref="RoomOffsetMediumAreaM2"/> → <see cref="RoomOffsetLargeMm"/>;
-    /// иначе длина линии &gt; <see cref="RoomOffsetLongLineLengthMm"/> → <see cref="RoomOffsetLongLineDeltaMm"/>;
-    /// иначе длина линии &lt; <see cref="RoomOffsetShortLineLengthMm"/> → <see cref="RoomOffsetShortLineDeltaMm"/>;
-    /// иначе поправки нет (<see cref="RoomOffsetMediumDeltaMm"/>).
-    /// Единственное место правки таблицы.
-    /// </summary>
-    /// <param name="roomAreaM2">Площадь помещения в м².</param>
-    /// <param name="faceLengthMm">Длина finish-грани (линии) в мм.</param>
-    /// <param name="inwardNormalX">X-компонента inward-нормали грани (внутрь помещения).</param>
-    /// <param name="inwardNormalY">Y-компонента inward-нормали грани.</param>
-    /// <param name="baseOffsetMm">База отступа (500/250) — выводится наружу для отладочного лога.</param>
+    /// <summary>Отступ room-линии внутрь: база 500/250 по стороне грани + ровно одна поправка else-if (площадь, затем длина).</summary>
     public static double ResolveRoomOffsetMm(double roomAreaM2, double faceLengthMm, double inwardNormalX, double inwardNormalY, out double baseOffsetMm)
     {
         baseOffsetMm = inwardNormalX > 0 || inwardNormalY < 0

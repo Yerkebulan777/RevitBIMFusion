@@ -6,9 +6,7 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-/// <summary>
-/// Смещение чёрных debug-линий периметра наружу (по flood-grid).
-/// </summary>
+/// <summary>Смещение чёрных debug-линий периметра наружу (по flood-grid).</summary>
 internal static class PerimeterContourOffset
 {
     /// <summary>Возвращает линии для отрисовки: offset наружу без удлинения концов.</summary>
@@ -59,10 +57,7 @@ internal static class PerimeterContourOffset
         return result;
     }
 
-    /// <summary>
-    /// Знак CreateOffset — наружу здания по flood-grid (пробы в обе стороны от оси);
-    /// при неоднозначности — эвристика по центроиду.
-    /// </summary>
+    /// <summary>Знак CreateOffset — наружу здания по flood-grid; при неоднозначности — центроид.</summary>
     private static double ResolveOutwardSign(
         Line sample,
         double distance,
@@ -95,10 +90,7 @@ internal static class PerimeterContourOffset
         return SignedDistanceByCentroid(sample, distance, normal, centroid);
     }
 
-    /// <summary>
-    /// Fallback: сторона, чей midpoint дальше от центроида, считается наружной.
-    /// Корректно только для выпуклых планов.
-    /// </summary>
+    /// <summary>Fallback: наружной считается сторона, чей midpoint дальше от центроида (только выпуклые планы).</summary>
     private static double SignedDistanceByCentroid(Line sample, double distance, XYZ normal, TopologyPoint centroid)
     {
         XYZ mid = Midpoint(sample);

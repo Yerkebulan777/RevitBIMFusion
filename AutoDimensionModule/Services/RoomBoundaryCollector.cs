@@ -9,10 +9,7 @@ using RevitUtils.Models;
 
 namespace AutoDimensionModule.Services;
 
-/// <summary>
-/// Помещения и finish-границы: сбор, merge коллинеарных внутри комнаты, отсев длинных
-/// линий разделения → <see cref="RoomBoundaryPostFilter"/>.
-/// </summary>
+/// <summary>Помещения и finish-границы: сбор, merge коллинеарных внутри комнаты, отсев длинных разделителей → RoomBoundaryPostFilter.</summary>
 public static class RoomBoundaryCollector
 {
     private static readonly SpatialElementBoundaryOptions _boundaryOptions = new()
@@ -162,10 +159,7 @@ public static class RoomBoundaryCollector
         GetCachedElement(elementId, doc, elementCache)?.Category?.Id == _roomSeparationCategoryId;
 
 
-    /// <summary>
-    /// Кэш <c>doc.GetElement</c> по BoundaryElementId; общий для <see cref="Collect"/>
-    /// и <see cref="RoomBoundaryPostFilter"/>.
-    /// </summary>
+    /// <summary>Кэш doc.GetElement по BoundaryElementId; общий для Collect и RoomBoundaryPostFilter.</summary>
     internal static Element? GetCachedElement(ElementId elementId, Document doc, Dictionary<ElementId, Element?> elementCache)
     {
         if (!elementCache.TryGetValue(elementId, out Element? element))
@@ -178,12 +172,7 @@ public static class RoomBoundaryCollector
     }
 
 
-    /// <summary>
-    /// После merge: линии, у которых все исходные грани — разделители помещений
-    /// (<see cref="BuiltInCategory.OST_RoomSeparationLines"/>), длиннее
-    /// <see cref="DimensionThresholds.RoomSeparationMaxKeepMm"/> не учитываются —
-    /// длинный разделитель не несёт размерной информации.
-    /// </summary>
+    /// <summary>После merge: линии из одних разделителей (OST_RoomSeparationLines) длиннее порога не учитываются.</summary>
     private static List<RoomBoundarySegment> FilterLongRoomSeparationLines(
         List<(RoomBoundarySegment Segment, bool AllPayloadsAreRoomSeparation)> segments, ILogger? logger)
     {

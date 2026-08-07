@@ -7,11 +7,7 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-/// <summary>
-/// Шаг 2c.6: каждый конец цепочки продлевается вдоль своей оси до ближней грани первой
-/// перпендикулярной стены — без ограничения по расстоянию. Стены на пути нет —
-/// конец получает <see cref="DimensionThresholds.EndpointGapMm"/> (прежнее поведение 2d).
-/// </summary>
+/// <summary>Шаг 2c.6: конец цепочки продлевается до ближней грани первой перпендикулярной стены; иначе запас EndpointGapMm.</summary>
 public static class RoomLineWallExtender
 {
     private const double ParallelEpsilon = 1e-9;
@@ -46,10 +42,7 @@ public static class RoomLineWallExtender
         return extended;
     }
 
-    /// <summary>
-    /// Насколько продлить конец: до ближней грани ближайшей перпендикулярной стены,
-    /// иначе <see cref="DimensionThresholds.EndpointGapMm"/>. Конец уже у стены — 0 (не укорачиваем).
-    /// </summary>
+    /// <summary>Насколько продлить конец: до ближней грани ближайшей перпендикулярной стены, иначе EndpointGapMm; не укорачиваем.</summary>
     private static double ResolveReach(RoomLine chain, double along, XYZ rayDirection, List<WallAxis> axes, ref int hits)
     {
         XYZ origin = (chain.Direction * along) + (chain.InwardNormal * chain.MergedPerpOffset);

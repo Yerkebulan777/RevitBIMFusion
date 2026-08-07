@@ -3,10 +3,7 @@ using Nice3point.Revit.Extensions;
 
 namespace AutoDimensionModule.Services;
 
-/// <summary>
-/// Классификация стен по типовому параметру «Группа модели» (<see cref="WallType"/>).
-/// Заменяет прежнюю проверку <c>MaterialFunctionAssignment</c> по слою <c>CompoundStructure</c>.
-/// </summary>
+/// <summary>Классификация стен по типовому параметру «Группа модели» (WallType); вместо прежней проверки MaterialFunctionAssignment.</summary>
 public static class WallModelGroupHelper
 {
     private const string ParameterName = "Группа модели";

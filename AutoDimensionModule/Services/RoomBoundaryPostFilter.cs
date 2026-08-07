@@ -6,10 +6,7 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-/// <summary>
-/// Отсечение finish-линий после merge по доменным правилам.
-/// Утеплитель (<see cref="WallModelGroupHelper"/>) — всегда оставить.
-/// </summary>
+/// <summary>Отсечение finish-линий после merge по доменным правилам; утеплитель — всегда оставить.</summary>
 public static class RoomBoundaryPostFilter
 {
     private static readonly double _minMergedBoundaryLength =
@@ -114,10 +111,7 @@ public static class RoomBoundaryPostFilter
             .ToDictionary(static g => g.Key, static g => g.ToList());
     }
 
-    /// <summary>
-    /// Линия той же стены со стороны другого помещения с совпадающей длиной
-    /// (в пределах <see cref="DimensionThresholds.SharedBoundaryLengthToleranceMm"/>).
-    /// </summary>
+    /// <summary>Линия той же стены со стороны другого помещения с совпадающей длиной (в пределах допуска).</summary>
     private static RoomBoundarySegment? TryFindMatchingOppositeSide(
         Dictionary<ElementId, List<RoomBoundarySegment>> byBoundaryElement,
         RoomBoundarySegment segment)
