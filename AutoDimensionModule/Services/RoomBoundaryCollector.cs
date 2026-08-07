@@ -87,7 +87,7 @@ public static class RoomBoundaryCollector
 
         int rawCount = segments.Count;
 
-        List<RoomBoundarySegment> mergedSegments = MergeCollinearBoundaries(segments, logger);
+        List<RoomBoundarySegment> mergedSegments = MergeCollinearBoundaries(segments, view, logger);
 
         // TEMP (отладка): фильтр отключён, чтобы увидеть все merged-линии на плане.
         logger?.LogInformation(
@@ -127,9 +127,12 @@ public static class RoomBoundaryCollector
 
 
     // Единый merge коллинеарных finish-границ сквозь все комнаты (шаг 6.6).
-    private static List<RoomBoundarySegment> MergeCollinearBoundaries(IReadOnlyList<RoomBoundarySegment> segments, ILogger? logger)
+    private static List<RoomBoundarySegment> MergeCollinearBoundaries(
+        IReadOnlyList<RoomBoundarySegment> segments,
+        ViewPlan view,
+        ILogger? logger)
     {
-        List<MergedLineGroup<RoomBoundarySegment>> groups = RoomLineMerger.MergeFinishBoundaries(segments, logger);
+        List<MergedLineGroup<RoomBoundarySegment>> groups = RoomLineMerger.MergeFinishBoundaries(segments, view, logger);
 
         var merged = new List<RoomBoundarySegment>(groups.Count);
 
@@ -150,7 +153,11 @@ public static class RoomBoundaryCollector
                     .OrderBy(r => r.Id == dominant.Room.Id ? 0 : 1),
             ];
 
-            merged.Add(new RoomBoundarySegment(dominant.Room, dominant.BoundaryElementId, group.MergedSegment, rooms));
+            // Все элементы группы: фильтр (6.7) выбирает из них самый валидный,
+            // чтобы merged-линия не отбрасывалась из-за случайной грани колонны/разделителя.
+            IReadOnlyList<ElementId> elementIds = [.. group.Payloads.Select(static p => p.BoundaryElementId).Distinct()];
+
+            merged.Add(new RoomBoundarySegment(dominant.Room, dominant.BoundaryElementId, group.MergedSegment, rooms, elementIds));
         }
 
         return merged;
@@ -226,7 +233,7 @@ public static class RoomBoundaryCollector
                 continue;
             }
 
-            segments.Add(new RoomBoundarySegment(room, elementId, Line.CreateBound(start, end), [room]));
+            segments.Add(new RoomBoundarySegment(room, elementId, Line.CreateBound(start, end), [room], [elementId]));
         }
     }
 

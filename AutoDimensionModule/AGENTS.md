@@ -34,13 +34,13 @@ Ribbon: debug lines for perimeter and rooms on active Floor Plan (перимет
 
 | `Services/RoomBoundaryCollector.cs` | Rooms + IFC finish + **единый merge коллинеарных сквозь комнаты** + `RoomBoundaryFilter` (шаги 5–6 orchestration) |
 
-| `Services/RoomBoundaryFilter.cs` | Единый отсев finish-границ, применяется **строго после** merge коллинеарных: room separation / column / curtain / hidden / thin / temp → short → sharedSmall; утеплитель — исключение |
+| `Services/RoomBoundaryFilter.cs` | Единый отсев finish-границ, применяется **строго после** merge коллинеарных: утеплитель → категории по `BoundaryElementIds` группы («все или ничего», представитель — самый валидный элемент) → short → sharedSmall |
 
 | `Services/RoomBoundingFilter.cs` | Room Bounding on для толстых / утеплителя (шаг 4, Commit; без выключения; skip витражей и Model Group) |
 
 | `Services/WallModelGroupHelper.cs` | Классификация стен по типовому параметру «Группа модели» (Утеплители / Временные конструкции / Витражи), переиспользуется в шагах 4, 6.6, 7 |
 
-| `Services/RoomLineMerger.cs` | Единый merge finish-границ **сквозь комнаты** (шаг 6.6): Δperp/gap `FinishBoundaryMergeMm` (300) / `FinishBoundaryMergeGapMm` (1000), до единого фильтра |
+| `Services/RoomLineMerger.cs` | Единый merge finish-границ **сквозь комнаты** (шаг 6.6): Δperp/gap `FinishBoundaryMergeMm` (300) / `FinishBoundaryMergeGapMm` (1000), до единого фильтра; сегменты скрытых на виде элементов не мержатся |
 
 | `Services/RoomOffsetLineBuilder.cs` | Inward offset (шаг 8): база 500/250 по стороне грани + одна else-if поправка (площадь/длина); merge **не выполняется** — единый merge уже сделан до фильтра (шаг 6.6) |
 

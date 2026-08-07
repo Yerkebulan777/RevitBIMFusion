@@ -79,7 +79,8 @@ public static class RoomDimensionService
             return false;
         }
 
-        // along-пределы уже финальные: приходят из cross-room merge.
+        // along-пределы уже финальные: приходят из единого merge сквозь комнаты (шаг 6.6);
+        // отдельные per-room/cross-room проходы упразднены.
         dimLine = CanonicalLineBuilder.Build(
             mergedLine.Direction,
             mergedLine.InwardNormal,
