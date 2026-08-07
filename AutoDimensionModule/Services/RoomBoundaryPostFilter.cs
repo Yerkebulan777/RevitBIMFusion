@@ -19,10 +19,9 @@ public static class RoomBoundaryPostFilter
         IReadOnlyList<RoomBoundarySegment> Segments,
         int KeptInsulation,
         int FilteredShort,
-        int FilteredHiddenThin,
         int FilteredSharedSmall);
 
-    /// <summary>Фильтрует merged finish-линии: утеплитель → short → hiddenThin → sharedSmall.</summary>
+    /// <summary>Фильтрует merged finish-линии: утеплитель → short → sharedSmall.</summary>
     public static Result Apply(
         IReadOnlyList<RoomBoundarySegment> mergedSegments,
         View view,
@@ -31,7 +30,7 @@ public static class RoomBoundaryPostFilter
     {
         if (mergedSegments.Count == 0)
         {
-            return new Result([], 0, 0, 0, 0);
+            return new Result([], 0, 0, 0);
         }
 
         Document doc = view.Document;
@@ -40,7 +39,6 @@ public static class RoomBoundaryPostFilter
         var kept = new List<RoomBoundarySegment>(mergedSegments.Count);
         int keptInsulation = 0;
         int filteredShort = 0;
-        int filteredHiddenThin = 0;
         int filteredSharedSmall = 0;
 
         foreach (RoomBoundarySegment segment in mergedSegments)
@@ -66,19 +64,6 @@ public static class RoomBoundaryPostFilter
                 continue;
             }
 
-            if (wall is not null
-                && wall.IsHidden(view)
-                && UnitManager.FootToWholeMm(wall.Width) < DimensionThresholds.RoomBoundingWallMinWidthMm)
-            {
-                filteredHiddenThin++;
-                logger?.LogDebug(
-                    "Room {RoomNumber} ({RoomId}): скрытая тонкая стена {WallId} — hiddenThin",
-                    segment.Room.Number,
-                    segment.Room.Id,
-                    wall.Id);
-                continue;
-            }
-
             if (UnitManager.FootSqToMeterSq(segment.Room.Area) < DimensionThresholds.SmallRoomAreaM2
                 && TryFindMatchingOppositeSide(byBoundaryElement, segment) is { } twin)
             {
@@ -98,7 +83,7 @@ public static class RoomBoundaryPostFilter
             kept.Add(segment);
         }
 
-        return new Result(kept, keptInsulation, filteredShort, filteredHiddenThin, filteredSharedSmall);
+        return new Result(kept, keptInsulation, filteredShort, filteredSharedSmall);
     }
 
     // Группировка merged-линий по BoundaryElementId для sharedSmall.

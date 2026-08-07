@@ -11,8 +11,6 @@ namespace AutoDimensionModule.Services;
 /// <summary>Offset finish-линий внутрь помещения: inward-нормаль, отступ по таблице, per-room линия → cross-room merge.</summary>
 public static class RoomOffsetLineBuilder
 {
-    private static readonly ElementId _structuralColumnCategoryId = new(BuiltInCategory.OST_StructuralColumns);
-
     /// <summary>Пайплайн offset-линий: per-room → cross-room merge.</summary>
     public static List<RoomLine> Build(IReadOnlyList<RoomBoundarySegment> boundaries, ILogger? logger = null)
     {
@@ -29,13 +27,8 @@ public static class RoomOffsetLineBuilder
         List<RoomLine> perRoom = MergeLines(
             built,
             DimensionThresholds.RoomOffsetMergeMm,
-            DimensionThresholds.RoomOffsetMergeMm,
+            DimensionThresholds.RoomOffsetMergeGapMm,
             static (left, right) => left.Payload.Rooms[0].Id == right.Payload.Rooms[0].Id);
-
-        // После 1-го (per-room) мержа: линии, целиком собранные из границ несущих колонн или
-        // стен группы модели «Временные конструкции», размерной информации не несут — не рисуем.
-        var elementCache = new Dictionary<ElementId, Element?>();
-        perRoom = [.. perRoom.Where(line => !IsNonDimensionableLine(line, elementCache))];
 
         // Cross-room merge: параллельные offset-линии соседних помещений (общий коридор,
         // разбитый колоннами) объединяются в одну цепочку. Gap ступенчатый по длине большей
@@ -90,15 +83,6 @@ public static class RoomOffsetLineBuilder
 
 
     private static List<Room> MergeRooms(IReadOnlyList<RoomLine> payloads) => [.. payloads.SelectMany(static payload => payload.Rooms).GroupBy(static room => room.Id).Select(static group => group.First())];
-
-
-    /// <summary>Все исходные сегменты — колонны (OST_StructuralColumns) или «Временные конструкции» — линия без размерной информации (2c.4').</summary>
-    private static bool IsNonDimensionableLine(RoomLine line, Dictionary<ElementId, Element?> elementCache) => line.Segments.All(segment =>
-    {
-        Element? element = RoomBoundaryCollector.GetCachedElement(segment.BoundaryElementId, line.Rooms[0].Document, elementCache);
-
-        return element?.Category?.Id == _structuralColumnCategoryId || (element is Wall wall && WallModelGroupHelper.IsTemporaryStructureWall(wall));
-    });
 
 
     private static Line BuildOffsetLine(RoomLine line) => CanonicalLineBuilder.Build(line.Direction, line.InwardNormal, line.AlongMin, line.AlongMax, line.MergedPerpOffset);

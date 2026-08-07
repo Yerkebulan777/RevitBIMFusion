@@ -45,7 +45,7 @@ public static class DimensionThresholds
 
     // ── Room Bounding по толщине стены ──────────────────────────────────────────────
 
-    /// <summary>Порог толщины для фильтра hiddenThin (2b').</summary>
+    /// <summary>Порог толщины: отсев тонких стен в pre-filter (2b pre-merge) и Room Bounding в шаге 1.5.</summary>
     public const double RoomBoundingWallMinWidthMm = 50.0;
 
     /// <summary>Порог включения Room Bounding по толщине стены (1.5).</summary>
@@ -59,7 +59,7 @@ public static class DimensionThresholds
     /// <summary>Допуск сопоставления IFC-кривой и BoundarySegment по ElementId.</summary>
     public const double ElementMatchToleranceMm = 300.0;
 
-    // ── Пост-фильтры после merge (short / hiddenThin / sharedSmall) ────────────────────────────────────
+    // ── Пост-фильтры после merge (short / sharedSmall) ────────────────────────────────────
 
     /// <summary>После merge finish-границ: сегменты короче порога отсекаются (кроме утеплителя).</summary>
     public const double MinMergedBoundaryMm = 100.0;
@@ -70,13 +70,13 @@ public static class DimensionThresholds
     /// <summary>Допуск сравнения длин merged-линий одной shared-стены с обеих сторон.</summary>
     public const double SharedBoundaryLengthToleranceMm = 300.0;
 
-    /// <summary>Линии-разделители помещений длиннее порога не учитываются — без размерной информации.</summary>
-    public const double RoomSeparationMaxKeepMm = 1000.0;
-
     // ── Offset внутрь помещения + cross-room merge ──────────────────────────────────────────
 
-    /// <summary>Merge offset-линий: max Δperp (per-room и cross-room); max gap — только per-room.</summary>
+    /// <summary>Δperp при merge offset-линий: per-room (2c.4) и cross-room (2c').</summary>
     public const double RoomOffsetMergeMm = 300.0;
+
+    /// <summary>Max gap вдоль оси при per-room merge offset-линий (2c.4).</summary>
+    public const double RoomOffsetMergeGapMm = 1000.0;
 
     /// <summary>База отступа, когда offset-линия правее (X+) или ниже (Y-) грани (2c).</summary>
     public const double RoomOffsetBaseRightOrBelowMm = 500.0;

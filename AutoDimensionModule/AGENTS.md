@@ -32,17 +32,19 @@ Ribbon: debug lines for perimeter and rooms on active Floor Plan (перимет
 
 | `Services/PerimeterDimensionService.cs` | Поочерёдная отрисовка: офсетнутые валидные стороны (чёрный) + висящие оси (красный, 1c). Тонкая оболочка над `PerimeterContour` + `PerimeterContourOffset` |
 
-| `Services/RoomBoundaryCollector.cs` | Rooms + IFC finish + merge + отсев длинных разделителей (2a–2b orchestration) |
+| `Services/RoomBoundaryCollector.cs` | Rooms + IFC finish + pre-filter + merge (2a–2b orchestration) |
 
-| `Services/RoomBoundaryPostFilter.cs` | Пост-фильтры после merge (short / hiddenThin / sharedSmall) |
+| `Services/RoomBoundaryPreFilter.cs` | Pre-merge отсев сегментов: room separation / curtain / hidden / thin / temp / column; утеплитель — исключение |
+
+| `Services/RoomBoundaryPostFilter.cs` | Пост-фильтры после merge (short / sharedSmall) |
 
 | `Services/RoomBoundingFilter.cs` | Room Bounding on для толстых / утеплителя (1.5, Commit; без выключения; skip витражей и Model Group) |
 
-| `Services/WallModelGroupHelper.cs` | Классификация стен по типовому параметру «Группа модели» (Утеплители / Временные конструкции / Витражи), переиспользуется в 1.5, 2b', 2c.4' |
+| `Services/WallModelGroupHelper.cs` | Классификация стен по типовому параметру «Группа модели» (Утеплители / Временные конструкции / Витражи), переиспользуется в 1.5, 2b.6, 2b' |
 
-| `Services/RoomLineMerger.cs` | Finish merge per room (2b): Δperp/gap `FinishBoundaryMergeMm` (300 мм) |
+| `Services/RoomLineMerger.cs` | Finish merge per room (2b.7): Δperp/gap `FinishBoundaryMergeMm` (300 мм) |
 
-| `Services/RoomOffsetLineBuilder.cs` | Inward offset (2c): база 500/250 по стороне грани + одна else-if поправка (площадь/длина); отсев колонн и временных конструкций (2c.4'); merge `RoomOffsetMergeMm` (300); cross-room 2c' — ступенчатый gap 500/1000/1500 по длине, цикл до схождения |
+| `Services/RoomOffsetLineBuilder.cs` | Inward offset (2c): база 500/250 по стороне грани + одна else-if поправка (площадь/длина); merge `RoomOffsetMergeMm` (Δperp 300) + `RoomOffsetMergeGapMm` (gap 1000); cross-room 2c' — ступенчатый gap 500/1000/1500 по длине, цикл до схождения |
 
 | `Services/RoomDimensionService.cs` | Room debug lines (2d) — along-пределы финальные, приходят из 2c' |
 
