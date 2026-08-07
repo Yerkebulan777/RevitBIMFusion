@@ -9,7 +9,7 @@ using RevitUtils.Models;
 
 namespace AutoDimensionModule.Services;
 
-/// <summary>Помещения и finish-границы: сбор → pre-filter сегментов → merge коллинеарных внутри комнаты → RoomBoundaryPostFilter.</summary>
+/// <summary>Помещения и finish-границы: сбор → merge коллинеарных внутри комнаты → RoomBoundaryFilter.</summary>
 public static class RoomBoundaryCollector
 {
     private static readonly SpatialElementBoundaryOptions _boundaryOptions = new()
@@ -50,7 +50,7 @@ public static class RoomBoundaryCollector
     }
 
 
-    /// <summary>Сбор finish-границ всех помещений, pre-filter, merge коллинеарных, пост-фильтры.</summary>
+    /// <summary>Сбор finish-границ всех помещений, merge коллинеарных внутри комнаты, единый фильтр.</summary>
     public static List<RoomBoundarySegment> Collect(IEnumerable<Room> rooms, ViewPlan view, ILogger? logger = null)
     {
         var segments = new List<RoomBoundarySegment>(1000);
@@ -89,25 +89,22 @@ public static class RoomBoundaryCollector
 
         var elementCache = new Dictionary<ElementId, Element?>();
 
-        RoomBoundaryPreFilter.Result preFiltered = RoomBoundaryPreFilter.Apply(segments, view, elementCache, logger);
-
-        List<RoomBoundarySegment> mergedSegments = MergeCollinearBoundariesPerRoom(preFiltered.Segments, logger);
-        RoomBoundaryPostFilter.Result filtered = RoomBoundaryPostFilter.Apply(mergedSegments, view, elementCache, logger);
+        List<RoomBoundarySegment> mergedSegments = MergeCollinearBoundariesPerRoom(segments, logger);
+        RoomBoundaryFilter.Result filtered = RoomBoundaryFilter.Apply(mergedSegments, view, elementCache, logger);
 
         logger?.LogInformation(
-            "room-границы: сегменты {RawCount}→{PreFilteredCount}→{MergedCount}→{Final}; " +
-            "отсев: раздел {Separation}, колонн {Column}, витраж {Curtain}, скрыт {Hidden}, тонк {Thin}, врем {Temporary}; " +
-            "пост: short {Short}, shared {SharedSmall}, утеплит {Insulation}; без id {Unresolved}",
+            "room-границы: сегменты {RawCount}→{MergedCount}→{Final}; " +
+            "отсев: раздел {Separation}, колонн {Column}, витраж {Curtain}, скрыт {Hidden}, тонк {Thin}, врем {Temporary}, " +
+            "short {Short}, shared {SharedSmall}; утеплит {Insulation}; без id {Unresolved}",
             rawCount,
-            preFiltered.Segments.Count,
             mergedSegments.Count,
             filtered.Segments.Count,
-            preFiltered.FilteredSeparation,
-            preFiltered.FilteredColumn,
-            preFiltered.FilteredCurtain,
-            preFiltered.FilteredHidden,
-            preFiltered.FilteredThin,
-            preFiltered.FilteredTemporary,
+            filtered.FilteredSeparation,
+            filtered.FilteredColumn,
+            filtered.FilteredCurtain,
+            filtered.FilteredHidden,
+            filtered.FilteredThin,
+            filtered.FilteredTemporary,
             filtered.FilteredShort,
             filtered.FilteredSharedSmall,
             filtered.KeptInsulation,
@@ -148,7 +145,7 @@ public static class RoomBoundaryCollector
     }
 
 
-    /// <summary>Кэш doc.GetElement по BoundaryElementId; общий для Collect и RoomBoundaryPostFilter.</summary>
+    /// <summary>Кэш doc.GetElement по BoundaryElementId; общий для Collect и RoomBoundaryFilter.</summary>
     internal static Element? GetCachedElement(ElementId elementId, Document doc, Dictionary<ElementId, Element?> elementCache)
     {
         if (!elementCache.TryGetValue(elementId, out Element? element))

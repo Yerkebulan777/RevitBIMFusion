@@ -32,11 +32,9 @@ Ribbon: debug lines for perimeter and rooms on active Floor Plan (перимет
 
 | `Services/PerimeterDimensionService.cs` | Поочерёдная отрисовка: офсетнутые валидные стороны (чёрный) + висящие оси (красный, шаг 3). Тонкая оболочка над `PerimeterContour` + `PerimeterContourOffset` |
 
-| `Services/RoomBoundaryCollector.cs` | Rooms + IFC finish + pre-filter + merge (шаги 5–6 orchestration) |
+| `Services/RoomBoundaryCollector.cs` | Rooms + IFC finish + merge коллинеарных + `RoomBoundaryFilter` (шаги 5–6 orchestration) |
 
-| `Services/RoomBoundaryPreFilter.cs` | Pre-merge отсев сегментов: room separation / curtain / hidden / thin / temp / column; утеплитель — исключение |
-
-| `Services/RoomBoundaryPostFilter.cs` | Пост-фильтры после merge (short / sharedSmall) |
+| `Services/RoomBoundaryFilter.cs` | Единый отсев finish-границ, применяется **строго после** merge коллинеарных: room separation / column / curtain / hidden / thin / temp → short → sharedSmall; утеплитель — исключение |
 
 | `Services/RoomBoundingFilter.cs` | Room Bounding on для толстых / утеплителя (шаг 4, Commit; без выключения; skip витражей и Model Group) |
 

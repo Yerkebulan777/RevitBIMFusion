@@ -45,7 +45,7 @@ public static class DimensionThresholds
 
     // ── Room Bounding по толщине стены ──────────────────────────────────────────────
 
-    /// <summary>Порог толщины: отсев тонких стен в pre-filter и Room Bounding.</summary>
+    /// <summary>Порог толщины: отсев тонких стен единым фильтром после merge и Room Bounding.</summary>
     public const double RoomBoundingWallMinWidthMm = 50.0;
 
     /// <summary>Порог включения Room Bounding по толщине стены.</summary>
@@ -56,13 +56,13 @@ public static class DimensionThresholds
     /// <summary>Merge finish-границ внутри комнаты: max Δperp.</summary>
     public const double FinishBoundaryMergeMm = 300.0;
 
-    /// <summary>Merge finish-границ: max gap вдоль оси — мост через стену, отсеянную pre-filter (тонкая/временная/витраж/колонна/разделитель).</summary>
+    /// <summary>Merge finish-границ: max gap вдоль оси — шире Δperp, добирает простенки и проёмы; merge идёт до отсева единым фильтром (6.7), видит все сегменты контура.</summary>
     public const double FinishBoundaryMergeGapMm = 1000.0;
 
     /// <summary>Допуск сопоставления IFC-кривой и BoundarySegment по ElementId.</summary>
     public const double ElementMatchToleranceMm = 300.0;
 
-    // ── Пост-фильтры после merge (short / sharedSmall) ────────────────────────────────────
+    // ── Единый фильтр после merge (short / sharedSmall) ────────────────────────────────────
 
     /// <summary>После merge finish-границ: сегменты короче порога отсекаются (кроме утеплителя).</summary>
     public const double MinMergedBoundaryMm = 100.0;
