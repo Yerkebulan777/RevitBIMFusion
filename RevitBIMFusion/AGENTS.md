@@ -39,7 +39,7 @@ Export formats — Worker only, not separate ribbon buttons.
 
 - `OpenAndActivateDocument` + export under `RevitDialogMonitor`
 - Null `UIDocument` → failed ResultFile, no NRE
-- `LinkHelper.CheckAndRemoveUnloadedLinks` after open
+- `LinkHelper.ManageDocumentLinks` after open (секция + невыгруженные связи)
 - Global crash handlers in `Application`: log + flush; headless → `CloseRevitApplication`
 
 Contract/orchestrator: [`Docs/BimPluginContract.md`](../Docs/BimPluginContract.md).

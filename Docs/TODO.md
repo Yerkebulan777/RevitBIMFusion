@@ -9,7 +9,6 @@ Only unresolved work belongs here. Completed implementation history is available
 - [NWC] Add Navisworks exporter availability check in `NwcExportProcessor.CanExport` (avoids cryptic `InvalidOperationException`).
 - [NWC] Use `GetSafeFileName(asciiOnly: true)` for NWC output filename.
 - [NWC] For pre-existing 3D views (not created by export): save and restore initial DetailLevel/DisplayStyle/hidden categories after export.
-- [NWC] Improve `CleanupFailedExport` — verify `view.IsValidObject` before `doc.Delete()` to avoid `ArgumentException`.
 
 ## Stability & Reliability
 

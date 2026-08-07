@@ -59,4 +59,4 @@ Legacy `RevitCommand`/`CommandContext` removed.
 
 `RevitDialogMonitor`: 5 s visible, then safe auto-click. Reference: [RevitBatchProcessor scripts](https://github.com/bvn-architecture/RevitBatchProcessor/tree/master/BatchRvtUtil/Scripts). Ambiguous → leave open.
 
-`LinkHelper.CheckAndRemoveUnloadedLinks` — called by `TaskExecutor` after doc open.
+`LinkHelper.ManageDocumentLinks` — called by `TaskExecutor` after doc open (секция + невыгруженные связи).
