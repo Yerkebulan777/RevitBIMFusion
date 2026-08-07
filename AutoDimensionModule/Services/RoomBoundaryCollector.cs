@@ -50,7 +50,7 @@ public static class RoomBoundaryCollector
     }
 
 
-    /// <summary>Сбор finish-границ всех помещений, merge коллинеарных внутри комнаты, единый фильтр.</summary>
+    /// <summary>Сбор finish-границ всех помещений, единый merge коллинеарных сквозь комнаты, единый фильтр.</summary>
     public static List<RoomBoundarySegment> Collect(IEnumerable<Room> rooms, ViewPlan view, ILogger? logger = null)
     {
         var segments = new List<RoomBoundarySegment>(1000);
@@ -89,7 +89,7 @@ public static class RoomBoundaryCollector
 
         var elementCache = new Dictionary<ElementId, Element?>();
 
-        List<RoomBoundarySegment> mergedSegments = MergeCollinearBoundariesPerRoom(segments, logger);
+        List<RoomBoundarySegment> mergedSegments = MergeCollinearBoundaries(segments, logger);
         RoomBoundaryFilter.Result filtered = RoomBoundaryFilter.Apply(mergedSegments, view, elementCache, logger);
 
         logger?.LogInformation(
@@ -114,21 +114,8 @@ public static class RoomBoundaryCollector
     }
 
 
-    private static List<RoomBoundarySegment> MergeCollinearBoundariesPerRoom(IReadOnlyList<RoomBoundarySegment> segments, ILogger? logger)
-    {
-        var merged = new List<RoomBoundarySegment>();
-
-        foreach (IGrouping<ElementId, RoomBoundarySegment> roomGroup in segments.GroupBy(static s => s.Room.Id))
-        {
-            merged.AddRange(MergeCollinearBoundariesForRoom([.. roomGroup], logger));
-        }
-
-        return merged;
-    }
-
-
-    // Merge коллинеарных finish-границ одной комнаты.
-    private static List<RoomBoundarySegment> MergeCollinearBoundariesForRoom(IReadOnlyList<RoomBoundarySegment> segments, ILogger? logger)
+    // Единый merge коллинеарных finish-границ сквозь все комнаты (шаг 6.6).
+    private static List<RoomBoundarySegment> MergeCollinearBoundaries(IReadOnlyList<RoomBoundarySegment> segments, ILogger? logger)
     {
         List<MergedLineGroup<RoomBoundarySegment>> groups = RoomLineMerger.MergeFinishBoundaries(segments, logger);
 
@@ -136,9 +123,22 @@ public static class RoomBoundaryCollector
 
         foreach (MergedLineGroup<RoomBoundarySegment> group in groups)
         {
-            RoomBoundarySegment firstSegment = group.Payloads[0];
+            // Представитель группы — самый длинный сегмент: фильтр (6.7) судит merged-линию
+            // по доминирующей части (стена с вплотную примыкающей гранью колонны — не «колонна»).
+            RoomBoundarySegment dominant = group.Payloads.OrderByDescending(static p => p.Segment.Length).First();
 
-            merged.Add(new RoomBoundarySegment(firstSegment.Room, firstSegment.BoundaryElementId, group.MergedSegment));
+            // Все комнаты группы — для серого цвета merged-линии и для sharedSmall (6.7);
+            // комната представителя — первой (стабильный Rooms[0] для цвета).
+            IReadOnlyList<Room> rooms =
+            [
+                .. group.Payloads
+                    .Select(static p => p.Room)
+                    .GroupBy(static r => r.Id)
+                    .Select(static g => g.First())
+                    .OrderBy(r => r.Id == dominant.Room.Id ? 0 : 1),
+            ];
+
+            merged.Add(new RoomBoundarySegment(dominant.Room, dominant.BoundaryElementId, group.MergedSegment, rooms));
         }
 
         return merged;
@@ -167,7 +167,9 @@ public static class RoomBoundaryCollector
 
         foreach (BoundarySegment segment in sourceSegments)
         {
-            IntersectionResult? projection = segment.GetCurve().Project(midpoint);
+            Curve segCurve = segment.GetCurve();
+
+            IntersectionResult? projection = segCurve.Project(midpoint);
 
             if (projection is not null)
             {
@@ -212,7 +214,7 @@ public static class RoomBoundaryCollector
                 continue;
             }
 
-            segments.Add(new RoomBoundarySegment(room, elementId, Line.CreateBound(start, end)));
+            segments.Add(new RoomBoundarySegment(room, elementId, Line.CreateBound(start, end), [room]));
         }
     }
 

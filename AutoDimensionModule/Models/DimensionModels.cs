@@ -3,7 +3,12 @@ using Autodesk.Revit.DB.Architecture;
 
 namespace AutoDimensionModule.Models;
 
-public sealed record RoomBoundarySegment(Room Room, ElementId BoundaryElementId, Line Segment);
+/// <summary>Finish-грань (или merged-линия из нескольких граней): представитель (Room/элемент) + все комнаты группы.</summary>
+public sealed record RoomBoundarySegment(
+    Room Room,
+    ElementId BoundaryElementId,
+    Line Segment,
+    IReadOnlyList<Room> Rooms);
 
 public sealed record BoundarySegmentRef(Room Room, ElementId BoundaryElementId, Line Segment);
 

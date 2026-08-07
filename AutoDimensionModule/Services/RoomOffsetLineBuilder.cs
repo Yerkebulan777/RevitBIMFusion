@@ -4,92 +4,36 @@ using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
-using RevitUtils.Models;
 
 namespace AutoDimensionModule.Services;
 
-/// <summary>Offset finish-линий внутрь помещения: inward-нормаль, отступ по таблице, per-room линия → cross-room merge.</summary>
+/// <summary>Offset finish-линий внутрь помещения: inward-нормаль + отступ по таблице. Merge — единый, до фильтра (шаг 6.6).</summary>
 public static class RoomOffsetLineBuilder
 {
-    /// <summary>Пайплайн offset-линий: per-room → cross-room merge.</summary>
+    /// <summary>Пайплайн offset-линий: каждый отфильтрованный merged-сегмент → одна RoomLine (без повторного merge).</summary>
     public static List<RoomLine> Build(IReadOnlyList<RoomBoundarySegment> boundaries, ILogger? logger = null)
     {
         var built = new List<RoomLine>(boundaries.Count);
 
         foreach (RoomBoundarySegment boundary in boundaries)
         {
-            if (TryBuildMergedOffsetLine(boundary, logger, out RoomLine? chain))
+            if (TryBuildOffsetLine(boundary, logger, out RoomLine? chain))
             {
                 built.Add(chain);
             }
         }
 
-        List<RoomLine> perRoom = MergeLines(
-            built,
-            DimensionThresholds.RoomOffsetMergeMm,
-            DimensionThresholds.RoomOffsetMergeGapMm,
-            static (left, right) => left.Payload.Rooms[0].Id == right.Payload.Rooms[0].Id);
-
-        // Cross-room merge: параллельные offset-линии соседних помещений (общий коридор,
-        // разбитый колоннами) объединяются в одну цепочку. Gap ступенчатый по длине большей
-        // линии пары, поэтому Merge получает верхнюю границу шкалы, а ступень проверяет предикат.
-        // Проход повторяется, пока слияния идут: выросшая цепочка попадает на следующую ступень
-        // и открывает больший gap для соседа, которого прошлый проход не дотянул.
-        List<RoomLine> chains = perRoom;
-        int previousCount;
-
-        do
-        {
-            previousCount = chains.Count;
-            chains = MergeLines(chains, DimensionThresholds.RoomOffsetMergeMm, DimensionThresholds.RoomCrossMergeGapVeryLongMm, CanMergeCrossRoom);
-        }
-        while (chains.Count < previousCount);
-
-        if (chains.Count == 0 && boundaries.Count > 0)
+        if (built.Count == 0 && boundaries.Count > 0)
         {
             logger?.LogWarning("room-линии: цепочки не построены из {BoundaryCount} сегментов", boundaries.Count);
         }
 
-        return chains;
+        return built;
     }
-
-
-    /// <summary>Ступень gap cross-room merge: разрыв ≤ порога по длине большей из пары линий; Merge вызывается с верхней границей шкалы.</summary>
-    private static bool CanMergeCrossRoom(MergeableLineSegment<RoomLine> left, MergeableLineSegment<RoomLine> right)
-    {
-        double gap = Math.Max(0, Math.Max(left.AlongMin, right.AlongMin) - Math.Min(left.AlongMax, right.AlongMax));
-        double longestMm = UnitManager.FootToMm(Math.Max(left.AlongMax - left.AlongMin, right.AlongMax - right.AlongMin));
-
-        return UnitManager.FootToMm(gap) <= DimensionThresholds.ResolveCrossMergeGapMm(longestMm);
-    }
-
-
-    /// <summary>Группировка offset-линий по (направление, Δperp, along-gap), опционально в одной комнате; Rooms — объединение групп.</summary>
-    private static List<RoomLine> MergeLines(List<RoomLine> lines, double perpThresholdMm, double gapThresholdMm, Func<MergeableLineSegment<RoomLine>, MergeableLineSegment<RoomLine>, bool>? canMergeExtra)
-    {
-        List<MergeableLineSegment<RoomLine>> mergeable = [.. lines.Select(line => ParallelLineMerger.CreateSegment(BuildOffsetLine(line), line.InwardNormal, line))];
-
-        List<MergedLineGroup<RoomLine>> groups = ParallelLineMerger.Merge(mergeable, perpThresholdMm, gapThresholdMm, canMergeExtra);
-
-        return [.. groups.Select(group => new RoomLine(
-            group.Direction,
-            group.Perpendicular,
-            group.MergedPerpOffset,
-            group.AlongMin,
-            group.AlongMax,
-            [.. group.Payloads.SelectMany(static payload => payload.Segments)],
-            MergeRooms(group.Payloads)))];
-    }
-
-
-    private static List<Room> MergeRooms(IReadOnlyList<RoomLine> payloads) => [.. payloads.SelectMany(static payload => payload.Rooms).GroupBy(static room => room.Id).Select(static group => group.First())];
-
-
-    private static Line BuildOffsetLine(RoomLine line) => CanonicalLineBuilder.Build(line.Direction, line.InwardNormal, line.AlongMin, line.AlongMax, line.MergedPerpOffset);
 
 
     // Inward-нормаль, отступ по таблице, построение RoomLine.
-    private static bool TryBuildMergedOffsetLine(RoomBoundarySegment boundary, ILogger? logger, out RoomLine chain)
+    private static bool TryBuildOffsetLine(RoomBoundarySegment boundary, ILogger? logger, out RoomLine chain)
     {
         chain = null!;
 
@@ -134,7 +78,7 @@ public static class RoomOffsetLineBuilder
             alongMin,
             alongMax,
             [new BoundarySegmentRef(boundary.Room, boundary.BoundaryElementId, finish)],
-            [boundary.Room]);
+            boundary.Rooms);
 
         return true;
     }

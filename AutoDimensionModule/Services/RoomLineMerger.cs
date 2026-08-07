@@ -7,7 +7,7 @@ using RevitUtils.Models;
 
 namespace AutoDimensionModule.Services;
 
-/// <summary>Единственный merge finish-границ помещений (до offset).</summary>
+/// <summary>Единственный merge finish-границ помещений (до offset): общий, сквозь комнаты.</summary>
 public static class RoomLineMerger
 {
     public static List<MergedLineGroup<RoomBoundarySegment>> MergeFinishBoundaries(IReadOnlyList<RoomBoundarySegment> segments, ILogger? logger = null)
@@ -31,10 +31,12 @@ public static class RoomLineMerger
             })
             .ToList();
 
+        // Без ограничения на комнату: коллинеарные грани одной стены соседних помещений
+        // (коридор, общая стена) склеиваются в одну сквозную линию ещё до фильтра.
+        // Guard на сонаправленность Perpendicular (CanMerge) разводит противоположные стороны.
         return ParallelLineMerger.Merge(
             mergeable,
             DimensionThresholds.FinishBoundaryMergeMm,
-            DimensionThresholds.FinishBoundaryMergeGapMm,
-            static (left, right) => left.Payload.Room.Id == right.Payload.Room.Id);
+            DimensionThresholds.FinishBoundaryMergeGapMm);
     }
 }
