@@ -23,15 +23,15 @@ Ribbon **Auto Dimension** → `AutoDimensiondHandler` → `PlanDimensionCoordina
 | **1c** | Отладочный контур периметра (чёрные линии наружу) | `PerimeterDimensionService` → `PerimeterContour` → `PerimeterContourOffset` | `PerimeterFindResult` → offset-линии |
 | **1.5** | Включить Room Bounding у толстых стен и утеплителя | `RoomBoundingFilter.Apply` | `Wall[]` → модель изменена |
 | **2a** | Взять помещения уровня (валидные, Area>0, по убыванию площади) | `RoomBoundaryCollector.GetRoomsOnLevel` | `ViewPlan` → `Room[]` |
-| **2b** | finish-контур (IFC) + привязка ElementId + тесселляция + merge коллинеарных внутри комнаты (подшаги 2b.1–2b.8) | `RoomBoundaryCollector.Collect` → `RoomLineMerger` | `Room[]` → merged `RoomBoundarySegment[]` |
-| **2b'** | Пост-фильтры по правилам: утеплитель → short → hiddenThin → sharedSmall | `RoomBoundaryPostFilter.Apply` | merged → отфильтрованные сегменты |
-| **2c** | offset внутрь по таблице отступов + per-room группировка (подшаги 2c.1–2c.4') | `RoomOffsetLineBuilder.Build` | сегменты → per-room `RoomLine[]` |
+| **2b** | finish-контур (IFC) + привязка ElementId + тесселляция + pre-filter сегментов + merge коллинеарных внутри комнаты (подшаги 2b.1–2b.6) | `RoomBoundaryCollector.Collect` → `RoomBoundaryPreFilter` → `RoomLineMerger` | `Room[]` → merged `RoomBoundarySegment[]` |
+| **2b'** | Пост-фильтры по правилам: утеплитель → short → sharedSmall | `RoomBoundaryPostFilter.Apply` | merged → отфильтрованные сегменты |
+| **2c** | offset внутрь по таблице отступов + per-room группировка (подшаги 2c.1–2c.4) | `RoomOffsetLineBuilder.Build` | сегменты → per-room `RoomLine[]` |
 | **2c'** | Cross-room merge сквозь комнаты (Δperp 300; gap ступенчатый 500/1000/1500 по длине; повтор до схождения; строго сонаправленная InwardNormal) | тот же `RoomOffsetLineBuilder` | per-room → сквозные цепочки |
 | **2c.6** | Продлить концы цепочек до ближней грани первой перпендикулярной стены (иначе +200 мм) | `RoomLineWallExtender.Extend` | цепочки → цепочки с финальными along |
 | **2d** | Нарисовать отладочные линии помещений (HSV по комнате, серый для merged) | `RoomDimensionService.DrawDebugLines` | цепочки → `DetailLine` |
 
 **Фазы транзакций** (`PlanDimensionCoordinator.Execute`):
-- Вне TX: `ClearRoomPolygonCache` → **0 → 1 → 1.5 → 2a → 2b → 2b'** (фильтрация, без рисования).
+- Вне TX: `ClearRoomPolygonCache` → **0 → 1 → 1.5 → 2a → 2b** (pre-filter сегментов + merge + post-фильтры, без рисования).
 - Одна TX: отладочный контур **1c** + **2c → 2c' → 2c.6 → 2d** (рисование).
 - После TX: Debug-лог id периметра `Выделение периметра: id=…` — выделение в Revit не выполняется.
 - Периметр пуст после шага 1 → `Failure`, комнаты не считаются.
@@ -111,17 +111,28 @@ Ribbon **Auto Dimension** → `AutoDimensiondHandler` → `PlanDimensionCoordina
 (Δperp / gap ≤ `FinishBoundaryMergeMm`, **300** мм), склеиваются в один — так убираются лишние изломы
 контура. Пошаговая детализация с подшагами и порогами — в разделах §2a–§2d ниже.
 
-### 6. Отбросить лишние линии (шаг 2b')
+### 6. Отбросить лишние линии (шаг 2b pre-filter + 2b')
 
-Не все склеенные отрезки идут в отладочную отрисовку. Ещё до пост-фильтров (шаг 2b.7)
-выбрасываются длинные линии разделения помещений — те, у которых все исходные грани — разделители,
-а итоговая длина больше 1000 мм. Затем по правилам 2b':
+Не все finish-грани идут в отладочную отрисовку. Часть отсекается ещё **до merge** (на уровне
+отдельных сегментов, шаг 2b pre-filter), часть — после (2b').
+
+**Pre-filter (до merge коллинеарных).** Сегмент отбрасывается целиком, если его `BoundaryElement`:
+- линия разделения помещений (`OST_RoomSeparationLines`);
+- несущая колонна (`OST_StructuralColumns`);
+- стена-витраж (`WallType.Kind == WallKind.Curtain`);
+- стена, скрытая на виде (`wall.IsHidden(view)`);
+- тонкая стена (`Width` по целым мм < 50 мм);
+- стена группы модели «Временные конструкции».
+
+Стены с утеплителем никогда не отсекаются pre-filter, даже если формально попадают под условие —
+утеплитель несёт размерную информацию и остаётся всегда.
+
+**Пост-фильтры (после merge, шаг 2b').** По правилам:
 - слишком короткие (меньше 100 мм) — как правило, это мелкие скосы в углах;
-- тонкие стены, скрытые на виде;
 - «дубли» — когда один и тот же кусок стены уже дал линию со стороны соседнего, более крупного
   помещения, а маленькое помещение показывает точно тот же отрезок с другой стороны.
 
-Стены с утеплителем никогда не выбрасываются этими фильтрами, даже если формально попадают под условие.
+Стены с утеплителем никогда не выбрасываются и этими фильтрами.
 
 ### 7. Сдвинуть линии внутрь помещения (шаг 2c)
 
@@ -182,7 +193,7 @@ flowchart TB
   S1 --> S1c[1c PerimeterDimensionService]
   S1 --> S15[1.5 RoomBoundingFilter]
   S15 --> S2a[2a GetRoomsOnLevel]
-  S2a --> S2b[2b Collect + RoomLineMerger]
+  S2a --> S2b[2b Collect + PreFilter + RoomLineMerger]
   S2b --> S2bf[2b' RoomBoundaryPostFilter]
   S2bf --> S2c[2c RoomOffsetLineBuilder]
   S2c --> S2cx[2c' Cross-room merge]
@@ -316,7 +327,7 @@ flowchart TB
 значение параметра «Группа модели» равно `Утеплители`.
 
 Критерий общий для **1.5** и **2b'**; общий `WallModelGroupHelper` переиспользуется и для несущих
-стен (группа «Временные конструкции», отсев 2c.4') и для витражей (группа «Витражи», отсев 1.5).
+стен (группа «Временные конструкции», отсев 2b.6 pre-filter) и для витражей (группа «Витражи», отсев 1.5).
 
 ---
 
@@ -330,9 +341,9 @@ flowchart TB
 ```mermaid
 flowchart LR
   R["2a GetRoomsOnLevel"] --> C["2b Collect<br/>IFC finish-контур<br/>+ ElementId + тесселляция"]
-  C --> M["2b.6 merge коллинеарных<br/>внутри комнаты"]
-  M --> F["2b.7 отсев длинных<br/>линий разделения"]
-  F --> P["2b' пост-фильтры<br/>утеплитель→short→hiddenThin→sharedSmall"]
+  C --> PF["2b pre-filter сегментов<br/>разделители/колонны/<br/>витражи/скрытые/тонкие/временные"]
+  PF --> M["2b.6 merge коллинеарных<br/>внутри комнаты"]
+  M --> P["2b' пост-фильтры<br/>утеплитель→short→sharedSmall"]
   P --> O["2c offset внутрь<br/>+ per-room группировка"]
   O --> X["2c' cross-room merge<br/>ступенчатый gap, до схождения"]
   X --> E["2c.6 удлинение концов<br/>до перпендикулярной стены"]
@@ -372,7 +383,7 @@ flowchart LR
 `RoomBoundaryCollector.Collect(rooms, view)` → `List<RoomBoundarySegment>`
 
 Для каждого помещения (в порядке шага 2a) выполняется последовательность 2b.1–2b.5, затем общий
-merge (2b.6) и отсев (2b.7):
+pre-filter сегментов (2b.6), merge коллинеарных (2b.7) и передача в пост-фильтры (2b.8):
 
 **2b.1 — исходные границы для привязки к элементам.**
 `room.GetBoundarySegments(options)` с `SpatialElementBoundaryLocation.Finish` и
@@ -402,7 +413,22 @@ merge (2b.6) и отсев (2b.7):
 Каждая кривая контура `Tessellate()`; соседние точки (совпавшие схлопываются) → линейные
 `RoomBoundarySegment(Room, ElementId, Line)`. Дуги становятся ломаной из прямых отрезков.
 
-**2b.6 — merge коллинеарных внутри комнаты.**
+**2b.6 — pre-filter сегментов до merge.**
+`RoomBoundaryPreFilter.Apply` — отсев сырых сегментов по `BoundaryElement` до merge. Утеплитель
+(`WallModelGroupHelper.IsInsulationWall`) — глобальное исключение: всегда оставить, раньше любой
+проверки. Иначе сегмент отбрасывается, если его `BoundaryElement`:
+1. линия разделения помещений (категория `OST_RoomSeparationLines`);
+2. несущая колонна (`OST_StructuralColumns`);
+3. стена-витраж (`WallType.Kind == WallKind.Curtain`);
+4. стена, скрытая на виде (`wall.IsHidden(view)`);
+5. тонкая стена (`Width` по целым мм < `RoomBoundingWallMinWidthMm` = **50 мм**);
+6. стена группы модели «Временные конструкции» (`WallModelGroupHelper.IsTemporaryStructureWall`).
+
+Pre-filter работает на отдельных сегментах — смещённые в merge смешанные линии (стеновая часть +
+разделитель) здесь не возникают: разделитель отбрасывается раньше, стеновая часть остаётся как
+самостоятельный сегмент и мерджится только с другими стеновыми.
+
+**2b.7 — merge коллинеарных внутри комнаты.**
 `RoomLineMerger.MergeFinishBoundaries` → `ParallelLineMerger`:
 - каждый сегмент переводится в каноническую систему (`VectorHelper.CanonicalGridDirection` — ось
   вдоль +X/+Y), перпендикуляр ориентируется по внутренней нормали (см. 2c.1);
@@ -416,23 +442,15 @@ merge (2b.6) и отсев (2b.7):
   (`ResolveMiddlePerpOffset`); `Room` и `BoundaryElementId` берутся из первого сегмента.
   Так убираются лишние изломы контура — мелкие скосы, лежащие почти на одной линии.
 
-**2b.7 — отсев длинных линий разделения.**
-После merge: сегмент отбрасывается, если **все** исходные (до 2b.6) грани, вошедшие в merge-группу,
-принадлежат категории `OST_RoomSeparationLines`, **и** итоговая длина превышает `RoomSeparationMaxKeepMm`
-(**1000 мм**) — длинный разделитель, как правило, не несёт полезной размерной информации. Если хотя бы
-одна грань группы принадлежит другому элементу (например, стене), сегмент не отсеивается — стеновая
-часть несёт размерную информацию, даже если она смержилась с разделителем.
-
 **2b.8 — передача в пост-фильтры.**
-Результат идёт в `RoomBoundaryPostFilter.Apply` (см. 2b'). На этом шаге короткие сегменты **ещё не**
-отбрасываются — это следующий шаг.
+Результат идёт в `RoomBoundaryPostFilter.Apply` (см. 2b').
 
 ---
 
 ## 2b' — пост-фильтры после merge
 
 `RoomBoundaryPostFilter.Apply(mergedSegments, view)` → `Result(Segments, KeptInsulation,
-FilteredShort, FilteredHiddenThin, FilteredSharedSmall)`
+FilteredShort, FilteredSharedSmall)`
 
 Решение по каждой merged-линии принимается **строго по порядку правил** — первое сработавшее правило
 даёт окончательный вердикт:
@@ -440,17 +458,17 @@ FilteredShort, FilteredHiddenThin, FilteredSharedSmall)`
 ```
 1. стена-утеплитель                             → ОСТАВИТЬ   (keptInsulation)
 2. иначе длина < MinMergedBoundaryMm (100 мм)   → ОТБРОСИТЬ  (short)
-3. иначе Wall + IsHidden(view) + Width (по целым мм) < 50 мм  → ОТБРОСИТЬ  (hiddenThin)
-4. иначе Area < 10 м² и есть twin у соседа      → ОТБРОСИТЬ  (sharedSmall)
-5. иначе                                        → ОСТАВИТЬ
+3. иначе Area < 10 м² и есть twin у соседа      → ОТБРОСИТЬ  (sharedSmall)
+4. иначе                                        → ОСТАВИТЬ
 ```
 
 | Правило | Уточнение |
 |---------|-----------|
 | `short` | все короче `MinMergedBoundaryMm` (**100 мм**), не только угловые скосы. Единственное правило, применимое и к сегментам без `ElementId` |
-| `hiddenThin` | только `wall.IsHidden(view)` — скрыт сам элемент, не категория/фильтр — **и** `Width` (по целым мм) `< RoomBoundingWallMinWidthMm` (**50 мм**) |
 | `sharedSmall` | см. ниже |
-| утеплитель | исключение из `short` / `hiddenThin` / `sharedSmall` — всегда оставить (критерий `WallModelGroupHelper.IsInsulationWall`, общий с шагом 1.5) |
+| утеплитель | исключение из `short` / `sharedSmall` — всегда оставить (критерий `WallModelGroupHelper.IsInsulationWall`, общий с шагом 1.5 и pre-filter 2b.6) |
+
+Скрытые, тонкие, витражные стены и колонны отсекаются раньше — на pre-filter (шаг 2b.6), до merge.
 
 **`sharedSmall` — дубль-детект, не «есть сосед»:** один раз по всем сегментам строится группировка
 `byBoundaryElement` (`BoundaryElementId` → список сегментов), затем:
@@ -521,19 +539,12 @@ mid · inwardNormal + offsetDistance` (мидпоинт finish-грани, сд�
 AlongMax, Segments, Rooms)` — finish-грань, сдвинутая внутрь комнаты.
 
 **2c.4 — группировка offset-линий внутри комнаты.**
-`MergeLines(…, RoomOffsetMergeMm = 300, RoomOffsetMergeMm = 300, canMergeExtra: same Room.Id)` — тот же
-`ParallelLineMerger`: параллельность (sin ≤ 5°), сонаправленность перпендикуляра, Δperp ≤ **300 мм**,
-разрыв вдоль оси ≤ **300 мм**. Итог — одна цепочка на сторону комнаты; `MergedPerpOffset` — середина
-между min/max. Противоположные стороны комнаты не сливаются (guard на сонаправленность).
-Δperp совпадает с 2b (**300 против 300**): при Δperp = 300 мм середина `MergedPerpOffset` отстоит
-до 150 мм от каждой грани — для debug-линий (2d) приемлемо; реальная расстановка цепляет
-refs к граням, а не к `MergedPerpOffset`.
-
-**2c.4' — отсев линий колонн и временных конструкций.** После per-room мержа линии, у которых **все**
-исходные сегменты — границы `BuiltInCategory.OST_StructuralColumns` (несущая колонна) **или** стены
-группы модели «Временные конструкции» (`WallModelGroupHelper.IsTemporaryStructureWall` — общий
-помощник с 1.5/2b'), отфильтровываются: не участвуют в cross-room merge и отрисовке.
-Смешанные линии (колонна/временная конструкция + обычная стена) не трогаются.
+`MergeLines(…, RoomOffsetMergeMm = 300, RoomOffsetMergeGapMm = 1000, canMergeExtra: same Room.Id)` —
+тот же `ParallelLineMerger`: параллельность (sin ≤ 5°), сонаправленность перпендикуляра, Δperp ≤
+**300 мм**, разрыв вдоль оси ≤ **1000 мм**. Итог — одна цепочка на сторону комнаты; `MergedPerpOffset`
+— середина между min/max. Противоположные стороны комнаты не сливаются (guard на сонаправленность).
+Gap 1000 мм (вдвое больше finish-merge) добирает простенки и проёмы у внутренних стен, которые
+finish-merge (300 мм) не сшивал.
 
 ---
 
@@ -657,15 +668,15 @@ CanMergeCrossRoom)` — вторая группировка тем же `RoomOff
 | `ContourParallelToleranceDeg` | 3° | max отклонение стороны контура от направления оси стены |
 | `ContourParallelStubMaxDeg` | 10° | max угол для отсечения короткой хорды дуги, параллельной более длинному участку |
 | `ColumnAxisMinAspectRatio` | 2 | min max/min XY FamilySymbol колонны для debug-оси (шаг 1c); кэш на тип; не world-AABB |
-| `RoomBoundingWallMinWidthMm` | 50 мм | `hiddenThin` (2b'); сравнение по целым мм |
+| `RoomBoundingWallMinWidthMm` | 50 мм | отсев тонких стен pre-filter (2b.6); сравнение по целым мм |
 | `RoomBoundingWallOnMinWidthMm` | 100 мм | Room Bounding on (шаг 1.5); сравнение по целым мм |
-| `FinishBoundaryMergeMm` | 300 мм | merge finish-границ внутри комнаты: Δperp + gap (2b) |
+| `FinishBoundaryMergeMm` | 300 мм | merge finish-границ внутри комнаты: Δperp + gap (2b.7) |
 | `ElementMatchToleranceMm` | 300 мм | IFC ↔ BoundarySegment |
 | `MinMergedBoundaryMm` | 100 мм | отсев коротких после merge |
 | `SmallRoomAreaM2` | 10 м² | `sharedSmall` (2b') — совпадает с `RoomOffsetMediumAreaM2` случайно, шаги независимы |
 | `SharedBoundaryLengthToleranceMm` | 300 мм | допуск длин shared-стены (2b') |
-| `RoomSeparationMaxKeepMm` | 1000 мм | линии по `OST_RoomSeparationLines` длиннее — отбрасываются (2b, после merge) |
-| `RoomOffsetMergeMm` | 300 мм | Δperp/gap offset per-room (2c) и Δperp cross-room (2c') |
+| `RoomOffsetMergeMm` | 300 мм | Δperp offset per-room (2c.4) и cross-room (2c') |
+| `RoomOffsetMergeGapMm` | 1000 мм | max gap вдоль оси при per-room merge offset-линий (2c.4) |
 | `RoomOffsetBaseRightOrBelowMm` / `BaseLeftOrAboveMm` | 500 / 250 мм | база offset по стороне грани: правее/ниже → 500, иначе → 250 (2c) |
 | `RoomOffsetSmallMm` / `MediumDeltaMm` / `LargeMm` | −50 / 0 / +50 мм | поправка ступени по площади к базе (2c) |
 | `RoomOffsetLongLineLengthMm` / `ShortLineLengthMm` | 3000 / 1000 мм | пороги длины линии для поправки в else-if цепочке (2c) |
@@ -753,7 +764,7 @@ Runtime: pad колонн = `PerimeterGridCellMm`; вес линий перим�
 | Tip-to-tip ≤ ray, line-hit не у tip | hang↔hang bridge закрывает пару (не красный Hang) |
 | Сторона дуги не построена, WRN hang у обоих торцов в одной точке | пологий излом (< 30°) на стыке дуги и стены: bridge по совпавшим торцам (≤ `ContourCollinearPerpMm`) |
 | `Шаг 2a: помещений=0` | нет Room на `GenLevel` / `Area == 0` |
-| Мало room-линий | лог 2b: `short` / `hiddenThin` / `sharedSmall` / `keptInsulation` |
+| Мало room-линий | лог 2b: pre-filter (разделителей/колонн/витражей/скрытых/тонких/временных), post `short` / `sharedSmall` / `keptInsulation` |
 | Стена не получила Room Bounding | DBG `Шаг 1.5: стена {Id}: kind=…, ширина … мм, группа … — {причина} (skip)` — витраж / Model Group / тонкая; если стены нет в DBG → она не попала в сбор шага 0 (`Шаг 0: id стен=…`) |
 
 ---
