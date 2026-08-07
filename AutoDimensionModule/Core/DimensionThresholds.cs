@@ -150,19 +150,30 @@ public static class DimensionThresholds
     /// <summary>Отступ room-линии внутрь: база 500/250 по стороне грани + ровно одна поправка else-if (площадь, затем длина).</summary>
     public static double ResolveRoomOffsetMm(double roomAreaM2, double faceLengthMm, double inwardNormalX, double inwardNormalY, out double baseOffsetMm)
     {
-        baseOffsetMm = inwardNormalX > 0 || inwardNormalY < 0
-            ? RoomOffsetBaseRightOrBelowMm
-            : RoomOffsetBaseLeftOrAboveMm;
+        baseOffsetMm = inwardNormalX > 0 || inwardNormalY < 0 ? RoomOffsetBaseRightOrBelowMm : RoomOffsetBaseLeftOrAboveMm;
 
-        // Ровно одна поправка по else-if цепочке: площадь приоритетнее длины.
-        double stepDeltaMm = roomAreaM2 < RoomOffsetSmallAreaM2
-            ? RoomOffsetSmallMm
-            : roomAreaM2 > RoomOffsetMediumAreaM2
-                ? RoomOffsetLargeMm
-                : faceLengthMm > RoomOffsetLongLineLengthMm
-                ? RoomOffsetLongLineDeltaMm
-                : faceLengthMm < RoomOffsetShortLineLengthMm ? RoomOffsetShortLineDeltaMm : RoomOffsetMediumDeltaMm;
+        double stepDeltaMm = 0;
+
+        if (roomAreaM2 < RoomOffsetSmallAreaM2)
+        {
+            stepDeltaMm = RoomOffsetSmallMm;
+        }
+        else if (roomAreaM2 > RoomOffsetMediumAreaM2)
+        {
+            stepDeltaMm = RoomOffsetLargeMm;
+        }
+
+        if (faceLengthMm > RoomOffsetLongLineLengthMm)
+        {
+            stepDeltaMm = RoomOffsetLongLineDeltaMm;
+        }
+        else if (faceLengthMm < RoomOffsetShortLineLengthMm)
+        {
+            stepDeltaMm = RoomOffsetShortLineDeltaMm;
+        }
 
         return baseOffsetMm + stepDeltaMm;
     }
+
+
 }

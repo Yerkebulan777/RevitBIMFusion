@@ -517,9 +517,9 @@ RoomPolygonProbeMm = 150)` — нормаль в сторону interior пом�
 | Условие | Поправка к базе |
 |---------|-----------------|
 | площадь < `RoomOffsetSmallAreaM2` (**5 м²**) | `RoomOffsetSmallMm` — **−50 мм** |
-| иначе площадь > `RoomOffsetMediumAreaM2` (**10 м²**) | `RoomOffsetLargeMm` — **+50 мм** |
-| иначе длина линии > `RoomOffsetLongLineLengthMm` (**3000 мм**) | `RoomOffsetLongLineDeltaMm` — **+50 мм** |
-| иначе длина линии < `RoomOffsetShortLineLengthMm` (**1000 мм**) | `RoomOffsetShortLineDeltaMm` — **−50 мм** |
+| площадь > `RoomOffsetMediumAreaM2` (**10 м²**) | `RoomOffsetLargeMm` — **+50 мм** |
+| длина линии > `RoomOffsetLongLineLengthMm` (**3000 мм**) | `RoomOffsetLongLineDeltaMm` — **+50 мм** |
+| длина линии < `RoomOffsetShortLineLengthMm` (**1000 мм**) | `RoomOffsetShortLineDeltaMm` — **−50 мм** |
 
 Между ступенями (площадь 5–10 м² и длина 1000–3000 мм одновременно) поправка 0
 (`RoomOffsetMediumDeltaMm`); ровно 10 м² не попадает в ступень «большое» — дальше работают
