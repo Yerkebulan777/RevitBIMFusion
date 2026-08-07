@@ -5,11 +5,11 @@ using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
-using RevitUtils.Models;
 
 namespace AutoDimensionModule.Services;
 
-/// <summary>Помещения и finish-границы: сбор → merge коллинеарных внутри комнаты → RoomBoundaryFilter.</summary>
+/// <summary>Помещения и finish-границы: сбор → категориальный отсев → offset (шаг 8) → жадный merge
+/// сквозь комнаты на офсетнутых линиях (RoomLineMerger) → геометрический отсев (short/sharedSmall).</summary>
 public static class RoomBoundaryCollector
 {
     private static readonly SpatialElementBoundaryOptions _boundaryOptions = new()
@@ -50,8 +50,9 @@ public static class RoomBoundaryCollector
     }
 
 
-    /// <summary>Сбор finish-границ всех помещений, единый merge коллинеарных сквозь комнаты, единый фильтр.</summary>
-    public static List<RoomBoundarySegment> Collect(IEnumerable<Room> rooms, ViewPlan view, ILogger? logger = null)
+    /// <summary>Сбор finish-границ всех помещений → категориальный отсев → offset каждой грани
+    /// (своей комнатой) → жадный merge офсетнутых линий сквозь все комнаты → геометрический отсев.</summary>
+    public static List<RoomLine> Collect(IEnumerable<Room> rooms, ViewPlan view, ILogger? logger = null)
     {
         var segments = new List<RoomBoundarySegment>(1000);
         int unresolved = 0;
@@ -87,69 +88,36 @@ public static class RoomBoundaryCollector
 
         int rawCount = segments.Count;
 
-        List<RoomBoundarySegment> mergedSegments = MergeCollinearBoundaries(segments, view, logger);
-
         var elementCache = new Dictionary<ElementId, Element?>();
 
-        RoomBoundaryFilter.Result filtered = RoomBoundaryFilter.Apply(mergedSegments, view, elementCache, logger);
+        RoomBoundaryFilter.CategoryResult categoryFiltered = RoomBoundaryFilter.ApplyCategoryFilter(segments, view, elementCache, logger);
+
+        List<RoomLine> offsetLines = RoomOffsetLineBuilder.Build(categoryFiltered.Segments, logger);
+
+        List<RoomLine> mergedLines = RoomLineMerger.MergeOffsetLines(offsetLines, logger);
+
+        RoomBoundaryFilter.GeometricResult filtered = RoomBoundaryFilter.ApplyGeometricFilter(mergedLines, logger);
 
         logger?.LogInformation(
-            "room-границы: сегменты {RawCount}→{MergedCount}→{Final}; " +
+            "room-границы: сегменты {RawCount}→{CategoryKept}→{Merged}→{Final}; " +
             "отсев: раздел {Separation}, колонн {Column}, витраж {Curtain}, скрыт {Hidden}, тонк {Thin}, врем {Temporary}, " +
             "short {Short}, shared {SharedSmall}; утеплит {Insulation}; без id {Unresolved}",
             rawCount,
-            mergedSegments.Count,
-            filtered.Segments.Count,
-            filtered.FilteredSeparation,
-            filtered.FilteredColumn,
-            filtered.FilteredCurtain,
-            filtered.FilteredHidden,
-            filtered.FilteredThin,
-            filtered.FilteredTemporary,
+            categoryFiltered.Segments.Count,
+            mergedLines.Count,
+            filtered.Lines.Count,
+            categoryFiltered.FilteredSeparation,
+            categoryFiltered.FilteredColumn,
+            categoryFiltered.FilteredCurtain,
+            categoryFiltered.FilteredHidden,
+            categoryFiltered.FilteredThin,
+            categoryFiltered.FilteredTemporary,
             filtered.FilteredShort,
             filtered.FilteredSharedSmall,
-            filtered.KeptInsulation,
+            categoryFiltered.KeptInsulation,
             unresolved);
 
-        return [.. filtered.Segments];
-    }
-
-
-    // Единый merge коллинеарных finish-границ сквозь все комнаты (шаг 6.6).
-    private static List<RoomBoundarySegment> MergeCollinearBoundaries(
-        IReadOnlyList<RoomBoundarySegment> segments,
-        ViewPlan view,
-        ILogger? logger)
-    {
-        List<MergedLineGroup<RoomBoundarySegment>> groups = RoomLineMerger.MergeFinishBoundaries(segments, view, logger);
-
-        var merged = new List<RoomBoundarySegment>(groups.Count);
-
-        foreach (MergedLineGroup<RoomBoundarySegment> group in groups)
-        {
-            // Представитель группы — самый длинный сегмент: фильтр (6.7) судит merged-линию
-            // по доминирующей части (стена с вплотную примыкающей гранью колонны — не «колонна»).
-            RoomBoundarySegment dominant = group.Payloads.OrderByDescending(static p => p.Segment.Length).First();
-
-            // Все комнаты группы — для серого цвета merged-линии и для sharedSmall (6.7);
-            // комната представителя — первой (стабильный Rooms[0] для цвета).
-            IReadOnlyList<Room> rooms =
-            [
-                .. group.Payloads
-                    .Select(static p => p.Room)
-                    .GroupBy(static r => r.Id)
-                    .Select(static g => g.First())
-                    .OrderBy(r => r.Id == dominant.Room.Id ? 0 : 1),
-            ];
-
-            // Все элементы группы: фильтр (6.7) выбирает из них самый валидный,
-            // чтобы merged-линия не отбрасывалась из-за случайной грани колонны/разделителя.
-            IReadOnlyList<ElementId> elementIds = [.. group.Payloads.Select(static p => p.BoundaryElementId).Distinct()];
-
-            merged.Add(new RoomBoundarySegment(dominant.Room, dominant.BoundaryElementId, group.MergedSegment, rooms, elementIds));
-        }
-
-        return merged;
+        return [.. filtered.Lines];
     }
 
 
@@ -222,7 +190,7 @@ public static class RoomBoundaryCollector
                 continue;
             }
 
-            segments.Add(new RoomBoundarySegment(room, elementId, Line.CreateBound(start, end), [room], [elementId]));
+            segments.Add(new RoomBoundarySegment(room, elementId, Line.CreateBound(start, end), [room]));
         }
     }
 

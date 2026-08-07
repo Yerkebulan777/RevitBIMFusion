@@ -32,19 +32,19 @@ Ribbon: debug lines for perimeter and rooms on active Floor Plan (перимет
 
 | `Services/PerimeterDimensionService.cs` | Поочерёдная отрисовка: офсетнутые валидные стороны (чёрный) + висящие оси (красный, шаг 3). Тонкая оболочка над `PerimeterContour` + `PerimeterContourOffset` |
 
-| `Services/RoomBoundaryCollector.cs` | Rooms + IFC finish + **единый merge коллинеарных сквозь комнаты** + `RoomBoundaryFilter` (шаги 5–6 orchestration) |
+| `Services/RoomBoundaryCollector.cs` | Rooms + IFC finish + категориальный отсев (до offset) + orchestration offset → **жадный merge после offset** → геометрический отсев (шаги 5–8 orchestration) |
 
-| `Services/RoomBoundaryFilter.cs` | Единый отсев finish-границ, применяется **строго после** merge коллинеарных: утеплитель → категории по `BoundaryElementIds` группы («все или ничего», представитель — самый валидный элемент) → short → sharedSmall |
+| `Services/RoomBoundaryFilter.cs` | Два прохода вокруг offset+merge: `ApplyCategoryFilter` — **до offset**, на сырых (по одному элементу) сегментах: утеплитель → категории (раздел/колонна/витраж/скрыт/тонк/врем); `ApplyGeometricFilter` — **после** жадного merge офсетнутых линий: short → sharedSmall по итоговой длине |
 
 | `Services/RoomBoundingFilter.cs` | Room Bounding on для толстых / утеплителя (шаг 4, Commit; без выключения; skip витражей и Model Group) |
 
-| `Services/WallModelGroupHelper.cs` | Классификация стен по типовому параметру «Группа модели» (Утеплители / Временные конструкции / Витражи), переиспользуется в шагах 4, 6.6, 7 |
+| `Services/WallModelGroupHelper.cs` | Классификация стен по типовому параметру «Группа модели» (Утеплители / Временные конструкции / Витражи), переиспользуется в шагах 4, 6, 7 |
 
-| `Services/RoomLineMerger.cs` | Единый merge finish-границ **сквозь комнаты** (шаг 6.6): Δperp/gap `FinishBoundaryMergeMm` (300) / `FinishBoundaryMergeGapMm` (1000), до единого фильтра; сегменты скрытых на виде элементов не мержатся |
+| `Services/RoomLineMerger.cs` | Единый **жадный** merge уже офсетнутых room-линий **сквозь комнаты**, после шага 8: Δperp/gap `FinishBoundaryMergeMm` (300) / `FinishBoundaryMergeGapMm` (1000); merge может удлинить группу за порог short/long (`ResolveRoomOffsetMm`) — offset группы пересчитывается по новой длине и merge повторяется (fix-point), пока состав групп не стабилизируется. Скрытые на виде элементы сюда не попадают — отсеяны раньше, в `RoomBoundaryFilter.ApplyCategoryFilter` |
 
-| `Services/RoomOffsetLineBuilder.cs` | Inward offset (шаг 8): база 500/250 по стороне грани + одна else-if поправка (площадь/длина); merge **не выполняется** — единый merge уже сделан до фильтра (шаг 6.6) |
+| `Services/RoomOffsetLineBuilder.cs` | Inward offset (шаг 8), **до merge**: одна `RoomLine` на сырой (категориально отфильтрованный) сегмент, база 500/250 по стороне грани + одна else-if поправка (площадь/длина) по своей длине и своей комнате |
 
-| `Services/RoomDimensionService.cs` | Room debug lines (шаг 10) — along-пределы финальные, приходят из шага 6.6 (единый merge) |
+| `Services/RoomDimensionService.cs` | Room debug lines (шаг 10) — along-пределы финальные, приходят из жадного merge после offset (`RoomLineMerger.MergeOffsetLines`) |
 
 | `Models/DimensionModels.cs` | Room records |
 

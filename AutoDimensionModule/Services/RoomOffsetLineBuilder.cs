@@ -7,10 +7,12 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-/// <summary>Offset finish-линий внутрь помещения: inward-нормаль + отступ по таблице. Merge — единый, до фильтра (шаг 6.6).</summary>
+/// <summary>Offset finish-линий внутрь помещения: inward-нормаль + отступ по таблице. Работает по сырым
+/// (категориально отфильтрованным, ещё не смерженным) сегментам — merge происходит позже, на офсетнутых
+/// линиях (RoomLineMerger.MergeOffsetLines, шаг после offset), т.к. offset считается по своей комнате каждой грани.</summary>
 public static class RoomOffsetLineBuilder
 {
-    /// <summary>Пайплайн offset-линий: каждый отфильтрованный merged-сегмент → одна RoomLine (без повторного merge).</summary>
+    /// <summary>Пайплайн offset-линий: каждый сырой (один элемент, своя комната) сегмент → одна RoomLine.</summary>
     public static List<RoomLine> Build(IReadOnlyList<RoomBoundarySegment> boundaries, ILogger? logger = null)
     {
         var built = new List<RoomLine>(boundaries.Count);
@@ -55,33 +57,28 @@ public static class RoomOffsetLineBuilder
         double roomAreaM2 = UnitManager.FootSqToMeterSq(boundary.Room.Area);
         double faceLengthMm = UnitManager.FootToMm(finish.Length);
 
-        // Отступ: база по стороне грани (правее/ниже — 500, иначе 250) + ровно одна
-        // поправка по else-if таблице (площадь или длина линии); вся таблица — в DimensionThresholds.ResolveRoomOffsetMm.
-        double offsetMm = DimensionThresholds.ResolveRoomOffsetMm(roomAreaM2, faceLengthMm, inwardNormal.X, inwardNormal.Y, out _);
-
-        double offsetDistance = UnitManager.MmToFoot(offsetMm);
-
         XYZ direction = VectorHelper.CanonicalGridDirection(delta);
-        XYZ mid = finish.Evaluate(0.5, true);
-        double wallPerpCoord = mid.DotProduct(inwardNormal);
-        double perpOffset = wallPerpCoord + offsetDistance;
+        double perpOffset = ResolveOffsetPerpCoord(finish.Evaluate(0.5, true), inwardNormal, roomAreaM2, faceLengthMm);
 
         double alongStart = start.DotProduct(direction);
         double alongEnd = end.DotProduct(direction);
         double alongMin = Math.Min(alongStart, alongEnd);
         double alongMax = Math.Max(alongStart, alongEnd);
 
-        chain = new RoomLine(
-            direction,
-            inwardNormal,
-            perpOffset,
-            alongMin,
-            alongMax,
-            [new BoundarySegmentRef(boundary.Room, boundary.BoundaryElementId, finish)],
-            boundary.Rooms);
+        var dominant = new BoundarySegmentRef(boundary.Room, boundary.BoundaryElementId, finish);
+
+        chain = new RoomLine(direction, inwardNormal, perpOffset, alongMin, alongMax, [dominant], boundary.Rooms, dominant);
 
         return true;
     }
 
+    /// <summary>perpOffset = проекция midpoint finish-грани на inward-нормаль + отступ по таблице (шаг 8.2:
+    /// база по стороне грани + одна else-if поправка площадь/длина, вся таблица — DimensionThresholds.ResolveRoomOffsetMm).
+    /// Общая формула для сырой грани (Build) и для пересчёта offset смерженной группы (RoomLineMerger, шаг 9.2).</summary>
+    internal static double ResolveOffsetPerpCoord(XYZ finishMid, XYZ inwardNormal, double roomAreaM2, double faceLengthMm)
+    {
+        double offsetMm = DimensionThresholds.ResolveRoomOffsetMm(roomAreaM2, faceLengthMm, inwardNormal.X, inwardNormal.Y, out _);
 
+        return finishMid.DotProduct(inwardNormal) + UnitManager.MmToFoot(offsetMm);
+    }
 }

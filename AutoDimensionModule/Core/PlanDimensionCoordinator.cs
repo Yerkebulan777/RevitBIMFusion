@@ -35,7 +35,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
             return DimensionResult.Failure("Наружные элементы периметра не найдены.");
         }
 
-        List<RoomBoundarySegment> boundaries = CollectRoomBoundaries(doc, view, collected);
+        List<RoomLine> chains = CollectRoomBoundaries(doc, view, collected);
 
         int perimeterDrawn = 0;
         int roomDrawn = 0;
@@ -43,8 +43,6 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         if (TransactionHelper.CreateTransaction(doc, "Auto Dimension debug lines", () =>
             {
                 perimeterDrawn = PerimeterDimensionService.DrawDebugLines(view, perimeterFindResult, logger);
-
-                List<RoomLine> chains = RoomOffsetLineBuilder.Build(boundaries, logger);
 
                 roomDrawn = RoomDimensionService.DrawDebugLines(doc, view, chains, logger);
             },
@@ -61,7 +59,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         return DimensionResult.Success();
     }
 
-    private List<RoomBoundarySegment> CollectRoomBoundaries(Document doc, ViewPlan view, IList<Element> collected)
+    private List<RoomLine> CollectRoomBoundaries(Document doc, ViewPlan view, IList<Element> collected)
     {
         RoomBoundingFilter.Apply(collected, doc, logger);
         List<Room> rooms = RoomBoundaryCollector.GetRoomsOnLevel(view);
