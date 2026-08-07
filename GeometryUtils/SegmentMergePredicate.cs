@@ -24,6 +24,38 @@ public static class SegmentMergePredicate
         Math.Abs(perpOffsetA - perpOffsetB) <= perpThreshold;
 
     /// <summary>
+    /// Пересчёт координат отрезка из его собственного базиса в базис другого отрезка.
+    /// <para>(AlongMin, AlongMax, PerpOffset) — не расстояния, а координаты, отсчитанные каждая по своей
+    /// оси. Прямая разность двух таких чисел содержит слагаемое «удаление от начала координат × угол
+    /// расхождения осей»: на плане в 100 м от origin и расхождении 1° это ≈1.7 м фиктивного зазора.
+    /// Поэтому перед применением порогов один отрезок пересчитывается в базис другого.</para>
+    /// <para><b>Предусловие:</b> обе пары (direction, perpendicular) ортонормированы — тогда точка
+    /// восстанавливается точно: <c>direction × along + perpendicular × perpOffset</c>.</para>
+    /// PerpOffset берётся по середине отрезка: у почти параллельных осей концы дают разное смещение.
+    /// </summary>
+    public static (double AlongMin, double AlongMax, double PerpOffset) ProjectInto(
+        TopologyPoint frameDirection,
+        TopologyPoint framePerpendicular,
+        TopologyPoint itemDirection,
+        TopologyPoint itemPerpendicular,
+        double itemAlongMin,
+        double itemAlongMax,
+        double itemPerpOffset)
+    {
+        TopologyPoint offset = itemPerpendicular * itemPerpOffset;
+        TopologyPoint start = (itemDirection * itemAlongMin) + offset;
+        TopologyPoint end = (itemDirection * itemAlongMax) + offset;
+
+        double alongStart = start.Dot(frameDirection);
+        double alongEnd = end.Dot(frameDirection);
+        double perpOffset = (start + end).Dot(framePerpendicular) / 2.0;
+
+        return alongStart <= alongEnd
+            ? (alongStart, alongEnd, perpOffset)
+            : (alongEnd, alongStart, perpOffset);
+    }
+
+    /// <summary>
     /// Отрезки связаны вдоль оси: перекрытие проекций либо зазор ≤ <paramref name="gapThreshold"/>.
     /// Каноническая реализация, эквивалентная прежним инлайн-проверкам обоих merger'ов.
     /// </summary>

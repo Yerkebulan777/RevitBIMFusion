@@ -111,4 +111,79 @@ public sealed class SegmentMergePredicateTests
     public void AlongConnected_ZeroGap_True() =>
         // A = [0,10], B = [10,20] — касаются концами.
         Assert.True(SegmentMergePredicate.AlongConnected(0, 10, 10, 20, gapThreshold: 0));
+
+    // ── ProjectInto ────────────────────────────────────────────────────────
+    // Пересчёт в общий базис — то, без чего пороги WithinPerpGap/AlongConnected применять нельзя:
+    // их аргументы измерены каждый по своей оси.
+
+    private static readonly TopologyPoint AxisX = new(1, 0);
+    private static readonly TopologyPoint AxisY = new(0, 1);
+
+    /// <summary>Ось, повёрнутая на angleDeg, и её rot90 — ортонормированная пара (предусловие).</summary>
+    private static (TopologyPoint Direction, TopologyPoint Perpendicular) Frame(double angleDeg)
+    {
+        double rad = angleDeg * Math.PI / 180.0;
+        var direction = new TopologyPoint(Math.Cos(rad), Math.Sin(rad));
+
+        return (direction, new TopologyPoint(-direction.Y, direction.X));
+    }
+
+    [Fact]
+    public void ProjectInto_SameFrame_ReturnsInput()
+    {
+        (double alongMin, double alongMax, double perpOffset) =
+            SegmentMergePredicate.ProjectInto(AxisX, AxisY, AxisX, AxisY, 10, 25, 7);
+
+        Assert.Equal(10, alongMin, 9);
+        Assert.Equal(25, alongMax, 9);
+        Assert.Equal(7, perpOffset, 9);
+    }
+
+    [Fact]
+    public void ProjectInto_ReversedDirection_ReturnsOrderedInterval()
+    {
+        // Ось item развёрнута на 180°: along-координаты меняют знак, интервал остаётся упорядоченным.
+        (double alongMin, double alongMax, _) = SegmentMergePredicate.ProjectInto(
+            AxisX, AxisY, new TopologyPoint(-1, 0), new TopologyPoint(0, -1), 10, 25, 0);
+
+        Assert.Equal(-25, alongMin, 9);
+        Assert.Equal(-10, alongMax, 9);
+    }
+
+    [Fact]
+    public void ProjectInto_FarFromOrigin_RecoversRealPerpOffset()
+    {
+        // Отрезок в 328 фт (~100 м) от origin, его ось развёрнута на 1° относительно базиса.
+        // Сырые PerpOffset обоих = 0, то есть разность 0 — «зазора нет», хотя середина отрезка
+        // отстоит от оси базиса на (328 + 5) × sin 1° ≈ 5.8 фт (1.77 м). Ровно эта подмена
+        // координаты расстоянием и рушила merge на моделях, отнесённых от начала координат.
+        const double distance = 328.0;
+        (TopologyPoint direction, TopologyPoint perpendicular) = Frame(1.0);
+
+        (_, _, double perpOffset) = SegmentMergePredicate.ProjectInto(
+            AxisX, AxisY, direction, perpendicular, distance, distance + 10, 0);
+
+        Assert.Equal((distance + 5) * Math.Sin(1.0 * Math.PI / 180.0), Math.Abs(perpOffset), 6);
+    }
+
+    [Fact]
+    public void ProjectInto_RotatedFrame_MatchesExplicitGeometry()
+    {
+        // Базис приёмника — оси координат: along = x точки, perp = y точки.
+        // Отрезок: ось 30°, вдоль [0, 10], смещён на 4 по своему перпендикуляру (−sin30, cos30).
+        //   начало = perp × 4                  = (−2.0000000, 3.4641016)
+        //   конец  = dir × 10 + perp × 4       = ( 6.6602540, 8.4641016)
+        (TopologyPoint direction, TopologyPoint perpendicular) = Frame(30.0);
+
+        (double alongMin, double alongMax, double perpOffset) = SegmentMergePredicate.ProjectInto(
+            AxisX, AxisY, direction, perpendicular, 0, 10, 4);
+
+        Assert.Equal(-2.0, alongMin, 6);
+        Assert.Equal(6.6602540, alongMax, 6);
+
+        // perp — по середине отрезка, отсюда потеря информации: у наклонённой оси концы дают разное
+        // смещение (3.46 и 8.46). Модель «линия на постоянном perp» лоссовая по построению, поэтому
+        // пересчёт не обратим — при рабочем допуске merge (5°) расхождение концов мало.
+        Assert.Equal((3.4641016 + 8.4641016) / 2.0, perpOffset, 6);
+    }
 }

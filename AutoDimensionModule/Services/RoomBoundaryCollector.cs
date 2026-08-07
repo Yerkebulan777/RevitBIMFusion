@@ -69,6 +69,8 @@ public static class RoomBoundaryCollector
             {
                 RegisterRoomPolygonFromCurveLoops(room, curveLoops);
 
+                ElementId lastResolvedId = ElementId.InvalidElementId;
+
                 foreach (CurveLoop curveLoop in curveLoops)
                 {
                     foreach (Curve curve in curveLoop)
@@ -77,7 +79,16 @@ public static class RoomBoundaryCollector
 
                         if (elementId == ElementId.InvalidElementId)
                         {
+                            // Контур обходится по порядку, поэтому неопознанный кусок — почти всегда
+                            // продолжение предыдущей грани (скос, добор, стык). Без подстановки такая
+                            // грань шла мимо категориального отсева и оставалась в индексе shared-стен
+                            // как «ничей» элемент.
                             unresolved++;
+                            elementId = lastResolvedId;
+                        }
+                        else
+                        {
+                            lastResolvedId = elementId;
                         }
 
                         AddTessellatedSegments(room, elementId, curve, segments);
@@ -90,21 +101,24 @@ public static class RoomBoundaryCollector
 
         var elementCache = new Dictionary<ElementId, Element?>();
 
-        RoomBoundaryFilter.CategoryResult categoryFiltered = RoomBoundaryFilter.ApplyCategoryFilter(segments, view, elementCache, logger);
-
-        List<RoomLine> offsetLines = RoomOffsetLineBuilder.Build(categoryFiltered.Segments, logger);
+        // Порядок: offset → merge → отсев. Отсеивать до merge нельзя — выброшенная грань оставляет в
+        // ряду дыру, и если элемент шире моста (FinishBoundaryMergeGapMm), ряд разваливается на куски.
+        List<RoomLine> offsetLines = RoomOffsetLineBuilder.Build(segments, logger);
 
         List<RoomLine> mergedLines = RoomLineMerger.MergeOffsetLines(offsetLines, logger);
 
-        RoomBoundaryFilter.GeometricResult filtered = RoomBoundaryFilter.ApplyGeometricFilter(mergedLines, logger);
+        RoomBoundaryFilter.CategoryResult categoryFiltered = RoomBoundaryFilter.ApplyCategoryFilter(mergedLines, view, elementCache, logger);
+
+        RoomBoundaryFilter.GeometricResult filtered = RoomBoundaryFilter.ApplyGeometricFilter(
+            categoryFiltered.Lines, categoryFiltered.InsulationElementIds, logger);
 
         logger?.LogInformation(
-            "room-границы: сегменты {RawCount}→{CategoryKept}→{Merged}→{Final}; " +
-            "отсев: раздел {Separation}, колонн {Column}, витраж {Curtain}, скрыт {Hidden}, тонк {Thin}, врем {Temporary}, " +
-            "short {Short}, shared {SharedSmall}; утеплит {Insulation}; без id {Unresolved}",
+            "room-границы: сегменты {RawCount}→линий {Merged}→{CategoryKept}→{Final}; " +
+            "отсев граней: раздел {Separation}, колонн {Column}, витраж {Curtain}, скрыт {Hidden}, тонк {Thin}, врем {Temporary}; " +
+            "отсев линий: пустых {Dropped}, short {Short}, shared {SharedSmall}; утеплит {Insulation}; без id {Unresolved}",
             rawCount,
-            categoryFiltered.Segments.Count,
             mergedLines.Count,
+            categoryFiltered.Lines.Count,
             filtered.Lines.Count,
             categoryFiltered.FilteredSeparation,
             categoryFiltered.FilteredColumn,
@@ -112,6 +126,7 @@ public static class RoomBoundaryCollector
             categoryFiltered.FilteredHidden,
             categoryFiltered.FilteredThin,
             categoryFiltered.FilteredTemporary,
+            categoryFiltered.DroppedLines,
             filtered.FilteredShort,
             filtered.FilteredSharedSmall,
             categoryFiltered.KeptInsulation,

@@ -43,6 +43,15 @@ Legacy `RevitCommand`/`CommandContext` removed.
 | Grid/Flood-fill | `GridFloodFill` — occupancy grid + BFS flood-fill, DDA-трассировка, голосование стороны стены (`VoteOutsideSide`) |
 | Hosting | `AssemblyResolver` — **before** `AppServices.Initialize()` |
 
+> `ParallelLineMerger` требует **ортонормированную** пару `(Direction, Perpendicular)` у каждого
+> `MergeableLineSegment`: только тогда `(AlongMin, AlongMax, PerpOffset)` обратимы в точку XY, и предикат
+> может пересчитать один сегмент в базис другого вместо вычитания координат, посчитанных по разным осям.
+> `CreateSegment` это гарантирует; при ручной сборке сегмента обязанность на вызывающем (см.
+> `AutoDimensionModule.RoomOffsetLineBuilder`).
+>
+> `GeometryHelper.ResolveRoomSideNormal` при отказе всех проб берёт знак по точке размещения помещения
+> (WRN) и логирует ERR, только если помещение вообще без `LocationPoint`.
+
 ### PDF print pipeline
 
 `SheetPrintHelper.TryPrintSheetToFile` → refresh viewport views → activate sheet → `TryPrepareSheetLayout` (hide) → один `Regenerate` → `TryZoomToRectangle` (bbox title block) или `TryZoomSheetNative` → `PrintRange.Current` + `Zoom 100%` → print.

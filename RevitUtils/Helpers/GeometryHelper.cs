@@ -197,8 +197,29 @@ public static class GeometryHelper
         }
 
         _roomSideFailedCount++;
-        logger?.LogWarning(
-            "RoomSide fail Room {RoomId}",
+
+        // Все пробы отказали. Знак нормали нельзя оставлять «как получилось»: грань с вывернутым знаком
+        // вылетает из merge по сонаправленности перпендикуляров, а её offset уходит наружу помещения.
+        // Точка размещения помещения — детерминированный ориентир: для невыпуклых комнат она может дать
+        // неверную сторону, но это по-прежнему стабильный, воспроизводимый выбор, а не случайный.
+        if (room.Location is LocationPoint locationPoint)
+        {
+            XYZ mid = segment.Evaluate(0.5, true);
+
+            if (normal.DotProduct(locationPoint.Point - mid) < 0)
+            {
+                normal = normal.Negate();
+            }
+
+            logger?.LogWarning(
+                "RoomSide fail Room {RoomId}: знак нормали взят по точке размещения помещения",
+                room.Id);
+
+            return normal;
+        }
+
+        logger?.LogError(
+            "RoomSide fail Room {RoomId}: знак нормали не определён — помещение без точки размещения",
             room.Id);
 
         return normal;

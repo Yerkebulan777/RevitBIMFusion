@@ -49,7 +49,7 @@ public static class RoomOffsetLineBuilder
             return false;
         }
 
-        XYZ inwardNormal = GeometryHelper.ResolveRoomSideNormal(
+        XYZ roomSideNormal = GeometryHelper.ResolveRoomSideNormal(
             finish, boundary.Room, logger,
             DimensionThresholds.RoomInteriorStepMm,
             DimensionThresholds.RoomPolygonProbeMm);
@@ -58,6 +58,19 @@ public static class RoomOffsetLineBuilder
         double faceLengthMm = UnitManager.FootToMm(finish.Length);
 
         XYZ direction = VectorHelper.CanonicalGridDirection(delta);
+
+        // ResolveRoomSideNormal возвращает перпендикуляр к РЕБРУ полигона комнаты, а ребро подбирается
+        // с допуском 0.985 (≈10°) — эта нормаль не ортогональна оси самой грани. От неё берём только
+        // знак («внутрь»), сам вектор строим как rot90 своей оси. Пара (direction, inwardNormal)
+        // обязана быть ортонормированной: на ней держатся и merge (ParallelLineMerger, предусловие
+        // класса), и построение линии (CanonicalLineBuilder).
+        XYZ inwardNormal = new(-direction.Y, direction.X, 0);
+
+        if (inwardNormal.DotProduct(roomSideNormal) < 0)
+        {
+            inwardNormal = inwardNormal.Negate();
+        }
+
         double perpOffset = ResolveOffsetPerpCoord(finish.Evaluate(0.5, true), inwardNormal, roomAreaM2, faceLengthMm);
 
         double alongStart = start.DotProduct(direction);

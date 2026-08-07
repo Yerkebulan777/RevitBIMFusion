@@ -4,7 +4,14 @@ using RevitUtils.Models;
 
 namespace RevitUtils.Helpers;
 
-/// <summary>Объединение коллинеарных и почти параллельных (смещённых) линий в плоскости XY.</summary>
+/// <summary>
+/// Объединение коллинеарных и почти параллельных (смещённых) линий в плоскости XY.
+/// <para><b>Предусловие:</b> у каждого сегмента пара (Direction, Perpendicular) — ортонормированная
+/// (Perpendicular = ±rot90(Direction), оба единичные). Только тогда координаты
+/// (AlongMin, AlongMax, PerpOffset) обратимы в точку XY, и сегменты можно сравнивать между собой.
+/// <see cref="CreateSegment"/> это гарантирует; ручная сборка <see cref="MergeableLineSegment{T}"/>
+/// обязана делать то же самое.</para>
+/// </summary>
 public static class ParallelLineMerger
 {
     /// <summary>
@@ -102,8 +109,16 @@ public static class ParallelLineMerger
 
         for (int left = 0; left < segments.Count; left++)
         {
+            int rootLeft = Find(parent, left);
+
             for (int right = left + 1; right < segments.Count; right++)
             {
+                // Пара уже в одной компоненте — предикат ничего не изменит, считать его незачем.
+                if (Find(parent, right) == rootLeft)
+                {
+                    continue;
+                }
+
                 if (CanMerge(
                         segments[left],
                         segments[right],
@@ -112,6 +127,7 @@ public static class ParallelLineMerger
                         canMergeExtra))
                 {
                     Union(parent, left, right);
+                    rootLeft = Find(parent, left);
                 }
             }
         }
@@ -141,31 +157,6 @@ public static class ParallelLineMerger
     }
 
     /// <summary>
-    /// Среднее перпендикулярное смещение finish-линий группы по проекции на inwardNormal.
-    /// </summary>
-    public static double ResolveInnermostPerpOffset(
-        IReadOnlyList<Line> sourceSegments,
-        XYZ inwardNormal)
-    {
-        if (sourceSegments.Count == 0)
-        {
-            throw new ArgumentException("At least one segment is required.", nameof(sourceSegments));
-        }
-
-        double min = double.PositiveInfinity;
-        double max = double.NegativeInfinity;
-
-        foreach (Line segment in sourceSegments)
-        {
-            double inward = segment.Evaluate(0.5, true).DotProduct(inwardNormal);
-            min = Math.Min(min, inward);
-            max = Math.Max(max, inward);
-        }
-
-        return (min + max) / 2.0;
-    }
-
-    /// <summary>
     /// Строит Line по каноническим координатам. Делегирует в <see cref="CanonicalLineBuilder"/>;
     /// сохранён как тонкая обёртка, чтобы не ломать существующие вызовы.
     /// </summary>
@@ -177,20 +168,6 @@ public static class ParallelLineMerger
         double perpOffset,
         double elevation) =>
         CanonicalLineBuilder.Build(direction, perpendicular, alongMin, alongMax, perpOffset, elevation);
-
-    /// <summary>Середина между min и max перпендикулярным смещением.</summary>
-    private static double ResolveMiddlePerpOffset(IReadOnlyList<double> perpOffsets)
-    {
-        if (perpOffsets.Count == 0)
-        {
-            throw new ArgumentException("At least one offset is required.", nameof(perpOffsets));
-        }
-
-        double min = perpOffsets.Min();
-        double max = perpOffsets.Max();
-
-        return (min + max) / 2.0;
-    }
 
     /// <summary>sin 5° — допуск параллельности, тот же что в <see cref="VectorHelper.IsParallel"/>.</summary>
     private static readonly double ParallelTolerance = Math.Sin(5.0 * Math.PI / 180.0);
@@ -210,31 +187,89 @@ public static class ParallelLineMerger
         }
 
         // Perpendicular ориентирован по hint (внутрь помещения / наружу фасада), поэтому у двух
-        // противолежащих сторон он противонаправлен, а PerpOffset измерен в разных системах:
-        // для сторон на координатах a и b получается |a − (−b)| = |a + b|. Эта величина мала, когда
-        // стороны почти симметричны относительно нуля координат, и тогда merge склеивает
-        // противоположные стены независимо от реального расстояния между ними (комната 807: стены
-        // в 2325 мм друг от друга дали |Δ| ≈ 175 мм и потеряли одну линию грани).
-        return left.Perpendicular.DotProduct(right.Perpendicular) > 0 && SegmentMergePredicate.WithinPerpGap(left.PerpOffset, right.PerpOffset, parallelOffsetThreshold)
-            && SegmentMergePredicate.AlongConnected(left.AlongMin, left.AlongMax, right.AlongMin, right.AlongMax, collinearGapThreshold)
+        // противолежащих сторон он противонаправлен. Проверка сонаправленности обязана идти до
+        // сравнения смещений: без неё стороны, почти симметричные относительно нуля координат,
+        // склеиваются независимо от реального расстояния между ними (комната 807: стены в 2325 мм
+        // друг от друга дали |Δ| ≈ 175 мм и потеряли одну линию грани).
+        if (left.Perpendicular.DotProduct(right.Perpendicular) <= 0)
+        {
+            return false;
+        }
+
+        // right пересчитывается в базис left. Сравнивать сырые PerpOffset/Along нельзя: это не
+        // расстояния, а координаты, отсчитанные каждая по СВОЕЙ оси. При расхождении осей на угол ε
+        // разность содержит слагаемое |удаление от начала координат| × ε — на модели в 100 м от
+        // origin и ε = 1° это 1.7 м фиктивного зазора при бюджете 300 мм, и merge не состоится.
+        (double alongMin, double alongMax, double perpOffset) = ProjectInto(left, right);
+
+        return SegmentMergePredicate.WithinPerpGap(left.PerpOffset, perpOffset, parallelOffsetThreshold)
+            && SegmentMergePredicate.AlongConnected(left.AlongMin, left.AlongMax, alongMin, alongMax, collinearGapThreshold)
             && (canMergeExtra?.Invoke(left, right) ?? true);
     }
+
+    /// <summary>Координаты <paramref name="item"/> в базисе <paramref name="frame"/> —
+    /// адаптер к <see cref="SegmentMergePredicate.ProjectInto"/> (там же обоснование и предусловие).</summary>
+    private static (double AlongMin, double AlongMax, double PerpOffset) ProjectInto<T>(
+        MergeableLineSegment<T> frame,
+        MergeableLineSegment<T> item) =>
+        ReferenceEquals(frame, item)
+            ? (item.AlongMin, item.AlongMax, item.PerpOffset)
+            : SegmentMergePredicate.ProjectInto(
+                ToTopologyPoint(frame.Direction),
+                ToTopologyPoint(frame.Perpendicular),
+                ToTopologyPoint(item.Direction),
+                ToTopologyPoint(item.Perpendicular),
+                item.AlongMin,
+                item.AlongMax,
+                item.PerpOffset);
 
     /// <summary>XYZ → TopologyPoint: только XY-компоненты, Z отбрасывается (плоскость вида).</summary>
     private static TopologyPoint ToTopologyPoint(XYZ vector) => new(vector.X, vector.Y);
 
     private static MergedLineGroup<T> BuildMergedGroup<T>(List<MergeableLineSegment<T>> group)
     {
-        MergeableLineSegment<T> first = group[0];
-        double alongMin = group.Min(item => item.AlongMin);
-        double alongMax = group.Max(item => item.AlongMax);
-        double mergedPerpOffset = ResolveMiddlePerpOffset([.. group.Select(item => item.PerpOffset)]);
-        double elevation = first.Segment.GetEndPoint(0).Z;
-        Line mergedSegment = BuildSegment(first.Direction, first.Perpendicular, alongMin, alongMax, mergedPerpOffset, elevation);
+        // Базис группы — самый длинный член. Допуск параллельности 5°, поэтому обрезок в 200 мм,
+        // повёрнутый на 4°, не должен задавать ось 12-метровой стены (раньше брался group[0] —
+        // произвольный по порядку входа), а along-пределы не должны складываться из чисел,
+        // посчитанных каждое по своей оси.
+        MergeableLineSegment<T> frame = group[0];
+
+        for (int idx = 1; idx < group.Count; idx++)
+        {
+            if (group[idx].AlongMax - group[idx].AlongMin > frame.AlongMax - frame.AlongMin)
+            {
+                frame = group[idx];
+            }
+        }
+
+        double alongMin = double.PositiveInfinity;
+        double alongMax = double.NegativeInfinity;
+        double weightedPerp = 0;
+        double totalWeight = 0;
+
+        foreach (MergeableLineSegment<T> item in group)
+        {
+            (double itemMin, double itemMax, double itemPerp) = ProjectInto(frame, item);
+
+            alongMin = Math.Min(alongMin, itemMin);
+            alongMax = Math.Max(alongMax, itemMax);
+
+            // Взвешивание по длине: середина между крайними смещениями игнорировала, сколько на
+            // каждом из них материала, и один короткий выброс на границе допуска уводил всю
+            // объединённую линию на половину порога от реальной стены.
+            double weight = Math.Max(itemMax - itemMin, 1e-9);
+
+            weightedPerp += itemPerp * weight;
+            totalWeight += weight;
+        }
+
+        double mergedPerpOffset = weightedPerp / totalWeight;
+        double elevation = frame.Segment.GetEndPoint(0).Z;
+        Line mergedSegment = BuildSegment(frame.Direction, frame.Perpendicular, alongMin, alongMax, mergedPerpOffset, elevation);
 
         return new MergedLineGroup<T>(
-            first.Direction,
-            first.Perpendicular,
+            frame.Direction,
+            frame.Perpendicular,
             mergedPerpOffset,
             alongMin,
             alongMax,
