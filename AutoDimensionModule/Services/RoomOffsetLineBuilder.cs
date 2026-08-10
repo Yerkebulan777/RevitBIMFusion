@@ -9,7 +9,7 @@ namespace AutoDimensionModule.Services;
 
 /// <summary>Offset finish-линий внутрь помещения: inward-нормаль + отступ по таблице. Работает по всем
 /// сырым (ещё не смерженным, не отсеянным) сегментам — merge происходит позже, на офсетнутых
-/// линиях (RoomLineMerger.MergeOffsetLines, шаг после offset), т.к. offset считается по своей комнате каждой грани.</summary>
+/// линиях (RoomLineMerger.MergeOffsetLines), т.к. offset считается по своей комнате каждой грани.</summary>
 public static class RoomOffsetLineBuilder
 {
     /// <summary>Пайплайн offset-линий: каждый сырой (один элемент, своя комната) сегмент → одна RoomLine.</summary>
@@ -72,9 +72,9 @@ public static class RoomOffsetLineBuilder
         return true;
     }
 
-    /// <summary>perpOffset = проекция midpoint finish-грани на inward-нормаль + отступ по таблице (шаг 8.2:
+    /// <summary>perpOffset = проекция midpoint finish-грани на inward-нормаль + отступ по таблице:
     /// база по стороне грани + независимые if-поправки площадь/длина, вся таблица — DimensionThresholds.ResolveRoomOffsetMm).
-    /// Общая формула для сырой грани (Build) и для пересчёта offset смерженной группы (RoomLineMerger, шаг 9.2).</summary>
+    /// Общая формула для сырой грани (Build) и для пересчёта offset смерженной группы (RoomLineMerger).</summary>
     internal static double ResolveOffsetPerpCoord(XYZ finishMid, XYZ inwardNormal, double roomAreaM2, double faceLengthMm)
     {
         double offsetMm = DimensionThresholds.ResolveRoomOffsetMm(roomAreaM2, faceLengthMm, inwardNormal.X, inwardNormal.Y);

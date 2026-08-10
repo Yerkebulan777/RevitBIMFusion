@@ -6,7 +6,7 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-/// <summary>Единственный отсев целиком после merge и по итоговой линии: короткая для своего веса → дубль shared-стены малого помещения (§9.3–9.4).</summary>
+/// <summary>Единственный отсев целиком после merge и по итоговой линии: короткая для своего веса → дубль shared-стены малого помещения.</summary>
 public static class RoomBoundaryFilter
 {
     private static readonly double _sharedLengthTolerance =
@@ -14,7 +14,7 @@ public static class RoomBoundaryFilter
 
     public static List<RoomLine> Apply(IReadOnlyList<RoomLine> mergedLines, ILogger? logger = null)
     {
-        // Индекс строится только по линиям, прошедшим порог длины (9.3): иначе HasLosingOppositeSide
+        // Индекс строится только по линиям, прошедшим порог длины: иначе HasLosingOppositeSide
         // может сравнить выжившую линию с кандидатом, который сам будет удалён — обе стороны shared-
         // стены исчезнут (C1).
         var lengthPassed = new List<RoomLine>(mergedLines.Count);

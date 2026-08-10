@@ -4,7 +4,7 @@ namespace GeometryUtils.Tests;
 
 /// <summary>
 /// Тесты PlanarMath.RayHitDistance — поиска первой перпендикулярной стены
-/// при удлинении конца room-линии (шаг 2c.6 RoomLineWallExtender).
+/// при удлинении конца room-линии (RoomLineWallExtender).
 /// </summary>
 public sealed class RayHitDistanceTests
 {

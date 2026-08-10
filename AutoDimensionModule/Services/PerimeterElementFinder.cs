@@ -55,10 +55,12 @@ public static class PerimeterElementFinder
         // Merge коллинеарных участков перенесён в PerimeterContour — здесь только сырые оси.
         LogFloodGrid(grid, logger);
 
+        // Элементов — вход вида; выбрано — отобранный flood периметр; отсеяно — стены и линии
+        // разделения, не прошедшие порог; колонн-отсеяно — колонны, не вошедшие в периметр.
         logger?.LogInformation(
             "периметр: элементов {Elements}, выбрано {Selected}, отсеяно {Rejected}, колонн-отсеяно {ColumnRejected}",
+            elements.Count,
             perimeter.Count,
-            candidates.Count,
             flood.Rejected,
             flood.ColumnRejected);
 

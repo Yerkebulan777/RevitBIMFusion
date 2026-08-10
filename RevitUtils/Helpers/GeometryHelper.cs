@@ -117,7 +117,7 @@ public static class GeometryHelper
 
 
     /// <summary>
-    /// Шаг 2c.1 (AutoDimension.md §2c.1): внутренняя нормаль к сегменту finish-границы — в сторону
+    /// Внутренняя нормаль к сегменту finish-границы — в сторону
     /// interior полигона помещения.
     /// 1) обход CCW-полигона (устойчиво у concave вырезов колонн).
     /// 2) IsPointInsidePolygon: одна проба ±polygonProbeMm от mid.
@@ -226,7 +226,7 @@ public static class GeometryHelper
     }
 
 
-    // Шаг 2c.1, уровень 1 (AutoDimension.md §2c.1): нормаль по обходу полигона (winding).
+    // Уровень 1: нормаль по обходу полигона (winding).
     private static bool TryResolveInwardNormalByWinding(
         Line segment,
         IReadOnlyList<List<XYZ>> loops,
@@ -325,7 +325,7 @@ public static class GeometryHelper
     }
 
 
-    // Шаг 2c.1, уровень 2 (AutoDimension.md §2c.1): нормаль по пробе IsPointInsidePolygon ±polygonProbeMm.
+    // Уровень 2: нормаль по пробе IsPointInsidePolygon ±polygonProbeMm.
     private static bool TryResolveInwardNormalByPolygonProbe(
         Line segment,
         XYZ normal,
@@ -354,7 +354,7 @@ public static class GeometryHelper
     /// <summary>
     /// GetRoomAtPoint: лестница 50 → 100 → 150 мм — толщина finish неизвестна, нужен запас.
     /// </summary>
-    // Шаг 2c.1, уровень 3 (AutoDimension.md §2c.1): нормаль по лестнице GetRoomAtPoint 50/100/150 мм.
+    // Уровень 3: нормаль по лестнице GetRoomAtPoint 50/100/150 мм.
     private static bool TryResolveInwardNormalByRoomProbes(
         Line segment,
         XYZ normal,

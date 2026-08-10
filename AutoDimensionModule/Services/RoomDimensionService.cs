@@ -10,8 +10,6 @@ public static class RoomDimensionService
 {
     public static int DrawDebugLines(Document doc, View view, IReadOnlyList<RoomLine> chains, ILogger? logger = null)
     {
-        logger?.LogInformation("room-линии: цепочек {Total}", chains.Count);
-
         Dictionary<ElementId, int> roomOrder = BuildRoomOrder(chains);
 
         int drawn = 0;
@@ -79,7 +77,7 @@ public static class RoomDimensionService
             return false;
         }
 
-        // along-пределы уже финальные: приходят из единого merge сквозь комнаты (шаг 6.6);
+        // along-пределы уже финальные: приходят из единого merge сквозь комнаты;
         // отдельные per-room/cross-room проходы упразднены.
         dimLine = CanonicalLineBuilder.Build(
             mergedLine.Direction,

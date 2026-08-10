@@ -8,10 +8,10 @@ using RevitUtils.Models;
 
 namespace AutoDimensionModule.Services;
 
-/// <summary>Единственный merge room-линий (после offset, шаг 8): общий, сквозь комнаты, жадный — инвариант жадности и отсев описаны в Docs/AutoDimension-Rooms.md §9.</summary>
+/// <summary>Единственный merge room-линий (после offset): общий, сквозь комнаты, жадный — инвариант жадности и отсев описаны в Docs/AutoDimension-Rooms.md.</summary>
 public static class RoomLineMerger
 {
-    /// <summary>Жадно объединяет уже офсетнутые линии всех комнат до фикс-пойнта (деталь — §9.2).</summary>
+    /// <summary>Жадно объединяет уже офсетнутые линии всех комнат до фикс-пойнта (деталь — Docs/AutoDimension-Rooms.md).</summary>
     public static List<RoomLine> MergeOffsetLines(IReadOnlyList<RoomLine> rawLines, ILogger? logger = null)
     {
         if (rawLines.Count == 0)
@@ -78,7 +78,7 @@ public static class RoomLineMerger
     private static List<RoomLine> Members(MergedLineGroup<List<RoomLine>> group) =>
         group.Payloads.Count == 1 ? group.Payloads[0] : [.. group.Payloads.SelectMany(static payload => payload)];
 
-    // Самый длинный исходный (ещё не смерженный) сегмент группы — представитель для offset (9.2)
+    // Самый длинный исходный (ещё не смерженный) сегмент группы — представитель для offset
     // и для итоговой линии (Rooms[0]/Dominant); один расчёт вместо трёх.
     private static RoomLine Dominant(List<RoomLine> members)
     {
@@ -136,7 +136,7 @@ public static class RoomLineMerger
 
         IReadOnlyList<BoundarySegmentRef> segments = [.. members.SelectMany(static member => member.Segments)];
 
-        // WHY: MergedPerpOffset (взвешенный центроид, §9.1) — позиция отрисовки, ResolveGroupPerpOffset
+        // WHY: MergedPerpOffset (взвешенный центроид) — позиция отрисовки, ResolveGroupPerpOffset
         // (таблица ResolveRoomOffsetMm) — позиция для merge-решения между проходами. Разные формулы
         // намеренно: центроид честно усредняет все офсетнутые грани, таблица — ступенчатая логика
         // с порогами площади/длины для каскадирования merge.

@@ -19,12 +19,12 @@ public static class PerimeterDimensionService
             view,
             logger);
 
-        List<Line> offsetContour = PerimeterContourOffset.Apply(result.ContourLines, perimeter.FloodGrid, logger);
-        int drawnValid = DrawLines(view, offsetContour, _contourColor, "контур", logger);
+        PerimeterContourOffset.Result offset = PerimeterContourOffset.Apply(result.ContourLines, perimeter.FloodGrid);
+        int drawnValid = DrawLines(view, offset.Lines, _contourColor, "контур", logger);
         int drawnHang = DrawLines(view, result.HangLines, _hangColor, "контур: висящие", logger);
         int drawn = drawnValid + drawnHang;
 
-        LogDebugContourSummary(result, offsetContour.Count, drawnValid, drawnHang, logger);
+        LogDebugContourSummary(result, offset, drawnValid, drawnHang, logger);
         return drawn;
     }
 
@@ -102,14 +102,16 @@ public static class PerimeterDimensionService
 
     private static void LogDebugContourSummary(
         PerimeterContour.BuildResult result,
-        int sideCount,
+        PerimeterContourOffset.Result offset,
         int drawnValid,
         int drawnHang,
         ILogger? logger)
     {
         logger?.LogInformation(
-            "контур: сторон {Sides} (нарисовано {DrawnValid}), висящих {HangDrawn}/{HangTotal}, стен {Elements}, осей-колонн {ColumnAxisInput}, стыков {Natural}+{Extension}",
-            sideCount,
+            "контур: сторон {Sides} (offset {Offset}, fallback {Fallback}), нарисовано {DrawnValid}, висящих {HangDrawn}/{HangTotal}, стен {Elements}, осей-колонн {ColumnAxisInput}, стыков {Natural}+{Extension}",
+            offset.Lines.Count,
+            offset.OffsetCount,
+            offset.FallbackCount,
             drawnValid,
             drawnHang,
             result.HangLines.Count,

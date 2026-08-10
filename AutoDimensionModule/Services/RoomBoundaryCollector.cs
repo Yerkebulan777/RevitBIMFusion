@@ -8,7 +8,7 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-/// <summary>Помещения и finish-границы: сбор (с весом каждой грани) → offset (шаг 8) → жадный merge
+/// <summary>Помещения и finish-границы: сбор (с весом каждой грани) → offset → жадный merge
 /// сквозь комнаты на офсетнутых линиях (RoomLineMerger) → единственный отсев по весу/дублям.</summary>
 public static class RoomBoundaryCollector
 {
@@ -82,7 +82,7 @@ public static class RoomBoundaryCollector
 
 
     // Обход всех CurveLoop одной комнаты: привязка ElementId (с подстановкой последнего валидного),
-    // тесселляция в сегменты с весом, сбор полигонов для inward-нормали (шаг 8.1). Возвращает число
+    // тесселляция в сегменты с весом, сбор полигонов для inward-нормали. Возвращает число
     // неопознанных граней (для лога).
     private static int ProcessRoom(
         Room room, Document doc, View view, Dictionary<ElementId, BoundaryWeight> weightCache, List<RoomBoundarySegment> segments)

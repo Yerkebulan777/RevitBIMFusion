@@ -69,7 +69,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         List<RoomLine> lines = RoomBoundaryCollector.Collect(rooms, view, logger);
 
         // Дотягивание концов — здесь, а не внутри Collect: оси стен берутся из собранных на виде
-        // элементов, а отсев (9.3/9.4) обязан судить фактическую длину грани, до продления.
+        // элементов, а отсев обязан судить фактическую длину грани, до продления.
         return RoomLineWallExtender.Extend(lines, collected, logger);
     }
 

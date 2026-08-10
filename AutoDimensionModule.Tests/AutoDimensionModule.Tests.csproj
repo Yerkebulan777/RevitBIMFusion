@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <!--
+            net8.0: тесты без Revit/Windows — сверка строк логов в доках с формат-строками кода
+            (читаются текстовые файлы, Revit API не нужен).
+        -->
+        <TargetFramework>net8.0</TargetFramework>
+        <AssemblyName>AutoDimensionModule.Tests</AssemblyName>
+        <RootNamespace>AutoDimensionModule.Tests</RootNamespace>
+        <IsPackable>false</IsPackable>
+        <IsTestProject>true</IsTestProject>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="Microsoft.NET.Test.Sdk" />
+        <PackageReference Include="xunit" />
+        <PackageReference Include="xunit.runner.visualstudio" />
+    </ItemGroup>
+
+</Project>

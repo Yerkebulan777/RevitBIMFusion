@@ -9,12 +9,15 @@ namespace AutoDimensionModule.Services;
 /// <summary>Смещение чёрных debug-линий периметра наружу (по flood-grid).</summary>
 internal static class PerimeterContourOffset
 {
+    /// <summary>Результат offset: линии для отрисовки + счётчики для итогового лога контура.</summary>
+    internal readonly record struct Result(IReadOnlyList<Line> Lines, int OffsetCount, int FallbackCount);
+
     /// <summary>Возвращает линии для отрисовки: offset наружу без удлинения концов.</summary>
-    internal static List<Line> Apply(IReadOnlyList<Line> contourLines, GridFloodFill? floodGrid, ILogger? logger = null)
+    internal static Result Apply(IReadOnlyList<Line> contourLines, GridFloodFill? floodGrid)
     {
         if (contourLines is null || contourLines.Count == 0)
         {
-            return [];
+            return new Result([], 0, 0);
         }
 
         double offsetDistance = UnitManager.MmToFoot(DimensionThresholds.PerimeterOffsetMm);
@@ -43,14 +46,7 @@ internal static class PerimeterContourOffset
             result.Add(working);
         }
 
-        logger?.LogInformation(
-            "контур: offset {OffsetCount}/{Sides} сторон, fallback {FallbackCount}, dist {DistanceMm} мм",
-            offsetCount,
-            contourLines.Count,
-            fallbackCount,
-            DimensionThresholds.PerimeterOffsetMm);
-
-        return result;
+        return new Result(result, offsetCount, fallbackCount);
     }
 
     /// <summary>Знак CreateOffset — наружу здания по flood-grid; при неоднозначности — центроид.</summary>

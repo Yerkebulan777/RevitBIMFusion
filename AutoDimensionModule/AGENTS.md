@@ -20,7 +20,7 @@ Ribbon: debug lines for perimeter and rooms on active Floor Plan (перимет
 
 | `Core/PlanDimensionCoordinator.cs` | Pipeline: сбор вида (`ViewHelper.CollectVisibleElements`, шаг 1) → периметр → room-границы → отладочные линии |
 
-| `Core/DimensionThresholds.cs` | Пороги мм (flood, perimeter offset, finish-merge — шаг 6, room offset — шаг 8) |
+| `Core/DimensionThresholds.cs` | Пороги мм (flood, perimeter offset, finish-merge — шаг 9, room offset — шаг 8) |
 
 | `Services/PerimeterElementFinder.cs` | Flood-only поиск периметра + подготовка сырых осевых участков найденных стен и осей вытянутых колонн (без merge) |
 
@@ -75,6 +75,15 @@ Ribbon: debug lines for perimeter and rooms on active Floor Plan (перимет
 - Log: `%USERPROFILE%\Documents\RevitBIMFusion\Logs\DIM\{DocumentName} DIM.log` (полный путь; сокращённо — `Logs/DIM/...` относительно `%USERPROFILE%\Documents\RevitBIMFusion`)
 
 
+
+## Tests
+
+`AutoDimensionModule.Tests` (net8.0, xUnit, без Revit) — сверка строк логов из
+`Docs/AutoDimension-*.md` (backtick-фрагменты с префиксами логов) с формат-строками в коде
+(`AutoDimensionModule` + `RevitUtils`): при переименовании/удалении строки лога без правки доков
+тест падает с указанием файла и фрагмента. Запуск:
+
+`dotnet test AutoDimensionModule.Tests/AutoDimensionModule.Tests.csproj`.
 
 ## Add Parameter
 

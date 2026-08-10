@@ -21,7 +21,7 @@ public static class DimensionThresholds
     /// <summary>Отступ чёрной debug-линии периметра наружу от оси.</summary>
     public const double PerimeterOffsetMm = 1000.0;
 
-    /// <summary>Запас конца room-линии, если перпендикулярной стены на пути нет (шаг 10).</summary>
+    /// <summary>Запас конца room-линии, если перпендикулярной стены на пути нет.</summary>
     public const double EndpointGapMm = 200.0;
 
     /// <summary>Max Δperp при слиянии коллинеарных осей и порог «natural» удлинения угла контура.</summary>
@@ -58,7 +58,7 @@ public static class DimensionThresholds
     /// <summary>Единый merge finish-границ сквозь комнаты: max Δperp.</summary>
     public const double FinishBoundaryMergeMm = 300.0;
 
-    /// <summary>Единый merge finish-границ: max gap вдоль оси — шире Δperp, добирает простенки и проёмы; merge идёт до отсева единым фильтром (шаг 9), видит все сегменты контура.</summary>
+    /// <summary>Единый merge finish-границ: max gap вдоль оси — шире Δperp, добирает простенки и проёмы; merge идёт до отсева единым фильтром и видит все сегменты контура.</summary>
     public const double FinishBoundaryMergeGapMm = 1000.0;
 
     /// <summary>Допуск сопоставления IFC-кривой и BoundarySegment по ElementId.</summary>
@@ -67,7 +67,7 @@ public static class DimensionThresholds
     // ── Единый фильтр после merge (по весу / sharedSmall) ────────────────────────────────────
 
     /// <summary>Минимальная итоговая длина смерженной линии (мм) по её весу: чем валиднее грань, тем
-    /// короче она имеет право быть. Линия короче своего порога отсеивается (шаг 9.3).</summary>
+    /// короче она имеет право быть. Линия короче своего порога отсеивается.</summary>
     public static double MinLengthMmForWeight(BoundaryWeight weight) => weight switch
     {
         BoundaryWeight.Insulation => 25.0,
@@ -131,7 +131,7 @@ public static class DimensionThresholds
         double baseOffsetMm = inwardNormalX > 0 || inwardNormalY < 0 ? RoomOffsetBaseRightOrBelowMm : RoomOffsetBaseLeftOrAboveMm;
 
         // Каждая поправка — независимый if (без else-if): срабатывает при своём условии и складывается
-        // с остальными; условия попарно взаимоисключающие — не более одной площади и одной длины (§8.2).
+        // с остальными; условия попарно взаимоисключающие — не более одной площади и одной длины.
         double correctionMm = 0;
 
         if (roomAreaM2 < RoomOffsetSmallAreaM2)

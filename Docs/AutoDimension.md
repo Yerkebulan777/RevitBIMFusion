@@ -1,9 +1,9 @@
 # Авторазмеры — оглавление
 
-Ribbon **Auto Dimension** → `AutoDimensiondHandler` → `PlanDimensionCoordinator.Execute`.
+Ribbon **Auto Dimension** → `AutoDimensionCommand` → `AutoDimensiondHandler` → `PlanDimensionCoordinator.Execute`.
 Только **активный** `ViewPlan` (Floor Plan, `Discipline` Architectural, ориентация **Project North**) + `GenLevel`. Оси Grid **не участвуют**.
 
-**Результат:** отладочные `DetailLine` периметра и помещений (выделение периметральных элементов в Revit не выполняется — id пишутся в Debug-лог).
+**Результат:** отладочные `DetailLine` периметра и помещений (выделение периметральных элементов в Revit не выполняется).
 
 | | |
 |---|---|
@@ -33,11 +33,11 @@ flowchart TB
   S95 --> S10[10 RemovePreviousDebugLines + RoomDimensionService]
   S3 --> TX[Transaction]
   S10 --> TX
-  TX --> LOG[Debug-лог id периметра]
+  TX --> LOG[После TX: итог + RoomSide]
 ```
 
 **Фазы транзакций** (`PlanDimensionCoordinator.Execute`):
-- Вне TX: `ClearRoomPolygonCache` → **1 → 2 → 4 → 5 → 6** (сбор граней, без отсева и рисования).
-- Одна TX: отладочный контур **3** + **8 → 9 → 10** (offset → жадный merge → отсев по весу и дублям → рисование).
-- После TX: Debug-лог id периметра `Выделение периметра: id=…` — выделение в Revit не выполняется.
+- Вне основной TX: `ClearRoomPolygonCache` → **1 → 2** (периметр) → **4** (Room Bounding — отдельная Commit-TX) → **5 → 6** (`Collect`: сбор граней → offset **8** → жадный merge **9** → отсев) → **9.5** (дотягивание концов).
+- Одна основная TX: снятие debug-линий прошлого запуска → отладочный контур **3** → отрисовка помещений **10**.
+- После TX: итог `== Итог: периметр {N}, комнаты {M} ==` и сводка `RoomSide: winding=…, polygon=…, polygonMiss=…, GetRoomAtPoint=…, fail=…` — выделение в Revit не выполняется.
 - Периметр пуст после шага 2 → `Failure`, комнаты не считаются.
