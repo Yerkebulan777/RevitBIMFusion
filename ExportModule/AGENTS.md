@@ -25,7 +25,7 @@ PDF/DWG: temp dir first → move/merge on full success only. `SheetExportService
 ## PDF essentials
 
 - Queues: `PDF24`, `PDF24-N`, optional `PDFCreator`; mutex per queue
-- Pre-print: refresh viewport views → activate sheet → `TryPrepareSheetLayout` (hide) → один `Regenerate` → `TryZoomToRectangle` / `TryZoomSheetNative` → delete target if exists → `SubmitPrint`
+- Pre-print: refresh viewport views → activate sheet → `TryPrepareSheetLayout` (hide elements/viewports with <50% area inside title block) → один `Regenerate` → `TryZoomToRectangle` / `TryZoomSheetNative` → delete target if exists → `SubmitPrint`
 - Temp PDF dir: `{Temp}/{RevitFileName}-{Printer}-{Guid}` (уникален на запуск; иначе leftover → Revit `The files already exist!`)
 - Merge: `PdfFilesMerger` (закладки по **номеру листа**); порядок — Project Browser; перед merge — один лог порядка через `StringBuilder` (`PDF merge order…` + строки `[i/n] Sheet {номер}`); после успеха — `PDF done: {Merged}/{Total} sheets`; raster quality `Medium`
 - Incomplete print (`printed != total`) → failure **до** merge с текстом «напечатано X из Y валидных» + список ненапечатанных + причины; остальные форматные группы не печатаются

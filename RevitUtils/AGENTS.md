@@ -59,7 +59,7 @@ Legacy `RevitCommand`/`CommandContext` removed.
 
 `ViewHelper.TryZoomToRectangle` — `ZoomAndCenterRectangle` по переданному bbox; `TryZoomSheetNative` — native `UIView.ZoomSheetSize`.
 
-`TitleBlockHelper.TryPrepareSheetLayout` — одна транзакция на лист; hide элементов за bbox title block. Без title block — успех без изменений.
+`TitleBlockHelper.TryPrepareSheetLayout` — одна транзакция на лист; hide элементов (в т.ч. viewport), у которых overlap AABB/`GetBoxOutline` с bbox title block < 50% площади (полностью вне или > половины вне). Без title block — успех без изменений.
 
 `TitleBlockHelper.TryGetTitleBlockBoundingBox` — bbox title block на листе (zoom + hide).
 

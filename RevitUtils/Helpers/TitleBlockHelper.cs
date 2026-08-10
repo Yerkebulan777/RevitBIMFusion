@@ -149,7 +149,7 @@ public static class TitleBlockHelper
         BoundingBoxXYZ tbBox,
         ElementId titleBlockCatId)
     {
-        if (elem is Viewport or ViewSheet)
+        if (elem is ViewSheet)
         {
             return false;
         }
@@ -159,15 +159,44 @@ public static class TitleBlockHelper
             return false;
         }
 
+        // Viewport uses sheet outline; other elements use sheet bounding box.
+        if (elem is Viewport viewport)
+        {
+            Outline outline = viewport.GetBoxOutline();
+            return IsBoxMostlyOutsideTitleblock(
+                outline.MinimumPoint.X, outline.MinimumPoint.Y,
+                outline.MaximumPoint.X, outline.MaximumPoint.Y,
+                tbBox);
+        }
+
         if (elem.get_BoundingBox(sheet) is not { Enabled: true } elemBox)
         {
             return false;
         }
 
-        bool isOutside = elemBox.Max.X < tbBox.Min.X || elemBox.Min.X > tbBox.Max.X ||
-                         elemBox.Max.Y < tbBox.Min.Y || elemBox.Min.Y > tbBox.Max.Y;
+        return IsBoxMostlyOutsideTitleblock(
+            elemBox.Min.X, elemBox.Min.Y, elemBox.Max.X, elemBox.Max.Y, tbBox);
+    }
 
-        return isOutside;
+    /// <summary>True when AABB overlap with title block is less than half the box area (fully outside or &gt; half outside).</summary>
+    private static bool IsBoxMostlyOutsideTitleblock(
+        double minX,
+        double minY,
+        double maxX,
+        double maxY,
+        BoundingBoxXYZ tbBox)
+    {
+        double area = (maxX - minX) * (maxY - minY);
+        if (area <= 0)
+        {
+            return false;
+        }
+
+        double overlapW = Math.Min(maxX, tbBox.Max.X) - Math.Max(minX, tbBox.Min.X);
+        double overlapH = Math.Min(maxY, tbBox.Max.Y) - Math.Max(minY, tbBox.Min.Y);
+        double overlapArea = overlapW > 0 && overlapH > 0 ? overlapW * overlapH : 0;
+
+        return overlapArea / area < 0.5;
     }
 
     private static FamilyInstance? FindTitleBlock(Document doc, ViewSheet sheet) =>
