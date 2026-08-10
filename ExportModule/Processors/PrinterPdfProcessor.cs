@@ -49,7 +49,17 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
 
                 if (printed.Count == 0)
                 {
-                    return ExportResult.Failure($"No sheets printed. {FormatErrors(errors, errorCount, "All groups failed")}");
+                    return ExportResult.Failure(
+                        $"Сбой печати PDF — не напечатан ни один лист из {sheets.Count}. "
+                        + FormatErrors(errors, errorCount, "Все группы печати завершились с ошибкой"));
+                }
+
+                // Инвариант контракта: нет частичного успеха — merge только при полном наборе листов.
+                if (printed.Count != sheets.Count)
+                {
+                    return ExportResult.Failure(
+                        $"Сбой печати PDF — напечатано {printed.Count} из {sheets.Count}. "
+                        + FormatErrors(errors, errorCount, "Не все листы напечатаны"));
                 }
 
                 List<SheetModel> ordered = SheetModelHelper.OrderByBrowser(uidoc.Document, printed);
@@ -69,7 +79,11 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
 
     private static string SetupPrintManager(Document doc, VirtualPrinterBase printer, ExportRequest request)
     {
-        string tempDir = Path.Combine(Path.GetTempPath(), $"{request.RevitFileName}-{printer.VirtualPrinterName}");
+        // Уникальный каталог на запуск — иначе leftover PDF от прошлого сбоя даёт
+        // Revit "The files already exist!" на SubmitPrint (см. лог S9 ОРС04).
+        string tempDir = Path.Combine(
+            Path.GetTempPath(),
+            $"{request.RevitFileName}-{printer.VirtualPrinterName}-{Guid.NewGuid():N}");
 
         PrintManager printManager = doc.PrintManager;
 
@@ -123,8 +137,13 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
             return false;
         }
 
+        if (!FileValidator.VerifyFileWithRetry(tempFile, logger))
+        {
+            return false;
+        }
+
         sheet.TempFilePath = tempFile;
-        return FileValidator.VerifyFileWithRetry(tempFile, logger);
+        return true;
     }
 
 
@@ -134,14 +153,19 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
 
         LogMergeOrder(ordered);
 
-        if (PdfFilesMerger.TryCombine(ordered, finalPath, logger, out int mergedSheets))
+        if (PdfFilesMerger.TryCombine(ordered, finalPath, logger, out int mergedSheets, out string? mergeFailure))
         {
             logger.LogInformation("PDF print: {Total} total / {Printed} printed / {Merged} merged", totalCount, printedCount, mergedSheets);
 
             return ExportResult.Success(finalPath);
         }
 
-        return ExportResult.Failure($"PDF merge failed: {totalCount} total / {printedCount} printed / 0 merged " + FormatErrors(errors, errorCount, "Merge failed"));
+        string reason = string.IsNullOrWhiteSpace(mergeFailure) ? "Слияние не удалось" : mergeFailure!;
+        return ExportResult.Failure(
+            FormatErrors(
+                errors,
+                errorCount,
+                $"Сбой слияния PDF — напечатано {printedCount} из {totalCount}, слито {mergedSheets}: {reason}"));
     }
 
 

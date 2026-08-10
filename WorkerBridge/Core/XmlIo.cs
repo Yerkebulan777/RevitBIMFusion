@@ -143,6 +143,7 @@ public static class ResultFileWriter
         var root = new XElement("resultFile", new XElement("status", ToContractStatus(result.Status)));
 
         AddOptionalElement(root, "errorMessage", result.ErrorMessage);
+        AddOptionalElement(root, "warningMessage", result.WarningMessage);
         AddOptionalElement(root, "errorDetails", result.ErrorDetails);
         AddOptionalElement(root, "outputFiles", result.OutputFiles);
         AddOptionalElement(root, "executionTimeMilliseconds", result.ExecutionTimeMilliseconds?.ToString(CultureInfo.InvariantCulture));

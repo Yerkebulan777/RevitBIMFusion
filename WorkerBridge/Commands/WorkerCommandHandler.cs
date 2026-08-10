@@ -33,6 +33,7 @@ public sealed class WorkerCommandHandler(TaskExecutor executor, ILogger<WorkerCo
     {
         var executionTimer = Stopwatch.StartNew();
         string? resultFilePath = null;
+        string? revitFilePath = null;
         ResultFile? resultFile;
 
         try
@@ -40,6 +41,7 @@ public sealed class WorkerCommandHandler(TaskExecutor executor, ILogger<WorkerCo
             TaskFile task = TaskFileParser.Parse(taskFilePath);
 
             resultFilePath = task.ResultFilePath;
+            revitFilePath = task.FilePath;
 
             LogManager.Initialize(task.FilePath, task.CommandText);
 
@@ -52,7 +54,7 @@ public sealed class WorkerCommandHandler(TaskExecutor executor, ILogger<WorkerCo
         }
         catch (Exception ex) when (IsRecoverable(ex))
         {
-            resultFile = HandleExecutionError(ex, taskFilePath);
+            resultFile = HandleExecutionError(ex, taskFilePath, revitFilePath);
         }
 
         executionTimer.Stop();
@@ -91,13 +93,13 @@ public sealed class WorkerCommandHandler(TaskExecutor executor, ILogger<WorkerCo
     }
 
 
-    private ResultFile HandleExecutionError(Exception ex, string taskFilePath)
+    private ResultFile HandleExecutionError(Exception ex, string taskFilePath, string? revitFilePath)
     {
         logger.LogError(ex, "Execution failed for request {TaskPath}", taskFilePath);
 
         Exception rootCause = ex is TypeInitializationException && ex.InnerException is not null ? ex.InnerException : ex;
 
-        return ResultFile.Failed(ErrorFormatter.FormatUserError(rootCause), ex.ToString());
+        return ResultFile.Failed(ErrorFormatter.FormatUserError(rootCause, revitFilePath), ex.ToString());
     }
 
 

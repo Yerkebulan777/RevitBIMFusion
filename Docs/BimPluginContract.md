@@ -1,6 +1,6 @@
 # Контракт BIM-плагинов
 
-Эталон для `TelegramBot.Worker` ↔ Revit AddIn. **Версия:** 2026-07-24.
+Эталон для `TelegramBot.Worker` ↔ Revit AddIn. **Версия:** 2026-08-10.
 
 TaskFile передаётся через env `REVITBIMFUSION_TASK_FILE` (не через `/command` CLI).
 
@@ -53,7 +53,8 @@ Worker создаёт файл в `TaskDirectory` до запуска Revit. С�
 | Поле | Описание |
 |------|----------|
 | `status` | `done` / `failed` / `cancelled` |
-| `errorMessage` | Короткое для пользователя: `<Категория> в <Место>: <причина>` |
+| `errorMessage` | Короткое для пользователя: `{полный путь к .rvt}: {категория} — {причина}` |
+| `warningMessage` | При `done`: предупреждение (напр. удалены недействительные связи); формат как у `errorMessage` |
 | `errorDetails` | Stack trace |
 | `outputFiles` | **Одна строка** — файл (PDF/NWC/IFC/DATA) или папка (DWG) |
 | `executionTimeMilliseconds` | Все статусы |

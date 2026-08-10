@@ -1,6 +1,7 @@
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 using CommonUtils.FileSystem;
+using CommonUtils.Helpers;
 using ExportModule.Core;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Failures;
@@ -23,17 +24,21 @@ public sealed class TaskExecutor(ExportCoordinator exportCoordinator, ILogger<Ta
         if (uidoc is not null)
         {
             logger.LogInformation("Revit file opened: {Path}", task.FilePath);
-            LinkHelper.ManageDocumentLinks(uidoc.Document, request.SectionName, logger);
+            IReadOnlyList<string> linkWarnings = LinkHelper.ManageDocumentLinks(uidoc.Document, request.SectionName, logger);
 
-            return ExecuteExport(uidoc, task.FilePath, request);
+            return ExecuteExport(uidoc, task.FilePath, request, linkWarnings);
         }
 
         logger.LogError("Failed to open document: {Path}", task.FilePath);
-        return ResultFile.Failed($"Failed to open document: {task.FilePath}");
+        return ResultFile.Failed(ErrorFormatter.WithFilePath(task.FilePath, "Не удалось открыть документ"));
     }
 
 
-    private ResultFile ExecuteExport(UIDocument uidoc, string revitFilePath, ExportRequest request)
+    private ResultFile ExecuteExport(
+        UIDocument uidoc,
+        string revitFilePath,
+        ExportRequest request,
+        IReadOnlyList<string> linkWarnings)
     {
         logger.LogInformation("Export base: {BaseDirectory} (source: {RevitPath})",
             PathNormalizer.SanitizeForLog(request.BaseDirectory),
@@ -44,11 +49,22 @@ public sealed class TaskExecutor(ExportCoordinator exportCoordinator, ILogger<Ta
         if (result.IsSuccess)
         {
             logger.LogInformation("Export successful: {OutputPath}", result.OutputPath);
-            return ResultFile.Done(result.OutputPath);
+            return ResultFile.Done(result.OutputPath, FormatLinkWarning(revitFilePath, linkWarnings));
         }
 
         logger.LogError("Export failed: {Message}", result.Message);
-        return ResultFile.Failed(result.Message);
+        return ResultFile.Failed(ErrorFormatter.WithFilePath(revitFilePath, result.Message));
+    }
+
+
+    private static string? FormatLinkWarning(string revitFilePath, IReadOnlyList<string> linkWarnings)
+    {
+        if (linkWarnings.Count == 0)
+        {
+            return null;
+        }
+
+        return ErrorFormatter.WithFilePath(revitFilePath, string.Join("; ", linkWarnings));
     }
 
 

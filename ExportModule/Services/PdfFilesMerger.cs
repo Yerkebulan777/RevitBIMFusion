@@ -10,22 +10,56 @@ namespace ExportModule.Services;
 /// <summary>Слияние PDF с закладками.</summary>
 public static class PdfFilesMerger
 {
-    /// <summary>Объединяет временные PDF.</summary>
-    public static bool TryCombine(IReadOnlyList<SheetModel> items, string outputPath, ILogger logger, out int mergedSheets)
+    /// <summary>Объединяет временные PDF. При неуспехе <paramref name="failureReason"/> — причина для пользователя.</summary>
+    public static bool TryCombine(
+        IReadOnlyList<SheetModel> items,
+        string outputPath,
+        ILogger logger,
+        out int mergedSheets,
+        out string? failureReason)
     {
+        failureReason = null;
+
         try
         {
             FileCleaner.DeleteExistsFile(outputPath, logger);
             mergedSheets = MergePages(items, outputPath, logger);
-            return mergedSheets == items.Count;
+
+            if (mergedSheets == items.Count)
+            {
+                return true;
+            }
+
+            failureReason = $"слито {mergedSheets} из {items.Count} листов (часть temp-PDF недоступна или повреждена)";
+            logger.LogError("PDF merge incomplete: {Merged}/{Total}", mergedSheets, items.Count);
+            FileCleaner.DeleteExistsFile(outputPath, logger);
+            return false;
         }
         catch (Exception ex)
         {
             FileCleaner.DeleteExistsFile(outputPath, logger);
             logger.LogError(ex, "PDF merge failed");
             mergedSheets = 0;
+            failureReason = DescribeMergeException(ex);
             return false;
         }
+    }
+
+    private static string DescribeMergeException(Exception ex)
+    {
+        if (ex is FileNotFoundException fileNotFound
+            && !string.IsNullOrWhiteSpace(fileNotFound.FileName)
+            && fileNotFound.FileName.IndexOf("itextsharp", StringComparison.OrdinalIgnoreCase) >= 0)
+        {
+            return "не загружена сборка itextsharp (проверьте деплой add-in и AssemblyResolver)";
+        }
+
+        if (ex is FileNotFoundException missing)
+        {
+            return $"не найдена сборка или файл: {missing.FileName ?? missing.Message}";
+        }
+
+        return ex.Message;
     }
 
     /// <summary>Записывает страницы PDF.</summary>
@@ -37,10 +71,11 @@ public static class PdfFilesMerger
         document.Open();
 
         int merged = 0;
+        int absolutePage = 0;
 
         foreach (SheetModel sheet in items)
         {
-            if (TryAppendSheetPages(copy, sheet, logger))
+            if (TryAppendSheetPages(copy, sheet, logger, ref absolutePage))
             {
                 merged++;
             }
@@ -50,39 +85,50 @@ public static class PdfFilesMerger
     }
 
     /// <summary>Добавляет страницы листа.</summary>
-    private static bool TryAppendSheetPages(PdfCopy copy, SheetModel sheet, ILogger logger)
+    private static bool TryAppendSheetPages(PdfCopy copy, SheetModel sheet, ILogger logger, ref int absolutePage)
     {
         string? tempPath = sheet.TempFilePath;
         if (string.IsNullOrWhiteSpace(tempPath) || !File.Exists(tempPath))
         {
+            logger.LogError("PDF merge skip: temp file missing for sheet {SheetNumber} ({Path})", sheet.SheetNumber, tempPath);
             return false;
         }
 
         int pagesAdded = 0;
-        using PdfReader reader = new(tempPath);
 
-        for (int pageNum = 1; pageNum <= reader.NumberOfPages; pageNum++)
+        try
         {
-            try
-            {
-                PdfImportedPage page = copy.GetImportedPage(reader, pageNum);
-                copy.AddPage(page);
-                pagesAdded++;
+            using PdfReader reader = new(tempPath);
 
-                if (pageNum == 1)
+            for (int pageNum = 1; pageNum <= reader.NumberOfPages; pageNum++)
+            {
+                try
                 {
-                    AddBookmark(copy, pagesAdded, sheet.SheetNumber);
+                    PdfImportedPage page = copy.GetImportedPage(reader, pageNum);
+                    copy.AddPage(page);
+                    pagesAdded++;
+                    absolutePage++;
+
+                    if (pageNum == 1)
+                    {
+                        AddBookmark(copy, absolutePage, sheet.SheetNumber);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    logger.LogError(ex, "PDF page failed: {Page}, {Path}", pageNum, tempPath);
                 }
             }
-            catch (Exception ex)
-            {
-                logger.LogError(ex, "PDF page failed: {Page}, {Path}", pageNum, tempPath);
-            }
+
+            copy.FreeReader(reader);
+
+            return pagesAdded == reader.NumberOfPages;
         }
-
-        copy.FreeReader(reader);
-
-        return pagesAdded == reader.NumberOfPages;
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "PDF reader failed for sheet {SheetNumber}: {Path}", sheet.SheetNumber, tempPath);
+            return false;
+        }
     }
 
     private static void AddBookmark(PdfCopy copy, int absolutePage, string title)

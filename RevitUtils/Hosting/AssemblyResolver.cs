@@ -2,7 +2,10 @@ using System.Reflection;
 
 namespace RevitUtils.Hosting;
 
-/// <summary>Разрешает конфликты версий сборок, вызванные другими add-in'ами Revit.</summary>
+/// <summary>
+/// Разрешает сборки рядом с add-in (Revit LoadFrom-контекст не ищет зависимости в папке add-in).
+/// Также разруливает конфликты версий Microsoft.Extensions.* с другими add-in'ами.
+/// </summary>
 public static class AssemblyResolver
 {
     private const string DiagnosticSourceAssemblyName = "System.Diagnostics.DiagnosticSource";
@@ -13,8 +16,9 @@ public static class AssemblyResolver
     private const string UnsafeAssemblyName = "System.Runtime.CompilerServices.Unsafe";
     private const string MemoryAssemblyName = "System.Memory";
     private const string BuffersAssemblyName = "System.Buffers";
-    private static readonly string[] KnownProblemAssemblies = new[]
-    {
+
+    private static readonly string[] KnownProblemAssemblies =
+    [
         DiagnosticSourceAssemblyName,
         BclAsyncInterfacesAssemblyName,
         DiAbstractionsAssemblyName,
@@ -23,7 +27,7 @@ public static class AssemblyResolver
         UnsafeAssemblyName,
         MemoryAssemblyName,
         BuffersAssemblyName,
-    };
+    ];
 
     private static int _installed;
 
@@ -52,37 +56,15 @@ public static class AssemblyResolver
         {
             try
             {
-                Assembly? already = null;
-                foreach (Assembly? a in AppDomain.CurrentDomain.GetAssemblies())
+                if (FindLoadedAssembly(name) is not null)
                 {
-                    try
-                    {
-                        if (string.Equals(a.GetName().Name, name, StringComparison.Ordinal))
-                        {
-                            already = a;
-                            break;
-                        }
-                    }
-                    catch
-                    {
-                        // Повреждённую сборку пропускаем.
-                    }
-                }
-                if (already != null)
-                {
-                    Console.WriteLine($"[RevitBIMFusion] {name} already loaded: {already.GetName().Version}");
                     continue;
                 }
 
-                string path = Path.Combine(addinDir, $"{name}.dll");
-                if (!File.Exists(path))
+                if (TryLoadFromAddinDirectory(addinDir, name, preferNewest: true) is null)
                 {
                     Console.WriteLine($"[RevitBIMFusion] {name} not found next to add-in, skip preload");
-                    continue;
                 }
-
-                var asm = Assembly.LoadFrom(path);
-                Console.WriteLine($"[RevitBIMFusion] Preloaded {name} from {path} (Version: {asm.GetName().Version})");
             }
             catch (Exception ex)
             {
@@ -94,7 +76,8 @@ public static class AssemblyResolver
     private static Assembly? OnAssemblyResolve(object? sender, ResolveEventArgs args)
     {
         var requested = new AssemblyName(args.Name);
-        if (requested.Name is null || Array.IndexOf(KnownProblemAssemblies, requested.Name) < 0)
+        if (requested.Name is null
+            || requested.Name.EndsWith(".resources", StringComparison.OrdinalIgnoreCase))
         {
             return null;
         }
@@ -105,10 +88,43 @@ public static class AssemblyResolver
             return null;
         }
 
-        // При дубликатах выбираем новейшую версию сборки.
-        string[] candidates = Directory.GetFiles(addinDir, $"{requested.Name}.dll", SearchOption.TopDirectoryOnly);
+        // WHY: Revit загружает add-in через LoadFrom — зависимости (itextsharp, BouncyCastle, …)
+        // не резолвятся из папки add-in без AssemblyResolve. Без этого PDF merge падает
+        // FileNotFoundException на itextsharp при живом ExportModule.dll рядом.
+        bool preferNewest = Array.IndexOf(KnownProblemAssemblies, requested.Name) >= 0;
+        return TryLoadFromAddinDirectory(addinDir, requested.Name, preferNewest);
+    }
+
+    private static Assembly? TryLoadFromAddinDirectory(string addinDir, string assemblyName, bool preferNewest)
+    {
+        string? bestPath = preferNewest
+            ? FindNewestAssemblyPath(addinDir, assemblyName)
+            : Path.Combine(addinDir, $"{assemblyName}.dll");
+
+        if (bestPath is null || !File.Exists(bestPath))
+        {
+            return null;
+        }
+
+        try
+        {
+            var assembly = Assembly.LoadFrom(bestPath);
+            Console.WriteLine($"[RevitBIMFusion] Resolved {assemblyName} to {bestPath} (Version: {assembly.GetName().Version})");
+            return assembly;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[RevitBIMFusion] Failed to load {assemblyName} from {bestPath}: {ex.Message}");
+            return null;
+        }
+    }
+
+    private static string? FindNewestAssemblyPath(string addinDir, string assemblyName)
+    {
+        string[] candidates = Directory.GetFiles(addinDir, $"{assemblyName}.dll", SearchOption.TopDirectoryOnly);
         string? bestPath = null;
         Version? bestVersion = null;
+
         foreach (string candidate in candidates)
         {
             try
@@ -126,17 +142,23 @@ public static class AssemblyResolver
             }
         }
 
-        if (bestPath != null && File.Exists(bestPath))
+        return bestPath;
+    }
+
+    private static Assembly? FindLoadedAssembly(string name)
+    {
+        foreach (Assembly a in AppDomain.CurrentDomain.GetAssemblies())
         {
             try
             {
-                var assembly = Assembly.LoadFrom(bestPath);
-                Console.WriteLine($"[RevitBIMFusion] Resolved {requested.Name} to {bestPath} (Version: {assembly.GetName().Version})");
-                return assembly;
+                if (string.Equals(a.GetName().Name, name, StringComparison.Ordinal))
+                {
+                    return a;
+                }
             }
-            catch (Exception ex)
+            catch
             {
-                Console.WriteLine($"[RevitBIMFusion] Failed to load {requested.Name} from {bestPath}: {ex.Message}");
+                // Повреждённую сборку пропускаем.
             }
         }
 

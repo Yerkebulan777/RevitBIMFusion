@@ -6,37 +6,30 @@ namespace RevitUtils.Helpers;
 
 public static class LinkHelper
 {
-    public static void ManageDocumentLinks(Document doc, string activeSection, ILogger? logger = null)
+    /// <summary>
+    /// Готовит связи документа к экспорту.
+    /// Возвращает предупреждения для пользователя (невалидные связи удалены и т.п.).
+    /// </summary>
+    public static IReadOnlyList<string> ManageDocumentLinks(Document doc, string activeSection, ILogger? logger = null)
     {
+        var warnings = new List<string>();
+
         using Transaction trans = new(doc, "CheckLinks");
 
         _ = trans.Start();
 
-        List<RevitLinkType> uniqueLinks = DeduplicateLinksByName(doc, logger);
+        IReadOnlyList<ElementId> uniqueLinkIds = DeduplicateLinksByName(doc, logger);
 
-        foreach (RevitLinkType linkType in uniqueLinks)
+        foreach (ElementId linkId in uniqueLinkIds)
         {
+            if (doc.GetElement(linkId) is not RevitLinkType linkType || !linkType.IsValidObject)
+            {
+                continue;
+            }
+
             if (activeSection == "STR")
             {
-                ExternalFileReference externalFileReference = linkType.GetExternalFileReference();
-
-                if (externalFileReference != null)
-                {
-                    ModelPath modelPath = externalFileReference.GetAbsolutePath();
-                    string linkPath = ModelPathUtils.ConvertModelPathToUserVisiblePath(modelPath);
-                    string path = DirectoryLocator.GetBaseDirectory(linkPath, out string sectionName);
-                    logger?.LogDebug("Get link section by path: {Path} -> {SectionName} ", path, sectionName);
-
-                    // Для секции КЖ удаляем все связи кроме раздела электрики (если она загружена)
-
-                    if (!RevitLinkType.IsLoaded(doc, linkType.Id) || !sectionName.Equals("ELE"))
-                    {
-                        if (TryDeleteLink(doc, linkType.Id, linkType.Name, logger))
-                        {
-                            continue;
-                        }
-                    }
-                }
+                HandleStrSectionLink(doc, linkType, warnings, logger);
             }
             else if (HandleUnloadedLink(doc, linkType, logger))
             {
@@ -45,34 +38,137 @@ public static class LinkHelper
         }
 
         _ = trans.Commit();
+        return warnings;
     }
 
 
-    private static List<RevitLinkType> DeduplicateLinksByName(Document doc, ILogger? logger)
+    private static void HandleStrSectionLink(Document doc, RevitLinkType linkType, List<string> warnings, ILogger? logger)
     {
-        Dictionary<string, RevitLinkType> keepersByName = new(10);
-
-        foreach (RevitLinkType link in new FilteredElementCollector(doc).OfClass(typeof(RevitLinkType)).Cast<RevitLinkType>())
+        if (!TryGetExternalFileReference(linkType, out ExternalFileReference? externalFileReference))
         {
-            if (keepersByName.TryGetValue(link.Name, out RevitLinkType? keeper))
-            {
-                bool isLinkLoaded = RevitLinkType.IsLoaded(doc, link.Id);
+            RemoveInvalidLink(doc, linkType, warnings, logger);
+            return;
+        }
 
-                if (isLinkLoaded && !RevitLinkType.IsLoaded(doc, keeper.Id))
+        if (externalFileReference is null)
+        {
+            return;
+        }
+
+        ModelPath modelPath = externalFileReference.GetAbsolutePath();
+        string linkPath = ModelPathUtils.ConvertModelPathToUserVisiblePath(modelPath);
+        string path = DirectoryLocator.GetBaseDirectory(linkPath, out string sectionName);
+        logger?.LogDebug("Get link section by path: {Path} -> {SectionName} ", path, sectionName);
+
+        // Для секции КЖ удаляем все связи кроме раздела электрики (если она загружена)
+        if (!RevitLinkType.IsLoaded(doc, linkType.Id) || !sectionName.Equals("ELE"))
+        {
+            _ = TryDeleteLink(doc, linkType.Id, SafeLinkName(linkType), logger);
+        }
+    }
+
+
+    private static bool TryGetExternalFileReference(RevitLinkType linkType, out ExternalFileReference? reference)
+    {
+        reference = null;
+
+        if (!linkType.IsValidObject)
+        {
+            return false;
+        }
+
+        try
+        {
+            reference = linkType.GetExternalFileReference();
+            return true;
+        }
+        catch (Autodesk.Revit.Exceptions.InvalidObjectException)
+        {
+            return false;
+        }
+        catch (Exception ex) when (IsInvalidElementException(ex))
+        {
+            return false;
+        }
+    }
+
+
+    private static bool IsInvalidElementException(Exception ex)
+    {
+        string message = ex.Message ?? string.Empty;
+        return message.IndexOf("referenced object is not valid", StringComparison.OrdinalIgnoreCase) >= 0
+            || message.IndexOf("is not a valid object", StringComparison.OrdinalIgnoreCase) >= 0;
+    }
+
+
+    private static void RemoveInvalidLink(Document doc, RevitLinkType linkType, List<string> warnings, ILogger? logger)
+    {
+        string name = SafeLinkName(linkType);
+        ElementId id = linkType.Id;
+
+        if (linkType.IsValidObject && TryDeleteLink(doc, id, name, logger))
+        {
+            warnings.Add($"Удалена недействительная связь '{name}'");
+            logger?.LogWarning("Removed invalid Revit link '{LinkName}' (ElementId={ElementId})", name, id);
+            return;
+        }
+
+        warnings.Add($"Недействительная связь '{name}' — удалить не удалось");
+        logger?.LogWarning("Invalid Revit link '{LinkName}' (ElementId={ElementId}) could not be deleted", name, id);
+    }
+
+
+    private static string SafeLinkName(RevitLinkType linkType)
+    {
+        try
+        {
+            return linkType.IsValidObject ? linkType.Name : $"Id={linkType.Id}";
+        }
+        catch (Exception)
+        {
+            return $"Id={linkType.Id}";
+        }
+    }
+
+
+    private static IReadOnlyList<ElementId> DeduplicateLinksByName(Document doc, ILogger? logger)
+    {
+        // Revit запрещает Delete/Modify, пока жив FilteredElementIterator.
+        // Сначала полный снимок Id (итератор закрывается), потом удаляем дубликаты.
+        List<ElementId> allIds = [.. new FilteredElementCollector(doc).OfClass(typeof(RevitLinkType)).ToElementIds()];
+
+        Dictionary<string, ElementId> keepersByName = new(10);
+
+        foreach (ElementId linkId in allIds)
+        {
+            if (doc.GetElement(linkId) is not RevitLinkType link || !link.IsValidObject)
+            {
+                continue;
+            }
+
+            string name = link.Name;
+
+            if (keepersByName.TryGetValue(name, out ElementId keeperId))
+            {
+                bool isLinkLoaded = RevitLinkType.IsLoaded(doc, linkId);
+                bool isKeeperLoaded = RevitLinkType.IsLoaded(doc, keeperId);
+
+                if (isLinkLoaded && !isKeeperLoaded)
                 {
-                    if (TryDeleteLink(doc, keeper.Id, keeper.Name, logger))
+                    if (TryDeleteLink(doc, keeperId, name, logger))
                     {
-                        keepersByName[link.Name] = link;
-                        continue;
+                        keepersByName[name] = linkId;
                     }
                 }
-                else if (TryDeleteLink(doc, link.Id, link.Name, logger))
+                else if (TryDeleteLink(doc, linkId, name, logger))
                 {
                     continue;
                 }
+
+                continue;
             }
 
-            keepersByName[link.Name] = link;
+            keepersByName[name] = linkId;
         }
 
         return [.. keepersByName.Values];
@@ -83,8 +179,8 @@ public static class LinkHelper
     {
         return !RevitLinkType.IsLoaded(doc, linkType.Id) && linkType.AttachmentType switch
         {
-            AttachmentType.Attachment => TryReloadLink(linkType, linkType.Name, logger),
-            AttachmentType.Overlay => !TryDeleteLink(doc, linkType.Id, linkType.Name, logger),
+            AttachmentType.Attachment => TryReloadLink(linkType, SafeLinkName(linkType), logger),
+            AttachmentType.Overlay => !TryDeleteLink(doc, linkType.Id, SafeLinkName(linkType), logger),
             _ => throw new InvalidOperationException("Unexpected AttachmentType: " + linkType.AttachmentType)
         };
     }
@@ -175,7 +271,6 @@ public static class LinkHelper
     {
         if (linkInstance.Location is LocationPoint point)
         {
-            // Return the coordinates of the link instance
             return point.Point;
         }
 

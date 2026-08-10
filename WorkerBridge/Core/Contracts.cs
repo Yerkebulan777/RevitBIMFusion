@@ -36,6 +36,9 @@ public sealed record ResultFile
     /// <summary>Сообщение об ошибке при Status = Failed.</summary>
     public string? ErrorMessage { get; init; }
 
+    /// <summary>Предупреждение при Status = Done (экспорт успешен, но были восстанавливаемые проблемы).</summary>
+    public string? WarningMessage { get; init; }
+
     /// <summary>Полный стек вызовов при неожиданных исключениях.</summary>
     public string? ErrorDetails { get; init; }
 
@@ -45,7 +48,8 @@ public sealed record ResultFile
     /// <summary>Время выполнения успешной команды в миллисекундах.</summary>
     public long? ExecutionTimeMilliseconds { get; init; }
 
-    public static ResultFile Done(string outputFiles) => new() { Status = ResultStatus.Done, OutputFiles = outputFiles };
+    public static ResultFile Done(string outputFiles, string? warningMessage = null) =>
+        new() { Status = ResultStatus.Done, OutputFiles = outputFiles, WarningMessage = warningMessage };
 
     public static ResultFile Failed(string errorMessage) => new() { Status = ResultStatus.Failed, ErrorMessage = errorMessage };
 

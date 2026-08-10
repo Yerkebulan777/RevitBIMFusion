@@ -22,7 +22,7 @@ OnStartup → AssemblyResolver.Install() → AppServices.Initialize() → ribbon
          → REVITBIMFUSION_TASK_FILE? → ExternalEvent + one-shot Idling
 ```
 
-`AssemblyResolver` **before** logging init. Commands in `ToolkitResolveScope` (R23+).
+`AssemblyResolver` **before** logging init. Commands in `ToolkitResolveScope` (R23+). Резолвит DLL из папки add-in (в т.ч. `itextsharp` для PDF merge) — Revit LoadFrom иначе не находит зависимости.
 
 ### ExternalEvent (headless)
 

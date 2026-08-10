@@ -7,15 +7,84 @@ namespace CommonUtils.Helpers;
 /// <summary>Формирует короткое, понятное пользователю сообщение об ошибке для Telegram.</summary>
 public static class ErrorFormatter
 {
-    /// <summary>Формирует категорию и место ошибки по стеку вызовов.</summary>
-    public static string FormatUserError(Exception ex)
+    /// <summary>
+    /// Формат: <c>{полный путь к .rvt}: {категория} — {причина}</c>.
+    /// Без пути: <c>{категория} — {причина}</c>.
+    /// </summary>
+    public static string FormatUserError(Exception ex, string? revitFilePath = null)
     {
-        string category = ClassifyError(ex);
-        string location = ExtractLocation(ex) ?? "неизвестно";
+        (string category, string cause) = Describe(ex);
+        return WithFilePath(revitFilePath, $"{category} — {cause}");
+    }
 
-        return string.IsNullOrWhiteSpace(ex.Message)
-            ? $"{category} в {location}"
-            : $"{category} в {location}: {ex.Message}";
+    /// <summary>Добавляет полный путь к .rvt в начало сообщения, если его ещё нет.</summary>
+    public static string WithFilePath(string? revitFilePath, string message)
+    {
+        if (string.IsNullOrWhiteSpace(revitFilePath) || string.IsNullOrWhiteSpace(message))
+        {
+            return message;
+        }
+
+        string path = revitFilePath!;
+
+        if (message.StartsWith(path, StringComparison.OrdinalIgnoreCase))
+        {
+            return message;
+        }
+
+        return $"{path}: {message}";
+    }
+
+    private static (string Category, string Cause) Describe(Exception ex)
+    {
+        string raw = ex.Message ?? string.Empty;
+
+        if (IsInvalidLinkReference(raw))
+        {
+            return ("Ошибка связей модели", "элемент связи недействителен (удалён или повреждён)");
+        }
+
+        if (IsElementIteratorConflict(raw))
+        {
+            return ("Ошибка связей модели", "конфликт при обработке связей (модель изменена во время обхода элементов)");
+        }
+
+        string category = ClassifyError(ex);
+        string cause = BuildCause(ex, raw);
+        return (category, cause);
+    }
+
+    private static string BuildCause(Exception ex, string raw)
+    {
+        string? location = ExtractOurLocation(ex);
+
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return location is null ? "неизвестная причина" : $"в {location}";
+        }
+
+        return location is null ? Truncate(raw) : $"{Truncate(raw)} (в {location})";
+    }
+
+    private static bool IsInvalidLinkReference(string message) =>
+        ContainsIgnoreCase(message, "referenced object is not valid");
+
+    private static bool IsElementIteratorConflict(string message) =>
+        ContainsIgnoreCase(message, "iterator cannot proceed")
+        || ContainsIgnoreCase(message, "changes made to the Element table");
+
+    private static bool ContainsIgnoreCase(string haystack, string needle) =>
+        haystack.IndexOf(needle, StringComparison.OrdinalIgnoreCase) >= 0;
+
+    private static string Truncate(string text, int maxLen = 240)
+    {
+        string trimmed = text.Trim();
+        if (trimmed.Length <= maxLen)
+        {
+            return trimmed;
+        }
+
+        return trimmed.Substring(0, maxLen - 1) + "…";
     }
 
     /// <summary>Маппит тип исключения в человекочитаемую категорию.</summary>
@@ -34,8 +103,8 @@ public static class ErrorFormatter
         _ => "Сбой экспорта",
     };
 
-    /// <summary>Извлекает первое осмысленное место из стека вызовов.</summary>
-    private static string? ExtractLocation(Exception ex)
+    /// <summary>Извлекает первое место в нашем коде (не System/Microsoft/Autodesk).</summary>
+    private static string? ExtractOurLocation(Exception ex)
     {
         StackTrace st = new(ex, fNeedFileInfo: true);
         for (int i = 0; i < st.FrameCount; i++)
@@ -52,7 +121,6 @@ public static class ErrorFormatter
                 continue;
             }
 
-            // Пропускаем системные/инфраструктурные фреймы, чтобы не светить их пользователю.
             string? declType = method.DeclaringType?.FullName;
 
             if (declType is null || declType.Length == 0)
@@ -60,24 +128,23 @@ public static class ErrorFormatter
                 continue;
             }
 
-            if (declType.StartsWith("System.", StringComparison.Ordinal))
-            {
-                continue;
-            }
-
-            if (declType.StartsWith("Microsoft.", StringComparison.Ordinal))
+            if (IsInfrastructureType(declType))
             {
                 continue;
             }
 
             string? fileName = frame.GetFileName();
             int line = frame.GetFileLineNumber();
-            string loc = fileName is null || fileName.Length == 0
+            return fileName is null || fileName.Length == 0
                 ? $"{declType}.{method.Name}"
                 : $"{declType}.{method.Name} ({Path.GetFileName(fileName)}:{line})";
-            return loc;
         }
 
         return null;
     }
+
+    private static bool IsInfrastructureType(string declType) =>
+        declType.StartsWith("System.", StringComparison.Ordinal)
+        || declType.StartsWith("Microsoft.", StringComparison.Ordinal)
+        || declType.StartsWith("Autodesk.", StringComparison.Ordinal);
 }

@@ -41,7 +41,7 @@ Legacy `RevitCommand`/`CommandContext` removed.
 | Failures/Dialogs | `FailureService`, `RevitDialogMonitor`, `RevitDialogHandler` (legacy) |
 | Debug | `PlanDebugLineHelper` — DetailLine drawing (`TryDraw` помечает линию подкатегорией `RevitBIMFusion Debug`) + снятие линий прошлого запуска по этой метке (`RemovePreviousDebugLines`, нужна открытая транзакция) + различимые цвета помещений (`GetRoomColor`, golden-angle HSV) |
 | Grid/Flood-fill | `GridFloodFill` — occupancy grid + BFS flood-fill, DDA-трассировка, голосование стороны стены (`VoteOutsideSide`) |
-| Hosting | `AssemblyResolver` — **before** `AppServices.Initialize()` |
+| Hosting | `AssemblyResolver` — **before** `AppServices.Initialize()`; резолвит DLL из папки add-in (itextsharp и пр.) |
 
 > `ParallelLineMerger` требует **ортонормированную** пару `(Direction, Perpendicular)` у каждого
 > `MergeableLineSegment`: только тогда `(AlongMin, AlongMax, PerpOffset)` обратимы в точку XY, и предикат
@@ -55,7 +55,7 @@ Legacy `RevitCommand`/`CommandContext` removed.
 
 ### PDF print pipeline
 
-`SheetPrintHelper.TryPrintSheetToFile` → refresh viewport views → activate sheet → `TryPrepareSheetLayout` (hide) → один `Regenerate` → `TryZoomToRectangle` (bbox title block) или `TryZoomSheetNative` → `PrintRange.Current` + `Zoom 100%` → print.
+`SheetPrintHelper.TryPrintSheetToFile` → refresh viewport views → activate sheet → `TryPrepareSheetLayout` (hide) → один `Regenerate` → `TryZoomToRectangle` (bbox title block) или `TryZoomSheetNative` → delete target if exists → `PrintRange.Current` + `Zoom 100%` → `SubmitPrint`.
 
 `ViewHelper.TryZoomToRectangle` — `ZoomAndCenterRectangle` по переданному bbox; `TryZoomSheetNative` — native `UIView.ZoomSheetSize`.
 
@@ -69,4 +69,4 @@ Legacy `RevitCommand`/`CommandContext` removed.
 
 `RevitDialogMonitor`: 5 s visible, then safe auto-click. Reference: [RevitBatchProcessor scripts](https://github.com/bvn-architecture/RevitBatchProcessor/tree/master/BatchRvtUtil/Scripts). Ambiguous → leave open.
 
-`LinkHelper.ManageDocumentLinks` — called by `TaskExecutor` after doc open (секция + невыгруженные связи).
+`LinkHelper.ManageDocumentLinks` — called by `TaskExecutor` after doc open (секция + невыгруженные связи). Дедуп связей: сначала снимок `ElementId` через `ToElementIds()`, потом `Delete` (нельзя удалять во время `FilteredElementIterator`). Невалидный `GetExternalFileReference` → удаление связи + warning в `ResultFile.warningMessage` (экспорт не падает).
