@@ -46,18 +46,14 @@ public sealed class DwgExportProcessor(ILogger<DwgExportProcessor> logger, Sheet
             SheetExportBatchResult batch = sheetExportService.ExportSheets(sheets, sheet => TryExportSingleSheet(doc, sheet, tempDir));
 
             // Инвариант: нет частичного успеха — перенос в выходную папку только при полном наборе.
-            if (batch.IsFailed || batch.SuccessCount != batch.TotalCount)
+            if (batch.SuccessCount != batch.TotalCount)
             {
                 string summary = batch.SuccessCount == 0
                     ? $"Сбой экспорта DWG — не экспортирован ни один лист из {batch.TotalCount} валидных."
                     : $"Сбой экспорта DWG — экспортировано {batch.SuccessCount} из {batch.TotalCount} валидных листов (перенос файлов не выполняется).";
 
-                string message = batch.ErrorCount == 0 ? summary : summary + Environment.NewLine + batch.Errors;
-                logger.LogError(
-                    "DWG incomplete: {Success}/{Total}. Output move skipped.",
-                    batch.SuccessCount,
-                    batch.TotalCount);
-                return ExportResult.Failure(message);
+                return ExportResult.Failure(
+                    batch.ErrorCount == 0 ? summary : summary + Environment.NewLine + batch.Errors);
             }
 
             FileHelper.MoveFiles(tempDir, request.ExportDirectory, "*.dwg");

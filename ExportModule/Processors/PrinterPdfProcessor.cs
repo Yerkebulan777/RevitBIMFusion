@@ -51,17 +51,11 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
 
                 var printed = sheets.Where(s => s.TempFilePath is not null).ToList();
 
-                if (printed.Count == 0)
-                {
-                    return ExportResult.Failure(
-                        BuildIncompletePrintMessage(0, sheets.Count, sheets, errors, errorCount, nonePrinted: true));
-                }
-
                 // Инвариант контракта: нет частичного успеха — merge только при полном наборе листов.
                 if (printed.Count != sheets.Count)
                 {
                     return ExportResult.Failure(
-                        BuildIncompletePrintMessage(printed.Count, sheets.Count, sheets, errors, errorCount, nonePrinted: false));
+                        BuildIncompletePrintMessage(printed.Count, sheets.Count, sheets, errors, errorCount));
                 }
 
                 List<SheetModel> ordered = SheetModelHelper.OrderByBrowser(uidoc.Document, printed);
@@ -191,39 +185,21 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
         int validCount,
         IReadOnlyCollection<SheetModel> sheets,
         StringBuilder errors,
-        int errorCount,
-        bool nonePrinted)
+        int errorCount)
     {
-        string summary = nonePrinted
+        string summary = printedCount == 0
             ? $"Сбой печати PDF — не напечатан ни один лист из {validCount} валидных."
             : $"Сбой печати PDF — напечатано {printedCount} из {validCount} валидных листов (merge не выполняется).";
 
-        string missing = FormatMissingSheetNumbers(sheets);
-        if (!string.IsNullOrEmpty(missing))
+        List<string> missing = [.. sheets.Where(s => s.TempFilePath is null).Select(s => s.SheetNumber)];
+        if (missing.Count > 0)
         {
-            summary += " Не напечатаны: " + missing + ".";
+            const int maxListed = 30;
+            summary += " Не напечатаны: " + string.Join(", ", missing.Take(maxListed))
+                + (missing.Count > maxListed ? $" и ещё {missing.Count - maxListed}" : "") + ".";
         }
 
         return FormatErrors(errors, errorCount, summary);
-    }
-
-
-    private static string FormatMissingSheetNumbers(IReadOnlyCollection<SheetModel> sheets)
-    {
-        const int maxListed = 30;
-
-        List<string> missing = [.. sheets.Where(s => s.TempFilePath is null).Select(s => s.SheetNumber)];
-        if (missing.Count == 0)
-        {
-            return string.Empty;
-        }
-
-        if (missing.Count <= maxListed)
-        {
-            return string.Join(", ", missing);
-        }
-
-        return string.Join(", ", missing.Take(maxListed)) + $" и ещё {missing.Count - maxListed}";
     }
 
 
