@@ -20,7 +20,7 @@ public enum BoundaryWeight
     /// <summary>«Витражи» / «Временные конструкции».</summary>
     Auxiliary = 3,
 
-    /// <summary>«Колонны монолитные» — категория OST_StructuralColumns.</summary>
+    /// <summary>«Колонны монолитные» — по типовому параметру «Группа модели».</summary>
     Column = 4,
 
     /// <summary>Невидимое на активном виде и всё без «Группы модели» — линии разделения помещений

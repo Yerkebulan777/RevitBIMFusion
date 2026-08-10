@@ -58,11 +58,20 @@ public static class RoomBoundaryCollector
 
         var segments = new List<RoomBoundarySegment>(1000);
         var weightCache = new Dictionary<ElementId, BoundaryWeight>();
+        var unrecognizedGroups = new HashSet<string>(StringComparer.Ordinal);
         int unresolved = 0;
 
         foreach (Room room in rooms)
         {
-            unresolved += ProcessRoom(room, doc, view, weightCache, segments);
+            unresolved += ProcessRoom(room, doc, view, weightCache, unrecognizedGroups, segments);
+        }
+
+        if (unrecognizedGroups.Count > 0)
+        {
+            logger?.LogWarning(
+                "Неопознанные «Группа модели» ({Count}): {Groups}",
+                unrecognizedGroups.Count,
+                string.Join(", ", unrecognizedGroups.OrderBy(static group => group)));
         }
 
         // Порядок: offset → merge → отсев. Отсеивать до merge нельзя — выброшенная грань оставляет в
@@ -85,7 +94,12 @@ public static class RoomBoundaryCollector
     // тесселляция в сегменты с весом, сбор полигонов для inward-нормали. Возвращает число
     // неопознанных граней (для лога).
     private static int ProcessRoom(
-        Room room, Document doc, View view, Dictionary<ElementId, BoundaryWeight> weightCache, List<RoomBoundarySegment> segments)
+        Room room,
+        Document doc,
+        View view,
+        Dictionary<ElementId, BoundaryWeight> weightCache,
+        HashSet<string> unrecognizedGroups,
+        List<RoomBoundarySegment> segments)
     {
         IList<CurveLoop> curveLoops = ExporterIFCUtils.GetRoomBoundaryAsCurveLoopArray(room, _boundaryOptions, cleanCurves: true);
 
@@ -127,7 +141,12 @@ public static class RoomBoundaryCollector
                     lastResolvedId = elementId;
                 }
 
-                AddSegments(room, elementId, ResolveWeight(elementId, doc, view, weightCache), points, segments);
+                AddSegments(
+                    room,
+                    elementId,
+                    ResolveWeight(elementId, doc, view, weightCache, unrecognizedGroups),
+                    points,
+                    segments);
                 AppendPolygonPoints(points, polygon);
             }
 
@@ -149,11 +168,16 @@ public static class RoomBoundaryCollector
 
     // Вес элемента считается один раз на ElementId: doc.GetElement + чтение параметра — самая дорогая
     // часть сбора, а один элемент образует десятки тесселированных граней.
-    private static BoundaryWeight ResolveWeight(ElementId elementId, Document doc, View view, Dictionary<ElementId, BoundaryWeight> cache)
+    private static BoundaryWeight ResolveWeight(
+        ElementId elementId,
+        Document doc,
+        View view,
+        Dictionary<ElementId, BoundaryWeight> cache,
+        HashSet<string> unrecognizedGroups)
     {
         if (!cache.TryGetValue(elementId, out BoundaryWeight weight))
         {
-            weight = BoundaryWeightResolver.Resolve(doc.GetElement(elementId), view);
+            weight = BoundaryWeightResolver.Resolve(doc.GetElement(elementId), view, unrecognizedGroups);
             cache[elementId] = weight;
         }
 

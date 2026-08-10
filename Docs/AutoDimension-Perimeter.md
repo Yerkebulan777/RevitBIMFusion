@@ -189,11 +189,10 @@ Ribbon **Auto Dimension** → `AutoDimensionCommand` → `AutoDimensiondHandler`
 
 ### Утеплитель и витраж — `BoundaryWeightResolver.GetModelGroup`
 
-Условие одно — типовой параметр `WallType` «Группа модели» (точное совпадение строки, слой
-`CompoundStructure` не проверяется): `Утеплители` → Room Bounding **on**, `Витражи` → не трогать.
-
+Условие одно — типовой параметр «Группа модели» (`Contains` маркера, не точное равенство строки;
+слой `CompoundStructure` не проверяется): `Утеплители` → Room Bounding **on**, `Витражи` → не трогать.
 Тот же параметр — единственный источник веса грани на шаге 6.4а (см. [`AutoDimension-Rooms.md`](AutoDimension-Rooms.md)),
-так что классификация стен во всём модуле одна и читается одним вызовом `BoundaryWeightResolver.GetModelGroup(wall)`.
+так что классификация элементов во всём модуле одна: `GetModelGroup` + `MatchesModelGroup`.
 
 ---
 
