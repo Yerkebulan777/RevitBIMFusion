@@ -470,9 +470,10 @@ RoomPolygonProbeMm = 150)` — нормаль в сторону interior пом�
 
 **Нормаль ортонормируется по своей оси.** Уровень 1 возвращает перпендикуляр к *ребру полигона
 комнаты*, а ребро подбирается с допуском `|cos| ≥ 0.985` (≈10°) — такой вектор не ортогонален оси самой
-грани. Поэтому в `RoomOffsetLineBuilder` от него берётся **только знак**, а сам `InwardNormal` строится
-как `rot90(Direction)`. Пара `(Direction, InwardNormal)` обязана быть ортонормированной: на ней держатся
-и merge (предусловие `ParallelLineMerger`, §9.1), и построение линии (`CanonicalLineBuilder`, §10).
+грани. Поэтому `RoomOffsetLineBuilder` передаёт его как hint в `ParallelLineMerger.CreateSegment`, а не
+строит `InwardNormal` сам: `CreateSegment` берёт от hint только знак и строит вектор как `rot90(Direction)`
+— та же ортонормированная пара, что нужна и merge (предусловие `ParallelLineMerger`, §9.1), и построению
+линии (`CanonicalLineBuilder`, §10); `CreateSegment` заодно отдаёт готовые `AlongMin`/`AlongMax` (§8.3).
 
 **8.2 — величина отступа внутрь.**
 `DimensionThresholds.ResolveRoomOffsetMm(roomAreaM2, faceLengthMm, inwardNormalX, inwardNormalY)` —
@@ -495,9 +496,11 @@ RoomPolygonProbeMm = 150)` — нормаль в сторону interior пом�
 линия не «прилипала» вплотную к стене.
 
 **8.3 — построение линии (`RoomLine`).**
-Для каждого сегмента: каноническое направление (`CanonicalGridDirection`), `perpOffset =
-mid · inwardNormal + offsetDistance` (мидпоинт finish-грани, сдвинутый внутрь), alongMin/alongMax —
-проекции концов на ось. Получается `RoomLine(Direction, InwardNormal, MergedPerpOffset, AlongMin,
+`ParallelLineMerger.CreateSegment(finish, roomSideNormal, boundary)` даёт Direction/Perpendicular
+(=InwardNormal)/AlongMin/AlongMax за один вызов (§8.1); `RoomOffsetLineBuilder` поверх них считает
+`perpOffset = mid · inwardNormal + offsetDistance` (мидпоинт finish-грани, сдвинутый внутрь, §8.2) —
+это единственное, что отличает offset-линию от сырого `CreateSegment`. Получается `RoomLine(Direction,
+InwardNormal, MergedPerpOffset, AlongMin,
 AlongMax, Segments, Rooms)` — finish-грань, сдвинутая внутрь комнаты. На этом шаге `Rooms` — ещё одна
 (своя) комната сегмента, `Segments` — один ref на исходную finish-грань; merge (шаг 9) объединяет и
 то, и другое.

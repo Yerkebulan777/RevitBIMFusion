@@ -46,8 +46,9 @@ Legacy `RevitCommand`/`CommandContext` removed.
 > `ParallelLineMerger` требует **ортонормированную** пару `(Direction, Perpendicular)` у каждого
 > `MergeableLineSegment`: только тогда `(AlongMin, AlongMax, PerpOffset)` обратимы в точку XY, и предикат
 > может пересчитать один сегмент в базис другого вместо вычитания координат, посчитанных по разным осям.
-> `CreateSegment` это гарантирует; при ручной сборке сегмента обязанность на вызывающем (см.
-> `AutoDimensionModule.RoomOffsetLineBuilder`).
+> `CreateSegment` это гарантирует — вызывающие берут именно её, а не строят пару вручную
+> (см. `AutoDimensionModule.RoomOffsetLineBuilder`, где нормаль-«подсказку» знака для `CreateSegment`
+> поставляет `ResolveRoomSideNormal`).
 >
 > `GeometryHelper.ResolveRoomSideNormal` при отказе всех проб берёт знак по точке размещения помещения
 > (WRN) и логирует ERR, только если помещение вообще без `LocationPoint`.
