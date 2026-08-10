@@ -2,7 +2,7 @@
 
 
 
-> Style: [`STYLEGUIDE.md`](../STYLEGUIDE.md). Algorithm: [`Docs/AutoDimension.md`](../Docs/AutoDimension.md).
+> Style: [`STYLEGUIDE.md`](../STYLEGUIDE.md). Algorithm: [`Docs/AutoDimension.md`](../Docs/AutoDimension.md) (overview), [`AutoDimension-Perimeter.md`](../Docs/AutoDimension-Perimeter.md) (perimeter), [`AutoDimension-Rooms.md`](../Docs/AutoDimension-Rooms.md) (rooms).
 
 
 
@@ -54,7 +54,7 @@ Ribbon: debug lines for perimeter and rooms on active Floor Plan (перимет
 
 
 
-Дефекты и backlog: [`Docs/AutoDimension.md`](../Docs/AutoDimension.md).
+Дефекты и backlog: [`Docs/AutoDimension-Perimeter.md`](../Docs/AutoDimension-Perimeter.md), [`Docs/AutoDimension-Rooms.md`](../Docs/AutoDimension-Rooms.md).
 
 
 
