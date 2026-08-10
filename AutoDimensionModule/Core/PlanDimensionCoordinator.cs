@@ -20,7 +20,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
     {
         Document doc = view.Document;
 
-        logger.LogInformation("=== AutoDimension: {View} ({Level}) ===", view.Name, view.GenLevel?.Name);
+        logger.LogInformation("=== AutoDimension: view {ViewId} ({Level}) ===", view.Id, view.GenLevel?.Name);
 
         GeometryHelper.ClearRoomPolygonCache();
 

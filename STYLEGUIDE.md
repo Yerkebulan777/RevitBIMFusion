@@ -235,12 +235,21 @@ DecimalNumber product = CalculateProduct(values, options, completionDelegate: nu
 ## Logging
 
 - `Microsoft.Extensions.Logging.ILogger<T>` via constructor injection.
-- Log only at meaningful boundaries: entry/exit of significant operations, error paths, external I/O, observable state changes. NEVER log inside tight loops — one summary log after the loop.
+- Log only at meaningful boundaries: entry/exit of significant operations, error paths, external I/O, observable state changes.
+- Important details from a loop are fine — accumulate with `StringBuilder` (or `string.Join`), then **one** `Log*` after the loop. Do NOT call `Log*` on every iteration.
 - NEVER string interpolation — use named structured placeholders:
 
 ```csharp
 _logger.LogInformation("Processed {Count} orders in {ElapsedMs} ms", count, elapsed); // ✓
 _logger.LogInformation($"Processed {count} orders");                                    // ✗
+
+// ✓ loop details → StringBuilder → one log
+var sb = new StringBuilder();
+foreach (var sheet in sheets)
+{
+    _ = sb.Append(sheet.SheetNumber).Append(", ");
+}
+_logger.LogInformation("Sheets: {SheetList}", sb.ToString());
 ```
 
 - Levels: `LogDebug` — trace data, internal state. `LogInformation` — observable progress, successful operations that matter to operators. `LogWarning` — recoverable issues, degraded mode. `LogError` — failures requiring attention; always include the exception when available.

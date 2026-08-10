@@ -34,7 +34,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
 
             string tempDir = SetupPrintManager(uidoc.Document, printer, request);
 
-            logger.LogInformation("PDF temp directory: {TempDir}", tempDir);
+            logger.LogInformation("PDF temp: {TempDir}", tempDir);
 
             IReadOnlyCollection<SheetFormatGroup> groups = SheetFormatGrouper.Group(sheets, logger);
 
@@ -122,7 +122,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
 
         if (doc.GetElement(sheet.ElementId) is not ViewSheet viewSheet)
         {
-            logger.LogWarning("Sheet {SheetNumber}: print failed — sheet not found", sheet.SheetNumber);
+            logger.LogWarning("Sheet {SheetNumber}: not found", sheet.SheetNumber);
             return false;
         }
 
@@ -153,8 +153,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
 
         if (PdfFilesMerger.TryCombine(ordered, finalPath, logger, out int mergedSheets, out string? mergeFailure))
         {
-            logger.LogInformation("PDF print: {Total} total / {Printed} printed / {Merged} merged", totalCount, printedCount, mergedSheets);
-
+            logger.LogInformation("PDF done: {Merged}/{Total} sheets", mergedSheets, totalCount);
             return ExportResult.Success(finalPath);
         }
 
@@ -191,32 +190,51 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
             ? $"Сбой печати PDF — не напечатан ни один лист из {validCount} валидных."
             : $"Сбой печати PDF — напечатано {printedCount} из {validCount} валидных листов (merge не выполняется).";
 
-        List<string> missing = [.. sheets.Where(s => s.TempFilePath is null).Select(s => s.SheetNumber)];
+        List<SheetModel> missing = [.. sheets.Where(s => s.TempFilePath is null)];
         if (missing.Count > 0)
         {
             const int maxListed = 30;
-            summary += " Не напечатаны: " + string.Join(", ", missing.Take(maxListed))
-                + (missing.Count > maxListed ? $" и ещё {missing.Count - maxListed}" : "") + ".";
+            var missingList = new StringBuilder();
+            int listed = Math.Min(missing.Count, maxListed);
+            for (int i = 0; i < listed; i++)
+            {
+                if (i > 0)
+                {
+                    _ = missingList.Append(", ");
+                }
+
+                _ = missingList.Append(missing[i].SheetNumber);
+            }
+
+            if (missing.Count > maxListed)
+            {
+                _ = missingList.Append(" и ещё ").Append(missing.Count - maxListed);
+            }
+
+            summary += " Не напечатаны: " + missingList + ".";
         }
 
         return FormatErrors(errors, errorCount, summary);
     }
 
 
+    /// <summary>Порядок merge — важная диагностика; детали в StringBuilder, один Log*.</summary>
     private void LogMergeOrder(IReadOnlyList<SheetModel> ordered)
     {
-        logger.LogInformation("PDF merge order ({Count} sheets, Project Browser):", ordered.Count);
+        var sb = new StringBuilder();
+        _ = sb.Append("PDF merge order (").Append(ordered.Count).Append(" sheets, Project Browser):");
 
         for (int i = 0; i < ordered.Count; i++)
         {
             SheetModel sheet = ordered[i];
-
-            logger.LogInformation(
-                "PDF merge [{Index}/{Total}]: Sheet {SheetNumber}, {ViewportCount} viewport(s)",
-                i + 1,
-                ordered.Count,
-                sheet.SheetNumber,
-                sheet.ViewportCount);
+            _ = sb.AppendLine()
+                .Append('[').Append(i + 1).Append('/').Append(ordered.Count).Append("] Sheet ")
+                .Append(sheet.SheetNumber)
+                .Append(", ")
+                .Append(sheet.ViewportCount)
+                .Append(" viewport(s)");
         }
+
+        logger.LogInformation("{MergeOrder}", sb.ToString());
     }
 }

@@ -118,7 +118,7 @@ public static class TitleBlockHelper
             foreach (ElementId id in new FilteredElementCollector(doc, sheet.Id).WhereElementIsNotElementType().ToElementIds())
             {
                 Element? elem = doc.GetElement(id);
-                if (elem?.CanBeHidden(sheet) != true || !IsElementOutsideTitleblock(elem, sheet, tbBox, titleBlockCatId, logger))
+                if (elem?.CanBeHidden(sheet) != true || !IsElementOutsideTitleblock(elem, sheet, tbBox, titleBlockCatId))
                 {
                     continue;
                 }
@@ -132,13 +132,12 @@ public static class TitleBlockHelper
             }
 
             sheet.HideElements(hideable);
-            logger?.LogInformation("Sheet {Number}: hidden {Count} element(s) outside titleblock",
-                sheet.SheetNumber, hideable.Count);
+            logger?.LogDebug("Sheet {Number}: hid {Count} outside titleblock", sheet.SheetNumber, hideable.Count);
             return true;
         }
         catch (Exception ex)
         {
-            failureReason = "failed to hide elements outside titleblock";
+            failureReason = "hide outside titleblock failed";
             logger?.LogWarning(ex, "Sheet {Number}: {Reason}", sheet.SheetNumber, failureReason);
             return false;
         }
@@ -148,8 +147,7 @@ public static class TitleBlockHelper
         Element elem,
         ViewSheet sheet,
         BoundingBoxXYZ tbBox,
-        ElementId titleBlockCatId,
-        ILogger? logger)
+        ElementId titleBlockCatId)
     {
         if (elem is Viewport or ViewSheet)
         {
@@ -168,12 +166,6 @@ public static class TitleBlockHelper
 
         bool isOutside = elemBox.Max.X < tbBox.Min.X || elemBox.Min.X > tbBox.Max.X ||
                          elemBox.Max.Y < tbBox.Min.Y || elemBox.Min.Y > tbBox.Max.Y;
-
-        if (isOutside)
-        {
-            logger?.LogDebug("Sheet {Number}: element {Id} outside titleblock — scheduled to hide",
-                sheet.SheetNumber, elem.Id);
-        }
 
         return isOutside;
     }

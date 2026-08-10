@@ -12,18 +12,11 @@ public static class SheetPrintHelper
     {
         if (!RefreshAndPrepareSheet(uidoc, sheet, logger, out string? failureReason))
         {
-            logger?.LogWarning("Sheet {SheetNumber}: print failed — {Reason}", sheet.SheetNumber, failureReason);
+            logger?.LogWarning("Sheet {SheetNumber}: {Reason}", sheet.SheetNumber, failureReason);
             return false;
         }
 
         PrintManager printManager = uidoc.Document.PrintManager;
-        PrintParameters parameters = printManager.PrintSetup.CurrentPrintSetting.PrintParameters;
-
-        logger?.LogInformation(
-            "Sheet {SheetNumber}: PrintRange=Current, Zoom 100%, format {PaperName} {Orientation}",
-            sheet.SheetNumber,
-            parameters.PaperSize?.Name ?? "unknown",
-            parameters.PageOrientation.ToString());
 
         // Revit SubmitPrint бросает "The files already exist!", если PrintToFileName уже на диске
         // (leftover от прошлого запуска / группы с тем же temp-именем). PDF24 overwrite тут не помогает.
@@ -37,7 +30,7 @@ public static class SheetPrintHelper
             return true;
         }
 
-        logger?.LogWarning("Sheet {SheetNumber}: print failed — SubmitPrint returned false", sheet.SheetNumber);
+        logger?.LogWarning("Sheet {SheetNumber}: SubmitPrint failed", sheet.SheetNumber);
         return false;
     }
 
@@ -54,14 +47,14 @@ public static class SheetPrintHelper
         {
             if (!ViewHelper.ActivateAndRefresh(uidoc, view, logger))
             {
-                failureReason = $"failed to refresh viewport view '{view.Name}'";
+                failureReason = "viewport refresh failed";
                 return false;
             }
         }
 
         if (!ViewHelper.OpenView(uidoc, sheet, logger))
         {
-            failureReason = $"failed to activate sheet '{sheet.SheetNumber}'";
+            failureReason = "sheet activate failed";
             return false;
         }
 
@@ -73,7 +66,7 @@ public static class SheetPrintHelper
 
         if (!TransactionHelper.CreateTransaction(doc, "Regenerate before print", doc.Regenerate, logger))
         {
-            failureReason = "Regenerate before print failed";
+            failureReason = "regenerate failed";
             return false;
         }
 
@@ -82,13 +75,13 @@ public static class SheetPrintHelper
         {
             if (!ViewHelper.TryZoomToRectangle(uidoc, sheet, titleBlockBox, logger))
             {
-                failureReason = "ZoomToRectangle to title block failed";
+                failureReason = "title block zoom failed";
                 return false;
             }
         }
         else if (!ViewHelper.TryZoomSheetNative(uidoc, sheet, logger))
         {
-            failureReason = "native ZoomSheetSize failed";
+            failureReason = "sheet zoom failed";
             return false;
         }
 

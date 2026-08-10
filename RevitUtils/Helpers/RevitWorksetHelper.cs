@@ -42,12 +42,11 @@ internal static class RevitWorksetHelper
                     }
 
                     status = trx.Commit();
-                    logger?.LogDebug("Set worksets to visible for view {ViewName}", view.Name);
                 }
             }
             catch (Exception ex)
             {
-                logger?.LogError(ex, "Failed to set worksets to visible in view {ViewName}", view.Name);
+                logger?.LogError(ex, "Failed to set worksets to visible in view {ViewId}", view.Id);
 
                 if (!trx.HasEnded())
                 {

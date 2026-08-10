@@ -63,7 +63,8 @@ Legacy `RevitCommand`/`CommandContext` removed.
 
 `TitleBlockHelper.TryGetTitleBlockBoundingBox` — bbox title block на листе (zoom + hide).
 
-`ViewHelper.LogSheetViewportDiagnostics` — debug empty PDF pages.
+`ViewHelper.LogSheetViewportDiagnostics` — Warning при пустом листе.
+Печать: Inf на границах операции; важные детали из цикла — через `StringBuilder`, один `Log*` (см. [`STYLEGUIDE.md` → Logging](../STYLEGUIDE.md#logging)). Per-sheet Warning/Error при сбое (`Sheet {номер}: {причина}`).
 
 ### Dialogs
 

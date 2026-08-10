@@ -35,7 +35,7 @@ public static class ViewHelper
                 }
                 catch (Exception ex)
                 {
-                    logger?.LogError(ex, "Failed to create 3D view '{ViewName}' in document", viewName);
+                    logger?.LogError(ex, "Failed to create 3D view {ViewId} in document", view3D?.Id);
 
                     if (!trx.HasEnded())
                     {
@@ -120,7 +120,6 @@ public static class ViewHelper
                 view3D.DetailLevel = detail;
 
                 _ = trans.Commit();
-                logger?.LogDebug("Set view settings for {ViewName}", view.Name);
             }
         }
         catch (Exception ex)
@@ -129,7 +128,7 @@ public static class ViewHelper
             {
                 _ = trans.RollBack();
             }
-            logger?.LogError(ex, "SetViewSettings failed for {ViewName}", view.Name);
+            logger?.LogError(ex, "SetViewSettings failed for view {ViewId}", view.Id);
             throw;
         }
 
@@ -147,7 +146,7 @@ public static class ViewHelper
         UIView? uiView = uidoc.GetOpenUIViews().FirstOrDefault(v => v.ViewId.Equals(view.Id));
         if (uiView is null)
         {
-            logger?.LogWarning("Zoom failed — no UIView for view {ViewId}", view.Id);
+            logger?.LogWarning("Zoom failed: no UIView {ViewId}", view.Id);
             return false;
         }
 
@@ -160,7 +159,7 @@ public static class ViewHelper
         UIView? uiView = uidoc.GetOpenUIViews().FirstOrDefault(v => v.ViewId == sheet.Id);
         if (uiView is null)
         {
-            logger?.LogWarning("Sheet {SheetNumber}: ZoomSheetSize failed — no UIView for sheet", sheet.SheetNumber);
+            logger?.LogWarning("Sheet {SheetNumber}: ZoomSheetSize failed — no UIView", sheet.SheetNumber);
             return false;
         }
 
@@ -229,7 +228,6 @@ public static class ViewHelper
                 }
 
                 _ = trx.Commit();
-                logger?.LogDebug("Set categories to visible for view {ViewName}", view.Name);
             }
         }
         catch (Exception ex)
@@ -238,7 +236,7 @@ public static class ViewHelper
             {
                 _ = trx.RollBack();
             }
-            logger?.LogError(ex, "SetCategoriesToVisible failed for {ViewName}", view.Name);
+            logger?.LogError(ex, "SetCategoriesToVisible failed for view {ViewId}", view.Id);
             throw;
         }
 
@@ -375,7 +373,7 @@ public static class ViewHelper
         }
     }
 
-    /// <summary>Диагностика viewport'ов и размещённых видов на листе (отладка пустой PDF-печати).</summary>
+    /// <summary>Диагностика листа перед PDF-печатью: только аномалии (пустой лист и т.п.).</summary>
     public static void LogSheetViewportDiagnostics(ViewSheet sheet, ILogger? logger)
     {
         if (logger is null)
@@ -384,45 +382,14 @@ public static class ViewHelper
         }
 
         Document doc = sheet.Document;
-        ICollection<ElementId> viewportIds = sheet.GetAllViewports();
+        int viewportCount = sheet.GetAllViewports().Count;
+        int scheduleCount = new FilteredElementCollector(doc, sheet.Id)
+            .OfClass(typeof(ScheduleSheetInstance))
+            .GetElementCount();
 
-        logger.LogInformation(
-            "Sheet {SheetNumber}: {ViewportCount} viewport(s), {ScheduleCount} schedule(s) on sheet",
-            sheet.SheetNumber,
-            viewportIds.Count,
-            new FilteredElementCollector(doc, sheet.Id).OfClass(typeof(ScheduleSheetInstance)).GetElementCount());
-
-        foreach (ElementId vpId in viewportIds)
+        if (viewportCount == 0 && scheduleCount == 0)
         {
-            Element? vpElement = doc.GetElement(vpId);
-            if (vpElement is not Viewport viewport)
-            {
-                logger.LogInformation(
-                    "Sheet {SheetNumber}: element {ElementId} on sheet is not Viewport — type {ElementType}",
-                    sheet.SheetNumber,
-                    vpId,
-                    vpElement?.GetType().Name ?? "null");
-                continue;
-            }
-
-            var view = doc.GetElement(viewport.ViewId) as View;
-
-            logger.LogInformation(
-                "'{ViewName}' ({ViewType})",
-                view?.Name ?? "null",
-                view?.ViewType.ToString() ?? "null");
-        }
-
-        foreach (ScheduleSheetInstance schedule in new FilteredElementCollector(doc, sheet.Id)
-                     .OfClass(typeof(ScheduleSheetInstance))
-                     .Cast<ScheduleSheetInstance>())
-        {
-            var scheduleView = doc.GetElement(schedule.ScheduleId) as ViewSchedule;
-
-            logger.LogInformation(
-                "'{ScheduleName}' ({ViewType})",
-                scheduleView?.Name ?? "null",
-                scheduleView?.ViewType.ToString() ?? "null");
+            logger.LogWarning("Sheet {SheetNumber}: empty — PDF page may be blank", sheet.SheetNumber);
         }
     }
 
@@ -468,7 +435,7 @@ public static class ViewHelper
             }
             catch (Exception ex)
             {
-                logger?.LogError(ex, "Failed to close view {ViewId} while opening {ViewName}", uv.ViewId, view.Name);
+                logger?.LogError(ex, "Close view failed: {ClosedViewId} → {ViewId}", uv.ViewId, view.Id);
                 return false;
             }
         }
@@ -488,7 +455,7 @@ public static class ViewHelper
         }
         catch (Exception ex)
         {
-            logger?.LogError(ex, "Failed to activate view {ViewName}", view.Name);
+            logger?.LogError(ex, "Activate view failed: {ViewId}", view.Id);
             return false;
         }
     }
@@ -551,7 +518,7 @@ public static class ViewHelper
             }
             finally
             {
-                logger?.LogDebug("Hidden {Count} elements in view {ViewName}", hideIds.Count, activeView.Name);
+                logger?.LogDebug("Hidden {Count} elements in view {ViewId}", hideIds.Count, activeView.Id);
 
                 if (!trx.HasEnded())
                 {

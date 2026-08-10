@@ -27,13 +27,13 @@ PDF/DWG: temp dir first → move/merge on full success only. `SheetExportService
 - Queues: `PDF24`, `PDF24-N`, optional `PDFCreator`; mutex per queue
 - Pre-print: refresh viewport views → activate sheet → `TryPrepareSheetLayout` (hide) → один `Regenerate` → `TryZoomToRectangle` / `TryZoomSheetNative` → delete target if exists → `SubmitPrint`
 - Temp PDF dir: `{Temp}/{RevitFileName}-{Printer}-{Guid}` (уникален на запуск; иначе leftover → Revit `The files already exist!`)
-- Merge: `PdfFilesMerger` (закладки по **номеру листа**); порядок — Project Browser; перед слиянием лог `PDF merge [i/n]: Sheet {номер}, {viewportCount} viewport(s)`; raster quality `Medium`
+- Merge: `PdfFilesMerger` (закладки по **номеру листа**); порядок — Project Browser; перед merge — один лог порядка через `StringBuilder` (`PDF merge order…` + строки `[i/n] Sheet {номер}`); после успеха — `PDF done: {Merged}/{Total} sheets`; raster quality `Medium`
 - Incomplete print (`printed != total`) → failure **до** merge с текстом «напечатано X из Y валидных» + список ненапечатанных + причины; остальные форматные группы не печатаются
 - DWG: incomplete (`exported != valid`) → failure **до** MoveFiles с текстом «экспортировано X из Y валидных» + причины
 - `TempFilePath` выставляется только после успешного `VerifyFileWithRetry`
 - `AssemblyResolver` резолвит `itextsharp` / зависимости из папки add-in (Revit LoadFrom)
 - Идентификация листа в экспорте/логах — **только `SheetNumber`** (имя не используется в файлах, закладках, ошибках)
-- Debug: `ViewHelper.LogSheetViewportDiagnostics` before print
+- Pre-print: `ViewHelper.LogSheetViewportDiagnostics` — только Warning при пустом листе (без перечисления имён видов)
 
 ## Structure
 

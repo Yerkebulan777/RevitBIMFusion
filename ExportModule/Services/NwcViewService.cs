@@ -57,19 +57,19 @@ public sealed class NwcViewService(ILogger Logger)
 
         if (existing != null)
         {
-            Logger.LogDebug("3D view reused: {ViewName}", NwcViewName.Value);
+            Logger.LogDebug("3D view reused: {ViewId}", existing.Id);
             return (existing, false);
         }
 
         try
         {
             View3D created = ViewHelper.Create3DView(doc, NwcViewName.Value, Logger);
-            Logger.LogDebug("3D view created: {ViewName}", NwcViewName.Value);
+            Logger.LogDebug("3D view created: {ViewId}", created.Id);
             return (created, true);
         }
         catch (Autodesk.Revit.Exceptions.ApplicationException ex)
         {
-            Logger.LogWarning(ex, "3D view create failed: {ViewName}", NwcViewName.Value);
+            Logger.LogWarning(ex, "3D view create failed");
             return (null, false);
         }
     }
@@ -96,12 +96,12 @@ public sealed class NwcViewService(ILogger Logger)
             HideElementsWithPrefix(doc, view, "#");
 
             _ = transaction.Commit();
-            Logger.LogDebug("3D view configured: {ViewName}", view.Name);
+            Logger.LogDebug("3D view configured: {ViewId}", view.Id);
         }
         catch (Autodesk.Revit.Exceptions.ApplicationException ex)
         {
             _ = transaction.RollBack();
-            Logger.LogWarning(ex, "3D view config failed: {ViewName}", view.Name);
+            Logger.LogWarning(ex, "3D view config failed: {ViewId}", view.Id);
         }
     }
 
