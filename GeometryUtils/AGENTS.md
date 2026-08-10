@@ -26,14 +26,6 @@
 - `RevitUtils.Helpers.ParallelLineMerger` — общие предикаты слияния через `SegmentMergePredicate`
 - `RevitUtils.Helpers.GeometryHelper` — `PlanarMath.SignedArea` для площади полигона
 
-## Tests
-
-`GeometryUtils.Tests` (соседний проект, `net8.0`, xUnit) — без Revit, бегает в CI.
-Покрытие: `TopologyPoint`, `PlanarMath`, `OutsideIntervalMerge`, `SegmentMergePredicate`, `WallContourCurveBoxer`, `WallContourSegmentMerger`, `WallContourRayCloser`, `WallContourTipStitcher`.
-Запуск: `dotnet test GeometryUtils.Tests/GeometryUtils.Tests.csproj`. Боевые пороги контура
-дублированы константами в `WallContourRayCloserTests` (мм, как в `DimensionThresholds`) —
-при смене порога править оба места.
-
 ## Add algorithm
 
 Чистая математика без Revit-зависимостей → сюда. Если нужен Revit-адаптер (например `XYZ` → `TopologyPoint`) — тонкая обёртка в `RevitUtils/Helpers`, делегирующая сюда.

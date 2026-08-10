@@ -76,15 +76,6 @@ Ribbon: debug lines for perimeter and rooms on active Floor Plan (перимет
 
 
 
-## Tests
-
-`AutoDimensionModule.Tests` (net8.0, xUnit, без Revit) — сверка строк логов из
-`Docs/AutoDimension-*.md` (backtick-фрагменты с префиксами логов) с формат-строками в коде
-(`AutoDimensionModule` + `RevitUtils`): при переименовании/удалении строки лога без правки доков
-тест падает с указанием файла и фрагмента. Запуск:
-
-`dotnet test AutoDimensionModule.Tests/AutoDimensionModule.Tests.csproj`.
-
 ## Add Parameter
 
 
