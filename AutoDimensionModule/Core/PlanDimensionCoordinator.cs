@@ -42,6 +42,9 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
 
         if (TransactionHelper.CreateTransaction(doc, "Auto Dimension debug lines", () =>
             {
+                // До отрисовки: иначе линии прошлого запуска остаются под новыми (backlog P2).
+                PlanDebugLineHelper.RemovePreviousDebugLines(doc, view, logger);
+
                 perimeterDrawn = PerimeterDimensionService.DrawDebugLines(view, perimeterFindResult, logger);
 
                 roomDrawn = RoomDimensionService.DrawDebugLines(doc, view, chains, logger);
@@ -63,7 +66,11 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
     {
         RoomBoundingFilter.Apply(collected, doc, logger);
         List<Room> rooms = RoomBoundaryCollector.GetRoomsOnLevel(view);
-        return RoomBoundaryCollector.Collect(rooms, view, logger);
+        List<RoomLine> lines = RoomBoundaryCollector.Collect(rooms, view, logger);
+
+        // Дотягивание концов — здесь, а не внутри Collect: оси стен берутся из собранных на виде
+        // элементов, а отсев (9.3/9.4) обязан судить фактическую длину грани, до продления.
+        return RoomLineWallExtender.Extend(lines, collected, logger);
     }
 
 

@@ -104,16 +104,21 @@ public static class ParallelLineMerger
             parent[idx] = idx;
         }
 
+        // Оси всех сегментов — в plain double один раз на сегмент. Внутренний цикл перебирает O(n²)
+        // пар, а каждое обращение к XYZ.X/.Y и каждый XYZ.DotProduct — вызов через interop Revit API;
+        // значения при этом те же самые (Perpendicular всегда лежит в XY, см. CreateSegment).
+        var axes = new SegmentAxes[segments.Count];
+
+        for (int idx = 0; idx < segments.Count; idx++)
+        {
+            axes[idx] = new SegmentAxes(ToTopologyPoint(segments[idx].Direction), ToTopologyPoint(segments[idx].Perpendicular));
+        }
+
         for (int left = 0; left < segments.Count; left++)
         {
             int rootLeft = Find(parent, left);
             MergeableLineSegment<T> leftSegment = segments[left];
-
-            // left фиксирован на весь внутренний проход — его TopologyPoint считаем один раз,
-            // а не заново на каждой из (n − left) пар (CanMerge раньше пересчитывал его дважды
-            // за вызов: в AreParallel и в ProjectInto).
-            TopologyPoint leftDirection = ToTopologyPoint(leftSegment.Direction);
-            TopologyPoint leftPerpendicular = ToTopologyPoint(leftSegment.Perpendicular);
+            SegmentAxes leftAxes = axes[left];
 
             for (int right = left + 1; right < segments.Count; right++)
             {
@@ -125,9 +130,9 @@ public static class ParallelLineMerger
 
                 if (CanMerge(
                         leftSegment,
-                        leftDirection,
-                        leftPerpendicular,
+                        leftAxes,
                         segments[right],
+                        axes[right],
                         parallelOffsetThreshold,
                         collinearGapThreshold,
                         canMergeExtra))
@@ -178,22 +183,20 @@ public static class ParallelLineMerger
     /// <summary>sin 5° — допуск параллельности, тот же что в <see cref="VectorHelper.IsParallel"/>.</summary>
     private static readonly double ParallelTolerance = Math.Sin(5.0 * Math.PI / 180.0);
 
+    /// <summary>Ортонормированная пара осей сегмента в plain double — считается один раз на сегмент.</summary>
+    private readonly record struct SegmentAxes(TopologyPoint Direction, TopologyPoint Perpendicular);
+
     private static bool CanMerge<T>(
         MergeableLineSegment<T> left,
-        TopologyPoint leftDirection,
-        TopologyPoint leftPerpendicular,
+        SegmentAxes leftAxes,
         MergeableLineSegment<T> right,
+        SegmentAxes rightAxes,
         double parallelOffsetThreshold,
         double collinearGapThreshold,
         Func<MergeableLineSegment<T>, MergeableLineSegment<T>, bool>? canMergeExtra)
     {
-        // right — на внутреннем цикле, свой на каждую пару; leftDirection/leftPerpendicular уже
-        // посчитаны один раз на весь проход по right (см. Merge). rightDirection считаем один раз
-        // за вызов и переиспользуем в AreParallel и в ProjectInto — раньше пересчитывался дважды.
-        TopologyPoint rightDirection = ToTopologyPoint(right.Direction);
-
         // Геометрические предикаты — общие с контурным merger'ом (GeometryUtils.SegmentMergePredicate).
-        if (!SegmentMergePredicate.AreParallel(leftDirection, rightDirection, ParallelTolerance))
+        if (!SegmentMergePredicate.AreParallel(leftAxes.Direction, rightAxes.Direction, ParallelTolerance))
         {
             return false;
         }
@@ -203,7 +206,7 @@ public static class ParallelLineMerger
         // сравнения смещений: без неё стороны, почти симметричные относительно нуля координат,
         // склеиваются независимо от реального расстояния между ними (комната 807: стены в 2325 мм
         // друг от друга дали |Δ| ≈ 175 мм и потеряли одну линию грани).
-        if (left.Perpendicular.DotProduct(right.Perpendicular) <= 0)
+        if (leftAxes.Perpendicular.Dot(rightAxes.Perpendicular) <= 0)
         {
             return false;
         }
@@ -213,7 +216,7 @@ public static class ParallelLineMerger
         // разность содержит слагаемое |удаление от начала координат| × ε — на модели в 100 м от
         // origin и ε = 1° это 1.7 м фиктивного зазора при бюджете 300 мм, и merge не состоится.
         (double alongMin, double alongMax, double perpOffset) = SegmentMergePredicate.ProjectInto(
-            leftDirection, leftPerpendicular, rightDirection, ToTopologyPoint(right.Perpendicular),
+            leftAxes.Direction, leftAxes.Perpendicular, rightAxes.Direction, rightAxes.Perpendicular,
             right.AlongMin, right.AlongMax, right.PerpOffset);
 
         return SegmentMergePredicate.WithinPerpGap(left.PerpOffset, perpOffset, parallelOffsetThreshold)

@@ -9,6 +9,12 @@ using RevitUtils.Models;
 namespace AutoDimensionModule.Services;
 
 /// <summary>Единственный merge room-линий (после offset, шаг 8): общий, сквозь комнаты, жадный.
+/// <para><b>Инвариант жадности:</b> уже объединённая группа обязана дальше пытаться объединиться —
+/// с другой группой или с одиночной линией — пока хоть одно объединение возможно. Проход не даёт
+/// окончательного результата: группа возвращается во вход следующего прохода одним сегментом со
+/// своими объединёнными осями, offset и along-интервалом, поэтому судится по длине и положению всей
+/// группы. Останов — только по фикс-пойнту; одиночный проход, лимит проходов или возврат членов
+/// группы во вход по отдельности ломают инвариант.</para>
 /// Отсева здесь нет вообще — merge видит все грани контура и ни одной не выбрасывает; слабые грани
 /// (витраж, колонна, временная, невидимая) работают мостом внутри ряда, а объединённая линия получает
 /// минимальный (наиболее приоритетный) вес своих граней — по нему её судит RoomBoundaryFilter.</summary>
@@ -89,8 +95,20 @@ public static class RoomLineMerger
 
     // Самый длинный исходный (ещё не смерженный) сегмент группы — представитель для offset (9.2)
     // и для итоговой линии (Rooms[0]/Dominant); один расчёт вместо трёх.
-    private static RoomLine Dominant(List<RoomLine> members) =>
-        members.OrderByDescending(static member => member.AlongMax - member.AlongMin).First();
+    private static RoomLine Dominant(List<RoomLine> members)
+    {
+        RoomLine dominant = members[0];
+
+        for (int idx = 1; idx < members.Count; idx++)
+        {
+            if (members[idx].AlongMax - members[idx].AlongMin > dominant.AlongMax - dominant.AlongMin)
+            {
+                dominant = members[idx];
+            }
+        }
+
+        return dominant;
+    }
 
     // Offset группы: база + поправки по таблице DimensionThresholds.ResolveRoomOffsetMm, площадь —
     // по комнате доминанты, длина — по объединённому AlongMin..AlongMax.

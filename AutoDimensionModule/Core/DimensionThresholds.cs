@@ -21,6 +21,9 @@ public static class DimensionThresholds
     /// <summary>Отступ чёрной debug-линии периметра наружу от оси.</summary>
     public const double PerimeterOffsetMm = 1000.0;
 
+    /// <summary>Запас конца room-линии, если перпендикулярной стены на пути нет (шаг 10).</summary>
+    public const double EndpointGapMm = 200.0;
+
     /// <summary>Max Δperp при слиянии коллинеарных осей и порог «natural» удлинения угла контура.</summary>
     public const double ContourCollinearPerpMm = 500.0;
 

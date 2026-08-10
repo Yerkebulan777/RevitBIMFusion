@@ -62,44 +62,59 @@ public static class RoomBoundaryCollector
 
         foreach (Room room in rooms)
         {
-            IList<IList<BoundarySegment>>? segmentLoops = room.GetBoundarySegments(_boundaryOptions);
-
-            BoundarySegment[] sourceSegments = [.. segmentLoops.SelectMany(static loop => loop)];
-
             IList<CurveLoop> curveLoops = ExporterIFCUtils.GetRoomBoundaryAsCurveLoopArray(room, _boundaryOptions, cleanCurves: true);
 
-            if (curveLoops.Count > 0)
+            if (curveLoops.Count == 0)
             {
-                RegisterRoomPolygonFromCurveLoops(room, curveLoops);
+                continue;
+            }
 
-                foreach (CurveLoop curveLoop in curveLoops)
+            List<MatchCandidate> candidates = BuildMatchCandidates(room);
+            var polygonLoops = new List<List<XYZ>>(curveLoops.Count);
+
+            foreach (CurveLoop curveLoop in curveLoops)
+            {
+                // На петлю, не на комнату: петли независимы (внешний контур + отдельная петля-дыра
+                // у колонны/шахты) — подстановка id через границу петель приписала бы кусок дыры
+                // последней опознанной грани внешнего контура, физически с ней не связанной.
+                ElementId lastResolvedId = ElementId.InvalidElementId;
+                var polygon = new List<XYZ>();
+
+                foreach (Curve curve in curveLoop)
                 {
-                    // На петлю, не на комнату: петли независимы (внешний контур + отдельная петля-дыра
-                    // у колонны/шахты) — подстановка id через границу петель приписала бы кусок дыры
-                    // последней опознанной грани внешнего контура, физически с ней не связанной.
-                    ElementId lastResolvedId = ElementId.InvalidElementId;
+                    // Одна тесселляция на кривую — она же идёт и в сегменты, и в полигон комнаты;
+                    // раньше каждая кривая тесселировалась дважды (второй раз в RegisterRoomPolygon).
+                    IList<XYZ> points = curve.Tessellate();
+                    ElementId elementId = ResolveElementId(curve.Evaluate(0.5, true), candidates);
 
-                    foreach (Curve curve in curveLoop)
+                    if (elementId == ElementId.InvalidElementId)
                     {
-                        ElementId elementId = ResolveElementId(curve, sourceSegments);
-
-                        if (elementId == ElementId.InvalidElementId)
-                        {
-                            // Контур обходится по порядку, поэтому неопознанный кусок — почти всегда
-                            // продолжение предыдущей грани (скос, добор, стык). Без подстановки такая
-                            // грань шла мимо категориального отсева и оставалась в индексе shared-стен
-                            // как «ничей» элемент.
-                            unresolved++;
-                            elementId = lastResolvedId;
-                        }
-                        else
-                        {
-                            lastResolvedId = elementId;
-                        }
-
-                        AddTessellatedSegments(room, elementId, ResolveWeight(elementId, doc, view, weightCache), curve, segments);
+                        // Контур обходится по порядку, поэтому неопознанный кусок — почти всегда
+                        // продолжение предыдущей грани (скос, добор, стык). Без подстановки такая
+                        // грань шла мимо категориального отсева и оставалась в индексе shared-стен
+                        // как «ничей» элемент.
+                        unresolved++;
+                        elementId = lastResolvedId;
                     }
+                    else
+                    {
+                        lastResolvedId = elementId;
+                    }
+
+                    AddSegments(room, elementId, ResolveWeight(elementId, doc, view, weightCache), points, segments);
+                    AppendPolygonPoints(points, polygon);
                 }
+
+                if (polygon.Count >= 3)
+                {
+                    polygonLoops.Add(polygon);
+                }
+            }
+
+            if (polygonLoops.Count > 0)
+            {
+                // После обхода петель, а не до: полигон нужен только позже, в offset (ResolveRoomSideNormal).
+                GeometryHelper.RegisterRoomPolygon(room, polygonLoops);
             }
         }
 
@@ -133,18 +148,55 @@ public static class RoomBoundaryCollector
     }
 
 
-    // Ближайший BoundarySegment к midpoint кривой (допуск ElementMatchToleranceMm).
-    private static ElementId ResolveElementId(Curve curve, IReadOnlyList<BoundarySegment> sourceSegments)
+    /// <summary>Грань-кандидат сопоставления: кривая + её ограничивающая сфера (центр — середина
+    /// кривой, радиус — до самой дальней точки тесселляции, обе лежат на кривой).</summary>
+    private readonly record struct MatchCandidate(Curve Curve, ElementId Id, XYZ Center, double Radius);
+
+
+    // Кривые граней комнаты — по одному GetCurve/Tessellate на грань. Раньше GetCurve() вызывался
+    // внутри сопоставления, то есть для КАЖДОЙ пары «кривая контура × грань» — O(n²) вызовов API.
+    private static List<MatchCandidate> BuildMatchCandidates(Room room)
+    {
+        var candidates = new List<MatchCandidate>();
+
+        foreach (IList<BoundarySegment> loop in room.GetBoundarySegments(_boundaryOptions))
+        {
+            foreach (BoundarySegment segment in loop)
+            {
+                Curve curve = segment.GetCurve();
+                XYZ center = curve.Evaluate(0.5, true);
+                double radius = 0;
+
+                foreach (XYZ point in curve.Tessellate())
+                {
+                    radius = Math.Max(radius, center.DistanceTo(point));
+                }
+
+                candidates.Add(new MatchCandidate(curve, segment.ElementId, center, radius));
+            }
+        }
+
+        return candidates;
+    }
+
+
+    // Ближайшая грань к midpoint кривой (допуск ElementMatchToleranceMm). Project — вызов Revit API,
+    // поэтому кандидат сначала отсекается арифметикой: |p − center| − radius — точная нижняя оценка
+    // расстояния до кривой, ей же отсекаются заведомо худшие кандидаты и всё, что дальше допуска
+    // (bestDistance стартует с него — победитель тот же, что при прежнем «минимум, потом допуск»).
+    private static ElementId ResolveElementId(XYZ midpoint, List<MatchCandidate> candidates)
     {
         ElementId bestId = ElementId.InvalidElementId;
-        XYZ midpoint = curve.Evaluate(0.5, true);
-        double bestDistance = double.MaxValue;
+        double bestDistance = _elementMatchTolerance;
 
-        foreach (BoundarySegment segment in sourceSegments)
+        foreach (MatchCandidate candidate in candidates)
         {
-            Curve segCurve = segment.GetCurve();
+            if (midpoint.DistanceTo(candidate.Center) - candidate.Radius >= bestDistance)
+            {
+                continue;
+            }
 
-            IntersectionResult? projection = segCurve.Project(midpoint);
+            IntersectionResult? projection = candidate.Curve.Project(midpoint);
 
             if (projection is not null)
             {
@@ -153,32 +205,32 @@ public static class RoomBoundaryCollector
                 if (distance < bestDistance)
                 {
                     bestDistance = distance;
-                    bestId = segment.ElementId;
+                    bestId = candidate.Id;
                 }
             }
         }
 
-        return bestDistance <= _elementMatchTolerance ? bestId : ElementId.InvalidElementId;
+        return bestId;
     }
 
 
-    // Регистрация полигона комнаты для расчёта внутренней нормали.
-    private static void RegisterRoomPolygonFromCurveLoops(Room room, IList<CurveLoop> curveLoops)
+    // Точки петли для полигона комнаты: последняя точка кривой — первая точка следующей, дубли стыка
+    // схлопываются (та же нормализация, что в GeometryHelper.TessellateBoundaryLoop).
+    private static void AppendPolygonPoints(IList<XYZ> points, List<XYZ> polygon)
     {
-        List<List<XYZ>> loops = [.. curveLoops.Select(GeometryHelper.TessellateBoundaryLoop)];
-
-        if (loops.Count > 0)
+        for (int idx = 0; idx < points.Count - 1; idx++)
         {
-            GeometryHelper.RegisterRoomPolygon(room, loops);
+            if (polygon.Count == 0 || !polygon[^1].IsAlmostEqualTo(points[idx]))
+            {
+                polygon.Add(points[idx]);
+            }
         }
     }
 
 
-    // Тесселляция кривой контура в линейные сегменты.
-    private static void AddTessellatedSegments(Room room, ElementId elementId, BoundaryWeight weight, Curve curve, List<RoomBoundarySegment> segments)
+    // Тесселированная кривая контура → линейные сегменты.
+    private static void AddSegments(Room room, ElementId elementId, BoundaryWeight weight, IList<XYZ> points, List<RoomBoundarySegment> segments)
     {
-        IList<XYZ> points = curve.Tessellate();
-
         for (int idx = 0; idx < points.Count - 1; idx++)
         {
             XYZ start = points[idx];

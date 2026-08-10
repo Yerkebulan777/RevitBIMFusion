@@ -39,7 +39,7 @@ Legacy `RevitCommand`/`CommandContext` removed.
 | Families | `FamilyHelper`, `FamilyLoadOptions`, `ElementTypeHelper` |
 | Other | `CategoryHelper`, `LevelHelper`, `GroupHelper`, `LinkHelper`, `RevitWorksetHelper`, `TransactionHelper`, `CommandExecutionHelper`, `RevitFileHelper`, `FilePathHelper`, `UnitManager` |
 | Failures/Dialogs | `FailureService`, `RevitDialogMonitor`, `RevitDialogHandler` (legacy) |
-| Debug | `PlanDebugLineHelper` — DetailLine drawing (`TryDraw`) + различимые цвета помещений (`GetRoomColor`, golden-angle HSV) |
+| Debug | `PlanDebugLineHelper` — DetailLine drawing (`TryDraw` помечает линию подкатегорией `RevitBIMFusion Debug`) + снятие линий прошлого запуска по этой метке (`RemovePreviousDebugLines`, нужна открытая транзакция) + различимые цвета помещений (`GetRoomColor`, golden-angle HSV) |
 | Grid/Flood-fill | `GridFloodFill` — occupancy grid + BFS flood-fill, DDA-трассировка, голосование стороны стены (`VoteOutsideSide`) |
 | Hosting | `AssemblyResolver` — **before** `AppServices.Initialize()` |
 
