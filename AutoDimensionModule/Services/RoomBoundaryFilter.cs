@@ -6,11 +6,7 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-/// <summary>Единственный отсев, целиком после merge и целиком по итоговой линии: короткая для своего
-/// веса (DimensionThresholds.MinLengthMmForWeight) → дубль shared-стены малого помещения. Отдельных
-/// категориальных правил нет — категория элемента уже свёрнута в вес грани при сборе (BoundaryWeight),
-/// а merge не отсеивает ничего: слабая грань внутри ряда работает мостом и отдаёт свой вес линии
-/// только если она в ней самая приоритетная.</summary>
+/// <summary>Единственный отсев целиком после merge и по итоговой линии: короткая для своего веса → дубль shared-стены малого помещения (§9.3–9.4).</summary>
 public static class RoomBoundaryFilter
 {
     private static readonly double _sharedLengthTolerance =
@@ -18,10 +14,11 @@ public static class RoomBoundaryFilter
 
     public static List<RoomLine> Apply(IReadOnlyList<RoomLine> mergedLines, ILogger? logger = null)
     {
-        Dictionary<ElementId, List<RoomLine>> byBoundaryElement = BuildBoundaryElementIndex(mergedLines);
-
-        var final = new List<RoomLine>(mergedLines.Count);
-        int filteredShort = 0, filteredSharedSmall = 0;
+        // Индекс строится только по линиям, прошедшим порог длины (9.3): иначе HasLosingOppositeSide
+        // может сравнить выжившую линию с кандидатом, который сам будет удалён — обе стороны shared-
+        // стены исчезнут (C1).
+        var lengthPassed = new List<RoomLine>(mergedLines.Count);
+        int filteredShort = 0;
 
         foreach (RoomLine line in mergedLines)
         {
@@ -31,6 +28,16 @@ public static class RoomBoundaryFilter
                 continue;
             }
 
+            lengthPassed.Add(line);
+        }
+
+        Dictionary<ElementId, List<RoomLine>> byBoundaryElement = BuildBoundaryElementIndex(lengthPassed);
+
+        var final = new List<RoomLine>(lengthPassed.Count);
+        int filteredSharedSmall = 0;
+
+        foreach (RoomLine line in lengthPassed)
+        {
             if (UnitManager.FootSqToMeterSq(line.Dominant.Room.Area) < DimensionThresholds.SmallRoomAreaM2
                 && HasLosingOppositeSide(byBoundaryElement, line))
             {

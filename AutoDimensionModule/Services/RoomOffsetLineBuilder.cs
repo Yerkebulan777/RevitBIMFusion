@@ -77,7 +77,7 @@ public static class RoomOffsetLineBuilder
     /// Общая формула для сырой грани (Build) и для пересчёта offset смерженной группы (RoomLineMerger, шаг 9.2).</summary>
     internal static double ResolveOffsetPerpCoord(XYZ finishMid, XYZ inwardNormal, double roomAreaM2, double faceLengthMm)
     {
-        double offsetMm = DimensionThresholds.ResolveRoomOffsetMm(roomAreaM2, faceLengthMm, inwardNormal.X, inwardNormal.Y, out _);
+        double offsetMm = DimensionThresholds.ResolveRoomOffsetMm(roomAreaM2, faceLengthMm, inwardNormal.X, inwardNormal.Y);
 
         return finishMid.DotProduct(inwardNormal) + UnitManager.MmToFoot(offsetMm);
     }

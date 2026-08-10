@@ -62,60 +62,7 @@ public static class RoomBoundaryCollector
 
         foreach (Room room in rooms)
         {
-            IList<CurveLoop> curveLoops = ExporterIFCUtils.GetRoomBoundaryAsCurveLoopArray(room, _boundaryOptions, cleanCurves: true);
-
-            if (curveLoops.Count == 0)
-            {
-                continue;
-            }
-
-            List<MatchCandidate> candidates = BuildMatchCandidates(room);
-            var polygonLoops = new List<List<XYZ>>(curveLoops.Count);
-
-            foreach (CurveLoop curveLoop in curveLoops)
-            {
-                // На петлю, не на комнату: петли независимы (внешний контур + отдельная петля-дыра
-                // у колонны/шахты) — подстановка id через границу петель приписала бы кусок дыры
-                // последней опознанной грани внешнего контура, физически с ней не связанной.
-                ElementId lastResolvedId = ElementId.InvalidElementId;
-                var polygon = new List<XYZ>();
-
-                foreach (Curve curve in curveLoop)
-                {
-                    // Одна тесселляция на кривую — она же идёт и в сегменты, и в полигон комнаты;
-                    // раньше каждая кривая тесселировалась дважды (второй раз в RegisterRoomPolygon).
-                    IList<XYZ> points = curve.Tessellate();
-                    ElementId elementId = ResolveElementId(curve.Evaluate(0.5, true), candidates);
-
-                    if (elementId == ElementId.InvalidElementId)
-                    {
-                        // Контур обходится по порядку, поэтому неопознанный кусок — почти всегда
-                        // продолжение предыдущей грани (скос, добор, стык). Без подстановки такая
-                        // грань шла мимо категориального отсева и оставалась в индексе shared-стен
-                        // как «ничей» элемент.
-                        unresolved++;
-                        elementId = lastResolvedId;
-                    }
-                    else
-                    {
-                        lastResolvedId = elementId;
-                    }
-
-                    AddSegments(room, elementId, ResolveWeight(elementId, doc, view, weightCache), points, segments);
-                    AppendPolygonPoints(points, polygon);
-                }
-
-                if (polygon.Count >= 3)
-                {
-                    polygonLoops.Add(polygon);
-                }
-            }
-
-            if (polygonLoops.Count > 0)
-            {
-                // После обхода петель, а не до: полигон нужен только позже, в offset (ResolveRoomSideNormal).
-                GeometryHelper.RegisterRoomPolygon(room, polygonLoops);
-            }
+            unresolved += ProcessRoom(room, doc, view, weightCache, segments);
         }
 
         // Порядок: offset → merge → отсев. Отсеивать до merge нельзя — выброшенная грань оставляет в
@@ -131,6 +78,72 @@ public static class RoomBoundaryCollector
             unresolved);
 
         return RoomBoundaryFilter.Apply(mergedLines, logger);
+    }
+
+
+    // Обход всех CurveLoop одной комнаты: привязка ElementId (с подстановкой последнего валидного),
+    // тесселляция в сегменты с весом, сбор полигонов для inward-нормали (шаг 8.1). Возвращает число
+    // неопознанных граней (для лога).
+    private static int ProcessRoom(
+        Room room, Document doc, View view, Dictionary<ElementId, BoundaryWeight> weightCache, List<RoomBoundarySegment> segments)
+    {
+        IList<CurveLoop> curveLoops = ExporterIFCUtils.GetRoomBoundaryAsCurveLoopArray(room, _boundaryOptions, cleanCurves: true);
+
+        if (curveLoops.Count == 0)
+        {
+            return 0;
+        }
+
+        List<MatchCandidate> candidates = BuildMatchCandidates(room);
+        var polygonLoops = new List<List<XYZ>>(curveLoops.Count);
+        int unresolved = 0;
+
+        foreach (CurveLoop curveLoop in curveLoops)
+        {
+            // На петлю, не на комнату: петли независимы (внешний контур + отдельная петля-дыра
+            // у колонны/шахты) — подстановка id через границу петель приписала бы кусок дыры
+            // последней опознанной грани внешнего контура, физически с ней не связанной.
+            ElementId lastResolvedId = ElementId.InvalidElementId;
+            var polygon = new List<XYZ>();
+
+            foreach (Curve curve in curveLoop)
+            {
+                // Одна тесселляция на кривую — она же идёт и в сегменты, и в полигон комнаты;
+                // раньше каждая кривая тесселировалась дважды (второй раз в RegisterRoomPolygon).
+                IList<XYZ> points = curve.Tessellate();
+                ElementId elementId = ResolveElementId(curve.Evaluate(0.5, true), candidates);
+
+                if (elementId == ElementId.InvalidElementId)
+                {
+                    // Контур обходится по порядку, поэтому неопознанный кусок — почти всегда
+                    // продолжение предыдущей грани (скос, добор, стык). Без подстановки такая
+                    // грань шла мимо категориального отсева и оставалась в индексе shared-стен
+                    // как «ничей» элемент.
+                    unresolved++;
+                    elementId = lastResolvedId;
+                }
+                else
+                {
+                    lastResolvedId = elementId;
+                }
+
+                AddSegments(room, elementId, ResolveWeight(elementId, doc, view, weightCache), points, segments);
+                AppendPolygonPoints(points, polygon);
+            }
+
+            if (polygon.Count >= 3)
+            {
+                polygonLoops.Add(polygon);
+            }
+        }
+
+        if (polygonLoops.Count > 0)
+        {
+            // После обхода петель, а не до: полигон нужен только позже, в offset (ResolveRoomSideNormal).
+            GeometryHelper.RegisterRoomPolygon(room, polygonLoops);
+        }
+
+        return unresolved;
     }
 
 

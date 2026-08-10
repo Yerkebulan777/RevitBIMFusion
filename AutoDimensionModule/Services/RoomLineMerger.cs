@@ -8,24 +8,10 @@ using RevitUtils.Models;
 
 namespace AutoDimensionModule.Services;
 
-/// <summary>Единственный merge room-линий (после offset, шаг 8): общий, сквозь комнаты, жадный.
-/// <para><b>Инвариант жадности:</b> уже объединённая группа обязана дальше пытаться объединиться —
-/// с другой группой или с одиночной линией — пока хоть одно объединение возможно. Проход не даёт
-/// окончательного результата: группа возвращается во вход следующего прохода одним сегментом со
-/// своими объединёнными осями, offset и along-интервалом, поэтому судится по длине и положению всей
-/// группы. Останов — только по фикс-пойнту; одиночный проход, лимит проходов или возврат членов
-/// группы во вход по отдельности ломают инвариант.</para>
-/// Отсева здесь нет вообще — merge видит все грани контура и ни одной не выбрасывает; слабые грани
-/// (витраж, колонна, временная, невидимая) работают мостом внутри ряда, а объединённая линия получает
-/// минимальный (наиболее приоритетный) вес своих граней — по нему её судит RoomBoundaryFilter.</summary>
+/// <summary>Единственный merge room-линий (после offset, шаг 8): общий, сквозь комнаты, жадный — инвариант жадности и отсев описаны в Docs/AutoDimension-Rooms.md §9.</summary>
 public static class RoomLineMerger
 {
-    /// <summary>Жадно объединяет уже офсетнутые линии всех комнат. Жадность двумерная: между проходами
-    /// пересчитывается и поперечное смещение группы (offset по объединённой длине,
-    /// DimensionThresholds.ResolveRoomOffsetMm), и продольный интервал — группа выходит в следующий проход
-    /// одним сегментом со своими объединёнными пределами, поэтому зазор до соседа меряется по длине всей
-    /// группы, а не по длине отдельной грани. Порог зазора (FinishBoundaryMergeGapMm) — константа.
-    /// Цикл идёт до фикс-пойнта.</summary>
+    /// <summary>Жадно объединяет уже офсетнутые линии всех комнат до фикс-пойнта (деталь — §9.2).</summary>
     public static List<RoomLine> MergeOffsetLines(IReadOnlyList<RoomLine> rawLines, ILogger? logger = null)
     {
         if (rawLines.Count == 0)
@@ -151,6 +137,10 @@ public static class RoomLineMerger
 
         IReadOnlyList<BoundarySegmentRef> segments = [.. members.SelectMany(static member => member.Segments)];
 
+        // WHY: MergedPerpOffset (взвешенный центроид, §9.1) — позиция отрисовки, ResolveGroupPerpOffset
+        // (таблица ResolveRoomOffsetMm) — позиция для merge-решения между проходами. Разные формулы
+        // намеренно: центроид честно усредняет все офсетнутые грани, таблица — ступенчатая логика
+        // с порогами площади/длины для каскадирования merge.
         return new RoomLine(
             group.Direction, group.Perpendicular, group.MergedPerpOffset, group.AlongMin, group.AlongMax,
             weight, segments, rooms, dominant.Dominant);

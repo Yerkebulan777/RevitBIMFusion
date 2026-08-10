@@ -28,8 +28,7 @@ public enum BoundaryWeight
     Invisible = 5,
 }
 
-/// <summary>Сырая finish-грань: один элемент, одна комната (тесселляция, до offset/merge).
-/// <paramref name="Weight"/> — приоритет элемента, считается один раз при сборе.</summary>
+/// <summary>Сырая finish-грань: один элемент, одна комната (тесселляция, до offset/merge); вес — приоритет элемента, считается один раз при сборе.</summary>
 public sealed record RoomBoundarySegment(
     Room Room,
     ElementId BoundaryElementId,
@@ -38,9 +37,7 @@ public sealed record RoomBoundarySegment(
 
 public sealed record BoundarySegmentRef(Room Room, ElementId BoundaryElementId, Line Segment);
 
-/// <summary><paramref name="Weight"/> — минимальный (самый приоритетный) вес граней линии: задаёт порог
-/// отсева по итоговой длине. <paramref name="Dominant"/> — представитель линии (самый длинный исходный
-/// сегмент): источник Room/BoundaryElementId для отсева дублей, считается один раз при merge.</summary>
+/// <summary>Смещённая finish-грань после offset/merge: вес — минимальный (самый приоритетный) вес граней линии, доминанта — самый длинный исходный сегмент (источник Room/ElementId для отсева).</summary>
 public sealed record RoomLine(
     XYZ Direction,
     XYZ InwardNormal,
