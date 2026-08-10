@@ -69,10 +69,13 @@ public static class RoomBoundaryCollector
             {
                 RegisterRoomPolygonFromCurveLoops(room, curveLoops);
 
-                ElementId lastResolvedId = ElementId.InvalidElementId;
-
                 foreach (CurveLoop curveLoop in curveLoops)
                 {
+                    // На петлю, не на комнату: петли независимы (внешний контур + отдельная петля-дыра
+                    // у колонны/шахты) — подстановка id через границу петель приписала бы кусок дыры
+                    // последней опознанной грани внешнего контура, физически с ней не связанной.
+                    ElementId lastResolvedId = ElementId.InvalidElementId;
+
                     foreach (Curve curve in curveLoop)
                     {
                         ElementId elementId = ResolveElementId(curve, sourceSegments);

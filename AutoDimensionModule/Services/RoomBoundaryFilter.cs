@@ -7,15 +7,12 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-/// <summary>
-/// Единый отсев finish-границ, оба прохода — <b>после</b> merge (шаг 9):
-/// <see cref="ApplyCategoryFilter"/> — по элементу каждой грани смерженной линии (утеплитель — всегда
-/// оставить), <see cref="ApplyGeometricFilter"/> — по итоговой длине линии (short/sharedSmall).
-/// До merge не отсеивается ничего: отброшенная грань внутри ряда — это дыра, которую мост merge
-/// (FinishBoundaryMergeGapMm = 1000 мм) не перекрывает, если элемент шире (витраж, линия разделения),
-/// и ряд разваливается на куски. Пропущенные в merge грани работают мостом, а из итоговой линии
-/// уходят здесь, вместе с пересчётом along-пределов по выжившим граням.
-/// </summary>
+/// <summary>Единый отсев finish-границ, оба прохода — после merge (шаг 9): ApplyCategoryFilter — по
+/// элементу каждой грани смерженной линии (утеплитель — всегда оставить), ApplyGeometricFilter — по
+/// итоговой длине линии (short/sharedSmall). До merge не отсеивается ничего: отброшенная грань внутри
+/// ряда — это дыра, которую мост merge (FinishBoundaryMergeGapMm = 1000 мм) не перекрывает, если элемент
+/// шире (витраж, линия разделения), и ряд разваливается на куски. Пропущенные в merge грани работают
+/// мостом, а из итоговой линии уходят здесь, вместе с пересчётом along-пределов по выжившим граням.</summary>
 public static class RoomBoundaryFilter
 {
     private static readonly ElementId _roomSeparationCategoryId = new(BuiltInCategory.OST_RoomSeparationLines);
@@ -27,8 +24,9 @@ public static class RoomBoundaryFilter
     private static readonly double _sharedLengthTolerance =
         UnitManager.MmToFoot(DimensionThresholds.SharedBoundaryLengthToleranceMm);
 
-    /// <param name="InsulationElementIds">Элементы-утеплители, встреченные на гранях: линия, содержащая
-    /// такую грань, не участвует в short/sharedSmall (утеплитель — глобальное исключение).</param>
+    /// <summary>Результат категориального отсева. InsulationElementIds — элементы-утеплители, встреченные
+    /// на гранях: линия, содержащая такую грань, не участвует в short/sharedSmall (утеплитель — глобальное
+    /// исключение).</summary>
     public sealed record CategoryResult(
         IReadOnlyList<RoomLine> Lines,
         IReadOnlyCollection<ElementId> InsulationElementIds,
@@ -278,10 +276,10 @@ public static class RoomBoundaryFilter
         return CategoryRejection.None;
     }
 
-    /// <summary>Линия той же стены с <b>противоположной</b> стороны (встречные нормали), другого
-    /// помещения, совпадающей длины — и только если текущая линия уступает ей по правилу «остаётся одна».
-    /// Без правила уступки обе стороны находили друг друга в неизменяемом индексе и обе удалялись:
-    /// стена между двумя малыми помещениями исчезала целиком.</summary>
+    // Линия той же стены с противоположной стороны (встречные нормали), другого помещения, совпадающей
+    // длины — и только если текущая линия уступает ей по правилу «остаётся одна». Без правила уступки
+    // обе стороны находили друг друга в неизменяемом индексе и обе удалялись: стена между двумя малыми
+    // помещениями исчезала целиком.
     private static RoomLine? TryFindLosingOppositeSide(
         Dictionary<ElementId, List<RoomLine>> byBoundaryElement,
         RoomLine line)
@@ -329,9 +327,9 @@ public static class RoomBoundaryFilter
         return null;
     }
 
-    /// <summary>Из пары дублей остаётся ровно один: большее помещение, при равных площадях (типовые
-    /// комнаты — обычное дело) — меньший UniqueId. Сравнение по UniqueId, а не по ElementId: числовой
-    /// доступ к Id различается между Revit 2019/2024+, строка стабильна во всех версиях.</summary>
+    // Из пары дублей остаётся ровно один: большее помещение, при равных площадях (типовые комнаты —
+    // обычное дело) — меньший UniqueId. Сравнение по UniqueId, а не по ElementId: числовой доступ к Id
+    // различается между Revit 2019/2024+, строка стабильна во всех версиях.
     private static bool LosesTo(RoomLine line, RoomLine sibling)
     {
         double lineArea = line.Dominant.Room.Area;

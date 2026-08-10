@@ -23,16 +23,14 @@ public static class SegmentMergePredicate
     public static bool WithinPerpGap(double perpOffsetA, double perpOffsetB, double perpThreshold) =>
         Math.Abs(perpOffsetA - perpOffsetB) <= perpThreshold;
 
-    /// <summary>
-    /// Пересчёт координат отрезка из его собственного базиса в базис другого отрезка.
-    /// <para>(AlongMin, AlongMax, PerpOffset) — не расстояния, а координаты, отсчитанные каждая по своей
-    /// оси. Прямая разность двух таких чисел содержит слагаемое «удаление от начала координат × угол
-    /// расхождения осей»: на плане в 100 м от origin и расхождении 1° это ≈1.7 м фиктивного зазора.
-    /// Поэтому перед применением порогов один отрезок пересчитывается в базис другого.</para>
-    /// <para><b>Предусловие:</b> обе пары (direction, perpendicular) ортонормированы — тогда точка
-    /// восстанавливается точно: <c>direction × along + perpendicular × perpOffset</c>.</para>
-    /// PerpOffset берётся по середине отрезка: у почти параллельных осей концы дают разное смещение.
-    /// </summary>
+    /// <summary>Пересчёт координат отрезка из его собственного базиса в базис другого отрезка.
+    /// AlongMin/AlongMax/PerpOffset — не расстояния, а координаты, отсчитанные каждая по своей оси:
+    /// прямая разность двух таких чисел содержит слагаемое «удаление от начала координат × угол
+    /// расхождения осей» (на плане в 100 м от origin и расхождении 1° это ≈1.7 м фиктивного зазора),
+    /// поэтому перед применением порогов один отрезок пересчитывается в базис другого. Предусловие:
+    /// обе пары (direction, perpendicular) ортонормированы — тогда точка восстанавливается точно как
+    /// direction × along + perpendicular × perpOffset; сам perpOffset берётся по середине отрезка, у
+    /// почти параллельных осей концы дают разное смещение.</summary>
     public static (double AlongMin, double AlongMax, double PerpOffset) ProjectInto(
         TopologyPoint frameDirection,
         TopologyPoint framePerpendicular,

@@ -4,14 +4,11 @@ using RevitUtils.Models;
 
 namespace RevitUtils.Helpers;
 
-/// <summary>
-/// Объединение коллинеарных и почти параллельных (смещённых) линий в плоскости XY.
-/// <para><b>Предусловие:</b> у каждого сегмента пара (Direction, Perpendicular) — ортонормированная
-/// (Perpendicular = ±rot90(Direction), оба единичные). Только тогда координаты
-/// (AlongMin, AlongMax, PerpOffset) обратимы в точку XY, и сегменты можно сравнивать между собой.
-/// <see cref="CreateSegment"/> это гарантирует; ручная сборка <see cref="MergeableLineSegment{T}"/>
-/// обязана делать то же самое.</para>
-/// </summary>
+/// <summary>Объединение коллинеарных и почти параллельных (смещённых) линий в плоскости XY. Предусловие:
+/// у каждого сегмента пара (Direction, Perpendicular) ортонормированная (Perpendicular = ±rot90(Direction),
+/// оба единичные) — только тогда координаты (AlongMin, AlongMax, PerpOffset) обратимы в точку XY и
+/// сегменты сравнимы между собой; CreateSegment это гарантирует, ручная сборка MergeableLineSegment
+/// обязана делать то же самое.</summary>
 public static class ParallelLineMerger
 {
     /// <summary>
@@ -224,10 +221,9 @@ public static class ParallelLineMerger
             && (canMergeExtra?.Invoke(left, right) ?? true);
     }
 
-    /// <summary>Координаты <paramref name="item"/> в базисе <paramref name="frame"/> —
-    /// адаптер к <see cref="SegmentMergePredicate.ProjectInto"/> (там же обоснование и предусловие).
-    /// Вызывается по одному разу на член группы (BuildMergedGroup) — хоть left/right в CanMerge
-    /// хоть здесь, хоть один вызов не оправдывает раздельное хранение TopologyPoint по месту.</summary>
+    // Координаты item в базисе frame — адаптер к SegmentMergePredicate.ProjectInto (там же обоснование
+    // и предусловие). Вызывается по одному разу на член группы (BuildMergedGroup) — один вызов не
+    // оправдывает отдельный хоистинг TopologyPoint, как для left/right в CanMerge.
     private static (double AlongMin, double AlongMax, double PerpOffset) ProjectInto<T>(
         MergeableLineSegment<T> frame,
         MergeableLineSegment<T> item) =>
