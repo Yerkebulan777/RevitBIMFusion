@@ -159,41 +159,37 @@ public static class TitleBlockHelper
             return false;
         }
 
-        // Viewport uses sheet outline; other elements use sheet bounding box.
+        XYZ min;
+        XYZ max;
         if (elem is Viewport viewport)
         {
             Outline outline = viewport.GetBoxOutline();
-            return IsBoxMostlyOutsideTitleblock(
-                outline.MinimumPoint.X, outline.MinimumPoint.Y,
-                outline.MaximumPoint.X, outline.MaximumPoint.Y,
-                tbBox);
+            min = outline.MinimumPoint;
+            max = outline.MaximumPoint;
         }
-
-        if (elem.get_BoundingBox(sheet) is not { Enabled: true } elemBox)
+        else if (elem.get_BoundingBox(sheet) is { Enabled: true } elemBox)
+        {
+            min = elemBox.Min;
+            max = elemBox.Max;
+        }
+        else
         {
             return false;
         }
 
-        return IsBoxMostlyOutsideTitleblock(
-            elemBox.Min.X, elemBox.Min.Y, elemBox.Max.X, elemBox.Max.Y, tbBox);
+        return IsBoxMostlyOutsideTitleblock(min, max, tbBox);
     }
 
-    /// <summary>True when AABB overlap with title block is less than half the box area (fully outside or &gt; half outside).</summary>
-    private static bool IsBoxMostlyOutsideTitleblock(
-        double minX,
-        double minY,
-        double maxX,
-        double maxY,
-        BoundingBoxXYZ tbBox)
+    private static bool IsBoxMostlyOutsideTitleblock(XYZ min, XYZ max, BoundingBoxXYZ tbBox)
     {
-        double area = (maxX - minX) * (maxY - minY);
+        double area = (max.X - min.X) * (max.Y - min.Y);
         if (area <= 0)
         {
             return false;
         }
 
-        double overlapW = Math.Min(maxX, tbBox.Max.X) - Math.Max(minX, tbBox.Min.X);
-        double overlapH = Math.Min(maxY, tbBox.Max.Y) - Math.Max(minY, tbBox.Min.Y);
+        double overlapW = Math.Min(max.X, tbBox.Max.X) - Math.Max(min.X, tbBox.Min.X);
+        double overlapH = Math.Min(max.Y, tbBox.Max.Y) - Math.Max(min.Y, tbBox.Min.Y);
         double overlapArea = overlapW > 0 && overlapH > 0 ? overlapW * overlapH : 0;
 
         return overlapArea / area < 0.5;
