@@ -26,7 +26,9 @@ public static class RoomBoundingFilter
                     continue;
                 }
 
-                if (WallModelGroupHelper.IsCurtainWall(wall))
+                string? modelGroup = BoundaryWeightResolver.GetModelGroup(wall);
+
+                if (modelGroup == BoundaryWeightResolver.CurtainGroup)
                 {
                     curtain++;
                     continue;
@@ -50,7 +52,7 @@ public static class RoomBoundingFilter
                 // Сравнение по целым мм — иначе стена «100 мм» в футах (99.99…) не пройдёт порог.
                 double widthMm = UnitManager.FootToWholeMm(wall.Width);
 
-                if (WallModelGroupHelper.IsInsulationWall(wall))
+                if (modelGroup == BoundaryWeightResolver.InsulationGroup)
                 {
                     enable = true;
                     insulation++;

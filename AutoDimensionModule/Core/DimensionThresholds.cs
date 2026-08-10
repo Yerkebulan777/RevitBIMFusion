@@ -1,3 +1,5 @@
+using AutoDimensionModule.Models;
+
 namespace AutoDimensionModule.Core;
 
 /// <summary>Числовые пороги и отступы (мм). Единственное место правки.</summary>
@@ -18,6 +20,9 @@ public static class DimensionThresholds
 
     /// <summary>Отступ чёрной debug-линии периметра наружу от оси.</summary>
     public const double PerimeterOffsetMm = 1000.0;
+
+    /// <summary>Запас конца room-линии, если перпендикулярной стены на пути нет (шаг 10).</summary>
+    public const double EndpointGapMm = 200.0;
 
     /// <summary>Max Δperp при слиянии коллинеарных осей и порог «natural» удлинения угла контура.</summary>
     public const double ContourCollinearPerpMm = 500.0;
@@ -45,9 +50,6 @@ public static class DimensionThresholds
 
     // ── Room Bounding по толщине стены ──────────────────────────────────────────────
 
-    /// <summary>Порог толщины: отсев тонких стен единым фильтром после merge и Room Bounding.</summary>
-    public const double RoomBoundingWallMinWidthMm = 50.0;
-
     /// <summary>Порог включения Room Bounding по толщине стены.</summary>
     public const double RoomBoundingWallOnMinWidthMm = 100.0;
 
@@ -62,10 +64,19 @@ public static class DimensionThresholds
     /// <summary>Допуск сопоставления IFC-кривой и BoundarySegment по ElementId.</summary>
     public const double ElementMatchToleranceMm = 300.0;
 
-    // ── Единый фильтр после merge (short / sharedSmall) ────────────────────────────────────
+    // ── Единый фильтр после merge (по весу / sharedSmall) ────────────────────────────────────
 
-    /// <summary>После merge finish-границ: сегменты короче порога отсекаются (кроме утеплителя).</summary>
-    public const double MinMergedBoundaryMm = 100.0;
+    /// <summary>Минимальная итоговая длина смерженной линии (мм) по её весу: чем валиднее грань, тем
+    /// короче она имеет право быть. Линия короче своего порога отсеивается (шаг 9.3).</summary>
+    public static double MinLengthMmForWeight(BoundaryWeight weight) => weight switch
+    {
+        BoundaryWeight.Insulation => 25.0,
+        BoundaryWeight.Wall => 50.0,
+        BoundaryWeight.Finish => 150.0,
+        BoundaryWeight.Auxiliary => 1500.0,
+        BoundaryWeight.Column => 3000.0,
+        _ => 5000.0,
+    };
 
     /// <summary>Площадь (м²), ниже которой применяется фильтр shared-стен; не связано с площадями отступа.</summary>
     public const double SmallRoomAreaM2 = 10.0;
@@ -117,9 +128,9 @@ public static class DimensionThresholds
     // ── Расчётные функции ──────────────────────────────────────────────────
 
     /// <summary>Отступ room-линии внутрь: база 500/250 по стороне грани + ровно одна поправка else-if (площадь, затем длина).</summary>
-    public static double ResolveRoomOffsetMm(double roomAreaM2, double faceLengthMm, double inwardNormalX, double inwardNormalY, out double baseOffsetMm)
+    public static double ResolveRoomOffsetMm(double roomAreaM2, double faceLengthMm, double inwardNormalX, double inwardNormalY)
     {
-        baseOffsetMm = inwardNormalX > 0 || inwardNormalY < 0 ? RoomOffsetBaseRightOrBelowMm : RoomOffsetBaseLeftOrAboveMm;
+        double baseOffsetMm = inwardNormalX > 0 || inwardNormalY < 0 ? RoomOffsetBaseRightOrBelowMm : RoomOffsetBaseLeftOrAboveMm;
 
         double stepDeltaMm = 0;
 

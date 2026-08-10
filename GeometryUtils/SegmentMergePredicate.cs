@@ -23,6 +23,58 @@ public static class SegmentMergePredicate
     public static bool WithinPerpGap(double perpOffsetA, double perpOffsetB, double perpThreshold) =>
         Math.Abs(perpOffsetA - perpOffsetB) <= perpThreshold;
 
+    /// <summary>Пересчёт координат отрезка из его собственного базиса в базис другого отрезка.
+    /// AlongMin/AlongMax/PerpOffset — не расстояния, а координаты, отсчитанные каждая по своей оси:
+    /// прямая разность двух таких чисел содержит слагаемое «удаление от начала координат × угол
+    /// расхождения осей» (на плане в 100 м от origin и расхождении 1° это ≈1.7 м фиктивного зазора),
+    /// поэтому перед применением порогов один отрезок пересчитывается в базис другого. Предусловие:
+    /// обе пары (direction, perpendicular) ортонормированы — тогда точка восстанавливается точно как
+    /// direction × along + perpendicular × perpOffset; сам perpOffset берётся по середине отрезка, у
+    /// почти параллельных осей концы дают разное смещение.</summary>
+    public static (double AlongMin, double AlongMax, double PerpOffset) ProjectInto(
+        TopologyPoint frameDirection,
+        TopologyPoint framePerpendicular,
+        TopologyPoint itemDirection,
+        TopologyPoint itemPerpendicular,
+        double itemAlongMin,
+        double itemAlongMax,
+        double itemPerpOffset)
+    {
+        TopologyPoint offset = itemPerpendicular * itemPerpOffset;
+        TopologyPoint start = (itemDirection * itemAlongMin) + offset;
+        TopologyPoint end = (itemDirection * itemAlongMax) + offset;
+
+        double alongStart = start.Dot(frameDirection);
+        double alongEnd = end.Dot(frameDirection);
+        double perpOffset = (start + end).Dot(framePerpendicular) / 2.0;
+
+        return alongStart <= alongEnd
+            ? (alongStart, alongEnd, perpOffset)
+            : (alongEnd, alongStart, perpOffset);
+    }
+
+    /// <summary>
+    /// Средневзвешенный по длине perp-offset группы: Σ perp·len / Σ len, вес каждого члена не менее 1e-9.
+    /// Середина между min/max смещением группы игнорирует, сколько на каждом из них материала — один
+    /// короткий выброс на границе допуска утаскивал всю объединённую линию на половину порога от
+    /// реальной стены (см. историю <c>ParallelLineMerger.BuildMergedGroup</c>). Общая реализация для
+    /// него и <c>WallContourSegmentMerger.EmitLayer</c> — раньше каждый считал это по-своему.
+    /// </summary>
+    public static double WeightedPerpOffset(IEnumerable<(double PerpOffset, double Length)> members)
+    {
+        double weightedSum = 0;
+        double totalWeight = 0;
+
+        foreach ((double perpOffset, double length) in members)
+        {
+            double weight = Math.Max(length, 1e-9);
+            weightedSum += perpOffset * weight;
+            totalWeight += weight;
+        }
+
+        return weightedSum / totalWeight;
+    }
+
     /// <summary>
     /// Отрезки связаны вдоль оси: перекрытие проекций либо зазор ≤ <paramref name="gapThreshold"/>.
     /// Каноническая реализация, эквивалентная прежним инлайн-проверкам обоих merger'ов.

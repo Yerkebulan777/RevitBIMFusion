@@ -140,4 +140,45 @@ public sealed class WallContourSegmentMergerTests
 
         Assert.Equal(2, result.Count);
     }
+
+    /// <summary>Каноническое направление бакета — у самого длинного сегмента, не у первого по порядку
+    /// входа: короткий сегмент (id=1) идёт первым в списке, но с чуть отклонённым (в пределах бакета)
+    /// направлением; длинный (id=2) — эталонно осевой. Итоговое направление должно быть точно (1,0).</summary>
+    [Fact]
+    public void Merge_ShortSegmentFirstWithSkewedDirection_AnchorsOnLongestDirection()
+    {
+        List<WallContourSourceSegment> segments =
+        [
+            Seg(1, 0, 0, 100, 0, 0.9999, 0.0004), // короткий (100), направление чуть отклонено
+            Seg(2, 200, 0, 5200, 0, 1, 0) // длинный (5000), эталонная ось
+        ];
+
+        IReadOnlyList<WallContourSourceSegment> result = WallContourSegmentMerger.MergeCollinearOverlapping(
+            segments, MaxPerpGap, MaxAxialGap, Tolerance);
+
+        WallContourSourceSegment merged = Assert.Single(result);
+        Assert.Equal(1, merged.WallDirection.X, 6);
+        Assert.Equal(0, merged.WallDirection.Y, 6);
+    }
+
+    /// <summary>Perp-offset слоя — среднее, взвешенное по длине, а не смещение самого длинного члена:
+    /// короткий выброс (200) на границе допуска не должен утаскивать линию к своему смещению сильнее,
+    /// чем стоит его материал относительно длинного (5000) сегмента на y=0.</summary>
+    [Fact]
+    public void Merge_ShortOutlierWithinPerpGap_WeightedTowardLongerSegment()
+    {
+        List<WallContourSourceSegment> segments =
+        [
+            Seg(1, 0, 0, 5000, 0, 1, 0),
+            Seg(2, 5100, 400, 5300, 400, 1, 0) // Δperp = 400 ≤ 500
+        ];
+
+        IReadOnlyList<WallContourSourceSegment> result = WallContourSegmentMerger.MergeCollinearOverlapping(
+            segments, MaxPerpGap, MaxAxialGap, Tolerance);
+
+        WallContourSourceSegment merged = Assert.Single(result);
+        double expectedY = ((0.0 * 5000) + (400.0 * 200)) / (5000 + 200);
+        Assert.Equal(expectedY, merged.Start.Y, 6);
+        Assert.Equal(expectedY, merged.End.Y, 6);
+    }
 }

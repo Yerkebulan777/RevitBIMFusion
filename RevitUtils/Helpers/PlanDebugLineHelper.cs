@@ -57,6 +57,52 @@ public static class PlanDebugLineHelper
 
     private static double Fract(double x) => x - Math.Floor(x);
 
+    /// <summary>Имя подкатегории «Линии», которой помечается каждая отладочная линия плагина.
+    /// Без метки повторный запуск не отличал свои линии от пользовательских и наслаивал дубликаты.</summary>
+    private const string DebugLineStyleName = "RevitBIMFusion Debug";
+
+    /// <summary>Стиль-метка отладочных линий (подкатегория создаётся при первом запуске).
+    /// Требует открытой транзакции.</summary>
+    public static ElementId EnsureDebugLineStyle(Document doc)
+    {
+        Category lines = doc.Settings.Categories.get_Item(BuiltInCategory.OST_Lines);
+        CategoryNameMap subCategories = lines.SubCategories;
+
+        Category debugCategory = subCategories.Contains(DebugLineStyleName)
+            ? subCategories.get_Item(DebugLineStyleName)
+            : doc.Settings.Categories.NewSubcategory(lines, DebugLineStyleName);
+
+        return debugCategory.GetGraphicsStyle(GraphicsStyleType.Projection).Id;
+    }
+
+
+    /// <summary>Удаляет отладочные линии прежнего запуска на этом виде — только помеченные
+    /// <see cref="DebugLineStyleName"/>, пользовательские detail-линии не трогает.
+    /// Требует открытой транзакции.</summary>
+    public static int RemovePreviousDebugLines(Document doc, View view, ILogger? logger = null)
+    {
+        ElementId styleId = EnsureDebugLineStyle(doc);
+
+        ICollection<ElementId> stale =
+        [
+            .. new FilteredElementCollector(doc, view.Id)
+                .OfClass(typeof(CurveElement))
+                .Cast<CurveElement>()
+                .Where(curve => curve.LineStyle?.Id == styleId)
+                .Select(static curve => curve.Id),
+        ];
+
+        if (stale.Count > 0)
+        {
+            doc.Delete(stale);
+        }
+
+        logger?.LogInformation("debug-линии: удалено с прошлого запуска {Count}", stale.Count);
+
+        return stale.Count;
+    }
+
+
     public static bool TryDraw(
         Document doc,
         View view,
@@ -76,6 +122,11 @@ public static class PlanDebugLineHelper
         try
         {
             DetailCurve detailCurve = doc.Create.NewDetailCurve(view, viewLine);
+
+            // Метка «своя линия» — по ней следующий запуск удалит эту линию (RemovePreviousDebugLines).
+            // Стиль ищется на каждой линии, а не протаскивается параметром через оба сервиса:
+            // это поиск подкатегории по имени, сотня вызовов за прогон ничего не стоит.
+            detailCurve.LineStyle = doc.GetElement(EnsureDebugLineStyle(doc));
 
             OverrideGraphicSettings overrides = new OverrideGraphicSettings()
                 .SetProjectionLineColor(color)

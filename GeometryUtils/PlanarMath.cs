@@ -77,6 +77,35 @@ public static class PlanarMath
             && rightParameter <= 1 + rightTolerance;
     }
 
+    /// <summary>
+    /// Расстояние вдоль луча до пересечения с отрезком, либо null — луч отрезок не задевает
+    /// (оси параллельны, пересечение позади старта или вне пределов отрезка).
+    /// Оба направления должны быть нормализованы; результат в единицах координат.
+    /// </summary>
+    public static double? RayHitDistance(
+        TopologyPoint rayOrigin,
+        TopologyPoint rayDirection,
+        TopologyPoint segmentStart,
+        TopologyPoint segmentDirection,
+        double segmentLength,
+        double parallelEpsilon)
+    {
+        double denominator = rayDirection.Cross(segmentDirection);
+
+        if (Math.Abs(denominator) <= parallelEpsilon)
+        {
+            return null;
+        }
+
+        TopologyPoint delta = segmentStart - rayOrigin;
+        double distance = delta.Cross(segmentDirection) / denominator;
+        double alongSegment = delta.Cross(rayDirection) / denominator;
+
+        return distance > 0 && alongSegment >= 0 && alongSegment <= segmentLength
+            ? distance
+            : null;
+    }
+
     /// <summary>Площадь замкнутого контура по формуле Shoelace (знак = ориентация обхода).</summary>
     public static double SignedArea(IReadOnlyList<TopologyPoint> polygon)
     {

@@ -39,9 +39,19 @@ Legacy `RevitCommand`/`CommandContext` removed.
 | Families | `FamilyHelper`, `FamilyLoadOptions`, `ElementTypeHelper` |
 | Other | `CategoryHelper`, `LevelHelper`, `GroupHelper`, `LinkHelper`, `RevitWorksetHelper`, `TransactionHelper`, `CommandExecutionHelper`, `RevitFileHelper`, `FilePathHelper`, `UnitManager` |
 | Failures/Dialogs | `FailureService`, `RevitDialogMonitor`, `RevitDialogHandler` (legacy) |
-| Debug | `PlanDebugLineHelper` — DetailLine drawing (`TryDraw`) + различимые цвета помещений (`GetRoomColor`, golden-angle HSV) |
+| Debug | `PlanDebugLineHelper` — DetailLine drawing (`TryDraw` помечает линию подкатегорией `RevitBIMFusion Debug`) + снятие линий прошлого запуска по этой метке (`RemovePreviousDebugLines`, нужна открытая транзакция) + различимые цвета помещений (`GetRoomColor`, golden-angle HSV) |
 | Grid/Flood-fill | `GridFloodFill` — occupancy grid + BFS flood-fill, DDA-трассировка, голосование стороны стены (`VoteOutsideSide`) |
 | Hosting | `AssemblyResolver` — **before** `AppServices.Initialize()` |
+
+> `ParallelLineMerger` требует **ортонормированную** пару `(Direction, Perpendicular)` у каждого
+> `MergeableLineSegment`: только тогда `(AlongMin, AlongMax, PerpOffset)` обратимы в точку XY, и предикат
+> может пересчитать один сегмент в базис другого вместо вычитания координат, посчитанных по разным осям.
+> `CreateSegment` это гарантирует — вызывающие берут именно её, а не строят пару вручную
+> (см. `AutoDimensionModule.RoomOffsetLineBuilder`, где нормаль-«подсказку» знака для `CreateSegment`
+> поставляет `ResolveRoomSideNormal`).
+>
+> `GeometryHelper.ResolveRoomSideNormal` при отказе всех проб берёт знак по точке размещения помещения
+> (WRN) и логирует ERR, только если помещение вообще без `LocationPoint`.
 
 ### PDF print pipeline
 

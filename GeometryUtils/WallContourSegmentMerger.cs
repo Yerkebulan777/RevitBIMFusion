@@ -53,10 +53,24 @@ public static class WallContourSegmentMerger
         double maxAxialGap,
         List<WallContourSourceSegment> result)
     {
-        // Каноническое направление группы: у первого сегмента, повёрнутое так,
-        // чтобы первая ненулевая компонента была неотрицательной. Так (0,1) и (0,-1)
-        // приводятся к одному направлению.
-        TopologyPoint canonical = CanonicalDirection(bucket[0].WallDirection);
+        // Каноническое направление группы: у самого длинного сегмента бакета (не у первого по
+        // порядку входа — короткий обрезок, случайно попавший в бакет первым, не должен задавать
+        // ось всей группы), повёрнутое так, чтобы первая ненулевая компонента была неотрицательной.
+        // Так (0,1) и (0,-1) приводятся к одному направлению.
+        WallContourSourceSegment longestInBucket = bucket[0];
+        double maxBucketLength = longestInBucket.Start.DistanceTo(longestInBucket.End);
+
+        for (int index = 1; index < bucket.Count; index++)
+        {
+            double length = bucket[index].Start.DistanceTo(bucket[index].End);
+            if (length > maxBucketLength)
+            {
+                maxBucketLength = length;
+                longestInBucket = bucket[index];
+            }
+        }
+
+        TopologyPoint canonical = CanonicalDirection(longestInBucket.WallDirection);
 
         var oriented = new List<LayeredSegment>(bucket.Count);
         for (int index = 0; index < bucket.Count; index++)
@@ -83,7 +97,7 @@ public static class WallContourSegmentMerger
             // Перпендикулярный сдвиг: 2D cross-произведение даёт signed offset прямой от начала координат.
             double perpOffset = start.Cross(canonical);
 
-            oriented.Add(new LayeredSegment(segment, start, tStart, tEnd, perpOffset));
+            oriented.Add(new LayeredSegment(segment, tStart, tEnd, perpOffset));
         }
 
         // Группировка от опорной стены (не транзитом): стена входит в слой, только если Δperp
@@ -157,6 +171,7 @@ public static class WallContourSegmentMerger
         double tMax = double.MinValue;
         LayeredSegment longest = layer[0];
         double maxLength = 0;
+        var projected = new List<(double PerpOffset, double Length)>(layer.Count);
 
         for (int index = 0; index < layer.Count; index++)
         {
@@ -165,6 +180,8 @@ public static class WallContourSegmentMerger
             tMax = Math.Max(tMax, current.TMax);
 
             double length = current.TMax - current.TStart;
+            projected.Add((current.PerpOffset, length));
+
             if (length > maxLength)
             {
                 maxLength = length;
@@ -172,9 +189,16 @@ public static class WallContourSegmentMerger
             }
         }
 
-        // Origin от ориентированного Start (после разворота к canonical), не от Source.Start:
-        // иначе при антипараллельном WallDirection торец «отзеркаливается» вдоль оси.
-        TopologyPoint origin = longest.Start - (canonical * longest.TStart);
+        // Perp-offset слоя — среднее по длине (SegmentMergePredicate.WeightedPerpOffset), не только
+        // у самого длинного члена: та же логика, что в ParallelLineMerger.BuildMergedGroup — короткий
+        // выброс на границе допуска не должен утаскивать итоговую линию к себе сильнее, чем стоит
+        // его материал. longest используется только для SourceId (идентификация результата).
+        double mergedPerpOffset = SegmentMergePredicate.WeightedPerpOffset(projected);
+
+        // Perpendicular к canonical (rot90): т.к. perpOffset = start.Cross(canonical), точка
+        // восстанавливается как canonical·t − perpendicular·perpOffset (обратное преобразование).
+        var perpendicular = new TopologyPoint(-canonical.Y, canonical.X);
+        TopologyPoint origin = perpendicular * -mergedPerpOffset;
         TopologyPoint mergedStart = origin + (canonical * tMin);
         TopologyPoint mergedEnd = origin + (canonical * tMax);
 
@@ -206,7 +230,6 @@ public static class WallContourSegmentMerger
 
     private sealed record LayeredSegment(
         WallContourSourceSegment Source,
-        TopologyPoint Start,
         double TStart,
         double TMax,
         double PerpOffset);
