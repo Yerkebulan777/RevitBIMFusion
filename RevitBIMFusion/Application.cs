@@ -125,9 +125,9 @@ public sealed class Application : ExternalApplication
 
 
     /// <summary>
-    /// Flush логов через <see cref="LogManager.Shutdown"/>, затем убийство процесса в headless-режиме —
+    /// Flush логов через LogManager.Shutdown, затем убийство процесса в headless-режиме —
     /// единая точка kill-семантики для обоих глобальных обработчиков ошибок. Семантика унаследована от
-    /// удалённого <c>RevitProcessWatchdog</c>: сообщение об ошибке уже записано вызывающим обработчиком,
+    /// удалённого RevitProcessWatchdog: сообщение об ошибке уже записано вызывающим обработчиком,
     /// здесь остаётся только гарантировать, что оно попадёт на диск, и завершить процесс.
     /// </summary>
     private static void ShutdownLoggingAndKillInHeadless()

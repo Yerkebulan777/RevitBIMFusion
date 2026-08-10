@@ -56,7 +56,7 @@ public static class RoomLineMerger
         ParallelLineMerger.Merge(segments, DimensionThresholds.FinishBoundaryMergeMm, DimensionThresholds.FinishBoundaryMergeGapMm);
 
     private static MergeableLineSegment<List<RoomLine>> BuildInitialSegment(RoomLine line) =>
-        new(line.Segments[0].Segment, line.Direction, line.InwardNormal, line.AlongMin, line.AlongMax, line.MergedPerpOffset, [line]);
+        new(line.Direction, line.InwardNormal, line.AlongMin, line.AlongMax, line.MergedPerpOffset, [line]);
 
     // Группа → один сегмент следующего прохода: общие оси, offset по объединённой длине, объединённый
     // along-интервал. Раньше в проход выходил каждый член со своим интервалом — зазор мерялся по
@@ -67,7 +67,6 @@ public static class RoomLineMerger
         List<RoomLine> members = Members(group);
 
         return new MergeableLineSegment<List<RoomLine>>(
-            members[0].Segments[0].Segment,
             group.Direction,
             group.Perpendicular,
             group.AlongMin,
@@ -107,7 +106,7 @@ public static class RoomLineMerger
 
         RoomLine dominant = Dominant(members);
 
-        double mergedLengthMm = UnitManager.FootToMm(group.AlongMax - group.AlongMin);
+        double mergedLengthMm = UnitManager.FootToWholeMm(group.AlongMax - group.AlongMin);
         double roomAreaM2 = UnitManager.FootSqToMeterSq(dominant.Rooms[0].Area);
         XYZ finishMid = dominant.Dominant.Segment.Evaluate(0.5, true);
 

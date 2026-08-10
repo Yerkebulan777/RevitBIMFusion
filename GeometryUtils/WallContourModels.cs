@@ -41,12 +41,10 @@ public enum WallContourHangRejectKind
     ValidButUnassigned
 }
 
-/// <summary>Конец участка без найденного угла сопряжения (для диагностики).</summary>
-/// <param name="NearestNonParallelSourceId">Id ближайшей непараллельной оси (0 если нет).</param>
-/// <param name="RejectKind">Причина отказа conjugacy с этой осью.</param>
-/// <param name="SelfAlong">Параметр пересечения вдоль своей оси (от Start), если есть hit.</param>
-/// <param name="OtherAlong">Параметр пересечения вдоль чужой оси, если есть hit.</param>
-/// <param name="OtherLength">Длина чужой оси, если есть кандидат.</param>
+/// <summary>Конец участка без найденного угла сопряжения (для диагностики).
+/// NearestNonParallelSourceId — id ближайшей непараллельной оси (0 если нет);
+/// RejectKind — причина отказа conjugacy с этой осью; SelfAlong/OtherAlong — параметр пересечения
+/// вдоль своей/чужой оси (от Start), если есть hit; OtherLength — длина чужой оси, если есть кандидат.</summary>
 public sealed record WallContourHangInfo(
     long SourceId,
     TopologyPoint EndPoint,

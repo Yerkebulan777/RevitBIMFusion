@@ -3,8 +3,8 @@ using Xunit;
 namespace GeometryUtils.Tests;
 
 /// <summary>
-/// Тесты <see cref="PlanarMath.RayHitDistance"/> — поиска первой перпендикулярной стены
-/// при удлинении конца room-линии (шаг 2c.6 <c>RoomLineWallExtender</c>).
+/// Тесты PlanarMath.RayHitDistance — поиска первой перпендикулярной стены
+/// при удлинении конца room-линии (шаг 2c.6 RoomLineWallExtender).
 /// </summary>
 public sealed class RayHitDistanceTests
 {

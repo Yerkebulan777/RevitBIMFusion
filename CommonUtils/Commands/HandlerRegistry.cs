@@ -17,7 +17,7 @@ public static class HandlerRegistry
         _resolver = resolver ?? throw new ArgumentNullException(nameof(resolver));
     }
 
-    /// <summary>Возвращает хендлер типа <typeparamref name="T"/>.</summary>
+    /// <summary>Возвращает хендлер типа T.</summary>
     public static T Resolve<T>() where T : class
     {
         return _resolver is null

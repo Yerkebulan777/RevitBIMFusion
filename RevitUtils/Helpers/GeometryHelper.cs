@@ -445,7 +445,7 @@ public static class GeometryHelper
     /// <summary>
     /// Ray casting для полигона с «дырами» (внешний контур + внутренние): чётность суммы
     /// пересечений по всем контурам эквивалентна XOR результатов на каждом контуре отдельно —
-    /// ориентация контуров тут роли не играет, только для <see cref="TryResolveInwardNormalByWinding"/>.
+    /// ориентация контуров тут роли не играет, только для TryResolveInwardNormalByWinding.
     /// </summary>
     public static bool IsPointInsidePolygon(XYZ point, IReadOnlyList<List<XYZ>> loops)
     {
@@ -549,7 +549,7 @@ public static class GeometryHelper
     private static bool IsInRoom(Room room, XYZ point) => IsPointInRoom(room, point);
 
 
-    /// <summary>Точка принадлежит помещению <paramref name="room"/> (через <c>GetRoomAtPoint</c>).</summary>
+    /// <summary>Точка принадлежит помещению room (через GetRoomAtPoint).</summary>
     public static bool IsPointInRoom(Room room, XYZ point)
     {
         if (room is null)
@@ -566,40 +566,5 @@ public static class GeometryHelper
             // GetRoomAtPoint бросает ArgumentException на NaN/Inf координатах.
             return false;
         }
-    }
-
-
-    public static XYZ CalculateRoomCentroid(Room room)
-    {
-        XYZ centroid = XYZ.Zero;
-
-        if (room.Location is LocationPoint locationPoint)
-        {
-            centroid = locationPoint.Point;
-
-            List<XYZ> boundaryPoints = [];
-
-            if (room.Perimeter > 0)
-            {
-                SpatialElementBoundaryOptions options = new()
-                {
-                    SpatialElementBoundaryLocation = SpatialElementBoundaryLocation.Finish
-                };
-
-                foreach (IList<BoundarySegment> segmentLoop in room.GetBoundarySegments(options))
-                {
-                    foreach (BoundarySegment segment in segmentLoop)
-                    {
-                        Curve curve = segment.GetCurve();
-                        boundaryPoints.Add(curve.GetEndPoint(0));
-                        boundaryPoints.Add(curve.GetEndPoint(1));
-                    }
-                }
-
-                centroid = VectorHelper.CalculateCentroid(boundaryPoints);
-            }
-        }
-
-        return centroid;
     }
 }

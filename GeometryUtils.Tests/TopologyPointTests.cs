@@ -2,7 +2,7 @@ using Xunit;
 
 namespace GeometryUtils.Tests;
 
-/// <summary>Тесты <see cref="TopologyPoint"/> — базового вектора, на котором стоит вся геометрия.</summary>
+/// <summary>Тесты TopologyPoint — базового вектора, на котором стоит вся геометрия.</summary>
 public sealed class TopologyPointTests
 {
     [Fact]

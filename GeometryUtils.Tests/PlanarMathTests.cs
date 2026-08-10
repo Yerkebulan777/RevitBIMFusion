@@ -3,10 +3,10 @@ using Xunit;
 namespace GeometryUtils.Tests;
 
 /// <summary>
-/// Тесты <see cref="PlanarMath"/> — примитивы, на которых стоят оба контурных алгоритма.
+/// Тесты PlanarMath — примитивы, на которых стоят оба контурных алгоритма.
 /// Здесь особенно важны методы, добавленные последними коммитами:
-/// <see cref="PlanarMath.IsNearSegmentInterior"/> (коммит 8010f209),
-/// <see cref="PlanarMath.SegmentsHaveAlongOverlap"/> (хорды дуг).
+/// PlanarMath.IsNearSegmentInterior (коммит 8010f209),
+/// PlanarMath.SegmentsHaveAlongOverlap (хорды дуг).
 /// </summary>
 public sealed class PlanarMathTests
 {

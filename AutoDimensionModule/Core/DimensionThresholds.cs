@@ -58,7 +58,7 @@ public static class DimensionThresholds
     /// <summary>Единый merge finish-границ сквозь комнаты: max Δperp.</summary>
     public const double FinishBoundaryMergeMm = 300.0;
 
-    /// <summary>Единый merge finish-границ: max gap вдоль оси — шире Δperp, добирает простенки и проёмы; merge идёт до отсева единым фильтром (6.7), видит все сегменты контура.</summary>
+    /// <summary>Единый merge finish-границ: max gap вдоль оси — шире Δperp, добирает простенки и проёмы; merge идёт до отсева единым фильтром (шаг 9), видит все сегменты контура.</summary>
     public const double FinishBoundaryMergeGapMm = 1000.0;
 
     /// <summary>Допуск сопоставления IFC-кривой и BoundarySegment по ElementId.</summary>
@@ -95,9 +95,6 @@ public static class DimensionThresholds
     /// <summary>Поправка к базе для ступени «малое» (площадь < RoomOffsetSmallAreaM2).</summary>
     public const double RoomOffsetSmallMm = -50.0;
 
-    /// <summary>Поправка для ступени «среднее» (площадь от 5 до 10 м² включительно).</summary>
-    public const double RoomOffsetMediumDeltaMm = 0.0;
-
     /// <summary>Поправка к базе для ступени «большое» (площадь > RoomOffsetMediumAreaM2).</summary>
     public const double RoomOffsetLargeMm = 50.0;
 
@@ -116,7 +113,7 @@ public static class DimensionThresholds
     /// <summary>Верхняя граница площади ступени «малое» (исключительно).</summary>
     public const double RoomOffsetSmallAreaM2 = 5.0;
 
-    /// <summary>Порог площади ступени «большое» (ровно 10 м² остаётся в «среднем»); не связано с SmallRoomAreaM2.</summary>
+    /// <summary>Порог площади ступени «большое» (ровно 10 м² — поправка площади 0); не связано с SmallRoomAreaM2.</summary>
     public const double RoomOffsetMediumAreaM2 = 10.0;
 
     /// <summary>База лестницы проб GetRoomAtPoint (×1/×2/×3 = 50/100/150 мм) для inward-нормали.</summary>
@@ -127,32 +124,34 @@ public static class DimensionThresholds
 
     // ── Расчётные функции ──────────────────────────────────────────────────
 
-    /// <summary>Отступ room-линии внутрь: база 500/250 по стороне грани + ровно одна поправка else-if (площадь, затем длина).</summary>
+    /// <summary>Отступ room-линии внутрь: база 500/250 по стороне грани + независимые if-поправки
+    /// площади и длины (каждая сработавшая складывается с базой).</summary>
     public static double ResolveRoomOffsetMm(double roomAreaM2, double faceLengthMm, double inwardNormalX, double inwardNormalY)
     {
         double baseOffsetMm = inwardNormalX > 0 || inwardNormalY < 0 ? RoomOffsetBaseRightOrBelowMm : RoomOffsetBaseLeftOrAboveMm;
 
-        double stepDeltaMm = 0;
+        // Каждая поправка — независимый if (без else-if): срабатывает при своём условии и складывается
+        // с остальными; условия попарно взаимоисключающие — не более одной площади и одной длины (§8.2).
+        double correctionMm = 0;
 
         if (roomAreaM2 < RoomOffsetSmallAreaM2)
         {
-            stepDeltaMm = RoomOffsetSmallMm;
+            correctionMm += RoomOffsetSmallMm;
         }
-        else if (roomAreaM2 > RoomOffsetMediumAreaM2)
+        if (roomAreaM2 > RoomOffsetMediumAreaM2)
         {
-            stepDeltaMm = RoomOffsetLargeMm;
+            correctionMm += RoomOffsetLargeMm;
         }
-
         if (faceLengthMm > RoomOffsetLongLineLengthMm)
         {
-            stepDeltaMm = RoomOffsetLongLineDeltaMm;
+            correctionMm += RoomOffsetLongLineDeltaMm;
         }
-        else if (faceLengthMm < RoomOffsetShortLineLengthMm)
+        if (faceLengthMm < RoomOffsetShortLineLengthMm)
         {
-            stepDeltaMm = RoomOffsetShortLineDeltaMm;
+            correctionMm += RoomOffsetShortLineDeltaMm;
         }
 
-        return baseOffsetMm + stepDeltaMm;
+        return baseOffsetMm + correctionMm;
     }
 
 

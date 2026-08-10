@@ -56,7 +56,6 @@ public static class ParallelLineMerger
         double perpOffset = mid.DotProduct(perpendicular);
 
         return new MergeableLineSegment<T>(
-            segment,
             direction,
             perpendicular,
             alongMin,
@@ -67,7 +66,7 @@ public static class ParallelLineMerger
 
     /// <summary>
     /// Объединяет параллельные отрезки: Δperp ≤ parallelOffsetThresholdMm, разрыв вдоль оси ≤ collinearGapThresholdMm.
-    /// Объединённая линия — по середине между min и max перпендикулярным смещением группы.
+    /// Объединённая группа — общие оси самого длинного члена, perp-offset, взвешенный по длине членов.
     /// </summary>
     public static List<MergedLineGroup<T>> Merge<T>(
         IReadOnlyList<MergeableLineSegment<T>> segments,
@@ -167,20 +166,7 @@ public static class ParallelLineMerger
         return merged;
     }
 
-    /// <summary>
-    /// Строит Line по каноническим координатам. Делегирует в <see cref="CanonicalLineBuilder"/>;
-    /// сохранён как тонкая обёртка, чтобы не ломать существующие вызовы.
-    /// </summary>
-    public static Line BuildSegment(
-        XYZ direction,
-        XYZ perpendicular,
-        double alongMin,
-        double alongMax,
-        double perpOffset,
-        double elevation) =>
-        CanonicalLineBuilder.Build(direction, perpendicular, alongMin, alongMax, perpOffset, elevation);
-
-    /// <summary>sin 5° — допуск параллельности, тот же что в <see cref="VectorHelper.IsParallel"/>.</summary>
+    /// <summary>sin 5° — допуск параллельности, тот же что в VectorHelper.IsParallel.</summary>
     private static readonly double ParallelTolerance = Math.Sin(5.0 * Math.PI / 180.0);
 
     /// <summary>Ортонормированная пара осей сегмента в plain double — считается один раз на сегмент.</summary>
@@ -277,8 +263,6 @@ public static class ParallelLineMerger
         // смещениями игнорировала, сколько на каждом из них материала, и один короткий выброс на
         // границе допуска уводил всю объединённую линию на половину порога от реальной стены.
         double mergedPerpOffset = SegmentMergePredicate.WeightedPerpOffset(projected);
-        double elevation = frame.Segment.GetEndPoint(0).Z;
-        Line mergedSegment = BuildSegment(frame.Direction, frame.Perpendicular, alongMin, alongMax, mergedPerpOffset, elevation);
 
         return new MergedLineGroup<T>(
             frame.Direction,
@@ -286,7 +270,6 @@ public static class ParallelLineMerger
             mergedPerpOffset,
             alongMin,
             alongMax,
-            mergedSegment,
             group.Select(item => item.Payload).ToList());
     }
 

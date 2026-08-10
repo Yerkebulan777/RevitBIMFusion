@@ -11,7 +11,7 @@ public static class WallFaceReferenceHelper
     private const double BehindWallMarginFt = 100.0 / 304.8;
 
     /// <summary>
-    /// Планарная грань, параллельная <paramref name="targetNormal"/>, ближайшая к <paramref name="probePoint"/>.
+    /// Планарная грань, параллельная targetNormal, ближайшая к probePoint.
     /// </summary>
     public static bool TryGetClosestParallelFace(
         Element element,

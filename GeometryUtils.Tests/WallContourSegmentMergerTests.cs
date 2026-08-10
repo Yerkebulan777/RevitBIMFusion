@@ -3,7 +3,7 @@ using Xunit;
 namespace GeometryUtils.Tests;
 
 /// <summary>
-/// Тесты <see cref="WallContourSegmentMerger"/> — слияние коллинеарных осевых участков.
+/// Тесты WallContourSegmentMerger — слияние коллинеарных осевых участков.
 /// Покрывает: коллинеарное слияние, мост через зазор (колонна), отсев по Δperp,
 /// канонизацию встречных направлений, пустой/одиночный ввод.
 /// </summary>

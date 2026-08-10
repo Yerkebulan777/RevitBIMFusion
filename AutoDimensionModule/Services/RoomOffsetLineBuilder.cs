@@ -60,7 +60,7 @@ public static class RoomOffsetLineBuilder
         var canonical = ParallelLineMerger.CreateSegment(finish, roomSideNormal, boundary);
 
         double roomAreaM2 = UnitManager.FootSqToMeterSq(boundary.Room.Area);
-        double faceLengthMm = UnitManager.FootToMm(finish.Length);
+        double faceLengthMm = UnitManager.FootToWholeMm(finish.Length);
         double perpOffset = ResolveOffsetPerpCoord(finish.Evaluate(0.5, true), canonical.Perpendicular, roomAreaM2, faceLengthMm);
 
         var dominant = new BoundarySegmentRef(boundary.Room, boundary.BoundaryElementId, finish);
@@ -73,7 +73,7 @@ public static class RoomOffsetLineBuilder
     }
 
     /// <summary>perpOffset = проекция midpoint finish-грани на inward-нормаль + отступ по таблице (шаг 8.2:
-    /// база по стороне грани + одна else-if поправка площадь/длина, вся таблица — DimensionThresholds.ResolveRoomOffsetMm).
+    /// база по стороне грани + независимые if-поправки площадь/длина, вся таблица — DimensionThresholds.ResolveRoomOffsetMm).
     /// Общая формула для сырой грани (Build) и для пересчёта offset смерженной группы (RoomLineMerger, шаг 9.2).</summary>
     internal static double ResolveOffsetPerpCoord(XYZ finishMid, XYZ inwardNormal, double roomAreaM2, double faceLengthMm)
     {

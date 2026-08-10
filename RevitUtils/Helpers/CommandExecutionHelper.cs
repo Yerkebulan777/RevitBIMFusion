@@ -12,7 +12,7 @@ namespace RevitUtils.Helpers;
 public static class CommandExecutionHelper
 {
     /// <summary>
-    /// Пытается получить <see cref="ILogger{T}"/> для категории.
+    /// Пытается получить ILogger<T> для категории.
     /// Не бросает исключения — логгер опционален (возвращает null при сбое).
     /// </summary>
     public static ILogger<T>? TryGetLogger<T>() where T : class
@@ -28,9 +28,9 @@ public static class CommandExecutionHelper
     }
 
     /// <summary>
-    /// Логирует исключение команды через <see cref="ILogger{T}"/>,
-    /// устанавливает <paramref name="message"/> в <c>ex.Message</c>
-    /// и возвращает <see cref="Result.Failed"/>.
+    /// Логирует исключение команды через ILogger<T>,
+    /// устанавливает message в ex.Message
+    /// и возвращает Result.Failed.
     /// </summary>
     public static Result HandleCommandFailure<T>(Exception ex, ref string message) where T : class
     {

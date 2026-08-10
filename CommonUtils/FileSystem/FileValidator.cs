@@ -8,7 +8,7 @@ namespace CommonUtils.FileSystem;
 public static class FileValidator
 {
     /// <summary>
-    /// Выполняет экспорт (через <c>Action</c>, void) и проверяет создание файла с bounded retry.
+    /// Выполняет экспорт (через Action, void) и проверяет создание файла с bounded retry.
     /// </summary>
     public static bool Verify(Action exportAction, string expectedPath, ILogger logger)
     {

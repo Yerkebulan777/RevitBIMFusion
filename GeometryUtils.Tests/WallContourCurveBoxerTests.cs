@@ -3,7 +3,7 @@ using Xunit;
 namespace GeometryUtils.Tests;
 
 /// <summary>
-/// Тесты <see cref="WallContourCurveBoxer"/>: дуга заменяется описанными прямыми сторонами.
+/// Тесты WallContourCurveBoxer: дуга заменяется описанными прямыми сторонами.
 /// Пороги — боевые из DimensionThresholds (мм).
 /// </summary>
 public sealed class WallContourCurveBoxerTests

@@ -125,7 +125,7 @@ public static class PrintSettingsManager
     }
 
     /// <summary>
-    /// Устанавливает на временные сессионные настройки (<see cref="PrintSetup.InSession"/>).
+    /// Устанавливает на временные сессионные настройки (PrintSetup.InSession).
     /// </summary>
     private static IPrintSetting EnsureInSessionPrintSetting(PrintManager printManager)
     {

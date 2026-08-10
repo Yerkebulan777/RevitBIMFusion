@@ -6,7 +6,7 @@ public readonly record struct PlanarSegment(TopologyPoint Start, TopologyPoint E
 /// <summary>Индекс отрезка в исходном списке и нужен ли разворот Start↔End.</summary>
 public readonly record struct ContiguousSegmentPlacement(int Index, bool Reversed);
 
-/// <summary>Общая 2D-математика на <see cref="TopologyPoint"/>: пересечение отрезков, расстояние до прямой, площадь по shoelace-формуле.</summary>
+/// <summary>Общая 2D-математика на TopologyPoint: пересечение отрезков, расстояние до прямой, площадь по shoelace-формуле.</summary>
 public static class PlanarMath
 {
     /// <summary>Расстояние от точки до бесконечной прямой (направление должно быть нормализовано).</summary>
@@ -35,8 +35,8 @@ public static class PlanarMath
 
     /// <summary>
     /// Пересекаются ли два отрезка (включая коллинеарное перекрытие).
-    /// <paramref name="parallelEpsilon"/> — порог для определения параллельности (векторное произведение направлений);
-    /// <paramref name="tolerance"/> — допуск для проверки принадлежности прямой и перекрытия проекций.
+    /// parallelEpsilon — порог для определения параллельности (векторное произведение направлений);
+    /// tolerance — допуск для проверки принадлежности прямой и перекрытия проекций.
     /// </summary>
     public static bool SegmentsIntersect(
         TopologyPoint leftStart,
@@ -143,8 +143,8 @@ public static class PlanarMath
     }
 
     /// <summary>
-    /// Точка в пределах <paramref name="perpTolerance"/> от прямой отрезка,
-    /// с параметром в полосе [−<paramref name="alongExtension"/>, length + alongExtension]
+    /// Точка в пределах perpTolerance от прямой отрезка,
+    /// с параметром в полосе [−alongExtension, length + alongExtension]
     /// (включая торцы и небольшой вылет вдоль оси).
     /// </summary>
     public static bool IsNearSegmentBand(
@@ -167,7 +167,7 @@ public static class PlanarMath
 
     /// <summary>
     /// Точка в пределах tolerance от внутренности отрезка (не у торцов).
-    /// Устойчивее <see cref="IsPointOnSegmentInterior"/> при зазоре между осями Revit.
+    /// Устойчивее IsPointOnSegmentInterior при зазоре между осями Revit.
     /// </summary>
     public static bool IsNearSegmentInterior(
         TopologyPoint point,
@@ -219,14 +219,14 @@ public static class PlanarMath
     /// <summary>
     /// Упорядочивает отрезки в непрерывную цепочку: попарно сопоставляет ближайшие торцы
     /// (сортировка по расстоянию, каждый торец — не более одной связи), затем обходит связи.
-    /// Связи без ограничения длины — см. <see cref="OrderContiguousComponents"/> с порогом.
+    /// Связи без ограничения длины — см. OrderContiguousComponents с порогом.
     /// </summary>
     public static List<ContiguousSegmentPlacement> OrderContiguousSegments(IReadOnlyList<PlanarSegment> segments) =>
         [.. OrderContiguousComponents(segments).SelectMany(static component => component)];
 
     /// <summary>
-    /// То же сопоставление торцов, что <see cref="OrderContiguousSegments"/>, но отдельный список
-    /// на каждую связную компоненту. <paramref name="maxEndpointGap"/> отсекает пары торцов дальше порога
+    /// То же сопоставление торцов, что OrderContiguousSegments, но отдельный список
+    /// на каждую связную компоненту. maxEndpointGap отсекает пары торцов дальше порога
     /// (без порога — как раньше: все торцы получат пару, даже через весь план).
     /// </summary>
     public static List<List<ContiguousSegmentPlacement>> OrderContiguousComponents(

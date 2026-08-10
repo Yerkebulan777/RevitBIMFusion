@@ -19,7 +19,6 @@ internal static class PerimeterContour
         List<Line> ContourLines,
         List<Line> HangLines,
         int WallCount,
-        int SourceSegmentCount,
         int ColumnAxisInputCount,
         WallContourStats Stats);
 
@@ -108,7 +107,7 @@ internal static class PerimeterContour
             .ToList();
         List<Line> hangLines = ToRevitHangLines(sources, drawableHangs, elevation, shortCurveTolerance, logger);
 
-        return new BuildResult(contourLines, hangLines, wallCount, sources.Count, rawColumnAxisSegments.Count, contour.Stats);
+        return new BuildResult(contourLines, hangLines, wallCount, rawColumnAxisSegments.Count, contour.Stats);
     }
 
     /// <summary>При незамкнутом Close — один TryStitch; успех подменяет Edges/Hangs, сохраняя Dropped/Stats.</summary>

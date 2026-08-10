@@ -22,7 +22,7 @@ public static class RoomBoundaryFilter
 
         foreach (RoomLine line in mergedLines)
         {
-            if (UnitManager.FootToMm(line.AlongMax - line.AlongMin) < DimensionThresholds.MinLengthMmForWeight(line.Weight))
+            if (UnitManager.FootToWholeMm(line.AlongMax - line.AlongMin) < DimensionThresholds.MinLengthMmForWeight(line.Weight))
             {
                 filteredShort++;
                 continue;

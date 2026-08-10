@@ -2,23 +2,23 @@ namespace GeometryUtils;
 
 /// <summary>
 /// Общие геометрические предикаты слияния коллинеарных / почти параллельных отрезков.
-/// Единственное место трёх проверок, ранее дублированных в <c>WallContourSegmentMerger</c>
-/// (GeometryUtils, контур периметра) и <c>ParallelLineMerger</c> (RevitUtils, merge линий помещений).
+/// Единственное место трёх проверок, ранее дублированных в WallContourSegmentMerger
+/// (GeometryUtils, контур периметра) и ParallelLineMerger (RevitUtils, merge линий помещений).
 /// Каждая оболочка сохраняет свою стратегию группировки (якорная / транзитная) и тип вывода —
 /// сюда вынесена только чистая геометрия.
 /// </summary>
 public static class SegmentMergePredicate
 {
     /// <summary>
-    /// Параллельность осей по угловому допуску: |sin угла между направлениями| &lt; <paramref name="parallelTolerance"/>.
+    /// Параллельность осей по угловому допуску: |sin угла между направлениями| &lt; parallelTolerance.
     /// Направления должны быть нормализованы. Допуск передаёт вызывающий: контур ≈ exact (бакетирование),
-    /// merge линий помещений — sin 5° (как <c>VectorHelper.IsParallel</c>).
+    /// merge линий помещений — sin 5° (как VectorHelper.IsParallel).
     /// </summary>
     public static bool AreParallel(TopologyPoint directionA, TopologyPoint directionB, double parallelTolerance) =>
         Math.Abs(directionA.Cross(directionB)) < parallelTolerance;
 
     /// <summary>
-    /// Поперечное смещение в пределах порога: |Δperp| ≤ <paramref name="perpThreshold"/>.
+    /// Поперечное смещение в пределах порога: |Δperp| ≤ perpThreshold.
     /// </summary>
     public static bool WithinPerpGap(double perpOffsetA, double perpOffsetB, double perpThreshold) =>
         Math.Abs(perpOffsetA - perpOffsetB) <= perpThreshold;
@@ -57,8 +57,8 @@ public static class SegmentMergePredicate
     /// Средневзвешенный по длине perp-offset группы: Σ perp·len / Σ len, вес каждого члена не менее 1e-9.
     /// Середина между min/max смещением группы игнорирует, сколько на каждом из них материала — один
     /// короткий выброс на границе допуска утаскивал всю объединённую линию на половину порога от
-    /// реальной стены (см. историю <c>ParallelLineMerger.BuildMergedGroup</c>). Общая реализация для
-    /// него и <c>WallContourSegmentMerger.EmitLayer</c> — раньше каждый считал это по-своему.
+    /// реальной стены (см. историю ParallelLineMerger.BuildMergedGroup). Общая реализация для
+    /// него и WallContourSegmentMerger.EmitLayer — раньше каждый считал это по-своему.
     /// </summary>
     public static double WeightedPerpOffset(IEnumerable<(double PerpOffset, double Length)> members)
     {
@@ -76,7 +76,7 @@ public static class SegmentMergePredicate
     }
 
     /// <summary>
-    /// Отрезки связаны вдоль оси: перекрытие проекций либо зазор ≤ <paramref name="gapThreshold"/>.
+    /// Отрезки связаны вдоль оси: перекрытие проекций либо зазор ≤ gapThreshold.
     /// Каноническая реализация, эквивалентная прежним инлайн-проверкам обоих merger'ов.
     /// </summary>
     public static bool AlongConnected(double alongMinA, double alongMaxA, double alongMinB, double alongMaxB, double gapThreshold)

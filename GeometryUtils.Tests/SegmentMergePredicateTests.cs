@@ -3,9 +3,9 @@ using Xunit;
 namespace GeometryUtils.Tests;
 
 /// <summary>
-/// Тесты <see cref="SegmentMergePredicate"/> — общих предикатов слияния отрезков.
+/// Тесты SegmentMergePredicate — общих предикатов слияния отрезков.
 /// Эти тесты фиксируют семантику, на которую опираются оба merger'а
-/// (<c>WallContourSegmentMerger</c> и <c>ParallelLineMerger</c>); любая правка предиката
+/// (WallContourSegmentMerger и ParallelLineMerger); любая правка предиката
 /// должна проходить здесь, иначе оболочки разойдутся.
 /// </summary>
 public sealed class SegmentMergePredicateTests

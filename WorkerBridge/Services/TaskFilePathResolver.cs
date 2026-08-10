@@ -9,7 +9,7 @@ public static class TaskFilePathResolver
 {
     /// <summary>Environment variable, через которую оркестратор передаёт абсолютный путь к TaskFile.
     /// Revit не поддерживает запуск AddIn-команд через CLI-аргументы, поэтому передача идёт через
-    /// process environment, читается один раз в <c>Application.OnStartup</c> (см. Docs/BimPluginContract.md).</summary>
+    /// process environment, читается один раз в Application.OnStartup (см. Docs/BimPluginContract.md).</summary>
     public const string TaskFileEnvVar = "REVITBIMFUSION_TASK_FILE";
 
     /// <summary>Пробует определить путь к файлу задачи.</summary>

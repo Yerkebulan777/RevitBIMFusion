@@ -385,9 +385,9 @@ public sealed class GridFloodFill
     }
 
     /// <summary>
-    /// Участки оси [From, To] параметра вдоль неё, на которых сторона <paramref name="sideSign"/>
+    /// Участки оси [From, To] параметра вдоль неё, на которых сторона sideSign
     /// (+1 = plus/лево, −1 = minus/право, 0 = любая сторона / union) выходит в наружную область.
-    /// Тот же дискретный обход проб, что <see cref="MeasureOutsideLength"/> (cell-шаг, <see cref="ProbeOffset"/>),
+    /// Тот же дискретный обход проб, что MeasureOutsideLength (cell-шаг, ProbeOffset),
     /// но вместо скалярной суммы возвращает интервалы — чтобы контур получал не полную ось стены
     /// (которая может пересекать здание), а только её наружные подсегменты.
     /// </summary>
@@ -428,24 +428,6 @@ public sealed class GridFloodFill
         }
 
         return OutsideIntervalMerge.FromRuns(outside, length);
-    }
-
-    /// <summary>Голосование за сторону «снаружи» для стены; не-прямая ось → 0 (fallback у вызывающего).</summary>
-    public int VoteOutsideSide(Wall wall, XYZ side) =>
-        wall.Location is LocationCurve { Curve: Line axis }
-            ? VoteOutsideSide(axis, wall.Width * 0.5, side)
-            : 0;
-
-    /// <summary>Голосование за сторону «снаружи»: +1 за пробу вдоль side, попавшую наружу, −1 за противоположную, 0 — обе стороны внутри.</summary>
-    private int VoteOutsideSide(Line axis, double halfWidthFt, XYZ side)
-    {
-        (int plus, int minus, int _) = CountOutsideSamples(
-            axis.GetEndPoint(0),
-            axis.GetEndPoint(1),
-            halfWidthFt,
-            side,
-            axis.Length);
-        return plus - minus;
     }
 
     private (int Plus, int Minus, int Samples) CountOutsideSamples(

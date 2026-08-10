@@ -6,8 +6,8 @@ namespace GeometryUtils;
 /// </summary>
 public static class WallContourSegmentMerger
 {
-    /// <param name="maxPerpendicularGap">Max |Δperp| от опорного сегмента слоя.</param>
-    /// <param name="maxAxialGap">Max зазор проекций вдоль оси (мост через колонну).</param>
+    /// maxPerpendicularGap — max |Δperp| от опорного сегмента слоя; maxAxialGap — max зазор проекций
+    /// вдоль оси (мост через колонну).
     public static IReadOnlyList<WallContourSourceSegment> MergeCollinearOverlapping(
         IReadOnlyList<WallContourSourceSegment> segments,
         double maxPerpendicularGap,

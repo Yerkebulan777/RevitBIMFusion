@@ -10,7 +10,7 @@ public static class PlanDebugLineHelper
 
     /// <summary>
     /// Цвет цепочек, слитых cross-room merge: нейтральный серый (saturation 0) — не пересекается
-    /// ни с радужной палитрой <see cref="GetRoomColor"/> (saturation ≥ <see cref="SaturationMin"/>),
+    /// ни с радужной палитрой GetRoomColor (saturation ≥ SaturationMin),
     /// ни с красной зоной периметра.
     /// </summary>
     public static readonly Color MergedRoomColor = new(128, 128, 128);
@@ -77,7 +77,7 @@ public static class PlanDebugLineHelper
 
 
     /// <summary>Удаляет отладочные линии прежнего запуска на этом виде — только помеченные
-    /// <see cref="DebugLineStyleName"/>, пользовательские detail-линии не трогает.
+    /// DebugLineStyleName, пользовательские detail-линии не трогает.
     /// Требует открытой транзакции.</summary>
     public static int RemovePreviousDebugLines(Document doc, View view, ILogger? logger = null)
     {

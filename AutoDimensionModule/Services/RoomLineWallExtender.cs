@@ -8,7 +8,7 @@ using RevitUtils.Helpers;
 namespace AutoDimensionModule.Services;
 
 /// <summary>Между отсевом (шаг 9) и отрисовкой (шаг 10): конец линии продлевается до ближней грани
-/// первой перпендикулярной стены, иначе — запас <see cref="DimensionThresholds.EndpointGapMm"/>.
+/// первой перпендикулярной стены, иначе — запас DimensionThresholds.EndpointGapMm.
 /// Идёт строго после отсева: пороги длины (9.3) и сравнение дублей shared (9.4) должны судить
 /// фактическую длину грани, а не дотянутую до стены.</summary>
 public static class RoomLineWallExtender

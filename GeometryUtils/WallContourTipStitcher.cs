@@ -10,9 +10,9 @@ public static class WallContourTipStitcher
     private const double ParallelEpsilon = 1e-9;
 
     /// <summary>
-    /// Строит одно замкнутое кольцо от оси из <paramref name="preferredStartSourceIds"/>.
-    /// Участки дальше <paramref name="maxExtension"/> от текущей цепи игнорируются (не стартуют новое кольцо).
-    /// Кандидат: tip↔tip или пересечение supporting lines в ±ray при <paramref name="minTurnSin"/>.
+    /// Строит одно замкнутое кольцо от оси из preferredStartSourceIds.
+    /// Участки дальше maxExtension от текущей цепи игнорируются (не стартуют новое кольцо).
+    /// Кандидат: tip↔tip или пересечение supporting lines в ±ray при minTurnSin.
     /// </summary>
     public static WallContourBuildResult? TryStitch(
         IReadOnlyList<WallContourSourceSegment> segments,

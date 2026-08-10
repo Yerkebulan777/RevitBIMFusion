@@ -9,15 +9,13 @@ public static class WallContourRayCloser
     private const double ParallelEpsilon = 1e-9;
 
     /// <summary>
-    /// Собрать валидные стороны контура (оба угла найдены). Висящие участки в <see cref="WallContourBuildResult.Edges"/> не входят.
+    /// Собрать валидные стороны контура (оба угла найдены). Висящие участки в WallContourBuildResult.Edges не входят.
+    /// segments — слитые коллинеарные осевые участки; maxExtension — допуск удлинения/обрезки до точки
+    /// пересечения; naturalGap — продление ≤ порога считается natural в статистике; tolerance — допуск
+    /// нулевой длины; minTurnSin — мин. |sin| угла между соседями, |sin| ≥ порога → поворот в [30°, 150°]
+    /// при 0.5; maxParallelStubSin — max |sin| для отсечения короткого параллельного stub (тесселяция дуги);
+    /// maxParallelStubPerp — max |Δperp| до более длинной почти параллельной оси.
     /// </summary>
-    /// <param name="segments">Слитые коллинеарные осевые участки.</param>
-    /// <param name="maxExtension">Допуск удлинения/обрезки до точки пересечения.</param>
-    /// <param name="naturalGap">Продление ≤ порога считается natural в статистике.</param>
-    /// <param name="tolerance">Допуск нулевой длины.</param>
-    /// <param name="minTurnSin">Мин. |sin| угла между соседями; |sin| ≥ порога → поворот в [30°, 150°] при 0.5.</param>
-    /// <param name="maxParallelStubSin">Max |sin| для отсечения короткого параллельного stub (тесселяция дуги).</param>
-    /// <param name="maxParallelStubPerp">Max |Δperp| до более длинной почти параллельной оси.</param>
     public static WallContourBuildResult Close(
         IReadOnlyList<WallContourSourceSegment> segments,
         double maxExtension,
@@ -185,12 +183,10 @@ public static class WallContourRayCloser
     /// <summary>
     /// Жадный tip↔tip bridge для пар висящих tip в пределах maxExtension, где line-intersection не закрыл угол.
     /// Пара допустима только если оба tip ещё без угла (null startParam/endParam).
-    /// </summary>
-    /// <param name="coincidentTip">
-    /// Зазор, при котором торцы считаются совпавшими. Такая пара мостится и при повороте меньше
-    /// minTurnSin: пологий излом (касательная сторона дуги ↔ примыкающая стена) — вершина контура,
+    /// coincidentTip — зазор, при котором торцы считаются совпавшими. Такая пара мостится и при повороте
+    /// меньше minTurnSin: пологий излом (касательная сторона дуги ↔ примыкающая стена) — вершина контура,
     /// а не разрыв фасада. Merge её не берёт (оси не коллинеарны), conjugacy — тоже (почти параллельны).
-    /// </param>
+    /// </summary>
     private static CornerParams BridgeHangTips(
         IReadOnlyList<OrientedSegment> segments,
         CornerParams corners,
@@ -464,7 +460,7 @@ public static class WallContourRayCloser
 
     /// <summary>
     /// Торец лежит у start/end чужой оси в пределах tolerance (L-сосед торец-в-торец).
-    /// <paramref name="alongEndpointTolerance"/> &gt; 0: помимо евклидова расстояния ≤ tolerance,
+    /// alongEndpointTolerance &gt; 0: помимо евклидова расстояния ≤ tolerance,
     /// проекция tip на ось other должна быть у matched торца в пределах alongEndpointTolerance
     /// (|param| у Start, |param − length| у End).
     /// Исключает «мимо торца хоста» и ложный L «рядом со Start, но проекция в середине».
@@ -512,7 +508,7 @@ public static class WallContourRayCloser
 
     /// <summary>
     /// Шпора внутрь: T у строгой внутренности чужой оси + второй торец без L-соседа.
-    /// Удаляется до conjugacy. Кейс tip у торца хоста (колонна) — в <see cref="ReclassifyInteriorHangSpurs"/>.
+    /// Удаляется до conjugacy. Кейс tip у торца хоста (колонна) — в ReclassifyInteriorHangSpurs.
     /// </summary>
     private static (List<OrientedSegment> Kept, List<WallContourDroppedInfo> Dropped) DropInteriorSpurs(
         IReadOnlyList<OrientedSegment> segments,
@@ -569,7 +565,7 @@ public static class WallContourRayCloser
     /// Hang: tip у чужой оси (полоса сегмента) или Δperp ≤ порог до непараллельной прямой,
     /// и второй торец без L → spur (колонна 5214437: tip «мимо» торца хоста, DistanceToLine ≈ порог).
     /// Фасадный разрыв, где второй торец у соседа, остаётся Hang.
-    /// L второго торца: анизотропно (ray / naturalGap), как в <see cref="DropInteriorSpurs"/>.
+    /// L второго торца: анизотропно (ray / naturalGap), как в DropInteriorSpurs.
     /// </summary>
     private static (List<WallContourHangInfo> Hangs, List<WallContourDroppedInfo> Dropped)
         ReclassifyInteriorHangSpurs(

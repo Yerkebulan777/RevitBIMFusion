@@ -1,7 +1,7 @@
 namespace GeometryUtils;
 
 /// <summary>
-/// Объединяет подряд идущие <c>true</c>-пробы в интервалы параметра оси [0, <paramref name="length"/>].
+/// Объединяет подряд идущие true-пробы в интервалы параметра оси [0, length].
 /// Чистая геометрия без Revit-зависимости: дискретный обход проб (cell-шаг flood) → непрерывные
 /// отрезки оси, на которых подтверждена «наружность». Применяется в PerimeterElementFinder, чтобы
 /// отдавать в контур не полную ось стены (которая может пересекать здание), а только её наружные участки.
@@ -9,12 +9,12 @@ namespace GeometryUtils;
 public static class OutsideIntervalMerge
 {
     /// <summary>
-    /// Каждая проба <paramref name="samples"/>[i] представляет отрезок оси длиной <c>length/samples.Length</c>:
-    /// параметр <c>i * length/n</c> … <c>(i+1) * length/n</c>. Подряд идущие <c>true</c> сливаются в один интервал.
+    /// Каждая проба samples[i] представляет отрезок оси длиной length/samples.Length:
+    /// параметр i * length/n … (i+1) * length/n. Подряд идущие true сливаются в один интервал.
+    /// samples — булевы пробы вдоль оси (true = «снаружи»); length — полная длина оси, каждая проба
+    /// покрывает length/n. Результат — список полуоткрытых интервалов [From, To] параметра вдоль оси;
+    /// пусто, если проб нет или все false.
     /// </summary>
-    /// <param name="samples">Булевы пробы вдоль оси (true = «снаружи»).</param>
-    /// <param name="length">Полная длина оси; каждая проба покрывает <c>length/n</c>.</param>
-    /// <returns>Список полуоткрытых интервалов [From, To] параметра вдоль оси; пусто, если проб нет или все false.</returns>
     public static IReadOnlyList<(double From, double To)> FromRuns(bool[] samples, double length)
     {
         var intervals = new List<(double From, double To)>();

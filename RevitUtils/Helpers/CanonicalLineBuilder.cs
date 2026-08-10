@@ -3,25 +3,22 @@ using Autodesk.Revit.DB;
 namespace RevitUtils.Helpers;
 
 /// <summary>
-/// Сборка Revit <see cref="Line"/> из канонических координат оси (direction + перпендикуляр + along-проекции).
-/// Единственное место формулы <c>(direction × along) + (perpendicular × perpOffset) + (BasisZ × elevation)</c>
-/// и защиты от нулевой длины. Ранее дублировалась в <c>ParallelLineMerger.BuildSegment</c>,
-/// <c>RoomOffsetLineBuilder.BuildOffsetLine</c>, <c>RoomDimensionService.TryBuildDimensionLine</c>.
+/// Сборка Revit Line из канонических координат оси (direction + перпендикуляр + along-проекции).
+/// Единственное место формулы (direction × along) + (perpendicular × perpOffset) + (BasisZ × elevation)
+/// и защиты от нулевой длины. Ранее дублировалась в ParallelLineMerger.BuildSegment,
+/// RoomOffsetLineBuilder.BuildOffsetLine, RoomDimensionService.TryBuildDimensionLine.
 /// </summary>
 public static class CanonicalLineBuilder
 {
     /// <summary>
-    /// Строит <see cref="Line"/> по каноническим координатам плоскости XY.
-    /// Точки: <c>direction × along + perpendicular × perpOffset + BasisZ × elevation</c>.
+    /// Строит Line по каноническим координатам плоскости XY.
+    /// Точки: direction × along + perpendicular × perpOffset + BasisZ × elevation.
     /// Если start ≈ end (нулевая длина), возвращается вырожденный отрезок длиной в direction,
     /// чтобы пройти валидаторы Revit (ShortCurveTolerance и т.п.).
+    /// direction — единичный вектор вдоль оси (XY); perpendicular — единичный вектор поперёк оси (XY),
+    /// знак = сторона смещения; alongMin/alongMax — проекции начала/конца на direction;
+    /// perpOffset — смещение по perpendicular (мм → футы у вызывающего); elevation — Z-отметка (план).
     /// </summary>
-    /// <param name="direction">Единичный вектор вдоль оси (XY).</param>
-    /// <param name="perpendicular">Единичный вектор поперёк оси (XY), знак = сторона смещения.</param>
-    /// <param name="alongMin">Проекция начала на direction.</param>
-    /// <param name="alongMax">Проекция конца на direction.</param>
-    /// <param name="perpOffset">Смещение по perpendicular (мм → футы у вызывающего).</param>
-    /// <param name="elevation">Z-отметка (план); по умолчанию 0.</param>
     public static Line Build(XYZ direction, XYZ perpendicular, double alongMin, double alongMax, double perpOffset, double elevation = 0)
     {
         XYZ basisZ = XYZ.BasisZ * elevation;

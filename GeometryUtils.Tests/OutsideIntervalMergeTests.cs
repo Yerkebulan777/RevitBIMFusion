@@ -3,7 +3,7 @@ using Xunit;
 namespace GeometryUtils.Tests;
 
 /// <summary>
-/// Тесты <see cref="OutsideIntervalMerge"/> — локализация наружных участков оси по дискретным
+/// Тесты OutsideIntervalMerge — локализация наружных участков оси по дискретным
 /// пробам flood. Каждая проба покрывает отрезок длины length/n; подряд идущие true сливаются в интервал.
 /// </summary>
 public sealed class OutsideIntervalMergeTests
