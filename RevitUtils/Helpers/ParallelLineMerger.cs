@@ -259,8 +259,7 @@ public static class ParallelLineMerger
 
         double alongMin = double.PositiveInfinity;
         double alongMax = double.NegativeInfinity;
-        double weightedPerp = 0;
-        double totalWeight = 0;
+        var projected = new List<(double PerpOffset, double Length)>(group.Count);
 
         foreach (MergeableLineSegment<T> item in group)
         {
@@ -268,17 +267,13 @@ public static class ParallelLineMerger
 
             alongMin = Math.Min(alongMin, itemMin);
             alongMax = Math.Max(alongMax, itemMax);
-
-            // Взвешивание по длине: середина между крайними смещениями игнорировала, сколько на
-            // каждом из них материала, и один короткий выброс на границе допуска уводил всю
-            // объединённую линию на половину порога от реальной стены.
-            double weight = Math.Max(itemMax - itemMin, 1e-9);
-
-            weightedPerp += itemPerp * weight;
-            totalWeight += weight;
+            projected.Add((itemPerp, itemMax - itemMin));
         }
 
-        double mergedPerpOffset = weightedPerp / totalWeight;
+        // Взвешивание по длине (SegmentMergePredicate.WeightedPerpOffset): середина между крайними
+        // смещениями игнорировала, сколько на каждом из них материала, и один короткий выброс на
+        // границе допуска уводил всю объединённую линию на половину порога от реальной стены.
+        double mergedPerpOffset = SegmentMergePredicate.WeightedPerpOffset(projected);
         double elevation = frame.Segment.GetEndPoint(0).Z;
         Line mergedSegment = BuildSegment(frame.Direction, frame.Perpendicular, alongMin, alongMax, mergedPerpOffset, elevation);
 

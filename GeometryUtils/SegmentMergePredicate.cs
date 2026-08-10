@@ -54,6 +54,28 @@ public static class SegmentMergePredicate
     }
 
     /// <summary>
+    /// Средневзвешенный по длине perp-offset группы: Σ perp·len / Σ len, вес каждого члена не менее 1e-9.
+    /// Середина между min/max смещением группы игнорирует, сколько на каждом из них материала — один
+    /// короткий выброс на границе допуска утаскивал всю объединённую линию на половину порога от
+    /// реальной стены (см. историю <c>ParallelLineMerger.BuildMergedGroup</c>). Общая реализация для
+    /// него и <c>WallContourSegmentMerger.EmitLayer</c> — раньше каждый считал это по-своему.
+    /// </summary>
+    public static double WeightedPerpOffset(IEnumerable<(double PerpOffset, double Length)> members)
+    {
+        double weightedSum = 0;
+        double totalWeight = 0;
+
+        foreach ((double perpOffset, double length) in members)
+        {
+            double weight = Math.Max(length, 1e-9);
+            weightedSum += perpOffset * weight;
+            totalWeight += weight;
+        }
+
+        return weightedSum / totalWeight;
+    }
+
+    /// <summary>
     /// Отрезки связаны вдоль оси: перекрытие проекций либо зазор ≤ <paramref name="gapThreshold"/>.
     /// Каноническая реализация, эквивалентная прежним инлайн-проверкам обоих merger'ов.
     /// </summary>

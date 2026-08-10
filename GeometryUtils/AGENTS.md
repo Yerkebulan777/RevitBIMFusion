@@ -16,7 +16,7 @@
 | `WallContourTipStitcher.cs` | Fallback: facade-extend (чёрные прямые) + tip↔tip / пересечение в ±ray → кольцо |
 | `PlanarMath.cs` | Общая 2D-математика: пересечение, расстояние до прямой, shoelace, полоса вдоль оси, near-endpoint, interior/near-interior on-segment, упорядочивание цепочки/`OrderContiguousComponents` по ближайшим торцам |
 | `OutsideIntervalMerge.cs` | Дискретные наружные интервалы оси: cell-пробы flood → непрерывные [From, To] — режут ось стены на наружные участки (шаг 1) |
-| `SegmentMergePredicate.cs` | Общие предикаты merge коллинеарных/почти параллельных: `AreParallel`, `WithinPerpGap`, `AlongConnected` — единое место для `WallContourSegmentMerger` и `ParallelLineMerger` (RevitUtils) |
+| `SegmentMergePredicate.cs` | Общие предикаты merge коллинеарных/почти параллельных: `AreParallel`, `WithinPerpGap`, `AlongConnected`, `WeightedPerpOffset` (`Σ perp·len / Σ len` — итоговый perp-offset слитой группы) — единое место для `WallContourSegmentMerger` и `ParallelLineMerger` (RevitUtils) |
 
 ## Dependents
 
