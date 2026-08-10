@@ -6,18 +6,19 @@ using System.Text;
 namespace ExportModule.Services;
 
 /// <summary>Результат пакетного экспорта листов.</summary>
-public sealed record SheetExportBatchResult(int TotalCount, bool IsFailed, StringBuilder Errors, int ErrorCount);
+public sealed record SheetExportBatchResult(int TotalCount, int SuccessCount, bool IsFailed, StringBuilder Errors, int ErrorCount);
 
 /// <summary>
 /// Пакетный экспорт листов.
 /// </summary>
 public sealed class SheetExportService(ILogger<SheetExportService> logger)
 {
-    /// <summary>Экспортирует листы и собирает ошибки.</summary>
+    /// <summary>Экспортирует листы и собирает ошибки. При первой ошибке — прерывание (нет частичного успеха).</summary>
     public SheetExportBatchResult ExportSheets(IReadOnlyCollection<SheetModel> sheets, Func<SheetModel, bool> exportSheet)
     {
         bool isFailed = false;
         int total = sheets.Count;
+        int successCount = 0;
         var errors = new StringBuilder();
         int errorCount = 0;
 
@@ -32,6 +33,8 @@ public sealed class SheetExportService(ILogger<SheetExportService> logger)
                     isFailed = true;
                     break;
                 }
+
+                successCount++;
             }
             catch (Exception ex)
             {
@@ -42,7 +45,7 @@ public sealed class SheetExportService(ILogger<SheetExportService> logger)
             }
         }
 
-        return new SheetExportBatchResult(total, isFailed, errors, errorCount);
+        return new SheetExportBatchResult(total, successCount, isFailed, errors, errorCount);
     }
 
 

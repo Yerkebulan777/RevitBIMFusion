@@ -42,7 +42,11 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
             {
                 foreach (SheetFormatGroup group in groups)
                 {
-                    PrintFormatGroup(uidoc, printer.VirtualPrinterName, group, tempDir, errors, ref errorCount, request.IsColorEnabled);
+                    // Первая ошибка группы — конец выполнения: остальные группы не печатаем, merge не вызываем.
+                    if (!TryPrintFormatGroup(uidoc, printer.VirtualPrinterName, group, tempDir, errors, ref errorCount, request.IsColorEnabled))
+                    {
+                        break;
+                    }
                 }
 
                 var printed = sheets.Where(s => s.TempFilePath is not null).ToList();
@@ -50,16 +54,14 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
                 if (printed.Count == 0)
                 {
                     return ExportResult.Failure(
-                        $"Сбой печати PDF — не напечатан ни один лист из {sheets.Count}. "
-                        + FormatErrors(errors, errorCount, "Все группы печати завершились с ошибкой"));
+                        BuildIncompletePrintMessage(0, sheets.Count, sheets, errors, errorCount, nonePrinted: true));
                 }
 
                 // Инвариант контракта: нет частичного успеха — merge только при полном наборе листов.
                 if (printed.Count != sheets.Count)
                 {
                     return ExportResult.Failure(
-                        $"Сбой печати PDF — напечатано {printed.Count} из {sheets.Count}. "
-                        + FormatErrors(errors, errorCount, "Не все листы напечатаны"));
+                        BuildIncompletePrintMessage(printed.Count, sheets.Count, sheets, errors, errorCount, nonePrinted: false));
                 }
 
                 List<SheetModel> ordered = SheetModelHelper.OrderByBrowser(uidoc.Document, printed);
@@ -97,24 +99,26 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
     }
 
 
-    private void PrintFormatGroup(UIDocument uidoc, string printerName, SheetFormatGroup group, string tempPath, StringBuilder errors, ref int errorCount, bool isColorEnabled)
+    private bool TryPrintFormatGroup(UIDocument uidoc, string printerName, SheetFormatGroup group, string tempPath, StringBuilder errors, ref int errorCount, bool isColorEnabled)
     {
-        if (manager.GetOrCreatePaperSize(printerName, group, out SysPaperSize? paperSize))
+        if (!manager.GetOrCreatePaperSize(printerName, group, out SysPaperSize? paperSize))
         {
-            PrintSettingsManager.SetupPrintSetting(uidoc.Document, group.Orientation, paperSize!, printerName, isColorEnabled);
-
-            SheetExportBatchResult result = service.ExportSheets(group.Sheets, sheet => TryPrintSingleSheet(sheet, uidoc, tempPath));
-
-            if (result.IsFailed)
-            {
-                AppendError(errors, ref errorCount, "Format {0}: {1} error(s): {2}", group.Format.Name, result.ErrorCount, result.Errors);
-            }
-
-            return;
+            AppendError(errors, ref errorCount, "Format {0}: paper size unavailable.", group.Format.Name);
+            logger.LogWarning("Format {Format}: paper size unavailable", group.Format.Name);
+            return false;
         }
 
-        AppendError(errors, ref errorCount, "Format {0}: paper size unavailable.", group.Format.Name);
-        logger.LogWarning("Format {Format}: paper size unavailable", group.Format.Name);
+        PrintSettingsManager.SetupPrintSetting(uidoc.Document, group.Orientation, paperSize!, printerName, isColorEnabled);
+
+        SheetExportBatchResult result = service.ExportSheets(group.Sheets, sheet => TryPrintSingleSheet(sheet, uidoc, tempPath));
+
+        if (!result.IsFailed)
+        {
+            return true;
+        }
+
+        AppendError(errors, ref errorCount, "Format {0}: {1} error(s): {2}", group.Format.Name, result.ErrorCount, result.Errors);
+        return false;
     }
 
 
@@ -179,6 +183,48 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
 
     private static string FormatErrors(StringBuilder errors, int errorCount, string summary) =>
         errorCount == 0 ? summary : summary + Environment.NewLine + errors;
+
+
+    /// <summary>Сообщение при printed &lt; valid: почему меньше и какие листы не напечатаны (без merge).</summary>
+    private static string BuildIncompletePrintMessage(
+        int printedCount,
+        int validCount,
+        IReadOnlyCollection<SheetModel> sheets,
+        StringBuilder errors,
+        int errorCount,
+        bool nonePrinted)
+    {
+        string summary = nonePrinted
+            ? $"Сбой печати PDF — не напечатан ни один лист из {validCount} валидных."
+            : $"Сбой печати PDF — напечатано {printedCount} из {validCount} валидных листов (merge не выполняется).";
+
+        string missing = FormatMissingSheetNumbers(sheets);
+        if (!string.IsNullOrEmpty(missing))
+        {
+            summary += " Не напечатаны: " + missing + ".";
+        }
+
+        return FormatErrors(errors, errorCount, summary);
+    }
+
+
+    private static string FormatMissingSheetNumbers(IReadOnlyCollection<SheetModel> sheets)
+    {
+        const int maxListed = 30;
+
+        List<string> missing = [.. sheets.Where(s => s.TempFilePath is null).Select(s => s.SheetNumber)];
+        if (missing.Count == 0)
+        {
+            return string.Empty;
+        }
+
+        if (missing.Count <= maxListed)
+        {
+            return string.Join(", ", missing);
+        }
+
+        return string.Join(", ", missing.Take(maxListed)) + $" и ещё {missing.Count - maxListed}";
+    }
 
 
     private void LogMergeOrder(IReadOnlyList<SheetModel> ordered)

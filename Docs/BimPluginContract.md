@@ -36,7 +36,7 @@ Worker создаёт файл в `TaskDirectory` до запуска Revit. С�
 | `resultFilePath` | string | да | Куда записать ResultFile. AddIn не вычисляет путь |
 | `options` | element | нет | Зарезервировано, сейчас пусто |
 
-**Инвариант:** нет частичного успеха — первая ошибка → `failed`, экспорт прерывается (`SheetExportService`).
+**Инвариант:** нет частичного успеха — первая ошибка → `failed`, экспорт прерывается (`SheetExportService`). PDF/DWG: `printed/exported < valid` → `failed` до merge/переноса файлов; в `errorMessage` — сколько валидных, сколько готово и почему не хватает.
 
 ## ResultFile
 

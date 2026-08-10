@@ -20,7 +20,7 @@ Preflight: valid doc, sheets (PDF/DWG). PDF printer — at execution via `Virtua
 | IFC | `IfcExportProcessor` | `07_IFC/{RevitFileName}.ifc` |
 | DATA | `DataExportProcessor` | `08_DATA/{RevitFileName}.md` |
 
-PDF/DWG: temp dir first → move on full success (`SheetExportService` stops on first error). `IsFreshOutputAvailable` skips re-export if output newer than RVT (≤30 days).
+PDF/DWG: temp dir first → move/merge on full success only. `SheetExportService` stops on first sheet error; PDF also stops remaining format groups. Incomplete (`printed/exported != valid`) → `failed` with list of missing sheets / reasons — **merge и MoveFiles не выполняются**. `IsFreshOutputAvailable` skips re-export if output newer than RVT (≤30 days).
 
 ## PDF essentials
 
@@ -28,7 +28,8 @@ PDF/DWG: temp dir first → move on full success (`SheetExportService` stops on 
 - Pre-print: refresh viewport views → activate sheet → `TryPrepareSheetLayout` (hide) → один `Regenerate` → `TryZoomToRectangle` / `TryZoomSheetNative` → delete target if exists → `SubmitPrint`
 - Temp PDF dir: `{Temp}/{RevitFileName}-{Printer}-{Guid}` (уникален на запуск; иначе leftover → Revit `The files already exist!`)
 - Merge: `PdfFilesMerger` (закладки по **номеру листа**); порядок — Project Browser; перед слиянием лог `PDF merge [i/n]: Sheet {номер}, {viewportCount} viewport(s)`; raster quality `Medium`
-- Incomplete print (`printed != total`) → failure **до** merge (нет частичного PDF)
+- Incomplete print (`printed != total`) → failure **до** merge с текстом «напечатано X из Y валидных» + список ненапечатанных + причины; остальные форматные группы не печатаются
+- DWG: incomplete (`exported != valid`) → failure **до** MoveFiles с текстом «экспортировано X из Y валидных» + причины
 - `TempFilePath` выставляется только после успешного `VerifyFileWithRetry`
 - `AssemblyResolver` резолвит `itextsharp` / зависимости из папки add-in (Revit LoadFrom)
 - Идентификация листа в экспорте/логах — **только `SheetNumber`** (имя не используется в файлах, закладках, ошибках)
