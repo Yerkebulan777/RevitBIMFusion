@@ -217,14 +217,8 @@ public static class RoomBoundaryFilter
             }
         }
 
-        IReadOnlyList<Room> rooms =
-        [
-            .. survivors
-                .Select(static segment => segment.Room)
-                .GroupBy(static room => room.Id)
-                .Select(static grouped => grouped.First())
-                .OrderBy(room => room.Id == dominant.Room.Id ? 0 : 1),
-        ];
+        IReadOnlyList<Room> rooms = RoomLine.DedupeRoomsDominantFirst(
+            survivors.Select(static segment => segment.Room), dominant.Room.Id);
 
         return line with
         {

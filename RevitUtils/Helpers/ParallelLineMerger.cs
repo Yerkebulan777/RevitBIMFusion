@@ -110,6 +110,13 @@ public static class ParallelLineMerger
         for (int left = 0; left < segments.Count; left++)
         {
             int rootLeft = Find(parent, left);
+            MergeableLineSegment<T> leftSegment = segments[left];
+
+            // left фиксирован на весь внутренний проход — его TopologyPoint считаем один раз,
+            // а не заново на каждой из (n − left) пар (CanMerge раньше пересчитывал его дважды
+            // за вызов: в AreParallel и в ProjectInto).
+            TopologyPoint leftDirection = ToTopologyPoint(leftSegment.Direction);
+            TopologyPoint leftPerpendicular = ToTopologyPoint(leftSegment.Perpendicular);
 
             for (int right = left + 1; right < segments.Count; right++)
             {
@@ -120,7 +127,9 @@ public static class ParallelLineMerger
                 }
 
                 if (CanMerge(
-                        segments[left],
+                        leftSegment,
+                        leftDirection,
+                        leftPerpendicular,
                         segments[right],
                         parallelOffsetThreshold,
                         collinearGapThreshold,
@@ -174,14 +183,20 @@ public static class ParallelLineMerger
 
     private static bool CanMerge<T>(
         MergeableLineSegment<T> left,
+        TopologyPoint leftDirection,
+        TopologyPoint leftPerpendicular,
         MergeableLineSegment<T> right,
         double parallelOffsetThreshold,
         double collinearGapThreshold,
         Func<MergeableLineSegment<T>, MergeableLineSegment<T>, bool>? canMergeExtra)
     {
-        // Геометрические предикаты — общие с контурным merger'ом (GeometryUtils.SegmentMergePredicate);
-        // XYZ → TopologyPoint через адаптер (направления нормализованы у всех вызывающих).
-        if (!SegmentMergePredicate.AreParallel(ToTopologyPoint(left.Direction), ToTopologyPoint(right.Direction), ParallelTolerance))
+        // right — на внутреннем цикле, свой на каждую пару; leftDirection/leftPerpendicular уже
+        // посчитаны один раз на весь проход по right (см. Merge). rightDirection считаем один раз
+        // за вызов и переиспользуем в AreParallel и в ProjectInto — раньше пересчитывался дважды.
+        TopologyPoint rightDirection = ToTopologyPoint(right.Direction);
+
+        // Геометрические предикаты — общие с контурным merger'ом (GeometryUtils.SegmentMergePredicate).
+        if (!SegmentMergePredicate.AreParallel(leftDirection, rightDirection, ParallelTolerance))
         {
             return false;
         }
@@ -200,7 +215,9 @@ public static class ParallelLineMerger
         // расстояния, а координаты, отсчитанные каждая по СВОЕЙ оси. При расхождении осей на угол ε
         // разность содержит слагаемое |удаление от начала координат| × ε — на модели в 100 м от
         // origin и ε = 1° это 1.7 м фиктивного зазора при бюджете 300 мм, и merge не состоится.
-        (double alongMin, double alongMax, double perpOffset) = ProjectInto(left, right);
+        (double alongMin, double alongMax, double perpOffset) = SegmentMergePredicate.ProjectInto(
+            leftDirection, leftPerpendicular, rightDirection, ToTopologyPoint(right.Perpendicular),
+            right.AlongMin, right.AlongMax, right.PerpOffset);
 
         return SegmentMergePredicate.WithinPerpGap(left.PerpOffset, perpOffset, parallelOffsetThreshold)
             && SegmentMergePredicate.AlongConnected(left.AlongMin, left.AlongMax, alongMin, alongMax, collinearGapThreshold)
@@ -208,7 +225,9 @@ public static class ParallelLineMerger
     }
 
     /// <summary>Координаты <paramref name="item"/> в базисе <paramref name="frame"/> —
-    /// адаптер к <see cref="SegmentMergePredicate.ProjectInto"/> (там же обоснование и предусловие).</summary>
+    /// адаптер к <see cref="SegmentMergePredicate.ProjectInto"/> (там же обоснование и предусловие).
+    /// Вызывается по одному разу на член группы (BuildMergedGroup) — хоть left/right в CanMerge
+    /// хоть здесь, хоть один вызов не оправдывает раздельное хранение TopologyPoint по месту.</summary>
     private static (double AlongMin, double AlongMax, double PerpOffset) ProjectInto<T>(
         MergeableLineSegment<T> frame,
         MergeableLineSegment<T> item) =>

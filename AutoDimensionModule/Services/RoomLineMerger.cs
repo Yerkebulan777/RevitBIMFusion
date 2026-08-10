@@ -118,15 +118,8 @@ public static class RoomLineMerger
         List<RoomLine> members = Members(group);
         RoomLine dominant = Dominant(members);
 
-        // Комната представителя — первой (стабильный Rooms[0] для цвета в RoomDimensionService).
-        IReadOnlyList<Room> rooms =
-        [
-            .. members
-                .SelectMany(static member => member.Rooms)
-                .GroupBy(static room => room.Id)
-                .Select(static grouped => grouped.First())
-                .OrderBy(room => room.Id == dominant.Rooms[0].Id ? 0 : 1),
-        ];
+        IReadOnlyList<Room> rooms = RoomLine.DedupeRoomsDominantFirst(
+            members.SelectMany(static member => member.Rooms), dominant.Rooms[0].Id);
 
         IReadOnlyList<BoundarySegmentRef> segments = [.. members.SelectMany(static member => member.Segments)];
 

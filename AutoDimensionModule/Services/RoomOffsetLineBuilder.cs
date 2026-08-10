@@ -40,11 +40,8 @@ public static class RoomOffsetLineBuilder
         chain = null!;
 
         Line finish = boundary.Segment;
-        XYZ start = finish.GetEndPoint(0);
-        XYZ end = finish.GetEndPoint(1);
-        XYZ delta = end - start;
 
-        if (delta.IsZeroLength())
+        if ((finish.GetEndPoint(1) - finish.GetEndPoint(0)).IsZeroLength())
         {
             return false;
         }
@@ -54,33 +51,21 @@ public static class RoomOffsetLineBuilder
             DimensionThresholds.RoomInteriorStepMm,
             DimensionThresholds.RoomPolygonProbeMm);
 
-        double roomAreaM2 = UnitManager.FootSqToMeterSq(boundary.Room.Area);
-        double faceLengthMm = UnitManager.FootToMm(finish.Length);
-
-        XYZ direction = VectorHelper.CanonicalGridDirection(delta);
-
         // ResolveRoomSideNormal возвращает перпендикуляр к РЕБРУ полигона комнаты, а ребро подбирается
-        // с допуском 0.985 (≈10°) — эта нормаль не ортогональна оси самой грани. От неё берём только
-        // знак («внутрь»), сам вектор строим как rot90 своей оси. Пара (direction, inwardNormal)
+        // с допуском 0.985 (≈10°) — эта нормаль не ортогональна оси самой грани. CreateSegment уже
+        // строит ортонормированную пару (rot90 своей оси, знак — от hint) для ровно этого случая —
+        // переиспользуем её, а не собираем ту же формулу второй раз. Пара (Direction, Perpendicular)
         // обязана быть ортонормированной: на ней держатся и merge (ParallelLineMerger, предусловие
         // класса), и построение линии (CanonicalLineBuilder).
-        XYZ inwardNormal = new(-direction.Y, direction.X, 0);
+        var canonical = ParallelLineMerger.CreateSegment(finish, roomSideNormal, boundary);
 
-        if (inwardNormal.DotProduct(roomSideNormal) < 0)
-        {
-            inwardNormal = inwardNormal.Negate();
-        }
-
-        double perpOffset = ResolveOffsetPerpCoord(finish.Evaluate(0.5, true), inwardNormal, roomAreaM2, faceLengthMm);
-
-        double alongStart = start.DotProduct(direction);
-        double alongEnd = end.DotProduct(direction);
-        double alongMin = Math.Min(alongStart, alongEnd);
-        double alongMax = Math.Max(alongStart, alongEnd);
+        double roomAreaM2 = UnitManager.FootSqToMeterSq(boundary.Room.Area);
+        double faceLengthMm = UnitManager.FootToMm(finish.Length);
+        double perpOffset = ResolveOffsetPerpCoord(finish.Evaluate(0.5, true), canonical.Perpendicular, roomAreaM2, faceLengthMm);
 
         var dominant = new BoundarySegmentRef(boundary.Room, boundary.BoundaryElementId, finish);
 
-        chain = new RoomLine(direction, inwardNormal, perpOffset, alongMin, alongMax, [dominant], boundary.Rooms, dominant);
+        chain = new RoomLine(canonical.Direction, canonical.Perpendicular, perpOffset, canonical.AlongMin, canonical.AlongMax, [dominant], boundary.Rooms, dominant);
 
         return true;
     }
