@@ -1,5 +1,4 @@
 using Autodesk.Revit.DB;
-using Autodesk.Revit.DB.Architecture;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using Microsoft.Extensions.Logging;
@@ -7,122 +6,18 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-/// <summary>Единый отсев finish-границ, оба прохода — после merge (шаг 9): ApplyCategoryFilter — по
-/// элементу каждой грани смерженной линии (утеплитель — всегда оставить), ApplyGeometricFilter — по
-/// итоговой длине линии (short/sharedSmall). До merge не отсеивается ничего: отброшенная грань внутри
-/// ряда — это дыра, которую мост merge (FinishBoundaryMergeGapMm = 1000 мм) не перекрывает, если элемент
-/// шире (витраж, линия разделения), и ряд разваливается на куски. Пропущенные в merge грани работают
-/// мостом, а из итоговой линии уходят здесь, вместе с пересчётом along-пределов по выжившим граням.</summary>
+/// <summary>Единственный отсев, целиком после merge и целиком по итоговой линии: короткая для своего
+/// веса (DimensionThresholds.MinLengthMmForWeight) → дубль shared-стены малого помещения. Отдельных
+/// категориальных правил нет — категория элемента уже свёрнута в вес грани при сборе (BoundaryWeight),
+/// а merge не отсеивает ничего: слабая грань внутри ряда работает мостом и отдаёт свой вес линии
+/// только если она в ней самая приоритетная.</summary>
 public static class RoomBoundaryFilter
 {
-    private static readonly ElementId _roomSeparationCategoryId = new(BuiltInCategory.OST_RoomSeparationLines);
-    private static readonly ElementId _structuralColumnCategoryId = new(BuiltInCategory.OST_StructuralColumns);
-
-    private static readonly double _minMergedBoundaryLength =
-        UnitManager.MmToFoot(DimensionThresholds.MinMergedBoundaryMm);
-
     private static readonly double _sharedLengthTolerance =
         UnitManager.MmToFoot(DimensionThresholds.SharedBoundaryLengthToleranceMm);
 
-    /// <summary>Результат категориального отсева. InsulationElementIds — элементы-утеплители, встреченные
-    /// на гранях: линия, содержащая такую грань, не участвует в short/sharedSmall (утеплитель — глобальное
-    /// исключение).</summary>
-    public sealed record CategoryResult(
-        IReadOnlyList<RoomLine> Lines,
-        IReadOnlyCollection<ElementId> InsulationElementIds,
-        int KeptInsulation,
-        int FilteredSeparation,
-        int FilteredColumn,
-        int FilteredCurtain,
-        int FilteredHidden,
-        int FilteredThin,
-        int FilteredTemporary,
-        int DroppedLines);
-
-    public sealed record GeometricResult(
-        IReadOnlyList<RoomLine> Lines,
-        int FilteredShort,
-        int FilteredSharedSmall);
-
-    // Причина категориального отсева по элементу сегмента (правила 2–7); None — элемент прошёл.
-    private enum CategoryRejection { None, Separation, Column, Curtain, Hidden, Thin, Temporary }
-
-    /// <summary>Категориальный отсев граней внутри уже смерженных линий: утеплитель → категории.
-    /// Линия без единой выжившей грани отбрасывается целиком; у остальных along-пределы пересчитываются
-    /// по выжившим граням — линия не торчит за последнюю реальную грань.</summary>
-    public static CategoryResult ApplyCategoryFilter(
-        IReadOnlyList<RoomLine> mergedLines,
-        View view,
-        Dictionary<ElementId, Element?> elementCache,
-        ILogger? logger = null)
+    public static List<RoomLine> Apply(IReadOnlyList<RoomLine> mergedLines, ILogger? logger = null)
     {
-        if (mergedLines.Count == 0)
-        {
-            return new CategoryResult([], [], 0, 0, 0, 0, 0, 0, 0, 0);
-        }
-
-        Document doc = view.Document;
-
-        var kept = new List<RoomLine>(mergedLines.Count);
-        var insulationElementIds = new HashSet<ElementId>();
-        int keptInsulation = 0, droppedLines = 0;
-        int separation = 0, column = 0, curtain = 0, hidden = 0, thin = 0, temporary = 0;
-
-        foreach (RoomLine line in mergedLines)
-        {
-            var survivors = new List<BoundarySegmentRef>(line.Segments.Count);
-
-            foreach (BoundarySegmentRef segment in line.Segments)
-            {
-                Element? element = RoomBoundaryCollector.GetCachedElement(segment.BoundaryElementId, doc, elementCache);
-
-                // Утеплитель — глобальное исключение: всегда оставить, проверяется раньше любого отсева.
-                if (element is Wall insulationWall && WallModelGroupHelper.IsInsulationWall(insulationWall))
-                {
-                    keptInsulation++;
-                    insulationElementIds.Add(segment.BoundaryElementId);
-                    survivors.Add(segment);
-                    continue;
-                }
-
-                switch (GetCategoryRejection(element, view))
-                {
-                    case CategoryRejection.None: survivors.Add(segment); break;
-                    case CategoryRejection.Separation: separation++; break;
-                    case CategoryRejection.Column: column++; break;
-                    case CategoryRejection.Curtain: curtain++; break;
-                    case CategoryRejection.Hidden: hidden++; break;
-                    case CategoryRejection.Thin: thin++; break;
-                    case CategoryRejection.Temporary: temporary++; break;
-                }
-            }
-
-            if (survivors.Count == 0)
-            {
-                droppedLines++;
-                continue;
-            }
-
-            kept.Add(survivors.Count == line.Segments.Count ? line : RebuildFromSurvivors(line, survivors));
-        }
-
-        return new CategoryResult(
-            kept, insulationElementIds, keptInsulation, separation, column, curtain, hidden, thin, temporary, droppedLines);
-    }
-
-    /// <summary>Геометрический отсев смерженных линий: short → sharedSmall, по итоговой длине и по
-    /// комнате/элементу доминанты (самый длинный исходный сегмент линии).</summary>
-    public static GeometricResult ApplyGeometricFilter(
-        IReadOnlyList<RoomLine> mergedLines,
-        IReadOnlyCollection<ElementId> insulationElementIds,
-        ILogger? logger = null)
-    {
-        if (mergedLines.Count == 0)
-        {
-            return new GeometricResult([], 0, 0);
-        }
-
-        var insulation = insulationElementIds as HashSet<ElementId> ?? [.. insulationElementIds];
         Dictionary<ElementId, List<RoomLine>> byBoundaryElement = BuildBoundaryElementIndex(mergedLines);
 
         var final = new List<RoomLine>(mergedLines.Count);
@@ -130,22 +25,14 @@ public static class RoomBoundaryFilter
 
         foreach (RoomLine line in mergedLines)
         {
-            // Утеплитель прошёл категориальный отсев как исключение — на short/sharedSmall это
-            // исключение распространяется тоже (Docs/AutoDimension.md, шаг 9.3).
-            if (line.Segments.Any(segment => insulation.Contains(segment.BoundaryElementId)))
-            {
-                final.Add(line);
-                continue;
-            }
-
-            if (line.AlongMax - line.AlongMin < _minMergedBoundaryLength)
+            if (UnitManager.FootToMm(line.AlongMax - line.AlongMin) < DimensionThresholds.MinLengthMmForWeight(line.Weight))
             {
                 filteredShort++;
                 continue;
             }
 
             if (UnitManager.FootSqToMeterSq(line.Dominant.Room.Area) < DimensionThresholds.SmallRoomAreaM2
-                && TryFindLosingOppositeSide(byBoundaryElement, line) is not null)
+                && HasLosingOppositeSide(byBoundaryElement, line))
             {
                 filteredSharedSmall++;
                 continue;
@@ -154,7 +41,14 @@ public static class RoomBoundaryFilter
             final.Add(line);
         }
 
-        return new GeometricResult(final, filteredShort, filteredSharedSmall);
+        logger?.LogInformation(
+            "отсев линий: {Merged}→{Final}; коротких по весу {Short}, дублей shared {SharedSmall}",
+            mergedLines.Count,
+            final.Count,
+            filteredShort,
+            filteredSharedSmall);
+
+        return final;
     }
 
     // Индекс по ВСЕМ элементам линии, а не только по доминанте: после merge линия покрывает несколько
@@ -189,100 +83,11 @@ public static class RoomBoundaryFilter
         return index;
     }
 
-    // Отсеянные грани уже сыграли роль моста внутри merge; из итоговой линии они уходят,
-    // along-пределы и доминанта пересчитываются по выжившим — в базисе линии (Direction общий).
-    private static RoomLine RebuildFromSurvivors(RoomLine line, List<BoundarySegmentRef> survivors)
-    {
-        double alongMin = double.PositiveInfinity;
-        double alongMax = double.NegativeInfinity;
-        double dominantLength = -1;
-        BoundarySegmentRef dominant = survivors[0];
-
-        foreach (BoundarySegmentRef segment in survivors)
-        {
-            double alongStart = segment.Segment.GetEndPoint(0).DotProduct(line.Direction);
-            double alongEnd = segment.Segment.GetEndPoint(1).DotProduct(line.Direction);
-
-            alongMin = Math.Min(alongMin, Math.Min(alongStart, alongEnd));
-            alongMax = Math.Max(alongMax, Math.Max(alongStart, alongEnd));
-
-            double length = Math.Abs(alongEnd - alongStart);
-
-            if (length > dominantLength)
-            {
-                dominantLength = length;
-                dominant = segment;
-            }
-        }
-
-        IReadOnlyList<Room> rooms = RoomLine.DedupeRoomsDominantFirst(
-            survivors.Select(static segment => segment.Room), dominant.Room.Id);
-
-        return line with
-        {
-            AlongMin = alongMin,
-            AlongMax = alongMax,
-            Segments = survivors,
-            Rooms = rooms,
-            Dominant = dominant,
-        };
-    }
-
-    // Категориальный отсев по элементу сегмента: раздел/колонна → витраж/скрыт/тонк/врем для стен.
-    private static CategoryRejection GetCategoryRejection(Element? element, View view)
-    {
-        if (element is null)
-        {
-            return CategoryRejection.None;
-        }
-
-        ElementId? categoryId = element.Category?.Id;
-
-        if (categoryId == _roomSeparationCategoryId)
-        {
-            return CategoryRejection.Separation;
-        }
-
-        if (categoryId == _structuralColumnCategoryId)
-        {
-            return CategoryRejection.Column;
-        }
-
-        if (element is not Wall wall)
-        {
-            return CategoryRejection.None;
-        }
-
-        if (wall.WallType?.Kind == WallKind.Curtain)
-        {
-            return CategoryRejection.Curtain;
-        }
-
-        if (wall.IsHidden(view))
-        {
-            return CategoryRejection.Hidden;
-        }
-
-        if (UnitManager.FootToWholeMm(wall.Width) < DimensionThresholds.RoomBoundingWallMinWidthMm)
-        {
-            return CategoryRejection.Thin;
-        }
-
-        if (WallModelGroupHelper.IsTemporaryStructureWall(wall))
-        {
-            return CategoryRejection.Temporary;
-        }
-
-        return CategoryRejection.None;
-    }
-
     // Линия той же стены с противоположной стороны (встречные нормали), другого помещения, совпадающей
     // длины — и только если текущая линия уступает ей по правилу «остаётся одна». Без правила уступки
     // обе стороны находили друг друга в неизменяемом индексе и обе удалялись: стена между двумя малыми
     // помещениями исчезала целиком.
-    private static RoomLine? TryFindLosingOppositeSide(
-        Dictionary<ElementId, List<RoomLine>> byBoundaryElement,
-        RoomLine line)
+    private static bool HasLosingOppositeSide(Dictionary<ElementId, List<RoomLine>> byBoundaryElement, RoomLine line)
     {
         double length = line.AlongMax - line.AlongMin;
 
@@ -319,12 +124,12 @@ public static class RoomBoundaryFilter
 
                 if (LosesTo(line, sibling))
                 {
-                    return sibling;
+                    return true;
                 }
             }
         }
 
-        return null;
+        return false;
     }
 
     // Из пары дублей остаётся ровно один: большее помещение, при равных площадях (типовые комнаты —

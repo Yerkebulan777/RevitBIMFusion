@@ -1,3 +1,5 @@
+using AutoDimensionModule.Models;
+
 namespace AutoDimensionModule.Core;
 
 /// <summary>Числовые пороги и отступы (мм). Единственное место правки.</summary>
@@ -45,9 +47,6 @@ public static class DimensionThresholds
 
     // ── Room Bounding по толщине стены ──────────────────────────────────────────────
 
-    /// <summary>Порог толщины: отсев тонких стен единым фильтром после merge и Room Bounding.</summary>
-    public const double RoomBoundingWallMinWidthMm = 50.0;
-
     /// <summary>Порог включения Room Bounding по толщине стены.</summary>
     public const double RoomBoundingWallOnMinWidthMm = 100.0;
 
@@ -62,10 +61,19 @@ public static class DimensionThresholds
     /// <summary>Допуск сопоставления IFC-кривой и BoundarySegment по ElementId.</summary>
     public const double ElementMatchToleranceMm = 300.0;
 
-    // ── Единый фильтр после merge (short / sharedSmall) ────────────────────────────────────
+    // ── Единый фильтр после merge (по весу / sharedSmall) ────────────────────────────────────
 
-    /// <summary>После merge finish-границ: сегменты короче порога отсекаются (кроме утеплителя).</summary>
-    public const double MinMergedBoundaryMm = 100.0;
+    /// <summary>Минимальная итоговая длина смерженной линии (мм) по её весу: чем валиднее грань, тем
+    /// короче она имеет право быть. Линия короче своего порога отсеивается (шаг 9.3).</summary>
+    public static double MinLengthMmForWeight(BoundaryWeight weight) => weight switch
+    {
+        BoundaryWeight.Insulation => 25.0,
+        BoundaryWeight.Wall => 50.0,
+        BoundaryWeight.Finish => 150.0,
+        BoundaryWeight.Auxiliary => 1500.0,
+        BoundaryWeight.Column => 3000.0,
+        _ => 5000.0,
+    };
 
     /// <summary>Площадь (м²), ниже которой применяется фильтр shared-стен; не связано с площадями отступа.</summary>
     public const double SmallRoomAreaM2 = 10.0;

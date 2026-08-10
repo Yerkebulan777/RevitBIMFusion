@@ -32,13 +32,13 @@ Ribbon: debug lines for perimeter and rooms on active Floor Plan (перимет
 
 | `Services/PerimeterDimensionService.cs` | Поочерёдная отрисовка: офсетнутые валидные стороны (чёрный) + висящие оси (красный, шаг 3). Тонкая оболочка над `PerimeterContour` + `PerimeterContourOffset` |
 
-| `Services/RoomBoundaryCollector.cs` | Rooms + IFC finish (привязка ElementId с подстановкой последнего валидного) + orchestration: offset → **жадный merge** → категориальный отсев → геометрический отсев. **До merge не отсеивается ничего** |
+| `Services/RoomBoundaryCollector.cs` | Rooms + IFC finish (привязка ElementId с подстановкой последнего валидного) + **вес** каждой грани (`BoundaryWeightResolver`, кэш на ElementId) + orchestration: offset → **жадный merge** → отсев. **Ни до, ни в merge не отсеивается ничего** |
 
-| `Services/RoomBoundaryFilter.cs` | Оба прохода — **после** merge. `ApplyCategoryFilter`: утеплитель → категории (раздел/колонна/витраж/скрыт/тонк/врем) по граням линии; отсеянные грани уже отработали мостом в merge, along-пределы пересчитываются по выжившим. `ApplyGeometricFilter`: short → sharedSmall по итоговой длине; индекс shared-стен по **всем** граням, обязательны встречные нормали, из пары остаётся ровно одна линия |
+| `Services/RoomBoundaryFilter.cs` | Единственный `Apply`, **после** merge, только по итоговой линии: длина < порога своего веса (`DimensionThresholds.MinLengthMmForWeight`) → sharedSmall. Индекс shared-стен по **всем** граням, обязательны встречные нормали, из пары остаётся ровно одна линия. Категориальных правил нет — категория свёрнута в вес при сборе |
 
 | `Services/RoomBoundingFilter.cs` | Room Bounding on для толстых / утеплителя (шаг 4, Commit; без выключения; skip витражей и Model Group) |
 
-| `Services/WallModelGroupHelper.cs` | Классификация стен по типовому параметру «Группа модели» (Утеплители / Временные конструкции / Витражи), переиспользуется в шагах 4, 6, 7 |
+| `Services/BoundaryWeightResolver.cs` | Вес (`BoundaryWeight`, enum в `Models`): видимость на активном виде + типовой параметр «Группа модели»; несущие колонны («Колонны монолитные») — по категории, `Column`. Неопознанный / невидимый — `Invisible`. Переиспользуется в шагах 4 (`GetModelGroup`) и 6 |
 
 | `Services/RoomLineMerger.cs` | Единый **жадный двумерный** merge уже офсетнутых room-линий **сквозь комнаты**, после шага 8: Δperp/gap `FinishBoundaryMergeMm` (300) / `FinishBoundaryMergeGapMm` (1000, константа). Между проходами группа сворачивается в один сегмент с общими осями, пересчитанным по объединённой длине offset (`ResolveRoomOffsetMm`) и объединённым along-интервалом — зазор до соседа меряется по длине всей группы. Fix-point по числу групп. Отсева до merge нет: витраж/колонна/раздел/тонкая/врем/скрытая работают мостом |
 

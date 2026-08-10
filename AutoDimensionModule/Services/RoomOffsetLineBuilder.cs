@@ -7,8 +7,8 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-/// <summary>Offset finish-линий внутрь помещения: inward-нормаль + отступ по таблице. Работает по сырым
-/// (категориально отфильтрованным, ещё не смерженным) сегментам — merge происходит позже, на офсетнутых
+/// <summary>Offset finish-линий внутрь помещения: inward-нормаль + отступ по таблице. Работает по всем
+/// сырым (ещё не смерженным, не отсеянным) сегментам — merge происходит позже, на офсетнутых
 /// линиях (RoomLineMerger.MergeOffsetLines, шаг после offset), т.к. offset считается по своей комнате каждой грани.</summary>
 public static class RoomOffsetLineBuilder
 {
@@ -65,7 +65,9 @@ public static class RoomOffsetLineBuilder
 
         var dominant = new BoundarySegmentRef(boundary.Room, boundary.BoundaryElementId, finish);
 
-        chain = new RoomLine(canonical.Direction, canonical.Perpendicular, perpOffset, canonical.AlongMin, canonical.AlongMax, [dominant], boundary.Rooms, dominant);
+        chain = new RoomLine(
+            canonical.Direction, canonical.Perpendicular, perpOffset, canonical.AlongMin, canonical.AlongMax,
+            boundary.Weight, [dominant], [boundary.Room], dominant);
 
         return true;
     }

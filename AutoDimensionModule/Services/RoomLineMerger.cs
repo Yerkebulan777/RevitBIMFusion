@@ -8,10 +8,10 @@ using RevitUtils.Models;
 
 namespace AutoDimensionModule.Services;
 
-/// <summary>Единственный merge room-линий (после offset, шаг 8): общий, сквозь комнаты, жадный. Отсева
-/// до merge нет вообще: merge видит все грани контура, включая те, что позже уберёт категориальный
-/// фильтр (витраж, колонна, линия разделения, тонкая, временная, скрытая на виде) — внутри ряда они
-/// работают мостом, а из итоговой линии уходят в RoomBoundaryFilter.ApplyCategoryFilter.</summary>
+/// <summary>Единственный merge room-линий (после offset, шаг 8): общий, сквозь комнаты, жадный.
+/// Отсева здесь нет вообще — merge видит все грани контура и ни одной не выбрасывает; слабые грани
+/// (витраж, колонна, временная, невидимая) работают мостом внутри ряда, а объединённая линия получает
+/// минимальный (наиболее приоритетный) вес своих граней — по нему её судит RoomBoundaryFilter.</summary>
 public static class RoomLineMerger
 {
     /// <summary>Жадно объединяет уже офсетнутые линии всех комнат. Жадность двумерная: между проходами
@@ -115,11 +115,26 @@ public static class RoomLineMerger
         List<RoomLine> members = Members(group);
         RoomLine dominant = Dominant(members);
 
-        IReadOnlyList<Room> rooms = RoomLine.DedupeRoomsDominantFirst(
-            members.SelectMany(static member => member.Rooms), dominant.Rooms[0].Id);
+        // Вес группы — минимальный (самый приоритетный) из членов: слабая грань внутри ряда работает
+        // мостом, но не тянет всю линию под свой жёсткий порог отсева.
+        BoundaryWeight weight = members.Min(static member => member.Weight);
+
+        // Дедуп комнат по Id, доминанта — первой (стабильный Rooms[0] для цвета в RoomDimensionService).
+        ElementId dominantRoomId = dominant.Rooms[0].Id;
+
+        IReadOnlyList<Room> rooms =
+        [
+            .. members
+                .SelectMany(static member => member.Rooms)
+                .GroupBy(static room => room.Id)
+                .Select(static grouped => grouped.First())
+                .OrderBy(room => room.Id == dominantRoomId ? 0 : 1),
+        ];
 
         IReadOnlyList<BoundarySegmentRef> segments = [.. members.SelectMany(static member => member.Segments)];
 
-        return new RoomLine(group.Direction, group.Perpendicular, group.MergedPerpOffset, group.AlongMin, group.AlongMax, segments, rooms, dominant.Dominant);
+        return new RoomLine(
+            group.Direction, group.Perpendicular, group.MergedPerpOffset, group.AlongMin, group.AlongMax,
+            weight, segments, rooms, dominant.Dominant);
     }
 }

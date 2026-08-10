@@ -8,8 +8,8 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-/// <summary>Помещения и finish-границы: сбор → категориальный отсев → offset (шаг 8) → жадный merge
-/// сквозь комнаты на офсетнутых линиях (RoomLineMerger) → геометрический отсев (short/sharedSmall).</summary>
+/// <summary>Помещения и finish-границы: сбор (с весом каждой грани) → offset (шаг 8) → жадный merge
+/// сквозь комнаты на офсетнутых линиях (RoomLineMerger) → единственный отсев по весу/дублям.</summary>
 public static class RoomBoundaryCollector
 {
     private static readonly SpatialElementBoundaryOptions _boundaryOptions = new()
@@ -50,11 +50,14 @@ public static class RoomBoundaryCollector
     }
 
 
-    /// <summary>Сбор finish-границ всех помещений → категориальный отсев → offset каждой грани
-    /// (своей комнатой) → жадный merge офсетнутых линий сквозь все комнаты → геометрический отсев.</summary>
+    /// <summary>Сбор finish-границ всех помещений (вес грани — сразу) → offset каждой грани
+    /// (своей комнатой) → жадный merge офсетнутых линий сквозь все комнаты → отсев.</summary>
     public static List<RoomLine> Collect(IEnumerable<Room> rooms, ViewPlan view, ILogger? logger = null)
     {
+        Document doc = view.Document;
+
         var segments = new List<RoomBoundarySegment>(1000);
+        var weightCache = new Dictionary<ElementId, BoundaryWeight>();
         int unresolved = 0;
 
         foreach (Room room in rooms)
@@ -94,15 +97,11 @@ public static class RoomBoundaryCollector
                             lastResolvedId = elementId;
                         }
 
-                        AddTessellatedSegments(room, elementId, curve, segments);
+                        AddTessellatedSegments(room, elementId, ResolveWeight(elementId, doc, view, weightCache), curve, segments);
                     }
                 }
             }
         }
-
-        int rawCount = segments.Count;
-
-        var elementCache = new Dictionary<ElementId, Element?>();
 
         // Порядок: offset → merge → отсев. Отсеивать до merge нельзя — выброшенная грань оставляет в
         // ряду дыру, и если элемент шире моста (FinishBoundaryMergeGapMm), ряд разваливается на куски.
@@ -110,45 +109,27 @@ public static class RoomBoundaryCollector
 
         List<RoomLine> mergedLines = RoomLineMerger.MergeOffsetLines(offsetLines, logger);
 
-        RoomBoundaryFilter.CategoryResult categoryFiltered = RoomBoundaryFilter.ApplyCategoryFilter(mergedLines, view, elementCache, logger);
-
-        RoomBoundaryFilter.GeometricResult filtered = RoomBoundaryFilter.ApplyGeometricFilter(
-            categoryFiltered.Lines, categoryFiltered.InsulationElementIds, logger);
-
         logger?.LogInformation(
-            "room-границы: сегменты {RawCount}→линий {Merged}→{CategoryKept}→{Final}; " +
-            "отсев граней: раздел {Separation}, колонн {Column}, витраж {Curtain}, скрыт {Hidden}, тонк {Thin}, врем {Temporary}; " +
-            "отсев линий: пустых {Dropped}, short {Short}, shared {SharedSmall}; утеплит {Insulation}; без id {Unresolved}",
-            rawCount,
+            "room-границы: сегментов {RawCount}, линий после merge {Merged}; без id {Unresolved}",
+            segments.Count,
             mergedLines.Count,
-            categoryFiltered.Lines.Count,
-            filtered.Lines.Count,
-            categoryFiltered.FilteredSeparation,
-            categoryFiltered.FilteredColumn,
-            categoryFiltered.FilteredCurtain,
-            categoryFiltered.FilteredHidden,
-            categoryFiltered.FilteredThin,
-            categoryFiltered.FilteredTemporary,
-            categoryFiltered.DroppedLines,
-            filtered.FilteredShort,
-            filtered.FilteredSharedSmall,
-            categoryFiltered.KeptInsulation,
             unresolved);
 
-        return [.. filtered.Lines];
+        return RoomBoundaryFilter.Apply(mergedLines, logger);
     }
 
 
-    /// <summary>Кэш doc.GetElement по BoundaryElementId; общий для Collect и RoomBoundaryFilter.</summary>
-    internal static Element? GetCachedElement(ElementId elementId, Document doc, Dictionary<ElementId, Element?> elementCache)
+    // Вес элемента считается один раз на ElementId: doc.GetElement + чтение параметра — самая дорогая
+    // часть сбора, а один элемент образует десятки тесселированных граней.
+    private static BoundaryWeight ResolveWeight(ElementId elementId, Document doc, View view, Dictionary<ElementId, BoundaryWeight> cache)
     {
-        if (!elementCache.TryGetValue(elementId, out Element? element))
+        if (!cache.TryGetValue(elementId, out BoundaryWeight weight))
         {
-            element = doc.GetElement(elementId);
-            elementCache[elementId] = element;
+            weight = BoundaryWeightResolver.Resolve(doc.GetElement(elementId), view);
+            cache[elementId] = weight;
         }
 
-        return element;
+        return weight;
     }
 
 
@@ -194,7 +175,7 @@ public static class RoomBoundaryCollector
 
 
     // Тесселляция кривой контура в линейные сегменты.
-    private static void AddTessellatedSegments(Room room, ElementId elementId, Curve curve, List<RoomBoundarySegment> segments)
+    private static void AddTessellatedSegments(Room room, ElementId elementId, BoundaryWeight weight, Curve curve, List<RoomBoundarySegment> segments)
     {
         IList<XYZ> points = curve.Tessellate();
 
@@ -208,7 +189,7 @@ public static class RoomBoundaryCollector
                 continue;
             }
 
-            segments.Add(new RoomBoundarySegment(room, elementId, Line.CreateBound(start, end), [room]));
+            segments.Add(new RoomBoundarySegment(room, elementId, weight, Line.CreateBound(start, end)));
         }
     }
 
