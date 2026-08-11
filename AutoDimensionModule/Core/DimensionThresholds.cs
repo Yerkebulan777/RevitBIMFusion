@@ -6,31 +6,48 @@ internal static class DimensionThresholds
 {
     // ── Наружный периметр (flood-fill) ──────────────────────────────────────────────
 
+    // Запас сетки за пределами периметра.
     public const double PerimeterGridMarginMm = 1000.0;
+    // Размер ячейки flood-fill сетки.
     public const double PerimeterGridCellMm = 100.0;
+    // Минимальная длина фасадного участка.
     public const double PerimeterMinFacadeLengthMm = 300.0;
 
     // ── Размеры периметра / debug-контур ───────────────────────────────────────────
 
+    // Смещение размерной линии от периметра.
     public const double PerimeterOffsetMm = 1000.0;
+    // Запас между концами линий.
     public const double EndpointGapMm = 200.0;
+    // Допуск поперечного смещения коллинеарных участков.
     public const double ContourCollinearPerpMm = 500.0;
+    // Допустимый зазор между коллинеарными участками.
     public const double ContourCollinearGapMm = 1500.0;
+    // Максимальное удлинение луча контура.
     public const double ContourRayMaxExtensionMm = 1500.0;
+    // Максимальное удлинение фасадного участка.
     public const double ContourFacadeExtendMaxMm = 5000.0;
+    // Минимальный синус поворота контура.
     public const double ContourMinTurnSin = 0.5;
+    // Допуск параллельности участков контура.
     public const double ContourParallelToleranceDeg = 3.0;
+    // Максимальный угол короткого параллельного участка.
     public const double ContourParallelStubMaxDeg = 10.0;
+    // Минимальное отношение сторон для оси колонны.
     public const double ColumnAxisMinAspectRatio = 2.0;
 
     // ── Room Bounding по толщине стены ──────────────────────────────────────────────
 
+    // Минимальная толщина стены для Room Bounding.
     public const double RoomBoundingWallOnMinWidthMm = 100.0;
 
     // ── Finish-контур помещений + единый merge ──────────────────────────────────────
 
+    // Допуск поперечного сближения границ при merge.
     public const double FinishBoundaryMergeMm = 300.0;
+    // Допустимый зазор границ при merge.
     public const double FinishBoundaryMergeGapMm = 1000.0;
+    // Допуск сопоставления элементов границы.
     public const double ElementMatchToleranceMm = 300.0;
 
     // ── Единый фильтр после merge (по весу / sharedSmall) ───────────────────────────
@@ -45,22 +62,30 @@ internal static class DimensionThresholds
         _ => 5000.0,
     };
 
+    // Площадь, ниже которой помещение считается малым.
     public const double SmallRoomAreaM2 = 10.0;
+    // Допуск длины общей границы помещений.
     public const double SharedBoundaryLengthToleranceMm = 300.0;
 
     // ── Offset внутрь помещения ────────────────────────────────────────────────────
 
+    // Базовое смещение для правой или нижней грани.
     public const double RoomOffsetBaseRightOrBelowMm = 500.0;
+    // Базовое смещение для левой или верхней грани.
     public const double RoomOffsetBaseLeftOrAboveMm = 250.0;
-    public const double RoomOffsetSmallMm = -50.0;
-    public const double RoomOffsetLargeMm = 50.0;
-    public const double RoomOffsetLongLineDeltaMm = 50.0;
-    public const double RoomOffsetShortLineDeltaMm = -50.0;
+    // Шаг поправки смещения помещения.
+    public const double RoomOffsetDeltaMm = 50.0;
+    // Длина грани для увеличения смещения.
     public const double RoomOffsetLongLineLengthMm = 3000.0;
+    // Длина грани для уменьшения смещения.
     public const double RoomOffsetShortLineLengthMm = 1000.0;
+    // Площадь для уменьшения смещения.
     public const double RoomOffsetSmallAreaM2 = 5.0;
+    // Площадь для увеличения смещения.
     public const double RoomOffsetMediumAreaM2 = 10.0;
+    // Шаг поиска точки внутри помещения.
     public const double RoomInteriorStepMm = 50.0;
+    // Смещение тестовой точки от границы помещения.
     public const double RoomPolygonProbeMm = 150.0;
 
     public static double ResolveRoomOffsetMm(double roomAreaM2, double faceLengthMm, double inwardNormalX, double inwardNormalY)
@@ -70,22 +95,22 @@ internal static class DimensionThresholds
 
         if (roomAreaM2 < RoomOffsetSmallAreaM2)
         {
-            correctionMm += RoomOffsetSmallMm;
+            correctionMm -= RoomOffsetDeltaMm;
         }
 
         if (roomAreaM2 > RoomOffsetMediumAreaM2)
         {
-            correctionMm += RoomOffsetLargeMm;
+            correctionMm += RoomOffsetDeltaMm;
         }
 
         if (faceLengthMm > RoomOffsetLongLineLengthMm)
         {
-            correctionMm += RoomOffsetLongLineDeltaMm;
+            correctionMm += RoomOffsetDeltaMm;
         }
 
         if (faceLengthMm < RoomOffsetShortLineLengthMm)
         {
-            correctionMm += RoomOffsetShortLineDeltaMm;
+            correctionMm -= RoomOffsetDeltaMm;
         }
 
         return baseOffsetMm + correctionMm;
