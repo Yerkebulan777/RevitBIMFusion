@@ -71,7 +71,7 @@ public static class RoomLineMerger
             group.Perpendicular,
             group.AlongMin,
             group.AlongMax,
-            ResolveGroupPerpOffset(group, members),
+            ResolveGroupPerpOffset(group, members).PerpOffset,
             members);
     }
 
@@ -97,11 +97,11 @@ public static class RoomLineMerger
 
     // Offset группы: база + поправки по таблице DimensionThresholds.ResolveRoomOffsetMm, площадь —
     // по комнате доминанты, длина — по объединённому AlongMin..AlongMax.
-    private static double ResolveGroupPerpOffset(MergedLineGroup<List<RoomLine>> group, List<RoomLine> members)
+    private static (double PerpOffset, double OffsetMm) ResolveGroupPerpOffset(MergedLineGroup<List<RoomLine>> group, List<RoomLine> members)
     {
         if (members.Count == 1)
         {
-            return group.MergedPerpOffset;
+            return (group.MergedPerpOffset, members[0].OffsetMm);
         }
 
         RoomLine dominant = Dominant(members);
@@ -136,12 +136,16 @@ public static class RoomLineMerger
 
         IReadOnlyList<BoundarySegmentRef> segments = [.. members.SelectMany(static member => member.Segments)];
 
+        // OffsetMm группы — пересчёт таблицы ResolveRoomOffsetMm по объединённой длине (площадь — комната
+        // доминанта), тот же расчёт, что использовался для merge-решения между проходами.
+        double offsetMm = ResolveGroupPerpOffset(group, members).OffsetMm;
+
         // WHY: MergedPerpOffset (взвешенный центроид) — позиция отрисовки, ResolveGroupPerpOffset
         // (таблица ResolveRoomOffsetMm) — позиция для merge-решения между проходами. Разные формулы
         // намеренно: центроид честно усредняет все офсетнутые грани, таблица — ступенчатая логика
         // с порогами площади/длины для каскадирования merge.
         return new RoomLine(
-            group.Direction, group.Perpendicular, group.MergedPerpOffset, group.AlongMin, group.AlongMax,
+            group.Direction, group.Perpendicular, group.MergedPerpOffset, offsetMm, group.AlongMin, group.AlongMax,
             weight, segments, rooms, dominant.Dominant);
     }
 }

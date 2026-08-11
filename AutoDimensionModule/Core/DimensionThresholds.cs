@@ -116,7 +116,7 @@ public static class DimensionThresholds
     /// <summary>Порог площади ступени «большое» (ровно 10 м² — поправка площади 0); не связано с SmallRoomAreaM2.</summary>
     public const double RoomOffsetMediumAreaM2 = 10.0;
 
-    /// <summary>База лестницы проб GetRoomAtPoint (×1/×2/×3 = 50/100/150 мм) для inward-нормали.</summary>
+    /// <summary>База лестницы проб GetRoomAtPoint и Polygon probe (×1…×5 = 50/100/150/200/250 мм) для inward-нормали.</summary>
     public const double RoomInteriorStepMm = 50.0;
 
     /// <summary>Пара проб ±порога от mid finish-линии через IsPointInsidePolygon.</summary>

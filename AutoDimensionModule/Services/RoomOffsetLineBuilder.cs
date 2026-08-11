@@ -61,12 +61,13 @@ public static class RoomOffsetLineBuilder
 
         double roomAreaM2 = UnitManager.FootSqToMeterSq(boundary.Room.Area);
         double faceLengthMm = UnitManager.FootToWholeMm(finish.Length);
-        double perpOffset = ResolveOffsetPerpCoord(finish.Evaluate(0.5, true), canonical.Perpendicular, roomAreaM2, faceLengthMm);
+        (double perpOffset, double offsetMm) = ResolveOffsetPerpCoord(
+            finish.Evaluate(0.5, true), canonical.Perpendicular, roomAreaM2, faceLengthMm);
 
         var dominant = new BoundarySegmentRef(boundary.Room, boundary.BoundaryElementId, finish);
 
         chain = new RoomLine(
-            canonical.Direction, canonical.Perpendicular, perpOffset, canonical.AlongMin, canonical.AlongMax,
+            canonical.Direction, canonical.Perpendicular, perpOffset, offsetMm, canonical.AlongMin, canonical.AlongMax,
             boundary.Weight, [dominant], [boundary.Room], dominant);
 
         return true;
@@ -74,11 +75,13 @@ public static class RoomOffsetLineBuilder
 
     /// <summary>perpOffset = проекция midpoint finish-грани на inward-нормаль + отступ по таблице:
     /// база по стороне грани + независимые if-поправки площадь/длина, вся таблица — DimensionThresholds.ResolveRoomOffsetMm).
-    /// Общая формула для сырой грани (Build) и для пересчёта offset смерженной группы (RoomLineMerger).</summary>
-    internal static double ResolveOffsetPerpCoord(XYZ finishMid, XYZ inwardNormal, double roomAreaM2, double faceLengthMm)
+    /// Общая формула для сырой грани (Build) и для пересчёта offset смерженной группы (RoomLineMerger).
+    /// Возвращает кортеж: perpOffset (фут, абсолютная координата для RoomLine.MergedPerpOffset/ResolveGroupPerpOffset)
+    /// и offsetMm (мм, значение таблицы — сохраняется в RoomLine.OffsetMm для будущей правки merge).</summary>
+    internal static (double PerpOffset, double OffsetMm) ResolveOffsetPerpCoord(XYZ finishMid, XYZ inwardNormal, double roomAreaM2, double faceLengthMm)
     {
         double offsetMm = DimensionThresholds.ResolveRoomOffsetMm(roomAreaM2, faceLengthMm, inwardNormal.X, inwardNormal.Y);
 
-        return finishMid.DotProduct(inwardNormal) + UnitManager.MmToFoot(offsetMm);
+        return (finishMid.DotProduct(inwardNormal) + UnitManager.MmToFoot(offsetMm), offsetMm);
     }
 }

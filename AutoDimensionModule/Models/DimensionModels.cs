@@ -42,6 +42,7 @@ public sealed record RoomLine(
     XYZ Direction,
     XYZ InwardNormal,
     double MergedPerpOffset,
+    double OffsetMm,
     double AlongMin,
     double AlongMax,
     BoundaryWeight Weight,
