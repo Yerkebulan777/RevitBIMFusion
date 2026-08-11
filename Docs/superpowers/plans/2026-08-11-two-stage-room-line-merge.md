@@ -32,14 +32,14 @@
 **Interfaces:**
 
 - Consumes: MergeOffsetLines(IReadOnlyList<RoomLine> rawLines, ILogger? logger = null).
-- Produces: the unchanged public signature and two private methods: MergeInsideRooms(IReadOnlyList<RoomLine> rawLines, out int merges) and MergeNearest(IReadOnlyList<RoomLine> rawLines, out int merges).
+- Produces: the unchanged public signature and two private methods: MergeInsideRooms(IReadOnlyList<RoomLine> rawLines) and MergeNearest(IReadOnlyList<RoomLine> rawLines).
 
 - [ ] **Step 1: Write the failing documentation-log assertion**
 
 In Docs/AutoDimension-Rooms.md, replace the one-stage diagnostic with the exact future format:
 
 ```text
-merge по помещениям и общий: {Raw} офсетнутых линий → {InsideRooms} после помещений → {Groups} групп; объединений {RoomMerges} + {GlobalMerges}
+merge по помещениям и общий: {Raw} офсетнутых линий → {InsideRooms} после помещений → {Groups} групп
 ```
 
 Run:
@@ -52,21 +52,19 @@ Expected: DocsLogConsistencyTests.LogStringsInDocsMatchCodeFormatStrings fails b
 
 - [ ] **Step 2: Implement the minimal two-stage orchestration**
 
-Replace the body of MergeOffsetLines with the following structure. Move the current active-dictionary and SortedSet loop to MergeNearest; its merge count is returned through the out parameter.
+Replace the body of MergeOffsetLines with the following structure. Move the current active-dictionary and SortedSet loop to MergeNearest.
 
 ```csharp
 public static List<RoomLine> MergeOffsetLines(IReadOnlyList<RoomLine> rawLines, ILogger? logger = null)
 {
-    List<RoomLine> insideRooms = MergeInsideRooms(rawLines, out int roomMerges);
-    List<RoomLine> result = MergeNearest(insideRooms, out int globalMerges);
+    List<RoomLine> insideRooms = MergeInsideRooms(rawLines);
+    List<RoomLine> result = MergeNearest(insideRooms);
 
     logger?.LogDebug(
-        "merge по помещениям и общий: {Raw} офсетнутых линий → {InsideRooms} после помещений → {Groups} групп; объединений {RoomMerges} + {GlobalMerges}",
+        "merge по помещениям и общий: {Raw} офсетнутых линий → {InsideRooms} после помещений → {Groups} групп",
         rawLines.Count,
         insideRooms.Count,
-        result.Count,
-        roomMerges,
-        globalMerges);
+        result.Count);
 
     return result;
 }

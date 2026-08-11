@@ -16,21 +16,19 @@ internal static class RoomLineMerger
 
     public static List<RoomLine> MergeOffsetLines(IReadOnlyList<RoomLine> rawLines, ILogger? logger = null)
     {
-        List<RoomLine> insideRooms = MergeInsideRooms(rawLines, out int roomMerges);
-        List<RoomLine> groups = MergeNearest(insideRooms, out int globalMerges);
+        List<RoomLine> insideRooms = MergeInsideRooms(rawLines);
+        List<RoomLine> groups = MergeNearest(insideRooms);
 
         logger?.LogDebug(
-            "merge по помещениям и общий: {Raw} офсетнутых линий → {InsideRooms} после помещений → {Groups} групп; объединений {RoomMerges} + {GlobalMerges}",
+            "merge по помещениям и общий: {Raw} офсетнутых линий → {InsideRooms} после помещений → {Groups} групп",
             rawLines.Count,
             insideRooms.Count,
-            groups.Count,
-            roomMerges,
-            globalMerges);
+            groups.Count);
 
         return groups;
     }
 
-    private static List<RoomLine> MergeInsideRooms(IReadOnlyList<RoomLine> rawLines, out int merges)
+    private static List<RoomLine> MergeInsideRooms(IReadOnlyList<RoomLine> rawLines)
     {
         var linesByRoom = new Dictionary<ElementId, List<RoomLine>>();
         var roomIds = new List<ElementId>();
@@ -49,23 +47,18 @@ internal static class RoomLineMerger
         }
 
         var result = new List<RoomLine>(rawLines.Count);
-        merges = 0;
-
         foreach (ElementId roomId in roomIds)
         {
             List<RoomLine> roomLines = linesByRoom[roomId];
-            List<RoomLine> mergedLines = MergeNearest(roomLines, out int roomMerges);
+            List<RoomLine> mergedLines = MergeNearest(roomLines);
             result.AddRange(mergedLines);
-            merges += roomMerges;
         }
 
         return result;
     }
 
-    private static List<RoomLine> MergeNearest(IReadOnlyList<RoomLine> rawLines, out int merges)
+    private static List<RoomLine> MergeNearest(IReadOnlyList<RoomLine> rawLines)
     {
-        merges = 0;
-
         if (rawLines.Count == 0)
         {
             return [];
@@ -121,7 +114,6 @@ internal static class RoomLineMerger
             }
 
             active[mergedId] = merged;
-            merges++;
         }
 
         var result = new List<RoomLine>(active.Count);

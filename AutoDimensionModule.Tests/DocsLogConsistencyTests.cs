@@ -71,6 +71,14 @@ public class DocsLogConsistencyTests
             + $"Формат-строк в коде найдено: {templates.Count}.");
     }
 
+    [Fact]
+    public void RoomMergeLogReportsOnlyStageLineCounts()
+    {
+        const string expected = "\"merge по помещениям и общий: {Raw} офсетнутых линий → {InsideRooms} после помещений → {Groups} групп\"";
+
+        Assert.Contains(expected, CollectLogTemplates());
+    }
+
     // Формат-строки логов модуля и RevitUtils (RoomSide / debug-линии живут там).
     private static HashSet<string> CollectLogTemplates()
     {
