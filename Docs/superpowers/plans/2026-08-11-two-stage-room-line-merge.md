@@ -112,4 +112,3 @@ Then run GitNexus detect_changes({ scope: "compare", base_ref: "master" }), insp
 git add -- AutoDimensionModule/Services/RoomLineMerger.cs Docs/AutoDimension-Rooms.md AutoDimensionModule/AGENTS.md AutoDimensionModule.Tests/DocsLogConsistencyTests.cs
 git commit -m "feat: merge room lines by room first"
 ```
-
