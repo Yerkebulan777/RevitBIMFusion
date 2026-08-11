@@ -21,7 +21,10 @@ internal static class RoomLineMerger
             line.Direction, line.InwardNormal, line.AlongMin, line.AlongMax, line.MergedPerpOffset, [line])).ToList();
 
         List<MergedLine<RoomLine>> groups = ParallelLineMerger.Merge(
-            mergeable, DimensionThresholds.FinishBoundaryMergeMm, DimensionThresholds.FinishBoundaryMergeGapMm);
+            mergeable,
+            DimensionThresholds.FinishBoundaryMergeMm,
+            DimensionThresholds.FinishBoundaryMergeOverlapPerpMm,
+            DimensionThresholds.FinishBoundaryMergeGapMm);
         int passes = 1;
 
         // Фикс-пойнт: группа сворачивается в один сегмент с общими осями, общим offset и общим
@@ -32,7 +35,10 @@ internal static class RoomLineMerger
             mergeable = groups.Select(CollapseGroup).ToList();
 
             List<MergedLine<RoomLine>> nextGroups = ParallelLineMerger.Merge(
-                mergeable, DimensionThresholds.FinishBoundaryMergeMm, DimensionThresholds.FinishBoundaryMergeGapMm);
+                mergeable,
+                DimensionThresholds.FinishBoundaryMergeMm,
+                DimensionThresholds.FinishBoundaryMergeOverlapPerpMm,
+                DimensionThresholds.FinishBoundaryMergeGapMm);
             passes++;
 
             bool stable = nextGroups.Count == groups.Count;

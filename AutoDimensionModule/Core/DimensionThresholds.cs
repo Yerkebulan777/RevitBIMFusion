@@ -47,6 +47,9 @@ internal static class DimensionThresholds
     public const double FinishBoundaryMergeMm = 300.0;
     // Допустимый зазор границ при merge.
     public const double FinishBoundaryMergeGapMm = 1000.0;
+    // Поперечное смещение границы при merge, если along-интервалы пересекаются (короткая грань внутри
+    // или частично перекрывает длинную) — шире стандартного FinishBoundaryMergeMm (шаг 9.1).
+    public const double FinishBoundaryMergeOverlapPerpMm = 500.0;
     // Допуск сопоставления элементов границы.
     public const double ElementMatchToleranceMm = 300.0;
 

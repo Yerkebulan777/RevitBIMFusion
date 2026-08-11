@@ -61,10 +61,24 @@ public static class ParallelLineMerger
     /// <summary>
     /// Объединяет параллельные отрезки: Δperp ≤ parallelOffsetThresholdMm, разрыв вдоль оси ≤ collinearGapThresholdMm.
     /// Объединённая группа — общие оси самого длинного члена, perp-offset, взвешенный по длине членов.
+    /// Перегрузка сохраняет прежнее поведение: перекрытие и мост судятся одним порогом.
     /// </summary>
     public static List<MergedLine<T>> Merge<T>(
         IReadOnlyList<MergedLine<T>> segments,
         double parallelOffsetThresholdMm,
+        double collinearGapThresholdMm) =>
+        Merge(segments, parallelOffsetThresholdMm, parallelOffsetThresholdMm, collinearGapThresholdMm);
+
+    /// <summary>
+    /// Объединяет параллельные отрезки: разрыв вдоль оси ≤ collinearGapThresholdMm; поперечное смещение
+    /// Δperp ≤ overlapParallelOffsetThresholdMm, если along-интервалы пересекаются (короткий сегмент
+    /// внутри или частично перекрывает длинный), иначе ≤ parallelOffsetThresholdMm (мост через зазор).
+    /// Объединённая группа — общие оси самого длинного члена, perp-offset, взвешенный по длине членов.
+    /// </summary>
+    public static List<MergedLine<T>> Merge<T>(
+        IReadOnlyList<MergedLine<T>> segments,
+        double parallelOffsetThresholdMm,
+        double overlapParallelOffsetThresholdMm,
         double collinearGapThresholdMm)
     {
         if (segments is null)
@@ -82,12 +96,18 @@ public static class ParallelLineMerger
             throw new ArgumentOutOfRangeException(nameof(parallelOffsetThresholdMm));
         }
 
+        if (overlapParallelOffsetThresholdMm < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(overlapParallelOffsetThresholdMm));
+        }
+
         if (collinearGapThresholdMm < 0)
         {
             throw new ArgumentOutOfRangeException(nameof(collinearGapThresholdMm));
         }
 
         double parallelOffsetThreshold = UnitManager.MmToFoot(parallelOffsetThresholdMm);
+        double overlapParallelOffsetThreshold = UnitManager.MmToFoot(overlapParallelOffsetThresholdMm);
         double collinearGapThreshold = UnitManager.MmToFoot(collinearGapThresholdMm);
 
         int[] parent = new int[segments.Count];
@@ -126,6 +146,7 @@ public static class ParallelLineMerger
                         segments[right],
                         axes[right],
                         parallelOffsetThreshold,
+                        overlapParallelOffsetThreshold,
                         collinearGapThreshold))
                 {
                     Union(parent, left, right);
@@ -170,6 +191,7 @@ public static class ParallelLineMerger
         MergedLine<T> right,
         SegmentAxes rightAxes,
         double parallelOffsetThreshold,
+        double overlapParallelOffsetThreshold,
         double collinearGapThreshold)
     {
         // Геометрические предикаты — общие с контурным merger'ом (GeometryUtils.SegmentMergePredicate).
@@ -196,7 +218,12 @@ public static class ParallelLineMerger
             leftAxes.Direction, leftAxes.Perpendicular, rightAxes.Direction, rightAxes.Perpendicular,
             right.AlongMin, right.AlongMax, right.PerpOffset);
 
-        return SegmentMergePredicate.WithinPerpGap(left.PerpOffset, perpOffset, parallelOffsetThreshold)
+        // Пересечение along-интервалов (короткая грань внутри или частично перекрывает длинную) допускает
+        // больший поперечный сдвиг — ослабленный порог; мост через зазор судится строже (стандартный).
+        bool overlapping = left.AlongMin <= alongMax && alongMin <= left.AlongMax;
+        double perpThreshold = overlapping ? overlapParallelOffsetThreshold : parallelOffsetThreshold;
+
+        return SegmentMergePredicate.WithinPerpGap(left.PerpOffset, perpOffset, perpThreshold)
             && SegmentMergePredicate.AlongConnected(left.AlongMin, left.AlongMax, alongMin, alongMax, collinearGapThreshold);
     }
 
