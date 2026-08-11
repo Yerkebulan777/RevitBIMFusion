@@ -9,6 +9,7 @@ using RevitBIMFusion.Infrastructure.Ui;
 using RevitUtils.Helpers;
 using RevitUtils.Hosting;
 using WorkerBridge.Commands;
+using WorkerBridge.Core;
 using WorkerBridge.Services;
 
 namespace RevitBIMFusion;
@@ -20,6 +21,7 @@ public sealed class Application : ExternalApplication
     public override void OnStartup()
     {
         AssemblyResolver.Install();
+        AbortOnIncompleteDeploy();
 
         try
         {
@@ -37,6 +39,72 @@ public sealed class Application : ExternalApplication
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
             throw new InvalidOperationException("Failed to initialize RevitBIMFusion application.", ex);
+        }
+    }
+
+
+    /// <summary>
+    /// Останавливает Revit, если рядом с add-in не хватает сборок. Неполный деплой раньше
+    /// проявлялся только в рантайме (PDF merge падал на itextsharp после минут печати),
+    /// а headless-воркер отдавал Failed вместо результата. Лучше упасть на старте.
+    /// </summary>
+    private static void AbortOnIncompleteDeploy()
+    {
+        ILogger<Application> logger = LoggerFactory.CreateLogger<Application>();
+        string addinDir = Path.GetDirectoryName(typeof(Application).Assembly.Location) ?? string.Empty;
+
+        IReadOnlyList<string> missing;
+        try
+        {
+            missing = AssemblyResolver.FindMissingDependencies();
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+        {
+            // Проверка целостности не должна сама быть причиной падения старта.
+            logger.LogWarning(ex, "Deploy check skipped: {Dir}", addinDir);
+            return;
+        }
+
+        if (missing.Count == 0)
+        {
+            logger.LogInformation("Deploy OK: {Dir}", addinDir);
+            return;
+        }
+
+        string message = $"RevitBIMFusion: неполная установка add-in.\n\n"
+            + $"Не найдены сборки: {string.Join(", ", missing)}\n\n"
+            + "Пересоберите и переустановите add-in (при закрытом Revit). Revit будет закрыт.";
+
+        logger.LogCritical("Deploy incomplete in {Dir}, missing: {Missing}", addinDir, string.Join(", ", missing));
+
+        if (TaskFilePathResolver.TryResolveEnvTaskFile(out string? taskFilePath))
+        {
+            WriteHeadlessFailure(taskFilePath!, message, logger);
+        }
+        else
+        {
+            _ = TaskDialog.Show("RevitBIMFusion", message);
+        }
+
+        LogManager.Shutdown();
+        RevitFileHelper.CloseRevitApplication(null);
+    }
+
+
+    /// <summary>
+    /// Пишет Failed в result-файл до kill: убитый без результата процесс очередь видит как
+    /// зависание, а не как отказ (WorkerCommandHandler дотуда уже не доходит).
+    /// </summary>
+    private static void WriteHeadlessFailure(string taskFilePath, string message, ILogger logger)
+    {
+        try
+        {
+            TaskFile task = TaskFileParser.Parse(taskFilePath);
+            _ = ResultFileWriter.WriteSafe(task.ResultFilePath, ResultFile.Failed(message), logger);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+        {
+            logger.LogError(ex, "Cannot write result for {TaskPath}", taskFilePath);
         }
     }
 

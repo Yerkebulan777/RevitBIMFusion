@@ -66,7 +66,7 @@ internal static class RoomBoundaryFilter
 
         foreach (RoomLine line in lines)
         {
-            foreach (BoundarySegmentRef segment in line.Segments)
+            foreach (RoomBoundarySegment segment in line.Segments)
             {
                 if (segment.BoundaryElementId == ElementId.InvalidElementId)
                 {
@@ -97,7 +97,7 @@ internal static class RoomBoundaryFilter
     {
         double length = line.AlongMax - line.AlongMin;
 
-        foreach (BoundarySegmentRef segment in line.Segments)
+        foreach (RoomBoundarySegment segment in line.Segments)
         {
             if (!byBoundaryElement.TryGetValue(segment.BoundaryElementId, out List<RoomLine>? siblings))
             {
@@ -113,7 +113,7 @@ internal static class RoomBoundaryFilter
 
                 // Встречные нормали — обязательное условие: две линии на ОДНОЙ стороне длинной стены
                 // в разных помещениях со случайно совпавшими длинами дублем друг друга не являются.
-                if (sibling.InwardNormal.DotProduct(line.InwardNormal) >= 0)
+                if (sibling.Perpendicular.Dot(line.Perpendicular) >= 0)
                 {
                     continue;
                 }

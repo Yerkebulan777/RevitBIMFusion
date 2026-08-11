@@ -51,87 +51,23 @@ dotnet build -c "Debug.R26"   # net8.0-windows
 
 ## Projects
 
-| Project | Role |
-|---------|------|
-| `RevitBIMFusion` | Host: entry, ribbon, `AppServices` |
-| `CommonUtils` | Logging, filesystem, простые Revit-free утилиты |
-| `GeometryUtils` | Чистая 2D-математика/топология (без Revit API) |
-| `RevitUtils` | Revit API helpers |
-| `ExportModule` | PDF/DWG/NWC/IFC/DATA |
-| `WorkerBridge` | TaskFile/ResultFile XML |
-| `AutoDimensionModule` | Auto-dimension (ribbon only) |
+**Read module `AGENTS.md` before editing a module.**
 
-## Key Files
-
-`Directory.Build.props`, `Directory.Packages.props`, `Directory.Build.targets`, `RevitBIMFusion.addin`, `.editorconfig`, `STYLEGUIDE.md`
+| Project | Role | Guide |
+|---------|------|-------|
+| `RevitBIMFusion` | Host: entry, ribbon, `AppServices` | [AGENTS.md](RevitBIMFusion/AGENTS.md) — startup, ribbon |
+| `CommonUtils` | Logging, filesystem, Revit-free утилиты | [AGENTS.md](CommonUtils/AGENTS.md) |
+| `GeometryUtils` | Чистая 2D-математика/топология (без Revit API) | [AGENTS.md](GeometryUtils/AGENTS.md) — planar graph, contour |
+| `RevitUtils` | Revit API helpers | [AGENTS.md](RevitUtils/AGENTS.md) — helpers, constraints |
+| `ExportModule` | PDF/DWG/NWC/IFC/DATA | [AGENTS.md](ExportModule/AGENTS.md) — processors, PDF invariants |
+| `WorkerBridge` | TaskFile/ResultFile XML | [AGENTS.md](WorkerBridge/AGENTS.md) — contract flow |
+| `AutoDimensionModule` | Auto-dimension (ribbon only) | [AGENTS.md](AutoDimensionModule/AGENTS.md) — алгоритм |
 
 ## Development
 
 - Style: **MUST follow** [`STYLEGUIDE.md`](STYLEGUIDE.md)
-- **Read module `AGENTS.md` before editing a module**
-- **Update docs in the same commit** when changing public API, contract, or architecture
-- Stale docs = bug
-
-## Module AGENTS.md
-
-| Module | File | Focus |
-|--------|------|-------|
-| Host | [`RevitBIMFusion/AGENTS.md`](RevitBIMFusion/AGENTS.md) | Startup, ribbon |
-| Export | [`ExportModule/AGENTS.md`](ExportModule/AGENTS.md) | Processors, PDF invariants |
-| Worker | [`WorkerBridge/AGENTS.md`](WorkerBridge/AGENTS.md) | Contract flow, critical rules |
-| CommonUtils | [`CommonUtils/AGENTS.md`](CommonUtils/AGENTS.md) | Logging, filesystem |
-| GeometryUtils | [`GeometryUtils/AGENTS.md`](GeometryUtils/AGENTS.md) | 2D-топология, planar graph, contour |
-| RevitUtils | [`RevitUtils/AGENTS.md`](RevitUtils/AGENTS.md) | Helpers, constraints |
-| Dimension | [`AutoDimensionModule/AGENTS.md`](AutoDimensionModule/AGENTS.md) | Auto-dimension algorithm |
-
-## Docs
-
+- **Update docs in the same commit** when changing public API, contract, or architecture. Stale docs = bug
+- Build config: `Directory.Build.props`, `Directory.Packages.props`, `Directory.Build.targets`, `RevitBIMFusion.addin`
 - [`Docs/Architecture.md`](Docs/Architecture.md) — structure, commands, modules
 - [`Docs/BimPluginContract.md`](Docs/BimPluginContract.md) — TaskFile/ResultFile XML
-
-> GitNexus: [`AGENTS.md` → GitNexus](AGENTS.md).
-
-<!-- gitnexus:start -->
-# GitNexus — Code Intelligence
-
-This project is indexed by GitNexus as **RevitBIMFusion** (1787 symbols, 3930 relationships, 146 execution flows). Use the GitNexus MCP tools to understand code, assess impact, and navigate safely.
-
-> Index stale? Run `node .gitnexus/run.cjs analyze` from the project root — it auto-selects an available runner. No `.gitnexus/run.cjs` yet? `npx gitnexus analyze` (npm 11 crash → `npm i -g gitnexus`; #1939).
-
-## Always Do
-
-- **MUST run impact analysis before editing any symbol.** Before modifying a function, class, or method, run `impact({target: "symbolName", direction: "upstream"})` and report the blast radius (direct callers, affected processes, risk level) to the user.
-- **MUST run `detect_changes()` before committing** to verify your changes only affect expected symbols and execution flows. For regression review, compare against the default branch: `detect_changes({scope: "compare", base_ref: "master"})`.
-- **MUST warn the user** if impact analysis returns HIGH or CRITICAL risk before proceeding with edits.
-- When exploring unfamiliar code, use `query({search_query: "concept"})` to find execution flows instead of grepping. It returns process-grouped results ranked by relevance.
-- When you need full context on a specific symbol — callers, callees, which execution flows it participates in — use `context({name: "symbolName"})`.
-- For security review, `explain({target: "fileOrSymbol"})` lists taint findings (source→sink flows; needs `analyze --pdg`).
-
-## Never Do
-
-- NEVER edit a function, class, or method without first running `impact` on it.
-- NEVER ignore HIGH or CRITICAL risk warnings from impact analysis.
-- NEVER rename symbols with find-and-replace — use `rename` which understands the call graph.
-- NEVER commit changes without running `detect_changes()` to check affected scope.
-
-## Resources
-
-| Resource | Use for |
-|----------|---------|
-| `gitnexus://repo/RevitBIMFusion/context` | Codebase overview, check index freshness |
-| `gitnexus://repo/RevitBIMFusion/clusters` | All functional areas |
-| `gitnexus://repo/RevitBIMFusion/processes` | All execution flows |
-| `gitnexus://repo/RevitBIMFusion/process/{name}` | Step-by-step execution trace |
-
-## CLI
-
-| Task | Read this skill file |
-|------|---------------------|
-| Understand architecture / "How does X work?" | `.claude/skills/gitnexus/gitnexus-exploring/SKILL.md` |
-| Blast radius / "What breaks if I change X?" | `.claude/skills/gitnexus/gitnexus-impact-analysis/SKILL.md` |
-| Trace bugs / "Why is X failing?" | `.claude/skills/gitnexus/gitnexus-debugging/SKILL.md` |
-| Rename / extract / split / refactor | `.claude/skills/gitnexus/gitnexus-refactoring/SKILL.md` |
-| Tools, resources, schema reference | `.claude/skills/gitnexus/gitnexus-guide/SKILL.md` |
-| Index, status, clean, wiki CLI commands | `.claude/skills/gitnexus/gitnexus-cli/SKILL.md` |
-
-<!-- gitnexus:end -->
+- GitNexus code intelligence: [`AGENTS.md`](AGENTS.md)

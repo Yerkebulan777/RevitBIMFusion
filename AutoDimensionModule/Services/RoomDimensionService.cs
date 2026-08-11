@@ -74,11 +74,11 @@ internal static class RoomDimensionService
         // along-пределы уже финальные: приходят из единого merge сквозь комнаты;
         // отдельные per-room/cross-room проходы упразднены.
         dimLine = CanonicalLineBuilder.Build(
-            line.Direction,
-            line.InwardNormal,
+            TopologyXyz.ToXyz(line.Direction),
+            TopologyXyz.ToXyz(line.Perpendicular),
             line.AlongMin,
             line.AlongMax,
-            line.MergedPerpOffset,
+            line.PerpOffset,
             view.Origin.Z);
         return true;
     }

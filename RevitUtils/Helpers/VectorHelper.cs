@@ -20,15 +20,15 @@ public class VectorHelper
         return count > 0 ? new XYZ(sumX / count, sumY / count, sumZ / count) : XYZ.Zero;
     }
 
-    private const double ParallelToleranceRad = 5.0 * Math.PI / 180.0;
+    private const double ParallelToleranceRad = 3.0 * Math.PI / 180.0;
 
     // Векторы нормализованы у всех вызывающих, поэтому |a×b| = sin(угол между ними);
-    // сравнение с sin(5°) заменяет прежний точный (IsZeroLength) допуск на угловой,
+    // сравнение с sin(3°) заменяет прежний точный (IsZeroLength) допуск на угловой,
     // как сделано для кластеризации стен по направлению в WallCollinearClusterer.
     public static bool IsParallel(XYZ vectorA, XYZ vectorB) =>
         vectorA.CrossProduct(vectorB).GetLength() < Math.Sin(ParallelToleranceRad);
 
-    /// <summary>Угловой допуск 5° — симметрично с IsParallel — для нормализованных векторов.</summary>
+    /// <summary>Угловой допуск 3° — симметрично с IsParallel — для нормализованных векторов.</summary>
     public static bool IsPerpendicular(XYZ vectorA, XYZ vectorB) =>
         Math.Abs(vectorA.DotProduct(vectorB)) < Math.Sin(ParallelToleranceRad);
 

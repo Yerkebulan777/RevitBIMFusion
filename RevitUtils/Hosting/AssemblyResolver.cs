@@ -73,6 +73,79 @@ public static class AssemblyResolver
         }
     }
 
+    /// <summary>
+    /// Проверяет, что зависимости сборок add-in лежат рядом. Возвращает имена ненайденных
+    /// (пустой список = деплой целый).
+    /// </summary>
+    /// <remarks>
+    /// WHY: неполный деплой (отсутствующий itextsharp.dll) всплывал только в момент
+    /// использования — PDF merge падал FileNotFoundException после минут печати. Здесь дыра
+    /// обнаруживается на старте.
+    /// Проверяем ссылки только неподписанных сборок — это наши модули и Nice3point.*.
+    /// Внутрь сторонних подписанных пакетов не заходим намеренно: itextsharp (net40) ссылается
+    /// на itext.commons и System.Drawing, которых в деплое нет никогда, а merge работает —
+    /// это неиспользуемые кодовые пути, а не дефект установки.
+    /// </remarks>
+    public static IReadOnlyList<string> FindMissingDependencies()
+    {
+        string? addinDir = Path.GetDirectoryName(typeof(AssemblyResolver).Assembly.Location);
+        if (addinDir is null)
+        {
+            return [];
+        }
+
+        SortedSet<string> missing = new(StringComparer.OrdinalIgnoreCase);
+
+        foreach (string path in Directory.GetFiles(addinDir, "*.dll", SearchOption.TopDirectoryOnly))
+        {
+            AssemblyName name;
+            try
+            {
+                name = AssemblyName.GetAssemblyName(path);
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+            {
+                // Нечитаемый манифест = обрезанный при копировании файл. Нативных DLL в деплое
+                // нет ни на одной версии Revit — если появятся, отсеивать их здесь по имени.
+                missing.Add(Path.GetFileNameWithoutExtension(path));
+                continue;
+            }
+
+            if (name.GetPublicKeyToken() is not { Length: 0 })
+            {
+                continue; // Сторонний подписанный пакет — его внутренние ссылки не наша забота.
+            }
+
+            // ponytail: LoadFrom необратимо тянет в процесс все наши сборки (иначе часть грузилась
+            // бы лениво). ReflectionOnlyLoadFrom дал бы то же без побочных эффектов, но его нет на
+            // net8 — вернуться к нему через #if, если старт Revit заметно просядет.
+            foreach (AssemblyName reference in Assembly.LoadFrom(path).GetReferencedAssemblies())
+            {
+                if (reference.Name is not null
+                    && !IsHostProvided(reference.Name)
+                    && !File.Exists(Path.Combine(addinDir, $"{reference.Name}.dll")))
+                {
+                    missing.Add(reference.Name);
+                }
+            }
+        }
+
+        return [.. missing];
+    }
+
+    /// <summary>BCL и сборки Revit — их поставляет хост, в деплое add-in их нет и быть не должно.</summary>
+    private static bool IsHostProvided(string name)
+    {
+        // Префиксы только с точкой — иначе свой модуль вида SystemUtils молча выпал бы из проверки.
+        // RevitAPI/UIFramework без точки намеренно: RevitAPIUI, UIFrameworkServices.
+        return name.StartsWith("System.", StringComparison.OrdinalIgnoreCase)
+            || name.StartsWith("Presentation", StringComparison.OrdinalIgnoreCase)
+            || name.StartsWith("RevitAPI", StringComparison.OrdinalIgnoreCase)
+            || name.StartsWith("UIFramework", StringComparison.OrdinalIgnoreCase)
+            || name.StartsWith("AdWindows", StringComparison.OrdinalIgnoreCase)
+            || name is "System" or "mscorlib" or "netstandard" or "WindowsBase" or "Accessibility";
+    }
+
     private static Assembly? OnAssemblyResolve(object? sender, ResolveEventArgs args)
     {
         var requested = new AssemblyName(args.Name);

@@ -8,13 +8,7 @@ Per-module guides: [`CLAUDE.md` → Module-Specific Documentation](CLAUDE.md#mod
 
 Не откатывай реализованное без подтверждения пользователя. Исключение — критическая ошибка; сначала объясни причину.
 
-## PolySharp
-
-Один синтаксис C# для net47/net48/net8.0 — см. [`CLAUDE.md → PolySharp`](CLAUDE.md#polysharp--single-c-syntax-for-all-tfm). Не переписывай `arr[^1]`/`s[a..]` из‑за CS0518/CS0656 — правь `Directory.Build.targets`.
-
 ## Slash Commands
-
-Default automatic verification builds only `Debug.R23`; Qodana uses `Debug.R26`. Use the full matrix command manually when explicitly needed.
 
 | Command | Description |
 |---------|-------------|
@@ -23,7 +17,7 @@ Default automatic verification builds only `Debug.R23`; Qodana uses `Debug.R26`.
 <!-- gitnexus:start -->
 # GitNexus — Code Intelligence
 
-This project is indexed by GitNexus as **RevitBIMFusion** (1787 symbols, 3930 relationships, 146 execution flows). Use the GitNexus MCP tools to understand code, assess impact, and navigate safely.
+This project is indexed by GitNexus as **RevitBIMFusion** (1857 symbols, 4104 relationships, 152 execution flows). Use the GitNexus MCP tools to understand code, assess impact, and navigate safely.
 
 > Index stale? Run `node .gitnexus/run.cjs analyze` from the project root — it auto-selects an available runner. No `.gitnexus/run.cjs` yet? `npx gitnexus analyze` (npm 11 crash → `npm i -g gitnexus`; #1939).
 

@@ -35,13 +35,20 @@
                    Condition="Exists('$(AddinPublishDir)\$(AssemblyName)')" />
     </Target>
 
+    <!-- RemoveDir всей папки при запущенном Revit калечит деплой: сносит незалоченное и падает
+         на загруженных DLL, DeployAddin не отрабатывает. Удаляем только stale — тех же целей
+         (никаких старых DLL), но деплой не разрушается. -->
     <Target Name="CleanBeforeDeploy"
             BeforeTargets="DeployAddin"
             Condition="'$(DeployAddin)' == 'true' AND '$(AddinDeployDir)' != '' AND '$(AssemblyName)' != ''">
-        <RemoveDir Directories="$(AddinDeployDir)\$(AssemblyName)"
-                   Condition="Exists('$(AddinDeployDir)\$(AssemblyName)')" />
-        <Delete Files="$(AddinDeployDir)\$(AssemblyName).addin"
-                Condition="Exists('$(AddinDeployDir)\$(AssemblyName).addin')" />
+        <ItemGroup>
+            <_FreshDeployFiles Include="$(AddinPublishDir)\**\*" />
+            <_ExpectedDeployFiles Include="@(_FreshDeployFiles->'$(AddinDeployDir)\%(RecursiveDir)%(Filename)%(Extension)')" />
+            <_StaleDeployFiles Include="$(AddinDeployDir)\$(AssemblyName)\**\*"
+                               Exclude="@(_ExpectedDeployFiles)" />
+        </ItemGroup>
+        <!-- Пустой стейджинг → пустой Exclude → stale = весь деплой. Не чистим вслепую. -->
+        <Delete Files="@(_StaleDeployFiles)" Condition="'@(_FreshDeployFiles)' != ''" />
     </Target>
 
 </Project>
