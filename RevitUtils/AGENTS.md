@@ -33,7 +33,7 @@ Legacy `RevitCommand`/`CommandContext` removed.
 
 | Area | Classes |
 |------|---------|
-| Geometry | `GeometryHelper`, `SolidHelper`, `VectorHelper`, `ParallelLineMerger` (Obsolete → GeometryUtils), `WallFaceReferenceHelper` |
+| Geometry | `GeometryHelper`, `SolidHelper`, `VectorHelper`, `WallFaceReferenceHelper` |
 | Params | `ParameterHelper` |
 | Views/Sheets | `ViewHelper`, `SheetPrintHelper`, `SheetModelHelper`, `ScheduleHelper`, `TitleBlockHelper` |
 | Families | `FamilyHelper`, `FamilyLoadOptions`, `ElementTypeHelper` |
@@ -43,17 +43,10 @@ Legacy `RevitCommand`/`CommandContext` removed.
 | Grid/Flood-fill | `GridFloodFill` — occupancy grid + BFS flood-fill, DDA-трассировка, голосование стороны стены (`VoteOutsideSide`) |
 | Hosting | `AssemblyResolver` — **before** `AppServices.Initialize()`; резолвит DLL из папки add-in (itextsharp и пр.). `FindMissingDependencies()` — проверка целостности деплоя на старте; сканирует только неподписанные сборки (наши + Nice3point), внутрь сторонних пакетов не заходит |
 
-> **`ParallelLineMerger` / `MergedLine<T>` — Obsolete shim** (forward to `GeometryUtils`). Новый код —
-> `GeometryUtils.ParallelLineMerger` + `CanonicalLine<T>` на `TopologyPoint`; RevitUtils-обёртка
-> конвертирует XYZ↔TopologyPoint и мм→фут для прежних public-сигнатур.
->
-> `GeometryUtils.ParallelLineMerger.CreateSegment` требует **ортонормированную** пару `(Direction, Perpendicular)`:
-> только тогда `(AlongMin, AlongMax, PerpOffset)` обратимы в точку XY, и предикат может пересчитать один
-> сегмент в базис другого. `CreateSegment` это гарантирует — вызывающие берут именно её, а не строят пару
-> вручную (см. `AutoDimensionModule.RoomOffsetLineBuilder`, где нормаль-«подсказку» знака для
-> `CreateSegment` поставляет `ResolveRoomSideNormal`).
->
-> Пороги и допуски merge — [`Docs/AutoDimension-Rooms.md`](../Docs/AutoDimension-Rooms.md), шаг 9.1.
+> Merge параллельных линий — `GeometryUtils.ParallelLineMerger` + `CanonicalLine<T>` (не в RevitUtils).
+> `CreateSegment` требует **ортонормированную** пару `(Direction, Perpendicular)`; callers не строят пару
+> вручную (см. `AutoDimensionModule.RoomOffsetLineBuilder` + `ResolveRoomSideNormal`).
+> Пороги — [`Docs/AutoDimension-Rooms.md`](../Docs/AutoDimension-Rooms.md), шаг 9.1.
 >
 > `GeometryHelper.ResolveRoomSideNormal` при отказе всех проб берёт знак по точке размещения помещения
 > (WRN) и логирует ERR, только если помещение вообще без `LocationPoint`.

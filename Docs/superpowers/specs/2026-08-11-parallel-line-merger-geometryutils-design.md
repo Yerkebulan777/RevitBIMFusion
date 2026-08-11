@@ -5,7 +5,7 @@
 Упростить room-merge для читаемости:
 
 1. Перенести алгоритм merge в `GeometryUtils` (чистая 2D-математика).
-2. Убрать двойную упаковку `MergedLine<RoomLine>(geom…, [line])`.
+2. Убрать двойную упаковку геометрии (payload не оборачивать в лишний line-слой).
 3. Одно каноническое имя осей; меньше почти-дублирующих типов на входе builder.
 
 Приоритет: **читаемость**, не лишние слои абстракции. Поведение merge (жадный fix-point, две формулы perp, пороги) **без изменений**.
@@ -15,8 +15,8 @@
 | Вопрос | Выбор |
 |--------|-------|
 | Куда переносить | **A** — `GeometryUtils` на `TopologyPoint` |
-| Унификация типов | **1** — `MergedLine<T>` + доменный `RoomPayload`; `RoomLine` = один слой геометрии |
-| RevitUtils | frozen: `[Obsolete]` + forwarding shim, файлы не удалять |
+| Унификация типов | **1** — `CanonicalLine<T>` + доменный `RoomPayload`; `RoomLine` = один слой геометрии |
+| RevitUtils | без XYZ-shim; callers → `GeometryUtils` напрямую |
 | Имена осей | везде `Perpendicular` / `PerpOffset` (без `InwardNormal` / `MergedPerpOffset`) |
 | Scope упрощений | перенос + унификация + п.1–3 ниже |
 
@@ -30,7 +30,6 @@
 
 - П.4–5 из обсуждения (`Rooms` как derived, слияние `CollapseGroup`/`BuildRoomLine`) — можно отдельным PR.
 - Изменение порогов / предиката CanMerge / инвариантов жадности.
-- Удаление файлов из `RevitUtils`.
 - Периметр / `WallContourSegmentMerger`.
 
 ## Типы
@@ -38,14 +37,14 @@
 ### GeometryUtils
 
 ```text
-MergedLine<T>(
+CanonicalLine<T>(
   TopologyPoint Direction,
   TopologyPoint Perpendicular,
   double AlongMin, AlongMax, PerpOffset,
   IReadOnlyList<T> Payloads)
 
 ParallelLineMerger
-  CreateSegment(start, end, perpHint, payload) → MergedLine<T>
+  CreateSegment(start, end, perpHint, payload) → CanonicalLine<T>
     // оси + Along* + PerpOffset = mid·Perpendicular (канон для generic merge)
   Merge(segments, parallelOffset, overlapParallelOffset, collinearGap)
     // пороги в единицах координат (футы), как WallContourSegmentMerger
@@ -65,20 +64,17 @@ RoomPayload(
   IReadOnlyList<Room> Rooms,   // оставляем в этом PR (п.4 — отдельный follow-up)
   /* Dominant сегмент */)
 
-RoomLine = MergedLine<RoomPayload>
-  // thin record с теми же геометрическими полями + Payloads допустим,
-  // если так проще callers; второй слой Direction/Perpendicular — нет
+RoomLine ≈ CanonicalLine<RoomPayload>
+  // thin record с теми же геометрическими полями + Payloads;
+  // ToCanonical/ToRoomLine на границе ParallelLineMerger
 ```
 
 Единый сегментный тип (п.2): один record вместо пары `RoomBoundarySegment` /
 `BoundarySegmentRef`. Имя — на реализации; критерий: один тип, не два.
 
-### RevitUtils (shim)
+### RevitUtils
 
-- `RevitUtils.Models.MergedLine<T>` / `RevitUtils.Helpers.ParallelLineMerger` —
-  `[Obsolete("Use GeometryUtils…")]` + делегирование в GeometryUtils
-  (XYZ↔TopologyPoint, мм→фут внутри старой mm-сигнатуры).
-- AutoDimension **не** вызывает shim.
+- XYZ-`MergedLine` / `ParallelLineMerger` удалены — только `GeometryUtils`.
 
 ## Поток после рефакторинга
 
@@ -86,7 +82,7 @@ RoomLine = MergedLine<RoomPayload>
 RoomOffsetLineBuilder
   hint = ResolveRoomSideNormal(...)
   geom = ParallelLineMerger.CreateSegment(start, end, hint, payload)  // GeometryUtils
-  табличный PerpOffset + OffsetMm → одна RoomLine (MergedLine<RoomPayload>)
+  табличный PerpOffset + OffsetMm → одна RoomLine (CanonicalLine-shape)
 
 RoomLineMerger
   groups = Merge(lines, MmToFoot(thresholds)...)   // без wrap
@@ -117,8 +113,8 @@ Filter / Extender / Draw
 
 ## Docs (в том же изменении)
 
-- `GeometryUtils/AGENTS.md` — `ParallelLineMerger`, `MergedLine`; убрать «лежит в RevitUtils».
-- `RevitUtils/AGENTS.md` — Obsolete / forwarding.
+- `GeometryUtils/AGENTS.md` — `ParallelLineMerger`, `CanonicalLine`.
+- `RevitUtils/AGENTS.md` — без ParallelLineMerger/MergedLine.
 - `AutoDimensionModule/AGENTS.md`, `Docs/AutoDimension-Rooms.md` (§8.1, §9.1) — `RoomLine`/`RoomPayload`, имена осей, пороги в футах на границе GeometryUtils.
 
 ## Проверка
@@ -128,4 +124,4 @@ Filter / Extender / Draw
 
 ## Риск
 
-LOW–MEDIUM: прямые callers только AutoDimension room-pipeline; поведение merge не меняется; RevitUtils shim снижает риск внешних ссылок.
+LOW–MEDIUM: прямые callers только AutoDimension room-pipeline; поведение merge не меняется.

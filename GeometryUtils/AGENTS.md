@@ -26,12 +26,8 @@
   диагностика): `WallContourCurveBoxer` → `WallContourSegmentMerger` → `WallContourRayCloser` →
   `WallContourTipStitcher`; `OutsideIntervalMerge` — наружные участки осей (шаг 1)
 - `AutoDimensionModule` — merge room-линий (`RoomLine`/`RoomPayload` ↔ `CanonicalLine<RoomPayload>`):
-  напрямую вызывает `GeometryUtils.ParallelLineMerger.CreateSegment`/`Merge`
-  (`RoomOffsetLineBuilder`, `RoomLineMerger`), минуя `RevitUtils`; конвертация `XYZ ↔ TopologyPoint` —
-  `AutoDimensionModule.Services.TopologyXyz`
-- `RevitUtils.Helpers.ParallelLineMerger` / `RevitUtils.Models.MergedLine<T>` — `[Obsolete]` shim на
-  `XYZ`/`Line`, форвардит сюда (конвертация `XYZ↔TopologyPoint` и мм→фут внутри шима); код,
-  зависящий только от Revit-типов и не мигрировавший на `TopologyPoint`, продолжает работать через него
+  `ParallelLineMerger.CreateSegment`/`Merge` (`RoomOffsetLineBuilder`, `RoomLineMerger`);
+  конвертация `XYZ ↔ TopologyPoint` — `AutoDimensionModule.Services.TopologyXyz`
 - `RevitUtils.Helpers.GeometryHelper` — `PlanarMath.SignedArea` для площади полигона
 
 ## Add algorithm
