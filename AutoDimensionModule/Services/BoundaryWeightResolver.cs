@@ -4,11 +4,7 @@ using Nice3point.Revit.Extensions;
 
 namespace AutoDimensionModule.Services;
 
-/// <summary>Вес элемента границы по двум признакам: видимость на активном виде и типовой параметр
-/// «Группа модели» (в т.ч. «Колонны монолитные»). Совпадение группы — по Contains маркера, не по
-/// точному равенству. Вес — единственное, что грань несёт дальше в конвейер: по нему идёт отсев
-/// после merge (DimensionThresholds.MinLengthMmForWeight).</summary>
-public static class BoundaryWeightResolver
+internal static class BoundaryWeightResolver
 {
     public const string InsulationGroup = "Утеплители";
     public const string CurtainGroup = "Витражи";
@@ -32,9 +28,6 @@ public static class BoundaryWeightResolver
         (ColumnGroup, BoundaryWeight.Column),
     ];
 
-    /// <summary>Вес элемента грани: скрытый на виде → Invisible, иначе — по «Группе модели»
-    /// типа; группы нет или она чужая → Invisible (чужие значения копятся в
-    /// <paramref name="unrecognizedGroups"/>).</summary>
     public static BoundaryWeight Resolve(
         Element? element, View view, HashSet<string>? unrecognizedGroups = null)
     {
@@ -60,7 +53,6 @@ public static class BoundaryWeightResolver
         return BoundaryWeight.Invisible;
     }
 
-    /// <summary>Значение типового параметра «Группа модели»; null — типа нет или параметра нет.</summary>
     public static string? GetModelGroup(Element element)
     {
         ElementId typeId = element.GetTypeId();
@@ -72,7 +64,6 @@ public static class BoundaryWeightResolver
         return element.Document.GetElement(typeId)?.FindParameter(ParameterName)?.AsString();
     }
 
-    /// <summary>Группа содержит маркер (не точное равенство) — допуск неточных имён в модели.</summary>
     public static bool MatchesModelGroup(string? modelGroup, string marker) =>
         modelGroup?.Contains(marker) == true;
 

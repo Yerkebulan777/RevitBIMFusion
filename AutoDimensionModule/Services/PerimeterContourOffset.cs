@@ -6,13 +6,10 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-/// <summary>Смещение чёрных debug-линий периметра наружу (по flood-grid).</summary>
 internal static class PerimeterContourOffset
 {
-    /// <summary>Результат offset: линии для отрисовки + счётчики для итогового лога контура.</summary>
     internal readonly record struct Result(IReadOnlyList<Line> Lines, int OffsetCount, int FallbackCount);
 
-    /// <summary>Возвращает линии для отрисовки: offset наружу без удлинения концов.</summary>
     internal static Result Apply(IReadOnlyList<Line> contourLines, GridFloodFill? floodGrid)
     {
         if (contourLines is null || contourLines.Count == 0)
@@ -49,7 +46,6 @@ internal static class PerimeterContourOffset
         return new Result(result, offsetCount, fallbackCount);
     }
 
-    /// <summary>Знак CreateOffset — наружу здания по flood-grid; при неоднозначности — центроид.</summary>
     private static double ResolveOutwardSign(
         Line sample,
         double distance,
@@ -82,7 +78,6 @@ internal static class PerimeterContourOffset
         return SignedDistanceByCentroid(sample, distance, normal, centroid);
     }
 
-    /// <summary>Fallback: наружной считается сторона, чей midpoint дальше от центроида (только выпуклые планы).</summary>
     private static double SignedDistanceByCentroid(Line sample, double distance, XYZ normal, TopologyPoint centroid)
     {
         XYZ mid = Midpoint(sample);

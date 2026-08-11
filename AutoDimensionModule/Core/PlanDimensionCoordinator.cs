@@ -28,9 +28,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
 
         PerimeterFindResult perimeterFindResult = PerimeterElementFinder.FindPerimeterElements(collected, logger);
 
-        List<Element> perimeter = perimeterFindResult.Elements;
-
-        if (perimeter.Count == 0)
+        if (perimeterFindResult.SelectedCount == 0)
         {
             return DimensionResult.Failure("Наружные элементы периметра не найдены.");
         }

@@ -6,8 +6,7 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-/// <summary>Единственный отсев целиком после merge и по итоговой линии: короткая для своего веса → дубль shared-стены малого помещения.</summary>
-public static class RoomBoundaryFilter
+internal static class RoomBoundaryFilter
 {
     private static readonly double _sharedLengthTolerance =
         UnitManager.MmToFoot(DimensionThresholds.SharedBoundaryLengthToleranceMm);

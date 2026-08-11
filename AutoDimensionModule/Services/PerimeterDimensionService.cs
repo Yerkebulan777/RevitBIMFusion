@@ -4,8 +4,7 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-/// <summary>Отладочная отрисовка наружного контура.</summary>
-public static class PerimeterDimensionService
+internal static class PerimeterDimensionService
 {
     private static readonly Color _contourColor = new(0, 0, 0);
     private static readonly Color _hangColor = new(255, 0, 0);
@@ -28,7 +27,6 @@ public static class PerimeterDimensionService
         return drawn;
     }
 
-    /// <summary>Рисует каждую линию в отдельной SubTransaction — ошибка одной не отменяет остальные.</summary>
     private static int DrawLines(View view, IReadOnlyList<Line> lines, Color color, string context, ILogger? logger)
     {
         int drawn = 0;

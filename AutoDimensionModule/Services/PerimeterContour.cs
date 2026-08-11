@@ -6,15 +6,18 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-/// <summary>Контур периметра: boxing дуг → merge осей → сопряжение углов → TryStitch → Revit-линии.</summary>
 internal static class PerimeterContour
 {
     private const double GeometryTolerance = 1e-9;
 
-    /// <summary>Все пороги контура в футах/sin — единственное место перевода мм→фут.</summary>
-    private static readonly PerimeterContourThresholds Thresholds = new();
+    private static readonly double _collinearPerp = UnitManager.MmToFoot(DimensionThresholds.ContourCollinearPerpMm);
+    private static readonly double _collinearGap = UnitManager.MmToFoot(DimensionThresholds.ContourCollinearGapMm);
+    private static readonly double _maxExtension = UnitManager.MmToFoot(DimensionThresholds.ContourRayMaxExtensionMm);
+    private static readonly double _facadeExtendMax = UnitManager.MmToFoot(DimensionThresholds.ContourFacadeExtendMaxMm);
+    private static readonly double _minTurnSin = DimensionThresholds.ContourMinTurnSin;
+    private static readonly double _maxParallelStubSin = Math.Sin(DimensionThresholds.ContourParallelStubMaxDeg * Math.PI / 180.0);
+    private static readonly double _parallelMaxSin = Math.Sin(DimensionThresholds.ContourParallelToleranceDeg * Math.PI / 180.0);
 
-    /// <summary>Результат контура: валидные стороны (чёрный) + висящие оси (красный).</summary>
     internal sealed record BuildResult(
         List<Line> ContourLines,
         List<Line> HangLines,
@@ -22,7 +25,6 @@ internal static class PerimeterContour
         int ColumnAxisInputCount,
         WallContourStats Stats);
 
-    /// <summary>Строит debug-контур из сырых осевых участков стен и осей колонн.</summary>
     internal static BuildResult Build(
         IReadOnlyList<WallContourSourceSegment> rawWallSegments,
         IReadOnlyList<WallContourSourceSegment> rawColumnAxisSegments,
@@ -32,8 +34,8 @@ internal static class PerimeterContour
         // 1. Дуговые стены → описанные прямые стороны (чтобы слиться с примыкающими стенами).
         IReadOnlyList<WallContourSourceSegment> boxedWallSegments = WallContourCurveBoxer.BoxCurvedRuns(
             rawWallSegments,
-            Thresholds.CollinearPerp,
-            Thresholds.MinTurnSin,
+            _collinearPerp,
+            _minTurnSin,
             GeometryTolerance);
 
         LogBoxedCurves(rawWallSegments, boxedWallSegments, logger);
@@ -47,12 +49,12 @@ internal static class PerimeterContour
         // 3. Сопряжение углов.
         WallContourBuildResult contour = WallContourRayCloser.Close(
             sources,
-            Thresholds.MaxExtension,
-            Thresholds.NaturalGap,
+            _maxExtension,
+            _collinearPerp,
             GeometryTolerance,
-            Thresholds.MinTurnSin,
-            Thresholds.MaxParallelStubSin,
-            Thresholds.NaturalGap);
+            _minTurnSin,
+            _maxParallelStubSin,
+            _collinearPerp);
 
         LogHangInfo(contour.Hangs, logger);
         LogDroppedInfo(contour.Dropped, logger);
@@ -79,7 +81,7 @@ internal static class PerimeterContour
                            && !columnIds.Contains(source.SourceId)
                            && !arcIds.Contains(source.SourceId))
                        .ToList(),
-                   Thresholds.FacadeExtendMax,
+                   _facadeExtendMax,
                    "facade-extend",
                    logger)
                ?? contour;
@@ -87,7 +89,7 @@ internal static class PerimeterContour
         contour = TryStitchFallback(
                    contour,
                    sources.Where(source => !droppedIds.Contains(source.SourceId)).ToList(),
-                   Thresholds.MaxExtension,
+                   _maxExtension,
                    "tip-stitch",
                    logger)
                ?? contour;
@@ -110,7 +112,6 @@ internal static class PerimeterContour
         return new BuildResult(contourLines, hangLines, wallCount, rawColumnAxisSegments.Count, contour.Stats);
     }
 
-    /// <summary>При незамкнутом Close — один TryStitch; успех подменяет Edges/Hangs, сохраняя Dropped/Stats.</summary>
     private static WallContourBuildResult? TryStitchFallback(
         WallContourBuildResult contour,
         IReadOnlyList<WallContourSourceSegment> stitchSources,
@@ -137,7 +138,7 @@ internal static class PerimeterContour
             maxExtension,
             GeometryTolerance,
             preferredStartIds,
-            Thresholds.MinTurnSin);
+            _minTurnSin);
 
         if (stitched is null)
         {
@@ -166,8 +167,8 @@ internal static class PerimeterContour
 
         return WallContourSegmentMerger.MergeCollinearOverlapping(
             combined,
-            Thresholds.CollinearPerp,
-            Thresholds.CollinearGap,
+            _collinearPerp,
+            _collinearGap,
             GeometryTolerance);
     }
 
@@ -215,7 +216,7 @@ internal static class PerimeterContour
         TopologyPoint delta = edge.End - edge.Start;
         double length = delta.Length;
 
-        return length > GeometryTolerance && Math.Abs(edge.WallDirection.Cross(delta)) <= Thresholds.ParallelMaxSin * length;
+        return length > GeometryTolerance && Math.Abs(edge.WallDirection.Cross(delta)) <= _parallelMaxSin * length;
     }
 
     private static List<Line> ToRevitHangLines(
@@ -283,7 +284,6 @@ internal static class PerimeterContour
         return true;
     }
 
-    /// <summary>DBG: сколько стен поглощено слиянием коллинеарных осей (survivor — самый длинный в слое).</summary>
     private static void LogAbsorbedWallIds(
         IReadOnlyList<WallContourSourceSegment> rawWallSegments,
         IReadOnlyList<WallContourSourceSegment> mergedSegments,
@@ -306,7 +306,6 @@ internal static class PerimeterContour
         }
     }
 
-    /// <summary>DBG: сколько дуговых стен заменено описанными прямыми сторонами.</summary>
     private static void LogBoxedCurves(
         IReadOnlyList<WallContourSourceSegment> rawWallSegments,
         IReadOnlyList<WallContourSourceSegment> boxedWallSegments,
@@ -413,16 +412,4 @@ internal static class PerimeterContour
         };
     }
 
-    /// <summary>Пороги контура в рабочих единицах; источник чисел — DimensionThresholds.</summary>
-    private sealed record PerimeterContourThresholds
-    {
-        internal double NaturalGap { get; } = UnitManager.MmToFoot(DimensionThresholds.ContourCollinearPerpMm);
-        internal double CollinearPerp { get; } = UnitManager.MmToFoot(DimensionThresholds.ContourCollinearPerpMm);
-        internal double CollinearGap { get; } = UnitManager.MmToFoot(DimensionThresholds.ContourCollinearGapMm);
-        internal double MaxExtension { get; } = UnitManager.MmToFoot(DimensionThresholds.ContourRayMaxExtensionMm);
-        internal double FacadeExtendMax { get; } = UnitManager.MmToFoot(DimensionThresholds.ContourFacadeExtendMaxMm);
-        internal double MinTurnSin { get; } = DimensionThresholds.ContourMinTurnSin;
-        internal double MaxParallelStubSin { get; } = Math.Sin(DimensionThresholds.ContourParallelStubMaxDeg * Math.PI / 180.0);
-        internal double ParallelMaxSin { get; } = Math.Sin(DimensionThresholds.ContourParallelToleranceDeg * Math.PI / 180.0);
-    }
 }

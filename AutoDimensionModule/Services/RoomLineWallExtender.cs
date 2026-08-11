@@ -7,17 +7,12 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-/// <summary>Между отсевом и отрисовкой: конец линии продлевается до ближней грани
-/// первой перпендикулярной стены, иначе — запас DimensionThresholds.EndpointGapMm.
-/// Идёт строго после отсева: пороги длины и сравнение дублей shared должны судить
-/// фактическую длину грани, а не дотянутую до стены.</summary>
-public static class RoomLineWallExtender
+internal static class RoomLineWallExtender
 {
     private const double ParallelEpsilon = 1e-9;
 
     private static readonly double _fallbackGap = UnitManager.MmToFoot(DimensionThresholds.EndpointGapMm);
 
-    /// <summary>Продлевает оба конца каждой линии; порядок и состав линий не меняются.</summary>
     public static List<RoomLine> Extend(IReadOnlyList<RoomLine> lines, IEnumerable<Element> elements, ILogger? logger = null)
     {
         List<WallAxis> axes = CollectWallAxes(elements);
@@ -45,7 +40,6 @@ public static class RoomLineWallExtender
         return extended;
     }
 
-    /// <summary>Насколько продлить конец: до ближней грани ближайшей перпендикулярной стены, иначе EndpointGapMm; не укорачиваем.</summary>
     private static double ResolveReach(RoomLine line, double along, XYZ rayDirection, List<WallAxis> axes, ref int hits)
     {
         XYZ origin = (line.Direction * along) + (line.InwardNormal * line.MergedPerpOffset);

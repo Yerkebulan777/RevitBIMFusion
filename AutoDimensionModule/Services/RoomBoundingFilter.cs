@@ -5,10 +5,8 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-/// <summary>Включение Room Bounding у толстых стен и утеплителя (без выключения); витражи и Model Group не трогаются.</summary>
-public static class RoomBoundingFilter
+internal static class RoomBoundingFilter
 {
-    /// <summary>Включает WALL_ATTR_ROOM_BOUNDING у толстых стен и утеплителя.</summary>
     public static void Apply(IEnumerable<Element> elements, Document doc, ILogger? logger = null)
     {
         int thick = 0;

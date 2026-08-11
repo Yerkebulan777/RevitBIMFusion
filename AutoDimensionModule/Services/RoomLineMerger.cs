@@ -8,10 +8,8 @@ using RevitUtils.Models;
 
 namespace AutoDimensionModule.Services;
 
-/// <summary>Единственный merge room-линий (после offset): общий, сквозь комнаты, жадный — инвариант жадности и отсев описаны в Docs/AutoDimension-Rooms.md.</summary>
-public static class RoomLineMerger
+internal static class RoomLineMerger
 {
-    /// <summary>Жадно объединяет уже офсетнутые линии всех комнат до фикс-пойнта (деталь — Docs/AutoDimension-Rooms.md).</summary>
     public static List<RoomLine> MergeOffsetLines(IReadOnlyList<RoomLine> rawLines, ILogger? logger = null)
     {
         if (rawLines.Count == 0)
@@ -22,7 +20,8 @@ public static class RoomLineMerger
         var mergeable = rawLines.Select(static line => new MergedLine<RoomLine>(
             line.Direction, line.InwardNormal, line.AlongMin, line.AlongMax, line.MergedPerpOffset, [line])).ToList();
 
-        List<MergedLine<RoomLine>> groups = MergePass(mergeable);
+        List<MergedLine<RoomLine>> groups = ParallelLineMerger.Merge(
+            mergeable, DimensionThresholds.FinishBoundaryMergeMm, DimensionThresholds.FinishBoundaryMergeGapMm);
         int passes = 1;
 
         // Фикс-пойнт: группа сворачивается в один сегмент с общими осями, общим offset и общим
@@ -32,7 +31,8 @@ public static class RoomLineMerger
         {
             mergeable = groups.Select(CollapseGroup).ToList();
 
-            List<MergedLine<RoomLine>> nextGroups = MergePass(mergeable);
+            List<MergedLine<RoomLine>> nextGroups = ParallelLineMerger.Merge(
+                mergeable, DimensionThresholds.FinishBoundaryMergeMm, DimensionThresholds.FinishBoundaryMergeGapMm);
             passes++;
 
             bool stable = nextGroups.Count == groups.Count;
@@ -52,9 +52,6 @@ public static class RoomLineMerger
 
         return groups.Select(BuildRoomLine).ToList();
     }
-
-    private static List<MergedLine<RoomLine>> MergePass(IReadOnlyList<MergedLine<RoomLine>> segments) =>
-        ParallelLineMerger.Merge(segments, DimensionThresholds.FinishBoundaryMergeMm, DimensionThresholds.FinishBoundaryMergeGapMm);
 
     // Группа → один сегмент следующего прохода: общие оси, offset по объединённой длине, объединённый
     // along-интервал. Раньше в проход выходил каждый член со своим интервалом — зазор мерялся по

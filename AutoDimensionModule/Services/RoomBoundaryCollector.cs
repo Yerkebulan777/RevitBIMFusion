@@ -8,9 +8,7 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-/// <summary>Помещения и finish-границы: сбор (с весом каждой грани) → offset → жадный merge
-/// сквозь комнаты на офсетнутых линиях (RoomLineMerger) → единственный отсев по весу/дублям.</summary>
-public static class RoomBoundaryCollector
+internal static class RoomBoundaryCollector
 {
     private static readonly SpatialElementBoundaryOptions _boundaryOptions = new()
     {
@@ -20,7 +18,6 @@ public static class RoomBoundaryCollector
 
     private static readonly double _elementMatchTolerance = UnitManager.MmToFoot(DimensionThresholds.ElementMatchToleranceMm);
 
-    /// <summary>Валидные помещения уровня: размещённые, Area &gt; 0, по убыванию площади.</summary>
     public static List<Room> GetRoomsOnLevel(ViewPlan view)
     {
         Document doc = view.Document;
@@ -50,8 +47,6 @@ public static class RoomBoundaryCollector
     }
 
 
-    /// <summary>Сбор finish-границ всех помещений (вес грани — сразу) → offset каждой грани
-    /// (своей комнатой) → жадный merge офсетнутых линий сквозь все комнаты → отсев.</summary>
     public static List<RoomLine> Collect(IEnumerable<Room> rooms, ViewPlan view, ILogger? logger = null)
     {
         Document doc = view.Document;
@@ -185,8 +180,6 @@ public static class RoomBoundaryCollector
     }
 
 
-    /// <summary>Грань-кандидат сопоставления: кривая + её ограничивающая сфера (центр — середина
-    /// кривой, радиус — до самой дальней точки тесселляции, обе лежат на кривой).</summary>
     private readonly record struct MatchCandidate(Curve Curve, ElementId Id, XYZ Center, double Radius);
 
 

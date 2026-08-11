@@ -7,12 +7,8 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-/// <summary>Offset finish-линий внутрь помещения: inward-нормаль + отступ по таблице. Работает по всем
-/// сырым (ещё не смерженным, не отсеянным) сегментам — merge происходит позже, на офсетнутых
-/// линиях (RoomLineMerger.MergeOffsetLines), т.к. offset считается по своей комнате каждой грани.</summary>
-public static class RoomOffsetLineBuilder
+internal static class RoomOffsetLineBuilder
 {
-    /// <summary>Пайплайн offset-линий: каждый сырой (один элемент, своя комната) сегмент → одна RoomLine.</summary>
     public static List<RoomLine> Build(IReadOnlyList<RoomBoundarySegment> boundaries, ILogger? logger = null)
     {
         var built = new List<RoomLine>(boundaries.Count);
@@ -73,11 +69,6 @@ public static class RoomOffsetLineBuilder
         return true;
     }
 
-    /// <summary>perpOffset = проекция midpoint finish-грани на inward-нормаль + отступ по таблице:
-    /// база по стороне грани + независимые if-поправки площадь/длина, вся таблица — DimensionThresholds.ResolveRoomOffsetMm).
-    /// Общая формула для сырой грани (Build) и для пересчёта offset смерженной группы (RoomLineMerger).
-    /// Возвращает кортеж: perpOffset (фут, абсолютная координата для RoomLine.MergedPerpOffset/ResolveGroupPerpOffset)
-    /// и offsetMm (мм, значение таблицы — сохраняется в RoomLine.OffsetMm для будущей правки merge).</summary>
     internal static (double PerpOffset, double OffsetMm) ResolveOffsetPerpCoord(XYZ finishMid, XYZ inwardNormal, double roomAreaM2, double faceLengthMm)
     {
         double offsetMm = DimensionThresholds.ResolveRoomOffsetMm(roomAreaM2, faceLengthMm, inwardNormal.X, inwardNormal.Y);

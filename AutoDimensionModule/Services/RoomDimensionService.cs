@@ -5,8 +5,7 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-/// <summary>Отладочная отрисовка линий помещений.</summary>
-public static class RoomDimensionService
+internal static class RoomDimensionService
 {
     public static int DrawDebugLines(Document doc, View view, IReadOnlyList<RoomLine> lines, ILogger? logger = null)
     {

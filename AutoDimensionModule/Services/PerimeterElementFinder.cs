@@ -6,14 +6,13 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-public static class PerimeterElementFinder
+internal static class PerimeterElementFinder
 {
     private static readonly double _margin = UnitManager.MmToFoot(DimensionThresholds.PerimeterGridMarginMm);
     private static readonly double _gridCellSize = UnitManager.MmToFoot(DimensionThresholds.PerimeterGridCellMm);
     private static readonly double _minFacadeLength = UnitManager.MmToFoot(DimensionThresholds.PerimeterMinFacadeLengthMm);
     private static readonly double _interiorGap = UnitManager.MmToFoot(DimensionThresholds.ContourCollinearGapMm);
 
-    /// <summary>След элемента: отрезок оси + полу-толщина (стена/кривая) либо сторона BBox (колонна).</summary>
     private sealed record Footprint(
         Element Element,
         XYZ Start,
@@ -25,7 +24,6 @@ public static class PerimeterElementFinder
 
     private sealed record FacadeEvidence(double Plus, double Minus, double Axis);
 
-    /// <summary>XY-габарит solid'ов типа колонны в координатах символа.</summary>
     private readonly record struct SymbolPlanExtents(double MinX, double MaxX, double MinY, double MaxY);
 
     private sealed record FloodClassificationResult(
@@ -34,13 +32,12 @@ public static class PerimeterElementFinder
         int Rejected,
         int ColumnRejected);
 
-    /// <summary>Отбирает периметр по flood-порогам, готовит осевые участки стен и оси вытянутых колонн.</summary>
     public static PerimeterFindResult FindPerimeterElements(IList<Element> elements, ILogger? logger)
     {
         if (!TryCollectGeometry(elements, out List<Footprint> footprints))
         {
             logger?.LogInformation("периметр: геометрия не собрана");
-            return new PerimeterFindResult([], [], [], null);
+            return new PerimeterFindResult(0, [], [], null);
         }
 
         LogWallGeometryCoverage(elements, footprints, logger);
@@ -48,7 +45,7 @@ public static class PerimeterElementFinder
         GridFloodFill grid = BuildGrid(footprints, _gridCellSize);
         FloodClassificationResult flood = CollectFloodCandidates(footprints, grid, logger);
         HashSet<ElementId> candidates = flood.Candidates;
-        List<Element> perimeter = [.. elements.Where(element => candidates.Contains(element.Id))];
+        int selectedCount = candidates.Count;
         IReadOnlyList<WallContourSourceSegment> wallSegments = CollectWallContourSegments(footprints, candidates, flood.WallOutsideSides, grid);
         IReadOnlyList<WallContourSourceSegment> columnAxisSegments = CollectColumnAxisSegments(elements, candidates);
 
@@ -60,11 +57,11 @@ public static class PerimeterElementFinder
         logger?.LogInformation(
             "периметр: элементов {Elements}, выбрано {Selected}, отсеяно {Rejected}, колонн-отсеяно {ColumnRejected}",
             elements.Count,
-            perimeter.Count,
+            selectedCount,
             flood.Rejected,
             flood.ColumnRejected);
 
-        return new PerimeterFindResult(perimeter, wallSegments, columnAxisSegments, grid);
+        return new PerimeterFindResult(selectedCount, wallSegments, columnAxisSegments, grid);
     }
 
     private static void LogFloodGrid(GridFloodFill grid, ILogger? logger)
@@ -86,7 +83,6 @@ public static class PerimeterElementFinder
             occupied);
     }
 
-    /// <summary>DBG: сколько стен не попало в flood-классификатор (нет footprint или нулевая суммарная ось).</summary>
     private static void LogWallGeometryCoverage(IList<Element> elements, IReadOnlyList<Footprint> footprints, ILogger? logger)
     {
         if (logger is null)
@@ -183,7 +179,6 @@ public static class PerimeterElementFinder
         return grid;
     }
 
-    /// <summary>Периметр по flood-fill: растр не зависит от формы плана и не требует замкнутого кольца осей.</summary>
     private static FloodClassificationResult CollectFloodCandidates(
         IReadOnlyList<Footprint> footprints,
         GridFloodFill grid,
@@ -268,10 +263,8 @@ public static class PerimeterElementFinder
         return new FloodClassificationResult(candidates, wallOutsideSides, rejected, columnRejected);
     }
 
-    /// <summary>Сторона смотрит наружу на длине порога; ось короче — целиком.</summary>
     private static bool IsExposedEnough(double outside, double extent) => outside >= Math.Min(_minFacadeLength, extent);
 
-    /// <summary>Осевые участки стен: полная ось или резаная по наружным интервалам (union plus∪minus).</summary>
     private static IReadOnlyList<WallContourSourceSegment> CollectWallContourSegments(
         IReadOnlyList<Footprint> footprints,
         HashSet<ElementId> perimeterIds,
@@ -328,7 +321,6 @@ public static class PerimeterElementFinder
         return segments;
     }
 
-    /// <summary>Интерьерный разрыв на оси больше порога? Малые зазоры (дискретность flood) — норма.</summary>
     private static bool HasLargeInteriorGap(IReadOnlyList<(double From, double To)> intervals, double length, double gapThreshold)
     {
         if (intervals.Count == 0)
@@ -351,7 +343,6 @@ public static class PerimeterElementFinder
         return length - prevEnd > gapThreshold;
     }
 
-    /// <summary>Ось вытянутой периметральной колонны: aspect по XY-габаритам типа ≥ порога.</summary>
     private static IReadOnlyList<WallContourSourceSegment> CollectColumnAxisSegments(
         IList<Element> elements,
         HashSet<ElementId> perimeterIds)
@@ -388,7 +379,6 @@ public static class PerimeterElementFinder
         return segments;
     }
 
-    /// <summary>XY-габариты колонны из геометрии типа (world-AABB повёрнутой колонны ложно «квадратный»).</summary>
     private static bool TryBuildColumnOrientedPlanAxis(
         FamilyInstance column,
         BoundingBoxXYZ bbox,
@@ -441,7 +431,6 @@ public static class PerimeterElementFinder
         return true;
     }
 
-    /// <summary>XY-габарит типа колонны с кэшем на Symbol.Id.</summary>
     private static bool TryGetCachedSymbolPlanExtents(
         FamilySymbol symbol,
         Dictionary<ElementId, SymbolPlanExtents?> cache,
@@ -596,7 +585,6 @@ public static class PerimeterElementFinder
         }
     }
 
-    /// <summary>Колонна → 4 стороны BBox + заполненное тело; BBox null — пропуск.</summary>
     private static void AddFamilyInstanceBoxFootprint(FamilyInstance familyInstance, List<Footprint> footprints)
     {
         BoundingBoxXYZ? bbox = familyInstance.get_BoundingBox(null);
