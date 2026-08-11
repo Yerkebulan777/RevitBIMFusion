@@ -9,6 +9,7 @@ using RevitBIMFusion.Infrastructure.Ui;
 using RevitUtils.Helpers;
 using RevitUtils.Hosting;
 using WorkerBridge.Commands;
+using WorkerBridge.Core;
 using WorkerBridge.Services;
 
 namespace RevitBIMFusion;
@@ -66,7 +67,7 @@ public sealed class Application : ExternalApplication
 
         if (missing.Count == 0)
         {
-            logger.LogInformation("Deploy OK: {Count} DLL in {Dir}", Directory.GetFiles(addinDir, "*.dll").Length, addinDir);
+            logger.LogInformation("Deploy OK: {Dir}", addinDir);
             return;
         }
 
@@ -74,21 +75,37 @@ public sealed class Application : ExternalApplication
             + $"Не найдены сборки: {string.Join(", ", missing)}\n\n"
             + "Пересоберите и переустановите add-in (при закрытом Revit). Revit будет закрыт.";
 
-        try
-        {
-            logger.LogCritical("Deploy incomplete in {Dir}, missing: {Missing}", addinDir, string.Join(", ", missing));
-        }
-        finally
-        {
-            LogManager.Shutdown();
-        }
+        logger.LogCritical("Deploy incomplete in {Dir}, missing: {Missing}", addinDir, string.Join(", ", missing));
 
-        if (!TaskFilePathResolver.TryResolveEnvTaskFile(out _))
+        if (TaskFilePathResolver.TryResolveEnvTaskFile(out string? taskFilePath))
+        {
+            WriteHeadlessFailure(taskFilePath!, message, logger);
+        }
+        else
         {
             _ = TaskDialog.Show("RevitBIMFusion", message);
         }
 
+        LogManager.Shutdown();
         RevitFileHelper.CloseRevitApplication(null);
+    }
+
+
+    /// <summary>
+    /// Пишет Failed в result-файл до kill: убитый без результата процесс очередь видит как
+    /// зависание, а не как отказ (WorkerCommandHandler дотуда уже не доходит).
+    /// </summary>
+    private static void WriteHeadlessFailure(string taskFilePath, string message, ILogger logger)
+    {
+        try
+        {
+            TaskFile task = TaskFileParser.Parse(taskFilePath);
+            _ = ResultFileWriter.WriteSafe(task.ResultFilePath, ResultFile.Failed(message), logger);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+        {
+            logger.LogError(ex, "Cannot write result for {TaskPath}", taskFilePath);
+        }
     }
 
 

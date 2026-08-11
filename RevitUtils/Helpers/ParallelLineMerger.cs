@@ -6,6 +6,24 @@ namespace RevitUtils.Helpers;
 [Obsolete("Use GeometryUtils.ParallelLineMerger")]
 public static class ParallelLineMerger
 {
+    private sealed record GeoLine<T>(
+        GeometryUtils.TopologyPoint Direction,
+        GeometryUtils.TopologyPoint Perpendicular,
+        double AlongMin,
+        double AlongMax,
+        double PerpOffset,
+        IReadOnlyList<T> Payloads) : GeometryUtils.IParallelLineSegment<T>
+    {
+        public static GeoLine<T> Create(
+            GeometryUtils.TopologyPoint direction,
+            GeometryUtils.TopologyPoint perpendicular,
+            double alongMin,
+            double alongMax,
+            double perpOffset,
+            IReadOnlyList<T> payloads) =>
+            new(direction, perpendicular, alongMin, alongMax, perpOffset, payloads);
+    }
+
     // WHY: obsolete shim Line/XYZ → GeometryUtils.ParallelLineMerger.CreateSegment
     [Obsolete("Use GeometryUtils.ParallelLineMerger.CreateSegment")]
     public static MergedLine<T> CreateSegment<T>(Line segment, XYZ perpendicularHint, T payload)
@@ -34,11 +52,12 @@ public static class ParallelLineMerger
             throw new ArgumentException("Segment length is zero.", nameof(segment));
         }
 
-        GeometryUtils.MergedLine<T> geo = GeometryUtils.ParallelLineMerger.CreateSegment(
+        GeoLine<T> geo = GeometryUtils.ParallelLineMerger.CreateSegment<GeoLine<T>, T>(
             ToTopologyPoint(start),
             ToTopologyPoint(end),
             ToTopologyPoint(perpendicularHint),
-            payload);
+            payload,
+            GeoLine<T>.Create);
 
         return FromGeometry(geo);
     }
@@ -91,22 +110,23 @@ public static class ParallelLineMerger
             throw new ArgumentOutOfRangeException(nameof(collinearGapThresholdMm));
         }
 
-        var geoSegments = new GeometryUtils.MergedLine<T>[segments.Count];
+        var geoSegments = new GeoLine<T>[segments.Count];
 
         for (int idx = 0; idx < segments.Count; idx++)
         {
             geoSegments[idx] = ToGeometry(segments[idx]);
         }
 
-        List<GeometryUtils.MergedLine<T>> merged = GeometryUtils.ParallelLineMerger.Merge(
+        List<GeoLine<T>> merged = GeometryUtils.ParallelLineMerger.Merge<GeoLine<T>, T>(
             geoSegments,
             UnitManager.MmToFoot(parallelOffsetThresholdMm),
             UnitManager.MmToFoot(overlapParallelOffsetThresholdMm),
-            UnitManager.MmToFoot(collinearGapThresholdMm));
+            UnitManager.MmToFoot(collinearGapThresholdMm),
+            GeoLine<T>.Create);
 
         var result = new List<MergedLine<T>>(merged.Count);
 
-        foreach (GeometryUtils.MergedLine<T> item in merged)
+        foreach (GeoLine<T> item in merged)
         {
             result.Add(FromGeometry(item));
         }
@@ -118,8 +138,8 @@ public static class ParallelLineMerger
 
     private static XYZ ToXyz(GeometryUtils.TopologyPoint point) => new(point.X, point.Y, 0);
 
-    private static GeometryUtils.MergedLine<T> ToGeometry<T>(MergedLine<T> segment) =>
-        new(
+    private static GeoLine<T> ToGeometry<T>(MergedLine<T> segment) =>
+        GeoLine<T>.Create(
             ToTopologyPoint(segment.Direction),
             ToTopologyPoint(segment.Perpendicular),
             segment.AlongMin,
@@ -127,7 +147,7 @@ public static class ParallelLineMerger
             segment.PerpOffset,
             segment.Payloads);
 
-    private static MergedLine<T> FromGeometry<T>(GeometryUtils.MergedLine<T> segment) =>
+    private static MergedLine<T> FromGeometry<T>(GeoLine<T> segment) =>
         new(
             ToXyz(segment.Direction),
             ToXyz(segment.Perpendicular),

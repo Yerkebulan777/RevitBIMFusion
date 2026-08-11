@@ -44,8 +44,8 @@ Legacy `RevitCommand`/`CommandContext` removed.
 | Hosting | `AssemblyResolver` — **before** `AppServices.Initialize()`; резолвит DLL из папки add-in (itextsharp и пр.). `FindMissingDependencies()` — проверка целостности деплоя на старте; сканирует только неподписанные сборки (наши + Nice3point), внутрь сторонних пакетов не заходит |
 
 > **`ParallelLineMerger` / `MergedLine<T>` — Obsolete shim** (forward to `GeometryUtils`). Новый код —
-> `GeometryUtils.ParallelLineMerger` на `TopologyPoint`; RevitUtils-обёртка конвертирует XYZ↔TopologyPoint
-> и мм→фут для прежних public-сигнатур.
+> `GeometryUtils.ParallelLineMerger` + `IParallelLineSegment<T>` на `TopologyPoint`; RevitUtils-обёртка
+> конвертирует XYZ↔TopologyPoint и мм→фут для прежних public-сигнатур.
 >
 > `GeometryUtils.ParallelLineMerger.CreateSegment` требует **ортонормированную** пару `(Direction, Perpendicular)`:
 > только тогда `(AlongMin, AlongMax, PerpOffset)` обратимы в точку XY, и предикат может пересчитать один

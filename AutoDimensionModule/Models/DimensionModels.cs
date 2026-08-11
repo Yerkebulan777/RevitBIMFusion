@@ -27,15 +27,24 @@ internal sealed record RoomPayload(
     IReadOnlyList<Room> Rooms,
     RoomBoundarySegment Dominant);
 
-// Офсетнутая room-линия = MergedLine-shape; Payloads — грани/группы.
+// Офсетнутая room-линия: каноническая геометрия + Payloads (грани/группы).
 internal sealed record RoomLine(
     TopologyPoint Direction,
     TopologyPoint Perpendicular,
     double AlongMin,
     double AlongMax,
     double PerpOffset,
-    IReadOnlyList<RoomPayload> Payloads)
+    IReadOnlyList<RoomPayload> Payloads) : IParallelLineSegment<RoomPayload>
 {
+    public static RoomLine Create(
+        TopologyPoint direction,
+        TopologyPoint perpendicular,
+        double alongMin,
+        double alongMax,
+        double perpOffset,
+        IReadOnlyList<RoomPayload> payloads) =>
+        new(direction, perpendicular, alongMin, alongMax, perpOffset, payloads);
+
     public BoundaryWeight Weight => Payloads.Min(static p => p.Weight);
     public double OffsetMm => DominantPayload.OffsetMm;
     public IReadOnlyList<RoomBoundarySegment> Segments =>
@@ -47,10 +56,4 @@ internal sealed record RoomLine(
         Payloads.Count == 1
             ? Payloads[0]
             : Payloads.OrderByDescending(static p => p.Dominant.Segment.Length).First();
-}
-
-internal static class RoomLineConversions
-{
-    public static MergedLine<RoomPayload> ToMerged(this RoomLine line) =>
-        new(line.Direction, line.Perpendicular, line.AlongMin, line.AlongMax, line.PerpOffset, line.Payloads);
 }

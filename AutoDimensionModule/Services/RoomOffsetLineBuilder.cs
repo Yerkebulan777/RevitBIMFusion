@@ -62,7 +62,8 @@ internal static class RoomOffsetLineBuilder
         // нужна тут только чтобы удовлетворить non-null payload у CreateSegment.
         var placeholderPayload = new RoomPayload(0, boundary.Weight, [boundary], [boundary.Room], boundary);
 
-        MergedLine<RoomPayload> canonical = GeometryUtils.ParallelLineMerger.CreateSegment(start, end, hint, placeholderPayload);
+        RoomLine canonical = GeometryUtils.ParallelLineMerger.CreateSegment<RoomLine, RoomPayload>(
+            start, end, hint, placeholderPayload, RoomLine.Create);
 
         double roomAreaM2 = UnitManager.FootSqToMeterSq(boundary.Room.Area);
         double faceLengthMm = UnitManager.FootToWholeMm(finish.Length);
@@ -75,13 +76,7 @@ internal static class RoomOffsetLineBuilder
         // складывается с ним — иначе задвоили бы уже учтённый в hint отступ.
         var payload = placeholderPayload with { OffsetMm = offsetMm };
 
-        line = new RoomLine(
-            canonical.Direction,
-            canonical.Perpendicular,
-            canonical.AlongMin,
-            canonical.AlongMax,
-            perpOffset,
-            [payload]);
+        line = canonical with { PerpOffset = perpOffset, Payloads = [payload] };
 
         return true;
     }

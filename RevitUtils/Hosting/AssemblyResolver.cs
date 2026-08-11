@@ -103,13 +103,11 @@ public static class AssemblyResolver
             {
                 name = AssemblyName.GetAssemblyName(path);
             }
-            catch (BadImageFormatException)
+            catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
             {
-                continue; // Нативная или mixed-mode DLL — управляемых ссылок нет.
-            }
-            catch (Exception)
-            {
-                missing.Add(Path.GetFileName(path));
+                // Нечитаемый манифест = обрезанный при копировании файл. Нативных DLL в деплое
+                // нет ни на одной версии Revit — если появятся, отсеивать их здесь по имени.
+                missing.Add(Path.GetFileNameWithoutExtension(path));
                 continue;
             }
 
@@ -118,11 +116,14 @@ public static class AssemblyResolver
                 continue; // Сторонний подписанный пакет — его внутренние ссылки не наша забота.
             }
 
+            // ponytail: LoadFrom необратимо тянет в процесс все наши сборки (иначе часть грузилась
+            // бы лениво). ReflectionOnlyLoadFrom дал бы то же без побочных эффектов, но его нет на
+            // net8 — вернуться к нему через #if, если старт Revit заметно просядет.
             foreach (AssemblyName reference in Assembly.LoadFrom(path).GetReferencedAssemblies())
             {
                 if (reference.Name is not null
                     && !IsHostProvided(reference.Name)
-                    && !IsAvailable(addinDir, reference))
+                    && !File.Exists(Path.Combine(addinDir, $"{reference.Name}.dll")))
                 {
                     missing.Add(reference.Name);
                 }
@@ -135,26 +136,14 @@ public static class AssemblyResolver
     /// <summary>BCL и сборки Revit — их поставляет хост, в деплое add-in их нет и быть не должно.</summary>
     private static bool IsHostProvided(string name)
     {
-        return name.StartsWith("System", StringComparison.OrdinalIgnoreCase)
+        // Префиксы только с точкой — иначе свой модуль вида SystemUtils молча выпал бы из проверки.
+        // RevitAPI/UIFramework без точки намеренно: RevitAPIUI, UIFrameworkServices.
+        return name.StartsWith("System.", StringComparison.OrdinalIgnoreCase)
             || name.StartsWith("Presentation", StringComparison.OrdinalIgnoreCase)
             || name.StartsWith("RevitAPI", StringComparison.OrdinalIgnoreCase)
             || name.StartsWith("UIFramework", StringComparison.OrdinalIgnoreCase)
             || name.StartsWith("AdWindows", StringComparison.OrdinalIgnoreCase)
-            || name is "mscorlib" or "netstandard" or "WindowsBase" or "Accessibility";
-    }
-
-    private static bool IsAvailable(string addinDir, AssemblyName reference)
-    {
-        try
-        {
-            _ = Assembly.Load(reference);
-            return true;
-        }
-        catch (Exception ex) when (ex is FileNotFoundException or FileLoadException)
-        {
-            // Файл рядом, но версия/манифест не совпали — резолвер отдаст свою копию.
-            return File.Exists(Path.Combine(addinDir, $"{reference.Name}.dll"));
-        }
+            || name is "System" or "mscorlib" or "netstandard" or "WindowsBase" or "Accessibility";
     }
 
     private static Assembly? OnAssemblyResolve(object? sender, ResolveEventArgs args)

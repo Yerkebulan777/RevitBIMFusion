@@ -35,12 +35,9 @@
                    Condition="Exists('$(AddinPublishDir)\$(AssemblyName)')" />
     </Target>
 
-    <!-- НЕ удалять папку деплоя целиком: при запущенном Revit RemoveDir сносит всё
-         незалоченное и падает на загруженных DLL — DeployAddin не отрабатывает, а деплой
-         остаётся покалеченным (нет itextsharp/BouncyCastle → FileNotFoundException в PDF
-         merge через минуты печати). Вместо этого удаляем только stale-файлы: те, которых
-         нет в свежем publish-стейджинге. Цель прежняя (никаких старых DLL), но деплой
-         никогда не разрушается — залоченный файл максимум уронит Copy с красным билдом. -->
+    <!-- RemoveDir всей папки при запущенном Revit калечит деплой: сносит незалоченное и падает
+         на загруженных DLL, DeployAddin не отрабатывает. Удаляем только stale — тех же целей
+         (никаких старых DLL), но деплой не разрушается. -->
     <Target Name="CleanBeforeDeploy"
             BeforeTargets="DeployAddin"
             Condition="'$(DeployAddin)' == 'true' AND '$(AddinDeployDir)' != '' AND '$(AssemblyName)' != ''">
@@ -50,20 +47,8 @@
             <_StaleDeployFiles Include="$(AddinDeployDir)\$(AssemblyName)\**\*"
                                Exclude="@(_ExpectedDeployFiles)" />
         </ItemGroup>
-        <Delete Files="@(_StaleDeployFiles)" />
-    </Target>
-
-    <!-- Зелёный билд обязан означать полный деплой: сверяем publish-стейджинг с AddIns. -->
-    <Target Name="VerifyDeploy"
-            AfterTargets="DeployAddin"
-            Condition="'$(DeployAddin)' == 'true' AND '$(AddinDeployDir)' != '' AND '$(AssemblyName)' != ''">
-        <ItemGroup>
-            <_VerifySourceFiles Include="$(AddinPublishDir)\**\*" />
-            <_MissingDeployFiles Include="@(_VerifySourceFiles->'$(AddinDeployDir)\%(RecursiveDir)%(Filename)%(Extension)')"
-                                 Condition="!Exists('$(AddinDeployDir)\%(RecursiveDir)%(Filename)%(Extension)')" />
-        </ItemGroup>
-        <Error Condition="'@(_MissingDeployFiles)' != ''"
-               Text="Неполный деплой в $(AddinDeployDir): отсутствуют @(_MissingDeployFiles->'%(Filename)%(Extension)', ', '). Закройте Revit и пересоберите." />
+        <!-- Пустой стейджинг → пустой Exclude → stale = весь деплой. Не чистим вслепую. -->
+        <Delete Files="@(_StaleDeployFiles)" Condition="'@(_FreshDeployFiles)' != ''" />
     </Target>
 
 </Project>

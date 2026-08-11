@@ -24,7 +24,7 @@ OnStartup → AssemblyResolver.Install() → AbortOnIncompleteDeploy() → AppSe
 
 `AssemblyResolver` **before** logging init. Commands in `ToolkitResolveScope` (R23+). Резолвит DLL из папки add-in (в т.ч. `itextsharp` для PDF merge) — Revit LoadFrom иначе не находит зависимости.
 
-`AbortOnIncompleteDeploy` — fail fast при неполной установке: `AssemblyResolver.FindMissingDependencies()`, затем лог `Critical`, `TaskDialog` (в интерактиве) и kill процесса. Иначе дыра в деплое всплывает через минуты работы (PDF merge падал на `itextsharp` после печати всех листов).
+`AbortOnIncompleteDeploy` — fail fast при неполной установке: `AssemblyResolver.FindMissingDependencies()`, затем лог `Critical` и kill процесса. В интерактиве — `TaskDialog`, в headless — `ResultFile.Failed` в `task.ResultFilePath` (`WorkerCommandHandler` дотуда не доходит, а процесс без результата очередь видит как зависание). Иначе дыра в деплое всплывает через минуты работы (PDF merge падал на `itextsharp` после печати всех листов).
 
 ### ExternalEvent (headless)
 
