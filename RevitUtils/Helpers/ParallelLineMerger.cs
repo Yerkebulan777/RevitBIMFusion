@@ -158,8 +158,8 @@ public static class ParallelLineMerger
         return merged;
     }
 
-    /// <summary>sin 5° — допуск параллельности, тот же что в VectorHelper.IsParallel.</summary>
-    private static readonly double ParallelTolerance = Math.Sin(5.0 * Math.PI / 180.0);
+    /// <summary>sin 3° — допуск параллельности, тот же что в VectorHelper.IsParallel.</summary>
+    private static readonly double ParallelTolerance = Math.Sin(3.0 * Math.PI / 180.0);
 
     /// <summary>Ортонормированная пара осей сегмента в plain double — считается один раз на сегмент.</summary>
     private readonly record struct SegmentAxes(TopologyPoint Direction, TopologyPoint Perpendicular);
@@ -222,8 +222,8 @@ public static class ParallelLineMerger
 
     private static MergedLine<T> BuildMergedLine<T>(List<MergedLine<T>> group)
     {
-        // Базис группы — самый длинный член. Допуск параллельности 5°, поэтому обрезок в 200 мм,
-        // повёрнутый на 4°, не должен задавать ось 12-метровой стены (раньше брался group[0] —
+        // Базис группы — самый длинный член. Допуск параллельности 3°, поэтому обрезок в 200 мм,
+        // повёрнутый на 2°, не должен задавать ось 12-метровой стены (раньше брался group[0] —
         // произвольный по порядку входа), а along-пределы не должны складываться из чисел,
         // посчитанных каждое по своей оси.
         MergedLine<T> frame = group[0];

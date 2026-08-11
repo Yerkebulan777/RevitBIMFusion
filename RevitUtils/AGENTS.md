@@ -50,6 +50,11 @@ Legacy `RevitCommand`/`CommandContext` removed.
 > (см. `AutoDimensionModule.RoomOffsetLineBuilder`, где нормаль-«подсказку» знака для `CreateSegment`
 > поставляет `ResolveRoomSideNormal`).
 >
+> Допуск параллельности merge — |sin| < sin 3° (2026-08-11 ужесточён с sin 5°; единый с
+> `VectorHelper.IsParallel/IsPerpendicular` и контуром периметра `ContourParallelToleranceDeg` = 3.0).
+> Пороги Δperp/gap остаются параметрами `Merge` — у room-мержа `FinishBoundaryMergeMm` (300) /
+> `FinishBoundaryMergeGapMm` (1000).
+>
 > `GeometryHelper.ResolveRoomSideNormal` при отказе всех проб берёт знак по точке размещения помещения
 > (WRN) и логирует ERR, только если помещение вообще без `LocationPoint`.
 
