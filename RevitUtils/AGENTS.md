@@ -50,6 +50,8 @@ Legacy `RevitCommand`/`CommandContext` removed.
 > (см. `AutoDimensionModule.RoomOffsetLineBuilder`, где нормаль-«подсказку» знака для `CreateSegment`
 > поставляет `ResolveRoomSideNormal`).
 >
+> Пороги и допуски merge — [`Docs/AutoDimension-Rooms.md`](../Docs/AutoDimension-Rooms.md), шаг 9.1.
+>
 > `GeometryHelper.ResolveRoomSideNormal` при отказе всех проб берёт знак по точке размещения помещения
 > (WRN) и логирует ERR, только если помещение вообще без `LocationPoint`.
 
