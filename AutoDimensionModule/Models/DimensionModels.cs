@@ -34,17 +34,8 @@ internal sealed record RoomLine(
     double AlongMin,
     double AlongMax,
     double PerpOffset,
-    IReadOnlyList<RoomPayload> Payloads) : IParallelLineSegment<RoomPayload>
+    IReadOnlyList<RoomPayload> Payloads)
 {
-    public static RoomLine Create(
-        TopologyPoint direction,
-        TopologyPoint perpendicular,
-        double alongMin,
-        double alongMax,
-        double perpOffset,
-        IReadOnlyList<RoomPayload> payloads) =>
-        new(direction, perpendicular, alongMin, alongMax, perpOffset, payloads);
-
     public BoundaryWeight Weight => Payloads.Min(static p => p.Weight);
     public double OffsetMm => DominantPayload.OffsetMm;
     public IReadOnlyList<RoomBoundarySegment> Segments =>
@@ -56,4 +47,13 @@ internal sealed record RoomLine(
         Payloads.Count == 1
             ? Payloads[0]
             : Payloads.OrderByDescending(static p => p.Dominant.Segment.Length).First();
+}
+
+internal static class RoomLineConversions
+{
+    public static CanonicalLine<RoomPayload> ToCanonical(this RoomLine line) =>
+        new(line.Direction, line.Perpendicular, line.AlongMin, line.AlongMax, line.PerpOffset, line.Payloads);
+
+    public static RoomLine ToRoomLine(this CanonicalLine<RoomPayload> line) =>
+        new(line.Direction, line.Perpendicular, line.AlongMin, line.AlongMax, line.PerpOffset, line.Payloads);
 }

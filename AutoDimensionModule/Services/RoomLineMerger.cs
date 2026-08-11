@@ -2,6 +2,7 @@ using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Architecture;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
+using GeometryUtils;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
 
@@ -20,12 +21,11 @@ internal static class RoomLineMerger
         double overlapParallelOffsetFt = UnitManager.MmToFoot(DimensionThresholds.FinishBoundaryMergeOverlapPerpMm);
         double collinearGapFt = UnitManager.MmToFoot(DimensionThresholds.FinishBoundaryMergeGapMm);
 
-        List<RoomLine> groups = GeometryUtils.ParallelLineMerger.Merge<RoomLine, RoomPayload>(
-            rawLines,
+        List<CanonicalLine<RoomPayload>> groups = GeometryUtils.ParallelLineMerger.Merge(
+            rawLines.Select(static line => line.ToCanonical()).ToList(),
             parallelOffsetFt,
             overlapParallelOffsetFt,
-            collinearGapFt,
-            RoomLine.Create);
+            collinearGapFt);
         int passes = 1;
 
         // Фикс-пойнт: группа сворачивается в один сегмент с общими осями, общим offset и общим
@@ -33,14 +33,13 @@ internal static class RoomLineMerger
         // разделять) — число групп строго убывает или стабилизируется; цикл гарантированно завершается.
         while (true)
         {
-            List<RoomLine> mergeable = groups.Select(CollapseGroup).ToList();
+            List<CanonicalLine<RoomPayload>> mergeable = groups.Select(CollapseGroup).ToList();
 
-            List<RoomLine> nextGroups = GeometryUtils.ParallelLineMerger.Merge<RoomLine, RoomPayload>(
+            List<CanonicalLine<RoomPayload>> nextGroups = GeometryUtils.ParallelLineMerger.Merge(
                 mergeable,
                 parallelOffsetFt,
                 overlapParallelOffsetFt,
-                collinearGapFt,
-                RoomLine.Create);
+                collinearGapFt);
             passes++;
 
             bool stable = nextGroups.Count == groups.Count;
@@ -67,7 +66,7 @@ internal static class RoomLineMerger
     // сохранённому интервалу члена. Побочно: следующий проход идёт по числу групп, а не по числу граней.
     // Payloads группы уже плоский список (ParallelLineMerger.Merge сам конкатенирует Payloads членов) —
     // группу в payload второй раз не оборачиваем, меняем только PerpOffset на табличный.
-    private static RoomLine CollapseGroup(RoomLine group)
+    private static CanonicalLine<RoomPayload> CollapseGroup(CanonicalLine<RoomPayload> group)
     {
         IReadOnlyList<RoomPayload> payloads = group.Payloads;
         RoomPayload dominant = Dominant(payloads);
@@ -95,7 +94,7 @@ internal static class RoomLineMerger
     // Offset группы: база + поправки по таблице DimensionThresholds.ResolveRoomOffsetMm, площадь —
     // по комнате доминанты, длина — по объединённому AlongMin..AlongMax.
     private static (double PerpOffset, double OffsetMm) ResolveGroupPerpOffset(
-        RoomLine group, IReadOnlyList<RoomPayload> payloads, RoomPayload dominant)
+        CanonicalLine<RoomPayload> group, IReadOnlyList<RoomPayload> payloads, RoomPayload dominant)
     {
         if (payloads.Count == 1)
         {
@@ -110,7 +109,7 @@ internal static class RoomLineMerger
             finishMid, TopologyXyz.ToXyz(group.Perpendicular), roomAreaM2, mergedLengthMm);
     }
 
-    private static RoomLine BuildRoomLine(RoomLine group)
+    private static RoomLine BuildRoomLine(CanonicalLine<RoomPayload> group)
     {
         IReadOnlyList<RoomPayload> payloads = group.Payloads;
         RoomPayload dominant = Dominant(payloads);
@@ -143,6 +142,6 @@ internal static class RoomLineMerger
         // ResolveGroupPerpOffset (таблица ResolveRoomOffsetMm) — позиция для merge-решения между
         // проходами. Разные формулы намеренно: центроид честно усредняет все офсетнутые грани, таблица
         // — ступенчатая логика с порогами площади/длины для каскадирования merge.
-        return group with { Payloads = [payload] };
+        return group.ToRoomLine() with { Payloads = [payload] };
     }
 }

@@ -16,8 +16,8 @@
 | `WallContourTipStitcher.cs` | Fallback: facade-extend (чёрные прямые) + tip↔tip / пересечение в ±ray → кольцо |
 | `PlanarMath.cs` | Общая 2D-математика: пересечение, расстояние до прямой, shoelace, полоса вдоль оси, near-endpoint, interior/near-interior on-segment, упорядочивание цепочки/`OrderContiguousComponents` по ближайшим торцам |
 | `OutsideIntervalMerge.cs` | Дискретные наружные интервалы оси: cell-пробы flood → непрерывные [From, To] — режут ось стены на наружные участки (шаг 1) |
-| `IParallelLineSegment.cs` | Контракт отрезка в канонической системе (Direction × Perpendicular) для `ParallelLineMerger` |
-| `ParallelLineMerger.cs` | Объединение коллинеарных/почти параллельных отрезков в плоскости XY (union-find, пороги в единицах координат; фабрика `TLine`) |
+| `CanonicalLine.cs` | Линия в канонической системе (Direction × Perpendicular) для `ParallelLineMerger` |
+| `ParallelLineMerger.cs` | Объединение коллинеарных/почти параллельных отрезков в плоскости XY (union-find, пороги в единицах координат) |
 | `SegmentMergePredicate.cs` | Общие предикаты merge коллинеарных/почти параллельных: `AreParallel`, `WithinPerpGap`, `AlongConnected`, `WeightedPerpOffset` (`Σ perp·len / Σ len` — итоговый perp-offset слитой группы) — единое место для `WallContourSegmentMerger` и `ParallelLineMerger` |
 
 ## Dependents
@@ -25,14 +25,13 @@
 - `AutoDimensionModule` — контур периметра (валидные стороны — чёрный, висящие оси — красная
   диагностика): `WallContourCurveBoxer` → `WallContourSegmentMerger` → `WallContourRayCloser` →
   `WallContourTipStitcher`; `OutsideIntervalMerge` — наружные участки осей (шаг 1)
-- `AutoDimensionModule` — merge room-линий (`RoomLine` : `IParallelLineSegment<RoomPayload>`): напрямую
-  вызывает `GeometryUtils.ParallelLineMerger.CreateSegment`/`Merge` с `RoomLine.Create`
+- `AutoDimensionModule` — merge room-линий (`RoomLine`/`RoomPayload` ↔ `CanonicalLine<RoomPayload>`):
+  напрямую вызывает `GeometryUtils.ParallelLineMerger.CreateSegment`/`Merge`
   (`RoomOffsetLineBuilder`, `RoomLineMerger`), минуя `RevitUtils`; конвертация `XYZ ↔ TopologyPoint` —
   `AutoDimensionModule.Services.TopologyXyz`
 - `RevitUtils.Helpers.ParallelLineMerger` / `RevitUtils.Models.MergedLine<T>` — `[Obsolete]` shim на
-  `XYZ`/`Line`, форвардит сюда через внутренний `IParallelLineSegment` (конвертация `XYZ↔TopologyPoint`
-  и мм→фут внутри шима); код, зависящий только от Revit-типов и не мигрировавший на `TopologyPoint`,
-  продолжает работать через него
+  `XYZ`/`Line`, форвардит сюда (конвертация `XYZ↔TopologyPoint` и мм→фут внутри шима); код,
+  зависящий только от Revit-типов и не мигрировавший на `TopologyPoint`, продолжает работать через него
 - `RevitUtils.Helpers.GeometryHelper` — `PlanarMath.SignedArea` для площади полигона
 
 ## Add algorithm

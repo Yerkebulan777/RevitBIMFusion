@@ -273,7 +273,7 @@ geometry-record; `Weight`/`OffsetMm`/`Segments`/`Rooms`/`Dominant` вычисл�
 **9.1 — merge, `GeometryUtils.ParallelLineMerger` (без ограничения на комнату и без предварительного
 отсева).** `RoomLineMerger.MergeOffsetLines` конвертирует пороги мм → фут (`UnitManager.MmToFoot`,
 один раз до цикла) и вызывает `GeometryUtils.ParallelLineMerger.Merge` напрямую на
-`RoomLine` (`IParallelLineSegment<RoomPayload>`, фабрика `RoomLine.Create`) — без обёртки `RevitUtils`:
+`CanonicalLine<RoomPayload>` (`RoomLine.ToCanonical()`/`ToRoomLine()`) — без обёртки `RevitUtils`:
 сама геометрия merge (`TopologyPoint`, координаты в футах) живёт в `GeometryUtils`, `AutoDimensionModule`
 только переводит табличные мм-пороги на границе вызова.
 - каждая `RoomLine` несёт **ортонормированную** каноническую систему (`Direction`/`Perpendicular`/`PerpOffset`
@@ -504,11 +504,11 @@ Runtime: вес линий помещений = 5.
 | `HSV` | Цветовая модель (оттенок/насыщенность/яркость) — генерация разных цветов комнат в debug-режиме |
 | `Perpendicular` | Внутренняя нормаль к грани помещения (`TopologyPoint`, `GeometryUtils`) — направлена внутрь комнаты, ортонормирована с `Direction` (шаги 8 / 9) |
 | `along` / `alongMin` / `alongMax` | Координата точки вдоль оси линии (`DotProduct`/`Dot` с направлением) — пределы отрезка в канонической системе |
-| `PerpOffset` | Перпендикулярное смещение линии от начала координат (фут, абсолютная координата, поле `RoomLine`); для смерженной группы — взвешенный центроид членов, позиция отрисовки (шаг 9.2). Отличается от `OffsetMm` |
+| `PerpOffset` | Перпендикулярное смещение линии от начала координат (фут, абсолютная координата, поле `RoomLine`/`CanonicalLine<T>`); для смерженной группы — взвешенный центроид членов, позиция отрисовки (шаг 9.2). Отличается от `OffsetMm` |
 | `OffsetMm` | Величина отступа линии внутрь комнаты в мм (таблица `ResolveRoomOffsetMm`, шаг 8.2), поле `RoomPayload`; для смерженной группы — пересчёт по объединённой длине. Сохраняется для будущей правки merge (шаг 9) |
 | `polygon-with-holes` | Полигон с «дырами»: внешний контур CCW, внутренние (колонны) CW — interior слева от обхода любого контура |
 | `RoomBoundarySegment` | Единый сегментный тип: одна тесселированная грань помещения — `Room`, `ElementId`, `BoundaryWeight`, Revit `Line` |
-| `RoomPayload` | Полезная нагрузка `RoomLine` — `OffsetMm`, `Weight`, список `Segments`, список `Rooms`, доминанта `Dominant`; для одной сырой грани (шаг 8) и для уже смерженной группы (шаг 9) — одна и та же форма, различие только в количестве `Segments`/`Rooms` |
-| `RoomLine` | Geometry-record отладочной линии помещения (`IParallelLineSegment<RoomPayload>`): `Direction`, `Perpendicular` (`TopologyPoint`), `AlongMin`/`AlongMax`, `PerpOffset` (фут) и список `Payloads` (`RoomPayload`); `Weight`/`OffsetMm`/`Segments`/`Rooms`/`Dominant` — вычисляемые свойства поверх `Payloads`. `RoomLine.Create` — фабрика для `ParallelLineMerger.CreateSegment`/`Merge` |
+| `RoomPayload` | Полезная нагрузка `RoomLine`/`CanonicalLine<RoomPayload>` — `OffsetMm`, `Weight`, список `Segments`, список `Rooms`, доминанта `Dominant`; для одной сырой грани (шаг 8) и для уже смерженной группы (шаг 9) — одна и та же форма, различие только в количестве `Segments`/`Rooms` |
+| `RoomLine` | Geometry-record отладочной линии помещения (`CanonicalLine`-shape): `Direction`, `Perpendicular` (`TopologyPoint`), `AlongMin`/`AlongMax`, `PerpOffset` (фут) и список `Payloads` (`RoomPayload`); `Weight`/`OffsetMm`/`Segments`/`Rooms`/`Dominant` — вычисляемые свойства поверх `Payloads`. `ToCanonical()`/`ToRoomLine()` — конверсия в/из `GeometryUtils.CanonicalLine<RoomPayload>` на границе вызова `ParallelLineMerger` |
 | `Weight` (вес) | `BoundaryWeight` — приоритет элемента грани, `Insulation`(0) … `Invisible`(5): видимость на виде + «Группа модели» (`Contains` маркера, в т.ч. «Колонны монолитные»); задаёт порог отсева по длине (шаги 6.4а, 9.3) |
 | `Room Bounding` | Параметр стены Revit: учитывать ли её при вычислении границ и площади помещения |

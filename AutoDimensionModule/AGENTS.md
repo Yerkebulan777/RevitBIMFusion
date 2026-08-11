@@ -48,11 +48,11 @@ Ribbon: debug lines for perimeter and rooms on active Floor Plan (перимет
 
 | `Services/RoomDimensionService.cs` | Room debug lines (шаг 10) — along-пределы приходят из жадного merge (`RoomLineMerger.MergeOffsetLines`), раздвинутые на 9.5. `CanonicalLineBuilder.Build` берёт `Direction`/`Perpendicular` через `TopologyXyz.ToXyz`. Линии прошлого запуска снимает `PlanDebugLineHelper.RemovePreviousDebugLines` (метка — подкатегория `RevitBIMFusion Debug`) |
 
-| `Models/DimensionModels.cs` | `RoomBoundarySegment` (один сегментный тип, Revit-грань + вес), `RoomPayload` (offset/вес/сегменты/комнаты/доминанта одной грани или уже смерженной группы), `RoomLine` — geometry-record (`IParallelLineSegment<RoomPayload>`: `TopologyPoint Direction/Perpendicular`, `AlongMin/AlongMax/PerpOffset`, список `Payloads`) с вычисляемыми `Weight/OffsetMm/Segments/Rooms/Dominant` и фабрикой `Create` для `ParallelLineMerger` |
+| `Models/DimensionModels.cs` | `RoomBoundarySegment` (один сегментный тип, Revit-грань + вес), `RoomPayload` (offset/вес/сегменты/комнаты/доминанта одной грани или уже смерженной группы), `RoomLine` — geometry-record (`TopologyPoint Direction/Perpendicular`, `AlongMin/AlongMax/PerpOffset`, список `Payloads`) с вычисляемыми `Weight/OffsetMm/Segments/Rooms/Dominant`; `ToCanonical`/`ToRoomLine` — конверсия в/из `GeometryUtils.CanonicalLine<RoomPayload>` для `ParallelLineMerger` |
 
 | `Services/TopologyXyz.cs` | Общий адаптер `XYZ ↔ TopologyPoint` (Z отбрасывается/обнуляется) — единственное место конверсии между Revit-геометрией и `GeometryUtils` |
 
-| `GeometryUtils/*` | 2D topology, `TopologyPoint`, `IParallelLineSegment<T>` + `ParallelLineMerger` (см. [`GeometryUtils/AGENTS.md`](../GeometryUtils/AGENTS.md)) |
+| `GeometryUtils/*` | 2D topology, `TopologyPoint`, `CanonicalLine<T>` + `ParallelLineMerger` (см. [`GeometryUtils/AGENTS.md`](../GeometryUtils/AGENTS.md)) |
 
 
 

@@ -2,8 +2,8 @@ using Autodesk.Revit.DB;
 
 namespace RevitUtils.Models;
 
-// WHY: frozen-zone shim MergedLine<T> (XYZ) — новый код: GeometryUtils.IParallelLineSegment<T> / свой record
-[Obsolete("Use GeometryUtils.IParallelLineSegment<T> with GeometryUtils.ParallelLineMerger")]
+// WHY: frozen-zone shim MergedLine<T> (XYZ) — новый код: GeometryUtils.CanonicalLine<T>
+[Obsolete("Use GeometryUtils.CanonicalLine<T>")]
 public sealed record MergedLine<T>(
     XYZ Direction,
     XYZ Perpendicular,

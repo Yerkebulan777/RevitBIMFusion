@@ -4,22 +4,11 @@ namespace GeometryUtils;
 public static class ParallelLineMerger
 {
     /// <summary>Строит сегмент в канонической системе Direction × Perpendicular (знак Perpendicular из hint).</summary>
-    public static TLine CreateSegment<TLine, TPayload>(
-        TopologyPoint start,
-        TopologyPoint end,
-        TopologyPoint perpendicularHint,
-        TPayload payload,
-        Func<TopologyPoint, TopologyPoint, double, double, double, IReadOnlyList<TPayload>, TLine> create)
-        where TLine : IParallelLineSegment<TPayload>
+    public static CanonicalLine<T> CreateSegment<T>(TopologyPoint start, TopologyPoint end, TopologyPoint perpendicularHint, T payload)
     {
         if (payload is null)
         {
             throw new ArgumentNullException(nameof(payload));
-        }
-
-        if (create is null)
-        {
-            throw new ArgumentNullException(nameof(create));
         }
 
         TopologyPoint delta = end - start;
@@ -44,26 +33,19 @@ public static class ParallelLineMerger
         TopologyPoint mid = (start + end) / 2;
         double perpOffset = mid.Dot(perpendicular);
 
-        return create(direction, perpendicular, alongMin, alongMax, perpOffset, [payload]);
+        return new CanonicalLine<T>(direction, perpendicular, alongMin, alongMax, perpOffset, [payload]);
     }
 
     /// <summary>Union-find merge параллельных отрезков; пороги parallelOffset, overlapParallelOffset, collinearGap в единицах координат.</summary>
-    public static List<TLine> Merge<TLine, TPayload>(
-        IReadOnlyList<TLine> segments,
+    public static List<CanonicalLine<T>> Merge<T>(
+        IReadOnlyList<CanonicalLine<T>> segments,
         double parallelOffset,
         double overlapParallelOffset,
-        double collinearGap,
-        Func<TopologyPoint, TopologyPoint, double, double, double, IReadOnlyList<TPayload>, TLine> create)
-        where TLine : IParallelLineSegment<TPayload>
+        double collinearGap)
     {
         if (segments is null)
         {
             throw new ArgumentNullException(nameof(segments));
-        }
-
-        if (create is null)
-        {
-            throw new ArgumentNullException(nameof(create));
         }
 
         if (segments.Count == 0)
@@ -102,7 +84,7 @@ public static class ParallelLineMerger
         for (int left = 0; left < segments.Count; left++)
         {
             int rootLeft = Find(parent, left);
-            TLine leftSegment = segments[left];
+            CanonicalLine<T> leftSegment = segments[left];
             SegmentAxes leftAxes = axes[left];
 
             for (int right = left + 1; right < segments.Count; right++)
@@ -113,7 +95,7 @@ public static class ParallelLineMerger
                     continue;
                 }
 
-                if (CanMerge<TLine, TPayload>(
+                if (CanMerge(
                         leftSegment,
                         leftAxes,
                         segments[right],
@@ -128,12 +110,12 @@ public static class ParallelLineMerger
             }
         }
 
-        var groups = new Dictionary<int, List<TLine>>();
+        var groups = new Dictionary<int, List<CanonicalLine<T>>>();
 
         for (int idx = 0; idx < segments.Count; idx++)
         {
             int root = Find(parent, idx);
-            if (!groups.TryGetValue(root, out List<TLine>? group))
+            if (!groups.TryGetValue(root, out List<CanonicalLine<T>>? group))
             {
                 group = [];
                 groups[root] = group;
@@ -142,11 +124,11 @@ public static class ParallelLineMerger
             group.Add(segments[idx]);
         }
 
-        var merged = new List<TLine>(groups.Count);
+        var merged = new List<CanonicalLine<T>>(groups.Count);
 
-        foreach (List<TLine> group in groups.Values)
+        foreach (List<CanonicalLine<T>> group in groups.Values)
         {
-            merged.Add(BuildMergedLine(group, create));
+            merged.Add(BuildMergedLine(group));
         }
 
         return merged;
@@ -168,15 +150,14 @@ public static class ParallelLineMerger
         return xy;
     }
 
-    private static bool CanMerge<TLine, TPayload>(
-        TLine left,
+    private static bool CanMerge<T>(
+        CanonicalLine<T> left,
         SegmentAxes leftAxes,
-        TLine right,
+        CanonicalLine<T> right,
         SegmentAxes rightAxes,
         double parallelOffsetThreshold,
         double overlapParallelOffsetThreshold,
         double collinearGapThreshold)
-        where TLine : IParallelLineSegment<TPayload>
     {
         // Геометрические предикаты — общие с контурным merger'ом (GeometryUtils.SegmentMergePredicate).
         if (!SegmentMergePredicate.AreParallel(leftAxes.Direction, rightAxes.Direction, ParallelTolerance))
@@ -214,10 +195,9 @@ public static class ParallelLineMerger
     // Координаты item в базисе frame — адаптер к SegmentMergePredicate.ProjectInto (там же обоснование
     // и предусловие). Вызывается по одному разу на член группы (BuildMergedLine) — один вызов не
     // оправдывает отдельный хоистинг TopologyPoint, как для left/right в CanMerge.
-    private static (double AlongMin, double AlongMax, double PerpOffset) ProjectInto<TLine, TPayload>(
-        TLine frame,
-        TLine item)
-        where TLine : IParallelLineSegment<TPayload> =>
+    private static (double AlongMin, double AlongMax, double PerpOffset) ProjectInto<T>(
+        CanonicalLine<T> frame,
+        CanonicalLine<T> item) =>
         ReferenceEquals(frame, item)
             ? (item.AlongMin, item.AlongMax, item.PerpOffset)
             : SegmentMergePredicate.ProjectInto(
@@ -229,16 +209,13 @@ public static class ParallelLineMerger
                 item.AlongMax,
                 item.PerpOffset);
 
-    private static TLine BuildMergedLine<TLine, TPayload>(
-        List<TLine> group,
-        Func<TopologyPoint, TopologyPoint, double, double, double, IReadOnlyList<TPayload>, TLine> create)
-        where TLine : IParallelLineSegment<TPayload>
+    private static CanonicalLine<T> BuildMergedLine<T>(List<CanonicalLine<T>> group)
     {
         // Базис группы — самый длинный член. Допуск параллельности 3°, поэтому обрезок в 200 мм,
         // повёрнутый на 2°, не должен задавать ось 12-метровой стены (раньше брался group[0] —
         // произвольный по порядку входа), а along-пределы не должны складываться из чисел,
         // посчитанных каждое по своей оси.
-        TLine frame = group[0];
+        CanonicalLine<T> frame = group[0];
 
         for (int idx = 1; idx < group.Count; idx++)
         {
@@ -252,9 +229,9 @@ public static class ParallelLineMerger
         double alongMax = double.NegativeInfinity;
         var projected = new List<(double PerpOffset, double Length)>(group.Count);
 
-        foreach (TLine item in group)
+        foreach (CanonicalLine<T> item in group)
         {
-            (double itemMin, double itemMax, double itemPerp) = ProjectInto<TLine, TPayload>(frame, item);
+            (double itemMin, double itemMax, double itemPerp) = ProjectInto(frame, item);
 
             alongMin = Math.Min(alongMin, itemMin);
             alongMax = Math.Max(alongMax, itemMax);
@@ -266,7 +243,7 @@ public static class ParallelLineMerger
         // границе допуска уводил всю объединённую линию на половину порога от реальной стены.
         double mergedPerpOffset = SegmentMergePredicate.WeightedPerpOffset(projected);
 
-        return create(
+        return new CanonicalLine<T>(
             frame.Direction,
             frame.Perpendicular,
             alongMin,
