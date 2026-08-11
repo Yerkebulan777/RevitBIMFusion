@@ -71,8 +71,8 @@ internal static class RoomDimensionService
             return false;
         }
 
-        // along-пределы уже финальные: приходят из единого merge сквозь комнаты;
-        // отдельные per-room/cross-room проходы упразднены.
+        // Продольные пределы финальные: merge сначала выполняется внутри Room.Id,
+        // затем между помещениями без отсева между стадиями.
         dimLine = CanonicalLineBuilder.Build(
             TopologyXyz.ToXyz(line.Direction),
             TopologyXyz.ToXyz(line.Perpendicular),

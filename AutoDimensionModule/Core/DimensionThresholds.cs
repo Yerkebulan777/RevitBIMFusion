@@ -39,7 +39,7 @@ internal static class DimensionThresholds
     // Минимальная толщина стены для Room Bounding.
     public const double RoomBoundingWallOnMinWidthMm = 100.0;
 
-    // ── Finish-контур помещений + единый merge ──────────────────────────────────────
+    // ── Finish-контур помещений + двухэтапный merge ──────────────────────────────────
 
     // Допуск поперечного сближения границ при merge.
     public const double FinishBoundaryMergeMm = 300.0;
