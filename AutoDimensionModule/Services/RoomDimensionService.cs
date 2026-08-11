@@ -8,23 +8,23 @@ namespace AutoDimensionModule.Services;
 /// <summary>Отладочная отрисовка линий помещений.</summary>
 public static class RoomDimensionService
 {
-    public static int DrawDebugLines(Document doc, View view, IReadOnlyList<RoomLine> chains, ILogger? logger = null)
+    public static int DrawDebugLines(Document doc, View view, IReadOnlyList<RoomLine> lines, ILogger? logger = null)
     {
-        Dictionary<ElementId, int> roomOrder = BuildRoomOrder(chains);
+        Dictionary<ElementId, int> roomOrder = BuildRoomOrder(lines);
 
         int drawn = 0;
 
-        for (int index = 0; index < chains.Count; index++)
+        for (int index = 0; index < lines.Count; index++)
         {
-            RoomLine chain = chains[index];
+            RoomLine line = lines[index];
 
-            if (!TryBuildDimensionLine(view, chain, out Line dimLine))
+            if (!TryBuildDimensionLine(view, line, out Line dimLine))
             {
                 continue;
             }
 
-            int roomIndex = roomOrder[chain.Rooms[0].Id];
-            Color color = chain.Rooms.Count > 1
+            int roomIndex = roomOrder[line.Rooms[0].Id];
+            Color color = line.Rooms.Count > 1
                 ? PlanDebugLineHelper.MergedRoomColor
                 : PlanDebugLineHelper.GetRoomColor(roomIndex);
 
@@ -34,9 +34,9 @@ public static class RoomDimensionService
             }
         }
 
-        logger?.LogInformation("room-линии: нарисовано {Drawn}/{Total}", drawn, chains.Count);
+        logger?.LogInformation("room-линии: нарисовано {Drawn}/{Total}", drawn, lines.Count);
 
-        if (drawn == 0 && chains.Count > 0)
+        if (drawn == 0 && lines.Count > 0)
         {
             logger?.LogWarning("room-линии: все отклонены DetailLine API");
         }
@@ -44,18 +44,13 @@ public static class RoomDimensionService
         return drawn;
     }
 
-    private static Dictionary<ElementId, int> BuildRoomOrder(IReadOnlyList<RoomLine> chains)
+    private static Dictionary<ElementId, int> BuildRoomOrder(IReadOnlyList<RoomLine> lines)
     {
         var roomOrder = new Dictionary<ElementId, int>();
 
-        foreach (RoomLine chain in chains)
+        foreach (RoomLine line in lines)
         {
-            if (chain.Rooms.Count == 0)
-            {
-                continue;
-            }
-
-            ElementId roomId = chain.Rooms[0].Id;
+            ElementId roomId = line.Rooms[0].Id;
 
             if (!roomOrder.ContainsKey(roomId))
             {
@@ -66,11 +61,11 @@ public static class RoomDimensionService
         return roomOrder;
     }
 
-    public static bool TryBuildDimensionLine(View view, RoomLine mergedLine, out Line dimLine)
+    private static bool TryBuildDimensionLine(View view, RoomLine line, out Line dimLine)
     {
         dimLine = null!;
 
-        double span = mergedLine.AlongMax - mergedLine.AlongMin;
+        double span = line.AlongMax - line.AlongMin;
 
         if (span < 1e-9)
         {
@@ -80,11 +75,11 @@ public static class RoomDimensionService
         // along-пределы уже финальные: приходят из единого merge сквозь комнаты;
         // отдельные per-room/cross-room проходы упразднены.
         dimLine = CanonicalLineBuilder.Build(
-            mergedLine.Direction,
-            mergedLine.InwardNormal,
-            mergedLine.AlongMin,
-            mergedLine.AlongMax,
-            mergedLine.MergedPerpOffset,
+            line.Direction,
+            line.InwardNormal,
+            line.AlongMin,
+            line.AlongMax,
+            line.MergedPerpOffset,
             view.Origin.Z);
         return true;
     }

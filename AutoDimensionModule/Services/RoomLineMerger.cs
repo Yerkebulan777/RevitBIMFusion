@@ -19,9 +19,10 @@ public static class RoomLineMerger
             return [];
         }
 
-        List<MergeableLineSegment<List<RoomLine>>> mergeable = [.. rawLines.Select(BuildInitialSegment)];
+        var mergeable = rawLines.Select(static line => new MergedLine<RoomLine>(
+            line.Direction, line.InwardNormal, line.AlongMin, line.AlongMax, line.MergedPerpOffset, [line])).ToList();
 
-        List<MergedLineGroup<List<RoomLine>>> groups = MergePass(mergeable);
+        List<MergedLine<RoomLine>> groups = MergePass(mergeable);
         int passes = 1;
 
         // Фикс-пойнт: группа сворачивается в один сегмент с общими осями, общим offset и общим
@@ -29,9 +30,9 @@ public static class RoomLineMerger
         // разделять) — число групп строго убывает или стабилизируется; цикл гарантированно завершается.
         while (true)
         {
-            mergeable = [.. groups.Select(CollapseGroup)];
+            mergeable = groups.Select(CollapseGroup).ToList();
 
-            List<MergedLineGroup<List<RoomLine>>> nextGroups = MergePass(mergeable);
+            List<MergedLine<RoomLine>> nextGroups = MergePass(mergeable);
             passes++;
 
             bool stable = nextGroups.Count == groups.Count;
@@ -49,34 +50,29 @@ public static class RoomLineMerger
             groups.Count,
             passes);
 
-        return [.. groups.Select(BuildRoomLine)];
+        return groups.Select(BuildRoomLine).ToList();
     }
 
-    private static List<MergedLineGroup<List<RoomLine>>> MergePass(IReadOnlyList<MergeableLineSegment<List<RoomLine>>> segments) =>
+    private static List<MergedLine<RoomLine>> MergePass(IReadOnlyList<MergedLine<RoomLine>> segments) =>
         ParallelLineMerger.Merge(segments, DimensionThresholds.FinishBoundaryMergeMm, DimensionThresholds.FinishBoundaryMergeGapMm);
-
-    private static MergeableLineSegment<List<RoomLine>> BuildInitialSegment(RoomLine line) =>
-        new(line.Direction, line.InwardNormal, line.AlongMin, line.AlongMax, line.MergedPerpOffset, [line]);
 
     // Группа → один сегмент следующего прохода: общие оси, offset по объединённой длине, объединённый
     // along-интервал. Раньше в проход выходил каждый член со своим интервалом — зазор мерялся по
     // отдельной грани (жадность работала только поперёк), а подставленные оси группы не соответствовали
     // сохранённому интервалу члена. Побочно: следующий проход идёт по числу групп, а не по числу граней.
-    private static MergeableLineSegment<List<RoomLine>> CollapseGroup(MergedLineGroup<List<RoomLine>> group)
+    private static MergedLine<RoomLine> CollapseGroup(MergedLine<RoomLine> group)
     {
-        List<RoomLine> members = Members(group);
+        List<RoomLine> members = [.. group.Payloads];
+        RoomLine dominant = Dominant(members);
 
-        return new MergeableLineSegment<List<RoomLine>>(
+        return new MergedLine<RoomLine>(
             group.Direction,
             group.Perpendicular,
             group.AlongMin,
             group.AlongMax,
-            ResolveGroupPerpOffset(group, members).PerpOffset,
-            members);
+            ResolveGroupPerpOffset(group, members, dominant).PerpOffset,
+            [.. members]);
     }
-
-    private static List<RoomLine> Members(MergedLineGroup<List<RoomLine>> group) =>
-        group.Payloads.Count == 1 ? group.Payloads[0] : [.. group.Payloads.SelectMany(static payload => payload)];
 
     // Самый длинный исходный (ещё не смерженный) сегмент группы — представитель для offset
     // и для итоговой линии (Rooms[0]/Dominant); один расчёт вместо трёх.
@@ -97,14 +93,13 @@ public static class RoomLineMerger
 
     // Offset группы: база + поправки по таблице DimensionThresholds.ResolveRoomOffsetMm, площадь —
     // по комнате доминанты, длина — по объединённому AlongMin..AlongMax.
-    private static (double PerpOffset, double OffsetMm) ResolveGroupPerpOffset(MergedLineGroup<List<RoomLine>> group, List<RoomLine> members)
+    private static (double PerpOffset, double OffsetMm) ResolveGroupPerpOffset(
+        MergedLine<RoomLine> group, List<RoomLine> members, RoomLine dominant)
     {
         if (members.Count == 1)
         {
-            return (group.MergedPerpOffset, members[0].OffsetMm);
+            return (group.PerpOffset, dominant.OffsetMm);
         }
-
-        RoomLine dominant = Dominant(members);
 
         double mergedLengthMm = UnitManager.FootToWholeMm(group.AlongMax - group.AlongMin);
         double roomAreaM2 = UnitManager.FootSqToMeterSq(dominant.Rooms[0].Area);
@@ -113,9 +108,9 @@ public static class RoomLineMerger
         return RoomOffsetLineBuilder.ResolveOffsetPerpCoord(finishMid, group.Perpendicular, roomAreaM2, mergedLengthMm);
     }
 
-    private static RoomLine BuildRoomLine(MergedLineGroup<List<RoomLine>> group)
+    private static RoomLine BuildRoomLine(MergedLine<RoomLine> group)
     {
-        List<RoomLine> members = Members(group);
+        List<RoomLine> members = [.. group.Payloads];
         RoomLine dominant = Dominant(members);
 
         // Вес группы — минимальный (самый приоритетный) из членов: слабая грань внутри ряда работает
@@ -138,14 +133,14 @@ public static class RoomLineMerger
 
         // OffsetMm группы — пересчёт таблицы ResolveRoomOffsetMm по объединённой длине (площадь — комната
         // доминанта), тот же расчёт, что использовался для merge-решения между проходами.
-        double offsetMm = ResolveGroupPerpOffset(group, members).OffsetMm;
+        double offsetMm = ResolveGroupPerpOffset(group, members, dominant).OffsetMm;
 
-        // WHY: MergedPerpOffset (взвешенный центроид) — позиция отрисовки, ResolveGroupPerpOffset
-        // (таблица ResolveRoomOffsetMm) — позиция для merge-решения между проходами. Разные формулы
-        // намеренно: центроид честно усредняет все офсетнутые грани, таблица — ступенчатая логика
-        // с порогами площади/длины для каскадирования merge.
+        // WHY: group.PerpOffset (взвешенный центроид, из ParallelLineMerger.Merge) — позиция отрисовки,
+        // ResolveGroupPerpOffset (таблица ResolveRoomOffsetMm) — позиция для merge-решения между
+        // проходами. Разные формулы намеренно: центроид честно усредняет все офсетнутые грани, таблица
+        // — ступенчатая логика с порогами площади/длины для каскадирования merge.
         return new RoomLine(
-            group.Direction, group.Perpendicular, group.MergedPerpOffset, offsetMm, group.AlongMin, group.AlongMax,
+            group.Direction, group.Perpendicular, group.PerpOffset, offsetMm, group.AlongMin, group.AlongMax,
             weight, segments, rooms, dominant.Dominant);
     }
 }

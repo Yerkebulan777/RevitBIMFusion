@@ -17,38 +17,38 @@ public static class RoomLineWallExtender
 
     private static readonly double _fallbackGap = UnitManager.MmToFoot(DimensionThresholds.EndpointGapMm);
 
-    /// <summary>Продлевает оба конца каждой цепочки; порядок и состав цепочек не меняются.</summary>
-    public static List<RoomLine> Extend(IReadOnlyList<RoomLine> chains, IEnumerable<Element> elements, ILogger? logger = null)
+    /// <summary>Продлевает оба конца каждой линии; порядок и состав линий не меняются.</summary>
+    public static List<RoomLine> Extend(IReadOnlyList<RoomLine> lines, IEnumerable<Element> elements, ILogger? logger = null)
     {
         List<WallAxis> axes = CollectWallAxes(elements);
-        var extended = new List<RoomLine>(chains.Count);
+        var extended = new List<RoomLine>(lines.Count);
         int hits = 0;
 
-        foreach (RoomLine chain in chains)
+        foreach (RoomLine line in lines)
         {
-            double minReach = ResolveReach(chain, chain.AlongMin, chain.Direction.Negate(), axes, ref hits);
-            double maxReach = ResolveReach(chain, chain.AlongMax, chain.Direction, axes, ref hits);
+            double minReach = ResolveReach(line, line.AlongMin, line.Direction.Negate(), axes, ref hits);
+            double maxReach = ResolveReach(line, line.AlongMax, line.Direction, axes, ref hits);
 
-            extended.Add(chain with
+            extended.Add(line with
             {
-                AlongMin = chain.AlongMin - minReach,
-                AlongMax = chain.AlongMax + maxReach,
+                AlongMin = line.AlongMin - minReach,
+                AlongMax = line.AlongMax + maxReach,
             });
         }
 
         logger?.LogInformation(
             "room-линии: концов дотянуто до стены {Hits} из {Total} (остальные — запас {GapMm:F0} мм)",
             hits,
-            chains.Count * 2,
+            lines.Count * 2,
             DimensionThresholds.EndpointGapMm);
 
         return extended;
     }
 
     /// <summary>Насколько продлить конец: до ближней грани ближайшей перпендикулярной стены, иначе EndpointGapMm; не укорачиваем.</summary>
-    private static double ResolveReach(RoomLine chain, double along, XYZ rayDirection, List<WallAxis> axes, ref int hits)
+    private static double ResolveReach(RoomLine line, double along, XYZ rayDirection, List<WallAxis> axes, ref int hits)
     {
-        XYZ origin = (chain.Direction * along) + (chain.InwardNormal * chain.MergedPerpOffset);
+        XYZ origin = (line.Direction * along) + (line.InwardNormal * line.MergedPerpOffset);
         TopologyPoint rayOrigin = ToTopologyPoint(origin);
         TopologyPoint rayDir = ToTopologyPoint(rayDirection);
 
