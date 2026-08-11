@@ -1,0 +1,39 @@
+using GeometryUtils;
+using Xunit;
+
+namespace AutoDimensionModule.Tests;
+
+public class SegmentMergePredicateTests
+{
+    [Fact]
+    public void ProjectIntoKeepsCoordinatesInSameBasis()
+    {
+        (double alongMin, double alongMax, double perpOffset) = SegmentMergePredicate.ProjectInto(
+            new TopologyPoint(1, 0),
+            new TopologyPoint(0, 1),
+            new TopologyPoint(1, 0),
+            new TopologyPoint(0, 1),
+            100,
+            200,
+            20);
+
+        Assert.Equal(100, alongMin);
+        Assert.Equal(200, alongMax);
+        Assert.Equal(20, perpOffset);
+    }
+
+    [Fact]
+    public void AlongConnectedAcceptsGapAtThreshold()
+    {
+        Assert.True(SegmentMergePredicate.AlongConnected(0, 10, 12, 20, 2));
+        Assert.False(SegmentMergePredicate.AlongConnected(0, 10, 12.1, 20, 2));
+    }
+
+    [Fact]
+    public void WeightedPerpOffsetFavorsLongerSegment()
+    {
+        double offset = SegmentMergePredicate.WeightedPerpOffset([(0, 10), (100, 1)]);
+
+        Assert.Equal(100.0 / 11.0, offset, precision: 10);
+    }
+}

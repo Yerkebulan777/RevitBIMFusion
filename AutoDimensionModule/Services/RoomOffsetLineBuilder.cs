@@ -48,35 +48,37 @@ internal static class RoomOffsetLineBuilder
             DimensionThresholds.RoomInteriorStepMm,
             DimensionThresholds.RoomPolygonProbeMm);
 
-        // ResolveRoomSideNormal возвращает перпендикуляр к РЕБРУ полигона комнаты, а ребро подбирается
-        // с допуском 0.985 (≈10°) — эта нормаль не ортогональна оси самой грани. CreateSegment уже
-        // строит ортонормированную пару (rot90 своей оси, знак — от hint) для ровно этого случая —
-        // переиспользуем её, а не собираем ту же формулу второй раз. Пара (Direction, Perpendicular)
-        // обязана быть ортонормированной: на ней держатся и merge (ParallelLineMerger, предусловие
-        // класса), и построение линии (CanonicalLineBuilder).
         TopologyPoint start = TopologyXyz.ToTopologyPoint(finish.GetEndPoint(0));
         TopologyPoint end = TopologyXyz.ToTopologyPoint(finish.GetEndPoint(1));
         TopologyPoint hint = TopologyXyz.ToTopologyPoint(roomSideNormal);
 
-        // Payload временный — OffsetMm пересчитывается ниже вместе с perpOffset, ссылка на boundary
-        // нужна тут только чтобы удовлетворить non-null payload у CreateSegment.
-        var placeholderPayload = new RoomPayload(0, boundary.Weight, [boundary], [boundary.Room], boundary);
+        TopologyPoint direction = (end - start).Normalize();
+        if (direction.X < -1e-9 || (Math.Abs(direction.X) < 1e-9 && direction.Y < 0))
+        {
+            direction = direction.Negate();
+        }
 
-        CanonicalLine<RoomPayload> canonical = GeometryUtils.ParallelLineMerger.CreateSegment(
-            start, end, hint, placeholderPayload);
+        var perpendicular = new TopologyPoint(-direction.Y, direction.X);
+        if (hint.Dot(perpendicular) < 0)
+        {
+            perpendicular = perpendicular.Negate();
+        }
+
+        double alongStart = start.Dot(direction);
+        double alongEnd = end.Dot(direction);
 
         double roomAreaM2 = UnitManager.FootSqToMeterSq(boundary.Room.Area);
         double faceLengthMm = UnitManager.FootToWholeMm(finish.ApproximateLength);
-        (double perpOffset, double offsetMm) = ResolveOffsetPerpCoord(
-            finish.Evaluate(0.5, true), TopologyXyz.ToXyz(canonical.Perpendicular), roomAreaM2, faceLengthMm);
+        (double perpOffset, _) = ResolveOffsetPerpCoord(
+            finish.Evaluate(0.5, true), TopologyXyz.ToXyz(perpendicular), roomAreaM2, faceLengthMm);
 
-        // CreateSegment.PerpOffset — это mid·perp самой грани (координата ребра как есть); нам нужна
-        // координата линии РАЗМЕРА — грань, отодвинутая внутрь на табличный отступ (ResolveRoomOffsetMm,
-        // зависит от площади/длины комнаты). Табличное значение подменяет геометрическое явно, а не
-        // складывается с ним — иначе задвоили бы уже учтённый в hint отступ.
-        var payload = placeholderPayload with { OffsetMm = offsetMm };
-
-        line = canonical.ToRoomLine() with { PerpOffset = perpOffset, Payloads = [payload] };
+        line = new RoomLine(
+            direction,
+            perpendicular,
+            Math.Min(alongStart, alongEnd),
+            Math.Max(alongStart, alongEnd),
+            perpOffset,
+            [boundary]);
 
         return true;
     }

@@ -3,7 +3,7 @@ namespace GeometryUtils;
 /// <summary>
 /// Общие геометрические предикаты слияния коллинеарных / почти параллельных отрезков.
 /// Единственное место трёх проверок, ранее дублированных в WallContourSegmentMerger
-/// (GeometryUtils, контур периметра) и ParallelLineMerger (GeometryUtils, merge линий помещений).
+/// (GeometryUtils, контур периметра) и RoomLineMerger (AutoDimensionModule, merge линий помещений).
 /// Каждая оболочка сохраняет свою стратегию группировки (якорная / транзитная) и тип вывода —
 /// сюда вынесена только чистая геометрия.
 /// </summary>
@@ -57,8 +57,8 @@ public static class SegmentMergePredicate
     /// Средневзвешенный по длине perp-offset группы: Σ perp·len / Σ len, вес каждого члена не менее 1e-9.
     /// Середина между min/max смещением группы игнорирует, сколько на каждом из них материала — один
     /// короткий выброс на границе допуска утаскивал всю объединённую линию на половину порога от
-    /// реальной стены (см. историю ParallelLineMerger.BuildMergedLine). Общая реализация для
-    /// него и WallContourSegmentMerger.EmitLayer — раньше каждый считал это по-своему.
+    /// реальной стены. Общая реализация для RoomLineMerger и WallContourSegmentMerger.EmitLayer —
+    /// раньше каждый считал это по-своему.
     /// </summary>
     public static double WeightedPerpOffset(IEnumerable<(double PerpOffset, double Length)> members)
     {

@@ -1,5 +1,4 @@
 using Autodesk.Revit.DB;
-using Autodesk.Revit.DB.Architecture;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using GeometryUtils;
@@ -10,6 +9,11 @@ namespace AutoDimensionModule.Services;
 
 internal static class RoomLineMerger
 {
+    private static readonly double ParallelTolerance = Math.Sin(3.0 * Math.PI / 180.0);
+    private static readonly double ParallelOffsetFt = UnitManager.MmToFoot(DimensionThresholds.FinishBoundaryMergeMm);
+    private static readonly double OverlapParallelOffsetFt = UnitManager.MmToFoot(DimensionThresholds.FinishBoundaryMergeOverlapPerpMm);
+    private static readonly double CollinearGapFt = UnitManager.MmToFoot(DimensionThresholds.FinishBoundaryMergeGapMm);
+
     public static List<RoomLine> MergeOffsetLines(IReadOnlyList<RoomLine> rawLines, ILogger? logger = null)
     {
         if (rawLines.Count == 0)
@@ -17,131 +21,204 @@ internal static class RoomLineMerger
             return [];
         }
 
-        double parallelOffsetFt = UnitManager.MmToFoot(DimensionThresholds.FinishBoundaryMergeMm);
-        double overlapParallelOffsetFt = UnitManager.MmToFoot(DimensionThresholds.FinishBoundaryMergeOverlapPerpMm);
-        double collinearGapFt = UnitManager.MmToFoot(DimensionThresholds.FinishBoundaryMergeGapMm);
-
-        List<CanonicalLine<RoomPayload>> groups = GeometryUtils.ParallelLineMerger.Merge(
-            rawLines.Select(static line => line.ToCanonical()).ToList(),
-            parallelOffsetFt,
-            overlapParallelOffsetFt,
-            collinearGapFt);
-        int passes = 1;
-
-        // Фикс-пойнт: группа сворачивается в один сегмент с общими осями, общим offset и общим
-        // интервалом, поэтому следующий проход может только объединять группы дальше (никогда не
-        // разделять) — число групп строго убывает или стабилизируется; цикл гарантированно завершается.
-        while (true)
+        var active = new Dictionary<int, RoomLine>(rawLines.Count);
+        for (int index = 0; index < rawLines.Count; index++)
         {
-            List<CanonicalLine<RoomPayload>> mergeable = groups.Select(CollapseGroup).ToList();
+            active[index] = rawLines[index];
+        }
 
-            List<CanonicalLine<RoomPayload>> nextGroups = GeometryUtils.ParallelLineMerger.Merge(
-                mergeable,
-                parallelOffsetFt,
-                overlapParallelOffsetFt,
-                collinearGapFt);
-            passes++;
-
-            bool stable = nextGroups.Count == groups.Count;
-            groups = nextGroups;
-
-            if (stable)
+        var candidates = new SortedSet<(double AlongGap, double PerpGap, int LeftId, int RightId)>();
+        for (int left = 0; left < rawLines.Count; left++)
+        {
+            for (int right = left + 1; right < rawLines.Count; right++)
             {
-                break;
+                AddCandidate(
+                    candidates,
+                    left,
+                    rawLines[left],
+                    right,
+                    rawLines[right]);
             }
+        }
+
+        int nextId = rawLines.Count;
+        int merges = 0;
+
+        while (candidates.Count > 0)
+        {
+            (double AlongGap, double PerpGap, int LeftId, int RightId) candidate = candidates.Min;
+            _ = candidates.Remove(candidate);
+
+            if (!active.TryGetValue(candidate.LeftId, out RoomLine? left)
+                || !active.TryGetValue(candidate.RightId, out RoomLine? right))
+            {
+                continue;
+            }
+
+            _ = active.Remove(candidate.LeftId);
+            _ = active.Remove(candidate.RightId);
+
+            RoomLine merged = MergePair(left, right);
+            int mergedId = nextId++;
+
+            foreach (KeyValuePair<int, RoomLine> entry in active)
+            {
+                AddCandidate(
+                    candidates,
+                    mergedId,
+                    merged,
+                    entry.Key,
+                    entry.Value);
+            }
+
+            active[mergedId] = merged;
+            merges++;
+        }
+
+        var result = new List<RoomLine>(active.Count);
+        foreach (RoomLine line in active.Values)
+        {
+            result.Add(line);
         }
 
         logger?.LogDebug(
-            "merge (после offset): {Raw} офсетнутых линий → {Groups} групп за {Passes} проход(ов)",
+            "merge ближайших (после offset): {Raw} офсетнутых линий → {Groups} групп; объединений {Merges}",
             rawLines.Count,
-            groups.Count,
-            passes);
+            result.Count,
+            merges);
 
-        return groups.Select(BuildRoomLine).ToList();
+        return result;
     }
 
-    // Группа → один сегмент следующего прохода: общие оси, offset по объединённой длине, объединённый
-    // along-интервал. Раньше в проход выходил каждый член со своим интервалом — зазор мерялся по
-    // отдельной грани (жадность работала только поперёк), а подставленные оси группы не соответствовали
-    // сохранённому интервалу члена. Побочно: следующий проход идёт по числу групп, а не по числу граней.
-    // Payloads группы уже плоский список (ParallelLineMerger.Merge сам конкатенирует Payloads членов) —
-    // группу в payload второй раз не оборачиваем, меняем только PerpOffset на табличный.
-    private static CanonicalLine<RoomPayload> CollapseGroup(CanonicalLine<RoomPayload> group)
+    private static void AddCandidate(
+        SortedSet<(double AlongGap, double PerpGap, int LeftId, int RightId)> candidates,
+        int leftId,
+        RoomLine left,
+        int rightId,
+        RoomLine right)
     {
-        IReadOnlyList<RoomPayload> payloads = group.Payloads;
-        RoomPayload dominant = Dominant(payloads);
-
-        return group with { PerpOffset = ResolveGroupPerpOffset(group, payloads, dominant).PerpOffset };
-    }
-
-    // Самая длинная исходная грань группы — представитель для offset и для итоговой линии
-    // (Rooms[0]/Dominant); один расчёт вместо трёх.
-    private static RoomPayload Dominant(IReadOnlyList<RoomPayload> payloads)
-    {
-        RoomPayload dominant = payloads[0];
-
-        for (int idx = 1; idx < payloads.Count; idx++)
+        if (!TryGetCandidateDistances(
+                left,
+                right,
+                out double alongGap,
+                out double perpGap))
         {
-            if (payloads[idx].Dominant.Segment.ApproximateLength > dominant.Dominant.Segment.ApproximateLength)
-            {
-                dominant = payloads[idx];
-            }
+            return;
         }
 
-        return dominant;
+        candidates.Add((alongGap, perpGap, Math.Min(leftId, rightId), Math.Max(leftId, rightId)));
     }
 
-    // Offset группы: база + поправки по таблице DimensionThresholds.ResolveRoomOffsetMm, площадь —
-    // по комнате доминанты, длина — по объединённому AlongMin..AlongMax.
-    private static (double PerpOffset, double OffsetMm) ResolveGroupPerpOffset(
-        CanonicalLine<RoomPayload> group, IReadOnlyList<RoomPayload> payloads, RoomPayload dominant)
+    private static bool TryGetCandidateDistances(
+        RoomLine left,
+        RoomLine right,
+        out double alongGap,
+        out double perpGap)
     {
-        if (payloads.Count == 1)
+        RoomLine frame = left;
+        RoomLine item = right;
+
+        if (Length(right) > Length(left))
         {
-            return (group.PerpOffset, dominant.OffsetMm);
+            frame = right;
+            item = left;
         }
 
-        double mergedLengthMm = UnitManager.FootToWholeMm(group.AlongMax - group.AlongMin);
-        double roomAreaM2 = UnitManager.FootSqToMeterSq(dominant.Rooms[0].Area);
-        XYZ finishMid = dominant.Dominant.Segment.Evaluate(0.5, true);
+        alongGap = 0;
+        perpGap = 0;
+
+        if (!SegmentMergePredicate.AreParallel(frame.Direction, item.Direction, ParallelTolerance)
+            || frame.Perpendicular.Dot(item.Perpendicular) <= 0)
+        {
+            return false;
+        }
+
+        (double itemAlongMin, double itemAlongMax, double itemPerpOffset) = SegmentMergePredicate.ProjectInto(
+            frame.Direction,
+            frame.Perpendicular,
+            item.Direction,
+            item.Perpendicular,
+            item.AlongMin,
+            item.AlongMax,
+            item.MergePerpOffset);
+
+        bool overlapping = frame.AlongMin <= itemAlongMax && itemAlongMin <= frame.AlongMax;
+        double perpThreshold = overlapping ? OverlapParallelOffsetFt : ParallelOffsetFt;
+        perpGap = Math.Abs(frame.MergePerpOffset - itemPerpOffset);
+
+        if (perpGap > perpThreshold)
+        {
+            return false;
+        }
+
+        alongGap = overlapping
+            ? 0
+            : Math.Max(itemAlongMin - frame.AlongMax, frame.AlongMin - itemAlongMax);
+
+        return alongGap <= CollinearGapFt;
+    }
+
+    private static RoomLine MergePair(RoomLine left, RoomLine right)
+    {
+        RoomLine frame = left;
+        RoomLine item = right;
+
+        if (Length(right) > Length(left))
+        {
+            frame = right;
+            item = left;
+        }
+
+        (double itemAlongMin, double itemAlongMax, _) = SegmentMergePredicate.ProjectInto(
+            frame.Direction,
+            frame.Perpendicular,
+            item.Direction,
+            item.Perpendicular,
+            item.AlongMin,
+            item.AlongMax,
+            item.MergePerpOffset);
+
+        (_, _, double itemDrawPerpOffset) = SegmentMergePredicate.ProjectInto(
+            frame.Direction,
+            frame.Perpendicular,
+            item.Direction,
+            item.Perpendicular,
+            item.AlongMin,
+            item.AlongMax,
+            item.PerpOffset);
+
+        double frameWeight = Math.Max(frame.MaterialLength, 1e-9);
+        double itemWeight = Math.Max(item.MaterialLength * Math.Abs(item.Direction.Dot(frame.Direction)), 1e-9);
+        double drawPerpOffset = ((frame.PerpOffset * frameWeight) + (itemDrawPerpOffset * itemWeight))
+            / (frameWeight + itemWeight);
+
+        var segments = new List<RoomBoundarySegment>(frame.Segments.Count + item.Segments.Count);
+        segments.AddRange(frame.Segments);
+        segments.AddRange(item.Segments);
+
+        var merged = new RoomLine(
+            frame.Direction,
+            frame.Perpendicular,
+            Math.Min(frame.AlongMin, itemAlongMin),
+            Math.Max(frame.AlongMax, itemAlongMax),
+            drawPerpOffset,
+            segments);
+
+        return merged with { MergePerpOffset = ResolveMergePerpOffset(merged) };
+    }
+
+    private static double ResolveMergePerpOffset(RoomLine line)
+    {
+        double mergedLengthMm = UnitManager.FootToWholeMm(Length(line));
+        double roomAreaM2 = UnitManager.FootSqToMeterSq(line.Dominant.Room.Area);
+        XYZ finishMid = line.Dominant.Segment.Evaluate(0.5, true);
 
         return RoomOffsetLineBuilder.ResolveOffsetPerpCoord(
-            finishMid, TopologyXyz.ToXyz(group.Perpendicular), roomAreaM2, mergedLengthMm);
+            finishMid,
+            TopologyXyz.ToXyz(line.Perpendicular),
+            roomAreaM2,
+            mergedLengthMm).PerpOffset;
     }
 
-    private static RoomLine BuildRoomLine(CanonicalLine<RoomPayload> group)
-    {
-        IReadOnlyList<RoomPayload> payloads = group.Payloads;
-        RoomPayload dominant = Dominant(payloads);
-
-        // Вес группы — минимальный (самый приоритетный) из членов: слабая грань внутри ряда работает
-        // мостом, но не тянет всю линию под свой жёсткий порог отсева.
-        BoundaryWeight weight = payloads.Min(static payload => payload.Weight);
-
-        // Дедуп комнат по Id, доминанта — первой (стабильный Rooms[0] для цвета в RoomDimensionService).
-        ElementId dominantRoomId = dominant.Rooms[0].Id;
-
-        IReadOnlyList<Room> rooms =
-        [
-            .. payloads
-                .SelectMany(static payload => payload.Rooms)
-                .GroupBy(static room => room.Id)
-                .Select(static grouped => grouped.First())
-                .OrderBy(room => room.Id == dominantRoomId ? 0 : 1),
-        ];
-
-        IReadOnlyList<RoomBoundarySegment> segments = [.. payloads.SelectMany(static payload => payload.Segments)];
-
-        // OffsetMm группы — пересчёт таблицы ResolveRoomOffsetMm по объединённой длине (площадь — комната
-        // доминанта), тот же расчёт, что использовался для merge-решения между проходами.
-        double offsetMm = ResolveGroupPerpOffset(group, payloads, dominant).OffsetMm;
-
-        var payload = new RoomPayload(offsetMm, weight, segments, rooms, dominant.Dominant);
-
-        // WHY: group.PerpOffset (взвешенный центроид, из ParallelLineMerger.Merge) — позиция отрисовки,
-        // ResolveGroupPerpOffset (таблица ResolveRoomOffsetMm) — позиция для merge-решения между
-        // проходами. Разные формулы намеренно: центроид честно усредняет все офсетнутые грани, таблица
-        // — ступенчатая логика с порогами площади/длины для каскадирования merge.
-        return group.ToRoomLine() with { Payloads = [payload] };
-    }
+    private static double Length(RoomLine line) => line.AlongMax - line.AlongMin;
 }

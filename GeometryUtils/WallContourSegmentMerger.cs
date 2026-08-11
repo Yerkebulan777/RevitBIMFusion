@@ -134,7 +134,7 @@ public static class WallContourSegmentMerger
                     LayeredSegment candidate = oriented[index];
 
                     // Δperp к опоре ≤ порога; along-связность (перекрытие или зазор ≤ maxAxialGap) —
-                    // общие предикаты в SegmentMergePredicate, та же геометрия, что в ParallelLineMerger.
+                    // Общие предикаты в SegmentMergePredicate для контурного и room merge.
                     if (!SegmentMergePredicate.WithinPerpGap(candidate.PerpOffset, anchor.PerpOffset, maxPerpendicularGap))
                     {
                         continue;
@@ -189,8 +189,7 @@ public static class WallContourSegmentMerger
             }
         }
 
-        // Perp-offset слоя — среднее по длине (SegmentMergePredicate.WeightedPerpOffset), не только
-        // у самого длинного члена: та же логика, что в ParallelLineMerger.BuildMergedLine — короткий
+        // Perp-offset слоя — среднее по длине (SegmentMergePredicate.WeightedPerpOffset): короткий
         // выброс на границе допуска не должен утаскивать итоговую линию к себе сильнее, чем стоит
         // его материал. longest используется только для SourceId (идентификация результата).
         double mergedPerpOffset = SegmentMergePredicate.WeightedPerpOffset(projected);
