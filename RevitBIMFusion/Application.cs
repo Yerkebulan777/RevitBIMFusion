@@ -20,6 +20,7 @@ public sealed class Application : ExternalApplication
     public override void OnStartup()
     {
         AssemblyResolver.Install();
+        AbortOnIncompleteDeploy();
 
         try
         {
@@ -38,6 +39,56 @@ public sealed class Application : ExternalApplication
         {
             throw new InvalidOperationException("Failed to initialize RevitBIMFusion application.", ex);
         }
+    }
+
+
+    /// <summary>
+    /// Останавливает Revit, если рядом с add-in не хватает сборок. Неполный деплой раньше
+    /// проявлялся только в рантайме (PDF merge падал на itextsharp после минут печати),
+    /// а headless-воркер отдавал Failed вместо результата. Лучше упасть на старте.
+    /// </summary>
+    private static void AbortOnIncompleteDeploy()
+    {
+        ILogger<Application> logger = LoggerFactory.CreateLogger<Application>();
+        string addinDir = Path.GetDirectoryName(typeof(Application).Assembly.Location) ?? string.Empty;
+
+        IReadOnlyList<string> missing;
+        try
+        {
+            missing = AssemblyResolver.FindMissingDependencies();
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+        {
+            // Проверка целостности не должна сама быть причиной падения старта.
+            logger.LogWarning(ex, "Deploy check skipped: {Dir}", addinDir);
+            return;
+        }
+
+        if (missing.Count == 0)
+        {
+            logger.LogInformation("Deploy OK: {Count} DLL in {Dir}", Directory.GetFiles(addinDir, "*.dll").Length, addinDir);
+            return;
+        }
+
+        string message = $"RevitBIMFusion: неполная установка add-in.\n\n"
+            + $"Не найдены сборки: {string.Join(", ", missing)}\n\n"
+            + "Пересоберите и переустановите add-in (при закрытом Revit). Revit будет закрыт.";
+
+        try
+        {
+            logger.LogCritical("Deploy incomplete in {Dir}, missing: {Missing}", addinDir, string.Join(", ", missing));
+        }
+        finally
+        {
+            LogManager.Shutdown();
+        }
+
+        if (!TaskFilePathResolver.TryResolveEnvTaskFile(out _))
+        {
+            _ = TaskDialog.Show("RevitBIMFusion", message);
+        }
+
+        RevitFileHelper.CloseRevitApplication(null);
     }
 
 

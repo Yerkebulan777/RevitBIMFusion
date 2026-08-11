@@ -18,11 +18,13 @@ WorkerBridge: `Services/TaskExecutor.cs` — open RVT + export.
 ## Startup
 
 ```
-OnStartup → AssemblyResolver.Install() → AppServices.Initialize() → ribbon
+OnStartup → AssemblyResolver.Install() → AbortOnIncompleteDeploy() → AppServices.Initialize() → ribbon
          → REVITBIMFUSION_TASK_FILE? → ExternalEvent + one-shot Idling
 ```
 
 `AssemblyResolver` **before** logging init. Commands in `ToolkitResolveScope` (R23+). Резолвит DLL из папки add-in (в т.ч. `itextsharp` для PDF merge) — Revit LoadFrom иначе не находит зависимости.
+
+`AbortOnIncompleteDeploy` — fail fast при неполной установке: `AssemblyResolver.FindMissingDependencies()`, затем лог `Critical`, `TaskDialog` (в интерактиве) и kill процесса. Иначе дыра в деплое всплывает через минуты работы (PDF merge падал на `itextsharp` после печати всех листов).
 
 ### ExternalEvent (headless)
 

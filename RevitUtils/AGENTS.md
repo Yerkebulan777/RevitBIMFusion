@@ -41,7 +41,7 @@ Legacy `RevitCommand`/`CommandContext` removed.
 | Failures/Dialogs | `FailureService`, `RevitDialogMonitor`, `RevitDialogHandler` (legacy) |
 | Debug | `PlanDebugLineHelper` — DetailLine drawing (`TryDraw` помечает линию подкатегорией `RevitBIMFusion Debug`) + снятие линий прошлого запуска по этой метке (`RemovePreviousDebugLines`, нужна открытая транзакция) + различимые цвета помещений (`GetRoomColor`, golden-angle HSV) |
 | Grid/Flood-fill | `GridFloodFill` — occupancy grid + BFS flood-fill, DDA-трассировка, голосование стороны стены (`VoteOutsideSide`) |
-| Hosting | `AssemblyResolver` — **before** `AppServices.Initialize()`; резолвит DLL из папки add-in (itextsharp и пр.) |
+| Hosting | `AssemblyResolver` — **before** `AppServices.Initialize()`; резолвит DLL из папки add-in (itextsharp и пр.). `FindMissingDependencies()` — проверка целостности деплоя на старте; сканирует только неподписанные сборки (наши + Nice3point), внутрь сторонних пакетов не заходит |
 
 > **`ParallelLineMerger` / `MergedLine<T>` — Obsolete shim** (forward to `GeometryUtils`). Новый код —
 > `GeometryUtils.ParallelLineMerger` на `TopologyPoint`; RevitUtils-обёртка конвертирует XYZ↔TopologyPoint

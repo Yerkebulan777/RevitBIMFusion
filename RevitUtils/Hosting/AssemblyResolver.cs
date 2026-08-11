@@ -73,6 +73,90 @@ public static class AssemblyResolver
         }
     }
 
+    /// <summary>
+    /// Проверяет, что зависимости сборок add-in лежат рядом. Возвращает имена ненайденных
+    /// (пустой список = деплой целый).
+    /// </summary>
+    /// <remarks>
+    /// WHY: неполный деплой (отсутствующий itextsharp.dll) всплывал только в момент
+    /// использования — PDF merge падал FileNotFoundException после минут печати. Здесь дыра
+    /// обнаруживается на старте.
+    /// Проверяем ссылки только неподписанных сборок — это наши модули и Nice3point.*.
+    /// Внутрь сторонних подписанных пакетов не заходим намеренно: itextsharp (net40) ссылается
+    /// на itext.commons и System.Drawing, которых в деплое нет никогда, а merge работает —
+    /// это неиспользуемые кодовые пути, а не дефект установки.
+    /// </remarks>
+    public static IReadOnlyList<string> FindMissingDependencies()
+    {
+        string? addinDir = Path.GetDirectoryName(typeof(AssemblyResolver).Assembly.Location);
+        if (addinDir is null)
+        {
+            return [];
+        }
+
+        SortedSet<string> missing = new(StringComparer.OrdinalIgnoreCase);
+
+        foreach (string path in Directory.GetFiles(addinDir, "*.dll", SearchOption.TopDirectoryOnly))
+        {
+            AssemblyName name;
+            try
+            {
+                name = AssemblyName.GetAssemblyName(path);
+            }
+            catch (BadImageFormatException)
+            {
+                continue; // Нативная или mixed-mode DLL — управляемых ссылок нет.
+            }
+            catch (Exception)
+            {
+                missing.Add(Path.GetFileName(path));
+                continue;
+            }
+
+            if (name.GetPublicKeyToken() is not { Length: 0 })
+            {
+                continue; // Сторонний подписанный пакет — его внутренние ссылки не наша забота.
+            }
+
+            foreach (AssemblyName reference in Assembly.LoadFrom(path).GetReferencedAssemblies())
+            {
+                if (reference.Name is not null
+                    && !IsHostProvided(reference.Name)
+                    && !IsAvailable(addinDir, reference))
+                {
+                    missing.Add(reference.Name);
+                }
+            }
+        }
+
+        return [.. missing];
+    }
+
+    /// <summary>BCL и сборки Revit — их поставляет хост, в деплое add-in их нет и быть не должно.</summary>
+    private static bool IsHostProvided(string name)
+    {
+        return name.StartsWith("System", StringComparison.OrdinalIgnoreCase)
+            || name.StartsWith("Presentation", StringComparison.OrdinalIgnoreCase)
+            || name.StartsWith("RevitAPI", StringComparison.OrdinalIgnoreCase)
+            || name.StartsWith("UIFramework", StringComparison.OrdinalIgnoreCase)
+            || name.StartsWith("AdWindows", StringComparison.OrdinalIgnoreCase)
+            || name is "mscorlib" or "netstandard" or "WindowsBase" or "Accessibility";
+    }
+
+    private static bool IsAvailable(string addinDir, AssemblyName reference)
+    {
+        try
+        {
+            _ = Assembly.Load(reference);
+            return true;
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or FileLoadException)
+        {
+            // Файл рядом, но версия/манифест не совпали — резолвер отдаст свою копию.
+            return File.Exists(Path.Combine(addinDir, $"{reference.Name}.dll"));
+        }
+    }
+
     private static Assembly? OnAssemblyResolve(object? sender, ResolveEventArgs args)
     {
         var requested = new AssemblyName(args.Name);
