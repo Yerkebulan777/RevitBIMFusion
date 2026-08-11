@@ -7,14 +7,14 @@ namespace RevitUtils.Helpers;
 /// <summary>Объединение коллинеарных и почти параллельных (смещённых) линий в плоскости XY. Предусловие:
 /// у каждого сегмента пара (Direction, Perpendicular) ортонормированная (Perpendicular = ±rot90(Direction),
 /// оба единичные) — только тогда координаты (AlongMin, AlongMax, PerpOffset) обратимы в точку XY и
-/// сегменты сравнимы между собой; CreateSegment это гарантирует, ручная сборка MergeableLineSegment
+/// сегменты сравнимы между собой; CreateSegment это гарантирует, ручная сборка MergedLine
 /// обязана делать то же самое.</summary>
 public static class ParallelLineMerger
 {
     /// <summary>
     /// Строит сегмент в канонической системе: Direction — вдоль оси, Perpendicular — поперёк (знак из hint).
     /// </summary>
-    public static MergeableLineSegment<T> CreateSegment<T>(Line segment, XYZ perpendicularHint, T payload)
+    public static MergedLine<T> CreateSegment<T>(Line segment, XYZ perpendicularHint, T payload)
     {
         if (segment is null)
         {
@@ -55,24 +55,17 @@ public static class ParallelLineMerger
         XYZ mid = segment.Evaluate(0.5, true);
         double perpOffset = mid.DotProduct(perpendicular);
 
-        return new MergeableLineSegment<T>(
-            direction,
-            perpendicular,
-            alongMin,
-            alongMax,
-            perpOffset,
-            payload);
+        return new MergedLine<T>(direction, perpendicular, alongMin, alongMax, perpOffset, [payload]);
     }
 
     /// <summary>
     /// Объединяет параллельные отрезки: Δperp ≤ parallelOffsetThresholdMm, разрыв вдоль оси ≤ collinearGapThresholdMm.
     /// Объединённая группа — общие оси самого длинного члена, perp-offset, взвешенный по длине членов.
     /// </summary>
-    public static List<MergedLineGroup<T>> Merge<T>(
-        IReadOnlyList<MergeableLineSegment<T>> segments,
+    public static List<MergedLine<T>> Merge<T>(
+        IReadOnlyList<MergedLine<T>> segments,
         double parallelOffsetThresholdMm,
-        double collinearGapThresholdMm,
-        Func<MergeableLineSegment<T>, MergeableLineSegment<T>, bool>? canMergeExtra = null)
+        double collinearGapThresholdMm)
     {
         if (segments is null)
         {
@@ -116,7 +109,7 @@ public static class ParallelLineMerger
         for (int left = 0; left < segments.Count; left++)
         {
             int rootLeft = Find(parent, left);
-            MergeableLineSegment<T> leftSegment = segments[left];
+            MergedLine<T> leftSegment = segments[left];
             SegmentAxes leftAxes = axes[left];
 
             for (int right = left + 1; right < segments.Count; right++)
@@ -133,8 +126,7 @@ public static class ParallelLineMerger
                         segments[right],
                         axes[right],
                         parallelOffsetThreshold,
-                        collinearGapThreshold,
-                        canMergeExtra))
+                        collinearGapThreshold))
                 {
                     Union(parent, left, right);
                     rootLeft = Find(parent, left);
@@ -142,12 +134,12 @@ public static class ParallelLineMerger
             }
         }
 
-        var groups = new Dictionary<int, List<MergeableLineSegment<T>>>();
+        var groups = new Dictionary<int, List<MergedLine<T>>>();
 
         for (int idx = 0; idx < segments.Count; idx++)
         {
             int root = Find(parent, idx);
-            if (!groups.TryGetValue(root, out List<MergeableLineSegment<T>>? group))
+            if (!groups.TryGetValue(root, out List<MergedLine<T>>? group))
             {
                 group = [];
                 groups[root] = group;
@@ -156,11 +148,11 @@ public static class ParallelLineMerger
             group.Add(segments[idx]);
         }
 
-        var merged = new List<MergedLineGroup<T>>(groups.Count);
+        var merged = new List<MergedLine<T>>(groups.Count);
 
-        foreach (List<MergeableLineSegment<T>> group in groups.Values)
+        foreach (List<MergedLine<T>> group in groups.Values)
         {
-            merged.Add(BuildMergedGroup(group));
+            merged.Add(BuildMergedLine(group));
         }
 
         return merged;
@@ -173,13 +165,12 @@ public static class ParallelLineMerger
     private readonly record struct SegmentAxes(TopologyPoint Direction, TopologyPoint Perpendicular);
 
     private static bool CanMerge<T>(
-        MergeableLineSegment<T> left,
+        MergedLine<T> left,
         SegmentAxes leftAxes,
-        MergeableLineSegment<T> right,
+        MergedLine<T> right,
         SegmentAxes rightAxes,
         double parallelOffsetThreshold,
-        double collinearGapThreshold,
-        Func<MergeableLineSegment<T>, MergeableLineSegment<T>, bool>? canMergeExtra)
+        double collinearGapThreshold)
     {
         // Геометрические предикаты — общие с контурным merger'ом (GeometryUtils.SegmentMergePredicate).
         if (!SegmentMergePredicate.AreParallel(leftAxes.Direction, rightAxes.Direction, ParallelTolerance))
@@ -206,16 +197,15 @@ public static class ParallelLineMerger
             right.AlongMin, right.AlongMax, right.PerpOffset);
 
         return SegmentMergePredicate.WithinPerpGap(left.PerpOffset, perpOffset, parallelOffsetThreshold)
-            && SegmentMergePredicate.AlongConnected(left.AlongMin, left.AlongMax, alongMin, alongMax, collinearGapThreshold)
-            && (canMergeExtra?.Invoke(left, right) ?? true);
+            && SegmentMergePredicate.AlongConnected(left.AlongMin, left.AlongMax, alongMin, alongMax, collinearGapThreshold);
     }
 
     // Координаты item в базисе frame — адаптер к SegmentMergePredicate.ProjectInto (там же обоснование
-    // и предусловие). Вызывается по одному разу на член группы (BuildMergedGroup) — один вызов не
+    // и предусловие). Вызывается по одному разу на член группы (BuildMergedLine) — один вызов не
     // оправдывает отдельный хоистинг TopologyPoint, как для left/right в CanMerge.
     private static (double AlongMin, double AlongMax, double PerpOffset) ProjectInto<T>(
-        MergeableLineSegment<T> frame,
-        MergeableLineSegment<T> item) =>
+        MergedLine<T> frame,
+        MergedLine<T> item) =>
         ReferenceEquals(frame, item)
             ? (item.AlongMin, item.AlongMax, item.PerpOffset)
             : SegmentMergePredicate.ProjectInto(
@@ -230,13 +220,13 @@ public static class ParallelLineMerger
     /// <summary>XYZ → TopologyPoint: только XY-компоненты, Z отбрасывается (плоскость вида).</summary>
     private static TopologyPoint ToTopologyPoint(XYZ vector) => new(vector.X, vector.Y);
 
-    private static MergedLineGroup<T> BuildMergedGroup<T>(List<MergeableLineSegment<T>> group)
+    private static MergedLine<T> BuildMergedLine<T>(List<MergedLine<T>> group)
     {
         // Базис группы — самый длинный член. Допуск параллельности 5°, поэтому обрезок в 200 мм,
         // повёрнутый на 4°, не должен задавать ось 12-метровой стены (раньше брался group[0] —
         // произвольный по порядку входа), а along-пределы не должны складываться из чисел,
         // посчитанных каждое по своей оси.
-        MergeableLineSegment<T> frame = group[0];
+        MergedLine<T> frame = group[0];
 
         for (int idx = 1; idx < group.Count; idx++)
         {
@@ -250,7 +240,7 @@ public static class ParallelLineMerger
         double alongMax = double.NegativeInfinity;
         var projected = new List<(double PerpOffset, double Length)>(group.Count);
 
-        foreach (MergeableLineSegment<T> item in group)
+        foreach (MergedLine<T> item in group)
         {
             (double itemMin, double itemMax, double itemPerp) = ProjectInto(frame, item);
 
@@ -264,13 +254,13 @@ public static class ParallelLineMerger
         // границе допуска уводил всю объединённую линию на половину порога от реальной стены.
         double mergedPerpOffset = SegmentMergePredicate.WeightedPerpOffset(projected);
 
-        return new MergedLineGroup<T>(
+        return new MergedLine<T>(
             frame.Direction,
             frame.Perpendicular,
-            mergedPerpOffset,
             alongMin,
             alongMax,
-            group.Select(item => item.Payload).ToList());
+            mergedPerpOffset,
+            group.SelectMany(static item => item.Payloads).ToList());
     }
 
     private static int Find(int[] parent, int index)

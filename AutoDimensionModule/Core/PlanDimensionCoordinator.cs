@@ -35,7 +35,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
             return DimensionResult.Failure("Наружные элементы периметра не найдены.");
         }
 
-        List<RoomLine> chains = CollectRoomBoundaries(doc, view, collected);
+        List<RoomLine> lines = CollectRoomBoundaries(doc, view, collected);
 
         int perimeterDrawn = 0;
         int roomDrawn = 0;
@@ -47,7 +47,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
 
                 perimeterDrawn = PerimeterDimensionService.DrawDebugLines(view, perimeterFindResult, logger);
 
-                roomDrawn = RoomDimensionService.DrawDebugLines(doc, view, chains, logger);
+                roomDrawn = RoomDimensionService.DrawDebugLines(doc, view, lines, logger);
             },
             logger))
         {

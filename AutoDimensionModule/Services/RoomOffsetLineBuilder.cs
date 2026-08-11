@@ -19,15 +19,15 @@ public static class RoomOffsetLineBuilder
 
         foreach (RoomBoundarySegment boundary in boundaries)
         {
-            if (TryBuildOffsetLine(boundary, logger, out RoomLine? chain))
+            if (TryBuildOffsetLine(boundary, logger, out RoomLine? line))
             {
-                built.Add(chain);
+                built.Add(line);
             }
         }
 
         if (built.Count == 0 && boundaries.Count > 0)
         {
-            logger?.LogWarning("room-линии: цепочки не построены из {BoundaryCount} сегментов", boundaries.Count);
+            logger?.LogWarning("room-линии: не построены из {BoundaryCount} сегментов", boundaries.Count);
         }
 
         return built;
@@ -35,9 +35,9 @@ public static class RoomOffsetLineBuilder
 
 
     // Inward-нормаль, отступ по таблице, построение RoomLine.
-    private static bool TryBuildOffsetLine(RoomBoundarySegment boundary, ILogger? logger, out RoomLine chain)
+    private static bool TryBuildOffsetLine(RoomBoundarySegment boundary, ILogger? logger, out RoomLine line)
     {
-        chain = null!;
+        line = null!;
 
         Line finish = boundary.Segment;
 
@@ -66,7 +66,7 @@ public static class RoomOffsetLineBuilder
 
         var dominant = new BoundarySegmentRef(boundary.Room, boundary.BoundaryElementId, finish);
 
-        chain = new RoomLine(
+        line = new RoomLine(
             canonical.Direction, canonical.Perpendicular, perpOffset, offsetMm, canonical.AlongMin, canonical.AlongMax,
             boundary.Weight, [dominant], [boundary.Room], dominant);
 

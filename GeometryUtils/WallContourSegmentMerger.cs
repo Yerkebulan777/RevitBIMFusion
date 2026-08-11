@@ -190,7 +190,7 @@ public static class WallContourSegmentMerger
         }
 
         // Perp-offset слоя — среднее по длине (SegmentMergePredicate.WeightedPerpOffset), не только
-        // у самого длинного члена: та же логика, что в ParallelLineMerger.BuildMergedGroup — короткий
+        // у самого длинного члена: та же логика, что в ParallelLineMerger.BuildMergedLine — короткий
         // выброс на границе допуска не должен утаскивать итоговую линию к себе сильнее, чем стоит
         // его материал. longest используется только для SourceId (идентификация результата).
         double mergedPerpOffset = SegmentMergePredicate.WeightedPerpOffset(projected);

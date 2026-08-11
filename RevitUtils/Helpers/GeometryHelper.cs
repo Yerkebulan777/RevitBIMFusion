@@ -120,8 +120,8 @@ public static class GeometryHelper
     /// Внутренняя нормаль к сегменту finish-границы — в сторону
     /// interior полигона помещения.
     /// 1) обход CCW-полигона (устойчиво у concave вырезов колонн).
-    /// 2) IsPointInsidePolygon: одна проба ±polygonProbeMm от mid.
-    /// 3) fallback GetRoomAtPoint: лестница interiorStepMm × (1, 2, 3) — 50 → 100 → 150 мм.
+    /// 2) IsPointInsidePolygon: лесенка interiorStepMm × (1…5) от 3 точек сегмента.
+    /// 3) fallback GetRoomAtPoint: лестница interiorStepMm × (1…5) — 50 → 100 → 150 → 200 → 250 мм.
     /// </summary>
     public static XYZ ResolveRoomSideNormal(
         Line segment,
@@ -154,16 +154,17 @@ public static class GeometryHelper
                     segment,
                     normal,
                     loops,
-                    polygonProbeMm,
+                    interiorStepMm,
                     out XYZ polygonNormal,
                     out bool plusInside,
-                    out bool minusInside))
+                    out bool minusInside,
+                    out double polygonProbeStepMm))
             {
                 _roomSidePolygonCount++;
                 logger?.LogDebug(
-                    "RoomSide polygon Room {RoomId} ±{ProbeMm:F0}mm +in={PlusIn} −in={MinusIn}",
+                    "RoomSide polygon Room {RoomId} step={StepMm:F0}mm +in={PlusIn} −in={MinusIn}",
                     room.Id,
-                    polygonProbeMm,
+                    polygonProbeStepMm,
                     plusInside,
                     minusInside);
 
@@ -172,9 +173,8 @@ public static class GeometryHelper
 
             _roomSidePolygonMissCount++;
             logger?.LogDebug(
-                "RoomSide polygon miss Room {RoomId} ±{ProbeMm:F0}mm +in={PlusIn} −in={MinusIn} → GetRoomAtPoint",
+                "RoomSide polygon miss Room {RoomId} +in={PlusIn} −in={MinusIn} → GetRoomAtPoint",
                 room.Id,
-                polygonProbeMm,
                 plusInside,
                 minusInside);
         }
@@ -311,9 +311,7 @@ public static class GeometryHelper
         // на «обратных» рёбрах контура.
         inwardNormal = new XYZ(-matchedDir.Y, matchedDir.X, 0);
 
-        double step = UnitManager.MmToFoot(polygonProbeMm);
-        bool plusInside = IsPointInsidePolygon(mid + (inwardNormal * step), loops);
-        bool minusInside = IsPointInsidePolygon(mid - (inwardNormal * step), loops);
+        var (plusInside, minusInside) = ProbeBothSides(mid, inwardNormal, polygonProbeMm, loops);
 
         // Страховка: правим знак только когда проба однозначна.
         if (minusInside && !plusInside)
@@ -325,36 +323,58 @@ public static class GeometryHelper
     }
 
 
-    // Уровень 2: нормаль по пробе IsPointInsidePolygon ±polygonProbeMm.
+    // Уровень 2: нормаль по лестнице IsPointInsidePolygon 50/100/150/200/250 мм — структурно идентичен
+    // TryResolveInwardNormalByRoomProbes (точки 0.25/0.5/0.75 × шаги ×1…×5), только источник
+    // геометрии — кэшированный полигон комнаты, а не Revit API.
     private static bool TryResolveInwardNormalByPolygonProbe(
         Line segment,
         XYZ normal,
         IReadOnlyList<List<XYZ>> loops,
-        double polygonProbeMm,
+        double interiorStepMm,
         out XYZ inwardNormal,
         out bool plusInside,
-        out bool minusInside)
+        out bool minusInside,
+        out double probeStepMm)
     {
         inwardNormal = null!;
-        XYZ mid = segment.Evaluate(0.5, true);
-        double step = UnitManager.MmToFoot(polygonProbeMm);
-        plusInside = IsPointInsidePolygon(mid + (normal * step), loops);
-        minusInside = IsPointInsidePolygon(mid - (normal * step), loops);
+        plusInside = false;
+        minusInside = false;
+        probeStepMm = 0;
+        double[] sampleParams = [0.25, 0.5, 0.75];
+        double[] stepMm =
+        [
+            interiorStepMm,
+            interiorStepMm * 2.0,
+            interiorStepMm * 3.0,
+            interiorStepMm * 4.0,
+            interiorStepMm * 5.0,
+        ];
 
-        if (plusInside == minusInside)
+        foreach (double param in sampleParams)
         {
-            return false;
+            XYZ samplePoint = segment.Evaluate(param, true);
+
+            foreach (double stepDistanceMm in stepMm)
+            {
+                (plusInside, minusInside) = ProbeBothSides(samplePoint, normal, stepDistanceMm, loops);
+
+                if (plusInside != minusInside)
+                {
+                    inwardNormal = plusInside ? normal : normal.Negate();
+                    probeStepMm = stepDistanceMm;
+                    return true;
+                }
+            }
         }
 
-        inwardNormal = plusInside ? normal : normal.Negate();
-        return true;
+        return false;
     }
 
 
     /// <summary>
-    /// GetRoomAtPoint: лестница 50 → 100 → 150 мм — толщина finish неизвестна, нужен запас.
+    /// GetRoomAtPoint: лесенка 50 → 100 → 150 → 200 → 250 мм — толщина finish неизвестна, нужен запас.
     /// </summary>
-    // Уровень 3: нормаль по лестнице GetRoomAtPoint 50/100/150 мм.
+    // Уровень 3: нормаль по лестнице GetRoomAtPoint 50/100/150/200/250 мм.
     private static bool TryResolveInwardNormalByRoomProbes(
         Line segment,
         XYZ normal,
@@ -371,6 +391,8 @@ public static class GeometryHelper
             interiorStepMm,
             interiorStepMm * 2.0,
             interiorStepMm * 3.0,
+            interiorStepMm * 4.0,
+            interiorStepMm * 5.0,
         ];
 
         foreach (double param in sampleParams)
@@ -460,6 +482,20 @@ public static class GeometryHelper
         }
 
         return inside;
+    }
+
+
+    /// <summary>
+    /// Пара точечных проб ±probeMm вдоль candidateNormal через ray-casting по полигону комнаты.
+    /// Возвращает (plusInside, minusInside); расхождение задаёт знак внутренней нормали.
+    /// </summary>
+    private static (bool PlusInside, bool MinusInside) ProbeBothSides(
+        XYZ mid, XYZ candidateNormal, double probeMm, IReadOnlyList<List<XYZ>> loops)
+    {
+        double step = UnitManager.MmToFoot(probeMm);
+        return (
+            IsPointInsidePolygon(mid + (candidateNormal * step), loops),
+            IsPointInsidePolygon(mid - (candidateNormal * step), loops));
     }
 
 
