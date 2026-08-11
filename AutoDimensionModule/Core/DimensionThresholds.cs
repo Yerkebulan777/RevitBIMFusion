@@ -17,8 +17,6 @@ internal static class DimensionThresholds
 
     // Смещение размерной линии от периметра.
     public const double PerimeterOffsetMm = 1000.0;
-    // Запас между концами линий.
-    public const double EndpointGapMm = 200.0;
     // Допуск поперечного смещения коллинеарных участков.
     public const double ContourCollinearPerpMm = 500.0;
     // Допустимый зазор между коллинеарными участками.

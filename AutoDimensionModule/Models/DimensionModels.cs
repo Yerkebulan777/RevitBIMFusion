@@ -46,7 +46,7 @@ internal sealed record RoomLine(
     private RoomPayload DominantPayload =>
         Payloads.Count == 1
             ? Payloads[0]
-            : Payloads.OrderByDescending(static p => p.Dominant.Segment.Length).First();
+            : Payloads.OrderByDescending(static p => p.Dominant.Segment.ApproximateLength).First();
 }
 
 internal static class RoomLineConversions

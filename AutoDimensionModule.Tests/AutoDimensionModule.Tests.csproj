@@ -22,4 +22,8 @@
         <ProjectReference Include="..\GeometryUtils\GeometryUtils.csproj" />
     </ItemGroup>
 
+    <ItemGroup>
+        <Compile Include="..\AutoDimensionModule\Services\RoomLineExtensionPolicy.cs" Link="Services\RoomLineExtensionPolicy.cs" />
+    </ItemGroup>
+
 </Project>

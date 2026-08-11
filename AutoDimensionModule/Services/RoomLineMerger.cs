@@ -82,7 +82,7 @@ internal static class RoomLineMerger
 
         for (int idx = 1; idx < payloads.Count; idx++)
         {
-            if (payloads[idx].Dominant.Segment.Length > dominant.Dominant.Segment.Length)
+            if (payloads[idx].Dominant.Segment.ApproximateLength > dominant.Dominant.Segment.ApproximateLength)
             {
                 dominant = payloads[idx];
             }

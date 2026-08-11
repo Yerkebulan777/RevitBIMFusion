@@ -11,8 +11,6 @@ internal static class RoomLineWallExtender
 {
     private const double ParallelEpsilon = 1e-9;
 
-    private static readonly double _fallbackGap = UnitManager.MmToFoot(DimensionThresholds.EndpointGapMm);
-
     public static List<RoomLine> Extend(IReadOnlyList<RoomLine> lines, IEnumerable<Element> elements, ILogger? logger = null)
     {
         List<WallAxis> axes = CollectWallAxes(elements);
@@ -32,10 +30,9 @@ internal static class RoomLineWallExtender
         }
 
         logger?.LogInformation(
-            "room-линии: концов дотянуто до стены {Hits} из {Total} (остальные — запас {GapMm:F0} мм)",
+            "room-линии: концов дотянуто до стены {Hits} из {Total} (остальные без продления)",
             hits,
-            lines.Count * 2,
-            DimensionThresholds.EndpointGapMm);
+            lines.Count * 2);
 
         return extended;
     }
@@ -69,15 +66,18 @@ internal static class RoomLineWallExtender
             }
         }
 
-        if (nearest is null)
+        double? wallFaceDistance = nearest is null ? null : Math.Max(0, nearest.Value - halfWidth);
+        double reach = RoomLineExtensionPolicy.ResolveWallReach(line.AlongMax - line.AlongMin, wallFaceDistance);
+
+        if (reach == 0)
         {
-            return _fallbackGap;
+            return 0;
         }
 
         hits++;
 
         // Целимся в ближнюю грань, а не в ось стены; конец уже за гранью → не двигаем.
-        return Math.Max(0, nearest.Value - halfWidth);
+        return reach;
     }
 
     private static List<WallAxis> CollectWallAxes(IEnumerable<Element> elements)
@@ -103,7 +103,7 @@ internal static class RoomLineWallExtender
                 continue;
             }
 
-            axes.Add(new WallAxis(start, planarDelta.Normalize(), planarDelta.GetLength(), wall.Width / 2.0));
+            axes.Add(new WallAxis(start, planarDelta.Normalize(), axis.ApproximateLength, wall.Width / 2.0));
         }
 
         return axes;

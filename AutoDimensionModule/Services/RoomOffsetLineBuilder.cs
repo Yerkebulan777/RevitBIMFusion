@@ -66,7 +66,7 @@ internal static class RoomOffsetLineBuilder
             start, end, hint, placeholderPayload);
 
         double roomAreaM2 = UnitManager.FootSqToMeterSq(boundary.Room.Area);
-        double faceLengthMm = UnitManager.FootToWholeMm(finish.Length);
+        double faceLengthMm = UnitManager.FootToWholeMm(finish.ApproximateLength);
         (double perpOffset, double offsetMm) = ResolveOffsetPerpCoord(
             finish.Evaluate(0.5, true), TopologyXyz.ToXyz(canonical.Perpendicular), roomAreaM2, faceLengthMm);
 
