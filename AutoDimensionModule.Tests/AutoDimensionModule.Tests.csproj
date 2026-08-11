@@ -18,4 +18,8 @@
         <PackageReference Include="xunit.runner.visualstudio" />
     </ItemGroup>
 
+    <ItemGroup>
+        <ProjectReference Include="..\GeometryUtils\GeometryUtils.csproj" />
+    </ItemGroup>
+
 </Project>

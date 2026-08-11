@@ -2,6 +2,7 @@ using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Architecture;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
+using GeometryUtils;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
 
@@ -53,18 +54,34 @@ internal static class RoomOffsetLineBuilder
         // переиспользуем её, а не собираем ту же формулу второй раз. Пара (Direction, Perpendicular)
         // обязана быть ортонормированной: на ней держатся и merge (ParallelLineMerger, предусловие
         // класса), и построение линии (CanonicalLineBuilder).
-        var canonical = ParallelLineMerger.CreateSegment(finish, roomSideNormal, boundary);
+        TopologyPoint start = TopologyXyz.ToTopologyPoint(finish.GetEndPoint(0));
+        TopologyPoint end = TopologyXyz.ToTopologyPoint(finish.GetEndPoint(1));
+        TopologyPoint hint = TopologyXyz.ToTopologyPoint(roomSideNormal);
+
+        // Payload временный — OffsetMm пересчитывается ниже вместе с perpOffset, ссылка на boundary
+        // нужна тут только чтобы удовлетворить non-null payload у CreateSegment.
+        var placeholderPayload = new RoomPayload(0, boundary.Weight, [boundary], [boundary.Room], boundary);
+
+        MergedLine<RoomPayload> canonical = GeometryUtils.ParallelLineMerger.CreateSegment(start, end, hint, placeholderPayload);
 
         double roomAreaM2 = UnitManager.FootSqToMeterSq(boundary.Room.Area);
         double faceLengthMm = UnitManager.FootToWholeMm(finish.Length);
         (double perpOffset, double offsetMm) = ResolveOffsetPerpCoord(
-            finish.Evaluate(0.5, true), canonical.Perpendicular, roomAreaM2, faceLengthMm);
+            finish.Evaluate(0.5, true), TopologyXyz.ToXyz(canonical.Perpendicular), roomAreaM2, faceLengthMm);
 
-        var dominant = new BoundarySegmentRef(boundary.Room, boundary.BoundaryElementId, finish);
+        // CreateSegment.PerpOffset — это mid·perp самой грани (координата ребра как есть); нам нужна
+        // координата линии РАЗМЕРА — грань, отодвинутая внутрь на табличный отступ (ResolveRoomOffsetMm,
+        // зависит от площади/длины комнаты). Табличное значение подменяет геометрическое явно, а не
+        // складывается с ним — иначе задвоили бы уже учтённый в hint отступ.
+        var payload = placeholderPayload with { OffsetMm = offsetMm };
 
         line = new RoomLine(
-            canonical.Direction, canonical.Perpendicular, perpOffset, offsetMm, canonical.AlongMin, canonical.AlongMax,
-            boundary.Weight, [dominant], [boundary.Room], dominant);
+            canonical.Direction,
+            canonical.Perpendicular,
+            canonical.AlongMin,
+            canonical.AlongMax,
+            perpOffset,
+            [payload]);
 
         return true;
     }

@@ -205,8 +205,9 @@ RoomPolygonProbeMm = 150)` — нормаль в сторону interior пом�
 
 **Нормаль ортонормируется по своей оси.** Уровень 1 возвращает перпендикуляр к *ребру полигона
 комнаты*, а ребро подбирается с допуском `|cos| ≥ 0.985` (≈10°) — такой вектор не ортогонален оси самой
-грани. Поэтому `RoomOffsetLineBuilder` передаёт его как hint в `ParallelLineMerger.CreateSegment`, а не
-строит `InwardNormal` сам: `CreateSegment` берёт от hint только знак и строит вектор как `rot90(Direction)`
+грани. Поэтому `RoomOffsetLineBuilder` передаёт его как hint в `GeometryUtils.ParallelLineMerger.CreateSegment`
+(`TopologyPoint start/end/hint`, конвертация `XYZ → TopologyPoint` — `TopologyXyz.ToTopologyPoint`), а не
+строит `Perpendicular` сам: `CreateSegment` берёт от hint только знак и строит вектор как `rot90(Direction)`
 — та же ортонормированная пара, что нужна и merge (предусловие `ParallelLineMerger`, §9.1), и построению
 линии (`CanonicalLineBuilder`, §10); `CreateSegment` заодно отдаёт готовые `AlongMin`/`AlongMax` (§8.3).
 
@@ -234,16 +235,19 @@ RoomPolygonProbeMm = 150)` — нормаль в сторону interior пом�
 
 **8.3 — построение линии (`RoomLine`).**
 Результат шага — **finish-грань, сдвинутая внутрь комнаты** на величину отступа из §8.2, в виде
-готовой `RoomLine`. Геометрию (Direction, InwardNormal, AlongMin, AlongMax) отдаёт один вызов
-`ParallelLineMerger.CreateSegment(finish, roomSideNormal, boundary)` (§8.1); `RoomOffsetLineBuilder`
-поверх неё считает только `perpOffset = mid · inwardNormal + offsetDistance` — мидпоинт finish-грани,
-сдвинутый внутрь по `InwardNormal`. Это единственное, что отличает offset-линию от сырого
-`CreateSegment`. Величина отступа `offsetDistance` (мм, из таблицы `ResolveRoomOffsetMm`) сохраняется
-в `RoomLine.OffsetMm` — пригодится для будущей правки merge (шаг 9).
+готовой `RoomLine`. Геометрию (`Direction`, `Perpendicular`, `AlongMin`, `AlongMax`) отдаёт один вызов
+`GeometryUtils.ParallelLineMerger.CreateSegment(start, end, hint, payload)` (§8.1, координаты —
+`TopologyPoint`, не Revit `XYZ`); `RoomOffsetLineBuilder` поверх неё считает `perpOffset` и `offsetMm`
+через `ResolveOffsetPerpCoord`: `perpOffset = mid · perpendicular + offsetDistance` — мидпоинт
+finish-грани, сдвинутый внутрь по `Perpendicular`, табличным `offsetDistance` (мм, `ResolveRoomOffsetMm`)
+из §8.2. Это табличное значение **подменяет** геометрический `PerpOffset` самого `CreateSegment`
+(координату ребра как есть), а не складывается с ним — иначе задвоился бы уже учтённый в hint отступ.
 
-Итоговая запись: `RoomLine(Direction, InwardNormal, MergedPerpOffset, OffsetMm, AlongMin, AlongMax,
-Weight, Segments, Rooms, Dominant)`. На этом шаге `Rooms` — одна (своя) комната сегмента, `Segments`
-— один ref на исходную finish-грань; объединяет и то, и другое уже merge (шаг 9).
+Итоговая запись: `RoomLine(Direction, Perpendicular, AlongMin, AlongMax, PerpOffset, Payloads)` — тонкий
+geometry-record; `Weight`/`OffsetMm`/`Segments`/`Rooms`/`Dominant` вычисляются из единственного элемента
+`Payloads` — `RoomPayload(OffsetMm, Weight, Segments, Rooms, Dominant)`. На этом шаге `Rooms` — одна
+(своя) комната сегмента, `Segments` — один ref на исходную finish-грань (`RoomBoundarySegment`);
+объединяет и то, и другое уже merge (шаг 9), где `Payloads` группы становится плоским списком граней.
 
 ---
 
@@ -266,8 +270,13 @@ Weight, Segments, Rooms, Dominant)`. На этом шаге `Rooms` — одна
 > правка merge обязана этот инвариант сохранять: одиночный проход, обрыв цикла по лимиту или возврат
 > членов группы во вход по отдельности — регрессия, а не оптимизация.
 
-**9.1 — merge, ParallelLineMerger (без ограничения на комнату и без предварительного отсева).**
-- каждая `RoomLine` несёт **ортонормированную** каноническую систему (Direction/InwardNormal/PerpOffset
+**9.1 — merge, `GeometryUtils.ParallelLineMerger` (без ограничения на комнату и без предварительного
+отсева).** `RoomLineMerger.MergeOffsetLines` конвертирует пороги мм → фут (`UnitManager.MmToFoot`,
+один раз до цикла) и вызывает `GeometryUtils.ParallelLineMerger.Merge` напрямую на
+`MergedLine<RoomPayload>` (`RoomLine.ToMerged()`/`ToRoomLine()`) — без обёртки `RevitUtils`: сама
+геометрия merge (`TopologyPoint`, координаты в футах) живёт в `GeometryUtils`, `AutoDimensionModule`
+только переводит табличные мм-пороги на границе вызова.
+- каждая `RoomLine` несёт **ортонормированную** каноническую систему (`Direction`/`Perpendicular`/`PerpOffset`
   из шага 8) — это предусловие `ParallelLineMerger`, без него координаты необратимы в точку;
 - попарное объединение (union-find) по предикатам `ParallelLineMerger.CanMerge`: параллельность
   (`|sin| ≤ sin 3°`), **сонаправленность перпендикуляров** (`Perpendicular · Perpendicular > 0`),
@@ -317,7 +326,7 @@ Offset (шаг 8.2) зависит от длины линии (поправка 
 
 Пересчитанный offset (мм, таблица `ResolveRoomOffsetMm`) сохраняется в `RoomLine.OffsetMm` итоговой
 линии (`BuildRoomLine`) — то же значение, что использовалось для merge-решения между проходами.
-`MergedPerpOffset` при этом остаётся взвешенным центроидом (позиция отрисовки); оба значения разные
+`PerpOffset` при этом остаётся взвешенным центроидом (позиция отрисовки); оба значения разные
 намеренно (см. §9.1). Доминанта (самый длинный член группы) считается один раз на группу и
 переиспользуется в `CollapseGroup` и `BuildRoomLine`.
 
@@ -342,7 +351,7 @@ Offset (шаг 8.2) зависит от длины линии (поправка 
    - общий `BoundaryElementId` — поиск по индексу, построенному по **всем** граням линии, а не только
      по доминанте: после merge линия покрывает несколько стен, и доминанта соседа — почти всегда
      другой элемент;
-   - **встречные нормали** (`InwardNormal · InwardNormal < 0`) — обязательное условие: две линии на
+   - **встречные нормали** (`Perpendicular · Perpendicular < 0`) — обязательное условие: две линии на
      одной стороне длинной стены в разных помещениях со случайно совпавшими длинами дублем не являются;
    - другое помещение доминанты;
    - длина совпадает в пределах `SharedBoundaryLengthToleranceMm` (**300 мм**) — разошлись (напр. стена
@@ -366,7 +375,7 @@ Offset (шаг 8.2) зависит от длины линии (поправка 
 1. **Оси стен.** `CollectWallAxes` по элементам шага 1: прямая `LocationCurve`, не витраж
    (у витража нет `Wall.Width`); хранится начало, направление, длина и полутолщина. Дуговые оси
    пропускаются.
-2. **Луч.** Из конца линии (`Direction × along + InwardNormal × MergedPerpOffset`) наружу вдоль оси;
+2. **Луч.** Из конца линии (`Direction × along + Perpendicular × PerpOffset`) наружу вдоль оси;
    рассматриваются только перпендикулярные оси (`VectorHelper.IsPerpendicular`), расстояние —
    `PlanarMath.RayHitDistance` (пересечение позади старта или вне пределов оси не считается).
 3. **Куда останавливаемся.** Ближайшее попадание минус полутолщина стены — целимся в ближнюю грань,
@@ -390,9 +399,9 @@ Offset (шаг 8.2) зависит от длины линии (поправка 
 1. **Порядок комнат для цветов.** `BuildRoomOrder`: индекс по первому вхождению `line.Rooms[0].Id`
    в списке линий — каждой комнате соответствует стабильная позиция палитры.
 2. **Построение `Line`.** `TryBuildDimensionLine` (вырожденный span ≈ 0 → пропуск):
-   `CanonicalLineBuilder.Build(Direction, InwardNormal, AlongMin, AlongMax, MergedPerpOffset,
-   view.Origin.Z)` — along-пределы приходят из жадного merge (шаг 9), раздвинутые дотягиванием
-   концов до перпендикулярных стен (шаг 9.5).
+   `CanonicalLineBuilder.Build(TopologyXyz.ToXyz(Direction), TopologyXyz.ToXyz(Perpendicular), AlongMin,
+   AlongMax, PerpOffset, view.Origin.Z)` — along-пределы приходят из жадного merge (шаг 9), раздвинутые
+   дотягиванием концов до перпендикулярных стен (шаг 9.5).
 3. **Цвет.** `line.Rooms.Count > 1` (линия слита на шаге 9 сквозь комнаты) → единый серый
    `MergedRoomColor` (128,128,128), чтобы результат merge был виден на плане; иначе HSV по индексу
    комнаты (`PlanDebugLineHelper.GetRoomColor`).
@@ -463,7 +472,7 @@ Runtime: вес линий помещений = 5.
 | Нет / мало помещений | `GetRoomsOnLevel` (шаг 5) не логирует count — смотреть входной rawCount в логе шага 6: `room-границы: сегментов {RawCount}` означает, что на уровне нет `Room` с `Area > 0` |
 | Скрытая стена не мержится с видимой | скрытые на виде элементы **доходят до merge**, работают мостом и остаются в линии; их вес 5 влияет на порог отсева, только если он самый приоритетный в группе (шаг 9.3) |
 | Ряд стен разваливается на куски | зазор > `FinishBoundaryMergeGapMm` (1000 мм) — единственная причина: отсева до merge больше нет. DBG `merge (после offset): {Raw} офсетнутых линий → {Groups} групп за {Passes} проход(ов)` (шаг 9.1–9.2) |
-| Линия съехала со стены / нарисована под углом | базис и смещение группы берутся у самой длинной грани и взвешиваются по длине (9.1); если линия всё равно косая — проверить ортонормированность `InwardNormal` (8.1) и WRN/ERR `RoomSide fail` |
+| Линия съехала со стены / нарисована под углом | базис и смещение группы берутся у самой длинной грани и взвешиваются по длине (9.1); если линия всё равно косая — проверить ортонормированность `Perpendicular` (8.1) и WRN/ERR `RoomSide fail` |
 | Пропала стена между двумя малыми помещениями | `sharedSmall` (9.4): счётчик `shared` в INF `room-границы`; из пары остаётся одна линия — большего помещения |
 | Мало room-линий | INF `room-границы: сегментов {RawCount}, линий после merge {Merged}; без id {Unresolved}` (шаги 6 → 9.2) и INF `отсев линий: {Merged}→{Final}; коротких по весу {Short}, дублей shared {SharedSmall}` (шаги 9.3–9.4) |
 | Грань без элемента | `без id {Unresolved}` в INF `room-границы` — счётчик подстановок последнего валидного id (6.4), не отказов |
@@ -493,11 +502,13 @@ Runtime: вес линий помещений = 5.
 | `gap` | Разрыв вдоль оси между соседними отрезками одной линии |
 | `CCW` / `CW` | Против / по часовой стрелке — направление обхода контура полигона помещения |
 | `HSV` | Цветовая модель (оттенок/насыщенность/яркость) — генерация разных цветов комнат в debug-режиме |
-| `InwardNormal` | Внутренняя нормаль к грани помещения — направлена внутрь комнаты (шаги 8 / 9) |
-| `along` / `alongMin` / `alongMax` | Координата точки вдоль оси линии (`DotProduct` с направлением) — пределы отрезка в канонической системе |
-| `MergedPerpOffset` | Перпендикулярное смещение линии от начала координат (фут, абсолютная координата); для смерженной группы — взвешенный центроид членов, позиция отрисовки (шаг 9.2). Отличается от `OffsetMm` |
-| `OffsetMm` | Величина отступа линии внутрь комнаты в мм (таблица `ResolveRoomOffsetMm`, шаг 8.2); для смерженной группы — пересчёт по объединённой длине. Сохраняется в `RoomLine` для будущей правки merge (шаг 9) |
+| `Perpendicular` | Внутренняя нормаль к грани помещения (`TopologyPoint`, `GeometryUtils`) — направлена внутрь комнаты, ортонормирована с `Direction` (шаги 8 / 9) |
+| `along` / `alongMin` / `alongMax` | Координата точки вдоль оси линии (`DotProduct`/`Dot` с направлением) — пределы отрезка в канонической системе |
+| `PerpOffset` | Перпендикулярное смещение линии от начала координат (фут, абсолютная координата, поле `RoomLine`/`MergedLine<T>`); для смерженной группы — взвешенный центроид членов, позиция отрисовки (шаг 9.2). Отличается от `OffsetMm` |
+| `OffsetMm` | Величина отступа линии внутрь комнаты в мм (таблица `ResolveRoomOffsetMm`, шаг 8.2), поле `RoomPayload`; для смерженной группы — пересчёт по объединённой длине. Сохраняется для будущей правки merge (шаг 9) |
 | `polygon-with-holes` | Полигон с «дырами»: внешний контур CCW, внутренние (колонны) CW — interior слева от обхода любого контура |
-| `RoomLine` | Внутреннее представление отладочной линии помещения: `Direction`, `InwardNormal`, `MergedPerpOffset` (фут), `OffsetMm` (мм), along-пределы, `Weight`, список `Segments` и `Rooms`, доминанта `Dominant` |
+| `RoomBoundarySegment` | Единый сегментный тип: одна тесселированная грань помещения — `Room`, `ElementId`, `BoundaryWeight`, Revit `Line` |
+| `RoomPayload` | Полезная нагрузка `RoomLine`/`MergedLine<RoomPayload>` — `OffsetMm`, `Weight`, список `Segments`, список `Rooms`, доминанта `Dominant`; для одной сырой грани (шаг 8) и для уже смерженной группы (шаг 9) — одна и та же форма, различие только в количестве `Segments`/`Rooms` |
+| `RoomLine` | Тонкий geometry-record отладочной линии помещения (`GeometryUtils.MergedLine`-shape): `Direction`, `Perpendicular` (`TopologyPoint`), `AlongMin`/`AlongMax`, `PerpOffset` (фут) и список `Payloads` (`RoomPayload`); `Weight`/`OffsetMm`/`Segments`/`Rooms`/`Dominant` — вычисляемые свойства поверх `Payloads`. `ToMerged()`/`ToRoomLine()` — конверсия в/из `GeometryUtils.MergedLine<RoomPayload>` на границе вызова `ParallelLineMerger` |
 | `Weight` (вес) | `BoundaryWeight` — приоритет элемента грани, `Insulation`(0) … `Invisible`(5): видимость на виде + «Группа модели» (`Contains` маркера, в т.ч. «Колонны монолитные»); задаёт порог отсева по длине (шаги 6.4а, 9.3) |
 | `Room Bounding` | Параметр стены Revit: учитывать ли её при вычислении границ и площади помещения |

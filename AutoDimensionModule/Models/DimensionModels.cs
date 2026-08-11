@@ -1,5 +1,6 @@
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Architecture;
+using GeometryUtils;
 
 namespace AutoDimensionModule.Models;
 
@@ -19,16 +20,37 @@ internal sealed record RoomBoundarySegment(
     BoundaryWeight Weight,
     Line Segment);
 
-internal sealed record BoundarySegmentRef(Room Room, ElementId BoundaryElementId, Line Segment);
-
-internal sealed record RoomLine(
-    XYZ Direction,
-    XYZ InwardNormal,
-    double MergedPerpOffset,
+internal sealed record RoomPayload(
     double OffsetMm,
+    BoundaryWeight Weight,
+    IReadOnlyList<RoomBoundarySegment> Segments,
+    IReadOnlyList<Room> Rooms,
+    RoomBoundarySegment Dominant);
+
+// Офсетнутая room-линия = MergedLine-shape; Payloads — грани/группы.
+internal sealed record RoomLine(
+    TopologyPoint Direction,
+    TopologyPoint Perpendicular,
     double AlongMin,
     double AlongMax,
-    BoundaryWeight Weight,
-    IReadOnlyList<BoundarySegmentRef> Segments,
-    IReadOnlyList<Room> Rooms,
-    BoundarySegmentRef Dominant);
+    double PerpOffset,
+    IReadOnlyList<RoomPayload> Payloads)
+{
+    public BoundaryWeight Weight => Payloads.Min(static p => p.Weight);
+    public double OffsetMm => DominantPayload.OffsetMm;
+    public IReadOnlyList<RoomBoundarySegment> Segments =>
+        Payloads.SelectMany(static p => p.Segments).ToList();
+    public IReadOnlyList<Room> Rooms => DominantPayload.Rooms; // после Build — агрегированный список в payload
+    public RoomBoundarySegment Dominant => DominantPayload.Dominant;
+
+    private RoomPayload DominantPayload =>
+        Payloads.Count == 1
+            ? Payloads[0]
+            : Payloads.OrderByDescending(static p => p.Dominant.Segment.Length).First();
+}
+
+internal static class RoomLineConversions
+{
+    public static MergedLine<RoomPayload> ToMerged(this RoomLine line) =>
+        new(line.Direction, line.Perpendicular, line.AlongMin, line.AlongMax, line.PerpOffset, line.Payloads);
+}

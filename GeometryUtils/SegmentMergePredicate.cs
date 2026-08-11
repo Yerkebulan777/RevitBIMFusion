@@ -3,7 +3,7 @@ namespace GeometryUtils;
 /// <summary>
 /// Общие геометрические предикаты слияния коллинеарных / почти параллельных отрезков.
 /// Единственное место трёх проверок, ранее дублированных в WallContourSegmentMerger
-/// (GeometryUtils, контур периметра) и ParallelLineMerger (RevitUtils, merge линий помещений).
+/// (GeometryUtils, контур периметра) и ParallelLineMerger (GeometryUtils, merge линий помещений).
 /// Каждая оболочка сохраняет свою стратегию группировки (якорная / транзитная) и тип вывода —
 /// сюда вынесена только чистая геометрия.
 /// </summary>

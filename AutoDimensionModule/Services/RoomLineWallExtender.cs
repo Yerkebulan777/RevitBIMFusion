@@ -40,27 +40,25 @@ internal static class RoomLineWallExtender
         return extended;
     }
 
-    private static double ResolveReach(RoomLine line, double along, XYZ rayDirection, List<WallAxis> axes, ref int hits)
+    private static double ResolveReach(RoomLine line, double along, TopologyPoint rayDirection, List<WallAxis> axes, ref int hits)
     {
-        XYZ origin = (line.Direction * along) + (line.InwardNormal * line.MergedPerpOffset);
-        TopologyPoint rayOrigin = ToTopologyPoint(origin);
-        TopologyPoint rayDir = ToTopologyPoint(rayDirection);
+        TopologyPoint rayOrigin = (line.Direction * along) + (line.Perpendicular * line.PerpOffset);
 
         double? nearest = null;
         double halfWidth = 0;
 
         foreach (WallAxis axis in axes)
         {
-            if (!VectorHelper.IsPerpendicular(rayDirection, axis.Direction))
+            if (!VectorHelper.IsPerpendicular(TopologyXyz.ToXyz(rayDirection), axis.Direction))
             {
                 continue;
             }
 
             double? distance = PlanarMath.RayHitDistance(
                 rayOrigin,
-                rayDir,
-                ToTopologyPoint(axis.Start),
-                ToTopologyPoint(axis.Direction),
+                rayDirection,
+                TopologyXyz.ToTopologyPoint(axis.Start),
+                TopologyXyz.ToTopologyPoint(axis.Direction),
                 axis.Length,
                 ParallelEpsilon);
 
@@ -110,8 +108,6 @@ internal static class RoomLineWallExtender
 
         return axes;
     }
-
-    private static TopologyPoint ToTopologyPoint(XYZ vector) => new(vector.X, vector.Y);
 
     private readonly record struct WallAxis(XYZ Start, XYZ Direction, double Length, double HalfWidth);
 }

@@ -33,7 +33,7 @@ Legacy `RevitCommand`/`CommandContext` removed.
 
 | Area | Classes |
 |------|---------|
-| Geometry | `GeometryHelper`, `SolidHelper`, `VectorHelper`, `ParallelLineMerger`, `WallFaceReferenceHelper` |
+| Geometry | `GeometryHelper`, `SolidHelper`, `VectorHelper`, `ParallelLineMerger` (Obsolete → GeometryUtils), `WallFaceReferenceHelper` |
 | Params | `ParameterHelper` |
 | Views/Sheets | `ViewHelper`, `SheetPrintHelper`, `SheetModelHelper`, `ScheduleHelper`, `TitleBlockHelper` |
 | Families | `FamilyHelper`, `FamilyLoadOptions`, `ElementTypeHelper` |
@@ -43,12 +43,15 @@ Legacy `RevitCommand`/`CommandContext` removed.
 | Grid/Flood-fill | `GridFloodFill` — occupancy grid + BFS flood-fill, DDA-трассировка, голосование стороны стены (`VoteOutsideSide`) |
 | Hosting | `AssemblyResolver` — **before** `AppServices.Initialize()`; резолвит DLL из папки add-in (itextsharp и пр.) |
 
-> `ParallelLineMerger` требует **ортонормированную** пару `(Direction, Perpendicular)` у каждого
-> `MergeableLineSegment`: только тогда `(AlongMin, AlongMax, PerpOffset)` обратимы в точку XY, и предикат
-> может пересчитать один сегмент в базис другого вместо вычитания координат, посчитанных по разным осям.
-> `CreateSegment` это гарантирует — вызывающие берут именно её, а не строят пару вручную
-> (см. `AutoDimensionModule.RoomOffsetLineBuilder`, где нормаль-«подсказку» знака для `CreateSegment`
-> поставляет `ResolveRoomSideNormal`).
+> **`ParallelLineMerger` / `MergedLine<T>` — Obsolete shim** (forward to `GeometryUtils`). Новый код —
+> `GeometryUtils.ParallelLineMerger` на `TopologyPoint`; RevitUtils-обёртка конвертирует XYZ↔TopologyPoint
+> и мм→фут для прежних public-сигнатур.
+>
+> `GeometryUtils.ParallelLineMerger.CreateSegment` требует **ортонормированную** пару `(Direction, Perpendicular)`:
+> только тогда `(AlongMin, AlongMax, PerpOffset)` обратимы в точку XY, и предикат может пересчитать один
+> сегмент в базис другого. `CreateSegment` это гарантирует — вызывающие берут именно её, а не строят пару
+> вручную (см. `AutoDimensionModule.RoomOffsetLineBuilder`, где нормаль-«подсказку» знака для
+> `CreateSegment` поставляет `ResolveRoomSideNormal`).
 >
 > Пороги и допуски merge — [`Docs/AutoDimension-Rooms.md`](../Docs/AutoDimension-Rooms.md), шаг 9.1.
 >
