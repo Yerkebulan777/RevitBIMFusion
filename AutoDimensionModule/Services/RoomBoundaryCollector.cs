@@ -3,6 +3,7 @@ using Autodesk.Revit.DB.Architecture;
 using Autodesk.Revit.DB.IFC;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
+using GeometryUtils;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
 
@@ -53,13 +54,14 @@ internal static class RoomBoundaryCollector
 
         var segments = new List<RoomBoundarySegment>(1000);
         var weightCache = new Dictionary<ElementId, BoundaryWeight>();
+        var holeWeightCache = new Dictionary<ElementId, BoundaryWeight>();
         var unrecognizedGroups = new HashSet<string>(StringComparer.Ordinal);
 
         int unresolved = 0;
 
         foreach (Room room in rooms)
         {
-            unresolved += ProcessRoom(room, doc, view, weightCache, unrecognizedGroups, segments);
+            unresolved += ProcessRoom(room, doc, view, weightCache, holeWeightCache, unrecognizedGroups, segments);
         }
 
         if (unrecognizedGroups.Count > 0)
@@ -82,15 +84,22 @@ internal static class RoomBoundaryCollector
         return RoomBoundaryFilter.Apply(offsetLines, logger);
     }
 
-    // Обход всех CurveLoop одной комнаты: привязка ElementId (с подстановкой последнего валидного),
-    // тесселляция в сегменты с весом, сбор полигонов для inward-нормали. Возвращает число
-    // неопознанных граней (для лога).
-    private static int ProcessRoom(Room room, Document doc, View view, Dictionary<ElementId, BoundaryWeight> weightCache, HashSet<string> unrecognizedGroups, List<RoomBoundarySegment> segments)
+    // Двухфазный обход IFC-петель: (1) ElementId + тесселляция + площадь → внешний = max |area|;
+    // (2) вес: дыра → RoomHole/Invisible по видимости; внешний → Resolve + кэш группы.
+    // Возвращает число неопознанных граней (для лога).
+    private static int ProcessRoom(
+        Room room,
+        Document doc,
+        View view,
+        Dictionary<ElementId, BoundaryWeight> weightCache,
+        Dictionary<ElementId, BoundaryWeight> holeWeightCache,
+        HashSet<string> unrecognizedGroups,
+        List<RoomBoundarySegment> segments)
     {
         IList<CurveLoop> curveLoops = ExporterIFCUtils.GetRoomBoundaryAsCurveLoopArray(room, _boundaryOptions, cleanCurves: true);
 
         List<MatchCandidate> candidates = BuildMatchCandidates(room);
-        var polygonLoops = new List<List<XYZ>>(curveLoops.Count);
+        var loopBuffers = new List<LoopBuffer>(curveLoops.Count);
         int unresolved = 0;
 
         foreach (CurveLoop curveLoop in curveLoops)
@@ -100,6 +109,7 @@ internal static class RoomBoundaryCollector
             // последней опознанной грани внешнего контура, физически с ней не связанной.
             ElementId lastResolvedId = ElementId.InvalidElementId;
             var polygon = new List<XYZ>();
+            var curves = new List<CurvePayload>();
 
             foreach (Curve curve in curveLoop)
             {
@@ -117,14 +127,44 @@ internal static class RoomBoundaryCollector
                     lastResolvedId = elementId;
                 }
 
-                BoundaryWeight weight = ResolveWeight(elementId, doc, view, weightCache, unrecognizedGroups);
-                AddSegments(room, elementId, weight, points, segments);
+                curves.Add(new CurvePayload(elementId, points));
                 AppendPolygonPoints(points, polygon);
             }
 
-            if (polygon.Count >= 3)
+            loopBuffers.Add(new LoopBuffer(curves, polygon, AbsPolygonArea(polygon)));
+        }
+
+        int outerIndex = 0;
+        double bestArea = -1.0;
+
+        for (int idx = 0; idx < loopBuffers.Count; idx++)
+        {
+            if (loopBuffers[idx].AbsArea > bestArea)
             {
-                polygonLoops.Add(polygon);
+                bestArea = loopBuffers[idx].AbsArea;
+                outerIndex = idx;
+            }
+        }
+
+        var polygonLoops = new List<List<XYZ>>(loopBuffers.Count);
+
+        for (int idx = 0; idx < loopBuffers.Count; idx++)
+        {
+            LoopBuffer buffer = loopBuffers[idx];
+            bool isHole = idx != outerIndex;
+
+            foreach (CurvePayload curve in buffer.Curves)
+            {
+                BoundaryWeight weight = isHole
+                    ? ResolveHoleWeight(curve.ElementId, doc, view, holeWeightCache)
+                    : ResolveWeight(curve.ElementId, doc, view, weightCache, unrecognizedGroups);
+
+                AddSegments(room, curve.ElementId, weight, curve.Points, segments);
+            }
+
+            if (buffer.Polygon.Count >= 3)
+            {
+                polygonLoops.Add(buffer.Polygon);
             }
         }
 
@@ -138,8 +178,7 @@ internal static class RoomBoundaryCollector
     }
 
 
-    // Вес элемента считается один раз на ElementId: doc.GetElement + чтение параметра — самая дорогая
-    // часть сбора, а один элемент образует десятки тесселированных граней.
+    // Групповой вес внешнего контура — один раз на ElementId (GetElement + «Группа модели»).
     private static BoundaryWeight ResolveWeight(
         ElementId elementId,
         Document doc,
@@ -156,6 +195,53 @@ internal static class RoomBoundaryCollector
         return weight;
     }
 
+
+    // Вес дыры — только видимость; отдельный кэш, не смешивается с групповым Resolve.
+    private static BoundaryWeight ResolveHoleWeight(
+        ElementId elementId,
+        Document doc,
+        View view,
+        Dictionary<ElementId, BoundaryWeight> cache)
+    {
+        if (elementId == ElementId.InvalidElementId)
+        {
+            return BoundaryWeight.Invisible;
+        }
+
+        if (!cache.TryGetValue(elementId, out BoundaryWeight weight))
+        {
+            Element? element = doc.GetElement(elementId);
+            weight = element is not null && view.IsElementVisibleInView(element)
+                ? BoundaryWeight.RoomHole
+                : BoundaryWeight.Invisible;
+            cache[elementId] = weight;
+        }
+
+        return weight;
+    }
+
+
+    private static double AbsPolygonArea(List<XYZ> polygon)
+    {
+        if (polygon.Count < 3)
+        {
+            return 0;
+        }
+
+        var points = new List<TopologyPoint>(polygon.Count);
+
+        foreach (XYZ point in polygon)
+        {
+            points.Add(TopologyXyz.ToTopologyPoint(point));
+        }
+
+        return Math.Abs(PlanarMath.SignedArea(points));
+    }
+
+
+    private readonly record struct CurvePayload(ElementId ElementId, IList<XYZ> Points);
+
+    private readonly record struct LoopBuffer(List<CurvePayload> Curves, List<XYZ> Polygon, double AbsArea);
 
     private readonly record struct MatchCandidate(Curve Curve, ElementId Id, XYZ Center, double Radius);
 

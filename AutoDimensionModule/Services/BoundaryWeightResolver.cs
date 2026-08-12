@@ -26,7 +26,7 @@ internal static class BoundaryWeightResolver
         ("Фасады", BoundaryWeight.Finish),
         (CurtainGroup, BoundaryWeight.Auxiliary),
         ("Временные конструкции", BoundaryWeight.Auxiliary),
-        (ColumnGroup, BoundaryWeight.Column),
+        (ColumnGroup, BoundaryWeight.Auxiliary),
     ];
 
     public static BoundaryWeight Resolve(

@@ -57,11 +57,11 @@ internal static class DimensionThresholds
 
     public static double MinLengthMmForWeight(BoundaryWeight weight) => weight switch
     {
+        BoundaryWeight.RoomHole => 5.0,
         BoundaryWeight.Insulation => 25.0,
         BoundaryWeight.Wall => 50.0,
         BoundaryWeight.Finish => 150.0,
         BoundaryWeight.Auxiliary => 1500.0,
-        BoundaryWeight.Column => 3000.0,
         _ => 5000.0,
     };
 
