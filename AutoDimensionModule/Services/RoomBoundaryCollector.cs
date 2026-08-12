@@ -114,6 +114,7 @@ internal static class RoomBoundaryCollector
 
                 if (elementId == ElementId.InvalidElementId)
                 {
+
                     elementId = lastResolvedId;
                     unresolved++;
                 }
