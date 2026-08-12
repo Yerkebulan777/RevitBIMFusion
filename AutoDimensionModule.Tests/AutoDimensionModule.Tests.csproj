@@ -24,6 +24,7 @@
 
     <ItemGroup>
         <Compile Include="..\AutoDimensionModule\Services\RoomLineExtensionPolicy.cs" Link="Services\RoomLineExtensionPolicy.cs" />
+        <Compile Include="..\AutoDimensionModule\Services\RoomLineMergeOrdering.cs" Link="Services\RoomLineMergeOrdering.cs" />
     </ItemGroup>
 
 </Project>
