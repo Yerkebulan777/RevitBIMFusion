@@ -10,9 +10,9 @@ internal static class RoomLineWallExtender
 {
     private const double ParallelEpsilon = 1e-9;
 
-    public static List<RoomLine> Extend(IReadOnlyList<RoomLine> lines, IEnumerable<Element> elements, ILogger? logger = null)
+    public static List<RoomLine> Extend(IReadOnlyList<RoomLine> lines, View view, ILogger? logger = null)
     {
-        List<WallAxis> axes = CollectWallAxes(elements);
+        List<WallAxis> axes = CollectWallAxes(view);
         var extended = new List<RoomLine>(lines.Count);
         int hits = 0;
 
@@ -79,11 +79,13 @@ internal static class RoomLineWallExtender
         return reach;
     }
 
-    private static List<WallAxis> CollectWallAxes(IEnumerable<Element> elements)
+    private static List<WallAxis> CollectWallAxes(View view)
     {
         var axes = new List<WallAxis>();
 
-        foreach (Element element in elements)
+        foreach (Element element in new FilteredElementCollector(view.Document, view.Id)
+                     .OfCategory(BuiltInCategory.OST_Walls)
+                     .WhereElementIsNotElementType())
         {
             // Curtain wall не отдаёт Wall.Width (см. RoomBoundingFilter); дуговые оси — backlog P1.
             if (element is not Wall wall
