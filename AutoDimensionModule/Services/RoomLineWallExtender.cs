@@ -1,4 +1,5 @@
 using Autodesk.Revit.DB;
+using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using GeometryUtils;
 using Microsoft.Extensions.Logging;
@@ -9,6 +10,7 @@ namespace AutoDimensionModule.Services;
 internal static class RoomLineWallExtender
 {
     private const double ParallelEpsilon = 1e-9;
+    private static readonly double RoomHoleReachMaxFt = UnitManager.MmToFoot(DimensionThresholds.RoomHoleWallReachMaxMm);
 
     public static List<RoomLine> Extend(IReadOnlyList<RoomLine> lines, View view, ILogger? logger = null)
     {
@@ -66,7 +68,8 @@ internal static class RoomLineWallExtender
         }
 
         double? wallFaceDistance = nearest is null ? null : Math.Max(0, nearest.Value - halfWidth);
-        double reach = RoomLineExtensionPolicy.ResolveWallReach(line.AlongMax - line.AlongMin, wallFaceDistance);
+        double maxReach = line.Weight == BoundaryWeight.RoomHole ? RoomHoleReachMaxFt : line.AlongMax - line.AlongMin;
+        double reach = RoomLineExtensionPolicy.ResolveWallReach(wallFaceDistance, maxReach);
 
         if (reach == 0)
         {
