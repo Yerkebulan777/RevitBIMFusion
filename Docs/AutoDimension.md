@@ -16,7 +16,7 @@ Ribbon **Auto Dimension** → `AutoDimensionCommand` → `AutoDimensiondHandler`
 | Документ | Содержание |
 |----------|-----------|
 | [`AutoDimension-Perimeter.md`](AutoDimension-Perimeter.md) | **Шаги 1–4.** Сбор элементов, flood-fill периметр, отладочный контур (чёрные/красные линии), Room Bounding |
-| [`AutoDimension-Rooms.md`](AutoDimension-Rooms.md) | **Шаги 5–10.** Помещения на уровне, IFC finish-контур + привязка ElementId + вес, offset внутрь, двухэтапный жадный merge: сначала внутри Room.Id, затем между помещениями без отсева между стадиями, отсев по весу/shared, дотягивание концов, отрисовка |
+| [`AutoDimension-Rooms.md`](AutoDimension-Rooms.md) | **Шаги 5–10.** Помещения на уровне, IFC finish-контур + привязка ElementId + вес, finish-линии → двухэтапный жадный merge → табличный offset внутрь → отсев по весу/shared, дотягивание концов, отрисовка |
 
 ## Карта шагов (полный конвейер)
 
@@ -27,8 +27,8 @@ flowchart TB
   S2 --> S4[4 RoomBoundingFilter]
   S4 --> S5[5 GetRoomsOnLevel]
   S5 --> S6[6 Collect: IFC-контур + ElementId + тесселляция]
-  S6 --> S8[8 RoomOffsetLineBuilder]
-  S8 --> S9[9 RoomLineMerger: внутри Room.Id, затем между помещениями + RoomBoundaryFilter.Apply]
+  S6 --> S8[8 RoomLineMerger: finish-линии, внутри Room.Id, затем между помещениями]
+  S8 --> S9[9 RoomOffsetLineBuilder.ApplyOffset + RoomBoundaryFilter.Apply]
   S9 --> S95[9.5 RoomLineWallExtender]
   S95 --> S10[10 RemovePreviousDebugLines + RoomDimensionService]
   S3 --> TX[Transaction]
@@ -37,7 +37,7 @@ flowchart TB
 ```
 
 **Фазы транзакций** (`PlanDimensionCoordinator.Execute`):
-- Вне основной TX: `ClearRoomPolygonCache` → **1 → 2** (периметр) → **4** (Room Bounding — отдельная Commit-TX) → **5 → 6** (`Collect`: сбор граней → offset **8** → жадный merge **9** сначала внутри `Room.Id`, затем между помещениями без отсева между стадиями → отсев) → **9.5** (дотягивание концов).
+- Вне основной TX: `ClearRoomPolygonCache` → **1 → 2** (периметр) → **4** (Room Bounding — отдельная Commit-TX) → **5 → 6** (`Collect`: сбор граней → finish-линии → жадный merge **8** → offset **9** → отсев) → **9.5** (дотягивание концов).
 - Одна основная TX: снятие debug-линий прошлого запуска → отладочный контур **3** → отрисовка помещений **10**.
 - После TX: итог `== Итог: периметр {N}, комнаты {M} ==` и сводка `RoomSide: winding=…, polygon=…, polygonMiss=…, GetRoomAtPoint=…, fail=…` — выделение в Revit не выполняется.
 - Периметр пуст после шага 2 → `Failure`, комнаты не считаются.

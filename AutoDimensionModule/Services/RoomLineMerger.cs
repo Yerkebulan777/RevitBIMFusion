@@ -18,13 +18,14 @@ internal static class RoomLineMerger
     private static readonly double OverlapParallelOffsetFt = UnitManager.MmToFoot(DimensionThresholds.FinishBoundaryMergeOverlapPerpMm);
     private static readonly double CollinearGapFt = UnitManager.MmToFoot(DimensionThresholds.FinishBoundaryMergeGapMm);
 
-    public static List<RoomLine> MergeOffsetLines(IReadOnlyList<RoomLine> rawLines, ILogger? logger = null)
+    // Двухэтапный greedy merge finish-линий (до табличного offset).
+    public static List<RoomLine> MergeLines(IReadOnlyList<RoomLine> rawLines, ILogger? logger = null)
     {
         List<RoomLine> insideRooms = MergeInsideRooms(rawLines);
         List<RoomLine> groups = MergeNearest(insideRooms, preferShort: false);
 
         logger?.LogDebug(
-            "merge по помещениям и общий: {Raw} офсетнутых линий → {InsideRooms} после помещений → {Groups} групп",
+            "merge по помещениям и общий: {Raw} линий → {InsideRooms} после помещений → {Groups} групп",
             rawLines.Count,
             insideRooms.Count,
             groups.Count);
@@ -223,11 +224,11 @@ internal static class RoomLineMerger
             item.Perpendicular,
             item.AlongMin,
             item.AlongMax,
-            item.MergePerpOffset);
+            item.PerpOffset);
 
         bool overlapping = frame.AlongMin <= itemAlongMax && itemAlongMin <= frame.AlongMax;
         double perpThreshold = overlapping ? OverlapParallelOffsetFt : ParallelOffsetFt;
-        perpGap = Math.Abs(frame.MergePerpOffset - itemPerpOffset);
+        perpGap = Math.Abs(frame.PerpOffset - itemPerpOffset);
 
         if (perpGap > perpThreshold)
         {
@@ -252,16 +253,7 @@ internal static class RoomLineMerger
             item = left;
         }
 
-        (double itemAlongMin, double itemAlongMax, _) = SegmentMergePredicate.ProjectInto(
-            frame.Direction,
-            frame.Perpendicular,
-            item.Direction,
-            item.Perpendicular,
-            item.AlongMin,
-            item.AlongMax,
-            item.MergePerpOffset);
-
-        (_, _, double itemDrawPerpOffset) = SegmentMergePredicate.ProjectInto(
+        (double itemAlongMin, double itemAlongMax, double itemPerpOffset) = SegmentMergePredicate.ProjectInto(
             frame.Direction,
             frame.Perpendicular,
             item.Direction,
@@ -272,35 +264,20 @@ internal static class RoomLineMerger
 
         double frameWeight = Math.Max(frame.MaterialLength, 1e-9);
         double itemWeight = Math.Max(item.MaterialLength * Math.Abs(item.Direction.Dot(frame.Direction)), 1e-9);
-        double drawPerpOffset = ((frame.PerpOffset * frameWeight) + (itemDrawPerpOffset * itemWeight))
+        double perpOffset = ((frame.PerpOffset * frameWeight) + (itemPerpOffset * itemWeight))
             / (frameWeight + itemWeight);
 
         var segments = new List<RoomBoundarySegment>(frame.Segments.Count + item.Segments.Count);
         segments.AddRange(frame.Segments);
         segments.AddRange(item.Segments);
 
-        var merged = new RoomLine(
+        return new RoomLine(
             frame.Direction,
             frame.Perpendicular,
             Math.Min(frame.AlongMin, itemAlongMin),
             Math.Max(frame.AlongMax, itemAlongMax),
-            drawPerpOffset,
+            perpOffset,
             segments);
-
-        return merged with { MergePerpOffset = ResolveMergePerpOffset(merged) };
-    }
-
-    private static double ResolveMergePerpOffset(RoomLine line)
-    {
-        double mergedLengthMm = UnitManager.FootToWholeMm(Length(line));
-        double roomAreaM2 = UnitManager.FootSqToMeterSq(line.Dominant.Room.Area);
-        XYZ finishMid = line.Dominant.Segment.Evaluate(0.5, true);
-
-        return RoomOffsetLineBuilder.ResolveOffsetPerpCoord(
-            finishMid,
-            TopologyXyz.ToXyz(line.Perpendicular),
-            roomAreaM2,
-            mergedLengthMm).PerpOffset;
     }
 
     private static double Length(RoomLine line) => line.AlongMax - line.AlongMin;

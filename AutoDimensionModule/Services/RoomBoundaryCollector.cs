@@ -68,17 +68,17 @@ internal static class RoomBoundaryCollector
             logger?.LogWarning("Неопознанные «Группа модели» ({Count}): {Groups}", unrecognizedGroups.Count, groups);
         }
 
-        List<RoomLine> offsetLines = RoomOffsetLineBuilder.Build(segments, logger);
-
-        List<RoomLine> mergedLines = RoomLineMerger.MergeOffsetLines(offsetLines, logger);
+        List<RoomLine> finishLines = RoomOffsetLineBuilder.Build(segments, logger);
+        List<RoomLine> mergedLines = RoomLineMerger.MergeLines(finishLines, logger);
+        List<RoomLine> offsetLines = RoomOffsetLineBuilder.ApplyOffset(mergedLines);
 
         logger?.LogInformation(
             "room-границы: сегментов {RawCount}, линий после merge {Merged}; без id {Unresolved}",
             segments.Count,
-            mergedLines.Count,
+            offsetLines.Count,
             unresolved);
 
-        return RoomBoundaryFilter.Apply(mergedLines, logger);
+        return RoomBoundaryFilter.Apply(offsetLines, logger);
     }
 
     // Обход всех CurveLoop одной комнаты: привязка ElementId (с подстановкой последнего валидного),
@@ -129,7 +129,7 @@ internal static class RoomBoundaryCollector
 
         if (polygonLoops.Count > 0)
         {
-            // После обхода петель, а не до: полигон нужен только позже, в offset (ResolveRoomSideNormal).
+            // После обхода петель, а не до: полигон нужен только позже, при Build finish (ResolveRoomSideNormal).
             GeometryHelper.RegisterRoomPolygon(room, polygonLoops);
         }
 

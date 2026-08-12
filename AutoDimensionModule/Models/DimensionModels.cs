@@ -34,7 +34,6 @@ internal sealed record RoomLine
         Dominant = ResolveDominant(segments);
         Rooms = ResolveRooms(segments, Dominant);
         MaterialLength = ResolveMaterialLength(segments);
-        MergePerpOffset = perpOffset;
     }
 
     public TopologyPoint Direction { get; init; }
@@ -47,7 +46,6 @@ internal sealed record RoomLine
     public RoomBoundarySegment Dominant { get; }
     public IReadOnlyList<Room> Rooms { get; }
     internal double MaterialLength { get; }
-    internal double MergePerpOffset { get; init; }
 
     private static BoundaryWeight ResolveWeight(IReadOnlyList<RoomBoundarySegment> segments)
     {

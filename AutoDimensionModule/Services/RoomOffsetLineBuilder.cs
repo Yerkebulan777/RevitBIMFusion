@@ -1,4 +1,5 @@
 using Autodesk.Revit.DB;
+using Autodesk.Revit.DB.Architecture;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using GeometryUtils;
@@ -9,13 +10,14 @@ namespace AutoDimensionModule.Services;
 
 internal static class RoomOffsetLineBuilder
 {
+    // Finish-линия на каждый сырой сегмент: inward-нормаль и оси без табличного сдвига.
     public static List<RoomLine> Build(IReadOnlyList<RoomBoundarySegment> boundaries, ILogger? logger = null)
     {
         var built = new List<RoomLine>(boundaries.Count);
 
         foreach (RoomBoundarySegment boundary in boundaries)
         {
-            if (TryBuildOffsetLine(boundary, logger, out RoomLine? line))
+            if (TryBuildFinishLine(boundary, logger, out RoomLine? line))
             {
                 built.Add(line);
             }
@@ -29,9 +31,24 @@ internal static class RoomOffsetLineBuilder
         return built;
     }
 
+    // Табличный inward-offset после merge: площадь — max среди Rooms, длина — всей линии.
+    public static List<RoomLine> ApplyOffset(IReadOnlyList<RoomLine> lines)
+    {
+        var offset = new List<RoomLine>(lines.Count);
 
-    // Inward-нормаль, отступ по таблице, построение RoomLine.
-    private static bool TryBuildOffsetLine(RoomBoundarySegment boundary, ILogger? logger, out RoomLine line)
+        foreach (RoomLine line in lines)
+        {
+            double roomAreaM2 = MaxRoomAreaM2(line.Rooms);
+            double lengthMm = UnitManager.FootToWholeMm(line.AlongMax - line.AlongMin);
+            XYZ normal = TopologyXyz.ToXyz(line.Perpendicular);
+            double offsetMm = DimensionThresholds.ResolveRoomOffsetMm(roomAreaM2, lengthMm, normal.X, normal.Y);
+            offset.Add(line with { PerpOffset = line.PerpOffset + UnitManager.MmToFoot(offsetMm) });
+        }
+
+        return offset;
+    }
+
+    private static bool TryBuildFinishLine(RoomBoundarySegment boundary, ILogger? logger, out RoomLine line)
     {
         line = null!;
 
@@ -65,11 +82,8 @@ internal static class RoomOffsetLineBuilder
 
         double alongStart = start.Dot(direction);
         double alongEnd = end.Dot(direction);
-
-        double roomAreaM2 = UnitManager.FootSqToMeterSq(boundary.Room.Area);
-        double faceLengthMm = UnitManager.FootToWholeMm(finish.ApproximateLength);
-        (double perpOffset, _) = ResolveOffsetPerpCoord(
-            finish.Evaluate(0.5, true), TopologyXyz.ToXyz(perpendicular), roomAreaM2, faceLengthMm);
+        XYZ mid = finish.Evaluate(0.5, true);
+        double perpOffset = mid.DotProduct(TopologyXyz.ToXyz(perpendicular));
 
         line = new RoomLine(
             direction,
@@ -82,10 +96,18 @@ internal static class RoomOffsetLineBuilder
         return true;
     }
 
-    internal static (double PerpOffset, double OffsetMm) ResolveOffsetPerpCoord(XYZ finishMid, XYZ inwardNormal, double roomAreaM2, double faceLengthMm)
+    private static double MaxRoomAreaM2(IReadOnlyList<Room> rooms)
     {
-        double offsetMm = DimensionThresholds.ResolveRoomOffsetMm(roomAreaM2, faceLengthMm, inwardNormal.X, inwardNormal.Y);
+        double maxArea = rooms[0].Area;
 
-        return (finishMid.DotProduct(inwardNormal) + UnitManager.MmToFoot(offsetMm), offsetMm);
+        for (int index = 1; index < rooms.Count; index++)
+        {
+            if (rooms[index].Area > maxArea)
+            {
+                maxArea = rooms[index].Area;
+            }
+        }
+
+        return UnitManager.FootSqToMeterSq(maxArea);
     }
 }
