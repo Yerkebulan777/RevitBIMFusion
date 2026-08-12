@@ -46,7 +46,7 @@ Ribbon: debug lines for perimeter and rooms on active Floor Plan (перимет
 
 | `Services/RoomOffsetLineBuilder.cs` | `Build(segments, view, …)` — finish-`RoomLine` на каждый сырой сегмент (нормаль + оси, **без** табличного сдвига); skip коротких реально скрытых (`!IsElementVisibleInView`, длина < `PreMergeHiddenMinLengthMm`). `ApplyOffset` — **после** merge: один inward-offset по таблице (база 500/250 + поправки площади/длины); площадь = max среди `Rooms`, длина = всей линии. Builder нормализует `Direction`, `Perpendicular = rot90(Direction)` со знаком от hint |
 
-| `Services/RoomLineWallExtender.cs` | Шаг 9.5, после отсева: луч до ближней грани перпендикулярной прямой стены с активного вида; иначе без продления. Дальность луча — длина самой линии, кроме `RoomHole` (шахты/колонны): там грань дыры коротка сама по себе, поэтому фикс-порог `RoomHoleWallReachMaxMm` |
+| `Services/RoomLineWallExtender.cs` | Шаг 9.5, после отсева: луч до ближней грани перпендикулярной прямой стены с активного вида; иначе без продления. Дальность луча — `min(длина самой линии, WallReachMaxMm)` (3000 мм), кроме `RoomHole` (шахты/колонны): там грань дыры коротка сама по себе, поэтому фикс-порог `RoomHoleWallReachMaxMm` (тоже 3000 мм) |
 
 | `Services/RoomDimensionService.cs` | Room debug lines (шаг 10) — along-пределы приходят из жадного merge (`RoomLineMerger.MergeLines`), раздвинутые на 9.5. `CanonicalLineBuilder.Build` берёт `Direction`/`Perpendicular` через `TopologyXyz.ToXyz`. Линии прошлого запуска снимает `PlanDebugLineHelper.RemovePreviousDebugLines` (метка — подкатегория `RevitBIMFusion Debug`) |
 

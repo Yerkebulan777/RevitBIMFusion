@@ -11,6 +11,7 @@ internal static class RoomLineWallExtender
 {
     private const double ParallelEpsilon = 1e-9;
     private static readonly double RoomHoleReachMaxFt = UnitManager.MmToFoot(DimensionThresholds.RoomHoleWallReachMaxMm);
+    private static readonly double WallReachMaxFt = UnitManager.MmToFoot(DimensionThresholds.WallReachMaxMm);
 
     public static List<RoomLine> Extend(IReadOnlyList<RoomLine> lines, View view, ILogger? logger = null)
     {
@@ -68,7 +69,9 @@ internal static class RoomLineWallExtender
         }
 
         double? wallFaceDistance = nearest is null ? null : Math.Max(0, nearest.Value - halfWidth);
-        double maxReach = line.Weight == BoundaryWeight.RoomHole ? RoomHoleReachMaxFt : line.AlongMax - line.AlongMin;
+        double maxReach = line.Weight == BoundaryWeight.RoomHole
+            ? RoomHoleReachMaxFt
+            : Math.Min(line.AlongMax - line.AlongMin, WallReachMaxFt);
         double reach = RoomLineExtensionPolicy.ResolveWallReach(wallFaceDistance, maxReach);
 
         if (reach == 0)

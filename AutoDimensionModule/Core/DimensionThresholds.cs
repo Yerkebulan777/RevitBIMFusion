@@ -82,6 +82,8 @@ internal static class DimensionThresholds
     // RoomHole (шахты/колонны): грань дыры коротка сама по себе, поэтому дальность луча
     // не зависит от длины линии — фиксированный порог вместо lineLength.
     public const double RoomHoleWallReachMaxMm = 3000.0;
+    // Остальные веса: дальность = длина линии, но не более этого потолка.
+    public const double WallReachMaxMm = 3000.0;
 
     // ── Offset внутрь помещения ────────────────────────────────────────────────────
 
