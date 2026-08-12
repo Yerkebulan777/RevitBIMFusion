@@ -30,10 +30,40 @@ public class SegmentMergePredicateTests
     }
 
     [Fact]
+    public void AreParallelAcceptsAngleSlightlyBelowThreeDegrees()
+    {
+        double parallelTolerance = Math.Sin(3.0 * Math.PI / 180.0);
+
+        Assert.True(SegmentMergePredicate.AreParallel(AngleDirection(0), AngleDirection(2.9), parallelTolerance));
+    }
+
+    [Fact]
+    public void AreParallelRejectsAngleSlightlyAboveThreeDegrees()
+    {
+        double parallelTolerance = Math.Sin(3.0 * Math.PI / 180.0);
+
+        Assert.False(SegmentMergePredicate.AreParallel(AngleDirection(0), AngleDirection(3.1), parallelTolerance));
+    }
+
+    [Fact]
+    public void AreParallelAcceptsNearVerticalAntiParallelDirections()
+    {
+        double parallelTolerance = Math.Sin(3.0 * Math.PI / 180.0);
+
+        Assert.True(SegmentMergePredicate.AreParallel(AngleDirection(89), AngleDirection(-89), parallelTolerance));
+    }
+
+    [Fact]
     public void WeightedPerpOffsetFavorsLongerSegment()
     {
         double offset = SegmentMergePredicate.WeightedPerpOffset([(0, 10), (100, 1)]);
 
         Assert.Equal(100.0 / 11.0, offset, precision: 10);
+    }
+
+    private static TopologyPoint AngleDirection(double degrees)
+    {
+        double radians = degrees * Math.PI / 180.0;
+        return new TopologyPoint(Math.Cos(radians), Math.Sin(radians));
     }
 }

@@ -45,7 +45,7 @@
 - Produces:
   - `internal static class RoomLineMergeOrdering`
   - `internal const double BucketDegrees = 3.0;`
-  - `internal static int BucketCount { get; }` — `360 / BucketDegrees` как int (120)
+  - `internal static int BucketCount { get; }` — `180 / BucketDegrees` как int (60)
   - `internal static int DirectionBucketIndex(TopologyPoint direction)`
   - `internal static void NeighborBuckets(int bucket, Span<int> destination)` — пишет ровно 3 индекса: `(bucket-1+n)%n`, `bucket`, `(bucket+1)%n` (для net47 без `Span` — `out int left, out int self, out int right` **или** возвращает `(int, int, int)`; выбрать tuple `(int Prev, int Self, int Next) NeighborBuckets(int bucket)` для всех TFM)
   - `internal static double LengthKey(double minLength, bool preferShort)` — `preferShort ? minLength : -minLength`
@@ -80,13 +80,23 @@ namespace AutoDimensionModule.Tests;
 public class RoomLineMergeOrderingTests
 {
     [Fact]
-    public void DirectionBucketIndexWrapsNearPlusMinus180()
+    public void DirectionBucketIndexWrapsAxisAcrossZeroAnd180()
     {
-        int nearPos = RoomLineMergeOrdering.DirectionBucketIndex(AngleDirection(179.0));
-        int nearNeg = RoomLineMergeOrdering.DirectionBucketIndex(AngleDirection(-179.0));
-        (int prev, int self, int next) = RoomLineMergeOrdering.NeighborBuckets(nearPos);
+        int nearZero = RoomLineMergeOrdering.DirectionBucketIndex(AngleDirection(1.0));
+        int near180 = RoomLineMergeOrdering.DirectionBucketIndex(AngleDirection(179.0));
+        (int prev, int self, int next) = RoomLineMergeOrdering.NeighborBuckets(nearZero);
 
-        Assert.Contains(nearNeg, new[] { prev, self, next });
+        Assert.Contains(near180, new[] { prev, self, next });
+    }
+
+    [Fact]
+    public void NearVerticalAntiParallelDirectionsShareNeighborBuckets()
+    {
+        int positive = RoomLineMergeOrdering.DirectionBucketIndex(AngleDirection(89.0));
+        int negative = RoomLineMergeOrdering.DirectionBucketIndex(AngleDirection(-89.0));
+        (int prev, int self, int next) = RoomLineMergeOrdering.NeighborBuckets(positive);
+
+        Assert.Contains(negative, new[] { prev, self, next });
     }
 
     [Theory]
@@ -134,19 +144,23 @@ using GeometryUtils;
 
 namespace AutoDimensionModule.Services;
 
-/// <summary>Порядок кандидатов merge: бакеты направления и LengthKey.</summary>
 internal static class RoomLineMergeOrdering
 {
     internal const double BucketDegrees = 3.0;
 
-    internal static int BucketCount { get; } = (int)Math.Round(360.0 / BucketDegrees);
+    internal static int BucketCount { get; } = (int)Math.Round(180.0 / BucketDegrees);
 
     internal static int DirectionBucketIndex(TopologyPoint direction)
     {
         double degrees = Math.Atan2(direction.Y, direction.X) * (180.0 / Math.PI);
-        if (degrees < 0)
+        while (degrees < 0)
         {
-            degrees += 360.0;
+            degrees += 180.0;
+        }
+
+        while (degrees >= 180.0)
+        {
+            degrees -= 180.0;
         }
 
         int index = (int)Math.Floor(degrees / BucketDegrees);

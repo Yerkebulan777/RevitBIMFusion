@@ -4,6 +4,7 @@ using AutoDimensionModule.Models;
 using GeometryUtils;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
+using CandidateSet = System.Collections.Generic.SortedSet<(double AlongGap, double PerpGap, double LengthKey, int LeftId, int RightId)>;
 
 namespace AutoDimensionModule.Services;
 
@@ -11,7 +12,8 @@ internal static class RoomLineMerger
 {
     private readonly record struct CandidateLines(int LeftId, RoomLine Left, int RightId, RoomLine Right);
 
-    private static readonly double ParallelTolerance = Math.Sin(3.0 * Math.PI / 180.0);
+    private static readonly double ParallelTolerance =
+        Math.Sin(RoomLineMergeOrdering.BucketDegrees * Math.PI / 180.0);
     private static readonly double ParallelOffsetFt = UnitManager.MmToFoot(DimensionThresholds.FinishBoundaryMergeMm);
     private static readonly double OverlapParallelOffsetFt = UnitManager.MmToFoot(DimensionThresholds.FinishBoundaryMergeOverlapPerpMm);
     private static readonly double CollinearGapFt = UnitManager.MmToFoot(DimensionThresholds.FinishBoundaryMergeGapMm);
@@ -78,10 +80,10 @@ internal static class RoomLineMerger
             AddToBucket(idsByBucket, bucket, index);
         }
 
-        var candidates = new SortedSet<(double AlongGap, double PerpGap, double LengthKey, int LeftId, int RightId)>();
-        for (int leftId = 0; leftId < rawLines.Count; leftId++)
+        var candidates = new CandidateSet();
+        void SeedNeighborCandidates(int lineId, bool onlyGreaterIds)
         {
-            (int Prev, int Self, int Next) neighborBuckets = RoomLineMergeOrdering.NeighborBuckets(bucketById[leftId]);
+            (int Prev, int Self, int Next) neighborBuckets = RoomLineMergeOrdering.NeighborBuckets(bucketById[lineId]);
             for (int neighborIndex = 0; neighborIndex < 3; neighborIndex++)
             {
                 int bucket = neighborIndex switch
@@ -96,14 +98,20 @@ internal static class RoomLineMerger
                     continue;
                 }
 
-                foreach (int rightId in bucketIds)
+                foreach (int otherId in bucketIds)
                 {
-                    if (rightId > leftId)
+                    if (otherId != lineId && (!onlyGreaterIds || otherId > lineId))
                     {
-                        AddCandidate(candidates, new CandidateLines(leftId, active[leftId], rightId, active[rightId]), preferShort);
+                        var pair = new CandidateLines(lineId, active[lineId], otherId, active[otherId]);
+                        AddCandidate(candidates, pair, preferShort);
                     }
                 }
             }
+        }
+
+        for (int leftId = 0; leftId < rawLines.Count; leftId++)
+        {
+            SeedNeighborCandidates(leftId, onlyGreaterIds: true);
         }
 
         int nextId = rawLines.Count;
@@ -135,29 +143,7 @@ internal static class RoomLineMerger
             bucketById[mergedId] = mergedBucket;
             AddToBucket(idsByBucket, mergedBucket, mergedId);
 
-            (int Prev, int Self, int Next) neighborBuckets = RoomLineMergeOrdering.NeighborBuckets(mergedBucket);
-            for (int neighborIndex = 0; neighborIndex < 3; neighborIndex++)
-            {
-                int bucket = neighborIndex switch
-                {
-                    0 => neighborBuckets.Prev,
-                    1 => neighborBuckets.Self,
-                    _ => neighborBuckets.Next,
-                };
-
-                if (!idsByBucket.TryGetValue(bucket, out HashSet<int>? bucketIds))
-                {
-                    continue;
-                }
-
-                foreach (int otherId in bucketIds)
-                {
-                    if (otherId != mergedId)
-                    {
-                        AddCandidate(candidates, new CandidateLines(mergedId, merged, otherId, active[otherId]), preferShort);
-                    }
-                }
-            }
+            SeedNeighborCandidates(mergedId, onlyGreaterIds: false);
         }
 
         var result = new List<RoomLine>(active.Count);
@@ -169,7 +155,7 @@ internal static class RoomLineMerger
         return result;
     }
 
-    private static void AddCandidate(SortedSet<(double AlongGap, double PerpGap, double LengthKey, int LeftId, int RightId)> candidates, CandidateLines pair, bool preferShort)
+    private static void AddCandidate(CandidateSet candidates, CandidateLines pair, bool preferShort)
     {
         if (!TryGetCandidateDistances(
                 pair.Left,

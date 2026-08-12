@@ -2,7 +2,6 @@ using GeometryUtils;
 
 namespace AutoDimensionModule.Services;
 
-/// <summary>Порядок кандидатов merge: бакеты направления и LengthKey.</summary>
 internal static class RoomLineMergeOrdering
 {
     internal const double BucketDegrees = 3.0;
